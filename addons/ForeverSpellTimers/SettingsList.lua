@@ -31,8 +31,9 @@ ns.SEAL_HELPER_PART = {
 -- The declarations; Add(path, kind, default, label, Apply, more): more holds the fields of the kind (min, max, choices)
 local function ListSettings()
     local list = {}
+    local group = nil -- what the import's preview says before the label
     local function Add(path, kind, default, label, Apply, more)
-        local entry = { path = path, kind = kind, default = default, label = label, Apply = Apply }
+        local entry = { path = path, kind = kind, default = default, label = label, group = group, Apply = Apply }
         for field, value in pairs(more or {}) do
             entry[field] = value
         end
@@ -50,10 +51,12 @@ local function ListSettings()
     Add("showIcon", "boolean", defaults.showIcon, "Show the spell's icon", Bars)
     for _, spell in ipairs(ns.SPELLS) do
         local path = "spells." .. spell.key
+        group = spell.name
         Add(path .. ".enabled", "boolean", spell.enabled, spell.max > 1 and "Show the bars" or "Show the bar", Activation)
         Add(path .. ".color", "color", spell.color, "Color", Bars)
     end
 
+    group = "Unsealed Wrath"
     local helper = ns.DefaultSealHelper()
     Add("unsealedWrath", "boolean", defaults.unsealedWrath, "Enable Unsealed Wrath swing timer", Activation)
     Add("wrathHelper.switchAt", "choice", helper.switchAt, "Switch seals at", Helper, { choices = ns.SWITCH_STACKS })
@@ -68,6 +71,7 @@ local function ListSettings()
     Add("wrathHelper.meter", "boolean", helper.meter, "Seal meter", Meter)
     for _, kind in ipairs(ns.TEXT_KINDS) do
         local path, text = "wrathHelper." .. kind.key .. ".", helper[kind.key]
+        group = kind.name
         Add(path .. "font", "string", text.font, "Font family", Text, { Format = function(value) return ns.FontName(value) end })
         Add(path .. "size", "number", text.size, "Font size", Text, Pixels(ns.TEXT_SIZE))
         Add(path .. "color", "color", text.color, "Text color", Text)
@@ -82,7 +86,8 @@ end
 local function DeclareSettings()
     return JimsForeverAddOns:NewSettings({
         addon = "ForeverSpellTimers", name = "Spell Timers", title = "Forever Spell Timers", prefix = ns.ADDON_PREFIX,
-        description = "Countdown bars for your class's timed spells. Each class has its own tab.",
+        description = "Countdown bars for your class's timed spells, a tab per class.",
+        hasTransfer = true,
         list = ListSettings(),
         GetNote = function() return ns.GetUntrackedClassLine() end,
         -- another set is in use, or all of it changed

@@ -1,5 +1,9 @@
 # Changelog: Forever Camp Features
 
+## 1.8.8
+
+- Internal: preparation for moving settings between characters, nothing changes in the game
+
 ## 1.8.4
 
 - Internal: preparation for settings per character, nothing changes in the game

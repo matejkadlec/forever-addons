@@ -9,7 +9,9 @@
 --     it in the same table (saved.characters["First Surname"]). A character uses its own set when it has one, else All
 --     characters
 --   * the check of every value, saved or typed, and what Defaults resets
---   * the header of its settings page: title, version, description, Defaults, "Settings for" and the scrolling body
+--   * the header of its settings page: title, version, description, Defaults, "Settings for", Import and Export and the
+--     scrolling body
+--   * import and export: from and to another character, or as a text for another account (FRV-576)
 --   * the tooltips of its controls
 --
 --   local settings = JimsForeverAddOns:NewSettings({
@@ -17,11 +19,13 @@
 --       description = "One line under the title", GetNote = function() return "an orange line under it, or nil" end,
 --       list = {
 --           { path = "enabled", kind = "boolean", default = true, label = "Enable ...", isSwitch = true },
---           { path = "bars.width", kind = "number", default = 200, min = 60, max = 400, step = 1, label = "Width" },
+--           { path = "bars.width", kind = "number", default = 200, min = 60, max = 400, step = 1, label = "Width",
+--               group = "Bars" }, -- group: said before the label where all settings are listed (an import)
 --           { path = "mode", kind = "choice", default = "a", choices = { { value = "a", name = "A" } }, label = "Mode" },
 --           { path = "color", kind = "color", default = { r = 1, g = 1, b = 1 }, label = "Color" },
 --           { path = "font", kind = "string", default = "...", label = "Font", Format = function(value) ... end }
 --       },
+--       hasTransfer = true,        -- Import and Export in the header: for a page of about 10 settings or more
 --       OnChange = function() end,  -- the set in use changed as a whole: apply all of it
 --       OnRefresh = function() end  -- the page shows something else: fill its controls again
 --   })
@@ -41,7 +45,7 @@
 local addonName = ...
 
 -- Raise on every change of this file: the newest copy present runs
-local VERSION = 1
+local VERSION = 2
 
 local JFA = _G.JimsForeverAddOns
 if type(JFA) ~= "table" then
@@ -75,6 +79,7 @@ local WHITE, GREY, ORANGE, YELLOW, RED = "|cFFFFFFFF", "|cFF909090", "|cFFFF8000
 -- The header's geometry; one more line under the description makes it HEADER_LINE higher
 local HEADER_HEIGHT = 52
 local HEADER_LINE = 18
+local TRANSFER_ROOM = 14 -- higher with the buttons Import and Export under "Settings for"
 local CONTENT_WIDTH = 649 -- the canvas less the scroll bar, until the scroll frame has its size
 local MENU_HEIGHT = 300   -- a longer list of characters scrolls
 
@@ -183,6 +188,12 @@ local CHECKS = {
         end
     end
 }
+
+-- A text from outside is no value with markup or a line break in it, nor a very long one
+local MAX_STRING = 255
+local function IsPlainText(value)
+    return #value <= MAX_STRING and not value:find("[|\r\n]")
+end
 
 -- Whether two valid values of a setting are the same; a color as the color picker rounds it
 local function IsSame(entry, a, b)
@@ -509,6 +520,10 @@ function Settings:RemoveSet(name)
     if self.shownKey == name then
         self.shownKey = nil
     end
+    -- what could be undone is gone with the set: it must not reach one made later for the same character
+    if self.undo and self.undo.key == name then
+        self.undo = nil
+    end
     self:OnSetChanged(wasUsed and ALL or name)
 end
 
@@ -569,6 +584,11 @@ function Settings:Print(text)
     print(string.format("%s[%s] %s%s|r", ORANGE, self.def.prefix, YELLOW, text))
 end
 
+-- The chat link that brings back what the last change of a whole set took
+function Settings:UndoLink()
+    return string.format("%s|H%s%s:%d|h[Undo]|h", ORANGE, LINK, self.def.addon, self.undoCount)
+end
+
 -- Put a set back to the defaults; the values it had are kept until the next /reload, and the chat line offers them
 function Settings:ResetSet(key, part)
     local set = self:GetSet(key)
@@ -582,25 +602,30 @@ function Settings:ResetSet(key, part)
     self.undoCount = (self.undoCount or 0) + 1
     self.undo = { key = key, values = values, id = self.undoCount }
     self:OnSetChanged(key)
-    self:Print(string.format("%s: %s reset to the defaults. %s|H%s%s:%d|h[Undo]|h", SetName(key), self:PartName(part),
-        ORANGE, LINK, self.def.addon, self.undoCount))
+    self:Print(string.format("%s: %s reset to the defaults. %s", SetName(key), self:PartName(part), self:UndoLink()))
 end
 
--- Bring back what the last reset took; id: that of the clicked line, an older one brings nothing back
+-- Bring back what the last reset, import or copy took; id: that of the clicked line, an older one brings nothing back
 function Settings:Undo(id)
     local undo = self.undo
     local set = undo and undo.id == id and self:GetSet(undo.key)
     if not set then
-        print(string.format("%s[%s] %sFailed to undo. Only the last reset since the game loaded can be undone|r", ORANGE,
+        print(string.format("%s[%s] %sFailed to undo. Only the last change since the game loaded can be undone|r", ORANGE,
             self.def.prefix, RED))
         return
     end
     self.undo = nil
+    if undo.isNew then
+        -- the import made the set: the character uses All characters again
+        self:RemoveSet(undo.key)
+        self:Print(undo.key .. " uses the settings of " .. ALL_NAME .. " again.")
+        return
+    end
     for path, value in pairs(undo.values) do
         Write(set, self:GetEntry(path), value)
     end
     self:OnSetChanged(undo.key)
-    self:Print(SetName(undo.key) .. ": the settings from before the reset are back.")
+    self:Print(SetName(undo.key) .. ": the settings from before are back.")
 end
 
 -- Ask before the shown set goes back to the defaults
@@ -613,7 +638,8 @@ function Settings:AskReset(part)
     end
     Ask(string.format("Reset the %s of %s?\n\n%d of %d differ from the defaults.", self:PartName(part), SetName(key),
         changed, count), "Reset", function()
-        if self:GetSet(key) then
+        -- asked twice and accepted twice: the second one must not replace the values that Undo brings back
+        if self:GetSet(key) and self:CountChanged(key, part) > 0 then
             self:ResetSet(key, part)
         end
     end)
@@ -670,7 +696,10 @@ function Settings:Pick(key)
     Ask(string.format("%s uses the %s settings of %s.\n\nGive it its own, starting as a copy of them?", key, self.def.name,
         ALL_NAME), "Create", function()
         self:CreateSet(key)
-        self.shownKey = key
+        -- the page may be closed by now: then it opens on the set in use as always
+        if not self.page or self.page:IsVisible() then
+            self.shownKey = key
+        end
         self:Refresh()
     end)
 end
@@ -726,7 +755,12 @@ function Settings:RefreshHeader()
     for index, line in ipairs(header.lines) do
         line:SetText(texts[index] or "")
     end
-    header.frame:SetHeight(HEADER_HEIGHT + #texts * HEADER_LINE)
+    header.frame:SetHeight(HEADER_HEIGHT + math.max(#texts * HEADER_LINE, header.hasTransfer and TRANSFER_ROOM or 0))
+end
+
+-- The AddOn's version from its .toc
+function Settings:GetVersion()
+    return C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(self.def.addon, "Version") or "?"
 end
 
 -- Build the header at the top of a settings page: what the page puts below it is anchored to the returned frame's
@@ -742,7 +776,7 @@ function Settings:BuildHeader(page, name)
     title:SetText(self.def.title)
     local version = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     version:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1)
-    version:SetText("v" .. (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(self.def.addon, "Version") or "?"))
+    version:SetText("v" .. self:GetVersion())
     local description = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     description:SetPoint("TOPLEFT", frame, "TOPLEFT", 17, -38)
     description:SetText(self.def.description)
@@ -782,7 +816,16 @@ function Settings:BuildHeader(page, name)
             .. "saved data and the places of windows stay."
     })
 
-    self.header = { frame = frame, lines = lines, dropdown = dropdown, defaults = defaults }
+    local hasTransfer = self.def.hasTransfer and MenuUtil ~= nil and MenuUtil.CreateContextMenu ~= nil
+    if hasTransfer then
+        -- a long description ends before them
+        description:SetPoint("RIGHT", self:AddTransferButtons(frame, name), "LEFT", -8, 0)
+        description:SetJustifyH("LEFT")
+        description:SetWordWrap(false)
+    end
+
+    self.page = page
+    self.header = { frame = frame, lines = lines, dropdown = dropdown, defaults = defaults, hasTransfer = hasTransfer }
     -- the next time the page opens it shows the set in use again
     page:HookScript("OnHide", function()
         self.shownKey = nil
@@ -790,6 +833,28 @@ function Settings:BuildHeader(page, name)
     end)
     self:RefreshHeader()
     return frame
+end
+
+-- The menu buttons Import and Export of the header; returns the left one
+function Settings:AddTransferButtons(frame, name)
+    local function MenuButton(text, x, Fill, tip)
+        local button = CreateFrame("Button", name .. text, frame, "UIPanelButtonTemplate")
+        button:SetSize(82, 22)
+        button:SetPoint("TOPRIGHT", frame, "TOPRIGHT", x, -40)
+        button:SetText(text)
+        button:SetScript("OnClick", function(owner)
+            MenuUtil.CreateContextMenu(owner, function(_, root)
+                Fill(self, root)
+            end)
+        end)
+        self:AddTip(button, { title = text, text = tip })
+        return button
+    end
+    local import = MenuButton("Import", -104, self.FillImportMenu, "Takes the settings of another character, or those of a text exported "
+        .. "before, also on another account. You see what would change before anything does.")
+    MenuButton("Export", -16, self.FillExportMenu, "Copies the settings shown to another character, or makes a text of them "
+        .. "for another account or player.")
+    return import
 end
 
 -- A scrolling body under the header, offset lower than its bottom, which shows a scroll bar only when its content is
@@ -842,6 +907,785 @@ function Settings:AddTip(frame, tip)
 end
 
 --------------------------------------------------------------------------------
+-- Import and export: the text (FRV-576)
+--------------------------------------------------------------------------------
+
+-- What an export holds: { format, from = "Elfiehu Ntress", date = "2026-12-23", addons = { [folder] = { version,
+-- settings = { [path] = value } } } }. Compact: "!JFA<format>!<folder, or * for several>!" and the table as CBOR,
+-- Deflate, Base64, the way Blizzard's Cooldown Viewer writes its layouts; readable: the same table as JSON
+
+-- Raise when a change makes texts that older code would read wrongly
+local FORMAT = 1
+local SEVERAL = "*"
+local MAX_TEXT = 200000 -- longer than every export of ours: nothing else is worth reading
+local MAX_DEPTH = 20    -- of the tables in a JSON text
+
+-- Texts that came from outside: no color codes, links or pictures in them, and none longer than a line
+local function Plain(value)
+    value = tostring(value):gsub("|", "||"):gsub("%c", " ")
+    return #value > 80 and value:sub(1, 77) .. "..." or value
+end
+
+local function Quote(text)
+    return '"' .. text:gsub('[%c"\\]', function(char)
+        return string.format("\\u%04x", char:byte())
+    end) .. '"'
+end
+
+-- A number that reads back as the same number
+local function NumberText(value)
+    local text = string.format("%.14g", value)
+    return tonumber(text) == value and text or string.format("%.17g", value)
+end
+
+-- A table as JSON, one value per line and sorted, so a player can read and edit it; colors on one line
+local function WriteJSON(value, indent)
+    if type(value) == "string" then
+        return Quote(value)
+    elseif type(value) == "number" then
+        return NumberText(value)
+    elseif type(value) ~= "table" then
+        return tostring(value)
+    end
+    local keys, isFlat = {}, value.r ~= nil
+    for key in pairs(value) do
+        keys[#keys + 1] = key
+    end
+    table.sort(keys)
+    local inner = isFlat and "" or indent .. "  "
+    for index, key in ipairs(keys) do
+        keys[index] = inner .. Quote(key) .. ": " .. WriteJSON(value[key], inner)
+    end
+    if isFlat then
+        return "{ " .. table.concat(keys, ", ") .. " }"
+    end
+    return "{\n" .. table.concat(keys, ",\n") .. "\n" .. indent .. "}"
+end
+
+local ESCAPES = { b = "\b", f = "\f", n = "\n", r = "\r", t = "\t" }
+
+-- Read a JSON text; an error where it is none
+local function ReadJSON(text)
+    local at = 1
+    local function Skip()
+        at = text:find("[^ \t\r\n]", at) or #text + 1
+    end
+    local function Take(pattern)
+        local first, last = text:find("^" .. pattern, at)
+        if not first then
+            return nil
+        end
+        at = last + 1
+        return text:sub(first, last)
+    end
+    local function String()
+        local parts = {}
+        while true do
+            local part = Take('[^"\\]+')
+            if part then
+                parts[#parts + 1] = part
+            elseif Take('"') then
+                return table.concat(parts)
+            elseif Take("\\u") then
+                local code = tonumber(Take("%x%x%x%x") or error("escape"), 16)
+                -- as UTF-8
+                if code < 0x80 then
+                    parts[#parts + 1] = string.char(code)
+                elseif code < 0x800 then
+                    parts[#parts + 1] = string.char(0xC0 + math.floor(code / 0x40), 0x80 + code % 0x40)
+                else
+                    parts[#parts + 1] = string.char(0xE0 + math.floor(code / 0x1000),
+                        0x80 + math.floor(code / 0x40) % 0x40, 0x80 + code % 0x40)
+                end
+            else
+                local escape = (Take("\\.") or error("string")):sub(2)
+                parts[#parts + 1] = ESCAPES[escape] or escape
+            end
+        end
+    end
+    local Value
+    local function List(close, depth, ReadKey)
+        local result, index = {}, 0
+        Skip()
+        if Take(close) then
+            return result
+        end
+        repeat
+            index = index + 1
+            Skip()
+            local key = ReadKey and ReadKey() or index
+            result[key] = Value(depth + 1)
+            Skip()
+        until not Take(",")
+        return Take(close) and result or error("list")
+    end
+    local function Key()
+        local key = Take('"') and String() or error("key")
+        Skip()
+        return Take(":") and key or error("colon")
+    end
+    function Value(depth)
+        if depth > MAX_DEPTH then
+            error("depth")
+        end
+        Skip()
+        if Take("{") then
+            return List("}", depth, Key)
+        elseif Take("%[") then
+            return List("%]", depth)
+        elseif Take('"') then
+            return String()
+        elseif Take("true") then
+            return true
+        elseif Take("false") then
+            return false
+        elseif Take("null") then
+            return nil
+        end
+        return tonumber(Take("-?%d+%.?%d*[eE]?[+-]?%d*") or error("value")) or error("number")
+    end
+    local value = Value(1)
+    Skip()
+    return at > #text and value or error("rest")
+end
+
+-- The client's functions for the compact string; without them the readable text is the one format
+local function HasEncoders()
+    return type(C_EncodingUtil) == "table" and C_EncodingUtil.SerializeCBOR ~= nil and C_EncodingUtil.DeserializeCBOR ~= nil
+        and C_EncodingUtil.CompressString ~= nil and C_EncodingUtil.DecompressString ~= nil
+        and C_EncodingUtil.EncodeBase64 ~= nil and C_EncodingUtil.DecodeBase64 ~= nil
+end
+
+local function Encode(data)
+    return C_EncodingUtil.EncodeBase64(C_EncodingUtil.CompressString(C_EncodingUtil.SerializeCBOR(data)))
+end
+
+local function Decode(payload)
+    return C_EncodingUtil.DeserializeCBOR(C_EncodingUtil.DecompressString(C_EncodingUtil.DecodeBase64(payload)))
+end
+
+-- An AddOn's name for the player, its folder when it is not on the shared settings here
+local function AddOnTitle(folder)
+    local settings = JFA.settingsObjects[folder]
+    return settings and settings.def.title or Plain(folder)
+end
+
+-- The AddOns on the shared settings, by name
+function JFA:ListSettings()
+    local list = {}
+    for _, settings in pairs(self.settingsObjects) do
+        list[#list + 1] = settings
+    end
+    table.sort(list, function(a, b) return a.def.name < b.def.name end)
+    return list
+end
+
+-- A set's declared settings as an export holds them
+function Settings:GetPart(key)
+    local set = self:GetSet(key)
+    local part = { version = self:GetVersion(), settings = {} }
+    for _, entry in ipairs(self.def.list) do
+        part.settings[entry.path] = Copy(Read(set, entry))
+    end
+    return part
+end
+
+-- The text of an export. list: the settings objects; key: the set, nil: of each AddOn the one in use; nil when the
+-- client cannot build it
+function JFA:Export(list, key, isReadable)
+    local data = { format = FORMAT, date = date("%Y-%m-%d"), addons = {},
+        from = key == ALL and ALL_NAME or key or self:GetPlayingName() or "?" }
+    for _, settings in ipairs(list) do
+        data.addons[settings.def.addon] = settings:GetPart(key or settings:GetUsedKey())
+    end
+    if isReadable then
+        return WriteJSON(data, "")
+    end
+    local ok, payload = pcall(Encode, data)
+    if not ok or type(payload) ~= "string" then
+        return nil
+    end
+    return string.format("!JFA%d!%s!%s", FORMAT, #list == 1 and list[1].def.addon or SEVERAL, payload)
+end
+
+local NO_EXPORT = "This is not a settings export."
+
+-- Read a pasted text; returns what an export holds, or nil and what is wrong with it (no text: neither)
+function JFA:ReadExport(text)
+    text = strtrim(text)
+    if text == "" then
+        return nil
+    elseif #text > MAX_TEXT then
+        return nil, NO_EXPORT
+    end
+    local ok, data
+    local format, owner, payload = text:match("^!JFA(%d+)!([^!]*)!(.*)$")
+    if format then
+        if tonumber(format) > FORMAT then
+            return nil, string.format("Made by a newer version: update %s first.",
+                owner == SEVERAL and "your AddOns" or AddOnTitle(owner))
+        elseif not HasEncoders() then
+            return nil, "This client cannot read the compact string. Export it as readable text."
+        end
+        ok, data = pcall(Decode, (payload:gsub("%s", "")))
+        if not ok or type(data) ~= "table" then
+            return nil, "The string is damaged or not complete. Copy all of it."
+        end
+    elseif text:sub(1, 1) == "{" then
+        ok, data = pcall(ReadJSON, text)
+        if not ok then
+            return nil, "The text is damaged or not complete. Copy all of it."
+        end
+    end
+    if type(data) ~= "table" or type(data.format) ~= "number" or type(data.addons) ~= "table" then
+        return nil, NO_EXPORT
+    elseif data.format > FORMAT then
+        return nil, "Made by a newer version: update your AddOns first."
+    end
+    local addons = {}
+    for folder, part in pairs(data.addons) do
+        if type(folder) == "string" and type(part) == "table" and type(part.settings) == "table" then
+            addons[folder] = { version = Plain(part.version or "?"), settings = part.settings }
+        end
+    end
+    if next(addons) == nil then
+        return nil, NO_EXPORT
+    end
+    return { from = Plain(data.from or "?"), date = Plain(data.date or "?"), addons = addons }
+end
+
+--------------------------------------------------------------------------------
+-- Import and export: what an import changes
+--------------------------------------------------------------------------------
+
+-- The Lua type of a valid value of each kind; what is typed on a page may be a number's text, an export's may not
+local KIND_TYPES = { boolean = "boolean", number = "number", color = "table", choice = nil, string = "string" }
+
+-- A setting's label in a list of all of them
+local function FullLabel(entry)
+    return entry.group and entry.group .. ": " .. entry.label or entry.label
+end
+
+-- What the values of an export would change in a set, or in All characters' values for a character without its own:
+-- { changes = { { entry, old, new, isClamped } }, same = how many, skipped = { "text" } }. Changes nothing
+function Settings:Compare(values, key)
+    local set = self:GetSet(key) or self.saved
+    local result = { changes = {}, same = 0, skipped = {} }
+    for _, entry in ipairs(self.def.list) do
+        local value = values[entry.path]
+        if value ~= nil then
+            local kind = KIND_TYPES[entry.kind]
+            local new = nil
+            if (not kind or type(value) == kind) and (type(value) ~= "string" or IsPlainText(value)) then
+                new = CHECKS[entry.kind](entry, value)
+            end
+            local old = Read(set, entry)
+            if new == nil then
+                result.skipped[#result.skipped + 1] = FullLabel(entry) .. " (not valid here)"
+            elseif IsSame(entry, old, new) then
+                result.same = result.same + 1
+            else
+                result.changes[#result.changes + 1] = { entry = entry, old = old, new = new,
+                    isClamped = not IsSame(entry, value, new) }
+            end
+        end
+    end
+    local unknown = {}
+    for path in pairs(values) do
+        if self.byPath[path] == nil then
+            unknown[#unknown + 1] = Plain(path) .. " (not a setting of this version)"
+        end
+    end
+    table.sort(unknown)
+    for _, text in ipairs(unknown) do
+        result.skipped[#result.skipped + 1] = text
+    end
+    return result
+end
+
+-- Write the changes of a comparison into a set, a new one for a character without its own; what it held is kept until
+-- the next /reload. source: whose values these are, for the chat line
+function Settings:Apply(key, changes, source)
+    local isNew = not self:GetSet(key)
+    if #changes == 0 and not isNew then
+        return
+    end
+    if isNew then
+        self:CreateSet(key)
+    end
+    local set, values = self:GetSet(key), {}
+    for _, change in ipairs(changes) do
+        values[change.entry.path] = Read(set, change.entry)
+        Write(set, change.entry, Copy(change.new))
+    end
+    self.undoCount = (self.undoCount or 0) + 1
+    self.undo = { key = key, values = values, id = self.undoCount, isNew = isNew, isImport = true }
+    self:OnSetChanged(key)
+    self:Print(string.format("%s: %d of the %s changed to those of %s. %s", SetName(key), #changes, self:PartName(),
+        source, self:UndoLink()))
+end
+
+-- The sets another one can be copied from: those there are, but the shown one
+function Settings:ListSources()
+    local list, shown = {}, self:GetShownKey()
+    if shown ~= ALL then
+        list[1] = ALL
+    end
+    for _, name in ipairs(self:ListCharacters()) do
+        if name ~= shown and self:GetSet(name) then
+            list[#list + 1] = name
+        end
+    end
+    return list
+end
+
+-- The sets the shown one can be copied to: every character's, and All characters
+function Settings:ListTargets()
+    local list, shown = {}, self:GetShownKey()
+    if shown ~= ALL then
+        list[1] = ALL
+    end
+    for _, name in ipairs(self:ListCharacters()) do
+        if name ~= shown then
+            list[#list + 1] = name
+        end
+    end
+    return list
+end
+
+-- Ask before one set is copied over another
+function Settings:AskCopy(from, to)
+    local compared = self:Compare(self:GetPart(from).settings, to)
+    local count, isNew = #compared.changes, not self:GetSet(to)
+    if count == 0 and not isNew then
+        self:Print(string.format("%s and %s have the same settings already.", SetName(from), SetName(to)))
+        return
+    end
+    Ask(string.format("Copy the %s of %s to %s?\n\n%d of %d will change.%s", self:PartName(), SetName(from), SetName(to),
+        count, #self.def.list, isNew and " " .. to .. " gets its own settings." or ""), "Copy", function()
+        if self:GetSet(from) then
+            -- compared again: a setting may have changed while the question was open
+            self:Apply(to, self:Compare(self:GetPart(from).settings, to).changes, SetName(from))
+        end
+    end)
+end
+
+--------------------------------------------------------------------------------
+-- Import and export: the windows
+--------------------------------------------------------------------------------
+
+local EXPORT_NAME, IMPORT_NAME = "JimsForeverSettingsExport", "JimsForeverSettingsImport"
+local WINDOW_WIDTH, MARGIN = 560, 18
+local MAX_PARTS = 16 -- the checkboxes of an import of several AddOns
+
+-- A window over the settings, closed by its cross and Escape
+local function CreateWindow(name, height)
+    local window = CreateFrame("Frame", name, UIParent, "BasicFrameTemplateWithInset")
+    window:SetSize(WINDOW_WIDTH, height)
+    window:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+    window:SetFrameStrata("DIALOG")
+    window:SetToplevel(true)
+    window:SetClampedToScreen(true)
+    window:SetMovable(true)
+    window:SetDontSavePosition(true)
+    window:EnableMouse(true)
+    window:RegisterForDrag("LeftButton")
+    window:SetScript("OnDragStart", window.StartMoving)
+    window:SetScript("OnDragStop", window.StopMovingOrSizing)
+    tinsert(UISpecialFrames, name)
+    window.title = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    window.title:SetPoint("TOP", window, "TOP", 0, -6)
+    window:Hide()
+    return window
+end
+
+local function AddText(parent, y, font)
+    local text = parent:CreateFontString(nil, "ARTWORK", font or "GameFontHighlight")
+    text:SetPoint("TOPLEFT", parent, "TOPLEFT", MARGIN, y)
+    text:SetPoint("RIGHT", parent, "RIGHT", -MARGIN, 0)
+    text:SetJustifyH("LEFT")
+    return text
+end
+
+local function AddButton(parent, text, width, OnClick)
+    local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    button:SetSize(width, 24)
+    button:SetText(text)
+    button:SetScript("OnClick", OnClick)
+    return button
+end
+
+-- A box for a long text; returns its edit box
+local function AddTextBox(window, y, height)
+    local scroll = CreateFrame("ScrollFrame", nil, window, "InputScrollFrameTemplate")
+    scroll:SetSize(WINDOW_WIDTH - 2 * MARGIN - 12, height)
+    scroll:SetPoint("TOPLEFT", window, "TOPLEFT", MARGIN + 6, y)
+    if scroll.CharCount then
+        scroll.CharCount:Hide()
+    end
+    local box = scroll.EditBox
+    box:SetWidth(WINDOW_WIDTH - 2 * MARGIN - 34)
+    box:SetFontObject("ChatFontNormal")
+    box:SetAutoFocus(false)
+    box:HookScript("OnEscapePressed", function()
+        window:Hide()
+    end)
+    return box
+end
+
+local function BuildExportWindow()
+    local window = CreateWindow(EXPORT_NAME, 330)
+    window.radios = {}
+    for index, choice in ipairs({ { "Compact string", false }, { "Readable text (JSON)", true } }) do
+        local radio = CreateFrame("CheckButton", nil, window, "UIRadioButtonTemplate")
+        radio:SetPoint("TOPLEFT", window, "TOPLEFT", MARGIN + 60 + (index - 1) * 150, -36)
+        radio.text:SetText(choice[1])
+        radio.isReadable = choice[2]
+        radio:SetScript("OnClick", function()
+            window.isReadable = choice[2]
+            window.Fill()
+        end)
+        window.radios[index] = radio
+    end
+    AddText(window, -37):SetText("Format:")
+    local box = AddTextBox(window, -66, 170)
+    window.box = box
+    window.status = AddText(window, -250)
+    AddText(window, -268):SetText("Paste it into Import on the other character or account, or into a text file to keep it.")
+
+    local function Select()
+        box:SetFocus()
+        box:HighlightText()
+    end
+    AddButton(window, "Close", 90, function() window:Hide() end):SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -14, 12)
+    AddButton(window, "Select all", 90, Select):SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -110, 12)
+
+    function window.Fill()
+        local isReadable = window.isReadable or not HasEncoders()
+        local text = JFA:Export(window.list, window.key, isReadable)
+        if not text and not isReadable then
+            -- the client refuses: the readable text is always there
+            window.isReadable, isReadable = true, true
+            text = JFA:Export(window.list, window.key, true)
+        end
+        for _, radio in ipairs(window.radios) do
+            radio:SetChecked(radio.isReadable == isReadable)
+            radio:SetEnabled(radio.isReadable or HasEncoders())
+        end
+        window.text = text
+        box:SetText(text)
+        local count = 0
+        for _, settings in ipairs(window.list) do
+            count = count + #settings.def.list
+        end
+        window.status:SetText(string.format("%d settings%s. The text is selected: Ctrl+C copies it.", count,
+            #window.list > 1 and " of " .. #window.list .. " AddOns" or ""))
+        Select()
+    end
+    -- what is typed into it is not part of the export
+    box:HookScript("OnTextChanged", function(_, isUserInput)
+        if isUserInput and box:GetText() ~= window.text then
+            box:SetText(window.text)
+            Select()
+        end
+    end)
+    return window
+end
+
+-- Show the text of an export. list: the settings objects; key: the set, nil: of each AddOn the one in use
+function JFA:ShowExport(list, key)
+    self.exportWindow = self.exportWindow or BuildExportWindow()
+    local window = self.exportWindow
+    window.list, window.key = list, key
+    window.title:SetText(string.format("Export: %s, %s", #list == 1 and list[1].def.name or "all AddOns",
+        key and SetName(key) or self:GetPlayingName() or "the settings in use"))
+    window:Show()
+    window.Fill()
+end
+
+-- One line of the preview: the setting, its old and its new value; orange: brought into its range
+local function ChangeLine(settings, change)
+    local path = change.entry.path
+    local function Say(value)
+        local text = settings:Describe(path, value)
+        return change.entry.kind == "color" and text or Plain(text)
+    end
+    return string.format("%s: %s  ->  %s%s", FullLabel(change.entry), Say(change.old), Say(change.new),
+        change.isClamped and ORANGE .. "  (brought into its range)|r" or "")
+end
+
+-- What the import window makes of its text. only: a page's settings object, nil: any AddOn; key (the set
+-- to change, nil: of each AddOn the one in use), off = { [folder] = true } (unticked). Returns { problem, from, parts }
+function JFA:PreviewImport(text, only, key, off)
+    local data, problem = self:ReadExport(text)
+    if not data then
+        return { problem = problem, parts = {}, lines = {}, changed = 0 }
+    end
+    local result = { data = data, parts = {}, lines = {}, changed = 0, same = 0, skipped = 0 }
+    if only and not data.addons[only.def.addon] then
+        local folder = next(data.addons)
+        result.problem = string.format("This is an export of %s, not of %s.",
+            next(data.addons, folder) and "other AddOns" or AddOnTitle(folder), only.def.title)
+        return result
+    end
+    for folder, part in pairs(data.addons) do
+        local settings = self.settingsObjects[folder]
+        if not only or settings == only then
+            result.parts[#result.parts + 1] = { folder = folder, settings = settings, name = AddOnTitle(folder),
+                version = part.version, values = part.settings, isOn = settings ~= nil and not (off and off[folder]) }
+        end
+    end
+    table.sort(result.parts, function(a, b) return a.name < b.name end)
+    for _, part in ipairs(result.parts) do
+        if part.isOn then
+            local settings = part.settings
+            part.key = key or settings:GetUsedKey()
+            part.compared = settings:Compare(part.values, part.key)
+            result.changed = result.changed + #part.compared.changes
+            result.same = result.same + part.compared.same
+            result.skipped = result.skipped + #part.compared.skipped
+            if #result.parts > 1 then
+                result.lines[#result.lines + 1] = YELLOW .. part.name .. "|r"
+            end
+            for _, change in ipairs(part.compared.changes) do
+                result.lines[#result.lines + 1] = ChangeLine(settings, change)
+            end
+            for _, skipped in ipairs(part.compared.skipped) do
+                result.lines[#result.lines + 1] = GREY .. "Skipped: " .. skipped .. "|r"
+            end
+        end
+    end
+    return result
+end
+
+-- Apply a preview; the only place that writes
+function JFA:ApplyImport(preview)
+    for _, part in ipairs(preview.parts) do
+        if part.isOn and #part.compared.changes > 0 then
+            part.settings:Apply(part.key, part.compared.changes, preview.data.from)
+        end
+    end
+end
+
+local function BuildImportWindow()
+    local window = CreateWindow(IMPORT_NAME, 520)
+    window.hint = AddText(window, -36)
+    local box = AddTextBox(window, -60, 90)
+    window.box = box
+    window.status = AddText(window, -164)
+    window.applyLabel = AddText(window, -188)
+    window.applyLabel:SetText("Apply to:")
+    local dropdown = CreateFrame("DropdownButton", IMPORT_NAME .. "Character", window, "WowStyle1DropdownTemplate")
+    dropdown:SetPoint("TOPLEFT", window, "TOPLEFT", MARGIN + 70, -182)
+    dropdown:SetWidth(200)
+    dropdown:SetupMenu(function(_, root)
+        local function IsShown(key) return window.key == key end
+        local function Pick(key)
+            window.key = key
+            window.Fill()
+        end
+        if not window.only then
+            root:CreateRadio("The settings in use", function() return window.key == nil end, function() Pick(nil) end)
+        end
+        root:CreateRadio(ALL_NAME, IsShown, Pick, ALL)
+        local list = window.only and window.only:ListCharacters() or JFA:ListKnownCharacters()
+        for _, name in ipairs(list) do
+            root:CreateRadio(name .. (name == JFA:GetPlayingName() and " (playing)" or ""), IsShown, Pick, name)
+        end
+        root:SetScrollMode(MENU_HEIGHT)
+    end)
+    window.dropdown = dropdown
+    window.count = AddText(window, -216)
+
+    local scroll = CreateFrame("ScrollFrame", IMPORT_NAME .. "Preview", window, "ScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", window, "TOPLEFT", MARGIN, -240)
+    scroll:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -MARGIN - 16, 46)
+    if type(scroll.ScrollBar) == "table" and scroll.ScrollBar.SetHideIfUnscrollable then
+        scroll.ScrollBar:SetHideIfUnscrollable(true)
+    end
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(WINDOW_WIDTH - 2 * MARGIN - 16, 1)
+    scroll:SetScrollChild(content)
+    local lines = content:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    lines:SetJustifyH("LEFT")
+    lines:SetSpacing(3)
+    window.lines = lines
+    -- one checkbox per AddOn of an export of several
+    window.checks = {}
+    for index = 1, MAX_PARTS do
+        local check = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
+        check:SetSize(22, 22)
+        check:SetPoint("TOPLEFT", content, "TOPLEFT", ((index - 1) % 2) * 250, -math.floor((index - 1) / 2) * 22)
+        check:SetScript("OnClick", function(self)
+            window.off[self.folder] = not self:GetChecked() or nil
+            window.Fill()
+        end)
+        window.checks[index] = check
+    end
+
+    window.accept = AddButton(window, "Import", 100, function()
+        local preview = window.preview
+        if window.isInCombat or InCombatLockdown() or not preview or preview.problem or preview.changed == 0 then
+            return
+        end
+        -- read again: a setting may have changed while the window was open. Closing it empties the box
+        preview = JFA:PreviewImport(box:GetText(), window.only, window.key, window.off)
+        window:Hide()
+        JFA:ApplyImport(preview)
+    end)
+    window.accept:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -110, 12)
+    AddButton(window, "Cancel", 90, function() window:Hide() end):SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -14, 12)
+
+    function window.Fill()
+        local preview = JFA:PreviewImport(box:GetText(), window.only, window.key, window.off)
+        window.preview = preview
+        local data, isInCombat = preview.data, window.isInCombat or InCombatLockdown()
+        local isValid = data ~= nil and not preview.problem
+        if isInCombat then
+            window.status:SetText(ORANGE .. "You are in combat: the import waits for its end.|r")
+        elseif preview.problem then
+            window.status:SetText(RED .. preview.problem .. "|r")
+        elseif isValid then
+            local version = #preview.parts == 1 and preview.parts[1].name .. " " .. preview.parts[1].version
+                or #preview.parts .. " AddOns"
+            window.status:SetText(string.format("From %s, %s, exported %s.", data.from, version, data.date))
+        else
+            window.status:SetText("")
+        end
+        dropdown:OverrideText(window.key and SetName(window.key) or "The settings in use")
+        window.count:SetText(isValid and string.format("%d settings: %d change, %d are the same already, %d skipped.",
+            preview.changed + preview.same + preview.skipped, preview.changed, preview.same, preview.skipped) or "")
+        local rows = isValid and #preview.parts > 1 and math.min(#preview.parts, MAX_PARTS) or 0
+        for index, check in ipairs(window.checks) do
+            local part = index <= rows and preview.parts[index]
+            check:SetShown(part and true or false)
+            if part then
+                check.folder = part.folder
+                check:SetChecked(part.isOn)
+                check:SetEnabled(part.settings ~= nil)
+                check.Text:SetText(part.settings and part.name or GREY .. part.name .. " (not here)|r")
+            end
+        end
+        local top = math.ceil(rows / 2) * 22 + (rows > 0 and 6 or 0)
+        lines:ClearAllPoints()
+        lines:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -top)
+        lines:SetWidth(WINDOW_WIDTH - 2 * MARGIN - 20)
+        lines:SetText(isValid and table.concat(preview.lines, "\n") or "")
+        content:SetHeight(math.max(1, top + (lines:GetStringHeight() or 0)))
+        window.accept:SetEnabled(isValid and not isInCombat and preview.changed > 0)
+    end
+    box:HookScript("OnTextChanged", function()
+        window.Fill()
+    end)
+    window:RegisterEvent("PLAYER_REGEN_DISABLED")
+    window:RegisterEvent("PLAYER_REGEN_ENABLED")
+    window:SetScript("OnEvent", function(_, event)
+        -- the event comes just before the lockdown, InCombatLockdown() still says no
+        window.isInCombat = event == "PLAYER_REGEN_DISABLED"
+        if window:IsShown() then
+            window.Fill()
+        end
+    end)
+    window:HookScript("OnHide", function()
+        box:SetText("")
+        window.preview = nil
+    end)
+    return window
+end
+
+-- Every character the AddOns know, the playing one first
+function JFA:ListKnownCharacters()
+    local list, playing = {}, self:GetPlayingName()
+    for name in pairs(self.characters) do
+        if name ~= playing then
+            list[#list + 1] = name
+        end
+    end
+    table.sort(list)
+    if playing then
+        table.insert(list, 1, playing)
+    end
+    return list
+end
+
+-- Open the import window. only: the settings object of a page, nil: an export of any AddOns; key: the set to change
+function JFA:ShowImport(only, key)
+    self.importWindow = self.importWindow or BuildImportWindow()
+    local window = self.importWindow
+    window.only, window.key, window.off = only, key, {}
+    window.title:SetText("Import: " .. (only and only.def.name or "all AddOns"))
+    window.hint:SetText(string.format("Paste a text exported from %s (Ctrl+V):", only and only.def.title or "your AddOns"))
+    window.box:SetText("")
+    window:Show()
+    window.Fill()
+    window.box:SetFocus()
+end
+
+--------------------------------------------------------------------------------
+-- Import and export: the buttons
+--------------------------------------------------------------------------------
+
+function Settings:FillImportMenu(root)
+    root:CreateButton("From a string...", function()
+        JFA:ShowImport(self, self:GetShownKey())
+    end)
+    local sources = self:ListSources()
+    local from = root:CreateButton("From another character")
+    from:SetEnabled(#sources > 0)
+    for _, key in ipairs(sources) do
+        from:CreateButton(SetName(key), function()
+            self:AskCopy(key, self:GetShownKey())
+        end)
+    end
+    local undo = self.undo
+    root:CreateButton("Undo last import", function()
+        self:Undo(undo.id)
+    end):SetEnabled(undo ~= nil and undo.isImport == true)
+end
+
+function Settings:FillExportMenu(root)
+    root:CreateButton("To a string...", function()
+        JFA:ShowExport({ self }, self:GetShownKey())
+    end)
+    local targets = self:ListTargets()
+    local to = root:CreateButton("To another character")
+    to:SetEnabled(#targets > 0)
+    for _, key in ipairs(targets) do
+        to:CreateButton(SetName(key), function()
+            self:AskCopy(self:GetShownKey(), key)
+        end)
+    end
+end
+
+-- "Export all" and "Import..." on the overview page, under "Show minimap button"
+function JFA:AddOverviewTransfer()
+    local panel, checkbox = _G.JimsForeverAddOnsSettingsPanel, self.checkbox
+    if self.transferButtons or not panel or not checkbox or next(self.settingsObjects) == nil then
+        return
+    end
+    local export = AddButton(panel, "Export all", 110, function()
+        self:ShowExport(self:ListSettings())
+    end)
+    export:SetPoint("TOPLEFT", checkbox, "BOTTOMLEFT", 2, -12)
+    local import = AddButton(panel, "Import...", 110, function()
+        self:ShowImport()
+    end)
+    import:SetPoint("LEFT", export, "RIGHT", 8, 0)
+    self.transferButtons = { export, import }
+    local names = {}
+    for index, settings in ipairs(self:ListSettings()) do
+        names[index] = settings.def.name
+    end
+    local covered = "So far with: " .. table.concat(names, ", ") .. "."
+    Settings.AddTip(nil, export, { title = "Export all",
+        text = "The settings your character uses in every AddOn, as one text for another character, account or player. "
+            .. covered })
+    Settings.AddTip(nil, import, { title = "Import",
+        text = "Takes settings from such a text. You see what would change and choose the AddOns before anything does. "
+            .. covered })
+end
+
+--------------------------------------------------------------------------------
 -- Events
 --------------------------------------------------------------------------------
 
@@ -864,6 +1708,7 @@ function JFA:OnSettingsEvent(event)
                 settings:OnSetChanged(settings:GetUsedKey())
             end
         end
+        self:AddOverviewTransfer()
     end
 end
 

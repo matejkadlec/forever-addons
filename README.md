@@ -66,7 +66,10 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - **Settings per character**, so far in Forever Spell Timers, the other AddOns follow: `Settings for` at the top of the settings page picks whose settings you see and change
   - At first every character uses the settings of `All characters`. Pick a character to give it its own, which start as a copy; `Remove ...'s settings` in the same list takes them away again
   - An orange line says so while you edit other settings than the ones your character uses
-  - `Defaults` asks first, resets only the settings shown and never switches the AddOn on or off; `[Undo]` in the chat brings them back until the next `/reload`
+  - `Defaults` asks first, resets only the settings shown and never switches the AddOn on or off; `[Undo]` in the chat brings back the last reset until the next `/reload`
+  - **To another character:** `Import` and `Export` at the top of the page copy all settings from or to another of your characters
+  - **To another account or player:** `Export` -> `To a string...`, Ctrl+C, and on the other side `Import` -> `From a string...`, Ctrl+V. You see what would change, old and new, before you click `Import`; `Undo last import` takes it back. The readable text (JSON) is the one to keep in a file
+  - `Export all` and `Import...` on the `Jim's Forever AddOns` overview page do it for every AddOn at once. An export holds settings only, no positions and no saved data
 - **`/jfa`** lists the loaded Jim's Forever AddOns with their versions (handy for a bug report), `/jfa help` shows the commands
 
 ### ForeverTweaks
