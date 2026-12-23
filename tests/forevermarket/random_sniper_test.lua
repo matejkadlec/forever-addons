@@ -126,7 +126,7 @@ local function World()
 end
 
 H.test("random clicks and purchases: the sniper never has more left to buy than the plan's picks need", function()
-    local problems, everyClicked = {}, 0
+    local problems, everyClicked, bought, refused, byHand = {}, 0, 0, 0, 0
     local last = FIRST + (RUNS or 20) - 1
     for seed = FIRST, RUNS and last or 408 do
         if RUNS or seed <= last or FOUND[seed] == true then
@@ -141,6 +141,8 @@ H.test("random clicks and purchases: the sniper never has more left to buy than 
                 else
                     what = kind <= 4 and w.Click() or kind == 5 and w.Hand() or kind <= 7 and w.Offer() or kind <= 9 and w.Plan() or w.Remove()
                 end
+                if what == "bought" then bought = bought + 1 elseif what == "refused" then refused = refused + 1 end
+                if what:find("^by hand") then byHand = byHand + 1 end
                 local left, need = w.Left(), w.Need()
                 log[#log + 1] = string.format("%s: left %d, need %d", what, left, need)
                 local every = w.clicked[1] and w.clicked[2] and w.clicked[3]
@@ -153,5 +155,8 @@ H.test("random clicks and purchases: the sniper never has more left to buy than 
         end
     end
     H.eq(table.concat(problems, "\n"), "", "runs in which the sniper has not what the picks need")
-    H.eq(everyClicked > 0 or RUNS ~= nil, true, "some runs clicked every pick")
+    -- a sniper that never buys proves nothing
+    if RUNS then return end
+    H.eq(everyClicked > 0, true, "some runs clicked every pick")
+    H.eq(bought > 0 and refused > 0 and byHand > 0, true, "purchases confirmed and bought, refused, by hand: " .. bought .. ", " .. refused .. ", " .. byHand)
 end)

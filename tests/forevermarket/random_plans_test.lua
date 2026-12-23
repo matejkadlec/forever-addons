@@ -6,6 +6,8 @@
 
 local H = require("harness")
 local F = require("fixtures")
+-- the check of a saved plan (FRV-930) must find these plans sound too, after every step
+local Check = assert(loadfile("addons/ForeverMarket/tools/check_saved.lua"))("module")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua",
     "trade/Crafters.lua", "trade/Listings.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Picks.lua", H.MARKET_TABLE }
@@ -126,6 +128,14 @@ local function Seeds(count, found, run)
     H.eq(table.concat(problems, "\n"), "", "what does not hold")
 end
 
+-- What the runs did: a market where nothing is planned, bought or made proves nothing. names: what must have happened
+local function Did(done, names)
+    for _, name in ipairs(names) do
+        H.eq(RUNS ~= nil or (done[name] or 0) > 0, true, "some run has: " .. name)
+    end
+end
+local function Count(done, name) done[name] = (done[name] or 0) + 1 end
+
 ---------------------------------------------------------------- fresh plans
 
 local function FreshMarket(seed)
@@ -218,6 +228,7 @@ local function CheckFresh(w, out, Bad)
 end
 
 H.test("random fresh plans: inside budget and gold, every unit given once, totals the rows', the same plan twice", function()
+    local done = {}
     Seeds(60, {}, function(seed, Bad)
         local shapes = {}
         for i = 1, 2 do
@@ -226,10 +237,17 @@ H.test("random fresh plans: inside budget and gold, every unit given once, total
             FM.Deposit = function(_, n) return n or 1 end
             local out = Compute(w, { crafts = w.crafts }, { view = w.view, sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES })
             shapes[i] = Shape(out)
+            for _, p in ipairs(out.picks) do
+                Count(done, p.extra and "a pick out of scope" or "a pick of the plan")
+                if not p.extra and next(p.took.used) then Count(done, "a pick that buys at the AH") end
+                if not p.extra and next(p.took.stock) then Count(done, "a pick that uses yours") end
+            end
+            if (out.pickPlan or 0) > 1 then Count(done, "a plan of several picks") end
             if i == 1 then CheckFresh(w, out, function(text) Bad(text .. "  [" .. shapes[1] .. "]") end) end
         end
         if shapes[1] ~= shapes[2] then Bad("the same market planned twice differs: " .. shapes[1] .. " / " .. shapes[2]) end
     end)
+    Did(done, { "a pick of the plan", "a plan of several picks", "a pick out of scope", "a pick that buys at the AH", "a pick that uses yours" })
 end)
 
 ---------------------------------------------------------------- sessions
@@ -358,6 +376,7 @@ local function CheckSession(w, Bad)
         end
         if counted > n then Bad(string.format("%d %s bought, the picks count %d", n, key, counted)) end
     end
+    Check.Plan("the check of a saved plan", out, { Bad = function(_, text) Bad(text) end, Note = function() end })
 end
 
 -- The steps: each does one thing and returns it as text, or nil when there is nothing to do it on
@@ -479,6 +498,7 @@ end
 local OPS = { Freeze, Freeze, Unfreeze, Amount, Amount, Buy, Buy, Budget, "auto", "new", Craft, Craft, FrozenAmount, Hide, Unhide }
 
 H.test("random sessions: every new plan inside its budget, frozen picks as they were, totals the rows', units counted once", function()
+    local done = {}
     Seeds(40, FOUND, function(seed, Bad)
         local w = SessionMarket(seed)
         local FM, env = Start(w)
@@ -501,6 +521,8 @@ H.test("random sessions: every new plan inside its budget, frozen picks as they 
                 if what then w.fresh = false end
             end
             if what then
+                Count(done, what:match("^(%a+)"))
+                if (w.out.pickPlan or 0) > 1 then Count(done, "several") end
                 -- what a pick froze with is what it must stay at
                 for _, p in ipairs(w.out.picks) do
                     if not p.frozen then
@@ -516,4 +538,5 @@ H.test("random sessions: every new plan inside its budget, frozen picks as they 
             end
         end
     end)
+    Did(done, { "new", "auto", "several", "freeze", "unfreeze", "amount", "buy", "craft", "frozen", "hide", "show", "budget" })
 end)
