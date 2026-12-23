@@ -15,7 +15,7 @@
 --     vendor without a price, no way behind a standing you lack, no specialization you lack, no unpriced materials, no
 --     recipe bound to one place (the Black Anvil), none with a cooldown (FRV-922)
 --   * each candidate is priced by the row of the character's own recipe, not by another character's or recipe's of the
---     same product (FRV-923)
+--     same product (FRV-923); one without a row of its own stays on the route at the product's row
 
 local H = require("harness")
 
@@ -471,10 +471,14 @@ H.test("level up: a recipe is priced by its own row, not by another character's 
     Sources(FM, { Of(CHAR, "101", 10), Of(CHAR, "102", 12) }, nil, rows)
     got = Read()
     H.same({ got["101"].cost, got["102"].cost }, { 595, 700 }, "found by its character and spell")
-    -- no own row: the same recipe's row prices it, another recipe's does not
-    base.variants, bar.variants = nil, nil
+    -- no own row (a recipe for a higher skill, another recipe of the product known): the same recipe's row of another
+    -- character, else the product's; it stays a candidate
+    local third = { key = "102", cost = 650, craft = Of("Third", "102", 12) }
+    base.variants, bar.variants = nil, { bar, third }
     got = Read()
-    H.same({ got["101"].cost, got["102"] }, { 460, nil }, "the base row only for the same recipe")
+    H.same({ got["101"].cost, got["102"].cost }, { 460, 650 }, "another character's row of the same recipe")
+    bar.variants = nil
+    H.eq(Read()["102"].cost, 10, "else the product's row")
 end)
 
 H.test("level up: Working Overtime's rank gives the bonus, yours or another character's as saved", function()

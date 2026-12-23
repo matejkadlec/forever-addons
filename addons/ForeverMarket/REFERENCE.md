@@ -1749,7 +1749,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (FRV-534) at no price (its row says so, the footer counts them), each from the skill its way asks. Not a vendor
     QuestieDB names without a price, one paid in items, a pattern that only drops, a way behind a standing the character lacks, a recipe of a specialization it has
     none of, one whose crafting station it lacks, one bound to a place (the Black Anvil), one with a cooldown
-    (`FM.RECIPE_COOLDOWN`: the transmutes, Mooncloth; 1.225.4, FRV-922: a stretch needs many crafts in a row, and 50
+    (`FM.RECIPE_COOLDOWN`: the transmutes, Mooncloth; 1.225.6, FRV-922: a stretch needs many crafts in a row, and 50
     Arcanite transmutes, 97 days, counted as 21 minutes), nor one whose materials have no price. The cheapest usable way counts, the lower skill on a tie
   * **Chance** of a point at skill s: 1 below the recipe's yellow point, (gray - s) / (gray - yellow) from yellow, 0
     from gray (the client's bands, `FM.SKILL_UP_BANDS`). The Legacy perk Working Overtime adds 4 points per rank (tree
@@ -1757,8 +1757,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (estimate)": what it adds is not seen in game yet
   * **Crafts** of a stretch from a to b: the sum of 1 / chance over the skills a to b - 1, on average
   * **Cost per craft:** the materials as the recipe's Craft or Learn row prices them (the cheapest of the AH, a vendor
-    and crafting them), the row of the character chosen (1.225.4, FRV-923; until then another character's where both can
-    make the product)
+    and crafting them), the row of the character chosen (FRV-923; until 1.225.3 another character's where both can
+    make the product). A recipe for a higher skill whose product the character makes with another recipe (Smelt Gold next
+    to Transmute: Iron to Gold) has no row of its own: another character's of the same recipe, else the product's row
   * **Comes back:** a product that really sells on the AH counts at its Craft or Learn row's price (one odd listing far
     above the usual price is not it) after the 5% cut, when that beats the vendor, for at most half a day's buyers
     (`FM.LEVEL_AH_SHARE`) per recipe on the route (one recipe's run is one stretch; a recipe that comes back later sells
@@ -5495,7 +5496,7 @@ item's data, which a scan of 100,000 gear auctions cannot wait for. The results 
   the upgrade % (a fraction; Pawn handles rings against the weaker one, the ranged slot, the
   armor type by class and level, and calls under 0.5% no upgrade; one- and two-handers against each other are
   ForeverMarket's own since 1.159, Both hands below), none for an upgrade without a number (an empty slot, or worn gear
-  worth nothing on the scale, told apart by what you wear since 1.225.4, FRV-884), the item it replaces, the item's value on that scale (unenchanted, the one the % is made of) and the gain: the value
+  worth nothing on the scale, told apart by what you wear since 1.225.6, FRV-884), the item it replaces, the item's value on that scale (unenchanted, the one the % is made of) and the gain: the value
   above the replaced item's, `value * pct / (1 + pct)`, or the whole value without a %. No upgrade for any visible
   scale = no row; no item data from Pawn yet = again a second later, up to 5 times
 * **The scale** (`FM.UpgradeScale(name)`): the one asked for when Pawn shows it, else Pawn's first visible scale (Forever
@@ -5567,7 +5568,7 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   character sheet's order), Lvl (the required level, red above yours), Price (always gold, silver and copper,
   "1g 33s 15c"; red when it is more than your gold), Upgrade (Pawn's %, rounded as Pawn's tooltip shows it, "<1%"
   under 1, a green "empty slot" where you wear nothing, a green "+79.9 pts", the Pawn points it adds, where what you
-  wear is worth nothing for your spec (1.225.4, FRV-884; "empty slot" until then): both sort above
+  wear is worth nothing for your spec (1.225.6, FRV-884; "empty slot" until then): both sort above
   every %; a weapon's counts both hands, below), Cost-Benefit (the default sort,
   largest first; the best row of the list is 100%). Header tooltips say what Upgrade and Cost-Benefit are
 * **Filters** right of the search box (their tooltips while Shift is held): **Level** [min] - [max] on the required
@@ -5698,7 +5699,7 @@ where the two-hander you wield is worth nothing on the scale (the maintainer's p
   at the AH opens the buy window on its first piece. Once that one is bought the pair row goes and the other piece has
   its own row, counted with the bought one
 * **Worth nothing on the scale:** what you wield then counts nothing: an item (or pair) with any points has no %, its
-  Upgrade reads "+30.0 pts" (1.225.4, FRV-884, in every slot; "empty slot" until then), its gain all its points, the tooltip "better than [two-hander], worth nothing for your spec". A weapon
+  Upgrade reads "+30.0 pts" (1.225.6, FRV-884, in every slot; "empty slot" until then), its gain all its points, the tooltip "better than [two-hander], worth nothing for your spec". A weapon
   that is itself worth nothing is no upgrade, listed with Upgrade unchecked
 * **Never an upgrade** (listed with Upgrade unchecked): what Pawn's options of the scale hide ("show upgrades for"
   one-handers or two-handers), and an off-hand weapon for a character who cannot wield two (the game's `CanDualWield()`,

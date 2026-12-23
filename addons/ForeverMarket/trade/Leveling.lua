@@ -172,19 +172,21 @@ end
 
 -- The row that prices a craft (FRV-923): of a product's rows, one per character that has a recipe of it (row.variants,
 -- FRV-622), the craft's own; read again since the pass, the craft is another table: then the one of its character and
--- spell. base: the product's row in the pass's lists. Without an own row the base row where it is the same recipe, else
--- none: another recipe's materials are not this one's
+-- spell. base: the product's row in the pass's lists. The pass makes no own row for a recipe of a higher skill whose
+-- product the character makes with another recipe (Smelt Gold next to Transmute: Iron to Gold): then another
+-- character's row of the same recipe, else the base row, so the recipe stays on the route
 local function RowOf(craft, base)
     if not base then return nil end
-    local again
+    local again, same
     for _, row in ipairs(type(base.variants) == "table" and base.variants or { base }) do
         local c = row.craft
         if c == craft then return row end
-        if type(c) == "table" and c.char == craft.char and c.spell == craft.spell then again = again or row end
+        if type(c) == "table" and c.spell == craft.spell then
+            same = same or row
+            if c.char == craft.char then again = again or row end
+        end
     end
-    if again then return again end
-    if type(base.craft) == "table" and base.craft.spell ~= craft.spell then return nil end
-    return base
+    return again or same or base
 end
 
 -- The recipes of a character's profession (p: an entry of FM.sources.profs): its crafts (learned and learnable now) and
