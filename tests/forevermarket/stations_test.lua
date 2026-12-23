@@ -32,6 +32,9 @@
 --     orange; the group passes the minimum one pick must, after the price once, in every Picks formula and with Dynamic
 --     picks count, and stays in one section (the plan, or "Also good, but out of scope"), never split; each pays the
 --     part of the price its profit is of the group's (none at a loss); units you hold (a Stock pick) join no group
+--   * FRV-892: another character's recipe uses the stations and tools that character holds (as last read), not yours; with
+--     "Stock of all characters" checked yours too. A station another pick gets serves it all the same (one placed stands for
+--     whoever is near), a tool only a pick of its own character buys
 --   * FRV-779: an accepted pick that uses another pick's station names the pick that gets one now, also in "Only do with
 --     Pick #1."; with none it names nobody, and the shared price is told only of the pick its plan named
 -- Whether ForeverArtisan names the tools and the station's tooltip reads like this in the game is the in-game test's.
@@ -1101,6 +1104,106 @@ H.test("stations in the plan: one in your bags is a step right before the crafts
     H.eq(FM.PickStationStep(pick), "use your Sewing Machine", "as it is now")
     H.same({ pick.toolsToBuy, pick.stationCost, ToBuy(FM, pick) }, { {} }, "no purchase, no cost")
     H.same({ StationLine(pick) }, { "Sewing Machine, in your bags" }, "its tooltip line")
+end)
+
+-- The plan of Bankalt's Devilsaur Leggings; alt: what Bankalt holds, change(row): the row before the plan
+local function BankaltPlan(FM, env, alt, change)
+    FM.OtherCharsStock = function(key)
+        local n = alt[key] or 0
+        if n <= 0 then return {}, 0, 0 end
+        return { { char = "Bankalt", name = "Bankalt", all = n, free = n, places = { bags = n } } }, n, n
+    end
+    FM.GetSettings().tableChar = "all"
+    FM.IsExcluded = function(key) return key == SEWING end
+    local row = PickRow(Station("Sewing Machine", SEWING, false, 300))
+    row.craft.other, row.craft.char, row.craft.charName = true, "Bankalt", "Bankalt"
+    if change then change(row) end
+    local out = { crafts = { row } }
+    FM.ComputePicks(out, { view = View(), sources = { profs = { { short = "lw", skill = 300 } } }, now = env.clock,
+        nowMinutes = NOW_MINUTES }, function() end)
+    env.FlushTimers()
+    FM.trade = { picks = out.picks, pickAt = env.clock }
+    for _, pick in ipairs(out.picks or {}) do
+        if pick.key == "811" then return pick, out end
+    end
+    return nil, out
+end
+
+H.test("stations in the plan: another character's recipe uses the station that character holds, not yours (FRV-892)", function()
+    local FM, env, held = SetupPicks()
+    local alt = { [SEWING] = 1 }
+    local pick = BankaltPlan(FM, env, alt)
+    H.same({ pick.char, pick.toolsToBuy, pick.stationCost, ToBuy(FM, pick) }, { "Bankalt", {} }, "Bankalt has one: no purchase, no cost")
+    H.same({ StepOf(pick, -1), (StationLine(pick)) }, { "use your Sewing Machine", "Sewing Machine, you hold one" }, "its step and line")
+    alt[SEWING] = nil
+    H.same({ StationLine(pick) }, { "Sewing Machine, used up, you have none now", ORANGE }, "its line follows Bankalt's")
+    -- one only you hold
+    held[SEWING] = 1
+    pick = BankaltPlan(FM, env, alt)
+    H.same({ StepOf(pick, -1), ToBuy(FM, pick) }, { "buy a Sewing Machine up to 4g 69s 0c and use it", { 1, 46900, true } }, "Bankalt needs one")
+    -- bought for it since: it waits with you to be sent
+    local since = FM.BoughtSince
+    FM.BoughtSince = function(key, ...) return key == SEWING and 1 or since and since(key, ...) or 0 end
+    H.same({ ToBuy(FM, pick)[1], FM.PickStationStep(pick) }, { 0, "use your Sewing Machine" }, "one bought for it is there")
+    FM.BoughtSince = since
+    -- everyone's stock counts: yours can be sent
+    FM.FilterSet("picks").allStock = true
+    pick = BankaltPlan(FM, env, alt)
+    H.same({ StepOf(pick, -1), pick.toolsToBuy }, { "use your Sewing Machine", {} }, "with Stock of all characters yours counts")
+end)
+
+H.test("stations in the plan: your own recipe does not use a station only another character holds (FRV-892)", function()
+    local FM, env = SetupPicks()
+    local pick = BankaltPlan(FM, env, { [SEWING] = 1 }, function(row)
+        row.craft.other, row.craft.char, row.craft.charName = nil, nil, nil
+    end)
+    H.same({ pick.char, ToBuy(FM, pick) }, { nil, { 1, 46900, true } }, "you need one, as before")
+end)
+
+H.test("tools in the plan: another character's recipe uses the tool that character holds, by its items (FRV-892)", function()
+    local HAMMER = "5956"
+    local function Hammer(row)
+        row.craft.tools, row.craft.stations, row.craft.toolItems = { "Blacksmith Hammer" }, nil, { ["Blacksmith Hammer"] = { 5956 } }
+    end
+    local function Bought(held, alt, all, own)
+        local FM, env, mine = SetupPicks()
+        FM.VendorUnit = function(key) return key == HAMMER and 18 or nil end
+        FM.FilterSet("picks").allStock = all or false
+        if held then mine[HAMMER] = 1 end
+        local pick = BankaltPlan(FM, env, alt and { [HAMMER] = 1 } or {}, function(row)
+            Hammer(row)
+            if own then row.craft.other, row.craft.char, row.craft.charName = nil, nil, nil end
+        end)
+        return pick.toolCost or 0
+    end
+    H.eq(Bought(false, true), 0, "Bankalt holds one: none bought")
+    H.eq(Bought(true, false), 18, "only you hold one: Bankalt's pick buys one")
+    H.eq(Bought(true, false, true), 0, "with Stock of all characters yours counts")
+    H.eq(Bought(true, false, false, true), 0, "your own recipe uses yours")
+    H.eq(Bought(false, true, false, true), 18, "and not Bankalt's")
+end)
+
+H.test("one station serves the picks of two characters, a tool only those of its own (FRV-892)", function()
+    -- your recipe 812 and Bankalt's 811, both need the same thing and nobody holds one; both pay for it alone
+    local function Two(tool, all)
+        local FM, env = SetupPicks()
+        FM.VendorUnit = function(key) return key == "5956" and 18 or nil end
+        FM.OtherCharsStock = function() return {}, 0, 0 end
+        FM.GetSettings().tableChar = "all"
+        FM.FilterSet("picks").allStock = all or false
+        FM.IsExcluded = function(key) return key == SEWING end
+        local rows = { SewRow(FM, "811", 10000), SewRow(FM, "812", 16000) }
+        rows[1].craft.other, rows[1].craft.char, rows[1].craft.charName = true, "Bankalt", "Bankalt"
+        for _, row in ipairs(tool and rows or {}) do
+            row.craft.tools, row.craft.stations, row.craft.toolItems = { "Blacksmith Hammer" }, nil, { ["Blacksmith Hammer"] = { 5956 } }
+        end
+        local by, out = PlanRows(FM, env, rows, 3000)
+        return { by["811"].char, by["811"].toolCost or 0, by["812"].toolCost or 0 }, Buyers(out)
+    end
+    local costs, buyers = Two(false)
+    H.same({ costs[1], costs[2] + costs[3], buyers }, { "Bankalt", 3000, 1 }, "the station once: placed, it serves both")
+    H.same((Two(true)), { "Bankalt", 18, 18 }, "a tool in your bags is not in Bankalt's: each buys one")
+    H.same((Two(true, true)), { "Bankalt", 0, 18 }, "with Stock of all characters it is everyone's")
 end)
 
 H.test("stations in the plan: with none the plan buys one, a station entry for the sniper beside the materials (FRV-740)", function()

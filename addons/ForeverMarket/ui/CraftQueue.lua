@@ -109,7 +109,7 @@ local function MaterialLeft(key, picks)
         local runs = planned > 0 and RunsLeft(p) or 0
         if runs > 0 then
             local since = tonumber(p.planAt) or tonumber(p.since)
-            local made = since and FM.CraftedSince and FM.CraftedSince(key, since) or 0
+            local made = since and FM.CraftedSince and FM.CraftedSince(key, since, nil, nil, p.char) or 0
             -- what the picks before it took of the crafts since its own plan
             for _, c in ipairs(crafted) do made = made - c end
             made = math_min(planned, math_max(0, made))

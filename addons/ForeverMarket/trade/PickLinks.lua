@@ -90,7 +90,8 @@ end
 -- Of an item a pick needs as a material: the units of yours its plan set aside, all its crafts take, and the spare units of
 -- what it crafts of it itself (a recipe that makes two), which they leave over. Its plan counts these as stock too: they are
 -- none of yours. A pick judged out of scope took nothing from the plan (no pick.took): what it counts with are the units
--- of yours its materials say, also once you pulled it into the plan (FRV-739)
+-- of yours its materials say, also once you pulled it into the plan (FRV-739; a new plan gives its copy a took by the same
+-- units, FM.TookOf, FRV-888)
 local function Needs(p, key)
     local took = type(p.took) == "table" and p.took or nil
     local m = type(p.mats) == "table" and type(p.mats[key]) == "table" and p.mats[key] or EMPTY
@@ -181,7 +182,7 @@ end
 local function ToMake(p)
     local made = tonumber(p.made) or 0
     if made <= 0 or FM.PickDone(p) then return 0 end
-    local left = math_max(0, made - (FM.CraftedSince and FM.CraftedSince(p.key, PlannedAt(p), p.sure, true) or 0))
+    local left = math_max(0, made - (FM.CraftedSince and FM.CraftedSince(p.key, PlannedAt(p), p.sure, true, p.char) or 0))
     local craft = type(p.row) == "table" and p.row.craft or FM.sources and FM.sources.byKey and FM.sources.byKey[p.key]
     if left > 0 and craft and FM.CraftCooldown then
         local secs, _, wait = FM.CraftCooldown(craft)
@@ -206,11 +207,11 @@ local function HoldsForSure(key, char, allStock)
     return Holds(key, char, allStock)
 end
 
--- The units of an item this character crafted since a time and the ones `char` posted since it (before: both before then)
+-- The units of an item `char` crafted since a time and the ones it posted since it (before: both before then)
 local function Logged(key, at, char, before)
-    local made = FM.CraftedSince and FM.CraftedSince(key, at) or 0
+    local made = FM.CraftedSince and FM.CraftedSince(key, at, nil, nil, char) or 0
     local posted = FM.PostedSince and FM.PostedSince(key, at, char) or 0
-    if before and made > 0 then made = made - FM.CraftedSince(key, math_max(at, before)) end
+    if before and made > 0 then made = made - FM.CraftedSince(key, math_max(at, before), nil, nil, char) end
     if before and posted > 0 then posted = posted - FM.PostedSince(key, math_max(at, before), char) end
     return made, posted
 end
@@ -540,8 +541,8 @@ function FM.PickLinks(picks, noStock, allStock)
         return pool
     end
     -- What a pick's crafts used of an item, before a time (nil: so far; FM.FrozenNeeds): the units of yours its plan set aside,
-    -- all its crafts take, those they took and those it crafted for itself. nil for another character's pick, whose crafts are
-    -- not in this craft log
+    -- all its crafts take, those they took and those it crafted for itself. nil for another character's pick, whose bags are
+    -- only known as last read
     function links.Uses(p, key, before)
         if (p.char or me) ~= me then return nil end
         local stock, all = Needs(p, key)

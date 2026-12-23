@@ -14,6 +14,8 @@
 --   * Edit pick... and Remove from Picks wait until you unfreeze it; its Amount is its target (pickaccept_test.lua)
 --   * a frozen plan the AH can no longer serve (fewer units listed at its "up to" price than it still buys) stays frozen
 --     with a red note, as an edited pick the market cannot give its number keeps a red note; Unfreeze plans it anew
+--   * your units it uses or lists are its own also when it was frozen or accepted out of scope, where the plan had given the
+--     same ones to its picks (FRV-888)
 --   * the purchases since its plan count for it first (its plan is older), the new plan's picks get the rest
 -- What the window looks like is the in-game test's job.
 
@@ -91,9 +93,10 @@ local function View(units)
 end
 
 -- A new plan (Refresh, or an automatic one with what it carries over) with the set and frozen picks a new plan keeps,
--- shown in the table
+-- shown in the table. units: of the material on the AH, or a view of its own
 local function NewPlan(FM, env, out, units, carry)
-    local ctx = { view = View(units), sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES,
+    local own = type(units) == "table" and units
+    local ctx = { view = own or View(units), sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES,
         set = FM.KeptSetPicks(), frozen = FM.KeptFrozenPicks(), carry = carry }
     local done = false
     FM.ComputePicks(out, ctx, function() done = true end)
@@ -106,9 +109,9 @@ local function NewPlan(FM, env, out, units, carry)
     FM.sources = ctx.sources
     if not FM.replanWrapped then
         local replan = FM.ReplanPicks
-        FM.ReplanPicks = function(edited, view, extra, place) return replan(edited, view or View(), extra, place) end
+        FM.ReplanPicks = function(edited, view, extra, place) return replan(edited, view or own or View(), extra, place) end
         local picksNow = FM.PicksNow
-        FM.PicksNow = function(trade, view) return picksNow(trade, view or View()) end
+        FM.PicksNow = function(trade, view) return picksNow(trade, view or own or View()) end
         FM.replanWrapped = true
     end
     return out
@@ -530,4 +533,103 @@ H.test("freeze: a carried craft holds back all this plan's crafts need, its craf
         H.same({ x.frozen, x.frozenNeed, others }, { true, buys * 10 * G, own - uses },
             own .. " held: it keeps all of yours it uses and needs its whole " .. buys .. " units' gold")
     end
+end)
+
+---------------------------------------------------------------- your units of a pick frozen out of scope (FRV-888)
+
+local HIDE, THREAD, BUCKLE = "900", "901", "301" -- a material you hold some of, one the AH has at 1g, one of a vendor at 1g
+
+-- A learned craft of one hide and one thread, X and Y: X takes your hides, so Y, judged on its own with the same ones, is out
+-- of scope
+local function HideCraft(key, sell)
+    local row = Craft(key, sell)
+    row.cost, row.profit = 11 * G, sell * 0.95 - 11 * G
+    row.parts = { { key = HIDE, n = 1, unit = 10 * G, src = "ah" }, { key = THREAD, n = 1, unit = 1 * G, src = "ah" } }
+    return row
+end
+local function HideRows() return { crafts = { HideCraft("201", 30 * G), HideCraft("202", 29 * G) } } end
+
+-- picks: the plan's picks, held: what you hold (4 hides), hides: those on the AH at 10g. Returns also a new plan of rows
+local function HideSetup(picks, held, hides)
+    local FM, env = Setup()
+    held = held or { [HIDE] = 4 }
+    FM.Owned = function(key) local n = held[key] or 0 return n, n, n, n end
+    FM.VendorUnit = function(key) return key == BUCKLE and 1 * G or nil end
+    FM.R().items[BUCKLE] = { d = Records(27) }
+    FM.GetSettings().tableInvestPicks = picks
+    local view = { Get = function(key)
+        if key == HIDE then return hides and { ladder = { { 10 * G, hides } }, qty = hides, own = 0 } or nil end
+        if key == THREAD then return { ladder = { { 1 * G, 100000 } }, qty = 100000, own = 0 } end
+        return { ladder = { { 30 * G, 50 } }, qty = 50, own = 0 }
+    end }
+    return FM, env, function(rows, later)
+        env.clock = env.clock + (later or 0)
+        return NewPlan(FM, env, rows, view)
+    end
+end
+
+-- Your units of an item each pick of the plan counts on as material: "201 1, 202 4"
+local function Uses(out, key)
+    local parts = {}
+    for _, p in ipairs(out.picks) do
+        local n = not p.extra and p.took and p.took.stock[key] or 0
+        if n > 0 then parts[#parts + 1] = p.key .. " " .. n end
+    end
+    return table.concat(parts, ", ")
+end
+
+H.test("freeze: your units a pick frozen or accepted out of scope uses are its own in the next plans (FRV-888)", function()
+    for _, act in ipairs({ "FreezePick", "AcceptPick" }) do
+        local FM, env, Plan = HideSetup(2)
+        local out = Plan(HideRows())
+        H.eq(Shape(out), "201 4, x202 4", act .. ": X makes 4 of your 4 hides, Y is judged with the same ones")
+        H.same({ FM[act]("202") }, { true }, act .. ": Y")
+        env.FlushTimers()
+        H.eq(Shape(FM.trade), "201 4, f202 4", act .. ": Y joined the plan shown, X stays until the next one")
+        out = Plan(HideRows(), 600)
+        H.same({ PickOf(out, "202").frozen, PickOf(out, "202").amount, Uses(out, HIDE) }, { true, 4, "202 4" },
+            act .. ": the hides are Y's alone, " .. Shape(out))
+        -- unfrozen it is shown with them until the next plan, which hands them out anew
+        FM.UnfreezePick("202")
+        H.eq(Uses(FM.trade, HIDE), "202 4", act .. ": unfrozen, as shown")
+        out = Plan(HideRows(), 600)
+        H.eq(Uses(out, HIDE), "201 4", act .. ": X's again, " .. Shape(out))
+    end
+end)
+
+-- X is made of one buckle, a vendor sells buckles; you hold 3, which a vendor flip of buckles would list with its new ones
+H.test("freeze: so are the units of its own item it lists, also once a purchase accepts it (FRV-888)", function()
+    for _, act in ipairs({ "FreezePick", "PickVendorBought" }) do
+        local FM, env, Plan = HideSetup(1, { [BUCKLE] = 3 })
+        local function BuckleRows()
+            local x = Craft("201", 80 * G)
+            x.cost, x.profit = 1 * G, 80 * G * 0.95 - 1 * G
+            x.parts = { { key = BUCKLE, n = 1, unit = 1 * G, src = "vendor" } }
+            return { crafts = { x }, vendor = { { key = BUCKLE, sell = 2 * G, vendorUnit = 1 * G, offer = { where = "Vendor, Zone" },
+                qty = 50, own = 0, sold12 = 200 } } }
+        end
+        local out = Plan(BuckleRows())
+        H.same({ PickOf(out, BUCKLE).extra, PickOf(out, BUCKLE).held, Uses(out, BUCKLE) }, { true, 3, "201 3" },
+            act .. ": X takes your 3, the vendor flip out of scope lists the same ones, " .. Shape(out))
+        FM[act](BUCKLE)
+        env.FlushTimers()
+        H.same({ PickOf(FM.trade, BUCKLE).frozen, PickOf(FM.trade, BUCKLE).extra }, { true, nil }, act .. ": in the plan")
+        FM.GetSettings().tableInvestPicks = 2
+        out = Plan(BuckleRows(), 600)
+        H.same({ PickOf(out, BUCKLE).frozen, (PickOf(out, "201") or {}).extra, Uses(out, BUCKLE) }, { true, nil, "" },
+            act .. ": X counts on none of them, " .. Shape(out))
+    end
+end)
+
+H.test("freeze: an edit of another pick leaves your units to one frozen out of scope (FRV-888)", function()
+    local FM, env, Plan = HideSetup(1, nil, 100000)
+    local out = Plan(HideRows())
+    H.same({ PickOf(out, "202").extra, Uses(out, HIDE) }, { true, "201 4" }, "X uses your 4 hides, Y is out of scope: " .. Shape(out))
+    FM.FreezePick("202")
+    env.FlushTimers()
+    H.eq(Uses(FM.trade, HIDE), "201 4, 202 4", "both as they were shown")
+    local more = PickOf(FM.trade, "201").amount + 1
+    H.same({ FM.SetPickAmount("201", more) }, { true }, "X with one more")
+    env.FlushTimers()
+    H.same({ PickOf(FM.trade, "201").amount, Uses(FM.trade, HIDE) }, { more, "202 4" }, "X, made again, buys all its hides: " .. Shape(FM.trade))
 end)

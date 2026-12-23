@@ -48,9 +48,9 @@ local function Craft(key, circ24, makes, sell)
         sold12 = circ24 / 2, parts = { { key = "900", n = 1, unit = 1000, src = "ah" } } }
 end
 
--- Loads the AddOn with a market: `buyers` = units bought per 6h by item, the rows by tab
-local function Setup(buyers, settings, gold)
-    local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+-- Loads the AddOn with a market: `buyers` = units bought per 6h by item, the rows by tab; files: other files than FILES
+local function Setup(buyers, settings, gold, files)
+    local FM, env = H.LoadAddon("addons/ForeverMarket", files or FILES)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
@@ -2780,6 +2780,45 @@ H.test("picks: without Stock of all characters a pick uses only the stock of the
     H.eq(pick.steps[1], "use 20 Heavy Leather from your bags", "Bankalt's")
     H.same(pick.buys, { { key = "990", ah = 100, top = 100 } }, "the rest bought, though you hold 9")
     H.eq(MaterialLine(FM, pick, "990"), "from Bankalt 20, buy 100 up to " .. Coins(100), "the tooltip")
+end)
+
+-- FRV-892: units another character holds cost what that character's own pool says (R.pool), not the logged-in one's.
+-- Bankalt's recipe of item 160 and 5 of it in its bags; pools: what the 5 of each character cost (nil: none of it)
+local function HeldByBankalt(pools, stockOnly)
+    local FM, env, r = Setup({ ["160"] = 27 }, nil, nil, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
+        "scan/Vendor.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
+        "trade/Picks.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Pool.lua", "ui/RowTips.lua" })
+    local t = env.clock - 86400
+    r.pool = {}
+    for _, who in ipairs({ "Tester", "Bankalt" }) do
+        r.pool[who] = { t = t, items = { ["160"] = pools[who] and string.format("5|%d|c:%d:5:%d", pools[who], t, pools[who]) } }
+    end
+    if pools.Tester then Own(FM, { ["160"] = { 5, 5, 5, 5 } }) end
+    OnChars(FM, { ["160"] = { { "Bankalt", 5 } } }, true)
+    FM.GetSettings().tableChar = "all"
+    FM.FilterSet("picks").noCraft = stockOnly or false
+    local row = Craft("160", 400)
+    row.craft.other, row.craft.char, row.craft.charName = true, "Bankalt", "Bankalt"
+    local out = { crafts = { row } }
+    return Compute(FM, env, out)["160"], FM, out
+end
+
+H.test("picks: another character's held units count at what they cost that character (FRV-892)", function()
+    -- listed at 1g a unit brings 95s after the cut: Bankalt's cost 90s each, so each earns 5s; yours cost 5s
+    for _, yours in ipairs({ 2500, false }) do
+        local pick, FM = HeldByBankalt({ Tester = yours or nil, Bankalt = 45000 })
+        H.same({ pick.char, pick.held }, { "Bankalt", 5 }, "Bankalt's pick lists its 5")
+        local money = FM.MoneyShort or FM.FormatMoney
+        H.eq(Uncolored(LineOf(pick, "Your 5 held")), Uncolored("+" .. money(500) .. "  per item against " .. money(9000) .. ": you paid"), yours and "though yours cost 5s" or "also when you hold none")
+    end
+end)
+
+H.test("picks: another character's Stock pick is held to your minimum profit at what its units cost it (FRV-892)", function()
+    -- 5s on 90s are under the 10%, whatever yours cost
+    local pick, _, out = HeldByBankalt({ Tester = 2500, Bankalt = 45000 }, true)
+    H.eq(pick, nil, "no pick: " .. tostring(out.pickWhy["160"]))
+    pick = HeldByBankalt({ Tester = 45000, Bankalt = 2500 }, true)
+    H.same({ pick and pick.kind, pick and pick.char, pick and pick.listUnits }, { "stock", "Bankalt", 5 }, "at 5s each: its 5 are listed")
 end)
 
 H.test("picks: Stock of all characters is off while Exclude stock for crafting is checked", function()

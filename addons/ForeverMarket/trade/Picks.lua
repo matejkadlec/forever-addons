@@ -853,6 +853,12 @@ function FM.PicksHolder(char)
     P.holder = P.ownStock and char ~= nil and char ~= P.me and char or nil
 end
 
+-- What a candidate's pick has done since the plan before (P.carry, FRV-104): only for the character it was made by (FRV-892)
+function FM.PicksCarry(c)
+    local carry = P.carry and P.carry[c.row.key]
+    return carry and carry.char == FM.CraftOtherChar(c.row.craft) and carry or nil
+end
+
 function FM.PicksStockKey(key)
     return P.holder and (key .. "@" .. P.holder) or key
 end
@@ -1481,7 +1487,19 @@ end
 local function Tools(craft, reasons, c)
     local cost, conf, bought, st = 0, 1, {}, { cost = 0, list = {}, tools = {}, made = {} }
     local stations = {}
-    for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft, P.toolsBought) or EMPTY) do stations[s.name] = s end
+    for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft, P.toolsBought, not P.ownStock) or EMPTY) do stations[s.name] = s end
+    -- another character's recipe (FRV-892) uses the tools that character holds, yours only while everyone's stock counts;
+    -- a tool an earlier pick buys the same (a station, once placed, serves whoever is near)
+    local char = craft.other and craft.char or nil
+    local function Has(key)
+        if not char then return ItemCount(key) > 0 end
+        local was = P.holder
+        P.holder = char
+        local n = OwnedOf(key)[1]
+        P.holder = was
+        return n > 0 or not P.ownStock and ItemCount(key) > 0
+    end
+    local function ToolBought(name) return P.toolsBought[name .. "@" .. (P.ownStock and char or "")] end
     local group = P.stationGroup
     -- the station from its Blueprint (FRV-454): one your skill can place, for a pick that plans gold; none while the
     -- pick is judged again buying the one on the AH (P.noBlueprint, EvaluateKind)
@@ -1520,7 +1538,7 @@ local function Tools(craft, reasons, c)
         local items = not s and type(craft.toolItems) == "table" and craft.toolItems[name] or nil
         local place = not s and type(craft.focusPlaces) == "table" and craft.focusPlaces[name] or nil
         local held = false
-        for _, id in ipairs(items or EMPTY) do held = held or ItemCount(tostring(id)) > 0 end
+        for _, id in ipairs(items or EMPTY) do held = held or Has(tostring(id)) end
         -- the cheapest of its items at a vendor (the contacts' price, else the client's buy price of one a vendor
         -- QuestieDB names sells), else on the AH: price, at a vendor
         local buyAt, atVendor
@@ -1547,7 +1565,7 @@ local function Tools(craft, reasons, c)
                 conf = conf * 0.8
                 reasons[#reasons + 1] = { "n", string_format("Needs %s: craft it once.", text), "|cFFFF5555" }
             end
-        elseif items and (held or P.toolsBought[name]) then
+        elseif items and (held or ToolBought(name)) then
             -- you have one, or an earlier pick of the plan buys one
         elseif items and buyAt then
             cost = cost + buyAt
@@ -1594,7 +1612,7 @@ local function Tools(craft, reasons, c)
                 conf = conf * 0.8
                 Station(s, "none")
             end
-        elseif P.toolsBought[name] or (key and ItemCount(key) > 0) then
+        elseif ToolBought(name) or (key and Has(key)) then
             -- you have one
         elseif top then
             cost = cost + top[1]
@@ -2066,13 +2084,14 @@ end
 -- What the n units of a pick's item you hold cost you (FRV-134), the basis of the item tooltip (FM.PaidBasis in
 -- trade/Cost.lua: your pool of the item): the units that cost gold at what they cost, `now` (what one more unit costs
 -- the pick now) for the rest, looted ones included (FRV-395: they cost no gold, and today's price is what they could
--- bring). Returns the cost per unit and the units that cost gold
+-- bring). A pick that lists another character's units (P.holder) reads that character's pool (FRV-892). Returns the cost
+-- per unit and the units that cost gold
 local function HeldUnit(key, n, now)
     if n <= 0 or not FM.PaidBasis then return now, 0 end
-    local id = key .. ":" .. n
+    local id = FM.PicksStockKey(key) .. ":" .. n
     local basis = P.paid[id]
     if not basis then
-        local known, total = FM.PaidBasis(key, n)
+        local known, total = FM.PaidBasis(key, n, P.holder)
         basis = { math_max(0, math_min(tonumber(known) or 0, n)), tonumber(total) or 0 }
         P.paid[id] = basis
     end
@@ -2100,11 +2119,14 @@ end
 -- AH's cut you have what it cost (the average of your units that cost gold; looted ones cost nothing), or what a
 -- vendor pays when that is more; no deposit (Picks' own Expected keeps the deposits). A pick that lists units you hold
 -- under it says why, whenever some of them cost gold. The tooltip's own number (FM.CostInfo, all your units, cached
--- per pass in P.least); without it (no trade/Cost.lua) the held units' own, when all of them cost gold
+-- per pass in P.least); without it (no trade/Cost.lua, or another character's units, FRV-892) the held units' own, when
+-- all of them cost gold
 local function SellAtLeastNote(list, key, n, heldUnit, known, listAt)
     if n <= 0 or known <= 0 or not listAt then return end
     local info = P.least[key]
-    if info == nil then
+    if P.holder then
+        info = false
+    elseif info == nil then
         info = FM.CostInfo and FM.CostInfo(key) or false
         P.least[key] = info
     end
@@ -2118,8 +2140,8 @@ local function SellAtLeastNote(list, key, n, heldUnit, known, listAt)
     local what = vendor and "what a vendor pays" or gold >= count and "what they cost you"
         or string_format("what the %s of them that cost gold cost you", Count(gold))
     local earn = listAt * (1 - AH_CUT) - heldUnit
-    list[#list + 1] = { "n", string_format("List at %s is under %s, the Sell at least of your %s on the item tooltip "
-        .. "(%s, after the cut): %s", M(listAt), M(math_ceil(least - 0.001)), Count(count), what,
+    list[#list + 1] = { "n", string_format("List at %s is under %s, the Sell at least of your %s%s "
+        .. "(%s, after the cut): %s", M(listAt), M(math_ceil(least - 0.001)), Count(count), P.holder and "" or " on the item tooltip", what,
         earn >= 0 and string_format("each one that sells still earns %s, Expected counts the deposits of those that do not.", M(earn))
             or string_format("each one sells at a loss of %s; the pick is chosen for its new units, Expected counts that loss.", M(-earn))),
         ORANGE }
@@ -2352,7 +2374,7 @@ local function EvaluateCraft(c)
     -- it since that plan counts toward it, never again as units you hold; the room, the gold share and the batch size
     -- were about that target, so the rest of it is made whatever the batch says now (your listings of its crafts take
     -- room from it)
-    local carry = c.kind ~= "level" and not c.stockOnly and P.carry and P.carry[row.key] or nil
+    local carry = c.kind ~= "level" and not c.stockOnly and FM.PicksCarry(c) or nil
     if vendorOnly and not carry and not want then batch = math_min(batch, math_max(makes, math_floor(VENDOR_LISTED_SHARE * others))) end
     if batch < 1 and not carry and not want then return nil, BatchShort(b, room, makes) end
     if most then batch = math_min(batch, most) end
@@ -3812,7 +3834,7 @@ local function Candidates(out, why, Break, only)
     -- the first station the plan buys for a recipe (FRV-407): you lack it, your skill can place it, one is on the AH; or
     -- you learned its Blueprint and have none, and one can be bought or crafted (FRV-740)
     local function BuyStation(craft)
-        for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft) or EMPTY) do
+        for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft, nil, not P.ownStock) or EMPTY) do
             if not s.have and s.gap == 0 and OnAH(s) then return s end
             if s.learned and s.own <= 0 and not s.placed and FM.PicksStationPrice(s, craft) then return s end
         end
@@ -3825,7 +3847,7 @@ local function Candidates(out, why, Break, only)
     -- says when the Blueprint does not pay off with it
     local function BlueprintsCover(craft)
         local any = false
-        for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft) or EMPTY) do
+        for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft, nil, not P.ownStock) or EMPTY) do
             if not s.have and s.gap == 0 and not OnAH(s) then
                 if not FM.PicksBlueprintOf(s, craft) then return false end
                 any = true
@@ -4318,7 +4340,7 @@ end
 local function GoldFree(c, pick)
     local key = c.row and c.row.key
     if (key and P.want[key]) or c.kind == "level" or pick.kind == "level" then return true end
-    local carry = key and P.carry and P.carry[key]
+    local carry = key and FM.PicksCarry(c)
     return carry ~= nil and carry.keep == true
 end
 
@@ -4499,9 +4521,12 @@ do
                 for _, place in ipairs({ "bags", "bank", "mailbox" }) do list[#list + 1] = tostring((c.places or EMPTY)[place]) end
             end
             P.holder = was
-            if not holder then
-                local r, e, own = FM.R(), P.listings[key] or EMPTY, P.book.Proven(key)
-                local pool = type(r.pool) == "table" and r.pool[P.me] or EMPTY
+            local r = FM.R()
+            local pool = type(r.pool) == "table" and r.pool[holder or P.me] or EMPTY
+            if holder then
+                list[#list + 1] = tostring((pool.items or EMPTY)[key]) -- what they cost that character (HeldUnit, FRV-892)
+            else
+                local e, own = P.listings[key] or EMPTY, P.book.Proven(key)
                 for _, v in ipairs({ ItemCount(key), Yours(key), tostring(e.n), tostring(e.list), tostring(e.posts), tostring(e.old),
                     tostring(e.value), own.proven, tostring(own.ranOut), tostring(own.at), own.sold72, tostring(own.pace),
                     -- (of 1,000 units too, for 8h and 2h: the length rule reads the deposit of the whole listing, FRV-830)
@@ -4528,6 +4553,7 @@ do
         for _, row in ipairs(rows) do
             for _, s in ipairs(row.craft and type(row.craft.stations) == "table" and row.craft.stations or EMPTY) do
                 if s.key then asked[s.key] = true end
+                if s.key and row.craft.other and row.craft.char then asked[s.key .. "@" .. row.craft.char] = true end
             end
         end
         P.asked = asked
@@ -4773,7 +4799,10 @@ local function Apply(took, key, rank, char)
     end
     P.budgetLeft = P.budgetLeft - took.invest
     P.goldLeft = P.goldLeft - took.invest - took.deposit -- the deposit of its listing is paid from your gold (FRV-250)
-    for _, name in ipairs(took.tools or EMPTY) do P.toolsBought[name] = true end
+    -- (a station by its name, a tool by its name and whose stock it joins, FRV-892: Tools)
+    for _, name in ipairs(took.tools or EMPTY) do
+        P.toolsBought[name], P.toolsBought[name .. "@" .. (P.holder or "")] = true, true
+    end
 end
 
 -- A pick joins the plan: what it takes is applied to the pass and kept on it (pick.took)
@@ -5009,7 +5038,7 @@ end
 -- and lists the crafted units with it. A plan you ask for (Refresh, a change of a Picks input) starts new targets,
 -- and what you crafted is then units you hold.
 
--- What an automatic plan carries over from the plan shown: { [key] = { target, since, held } } of its craft picks
+-- What an automatic plan carries over from the plan shown: { [key] = { target, since, held, sure, char } } of its craft picks
 function FM.PickCarry(picks)
     local carry
     for _, shown in ipairs(type(picks) == "table" and picks or EMPTY) do
@@ -5019,7 +5048,7 @@ function FM.PickCarry(picks)
         if type(p) == "table" and type(p.key) == "string" and type(p.target) == "number" and type(p.since) == "number" then
             carry = carry or {}
             -- sure: a craft that makes more on average counts its progress at the sure yield (FRV-477)
-            carry[p.key] = { target = p.target, since = p.since, held = p.heldOwn or 0, sure = p.sure }
+            carry[p.key] = { target = p.target, since = p.since, held = p.heldOwn or 0, sure = p.sure, char = p.char }
         end
     end
     return carry
@@ -5028,10 +5057,11 @@ end
 -- A pick's progress: units crafted since its plan was made, its target and what is left; nil for a pick without one.
 -- A craft that makes more on average (a Legacy perk, FRV-412) counts its crafts at the sure yield (pick.sure, FRV-477):
 -- its target is what its crafts make for sure, the extra units they made on top never cut the crafts still to do. Units
--- made for another pick as its material are none of it (FRV-739, FM.PickCrafted)
+-- made for another pick as its material are none of it (FRV-739, FM.PickCrafted). A pick of another character's recipe
+-- counts that character's crafts (FRV-892)
 function FM.PickProgress(pick)
     if type(pick) ~= "table" or type(pick.target) ~= "number" or type(pick.since) ~= "number" then return nil end
-    local crafted = FM.CraftedSince and FM.CraftedSince(pick.key, pick.since, pick.sure, true) or 0
+    local crafted = FM.CraftedSince and FM.CraftedSince(pick.key, pick.since, pick.sure, true, pick.char) or 0
     return crafted, pick.target, math_max(0, pick.target - crafted)
 end
 
@@ -5309,7 +5339,8 @@ end
 -- it then, held0 and got = the units of a vendor resell you held then and the most more of them seen since (no log
 -- tells vendor purchases), gotPlan = its got when the last new plan kept it (FM.SetPicksPlanned), planAmount = the
 -- plan's own total before your first number, what Reset amount gives back (FRV-652; none for an item you added), hours = the
--- length of its listing (FRV-830, 2 or 8: chosen with your number, ShowSet, then every plan that keeps the number keeps it), and for a pick you
+-- length of its listing (FRV-830, 2 or 8: chosen with your number, ShowSet, then every plan that keeps the number keeps it), char = the
+-- character whose recipe a craft is when that is not this one (FRV-892: its crafts count toward your number), and for a pick you
 -- added from the row menu (FRV-381, "Add item to Picks...") added = true, prices = your max price by AH material
 -- ({ [key] = copper }; a flip's is its own item) and addedAt = when it was last confirmed (FRV-386: the order of the
 -- added picks at one place; at stays for counting) }. A set pick
@@ -5362,7 +5393,7 @@ function FM.ClearSetPicks()
 end
 
 -- Your set picks as a plan takes them, the well formed ones: { key, n, from, pos, extra, since, at, held, held0, got,
--- gotPlan, planAmount, hours, added, prices, addedAt }, those in the plan by their place, then those out of scope by theirs
+-- gotPlan, planAmount, hours, char, added, prices, addedAt }, those in the plan by their place, then those out of scope by theirs
 function FM.SetPickList()
     local list = {}
     for key, e in pairs(SetPicksOf(false) or EMPTY) do
@@ -5383,7 +5414,7 @@ function FM.SetPickList()
                 held = math_max(0, math_floor(tonumber(e.held) or 0)), held0 = math_max(0, math_floor(tonumber(e.held0) or 0)),
                 got = math_max(0, math_floor(tonumber(e.got) or 0)), gotPlan = tonumber(e.gotPlan),
                 planAmount = tonumber(e.planAmount), -- the plan's own number before yours (FRV-652)
-                hours = (e.hours == 2 or e.hours == 8) and e.hours or nil,
+                hours = (e.hours == 2 or e.hours == 8) and e.hours or nil, char = type(e.char) == "string" and e.char or nil,
                 added = e.added == true or nil, prices = prices,
                 -- the last Confirm of an added pick (FRV-386); one saved before 1.110 has none: when it was added
                 addedAt = e.added == true and (tonumber(e.addedAt) or tonumber(e.at) or 0) or nil }
@@ -5416,11 +5447,11 @@ function FM.SetPickLeft(e, asOf)
         -- your number of a craft that makes more on average counts its crafts at the sure yield (FRV-477); units: what
         -- they made, the extra units included
         local sure = FM.SureMakesOf(e.key)
-        done = FM.CraftedSince and FM.CraftedSince(e.key, since, sure, true) or 0
-        units = sure and FM.CraftedSince and FM.CraftedSince(e.key, since, nil, true) or nil
+        done = FM.CraftedSince and FM.CraftedSince(e.key, since, sure, true, e.char) or 0
+        units = sure and FM.CraftedSince and FM.CraftedSince(e.key, since, nil, true, e.char) or nil
         if asOf and FM.CraftedSince then
-            done = done - FM.CraftedSince(e.key, math_max(since, asOf), sure, true)
-            if units then units = units - FM.CraftedSince(e.key, math_max(since, asOf), nil, true) end
+            done = done - FM.CraftedSince(e.key, math_max(since, asOf), sure, true, e.char)
+            if units then units = units - FM.CraftedSince(e.key, math_max(since, asOf), nil, true, e.char) end
         end
     elseif e.from == "flip" then
         local function Bought(since)
@@ -5532,6 +5563,8 @@ local function SetCandidate(out, e)
         end
     end
     if own then Read({ own }) end
+    -- (a frozen pick made again stays with the character that made its progress, FRV-892)
+    if e.crafter then Read(FM.CrafterRows(found, e.crafter)) end
     if not can[1] and not learn[1] then Read(FM.CrafterRows(found, P.char)) end
     if not can[1] and not learn[1] then Read(FM.CrafterRows(found)) end
     if can[1] then
@@ -5547,6 +5580,14 @@ local function SetCandidate(out, e)
             costs = l.costs, paidIn = l.paidIn }
     end
     return nil
+end
+
+-- A set pick's candidate, and what FM.SetPickLeft says of your number by the crafts of the character that makes it now
+-- (FRV-892)
+function FM.SetPickFor(out, e, asOf)
+    local c = SetCandidate(out, e)
+    if c and (e.from == "craft" or e.from == "learn") then e.char = FM.CraftOtherChar(c.row.craft) end
+    return c, FM.SetPickLeft(e, asOf)
 end
 
 -- A pick's status as of now (FRV-188, the Picks tab's column after Expected): "loss" when it loses money (Expected
@@ -5594,6 +5635,7 @@ local function ShowSet(p, c)
     -- the length its listing got with your number stays with it (FRV-830), as saved for the next plans
     local saved = not c.set.pin and p.kind ~= "flip" and FM.SetPickEntry(p.key) or nil
     if saved and saved.n == c.set.n and not saved.hours then saved.hours = p.listHours end
+    if saved then saved.char = p.char end -- whose crafts count toward it (FRV-892)
     -- a pick you added with your max prices (FRV-381): the sniper gets them as they are (FRV-558, no threshold), and an
     -- accepted one has them for a new number also when your number itself is gone (FM.SetFrozenAmount)
     p.ownPrices = type(c.set.prices) == "table" and FM.FrozenCopy(c.set.prices) or nil
@@ -5641,7 +5683,7 @@ function FM.PlanPin(p, pos, now)
         n = not p.amountSet and tonumber(p.pinN) or n,
         -- a number you set that is saved nowhere any more (Keep edits off, then unfrozen) shows as yours still
         mark = p.amountSet, planAmount = p.planAmount,
-        since = tonumber(p.since) or now, at = tonumber(p.goalStart) or tonumber(p.buysAt) or now,
+        since = tonumber(p.since) or now, at = tonumber(p.goalStart) or tonumber(p.buysAt) or now, char = p.char,
         held = math_max(0, math_floor(tonumber(p.heldOwn) or 0)), got = p.kind == "vendor" and FM.PickGoal(p) or 0,
         prices = p.ownPrices }
 end
@@ -6185,14 +6227,34 @@ function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo, flight)
     return total
 end
 
+-- What a pick takes from its plan (pick.took). One judged out of scope took nothing from it, so it has none: then what it
+-- counts with (FRV-888), as Commit would have noted it: your units its materials use, what it buys at the AH, your units of
+-- its own item it lists and the tools it buys. Else, frozen or accepted there, its units went to the other picks too
+function FM.TookOf(p)
+    if type(p.took) == "table" then return p.took end
+    local mats = type(p.mats) == "table" and p.mats or EMPTY
+    local took = { used = {}, stock = {}, made = {}, invest = tonumber(p.invest) or 0, deposit = tonumber(p.deposit) or 0,
+        held = not (P and P.noStock) and math_max(0, tonumber(p.held) or 0) or 0,
+        tools = (tonumber(p.toolCost) or 0) > 0 and FM.PickBrings(p, p.tools) or nil }
+    for key, m in pairs(mats) do
+        local n = type(m) == "table" and (tonumber(m.stock) or 0) + (tonumber(m.mail) or 0) + (tonumber(m.chars) or 0) or 0
+        if n > 0 then took.stock[key] = n end
+    end
+    for _, b in ipairs(type(p.buys) == "table" and p.buys or EMPTY) do
+        local m = type(mats[b.key]) == "table" and mats[b.key] or EMPTY
+        took.used[b.key] = math_max(0, (tonumber(b.ah) or 0) - (tonumber(m.short) or 0))
+    end
+    return took
+end
+
 -- A frozen pick in a plan being made (FM.ComputePicks): a copy of the one you froze (the saved one stays as it is) with
--- its place (frozenPos), the row of its item in this pass for the market numbers its tooltip shares with the row's tab
--- and a flip's newest search (FM.FlipLiveState: gone or confirmed; its buy stays as frozen, a Dip's wait is counted again
+-- its place (frozenPos), what it takes (FM.TookOf), the row of its item in this pass for the market numbers its tooltip shares
+-- with the row's tab and a flip's newest search (FM.FlipLiveState: gone or confirmed; its buy stays as frozen, a Dip's wait is counted again
 -- on it, FM.FlipRecount). candidates: the pass's
 function FM.FrozenPassPick(e, candidates)
     local p = FM.FrozenCopy(e.pick)
     if type(p) ~= "table" or p.key ~= e.key then return nil end
-    p.frozen, p.frozenPos = true, e.pos
+    p.frozen, p.frozenPos, p.took = true, e.pos, FM.TookOf(p)
     p.rank, p.extra, p.gone, p.liveState, p.hiddenNow, p.row, p.frozenShort = nil, nil, nil, nil, nil, nil, nil
     p.done = FM.PickDone(p) or nil -- completed (FRV-626): it takes nothing of the plan
     for _, c in ipairs(candidates or EMPTY) do
@@ -6240,7 +6302,7 @@ function FM.FrozenNeeds(list)
         local crafted = FM.PickProgress(p)
         local made = tonumber(p.made) or 0
         if crafted and made > 0 then
-            if asOf and FM.CraftedSince then crafted = crafted - FM.CraftedSince(p.key, math_max(p.since, asOf), p.sure, true) end
+            if asOf and FM.CraftedSince then crafted = crafted - FM.CraftedSince(p.key, math_max(p.since, asOf), p.sure, true, p.char) end
             share = math_max(0, math_min(1, 1 - (crafted - math_max(0, tonumber(p.base) or 0)) / made))
         end
         local took = type(p.took) == "table" and p.took or EMPTY
@@ -6666,14 +6728,14 @@ local function StartPass(ctx)
             -- done: its progress (at the sure yield for a craft that makes more on average, c.sure, FRV-477); units: what
             -- its crafts made, the extra units included (the ones of them you hold are listed with it)
             local sure = tonumber(c.sure)
-            local done = FM.CraftedSince and FM.CraftedSince(key, c.since, sure, true) or 0
-            local units = sure and FM.CraftedSince and FM.CraftedSince(key, c.since, nil, true) or done
+            local done = FM.CraftedSince and FM.CraftedSince(key, c.since, sure, true, c.char) or 0
+            local units = sure and FM.CraftedSince and FM.CraftedSince(key, c.since, nil, true, c.char) or done
             if P.asOf and FM.CraftedSince then
                 local later = math_max(c.since, P.asOf)
-                done = math_max(0, done - FM.CraftedSince(key, later, sure, true))
-                if sure then units = math_max(0, units - FM.CraftedSince(key, later, nil, true)) else units = done end
+                done = math_max(0, done - FM.CraftedSince(key, later, sure, true, c.char))
+                if sure then units = math_max(0, units - FM.CraftedSince(key, later, nil, true, c.char)) else units = done end
             end
-            P.carry[key] = { target = c.target, since = c.since, held = c.held or 0, done = done, units = units, keep = c.keep }
+            P.carry[key] = { target = c.target, since = c.since, held = c.held or 0, done = done, units = units, keep = c.keep, char = c.char }
         end
     end
     -- the budget (FM.PicksBudget) over Y = the picks the plan has at most; Step gives each pick its share of what
@@ -7241,9 +7303,8 @@ function FM.PlanPass(out, ctx)
     local setIn, setOut, setItem = {}, {}, {}
     for _, e in ipairs(type(ctx.set) == "table" and ctx.set or EMPTY) do
         -- (a flip as of a new plan's start too, FRV-608: what it bought since comes off in ShowSet)
-        local left, doneSince, unitsSince = FM.SetPickLeft(e, P.asOf or (e.from == "flip" and P.now or nil))
+        local c, left, doneSince, unitsSince = FM.SetPickFor(out, e, P.asOf or (e.from == "flip" and P.now or nil))
         if left >= 1 and not setItem[e.key] and not P.removed[e.key] and not P.hidden[e.key] and not frozenItem[e.key] then
-            local c = SetCandidate(out, e)
             if not c then out.pickSetDropped[e.key] = "the numbers now have no such pick of it" end
             if c then
                 setItem[e.key] = true
@@ -7256,7 +7317,7 @@ function FM.PlanPass(out, ctx)
                 if e.from == "craft" or e.from == "learn" then
                     P.carry = P.carry or {}
                     c.carryWas = P.carry[e.key]
-                    P.carry[e.key] = { target = e.n, since = e.since, held = e.held, done = doneSince, units = unitsSince }
+                    P.carry[e.key] = { target = e.n, since = e.since, held = e.held, done = doneSince, units = unitsSince, char = e.char }
                 end
                 local list = e.extra and setOut or setIn
                 list[#list + 1] = c
@@ -7430,10 +7491,29 @@ function FM.PlanPass(out, ctx)
     end
 
     -- your set picks: the readings first (each candidate on its own, before your numbers take anything), those out of
-    -- scope judged on their own, and what each one in the plan needs on its own (reserved: the gold the plan keeps for it
-    -- until its place comes, so a number you raise takes budget from every other pick, one you lower gives it back)
+    -- scope judged on their own, and what each one in the plan needs after the picks so far (reserved: the gold the plan keeps
+    -- for it until its place comes, so a number you raise takes budget from every other pick, one you lower gives it back)
     local setChosen, setExtra, reserved, setNext = {}, {}, {}, 1
     local reservedGold = {} -- the same with its listing's deposit: the gold the plan's own picks leave it (FRV-250)
+    -- What the set picks still to come need, with and without their deposits, by their places in setIn (FRV-889): each judged
+    -- after the ones before it, and after the picks in before (some the plan would take now), then all undone. Judged on its own
+    -- each counted the same cheap units of a material they share, and the plan needed more than its budget
+    local function SetsNeed(before)
+        local need, needGold = {}, {}
+        local share, rateShare, ahead, tried, snap = P.perPick, P.rateShare, P.goldAhead, P.tried, Snap()
+        for _, pick in ipairs(before or EMPTY) do Commit(pick, #chosen + 1) end
+        Shares(0, 0)
+        P.goldAhead = 0 -- your number is not held to the gold (GoldFree)
+        for i = setNext, #setIn do
+            local pick = SetPick(setIn[i])
+            need[i] = pick and math_max(0, pick.invest or 0) or 0
+            needGold[i] = pick and math_max(0, (pick.invest or 0) + (pick.deposit or 0)) or 0
+            if pick then Commit(pick, #chosen + 1) end
+        end
+        Back(snap)
+        P.perPick, P.rateShare, P.goldAhead, P.tried = share, rateShare, ahead, tried
+        return need, needGold
+    end
     local function Reserve()
         if not (setIn[1] or setOut[1] or light) then return end
         Shares(0, 0)
@@ -7447,11 +7527,11 @@ function FM.PlanPass(out, ctx)
                 SetFailed(c, reason)
             end
         end
-        for i, c in ipairs(setIn) do
-            -- (of a plan that is held: as it was shown)
-            local pick = light and c.set.was or not light and SetPick(c)
-            reserved[i] = pick and math_max(0, pick.invest or 0) or 0
-            reservedGold[i] = pick and math_max(0, (pick.invest or 0) + (pick.deposit or 0)) or 0
+        if not light then reserved, reservedGold = SetsNeed() end
+        for i, c in ipairs(light and setIn or EMPTY) do -- (of a plan that is held: as it was shown)
+            local was = c.set.was or EMPTY
+            reserved[i] = math_max(0, was.invest or 0)
+            reservedGold[i] = math_max(0, (was.invest or 0) + (was.deposit or 0))
         end
     end
 
@@ -7463,12 +7543,13 @@ function FM.PlanPass(out, ctx)
         if not P.dynamic or ctx.slots then return false end
         local kept, keptGold = 0, 0
         P.perPick = P.budget
-        for _, c in ipairs(setIn) do
-            local pick = SetPick(c)
-            if pick then
-                kept = kept + math_max(0, pick.invest or 0)
-                keptGold = keptGold + math_max(0, (pick.invest or 0) + (pick.deposit or 0))
-            end
+        -- the set picks as Reserve will read them (FRV-889): after your frozen picks took what they still need
+        if setIn[1] then
+            local snap = Snap()
+            for _, p in ipairs(frozenIn) do FM.FrozenTake(setmetatable({}, { __index = p })) end
+            local need, needGold = SetsNeed()
+            Back(snap)
+            for i = 1, #setIn do kept, keptGold = kept + need[i], keptGold + needGold[i] end
         end
         -- your frozen picks (FRV-404): the gold they still need
         for _, p in ipairs(frozenIn) do
@@ -7577,6 +7658,51 @@ function FM.PlanPass(out, ctx)
         local gold = 0
         for i = setNext, #setIn do gold = gold + (reservedGold[i] or 0) end
         return gold
+    end
+    -- Whether the set picks still to come keep their gold when these picks of the plan's own take theirs first (FRV-889): they
+    -- buy from the same listings and use the same units of yours, so your numbers can cost more after them. Returns it, what
+    -- they need then (SetsNeed) and its two sums
+    local function LeavesSets(picks)
+        local need, needGold = SetsNeed(picks)
+        local gold, all, invest, deposit = 0, 0, 0, 0
+        for i = setNext, #setIn do gold, all = gold + need[i], all + needGold[i] end
+        for _, pick in ipairs(picks) do invest, deposit = invest + (pick.invest or 0), deposit + (pick.deposit or 0) end
+        -- (as much as before: the share the picks got left it already)
+        return (gold <= Ahead() + 0.5 or invest + gold <= P.budgetLeft + 0.5)
+            and (all <= AheadGold() + 0.5 or invest + deposit + all <= P.goldLeft + 0.5), need, needGold, gold, all
+    end
+    -- The best pick of a look that leaves your set picks still to come their gold (FRV-889): one that does not is judged again
+    -- with the gold they leave it, and stays the best only if it still is; one that is none then waits until they have
+    -- their places. What they need after it is reserved. Returns its index, nil for none
+    local function BestBeside(best)
+        local need, needGold, tries = {}, {}, {}
+        while best and not need[best] do
+            local c, pick = candidates[best], cache[best]
+            local fits, after, afterGold, gold, all = LeavesSets({ pick })
+            if fits or GoldFree(c, pick) then
+                need[best], needGold[best] = after, afterGold
+            else
+                local again
+                tries[best] = (tries[best] or 0) + 1
+                if (pick.invest or 0) > 0 and tries[best] <= 3 then
+                    Break()
+                    local share, ahead, ok = P.perPick, P.goldAhead, nil
+                    P.perPick, P.goldAhead = math_max(0, math_min(pick.invest - 1, P.budgetLeft - gold)), all
+                    ok, again = pcall(Evaluate, c)
+                    P.perPick, P.goldAhead = share, ahead
+                    if not ok and geterrorhandler then geterrorhandler()(again) end
+                    again = ok and again and not DiversityOut(again) and again or nil
+                    if again then again.rate, again.wideShare = Rate(again), pick.wideShare end
+                end
+                cache[best] = again
+            end
+            best = nil
+            for i, c in ipairs(candidates) do
+                if cache[i] and not taken[i] and c.kind ~= "level" and (not best or cache[i].rate > cache[best].rate) then best = i end
+            end
+        end
+        if best then reserved, reservedGold = need[best], needGold[best] end
+        return best
     end
     -- the next set pick in its place, after the picks before it: they keep the materials they take in the plan (FRV-154's
     -- rule; one may have crafted with them since), your number takes what is left of them
@@ -7851,6 +7977,10 @@ function FM.PlanPass(out, ctx)
         local best = Look(P.places - #chosen - ahead)
         -- picks that share a crafting station take their places together (FRV-407)
         local g = group
+        if g and setIn[setNext] and #chosen + ahead + #g.picks <= P.places and P.budgetLeft - gold > 0 then
+            local fits, need, needGold = LeavesSets(g.picks)
+            if fits then reserved, reservedGold = need, needGold else g = nil end -- (FRV-889)
+        end
         if g and #chosen + ahead + #g.picks <= P.places and P.budgetLeft - gold > 0 then
             for _, pick in ipairs(g.picks) do
                 for i, d in ipairs(candidates) do
@@ -7872,6 +8002,7 @@ function FM.PlanPass(out, ctx)
             return
         end
         if not best and #chosen + ahead < P.places and P.budgetLeft - gold > 0 then best = WideLook(gold) end
+        if best and setIn[setNext] and #chosen + ahead < P.places and P.budgetLeft - gold > 0 then best = BestBeside(best) end
         if best and #chosen + ahead < P.places and P.budgetLeft - gold > 0 then
             -- one pick per item
             for i, d in ipairs(candidates) do
@@ -8385,15 +8516,15 @@ function FM.RemakePick(out, ctx, key, e)
         end
         local c
         if e then
-            local left, doneSince, unitsSince = FM.SetPickLeft(e, P.asOf)
+            local left, doneSince, unitsSince
+            c, left, doneSince, unitsSince = FM.SetPickFor(out, e, P.asOf)
             if left < 1 then return nil, "it is done already" end
-            c = SetCandidate(out, e)
             if not c then return nil, "the numbers now have no such pick of it" end
             c.set, c.left = e, left
             P.want[key] = left
             if e.from == "craft" or e.from == "learn" then
                 P.carry = P.carry or {}
-                P.carry[key] = { target = e.n, since = e.since, held = e.held, done = doneSince, units = unitsSince }
+                P.carry[key] = { target = e.n, since = e.since, held = e.held, done = doneSince, units = unitsSince, char = e.char }
             end
         else
             for _, d in ipairs(Candidates(out, {})) do
@@ -8536,7 +8667,7 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
         end
         P.perPick = tonumber(out.pickShare) or P.budget / math_max(1, P.slots)
         local e = { key = old.key, from = old.from, n = 1, since = tonumber(old.since) or P.now, at = P.now, held = tonumber(old.heldOwn) or 0,
-            prices = n ~= nil and prices or nil }
+            prices = n ~= nil and prices or nil, crafter = old.char or P.me }
         local c = SetCandidate(out, e)
         if not c then return nil, "the numbers now have no such pick of it" end
         local yours = n ~= nil and not own
@@ -8550,10 +8681,10 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
         e.n, c.set, c.left = n, e, left
         P.want[old.key] = left
         if e.from == "craft" or e.from == "learn" then
-            local sure = FM.SureMakesOf(e.key)
+            local sure, char = FM.SureMakesOf(e.key), FM.CraftOtherChar(c.row.craft)
             P.carry = P.carry or {}
-            P.carry[old.key] = { target = n, since = e.since, held = e.held, done = done,
-                units = sure and FM.CraftedSince and FM.CraftedSince(e.key, e.since, nil, true) or done }
+            P.carry[old.key] = { target = n, since = e.since, held = e.held, done = done, char = char,
+                units = sure and FM.CraftedSince and FM.CraftedSince(e.key, e.since, nil, true, char) or done }
         end
         local p, reason = Evaluate(c)
         if not p then return nil, reason or "it is no pick for that amount" end

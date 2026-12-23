@@ -1018,7 +1018,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   charged once, and a learned Blueprint alone is no station for a plan (until 1.202 it was taken for a free one). For each
   station its recipe needs a pick has a step right before its make step and a "Station" line under its materials:
   * **Yours** (bags, bank or mail, at the skill it asks for): "use your Tanning Rack"; "Station: Tanning Rack, in your
-    bags" ("in your bank", "in your mailbox"; for another character's pick "you hold one"). Nothing is bought
+    bags" ("in your bank", "in your mailbox"; for another character's pick "you hold one"). Nothing is bought. For another
+    character's pick it is that character's, as last read (since 1.225.5, FRV-892; until then yours was taken for it):
+    one only you hold counts for it with "Stock of all characters" checked, or once it was bought for that pick. The
+    tools that are no station (a Blacksmith Hammer) follow the same rule
   * **One you placed** (your own cast of it, `FM.CAMP_USE`; `stationPlaced` in Data format) counts for its 15 minutes: "use the
     Tanning Rack you placed"; "placed, it stands until 14:35". Such a station gets no cooldown note (One camp feature at
     a time below). One that somebody else placed is not seen
@@ -1038,7 +1041,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       say that it is paused; one that waits for its max units (Every sniped item needs max units) buys none, so the
       click sends the station and so gives it its number
     * The materials of a station the pick crafts are in its shopping list, not among what it sends to the sniper
-  * **Another pick's** (One station for several picks below): "use the Sewing Machine of pick #1"; "pick #1 gets one"
+  * **Another pick's** (One station for several picks below): "use the Sewing Machine of pick #1"; "pick #1 gets one", also
+    when the two picks are of different characters: once placed it stands for whoever is near. A tool that is no station
+    stays in the bags of the character it was bought for, so a pick of another character buys its own (1.225.5, FRV-892)
   * The step and the line follow what you hold, like the buy step: bought, "use your Sewing Machine"; placed, "use the
     Sewing Machine you placed"; over, a pick that bought it buys
     another, one that had its own says "used up, you have none now". One that was to use another pick's names the pick of
@@ -2018,7 +2023,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         the share of C/24h never
     * **Stock of all characters** [ ] (Picks, 1.164, FRV-622, `allStock`): checked, a craft may use what any of your
       characters holds (Your other characters are stock too, below); unchecked, only what the character that crafts the
-      pick holds. Greyed while "Exclude stock for crafting" is checked: the plan buys every material then
+      pick holds, its tools and crafting stations too (1.225.5, FRV-892). Greyed while "Exclude stock for crafting" is checked: the plan buys every material then
     * **Gold of all characters** [ ] (Picks, 1.35, FRV-36): your gold for the budget is that of all your characters
       of this realm and faction, the logged-in one's now and the others' as last recorded (`R.goldLast` through
       `FM.Characters`, the list `/fm chars` shows; `/fm forget` drops one); the % of the budget row applies to that
@@ -2393,7 +2398,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     before), the minimum score and the worst case at the usual low price stay. Units of the pick's item you hold count
     at what they cost you (1.42, FRV-134: `FM.PaidBasis`, your pool of the item as the item tooltip shows it: the units
     that cost gold at what they cost, the rest at what one more costs now, looted units too since 1.105, FRV-395: they
-    cost no gold, and today's price is what they could bring): Expected adds the share that sells of what they earn more or less per unit than new ones, the tooltip
+    cost no gold, and today's price is what they could bring; units another character holds for a pick of its recipe by
+    that character's pool since 1.225.5, FRV-892): Expected adds the share that sells of what they earn more or less per unit than new ones, the tooltip
     a line "Your 2 held: +32s 37c per item against 2g 40s 17c: you paid", a Stock pick measures its margin and the
     Profit against it ("under your minimum profit per item, 10% = 24s 2c (your 2 cost 2g 40s 17c each: you paid)"), and
     a pick that lists them under the item tooltip's Sell at least says why in orange ("List at 1g is under 1g 3s
@@ -2585,6 +2591,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * It **keeps its place** (changing an amount never changes the order), and the next plan chooses its other picks
       with "Picks N" (the set picks count in it) and what is left of the budget: the gold your set picks need
       is kept for them first, so raising a number takes budget from every other pick and lowering it gives budget back.
+      A pick placed before one of yours may take the cheap units of a material both buy: before each pick the plan
+      counts what your numbers cost after it, and one that would leave them short gets less gold or no place
+      (1.225.5, FRV-889; until then such a plan could need more than the budget).
       Picks are placed in rank order: a pick ranked before a set pick takes its materials first, as in the plan (it may
       already have crafted with them), your number takes what it leaves, the picks after it get the rest. Picks that no
       longer fit go to "Also good, but out of scope"; set picks together over the budget are allowed, and the summary
@@ -2681,7 +2690,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         no other pick leaves or changes (since 1.175, FRV-673). When the gold does not pay for all, the plan waits with
         "the picks need more than the budget", and the next one plans your own picks around it. Where your frozen picks
         and those with your number alone need more than the budget it joins all the same, and the plan's section ends with
-        "You don't have enough gold for this plan!" in red, above "Also good, but out of scope" (`FM.PlanOverGold`).
+        "You don't have enough gold for this plan!" in red, above "Also good, but out of scope" (`FM.PlanOverGold`). The
+        units of yours it uses are held back from the other picks of the next plans like those of a pick of the plan
+        (1.225.5, FRV-888; also when an action accepted it there).
       * Its Amount can be changed and reset (1.167, FRV-626: a new target, its progress kept) and it can be hidden for a
         time; Edit pick... and Remove from Picks wait until you unfreeze it (greyed out with "Unfreeze the plan first"; a
         number you had set on it applies again after Unfreeze); Add item to Picks... of its item is greyed out too.
@@ -3159,7 +3170,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Extended Materials tooltip off). A recipe's vendor (Learn, a learn step, a Blueprint) is the one of its way to learn,
     as before
   * What you crafted counts toward a pick (1.45, FRV-104; `FM.PickProgress`, `FM.CraftedSince` in trade/Crafts.lua):
-    a craft pick's Make is its plan's target, and the units of its item this character crafted since the plan was
+    a craft pick's Make is its plan's target, and the units of its item its character (another one for a pick of that
+    one's recipe, "On Bankalt: ...", since 1.225.5, FRV-892) crafted since the plan was
     made (the craft log, `R.crafts`: batches started since, written again on every bag update) count toward it. The
     tooltip reads "Make: 20 / 51" (crafted / target, "0 / 51" before the first craft, "(9 crafts left)" for a recipe
     that makes several, "55 / 51, done" past it), the make step "make 31 more", and once the target is made "made 51"
@@ -3183,7 +3195,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     of it (a Stock pick, its make step "made 51" first); with nothing left to list it is gone ("the 51 of its plan are
     made, none left in your bags, bank or mail to list"). A plan you ask for (Refresh) starts new
     targets: what you crafted is then units you hold. Not counted: crafts of
-    another item, of another character, and of a batch started before the plan. Until 1.44 a plan made again after
+    another item, of a character the pick is not of, and of a batch started before the plan. What you craft accepts no pick
+    of another character either. The purchases a pick counts are always this character's. Until 1.44 a plan made again after
     crafting counted the crafted units as yours and made the full number again (Hillman's Cloak: "make 51 > list 71 ...
     (20 you hold)" after 20 crafted).
   * Every filter of the tab is an input of the plan, never a filter of the finished plan (1.17; before, they hid
@@ -7230,7 +7243,7 @@ Picks skip).
   bought out an auction of the item after t (scan/Search.lua: those buyouts are counted only for the session; a
   commodity's purchases are in `buys`). An entry goes 48 hours after t (with the next plan); one keyed by the item alone (1.76.0 to 1.76.3) is
   moved to its `key@character` with the next plan or buyout; none = no key
-* `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan, planAmount, hours, added, prices, addedAt } } }`: the
+* `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan, planAmount, hours, char, added, prices, addedAt } } }`: the
   picks whose amount you set, per character: your number, the candidate's kind (`craft`, `vendor`, `flip`; `learn`
   since 1.104, a recipe to learn first, FRV-381), its place
   in its section (in the plan, or out of scope with `extra`), the plan time a craft's crafts count from, when it was
@@ -7238,7 +7251,8 @@ Picks skip).
   units you held then, the most more of them seen since and how many of those it had when the last new plan kept it
   (`gotPlan`); since 1.178 (FRV-652) the plan's own total before your first number (`planAmount`, what Reset total
   amount gives back; none for an item you added); since 1.220 (FRV-830) the length its listing got with your number (`hours`,
-  2 or 8; none until a plan read it); since 1.104 (FRV-381) a pick added with Add item to Picks... has `added = true` and `prices`, your max
+  2 or 8; none until a plan read it); since 1.225.5 (FRV-892) the character whose recipe a craft is when it is another one
+  (`char`: its crafts count toward your number; none for your own); since 1.104 (FRV-381) a pick added with Add item to Picks... has `added = true` and `prices`, your max
   price by AH material (`{ [key] = copper }`, a flip's its own item; older entries have neither), and since 1.110
   (FRV-386) `addedAt`, the time of its last Confirm, an Edit pick... too, which orders the added picks at one place
   (an added pick saved before has none: its `at` orders it). An entry goes when you empty its Amount, remove it, mark it
