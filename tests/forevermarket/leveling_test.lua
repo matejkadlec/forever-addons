@@ -13,7 +13,9 @@
 --     unknown cast time the median of the others and marked
 --   * candidates: known recipes cost nothing to learn, a way's price otherwise; a trainer not opened yet at no price; no
 --     vendor without a price, no way behind a standing you lack, no specialization you lack, no unpriced materials, no
---     recipe bound to one place (the Black Anvil)
+--     recipe bound to one place (the Black Anvil), none with a cooldown (FRV-922)
+--   * each candidate is priced by the row of the character's own recipe, not by another character's or recipe's of the
+--     same product (FRV-923)
 
 local H = require("harness")
 
@@ -390,6 +392,89 @@ H.test("level up: the candidates: a known recipe costs nothing to learn, a way's
     local route = FM.LevelPlan(cands, 1, 60)
     H.eq(route.from, 1, "from skill 1")
     H.eq(route.stretches[#route.stretches].to, 60, "to the target")
+end)
+
+-- FRV-922: 50 Arcanite transmutes for 275 to 290 looked like 21 minutes and +699g; one takes 47 hours
+H.test("level up: a recipe with a cooldown is on no route, in every mode, also with Vendor only (FRV-922)", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "trade/CooldownData.lua", "trade/SkillUpData.lua",
+        "trade/SkillUp.lua", "trade/Leveling.lua", "trade/Cooldowns.lua" })
+    FM.ItemStacks = function() return true end
+    FM.VendorPays = function(key) return key == "3577" and 50000 or 100 end
+    FM.CraftStations = function() return {} end
+    FM.CraftSeconds = function() return 25 end
+    FM.SKILL_UP_BANDS[990001] = 300310
+    local function Known(key, spell)
+        return { key = key, spell = spell, profName = "Alchemy", learned = true, makes = 1 }
+    end
+    -- the Arcanite Bar and a second transmute of its group with the best prices, Iron to Gold (a cooldown of its own)
+    -- that earns at the vendor too, and a potion that loses a little
+    local crafts = { Known("12360", 17187), Known("7080", 17561), Known("3577", 11479), Known("900", 990001) }
+    local rows = { { key = "12360", cost = 85864, sell = 239209, buyersDay = 650 },
+        { key = "7080", cost = 1000, sell = 90000, buyersDay = 650 }, { key = "3577", cost = 10, sell = 60000, buyersDay = 650 },
+        { key = "900", cost = 150, sell = 110, buyersDay = 650 } }
+    for i, row in ipairs(rows) do row.craft = crafts[i] end
+    Sources(FM, crafts, nil, rows)
+    local p = { char = CHAR, name = "Alchemy", skill = 225, current = true }
+    local cands = FM.LevelCandidates(p, 100)
+    H.eq(#cands == 1 and cands[1].key, "900", "the potion alone is a candidate")
+    for _, vendorOnly in ipairs({ false, true }) do
+        for _, mode in ipairs(FM.LEVEL_MODES) do
+            H.eq(Shape(FM.LevelPlan(FM.LevelCandidates(p, 100), 225, 290, { mode = mode, vendorOnly = vendorOnly })),
+                mode == "profitable" and "225-290 gap" or "225-290 900", mode .. (vendorOnly and ", Vendor only" or ""))
+        end
+    end
+    -- every recipe with a cooldown in the client's data
+    for spell in pairs(FM.RECIPE_COOLDOWN) do
+        H.eq(FM.LevelCandidate(Known("1", spell), { cost = 1 }, 100), nil, "spell " .. spell)
+    end
+end)
+
+-- FRV-923: one row per character that has a recipe of the product (row.variants), each priced from its own recipes
+H.test("level up: a recipe is priced by its own row, not by another character's or recipe's (FRV-923)", function()
+    local FM = Load()
+    FM.SKILL_UP_BANDS = { [10] = 50090, [11] = 50090, [12] = 50090 }
+    FM.ItemStacks = function() return true end
+    FM.CraftStations = function() return {} end
+    local function Of(char, key, spell)
+        local craft = Craft(key, spell)
+        craft.char = char
+        return craft
+    end
+    -- the Vest: both know it, the other character (the base row's) crafts its leather, this one buys it
+    local theirs, mine = Of("Other", "101", 10), Of(CHAR, "101", 10)
+    local base, own = { key = "101", cost = 460, craft = theirs }, { key = "101", cost = 595, craft = mine }
+    base.variants, own.variants = { base, own }, { base, own }
+    -- a bar two recipes make: the other character's is the base row
+    local smelt, melt = Of("Other", "102", 11), Of(CHAR, "102", 12)
+    local bar, ownBar = { key = "102", cost = 10, craft = smelt }, { key = "102", cost = 700, craft = melt }
+    bar.variants, ownBar.variants = { bar, ownBar }, { bar, ownBar }
+    -- one character, one recipe
+    local plain = Of(CHAR, "103", 10)
+    local rows = { base, bar, { key = "103", cost = 33, craft = plain } }
+    Sources(FM, { mine, melt, plain }, nil, rows)
+    local p = { char = CHAR, name = "Blacksmithing", skill = 1 }
+    local function Read()
+        local out = {}
+        for _, c in ipairs(FM.LevelCandidates(p)) do out[c.key] = c end
+        return out
+    end
+    local got = Read()
+    H.same({ got["101"].cost, got["102"].cost, got["103"].cost }, { 595, 700, 33 }, "each at its own row's materials")
+    H.eq(got["101"].row, own, "the stretch's row (its tooltip, clicks and menu) is this character's")
+    -- the other character's route: the base rows
+    FM.sources.byChar.Other = { ["101"] = theirs, ["102"] = smelt }
+    p.char = "Other"
+    got = Read()
+    H.same({ got["101"].cost, got["102"].cost }, { 460, 10 }, "the other character's own")
+    -- the sources read again since the pass: other tables of the same recipes
+    p.char = CHAR
+    Sources(FM, { Of(CHAR, "101", 10), Of(CHAR, "102", 12) }, nil, rows)
+    got = Read()
+    H.same({ got["101"].cost, got["102"].cost }, { 595, 700 }, "found by its character and spell")
+    -- no own row: the same recipe's row prices it, another recipe's does not
+    base.variants, bar.variants = nil, nil
+    got = Read()
+    H.same({ got["101"].cost, got["102"] }, { 460, nil }, "the base row only for the same recipe")
 end)
 
 H.test("level up: Working Overtime's rank gives the bonus, yours or another character's as saved", function()

@@ -57,7 +57,7 @@ local HINT_R, HINT_G, HINT_B = 0.4, 0.75, 1 -- the light blue of the click hints
 local FAVORITE = " |A:auctionhouse-icon-favorite:13:13|a"
 local STALE_AGE = 3600 -- from this age of the latest snapshot on, a line above the list says its listings are old
 local LEVEL_MIN, LEVEL_MAX = 1, 60
-local EMPTY_SORT = 1e9 -- an empty slot sorts above every %
+local EMPTY_SORT = 1e9 -- an upgrade with no % (row.empty) sorts above every %
 local PLACE_TEXT = { bags = "bags", bank = "bank", account = "account bank" }
 local BAND_TEXT = { [0] = "Short (under 30 minutes)", [1] = "Medium (30 minutes to 2 hours)", [2] = "Long (2 to 12 hours)",
     [3] = "Very long (12 to 48 hours)" }
@@ -472,7 +472,8 @@ local function BestDealPerSlot(rows, bundles)
     return out
 end
 
--- BIS's order (FRV-605): the biggest upgrade first, the Upgrade column's order: an "empty slot" (no %) above every %,
+-- BIS's order (FRV-605): the biggest upgrade first, the Upgrade column's order: one with no % (an "empty slot", or
+-- what you wear is worth nothing: its points) above every %,
 -- among those the larger gain (the Pawn points it adds; within one slot a higher % is a larger gain too, against the
 -- same item you wear); then the higher Cost-Benefit, the lower price, the id. A listing found gone at the AH ranks
 -- below every one still there
@@ -748,9 +749,11 @@ local function PriceCell(row)
     return Shown(row, FM.MoneyFull(row.price, dear and RED or nil))
 end
 
--- "30%" (rounded as Pawn's tooltip rounds it), "<1%" under 1, "empty slot" in green; gear that is no upgrade
--- (FRV-244, row.noUp): its % against what it would replace in grey ("0%", "-12%")
+-- "30%" (rounded as Pawn's tooltip rounds it), "<1%" under 1, in green "empty slot" where you wear nothing and "+79.9
+-- pts", the Pawn points it adds, where what you wear is worth nothing on the scale (FRV-884: row.old); gear that is no
+-- upgrade (FRV-244, row.noUp): its % against what it would replace in grey ("0%", "-12%")
 function FM.UpgradePctText(row)
+    if row.empty and row.old then return GREEN .. string_format("%+.1f pts", row.gain or 0) .. "|r" end
     if row.empty then return GREEN .. "empty slot|r" end
     if type(row.pct) ~= "number" then return GREY .. "-|r" end
     local value = row.pct * 100
@@ -761,7 +764,7 @@ function FM.UpgradePctText(row)
     return string_format("%.0f%%", value)
 end
 
-local UPGRADE_TIP = "Upgrade: how much better the item is than the one you wear in that slot, as Pawn scores it for your spec; a weapon by what both your hands hold. \"empty slot\": you wear nothing there, or a weapon worth nothing for your spec. Grey (Upgrade unchecked): no upgrade, its % against what it would replace."
+local UPGRADE_TIP = "Upgrade: how much better the item is than the one you wear in that slot, as Pawn scores it for your spec; a weapon by what both your hands hold. \"empty slot\": you wear nothing there. \"+12.5 pts\": what you wear there is worth nothing for your spec, so it shows the Pawn points the item adds. Grey (Upgrade unchecked): no upgrade, its % against what it would replace."
 local CB_TIP = "Cost-Benefit: how much stronger the item makes you for its price, against the best deal in this list (100%). The row tooltip shows the numbers behind it."
 
 -- 932 px (the window's width less its margins); the default sort is Cost-Benefit, largest first
@@ -881,11 +884,12 @@ local function ReplacedBy(row)
     return ReplacedText(row.replaces) .. (row.replaces2 and (" and " .. ReplacedText(row.replaces2)) or "")
 end
 
--- The Upgrade line's text of a row or a pair with no % (an "empty slot"): what your hands hold when it is worth nothing on
--- the scale (FRV-609: old, a weapon's or a pair's), else empty
+-- The Upgrade line's text of a row or a bundle with no %: what you wear when it is worth nothing on the scale (row.old:
+-- FRV-609, every slot since FRV-884), else empty
 local function EmptyText(row, empty)
-    if not row.old or type(row.replaces) ~= "string" then return empty end
-    return "better than " .. ReplacedBy(row) .. ", worth nothing for your spec"
+    if not row.old then return empty end
+    local worn = row.bundle and not row.pair and "what they replace" or ReplacedBy(row)
+    return "better than " .. worn .. ", worth nothing for your spec"
 end
 
 -- Under a row's lines, what its Cost-Benefit is made of: "3.2 Pawn points for 5g" (FRV-551: the number is the column's)

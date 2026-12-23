@@ -6,14 +6,15 @@ local _, FM = ...
 --   * Candidates: every recipe of the profession the character knows or can learn through a way to learn it (trainer,
 --     vendor, a pattern on the AH, a trainer not opened yet at no price, FRV-534), from the skill that way asks; not a
 --     vendor QuestieDB names without a price, a way behind a standing the character lacks, a recipe of a
---     specialization it has none of, one whose crafting station it lacks, one bound to a place (the Black Anvil), nor
---     one whose materials have no price
+--     specialization it has none of, one whose crafting station it lacks, one bound to a place (the Black Anvil), one
+--     with a cooldown (a transmute, Mooncloth: a stretch needs many crafts in a row, FRV-922), nor one whose materials
+--     have no price
 --   * Chance of a point at skill s: 1 below the yellow point, (gray - s) / (gray - yellow) from yellow, 0 from gray (the
 --     client's bands, FM.SkillUpBands); the Legacy perk Working Overtime adds 4 points per rank while there is a chance,
 --     at most 1 (an estimate until seen in game)
 --   * Crafts of a stretch a to b with one recipe: the sum of 1 / chance over the skills a to b - 1
---   * Cost per craft: the materials as the recipe's row prices them (the cheapest of the AH, a vendor and crafting them,
---     trade/Calc.lua)
+--   * Cost per craft: the materials as the character's own row of the recipe prices them (the cheapest of the AH, a
+--     vendor and crafting them with its own recipes, trade/Calc.lua; FRV-923)
 --   * Comes back: a product that really sells on the AH counts there at its price after the cut (the recipe's row.sell,
 --     capped as Craft caps it), when that beats the vendor, for at most FM.LEVEL_AH_SHARE of a day's buyers per recipe
 --     on the route; the units above that and every other product at the vendor's price; nothing on the AH with "Vendor
@@ -130,10 +131,12 @@ end
 
 -- One candidate of a craft, or nil when it cannot level (no bands, no usable way, no price of its materials, a
 -- specialization or a crafting station missing, a spell focus in one place only: the Black Anvil, FRV-532, as the
--- measured route left them out). row: the recipe's row of the marketplace's pass (its materials' prices)
+-- measured route left them out; a cooldown, FRV-922: one craft in hours or days levels nothing). row: the recipe's own
+-- row of the marketplace's pass (its materials' prices)
 function FM.LevelCandidate(craft, row, nowMinutes)
     if type(craft) ~= "table" or type(row) ~= "table" or craft.specNeed then return nil end
     if type(craft.focusPlaces) == "table" and next(craft.focusPlaces) ~= nil then return nil end
+    if FM.RecipeCooldownData and FM.RecipeCooldownData(craft.spell) then return nil end
     if type(row.cost) ~= "number" or row.missing then return nil end
     local yellow, _, gray = FM.SkillUpBands(craft)
     if not yellow then return nil end
@@ -167,24 +170,42 @@ function FM.LevelCandidate(craft, row, nowMinutes)
     return c
 end
 
+-- The row that prices a craft (FRV-923): of a product's rows, one per character that has a recipe of it (row.variants,
+-- FRV-622), the craft's own; read again since the pass, the craft is another table: then the one of its character and
+-- spell. base: the product's row in the pass's lists. Without an own row the base row where it is the same recipe, else
+-- none: another recipe's materials are not this one's
+local function RowOf(craft, base)
+    if not base then return nil end
+    local again
+    for _, row in ipairs(type(base.variants) == "table" and base.variants or { base }) do
+        local c = row.craft
+        if c == craft then return row end
+        if type(c) == "table" and c.char == craft.char and c.spell == craft.spell then again = again or row end
+    end
+    if again then return again end
+    if type(base.craft) == "table" and base.craft.spell ~= craft.spell then return nil end
+    return base
+end
+
 -- The recipes of a character's profession (p: an entry of FM.sources.profs): its crafts (learned and learnable now) and
 -- its recipes for a higher skill, in the order of their product's key (a tie keeps the same route from pass to pass),
--- and the rows of the marketplace's last pass (FM.trade) by product, which price them
+-- and the row of the marketplace's last pass (FM.trade) that prices each: { [craft] = row }
 local function Recipes(p)
     local sources = FM.sources
     local trade = FM.trade
     if type(p) ~= "table" or not sources or type(trade) ~= "table" then return {}, {} end
-    local rows = {}
+    local bases = {}
     for _, list in ipairs({ trade.crafts or {}, trade.learn or {} }) do
         for _, row in ipairs(list) do
-            if row.key and not rows[row.key] then rows[row.key] = row end
+            if row.key and not bases[row.key] then bases[row.key] = row end
         end
     end
-    local crafts, seen = {}, {}
+    local crafts, rows, seen = {}, {}, {}
     local function add(craft)
         if type(craft) == "table" and craft.profName == p.name and not seen[craft.key] then
             seen[craft.key] = true
             crafts[#crafts + 1] = craft
+            rows[craft] = RowOf(craft, bases[craft.key])
         end
     end
     for _, craft in pairs(sources.byChar and sources.byChar[p.char] or {}) do add(craft) end
@@ -198,7 +219,7 @@ function FM.LevelCandidates(p, nowMinutes)
     local crafts, rows = Recipes(p)
     local out = {}
     for _, craft in ipairs(crafts) do
-        out[#out + 1] = FM.LevelCandidate(craft, rows[craft.key], nowMinutes) -- nil: nothing added
+        out[#out + 1] = FM.LevelCandidate(craft, rows[craft], nowMinutes) -- nil: nothing added
     end
     return out
 end
@@ -709,7 +730,7 @@ function FM.LevelRoute(p, target, vendorOnly, mode)
         while state.crafts and budget > 0 do
             local craft = state.crafts[state.next]
             if craft then
-                state.cands[#state.cands + 1] = FM.LevelCandidate(craft, state.rows[craft.key], trade.nowMinutes) -- the pass's time
+                state.cands[#state.cands + 1] = FM.LevelCandidate(craft, state.rows[craft], trade.nowMinutes) -- the pass's time
                 state.next = state.next + 1
                 budget = budget - FM.LEVEL_RECIPE_STEPS
             else

@@ -11,7 +11,8 @@ local _, FM = ...
 --
 -- A row (one per item and bonus key, FM.GearBonusKey): key, bonus, variant, id ("<key>:<bonus>"), itemID, equipLoc,
 -- price (the cheapest buyout still running), n (its auctions), band, and once its item is loaded link, name, quality,
--- minLevel, tooHigh (above the character's level); once scored scores[scaleName] = { pct, empty, replaces, value,
+-- minLevel, tooHigh (above the character's level); once scored scores[scaleName] = { pct, empty (an upgrade with no %:
+-- nothing is worn there, or, with old, only what is worth nothing on the scale, FRV-884), replaces, old, value,
 -- gain } for the scales it is an upgrade for, worse[scaleName] = { pct, replaces, value } for the visible scales it is
 -- none for (FRV-244: its % against what it would replace, for the tab's Upgrade unchecked) and, for the scale read
 -- last, the same fields on the row itself (noUp = true when they are a worse entry's).
@@ -315,8 +316,8 @@ end
 -- The entry of a weapon or off-hand item on a scale Pawn gives it no upgrade for (FRV-609; old, link, link2:
 -- FM.UpgradeReplaced) and whether it is one after all: Pawn compares nothing across one and two hands, so there its
 -- value against what leaves your hands decides by Pawn's own 0.5%. What you wield worth nothing on the scale (a
--- two-hander on a scale for a shield) counts like an empty slot: no %, the gain the whole value. Every one of them has
--- an entry, so none is left out of the list
+-- two-hander on a scale for a shield) counts like an empty slot: no %, the gain the whole value (old = 0 tells the two
+-- apart). Every one of them has an entry, so none is left out of the list
 local function HandEntry(equipLoc, scale, value, old, link, link2)
     local e = { value = value, old = old or 0, replaces = link, replaces2 = link2,
         barred = Barred(equipLoc, scale, value) or nil }
@@ -335,9 +336,9 @@ local function HandEntry(equipLoc, scale, value, old, link, link2)
 end
 
 -- Pawn's score of a loaded row, one PawnIsItemAnUpgrade call for every visible scale: row.scores[scaleName] =
--- { pct (a fraction; nil for an empty slot), empty, replaces (the item it replaces), value (the unenchanted value on
--- that scale), gain (the value above the replaced item's: value for an empty slot, else value * pct / (1 + pct), as
--- Pawn's % is (value - old) / old) }; for each visible scale it is no upgrade for row.worse[scaleName] = { pct (its
+-- { pct (a fraction; nil without one), empty (no %: an empty slot, or with old = 0 a worn item worth nothing on the
+-- scale), replaces (the item it replaces), value (the unenchanted value on that scale), gain (the value above the
+-- replaced item's: value without a %, else value * pct / (1 + pct), as Pawn's % is (value - old) / old) }; for each visible scale it is no upgrade for row.worse[scaleName] = { pct (its
 -- value against what it would replace, FM.UpgradeReplaced; 0 or below, or above where Pawn's own rules say no: not
 -- your best armor type, under 0.5%), replaces, value } (FRV-244), a weapon or an off-hand item HandEntry's (FRV-609: an
 -- upgrade across one and two hands goes to row.scores); and the scale in use's fields on the row. Returns true when the
@@ -372,7 +373,16 @@ function FM.UpgradeScore(row, inUse, visible)
             if value then
                 local s = { value = value, replaces = e.ExistingItemLink }
                 if pct >= big then
-                    s.empty, s.gain = true, value -- an empty slot (or one of two ring slots): no number
+                    -- no number: an empty slot (or one of two ring slots), or worn gear worth nothing on the scale
+                    -- (FRV-884). Pawn names that item, but not while it tracks upgrades per scale (its option), where
+                    -- gear worth nothing is left out: then what you wear tells
+                    s.empty, s.gain = true, value
+                    if not s.replaces then
+                        local _, link, wait = FM.UpgradeReplaced(row.equipLoc, e.ScaleName)
+                        if wait then return nil end -- not read by Pawn yet: asked again later
+                        s.replaces = link
+                    end
+                    s.old = s.replaces and 0 or nil
                 else
                     s.pct, s.gain = pct, value * pct / (1 + pct)
                 end
