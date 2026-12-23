@@ -4,7 +4,8 @@ local H = require("harness")
 -- and in a fight where it does not, the lines that makes and their order, and the saved settings; the spec from the talent
 -- trees, Righteous Fury by it and the Blessing the player wants (FRV-862); the Hunter's Aspects and Trueshot Aura (FRV-863),
 -- the hints from his shots and the signs of melee (FRV-864), his tracking, pet and ammo (FRV-865); what is on the weapons
--- (FRV-983), a buff's charges and the warning time of a short one (FRV-984), both with reminders of these tests alone.
+-- (FRV-983), a buff's charges and the warning time of a short one (FRV-984), a form that should be on in a fight (FRV-985)
+-- and prepared items in the bags (FRV-976), these with reminders of these tests alone.
 
 local MIGHT, WISDOM, GREATER_MIGHT, DEVOTION, RETRIBUTION, COMMAND = 19740, 19742, 25782, 465, 7294, 20375
 local NO_BLESSING, NO_AURA, NO_SEAL = "You don't have an active Blessing", "You don't have an active Aura",
@@ -101,7 +102,7 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         H.eq(entry.spells ~= nil or entry.reads ~= nil, true, entry.key .. ": what it goes by")
         H.eq((entry.spells or entry.needs or entry.icon) ~= nil, true, entry.key .. ": an icon")
         for _, what in ipairs(entry.reads or {}) do
-            H.eq(({ signs = true, tracking = true, pet = true, ammo = true, weapon = true })[what], true, entry.key .. ": a read")
+            H.eq(({ signs = true, tracking = true, pet = true, ammo = true, weapon = true, items = true })[what], true, entry.key .. ": a read")
         end
         if entry.charges then
             H.eq(type(entry.moreTexts.charges.text), "string", entry.key .. ": its text for few charges")
@@ -112,6 +113,8 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
             for _, family in ipairs(ns.COATINGS) do isThere = isThere or family.key == key end
             H.eq(isThere, true, entry.key .. ": the family " .. key)
         end
+        H.eq((entry.check == "form") == (entry.form ~= nil), true, entry.key .. ": the fields of its check")
+        H.eq((entry.check == "items") == (entry.items ~= nil), true, entry.key .. ": its items")
         if entry.sign then
             H.eq(type(ns.FIGHT_SIGNS[entry.sign]) == "function" and entry.reads[1], "signs", entry.key .. ": its sign")
         end
@@ -129,7 +132,8 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         local charges, wants = entry.charges or {}, entry.weapon and entry.weapon.wants or {}
         for _, key in pairs({ a = entry.choice and entry.choice.option, b = entry.combatDelay, c = expected.option,
             d = expected.groupOption, e = needsOption.option, f = switchTo.option, g = entry.petOption, h = entry.contentOption,
-            i = entry.limitOption, j = charges.option, k = charges.hits and charges.hits.option, l = wants.main, m = wants.off }) do
+            i = entry.limitOption, j = charges.option, k = charges.hits and charges.hits.option, l = wants.main, m = wants.off,
+            n = entry.form and entry.form.delay, o = entry.low }) do
             H.eq(options[key] ~= nil, true, entry.key .. ": the option " .. key)
         end
         H.eq(entry.yieldsTo == nil or keys[entry.yieldsTo], true, entry.key .. ": the one it yields to")
@@ -1192,4 +1196,222 @@ H.test("what is no weapon or not known gives no line; an unknown imbue, one hand
         "a reminder of the main hand")
     options.main = "deadlyPoison"
     H.eq(Both(Hand(), Hand()), "missing: No poison on your main hand", "a wish without a text of its own")
+end)
+
+--------------------------------------------------------------------------------
+-- A stance or form that should be on in a fight (FRV-985)
+--------------------------------------------------------------------------------
+
+local BEAR, DIRE_BEAR, CAT, TRAVEL, MOONKIN = 5487, 9634, 768, 783, 24858
+local FERAL, BALANCE = 134, 574
+local FORM_NAMES = { [BEAR] = "Bear Form", [DIRE_BEAR] = "Dire Bear Form", [CAT] = "Cat Form", [TRAVEL] = "Travel Form",
+    [MOONKIN] = "Moonkin Form" }
+
+-- A Druid's reminder for Cat or Bear Form who knows these forms (nil: all); more: other fields of its form
+local function NewForms(ns, known, more, expected)
+    local cat, bear, direBear = { ids = { CAT } }, { ids = { BEAR } }, { ids = { DIRE_BEAR } }
+    local form = { right = { cat, bear, direBear }, delay = "seconds", needsEnemy = true }
+    for key, value in pairs(more or {}) do form[key] = value end
+    local entry = { key = "test", class = "DRUID", name = "Form", check = "form", form = form, expected = expected, enabled = true,
+        spells = { cat, bear, direBear, { ids = { TRAVEL } }, { ids = { MOONKIN } } },
+        texts = { missing = "You are not in {buff}", wrong = "Switch to {buff}" } }
+    local state = ns.NewReminderState()
+    ns.SetReminders(state, { entry }, {})
+    ns.ReadLearned(state, function(spellID)
+        for _, id in ipairs(known or { BEAR, DIRE_BEAR, CAT, TRAVEL, MOONKIN }) do
+            if id == spellID then return true end
+        end
+        return false
+    end)
+    return state, entry
+end
+
+-- What the stance bar says when this form is on, 0 for none; nil: everything about it is hidden
+local function Bar(active)
+    local forms = {}
+    for index, spellID in ipairs({ BEAR, CAT, TRAVEL, MOONKIN }) do
+        forms[index] = active and { spellID = spellID, isActive = spellID == active } or {}
+    end
+    return forms
+end
+
+-- The line at a time in a fight with an enemy, 8 s after the form went off by default; second return: when that changes
+local function FormLine(ns, state, now, more)
+    local facts = { now = now, warnBefore = 60, inCombat = true, hasEnemy = true, options = { seconds = 8 } }
+    for key, value in pairs(more or {}) do facts[key] = value end
+    local lines, changesAt = ns.ListReminderLines(state, facts)
+    local line = lines[1]
+    return line and line.kind .. ": " .. ns.DescribeReminder(line, function(id) return FORM_NAMES[id] end) or "", changesAt
+end
+
+H.test("a form: right, another one, none; the line after the seconds, gone when a right one is on (FRV-985)", function()
+    local ns = Load()
+    local state = NewForms(ns)
+    H.same({ FormLine(ns, state, 50) }, { "" }, "never read: unknown")
+    ns.OnStanceBar(state, Bar(CAT), 100)
+    H.same({ FormLine(ns, state, 1000) }, { "" }, "a right one, for as long as it is on")
+    ns.OnStanceBar(state, Bar(0), 1000)
+    H.same({ FormLine(ns, state, 1007.9) }, { "", 1008 }, "left, within the seconds")
+    H.same({ FormLine(ns, state, 1008) }, { "missing: You are not in Cat Form" }, "past them")
+    ns.OnStanceBar(state, Bar(TRAVEL), 1009)
+    H.eq(FormLine(ns, state, 1009), "wrong: Switch to Cat Form", "another form of the set: the seconds go on")
+    ns.OnStanceBar(state, Bar(0), 1010)
+    H.eq(FormLine(ns, state, 1010), "missing: You are not in Cat Form", "none again")
+    ns.OnStanceBar(state, Bar(BEAR), 1011)
+    H.eq(FormLine(ns, state, 1011), "", "back in a right one")
+    ns.OnReminderCast(state, TRAVEL, nil, 1012)
+    H.same({ FormLine(ns, state, 1012) }, { "", 1020 }, "a cast: the seconds from the start")
+    H.eq(FormLine(ns, state, 1020), "wrong: Switch to Bear Form", "about the one that was on last")
+    ns.OnReminderCast(state, CAT, nil, 1021)
+    H.eq(FormLine(ns, state, 1021), "", "a cast of a right one")
+    ns.OnReminderDeath(state, 1022)
+    H.eq(FormLine(ns, state, 1030), "missing: You are not in Cat Form", "death takes it")
+end)
+
+H.test("a form: only in a fight, with an enemy when it asks for one, the seconds also from before the fight (FRV-985)", function()
+    local ns = Load()
+    local state = NewForms(ns)
+    ns.OnStanceBar(state, Bar(CAT), 90)
+    ns.OnStanceBar(state, Bar(0), 100)
+    H.same({ FormLine(ns, state, 200, { inCombat = false }) }, { "" }, "out of a fight")
+    H.eq(FormLine(ns, state, 200), "missing: You are not in Cat Form", "forgotten: at the fight's start")
+    H.eq(FormLine(ns, state, 104), "", "left just before it: the rest of the seconds")
+    H.same({ FormLine(ns, state, 200, { hasEnemy = false }) }, { "" }, "no enemy targeted")
+    H.eq(FormLine(ns, state, 100, { options = { seconds = 0 } }), "missing: You are not in Cat Form", "no seconds: at once")
+    state = NewForms(ns, nil, { needsEnemy = false })
+    ns.OnStanceBar(state, Bar(TRAVEL), 100)
+    H.eq(FormLine(ns, state, 108, { hasEnemy = false }), "wrong: Switch to Cat Form", "an entry that needs none")
+end)
+
+H.test("a form: who is expected to have it, and which right ones are known (FRV-985)", function()
+    local ns = Load()
+    local state = NewForms(ns, nil, nil, { option = "expect", spec = FERAL })
+    ns.OnStanceBar(state, Bar(0), 0)
+    local function Expect(mode, spec)
+        return FormLine(ns, state, 10, { spec = spec, options = { seconds = 8, expect = mode } })
+    end
+    local LINE = "missing: You are not in Cat Form"
+    H.same({ Expect("talents", FERAL), Expect("talents", BALANCE), Expect("talents", nil) }, { LINE, "", "" }, "By talents")
+    H.same({ Expect("always", BALANCE), Expect("always", nil) }, { LINE, LINE }, "Always")
+    H.same({ Expect("never", FERAL), Expect("never", nil) }, { "", "" }, "Never")
+
+    local function Knows(known)
+        local other = NewForms(ns, known)
+        ns.OnStanceBar(other, Bar(0), 0)
+        return FormLine(ns, other, 10)
+    end
+    H.eq(Knows({ BEAR, TRAVEL }), "missing: You are not in Bear Form", "the first right one he knows")
+    H.eq(Knows({ TRAVEL, MOONKIN }), "", "no right one learned: no reminder")
+
+    state = NewForms(ns)
+    ns.OnStanceBar(state, Bar(BEAR), 0)
+    ns.OnStanceBar(state, Bar(0), 1)
+    H.eq(FormLine(ns, state, 10), "missing: You are not in Bear Form", "the last one")
+    ns.ReadLearned(state, function(spellID) return spellID == CAT end)
+    H.eq(FormLine(ns, state, 10), "missing: You are not in Cat Form", "which he has unlearned")
+end)
+
+H.test("a form with a hidden stance bar: a change that no cast explains makes it unknown (FRV-985)", function()
+    local ns = Load()
+    -- the client tells of a change and shows nothing
+    local function Change(state, now, forms)
+        ns.OnStanceBar(state, forms or Bar(nil), now)
+        ns.OnFormChange(state, now)
+        return state.groups[state.entries[1]].status
+    end
+    local state = NewForms(ns)
+    ns.OnReminderCast(state, TRAVEL, nil, 100)
+    H.eq(Change(state, 100.2), "present", "his own cast explains it")
+    H.eq(FormLine(ns, state, 108), "wrong: Switch to Cat Form", "and the line comes")
+    H.eq(Change(state, 109), "unknown", "he left it: no cast")
+    H.same({ FormLine(ns, state, 200) }, { "" }, "unknown shows nothing")
+    ns.OnReminderCast(state, CAT, nil, 201)
+    H.eq(Change(state, 201), "present", "the next cast")
+    H.eq(Change(state, 210), "unknown", "a right one left")
+    H.eq(Change(state, 211), "unknown", "and again")
+    ns.OnStanceBar(state, Bar(0), 220)
+    H.same({ FormLine(ns, state, 227) }, { "", 228 }, "readable again: the seconds from here")
+    H.eq(Change(state, 230, Bar(0)), "absent", "a bar that tells")
+    H.eq(FormLine(ns, state, 230), "missing: You are not in Cat Form", "keeps the seconds")
+    ns.OnReminderDeath(state, 231)
+    H.eq(Change(state, 231.5), "absent", "death explains it")
+
+    ns.OnReminderCast(state, DIRE_BEAR, nil, 240)
+    H.eq(Change(state, 250, Bar(0)), "unknown", "a form that is not on the bar")
+
+    -- a reminder of another check stays as it was
+    state = NewState(ns, "paladinAura")
+    ns.OnReminderCast(state, DEVOTION, nil, 0)
+    H.eq(Change(state, 10), "present", "an Aura")
+end)
+
+H.test("a form in the buff list: one there is on, one missing is off only when its buff was seen before (FRV-985)", function()
+    local ns = Load()
+    local state = NewForms(ns)
+    local group = state.groups[state.entries[1]]
+    ns.OnReminderBuffs(state, Buffs({}), 0)
+    H.eq(group.status, "unknown", "no form in the list: it may have no buff")
+    ns.OnReminderCast(state, TRAVEL, nil, 1)
+    ns.OnReminderBuffs(state, Buffs({}), 2)
+    H.same({ group.status, group.spellID }, { "present", TRAVEL }, "a cast, and no buff of it")
+    ns.OnReminderBuffs(state, Buffs({ { CAT, nil, true } }), 3)
+    H.same({ group.status, group.spellID, group.source }, { "present", CAT, "read" }, "a buff")
+    ns.OnFormChange(state, 3)
+    H.eq(group.status, "present", "which explains the change")
+    ns.OnReminderBuffs(state, Buffs({}), 4)
+    H.same({ group.status, group.offSince }, { "absent", 4 }, "gone")
+    ns.SetReminders(state, state.entries, {})
+    H.eq(FormLine(ns, state, 12), "missing: You are not in Cat Form", "the seconds outlast a changed setting")
+end)
+
+--------------------------------------------------------------------------------
+-- Prepared items in the bags (FRV-976)
+--------------------------------------------------------------------------------
+
+H.test("items: none, few, enough, several added up, a hidden count, who knows none of the spells (FRV-976)", function()
+    local ns = Load()
+    local CREATE, STONE, STONE_2 = 6201, 5512, 19004
+    local function Stones(more)
+        local entry = { key = "test", check = "items", items = { STONE, STONE_2 }, spells = { { ids = { CREATE } } }, low = "low",
+            texts = { missing = "No stone", expiring = "Few stones ({count} left)" } }
+        for key, value in pairs(more or {}) do entry[key] = value or nil end
+        return NewTestState(ns, entry)
+    end
+    local state = Stones()
+    local function With(one, two, low)
+        return (Say(ns, state, { items = { [STONE] = one, [STONE_2] = two } }, { low = low or 3 }))
+    end
+    H.same({ With(0, 0), With(1, 0), With(0, 1), With(1, 1), With(1, 2), With(20, 0) }, { "missing: No stone",
+        "expiring: Few stones (1 left)", "expiring: Few stones (1 left)", "expiring: Few stones (2 left)", "", "" }, "added up")
+    H.same({ With(1, 0, 1), With(0, 0, 1), With(9, 0, 10), With(10, 0, 10) }, { "", "missing: No stone",
+        "expiring: Few stones (9 left)", "" }, "the option's bounds")
+    H.same({ With(nil, 0), With(0, nil), With(nil, nil) }, { "", "", "" }, "a hidden count: unknown")
+    H.eq(Say(ns, state, {}, { low = 3 }), "", "never read")
+    H.eq(select(3, Say(ns, state, { items = { [STONE] = 0, [STONE_2] = 0 } }, { low = 3 })).spellID, true, "about the known spell")
+    H.eq(next(state.byID), nil, "no buff of its spells is followed")
+
+    state = Stones({ low = false })
+    H.same({ With(1, 0), With(0, 0) }, { "", "missing: No stone" }, "without a number: only none")
+    ns.ReadLearned(state, function(spellID) return spellID == CREATE end)
+    H.eq(With(0, 0), "missing: No stone", "who knows the spell")
+    ns.ReadLearned(state, function() return false end)
+    H.eq(With(0, 0), "", "who knows none has no reminder")
+end)
+
+H.test("items: what is used up in a fight stays quiet until it is over (FRV-976)", function()
+    local ns = Load()
+    local GEM = 5514
+    local function Line(isQuiet, count, before, inCombat)
+        local state = NewTestState(ns, { key = "test", check = "items", items = { GEM }, quietWhenUsed = isQuiet, low = "low",
+            texts = { missing = "No gem", expiring = "Few gems" } })
+        return (Say(ns, state, { items = { [GEM] = count }, itemsAtStart = before and { [GEM] = before }, inCombat = inCombat },
+            { low = 3 }))
+    end
+    H.eq(Line(true, 0, 0, true), "missing: No gem", "none at the start of the fight")
+    H.eq(Line(true, 0, 1, true), "", "used up in it")
+    H.eq(Line(true, 0, 1, false), "missing: No gem", "after it")
+    H.eq(Line(true, 0, nil, true), "", "not known how many there were, as after a /reload in the fight")
+    H.eq(Line(true, 1, 2, true), "", "few left, used in it")
+    H.eq(Line(true, 1, 2, false), "expiring: Few gems", "after it")
+    H.eq(Line(false, 0, 1, true), "missing: No gem", "one that does not ask for it")
 end)

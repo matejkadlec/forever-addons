@@ -21,14 +21,29 @@ local _, ns = ...
 --              character of the class when it has none either)
 --   needsOption   { option, value }: it counts only while that option has this value
 --   reads      what it goes by besides buffs, as ReminderReads.lua names it: "signs" (the shots and what tells of melee),
---              "tracking", "pet", "ammo", "weapon" (what is on the weapons)
+--              "tracking", "pet", "ammo", "weapon" (what is on the weapons), "items" (what is in the bags)
 --   own        true: only a buff the player cast counts (nil: anybody's)
 --   tracks     the key of the entry of Spells.lua whose tracking says how its spells stand (nil: the engine follows
 --              their buffs itself)
 --   choice     { option, missing }: the key of an option that lets the player pick one of the spells, "any" for none; then
 --              only that one counts, and missing is what its line says
---   expected   { option, spec, groupOption }, for the check "expected": the key of the option with ns.EXPECT, the skill
---              line of the talent tree that wants the buff (Spec.lua) and the key of the option "Only in a group"
+--   expected   { option, spec, groupOption }, for the checks "expected" and "form": the key of the option with ns.EXPECT,
+--              the skill line of the talent tree that wants the buff or form (Spec.lua) and, for "expected" only, the key of
+--              the option "Only in a group"
+--   form       { right, delay, needsEnemy }, for the check "form", a line in a fight while no right stance or form is on;
+--              spells holds every form of the set, so a cast of any of them is followed. Without expected it counts for every
+--              character that knows a right form. Its line is "wrong" while another form of the set is on, "missing" while
+--              none is, and about the right form that was on last
+--     right       the spells of the set that are right, { ids } each; until one was on, the line is about the first of them
+--                 that the character knows
+--     delay       the key of a number option: the seconds since the last right form went off, also before the fight, until
+--                 the line shows
+--     needsEnemy  true: only with a living enemy as the target
+--   items      { item ID, ... }, for the check "items" with reads = { "items" }: the items in the bags that count, added up.
+--              None of them is "missing". Its spells say only who gets the reminder, no buff of theirs is followed
+--   low        for the check "items": the key of a number option; fewer than that, but not none, is "expiring" (nil: never)
+--   quietWhenUsed   for the check "items", true: in a fight a line only when there was none left already at its start, so
+--              what is used up in a fight is missed after it
 --   wrongSpells, switchTo   for the check "wrongSpell": [spell ID] = true of those that are wrong, and the spells to
 --              switch to, { ids } each: the first the character knows, else the last; the line is about it. With an
 --              option it is { option, [value] = such a list }
@@ -51,7 +66,7 @@ local _, ns = ...
 --   yieldsTo   the key of another reminder: no line of this one while that one has one, they would contradict each other
 --   combatDelay   the key of an option in seconds: the line shows only in a fight that has lasted that long
 --   texts      what a line says: missing, expiring, wrong; a kind without a text shows nothing. {buff}: the name of the
---              spell the line is about, in the client's language; {count}: how much ammo or how many charges are left
+--              spell the line is about, in the client's language; {count}: how much ammo, how many charges or items are left
 --              ("{count} charges" is "1 charge" for the last one); {hand}: "main hand", "off hand" or, for both, "weapons"
 --   moreTexts  { [name] = { text, spellID } }: other texts of the same kinds, which its check picks by name, each with
 --              the spell its line is about (nil: the one the check names)

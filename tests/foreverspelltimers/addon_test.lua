@@ -5,7 +5,7 @@ local H = require("harness")
 -- class and the slash command, the Unsealed Wrath helper (FRV-833, FRV-834, FRV-846, FRV-847) with its conditions
 -- (FRV-875 to FRV-877), its seal meter (FRV-848) and the dynamic seal switching from it (FRV-843), and the reminders under the bars (FRV-857) with the spec from the
 -- talent trees (FRV-862) and the Hunter's (FRV-863), with the hints from his shots and the signs of melee (FRV-864), his
--- tracking, pet and ammo (FRV-865). The client's answers are faked here; whether the live client gives them like this is the
+-- tracking, pet and ammo (FRV-865), a form that should be on (FRV-985) and items in the bags (FRV-976). The client's answers are faked here; whether the live client gives them like this is the
 -- in-game test's job.
 
 local FILES = { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua", "SealCycle.lua", "SealLog.lua",
@@ -226,6 +226,12 @@ local function Load(class, saved, prepare)
         -- env.itemClass: the main hand's class and subclass (a mace); env.offHand: true, false or SECRET; env.enchants:
         -- [0] main hand, [1] off hand, { enchantType, enchantID, seconds left, charges } each; env.enchantReads counts
         env.C_Item = {
+            -- env.bags: [item ID] = its count or SECRET
+            GetItemCount = function(itemID, ...)
+                for index = 1, 4 do H.eq(select(index, ...), false, "the bags only") end
+                env.countReads = (env.countReads or 0) + 1
+                return env.bags and env.bags[itemID] or 0
+            end,
             GetItemInfoInstant = function() return 1, nil, nil, nil, nil, unpack(env.itemClass or { 2, 5 }) end,
             GetWeaponEnchantInfo = function(slot)
                 env.enchantReads = (env.enchantReads or 0) + 1
@@ -3556,6 +3562,149 @@ H.test("a short buff's line comes when a tenth of it is left, by the time alone 
     env.clock = env.clock + 0.1
     Tick(env)
     H.same(LinesNow(env), { "Refresh your Lightning Shield" }, "18 s")
+end)
+
+--------------------------------------------------------------------------------
+-- A stance that should be on (FRV-985), items in the bags (FRV-976): with reminders of these tests alone
+--------------------------------------------------------------------------------
+
+local BATTLE, DEFENSIVE, BERSERKER = 2457, 71, 2458
+NAMES[BATTLE], NAMES[DEFENSIVE], NAMES[BERSERKER] = "Battle Stance", "Defensive Stance", "Berserker Stance"
+
+-- A Warrior who should fight in Defensive Stance; active: the stance that is on
+local function LoadStances(active)
+    local ns, env = LoadReminders(nil, function(env)
+        env.known = { [BATTLE] = true, [DEFENSIVE] = true, [BERSERKER] = true }
+        env.forms = { { active == BATTLE, BATTLE }, { active == DEFENSIVE, DEFENSIVE }, { active == BERSERKER, BERSERKER } }
+        env.extraReminder = { key = "testStance", class = "WARRIOR", name = "Tank stance", note = "", check = "form",
+            spells = { { ids = { BATTLE } }, { ids = { DEFENSIVE } }, { ids = { BERSERKER } } },
+            form = { right = { { ids = { DEFENSIVE } } }, delay = "testSeconds" },
+            options = { { key = "testSeconds", kind = "number", name = "Seconds", note = "", default = 5, min = 1, max = 20 } },
+            texts = { wrong = "Switch to {buff}" }, enabled = true }
+    end, "WARRIOR")
+    return ns, env
+end
+
+-- The stance changes and the client says so; spellID nil: it hides which one is on
+local function Stance(env, spellID)
+    for _, form in ipairs(env.forms) do
+        form[1] = spellID == nil and SECRET or form[2] == spellID
+    end
+    env.FireEvent("UPDATE_SHAPESHIFT_FORM")
+    return Lines(env)
+end
+
+local TO_DEFENSIVE = "Switch to Defensive Stance"
+
+H.test("a stance: a line some seconds after the right one went off, by the time alone; a dance stays quiet (FRV-985)", function()
+    local _, env = LoadStances(DEFENSIVE)
+    Fight(env, true)
+    Pass(env, 20)
+    H.same(LinesNow(env), {}, "in Defensive Stance")
+    H.same(Stance(env, BATTLE), {}, "a dance")
+    Pass(env, 4)
+    H.same(Stance(env, DEFENSIVE), {}, "and back")
+    Pass(env, 10)
+    Stance(env, BERSERKER)
+    Pass(env, 4.75)
+    H.same(LinesNow(env), {}, "4.75 s")
+    Pass(env, 0.25)
+    local texts, frames = LinesNow(env)
+    H.same(texts, { TO_DEFENSIVE }, "5 s")
+    H.same({ frames[1].kind, frames[1].styled.icon.texture }, { "wrong", "icon" .. DEFENSIVE }, "orange, with its icon")
+    H.same(Stance(env, DEFENSIVE), {}, "back in it")
+
+    _, env = LoadStances(BATTLE)
+    env.clock = env.clock + 30
+    H.same(Lines(env), {}, "forgotten, out of a fight")
+    Fight(env, true)
+    H.same(LinesNow(env), { TO_DEFENSIVE }, "at the start of the fight")
+end)
+
+H.test("a stance the client hides: his casts tell it, a change without one makes it unknown (FRV-985)", function()
+    local _, env = LoadStances(DEFENSIVE)
+    Fight(env, true)
+    Cast(env, BATTLE)
+    H.same(Stance(env, nil), {}, "cast, hidden")
+    Pass(env, 5)
+    H.same(LinesNow(env), { TO_DEFENSIVE }, "5 s after the cast")
+    local text = DebugReminders(env)
+    H.eq(text:find("Tank stance: Battle Stance 2457 is on for 5 s, remembered from a cast 5 s ago; no right one for 5 s", 1, true)
+        ~= nil, true, text)
+    H.same(Stance(env, nil), {}, "a change without a cast")
+    env.clock = env.clock + 3
+    text = DebugReminders(env)
+    H.eq(text:find("Tank stance: unknown which form is on for 3 s", 1, true) ~= nil, true, text)
+    Stance(env, 0)
+    text = DebugReminders(env)
+    H.eq(text:find("Tank stance: no form is on for 0 s, the stance bar 0 s ago; no right one for 0 s", 1, true) ~= nil, true, text)
+end)
+
+local STONE, STONE_2, CREATE_STONE = 5512, 19004, 6201
+
+-- A Warrior who prepares stones, with these fields of the reminder besides; the lines show also out of a fight
+local function LoadStones(bags, more)
+    return LoadReminders({ reminders = { conditions = { always = true } } }, function(env)
+        env.bags, env.known[CREATE_STONE] = bags, true
+        env.extraReminder = { key = "testStones", class = "WARRIOR", name = "Stones", note = "", check = "items",
+            reads = { "items" }, items = { STONE, STONE_2 }, spells = { { ids = { CREATE_STONE } } },
+            texts = { missing = "You have no stone", expiring = "{count} stones left" }, enabled = true }
+        for key, value in pairs(more or {}) do env.extraReminder[key] = value end
+    end, "WARRIOR")
+end
+
+-- The bags hold something else now, and the client says so
+local function Bags(env, bags)
+    env.bags = bags
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    return Lines(env)
+end
+
+H.test("items: counted at login and when the bags change, one used up in a fight is missed after it (FRV-976)", function()
+    local _, env = LoadStones(nil, { quietWhenUsed = true })
+    H.same(Lines(env), { "You have no stone" }, "none, at login")
+    H.same(Bags(env, { [STONE_2] = 1 }), {}, "one made")
+    H.same(Bags(env, { [STONE] = SECRET }), {}, "a hidden count")
+    Bags(env, { [STONE] = 1 })
+    Fight(env, true)
+    H.same(Bags(env, {}), {}, "used in the fight")
+    local text = DebugReminders(env)
+    H.eq(text:find("Stones, in your bags: 5512: 0, 19004: 0; before this fight 1", 1, true) ~= nil, true, text)
+    Fight(env, false)
+    H.same(Lines(env), { "You have no stone" }, "the fight is over")
+    Fight(env, true)
+    H.same(LinesNow(env), { "You have no stone" }, "the next one starts without any")
+    H.same(Bags(env, { [STONE] = 1 }), {}, "made in the fight")
+
+    _, env = LoadStones(nil, { quietWhenUsed = true })
+    env.fighting = true
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    H.same(Lines(env), { "You have no stone" }, "a loading screen in a fight keeps what was read before it")
+end)
+
+H.test("items: few of them, by the option; read for a reminder that is on only, printed for all of the class (FRV-976)", function()
+    local ns, env = LoadStones({ [STONE] = 2 }, { low = "testLow", options = { LOW } })
+    H.same(Lines(env), { "2 stones left" }, "under 20")
+    ns.SetOption("reminders.options.testLow", 2)
+    H.same(Lines(env), {}, "not under 2")
+    ns.SetOption("reminders.show.testStones", false)
+    env.FlushTimers()
+    local reads = env.countReads
+    H.same(Bags(env, {}), {}, "off")
+    H.eq(env.countReads, reads, "and not read")
+    env.bags = { [STONE] = SECRET, [STONE_2] = 3 }
+    local text = DebugReminders(env)
+    H.eq(text:find("Stones, in your bags: 5512: secret, 19004: 3\n", 1, true) ~= nil, true, text)
+    ns.SetOption("reminders.show.testStones", true)
+    env.bags = {}
+    H.same(Lines(env), { "You have no stone" }, "on again")
+    text = DebugReminders(env)
+    H.eq(text:find("Stones: asks for its line (missing)", 1, true) ~= nil, true, text)
+
+    _, env = HunterOut(function(env) env.ammo = 640 end)
+    Bags(env, {})
+    H.eq(DebugReminders(env):find("in your bags", 1, true), nil, "a Hunter has no such reminder")
+    H.eq(env.countReads, nil, "and nothing is counted for him")
 end)
 
 --------------------------------------------------------------------------------

@@ -2,8 +2,8 @@ local _, ns = ...
 
 -- What the reminders read from the client besides the player's buffs, each only while a reminder that is on asks for it
 -- (its reads in Reminders.lua): the shots and the signs of melee (FRV-864), the tracking, the pet and the ammo (FRV-865),
--- what is on the weapons (FRV-983). What it means is decided in ReminderChecks.lua. Every answer is checked for a secret
--- value before it is used; a hidden or missing one is nil there.
+-- what is on the weapons (FRV-983) and in the bags (FRV-976). What it means is decided in ReminderChecks.lua. Every
+-- answer is checked for a secret value before it is used; a hidden or missing one is nil there.
 
 local CreateFrame = CreateFrame
 local GetTime = GetTime
@@ -46,7 +46,8 @@ local EVENTS = {
     ammo = { "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", UNIT_INVENTORY_CHANGED = "player" },
     -- the last one: the client hides or shows from now on
     weapon = { "WEAPON_ENCHANT_CHANGED", "WEAPON_SLOT_CHANGED", "PLAYER_EQUIPMENT_CHANGED", UNIT_INVENTORY_CHANGED = "player",
-        "ADDON_RESTRICTION_STATE_CHANGED" }
+        "ADDON_RESTRICTION_STATE_CHANGED" },
+    items = { "BAG_UPDATE_DELAYED" }
 }
 -- [event] = the reads that listen to it
 local READS_OF = {}
@@ -74,6 +75,8 @@ local rangeSpell = nil        -- the melee spell the character knows, nil withou
 local tracking, ammo = nil, nil
 local pet = nil               -- ns.NewPetState, created with what this character remembers
 local weapons, weaponsAt = nil, 0 -- what is on the weapons, for the check "weapon", and when that was read last
+local itemIDs = {}            -- [item ID] = true for those the reminders that are on count
+local items, itemsAtStart = nil, nil -- [item ID] = its count in the bags (nil: hidden), and the same before this fight
 local weaponEvent, weaponEventAt = nil, nil -- the last event about them, for /fst debug reminders
 
 -- A yes or no of the client, nil for a hidden one
@@ -388,6 +391,22 @@ local function HasCharges()
 end
 
 --------------------------------------------------------------------------------
+-- The items in the bags
+--------------------------------------------------------------------------------
+
+-- How many of an item are in the bags, as the client says it: without the bank, charges, the reagent and account bank
+local function AskItemCount(itemID)
+    return C_Item.GetItemCount(itemID, false, false, false, false)
+end
+
+local function ReadItems()
+    items = {}
+    for itemID in pairs(itemIDs) do
+        items[itemID] = PlainNumber(AskItemCount(itemID))
+    end
+end
+
+--------------------------------------------------------------------------------
 -- When to read
 --------------------------------------------------------------------------------
 
@@ -417,6 +436,10 @@ local READS = {
     end,
     weapon = function()
         ReadWeapons()
+        return true
+    end,
+    items = function()
+        ReadItems()
         return true
     end
 }
@@ -481,10 +504,13 @@ end)
 -- Read from now on what these reminders go by, and nothing else
 function ns.WatchReads(entries)
     local before = wanted
-    wanted = {}
+    wanted, itemIDs = {}, {}
     for _, entry in ipairs(entries) do
         for _, what in ipairs(entry.reads or {}) do
             wanted[what] = true
+        end
+        for _, itemID in ipairs(entry.items or {}) do
+            itemIDs[itemID] = true
         end
         delayOption = entry.sign and entry.combatDelay or delayOption
     end
@@ -495,6 +521,7 @@ function ns.WatchReads(entries)
     end
     tracking, ammo = before.tracking and tracking or nil, before.ammo and ammo or nil
     weapons = before.weapon and weapons or nil
+    items, itemsAtStart = before.items and items or nil, before.items and itemsAtStart or nil
     frame:UnregisterAllEvents()
     rangeClock:Hide()
     if next(wanted) == nil then
@@ -524,7 +551,12 @@ function ns.AddReads(facts)
         end
         readsAgainAt = weaponsAt + CHARGES_SECONDS
     end
+    if not facts.inCombat then
+        -- every read out of a fight comes by here, so in one this stays what was read last before it
+        itemsAtStart = items
+    end
     facts.signs, facts.tracking, facts.pet, facts.ammo, facts.weapons = signs, tracking, pet, ammo, weapons
+    facts.items, facts.itemsAtStart = items, itemsAtStart
     facts.isBattleground = wanted.tracking and Plain(AskBattleground()) or false
     facts.HasTalent = ns.HasTalent
     rangeClock:SetShown(wanted.signs and rangeSpell ~= nil and facts.inCombat and facts.hasEnemy or false)
@@ -620,6 +652,23 @@ function ns.DescribeWeapons()
     if wanted.weapon then
         list[#list + 1] = { "Last event about your weapons:", weaponEvent
             and string_format("%s, %.1f s ago", weaponEvent, GetTime() - weaponEventAt) or "none yet" }
+    end
+    return list
+end
+
+-- What the client says now about the items of these reminders, on or not: { label, value } each
+function ns.DescribeItems(entries)
+    local list = {}
+    for _, entry in ipairs(entries) do
+        if entry.items then
+            local parts = {}
+            for index, itemID in ipairs(entry.items) do
+                parts[index] = string_format("%d: %s", itemID, Say(AskItemCount(itemID)))
+            end
+            local before = entry.quietWhenUsed and ns.IsInCombat()
+                and "; before this fight " .. (ns.CountItems(entry, itemsAtStart) or "unknown") or ""
+            list[#list + 1] = { entry.name .. ", in your bags:", table_concat(parts, ", ") .. before }
+        end
     end
     return list
 end
