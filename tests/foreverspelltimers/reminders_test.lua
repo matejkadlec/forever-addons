@@ -1012,6 +1012,33 @@ H.test("where the charges are known from: the buff, a cast's full set, the last 
     H.same(Known(), { "unknown", "" }, "its end")
 end)
 
+H.test("a full set is learned from a fresh buff that lost no charge: fewer count only when no fight touched it (FRV-1029)", function()
+    local ns = Load()
+    local options = {}
+    -- A cast at 0, hits, and the first look at its buff: its charges and the seconds since the last fight then. Returns the
+    -- charges the next cast is taken for
+    local function NextCast(count, sinceCombat, hits, known)
+        local state = NewTestState(ns, Shield({}), options)
+        local group = state.groups[state.entries[1]]
+        if known then
+            ns.OnReminderBuffs(state, Buffs({ { SHIELD, 0, true, 600, known } }), -600)
+        end
+        ns.OnReminderCast(state, SHIELD, nil, 0)
+        for _ = 1, hits or 0 do ns.OnReminderHit(state, options, true, function() return false end, 0.5) end
+        local list = Buffs({ { SHIELD, 600, true, 600, count } })
+        list.sinceCombat = sinceCombat
+        ns.OnReminderBuffs(state, list, 1)
+        H.same({ group.count, group.countSource }, { count, "read" }, "the buff itself is as read")
+        ns.OnReminderCast(state, SHIELD, nil, 700)
+        return group.count
+    end
+    H.same({ NextCast(2, 0), NextCast(2, 0.2), NextCast(2, 2) }, { 3, 3, 3 }, "a hit nobody counted, in a fight and right after it")
+    H.same({ NextCast(2, 0.2, 1), NextCast(1, 0.2, 1), NextCast(2, nil, 1) }, { 3, 3, 3 }, "a counted hit, also out of a fight")
+    H.same({ NextCast(4, 0.2, nil, 5), NextCast(4, 0.2, 1, 5) }, { 5, 5 }, "what a fresh buff told before stays")
+    H.same({ NextCast(5, 0), NextCast(4, 0.2, 1) }, { 5, 4 }, "more than known always count")
+    H.same({ NextCast(2), NextCast(2, 2.1), NextCast(4, 60, nil, 5) }, { 2, 2, 4 }, "no fight touched it: a number too high is put right")
+end)
+
 H.test("hits in a fight use the charges up: the recovery, the school, the option, none left, a cast (FRV-984)", function()
     local ns = Load()
     local options, isShown = { low = 3, counts = true }, false
@@ -1168,6 +1195,24 @@ H.test("both hands: the worst one gets the line, the same on both is about the w
     H.eq(Both(Hand({ INSTANT, 50 }), Hand({ DEADLY, 40 })), "expiring: Refresh Deadly Poison on your off hand", "the off hand's")
     H.eq(Both(Hand({ INSTANT, 30 }), Hand({ DEADLY, 40 })), "expiring: Refresh Instant Poison on your main hand", "the main hand's")
     H.eq(Both(Hand({ INSTANT, 30 }), Hand({ INSTANT_6, 40 })), "expiring: Refresh Instant Poison on your weapons", "two ranks of one")
+end)
+
+H.test("both hands low on charges with another coating each: the one with fewer gets the line, else the time (FRV-1029)", function()
+    local ns = Load()
+    local state = NewTestState(ns, Poison({ texts = { expiring = "Refresh {buff} on your {hand}" },
+        moreTexts = { charges = { text = "{buff}: {count} charges on your {hand}" } } }))
+    local function Both(main, off) return (Say(ns, state, { weapons = { main = main, off = off } }, { low = 20 })) end
+    H.same({ Both(Hand({ INSTANT, 900, 19 }), Hand({ DEADLY, 1000, 3 })), Both(Hand({ INSTANT, 1000, 3 }), Hand({ DEADLY, 900, 19 })) },
+        { "expiring: Deadly Poison: 3 charges on your off hand", "expiring: Instant Poison: 3 charges on your main hand" },
+        "fewer charges, although the other one ends first")
+    H.same({ Both(Hand({ INSTANT, 900, 3 }), Hand({ DEADLY, 1000, 3 })), Both(Hand({ INSTANT, 1000, 3 }), Hand({ DEADLY, 900, 3 })) },
+        { "expiring: Instant Poison: 3 charges on your main hand", "expiring: Deadly Poison: 3 charges on your off hand" },
+        "as many on both: the one that ends first")
+    H.same({ Both(Hand({ INSTANT, 50, 19 }), Hand({ DEADLY, 1000, 3 })), Both(Hand({ INSTANT, 900, 3 }), Hand({ DEADLY, 50, 19 })) },
+        { "expiring: Refresh Instant Poison on your main hand", "expiring: Refresh Deadly Poison on your off hand" },
+        "one of them by its time: the time decides")
+    H.eq(Both(Hand({ INSTANT, 900, 12 }), Hand({ INSTANT_6, 1000, 7 })), "expiring: Instant Poison: 7 charges on your weapons",
+        "two ranks of one: about both")
 end)
 
 H.test("what is no weapon or not known gives no line; an unknown imbue, one hand only, a kind without a text (FRV-983)", function()

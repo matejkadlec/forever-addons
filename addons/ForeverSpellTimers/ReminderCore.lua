@@ -115,7 +115,7 @@ end
 --             "death", "end", "hits") and at, when that was, isOwn (the player's own, nil: not known); duration: the
 --             buff's whole length, count: its charges (nil: not known) and countSource, where they are known from ("read",
 --             "cast", "hits"); spells: spell ID -> its spell of the entry, wanted: the choice that alone counts (nil: every
---             spell), charges: the entry's, full: spell -> the charges of a fresh buff as last read, hitAt: when a hit took
+--             spell), charges: the entry's, full: spell -> the charges of a fresh buff as read (SetRead), hitAt: when a hit took
 --             the last charge; since: when its status or spell last changed; shown: [spell ID] = true for one whose buff the
 --             client has shown. For the check "form" also right: [spell ID] = true for the right forms, lastRight: the one
 --             that was on last, offSince: when it went off, or when it was first known that none is on (nil: one is on, or
@@ -238,12 +238,15 @@ local function IsSameBuff(group, aura)
     return group.expires == aura.expires
 end
 
--- Take over a buff that the client shows. One that does not tell its charges keeps those known of the same buff
-local function SetRead(group, aura, now)
+-- Take over a buff that the client shows. One that does not tell its charges keeps those known of the same buff. A fresh one
+-- tells how many a full set has. In a fight it can have lost some before the first look, so fewer than known counts only
+-- when no fight touched it (isUntouched) and no hit was counted
+local function SetRead(group, aura, now, isUntouched)
     local count, countSource = aura.count, "read"
     local isSame = IsSameBuff(group, aura)
     -- a second look at a fresh buff can come after its first hit
     local isFirstLook = not (isSame and group.countSource == "read")
+    local isWhole = isUntouched and not (isSame and group.countSource == "hits")
     if not count and isSame then
         count, countSource = group.count, group.countSource
     end
@@ -254,7 +257,10 @@ local function SetRead(group, aura, now)
     group.shown[aura.spellID] = true
     if isFirstLook and aura.count and aura.expires and aura.duration
         and aura.expires - now >= aura.duration - FRESH_SECONDS then
-        group.full[spell] = aura.count
+        local known = group.full[spell] or group.charges and group.charges.full
+        if isWhole or not known or aura.count > known then
+            group.full[spell] = aura.count
+        end
     end
 end
 
@@ -284,8 +290,10 @@ end
 --               hidden or none) } of each readable buff of a followed spell
 --   isComplete  no buff of the player was hidden: what is not in auras is not there
 --   readable    [spell ID] = true: this spell's buff is not hidden now, whatever the others are
+--   sinceCombat   seconds since the last fight, 0 in one, nil: there was none
 -- A group that this says nothing about keeps what was known
 function ns.OnReminderBuffs(state, list, now)
+    local isUntouched = not list.sinceCombat or list.sinceCombat > FRESH_SECONDS
     for entry, group in pairs(state.groups) do
         local longest, isProven = nil, true
         for _, aura in ipairs(list.auras) do
@@ -300,7 +308,7 @@ function ns.OnReminderBuffs(state, list, now)
             end
         end
         if longest then
-            SetRead(group, longest, now)
+            SetRead(group, longest, now, isUntouched)
         elseif isProven and (list.isComplete or IsAllReadable(group, list.readable)) and IsMissedAsBuff(group) then
             SetGroup(group, "absent", group.spellID, nil, "read", now)
         end
