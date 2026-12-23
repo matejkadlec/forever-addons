@@ -690,7 +690,7 @@ local function Finish(reason)
     CountStacked(current, ns.CountConfirmed(current, snapshot))
     ns.GiveUp(current)
     -- (at the bag limit nothing else says that a take is still without an answer)
-    unanswered = unanswered or reason == "bags" and (#current.open > 0 or current.silent == true)
+    unanswered = unanswered or reason == "bags" and ns.Unanswered(current)
     if current.auto then
         local left = ns.LeftCounts(snapshot, current)
         -- a run that ended early did not try everything again: what the runs before could not take still counts, as far
@@ -829,7 +829,7 @@ local function TryAgainLater(snapshot, now, free)
         ns.ClearPass(run)
         return "bags"
     end
-    if not wait and ns.GiveUp(run) then
+    if not wait and ns.GiveUp(run, snapshot) then
         wait = 0
     end
     if not wait then

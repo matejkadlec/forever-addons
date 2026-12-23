@@ -719,10 +719,10 @@ end
 --   open: the takes whose effect the inbox has not shown, each once; take.confirmed: the game said that it worked
 --   Collect selected goes by the selection's entries (LeftAlone): passed: entry -> { key -> outcome } this pass passes
 --   over; hold: { last, tries, why } the take whose effect is still open, the only one tried until it is answered or
---   given up; dead: entry -> { key -> outcome } given up after all its tries; owned: the takes given up that the game
---   had confirmed (counted then, ns.GiveUp; take.left: the inbox does not list it any more, ns.OwnedLeft); still: key ->
---   { take = one of them, listed = what the inbox should list of the key }; silent: one was given up without a word of
---   the game
+--   given up; dead: entry -> { key -> outcome } given up after all its tries; owned: the takes given up, which may still
+--   leave the inbox (ns.OwnedLeft): take.counted: counted already, take.left: not listed any more; still: key -> { take =
+--   one of them, listed = what the inbox should list of the key, days = the days left of the mails that hold it, nil
+--   when they tell nothing (a new list) }
 --   gave: the mails that gave something and still hold more, each { place, group = its mail key } (CountTaken)
 --   asTheyAre: the last pass was reached, so attachments the game has not named are taken as they are from now on
 --   answers: what the answers were (/fem debug)
@@ -965,25 +965,60 @@ local function DropHold(run)
     end
 end
 
+-- The days left of the mails that hold the target of a take, nil when they cannot be told
+local function DaysOf(snapshot, take)
+    local days = {}
+    if take.kind == "item" and not take.itemID then
+        return nil
+    end
+    for _, mail in ipairs(snapshot.mails) do
+        local holds = false
+        if take.kind == "money" then
+            holds = not mail.unsafe and mail.money > 0 and ns.MoneyKey(mail) == take.key
+        elseif not mail.unsafe then
+            for _, item in ipairs(mail.items) do
+                holds = holds or ns.ItemKey(mail, item) == take.key
+            end
+        end
+        if holds and type(mail.daysLeft) ~= "number" then
+            return nil
+        elseif holds then
+            days[#days + 1] = mail.daysLeft
+        end
+    end
+    return days
+end
+
 -- Give up the take that is held (it had all its tries, none is possible any more, or the run ends). One the game
--- confirmed is counted, whatever the inbox lists. Returns true when there was one
-function ns.GiveUp(run)
+-- confirmed is counted, whatever the inbox lists, any other one once it leaves the inbox. snapshot: the inbox now, nil
+-- when ns.CountLate still follows in this look. Returns true when there was one
+function ns.GiveUp(run, snapshot)
     local hold = run.hold
     if not hold then
         return false
     end
     DropHold(run)
-    if hold.last.confirmed then
-        CountTaken(run, hold.last, false)
+    local take = hold.last
+    take.why = hold.why
+    if take.confirmed then
+        CountTaken(run, take, false)
         run.answers.late = run.answers.late + 1
-        local take = hold.last
-        run.owned[#run.owned + 1] = take
-        run.still[take.key] = run.still[take.key]
-            or { take = take, listed = { count = take.listed.count, unread = take.listed.unread } }
-    elseif hold.why == "noeffect" then
-        run.silent = true
+        take.counted = true
     end
+    run.owned[#run.owned + 1] = take
+    run.still[take.key] = run.still[take.key] or { take = take,
+        listed = { count = take.listed.count, unread = take.listed.unread }, days = snapshot and DaysOf(snapshot, take) }
     return true
+end
+
+-- Whether a take is left without a word of the game: the inbox still lists it
+function ns.Unanswered(run)
+    for _, take in ipairs(run.owned) do
+        if take.why == "noeffect" and not take.counted and not take.left then
+            return true
+        end
+    end
+    return #run.open > 0
 end
 
 -- A take of a selected mail that did not work. Refused: the server did not take it, it is tried again in the next pass.
@@ -994,7 +1029,7 @@ local function RecordSelected(run, last, outcome)
     run.passed[entry] = run.passed[entry] or {}
     run.passed[entry][last.key] = outcome
     if not run.hold then
-        if outcome == "failed" then
+        if outcome == "failed" and not last.doubt then
             return
         end
         run.hold = { tries = 0 }
@@ -1004,7 +1039,8 @@ local function RecordSelected(run, last, outcome)
     -- (each try is of the same target: what the game confirmed once stays confirmed, also when the next try is refused)
     last.confirmed = outcome == "late" or hold.last ~= nil and hold.last.confirmed or nil
     hold.last, hold.why, hold.tries = last, outcome, hold.tries + 1
-    if hold.tries > #ns.RETRY_WAITS then
+    -- (last.doubt: another try could be of an identical mail that is not selected, ns.OwnedLeft)
+    if hold.tries > #ns.RETRY_WAITS or last.doubt then
         ns.GiveUp(run)
     end
 end
@@ -1073,16 +1109,21 @@ function ns.CountLate(run, targets, snapshot, emptied)
         run.answers.late = run.answers.late + 1
     end
     for _, known in pairs(run.still) do
-        known.listed = ns.Listed(targets, known.take)
+        known.listed, known.days = ns.Listed(targets, known.take), DaysOf(snapshot, known.take)
     end
     return gone
 end
 
--- Take one that was given up and counted out of what the run and the selection know of the inbox, now that it left.
--- others: the takes that are open
+-- Take one that was given up out of what the run and the selection know of the inbox, now that it left, and count it when
+-- it was not. others: the takes that are open
 local function OwnedGone(run, take, snapshot, selection, others)
     local entry, place = take.entry, take.place
     take.left = true
+    if not take.counted then
+        take.counted = true
+        CountTaken(run, take, false)
+        run.answers.late = run.answers.late + 1
+    end
     for _, other in ipairs(others) do
         if other.key == take.key then
             other.listed.count = math_max(0, other.listed.count - 1)
@@ -1127,13 +1168,37 @@ local function OwnedGone(run, take, snapshot, selection, others)
     run.fullBefore = run.fullBefore and run.fullBefore - 1
 end
 
--- Takes of a selected run that were given up and counted may leave the inbox at any later look. Told before anything
--- else of the look, by how many targets like theirs the inbox lists (an identical mail may stand in their place), so
--- the open take's answer is not read from it. signals: what the game said of the open take
+-- The days left that were there before and are not now, each mail once
+local function Vanished(before, now)
+    local rest, gone = {}, {}
+    for i, day in ipairs(now) do
+        rest[i] = day
+    end
+    for _, day in ipairs(before) do
+        local found
+        for i, other in ipairs(rest) do
+            found = found or Near(day, other, 1) and i
+        end
+        if found then
+            table_remove(rest, found)
+        else
+            gone[#gone + 1] = day
+        end
+    end
+    return gone
+end
+
+-- Takes of a selected run that were given up may leave the inbox at any later look. Told before anything else of the
+-- look, so the open take's answer is not read from it: by how many targets like theirs the inbox lists, never by what
+-- stands in their place, and by the days left of the mails that are gone. When those of several takes are the same (sent
+-- in the same second, or a new list came), it was one the game confirmed, and every identical selected mail whose place
+-- is not sure any more is left alone from then on: no mail is ever taken that is not selected.
+-- signals: what the game said of the open take
 function ns.OwnedLeft(run, targets, snapshot, selection, signals)
     if not targets or not next(run.still) then
         return
     end
+    selection = selection or {}
     local held = run.hold and run.hold.last
     local open = run.last or held
     local others = { open }
@@ -1144,15 +1209,61 @@ function ns.OwnedLeft(run, targets, snapshot, selection, signals)
         or run.last ~= nil and signals ~= nil and ns.Confirmed(run.last, signals)
     local function Look(key, known)
         local gone = Gone(known.listed, ns.Listed(targets, known.take))
-        -- (one of them is the open take's own, when the game confirmed it: else the one given up, which it did confirm)
-        if gone > 0 and open and open.key == key and confirmed and TakenFrom(open, snapshot) then
-            gone = gone - 1
-        end
-        for _, take in ipairs(run.owned) do
-            if gone > 0 and take.key == key and not take.left then
-                gone = gone - 1
+        local now = gone > 0 and known.days and DaysOf(snapshot, known.take)
+        local days = now and Vanished(known.days, now) or {}
+        local answered = false
+        for left = gone, 1, -1 do
+            -- the takes this mail may be of, and how many mails like it are gone
+            local day, alike = table_remove(days, 1), 1
+            for _, other in ipairs(days) do
+                alike = alike + (Near(day, other, 1) and 1 or 0)
+            end
+            alike = day and alike or left
+            local function MayBe(take)
+                return take.key == key and (not day or Near(take.entry.daysLeft, day, 1))
+            end
+            local maybe, best = {}, nil
+            for _, take in ipairs(run.owned) do
+                if not take.left and MayBe(take) then
+                    maybe[#maybe + 1] = take
+                    best = (not best or take.counted and not best.counted) and take or best
+                end
+            end
+            local own = open and not answered and MayBe(open) and TakenFrom(open, snapshot)
+            if own then
+                maybe[#maybe + 1] = open
+            end
+            if #maybe > alike then
+                -- not sure which of them it was: nor are the places between them
+                local low, high = maybe[1].place, maybe[1].place
+                for _, take in ipairs(maybe) do
+                    low, high = math_min(low, take.place), math_max(high, take.place)
+                end
+                for _, entry in ipairs(selection) do
+                    if type(entry.place) == "number" and entry.place > low and entry.place < high
+                        and SameMail(entry, maybe[1].entry, day and 1) and SameContent(entry, maybe[1].entry) then
+                        run.dead[entry] = run.dead[entry] or {}
+                        run.dead[entry][key] = run.dead[entry][key] or "noeffect"
+                    end
+                end
+            end
+            if own and (confirmed or not (best and best.counted)) then
+                -- (the open take's own: its outcome tells)
+                answered = true
+            elseif best then
+                if own and #maybe > alike then
+                    for _, other in ipairs(others) do
+                        other.doubt = true
+                    end
+                end
                 known.listed.count = known.listed.count - 1
-                OwnedGone(run, take, snapshot, selection or {}, others)
+                for i, other in ipairs(day and known.days or {}) do
+                    if other == day then
+                        table_remove(known.days, i)
+                        break
+                    end
+                end
+                OwnedGone(run, best, snapshot, selection, others)
             end
         end
     end
@@ -1164,6 +1275,9 @@ function ns.OwnedLeft(run, targets, snapshot, selection, signals)
     end
     if open and run.still[open.key] then
         Look(open.key, run.still[open.key])
+    end
+    if held and held.doubt and not run.last then
+        ns.GiveUp(run, snapshot)
     end
 end
 
@@ -1215,10 +1329,12 @@ function ns.CountConfirmed(run, snapshot)
         end
     end
     for _, take in ipairs(run.owned) do
-        if not take.left then
-            ns.DropTaken(snapshot, take)
+        if take.counted then
+            if not take.left then
+                ns.DropTaken(snapshot, take)
+            end
+            counted[#counted + 1] = take
         end
-        counted[#counted + 1] = take
     end
     return counted
 end
@@ -1582,6 +1698,10 @@ function ns.NewList(run, before, now, selection, worked)
     local brought = Brought(before, now)
     if not brought then
         return nil
+    end
+    -- (the days left of all mails went down)
+    for _, known in pairs(run.still) do
+        known.days = nil
     end
     local last, held = run.last, run.hold and run.hold.last
     local open = last or before.took or held

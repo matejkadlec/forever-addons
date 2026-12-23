@@ -1458,21 +1458,24 @@ H.test("Collect selected: a take given up after all its tries counts when the ga
         run.last = nil
         H.eq(run.hold, nil, name .. ": given up")
         H.same({ run.items, run.mails }, { case.items, case.items }, name .. ": items, mails")
-        H.eq(run.silent, name == "no_word" or nil, name .. ": without a word")
+        H.eq(ns.Unanswered(run), name == "no_word", name .. ": without a word")
         -- a mail below it that gave something moves up when the mail given up leaves in the end
         run.gave[#run.gave + 1] = { place = 3, group = "other" }
         local after = Reading({ A, B })
         ns.OwnedLeft(run, ns.ListTargets(after), after, { entry })
         ns.CountLate(run, ns.ListTargets(after), after, 0)
-        H.eq(run.items, case.items, name .. ": not counted again")
+        -- (one without a word counts now that it left)
+        H.same({ run.items, run.mails }, { 1, 1 }, name .. ": counted once")
+        H.eq(ns.Unanswered(run), false, name .. ": answered")
         if case.items == 1 then
             H.same(run.gave, { { place = 2, group = "other" } }, name .. ": the places")
             H.eq(#ns.CountConfirmed(run, after), 1, name .. ": still told at the end (what topped up a stack)")
         end
         local still = Reading({ hat, A, B })
         run.owned[1] = case.items == 1 and OpenTake(still, 1, 1).last or nil
+        if run.owned[1] then run.owned[1].counted = true end
         ns.CountConfirmed(run, still)
-        H.eq(run.items, case.items, name .. ": nor at the end")
+        H.eq(run.items, 1, name .. ": nor again at the end")
         H.eq(#still.full, 3 - case.items, name .. ": not among the mails left")
     end
 end)

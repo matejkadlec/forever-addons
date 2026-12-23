@@ -2901,6 +2901,59 @@ H.test("Collect selected: a mail given up and counted leaves while its twin's ta
     end
 end)
 
+-- Four identical mails, one of them not ticked, with these days left: the first take shows only after its four tries, at
+-- any moment of the ones after it. says: the game says that it worked; quiet: the take from which on the others work
+-- without a word. Calls each(env, kept = the mail not ticked is still there, the chat line, the scene)
+local function LateTwins(sent, says, quiet, each)
+    for unticked = 1, 4 do
+        for step = 0, 24 do
+            local mails, rows = Hats(4), {}
+            for i, mail in ipairs(mails) do
+                mail.days = 20 - sent[i] / 86400
+                if i ~= unticked then rows[#rows + 1] = i end
+            end
+            local ns, env, seen = Load({ free = 40, mails = mails })
+            TickRows(env, rows)
+            env.lateTakes[1] = { after = 9.5 + step * 0.15, says = says }
+            local fire = env.FireEvent
+            env.FireEvent = function(event, ...)
+                if event ~= "MAIL_SUCCESS" or #seen.takes < quiet then return fire(event, ...) end
+            end
+            local kept = mails[unticked]
+            ns.Start("selected")
+            Run(ns, env)
+            local there = false
+            for _, mail in ipairs(env.mails) do there = there or mail == kept end
+            each(env, there, Summaries(env)[1], string.format("%s apart, number %d not ticked, shown after %.2f s", table.concat(sent, " "),
+                unticked, 9.5 + step * 0.15))
+        end
+    end
+end
+
+H.test("Collect selected never takes an identical mail that is not ticked, whatever leaves late or without a word (FRV-1027)", function()
+    for _, sent in ipairs({ { 0, 0, 0, 0 }, { 0, 60, 70, 80 }, { 0, 0, 60, 60 }, { 0, 60, 60, 70 }, { 0, 1500, 3000, 4500 } }) do
+        for _, says in ipairs({ true, false }) do
+            for _, quiet in ipairs({ 2, 5, 6, 99 }) do
+                LateTwins(sent, says, quiet, function(env, kept, line, scene)
+                    H.eq(kept, true, string.format("%s, %s, quiet from take %d: %s", scene, says and "confirmed" or "no word", quiet, line))
+                end)
+            end
+        end
+    end
+end)
+
+H.test("Collect selected: late takes of identical mails sent apart are counted, also one without a word (FRV-1027)", function()
+    for _, says in ipairs({ true, false }) do
+        LateTwins({ 0, 60, 120, 180 }, says, 5, function(env, _, line, scene)
+            -- (without a word, one still listed when the run ends cannot be told)
+            local came = 40 - env.free
+            if says or #env.mails == 1 and not line:find("could not be taken", 1, true) then
+                H.eq(line, "[FEM] Collected 3 items from 3 selected mails.", scene .. ": " .. came .. " came")
+            end
+        end)
+    end
+end)
+
 H.test("the last take before the bag limit shows late: waited for and counted, or named as unanswered (FRV-1027)", function()
     for _, case in ipairs({ { after = 2.5 }, { after = 3, says = true }, { after = 6 }, { after = 40, says = true }, { after = 40 } }) do
         for _, name in ipairs({ "items", "all", "selected" }) do

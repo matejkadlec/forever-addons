@@ -1,7 +1,8 @@
 # Changelog: Forever Enhanced Mailbox
 
-## 1.5.19
+## 1.5.20
 
+- Fixed: with several identical mails, Collect selected could in rare cases take one you had not ticked, when the server answered an earlier one very late
 - Fixed: when your bags reached the free slots limit while the inbox still showed the last item, the chat line left that item out and named it as left. The collection now waits some seconds for it, and says so when the server never answered
 - Fixed: the chat line could leave out gold you had received, or count gold or an item that stayed in the mail, when new mails pushed that mail out of a full inbox
 - Fixed: Collect selected could name gold or an item you had received as not taken when the inbox went on listing it for a long time
