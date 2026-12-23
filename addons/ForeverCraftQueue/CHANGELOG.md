@@ -1,5 +1,13 @@
 # Changelog: Forever Craft Queue
 
+## 1.7.8
+
+- Fixed: a row that says "craft materials first" now has everything it needs once you click it. When a row above would take what you could craft, the row stays red, and its tooltip offers what you can make
+- Fixed: a click on a row no longer costs it crafts it already had the materials for
+- Fixed: after giving up a profession and learning it again, the queue no longer offers recipes you do not know any more. Open the profession's window once so it notices
+- Fixed: a transmute or another recipe with a cooldown, queued several times, no longer stops the queue with "ended early" after its first craft. The queue goes on with the next row
+- New: once the queue has seen a recipe on cooldown, it plans one craft of it at a time, so the rows below and the bag space line no longer count on all of them
+
 ## 1.7.7
 
 - Internal: preparation for moving settings between characters, nothing changes in the game

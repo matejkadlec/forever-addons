@@ -16,7 +16,6 @@ local Check = {}
 -- Open bugs whose traces the saved data may hold. A problem that has the trace of one is counted under it and does not
 -- fail the run. The fix of a bug takes its line out of here: from then on the same trace is a new problem
 Check.KNOWN = {
-    ["FRV-958"] = "a new plan goes over its budget by what a frozen pick buys again after its crafts used another pick's units",
     ["FRV-916"] = "a full post log saves every 101st post without its auction ID",
     ["FRV-924"] = "a saved number above 2^32-1 reads back as 2^32-1 in the game",
 }
@@ -661,30 +660,16 @@ Add("Sniper: a day's budget equals the purchases of the day", function(realm, ou
 end)
 
 -- 7. The plan
--- The units of an item the plan's other picks give a pick, those its crafts used already with them (pickLinked,
--- "maker>user:item=units/used", an "s" at the end: from your stock, which is none of these)
-local function Given(plan, pick, key)
-    local n, what = 0, ">" .. tostring(pick) .. ":" .. tostring(key) .. "="
-    for part in string.gmatch(tostring(plan.pickLinked or ""), "%S+") do
-        local _, to = part:find(what, 1, true)
-        if to and part:sub(-1) ~= "s" then n = n + (tonumber(part:match("^%d+", to + 1)) or 0) end
-    end
-    return n
-end
-
 -- One plan (its fields as FM.trade has them) of char
 function Check.Plan(char, plan, out)
-    local count, need, deposits, expected, own, frozen, unsure, rebuy = 0, 0, 0, 0, 0, 0, 0, 0
+    local count, need, deposits, expected, own, frozen, unsure = 0, 0, 0, 0, 0, 0, 0
     local unfrozen = false
     for _, p in ipairs(plan.picks) do
         if not p.extra and not p.done then
             local invest = p.frozen and tonumber(p.frozenNeed) or tonumber(p.invest) or 0
             -- a frozen pick also buys again what its crafts took from another pick's units (FM.FrozenNeeds)
             for _, b in ipairs(p.frozen and p.frozenNeed and List(p.buys) or {}) do
-                local spent, top = tonumber(List(p.frozenSpent)[b.key]) or 0, tonumber(b.top) or 0
-                invest = invest + spent * top
-                -- (what the other picks give it for them is not bought again: GivenSince in trade/PickLinks.lua)
-                rebuy = rebuy + math.max(0, spent - Given(plan, p.key, b.key)) * top
+                invest = invest + (tonumber(List(p.frozenSpent)[b.key]) or 0) * (tonumber(b.top) or 0)
             end
             count, need = count + 1, need + invest
             deposits, expected = deposits + (tonumber(p.deposit) or 0), expected + (tonumber(p.expected) or 0)
@@ -720,11 +705,9 @@ function Check.Plan(char, plan, out)
     local needs = tonumber(plan.pickNeed) or 0
     if budget and own > 0.5 and not again and needs > budget + 1 then
         local text = string.format("%s: the plan needs %s of a budget of %s", char, Money(needs), Money(budget))
-        -- FRV-958: inside it but for what the frozen picks buy again
-        local known = needs - rebuy <= budget + 1 and "FRV-958" or nil
         -- a pick that joined or grew since takes the plan over it until the next one (FM.ReplanPicks, SyncHeld in
         -- trade/Calc.lua; pickEdit counts such changes). What waits (pickWait) alone is no reason: it can be anything
-        if (tonumber(plan.pickEdit) or 0) > 0 then out:Note(text .. ": changed since it was made, not judged") else out:Bad(text, known) end
+        if (tonumber(plan.pickEdit) or 0) > 0 then out:Note(text .. ": changed since it was made, not judged") else out:Bad(text) end
     end
 end
 

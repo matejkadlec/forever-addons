@@ -2798,7 +2798,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       * **The money**: the Invest of the pick that takes them is less by what those units would have cost, the maker's
         Expected counts them at that price instead of their sale, and its deposit is only of what it lists. So the
         summary's Invest, the budget and Expected count each unit once, and a new plan spends the gold saved on further
-        picks. Their place in the plan does not change: each pick is still judged as if it bought and listed everything.
+        picks. What a frozen or accepted pick buys again (its crafts took units another pick needs) comes off the budget and
+        the cheap listings before the plan's own picks take theirs (1.226.6, FRV-958). Their place in the plan does not
+        change: each pick is still judged as if it bought and listed everything.
       * **A frozen pick** stays as you froze it (its plan, its prices, its saved copy); only where the units come from
         changes, so it never costs more than when it was frozen. When the maker is hidden or its unit posted, it buys them
         as before.

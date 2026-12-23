@@ -4,32 +4,43 @@ local H = require("harness")
 -- queue as one press that crafts row after row and across two professions (FRV-220), Stop, a batch that ends early,
 -- a craft started outside the queue, a game that wants a key press for a craft or for opening a profession (the wait
 -- for a press, the mouse wheel, what is remembered), blocked calls, crafts leaving the queue on
--- UNIT_SPELLCAST_SUCCEEDED, short materials, each row's materials in the panel (FRV-789), combat, requirements, cooldowns, Clear queue with its confirmation, the
--- saved queue at load and the slash commands. The client's answers are faked here; whether the live client gives them
--- like this is the in-game test's job.
+-- UNIT_SPELLCAST_SUCCEEDED, short materials, each row's materials in the panel (FRV-789) and what a click on a row keeps
+-- of its promise (FRV-998), recipes no longer known (FRV-999), combat, requirements, cooldowns and recipes that have one
+-- (FRV-1002), Clear queue with its confirmation, the saved queue at load and the slash commands. The client's answers are
+-- faked here; whether the live client gives them like this is the in-game test's job.
 
 local FILES = { "Locale.lua", "Core.lua", "Space.lua", "ForeverCraftQueue.lua", "Bags.lua", "Api.lua",
     "ProfessionButton.lua", "Panel.lua", "SettingsPanel.lua" }
 
-local LEATHERWORKING, COOKING = 165, 185
+local LEATHERWORKING, COOKING, ALCHEMY = 165, 185, 171
 local BOOTS, CLOAK, MEAT = 9207, 3760, 6680
 local HIDE, HELMET = 10482, 10546
+local OTHER_HIDE, SHOULDERS, ARMOR, TRANSMUTE, FLASK = 10483, 10547, 10548, 17187, 17635
 local LIGHT_LEATHER, THREAD, BEAR_FLANK = 2318, 2320, 3173
 local THICK_HIDE, SALT, CURED = 8169, 8150, 8172
+local THORIUM, CRYSTAL, ARCANITE, LOTUS = 12359, 12363, 12360, 13468
 
-local PROFESSION_NAMES = { [LEATHERWORKING] = "Leatherworking", [COOKING] = "Cooking" }
+local PROFESSION_NAMES = { [LEATHERWORKING] = "Leatherworking", [COOKING] = "Cooking", [ALCHEMY] = "Alchemy" }
 local RECIPES = {
     [BOOTS] = { name = "Dusky Boots", skillLine = LEATHERWORKING,
         reagents = { { LIGHT_LEATHER, 8 }, { THREAD, 2 } } },
     [CLOAK] = { name = "Hillman's Cloak", skillLine = LEATHERWORKING, reagents = { { LIGHT_LEATHER, 4 } } },
     [MEAT] = { name = "Smoked Bear Meat", skillLine = COOKING, reagents = { { BEAR_FLANK, 1 } } },
-    -- output: the item it makes, for the tests that need to know (FRV-789)
+    -- output: the item it makes, for the tests that need to know (FRV-789); makes: units a craft (1)
     [HIDE] = { name = "Cured Thick Hide", skillLine = LEATHERWORKING, output = CURED,
         reagents = { { THICK_HIDE, 1 }, { SALT, 1 } } },
-    [HELMET] = { name = "Wild Leather Helmet", skillLine = LEATHERWORKING, reagents = { { CURED, 1 } } }
+    [HELMET] = { name = "Wild Leather Helmet", skillLine = LEATHERWORKING, reagents = { { CURED, 1 } } },
+    [OTHER_HIDE] = { name = "Quick Cured Hide", skillLine = LEATHERWORKING, output = CURED, makes = 2,
+        reagents = { { LIGHT_LEATHER, 3 } } },
+    [SHOULDERS] = { name = "Wild Leather Shoulders", skillLine = LEATHERWORKING, reagents = { { CURED, 1 } } },
+    [ARMOR] = { name = "Wild Leather Vest", skillLine = LEATHERWORKING, reagents = { { CURED, 3 } } },
+    [TRANSMUTE] = { name = "Transmute: Arcanite", skillLine = ALCHEMY, output = ARCANITE,
+        reagents = { { THORIUM, 1 }, { CRYSTAL, 1 } } },
+    [FLASK] = { name = "Arcanite Flask", skillLine = ALCHEMY, reagents = { { ARCANITE, 1 }, { LOTUS, 1 } } }
 }
 local ITEM_NAMES = { [LIGHT_LEATHER] = "Light Leather", [THREAD] = "Coarse Thread", [BEAR_FLANK] = "Bear Meat",
-    [THICK_HIDE] = "Thick Hide", [SALT] = "Deeprock Salt", [CURED] = "Cured Thick Hide" }
+    [THICK_HIDE] = "Thick Hide", [SALT] = "Deeprock Salt", [CURED] = "Cured Thick Hide", [THORIUM] = "Thorium Bar",
+    [CRYSTAL] = "Arcane Crystal", [ARCANITE] = "Arcanite Bar", [LOTUS] = "Black Lotus" }
 
 -- Load the AddOn with the faked client; returns ns, env and what the fakes recorded
 local function Load(options)
@@ -72,13 +83,16 @@ local function Load(options)
             end
             -- a slot of another type (a finishing reagent) is not a normal material
             slots[#slots + 1] = { reagentType = 2, quantityRequired = 1, reagents = { { itemID = 99999 } } }
-            local output = RECIPES[id].output
-            return { reagentSlotSchematics = slots, outputItemID = output, quantityMin = output and 1, quantityMax = output and 1 }
+            local output, makes = RECIPES[id].output, RECIPES[id].makes or 1
+            return { reagentSlotSchematics = slots, outputItemID = output, quantityMin = output and makes,
+                quantityMax = output and makes }
         end,
-        -- the window's list (env.listed, every one learned but env.unlearned)
+        -- the window's list (env.listed, every one learned but env.unlearned); with env.learnedOpenOnly the game calls a
+        -- closed profession's recipes not learned
         GetFilteredRecipeIDs = function() return env.listed or {} end,
         GetRecipeInfo = function(id)
-            return { recipeID = id, name = RECIPES[id].name, icon = 132539, learned = env.unlearned ~= id }
+            local closed = env.learnedOpenOnly and RECIPES[id].skillLine ~= env.profession
+            return { recipeID = id, name = RECIPES[id].name, icon = 132539, learned = env.unlearned ~= id and not closed }
         end,
         -- the faked game opens a profession inside the call (the old one closes, the new one shows), unless
         -- env.openLater (the test opens it), options.openFails (it answers false) or env.openNeedsPress outside a
@@ -1161,10 +1175,67 @@ H.test("a recipe on cooldown (a transmute) is passed over until it is ready; cha
     H.eq(#seen.crafted, 1, "the boots wait")
     H.eq(select(2, ns.ProcessState()), "Stopped: Dusky Boots is on cooldown (3 h 05 min left). "
         .. "Process queue goes on from here.", "status")
-    -- a cooldown with a charge left does not stop the craft
-    env.cooldowns[BOOTS] = { 3600, 1 }
+    -- a cooldown with a charge left does not stop the craft: one a charge
+    env.cooldowns[BOOTS] = { 3600, 2 }
     Press(ns, env)
-    H.same(seen.crafted[2], { BOOTS, 3 }, "boots with a charge")
+    H.same(seen.crafted[2], { BOOTS, 2 }, "boots with two charges")
+end)
+
+H.test("a transmute queued 5 times: its one craft is no early end, the run goes on with the row below (FRV-1002)", function()
+    local ns, env, seen = Load()
+    LoadProfessionWindow(env)
+    env.bags = { [THORIUM] = 5, [CRYSTAL] = 5, [LOTUS] = 5 }
+    Queue(ns, env, TRANSMUTE, 5)
+    -- no bar in the bags: Create All shows 0 for the flask, the queue's bars cover it
+    Queue(ns, env, FLASK, 0)
+    H.eq(Rows(ns), "Transmute: Arcanite x5, Arcanite Flask x5", "never seen with a cooldown: all five count")
+    Press(ns, env)
+    H.same(seen.crafted[1], { TRANSMUTE, 5 }, "and are asked for")
+    -- the game makes one bar, the cooldown starts with it and the batch's second cast cannot start
+    Make(env, 1)
+    env.bags = { [THORIUM] = 4, [CRYSTAL] = 4, [LOTUS] = 5, [ARCANITE] = 1 }
+    env.cooldowns[TRANSMUTE] = { 169200 }
+    env.casting, env.batch = false, nil
+    env.FireEvent("UI_ERROR_MESSAGE", 51, "Spell is not ready yet.")
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    Wait(env, 1)
+    Wait(env, 1)
+    H.eq(Rows(ns), "Transmute: Arcanite x4, Arcanite Flask x5", "four wait for the cooldown")
+    H.eq(#Printed(env, "ended early"), 0, "no early end")
+    H.same(seen.crafted[2], { FLASK, 1 }, "the flask the new bar allows")
+    H.same(env.ForeverCraftQueueDB.cooldowns, { [TRANSMUTE] = true }, "remembered over a reload")
+end)
+
+H.test("a recipe seen on cooldown before is one craft while it is ready: the rows, the status line, the ask (FRV-1002)", function()
+    local ns, env, seen = Load({ saved = { cooldowns = { [TRANSMUTE] = true, x = true, [0] = 1 } } })
+    LoadProfessionWindow(env)
+    H.same(env.ForeverCraftQueueDB.cooldowns, { [TRANSMUTE] = true }, "cleaned at load")
+    env.bags = { [THORIUM] = 5, [CRYSTAL] = 5, [LOTUS] = 5 }
+    Queue(ns, env, TRANSMUTE, 5)
+    Queue(ns, env, FLASK, 5)
+    local rows = ns.Materials(true).rows
+    H.eq(rows[TRANSMUTE].status, "ready", "materials for all five")
+    H.eq(rows[FLASK].craftable, 1, "one bar for the flasks")
+    H.eq(select(2, ns.ProcessState()), "Next: Transmute: Arcanite x1 of 5 (then it is on cooldown)", "status")
+    Press(ns, env)
+    H.same(seen.crafted[1], { TRANSMUTE, 1 }, "one asked for")
+    -- a recipe never seen with a cooldown keeps its whole count
+    H.eq(ns.CastsOf(FLASK), nil, "the flask")
+end)
+
+H.test("a wait of a moment is no cooldown to remember, and an interrupted batch still ends early (FRV-1002)", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    Queue(ns, env, BOOTS, 3)
+    env.bags = PLENTY
+    env.printed = {}
+    Press(ns, env)
+    Make(env, 1)
+    env.cooldowns[BOOTS] = { 1.5 }
+    Interrupt(env, "Interrupted")
+    Wait(env, 1)
+    H.eq(#Printed(env, "the batch of Dusky Boots ended early, 1 of 3 made (Interrupted)"), 1, "an early end")
+    H.same(env.ForeverCraftQueueDB.cooldowns, {}, "not remembered")
 end)
 
 H.test("a cooldown the game shows only in its own profession is remembered: no switching back and forth", function()
@@ -1635,6 +1706,97 @@ H.test("a material you can craft from your bags: orange, and a click queues it a
     H.eq(Sub(3), "Leatherworking", "nothing missing now")
     Click(3)
     H.eq(#ns.Queue(), 3, "nothing left to offer")
+end)
+
+-- The recipes of Leatherworking this character was seen to know
+local function Known(...)
+    local recipes = {}
+    for _, recipeID in ipairs({ ... }) do recipes[recipeID] = true end
+    return { known = { [LEATHERWORKING] = { name = "Leatherworking", recipes = recipes } } }
+end
+
+H.test("what a row could craft goes to a row above: not 'craft materials first', the part is offered (FRV-998)", function()
+    local ns, env = Load({ saved = Known(HIDE) })
+    LoadProfessionWindow(env)
+    local Sub, Tip, Click = ShowRows(ns, env)
+    -- 2 cured hides and thick hide and salt for 2 more: 4 in all, the two rows want 6
+    env.bags = { [CURED] = 2, [THICK_HIDE] = 2, [SALT] = 2 }
+    Queue(ns, env, HELMET, 4)
+    Queue(ns, env, SHOULDERS, 2)
+    H.eq(Sub(1), "Leatherworking: craft materials first", "the helmets get them")
+    H.eq(Sub(2), "Leatherworking: missing materials", "the shoulders do not")
+    Has(Tip(2), "Click: queue 2 Cured Thick Hide above this row", "the part")
+    Click(1)
+    H.eq(Rows(ns), "Cured Thick Hide x2, Wild Leather Helmet x4, Wild Leather Shoulders x2", "above the helmets")
+    H.eq(Sub(2), "Leatherworking", "the row that said 'craft materials first' lacks nothing")
+end)
+
+H.test("a click that would cost the row crafts it has is not offered (FRV-998)", function()
+    local ns, env = Load({ saved = Known(HIDE, OTHER_HIDE) })
+    LoadProfessionWindow(env)
+    local Sub, Tip, Click = ShowRows(ns, env)
+    env.bags = { [CURED] = 1, [THICK_HIDE] = 4, [SALT] = 4, [LIGHT_LEATHER] = 6 }
+    Queue(ns, env, ARMOR, 3)
+    Queue(ns, env, HIDE, 4)
+    Queue(ns, env, SHOULDERS, 4)
+    -- one vest of 1 + 4 hides, 2 are left; 2 more would make a second vest and leave 1
+    H.eq(Sub(3), "Leatherworking: materials for 2 of 4", "2 of 4, and no more to get")
+    H.eq(Tip(3):find("Click:", 1, true), nil, "no offer")
+    Click(3)
+    H.eq(Rows(ns), "Wild Leather Vest x3, Cured Thick Hide x4, Wild Leather Shoulders x4", "the click changes nothing")
+    H.eq(ns.Materials(true).rows[SHOULDERS].craftable, 2, "still 2")
+end)
+
+-- The open profession window's list is read
+local function ReadList(ns, env)
+    env.FireEvent("TRADE_SKILL_LIST_UPDATE")
+    env.FlushTimers()
+    env.FlushTimers()
+    ns.Refresh()
+end
+
+H.test("a profession given up and learned again: a recipe the game says you do not know leaves the saved ones (FRV-999)", function()
+    local ns, env = Load({ saved = Known(HIDE, HELMET, OTHER_HIDE) })
+    LoadProfessionWindow(env)
+    local Sub, _, Click = ShowRows(ns, env)
+    env.GetProfessions = function() return 5 end
+    env.GetProfessionInfo = function() return "Leatherworking", 1, 75, 150, 1, 1, LEATHERWORKING end
+    env.unlearned = HIDE
+    env.listed = { HELMET }
+    env.bags = { [CURED] = 1, [THICK_HIDE] = 5, [SALT] = 5 }
+    Queue(ns, env, HELMET, 3)
+    -- before the list is read the open window's answer already counts
+    H.eq(ns.KnownRecipes()[LEATHERWORKING].recipes[HIDE], true, "still saved")
+    H.eq(Sub(1), "Leatherworking: materials for 1 of 3", "but not offered")
+    ReadList(ns, env)
+    H.same(ns.KnownRecipes()[LEATHERWORKING].recipes, { [HELMET] = true, [OTHER_HIDE] = true },
+        "gone; one the window's search hides stays")
+    H.eq(Sub(1), "Leatherworking: materials for 1 of 3", "short")
+    Click(1)
+    H.eq(Rows(ns), "Wild Leather Helmet x3", "nothing unknown queued")
+    -- learned at the trainer again
+    env.unlearned = nil
+    env.listed = { HIDE, HELMET }
+    ReadList(ns, env)
+    H.eq(Sub(1), "Leatherworking: craft materials first", "offered again")
+end)
+
+H.test("a closed profession's recipes are offered as saved, whatever the game says of them then (FRV-999)", function()
+    local ns, env = Load({ saved = Known(HIDE, HELMET) })
+    LoadProfessionWindow(env)
+    local Sub = ShowRows(ns, env)
+    env.learnedOpenOnly = true
+    env.bags = { [CURED] = 1, [THICK_HIDE] = 5, [SALT] = 5, [BEAR_FLANK] = 1 }
+    Queue(ns, env, HELMET, 3)
+    H.eq(Sub(1), "Leatherworking: craft materials first", "its window open")
+    CloseWindow(env)
+    ns.Refresh()
+    H.eq(Sub(1), "Leatherworking: craft materials first", "closed")
+    OpenWindow(env, COOKING)
+    env.listed = { MEAT }
+    ReadList(ns, env)
+    H.eq(Sub(1), "Leatherworking: craft materials first", "another one open")
+    H.same(ns.KnownRecipes()[LEATHERWORKING].recipes, { [HIDE] = true, [HELMET] = true }, "both kept")
 end)
 
 H.test("a run that ends for a material you can craft says so instead of missing; a profession given up offers nothing", function()

@@ -1,8 +1,9 @@
 local H = require("harness")
 
 -- ForeverCraftQueue's queue logic without the client (Core.lua, Locale.lua): the saved rows and their cleanup,
--- adding and merging, moving, counts, what the bags allow, the queue played through (FRV-789), the next step of Process queue, crafts leaving the queue
--- and the summaries.
+-- adding and merging, moving, counts, what the bags allow, the queue played through (FRV-789), what a click on a short row
+-- queues (FRV-998), recipes with a cooldown (FRV-1002), the next step of Process queue, crafts leaving the queue and the
+-- summaries.
 
 local FOLDER = "addons/ForeverCraftQueue"
 
@@ -222,15 +223,22 @@ local function Rows(ns, rows)
     return queue
 end
 
--- The game's facts: bags, the units of Cured Thick Hide a craft makes, rows on cooldown, the recipes you know
+-- The game's facts: bags, the units of Cured Thick Hide a craft makes, rows on cooldown, a recipe known to have one
+-- (options.once), the recipes you know with what they make
 local function Game(units, options)
     options = options or {}
     return {
         countOf = Bags(units),
         productOf = function(recipeID)
+            for itemID, makers in pairs(options.makers or {}) do
+                for _, maker in ipairs(makers) do
+                    if maker.recipeID == recipeID then return itemID, maker.count end
+                end
+            end
             if recipeID == HIDE_RECIPE then return CURED, options.makes or 1 end
         end,
         cooldownOf = function(recipeID) return options.cooldown == recipeID and 3600 or nil end,
+        castsOf = function(recipeID) return options.once == recipeID and 1 or nil end,
         makersOf = function(itemID) return options.makers and options.makers[itemID] or {} end
     }
 end
@@ -356,6 +364,152 @@ H.test("the count an offer's row gets: new, on top of a row above, a row below m
     H.eq(ns.OfferCount(Rows(ns, { { HIDE, 3 }, { HELM, 10 } }), offer, HELMET), 5, "3 above are counted already")
     H.eq(ns.OfferCount(Rows(ns, { { HELM, 10 }, { HIDE, 5 } }), offer, HELMET), 5, "5 below are enough")
     H.eq(ns.OfferCount(Rows(ns, { { HELM, 10 }, { HIDE, 1 } }), offer, HELMET), 2, "1 below is not")
+    -- where all of them would use up what the row needs, only as many as the bags allow there
+    offer.cut, offer.most = true, 3
+    H.eq(ns.OfferCount(Rows(ns, { { HELM, 10 }, { HIDE, 5 } }), offer, HELMET), 3, "3 of the 5 below")
+    H.eq(ns.OfferCount(Rows(ns, { { HIDE, 5 }, { HELM, 10 } }), offer, HELMET), 7, "a row above keeps its own")
+end)
+
+-- A click on a row as ns.QueueOffers does it
+local function Click(ns, queue, recipeID, game)
+    for _, offer in ipairs(ns.QueueMaterials(queue, game).rows[recipeID].offers) do
+        ns.QueueRecipe(queue, offer.maker, ns.OfferCount(queue, offer, recipeID))
+        ns.PlaceBefore(queue, offer.maker.recipeID, recipeID)
+    end
+end
+
+H.test("what a row's offer makes goes to a row above that waits for it: short, the part offered (FRV-998)", function()
+    local ns = Load()
+    local shoulders = Info(SHOULDERS, "Dark Leather Shoulders", LEATHERWORKING, "Leatherworking", { { itemID = CURED, need = 1 } })
+    local queue = Rows(ns, { { HELM, 4 }, { shoulders, 2 } })
+    local game = Game({ [CURED] = 2, [THICK_HIDE] = 2, [SALT] = 2 }, { makers = { [CURED] = { Maker(HIDE) } } })
+    local rows = ns.QueueMaterials(queue, game).rows
+    H.same({ rows[HELMET].status, rows[HELMET].lines[1].crafted }, { "craft", true }, "the helmets get the two hides")
+    local row = rows[SHOULDERS]
+    H.same({ row.status, #row.offers, row.lines[1].crafted }, { "short", 1, false }, "the shoulders do not")
+    -- with hides for both the lower row is no worse off
+    game = Game({ [CURED] = 4, [THICK_HIDE] = 2, [SALT] = 2 }, { makers = { [CURED] = { Maker(HIDE) } } })
+    H.eq(ns.QueueMaterials(queue, game).rows[SHOULDERS].status, "craft", "the helmets have theirs")
+end)
+
+H.test("a maker's row from below moves up with fewer crafts when all of them would use up what the row needs (FRV-998)", function()
+    local ns = Load()
+    local helm = Info(HELMET, "Wild Leather Helmet", LEATHERWORKING, "Leatherworking",
+        { { itemID = CURED, need = 1 }, { itemID = SALT, need = 1 } })
+    local queue = Rows(ns, { { helm, 3 }, { HIDE, 6 } })
+    local game = Game({ [CURED] = 1, [THICK_HIDE] = 6, [SALT] = 6 }, { makers = { [CURED] = { Maker(HIDE) } } })
+    H.eq(ns.QueueMaterials(queue, game).rows[HELMET].status, "craft", "3 of the 6 salt are the helmets' own")
+    Click(ns, queue, HELMET, game)
+    H.same({ queue[1].recipeID, queue[1].count }, { HIDE_RECIPE, 3 }, "three hides first")
+    H.eq(ns.QueueMaterials(queue, game).rows[HELMET].status, "ready", "salt for every helmet")
+end)
+
+H.test("a recipe known to have a cooldown is one craft of its row, ready as it is (FRV-1002)", function()
+    local ns = Load()
+    local queue = Rows(ns, { { HIDE, 5 }, { HELM, 10 } })
+    local units = { [CURED] = 2, [THICK_HIDE] = 5, [SALT] = 5 }
+    local game = Game(units, { once = HIDE_RECIPE, makers = { [CURED] = { Maker(HIDE) } } })
+    local play = ns.PlayQueue(queue, game)
+    H.same({ play.batches[1].casts, play.batches[2].casts, #play.batches }, { 1, 3, 2 }, "one hide, three helmets")
+    local rows = ns.QueueMaterials(queue, game).rows
+    H.eq(rows[HIDE_RECIPE].status, "ready", "materials for all five")
+    H.same({ rows[HELMET].craftable, rows[HELMET].status, #rows[HELMET].offers }, { 3, "short", 0 }, "its row above makes it")
+    -- alone, the material is offered once
+    rows = ns.QueueMaterials(Rows(ns, { { HELM, 10 } }), game).rows
+    H.same({ rows[HELMET].status, rows[HELMET].offers[1].crafts }, { "short", 1 }, "one of the eight")
+    rows = ns.QueueMaterials(Rows(ns, { { HELM, 3 } }), game).rows
+    H.same({ rows[HELMET].status, rows[HELMET].offers[1].crafts }, { "craft", 1 }, "the one missing")
+    -- the next step asks for one, and says why it is not all; fewer materials than that are no matter of the cooldown
+    local step = ns.NextStep(queue, Bags(units), LEATHERWORKING, nil, game.castsOf)
+    H.same({ step.casts, step.perCooldown }, { 1, true }, "one")
+    step = ns.NextStep(Rows(ns, { { HIDE, 1 } }), Bags(units), LEATHERWORKING, nil, game.castsOf)
+    H.same({ step.casts, step.perCooldown }, { 1, false }, "all of its one")
+    step = ns.NextStep(queue, Bags(units), LEATHERWORKING)
+    H.same({ step.casts, step.perCooldown }, { 5, false }, "never seen with a cooldown")
+end)
+
+-- A random queue of recipes without cycles (each makes an item of a higher number than its materials), your bags, a few
+-- recipes on cooldown and a few known to have one; every recipe is known
+local function RandomQueue(ns, R)
+    local ITEMS = 8
+    local recipes, order, makers, options = {}, {}, {}, { cooldown = {}, once = {} }
+    for id = 1, R(2, 7) do
+        local product, reagents, used = R(3, ITEMS), {}, {}
+        for _ = 1, R(1, 3) do
+            local item = R(1, product - 1)
+            if not used[item] then
+                used[item] = true
+                reagents[#reagents + 1] = { itemID = item, need = R(1, 3) }
+            end
+        end
+        local maker = Maker(Info(100 + id, "R" .. id, LEATHERWORKING, "Leatherworking", reagents), R(1, 3))
+        recipes[maker.recipeID] = { product = product, makes = maker.count }
+        makers[product] = makers[product] or {}
+        table.insert(makers[product], maker)
+        table.insert(order, R(1, #order + 1), maker)
+        options.cooldown[maker.recipeID] = R(1, 8) == 1 and 60 or nil
+        options.once[maker.recipeID] = R(1, 8) == 1 and 1 or nil
+    end
+    local queue, units = {}, {}
+    for index = 1, R(1, math.min(5, #order)) do ns.QueueRecipe(queue, order[index], R(1, 6)) end
+    for item = 1, ITEMS do units[item] = R(1, 3) == 1 and 0 or R(0, 12) end
+    return queue, {
+        units = units,
+        countOf = Bags(units),
+        productOf = function(recipeID) return recipes[recipeID].product, recipes[recipeID].makes end,
+        cooldownOf = function(recipeID) return options.cooldown[recipeID] end,
+        castsOf = function(recipeID) return options.once[recipeID] end,
+        makersOf = function(itemID) return makers[itemID] or {} end
+    }
+end
+
+-- The queue crafted for real: ns.NextStep on the bags of now, batch after batch; one of a recipe with a cooldown starts it
+local function RealBatches(ns, queue, game)
+    local bags, cooling, batches = {}, {}, {}
+    for item, units in pairs(game.units) do bags[item] = units end
+    local rows = ns.CleanQueue(queue)
+    local function CooldownOf(recipeID) return cooling[recipeID] or game.cooldownOf(recipeID) end
+    while true do
+        local step = ns.NextStep(rows, Bags(bags), LEATHERWORKING, CooldownOf, game.castsOf)
+        if not step or step.action ~= "craft" then return batches end
+        local product, makes = game.productOf(step.row.recipeID)
+        batches[#batches + 1] = step.row.recipeID .. "x" .. step.casts
+        for _, reagent in ipairs(step.row.reagents) do
+            bags[reagent.itemID] = bags[reagent.itemID] - reagent.need * step.casts
+        end
+        bags[product] = bags[product] + makes * step.casts
+        cooling[step.row.recipeID] = game.castsOf(step.row.recipeID) and 60 or nil
+        for _ = 1, step.casts do ns.OnCrafted(rows, ns.NewRun(), step.row.recipeID) end
+    end
+end
+
+H.test("random queues: a click on an orange row leaves it whole, no click costs a row crafts, the play is the run's (FRV-998)", function()
+    local ns = Load()
+    math.randomseed(998)
+    local orange, offered = 0, 0
+    for case = 1, 3000 do
+        local queue, game = RandomQueue(ns, math.random)
+        local played = {}
+        for index, batch in ipairs(ns.PlayQueue(queue, game).batches) do
+            played[index] = batch.row.recipeID .. "x" .. batch.casts
+        end
+        H.same(played, RealBatches(ns, queue, game), "batches of queue " .. case)
+        for recipeID, before in pairs(ns.QueueMaterials(queue, game).rows) do
+            if #before.offers > 0 then
+                offered = offered + 1
+                local after = ns.CleanQueue(queue)
+                Click(ns, after, recipeID, game)
+                local now = ns.QueueMaterials(after, game).rows[recipeID]
+                H.eq(now.craftable >= before.craftable, true, "crafts kept, queue " .. case .. ", row " .. recipeID)
+                if before.status == "craft" then
+                    orange = orange + 1
+                    H.eq(now.status, "ready", "whole after the click, queue " .. case .. ", row " .. recipeID)
+                end
+            end
+        end
+    end
+    -- the queues do ask the question
+    H.eq(orange > 100 and offered > orange, true, "orange rows " .. orange .. ", offers " .. offered)
 end)
 
 H.test("what the queue's products cover of a recipe your bags hold nothing for", function()

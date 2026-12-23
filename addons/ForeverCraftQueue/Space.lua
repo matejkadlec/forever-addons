@@ -18,7 +18,7 @@ local L = ns.L
 --     special = { { free, reagent (true for the Reagent Bag), accepts(itemID), stacks }, ... } }
 -- and the game's facts as functions: countOf(itemID) (units crafting can use, the bank's too where the game takes them),
 -- maxStack(itemID) (nil: not known yet), productOf(recipeID) -> itemID, count (nil: makes no item),
--- cooldownOf(recipeID, skillLine) (nil: ready).
+-- cooldownOf(recipeID, skillLine) (nil: ready), castsOf(recipeID) (as in ns.PlayQueue).
 
 local ipairs = ipairs
 local math_ceil = math.ceil

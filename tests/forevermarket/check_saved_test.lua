@@ -170,16 +170,8 @@ H.test("a break with the trace of an open bug is known, the same break without i
     local db, r = Saved()
     -- FRV-924: a price the game cannot read
     r.items["1001"].r = Line("D" .. B(math.floor(N / 1440) - 5), "4", "4", B(4294967295), B(4294967295), B(200), "0", "0", "0", "0")
-    -- FRV-958: over the budget by a unit a frozen pick buys again
-    local plan = r.savedPlans.Ann.plan
-    local pick = plan.picks[1]
-    plan.pickBudget, plan.pickFrozenNeed = 6000, 4000
-    pick.frozen, pick.frozenNeed, pick.frozenSpent, pick.buys = true, 3000, { ["1002"] = 1 }, { { key = "1002", ah = 4, top = 1000 } }
     local found, results = Found(db)
-    H.eq(Text(found), table.concat({
-        "Prices: a day's lowest price is not above its mean: FRV-924 1",
-        "The saved plan's totals are its rows' and inside its budget: FRV-958 1",
-    }, "\n"), "what is found")
+    H.eq(Text(found), "Prices: a day's lowest price is not above its mean: FRV-924 1", "what is found")
     local _, failed = Check.Report(results, 3)
     H.eq(failed, false, "known bugs alone")
     -- the ticket's fix takes it out of the list: the same data is a problem then
@@ -209,7 +201,7 @@ local function After(change)
     return Text(found), notes, results
 end
 
-H.test("the plan: an overrun is known only by what is bought again, one of a plan changed since is none", function()
+H.test("the plan: an overrun is a problem, also by what is bought again, one of a plan changed since is none", function()
     local function Over(change)
         return (After(function(r)
             local plan = r.savedPlans.Ann.plan
@@ -226,26 +218,17 @@ H.test("the plan: an overrun is known only by what is bought again, one of a pla
         picks[4] = { key = "1003", kind = "flip", invest = 1000, deposit = 10, expected = 100 }
         plan.pickPlan, plan.pickNeed, plan.pickDeposits, plan.pickExpected = 3, 8000, 70, 1000
     end), PLAN .. ": new 1", "a pick accepted since")
-    -- a frozen pick buys a unit again that its crafts took from another: over the budget by just that, or by more
+    -- a frozen pick buys a unit again that its crafts took from another: over the budget by just that (FRV-958)
     local function Again(plan, picks)
         picks[1].frozen, picks[1].frozenNeed, picks[1].frozenSpent = true, 3000, { ["1002"] = 1 }
         picks[1].buys = { { key = "1002", ah = 4, top = 1000 } }
         plan.pickFrozenNeed = 4000
     end
-    H.eq(Over(Again), PLAN .. ": FRV-958 1", "by a unit bought again")
+    H.eq(Over(Again), PLAN .. ": new 1", "by a unit bought again")
     H.eq(Over(function(plan, picks)
         Again(plan, picks)
-        plan.pickBudget = 5000
-    end), PLAN .. ": new 1", "by more than the units bought again")
-    H.eq(Over(function(plan, picks)
-        Again(plan, picks)
-        plan.pickLinked, plan.pickFrozenNeed = "1001>1000:1002=1/1", 3000
-    end), PLAN .. ": new 1", "the other pick made the unit its crafts took: nothing is bought again")
-    H.eq(Over(function(plan, picks)
-        Again(plan, picks)
-        picks[1].frozenNeed, picks[1].frozenSpent = 2000, { ["1002"] = 2 }
-        plan.pickLinked = "1001>1000:1002=1/1 >1000:1002=1/1s"
-    end), PLAN .. ": FRV-958 1", "one of two made, the other bought again; yours is no unit of another pick")
+        plan.pickBudget = 7000
+    end), "", "inside it with that unit")
     H.eq(Over(function(_, picks) picks[1].frozen, picks[2].frozen = true, true end), PLAN .. ": new 1", "every pick accepted since")
     H.eq(Over(function(plan) plan.pickWait = "a hidden pick is back" end), PLAN .. ": new 1", "what waits is no reason for it")
     H.eq(Over(function(plan) plan.pickEdit = 1 end), "", "changed since it was made: the next plan is inside it again")
