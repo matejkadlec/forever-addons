@@ -132,7 +132,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 ### ForeverSpellTimers
 
-⏳ Shows countdown bars for timed spells of your class, so you see when one runs out without looking for it among your buffs. Only the spells of the class you play are tracked:
+⏳ Shows countdown bars for timed spells of your class, so you see when one runs out without looking for it among your buffs. It has timers for the **Paladin** and the **Hunter**; other classes have none yet. Only the spells of the class you play are tracked:
 
 - **Paladin: seals.** One bar for your active seal with its icon, its name and the time left
   - Every seal and every rank counts; the bar leaves when the seal ends, a new seal replaces it, and casting the same seal again starts the time over
@@ -190,6 +190,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - Slash commands:
   - `/fst` shows help
   - `/fst on` and `/fst off` enable/disable the bars without reloading the UI
+  - `/fst options` opens the settings panel (not in combat)
   - `/fst test` shows sample bars of your class's spells (not while real bars run, a real cast ends them)
   - `/fst seals` prints what the seal meter measured with the weapon in your main hand, `/fst seals reset` empties its record (Paladin with Unsealed Wrath)
   - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, the seals you know, which condition shows the text, stacks, which of your last swings landed and how soon the game told it) and what the game lets it read right now, `plain` or `secret` for each: your target's health and maximum health, your stats, whether Judgement and Holy Strike are ready
@@ -198,7 +199,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fst help` shows help
 - Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, `Reset Position`, `Test Bars`) and one per class (`Hunter`, `Paladin`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent or without two seals for the cycle. A `Defaults` button resets everything
 
-> ℹ️ On a class without tracked spells the AddOn does nothing, `/fst test` says so.
+> ℹ️ On a class without tracked spells the AddOn shows no bars. The settings page, `/fst` and the tooltip of `Test Bars` say so and name the classes that have timers.
 
 **Adding a spell** (for developers): one new entry in [`Spells.lua`](addons/ForeverSpellTimers/Spells.lua), nothing else. Its fields are explained at the top of the file: the class, the spell IDs of every rank, `track = "aura"` for a buff on yourself or `"cast"` for a spell without one (a fixed time from the cast), the duration, how many can run at once, the default color and the texts of its card on the class's settings tab.
 

@@ -160,6 +160,37 @@ function ns.SpellsOfClass(spells, class)
     return list
 end
 
+-- The classes of the registry, each once, in its order (the order of the settings page's tabs)
+function ns.TrackedClasses(spells)
+    local list, seen = {}, {}
+    for _, entry in ipairs(spells) do
+        if not seen[entry.class] then
+            seen[entry.class] = true
+            list[#list + 1] = entry.class
+        end
+    end
+    return list
+end
+
+-- A class token as a word: "Hunter"
+function ns.ClassLabel(class)
+    return class:sub(1, 1) .. class:sub(2):lower()
+end
+
+-- Which classes have timers; names: class token -> the client's name for it
+function ns.DescribeTrackedClasses(spells, names)
+    local list = ns.TrackedClasses(spells)
+    for index, class in ipairs(list) do
+        list[index] = names and names[class] or ns.ClassLabel(class)
+    end
+    return "Spell Timers has timers for: " .. table.concat(list, ", ")
+end
+
+-- What a player of a class without an entry is told
+function ns.DescribeUntrackedClass(spells, className, names)
+    return ("Nothing is tracked for a %s yet. %s."):format(className, ns.DescribeTrackedClasses(spells, names))
+end
+
 -- How many bars the tracked entries can show at once
 function ns.CountBars(state)
     local count = 0
