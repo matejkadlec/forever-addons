@@ -27,6 +27,7 @@ local DAY = 86400
 local LIMIT32 = 4294967295 -- what the game reads for every larger base36 number (FRV-924)
 local HOURS = { ["1"] = 2, ["2"] = 8, ["3"] = 24 } -- a post's duration index
 local POSTS_FULL = 10000 -- FM.LIMITS.postsMax: from here on the post log drops its oldest lines
+local MANY = 5 -- so many posts in a row (or over 1 in 100) without an auction ID are no single ones any more
 local REALM_NEUTRAL = "Neutral" -- FM.NEUTRAL_HOUSE: the bucket of the neutral Auction House
 
 ---------------------------------------------------------------- reading the saved lines
@@ -113,8 +114,10 @@ local function Realm(db, key)
         end
     end
 
-    -- the item an AH mail means: the exact name, else the longest stored name the mail's begins with (a gear variant,
-    -- "Wild Leather Helmet of the Owl")
+    -- an item that stacks is no gear, so it has no "of the ..." variant (r.facts: "sell:stack")
+    function realm.Stacks(item) return (tonumber(string.match(tostring(List(r.facts)[tostring(item)] or ""), ":(%d+)")) or 1) > 1 end
+    -- the item an AH mail means: the exact name, else the longest stored name of an item that can be gear the mail's begins
+    -- with (a variant, "Wild Leather Helmet of the Owl")
     local byName, longest = {}, {}
     for item, name in pairs(realm.names) do
         if type(name) == "string" then
@@ -134,8 +137,12 @@ local function Realm(db, key)
             found = false
             for _, stored in ipairs(longest) do
                 if string.sub(name, 1, #stored + 1) == stored .. " " then
-                    found = byName[stored]
-                    break
+                    local gear = {}
+                    for _, item in ipairs(byName[stored]) do if not realm.Stacks(item) then gear[#gear + 1] = item end end
+                    if gear[1] then
+                        found = gear
+                        break
+                    end
                 end
             end
             memo[name] = found
@@ -202,6 +209,8 @@ local function Session(realm, db, t)
         local version, build = string.match(tostring(List(db.gearInfo).build or ""), "^(.-)%.(%d+)$")
         env.GetBuildInfo = function() return version or "1.60.1", build or "0" end
         env.debugprofilestop = function() return 0 end
+        -- the client tells an item's class (FM.MailKey: only gear has variants); here all that is known is what stacks
+        env.C_Item = { GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, realm.Stacks(id) and 7 or nil end }
         env.C_Timer.NewTicker = function() return { Cancel = function() end } end
     end)
     env.clock = t
@@ -211,11 +220,13 @@ local function Session(realm, db, t)
     assert(r == db.realms[realm.key], "the AddOn opened another realm than " .. realm.key)
     return FM, env, r
 end
+Check.Realm, Check.Session = Realm, Session
 
 ---------------------------------------------------------------- the invariants
 
 local CHECKS = {}
-local function Add(name, fn) CHECKS[#CHECKS + 1] = { name = name, fn = fn } end
+-- loaded: it reads the data as the AddOn loaded it (ctx.FM, ctx.r)
+local function Add(name, fn, loaded) CHECKS[#CHECKS + 1] = { name = name, fn = fn, loaded = loaded } end
 
 -- 1. Logs. { log, its time's field, base, exact doubles are an error }: equal mails (several equal auctions sold), equal
 -- vendor lines (the same stack bought again within the second) and equal gold readings are real
@@ -284,7 +295,8 @@ Add("Farm log: names and drops belong to a mob of the log", function(realm, out)
     end
 end)
 
--- The sale mails, each with the post it can be of: { mail fields, post or nil, near = a post of the item at another price }
+-- The sale mails, each with the post it can be of: { mail fields, post or nil, neutral = a post at the neutral Auction House
+-- can be it, other = another character's post at that price }
 local function SaleMails(realm)
     if realm.sales then return realm.sales end
     local byKey, first = {}, nil
@@ -309,10 +321,11 @@ local function SaleMails(realm)
                         and (p.kind == "c" and p.t >= sale.sent - 33 * DAY or p.kind ~= "c" and p.t + p.hours * 3600 + 3720 >= sale.sent)
                     if inTime and math.abs(p.unit - unit) < 0.5 then
                         if p.char == sale.char then
-                            sale.post = p
-                            break
+                            sale.post = sale.post or p
+                            sale.neutral = sale.neutral or p.neutral -- (it can be the neutral house's)
+                        else
+                            sale.other = p
                         end
-                        sale.other = p
                     end
                 end
             end
@@ -336,17 +349,25 @@ Add("Every sale mail has a post of its own character", function(realm, out)
     end
 end)
 
-Add("The AH's cut is 5% on every sale mail (15% at a neutral one)", function(realm, out)
+-- (what a neutral Auction House takes is not verified in game yet, docs/forever-api-notes.md: a note, here and for deposits)
+Add("The AH's cut is 5% on every sale mail of your faction's house", function(realm, out)
+    local neutral, least, most = 0, math.huge, 0
     for _, sale in ipairs(SaleMails(realm)) do
-        out.n = out.n + 1
-        local share = sale.post and sale.post.neutral and 0.15 or 0.05
-        if math.abs(sale.cut - sale.total * share) > 1 then
-            out:Bad(string.format("mail #%d, %s x%d for %s, sent %s: cut %s", sale.i, sale.name, sale.qty, Money(sale.total), Date(sale.sent), Money(sale.cut)))
+        if sale.neutral then
+            neutral = neutral + 1
+            local share = sale.cut / math.max(1, sale.total) * 100
+            least, most = math.min(least, share), math.max(most, share)
+        else
+            out.n = out.n + 1
+            if math.abs(sale.cut - sale.total * 0.05) > 1 then
+                out:Bad(string.format("mail #%d, %s x%d for %s, sent %s: cut %s", sale.i, sale.name, sale.qty, Money(sale.total), Date(sale.sent), Money(sale.cut)))
+            end
         end
     end
+    if neutral > 0 then out:Note(string.format("%d sales that can be of the neutral house, not judged: cut %.1f%% to %.1f%%", neutral, least, most)) end
 end)
 
-Add("Sold and expired notifications have their auction ID, posts once their log is full", function(realm, out)
+Add("Auction IDs: on sold and expired notifications, on posts but for single ones", function(realm, out)
     for _, bucket in ipairs(realm.houses) do
         for i, line in ipairs(List(bucket.events)) do
             local f = Split(line, ",")
@@ -356,24 +377,42 @@ Add("Sold and expired notifications have their auction ID, posts once their log 
             end
         end
     end
-    -- a post can miss its ID when the AH never told it (rare: a note), but not one after the other once the log is full
-    -- and drops its oldest lines (FRV-916)
-    local full, without = #List(realm.r.posts) >= POSTS_FULL, 0
-    for _, p in ipairs(realm.posts) do
-        if (p.paid or p.calc) and not p.aid then
-            without = without + 1
-            if full then out:Bad(string.format("posts #%d: %s", p.i, p.line), "FRV-916") end
+    -- a post the AH never confirmed has none: single ones are a note, many or MANY in a row a problem. A full log that dropped its
+    -- oldest lines lost the ID of the post that made it do so (FRV-916): it is at line 10,000 and every 101st before
+    for h, bucket in ipairs(realm.houses) do
+        local full, judged, without, row, longest = #List(bucket.posts) >= POSTS_FULL, 0, {}, 0, 0
+        for _, p in ipairs(realm.posts) do
+            if (p.neutral and 2 or 1) == h and (p.paid or p.calc) then -- (older versions saved neither the ID nor these)
+                judged = judged + 1
+                local text = string.format("posts #%d: %s", p.i, p.line)
+                if p.aid then
+                    row = 0
+                elseif full and p.i <= POSTS_FULL and (POSTS_FULL - p.i) % 101 == 0 then
+                    out:Bad(text, "FRV-916")
+                else
+                    row = row + 1
+                    without[#without + 1] = text
+                end
+                longest = math.max(longest, row)
+            end
         end
-        if full then out.n = out.n + 1 end
+        out.n = out.n + judged
+        if longest >= MANY or #without >= MANY and #without * 100 > judged then
+            for _, text in ipairs(without) do out:Bad(text) end
+        elseif without[1] then
+            out:Note(#without .. " single posts without an auction ID (the AH told none)")
+        end
     end
-    if without > 0 and not full then out:Note(without .. " posts without an auction ID (the post log is not full yet)") end
 end)
 
 -- 3. Deposits
-Add("Every paid deposit is what FM.Deposit says", function(realm, out, ctx)
-    local FM, unknown = ctx.FM, 0
+Add("Every paid deposit at your faction's house is what FM.Deposit says", function(realm, out, ctx)
+    local FM, unknown, neutral, other = ctx.FM, 0, 0, 0
     for _, p in ipairs(realm.posts) do
-        if p.paid then
+        if p.paid and p.neutral then
+            neutral = neutral + 1
+            if FM.Deposit(p.key, p.qty, tonumber(p.duration), p.kind, p.t) ~= p.paid then other = other + 1 end
+        elseif p.paid then
             local rule = FM.Deposit(p.key, p.qty, tonumber(p.duration), p.kind, p.t)
             if rule then
                 out.n = out.n + 1
@@ -386,7 +425,8 @@ Add("Every paid deposit is what FM.Deposit says", function(realm, out, ctx)
         end
     end
     if unknown > 0 then out:Note(unknown .. " posts of items without a saved vendor price are not judged") end
-end)
+    if neutral > 0 then out:Note(string.format("%d posts at the neutral house, not judged: %d paid another deposit than the rule of your faction's", neutral, other)) end
+end, true)
 
 -- The auctions of a character's list as last read: { aid, key, qty, unit, sold, bucket's list }
 local function Owned(snap)
@@ -449,7 +489,7 @@ Add("Units \"on the AH\" have an auction or a mail on its way", function(realm, 
             end
         end
     end
-end)
+end, true)
 
 Add("Stock lots add up and none is larger than its purchase", function(realm, out)
     local bought = {}
@@ -531,7 +571,7 @@ local function Attempts(realm)
         local f = Split(line, ",")
         if f[2] == "a" then
             list[#list + 1] = { line = line, t = tonumber(f[1]) or 0, key = f[3], qty = tonumber(f[4]) or 0, price = tonumber(f[5]) or 0, cap = tonumber(f[7]),
-                unit = tonumber(f[8]) or 0, total = tonumber(f[9]) or 0, bought = f[10] == "bought" }
+                unit = tonumber(f[8]) or 0, total = tonumber(f[9]) or 0, bought = f[10] == "bought", unanswered = f[10] == "noAnswer" }
         end
     end
     -- the purchase log's line of each: the same item, units and gold within 3 seconds
@@ -570,8 +610,21 @@ Add("Sniper: every purchase logged once, inside its limit and cap", function(rea
     end
 end)
 
+-- Whether sum and some of the amounts of maybe make total
+local function Reaches(total, sum, maybe)
+    local sums = { [sum] = true }
+    for _, amount in ipairs(maybe) do
+        local more = {}
+        for s in pairs(sums) do more[s + amount] = true end
+        for s in pairs(more) do if s <= total then sums[s] = true end end
+    end
+    return sums[total] == true
+end
+
+-- (one the server never answered counts too: scan/Sniper.lua keeps its gold in the budget until the reset)
 Add("Sniper: a day's budget equals the purchases of the day", function(realm, out)
     local list = Attempts(realm)
+    local one = #Keys(List(realm.r.snipe).budget) == 1
     local times = List(List(realm.r.snipe).times)
     local oldest = tonumber(string.match(tostring(times[1] or ""), "^(%d+)")) or math.huge
     for _, char in ipairs(Keys(List(realm.r.snipe).budget)) do
@@ -581,16 +634,24 @@ Add("Sniper: a day's budget equals the purchases of the day", function(realm, ou
         -- the timing log keeps its newest lines only: a day it no longer reaches is not judged
         if oldest <= from or (tonumber(b.day) or 0) == 0 then
             out.n = out.n + 1
-            local sum, gold = 0, {}
+            -- maybe: of a purchase without its line in the log nobody knows whose it was, with more than one character
+            local sum, gold, maybe, maybeOf = 0, {}, {}, {}
             for _, a in ipairs(list) do
-                if a.bought and a.t >= from and a.t < reset and (not a.buy or a.buy.char == char) then
-                    sum = sum + a.total
-                    gold[a.key] = (gold[a.key] or 0) + a.total
+                if (a.bought or a.unanswered) and a.t >= from and a.t < reset then
+                    if a.buy and a.buy.char == char or not a.buy and one then
+                        sum = sum + a.total
+                        gold[a.key] = (gold[a.key] or 0) + a.total
+                    elseif not a.buy then
+                        maybeOf[a.key] = maybeOf[a.key] or {}
+                        maybe[#maybe + 1], maybeOf[a.key][#maybeOf[a.key] + 1] = a.total, a.total
+                    end
                 end
             end
-            if sum ~= (tonumber(b.day) or 0) then out:Bad(string.format("%s: %s counted for the day, its purchases are %s", char, Money(tonumber(b.day)), Money(sum))) end
+            if not Reaches(tonumber(b.day) or 0, sum, maybe) then
+                out:Bad(string.format("%s: %s counted for the day, its purchases are %s", char, Money(tonumber(b.day)), Money(sum)))
+            end
             for _, key in ipairs(Keys(b.spent)) do
-                if (gold[key] or 0) ~= b.spent[key] then
+                if not Reaches(b.spent[key], gold[key] or 0, maybeOf[key] or {}) then
                     out:Bad(string.format("%s, %s: %s counted, its purchases are %s", char, realm.Name(key), Money(b.spent[key]), Money(gold[key] or 0)))
                 end
             end
@@ -601,44 +662,66 @@ Add("Sniper: a day's budget equals the purchases of the day", function(realm, ou
 end)
 
 -- 7. The plan
+-- One plan (its fields as FM.trade has them) of char
+function Check.Plan(char, plan, out)
+    local count, need, deposits, expected, own, frozen, unsure = 0, 0, 0, 0, 0, 0, 0
+    local unfrozen, shared, taken = false, false, {}
+    for _, p in ipairs(plan.picks) do
+        if not p.extra and not p.done then
+            local invest = p.frozen and tonumber(p.frozenNeed) or tonumber(p.invest) or 0
+            -- a frozen pick also buys again what its crafts took from another pick's units (FM.FrozenNeeds)
+            for _, b in ipairs(p.frozen and p.frozenNeed and List(p.buys) or {}) do
+                invest = invest + (tonumber(List(p.frozenSpent)[b.key]) or 0) * (tonumber(b.top) or 0)
+            end
+            count, need = count + 1, need + invest
+            deposits, expected = deposits + (tonumber(p.deposit) or 0), expected + (tonumber(p.expected) or 0)
+            if not p.amountSet and not p.frozen then own = own + invest end
+            if p.frozen and p.frozenNeed then frozen = frozen + invest end
+            -- frozen since the totals were made: they hold its Invest, or less when it was unfrozen just before
+            if p.frozen and not p.frozenNeed then unsure = unsure + invest end
+            -- one you unfroze keeps its boughtAt (FM.UnfreezePick) and what it needs again is in no total until the next plan
+            unfrozen = unfrozen or not p.frozen and p.boughtAt ~= nil
+            -- FRV-889: a pick with your number after one of the plan that buys the same material
+            for _, b in ipairs(p.frozen and {} or List(p.buys)) do
+                if (tonumber(b.ah) or 0) > 0 then
+                    shared = shared or p.amountSet and taken[b.key] == true
+                    taken[b.key] = true
+                end
+            end
+        end
+    end
+    -- (and frozen again since: the totals still count the frozen need that no pick has any more)
+    unfrozen = unfrozen or (tonumber(plan.pickFrozenNeed) or 0) > frozen + count + 1
+    if unfrozen then return out:Note(char .. ": a pick was unfrozen since the plan was made, its totals wait for the next one: not judged") end
+    -- a unit one pick makes for another counts once (pickLinked, "maker>user:item=..."): then the rows are the most
+    -- it can be; units a pick buys again (its "pick:item-N") are in no row: then only the deposits are judged
+    local linked, again = plan.pickLinked ~= nil, false
+    for part in string.gmatch(tostring(plan.pickLinked or ""), "%S+") do again = again or not part:find(">", 1, true) end
+    local function Total(what, saved, sum, room, less)
+        saved = tonumber(saved) or 0
+        if saved > sum + room or (not linked and saved < sum - room - (less or 0)) then
+            out:Bad(string.format("%s: %s %s, its rows %s", char, what, Money(saved), Money(sum)))
+        end
+    end
+    if not again then Total("the gold needed", plan.pickNeed, need, count + 1, unsure) end
+    Total("the deposits", plan.pickDeposits, deposits, count + 1)
+    if not linked then Total("Expected", plan.pickExpected, expected, count + 1) end
+    if tonumber(plan.pickPlan) ~= count then out:Bad(string.format("%s: %s picks in the plan, its rows %d", char, tostring(plan.pickPlan), count)) end
+    -- what you froze and what you typed yourself may cost more than the budget; the plan's own picks may not
+    local budget = tonumber(plan.pickBudget)
+    if budget and own > 0.5 and not again and (tonumber(plan.pickNeed) or 0) > budget + 1 then
+        local text = string.format("%s: the plan needs %s of a budget of %s", char, Money(tonumber(plan.pickNeed)), Money(budget))
+        -- a pick that joined or grew takes the plan over it until the next one (FM.ReplanPicks): the AddOn says that it waits
+        if plan.pickWait then out:Note(text .. ", which waits for the next plan: " .. tostring(plan.pickWait)) else out:Bad(text, shared and "FRV-889" or nil) end
+    end
+end
+
 Add("The saved plan's totals are its rows' and inside its budget", function(realm, out)
     for _, char in ipairs(Keys(realm.r.savedPlans)) do
         local plan = List(List(realm.r.savedPlans[char]).plan)
         if type(plan.picks) == "table" then
             out.n = out.n + 1
-            local count, need, deposits, expected, own, yours, edited = 0, 0, 0, 0, 0, false, false
-            for _, p in ipairs(plan.picks) do
-                if not p.extra and not p.done then
-                    local invest = p.frozen and tonumber(p.frozenNeed) or tonumber(p.invest) or 0
-                    -- a frozen pick also buys again what its crafts took from another pick's units (FM.FrozenNeeds)
-                    for _, b in ipairs(p.frozen and p.frozenNeed and List(p.buys) or {}) do
-                        invest = invest + (tonumber(List(p.frozenSpent)[b.key]) or 0) * (tonumber(b.top) or 0)
-                    end
-                    count, need = count + 1, need + invest
-                    deposits, expected = deposits + (tonumber(p.deposit) or 0), expected + (tonumber(p.expected) or 0)
-                    if p.amountSet then yours = true elseif not p.frozen then own = own + invest end
-                    edited = edited or (p.frozen and p.amountEdit)
-                end
-            end
-            -- a unit one pick makes for another counts once (pickLinked, "maker>user:item=..."): then the rows are the most
-            -- it can be; units a pick buys again (its "pick:item-N") are in no row: then only the deposits are judged
-            local linked, again = plan.pickLinked ~= nil, false
-            for part in string.gmatch(tostring(plan.pickLinked or ""), "%S+") do again = again or not part:find(">", 1, true) end
-            local function Total(what, saved, sum, room)
-                saved = tonumber(saved) or 0
-                if saved > sum + room or (not linked and saved < sum - room) then
-                    out:Bad(string.format("%s: %s %s, its rows %s", char, what, Money(saved), Money(sum)))
-                end
-            end
-            if not again then Total("the gold needed", plan.pickNeed, need, count + 1) end
-            Total("the deposits", plan.pickDeposits, deposits, count + 1)
-            if not linked then Total("Expected", plan.pickExpected, expected, count + 1) end
-            if tonumber(plan.pickPlan) ~= count then out:Bad(string.format("%s: %s picks in the plan, its rows %d", char, tostring(plan.pickPlan), count)) end
-            -- what you froze and what you typed yourself may cost more than the budget; the plan's own picks may not
-            local budget = tonumber(plan.pickBudget)
-            if budget and own > 0.5 and (tonumber(plan.pickNeed) or 0) > budget + 1 and not edited then
-                out:Bad(string.format("%s: the plan needs %s of a budget of %s", char, Money(tonumber(plan.pickNeed)), Money(budget)), yours and "FRV-889" or nil)
-            end
+            Check.Plan(char, plan, out)
         end
     end
 end)
@@ -687,7 +770,7 @@ Add("Prices: none is 0 or not a number", function(realm, out, ctx)
         Judge("the 72 hours' price", signals and signals.u72)
         Judge("the 7 days' price", signals and signals.u7d)
     end
-end)
+end, true)
 
 Add("Prices: a day's lowest price is not above its mean", function(realm, out)
     for _, bucket in ipairs(realm.houses) do
@@ -741,7 +824,7 @@ Add("Prices: the usual price stays the same while no scan is added", function(re
             end
         end
     end
-end)
+end, true)
 
 -- 9. Names
 Add("The AddOn knows the item of every AH mail", function(realm, out, ctx)
@@ -753,21 +836,21 @@ Add("The AddOn knows the item of every AH mail", function(realm, out, ctx)
             if not ctx.FM.MailKey(keys, name) then out:Bad(string.format("mail #%d: %s", i, name)) end
         end
     end
-end)
+end, true)
 
 -- 10. Passes
-Add("Every recorded pass had a cause the settings allow", function(realm, out, ctx)
-    -- the records name no character and the settings of then are not saved: allowed = ticked today, account-wide or for
-    -- any character
+Add("Every recorded pass had a cause the AddOn knows, a trigger's only with Auto-refresh on", function(realm, out, ctx)
+    -- the records (all realms') name no character, and the settings of then are not saved: a trigger no settings tick today
+    -- is a note
     local sets = { List(realm.db.settings) }
-    for _, own in pairs(List(realm.r.settings)) do sets[#sets + 1] = List(own) end
-    local trigger = {}
+    for _, bucket in pairs(realm.db.realms) do
+        for _, own in pairs(List(List(bucket).settings)) do sets[#sets + 1] = List(own) end
+    end
+    local trigger, unticked = {}, {}
     for _, t in ipairs(ctx.FM.AUTO_TRIGGERS) do
         for _, why in ipairs(t.why) do trigger[why] = t.key end
     end
-    local function Allowed(why)
-        -- the opening, Refresh and the causes without a trigger always may
-        if not trigger[why] then return ctx.FM.TIMING_WHY[why] ~= nil end
+    local function Ticked(why)
         for _, set in ipairs(sets) do
             if set[trigger[why]] == true then return true end
         end
@@ -778,15 +861,19 @@ Add("Every recorded pass had a cause the settings allow", function(realm, out, c
         if f[1] == "pass" then
             out.n = out.n + 1
             for why in string.gmatch(f[4] or "", "[^+]+") do
-                if not Allowed(why) then
-                    out:Bad(string.format("timings #%d, %s: %s", i, Date(tonumber(f[2])), why))
-                elseif trigger[why] and not string.find(f[5] or "", "a", 1, true) then
+                if not trigger[why] then
+                    -- the opening, Refresh and the causes without a trigger always may
+                    if ctx.FM.TIMING_WHY[why] == nil then out:Bad(string.format("timings #%d, %s: %s", i, Date(tonumber(f[2])), why)) end
+                elseif not string.find(f[5] or "", "a", 1, true) then
                     out:Bad(string.format("timings #%d, %s: %s while Auto-refresh was off", i, Date(tonumber(f[2])), why))
+                elseif not Ticked(why) then
+                    unticked[why] = (unticked[why] or 0) + 1
                 end
             end
         end
     end
-end)
+    for _, why in ipairs(Keys(unticked)) do out:Note(string.format("%d passes for \"%s\", whose trigger is not ticked today", unticked[why], why)) end
+end, true)
 
 -- 11. Loading
 -- Every difference between two values as { path, was, now }
@@ -821,6 +908,7 @@ end
 
 Add("Loading the data adds new settings only", function(realm, out, ctx)
     out.n = 2
+    if ctx.failed then return out:Bad("the data does not load: " .. ctx.failed) end
     local raised = {}
     for name, mark in pairs(ctx.marksAfter) do
         if mark > (ctx.marksBefore[name] or 0) then raised[#raised + 1] = name end
@@ -851,7 +939,7 @@ Add("The login's clean-up 62 days ahead runs without an error", function(realm, 
         env.FlushTimers()
     end)
     if not ok then out:Bad(tostring(err)) elseif not done then out:Bad("it did not run to its end") end
-end)
+end, true)
 
 -- 12. Gold: a report. Between two readings of a character's gold the logged purchases, won auctions, sale mails, deposits
 -- and vendor trades should explain the change. What is not logged (repairs, quests, trades, the mail's postage) and
@@ -990,11 +1078,15 @@ function Check.Run(db)
             -- the AddOn on a copy, loaded twice: what the first load and what the second one changed
             local copy = Copy(db)
             local ctx = { now = now, marksBefore = Marks(copy, realm) }
-            Session(realm, copy, now)
-            ctx.first, ctx.marksAfter = Diff(db, copy, "db", {}), Marks(copy, realm)
-            local loaded = Copy(copy)
-            ctx.FM, ctx.env, ctx.r = Session(realm, copy, now)
-            ctx.second = Diff(loaded, copy, "db", {})
+            local ready, failed = pcall(function()
+                Session(realm, copy, now)
+                ctx.first, ctx.marksAfter = Diff(db, copy, "db", {}), Marks(copy, realm)
+                local loaded = Copy(copy)
+                ctx.FM, ctx.env, ctx.r = Session(realm, copy, now)
+                ctx.second = Diff(loaded, copy, "db", {})
+            end)
+            -- (then the check of the loading has the problem, those of the loaded data say that they could not look)
+            if not ready then ctx.failed = tostring(failed) end
             for _, check in ipairs(CHECKS) do
                 local out = { realm = key, name = check.name, n = 0, problems = {}, known = {}, notes = {} }
                 function out:Bad(text, ticket)
@@ -1007,8 +1099,12 @@ function Check.Run(db)
                 end
                 function out:Note(text) self.notes[#self.notes + 1] = text end
                 -- a check that stops is a problem of its own: the ones after it still run
-                local ok, err = pcall(check.fn, realm, out, ctx)
-                if not ok then out:Bad("the check stopped: " .. tostring(err)) end
+                if check.loaded and ctx.failed then
+                    out:Note("not checked: the data does not load")
+                else
+                    local ok, err = pcall(check.fn, realm, out, ctx)
+                    if not ok then out:Bad("the check stopped: " .. tostring(err)) end
+                end
                 results[#results + 1] = out
             end
         end

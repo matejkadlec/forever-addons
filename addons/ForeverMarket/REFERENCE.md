@@ -7946,7 +7946,7 @@ Sales rates (sold/day) appear once there are 2 hours of deep scans or searches a
 The saved variables are found automatically (Windows layout `_forever_/WTF`, or a WTF folder mounted at
 `~/mnt/WTF`); `--sv` overrides. Until 1.31 it could also write price notes into the AddOn's `data/` folder.
 
-`tools/check_saved.lua` (1.225.4, FRV-930; `lua5.1`, from the repository's root) checks saved data against what must
+`tools/check_saved.lua` (1.225.5, FRV-930; `lua5.1`, from the repository's root) checks saved data against what must
 always hold of it, whatever you did in the game: the logs in time order and no line twice, every sale mail with its post,
 the AH's cut and the deposits, the stock, the auctions, the sniper's purchases and budget, the plan's totals, the prices,
 the causes of the passes, loading and the login's clean-up. **Run it on a copy**: copy
@@ -7965,6 +7965,9 @@ It prints one line per invariant with how much it checked and how many problems 
 - `KNOWN`: only problems with the trace of an open bug, named with its ticket (`Check.KNOWN` in the script; the bug's fix
   takes it out of there)
 - `PROBLEM`: at least one that is not known
+- Any other line below an invariant is a note: what the saved data cannot tell and is therefore not judged, for
+  example the cut and the deposits of a neutral Auction House (not verified in game yet), a plan with a pick unfrozen
+  since, or passes of an Auto-refresh trigger that is not ticked any more
 - `REPORT`: how many changes of your gold the logs explain. Repairs, quests and trades are not logged, so it is never a
   problem
 

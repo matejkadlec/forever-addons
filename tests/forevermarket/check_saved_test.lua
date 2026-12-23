@@ -145,8 +145,9 @@ H.test("each break is a problem of its own check", function()
     db.timings[2] = Line("pass", At(N), "1", "nonsense", "", "1", "1", "1", "1", "1", "")
     local found, results = Found(db)
     H.eq(Text(found), table.concat({
-        "Every paid deposit is what FM.Deposit says: new 1",
-        "Every recorded pass had a cause the settings allow: new 1",
+        "Auction IDs: on sold and expired notifications, on posts but for single ones: new 1",
+        "Every paid deposit at your faction's house is what FM.Deposit says: new 1",
+        "Every recorded pass had a cause the AddOn knows, a trigger's only with Auto-refresh on: new 1",
         "Every running auction has its post: new 1",
         "Every sale mail has a post of its own character: new 1",
         "Expected result: one line per character and day: new 1",
@@ -155,9 +156,8 @@ H.test("each break is a problem of its own check", function()
         "Prices: a day's lowest price is not above its mean: new 1",
         "Sniper: a day's budget equals the purchases of the day: new 1",
         "Sniper: every purchase logged once, inside its limit and cap: new 2",
-        "Sold and expired notifications have their auction ID, posts once their log is full: new 1",
         "Stock lots add up and none is larger than its purchase: new 1",
-        "The AH's cut is 5% on every sale mail (15% at a neutral one): new 1",
+        "The AH's cut is 5% on every sale mail of your faction's house: new 1",
         "The AddOn knows the item of every AH mail: new 1",
         "The saved plan's totals are its rows' and inside its budget: new 1",
         "Units \"on the AH\" have an auction or a mail on its way: new 1",
@@ -173,6 +173,7 @@ H.test("a break with the trace of an open bug is known, the same break without i
     -- FRV-889: over the budget with a number of your own
     local plan = r.savedPlans.Ann.plan
     plan.pickBudget, plan.picks[2].amountSet = 6000, true
+    plan.picks[1].buys, plan.picks[2].buys = { { key = "1002", ah = 4, top = 1000 } }, { { key = "1002", ah = 3, top = 1000 } }
     local found, results = Found(db)
     H.eq(Text(found), table.concat({
         "Prices: a day's lowest price is not above its mean: FRV-924 1",
@@ -185,6 +186,199 @@ H.test("a break with the trace of an open bug is known, the same break without i
     Check.KNOWN["FRV-924"] = nil
     H.eq(Found(db)["Prices: a day's lowest price is not above its mean"].new, 1, "without its entry")
     Check.KNOWN["FRV-924"] = known
+end)
+
+local PLAN = "The saved plan's totals are its rows' and inside its budget"
+local BUDGET = "Sniper: a day's budget equals the purchases of the day"
+local IDS = "Auction IDs: on sold and expired notifications, on posts but for single ones"
+local CUT = "The AH's cut is 5% on every sale mail of your faction's house"
+local DEPOSIT = "Every paid deposit at your faction's house is what FM.Deposit says"
+local PASSES = "Every recorded pass had a cause the AddOn knows, a trigger's only with Auto-refresh on"
+local NAMES = "The AddOn knows the item of every AH mail"
+local USUAL = "Prices: the usual price stays the same while no scan is added"
+local LOADING = "Loading the data adds new settings only"
+
+-- What Found says of the sound data once change(r, db) has changed it, as text, and the notes of each check
+local function After(change)
+    local db, r = Saved()
+    change(r, db)
+    local found, results = Found(db)
+    local notes = {}
+    for _, out in ipairs(results) do notes[out.name] = table.concat(out.notes, "\n") end
+    return Text(found), notes, results
+end
+
+H.test("the plan: an overrun is known only with a material your number shares, one that waits is none", function()
+    local function Over(change)
+        return (After(function(r)
+            local plan = r.savedPlans.Ann.plan
+            plan.pickBudget = 6000
+            change(plan, plan.picks)
+        end))
+    end
+    H.eq(Over(function() end), PLAN .. ": new 1", "the plan's own picks")
+    H.eq(Over(function(_, picks) picks[2].amountSet = true end), PLAN .. ": new 1", "your number on an item that shares nothing")
+    H.eq(Over(function(_, picks)
+        picks[1].amountSet = true
+        picks[1].buys, picks[2].buys = { { key = "1002", ah = 4, top = 1000 } }, { { key = "1002", ah = 3, top = 1000 } }
+    end), PLAN .. ": new 1", "your number placed before the pick it shares with")
+    H.eq(Over(function(_, picks) picks[2].frozen, picks[2].frozenNeed, picks[2].amountEdit = true, 3000, true end), PLAN .. ": new 1", "beside a frozen pick")
+    H.eq(Over(function(plan) plan.pickWait = "the picks need more than the budget" end), "", "the AddOn says that it waits for the next plan")
+    -- unfrozen after some of it was bought: the totals still have what it needed then
+    local text, notes = After(function(r)
+        local plan = r.savedPlans.Ann.plan
+        plan.picks[1].boughtAt, plan.pickNeed = At(N), 5000
+    end)
+    H.eq(text, "", "totals from before a pick was unfrozen")
+    H.eq(notes[PLAN]:find("unfrozen", 1, true) ~= nil, true, "said in a note")
+    H.eq((After(function(r)
+        local plan = r.savedPlans.Ann.plan
+        plan.picks[1].frozen, plan.pickNeed, plan.pickFrozenNeed = true, 5000, 2000
+    end)), "", "and from before it was frozen again")
+end)
+
+H.test("the sniper's budget: a purchase the server never answered counts", function()
+    local lost = Line(At(N - 200), "a", "1000", "2", "200", "150", "400", "150", "300", "noAnswer", "s")
+    local function Add(gold, more)
+        return (After(function(r)
+            r.snipe.times[3] = lost
+            local b = r.snipe.budget.Ann
+            b.day, b.total, b.spent["1000"] = 5000 + gold, 5000 + gold, gold > 0 and gold or nil
+            if more then r.snipe.budget.Bea = more end
+        end))
+    end
+    H.eq(Add(300), "", "its gold stays counted")
+    H.eq(Add(0), BUDGET .. ": new 1", "its gold is missing")
+    -- with a second character nobody knows whose it was: right with and without it, never with another sum
+    local bea = { day = 0, reset = At(N + 600), spent = {} }
+    H.eq(Add(300, bea) .. Add(0, bea), "", "Ann's or Bea's")
+    H.eq(Add(200, bea), BUDGET .. ": new 2", "neither: the day and the item")
+end)
+
+H.test("posts without an auction ID: the full log's own are FRV-916, single ones a note, a row of them new", function()
+    -- the log full: 10,000 older posts before the four
+    local function Log(missing, count)
+        return function(r)
+            local posts = {}
+            for i = 1, count do
+                posts[i] = Line(B(N - 20000 + i), "Ann", "1001", "1", B(9000), "1", "i", missing[i] and "" or "x" .. i, "", B(10))
+            end
+            for _, line in ipairs(r.posts) do posts[#posts + 1] = line end
+            r.posts = posts
+        end
+    end
+    H.eq((After(Log({ [10000] = true, [9899] = true, [9798] = true }, 10000))), IDS .. ": FRV-916 3", "every 101st from the 10,000th back")
+    local text, notes = After(Log({ [9899] = true, [9000] = true }, 10000))
+    H.eq(text, IDS .. ": FRV-916 1", "one beside them")
+    H.eq(notes[IDS]:find("1 single", 1, true) ~= nil, true, "is a note")
+    H.eq((After(Log({ [500] = true, [501] = true, [502] = true, [503] = true, [504] = true }, 10000))), IDS .. ": new 5", "five in a row")
+    local many = {}
+    for i = 1, 200, 20 do many[i] = true end
+    H.eq((After(Log(many, 200))), IDS .. ": new 10", "one in twenty, the log not full")
+end)
+
+H.test("a neutral Auction House: its cut and deposits are a note, not a problem", function()
+    local text, notes = After(function(r, db)
+        db.realms["Test Realm-Neutral"] = { posts = { Line(B(N - 240), "Ann", "1001", "1", B(8000), "2", "i", "n1", B(500), B(20)) } }
+        r.invoices[3] = Line(B(N - 130), "Ann", "seller", "Fine Belt", "Bob", "1", B(8000), "0", "0", B(1200), B(N - 130))
+    end)
+    H.eq(text, "", "problems")
+    H.eq(notes[CUT]:find("1 sales that can be of the neutral house, not judged: cut 15.0% to 15.0%", 1, true) ~= nil, true, notes[CUT])
+    H.eq(notes[DEPOSIT]:find("1 posts at the neutral house, not judged: 1 paid", 1, true) ~= nil, true, notes[DEPOSIT])
+end)
+
+H.test("passes: a trigger not ticked today is a note, one with Auto-refresh off a problem", function()
+    local function Pass(flags) return function(_, db)
+        db.settings.tableAutoScan = false
+        db.timings[2] = Line("pass", At(N), "1", "scan", flags, "1", "1", "1", "1", "1", "")
+    end end
+    local text, notes = After(Pass("a"))
+    H.eq(text, "", "ticked then, not today")
+    H.eq(notes[PASSES], "1 passes for \"scan\", whose trigger is not ticked today", "the note")
+    H.eq((After(Pass("w"))), PASSES .. ": new 1", "Auto-refresh off")
+    -- the passes are all realms': a character of another one may tick it for itself
+    _, notes = After(function(r, db)
+        Pass("a")(r, db)
+        db.realms["Test Realm-Horde"] = { settings = { Orc = { tableAutoScan = true } } }
+    end)
+    H.eq(notes[PASSES], "", "ticked by a character of the other faction")
+end)
+
+H.test("names: only gear has variants, as in the game", function()
+    H.eq((After(function(r)
+        r.invoices[3] = Line(B(N - 130), "Ann", "buyer", "Wolf Hide Bag", "Bob", "1", B(5), "0", "0", "0", B(N - 130))
+    end)), NAMES .. ": new 1", "a bag is no variant of the hide, which stacks")
+end)
+
+-- Prices on three days before today only, the first of them in three scans that leave the 72 hours of records later today:
+-- their median is 100, their mean 200
+local function ThreeDays(r, rolled)
+    local records = {}
+    local function Record(minutes, price)
+        local f = {}
+        for k = 1, 22 do f[k] = "" end
+        f[1], f[2], f[3], f[9], f[10], f[11], f[22] = "r" .. B(minutes), B(price), B(50), B(360), B(5), B(3), B(5)
+        records[#records + 1] = table.concat(f, ",")
+    end
+    local first = N - 3 * 1440
+    Record(first + 20, 100)
+    Record(first + 40, 100)
+    Record(first + 60, 400)
+    Record(N - 2 * 1440, 50)
+    Record(N - 1440, 200)
+    r.items["1000"] = { d = table.concat(records, ";"), r = rolled }
+end
+
+H.test("prices: a 0, and a usual price that moves without a scan", function()
+    H.eq((After(function(r) r.items["1000"].d = r.items["1000"].d:gsub("(r%w+),%w+,", "%1,0,", 1) end)):find("Prices: none is 0 or not a number: new", 1, true) ~= nil, true, "a price of 0")
+    H.eq((After(function(r) ThreeDays(r) end)), USUAL .. ": FRV-886 1", "the day itself stays the same: the open bug")
+    -- a rollup of that day without its sum: the day's mean changes too
+    H.eq((After(function(r) ThreeDays(r, "D" .. B(math.floor(N / 1440) - 3) .. ",4,4") end)), USUAL .. ": new 1", "the day itself moves: not that bug")
+end)
+
+H.test("loading: a value it changes, data that does not load, a clean-up that stops", function()
+    -- saved by the whole AddOn, its one-time repairs done: else only the second load is judged
+    local db, r = Saved()
+    Check.Session(Check.Realm(db, REALM), db, At(N) + 60)
+    local _, results = Found(db)
+    for _, out in ipairs(results) do if out.name == LOADING then H.eq(table.concat(out.notes), "", "nothing to add or mend") end end
+    local depth, scan = r.depth, db.settings.tableAutoScan
+    r.depth = nil
+    H.eq(Text((Found(db))), LOADING .. ": new 1", "a table that was not there")
+    r.depth, db.settings.tableAutoScan = depth, nil
+    local text
+    text, results = Found(db)
+    H.eq(Text(text), "", "a new setting is no problem")
+    for _, out in ipairs(results) do if out.name == LOADING then H.eq(out.notes[1], "new settings: tableAutoScan", "it is a note") end end
+    db.settings.tableAutoScan = scan
+    local load = H.LoadAddon
+    H.LoadAddon = function(...)
+        local FM, env = load(...)
+        FM.InitializeSavedData = function() error("a broken migration") end
+        return FM, env
+    end
+    local ok, err = pcall(function()
+        local found
+        found, results = Found(db)
+        text = Text(found)
+    end)
+    H.LoadAddon = load
+    H.eq(ok, true, tostring(err))
+    H.eq(text, LOADING .. ": new 1", "the loading alone has the problem")
+    H.eq(results[1].n > 0, true, "the checks of the saved lines still ran")
+    local waits = 0
+    for _, out in ipairs(results) do if out.notes[1] == "not checked: the data does not load" then waits = waits + 1 end end
+    H.eq(waits, 7, "the checks that read the loaded data say that they could not")
+    -- the sweep meets what only it reads
+    H.LoadAddon = function(...)
+        local FM, env = load(...)
+        FM.SweepItems = function() error("a broken clean-up") end
+        return FM, env
+    end
+    ok, err = pcall(function() text = Text((Found(db))) end)
+    H.LoadAddon = load
+    H.eq(ok, true, tostring(err))
+    H.eq(text, "The login's clean-up 62 days ahead runs without an error: new 1", "the clean-up")
 end)
 
 H.test("a file that is no saved data ends with a message and no result", function()
