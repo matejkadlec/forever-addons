@@ -690,6 +690,29 @@ local function MenuClick(button, row, tab)
     ShowRowMenu(button, row)
 end
 
+-- The modifiers held now: Alt, Ctrl, Shift
+local function KeysNow()
+    return IsAltKeyDown and IsAltKeyDown(), IsControlKeyDown and IsControlKeyDown(), -- guide: none, the clicks of core/Clicks.lua
+        IsShiftKeyDown and IsShiftKeyDown() -- guide: none, the same
+end
+
+-- A mouse button goes down on a row (button: its frame): the modifiers held then are the click's (FRV-949), the click
+-- itself comes with the release and Shift let go a moment before it made a plain click of it
+local function OnRowPressed(button, mouseButton)
+    local alt, ctrl, shift = KeysNow()
+    button.pressed = { button = mouseButton, alt = alt, ctrl = ctrl, shift = shift }
+end
+FM.TableRowPressed = OnRowPressed -- for the tests
+
+-- The modifiers of the click being handled on a row: those of its press; with none held then, those held now
+local function ClickKeys(button, mouseButton)
+    local press = button.pressed
+    if press and press.button == mouseButton and (press.alt or press.ctrl or press.shift) then
+        return press.alt, press.ctrl, press.shift
+    end
+    return KeysNow()
+end
+
 -- A click on a row (FRV-709), the first rule that has something to do:
 --   1. a plain right-click: the row's menu, always
 --   2. you are typing in the chat and it is the game's click for a chat link: the item's link, nothing else
@@ -698,17 +721,17 @@ end
 --   6. a plain click: the row's main action; a right-click with modifiers that nothing took: the row's menu
 -- A Level up stretch without a recipe (FRV-539) has its sticky tooltip and nothing else
 local function OnRowClick(button, mouseButton)
+    local click = FM.ClickOf(mouseButton, ClickKeys(button, mouseButton))
+    button.pressed = nil
     local row = button.row
     if not row then return end
     local tab = CurrentTab(ViewOf(button))
     local gap = tab.levelUp and not row.key
-    local click = FM.ClickOf(mouseButton, IsAltKeyDown and IsAltKeyDown(), -- guide: none, the clicks of core/Clicks.lua
-        IsControlKeyDown and IsControlKeyDown(), IsShiftKeyDown and IsShiftKeyDown()) -- guide: none, the same
     if click == "BUTTON2" then -- guide: row.menu
         if not gap then MenuClick(button, row, tab) end
         return
     end
-    local link = not gap and FM.ChatLinkClick()
+    local link = not gap and FM.ChatLinkClick(click)
     if link and FM.ChatTyping() then return LinkRow(row, tab) end
     local action = FM.RowClickAction(click, row, tab)
     if action then return RUN[action.id](row, tab) end
@@ -724,4 +747,4 @@ end
 FM.TableRowClick = OnRowClick -- for the tests
 
 -- Handed on to the files after this one
-T.SearchFavorites, T.OnRowClick = SearchFavorites, OnRowClick
+T.SearchFavorites, T.OnRowClick, T.OnRowPressed, T.ClickKeys = SearchFavorites, OnRowClick, OnRowPressed, ClickKeys

@@ -266,8 +266,10 @@ end
 ---------------------------------------------------------------- the game's chat link click
 
 -- The game's own click for a chat link ("CHATLINK", Shift and the left button by default; Blizzard's Bindings.xml):
--- IsModifiedClick reads the click being handled
-function FM.ChatLinkClick()
+-- IsModifiedClick reads the click being handled, with the modifiers held now. click: its binding with those of its press
+-- (a row's, FRV-949), which counts too
+function FM.ChatLinkClick(click)
+    if click and GetModifiedClick and GetModifiedClick("CHATLINK") == click then return true end
     return IsModifiedClick ~= nil and IsModifiedClick("CHATLINK") and true or false -- guide: row.link
 end
 
