@@ -408,17 +408,8 @@ meter:SetScript("OnEvent", function(_, event, ...)
 end)
 
 --------------------------------------------------------------------------------
--- The setting and /fst seals
+-- /fst seals
 --------------------------------------------------------------------------------
-
--- Record fights or not; the log stays
-function ns.SetSealMeter(enabled)
-    ns.GetDB().wrathHelper.meter = enabled and true or false
-    ns.RefreshSealMeter()
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
-    end
-end
 
 local function Print(label, value)
     print(ns.FormatMessage(ns.ADDON_PREFIX, label, value))

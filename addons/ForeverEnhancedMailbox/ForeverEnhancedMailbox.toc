@@ -4,13 +4,14 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Letter_15
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.5.6
+## Version: 1.5.7
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Project-ID: 1878691
 ## SavedVariables: ForeverEnhancedMailboxSettings, ForeverEnhancedMailboxDB, JimsForeverAddOnsDB
 
 JimsForeverAddOns.lua
+JimsForeverSettings.lua
 Locale.lua
 Core.lua
 RecipientList.lua

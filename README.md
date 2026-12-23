@@ -63,6 +63,10 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `Show minimap button` on the overview page hides or shows it (on by default, one setting for all the AddOns)
   - Settings cannot be opened in combat: a chat message says so instead
 - **One login line** in place of a "loaded" line per AddOn: `[JFA] Jim's Forever AddOns: 5 loaded [versions]`, or with a single AddOn its name and version (`[JFA] Jim's Forever AddOns: ForeverTweaks v1.8.0 loaded`); click `[versions]` to list every AddOn with its version. ForeverMarket adds one line of its own right under it: `[FM] Forever Marketplace: press U to open the marketplace, Y to open the sniper window`, with the keys you bound
+- **Settings per character**, so far in Forever Spell Timers, the other AddOns follow: `Settings for` at the top of the settings page picks whose settings you see and change
+  - At first every character uses the settings of `All characters`. Pick a character to give it its own, which start as a copy; `Remove ...'s settings` in the same list takes them away again
+  - An orange line says so while you edit other settings than the ones your character uses
+  - `Defaults` asks first, resets only the settings shown and never switches the AddOn on or off; `[Undo]` in the chat brings them back until the next `/reload`
 - **`/jfa`** lists the loaded Jim's Forever AddOns with their versions (handy for a bug report), `/jfa help` shows the commands
 
 ### ForeverTweaks
@@ -198,7 +202,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     - `/fst debug timing` records, to the millisecond, when the game tells what in a fight and when the Unsealed Wrath helper's text follows; again to stop, a `/reload` saves the record and stops it too
     - `/fst debug health 400` shows a test text above the bars that the game itself switches at that health of your target, `under 400` or `over 400`, made in two ways on two lines; it leaves with the fight, without a target or with `/fst debug health off`
   - `/fst help` shows help
-- Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, `Reset Position`, `Test Bars`) and one per class (`Hunter`, `Paladin`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent or without two seals for the cycle. A `Defaults` button resets everything
+- Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, `Reset position`, `Test`) and one per class (`Hunter`, `Paladin`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent or without two seals for the cycle. `Defaults` resets every setting shown, but not the switch of the AddOn or a position
+  - `Settings for` gives a character settings of its own; the place of the bars and of the text is one for all characters
 
 **Coming from ForeverHawkTimer** (`/fht`, until 1.3.4): this AddOn replaces it. Delete the old `ForeverHawkTimer` folder from your AddOns folder, or you get two sets of hawk bars (a chat line at login reminds you). Its settings are not carried over: the bars start at their default place and color once.
 

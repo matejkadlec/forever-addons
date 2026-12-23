@@ -4,10 +4,11 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\Ability_Tracking
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 2.1.5
+## Version: 2.1.6
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## SavedVariables: ForeverTrackingAidSettings, JimsForeverAddOnsDB
 
 JimsForeverAddOns.lua
+JimsForeverSettings.lua
 ForeverTrackingAid.lua

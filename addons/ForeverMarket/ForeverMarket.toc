@@ -15,6 +15,7 @@
 ## OptionalDeps: Auctionator, ForeverCraftQueue, Pawn, QuestieDB, DropTables_Data, ForeverArtisan_Contacts, ForeverArtisan_Leatherworking, ForeverArtisan_Cooking, ForeverArtisan_FirstAid, ForeverArtisan_Tailoring, ForeverArtisan_Blacksmithing, ForeverArtisan_Alchemy, ForeverArtisan_Engineering, ForeverArtisan_Mining, ForeverArtisan_Skinning
 
 JimsForeverAddOns.lua
+JimsForeverSettings.lua
 Libs\LibStub\LibStub.lua
 Libs\LibAHTab-1-0\LibAHTab-1-0.lua
 core\Core.lua

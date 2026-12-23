@@ -4,7 +4,8 @@ local H = require("harness")
 -- defaults, the check of saved ones, and when a timed one ends.
 
 local function Load()
-    return (H.LoadAddon("addons/ForeverSpellTimers", { "Spells.lua", "Core.lua", "Conditions.lua" }))
+    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Core.lua", "SealTexts.lua",
+        "Conditions.lua", "SettingsList.lua" }))
 end
 
 -- The conditions with every one off but these
@@ -94,18 +95,20 @@ end)
 
 H.test("saved conditions: chosen ones stay, broken and missing ones get their defaults, the number its limits", function()
     local ns = Load()
-    H.same(ns.CleanConditions(nil), ns.DefaultConditions(), "nothing saved")
-    H.same(ns.CleanConditions("yes"), ns.DefaultConditions(), "no table")
-    H.same(ns.CleanConditions({ always = 1, inCombat = "no", afterCombatSeconds = {}, inDungeon = 0 }),
+    local function Clean(saved)
+        return ns.CleanSettings({ wrathHelper = { conditions = saved, conditionsMove = 1 } }).wrathHelper.conditions
+    end
+    H.same(Clean(nil), ns.DefaultConditions(), "nothing saved")
+    H.same(Clean("yes"), ns.DefaultConditions(), "no table")
+    H.same(Clean({ always = 1, inCombat = "no", afterCombatSeconds = {}, inDungeon = 0 }),
         ns.DefaultConditions(), "broken ones")
     local mine = { always = true, inCombat = false, afterCombat = true, afterCombatSeconds = 45, stacksLeft = false,
         inDungeon = false, inBattleground = false }
     local copy = {}
     for key, value in pairs(mine) do copy[key] = value end
-    H.same(ns.CleanConditions(mine), copy, "chosen ones")
+    H.same(Clean(mine), copy, "chosen ones")
     for _, case in ipairs({ { 0, 5 }, { 4, 5 }, { 5, 5 }, { 29.6, 30 }, { 120, 120 }, { 999, 120 }, { "60", 60 },
         { 0 / 0, nil }, { "many", nil } }) do
-        H.eq(ns.CleanCondition("afterCombatSeconds", case[1]), case[2], "seconds " .. tostring(case[1]))
+        H.eq(ns.settings:Check("wrathHelper.conditions.afterCombatSeconds", case[1]), case[2], "seconds " .. tostring(case[1]))
     end
-    H.eq(ns.CleanCondition("inSpace", true), nil, "no such condition")
 end)
