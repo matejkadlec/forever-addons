@@ -26,6 +26,7 @@ It only reads the game: it never buys, queues or uses an item for you.
 - **Gear that Honor does not buy:** for Tarnished Undermine Reals, from quests and for reputation, when it beats the Honor reward of its slot
 - **The weekly Field of Honor quest** that is open to you, and the marks your plan does not need, with who takes them
 - **The three best enchants** for each slot, with their materials and cost, and which of your characters can make them
+- **All your characters** on one tab: the Honor, marks and rank of each as last seen, what is nearly full, and its next reward. Click one to see its plan
 - **A small tracker** on the screen with your Honor and marks for the next reward
 - **Alerts** when you can buy it, after each battleground, and when your Honor, your marks or the week's Rank Points are nearly full or at their cap. Each has its own switch
 - **The way to the vendor,** your next reward highlighted in the vendor's window, and "Sold by" with the place and price on the tooltip of every PvP item
@@ -69,7 +70,8 @@ Hide names first with `/ftw anon` (ForeverTweaks).
 
 1. **The window with a plan:** `/fpg`, your aim with its line, a few purchases under Next, and a reward selected so that the right side shows what it adds and its enchants. The best one for the project's first picture
 2. **The Battlegrounds tab:** after a week with a few games in each battleground, so that the table has numbers and no `?`
-3. **The Enchants tab:** with Auctionator, so that the costs show, and a row selected
-4. **The tracker:** in the game world with a bar partly full, or green when you can buy your aim
-5. **The alert:** the text on the screen, `Test` in the settings' Alerts tab
-6. **At the vendor:** the highlighted reward in the vendor's window, with the "Sold by" lines on its tooltip
+3. **The Characters tab:** with a few characters of different classes, one of them with something orange
+4. **The Enchants tab:** with Auctionator, so that the costs show, and a row selected
+5. **The tracker:** in the game world with a bar partly full, or green when you can buy your aim
+6. **The alert:** the text on the screen, `Test` in the settings' Alerts tab
+7. **At the vendor:** the highlighted reward in the vendor's window, with the "Sold by" lines on its tooltip

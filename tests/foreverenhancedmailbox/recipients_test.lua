@@ -16,6 +16,22 @@ local function Plain(text)
     return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
 
+-- The client's string.upper and string.lower change whole letters beyond ASCII too (seen in the maintainer's saved
+-- keys, FRV-996), stock Lua 5.1's do not: this gives the AddOn the client's kind, for the letters the tests use
+local CAPITALS = { ["ö"] = "Ö", ["ü"] = "Ü", ["é"] = "É", ["å"] = "Å", ["к"] = "К", ["в"] = "В", ["а"] = "А",
+    ["з"] = "З", ["р"] = "Р", ["б"] = "Б", ["о"] = "О", ["н"] = "Н", ["и"] = "И", ["ч"] = "Ч" }
+local function ClientStrings(env)
+    local small = {}
+    for letter, capital in pairs(CAPITALS) do small[capital] = letter end
+    local function Case(ascii, letters)
+        return function(text)
+            return (ascii(text):gsub("[\194-\244][\128-\191]*", letters))
+        end
+    end
+    env.string = setmetatable({ upper = Case(string.upper, CAPITALS), lower = Case(string.lower, small) },
+        { __index = string })
+end
+
 --------------------------------------------------------------------------------
 -- The logic
 --------------------------------------------------------------------------------
@@ -89,6 +105,19 @@ H.test("a typed name finds the alt: whole name, any case, with a realm, a first 
     H.eq(ns.FindAlt(twins, "ann two"), twins[2], "its whole name")
 end)
 
+H.test("a typed name is written as the game writes names, whatever letter a word starts with (FRV-996)", function()
+    local client = H.LoadAddon(FOLDER, { "Locale.lua", "Core.lua", "RecipientList.lua" }, ClientStrings)
+    for typed, written in pairs({
+        ["somename other"] = "Somename Other", ["BOB SMITH"] = "Bob Smith", ["bOB sMITH"] = "Bob Smith",
+        ["ölümsüz cevat"] = "Ölümsüz Cevat", ["ÖLÜMSÜZ CEVAT"] = "Ölümsüz Cevat", ["jean éclair"] = "Jean Éclair",
+        ["åsa berg"] = "Åsa Berg", ["квазар бронвич"] = "Квазар Бронвич", ["КВАЗАР БРОНВИЧ"] = "Квазар Бронвич",
+        ["ßin morvaine"] = "ßin Morvaine", ["bob"] = "Bob", ["bob smith-Area52 EU"] = "Bob Smith-Area52 EU"
+    }) do
+        H.eq(client.Capitalized(typed), written, typed)
+    end
+    H.eq(client.Capitalized("\182x bob"), "\182x Bob", "half a letter stays as it is")
+end)
+
 H.test("the characters the game lists are added once, without other realms and those to skip", function()
     local alts = { ALTS[1] }
     ns.AddListed(alts, { { name = "elfiehu ntress" }, { name = "Elfiehu" }, { name = "Shapri Estess" },
@@ -149,10 +178,10 @@ local CLASSES = { HUNTER = "Hunter", PRIEST = "Priest", PALADIN = "Paladin", MAG
 
 -- Log in as a character of the account: { name, surname, guid, level, class, faction }; saved = the AddOn's saved
 -- tables of the session before ({ settings, db })
-local function Login(me, saved)
+local function Login(me, saved, before)
     local FILES = { "Locale.lua", "Core.lua", "RecipientList.lua", "ForeverEnhancedMailbox.lua", "MailButton.lua",
         "Selection.lua", "RowColors.lua", "Recipients.lua", "GoldSubject.lua", "SettingsPanel.lua" }
-    local addon, env = H.LoadAddon(FOLDER, FILES)
+    local addon, env = H.LoadAddon(FOLDER, FILES, before)
     env.clock = saved and saved.clock or 1000
     env.issecretvalue = function(value) return value == SECRET end
     env.units = { player = me }
@@ -301,6 +330,22 @@ H.test("a mail the server took makes its recipient the latest; a refused one is 
     H.eq(env.menu[1].enabled, false, "greyed")
 end)
 
+H.test("a recipient typed in any case is listed and picked as the game writes the name, and stays one (FRV-996)", function()
+    local alt = { name = "Åsa", surname = "Berg", guid = "Player-6842-0B9B7777", level = 12, class = "PRIEST",
+        faction = "Alliance" }
+    local _, env = Login(alt, nil, ClientStrings)
+    _, env = Login(ELFIEHU, Logout(env), ClientStrings)
+    env.Mail("ölümsüz cevat")
+    H.same(env.List(), { "Ölümsüz (unknown)", "Åsa (level 12 Priest)" }, "the list")
+    env.menu[1].pick()
+    H.eq(env.SendMailNameEditBox:GetText(), "Ölümsüz Cevat", "what the To box gets")
+    env.Mail("ÖLÜMSÜZ CEVAT")
+    env.Mail("Ölümsüz cevat")
+    H.eq(#env.ForeverEnhancedMailboxDB.recents["6842|Alliance"], 1, "one recipient in any spelling")
+    env.Mail("åsa BERG")
+    H.same(env.List(), { "Åsa (level 12 Priest)", "Ölümsüz (unknown)" }, "the alt is found by any spelling")
+end)
+
 H.test("a picked entry fills the To box with the whole name and typing goes on in the subject", function()
     local _, env = Login(SHAPRI)
     _, env = Login(ELFIEHU, Logout(env))
@@ -436,6 +481,16 @@ H.test("alts that never logged in with the AddOn are listed, whether or not the 
     end
 end)
 
+H.test("a listed alt is found whatever letter its name starts with (FRV-997)", function()
+    for _, untyped in ipairs({ true, false }) do
+        for _, name in ipairs({ "Åsa Berg", "Žofie Nová", "ßin Morvaine", "Ÿves Durand", "Квазар Бронвич" }) do
+            local _, env = Login(ELFIEHU)
+            ListCharacters(env, { { "Elfiehu Ntress" }, { name } }, untyped)
+            H.same(env.List(), { name:match("^%S+") .. " (unknown)" }, name)
+        end
+    end
+end)
+
 H.test("a listed alt's level and class come from the guild or from ForeverMarket's saved data, which is only read", function()
     local _, env = Login(ELFIEHU)
     ListCharacters(env, { { "Shapri Estess" }, { "Retribae Tion" }, { "Guild Alt" }, { "Nova" } })
@@ -533,4 +588,21 @@ H.test("Defaults keeps your characters and recipients; broken saved lists are cl
     H.same(env.List(), { "Bob (unknown)", "Shapri (unknown)" }, "what could be kept")
     _, env = Login(ELFIEHU, { settings = {}, db = "broken" })
     H.same(env.List(), { "No recipients yet" }, "a new start")
+end)
+
+H.test("saved recipients whose key is no text are dropped, the login goes on and trims the players (FRV-997)", function()
+    local addon = H.LoadAddon(FOLDER, { "Locale.lua", "Core.lua", "RecipientList.lua" })
+    local known = {}
+    for i = 1, addon.KNOWN_MAX + 5 do known["6842|player" .. i] = { seen = i, level = 3 } end
+    local _, env = Login(ELFIEHU, { settings = {}, db = { known = known, recents = {
+        { { name = "Bob", time = 5 } }, [true] = { { name = "Dan", time = 6 } },
+        ["6842|Alliance"] = { { name = "Player1", time = 5 } } } } })
+    H.same(env.List(), { "Player1 (level 3)" }, "the readable list stays")
+    local db = env.ForeverEnhancedMailboxDB
+    H.eq(db.recents[1], nil, "a number as the key")
+    H.eq(db.recents[true], nil, "a boolean as the key")
+    local count = 0
+    for _ in pairs(db.known) do count = count + 1 end
+    H.eq(count, addon.KNOWN_MAX, "the players seen are trimmed")
+    H.eq(db.known["6842|player1"] ~= nil, true, "the recipient's own record stays")
 end)

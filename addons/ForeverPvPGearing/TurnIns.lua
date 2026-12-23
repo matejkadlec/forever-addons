@@ -44,7 +44,7 @@ local function Measure(mine, try)
             or L.TURN_IN_UNKNOWN)
     end
     -- its Rank Points are part of the plan's pace
-    ns.PlanChanged()
+    ns.PlanChanged(true)
 end
 
 local function TurnedIn(quest)

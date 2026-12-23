@@ -1,5 +1,11 @@
 # Changelog: Forever Enhanced Mailbox
 
+## 1.5.15
+
+- Fixed: the recipient list on Send Mail showed a name the way you had typed it when it starts with a letter such as ö, é or a Cyrillic one, or when you typed it in capitals. It is now written as the game writes names
+- Fixed: a character of yours that never logged in with the AddOn could be missing from the recipient list when its name starts with ß or Ÿ
+- Fixed: a Lua error at login when the saved recipient list was damaged
+
 ## 1.5.14
 
 - Fixed: when the inbox got its next list while a collection was running, the chat line could count too few mails or leave out gold or an item you had received

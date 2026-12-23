@@ -374,6 +374,7 @@ L.TURN_IN_NEEDED = "The plan needs them: buy with them, or hand in %d to %s befo
 L.WINDOW_TITLE = "Forever PvP Gearing"
 L.TAB_PLAN = "Plan"
 L.TAB_BATTLEGROUNDS = "Battlegrounds"
+L.TAB_CHARACTERS = "Characters"
 L.TAB_ENCHANTS = "Enchants"
 L.WINDOW_HONOR = "Honor %s of %s"
 L.WINDOW_HONOR_ONLY = "Honor %s"
@@ -434,6 +435,12 @@ L.WINDOW_WAY = "Show the way"
 L.WINDOW_SETTINGS = "Settings"
 L.WINDOW_WHY = "Why now: %s"
 L.WINDOW_HINT = "Right-click: pin or skip. Shift+click: link in chat. Ctrl+click: Dressing Room"
+-- The plan of another character (FRV-692)
+L.WINDOW_OTHER = "You are looking at %s, last seen %s"
+L.WINDOW_OTHER_BACK = "Back to my plan"
+L.WINDOW_OTHER_HINT = "Shift+click: link in chat. Ctrl+click: Dressing Room"
+L.WINDOW_OTHER_SKIPPED = "It is left out of this character's plan"
+L.WINDOW_OTHER_BEATEN = "It left the plan: %s"
 L.MENU_PIN = "Pin as my next aim"
 L.MENU_UNPIN = "Remove pin"
 L.MENU_SKIP = "Skip this item"
@@ -531,6 +538,50 @@ L.PACE_THIS_WEEK = "Rank %d this week at your pace"
 L.PACE_IN_WEEK = "Rank %d in about %d week at your pace"
 L.PACE_IN_WEEKS = "Rank %d in about %d weeks at your pace"
 L.PACE_NEVER = "Rank %d is not in sight at your pace"
+
+-- The Characters tab
+L.CHARACTERS_HINT = "Click a character to see its plan. Right-click it for more. The numbers are those of its last login"
+L.CHARACTERS_COLUMNS = {
+    name = "Character",
+    honor = "Honor",
+    rank = "Rank",
+    aim = "Next reward",
+    seen = "Last seen"
+}
+L.CHARACTERS_TIPS = {
+    name = "Every character you have logged in on with this AddOn. The game gives the server as a number only",
+    honor = "Honor and its cap, orange when it is nearly full",
+    marks = "%s marks, orange when they are nearly full",
+    rank = "PvP rank, and the Rank Points into it",
+    aim = "What its plan would get next, and what is missing for that",
+    seen = "When the AddOn last read this character"
+}
+L.CHARACTERS_SERVER = "Server %s"
+L.CHARACTERS_LEVEL = "Level %d %s"
+L.CHARACTERS_OF = "of %s"
+L.CHARACTERS_SEEN = "Last seen: %s"
+L.SEEN_PLAYED = "playing now"
+L.SEEN_NOW = "under 1 h ago"
+L.SEEN_HOURS = "%d h ago"
+L.SEEN_DAY = "%d day ago"
+L.SEEN_DAYS = "%d days ago"
+L.CHARACTERS_LOG_IN = "Log in to refresh"
+L.CHARACTERS_LOG_IN_TIP = "What is saved of this character is not complete or comes from an older version. Log in on it once"
+L.CHARACTERS_LOADING = "Items are still loading"
+L.CHARACTERS_NO_AIM = "Nothing left to buy"
+L.CHARACTERS_WEIGHTS = "by built-in weights %s"
+L.CHARACTERS_WEIGHTS_TIP = "Its items are valued by the built-in weights %s: Pawn's scales are known only for the character you play. Its own plan may differ"
+L.CHARACTERS_HONOR_FULL = "Honor nearly full: %s of %s"
+L.CHARACTERS_MARKS_FULL = "%s marks nearly full: %d of %d"
+L.CHARACTERS_CLICK = "Click: see its plan. Right-click: menu"
+L.CHARACTERS_CLICK_OWN = "Click: your plan"
+L.CHARACTERS_CLICK_FORGET = "Right-click: menu"
+L.MENU_CHARACTER_PLAN = "Show the plan"
+L.MENU_CHARACTER_FORGET = "Forget this character"
+L.CHARACTERS_CONFIRM = "Forget %s? What is saved of it and its %d recorded battlegrounds are deleted. This cannot be undone"
+L.CHARACTERS_FORGET = "Forget"
+L.CHARACTERS_KEEP = "Keep"
+L.CHARACTERS_FORGOTTEN = "Forgotten:"
 
 -- The tracker
 L.TRACKER_BAR = "%s: %s of %s"
