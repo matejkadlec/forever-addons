@@ -21,7 +21,7 @@ local _, ns = ...
 --              character of the class when it has none either)
 --   needsOption   { option, value }: it counts only while that option has this value
 --   reads      what it goes by besides buffs, as ReminderReads.lua names it: "signs" (the shots and what tells of melee),
---              "tracking", "pet", "ammo"
+--              "tracking", "pet", "ammo", "weapon" (what is on the weapons)
 --   own        true: only a buff the player cast counts (nil: anybody's)
 --   tracks     the key of the entry of Spells.lua whose tracking says how its spells stand (nil: the engine follows
 --              their buffs itself)
@@ -38,12 +38,23 @@ local _, ns = ...
 --              out, and the option "Also when it is only content"
 --   trackingSpell   for the check "battlegroundTracking": the tracking to use there
 --   limitOption     for the check "ammo": the option with the number under which it is low
+--   charges    { option, full, hits }, for a buff or a weapon coating with charges: option is the key of a number option;
+--              with fewer charges left than that it asks for its "expiring" line, with the text moreTexts.charges. For a
+--              buff also full, the charges of a fresh one, for a cast before the client has shown one, and hits (nil: only
+--              what the client shows changes the count): the hits the player takes in a fight use the charges up
+--     hits     { isPhysical (true: only physical hits), recovery (seconds in which only one hit counts, nil: every one),
+--              option (the key of a boolean option, nil: always) }
+--   weapon     { families, wants, hands }, for the check "weapon" with reads = { "weapon" }: the keys of the families of
+--              ns.COATINGS that count, the keys of the options with the family the player wants on each hand, { main, off }
+--              (nil: any; an option's value that is no family means any), and the hands that count, { "main" } (nil: both).
+--              Its moreTexts.wanted is the "missing" line for a hand with a wish (nil: the general text)
 --   yieldsTo   the key of another reminder: no line of this one while that one has one, they would contradict each other
 --   combatDelay   the key of an option in seconds: the line shows only in a fight that has lasted that long
 --   texts      what a line says: missing, expiring, wrong; a kind without a text shows nothing. {buff}: the name of the
---              spell the line is about, in the client's language; {count}: how much ammo is left
+--              spell the line is about, in the client's language; {count}: how much ammo or how many charges are left
+--              ("{count} charges" is "1 charge" for the last one); {hand}: "main hand", "off hand" or, for both, "weapons"
 --   moreTexts  { [name] = { text, spellID } }: other texts of the same kinds, which its check picks by name, each with
---              the spell its line is about
+--              the spell its line is about (nil: the one the check names)
 --   icon       the spell whose icon its lines have when they are about none (nil: a spell of it the character knows)
 --   after      seconds its state has to last before the line shows (nil: at once)
 --   options    settings of its own under its checkbox (reminders.options.<key>): { key, kind, name, note, default } each,
@@ -61,6 +72,37 @@ ns.EXPECT = {
     { value = "talents", name = "By talents" },
     { value = "always", name = "Always" },
     { value = "never", name = "Never" }
+}
+
+-- What a Rogue or a Shaman puts on a weapon: a family for each poison or imbue, for the check "weapon" (FRV-983)
+--   key        its name in an entry's weapon.families and the value of the option that wants it
+--   name       what it is called where the client does not tell the spell's name
+--   spellID    a spell of it, for its name and icon
+--   duration   its whole length in seconds, for /fst debug reminders only: when it ends is always read
+--   enchants   the enchant ID of each rank, from the client's SpellItemEnchantment and the spells that apply them (build
+--              1.60.1.71619)
+--   charges    the charges of each rank when fresh, for /fst debug reminders only; nil: it has none
+local POISON_SECONDS = 1800
+local IMBUE_SECONDS = 3600
+ns.COATINGS = {
+    { key = "instantPoison", name = "Instant Poison", spellID = 8679, duration = POISON_SECONDS,
+        enchants = { 323, 324, 325, 623, 624, 625 }, charges = { 60, 85, 105, 130, 150, 250 } },
+    { key = "deadlyPoison", name = "Deadly Poison", spellID = 2823, duration = POISON_SECONDS,
+        enchants = { 7, 8, 626, 627, 2630 }, charges = { 90, 115, 135, 240, 240 } },
+    { key = "woundPoison", name = "Wound Poison", spellID = 13219, duration = POISON_SECONDS,
+        enchants = { 703, 704, 705, 706 }, charges = { 90, 115, 135, 240 } },
+    { key = "mindNumbingPoison", name = "Mind-numbing Poison", spellID = 5761, duration = POISON_SECONDS,
+        enchants = { 35, 23, 643 }, charges = { 75, 115, 225 } },
+    { key = "cripplingPoison", name = "Crippling Poison", spellID = 3408, duration = POISON_SECONDS,
+        enchants = { 22, 603 } },
+    { key = "rockbiterWeapon", name = "Rockbiter Weapon", spellID = 8017, duration = IMBUE_SECONDS,
+        enchants = { 29, 6, 1, 503, 1663, 683, 1664 } },
+    { key = "flametongueWeapon", name = "Flametongue Weapon", spellID = 8024, duration = IMBUE_SECONDS,
+        enchants = { 5, 4, 3, 523, 1665, 1666 } },
+    { key = "frostbrandWeapon", name = "Frostbrand Weapon", spellID = 8033, duration = IMBUE_SECONDS,
+        enchants = { 2, 12, 524, 1667, 1668 } },
+    { key = "windfuryWeapon", name = "Windfury Weapon", spellID = 8232, duration = IMBUE_SECONDS,
+        enchants = { 283, 284, 525, 1669 } }
 }
 
 -- The Hunter's Aspects, one at a time: every rank of his skill lines in the client's data (build 1.60.1.71427). The last

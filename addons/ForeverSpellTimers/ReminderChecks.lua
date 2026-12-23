@@ -2,11 +2,13 @@ local _, ns = ...
 
 -- The reminders that go by more than the player's buffs, without game calls (tests/foreverspelltimers/ runs it outside the
 -- client): what the shots and the signs of melee of the last seconds say about a fight (FRV-864), the tracking, the pet and
--- the ammo (FRV-865). ReminderReads.lua asks the client for all of it; what it hides or does not answer is nil here and
--- shows nothing.
+-- the ammo (FRV-865), what is on the weapons (FRV-983). ReminderReads.lua asks the client for all of it; what it hides or
+-- does not answer is nil here and shows nothing.
 
 local ipairs = ipairs
+local math_huge = math.huge
 local math_max = math.max
+local math_min = math.min
 
 --------------------------------------------------------------------------------
 -- Shots and signs of melee
@@ -216,5 +218,134 @@ function ns.REMINDER_CHECKS.ammo(_, entry, facts)
     elseif facts.ammo == 0 then
         return "missing"
     end
-    return facts.ammo < facts.options[entry.limitOption] and "expiring" or nil
+    if facts.ammo < facts.options[entry.limitOption] then
+        return "expiring", nil, nil, nil, { count = facts.ammo }
+    end
+    return nil
+end
+
+--------------------------------------------------------------------------------
+-- What is on the weapons
+--------------------------------------------------------------------------------
+
+local HANDS = { "main", "off" }
+local HAND_NAMES = { main = "main hand", off = "off hand" }
+local BOTH_HANDS = "weapons"
+local WORST = { missing = 1, wrong = 2, expiring = 3 }
+
+local familyByKey = {}  -- [family key] = a family of ns.COATINGS
+local familyByID = {}   -- [enchant ID] = the same
+local rankByID = {}     -- [enchant ID] = which rank of its family
+for _, family in ipairs(ns.COATINGS) do
+    familyByKey[family.key] = family
+    for rank, enchantID in ipairs(family.enchants) do
+        familyByID[enchantID], rankByID[enchantID] = family, rank
+    end
+end
+
+-- The family of coatings an enchant belongs to and its rank in it, nil for every other enchant
+function ns.FindCoatingFamily(enchantID)
+    return familyByID[enchantID], rankByID[enchantID]
+end
+
+-- True if a family is one of an entry's
+local function HasFamily(entry, family)
+    for _, key in ipairs(entry.weapon.families) do
+        if key == family.key then
+            return true
+        end
+    end
+    return false
+end
+
+-- What a weapon carries that an entry goes by: the family the player wants before the entry's others, those before an imbue
+-- of no known family; nil: none. Second return: its family
+local function FindCoating(entry, enchants, wanted, now)
+    local found, foundFamily, foundRank = nil, nil, 0
+    for _, enchant in ipairs(enchants) do
+        local family, rank = familyByID[enchant.id], 0
+        if family then
+            rank = HasFamily(entry, family) and (family == wanted and 3 or 2) or 0
+        elseif enchant.isImbue then
+            rank = 1
+        end
+        -- one whose time is over is gone, whatever was read before
+        if rank > foundRank and not (enchant.expires and enchant.expires <= now) then
+            found, foundFamily, foundRank = enchant, family, rank
+        end
+    end
+    return found, foundFamily
+end
+
+-- How one hand stands: { kind (nil: all is well), changesAt, family (the one its line is about, nil: not known), more, hand,
+-- count, icon, expires }; nil for a hand that does not count or that nobody knows about
+local function CheckHand(entry, key, facts)
+    local hand, options = facts.weapons[key], facts.options
+    if not (hand and hand.counts and hand.enchants) then
+        return nil
+    end
+    local wanted = entry.weapon.wants and familyByKey[options[entry.weapon.wants[key]]]
+    local coating, family = FindCoating(entry, hand.enchants, wanted, facts.now)
+    local result = { hand = HAND_NAMES[key] }
+    if not coating then
+        result.kind, result.family = "missing", wanted or familyByKey[entry.weapon.families[1]]
+        result.more = wanted and entry.moreTexts and entry.moreTexts.wanted and "wanted" or nil
+    elseif wanted and family ~= wanted then
+        result.kind, result.family, result.changesAt = "wrong", wanted, coating.expires
+    else
+        local warnAt = coating.expires and coating.expires - facts.warnBefore
+        result.family, result.count, result.icon, result.expires = family, coating.charges, coating.icon, coating.expires
+        result.changesAt = warnAt
+        if warnAt and facts.now >= warnAt then
+            result.kind, result.changesAt = "expiring", coating.expires
+        elseif ns.AreChargesLow(entry, coating.charges, options) then
+            result.kind, result.more = "expiring", "charges"
+        end
+    end
+    if not entry.texts[result.kind] then
+        result.kind = nil
+    end
+    return result
+end
+
+-- The one line of two hands that ask for the same kind: about both, or about the one whose turn is first when the text names
+-- the coating and each hand has another one
+local function JoinHands(entry, main, off)
+    local isSame = main.family == off.family
+    local more = main.more == off.more and (isSame or main.more ~= "wanted") and main.more or nil
+    local text = more and entry.moreTexts[more].text or entry.texts[main.kind]
+    if not isSame and text:find("{buff}", 1, true) then
+        local isOffFirst = main.kind == "expiring" and (off.expires or math_huge) < (main.expires or math_huge)
+        return isOffFirst and off or main
+    end
+    main.hand, main.more = BOTH_HANDS, more
+    if main.count and off.count then
+        main.count = math_min(main.count, off.count)
+    end
+    return main
+end
+
+-- What is on the weapons, for an entry's weapon. facts.weapons, nil until it was read: main and off, each { counts (it holds
+-- a weapon to coat, nil: not known), enchants (nil: hidden) }, an enchant { id, isImbue, expires (nil: never), charges, icon }
+function ns.REMINDER_CHECKS.weapon(_, entry, facts)
+    local worst, changesAt = nil, nil
+    for _, key in ipairs(facts.weapons and (entry.weapon.hands or HANDS) or {}) do
+        local hand = CheckHand(entry, key, facts)
+        if hand and hand.changesAt then
+            changesAt = math_min(changesAt or hand.changesAt, hand.changesAt)
+        end
+        if hand and hand.kind then
+            if worst and worst.kind == hand.kind then
+                worst = JoinHands(entry, worst, hand)
+            elseif not worst or WORST[hand.kind] < WORST[worst.kind] then
+                worst = hand
+            end
+        end
+    end
+    if not worst then
+        return nil, changesAt
+    end
+    local family = worst.family or familyByKey[entry.weapon.families[1]]
+    return worst.kind, changesAt, family.spellID, worst.more, { hand = worst.hand, count = worst.count, icon = worst.icon,
+        name = family.name, buff = not worst.family and entry.name or nil }
 end

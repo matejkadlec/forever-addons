@@ -7,7 +7,9 @@ local _, ns = ...
 -- ReminderChecks.lua.
 
 local ipairs = ipairs
+local math_abs = math.abs
 local math_max = math.max
+local math_min = math.min
 local pairs = pairs
 local tostring = tostring
 
@@ -20,8 +22,14 @@ ns.REMINDER_KINDS = {
 -- The kinds from the top line down
 local LINE_ORDER = { "missing", "wrong", "expiring" }
 
--- "Warn before a buff runs out"
+-- "Warn before a buff runs out", and for a short buff never earlier than this part of its length: a tenth
 ns.WARN_BEFORE = { min = 10, max = 600 }
+local WARN_PART = 10
+
+-- A buff read at most this many seconds after it began still has all its charges
+local FRESH_SECONDS = 2
+-- Two ends of the same spell's buff this close to each other are one and the same buff
+local SAME_END_SECONDS = 2
 
 -- The options that several reminders of a class go by, above them on its tab
 function ns.ClassReminderOptions(class)
@@ -104,8 +112,11 @@ end
 --   knows     [spell ID] = whether the character knows it, for every spell of the entries
 --   groups    [entry] = how its buffs stand, for every entry whose buffs the engine follows itself: status ("present",
 --             "absent" or "unknown"), spellID (the last one that was up), expires (nil: never), source ("read", "bar", "cast",
---             "death", "end") and at, when that was, isOwn (the player's own, nil: not known); spells: spell ID -> its
---             spell of the entry, wanted: the choice that alone counts (nil: every spell)
+--             "death", "end", "hits") and at, when that was, isOwn (the player's own, nil: not known); duration: the
+--             buff's whole length, count: its charges (nil: not known) and countSource, where they are known from ("read",
+--             "cast", "hits"); spells: spell ID -> its spell of the entry, wanted: the choice that alone counts (nil: every
+--             spell), charges: the entry's, full: spell -> the charges of a fresh buff as last read, hitAt: when a hit took
+--             the last charge
 --   byID      spell ID -> a list of { group, spell }
 --   heldKind, heldSince   [entry] = the kind of line its state asks for and since when
 function ns.NewReminderState()
@@ -165,7 +176,7 @@ function ns.SetReminders(state, entries, options)
                     group.status = "unknown"
                 end
             end
-            group.spells = {}
+            group.spells, group.charges, group.full = {}, entry.charges, group.full or {}
             groups[entry] = group
             for _, spell in ipairs(entry.spells) do
                 for _, spellID in ipairs(spell.ids) do
@@ -179,10 +190,40 @@ function ns.SetReminders(state, entries, options)
     state.entries, state.groups, state.byID = entries, groups, byID
 end
 
--- Note how a group stands now
+-- Note how a group stands now; the length of its buff and its charges are not known until they are set
 local function SetGroup(group, status, spellID, expires, source, now, isOwn)
     group.status, group.spellID, group.expires, group.source, group.at = status, spellID, expires, source, now
     group.isOwn = isOwn
+    group.duration, group.count, group.countSource = nil, nil, nil
+end
+
+-- True if a buff that was read is the one a group already knows
+local function IsSameBuff(group, aura)
+    if group.status ~= "present" or group.spellID ~= aura.spellID then
+        return false
+    elseif group.expires and aura.expires then
+        return math_abs(group.expires - aura.expires) <= SAME_END_SECONDS
+    end
+    return group.expires == aura.expires
+end
+
+-- Take over a buff that the client shows. One that does not tell its charges keeps those known of the same buff
+local function SetRead(group, aura, now)
+    local count, countSource = aura.count, "read"
+    local isSame = IsSameBuff(group, aura)
+    -- a second look at a fresh buff can come after its first hit
+    local isFirstLook = not (isSame and group.countSource == "read")
+    if not count and isSame then
+        count, countSource = group.count, group.countSource
+    end
+    local spell = group.spells[aura.spellID]
+    SetGroup(group, "present", aura.spellID, aura.expires, "read", now, aura.isOwn)
+    group.duration = aura.duration or spell.duration
+    group.count, group.countSource = count, count and countSource
+    if isFirstLook and aura.count and aura.expires and aura.duration
+        and aura.expires - now >= aura.duration - FRESH_SECONDS then
+        group.full[spell] = aura.count
+    end
 end
 
 -- True for a buff that ends later than another one (nil: there is none yet); without an end it lasts longest
@@ -201,7 +242,8 @@ local function IsAllReadable(group, readable)
 end
 
 -- What the client shows of the player's buffs:
---   auras       { spellID, expires (nil: never), isOwn (nil: hidden) } of each readable buff of a followed spell
+--   auras       { spellID, expires (nil: never), duration (its whole length), isOwn (nil: hidden), count (its charges, nil:
+--               hidden or none) } of each readable buff of a followed spell
 --   isComplete  no buff of the player was hidden: what is not in auras is not there
 --   readable    [spell ID] = true: this spell's buff is not hidden now, whatever the others are
 -- A group that this says nothing about keeps what was known
@@ -220,7 +262,7 @@ function ns.OnReminderBuffs(state, list, now)
             end
         end
         if longest then
-            SetGroup(group, "present", longest.spellID, longest.expires, "read", now, longest.isOwn)
+            SetRead(group, longest, now)
         elseif isProven and (list.isComplete or IsAllReadable(group, list.readable)) then
             SetGroup(group, "absent", group.spellID, nil, "read", now)
         end
@@ -270,6 +312,10 @@ function ns.OnReminderCast(state, spellID, target, now)
                 -- it also takes the place of another spell of its group
                 if isOnPlayer then
                     SetGroup(group, "present", spellID, spell.duration and now + spell.duration or nil, "cast", now, true)
+                    group.duration = spell.duration
+                    if group.charges then
+                        group.count, group.countSource = group.full[spell] or group.charges.full, "cast"
+                    end
                 else
                     SetGroup(group, "unknown", group.spellID, nil, nil, now)
                 end
@@ -299,13 +345,51 @@ function ns.GetReminderBuff(state, entry, now)
     return group
 end
 
+-- What UNIT_COMBAT calls a hit without damage (Blizzard's CombatFeedback.lua). Whether an absorbed one takes a charge is
+-- not known: it takes none here, for a count that stays too high only shows its line late
+local NO_DAMAGE = { ABSORB = true, BLOCK = true, RESIST = true }
+
+-- True if a UNIT_COMBAT of the player is a hit taken: its event and flagText, both plain
+function ns.IsHitTaken(event, flagText)
+    return event == "WOUND" and not NO_DAMAGE[flagText]
+end
+
+-- True if a reminder counts the hits taken in a fight with these options
+function ns.CountsHits(entry, options)
+    local hits = entry.charges and entry.charges.hits
+    return hits ~= nil and (not hits.option or options[hits.option] == true)
+end
+
+-- The player took a hit: it uses up one charge of each buff whose entry counts such hits, while the client hides the buff
+-- (IsReadable(spellID) false: else its charges are read). Without a charge left the buff is gone. Returns whether a count
+-- changed
+function ns.OnReminderHit(state, options, isPhysical, IsReadable, now)
+    local isNews = false
+    for entry in pairs(state.groups) do
+        if ns.CountsHits(entry, options) and (isPhysical or not entry.charges.hits.isPhysical) then
+            local group, recovery = ns.GetReminderBuff(state, entry, now), entry.charges.hits.recovery or 0
+            if group.status == "present" and group.count and not (group.hitAt and now < group.hitAt + recovery)
+                and not IsReadable(group.spellID) then
+                isNews, group.hitAt = true, now
+                group.count, group.countSource = group.count - 1, "hits"
+                if group.count <= 0 then
+                    SetGroup(group, "absent", group.spellID, nil, "hits", now)
+                end
+            end
+        end
+    end
+    return isNews
+end
+
 --------------------------------------------------------------------------------
 -- The lines
 --------------------------------------------------------------------------------
 
 -- How a reminder stands, by its entry's check: (state, entry, facts) -> the kind of line it asks for (nil: none), when
--- that changes by time alone (nil: never), the spell it is about (nil: any of the entry's) and which of the entry's
--- moreTexts says it (nil: the text of the kind). facts:
+-- that changes by time alone (nil: never), the spell it is about (nil: any of the entry's), which of the entry's
+-- moreTexts says it (nil: the text of the kind), and a table with what else its line says (nil: nothing): count, hand, icon
+-- (a texture instead of the spell's), name (for a spell whose name the client does not tell), buff (a name instead of the
+-- spell's). facts:
 --   now            the time
 --   warnBefore     "Warn before a buff runs out"
 --   options        the settings' reminders.options
@@ -316,17 +400,31 @@ end
 --   seal, sealEnds       how the seal tracking stands ("present", "absent", "unknown") and when the seal ends
 --   hasSealHelper  the Unsealed Wrath text looks after the seals
 --   HasTalent(spellID)   whether the player has a talent of ns.REMINDER_TALENTS, nil: not known (Spec.lua)
---   signs, tracking, pet, ammo   what the entries' reads name (ReminderReads.lua), in the form ReminderChecks.lua takes
+--   signs, tracking, pet, ammo, weapons   what the entries' reads name (ReminderReads.lua), in the form ReminderChecks.lua
+--                  takes
 ns.REMINDER_CHECKS = {}
+
+-- True if the charges are known and under the number of the entry's option for them
+function ns.AreChargesLow(entry, count, options)
+    local limit = entry.charges and options[entry.charges.option]
+    return limit ~= nil and count ~= nil and count > 0 and count < limit
+end
+
+-- When the warning for a group's buff begins, one with an end
+local function GetWarnAt(group, warnBefore)
+    return group.expires - (group.duration and math_min(warnBefore, group.duration / WARN_PART) or warnBefore)
+end
 
 function ns.REMINDER_CHECKS.buff(state, entry, facts)
     local group = ns.GetReminderBuff(state, entry, facts.now)
     if group.status == "absent" then
         return "missing", nil, group.spellID
-    elseif group.status == "present" and group.expires then
-        local warnAt = group.expires - facts.warnBefore
-        if facts.now >= warnAt then
+    elseif group.status == "present" then
+        local warnAt = group.expires and GetWarnAt(group, facts.warnBefore)
+        if warnAt and facts.now >= warnAt then
             return "expiring", group.expires, group.spellID
+        elseif ns.AreChargesLow(entry, group.count, facts.options) then
+            return "expiring", warnAt, group.spellID, "charges", { count = group.count }
         end
         return nil, warnAt
     end
@@ -419,8 +517,8 @@ local function ShowsFrom(entry, facts)
     return facts.combatStartedAt and facts.combatStartedAt + facts.options[entry.combatDelay]
 end
 
--- The lines the reminders ask for now, from the top: { id, entry, kind, text, spellID, count } each. Second return: when
--- that changes by time alone, nil for never
+-- The lines the reminders ask for now, from the top: { id, entry, kind, text, spellID } each, with what else their check
+-- told (count, hand, icon, name, buff). Second return: when that changes by time alone, nil for never
 function ns.ListReminderLines(state, facts)
     local now = facts.now
     local asked, isAsked, changesAt = {}, {}, nil
@@ -430,11 +528,11 @@ function ns.ListReminderLines(state, facts)
         end
     end
     for _, entry in ipairs(state.entries) do
-        local kind, at, spellID, more = nil, nil, nil, nil
+        local kind, at, spellID, more, about = nil, nil, nil, nil, nil
         local isUsed = state.learned[entry] and IsUsed(entry, facts.options)
         local from = isUsed and ShowsFrom(entry, facts) or nil
         if from and from <= now then
-            kind, at, spellID, more = ns.REMINDER_CHECKS[entry.check](state, entry, facts)
+            kind, at, spellID, more, about = ns.REMINDER_CHECKS[entry.check](state, entry, facts)
             kind = kind and entry.texts[kind] and kind or nil
         else
             at = from
@@ -448,13 +546,15 @@ function ns.ListReminderLines(state, facts)
             if now >= showsAt then
                 local text, wanted = entry.texts[kind], GetWantedSpell(state, entry)
                 if more then
-                    text, spellID = entry.moreTexts[more].text, entry.moreTexts[more].spellID
+                    text, spellID = entry.moreTexts[more].text, entry.moreTexts[more].spellID or spellID
                 elseif kind == "missing" and wanted then
                     text, spellID = entry.choice.missing, wanted
                 end
                 isAsked[entry.key] = true
-                asked[#asked + 1] = { id = entry.key, entry = entry, kind = kind, text = text,
-                    spellID = spellID or entry.icon or state.learned[entry], count = facts.ammo }
+                local line = about or {}
+                line.id, line.entry, line.kind, line.text = entry.key, entry, kind, text
+                line.spellID = spellID or entry.icon or state.learned[entry]
+                asked[#asked + 1] = line
             else
                 ChangesAt(showsAt)
             end
@@ -496,8 +596,13 @@ end
 
 -- What a line says; GetName(spellID): a spell's name in the client's language, nil when it does not tell
 function ns.DescribeReminder(line, GetName)
-    local text = line.text:gsub("{buff}", function()
-        return GetName(line.spellID) or line.name or line.entry.name
+    local text = line.text
+    if line.count == 1 then
+        text = text:gsub("{count} charges", "1 charge")
+    end
+    text = text:gsub("{buff}", function()
+        return line.buff or GetName(line.spellID) or line.name or line.entry.name
     end)
+    text = text:gsub("{hand}", line.hand or "")
     return (text:gsub("{count}", tostring(line.count)))
 end

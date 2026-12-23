@@ -761,7 +761,8 @@ local function BuildReminders(tab)
     BuildConditions(card, REMINDERS)
     NumberRow(card, {
         name = "RemindersWarnBefore", path = "reminders.warnBefore", why = WhyRemindersOff,
-        tip = "How long before its end a buff gets a line: 10 to 600 seconds."
+        tip = "How long before its end a buff gets a line: 10 to 600 seconds. For a short buff never earlier than a tenth of "
+            .. "its length: 18 seconds for one of 3 minutes."
     })
     Check(card, {
         name = "RemindersShowIcon", path = "reminders.showIcon", why = WhyRemindersOff,

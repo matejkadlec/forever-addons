@@ -400,7 +400,11 @@ local function ReadAuraData(aura)
     if IsSecret(isOwn) or type(isOwn) ~= "boolean" then
         isOwn = nil
     end
-    return spellID, expires, duration, isOwn
+    local count = aura.applications
+    if IsSecret(count) or type(count) ~= "number" then
+        count = nil
+    end
+    return spellID, expires, duration, isOwn, count
 end
 ns.ReadAuraData = ReadAuraData
 

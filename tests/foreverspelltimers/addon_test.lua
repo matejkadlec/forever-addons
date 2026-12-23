@@ -119,7 +119,7 @@ local function Load(class, saved, prepare)
                             return { spellId = SECRET, expirationTime = SECRET, duration = SECRET, hidden = env.hiddenTable }
                         end
                         return { spellId = buff[2], expirationTime = buff[3], duration = buff[4],
-                            isFromPlayerOrPlayerPet = buff[5] ~= false }
+                            isFromPlayerOrPlayerPet = buff[5] ~= false, applications = buff[6] or 0 }
                     end
                 end
             end
@@ -223,6 +223,22 @@ local function Load(class, saved, prepare)
             end
         }
         env.GetInventoryItemID = function(_, slot) return slot == 16 and env.weapon and 1 or nil end
+        -- env.itemClass: the main hand's class and subclass (a mace); env.offHand: true, false or SECRET; env.enchants:
+        -- [0] main hand, [1] off hand, { enchantType, enchantID, seconds left, charges } each; env.enchantReads counts
+        env.C_Item = {
+            GetItemInfoInstant = function() return 1, nil, nil, nil, nil, unpack(env.itemClass or { 2, 5 }) end,
+            GetWeaponEnchantInfo = function(slot)
+                env.enchantReads = (env.enchantReads or 0) + 1
+                local list = {}
+                for index, info in ipairs(env.enchants and env.enchants[slot] or {}) do
+                    list[index] = { hasEnchant = info[1] ~= nil, enchantType = info[1] or 0, enchantID = info[2] or 0,
+                        timeLeft = info[3] == SECRET and SECRET or (info[3] or 0) * 1000, charges = info[4] or 0,
+                        enchantIconID = info[2] == SECRET and SECRET or (info[2] or 0) + 1000 }
+                end
+                return list
+            end
+        }
+        env.C_PaperDollInfo = { OffhandHasWeapon = function() return env.offHand or false end }
         env.C_TooltipInfo = { GetInventoryItem = function()
             return { lines = { { leftText = "Hammer" }, { leftText = "Two-Hand", rightText = "Mace" },
                 { leftText = "100 - 150 Damage", rightText = env.weapon } } }
@@ -245,8 +261,9 @@ local function Load(class, saved, prepare)
             return frame
         end
     end)
-    -- env.extraSpell: one more entry of Spells.lua
+    -- env.extraSpell: one more entry of Spells.lua, env.extraReminder: of Reminders.lua
     ns.SPELLS[#ns.SPELLS + 1] = env.extraSpell
+    ns.REMINDERS[#ns.REMINDERS + 1] = env.extraReminder
     env.FireEvent("ADDON_LOADED", "ForeverSpellTimers")
     env.FireEvent("PLAYER_LOGIN")
     env.FireEvent("PLAYER_ENTERING_WORLD", env.isLogin == true)
@@ -2532,6 +2549,7 @@ H.test("/fst test shows a sample line of each kind for a while; /fst debug remin
     env.printed = {}
     env.SlashCmdList.FST("debug reminders")
     H.eq(env.printed[1]:find("There are no reminders for a Mage yet, only for: Paladin, Hunter.", 1, true) ~= nil, true, "a Mage")
+    H.eq(env.printed[2]:find("Main hand:", 1, true) ~= nil, true, "whose weapons are printed too")
 end)
 
 H.test("the Reminders cards: what greys a row and why, the class's list, Reset to default (FRV-857)", function()
@@ -3320,6 +3338,224 @@ H.test("the reminders make no garbage while nothing changes (FRV-857, FRV-945)",
     local bytes = (collectgarbage("count") - before) * 1024 / 1000
     collectgarbage("restart")
     H.eq(bytes < 1, true, bytes .. " bytes a frame")
+end)
+
+--------------------------------------------------------------------------------
+-- What is on the weapons (FRV-983), charges (FRV-984): with reminders of these tests alone
+--------------------------------------------------------------------------------
+
+local TEMPORARY, INSTANT_POISON, DEADLY_POISON = 2, 625, 7
+NAMES[8679], NAMES[2823] = "Instant Poison", "Deadly Poison"
+local LOW = { key = "testLow", kind = "number", name = "Warn under this many charges", note = "", default = 20, min = 1, max = 100 }
+
+-- A Warrior with two weapons, for whom the poisons count; the lines show also out of a fight
+local function LoadPoison(prepare, hands)
+    local ns, env = LoadReminders({ reminders = { conditions = { always = true } } }, function(env)
+        env.weapon, env.offHand = "Speed 2.60", true
+        env.extraReminder = { key = "testPoison", class = "WARRIOR", name = "Weapon poison", note = "", check = "weapon",
+            reads = { "weapon" }, weapon = { families = { "instantPoison", "deadlyPoison" }, hands = hands }, icon = 8679,
+            charges = { option = "testLow" }, options = { LOW },
+            texts = { missing = "No poison on your {hand}", expiring = "Refresh {buff} on your {hand}" },
+            moreTexts = { charges = { text = "{buff}: {count} charges left on your {hand}" } }, enabled = true }
+        if prepare then prepare(env) end
+    end, "WARRIOR")
+    return ns, env
+end
+
+-- What is on the two weapons changes, and the client says so with an event
+local function Coat(env, main, off, event)
+    env.enchants = { [0] = main, [1] = off }
+    env.FireEvent(event or "WEAPON_ENCHANT_CHANGED", "player")
+    return Lines(env)
+end
+
+H.test("the weapons: read at login and by each of the client's events, their time runs without one (FRV-983)", function()
+    local _, env = LoadPoison()
+    H.same(Lines(env), { "No poison on your weapons" }, "nothing on them, at login")
+    local GOOD = { { TEMPORARY, INSTANT_POISON, 1800, 250 } }
+    H.same(Coat(env, GOOD), { "No poison on your off hand" }, "WEAPON_ENCHANT_CHANGED")
+    H.same(Coat(env, GOOD, GOOD, "WEAPON_SLOT_CHANGED"), {}, "WEAPON_SLOT_CHANGED")
+    H.same(Coat(env, nil, GOOD, "PLAYER_EQUIPMENT_CHANGED"), { "No poison on your main hand" }, "PLAYER_EQUIPMENT_CHANGED")
+    H.same(Coat(env, GOOD, GOOD, "UNIT_INVENTORY_CHANGED"), {}, "UNIT_INVENTORY_CHANGED")
+    H.same(Coat(env, nil, nil, "PLAYER_ENTERING_WORLD"), { "No poison on your weapons" }, "a loading screen")
+    H.eq(select(2, LinesNow(env))[1].styled.icon.texture, "icon8679", "the poison's icon")
+
+    H.same(Coat(env, GOOD, { { 1, 1900 }, { TEMPORARY, DEADLY_POISON, 100, 90 } }), {}, "beside a permanent enchant")
+    env.clock = env.clock + 39.9
+    Tick(env)
+    H.same(LinesNow(env), {}, "60.1 s left")
+    env.clock = env.clock + 0.1
+    Tick(env)
+    local texts, frames = LinesNow(env)
+    H.same(texts, { "Refresh Deadly Poison on your off hand" }, "60 s, by the time alone")
+    H.eq(frames[1].styled.icon.texture, 1000 + DEADLY_POISON, "with the picture of what is on it")
+    env.clock = env.clock + 60
+    Tick(env)
+    H.same(LinesNow(env), { "No poison on your off hand" }, "its end")
+    H.eq(frames[1].styled.icon.texture, "icon8679", "and the icon of the first family again")
+end)
+
+H.test("the weapons: a fishing pole, a shield, empty hands and hidden answers give no line (FRV-983)", function()
+    local ns, env = LoadPoison()
+    local function Hold(itemClass, offHand)
+        env.itemClass, env.offHand = itemClass, offHand
+        return Coat(env, nil, nil, "PLAYER_EQUIPMENT_CHANGED")
+    end
+    H.same(Hold({ 2, 20 }, false), {}, "a fishing pole")
+    H.same(Hold({ 2, 7 }, false), { "No poison on your main hand" }, "a sword and a shield")
+    H.same(Hold({ 4, 6 }, true), { "No poison on your off hand" }, "no weapon in the main hand")
+    H.same(Hold({ SECRET, SECRET }, SECRET), {}, "hidden what they are")
+    local askItem = env.GetInventoryItemID
+    env.GetInventoryItemID = function() return SECRET end
+    H.same(Hold({ 2, 7 }, false), {}, "a hidden item")
+    env.GetInventoryItemID = askItem
+    env.weapon = nil
+    H.same(Hold(nil, false), {}, "empty hands")
+    env.weapon = "Speed 2.60"
+    H.same(Hold({ 2, 7 }, false), { "No poison on your main hand" }, "armed again")
+    for index, hidden in ipairs({ { SECRET, 625, 900 }, { TEMPORARY, SECRET, 900 }, { TEMPORARY, 40, SECRET },
+        { TEMPORARY, 40, 900, SECRET } }) do
+        H.same(Coat(env, { hidden }), {}, "hidden field " .. index)
+    end
+    env.C_Item.GetWeaponEnchantInfo = function() return SECRET end
+    H.same(Coat(env), {}, "a hidden list")
+    env.C_Item.GetWeaponEnchantInfo = function() error("no access") end
+    H.same(Coat(env), {}, "a refused one")
+    ns.SetOption("reminders.show.testPoison", false)
+    H.same(Lines(env), {}, "off")
+end)
+
+H.test("the weapons: in a fight their charges are read again once a second, only while there are any (FRV-983)", function()
+    local ns, env = LoadPoison(nil, { "main" })
+    local poison = { TEMPORARY, INSTANT_POISON, 1800, 21 }
+    H.same(Coat(env, { poison }), {}, "21 charges")
+    Fight(env, true)
+    env.FlushTimers()
+    poison[4] = 19
+    Pass(env, 0.75)
+    H.same(LinesNow(env), {}, "no event tells of a used one")
+    Pass(env, 0.5)
+    H.same(LinesNow(env), { "Instant Poison: 19 charges left on your main hand" }, "within a second")
+    local reads = env.enchantReads
+    for _ = 1, 20 do ns.UpdateReminders() end
+    H.eq(env.enchantReads, reads, "however often the lines are looked at")
+    Pass(env, 10)
+    H.eq(env.enchantReads - reads, 20, "10 s: ten looks at two hands")
+    poison[4] = 0
+    Pass(env, 1)
+    reads = env.enchantReads
+    Pass(env, 5)
+    H.eq(env.enchantReads, reads, "a coating without charges is not asked for again")
+    poison[4] = 100
+    H.same(Coat(env, { poison }), {}, "coated again")
+    Fight(env, false)
+    env.FlushTimers()
+    reads = env.enchantReads
+    Pass(env, 5)
+    H.eq(env.enchantReads, reads, "nor out of a fight")
+end)
+
+H.test("the weapons are read for a reminder that asks for them only; /fst debug reminders prints them for every class (FRV-983)", function()
+    local _, env = HunterOut(function(env) env.weapon, env.ammo = "Speed 2.60", 640 end)
+    Coat(env, { { TEMPORARY, INSTANT_POISON, 1800, 250 } })
+    Coat(env, nil, nil, "PLAYER_EQUIPMENT_CHANGED")
+    H.eq(env.enchantReads, nil, "a Hunter with every reminder on")
+
+    env.enchants = { [0] = { { TEMPORARY, INSTANT_POISON, 1200, 180 }, { 1, 1900 } }, [1] = { { TEMPORARY, 40, SECRET } } }
+    local text = DebugReminders(env)
+    for _, part in ipairs({ "Main hand: a weapon to coat, 2 625 (Instant Poison), 1200 of 1800 s, 180 of 250 charges, picture 1625; "
+        .. "1 1900, 0 s, 0 charges, picture 2900", "Off hand: no weapon to coat, 2 40, secret s, 0 charges, picture 1040" }) do
+        H.eq(text:find(part, 1, true) ~= nil, true, part .. " in " .. text)
+    end
+    H.eq(text:find("Last event about your weapons", 1, true), nil, "nobody listens")
+    env.C_Item.GetWeaponEnchantInfo, env.offHand = function() return SECRET end, SECRET
+    text = DebugReminders(env)
+    H.eq(text:find("Off hand: hidden whether it is a weapon, what is on it is hidden", 1, true) ~= nil, true, "hidden in " .. text)
+
+    local ns
+    ns, env = LoadPoison(function(env)
+        env.Enum = { ItemEnchantType = { None = 0, Permanent = 1, Temporary = 2, Imbue = 3 } }
+    end)
+    H.eq(DebugReminders(env):find("Last event about your weapons: none yet", 1, true) ~= nil, true, "no event so far")
+    Coat(env, { { TEMPORARY, INSTANT_POISON, 1200, 180 } })
+    env.clock = env.clock + 2
+    text = DebugReminders(env)
+    for _, part in ipairs({ "Main hand: a weapon to coat, Temporary 625 (Instant Poison)", "Off hand: a weapon to coat, nothing on it",
+        "Last event about your weapons: WEAPON_ENCHANT_CHANGED, 2.0 s ago", "Weapon poison: asks for its line (missing)" }) do
+        H.eq(text:find(part, 1, true) ~= nil, true, part .. " in " .. text)
+    end
+    ns.SetOption("reminders.show.testPoison", false)
+    text = DebugReminders(env)
+    H.eq(text:find("No reminder is on.\n.*Main hand: a weapon to coat") ~= nil, true, "also with none on: " .. text)
+end)
+
+local SHIELD = 324
+NAMES[SHIELD] = "Lightning Shield"
+
+-- A Warrior with a buff that has charges, 3 when fresh; hits: how those he takes count
+local function LoadShield(hits)
+    return LoadReminders({ reminders = { conditions = { always = true } } }, function(env)
+        env.known[SHIELD] = true
+        env.extraReminder = { key = "testShield", class = "WARRIOR", name = "Shield", note = "", check = "buff", own = true,
+            spells = { { ids = { SHIELD }, duration = 600 } }, charges = { option = "testLow", full = 3, hits = hits },
+            options = { { key = "testLow", kind = "number", name = "Low", note = "", default = 3, min = 1, max = 9 },
+                { key = "testHits", kind = "boolean", name = "Count hits", note = "", default = true } },
+            texts = { missing = "No shield", expiring = "Refresh your {buff}" },
+            moreTexts = { charges = { text = "{buff}: {count} charges left" } }, enabled = true }
+    end, "WARRIOR")
+end
+
+H.test("a buff's charges: read from the buff, in a fight counted down by the hits he takes, a cast fills them (FRV-984)", function()
+    local ns, env = LoadShield({ isPhysical = true, option = "testHits" })
+    H.same(Lines(env), { "No shield" }, "none")
+    SetBuffs(env, { 1, SHIELD, env.clock + 600, 600, true, 3 })
+    H.same(LinesNow(env), {}, "3 charges")
+    SetBuffs(env, { 1, SHIELD, env.clock + 600, 600, true, 2 })
+    H.same(LinesNow(env), { "Lightning Shield: 2 charges left" }, "2")
+    local function Hit(action, flagText, school)
+        env.FireEvent("UNIT_COMBAT", "player", action, flagText, SECRET, school)
+        return LinesNow(env)[1] or ""
+    end
+    H.eq(Hit("WOUND", "", 1), "Lightning Shield: 2 charges left", "a buff that can be read is not counted")
+    Fight(env, true)
+    env.FlushTimers()
+    H.same({ Hit("WOUND", "ABSORB", 1), Hit("DODGE", "", 1), Hit("WOUND", "", 4), Hit("WOUND", "", SECRET), Hit(SECRET, "", 1),
+        Hit("WOUND", SECRET, 1) }, { "Lightning Shield: 2 charges left", "Lightning Shield: 2 charges left",
+        "Lightning Shield: 2 charges left", "Lightning Shield: 2 charges left", "Lightning Shield: 2 charges left",
+        "Lightning Shield: 2 charges left" }, "absorbed, dodged, magic, hidden")
+    H.eq(Hit("WOUND", "CRITICAL", 1), "Lightning Shield: 1 charge left", "a hit")
+    local text = DebugReminders(env)
+    H.eq(text:find("charges 1 (counted down by hits)", 1, true) ~= nil, true, text)
+    H.eq(Hit("WOUND", "", 1), "No shield", "the last one")
+    text = DebugReminders(env)
+    H.eq(text:find("Shield: absent, used up by hits 0 s ago", 1, true) ~= nil, true, text)
+    Cast(env, SHIELD)
+    H.same(Lines(env), {}, "cast again")
+    text = DebugReminders(env)
+    H.eq(text:find("charges 3 (a full set from your cast)", 1, true) ~= nil, true, text)
+    ns.SetOption("reminders.options.testHits", false)
+    H.same({ Hit("WOUND", "", 1), Hit("WOUND", "", 1) }, { "", "" }, "his option off")
+    ns.SetOption("reminders.options.testHits", true)
+    H.eq(Hit("WOUND", "", 1), "Lightning Shield: 2 charges left", "and on again, in the fight")
+    Fight(env, false)
+    SetBuffs(env, { 1, SHIELD, env.clock + 590, 600, true, 1 })
+    H.same(LinesNow(env), { "Lightning Shield: 1 charge left" }, "after the fight it is read")
+    text = DebugReminders(env)
+    H.eq(text:find("charges 1 (read from the buff)", 1, true) ~= nil, true, text)
+    SetBuffs(env, { 2, SHIELD, env.clock + 600, 600, true })
+    text = DebugReminders(env)
+    H.eq(text:find("ends in 600 s, charges unknown", 1, true) ~= nil, true, text)
+end)
+
+H.test("a short buff's line comes when a tenth of it is left, by the time alone (FRV-984)", function()
+    local _, env = LoadShield()
+    SetBuffs(env, { 1, SHIELD, env.clock + 180, 180, true, 3 })
+    env.clock = env.clock + 161.9
+    Tick(env)
+    H.same(LinesNow(env), {}, "18.1 s left of 3 minutes")
+    env.clock = env.clock + 0.1
+    Tick(env)
+    H.same(LinesNow(env), { "Refresh your Lightning Shield" }, "18 s")
 end)
 
 --------------------------------------------------------------------------------

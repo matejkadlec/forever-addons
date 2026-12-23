@@ -1,9 +1,9 @@
 local _, ns = ...
 
 -- What the reminders read from the client besides the player's buffs, each only while a reminder that is on asks for it
--- (its reads in Reminders.lua): the shots and the signs of melee (FRV-864), the tracking, the pet and the ammo (FRV-865).
--- What it means is decided in ReminderChecks.lua. Every answer is checked for a secret value before it is used; a hidden or
--- missing one is nil there.
+-- (its reads in Reminders.lua): the shots and the signs of melee (FRV-864), the tracking, the pet and the ammo (FRV-865),
+-- what is on the weapons (FRV-983). What it means is decided in ReminderChecks.lua. Every answer is checked for a secret
+-- value before it is used; a hidden or missing one is nil there.
 
 local CreateFrame = CreateFrame
 local GetTime = GetTime
@@ -23,6 +23,18 @@ local MAIN_HAND_SWING, RANGED_SWING = SWING_TYPES.MainHand or 0, SWING_TYPES.Ran
 -- How often the range of Wing Clip is asked for: the client tells no event for it
 local RANGE_SECONDS = 0.25
 local AMMO_SLOT = INVSLOT_AMMO or 0
+-- How often the weapons are read in a fight while a coating on them has charges: whether each used one brings an event is
+-- not known
+local CHARGES_SECONDS = 1
+local WEAPON_SLOTS = Enum and Enum.WeaponSlot or {}
+local HANDS = {
+    { key = "main", name = "Main hand", slot = WEAPON_SLOTS.MainHand or 0 },
+    { key = "off", name = "Off hand", slot = WEAPON_SLOTS.OffHand or 1 }
+}
+local ENCHANT_TYPES = Enum and Enum.ItemEnchantType or {}
+local IMBUE = ENCHANT_TYPES.Imbue or 3
+local WEAPON_CLASS = Enum and Enum.ItemClass and Enum.ItemClass.Weapon or 2
+local FISHING_POLE = Enum and Enum.ItemWeaponSubclass and Enum.ItemWeaponSubclass.Fishingpole or 20
 local PET_ACTIONS = NUM_PET_ACTION_SLOTS or 10
 
 -- The events each read listens to, those of a unit with the unit
@@ -31,13 +43,18 @@ local EVENTS = {
     tracking = { "MINIMAP_UPDATE_TRACKING" },
     -- the pet's health is never read: a change of it only says when to ask again whether the pet is dead
     pet = { "PET_BAR_UPDATE", "PET_UI_UPDATE", "UNIT_HAPPINESS", UNIT_PET = "player", UNIT_FLAGS = "pet", UNIT_HEALTH = "pet" },
-    ammo = { "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", UNIT_INVENTORY_CHANGED = "player" }
+    ammo = { "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", UNIT_INVENTORY_CHANGED = "player" },
+    -- the last one: the client hides or shows from now on
+    weapon = { "WEAPON_ENCHANT_CHANGED", "WEAPON_SLOT_CHANGED", "PLAYER_EQUIPMENT_CHANGED", UNIT_INVENTORY_CHANGED = "player",
+        "ADDON_RESTRICTION_STATE_CHANGED" }
 }
--- [event] = the read that listens to it
-local READ_OF = {}
+-- [event] = the reads that listen to it
+local READS_OF = {}
 for what, events in pairs(EVENTS) do
     for key, value in pairs(events) do
-        READ_OF[type(key) == "string" and key or value] = what
+        local event = type(key) == "string" and key or value
+        READS_OF[event] = READS_OF[event] or {}
+        READS_OF[event][#READS_OF[event] + 1] = what
     end
 end
 
@@ -56,6 +73,8 @@ local lastShot, lastMelee = nil, nil -- what told of the newest one, for /fst de
 local rangeSpell = nil        -- the melee spell the character knows, nil without one
 local tracking, ammo = nil, nil
 local pet = nil               -- ns.NewPetState, created with what this character remembers
+local weapons, weaponsAt = nil, 0 -- what is on the weapons, for the check "weapon", and when that was read last
+local weaponEvent, weaponEventAt = nil, nil -- the last event about them, for /fst debug reminders
 
 -- A yes or no of the client, nil for a hidden one
 local function Plain(value)
@@ -277,6 +296,98 @@ local function ReadAmmo()
 end
 
 --------------------------------------------------------------------------------
+-- The weapons
+--------------------------------------------------------------------------------
+
+-- A table whose fields can be read
+local function IsPlainTable(value)
+    return not IsSecret(value) and type(value) == "table" and not (issecrettable and issecrettable(value))
+end
+
+-- What the client lists on a weapon: WeaponEnchantInfo tables, whose values can still be secret; nil when it does not tell
+local function AskEnchants(slot)
+    local ok, list = pcall(C_Item.GetWeaponEnchantInfo, slot)
+    if not ok or not IsPlainTable(list) then
+        return nil
+    end
+    for _, info in pairs(list) do
+        if not IsPlainTable(info) then
+            return nil
+        end
+    end
+    return list
+end
+
+-- The same in the form the check "weapon" takes; nil when anything of it is hidden, for a hidden enchant may be the coating
+local function ReadEnchants(slot, now)
+    local list = AskEnchants(slot)
+    if not list then
+        return nil
+    end
+    local enchants = {}
+    for _, info in pairs(list) do
+        local hasEnchant = Plain(info.hasEnchant)
+        if hasEnchant then
+            local id, timeLeft, charges = PlainNumber(info.enchantID), PlainNumber(info.timeLeft), PlainNumber(info.charges)
+            local icon = PlainNumber(info.enchantIconID)
+            if not (id and timeLeft and charges and icon) or IsSecret(info.enchantType) then
+                return nil
+            end
+            enchants[#enchants + 1] = { id = id, isImbue = info.enchantType == IMBUE,
+                expires = timeLeft > 0 and now + timeLeft / 1000 or nil, charges = charges > 0 and charges or nil,
+                icon = icon > 0 and icon or nil }
+        elseif hasEnchant == nil then
+            return nil
+        end
+    end
+    return enchants
+end
+
+-- Whether a hand holds a weapon to coat, nil when the client does not tell: a fishing pole, a shield or a book is none
+local COUNTS = {
+    main = function()
+        local itemID = GetInventoryItemID("player", INVSLOT_MAINHAND or 16)
+        if IsSecret(itemID) then
+            return nil
+        elseif itemID == nil then
+            return false
+        end
+        local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(itemID)
+        classID, subClassID = PlainNumber(classID), PlainNumber(subClassID)
+        if not (classID and subClassID) then
+            return nil
+        end
+        return classID == WEAPON_CLASS and subClassID ~= FISHING_POLE
+    end,
+    off = function()
+        if not (C_PaperDollInfo and C_PaperDollInfo.OffhandHasWeapon) then
+            return nil
+        end
+        return Plain(C_PaperDollInfo.OffhandHasWeapon())
+    end
+}
+
+local function ReadWeapons()
+    weaponsAt = GetTime()
+    weapons = {}
+    for _, hand in ipairs(HANDS) do
+        weapons[hand.key] = { counts = COUNTS[hand.key](), enchants = ReadEnchants(hand.slot, weaponsAt) }
+    end
+end
+
+-- True if something on the weapons has charges
+local function HasCharges()
+    for _, hand in pairs(weapons or {}) do
+        for _, enchant in ipairs(hand.enchants or {}) do
+            if enchant.charges then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+--------------------------------------------------------------------------------
 -- When to read
 --------------------------------------------------------------------------------
 
@@ -303,6 +414,10 @@ local READS = {
         local before = ammo
         ammo = ReadAmmo()
         return ammo ~= before
+    end,
+    weapon = function()
+        ReadWeapons()
+        return true
     end
 }
 
@@ -348,8 +463,15 @@ frame:SetScript("OnEvent", function(_, event, ...)
         if Plain(UnitIsDead("pet")) ~= (pet.status == "dead") then
             Queue("pet")
         end
-    elseif READ_OF[event] then
-        Queue(READ_OF[event])
+    elseif READS_OF[event] then
+        for _, what in ipairs(READS_OF[event]) do
+            if wanted[what] then
+                Queue(what)
+                if what == "weapon" then
+                    weaponEvent, weaponEventAt = event, GetTime()
+                end
+            end
+        end
     else
         -- a loading screen, or other spells
         QueueAll()
@@ -372,6 +494,7 @@ function ns.WatchReads(entries)
         pet.status = "unknown"
     end
     tracking, ammo = before.tracking and tracking or nil, before.ammo and ammo or nil
+    weapons = before.weapon and weapons or nil
     frame:UnregisterAllEvents()
     rangeClock:Hide()
     if next(wanted) == nil then
@@ -391,12 +514,21 @@ function ns.WatchReads(entries)
     QueueAll()
 end
 
--- Add what was read to the facts the checks go by (ReminderCore.lua), whose inCombat and hasEnemy are there already
+-- Add what was read to the facts the checks go by (ReminderCore.lua), whose inCombat and hasEnemy are there already.
+-- Returns when to ask again by time alone, nil for never
 function ns.AddReads(facts)
-    facts.signs, facts.tracking, facts.pet, facts.ammo = signs, tracking, pet, ammo
+    local readsAgainAt = nil
+    if wanted.weapon and facts.inCombat and HasCharges() then
+        if facts.now >= weaponsAt + CHARGES_SECONDS then
+            ReadWeapons()
+        end
+        readsAgainAt = weaponsAt + CHARGES_SECONDS
+    end
+    facts.signs, facts.tracking, facts.pet, facts.ammo, facts.weapons = signs, tracking, pet, ammo, weapons
     facts.isBattleground = wanted.tracking and Plain(AskBattleground()) or false
     facts.HasTalent = ns.HasTalent
     rangeClock:SetShown(wanted.signs and rangeSpell ~= nil and facts.inCombat and facts.hasEnemy or false)
+    return readsAgainAt
 end
 
 --------------------------------------------------------------------------------
@@ -436,6 +568,60 @@ end
 local function DescribePassive()
     local isActive, isThere = AskPassive()
     return isThere and "active " .. Say(isActive) or "not on the pet bar"
+end
+
+-- The name of an enum's value: "ContextuallySecret"
+function ns.NameOfValue(enum, value)
+    if not IsSecret(value) then
+        for name, number in pairs(enum or {}) do
+            if number == value then
+                return name
+            end
+        end
+    end
+    return Say(value)
+end
+
+-- One enchant: "Temporary 625 (Instant Poison), 1200 of 1800 s, 180 of 250 charges"
+local function DescribeEnchant(info)
+    local id, timeLeft = PlainNumber(info.enchantID), PlainNumber(info.timeLeft)
+    local family, rank = ns.FindCoatingFamily(id)
+    local full = family and family.charges and family.charges[rank]
+    return string_format("%s %s%s, %s%s s, %s%s charges, picture %s", ns.NameOfValue(ENCHANT_TYPES, info.enchantType),
+        Say(info.enchantID), family and " (" .. (ns.GetSpellName(family.spellID) or family.name) .. ")" or "",
+        timeLeft and string_format("%.0f", timeLeft / 1000) or Say(info.timeLeft), family and " of " .. family.duration or "",
+        Say(info.charges), full and " of " .. full or "", Say(info.enchantIconID))
+end
+
+local function DescribeEnchants(slot)
+    local list = AskEnchants(slot)
+    if not list then
+        return "what is on it is hidden"
+    end
+    local parts = {}
+    for _, info in pairs(list) do
+        if Plain(info.hasEnchant) == false then
+            parts[#parts + 1] = "an empty entry"
+        else
+            parts[#parts + 1] = DescribeEnchant(info)
+        end
+    end
+    return #parts > 0 and table_concat(parts, "; ") or "nothing on it"
+end
+
+-- What the client says about the weapons now, for every class: { label, value } each
+function ns.DescribeWeapons()
+    local list = {}
+    for _, hand in ipairs(HANDS) do
+        local counts = COUNTS[hand.key]()
+        list[#list + 1] = { hand.name .. ":", string_format("%s, %s", counts and "a weapon to coat"
+            or counts == nil and "hidden whether it is a weapon" or "no weapon to coat", DescribeEnchants(hand.slot)) }
+    end
+    if wanted.weapon then
+        list[#list + 1] = { "Last event about your weapons:", weaponEvent
+            and string_format("%s, %.1f s ago", weaponEvent, GetTime() - weaponEventAt) or "none yet" }
+    end
+    return list
 end
 
 -- What the client answers now to each read a reminder asks for: { label, value } each

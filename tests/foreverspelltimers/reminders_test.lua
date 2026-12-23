@@ -3,7 +3,8 @@ local H = require("harness")
 -- ForeverSpellTimers' reminders without the client (FRV-857): the registry, how a buff stands while the client shows it
 -- and in a fight where it does not, the lines that makes and their order, and the saved settings; the spec from the talent
 -- trees, Righteous Fury by it and the Blessing the player wants (FRV-862); the Hunter's Aspects and Trueshot Aura (FRV-863),
--- the hints from his shots and the signs of melee (FRV-864), his tracking, pet and ammo (FRV-865).
+-- the hints from his shots and the signs of melee (FRV-864), his tracking, pet and ammo (FRV-865); what is on the weapons
+-- (FRV-983), a buff's charges and the warning time of a short one (FRV-984), both with reminders of these tests alone.
 
 local MIGHT, WISDOM, GREATER_MIGHT, DEVOTION, RETRIBUTION, COMMAND = 19740, 19742, 25782, 465, 7294, 20375
 local NO_BLESSING, NO_AURA, NO_SEAL = "You don't have an active Blessing", "You don't have an active Aura",
@@ -39,11 +40,11 @@ local function NewState(ns, ...)
     return state
 end
 
--- What a buff list says: { spellID, expires, isOwn } each; complete unless said otherwise
+-- What a buff list says: { spellID, expires, isOwn, duration, count } each; complete unless said otherwise
 local function Buffs(auras, isHidden, readable)
     local list = { auras = {}, isComplete = not isHidden, readable = readable or {} }
     for index, aura in ipairs(auras) do
-        list.auras[index] = { spellID = aura[1], expires = aura[2], isOwn = aura[3] }
+        list.auras[index] = { spellID = aura[1], expires = aura[2], isOwn = aura[3], duration = aura[4], count = aura[5] }
     end
     return list
 end
@@ -95,12 +96,21 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         for kind in pairs(entry.texts) do H.eq(kinds[kind], true, entry.key .. ": a kind of text") end
         AddOptions(entry.options or {})
         for name, more in pairs(entry.moreTexts or {}) do
-            H.eq(type(more.text) == "string" and type(more.spellID), "number", entry.key .. "." .. name)
+            H.eq(type(more.text) == "string" and type(more.spellID or 0), "number", entry.key .. "." .. name)
         end
         H.eq(entry.spells ~= nil or entry.reads ~= nil, true, entry.key .. ": what it goes by")
         H.eq((entry.spells or entry.needs or entry.icon) ~= nil, true, entry.key .. ": an icon")
         for _, what in ipairs(entry.reads or {}) do
-            H.eq(({ signs = true, tracking = true, pet = true, ammo = true })[what], true, entry.key .. ": a read")
+            H.eq(({ signs = true, tracking = true, pet = true, ammo = true, weapon = true })[what], true, entry.key .. ": a read")
+        end
+        if entry.charges then
+            H.eq(type(entry.moreTexts.charges.text), "string", entry.key .. ": its text for few charges")
+            H.eq(type(entry.weapon and 1 or entry.charges.full), "number", entry.key .. ": the charges of a fresh buff")
+        end
+        for _, key in ipairs(entry.weapon and entry.weapon.families or {}) do
+            local isThere = false
+            for _, family in ipairs(ns.COATINGS) do isThere = isThere or family.key == key end
+            H.eq(isThere, true, entry.key .. ": the family " .. key)
         end
         if entry.sign then
             H.eq(type(ns.FIGHT_SIGNS[entry.sign]) == "function" and entry.reads[1], "signs", entry.key .. ": its sign")
@@ -116,9 +126,10 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
     for _, entry in ipairs(ns.REMINDERS) do
         local expected = entry.expected or {}
         local needsOption, switchTo = entry.needsOption or {}, entry.switchTo or {}
+        local charges, wants = entry.charges or {}, entry.weapon and entry.weapon.wants or {}
         for _, key in pairs({ a = entry.choice and entry.choice.option, b = entry.combatDelay, c = expected.option,
             d = expected.groupOption, e = needsOption.option, f = switchTo.option, g = entry.petOption, h = entry.contentOption,
-            i = entry.limitOption }) do
+            i = entry.limitOption, j = charges.option, k = charges.hits and charges.hits.option, l = wants.main, m = wants.off }) do
             H.eq(options[key] ~= nil, true, entry.key .. ": the option " .. key)
         end
         H.eq(entry.yieldsTo == nil or keys[entry.yieldsTo], true, entry.key .. ": the one it yields to")
@@ -141,7 +152,8 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
     H.same(Lines(ns, state, 0), { "No Aspect" }, "missing")
     ns.OnReminderCast(state, 13165, nil, 0)
     H.same(Lines(ns, state, 10), {}, "up")
-    H.same(Lines(ns, state, 50), { "Soon" }, "running out")
+    H.same(Lines(ns, state, 89.9), {}, "a buff of 100 s: up until a tenth of it is left")
+    H.same(Lines(ns, state, 90), { "Soon" }, "running out")
     H.eq(ns.DefaultReminders().show.test, false, "off by default when its entry says so")
 end)
 
@@ -885,4 +897,299 @@ H.test("ammo: none, few, enough, none needed (FRV-865)", function()
         "You are low on ammo (49 left)" }, "the setting")
     local line = ns.ListReminderLines(state, { now = 200, ammo = 3, options = Options(ns) })[1]
     H.same({ line.kind, line.spellID }, { "expiring", 75 }, "yellow, with the icon of Auto Shot")
+end)
+
+--------------------------------------------------------------------------------
+-- The warning time of a short buff, and charges (FRV-984)
+--------------------------------------------------------------------------------
+
+local SHIELD, SHIELD_2 = 324, 325
+
+-- An engine with one reminder that the registry does not have, known by the character
+local function NewTestState(ns, entry, options)
+    entry.class, entry.name, entry.enabled = entry.class or "SHAMAN", entry.name or "Test", true
+    local state = ns.NewReminderState()
+    ns.SetReminders(state, { entry }, options or {})
+    state.learned[entry] = true
+    return state
+end
+
+-- A buff with charges: 10 minutes, 3 of them when fresh; hits: how those the player takes count
+local function Shield(hits)
+    return { key = "test", check = "buff", own = true, spells = { { ids = { SHIELD, SHIELD_2 }, duration = 600 } },
+        charges = { option = "low", full = 3, hits = hits }, texts = { missing = "No shield", expiring = "Refresh your shield" },
+        moreTexts = { charges = { text = "Shield: {count} charges left" } } }
+end
+
+-- The one line of a state, "" without one, with its kind before it; second return: when that changes
+local function Say(ns, state, facts, options)
+    facts.options, facts.warnBefore, facts.now = options or {}, facts.warnBefore or 60, facts.now or 0
+    local lines, changesAt = ns.ListReminderLines(state, facts)
+    H.eq(#lines < 2, true, "one line at most")
+    return lines[1] and lines[1].kind .. ": " .. ns.DescribeReminder(lines[1], function() end) or "", changesAt, lines[1]
+end
+
+H.test("a buff warns at the setting's time, a short one never earlier than a tenth of its length (FRV-984)", function()
+    local ns = Load()
+    local function WarnsAt(duration, warnBefore)
+        local entry = Shield()
+        entry.charges, entry.spells[1].duration = nil, 9999
+        local state = NewTestState(ns, entry)
+        ns.OnReminderBuffs(state, Buffs({ { SHIELD, duration and 10000, true, duration } }), 0)
+        local _, changesAt = Say(ns, state, { warnBefore = warnBefore })
+        return changesAt and 10000 - changesAt
+    end
+    H.same({ WarnsAt(3600), WarnsAt(1800), WarnsAt(600), WarnsAt(180), WarnsAt(20) }, { 60, 60, 60, 18, 2 }, "a minute")
+    H.same({ WarnsAt(3600, 10), WarnsAt(180, 10), WarnsAt(3600, 600), WarnsAt(1800, 600) }, { 10, 10, 360, 180 }, "the setting")
+    H.eq(WarnsAt(nil), nil, "one without an end: never")
+
+    local state = NewTestState(ns, Shield())
+    ns.OnReminderCast(state, SHIELD, nil, 0)
+    H.same({ Say(ns, state, { now = 1, warnBefore = 300 }) }, { "", 540 }, "a cast: the length its entry gives")
+
+    -- the reminders there are: their buffs last half an hour or longer, so nothing changes with the default
+    for _, entry in ipairs(ns.REMINDERS) do
+        for _, spell in ipairs(entry.spells or {}) do
+            H.eq(not entry.texts.expiring or (spell.duration or 600) >= 600, true, entry.key .. ": as before")
+        end
+    end
+end)
+
+H.test("few charges: a line under the option's number, the time's text first, the last one in the singular (FRV-984)", function()
+    local ns = Load()
+    local state = NewTestState(ns, Shield())
+    local function With(count, low, now)
+        ns.OnReminderBuffs(state, Buffs({ { SHIELD, 600, true, 600, count } }), 100)
+        return (Say(ns, state, { now = now or 100 }, { low = low }))
+    end
+    H.same({ With(9, 8), With(8, 8), With(7, 8), With(2, 8), With(1, 8) }, { "", "", "expiring: Shield: 7 charges left",
+        "expiring: Shield: 2 charges left", "expiring: Shield: 1 charge left" }, "above, at and under the number")
+    H.eq(With(1, 1), "", "a number of 1 never warns")
+    H.eq(With(2, 8, 540), "expiring: Refresh your shield", "its time is nearly over as well")
+    H.eq(select(2, Say(ns, state, { now = 100 }, { low = 8 })), 540, "few charges: the time still brings the other text")
+    H.eq(select(2, Say(ns, state, { now = 540 }, { low = 8 })), 600, "until its end")
+
+    state = NewTestState(ns, Shield())
+    ns.OnReminderBuffs(state, Buffs({ { SHIELD, 600, true, 600 } }), 100)
+    H.eq(Say(ns, state, { now = 100 }, { low = 8 }), "", "never told how many: only the time counts")
+    H.eq(Say(ns, state, { now = 540 }, { low = 8 }), "expiring: Refresh your shield", "which still does")
+end)
+
+H.test("where the charges are known from: the buff, a cast's full set, the last fresh buff (FRV-984)", function()
+    local ns = Load()
+    local state = NewTestState(ns, Shield())
+    local group = state.groups[state.entries[1]]
+    local function Known() return { group.count or "unknown", group.countSource or "" } end
+    ns.OnReminderCast(state, SHIELD, nil, 0)
+    H.same(Known(), { 3, "cast" }, "a cast before any look: the entry's number")
+    ns.OnReminderBuffs(state, Buffs({ { SHIELD, 600.5, true, 600, nil } }), 1)
+    H.same(Known(), { 3, "cast" }, "the same buff without a number: what was known stays")
+    ns.OnReminderBuffs(state, Buffs({ { SHIELD, 900, true, 600, nil } }), 300)
+    H.same(Known(), { "unknown", "" }, "another one: not known")
+    ns.OnReminderBuffs(state, Buffs({ { SHIELD, 900, true, 600, 2 } }), 310)
+    H.same(Known(), { 2, "read" }, "read; not a fresh one")
+    ns.OnReminderCast(state, SHIELD, nil, 320)
+    H.same(Known(), { 3, "cast" }, "so a cast still brings the entry's number")
+    ns.OnReminderBuffs(state, Buffs({ { SHIELD, 920, true, 600, 5 } }), 321)
+    H.same(Known(), { 5, "read" }, "a fresh one: a talent gives more")
+    ns.OnReminderBuffs(state, Buffs({ { SHIELD, 920, true, 600, 4 } }), 321.5)
+    H.same(Known(), { 4, "read" }, "hit right after the cast: fewer now, but not a full set")
+    ns.OnReminderBuffs(state, Buffs({}, true), 322)
+    H.same(Known(), { 4, "read" }, "hidden: as before")
+    ns.OnReminderCast(state, SHIELD_2, nil, 330)
+    H.same(Known(), { 5, "cast" }, "from now on every rank brings as many")
+    ns.SetReminders(state, state.entries, {})
+    ns.OnReminderCast(state, SHIELD, nil, 340)
+    H.same(Known(), { 5, "cast" }, "also after the settings changed")
+    ns.OnReminderDeath(state, 350)
+    H.same(Known(), { "unknown", "" }, "death")
+    ns.OnReminderCast(state, SHIELD, nil, 360)
+    ns.GetReminderBuff(state, state.entries[1], 960)
+    H.same(Known(), { "unknown", "" }, "its end")
+end)
+
+H.test("hits in a fight use the charges up: the recovery, the school, the option, none left, a cast (FRV-984)", function()
+    local ns = Load()
+    local options, isShown = { low = 3, counts = true }, false
+    local function Hits(hits, times)
+        local state = NewTestState(ns, Shield(hits), options)
+        ns.OnReminderCast(state, SHIELD, nil, 0)
+        for _, hit in ipairs(times) do
+            ns.OnReminderHit(state, options, hit[2] ~= "magic", function() return isShown end, hit[1])
+        end
+        return state.groups[state.entries[1]].count or "none", (Say(ns, state, { now = 100 }, options)), state
+    end
+    H.eq((Hits(nil, { { 1 }, { 2 } })), 3, "an entry that does not ask for it")
+    local count, line = Hits({}, { { 1 }, { 1 } })
+    H.same({ count, line }, { 1, "expiring: Shield: 1 charge left" }, "without a recovery every hit counts")
+    count, line = Hits({}, { { 1 }, { 2, "magic" }, { 3 } })
+    H.same({ count, line }, { "none", "missing: No shield" }, "the last one")
+    count = Hits({ recovery = 3 }, { { 1 }, { 2 }, { 3.9 }, { 4 } })
+    H.eq(count, 1, "a recovery of 3 s: two of four")
+    count = Hits({ isPhysical = true }, { { 1, "magic" }, { 2 } })
+    H.eq(count, 2, "only physical ones")
+    H.eq((Hits({ option = "counts" }, { { 1 } })), 2, "an option that is on")
+    options.counts = false
+    H.eq((Hits({ option = "counts" }, { { 1 } })), 3, "and off")
+    isShown = true
+    H.eq((Hits({}, { { 1 } })), 3, "a buff the client shows is read, not counted")
+    isShown = false
+
+    local state = select(3, Hits({}, { { 1 }, { 2 }, { 3 }, { 4 } }))
+    local group = state.groups[state.entries[1]]
+    H.same({ group.status, group.source, group.at }, { "absent", "hits", 3 }, "a hit without a shield changes nothing")
+    ns.OnReminderCast(state, SHIELD, nil, 5)
+    H.same({ Say(ns, state, { now = 5 }, options), group.count }, { "", 3 }, "a new cast: full again")
+
+    ns.OnReminderBuffs(state, Buffs({ { SHIELD, 900, true, 600 } }), 310)
+    H.eq(ns.OnReminderHit(state, options, true, function() return false end, 311), false, "not known how many: nothing to count")
+    H.eq(group.status, "present", "and it is not gone")
+
+    H.same({ ns.IsHitTaken("WOUND", ""), ns.IsHitTaken("WOUND", "CRITICAL"), ns.IsHitTaken("WOUND", "ABSORB"),
+        ns.IsHitTaken("WOUND", "BLOCK"), ns.IsHitTaken("MISS", ""), ns.IsHitTaken("HEAL", "") },
+        { true, true, false, false, false, false }, "what is a hit")
+end)
+
+--------------------------------------------------------------------------------
+-- What is on the weapons (FRV-983)
+--------------------------------------------------------------------------------
+
+local INSTANT, INSTANT_6, DEADLY, CRIPPLING, WINDFURY, STONE = 323, 625, 7, 22, 283, 40
+
+-- A reminder of the poisons, with a wish for each hand and charges
+local function Poison(more)
+    local entry = { key = "test", class = "ROGUE", name = "Weapon poison", check = "weapon", reads = { "weapon" },
+        weapon = { families = { "instantPoison", "deadlyPoison", "cripplingPoison" }, wants = { main = "main", off = "off" } },
+        charges = { option = "low" },
+        texts = { missing = "No poison on your {hand}", wrong = "{buff} belongs on your {hand}", expiring = "Refresh your {hand}" },
+        moreTexts = { wanted = { text = "No {buff} on your {hand}" }, charges = { text = "{count} charges on your {hand}" } } }
+    for key, value in pairs(more or {}) do entry[key] = value end
+    return entry
+end
+
+-- A hand with a weapon and what is on it: { enchant ID, end, charges, isImbue } each
+local function Hand(...)
+    local hand = { counts = true, enchants = {} }
+    for index, enchant in ipairs({ ... }) do
+        hand.enchants[index] = { id = enchant[1], expires = enchant[2], charges = enchant[3], isImbue = enchant[4],
+            icon = 1000 + enchant[1] }
+    end
+    return hand
+end
+
+local NO_WEAPON = { counts = false, enchants = {} }
+
+H.test("the coatings: every enchant once, a rank's charges for each, a name and a spell (FRV-983)", function()
+    local ns = Load()
+    local keys, ids = {}, {}
+    for _, family in ipairs(ns.COATINGS) do
+        H.eq(keys[family.key], nil, family.key .. ": once")
+        keys[family.key] = true
+        H.same({ type(family.name), type(family.spellID), type(family.duration) }, { "string", "number", "number" }, family.key)
+        H.eq(#(family.charges or family.enchants), #family.enchants, family.key .. ": charges for each rank")
+        for rank, enchantID in ipairs(family.enchants) do
+            H.eq(ids[enchantID], nil, enchantID .. ": once")
+            ids[enchantID] = true
+            H.same({ ns.FindCoatingFamily(enchantID) }, { family, rank }, enchantID .. ": found")
+        end
+    end
+    H.same({ ns.FindCoatingFamily(STONE) }, {}, "a sharpening stone is none")
+end)
+
+H.test("each hand alone: missing, wrong, running out by time and by charges, and when that changes (FRV-983)", function()
+    local ns = Load()
+    local state = NewTestState(ns, Poison())
+    local options = {}
+    local function Main(...) return (Say(ns, state, { weapons = { main = Hand(...), off = NO_WEAPON } }, options)) end
+    local function Off(...) return (Say(ns, state, { weapons = { main = NO_WEAPON, off = Hand(...) } }, options)) end
+    H.same({ Main(), Off() }, { "missing: No poison on your main hand", "missing: No poison on your off hand" }, "nothing on it")
+    H.eq(Main({ STONE, 900 }), "missing: No poison on your main hand", "a stone is no poison")
+    H.eq(Main({ STONE, 900 }, { INSTANT, 900 }), "", "one beside it is")
+    H.eq(Main({ WINDFURY, 900 }), "missing: No poison on your main hand", "nor is another reminder's family")
+    H.same({ Main({ INSTANT, 60.1 }), Main({ INSTANT, 60 }), Main({ INSTANT, 0 }), Main({ INSTANT }) },
+        { "", "expiring: Refresh your main hand", "missing: No poison on your main hand", "" }, "its time: also over, and none")
+
+    options.low = 20
+    H.same({ Main({ INSTANT, 900, 20 }), Main({ INSTANT, 900, 19 }), Main({ INSTANT, 900, 1 }), Main({ INSTANT, 30, 5 }),
+        Main({ CRIPPLING, 900 }) }, { "", "expiring: 19 charges on your main hand", "expiring: 1 charge on your main hand",
+        "expiring: Refresh your main hand", "" }, "its charges; the time first; one without any")
+
+    options.main, options.off = "deadlyPoison", "any"
+    H.same({ Main(), Off() }, { "missing: No Deadly Poison on your main hand", "missing: No poison on your off hand" }, "a wish")
+    H.same({ Main({ INSTANT, 900 }), Main({ DEADLY, 900 }), Off({ INSTANT, 900 }) },
+        { "wrong: Deadly Poison belongs on your main hand", "", "" }, "another one than the wish")
+    H.eq(Main({ INSTANT, 900 }, { DEADLY, 900 }), "", "both on it")
+    H.eq(Main({ INSTANT, 30, 1 }), "wrong: Deadly Poison belongs on your main hand", "wrong before running out")
+
+    local function ChangesAt(...) return (select(2, Say(ns, state, { weapons = { main = Hand(...), off = NO_WEAPON } }, options))) end
+    H.same({ ChangesAt({ DEADLY, 900 }), ChangesAt({ DEADLY, 50 }), ChangesAt({ INSTANT, 900 }) }, { 840, 50, 900 },
+        "the warning, the end, the end of the wrong one")
+    H.eq(ChangesAt(), nil, "nothing on it: by no time")
+    H.eq(select(2, Say(ns, state, { weapons = { main = Hand({ DEADLY, 900 }), off = Hand({ INSTANT, 500 }) } }, options)), 440,
+        "the hand that is first")
+
+    local icon = select(3, Say(ns, state, { weapons = { main = Hand({ DEADLY, 50 }), off = NO_WEAPON } }, options))
+    H.same({ icon.icon, icon.spellID }, { 1000 + DEADLY, 2823 }, "running out: the picture of what is on it")
+    icon = select(3, Say(ns, state, { weapons = { main = Hand({ INSTANT, 900 }), off = NO_WEAPON } }, options))
+    H.same({ icon.icon or "", icon.spellID }, { "", 2823 }, "wrong: that of the wish")
+end)
+
+H.test("both hands: the worst one gets the line, the same on both is about the weapons (FRV-983)", function()
+    local ns = Load()
+    local state = NewTestState(ns, Poison())
+    local options = { low = 20 }
+    local function Both(main, off) return (Say(ns, state, { weapons = { main = main, off = off } }, options)) end
+    local GOOD, NONE, SOON = Hand({ INSTANT, 900, 100 }), Hand(), Hand({ INSTANT_6, 40, 100 })
+    H.same({ Both(GOOD, GOOD), Both(NONE, NONE), Both(SOON, SOON) }, { "", "missing: No poison on your weapons",
+        "expiring: Refresh your weapons" }, "the same on both")
+    H.same({ Both(NONE, SOON), Both(SOON, NONE), Both(GOOD, SOON), Both(NONE, GOOD) }, { "missing: No poison on your main hand",
+        "missing: No poison on your off hand", "expiring: Refresh your off hand", "missing: No poison on your main hand" },
+        "missing before running out")
+    H.eq(Both(Hand({ INSTANT, 900, 12 }), Hand({ INSTANT, 900, 7 })), "expiring: 7 charges on your weapons", "the lower number")
+    H.eq(Both(Hand({ INSTANT, 900, 12 }), SOON), "expiring: Refresh your weapons", "one by charges, one by time")
+
+    options.main, options.off = "deadlyPoison", "deadlyPoison"
+    H.same({ Both(NONE, NONE), Both(GOOD, GOOD), Both(NONE, GOOD), Both(GOOD, NONE) }, { "missing: No Deadly Poison on your weapons",
+        "wrong: Deadly Poison belongs on your weapons", "missing: No Deadly Poison on your main hand",
+        "missing: No Deadly Poison on your off hand" }, "one wish for both, wrong before nothing else")
+    options.off = "cripplingPoison"
+    H.same({ Both(NONE, NONE), Both(GOOD, GOOD) }, { "missing: No poison on your weapons",
+        "wrong: Deadly Poison belongs on your main hand" }, "two wishes: the general text, or one hand at a time")
+    options.off = "any"
+    H.eq(Both(NONE, NONE), "missing: No poison on your weapons", "a wish for one hand")
+
+    -- a text that names the coating is about one of two different ones: the one that ends first
+    options = {}
+    state = NewTestState(ns, Poison({ texts = { missing = "", expiring = "Refresh {buff} on your {hand}" } }))
+    H.eq(Both(Hand({ INSTANT, 50 }), Hand({ DEADLY, 40 })), "expiring: Refresh Deadly Poison on your off hand", "the off hand's")
+    H.eq(Both(Hand({ INSTANT, 30 }), Hand({ DEADLY, 40 })), "expiring: Refresh Instant Poison on your main hand", "the main hand's")
+    H.eq(Both(Hand({ INSTANT, 30 }), Hand({ INSTANT_6, 40 })), "expiring: Refresh Instant Poison on your weapons", "two ranks of one")
+end)
+
+H.test("what is no weapon or not known gives no line; an unknown imbue, one hand only, a kind without a text (FRV-983)", function()
+    local ns = Load()
+    local state = NewTestState(ns, Poison())
+    local options = {}
+    local function Both(main, off) return (Say(ns, state, { weapons = { main = main, off = off } }, options)) end
+    H.eq(Say(ns, state, {}, options), "", "never read")
+    H.eq(Both(NO_WEAPON, NO_WEAPON), "", "a fishing pole or empty hands, a shield")
+    H.eq(Both({ counts = true }, { enchants = {} }), "", "hidden what is on it, hidden what it is")
+    H.eq(Both({ counts = true }, Hand()), "missing: No poison on your off hand", "the other hand still counts")
+
+    H.eq(Both(Hand({ 9999, 900, nil, true }), NO_WEAPON), "", "an imbue of an unknown rank is one")
+    options.main = "deadlyPoison"
+    H.eq(Both(Hand({ 9999, 900, nil, true }), NO_WEAPON), "wrong: Deadly Poison belongs on your main hand", "never the wanted one")
+    H.eq(Both(Hand({ 9999, 900, nil, true }, { DEADLY, 900 }), NO_WEAPON), "", "beside the wanted one")
+    options.main = nil
+    state = NewTestState(ns, Poison({ texts = { expiring = "Refresh {buff}" } }))
+    H.eq(Both(Hand({ 9999, 40, nil, true }), NO_WEAPON), "expiring: Refresh Weapon poison", "without a name: the reminder's")
+    H.eq(Both(Hand(), NO_WEAPON), "", "no text for a missing one")
+
+    local entry = Poison({ moreTexts = { charges = { text = "" } } })
+    entry.weapon.hands = { "main" }
+    state = NewTestState(ns, entry)
+    H.same({ Both(Hand({ INSTANT, 900 }), Hand()), Both(Hand(), Hand()) }, { "", "missing: No poison on your main hand" },
+        "a reminder of the main hand")
+    options.main = "deadlyPoison"
+    H.eq(Both(Hand(), Hand()), "missing: No poison on your main hand", "a wish without a text of its own")
 end)
