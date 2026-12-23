@@ -4,7 +4,7 @@ Countdown bars for timed spells in **WoW: Forever**, so you see when one runs ou
 
 ## Who it is for
 
-- **Paladins:** a bar for your active seal. With the talent Unsealed Wrath also a text with the next step of your seal cycle
+- **Paladins:** a bar for your active seal, and a reminder for a missing Blessing, Aura or seal. With the talent Unsealed Wrath also a text with the next step of your seal cycle
 - **Hunters** with the talent Summon Hawk: a bar for each of your hawks
 - **Other classes:** nothing yet, more spells are planned
 
@@ -14,11 +14,12 @@ It works without any setting. The bars stand a little below the middle of your s
 
 - **Your seal:** its icon, its name and the time left. A new seal replaces it, and the same seal cast again starts over
 - **Your hawks:** up to 2 bars of 18 seconds each. A third cast replaces the bar of the oldest hawk
-- **Unsealed Wrath:** a line above the seal's bar tells you what to do next: `Cast Seal of Righteousness`, `Keep hitting 1/3`, `Hit to release 3`. Which two seals it uses depends on the speed of your weapon and on the seals you have learned. It shows in a fight, in dungeons, raids and battlegrounds, and after a fight while you have stacks left; you can change that in the settings
+- **Unsealed Wrath:** a line above the seal's bar tells you what to do next: `Cast Seal of Righteousness`, `Keep hitting 1/3`, `Hit to release 3`. Which two seals it uses depends on the speed of your weapon and on the seals you have learned. It shows in a fight, in dungeons, raids and battlegrounds, and after a fight while you have stacks left, but out of a fight not while you are mounted or in a city; you can change that in the settings, also to show it in a group or with an enemy as your target
+- **Reminders for Paladins:** a line under the bars when something is missing or about to run out: `You don't have an active Blessing`, `You don't have an active Aura`, `Refresh your Blessing of Might before it expires`, and in a fight `You don't have an active Seal`. They show in a fight, in dungeons, raids and battlegrounds; when, how they look and which ones you want is in the settings
 
-**To move them,** open Edit Mode (`Esc -> Edit Mode`) and drag the highlighted bars. The text moves with the seal's bar unless you give it a place of its own.
+**To move them,** open Edit Mode (`Esc -> Edit Mode`) and drag the highlighted bars. The text and the reminders move with the bars unless you give them a place of their own.
 
-**To change them,** open the settings: `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Spell Timers`, or `/fst options`. There you set the size of the bars, their icon and colors, switch each spell on or off, and set when the Unsealed Wrath text shows and how it looks.
+**To change them,** open the settings: `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Spell Timers`, or `/fst options`. There you set the size of the bars, their icon and colors, switch each spell and reminder on or off, and set when the Unsealed Wrath text and the reminders show and how they look.
 
 **Settings per character:** all your characters share one set of settings until you pick one in `Settings for` at the top of the page and give it its own. The place of the bars is always the same for all. `Import` and `Export` next to it copy the settings to another character, or make a text of them for another account.
 
@@ -29,7 +30,8 @@ It works without any setting. The bars stand a little below the middle of your s
 | `/fst` or `/fst help` | Lists the commands |
 | `/fst on`, `/fst off` | Switches the AddOn on or off |
 | `/fst options` | Opens the settings (not in a fight) |
-| `/fst test` | Shows sample bars |
+| `/fst test` | Shows sample bars and reminders |
+| `/fst reminders` | Switches the reminders on or off |
 | `/fst seals` | Paladins with Unsealed Wrath: what each seal did with the weapon you hold, over your last fights alone. `/fst seals reset` empties the record |
 | `/fst debug` | Prints what the AddOn sees, for a bug report |
 
@@ -37,6 +39,7 @@ It works without any setting. The bars stand a little below the middle of your s
 
 - The AddOn's texts are in English. The names of the seals come from your game, in its language
 - In a fight the game hides your buffs from AddOns. A seal that ends early there (dispelled or cancelled) keeps its bar until its time is over, you cast the next seal or the fight ends
+- For the same reason the reminders go in a fight by what was up before it, your own casts and your stance bar. A Blessing that another player casts on you in a fight is seen only after it
 - The hawks' bars follow your casts, not the hawks. A hawk that dies early keeps its bar until its time is over
 
 ## Coming from Hawk Timer

@@ -151,7 +151,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - While you have stacks, these two end with how long the stacks last: `Keep hitting 1/3 (12 seconds left)`. Every hit that adds a stack starts the 15 seconds again
   - When the stacks would run out before you have them all, it tells you to cast the other seal while a swing can still release them
   - Out of a fight it tells the same next step, with `Pre-cast` in place of `Cast`
-  - `Enable conditions` in the settings say when the text shows; one that holds is enough. You never see it while you are dead, a ghost or on a flight path
+  - `Enable conditions` in the settings say when the text shows; one that holds is enough, and the two `Hide` ones at the end take it away again out of a fight. You never see it while you are dead, a ghost or on a flight path
 
     | Condition | Default | The text shows |
     | --------- | ------- | -------------- |
@@ -159,8 +159,12 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     | `In combat` | on | in a fight |
     | `Keep showing after combat` | off | also for some seconds after a fight, so it does not come and go between two enemies: `Seconds after combat`, 5 to 120, 30 by default. Death and a loading screen end it |
     | `While stacks are left` | on | after a fight while you have stacks, until they run out |
+    | `In a group` | off | in a party or raid, also out of a fight, once you have been in it for `Seconds in the group first`: 0 to 60, 15 by default, so a layer swap or a group of a few seconds does not switch it on. A battleground's team does not count |
     | `In a dungeon or raid` | on | inside a dungeon or raid, also between pulls |
     | `In a battleground` | on | inside a battleground, also out of a fight |
+    | `With an enemy targeted` | off | while your target is a living enemy you can attack, also out of a fight |
+    | `Hide while mounted` | on | not while you are mounted, whatever condition holds; in a fight and with `Always` it does nothing |
+    | `Hide in cities and inns` | on | not while you rest in a city or an inn; in a fight and with `Always` it does nothing |
 
   - Changed in 2.9.0: in dungeons, raids and battlegrounds the text now also shows out of a fight; switch `In a dungeon or raid` and `In a battleground` off to have it as before. `Show cast text out of combat` is gone: if you had it on, `Always` is on now, and the text also shows while a seal is up. `Keep showing stacks out of combat` is called `While stacks are left` and keeps your choice
   - The two seals follow the base speed of your main-hand weapon (the item's own speed, without haste):
@@ -185,12 +189,21 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     - Only fights alone count there, with a total that belongs to that fight; the first line says how many were left out and why
     - The last 200 fights are saved for each character with a `/reload` or when you log out; `/fst seals reset` deletes them
   - In combat the game hides the Echo buff from AddOns, so there the helper counts your own swings that land. A swing that lands changes the buff, and the game tells AddOns that your buffs changed (not which) on the same frame as the swing, so the text changes together with the buff. A miss, dodge or parry adds and releases nothing, also when you cast a spell right after it. If one of your buffs changes for another reason within a quarter of a second after a dodged swing, that swing can count as a hit; after the fight the buff itself is read again
+- **Paladin: reminders.** Under the bars a line for each buff that is missing (red) or about to run out (yellow), with the spell's icon. What is fine shows nothing
+  - `You don't have an active Blessing`: no Blessing of Might, Wisdom or Kings is on you, from any Paladin, Greater Blessings included. `Refresh your Blessing of Might before it expires` comes a minute before the end (`Warn before a buff runs out`: 10 to 600 seconds)
+  - `You don't have an active Aura`: none of your own Auras is on; another Paladin's does not count
+  - `You don't have an active Seal`: in a fight, with a living enemy as your target, once no seal has been up for 1.5 seconds. It stays silent while the Unsealed Wrath text tells you which seal to cast
+  - They show in a fight, in dungeons, raids and battlegrounds. `Enable conditions` on their settings card changes that, apart from the Unsealed Wrath text's: `Always`, `In combat`, `Keep showing after combat`, `In a dungeon or raid`, `In a battleground`
+  - A reminder counts only for a character that knows one of its spells. Each one has a switch on the tab `Paladin`; `Enable reminders` or `/fst reminders` switches all of them
+  - `Missing`, `Expiring` and `Wrong` (orange, for reminders to come) each have their own font, size, color and effect, as the Unsealed Wrath texts have
+  - They move with the bars in Edit Mode as one object, which shows a sample line of each kind. Switch `Move with the timer bars` off to give them a highlight and a place of their own
+  - In a fight the game hides your buffs from AddOns. There the reminders go by what was up before the fight, your own casts, your death and your stance bar. A Blessing that somebody else casts on you, or takes from you, in a fight is seen only after it; after a `/reload` in a fight they say nothing until your buffs can be read again
 - **Hunter: Summon Hawk** (Beast Mastery talent). Up to 2 bars (only 2 hawks can be active at once), 18 seconds each
   - A third cast replaces the bar of the oldest hawk; the bars are cleared when you die
   - The bars follow your casts, not the hawks themselves, so a hawk that leaves early keeps its bar until the time runs out
 - The bars drain like a channeled cast bar, the one that ends first is on top
 - Placed below the center of the screen by default; move them in Edit Mode (`Esc -> Edit Mode`): the bars get Blizzard's blue Edit Mode highlight (yellow while dragged) and sample bars, drag them anywhere, the position is saved right away
-  - A Paladin with the talent Unsealed Wrath sees a sample of that helper's text there too; it is part of the bars' highlight, or has its own when it moves apart
+  - A Paladin sees sample lines of the reminders there too, with the talent Unsealed Wrath also a sample of that helper's text; they are part of the bars' highlight, or have their own when they move apart
   - `Reset Position` in the settings puts the bars back, after you confirm it
   - With Edit Mode's `Snap to Elements` on, what you drag snaps to the horizontal center of the screen when dropped close to it (Blizzard's own snap distance); a red guide line shows when it will snap
 - Adjustable width (60 - 400) and height (6 - 40) with sliders or by typing the number, optional spell icon; each spell can be switched off and has its own bar color
@@ -198,21 +211,23 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fst` shows help
   - `/fst on` and `/fst off` enable/disable the bars without reloading the UI
   - `/fst options` opens the settings panel (not in combat)
-  - `/fst test` shows sample bars of your class's spells (not while real bars run, a real cast ends them)
+  - `/fst test` shows sample bars of your class's spells (not while real bars run, a real cast ends them), and for 15 seconds a sample line of each kind of reminder
+  - `/fst reminders` switches the reminders on or off, `/fst reminders on` and `/fst reminders off` do only that
   - `/fst seals` prints what the seal meter measured with the weapon in your main hand, `/fst seals reset` empties its record (Paladin with Unsealed Wrath)
   - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, the seals you know, which condition shows the text, stacks, which of your last swings landed and how soon the game told it) and what the game lets it read right now, `plain` or `secret` for each: your target's health and maximum health, your stats, whether Judgement and Holy Strike are ready
   - `/fst debug help` lists the other forms of `/fst debug`:
     - `/fst debug timing` records, to the millisecond, when the game tells what in a fight and when the Unsealed Wrath helper's text follows; again to stop, a `/reload` saves the record and stops it too
+    - `/fst debug reminders` prints how each reminder stands and where that comes from (your buffs, the stance bar, a cast you made), what the game says about hiding those buffs, which restrictions are active and what the stance bar shows
     - `/fst debug health 400` shows a test text above the bars that the game itself switches at that health of your target, `under 400` or `over 400`, made in two ways on two lines; it leaves with the fight, without a target or with `/fst debug health off`
   - `/fst help` shows help
-- Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, `Reset position`, `Test`) and one per class (`Hunter`, `Paladin`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent or without two seals for the cycle. `Defaults` resets every setting shown, but not the switch of the AddOn or a position
+- Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, `Reset position`, `Test`, the reminders) and one per class (`Hunter`, `Paladin`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent or without two seals for the cycle. `Defaults` resets every setting shown, but not the switch of the AddOn or a position
   - `Settings for` gives a character settings of its own; the place of the bars and of the text is one for all characters
 
 **Coming from ForeverHawkTimer** (`/fht`, until 1.3.4): this AddOn replaces it. Delete the old `ForeverHawkTimer` folder from your AddOns folder, or you get two sets of hawk bars (a chat line at login reminds you). Its settings are not carried over: the bars start at their default place and color once.
 
 > ℹ️ On a class without tracked spells the AddOn shows no bars. The settings page, `/fst` and the tooltip of `Test Bars` say so and name the classes that have timers.
 
-**Adding a spell** (for developers): one new entry in [`Spells.lua`](addons/ForeverSpellTimers/Spells.lua), nothing else. Its fields are explained at the top of the file: the class, the spell IDs of every rank, `track = "aura"` for a buff on yourself or `"cast"` for a spell without one (a fixed time from the cast), the duration, how many can run at once, the default color and the texts of its card on the class's settings tab.
+**Adding a spell** (for developers): one new entry in [`Spells.lua`](addons/ForeverSpellTimers/Spells.lua), nothing else. Its fields are explained at the top of the file: the class, the spell IDs of every rank, `track = "aura"` for a buff on yourself or `"cast"` for a spell without one (a fixed time from the cast), the duration, how many can run at once, the default color and the texts of its card on the class's settings tab. A new reminder for a buff is one new entry in [`Reminders.lua`](addons/ForeverSpellTimers/Reminders.lua) the same way: the class, the spell IDs, how long a cast lasts, whether it can land on others, whether only your own counts, and its texts.
 
 ### ForeverMarket
 

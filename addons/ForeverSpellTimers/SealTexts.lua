@@ -105,11 +105,16 @@ function ns.ReleaseFrom(settings)
     return choice == STACK_AGAIN and math_huge or choice
 end
 
--- The default look of every kind of text: white, calm and a little bigger than the text on a bar
-local function DefaultText()
-    local white = ns.TEXT_COLORS[1]
+-- The default look of a text: calm and a little bigger than the text on a bar; colorName: one of ns.TEXT_COLORS
+function ns.DefaultTextStyle(colorName)
+    local color = nil
+    for _, preset in ipairs(ns.TEXT_COLORS) do
+        if preset.name == colorName then
+            color = { r = preset.r, g = preset.g, b = preset.b }
+        end
+    end
     return {
-        font = ns.DEFAULT_FONT, size = 15, color = { r = white.r, g = white.g, b = white.b },
+        font = ns.DEFAULT_FONT, size = 15, color = color,
         effect = "none", repeatMode = "loop", repeatCount = 3, speed = "medium"
     }
 end
@@ -125,7 +130,7 @@ function ns.DefaultSealHelper()
     local helper = { switchAt = 3, wrongSeal = 1, conditions = ns.DefaultConditions(), conditionsMove = CONDITIONS_MOVE,
         showIcon = true, withBar = true, meter = true }
     for _, kind in ipairs(ns.TEXT_KINDS) do
-        helper[kind.key] = DefaultText()
+        helper[kind.key] = ns.DefaultTextStyle("White")
     end
     return helper
 end

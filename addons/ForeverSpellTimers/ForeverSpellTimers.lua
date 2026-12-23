@@ -96,8 +96,8 @@ local function GetDB()
 end
 ns.GetDB = GetDB
 
--- The saved table itself: "All characters", and what is one for the account, the places of the bars and of the Unsealed
--- Wrath text (x, y, wrathHelper.x, wrathHelper.y) and the timing log
+-- The saved table itself: "All characters", and what is one for the account, the places of the bars, of the Unsealed
+-- Wrath text and of the reminders (x and y in it, in wrathHelper and in reminders) and the timing log
 local function GetAccountDB()
     return ns.settings.saved
 end
@@ -122,9 +122,9 @@ local function GetSpellName(spellID)
 end
 ns.GetSpellName = GetSpellName
 
--- Icon of a spell, the icon of the entry's first spell if the client does not tell
+-- Icon of a spell, the icon of the entry's first spell (nil: without an entry) if the client does not tell
 local function GetSpellIcon(spellID, entry)
-    for _, id in ipairs({ spellID, entry.spellIDs[1] }) do
+    for _, id in ipairs({ spellID, entry and entry.spellIDs[1] }) do
         if not spellIcons[id] then
             local icon = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id)
             if not IsSecret(icon) and icon then
@@ -175,9 +175,9 @@ local active = false
 local editModeActive = false -- between the EditMode.Enter and EditMode.Exit callbacks
 local editModeShown = false -- Edit Mode open and not hidden for a moment (Quick Keybind mode, ...)
 
--- True while Edit Mode shows what this AddOn can move
+-- True while Edit Mode shows what this AddOn can move: the bars and the Unsealed Wrath text, or the reminders alone
 function ns.IsEditModeShown()
-    return active and editModeShown
+    return editModeShown and (active or ns.AreRemindersOn(GetDB()))
 end
 
 -- For /fst debug
@@ -267,6 +267,7 @@ local function ApplyLayout()
         bar.timeText:SetShown(showTime)
     end
     ns.LayoutSealHelper()
+    ns.LayoutReminders()
 end
 
 -- Show one bar: { entry, spellID, remaining, duration }
@@ -301,7 +302,7 @@ local shownBars = {} -- what the bars show, filled again every frame
 
 -- Drop finished timers and refresh the bars (sample bars while in Edit Mode)
 local function UpdateBars()
-    if not active then
+    if not active and not ns.IsEditModeShown() then
         container:Hide()
         ns.UpdateSealHelper()
         return
@@ -317,12 +318,12 @@ local function UpdateBars()
             bar:Hide()
         end
     end
-    -- in Edit Mode also without a bar: the texts of the Unsealed Wrath helper stand above its place
+    -- in Edit Mode also without a bar: the texts of the Unsealed Wrath helper stand above its place, the reminders under it
     container:SetShown(#list > 0 or editModeShown)
     ns.UpdateSealHelper()
     if editModeShown then
-        -- the bars and the text above them are one object
-        mover:SetRoom(ns.GetSealHelperHeight())
+        -- the bars, the text above them and the lines under them are one object
+        mover:SetRoom(ns.GetSealHelperHeight(), ns.GetRemindersHeight())
     end
 end
 
@@ -338,11 +339,13 @@ end)
 -- Show the overlay and the sample bars while Edit Mode is open and not hidden for a moment
 -- (Blizzard hides Edit Mode without leaving it for Quick Keybind mode and some settings windows)
 local function RefreshEditMode()
-    local manager = EditModeManagerFrame
+    local manager, db = EditModeManagerFrame, GetDB()
     editModeShown = editModeActive and (manager == nil or manager:IsShown() == true)
-    -- the place without a bar can be dragged for the text of the Unsealed Wrath helper that moves with it
-    mover:SetShown(ns.IsEditModeShown() and (ns.CountBars(state) > 0 or GetDB().wrathHelper.withBar))
+    -- the place without a bar can be dragged for the text of the Unsealed Wrath helper or the reminders that move with it
+    mover:SetShown(ns.IsEditModeShown() and (ns.CountBars(state) > 0
+        or (active and db.unsealedWrath and db.wrathHelper.withBar) or ns.AreRemindersWithBars()))
     ns.RefreshSealMover()
+    ns.RefreshReminderMover()
     UpdateBars()
 end
 ns.RefreshEditMode = RefreshEditMode
@@ -381,11 +384,11 @@ end
 -- The player's buffs
 --------------------------------------------------------------------------------
 
--- What a buff is: the spell ID, when it ends and its duration; nil when the client hides it (in combat mostly)
-local function ReadAura(auraInstanceID)
-    local ok, aura = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", auraInstanceID)
+-- What a buff's data says: the spell ID, when it ends, its duration, and whether the player cast it (nil when only that is
+-- hidden); nil when the client hides it (in combat mostly)
+local function ReadAuraData(aura)
     -- issecrettable is also true for a table whose fields would come back secret
-    if not ok or IsSecret(aura) or type(aura) ~= "table" or (issecrettable and issecrettable(aura)) then
+    if IsSecret(aura) or type(aura) ~= "table" or (issecrettable and issecrettable(aura)) then
         return nil
     end
     local spellID, expires, duration = aura.spellId, aura.expirationTime, aura.duration
@@ -393,26 +396,53 @@ local function ReadAura(auraInstanceID)
         or type(spellID) ~= "number" or type(expires) ~= "number" or type(duration) ~= "number" then
         return nil
     end
-    return spellID, expires, duration
+    local isOwn = aura.isFromPlayerOrPlayerPet
+    if IsSecret(isOwn) or type(isOwn) ~= "boolean" then
+        isOwn = nil
+    end
+    return spellID, expires, duration, isOwn
 end
+ns.ReadAuraData = ReadAuraData
 
--- The player's buffs in the form ns.OnAuras reads, or nil and why not
-local function ReadAuras()
+-- The same for one of the player's buffs
+local function ReadAura(auraInstanceID)
+    local ok, aura = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", auraInstanceID)
+    if not ok then
+        return nil
+    end
+    return ReadAuraData(aura)
+end
+ns.ReadAura = ReadAura
+
+-- The instance IDs of the player's buffs that a filter lets through, or nil and why not
+local function ReadAuraIDs(filter)
     if not (C_UnitAuras and C_UnitAuras.GetUnitAuraInstanceIDs and C_UnitAuras.GetAuraDataByAuraInstanceID) then
         return nil, "the client has no buff list"
     end
-    local ok, ids = pcall(C_UnitAuras.GetUnitAuraInstanceIDs, "player", AURA_FILTER)
+    local ok, ids = pcall(C_UnitAuras.GetUnitAuraInstanceIDs, "player", filter)
     if not ok then
         return nil, "the client refused the buff list"
     end
     if IsSecret(ids) or type(ids) ~= "table" or (issecrettable and issecrettable(ids)) then
         return nil, "the client hides the buff list"
     end
-    local list = { ids = {}, auras = {}, other = {}, hidden = 0 }
     for _, id in ipairs(ids) do
         if IsSecret(id) then
             return nil, "the client hides the buff list"
         end
+    end
+    return ids
+end
+ns.ReadAuraIDs = ReadAuraIDs
+
+-- The player's buffs in the form ns.OnAuras reads, or nil and why not
+local function ReadAuras()
+    local ids, problem = ReadAuraIDs(AURA_FILTER)
+    if not ids then
+        return nil, problem
+    end
+    local list = { ids = {}, auras = {}, other = {}, hidden = 0 }
+    for _, id in ipairs(ids) do
         list.ids[id] = true
         local spellID, expires, duration = ReadAura(id)
         if not spellID then
@@ -450,6 +480,7 @@ local function ScanAuras()
         lastAuraRead = { time = now, problem = problem }
     end
     UpdateBars()
+    ns.UpdateReminders()
 end
 
 local scanQueued = false
@@ -496,6 +527,7 @@ local function OnSpellcastSucceeded(spellID)
         C_Timer.After(ns.AURA_AFTER_CAST + 0.1, ScanAuras)
     end
     UpdateBars()
+    ns.UpdateReminders()
 end
 
 local AURA_EVENTS = { "PLAYER_ENTERING_WORLD", "ADDON_RESTRICTION_STATE_CHANGED" }
@@ -527,20 +559,21 @@ local function RefreshActivation()
     local entries, hidden = {}, {}
     for _, entry in ipairs(classSpells) do
         local hasBar = db.spells[entry.key].enabled
-        -- the Unsealed Wrath helper follows the seals without their bar too
-        if db.enabled and (hasBar or (db.unsealedWrath and entry.key == ns.SEALS_KEY)) then
+        -- the Unsealed Wrath helper and the reminder for a missing seal follow the seals without their bar too
+        if db.enabled and (hasBar or (db.unsealedWrath and entry.key == ns.SEALS_KEY) or ns.IsTrackedByReminder(entry.key)) then
             entries[#entries + 1] = entry
             hidden[entry] = not hasBar or nil
         end
     end
     ns.SetEntries(state, entries, hidden)
     active = #entries > 0
-    if active then
+    if active or ns.AreRemindersOn(db) then
         editModeActive = editModeActive or IsEditModeOpen()
     end
     RefreshEvents()
     ApplyLayout()
     ns.RefreshSealHelper()
+    ns.RefreshReminders()
     RefreshEditMode()
     QueueAuraScan()
 end
@@ -585,8 +618,9 @@ FST:SetScript("OnEvent", function(self, event, ...)
         OnSpellcastSucceeded(select(3, ...))
     elseif event == "PLAYER_DEAD" then
         -- hawks and buffs leave when the player dies
-        ns.ClearTimers(state)
+        ns.OnDeath(state)
         UpdateBars()
+        ns.UpdateReminders()
     elseif event == "PLAYER_ENTERING_WORLD" then
         ns.ForgetAuraIDs(state)
         QueueAuraScan()
@@ -628,6 +662,20 @@ function ns.OnEnabledChanged()
     print(FormatMessage(ADDON_PREFIX, string_format("%s %s.", ADDON_FULL_NAME, GetDB().enabled and "enabled" or "disabled")))
 end
 
+-- /fst reminders: on or off with "on" and "off", the other way round without a word
+local function RunReminders(what)
+    local word = string_lower(what)
+    if word ~= "" and word ~= "on" and word ~= "off" then
+        print(FormatErrorMessage(ADDON_PREFIX, string_format(
+            "execute command. Invalid value '%s' for 'reminders' (expected on or off)", what)))
+        return
+    end
+    local isOn = GetDB().reminders.enabled
+    local wanted = word == "on" or (word == "" and not isOn)
+    ns.SetOption("reminders.enabled", wanted, ns.settings:GetUsedKey())
+    print(FormatMessage(ADDON_PREFIX, string_format("Reminders %s.", wanted and "enabled" or "disabled")))
+end
+
 -- /fst on and /fst off
 local function SetAddonEnabled(enabled)
     if GetDB().enabled == enabled then
@@ -637,7 +685,7 @@ local function SetAddonEnabled(enabled)
     ns.SetOption("enabled", enabled, ns.settings:GetUsedKey())
 end
 
--- Move the bars, and the text that moves with them, back to their default place below the screen center
+-- Move the bars, and the texts that move with them, back to their default place below the screen center
 function ns.ResetPosition()
     local place = GetAccountDB()
     place.x = DEFAULTS.x
@@ -679,18 +727,21 @@ local function GetInactiveReason()
     return nil
 end
 
--- Show sample bars of the tracked spells, never over real ones
+-- Show sample lines of the reminders, and sample bars of the tracked spells, never over real ones
 local function StartTest()
+    local now = GetTime()
     local reason = GetInactiveReason()
         or (ns.CountBars(state) == 0 and "Every bar of your class is switched off in the settings")
-    if reason then
-        print(FormatErrorMessage(ADDON_PREFIX, "show test bars. " .. reason))
-        return
+    if not reason then
+        ns.DropFinished(state, now)
+        reason = ns.HasRealTimers(state) and "Real bars are running right now"
     end
-    local now = GetTime()
-    ns.DropFinished(state, now)
-    if ns.HasRealTimers(state) then
-        print(FormatErrorMessage(ADDON_PREFIX, "show test bars. Real bars are running right now"))
+    local hasReminders = ns.StartReminderTest()
+    if reason and hasReminders then
+        print(FormatMessage(ADDON_PREFIX, "Sample reminders shown, but no test bars. " .. reason .. "."))
+        return
+    elseif reason then
+        print(FormatErrorMessage(ADDON_PREFIX, "show test bars. " .. reason))
         return
     end
     ns.AddTestTimers(state, now)
@@ -714,7 +765,8 @@ local function PrintHelp()
     print("  |cFFFF8000/fst on |cFFFFFF00- Enable the spell timer bars|r")
     print("  |cFFFF8000/fst off |cFFFFFF00- Disable the spell timer bars|r")
     print("  |cFFFF8000/fst options |cFFFFFF00- Open the settings panel|r")
-    print("  |cFFFF8000/fst test |cFFFFFF00- Show sample bars of your class's spells|r")
+    print("  |cFFFF8000/fst test |cFFFFFF00- Show sample bars and reminders of your class|r")
+    print("  |cFFFF8000/fst reminders |cFFFFFF00- Switch the reminders under the bars on or off|r")
     print("  |cFFFF8000/fst seals |cFFFFFF00- Print what the seal meter measured with your weapon (Paladin, Unsealed Wrath)|r")
     print("  |cFFFF8000/fst seals reset |cFFFFFF00- Empty the seal meter's log|r")
     print("  |cFFFF8000/fst debug |cFFFFFF00- Print what the AddOn sees, for a bug report (/fst debug help lists more)|r")
@@ -726,6 +778,7 @@ local function PrintDebugHelp()
     print(FormatMessage(ADDON_PREFIX, "Debug commands:"))
     print("  |cFFFF8000/fst debug |cFFFFFF00- Print the tracked spells, the running bars and what the client tells about your buffs|r")
     print("  |cFFFF8000/fst debug timing |cFFFFFF00- Record when the game tells what in a fight and when the Unsealed Wrath text follows; again to stop|r")
+    print("  |cFFFF8000/fst debug reminders |cFFFFFF00- Print how each reminder stands and what the client tells about it|r")
     print("  |cFFFF8000/fst debug health 400 |cFFFFFF00- Show a test text that switches at this health of your target|r")
     print("  |cFFFF8000/fst debug health off |cFFFFFF00- End the test text|r")
     print("  |cFFFF8000/fst debug help |cFFFFFF00- Show this list|r")
@@ -831,20 +884,22 @@ local function PrintDebug()
     print(FormatMessage(ADDON_PREFIX, "Casts hidden by the client:", tostring(hiddenCastCount)))
 end
 
--- /fst debug, /fst debug timing, /fst debug health <number> (or off), or /fst debug help
+-- /fst debug, /fst debug timing, /fst debug reminders, /fst debug health <number> (or off), or /fst debug help
 local function RunDebug(what)
     local topic, rest = strsplit(" ", string_lower(what), 2)
     if what == "" then
         PrintDebug()
     elseif string_lower(what) == "timing" then
         ns.ToggleTimingLog()
+    elseif string_lower(what) == "reminders" then
+        ns.PrintReminderDebug()
     elseif topic == "health" then
         ns.SetHealthTest(strtrim(rest or ""))
     elseif string_lower(what) == "help" then
         PrintDebugHelp()
     else
         print(FormatErrorMessage(ADDON_PREFIX, string_format(
-            "execute command. Invalid value '%s' for 'debug' (expected timing, health <number>, health off or help)", what)))
+            "execute command. Invalid value '%s' for 'debug' (expected timing, reminders, health <number>, health off or help)", what)))
     end
 end
 
@@ -873,6 +928,7 @@ local SUBCOMMANDS = {
     ["off"] = { handler = DisableAddon, args = 0 },
     ["options"] = { handler = OpenOptions, args = 0 },
     ["test"] = { handler = StartTest, args = 0 },
+    ["reminders"] = { handler = RunReminders, args = 1 },
     ["seals"] = { handler = RunSeals, args = 1 },
     ["debug"] = { handler = RunDebug, args = 1 },
     ["help"] = { handler = PrintHelp, args = 0 }

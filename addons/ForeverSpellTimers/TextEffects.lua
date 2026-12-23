@@ -1,8 +1,8 @@
 local _, ns = ...
 
 -- Texts with a font, a size, a color and an effect of their own, and a spell's icon at their left: the Unsealed Wrath
--- helper and the samples on its settings card. A look is one kind's settings of SealTexts.lua (font, size, color,
--- effect, repeatMode, ...).
+-- helper, the reminders and the samples on their settings cards. A look is one kind's settings (ns.DefaultTextStyle of
+-- SealTexts.lua: font, size, color, effect, repeatMode, ...).
 
 local CreateFrame = CreateFrame
 local ipairs = ipairs
