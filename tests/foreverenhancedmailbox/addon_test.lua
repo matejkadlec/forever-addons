@@ -2750,6 +2750,50 @@ H.test("Collect selected: mails pushed out by a new list move no tick, and a tic
     end
 end)
 
+H.test("Collect selected: a ticked mail pushed out by a new list is named at the bag limit too", function()
+    local mails = Parcels(6)
+    for i, mail in ipairs(mails) do mail.days = 28 - i / 10 end
+    local ns, env = Load({ settings = { autoItems = false, autoGold = false, keepFree = 5 }, free = 8, mails = mails,
+        serverQueue = Sales(1) })
+    TickRows(env, { 1, 3, 6 })
+    ns.Start("selected")
+    Run(ns, env, 0.5)
+    local new = Sales(2)
+    for _, mail in ipairs(new) do mail.days = 29 end
+    PushList(env, new, 90, 6)
+    Run(ns, env)
+    H.eq(env.free, 5, "5 slots stay free")
+    local line = Summaries(env)[1]
+    H.eq(line:find("stopped with 5 bag slots free", 1, true) ~= nil, true, "the bag limit: " .. line)
+    H.eq(line:find("A new inbox list came in which not every selected mail could be told for sure.", 1, true) ~= nil, true,
+        "the lost mail: " .. line)
+end)
+
+H.test("Collect selected: a new list pushes nothing out where a take without an answer in time emptied the lowest mail", function()
+    for _, says in ipairs({ true, false }) do
+        for frames = 8, 70, 4 do
+            local mails = Sales(6)
+            for i, mail in ipairs(mails) do mail.days, mail.money = 28 - i / 10, i * 100 end
+            local ns, env = Load({ mails = mails, serverQueue = Sales(1) })
+            TickRows(env, { 1, 6 })
+            -- the second take shows only 2.5 s later, with or without MAIL_SUCCESS
+            env.lateTakes[2] = { after = 2.5, says = says }
+            ns.Start("selected")
+            Run(ns, env, frames * 0.05)
+            local gone = #env.mails == 4
+            local new = Sales(2)
+            for _, mail in ipairs(new) do mail.days = 29 end
+            PushList(env, new, 90, 6)
+            Run(ns, env)
+            local scene = string.format("%s, after %.2f s", says and "confirmed" or "no word", frames * 0.05)
+            local line = Summaries(env)[1]
+            if gone or #env.mails == 6 and env.mails[6] == mails[6] then
+                H.eq(line:match("^%[FEM%] Collected 7s from 2 selected mails") ~= nil, true, scene .. ": " .. line)
+            end
+        end
+    end
+end)
+
 H.test("Collect selected: a new list long after the one shown keeps the ticks, or the line says what it lost", function()
     for count = 2, 3 do
         local mails = Sales(count)

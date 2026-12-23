@@ -736,7 +736,8 @@ local function Finish(reason)
         stacked = current.stacked,
         stacks = current.stacks,
         netted = current.netted,
-        lists = current.lists
+        lists = current.lists,
+        lost = current.lost and reason ~= "list"
     })
     lastLine = line
     ns.Print(line)

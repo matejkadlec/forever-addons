@@ -64,6 +64,8 @@ L.ITEMS_UNREAD = "%s could not be taken: the game has not loaded what is in the 
 L.MONEY_REFUSED = "The money of %s could not be taken: the server refused."
 L.MONEY_NO_EFFECT = "The money of %s could not be taken: taking had no effect."
 L.UNANSWERED = "The server had not answered for the last mail yet."
+-- (as L.STOP_LIST, for a run that ended for another reason)
+L.LOST = "A new inbox list came in which not every selected mail could be told for sure."
 L.SERVER_MORE = "%s more %s wait on the server."
 L.SERVER_MORE_ONE = "%s more %s waits on the server."
 -- A run that waits for the next inbox list (Core.lua: ns.WaitLine)

@@ -1,6 +1,6 @@
 # Changelog: Forever Enhanced Mailbox
 
-## 1.5.13
+## 1.5.14
 
 - Fixed: when the inbox got its next list while a collection was running, the chat line could count too few mails or leave out gold or an item you had received
 - Fixed: Collect selected could take from a mail you had not ticked when new mails came in above it. If it cannot tell new mails from the ticked ones, or a ticked one is no longer in the list, it now stops and says so

@@ -1178,9 +1178,9 @@ local function MayBeGone(old, effect)
 end
 
 -- Lay the list before over the new one with this many new mails above it: { above, below = the new mails below it, out =
--- the mails before that the new ones pushed out, rows = how many are missing that held nothing, uneven = the days left
--- did not go down alike, long = by more than SELECT_DRIFT, seconds = by how much (0 when uneven) }; nil when a mail is
--- missing that no take emptied
+-- the mails before that the new ones pushed out, short = the server holds fewer more than these, rows = how many are
+-- missing that held nothing, uneven = the days left did not go down alike, long = by more than SELECT_DRIFT, seconds = by
+-- how much (0 when uneven) }; nil when a mail is missing that no take emptied
 local function Fit(before, now, above, effects)
     local at = above + 1
     local low, high
@@ -1217,12 +1217,15 @@ local function Fit(before, now, above, effects)
     -- comes, but one mail alone does not show that)
     local long = low ~= nil and high > ns.SELECT_DRIFT
     local uneven = low ~= nil and (high - low > 1 or low < -1 or long and compared < 2)
-    return { above = above, below = #now.mails - at + 1, out = out, rows = rows, uneven = uneven, long = long,
-        seconds = not uneven and low or 0 }
+    local more = (now.total - now.shown) - (before.total - before.shown)
+    return { above = above, below = #now.mails - at + 1, out = out, short = #out > math_max(0, more), rows = rows,
+        uneven = uneven, long = long, seconds = not uneven and low or 0 }
 end
 
 -- The fit that explains the new list best: the days left went down alike, then as many new mails as it brought, few
--- mails gone without a take and a short time between the lists, then what the game said of the open take (worked).
+-- mails gone without a take and a short time between the lists, then what the game said of the open take (worked). A
+-- mail at the lower end that the take may have emptied was pushed out only when the server holds more for it (short; no
+-- proof where no take explains it: whether the server counts new mails before their list is not verified in game).
 -- unclear: another place of the new mails explains it as well, but for that word of the game; uneven: only mails that
 -- look alike are there
 local function BestFit(run, before, now, brought, open, worked)
@@ -1246,7 +1249,7 @@ local function BestFit(run, before, now, brought, open, worked)
             local fit = Fit(before, now, above, effects)
             if fit then
                 fit.off = math_abs(fit.above + fit.below - #fit.out - brought) + #fit.out + fit.rows
-                    + (fit.uneven and 1000 or fit.long and 1 or 0)
+                    + (fit.short and 1 or 0) + (fit.uneven and 1000 or fit.long and 1 or 0)
                 fits[#fits + 1] = fit
                 if not best or fit.off < best.off or fit.off == best.off and best.unlikely and not unlikely then
                     best = fit
@@ -1303,7 +1306,9 @@ function ns.NewList(run, before, now, selection, worked)
         return nil
     end
     local last, held = run.last, run.hold and run.hold.last
-    local fit = BestFit(run, before, now, brought, last or before.took or held, worked or before.took ~= nil)
+    local open = last or before.took or held
+    local fit = BestFit(run, before, now, brought, open,
+        worked or before.took ~= nil or open ~= nil and open == held and run.hold.why == "late")
     if not fit then
         Forget(run, now)
         if last then
@@ -1404,7 +1409,7 @@ end
 --   info: { mode, gold, items, mails, startMails, reason = nil (done) | "bags" | a stop text, free, keep,
 --   left = ns.Waiting at the end, shown, total, unanswered, stacked (items that went into stacks at the limit),
 --   stacks (the stack rule was on for the run), netted (its safety net turned it off), lists (inbox lists gone
---   through) }
+--   through), lost (a selected mail was not found again in a new list, and the reason does not say so) }
 --   The modes "all" and "selected" name the gold and the items ("12g and 18 items"); "selected" counts its mails as
 --   "selected mails"
 function ns.SummaryLine(info)
@@ -1523,6 +1528,9 @@ function ns.SummaryLine(info)
     Add(L.ITEMS_REFUSED, refusedItems, L.ITEM, L.ITEMS)
     Add(L.ITEMS_NO_EFFECT, failedItems - refusedItems, L.ITEM, L.ITEMS)
     Add(L.ITEMS_UNREAD, left.unread or 0, L.ITEM, L.ITEMS)
+    if info.lost then
+        line = line .. " " .. L.LOST
+    end
     if info.unanswered then
         line = line .. " " .. L.UNANSWERED
     end

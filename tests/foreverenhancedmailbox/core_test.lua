@@ -1348,6 +1348,43 @@ H.test("a new list that pushes the lowest mails out: they are no sign of a take,
     H.eq(ns.Outcome(run.last, ns.ListTargets(now), now, {}), "success", "the target left by the take")
 end)
 
+H.test("a mail that a take emptied is not read as pushed out while the server holds no more than before", function()
+    -- the lowest mail, two new ones on top; the take open without a word of the game, confirmed, or held as late
+    local before = Reading({ A, B, C, { "D", 100 } }, 6)
+    local now = Reading({ { "New", 100, days = -9 }, { "New", 100, days = -8 }, { "A", 100, days = 60 }, { "B", 100, days = 60 },
+        { "C", 100, days = 60 } }, 7)
+    for name, worked in pairs({ open = false, confirmed = true, late = false }) do
+        local run, entry = OpenTake(before, 4), ns.Identity(before.mails[4])
+        local take = run.last
+        take.entry = entry
+        if name == "late" then run.hold, run.last = { last = take, why = "late", tries = 1 }, nil end
+        local selection = { entry }
+        local new = ns.NewList(run, before, now, selection, worked)
+        H.eq(#new.fresh, 2, name .. ": two new mails")
+        H.eq(#new.out, 0, name .. ": none pushed out")
+        H.eq(new.lost, nil, name .. ": none lost")
+        H.eq(#selection, 1, name .. ": still selected")
+        if name == "late" then
+            H.eq(#ns.CountLate(run, ns.ListTargets(now), now, 1), 1, "late: counted")
+        else
+            H.eq(ns.Outcome(run.last, ns.ListTargets(now), now, { success = worked }), "success", name .. ": it worked")
+        end
+    end
+    -- the server holds one more: the mail was pushed out, unless the game confirmed the take
+    now.total = 8
+    for name, worked in pairs({ open = false, confirmed = true }) do
+        local new = ns.NewList(OpenTake(before, 4), before, now, {}, worked)
+        H.eq(#new.out, worked and 0 or 1, name .. ": pushed out")
+    end
+end)
+
+H.test("a selected mail lost to a new list is named in the line, whatever ended the run", function()
+    local line = Plain(ns.SummaryLine({ mode = "selected", gold = 100, items = 0, mails = 1, startMails = 2, reason = "bags", free = 5,
+        keep = 5, left = { items = 3, itemMails = 1 }, shown = 4, total = 4, lost = true }))
+    H.eq(line, "Collected 1s from 1 selected mail, stopped with 5 bag slots free: 3 items in 1 selected mail are left. A new "
+        .. "inbox list came in which not every selected mail could be told for sure.", "bag limit")
+end)
+
 H.test("few mails that look like the ones before do not prove that the others were pushed out", function()
     local before = Reading({ A, B, C, { "D", 100 } }, 6)
     local new = ns.NewList(OpenTake(before, 2), before, Reading({ { "E", 100, days = -9 }, { "F", 100, days = -9 }, { "G", 100, days = -9 },
