@@ -5,6 +5,8 @@
 --   * a pick opens the Plan list on its group, its first row with something to buy selected, and is accepted; a craft, a
 --     flip, an item, an Upgrades row, a set bundle the Selection list with what they buy (a flip's units and price, one
 --     piece of an Upgrades row's variant); Favorites' "Search all at the AH" the Favorites list
+--   * Shift+click on a row (and Shift+right-click) at the AH snipes it, whatever page of the AH window shows and whether the
+--     sniper window was never opened, closed by hand or is open: the window shows (a craft's once its number is typed), the AH window keeps its page (FRV-949)
 --   * away from the AH the click says to open it and the tab stays; with the Buy tab hidden in Settings > Tabs the click
 --     searches the same in Blizzard's own AH window (FRV-738; FM.SearchAH itself: ahsearch_test.lua)
 --   * the button: "Buy 20" one click, "Confirm <new total>" when the quote is dearer, off until the row's one
@@ -240,6 +242,47 @@ H.test("a click on a pick at the AH: the Buy tab on its group of the plan, its f
     w.Click(out)
     H.same({ w.Tab(), w.FM.GetSettings().buyList, (w.Rows()) }, { "buy", "selection", "901:4:70" }, "as a selection with its units")
     H.same(Errors(w), {}, "no error in the chat")
+end)
+
+H.test("Shift+click at the AH: the sniper opens with what the row buys, the AH window keeps its page (FRV-949)", function()
+    for _, sniper in ipairs({ "never opened", "closed by hand", "open" }) do
+        for _, page in ipairs({ "blizzard", "buy", "sell", "auctions" }) do
+            for _, button in ipairs({ "LeftButton", "RightButton" }) do
+                local w = World()
+                local FM, env = w.FM, w.env
+                local what = "sniper " .. sniper .. ", page " .. page .. ", " .. button
+                if sniper ~= "never opened" then FM.ShowSnipe() end
+                if sniper == "closed by hand" then FM.HideSnipe() end
+                if page ~= "blizzard" then FM.AHTabSelect(page) end
+                w.Settle()
+                H.same({ FM.SnipeShown(), FM.AHPageShown() }, { sniper == "open", page ~= "blizzard" and page or nil }, "(" .. what .. ")")
+                local list = FM.GetSettings().buyList
+                env.IsShiftKeyDown = function() return true end
+                env.IsModifiedClick = function(name) return name == "CHATLINK" and button == "LeftButton" end
+                local function Snipes(tab, row, key)
+                    FM.OpenTable(tab)
+                    w.Settle()
+                    FM.TableRowClick({ row = row }, button)
+                    if tab == "latest" then
+                        -- a craft sends no number: the Amount dialog asks for it (FRV-506), Enter sends it
+                        local dialog = env.ForeverMarketSnipeAmount
+                        H.eq(FM.SnipeAmountAsked() and FM.SnipeAmountAsked().key, key, what .. ": the number is asked for")
+                        dialog.box:SetText("5")
+                        UI.Fire(dialog.box, "OnEnterPressed")
+                    end
+                    w.Settle()
+                    H.same({ FM.SnipeShown(), FM.IsSniped(key) }, { true, true }, what .. ", " .. tab .. ": sniped, the window shows")
+                    H.same({ FM.AHPageShown(), FM.GetSettings().buyList }, { page ~= "blizzard" and page or nil, list }, what .. ", " .. tab .. ": the page stays")
+                    FM.SnipeRemove(key)
+                    if sniper ~= "open" then FM.HideSnipe() end
+                end
+                Snipes("picks", FM.trade.picks[1], "900")
+                Snipes("latest", { key = "801", craft = FM.trade.crafts[1].craft, mainKey = "900", maxMat = 1500 }, "900")
+                Snipes("flips", { key = "901", kind = "under", units = 12, top = 80 }, "901")
+                H.same(Errors(w), {}, what .. ": no error in the chat")
+            end
+        end
+    end
 end)
 
 H.test("a click on any other row at the AH: the Buy tab's Selection with what the row buys", function()

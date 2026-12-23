@@ -4,7 +4,8 @@ local _, FM = ...
 -- items you name yourself, for every character of the account.
 --   * Saved in settings.buyLists, an array of { id, name, items = { { key, need, upTo, bonus, name }, ... } }; need and
 --     upTo (the units to buy and the most to pay per unit, copper) only where you typed them on the tab's bar; bonus and
---     name of one "of the ..." variant of an item. An item (a variant) stands in a list once
+--     name of one "of the ..." variant of an item. An item (a variant) stands in a list once, also when it was saved by its
+--     stand-in (scan/VariantKeys.lua) and the AH told its bonus IDs since (FRV-900)
 --   * A list's ID on the tab (settings.buyList, FM.BuyGroups) is "list:<id>"; an id is never given twice
 --   * What you buy on the tab from a list's row leaves its Need until you log out or reload, the number saved stays: the
 --     list is there to be bought again (FM.BuyListBought). A number typed counts from there
@@ -59,8 +60,16 @@ local function Plain(text)
     return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|[Hh].-|h", ""):gsub("|.?", ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""))
 end
 
+-- A variant's bonus, its stand-in (scan/VariantKeys.lua) as its bonus IDs once the AH told them
+local function BonusNow(key, bonus)
+    if not (bonus and bonus:find("^s%d+$") and FM.VariantKeyOf) then return bonus end
+    local e = FM.VariantKeyOf(FM.ItemIDFromKey(key), bonus)
+    return e and FM.VariantBonus(e.itemKey) or bonus
+end
+
+-- Whether a list's item is this one, a variant by either of its names
 local function SameItem(item, key, bonus)
-    return item.key == key and item.bonus == bonus
+    return item.key == key and BonusNow(key, item.bonus) == BonusNow(key, bonus)
 end
 
 -- "" (an item without a suffix) is no variant
@@ -165,19 +174,12 @@ function FM.BuyListRemove(id, key, bonus)
     return at ~= nil
 end
 
--- A variant saved by its stand-in (scan/VariantKeys.lua) by its bonus IDs once the AH told them
-local function BonusNow(item)
-    if not (item.bonus and item.bonus:find("^s%d+$") and FM.VariantKeyOf) then return item.bonus end
-    local e = FM.VariantKeyOf(FM.ItemIDFromKey(item.key), item.bonus)
-    return e and FM.VariantBonus(e.itemKey) or item.bonus
-end
-
 -- A list's items as the tab lists them: { key, need (less what you bought of it), upTo, bonus, name, saved (the saved
 -- item, for FM.BuyListSet and FM.BuyListRemove) }
 function FM.BuyListItems(id)
     local list, out = ListOf(id), {}
     for i, item in ipairs(list and list.items or {}) do
-        out[i] = { key = item.key, upTo = item.upTo, bonus = BonusNow(item), name = item.name, saved = item,
+        out[i] = { key = item.key, upTo = item.upTo, bonus = BonusNow(item.key, item.bonus), name = item.name, saved = item,
             need = item.need and math_max(0, item.need - (bought[item] or 0)) or nil }
     end
     return out
@@ -194,7 +196,7 @@ end
 function FM.BuyListBought(id, key, units, bonus)
     local list = ListOf(id)
     for _, item in ipairs(list and list.items or {}) do
-        if item.key == key and (item.bonus == Bonus(bonus) or BonusNow(item) == Bonus(bonus)) then
+        if SameItem(item, key, Bonus(bonus)) then
             bought[item] = (bought[item] or 0) + units
             return
         end

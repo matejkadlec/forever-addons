@@ -4,6 +4,8 @@
 --   * an item stands in a list once, two "of the ..." variants of it are two rows; a number and a price typed for a row
 --     are saved, 0 or nothing takes them away; what is bought from the list's row leaves its Need for the session, the
 --     saved number stays
+--   * a variant saved by its stand-in ("s61") is the same item by its bonus IDs once the AH told them, and the other way
+--     round (FRV-900)
 --   * saved for the account: the same after a relog, also on another character
 --   * export: "<item ID>, <number>, <price>, <name>" a line; importing it gives the same rows; a line that cannot be read
 --     is skipped and counted, a blank one is nothing
@@ -13,7 +15,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Search.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/VariantKeys.lua", "scan/Search.lua",
     "scan/SearchQueue.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
     "trade/Picks.lua", "trade/Watch.lua", "trade/Buy.lua", "trade/BuyAll.lua", "trade/BuyLists.lua" }
 local NAMES = { ["2318"] = "Light Leather", ["2589"] = "Linen Cloth", ["2488"] = "Gladius", ["4234"] = "Heavy Leather" }
@@ -182,6 +184,44 @@ H.test("import: what can be read is read, the other lines are skipped and counte
     end
     items, skipped = FM.BuyListRead(nil)
     H.same({ #items, skipped }, { 0, 0 }, "nor in no text")
+end)
+
+-- The AH showed the key of Gladius' suffix 61; bonus: what a link beside it told
+local function Told(FM, bonus)
+    FM.LearnVariantKey({ itemID = 2488, itemLevel = 0, itemSuffix = 61 }, bonus)
+end
+
+H.test("lists: a variant is one item by its stand-in and by its bonus IDs, once the AH told them (FRV-900)", function()
+    for _, saved in ipairs({ "s61", "12.7" }) do
+        local other = saved == "s61" and "12.7" or "s61"
+        local FM = Load()
+        local id = FM.BuyListCreate("Swords")
+        Told(FM)
+        H.eq(FM.BuyListAdd(id, "2488", saved, "Gladius of the Boar"), true, saved .. ": added")
+        H.eq(FM.BuyListHas(id, "2488", other), false, saved .. ": nobody told yet that " .. other .. " is the same")
+        Told(FM, "12.7")
+        H.same({ FM.BuyListHas(id, "2488", saved), FM.BuyListHas(id, "2488", other) }, { true, true }, saved .. ": known by both names")
+        H.same({ FM.BuyListAdd(id, "2488", other), FM.BuyListMerge(id, { { key = "2488", bonus = other } }) }, { false, 0 }, saved .. ": not added again")
+        H.same({ FM.BuyListHas(id, "2488"), FM.BuyListHas(id, "2488", "9"), FM.BuyListHas(id, "2488", "s62") }, { false, false, false },
+            saved .. ": the item without a suffix and other variants are not it")
+        FM.BuyListSet(FM.BuyListItems(id)[1].saved, "need", 3)
+        FM.BuyListBought(id, "2488", 1, other)
+        H.eq(Rows(FM, id), "2488/12.7=2@nil", saved .. ": one row, a purchase leaves its Need")
+        H.eq(FM.BuyListRemove(id, "2488", other), true, saved .. ": removed by its other name")
+        H.eq(Rows(FM, id), "", saved .. ": gone")
+    end
+end)
+
+H.test("import: a variant under both of its names is one item, as its last line says (FRV-900)", function()
+    local FM = Load()
+    local text = "2488/s61, 1\n2318\n2488/12.7, 4, 1s\n2488/s62"
+    Told(FM)
+    H.eq(#(FM.BuyListRead(text)), 4, "(two items while nobody told)")
+    Told(FM, "12.7")
+    local items, skipped = FM.BuyListRead(text)
+    H.same({ #items, skipped }, { 3, 0 }, "three items")
+    H.same(items[1], { key = "2488", need = 4, upTo = 100, bonus = "12.7" }, "in its first place")
+    H.same({ items[2].key, items[3].bonus }, { "2318", "s62" }, "the others as they are")
 end)
 
 -- Auctionator's two public functions over lists = { [name] = { search, ... } }: a search is "name;...;quantity" as its own,
