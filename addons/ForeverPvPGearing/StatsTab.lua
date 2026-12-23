@@ -271,7 +271,7 @@ function ns.RefreshStatsTab(tab, shown)
     end
     tab.controls.queue:SetChecked(ns.GetDB().queueTime)
     tab.controls.reset:SetEnabled(#games > 0)
-    tab.advice:SetText(ns.QueueAdvice(shown.plan.aim, shown.info.rates, shown.char.rank))
+    tab.advice:SetText(ns.QueueAdvice(shown.plan.aim, shown.info.rates, shown.char.rank, shown.info.week))
     tab.pace:SetText(ns.PaceLine(shown.plan, shown.char.weeks, ns.WeekEnd(), ns.LineContext(shown.info, ns.ItemName)))
     RefreshTable(tab, games)
     RefreshGames(tab, games)

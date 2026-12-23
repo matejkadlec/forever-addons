@@ -24,6 +24,7 @@ It only reads the game: it never buys, queues or uses an item for you.
 - **A plan** of your next purchases, with set bonuses, ranks and the Honor cap counted. Pin a reward as your aim, or skip one you do not want
 - **What to queue for,** and what each battleground gives you: win rate, Honor an hour, Rank Points and marks, from the games you played
 - **Gear that Honor does not buy:** for Tarnished Undermine Reals, from quests and for reputation, when it beats the Honor reward of its slot
+- **The weekly Field of Honor quest** that is open to you, and the marks your plan does not need, with who takes them
 - **The three best enchants** for each slot, with their materials and cost, and which of your characters can make them
 - **A small tracker** on the screen with your Honor and marks for the next reward
 - **Alerts** when you can buy it, after each battleground, and when your Honor, your marks or the week's Rank Points are nearly full or at their cap. Each has its own switch

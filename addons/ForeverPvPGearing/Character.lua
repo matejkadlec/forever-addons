@@ -1,10 +1,10 @@
 local _, ns = ...
 
 -- What the character has (FRV-678): Honor, Tarnished Undermine Reals, rank and Rank Points, the rewards, seals and
--- marks worn, in the bags and in the bank, and what the picks Honor does not buy need (quests, standings). Each is read
--- from the game at login and on change, never counted by the AddOn, and saved per character (ns.GetCharacter()). From
--- two readings it notices a purchase and a seal used. A value the client hides or does not tell leaves the last good
--- reading in place.
+-- marks worn, in the bags and in the bank, what the picks Honor does not buy need (quests, standings), and the level and
+-- the Field of Honor quests (FRV-690). Each is read from the game at login and on change, never counted by the AddOn,
+-- and saved per character (ns.GetCharacter()). From two readings it notices a purchase and a seal used. A value the
+-- client hides or does not tell leaves the last good reading in place.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -160,25 +160,45 @@ local function ReadWorn(char)
     end
 end
 
--- What the picks need (FRV-683): char.quests = { [quest] = "done", "on" (in the quest log) or "off" } and char.standings
+-- A quest's state into char.quests: "done", "on" (in the quest log) or "off"; returns it
+local function ReadQuest(char, quest)
+    local api = C_QuestLog or {}
+    char.quests = type(char.quests) == "table" and char.quests or {}
+    local done = ns.Ask(api.IsQuestFlaggedCompleted, quest)
+    if done then
+        char.quests[quest] = "done"
+    elseif done == false then
+        local on = ns.Ask(api.IsOnQuest, quest)
+        if on ~= nil then
+            char.quests[quest] = on and "on" or "off"
+        end
+    end
+    return char.quests[quest]
+end
+
+-- The Field of Honor weeks (FRV-690), once the player's level gets them: also "ready", in the quest log to be handed in
+local function ReadWeeks(char)
+    char.level = ns.Number(ns.Ask(UnitLevel, "player")) or char.level
+    if (char.level or 0) < ns.WEEKLY_LEVEL then
+        return
+    end
+    for _, week in ipairs(ns.WEEKLY_QUESTS) do
+        if ReadQuest(char, week.quest) == "on"
+            and ns.Ask(C_QuestLog and C_QuestLog.ReadyForTurnIn, week.quest) == true then
+            char.quests[week.quest] = "ready"
+        end
+    end
+end
+
+-- What the picks need (FRV-683): the states of their quests (ReadQuest) and char.standings
 -- = { [faction] = the reputation with it, all of it counted }. What the game does not tell stays as it was read last
 local function ReadPicks(char)
-    char.quests = type(char.quests) == "table" and char.quests or {}
     char.standings = type(char.standings) == "table" and char.standings or {}
-    local quests, reputation = C_QuestLog or {}, C_Reputation or {}
+    local reputation = C_Reputation or {}
     for _, id in ipairs(char.class and char.faction and ns.PicksOf(char.class, char.faction) or {}) do
         local pick = ns.PICKS[id]
         if pick.source == "quest" then
-            local quest = pick.quest[char.faction]
-            local done = ns.Ask(quests.IsQuestFlaggedCompleted, quest)
-            if done then
-                char.quests[quest] = "done"
-            elseif done == false then
-                local on = ns.Ask(quests.IsOnQuest, quest)
-                if on ~= nil then
-                    char.quests[quest] = on and "on" or "off"
-                end
-            end
+            ReadQuest(char, pick.quest[char.faction])
         elseif pick.source == "reputation" then
             local faction = ns.REPUTATIONS[pick.reputation][char.faction].id
             local data = ns.Ask(reputation.GetFactionDataByID, faction)
@@ -278,7 +298,7 @@ local function IsNew(char)
         parts[#parts + 1] = faction .. "~" .. standing
     end
     table.sort(parts)
-    for _, value in ipairs({ char.class or "", char.faction or "", char.honor and char.honor.amount or "",
+    for _, value in ipairs({ char.class or "", char.faction or "", char.level or "", char.honor and char.honor.amount or "",
         char.honor and char.honor.cap or "", rank.total or "", rank.weekCap or "",
         char.real and char.real.amount or "", char.real and char.real.cap or "" }) do
         parts[#parts + 1] = tostring(value)
@@ -310,6 +330,7 @@ function ns.ReadCharacter()
     ReadBags(char)
     ReadWorn(char)
     ReadPicks(char)
+    ReadWeeks(char)
     char.time = ns.Now()
     Notice(char)
     ns.NoteGame(char)
@@ -397,7 +418,7 @@ local HANDLERS = {
     end
 }
 for _, event in ipairs({ "CURRENCY_DISPLAY_UPDATE", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED", "UPDATE_FACTION",
-    "PLAYER_EQUIPMENT_CHANGED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
+    "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
     HANDLERS[event] = function() Queue(SOON) end
 end
 
@@ -408,6 +429,9 @@ end
 -- a worn piece was enchanted
 HANDLERS.UNIT_INVENTORY_CHANGED = function() Queue(SOON) end
 events:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
+-- a quest's objective went on: a Field of Honor week may be ready to hand in
+HANDLERS.UNIT_QUEST_LOG_CHANGED = function() Queue(SOON) end
+events:RegisterUnitEvent("UNIT_QUEST_LOG_CHANGED", "player")
 events:SetScript("OnEvent", function(_, event)
     HANDLERS[event]()
 end)
@@ -463,6 +487,6 @@ function ns.CharacterDebugLines()
         needs[#needs + 1] = string_format("faction %s %s", faction, standing)
     end
     table.sort(needs)
-    Add("read for the picks: %s", #needs > 0 and table.concat(needs, ", ") or "nothing")
+    Add("read for the picks and Field of Honor: %s", #needs > 0 and table.concat(needs, ", ") or "nothing")
     return lines
 end

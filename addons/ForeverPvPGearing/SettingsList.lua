@@ -66,6 +66,7 @@ local function ListSettings()
     Add("marksWarning", PlanAndShown)
     Add("alertRank", Plan)
     Add("alertGame", Nothing)
+    Add("alertWeekly", Nothing)
     group = L.TAB_TRACKER
     Add("showTracker", Shown)
     Add("lockTracker", Shown)

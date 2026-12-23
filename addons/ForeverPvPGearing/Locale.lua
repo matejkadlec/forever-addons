@@ -82,6 +82,7 @@ L.OPTION_NAMES = {
     marksWarning = "From this many marks of a kind",
     alertRank = "Tell me at the week's cap of Rank Points",
     alertGame = "A line after each battleground",
+    alertWeekly = "Remind me of an open Field of Honor week",
     showTracker = "Show the tracker",
     lockTracker = "Lock the tracker",
     hideTrackerInCombat = "Hide the tracker in combat",
@@ -278,11 +279,14 @@ L.TO_GO = "%s to go for %s"
 L.TO_GO_NOW = "you can buy %s now"
 L.TO_GO_RANK = "Rank %d to go for %s"
 L.TO_GO_POINTS = "%s Rank Points"
--- Where the vendors stand, by their map
+-- Where the vendors and quest givers stand, by their map or the key of their place
 L.PLACES = {
     [1453] = "Champion's Hall, Stormwind",
     [1454] = "Hall of Legends, Orgrimmar",
-    [1434] = "Booty Bay, Stranglethorn Vale"
+    [1434] = "Booty Bay, Stranglethorn Vale",
+    [1446] = "Gadgetzan, Tanaris",
+    stormwind = "Stormwind",
+    orgrimmar = "Orgrimmar"
 }
 L.PLACE = "%s, %s (%.1f, %.1f)"
 L.PLACE_UNVERIFIED = "%s, %s (about %.1f, %.1f)"
@@ -293,11 +297,12 @@ L.TIP_PLAN = "PvP Gearing: %s"
 L.TIP_AIM = "your aim"
 L.TIP_STEP = "step %d of your plan"
 
--- The way to the vendor
+-- The way to the vendor or quest giver
 L.WAY_TOMTOM = "TomTom shows the way to"
 L.WAY_PIN = "A map pin shows the way to"
-L.WAY_CHAT = "Your vendor:"
-L.WAY_OWN_PIN = "You have a map pin of your own, so I set none. Your vendor:"
+L.WAY_VENDOR = "Your vendor:"
+L.WAY_GIVER = "Your quest giver:"
+L.WAY_OWN_PIN = "You have a map pin of your own, so I set none."
 L.WAY_NONE = "No PvP reward to buy, so there is no vendor to go to"
 
 -- Alerts
@@ -309,7 +314,7 @@ L.ALERT_HONOR_SAVE = "Nothing in the plan can be bought yet, it saves for %s"
 L.ALERT_HONOR_NOTHING = "The plan has nothing left to buy"
 L.ALERT_REAL = "Your Tarnished Undermine Reals are nearly full (%d of %d)."
 L.ALERT_MARKS = "Your %s marks are nearly full:"
-L.ALERT_MARKS_VALUE = "%d of %d"
+L.ALERT_MARKS_VALUE = "%d of %d. %s"
 L.ALERT_RANK = "You reached this week's cap of Rank Points:"
 L.ALERT_RANK_VALUE = "Rank %d, more from the weekly reset on"
 L.ALERTS_HEADER = "Alerts (name one to switch it):"
@@ -321,8 +326,47 @@ L.ALERT_NAMES = {
     honor = "Honor or Reals nearly full",
     marks = "Marks nearly full",
     rank = "Weekly Rank Point cap reached",
+    weekly = "Field of Honor week open, at login",
     vendor = "Highlight your aim at the vendor"
 }
+
+-- Field of Honor, the weekly quests (Weekly.lua). The objectives by the kind in Data/Weekly.lua: how many, the battleground
+L.WEEKLY_NAME = "Field of Honor:"
+L.WEEKLY_OBJECTIVES = {
+    duels = "win %d duels",
+    battles = "%d %s battles",
+    kills = "%d enemy players killed in %s",
+    arena = "%d players killed in the Battle Ring at Gurubashi Arena"
+}
+L.WEEKLY_OPEN = "week %d is open (%s): %s"
+L.WEEKLY_ON = "week %d is in your quest log (%s). Hand it in to %s"
+L.WEEKLY_ON_LOG = "week %d is in your quest log. Hand it in to %s"
+L.WEEKLY_READY = "week %d is finished. Hand it in to %s"
+L.WEEKLY_MAYBE = "week %d may be open, what it asks for is not known: %s"
+L.WEEKLY_TITLE = "Field of Honor week %d"
+L.WEEKLY_TAKE = "Take the quest first: only what you do after that counts"
+L.WEEKLY_AND = ", and %s"
+L.WEEKLY_IT = "it"
+L.WEEKLY_COUNTS = "%s counts for Field of Honor week %d"
+L.WEEKLY_COUNTS_TAKE = "%s counts for Field of Honor week %d once you have its quest"
+L.TURN_IN = "Field of Honor week %d handed in:"
+L.TURN_IN_UNKNOWN = "the game did not tell what it gave"
+L.REWARD = "Reward: %s"
+L.REWARD_UNKNOWN = "Reward: not known yet, it is measured when you hand it in"
+L.REWARD_PART = "%s not known"
+L.HONOR = "Honor"
+L.RANK_POINTS = "Rank Points"
+L.CLICK_WAY = "Click: show the way"
+
+-- Marks to hand in
+L.MARKS_SPARE = "%d %s marks are spare: %d turn-ins"
+L.MARKS_SPARE_ONE = "%d %s marks are spare: %d turn-in"
+L.MARKS_BEFORE_LOST = ". Hand them in before more are lost"
+L.MARKS_NEEDED = "Your %s marks are nearly full (%d of %d) and the plan needs them: buy with them, or hand in %d before more are lost"
+L.TURN_IN_TITLE = "A turn-in takes %d %s marks"
+L.TURN_IN_SPARE = "%d are spare: %d turn-ins (%d marks each) at %s"
+L.TURN_IN_SPARE_ONE = "%d are spare: %d turn-in (%d marks) at %s"
+L.TURN_IN_NEEDED = "The plan needs them: buy with them, or hand in %d to %s before more are lost"
 
 -- The window
 L.WINDOW_TITLE = "Forever PvP Gearing"
@@ -341,6 +385,7 @@ L.WINDOW_MARKS_FULL = "Nearly full: you cannot carry more than %d"
 L.WINDOW_AIM = "Your aim"
 L.WINDOW_AIM_PINNED = "Your aim (pinned)"
 L.WINDOW_NEXT = "Next"
+L.WINDOW_TASKS = "Also to do"
 L.WINDOW_DONE = "Done"
 L.WINDOW_SKIPPED = "Left out"
 L.WINDOW_PICKS = "Also worth getting"
@@ -649,6 +694,7 @@ L.OPTION_TIPS = {
     marksWarning = "The warning comes at this many marks of one battleground, those in the bank included.",
     alertRank = "A line in the chat when you reach the most Rank Points this week allows.",
     alertGame = "What the battleground gave you and what is left for your aim.",
+    alertWeekly = "A line in the chat at login while a week of the Field of Honor quests is open to you.",
     showTracker = "A small frame with your aim, its Honor and marks and what to do next.",
     lockTracker = "Keeps it from being dragged.",
     hideTrackerInCombat = "Hides it while you fight.",
@@ -694,6 +740,7 @@ L.ITEMS_CONFIRM = "Unpin your aim and bring back every skipped item of this char
 L.CARD_AIM = "When my aim can be bought"
 L.CARD_FULL = "Before something is full"
 L.CARD_AFTER = "After a battleground"
+L.CARD_LOGIN = "At login"
 L.TEST = "Test"
 L.TEST_TIP = "Shows the text and plays the sound as they are set here."
 L.TEST_NOTHING = "Needs \"Text on the screen\" or \"Sound\"."

@@ -9,7 +9,8 @@ local addonName, ns = ...
 -- Battlegrounds.lua the games, and Planner.lua makes the plan from all of it; Window.lua shows it and Alerts.lua speaks
 -- up; Tooltip.lua tells on a PvP item's tooltip where it is sold and its place in the plan; Stats.lua and StatsTab.lua
 -- are the window's Battlegrounds tab, Tracker.lua the small frame on the screen; EnchantAdvice.lua, Recipes.lua and
--- EnchantsTab.lua are the enchants with their materials, cost and makers.
+-- EnchantsTab.lua are the enchants with their materials, cost and makers; Weekly.lua and TurnIns.lua are the weekly Field
+-- of Honor quests and the marks to hand in.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -296,7 +297,7 @@ local function PrintDebug()
     for _, line in ipairs(ns.CharacterDebugLines()) do
         lines[#lines + 1] = line
     end
-    for _, read in ipairs({ ns.GamesDebugLines, ns.PlanDebugLines }) do
+    for _, read in ipairs({ ns.GamesDebugLines, ns.TurnInDebugLines, ns.PlanDebugLines }) do
         for _, line in ipairs(read()) do
             lines[#lines + 1] = line
         end

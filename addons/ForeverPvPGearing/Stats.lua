@@ -188,8 +188,9 @@ end
 
 -- The line above the table: "Queue Arathi Basin: you need 6 of its marks (about 4 games)" while the aim (nil: none) lacks
 -- marks, else the battleground that pays the most Honor an hour, else what is not known yet; and at the week's cap of
--- Rank Points, that more games give none. rates: ns.AllRates, rank: the character's, nil when it is not told
-function ns.QueueAdvice(aim, rates, rank)
+-- Rank Points, that more games give none. The open Field of Honor week (ns.OpenWeek, nil: none) is named with its
+-- battleground. rates: ns.AllRates, rank: the character's, nil when it is not told
+function ns.QueueAdvice(aim, rates, rank, week)
     local L, text = ns.L, nil
     local lacked = LackedMarks(aim, rates)
     local best, battleground = BestPaid(rates)
@@ -211,6 +212,7 @@ function ns.QueueAdvice(aim, rates, rank)
         text = string_format(L.ADVICE_UNKNOWN, ns.RATE_KNOWN,
             #played > 0 and table_concat(played, ", ") or L.ADVICE_NONE)
     end
+    text = text .. ns.WeekAdvice(week, lacked and lacked.battleground or battleground)
     if rank and (rank.weekCap or 0) > 0 and rank.total >= rank.weekCap then
         text = text .. ". " .. L.ADVICE_CAP
     end

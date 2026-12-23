@@ -138,7 +138,8 @@ H.test("the status bar: Honor, rank and marks, orange near their limits", functi
     H.eq(status.marks[1].text:GetText(), "Warsong Gulch: 12 of 30")
     H.eq(status.marks[2].text:GetText(), "Arathi Basin: 28 of 30")
     status.marks[2].scripts.OnEnter(status.marks[2])
-    H.same(env.tip, { "Nearly full: you cannot carry more than 30" }, "why it is orange")
+    H.same(env.tip, { "Nearly full: you cannot carry more than 30. The plan needs them: buy with them, or hand in 3 to "
+        .. "Alliance Brigadier General, Stormwind (about 81.2, 38.3) before more are lost" }, "why it is orange")
     env.tip = {}
     status.marks[1].scripts.OnEnter(status.marks[1])
     H.same(env.tip, {}, "nothing to say")
@@ -158,8 +159,12 @@ H.test("the list: the aim with its line, the next steps, what is owned", functio
         .. "(75.2, 67.3)")
     H.eq(rows[4], "This price is not confirmed at the vendor yet")
     Has(rows[5], "No price of your class is confirmed yet")
-    H.eq(rows[6], "# Next")
-    H.eq(rows[7]:match("^%d+%."), "2.", "numbered as /fpg plan does")
+    -- FRV-690: 28 marks, and the plan needs them
+    H.eq(rows[6], "# Also to do")
+    H.eq(rows[7], "Your Arathi Basin marks are nearly full (28 of 30) and the plan needs them: buy with them, or hand in 3 "
+        .. "before more are lost")
+    H.eq(rows[8], "# Next")
+    H.eq(rows[9]:match("^%d+%."), "2.", "numbered as /fpg plan does")
     H.same({ rows[#rows - 1], rows[#rows] }, { "# Done", "Item 272772 | Hands" }, "owned")
     Row(env, TRINKET).scripts.OnEnter(Row(env, TRINKET))
     H.same(env.tip, { "item 274445", " ", "Why now: the PvP trinket comes first" }, "its reason")

@@ -394,7 +394,8 @@ H.test("the other alerts in the chat, and none while the AddOn is off", function
     end)
     local text = Chat()
     Has(text, "[FPG] Your Honor is nearly full (23,000 of 25,000). Buy now: |Hitem:274445")
-    Has(text, "[FPG] Your Arathi Basin marks are nearly full: 29 of 30")
+    Has(text, "[FPG] Your Arathi Basin marks are nearly full: 29 of 30. The plan needs them: buy with them, or hand in 3 to "
+        .. "Alliance Brigadier General, Stormwind (about 81.2, 38.3) before more are lost")
     local _, _, Off = Started({ enabled = false }, nil, function(new) new.honor = 25000 end)
     H.eq(Off(), "", "off")
 end)

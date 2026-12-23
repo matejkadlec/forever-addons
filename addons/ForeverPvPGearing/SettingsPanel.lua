@@ -673,6 +673,10 @@ local function BuildAlerts(tab)
     local game = Card(tab, L.CARD_AFTER)
     Check(game, { path = "alertGame", why = WhyWithout("recordGames") })
     EndCard(game)
+
+    local login = Card(tab, L.CARD_LOGIN)
+    Check(login, { path = "alertWeekly" })
+    EndCard(login)
 end
 
 --------------------------------------------------------------------------------

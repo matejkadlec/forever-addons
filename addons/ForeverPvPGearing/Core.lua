@@ -75,6 +75,8 @@ ns.DEFAULTS = {
     alertMarks = true,
     marksWarning = 28,
     alertRank = true,
+    -- a line at login while a Field of Honor week is open (FRV-690)
+    alertWeekly = true,
     highlightAim = true
 }
 

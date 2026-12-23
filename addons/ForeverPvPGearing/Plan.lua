@@ -184,16 +184,21 @@ end
 
 -- The Rank Points a week the plan counts on, and whether they are the built-in estimate; nil: the player is at this
 -- week's cap (rank: total and weekCap) and keeps up with it. A new week's cap has to be reached first, so a game that
--- ended at the last one's tells nothing. Known are the games' Rank Points over the hours of a week, and what the last
--- whole weeks showed (pace over weeks of them, ns.RankPace), which has the weekly tasks in it: the higher counts. The
--- estimate: the Rank Points other players report for a win and a loss
+-- ended at the last one's tells nothing. Known are the games' Rank Points over the hours of a week with those of the
+-- turn-ins (turnIns a week, ns.TurnInPace), a source of their own, and what the last whole weeks showed (pace over weeks
+-- of them, ns.RankPace), which has both in it: the higher counts. The estimate: the Rank Points other players report for
+-- a win and a loss, and the turn-ins
 local GAMES_AN_HOUR, RANK_WIN, RANK_LOSS = 2.5, 150, 35
-function ns.PlanPace(rates, rank, weekHours, pace, weeks)
+function ns.PlanPace(rates, rank, weekHours, pace, weeks, turnIns)
     local all = rates.all
+    turnIns = turnIns or 0
     if rank and rank.total and rank.weekCap and rank.total >= rank.weekCap then
         return nil, false
     end
     local measured = all.known and all.rank and all.rank.queued * weekHours or 0
+    if measured > 0 then
+        measured = measured + turnIns
+    end
     if pace and weeks > 0 then
         measured = math_max(measured, pace)
     end
@@ -201,7 +206,7 @@ function ns.PlanPace(rates, rank, weekHours, pace, weeks)
         return measured, false
     end
     local share = all.known and all.winRate or 0.5
-    return weekHours * GAMES_AN_HOUR * (RANK_WIN * share + RANK_LOSS * (1 - share)), true
+    return weekHours * GAMES_AN_HOUR * (RANK_WIN * share + RANK_LOSS * (1 - share)) + turnIns, true
 end
 
 -- When each rank is reached, in hours of battlegrounds from now: { [rank] = hours, 0 for one held; nil for one the

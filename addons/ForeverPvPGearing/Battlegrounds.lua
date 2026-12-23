@@ -191,7 +191,7 @@ end
 -- A game from entering to leaving
 --------------------------------------------------------------------------------
 
--- "+588 Honor, +3 marks, +150 Rank Points"
+-- "+588 Honor, +3 marks, +150 Rank Points": what a game gave, or a turn-in (ns.TurnInGain)
 local function GainsText(game)
     local parts, marks = {}, 0
     for _, count in pairs(game.marks or {}) do
@@ -211,6 +211,7 @@ local function GainsText(game)
     end
     return table_concat(parts, ", ")
 end
+ns.GainsText = GainsText
 
 local function ResultText(game)
     return string_format(L.RESULTS[game.result] or L.RESULTS.unknown, L.BATTLEGROUNDS[game.battleground] or "?")
@@ -267,6 +268,11 @@ function ns.NoteGame(char)
     elseif late and (now > late.stop or not ns.ReadGameLate(late.game, late.rest, ns.GameReading(char))) then
         late = nil
     end
+end
+
+-- A quest was handed in (TurnIns.lua): what comes from now on is its pay, not the game's just left
+function ns.StopLateGame()
+    late = nil
 end
 
 -- The AddOn or the recording was switched on or off: a game is recorded from its start or not at all
