@@ -55,9 +55,13 @@ local conditionState, facts = {}, {}
 -- What is on
 --------------------------------------------------------------------------------
 
+local function GetClass()
+    return (select(2, UnitClass("player")))
+end
+
 -- The registry's reminders of the player's class
 local function GetClassReminders()
-    classReminders = classReminders or ns.RemindersOfClass((select(2, UnitClass("player"))))
+    classReminders = classReminders or ns.RemindersOfClass(GetClass())
     return classReminders
 end
 
@@ -188,7 +192,11 @@ local function ReadFacts(now)
     ns.GetConditionState(conditionState)
     facts.now = now
     facts.warnBefore = db.reminders.warnBefore
+    facts.options = db.reminders.options
+    facts.spec = ns.GetSpec()
     facts.inCombat = conditionState.inCombat
+    facts.combatStartedAt = conditionState.combatStartedAt
+    facts.isGrouped = conditionState.groupSeconds ~= nil
     facts.hasEnemy = conditionState.hasEnemy
     facts.seal, facts.sealEnds = ns.GetStatus(ns.state, ns.SEALS_KEY, now)
     facts.hasSealHelper = ns.IsSealHelperAvailable()
@@ -213,7 +221,7 @@ function ns.UpdateReminders()
             changesAt = math_min(changesAt or testEnds, testEnds)
         end
         if now < testEnds or ns.IsEditModeShown() then
-            list = ns.AddSampleLines(list)
+            list = ns.AddSampleLines(list, GetClass())
         end
     end
     ShowLines(list)
@@ -478,7 +486,7 @@ function ns.RefreshReminders()
             entries[#entries + 1] = entry
         end
     end
-    ns.SetReminders(state, entries)
+    ns.SetReminders(state, entries, db.reminders.options)
     ReadLearned()
     listener:UnregisterAllEvents()
     if #entries > 0 then
@@ -491,6 +499,7 @@ function ns.RefreshReminders()
         QueueScan()
     end
     ns.WatchConditions(conditionConsumer, #entries > 0)
+    ns.WatchSpec(#entries > 0 and GetClass() or nil)
     isReady = true
     Restyle()
 end
@@ -544,7 +553,7 @@ local function DescribeState(entry, now)
         source, ends and string_format(", ends in %.0f s", ends - now) or "")
 end
 
--- What C_Secrets says about the buffs of the spells in a group that is up
+-- What C_Secrets says about the buffs of the spells in a group
 local function PrintSecrecy(entry, group)
     if not (C_Secrets and C_Secrets.GetSpellAuraSecrecy) then
         return
@@ -600,10 +609,13 @@ function ns.PrintReminderDebug()
     local now = GetTime()
     ns.GetConditionState(conditionState)
     Print("Reminders:", ns.DescribeCondition(db.reminders.conditions, conditionState))
+    Print("Talent trees:", ns.DescribeSpec())
+    local printed = {} -- reminders can share their spells
     for _, entry in ipairs(state.entries) do
         Print(entry.name .. ":", DescribeState(entry, now))
         local group = state.groups[entry]
-        if group and group.status == "present" then
+        if group and group.status == "present" and not printed[entry.spells] then
+            printed[entry.spells] = true
             PrintSecrecy(entry, group)
         end
     end

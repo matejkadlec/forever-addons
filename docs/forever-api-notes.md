@@ -53,7 +53,7 @@ From the API documentation of the `forever` branch (1.60.1); not verified in gam
 
 ### Which buff is missing in a fight (FRV-857)
 
-What ForeverSpellTimers' reminders (2.14.0) rely on while the client hides the player's buffs. Checked against the source of 1.60.1.71619 (2b3f093); **not yet verified in game**. `/fst debug reminders`, typed in a fight, shows which of it holds.
+What ForeverSpellTimers' reminders (2.14.0, the Hunter's 2.15.0) rely on while the client hides the player's buffs. Checked against the source of 1.60.1.71619 (2b3f093); **not yet verified in game**. `/fst debug reminders`, typed in a fight, shows which of it holds.
 
 - `C_Secrets.ShouldSpellAuraBeSecret(spellID)` says whether one spell's buff is hidden right now, `C_Secrets.ShouldAurasBeSecret()` whether buffs are hidden at all (`SecretPredicateAPIDocumentation.lua`). Where the first is false, `C_UnitAuras.GetPlayerAuraBySpellID(spellID)` is taken for the truth, "nothing" included; it returns one aura per spell ID, so another player's buff of the same spell can stand before the player's own
 - The aura data's `isFromPlayerOrPlayerPet` tells the player's own Aura from another Paladin's (Blizzard's `AuraUtil.lua` reads it)
@@ -61,7 +61,17 @@ What ForeverSpellTimers' reminders (2.14.0) rely on while the client hides the p
 - A spell of a group replaces the one before it (one Blessing per Paladin, one Aura), and a Greater Blessing cast on somebody else can land on the player too
 - The stance bar: `GetNumShapeshiftForms()` and `GetShapeshiftFormInfo(index)` -> `texture, isActive, isCastable, spellID` with `UPDATE_SHAPESHIFT_FORM` and `UPDATE_SHAPESHIFT_FORMS` (Blizzard's `Blizzard_ActionBar/Shared/StanceBar.lua`; the functions are not in the generated documentation). A Paladin's Auras should be forms there; whether `spellID` and `isActive` stay plain in a fight is not known, so both are checked
 - Assumed: death removes Blessings, Auras and seals
-- The Paladin's spells (client tables of 1.60.1): every Blessing of Might, Wisdom and Kings and its Greater form lasts 3600 s, an Aura has no end. Blessing of Salvation, Light and Sanctuary and Sanctity Aura are in no Paladin skill line on Forever
+- The Paladin's spells (client tables of 1.60.1): every Blessing of Might, Wisdom and Kings and its Greater form lasts 3600 s, an Aura has no end. Blessing of Salvation, Light and Sanctuary and Sanctity Aura are in no Paladin skill line on Forever. Righteous Fury (25780) lasts 1800 s
+- The Hunter's spells (client tables of 1.60.1, FRV-863): the Aspects have no end and one replaces another; of those in his skill lines, Viper (415423), Falcon (469145) and Heart of the Lion (409580) come from another version of the game, whether they can be learned is not known. Trueshot Aura (19506, 20905, 20906) lasts 1800 s and counts from any Hunter. An Aspect is not expected on the stance bar; were it a form there, the bar would be read as for an Aura
+- A buff the player clicks off in a fight tells no event an AddOn can use, so it stays "up" for the reminders until the fight ends
+
+### The spec from the talent trees (FRV-862)
+
+Forever has one specialization per class in the client's data, so ForeverSpellTimers (`Spec.lua`, 2.15.0) takes the talent tree with the most points, read as Blizzard's talent frame fills its three headers (`RefreshTreeHeaders`, `Blizzard_PlayerSpells/Camelot/ClassTalents/Blizzard_ClassTalentsFrame.lua`). Checked against the source of 1.60.1.71619 (2b3f093); **not yet verified in game**: `/fst debug reminders` prints the three trees with their points and the spec.
+
+- `C_SpecializationInfo.GetCombatConfigIDForSpecGroup(C_SpecializationInfo.GetActiveSpecGroup())` -> `C_Traits.GetConfigInfo(configID).treeIDs` -> `C_Traits.GetGroupDisplayInfoByTreeID(treeID)` (`groupID`, `skillLineID`, `displayName`) -> `C_Traits.GetGroupCurrencyInfo(configID, groupIDs)` (`traitNodeGroupID`, `currencyInfos[1].spent`: the points in that tree). None has a secret flag (`SharedTraitsDocumentation.lua`, `SpecializationInfoDocumentation.lua`); the read runs in a `pcall`, out of a fight, and its last answer is kept in one
+- The trees are known by their skill line, which is the same in every language: Paladin Holy 594, Protection 267, Retribution 184; Hunter Beast Mastery 50, Marksmanship 163, Survival 51 (client tables)
+- Read again on `TRAIT_CONFIG_UPDATED`, `ACTIVE_TALENT_GROUP_CHANGED` and `PLAYER_TALENT_UPDATE`, on the next frame and once more 3 s later: whether the new points are there when the event comes is not known
 
 ### Unsealed Wrath and the Echo buffs (FRV-833)
 

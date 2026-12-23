@@ -29,6 +29,7 @@ local frame = CreateFrame("Frame")
 -- [consumer] = true; a consumer: { GetSettings(): its conditions, OnChange(): the answer may have changed }
 local consumers = {}
 local inCombat = false
+local combatStartedAt = nil -- GetTime() of this fight's start, or of the first look at it; nil out of one
 local combatEndedAt = nil -- GetTime() of the last fight's end, nil before the first one, after death or a loading screen
 local instanceType = nil
 local isDead, isOnTaxi = false, false
@@ -85,6 +86,7 @@ end
 -- Start over: a login, a loading screen, or nobody listened until now
 local function ReadAll()
     inCombat = IsTrue(InCombatLockdown())
+    combatStartedAt = inCombat and GetTime() or nil
     combatEndedAt = nil
     ReadPlayer()
     ReadTarget()
@@ -102,6 +104,7 @@ end
 function ns.GetConditionState(state)
     state = state or {}
     state.inCombat = inCombat
+    state.combatStartedAt = combatStartedAt
     state.sinceCombat = combatEndedAt and GetTime() - combatEndedAt or nil
     state.instanceType = instanceType
     state.isDead = isDead
@@ -166,7 +169,7 @@ function ns.WatchConditions(consumer, isOn)
         ReadAll()
     elseif next(consumers) == nil then
         frame:UnregisterAllEvents()
-        inCombat, isAttackable, hasEnemy, groupJoinedAt = false, false, false, nil
+        inCombat, isAttackable, hasEnemy, groupJoinedAt, combatStartedAt = false, false, false, nil, nil
     end
     ScheduleEnds()
 end
@@ -190,12 +193,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
         return
     end
     if event == "PLAYER_REGEN_DISABLED" then
-        inCombat, combatEndedAt = true, nil
+        inCombat, combatStartedAt, combatEndedAt = true, GetTime(), nil
         ReadPlayer()
         ReadTarget()
     elseif event == "PLAYER_REGEN_ENABLED" then
         combatEndedAt = inCombat and GetTime() or combatEndedAt
-        inCombat = false
+        inCombat, combatStartedAt = false, nil
         -- a fight that ended with the player's death has nothing after it
         ReadPlayer()
     elseif event == "PLAYER_ENTERING_WORLD" then

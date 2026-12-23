@@ -21,6 +21,7 @@ local function Place()
 end
 local function Reminders() ns.UpdateReminders() end
 local function ReminderText() ns.RestyleReminders() end
+local function ReminderOption() ns.RefreshReminders() end
 local function RemindersPlace()
     ns.LayoutReminders()
     ns.RefreshEditMode()
@@ -33,11 +34,11 @@ ns.SEAL_HELPER_PART = {
         return entry.path == "unsealedWrath" or entry.keys[1] == "wrathHelper"
     end
 }
--- "Reset to default" of the Reminders card; which reminders show is on the class's tab
+-- "Reset to default" of the Reminders card; which reminders show, and their options, are on the class's tab
 ns.REMINDERS_PART = {
     name = "Reminders settings",
     Includes = function(entry)
-        return entry.keys[1] == "reminders" and entry.keys[2] ~= "show"
+        return entry.keys[1] == "reminders" and entry.keys[2] ~= "show" and entry.keys[2] ~= "options"
     end
 }
 
@@ -119,6 +120,10 @@ local function ListSettings()
     for _, entry in ipairs(ns.REMINDERS) do
         group = ns.ClassLabel(entry.class) .. " reminders"
         Add("reminders.show." .. entry.key, "boolean", reminders.show[entry.key], entry.name, Activation)
+        for _, option in ipairs(entry.options or {}) do
+            Add("reminders.options." .. option.key, option.kind, option.default, option.name, ReminderOption,
+                { choices = option.choices, min = option.min, max = option.max, unit = option.unit })
+        end
     end
     AddLooks("reminders.", ns.REMINDER_KINDS, reminders, ReminderText, "Reminders, ")
     return list
