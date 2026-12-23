@@ -475,6 +475,205 @@ H.test("hover: a find that is later in range takes its waypoint to the exact pla
     H.eq(#seen.waypoints, 1, "not set again without an alert")
 end)
 
+H.test("hover: a player or a pet named like a camp feature is none, a creature or an object is (FRV-1008)", function()
+    local ns, env, seen = Load()
+    local function Point(cursor)
+        env.cursor = cursor
+        env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+        env.tick()
+    end
+    Point({ type = 2, guid = "Player-6842-00AAAAAA", lines = { { leftText = "Iron Oven" } } })
+    Point({ type = 2, guid = "Pet-0-3299-0-12-1201-0A00B1C2D3", lines = { { leftText = "Loom" } } })
+    Point({ type = 2, lines = { { leftText = "Loom" } } })
+    -- a type or a GUID the client hides
+    local secret = {}
+    env.issecretvalue = function(value) return value == secret end
+    Point({ type = secret, guid = "Creature-0-3299-0-12-1300050-0000A1B2C3", lines = { { leftText = "Loom" } } })
+    Point({ type = 2, guid = secret, lines = { { leftText = "Loom" } } })
+    H.eq(#ns.Known(), 0, "nothing found")
+    H.eq(#seen.sounds, 0, "no alert")
+    H.eq(#seen.waypoints, 0, "no waypoint")
+    Point({ type = 2, guid = "Creature-0-3299-0-12-1300050-0000A1B2C3", lines = { { leftText = "Repair Bot" } } })
+    H.eq(#ns.Known(), 1, "a creature with a feature's name")
+    -- the player "Iron Oven" steps aside and the oven behind comes under the cursor without an event
+    Point({ type = 2, guid = "Player-6842-00AAAAAA", lines = { { leftText = "Iron Oven" } } })
+    H.eq(#ns.Known(), 1, "the player again")
+    env.cursor = { type = 4, lines = { { leftText = "Iron Oven" } } }
+    env.tick()
+    H.eq(#ns.Known(), 2, "the oven")
+end)
+
+-- The world for two maps side by side, 1000 x 500 yards each: Dun Morogh's x = 1 is Ironforge's x = 0; Stormwind has
+-- no world position
+local function FakeWorld(env)
+    env.CreateVector2D = function(x, y) return { GetXY = function() return x, y end } end
+    env.C_Map.GetWorldPosFromMapPos = function(map, position)
+        local x, y = position:GetXY()
+        local left = ({ [DUN_MOROGH] = 0, [IRONFORGE] = 1000 })[map]
+        if left then
+            return 0, env.CreateVector2D(left + x * 1000, y * 500)
+        end
+    end
+end
+
+-- Step to a place of another map, as the next check sees it
+local function Step(env, map, x)
+    Later(env)
+    env.playerMap, env.px = map, x
+    env.tick()
+end
+
+H.test("two maps: an oven you point at from outside the gate and walk up to inside is one oven (FRV-1009)", function()
+    local ns, env, seen = Load()
+    FakeWorld(env)
+    Step(env, DUN_MOROGH, 0.97)
+    env.cursor = { type = 4, lines = { { leftText = "Iron Oven" } } }
+    env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+    H.same(seen.waypoints[1], { DUN_MOROGH, 0.97, 0.736, title = "Iron Oven (seen from here)" }, "seen from outside")
+    env.cursor = nil
+    OvenInRange(env, true)
+    Step(env, IRONFORGE, 0.02) -- 50 yards on
+    H.eq(#ns.Known(), 1, "one oven")
+    H.eq(#seen.sounds, 1, "one alert")
+    H.eq(seen.removed[1], seen.waypoints[1], "the waypoint outside is gone")
+    H.same(seen.waypoints[2], { IRONFORGE, 0.02, 0.736, title = "Iron Oven" }, "the exact place")
+    env.printed = {}
+    env.SlashCmdList.FCF("")
+    H.eq(#Printed(env, "Iron Oven"), 1, "one line in the list")
+    -- back out of the gate, still in range: still one, on the map you are on, its waypoint too
+    Step(env, DUN_MOROGH, 0.995)
+    H.eq(#seen.sounds, 1, "still one alert")
+    H.eq(ns.Known()[1].map, DUN_MOROGH, "in the zone you are in")
+    H.same(seen.waypoints[3], { DUN_MOROGH, 0.995, 0.736, title = "Iron Oven" }, "moved along")
+    H.eq(#seen.removed, 2, "one waypoint left")
+end)
+
+H.test("two maps: a move to the same coordinates of the other map moves the waypoint too (FRV-1009)", function()
+    local _, env, seen = Load()
+    FakeWorld(env)
+    -- the two maps lie on top of each other
+    env.C_Map.GetWorldPosFromMapPos = function(_, position) return 0, position end
+    OvenInRange(env, true)
+    Step(env, DUN_MOROGH, 0.5)
+    Step(env, IRONFORGE, 0.5)
+    H.same(seen.waypoints[2], { IRONFORGE, 0.5, 0.736, title = "Iron Oven" }, "the new map")
+    H.eq(#seen.sounds, 1, "one alert")
+end)
+
+H.test("two maps: another player's report and your own find are one oven, in either order (FRV-1009)", function()
+    -- reported inside, not alerted yet since you are outside; in range from outside
+    local ns, env, seen = Load()
+    FakeWorld(env)
+    Step(env, DUN_MOROGH, 0.99)
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,10,736,s,5", "CHANNEL", "Other")
+    H.eq(#seen.sounds, 0, "the report is of the other zone")
+    OvenInRange(env, true)
+    env.tick()
+    H.eq(#ns.Known(), 1, "one oven")
+    H.eq(#seen.sounds, 1, "your find alerts it")
+    H.eq(#seen.waypoints, 1, "one waypoint")
+    Step(env, IRONFORGE, 0.01)
+    H.eq(#seen.sounds, 1, "not again inside")
+    -- found first, reported from the other side later
+    ns, env, seen = Load()
+    FakeWorld(env)
+    OvenInRange(env, true)
+    Step(env, DUN_MOROGH, 0.99)
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,10,736,s,0", "CHANNEL", "Other")
+    OvenInRange(env, false)
+    Step(env, IRONFORGE, 0.05)
+    H.eq(#ns.Known(), 1, "one oven")
+    H.eq(#seen.sounds, 1, "one alert")
+end)
+
+H.test("two maps: an oven in range from both sides is told to the players of both, once each in 5 minutes (FRV-1009)", function()
+    local ns, env, seen = Load()
+    FakeWorld(env)
+    OvenInRange(env, true)
+    Step(env, DUN_MOROGH, 0.99)
+    H.eq(#seen.sent, 1, "outside")
+    H.eq(seen.sent[1].text, "1,ironoven,1426,990,736,s,0", "with the map outside")
+    Step(env, IRONFORGE, 0.01)
+    H.eq(#seen.sent, 2, "inside")
+    H.eq(seen.sent[2].text, "1,ironoven,1455,10,736,s,0", "with the map inside")
+    Step(env, DUN_MOROGH, 0.99)
+    Step(env, IRONFORGE, 0.01)
+    H.eq(#seen.sent, 2, "nothing for walking back and forth")
+    env.clock = env.clock + 300
+    env.tick()
+    H.eq(#seen.sent, 3, "again after 5 minutes at it")
+    H.eq(#ns.Known(), 1, "one oven")
+    -- the chat lockdown holds the second map's report until it is over
+    ns, env, seen = Load()
+    FakeWorld(env)
+    OvenInRange(env, true)
+    Step(env, DUN_MOROGH, 0.99)
+    env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+    Step(env, IRONFORGE, 0.01)
+    H.eq(#seen.sent, 1, "held back")
+    OvenInRange(env, false)
+    env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+    env.tick()
+    H.eq(#seen.sent, 2, "sent afterwards, also when you left it")
+end)
+
+H.test("two maps: an oven reported over the border alerts when you see it from here or it is reported here (FRV-1009)", function()
+    local ns, env, seen = Load()
+    FakeWorld(env)
+    Step(env, DUN_MOROGH, 0.95)
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,10,736,p,5", "CHANNEL", "Other")
+    env.cursor = { type = 4, lines = { { leftText = "Iron Oven" } } }
+    env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+    H.eq(#ns.Known(), 1, "one oven")
+    H.eq(#seen.sounds, 1, "seen: it alerts now")
+    H.same(seen.waypoints[1], { IRONFORGE, 0.01, 0.736, title = "Iron Oven" }, "at its exact place, not where you stand")
+    H.eq(seen.arrow[1] and seen.arrow[1].uid, seen.waypoints[1], "the arrow points there")
+    -- a find of a lower priority on your side does not take the arrow from it
+    Later(env)
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,basiccampfire,1426,900,736,p,5", "CHANNEL", "Third")
+    H.eq(#ns.Known(), 2, "a campfire on your side")
+    H.eq(#seen.arrow, 1, "the arrow stays on the oven")
+    Step(env, IRONFORGE, 0.2)
+    H.eq(#seen.sounds, 2, "the oven and the campfire, the oven not again inside")
+    -- a second report, now of the map you are on
+    ns, env, seen = Load()
+    FakeWorld(env)
+    Step(env, DUN_MOROGH, 0.8)
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,10,736,s,5", "CHANNEL", "Other")
+    H.eq(#seen.sounds, 0, "the other zone's")
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1426,995,736,s,0", "CHANNEL", "Another")
+    H.eq(#ns.Known(), 1, "one oven")
+    H.eq(#seen.sounds, 1, "it stands at your zone's edge: it alerts")
+end)
+
+H.test("two maps: your own oven stays quiet from the other side; no or a secret world position compares as before (FRV-1009)", function()
+    local ns, env, seen = Load()
+    FakeWorld(env)
+    Step(env, DUN_MOROGH, 0.99)
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", IRON_OVEN_PLACE)
+    OvenInRange(env, true)
+    Step(env, IRONFORGE, 0.01)
+    H.eq(#ns.Known(), 1, "your oven")
+    H.eq(#seen.sounds, 0, "quiet")
+    local secret = {}
+    local answers = {
+        none = function() end,
+        secret = function() return secret, secret end,
+        ["a secret place"] = function() return 0, { GetXY = function() return secret, secret end } end,
+        ["an error"] = function() error("no such map") end
+    }
+    for name, answer in pairs(answers) do
+        ns, env, seen = Load()
+        FakeWorld(env)
+        env.issecretvalue = function(value) return value == secret end
+        env.C_Map.GetWorldPosFromMapPos = answer
+        OvenInRange(env, true)
+        Step(env, DUN_MOROGH, 0.99)
+        Step(env, IRONFORGE, 0.01)
+        H.eq(#ns.Known(), 2, name .. ": two finds, as before")
+    end
+end)
+
 H.test("hover: other tooltips, a secret name, an object switched off and an anvil are ignored", function()
     local ns, env = Load()
     env.cursor = { type = 2, lines = { { leftText = "Ironforge Guard" } } }

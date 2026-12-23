@@ -81,8 +81,9 @@ local stats = {
     leaveTries = 0
 }
 local senders = {}
--- The last try of each entry on each route: entry -> { [route] = { at (time()), took } }, for every entry shared since
--- the login or /reload (weak keys: expired entries leave it with the list); the route "NONE" is a try without any
+-- The last try of each entry on each map and route: entry -> { [map] = { [route] = { at (time()), took } } }, for every
+-- entry shared since the login or /reload (weak keys: expired entries leave it with the list); the route "NONE" is a
+-- try without any
 local tries = setmetatable({}, { __mode = "k" })
 local prefixResult
 local lastInvalid
@@ -432,21 +433,29 @@ local function Send(text, distribution, target)
     return took
 end
 
+-- The tries of an entry on the map it is on now, or nil: a report names one map, so an object at a border you are in
+-- range of from both sides goes out once for each (FRV-1009)
+local function TriesOf(entry)
+    return tries[entry] and tries[entry][entry.map]
+end
+
 -- Note a try of an entry on a route
 local function NoteTry(entry, route, now, took)
     tries[entry] = tries[entry] or {}
-    tries[entry][route] = { at = now, took = took }
+    tries[entry][entry.map] = tries[entry][entry.map] or {}
+    tries[entry][entry.map][route] = { at = now, took = took }
 end
 
 -- True when an entry may go out on a route now: not tried on it yet, or refused there REFUSED_RETRY ago
 local function IsDue(entry, route, now)
-    local last = tries[entry] and tries[entry][route]
+    local routes = TriesOf(entry)
+    local last = routes and routes[route]
     return not last or (not last.took and now - last.at >= REFUSED_RETRY)
 end
 
 -- True when an entry shared since the login or /reload has not reached the channel
 local function IsWaiting(entry)
-    local routes = tries[entry]
+    local routes = TriesOf(entry)
     return routes ~= nil and not (routes.CHANNEL and routes.CHANNEL.took)
 end
 
@@ -508,7 +517,7 @@ local function SendEntry(entry)
     end
 end
 
--- Share one entry you placed or found in range: at most once per RESEND_INTERVAL on each route, and until the channel
+-- Share one entry you placed or found in range: at most once per RESEND_INTERVAL on each route and map, and until the channel
 -- took it SharePending tries again. isPlacement: your new placement goes out at once, also in the entry of your
 -- earlier one
 function ns.ShareEntry(entry, isPlacement)
@@ -516,14 +525,17 @@ function ns.ShareEntry(entry, isPlacement)
         return
     end
     local now = time()
-    local routes = not isPlacement and tries[entry] or {}
+    if isPlacement or not tries[entry] then
+        tries[entry] = {}
+    end
+    local routes = TriesOf(entry) or {}
     for name, try in pairs(routes) do
         if try.took and now - try.at >= RESEND_INTERVAL then
             -- you are still at it: the route is told again
             routes[name] = nil
         end
     end
-    tries[entry] = routes
+    tries[entry][entry.map] = routes
     if isPlacement then
         entry.toSend = true
     end

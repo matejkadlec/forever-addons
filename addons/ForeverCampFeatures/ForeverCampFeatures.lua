@@ -11,6 +11,7 @@ local L = ns.L
 local print = print
 local ipairs = ipairs
 local pairs = pairs
+local pcall = pcall
 local type = type
 local tostring = tostring
 local string_format = string.format
@@ -460,6 +461,23 @@ function ns.MapSize(mapID)
     return size[1], size[2]
 end
 
+-- A spot of a map in the world: the continent's ID and the place on it in yards, so spots of two maps can be compared;
+-- nil where the client gives none
+function ns.WorldPosition(mapID, x, y)
+    if not (C_Map.GetWorldPosFromMapPos and CreateVector2D) then
+        return nil
+    end
+    local ok, continent, position = pcall(C_Map.GetWorldPosFromMapPos, mapID, CreateVector2D(x, y))
+    if not ok or IsSecret(continent) or type(continent) ~= "number" or IsSecret(position) or type(position) ~= "table" then
+        return nil
+    end
+    local worldX, worldY = position:GetXY()
+    if IsSecret(worldX) or IsSecret(worldY) or type(worldX) ~= "number" or type(worldY) ~= "number" then
+        return nil
+    end
+    return continent, worldX, worldY
+end
+
 -- Yards from you to an entry, or nil when you are elsewhere
 function ns.DistanceTo(entry)
     local map, x, y = ns.PlayerPosition()
@@ -493,12 +511,12 @@ local function MayAlert(entry)
     return ns.IsEntryShown(entry) and not IsQuietOwn(entry)
 end
 
--- Alert the objects of your zone that have not alerted yet (Alert.lua)
-local function AlertDue()
+-- Alert the objects of your zone that have not alerted yet (Alert.lua), and across, a known one just over its border
+local function AlertDue(across)
     if not (db and db.enabled) or not currentZone then
         return
     end
-    for _, entry in ipairs(ns.TakeAlerts(db.known, currentZone, MayAlert)) do
+    for _, entry in ipairs(ns.TakeAlerts(db.known, currentZone, MayAlert, across)) do
         ns.ShowAlert(entry)
     end
 end
@@ -570,7 +588,7 @@ function ns.ReportFind(find)
         return nil, false
     end
     ns.NoticeObject(find.key, find.way or find.source)
-    local entry, isNew, placed = ns.AddFind(db.known, find, object.duration, ns.MapSize, now)
+    local entry, isNew, placed = ns.AddFind(db.known, find, object.duration, ns.MapSize, now, ns.WorldPosition)
     if ns.IsFinished(entry, now) then
         return entry, false
     end
@@ -594,7 +612,10 @@ function ns.ReportFind(find)
     elseif find.source == ns.SOURCE_RANGE then
         ns.ShareEntry(entry)
     end
-    AlertDue()
+    -- an object known on the neighbouring map that you see from here, or that is reported on your map too, alerts now:
+    -- this find has no entry of its own that would
+    local fromHere = find.source ~= ns.SOURCE_SHARED or find.map == currentZone
+    AlertDue(entry.map ~= find.map and fromHere and entry or nil)
     return entry, isNew
 end
 

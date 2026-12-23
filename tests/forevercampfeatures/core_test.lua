@@ -248,6 +248,64 @@ H.test("a hover merges from 100 yards and takes the exact place of a later find 
     H.eq(far, true, "a shared report far from it is another rack")
 end)
 
+-- Two maps side by side in the world, 1000 x 500 yards each: x = 1 of 1455 is x = 0 of 1426; 1453 is on another
+-- continent, any other map has no world position
+local function WorldOf(map, x, y)
+    if map == 1455 then return 0, x * 1000, y * 500 end
+    if map == 1426 then return 0, 1000 + x * 1000, y * 500 end
+    if map == 1453 then return 1, x * 1000, y * 500 end
+end
+
+H.test("a find on the neighbouring map is the same object within the merge distance in the world (FRV-1009)", function()
+    local ns = Load()
+    local list = {}
+    local entry = ns.AddFind(list, Find("ironoven", 0.98, 0.5, 1000, "s", "hover", 1455), 900, SizeOf, 1000, WorldOf)
+    H.same(ns.TakeAlerts(list, 1455), { entry }, "alerts where you stood")
+    -- 50 yards on, over the border: in range
+    local again, isNew = ns.AddFind(list, Find("ironoven", 0.03, 0.5, 1003, "s", "range", 1426), 900, SizeOf, 1003, WorldOf)
+    H.eq(again, entry, "one oven")
+    H.eq(isNew, false, "not new")
+    H.same({ entry.map, entry.x, entry.y, entry.source }, { 1426, 0.03, 0.5, "range" }, "the exact find's map and place")
+    H.eq(#ns.TakeAlerts(list, 1426), 0, "no second alert")
+    -- a report from the first map 45 yards away is another oven
+    H.eq(ns.AddFind(list, Find("ironoven", 0.99, 0.54, 1010, "s", "shared", 1455), 900, SizeOf, 1010, WorldOf) == entry,
+        false, "45 yards")
+    H.eq(#list, 2, "two ovens")
+    H.eq(ns.AddFind(list, Find("ironoven", 0.02, 0.5, 1011, "s", "shared", 1426), 900, SizeOf, 1011, WorldOf), entry,
+        "the one on the find's own map goes first")
+end)
+
+H.test("finds on two maps stay two beyond the merge distance, on two continents and without a world position (FRV-1009)", function()
+    local ns = Load()
+    local function Count(first, second, worldOf)
+        local list = {}
+        ns.AddFind(list, first, 900, SizeOf, 1000, worldOf)
+        ns.AddFind(list, second, 900, SizeOf, 1001, worldOf)
+        return #list
+    end
+    local shared = Find("loom", 0.99, 0.5, 1000, "s", "shared", 1455)
+    H.eq(Count(shared, Find("loom", 0.01, 0.5, 1001, "s", "range", 1426), WorldOf), 1, "20 yards")
+    H.eq(Count(shared, Find("loom", 0.03, 0.5, 1001, "s", "range", 1426), WorldOf), 2, "40 yards")
+    H.eq(Count(shared, Find("loom", 0.08, 0.5, 1001, "s", "hover", 1426), WorldOf), 1, "a hover, 90 yards")
+    H.eq(Count(shared, Find("loom", 0.12, 0.5, 1001, "s", "hover", 1426), WorldOf), 2, "a hover, 130 yards")
+    H.eq(Count(shared, Find("anvil", 0.01, 0.5, 1001, "s", "range", 1426), WorldOf), 2, "another object")
+    H.eq(Count(shared, Find("loom", 0.99, 0.5, 1001, "s", "range", 1453), WorldOf), 2, "another continent")
+    H.eq(Count(shared, Find("loom", 0.99, 0.5, 1001, "s", "range", 1400), WorldOf), 2, "no world position")
+    H.eq(Count(shared, Find("loom", 0.01, 0.5, 1001, "s", "range", 1426)), 2, "nothing that knows the world")
+end)
+
+H.test("of two entries near a find the one on its own map takes it; an entry over the border alerts when asked (FRV-1009)", function()
+    local ns = Load()
+    local list = {}
+    local over = ns.AddFind(list, Find("loom", 0.96, 0.5, 1000, "s", "hover", 1455), 900, SizeOf, 1000, WorldOf)
+    local here = ns.AddFind(list, Find("loom", 0.07, 0.5, 1000, "s", "shared", 1426), 900, SizeOf, 1000, WorldOf) -- 110 yd
+    H.eq(ns.AddFind(list, Find("loom", 0.05, 0.5, 1001, "s", "range", 1426), 900, SizeOf, 1001, WorldOf), here, "yours here")
+    H.same({ over.map, over.source }, { 1455, "hover" }, "the other one is left alone")
+    H.same(ns.TakeAlerts(list, 1426), { here }, "your zone's")
+    H.same(ns.TakeAlerts(list, 1426, nil, over), { over }, "and the one over the border")
+    H.eq(#ns.TakeAlerts(list, 1426, nil, over), 0, "once")
+end)
+
 H.test("expired objects are removed and returned, a placement a minute after its time, live ones stay (FRV-1011)", function()
     local ns = Load()
     local list = {}

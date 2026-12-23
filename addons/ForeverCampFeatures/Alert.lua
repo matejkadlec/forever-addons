@@ -535,7 +535,7 @@ function ns.TomTomArrowEnabled()
     return nil
 end
 
--- Waypoint per entry: { uid (TomTom's own handle), x, y, title (as it was set) }; gone after a /reload like the
+-- Waypoint per entry: { uid (TomTom's own handle), map, x, y, title (as it was set) }; gone after a /reload like the
 -- waypoint itself (RestoreWaypoints sets them again)
 local waypoints = {}
 -- The last time a waypoint was asked for: { at, name, result } (/fcf debug)
@@ -549,6 +549,8 @@ local arrowLost = false
 -- by a nameplate is set right where you stand, so the AddOn tells "reached" itself: a reached find never takes the
 -- arrow, and the arrow on one moves to the next
 local reached = {}
+-- The finds that alerted from just over a zone's border: entry -> that zone, where they count for the arrow too
+local overBorder = {}
 
 -- Keep what the last waypoint request came to
 local function NoteWaypoint(entry, result)
@@ -569,6 +571,7 @@ function ns.RemoveWaypoint(entry)
     local waypoint = waypoints[entry]
     waypoints[entry] = nil
     reached[entry] = nil
+    overBorder[entry] = nil
     if entry == arrowEntry then
         arrowEntry = nil
         arrowLost = true
@@ -591,7 +594,8 @@ end
 -- True when a waypoint is still what its entry asks for (a hover find later found in range has its exact place
 -- and its plain name)
 local function IsCurrent(waypoint, entry)
-    return waypoint.x == entry.x and waypoint.y == entry.y and waypoint.title == WaypointTitle(entry)
+    return waypoint.map == entry.map and waypoint.x == entry.x and waypoint.y == entry.y
+        and waypoint.title == WaypointTitle(entry)
 end
 
 -- TomTom's profile table (TomTom.profile, else its database's), or nil
@@ -651,16 +655,21 @@ end
 -- Point the arrow at the best find of your zone whose waypoint TomTom holds and you have not reached yet: the
 -- highest priority, then the nearest, then the newest (ns.PickArrowTarget). A lower one never takes it from a higher
 -- one; the arrow is set only when the best one changed, so a target the player picked in TomTom stays until a
--- better find comes
-function ns.UpdateArrow()
+-- better find comes. alerted, when given, is the find that alerts now: just over
+-- your zone's border it counts as your zone's from then on
+function ns.UpdateArrow(alerted)
     if not MayPointArrow() then
         return
     end
     MarkReached()
     local zone = ns.CurrentZone()
+    if alerted and alerted.map ~= zone then
+        overBorder[alerted] = zone
+    end
     local candidates = {}
     for entry, waypoint in pairs(waypoints) do
-        if entry.map == zone and not reached[entry] and ns.IsEntryShown(entry) and IsHeld(waypoint.uid) then
+        if (entry.map == zone or overBorder[entry] == zone) and not reached[entry] and ns.IsEntryShown(entry)
+            and IsHeld(waypoint.uid) then
             candidates[#candidates + 1] = { entry = entry, priority = ns.PriorityOf(entry.key, ns.OBJECT_BY_KEY),
                 distance = ns.DistanceTo(entry) }
         end
@@ -716,7 +725,7 @@ local function EnsureWaypoint(entry)
         from = ns.ADDON_FULL_NAME
     })
     if ok and type(uid) == "table" then
-        waypoints[entry] = { uid = uid, x = entry.x, y = entry.y, title = title }
+        waypoints[entry] = { uid = uid, map = entry.map, x = entry.x, y = entry.y, title = title }
         NoteWaypoint(entry, L.DEBUG_WAYPOINT_SET)
         if hadArrow and MayPointArrow() then
             PointArrow(entry)
@@ -824,7 +833,7 @@ function ns.ShowAlert(entry)
         PlayAlertSound()
     end
     if db.waypoint and EnsureWaypoint(entry) then
-        ns.UpdateArrow()
+        ns.UpdateArrow(entry)
     else
         seq = seq + 1
         burst.chat[#burst.chat + 1] = { text = text, priority = priority, at = now, seq = seq }
