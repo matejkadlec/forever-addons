@@ -242,7 +242,7 @@ local function End(char, gone)
     local rest
     game, rest = ns.EndGame(char.games, game, gone and game.seen or ns.Now())
     char.game, inside = nil, false
-    ns.PlanChanged()
+    ns.PlanChanged(true)
     if gone then
         return
     end
@@ -290,7 +290,7 @@ function ns.ForgetGames()
     if char then
         ns.Print(L.STATS_DELETED, ns.ResetGames(char))
         -- the plan's times and marks come from the games
-        ns.PlanChanged()
+        ns.PlanChanged(true)
         ns.RefreshSettingsPanel()
     end
 end
@@ -358,8 +358,9 @@ local function ScoreText(game)
     return table_concat(parts, ", ")
 end
 
-local function Games()
-    local char = ns.GetCharacter()
+-- The recorded games of a character, nil: the one that is played
+local function Games(char)
+    char = char or ns.GetCharacter()
     return char and type(char.games) == "table" and char.games or {}
 end
 ns.Games = Games

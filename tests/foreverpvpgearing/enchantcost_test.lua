@@ -204,8 +204,8 @@ end
 H.test("the Enchants tab: what is worn with its enchant and the best one, the wand left out", function()
     local ns, env = Started(nil, { version = 1, prices = {}, characters = {
         [OTHER] = { faction = "Alliance", recipes = { [SPEED] = true } } } })
-    OpenTab(env, 3)
-    H.eq(env.ForeverPvPGearingFrame.selectedTab, 3)
+    OpenTab(env, 4)
+    H.eq(env.ForeverPvPGearingFrame.selectedTab, 4)
     local rows = Rows(env)
     H.eq(#rows, 2, "the head and the boots")
     Has(rows[1], "Item 500 | no enchant | ")
@@ -255,22 +255,22 @@ H.test("the selected reward's section on the plan's tab, and the switches", func
     Has(texts[1], "Enchant Boots - Greater Agility")
     -- nobody can enchant the boots: their weak enchant is not the best one
     ns.GetStore().characters[OTHER].recipes = nil
-    OpenTab(env, 3)
+    OpenTab(env, 4)
     H.eq(Rows(env)[2], "Item 272713 | Agility +5 | none to recommend | ")
     env.printed = {}
     env.SlashCmdList.FPG("enchants feet")
     H.eq(P.Plain(env):find("Boots - Speed", 1, true), nil, "/fpg enchants too")
     -- without the advice neither the section nor the tab is there
-    OpenTab(env, 3)
+    OpenTab(env, 4)
     env.SlashCmdList.FPG("enchants advice")
     H.eq(section:IsShown(), false)
-    H.eq(env.ForeverPvPGearingFrameTab3:IsShown(), false)
+    H.eq(env.ForeverPvPGearingFrameTab4:IsShown(), false)
     H.eq(env.ForeverPvPGearingFrame.selectedTab, 1)
 end)
 
 H.test("Shift+click puts the materials into the open chat box, a material has its tooltip", function()
     local _, env = Started()
-    OpenTab(env, 3)
+    OpenTab(env, 4)
     for _, frame in ipairs(env.made) do
         if frame.piece and frame.piece.place == 8 then frame.scripts.OnClick(frame) break end
     end
