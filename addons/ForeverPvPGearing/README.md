@@ -25,7 +25,7 @@ One line says it for your aim, in the window and with `/fpg plan`:
 
 ## The window
 
-`/fpg` opens and closes it, and so do a key of your choice (`Esc -> Options -> Keybindings -> Jim's Forever AddOns`) and `PvP Gearing` in the menu of the Jim's Forever AddOns minimap button. It has three tabs: the plan, the [battlegrounds](#the-battlegrounds-tab) and the [enchants](#the-enchants).
+`/fpg` opens and closes it, and so do a key of your choice (`Esc -> Options -> Keybindings -> Jim's Forever AddOns`) and `PvP Gearing` in the menu of the Jim's Forever AddOns minimap button. It has four tabs: the plan, the [battlegrounds](#the-battlegrounds-tab), your [characters](#the-characters-tab) and the [enchants](#the-enchants).
 
 - **At the top** are your Honor against its cap, your rank with the Rank Points in it, and your marks. They turn orange when they are nearly full (Honor from 90% of its cap, marks from 28 of 30)
 - **Also to do**, below your aim, names the open [Field of Honor week and marks to hand in](#field-of-honor-and-spare-marks) while there are any
@@ -63,6 +63,18 @@ The second tab of the window, made of the battlegrounds the AddOn has recorded f
 - `Reset statistics` deletes the recorded battlegrounds of this character after you confirm it. The plan's times start again too, since they come from the same games. Your other characters keep theirs
 
 `/fpg games` and `/fpg rates` print the same games and rates in the chat.
+
+## The Characters tab
+
+The third tab of the window lists every character of your account that you have logged in on with this AddOn, the one you play first.
+
+- **Each row** shows the character's Honor against its cap, its marks of each battleground (the bank counted as in the settings), its rank with the Rank Points in it, the next reward its plan would get and what is missing for that, and when it was last seen. The numbers are those of its last login
+- **Orange** is what was nearly full then: Honor from 90% of its cap, marks from 28 of 30. Point at the row to read it
+- **Click a row** to see that character's whole plan on the first tab. A bar at the top says whose plan it is, and `Back to my plan` returns to yours, as closing the window does. It is for looking only: pin and skip items on the character itself
+- **The values of its items** come from the weights you chose for that character, else from its class's built-in ones, and then the row says so. Pawn tells its scales only for the character you play, so a character that uses Pawn may see another plan when you log in on it
+- **Right-click a row** for `Forget this character`. After you confirm it, everything saved of that character is deleted, its recorded battlegrounds and known recipes too; only settings of its own stay (`Settings for` removes those). It comes back with the next login on it. The character you play cannot be forgotten
+- `Log in to refresh` stands where what is saved is not enough for a plan, or comes from an older version of the AddOn
+- The game tells AddOns the server only as a number, so that is what stands below the name
 
 ## Field of Honor and spare marks
 

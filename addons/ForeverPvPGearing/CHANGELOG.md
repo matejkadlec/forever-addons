@@ -1,6 +1,6 @@
 # Changelog: Forever PvP Gearing
 
-## 1.1.1
+## 1.2.0
 
 First release on CurseForge.
 
@@ -10,6 +10,7 @@ First release on CurseForge.
 - Knows gear that Honor does not buy: for Tarnished Undermine Reals, from quests and for reputation
 - Names the open week of the Field of Honor quests with the battleground it asks for, and the marks your plan does not need with what they can be handed in for. What such a quest pays is measured when you hand it in at level 60
 - Lists the three best enchants for each slot with their materials and cost, and which of your characters can make them
+- Shows all your characters on one tab: the Honor, marks and rank of each as last seen, what is nearly full, and its next reward. Click one to see its plan
 - A small tracker on the screen, and alerts when you can buy your next reward or your Honor or marks are nearly full
 - Shows the way to the vendor, highlights your next reward there, and says on the tooltip of every PvP item where to buy it
 - Works for every class, Alliance and Horde. It never buys, queues or uses an item for you

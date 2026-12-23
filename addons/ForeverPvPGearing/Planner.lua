@@ -2,8 +2,9 @@ local _, ns = ...
 
 -- The plan in the game (FRV-680): it gathers what Plan.lua works with (what the items are worth, by the Pawn AddOn's
 -- scale or the built-in weights, the character and its rates), makes the plan again when something changed, and has
--- /fpg plan, pin, unpin, skip, weights, trinket, picks and enchants. After a change it tells the window, the merchant's
--- highlight and the alerts (ns.OnPlanChanged). Pawn's functions are looked up when they are called, each in pcall: the
+-- /fpg plan, pin, unpin, skip, weights, trinket, picks and enchants. The plan of a character that is not played is made of
+-- its saved state (ns.PlanOf, FRV-692). After a change it tells the window, the merchant's highlight and the alerts
+-- (ns.OnPlanChanged). Pawn's functions are looked up when they are called, each in pcall: the
 -- AddOn works without Pawn.
 
 local L = ns.L
@@ -15,6 +16,7 @@ local next = next
 local pairs = pairs
 local pcall = pcall
 local print = print
+local setmetatable = setmetatable
 local tonumber = tonumber
 local type = type
 local math_floor = math.floor
@@ -27,6 +29,8 @@ local C_Timer = C_Timer
 
 -- The plan is made again when it is asked for after a change, and at least this often (its waits get shorter)
 local OLD = 60
+-- The plan of another character, whose saved state does not change, only this often
+local OLD_OTHERS = 600
 -- Those who show the plan are told this long after a change (the changes of a moment come together), in a fight and in
 -- a battleground not more often than this
 local TELL_AFTER, TELL_AFTER_BUSY = 0.5, 5
@@ -140,8 +144,8 @@ function ns.ChosenWeights()
     return nil, tostring(chosen.scale or chosen.profile)
 end
 
--- The values known, by link or reward, of the weights they were made with
-local values, valuesOf = {}, nil
+-- [weights] = { [link or reward] = its value }: the values known, by the Pawn scale or the profile they were made with
+local valuesBy = {}
 -- [item] = true: asked of the game, not there yet
 local loading = {}
 -- [item] = how often the game failed to load it
@@ -152,8 +156,15 @@ local function IsGone(id)
     return (failed[id] or 0) >= LOAD_FAILS
 end
 
+local function KnownValues(weights)
+    local key = weights.scale and "scale " .. weights.scale or weights.profile
+    valuesBy[key] = valuesBy[key] or {}
+    return valuesBy[key]
+end
+
 -- What an item is worth (a reward's ID or a link, its enchant not counted), nil while the game has not loaded it
 local function ValueOf(item, weights, ranged)
+    local values = KnownValues(weights)
     if values[item] then
         return values[item]
     end
@@ -254,7 +265,7 @@ function ns.EnchantBasis()
 end
 
 --------------------------------------------------------------------------------
--- The plan of this character
+-- The plan of a character
 --------------------------------------------------------------------------------
 
 -- The name in Data/Items.lua of the slot an item is worn in, nil for one without (the shirt)
@@ -286,7 +297,7 @@ local function HookPawn()
     if not hooked and type(_G.PawnResetTooltips) == "function" and hooksecurefunc then
         hooked = true
         hooksecurefunc("PawnResetTooltips", function()
-            valuesOf = nil
+            valuesBy = {}
             ns.PlanChanged()
         end)
     end
@@ -313,36 +324,47 @@ end
 
 -- The state ns.MakePlan needs, nil while the game does not tell the class and faction. Also info = { weights, loading =
 -- the items without a value yet, pending = the picks without one, rates, paceEstimate, pace, weekHours, week =
--- ns.OpenWeek, state = the first }
-local function State(char)
+-- ns.OpenWeek, state = the first }. other: the name of a character that is not played: only its saved state counts, as of
+-- its last reading, and nothing is written into it
+local function State(char, other)
     if not (char.class and char.faction) then
         return nil
     end
     HookPawn()
-    local weights = Weights(char)
-    local key = weights.scale and "scale " .. weights.scale or weights.profile
-    if key ~= valuesOf then
-        values, valuesOf = {}, key
+    local weights = other and ns.SavedWeights(char) or Weights(char)
+    local games, now, weekEnd = ns.Games(char), ns.Now(), ns.WeekEnd()
+    -- its hours and Rank Points a week are those it had when it was played last
+    local seen = other and char.time or now
+    local db = ns.GetDBOf(other, not other)
+    local rank = char.rank
+    if other then
+        rank = ns.RankNow(rank, char.time, (ns.GetCharacter() or {}).rank, weekEnd)
     end
-    local games, now = ns.Games(), ns.Now()
-    local db = ns.GetDB()
     local rates = ns.AllRates(games, not db.leaveCapped)
     local info = { weights = weights, rates = rates, loading = 0, pending = 0,
-        weekHours = (ns.WeekHours(games, now)) }
-    local pace, weeks = ns.CharacterPace(char)
-    info.pace, info.paceEstimate = ns.PlanPace(rates, char.rank, info.weekHours, pace, weeks, ns.TurnInPace(char, now))
+        weekHours = (ns.WeekHours(games, seen)) }
+    local pace, weeks = ns.CharacterPace(char, seen)
+    info.pace, info.paceEstimate = ns.PlanPace(rates, rank, info.weekHours, pace, weeks, ns.TurnInPace(char, seen))
     info.week = ns.OpenWeek(char)
     -- what lies in the bank is owned either way, but pays for the plan only while it counts
     local owned, held = ns.OwnedRewards(char), ns.HeldItems(char)
     local pays, reading = ns.HeldItems(char, not db.countBank), ns.GameReading(char, not db.countBank)
-    if char.pin and owned[char.pin] then
-        char.pin = nil
+    local pin = char.pin
+    if pin and owned[pin] then
+        pin = nil
+        if not other then
+            char.pin = nil
+        end
     end
     local state = { class = char.class, faction = char.faction, values = {}, owned = owned, seals = {},
         honor = reading.honor, honorCap = reading.honorCap, marks = reading.marks, pace = info.pace,
         weekHours = info.weekHours, weekLeft = 1, play = ns.PlayRates(rates), prices = ns.GetStore().prices,
-        trinketFirst = db.trinketFirst, noEpics = not db.aimEpics, pin = char.pin, skip = char.skip,
-        dual = ns.Ask(CanDualWield) == true }
+        trinketFirst = db.trinketFirst, noEpics = not db.aimEpics, pin = pin, skip = char.skip }
+    if other then
+        state.dual = ns.HoldsTwoWeapons(char)
+    else
+        state.dual = ns.Ask(CanDualWield) == true
+    end
     for id, item in pairs(ns.ITEMS) do
         if ns.IsForClass(id, char.class, char.faction) then
             local value = ValueOf(id, weights, item.slot == "ranged")
@@ -373,7 +395,6 @@ local function State(char)
             end
         end
     end
-    local rank, weekEnd = char.rank, ns.WeekEnd()
     if rank then
         state.rank, state.rankTotals = rank, {}
         for level, total in ipairs(ns.RANK_TOTALS) do
@@ -392,6 +413,9 @@ end
 
 local plan, planInfo, made
 local changed = true
+-- The plans of the other characters, by their tables: { plan, info, made = when, changes, loads = the counts then }, the
+-- count of the changes that concern them and that of the items loaded since, which only a plan without all values needs
+local others, changes, loads = setmetatable({}, { __mode = "k" }), 0, 0
 -- Who is told after a change, whether that is due already, and how often missing values were asked for since one
 local listeners = {}
 local telling, missingTries = false, 0
@@ -428,9 +452,11 @@ Tell = function()
     end
 end
 
--- Something the plan is made of changed: the next one asking for it gets a new one, and those who show it are told
-function ns.PlanChanged()
+-- Something the plan is made of changed: the next one asking for it gets a new one, and those who show it are told. own:
+-- it is only this character's, the plans of the others stay
+function ns.PlanChanged(own)
     changed, missingTries = true, 0
+    changes = changes + (own and 0 or 1)
     TellAfter((InCombatLockdown() or ns.InBattleground()) and TELL_AFTER_BUSY or TELL_AFTER)
 end
 
@@ -452,6 +478,27 @@ function ns.GetPlan(now)
         planInfo.took = debugprofilestop() - begun
     end
     return plan, planInfo
+end
+
+-- The plan and info of any saved character, by its key; nil when what is saved of it is not enough (ns.NeedsLogin)
+function ns.PlanOf(key)
+    local char = ns.GetStore().characters[key]
+    if type(char) ~= "table" then
+        return nil
+    elseif char == ns.GetCharacter() then
+        return ns.GetPlan()
+    elseif ns.NeedsLogin(char) then
+        return nil
+    end
+    local known, time = others[char], ns.Now()
+    if not known or known.changes ~= changes or time - known.made >= OLD_OTHERS
+        or known.loads ~= loads and known.info.loading + known.info.pending > 0 then
+        local _, name = ns.KeyParts(key)
+        local state, info = State(char, name)
+        known = { plan = ns.MakePlan(state), info = info, made = time, changes = changes, loads = loads }
+        others[char] = known
+    end
+    return known.plan, known.info
 end
 
 -- Call done(plan, info) when every item's value is there, or after some seconds without the rest
@@ -476,7 +523,8 @@ events:SetScript("OnEvent", function(_, _, item, success)
         -- asked again at the next plan when it failed, a few times
         loading[item] = nil
         failed[item] = success == false and (failed[item] or 0) + 1 or nil
-        ns.PlanChanged()
+        loads = loads + 1
+        ns.PlanChanged(true)
     end
 end)
 
@@ -680,7 +728,7 @@ end
 
 -- A character's own choice changed: a new plan, and the settings page shows it
 local function Refresh()
-    ns.PlanChanged()
+    ns.PlanChanged(true)
     ns.RefreshSettingsPanel()
 end
 
@@ -883,7 +931,7 @@ function ns.PlanDebugLines()
         return { "plan: the game does not tell your class and faction now" }
     end
     local weights, known = info.weights, 0
-    for _ in pairs(values) do
+    for _ in pairs(KnownValues(weights)) do
         known = known + 1
     end
     local lines = {

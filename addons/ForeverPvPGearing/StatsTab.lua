@@ -150,33 +150,20 @@ local function CreateControls(tab)
     return controls
 end
 
--- In place of the controls while the reset waits for a yes
-local function CreateConfirm(tab)
-    local confirm, orange = CreateFrame("Frame", nil, tab), ns.TEXT_COLORS.ORANGE
-    confirm:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT, 0)
-    confirm:SetSize(WIDTH, 24)
-    confirm.text = ns.CreateText(confirm, "GameFontHighlightSmall", 530)
-    confirm.text:SetPoint("LEFT", confirm, "LEFT", 4, 0)
-    confirm.text:SetTextColor(orange[1], orange[2], orange[3])
-    local function Button(text, x, action)
-        local button = CreateFrame("Button", nil, confirm, "UIPanelButtonTemplate")
-        button:SetSize(100, 22)
-        button:SetPoint("RIGHT", confirm, "RIGHT", x, 0)
-        button:SetText(text)
-        button:SetScript("OnClick", function()
-            confirming = false
-            action()
-            ns.RefreshWindow()
-        end)
-        return button
+-- The question before the reset was answered
+local function Answered(yes)
+    confirming = false
+    if yes then
+        ns.ForgetGames()
     end
-    confirm.keep = Button(L.STATS_KEEP, 0, function() end)
-    confirm.delete = Button(L.STATS_DELETE, -106, ns.ForgetGames)
-    return confirm
+    ns.RefreshWindow()
 end
 
 function ns.CreateStatsTab(tab)
-    tab.controls, tab.confirm = CreateControls(tab), CreateConfirm(tab)
+    tab.controls = CreateControls(tab)
+    -- in place of the controls while the reset waits for a yes
+    tab.confirm = ns.CreateConfirm(tab, WIDTH, L.STATS_KEEP, L.STATS_DELETE, Answered)
+    tab.confirm:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT, 0)
     tab.advice = ns.CreateText(tab, "GameFontHighlight", WIDTH - 4)
     tab.advice:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT + 4, -31)
     tab.pace = ns.CreateText(tab, "GameFontHighlightSmall", WIDTH - 4)
