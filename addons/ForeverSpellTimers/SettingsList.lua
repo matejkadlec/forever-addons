@@ -117,12 +117,18 @@ local function ListSettings()
         Seconds(ns.WARN_BEFORE))
     Add("reminders.showIcon", "boolean", reminders.showIcon, "Show icons", ReminderText)
     Add("reminders.withBars", "boolean", reminders.withBars, "Move with the timer bars", RemindersPlace)
-    for _, entry in ipairs(ns.REMINDERS) do
-        group = ns.ClassLabel(entry.class) .. " reminders"
-        Add("reminders.show." .. entry.key, "boolean", reminders.show[entry.key], entry.name, Activation)
-        for _, option in ipairs(entry.options or {}) do
+    local function AddOptions(options)
+        for _, option in ipairs(options) do
             Add("reminders.options." .. option.key, option.kind, option.default, option.name, ReminderOption,
                 { choices = option.choices, min = option.min, max = option.max, unit = option.unit })
+        end
+    end
+    for _, class in ipairs(ns.TrackedClasses(ns.REMINDERS)) do
+        group = ns.ClassLabel(class) .. " reminders"
+        AddOptions(ns.ClassReminderOptions(class))
+        for _, entry in ipairs(ns.RemindersOfClass(class)) do
+            Add("reminders.show." .. entry.key, "boolean", reminders.show[entry.key], entry.name, Activation)
+            AddOptions(entry.options or {})
         end
     end
     AddLooks("reminders.", ns.REMINDER_KINDS, reminders, ReminderText, "Reminders, ")

@@ -4,13 +4,14 @@ local H = require("harness")
 -- out of combat and with buffs the client hides, buff lists it refuses, on / off, the settings page with a tab per
 -- class and the slash command, the Unsealed Wrath helper (FRV-833, FRV-834, FRV-846, FRV-847) with its conditions
 -- (FRV-875 to FRV-877) and its seal meter (FRV-848), and the reminders under the bars (FRV-857) with the spec from the
--- talent trees (FRV-862) and the Hunter's (FRV-863). The client's answers are faked here; whether the live client gives
--- them like this is the in-game test's job.
+-- talent trees (FRV-862) and the Hunter's (FRV-863), with the hints from his shots and the signs of melee (FRV-864), his
+-- tracking, pet and ammo (FRV-865). The client's answers are faked here; whether the live client gives them like this is the
+-- in-game test's job.
 
 local FILES = { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua", "SealCycle.lua", "SealLog.lua",
-    "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "TextEffects.lua", "SettingsList.lua", "EditMode.lua",
-    "ForeverSpellTimers.lua", "ConditionState.lua", "Spec.lua", "SealHelper.lua", "ReminderBlock.lua", "SealMeter.lua",
-    "FightReads.lua", "SettingsPanel.lua" }
+    "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "ReminderChecks.lua", "TextEffects.lua", "SettingsList.lua",
+    "EditMode.lua", "ForeverSpellTimers.lua", "ConditionState.lua", "Spec.lua", "SealHelper.lua", "ReminderReads.lua",
+    "ReminderBlock.lua", "SealMeter.lua", "FightReads.lua", "SettingsPanel.lua" }
 local HAWK, COMMAND, MIGHT, WISDOM = 1293241, 20375, 19740, 20166
 local NAMES = { [HAWK] = "Summon Hawk", [COMMAND] = "Seal of Command", [MIGHT] = "Blessing of Might",
     [WISDOM] = "Seal of Wisdom",
@@ -96,7 +97,12 @@ local function Load(class, saved, prepare)
         env.issecrettable = function(value) return value.hidden == true end
         env.C_Spell = {
             GetSpellName = function(id) return NAMES[id] end,
-            GetSpellTexture = function(id) return NAMES[id] and "icon" .. id end
+            GetSpellTexture = function(id) return NAMES[id] and "icon" .. id end,
+            -- env.range: what the client answers about the target and the range of Wing Clip; env.rangeReads counts it
+            IsSpellInRange = function()
+                env.rangeReads = (env.rangeReads or 0) + 1
+                return env.range
+            end
         }
         env.C_UnitAuras = {
             GetUnitAuraInstanceIDs = function()
@@ -130,9 +136,36 @@ local function Load(class, saved, prepare)
             return env.isGrouped == true or env.isInTeam == true
         end
         -- env.target: nil without one, else { isFriend, isDead }; env.isMounted, env.isResting: true or SECRET
-        env.UnitExists = function(unit) return unit == "target" and env.target ~= nil end
+        env.UnitExists = function(unit)
+            if unit == "pet" then return env.pet ~= nil and (env.pet.exists or true) end
+            return unit == "target" and env.target ~= nil
+        end
         env.UnitCanAttack = function(_, unit) return unit == "target" and env.target ~= nil and not env.target.isFriend end
-        env.UnitIsDead = function(unit) return unit == "target" and env.target ~= nil and (env.target.isDead or false) end
+        env.UnitIsDead = function(unit)
+            if unit == "pet" then return env.pet ~= nil and (env.pet.isDead or false) end
+            return unit == "target" and env.target ~= nil and (env.target.isDead or false)
+        end
+        -- env.pet: nil without one, else { isDead, happiness, isPassive, exists = SECRET }; env.stable: the pets the client
+        -- lists; env.ammo: nil for a weapon that needs none (an empty slot counts 1, as in older clients)
+        env.HasPetUI = function() return env.pet ~= nil, env.pet ~= nil end
+        env.C_PetInfo = { GetPetHappiness = function() if env.pet then return env.pet.happiness, 100, 0 end end }
+        env.GetPetActionInfo = function(index)
+            if index == 1 then return "PET_ACTION_ATTACK", "texture", true, false end
+            if index == 10 and env.pet then return "PET_MODE_PASSIVE", "texture", true, env.pet.isPassive or false end
+        end
+        env.C_StableInfo = { GetActivePetList = function() return env.stable or {} end }
+        env.UnitUsesAmmo = function() return env.ammo ~= nil end
+        env.GetInventoryItemTexture = function(_, slot) return slot == 0 and env.ammo ~= 0 and env.ammo and "arrow" or nil end
+        env.GetInventoryItemCount = function(_, slot) return slot == 0 and env.ammo ~= 0 and env.ammo or 1 end
+        -- env.tracking: { name, type, spellID, active } each; env.isBattleground: true or SECRET
+        env.C_Minimap = {
+            GetNumTrackingTypes = function() return #(env.tracking or {}) end,
+            GetTrackingInfo = function(index)
+                local info = env.tracking[index]
+                return { name = info[1], type = info[2], spellID = info[3], active = info[4] }
+            end
+        }
+        env.C_PvP = { IsBattleground = function() return env.isBattleground or false end }
         env.IsMounted = function() return env.isMounted or false end
         env.IsResting = function() return env.isResting or false end
         -- env.forms: the stance bar, { isActive, spellID } each
@@ -169,6 +202,18 @@ local function Load(class, saved, prepare)
                 end
                 return list
             end,
+            -- env.traits: { spellID, rank } of each talent of the tree
+            GetTreeNodes = function()
+                local list = {}
+                for index in ipairs(env.traits or {}) do list[index] = 300 + index end
+                return list
+            end,
+            GetNodeInfo = function(_, nodeID)
+                return { entryIDs = { nodeID + 100 }, activeRank = env.traits[nodeID - 300][2],
+                    activeEntry = { entryID = nodeID + 100, rank = 1 } }
+            end,
+            GetEntryInfo = function(_, entryID) return { definitionID = entryID + 100 } end,
+            GetDefinitionInfo = function(definitionID) return { spellID = env.traits[definitionID - 500][1] } end,
             GetGroupCurrencyInfo = function(configID, groupIDs)
                 local list = {}
                 for index, groupID in ipairs(groupIDs) do
@@ -2687,8 +2732,13 @@ H.test("the options on the class's tab: what greys them and why, Reset to defaul
     H.eq(Control(env, GROUP_ROW).isOn, false, "grey")
     Click(env, "ReminderpaladinBlessing", false)
     H.eq(Tip(env, BLESSING)[4], "Needs \"Blessing\".", "its reminder is off")
-    Click(env, "ReminderhunterTravelAspect", false)
-    H.eq(Tip(env, DELAY)[4], "Needs \"Cheetah or Pack in a fight\".", "the Hunter's too")
+    for _, key in ipairs({ "hunterTravelAspect", "hunterStuckInMelee", "hunterMeleeAspect", "hunterHawkInMelee" }) do
+        ns.SetOption("reminders.show." .. key, false)
+    end
+    H.eq(Control(env, DELAY).isOn, true, "one of several reminders still goes by the Hunter's delay")
+    Click(env, "ReminderhunterPetPassive", false)
+    H.eq(Tip(env, DELAY)[4], "Needs one of these: \"Cheetah or Pack in a fight\", \"Stuck in melee\", \"Shooting with a melee "
+        .. "Aspect\", \"Melee with Aspect of the Hawk\", \"Pet on Passive\".", "none does")
     Click(env, "RemindersEnabled", false)
     H.eq(Tip(env, FURY_ROW)[4], "Needs \"Enable reminders\" on the General tab.", "all off")
     Control(env, "ResetReminders").scripts.OnClick()
@@ -2784,6 +2834,472 @@ H.test("Cheetah or Pack: 3 s into a fight by the time alone, until he switches o
     Fight(env, true)
     env.clock = env.clock + 6
     H.same(Lines(env), {}, "switched off")
+end)
+
+--------------------------------------------------------------------------------
+-- The Hunter's hints from his shots and the signs of melee (FRV-864)
+--------------------------------------------------------------------------------
+
+local ASPECT_MONKEY, ASPECT_BEAST, WING_CLIP, ARCANE_SHOT = 13163, 13161, 2974, 3044
+NAMES[ASPECT_MONKEY], NAMES[ASPECT_BEAST], NAMES[ARCANE_SHOT] = "Aspect of the Monkey", "Aspect of the Beast", "Arcane Shot"
+local TO_MONKEY, TO_BEAST = "Switch to Aspect of the Monkey", "Switch to Aspect of the Beast"
+local MAIN_HAND, RANGED = 0, 2
+
+-- A Hunter with an Aspect in a fight with a living enemy
+local function HunterFight(aspect, prepare)
+    local ns, env = LoadHunter(function(env)
+        for _, spellID in ipairs({ ASPECT_MONKEY, ASPECT_BEAST, WING_CLIP }) do env.known[spellID] = true end
+        env.known[TRUESHOT] = nil
+        env.target = {}
+        if prepare then prepare(env) end
+    end)
+    SetBuffs(env, { 1, aspect, 0, 0 })
+    Fight(env, true)
+    env.FlushTimers()
+    return ns, env
+end
+
+-- Let time pass in steps of 0.25 s, every frame's clock running; each: called at every step
+local function Pass(env, seconds, each)
+    for _ = 1, seconds / 0.25 do
+        env.clock = env.clock + 0.25
+        if each then each() end
+        Tick(env)
+    end
+end
+
+H.test("stuck in melee: swings or the range without a shot for 3 s; a shot, the Monkey or the fight's end takes it (FRV-864)", function()
+    local _, env = HunterFight(ASPECT_HAWK)
+    env.FireEvent("PLAYER_SWING", 2.8, RANGED)
+    Pass(env, 2.75)
+    H.same(LinesNow(env), {}, "out of melee")
+    env.FireEvent("PLAYER_SWING", 2, MAIN_HAND)
+    H.same(LinesNow(env), {}, "he swings 2.75 s after his shot")
+    Pass(env, 0.25)
+    H.same(LinesNow(env), { TO_MONKEY }, "3 s after it, by the time alone")
+    env.FireEvent("PLAYER_SWING", 2.8, RANGED)
+    H.same(LinesNow(env), {}, "an Auto Shot")
+    Pass(env, 3, function() if env.clock % 2 == 0 then env.FireEvent("PLAYER_SWING", 2, MAIN_HAND) end end)
+    H.same(LinesNow(env), { TO_MONKEY }, "stuck again")
+    Cast(env, ARCANE_SHOT)
+    H.same(LinesNow(env), {}, "a shot that is a cast")
+    Pass(env, 6)
+    H.same(LinesNow(env), {}, "no shot, no melee: he runs, or the target is out of range")
+
+    -- the range alone, asked for by the time
+    env.range = true
+    Pass(env, 0.25)
+    H.same(LinesNow(env), { TO_MONKEY }, "the target stands next to him")
+    Pass(env, 10)
+    H.same(LinesNow(env), { TO_MONKEY }, "and stays there")
+    env.range = false
+    Pass(env, 2.75)
+    H.same(LinesNow(env), { TO_MONKEY }, "a sign inside the window")
+    Pass(env, 0.25)
+    H.same(LinesNow(env), {}, "none any more")
+    env.range = true
+    Pass(env, 0.25)
+    Cast(env, ASPECT_MONKEY)
+    H.same(LinesNow(env), {}, "with the Monkey on")
+    Cast(env, ASPECT_BEAST)
+    H.same(LinesNow(env), { TO_MONKEY }, "the Beast is not the Monkey")
+    env.target = { isDead = true }
+    env.FireEvent("UNIT_HEALTH", "target")
+    H.same(LinesNow(env), {}, "the target died")
+    env.target = {}
+    env.FireEvent("PLAYER_TARGET_CHANGED")
+    H.same(LinesNow(env), { TO_MONKEY }, "the next one")
+    Fight(env, false)
+    H.same(Lines(env), {}, "the fight is over")
+    local reads = env.rangeReads
+    Pass(env, 5)
+    H.eq(env.rangeReads, reads, "the range is asked for only in a fight")
+end)
+
+H.test("the signs: hidden answers, no Wing Clip, another player's Aspect unknown say nothing (FRV-864)", function()
+    local _, env = HunterFight(ASPECT_HAWK)
+    env.range = SECRET
+    Pass(env, 4)
+    env.FireEvent("PLAYER_SWING", 2, SECRET)
+    env.FireEvent("PLAYER_SWING", SECRET, SECRET)
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", SECRET)
+    H.same(LinesNow(env), {}, "secret ones")
+    env.range = nil
+    Pass(env, 1)
+    H.same(LinesNow(env), {}, "no answer")
+    env.FireEvent("PLAYER_SWING", SECRET, MAIN_HAND)
+    H.same(LinesNow(env), { TO_MONKEY }, "a swing whose duration is hidden is one")
+
+    _, env = HunterFight(ASPECT_HAWK, function(env) env.known[WING_CLIP] = nil end)
+    env.range = true
+    Pass(env, 4)
+    H.same({ LinesNow(env), env.rangeReads }, { {} }, "without Wing Clip the range is not asked for")
+    env.known[WING_CLIP] = true
+    env.FireEvent("SPELLS_CHANGED")
+    env.FlushTimers()
+    Pass(env, 0.25)
+    H.same(LinesNow(env), { TO_MONKEY }, "learned")
+    -- the client can deny a known spell right after the event
+    env.known[WING_CLIP] = nil
+    env.FireEvent("SPELLS_CHANGED")
+    env.C_Timer.After = function(delay, callback) env.again = { delay, callback } end
+    env.FlushTimers()
+    H.eq(env.again and env.again[1], 3, "asked again 3 s later")
+    env.known[WING_CLIP] = true
+    Pass(env, 5)
+    H.same(LinesNow(env), {}, "until then the range is not known")
+    env.again[2]()
+    Pass(env, 0.25)
+    H.same(LinesNow(env), { TO_MONKEY }, "Wing Clip is there again")
+
+    _, env = LoadHunter(function(env)
+        env.known[ASPECT_MONKEY], env.known[WING_CLIP], env.known[TRUESHOT], env.target = true, true, nil, {}
+        env.fighting, env.range = true, true
+    end)
+    env.FlushTimers()
+    Pass(env, 5)
+    H.same(LinesNow(env), {}, "after a /reload in the fight the Aspect is not known")
+end)
+
+H.test("shooting for 3 s with a melee Aspect on; the way back is one shot in melee (FRV-864)", function()
+    for _, aspect in ipairs({ ASPECT_MONKEY, ASPECT_BEAST }) do
+        local ns, env = HunterFight(aspect)
+        Pass(env, 5)
+        H.same(LinesNow(env), {}, "no shot")
+        env.FireEvent("PLAYER_SWING", 2, RANGED)
+        Pass(env, 2)
+        env.FireEvent("PLAYER_SWING", 2, RANGED)
+        Pass(env, 0.75)
+        H.same(LinesNow(env), {}, "2.75 s of shooting")
+        Pass(env, 0.25)
+        H.same(LinesNow(env), { TO_HAWK }, "3 s")
+        env.range = true
+        Pass(env, 0.25)
+        H.same(LinesNow(env), {}, "a sign of melee")
+        env.range = false
+        Pass(env, 3, function() if env.clock % 1 == 0 then Cast(env, ARCANE_SHOT) end end)
+        H.same(LinesNow(env), { TO_HAWK }, "3 s after the last one, still shooting")
+        Pass(env, 4)
+        H.same(LinesNow(env), {}, "he stopped shooting")
+        ns.SetOption("reminders.show.hunterMeleeAspect", false)
+        env.FlushTimers()
+        Pass(env, 6, function() if env.clock % 1 == 0 then Cast(env, ARCANE_SHOT) end end)
+        H.same(LinesNow(env), {}, "switched off")
+    end
+end)
+
+H.test("Fighting style Melee: neither hint, the lines name the Beast, or the Monkey until it is known (FRV-864)", function()
+    local ns, env = HunterFight(CHEETAH)
+    env.range = true
+    Pass(env, 3.25)
+    H.same(LinesNow(env), { TO_MONKEY }, "Ranged: one line for the Cheetah in melee")
+    ns.SetOption("reminders.options.hunterFightingStyle", "melee")
+    env.FlushTimers()
+    Pass(env, 0.25)
+    H.same(LinesNow(env), { TO_BEAST }, "Melee")
+    env.known[ASPECT_BEAST] = nil
+    env.FireEvent("SPELLS_CHANGED")
+    H.same(LinesNow(env), { TO_MONKEY }, "the Beast is not known")
+    env.known[ASPECT_BEAST] = true
+    env.FireEvent("SPELLS_CHANGED")
+    Cast(env, ASPECT_HAWK)
+    H.same(LinesNow(env), { TO_BEAST }, "the Hawk in melee for more than 3 s")
+    env.range = false
+    Pass(env, 5)
+    H.same(LinesNow(env), {}, "out of melee")
+    env.range = true
+    Pass(env, 3)
+    H.same(LinesNow(env), {}, "back in melee")
+    Pass(env, 0.25)
+    H.same(LinesNow(env), { TO_BEAST }, "for 3 s")
+    Cast(env, ASPECT_BEAST)
+    H.same(LinesNow(env), {}, "the Beast")
+    env.range = false
+    Pass(env, 8, function() if env.clock % 1 == 0 then Cast(env, ARCANE_SHOT) end end)
+    H.same(LinesNow(env), {}, "shooting with it is his own choice")
+end)
+
+H.test("the signs of melee make no garbage while they go on (FRV-864, FRV-945)", function()
+    local _, env = HunterFight(ASPECT_HAWK)
+    env.range = true
+    Pass(env, 3.25)
+    H.same(LinesNow(env), { TO_MONKEY }, "a line")
+    -- 0.0025 s a frame: the range is asked for 10 times, the lines look at nothing new
+    collectgarbage("collect")
+    collectgarbage("stop")
+    local before, reads = collectgarbage("count"), env.rangeReads
+    for _ = 1, 1000 do
+        env.clock = env.clock + 0.0025
+        Tick(env)
+    end
+    local bytes = (collectgarbage("count") - before) * 1024 / 1000
+    collectgarbage("restart")
+    H.eq(math.abs(env.rangeReads - reads - 10) <= 1, true, "4 times a second, not every frame")
+    H.eq(bytes < 10, true, bytes .. " bytes a frame")
+end)
+
+--------------------------------------------------------------------------------
+-- The Hunter's tracking, pet and ammo (FRV-865)
+--------------------------------------------------------------------------------
+
+local TRACK_BEASTS, TRACK_HUMANOIDS, CALL_PET, LONE_WOLF = 1494, 19883, 883, 415370
+NAMES[TRACK_BEASTS], NAMES[TRACK_HUMANOIDS], NAMES[LONE_WOLF] = "Track Beasts", "Track Humanoids", "Lone Wolf"
+local NO_TRACKING, TO_HUMANOIDS = "You don't have an active Tracking", "Switch to Track Humanoids"
+local NO_PET, PET_DEAD, DISMISS = "You don't have an active Pet", "Your pet is dead", "Dismiss your pet (Lone Wolf)"
+
+-- A Hunter in a fight whose Aspect is fine; the talent trees say that he does not have Lone Wolf
+local function HunterOut(prepare)
+    local ns, env = HunterFight(ASPECT_HAWK, function(env)
+        env.known[CALL_PET] = true
+        env.talents, env.traits = { { 31, 0, 0 } }, { { 1, 1 }, { LONE_WOLF, 0 } }
+        if prepare then prepare(env) end
+    end)
+    Pass(env, 3)
+    return ns, env
+end
+
+-- The client tells an event; the lines after what waits for the next frame, and 2 s later for the pet's
+local function Tell(env, event, ...)
+    env.FireEvent(event, ...)
+    env.FlushTimers()
+    Pass(env, 2)
+    return LinesNow(env)
+end
+
+H.test("tracking: none at all, and another one than Track Humanoids in a battleground (FRV-865)", function()
+    local function Set(env, beasts, humanoids)
+        env.tracking = { { "Repair", "other", nil, true }, { "Track Beasts", "spell", TRACK_BEASTS, beasts },
+            -- the client may list one without its spell
+            { "Track Humanoids", "spell", nil, humanoids } }
+        return Tell(env, "MINIMAP_UPDATE_TRACKING")
+    end
+    local _, env = HunterOut(function(env) env.known[TRACK_BEASTS], env.known[TRACK_HUMANOIDS] = true, true end)
+    H.same(LinesNow(env), {}, "an empty list tells nothing")
+    H.same(Set(env, false, false), { NO_TRACKING }, "none, only the town's filter")
+    H.same(Set(env, true, false), {}, "Track Beasts")
+    H.same(Set(env, SECRET, false), {}, "hidden")
+    env.isBattleground = true
+    H.same(Set(env, true, false), { TO_HUMANOIDS }, "in a battleground")
+    H.same(Set(env, false, false), { TO_HUMANOIDS }, "one line, not two")
+    H.same(Set(env, false, true), {}, "Track Humanoids")
+    env.isBattleground = SECRET
+    H.same(Set(env, true, false), {}, "a hidden battleground is none")
+
+    _, env = HunterOut()
+    H.same(Set(env, false, false), {}, "a Hunter who knows no tracking spell")
+end)
+
+H.test("the pet in a fight: it dies, its body goes, he revives, dismisses and calls it; mounted (FRV-865)", function()
+    local _, env = HunterOut()
+    H.same(Tell(env, "UNIT_PET", "player"), {}, "a Hunter who never had a pet")
+    H.eq(env.ForeverSpellTimersCharacter, nil, "nothing to remember")
+    env.pet = { happiness = 3 }
+    H.same(Tell(env, "UNIT_PET", "player"), {}, "it is out")
+    H.same(env.ForeverSpellTimersCharacter, { hasPet = true, isPetDead = false }, "remembered for this character")
+    env.pet.isDead = true
+    H.same(Tell(env, "UNIT_HEALTH", "pet"), { PET_DEAD }, "it died")
+    env.pet = nil
+    H.same(Tell(env, "UNIT_PET", "player"), { PET_DEAD }, "its body is gone")
+    H.eq(env.ForeverSpellTimersCharacter.isPetDead, true, "also after a /reload")
+    env.pet = { happiness = 3 }
+    H.same(Tell(env, "UNIT_PET", "player"), {}, "revived")
+    env.pet = nil
+    env.FireEvent("UNIT_PET", "player")
+    H.same(Lines(env), {}, "a moment without it is none")
+    Pass(env, 2)
+    H.same(LinesNow(env), { NO_PET }, "dismissed")
+    env.isMounted = true
+    H.same(Tell(env, "PLAYER_MOUNT_DISPLAY_CHANGED"), {}, "mounted")
+    env.isMounted = false
+    H.same(Tell(env, "PLAYER_MOUNT_DISPLAY_CHANGED"), { NO_PET }, "off the mount")
+    env.pet = { happiness = 3, exists = SECRET }
+    H.same(Tell(env, "PET_UI_UPDATE"), {}, "a hidden answer")
+    env.pet = { happiness = 3, isDead = SECRET }
+    H.same(Tell(env, "PET_BAR_UPDATE"), {}, "a hidden death")
+
+    -- the next session
+    for _, case in ipairs({ { { hasPet = true, isPetDead = true }, PET_DEAD }, { { hasPet = true }, NO_PET },
+        { "broken" }, { nil } }) do
+        _, env = HunterOut(function(env) env.ForeverSpellTimersCharacter = case[1] end)
+        H.same(LinesNow(env), { case[2] }, "remembered: " .. tostring(case[2]))
+    end
+    _, env = HunterOut(function(env) env.stable = { {} } end)
+    H.same(LinesNow(env), { NO_PET }, "the client lists a pet that this AddOn has never seen")
+    _, env = HunterOut(function(env) env.known[CALL_PET], env.stable = nil, { {} } end)
+    H.same(LinesNow(env), {}, "without Call Pet")
+end)
+
+H.test("Expect a pet: Lone Wolf as a known spell or from the talent trees, Always, Never (FRV-865)", function()
+    local function LoadWolf(prepare)
+        return HunterOut(function(env)
+            env.stable = { {} }
+            if prepare then prepare(env) end
+        end)
+    end
+    local ns, env = LoadWolf()
+    H.same(LinesNow(env), { NO_PET }, "without the talent")
+    ns.SetOption("reminders.options.hunterExpectPet", "never")
+    H.same(Tell(env, "UNIT_PET", "player"), {}, "Never")
+    env.pet = { happiness = 1, isPassive = true }
+    H.same(Tell(env, "UNIT_PET", "player"), {}, "nor about one that is out")
+
+    for name, Learn in pairs({ spell = function(env) env.known[LONE_WOLF] = true end,
+        trees = function(env) env.traits[2][2] = 1 end }) do
+        ns, env = LoadWolf(Learn)
+        H.same(LinesNow(env), {}, name .. ": no pet, no line")
+        env.pet = { happiness = 1, isPassive = true }
+        H.same(Tell(env, "UNIT_PET", "player"), { DISMISS }, name .. ": one is out")
+        env.pet.isDead = true
+        H.same(Tell(env, "UNIT_FLAGS", "pet"), {}, name .. ": dead")
+        ns.SetOption("reminders.options.hunterExpectPet", "always")
+        H.same(Tell(env, "UNIT_PET", "player"), { PET_DEAD }, name .. ": Always")
+    end
+    -- a respec
+    ns, env = LoadWolf()
+    Fight(env, false)
+    env.traits[2][2] = 1
+    env.FireEvent("TRAIT_CONFIG_UPDATED")
+    env.FlushTimers()
+    Fight(env, true)
+    Pass(env, 3)
+    H.same(LinesNow(env), {}, "learned")
+
+    -- no talent trees at all: what decides it is not known
+    for _, key in ipairs({ "traits", "talents" }) do
+        ns, env = LoadWolf(function(env) env[key] = nil end)
+        H.same(LinesNow(env), {}, "By talents without the " .. key)
+        ns.SetOption("reminders.options.hunterExpectPet", "always")
+        H.same(Tell(env, "UNIT_PET", "player"), { NO_PET }, "Always asks for no talent")
+    end
+end)
+
+H.test("an unhappy pet, one that is only content, one on Passive (FRV-865)", function()
+    local ns, env = HunterOut(function(env) env.pet = { happiness = 3 } end)
+    ns.SetOption("reminders.options.hunterExpectPet", "always")
+    local function Is(happiness, isPassive)
+        env.pet.happiness, env.pet.isPassive = happiness, isPassive
+        return Tell(env, "UNIT_HAPPINESS", "pet")
+    end
+    H.same(Is(3), {}, "happy")
+    H.same(Is(1), { "Your pet is unhappy" }, "unhappy")
+    H.same(Is(2), {}, "content")
+    ns.SetOption("reminders.options.hunterPetContent", true)
+    H.same(Is(2), { "Your pet is not happy" }, "the option")
+    H.same(Is(SECRET), {}, "hidden")
+    H.same(Is(3, true), { "Your pet is on Passive" }, "on Passive")
+    H.same(Is(3, SECRET), {}, "a hidden stance")
+    H.same(Is(1, true), { "Your pet is unhappy", "Your pet is on Passive" }, "both")
+    env.HasPetUI = function() return true, false end
+    H.same(Is(1), {}, "not a Hunter's pet: no happiness, as on Blizzard's pet frame")
+    Fight(env, false)
+    env.pet.isPassive = true
+    env.instance = "party"
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.FlushTimers()
+    H.same(LinesNow(env), {}, "on Passive out of a fight")
+    Fight(env, true)
+    H.same(LinesNow(env), {}, "the fight begins")
+    Pass(env, 3)
+    H.same(LinesNow(env), { "Your pet is on Passive" }, "3 s into it")
+end)
+
+H.test("ammo: the empty slot, the count as it goes down, a weapon without ammo (FRV-865)", function()
+    local ns, env = HunterOut(function(env) env.known[CALL_PET] = nil end)
+    local function Left(count, event)
+        env.ammo = count
+        return Tell(env, event or "BAG_UPDATE_DELAYED")
+    end
+    H.same(LinesNow(env), {}, "a weapon that needs none")
+    H.same(Left(200), {}, "enough")
+    H.same(Left(199), { "You are low on ammo (199 left)" }, "low")
+    H.same(Left(198, "UNIT_INVENTORY_CHANGED"), { "You are low on ammo (198 left)" }, "the number follows")
+    H.same(Left(0), { "You have no ammo" }, "the slot is empty, whatever its count says")
+    H.same(Left(SECRET), {}, "hidden")
+    ns.SetOption("reminders.options.hunterAmmoLimit", 1000)
+    H.same(Left(999), { "You are low on ammo (999 left)" }, "the setting")
+    H.same(Left(nil), {}, "another weapon")
+end)
+
+H.test("the reads run only for the reminders that are on, and for no other class (FRV-865)", function()
+    local ns, env = HunterOut(function(env) env.pet, env.ammo = { happiness = 1 }, 10 end)
+    ns.SetOption("reminders.options.hunterExpectPet", "always")
+    env.FlushTimers()
+    H.same(LinesNow(env), { "Your pet is unhappy", "You are low on ammo (10 left)" }, "both")
+    for _, key in ipairs({ "hunterPet", "hunterPetHappiness", "hunterPetPassive", "hunterAmmo", "hunterStuckInMelee",
+        "hunterMeleeAspect", "hunterHawkInMelee" }) do
+        ns.SetOption("reminders.show." .. key, false)
+    end
+    env.FlushTimers()
+    H.same(LinesNow(env), {}, "off")
+    local reads = env.rangeReads
+    env.UnitUsesAmmo, env.HasPetUI = nil, nil
+    H.same(Tell(env, "BAG_UPDATE_DELAYED"), {}, "nothing is asked for")
+    H.same(Tell(env, "UNIT_PET", "player"), {}, "nor for the pet")
+    H.eq(env.rangeReads, reads, "nor for the range")
+
+    _, env = LoadReminders(nil, function(env) env.pet, env.ammo, env.target = { happiness = 1 }, 0, {} end)
+    Fight(env, true)
+    Pass(env, 4)
+    H.same(LinesNow(env), { NO_BLESSING, NO_AURA, NO_SEAL }, "a Paladin")
+    H.same({ env.rangeReads, env.ForeverSpellTimersCharacter }, {}, "nothing asked, nothing saved")
+end)
+
+H.test("/fst debug reminders prints the Hunter's reads as the client gives them (FRV-864, FRV-865)", function()
+    local ns, env = HunterOut(function(env)
+        env.known[TRACK_BEASTS], env.known[TRACK_HUMANOIDS] = true, true
+        env.pet, env.ammo, env.stable = { happiness = 2, isPassive = SECRET }, 640, { {}, {} }
+        env.tracking = { { "Repair", "other", nil, true }, { "Track Beasts", "spell", TRACK_BEASTS, false },
+            { "Track Humanoids", "spell", TRACK_HUMANOIDS, SECRET } }
+    end)
+    env.FireEvent("PLAYER_SWING", 2, MAIN_HAND)
+    Cast(env, ARCANE_SHOT)
+    env.clock = env.clock + 2
+    env.range = SECRET
+    local text = DebugReminders(env)
+    for _, part in ipairs({ "Last shot: 2.0 s ago (Arcane Shot)", "Last sign of melee: 2.0 s ago (a swing)",
+        "Target in range of Wing Clip: secret",
+        "Tracking: 3 listed; Track Beasts 1494, active false; Track Humanoids 19883, active secret; 1 that are no spell",
+        "In a battleground: false", "Your pet: there true, dead false; so it is alive, you have one",
+        "Its happiness: 2 (1 unhappy, 2 content, 3 happy)", "Its Passive stance: active secret", "Pets the client lists: 2",
+        "Lone Wolf: as a known spell no, in the talent trees no",
+        "Ammo: your weapon uses it true, picture of the slot arrow, count 640",
+        "Melee with Aspect of the Hawk: off. Needs \"Fighting style\" on Melee.", "Pet: asks for no line",
+        "Trueshot Aura: off, you know none of its spells" }) do
+        H.eq(text:find(part, 1, true) ~= nil, true, part .. " in " .. text)
+    end
+    env.known[WING_CLIP], env.ammo, env.pet = nil, 0, nil
+    env.C_StableInfo.GetActivePetList = function() error("no access") end
+    env.FireEvent("SPELLS_CHANGED")
+    Tell(env, "UNIT_PET", "player")
+    text = DebugReminders(env)
+    for _, part in ipairs({ "you do not know Wing Clip", "there false, dead false; so it is none, you have one",
+        "Its Passive stance: not on the pet bar", "Pets the client lists: no answer", "Pet: asks for its line (missing)" }) do
+        H.eq(text:find(part, 1, true) ~= nil, true, part .. " in " .. text)
+    end
+    ns.SetOption("reminders.show.hunterAmmo", false)
+    H.eq(DebugReminders(env):find("Ammo:", 1, true), nil, "only what a reminder that is on asks for")
+end)
+
+H.test("the Hunter's tab: the shared options above the reminders, what greys them and the style's own rows (FRV-864, FRV-865)", function()
+    local ns, env = LoadHunter()
+    local STYLE, EXPECT, DELAY, LIMIT = "ReminderOptionhunterFightingStyle", "ReminderOptionhunterExpectPet",
+        "ReminderOptionhunterCombatDelayInput", "ReminderOptionhunterAmmoLimitInput"
+    H.same({ Control(env, STYLE).choice, Control(env, EXPECT).choice, Control(env, DELAY).shownText, Control(env, LIMIT).shownText,
+        Control(env, "ReminderOptionhunterPetContent").checked }, { "Ranged", "By talents", "3", "200", false }, "the defaults")
+    H.eq(Tip(env, "ReminderhunterHawkInMelee")[4], "Needs \"Fighting style\" on Melee.", "a melee Hunter's row")
+    H.eq(Control(env, "ReminderhunterStuckInMelee").isOn, true, "a ranged one's")
+    ns.SetOption("reminders.options.hunterFightingStyle", "melee")
+    H.eq(Tip(env, "ReminderhunterStuckInMelee")[4], "Needs \"Fighting style\" on Ranged.", "the other way round")
+    H.eq(Tip(env, "ReminderhunterMeleeAspect")[4], "Needs \"Fighting style\" on Ranged.", "both hints")
+    H.eq(Control(env, "ReminderhunterHawkInMelee").isOn, true, "and his own row counts")
+    Click(env, "ReminderhunterPet", false)
+    Click(env, "ReminderhunterPetHappiness", false)
+    H.eq(Control(env, EXPECT).isOn, true, "the pet on Passive still goes by it")
+    Click(env, "ReminderhunterPetPassive", false)
+    H.eq(Tip(env, EXPECT)[4], "Needs one of these: \"Pet\", \"Unhappy pet\", \"Pet on Passive\".", "none does")
+    H.eq(Tip(env, "ReminderOptionhunterPetContent")[4], "Needs \"Unhappy pet\".", "one reminder's own option")
+    Click(env, "ReminderhunterAmmo", false)
+    H.eq(Tip(env, LIMIT)[4], "Needs \"Ammo\".", "the ammo's")
 end)
 
 H.test("the reminders make no garbage while nothing changes (FRV-857, FRV-945)", function()

@@ -5,7 +5,7 @@ Countdown bars for timed spells in **WoW: Forever**, so you see when one runs ou
 ## Who it is for
 
 - **Paladins:** a bar for your active seal, and a reminder for a missing Blessing, Aura or seal and for Righteous Fury. With the talent Unsealed Wrath also a text with the next step of your seal cycle
-- **Hunters:** a reminder for a missing Aspect or Trueshot Aura, and for Aspect of the Cheetah or of the Pack in a fight. With the talent Summon Hawk also a bar for each of your hawks
+- **Hunters:** a reminder for a missing or wrong Aspect, Trueshot Aura, your tracking, your pet and your ammo. With the talent Summon Hawk also a bar for each of your hawks
 - **Other classes:** nothing yet, more spells are planned
 
 ## What you see
@@ -19,6 +19,10 @@ It works without any setting. The bars stand a little below the middle of your s
   - **Paladins:** `You don't have an active Blessing`, `You don't have an active Aura`, `Refresh your Blessing of Might before it expires`, and in a fight `You don't have an active Seal`. Pick a `Blessing I want` in the settings and only that one counts
   - **Righteous Fury** goes by your talents: with most points in Protection you are told when it is missing or about to run out, with most in Holy or Retribution to `Turn off Righteous Fury`. `Expect Righteous Fury` sets it to `Always` or `Never` instead, and `Only in a group` keeps the line to turn it off for a party or raid
   - **Hunters:** `You don't have an active Aspect`, `You don't have an active Trueshot Aura` if you have learned it, and `Switch to Aspect of the Hawk` when Cheetah or Pack is still on 3 seconds into a fight; you can set 1 to 10 seconds
+    - **Your shots:** stuck in melee without a shot for 3 seconds you are told to `Switch to Aspect of the Monkey`, and back to the Hawk once you shoot again. Do you fight in melee by choice? Set `Fighting style` to `Melee`, and the lines name Aspect of the Beast instead
+    - **Tracking:** `You don't have an active Tracking` while the minimap tracks nothing, and `Switch to Track Humanoids` in a battleground
+    - **Your pet:** a line while it is dead, dismissed, unhappy or on Passive in a fight. With the talent Lone Wolf it is the other way round: `Dismiss your pet (Lone Wolf)`. `Expect a pet` sets it to `Always` or `Never` instead
+    - **Ammo:** `You have no ammo`, and `You are low on ammo` with fewer than 200 left; you can set 50 to 1000
 
 **To move them,** open Edit Mode (`Esc -> Edit Mode`) and drag the highlighted bars. The text and the reminders move with the bars unless you give them a place of their own.
 
@@ -43,6 +47,7 @@ It works without any setting. The bars stand a little below the middle of your s
 - The AddOn's texts are in English. The names of the seals come from your game, in its language
 - In a fight the game hides your buffs from AddOns. A seal that ends early there (dispelled or cancelled) keeps its bar until its time is over, you cast the next seal or the fight ends
 - For the same reason the reminders go in a fight by what was up before it, your own casts and your stance bar. A Blessing that another player casts on you in a fight is seen only after it, and a buff that you click off there counts as up until the fight ends
+- The lines about your shots need a target that is a living enemy, and one of Wing Clip or a swing of your weapon to know that you are in melee
 - The hawks' bars follow your casts, not the hawks. A hawk that dies early keeps its bar until its time is over
 
 ## Coming from Hawk Timer
