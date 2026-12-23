@@ -17,7 +17,6 @@ local Check = {}
 -- fail the run. The fix of a bug takes its line out of here: from then on the same trace is a new problem
 Check.KNOWN = {
     ["FRV-886"] = "the usual price reads the day three days ago only from the scans still in the 72 hours of records",
-    ["FRV-889"] = "a new plan goes over its budget when a pick with your number shares a material with picks before it",
     ["FRV-958"] = "a new plan goes over its budget by what a frozen pick buys again after its crafts used another pick's units",
     ["FRV-916"] = "a full post log saves every 101st post without its auction ID",
     ["FRV-924"] = "a saved number above 2^32-1 reads back as 2^32-1 in the game",
@@ -677,7 +676,7 @@ end
 -- One plan (its fields as FM.trade has them) of char
 function Check.Plan(char, plan, out)
     local count, need, deposits, expected, own, frozen, unsure, rebuy = 0, 0, 0, 0, 0, 0, 0, 0
-    local unfrozen, shared, taken = false, false, {}
+    local unfrozen = false
     for _, p in ipairs(plan.picks) do
         if not p.extra and not p.done then
             local invest = p.frozen and tonumber(p.frozenNeed) or tonumber(p.invest) or 0
@@ -697,14 +696,6 @@ function Check.Plan(char, plan, out)
             if p.frozen and not p.frozenNeed then unsure = unsure + invest end
             -- one you unfroze keeps its boughtAt (FM.UnfreezePick) and what it needs again is in no total until the next plan
             unfrozen = unfrozen or not p.frozen and p.boughtAt ~= nil
-            -- FRV-889: a pick with your number after one of the plan that buys the same material. Not a pick frozen when the
-            -- plan was made (it has its frozenNeed), which buys before all others; one frozen since bought in its place
-            for _, b in ipairs(p.frozen and p.frozenNeed and {} or List(p.buys)) do
-                if (tonumber(b.ah) or 0) > 0 then
-                    shared = shared or p.amountSet and taken[b.key] == true
-                    taken[b.key] = true
-                end
-            end
         end
     end
     -- a unit one pick makes for another counts once (pickLinked, "maker>user:item=..."): then the rows are the most
@@ -731,7 +722,7 @@ function Check.Plan(char, plan, out)
     if budget and own > 0.5 and not again and needs > budget + 1 then
         local text = string.format("%s: the plan needs %s of a budget of %s", char, Money(needs), Money(budget))
         -- FRV-958: inside it but for what the frozen picks buy again
-        local known = needs - rebuy <= budget + 1 and "FRV-958" or shared and "FRV-889" or nil
+        local known = needs - rebuy <= budget + 1 and "FRV-958" or nil
         -- a pick that joined or grew since takes the plan over it until the next one (FM.ReplanPicks, SyncHeld in
         -- trade/Calc.lua; pickEdit counts such changes). What waits (pickWait) alone is no reason: it can be anything
         if (tonumber(plan.pickEdit) or 0) > 0 then out:Note(text .. ": changed since it was made, not judged") else out:Bad(text, known) end

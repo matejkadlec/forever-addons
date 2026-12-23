@@ -16,12 +16,10 @@ local NOW_MINUTES = 400000
 local RUNS, FIRST = tonumber(os.getenv("RANDOM_RUNS")), tonumber(os.getenv("RANDOM_FIRST")) or 1
 local STEPS = 14 -- of one session
 
--- Sessions beyond the first ones that found something: the ticket of an open bug leaves its session out (all of FRV-888 give
--- units that a pick frozen out of scope uses to another pick, FRV-889 values a set pick on its own, FRV-958
--- leaves out what a frozen pick buys again). Its fix sets true
--- here: from then on the session runs with the others
-local FOUND = { [144] = "FRV-888", [499] = "FRV-889", [573] = "FRV-888", [598] = "FRV-888", [670] = "FRV-888",
-    [756] = "FRV-958" }
+-- Sessions beyond the first ones that found something: the ticket of an open bug leaves its session out (FRV-958 leaves
+-- out what a frozen pick buys again). Its fix sets true here: from then on the session runs with the others (FRV-888 gave
+-- units that a pick frozen out of scope uses to another pick, FRV-889 valued a set pick on its own)
+local FOUND = { [144] = true, [499] = true, [573] = true, [598] = true, [670] = true, [756] = "FRV-958" }
 
 -- A generator of its own: math.random differs between machines
 local state = 1
