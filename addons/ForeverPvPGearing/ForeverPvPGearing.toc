@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Jewelry_TrinketPVP_01
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 0.8.2
+## Version: 0.8.3
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Release-Exclude: tools
@@ -12,6 +12,7 @@
 ## SavedVariables: ForeverPvPGearingSettings, ForeverPvPGearingDB, JimsForeverAddOnsDB
 
 JimsForeverAddOns.lua
+JimsForeverSettings.lua
 Locale.lua
 Data\Items.lua
 Data\Prices.lua

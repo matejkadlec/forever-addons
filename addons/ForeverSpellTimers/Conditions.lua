@@ -1,7 +1,7 @@
 local _, ns = ...
 
 -- When a text of the AddOn may show, without game calls (tests/foreverspelltimers/ runs it outside the client): the
--- conditions a player ticks, their check, and which of them holds. The settings belong to whoever shows the text; what
+-- conditions a player ticks and which of them holds. The settings belong to whoever shows the text; what
 -- the client tells is read in ConditionState.lua.
 --
 -- A state is a plain table:
@@ -13,10 +13,6 @@ local _, ns = ...
 --   hasStacks     stacks are left; only the one who shows the text knows it
 
 local ipairs = ipairs
-local math_floor = math.floor
-local pairs = pairs
-local tonumber = tonumber
-local type = type
 
 -- "Seconds after combat"
 ns.AFTER_COMBAT = { min = 5, max = 120 }
@@ -61,38 +57,6 @@ function ns.DefaultConditions()
         always = false, inCombat = true, afterCombat = false, afterCombatSeconds = 30, stacksLeft = true,
         inDungeon = true, inBattleground = true
     }
-end
-
--- One setting checked: the number whole and in its limits, the others true or false; nil if the value is not valid
-function ns.CleanCondition(key, value)
-    if key == "afterCombatSeconds" then
-        value = tonumber(value)
-        if not value or value ~= value then
-            return nil
-        end
-        local limit = ns.AFTER_COMBAT
-        value = math_floor(value + 0.5)
-        return value < limit.min and limit.min or value > limit.max and limit.max or value
-    end
-    if ns.CONDITION_NAMES[key] and type(value) == "boolean" then
-        return value
-    end
-    return nil
-end
-
--- Check saved conditions in place, broken or missing ones get their defaults; returns the table
-function ns.CleanConditions(saved)
-    if type(saved) ~= "table" then
-        saved = {}
-    end
-    for key, default in pairs(ns.DefaultConditions()) do
-        local checked = ns.CleanCondition(key, saved[key])
-        if checked == nil then
-            checked = default
-        end
-        saved[key] = checked
-    end
-    return saved
 end
 
 -- Which condition lets the text show: its key, nil when none holds or the player is dead or on a flight path

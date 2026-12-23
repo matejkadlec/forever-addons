@@ -385,37 +385,39 @@ local function Restyle()
     shownLine = false
     ns.UpdateSealHelper()
 end
+ns.RestyleSealHelper = Restyle
 
 -- The center of the place above the bars, as an offset from the screen center like the bars' own position
 local function GetPlaceAboveBars(db)
+    local bars = ns.GetAccountDB()
     local height = ns.SealIconSize(db.height, db.wrathHelper.cast.size) + 4
-    return db.x, ns.NormalizePosition(db.y + (ns.barsHeight + height) / 2 + GAP) or db.y
+    return bars.x, ns.NormalizePosition(bars.y + (ns.barsHeight + height) / 2 + GAP) or bars.y
 end
 
 -- Follow the bars' size and stand above them, or at a place of its own (FRV-845); the bars' frame keeps its place while
 -- it is hidden, so the helper stays above it
 function ns.LayoutSealHelper()
     local db = ns.GetDB()
-    local settings = db.wrathHelper
     helper:SetWidth(db.width)
     helper:ClearAllPoints()
-    if settings.withBar then
+    if db.wrathHelper.withBar then
         helper:SetPoint("BOTTOM", ns.container, "TOP", 0, GAP)
     else
-        if not settings.x then
+        local place = ns.GetAccountDB().wrathHelper
+        if not place.x then
             -- never moved: it stays where it was with the bars
-            settings.x, settings.y = GetPlaceAboveBars(db)
+            place.x, place.y = GetPlaceAboveBars(db)
         end
         -- by its center: the height follows the kind of text
-        helper:SetPoint("CENTER", UIParent, "CENTER", settings.x, settings.y)
+        helper:SetPoint("CENTER", UIParent, "CENTER", place.x, place.y)
     end
     Restyle()
 end
 
 local mover = ns.CreateMover(helper, "ForeverSpellTimersSealHelperOverlay", "Unsealed Wrath", function(x, y)
-    local settings = ns.GetDB().wrathHelper
-    settings.x = x or settings.x
-    settings.y = y or settings.y
+    local place = ns.GetAccountDB().wrathHelper
+    place.x = x or place.x
+    place.y = y or place.y
     ns.LayoutSealHelper()
 end)
 
@@ -676,81 +678,12 @@ local function DescribeKnownSeals()
     return #names > 0 and table_concat(names, ", ") or "none"
 end
 
--- Switch the helper on or off
-function ns.SetUnsealedWrath(enabled)
-    ns.GetDB().unsealedWrath = enabled and true or false
-    -- the seals are tracked for it also without their bar
-    ns.RefreshActivation()
-    RefreshPage()
-end
-
--- Set how many stacks to collect before the other seal (FRV-856); it counts at once, also in a fight
-function ns.SetSwitchAt(stacks)
-    local settings = ns.GetDB().wrathHelper
-    settings.switchAt = ns.CleanSwitchAt(stacks) or settings.switchAt
-    ns.UpdateSealHelper()
-    RefreshPage()
-end
-
--- Set what the text says with Echo stacks and the wrong seal up (FRV-878)
-function ns.SetWrongSeal(value)
-    local settings = ns.GetDB().wrathHelper
-    settings.wrongSeal = ns.CleanWrongSeal(value) or settings.wrongSeal
-    ns.UpdateSealHelper()
-    RefreshPage()
-end
-
--- Set one of the conditions under which the text shows (FRV-875): key as in Conditions.lua
-function ns.SetSealCondition(key, value)
-    value = ns.CleanCondition(key, value)
-    if value ~= nil then
-        ns.GetDB().wrathHelper.conditions[key] = value
-        ns.RefreshConditions()
-    end
-    RefreshPage()
-end
-
--- Show the seal's icon next to the text or not
-function ns.SetSealIcon(enabled)
-    ns.GetDB().wrathHelper.showIcon = enabled and true or false
-    Restyle()
-    RefreshPage()
-end
-
--- Move the helper with the bars or apart from them; it keeps its own place for the next time
-function ns.SetWithBar(enabled)
-    ns.GetDB().wrathHelper.withBar = enabled and true or false
-    ns.LayoutSealHelper()
-    ns.RefreshEditMode()
-    RefreshPage()
-end
-
 -- Put the helper that stands apart back above the bars; it still moves on its own
 function ns.ResetSealHelperPosition()
-    local settings = ns.GetDB().wrathHelper
-    settings.x, settings.y = nil, nil
+    local place = ns.GetAccountDB().wrathHelper
+    place.x, place.y = nil, nil
     ns.LayoutSealHelper()
     print(ns.FormatMessage(ns.ADDON_PREFIX, "Unsealed Wrath position reset."))
-end
-
--- Set one setting of one kind of text (SealTexts.lua)
-function ns.SetTextOption(kind, key, value)
-    value = ns.CleanTextOption(key, value)
-    if value ~= nil then
-        ns.GetDB().wrathHelper[kind][key] = value
-        Restyle()
-    end
-    RefreshPage()
-end
-
--- Restore the helper's settings to their defaults, and no others
-function ns.ResetSealHelper()
-    local db = ns.GetDB()
-    db.unsealedWrath = ns.DEFAULTS.unsealedWrath
-    db.wrathHelper = ns.DefaultSealHelper()
-    ns.RefreshActivation()
-    RefreshPage()
-    print(ns.FormatMessage(ns.ADDON_PREFIX, "Unsealed Wrath settings reset to defaults."))
 end
 
 -- Start a new timing log or end the one that is recorded (/fst debug timing); a /reload saves it and ends it too
@@ -783,7 +716,7 @@ function ns.ToggleTimingLog()
         return
     end
     timingLog = {}
-    ns.GetDB().timingLog = timingLog
+    ns.GetAccountDB().timingLog = timingLog
     timingStart, timingFrameStart, timingBuffs = GetTimePreciseSec(), GetTime(), {}
     local _, _, home, world = GetNetStats()
     LogTiming("START", string_format("version %s, latency %s / %s ms, %s frames per second, weapon speed %s, %s then %s",

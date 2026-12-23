@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\Ability_DualWield
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.0.0
+## Version: 1.0.1
 ## X-License: All Rights Reserved
 ## X-Collaboration: Matej Kadlec (https://github.com/matejkadlec)
 ## X-Repository: https://github.com/matejkadlec/forever-addons
@@ -12,6 +12,7 @@
 ## SavedVariablesPerCharacter: ForeverSpecBarsDB
 
 JimsForeverAddOns.lua
+JimsForeverSettings.lua
 Locale.lua
 Core.lua
 ForeverSpecBars.lua

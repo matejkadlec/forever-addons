@@ -412,7 +412,7 @@ local HAND_HINTS = { "LMB:", "RMB:", "Click:", "Shift+LMB:", "Shift+RMB:", "Ctrl
     "Ctrl+Alt+Shift+LMB:", "MMB:", "Shift+click:", "Shift+right-click:", "Ctrl+click:", "Alt+click:", "Right-click:",
     "RMB for", "Right-click for" }
 
--- The Lua files the .toc lists, as { name, text }: not Libs/ (third-party code) and not the shared JimsForeverAddOns.lua
+-- The Lua files the .toc lists, as { name, text }: not Libs/ (third-party code) and not the shared JimsForever*.lua files
 -- (the same file in every AddOn; its entries are marked shared)
 local function OwnFiles()
     local files = {}
@@ -420,7 +420,7 @@ local function OwnFiles()
         local name = line:gsub("\r", ""):match("^([%w_\\/]+%.lua)$")
         if name then
             name = name:gsub("\\", "/")
-            if not name:find("^Libs/") and name ~= "JimsForeverAddOns.lua" then
+            if not name:find("^Libs/") and not name:find("^JimsForever%a+%.lua$") then
                 files[#files + 1] = { name = name, text = assert(io.open(ADDON .. "/" .. name, "r")):read("*a") }
             end
         end

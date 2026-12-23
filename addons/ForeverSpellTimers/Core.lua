@@ -1,11 +1,11 @@
 local _, ns = ...
 
--- The settings' checks and the tracking logic without game calls (tests/foreverspelltimers/ runs it outside the
--- client): which bars run, from the player's casts and from lists of the player's buffs that the main file reads.
---
--- Out of combat a buff is followed by its aura instance ID. In combat the client hides the whole buff list (seen in
--- game, docs/forever-api-notes.md): a seal's bar runs on its time from the cast until the list can be read again. A
--- list that is shown while its buffs are hidden is used too: the buffs that appeared with the cast stand for it then.
+-- The defaults, the moves of old settings and the tracking logic without game calls (tests/foreverspelltimers/ runs
+-- it outside the client): which bars run, from the player's casts and from lists of the player's buffs that the main
+-- file reads. Out of combat a buff is followed by its aura instance ID. In combat the client hides the whole buff
+-- list (seen in game, docs/forever-api-notes.md): a seal's bar runs on its time from the cast until the list can be
+-- read again. A list that is shown while its buffs are hidden is used too: the buffs that appeared with the cast
+-- stand for it then.
 
 local ipairs = ipairs
 local math_floor = math.floor
@@ -38,7 +38,7 @@ ns.DEFAULTS = {
     y = -120
 }
 
--- Value limits of the numeric settings (also used by the settings panel)
+-- Value limits of the numeric settings (SettingsList.lua)
 ns.LIMITS = {
     width = { min = 60, max = 400, step = 1 },
     height = { min = 6, max = 40, step = 1 }
@@ -47,22 +47,6 @@ ns.LIMITS = {
 --------------------------------------------------------------------------------
 -- Saved settings
 --------------------------------------------------------------------------------
-
--- Round a numeric setting to its step and clamp it, nil if it is not a number
-function ns.NormalizeNumber(key, value)
-    local limit = ns.LIMITS[key]
-    value = tonumber(value)
-    if not limit or not value or value ~= value then
-        return nil
-    end
-    value = math_floor(value / limit.step + 0.5) * limit.step
-    if value < limit.min then
-        value = limit.min
-    elseif value > limit.max then
-        value = limit.max
-    end
-    return value
-end
 
 -- Round a position offset, nil if it is not a sensible number
 function ns.NormalizePosition(value)
@@ -87,34 +71,13 @@ local function IsValidColor(color)
     end
     return true
 end
-ns.IsValidColor = IsValidColor
 
--- Copy of a color
-local function CopyColor(color)
-    return { r = color.r, g = color.g, b = color.b }
-end
-
--- The default settings of one tracked spell
-function ns.DefaultSpellSettings(entry)
-    return { enabled = entry.enabled, color = CopyColor(entry.color) }
-end
-
--- Check every saved setting in place, broken or missing ones get their defaults; returns the table
-function ns.CleanSettings(db, spells)
-    if type(db) ~= "table" then
-        db = {}
-    end
-    for _, key in ipairs({ "enabled", "showIcon", "unsealedWrath" }) do
-        if type(db[key]) ~= "boolean" then
-            db[key] = ns.DEFAULTS[key]
-        end
-    end
-    for key in pairs(ns.LIMITS) do
-        db[key] = ns.NormalizeNumber(key, db[key]) or ns.DEFAULTS[key]
-    end
+-- Bring a saved table up to this version before SettingsList.lua checks its settings: what older versions saved
+-- elsewhere is moved, and what is one for the account (the places, the timing log) is checked here
+function ns.MoveOldSettings(db)
     db.x = ns.NormalizePosition(db.x) or ns.DEFAULTS.x
     db.y = ns.NormalizePosition(db.y) or ns.DEFAULTS.y
-    db.wrathHelper = ns.CleanSealHelper(db.wrathHelper)
+    db.wrathHelper = ns.MoveOldSealHelper(db.wrathHelper)
     if type(db.timingLog) ~= "table" then
         db.timingLog = nil -- the last timing log (/fst debug timing), nil without one
     end
@@ -125,24 +88,9 @@ function ns.CleanSettings(db, spells)
     end
     -- settings of ForeverHawkTimer (1.x) had one color, the hawk bars'; moved once, its field is gone afterwards
     if IsValidColor(db.color) and type(db.spells.summonHawk) ~= "table" then
-        db.spells.summonHawk = { color = CopyColor(db.color) }
+        db.spells.summonHawk = { color = db.color }
     end
     db.color = nil
-
-    for _, entry in ipairs(spells) do
-        local saved = db.spells[entry.key]
-        if type(saved) ~= "table" then
-            saved = {}
-            db.spells[entry.key] = saved
-        end
-        if type(saved.enabled) ~= "boolean" then
-            saved.enabled = entry.enabled
-        end
-        if not IsValidColor(saved.color) then
-            saved.color = CopyColor(entry.color)
-        end
-    end
-    return db
 end
 
 --------------------------------------------------------------------------------

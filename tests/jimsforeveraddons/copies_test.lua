@@ -3,9 +3,11 @@ local H = require("harness")
 -- The shared file JimsForeverAddOns.lua (FRV-120, FRV-180): every first-party AddOn carries an identical copy as
 -- the first file of its .toc, lists JimsForeverAddOnsDB in its ## SavedVariables and prints no "loaded" line of
 -- its own (the shared file prints the one [JFA] line). Each carrier also ships the same icon of the minimap button
--- (FRV-245), and no AddOn's code points into another AddOn's folder.
+-- (FRV-245), and no AddOn's code points into another AddOn's folder. The same for the shared settings code
+-- JimsForeverSettings.lua (FRV-575), the second file of every .toc.
 
 local FILE = "JimsForeverAddOns.lua"
+local SHARED = { FILE, "JimsForeverSettings.lua" }
 local ICON = "Media/JimsForeverAddOns.tga"
 
 local function Read(path)
@@ -42,31 +44,34 @@ local function TocFiles(toc)
     return files
 end
 
-H.test("every copy of the shared file is the same", function()
-    local first, firstName
-    local copies = 0
-    for _, addon in ipairs(FirstPartyAddOns()) do
-        local text = Read("addons/" .. addon.name .. "/" .. FILE)
-        if text then
-            copies = copies + 1
-            if not first then
-                first, firstName = text, addon.name
-            elseif text ~= first then
-                error(addon.name .. "/" .. FILE .. " differs from " .. firstName .. "/" .. FILE
-                    .. ": copy the changed file into every AddOn (and raise its VERSION)")
+H.test("every copy of a shared file is the same", function()
+    for _, file in ipairs(SHARED) do
+        local first, firstName
+        local copies = 0
+        for _, addon in ipairs(FirstPartyAddOns()) do
+            local text = Read("addons/" .. addon.name .. "/" .. file)
+            if text then
+                copies = copies + 1
+                if not first then
+                    first, firstName = text, addon.name
+                elseif text ~= first then
+                    error(addon.name .. "/" .. file .. " differs from " .. firstName .. "/" .. file
+                        .. ": copy the changed file into every AddOn (and raise its VERSION)")
+                end
             end
         end
+        assert(copies >= 2, "expected " .. file .. " in several AddOns, found " .. copies)
     end
-    assert(copies >= 2, "expected the shared file in several AddOns, found " .. copies)
 end)
 
-H.test("every first-party AddOn carries it first in its .toc, with JimsForeverAddOnsDB saved", function()
+H.test("every first-party AddOn carries them first in its .toc, with JimsForeverAddOnsDB saved", function()
     for _, addon in ipairs(FirstPartyAddOns()) do
-        local carries = Read("addons/" .. addon.name .. "/" .. FILE) ~= nil
         local files = TocFiles(addon.toc)
         local saved = addon.toc:match("\n## SavedVariables:([^\n]*)") or ""
-        H.eq(carries, true, addon.name .. " has " .. FILE)
-        H.eq(files[1], FILE, addon.name .. ".toc's first file")
+        for index, file in ipairs(SHARED) do
+            H.eq(Read("addons/" .. addon.name .. "/" .. file) ~= nil, true, addon.name .. " has " .. file)
+            H.eq(files[index], file, addon.name .. ".toc's file " .. index)
+        end
         H.eq(saved:find("JimsForeverAddOnsDB", 1, true) ~= nil, true, addon.name .. " saves JimsForeverAddOnsDB")
     end
 end)

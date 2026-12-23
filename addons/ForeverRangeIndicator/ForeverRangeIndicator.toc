@@ -4,12 +4,13 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\Ability_Hunter_EagleEye
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.2.5
+## Version: 1.2.6
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## SavedVariables: ForeverRangeIndicatorSettings, JimsForeverAddOnsDB
 
 JimsForeverAddOns.lua
+JimsForeverSettings.lua
 Libs\LibStub\LibStub.lua
 Libs\LibRangeCheck-3.0\LibRangeCheck-3.0.lua
 

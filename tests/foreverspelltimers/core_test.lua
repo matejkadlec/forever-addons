@@ -8,7 +8,8 @@ local HAWK, HAWK_4 = 1293241, 1293527
 local COMMAND, FURY, COMMAND_HIT = 20375, 1311649, 20424
 
 local function Load()
-    return (H.LoadAddon("addons/ForeverSpellTimers", { "Spells.lua", "Core.lua", "SealTexts.lua", "Conditions.lua" }))
+    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Core.lua", "SealTexts.lua",
+        "Conditions.lua", "SettingsList.lua" }))
 end
 
 -- A state that tracks the spells of one class
@@ -44,6 +45,7 @@ end
 
 H.test("the registry: every entry complete, keys and spell IDs unique", function()
     local ns = Load()
+    ns.CleanSettings(nil)
     local keys, ids = {}, {}
     for _, entry in ipairs(ns.SPELLS) do
         local name = tostring(entry.key)
@@ -54,7 +56,7 @@ H.test("the registry: every entry complete, keys and spell IDs unique", function
         H.eq(entry.track == "aura" or entry.track == "cast", true, name .. ": track")
         H.eq(not (entry.matchName and entry.track == "aura"), true, name .. ": a buff is never matched by name")
         H.eq(entry.duration > 0 and entry.max >= 1, true, name .. ": duration and max")
-        H.eq(ns.IsValidColor(entry.color), true, name .. ": color")
+        H.same(ns.settings:Check("spells." .. name .. ".color", entry.color), entry.color, name .. ": color")
         H.eq(type(entry.enabled), "boolean", name .. ": enabled")
         H.eq(#entry.spellIDs > 0, true, name .. ": spell IDs")
         for _, id in ipairs(entry.spellIDs) do
@@ -78,7 +80,7 @@ end)
 H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved to Summon Hawk once", function()
     local ns = Load()
     -- the Unsealed Wrath helper's own settings have their tests in seal_texts_test.lua
-    local fresh = ns.CleanSettings(nil, ns.SPELLS)
+    local fresh = ns.CleanSettings(nil)
     H.same(fresh.wrathHelper, ns.DefaultSealHelper(), "the helper's settings")
     fresh.wrathHelper = nil
     H.same(fresh, { enabled = true, width = 200, height = 16, showIcon = true, unsealedWrath = true, x = 0, y = -120, spells = {
@@ -89,17 +91,17 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
 
     local old = { enabled = false, width = 260, height = 20, showIcon = false, x = 5, y = -200,
         color = { r = 1, g = 0.5, b = 0 } }
-    local db = ns.CleanSettings(old, ns.SPELLS)
+    local db = ns.CleanSettings(old)
     db.wrathHelper = nil
     H.same(db, { enabled = false, width = 260, height = 20, showIcon = false, unsealedWrath = true, x = 5, y = -200, spells = {
         summonHawk = { enabled = true, color = { r = 1, g = 0.5, b = 0 } },
         paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 } } } }, "ForeverHawkTimer's settings")
     db.spells.summonHawk.color = { r = 0, g = 0, b = 1 }
-    ns.CleanSettings(db, ns.SPELLS)
+    ns.CleanSettings(db)
     H.same(db.spells.summonHawk.color, { r = 0, g = 0, b = 1 }, "a color chosen since stays")
 
     db = ns.CleanSettings({ enabled = "yes", width = 9999, height = 0 / 0, x = math.huge, spells = {
-        summonHawk = { enabled = false, color = { r = 2, g = 0, b = 0 } }, paladinSeals = 7 } }, ns.SPELLS)
+        summonHawk = { enabled = false, color = { r = "2", g = 0, b = 0 } }, paladinSeals = 7 } })
     H.eq(db.enabled, true, "enabled")
     H.eq(db.width, 400, "width")
     H.eq(db.height, 16, "height")

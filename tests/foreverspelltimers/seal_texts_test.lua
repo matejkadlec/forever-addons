@@ -5,8 +5,13 @@ local H = require("harness")
 -- of the numbers and how often an effect plays.
 
 local function Load()
-    return (H.LoadAddon("addons/ForeverSpellTimers", { "Spells.lua", "Core.lua", "SealCycle.lua", "SealTexts.lua",
-        "Conditions.lua" }))
+    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Core.lua", "SealCycle.lua",
+        "SealTexts.lua", "Conditions.lua", "SettingsList.lua" }))
+end
+
+-- The helper's saved settings after the AddOn has loaded them
+local function CleanHelper(ns, saved)
+    return ns.CleanSettings({ wrathHelper = saved }).wrathHelper
 end
 
 H.test("the texts: a cast in and out of a fight, the stacks so far, the last swing a kind of its own", function()
@@ -65,29 +70,30 @@ end)
 
 H.test("a preset's color, a font and every choice is valid; anything else is not", function()
     local ns = Load()
+    ns.CleanSettings(nil)
     for _, list in ipairs({ { "effect", ns.TEXT_EFFECTS }, { "repeatMode", ns.TEXT_REPEATS }, { "speed", ns.TEXT_SPEEDS } }) do
         for _, choice in ipairs(list[2]) do
-            H.eq(ns.CleanTextOption(list[1], choice.value), choice.value, list[1] .. " " .. choice.name)
+            H.eq(ns.settings:Check("wrathHelper.cast." .. list[1], choice.value), choice.value, list[1] .. " " .. choice.name)
         end
-        H.eq(ns.CleanTextOption(list[1], "spin"), nil, list[1] .. ": an unknown choice")
+        H.eq(ns.settings:Check("wrathHelper.cast." .. list[1], "spin"), nil, list[1] .. ": an unknown choice")
     end
     for _, preset in ipairs(ns.TEXT_COLORS) do
-        H.same(ns.CleanTextOption("color", preset), { r = preset.r, g = preset.g, b = preset.b }, preset.name)
+        H.same(ns.settings:Check("wrathHelper.cast.color", preset), { r = preset.r, g = preset.g, b = preset.b }, preset.name)
     end
-    H.eq(ns.CleanTextOption("color", { r = 2, g = 0, b = 0 }), nil, "no color")
-    H.eq(ns.CleanTextOption("font", ""), nil, "no font")
-    H.eq(ns.CleanTextOption("shadow", true), nil, "no such setting")
+    H.eq(ns.settings:Check("wrathHelper.cast.color", { r = 1, g = 0 }), nil, "no color")
+    H.eq(ns.settings:Check("wrathHelper.cast.font", ""), nil, "no font")
 end)
 
 H.test("Custom repeats: 1 to 99, a typed 0 becomes 1; the font size has its limits too", function()
     local ns = Load()
+    ns.CleanSettings(nil)
     for _, case in ipairs({ { 0, 1 }, { 1, 1 }, { "7", 7 }, { 99, 99 }, { 100, 99 }, { 999, 99 }, { -5, 1 } }) do
-        H.eq(ns.CleanTextOption("repeatCount", case[1]), case[2], "repeat " .. case[1])
+        H.eq(ns.settings:Check("wrathHelper.cast.repeatCount", case[1]), case[2], "repeat " .. case[1])
     end
-    H.eq(ns.CleanTextOption("repeatCount", "many"), nil, "not a number")
-    H.eq(ns.CleanTextOption("repeatCount", 0 / 0), nil, "NaN")
-    H.eq(ns.CleanTextOption("size", 1), ns.TEXT_SIZE.min, "a tiny text")
-    H.eq(ns.CleanTextOption("size", 500), ns.TEXT_SIZE.max, "a huge text")
+    H.eq(ns.settings:Check("wrathHelper.cast.repeatCount", "many"), nil, "not a number")
+    H.eq(ns.settings:Check("wrathHelper.cast.repeatCount", 0 / 0), nil, "NaN")
+    H.eq(ns.settings:Check("wrathHelper.cast.size", 1), ns.TEXT_SIZE.min, "a tiny text")
+    H.eq(ns.settings:Check("wrathHelper.cast.size", 500), ns.TEXT_SIZE.max, "a huge text")
 end)
 
 H.test("how often and how fast an effect plays", function()
@@ -109,11 +115,11 @@ H.test("saved settings: those of 2.1 get the defaults, chosen ones stay, broken 
     local old = { enabled = true, width = 240, height = 18, showIcon = false, unsealedWrath = false, x = 3, y = 4,
         spells = { summonHawk = { enabled = false, color = { r = 0, g = 0, b = 1 } },
             paladinSeals = { enabled = false, color = { r = 1, g = 0, b = 0 } } } }
-    local db = ns.CleanSettings(old, ns.SPELLS)
+    local db = ns.CleanSettings(old)
     H.same(db.wrathHelper, ns.DefaultSealHelper(), "the new settings of an older install")
     db.wrathHelper = nil
     -- 2.2.0's table held that version's big, green, pulsing defaults
-    local tried = ns.CleanSettings({ sealHelper = { preCast = true, cast = { size = 39, effect = "pulse" } } }, ns.SPELLS)
+    local tried = ns.CleanSettings({ sealHelper = { preCast = true, cast = { size = 39, effect = "pulse" } } })
     H.eq(tried.sealHelper, nil, "2.2.0's looks are gone")
     H.same(tried.wrathHelper, ns.DefaultSealHelper(), "and do not come back as saved ones")
     H.same(db, { enabled = true, width = 240, height = 18, showIcon = false, unsealedWrath = false, x = 3, y = 4,
@@ -128,9 +134,9 @@ H.test("saved settings: those of 2.1 get the defaults, chosen ones stay, broken 
     copy.conditions.inCombat, copy.conditions.afterCombatSeconds, copy.showIcon, copy.wrongSeal = false, 45, false, 2
     copy.swing = { font = "Fonts\\MORPHEUS.TTF", size = 20, color = { r = 0.1, g = 0.2, b = 0.3 }, effect = "shake",
         repeatMode = "custom", repeatCount = 12, speed = "verySlow" }
-    H.same(ns.CleanSealHelper(mine), copy, "chosen settings stay")
+    H.same(CleanHelper(ns, mine), copy, "chosen settings stay")
 
-    local broken = ns.CleanSealHelper({ preCast = "yes", keepStacks = 0, conditions = 7, showIcon = 1, cast = 5,
+    local broken = CleanHelper(ns, { preCast = "yes", keepStacks = 0, conditions = 7, showIcon = 1, cast = 5,
         last = { font = 7, size = "big", color = { r = 1 }, effect = "spin", repeatCount = 0, speed = "fast" } })
     H.same(broken.conditions, ns.DefaultConditions(), "conditions")
     H.eq(broken.showIcon, true, "showIcon")
@@ -149,7 +155,7 @@ H.test("the old switches move into the conditions once: preCast on is Always, ke
         { false, false, false, false }, { nil, nil, false, true }
     }) do
         local name = tostring(case[1]) .. " " .. tostring(case[2])
-        local helper = ns.CleanSealHelper({ switchAt = 2, preCast = case[1], keepStacks = case[2], showIcon = false,
+        local helper = CleanHelper(ns, { switchAt = 2, preCast = case[1], keepStacks = case[2], showIcon = false,
             withBar = false, x = 5, y = 6, meter = false })
         local expected = ns.DefaultSealHelper()
         expected.switchAt, expected.showIcon, expected.withBar, expected.meter = 2, false, false, false
@@ -161,21 +167,21 @@ H.test("the old switches move into the conditions once: preCast on is Always, ke
         helper.conditions.always, helper.conditions.stacksLeft = not case[3], not case[4]
         helper.preCast, helper.keepStacks = case[3], case[4]
         expected.conditions.always, expected.conditions.stacksLeft = not case[3], not case[4]
-        H.same(ns.CleanSealHelper(helper), expected, name .. ": not moved again")
+        H.same(CleanHelper(ns, helper), expected, name .. ": not moved again")
         helper.conditionsMove, helper.preCast, expected.conditionsMove = 9, case[3], 9
-        H.same(ns.CleanSealHelper(helper), expected, name .. ": the mark of a newer version stays")
+        H.same(CleanHelper(ns, helper), expected, name .. ": the mark of a newer version stays")
     end
 end)
 
 H.test("With the wrong seal up: its choices follow Switch seals at, a saved number that it reached stacks again (FRV-878)", function()
     local ns = Load()
     for value = 1, 3 do
-        H.eq(ns.CleanSealHelper({ wrongSeal = value }).wrongSeal, value, "chosen: " .. value)
+        H.eq(CleanHelper(ns, { wrongSeal = value }).wrongSeal, value, "chosen: " .. value)
     end
     for _, value in ipairs({ 0, 4, 1.5, "2", true }) do
-        H.eq(ns.CleanSealHelper({ wrongSeal = value }).wrongSeal, 1, "broken: " .. tostring(value))
+        H.eq(CleanHelper(ns, { wrongSeal = value }).wrongSeal, 1, "broken: " .. tostring(value))
     end
-    H.eq(ns.CleanSealHelper({ switchAt = 2 }).wrongSeal, 1, "2.8's settings")
+    H.eq(CleanHelper(ns, { switchAt = 2 }).wrongSeal, 1, "2.8's settings")
     local function Values(switchAt)
         local list = {}
         for i, choice in ipairs(ns.WrongSealChoices(switchAt)) do list[i] = choice.value end
@@ -197,20 +203,20 @@ end)
 H.test("Switch seals at: 1, 2 or 3 stay, saved settings without it or with anything else get 3 (FRV-856)", function()
     local ns = Load()
     for value = 1, 3 do
-        H.eq(ns.CleanSealHelper({ switchAt = value }).switchAt, value, "chosen: " .. value)
+        H.eq(CleanHelper(ns, { switchAt = value }).switchAt, value, "chosen: " .. value)
     end
     for _, value in ipairs({ 0, 4, 1.5, "2", true }) do
-        H.eq(ns.CleanSealHelper({ switchAt = value }).switchAt, 3, "broken: " .. tostring(value))
+        H.eq(CleanHelper(ns, { switchAt = value }).switchAt, 3, "broken: " .. tostring(value))
     end
-    H.eq(ns.CleanSealHelper({ preCast = true }).switchAt, 3, "2.7's settings")
+    H.eq(CleanHelper(ns, { preCast = true }).switchAt, 3, "2.7's settings")
 end)
 
 H.test("the place of its own: none by default, whole and in range, never half of one (FRV-845)", function()
     local ns = Load()
-    local helper = ns.CleanSealHelper(nil)
+    local helper = CleanHelper(ns, nil)
     H.eq(helper.withBar and helper.x == nil and helper.y == nil, true, "it moves with the bar")
     for _, case in ipairs({ { 10.4, -20, 10, -20 }, { 10, nil, nil, nil }, { "far", 5, nil, nil }, { 9999, 5, nil, nil } }) do
-        helper = ns.CleanSealHelper({ withBar = false, x = case[1], y = case[2] })
+        helper = CleanHelper(ns, { withBar = false, x = case[1], y = case[2] })
         H.eq(helper.withBar, false, "apart")
         H.eq(helper.x, case[3], "x of " .. tostring(case[1]))
         H.eq(helper.y, case[4], "y of " .. tostring(case[1]))
