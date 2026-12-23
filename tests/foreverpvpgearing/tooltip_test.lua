@@ -213,3 +213,34 @@ H.test("the item's place in the plan stands below the block, for items of the pl
     env.SlashCmdList["FPG"]("off")
     H.same(env.Build(env.GameTooltip, HANDS), { "Sold by FA" }, "the AddOn off")
 end)
+
+H.test("the plan's line on a seal that lies in the bank follows \"Count the bank\"", function()
+    -- the blue gauntlets are in the bags, the seal that makes them epic is in the bank
+    local me = { pin = HANDS_EPIC, bank = { [HANDS_SEAL] = 1 } }
+    local ns, env = P.Load(nil, { characters = { ["6842-Elfiehu Ntress"] = me } }, function(client)
+        Client()(client)
+        client.C_Container = {
+            GetContainerNumSlots = function(bag) return bag == 0 and 16 or 0 end,
+            GetContainerItemID = function(bag, slot) return bag == 0 and slot == 1 and HANDS or nil end,
+            GetContainerItemInfo = function() return { stackCount = 1 } end
+        }
+        client.C_Item = {
+            GetItemInfo = function(id) return "Item " .. id, "|Hitem:" .. id .. "::::|h[Item]|h", 3 end,
+            GetItemStats = function() return { ITEM_MOD_AGILITY_SHORT = 5 } end
+        }
+    end)
+    env.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+    env.Advance(12)
+    -- the plan's line on this item's tooltip, nil without one
+    local function PlanLine(id)
+        local lines = env.Build(env.GameTooltip, id)
+        return (lines[#lines] or ""):match("^PvP Gearing: .*")
+    end
+    H.eq(PlanLine(HANDS_EPIC), "PvP Gearing: your aim, use the seal you have", "counted: the seal is there")
+    H.eq(PlanLine(HANDS_SEAL), nil, "counted: no line on the seal")
+    ns.SetOption("countBank", false)
+    env.Advance(12)
+    local line = "PvP Gearing: your aim, 2,250 Honor to go, needs Rank 10"
+    H.eq(PlanLine(HANDS_EPIC), line, "not counted: the seal is still to buy")
+    H.eq(PlanLine(HANDS_SEAL), line, "not counted: the seal's line")
+end)

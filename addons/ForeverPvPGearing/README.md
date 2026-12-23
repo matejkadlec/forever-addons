@@ -18,7 +18,7 @@ One line says it for your aim, in the window and with `/fpg plan`:
 | --- | --- |
 | Marks | "Premier Chainmail Pauldrons: 3,350 Honor and 6 Arathi Basin marks to go, about 4 Arathi Basin games (about 1 h 10 min at your rates)" |
 | Only Honor | "Insignia of the Alliance: 2,100 Honor to go: Warsong Gulch pays you best (about 1,530 an hour), about 1 h 20 min" |
-| A rank | "Premier Marshal's Bullseye needs Rank 9. You are Rank 7 with 1,240 Rank Points to go; this week's cap allows Rank 8: about 2 weeks" |
+| A rank | "Premier Marshal's Bullseye needs Rank 9. You are Rank 7 with 2,850 Rank Points to go; this week's cap allows Rank 8: about 2 weeks" |
 | Nothing | That you can buy it now, from whom and where they stand |
 
 `Show the way` in the window, or `/fpg way`, leads you to the vendor. At the vendor your next reward is highlighted.

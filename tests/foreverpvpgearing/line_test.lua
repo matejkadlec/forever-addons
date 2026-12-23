@@ -168,6 +168,21 @@ H.test("an item's place in the plan on its tooltip", function()
     H.eq(ns.PlanTipLine(FEET, { steps = { Step({ FEET }, 1) } }, char), nil, "the blue piece of an epic one owned")
 end)
 
+H.test("the bank on an item's tooltip: a seal there is held only while the bank counts, a reward there always owned", function()
+    local ns = Load()
+    local char = { rank = { level = 7 }, bags = {}, worn = {}, bank = { [FEET_SEAL] = 1, [SHOULDER] = 1 } }
+    local plan = { steps = { Step({ FEET_EPIC }, 1500, nil, { rank = 9 }), Step({ SHOULDER }, 3350) } }
+    local counted, notCounted = P.Settings(ns), P.Settings(ns, { countBank = false })
+    H.eq(ns.PlanTipLine(FEET_SEAL, plan, char, notCounted),
+        "PvP Gearing: step 1 of your plan, 1,500 Honor to go, needs Rank 9", "the seal, the bank not counted")
+    H.eq(ns.PlanTipLine(FEET_SEAL, plan, char, counted), nil, "the seal, the bank counted")
+    H.eq(ns.PlanTipLine(FEET_SEAL, plan, char), nil, "counted by default")
+    H.eq(ns.PlanTipLine(SHOULDER, plan, char, notCounted), nil, "the reward, the bank not counted")
+    H.eq(ns.PlanTipLine(SHOULDER, plan, char, counted), nil, "the reward, the bank counted")
+    char.bags, char.bank = char.bank, {}
+    H.eq(ns.PlanTipLine(FEET_SEAL, plan, char, notCounted), nil, "a seal in the bags")
+end)
+
 H.test("it can be bought: the vendor and its place", function()
     local ns = Load()
     H.eq(ns.StepLine(Step({ SHOULDER }, 0, nil, { now = true }), Context()), "Premier Chainmail Pauldrons: you can buy it "

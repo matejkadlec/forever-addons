@@ -358,9 +358,11 @@ end
 
 -- An item's place in the plan, the line of its tooltip: "PvP Gearing: step 3 of your plan, 3,350 Honor and 6 Arathi Basin
 -- marks to go", or "your aim". A later step's numbers are what is to go once the steps before it are bought. nil for an
--- item that is held or not in the plan; a seal stands for the epic piece it makes
-function ns.PlanTipLine(id, plan, char)
-    local L, held = ns.L, ns.HeldItems(char)
+-- item that is held or not in the plan; a seal stands for the epic piece it makes. A reward in the bank is owned either
+-- way, a seal there only while the setting countBank is on, as in the plan; settings: nil for the defaults
+function ns.PlanTipLine(id, plan, char, settings)
+    settings = settings or ns.DEFAULTS
+    local L, held = ns.L, ns.HeldItems(char, not settings.countBank)
     if (held[id] or 0) > 0 or ns.OwnedRewards(char)[id] then
         return nil
     end
