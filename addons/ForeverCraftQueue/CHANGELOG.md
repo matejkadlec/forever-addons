@@ -1,5 +1,11 @@
 # Changelog: Forever Craft Queue
 
+## 1.7.9
+
+- Fixed: when you close the profession window while the queue waits for "Continue", the mouse wheel is yours again at once. A wheel step no longer opens the window again
+- Fixed: when you lower a row's count, remove the row or clear the queue while the game crafts that row, the queue now tells you that the game finishes its batch, how many crafts that is and how to stop it. Before, it said "done" while the game kept crafting
+- Fixed: the "Craft queue done" line counts every craft of such a batch
+
 ## 1.7.8
 
 - Fixed: a row that says "craft materials first" now has everything it needs once you click it. When a row above would take what you could craft, the row stays red, and its tooltip offers what you can make
