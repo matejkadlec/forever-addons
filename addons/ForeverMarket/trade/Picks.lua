@@ -2136,13 +2136,13 @@ end
 -- AH's cut you have what it cost (the average of your units that cost gold; looted ones cost nothing), or what a
 -- vendor pays when that is more; no deposit (Picks' own Expected keeps the deposits). A pick that lists units you hold
 -- under it says why, whenever some of them cost gold. The tooltip's own number (FM.CostInfo, all your units, cached
--- per pass in P.least); without it (no trade/Cost.lua, or a pick of another character's recipe, char, FRV-892) the held
--- units' own, when all of them cost gold
+-- per pass in P.least); without it (no trade/Cost.lua, or a pick of another character's recipe, char, that can list units
+-- of another character, FRV-892) the held units' own, when all of them cost gold
 local function SellAtLeastNote(list, key, n, heldUnit, known, listAt, char)
     if n <= 0 or known <= 0 or not listAt then return end
     local info = P.least[key]
-    char = P.holder or char
-    if char then
+    local theirs = P.holder or char and OwnedOf(key)[8] > 0
+    if theirs then
         info = false
     elseif info == nil then
         info = FM.CostInfo and FM.CostInfo(key) or false
@@ -2159,7 +2159,7 @@ local function SellAtLeastNote(list, key, n, heldUnit, known, listAt, char)
         or string_format("what the %s of them that cost gold cost you", Count(gold))
     local earn = listAt * (1 - AH_CUT) - heldUnit
     list[#list + 1] = { "n", string_format("List at %s is under %s, the Sell at least of your %s%s "
-        .. "(%s, after the cut): %s", M(listAt), M(math_ceil(least - 0.001)), Count(count), char and "" or " on the item tooltip", what,
+        .. "(%s, after the cut): %s", M(listAt), M(math_ceil(least - 0.001)), Count(count), theirs and "" or " on the item tooltip", what,
         earn >= 0 and string_format("each one that sells still earns %s, Expected counts the deposits of those that do not.", M(earn))
             or string_format("each one sells at a loss of %s; the pick is chosen for its new units, Expected counts that loss.", M(-earn))),
         ORANGE }

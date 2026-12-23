@@ -2782,13 +2782,16 @@ H.test("picks: without Stock of all characters a pick uses only the stock of the
     H.eq(MaterialLine(FM, pick, "990"), "from Bankalt 20, buy 100 up to " .. Coins(100), "the tooltip")
 end)
 
+-- FILES with what the units you hold cost (trade/Pool.lua)
+local WITH_POOLS = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Vendor.lua", "trade/Places.lua",
+    "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Crafts.lua",
+    "trade/Cost.lua", "trade/Pool.lua", "ui/RowTips.lua" }
+
 -- FRV-892: units another character holds cost what that character's own pool says (R.pool), not the logged-in one's.
 -- Bankalt's recipe of item 160 and 5 of it in its bags; pools: what the 5 of each character cost (nil: none of it); all:
 -- "Stock of all characters" checked; own: your recipe
 local function HeldByBankalt(pools, stockOnly, all, own)
-    local FM, env, r = Setup({ ["160"] = 27 }, nil, nil, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
-        "scan/Vendor.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
-        "trade/Picks.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Pool.lua", "ui/RowTips.lua" })
+    local FM, env, r = Setup({ ["160"] = 27 }, nil, nil, WITH_POOLS)
     local t = env.clock - 86400
     r.pool = {}
     for _, who in ipairs({ "Tester", "Bankalt" }) do
@@ -2820,6 +2823,33 @@ H.test("picks: another character's Stock pick is held to your minimum profit at 
     H.eq(pick, nil, "no pick: " .. tostring(out.pickWhy["160"]))
     pick = HeldByBankalt({ Tester = 45000, Bankalt = 2500 }, true)
     H.same({ pick and pick.kind, pick and pick.char, pick and pick.listUnits }, { "stock", "Bankalt", 5 }, "at 5s each: its 5 are listed")
+end)
+
+H.test("picks: your own units of another character's recipe keep the note of the item tooltip's Sell at least (FRV-892)", function()
+    -- you hold 5: 2 cost 98s each, 3 were looted; all: Bankalt holds bankalt more of it and everyone's stock counts
+    local function Note(all, bankalt)
+        local FM, env, r = Setup({ ["160"] = 27 }, nil, nil, WITH_POOLS)
+        local t = env.clock - 86400
+        r.pool = { Tester = { t = t, items = { ["160"] = string.format("5|19600|c:%d:2:19600;l:%d:3:0", t, t) } },
+            Bankalt = { t = t, items = {} } }
+        Own(FM, { ["160"] = { 5, 5, 5, 5 } })
+        OnChars(FM, { ["160"] = bankalt and { { "Bankalt", bankalt } } or nil }, not all)
+        FM.FilterSet("picks").noCraft = true
+        local row = Craft("160", 400)
+        row.craft.other, row.craft.char, row.craft.charName = true, "Bankalt", "Bankalt"
+        local pick = Compute(FM, env, { crafts = { row } })["160"]
+        for _, line in ipairs(pick and pick.reasons or {}) do
+            local text = type(line[2]) == "string" and Uncolored(line[2]) or ""
+            if text:find("Sell at least of your", 1, true) then return text:match("the Sell at least of your .-%)"), pick end
+        end
+        return nil, pick
+    end
+    local want = "the Sell at least of your 5 on the item tooltip (what the 2 of them that cost gold cost you, after the cut)"
+    local note, pick = Note(false)
+    H.same({ pick and pick.kind, pick and pick.char, pick and pick.held }, { "stock", nil, 5 }, "a Stock pick of your 5")
+    H.eq(note, want, "as for an item of your own recipe")
+    H.eq((Note(true)), want, "also with Stock of all characters while only you hold it")
+    H.eq((Note(true, 5)), nil, "none once Bankalt's units are among them: the item tooltip is about yours")
 end)
 
 H.test("picks: with Stock of all characters the units of another character's pick count by whose they are (FRV-892)", function()
