@@ -1179,8 +1179,8 @@ FM.AUTO_TRIGGERS = {
         tip = "You learned a recipe or a specialization, your skill, a reputation or a Legacy perk changed, or you removed a character from the data. A layer change can count as one when the game reads your recipes again." },
     { id = "character", key = "tableAutoCharacter", label = "Level, gear and farming", why = { "level", "gear", "farm" }, tabs = true, noPlan = true,
         tip = "Farm and Upgrades alone, while you look at them; the Picks plan stays.\n- Upgrades: your level went up, you put on other gear, or gear came into your bags or bank or left them\n- Farm: your level went up, you gathered a herb or a vein, finished a dungeon run, or killed something (at most every 10 minutes)\nUnticked: Refresh on that tab." },
-    { id = "late", key = "tableAutoLate", label = "Item data loaded late", why = { "late" }, settles = true, tabs = true, noPlan = true,
-        tip = "The game knew an item's data (its vendor price, level or rarity) only after the numbers were made, mostly in the first minutes after a login: the tabs are computed once more with it. The Picks plan stays." },
+    { id = "late", key = "tableAutoLate", label = "Data loaded late", why = { "late", "questie" }, settles = true, tabs = true, noPlan = true,
+        tip = "Data the numbers need was there only after they were made, mostly in the first minutes after a login: they are computed once more with it. The Picks plan stays.\n- Every tab: an item's data from the game (its vendor price, level or rarity)\n- Farm: Questie's mobs and drops" },
 }
 
 -- Whether a cause (FM.AUTO_TRIGGERS) makes a new plan now: Auto-refresh is on and its trigger ticked
@@ -1200,7 +1200,7 @@ function FM.DataCause()
     return type(r) == "table" and type(r.last) == "table" and r.last.source == "api" and "feed" or "scan"
 end
 
--- Whether item data the client loaded late may compute Farm or Upgrades once more. With Auto-refresh off it does: it ends
+-- Whether data loaded late (an item's, Questie's) may compute Farm or Upgrades once more. With Auto-refresh off it does: it ends
 -- what you asked for by opening the tab or by Refresh
 function FM.LateDataOn()
     return not FM.AutoRefresh() or FM.AutoTrigger("late")

@@ -206,7 +206,7 @@ local function CreateTable()
     f.autoRefresh:SetFrameLevel(gear:GetFrameLevel())
     f.autoRefresh.label:SetPoint("RIGHT", help, "LEFT", -24, 0)
     f.autoRefresh:SetScript("OnClick", function(self) -- guide: table.autoRefresh
-        Settings().tablePicksLock = not self:GetChecked() -- starts nothing itself: what changed before waits for Refresh
+        Settings().tablePicksLock = not self:GetChecked() -- starts no pass itself: what changed before waits for Refresh
         FM.RefreshTable()
         if FM.RefreshSettingsPanel then FM.RefreshSettingsPanel() end -- its triggers on an open settings page
     end)

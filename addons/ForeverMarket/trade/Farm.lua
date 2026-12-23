@@ -1851,12 +1851,13 @@ local function FarmDataMoved(ticked)
     return nil
 end
 
--- The Farm tab is shown: computed when it has no rows yet or they were made too early after a login (Questie still read its
--- data, the client had not loaded an item that counts: FRV-757, FM.LateDataOn), and when the data changed whose trigger is
--- ticked (FRV-673, FRV-950)
+-- The Farm tab is shown: computed when it has no rows yet, when they were made too early after a login (Questie still read
+-- its data, the client had not loaded an item that counts: FRV-757) unless the trigger of data loaded late is not ticked
+-- (FM.LateDataOn), and when the data changed whose trigger is ticked (FRV-673, FRV-950)
 function FM.EnsureFarm()
     if state.busy then return end
-    local why = not state.rows and "tab" or state.late and FM.LateDataOn() and "late" or state.early and QuestieReady() and "questie"
+    local why = not state.rows and "tab"
+        or FM.LateDataOn() and (state.late and "late" or state.early and QuestieReady() and "questie")
         or select(2, FarmDataMoved(true))
     if why then FM.ComputeFarm(nil, why) end
 end
@@ -1873,7 +1874,9 @@ function FM.FarmWaits()
         return "filters changed"
     end
     if state.players ~= FM.FarmPlayersOn() then return "settings changed" end
-    return (FarmDataMoved(false)) or state.late and not FM.LateDataOn() and "item data that came late" or nil
+    local moved = FarmDataMoved(false)
+    if moved or FM.LateDataOn() then return moved end
+    return state.late and "item data that came late" or state.early and QuestieReady() and "Questie has read its data" or nil
 end
 
 -- A dungeon's entrance as Questie knows it (FRV-303): the zone's area ID and x, y in percent; nil without one

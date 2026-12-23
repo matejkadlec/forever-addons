@@ -3072,7 +3072,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       | **Bags and bank** (holds the plan) | `tableAutoStock` | units of an item the numbers read came or left, or your gold changed alone (1.211, FRV-769: a vendor sale, a repair, a quest reward, loot, a trade; not at the AH or the mailbox, those have their own). The gold a purchase, a bid, a post or a cancel takes is none of it, also when it leaves you after the AH window closed (1.226, FRV-950, `WaitForGold` in scan/Ledger.lua: each such request explains one fall of your gold within 30 s) |
       | **Recipes, skills and characters** | `tableAutoRecipes` | a recipe, skill, reputation, specialization or Legacy perk, or a character forgotten; a layer change can make the game send your recipes again, which counts when they changed |
       | **Level, gear and farming** (1.226, FRV-950) | `tableAutoCharacter` | Farm and Upgrades alone, no plan, while you look at them: Upgrades after a level-up, another piece of gear worn or gear that came or left; Farm after a level-up, a gather, a dungeon run, and your kills once its rows are 10 minutes old |
-      | **Item data loaded late** (1.226, FRV-950) | `tableAutoLate` | the client loaded an item's data after the numbers were made (mostly in the first minutes of a session): the rows once more, no plan; Farm's second pass (FRV-757) and Upgrades' items given up without an answer. With Auto-refresh off the last two still come: they end what you asked for |
+      | **Data loaded late** (1.226, FRV-950) | `tableAutoLate` | the client loaded an item's data after the numbers were made (mostly in the first minutes of a session): the rows once more, no plan; Farm's second pass for it (FRV-757) or once Questie has read its mobs and drops (FRV-701), and Upgrades' items given up without an answer. With Auto-refresh off Farm's and Upgrades' still come: they end what you asked for |
     * **Closing the Auction House or the mailbox computes nothing** (FRV-950). What computes just after a visit is a change
       made in it: a purchase, a craft, a post, mail and your bags wait 10 s for the next change, at most two minutes, and a
       change of any kind starts those seconds again, also one whose trigger is not ticked. So the pass of a purchase or a
@@ -3154,9 +3154,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       "the picks need more than the budget"; of Upgrades "filters changed", "your gear changed", "your level changed",
       "Pawn's scales changed"; without the trigger also "newer AH data", "your recipes changed" (Picks, Craft, Learn:
       they would show nothing of a recipe you learned else), "your specialization changed", "a character is gone"; "no
-      plan yet"; on Farm "settings changed" (Use Forever Drop Tables Data, 1.195), without their trigger "your level changed", "new gathers logged", "new kills logged" and "item data that came late"; of Picks also
+      plan yet"; on Farm "settings changed" (Use Forever Drop Tables Data, 1.195), without their trigger "your level changed", "new gathers logged", "new kills logged", "item data that came late" (on Upgrades too) and
+      "Questie has read its data"; of Picks also
       what waits since its trigger was unticked ("a craft of yours", FRV-921). Farm and Upgrades compare their numbers with
-      what is there now, so what changed for them while a trigger was unticked is computed once it is ticked (`FM.UpgradesCatchUp`)
+      what is there now, so what changed for them while a trigger was unticked is computed once it is ticked (`FM.UpgradesCatchUp`);
+      an item of Upgrades whose data came meanwhile waits for Refresh
     * A plan without any pick is kept like any other (until 1.174 it counted as none, FRV-418)
     * **What you do to one pick changes its row alone** (1.172, FRV-646, with Auto-refresh off; since 1.175 always;
       `FM.RemakePick`, `FM.PlaceFrozen`): a lower amount frees gold for nobody, a higher one is judged with the gold,
@@ -3828,7 +3830,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   nodes and ore veins, one row each, and says so above the list or in the empty one (`FM.FARM_NO_MAP`). With Questie and
   no area for the level range: "No area for these levels. Widen Mob level or switch on Elites in Filters.". In the seconds
   after a login, before Questie has read its mobs and its drop table, the pass is not the last word (`state.early`): an
-  empty tab says so, and the open tab computes again within 15 seconds of Questie being ready. The client, too, tells a
+  empty tab says so, and the open tab computes again within 15 seconds of Questie being ready (with Auto-refresh on by the trigger
+  "Data loaded late"; unticked it waits for Refresh, FRV-950). The client, too, tells a
   vendor's price only for an item it has loaded, which after a login most of Questie's 1,200 rated items and of your farm
   log's are not (1.210.5, FRV-757): the rows do not wait for them. Once they show, the pass asks for what it counted
   without its data, and when an answer brings a vendor's price over what the item counted at (`state.late`), the open tab
@@ -4816,7 +4819,7 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   * Nothing runs twice: a pass a feed import or a deep scan started is the first one; the marketplace opened while it
     runs shows its loader and gets its rows, at the loader's budget from then on. The Items tab's own pass comes after it.
   * An item's data the client loads late, asked for by the pass itself (`FM.DataMoved(why, late)`), is read in the
-    background too while the marketplace is closed, at most three times a session, with "Item data loaded late" ticked. A real change of the data since waits
+    background too while the marketplace is closed, at most three times a session, with "Data loaded late" ticked. A real change of the data since waits
     for the opening, as ever: the rows before show under the loader meanwhile.
   * Without the trigger nothing runs at login: the marketplace's first opening makes the rows and shows the saved plan;
     nor with the marketplace off or without a snapshot.

@@ -99,7 +99,8 @@ local U = {
 local run
 local cause = nil    -- what started it, or the last one (FM.UpgradesCause)
 local progress = { done = 0, total = 0 } -- of the last run: the rows that could matter to its filter, done and all
-local nodata = {}    -- items given up without an answer (see LOAD_ASKS), until Refresh or their answer
+local nodata = {}    -- items given up without an answer (see LOAD_ASKS), until Refresh or their answer; "came" = the answer
+                     -- came while its trigger was not ticked and waits for Refresh (FRV-950)
 local answeredAt = 0 -- when the client last answered for any item
 
 local function Bump()
@@ -724,6 +725,13 @@ local function Resolved(row, filter)
     return state == "done" or state == "out"
 end
 
+-- An item's data came after the row was given up, and this filter could show it: it waits for Refresh
+local function CameLate(row, filter)
+    if nodata[row.itemID] ~= "came" or row.link or row.dropped or row.owned and Unneeded(row, filter) then return false end
+    local minLevel, quality = FM.GearInfo(row.itemID)
+    return not minLevel or Wanted(row, filter, minLevel, quality)
+end
+
 ---------------------------------------------------------------- the scoring run
 
 -- The run goes on after delay seconds; only the last timer counts
@@ -868,10 +876,11 @@ local function Answered(itemID, success)
         if run then
             nodata[itemID] = nil
             Replan()
-        elseif FM.LateDataOn() then
-            nodata[itemID] = nil
+        else
+            local on = FM.LateDataOn()
+            nodata[itemID] = not on and "came" or nil
             if U.list then
-                U.why = U.why or "late"
+                if on then U.why = U.why or "late" end
                 FM.UpgradesLateData()
             end
         end
@@ -1078,6 +1087,9 @@ function FM.UpgradeWaits(filter)
     local applied = U.applied and U.applied.filter
     for _, row in ipairs(U.list) do
         if not Resolved(row, filter) and not (run and not Resolved(row, applied)) then return "filters changed" end
+    end
+    for _, row in ipairs(U.list) do
+        if CameLate(row, filter) then return "item data that came late" end
     end
     return nil
 end

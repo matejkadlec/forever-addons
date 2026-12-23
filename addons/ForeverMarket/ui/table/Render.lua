@@ -159,6 +159,9 @@ local function NoAreasText()
     for _, row in ipairs(f.rows) do
         if row.area then return nil end
     end
+    if f.early and not FM.LateDataOn() then -- its trigger is not ticked (FM.EnsureFarm)
+        return "Questie was still reading its data when this list was made. Refresh shows the areas."
+    end
     if f.early then return "Questie is still reading its data after your login. The areas show here in a moment." end
     return "No area for these levels. Widen Mob level" .. (f.elites and "" or " or switch on Elites") .. " in Filters."
 end

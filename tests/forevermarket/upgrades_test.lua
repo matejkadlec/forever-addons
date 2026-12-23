@@ -665,6 +665,7 @@ H.test("upgrades: a late answer waits for Refresh with Auto-refresh on and its t
         H.eq(FM.UpgradesBusy(), false, what .. ": (given up)")
         env.Answer(15638)
         H.eq(FM.EnsureUpgrades({}), ticked, what .. ": whether it is scored now")
+        H.eq(FM.UpgradeWaits({}), not ticked and "item data that came late" or nil, what .. ": what Refresh glows for")
         if ticked then
             H.eq(FM.UpgradesCause(), "late", what .. ": the run's cause")
         else
@@ -673,6 +674,7 @@ H.test("upgrades: a late answer waits for Refresh with Auto-refresh on and its t
             H.eq(FM.UpgradesCause(), "refresh", what .. ": the run's cause")
         end
         H.eq(Ids(Score(FM, env, {})), "15638:", what .. ": its row")
+        H.eq(FM.UpgradeWaits({}), nil, what .. ": nothing waits any more")
     end
 end)
 

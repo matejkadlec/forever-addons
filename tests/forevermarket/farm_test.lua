@@ -2423,6 +2423,30 @@ H.test("farm pass: late items give a second pass with Auto-refresh off or their 
     end
 end)
 
+H.test("farm pass: Questie ready after the pass gives a second one with Auto-refresh off or the trigger of late data ticked, else it waits (FRV-950)", function()
+    local list = {}
+    for i = 1, 10 do list[i] = { 10 + i / 10, 50 } end
+    for _, case in ipairs({ { "off", false, false, true }, { "on, ticked", true, true, true }, { "on, not ticked", true, false, false } }) do
+        local npcs = {}
+        local _, FM = Pass(npcs, { [12808] = { [230001] = 40 } }, { sizes = { [616] = { 1234, 2000, 2000 } } })
+        local env = getfenv(FM.EnsureFarm)
+        H.AutoRefresh(FM, case[2])
+        FM.GetSettings().tableAutoLate = case[3]
+        local causes, Look = Causes(FM, env)
+        Look()
+        H.same({ causes, FM.FarmWaits() }, { {} }, case[1] .. ": Questie still reads")
+        npcs[230001] = Npc("Fel Beast", nil, { [616] = list })
+        H.eq(FM.FarmWaits(), not case[4] and "Questie has read its data" or nil, case[1] .. ": what waits once it is ready")
+        Look()
+        H.same(causes, case[4] and { "questie" } or {}, case[1] .. ": what it computes for")
+        if not case[4] then
+            FM.ComputeFarm()
+            env.FlushTimers()
+        end
+        H.same({ #FM.farm.rows, FM.farm.early, FM.FarmWaits() }, { 1, false }, case[1] .. ": then with its area")
+    end
+end)
+
 H.test("farm pass: an item the pass waits for itself is late too for the mobs valued before that wait (FRV-757)", function()
     -- first and last rows of a pass and of the ones the open tab adds, against a pass with all loaded
     local function Check(pass, name, what)

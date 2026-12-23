@@ -193,7 +193,7 @@ H.test("triggers: the sources start a pass through FM.RequestPass alone, with a 
     for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
         for _, cause in ipairs(trigger.why) do causes[cause] = causes[cause] or "its trigger" end
     end
-    local known = { refresh = true, open = true, tab = true, questie = true }
+    local known = { refresh = true, open = true, tab = true }
     for _, cause in ipairs(TABS) do causes[cause] = causes[cause] or "Farm or Upgrades" end
     for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
         for _, cause in ipairs(trigger.why) do
@@ -750,7 +750,7 @@ H.test("triggers: the tooltips name the ticked triggers, those of a plan and tho
     local FM = M.Load()
     Tick(FM, { "scan", "buy", "character", "late" })
     H.eq(FM.AutoTriggersText(), "Deep scan, Purchases", "what makes a plan")
-    H.eq(FM.AutoTriggersText(true), "Deep scan, Level, gear and farming, Item data loaded late", "what computes Farm and Upgrades")
+    H.eq(FM.AutoTriggersText(true), "Deep scan, Level, gear and farming, Data loaded late", "what computes Farm and Upgrades")
     Tick(FM, { "buy" })
     H.eq(FM.AutoTriggersText(true), "nothing", "none of theirs")
     Tick(FM, { "late", "character" })
