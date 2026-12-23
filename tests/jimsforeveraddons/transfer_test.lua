@@ -130,13 +130,13 @@ end)
 H.test("transfer: a value the AddOn does not take: out of range, of the wrong kind, no choice, unknown", function()
     local settings, JFA, _, encode = Login()
     local text = "!JFA1!ForeverTest!" .. encode({ format = 1, from = "A|cFF000000B", addons = { ForeverTest = { version = "0.1", settings = {
-        width = 9999, enabled = 1, ["text.mode"] = "zzz", ["text.color"] = { r = 2, g = 0, b = 0.5 }, glow = true, [7] = 1 } } } })
+        width = 9999, enabled = 1, ["text.mode"] = "zzz", ["text.color"] = { r = 2, g = 0, b = 0.5 }, font = "|cFFFF0000x|r", glow = true, [7] = 1 } } } })
     local preview = JFA:PreviewImport(text, settings, ALL)
-    H.same({ preview.changed, preview.same, preview.skipped }, { 2, 0, 4 }, "the counts")
+    H.same({ preview.changed, preview.same, preview.skipped }, { 2, 0, 5 }, "the counts")
     H.eq(preview.data.from, "A||cFF000000B", "no markup of a stranger")
     local lines = table.concat(preview.lines, "\n")
     for _, part in ipairs({ "Width: 200 px  ->  400 px|cFFFF8000  (brought into its range)|r", "Skipped: Enable (not valid here)",
-        "Skipped: Text: Mode (not valid here)", "Skipped: glow (not a setting of this version)" }) do
+        "Skipped: Text: Mode (not valid here)", "Skipped: Font (not valid here)", "Skipped: glow (not a setting of this version)" }) do
         H.eq(lines:find(part, 1, true) ~= nil, true, part)
     end
     JFA:ApplyImport(preview)

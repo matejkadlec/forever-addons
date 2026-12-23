@@ -189,6 +189,12 @@ local CHECKS = {
     end
 }
 
+-- A text from outside is no value with markup or a line break in it, nor a very long one
+local MAX_STRING = 255
+local function IsPlainText(value)
+    return #value <= MAX_STRING and not value:find("[|\r\n]")
+end
+
 -- Whether two valid values of a setting are the same; a color as the color picker rounds it
 local function IsSame(entry, a, b)
     if entry.kind ~= "color" or type(a) ~= "table" or type(b) ~= "table" then
@@ -1170,7 +1176,7 @@ function Settings:Compare(values, key)
         if value ~= nil then
             local kind = KIND_TYPES[entry.kind]
             local new = nil
-            if not kind or type(value) == kind then
+            if (not kind or type(value) == kind) and (type(value) ~= "string" or IsPlainText(value)) then
                 new = CHECKS[entry.kind](entry, value)
             end
             local old = Read(set, entry)

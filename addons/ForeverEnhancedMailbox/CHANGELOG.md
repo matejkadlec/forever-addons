@@ -1,6 +1,6 @@
 # Changelog: Forever Enhanced Mailbox
 
-## 1.5.10
+## 1.5.11
 
 - Internal: preparation for moving settings between characters, nothing changes in the game
 
