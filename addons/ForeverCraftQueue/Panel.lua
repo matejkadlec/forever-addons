@@ -70,8 +70,7 @@ end
 -- One material in the row's tooltip: what there is for it when the queue comes to the row / what it needs, under it
 -- where the units come from, what the rows above take of a short one and what you could craft of it
 local function AddMaterial(line)
-    local crafted = line.offer and line.have + line.offer.units >= line.need
-    local color = line.short and (crafted and ORANGE or RED) or { 1, 1, 1 }
+    local color = line.short and (line.crafted and ORANGE or RED) or { 1, 1, 1 }
     GameTooltip:AddDoubleLine(ItemName(line.itemID, line.name), string_format("%d / %d", line.have, line.need), 1, 1, 1,
         color[1], color[2], color[3])
     if #line.from > 0 then

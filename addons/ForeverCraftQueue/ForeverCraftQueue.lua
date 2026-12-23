@@ -210,6 +210,7 @@ local function InitializeSavedData()
     queue = ns.CleanQueue(ForeverCraftQueueDB.queue)
     ForeverCraftQueueDB.queue = queue
     ForeverCraftQueueDB.known = ns.CleanKnown(ForeverCraftQueueDB.known)
+    ForeverCraftQueueDB.cooldowns = ns.CleanRecipeSet(ForeverCraftQueueDB.cooldowns)
     ForeverCraftQueueDB.trace = CleanTrace(ForeverCraftQueueDB.trace)
 end
 
@@ -348,6 +349,7 @@ local function IsUnlearned(recipeID)
     local ok, info = pcall(api.GetRecipeInfo, recipeID)
     return ok and type(info) == "table" and not IsSecret(info.learned) and info.learned == false
 end
+ns.IsUnlearned = IsUnlearned
 
 -- The first requirement of a recipe that is not met now ("Cooking Fire", "Anvil", ...), or nil
 local function UnmetRequirement(recipeID)
@@ -368,27 +370,43 @@ local function UnmetRequirement(recipeID)
     return nil
 end
 
--- The game's answer: seconds left of a recipe's cooldown while it cannot be crafted (no charges left), else nil;
--- what Blizzard's Create checks (Professions.IsRecipeOnCooldown; GetRecipeCooldown is used by Blizzard's Lua without
--- generated documentation and returns cooldown, isDayCooldown, charges, maxCharges)
+-- The game's answer: seconds left of a recipe's cooldown while it cannot be crafted (no charges left), else nil, and
+-- its charges left (0: none, or a recipe without charges); what Blizzard's Create checks (Professions.IsRecipeOnCooldown;
+-- GetRecipeCooldown is used by Blizzard's Lua without generated documentation and returns cooldown, isDayCooldown,
+-- charges, maxCharges)
 local function LiveCooldown(recipeID)
     local api = C_TradeSkillUI
     if not (api and api.GetRecipeCooldown) then
-        return nil
+        return nil, 0
     end
     local ok, cooldown, _, charges = pcall(api.GetRecipeCooldown, recipeID)
-    if not ok or type(cooldown) ~= "number" or IsSecret(cooldown) or cooldown <= 0 then
-        return nil
+    if not ok or type(charges) ~= "number" or IsSecret(charges) or charges < 0 then
+        charges = 0
     end
-    if type(charges) == "number" and not IsSecret(charges) and charges > 0 then
-        return nil
+    if not ok or type(cooldown) ~= "number" or IsSecret(cooldown) or cooldown <= 0 or charges > 0 then
+        return nil, charges
     end
-    return cooldown
+    return cooldown, charges
 end
 
 -- When each cooldown seen ends (recipeID -> GetTime()): Blizzard asks GetRecipeCooldown only for the open
 -- profession's recipes, so a closed profession's answer cannot be trusted to show a cooldown
 local cooldownEnds = {}
+
+-- The least time left, in seconds, by which a recipe is remembered as one with a cooldown: its own are 10 minutes and
+-- longer, a moment's wait after a cast is none
+local LEAST_COOLDOWN = 60
+
+-- The crafts a recipe allows before its cooldown runs: 1, or its charges left, for one seen on cooldown before (a
+-- transmute; saved per character, a cooldown outlasts the session), nil for every other recipe (FRV-1002)
+function ns.CastsOf(recipeID)
+    local seen = type(ForeverCraftQueueDB) == "table" and ForeverCraftQueueDB.cooldowns
+    if not (seen and seen[recipeID]) then
+        return nil
+    end
+    local _, charges = LiveCooldown(recipeID)
+    return charges >= 1 and charges or 1
+end
 
 -- Seconds left of a row's cooldown, or nil when it can be crafted: the game's answer, else, while the recipe's own
 -- profession (skillLine) is not open, the end of the cooldown seen last (so Process queue does not open that
@@ -397,6 +415,10 @@ local function CooldownOf(recipeID, skillLine)
     local live = LiveCooldown(recipeID)
     if live then
         cooldownEnds[recipeID] = GetTime() + live
+        local seen = type(ForeverCraftQueueDB) == "table" and ForeverCraftQueueDB.cooldowns
+        if seen and live >= LEAST_COOLDOWN then
+            seen[recipeID] = true
+        end
         return live
     end
     if skillLine ~= nil and skillLine == ns.OpenSkillLine() then
@@ -418,7 +440,12 @@ ns.CooldownOf = CooldownOf
 
 -- The next step of Process queue (Core.lua: ns.NextStep), with the open profession and the cooldowns of now
 function ns.Step()
-    return ns.NextStep(queue, CountOf, ns.OpenSkillLine(), CooldownOf)
+    return ns.NextStep(queue, CountOf, ns.OpenSkillLine(), CooldownOf, ns.CastsOf)
+end
+
+-- True while a row's own cooldown runs, so a batch of it that made fewer has made what it could
+local function IsOnOwnCooldown(row)
+    return CooldownOf(row.recipeID, row.skillLine) ~= nil and ns.CastsOf(row.recipeID) ~= nil
 end
 
 -- What the run is told about the game right now (Core.lua: ns.RunnerStep); hardware: asked from a press
@@ -432,7 +459,8 @@ local function World(hardware)
         moving = IsPlayerMoving ~= nil and IsPlayerMoving() == true,
         busy = IsBusy(),
         openSkillLine = ns.OpenSkillLine(),
-        step = ns.Step
+        step = ns.Step,
+        onCooldown = IsOnOwnCooldown
     }
 end
 
@@ -492,7 +520,7 @@ local function CraftingStatus()
             others[#others + 1] = row
         end
     end
-    local step = ns.NextStep(others, CountOf, ns.OpenSkillLine(), CooldownOf)
+    local step = ns.NextStep(others, CountOf, ns.OpenSkillLine(), CooldownOf, ns.CastsOf)
     if step and step.action ~= "short" then
         text = text .. string_format(L.RUN_NEXT, RowText(step.row))
     end
@@ -544,6 +572,9 @@ function ns.ProcessState()
     local step = ns.Step()
     local row = step.row
     if step.action == "craft" then
+        if step.perCooldown then
+            return L.PROCESS, string_format(L.STATUS_CRAFT_COOLDOWN, row.name, step.casts, row.count), true
+        end
         if step.casts < row.count then
             return L.PROCESS, string_format(L.STATUS_CRAFT_PART, row.name, step.casts, row.count, step.casts), true
         end
