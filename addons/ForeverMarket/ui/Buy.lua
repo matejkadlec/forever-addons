@@ -1184,9 +1184,9 @@ end
 
 -- A purchase of an auction ended: one unit less of it to buy, none of one that is not listed any more or that the server
 -- does not find. Nothing left of the selection: the cheapest is next again, and not by a click meant for the selection. One
--- that can still be bought stays selected
+-- that can still be bought stays selected, also one not found before whose click the AH never got
 local function PickedDone(p)
-    local _, ghost = FM.AuctionTried(p.auctionID)
+    local ghost = p.result == "again" and select(2, FM.AuctionTried(p.auctionID))
     if p.result == "lost" or ghost then PauseClicks() end -- (Buy goes on to another one)
     local pick = U.picked and U.picked[p.auctionID]
     if not pick or not (p.result == "bought" or p.result == "lost" or ghost) then return end
@@ -1310,6 +1310,7 @@ local function Undecided(was, retry)
             if p.unseen then return was .. ": " .. why .. ", and your gold is still there." end
             return was .. ": " .. why .. ". It is still listed: " .. retry .. " tries it again."
         end,
+        over = function() return was .. ": it is not listed any more." end, -- (no result: "again", and a later list without it)
         lost = function(p)
             if p.sure then return was .. ": it is not listed any more, and your gold is still there." end
             return "The AH gave no answer and shows it no more: your mail tells whether you got it."
@@ -1382,9 +1383,9 @@ local function OnPurchase(p)
     if p.result == "stopped" then return end -- you chose something else: the tab is being drawn for that
     local text = ResultText(p)
     local of = p.result ~= "bought" and p.result ~= "placed" and not Seen(p) and (What(p) .. ": ") or "" -- not the row you see
-    U.said = text and { text = of .. text(p), t = GetTime(), stays = true } or nil
+    U.said = text and { text = of .. text(p), t = GetTime(), stays = true, again = p.result == "again" and p or nil, of = of } or nil
     local undecided = p.kind == "i" and FM.PurchaseUndecided(p.key)
-    if undecided then
+    if undecided and undecided.p == p then -- (a late "bought" of another auction counts at once)
         -- the list tells what happened, from the moment its search can: at once on the row you see, else once
         U.recheckAt = nil
         if not Seen(p) then CheckAgain(p, math_max(0, undecided.at - GetTime())) end
@@ -2315,6 +2316,12 @@ end
 function FM.BuySearched(key, variant, sent)
     if not variant then FM.PurchaseListed(key) end -- the auction IDs after a PlaceBid, for the log
     FM.PurchaseSearched(key, variant, sent) -- what a click without an answer did
+    local again = U.said and U.said.again
+    if again and again.key == key and not FM.AuctionTried(again.auctionID) then
+        -- the bar said that Buy tries it again: it is another auction now
+        U.said.text, U.said.again = U.said.of .. (again.bid and BID_TEXT or AUCTION_TEXT).over(), nil
+        PauseClicks()
+    end
     if U.keys[key] or key == U.selKey then Redraw() end
 end
 

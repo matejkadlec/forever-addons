@@ -762,6 +762,79 @@ H.test("the Buy button: no answer, dropped, not found: the bar says so until the
     H.same(Errors(w), {}, "no error in the chat")
 end)
 
+H.test("the Buy button: \"click again\" is for the auction you clicked, a late \"bought\" counts beside another try, no word stays that is over (FRV-1034)", function()
+    local function Start()
+        local w = World()
+        w.FM.BuyShowSelection("Sword", { { key = "2488", need = 1, upTo = 600 } })
+        w.Settle()
+        function w.List(...)
+            w.LiveAuctions("2488", ...)
+            w.Settle(0.6)
+            w.Draw()
+        end
+        function w.Next() return w.FM.buyState.offer and w.FM.buyState.offer.auction.auctionID end
+        return w
+    end
+    local A, B, C = { 11, 500, 1 }, { 12, 520, 1 }, { 13, 540, 1 }
+    -- one the server did not find twice, chosen by hand, and the client drops the click
+    local w = Start()
+    local FM, env, ah = w.FM, w.env, w.ah
+    w.List(A, B)
+    for _ = 1, 2 do
+        w.Press()
+        env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
+        w.Settle(1.1)
+        w.List(A, B)
+    end
+    H.eq(w.Next(), 12, "(left out)")
+    FM.BuyLineClick(FM.buyState.lines[1])
+    w.Settle(0.6)
+    w.Draw()
+    w.Press()
+    env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+    w.Settle(0.6)
+    w.Draw()
+    H.same({ w.Line():match("^[^·]+again%."), w.Next() }, { "The AH dropped it, click again.", 11 }, "the same one, not the dearer next")
+    -- not found once more: left out again
+    w.Press()
+    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
+    w.Settle(1.1)
+    w.List(A, B)
+    H.same({ ah.bids[#ah.bids][1], w.Next() }, { 11, 12 }, "tried, and left out again")
+    -- the first try is bought late while the second one is not decided: Need 1 is met
+    w = Start()
+    FM, env, ah = w.FM, w.env, w.ah
+    w.List(A, B)
+    w.Press()
+    w.Settle(10.1)
+    w.List(B)
+    w.Press()
+    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 1)
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    local _, row = w.Rows()
+    H.eq(row == nil or row.need == 0, true, "it is taken off Need at once")
+    w.Settle(1.1)
+    w.List(B, C)
+    w.Press()
+    H.same({ #ah.bids, FM.ItemBoughtSince("2488", 0) }, { 2, 1 }, "no second one is bought")
+    -- still listed, then not any more: the bar does not go on saying that Buy tries it again
+    w = Start()
+    FM, env, ah = w.FM, w.env, w.ah
+    w.List(A, B)
+    w.Press()
+    w.Settle(10.1)
+    w.List(A, B)
+    H.eq(w.Line():find("It is still listed: Buy tries it again.", 1, true) ~= nil, true, w.Line())
+    w.hasty = true -- a click right after the answer
+    w.LiveAuctions("2488", B)
+    w.Press()
+    H.eq(#ah.bids, 1, "a click meant for it buys no other")
+    w.Settle(0.6)
+    w.Draw()
+    H.same({ w.Line():find("Not bought: it is not listed any more.", 1, true), w.Next() }, { 1, 12 }, w.Line())
+    H.same(Errors(w), {}, "no error in the chat")
+end)
+
 H.test("a click on a line of the panel: a price level sets Units and Up to, an auction above Up to is bought all the same (FRV-730)", function()
     local w = World()
     local FM, env, ah = w.FM, w.env, w.ah
