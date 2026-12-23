@@ -642,9 +642,8 @@ end
 -- paused one is resumed: you asked to watch it). Returns true, or nil and why: "price" (no buyout), "limit" (MAX
 -- watches already)
 function FM.WatchFromSnipe(key, now)
-    local saved = FM.SnipeSaved and FM.SnipeSaved(key)
-    local price = saved and tonumber(saved.p)
-    if not (price and price >= 1) then return nil, "price" end
+    local price = FM.SnipePrice and FM.SnipePrice(key) -- (with picks of several prices the highest one, FRV-927)
+    if not price then return nil, "price" end
     local w = FM.WatchOf(key)
     if not w and FM.WatchCount() >= MAX then return nil, "limit" end
     now = now or FM.Now()

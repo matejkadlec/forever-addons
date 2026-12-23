@@ -2025,6 +2025,8 @@ local function HomeR()
         -- the Profit tab's readings left out because a fall with a sale's mail in it could not heal, judged again after
         -- the log repairs (FRV-468, scan/Worth.lua)
         if FM.RepairHeldMarks then FM.RepairHeldMarks(r) end
+        -- frozen picks whose target was over what their plan makes (FRV-890, trade/Picks.lua)
+        if FM.RepairFrozenTargets then FM.RepairFrozenTargets(r) end
     end
     if FM.PruneHiddenPicks then FM.PruneHiddenPicks(r) end -- picks whose hide time is over (FRV-193, FRV-627, trade/PickState.lua)
     return r

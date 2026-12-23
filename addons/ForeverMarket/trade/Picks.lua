@@ -2417,9 +2417,15 @@ local function EvaluateCraft(c)
     -- (a plan made again after an edit counts from its own moment, P.asOf, FRV-188: what happened since is progress)
     local function Track(pick, made)
         if carry then
-            -- (from held materials alone, FRV-782, or fewer in a risen market, FRV-784: no more than those, the make step
-            -- reads the target)
-            pick.target = (look or most) and math_min(carry.target, crafted + made) or carry.target
+            -- (never more than it makes now, whatever the reason: less gold, fewer units listed, a thinner margin (FRV-890),
+            -- held materials alone (FRV-782), a risen market (FRV-784): the make step and the craft queue read the target.
+            -- One made again after an edit, keep, has units bought since its plan that neither your stock as of the plan
+            -- nor the AH shows: the next automatic plan counts them)
+            local whole = carry.target
+            local can = carry.keep and not (look or most) and whole or crafted + made
+            pick.target = math_min(whole, can)
+            -- the plan's own number, for the next automatic plan: what is short now can be there again (FM.PickCarry)
+            pick.targetWhole = not (look or most) and pick.target < whole and whole or nil
             pick.since, pick.base = carry.since, crafted
         else
             pick.target, pick.since, pick.base = made, P.asOf or P.now, 0
@@ -2465,9 +2471,10 @@ local function EvaluateCraft(c)
         end
         local conf = FM.PickRisenConf(row, Confidence(row, d, b, saturation, notes, nil, sell), notes)
         local pick, reason = StockPick(c, row, held, heldAll, d, room, b, tableCost, conf, notes, waiting, gone)
-        -- (a smaller try of a risen market, FRV-784, that makes none before its first craft: a plain Stock pick. A target
-        -- of 0 would read as made and be carried on, and nothing more was made once the buyers came back)
-        if pick and carry and (not most or crafted > 0) then
+        -- (one that makes none before its first craft: a plain Stock pick, FRV-784, FRV-890. A target of 0 would read as
+        -- made and be carried on, and nothing more was made once the buyers or the gold came back. Your number keeps its
+        -- own target, and so does one made again after an edit)
+        if pick and carry and (crafted > 0 or (want or carry.keep) and not most) then
             Track(pick, 0)
             table.insert(pick.steps, 1, "make") -- written by FM.PickMakeStep
             pick.makeStep = 1
@@ -2839,7 +2846,7 @@ local function EvaluateCraft(c)
     pick.toolCost = toolCost
     if c.kind ~= "level" then Track(pick, made) end
     -- a carried pick's target its one craft (FRV-520): the next plan does not carry the casts its cooldown refused
-    if cdCapped and carry then pick.target = math_min(pick.target, crafted + made) end
+    if cdCapped and carry then pick.target, pick.targetWhole = math_min(pick.target, crafted + made), nil end
     -- fewer than the amount you set: the steps line says what is short in a few words, the input's tooltip in full
     -- (FRV-154, FRV-187). Your minimum profit no longer cuts your number (FRV-188: its status icon warns instead), so
     -- only the materials and its recipe's cooldown (FRV-520) can
@@ -5063,7 +5070,9 @@ function FM.PickMaker(pick)
     return pick.madeBy or pick.char
 end
 
--- What an automatic plan carries over from the plan shown: { [key] = { target, since, held, sure, char } } of its craft picks
+-- What an automatic plan carries over from the plan shown: { [key] = { target, since, held, sure, char } } of its craft picks.
+-- One that could make only a part of its plan's number (targetWhole, FRV-890) carries that number: it makes the rest again
+-- once the gold or the materials are there
 function FM.PickCarry(picks)
     local carry
     for _, shown in ipairs(type(picks) == "table" and picks or EMPTY) do
@@ -5073,7 +5082,8 @@ function FM.PickCarry(picks)
         if type(p) == "table" and type(p.key) == "string" and type(p.target) == "number" and type(p.since) == "number" then
             carry = carry or {}
             -- sure: a craft that makes more on average counts its progress at the sure yield (FRV-477)
-            carry[p.key] = { target = p.target, since = p.since, held = p.heldOwn or 0, sure = p.sure, char = FM.PickMaker(p) }
+            carry[p.key] = { target = tonumber(p.targetWhole) or p.target, since = p.since, held = p.heldOwn or 0, sure = p.sure,
+                char = FM.PickMaker(p) }
         end
     end
     return carry
@@ -5670,7 +5680,7 @@ local function ShowSet(p, c)
         p.profitAll = (p.profitAll or 0) + (p.amount - p.profitUnits) * (p.unitProfit or 0)
         p.profitUnits = p.amount
     end
-    if p.target then p.target = p.amount end
+    if p.target then p.target, p.targetWhole = p.amount, nil end
     if c.set.from == "flip" then
         local since = math_max(c.set.at or 0, P.asOf or P.now)
         p.buysAt = since
@@ -5728,7 +5738,7 @@ function FM.PinShown(p, set)
     p.pinN, p.amount = set.n, was.amount and was.amount - less
     if not was.amount then p.amountEdit, p.amountStep = nil, nil end -- (a recipe to learn has none)
     p.amountSet, p.amountWant, p.amountNote, p.amountWhy, p.planAmount, p.overBudget = nil, nil, nil, nil, nil, nil
-    p.target, p.crafters = was.target, was.crafters
+    p.target, p.targetWhole, p.crafters = was.target, was.targetWhole, was.crafters
     if p.kind == "flip" then p.goalStart = set.at end -- (its count goes on from where it began)
     for _, s in ipairs(was.stations or EMPTY) do
         if s.shared then p.stationWith = was.stationWith end
@@ -5798,6 +5808,41 @@ function FM.FrozenPicksOf(create)
         r.frozenPicks[char] = mine
     end
     return mine, r, char
+end
+
+-- The one-time repair of the frozen picks' targets (FRV-890, R.targetsRepair; a bucket at this number or above is left
+-- alone): until 1.225.16 an automatic plan that could make only a part of a carried pick showed the plan's old number, and
+-- a pick frozen or accepted from it kept it: "make 54" with the materials of 19, and 54 for the craft queue. Its target
+-- becomes what its plan makes and what was crafted before; one whose plan makes none (a Stock pick) loses its make step.
+-- A number you set stays. Returns how many changed
+local TARGETS_REPAIR = 1
+FM.TARGETS_REPAIR = TARGETS_REPAIR -- the test of FRV-437 marks a bucket one above it
+
+function FM.RepairFrozenTargets(r)
+    if type(r) ~= "table" or (type(r.targetsRepair) == "number" and r.targetsRepair >= TARGETS_REPAIR) then return 0 end
+    r.targetsRepair = TARGETS_REPAIR
+    local fixed = 0
+    for _, mine in pairs(type(r.frozenPicks) == "table" and r.frozenPicks or EMPTY) do
+        for _, e in pairs(type(mine) == "table" and mine or EMPTY) do
+            local p = type(e) == "table" and type(e.pick) == "table" and e.pick or EMPTY
+            if not p.amountSet and type(p.target) == "number" and type(p.made) == "number" then
+                local can = p.made + (tonumber(p.base) or 0)
+                if can >= 1 and p.target > can then
+                    p.target, fixed = can, fixed + 1
+                elseif can < 1 and p.kind == "stock" and p.makeStep == 1 and type(p.steps) == "table" then
+                    table.remove(p.steps, 1)
+                    for i, line in ipairs(type(p.reasons) == "table" and p.reasons or EMPTY) do
+                        if type(line) == "table" and line[1] == "p" and line[2] == "Make" then
+                            table.remove(p.reasons, i)
+                            break
+                        end
+                    end
+                    p.target, p.since, p.base, p.makeStep, fixed = nil, nil, nil, nil, fixed + 1
+                end
+            end
+        end
+    end
+    return fixed
 end
 
 -- Your frozen pick of an item as saved (nil: none)

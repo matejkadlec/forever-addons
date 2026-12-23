@@ -38,6 +38,8 @@
 --     box adds nothing, says why and focuses the box; an item saved without a number reads "set max units" and has no
 --     Buy; FM.ShowSnipe(key, "units") loads the item with the max units box focused. The tests before FRV-506 run with
 --     the requirement off
+--   * FRV-927: a row whose picks have several prices shows the highest one with a +, its tooltip how many units each price
+--     is for and the price of each pick and of your part; the add row loads the highest, Update without a change keeps them
 -- How it looks and whether the client accepts these calls is the in-game test's job.
 
 local H = require("harness")
@@ -380,14 +382,14 @@ H.test("sniper window: the headers, and every column as wide as its widest value
     H.eq(row.now:GetText(), "490/1,000", "Bought now against the limit, in full with its separator")
     H.eq(row.today:GetText(), "980", "Bought today: the day's units")
     -- each width = the widest of its header and values at 6 px a letter, + 2
-    H.eq(row.price.width, 12 * 6 + 2, "Buyout fits 999g 99s 99c")
+    H.eq(row.price.width, 14 * 6 + 2, "Buyout fits 999g 99s 99c + (picks of several prices, FRV-927)")
     H.eq(row.cheap.width, 22 * 6 + 2, "Cheapest now fits 999g 99s 99c  (99,999)")
     H.eq(row.now.width, 13 * 6 + 2, "Bought now fits 99,999/99,999")
     H.eq(row.today.width, 12 * 6 + 2, "Bought today fits its header, wider than 999,999")
     H.eq(row.state.width, 13 * 6 + 2, "the state fits not stackable and at your price")
     -- name 24 + 150, then each column and its 8 px gap, the 92 px of Buy, pause and remove, the list's 14 px on
     -- the left and 34 px with the scroll bar on the right
-    local columns = 24 + 150 + 8 + (74 + 8) + (134 + 8) + (80 + 8) + (74 + 8) + (80 + 8)
+    local columns = 24 + 150 + 8 + (86 + 8) + (134 + 8) + (80 + 8) + (74 + 8) + (80 + 8)
     H.eq(f.width, 14 + columns + 92 + 34, "the window widened so the state ends left of Buy also with the bar")
 end)
 
@@ -396,7 +398,7 @@ H.test("sniper window: without a measure the columns take their fallback widths 
     local f = Open(FM, env)
     FM.SnipeSet(tostring(LEATHER), 100)
     local row = f.scrollBox.rows[1]
-    H.same({ row.price.width, row.cheap.width, row.now.width, row.today.width, row.state.width }, { 84, 140, 84, 72, 82 },
+    H.same({ row.price.width, row.cheap.width, row.now.width, row.today.width, row.state.width }, { 92, 140, 84, 72, 82 },
         "the fallbacks")
     H.eq(f.width >= 620, true, "never narrower than before")
 end)
@@ -721,6 +723,45 @@ H.test("sniper window: the row shows the AH's list as it is, its tooltip names n
     local text = table.concat(lines, "\n")
     H.eq(text:lower():find("ghost", 1, true), nil, "nothing about ghost listings")
     H.eq(text:find("At or under your price: 5", 1, true) ~= nil, true, "the 5 units the AH shows")
+end)
+
+H.test("sniper window: picks of several prices: the highest with a +, the tooltip names the units of each (FRV-927)", function()
+    local FM, env = Load()
+    local key = tostring(LEATHER)
+    FM.R().names["100"], FM.R().names["200"] = "Cloak", "Belt"
+    FM.SnipeSet(key, 3000, 10)
+    local f = Open(FM, env)
+    local row = f.scrollBox.rows[1]
+    local lines
+    env.GameTooltip = {
+        SetOwner = function() lines = {} end,
+        AddLine = function(_, text) lines[#lines + 1] = text end,
+        AddDoubleLine = function(_, left, right) lines[#lines + 1] = left .. ": " .. right end,
+        Show = function() end,
+        Hide = function() end
+    }
+    local function Tip()
+        Fire(row, "OnEnter")
+        return table.concat(lines, "\n")
+    end
+    local function Money(c) return FM.FormatMoney(c) end
+    H.eq(row.price:GetText(), Money(3000), "one price: no +")
+    H.eq(Tip():find("Buyout: " .. Money(3000), 1, true) ~= nil, true, "and one line")
+    FM.SnipeFromPlan("Cloak", { { key = key, price = 4400, units = 5 } }, key, "add", { pick = "100", at = 1 })
+    FM.SnipeFromPlan("Belt", { { key = key, price = 6000, units = 1 } }, key, "add", { pick = "200", at = 1 })
+    FM.RefreshSnipe()
+    H.eq(row.price:GetText():find(Money(6000), 1, true), 1, "the highest price")
+    H.eq(row.price:GetText():find("+", 1, true) ~= nil, true, "marked: there are others")
+    local text = Tip()
+    for _, line in ipairs({ "Buyout: 10 units up to " .. Money(3000), " : 5 units up to " .. Money(4400), " : 1 unit up to " .. Money(6000),
+        "Cloak: 5 up to " .. Money(4400), "Belt: 1 up to " .. Money(6000), "Set by you: 10 up to " .. Money(3000) }) do
+        H.eq(text:find(line, 1, true) ~= nil, true, line .. " in " .. text)
+    end
+    -- the row loaded and updated without a change: each keeps its price
+    Fire(row, "OnClick", "LeftButton")
+    H.eq(f.units:GetText(), "16", "its number")
+    Fire(f.add, "OnClick")
+    H.same(FM.SnipePrices(key), { { p = 3000, n = 10 }, { p = 4400, n = 5 }, { p = 6000, n = 1 } }, "Update without a change")
 end)
 
 H.test("sniper window: while sniping the list takes the wheel only with Shift held (FRV-374)", function()

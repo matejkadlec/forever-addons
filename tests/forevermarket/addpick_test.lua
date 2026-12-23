@@ -631,13 +631,12 @@ H.test("menu: Add plan to sniper keeps its label, greyed with why: sniper off, n
     local at = FM.trade.pickAt
     local sent = {}
     for _, t in ipairs(FM.TableSnipeTargets(pick)) do sent[t.key] = t.price end
-    FM.SnipeTrace = function() return { { mine = true, pick = pick.key, at = at } } end
+    FM.SnipeTrace = function(key) return { { mine = true, pick = pick.key, at = at, price = sent[key] } } end
     FM.IsSniped = function() return true end
-    FM.SnipeSaved = function(key) return sent[key] and { p = sent[key] } or nil end
     e = Entry()
     H.same({ e.enabled, Has(TooltipOf(env, e), "Already added to the sniper") }, { false, true }, "already added")
     -- at another price the click sets this plan's: clickable
-    FM.SnipeSaved = function() return { p = 1 } end
+    FM.SnipeTrace = function() return { { mine = true, pick = pick.key, at = at, price = 1 } } end
     H.eq(Entry().enabled, true, "repriced: enabled")
 end)
 
