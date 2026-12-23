@@ -93,7 +93,7 @@ local function MoneySample()
     return FM.FormatMoney(999 * 10000 + 99 * 100 + 99)
 end
 local COLUMNS = {
-    { id = "price", header = "Buyout", fallback = 84, samples = function() return { MoneySample() } end },
+    { id = "price", header = "Buyout", fallback = 92, samples = function() return { MoneySample() .. " +" } end },
     { id = "cheap", header = "Cheapest now", fallback = 140,
         samples = function() return { MoneySample() .. "  (99,999)", "none listed" } end },
     { id = "now", header = "Bought now", fallback = 84, samples = function() return { "99,999/99,999" } end },
@@ -420,7 +420,8 @@ local function UpdateAddButton()
     frame.refresh:SetShown(editing)
 end
 
--- Load an item into the add row (its saved price and number, if it was sniped before); focusPrice: the focus moves to
+-- Load an item into the add row (its price, the highest one with picks of several (FRV-927), and number, if it was sniped
+-- before); focusPrice: the focus moves to
 -- the price (a picked suggestion, Shift+click, drag), else it leaves the item box. nil empties the row
 Select = function(key, focusPrice)
     if not frame then return end
@@ -432,7 +433,7 @@ Select = function(key, focusPrice)
     settingText = false
     frame.search:SetCursorPosition(0)
     local saved = key and FM.SnipeSaved(key)
-    WriteMoney(frame.price, saved and saved.p)
+    WriteMoney(frame.price, key and FM.SnipePrice(key))
     local n = saved and tonumber(saved.n)
     frame.units:SetText(n and n >= 1 and tostring(math_floor(n)) or "")
     frame.units:SetCursorPosition(0)
@@ -530,7 +531,7 @@ local function SubmitSnipe(restart)
         elseif wasSniped then
             count = ", " .. FM.FormatCount(got) .. " bought now"
         end
-        Message((wasSniped and "Updated: " or "Sniping: ") .. Name(key) .. " at up to " .. FM.FormatMoney(price)
+        Message((wasSniped and "Updated: " or "Sniping: ") .. Name(key) .. " at up to " .. FM.SnipePriceText(key)
             .. (n and (", at most " .. FM.FormatCount(n) .. " units") or "") .. count, GREEN)
     end
 end
@@ -555,10 +556,19 @@ local function RowTooltip(self)
     local key = self.key
     if not key then return end
     local state = FM.SnipeItemState(key)
-    local saved = FM.SnipeSaved(key)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine(QualityName(key))
-    GameTooltip:AddDoubleLine("Buyout", FM.FormatMoney(saved and saved.p), 1, 0.82, 0, 1, 1, 1)
+    -- its picks' prices with the units each is for (FRV-927), one price for all of them as before
+    local several = state.prices[2] ~= nil
+    for i, e in ipairs(several and state.prices or {}) do
+        GameTooltip:AddDoubleLine(i == 1 and "Buyout" or " ", FM.FormatCount(e.n) .. (e.n == 1 and " unit" or " units") .. " up to "
+            .. FM.FormatMoney(e.p), 1, 0.82, 0, 1, 1, 1)
+    end
+    if several then
+        GameTooltip:AddLine("Each pick has its own price. One typed in the add row is for every unit.", 0.6, 0.6, 0.6, true)
+    else
+        GameTooltip:AddDoubleLine("Buyout", FM.FormatMoney(state.price), 1, 0.82, 0, 1, 1, 1)
+    end
     if state.kind == "item" then
         GameTooltip:AddLine(FM.GuideWordTip("perAuction"), 1, 0.35, 0.35, true) -- the help source's Words (FRV-449)
     end
@@ -604,12 +614,16 @@ local function RowTooltip(self)
             local who = not t.mine and t.char and (GREY .. "  (" .. t.char .. ")|r") or ""
             -- a pick the plan gave more than you sent has nothing here until you click it (FRV-608): not "all bought"
             GameTooltip:AddDoubleLine("  " .. (FM.GetName and FM.GetName(t.pick) or t.pick) .. who,
-                (t.left > 0 and FM.FormatCount(t.left) or t.sent == 0 and "none" or "all bought")
-                    .. (t.mine and t.at ~= at and "  (older plan)" or ""),
+                (t.left > 0 and FM.FormatCount(t.left) .. (several and " up to " .. FM.FormatMoney(t.price) or "")
+                    or t.sent == 0 and "none" or "all bought") .. (t.mine and t.at ~= at and "  (older plan)" or ""),
                 1, 1, 1, 1, 1, 1)
         end
         local own = state.left and math_max(0, state.left - sum) or 0
-        if own > 0 then GameTooltip:AddDoubleLine("  Set by you", FM.FormatCount(own), 0.7, 0.7, 0.7, 0.7, 0.7, 0.7) end
+        if own > 0 then
+            local saved = several and FM.SnipeSaved(key)
+            GameTooltip:AddDoubleLine("  Set by you", FM.FormatCount(own) .. (saved and " up to " .. FM.FormatMoney(saved.p) or ""),
+                0.7, 0.7, 0.7, 0.7, 0.7, 0.7)
+        end
     end
     FM.AddCutText(GameTooltip, self.name, self.price, self.cheap, self.now, self.today, self.state)
     GameTooltip:Show()
@@ -635,10 +649,9 @@ local function FillRow(row)
     local key = row.key
     if not key then return end
     local state = FM.SnipeItemState(key)
-    local saved = FM.SnipeSaved(key)
     row.icon:SetTexture(ItemIcon(key))
     row.name:SetText(QualityName(key))
-    row.price:SetText(FM.FormatMoney(saved and saved.p))
+    row.price:SetText(FM.FormatMoney(state.price) .. (state.prices[2] and GREY .. " +|r" or "")) -- + = its picks have several (FRV-927)
     local seen = state.seen
     if not seen then
         row.cheap:SetText(GREY .. "-|r")
@@ -1240,7 +1253,7 @@ end
 
 -- The headers' tooltips (FRV-128)
 local HEADER_TIPS = {
-    price = "The most the sniper pays per unit: the price you set in the add row.",
+    price = "The most the sniper pays per unit: the price you set in the add row, or the one a pick was sent with. A + after it: its picks have several prices, this is the highest one; the row's tooltip says how many units each is for.",
     cheap = "The cheapest unit of others in the item's last search; in green how many units are at or under your buyout.",
     now = "Units bought since the item's count was last reset, against its limit when it has one (190/300). Update keeps the count; Refresh starts it again at 0 with the limit kept, so does adding the item to the list again.",
     today = "Every unit of the item the sniper bought today on this character, whatever its limit or count.",

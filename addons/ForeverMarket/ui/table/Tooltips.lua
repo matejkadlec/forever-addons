@@ -930,6 +930,8 @@ end
 --     bought again
 -- A pick the item is not traced for is sent with what it still has to buy at least. An entry of an older plan (no follow
 -- came yet) is replaced: it counts as none. Only this character's entries count (FRV-169)
+-- move (FRV-927): the units of this pick's that the sniper buys for a pick with a lower price, at that price (what it paid
+-- for this one, the plan gave the other): the click adds none, but has them bought at this pick's price (SnipeRow)
 -- A crafting station (FRV-740): one serves every pick that needs it, so while the sniper still buys one that was not sent
 -- for this pick, the click adds none (shared = true, paused = true for a paused entry)
 local function ClickUnits(pick, key, at)
@@ -953,20 +955,21 @@ local function ClickUnits(pick, key, at)
     for _, p in ipairs(FM.trade and FM.trade.picks or {}) do
         if type(p) == "table" and p.key and not byKey[p.key] then byKey[p.key] = p end
     end
-    local left, bought = 0, 0
-    local others, lent = 0, 0 -- others: what the other picks are short of
+    local left, bought, price = 0, 0, nil
+    local others, lent, spare = 0, 0, {} -- others: what the other picks are short of
     for _, e in ipairs(trace) do
         if e.mine and e.pick == pick.key then
             if e.at == at then
                 left = tonumber(e.left) or need
                 bought = math_max(0, (tonumber(e.sent) or left) - left)
-                click.traced = true
+                click.traced, price = true, e.price
             end
         elseif e.mine and byKey[e.pick] then
             local ofNeed, ofPlanned = BuysOf(byKey[e.pick], key)
             local ofLeft = tonumber(e.left) or 0
             local ofBought = e.at == at and math_max(0, (tonumber(e.sent) or ofLeft) - ofLeft) or 0
             others, lent = others + ofNeed - ofLeft, lent + math_max(0, ofBought - (ofPlanned - ofNeed))
+            if ofLeft > ofNeed then spare[#spare + 1] = { e.price, ofLeft - ofNeed } end
         end
     end
     local lacks = need - left + math_min(lent, math_max(0, planned - need - bought))
@@ -974,6 +977,11 @@ local function ClickUnits(pick, key, at)
     if click.traced then
         click.add = math_max(0, math_min(need - left + others, lacks))
         click.units = left + click.add
+        local cheaper = 0
+        for _, s in ipairs(spare) do
+            if s[1] < price then cheaper = cheaper + s[2] end
+        end
+        click.move = math_max(0, math_min(cheaper, need - click.units))
     else
         -- what the others have too much of goes when they follow the plan, it does not buy for this pick
         click.add = math_max(need, math_min(need + math_max(0, others), lacks))
@@ -1050,7 +1058,7 @@ local function SnipeTargets(row, mode, shown)
                     if click.add >= 1 or click.need >= 1 then
                         if type(click.top) == "number" and click.top >= 1 then
                             list[#list + 1] = { key = key, price = math_floor(click.top), units = click.units,
-                                add = click.add, traced = click.traced, over = click.over }
+                                add = click.add, traced = click.traced, over = click.over, move = click.move }
                         end
                     elseif click.planned >= 1 then
                         done[#done + 1] = { key = key, units = click.planned }
@@ -1083,14 +1091,17 @@ end
 
 -- Whether the sniper has every purchase of a pick already with all the pick still has to buy (FRV-143; FRV-608: the
 -- units decide, not the plan's time alone; targets = SnipeTargets'): a Shift+click adds nothing; the second value: some
--- of them are sniped at another price than this plan's, which the click sets (review round 4)
+-- of them are sniped for it at another price than this plan's, which the click sets (review round 4; FRV-927: the pick's
+-- own price there, and the units ClickUnits' move names)
 local function SnipedForPlan(targets, trace)
     if not (trace and FM.SnipeTrace) then return false end
     local repriced = false
     for _, t in ipairs(targets) do
         if not t.traced or (t.add or 0) > 0 then return false end
-        local saved = FM.SnipeSaved(t.key)
-        if saved and tonumber(saved.p) ~= t.price then repriced = true end
+        for _, e in ipairs(FM.SnipeTrace(t.key) or {}) do
+            if e.mine and e.pick == trace.pick and e.price ~= t.price then repriced = true end
+        end
+        if (t.move or 0) > 0 then repriced = true end
     end
     return true, repriced
 end
@@ -1157,11 +1168,12 @@ FM.TableSnipeTargets, FM.TableSnipeLabel = SnipeTargets, SnipeLabel -- for the t
 -- pick and its plan (FRV-143): the sniper remembers it, and a pick sent again adds only what it is short of (FRV-608).
 -- Where the sniper buys more for a pick of the plan than it needs now (over: a purchase that failed after a click, the
 -- purchases handed out in another order), it follows the plan shown first (FM.SnipeFollowShown), so the units after the
--- click are the plan's. tab: the row's (the marketplace's when nil)
+-- click are the plan's; also where another pick has this one's at a lower price (move, FRV-927). tab: the row's (the
+-- marketplace's when nil)
 local function SnipeRow(targets, row, mode, trace, tab)
     for _, t in ipairs(trace and mode ~= "restart" and FM.SnipeFollowShown and targets or {}) do
-        if t.over then
-            FM.SnipeFollowShown(t.key) -- every item of the list at once
+        if t.over or (t.move or 0) > 0 then
+            FM.SnipeFollowShown(t.key, row.key) -- every item of the list at once
             local now, _, nowTrace = SnipeTargets(row, mode, tab)
             if now then targets, trace = now, nowTrace end
             break

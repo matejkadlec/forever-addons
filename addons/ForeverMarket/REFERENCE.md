@@ -3230,7 +3230,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     buy follow the rest, the crafted units you still hold go to the AH with it ("list 51 at ... (20 you hold)", the
     tooltip's "You hold: 20 in your bags, listed with them (20 crafted for this pick)") and are no units you hold that
     add to the plan; the room, the gold share and the batch size were about the target, so the batch does not grow or
-    shrink by them (the gold share still caps what the rest buys). Once the target is made the pick lists what you hold
+    shrink by them (the gold share still caps what the rest buys). Since 1.226 (FRV-890) the target is never more than
+    what you crafted and what this plan makes: where the gold or the units listed pay for a part of the rest only, the
+    row says "buy 2 ... > make 2", and the plan's own number (`targetWhole`) goes along to the next automatic plan, which
+    makes the rest again once they are there. Until then the row kept the old number ("buy 2 ... > make 7") and so did
+    the craft queue. One that can make none before its first craft is a plain Stock pick, which the next plan sizes anew.
+    Once the target is made the pick lists what you hold
     of it (a Stock pick, its make step "made 51" first); with nothing left to list it is gone ("the 51 of its plan are
     made, none left in your bags, bank or mail to list"). A plan you ask for (Refresh) starts new
     targets: what you crafted is then units you hold. Not counted: crafts of
@@ -6565,8 +6570,8 @@ per purchase.
     vendor offer is not dearer than the typed price. The price is never filled in from the market. The form's
     messages show there for 5 seconds or until the next input
   * The list (Blizzard's `WowScrollBoxList` + `MinimalScrollBar`, 8 rows, the bar shows with more: 15 items scroll,
-    2 show no bar): Item (icon, name in its quality color, a long name on two lines), Buyout ("Max price" until 1.42),
-    Cheapest now (the cheapest unit of others from the last search, with the units at or under your buyout in green,
+    2 show no bar): Item (icon, name in its quality color, a long name on two lines), Buyout ("Max price" until 1.42;
+    with a "+" after it the highest of the prices its picks have, 1.226, FRV-927), Cheapest now (the cheapest unit of others from the last search, with the units at or under your buyout in green,
     "none listed", "-" before the first search), Bought now (1.43, FRV-128: the units counted against the item's
     limit, "490/1,000", without a limit the units since the count was last reset, "490"; a 0 in grey), Bought today
     (every unit of the item the sniper bought today on this character, "980"; until 1.42 one "Bought today" column
@@ -6920,7 +6925,8 @@ per purchase.
     with more units at your price grows the hit by the new ones, one with fewer takes the missing ones off the units
     that are not there first. The note lasts 20 s from its quote; when the first quote after that proves it again, twice
     as long, at most 10 minutes; a purchase after it ran out starts at 20 s again. It is in memory only, and a new price,
-    a pause, a removal and a new start of sniping forget it
+    a pause, a removal and a new start of sniping forget it. An item whose picks have several prices has a note for each
+    (1.226, FRV-927)
   * Cheapest now and the units at your price stay as the AH shows them. A refusal without a quote (the offer gone, no
     valid price, a confirmed purchase that failed) says nothing of the units there: the next answer decides
   * The chat says what the quote told: "only 13 of the 83 units are still there at your price, the next wheel step buys
@@ -6987,8 +6993,10 @@ per purchase.
     Where the sniper holds more than the picks need now, it follows the plan shown first (`FM.SnipeFollowShown`)
   * A purchase the sniper confirmed and the server has not answered yet counts as bought (`FM.SnipeInFlight`, 1.158,
     FRV-608): it is in the purchase log only with the answer, so a click in that moment added its units again. One that
-    fails gives them back and lets the item's picks follow the plan shown; one whose pick needs the item no more by
-    then (a new plan came) is not bought again. The refused item has no offer until its next search answers: the results
+    fails gives them back and lets the item's picks follow the plan shown, also when a new plan ended while it waited
+    (1.226, FRV-928): that plan counted the units as bought and asked nothing for the pick, which stays among the item's
+    picks at 0 until the answer. Until 1.225 it was dropped then, and a refusal left the units bought by nobody. A pick the
+    plan shown needs none for gets none. The refused item has no offer until its next search answers: the results
     the client holds still list the units the server did not have (`S.stale`). A follow leaves the offers of items
     whose limit it does not change alone.
   * A plan is one of the moment its pass began (1.158, FRV-608), since the pass takes seconds and the sniper goes on
@@ -7027,33 +7035,51 @@ per purchase.
     Bought now + your own part + the picks' units, so it never buys more than they need: Heavy Leather for two picks
     (60 and 40), 20 bought and taken from the mail, the plan made again with the first needing 40: 20/100, 80 to buy,
     no Shift+right-click needed. Only the
-    units follow, the price stays the one sniped at; a Shift-click on a pick with nothing short sets this plan's "up to"
+    units follow, each pick's price stays the one it was sniped at; a Shift-click on a pick with nothing short sets this plan's "up to"
     price where that differs
     ("this plan's price, no units added", the hint "Shift+LMB: sniped for this plan, sets this plan's prices (adds
     no units)"; review round 4: before, the click could not change the price at all). A traced pick the follow did not
     reach (its follow did not run, after an error) is updated by the click the same way ("updated to the new plan");
     an item removed from the list and sent again starts from 0 with that pick alone.
-    A purchase that fails after the trace was written again gives the units it took off the picks back to them, the
-    rest to your own part (review rounds 4 and 5; one counted before the item had a trace stays yours). One chat line names the items whose limit changed
+    A purchase that fails after the trace was written again gives the units it took off the picks back to them, each
+    pick the ones it had (1.226, FRV-927), the rest to your own part (review rounds 4 and 5; one counted before the item had a trace stays yours). One chat line names the items whose limit changed
     ("The sniper follows the new plan: Heavy Leather 65 left (was 80)"); an item no pick needs any more, with nothing
-    bought, leaves the list. What was bought since a pick was sent comes off the picks in proportion
-    to their units; your own part is the rest of the limit (a number typed in the window, or what an item had before a
+    bought, leaves the list. What was bought since a pick was sent comes off the picks that pay its price, in proportion
+    to their units where several do (below); your own part is the rest of the limit (a number typed in the window, or what an item had before a
     pick came). A number set in the window, a reset (Shift+right-click, the window's Refresh) or the item added to the
     list again forgets the picks; so does the window's Clear and a row's x, whose items start without picks when they
     are added again. The sniper's row tooltip lists "Sniped for" with each pick and what it still has to buy
     ("(older plan)" for a pick traced from another plan than the one shown) and "Set by you"; the pick's tooltip in the
     table has "Sniped for this pick" with its materials.
+  * What a unit may cost where picks share a material (1.226, FRV-927; until 1.225 an item had one price, the last click's,
+    so a material two picks need was bought for both at it, in whichever order they were clicked). Each pick's units are
+    bought up to the price the pick was sent with, its dynamic price included (Price thresholds), your own part up to the
+    item's (`FM.SnipePrices`): with 5 units for a cloak up to 44s and 3 for a belt up to 60s, an offer at 59s is bought for
+    the belt's 3 only, one at 44s for all 8.
+    * A purchase has one price: the sniper takes the offers at or under the lowest price first, for everything it still
+      buys, and only when none of those is left to buy (also when the server says so) the ones up to the next price, for
+      the picks that pay it. The units bought come off the picks with the lowest price that covers them
+    * A new plan hands what you hold to its picks in its own order, whatever it cost. So that the units bought for the belt
+      are not bought again at 59s because the plan gave them to the cloak, a follow gives no price more units than clicks
+      asked for at it and are not bought yet; what the dearer pick lacks stays with the cheaper one, at its price. A
+      Shift-click on the belt gives it its units at its own price (`Priced.Follow`)
+    * A price you type in the window is for every unit of the item, and so is one sent without units (a watch's "Snipe at");
+      Update with the price the window shows leaves each pick its own. Units sent without a pick (Add item to Picks...,
+      Snipe materials...) are your own part, at the price typed there
+    * The chat line says which price is for how many units: "Sniping 8 Rune Thread up to 44s for 5 and 60s for 3". The
+      window's Buyout shows the highest price with a grey "+", the row tooltip each price with its units and the price of
+      each pick under "Sniped for". One pick alone and an item sniped by hand have one price, as before
   * A pick belongs to the character that sent it (1.46, FRV-169). The sniper's list is the realm's, a plan is one
     character's (its bags, bank, gold and recipes), so `FM.SnipeFollowPlan` follows only the picks the logged-in
     character sent: a plan on an alt that has the same pick but buys none or less of its material (it holds it, or
     has less gold) changes nothing, and the item stays in the list. Until 1.45 that plan dropped the pick and with it
     the item ("no pick needs Heavy Leather any more, removed"). The same pick Shift+clicked on another character is
     a pick of its own: its units add to the limit like two different picks needing one material, and each
-    character's plans and clicks change only its own (`saved.picks[id] = { n, at, char, pick }`, id = the pick's key
+    character's plans and clicks change only its own (`saved.picks[id] = { n, at, char, pick, p }`, id = the pick's key
     and the character). The tooltips name the character of a pick that is not the logged-in one's: "Hillman's Cloak
     (Elfiehu)" in the sniper row's "Sniped for", "sent by Elfiehu" in the pick's "Sniped for this pick". A pick
     traced by 1.45 has no character: it is followed as before and belongs to the character whose plan or click first
-    changes it. What was bought comes off all picks of the item in proportion, whoever was logged in.
+    changes it. What was bought comes off the picks of all characters by the same rule, whoever was logged in.
   * Purchases by hand follow at once (1.57, FRV-189): a purchase of a traced item in any other AH window (Blizzard's
     buy page, Auctionator; `trade/Cost.lua` logs it) lets every traced pick of the plan shown follow within that plan
     (`FM.SnipeFollowShown` in `trade/Calc.lua`, `FM.SnipeFollowPlan(picks, at, true)`): each gets what its steps line
@@ -7089,7 +7115,7 @@ it reads are still filled in, and a bucket it makes itself (a new realm or facti
 `keyVersion` yet) gets its marks as any new bucket does, so the newer build does not repair it again. Every one-time
 repair marks a bucket it has done with its number (`keyVersion`, `mailRepair`, `buysRepair`, `craftsRepair`,
 `poolRepair`, `variantsRepair`, `itemSearchRepair`, `batchesFill`, `farm.skinRepair`, `heldRepair`, `vendorRepair`,
-`cancelsRepair`) and leaves a bucket at that number or above alone; until 1.118 only exactly its own number, so an
+`cancelsRepair`, `targetsRepair`) and leaves a bucket at that number or above alone; until 1.118 only exactly its own number, so an
 older build repaired data a newer one had repaired (the repairs are not safe twice: on the maintainer's file the invoice log lost 10 lines and the item searches' rows were
 multiplied again) and wrote its lower number. A mark that is not a number counts as not done.
 
@@ -7270,6 +7296,10 @@ Picks skip).
   ran out (`ogone`), or goes (a stack's sale, whose units its reads and mails tell; one another line tells of already).
   A line without such a word is a cancel and stays. On the maintainer's file: 94 sales, 150 ends, 588 gone, 151 cancels
   kept for his 150 "Auction cancelled" mails. `tools/fm_analyze.py` mends an older file the same way when it reads it
+* `targetsRepair` (1.226, FRV-890) = 1: the one-time repair of the frozen picks' targets has run
+  (`FM.RepairFrozenTargets`): a frozen or accepted pick of `frozenPicks` whose `target` was over what its plan makes and
+  what was crafted before (`made` + `base`) got that number; one whose plan makes none lost its make step. A number you
+  set stays, and so does everything else of the pick
 * `plans` (1.40, FRV-103) `t,char,key,kind,batch,invest,expected,conf,rank,x`: the picks of every plan (Picks, the
   order and the plan to be measured later against what sold, FRV-125), one line each: t = when it was planned, kind
   `craft` (Craft and sell) / `wait` (Craft and wait) / `stock` / `swait` (Stock, wait) / `learn` / `vendor` / `flip`,
@@ -7657,15 +7687,15 @@ Picks skip).
   Brotherhood), the client's `currentStanding` (-42000 Hated to 42000 Exalted), written when a read differs (at
   login and a moment after each UPDATE_FACTION); another character's route counts from it. `/fm forget` drops the
   character's, `/fm wipe confirm` keeps it
-* `snipe` sniper: `list` (sniped keys in order), `saved[key] = { p = copper, n, got, paid, paused, picks, tracedGot, tracedMax, traceId }` (kept after removal;
+* `snipe` sniper: `list` (sniped keys in order), `saved[key] = { p = copper, n, got, paid, paused, picks, tracedGot, tracedMax, traceId, dear, asked }` (kept after removal;
   `n` = "buy at most", 1.25 on; `got`, `paid` = units bought since the count was last reset and what they cost, only
   with a number until 1.42, with or without one since 1.43 (FRV-128: set to 0 when the item is added to the list or
   reset; a saved entry from before keeps its count, an item without a number starts at 0); `paused` =
   true while the item is paused, 1.39, FRV-101, optional; `pauseWhy` (1.102 to 1.138, FRV-373) = the reason
   when the sniper paused it after 3 failures of one offer; since 1.139 (FRV-482) the first read of the saved data
-  clears it with the pause it marked, a pause without it is yours and stays; `picks[id] = { n, at, char, pick, sent }` = the picks of the market
+  clears it with the pause it marked, a pause without it is yours and stays; `picks[id] = { n, at, char, pick, sent, lost, p }` = the picks of the market
   table the item is sniped for (1.45, FRV-143, optional): `n` units still to buy for it as of `tracedGot` (the item's
-  `got` then; what was bought since comes off the picks in proportion; 0 = nothing more to buy for it until a click),
+  `got` then; what was bought since comes off the picks that pay its price, in proportion within one; 0 = nothing more to buy for it until a click),
   `at` the time of its plan (`FM.trade.pickAt`), `char` the character that sent it and `pick` its item key (1.46,
   FRV-169: `id` = the pick's key .. "@" .. the character, `FM.PlayerName()`; an entry saved by 1.45 is
   `picks[pickKey] = { n, at }`, the pick's key as its id without `char` and `pick`, and is read as before: it gets
@@ -7674,7 +7704,10 @@ Picks skip).
   is written again within that plan, so `sent` less
   what it still has is what the sniper bought for it under that plan; an entry without it counts as nothing bought,
   no conversion; `lost`, 1.188, FRV-739, optional: of `n` the units that are only bought because what its plan had set aside
-  of yours is gone, none = 0); `tracedMax` the most the item's picks may still buy together as of
+  of yours is gone, none = 0; `p`, 1.226, FRV-927: the most one of its units may cost in copper, an entry without it has the
+  item's `p`, no conversion); `dear` and `asked` (1.226, FRV-927, optional, only while the picks have several prices)
+  `{ [copper] = units }`: the units bought above the lowest price since `tracedGot`, and what clicks asked for at each
+  price and was not bought by then; `tracedMax` the most the item's picks may still buy together as of
   `tracedGot` (what they were sent with less what was bought for them); `traceId` which trace a purchase was counted
   in (a failed one goes back to that trace only); a
   `pct` from before 1.25 is left unused), `budget[character] = { base, since, reset, total, day, spent[key], units[key] }`

@@ -4745,12 +4745,13 @@ end
 -- (FM.PickBuysLeft: the plan's units less the purchases since the plan, shared over its picks in their order), not only
 -- at the next new plan. The sniper's own purchases are in that count and in its own: the follow starts its trace count
 -- again from there (FM.SnipeFollowPlan), so none is counted twice, and it never gives a pick more than you sent (Capped:
--- a click fills a short one, FRV-608). Your own number of the item (not a pick's) stays yours
-function FM.SnipeFollowShown(key)
+-- a click fills a short one, FRV-608). Your own number of the item (not a pick's) stays yours. clicked: the pick (its key)
+-- you clicked, which gets its units at its own price also where one with a lower price had them (FRV-927)
+function FM.SnipeFollowShown(key, clicked)
     local trade = FM.trade
     if not (trade and trade.picks and trade.pickAt and FM.SnipeFollowPlan and FM.PickBuysLeft) then return end
     if not (FM.IsSniped and FM.IsSniped(key) and FM.SnipeTrace and FM.SnipeTrace(key)) then return end
-    FM.SnipeFollowPlan(ShownBuysLeft(trade), trade.pickAt, true)
+    FM.SnipeFollowPlan(ShownBuysLeft(trade), trade.pickAt, true, nil, clicked)
     if FM.RefreshTable then FM.RefreshTable() end
 end
 

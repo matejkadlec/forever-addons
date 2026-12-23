@@ -138,7 +138,7 @@ end)
 -- review round 1 of PR 120: "Watch price instead" (a sniper row) keeps the conditions without a price
 H.test("watch conditions: Watch price instead adds Drops to and keeps Cheapest of and Listed again", function()
     local FM, env = Load()
-    FM.SnipeSaved = function() return { p = 250 } end -- scan/Sniper.lua: the row's buyout
+    FM.SnipePrice = function() return 250 end -- scan/Sniper.lua: the row's buyout
     FM.SnipeSetPaused = function() end
     FM.WatchSave(LEATHER, { y = 7, a = true, b = 20 }, env.clock)
     H.eq(FM.WatchFromSnipe(LEATHER, env.clock), true, "watched instead")

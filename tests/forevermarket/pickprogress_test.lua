@@ -9,6 +9,9 @@
 --     progress; it makes only the rest, the crafted units you hold go to the AH with it and are not units you hold that
 --     add to the plan, whatever the room or the batch say now (they were about the target); the materials to buy follow
 --     the rest. Once the target is made the pick lists what you hold of it, its make step done first
+--   * when such a plan makes fewer than the rest (less gold, fewer units listed, a margin the dearer units miss; FRV-890)
+--     the target is what was crafted and what it makes now: the make step, the tooltip and the craft queue never ask for
+--     more than its materials make. The plan's own number comes back with the gold or the units
 --   * a plan you ask for (Refresh, a Picks input) starts a new target: what you crafted is then units you hold
 --   * crafts of other items, of another character or of a batch started before the plan do not count
 --   * a pick of another character's recipe (pick.char) counts that character's crafts, not yours, and is completed by them
@@ -47,8 +50,14 @@ local function Cloak(circ24)
         sold12 = circ24 / 2, parts = { { key = "900", n = 1, unit = 1000, src = "ah" } } }
 end
 
-local function View()
+-- ladder: the material's on the AH (nil: plenty of it at 10s)
+local function View(ladder)
     return { Get = function(key)
+        if key == "900" and ladder then
+            local qty = 0
+            for _, l in ipairs(ladder) do qty = qty + l[2] end
+            return { ladder = ladder, qty = qty, own = 0 }
+        end
         if key == "900" then return { ladder = { { 1000, 100000 } }, qty = 100000, own = 0 } end
         return { ladder = { { 10000, 50 } }, qty = 50, own = 0 }
     end }
@@ -73,10 +82,10 @@ local function Setup()
 end
 
 -- One Picks pass; carry = what an automatic plan carries over (nil: a plan you asked for)
-local function Plan(FM, env, circ24, carry)
+local function Plan(FM, env, circ24, carry, ladder)
     local out = { crafts = { Cloak(circ24) } }
     local done = false
-    FM.ComputePicks(out, { view = View(), sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES, carry = carry },
+    FM.ComputePicks(out, { view = View(ladder), sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES, carry = carry },
         function() done = true end)
     env.FlushTimers()
     H.eq(done, true, "the pass finished")
@@ -227,6 +236,67 @@ H.test("pick progress: the lock off, an automatic plan keeps the target and make
     local none, done = Plan(FM, env, 400, FM.PickCarry({ pick }))
     H.eq(none, nil, "no pick once its units are gone")
     H.eq(done.pickWhy["801"], "the 51 of its plan are made, none left in your bags, bank or mail to list", "and why")
+end)
+
+-- The pick's make step, its tooltip's Make and the crafts for the queue ask for n, the materials n crafts take
+local function Makes(FM, pick, n, crafted, what)
+    crafted = crafted or 0
+    H.same({ pick.target, pick.made, AH(pick, "900") }, { crafted + n, n, n }, what .. ": target, made, bought")
+    H.eq((FM.PickMakeStep(pick)), "make " .. n .. (crafted > 0 and " more" or ""), what .. ": the make step")
+    H.eq(FM.PickMakeText(pick), crafted .. " / " .. crafted + n, what .. ": the tooltip's Make")
+    H.eq(FM.PickRunsLeft(pick), n, what .. ": the crafts Add pick to craft queue takes")
+end
+
+H.test("pick progress: an automatic plan that makes fewer of a carried pick asks for no more than those (FRV-890)", function()
+    for _, case in ipairs({
+        { "less gold", 30000 }, -- 3g: 1g of it, the plan's 33%, pays 10 at 10s
+        { "fewer units listed", nil, { { 1000, 12 } } },
+        { "a thinner margin", nil, { { 1000, 19 }, { 9400, 1000 } } },
+    }) do
+        local what, gold, ladder = case[1], case[2], case[3]
+        local FM, env, r = Setup()
+        local first = Plan(FM, env, 204)
+        H.eq(first.target, 51, what .. ": the plan makes 51")
+        if gold then env.GetMoney = function() return gold end end
+        env.clock = env.clock + 600
+        local pick = Plan(FM, env, 204, FM.PickCarry({ first }), ladder)
+        local n = pick.made
+        H.eq(n >= 1 and n < 51, true, what .. ": it makes fewer now: " .. tostring(n))
+        Makes(FM, pick, n, 0, what)
+        H.eq(pick.since, first.since, what .. ": it counts from its first plan")
+        -- 5 of those crafted: they count, and the plan after it makes no more than its materials allow either
+        Crafted(FM, r, env.clock, 5)
+        Hold(FM, 5)
+        H.eq((FM.PickMakeStep(pick)), "make " .. n - 5 .. " more", what .. ": 5 crafted")
+        env.clock = env.clock + 600
+        local again = Plan(FM, env, 204, FM.PickCarry({ pick }), ladder)
+        Makes(FM, again, again.made, 5, what .. ", again")
+        -- the gold or the units are back: the plan's 51, the 5 crafted still count
+        env.GetMoney = function() return 1000000 end
+        env.clock = env.clock + 600
+        Makes(FM, Plan(FM, env, 204, FM.PickCarry({ again })), 46, 5, what .. ", over")
+    end
+end)
+
+H.test("pick progress: a carried pick that can make none now asks for none (FRV-890)", function()
+    local FM, env, r = Setup()
+    local first = Plan(FM, env, 204)
+    -- none of its material listed, nothing crafted yet, 4 cloaks of yours in your bags: a plain Stock pick
+    env.clock = env.clock + 600
+    Hold(FM, 4)
+    local carry = FM.PickCarry({ first })
+    carry["801"].held = 4
+    local pick = Plan(FM, env, 204, carry, {})
+    H.same({ pick.kind, pick.target, pick.makeStep, FM.PickProgress(pick) }, { "stock", nil, nil, nil }, "nothing to make")
+    H.eq(Steps(pick), "list your 4 at " .. Mo(FM, 10000) .. " for 8h", "no \"make 51\"")
+    H.eq(FM.PickCarry({ pick }), nil, "and no target of 0 is carried on")
+    -- 20 crafted: what was made is its target, the plan's 51 come back with the materials
+    Crafted(FM, r, env.clock, 20)
+    Hold(FM, 20)
+    pick = Plan(FM, env, 204, FM.PickCarry({ first }), {})
+    H.same({ pick.kind, FM.PickMakeText(pick), (FM.PickMakeStep(pick)) }, { "stock", "20 / 20, done", "made 20" }, "20 made")
+    env.clock = env.clock + 600
+    Makes(FM, Plan(FM, env, 204, FM.PickCarry({ pick })), 31, 20, "the material is back")
 end)
 
 H.test("pick progress: a plan you ask for starts a new target, what you crafted is units you hold", function()

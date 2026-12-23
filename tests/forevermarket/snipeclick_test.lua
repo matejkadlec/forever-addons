@@ -11,6 +11,9 @@
 --   * a purchase the sniper confirmed and the server has not answered counts as bought: a click does not add its units
 --     again; when it fails they are back, also for picks the click changed meanwhile, and Bought now, Bought today and
 --     the purchase log stay as before it
+--   * a purchase that fails after a new plan ended while it waited gives its units back to its pick too (FRV-928): the plan
+--     counted them as bought and asked nothing for the pick, which stays in the sniper at 0 until the answer; a pick the
+--     plan shown needs none for gets none, and one whose purchase went through changes nothing
 --   * a refused purchase leaves no hit until the next search answers: the results the client holds still list its units;
 --     the other items' hits stay
 --   * a smaller offer counts only its units; a purchase of another character or by hand never raises Bought now
@@ -370,6 +373,75 @@ H.test("snipe click: a purchase that fails after its pick needs the item no more
     w.Plan({ Craft(PANTS, 0, { { HIDE, 2 } }) }) -- a new plan without the thread while the answer is out
     w.Answer(false)
     H.eq(w.State(THREAD), nil, "no pick needs it: it leaves the list, as after a plan that buys none of it")
+end)
+
+H.test("snipe click: a purchase that fails after a new plan ended while it waited gives its units back (FRV-928)", function()
+    -- the plan made while the 6 waited counts them as bought: nothing to buy for the pants, they hold it
+    local function Case(answer, breast)
+        local w = World()
+        local pants = Craft(PANTS, 0, { { THREAD, 6 } })
+        local picks = { pants, breast and Craft(BREAST, 0, { { THREAD, 5 } }) or nil }
+        w.Plan(picks)
+        for _, p in ipairs(picks) do w.Click(p) end
+        H.eq(w.Confirm(THREAD, 6), 6, "confirmed")
+        local at = pants.planAt
+        w.env.clock = w.env.clock + 1
+        w.FM.trade = { picks = picks, pickAt = w.env.clock }
+        w.FM.SnipeFollowPlan(picks, w.env.clock) -- the clicked picks are held: as they were planned
+        H.eq(pants.planAt, at, "the pick is the one it was")
+        H.same(w.State(THREAD), breast and { 6, 11, 5 } or { 6, 6, 0 }, "while it waits: the 6 count as bought")
+        if answer == "late" then
+            for _, t in ipairs(w.FM.SnipeTrace(THREAD) or {}) do H.eq(t.left, 0, "still the pants' at 0") end
+        end
+        w.Answer(answer == true)
+        return w, picks
+    end
+    local w, picks = Case(false)
+    H.same(w.State(THREAD), { 0, 6, 6 }, "refused: in the list with the 6 the pants need")
+    H.eq(w.FM.SnipeTrace(THREAD)[1].pick, PANTS, "for the pants")
+    H.eq(Has(w.Click(picks[1]), "nothing added"), true, "nothing short")
+    H.eq(w.Buy(THREAD, 9), 6, "and bought with the next offer")
+    H.same(w.State(THREAD), { 6, 6, 0 }, "done")
+    w = Case(false, true)
+    H.same(w.State(THREAD), { 0, 11, 11 }, "with a second pick: both picks' units")
+    w, picks = Case(true)
+    H.same(w.State(THREAD), { 6, 6, 0 }, "bought: done, as without the plan")
+    H.eq(Has(w.Click(picks[1]), "Nothing left to buy"), true, "the pants need none")
+    -- the next plan drops the pick that was only kept for the answer
+    w.Plan({ Craft(PANTS, 0, { { HIDE, 2 } }) })
+    H.eq(w.FM.SnipeTrace(THREAD), nil, "no pick any more")
+    H.same(w.State(THREAD), { 6, 6, 0 }, "its count stays")
+end)
+
+H.test("snipe click: a confirm without an answer keeps its pick at 0 through a new plan (FRV-928)", function()
+    local w = World()
+    local pants = w.Plan({ Craft(PANTS, 0, { { THREAD, 6 } }) })[1]
+    local timers = {}
+    w.env.C_Timer.After = function(secs, fn) timers[#timers + 1] = { secs, fn } end
+    w.Click(pants)
+    H.eq(w.Confirm(THREAD, 6), 6, "confirmed")
+    for _, t in ipairs(timers) do
+        w.env.clock = w.env.clock + 1
+        t[2]()
+    end
+    H.eq(w.FM.SnipeInFlight(THREAD), 6, "no answer yet: its late one may still come")
+    w.FM.trade = { picks = { pants }, pickAt = w.env.clock }
+    w.FM.SnipeFollowPlan({ pants }, w.env.clock)
+    H.same(w.State(THREAD), { 6, 6, 0 }, "counted as bought")
+    H.eq(w.FM.SnipeTrace(THREAD)[1].left, 0, "the pants are still its pick")
+    w.Answer(true)
+    H.same(w.State(THREAD), { 6, 6, 0 }, "the late answer: bought, nothing changes")
+end)
+
+H.test("snipe click: a pick the plan shown needs none for gets none back from a refusal (FRV-928)", function()
+    local w = World()
+    local pants = w.Plan({ Craft(PANTS, 0, { { THREAD, 6 } }) })[1]
+    w.Click(pants)
+    H.eq(w.Confirm(THREAD, 6), 6, "confirmed")
+    w.Plan({ Craft(PANTS, 0, { { HIDE, 2 } }) }) -- a new plan makes them without the thread
+    H.same(w.State(THREAD), { 6, 6, 0 }, "while it waits")
+    w.Answer(false)
+    H.eq(w.State(THREAD), nil, "refused: nobody needs it, it leaves the list")
 end)
 
 H.test("snipe click: a smaller offer counts only its units, a purchase by hand or of another character never", function()

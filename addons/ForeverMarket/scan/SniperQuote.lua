@@ -58,36 +58,41 @@ end
 
 ---------------------------------------------------------------- the note
 
-local notes = {} -- [key] = { shown = units at your price it knows of, absent, maybe, t = GetTime() of its quote, keep }
-local ended = {} -- [key] = { at = when the item's last note ran out, keep } until a purchase or another note
+-- An item whose picks have several prices (FRV-927) has a note per price: what is shown at one is another count than at the
+-- next. price nil = the item has one only
+local notes = {} -- [key][price] = { shown = units at your price it knows of, absent, maybe, t = GetTime() of its quote, keep }
+local ended = {} -- [key][price] = { at = when the last note ran out, keep } until a purchase or another note
 
--- The item's note while it lasts
-local function Note(key)
-    local note = notes[key]
+-- The item's note at a price while it lasts, and the item's two tables
+local function Note(key, price)
+    if not notes[key] then notes[key], ended[key] = {}, {} end
+    local of, old = notes[key], ended[key]
+    local note = of[price or 0]
     if note and GetTime() - note.t >= note.keep then
-        notes[key], ended[key] = nil, { at = note.t + note.keep, keep = note.keep }
-        return nil
+        of[price or 0], old[price or 0] = nil, { at = note.t + note.keep, keep = note.keep }
+        note = nil
     end
-    return note
+    return note, of, old
 end
 
 -- A refused quote: of the shown units at your price, sure are there and maybe more may be
-function FM.SnipeNoteQuote(key, shown, sure, maybe)
-    local note, now = Note(key), GetTime()
-    local last, keep = ended[key], note and note.keep or ABSENT_KEEP
+function FM.SnipeNoteQuote(key, shown, sure, maybe, price)
+    local note, of, old = Note(key, price)
+    price = price or 0
+    local now, last, keep = GetTime(), old[price], note and note.keep or ABSENT_KEEP
     -- absent again soon after the last note ran out: the AH keeps showing them
     if not note and last and now - last.at <= last.keep then keep = math_min(last.keep * 2, ABSENT_MAX) end
     sure = math_min(sure, shown)
     maybe = math_min(maybe, shown - sure)
-    ended[key] = nil
-    notes[key] = { shown = shown, absent = shown - sure - maybe, maybe = maybe, t = now, keep = keep }
+    old[price] = nil
+    of[price] = { shown = shown, absent = shown - sure - maybe, maybe = maybe, t = now, keep = keep }
 end
 
 -- The units of the item to ask for when an answer shows this many at your price: the ones surely there, else the ones
 -- that may be (second value true); nil without a note. Fewer shown than before: the absent ones went first, then the
 -- possible ones; more shown: the new ones are there
-function FM.SnipeNoteUnits(key, shown)
-    local note = Note(key)
+function FM.SnipeNoteUnits(key, shown, price)
+    local note = Note(key, price)
     if not note then return nil end
     local gone = math_max(0, note.shown - shown)
     local absent = math_min(gone, note.absent)
@@ -99,23 +104,30 @@ function FM.SnipeNoteUnits(key, shown)
     return note.maybe, note.maybe > 0
 end
 
--- The sniper bought units of the item; possible: ones that only may have been there
-function FM.SnipeNoteBought(key, qty, possible)
-    local note = Note(key)
-    if not note then
-        ended[key] = nil -- the units its last note left out were there
-        return
+-- The sniper bought units of the item at up to a price; possible: ones that only may have been there. They are among what a
+-- higher price shows too, not among a lower one's: that had none left to buy
+function FM.SnipeNoteBought(key, qty, possible, price)
+    local _, of, old = Note(key, price)
+    price = price or 0
+    if not of[price] then old[price] = nil end -- the units its last note left out were there
+    for at in pairs(of) do
+        local note = at >= price and Note(key, at)
+        if note then
+            note.shown = math_max(0, note.shown - qty)
+            if possible and at == price then note.maybe = math_max(0, note.maybe - qty) end
+            -- an answer that came while it was bought may have counted them out already
+            note.absent = math_min(note.absent, note.shown)
+            note.maybe = math_min(note.maybe, note.shown - note.absent)
+        end
     end
-    note.shown = math_max(0, note.shown - qty)
-    if possible then note.maybe = math_max(0, note.maybe - qty) end
-    -- an answer that came while it was bought may have counted them out already
-    note.absent = math_min(note.absent, note.shown)
-    note.maybe = math_min(note.maybe, note.shown - note.absent)
 end
 
--- Whether the item has a note now
+-- Whether the item has a note now, at any price
 function FM.SnipeNoteLives(key)
-    return Note(key) ~= nil
+    for at in pairs(notes[key] or {}) do
+        if Note(key, at) then return true end
+    end
+    return false
 end
 
 -- A changed price, a pause, the item out of the list: its note goes; without a key every note (sniping starts)

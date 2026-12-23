@@ -519,7 +519,9 @@ H.test("freeze: a carried craft holds back all this plan's crafts need, its craf
         FM.CraftedSince = function(key) return key == "201" and 6 or 0 end
         local out = NewPlan(FM, env, Rows(), nil, { ["201"] = { target = 12, since = env.clock - 3600, held = 0 } })
         local x = PickOf(out, "201")
-        H.same({ x.target, x.base, x.made >= 1 }, { 12, 6, true }, own .. " held: X makes of the 6 left what this plan gives it")
+        -- (its target: the 6 crafted and what it makes of the rest now, FRV-890)
+        H.same({ x.target, x.base, x.made >= 1 }, { 6 + x.made, 6, true }, own .. " held: X makes of the 6 left what this plan gives it")
+        H.eq(x.made, own == 6 and 6 or 2, own .. " held: of the 6 left")
         local uses, buys = x.took.stock["900"] or 0, (x.buys or {})[1] and x.buys[1].ah or 0
         H.eq(uses + buys, x.made, "its crafts' material")
         FM.FreezePick("201")
@@ -533,6 +535,46 @@ H.test("freeze: a carried craft holds back all this plan's crafts need, its craf
         H.same({ x.frozen, x.frozenNeed, others }, { true, buys * 10 * G, own - uses },
             own .. " held: it keeps all of yours it uses and needs its whole " .. buys .. " units' gold")
     end
+end)
+
+-- FRV-890: picks frozen or accepted before 1.226 from a plan that made fewer than their old target ("make 54" with the
+-- materials of 19) kept that number. The one-time repair gives them what their plan makes
+H.test("freeze: a pick frozen with more to make than its plan's materials is mended once (FRV-890)", function()
+    local FM = Setup()
+    local r = FM.R()
+    H.eq(r.targetsRepair, FM.TARGETS_REPAIR, "a new bucket is marked")
+    local function Entry(pick)
+        return { pos = 1, at = 1, pick = pick }
+    end
+    local function Old()
+        return {
+            Ada = {
+                short = Entry({ key = "short", kind = "craft", target = 54, made = 19, base = 0, amount = 19, since = 5 }),
+                carried = Entry({ key = "carried", kind = "craft", target = 51, made = 6, base = 20, amount = 6, since = 5 }),
+                whole = Entry({ key = "whole", kind = "craft", target = 51, made = 31, base = 20, amount = 31, since = 5 }),
+                pairs = Entry({ key = "pairs", kind = "craft", target = 5, made = 6, base = 0, amount = 6, since = 5 }), -- whole crafts of 2
+                yours = Entry({ key = "yours", kind = "craft", target = 40, made = 10, base = 0, amount = 40, amountSet = true, since = 5 }),
+                flip = Entry({ key = "flip", kind = "flip", amount = 5 }),
+            },
+            Bob = {
+                none = Entry({ key = "none", kind = "stock", target = 7, made = 0, base = 0, amount = 4, since = 5, makeStep = 1,
+                    steps = { "make", "list your 4 at 1g for 8h" }, reasons = { { "h", "One listing", "listing" }, { "p", "Make" }, { "l", "Deposit", "1s" } } }),
+                broken = "x",
+            },
+        }
+    end
+    r.frozenPicks, r.targetsRepair = Old(), nil
+    H.eq(FM.RepairFrozenTargets(r), 3, "three of them changed")
+    local ada, bob = r.frozenPicks.Ada, r.frozenPicks.Bob
+    H.same({ ada.short.pick.target, ada.carried.pick.target }, { 19, 26 }, "what the plan makes, after what was crafted before it")
+    H.same({ ada.whole.pick.target, ada.pairs.pick.target, ada.yours.pick.target, ada.flip.pick.target }, { 51, 5, 40, nil },
+        "a whole one, one of whole crafts, your number and a flip stay")
+    H.same(bob.none.pick, { key = "none", kind = "stock", made = 0, amount = 4, steps = { "list your 4 at 1g for 8h" },
+        reasons = { { "h", "One listing", "listing" }, { "l", "Deposit", "1s" } } }, "one that makes none: a plain Stock pick")
+    H.eq(r.targetsRepair, FM.TARGETS_REPAIR, "marked")
+    r.frozenPicks = Old()
+    H.eq(FM.RepairFrozenTargets(r), 0, "once per bucket")
+    H.same(r.frozenPicks, Old(), "nothing changes")
 end)
 
 ---------------------------------------------------------------- your units of a pick frozen out of scope (FRV-888)

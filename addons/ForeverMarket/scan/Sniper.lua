@@ -107,8 +107,8 @@ local addonName, FM = ...
 -- Which picks an item is sniped for (FRV-143): a pick sent from the market table is traced by its item key and the time
 -- of its plan (FM.trade.pickAt). saved[key].picks[pickKey] = { n = units still to buy for that pick, at = its plan }
 -- and saved[key].tracedMax = the most its picks may still buy together (what they were sent with less what was bought
--- for them), both as of tracedGot (the item's got then); what was bought since is taken off the picks in proportion
--- (TracedNow). The rest of the limit is yours (a number set in the window, or units of an item sniped before a pick
+-- for them), both as of tracedGot (the item's got then); what was bought since is taken off the picks (TracedNow), within
+-- one price in proportion. The rest of the limit is yours (a number set in the window, or units of an item sniped before a pick
 -- came). Two things change a traced pick's units (FRV-608):
 --   * a click on the pick (Shift+click, the menu's "Add plan to sniper") tops it up: the sniper then still buys for it
 --     what the plan shown still has to buy of the item for it (the market table sends that number,
@@ -130,7 +130,7 @@ local addonName, FM = ...
 -- A pick belongs to the character that sent it (FRV-169): the list is the realm's, a plan is one character's (its
 -- bags, bank, gold and recipes), so FM.SnipeFollowPlan follows only the picks of the logged-in character, and the
 -- same pick sent by another character is a pick of its own (its own entry, its units add up like two picks needing
--- one material). saved[key].picks[id] = { n, at, char, pick, sent, lost }: id = the pick's key .. "@" .. the character; an
+-- one material). saved[key].picks[id] = { n, at, char, pick, sent, lost, p }: id = the pick's key .. "@" .. the character; an
 -- entry saved before 1.46 has the pick's key as its id and no character: it is followed as before and becomes the
 -- character's whose plan or click first changes it. sent (1.48, review round 2 of PR 73) = the units the pick was
 -- given when its at was set (a click, a follow) and what clicks of that plan added since (FRV-608), kept while the trace
@@ -138,13 +138,32 @@ local addonName, FM = ...
 -- (FM.PickBuysLeft hands those purchases out in plan order, ui/table/Tooltips.lua ClickUnits); an entry without it
 -- (saved before 1.48) counts as nothing.
 --
+-- What a unit may cost (FRV-927; until 1.225 one price per item, the last click's, so a material two picks share was bought
+-- for both at it): each pick's units at the price the pick was sent with (its entry's p; an entry saved before has the
+-- item's), your part at the item's (saved.p; the last click's where nothing of the limit is yours). FM.SnipePrices lists them.
+--   * a hit starts at the lowest price, whose offers are for everything the item still buys; only when nothing is there to
+--     buy it goes to the next price, for the picks that pay it (MakeHit), so a purchase has one price
+--   * units bought come off the picks that pay their price, the lowest such price first; those bought above the lowest one
+--     are remembered with their price until the trace is written again (saved.dear)
+--   * a new plan hands what you hold to its picks in its own order, whatever it cost: no price gets more units by that than
+--     clicks asked for at it and are not bought yet (saved.asked, Priced.Follow); a click on the pick does
+--   * a price typed in the window (another than the one it shows), or sent without units, is every unit's (Priced.One)
+--
+-- A purchase the server refuses gives its units back to the picks it was made for (UncountUnits, GiveBack), also when a new
+-- plan came while it waited (FRV-928): that plan counted them as bought and asked nothing for the pick, which stays in the
+-- trace at 0 until the answer; after it the plan shown says what the pick needs (FM.SnipeFollowShown).
+--
 -- R.snipe = {
 --   list   = { key, ... }                              sniped items, in the order they were added
---   saved  = { [key] = { p = copper, n, got, paid, paused, picks, tracedGot, tracedMax, traceId } }  price,
+--   saved  = { [key] = { p = copper, n, got, paid, paused, picks, tracedGot, tracedMax, traceId, dear, asked } }  price,
 --                                                      "buy at most", kept after removal (its count starts again when
 --                                                      it is added again); paused = true while it is paused (FRV-101);
 --                                                      picks and tracedGot, tracedMax: the picks it is sniped for
---                                                      (FRV-143), each with its character (FRV-169)
+--                                                      (FRV-143), each with its character (FRV-169) and, since 1.226,
+--                                                      its price p (FRV-927); then also dear and asked = { [copper] =
+--                                                      units }, both only while the picks have several prices: what was
+--                                                      bought above the lowest one since tracedGot, and what clicks
+--                                                      asked for at each price and was not bought by then
 --                                                      (the pct of an item from before 1.25 is left unused; pauseWhy,
 --                                                      1.102 to 1.138, goes with the pause it marked: FRV-482)
 --   budget = { [character] = { base, since, reset, total, day, spent = { [key] = copper }, units = { [key] = n } } }
@@ -481,12 +500,17 @@ function FM.IsSniped(key)
     return s ~= nil and IndexOf(s.list, key) ~= nil
 end
 
--- Price of a sniped item in copper, nil when it has none
-local function Limit(key)
-    local saved = FM.SnipeSaved(key)
-    local p = saved and tonumber(saved.p)
+-- A price in whole copper, nil for anything that is none
+local function Copper(p)
+    p = tonumber(p)
     if not p or p ~= p or p < 1 then return nil end
     return math_floor(p)
+end
+
+-- The item's own price in copper, nil when it has none: the one of every unit no pick has a price for (FRV-927)
+local function ItemPrice(key)
+    local saved = FM.SnipeSaved(key)
+    return saved and Copper(saved.p)
 end
 
 -- "Buy at most" of a sniped item: units still to buy and the number (both nil when it has no number)
@@ -551,23 +575,26 @@ end
 
 -- A traced pick as it is stored: n = units still to buy for it, at = its plan, char = the character it belongs to,
 -- pick = its item key where the id is not the key itself, sent = its units when at was set (review round 2 of PR 73),
--- lost = the units among what it needed then that it buys again, as they are gone from your bags (FRV-739; nil: none)
-local function TraceEntry(id, pick, n, at, char, sent, lost)
-    return { n = n, at = at, char = char, pick = id ~= pick and pick or nil, sent = sent, lost = (lost or 0) > 0 and lost or nil }
+-- lost = the units among what it needed then that it buys again, as they are gone from your bags (FRV-739; nil: none),
+-- p = the most one of its units may cost (FRV-927)
+local function TraceEntry(id, pick, n, at, char, sent, lost, p)
+    return { n = n, at = at, char = char, pick = id ~= pick and pick or nil, sent = sent, lost = (lost or 0) > 0 and lost or nil, p = p }
 end
 
--- The traced picks of an item in a fixed order (by pick, then character), each { id, pick, char, n, at } as stored
--- (n as of tracedGot); an entry saved before 1.46 has no character and its pick's key as its id
+-- The traced picks of an item in a fixed order (by pick, then character), each { id, pick, char, n, at, p } as stored
+-- (n as of tracedGot); an entry saved before 1.46 has no character and its pick's key as its id, one saved before 1.226
+-- no price: the item's
 local function TraceList(saved)
     local list = {}
     if type(saved) ~= "table" or type(saved.picks) ~= "table" then return list end
+    local price = Copper(saved.p) or 1
     for id, t in pairs(saved.picks) do
         if type(id) == "string" and type(t) == "table" and tonumber(t.n) then
             list[#list + 1] = { id = id, pick = type(t.pick) == "string" and t.pick or id,
                 char = type(t.char) == "string" and t.char or nil,
                 n = math_max(0, math_floor(tonumber(t.n))), at = tonumber(t.at),
                 sent = tonumber(t.sent) and math_max(0, math_floor(tonumber(t.sent))) or nil,
-                lost = math_max(0, math_floor(tonumber(t.lost) or 0)) }
+                lost = math_max(0, math_floor(tonumber(t.lost) or 0)), p = Copper(t.p) or price }
         end
     end
     table_sort(list, function(a, b)
@@ -589,37 +616,167 @@ local function MyTrace(list, pick, me)
     return legacy
 end
 
--- What each traced pick still has to buy now: the units bought since tracedGot come off them in proportion to their
--- units (the remainder one by one in a fixed order; purchases beyond their units are your own part's). Returns the
--- list with .left per pick, their sum, and the most the item's picks may still buy together: tracedMax (what they were
--- sent with less what was bought for them, as of tracedGot; review round 3: one ceiling for the item, so a cut between
--- picks never lets it grow) less what was bought for them since, never under what they still have
+-- What the trace does with the prices of its picks (FRV-927), by name in one table: this file is at Lua's 200 locals
+local Priced = {}
+
+-- Units bought at `price` or less come off the picks that pay that much: the ones with the lowest such price first (what
+-- they need is found less often), within one price in proportion to their units (the remainder one by one in the list's
+-- order). Returns the units no pick took
+function Priced.TakeOff(list, units, price)
+    while units > 0 do
+        local at, sum = nil, 0
+        for _, t in ipairs(list) do
+            if t.left > 0 and t.p >= price and (not at or t.p < at) then at = t.p end
+        end
+        if not at then break end
+        for _, t in ipairs(list) do
+            if t.p == at then sum = sum + t.left end
+        end
+        local take, taken = math_min(sum, units), 0
+        for _, t in ipairs(list) do
+            if t.p == at then
+                local share = math_floor(take * t.left / sum)
+                t.left = t.left - share
+                taken = taken + share
+            end
+        end
+        for _, t in ipairs(list) do
+            if taken >= take then break end
+            if t.p == at and t.left > 0 then
+                t.left = t.left - 1
+                taken = taken + 1
+            end
+        end
+        units, price = units - take, at + 1
+    end
+    return units
+end
+
+-- What clicks asked for at each price of an item's picks and is not bought yet: { [price] = units }, from saved.asked (as of
+-- tracedGot, kept while the picks have several prices), never under what the picks of that price still have. One price: the
+-- item's ceiling (pool, TracedNow)
+function Priced.Rights(saved, list, pool)
+    local rights, left, base = {}, {}, {}
+    local asked = type(saved) == "table" and type(saved.asked) == "table" and saved.asked or {}
+    for _, t in ipairs(list) do
+        base[t.p], left[t.p] = (base[t.p] or 0) + t.n, (left[t.p] or 0) + t.left
+    end
+    for price, n in pairs(base) do
+        rights[price] = math_max(left[price], math_floor(tonumber(asked[price]) or n) - (n - left[price]))
+    end
+    local price = next(left)
+    if price and next(left, price) == nil then rights[price] = pool end
+    return rights
+end
+
+-- What each traced pick still has to buy now: the units bought since tracedGot come off them (Priced.TakeOff), first the ones
+-- bought above the lowest price (saved.dear, FRV-927: they were for the picks that pay that much; purchases beyond the
+-- picks' units are your own part's). Returns the list with .left per pick, their sum, and the most the item's picks may
+-- still buy together: tracedMax (what they were sent with less what was bought for them, as of tracedGot; review round 3:
+-- one ceiling for the item, so a cut between picks never lets it grow) less what was bought for them since, never under
+-- what they still have; last the same per price (Priced.Rights)
 local function TracedNow(saved)
     local list = TraceList(saved)
     local sum = 0
-    for _, t in ipairs(list) do sum = sum + t.n end
+    for _, t in ipairs(list) do
+        sum = sum + t.n
+        t.left = t.n
+    end
     local got = math_max(0, math_floor(tonumber(saved and saved.got) or 0))
     local pool = math_max(sum, math_floor(tonumber(saved and saved.tracedMax) or sum))
-    local bought = math_min(sum, math_max(0, got - math_floor(tonumber(saved and saved.tracedGot) or got)))
-    local taken = 0
-    for _, t in ipairs(list) do
-        local share = sum > 0 and math_floor(bought * t.n / sum) or 0
-        t.left = t.n - share
-        taken = taken + share
+    local units = math_max(0, got - math_floor(tonumber(saved and saved.tracedGot) or got))
+    local dear = {}
+    for price, n in pairs(list[1] and type(saved.dear) == "table" and saved.dear or {}) do dear[#dear + 1] = { price, n } end
+    table_sort(dear, function(a, b) return a[1] > b[1] end)
+    for _, d in ipairs(dear) do
+        local n = math_min(units, d[2])
+        Priced.TakeOff(list, n, d[1])
+        units = units - n
     end
-    for _, t in ipairs(list) do
-        if taken >= bought then break end
-        if t.left > 0 then
-            t.left = t.left - 1
-            taken = taken + 1
-        end
-    end
-    return list, sum - bought, pool - bought
+    Priced.TakeOff(list, units, 1)
+    local left = 0
+    for _, t in ipairs(list) do left = left + t.left end
+    pool = pool - (sum - left)
+    return list, left, pool, Priced.Rights(saved, list, pool)
 end
 
 local function ClearTrace(saved)
     if type(saved) ~= "table" then return end
-    saved.picks, saved.tracedGot, saved.tracedMax, saved.traceId = nil, nil, nil, nil
+    saved.picks, saved.tracedGot, saved.tracedMax, saved.traceId, saved.dear, saved.asked = nil, nil, nil, nil, nil, nil
+end
+
+-- The trace written again, as of the units bought until now: max = the item's ceiling, rights = the same per price
+function Priced.Write(saved, picks, max, rights)
+    local asked, first, several = {}, nil, false
+    for _, t in pairs(picks) do
+        asked[t.p] = rights[t.p]
+        first = first or t.p
+        several = several or t.p ~= first
+    end
+    saved.picks, saved.tracedMax, saved.asked, saved.dear = picks, max, several and asked or nil, nil
+    saved.tracedGot = math_max(0, math_floor(tonumber(saved.got) or 0))
+end
+
+-- A traced pick as it is now (TracedNow's), to be stored again
+function Priced.Kept(t)
+    return TraceEntry(t.id, t.pick, t.left, t.at, t.char, t.sent, t.lost, t.p)
+end
+
+---------------------------------------------------------------- what a unit may cost (FRV-927)
+
+-- What an item still buys, by price: { { p = price, n = units still to buy at up to it }, ... }, the lowest price first:
+-- each pick's units at its own price, what is left of the limit (your part, or no number at all: n = nil) at the item's
+-- price. Nothing left to buy: the item's price with 0. nil without a price
+function FM.SnipePrices(key)
+    local own = ItemPrice(key)
+    if not own then return nil end
+    local saved = FM.SnipeSaved(key)
+    local left = Left(key)
+    if type(saved.picks) ~= "table" or not left then return { { p = own, n = left } } end
+    local list, traced = TracedNow(saved)
+    local at, out = {}, {}
+    if left > traced then at[own] = left - traced end
+    for _, t in ipairs(list) do
+        if t.left > 0 then at[t.p] = (at[t.p] or 0) + t.left end
+    end
+    for p, n in pairs(at) do out[#out + 1] = { p = p, n = n } end
+    table_sort(out, function(a, b) return a.p < b.p end)
+    return out[1] and out or { { p = own, n = 0 } }
+end
+
+-- The most a unit of a sniped item may cost now: the highest price it still buys at; nil without a price
+function FM.SnipePrice(key)
+    local list = FM.SnipePrices(key)
+    return list and list[#list].p
+end
+
+-- The units of an item that may still cost `price` each: what is still to buy for the picks that pay that much, and your
+-- part when the item's price is that high; nil = no limit
+function Priced.LeftAt(key, price)
+    local units = 0
+    for _, e in ipairs(FM.SnipePrices(key) or {}) do
+        if e.p >= price then
+            if not e.n then return nil end
+            units = units + e.n
+        end
+    end
+    return units
+end
+
+-- "2s 75c", with several prices "2s 75c for 5 and 3s for 3": what the units still to buy may cost
+function FM.SnipePriceText(key)
+    local list, parts = FM.SnipePrices(key), {}
+    if not list or not list[2] then return FM.FormatMoney(list and list[1].p) end
+    for i, e in ipairs(list) do parts[i] = FM.FormatMoney(e.p) .. " for " .. FM.FormatCount(e.n) end
+    return table_concat(parts, ", ", 1, #parts - 1) .. " and " .. parts[#parts]
+end
+
+-- One price for every unit of the item from now on: typed in the window, or sent without units (FRV-927)
+function Priced.One(saved, price)
+    for _, t in pairs(type(saved) == "table" and type(saved.picks) == "table" and saved.picks or {}) do
+        if type(t) == "table" then t.p = price end
+    end
+    if type(saved) == "table" then saved.asked, saved.dear = nil, nil end
 end
 
 -- A trace started anew (a new item, a restart, the first pick of an item) gets its own id: a purchase counted while
@@ -632,15 +789,34 @@ end
 
 -- A purchase failed after the trace was written again (tracedGot above got now): tracedGot comes down by its units
 -- (shift), so later purchases come off the picks first again, and the d of them the trace took off its picks go back to
--- them in proportion and to the item's ceiling (review rounds 4 and 5: else they became your own part, which no plan
--- lowers; what it took off your own part stays there)
-local function GiveBack(saved, d, shift)
+-- them and to the item's ceiling (review rounds 4 and 5: else they became your own part, which no plan lowers; what it
+-- took off your own part stays there): to each pick those it had (took[id], FRV-927: a purchase at the lowest price is for
+-- the picks of every price), the ones of a pick that left the trace meanwhile in proportion to the picks of the lowest
+-- price that is as high as `price`, the most a unit of the purchase might cost (none: of the highest one)
+local function GiveBack(saved, d, shift, price, took)
     saved.tracedGot = math_max(0, math_floor(tonumber(saved.tracedGot) or 0) - shift)
-    local list = TraceList(saved)
-    if not list[1] or d <= 0 then return end
-    local sum = 0
-    for _, t in ipairs(list) do sum = sum + t.n end
-    local given = 0
+    local all, at = TraceList(saved), nil
+    if not all[1] or d <= 0 then return end
+    local total, list, sum, given = 0, {}, 0, 0
+    for _, t in ipairs(all) do total = total + t.n end
+    saved.tracedMax = math_max(total, math_floor(tonumber(saved.tracedMax) or total)) + d
+    local asked = type(saved.asked) == "table" and saved.asked or {}
+    for _, t in ipairs(all) do
+        local own = math_min(d, took and took[t.id] or 0)
+        if own > 0 then
+            t.n, d = t.n + own, d - own
+            saved.picks[t.id].n = t.n
+            if asked[t.p] then asked[t.p] = asked[t.p] + own end
+        end
+    end
+    if d <= 0 then return end
+    for _, t in ipairs(all) do
+        local fits, best = t.p >= price, at and at >= price
+        if not at or fits and (not best or t.p < at) or not fits and not best and t.p > at then at = t.p end
+    end
+    for _, t in ipairs(all) do
+        if t.p == at then list[#list + 1], sum = t, sum + t.n end
+    end
     for _, t in ipairs(list) do
         local share = sum > 0 and math_floor(d * t.n / sum) or 0
         saved.picks[t.id].n = t.n + share
@@ -656,12 +832,12 @@ local function GiveBack(saved, d, shift)
             rest = rest - add
         end
     end
-    saved.tracedMax = math_max(sum, math_floor(tonumber(saved.tracedMax) or sum)) + d
+    if asked[at] then asked[at] = asked[at] + d end
 end
 
--- The picks of a sniped item with what each still has to buy: { { pick = key, left, at, char, mine }, ... }, or nil
--- without any (the market table's and the sniper window's tooltips). char = the character it was sent by (nil for one
--- saved before 1.46), mine = false for a pick of another character (FRV-169: the tooltips name it)
+-- The picks of a sniped item with what each still has to buy: { { pick = key, left, at, char, mine, price }, ... }, or nil
+-- without any (the market table's and the sniper window's tooltips). price = the most a unit for it may cost (FRV-927), char = the character
+-- it was sent by (nil for one saved before 1.46), mine = false for a pick of another character (FRV-169: the tooltips name it)
 function FM.SnipeTrace(key)
     local saved = FM.SnipeSaved(key)
     local list = TracedNow(saved)
@@ -669,7 +845,8 @@ function FM.SnipeTrace(key)
     local me = FM.PlayerName()
     local out = {}
     for i, t in ipairs(list) do
-        out[i] = { pick = t.pick, left = t.left, at = t.at, char = t.char, mine = t.char == nil or t.char == me, sent = t.sent }
+        out[i] = { pick = t.pick, left = t.left, at = t.at, char = t.char, mine = t.char == nil or t.char == me, sent = t.sent,
+            price = t.p }
     end
     return out
 end
@@ -730,6 +907,60 @@ local function Capped(list, wanted, ceil)
     return out
 end
 
+-- The units a follow gives the picks of an item (shares, by id), with their prices (FRV-927): a plan hands what you bought
+-- to its picks in its own order, whatever it cost, so the units bought for the pick with the higher price would be the
+-- other one's, and the sniper would buy the dear ones again. So the picks of a price get no more than clicks asked for at
+-- that price or a higher one, less what was bought there (rights, Priced.Rights, which follow: what a lower price takes
+-- over is gone at the higher one) and the units of theirs that are gone (gone, FRV-739); what they lack the picks with a
+-- lower price keep, up to what they had. free = the pick you clicked: it gets what the plan says. The dearest price first;
+-- over = the units that go to a lower price
+function Priced.Follow(list, shares, rights, gone, free)
+    local order = {}
+    for _, t in ipairs(list) do
+        if shares[t.id] ~= nil then order[#order + 1] = t end
+    end
+    table_sort(order, function(a, b)
+        if a.p ~= b.p then return a.p > b.p end
+        return a.id < b.id
+    end)
+    local out, prices, used, over, i = {}, {}, {}, 0, 1
+    while order[i] do
+        local price, last, want = order[i].p, i, 0
+        while order[last + 1] and order[last + 1].p == price do last = last + 1 end
+        for j = i, last do
+            local t = order[j]
+            local units = math_max(0, math_floor(tonumber(shares[t.id]) or 0))
+            out[t.id], want = units, want + units
+            rights[price] = rights[price] + math_max(0, t.pick == free and units - t.left or gone[t.id] or 0)
+        end
+        local room = rights[price]
+        for _, p in ipairs(prices) do room = room + rights[p] - used[p] end
+        -- too many at this price: each keeps what it had first (the last in the order gives up first)
+        local cut = math_max(0, want - room)
+        for _, floor in ipairs({ true, false }) do
+            for j = last, i, -1 do
+                local t = order[j]
+                local less = math_min(cut, math_max(0, out[t.id] - (floor and t.left or 0)))
+                out[t.id], cut, over, want = out[t.id] - less, cut - less, over + less, want - less
+            end
+        end
+        -- what the dearer picks lack: these buy it at their own price instead, up to what they had
+        for j = i, last do
+            local t = order[j]
+            local more = math_max(0, math_min(over, room - want, t.left - out[t.id]))
+            out[t.id], over, want = out[t.id] + more, over - more, want + more
+        end
+        for j = #prices, 1, -1 do
+            local p = prices[j]
+            local take = math_max(0, math_min(want - rights[price], rights[p] - used[p]))
+            rights[p], rights[price] = rights[p] - take, rights[price] + take
+        end
+        prices[#prices + 1], used[price] = price, want
+        i = last + 1
+    end
+    return out
+end
+
 -- New units for the traced picks of an item from a newer plan: wanted[id] = what the plan asks of the pick with that
 -- id (TraceList's), Capped (above). A pick the plan still asks for stays traced also at 0 (review round 2: the cap left
 -- it nothing; a click on it fills it, Topped); one the plan no longer asks for (0) leaves the trace and takes what it
@@ -741,17 +972,24 @@ end
 -- nothing was bought (the item then leaves the list, with a kept entry too: review round 7).
 -- lost[id] = the units of it the pick buys again now because they are gone from your bags (FRV-739, FM.PickLost): those gone
 -- since its entry was written are needed on top of what it was sent with, so the item's ceiling grows by them; within a
--- plan (within) it comes down again by those that are back, not by the ones bought meanwhile (TracedNow took them off)
-local function Retrace(saved, wanted, at, keep, lost, within)
-    local list, traced, ceil = TracedNow(saved)
+-- plan (within) it comes down again by those that are back, not by the ones bought meanwhile (TracedNow took them off).
+-- The prices stay, and what each pick gets follows them (Priced.Follow; free: the pick you clicked). waits: a confirmed purchase
+-- of the item waits for the server's answer (FRV-928): a pick the plan asks nothing for stays traced at 0 until then, so
+-- that a refusal gives it its units back (UncountUnits); the next follow drops it
+local function Retrace(saved, wanted, at, keep, lost, within, free, waits)
+    local list, traced, ceil, rights = TracedNow(saved)
     local got = math_max(0, math_floor(tonumber(saved.got) or 0))
-    local gone = 0
+    local gone, goneOf = 0, {}
     for _, t in ipairs(list) do
-        if wanted[t.id] ~= nil then gone = gone + (lost[t.id] or 0) - t.lost end
+        if wanted[t.id] ~= nil then
+            goneOf[t.id] = (lost[t.id] or 0) - t.lost
+            gone = gone + goneOf[t.id]
+        end
     end
     if gone < 0 then gone = within and math_min(0, gone + math_max(0, got - math_floor(tonumber(saved.tracedGot) or 0))) or 0 end
     ceil = math_max(0, ceil + gone)
     local shares = Capped(list, wanted, ceil)
+    if next(rights) and next(rights, (next(rights))) then shares = Priced.Follow(list, shares, rights, goneOf, free) end
     local n = tonumber(saved.n)
     local own = n and math_max(0, math_floor(n) - got - traced) or 0
     local me = FM.PlayerName()
@@ -759,31 +997,23 @@ local function Retrace(saved, wanted, at, keep, lost, within)
     for _, t in ipairs(list) do
         local asked = wanted[t.id]
         if asked == nil then
-            picks[t.id] = TraceEntry(t.id, t.pick, t.left, t.at, t.char, t.sent, t.lost)
+            picks[t.id] = Priced.Kept(t)
         else
             local units = math_max(0, math_floor(tonumber(shares[t.id]) or 0))
-            if units >= 1 or math_floor(tonumber(asked) or 0) >= 1 or (keep and keep[t.id]) then
+            local needs = units >= 1 or math_floor(tonumber(asked) or 0) >= 1 or (keep and keep[t.id])
+            if not needs then ceil, rights[t.p] = ceil - t.left, rights[t.p] - t.left end
+            if needs or waits then
                 -- within the plan it was sent for (an amount you set, a purchase by hand: FRV-188, FRV-189), what the
                 -- sniper bought for it stays in its sent (review round 1 of PR 90: the table's ClickUnits reads it)
                 local sent = units
                 if t.at == at and t.sent then sent = units + math_max(0, t.sent - t.left) end
-                picks[t.id] = TraceEntry(t.id, t.pick, units, at, me or t.char, sent, lost[t.id])
-            else
-                ceil = ceil - t.left
+                picks[t.id] = TraceEntry(t.id, t.pick, units, at, me or t.char, sent, lost[t.id], t.p)
             end
         end
     end
     local sum = 0
     for _, t in pairs(picks) do sum = sum + t.n end
-    if next(picks) then
-        saved.picks, saved.tracedGot, saved.tracedMax = picks, got, math_max(sum, ceil)
-    else
-        -- a purchase that waits for its answer was these picks': when it fails, no pick needs its units any more
-        -- (UncountUnits, FRV-608)
-        local buy = S.buy
-        if buy and buy.stage == "confirm" and buy.traceId and buy.traceId == saved.traceId then buy.dropped = true end
-        ClearTrace(saved)
-    end
+    if next(picks) then Priced.Write(saved, picks, math_max(sum, ceil), rights) else ClearTrace(saved) end
     return math_min(MAX_UNITS, got + own + sum)
 end
 
@@ -791,9 +1021,9 @@ end
 -- now on, of the plan made at `at`, and what clicks asked for (its sent, the item's ceiling) follows; within the plan it
 -- was sent for, what the sniper bought for it stays in its sent. The other picks and your part of the limit stay, and so
 -- does the count: 4 / 4 becomes 4 / 9. Returns the new limit and the units added (negative: an older plan's number was
--- higher). lost = the units among them it buys again (FRV-739, TraceEntry)
-local function Topped(saved, id, units, at, lost)
-    local list, sum, ceil = TracedNow(saved)
+-- higher). lost = the units among them it buys again (FRV-739, TraceEntry), price = the click's for them (FRV-927)
+local function Topped(saved, id, units, at, lost, price)
+    local list, sum, ceil, rights = TracedNow(saved)
     local got = math_max(0, math_floor(tonumber(saved.got) or 0))
     local n = tonumber(saved.n)
     local own = n and math_max(0, math_floor(n) - got - sum) or 0
@@ -803,14 +1033,15 @@ local function Topped(saved, id, units, at, lost)
         if t.id == id then
             left = t.left
             local bought = t.at == at and t.sent and math_max(0, t.sent - t.left) or 0
-            picks[id] = TraceEntry(id, t.pick, units, at, me or t.char, units + bought, lost)
+            picks[id] = TraceEntry(id, t.pick, units, at, me or t.char, units + bought, lost, price)
+            rights[t.p] = rights[t.p] - t.left
+            rights[price] = (rights[price] or 0) + units
         else
-            picks[t.id] = TraceEntry(t.id, t.pick, t.left, t.at, t.char, t.sent, t.lost)
+            picks[t.id] = Priced.Kept(t)
         end
     end
     local more = units - left
-    saved.picks, saved.tracedGot = picks, got
-    saved.tracedMax = math_max(sum + more, ceil + math_max(0, more))
+    Priced.Write(saved, picks, math_max(sum + more, ceil + math_max(0, more)), rights)
     return math_min(MAX_UNITS, got + own + sum + more), more
 end
 
@@ -955,11 +1186,20 @@ end
 local function CountUnits(buy)
     local saved = FM.SnipeSaved(buy.key)
     if not saved then return end
-    -- the trace it may be taken off (FRV-143), and how many of its units: the picks' still to buy come first
-    local _, left = TracedNow(saved)
+    -- the trace it may be taken off (FRV-143), and how many of its units: the picks' still to buy come first. Bought above
+    -- the lowest price of the picks it is for the ones that pay that much (saved.dear, FRV-927)
+    local list, left = TracedNow(saved)
     buy.traceId = type(saved.picks) == "table" and saved.traceId or nil
-    buy.traceQty = math_min(buy.qty, left)
+    buy.dear = nil
+    for _, t in ipairs(list) do buy.dear = buy.dear or t.p < buy.price and buy.price or nil end
+    if buy.dear then
+        if type(saved.dear) ~= "table" then saved.dear = {} end
+        saved.dear[buy.dear] = (tonumber(saved.dear[buy.dear]) or 0) + buy.qty
+    end
     saved.got = (tonumber(saved.got) or 0) + buy.qty
+    local rest, after = TracedNow(saved)
+    buy.traceQty, buy.took = left - after, {} -- (the units of each pick among them, for a refusal: the list's order is fixed)
+    for i, t in ipairs(rest) do buy.took[t.id] = list[i].left - t.left end
     saved.paid = (tonumber(saved.paid) or 0) + (buy.reserved or 0)
     buy.counted = S.countSet[buy.key] or 0 -- the count it went into
 end
@@ -980,13 +1220,11 @@ local function UncountUnits(buy)
     if type(saved.picks) == "table" and tracedGot and tracedGot > saved.got then
         local shift = math_min(buy.qty, tracedGot - saved.got)
         local same = buy.traceId and saved.traceId == buy.traceId
-        GiveBack(saved, same and math_min(buy.traceQty or 0, shift) or 0, shift)
-    end
-    -- its picks needed the item no more while it waited (Retrace, FRV-608): the units are not bought again for nobody;
-    -- an item nothing else is left to buy of leaves the list, as when a plan needs it no more
-    if buy.dropped and tonumber(saved.n) then
-        local n = math_floor(tonumber(saved.n)) - (buy.traceQty or 0)
-        if n >= 1 then saved.n = n else FM.SnipeRemove(buy.key) end
+        GiveBack(saved, same and math_min(buy.traceQty or 0, shift) or 0, shift, buy.price, buy.took)
+    elseif buy.dear and type(saved.dear) == "table" and saved.traceId == buy.traceId then
+        local n = (tonumber(saved.dear[buy.dear]) or 0) - buy.qty
+        saved.dear[buy.dear] = n > 0 and n or nil
+        if next(saved.dear) == nil then saved.dear = nil end
     end
 end
 
@@ -1057,7 +1295,10 @@ local function Set(key, price, units, reset)
     if not s then return false end
     local saved = s.saved[key]
     if type(saved) ~= "table" then saved = {} end
-    if saved.p ~= math_floor(price) then Forget(key) end -- another price takes the answers as they are
+    if saved.p ~= math_floor(price) then
+        Forget(key) -- another price takes the answers as they are
+        for _, t in ipairs(TraceList(saved)) do saved.picks[t.id].p = t.p end -- a pick saved without a price keeps this one
+    end
     saved.p = math_floor(price)
     if units ~= nil then
         units = tonumber(units)
@@ -1088,10 +1329,12 @@ local function Set(key, price, units, reset)
 end
 
 -- The same from the window or /fm: a number set by hand is yours, the picks the item was sniped for are forgotten
--- (FRV-143); a new price with the same number keeps them. While max units are required (FRV-506) an item is never left
--- without a number: false and "units" for an empty number (units false or 0, or nil for an item without one)
+-- (FRV-143); a new price with the same number keeps them, and is the price of all their units; the price the window shows
+-- (the highest one) is no new one, each pick keeps its own (FRV-927; an item added again has no picks, all its units are
+-- bought at the price given). While max units are required (FRV-506) an item is
+-- never left without a number: false and "units" for an empty number (units false or 0, or nil for an item without one)
 function FM.SnipeSet(key, price, units, reset)
-    local saved = FM.SnipeSaved(key)
+    local saved, shown = FM.SnipeSaved(key), FM.SnipePrice(key)
     if UnitsRequired() then
         local n = tonumber(units)
         if units == nil then n = saved and tonumber(saved.n) end
@@ -1100,10 +1343,10 @@ function FM.SnipeSet(key, price, units, reset)
     if saved and units ~= nil then
         local n = tonumber(units)
         n = (n and n == n and n >= 1) and math_min(MAX_UNITS, math_floor(n)) or nil
-        if n ~= tonumber(saved.n) then
-            ClearTrace(saved)
-            if S.buy and S.buy.key == key then S.buy.dropped = nil end -- a number of yours stays when the purchase fails
-        end
+        if n ~= tonumber(saved.n) then ClearTrace(saved) end
+    end
+    if saved and type(saved.picks) == "table" and Copper(price) and not reset and FM.IsSniped(key) then
+        if Copper(price) == shown then price = saved.p else Priced.One(saved, Copper(price)) end
     end
     return Set(key, price, units, reset)
 end
@@ -1222,7 +1465,9 @@ end
 -- units of an older plan are replaced, "updated"), and nothing when it has them (true, nil, 0, "again", or "price" when
 -- only the price is new). The same pick of another character is left alone and this one adds as a pick of its own. While
 -- max units are required (FRV-506) an item that would be left without a number is refused (false, "units"), unless
--- bare: added for its number to be typed in the window
+-- bare: added for its number to be typed in the window.
+-- price (FRV-927): a pick's is for its own units, the other picks and your part keep theirs; units without a pick are your
+-- part, theirs is the item's; a price without units is for every unit of the item, as one typed in the window
 local function AddFromTable(key, price, units, mode, restarted, trace, bare)
     price = tonumber(price)
     if type(key) ~= "string" or not price or price < 1 then return false, "price" end
@@ -1239,21 +1484,30 @@ local function AddFromTable(key, price, units, mode, restarted, trace, bare)
     local me = FM.PlayerName()
     local traced = trace and units and sniped and not reset and saved and MyTrace((TracedNow(saved)), trace.pick, me) or nil
     local lost = trace and type(trace.lost) == "table" and trace.lost[key] or nil -- (of the units: those it buys again, FRV-739)
+    -- the item's price beside a pick: your part's, the pick's where nothing of the limit is yours
+    local ofItem = price
+    if trace and n and not reset and saved then
+        local _, sum = TracedNow(saved)
+        if n - math_max(0, math_floor(tonumber(saved.got) or 0)) > sum then ofItem = ItemPrice(key) or price end
+    end
     if traced and traced.at == trace.at and units <= traced.left then
         -- nothing short (FRV-608): nothing is added; a new "up to" price of the plan is set, the limit, the count and
         -- the picks stay (review round 4)
         saved.picks[traced.id].lost = (lost or 0) > 0 and lost or nil
-        if math_floor(price) ~= Limit(key) then
-            if not Set(key, price, nil) then return false, "price" end
+        if math_floor(price) ~= traced.p then
+            Forget(key)
+            Topped(saved, traced.id, traced.left, trace.at, lost, math_floor(price))
+            if not Set(key, ofItem, nil) then return false, "price" end
             return true, nil, 0, "price"
         end
         return true, nil, 0, "again"
     end
     if units and units < 1 then units = nil end
-    if trace and not units then trace = nil end -- a pick without units: nothing to trace
+    if trace and not units then trace, ofItem = nil, price end -- a pick without units: nothing to trace
     local limit, added, how = units, nil, nil
     if units and traced then
-        limit, added = Topped(saved, traced.id, units, trace.at, lost)
+        if traced.p ~= math_floor(price) then Forget(key) end
+        limit, added = Topped(saved, traced.id, units, trace.at, lost, math_floor(price))
         if traced.at ~= trace.at then how = "updated" end
     elseif units and sniped and not reset then
         limit, added = (n or (saved and math_max(0, math_floor(tonumber(saved.got) or 0)) or 0)) + units, units
@@ -1262,32 +1516,39 @@ local function AddFromTable(key, price, units, mode, restarted, trace, bare)
     if not limit and not n and not bare and UnitsRequired() then return false, "units" end
     -- an item added to the list without units does not get the number it had before (FRV-608)
     if limit == nil and not sniped then limit = false end
-    if not Set(key, price, limit, reset) then return false, "price" end
+    if not trace and not units and sniped and not reset then Priced.One(saved, math_floor(price)) end
+    if not Set(key, ofItem, limit, reset) then return false, "price" end
     if reset and restarted then restarted[key] = true end
     saved = FM.SnipeSaved(key)
     if trace and saved and not traced then
         local id = TraceId(trace.pick, me)
         if sniped and not reset then
             -- one more pick: its units are still to buy from now, the picks traced before keep what is left of theirs
-            local list, _, ceil = TracedNow(saved)
-            local picks = {}
-            for _, t in ipairs(list) do picks[t.id] = TraceEntry(t.id, t.pick, t.left, t.at, t.char, t.sent, t.lost) end
-            picks[id] = TraceEntry(id, trace.pick, units, trace.at, me, units, lost)
-            saved.picks, saved.tracedGot = picks, math_max(0, math_floor(tonumber(saved.got) or 0))
-            saved.tracedMax = (list[1] and ceil or 0) + units -- the ceiling grows by what this pick is sent with
+            local list, _, ceil, rights = TracedNow(saved)
+            local picks, p = {}, math_floor(price)
+            for _, t in ipairs(list) do picks[t.id] = Priced.Kept(t) end
+            picks[id] = TraceEntry(id, trace.pick, units, trace.at, me, units, lost, p)
+            rights[p] = (rights[p] or 0) + units
+            Priced.Write(saved, picks, (list[1] and ceil or 0) + units, rights) -- the ceiling grows by what this pick is sent with
             if not list[1] then saved.traceId = NewTraceId() end
+            -- Set looked at what the client holds before this pick was there: again with its units and price (the hit it may
+            -- have made stays until then, so an offer sounds once); a price the item did not have takes the answers as they are
+            local known = saved.p == p
+            for _, t in ipairs(list) do known = known or t.p == p end
+            if not known then Forget(key) end
+            EvaluateHeld(key)
         else
             -- a new item, or its count started again: this pick alone (FM.SnipeFromPlan sends a traced pick's
             -- material once, a material listed twice summed up)
-            saved.picks = { [id] = TraceEntry(id, trace.pick, units, trace.at, me, units, lost) }
-            saved.tracedGot, saved.tracedMax = math_max(0, math_floor(tonumber(saved.got) or 0)), units
+            Priced.Write(saved, { [id] = TraceEntry(id, trace.pick, units, trace.at, me, units, lost, math_floor(price)) }, units, {})
             saved.traceId = NewTraceId()
         end
     end
     return true, nil, added, how
 end
 
--- "144 Heavy Leather up to 2s 75c", "Heavy Leather up to 2s 75c (37 / 144 bought)" for the chat, the real count also
+-- "144 Heavy Leather up to 2s 75c", "Heavy Leather up to 2s 75c (37 / 144 bought)" for the chat, "8 Rune Thread up to 44s
+-- for 5 and 60s for 3" with picks of several prices (FM.SnipePriceText, FRV-927), the real count also
 -- when it is above the number ("(150 / 60 bought, done)"); added: "40 added" to the limit (FRV-128), restarted:
 -- "count started again", how: "already sniped for this plan" ("again") or "updated to the new plan" (FRV-143);
 -- "(paused)" after it while the item is paused in the window (FRV-101), and a note while it waits for its max units
@@ -1295,7 +1556,7 @@ end
 local HOW_TEXT = { again = "already sniped for this plan", updated = "updated to the new plan",
     price = "this plan's price, no units added" }
 local function Describe(key, added, restarted, how)
-    local text = Name(key) .. " up to " .. FM.FormatMoney(Limit(key))
+    local text = Name(key) .. " up to " .. FM.SnipePriceText(key)
     local left, n = Left(key)
     local saved = FM.SnipeSaved(key)
     local got = saved and math_max(0, math_floor(tonumber(saved.got) or 0)) or 0
@@ -1495,9 +1756,10 @@ end
 -- item at the AH (FM.PickBuysLeft: less what was bought while the plan was made, FRV-608), the item's picks together
 -- never more than they still had to buy (Capped: the follow buys nothing you did not click for, so it may leave a pick
 -- short; a Shift+click on the pick adds the rest, FRV-608); a pick in it that no longer buys the item at the AH none. A
--- pick the plan does not show stays as it was, and so does your part of the limit. Only the units follow: the price
--- stays the one you sniped at (a Shift+click on the pick sets the new plan's). picks = the plan's picks (also those out
--- of scope), at = its time.
+-- pick the plan does not show stays as it was, and so does your part of the limit. Only the units follow: each pick's
+-- price stays the one you sniped it at (a Shift+click on the pick sets the new plan's), and its units are bought at no more
+-- (Priced.Follow, FRV-927; free: a pick you clicked whose units another pick of a lower price has gets them at its own).
+-- picks = the plan's picks (also those out of scope), at = its time.
 -- One chat line names the items whose limit changed; an item nothing is left to buy for and nothing was bought of
 -- leaves the list (its saved price and number stay, as after the window's X). Only the picks of the logged-in character
 -- follow (FRV-169: the plan counts its bags, bank, gold and recipes; a pick another character sent keeps its units and
@@ -1517,7 +1779,7 @@ end
 -- again on top of what you clicked for, and no more once they are back (Retrace): FM.SnipeFollowStock, after your bags changed.
 -- reread = true: the plan shown was read again from what you hold (a light pass, FRV-768): units bought again are among a
 -- pick's purchases from then on and no longer named lost, which does not mean that they are back
-function FM.SnipeFollowPlan(picks, at, changed, reread)
+function FM.SnipeFollowPlan(picks, at, changed, reread, free)
     local s = Data()
     if not s or type(at) ~= "number" then return end
     local plan, lostOf = {}, {}
@@ -1553,17 +1815,19 @@ function FM.SnipeFollowPlan(picks, at, changed, reread)
             end
         end
         if follow then
-            local before = Left(key)
-            local limit = Retrace(saved, shares, at, keep, lost, changed ~= nil and not reread)
+            local before, was = Left(key), FM.SnipePriceText(key)
+            local limit = Retrace(saved, shares, at, keep, lost, changed ~= nil and not reread, free, FM.SnipeInFlight(key) > 0)
             if limit < 1 then
                 FM.SnipeRemove(key) -- no pick needs it and nothing was bought: it leaves the list
                 removed[#removed + 1] = Name(key)
             else
                 saved.n = limit
                 local after = Left(key)
-                if after ~= before then
+                if after ~= before or FM.SnipePriceText(key) ~= was then
                     S.hits[key] = nil -- it was sized for the old limit (a purchase on its way is checked again at its quote)
                     EvaluateHeld(key)
+                end
+                if after ~= before then
                     changes[#changes + 1] = string_format("%s %s left (was %s)", Name(key), FM.FormatCount(after or 0),
                         FM.FormatCount(before or 0))
                 end
@@ -1659,7 +1923,7 @@ end
 local DeepScanBusy = FM.SearchDeepScanBusy
 
 local function Searchable(key, b)
-    if Kind(key) == "item" or not Limit(key) or Paused(key) or NeedsUnits(key) then return false end
+    if Kind(key) == "item" or not ItemPrice(key) or Paused(key) or NeedsUnits(key) then return false end
     local left = Left(key)
     if left and left <= 0 then return false end -- done: its number is bought
     return Room(b) > 0
@@ -2136,37 +2400,48 @@ local function UnitsAt(rows, limit)
     return n
 end
 
--- The item's picture at its price (FRV-614): the rows less the units just bought (AtPrice), and how many units that are,
--- those bought since of which the rows are not known left out too
+-- The item's picture at a price (FRV-614): the rows less the units just bought (AtPrice), and how many units that are,
+-- those bought since of which the rows are not known left out too (not at a price under the one they were bought at)
 local function Offered(key, pic, limit)
     local rows = AtPrice(pic.rows, limit, StillListed(key, pic.rows, pic.t))
-    return rows, math_max(0, UnitsAt(rows, limit) - pic.bought)
+    return rows, math_max(0, UnitsAt(rows, limit) - ((pic.boughtTo or 0) <= limit and pic.bought or 0))
 end
 
 -- The item's hit from its picture: units of others at or under the price, cheapest first, as many as the note of a
 -- refused quote says are there (FRV-614, scan/SniperQuote.lua; every one without a note), the item's units still to buy
 -- and the budget (at their cap) allow. from = what it starts from: "s" a search answer, "q" a refused quote, "p" the
 -- picture after a purchase (FRV-615); the last two need no search in between and live READY_KEEP, or until the next
--- answer. Returns the hit (nil for none, and for an item that is paused, FRV-101, waits for its max units, FRV-506, or
+-- answer. An item whose picks have several prices (FRV-927) starts at the lowest one, whose offers are for everything it
+-- still buys; only when none is there to buy, the next price, for what the picks that pay it still buy (Priced.LeftAt): so a
+-- purchase never mixes units of which some would be too dear for a pick, and its quote is held to one price. limit = that
+-- price. Returns the hit (nil for none, and for an item that is paused, FRV-101, waits for its max units, FRV-506, or
 -- is being bought right now) and whether only the budget is short for a unit
 local function MakeHit(key, from)
-    local limit, pic = Limit(key), S.picture[key]
-    if not (limit and pic) then return nil, false end
-    local rows, most = Offered(key, pic, limit)
-    local there, possible = FM.SnipeNoteUnits(key, most)
+    local prices, pic = FM.SnipePrices(key), S.picture[key]
+    if not (prices and pic) then return nil, false end
     local b = Budget(true)
-    local left = Left(key)
-    most = math_min(there or most, left or most)
-    -- the cap goes by every offer shown at the price: the server may give any of them
-    local qty, total, top, taken, cap, reach = SizeHit(rows, rows, b and Room(b) or 0, most)
+    local room = b and Room(b) or 0
+    local limit, rows, possible, short = nil, nil, nil, false
+    local qty, total, top, taken, cap, reach = 0, nil, nil, nil, nil, nil
+    for _, e in ipairs(prices) do
+        local most, there
+        limit = e.p
+        rows, most = Offered(key, pic, limit)
+        there, possible = FM.SnipeNoteUnits(key, most, limit)
+        most = math_min(there or most, Priced.LeftAt(key, limit) or most)
+        -- the cap goes by every offer shown at the price: the server may give any of them
+        qty, total, top, taken, cap, reach = SizeHit(rows, rows, room, most)
+        if qty > 0 then break end
+        short = short or most > 0
+    end
     local held = Paused(key) or NeedsUnits(key)
-    if qty <= 0 or held or (S.buy and S.buy.key == key) then return nil, most > 0 and qty <= 0 and not held end
+    if qty <= 0 or held or (S.buy and S.buy.key == key) then return nil, short and qty <= 0 and not held end
     local now, answer = GetTime(), from == "s"
     S.hot[key] = now
     -- possible = units that only may be there (FRV-614); search = the first rows of others in the answer, foundAt = when it
     -- came, for the log of a purchase that fails (FRV-373); sent = when the sniper sent that answer's search, nil for
     -- another's, answeredAt = when it came, or when this hit was made without one (FRV-611)
-    return { key = key, itemID = pic.itemID, qty = qty, total = total, cap = cap, top = top, reach = reach, rows = taken,
+    return { key = key, itemID = pic.itemID, limit = limit, qty = qty, total = total, cap = cap, top = top, reach = reach, rows = taken,
         shown = rows, t = now, keep = not answer and READY_KEEP or nil, from = from, possible = possible or nil,
         search = RowsText(pic.rows, LOG_SEARCH_ROWS), foundAt = pic.t, sent = answer and pic.sent or nil,
         answeredAt = answer and pic.answeredAt or now }, false
@@ -2184,7 +2459,7 @@ end
 Evaluate = function(itemID)
     local key = tostring(itemID)
     if not FM.IsSniped(key) then return end
-    local limit = Limit(key)
+    local limit = FM.SnipePrice(key)
     if not limit then return end
     local ah = C_AuctionHouse
     local n = ah.GetNumCommoditySearchResults(itemID)
@@ -2217,12 +2492,12 @@ Evaluate = function(itemID)
         answeredAt = S.answeredAt[itemID], bought = 0 }
     if old and old.no == no then
         -- the same answer looked at again: what was bought since stays off it
-        pic.t, pic.bought, pic.boughtAt = old.t, old.bought, old.boughtAt
+        pic.t, pic.bought, pic.boughtAt, pic.boughtTo = old.t, old.bought, old.boughtAt, old.boughtTo
     elseif old and old.bought > 0 and now - old.boughtAt <= SHADOW_KEEP and FM.SnipeNoteLives(key)
         and UnitsAt(rows, limit) == UnitsAt(old.rows, limit) then
         -- units bought while it has a note, the AH still shows as many as before: they are no new ones (FRV-613's lag,
         -- for a purchase of which the rows are not known)
-        pic.bought, pic.boughtAt = old.bought, old.boughtAt
+        pic.bought, pic.boughtAt, pic.boughtTo = old.bought, old.boughtAt, old.boughtTo
     end
     S.picture[key] = pic
     local had = S.hits[key] ~= nil
@@ -2342,20 +2617,20 @@ end
 -- rounded down), not above the cap of these units (FRV-612: any mix of the offers shown at your price, a cheaper one
 -- too) unless all its units cost one price at or under yours (FRV-620: the AH's list can lag behind what the server
 -- sells; a total that is no multiple of the units mixes prices, and a unit of it may cost more than yours), unit price
--- and average not above your price, not more units than the item still has to buy, the same budget as when the hit was
--- found, inside it and inside your gold. No side effects: Confirm asks again
+-- and average not above your price (the one the hit was made at, FRV-927), not more units than the item still has to buy at
+-- that price, the same budget as when the hit was found, inside it and inside your gold. No side effects: Confirm asks again
 local function QuoteOK(buy, total, unit)
     if not IsNumber(total) or total <= 0 or not IsNumber(unit) or unit <= 0 then
         return false, WHY.noValid
     end
     if math_floor(total / buy.qty) ~= math_floor(unit) then return false, WHY.stray end
-    local limit = Limit(buy.key)
-    if total > buy.cap and not (limit and unit <= limit and total == unit * buy.qty) then return false, WHY.dearer end
+    local limit = buy.price
+    if total > buy.cap and not (unit <= limit and total == unit * buy.qty) then return false, WHY.dearer end
     if BlizzardBuying() then return false, WHY.blizzard end
     if Paused(buy.key) then return false, WHY.paused end
     if NeedsUnits(buy.key) then return false, WHY.noUnits end
-    if not limit or unit > limit or total > limit * buy.qty then return false, WHY.price end
-    local left = Left(buy.key)
+    if unit > limit or total > limit * buy.qty then return false, WHY.price end
+    local left = Priced.LeftAt(buy.key, limit)
     if left and buy.qty > left then return false, WHY.left end
     if Budget(false) ~= buy.budget then return false, WHY.refreshed end
     if total > Room(buy.budget) then return false, WHY.budget end
@@ -2390,8 +2665,8 @@ end
 -- the item's answer
 local function TooDear(buy)
     local key = buy.key
-    local limit, pic = Limit(key), S.picture[key]
-    if not (limit and pic) then return nil end
+    local limit, pic = buy.price, S.picture[key]
+    if not pic then return nil end
     local rows, shown = Offered(key, pic, limit)
     -- below: what the purchase could take; a row at your price the budget did not reach is one above, as for its cap
     -- (the reach is the one of the answer the purchase was made from, a newer one is split at your price)
@@ -2406,7 +2681,7 @@ local function TooDear(buy)
     end
     local sure, maybe = FM.SnipeUnitsThere(buy.qty, buy.quote, below, above)
     local changed = sure + maybe >= buy.qty
-    if not changed then FM.SnipeNoteQuote(key, shown, sure, maybe) end
+    if not changed then FM.SnipeNoteQuote(key, shown, sure, maybe, limit) end
     local hit = ReadyHit(key)
     if changed then return "the offers changed meanwhile" .. (hit and ", the next wheel step asks again" or "") end
     local n = sure > 0 and sure or maybe
@@ -2653,7 +2928,7 @@ function FM.SnipeBuyClick(key)
     local b = Budget(true)
     if not b then return end
     local room = Room(b)
-    local left = Left(hit.key)
+    local left = Priced.LeftAt(hit.key, hit.limit)
     if hit.cap > room or (left and hit.qty > left) then
         -- found while more budget or units were left (another purchase came since): buy what still fits
         local qty, total, top, taken, cap, reach = SizeHit(hit.rows, hit.shown, room, left)
@@ -2673,7 +2948,7 @@ function FM.SnipeBuyClick(key)
     -- sent, answeredAt, startMark, sinceBought and between for the timing log (FRV-611, FRV-716)
     buy = { id = S.buyId, key = hit.key, itemID = hit.itemID, qty = hit.qty, expected = hit.total, cap = hit.cap,
         reach = hit.reach, possible = hit.possible, stage = "quote", minUnit = hit.rows[1][1], t = now, budget = b,
-        rows = hit.rows, search = hit.search, foundAt = hit.foundAt, startAt = now, sent = hit.sent, price = Limit(hit.key),
+        rows = hit.rows, search = hit.search, foundAt = hit.foundAt, startAt = now, sent = hit.sent, price = hit.limit,
         from = hit.from, answeredAt = hit.answeredAt, startMark = Mark() }
     local boughtAt = S.boughtAt[hit.key]
     if boughtAt and now - boughtAt <= SINCE_MAX then buy.sinceBought = now - boughtAt end
@@ -2785,8 +3060,11 @@ FM.On("COMMODITY_PURCHASE_SUCCEEDED", function()
     if not orphan then
         -- what its picture still shows at your price is the next wheel step's, with no search in between (FRV-615)
         local pic = S.picture[buy.key]
-        if pic and not placed then pic.bought, pic.boughtAt = pic.bought + buy.qty, now end
-        FM.SnipeNoteBought(buy.key, buy.qty, buy.possible)
+        if pic and not placed then
+            pic.boughtTo = pic.bought > 0 and math_min(pic.boughtTo or buy.price, buy.price) or buy.price
+            pic.bought, pic.boughtAt = pic.bought + buy.qty, now
+        end
+        FM.SnipeNoteBought(buy.key, buy.qty, buy.possible, buy.price)
         ReadyHit(buy.key)
     end
     -- the purchase log (trade/Cost.lua) gets it with the quote this purchase confirmed (FRV-102: its confirm comes
@@ -3221,7 +3499,7 @@ function FM.SnipeStatus()
                     paused = true
                 elseif NeedsUnits(key) and Kind(key) ~= "item" then
                     bare = true
-                elseif Kind(key) ~= "item" and Limit(key) and not (left and left <= 0) then
+                elseif Kind(key) ~= "item" and ItemPrice(key) and not (left and left <= 0) then
                     waits = true
                     break
                 end
@@ -3281,7 +3559,8 @@ end
 -- (units, spent; FRV-40), whether its quote waits for a confirm (confirm), its "buy at most" (n, left, done; nil
 -- without a number), what it bought since its count was last reset (got, paid; with or without a number, FRV-128),
 -- whether it is paused (paused, FRV-101; only you pause an item, FRV-482), whether it waits for its max units
--- (needsUnits, FRV-506)
+-- (needsUnits, FRV-506), the most a unit may cost now (price) and what it still buys at which price (prices: Prices,
+-- FRV-927)
 function FM.SnipeItemState(key)
     local hit = FreshHit(key)
     local seen = S.seen[key]
@@ -3289,7 +3568,10 @@ function FM.SnipeItemState(key)
     local saved = FM.SnipeSaved(key)
     local budget = FM.SnipeBudgetInfo()
     local buy = S.buy
+    local prices = FM.SnipePrices(key)
     return {
+        price = prices and prices[#prices].p,
+        prices = prices or {},
         hit = hit,
         seen = seen,
         seenAge = seen and (GetTime() - seen.t) or nil,

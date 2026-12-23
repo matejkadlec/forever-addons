@@ -9,6 +9,8 @@
 --   * the note follows later answers: more units shown are new ones, fewer take the absent ones off first, then the
 --     possible ones; units bought come off what it shows; it runs out 20 s after its quote, later each time it is proven
 --     again (the flow with the sniper: sniper_test.lua)
+--   * an item whose picks have several prices has a note for each (FRV-927): one says nothing of another price; units bought
+--     come off the notes of their price and of the higher ones, which show them too
 
 local H = require("harness")
 
@@ -111,4 +113,26 @@ H.test("snipe quote: the note follows later answers and purchases, and runs out 
     H.same({ FM.SnipeNoteLives("1"), FM.SnipeNoteLives("2") }, { false, true }, "one item's note forgotten")
     FM.SnipeNoteForget()
     H.eq(FM.SnipeNoteLives("2"), false, "every note")
+end)
+
+H.test("snipe quote: a note per price of an item (FRV-927)", function()
+    local FM, env = Load()
+    local function Units(shown, price) return { FM.SnipeNoteUnits("1", shown, price) } end
+    FM.SnipeNoteQuote("1", 3, 0, 0, 4400)
+    H.same(Units(3, 4400), { 0, false }, "none of the 3 up to 44s is there")
+    H.same(Units(11, 6000), {}, "nothing known of the 11 up to 60s")
+    env.clock = env.clock + 5
+    FM.SnipeNoteQuote("1", 11, 8, 0, 6000)
+    H.same({ Units(3, 4400), Units(11, 6000) }, { { 0, false }, { 8, false } }, "each its own")
+    -- 2 bought at up to 60s: not among those up to 44s
+    FM.SnipeNoteBought("1", 2, nil, 6000)
+    H.same({ Units(5, 4400), Units(9, 6000) }, { { 2, false }, { 6, false } }, "off the higher one; 2 new ones up to 44s")
+    -- 2 bought at up to 44s: both show them
+    FM.SnipeNoteBought("1", 2, nil, 4400)
+    H.same({ Units(3, 4400), Units(7, 6000) }, { { 0, false }, { 4, false } }, "off both")
+    env.clock = env.clock + 15
+    H.same(Units(3, 4400), {}, "20 s after its quote: gone")
+    H.eq(FM.SnipeNoteLives("1"), true, "the other one lasts")
+    env.clock = env.clock + 5
+    H.eq(FM.SnipeNoteLives("1"), false, "until its own end")
 end)
