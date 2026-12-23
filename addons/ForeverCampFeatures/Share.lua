@@ -81,9 +81,11 @@ local stats = {
     leaveTries = 0
 }
 local senders = {}
--- The last try of each entry on each map and route: entry -> { [map] = { [route] = { at (time()), took } } }, for every
--- entry shared since the login or /reload (weak keys: expired entries leave it with the list); the route "NONE" is a
--- try without any
+-- What each entry was told as on each map, and the last try on each route: entry -> { [map] = { x, y, routes =
+-- { [route] = { at (time()), took } } } }, for every entry shared since the login or /reload (weak keys: expired entries
+-- leave it with the list); the route "NONE" is a try without any. A report names one map, so an object at a border you
+-- are in range of from both sides goes out once for each (FRV-1009), also when you have changed the map before the
+-- first one could be sent (FRV-1032)
 local tries = setmetatable({}, { __mode = "k" })
 local prefixResult
 local lastInvalid
@@ -433,30 +435,34 @@ local function Send(text, distribution, target)
     return took
 end
 
--- The tries of an entry on the map it is on now, or nil: a report names one map, so an object at a border you are in
--- range of from both sides goes out once for each (FRV-1009)
-local function TriesOf(entry)
-    return tries[entry] and tries[entry][entry.map]
-end
-
--- Note a try of an entry on a route
-local function NoteTry(entry, route, now, took)
+-- An entry's report on the map it is on now (tries), a new one when it has none there, with the entry's place
+local function ReportOf(entry)
     tries[entry] = tries[entry] or {}
-    tries[entry][entry.map] = tries[entry][entry.map] or {}
-    tries[entry][entry.map][route] = { at = now, took = took }
+    local report = tries[entry][entry.map] or { routes = {} }
+    report.x, report.y = entry.x, entry.y
+    tries[entry][entry.map] = report
+    return report
 end
 
--- True when an entry may go out on a route now: not tried on it yet, or refused there REFUSED_RETRY ago
-local function IsDue(entry, route, now)
-    local routes = TriesOf(entry)
-    local last = routes and routes[route]
+-- True when a report may go out on a route now: not tried on it yet, or refused there REFUSED_RETRY ago
+local function IsDue(report, route, now)
+    local last = report.routes[route]
     return not last or (not last.took and now - last.at >= REFUSED_RETRY)
 end
 
--- True when an entry shared since the login or /reload has not reached the channel
-local function IsWaiting(entry)
-    local routes = TriesOf(entry)
-    return routes ~= nil and not (routes.CHANNEL and routes.CHANNEL.took)
+-- True when a report has not reached the channel
+local function IsWaiting(report)
+    return not (report.routes.CHANNEL and report.routes.CHANNEL.took)
+end
+
+-- True when a report of the entry, on any map, has not reached the channel
+local function HasWaiting(entry)
+    for _, report in pairs(tries[entry]) do
+        if IsWaiting(report) then
+            return true
+        end
+    end
+    return false
 end
 
 -- The routes open now: the channel, or without it the guild and your party or raid
@@ -483,8 +489,8 @@ local function MaySend()
     return db.enabled and db.share and C_ChatInfo ~= nil and C_ChatInfo.SendAddonMessage ~= nil
 end
 
--- Send an entry on every open route it is due on (IsDue), never once its lifetime is over
-local function SendEntry(entry)
+-- Send an entry's report on a map on every open route it is due on (IsDue), never once the entry's lifetime is over
+local function SendReport(entry, map, report)
     local now = time()
     local age = now - entry.time
     if age >= ns.OBJECT_BY_KEY[entry.key].duration then
@@ -493,24 +499,24 @@ local function SendEntry(entry)
     local routes = Routes()
     if #routes == 0 then
         -- noted only for the count: a route that opens later is tried at once
-        if IsDue(entry, "NONE", now) then
-            NoteTry(entry, "NONE", now, true)
+        if IsDue(report, "NONE", now) then
+            report.routes.NONE = { at = now, took = true }
             stats.noRoute = stats.noRoute + 1
         end
         return
     end
     local text
     for _, route in ipairs(routes) do
-        if IsDue(entry, route.name, now) then
+        if IsDue(report, route.name, now) then
             if InLockdown() then
                 stats.lockdown = stats.lockdown + 1
                 return
             end
-            text = text or ns.EncodeReport({ key = entry.key, map = entry.map, x = entry.x, y = entry.y,
+            text = text or ns.EncodeReport({ key = entry.key, map = map, x = report.x, y = report.y,
                 kind = entry.kind, age = age })
             local took = Send(text, route.name, route.target)
-            NoteTry(entry, route.name, now, took)
-            if took and route.name == "CHANNEL" then
+            report.routes[route.name] = { at = now, took = took }
+            if took and route.name == "CHANNEL" and not HasWaiting(entry) then
                 entry.toSend = nil
             end
         end
@@ -521,39 +527,45 @@ end
 -- took it SharePending tries again. isPlacement: your new placement goes out at once, also in the entry of your
 -- earlier one
 function ns.ShareEntry(entry, isPlacement)
+    if isPlacement then
+        -- a new object: nothing of the earlier one goes out any more
+        tries[entry] = nil
+    end
     if not MaySend() then
         return
     end
     local now = time()
-    if isPlacement or not tries[entry] then
-        tries[entry] = {}
-    end
-    local routes = TriesOf(entry) or {}
-    for name, try in pairs(routes) do
+    local report = ReportOf(entry)
+    for name, try in pairs(report.routes) do
         if try.took and now - try.at >= RESEND_INTERVAL then
             -- you are still at it: the route is told again
-            routes[name] = nil
+            report.routes[name] = nil
         end
     end
-    tries[entry][entry.map] = routes
     if isPlacement then
         entry.toSend = true
     end
-    SendEntry(entry)
+    SendReport(entry, entry.map, report)
 end
 
--- At every check: what the channel has not taken yet (it was not joined, the chat lockdown, a refusal), also when you
--- have left it since. A placement and a soft target are reported only once, so they have no other way out. Each route
--- gets an entry once; a placement saved before a /reload goes out only from the character who placed it (another one
--- of the account can be on another realm)
+-- At every check: what the channel has not taken yet (it was not joined, the chat lockdown, a refusal), for each map it
+-- was found on, also when you have left it since. A placement and a soft target are reported only once, so they have no
+-- other way out. Each route gets a map's report once; a placement saved before a /reload goes out only from the
+-- character who placed it (another one of the account can be on another realm), as on the map it was on last
 function ns.SharePending(entries)
     if not MaySend() then
         return
     end
     for _, entry in ipairs(entries) do
-        local isYours = entry.toSend and entry.owner == ns.CharKey()
-        if (isYours or IsWaiting(entry)) and ns.IsObjectEnabled(entry.key) then
-            SendEntry(entry)
+        if ns.IsObjectEnabled(entry.key) then
+            if not tries[entry] and entry.toSend and entry.owner == ns.CharKey() then
+                ReportOf(entry)
+            end
+            for map, report in pairs(tries[entry] or {}) do
+                if IsWaiting(report) then
+                    SendReport(entry, map, report)
+                end
+            end
         end
     end
 end
