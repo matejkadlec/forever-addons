@@ -340,7 +340,7 @@ local function PlacePanel()
         return
     end
     frame.docked = false
-    local position = ns.GetDB().panelPos
+    local position = ns.PanelPosition()
     if position then
         frame:SetPoint(position.point, UIParent, position.relPoint, position.x, position.y)
     else
@@ -541,6 +541,8 @@ local function CreatePanel()
     f:SetScript("OnShow", ns.UpdatePanel)
     f:SetScript("OnHide", function(self)
         self.confirm:Hide()
+        -- the settings page had it above the Options window
+        self:SetFrameStrata("MEDIUM")
     end)
     tinsert(UISpecialFrames, FRAME_NAME)
 
@@ -640,6 +642,15 @@ function ns.HidePanel()
     end
 end
 
+-- Show the panel above the Options window (strata HIGH) until it closes: the settings page's button
+function ns.ShowPanelAbove()
+    ns.ShowPanel()
+    if frame then
+        frame:SetFrameStrata("DIALOG")
+        frame:Raise()
+    end
+end
+
 function ns.TogglePanel()
     if frame and frame:IsShown() then
         frame:Hide()
@@ -671,7 +682,7 @@ function ns.ApplyPanelSettings()
     ns.UpdatePanel()
 end
 
--- The profession window opens the panel with it only while "Open queue window automatically" is on, docks a panel
+-- The profession window opens the panel with it only while the option autoOpen is on, docks a panel
 -- that is open already, and hides a docked panel with it (HookScript leaves Blizzard's scripts alone). A window that
 -- comes back within a few seconds only switched professions (Camelot hides it when a trade skill closes): the docked
 -- panel it closed comes back with it, so a switch of professions during a run keeps the panel (FRV-220).

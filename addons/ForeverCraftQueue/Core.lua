@@ -685,7 +685,7 @@ ns.AUTO_STRIKES = 2
 -- refused), nil (not tried yet); craftStrikes / openStrikes count the refused tries that a press then did;
 -- blocked: the game's last blocked call; build: the client build it was last seen on. Another build checks again
 -- what worked, but a refusal stays, with its blocked call (FRV-238: the game blocks a craft without a press, and a
--- try after every client update only brought its "Interface action failed" line back); Try again forgets it.
+-- try after every client update only brought its "Interface action failed" line back); /fcq debug retry forgets it.
 function ns.CleanAuto(saved, build)
     local auto = { craftStrikes = 0, openStrikes = 0, build = build }
     if type(saved) ~= "table" then
