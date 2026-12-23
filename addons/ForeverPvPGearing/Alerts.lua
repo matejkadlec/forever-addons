@@ -1,9 +1,9 @@
 local _, ns = ...
 
 -- The alerts (FRV-682): the aim can be bought (a chat line, a short text on the screen, a sound), Honor, the Tarnished
--- Undermine Reals or a mark nearly full, the week's cap of Rank Points reached, and what is left for the aim after a
--- battleground. Which are due is decided in Advice.lua (ns.DueAlerts). In a battleground and in a fight there is only
--- the chat line: the text and the sound come after it.
+-- Undermine Reals or a mark nearly full, the week's cap of Rank Points reached, an open Field of Honor week at login, and
+-- what is left for the aim after a battleground. Which are due is decided in Advice.lua (ns.DueAlerts). In a
+-- battleground and in a fight there is only the chat line: the text and the sound come after it.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -146,12 +146,16 @@ local TELL = {
         local real = ns.StatusOf(ns.GetCharacter(), ns.GetDB()).real
         ns.Print(string_format(L.ALERT_REAL, real.amount, real.cap), ns.PickLine(due.pick, Item))
     end,
-    marks = function(due)
+    marks = function(due, plan, state)
         ns.Print(string_format(L.ALERT_MARKS, L.BATTLEGROUNDS[due.mark.battleground]),
-            string_format(L.ALERT_MARKS_VALUE, due.mark.held, ns.MAX_MARKS))
+            string_format(L.ALERT_MARKS_VALUE, due.mark.held, ns.MAX_MARKS,
+                ns.TurnInText(ns.SpareMark(plan, due.mark), state.faction)))
     end,
     rank = function(_, _, state)
         ns.Print(L.ALERT_RANK, string_format(L.ALERT_RANK_VALUE, state.rank.level))
+    end,
+    weekly = function(due)
+        ns.Print(L.WEEKLY_NAME, ns.WeekText(due.week))
     end
 }
 

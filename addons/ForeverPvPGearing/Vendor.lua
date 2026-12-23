@@ -93,8 +93,8 @@ local function RankLine(index, id)
     return 0
 end
 
--- The NPC ID of the open merchant, nil when it cannot be read
-local function MerchantNPC()
+-- The NPC ID of the open merchant or quest giver, nil when it cannot be read
+local function OpenNPC()
     local guid = ns.Ask(UnitGUID, "npc")
     return type(guid) == "string" and tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) or nil
 end
@@ -131,7 +131,7 @@ function ns.ReadMerchant()
     if not store then
         return 0, 0
     end
-    local npc, now = MerchantNPC(), ns.Now()
+    local npc, now = OpenNPC(), ns.Now()
     local read, unread, told = 0, 0, {}
     for index = 1, count do
         local id = OfferItem(index)
@@ -313,19 +313,29 @@ local function SetPin(npc, vendor, x, y)
     return true
 end
 
--- Show the way to a vendor: TomTom, else the map's pin, else its place in the chat. A pin of the player's own stays
+-- The player talks to someone: the way to them is done (TurnIns.lua; a merchant's ends below)
+function ns.EndWayHere()
+    local npc = OpenNPC()
+    if npc then
+        ClearWay(npc)
+    end
+end
+
+-- Show the way to a vendor or quest giver: TomTom, else the map's pin, else the place in the chat. A pin of the player's
+-- own stays
 function ns.ShowWay(npc)
-    local vendor = ns.VENDORS[npc]
+    local vendor = ns.VENDORS[npc] or ns.QUEST_GIVERS[npc]
+    local who = ns.VENDORS[npc] and L.WAY_VENDOR or L.WAY_GIVER
     local x, y, text = vendor.x / 100, vendor.y / 100, ns.VendorPlace(vendor)
     ClearWay()
     if SetTomTom(npc, vendor, x, y) then
         ns.Print(L.WAY_TOMTOM, text)
     elseif C_Map and ns.Ask(C_Map.HasUserWaypoint) then
-        ns.Print(L.WAY_OWN_PIN, text)
+        ns.Print(L.WAY_OWN_PIN .. " " .. who, text)
     elseif SetPin(npc, vendor, x, y) then
         ns.Print(L.WAY_PIN, text)
     else
-        ns.Print(L.WAY_CHAT, text)
+        ns.Print(who, text)
     end
 end
 
@@ -374,10 +384,7 @@ events:SetScript("OnEvent", function(_, event)
     if event == "MERCHANT_SHOW" then
         open, visit = true, visit + 1
         -- arrived: the way there is done
-        local npc = MerchantNPC()
-        if npc then
-            ClearWay(npc)
-        end
+        ns.EndWayHere()
         Scan(READ_AGAIN)
     elseif event == "MERCHANT_CLOSED" then
         open = false

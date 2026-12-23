@@ -312,8 +312,8 @@ local function PickList(char, held, pays, weights, factor)
 end
 
 -- The state ns.MakePlan needs, nil while the game does not tell the class and faction. Also info = { weights, loading =
--- the items without a value yet, pending = the picks without one, rates, paceEstimate, pace, weekHours, state = the
--- first }
+-- the items without a value yet, pending = the picks without one, rates, paceEstimate, pace, weekHours, week =
+-- ns.OpenWeek, state = the first }
 local function State(char)
     if not (char.class and char.faction) then
         return nil
@@ -330,7 +330,8 @@ local function State(char)
     local info = { weights = weights, rates = rates, loading = 0, pending = 0,
         weekHours = (ns.WeekHours(games, now)) }
     local pace, weeks = ns.CharacterPace(char)
-    info.pace, info.paceEstimate = ns.PlanPace(rates, char.rank, info.weekHours, pace, weeks)
+    info.pace, info.paceEstimate = ns.PlanPace(rates, char.rank, info.weekHours, pace, weeks, ns.TurnInPace(char, now))
+    info.week = ns.OpenWeek(char)
     -- what lies in the bank is owned either way, but pays for the plan only while it counts
     local owned, held = ns.OwnedRewards(char), ns.HeldItems(char)
     local pays, reading = ns.HeldItems(char, not db.countBank), ns.GameReading(char, not db.countBank)
@@ -497,7 +498,7 @@ function ns.LineContext(info, name)
     local state = info.state
     return { play = state.play, rank = state.rank, rankTotals = state.rankTotals or ns.RANK_TOTALS,
         weekHours = info.weekHours, weekLeft = state.weekLeft, pace = info.pace, paceEstimate = info.paceEstimate,
-        prices = state.prices, faction = state.faction, name = name }
+        prices = state.prices, faction = state.faction, week = info.week, name = name }
 end
 
 local function Points(gain)

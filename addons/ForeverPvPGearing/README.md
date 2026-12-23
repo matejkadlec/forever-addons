@@ -28,10 +28,11 @@ One line says it for your aim, in the window and with `/fpg plan`:
 `/fpg` opens and closes it, and so do a key of your choice (`Esc -> Options -> Keybindings -> Jim's Forever AddOns`) and `PvP Gearing` in the menu of the Jim's Forever AddOns minimap button. It has three tabs: the plan, the [battlegrounds](#the-battlegrounds-tab) and the [enchants](#the-enchants).
 
 - **At the top** are your Honor against its cap, your rank with the Rank Points in it, and your marks. They turn orange when they are nearly full (Honor from 90% of its cap, marks from 28 of 30)
+- **Also to do**, below your aim, names the open [Field of Honor week and marks to hand in](#field-of-honor-and-spare-marks) while there are any
 - **Your aim** is the reward to get next. **Next** are the purchases after it in their order, each with its rank and price. **Also worth getting** is what Honor does not buy. **Done** is what you own already, **Left out** what you skipped
 - Point at an item for its tooltip and why it stands there. **Click** it to see it on the right: what it adds to your gear, the set bonus it completes, what you have of its price and rank, who sells it, and the best enchants for its slot
 - **Right-click** an item: `Pin as my next aim`, `Skip this item`, and `Remove pin` or `Remove skip` to take it back. **Shift+click** puts its link in the chat, **Ctrl+click** shows it in the Dressing Room
-- `Show the way` sets a TomTom waypoint when you have TomTom, else a pin on the game's map, else it writes the place in the chat. It never replaces or removes a pin or waypoint of yours, and takes its own away when you open that vendor
+- `Show the way` sets a TomTom waypoint when you have TomTom, else a pin on the game's map, else it writes the place in the chat. It never replaces or removes a pin or waypoint of yours, and takes its own away when you open that vendor or talk to that quest giver
 - The gear at the top opens the settings. Drag the window where you want it, Escape closes it
 
 ## How the plan chooses
@@ -49,7 +50,7 @@ You have the last word: pin a reward and it stays your aim until you buy it, ski
 
 The second tab of the window, made of the battlegrounds the AddOn has recorded for this character (the last 500).
 
-- **What to queue for.** While your aim lacks marks, the battleground that gives them: "Queue Arathi Basin: you need 6 of its marks (about 4 games)". Else the one that pays you the most Honor an hour, the queue counted: "Warsong Gulch pays you best: 1,530 Honor an hour over your last 9 games". "An estimate" stands where you have not played that battleground three times yet. When you have reached this week's cap of Rank Points it says that more games give Honor and marks only
+- **What to queue for.** While your aim lacks marks, the battleground that gives them: "Queue Arathi Basin: you need 6 of its marks (about 4 games)". Else the one that pays you the most Honor an hour, the queue counted: "Warsong Gulch pays you best: 1,530 Honor an hour over your last 9 games". "An estimate" stands where you have not played that battleground three times yet. When you have reached this week's cap of Rank Points it says that more games give Honor and marks only. A battleground that your open [Field of Honor week](#field-of-honor-and-spare-marks) asks for is named too: "... and it counts for Field of Honor week 4"
 - **Your Rank Points this week** against what the week's cap leaves room for, and when the next rank comes at your pace: the next one your plan waits for, else the one after yours. In your first week with the AddOn it says "or more", since it did not see how the week began
 - **The table** has a row for each battleground and one for all of them, for **This week** (the PvP week, from one weekly reset to the next), the **Last 7 days** or **All time**
   - A `?` stands where fewer than 3 games tell the number
@@ -62,6 +63,18 @@ The second tab of the window, made of the battlegrounds the AddOn has recorded f
 - `Reset statistics` deletes the recorded battlegrounds of this character after you confirm it. The plan's times start again too, since they come from the same games. Your other characters keep theirs
 
 `/fpg games` and `/fpg rates` print the same games and rates in the chat.
+
+## Field of Honor and spare marks
+
+Quests give Honor and Rank Points too. The window names those you can do now under **Also to do**, right below your aim. Click one for the way to its quest giver, point at it for what it pays.
+
+- **Field of Honor** are the weekly quests for level 60 of Wizzik Dustfizz in Gadgetzan: "Field of Honor: week 4 is open (3 Arathi Basin battles): Wizzik Dustfizz, Gadgetzan, Tanaris (about 51.9, 27.2)". Each needs the one before it, so one week is open at a time, and one you have done is gone from the list. Take the quest before you play for it
+- **What to queue for** counts it in: when a battleground serves the open week, the line that says what to do and the Battlegrounds tab name it
+- **Spare marks:** marks your plan does not need can be handed in, 3 at a time, to the Alliance Brigadier General in Stormwind or the Horde Warbringer in Orgrimmar: "7 Alterac Valley marks are spare: 2 turn-ins". From 28 marks on you are told before more are lost
+- **What a quest pays** is "not known yet" until you hand it in with the AddOn on: then it is measured by your Honor and Rank Points before and after, and the chat tells you: "Field of Honor week 4 handed in: +300 Honor, +750 Rank Points". Your other characters know it from then on
+- The Rank Points of these quests count in how fast your plan expects your next rank, but not in what a battleground gives you
+
+What weeks 9 and 10 ask for is not known yet: the window says so when you get there.
 
 ## Also worth getting
 
@@ -105,8 +118,9 @@ Each can be turned off in the settings or with `/fpg alerts <name>`; `/fpg alert
 | `aim` | Your aim can be bought: one chat line with the vendor, a text on the screen (`text`) and a sound (`sound`), once for each aim |
 | `game` | After each battleground: what it gave and what is left for your aim |
 | `honor` | Your Honor reaches 90% of its cap (50 to 100% in the settings): what to buy now, or that nothing can be bought yet. Also when your Tarnished Undermine Reals reach the same share of theirs and something is worth buying for them |
-| `marks` | You have 28 or more of a mark (10 to 30 in the settings; you can carry 30), those in the bank included |
+| `marks` | You have 28 or more of a mark (10 to 30 in the settings; you can carry 30), those in the bank included: how many are spare and who takes them |
 | `rank` | You reached this week's cap of Rank Points |
+| `weekly` | At login while a [Field of Honor](#field-of-honor-and-spare-marks) week is open to you |
 | `vendor` | The highlight of your aim in the vendor's window |
 
 In a battleground and in a fight there is only the chat line; the text and the sound come afterwards. The settings let you pick the sound and `Test` it with the text.
@@ -176,12 +190,14 @@ It needs none of them.
 
 - It never buys, sells, equips or uses an item, and never spends Honor, marks or gold
 - It never queues for a battleground, accepts an invitation or leaves one
+- It never takes a quest or hands one in
 - It sends nothing to other players. Shift+click only writes into a chat box you have opened
 
 ## Limits
 
 - **The built-in weights are simple.** Only those for hunters come from a player's own weights. Those for the other classes are estimates, chosen by class, not by talents: a feral druid or a shadow priest should pick others with `/fpg weights`, or use Pawn. The plan says so when it uses an estimate
 - **The shipped prices were seen in the game at the Alliance's quartermasters on a hunter.** That the other classes and the Horde pay the same comes from other players, and the names and places of the Horde's quartermasters come from the web. Open their windows once and you have the real prices. If a vendor stands somewhere else, please [tell me](#bugs-and-ideas)
+- **The Field of Honor weeks and the places of their quest giver and of those who take marks** come from the game's files and from other players, not from my own game yet. That is why the places say "about"
 - **Prices count as confirmed only once you have opened the vendor's window.** When a vendor asks another price than the AddOn knew, theirs counts from then on, and the chat tells you once
 - **Times are estimates** from your own last games. A battleground you have not played three times to its end counts with the average of your others and an estimate of its marks
 - **Not counted in the plan:** gear in your bags other than PvP rewards and what "Also worth getting" knows, the set bonuses of other gear you wear, and limits such as the most hit that is useful

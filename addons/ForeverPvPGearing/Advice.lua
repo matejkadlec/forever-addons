@@ -24,13 +24,14 @@ local table_concat = table.concat
 -- What the status bar shows of a character: { honor, honorCap, honorFull = nearly at the cap (the setting
 -- honorWarning), marks = { { item, battleground, count, held = with the bank, full = nearly at the most one can carry
 -- (marksWarning) }, ... }, real = { amount, cap, full } of the Tarnished Undermine Reals (nil: not read yet), rank (as
--- saved; nil: the game does not tell) }. count leaves the bank out while the setting countBank is off; settings: nil for
--- the defaults
+-- saved; nil: the game does not tell), week = ns.OpenWeek }. count leaves the bank out while the setting countBank is
+-- off; settings: nil for the defaults
 function ns.StatusOf(char, settings)
     settings = settings or ns.DEFAULTS
     local all, reading = ns.GameReading(char), ns.GameReading(char, not settings.countBank)
     local warning = settings.honorWarning / 100
-    local status = { honor = reading.honor, honorCap = reading.honorCap, marks = {}, rank = char.rank }
+    local status = { honor = reading.honor, honorCap = reading.honorCap, marks = {}, rank = char.rank,
+        week = ns.OpenWeek(char) }
     local real = char.real
     if real and real.amount then
         status.real = { amount = real.amount, cap = real.cap,
@@ -98,7 +99,7 @@ end
 --------------------------------------------------------------------------------
 
 -- The line's context (Planner.lua, ns.LineContext): play (ns.PlayRates), rank, rankTotals, weekHours, weekLeft, pace,
--- paceEstimate, prices, faction, and name = a function that gives an item's name or link
+-- paceEstimate, prices, faction, week (ns.OpenWeek), and name = a function that gives an item's name or link
 
 -- "a", "a and b", "a, b and c"
 local function Join(parts)
@@ -159,14 +160,14 @@ local function PayText(step, context)
     if not next(step.missing.marks) then
         local best = play[play.best]
         return string_format(L.LINE_HONOR, missing, L.BATTLEGROUNDS[play.best], ns.Thousands(best.honor / best.hours),
-            ns.TimeText(step.earn))
+            ns.TimeText(step.earn)) .. ns.WeekSuffix(context.week, { [play.best] = true }, true)
     end
     local estimate = false
     for battleground in pairs(step.games) do
         estimate = estimate or play[battleground].estimate
     end
     return string_format(estimate and L.LINE_MARKS_ESTIMATE or L.LINE_MARKS, missing, GamesText(step.games),
-        ns.TimeText(step.earn))
+        ns.TimeText(step.earn)) .. ns.WeekSuffix(context.week, step.games)
 end
 
 -- The whole weeks until something that many hours of battlegrounds ahead: 0 before the weekly reset, nil when never
@@ -236,11 +237,11 @@ function ns.StepVendor(step, faction)
     return ns.VendorOf(ns.BLUE_OF[id] and "seal" or ns.KindOf(id), faction)
 end
 
--- "Captain Dirgehammer, Champion's Hall, Stormwind (75.9, 66.9)"
+-- "Captain Dirgehammer, Champion's Hall, Stormwind (75.9, 66.9)", for a vendor or one of ns.QUEST_GIVERS
 function ns.VendorPlace(vendor)
     local L = ns.L
-    return string_format(vendor.unverified and L.PLACE_UNVERIFIED or L.PLACE, vendor.name, L.PLACES[vendor.map] or "?",
-        vendor.x, vendor.y)
+    return string_format(vendor.unverified and L.PLACE_UNVERIFIED or L.PLACE, vendor.name,
+        L.PLACES[vendor.place or vendor.map] or "?", vendor.x, vendor.y)
 end
 
 -- Where a PvP item is sold and for what, as the lines of its tooltip: "Sold by: Captain Dirgehammer", "Champion's Hall,
@@ -429,6 +430,7 @@ ns.ALERTS = {
     { name = "honor", key = "alertHonor" },
     { name = "marks", key = "alertMarks" },
     { name = "rank", key = "alertRank" },
+    { name = "weekly", key = "alertWeekly" },
     { name = "vendor", key = "highlightAim" }
 }
 
@@ -437,12 +439,12 @@ function ns.StepKey(step)
     return table_concat(step.items, ",")
 end
 
--- The alerts due now, in the order to tell them: { { kind = "aim", "honor", "real", "marks" or "rank", step (aim: the
--- aim; honor: what to buy now, nil for nothing), pick (real: what to buy for them), mark (marks: an entry of
--- status.marks) }, ... }. status: ns.StatusOf, plan:
--- ns.MakePlan, settings: an alert that is off is not due and not taken as told. told is saved per character ({ aims = {
--- [step] = true }, weekCap = the week's Rank Point cap told }), session is this login's: { honor = { [step] = true },
--- marks = { [mark] = true }, real = the pick told for the Reals }. What is returned is told from then on
+-- The alerts due now, in the order to tell them: { { kind = "aim", "honor", "real", "marks", "rank" or "weekly", step
+-- (aim: the aim; honor: what to buy now, nil for nothing), pick (real: what to buy for them), mark (marks: an entry of
+-- status.marks), week (weekly: ns.OpenWeek) }, ... }. status: ns.StatusOf, plan: ns.MakePlan, settings: an alert that is
+-- off is not due and not taken as told. told is saved per character ({ aims = { [step] = true }, weekCap = the week's
+-- Rank Point cap told }), session is this login's: { honor = { [step] = true }, marks = { [mark] = true }, real = the
+-- pick told for the Reals, week = an open week was told }. What is returned is told from then on
 function ns.DueAlerts(status, plan, settings, told, session)
     local due = {}
     local aim, first = plan.aim, plan.steps[1]
@@ -477,6 +479,12 @@ function ns.DueAlerts(status, plan, settings, told, session)
     if settings.alertRank and rank and (rank.weekCap or 0) > 0 and rank.total >= rank.weekCap and told.weekCap ~= rank.weekCap then
         told.weekCap = rank.weekCap
         due[#due + 1] = { kind = "rank" }
+    end
+    local week = settings.alertWeekly and status.week
+    -- once a login, and not one that may not be offered yet
+    if week and not week.maybe and not session.week then
+        session.week = true
+        due[#due + 1] = { kind = "weekly", week = week }
     end
     return due
 end

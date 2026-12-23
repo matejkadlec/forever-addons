@@ -77,7 +77,12 @@ local function CreateStatus(f)
         cell.text:SetPoint("LEFT", cell.icon, "RIGHT", 5, 0)
         SetItemIcon(cell.icon, mark.item)
         SetTip(cell, function()
-            return shown.status and shown.status.marks[i].full and string_format(L.WINDOW_MARKS_FULL, ns.MAX_MARKS)
+            local full = shown.status and shown.status.marks[i].full
+            local text = full and string_format(L.WINDOW_MARKS_FULL, ns.MAX_MARKS)
+            if full and shown.plan and shown.info.loading == 0 then
+                return text .. ". " .. ns.TurnInText(ns.SpareMark(shown.plan, shown.status.marks[i]), shown.char.faction)
+            end
+            return text
         end)
         status.marks[i] = cell
     end
@@ -117,7 +122,8 @@ end
 -- The list
 --------------------------------------------------------------------------------
 
--- The lines of the list, top to bottom: { header }, { text, color } or an item's row { id, step (nil: not in the plan),
+-- The lines of the list, top to bottom: { header }, { text, color, way = the NPC a click shows the way to, tip = the
+-- lines of its tooltip } or an item's row { id, step (nil: not in the plan),
 -- first = the step's first row, number = its place in the plan, pinned, owned, skipped, pick = the entry of a pick not
 -- bought with Honor, beaten = the entry of the pick that is better than this reward }
 local function ListLines()
@@ -149,6 +155,22 @@ local function ListLines()
         local vendor = ns.VendorOf("armor", char.faction)
         Add({ text = string_format(L.WINDOW_UNCONFIRMED, vendor and vendor.name or L.WINDOW_QUARTERMASTER),
             color = ORANGE })
+    end
+    local week = shown.info.week
+    -- while items load the plan does not know yet which marks it needs
+    local spare = shown.info.loading == 0 and ns.SpareMarks(plan, shown.status) or {}
+    if week or #spare > 0 then
+        Add({ header = L.WINDOW_TASKS })
+        -- what was measured at level 60
+        local rewards = (char.level or 0) >= ns.WEEKLY_LEVEL and ns.GetStore().rewards or nil
+        if week then
+            Add({ text = L.WEEKLY_NAME .. " " .. ns.WeekText(week), way = ns.WEEKLY_GIVER,
+                tip = ns.WeekTip(week, rewards) })
+        end
+        for _, entry in ipairs(spare) do
+            Add({ text = ns.SpareText(entry), color = entry.full and ORANGE or nil,
+                way = ns.TURN_IN_GIVERS[char.faction], tip = ns.SpareTip(entry, char.faction, rewards) })
+        end
     end
     -- the first step is the aim unless something is bought before it
     local from = plan.steps[1] and plan.steps[1].aim and 2 or 1
@@ -274,7 +296,10 @@ local function OpenRowMenu(row)
 end
 
 local function OnRowClick(row, button)
-    if not row.line or not row.line.id then
+    if row.line and row.line.way and button == "LeftButton" then
+        ns.ShowWay(row.line.way)
+        return
+    elseif not row.line or not row.line.id then
         return
     elseif button == "RightButton" then
         OpenRowMenu(row)
@@ -292,10 +317,17 @@ local function OnRowClick(row, button)
     Refresh()
 end
 
--- The item's own tooltip, and below it why its step stands there
+-- The item's own tooltip, and below it why its step stands there; or a text's lines
 local function OnRowEnter(row)
     local line = row.line
-    if not (line and line.id) then
+    if line and line.tip then
+        GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+        for i, text in ipairs(line.tip) do
+            GameTooltip:AddLine(text, 1, i == 1 and 0.82 or 1, i == 1 and 0 or 1, true)
+        end
+        GameTooltip:Show()
+        return
+    elseif not (line and line.id) then
         return
     end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
@@ -351,7 +383,7 @@ local function SetRow(row, line)
     for _, part in ipairs({ row.icon, row.name, row.note }) do
         part:SetShown(item)
     end
-    row:EnableMouse(item)
+    row:EnableMouse(item or line.way ~= nil)
     row.mark:SetShown(item and line.id == selected)
     row.number:SetText(line.first and line.number and line.number .. "." or "")
     row.header:SetText(line.header or "")
