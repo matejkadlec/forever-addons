@@ -502,3 +502,15 @@ H.test("a swing with another seal is none of those that the stacks need, also wh
         H.eq(ns.NextSealStep(cycle, pair, 3, pair.release, now, nil, math.huge).action, "release", "at " .. now)
     end
 end)
+
+H.test("the dynamic mode's pairs: either of the two seals stacks, the other releases, only with both known (FRV-843)", function()
+    local ns = Load()
+    for stack, release in pairs({ command = "righteousness", righteousness = "command" }) do
+        local pair = ns.PickMeasuredPair(stack)
+        H.same({ pair.stack, pair.release }, { stack, release }, "stacks " .. stack)
+    end
+    H.eq(ns.PickMeasuredPair(nil), nil, "nothing measured")
+    H.eq(ns.IsMeasurable({ command = true, righteousness = true }), true, "both known")
+    H.eq(ns.IsMeasurable({ command = true, fury = true }), false, "without Seal of Righteousness")
+    H.eq(ns.IsMeasurable({ righteousness = true, fury = true }), false, "without Seal of Command")
+end)

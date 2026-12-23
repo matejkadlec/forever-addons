@@ -3,7 +3,7 @@ local H = require("harness")
 -- ForeverSpellTimers loaded whole on stubs (FRV-644): what the bars show for a Hunter's casts and a Paladin's seal,
 -- out of combat and with buffs the client hides, buff lists it refuses, on / off, the settings page with a tab per
 -- class and the slash command, the Unsealed Wrath helper (FRV-833, FRV-834, FRV-846, FRV-847) with its conditions
--- (FRV-875 to FRV-877) and its seal meter (FRV-848), and the reminders under the bars (FRV-857) with the spec from the
+-- (FRV-875 to FRV-877), its seal meter (FRV-848) and the dynamic seal switching from it (FRV-843), and the reminders under the bars (FRV-857) with the spec from the
 -- talent trees (FRV-862) and the Hunter's (FRV-863), with the hints from his shots and the signs of melee (FRV-864), his
 -- tracking, pet and ammo (FRV-865). The client's answers are faked here; whether the live client gives them like this is the
 -- in-game test's job.
@@ -1079,7 +1079,7 @@ H.test("2.8's switches: Show cast text out of combat on is Always, the stacks' s
     local function LoadOld(saved)
         return Load("PALADIN", { wrathHelper = saved }, function(env) env.known[TALENT], env.weapon = true, "Speed 3.50" end)
     end
-    local _, env = LoadOld({ preCast = true, keepStacks = true, switchAt = 2 })
+    local _, env = LoadOld({ preCast = true, keepStacks = true, switchAt = 2, dynamic = false })
     H.eq(Helper(env), "Pre-cast Seal of Command", "as before")
     CastSeal(env, COMMAND)
     H.eq(Helper(env), "Keep hitting 0/2", "now also while a seal is up")
@@ -1092,6 +1092,7 @@ end)
 
 H.test("With the wrong seal up: the text for each choice, the page's choices and what greys it (FRV-878)", function()
     local ns, env = LoadRet("Speed 2.80")
+    ns.SetOption("wrathHelper.dynamic", false)
     Fight(env, true)
     H.eq(Control(env, "WrongSeal").choice, "Release from 1 stack", "the default")
     CastSeal(env, RIGHTEOUSNESS)
@@ -1258,6 +1259,7 @@ end)
 
 H.test("Switch seals at: 3 by default, a change counts at once in a fight (FRV-856)", function()
     local ns, env = LoadRet("Speed 2.80")
+    ns.SetOption("wrathHelper.dynamic", false)
     H.eq(Control(env, "SwitchAt").choice, "3 stacks", "the default")
     Fight(env, true)
     CastSeal(env, RIGHTEOUSNESS)
@@ -1350,7 +1352,7 @@ H.test("Reset to default asks first and resets only the Unsealed Wrath card; Def
     Change()
     Control(env, "ResetUnsealedWrath").scripts.OnClick()
     H.eq(ns.GetDB().wrathHelper.conditions.always, true, "nothing happens before the answer")
-    H.eq(env.popup.text, "Reset the Unsealed Wrath settings of All characters?\n\n4 of 39 differ from the defaults.",
+    H.eq(env.popup.text, "Reset the Unsealed Wrath settings of All characters?\n\n4 of 40 differ from the defaults.",
         "the question")
     env.popup.callback()
     local db = ns.GetDB()
@@ -1898,8 +1900,10 @@ H.test("/fst seals: what the log says about the weapon, and reset (FRV-848)", fu
         "Better to stack: Seal of Command, by 40.0%" }) do
         H.eq(text:find(line, 1, true) ~= nil, true, line .. " in\n" .. text)
     end
-    -- the number of "Switch seals at" (FRV-947)
+    -- the number of "Switch seals at" (FRV-947), which the dynamic mode does not use (FRV-843)
     ns.SetOption("wrathHelper.switchAt", 2)
+    H.eq(Seals(), text, "dynamic: 3 stacks")
+    ns.SetOption("wrathHelper.dynamic", false)
     text = Seals()
     for _, line in ipairs({ "2x Seal of Righteousness, then Seal of Command: 26.7 seal damage per swing",
         "2x Seal of Command, then Seal of Righteousness: 33.3 seal damage per swing",
@@ -3316,4 +3320,265 @@ H.test("the reminders make no garbage while nothing changes (FRV-857, FRV-945)",
     local bytes = (collectgarbage("count") - before) * 1024 / 1000
     collectgarbage("restart")
     H.eq(bytes < 1, true, bytes .. " bytes a frame")
+end)
+
+--------------------------------------------------------------------------------
+-- Dynamic seal switching (FRV-843)
+--------------------------------------------------------------------------------
+
+-- A saved fight with a weapon: the chances of each seal and the damage of each chance
+local function SealFight(weapon, righteousness, perRighteousness, command, perCommand)
+    return { at = 10, dur = 5, weapon = weapon, group = false, swings = {}, released = {}, left = {}, casts = {},
+        landed = { righteousness = righteousness, command = command }, sessionDur = 5,
+        damage = { [6603] = 100, [RIGHTEOUSNESS] = righteousness * perRighteousness, [COMMAND] = command * perCommand } }
+end
+
+-- The chat's lines about a new choice since the last look, without the colors
+local function Choices(env)
+    local lines = {}
+    for _, line in ipairs(env.printed) do
+        line = line:gsub("|cFF%x%x%x%x%x%x", ""):gsub("|r", "")
+        if line:find("Dynamic seal switching with this weapon", 1, true) then lines[#lines + 1] = line end
+    end
+    env.printed = {}
+    return lines
+end
+
+-- The helper's debug line about the mode
+local function ChoiceDebug(env)
+    env.printed = {}
+    env.C_Secrets.ShouldAurasBeSecret = nil
+    env.SlashCmdList.FST("debug")
+    local text = table.concat(env.printed, "\n"):gsub("|cFF%x%x%x%x%x%x", ""):gsub("|r", "")
+    env.printed = {}
+    return text:match("Seal switching: ([^\n]*)")
+end
+
+-- The seal the helper stacks, by the first text of a fight without a seal
+local function Stacked(env)
+    env.buffs, env.echo = {}, nil
+    env.FireEvent("UNIT_AURA", "player")
+    Fight(env, true)
+    local text = Helper(env)
+    Fight(env, false)
+    return text and text:match("^Cast (.*)$")
+end
+
+local R_SEAL, C_SEAL = "Seal of Righteousness", "Seal of Command"
+
+H.test("dynamic: both seals measured, the stronger is stacked to 3 and the chat says so once (FRV-843)", function()
+    local log = { version = 1, fights = { SealFight(1, 30, 10, 30, 20) } }
+    local ns, env = LoadMeter(log)
+    H.same(Choices(env), { "[FST] Dynamic seal switching with this weapon: stack Seal of Command (20.0 damage per chance, "
+        .. "30 chances), release with Seal of Righteousness (10.0 damage per chance, 30 chances)" }, "the chat")
+    H.eq(ChoiceDebug(env), "dynamic, stacks Seal of Command, measured by the seal meter", "/fst debug")
+    H.same({ Control(env, "Dynamic").checked, Control(env, "Dynamic").isOn }, { true, true }, "checked")
+    for switchAt = 1, 3 do
+        ns.SetOption("wrathHelper.switchAt", switchAt)
+        H.eq(Control(env, "SwitchAt").isOn, false, "greyed")
+        env.buffs, env.echo = {}, nil
+        env.FireEvent("UNIT_AURA", "player")
+        Fight(env, true)
+        H.eq(Helper(env), "Cast Seal of Command", "the 2.9 weapon's table says Righteousness")
+        CastSeal(env, COMMAND)
+        for hit = 1, 2 do
+            Swing(env, "WOUND")
+            H.eq(Helper(env), "Keep hitting " .. hit .. "/3", "Switch seals at " .. switchAt)
+        end
+        Swing(env, "WOUND")
+        H.eq(Helper(env), "Cast Seal of Righteousness", "enough")
+        CastSeal(env, RIGHTEOUSNESS)
+        H.eq(Helper(env), "Hit to release 3", "released with the other")
+        Fight(env, false)
+        env.FlushTimers()
+    end
+    H.same(Choices(env), {}, "said once")
+    -- a /reload
+    local _, again = LoadMeter(env.ForeverSpellTimersSealLog)
+    H.eq(Stacked(again), C_SEAL, "still")
+    H.same(Choices(again), {}, "and not said again")
+end)
+
+H.test("dynamic: stacks left with another seal up are released from 1, whatever With the wrong seal up says (FRV-843)", function()
+    for wrongSeal = 1, 3 do
+        for hits = 1, 2 do
+            for _, seal in ipairs({ COMMAND, WISDOM }) do
+                local ns, env = LoadRet("Speed 2.80")
+                ns.SetOption("wrathHelper.wrongSeal", wrongSeal)
+                H.eq(Control(env, "WrongSeal").isOn, false, "greyed")
+                H.eq(ns.GetDB().wrathHelper.wrongSeal, wrongSeal, "kept")
+                Fight(env, true)
+                CastSeal(env, RIGHTEOUSNESS)
+                for _ = 1, hits do Swing(env, "WOUND") end
+                CastSeal(env, seal)
+                H.eq(Helper(env), "Hit to release " .. hits, NAMES[seal] .. " with choice " .. wrongSeal)
+            end
+        end
+    end
+end)
+
+H.test("unchecked: the weapon's speed and the two settings, whatever was measured; checked again at once (FRV-843)", function()
+    local ns, env = LoadMeter({ version = 1, fights = { SealFight(1, 40, 10, 40, 20) } })
+    ns.SetOption("wrathHelper.switchAt", 2)
+    ns.SetOption("wrathHelper.wrongSeal", 3)
+    Fight(env, true)
+    H.eq(Helper(env), "Cast Seal of Command", "measured")
+    Click(env, "Dynamic", false)
+    H.eq(Now(env), "Cast Seal of Righteousness", "by the speed, in the same fight")
+    H.same({ Control(env, "SwitchAt").isOn, Control(env, "WrongSeal").isOn }, { true, true }, "both count")
+    CastSeal(env, RIGHTEOUSNESS)
+    Swing(env, "WOUND")
+    H.eq(Helper(env), "Keep hitting 1/2", "Switch seals at")
+    CastSeal(env, WISDOM)
+    H.eq(Helper(env), "Cast Seal of Righteousness", "With the wrong seal up")
+    H.eq(ChoiceDebug(env), "fixed, stacks Seal of Righteousness, by the weapon's speed", "/fst debug")
+    Click(env, "Dynamic", true)
+    H.eq(Now(env), "Cast Seal of Command", "dynamic again, without a /reload")
+    H.same(Choices(env), {}, "the same choice as before")
+    Fight(env, false)
+    ns.SetOption("unsealedWrath", false)
+    H.eq(Control(env, "Dynamic").isOn, false, "greyed with the helper off")
+end)
+
+H.test("dynamic without the numbers: the table with 3 stacks, and /fst debug says why (FRV-843)", function()
+    local BY_SPEED = "dynamic, stacks Seal of Righteousness, by the weapon's speed, "
+    local FEW = BY_SPEED .. "the seal meter has not measured 30 chances of both seals with this weapon"
+    for name, log in pairs({
+        ["too few chances of Command"] = { version = 1, fights = { SealFight(1, 90, 10, 29, 90) } },
+        ["too few of Righteousness"] = { version = 1, fights = { SealFight(1, 29, 10, 90, 90) } },
+        ["an empty log"] = { version = 1, fights = {} },
+        ["another weapon's fights"] = { version = 1, fights = { SealFight(2, 90, 10, 90, 90) } },
+        ["no log"] = false
+    }) do
+        local ns, env = LoadMeter(log or nil)
+        ns.SetOption("wrathHelper.switchAt", 1)
+        H.eq(Stacked(env), R_SEAL, name)
+        H.eq(ChoiceDebug(env), FEW, name)
+        Fight(env, true)
+        CastSeal(env, RIGHTEOUSNESS)
+        Swing(env, "WOUND")
+        H.eq(Helper(env), "Keep hitting 1/3", name .. ": 3 stacks")
+        H.same(Choices(env), {}, name .. ": nothing to say")
+    end
+    local ns, env = LoadMeter({ version = 1, fights = { SealFight(1, 90, 10, 90, 90) } })
+    ns.SetOption("wrathHelper.meter", false)
+    H.eq(Stacked(env), R_SEAL, "Seal meter off")
+    H.eq(ChoiceDebug(env), BY_SPEED .. "\"Seal meter\" is off", "Seal meter off")
+    ns.SetOption("wrathHelper.meter", true)
+    H.eq(Stacked(env), C_SEAL, "on again")
+    env.known[COMMAND] = nil
+    env.FireEvent("SPELLS_CHANGED")
+    H.eq(Stacked(env), R_SEAL, "Seal of Command unlearned")
+    H.eq(ChoiceDebug(env), BY_SPEED .. "you do not know both Seal of Righteousness and Seal of Command", "unlearned")
+end)
+
+H.test("dynamic: another main-hand weapon has its own numbers and its own choice (FRV-843)", function()
+    local _, env = LoadMeter({ version = 1, fights = { SealFight(1, 30, 10, 30, 20), SealFight(2, 30, 20, 30, 10) } })
+    local item = 1
+    env.GetInventoryItemID = function(_, slot) return slot == 16 and item or nil end
+    local function Equip(id, speed)
+        item, env.weapon = id, "Speed " .. speed
+        env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 16)
+    end
+    H.eq(#Choices(env), 1, "the first weapon's choice")
+    H.eq(Stacked(env), C_SEAL, "the first weapon")
+    Equip(2, "3.60")
+    H.eq(Stacked(env), R_SEAL, "a slow one, better with Righteousness")
+    H.eq(#Choices(env), 1, "said")
+    Equip(3, "3.60")
+    H.eq(Stacked(env), C_SEAL, "one without numbers: its speed")
+    Equip(1, "2.90")
+    H.eq(Stacked(env), C_SEAL, "the first again")
+    Equip(2, "2.90")
+    H.eq(Stacked(env), R_SEAL, "and the second")
+    H.same(Choices(env), {}, "both were said")
+    H.same(env.ForeverSpellTimersSealLog.choices, { [1] = "command", [2] = "righteousness" }, "saved")
+end)
+
+H.test("dynamic: a fight's totals change the choice after it, only over a lead of 10% (FRV-843)", function()
+    local _, env = LoadMeter({ version = 1, fights = { SealFight(1, 99, 10, 29, 10) } })
+    -- one fight with a landed swing of Command that did this much; its totals are told late, as the client does
+    local session = 0
+    local function OneFight(damage)
+        session = session + 1
+        Fight(env, true)
+        SendSeal(env, COMMAND)
+        env.clock = env.clock + 6
+        env.FireEvent("UNIT_AURA", "player", SECRET)
+        Hit(env, 1)
+        env.clock = env.clock + 1
+        env.sessions[session] = { session, 10, { [6603] = 10, [COMMAND] = damage } }
+        env.isLate = true
+        Fight(env, false)
+        env.FlushTimers()
+        env.isLate = false
+        env.FireEvent("DAMAGE_METER_CURRENT_SESSION_UPDATED")
+        env.FlushTimers()
+        return Stacked(env)
+    end
+    H.eq(OneFight(5), R_SEAL, "30 chances of both now, Righteousness leads")
+    H.eq(#Choices(env), 1, "said")
+    -- 31 chances of Command: 10.6 a chance against 10
+    H.eq(OneFight(35), R_SEAL, "Command leads by less than 10%")
+    H.same(Choices(env), {}, "nothing changed")
+    H.eq(OneFight(35), C_SEAL, "by more")
+    local said = Choices(env)
+    H.eq(#said == 1 and said[1]:find("stack Seal of Command (11.4 damage per chance, 32 chances)", 1, true) ~= nil, true,
+        "said: " .. tostring(said[1]))
+    env.SlashCmdList.FST("seals reset")
+    H.eq(Stacked(env), R_SEAL, "/fst seals reset: the weapon's speed")
+    H.eq(env.ForeverSpellTimersSealLog.choices, nil, "no choice left")
+end)
+
+H.test("dynamic: the log is read once for a weapon, again only when it changed (FRV-843)", function()
+    local ns, env = LoadMeter({ version = 1, fights = { SealFight(1, 30, 10, 30, 20) } })
+    local reads, SealAverages = 0, ns.SealAverages
+    ns.SealAverages = function(...)
+        reads = reads + 1
+        return SealAverages(...)
+    end
+    -- how often something reads it
+    local function Reads(change)
+        reads = 0
+        change()
+        env.FlushTimers()
+        return reads
+    end
+    local function Totals() env.FireEvent("DAMAGE_METER_CURRENT_SESSION_UPDATED") end
+    H.eq(Reads(function()
+        env.FireEvent("SPELLS_CHANGED")
+        env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 16)
+    end), 0, "the same weapon")
+    Fight(env, true)
+    H.eq(Reads(function()
+        for _ = 1, 3 do Swing(env, "WOUND") end
+    end), 0, "in a fight")
+    env.sessions = { { 1, 10, { [6603] = 10 } } }
+    H.eq(Reads(function() Fight(env, false) end), 1, "after it")
+    H.eq(Reads(Totals), 0, "the same totals told again")
+    env.sessions[1][3][6603] = 12
+    H.eq(Reads(Totals), 1, "another total")
+    env.sessions[1][3][COMMAND] = 5
+    H.eq(Reads(Totals), 1, "another spell")
+    env.sessions[1][2] = 40
+    H.eq(Reads(Totals), 1, "the same totals of a session that is too long now")
+end)
+
+H.test("Enable dynamic seal switching on the page: its tooltip, what it greys and why, Reset to default (FRV-843)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    local tip = Tip(env, "Dynamic")
+    H.eq(tip[1], "Enable dynamic seal switching", "its name")
+    H.eq(tip[2]:find("so \"Seal meter\" has to be checked", 1, true) ~= nil, true, "it needs the meter: " .. tip[2])
+    H.eq(tip[3], "Default: on", "the default")
+    H.eq(Tip(env, "SwitchAt")[4], "Not used while \"Enable dynamic seal switching\" is checked: it always collects 3 stacks.",
+        "Switch seals at")
+    H.eq(Tip(env, "WrongSeal")[4], "Not used while \"Enable dynamic seal switching\" is checked: with another seal up, your "
+        .. "next hit releases from 1 stack on.", "With the wrong seal up")
+    ns.SetOption("wrathHelper.switchAt", 1)
+    Click(env, "Dynamic", false)
+    H.eq(ns.GetDB().wrathHelper.dynamic, false, "saved")
+    H.eq(Tip(env, "SwitchAt")[4], nil, "it counts")
+    H.eq(Tip(env, "WrongSeal")[4], "Not used with \"Switch seals at\" on 1 stack: every landed hit is a release there.", "1 stack")
+    ResetCard(env)
+    H.eq(ns.GetDB().wrathHelper.dynamic and Control(env, "Dynamic").checked, true, "Reset to default")
 end)

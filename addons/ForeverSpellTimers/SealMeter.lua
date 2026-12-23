@@ -2,7 +2,8 @@ local _, ns = ...
 
 -- The seal meter (FRV-848): follows a fight's swings with the Unsealed Wrath helper's own count, takes the damage per
 -- spell from the client's damage meter once the fight is over, and prints what the log says (/fst seals). The log and
--- its sums are in SealLog.lua. Nothing here changes a setting of the client or resets its damage meter.
+-- its sums are in SealLog.lua. For the helper's dynamic mode it says which seal the log measured as the stronger one
+-- (FRV-843). Nothing here changes a setting of the client or resets its damage meter.
 
 local ipairs = ipairs
 local pairs = pairs
@@ -62,6 +63,16 @@ end
 
 local function HasLog()
     return type(ForeverSpellTimersSealLog) == "table"
+end
+
+-- What the log said last about a weapon in the dynamic mode: weapon, and seal, nil while it is not measured. Asked
+-- with every change of the spells, so the averages are only made again for another weapon or a log that changed
+local measured = {}
+
+-- The log changed: the helper picks its seals again
+local function OnLogChanged()
+    measured.weapon, measured.seal = nil, nil
+    ns.RefreshSealPair()
 end
 
 -- The damage meter's session IDs may start over from here
@@ -170,10 +181,30 @@ local function TakeTotals(record)
     return nil
 end
 
--- Read the last fight's totals; a read that fails leaves an earlier good one
+-- True if two tables of totals hold the same ones
+local function IsSameDamage(a, b)
+    for spellID, total in pairs(a) do
+        if b[spellID] ~= total then
+            return false
+        end
+    end
+    for spellID in pairs(b) do
+        if a[spellID] == nil then
+            return false
+        end
+    end
+    return true
+end
+
+-- Read the last fight's totals; a read that fails leaves an earlier good one. Returns whether that changed what the
+-- averages take from the fight: the totals, or whether their session is as long as it
 local function ReadTotals()
+    local before, wasSameLength = lastRecord.damage, ns.IsSameLength(lastRecord)
     local problem = TakeTotals(lastRecord)
-    lastRecord.noDamage = not lastRecord.damage and problem or nil
+    local damage = lastRecord.damage
+    lastRecord.noDamage = not damage and problem or nil
+    return wasSameLength ~= ns.IsSameLength(lastRecord)
+        or damage ~= before and not (before and IsSameDamage(before, damage))
 end
 
 --------------------------------------------------------------------------------
@@ -182,6 +213,44 @@ end
 
 local function GetWeapon()
     return Plain(GetInventoryItemID("player", MAIN_HAND_SLOT))
+end
+
+-- A seal's name in the client's language
+local function SealName(key)
+    local seal = ns.CYCLE_SEALS[key]
+    return seal and (ns.GetSpellName(seal.spellIDs[1]) or seal.name) or "another seal"
+end
+
+-- The seal the log chooses for a weapon, nil while it cannot tell. A new choice is saved, so the lead it takes to leave
+-- it also counts after a /reload, and told in the chat with its numbers
+local function ChooseSeal(weapon)
+    local log = GetLog()
+    local averages = ns.SealAverages(log.fights, weapon, ns.GetSpellName)
+    local choices = log.choices or {}
+    local seal = ns.PickMeasuredSeal(averages, choices[weapon])
+    if seal and seal ~= choices[weapon] then
+        choices[weapon], log.choices = seal, choices
+        local function Describe(key)
+            local numbers = averages.seals[key]
+            return string_format("%s (%.1f damage per chance, %d chances)", SealName(key), numbers.perChance, numbers.chances)
+        end
+        print(ns.FormatMessage(ns.ADDON_PREFIX, "Dynamic seal switching with this weapon:", string_format(
+            "stack %s, release with %s", Describe(seal), Describe(seal == "command" and "righteousness" or "command"))))
+    end
+    return seal
+end
+
+-- The seal that the helper's dynamic mode stacks with the weapon in hand: a key of CYCLE_SEALS, nil while both are not
+-- measured or "Seal meter" is off
+function ns.GetMeasuredSeal()
+    local weapon = GetWeapon()
+    if not weapon or not HasLog() or not ns.GetDB().wrathHelper.meter then
+        return nil
+    end
+    if measured.weapon ~= weapon then
+        measured.weapon, measured.seal = weapon, ChooseSeal(weapon)
+    end
+    return measured.seal
 end
 
 local function NewFight()
@@ -310,8 +379,10 @@ local function EndFight()
     Settle()
     ns.AddFight(GetLog(), lastRecord)
     C_Timer.After(SETTLE_DELAY, function()
+        -- a next fight that runs already ends with a look of its own
         if lastFight == fight then
             Settle()
+            OnLogChanged()
         end
     end)
 end
@@ -326,8 +397,8 @@ local function QueueTotals()
     isUpdateQueued = true
     C_Timer.After(UPDATE_DELAY, function()
         isUpdateQueued = false
-        if lastFight then
-            ReadTotals()
+        if lastFight and ReadTotals() then
+            OnLogChanged()
         end
     end)
 end
@@ -415,12 +486,6 @@ local function Print(label, value)
     print(ns.FormatMessage(ns.ADDON_PREFIX, label, value))
 end
 
--- A seal's name in the client's language
-local function SealName(key)
-    local seal = ns.CYCLE_SEALS[key]
-    return seal and (ns.GetSpellName(seal.spellIDs[1]) or seal.name) or "another seal"
-end
-
 -- "1 fight", "2 fights"
 local function Count(number, one, many)
     return string_format("%d %s", number, number == 1 and one or many)
@@ -441,10 +506,10 @@ local function DescribeFights(averages)
     return #parts > 0 and text .. "; left out: " .. table_concat(parts, ", ") or text
 end
 
--- Both orders of the two seals with the stacks of "Switch seals at", and by how much the better one leads (with 1
+-- Both orders of the two seals with the stacks that the helper counts to, and by how much the better one leads (with 1
 -- stack none does)
 local function PrintCycles(averages)
-    local values, count = {}, ns.GetDB().wrathHelper.switchAt
+    local values, count = {}, ns.SwitchAt(ns.GetDB().wrathHelper)
     for _, order in ipairs({ { "righteousness", "command" }, { "command", "righteousness" } }) do
         local value = ns.CycleValue(averages, order[1], order[2], count)
         values[order[1]] = value
@@ -511,6 +576,7 @@ local function ResetLog()
         ForeverSpellTimersSealLog.since = since
     end
     lastFight, lastRecord = nil, nil
+    OnLogChanged()
     Print("The seal meter's log is empty now.")
 end
 

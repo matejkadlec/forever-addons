@@ -910,7 +910,7 @@ end
 -- The Unsealed Wrath card
 --------------------------------------------------------------------------------
 
--- The text of a sample with this many swings left; target: the number of "Switch seals at"
+-- The text of a sample with this many swings left; target: how many stacks the helper collects
 local function SampleSwing(target, swings, secondsLeft)
     local stacks = math_max(0, target - swings)
     local text, _, timeLeft = ns.DescribeSealStep({ action = "stack", stacks = stacks, target = target, swings = swings,
@@ -945,7 +945,7 @@ local HELPER = {
     Get = function(db) return db.wrathHelper end,
     Sample = function(db, kind)
         local seal = ns.CYCLE_SEALS[SAMPLES[kind].seal]
-        return SAMPLES[kind].Text(db.wrathHelper.switchAt), db.wrathHelper.showIcon
+        return SAMPLES[kind].Text(ns.SwitchAt(db.wrathHelper)), db.wrathHelper.showIcon
             and { texture = ns.GetSpellIcon(seal.spellIDs[1], seal), isCast = kind == "cast",
                 size = ns.SealIconSize(db.height, db.wrathHelper[kind].size) } or nil
     end,
@@ -971,16 +971,33 @@ local HELPER = {
     noCondition = "No condition is checked: the text never shows."
 }
 
+-- Why a setting of the fixed mode is greyed; used: what the dynamic mode does in its place
+local function WhyFixedOff(db, used)
+    return WhyHelperOff(db) or db.wrathHelper.dynamic
+        and "Not used while \"Enable dynamic seal switching\" is checked: " .. used or nil
+end
+
 local function BuildSealHelper(tab)
     local card = Card(tab, "Unsealed Wrath")
     PurposeLine(card, "Your next step in the seal cycle, above the place of the seal bar.", GetProblem)
     Check(card, {
         name = "UnsealedWrath", path = "unsealedWrath", why = WhyCardOff,
-        tip = "In a fight: which seal to cast, and when to keep hitting. The two seals follow your "
-            .. "weapon's speed and the seals you have learned."
+        tip = "In a fight: which seal to cast, and when to keep hitting. It uses only seals you have learned. Which two is "
+            .. "up to \"Enable dynamic seal switching\" below."
+    })
+    Check(card, {
+        name = "Dynamic", path = "wrathHelper.dynamic", why = WhyHelperOff,
+        tip = "Checked: of Seal of Righteousness and Seal of Command you stack the one that did more damage with your "
+            .. "weapon, always to 3 stacks, and release with the other. The seal meter compares them in the fights you "
+            .. "fight alone, so \"Seal meter\" has to be checked. Until it has seen enough hits of both, your weapon's speed "
+            .. "chooses. The chat tells you when the choice changes.\n\nUnchecked: your weapon's speed always chooses, and "
+            .. "the two settings below count."
     })
     DropdownRow(card, {
-        name = "SwitchAt", path = "wrathHelper.switchAt", why = WhyHelperOff,
+        name = "SwitchAt", path = "wrathHelper.switchAt",
+        why = function(db)
+            return WhyFixedOff(db, "it always collects 3 stacks.")
+        end,
         tip = "How many Echo stacks to collect before the text tells you to cast the other seal, with every weapon."
     })
     DropdownRow(card, {
@@ -989,7 +1006,8 @@ local function BuildSealHelper(tab)
             .. "release\", and your next hit uses the stacks. Cast the stacking seal again: the text sends you back to "
             .. "stacking; the stacks are kept only if the cast comes before your next hit.",
         why = function(db)
-            return WhyHelperOff(db) or db.wrathHelper.switchAt == 1
+            return WhyFixedOff(db, "with another seal up, your next hit releases from 1 stack on.")
+                or db.wrathHelper.switchAt == 1
                 and "Not used with \"Switch seals at\" on 1 stack: every landed hit is a release there." or nil
         end,
         Get = function() return ns.WrongSealChoice(Shown().wrathHelper) end,
@@ -1021,7 +1039,8 @@ local function BuildSealHelper(tab)
     Check(card, {
         name = "SealMeter", path = "wrathHelper.meter", why = WhyHelperOff,
         tip = "Records each fight on this character: your swings with each seal, the copies they released, and after the "
-            .. "fight the game's damage total of each spell. /fst seals prints what each seal does with your weapon."
+            .. "fight the game's damage total of each spell. /fst seals prints what each seal does with your weapon. "
+            .. "Dynamic seal switching needs it."
     })
     for _, kind in ipairs(ns.TEXT_KINDS) do
         BuildTextGroup(card, HELPER, kind.key, kind.name)
