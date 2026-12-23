@@ -429,7 +429,7 @@ function FM.LevelUpTooltipLines(tip, row)
             Note("No recipe you know or can learn earns gold here after its price; one that does may have all its AH buyers used up by other stretches. Cheapest shows what loses the least here.")
             return
         end
-        Note("No recipe you know or can learn gives a skill point here: a recipe from a trainer you have not opened yet, a pattern not on the AH or a quest may.")
+        Note("No recipe you know or can learn gives a skill point here: a recipe from a trainer you have not opened yet, a pattern not on the AH or a quest may. Recipes with a cooldown (transmutes, Mooncloth) are never on a route.")
         return
     end
     local T = FM.TableUI

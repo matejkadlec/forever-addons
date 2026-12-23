@@ -6,7 +6,7 @@
 --   * wearable: Pawn's CanEquip == false, CanUseItem false at or under the character's level and a unique item it
 --     wears drop a row; an item above its level stays with tooHigh
 --   * score: one PawnIsItemAnUpgrade call, every visible scale kept: pct (a fraction), empty (PercentUpgrade at
---     PawnBigUpgradeThreshold), replaces, value (PawnGetSingleValueFromItem's second return) and gain (value for an
+--     PawnBigUpgradeThreshold: nothing worn, or with old = 0 worn gear worth nothing, FRV-884), replaces, value (PawnGetSingleValueFromItem's second return) and gain (value for an
 --     empty slot, else value * pct / (1 + pct)); no entry = no row; no item data of Pawn = again a second later, 5 times
 --   * loading (FRV-571, FRV-572): an item's required level and rarity are kept in the saved data (FM.GearInfo); a row whose
 --     item's are outside the filter is not loaded; an item the client does not have is asked for once, read when its event
@@ -147,7 +147,8 @@ end
 local function Upgrade(upgrades, values, canEquip)
     local list = {}
     for scale, pct in pairs(upgrades) do
-        list[#list + 1] = { ScaleName = scale, LocalizedScaleName = scale, PercentUpgrade = pct, ExistingItemLink = "old" }
+        list[#list + 1] = { ScaleName = scale, LocalizedScaleName = scale, PercentUpgrade = pct,
+            ExistingItemLink = pct < 100 and "old" or nil }
     end
     return { upgrades = #list > 0 and list or nil, values = values, CanEquip = canEquip ~= false }
 end
@@ -239,6 +240,80 @@ H.test("upgrades: Pawn's score of a row: pct, empty slot, gain, no entry", funct
     H.eq(FM.UpgradeScore(helm), true, "an upgrade for a visible scale")
     H.eq(helm.pct, nil, "the scale in use has nothing for it")
     Near(helm.scores[BM].pct, 0.1, "the other scale's result is kept")
+end)
+
+-- FRV-884: worn gear worth nothing on the scale is no empty slot. Pawn's two ways to say it: against the gear you wear its
+-- % is (value - 0) / 0.0000000001 with the item's link; with its upgrade tracking on such gear is left out of its list, so
+-- it answers PawnBigUpgradeThreshold without a link, as for a slot with nothing in it
+H.test("upgrades: worn gear worth nothing on the scale is told from an empty slot, in every slot (FRV-884)", function()
+    local pawn = { scales = Scales({ [MM] = true }), data = {} }
+    local FM, env = Load(pawn)
+    env.GetInventoryItemLink = function(_, slot) return env.worn[slot] and ("item:" .. env.worn[slot]) or nil end
+    for _, id in ipairs({ 501, 502, 503 }) do pawn.data[id] = { values = { [MM] = id == 503 and 10 or 0 }, CanEquip = true } end
+    local function Ring(tracking, equipLoc)
+        local pct = tracking and 100 or 79.9 / 0.0000000001
+        pawn.data[11118] = { values = { [MM] = 79.9 }, CanEquip = true, upgrades = { { ScaleName = MM, PercentUpgrade = pct,
+            ExistingItemLink = not tracking and "item:501" or nil } } }
+        FM.ResetUpgrades() -- what is worn is read again
+        local row = { link = "item:11118", equipLoc = equipLoc or "INVTYPE_FINGER" }
+        return FM.UpgradeScore(row), row
+    end
+    for _, tracking in ipairs({ false, true }) do
+        local how = tracking and "tracking on: " or "tracking off: "
+        env.worn = { [11] = 501, [12] = 502, [1] = 501 }
+        for _, equipLoc in ipairs({ "INVTYPE_FINGER", "INVTYPE_HEAD" }) do
+            local up, row = Ring(tracking, equipLoc)
+            H.same({ up, row.empty, row.old, row.pct, row.replaces, row.gain }, { true, true, 0, nil, "item:501", 79.9 },
+                how .. equipLoc .. ": no %, all its points, over the worn item")
+        end
+    end
+    -- one ring slot empty, both empty, an empty head
+    for _, worn in ipairs({ { [11] = 501 }, { [12] = 503 }, {} }) do
+        env.worn = worn
+        local up, row = Ring(true)
+        H.same({ up, row.empty, row.old, row.replaces, row.gain }, { true, true, nil, nil, 79.9 }, "an empty ring slot")
+    end
+    local _, head = Ring(true, "INVTYPE_HEAD")
+    H.same({ head.empty, head.old }, { true, nil }, "an empty head slot")
+    -- tracking on, a good ring and a worthless one: the worthless one goes
+    env.worn = { [11] = 503, [12] = 502 }
+    local _, ring = Ring(true)
+    H.same({ ring.empty, ring.old, ring.replaces }, { true, 0, "item:502" }, "the ring worth nothing is the one replaced")
+    -- tracking on, a one-hander against two worn weapons with points: Pawn answers its threshold without an item for
+    -- any of them, so the weaker weapon's points decide
+    local function Axe(value)
+        pawn.data[601] = { values = { [MM] = value }, CanEquip = true,
+            upgrades = { { ScaleName = MM, PercentUpgrade = 100 } } }
+        FM.ResetUpgrades()
+        local row = { link = "item:601", equipLoc = "INVTYPE_WEAPON" }
+        return FM.UpgradeScore(row), row
+    end
+    pawn.data[504] = { values = { [MM] = 50 }, CanEquip = true }
+    pawn.data[505] = { values = { [MM] = 40 }, CanEquip = true }
+    local kept = env.worn
+    env.worn = { [16] = 504, [17] = 505 }
+    local up, axe = Axe(45)
+    H.same({ up, axe.empty, axe.old, axe.replaces, axe.gain }, { true, nil, nil, "item:505", 5 }, "45 points over 40: a %")
+    Near(axe.pct, 0.125, "its %")
+    up, axe = Axe(10)
+    H.eq(up, false, "10 points over 40: no upgrade")
+    Near(axe.worse[MM].pct, -0.75, "the worse entry's %")
+    env.worn = { [16] = 504 }
+    up, axe = Axe(10)
+    H.same({ up, axe.empty, axe.old }, { true, true, nil }, "the off hand is empty")
+    -- tracking off, a ring worth next to nothing is not worth nothing
+    env.worn = { [11] = 506, [12] = 506 }
+    pawn.data[506] = { values = { [MM] = 0.1 }, CanEquip = true }
+    pawn.data[11118] = { values = { [MM] = 79.9 }, CanEquip = true, upgrades = { { ScaleName = MM, PercentUpgrade = 798,
+        ExistingItemLink = "item:506" } } }
+    FM.ResetUpgrades()
+    local loop = { link = "item:11118", equipLoc = "INVTYPE_FINGER" }
+    H.same({ FM.UpgradeScore(loop), loop.empty, loop.old }, { true, nil, nil }, "0.1 points: a %")
+    Near(loop.pct, 798, "its %")
+    env.worn = kept
+    -- Pawn has not read what is worn yet: no answer now
+    pawn.data[502] = nil
+    H.eq(Ring(true), nil, "asked again later")
 end)
 
 -- A snapshot of the items above, each one listing; returns the rows the tab gets for the scale

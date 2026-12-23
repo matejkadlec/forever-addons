@@ -478,6 +478,31 @@ H.test("upgrade sets: a bundle of pieces that reach a bonus only together beats 
     H.eq(Find(FM.TableRowsOf("upgrades"), "set:1668:4"), nil, "Waist unchecked: no bundle with the belt")
 end)
 
+-- FRV-884: a bundle over worn gear worth nothing on the scale has no %, but its slots are not empty
+H.test("upgrade sets: a bundle over worn gear worth nothing shows its points, over empty slots says so (FRV-884)", function()
+    local values = { [7001] = VALUES[7001], [7002] = VALUES[7002], [7003] = VALUES[7003] }
+    local function Bundle(worn)
+        local FM, env = Load(worn)
+        for _, row in ipairs(Rows(FM, env)) do
+            if row.bundle then return row, Plain(FM.UPGRADE_COLUMNS[5].text(row)), TipLines(FM, row) end
+        end
+    end
+    for id in pairs(values) do VALUES[id] = 0 end
+    local ok, err = pcall(function()
+        local b, cell, lines = Bundle(WORN2)
+        H.same({ b.empty, b.pct, b.old }, { true, nil, 0 }, "no %")
+        H.eq(cell, string.format("+%.1f pts", b.gain), "Upgrade: the points it adds")
+        H.eq(Has(lines, "Upgrade:  better than what they replace, worth nothing for your spec"), true, "its tooltip")
+        local bare = {}
+        for slot, id in pairs(WORN2) do bare[slot] = values[id] == nil and id or nil end
+        b, cell, lines = Bundle(bare)
+        H.same({ b.empty, b.old, cell }, { true, nil, "empty slot" }, "nothing worn in its slots")
+        H.eq(Has(lines, "Upgrade:  fills empty slots"), true, "its tooltip")
+    end)
+    for id, value in pairs(values) do VALUES[id] = value end
+    if not ok then error(err, 0) end
+end)
+
 -- A piece you own counts in a bundle at no price
 H.test("upgrade sets: a bundle with a piece you own costs only its listings", function()
     local FM, env = Load(WORN2)

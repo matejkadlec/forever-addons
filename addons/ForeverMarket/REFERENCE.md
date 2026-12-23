@@ -1019,7 +1019,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   station its recipe needs a pick has a step right before its make step and a "Station" line under its materials:
   * **Yours** (bags, bank or mail, at the skill it asks for): "use your Tanning Rack"; "Station: Tanning Rack, in your
     bags" ("in your bank", "in your mailbox"; for another character's pick "you hold one"). Nothing is bought. For another
-    character's pick it is that character's, as last read (since 1.225.6, FRV-892; until then yours was taken for it):
+    character's pick it is that character's, as last read (since 1.225.7, FRV-892; until then yours was taken for it):
     one only you hold counts for it with "Stock of all characters" checked, or once it was bought for that pick. The
     tools that are no station (a Blacksmith Hammer) follow the same rule
   * **One you placed** (your own cast of it, `FM.CAMP_USE`; `stationPlaced` in Data format) counts for its 15 minutes: "use the
@@ -1043,7 +1043,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * The materials of a station the pick crafts are in its shopping list, not among what it sends to the sniper
   * **Another pick's** (One station for several picks below): "use the Sewing Machine of pick #1"; "pick #1 gets one", also
     when the two picks are of different characters: once placed it stands for whoever is near. A tool that is no station
-    stays in the bags of the character it was bought for, so a pick of another character buys its own (1.225.6, FRV-892)
+    stays in the bags of the character it was bought for, so a pick of another character buys its own (1.225.7, FRV-892)
   * The step and the line follow what you hold, like the buy step: bought, "use your Sewing Machine"; placed, "use the
     Sewing Machine you placed"; over, a pick that bought it buys
     another, one that had its own says "used up, you have none now". One that was to use another pick's names the pick of
@@ -1753,15 +1753,18 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     to learn it: a trainer or vendor at its price, a pattern on the AH at its latest price, a trainer not opened yet
     (FRV-534) at no price (its row says so, the footer counts them), each from the skill its way asks. Not a vendor
     QuestieDB names without a price, one paid in items, a pattern that only drops, a way behind a standing the character lacks, a recipe of a specialization it has
-    none of, one whose crafting station it lacks, one bound to a place (the Black Anvil), nor one whose materials have
-    no price. The cheapest usable way counts, the lower skill on a tie
+    none of, one whose crafting station it lacks, one bound to a place (the Black Anvil), one with a cooldown
+    (`FM.RECIPE_COOLDOWN`: the transmutes, Mooncloth; 1.225.6, FRV-922: a stretch needs many crafts in a row, and 50
+    Arcanite transmutes, 97 days, counted as 21 minutes), nor one whose materials have no price. The cheapest usable way counts, the lower skill on a tie
   * **Chance** of a point at skill s: 1 below the recipe's yellow point, (gray - s) / (gray - yellow) from yellow, 0
     from gray (the client's bands, `FM.SKILL_UP_BANDS`). The Legacy perk Working Overtime adds 4 points per rank (tree
     1187, node 110290) while there is a chance, at most 1; the footer says "chance with Working Overtime 3/5
     (estimate)": what it adds is not seen in game yet
   * **Crafts** of a stretch from a to b: the sum of 1 / chance over the skills a to b - 1, on average
   * **Cost per craft:** the materials as the recipe's Craft or Learn row prices them (the cheapest of the AH, a vendor
-    and crafting them)
+    and crafting them), the row of the character chosen (FRV-923; until 1.225.3 another character's where both can
+    make the product). A recipe for a higher skill whose product the character makes with another recipe (Smelt Gold next
+    to Transmute: Iron to Gold) has no row of its own: another character's of the same recipe, else the product's row
   * **Comes back:** a product that really sells on the AH counts at its Craft or Learn row's price (one odd listing far
     above the usual price is not it) after the 5% cut, when that beats the vendor, for at most half a day's buyers
     (`FM.LEVEL_AH_SHARE`) per recipe on the route (one recipe's run is one stretch; a recipe that comes back later sells
@@ -1778,7 +1781,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     the stretches of one recipe only those that can still become its best one grow on. A profit lowers the total, so a
     dearer recipe whose products pay for it can win; equal in both total and time, fewer stretches; two neighbouring
     stretches never craft one recipe. A skill where no recipe gives a point is a row of its own in every mode, "no
-    recipe gives a point here" (a trainer or pattern not seen yet, a quest)
+    recipe gives a point here" (a trainer or pattern not seen yet, a quest, only recipes with a cooldown)
   * It is worked out in slices (`FM.LEVEL_BUDGET` steps a frame, about 4 ms; Balanced from 1 to 300 up to 140 frames),
     the loader over the list meanwhile, "Working out the route... 43%", and every mode's route is kept until the
     marketplace computes again. Another profession, character, Target skill or Vendor only, or a mode not looked at
@@ -2023,7 +2026,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         the share of C/24h never
     * **Stock of all characters** [ ] (Picks, 1.164, FRV-622, `allStock`): checked, a craft may use what any of your
       characters holds (Your other characters are stock too, below); unchecked, only what the character that crafts the
-      pick holds, its tools and crafting stations too (1.225.6, FRV-892). Greyed while "Exclude stock for crafting" is checked: the plan buys every material then
+      pick holds, its tools and crafting stations too (1.225.7, FRV-892). Greyed while "Exclude stock for crafting" is checked: the plan buys every material then
     * **Gold of all characters** [ ] (Picks, 1.35, FRV-36): your gold for the budget is that of all your characters
       of this realm and faction, the logged-in one's now and the others' as last recorded (`R.goldLast` through
       `FM.Characters`, the list `/fm chars` shows; `/fm forget` drops one); the % of the budget row applies to that
@@ -2399,7 +2402,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     at what they cost you (1.42, FRV-134: `FM.PaidBasis`, your pool of the item as the item tooltip shows it: the units
     that cost gold at what they cost, the rest at what one more costs now, looted units too since 1.105, FRV-395: they
     cost no gold, and today's price is what they could bring; in a pick of another character's recipe each unit by the pool
-    of the character that holds it since 1.225.6, FRV-892, with "Stock of all characters" that one's units first, then
+    of the character that holds it since 1.225.7, FRV-892, with "Stock of all characters" that one's units first, then
     yours): Expected adds the share that sells of what they earn more or less per unit than new ones, the tooltip
     a line "Your 2 held: +32s 37c per item against 2g 40s 17c: you paid", a Stock pick measures its margin and the
     Profit against it ("under your minimum profit per item, 10% = 24s 2c (your 2 cost 2g 40s 17c each: you paid)"), and
@@ -2594,7 +2597,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       is kept for them first, so raising a number takes budget from every other pick and lowering it gives budget back.
       A pick placed before one of yours may take the cheap units of a material both buy: before each pick the plan
       counts what your numbers cost after it, and one that would leave them short gets less gold or no place
-      (1.225.6, FRV-889; until then such a plan could need more than the budget).
+      (1.225.7, FRV-889; until then such a plan could need more than the budget).
       Picks are placed in rank order: a pick ranked before a set pick takes its materials first, as in the plan (it may
       already have crafted with them), your number takes what it leaves, the picks after it get the rest. Picks that no
       longer fit go to "Also good, but out of scope"; set picks together over the budget are allowed, and the summary
@@ -2693,7 +2696,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         and those with your number alone need more than the budget it joins all the same, and the plan's section ends with
         "You don't have enough gold for this plan!" in red, above "Also good, but out of scope" (`FM.PlanOverGold`). The
         units of yours it uses are held back from the other picks of the next plans like those of a pick of the plan
-        (1.225.6, FRV-888; also when an action accepted it there).
+        (1.225.7, FRV-888; also when an action accepted it there).
       * Its Amount can be changed and reset (1.167, FRV-626: a new target, its progress kept) and it can be hidden for a
         time; Edit pick... and Remove from Picks wait until you unfreeze it (greyed out with "Unfreeze the plan first"; a
         number you had set on it applies again after Unfreeze); Add item to Picks... of its item is greyed out too.
@@ -3172,7 +3175,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     as before
   * What you crafted counts toward a pick (1.45, FRV-104; `FM.PickProgress`, `FM.CraftedSince` in trade/Crafts.lua):
     a craft pick's Make is its plan's target, and the units of its item its character (another one for a pick of that
-    one's recipe, "On Bankalt: ...", since 1.225.6, FRV-892) crafted since the plan was
+    one's recipe, "On Bankalt: ...", since 1.225.7, FRV-892) crafted since the plan was
     made (the craft log, `R.crafts`: batches started since, written again on every bag update) count toward it. The
     tooltip reads "Make: 20 / 51" (crafted / target, "0 / 51" before the first craft, "(9 crafts left)" for a recipe
     that makes several, "55 / 51, done" past it), the make step "make 31 more", and once the target is made "made 51"
@@ -5506,9 +5509,9 @@ item's data, which a scan of 100,000 gear auctions cannot wait for. The results 
 * **Score** (`FM.UpgradeScore`): `PawnGetItemData`, then one `PawnIsItemAnUpgrade` for every visible scale: per scale
   the upgrade % (a fraction; Pawn handles rings against the weaker one, the ranged slot, the
   armor type by class and level, and calls under 0.5% no upgrade; one- and two-handers against each other are
-  ForeverMarket's own since 1.159, Both hands below), "empty slot" for an upgrade without a number, the
-  item it replaces, the item's value on that scale (unenchanted, the one the % is made of) and the gain: the value
-  above the replaced item's, `value * pct / (1 + pct)`, or the whole value for an empty slot. No upgrade for any visible
+  ForeverMarket's own since 1.159, Both hands below), none for an upgrade without a number (an empty slot, or worn gear
+  worth nothing on the scale, told apart by what you wear since 1.225.6, FRV-884), the item it replaces, the item's value on that scale (unenchanted, the one the % is made of) and the gain: the value
+  above the replaced item's, `value * pct / (1 + pct)`, or the whole value without a %. No upgrade for any visible
   scale = no row; no item data from Pawn yet = again a second later, up to 5 times
 * **The scale** (`FM.UpgradeScale(name)`): the one asked for when Pawn shows it, else Pawn's first visible scale (Forever
   has no spec detection in Pawn: the player ticks the scales to show); none without Pawn, before Pawn is ready or
@@ -5578,7 +5581,8 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
 * **Columns:** Item (the name with its suffix, in its quality color), Slot (the game's name of it; sorts in the
   character sheet's order), Lvl (the required level, red above yours), Price (always gold, silver and copper,
   "1g 33s 15c"; red when it is more than your gold), Upgrade (Pawn's %, rounded as Pawn's tooltip shows it, "<1%"
-  under 1, a green "empty slot" where you wear nothing or a weapon worth nothing for your spec, which sorts above
+  under 1, a green "empty slot" where you wear nothing, a green "+79.9 pts", the Pawn points it adds, where what you
+  wear is worth nothing for your spec (1.225.6, FRV-884; "empty slot" until then): both sort above
   every %; a weapon's counts both hands, below), Cost-Benefit (the default sort,
   largest first; the best row of the list is 100%). Header tooltips say what Upgrade and Cost-Benefit are
 * **Filters** right of the search box (their tooltips while Shift is held): **Level** [min] - [max] on the required
@@ -5610,7 +5614,7 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   Robe are one slot. A listing found gone at the AH ranks below every one still there, so it never hides one you can
   buy
   * **BIS**, best in slot (checked by default): the biggest upgrade, the Upgrade column's order, whatever its price: an
-    "empty slot" above every % (among those the larger gain, the Pawn points it adds), else the higher %; a tie goes to
+    "empty slot" or "+79.9 pts" above every % (among those the larger gain, the Pawn points it adds), else the higher %; a tie goes to
     the higher Cost-Benefit, then the lower price, then the item. Tooltip: "Best in slot: only the biggest upgrade of
     each slot (the two best rings), whatever its price. Excludes BCS. A set bundle or a pair for both hands shows in
     place of the rows of its slots when it beats them."
@@ -5672,7 +5676,7 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   "scored with Pawn's scale nopawn", FRV-422)
 * **Row tooltip:** the item's own tooltip (Pawn adds its lines to it), then
   "Upgrade: 30% over [what you wear]" (the item's link; until 1.78.2 Pawn's raw item string, "item:11913::::...") or
-  "fills an empty slot", a grey "1.6 Pawn points for 95s" (what its Cost-Benefit is made of), the time left when
+  "fills an empty slot", or "better than [what you wear], worth nothing for your spec", a grey "1.6 Pawn points for 95s" (what its Cost-Benefit is made of), the time left when
   scanned and the snapshot's age, a red "Requires
   level 48" above your level. Hold Shift to see the item you wear beside it. Until 1.151 also the price ("the cheapest
   of 3 listed"), "Scored with" the scale and the Cost-Benefit number with the typical price of the list: the Price and
@@ -5708,8 +5712,8 @@ where the two-hander you wield is worth nothing on the scale (the maintainer's p
   checked. A pair that is a set bundle too shows once, as the bundle. Its clicks are a set bundle's (below): Shift+click
   at the AH opens the buy window on its first piece. Once that one is bought the pair row goes and the other piece has
   its own row, counted with the bought one
-* **Worth nothing on the scale:** what you wield then counts like an empty slot: an item (or pair) with any points reads
-  "empty slot", its gain all its points, the tooltip "better than [two-hander], worth nothing for your spec". A weapon
+* **Worth nothing on the scale:** what you wield then counts nothing: an item (or pair) with any points has no %, its
+  Upgrade reads "+30.0 pts" (1.225.6, FRV-884, in every slot; "empty slot" until then), its gain all its points, the tooltip "better than [two-hander], worth nothing for your spec". A weapon
   that is itself worth nothing is no upgrade, listed with Upgrade unchecked
 * **Never an upgrade** (listed with Upgrade unchecked): what Pawn's options of the scale hide ("show upgrades for"
   one-handers or two-handers), and an off-hand weapon for a character who cannot wield two (the game's `CanDualWield()`,
@@ -5740,7 +5744,8 @@ them; unchecked it shows the rows and numbers of before.
   its Upgrade (against the same item as Pawn's %) move by the bonuses' value, and so its Cost-Benefit. A piece Pawn
   calls no upgrade becomes one when its bonus takes it to Pawn's 0.5%, an upgrade becomes none when a lost bonus takes
   it below (listed only with Upgrade unchecked, its % grey); a row Pawn calls none for its own rules (not your best
-  armor type, weapons its options hide) stays none. An empty slot stays "empty slot", its gain with the bonus
+  armor type, weapons its options hide) stays none. An empty slot stays "empty slot", its gain with the bonus,
+  and so are the points shown over worn gear worth nothing
 * **A bundle:** pieces of one set that reach a bonus only together (your pieces of the set + 2 or more): one row with
   their names, the words they share once ("Beaststalker's Bindings + Gloves + Belt", in the Slot column's order), their
   slots ("Wrist, Hands, Waist"), the highest required level and rarity of them, the price of the listings together
@@ -7252,7 +7257,7 @@ Picks skip).
   units you held then, the most more of them seen since and how many of those it had when the last new plan kept it
   (`gotPlan`); since 1.178 (FRV-652) the plan's own total before your first number (`planAmount`, what Reset total
   amount gives back; none for an item you added); since 1.220 (FRV-830) the length its listing got with your number (`hours`,
-  2 or 8; none until a plan read it); since 1.225.6 (FRV-892) the character whose recipe a craft is when it is another one
+  2 or 8; none until a plan read it); since 1.225.7 (FRV-892) the character whose recipe a craft is when it is another one
   (`char`: its crafts count toward your number; none for your own); since 1.104 (FRV-381) a pick added with Add item to Picks... has `added = true` and `prices`, your max
   price by AH material (`{ [key] = copper }`, a flip's its own item; older entries have neither), and since 1.110
   (FRV-386) `addedAt`, the time of its last Confirm, an Edit pick... too, which orders the added picks at one place
