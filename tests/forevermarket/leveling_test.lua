@@ -712,6 +712,8 @@ H.test("level up list: another mode with a new pass while a route is worked out 
     H.eq(FM.LevelBusy(), true, "and starts with the next pass")
     env.FlushTimers()
     H.eq(#FM.TableTabRows("levelup") > 0, true, "and is there")
+    FM.LevelRoute(FM.sources.profs[1], 80, false, "profitable")
+    H.same({ FM.LevelBusy() and true, (select(4, FM.LevelBusy())) }, { true, "inputs" }, "another mode on the same numbers: a choice of yours (FRV-950)")
 end)
 
 -- FRV-630: Cheapest and Fastest are kept while Balanced, which starts from them, is still worked out
@@ -738,7 +740,9 @@ end)
 
 H.test("level up list: the route is worked out in slices and the table drawn again when it is ready", function()
     local FM, env = Table()
+    H.eq(#FM.TableTabRows("levelup") > 0, true, "(looked at before)")
     FM.LEVEL_BUDGET = 10
+    FM.TradeCause = function() return "scan" end
     FM.trade = setmetatable({}, { __index = FM.trade }) -- a new pass
     local drawn = 0
     FM.RefreshTable = function() drawn = drawn + 1 end
@@ -750,6 +754,7 @@ H.test("level up list: the route is worked out in slices and the table drawn aga
     local share, text = busy.Progress()
     H.same({ type(busy.since), type(share), (text:find("Working out the route... ", 1, true)) }, { "number", "number", 1 },
         "the loader: " .. text)
+    H.eq(busy.cause, "scan", "and what started it: the new pass's cause (FRV-950)")
     H.eq(FM.TableBusyOf("learn"), nil, "not over Learn's recipes")
     FM.GetSettings().tableProf = nil
     H.eq(FM.TableBusyOf("levelup"), nil, "not over the line that asks for a profession")

@@ -129,6 +129,8 @@ FM.DEFAULTS = {
     tableAutoScan = true, tableAutoFeed = true, tableAutoMail = true, tableAutoLogin = false, tableAutoInputs = true,
     tableAutoBuy = true, tableAutoCraft = true, tableAutoAuctions = false, tableAutoStock = true,
     tableAutoRecipes = true,
+    -- what computes without a new plan (1.226, FRV-950; until then with Auto-refresh on in any case)
+    tableAutoCharacter = true, tableAutoLate = true,
     tablePicksLockManual = true, -- picks: "Keep edits" ("Lock manual plan changes" until 1.58): a new plan keeps the
     -- amounts you set (FRV-188)
     tablePicksHideMinutes = 120, -- picks: "Hide plan for" (Settings > Picks, FRV-627): how long "Hide plan from Picks"
@@ -718,6 +720,7 @@ FM.CHAR_SETTINGS = {
     -- Settings > General: what computes by itself while it is on (FRV-721)
     tableAutoScan = true, tableAutoFeed = true, tableAutoMail = true, tableAutoLogin = true, tableAutoInputs = true,
     tableAutoBuy = true, tableAutoCraft = true, tableAutoAuctions = true, tableAutoStock = true, tableAutoRecipes = true,
+    tableAutoCharacter = true, tableAutoLate = true,
     -- Settings > Picks: how long a hidden pick stays away, completed picks that leave by themselves (FRV-626, FRV-627)
     tablePicksHideMinutes = true, tablePicksHideDone = true,
     -- the Picks formula, the Picks tab's dropdown (FRV-368, FRV-369)
@@ -1147,30 +1150,37 @@ end
 -- Auto-refresh is on, in the page's order.
 -- key = its setting (FM.DEFAULTS: all but the login and your auctions are ticked, FRV-771), why = the causes it stands for,
 -- as FM.RequestPass and FM.DataMoved name them (FM.TIMING_WHY), holds = they change only what you hold, so the plan shown is
--- held and read again (FM.LightPass in trade/Calc.lua, FRV-768), next = it in "Waiting for ... or Refresh"; every cause but "refresh", "open" and
--- "late" belongs to one (tests/forevermarket/triggers_test.lua)
+-- held and read again (FM.LightPass in trade/Calc.lua, FRV-768), next = it in "Waiting for ... or Refresh"; settles = it
+-- computes FM.SETTLE_SECONDS after the last change, so often once you have left the Auction House (FRV-950); tabs = it
+-- computes Farm and Upgrades; noPlan = it makes no Picks plan. Every cause that starts something by itself belongs to one,
+-- but "open" and "tab" (what you open gets its first numbers; tests/forevermarket/triggers_test.lua)
+FM.SETTLE_SECONDS = 10 -- seconds without another change before what changed is computed (FM.DataMoved in trade/Calc.lua)
 FM.AUTO_TRIGGERS = {
-    { id = "scan", key = "tableAutoScan", label = "Deep scan", next = "a deep scan", why = { "scan" },
+    { id = "scan", key = "tableAutoScan", label = "Deep scan", next = "a deep scan", why = { "scan" }, tabs = true,
         tip = "A deep scan of the Auction House has finished and is saved." },
-    { id = "feed", key = "tableAutoFeed", label = "Data feed import", next = "a data import", why = { "feed" },
+    { id = "feed", key = "tableAutoFeed", label = "Data feed import", next = "a data import", why = { "feed" }, tabs = true,
         tip = "Newer AH data came in from the data feed." },
-    { id = "mail", key = "tableAutoMail", label = "Mailbox opened or mail collected", next = "your mail", why = { "mail" }, holds = true,
+    { id = "mail", key = "tableAutoMail", label = "Mailbox opened or mail collected", next = "your mail", why = { "mail" }, holds = true, settles = true,
         tip = "The mailbox shows new AH mail, or you took items or gold out of it." },
     { id = "login", key = "tableAutoLogin", label = "Game reload or login", next = "the next login", why = { "login" },
         tip = "A few seconds after login or /reload, in the background. The plan saved at logout stays while nothing changed since." },
-    { id = "inputs", key = "tableAutoInputs", label = "Filters changed", next = "a changed filter", why = { "inputs" },
+    { id = "inputs", key = "tableAutoInputs", label = "Filters changed", next = "a changed filter", why = { "inputs" }, tabs = true,
         tip = "You changed a filter or another input of a tab; about 2 seconds after the last change it is computed again:\n- Picks: Invest, Profit, the number of picks, the formula, its filters\n- Craft, Flip, Learn, Items: their filters (they hide and show rows at once either way)\n- Level up: target skill, vendor only, mode\n- Farm: mob level, elites, dungeons, nodes, session\n- Upgrades: level range, Set, Pawn's scales\n- Every tab: the profession and character dropdowns, Rarities, an ignored item, a setting the numbers are made with" },
-    { id = "buy", key = "tableAutoBuy", label = "Purchases", next = "a purchase", why = { "buy" }, holds = true,
+    { id = "buy", key = "tableAutoBuy", label = "Purchases", next = "a purchase", why = { "buy" }, holds = true, settles = true,
         tip = "You bought something at the Auction House, by hand or with the sniper." },
-    { id = "craft", key = "tableAutoCraft", label = "Crafts", next = "a craft", why = { "craft" }, holds = true,
+    { id = "craft", key = "tableAutoCraft", label = "Crafts", next = "a craft", why = { "craft" }, holds = true, settles = true,
         tip = "You crafted something." },
-    { id = "auctions", key = "tableAutoAuctions", label = "Your auctions", next = "a change of your auctions", why = { "post", "cancel", "sale" },
+    { id = "auctions", key = "tableAutoAuctions", label = "Your auctions", next = "a change of your auctions", why = { "post", "cancel", "sale" }, settles = true,
         tip = "You posted or cancelled an auction, or one sold or ended. The list of your auctions is also read when you open the Auction House." },
-    { id = "stock", key = "tableAutoStock", label = "Bags and bank", next = "a change of your bags", why = { "stock" }, holds = true,
-        tip = "Units of an item the marketplace counts came into your bags or bank or left them, whatever the reason: looted, crafted, posted, bought from a vendor, traded. Or your gold changed on its own: a vendor sale, a repair, a quest reward, a trade. Mail has its own." },
+    { id = "stock", key = "tableAutoStock", label = "Bags and bank", next = "a change of your bags", why = { "stock" }, holds = true, settles = true,
+        tip = "Units of an item the marketplace counts came into your bags or bank or left them, whatever the reason: looted, crafted, posted, bought from a vendor, traded. Or your gold changed on its own: a vendor sale, a repair, a quest reward, a trade. Gold the Auction House takes for a purchase, a post or a cancel is none of it, also when it leaves you after you closed the window. Mail has its own." },
     { id = "recipes", key = "tableAutoRecipes", label = "Recipes, skills and characters",
-        next = "a change of your recipes", why = { "recipes", "skill", "spec", "reputation", "legacy", "forget" },
+        next = "a change of your recipes", why = { "recipes", "skill", "spec", "reputation", "legacy", "forget" }, settles = true,
         tip = "You learned a recipe or a specialization, your skill, a reputation or a Legacy perk changed, or you removed a character from the data. A layer change can count as one when the game reads your recipes again." },
+    { id = "character", key = "tableAutoCharacter", label = "Level, gear and farming", why = { "level", "gear", "farm" }, tabs = true, noPlan = true,
+        tip = "Farm and Upgrades alone, while you look at them; the Picks plan stays.\n- Upgrades: your level went up, you put on other gear, or gear came into your bags or bank or left them\n- Farm: your level went up, you gathered a herb or a vein, finished a dungeon run, or killed something (at most every 10 minutes)\nUnticked: Refresh on that tab." },
+    { id = "late", key = "tableAutoLate", label = "Item data loaded late", why = { "late" }, settles = true, tabs = true, noPlan = true,
+        tip = "The game knew an item's data (its vendor price, level or rarity) only after the numbers were made, mostly in the first minutes after a login: the tabs are computed once more with it. The Picks plan stays." },
 }
 
 -- Whether a cause (FM.AUTO_TRIGGERS) makes a new plan now: Auto-refresh is on and its trigger ticked
@@ -1184,11 +1194,26 @@ function FM.AutoTrigger(why)
     return false
 end
 
--- The ticked ones by name, for tooltips: "Deep scan, Purchases"; "nothing"
-function FM.AutoTriggersText()
+-- The cause of the newest AH data (FM.TIMING_WHY): "feed" or "scan". Farm and Upgrades follow it with that trigger ticked
+function FM.DataCause()
+    local r = FM.R()
+    return type(r) == "table" and type(r.last) == "table" and r.last.source == "api" and "feed" or "scan"
+end
+
+-- Whether item data the client loaded late may compute Farm or Upgrades once more. With Auto-refresh off it does: it ends
+-- what you asked for by opening the tab or by Refresh
+function FM.LateDataOn()
+    return not FM.AutoRefresh() or FM.AutoTrigger("late")
+end
+
+-- The ticked ones that make a Picks plan, by name, for tooltips: "Deep scan, Purchases"; "nothing". tabs: those that
+-- compute Farm and Upgrades
+function FM.AutoTriggersText(tabs)
     local names = {}
     for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
-        if FM.GetSettings()[trigger.key] == true then names[#names + 1] = trigger.label end
+        local meant = not trigger.noPlan
+        if tabs then meant = trigger.tabs == true end
+        if meant and FM.GetSettings()[trigger.key] == true then names[#names + 1] = trigger.label end
     end
     return names[1] and table.concat(names, ", ") or "nothing"
 end

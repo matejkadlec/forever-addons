@@ -650,6 +650,32 @@ H.test("upgrades: an item without an answer is asked again and given up after 30
     H.eq(Ids(Score(FM, env, {})), "13128: 15638: 7542:", "the answer came: scored")
 end)
 
+-- FRV-950: that late answer has a trigger while Auto-refresh is on
+H.test("upgrades: a late answer waits for Refresh with Auto-refresh on and its trigger not ticked", function()
+    for _, ticked in ipairs({ true, false }) do
+        local what = ticked and "ticked" or "not ticked"
+        local FM, env = Load(Wearables({ scales = Scales({ [MM] = true }), data = {} }))
+        Snapshot(FM, env, 1, { ["15638"] = "?:1:" .. FM.Enc(5000) .. ":2" }, {})
+        LateClient(FM, env)
+        H.AutoRefresh(FM, true)
+        FM.GetSettings().tableAutoLate = ticked
+        FM.EnsureUpgrades({})
+        env.Run()
+        env.Pass(30)
+        H.eq(FM.UpgradesBusy(), false, what .. ": (given up)")
+        env.Answer(15638)
+        H.eq(FM.EnsureUpgrades({}), ticked, what .. ": whether it is scored now")
+        if ticked then
+            H.eq(FM.UpgradesCause(), "late", what .. ": the run's cause")
+        else
+            FM.RefreshUpgrades()
+            H.eq(FM.EnsureUpgrades({}), true, what .. ": Refresh scores it")
+            H.eq(FM.UpgradesCause(), "refresh", what .. ": the run's cause")
+        end
+        H.eq(Ids(Score(FM, env, {})), "15638:", what .. ": its row")
+    end
+end)
+
 H.test("upgrades: new listings found by the run's own redraw are worked at once, not at the next answer", function()
     local FM, env = Load(Wearables({ scales = Scales({ [MM] = true }), data = {} }))
     Snapshot(FM, env, 1, { ["15638"] = "?:1:" .. FM.Enc(5000) .. ":2", ["13128"] = "?:1:" .. FM.Enc(5000) .. ":2" }, {})
@@ -821,6 +847,52 @@ H.test("upgrades: gear changed while Auto-refresh was off is scored once it is o
         H.eq(Look(), case[2] and 0 or 1, case[1] .. ": on")
         if case[2] then Score(FM, env) end
         H.eq(FM.UpgradeWaits({}), not case[2] and "Pawn's scales changed" or nil, case[1] .. ": what waits")
+    end
+end)
+
+-- FRV-950: with Auto-refresh on each has its trigger; the run names its cause
+H.test("upgrades: your gear, your level and a new snapshot follow their triggers, unticked they wait for Refresh", function()
+    local CASES = {
+        { "your gear changed", "gear", "tableAutoCharacter", function(_, env) env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 3, true) end },
+        { "your level changed", "level", "tableAutoCharacter", function(_, env) env.FireEvent("PLAYER_LEVEL_UP", 45) end },
+        { "newer AH data", "scan", "tableAutoScan", function(FM, env)
+            env.clock = env.clock + 3600
+            Snapshot(FM, env, 1, { ["7542"] = "?:1:" .. FM.Enc(4000) .. ":2" }, {})
+        end },
+        { "newer AH data", "feed", "tableAutoFeed", function(FM, env)
+            env.clock = env.clock + 3600
+            Snapshot(FM, env, 1, { ["7542"] = "?:1:" .. FM.Enc(4000) .. ":2" }, {})
+            FM.R().last.source = "api"
+        end },
+    }
+    for _, case in ipairs(CASES) do
+        for _, ticked in ipairs({ true, false }) do
+            local what = case[1] .. " (" .. case[2] .. "), " .. (ticked and "only its trigger ticked" or "all but its trigger ticked")
+            local pawn = { scales = Scales({ [MM] = true }), data = {} }
+            local FM, env = Load(pawn)
+            H.AutoRefresh(FM, true)
+            for _, trigger in ipairs(FM.AUTO_TRIGGERS) do FM.GetSettings()[trigger.key] = (trigger.key == case[3]) == ticked end
+            pawn.data[15638], pawn.data[7542] = Upgrade({ [MM] = 0.2 }, { [MM] = 10 }), Upgrade({ [MM] = 0.1 }, { [MM] = 8 })
+            Snapshot(FM, env, 5, { ["15638"] = "?:1:" .. FM.Enc(5000) .. ":2" }, {})
+            H.eq(FM.EnsureUpgrades({}), true, what .. ": (the first scoring)")
+            H.eq(FM.UpgradesCause(), "tab", what .. ": the tab opened")
+            Score(FM, env)
+            env.FireEvent("PLAYER_LOGIN")
+            case[4](FM, env)
+            env.clock = env.clock + 1
+            env.Run() -- (the reset a second after your gear or level changed)
+            H.eq(FM.EnsureUpgrades({}), ticked, what .. ": whether it is scored again")
+            if ticked then
+                H.eq(FM.UpgradesCause(), case[2], what .. ": the run's cause")
+            else
+                H.eq(FM.UpgradeWaits({}), case[1], what .. ": it waits")
+                FM.RefreshUpgrades()
+                H.eq(FM.EnsureUpgrades({}), true, what .. ": Refresh scores")
+                H.eq(FM.UpgradesCause(), "refresh", what .. ": the run's cause")
+            end
+            Score(FM, env)
+            H.eq(FM.UpgradeWaits({}), nil, what .. ": nothing waits")
+        end
     end
 end)
 

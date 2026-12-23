@@ -2229,7 +2229,7 @@ end
 -- then); stale = a request came after its set picks' rows; everything = no row of the pass before stays; restarts = how
 -- often it started again; due = it starts again once this scan's line is stored; completed = the completed picks that
 -- left for its plan; dones = what runs after it; quiet = the session's first pass, which nobody asked for yet (FRV-569,
--- GoesOn)
+-- GoesOn); cause = what started it (words of FM.TIMING_WHY joined by "+"), kept until the next one
 local pass = { since = 0, step = 0, steps = 1, first = 1, part = 0, ended = nil, again = false, plan = nil, alone = false,
     timing = nil, start = nil, run = nil, rowsOf = nil, planning = false, asked = false, stale = false,
     everything = false, restarts = 0, due = false, completed = {}, dones = {}, quiet = false }
@@ -2907,17 +2907,22 @@ end
 --     (FM.FollowTabInputs)
 --   * what no trigger stands for waits for the next plan: Refresh glows (FM.TabWaits)
 --   * a pass without a plan makes the rows of the tabs alone, a plan shown stays as it is: when the marketplace opens and the
---     session has no rows yet ("open"), and, with Auto-refresh on, for item data the client loaded late ("late"). Picks
+--     session has no rows yet ("open"), and, with its trigger ticked, for item data the client loaded late ("late", FRV-950). Picks
 --     never waits for such a pass: it shows the plan saved at logout at once (FM.ShowSavedPlan), without a loader
+--   * a cause counts when its trigger is ticked as it comes and stays so until its pass: unticked meanwhile (or Auto-refresh
+--     off) it waits for Refresh, also when ticked again (FM.DropUnticked, FRV-921)
+--   * nothing asks for a pass when the Auction House or the mailbox closes: what computes just after a visit is a change
+--     made in it, SETTLE seconds after the last one of any kind (FRV-950; the loader names it, FM.TradeCause)
 do
-    local SETTLE = 10   -- seconds without another change before the pass: a burst (posts, crafts, mails) makes one
+    local SETTLE = FM.SETTLE_SECONDS -- seconds without another change before the pass: a burst (posts, crafts, mails) makes one
     local LONGEST = 120 -- seconds after the first change a pass is owed to it runs at the latest
     local n = 0         -- how many changes this session
     local real = 0      -- the number of the last one that is more than the game's own data coming in late
     local first         -- when the first one came a pass is owed to: its trigger was ticked, or only rows lack late data
     local last          -- when the last one came, whatever it was
     local due = {}      -- the causes whose trigger was ticked as they came, which no plan has read yet, in their order:
-                        -- { cause, the number of its last change } each
+                        -- { cause, the number of its last change, true: it waits for Refresh, its trigger was unticked } each
+    local lateOwed = false -- whether the trigger of late item data was ticked as the last of it came, and still is
     local INPUTS_SETTLE = 1.5 -- seconds after the last changed input before the plan, or the tab's computing
     local followed = {} -- what follows its inputs, by name: the plan ("plan"), a tab (its id). Each: left = the inputs as
                         -- they were when nothing was owed for them (their trigger did not count, or the numbers had them):
@@ -2931,32 +2936,60 @@ do
         if not FM.PassDue() then first = Time() end -- none was owed before it: the two minutes are its own
         for _, d in ipairs(due) do
             if d[1] == cause then
-                d[2] = n
+                d[2], d[3] = n, nil
                 return
             end
         end
         due[#due + 1] = { cause, n }
     end
 
-    -- The first cause a plan is owed to now, nil: none. settled: and the changes have settled, so it may start. A trigger
-    -- unticked meanwhile (or Auto-refresh off) owes nothing
+    -- A trigger that is no longer ticked (or Auto-refresh off) owes nothing from then on: what came for it waits for
+    -- Refresh, as what comes without its trigger does, and ticked again it computes nothing for it (FRV-921). Read whenever
+    -- a setting changed (FM.FollowInputs) and before what is owed is looked at
+    function FM.DropUnticked()
+        local owed, dropped = false, false
+        for _, d in ipairs(due) do
+            if not d[3] and not FM.AutoTrigger(d[1]) then d[3], dropped = true, true end
+            owed = owed or not d[3]
+        end
+        if dropped and not owed then first, last = nil, nil end
+        if lateOwed and not FM.AutoTrigger("late") then lateOwed = false end
+    end
+
+    -- What waits for Refresh since its trigger was unticked, for its glow and tooltip (FM.PlanWaits); nil: nothing. A
+    -- changed filter and the login are no change of the data: the plan's settings and its snapshot tell those
+    local DROPPED = { mail = "your mail changed", stock = "your bags, bank or gold changed", buy = "a purchase of yours",
+        craft = "a craft of yours", post = "a post of yours", cancel = "an auction you cancelled",
+        sale = "a sale or an ended auction of yours", scan = "newer AH data", feed = "newer AH data",
+        recipes = "your recipes changed", skill = "your skill changed", spec = "your specialization changed",
+        reputation = "your reputation changed", legacy = "your Legacy perks changed", forget = "a character is gone" }
+    function FM.DataWaits()
+        for _, d in ipairs(due) do
+            if d[3] and DROPPED[d[1]] then return DROPPED[d[1]] end
+        end
+        return nil
+    end
+
+    -- The first cause a plan is owed to now, nil: none. settled: and the changes have settled, so it may start
     function FM.PassDue(settled)
+        FM.DropUnticked()
         local cause
         for _, d in ipairs(due) do
-            if not cause and FM.AutoTrigger(d[1]) then cause = d[1] end
+            if not cause and not d[3] then cause = d[1] end
         end
         if cause and settled and last and Time() - last < SETTLE and Time() - (first or last) < LONGEST then return nil end
         return cause
     end
 
-    -- A plan read the changes up to this number (trade.moved of its pass)
-    function FM.DataPlanned(upTo)
+    -- A plan read the changes up to this number (trade.moved of its pass). light: the plan shown read again, which has only
+    -- what you hold: what else waits for Refresh waits on
+    function FM.DataPlanned(upTo, light)
         local left = {}
         for _, d in ipairs(due) do
-            if d[2] > upTo then left[#left + 1] = d end
+            if d[2] > upTo or light and d[3] and not HOLDINGS[d[1]] then left[#left + 1] = d end
         end
         due = left
-        if not due[1] then first, last = nil, nil end
+        if not FM.PassDue() then first, last = nil, nil end
     end
 
     -- A cause a light pass had read (FM.LightPass) is owed its plan again: that pass gave way before its end
@@ -2967,15 +3000,15 @@ do
     -- Whether every cause a plan is owed to changes only what you hold (HOLDINGS)
     local function OnlyHoldings()
         for _, d in ipairs(due) do
-            if not HOLDINGS[d[1]] and FM.AutoTrigger(d[1]) then return false end
+            if not HOLDINGS[d[1]] and not d[3] then return false end
         end
         return true
     end
 
-    -- Whether data that came late is all the numbers shown lack
+    -- Whether data that came late, with its trigger ticked, is all the numbers shown lack
     local function LateOnly()
         local trade = type(FM.trade) == "table" and FM.trade or nil
-        return trade ~= nil and not trade.empty and not trade.rowless and (trade.moved or 0) ~= n
+        return lateOwed and trade ~= nil and not trade.empty and not trade.rowless and (trade.moved or 0) ~= n
             and (trade.movedReal or 0) == real
     end
 
@@ -2983,14 +3016,14 @@ do
     local function Later()
         local mine = n
         last = Time()
-        if FM.AutoRefresh() and LateOnly() then first = first or last end
+        if LateOnly() then first = first or last end
         if not (C_Timer and C_Timer.After) then return end
         C_Timer.After(SETTLE, function()
             if mine ~= n and not (first and Time() - first >= LONGEST) then return end
             if FM.PassDue() then
                 -- a closed marketplace computes when it opens
                 if FM.TableAnyShown() then FM.EnsureTrade() end
-            elseif FM.AutoRefresh() and LateOnly() then
+            elseif LateOnly() then
                 FM.FollowLateData()
             end
         end)
@@ -2998,10 +3031,13 @@ do
 
     -- Data the numbers are made of changed (why: a word of FM.TIMING_WHY). Its trigger ticked: the open marketplace plans
     -- once the changes settled, a closed one when it opens (FM.EnsureTrade); else it waits for the next plan.
-    -- late: only the client's data of an item that came after the numbers were made; its pass keeps the plan
+    -- late: only the client's data of an item that came after the numbers were made (the trigger "late"); its pass keeps the
+    -- plan
     function FM.DataMoved(why, late)
         n = n + 1
-        if not late then
+        if late then
+            lateOwed = FM.AutoTrigger("late")
+        else
             real = n
             if FM.AutoTrigger(why) then AddDue(why) end
         end
@@ -3010,14 +3046,14 @@ do
 
     -- The causes that came since a pass started: at its end they get their own
     function FM.DataAfterPass()
-        if FM.PassDue() or FM.AutoRefresh() and LateOnly() then Later() end
+        if FM.PassDue() or LateOnly() then Later() end
     end
 
     -- The changes a pass that starts now reads (out.moved), and the last real one of them (out.movedReal). plan: it makes a
     -- plan, which is what the causes wait for (one that joins it later: its plan step, FM.DataPlanned); without one it reads
-    -- the late data
-    function FM.DataSeen(plan)
-        if plan then FM.DataPlanned(n) elseif not due[1] then first = nil end
+    -- the late data. light: it reads the plan shown again
+    function FM.DataSeen(plan, light)
+        if plan then FM.DataPlanned(n, light) elseif not FM.PassDue() then first = nil end
         return n, real
     end
 
@@ -3089,6 +3125,7 @@ do
     -- draw of the table. Picks without a plan (that of another version is not shown) gets its first one the same way
     followed.plan = {}
     function FM.FollowInputs()
+        FM.DropUnticked()
         local f, missing = followed.plan, FM.PlanMissing()
         if missing and not f.missing then f.left, f.waited = FM.PlanSettings(), nil end -- its first look without one
         f.missing = missing
@@ -3375,7 +3412,7 @@ ComputeTrade = function(onDone, why, planOnly, waited)
     end
     running = true
     PassStart() -- the loader over the tables follows it (FRV-406)
-    pass.dones, pass.quiet = dones, why == "login" or why == "late"
+    pass.dones, pass.quiet, pass.cause = dones, why == "login" or why == "late", why
     local timing = FM.TimingStart("pass", why, (FM.TableShown and FM.TableShown() and "w" or "") .. (pass.again and "b" or "")
         .. (waited and "q" or "") .. (FM.AutoRefresh() and "a" or ""))
     pass.timing = timing
@@ -3933,7 +3970,7 @@ end
 --   * a feed import or a deep scan whose pass came first made the rows: none follows
 --   * the marketplace opened meanwhile shows this pass and gets its rows, no second one starts (FM.EnsureTrade)
 --   * the plan saved at logout stays while nothing it reads changed (FRV-633), else a new one starts from it
--- Item data the client loads late (the pass asks for it) is read again with Auto-refresh on, while the marketplace is
+-- Item data the client loads late (the pass asks for it) is read again with its trigger ticked, while the marketplace is
 -- closed at most LATE times, so its opening does not compute everything again; what changed besides waits as ever
 do
     local LATE = 3
@@ -3957,7 +3994,7 @@ do
 
     -- The client's data of items the rows asked for is there (FM.DataMoved, settled): the rows once more, the plan stays
     function FM.FollowLateData()
-        if waits or running or not HasSnapshot() then return end
+        if waits or running or not HasSnapshot() or not FM.AutoTrigger("late") then return end
         if not FM.TableAnyShown() then
             if late >= LATE then return end
             if FM.BackgroundHeld and FM.BackgroundHeld() then return C_Timer.After(HOLD_SECONDS, FM.FollowLateData) end
@@ -4001,6 +4038,12 @@ end
 -- When the pass that runs started (GetTime()); nil while none runs. A pass queued behind the one before keeps its start
 function FM.TradeBusySince()
     return running and pass.since or nil
+end
+
+-- What started the pass that runs, or the last one (words of FM.TIMING_WHY joined by "+"), for the loader; nil before the
+-- first (FRV-950)
+function FM.TradeCause()
+    return pass.cause
 end
 
 -- How long the pass that runs may take before the loader shows, in seconds: a plan alone (on the rows kept, FRV-565) is
@@ -4263,7 +4306,7 @@ do
             return false
         end
         if not trade.pickRows or trade.pickRows ~= trade.rowsOf or PlanLast(trade) < 1 then return false end
-        if FM.PlanWaits() or not SameMarket(trade) then return false end
+        if FM.PlanWaits(true) or not SameMarket(trade) then return false end
         local shown, hidden = {}, FM.HiddenPicks()
         for _, p in ipairs(trade.picks) do
             if p.hiddenNow or hidden[p.key] or p.frozen and not FM.FrozenPickEntry(p.key)
@@ -4459,7 +4502,7 @@ do
         FM.TimingStep(run.timing, PLAN_STEP + 2)
         local out = { t = trade.t, listingsVersion = FM.listingsVersion or 0, stockVersion = FM.stockVersion or 0, nowMinutes = Minutes(now) }
         for _, field in ipairs(ROW_FIELDS) do out[field] = trade[field] end
-        out.moved, out.movedReal = FM.DataSeen(true)
+        out.moved, out.movedReal = FM.DataSeen(true, true)
         out.pickUnits = FM.UnitsHeld()
         local stamp, ctx = Stamp(trade), Context(trade, now, out.pickUnits)
         ctx.timing, ctx.alive = run.timing, Alive

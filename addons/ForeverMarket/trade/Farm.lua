@@ -797,6 +797,11 @@ function FM.FarmBusy()
     return state.busy
 end
 
+-- What started the pass that runs, or the last one (a word of FM.TIMING_WHY), for the loader (FRV-950)
+function FM.FarmCause()
+    return state.why
+end
+
 -- How far the pass that runs is, from 0 to 1 (its first half the drops per item, its second the mobs), and when it
 -- started (GetTime()); nil while none runs. For the loader over the Farm tab (FRV-406, ui/table/Busy.lua)
 function FM.FarmProgress()
@@ -819,12 +824,14 @@ local function GatherHead(r)
     return lines and lines[#lines] or nil
 end
 
-function FM.ComputeFarm(onDone)
+-- The pass. why: what starts it (a word of FM.TIMING_WHY; Refresh without one)
+function FM.ComputeFarm(onDone, why)
+    why = why or "refresh"
     if state.busy then
-        state.again = true -- Refresh while a pass runs: one more when it ends
+        state.again = why -- Refresh while a pass runs: one more when it ends
         return
     end
-    state.busy = true
+    state.busy, state.why = true, why
     state.again = false
     -- the loader's start and progress (FRV-406); a pass that follows the one before in the same frame (Refresh while it
     -- ran) keeps that one's start, so the loader stays up without a gap (review round 1)
@@ -1767,7 +1774,7 @@ function FM.ComputeFarm(onDone)
         if onDone then onDone() end
         LoadLate()
         -- Refresh while it ran: once more
-        if state.again then FM.ComputeFarm() end
+        if state.again then FM.ComputeFarm(nil, state.again) end
     end
 
     local function Steps()
@@ -1827,28 +1834,37 @@ end
 
 -- What changed of the data since the rows were made: a newer scan, your level, a new gather (FRV-525), a dungeon run
 -- while the Dungeons checkbox lists them (FRV-704), and what you killed, which counts once the rows are 10 minutes old (else every corpse would start a pass); nil: nothing
+-- Second: its cause (FM.TIMING_WHY). ticked: only what has its trigger ticked (the tab computes it by itself), false: only
+-- what has not (it waits for Refresh; with Auto-refresh off all of it)
 local KILLS_EVERY = 600
-local function FarmDataMoved()
+local function FarmDataMoved(ticked)
     local r = FM.R()
-    if state.t ~= (r.last and r.last.t) then return "newer AH data" end
-    if state.level ~= PlayerLevel() then return "your level changed" end
-    if state.gatherHead ~= GatherHead(r) then return "new gathers logged" end
-    if state.dungeons and state.runs ~= (FM.runsBooked or 0) then return "a new dungeon run logged" end
-    if state.looted ~= (FM.farmLooted or 0) and FM.Now() - (state.at or 0) >= KILLS_EVERY then return "new kills logged" end
+    local function Is(changed, cause) return changed and FM.AutoTrigger(cause) == ticked end
+    local data = FM.DataCause()
+    if Is(state.t ~= (r.last and r.last.t), data) then return "newer AH data", data end
+    if Is(state.level ~= PlayerLevel(), "level") then return "your level changed", "level" end
+    if Is(state.gatherHead ~= GatherHead(r), "farm") then return "new gathers logged", "farm" end
+    if Is(state.dungeons and state.runs ~= (FM.runsBooked or 0), "farm") then return "a new dungeon run logged", "farm" end
+    if Is(state.looted ~= (FM.farmLooted or 0) and FM.Now() - (state.at or 0) >= KILLS_EVERY, "farm") then
+        return "new kills logged", "farm"
+    end
     return nil
 end
 
 -- The Farm tab is shown: computed when it has no rows yet or they were made too early after a login (Questie still read its
--- data, the client had not loaded an item that counts: FRV-757), and with Auto-refresh on when the data changed (FRV-673)
+-- data, the client had not loaded an item that counts: FRV-757, FM.LateDataOn), and when the data changed whose trigger is
+-- ticked (FRV-673, FRV-950)
 function FM.EnsureFarm()
     if state.busy then return end
-    if not state.rows or state.late or state.early and QuestieReady() or FM.AutoRefresh() and FarmDataMoved() then FM.ComputeFarm() end
+    local why = not state.rows and "tab" or state.late and FM.LateDataOn() and "late" or state.early and QuestieReady() and "questie"
+        or select(2, FarmDataMoved(true))
+    if why then FM.ComputeFarm(nil, why) end
 end
 
 -- What waits for the next pass (FM.TabWaits): its filters choose which mobs and nodes it works out (the level range,
 -- elites, dungeons, nodes: FRV-298, FRV-303, FRV-525) and what a session brings (FRV-599), so a changed one waits, either
 -- way, as the setting "Use Forever Drop Tables Data" does (FRV-699), unless the trigger "Filters changed" takes it
--- (FRV-765, FM.FollowTabInputs); with Auto-refresh off the data too
+-- (FRV-765, FM.FollowTabInputs); the data too while their trigger is not ticked or Auto-refresh off
 function FM.FarmWaits()
     if not state.rows or state.busy then return nil end
     local lo, hi, elites, dungeons, nodes, hours = FarmFilters(state.level or 1)
@@ -1857,7 +1873,7 @@ function FM.FarmWaits()
         return "filters changed"
     end
     if state.players ~= FM.FarmPlayersOn() then return "settings changed" end
-    return not FM.AutoRefresh() and FarmDataMoved() or nil
+    return (FarmDataMoved(false)) or state.late and not FM.LateDataOn() and "item data that came late" or nil
 end
 
 -- A dungeon's entrance as Questie knows it (FRV-303): the zone's area ID and x, y in percent; nil without one

@@ -85,7 +85,8 @@ local U = {
     twoHander = nil, -- whether the main hand holds a two-hander (FRV-609); nil: not read, or an empty main hand
     applied = nil, -- { filter = the filter the worker scores for }: the tab's at the last change of the data or Refresh
     moved = nil,  -- true: the rows changed since, the tab's filter now is applied
-    stale = nil,  -- what changed and waits for Refresh: your gear or level with Auto-refresh off, Pawn's scales
+    stale = nil,  -- what changed and waits for Refresh: your gear or level without its trigger ticked, Pawn's scales
+    why = nil,    -- what the next run is started by (a word of FM.TIMING_WHY; nil: the tab opened), for the loader (FRV-950)
 }
 
 -- The scoring run at work, nil while none is. Its filter; queue = the rows left to do, the next one at index (nil: made
@@ -96,6 +97,7 @@ local U = {
 -- hold, dueAt = the earliest at; asleep = only a timer or an event goes on with it, seq = the timer that counts;
 -- waiting = nothing but item data is missing (the loader's text). A run given up is simply no longer this one
 local run
+local cause = nil    -- what started it, or the last one (FM.UpgradesCause)
 local progress = { done = 0, total = 0 } -- of the last run: the rows that could matter to its filter, done and all
 local nodata = {}    -- items given up without an answer (see LOAD_ASKS), until Refresh or their answer
 local answeredAt = 0 -- when the client last answered for any item
@@ -550,14 +552,16 @@ local function Replan()
 end
 
 -- The rows follow the latest snapshot and the gear you own; true while there is anything to list (a snapshot with
--- gear data, or gear you own). With Auto-refresh off the rows there are stay until Refresh (now)
+-- gear data, or gear you own). The rows there are stay until Refresh (now) where the trigger of what changed is not
+-- ticked: the scan's or the feed's for the listings, "Level, gear and farming" for the gear you own (FRV-950)
 local function Sync(now)
     local t = FM.GearSnapshot and FM.GearSnapshot()
-    if U.list and not now and not FM.AutoRefresh() and (t ~= nil) == (U.t ~= nil) then return U.t ~= nil or #U.list > 0 end
-    local readings = OwnedReadings()
-    local ahChanged = U.t ~= t or not U.ah
-    local ownChanged = not U.own or OwnedChanged(readings)
+    local all = now or not U.list or (t ~= nil) ~= (U.t ~= nil)
+    local ahChanged = (all or FM.AutoTrigger(FM.DataCause())) and (U.t ~= t or not U.ah)
+    local readings = (all or FM.AutoTrigger("gear")) and OwnedReadings()
+    local ownChanged = readings and (not U.own or OwnedChanged(readings))
     if ahChanged or ownChanged then
+        if U.list then U.why = U.why or ahChanged and FM.DataCause() or "gear" end
         if ahChanged then U.t, U.ah = t, t and AHRows(t) or {} end
         if ownChanged then U.own, U.ownReadings = OwnedRows(readings), readings end
         local list, byId = {}, {}
@@ -580,7 +584,7 @@ local function SnapshotAge()
     return U.t and (FM.Now() - U.t) or 0
 end
 
--- The snapshot the rows are of: with Auto-refresh off an older one than the latest until Refresh; the latest before
+-- The snapshot the rows are of: without its trigger ticked an older one than the latest until Refresh; the latest before
 -- there are rows
 function FM.UpgradesSnapshot()
     if U.list then return U.t end
@@ -859,9 +863,18 @@ local function Answered(itemID, success)
     if FM.IsSecret(itemID) or FM.IsSecret(success) then return end
     answeredAt = GetTime()
     if nodata[itemID] and success ~= false then
-        -- an answer after the item was given up: its rows are left to do again
-        nodata[itemID] = nil
-        if run then Replan() elseif U.list then FM.UpgradesLateData() end
+        -- an answer after the item was given up: its rows are left to do again, once the run is over with the trigger of
+        -- late item data ticked; else they wait for Refresh
+        if run then
+            nodata[itemID] = nil
+            Replan()
+        elseif FM.LateDataOn() then
+            nodata[itemID] = nil
+            if U.list then
+                U.why = U.why or "late"
+                FM.UpgradesLateData()
+            end
+        end
         return
     end
     local wait = run and run.waits[itemID]
@@ -1043,12 +1056,14 @@ function FM.EnsureUpgrades(filter)
             run.filter = filter
             Replan()
         end
+        U.why = nil -- (it takes what changed meanwhile along)
         return true
     end
+    cause, U.why = U.why or "tab", nil
     if not HasWork(filter) then return false end
     local now = GetTime() -- since: the Upgrades tab dims its list only for a run that lasts (FRV-293)
     run = { filter = filter, waits = {}, ask = {}, askAt = 1, open = 0, dueAt = math.huge, seq = 0, since = now,
-        refreshAt = now + REFRESH_SECONDS, timing = FM.TimingStart("upgrades", "") }
+        refreshAt = now + REFRESH_SECONDS, timing = FM.TimingStart("upgrades", cause) }
     Plan()
     Schedule(0)
     return true
@@ -1059,7 +1074,7 @@ end
 function FM.UpgradeWaits(filter)
     if not U.list then return nil end
     if U.stale then return U.stale end
-    if not FM.AutoRefresh() and U.t ~= (FM.GearSnapshot and FM.GearSnapshot()) then return "newer AH data" end
+    if U.t ~= (FM.GearSnapshot and FM.GearSnapshot()) and not FM.AutoTrigger(FM.DataCause()) then return "newer AH data" end
     local applied = U.applied and U.applied.filter
     for _, row in ipairs(U.list) do
         if not Resolved(row, filter) and not (run and not Resolved(row, applied)) then return "filters changed" end
@@ -1074,6 +1089,11 @@ end
 
 function FM.UpgradesBusy()
     return run ~= nil
+end
+
+-- What started the scoring that runs, or the last one (a word of FM.TIMING_WHY), for the loader (FRV-950)
+function FM.UpgradesCause()
+    return cause
 end
 
 -- When the scoring that runs started (GetTime()); nil while none runs. A change of the filter keeps its run
@@ -1232,16 +1252,19 @@ local function Clear()
     progress.done, progress.total = 0, 0
     Bump()
 end
-local function Reset()
+local function Reset(why)
     Clear()
+    U.why = why
     RefreshShownTable()
 end
-FM.ResetUpgrades = Reset
+FM.ResetUpgrades = function() Reset() end
 
 -- Refresh on the Upgrades tab and the Gear views (FRV-673): the latest snapshot, the gear you own and the tab's filter
 -- from now on; everything is scored again only when what you wear, your level or Pawn's scales changed
-function FM.RefreshUpgrades()
+-- (why: a word of FM.TIMING_WHY, Refresh without one)
+function FM.RefreshUpgrades(why)
     if U.stale then Clear() end
+    U.why = why or "refresh"
     Sync(true)
     U.applied = nil
     nodata = {} -- items given up without their data are asked for again
@@ -1249,33 +1272,34 @@ function FM.RefreshUpgrades()
 end
 
 local resetPending = false
-local function ResetSoon()
+local function ResetSoon(why)
     if resetPending then return end
     resetPending = true
     -- one reset after a swap of several slots; the level and the gear are read again a second later
     C_Timer.After(RESET_DELAY, function()
         resetPending = false
-        Reset()
+        Reset(why)
     end)
 end
 
--- What the scores are made of changed (why): it waits for Refresh while there are rows. Your gear and level are data:
--- with Auto-refresh on they score again by themselves; Pawn's scales are a setting, which never does (FRV-673)
+-- What the scores are made of changed (why): it waits for Refresh while there are rows. Your gear and level are data
+-- (data: its cause, "gear" or "level"): with the trigger "Level, gear and farming" ticked they score again by themselves
+-- (FRV-950); Pawn's scales are a setting, which never does (FRV-673)
 local function Moved(why, data)
-    if not U.list or data and FM.AutoRefresh() then return ResetSoon() end
+    if not U.list or data and FM.AutoTrigger(data) then return ResetSoon(U.list and data) end
     U.staleData = U.staleData or data
     if U.stale == why then return end
     U.stale = why
     RefreshShownTable()
 end
 
--- The tab is shown: gear or a level that changed while Auto-refresh was off, once it is on (FM.TableEnsure)
+-- The tab is shown: gear or a level that changed while its trigger was not ticked, once it is (FM.TableEnsure)
 function FM.UpgradesCatchUp()
-    if U.staleData and FM.AutoRefresh() then ResetSoon() end
+    if U.staleData and FM.AutoTrigger(U.staleData) then ResetSoon(U.staleData) end
 end
 
-FM.On("PLAYER_EQUIPMENT_CHANGED", function() Moved("your gear changed", true) end)
-FM.On("PLAYER_LEVEL_UP", function() Moved("your level changed", true) end)
+FM.On("PLAYER_EQUIPMENT_CHANGED", function() Moved("your gear changed", "gear") end)
+FM.On("PLAYER_LEVEL_UP", function() Moved("your level changed", "level") end)
 
 -- The gear you own moved (FRV-206), or item data came after its item was given up (FRV-572): the tab, while it shows,
 -- follows a little later (once for a burst of bag changes; the account bank is saved a second after the bank opens,

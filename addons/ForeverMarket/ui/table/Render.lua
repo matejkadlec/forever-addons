@@ -553,9 +553,9 @@ end
 -- them with the pass it shares, which makes a plan as each trigger does
 function FM.TableFollow(tab)
     if tab.farm then
-        FM.ComputeFarm()
+        FM.ComputeFarm(nil, "inputs")
     elseif tab.upgrades then
-        FM.RefreshUpgrades()
+        FM.RefreshUpgrades("inputs")
     elseif tab.database then
         FM.DatabaseRefresh()
     else
