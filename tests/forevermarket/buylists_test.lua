@@ -212,6 +212,23 @@ H.test("lists: a variant is one item by its stand-in and by its bonus IDs, once 
     end
 end)
 
+H.test("lists: of a variant saved under both names before the AH told them, the row asked for is removed (FRV-900)", function()
+    for _, case in ipairs({ { remove = "s61", left = "2488/12.7=5@100" }, { remove = "12.7", left = "2488/12.7=20@nil" } }) do
+        local FM = Load()
+        local id = FM.BuyListCreate("Swords")
+        Told(FM)
+        FM.BuyListAdd(id, "2488", "s61", "Gladius of the Boar")
+        FM.BuyListAdd(id, "2488", "12.7", "Gladius of the Boar")
+        local rows = FM.BuyListItems(id)
+        FM.BuyListSet(rows[1].saved, "need", 20)
+        FM.BuyListSet(rows[2].saved, "need", 5)
+        FM.BuyListSet(rows[2].saved, "upTo", 100)
+        Told(FM, "12.7")
+        H.eq(FM.BuyListRemove(id, "2488", case.remove), true, case.remove .. ": removed")
+        H.eq(Rows(FM, id), case.left, case.remove .. ": the other row stays with its number")
+    end
+end)
+
 H.test("import: a variant under both of its names is one item, as its last line says (FRV-900)", function()
     local FM = Load()
     local text = "2488/s61, 1\n2318\n2488/12.7, 4, 1s\n2488/s62"

@@ -146,11 +146,16 @@ function FM.BuyListDelete(id)
     return at ~= nil
 end
 
--- A list's item, its place in it
+-- A list's item, its place in it: the one saved by this very name first, a list can hold a variant by both of its names
 local function ItemOf(id, key, bonus)
     local list = ListOf(id)
-    for i, item in ipairs(list and list.items or {}) do
-        if SameItem(item, key, Bonus(bonus)) then return item, i, list end
+    local items = list and list.items or {}
+    bonus = Bonus(bonus)
+    for i, item in ipairs(items) do
+        if item.key == key and item.bonus == bonus then return item, i, list end
+    end
+    for i, item in ipairs(items) do
+        if SameItem(item, key, bonus) then return item, i, list end
     end
     return nil
 end
