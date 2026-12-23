@@ -81,8 +81,8 @@ local stats = {
     leaveTries = 0
 }
 local senders = {}
--- The last try of each entry on each route: entry -> { [route] = { at (time()), took } } (weak keys: expired entries
--- leave it with the list); the route "NONE" is a try without any
+-- The last try of each entry on each route: entry -> { [route] = { at (time()), took } }, for every entry shared since
+-- the login or /reload (weak keys: expired entries leave it with the list); the route "NONE" is a try without any
 local tries = setmetatable({}, { __mode = "k" })
 local prefixResult
 local lastInvalid
@@ -438,17 +438,16 @@ local function NoteTry(entry, route, now, took)
     tries[entry][route] = { at = now, took = took }
 end
 
--- True when an entry may go out on a route now: not tried on it yet, or refused there REFUSED_RETRY ago; again: also
--- when it went out there RESEND_INTERVAL ago (you are still at it)
-local function IsDue(entry, route, now, again)
+-- True when an entry may go out on a route now: not tried on it yet, or refused there REFUSED_RETRY ago
+local function IsDue(entry, route, now)
     local last = tries[entry] and tries[entry][route]
-    if not last then
-        return true
-    end
-    if last.took then
-        return again and now - last.at >= RESEND_INTERVAL
-    end
-    return now - last.at >= REFUSED_RETRY
+    return not last or (not last.took and now - last.at >= REFUSED_RETRY)
+end
+
+-- True when an entry shared since the login or /reload has not reached the channel
+local function IsWaiting(entry)
+    local routes = tries[entry]
+    return routes ~= nil and not (routes.CHANNEL and routes.CHANNEL.took)
 end
 
 -- The routes open now: the channel, or without it the guild and your party or raid
@@ -476,7 +475,7 @@ local function MaySend()
 end
 
 -- Send an entry on every open route it is due on (IsDue), never once its lifetime is over
-local function SendEntry(entry, again)
+local function SendEntry(entry)
     local now = time()
     local age = now - entry.time
     if age >= ns.OBJECT_BY_KEY[entry.key].duration then
@@ -485,7 +484,7 @@ local function SendEntry(entry, again)
     local routes = Routes()
     if #routes == 0 then
         -- noted only for the count: a route that opens later is tried at once
-        if IsDue(entry, "NONE", now, true) then
+        if IsDue(entry, "NONE", now) then
             NoteTry(entry, "NONE", now, true)
             stats.noRoute = stats.noRoute + 1
         end
@@ -493,7 +492,7 @@ local function SendEntry(entry, again)
     end
     local text
     for _, route in ipairs(routes) do
-        if IsDue(entry, route.name, now, again) then
+        if IsDue(entry, route.name, now) then
             if InLockdown() then
                 stats.lockdown = stats.lockdown + 1
                 return
@@ -509,30 +508,40 @@ local function SendEntry(entry, again)
     end
 end
 
--- Share one entry you placed or found in range: at most once per RESEND_INTERVAL on each route. isPlacement: your new
--- placement goes out at once, and until the channel took it SharePending tries again
+-- Share one entry you placed or found in range: at most once per RESEND_INTERVAL on each route, and until the channel
+-- took it SharePending tries again. isPlacement: your new placement goes out at once, also in the entry of your
+-- earlier one
 function ns.ShareEntry(entry, isPlacement)
     if not MaySend() then
         return
     end
+    local now = time()
+    local routes = not isPlacement and tries[entry] or {}
+    for name, try in pairs(routes) do
+        if try.took and now - try.at >= RESEND_INTERVAL then
+            -- you are still at it: the route is told again
+            routes[name] = nil
+        end
+    end
+    tries[entry] = routes
     if isPlacement then
-        -- a new object, also in the entry of your earlier one
-        tries[entry] = nil
         entry.toSend = true
     end
-    SendEntry(entry, true)
+    SendEntry(entry)
 end
 
--- At every check: your placements the channel has not taken yet (it was not joined, the chat lockdown, a refusal). One
--- whose object no recipe of yours needs has no other way out. Each route gets them once; only the character who placed
--- an object sends it (another one of the account can be on another realm)
+-- At every check: what the channel has not taken yet (it was not joined, the chat lockdown, a refusal), also when you
+-- have left it since. A placement and a soft target are reported only once, so they have no other way out. Each route
+-- gets an entry once; a placement saved before a /reload goes out only from the character who placed it (another one
+-- of the account can be on another realm)
 function ns.SharePending(entries)
     if not MaySend() then
         return
     end
     for _, entry in ipairs(entries) do
-        if entry.toSend and entry.owner == ns.CharKey() and ns.IsObjectEnabled(entry.key) then
-            SendEntry(entry, false)
+        local isYours = entry.toSend and entry.owner == ns.CharKey()
+        if (isYours or IsWaiting(entry)) and ns.IsObjectEnabled(entry.key) then
+            SendEntry(entry)
         end
     end
 end

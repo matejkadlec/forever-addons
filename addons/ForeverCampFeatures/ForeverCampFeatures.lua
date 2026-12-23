@@ -633,7 +633,7 @@ end
 local waypointsRestored = false
 
 -- The work of every check (4 a second): expiry, zone, the in-range check, the world cursor and the soft target
--- (Detect.lua), your placements that could not go out yet (Share.lua), the arrow (Alert.lua); the first one after a
+-- (Detect.lua), what could not go out to the others yet (Share.lua), the arrow (Alert.lua); the first one after a
 -- login or /reload, when every AddOn has loaded, also gives the known objects their waypoints back (Alert.lua)
 local function Tick()
     if not (db and db.enabled) then

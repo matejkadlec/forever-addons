@@ -1292,6 +1292,24 @@ H.test("sharing: a waiting placement goes out after a reload, only from its own 
     ns.SetOption("share", false)
     env.tick()
     H.eq(#seen.sent, 0, "sharing switched off")
+    -- its object switched off while it waits
+    ns, env, seen = Load({ saved = Waiting(true) })
+    env.ForeverCampFeaturesSettings.objects.tanningrack = false
+    env.tick()
+    H.eq(#seen.sent, 0, "its object switched off")
+    -- the guild has it, the channel was never joined before the game was left
+    _, env, seen = Load({ timed = true })
+    env.inGuild = true
+    env.Advance(3)
+    PlaceRack(env)
+    H.eq(#SentOn(seen, "GUILD"), 1, "told to the guild")
+    _, env, seen = Load({ saved = env.ForeverCampFeaturesSettings })
+    env.tick()
+    H.eq(#SentOn(seen, "CHANNEL"), 1, "the channel still gets it")
+    -- placed again within 5 minutes: a new object, told at once
+    env.clock = env.clock + 60
+    PlaceRack(env)
+    H.same({ #seen.sent, seen.sent[#seen.sent].text }, { 2, "1,tanningrack,1455,385,736,p,0" }, "the next one")
 end)
 
 H.test("once: an object that alerted stays quiet when you come back to its zone, one of another zone waits for you (FRV-182)", function()
@@ -1626,6 +1644,73 @@ H.test("soft target: the object the game offers to interact with alerts in range
     H.eq(#Printed(env, "Soft targets: 3, camp objects: 2, without a name at first: 1, hidden by the client: 1"), 1,
         "the counts")
     H.eq(#Printed(env, "GameObject 482999 \"secret\""), 1, "the last target with its object ID")
+end)
+
+-- The Fish Bowl becomes the soft target: the game tells it once
+local function FishBowlSoftTarget(env)
+    env.softGUID = "GameObject-0-3299-0-12-482901-0000A1B2C3"
+    env.softName = "Fish Bowl"
+    env.FireEvent("PLAYER_SOFT_INTERACT_CHANGED", "", env.softGUID)
+end
+
+H.test("sharing: a find that is not reported again goes out after the join, once (FRV-1013)", function()
+    for _, way in ipairs({ "soft target", "left again" }) do
+        for _, inGuild in ipairs({ false, true }) do
+            local _, env, seen = Load({ timed = true })
+            FakeUnits(env)
+            env.inGuild = inGuild
+            local text = "^1,fishbowl,1455,385,736,s,(%d+)$"
+            if way == "soft target" then
+                -- you stay at it, with no recipe that needs it
+                FishBowlSoftTarget(env)
+                env.Advance(9)
+            else
+                -- a recipe's requirement met for 3 seconds, then you walk away
+                text = "^1,ironoven,1455,385,736,s,(%d+)$"
+                OvenInRange(env, true)
+                env.Advance(3)
+                OvenInRange(env, false)
+                env.px = 0.9
+                env.Advance(6)
+            end
+            H.eq(env.channel, 0, way .. ": the channel is not joined yet")
+            H.eq(#SentOn(seen, "GUILD"), inGuild and 1 or 0, way .. ": the guild has it")
+            env.Advance(60)
+            local texts = SentOn(seen, "CHANNEL")
+            H.eq(#texts, 1, way .. ": the channel within a minute")
+            local age = tonumber(texts[1]:match(text))
+            H.eq(age ~= nil and age >= 5 and age <= 15, true, way .. ": with its age: " .. texts[1])
+            env.Advance(840)
+            H.eq(#seen.sent, inGuild and 2 or 1, way .. ": no route gets it again")
+        end
+    end
+end)
+
+H.test("sharing: a soft target held back or refused goes out later, not with sharing off (FRV-1013)", function()
+    for _, reason in ipairs({ "lockdown", "refusal", "off" }) do
+        local ns, env, seen = Load()
+        FakeUnits(env)
+        if reason == "refusal" then
+            env.refusal = 3
+        else
+            env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+        end
+        FishBowlSoftTarget(env)
+        for _ = 1, 40 do
+            env.tick()
+            env.clock = env.clock + 0.25
+        end
+        H.same({ #seen.sent, seen.refused }, { 0, reason == "refusal" and 1 or nil }, reason .. ": nothing in 10 s")
+        env.refusal = nil
+        env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+        if reason == "off" then ns.SetOption("share", false) end
+        for _ = 1, 240 do
+            env.tick()
+            env.clock = env.clock + 0.25
+        end
+        local expected = { lockdown = { "1,fishbowl,1455,385,736,s,10" }, refusal = { "1,fishbowl,1455,385,736,s,15" }, off = {} }
+        H.same(SentOn(seen, "CHANNEL"), expected[reason], reason .. ": within the next minute, once")
+    end
 end)
 
 H.test("nameplates: a nameplate that names a camp feature alerts in sight (FRV-262)", function()
