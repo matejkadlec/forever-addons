@@ -255,9 +255,11 @@ H.test("transfer: the windows: export shows the text, import previews it, waits 
         "From All characters, Forever Test 1.2.3, exported 2026-12-23.",
         "5 settings: 1 change, 4 are the same already, 0 skipped." }, "the preview")
     H.eq(window.lines.text, "Width: 100 px  ->  300 px", "old and new")
-    isInCombat = true
+    -- as in the client: the event comes just before the lockdown
     env.FireEvent("PLAYER_REGEN_DISABLED")
+    isInCombat = true
     H.eq(window.accept.isOn, false, "not in a fight")
+    H.eq(window.status.text, "|cFFFF8000You are in combat: the import waits for its end.|r", "and says so")
     window.accept.scripts.OnClick()
     H.eq(settings:Used().width, 100, "nothing written")
     isInCombat = false

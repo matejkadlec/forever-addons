@@ -1515,7 +1515,7 @@ local function BuildImportWindow()
 
     window.accept = AddButton(window, "Import", 100, function()
         local preview = window.preview
-        if InCombatLockdown() or not preview or preview.problem or preview.changed == 0 then
+        if window.isInCombat or InCombatLockdown() or not preview or preview.problem or preview.changed == 0 then
             return
         end
         -- read again: a setting may have changed while the window was open. Closing it empties the box
@@ -1529,7 +1529,7 @@ local function BuildImportWindow()
     function window.Fill()
         local preview = JFA:PreviewImport(box:GetText(), window.only, window.key, window.off)
         window.preview = preview
-        local data, isInCombat = preview.data, InCombatLockdown()
+        local data, isInCombat = preview.data, window.isInCombat or InCombatLockdown()
         local isValid = data ~= nil and not preview.problem
         if isInCombat then
             window.status:SetText(ORANGE .. "You are in combat: the import waits for its end.|r")
@@ -1569,7 +1569,9 @@ local function BuildImportWindow()
     end)
     window:RegisterEvent("PLAYER_REGEN_DISABLED")
     window:RegisterEvent("PLAYER_REGEN_ENABLED")
-    window:SetScript("OnEvent", function()
+    window:SetScript("OnEvent", function(_, event)
+        -- the event comes just before the lockdown, InCombatLockdown() still says no
+        window.isInCombat = event == "PLAYER_REGEN_DISABLED"
         if window:IsShown() then
             window.Fill()
         end
