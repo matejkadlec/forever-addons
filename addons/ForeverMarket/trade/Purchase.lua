@@ -82,9 +82,10 @@ local BIDS_READ = 200    -- of the client's list of your bids
 -- { n (auctions bought of the row), listed (its quantity then) }; taken[key] = { info, n }: the units of a commodity
 -- bought since the answer info; bidOn[auctionID] = { key, bonus, at }: your bid on it was placed at at, and no newer answer
 -- came yet; version counts the changes of the last four; watch[key]: the next answer's auction IDs go into the log; gold =
--- your gold at the last PlaceBid or change of it
+-- your gold at the last PlaceBid or change of it; owed = the purchases and bids whose own answer came before their gold
+-- left, each { amount, at }; otherBuy = when a purchase that is no PlaceBid of ours was asked and your gold did not change yet
 local P = { pending = nil, calling = nil, late = nil, quoteHold = 0, blocked = false, tried = {}, bought = {}, taken = {},
-    bids = {}, bidOn = {}, version = 0, watch = {}, id = 0, gold = nil }
+    bids = {}, bidOn = {}, version = 0, watch = {}, id = 0, gold = nil, owed = {}, otherBuy = nil }
 FM.purchase = P -- for the tests
 
 local function IsNumber(v)
@@ -272,6 +273,10 @@ local function Ended(p, result, detail)
         elseif result == "bought" or result == "placed" or result == "lost" then
             P.tried[p.auctionID] = nil
         end
+        if result == "bought" or result == "placed" then
+            if P.bids[p.auctionID] == p then P.bids[p.auctionID] = nil end
+            if p.amount and not (p.paid or p.unclear) then P.owed[#P.owed + 1] = { amount = p.amount, at = GetTime() } end
+        end
         if result == "placed" then P.bidOn[p.auctionID] = { key = p.key, bonus = VariantOf(p), at = GetTime() } end
         if result == "bought" then
             local bought, listed = P.bought[p.auctionID], p.listed or 1
@@ -430,25 +435,85 @@ local function NotAsked(p, result)
     Ended(p, result)
 end
 
+-- Whether the own answer of a PlaceBid that ended without it still counts: for LATE_HOLD seconds, and while it is undecided
+local function Heard(p)
+    local m = P.tried[p.auctionID]
+    return GetTime() - p.at <= LATE_HOLD or (m ~= nil and m.p == p and UNDECIDED[m.how] == true)
+end
+
 -- What the auction of p costs was taken from your gold: it counts as its answer
 local function PaidFor(p)
+    p.paid = true
     P.bids[p.auctionID] = nil
     if FM.AHBidAnswered then FM.AHBidAnswered() end
     if not p.bid and FM.BookBuyout then FM.BookBuyout(p.auctionID) end
     Ended(p, p.bid and "placed" or "bought")
 end
 
+-- Whether gold that left was that of a purchase whose own answer came before it: each is taken off once, one that left
+-- with more in one go too
+local function Owed(spent)
+    for i = #P.owed, 1, -1 do
+        if GetTime() - P.owed[i].at >= BID_WAIT then table_remove(P.owed, i) end
+    end
+    for i, owed in ipairs(P.owed) do
+        if owed.amount == spent then
+            table_remove(P.owed, i)
+            return true
+        end
+    end
+    for i = #P.owed, 1, -1 do
+        if P.owed[i].amount < spent then table_remove(P.owed, i) end
+    end
+    return false
+end
+
+-- Your gold changed: less by exactly what one PlaceBid costs, it was taken, when nothing else can have cost that: no other
+-- one of the same price without an answer, no purchase of another caller since or just before (p.buys), and for one that
+-- ended before, at the AH and within LATE_HOLD. Else that gold tells nothing, also not that you did not buy (p.unclear)
+local function GoldChanged()
+    local now, was = FM.PlayerGold(), P.gold
+    P.gold = now
+    local spent = now and was and was - now or 0
+    if spent <= 0 then return end
+    P.otherBuy = nil
+    if Owed(spent) then return end
+    local open, exact = {}, {}
+    local function Open(p)
+        if p.paid or p.amount > spent then return end
+        open[#open + 1] = p
+        if p.amount == spent then exact[#exact + 1] = p end
+    end
+    local pending = P.pending and P.pending.kind == "i" and P.pending or nil
+    if pending then Open(pending) end
+    for id, late in pairs(P.bids) do
+        if Heard(late) and not (pending and pending.auctionID == id) then Open(late) end
+    end
+    local p = exact[1]
+    if p and not exact[2] and p.buys == BuyCalls() then
+        if p == pending then
+            p.paid = true
+            return After(PAID_WAIT, p, "bid", PaidFor)
+        elseif FM.ahOpen and GetTime() - p.at <= LATE_HOLD then
+            return PaidFor(p)
+        end
+    end
+    for _, one in ipairs(open) do one.unclear = true end
+end
+FM.On("PLAYER_MONEY", GoldChanged)
+
 -- The PlaceBid of a purchase or a bid
 local function PlaceBid(p, amount)
+    GoldChanged() -- (gold that left before the call and was not told yet)
     Begin(p, "i", "bid")
-    p.amount, p.took, p.paid, p.first, p.detail = amount, nil, nil, nil, nil
-    P.gold = FM.PlayerGold()
+    p.amount, p.took, p.paid, p.unclear, p.first, p.detail = amount, nil, nil, nil, nil, nil
     -- the client tells what it does with a request while the call runs (the throttle events): one it did before tells that
     -- it does
     local mark = FM.AHTrafficMark and FM.AHTrafficMark() or nil
     p.mark = mark
     local ok = Call("bid", C_AuctionHouse.PlaceBid, p.auctionID, amount)
-    p.buys = BuyCalls()
+    -- (nil: the gold of a purchase asked just before may leave now)
+    p.buys = not (P.otherBuy and GetTime() - P.otherBuy < BID_WAIT) and BuyCalls() or nil
     if p.result then return p.result ~= "blocked" end -- it ended during the call
     if not ok then
         Ended(p, "error")
@@ -494,8 +559,9 @@ end
 ---------------------------------------------------------------- the server's answers
 
 if FM.OnAHRequest then
-    FM.OnAHRequest(function(_, call)
+    FM.OnAHRequest(function(kind, call)
         local p = P.pending
+        if kind == "buy" and P.calling ~= "bid" then P.otherBuy = GetTime() end
         if call == "StartCommoditiesPurchase" and P.calling ~= "start" and p and p.kind == "c" and p.stage ~= "confirm" then
             LetGo(p)
         end
@@ -558,12 +624,6 @@ FM.On("COMMODITY_PURCHASE_FAILED", function()
     P.late = nil
 end)
 
--- Whether the own answer of a PlaceBid that ended without it still counts: for LATE_HOLD seconds, and while it is undecided
-local function Heard(p)
-    local m = P.tried[p.auctionID]
-    return GetTime() - p.at <= LATE_HOLD or (m ~= nil and m.p == p and UNDECIDED[m.how] == true)
-end
-
 FM.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
     if not IsNumber(auctionID) then return end
     local p, late = P.pending, P.bids[auctionID]
@@ -592,29 +652,6 @@ FM.On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
         p.took = "dropped" -- (an older request may have made room for it: then QUEUED or SENT follows)
     elseif p.took ~= "sent" or FM.AHTrafficRequests and FM.AHTrafficRequests(p.mark) == "buy:1" then
         NotAsked(p, "dropped")
-    end
-end)
-
--- Your gold is less by exactly what the PlaceBid p costs, and no other purchase was asked since that could be it
-local function Paid(p, spent)
-    return spent == p.amount and p.buys == BuyCalls()
-end
-
-FM.On("PLAYER_MONEY", function()
-    local now, was = FM.PlayerGold(), P.gold
-    P.gold = now
-    local spent = now and was and was - now or 0
-    if spent <= 0 then return end
-    local p = P.pending
-    if p and p.kind == "i" then
-        if not p.paid and Paid(p, spent) then
-            p.paid = true
-            After(PAID_WAIT, p, "bid", PaidFor)
-        end
-        return
-    end
-    for _, late in pairs(P.bids) do
-        if Heard(late) and Paid(late, spent) then return PaidFor(late) end
     end
 end)
 
@@ -767,7 +804,8 @@ function FM.PurchaseSearched(key, bonus, sent)
                 m.p.unseen = told
             end
             if UNDECIDED[m.how] and told then
-                m.p.sure = P.gold ~= nil and m.p.buys == BuyCalls() -- (another purchase since could be what your gold paid)
+                -- (gold that another purchase may have taken tells nothing)
+                m.p.sure = P.gold ~= nil and m.p.buys == BuyCalls() and not m.p.unclear
                 ended[#ended + 1] = { m.p, not e and not (m.p.unseen and m.p.sure) and "lost" or e and m.p.bid and e.myBid and "placed" or "again" }
             elseif told and not e then
                 P.tried[id] = nil

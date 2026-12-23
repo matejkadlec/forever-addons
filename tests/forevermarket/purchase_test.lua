@@ -403,6 +403,86 @@ H.test("purchase: no answer, then bought late: by its own answer, by your gold, 
     H.same({ w.ended, w.p.sure, w.FM.ItemBoughtSince(key, 0), NextOf(w) }, { { "noanswer", "lost" }, true, 0, 12 }, "not listed, not paid: the next one")
 end)
 
+H.test("purchase: gold that could be another purchase's, or left away from the AH, books nothing and proves nothing", function()
+    local key = tostring(SWORD)
+    local function Pay(w, amount)
+        w.env.money = w.env.money - amount
+        w.env.FireEvent("PLAYER_MONEY")
+    end
+    local function Result(w) return { w.ended[#w.ended], w.p.sure, w.FM.ItemBoughtSince(key, 0) } end
+    -- the same amount paid to a trainer after the AH closed
+    local w = Load()
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    w.env.Wait(11)
+    w.env.FireEvent("AUCTION_HOUSE_CLOSED")
+    w.FM.ahOpen = false
+    Pay(w, 500)
+    H.same({ w.ended, w.FM.ItemBoughtSince(key, 0) }, { { "noanswer" }, 0 }, "away from the AH: not taken for it")
+    w.FM.ahOpen = true
+    Listed(w, 0, B)
+    H.same(Result(w), { "lost", false, 0 }, "nor is your gold said to be still there")
+    -- at the AH, but long after the click
+    w = Load()
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    w.env.Wait(61)
+    Pay(w, 500)
+    H.same({ w.ended, w.FM.ItemBoughtSince(key, 0) }, { { "noanswer" }, 0 }, "a minute later: not taken for it")
+    -- two of one price: the first bought late while the second waits
+    local D = { 14, 500, 1 }
+    w = Load()
+    Listed(w, 0, A, D)
+    w.Auction(11, 500)
+    w.env.Wait(10)
+    Listed(w, 0, D)
+    H.eq(w.ended[2], "lost", "(the first is not listed)")
+    w.Auction(14, 500)
+    Pay(w, 500)
+    w.env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
+    w.env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    w.env.Wait(3)
+    H.same({ w.ended[3], w.ended[4], w.ended[5], w.FM.ItemBoughtSince(key, 0) }, { "gone", "bought", nil, 1 }, "one paid, one booked")
+    Listed(w, 0)
+    H.same(Result(w), { "lost", false, 1 }, "the second is not booked by the first one's gold")
+    -- its own answer first, its gold after the next click
+    w = Load()
+    Listed(w, 0, A, D)
+    w.Auction(11, 500)
+    w.env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    w.Auction(14, 500)
+    Pay(w, 500)
+    w.env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
+    w.env.Wait(3)
+    H.same({ w.ended, w.FM.ItemBoughtSince(key, 0) }, { { "bought", "gone" }, 1 }, "the first one's gold")
+    Listed(w, 0)
+    H.same(Result(w), { "lost", true, 1 }, "and none left for the second")
+    Listed(w, 0, B)
+    w.Auction(12, 520)
+    Pay(w, 520)
+    w.env.Wait(2)
+    H.same({ w.ended[4], w.FM.ItemBoughtSince(key, 0) }, { "bought", 2 }, "(the next one's own gold counts)")
+    -- a purchase asked elsewhere just before the click
+    for _, before in ipairs({ 1, 11 }) do
+        w = Load()
+        Listed(w, 0, A, B)
+        w.ah.PlaceBid(99, 500) -- on Blizzard's own page, its gold not gone yet
+        w.env.Wait(before)
+        H.eq(w.Auction(11, 500), true, "(the click goes out)")
+        Pay(w, 500)
+        w.env.Wait(3)
+        H.same(w.ended, before == 11 and { "bought" } or {}, before .. " s before it")
+    end
+    -- more left in one go than its price
+    w = Load()
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    Pay(w, 530)
+    w.env.Wait(10)
+    Listed(w, 0, B)
+    H.same(Result(w), { "lost", false, 0 }, "its price may be in it")
+end)
+
 H.test("purchase: the answer of one variant decides nothing about an auction of another, whose rows are from before", function()
     local w = Load()
     local FM, env = w.FM, w.env
