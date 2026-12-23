@@ -59,6 +59,16 @@ function FM.StationPlaced(key)
     return at + STANDS
 end
 
+-- When a character (nil: yours) placed its last camp feature, epoch seconds; nil when none is known (FM.CampCooldownLeft)
+function FM.StationLast(char)
+    local last
+    for _, at in pairs(Placed(char)) do
+        at = tonumber(at)
+        if at and (not last or at > last) then last = at end
+    end
+    return last
+end
+
 -- A cast of yours: the one that places a station (FM.CAMP_USE, trade/RequirementData.lua)? Returns whether it was
 function FM.StationCast(spell)
     local item = type(FM.CAMP_USE) == "table" and FM.CAMP_USE[spell]

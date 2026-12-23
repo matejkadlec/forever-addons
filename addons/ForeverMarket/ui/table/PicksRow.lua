@@ -47,10 +47,13 @@ end
 
 -- Why the plan has fewer picks than "Picks [Y]" (FRV-133, trade.pickShort from trade/Picks.lua)
 local SHORT_TEXT = { earn = "nothing else earns enough after these", budget = "the budget ends here",
-    none = "no other candidate", diversity = "Crafting diversity is full" }
+    none = "no other candidate", diversity = "Crafting diversity is full",
+    station = "the crafts left need a station you cannot place now" }
 local SHORT_TIP = {
     -- FRV-364: the Picks filter Crafting diversity kept a good craft of a new item out (also a dynamic count's reason)
     diversity = "Crafting diversity (Picks filters) allows only so many different crafted items of yours on the AH at once, the plan's new crafts included. A good craft of an item you do not list yet stays out; its row under \"Also good, but out of scope\" says why. Crafts of items you already list, crafts whose materials you hold (they buy nothing), Stock, vendor resells and flips are not limited.",
+    -- FRV-952: each good candidate left needs another station than the plan's, or any while the cooldown runs
+    station = "Your camp features share a cooldown of 1 hour, so a plan needs at most one crafting station that a character has to place. A good craft that needs another one, or any while the cooldown runs, stays out; its row under \"Also good, but out of scope\" says why.",
     earn = "The plan is greedy: each next pick is judged after the picks before it took their materials (your stock, the cheaper AH units) and gold. Every good candidate left is no pick then; its row under \"Also good, but out of scope\" says why.",
     budget = "The plan's gold is used up, or every good candidate left needs more than the share it would get.",
     none = "No other candidate is a pick with these parameters.",
@@ -144,7 +147,8 @@ end
 -- Why a plan has no pick at all (FRV-417, FRV-402), the first reason that applies: "recipes" (no character's recipes
 -- read, the pass has no learned craft and Exclude crafting is off: what Craft says; FRV-447: Picks plans every
 -- character's crafts and flips, so an alt without professions gets the reasons below), "scans" (the scans do not cover the 2 hours a sales rate needs yet), "budget" (the plan's
--- gold buys no good candidate), "diversity" (Crafting diversity kept every good craft out), "earn" (each good candidate
+-- gold buys no good candidate), "diversity" (Crafting diversity kept every good craft out), "station" (each needs a crafting
+-- station you cannot place now, FRV-952), "earn" (each good candidate
 -- is no pick after all, its row says why); else no reason to name. Returns { code, short = the summary line's "(...)",
 -- text = the empty list's line, head and tip = the reason in the summary's tooltip }; the list's line points at the
 -- summary only when its tooltip has more to say (a reason, picks that left the plan, candidates judged with the gold of
@@ -191,10 +195,10 @@ function FM.PICKS_COUNT_UI.Empty(trade)
             head = "No pick: the budget is too small",
             tip = "Every good candidate needs more gold than the budget gives it. Raise Invest in the row above, or come back with more gold." }
     end
-    if short == "diversity" then
-        return { code = "diversity", short = SHORT_TEXT.diversity,
-            text = EMPTY_LINE .. ": " .. SHORT_TEXT.diversity .. " (hover the line above for why).",
-            head = "No pick: " .. SHORT_TEXT.diversity, tip = SHORT_TIP.diversity }
+    if short == "diversity" or short == "station" then
+        return { code = short, short = SHORT_TEXT[short],
+            text = EMPTY_LINE .. ": " .. SHORT_TEXT[short] .. " (hover the line above for why).",
+            head = "No pick: " .. SHORT_TEXT[short], tip = SHORT_TIP[short] }
     end
     if short == "earn" then
         return { code = "earn", text = EMPTY_HOVER, head = EMPTY_LINE,

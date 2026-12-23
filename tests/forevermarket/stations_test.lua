@@ -1693,7 +1693,7 @@ H.test("stations in the plan: a new plan beside an accepted pick whose station i
     local a, b = Next()
     H.same(Lines(a, b), { "buy a Sewing Machine up to 1g 0s 0c and use it", "use the Sewing Machine of pick #" .. a.rank }, "to buy: one for both")
     local need = a.frozenNeed
-    -- bought, placed and its 15 minutes over, crafts left: one of the two buys the next one
+    -- bought, placed, its 15 minutes and the cooldown over (FRV-952), crafts left: one of the two buys the next one
     env.clock = env.clock + 60
     log[1] = env.clock
     env.clock = env.clock + 1
@@ -1701,7 +1701,7 @@ H.test("stations in the plan: a new plan beside an accepted pick whose station i
     H.eq(a.frozenNeed, need - 10000, "bought: the new plan has its gold")
     env.clock = env.clock + 60
     env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", SEWING_SPELL)
-    env.clock = env.clock + 901
+    env.clock = env.clock + 3601
     a, b = Next()
     H.same(Lines(a, b), { "buy a Sewing Machine up to 1g 0s 0c and use it", "use the Sewing Machine of pick #" .. a.rank }, "over: to buy again")
     H.eq(a.frozenNeed, need, "with its gold")

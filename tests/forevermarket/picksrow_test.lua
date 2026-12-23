@@ -128,6 +128,10 @@ H.test("picks row: a dynamic count reads \"N picks (why)\" for each reason, neve
     H.eq(Line(2, "none", 3, "none"), "2 picks (no other candidate)", "none")
     -- Crafting diversity (FRV-364) kept good crafts out: the count's reason, or the plan's own
     H.eq(Line(2, "diversity"), "2 picks (Crafting diversity is full)", "diversity")
+    -- each good craft left needs another crafting station than the plan's, or any while the cooldown runs (FRV-952)
+    H.eq(Line(2, "station"), "2 picks (the crafts left need a station you cannot place now)", "station")
+    H.eq(Line(0, "station", 1, "station"), "no pick fits these parameters now (the crafts left need a station you cannot place now)",
+        "no pick, station")
     H.eq(Line(0, "empty"), "no pick fits these parameters now", "no pick")
     -- no pick because Crafting diversity kept every good craft out (FRV-402): the line names the limit
     H.eq(Line(0, "diversity", 3, "diversity"), "no pick fits these parameters now (Crafting diversity is full)", "no pick, diversity")
@@ -235,6 +239,11 @@ H.test("picks row: a plan without picks names its reason on the line and in its 
     empty = FM.PICKS_COUNT_UI.Empty(FM.trade)
     H.eq(empty.head, "No pick: Crafting diversity is full", "the tooltip's head")
     H.eq(empty.tip:find("^Crafting diversity %(Picks filters%) allows only so many") ~= nil, true, "the limit explained: " .. empty.tip)
+    -- every craft needs a station while the cooldown runs (FRV-952)
+    FM.trade.pickShort, FM.trade.pickCountWhy = "station", "station"
+    empty = FM.PICKS_COUNT_UI.Empty(FM.trade)
+    H.same({ empty.code, empty.head }, { "station", "No pick: the crafts left need a station you cannot place now" }, "the station")
+    H.eq(empty.tip:find("share a cooldown of 1 hour", 1, true) ~= nil, true, "the cooldown explained: " .. empty.tip)
     -- no reason to name: the general line, nothing in the tooltip
     FM.trade.pickShort, FM.trade.pickCountWhy = "none", "none"
     H.eq(Line(), "no pick fits these parameters now", "the line, no reason")
