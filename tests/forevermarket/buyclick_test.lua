@@ -285,6 +285,35 @@ H.test("Shift+click at the AH: the sniper opens with what the row buys, the AH w
     end
 end)
 
+H.test("a row's frame at the AH: Shift let go before the mouse button still snipes, on its Amount and status icon too (FRV-949)", function()
+    for _, part in ipairs({ "row", "amountHit", "status" }) do
+        local w = World()
+        local FM, env = w.FM, w.env
+        local shift = false
+        env.IsShiftKeyDown = function() return shift end
+        FM.OpenTable("picks")
+        w.Settle()
+        local frame
+        for _, b in ipairs(FM.TableUI.view.list.box.rows) do
+            if b.row == FM.trade.picks[1] then frame = b end
+        end
+        local target = part == "row" and frame or frame[part]
+        local release = part == "status" and "OnMouseUp" or "OnClick"
+        shift = true
+        UI.Fire(target, "OnMouseDown", "LeftButton")
+        shift = false
+        UI.Fire(target, release, "LeftButton")
+        w.Settle()
+        H.same({ FM.SnipeShown(), FM.IsSniped("900"), FM.AHPageShown() }, { true, true, nil }, part .. ": the sniper, not the Buy tab")
+        FM.HideSnipe()
+        UI.Fire(target, "OnMouseDown", "LeftButton")
+        UI.Fire(target, release, "LeftButton")
+        w.Settle()
+        H.same({ FM.SnipeShown(), FM.AHPageShown() }, { false, part ~= "amountHit" and "buy" or nil }, part .. ": a plain click as before")
+        H.same(Errors(w), {}, part .. ": no error in the chat")
+    end
+end)
+
 H.test("a click on any other row at the AH: the Buy tab's Selection with what the row buys", function()
     local w = World()
     local FM = w.FM

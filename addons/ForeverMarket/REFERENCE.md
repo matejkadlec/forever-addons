@@ -4458,6 +4458,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     selected row on Sell, TomTom on Farm). An action with nothing to do on the row is passed over (Buy listing away from
     the AH, a row with nothing to snipe, a pick without a craft); one that says why it cannot (sold per auction, a recipe
     not learned) has done its work. Any other click does nothing, only a right-click with a modifier nobody has opens the menu
+  * Its modifiers are those held when the mouse button goes down (1.225.15, FRV-949), also when Shift, Ctrl or Alt is let
+    go before the button; with none held then, those held when it comes up. The same on a pick's Amount and status icon
   * A click is written short, in the settings, every tooltip's hint, the help page and the tour alike (1.199, FRV-764;
     "Click", "Right-click", "Middle click", "Button 4" until 1.198): LMB, RMB and MMB, the left, right and middle mouse
     button, MB4 and more the extra ones, the modifiers before it ("Ctrl+Alt+Shift+LMB"; `FM.ClickBindingText`). The
