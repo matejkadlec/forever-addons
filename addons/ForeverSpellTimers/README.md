@@ -1,0 +1,53 @@
+# Forever Spell Timers
+
+Countdown bars for timed spells in **WoW: Forever**, so you see when one runs out without looking for it among your buffs.
+
+## Who it is for
+
+- **Paladins:** a bar for your active seal. With the talent Unsealed Wrath also a text with the next step of your seal cycle
+- **Hunters** with the talent Summon Hawk: a bar for each of your hawks
+- **Other classes:** nothing yet, more spells are planned
+
+## What you see
+
+It works without any setting. The bars stand a little below the middle of your screen:
+
+- **Your seal:** its icon, its name and the time left. A new seal replaces it, and the same seal cast again starts over
+- **Your hawks:** up to 2 bars of 18 seconds each. A third cast replaces the bar of the oldest hawk
+- **Unsealed Wrath:** a line above the seal's bar tells you what to do next: `Cast Seal of Righteousness`, `Keep hitting 1/3`, `Hit to release 3`. Which two seals it uses depends on the speed of your weapon and on the seals you have learned. It shows in a fight, in dungeons, raids and battlegrounds, and after a fight while you have stacks left; you can change that in the settings
+
+**To move them,** open Edit Mode (`Esc -> Edit Mode`) and drag the highlighted bars. The text moves with the seal's bar unless you give it a place of its own.
+
+**To change them,** open the settings: `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Spell Timers`, or `/fst options`. There you set the size of the bars, their icon and colors, switch each spell on or off, and set when the Unsealed Wrath text shows and how it looks.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `/fst` or `/fst help` | Lists the commands |
+| `/fst on`, `/fst off` | Switches the AddOn on or off |
+| `/fst options` | Opens the settings (not in a fight) |
+| `/fst test` | Shows sample bars |
+| `/fst seals` | Paladins with Unsealed Wrath: what each seal did with the weapon you hold, over your last fights alone. `/fst seals reset` empties the record |
+| `/fst debug` | Prints what the AddOn sees, for a bug report |
+
+## Limits
+
+- The AddOn's texts are in English. The names of the seals come from your game, in its language
+- In a fight the game hides your buffs from AddOns. A seal that ends early there (dispelled or cancelled) keeps its bar until its time is over, you cast the next seal or the fight ends
+- The hawks' bars follow your casts, not the hawks. A hawk that dies early keeps its bar until its time is over
+
+## Coming from Hawk Timer
+
+This AddOn replaces Forever Hawk Timer. Delete the folder `ForeverHawkTimer` from `Interface/AddOns`, or you get two sets of hawk bars. The bars start at their default place and color once, and `/fht` is now `/fst`.
+
+## Bugs and ideas
+
+Please report them on GitHub, not in the comments, so nothing gets lost:
+
+- A bug: [bug report](https://github.com/matejkadlec/forever-addons/issues/new?template=bug_report.yml), with the AddOn's version (`/jfa` prints it), the game's version, what happened and the output of `/fst debug`
+- An idea, or a spell you miss: [feature request](https://github.com/matejkadlec/forever-addons/issues/new?template=feature_request.yml)
+
+## License
+
+All Rights Reserved, Copyright (c) 2026 Matěj Kadlec, see `LICENSE`. You may download the AddOn and use it in your own game client; copying, changing, redistributing or republishing it needs the author's written permission. Source: https://github.com/matejkadlec/forever-addons

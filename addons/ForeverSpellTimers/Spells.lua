@@ -6,6 +6,7 @@ local _, ns = ...
 --   key        its name in the saved settings, never changed once released
 --   class      the class token whose characters track it (UnitClass: "HUNTER", "PALADIN", ...)
 --   name       what the settings page and /fst debug call it
+--   noun       what "Your character has not learned ... yet" on its settings card calls it (nil: the name)
 --   note       the tooltip of its checkbox on the settings page
 --   label      the text on its bars (nil: the name of the spell that runs, in the client's language)
 --   track      "aura": a buff on the player, the time left comes from the buff itself where the client shows it
@@ -38,6 +39,7 @@ ns.SPELLS = {
         key = "paladinSeals",
         class = "PALADIN",
         name = "Seals",
+        noun = "a seal",
         note = "Your active seal with its icon, name and time left. The bar leaves when the seal ends, and a new seal "
             .. "replaces it.",
         track = "aura",

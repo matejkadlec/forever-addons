@@ -20,7 +20,7 @@ ns.TEXT_KINDS = {
     { key = "last", name = "Last swing text" }
 }
 
--- The font of the bars
+-- The font of the bars; TextEffects.lua puts the client's own in its place where the language needs another one
 ns.DEFAULT_FONT = "Fonts\\ARIALN.TTF"
 ns.TEXT_SIZE = { min = 8, max = 80 }
 -- How often an effect plays with "Custom"

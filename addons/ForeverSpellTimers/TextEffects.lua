@@ -73,6 +73,25 @@ local function FontKey(path)
     return string_lower((path:gsub("/", "\\")))
 end
 
+-- Arial Narrow has no Korean or Chinese letters, and a seal's name comes in the client's language. Blizzard's number
+-- font is Arial Narrow too, but for these languages it names a font that has them (Blizzard_Fonts_Shared, Fonts.xml)
+local function UseClientFont()
+    local path = NumberFontNormal and NumberFontNormal.GetFont and NumberFontNormal:GetFont()
+    if type(path) ~= "string" or path == "" or FontKey(path) == FontKey(ns.DEFAULT_FONT) then
+        return
+    end
+    ns.DEFAULT_FONT = path
+    for _, font in ipairs(GAME_FONTS) do
+        if FontKey(font.path) == FontKey(path) then
+            -- in the list's spelling, so the dropdown marks it
+            ns.DEFAULT_FONT = font.path
+            return
+        end
+    end
+    GAME_FONTS[#GAME_FONTS + 1] = { name = "The game's font", path = path }
+end
+UseClientFont()
+
 -- LibSharedMedia's fonts when another AddOn has loaded it (optional, no dependency)
 local function SharedFonts()
     if not LibStub then

@@ -399,13 +399,13 @@ function ns.SealAverages(fights, weapon, GetName)
     return result
 end
 
--- The seal damage per swing of "stack three times, then release": four swings, in which the stacked seal hits three
--- times and so do its three copies, the releasing seal hits once and so does its one copy.
--- nil while one of the two seals has fewer than MIN_SEAL_CHANCES chances
-function ns.CycleValue(averages, stackKey, releaseKey)
+-- The seal damage per swing of "stack this many times, then release" (count: "Switch seals at"): count + 1 swings, in
+-- which the stacked seal hits count times and so do its copies, the releasing seal hits once and so does its one copy.
+-- With 1 both orders are worth the same. nil while one of the two seals has fewer than MIN_SEAL_CHANCES chances
+function ns.CycleValue(averages, stackKey, releaseKey, count)
     local stack, release = averages.seals[stackKey], averages.seals[releaseKey]
     if not stack or not release or stack.chances < ns.MIN_SEAL_CHANCES or release.chances < ns.MIN_SEAL_CHANCES then
         return nil
     end
-    return (3 * 2 * stack.perChance + 2 * release.perChance) / 4
+    return (2 * count * stack.perChance + 2 * release.perChance) / (count + 1)
 end

@@ -3,9 +3,9 @@ local _, ns = ...
 -- The settings' checks and the tracking logic without game calls (tests/foreverspelltimers/ runs it outside the
 -- client): which bars run, from the player's casts and from lists of the player's buffs that the main file reads.
 --
--- A buff is followed by its aura instance ID. In combat the client hides what a buff is and how long it lasts, but
--- still lists the instance IDs: a seal cast in combat gets its time from the cast, and the buffs that appeared with
--- the cast stand for it until they are gone or can be read again.
+-- Out of combat a buff is followed by its aura instance ID. In combat the client hides the whole buff list (seen in
+-- game, docs/forever-api-notes.md): a seal's bar runs on its time from the cast until the list can be read again. A
+-- list that is shown while its buffs are hidden is used too: the buffs that appeared with the cast stand for it then.
 
 local ipairs = ipairs
 local math_floor = math.floor
@@ -189,6 +189,17 @@ end
 -- What a player of a class without an entry is told
 function ns.DescribeUntrackedClass(spells, className, names)
     return ("Nothing is tracked for a %s yet. %s."):format(className, ns.DescribeTrackedClasses(spells, names))
+end
+
+-- What the settings card of a spell says to a character of its class that has not learned it, nil for one that has;
+-- IsKnown(spell ID): whether the character knows a spell
+function ns.DescribeUnlearned(entry, IsKnown)
+    for _, spellID in ipairs(entry.spellIDs) do
+        if IsKnown(spellID) then
+            return nil
+        end
+    end
+    return ("Your character has not learned %s yet."):format(entry.noun or entry.name)
 end
 
 -- How many bars the tracked entries can show at once

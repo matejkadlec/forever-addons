@@ -39,7 +39,7 @@ local SLASH_COMMAND = "/fst"
 -- Bar look
 local BAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
 local SOLID_TEXTURE = "Interface\\Buttons\\WHITE8X8"
-local BAR_FONT = "Fonts\\ARIALN.TTF"
+local BAR_FONT = ns.DEFAULT_FONT
 local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local BAR_SPACING = 2
 -- Bars lower than this are too small for text
@@ -148,6 +148,16 @@ local function GetSpellIcon(spellID, entry)
     return FALLBACK_ICON
 end
 ns.GetSpellIcon = GetSpellIcon
+
+-- True if the client says that the character knows a spell
+function ns.IsKnown(spellID)
+    local known = C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(spellID)
+    return not IsSecret(known) and known == true
+end
+
+-- Right after SPELLS_CHANGED the client can deny a spell the character knows for a moment (docs/forever-api-notes.md):
+-- what went missing is looked for again this many seconds later
+ns.SPELLS_AGAIN = 3
 
 -- Text on the bar of a spell
 local function GetBarLabel(spellID, entry)
@@ -599,6 +609,18 @@ FST:SetScript("OnEvent", function(self, event, ...)
     end
 end)
 
+-- This AddOn was ForeverHawkTimer until its version 1.3.4: a folder of it that stayed behind still loads and shows a
+-- second set of hawk bars. Said once per login, not after a /reload
+local loginFrame = CreateFrame("Frame")
+loginFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+loginFrame:SetScript("OnEvent", function(self, _, isInitialLogin)
+    self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+    if isInitialLogin == true and C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("ForeverHawkTimer") then
+        print(FormatMessage(ADDON_PREFIX, "Hawk Timer is still installed and shows its own hawk bars. Delete the folder "
+            .. "ForeverHawkTimer from Interface/AddOns."))
+    end
+end)
+
 --------------------------------------------------------------------------------
 -- Settings setters (slash commands and settings panel)
 --------------------------------------------------------------------------------
@@ -672,6 +694,16 @@ function ns.GetUntrackedClassLine()
     return ns.DescribeUntrackedClass(ns.SPELLS, (UnitClass("player")), LOCALIZED_CLASS_NAMES_MALE)
 end
 
+-- What a spell's settings card says when the player's class has the spell and the character has not learned it yet
+function ns.GetUnlearnedLine(entry)
+    for _, own in ipairs(classSpells) do
+        if own == entry then
+            return ns.DescribeUnlearned(entry, ns.IsKnown)
+        end
+    end
+    return nil
+end
+
 -- Why nothing is tracked right now, nil when something is
 local function GetInactiveReason()
     if #classSpells == 0 then
@@ -740,10 +772,18 @@ local function PrintHelp()
     print("  |cFFFF8000/fst test |cFFFFFF00- Show sample bars of your class's spells|r")
     print("  |cFFFF8000/fst seals |cFFFFFF00- Print what the seal meter measured with your weapon (Paladin, Unsealed Wrath)|r")
     print("  |cFFFF8000/fst seals reset |cFFFFFF00- Empty the seal meter's log|r")
+    print("  |cFFFF8000/fst debug |cFFFFFF00- Print what the AddOn sees, for a bug report (/fst debug help lists more)|r")
+    print("  |cFFFF8000/fst help |cFFFFFF00- Show this help|r")
+end
+
+-- Print the forms of /fst debug
+local function PrintDebugHelp()
+    print(FormatMessage(ADDON_PREFIX, "Debug commands:"))
     print("  |cFFFF8000/fst debug |cFFFFFF00- Print the tracked spells, the running bars and what the client tells about your buffs|r")
     print("  |cFFFF8000/fst debug timing |cFFFFFF00- Record when the game tells what in a fight and when the Unsealed Wrath text follows; again to stop|r")
-    print("  |cFFFF8000/fst debug health 400 |cFFFFFF00- Show a test text that switches at this health of your target; off ends it|r")
-    print("  |cFFFF8000/fst help |cFFFFFF00- Show this help|r")
+    print("  |cFFFF8000/fst debug health 400 |cFFFFFF00- Show a test text that switches at this health of your target|r")
+    print("  |cFFFF8000/fst debug health off |cFFFFFF00- End the test text|r")
+    print("  |cFFFF8000/fst debug help |cFFFFFF00- Show this list|r")
 end
 
 -- Sorted "ID (2x)" list of the spell IDs in a table, or "none"
@@ -846,7 +886,7 @@ local function PrintDebug()
     print(FormatMessage(ADDON_PREFIX, "Casts hidden by the client:", tostring(hiddenCastCount)))
 end
 
--- /fst debug, /fst debug timing, or /fst debug health <number> (or off)
+-- /fst debug, /fst debug timing, /fst debug health <number> (or off), or /fst debug help
 local function RunDebug(what)
     local topic, rest = strsplit(" ", string_lower(what), 2)
     if what == "" then
@@ -855,9 +895,11 @@ local function RunDebug(what)
         ns.ToggleTimingLog()
     elseif topic == "health" then
         ns.SetHealthTest(strtrim(rest or ""))
+    elseif string_lower(what) == "help" then
+        PrintDebugHelp()
     else
         print(FormatErrorMessage(ADDON_PREFIX, string_format(
-            "execute command. Invalid value '%s' for 'debug' (expected timing, health <number> or health off)", what)))
+            "execute command. Invalid value '%s' for 'debug' (expected timing, health <number>, health off or help)", what)))
     end
 end
 
