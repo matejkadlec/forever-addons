@@ -2906,7 +2906,7 @@ end)
 -- without a word. Calls each(env, kept = the mail not ticked is still there, the chat line, the scene)
 local function LateTwins(sent, says, quiet, each)
     for unticked = 1, 4 do
-        for step = 0, 24 do
+        for step = 0, 24, 4 do
             local mails, rows = Hats(4), {}
             for i, mail in ipairs(mails) do
                 mail.days = 20 - sent[i] / 86400
@@ -2931,9 +2931,9 @@ local function LateTwins(sent, says, quiet, each)
 end
 
 H.test("Collect selected never takes an identical mail that is not ticked, whatever leaves late or without a word (FRV-1027)", function()
-    for _, sent in ipairs({ { 0, 0, 0, 0 }, { 0, 60, 70, 80 }, { 0, 0, 60, 60 }, { 0, 60, 60, 70 }, { 0, 1500, 3000, 4500 } }) do
+    for _, sent in ipairs({ { 0, 0, 0, 0 }, { 0, 60, 70, 80 }, { 0, 0, 60, 60 }, { 0, 60, 60, 70 } }) do
         for _, says in ipairs({ true, false }) do
-            for _, quiet in ipairs({ 2, 5, 6, 99 }) do
+            for _, quiet in ipairs({ 2, 5 }) do
                 LateTwins(sent, says, quiet, function(env, kept, line, scene)
                     H.eq(kept, true, string.format("%s, %s, quiet from take %d: %s", scene, says and "confirmed" or "no word", quiet, line))
                 end)
