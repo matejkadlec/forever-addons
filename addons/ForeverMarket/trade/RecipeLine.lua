@@ -34,7 +34,8 @@ end
 
 -- The AH materials still to buy for a number of crafts: { { key, need }, ... } in the recipe's order, each item once. A
 -- material the row crafts itself counts by its own materials, for the crafts that make what you lack of it; vendor
--- materials are none. heldOf(key): the units you hold, each used once
+-- materials are none, and of one the AH has only a few units of under the vendor's price just those (FRV-887).
+-- heldOf(key): the units you hold, each used once
 function FM.RecipeNeeds(row, crafts, heldOf)
     local list, at, left = {}, {}, {}
     crafts = math_max(1, math_floor(tonumber(crafts) or 1))
@@ -45,13 +46,14 @@ function FM.RecipeNeeds(row, crafts, heldOf)
         left[key] = left[key] - used
         return units - used
     end
+    local most = {} -- the most to buy of an item at the AH, where a vendor has the rest
     local function Buy(key, units)
         if units <= 0 then return end
         if not at[key] then
             at[key] = #list + 1
             list[at[key]] = { key = key, need = 0 }
         end
-        list[at[key]].need = list[at[key]].need + units
+        list[at[key]].need = math_min(list[at[key]].need + units, most[key] or math.huge)
     end
     local function Add(parts, runs)
         for _, m in ipairs(parts) do
@@ -60,6 +62,7 @@ function FM.RecipeNeeds(row, crafts, heldOf)
                 -- (sure: what one craft makes at least, as a plan counts it)
                 if units > 0 then Add(m.parts, math_ceil(units / math_max(1, tonumber(m.sure or m.makes) or 1) - 1e-9)) end
             else
+                if m.atVendor then most[m.key] = m.of - m.atVendor end
                 Buy(m.key, units)
             end
         end

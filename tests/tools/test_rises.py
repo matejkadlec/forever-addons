@@ -311,12 +311,12 @@ class UsualFitTest(unittest.TestCase):
         c = craft(lambda h: 1000, range(-3, 80), lows)
         moments = [{"t": NOON + h * HOUR, "i": h + 3, "usual": 1200} for h in (0, 1)]
         self.assertEqual(fa.usual_fit(c, moments), [(4, 1.2, 1.5)])   # the lower and the upper middle day
-        # 4 days ago the day's records have a median of 15s, its rollup says 30s: the game keeps only the rollup
+        # 4 days ago the day's records have a median of 15s, all its scans an average of 30s: the average counts, as in the
+        # game (fa.RECORD_DAYS)
         c = craft(lambda h: 1500 if h < -90 else 1000, list(range(-98, -92)) + list(range(80)),
                   {D0 - 1: 1000.0, D0 - 2: 1200.0, D0 - 4: 3000.0})
-        self.assertEqual(c.usual_days(NOON), [1000, 1200, 1500])
+        self.assertEqual(c.usual_days(NOON), [1000, 1200, 3000])
         self.assertEqual(fa.usual_fit(c, [{"t": NOON, "i": 6, "usual": 1200}]), [(3, 1.2, 1.2)])
-        self.assertEqual(c.usual_days(NOON, fa.RISE_KEPT), [1000, 1200, 3000])
         self.assertEqual(fa.usual_fit(c, [{"t": NOON + 20 * HOUR, "i": 23, "usual": 1200}]), [])   # 60h of records left
 
 

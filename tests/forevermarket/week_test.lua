@@ -5,7 +5,7 @@
 --     still in the detailed records together (FRV-786), a merged record once per scan it holds; held within 50% to 125% of the usual price (FRV-776: a day's average is fooled by odd listings)
 --   * a material on a day: the cheapest of its vendor price, its own price of that day and crafting it one level down
 --     with a recipe one of your characters has learned; never a recipe to learn, one made by using an item, or a second
---     level; a vendor with limited stock is no price
+--     level; a vendor with limited stock is no price. Its own price of a day counts at most twice its usual price (FRV-885)
 --   * per piece at the craft's average yield, the sale after the AH cut; a day on which the product or a material has no
 --     price does not count; fewer than 3 days that count: no week
 --   * share: the weight of the days in profit over the weight of all that count
@@ -118,7 +118,7 @@ H.test("recipe week: a day whose older scans are in its rollup counts all of its
     local before = { FM.UsualPrice("1", FM.Now()) }
     H.eq(FM.DayPrices("1", FM.Now())[FM.UsualDay(FM.Now()) - 3], 11000, "the average of the four scans")
     Near(FM.RecipeWeek({ key = "1", craft = Craft(1, "2", 1) }).perDay[5].sell, 11000, "and the week reads it")
-    H.same(before, { 10000, 10000, nil, 7 }, "the usual price reads the day's records as before")
+    H.same(before, { 10000, 10000, nil, 7 }, "the usual price of the 7 days")
     -- a merged record of 5 scans counts 5 times, as its fold would
     local merged = Record(3 * DAY, 9000) .. ",," .. B(5)
     H.eq(FM.RecordScans(FM.Split(merged, ",")), 5, "(a record of 5 scans)")
@@ -199,6 +199,20 @@ H.test("recipe week: a material at the cheapest of its vendor, the AH and one le
     Near(Cost("50").cost, 5000, "not learned: bought")
     Near(Cost("51").cost, 5000, "made by using an item: bought")
     Near(Cost("60").cost, 5000, "crafted from 40 at its AH price, never from 41")
+end)
+
+-- FRV-885: one listing at 100g among a day's 24 scans makes its average 41 times the material's price
+H.test("recipe week: one far dearer snapshot of a material is not its price of that day", function()
+    local FM, r = Load({ Tester = { ["3"] = Craft(1, "2", 1) } })
+    r.items["1"], r.items["2"] = Flat(10000), Days({ 1000, 41000, 1900, 1000, 1000, 400, 1000 })
+    local week = FM.RecipeWeek({ key = "1", craft = Craft(1, "2", 1) })
+    H.eq(FM.UsualPrice("2", FM.Now()), 1000, "the material's usual price")
+    H.same({ week.perDay[6].cost, week.perDay[5].cost, week.perDay[2].cost }, { 2000, 1900, 400 },
+        "the odd day at twice the usual price; a day it rose and a cheap one as they were")
+    Near(week.share, 1, "in profit on every day")
+    -- the same where a material is crafted from it, one level down
+    r.items["3"] = Flat(50000)
+    Near(FM.RecipeWeek({ key = "1", craft = Craft(1, "3", 1) }).perDay[6].cost, 2000, "crafted from it")
 end)
 
 H.test("recipe week: per piece at the craft's average yield", function()

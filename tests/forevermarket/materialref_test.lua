@@ -4,6 +4,8 @@
 --     record (at most 4 hours): an hour of 15-minute scans weighs as much as one hourly feed snapshot. A record that
 --     cannot tell is left out (the price before it stands on); one with no auction of others ends the price before
 --     and adds none
+--   * one far dearer snapshot does not lift it (FRV-885): a price counts at most 1.5 times the window's middle price (at
+--     or under which it was for over half of the time) and, where the item has one, 3 times its usual price
 --   * fewer than 3 prices in the window: it reaches back to the third newest, at most 24 hours; still fewer: none
 --   * a material bought on the AH costs the higher of the ladder's batch price and the reference (FM.MaterialUnit):
 --     m.now keeps what the ladder asks and m.refHours the window, for the row tooltip; a price that rose counts at the
@@ -154,6 +156,69 @@ H.test("material reference: weighted by time, a record stands at most 4 hours, a
     r.items[HIDE] = { d = table.concat(list, ";") }
     FM.dataVersion = FM.dataVersion + 1
     H.eq(Round(FM.MaterialRef(HIDE, env.clock)), 150, "2s for one hour, 1s for one hour")
+end)
+
+-- FRV-885: every cheap unit bought, one listing left at 10g of what costs 1s
+H.test("material reference: one far dearer snapshot does not lift it many times over", function()
+    local FM, env, r = Load()
+    -- hourly records, 1s but for one of them
+    local function Hours(dear)
+        local list = {}
+        for hour = 8, 0, -1 do list[#list + 1] = Record(hour * 60, hour == dear and 100000 or 100) end
+        r.items[HIDE] = { d = table.concat(list, ";") }
+        FM.dataVersion = FM.dataVersion + 1
+    end
+    for dear = 8, 0, -1 do
+        Hours(dear)
+        local want = dear == 0 and 100 or (7 * 100 + 150) / 8 -- the newest record has stood for no time yet
+        H.eq(math.abs(FM.MaterialRef(HIDE, env.clock) - want) < 1e-6, true, dear .. " hours ago: its hour counts at 1s 50c")
+    end
+    Hours(3)
+    local m = FM.MaterialUnit(HIDE, 50, View(env.clock, { { 100, 400 } }), 0, {})
+    H.eq(m.unit < 110, true, "a batch of 50 near the AH's 1s: " .. m.unit)
+    H.eq(m.now, 100, "what the ladder asks")
+end)
+
+H.test("material reference: a dear snapshot that stood for half of the window is held by the usual price", function()
+    local FM, env, r = Load()
+    -- two feed records of an item that did not change, 4 hours each, then the latest scan
+    local dear = Record(480, 100) .. ";" .. Record(240, 100000) .. ";" .. Record(0, 100)
+    local days = {}
+    for ago = 5, 2, -1 do
+        days[#days + 1] = table.concat({ "D" .. B(math.floor(NOW_MINUTES / 1440) - ago), B(4), B(4), B(100), B(400), B(40), "", "", "", "" }, ",")
+    end
+    r.items[HIDE] = { d = dear, r = table.concat(days, ";") }
+    H.eq(FM.UsualPrice(HIDE, env.clock), 100, "its usual price")
+    H.eq(Round(FM.MaterialRef(HIDE, env.clock)), 200, "half of the time at 1s, half at 3 times the usual price")
+    -- a price that doubled for good is no odd one
+    r.items[HIDE] = { d = Record(480, 100) .. ";" .. Record(240, 200) .. ";" .. Record(0, 200), r = table.concat(days, ";") }
+    FM.dataVersion = FM.dataVersion + 1
+    H.eq(Round(FM.MaterialRef(HIDE, env.clock)), 150, "1s for 4 hours, 2s for 4: in full")
+end)
+
+H.test("material reference: units a pick buys again are bought at most up to 3 times it", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
+        "trade/Sources.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/PickLinks.lua" })
+    FM.InitializeSavedData()
+    env.clock = FM.EPOCH + NOW_MINUTES * 60
+    FM.VendorUnit = function() return nil end
+    FM.dataVersion = 0
+    FM.trade = { pickT = env.clock }
+    local r = FM.R()
+    local function Top(last, records)
+        local list = Scans({}, 480, 15, 100)
+        if records then list = records end
+        list[#list + 1] = Record(0, last)
+        r.items[HIDE] = { d = table.concat(list, ";") }
+        FM.dataVersion = FM.dataVersion + 1
+        local e = FM.PickRebuy({ purchases = {} }, HIDE)
+        H.eq(e.unit, e.top, "counted at it")
+        return e.top
+    end
+    H.eq(Top(78), 100, "a dip: the average of the last hours")
+    H.eq(Top(250), 250, "a price that rose: the last one")
+    H.eq(Top(100000), 300, "one listing left at 10g: 3 times the average")
+    H.eq(Top(100000, {}), 100000, "one price only: no average, the last one")
 end)
 
 H.test("material reference: the latest snapshot's time when the view has none, nothing for an older scan's view", function()
