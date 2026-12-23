@@ -1,5 +1,13 @@
 # Changelog: Forever Camp Features
 
+## 1.8.10
+
+- Another player's camp feature you stand at no longer alerts you as a new one in the moment its 15 minutes end, no longer stays in the list and on the map for 15 more minutes, and is no longer sent to the other players as seen just now
+- A camp feature whose 15 minutes are over no longer alerts the players who hear of it at that moment
+- A camp feature you find in the first seconds after a login now reaches the other players as soon as the AddOn's channel is joined, not up to 5 minutes later or not at all
+- A camp feature you place in the first seconds after a login, or while the game holds back AddOn messages, now reaches the other players as soon as it can go out: before, they never heard of it
+- A message the game refuses is sent again a moment later
+
 ## 1.8.8
 
 - Internal: preparation for moving settings between characters, nothing changes in the game

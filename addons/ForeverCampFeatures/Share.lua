@@ -5,7 +5,8 @@ local _, ns = ...
 -- Route: a custom chat channel the AddOn joins by itself, C_ChatInfo.SendAddonMessage with the CHANNEL distribution;
 -- while the channel is not joined, the guild and your party or raid instead. Received reports are validated
 -- (Core.lua), rate-limited per sender and merged with what is known. The chat lockdown is checked before every send;
--- SendAddonMessage's own result tells whether the game took a message.
+-- SendAddonMessage's own result tells whether the game took a message: only a message it took counts as sent, each
+-- route for itself, so what could not go out (no channel yet, the lockdown, a refusal) goes out later (FRV-1013).
 -- C_ChatInfo.AreOutgoingAddonChatMessagesRestricted() is only shown in /fcf debug: Blizzard reads it to load a
 -- tournament realm feature (CooldownBroadcaster, sent through C_Commentator), so it is expected to be true on normal
 -- realms and says nothing about C_ChatInfo.SendAddonMessage.
@@ -50,8 +51,10 @@ local VERIFY = 2
 -- and again after each change of the settings by the player
 local JOIN_RETRY = 60
 local MAX_JOIN_TRIES = 5
--- One entry is sent at most this often (seconds): an object you stay in range of goes out again after it
+-- One entry is sent at most this often on one route (seconds): an object you stay in range of goes out again after it
 local RESEND_INTERVAL = 300
+-- A message the game refused is tried again after this long (seconds), not at each of the 4 checks a second
+local REFUSED_RETRY = 15
 -- The highest chat channel number
 local MAX_CHANNELS = Constants and Constants.ChatFrameConstants and Constants.ChatFrameConstants.MaxChatChannels or 20
 -- Version of the one-time repair of an earlier version's permanent channel, saved per character. 2: the mark waits
@@ -73,13 +76,14 @@ local stats = {
     limited = 0,
     ignored = 0,     -- "Show objects others found" off, or the object switched off
     lockdown = 0,    -- chat lockdown
-    noRoute = 0,     -- no channel, no guild, no group
+    noRoute = 0,     -- no channel, no guild, no group (an entry counts once per RESEND_INTERVAL)
     joinTries = 0,
     leaveTries = 0
 }
 local senders = {}
--- When each entry was last sent (weak keys: expired entries leave it with the list)
-local lastSent = setmetatable({}, { __mode = "k" })
+-- The last try of each entry on each route: entry -> { [route] = { at (time()), took } }, for every entry shared since
+-- the login or /reload (weak keys: expired entries leave it with the list); the route "NONE" is a try without any
+local tries = setmetatable({}, { __mode = "k" })
 local prefixResult
 local lastInvalid
 local joinScheduled = false
@@ -417,51 +421,128 @@ function ns.ScheduleChannel(delay)
     end)
 end
 
--- Send one message on one distribution and count the result
+-- Send one message on one distribution and count the result; returns true when the game took it. Only an answer that
+-- says otherwise is a refusal: one the client hides or does not give counts as taken, so nothing goes out twice
 local function Send(text, distribution, target)
+    local results = Enum and Enum.SendAddonMessageResult
     local ok, result = pcall(C_ChatInfo.SendAddonMessage, PREFIX, text, distribution, target)
-    stats.sent[distribution] = (stats.sent[distribution] or 0) + 1
-    stats.results[distribution] = ok and EnumName(Enum and Enum.SendAddonMessageResult, result) or "error"
+    local took = ok and (IsSecret(result) or result == nil or not results or result == results.Success)
+    stats.sent[distribution] = (stats.sent[distribution] or 0) + (took and 1 or 0)
+    stats.results[distribution] = ok and EnumName(results, result) or "error"
+    return took
 end
 
--- Share one entry you placed or found in range: at most once per RESEND_INTERVAL per entry, except with
--- force (your new placement goes out at once)
-function ns.ShareEntry(entry, force)
+-- Note a try of an entry on a route
+local function NoteTry(entry, route, now, took)
+    tries[entry] = tries[entry] or {}
+    tries[entry][route] = { at = now, took = took }
+end
+
+-- True when an entry may go out on a route now: not tried on it yet, or refused there REFUSED_RETRY ago
+local function IsDue(entry, route, now)
+    local last = tries[entry] and tries[entry][route]
+    return not last or (not last.took and now - last.at >= REFUSED_RETRY)
+end
+
+-- True when an entry shared since the login or /reload has not reached the channel
+local function IsWaiting(entry)
+    local routes = tries[entry]
+    return routes ~= nil and not (routes.CHANNEL and routes.CHANNEL.took)
+end
+
+-- The routes open now: the channel, or without it the guild and your party or raid
+local function Routes()
+    local id = ChannelID()
+    if id > 0 then
+        return { { name = "CHANNEL", target = tostring(id) } }
+    end
+    local routes = {}
+    if IsInGuild and IsInGuild() then
+        routes[#routes + 1] = { name = "GUILD" }
+    end
+    if IsInRaid and IsInRaid() then
+        routes[#routes + 1] = { name = "RAID" }
+    elseif IsInGroup and IsInGroup() then
+        routes[#routes + 1] = { name = "PARTY" }
+    end
+    return routes
+end
+
+-- True while the AddOn may send: it and "Share the camp features I place or find" are on
+local function MaySend()
     local db = ns.GetDB()
-    if not (db.enabled and db.share) or not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then
+    return db.enabled and db.share and C_ChatInfo ~= nil and C_ChatInfo.SendAddonMessage ~= nil
+end
+
+-- Send an entry on every open route it is due on (IsDue), never once its lifetime is over
+local function SendEntry(entry)
+    local now = time()
+    local age = now - entry.time
+    if age >= ns.OBJECT_BY_KEY[entry.key].duration then
+        return
+    end
+    local routes = Routes()
+    if #routes == 0 then
+        -- noted only for the count: a route that opens later is tried at once
+        if IsDue(entry, "NONE", now) then
+            NoteTry(entry, "NONE", now, true)
+            stats.noRoute = stats.noRoute + 1
+        end
+        return
+    end
+    local text
+    for _, route in ipairs(routes) do
+        if IsDue(entry, route.name, now) then
+            if InLockdown() then
+                stats.lockdown = stats.lockdown + 1
+                return
+            end
+            text = text or ns.EncodeReport({ key = entry.key, map = entry.map, x = entry.x, y = entry.y,
+                kind = entry.kind, age = age })
+            local took = Send(text, route.name, route.target)
+            NoteTry(entry, route.name, now, took)
+            if took and route.name == "CHANNEL" then
+                entry.toSend = nil
+            end
+        end
+    end
+end
+
+-- Share one entry you placed or found in range: at most once per RESEND_INTERVAL on each route, and until the channel
+-- took it SharePending tries again. isPlacement: your new placement goes out at once, also in the entry of your
+-- earlier one
+function ns.ShareEntry(entry, isPlacement)
+    if not MaySend() then
         return
     end
     local now = time()
-    if not force and lastSent[entry] and now - lastSent[entry] < RESEND_INTERVAL then
+    local routes = not isPlacement and tries[entry] or {}
+    for name, try in pairs(routes) do
+        if try.took and now - try.at >= RESEND_INTERVAL then
+            -- you are still at it: the route is told again
+            routes[name] = nil
+        end
+    end
+    tries[entry] = routes
+    if isPlacement then
+        entry.toSend = true
+    end
+    SendEntry(entry)
+end
+
+-- At every check: what the channel has not taken yet (it was not joined, the chat lockdown, a refusal), also when you
+-- have left it since. A placement and a soft target are reported only once, so they have no other way out. Each route
+-- gets an entry once; a placement saved before a /reload goes out only from the character who placed it (another one
+-- of the account can be on another realm)
+function ns.SharePending(entries)
+    if not MaySend() then
         return
     end
-    if InLockdown() then
-        stats.lockdown = stats.lockdown + 1
-        return
-    end
-    lastSent[entry] = now
-    local text = ns.EncodeReport({ key = entry.key, map = entry.map, x = entry.x, y = entry.y, kind = entry.kind,
-        age = now - entry.time })
-    local id = ChannelID()
-    if id > 0 then
-        Send(text, "CHANNEL", tostring(id))
-        return
-    end
-    -- no channel: the guild and the group
-    local sent = false
-    if IsInGuild and IsInGuild() then
-        Send(text, "GUILD")
-        sent = true
-    end
-    if IsInRaid and IsInRaid() then
-        Send(text, "RAID")
-        sent = true
-    elseif IsInGroup and IsInGroup() then
-        Send(text, "PARTY")
-        sent = true
-    end
-    if not sent then
-        stats.noRoute = stats.noRoute + 1
+    for _, entry in ipairs(entries) do
+        local isYours = entry.toSend and entry.owner == ns.CharKey()
+        if (isYours or IsWaiting(entry)) and ns.IsObjectEnabled(entry.key) then
+            SendEntry(entry)
+        end
     end
 end
 

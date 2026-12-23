@@ -42,9 +42,10 @@ ns.MERGE_RADIUS = 30
 ns.HOVER_MERGE_RADIUS = 100
 -- Maps without a known size count as this many yards across
 ns.FALLBACK_MAP_YARDS = 1000
--- Your own placement is remembered this much longer than its lifetime (seconds): the game takes the object away a
--- moment after the AddOn counts it as expired, and a sighting in between would alert as someone else's (FRV-654)
-ns.OWN_GRACE = 60
+-- A placement is remembered this much longer than its lifetime (seconds), as a finished one: the game takes the object
+-- away a moment after the AddOn counts it as expired, and a sighting in between would alert as a new object, yours
+-- (FRV-654) or another player's, and go out to everyone as seen just now (FRV-1011)
+ns.FINISHED_GRACE = 60
 -- A placement reported this much earlier or later than yours in the same spot is another player's (seconds); a
 -- smaller difference is your own report, back from the channel or passed on by a player at your object
 ns.SAME_PLACEMENT = 30
@@ -110,8 +111,8 @@ function ns.DecodeReport(text, objectsByKey)
     if kind ~= "p" and kind ~= "s" then
         return nil, "kind"
     end
-    -- an object older than its lifetime is gone already
-    if not IsIntegerIn(age, 0, object.duration) then
+    -- an object as old as its lifetime is gone already
+    if not IsIntegerIn(age, 0, object.duration - 1) then
         return nil, "age"
     end
     return { key = object.key, map = map, x = x / 1000, y = y / 1000, kind = kind, age = age }
@@ -198,12 +199,27 @@ end
 --------------------------------------------------------------------------------
 
 -- An entry: { key, map, x, y, time (placed or last seen), kind ("p"/"s"), expires, source, alerted, owner (the
--- character who placed it, only for your account's own placements) }
+-- character who placed it, only for your account's own placements), toSend (your placement still has to go out to the
+-- channel, Share.lua) }
+
+-- True for a placement whose lifetime is over: it stays in the list for FINISHED_GRACE only to take what is still seen
+-- or reported of it, and counts as gone for everything else (the list, alerts, waypoints, sharing)
+function ns.IsFinished(entry, now)
+    return entry.kind == "p" and entry.expires <= now
+end
+
+-- True when an entry can leave the list: a placement FINISHED_GRACE after its lifetime, a sighting at its end
+function ns.IsForgotten(entry, now)
+    return entry.expires + (entry.kind == "p" and ns.FINISHED_GRACE or 0) <= now
+end
 
 -- True when a find may belong to this entry (same object and map). Your own placement has an entry of its own, never
 -- one with someone else's object (FRV-654): it joins only your earlier one, and a placement others report joins yours
--- only at the same time (your own report coming back)
-local function MayMerge(entry, find)
+-- only at the same time (your own report coming back). A finished one takes no other placement: that is a new object
+local function MayMerge(entry, find, now)
+    if find.kind == "p" and ns.IsFinished(entry, now) then
+        return math_abs(find.time - entry.time) <= ns.SAME_PLACEMENT
+    end
     if find.owner then
         return entry.owner == find.owner
     end
@@ -214,20 +230,24 @@ local function MayMerge(entry, find)
 end
 
 -- The entry of the same object close enough to this find, or nil; sizeOf(map) returns the map's size in yards. One
--- of your own placements goes first (the nearest of them), so your object seen again is never taken for another one
-function ns.FindEntry(list, find, sizeOf)
+-- of your own placements goes first (the nearest of them), so your object seen again is never taken for another one.
+-- A finished one (at now) goes after the placements that stand, whose place and time no sighting changes, and before
+-- an object only seen, which its last sighting would move and keep alive
+function ns.FindEntry(list, find, sizeOf, now)
     local width, height
     if sizeOf then
         width, height = sizeOf(find.map)
     end
-    local other, own, ownDistance
+    local other, own, ownDistance, finished
     for _, entry in ipairs(list) do
-        if entry.key == find.key and entry.map == find.map and MayMerge(entry, find) then
+        if entry.key == find.key and entry.map == find.map and MayMerge(entry, find, now) then
             local hover = entry.source == ns.SOURCE_HOVER or find.source == ns.SOURCE_HOVER
             local limit = hover and ns.HOVER_MERGE_RADIUS or ns.MERGE_RADIUS
             local distance = ns.Distance(entry.x, entry.y, find.x, find.y, width, height)
             if distance and distance <= limit then
-                if not entry.owner then
+                if ns.IsFinished(entry, now) then
+                    finished = finished or entry
+                elseif not entry.owner then
                     other = other or entry
                 elseif not own or distance < ownDistance then
                     own, ownDistance = entry, distance
@@ -235,15 +255,20 @@ function ns.FindEntry(list, find, sizeOf)
             end
         end
     end
+    if finished and not own and not (other and other.kind == "p") then
+        return finished
+    end
     return own or other
 end
 
 -- Add a find (key, map, x, y, time, kind, source, and owner for your own placement) to the list or merge it into
--- the entry of the same object; returns the entry, true when it is a new one, and true when the find's placement time became the entry's (a
--- new object in a known spot). A placement time is exact, a sighting only says the object stood there then, so
--- it lasts at most its lifetime from the latest sighting.
-function ns.AddFind(list, find, duration, sizeOf)
-    local entry = ns.FindEntry(list, find, sizeOf)
+-- the entry of the same object; returns the entry, true when it is a new one, and true when the find's placement time
+-- became the entry's (a new object in a known spot). A placement time is exact, a sighting only says the object stood
+-- there then, so it lasts at most its lifetime from the latest sighting. now is the time of the call (the find's own
+-- when nil, as for a sighting); a find of a finished placement changes nothing
+function ns.AddFind(list, find, duration, sizeOf, now)
+    now = now or find.time
+    local entry = ns.FindEntry(list, find, sizeOf, now)
     if not entry then
         entry = {
             key = find.key,
@@ -252,7 +277,7 @@ function ns.AddFind(list, find, duration, sizeOf)
             y = find.y,
             time = find.time,
             kind = find.kind,
-            expires = find.time + duration + (find.owner and ns.OWN_GRACE or 0),
+            expires = find.time + duration,
             source = find.source,
             owner = find.owner,
             alerted = false
@@ -260,13 +285,16 @@ function ns.AddFind(list, find, duration, sizeOf)
         list[#list + 1] = entry
         return entry, true, find.kind == "p"
     end
+    if ns.IsFinished(entry, now) then
+        return entry, false, false
+    end
     local placed = false
     if find.kind == "p" then
         if find.owner then
             -- you placed it again: the new one's place and time
             entry.x, entry.y = find.x, find.y
             entry.time = find.time
-            entry.expires = find.time + duration + ns.OWN_GRACE
+            entry.expires = find.time + duration
             placed = true
         elseif not entry.owner and (entry.kind ~= "p" or find.time > entry.time) then
             -- a later placement is a new object in the same spot (your own one's time is exact already)
@@ -287,13 +315,13 @@ function ns.AddFind(list, find, duration, sizeOf)
     return entry, false, placed
 end
 
--- Remove the expired entries; returns them
+-- Remove the entries whose time is over (a placement stays FINISHED_GRACE longer); returns them
 function ns.Prune(list, now)
     local removed = {}
     local index = 1
     while index <= #list do
         local entry = list[index]
-        if entry.expires <= now then
+        if ns.IsForgotten(entry, now) then
             removed[#removed + 1] = table.remove(list, index)
         else
             index = index + 1

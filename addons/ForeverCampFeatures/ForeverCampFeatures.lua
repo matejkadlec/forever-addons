@@ -221,7 +221,7 @@ local function InitializeSavedData()
     if type(db.known) == "table" then
         local now = time()
         for _, entry in ipairs(db.known) do
-            if ns.IsValidEntry(entry, ns.OBJECT_BY_KEY) and entry.expires > now then
+            if ns.IsValidEntry(entry, ns.OBJECT_BY_KEY) and not ns.IsForgotten(entry, now) then
                 entry.alerted = entry.alerted == true and (entry.placedByYou == true or not resetAlerts)
                 known[#known + 1] = entry
             end
@@ -248,9 +248,16 @@ function ns.IsObjectEnabled(key)
     return db ~= nil and db.objects[key] ~= false
 end
 
--- The known objects (empty before ADDON_LOADED)
+-- The known objects that still stand (empty before ADDON_LOADED), without the finished placements
 function ns.Known()
-    return db and db.known or {}
+    local standing = {}
+    local now = time()
+    for _, entry in ipairs(db and db.known or {}) do
+        if not ns.IsFinished(entry, now) then
+            standing[#standing + 1] = entry
+        end
+    end
+    return standing
 end
 
 -- What tells this character from your others in the saved data: its GUID when the client gives it, else its name
@@ -469,10 +476,11 @@ end
 
 local currentZone
 
--- True when the settings show this known object: its object is on, and a shared one only with
--- "Show objects others found" on (switching either off also hides what is known already)
+-- True when this known object shows (the list, alerts, waypoints): it still stands, its object is on, and a shared one
+-- only with "Show objects others found" on (switching either off also hides what is known already)
 function ns.IsEntryShown(entry)
-    return ns.IsObjectEnabled(entry.key) and not (entry.source == ns.SOURCE_SHARED and not db.showShared)
+    return not ns.IsFinished(entry, time()) and ns.IsObjectEnabled(entry.key)
+        and not (entry.source == ns.SOURCE_SHARED and not db.showShared)
 end
 
 -- True for an object this character placed while "Alert for camp features I place" is off: no alert of any kind
@@ -550,14 +558,22 @@ end
 -- returns the entry and true when it is new. New finds alert in your zone. Your own placement is shared once
 -- (also one that merged into a known entry);
 -- an object in range is shared when found and again every few minutes while you stay at it (Share.lua), so
--- players who come later hear of it too; only players at the object send, so reports never loop.
+-- players who come later hear of it too; only players at the object send, so reports never loop. An object whose
+-- time is over is no find, and what is still seen of a finished placement changes nothing and goes to nobody
 function ns.ReportFind(find)
     if not (db and db.enabled) or not ns.IsObjectEnabled(find.key) then
         return nil, false
     end
-    ns.NoticeObject(find.key, find.way or find.source)
     local object = ns.OBJECT_BY_KEY[find.key]
-    local entry, isNew, placed = ns.AddFind(db.known, find, object.duration, ns.MapSize)
+    local now = time()
+    if find.time + object.duration <= now then
+        return nil, false
+    end
+    ns.NoticeObject(find.key, find.way or find.source)
+    local entry, isNew, placed = ns.AddFind(db.known, find, object.duration, ns.MapSize, now)
+    if ns.IsFinished(entry, now) then
+        return entry, false
+    end
     if not isNew then
         -- a hover find that just got its exact place takes its waypoint along (Alert.lua)
         ns.MoveWaypoint(entry)
@@ -575,18 +591,23 @@ function ns.ReportFind(find)
     if find.source == ns.SOURCE_PLACED and placed then
         -- your placement, also one in a spot already known: the others' copy must get its new time at once
         ns.ShareEntry(entry, true)
-    elseif find.source == ns.SOURCE_RANGE and time() - entry.time <= object.duration then
-        -- (your own one is remembered a little longer than it stands: too old for the others by then)
+    elseif find.source == ns.SOURCE_RANGE then
         ns.ShareEntry(entry)
     end
     AlertDue()
     return entry, isNew
 end
 
--- Drop the expired objects and their waypoints
+-- Drop the expired objects and their waypoints; a finished placement stays known a little longer, its waypoint goes now
 local function PruneKnown()
-    for _, entry in ipairs(ns.Prune(db.known, time())) do
+    local now = time()
+    for _, entry in ipairs(ns.Prune(db.known, now)) do
         ns.RemoveWaypoint(entry)
+    end
+    for _, entry in ipairs(db.known) do
+        if ns.IsFinished(entry, now) then
+            ns.RemoveWaypoint(entry)
+        end
     end
 end
 
@@ -612,8 +633,8 @@ end
 local waypointsRestored = false
 
 -- The work of every check (4 a second): expiry, zone, the in-range check, the world cursor and the soft target
--- (Detect.lua), the arrow (Alert.lua); the first one after a login or /reload, when every AddOn has loaded, also
--- gives the known objects their waypoints back (Alert.lua)
+-- (Detect.lua), what could not go out to the others yet (Share.lua), the arrow (Alert.lua); the first one after a
+-- login or /reload, when every AddOn has loaded, also gives the known objects their waypoints back (Alert.lua)
 local function Tick()
     if not (db and db.enabled) then
         return
@@ -626,6 +647,7 @@ local function Tick()
     end
     ns.PollRange()
     ns.PollNear()
+    ns.SharePending(db.known)
     ns.CheckArrow()
 end
 
@@ -938,13 +960,13 @@ local function PrintDebug(args)
             print("  " .. COLOR.YELLOW .. line .. "|r")
         end
     end
-    local inZone = 0
-    for _, entry in ipairs(db.known) do
+    local known, inZone = ns.Known(), 0
+    for _, entry in ipairs(known) do
         if entry.map == currentZone then
             inZone = inZone + 1
         end
     end
-    ns.Print(L.DEBUG_KNOWN, string_format(L.DEBUG_KNOWN_COUNTS, #db.known, inZone))
+    ns.Print(L.DEBUG_KNOWN, string_format(L.DEBUG_KNOWN_COUNTS, #known, inZone))
 end
 
 local function EnableAddon()

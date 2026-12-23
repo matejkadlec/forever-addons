@@ -22,11 +22,28 @@ local function Load(options)
     env.ForeverCampFeaturesSettings = options.saved
     env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
     env.C_Timer.NewTicker = function(_, fn) env.tick = fn return { Cancel = function() env.tick = nil end } end
+    -- options.timed: the timers keep their delays and nothing has run when Load returns; env.Advance(seconds) lets the
+    -- time pass, 4 checks a second, each after the timers that are due (the seconds before the channel is joined)
+    if options.timed then
+        local queue = {}
+        env.C_Timer.After = function(delay, callback) queue[#queue + 1] = { at = env.clock + delay, callback = callback } end
+        env.Advance = function(seconds)
+            for _ = 1, seconds * 4 do
+                env.clock = env.clock + 0.25
+                local waiting = queue
+                queue = {}
+                for _, timer in ipairs(waiting) do
+                    if timer.at <= env.clock then timer.callback() else queue[#queue + 1] = timer end
+                end
+                if env.tick then env.tick() end
+            end
+        end
+    end
     env.Enum = {
         UIMapType = { Zone = 3, Dungeon = 4, Micro = 5 },
         RecipeRequirementType = { SpellFocus = 0, Totem = 1, Area = 2 },
         TooltipDataType = { Unit = 2, Object = 4 },
-        SendAddonMessageResult = { Success = 0, NotInGuild = 10 },
+        SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, NotInGuild = 10 },
         RegisterAddonMessagePrefixResult = { Success = 0 },
         AddOnRestrictionType = { Chat = 5 }
     }
@@ -130,7 +147,12 @@ local function Load(options)
     env.restricted = false
     env.C_ChatInfo = {
         RegisterAddonMessagePrefix = function() return 0 end,
+        -- env.refusal: the result of a message the game does not take
         SendAddonMessage = function(prefix, text, distribution, target)
+            if env.refusal then
+                seen.refused = (seen.refused or 0) + 1
+                return env.refusal
+            end
             seen.sent[#seen.sent + 1] = { prefix = prefix, text = text, distribution = distribution, target = target }
             return 0
         end,
@@ -1000,6 +1022,296 @@ H.test("expiry: an object is gone 15 minutes after its placement, its waypoint t
     H.eq(#Printed(env, "No known camp objects in Ironforge."), 1, "the list is empty")
 end)
 
+-- Someone's report of the Iron Oven where you stand: placed or seen this many seconds ago
+local function OvenReport(env, kind, age)
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", string.format("1,ironoven,1455,385,736,%s,%d", kind, age),
+        "CHANNEL", "Someone")
+end
+
+-- The texts sent on a route
+local function SentOn(seen, distribution)
+    local texts = {}
+    for _, message in ipairs(seen.sent) do
+        if message.distribution == distribution then texts[#texts + 1] = message.text end
+    end
+    return texts
+end
+
+H.test("expiry: another player's camp feature you stand at ends quietly, one met after the minute of grace is new (FRV-1011)", function()
+    for _, noTomTom in ipairs({ false, true }) do
+        local ns, env, seen = Load({ noTomTom = noTomTom })
+        OvenReport(env, "p", 0)
+        Later(env)
+        H.eq(#seen.sounds, 1, "alerts once")
+        ns.HideAlerts()
+        env.printed = {}
+        OvenInRange(env, true)
+        local start = env.clock - 2
+        for age = 2, 899 do
+            env.clock = start + age
+            env.tick()
+        end
+        env.SlashCmdList.FCF("")
+        H.eq(#Printed(env, "Iron Oven"), 1, "listed to its last second")
+        H.eq(#seen.removed, 0, "with its waypoint")
+        -- its 15 minutes are over, the game still answers for it at this check and the next one
+        env.printed = {}
+        env.clock = start + 900
+        env.tick()
+        env.clock = start + 900.25
+        env.tick()
+        env.FlushTimers()
+        H.eq(#seen.sounds, 1, "no second alert")
+        H.same(ns.ShownAlertTexts(), {}, "no text")
+        H.eq(#env.printed, 0, "no chat line")
+        H.eq(#seen.waypoints, noTomTom and 0 or 1, "no new waypoint")
+        H.eq(#seen.removed, noTomTom and 0 or 1, "the old one is gone")
+        env.SlashCmdList.FCF("")
+        H.eq(#Printed(env, "No known camp objects in Ironforge."), 1, "and its line in the list")
+        H.same(SentOn(seen, "CHANNEL"), { "1,ironoven,1455,385,736,p,2", "1,ironoven,1455,385,736,p,302",
+            "1,ironoven,1455,385,736,p,602" }, "passed on with its placement time, never as seen just now")
+        -- the game took it away; a minute later nothing of it is left, and a requirement met then is a new oven
+        OvenInRange(env, false)
+        env.clock = start + 961
+        env.tick()
+        H.eq(#env.ForeverCampFeaturesSettings.known, 0, "forgotten")
+        OvenInRange(env, true)
+        env.tick()
+        H.eq(#seen.sounds, 2, "a new find")
+        H.eq(seen.sent[#seen.sent].text, "1,ironoven,1455,385,736,s,0", "shared as one")
+    end
+end)
+
+H.test("expiry: standing at your own camp feature to its end, its last message is the one at 10 minutes (FRV-1011)", function()
+    local _, env, seen = Load()
+    local start = env.clock
+    PlaceOven(env)
+    OvenInRange(env, true)
+    for age = 0, 901 do
+        env.clock = start + age
+        env.tick()
+    end
+    H.same(SentOn(seen, "CHANNEL"), { "1,ironoven,1455,385,736,p,0", "1,ironoven,1455,385,736,p,300",
+        "1,ironoven,1455,385,736,p,600" }, "at its placement, after 5 and after 10 minutes")
+    H.eq(#seen.sounds, 0, "and no alert")
+end)
+
+H.test("expiry: who was told of a camp feature at its start is not alerted at its end; a report with no time left is none (FRV-1011)", function()
+    local ns, env, seen = Load()
+    env.px = 0.9
+    local start = env.clock
+    for _, age in ipairs({ 0, 300, 600 }) do
+        env.clock = start + age
+        env.tick()
+        OvenReport(env, "p", age)
+    end
+    H.eq(#seen.sounds, 1, "told once")
+    -- an older version at the oven sends both in its last second: its age, and the oven as seen just now
+    env.clock = start + 900
+    env.tick()
+    OvenReport(env, "p", 900)
+    OvenReport(env, "s", 0)
+    env.tick()
+    H.same({ #seen.sounds, #seen.waypoints, #ns.Known() }, { 1, 1, 0 }, "nothing at its end")
+    -- a client that never heard of it
+    ns, env, seen = Load()
+    env.px = 0.9
+    OvenReport(env, "p", 900)
+    H.same({ #seen.sounds, #seen.waypoints, #env.ForeverCampFeaturesSettings.known }, { 0, 0, 0 }, "no entry, no alert")
+    -- a find that reached its end on the way from the message to the list
+    local entry = ns.ReportFind({ key = "ironoven", map = IRONFORGE, x = 0.385, y = 0.736, time = env.clock - 900,
+        kind = "p", source = "shared" })
+    H.same({ entry == nil, #seen.sounds, #ns.Known() }, { true, 0, 0 }, "also refused by the list itself")
+end)
+
+H.test("expiry: a finished camp feature alerts nowhere in its minute of grace: its zone entered, a reload, the options (FRV-1011)", function()
+    local ns, env, seen = Load()
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1453,500,500,p,0", "CHANNEL", "Someone")
+    ns.SetOption("showShared", false)
+    OvenReport(env, "p", 0)
+    ns.SetOption("alertOnce", false)
+    env.clock = env.clock + 905
+    env.tick()
+    ns.SetOption("showShared", true)
+    env.playerMap = STORMWIND
+    env.FireEvent("ZONE_CHANGED_NEW_AREA")
+    env.tick()
+    H.same(AlertTraces(ns, env, seen), { 0, 0, 0, 0 }, "its zone entered after its end")
+    -- a /reload next to it, 5 s after its end (Load starts the clock at the same moment)
+    local saved = { known = { { key = "ironoven", map = IRONFORGE, x = 0.385, y = 0.736, time = 1795400000 - 905,
+        expires = 1795400000 - 5, kind = "p", source = "shared", alerted = true } } }
+    ns, env, seen = Load({ saved = saved })
+    OvenInRange(env, true)
+    env.tick()
+    H.same(AlertTraces(ns, env, seen), { 0, 0, 0, 0 }, "after a reload")
+    H.eq(#seen.sent, 0, "and nothing is sent")
+end)
+
+H.test("expiry: a camp feature placed where one just ended alerts at once and is shared with its own time (FRV-1011)", function()
+    local ns, env, seen = Load()
+    OvenReport(env, "p", 0)
+    OvenInRange(env, true)
+    env.clock = env.clock + 910
+    env.tick()
+    H.eq(#seen.sounds, 1, "the first one ended quietly")
+    OvenReport(env, "p", 0)
+    H.same({ #seen.sounds, #seen.waypoints, #ns.Known() }, { 2, 2, 1 }, "the next one alerts with its waypoint")
+    env.clock = env.clock + 5
+    env.tick()
+    H.eq(seen.sent[#seen.sent].text, "1,ironoven,1455,385,736,p,5", "in range of it: passed on")
+    -- your own one placed a moment after your last one ended: with the option on it alerts once found, as any
+    ns, env, seen = Load()
+    ns.SetOption("alertOwn", true)
+    PlaceOven(env)
+    OvenInRange(env, true)
+    env.tick()
+    env.clock = env.clock + 910
+    env.tick()
+    H.eq(#seen.sounds, 1, "your first one")
+    PlaceOven(env)
+    env.tick()
+    H.same({ #seen.sounds, #seen.waypoints }, { 2, 2 }, "your next one")
+end)
+
+H.test("sharing: what is in range before the channel is joined goes out to it after the join (FRV-1013)", function()
+    for _, inGuild in ipairs({ false, true }) do
+        local _, env, seen = Load({ timed = true })
+        env.inGuild = inGuild
+        OvenInRange(env, true)
+        env.Advance(9)
+        H.eq(env.channel, 0, "the channel is not joined yet")
+        H.same(SentOn(seen, "GUILD"), inGuild and { "1,ironoven,1455,385,736,s,0" } or {}, "the guild has it")
+        env.printed = {}
+        env.SlashCmdList.FCF("debug")
+        H.eq(#Printed(env, inGuild and "0 without channel, guild or group" or "1 without channel, guild or group"), 1,
+            "the entry counts once in /fcf debug")
+        env.Advance(60)
+        H.eq(env.channel, 5, "joined")
+        H.same(SentOn(seen, "CHANNEL"), { "1,ironoven,1455,385,736,s,0" }, "the channel within a minute")
+        env.Advance(230)
+        H.eq(#seen.sent, inGuild and 2 or 1, "no route gets it twice within 5 minutes")
+        env.Advance(30)
+        H.same({ #SentOn(seen, "CHANNEL"), #SentOn(seen, "GUILD") }, { 2, inGuild and 1 or 0 }, "then the channel again")
+    end
+end)
+
+H.test("sharing: a placement made before the channel is joined goes out to it once, with its age (FRV-1013)", function()
+    for _, inGuild in ipairs({ false, true }) do
+        local _, env, seen = Load({ timed = true })
+        env.inGuild = inGuild
+        env.Advance(3)
+        PlaceRack(env)
+        H.eq(#seen.sent, inGuild and 1 or 0, "at once only where there is a route")
+        env.Advance(900)
+        local texts = SentOn(seen, "CHANNEL")
+        H.eq(#texts, 1, "once in its 15 minutes")
+        local age = tonumber(texts[1]:match("^1,tanningrack,1455,385,736,p,(%d+)$"))
+        H.eq(age ~= nil and age >= 7 and age <= 15, true, "with its age: " .. texts[1])
+        H.same(SentOn(seen, "GUILD"), inGuild and { "1,tanningrack,1455,385,736,p,0" } or {}, "the guild once")
+    end
+    -- without the channel for good, the guild gets it once
+    local _, env, seen = Load({ noChannel = true })
+    env.inGuild = true
+    PlaceRack(env)
+    for _ = 1, 899 do
+        env.clock = env.clock + 1
+        env.tick()
+    end
+    H.eq(#seen.sent, 1, "no route gets it again")
+end)
+
+H.test("sharing: a placement made in the chat lockdown goes out after it, never once its time is over (FRV-1013)", function()
+    for _, seconds in ipairs({ 100, 900 }) do
+        local _, env, seen = Load()
+        env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+        PlaceRack(env)
+        for _ = 1, seconds do
+            env.clock = env.clock + 1
+            env.tick()
+        end
+        H.eq(#seen.sent, 0, "held back")
+        env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+        for _ = 1, 400 do
+            env.tick()
+            env.clock = env.clock + 1
+        end
+        H.same(SentOn(seen, "CHANNEL"), seconds == 100 and { "1,tanningrack,1455,385,736,p,100" } or {},
+            seconds .. " s of lockdown")
+    end
+end)
+
+H.test("sharing: a message the game refuses is tried again, not at every check, and does not count as sent (FRV-1013)", function()
+    local _, env, seen = Load()
+    env.refusal = 3
+    OvenInRange(env, true)
+    PlaceRack(env)
+    for _ = 1, 40 do
+        env.tick()
+        env.clock = env.clock + 0.25
+    end
+    H.eq(seen.refused, 2, "one try each in the first 10 s")
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "Sent: CHANNEL 0 (AddonMessageThrottle)"), 1, "none sent in /fcf debug, with the game's answer")
+    env.refusal = nil
+    for _ = 1, 240 do
+        env.tick()
+        env.clock = env.clock + 0.25
+    end
+    local texts = SentOn(seen, "CHANNEL")
+    table.sort(texts)
+    H.same(texts, { "1,ironoven,1455,385,736,s,0", "1,tanningrack,1455,385,736,p,15" }, "both within the next minute, once")
+end)
+
+H.test("sharing: a waiting placement goes out after a reload, only from its own character and only with sharing on (FRV-1013)", function()
+    -- the placement waits in the lockdown when the game is left; returns the saved settings
+    local function Waiting(share)
+        local ns, env, seen = Load()
+        ns.SetOption("share", share)
+        env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+        PlaceRack(env)
+        env.tick()
+        H.eq(#seen.sent, 0, "held back")
+        return env.ForeverCampFeaturesSettings
+    end
+    local _, env, seen = Load({ saved = Waiting(true) })
+    env.tick()
+    H.same(SentOn(seen, "CHANNEL"), { "1,tanningrack,1455,385,736,p,0" }, "the same character")
+    _, env, seen = Load({ saved = Waiting(true) })
+    env.UnitGUID = function() return "Player-6842-0B9E49AD" end
+    env.tick()
+    H.eq(#seen.sent, 0, "another character of the account")
+    -- placed with sharing off: nothing waits, also when it is switched on later
+    local ns
+    ns, env, seen = Load({ saved = Waiting(false) })
+    env.tick()
+    ns.SetOption("share", true)
+    env.tick()
+    H.eq(#seen.sent, 0, "placed with sharing off")
+    -- switched off while it waits
+    ns, env, seen = Load({ saved = Waiting(true) })
+    ns.SetOption("share", false)
+    env.tick()
+    H.eq(#seen.sent, 0, "sharing switched off")
+    -- its object switched off while it waits
+    ns, env, seen = Load({ saved = Waiting(true) })
+    env.ForeverCampFeaturesSettings.objects.tanningrack = false
+    env.tick()
+    H.eq(#seen.sent, 0, "its object switched off")
+    -- the guild has it, the channel was never joined before the game was left
+    _, env, seen = Load({ timed = true })
+    env.inGuild = true
+    env.Advance(3)
+    PlaceRack(env)
+    H.eq(#SentOn(seen, "GUILD"), 1, "told to the guild")
+    _, env, seen = Load({ saved = env.ForeverCampFeaturesSettings })
+    env.tick()
+    H.eq(#SentOn(seen, "CHANNEL"), 1, "the channel still gets it")
+    -- placed again within 5 minutes: a new object, told at once
+    env.clock = env.clock + 60
+    PlaceRack(env)
+    H.same({ #seen.sent, seen.sent[#seen.sent].text }, { 2, "1,tanningrack,1455,385,736,p,0" }, "the next one")
+end)
+
 H.test("once: an object that alerted stays quiet when you come back to its zone, one of another zone waits for you (FRV-182)", function()
     local ns, env, seen = Load()
     H.eq(env.ForeverCampFeaturesSettings.alertOnce, true, "on by default")
@@ -1332,6 +1644,73 @@ H.test("soft target: the object the game offers to interact with alerts in range
     H.eq(#Printed(env, "Soft targets: 3, camp objects: 2, without a name at first: 1, hidden by the client: 1"), 1,
         "the counts")
     H.eq(#Printed(env, "GameObject 482999 \"secret\""), 1, "the last target with its object ID")
+end)
+
+-- The Fish Bowl becomes the soft target: the game tells it once
+local function FishBowlSoftTarget(env)
+    env.softGUID = "GameObject-0-3299-0-12-482901-0000A1B2C3"
+    env.softName = "Fish Bowl"
+    env.FireEvent("PLAYER_SOFT_INTERACT_CHANGED", "", env.softGUID)
+end
+
+H.test("sharing: a find that is not reported again goes out after the join, once (FRV-1013)", function()
+    for _, way in ipairs({ "soft target", "left again" }) do
+        for _, inGuild in ipairs({ false, true }) do
+            local _, env, seen = Load({ timed = true })
+            FakeUnits(env)
+            env.inGuild = inGuild
+            local text = "^1,fishbowl,1455,385,736,s,(%d+)$"
+            if way == "soft target" then
+                -- you stay at it, with no recipe that needs it
+                FishBowlSoftTarget(env)
+                env.Advance(9)
+            else
+                -- a recipe's requirement met for 3 seconds, then you walk away
+                text = "^1,ironoven,1455,385,736,s,(%d+)$"
+                OvenInRange(env, true)
+                env.Advance(3)
+                OvenInRange(env, false)
+                env.px = 0.9
+                env.Advance(6)
+            end
+            H.eq(env.channel, 0, way .. ": the channel is not joined yet")
+            H.eq(#SentOn(seen, "GUILD"), inGuild and 1 or 0, way .. ": the guild has it")
+            env.Advance(60)
+            local texts = SentOn(seen, "CHANNEL")
+            H.eq(#texts, 1, way .. ": the channel within a minute")
+            local age = tonumber(texts[1]:match(text))
+            H.eq(age ~= nil and age >= 5 and age <= 15, true, way .. ": with its age: " .. texts[1])
+            env.Advance(840)
+            H.eq(#seen.sent, inGuild and 2 or 1, way .. ": no route gets it again")
+        end
+    end
+end)
+
+H.test("sharing: a soft target held back or refused goes out later, not with sharing off (FRV-1013)", function()
+    for _, reason in ipairs({ "lockdown", "refusal", "off" }) do
+        local ns, env, seen = Load()
+        FakeUnits(env)
+        if reason == "refusal" then
+            env.refusal = 3
+        else
+            env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+        end
+        FishBowlSoftTarget(env)
+        for _ = 1, 40 do
+            env.tick()
+            env.clock = env.clock + 0.25
+        end
+        H.same({ #seen.sent, seen.refused }, { 0, reason == "refusal" and 1 or nil }, reason .. ": nothing in 10 s")
+        env.refusal = nil
+        env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+        if reason == "off" then ns.SetOption("share", false) end
+        for _ = 1, 240 do
+            env.tick()
+            env.clock = env.clock + 0.25
+        end
+        local expected = { lockdown = { "1,fishbowl,1455,385,736,s,10" }, refusal = { "1,fishbowl,1455,385,736,s,15" }, off = {} }
+        H.same(SentOn(seen, "CHANNEL"), expected[reason], reason .. ": within the next minute, once")
+    end
 end)
 
 H.test("nameplates: a nameplate that names a camp feature alerts in sight (FRV-262)", function()
