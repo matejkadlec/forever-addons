@@ -60,7 +60,8 @@ H.test("invalid messages are rejected with their reason", function()
         { "1,ironoven,1455,0,0,p,120", "coordinates" },
         { "1,ironoven,1455,385,736,x,120", "kind" },
         { "1,ironoven,1455,385,736,p,-5", "age" },
-        -- older than the object's 15 minutes: it is gone
+        -- as old as the object's 15 minutes or older: it is gone (FRV-1011)
+        { "1,ironoven,1455,385,736,p,900", "age" },
         { "1,ironoven,1455,385,736,p,901", "age" },
         { "1,ironoven,1455,385,736,p,120" .. string.rep(" ", 80), "too long" }
     }
@@ -71,10 +72,10 @@ H.test("invalid messages are rejected with their reason", function()
     end
 end)
 
-H.test("an object reported at the end of its lifetime is still accepted", function()
+H.test("an object reported in the last second of its lifetime is still accepted", function()
     local ns = Load()
-    local report = ns.DecodeReport("1,ironoven,1455,385,736,p,900", ns.OBJECT_BY_KEY)
-    H.eq(report and report.age, 900, "age")
+    local report = ns.DecodeReport("1,ironoven,1455,385,736,p,899", ns.OBJECT_BY_KEY)
+    H.eq(report and report.age, 899, "age")
 end)
 
 --------------------------------------------------------------------------------
@@ -213,12 +214,12 @@ H.test("your own placement has an entry of its own: its report joins it, another
     local theirs = ns.AddFind(list, Find("tanningrack", 0.472, 0.5, 400, "p", "shared"), 900, SizeOf)
     -- yours, 28 yards from theirs
     local yours, isNew, placed = ns.AddFind(list, Own(0.5, 1000), 900, SizeOf)
-    H.same({ isNew, placed, yours.x, yours.expires }, { true, true, 0.5, 1960 }, "apart, with the minute of grace")
+    H.same({ isNew, placed, yours.x, yours.expires }, { true, true, 0.5, 1900 }, "apart")
     H.same({ theirs.x, theirs.expires, theirs.owner == nil }, { 0.472, 1300, true }, "theirs is untouched")
     -- your report back from the channel, and a sighting near both
     H.eq(ns.AddFind(list, Find("tanningrack", 0.5, 0.5, 1001, "p", "shared"), 900, SizeOf), yours, "your report")
     H.eq(ns.AddFind(list, Find("tanningrack", 0.48, 0.5, 1100, "s", "range"), 900, SizeOf), yours, "seen: yours first")
-    H.same({ yours.time, yours.expires }, { 1000, 1960 }, "its time stays exact")
+    H.same({ yours.time, yours.expires }, { 1000, 1900 }, "its time stays exact")
     -- their old placement reported again, then a new one of another player, 28 yards away on the other side
     H.eq(ns.AddFind(list, Find("tanningrack", 0.472, 0.5, 401, "p", "shared"), 900, SizeOf), theirs, "theirs again")
     local third
@@ -227,7 +228,7 @@ H.test("your own placement has an entry of its own: its report joins it, another
     H.eq(ns.AddFind(list, Find("tanningrack", 0.528, 0.5, 1301, "p", "shared"), 900, SizeOf), third, "reported again")
     -- you place another one near your first
     H.eq(ns.AddFind(list, Own(0.51, 1500), 900, SizeOf), yours, "yours moves")
-    H.same({ yours.x, yours.time, yours.expires }, { 0.51, 1500, 2460 }, "place and time")
+    H.same({ yours.x, yours.time, yours.expires }, { 0.51, 1500, 2400 }, "place and time")
     H.eq(#list, 3, "three racks")
 end)
 
@@ -247,17 +248,59 @@ H.test("a hover merges from 100 yards and takes the exact place of a later find 
     H.eq(far, true, "a shared report far from it is another rack")
 end)
 
-H.test("expired objects are removed and returned, live ones stay", function()
+H.test("expired objects are removed and returned, a placement a minute after its time, live ones stay (FRV-1011)", function()
     local ns = Load()
     local list = {}
-    ns.AddFind(list, Find("ironoven", 0.1, 0.1, 1000, "p"), 900, SizeOf)  -- expires 1900
-    ns.AddFind(list, Find("loom", 0.2, 0.2, 1500, "p"), 900, SizeOf)      -- expires 2400
+    local oven = ns.AddFind(list, Find("ironoven", 0.1, 0.1, 1000, "p"), 900, SizeOf)      -- expires 1900
+    ns.AddFind(list, Find("loom", 0.2, 0.2, 1500, "p"), 900, SizeOf)                       -- expires 2400
+    local seen = ns.AddFind(list, Find("tanningrack", 0.3, 0.3, 1000, "s"), 900, SizeOf)   -- seen last, expires 1900
+    H.same({ ns.IsFinished(oven, 1899), ns.IsFinished(oven, 1900) }, { false, true }, "finished at its 15 minutes")
+    H.eq(ns.IsFinished(seen, 1900), false, "only a placement has an exact end")
     local removed = ns.Prune(list, 1900)
-    H.eq(#removed, 1, "removed")
-    H.eq(removed[1].key, "ironoven", "removed object")
-    H.eq(#list, 1, "kept")
-    H.eq(list[1].key, "loom", "kept object")
-    H.eq(#ns.Prune(list, 1899), 0, "nothing more before 2400")
+    H.same({ #removed, removed[1] == seen }, { 1, true }, "the sighting goes at its end")
+    H.eq(#ns.Prune(list, 1959), 0, "the finished oven stays a minute")
+    removed = ns.Prune(list, 1960)
+    H.same({ #removed, removed[1] == oven }, { 1, true }, "then it goes")
+    H.same({ #list, list[1].key }, { 1, "loom" }, "kept")
+end)
+
+H.test("a finished placement takes what is still seen or reported of it unchanged, a new placement is a new object (FRV-1011)", function()
+    local ns = Load()
+    for _, owner in ipairs({ "nobody", "me" }) do
+        local list = {}
+        local function Placed(time, source)
+            local find = Find("ironoven", 0.5, 0.5, time, "p", source)
+            find.owner = source == "placed" and "me" or nil
+            return find
+        end
+        local source = owner == "me" and "placed" or "shared"
+        local old = ns.AddFind(list, Placed(1000, source), 900, SizeOf, 1000)
+        -- the game still answers for it, a late report of it comes in
+        local entry, isNew, placed = ns.AddFind(list, Find("ironoven", 0.51, 0.5, 1900, "s", "range"), 900, SizeOf, 1900)
+        H.same({ entry == old, isNew, placed }, { true, false, false }, owner .. ": seen in its last moment")
+        entry, isNew, placed = ns.AddFind(list, Placed(1002, "shared"), 900, SizeOf, 1901)
+        H.same({ entry == old, isNew, placed }, { true, false, false }, owner .. ": reported once more")
+        H.same({ old.x, old.time, old.expires, old.source }, { 0.5, 1000, 1900, source }, owner .. ": nothing changed")
+        -- placed in the same spot half a minute after its end
+        local new
+        new, isNew, placed = ns.AddFind(list, Placed(1930, source), 900, SizeOf, 1930)
+        H.same({ new ~= old, isNew, placed, new.expires }, { true, true, true, 2830 }, owner .. ": a new oven")
+        H.eq(ns.AddFind(list, Find("ironoven", 0.5, 0.5, 1940, "s", "range"), 900, SizeOf, 1940), new,
+            owner .. ": a sighting is the new one's")
+    end
+end)
+
+H.test("a finished placement's last sighting never moves an object only seen nearby (FRV-1011)", function()
+    local ns = Load()
+    local list = {}
+    -- a rack with a known placement, and one hovered from 110 yards west of it: too far to be the same one
+    local placement = ns.AddFind(list, Find("tanningrack", 0.5, 0.5, 1000, "p"), 900, SizeOf, 1000)
+    local hovered = ns.AddFind(list, Find("tanningrack", 0.39, 0.5, 1500, "s", "hover"), 900, SizeOf, 1500)
+    H.eq(#list, 2, "two racks")
+    -- 20 yards from the first and 90 from where the other was hovered, as the first one's time ends
+    local entry = ns.AddFind(list, Find("tanningrack", 0.48, 0.5, 1900, "s", "range"), 900, SizeOf, 1900)
+    H.eq(entry, placement, "the finished one takes it")
+    H.same({ hovered.x, hovered.source, hovered.time }, { 0.39, "hover", 1500 }, "the hovered one is left alone")
 end)
 
 H.test("an object alerts again after you left its zone and came back, not while you stay", function()

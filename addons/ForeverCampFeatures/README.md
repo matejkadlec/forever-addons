@@ -18,7 +18,7 @@ The game gives AddOns no list of the objects around you, so the AddOn learns abo
 | **Nameplates** | As far as nameplates show | A camp feature that is a unit (the Engineering bots may be), with its kind of nameplates shown | Counts as in sight, like a hover |
 | **Shared** | The whole zone and beyond | Other players who run the AddOn | Only what others placed or found in range |
 
-When you place a camp object yourself, or find one in range, the AddOn sends it to the other players who run the AddOn (see Privacy below); an object you stay in range of goes out again every 5 minutes, for players who arrive later.
+When you place a camp object yourself, or find one in range, the AddOn sends it to the other players who run the AddOn (see Privacy below); an object you stay in range of goes out again every 5 minutes, for players who arrive later. What cannot go out at once (in the first seconds after a login, before the AddOn's channel is joined, or while the game holds back AddOn messages) goes out as soon as it can; a placed object never once its 15 minutes are over.
 
 ## The alert
 
