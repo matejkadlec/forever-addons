@@ -712,7 +712,8 @@ H.test("camp cooldown: the notes go on the plan's crafting picks only, and a fro
     H.same(Texts(picks[5]), { "an earlier line" }, "the Sewing Machine first now: its note gone")
 end)
 
-H.test("camp cooldown: a plan with a Tanning Rack and a Sewing Machine recipe: the second names it, a running cooldown the first", function()
+-- Until FRV-952 both were picks and the second one had the note; the rule itself is campstation_test.lua's
+H.test("camp cooldown: of a Tanning Rack and a Sewing Machine recipe the plan has one, none while the cooldown runs, and no note", function()
     local FM, env, held = SetupPicks()
     FM.R().names[SEWING], FM.R().names[TANNING] = "Sewing Machine", "Tanning Rack"
     local function Craft(recipe, station, key)
@@ -722,24 +723,37 @@ H.test("camp cooldown: a plan with a Tanning Rack and a Sewing Machine recipe: t
     local rows = { Row("811", Craft("Rugged Armor Kit", "Tanning Rack", TANNING), 16000),
         Row("812", Craft("Devilsaur Leggings", "Sewing Machine", SEWING), 10000) }
     local by = PlanRows(FM, env, rows, "lw")
-    local first, second = by["811"], by["812"]
-    H.eq(first ~= nil and second ~= nil, true, "both are picks")
-    if first.rank > second.rank then first, second = second, first end
-    local A = first.key == "811" and "Tanning Rack" or "Sewing Machine"
-    local B = A == "Tanning Rack" and "Sewing Machine" or "Tanning Rack"
-    H.same(Lines(first, "Camp features"), {}, "the first station's pick: none")
-    H.same(Lines(second, "Camp features"), { { SHARE:format(FM.StationName(B), FM.StationName(A)), ORANGE } },
-        "the second station's pick: the note")
-    -- one station only: none
-    by = PlanRows(FM, env, { rows[1] }, "lw")
-    H.same(Lines(by["811"], "Camp features"), {}, "one station: none")
-    -- a camp feature held, its cooldown running: the first station's picks name the minutes left
+    H.same({ by["811"].extra or false, by["812"].extra }, { false, true }, "the better one, the other out of scope")
+    -- one station only: a pick
+    H.eq(PlanRows(FM, env, { rows[2] }, "lw")["812"].extra, nil, "alone it is a pick")
+    -- a camp feature held, its cooldown running: neither
     held[TANNING] = 1
     env.C_Container = { GetItemCooldown = function() return env.clock - 23 * 60, 3600, 1 end }
-    by = PlanRows(FM, env, rows, "lw")
-    first = by["811"].rank < by["812"].rank and by["811"] or by["812"]
-    H.same(Lines(first, "Your camp features"), { { string.format("Your camp features are on cooldown for 37 min: use a placed %s, or wait.",
-        first.key == "811" and "Tanning Rack" or "Sewing Machine"), ORANGE } }, "the minutes left")
+    local waits = PlanRows(FM, env, rows, "lw")
+    H.same({ waits["811"].extra, waits["812"].extra }, { true, true }, "on cooldown: both out of scope")
+    H.eq(#Lines(waits["811"], "needs a Tanning Rack: your camp features are on cooldown for 37 min"), 1, "the minutes left")
+    for _, p in pairs({ by["811"], by["812"], waits["811"], waits["812"] }) do
+        H.same(Lines(p, "Camp features share"), {}, "no note of two stations")
+        H.same(Lines(p, "Your camp features"), {}, "nor of the cooldown")
+    end
+end)
+
+H.test("camp cooldown: the notes are each character's own, another one's by its name", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", SOURCE_FILES)
+    FM.InitializeSavedData()
+    local function P(station, char)
+        return { kind = "craft", reasons = {}, row = { craft = { stations = { { name = station } }, other = char and true, char = char } } }
+    end
+    local picks = { P("Tanning Rack"), P("Sewing Machine", "Bankalt"), P("Iron Oven", "Bankalt") }
+    FM.AddCampNotes(picks, function(who) return who == "Bankalt" and 600 or nil end)
+    local function Texts(p)
+        local out = {}
+        for _, r in ipairs(p.reasons) do out[#out + 1] = r[2] end
+        return out
+    end
+    H.same(Texts(picks[1]), {}, "yours: one station, no cooldown")
+    H.same(Texts(picks[2]), { "Bankalt's camp features are on cooldown for 10 min: use a placed Sewing Machine, or wait." }, "Bankalt's cooldown")
+    H.same(Texts(picks[3]), { SHARE:format("an Iron Oven", "a Sewing Machine") }, "Bankalt's second station")
 end)
 
 ---------------------------------------------------------------- every station in the data (FRV-740)

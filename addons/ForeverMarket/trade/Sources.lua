@@ -1810,30 +1810,67 @@ function FM.StationsPass(craft, filters, bought, onAH)
     return true, nil, over, none
 end
 
--- The camp features' shared cooldown left (FRV-523): every camp feature is in the client's spell category 97 with one
--- cooldown of 1 hour (trade/RequirementData.lua FM.CAMP_ITEMS), read from one you hold in your bags or bank with
--- C_Container.GetItemCooldown (start, duration, enable; each checked for a secret value). The first held one that
--- answers speaks for all. Returns the seconds left, or nil when none runs or it is not known (no camp feature held, an
--- answer secret or missing, a duration of 2 s or less: the global cooldown)
-function FM.CampCooldownLeft()
+-- The camp features a craft needs that its character has to place (FRV-952): its crafting stations of the shared cooldown
+-- (FM.CAMP_ITEMS) less one you placed that still stands (FRV-740; not seen for another character). Returns that
+-- character's key and the stations' names, each once
+function FM.CampToPlace(craft)
+    local names, seen = {}, {}
+    if type(craft) ~= "table" then return FM.PlayerName(), names end
+    for _, s in ipairs(type(craft.stations) == "table" and craft.stations or {}) do
+        local name = type(s) == "table" and s.name
+        if type(name) == "string" and not seen[name]
+            and (s.key == nil or not FM.CAMP_ITEMS or FM.CAMP_ITEMS[tonumber(s.key)])
+            and not (not craft.other and FM.StationPlaced and FM.StationPlaced(s.key)) then
+            seen[name] = true
+            names[#names + 1] = name
+        end
+    end
+    return craft.other and craft.char or FM.PlayerName(), names
+end
+
+-- Your camp features' cooldown as the client answers it for one you hold in your bags or bank, with
+-- C_Container.GetItemCooldown (start, duration, enable; each checked for a secret value). The first held one that answers
+-- speaks for all. Returns the seconds left, nil for none, and whether that "none" is an answer (false: no camp feature
+-- held, an answer secret or missing, a cooldown on hold)
+do -- (a scope of its own: the file's main chunk is at Lua 5.1's 200 locals)
+local function CampItemLeft()
     local get = C_Container and C_Container.GetItemCooldown
     if type(get) ~= "function" or type(FM.CAMP_ITEMS) ~= "table" or not FM.Owned or type(GetTime) ~= "function" then
-        return nil
+        return nil, false
     end
     for id in pairs(FM.CAMP_ITEMS) do
         if type(id) == "number" and (FM.Owned(tostring(id)) or 0) > 0 then
             local ok, start, duration, enable = pcall(get, id)
-            if ok and (FM.IsSecret(start) or FM.IsSecret(duration) or FM.IsSecret(enable)) then return nil end
+            if ok and (FM.IsSecret(start) or FM.IsSecret(duration) or FM.IsSecret(enable)) then return nil, false end
             if ok and type(start) == "number" and type(duration) == "number" then
                 -- enable 0: a cooldown on hold, not running yet; 2 s or less: the global cooldown after a cast, not
                 -- the camp's (review round 1)
-                if enable == 0 or enable == false or start <= 0 or duration <= 2 then return nil end
+                if enable == 0 or enable == false then return nil, false end
+                if start <= 0 or duration <= 2 then return nil, true end
                 local left = start + duration - GetTime()
-                return left > 0 and left or nil
+                return left > 0 and left or nil, true
             end
         end
     end
-    return nil
+    return nil, false
+end
+
+-- The camp features' shared cooldown left for a character (nil: yours), in seconds; nil: none, or not known (FRV-523): every
+-- camp feature is in the client's spell category 97 with one cooldown of 1 hour (trade/RequirementData.lua FM.CAMP_ITEMS),
+-- which starts when one is placed. Yours is the client's answer while one runs; else, and for another character, it is an
+-- hour from the last one it placed with this AddOn loaded (FM.StationLast, FRV-952). The client answers "none" also
+-- before it knows (right after a login, FRV-640), so that counts only once the shortest cooldown is over: a perk of the
+-- Camping Field Guide takes up to a quarter off, and no API names it
+function FM.CampCooldownLeft(char)
+    local COOLDOWN, SHORTEST = 3600, 2700
+    local left, none
+    if char == nil or char == FM.PlayerName() then left, none = CampItemLeft() end
+    if left then return left end
+    local at = FM.StationLast and FM.StationLast(char)
+    local since = at and FM.Now() - at
+    if not since or since < 0 or since >= (none and SHORTEST or COOLDOWN) then return nil end
+    return COOLDOWN - since
+end
 end
 
 -- The notes of a plan's crafting stations about the camp features' shared cooldown (FRV-523): one placed, the next an
@@ -1842,8 +1879,9 @@ end
 -- known). The first station is the one you place now; each further, different one is placed an hour after the one
 -- before it. Returns per pick its lines (nil: none): the first station's picks only while the cooldown runs, "Your camp
 -- features are on cooldown for 37 min: use a placed Tanning Rack, or wait."; a further station's picks "Camp features
--- share a 1 hour cooldown: place a Sewing Machine an hour after a Tanning Rack, or use one someone placed."
-function FM.CampNotes(list, left)
+-- share a 1 hour cooldown: place a Sewing Machine an hour after a Tanning Rack, or use one someone placed." who: the other
+-- character whose picks these are (FRV-952), nil: yours
+function FM.CampNotes(list, left, who)
     local order, before = {}, {}
     for _, names in ipairs(list) do
         for _, name in ipairs(names) do
@@ -1863,8 +1901,8 @@ function FM.CampNotes(list, left)
                     lines[#lines + 1] = string.format("Camp features share a 1 hour cooldown: place %s an hour after %s, or "
                         .. "use one someone placed.", FM.StationName(name), FM.StationName(before[name]))
                 elseif type(left) == "number" and left > 0 then
-                    lines[#lines + 1] = string.format("Your camp features are on cooldown for %d min: use a placed %s, or wait.",
-                        math.ceil(left / 60), name)
+                    lines[#lines + 1] = string.format("%s camp features are on cooldown for %d min: use a placed %s, or wait.",
+                        who and who .. "'s" or "Your", math.ceil(left / 60), name)
                 end
             end
         end
@@ -1875,30 +1913,37 @@ end
 
 -- The camp notes on a plan's picks (FM.ComputePicks, after each pick has its row back): the stations of the picks in the
 -- plan that craft (Craft and sell, Craft and wait, a recipe to learn; not a Stock pick, a flip, a resell or a pick out of
--- scope), in the plan's order. The lines are orange notes marked camp; a pick's earlier ones go first (a frozen pick keeps
--- its lines, FRV-404)
-function FM.AddCampNotes(picks, left)
-    local list = {}
+-- scope), in the plan's order, each character's on their own: the cooldown is the one's who places it (FRV-952). leftOf(char):
+-- the seconds its cooldown still runs (FM.CampCooldownLeft; nil: not told). The lines are orange notes marked camp; a pick's
+-- earlier ones go first (a frozen pick keeps its lines, FRV-404). Since FRV-952 a plan's own picks need one station a
+-- character, so two different ones are yours: picks you accepted, froze, added or set
+function FM.AddCampNotes(picks, leftOf)
+    local lists, order = {}, {}
     for i, p in ipairs(picks) do
         local reasons = type(p.reasons) == "table" and p.reasons or {}
         for k = #reasons, 1, -1 do
             if type(reasons[k]) == "table" and reasons[k].camp then table.remove(reasons, k) end
         end
-        local names = {}
         local craft = type(p.row) == "table" and p.row.craft
         if not p.extra and (p.kind == "craft" or p.kind == "wait" or p.kind == "learn") and type(craft) == "table" then
-            for _, s in ipairs(type(craft.stations) == "table" and craft.stations or {}) do
-                -- (one you placed that still stands needs no cooldown, FRV-740)
-                local stands = not craft.other and FM.StationPlaced and type(s) == "table" and FM.StationPlaced(s.key)
-                if type(s) == "table" and type(s.name) == "string" and not stands then names[#names + 1] = s.name end
+            local who, names = FM.CampToPlace(craft)
+            if names[1] then
+                if not lists[who] then
+                    lists[who] = {}
+                    order[#order + 1] = who
+                end
+                lists[who][i] = names
             end
         end
-        list[i] = names
     end
-    for i, lines in pairs(FM.CampNotes(list, left)) do
-        local p = picks[i]
-        p.reasons = type(p.reasons) == "table" and p.reasons or {}
-        for _, text in ipairs(lines) do p.reasons[#p.reasons + 1] = { "n", text, "|cFFFF9933", camp = true } end
+    for _, who in ipairs(order) do
+        local list = {}
+        for i = 1, #picks do list[i] = lists[who][i] or {} end
+        for i, lines in pairs(FM.CampNotes(list, leftOf and leftOf(who), who ~= FM.PlayerName() and who or nil)) do
+            local p = picks[i]
+            p.reasons = type(p.reasons) == "table" and p.reasons or {}
+            for _, text in ipairs(lines) do p.reasons[#p.reasons + 1] = { "n", text, "|cFFFF9933", camp = true } end
+        end
     end
 end
 
