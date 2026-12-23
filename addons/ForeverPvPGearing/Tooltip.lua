@@ -90,14 +90,6 @@ local function QuietForeverArtisan()
     end
 end
 
--- Turn the block on or off (the settings page)
-function ns.SetSoldByTooltip(on)
-    ns.GetDB().soldByTooltip = on
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
-    end
-end
-
 -- At the login ForeverArtisan is loaded, whatever the order of the AddOns
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")

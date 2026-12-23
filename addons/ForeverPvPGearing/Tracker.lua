@@ -169,7 +169,7 @@ ns.OnPlanChanged(function(plan, info, loading)
     if plan and loading then
         return
     end
-    view = plan and char and ns.TrackerView(plan, ns.StatusOf(char), ns.LineContext(info, ns.ItemName)) or nil
+    view = plan and char and ns.TrackerView(plan, ns.StatusOf(char, ns.GetDB()), ns.LineContext(info, ns.ItemName)) or nil
     ns.RefreshTracker()
 end)
 

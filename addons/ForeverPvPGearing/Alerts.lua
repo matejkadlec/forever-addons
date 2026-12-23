@@ -10,6 +10,7 @@ local COLOR = ns.COLOR
 
 local ipairs = ipairs
 local type = type
+local pcall = pcall
 local string_format = string.format
 local CreateFrame = CreateFrame
 
@@ -62,15 +63,41 @@ local function ShowText(text)
     box:Show()
 end
 
--- The aim's text and sound, as the settings have them
-local function Announce(aim)
-    local settings = ns.GetDB()
+-- Play a sound of SOUNDKIT by its key, the default when the client lacks it; returns its handle
+local function PlayKit(key)
+    local sounds = type(SOUNDKIT) == "table" and SOUNDKIT or {}
+    local id = sounds[key] or sounds[ns.DEFAULTS.alertSoundKit]
+    if PlaySound and id then
+        local _, handle = PlaySound(id, "Master")
+        return handle
+    end
+    return nil
+end
+
+-- The handle of the last sound tried, stopped by the next one so they never pile up
+local tried
+
+-- Play a sound to hear it (the settings page)
+function ns.TrySound(key)
+    if tried and StopSound then
+        pcall(StopSound, tried)
+    end
+    tried = PlayKit(key)
+end
+
+-- The text and the sound, as these settings have them
+local function Announce(text, settings, Play)
     if settings.alertText then
-        ShowText(string_format(L.ALERT_AIM_SCREEN, ns.ItemsText(aim, ns.ItemName)))
+        ShowText(text)
     end
-    if settings.alertSound and PlaySound and SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_COMPLETE then
-        PlaySound(SOUNDKIT.IG_QUEST_LIST_COMPLETE, "Master")
+    if settings.alertSound then
+        Play(settings.alertSoundKit)
     end
+end
+
+-- The settings page's Test: the alert as these settings have it
+function ns.TestAlert(settings)
+    Announce(L.ALERT_TEST, settings, ns.TrySound)
 end
 
 -- Show what waited once nothing holds it back, if it is still true
@@ -81,7 +108,7 @@ local function AnnounceWaiting(plan)
     local aim, key = plan and plan.aim, waiting
     waiting = nil
     if aim and aim.now and ns.StepKey(aim) == key and ns.GetDB().enabled and ns.GetDB().alertAim then
-        Announce(aim)
+        Announce(string_format(L.ALERT_AIM_SCREEN, ns.ItemsText(aim, ns.ItemName)), ns.GetDB(), PlayKit)
     end
 end
 
@@ -116,12 +143,12 @@ local TELL = {
         ns.Print(string_format(L.ALERT_HONOR, ns.Thousands(state.honor), ns.Thousands(state.honorCap)), text)
     end,
     real = function(due)
-        local real = ns.StatusOf(ns.GetCharacter()).real
+        local real = ns.StatusOf(ns.GetCharacter(), ns.GetDB()).real
         ns.Print(string_format(L.ALERT_REAL, real.amount, real.cap), ns.PickLine(due.pick, Item))
     end,
     marks = function(due)
         ns.Print(string_format(L.ALERT_MARKS, L.BATTLEGROUNDS[due.mark.battleground]),
-            string_format(L.ALERT_MARKS_VALUE, due.mark.count, ns.MAX_MARKS))
+            string_format(L.ALERT_MARKS_VALUE, due.mark.held, ns.MAX_MARKS))
     end,
     rank = function(_, _, state)
         ns.Print(L.ALERT_RANK, string_format(L.ALERT_RANK_VALUE, state.rank.level))
@@ -136,7 +163,7 @@ ns.OnPlanChanged(function(plan, info, loading)
         return
     end
     char.told = type(char.told) == "table" and char.told or {}
-    for _, due in ipairs(ns.DueAlerts(ns.StatusOf(char), plan, ns.GetDB(), char.told, session)) do
+    for _, due in ipairs(ns.DueAlerts(ns.StatusOf(char, ns.GetDB()), plan, ns.GetDB(), char.told, session)) do
         TELL[due.kind](due, plan, info.state)
     end
     AnnounceWaiting(plan)
@@ -158,13 +185,4 @@ function ns.AimLeftText()
         return nil
     end
     return ns.ToGoText(plan.aim, ns.LineContext(info, Item))
-end
-
--- Turn an alert's setting (a key of ns.ALERTS) on or off
-function ns.SetAlert(key, on)
-    ns.GetDB()[key] = on
-    ns.PlanChanged()
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
-    end
 end

@@ -17,30 +17,31 @@ local math_max = math.max
 local string_format = string.format
 local table_concat = table.concat
 
--- The marks of one battleground are nearly full from here on (of ns.MAX_MARKS)
-ns.MARKS_WARNING = 28
-
 --------------------------------------------------------------------------------
 -- The status bar
 --------------------------------------------------------------------------------
 
--- What the status bar shows of a character: { honor, honorCap, honorFull = nearly at the cap (ns.CAP_WARNING), marks =
--- { { item, battleground, count, full = nearly at the most one can carry }, ... }, real = { amount, cap, full } of the
--- Tarnished Undermine Reals (nil: not read yet), rank (as saved; nil: the game does not tell) }
-function ns.StatusOf(char)
-    local reading = ns.GameReading(char)
+-- What the status bar shows of a character: { honor, honorCap, honorFull = nearly at the cap (the setting
+-- honorWarning), marks = { { item, battleground, count, held = with the bank, full = nearly at the most one can carry
+-- (marksWarning) }, ... }, real = { amount, cap, full } of the Tarnished Undermine Reals (nil: not read yet), rank (as
+-- saved; nil: the game does not tell) }. count leaves the bank out while the setting countBank is off; settings: nil for
+-- the defaults
+function ns.StatusOf(char, settings)
+    settings = settings or ns.DEFAULTS
+    local all, reading = ns.GameReading(char), ns.GameReading(char, not settings.countBank)
+    local warning = settings.honorWarning / 100
     local status = { honor = reading.honor, honorCap = reading.honorCap, marks = {}, rank = char.rank }
     local real = char.real
     if real and real.amount then
         status.real = { amount = real.amount, cap = real.cap,
-            full = (real.cap or 0) > 0 and real.amount >= ns.CAP_WARNING * real.cap }
+            full = (real.cap or 0) > 0 and real.amount >= warning * real.cap }
     end
     status.honorFull = reading.honor ~= nil and (reading.honorCap or 0) > 0
-        and reading.honor >= ns.CAP_WARNING * reading.honorCap
+        and reading.honor >= warning * reading.honorCap
     for i, mark in ipairs(ns.MARKS) do
-        local count = reading.marks[mark.item]
-        status.marks[i] = { item = mark.item, battleground = mark.battleground, count = count,
-            full = count >= ns.MARKS_WARNING }
+        local held = all.marks[mark.item]
+        status.marks[i] = { item = mark.item, battleground = mark.battleground, count = reading.marks[mark.item],
+            held = held, full = held >= settings.marksWarning }
     end
     return status
 end

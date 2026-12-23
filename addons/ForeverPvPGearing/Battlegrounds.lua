@@ -47,9 +47,9 @@ local queues = {}
 -- The wait of the queue the player enters a battleground from
 local entering
 
--- This character's table while the AddOn is on
+-- This character's table while its battlegrounds are recorded
 local function Character()
-    return ns.GetDB().enabled and ns.GetCharacter() or nil
+    return ns.GetDB().enabled and ns.GetDB().recordGames and ns.GetCharacter() or nil
 end
 
 local function RunningGame()
@@ -269,13 +269,24 @@ function ns.NoteGame(char)
     end
 end
 
--- The AddOn was switched on or off: a game is recorded from its start or not at all
+-- The AddOn or the recording was switched on or off: a game is recorded from its start or not at all
 function ns.StopGame()
     local char = ns.GetCharacter()
     if char then
         char.game = nil
     end
     inside, late, entering, queues = false, nil, nil, {}
+end
+
+-- Forget this character's recorded games (asked before: the window's Battlegrounds tab, the settings page)
+function ns.ForgetGames()
+    local char = ns.GetCharacter()
+    if char then
+        ns.Print(L.STATS_DELETED, ns.ResetGames(char))
+        -- the plan's times and marks come from the games
+        ns.PlanChanged()
+        ns.RefreshSettingsPanel()
+    end
 end
 
 -- login, reload: the player was not outside before, so a game without its first reading is not recorded
@@ -383,7 +394,7 @@ end
 
 -- Print what each battleground gives a game and an hour
 function ns.PrintRates()
-    local rates = ns.AllRates(Games())
+    local rates = ns.AllRates(Games(), not ns.GetDB().leaveCapped)
     ns.Print(L.RATES_HEADER, string_format(L.RATES_OF, ns.RATE_GAMES))
     for _, mark in ipairs(ns.MARKS) do
         local one, name = rates[mark.battleground], L.BATTLEGROUNDS[mark.battleground]

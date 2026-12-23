@@ -337,10 +337,10 @@ H.test("the status bar: Honor near its cap, a mark near the most one can carry, 
     local status = Status(22500, 25000, { [274895] = 27, [20558] = 28 })
     H.eq(status.honorFull, true, "90% of the cap")
     H.eq(status.rank.level, 3, "the rank")
-    H.same(status.marks, { { item = 20558, battleground = 2, count = 28, full = true },
-        { item = 20559, battleground = 3, count = 0, full = false },
-        { item = 20560, battleground = 1, count = 0, full = false },
-        { item = 274895, battleground = 1157, count = 27, full = false } }, "the marks")
+    H.same(status.marks, { { item = 20558, battleground = 2, count = 28, held = 28, full = true },
+        { item = 20559, battleground = 3, count = 0, held = 0, full = false },
+        { item = 20560, battleground = 1, count = 0, held = 0, full = false },
+        { item = 274895, battleground = 1157, count = 27, held = 27, full = false } }, "the marks")
     H.eq(Status(22499, 25000).honorFull, false, "below it")
     H.eq(Status(22500, 0).honorFull, false, "no cap told")
     H.eq(ns.StatusOf({}).honorFull, false, "nothing read")

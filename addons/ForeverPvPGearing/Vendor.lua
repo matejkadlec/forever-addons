@@ -205,7 +205,7 @@ local function AimOffers()
     local char = settings.enabled and settings.highlightAim and ns.GetCharacter()
     local plan = char and ns.GetPlan()
     if plan and plan.aim then
-        for _, id in ipairs(ns.OffersOf(plan.aim, ns.HeldItems(char))) do
+        for _, id in ipairs(ns.OffersOf(plan.aim, ns.HeldItems(char, not settings.countBank))) do
             offers[id] = true
         end
     end

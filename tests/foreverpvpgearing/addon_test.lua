@@ -27,9 +27,9 @@ H.test("a first login: the defaults, the version and the character's table", fun
     H.eq(ns.GetCharacter(), env.ForeverPvPGearingDB.characters["6842-Elfiehu Ntress"], "this character's table")
 end)
 
-H.test("the saved settings: a wrong value back to its default, an unknown one dropped, off stays off", function()
+H.test("the saved settings: a wrong value back to its default, an unknown one left alone, off stays off", function()
     local ns, env = Load({ enabled = "yes", old = 5 })
-    H.same(env.ForeverPvPGearingSettings, P.Settings(ns), "cleaned")
+    H.same(env.ForeverPvPGearingSettings, P.Settings(ns, { old = 5 }), "cleaned")
     _, env = Load({ enabled = false, trinketFirst = false, alertSound = false })
     H.same(env.ForeverPvPGearingSettings, P.Settings(ns, { enabled = false, trinketFirst = false, alertSound = false }),
         "kept")
@@ -140,7 +140,7 @@ end)
 
 H.test("the settings page's checkbox follows and sets the setting", function()
     local _, env = Load()
-    local box = env.ForeverPvPGearingSettingsEnabled
+    local box = env.ForeverPvPGearingSettingsenabled
     Type(env, "off")
     H.eq(box.checked, false, "after /fpg off")
     box.checked = true
@@ -150,7 +150,7 @@ end)
 
 H.test("the settings page's trinket checkbox, weights and Defaults", function()
     local ns, env = Load()
-    local box, dropdown = env.ForeverPvPGearingSettingsTrinketFirst, env.ForeverPvPGearingSettingsWeights
+    local box, dropdown = env.ForeverPvPGearingSettingstrinketFirst, env.ForeverPvPGearingSettingsWeights
     function dropdown:OverrideText(text) self.shown = text end
     Type(env, "trinket")
     H.eq(box.checked, false, "after /fpg trinket")
@@ -158,7 +158,7 @@ H.test("the settings page's trinket checkbox, weights and Defaults", function()
     box.scripts.OnClick(box)
     H.eq(env.ForeverPvPGearingSettings.trinketFirst, true, "ticked")
     Type(env, "weights caster damage")
-    H.eq(dropdown.shown, "Caster damage", "after /fpg weights")
+    H.eq(dropdown.shown, "Caster damage (built-in)", "after /fpg weights")
     ns.SetWeights(ns.WeightsList()[5])
     H.same(ns.GetCharacter().weights, { profile = "healer" }, "picked in the menu")
     Type(env, "trinket")
@@ -173,9 +173,9 @@ H.test("the settings page's trinket checkbox, weights and Defaults", function()
     marks.scripts.OnClick(marks)
     H.eq(env.ForeverPvPGearingSettings.alertMarks, false, "unticked")
     Type(env, "off")
-    env.ForeverPvPGearingSettingsDefaults.scripts.OnClick()
-    H.same(env.ForeverPvPGearingSettings, P.Settings(ns), "Defaults")
-    H.eq(ns.GetCharacter().weights, nil, "the default weights")
+    P.Confirm(env, "Defaults")
+    H.same(env.ForeverPvPGearingSettings, P.Settings(ns, { enabled = false }), "Defaults, but for the switch")
+    H.same(ns.GetCharacter().weights, { profile = "healer" }, "the weights are the character's own")
 end)
 
 H.test("the shipped reward data: the Alliance hunter's pairs, and every reward whole", function()

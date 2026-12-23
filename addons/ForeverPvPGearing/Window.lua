@@ -753,7 +753,7 @@ Refresh = function()
     end
     frame.status:SetShown(char ~= nil)
     if char then
-        shown.status, shown.held = ns.StatusOf(char), ns.HeldItems(char)
+        shown.status, shown.held = ns.StatusOf(char, ns.GetDB()), ns.HeldItems(char)
         shown.level = char.rank and char.rank.level or 0
         RefreshStatus(frame.status, shown.status)
     end

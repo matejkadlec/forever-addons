@@ -63,7 +63,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `Show minimap button` on the overview page hides or shows it (on by default, one setting for all the AddOns)
   - Settings cannot be opened in combat: a chat message says so instead
 - **One login line** in place of a "loaded" line per AddOn: `[JFA] Jim's Forever AddOns: 5 loaded [versions]`, or with a single AddOn its name and version (`[JFA] Jim's Forever AddOns: ForeverTweaks v1.8.0 loaded`); click `[versions]` to list every AddOn with its version. ForeverMarket adds one line of its own right under it: `[FM] Forever Marketplace: press U to open the marketplace, Y to open the sniper window`, with the keys you bound
-- **Settings per character**, so far in Forever Spell Timers, the other AddOns follow: `Settings for` at the top of the settings page picks whose settings you see and change
+- **Settings per character**, so far in Forever Spell Timers and Forever PvP Gearing, the other AddOns follow: `Settings for` at the top of the settings page picks whose settings you see and change
   - At first every character uses the settings of `All characters`. Pick a character to give it its own, which start as a copy; `Remove ...'s settings` in the same list takes them away again
   - An orange line says so while you edit other settings than the ones your character uses
   - `Defaults` asks first, resets only the settings shown and never switches the AddOn on or off; `[Undo]` in the chat brings back the last reset until the next `/reload`
@@ -487,7 +487,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - It only reads: it never buys, queues or uses an item for you
 - Slash commands:
   - `/fpg` opens or closes the window
-  - `/fpg on` and `/fpg off` enable/disable the AddOn without reloading the UI
+  - `/fpg on` and `/fpg off` enable/disable the AddOn without reloading the UI, `/fpg options` opens its settings
   - `/fpg way` shows the way to the vendor of your aim, `/fpg alerts` lists the alerts and `/fpg alerts <name>` switches one
   - `/fpg plan` (your next reward and the five purchases after it), `/fpg games`, `/fpg rates`, `/fpg prices` and `/fpg debug` print what is listed above
   - `/fpg pin <item>`, `/fpg unpin` and `/fpg skip <item>` change the plan (an item's link, ID or name)
@@ -496,7 +496,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fpg tracker` shows or hides the tracker, `/fpg tracker lock`, `combat`, `scale <50-200>` and `opacity <20-100>` set it up
   - `/fpg tooltip` turns the plan's line on item tooltips on or off, `/fpg queue` the queue time in the Battlegrounds tab's Honor an hour
   - `/fpg help` shows help
-- Settings panel: `Jim's Forever AddOns -> PvP Gearing`: enable, "Buy the PvP trinket first", "Include picks not bought with Honor", what values the items, "Show where to buy PvP items on their tooltips", the alerts, the tracker (show, lock, hide in combat, scale, opacity), "Show the place in your plan on tooltips", "Count queue time in Honor an hour", "Show enchant advice", "Only enchants my characters can make", and a `Defaults` button
+- Settings panel: `Jim's Forever AddOns -> PvP Gearing` with the tabs General, Plan (the PvP trinket first, epic pieces as aims, the picks not bought with Honor, the bank, what values the items, your pinned and skipped items), Alerts (each alert, its sound with `Test`, from when Honor and marks count as nearly full), Tracker (show, lock, hide in combat, scale, opacity, the tooltip lines), Battlegrounds (record them, what the averages count, `Reset statistics`) and Enchants; settings per character, `Import` and `Export`, and `Defaults` with an undo ([more](addons/ForeverPvPGearing/README.md#the-settings))
 
 ### ForeverSpecBars
 

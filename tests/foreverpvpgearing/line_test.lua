@@ -428,7 +428,7 @@ H.test("the aim's offer is marked in the merchant window, on its page only", fun
     env.MerchantFrame_Update()
     H.eq(made[1]:IsShown(), false, "the buyback tab")
     env.MerchantFrame.selectedTab = 1
-    ns.SetAlert("highlightAim", false)
+    ns.SetOption("highlightAim", false)
     env.Advance(1)
     H.eq(made[1]:IsShown(), false, "switched off")
 end)

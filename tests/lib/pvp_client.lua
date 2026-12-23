@@ -23,6 +23,7 @@ function P.Load(settings, data, before)
             return env.npcGUID
         end
         env.UnitNameUnmodified = function() return "Elfiehu", "Ntress" end
+        env.RegionalUniqueNamesEnabled = function() return true end
         env.UnitClass = function() return "Hunter", "HUNTER", 3 end
         env.clock = 1797500000
         env.GetServerTime = function() return env.clock end
@@ -47,7 +48,7 @@ function P.Load(settings, data, before)
         local create = env.CreateFrame
         env.CreateFrame = function(...)
             local frame = create(...)
-            frame.Text, frame.Low, frame.High = create(), create(), create()
+            frame.Text, frame.Slider = create(), create()
             -- as in the client: showing a hidden frame runs its OnShow
             function frame:Show()
                 local was = self.shown
@@ -78,6 +79,10 @@ function P.Load(settings, data, before)
         function env.GameTooltip:SetText(text) env.tip = { text } end
         function env.GameTooltip:AddLine(text) env.tip[#env.tip + 1] = text end
         function env.GameTooltip:SetItemByID(id) env.tip = { "item " .. id } end
+        -- the settings page: its question (env.popup), the slider's event, no key bound to the window
+        env.StaticPopup_ShowCustomGenericConfirmation = function(info) env.popup = info end
+        env.MinimalSliderWithSteppersMixin = { Event = { OnValueChanged = "OnValueChanged" } }
+        env.GetBindingKey = function() end
         env.PanelTemplates_SetNumTabs = function() end
         env.PanelTemplates_SetTab = function(frame, index) frame.selectedTab = index end
         env.MenuUtil = { CreateContextMenu = function(owner, build)
@@ -91,6 +96,13 @@ function P.Load(settings, data, before)
     env.FireEvent("ADDON_LOADED", "ForeverPvPGearing")
     env.FireEvent("PLAYER_LOGIN")
     return ns, env
+end
+
+-- Accept what is asked, after a click on this button of the settings page
+function P.Confirm(env, button)
+    env.popup = nil
+    env["ForeverPvPGearingSettings" .. button].scripts.OnClick()
+    env.popup.callback()
 end
 
 -- The settings with these set, the others at their defaults
