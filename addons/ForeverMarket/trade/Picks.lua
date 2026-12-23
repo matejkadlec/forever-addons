@@ -6598,14 +6598,12 @@ end
 -- entries of P.taken (FM.FrozenTake). list: the picks the links are of: the listings your frozen ones buy again are theirs
 -- too (FRV-958; their gold: FM.SettleLinks), and those of units given to them are free for the plan's own picks (FRV-1017:
 -- these were priced at the listings after them).
--- P.linkUnits: the listings a new plan gave back so (back), the units bought beyond another's need it held (held) and those
--- used by then (used), each by pick and item. The links are as of now, a pick made again (edited: as it was) is as of its
--- plan's moment (P.asOf): it finds no more listings given back than its plan did, and the units its plan held, whatever was
--- bought, crafted or sold since. Once you gave a frozen pick a new target since, which may need them itself, it finds what
--- the links give now and gave since. What it was planned with stays its own
-function FM.ReserveLinks(links, list, edited)
+-- P.linkUnits: the listings a new plan gave back so (back) and the units bought beyond another's need it held (held), each
+-- by pick and item. The links are as of now: a pick made again as of its plan's moment (P.asOf) finds those of its plan,
+-- never more, else what you bought or crafted since would cost it the units or the listings it was planned with
+function FM.ReserveLinks(links, list)
     local was = P.asOf and (P.linkUnits or EMPTY) or nil
-    local units = { back = {}, held = {}, used = {} }
+    local units = { back = {}, held = {} }
     local function Was(what, pick, key) return ((was[what] or EMPTY)[pick] or EMPTY)[key] or 0 end
     local function Note(what, pick, key, n)
         local of = units[what]
@@ -6622,51 +6620,24 @@ function FM.ReserveLinks(links, list, edited)
             if n < 0 then Note("back", p.key, b.key, -n) end
         end
     end
-    local own = {} -- the units the edited pick was planned with
-    for key, n in pairs(edited and type(edited.took) == "table" and edited.took.stock or EMPTY) do
-        FM.PicksHolder(edited.char)
-        local sk = FM.PicksStockKey(key)
-        own[sk] = (own[sk] or 0) + n
-    end
-    -- n units of an item for a frozen pick, as far as they are there. Returns how many
-    local function Hold(p, key, n)
-        FM.PicksHolder(p.char)
-        local sk = FM.PicksStockKey(key)
-        n = math_min(n, (P.stockLeft[sk] or StockOf(key)) - (own[sk] or 0))
-        if n <= 0 then return 0 end
-        local before = #(P.taken[sk] or EMPTY)
-        Apply({ used = {}, stock = { [key] = n }, made = {}, invest = 0, deposit = 0, held = 0 }, p.key, p.frozenPos or 1, p.char)
-        if not was then
-            p.frozenTaken = p.frozenTaken or {}
-            for i = before + 1, #(P.taken[sk] or EMPTY) do table.insert(p.frozenTaken, P.taken[sk][i]) end
-        end
-        return n
-    end
-    local remade, moved = {}, false -- frozen picks made again for a new target since the plan
-    for _, p in ipairs(was and list or EMPTY) do
-        if p.frozen and (tonumber(p.planAt) or 0) > P.asOf then remade[p.key], moved = true, true end
-    end
     for _, l in ipairs(links.list) do
-        if l.to.frozen and not l.stock then
-            local n = l.free
-            if was and l.yours then
-                n = moved and not remade[l.to.key] and n + math_max(0, l.used - Was("used", l.to.key, l.key)) or 0
-            end
-            n = Hold(l.to, l.key, n)
-            if l.yours then
-                if n > 0 then Note("held", l.to.key, l.key, n) end
-                if l.used > 0 then Note("used", l.to.key, l.key, l.used) end
+        local free = l.free
+        if was and l.yours then free = math_min(free, Was("held", l.to.key, l.key)) end
+        if l.to.frozen and not l.stock and free > 0 then
+            FM.PicksHolder(l.to.char)
+            local sk = FM.PicksStockKey(l.key)
+            local n = math_min(free, P.stockLeft[sk] or StockOf(l.key))
+            if n > 0 then
+                if l.yours then Note("held", l.to.key, l.key, n) end
+                local before = #(P.taken[sk] or EMPTY)
+                Apply({ used = {}, stock = { [l.key] = n }, made = {}, invest = 0, deposit = 0, held = 0 }, l.to.key,
+                    l.to.frozenPos or 1, l.to.char)
+                l.to.frozenTaken = l.to.frozenTaken or {}
+                for i = before + 1, #(P.taken[sk] or EMPTY) do table.insert(l.to.frozenTaken, P.taken[sk][i]) end
             end
         end
     end
-    -- (of a completed one too: its crafts used them; one made again has what was left of them in its own share)
-    for _, p in ipairs(was and list or EMPTY) do
-        if p.frozen and (not moved or remade[p.key]) then
-            local share = remade[p.key] and type(p.took) == "table" and p.took.stock or EMPTY
-            for key, n in pairs(was.held and was.held[p.key] or EMPTY) do Hold(p, key, n - (share[key] or 0)) end
-        end
-    end
-    if not was then P.linkUnits = (next(units.back) or next(units.held) or next(units.used)) and units or nil end
+    if not was then P.linkUnits = (next(units.back) or next(units.held)) and units or nil end
 end
 
 ---------------------------------------------------------------- how many picks (FRV-268)
@@ -9000,9 +8971,8 @@ function FM.ApplyShown(out, ctx, key, last)
         end
     end
     FM.FrozenNeeds(frozen)
-    local after, there, late, edited = 0, {}, {}, nil
+    local after, there, late = 0, {}, {}
     for i, p in ipairs(out.picks) do
-        if p.key == key and not p.extra then edited = p end
         if not p.extra and not p.hiddenNow and p.key ~= key then
             local list = last and i > last and late or there
             list[#list + 1] = own[p.key] or p
@@ -9022,7 +8992,7 @@ function FM.ApplyShown(out, ctx, key, last)
             if owner and not P.cooldownUsed[owner] then P.cooldownUsed[owner] = { key = p.key, recipe = craft.recipe, set = true } end
         end
     end
-    FM.ReserveLinks(FM.SettleLinks(there), there, edited) -- what their links save (FRV-722)
+    FM.ReserveLinks(FM.SettleLinks(there), there) -- what their links save (FRV-722)
     if late[1] then -- with what links save those after it and what they buy again (FRV-958)
         for _, p in ipairs(late) do there[#there + 1] = p end
         after = after + P.linkSaved[1] - FM.LinkSaved(FM.PickLinks(there, P.noStock, P.ownStock ~= true), there)
