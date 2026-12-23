@@ -266,12 +266,12 @@ end
 
 -- Copper as text: "1g 50s"
 local function CoinsText(copper)
-    local coins = {}
-    for _, coin in ipairs({ { 10000, "g" }, { 100, "s" }, { 1, "c" } }) do
+    local L, coins = ns.L, {}
+    for _, coin in ipairs({ { 10000, L.PRICE_GOLD }, { 100, L.PRICE_SILVER }, { 1, L.PRICE_COPPER } }) do
         local count = math_floor(copper / coin[1])
         copper = copper - count * coin[1]
         if count > 0 then
-            coins[#coins + 1] = ns.Thousands(count) .. coin[2]
+            coins[#coins + 1] = string_format(coin[2], ns.Thousands(count))
         end
     end
     return table_concat(coins, " ")

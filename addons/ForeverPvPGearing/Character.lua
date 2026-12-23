@@ -206,14 +206,14 @@ function ns.ItemText(id)
     elseif ok and not IsSecret(name) and type(name) == "string" then
         return name
     end
-    return "item " .. id
+    return string_format(L.ITEM_UNNAMED, id)
 end
 
 -- An item's name in its quality's color, without the link's brackets
 function ns.ItemName(id)
     local ok, name, _, quality = pcall(C_Item and C_Item.GetItemInfo, id)
     if not ok or IsSecret(name) or type(name) ~= "string" then
-        return "item " .. id
+        return string_format(L.ITEM_UNNAMED, id)
     end
     local color = not IsSecret(quality) and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality or -1]
     return color and color.hex and color.hex .. name .. "|r" or name

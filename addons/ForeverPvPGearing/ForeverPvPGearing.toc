@@ -4,10 +4,11 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Jewelry_TrinketPVP_01
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 0.9.0
+## Version: 1.0.0
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
-## X-Release-Exclude: tools
+## X-Release-Exclude: tools, CURSEFORGE.md
+## X-Curse-Optional-Dependencies: pawn, tomtom, auctionator
 ## OptionalDeps: Pawn, TomTom, Auctionator, Krowi_ExtendedVendorUI
 ## SavedVariables: ForeverPvPGearingSettings, ForeverPvPGearingDB, JimsForeverAddOnsDB
 

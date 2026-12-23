@@ -95,7 +95,7 @@ local function EnsureForeverAddOnsCategory()
 
     local subtitle = parentPanel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     subtitle:SetPoint("TOPLEFT", parentPanel, "TOPLEFT", 18, -40)
-    subtitle:SetText("Settings of the installed AddOns:")
+    subtitle:SetText(L.SETTINGS_INSTALLED)
 
     parentPanel.foreverCategory = Settings.RegisterCanvasLayoutCategory(parentPanel, PARENT_CATEGORY_NAME)
     Settings.RegisterAddOnCategory(parentPanel.foreverCategory)
@@ -561,7 +561,7 @@ local function BuildItems(tab)
                     row:SetPoint("TOPLEFT", card.box, "TOPLEFT", 0, card.y)
                     row.name:SetText(ns.ItemName(item.id))
                     row.kind:SetText(item.pinned and L.ITEM_PINNED or L.ITEM_SKIPPED)
-                    namesMissing = namesMissing or ns.ItemName(item.id) == "item " .. item.id
+                    namesMissing = namesMissing or ns.ItemName(item.id) == string_format(L.ITEM_UNNAMED, item.id)
                     card.y = card.y - ITEM_ROW
                 end
             end
