@@ -231,12 +231,26 @@ end
 
 FM.BatchUnit = BatchUnit
 
+-- The units of the ladder's levels under a price, at most n
+local function UnitsUnder(ladder, price, n)
+    local units = 0
+    for _, level in ipairs(ladder) do
+        if level[1] >= price or units >= n then break end
+        units = units + level[2]
+    end
+    return math_min(units, n)
+end
+
 ---------------------------------------------------------------- the reference price of a material (FRV-196)
 
 local REF_MIN_PRICES = 3      -- prices of others the window needs, else it reaches further back
 local REF_MAX_HOURS = 24      -- ... at most this far
 local REF_STEP_MAX = 4 * 3600 -- a record's price stands until the next record, at most 4 hours (the feed writes an
                               -- unchanged item every 4 hours)
+-- One far dearer snapshot is no price of the material (FRV-885: a single listing left at 10g of what costs 1s): a price
+-- counts at most REF_DEAR times the window's middle price (half of the time it was at or under that) and REF_DEAR_USUAL
+-- times the usual price, which holds an odd price that stood half of the window
+local REF_DEAR, REF_DEAR_USUAL = 1.5, 3
 
 local Reading -- what the running pass reads of an item's records, all at once (FRV-566, below)
 
@@ -257,9 +271,10 @@ local function OthersSteps(key, endT, records)
 end
 
 -- The average of the steps' prices from the window's start to endT, each weighted by the time until the next record
--- (an hour of 15-minute scans weighs as much as one hourly feed snapshot): { average, the window's hours }, or nil
--- with fewer than 3 prices in 24 hours. A window of `hours` holding fewer than 3 reaches back to the third newest
-local function RefOf(key, endT, hours, records)
+-- (an hour of 15-minute scans weighs as much as one hourly feed snapshot) and held under REF_DEAR: { average, the
+-- window's hours }, or nil with fewer than 3 prices in 24 hours. A window of `hours` holding fewer than 3 reaches back to
+-- the third newest. usual: the item's usual price at endT, nil when none is known
+local function RefOf(key, endT, hours, records, usual)
     local steps = OthersSteps(key, endT, records)
     local third
     local priced = 0
@@ -274,22 +289,35 @@ local function RefOf(key, endT, hours, records)
     end
     if not third or third < endT - REF_MAX_HOURS * 3600 then return nil end
     local since = math_min(endT - hours * 3600, third)
-    local sum, weight = 0, 0
+    local prices, weight = {}, 0 -- { price, the seconds it stood }
     for i, step in ipairs(steps) do
         if step[1] >= since and step[2] then
             local nextT = steps[i + 1] and steps[i + 1][1] or endT
             local w = math_min(nextT - step[1], REF_STEP_MAX)
-            if w > 0 then sum, weight = sum + step[2] * w, weight + w end
+            if w > 0 then prices[#prices + 1], weight = { step[2], w }, weight + w end
         end
     end
     if weight <= 0 then return nil end
+    -- the most a price counts at: of the middle price by time, and of the usual one
+    table_sort(prices, function(a, b) return a[1] < b[1] end)
+    local most, stood = nil, 0
+    for _, e in ipairs(prices) do
+        stood = stood + e[2]
+        if stood > weight / 2 then
+            most = REF_DEAR * e[1]
+            break
+        end
+    end
+    if usual then most = math_min(most, REF_DEAR_USUAL * usual) end
+    local sum = 0
+    for _, e in ipairs(prices) do sum = sum + math_min(e[1], most) * e[2] end
     return { sum / weight, (endT - since) / 3600 }
 end
 
 -- A material's reference price (FRV-196): the time-weighted average of its cheapest price of others over the last
--- tableMatRefHours hours of records before endT (the latest snapshot's time); second value the hours it covers. nil
--- when the setting is 0 or the records are too few. A material bought on the AH costs at least this much
--- (MaterialUnit, Picks' Buy). Cached until the data, the setting or the snapshot changes
+-- tableMatRefHours hours of records before endT (the latest snapshot's time), one far dearer price held (RefOf); second
+-- value the hours it covers. nil when the setting is 0 or the records are too few. A material bought on the AH costs at
+-- least this much (MaterialUnit, Picks' Buy). Cached until the data, the setting or the snapshot changes
 local refCache, refSig = {}, nil
 function FM.MaterialRef(key, endT)
     local hours = tonumber(FM.GetSettings().tableMatRefHours) or 0
@@ -302,7 +330,8 @@ function FM.MaterialRef(key, endT)
         if e then
             c = e.ref
         else
-            c = RefOf(key, endT, hours, FM.DetailRecords(FM.R().items[key])) or false
+            local records = FM.DetailRecords(FM.R().items[key])
+            c = RefOf(key, endT, hours, records, (FM.UsualPrice(key, endT, records))) or false
         end
         refCache[key] = c
     end
@@ -456,6 +485,8 @@ end
 
 -- Cost of one unit of a material: vendor (unlimited stock), the AH ladder for a batch of crafts,
 -- or crafting it yourself from its own materials (learned recipes, up to 2 levels deep).
+-- One a vendor sells is bought on the AH only as far as that is cheaper, the rest of the batch at the vendor (FRV-887):
+-- src "ah" with atVendor = the units of the batch from the vendor, of = the batch, vendorUnit = their price; never short
 -- A material priced as bought keeps its craft as craftAlt (the plan crafts the units the AH sells dearer), or
 -- noCraft = why it cannot be crafted ("recipe not learned", { missing = key }) for the pick's tooltip.
 -- crafts: the recipes by product (this pass's when nil); the item tooltip passes its own (trade/Cost.lua)
@@ -468,7 +499,9 @@ local function MaterialUnit(key, need, view, depth, crafts)
     if vendorUnit then best = { unit = vendorUnit, src = "vendor", where = offer and offer.where } end
     local p = view.Get(key)
     if p and p.ladder[1] then
-        local ahUnit, short = BatchUnit(p.ladder, need)
+        local onAH = vendorUnit and UnitsUnder(p.ladder, vendorUnit, need) or need
+        local ahUnit, short = nil, nil
+        if onAH > 0 then ahUnit, short = BatchUnit(p.ladder, onAH) end
         if ahUnit then
             -- never under its reference price (FRV-196): one scan's cheap units do not price the batch. The latest
             -- scan only (an older scan's view is estimated); now = what the ladder asks, refHours = the window
@@ -481,8 +514,14 @@ local function MaterialUnit(key, need, view, depth, crafts)
                 unit, now, refUsed = ref, ahUnit, true
             end
             if not best or unit < best.unit then
+                local rest = need - onAH
+                if rest > 0 then
+                    unit = (onAH * unit + rest * vendorUnit) / need
+                    now = now and (onAH * now + rest * vendorUnit) / need
+                end
                 best = { unit = unit, src = "ah", short = short, approx = p.approx, listed = p.qty - (p.own or 0),
-                    now = now, refHours = now and refHours or nil }
+                    now = now, refHours = now and refHours or nil, atVendor = rest > 0 and rest or nil,
+                    of = rest > 0 and need or nil, vendorUnit = rest > 0 and vendorUnit or nil }
             end
         end
     end
@@ -834,6 +873,21 @@ local USUAL_DAYS, USUAL_MIN_DAYS = 7, 3
 local function DayOf(seconds)
     return math_floor((seconds - DAY0) / 86400)
 end
+-- The local day a daily rollup counts on: rollups are of UTC days
+local function RollupDay(utcDay)
+    return DayOf(FM.EPOCH + utcDay * 86400 + 43200)
+end
+-- The newest day whose scans leave the 72 hours of records before today is over (FM.PruneDetail): three days ago
+local function FoldDay()
+    return DayOf(FM.Now() - FM.LIMITS.detailHours * 3600)
+end
+-- The local day of a scan (minutes since FM.EPOCH) and, up to FoldDay, the day it counts on once folded, else nil. The
+-- usual prices count such a scan there from the start, at its day's average, as its rollup will: so a price does not
+-- move while a day's scans leave the records one by one (FRV-886)
+local function ScanDay(minutes, foldDay)
+    local day = DayOf(FM.EPOCH + minutes * 60)
+    return day, day <= foldDay and RollupDay(math_floor(minutes / 1440)) or nil
+end
 -- the day the usual price's window moves on (the Items tab's pass follows it, FRV-77); the price watch's "Cheapest
 -- of the last N days" counts the same days (FRV-150, trade/Watch.lua)
 FM.UsualDay = DayOf
@@ -845,46 +899,53 @@ local function Median(list)
 end
 
 -- What an item's records and rollups say of its cheapest price by local day: { today, ours = { [day] = our scans'
--- minimums }, rolled = { [day] = the daily rollup's average }, todays = today's scans' minimums, sums, counts = { [day] =
--- the sum of all its scans' minimums and their number, of the rollup and the records alike } }, the days before today
--- as far as the usual price reads. The day the 72 hours of the records end in has both: folding takes a record out of
--- them (FM.PruneDetail), so no scan counts twice (FRV-786). records: FM.DetailRecords(item) when the caller has it already
+-- minimums, of the days whose scans are all in the records }, folded = { [day] = true: one with scans in its rollup or
+-- that the fold reaches today }, todays = today's scans' minimums, sums, counts = { [day] = the sum of all its scans'
+-- minimums and their number, of the rollup and the records alike } }, the days before today as far as the usual price
+-- reads. The day the 72 hours of the records end in has both: folding takes a record out of them (FM.PruneDetail), so no
+-- scan counts twice (FRV-786). records: FM.DetailRecords(item) when the caller has it already
 local function DayLows(key, now, records)
-    local today = DayOf(now)
-    local ours = {}
+    local today, foldDay = DayOf(now), FoldDay()
+    local ours, folded = {}, {}
     local todays = {}
     local sums, counts = {}, {}
+    local function Add(day, sum, count)
+        sums[day], counts[day] = (sums[day] or 0) + sum, (counts[day] or 0) + count
+    end
     local item = FM.R().items[key]
     for _, f in ipairs(records or FM.DetailRecords(item)) do
         local minutes = Dec(string_sub(f[1], 2))
         local minPrice = Dec(f[2])
         if minutes and minPrice then
-            local day = DayOf(FM.EPOCH + minutes * 60)
-            if day >= today - USUAL_DAYS and day < today then
-                local list = ours[day] or {}
-                ours[day] = list
-                list[#list + 1] = minPrice
+            local day, foldsTo = ScanDay(minutes, foldDay)
+            if day == today then todays[#todays + 1] = minPrice end
+            local on = foldsTo or day
+            if on >= today - USUAL_DAYS and on < today then
                 -- a merged record counts once per scan it holds, as in the rollup (FRV-436)
                 local scans = FM.RecordScans(f)
-                sums[day], counts[day] = (sums[day] or 0) + scans * minPrice, (counts[day] or 0) + scans
-            elseif day == today then
-                todays[#todays + 1] = minPrice
+                Add(on, scans * minPrice, scans)
+                if foldsTo then
+                    folded[on] = true
+                else
+                    local list = ours[day] or {}
+                    ours[day] = list
+                    list[#list + 1] = minPrice
+                end
             end
         end
     end
-    local rolled = {}
     for roll in string_gmatch(item and item.r or "", "[^;]+") do
         local f = FM.Split(roll, ",")
         local utcDay, nMin, sumMin = Dec(string_sub(f[1], 2)), Dec(f[3]), Dec(f[5])
         if utcDay and nMin and nMin > 0 and sumMin then
-            local day = DayOf(FM.EPOCH + utcDay * 86400 + 43200)
-            rolled[day] = sumMin / nMin
+            local day = RollupDay(utcDay)
             if day >= today - USUAL_DAYS and day < today then
-                sums[day], counts[day] = (sums[day] or 0) + sumMin, (counts[day] or 0) + nMin
+                Add(day, sumMin, nMin)
+                folded[day] = true
             end
         end
     end
-    return { today = today, ours = ours, rolled = rolled, todays = todays, sums = sums, counts = counts }
+    return { today = today, ours = ours, folded = folded, todays = todays, sums = sums, counts = counts }
 end
 
 -- The average cheapest price of each of those days that has one over all its scans, folded into its rollup or not,
@@ -899,17 +960,19 @@ end
 -- in the middle: an item's first days are its dear ones, FRV-781) and of the last 2 of them, and today's: the median of
 -- today's scans' minimums so far (FRV-214, nil before today's first scan; it never counts for the usual). The 4th value:
 -- on how many of the 7 days it has a price; nil for all four under 3 of them.
--- Per day: our scans (median of their minimums), else the daily rollup; no other source (FRV-48: Auctionator's daily
--- lows filled the days without either until 1.32)
+-- Per day: the median of our scans' minimums while all of them are in the records (yesterday and the day before), else
+-- their average, folded into the daily rollup or not: the day three days ago is folded scan by scan while today runs, and
+-- its median would follow what is left of it (FRV-886). No other source (FRV-48: Auctionator's daily lows filled the days
+-- without either until 1.32)
 local function UsualOf(lows)
-    local today, ours, rolled, todays = lows.today, lows.ours, lows.rolled, lows.todays
+    local today, ours, folded, todays = lows.today, lows.ours, lows.folded, lows.todays
     local values, recent = {}, {}
     for day = today - USUAL_DAYS, today - 1 do
         local v
-        if ours[day] then
+        if folded[day] then
+            v = lows.sums[day] / lows.counts[day]
+        elseif ours[day] then
             v = Median(ours[day])
-        elseif rolled[day] then
-            v = rolled[day]
         end
         if v then
             values[#values + 1] = v
@@ -1410,7 +1473,6 @@ function FM.SellShareText(q, info)
     return string_format("%d%% of one listing (%s%s)", pct, table_concat(parts, ", "), own and "; " .. own or "")
 end
 
-local DAY_SECONDS = 86400
 -- The usual price of the flip rule: the lower of the 72h median robust price and the 7 days' (u72, u7d), nil without
 -- u72. One rule for the Flip tab and the price watch's "N % under its usual price" (FRV-150, trade/Watch.lua)
 function FM.FlipUsual(st)
@@ -1422,8 +1484,9 @@ end
 -- per-scan records (72h) and daily rollups. now = the moment (the pass's time), p = the latest scan's listings of it
 -- (FpView: whether it stacks while its item info loads). Returns st = { commodity, u72 (median robust price of the
 -- records of the last 72h; nil under 24 scans of it: a merged record counts each scan it holds, FRV-436), u7d
--- (median over the 7 days before today of the day's price: the median robust price of its records, else the rollup's
--- average cheapest of others; nil under 3 days), buyers (a day, FM.Buyers), listed72 (median units listed in the 72h
+-- (median over the 7 days before today of the day's price: the median robust price of its records for yesterday and the
+-- day before, the average cheapest of others over all its scans, folded or not, for the older ones, FRV-886; nil under 3
+-- days), buyers (a day, FM.Buyers), listed72 (median units listed in the 72h
 -- records), swing ((p90 - p10) / median of the 72h robust prices, nil under 8), fresh (a record of the last 24h above
 -- 75% of the usual price), med24 (the median robust price of the records of the last 24h before the newest one, which
 -- is the dip itself; nil without one: the slide guard of a dear item's Dip, FRV-310), today (today's median robust
@@ -1435,11 +1498,26 @@ function FM.FlipSignals(key, now, p, records)
     records = records or FM.DetailRecords(item)
     local st = { commodity = FM.ItemStacks and FM.ItemStacks(key, p) and true or false }
     local rp72, qty72, rp24, todays, days = {}, {}, {}, {}, {}
+    local foldDay, folded = FoldDay(), {} -- folded: { [day] = { sum, count } } of others' cheapest, as a rollup has it
+    local function Fold(day, sum, count)
+        if count <= 0 or day < today - USUAL_DAYS or day >= today then return end
+        local e = folded[day] or { 0, 0 }
+        folded[day] = e
+        e[1], e[2] = e[1] + sum, e[2] + count
+    end
     local n = 0
     local newest -- where the newest record's price stands in rp24 (the records are oldest first)
     for _, f in ipairs(records) do
-        local minutes = string_byte(f[1], 1) == 114 and Dec(string_sub(f[1], 2)) or nil
-        if minutes and minutes <= nowMinutes then
+        local minutes = Dec(string_sub(f[1], 2))
+        if minutes and minutes > nowMinutes then minutes = nil end
+        local day, foldsTo
+        if minutes then
+            day, foldsTo = ScanDay(minutes, foldDay)
+            -- the rollup takes every record of the day, those of an Auctionator browse scan too
+            local others = foldsTo and FM.OthersMin(f, key)
+            if others then Fold(foldsTo, others * FM.RecordScans(f), FM.RecordScans(f)) end
+        end
+        if minutes and string_byte(f[1], 1) == 114 then
             -- a merged record counts each scan it holds, its state standing for each of them (FRV-436)
             local scans = FM.RecordScans(f)
             n = n + scans
@@ -1456,10 +1534,9 @@ function FM.FlipSignals(key, now, p, records)
                         rp24[#rp24 + 1] = rp
                         newest = #rp24
                     end
-                    local day = DayOf(FM.EPOCH + minutes * 60)
                     if day == today then
                         todays[#todays + 1] = rp
-                    elseif day >= today - USUAL_DAYS and day < today then
+                    elseif not foldsTo and day >= today - USUAL_DAYS and day < today then
                         local list = days[day] or {}
                         days[day] = list
                         list[#list + 1] = rp
@@ -1479,20 +1556,17 @@ function FM.FlipSignals(key, now, p, records)
     st.swing = swing
     if n >= FLIP.MIN_RECORDS and #rp72 >= 4 then st.u72 = FlipMedian(rp72) end
     st.listed72 = FlipMedian(qty72)
-    -- the days before today: a day of records by their robust prices, an older one by its rollup
+    -- the days before today: one whose scans are all in the records by their robust prices, an older one at its average
     local values = {}
     for roll in string_gmatch(item and item.r or "", "[^;]+") do
         local f = FM.Split(roll, ",")
         local utcDay = Dec(string_sub(f[1], 2))
         local count, _, sum = FM.RollupOthers(f)
-        local day = utcDay and DayOf(FM.EPOCH + utcDay * DAY_SECONDS + 43200)
-        if day and day >= today - USUAL_DAYS and day < today and not days[day] and count > 0 and sum then
-            days[day] = sum / count
-        end
+        if utcDay and sum then Fold(RollupDay(utcDay), sum, count) end
     end
     for day = today - USUAL_DAYS, today - 1 do
-        local v = days[day]
-        if type(v) == "table" then v = FlipMedian(v) end
+        local e, v = folded[day], nil
+        if e then v = e[1] / e[2] elseif days[day] then v = FlipMedian(days[day]) end
         if v then values[#values + 1] = v end
     end
     if #values >= USUAL_MIN_DAYS then st.u7d, st.u7dDays = FlipMedian(values), #values end
@@ -1899,10 +1973,16 @@ Reading = function(key, endT, hours)
     if e and e.d == d and e.r == rolls then return e end
     local records = pr.key == key and pr.d == d and pr.records or FM.DetailRecords(item)
     e = { d = d, r = rolls }
-    e.ref = pr.hours > 0 and RefOf(key, pr.view.t, pr.hours, records) or false
     e.last = NewestPrice(records, key) or false
     local lows = DayLows(key, pr.now, records)
     local usual, _, _, usualDays = UsualOf(lows)
+    e.ref = false
+    if pr.hours > 0 then
+        -- bounded by the usual price of the snapshot's day, as FM.MaterialRef reads it between passes
+        local then_ = usual
+        if DayOf(pr.view.t) ~= lows.today then then_ = UsualPrice(key, pr.view.t, records) end
+        e.ref = RefOf(key, pr.view.t, pr.hours, records, then_) or false
+    end
     e.usual, e.usualDays = usual or false, usualDays
     e.days = DayAverages(lows)
     e.history = HistoryOf(e.days, usual, lows.today)

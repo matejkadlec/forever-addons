@@ -7,8 +7,10 @@ local _, FM = ...
 --   the product on a day    that day's average cheapest listing (its daily rollup; a day without one: the average of its
 --                           scans' cheapest prices), held within DAY_FLOOR to DAY_CLIP of the item's usual price: a day's
 --                           average is fooled by odd listings (FRV-776: gloves buyers paid 5g for, first listed at 40g)
---   a material on a day     the cheapest of its vendor price, its own price of that day and crafting it with a recipe
---                           one of your characters has learned, from materials bought that day (one level, never deeper)
+--   a material on a day     the cheapest of its vendor price, its own price of that day (at most COST_CLIP of its usual
+--                           price: one far dearer snapshot lifts a day's average many times over, FRV-885) and crafting it
+--                           with a recipe one of your characters has learned, from materials bought that day (one level,
+--                           never deeper)
 --   the day                 the sale after the AH cut less the materials, per piece at the craft's average yield. A day
 --                           on which the product or a material has no price does not count
 --
@@ -32,6 +34,8 @@ FM.WEEK = {
     -- of such recipe-days sold under cost, 3% of the others)
     DAY_CLIP = 1.25, -- the product's price of a day: at most this much of its usual price,
     DAY_FLOOR = 0.5, -- and at least this much
+    COST_CLIP = 2, -- a material's price of a day: at most this much of its usual price (FRV-885: on the maintainer's data
+    -- each day over it was lifted by single listings, a day up to it could be a real rise); a low one stays
     -- the price now over the history (FM.JudgedPrice, FM.RisenListPrice)
     NOW = 0.5, -- how much of the rise counts with buyers enough: the price now then weighs 50%, the last 3 days 30%,
     -- the 4 before 20%
@@ -53,13 +57,13 @@ local math_max = math.max
 local math_min = math.min
 local string_format = string.format
 
--- What a pass has read so far: each row's week (false: none), each item's prices by day and its vendor price (false:
--- none), the learned recipes by product, and the pass's time
+-- What a pass has read so far: each row's week (false: none), each item's prices by day, its vendor price and the most a
+-- day's price of it counts at as a material (false: none), the learned recipes by product, and the pass's time
 local cache
 
 -- A new pass reads everything anew, at its time (trade/Calc.lua, where it drops its usual prices too)
 function FM.ResetWeeks(now)
-    cache = { now = now or FM.Now(), rows = {}, days = {}, vendor = {} }
+    cache = { now = now or FM.Now(), rows = {}, days = {}, vendor = {}, most = {} }
     cache.today = FM.UsualDay(cache.now)
 end
 
@@ -98,6 +102,19 @@ local function LearnedCrafts()
     return learned
 end
 
+-- An item's price of a day as a material's, held to COST_CLIP of its usual price (none known: as it is)
+local function CostDay(key, day)
+    local price = DayPrices(key)[day]
+    if not price then return nil end
+    local most = cache.most[key]
+    if most == nil then
+        local usual = FM.UsualNow(key, cache.now)
+        most = usual and usual * WEEK.COST_CLIP or false
+        cache.most[key] = most
+    end
+    return most and math_min(price, most) or price
+end
+
 -- What a unit of a material costs to buy on a day: a vendor without a stock limit, or its price of that day
 local function BuyUnit(key, day)
     local vendor = cache.vendor[key]
@@ -105,7 +122,7 @@ local function BuyUnit(key, day)
         vendor = FM.VendorUnit(key, false) or false
         cache.vendor[key] = vendor
     end
-    return Cheaper(vendor or nil, DayPrices(key)[day])
+    return Cheaper(vendor or nil, CostDay(key, day))
 end
 
 -- What one craft's materials cost on a day, each at unit(key, day); nil when one has no price

@@ -309,7 +309,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     24h"; left out while the deposit is not known)
   * **Today's prices of the materials** (Craft one today): priced the way the marketplace prices them
       (`FM.MaterialUnit`: the vendor or the AH ladder for that many crafts, never under the material's 8 hour
-      reference price (1.50, FRV-196, see Marketplace, Material prices), whichever is cheaper, an intermediate you
+      reference price (1.50, FRV-196, see Marketplace, Material prices), whichever is cheaper, or both where the AH has
+      too few under the vendor's price (FRV-887), an intermediate you
       can make yourself up to 2 levels deep unless buying it costs at most the allowance of the crafting time it
       saves, FRV-69, see Picks), here on the freshest ladders (below);
       the recipe is the learned one of the ForeverArtisan data, else the one your newest craft of it used. No row
@@ -1207,7 +1208,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   alone as until 1.49). Each price counts for the time until the next record, at most 4 hours, so an hour of
   15-minute scans weighs as much as one hourly feed snapshot; a record that cannot tell your auctions from others' is
   left out. With fewer than 3 prices in those hours the window reaches back to the third newest, at most 24 hours;
-  still fewer: the ladder alone. Why: a few cheap units at the bottom of one scan priced the whole batch, and snipers
+  still fewer: the ladder alone. **One far dearer snapshot does not lift it** (FRV-885: every cheap unit bought, one
+  listing left at 10g): a price in the window counts at most 1.5 times the window's middle price, the one at or under
+  which it was for over half of the time, and, where the item has a usual price (below), at most 3 times that; so
+  hourly prices of 1s with one of 10g among them give 1s 6c, not 1g 26s. A price that rose for good is the middle one
+  after half of the window. A dip needs no such bound: the average only raises what the ladder asks. Why the reference: a few cheap units at the bottom of one scan priced the whole batch, and snipers
   take them within minutes (the maintainer's Light Hide at 78c in a scan, 1s 11c cheapest when he came to buy). A
   price that rose counts at what the AH asks now. Craft, Learn, the item tooltip's material cost, the buy or craft
   choice and the costs Picks plans with all follow it; the row tooltip says it under the material line: "8h average;
@@ -1218,7 +1223,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   most 15% over their usual cost (1.97, FRV-346; 10%+ under it until 1.96), so a dip of one material in one scan no
   longer makes them look cheap. "Past 3 days"
   stays the average of each scan's own numbers, and the sniper keeps its prices (a craft row's Shift+click snipes its
-  main material at its max price, which that material's own reference does not move)
+  main material at its max price, which that material's own reference does not move). Units a pick has to buy again
+  (FRV-739) are bought up to the last price, at most 3 times the reference (FRV-885), and never under the reference.
+  **A material a vendor sells without limit** costs the vendor's price, or the AH's where that is lower. When the AH
+  lists fewer units under the vendor's price than the batch needs, those count at the AH's price and the rest at the
+  vendor's (FRV-887; until 1.225.12 the whole batch at the few units' price, with "too few listed"): of 25 with 3 on the AH
+  at 10c and a vendor at 1s a unit costs 89c. The row tooltip says "AH and vendor" and "of 25: 3 on the AH, 22 from a
+  vendor at 1s"; such a material is never short
 * Tabs at the window's bottom edge (1.72, FRV-25: Blizzard's `PanelTabButtonTemplate` with `PanelTemplates_SetNumTabs` /
   `PanelTemplates_SetTab`, as under the Auction House and the battleground scoreboard), eight tabs in three colored groups (FRV-329)
   with a wider gap between them: **Market** (gold) **Picks**,
@@ -1557,7 +1568,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     of a vendor that always has it, the AH that day and crafting it with a recipe one of your characters has learned (from bought materials, one level, never
     an item with a cooldown such as the Salt Shaker). All per piece, at what one craft makes on average
   * One odd listing does not make a good day: a day's price of the product counts between 50% and 125% of its usual price
-    (FRV-776: an item first listed at 40g whose buyers pay 5g)
+    (FRV-776: an item first listed at 40g whose buyers pay 5g). A material's AH price of a day counts at most twice its
+    usual price (FRV-885, `FM.WEEK.COST_CLIP`: one scan with a single listing at 100g among 24 made its average 41 times
+    the price), with no lower bound: a day it was cheap is a day you could buy it
   * A day on which the product or one material has no price does not count. With fewer than 3 days that count the block
     says "Not enough price history yet (3 days of the product and every AH material)."
   * The percentage is the share of the weighted days that made a profit: a loss yesterday costs 20%, one a week ago 10%
@@ -3471,7 +3484,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   the price watches' "usual" have their own (`FM.FlipUsual`): the lower of the median robust price of the last 72 hours
   and the median of the 7 days' robust prices, from 3 days on, of an even number the mean of the two in the middle;
   units of a flip you hold wait by Picks' own rule only when all 7 days have a price, whichever of the two is lower.
-  It comes from our own scans, else the day's rollup; since 1.33 (FRV-48) nothing else,
+  A day's low is the median of the day's scans for yesterday and the day before, whose scans are all still in the 72
+  hours of records, and the average over all scans of the day for an older one, those in its daily rollup and those
+  still in the records together (FRV-886; west of UTC the day before yesterday is averaged too, as its rollup already
+  takes the evening scans of the day before). So the price of the day three days ago, whose scans leave the records one
+  by one, stays the same all day; until 1.225.12 it was the median of what was left of them, and the usual price of 2248 of
+  7777 items changed within a day without a scan. The 7 days' price of `FM.FlipUsual` reads its days the same way, with
+  others' prices. It comes from our own scans and rollups; since 1.33 (FRV-48) nothing else,
   before Auctionator's daily lows filled the days without either, so the usual price is the same with and without
   Auctionator.
 * 3 day history (`r.track.h`, one line per scan `<t>|<flag>|key:cost:sell:maxMat:onAH;...`, flag `~` = estimated
@@ -3634,8 +3653,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     shallow rows of the full ladders (105 by the commodity pair before). Its row tooltip says that it is a shallow dip
     and has the backtest line of these rows
   * For all three: the usual price is the lower of the median robust price of the last 72h records (24 records at least)
-    and the median of the 7 days before today (a day of records: their median robust price; an older day: its rollup's
-    average cheapest of others); a record's robust price is one a single cheap unit cannot move (`FM.FlipRobust`:
+    and the median of the 7 days before today (yesterday and the day before: their records' median robust price; an older
+    day: the average cheapest of others over all its scans, folded into its rollup or not, FRV-886); a record's robust price is one a single cheap unit cannot move (`FM.FlipRobust`:
     the cheapest when 2% of the listed, at least 2, are within 5% of it, else 1.1 x it with them within 20%, else 1.2 x
     it plus 0.3 of how far the median is above that; never under the cheapest of others in a record with yours). The
     buy earns 20% after the 5% cut on the dearest unit bought (buy <= list x 0.95 / 1.20) and 1s in all; the item needs
@@ -7834,7 +7853,7 @@ the `ForeverArtisan_*.lua` files next to the file, as `craft` does:
   of the next 3 days, the median result a piece, and both for a listing at the week's price for 5 days; split at a cost
   of 10g, and what the week adds by the day's price against the week's and by its share. A material is the cheapest of
   the vendor, the day's average cheapest listing and crafting it one level down. The product's price of a day is not
-  held to the usual price here (the AddOn's `DAY_CLIP`)
+  held to the usual price here, nor a material's (the AddOn's `DAY_CLIP` and `COST_CLIP`)
 - the falls: a crafted item that is no stack under 95% of its usual price after it stood there within a day: back at 95%
   within 8, 24 and 48 hours and the median hours, by the depth and the usual price. The usual price is the median of the
   daily average lows of the 7 days before; since 1.212 (FRV-795) a day not rolled up yet (the newest 3 days exist only as

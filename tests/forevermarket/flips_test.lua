@@ -457,6 +457,33 @@ H.test("flip signals: the 7 days' price from rollups where no record is left, ot
     H.eq(st.u72, nil, "no records: no 72h price")
 end)
 
+-- FRV-886: a day that leaves the 72 hours of records scan by scan counts at the average of others' cheapest over all its
+-- scans from the start, as its rollup will; yesterday and the day before at their median robust price
+H.test("flip signals: the 7 days' price stays the same while no scan is added (FRV-886)", function()
+    local FM, env = Load()
+    FM.ItemStacks = function() return false end
+    local start, today = env.clock, FM.UsualDay(env.clock)
+    while FM.UsualDay(start - 60) == today do start = start - 60 end
+    local function At(daysAgo, hour, fields) return Record(NOW_MINUTES - (start - daysAgo * 86400 + hour * 3600 - FM.EPOCH) / 60, fields) end
+    -- three days ago 1s, then yours at 50c under others' 3s, one browse scan at 2s among them: 2s on average
+    local list = {}
+    for hour = 10, 13 do list[#list + 1] = At(3, hour, { [2] = 100, [3] = 40, [5] = 8 }) end
+    list[#list + 1] = (At(3, 13.5, { [2] = 200, [3] = 5 }):gsub("^r", "b"))
+    for hour = 14, 17 do list[#list + 1] = At(3, hour, { [2] = 50, [3] = 40, [5] = 8, [8] = 2, [20] = 50, [21] = 300 }) end
+    for hour = 10, 14 do list[#list + 1] = At(2, hour, { [2] = 500, [3] = 40, [5] = 8 }) end
+    for hour = 10, 14 do list[#list + 1] = At(1, hour, { [2] = hour == 14 and 900 or 100, [3] = 40, [5] = 8 }) end
+    local item = { d = table.concat(list, ";") }
+    FM.R().items["712"] = item
+    local at = start + 9 * 3600 -- the snapshot: before the first of them is folded
+    for hour = 9, 23 do
+        env.clock = start + hour * 3600
+        FM.PruneDetail(item, (env.clock - FM.EPOCH) / 60, "712")
+        local st = FM.FlipSignals("712", at)
+        H.same({ st.u7d, st.u7dDays }, { 200, 3 }, "at " .. hour .. ":00: 2s, 5s and 1s")
+    end
+    H.eq(#FM.DetailRecords(item), 10, "(three days ago is in its rollup)")
+end)
+
 -- FRV-487: a usual price reads the 7 days before today (8 until 1.139). One record a day at this time of day: 8 days
 -- ago 3s, 7 to 4 days ago 1s, 3 to 1 days ago 3s. The 7 days give 1s (four of seven); with the 8th day back it would
 -- be 2s (FM.FlipSignals' mean of the middle two) or 3s (FM.UsualPrice's upper middle). tests/tools/test_flip_rule.py

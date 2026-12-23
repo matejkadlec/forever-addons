@@ -16,7 +16,6 @@ local Check = {}
 -- Open bugs whose traces the saved data may hold. A problem that has the trace of one is counted under it and does not
 -- fail the run. The fix of a bug takes its line out of here: from then on the same trace is a new problem
 Check.KNOWN = {
-    ["FRV-886"] = "the usual price reads the day three days ago only from the scans still in the 72 hours of records",
     ["FRV-958"] = "a new plan goes over its budget by what a frozen pick buys again after its crafts used another pick's units",
     ["FRV-916"] = "a full post log saves every 101st post without its auction ID",
     ["FRV-924"] = "a saved number above 2^32-1 reads back as 2^32-1 in the game",
@@ -804,36 +803,34 @@ Add("Prices: a day's lowest price is not above its mean", function(realm, out)
     end
 end)
 
+-- The usual price and the flip signals' price of the same 7 days (FRV-886)
 Add("Prices: the usual price stays the same while no scan is added", function(realm, out, ctx)
     local FM, env, r, now = ctx.FM, ctx.env, ctx.r, ctx.now
+    local at = type(r.last) == "table" and r.last.t or now
     -- the last hour of the same local day: until then only the fold of the 72 hours moves (FM.PruneDetail)
     local later = now
     while FM.UsualDay(later + 3600) == FM.UsualDay(now) do later = later + 3600 end
     local laterMinutes = math.floor((later - EPOCH) / 60)
     for _, key in ipairs(Keys(r.items)) do
-        local before = FM.UsualPrice(key, now)
-        if before then
+        local before, weekBefore = FM.UsualPrice(key, now), FM.FlipSignals(key, at).u7d
+        if before or weekBefore then
             out.n = out.n + 1
             local saved = r.items[key]
             local again = FM.UsualPrice(key, now)
             r.items[key] = Copy(saved)
             env.clock = later
             FM.PruneDetail(r.items[key], laterMinutes, key)
-            local after = FM.UsualPrice(key, later)
-            local folded = r.items[key].d ~= saved.d
-            local moved = not after or math.abs(after - before) >= 0.5
-            local daysAfter = moved and FM.DayPrices(key, later)
+            local after, weekAfter = FM.UsualPrice(key, later), FM.FlipSignals(key, at).u7d
+            local function Moved(a, b) return (a or b) and not (a and b and math.abs(a - b) < 0.5) end
             env.clock = now
             r.items[key] = saved
             if again ~= before then
                 out:Bad(string.format("%s (%s): %s, asked again %s", realm.Name(key), key, Money(before), Money(again)))
-            elseif moved then
-                -- the known bug: the day read from all its scans is the same, only the usual price's reading of it moved
-                local same = folded
-                for day, price in pairs(FM.DayPrices(key, now)) do
-                    if not daysAfter[day] or math.abs(daysAfter[day] - price) >= 0.5 then same = false end
-                end
-                out:Bad(string.format("%s (%s): %s, at %s %s", realm.Name(key), key, Money(before), os.date("%H:%M", later), Money(after)), same and "FRV-886" or nil)
+            elseif Moved(before, after) then
+                out:Bad(string.format("%s (%s): %s, at %s %s", realm.Name(key), key, Money(before), os.date("%H:%M", later), Money(after)))
+            elseif Moved(weekBefore, weekAfter) then
+                out:Bad(string.format("%s (%s), the flip rule's: %s, at %s %s", realm.Name(key), key, Money(weekBefore),
+                    os.date("%H:%M", later), Money(weekAfter)))
             end
         end
     end

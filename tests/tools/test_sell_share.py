@@ -80,9 +80,41 @@ class UsualPriceTest(unittest.TestCase):
         return out
 
     def test_the_median_of_the_daily_lows(self):
-        # 9 Dec: lows 100, 300, 200 -> 200; 8 Dec: 150; 5 Dec: 400, 100 -> 400 (the upper middle, as Lua's Median)
-        recs = self.recs((9, [100, 300, 200]), (8, [150]), (5, [400, 100]))
+        # 9 Dec: lows 100, 300, 200 -> 200; 8 Dec: 150, 90 -> 150 (the upper middle, as Lua's Median); 5 Dec: 400, 100 ->
+        # their average, 250
+        recs = self.recs((9, [100, 300, 200]), (8, [150, 90]), (5, [400, 100]))
         self.assertEqual(fa.usual_price(recs, [], self.T), 200)
+        recs = self.recs((9, [300]), (8, [150, 90]), (5, [400, 100]))
+        self.assertEqual(fa.usual_price(recs, [], self.T), 250)
+
+    def test_a_day_keeps_its_price_while_its_scans_are_folded(self):
+        # FRV-886, the case of tests/forevermarket/prices_test.lua: 7 Dec at 1s, then 3s (2s on average, once per scan);
+        # 8 Dec 5s, 9 Dec 1s
+        noon = [dict(x, kind="r", scans=s) for x, s in zip(self.recs((7, [100, 100, 300, 300])), (1, 1, 1, 1))]
+        rest = self.recs((8, [500, 500]), (9, [100, 900, 100]))
+        for folded in range(len(noon) + 1):
+            gone, left = noon[:folded], noon[folded:]
+            rolls = [{"day": utc_day(2026, 12, 7), "nMin": folded, "sumMin": sum(x["min"] for x in gone)}] if gone else []
+            rolls = fa.whole_rolls(rolls, left)
+            self.assertEqual([z["avgMin"] for z in rolls], [200] if gone else [])
+            self.assertEqual(fa.usual_price(left + rest, rolls, self.T), 200, folded)
+        # a record of two merged scans counts twice
+        rolls = fa.whole_rolls([{"day": utc_day(2026, 12, 7), "nMin": 1, "sumMin": 100}], [dict(noon[3], scans=2)])
+        self.assertAlmostEqual(rolls[0]["avgMin"], 700 / 3)
+        # a scan of UTC's 7 Dec that is 8 Dec here counts on 8 Dec until it is folded; one that is 6 Dec here is folded today
+        end, start = (calendar.timegm((2026, 12, 7, h, m, 0)) for h, m in ((23, 59), (0, 1)))
+        for t in (end, start):
+            [z] = fa.whole_rolls([{"day": utc_day(2026, 12, 7), "nMin": 1, "sumMin": 100}], [{"kind": "r", "t": t, "min": 300}])
+            self.assertEqual(z["nMin"], 1 if time.localtime(t).tm_mday == 8 else 2)
+
+    def test_a_rollup_keeps_others_prices_apart(self):
+        day = utc_day(2026, 12, 7)
+        mine = dict(self.recs((7, [50]))[0], kind="r", ownMin=50, minOther=300)
+        alone = dict(self.recs((7, [70]))[0], kind="r", ownMin=70, minOther=None)
+        [z] = fa.whole_rolls([{"day": day, "nMin": 2, "sumMin": 200}], [mine, alone])
+        self.assertEqual((z["nMin"], z["sumMin"], z["nOth"], z["sumOth"]), (4, 320, 3, 500))
+        # a rollup of a build that kept no sum stays as it is
+        self.assertIsNone(fa.whole_rolls([{"day": day, "nMin": None, "sumMin": None}], [mine])[0]["avgMin"])
 
     def test_an_even_number_of_days_takes_the_lower_middle(self):
         # FRV-781, the Gloves of the Greatfather (tests/forevermarket/week_test.lua's case): 4 days

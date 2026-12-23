@@ -3,7 +3,11 @@
 --   * Last price (an item not listed now): the cheapest price of its newest record that has one, others' when the
 --     record knows them, else its minimum; the per-scan records first, then the daily rollups of the last 60 days;
 --     nothing in 60 days = no price. The table prices a craft's list price and a material from it (source "last")
---   * Usual price: own scans and rollups only, whatever Auctionator holds
+--   * Usual price: own scans and rollups only, whatever Auctionator holds. Yesterday and the day before count at the median
+--     of their scans, an older day at the average of all its scans, still in the records or folded into its rollup: so it
+--     does not move while the 72 hours of records do and no scan is added (FRV-886)
+--   * A material a vendor sells without limit, listed cheaper on the AH in fewer units than the batch needs (FRV-887): the
+--     units under the vendor's price from the AH, the rest at the vendor's; never short
 --   * Vendor prices of its own: at an open merchant, what it sells for gold without limit (numAvailable < 0, no
 --     extended cost = no price in items or a currency, no currencyID = not a currency it sells) is kept as
 --     R.vendorSeen[key] = "<unit price>,<time>,<npc name>,<reader>,<reaction>" (the last two since 1.116, FRV-409:
@@ -108,6 +112,116 @@ H.test("usual price: the same with Auctionator's history present or not", functi
     env.Auctionator = { Database = { db = { ["130"] = { h = days, l = days } } } } -- the stubs' _G is env
     H.eq(FM.UsualPrice("130", now), without, "Auctionator's lows change nothing")
     H.eq(without ~= nil, true, "the own records give one")
+end)
+
+-- The start of the local day the usual prices count by, and a scan at an hour of the day `daysAgo` before it
+local function DayStart(FM, now)
+    local today = FM.UsualDay(now)
+    while FM.UsualDay(now - 60) == today do now = now - 60 end
+    return now
+end
+local function At(FM, start, daysAgo, hour, price, scans)
+    local minutes = (start - daysAgo * 86400 + hour * 3600 - FM.EPOCH) / 60
+    return Record(NOW_MINUTES - minutes, price, 5) .. (scans and ",," .. B(scans) or "")
+end
+
+H.test("usual price: a day that leaves the 72 hours of records keeps its price while no scan is added (FRV-886)", function()
+    local FM, env, r = Load()
+    local start = DayStart(FM, env.clock)
+    -- three days ago hourly at 1s from 10:00, at 3s from 14:00: 2s on average, 3s the median of its last scans
+    local records = {}
+    for hour = 10, 17 do records[#records + 1] = At(FM, start, 3, hour, hour < 14 and 100 or 300) end
+    for hour = 10, 14 do records[#records + 1] = At(FM, start, 2, hour, 500) end
+    for hour = 10, 14 do records[#records + 1] = At(FM, start, 1, hour, hour == 10 and 900 or 100) end
+    r.items["140"] = { d = table.concat(records, ";") }
+    -- scans at every hour of the week, merged ones too: a rollup's day is a UTC day, wherever the player is
+    records = {}
+    for daysAgo = 6, 1, -1 do
+        for hour = 0, 23 do records[#records + 1] = At(FM, start, daysAgo, hour, 100 + daysAgo * 40 + (hour * 37) % 90, hour % 5 == 4 and 3) end
+    end
+    r.items["141"] = { d = table.concat(records, ";") }
+    local first, left = {}, nil
+    for hour = 0, 23 do
+        env.clock = start + hour * 3600
+        for _, key in ipairs({ "140", "141" }) do
+            FM.PruneDetail(r.items[key], (env.clock - FM.EPOCH) / 60, key)
+            local now = { FM.UsualPrice(key, env.clock) }
+            now.days = FM.DayPrices(key, env.clock)
+            first[key] = first[key] or now
+            H.same(now, first[key], key .. " at " .. hour .. ":00")
+        end
+        left = #FM.DetailRecords(r.items["140"])
+    end
+    H.eq(left, 10, "(three days ago is in its rollup)")
+    H.same({ first["140"][1], first["140"][2], first["140"][4] }, { 200, 500, 3 },
+        "2s three days ago, 5s and 1s after it (their medians): 2s of 3 days")
+end)
+
+H.test("usual price: yesterday and the day before count at the median of their scans", function()
+    local FM, env, r = Load()
+    local start = DayStart(FM, env.clock)
+    local records = {}
+    for daysAgo = 3, 1, -1 do
+        for hour = 10, 14 do records[#records + 1] = At(FM, start, daysAgo, hour, hour == 14 and 5000 or daysAgo * 100) end
+    end
+    r.items["142"] = { d = table.concat(records, ";") }
+    local usual, recent, todays, days = FM.UsualPrice("142", env.clock)
+    H.same({ usual, recent, todays, days }, { 200, 200, nil, 3 }, "one odd scan of 5 moves neither 1s nor 2s; 12s 40c three days ago")
+end)
+
+H.test("vendor material: the AH only while it is cheaper, the rest of the batch at the vendor (FRV-887)", function()
+    local FM, _, r = Load()
+    FM.VendorUnit = function(key) if key ~= "152" then return 100, { unit = 100, where = "a vendor" } end return nil end
+    local ladders = {
+        ["150"] = { { 10, 3 } }, -- 3 units at 10c
+        ["151"] = { { 10, 3 }, { 50, 100 } }, -- the whole batch under the vendor's 1s
+        ["152"] = { { 10, 3 } }, -- no vendor sells it
+        ["153"] = { { 10, 3 }, { 90, 2 }, { 150, 100 } }, -- 5 units under 1s, enough for the batch over it
+        ["154"] = { { 100, 100 } }, -- the AH asks what the vendor asks
+    }
+    local view = { Get = function(key)
+        local qty = 0
+        for _, level in ipairs(ladders[key] or {}) do qty = qty + level[2] end
+        return ladders[key] and { ladder = ladders[key], qty = qty, own = 0 } or nil
+    end }
+    local function Unit(key, crafts) return FM.MaterialUnit(key, 25, view, 0, crafts or {}) end
+    local m = Unit("150")
+    H.same({ m.unit, m.src, m.short, m.atVendor, m.of, m.vendorUnit }, { (3 * 10 + 22 * 100) / 25, "ah", false, 22, 25, 100 },
+        "89.2c: 3 at 10c, 22 at the vendor's 1s, not short")
+    m = Unit("151")
+    H.same({ m.unit, m.src, m.short, m.atVendor }, { (3 * 10 + 22 * 50) / 25, "ah", false }, "the whole batch from the AH, as before")
+    m = Unit("152")
+    H.same({ m.unit, m.src, m.short, m.atVendor }, { 10, "ah", true }, "without a vendor as before: short")
+    m = Unit("153")
+    H.same({ m.unit, m.src, m.short, m.atVendor }, { (3 * 10 + 2 * 90 + 20 * 100) / 25, "ah", false, 20 }, "no unit over the vendor's price")
+    m = Unit("154")
+    H.same({ m.unit, m.src, m.short }, { 100, "vendor" }, "no cheaper on the AH: the vendor")
+    -- crafting it at 95c a unit: dearer than the 89.2c, so it is bought; before, being short on the AH alone made it win
+    local crafts = { ["150"] = { learned = true, makes = 1, reagents = { { key = "155", n = 1 } }, recipe = "Thread" } }
+    ladders["155"] = { { 95, 100 } }
+    H.eq(Unit("150", crafts).src, "ah", "bought")
+    ladders["155"] = { { 60, 100 } }
+    H.same({ Unit("150", crafts).src, Unit("150", crafts).unit }, { "craft", 60 }, "crafted where that is cheaper")
+end)
+
+H.test("vendor material: its average of the last hours counts for the units from the AH alone", function()
+    local FM, env, r = Load()
+    FM.VendorUnit = function() return 100, { unit = 100 } end
+    FM.dataVersion = 0
+    local list = {}
+    for ago = 480, 0, -60 do list[#list + 1] = Record(ago, ago == 0 and 10 or 40, 5) end
+    r.items["156"] = { d = table.concat(list, ";") }
+    r.last = { t = env.clock, fp = {} }
+    local view = { t = env.clock, Get = function() return { ladder = { { 10, 5 } }, qty = 5, own = 0 } end }
+    local m = FM.MaterialUnit("156", 25, view, 0, {})
+    H.same({ m.unit, m.now, m.refHours, m.atVendor }, { (5 * 40 + 20 * 100) / 25, (5 * 10 + 20 * 100) / 25, 8, 20 },
+        "5 at the 40c average (now 10c), 20 at the vendor's 1s")
+    list = {}
+    for ago = 480, 0, -60 do list[#list + 1] = Record(ago, ago == 0 and 10 or 130, 5) end
+    r.items["156"] = { d = table.concat(list, ";") }
+    FM.dataVersion = 1
+    m = FM.MaterialUnit("156", 25, view, 0, {})
+    H.same({ m.unit, m.src }, { 100, "vendor" }, "an average over the vendor's price: the vendor's price")
 end)
 
 -- The merchant of these tests: items by index, as C_MerchantFrame.GetItemInfo returns them

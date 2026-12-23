@@ -749,6 +749,7 @@ local function PriceCells(m)
     local craft = m.src == "craft" and m or m.craftAlt
     local buy = m.src == "craft" and m.buy or m
     local src = buy and (SRC_LABEL[buy.src] or buy.src) or nil
+    if src and buy.src == "ah" and buy.atVendor then src = src .. " and vendor" end
     if src and buy.src == "ah" and buy.approx then src = src .. " *" end
     if not craft then return Money(buy and buy.unit), src or "?" end
     local buyUnit = buy and buy.unit
@@ -767,6 +768,11 @@ local function TableNotes(m, notes, extended)
     local buy = m.src == "craft" and m.buy or m
     local ref = extended and buy and FM.RefNote(buy) or ""
     if ref ~= "" then notes[#notes + 1] = { (ref:gsub("^ %((.*)%)$", "%1")) } end
+    -- the AH is cheaper than the vendor for a part of the batch only (FRV-887)
+    if extended and buy and buy.atVendor then
+        notes[#notes + 1] = { string_format("of %s: %s on the AH, %s from a vendor at ", Count(buy.of), Count(buy.of - buy.atVendor),
+            Count(buy.atVendor)) .. Money(buy.vendorUnit) }
+    end
     if m.src == "craft" then
         local why = m.buy and (m.buy.short and "too few on the AH for a batch"
             or (extended and FM.BuyPremiumText(m.unit, m.buy.unit) or nil))
@@ -1025,7 +1031,7 @@ function FM.TipMaterials(tt, row, pick, barterShown)
     local function Vendor(m, e)
         if not extended or (rep and (barter or barterShown)) or not FM.VendorPriceNotes then return end
         local buy = m.src == "craft" and m.buy or m
-        local atVendor = (buy and buy.src == "vendor") or (type(e) == "table" and (e.vendor or 0) > 0)
+        local atVendor = (buy and (buy.src == "vendor" or buy.atVendor)) or (type(e) == "table" and (e.vendor or 0) > 0)
         if not atVendor then return end
         local _, offer = FM.VendorUnit(m.key, false)
         local r, b = FM.VendorPriceNotes(offer)
