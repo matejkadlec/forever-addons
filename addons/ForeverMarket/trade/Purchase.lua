@@ -735,10 +735,12 @@ local function Covers(answer, p)
     return not answer.partial or IsNumber(p.buyout) and IsNumber(answer.upTo) and p.buyout < answer.upTo
 end
 
-local function Listing(answer, auctionID)
+-- The auction in an answer; bonus: only in the rows of that variant, which the answer is about: the others stand in the
+-- item's entry from before (scan/Search.lua WithVariant)
+local function Listing(answer, auctionID, bonus)
     for _, of in ipairs({ answer.list or {}, answer.bids or {} }) do
         for _, e in ipairs(of) do
-            if e.auctionID == auctionID then return e end
+            if e.auctionID == auctionID and (bonus == nil or FM.ListingBonus(e) == bonus) then return e end
         end
     end
     return nil
@@ -757,7 +759,7 @@ function FM.PurchaseSearched(key, bonus, sent)
     local ended = {}
     for id, m in pairs(P.tried) do
         if m.key == key and sent >= m.at then
-            local e = Listing(answer, id)
+            local e = Listing(answer, id, bonus)
             local told = e or bonus == nil or m.bonus == bonus -- (one variant's answer says nothing of another's)
             if told and not e and not Covers(answer, m.p) then
                 told = UNDECIDED[m.how] and m.unseen
@@ -774,7 +776,7 @@ function FM.PurchaseSearched(key, bonus, sent)
         end
     end
     for id, on in pairs(P.bidOn) do
-        if on.key == key and sent >= on.at and (bonus == nil or on.bonus == bonus or Listing(answer, id)) then
+        if on.key == key and sent >= on.at and (bonus == nil or on.bonus == bonus or Listing(answer, id, bonus)) then
             P.bidOn[id] = nil
             P.version = P.version + 1
         end

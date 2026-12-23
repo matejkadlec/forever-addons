@@ -403,6 +403,39 @@ H.test("purchase: no answer, then bought late: by its own answer, by your gold, 
     H.same({ w.ended, w.p.sure, w.FM.ItemBoughtSince(key, 0), NextOf(w) }, { { "noanswer", "lost" }, true, 0, 12 }, "not listed, not paid: the next one")
 end)
 
+H.test("purchase: the answer of one variant decides nothing about an auction of another, whose rows are from before", function()
+    local w = Load()
+    local FM, env = w.FM, w.env
+    local key = tostring(SWORD)
+    -- the item's entry after a search of one variant: its rows new, the other's as they were (scan/Search.lua WithVariant)
+    local function Told(bonus, ...)
+        w.info = Auctions(...)
+        w.info.t = env.clock
+        FM.live[key] = w.info
+        FM.PurchaseSearched(key, bonus, env.clock)
+    end
+    local function Row(id, unit, bonus) return { id, unit, 1, nil, bonus } end
+    Listed(w, 0, Row(11, 500, "a"), Row(12, 520, "b"))
+    w.Auction(11, 500, 1, { variant = "a" })
+    env.Wait(10)
+    Told("b", Row(11, 500, "a"), Row(12, 520, "b"))
+    H.same({ w.ended, (FM.AuctionTried(11)) }, { { "noanswer" }, "noanswer" }, "still not decided: that row is the old one")
+    Told("a", Row(12, 520, "b"))
+    H.same({ w.ended[2], NextOf(w) }, { "lost", 12 }, "its own variant's answer tells")
+    -- a bid of yours stays the highest until its own variant's rows are new
+    w = Load()
+    FM, env = w.FM, w.env
+    Listed(w, 0, Row(11, 500, "a"), Row(12, 520, "b"))
+    FM.PurchaseBid({ key = key, auctionID = 11, bid = 100, minBid = 100, buyout = 500, variant = "a", owner = "buy", on = w.on })
+    env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 0, "Gladius", 11)
+    H.eq(FM.BidState(11), "placed", "taken")
+    env.Wait(2)
+    Told("b", Row(11, 500, "a"), Row(12, 520, "b"))
+    H.eq(FM.BidState(11), "placed", "the other variant's answer")
+    Told("a", Row(11, 500, "a"), Row(12, 520, "b"))
+    H.eq(FM.BidState(11), nil, "its own")
+end)
+
 H.test("purchase: a first batch that ends before the auction's price does not tell that it is gone; twice, your gold does", function()
     local w = Load()
     local FM, env = w.FM, w.env
