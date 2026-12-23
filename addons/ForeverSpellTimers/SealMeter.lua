@@ -221,7 +221,7 @@ local function SealName(key)
     return seal and (ns.GetSpellName(seal.spellIDs[1]) or seal.name) or "another seal"
 end
 
--- The seal the log chooses for a weapon, nil while it cannot tell. A new choice is saved, so the lead it takes to leave
+-- The seal the log chooses for a weapon, nil while it never could tell. A new choice is saved, so the lead it takes to leave
 -- it also counts after a /reload, and told in the chat with its numbers
 local function ChooseSeal(weapon)
     local log = GetLog()
@@ -240,8 +240,8 @@ local function ChooseSeal(weapon)
     return seal
 end
 
--- The seal that the helper's dynamic mode stacks with the weapon in hand: a key of CYCLE_SEALS, nil while both are not
--- measured or "Seal meter" is off
+-- The seal that the helper's dynamic mode stacks with the weapon in hand: a key of CYCLE_SEALS, nil until both were
+-- measured or while "Seal meter" is off
 function ns.GetMeasuredSeal()
     local weapon = GetWeapon()
     if not weapon or not HasLog() or not ns.GetDB().wrathHelper.meter then

@@ -226,14 +226,14 @@ local function Trim(fights)
     end
 end
 
--- The saved choices checked: only a seal that the dynamic mode can choose, only for a weapon with a fight in the log
-local function CleanChoices(saved, fights)
+-- The saved choices checked: only a seal that the dynamic mode can choose, by a weapon's item ID. One stays when its
+-- fights have left the log
+local function CleanChoices(saved)
     local choices = nil
-    for _, record in ipairs(type(saved) == "table" and fights or {}) do
-        local seal = record.weapon and saved[record.weapon]
-        if seal == "righteousness" or seal == "command" then
+    for weapon, seal in pairs(type(saved) == "table" and saved or {}) do
+        if type(weapon) == "number" and (seal == "righteousness" or seal == "command") then
             choices = choices or {}
-            choices[record.weapon] = seal
+            choices[weapon] = seal
         end
     end
     return choices
@@ -253,7 +253,7 @@ function ns.CleanSealLog(saved)
     Trim(fights)
     saved.fights = fights
     saved.since = type(saved.since) == "number" and saved.since or nil
-    saved.choices = CleanChoices(saved.choices, fights)
+    saved.choices = CleanChoices(saved.choices)
     return saved
 end
 
@@ -476,11 +476,12 @@ end
 
 -- The seal the dynamic mode stacks (FRV-843): the one of Seal of Righteousness and Seal of Command with more damage per
 -- chance, nil until both are measured. current: the one it stacks now, nil for none yet; it is left only when the other
--- one leads by more than CHOICE_LEAD
+-- one leads by more than CHOICE_LEAD, so it also stays when fights that do not count (in a group) have pushed the
+-- measured ones out of the averages
 function ns.PickMeasuredSeal(averages, current)
     local righteousness, command = averages.seals.righteousness, averages.seals.command
     if not (IsMeasured(righteousness) and IsMeasured(command)) then
-        return nil
+        return current
     elseif current == "righteousness" then
         return command.perChance > righteousness.perChance * CHOICE_LEAD and "command" or current
     elseif current == "command" then

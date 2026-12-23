@@ -243,24 +243,22 @@ H.test("the dynamic mode's seal: the higher damage per chance, 30 chances of bot
     }) do
         H.eq(Pick(case[1], case[2]), case[3], case[1] .. " against 20, now " .. tostring(case[2]))
     end
+    -- not both measured: no choice yet, or the one it has
     for _, current in ipairs({ false, "righteousness", "command" }) do
-        H.eq(Pick(40, current or nil, 29), nil, "too few chances of Righteousness, now " .. tostring(current))
-        H.eq(Pick(40, current or nil, 30, 29), nil, "too few of Command, now " .. tostring(current))
-        H.eq(Pick(0, current or nil), nil, "no damage of Command was found, now " .. tostring(current))
+        H.eq(Pick(40, current or nil, 29), current or nil, "too few chances of Righteousness, now " .. tostring(current))
+        H.eq(Pick(40, current or nil, 30, 29), current or nil, "too few of Command, now " .. tostring(current))
+        H.eq(Pick(0, current or nil), current or nil, "no damage of Command was found, now " .. tostring(current))
     end
     H.eq(ns.PickMeasuredSeal(ns.SealAverages({}, WEAPON, GetName)), nil, "an empty log")
 end)
 
-H.test("the log keeps the dynamic mode's choice per weapon; a broken one, or one without a fight, is dropped (FRV-843)", function()
+H.test("the log keeps the dynamic mode's choice per weapon, also without its fights; a broken one is dropped (FRV-843)", function()
     local ns = Load()
     local log = ns.NewSealLog()
-    for _, weapon in ipairs({ 1, 2, 3, 4 }) do ns.AddFight(log, Record({ weapon = weapon })) end
-    local bare = Record()
-    bare.weapon = nil
-    ns.AddFight(log, bare)
-    log.choices = { [1] = "command", [2] = "righteousness", [3] = "fury", [4] = 7, [5] = "command", x = "command" }
+    ns.AddFight(log, Record({ weapon = 1 }))
+    log.choices = { [1] = "command", [2] = "righteousness", [3] = "fury", [4] = 7, x = "command" }
     H.same(ns.CleanSealLog(log).choices, { [1] = "command", [2] = "righteousness" }, "choices")
     log.choices = "command"
     H.eq(ns.CleanSealLog(log).choices, nil, "no table")
-    H.eq(#log.fights, 5, "the fights stay")
+    H.eq(#log.fights, 1, "the fights stay")
 end)

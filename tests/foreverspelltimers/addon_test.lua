@@ -3530,6 +3530,25 @@ H.test("dynamic: a fight's totals change the choice after it, only over a lead o
     H.eq(env.ForeverSpellTimersSealLog.choices, nil, "no choice left")
 end)
 
+H.test("dynamic: group fights that push the measured ones out leave the choice as it is, also after a /reload (FRV-843)", function()
+    local _, env = LoadMeter({ version = 1, fights = { SealFight(1, 30, 10, 30, 20) } })
+    H.eq(#Choices(env), 1, "said")
+    env.isGrouped = true
+    for _ = 1, 205 do
+        Fight(env, true)
+        env.clock = env.clock + 5
+        Fight(env, false)
+    end
+    env.FlushTimers()
+    local log = env.ForeverSpellTimersSealLog
+    H.same({ #log.fights, log.fights[1].group }, { 200, true }, "the measured fight has left the log")
+    for name, client in pairs({ ["the same session"] = env, ["a /reload"] = select(2, LoadMeter(log)) }) do
+        H.eq(Stacked(client), C_SEAL, name)
+        H.eq(ChoiceDebug(client), "dynamic, stacks Seal of Command, measured by the seal meter", name)
+        H.same(Choices(client), {}, name .. ": nothing to say")
+    end
+end)
+
 H.test("dynamic: the log is read once for a weapon, again only when it changed (FRV-843)", function()
     local ns, env = LoadMeter({ version = 1, fights = { SealFight(1, 30, 10, 30, 20) } })
     local reads, SealAverages = 0, ns.SealAverages
