@@ -6,7 +6,8 @@
 --   * a row shows the item's own tooltip: its link, a variant by its bonus IDs or by the AH's key, else the item's ID; our lines
 --     come under it without the name; an item the client cannot show leaves our lines with the name
 --   * what a click does is listed only while Shift is held; Shift pressed or released draws the tooltip again
---   * when the item's data arrives the client draws its own lines anew: ours come again under them, once, for our tooltips only
+--   * when the item's data arrives the client draws its own lines anew: Pawn's and ours come again under them, once, for our
+--     tooltips only (FM.ItemTooltip, ui/Tooltip.lua; the Upgrades rows and the buy window: upgradestab_, gearview_, upgradebuy_test)
 --   * the worn item stands beside it when the client compares, asked again once the tooltip has all its lines
 --   * the item from your bags the client pairs with a one-hander is hidden in this window, and the worn item takes its place;
 --     never away from the Auction House, for another window's tooltip, for two worn items or on a secret answer
@@ -15,6 +16,7 @@
 local H = require("harness")
 local UI = require("ui_stubs")
 local AH = require("ah_window")
+local ItemTip = require("item_tooltip")
 
 local ADDON = "addons/ForeverMarket"
 
@@ -23,10 +25,10 @@ local function Plain(text)
 end
 
 -- The AddOn at the open Auction House; w.tip: what GameTooltip shows (owner, anchor, item, lines, shown)
-local function World()
+local function World(pawn)
     local FM, env = H.LoadAddon(ADDON, {})
     UI.Install(env)
-    local w = { FM = FM, env = env, tip = { lines = {} }, compared = 0, shift = false }
+    local w = { FM = FM, env = env, shift = false, pawn = pawn }
     env.C_Timer.After = function() end
     env.GetMoney = function() return 1000000 end
     env.InCombatLockdown = function() return false end
@@ -34,26 +36,7 @@ local function World()
     env.IsShiftKeyDown = function() return w.shift end
     env.C_AuctionHouse = env.C_AuctionHouse or {}
     env.C_AuctionHouse.GetItemKeyRequiredLevel = function() return 0 end
-    env.GameTooltip = setmetatable({
-        SetOwner = function(_, owner, anchor) w.tip = { owner = owner, anchor = anchor, lines = {} } end,
-        SetHyperlink = function(self, link)
-            if w.unknown == "hides" then
-                self:Hide()
-                return false
-            end
-            if w.unknown then error("no such item") end
-            w.tip.item = link
-        end,
-        SetItemKey = function(_, id, level, suffix, required) w.tip.item = table.concat({ id, level, suffix, required }, "/") end,
-        AddLine = function(_, text) w.tip.lines[#w.tip.lines + 1] = Plain(text) end,
-        AddDoubleLine = function(_, l, r) w.tip.lines[#w.tip.lines + 1] = Plain(l) .. ": " .. Plain(r) end,
-        Show = function() w.tip.shown = true end,
-        Hide = function() w.tip = { lines = {} } end,
-        IsOwned = function(_, frame) return w.tip.owner == frame end,
-        IsShown = function() return w.tip.shown == true end,
-        RefreshData = function() w.tip.lines = { "(the item's data)" } end,
-    }, { __index = function() return function() end end })
-    env.GameTooltip_ShowCompareItem = function() w.compared = w.compared + 1 end
+    ItemTip.Install(env, w)
     for _, file in ipairs(AH.FILES) do
         local chunk = assert(loadfile(ADDON .. "/" .. file))
         setfenv(chunk, env)
@@ -141,25 +124,63 @@ H.test("item tooltip: an item the client cannot show leaves our lines, with the 
     H.same({ w.tip.item, w.tip.lines[1], w.tip.shown, w.tip.anchor }, { nil, "Light Leather", true, "ANCHOR_RIGHT" }, "one it has no data of and hides")
 end)
 
-H.test("item tooltip: the item's data arrives while it shows: our lines come again under it, once", function()
-    local w = World()
+H.test("item tooltip: the item's data arrives while it shows: Pawn's lines and ours come again under it, once", function()
+    local w = World(true)
     local tip = w.env.GameTooltip
     w.Hover("buy", Leather())
     local before = #w.tip.lines
-    H.eq(before > 0, true, "our lines")
+    H.same({ before > 2, w.tip.lines[1], w.tip.lines[2] }, { true, "(item)", "Pawn: SetHyperlink item:2318" }, "the item, Pawn's line, ours")
+    local ours = w.tip.lines[3]
     tip:RefreshData()
-    H.same({ #w.tip.lines, w.tip.lines[1] }, { before + 1, "(the item's data)" }, "under the item's new ones")
+    H.same({ #w.tip.lines, w.tip.lines[1], w.tip.lines[2], w.tip.lines[3] },
+        { before, "(the item's data)", "Pawn: SetHyperlink item:2318", ours }, "under the item's new ones")
     tip:RefreshData()
-    H.eq(#w.tip.lines, before + 1, "a second time: not twice")
-    -- not ours, or without an item over our lines
-    tip:SetOwner(w.env.CreateFrame("Button"), "ANCHOR_RIGHT")
+    H.same({ #w.tip.lines, w.asked }, { before, 1 }, "a second time: not twice, and the client is not asked for the item again")
+    -- a variant shown by the AH's key
+    local key = { itemID = 4999, itemLevel = 20, itemSuffix = 61 }
+    local row = w.env.CreateFrame("Button")
+    w.FM.AHItemTooltip(row, key, function() tip:AddLine("ours") end)
+    H.same(w.tip.lines, { "(item)", "Pawn: SetItemKey 4999", "ours" }, "by its key")
+    tip:RefreshData()
+    H.same(w.tip.lines, { "(the item's data)", "Pawn: SetItemKey 4999", "ours" }, "by its key, after the data")
+end)
+
+H.test("item tooltip: no line of ours in a tooltip that is not ours any more, nor without an item", function()
+    local w = World(true)
+    local tip, frame = w.env.GameTooltip, w.env.CreateFrame("Button")
+    w.Hover("buy", Leather())
+    local edge = w.tip.owner
+    tip:SetOwner(frame, "ANCHOR_RIGHT")
+    tip:SetHyperlink("item:1")
+    tip:RefreshData()
+    H.same(w.tip.lines, { "(the item's data)" }, "another frame's item")
+    -- the same frame, another content, and ours is over for good
+    w.Hover("buy", Leather())
+    local info = w.tip.info
+    tip:SetOwner(edge, "ANCHOR_RIGHT")
+    tip:SetHyperlink("item:1")
+    tip:RefreshData()
+    H.same(w.tip.lines, { "(the item's data)" }, "another item on the same frame")
+    w.tip.info = info
+    tip:RefreshData()
+    H.same(w.tip.lines, { "(the item's data)" }, "ours ended there")
+    -- lines without an item: the client has nothing to build again and keeps them
+    w.Hover("buy", Leather())
+    tip:SetOwner(edge, "ANCHOR_RIGHT")
+    tip:AddLine("theirs")
     tip:Show()
     tip:RefreshData()
-    H.eq(#w.tip.lines, 1, "another frame's tooltip")
+    H.same(w.tip.lines, { "theirs" }, "a text on the same frame")
+    -- hidden meanwhile
+    w.Hover("buy", Leather())
+    w.tip.shown = false
+    tip:RefreshData()
+    H.same(w.tip.lines, { "(the item's data)" }, "a hidden one")
     w.unknown = true
     w.Hover("buy", Leather())
+    local before = #w.tip.lines
     tip:RefreshData()
-    H.eq(#w.tip.lines, 1, "no item: nothing the client drew")
+    H.eq(#w.tip.lines, before, "no item over our lines: they stay, once")
 end)
 
 H.test("item tooltip: the clicks of a row are listed only while Shift is held; Shift draws it again", function()
@@ -189,13 +210,13 @@ H.test("item tooltip: a listing shows its auction's item, else the row's; what a
         UI.Fire(panel.box.rows[1], "OnEnter")
         return w.tip
     end
-    H.same({ Line({ state = "level", unit = 100, qty = 5, upto = 5 }).item, #w.tip.lines, w.tip.anchor }, { "item:2318", 0, "ANCHOR_RIGHT" },
+    H.same({ Line({ state = "level", unit = 100, qty = 5, upto = 5 }).item, #w.tip.lines, w.tip.anchor }, { "item:2318", 1, "ANCHOR_RIGHT" },
         "a price level: the item alone, at the same place")
     w.Shift(true)
-    H.eq(#w.tip.lines > 0, true, "Shift: what a click does")
+    H.eq(#w.tip.lines > 1, true, "Shift: what a click does")
     w.Shift(false)
-    H.eq(#w.tip.lines, 0, "released: the item alone again")
-    H.same({ Line({ state = "own", unit = 100, qty = 5 }).item, w.tip.lines[1] }, { "item:2318", "Your own auction." }, "your own: said without Shift")
+    H.eq(#w.tip.lines, 1, "released: the item alone again")
+    H.same({ Line({ state = "own", unit = 100, qty = 5 }).item, w.tip.lines[2] }, { "item:2318", "Your own auction." }, "your own: said without Shift")
     H.eq(Line({ state = "gone", unit = 100, qty = 1, link = "|Hitem:4999|h[Bandit Cloak]|h" }).item, "|Hitem:4999|h[Bandit Cloak]|h", "an auction's own link")
     H.same({ Line({ state = "others", n = 3 }).item, #w.tip.lines }, { nil, 1 }, "other variants: no item, only what they are")
 end)

@@ -124,6 +124,18 @@ local function PawnFunction(name)
     return type(fn) == "function" and fn or nil
 end
 
+-- Pawn's lines of the item GameTooltip shows, once more after the client built the tooltip again (FRV-961, ui/Tooltip.lua):
+-- by Pawn's own function, as its hooks on SetHyperlink and SetItemKey call it. item: a link, an item string or an item key
+function FM.PawnTooltipLines(item)
+    local update = PawnFunction("PawnUpdateTooltip")
+    if not update then return end
+    if type(item) == "table" then
+        pcall(update, "GameTooltip", "SetItemKey", item.itemID, item.itemLevel, item.itemSuffix)
+    else
+        pcall(update, "GameTooltip", "SetHyperlink", item)
+    end
+end
+
 -- Pawn's visible scales in its order: { { name, localized }, ... }; nil and why when there are none to use
 local function VisibleScales()
     local isReady = PawnFunction("PawnIsReady")

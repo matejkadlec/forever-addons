@@ -1442,7 +1442,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   the Auction House window at the row's height, as Blizzard's tabs do; our lines come below it, without repeating its name.
   Until 1.223 it was our text alone, beside the pointer
   * An item the client had not loaded is drawn again when its data arrives, with the client's own lines alone; ours are
-    added again after it (a `hooksecurefunc` on `GameTooltip:RefreshData`)
+    added again after it, and since 1.226.4 Pawn's too (FRV-961, `FM.ItemTooltip` in `ui/Tooltip.lua`: a `hooksecurefunc`
+    on `GameTooltip:RefreshData`, for the Upgrades rows, both Gear views and the buy window as well). The client is not
+    asked for the item again, so an item whose data never arrives is not drawn over and over
   * **Shift** adds what the clicks do and, right of the tooltip, the item you wear (always there with the game's own "always compare" on)
   * **One item twice:** while you wield a two-hander the game compares a hovered one-hander also with one from your bags,
     which looks like the same item a second time. At the AH that second tooltip is hidden, on Blizzard's tabs too
@@ -5634,9 +5636,9 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
 * **Columns:** Item (the name with its suffix, in its quality color), Slot (the game's name of it; sorts in the
   character sheet's order), Lvl (the required level, red above yours), Price (always gold, silver and copper,
   "1g 33s 15c"; red when it is more than your gold), Upgrade (Pawn's %, rounded as Pawn's tooltip shows it, "<1%"
-  under 1, a green "empty slot" where you wear nothing, a green "+79.9 pts", the Pawn points it adds, where what you
-  wear is worth nothing for your spec (1.225.6, FRV-884; "empty slot" until then): both sort above
-  every %; a weapon's counts both hands, below), Cost-Benefit (the default sort,
+  under 1, "999%+" from 1000% on, where you wear nothing and where what you wear is worth nothing for your spec (1.226.4,
+  FRV-960; "empty slot" and "+79.9 pts" until then): the last two have no % and sort above every %, among themselves by the
+  points they add; a weapon's counts both hands, below), Cost-Benefit (the default sort,
   largest first; the best row of the list is 100%). Header tooltips say what Upgrade and Cost-Benefit are
 * **Filters** right of the search box (their tooltips while Shift is held): **Level** [min] - [max] on the required
   level, your level - 5 to your level + 1 (within 1 to 60) until a `/reload` or a level-up, not saved; **Rarities**
@@ -5666,8 +5668,8 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   pair of both reads as BIS). Each keeps of every slot one row, of the rings (two ring slots) the two best; Chest and
   Robe are one slot. A listing found gone at the AH ranks below every one still there, so it never hides one you can
   buy
-  * **BIS**, best in slot (checked by default): the biggest upgrade, the Upgrade column's order, whatever its price: an
-    "empty slot" or "+79.9 pts" above every % (among those the larger gain, the Pawn points it adds), else the higher %; a tie goes to
+  * **BIS**, best in slot (checked by default): the biggest upgrade, the Upgrade column's order, whatever its price: a
+    row without a % (an empty slot, worn gear worth nothing) above every % (among those the larger gain, the Pawn points it adds), else the higher %; a tie goes to
     the higher Cost-Benefit, then the lower price, then the item. Tooltip: "Best in slot: only the biggest upgrade of
     each slot (the two best rings), whatever its price. Excludes BCS. A set bundle or a pair for both hands shows in
     place of the rows of its slots when it beats them."
@@ -5729,7 +5731,9 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   "scored with Pawn's scale nopawn", FRV-422)
 * **Row tooltip:** the item's own tooltip (Pawn adds its lines to it), then
   "Upgrade: 30% over [what you wear]" (the item's link; until 1.78.2 Pawn's raw item string, "item:11913::::...") or
-  "fills an empty slot", or "better than [what you wear], worth nothing for your spec", a grey "1.6 Pawn points for 95s" (what its Cost-Benefit is made of), the time left when
+  "fills an empty slot", or "better than [what you wear], worth nothing for your spec" (from 1000% on the exact %, where the
+  column says "999%+"), a grey "1.6 Pawn points for 95s" (what its Cost-Benefit is made of; without one the points alone where
+  the column says "999%+"), the time left when
   scanned and the snapshot's age, a red "Requires
   level 48" above your level. Hold Shift to see the item you wear beside it. Until 1.151 also the price ("the cheapest
   of 3 listed"), "Scored with" the scale and the Cost-Benefit number with the typical price of the list: the Price and
@@ -5766,7 +5770,8 @@ where the two-hander you wield is worth nothing on the scale (the maintainer's p
   at the AH opens the buy window on its first piece. Once that one is bought the pair row goes and the other piece has
   its own row, counted with the bought one
 * **Worth nothing on the scale:** what you wield then counts nothing: an item (or pair) with any points has no %, its
-  Upgrade reads "+30.0 pts" (1.225.6, FRV-884, in every slot; "empty slot" until then), its gain all its points, the tooltip "better than [two-hander], worth nothing for your spec". A weapon
+  Upgrade reads "999%+" (1.226.4, FRV-960, in every slot), its gain all its points, the tooltip "better than [two-hander],
+  worth nothing for your spec" with those points. A weapon
   that is itself worth nothing is no upgrade, listed with Upgrade unchecked
 * **Never an upgrade** (listed with Upgrade unchecked): what Pawn's options of the scale hide ("show upgrades for"
   one-handers or two-handers), and an off-hand weapon for a character who cannot wield two (the game's `CanDualWield()`,
@@ -5797,8 +5802,8 @@ them; unchecked it shows the rows and numbers of before.
   its Upgrade (against the same item as Pawn's %) move by the bonuses' value, and so its Cost-Benefit. A piece Pawn
   calls no upgrade becomes one when its bonus takes it to Pawn's 0.5%, an upgrade becomes none when a lost bonus takes
   it below (listed only with Upgrade unchecked, its % grey); a row Pawn calls none for its own rules (not your best
-  armor type, weapons its options hide) stays none. An empty slot stays "empty slot", its gain with the bonus,
-  and so are the points shown over worn gear worth nothing
+  armor type, weapons its options hide) stays none. An empty slot and worn gear worth nothing stay without a %
+  ("999%+"), their gain with the bonus
 * **A bundle:** pieces of one set that reach a bonus only together (your pieces of the set + 2 or more): one row with
   their names, the words they share once ("Beaststalker's Bindings + Gloves + Belt", in the Slot column's order), their
   slots ("Wrist, Hands, Waist"), the highest required level and rarity of them, the price of the listings together
