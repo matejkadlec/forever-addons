@@ -177,6 +177,26 @@ H.test("transfer: an import for a character without its own set makes one; undon
     H.eq(settings.saved.characters, nil, "no trace")
 end)
 
+H.test("transfer: what could be undone is gone with the character's set, one made later stays", function()
+    local settings, JFA, env = Login({ width = 300 })
+    local text = JFA:Export({ settings }, ALL, true):gsub('"width": 300', '"width": 70')
+    JFA:ApplyImport(JFA:PreviewImport(text, settings, HUNTER))
+    local id = settings.undo.id
+    settings:RemoveSet(HUNTER)
+    settings:CreateSet(HUNTER)
+    settings:Change(HUNTER, "width", 123)
+    env.printed = {}
+    settings:Undo(id)
+    H.eq(settings:GetSet(HUNTER).width, 123, "the player's own set")
+    H.eq(env.printed[1]:find("Failed to undo", 1, true) ~= nil, true, "and says so")
+    -- another character's set removed: the way back stays
+    JFA:ApplyImport(JFA:PreviewImport(text, settings, HUNTER))
+    settings:CreateSet(PALADIN)
+    settings:RemoveSet(PALADIN)
+    settings:Undo(settings.undo.id)
+    H.eq(settings:GetSet(HUNTER).width, 123, "undone")
+end)
+
 H.test("transfer: every AddOn in one text; an unticked one and one that is not here change nothing", function()
     local settings, JFA, _, _, other = Login({ width = 300 })
     local text = JFA:Export(JFA:ListSettings())

@@ -514,6 +514,10 @@ function Settings:RemoveSet(name)
     if self.shownKey == name then
         self.shownKey = nil
     end
+    -- what could be undone is gone with the set: it must not reach one made later for the same character
+    if self.undo and self.undo.key == name then
+        self.undo = nil
+    end
     self:OnSetChanged(wasUsed and ALL or name)
 end
 
