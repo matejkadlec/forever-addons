@@ -223,7 +223,32 @@ H.test("the plan: an overrun is known only with a material your number shares, o
         picks[1].buys, picks[2].buys = { { key = "1002", ah = 4, top = 1000 } }, { { key = "1002", ah = 3, top = 1000 } }
     end), PLAN .. ": new 1", "your number placed before the pick it shares with")
     H.eq(Over(function(_, picks) picks[2].frozen, picks[2].frozenNeed, picks[2].amountEdit = true, 3000, true end), PLAN .. ": new 1", "beside a frozen pick")
-    H.eq(Over(function(plan) plan.pickWait = "the picks need more than the budget" end), "", "the AddOn says that it waits for the next plan")
+    -- you bought for the first pick since: it is accepted (frozen without a need of its own yet), the plan is still that one
+    H.eq(Over(function(plan, picks)
+        picks[1].frozen, picks[2].amountSet = true, true
+        picks[1].buys, picks[2].buys = { { key = "1002", ah = 4, top = 1000 } }, { { key = "1002", ah = 3, top = 1000 } }
+        picks[4] = { key = "1003", kind = "flip", invest = 1000, deposit = 10, expected = 100 }
+        plan.pickPlan, plan.pickNeed, plan.pickDeposits, plan.pickExpected = 3, 8000, 70, 1000
+    end), PLAN .. ": FRV-889 1", "a pick accepted since")
+    -- a frozen pick buys a unit again that its crafts took from another: over the budget by just that, or by more
+    local function Again(plan, picks)
+        picks[1].frozen, picks[1].frozenNeed, picks[1].frozenSpent = true, 3000, { ["1002"] = 1 }
+        picks[1].buys = { { key = "1002", ah = 4, top = 1000 } }
+        plan.pickFrozenNeed = 4000
+    end
+    H.eq(Over(Again), PLAN .. ": FRV-958 1", "by a unit bought again")
+    H.eq(Over(function(plan, picks)
+        Again(plan, picks)
+        plan.pickBudget = 5000
+    end), PLAN .. ": new 1", "by more than the units bought again")
+    H.eq(Over(function(plan) plan.pickWait = "a hidden pick is back" end), PLAN .. ": new 1", "what waits is no reason for it")
+    H.eq(Over(function(plan) plan.pickEdit = 1 end), "", "changed since it was made: the next plan is inside it again")
+    -- a frozen pick that buys lost units again: its need is in no row, the deposits are judged as ever
+    H.eq((After(function(r)
+        local plan = r.savedPlans.Ann.plan
+        plan.picks[1].frozen, plan.picks[1].frozenNeed = true, 4000
+        plan.pickLinked, plan.pickNeed, plan.pickFrozenNeed, plan.pickDeposits = "1000:1002-3", 10000, 7000, 90
+    end)), PLAN .. ": new 1", "wrong deposits beside units bought again")
     -- unfrozen after some of it was bought: the totals still have what it needed then
     local text, notes = After(function(r)
         local plan = r.savedPlans.Ann.plan

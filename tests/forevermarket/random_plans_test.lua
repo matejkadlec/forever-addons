@@ -17,9 +17,11 @@ local RUNS, FIRST = tonumber(os.getenv("RANDOM_RUNS")), tonumber(os.getenv("RAND
 local STEPS = 14 -- of one session
 
 -- Sessions beyond the first ones that found something: the ticket of an open bug leaves its session out (all of FRV-888 give
--- units that a pick frozen out of scope uses to another pick, FRV-889 values a set pick on its own). Its fix sets true
+-- units that a pick frozen out of scope uses to another pick, FRV-889 values a set pick on its own, FRV-958
+-- leaves out what a frozen pick buys again). Its fix sets true
 -- here: from then on the session runs with the others
-local FOUND = { [144] = "FRV-888", [499] = "FRV-889", [573] = "FRV-888", [598] = "FRV-888", [670] = "FRV-888" }
+local FOUND = { [144] = "FRV-888", [499] = "FRV-889", [573] = "FRV-888", [598] = "FRV-888", [670] = "FRV-888",
+    [756] = "FRV-958" }
 
 -- A generator of its own: math.random differs between machines
 local state = 1
@@ -376,7 +378,13 @@ local function CheckSession(w, Bad)
         end
         if counted > n then Bad(string.format("%d %s bought, the picks count %d", n, key, counted)) end
     end
-    Check.Plan("the check of a saved plan", out, { Bad = function(_, text) Bad(text) end, Note = function() end })
+    local noted = false
+    Check.Plan("the check of a saved plan", out, { Bad = function(_, text) Bad(text) end, Note = function() noted = true end })
+    -- and one with a wrong count of picks is not, unless it says that it cannot judge the plan
+    local found = false
+    Check.Plan("", setmetatable({ pickPlan = count + 1 }, { __index = out }), { Bad = function() found = true end, Note = function() end })
+    if not (found or noted) then Bad("the check of a saved plan misses a wrong count") end
+    return found
 end
 
 -- The steps: each does one thing and returns it as text, or nil when there is nothing to do it on
@@ -534,9 +542,9 @@ H.test("random sessions: every new plan inside its budget, frozen picks as they 
                 for key in pairs(w.frozen) do
                     if not FM.FrozenPickEntry(key) then w.frozen[key] = nil end
                 end
-                CheckSession(w, StepBad)
+                if CheckSession(w, StepBad) then Count(done, "judged") end
             end
         end
     end)
-    Did(done, { "new", "auto", "several", "freeze", "unfreeze", "amount", "buy", "craft", "frozen", "hide", "show", "budget" })
+    Did(done, { "new", "auto", "several", "freeze", "unfreeze", "amount", "buy", "craft", "frozen", "hide", "show", "budget", "judged" })
 end)
