@@ -1409,6 +1409,73 @@ H.test("a held take the game confirmed is counted when a new list pushes its mai
     end
 end)
 
+H.test("a held take of a mail that gave something before counts that mail once when it is pushed out (FRV-1027)", function()
+    local before = Reading({ A, B, C, { "D", 100, items = { 7, 8 } } }, 6)
+    local held = Reading({ A, B, C, { "D", 0, items = { 7, 8 } } }, 6)
+    local now = Reading({ { "New", 100, days = -9 }, { "New", 100, days = -8 }, { "A", 100, days = 60 }, { "B", 100, days = 60 },
+        { "C", 100, days = 60 } }, 8)
+    local run, entry = OpenTake(before, 4), ns.Identity(held.mails[4])
+    run.last.entry = entry
+    ns.RecordOutcome(run, run.last, "success", false)
+    run.last = OpenTake(held, 4, 1).last
+    run.last.entry = entry
+    ns.RecordOutcome(run, run.last, "late")
+    run.last = nil
+    ns.NewList(run, held, now, { entry }, false)
+    local gone = ns.CountLate(run, ns.ListTargets(now), now, 0)
+    H.eq(#gone, 1, "the item came")
+    H.eq(gone[1].place, 6, "its place moved with the new mails above it")
+    H.same({ run.gold, run.items, run.mails }, { 100, 1, 1 }, "gold, items, mails")
+end)
+
+H.test("another try is open when a new list pushes out the mail of a take the game confirmed: it counts once (FRV-1027)", function()
+    local before = Reading({ A, B, C, { "D", 100, items = { 7 } } }, 6)
+    local now = Reading({ { "New", 100, days = -9 }, { "New", 100, days = -8 }, { "A", 100, days = 60 }, { "B", 100, days = 60 },
+        { "C", 100, days = 60 } }, 8)
+    for _, outcome in ipairs({ "noeffect", "failed", "late", "success" }) do
+        local run = OpenTake(before, 4)
+        ns.RecordOutcome(run, run.last, "late")
+        run.last = OpenTake(before, 4).last
+        ns.NewList(run, before, now, nil, false)
+        ns.RecordOutcome(run, run.last, outcome, false)
+        ns.CountLate(run, ns.ListTargets(now), now, 0)
+        ns.CountConfirmed(run, now)
+        H.same({ run.gold, run.mails }, { 100, 1 }, outcome)
+    end
+end)
+
+H.test("Collect selected: a take given up after all its tries counts when the game confirmed it (FRV-1027)", function()
+    local hat = { "Hat", 0, items = { 7 } }
+    for name, case in pairs({ late = { "late", "late", "late", "late", items = 1 }, refused_since = { "late", "failed", "failed", "failed",
+        items = 1 }, no_word = { "noeffect", "noeffect", "noeffect", "noeffect", items = 0 } }) do
+        local before = Reading({ hat, A, B })
+        local run, entry = OpenTake(before, 1, 1), ns.Identity(before.mails[1])
+        for _, outcome in ipairs({ case[1], case[2], case[3], case[4] }) do
+            run.last = OpenTake(before, 1, 1).last
+            run.last.entry = entry
+            ns.RecordOutcome(run, run.last, outcome)
+        end
+        run.last = nil
+        H.eq(run.hold, nil, name .. ": given up")
+        H.same({ run.items, run.mails }, { case.items, case.items }, name .. ": items, mails")
+        H.eq(run.silent, name == "no_word" or nil, name .. ": without a word")
+        -- a mail below it that gave something moves up when the mail given up leaves in the end
+        run.gave[#run.gave + 1] = { place = 3, group = "other" }
+        local after = Reading({ A, B })
+        ns.CountLate(run, ns.ListTargets(after), after, 1)
+        H.eq(run.items, case.items, name .. ": not counted again")
+        if case.items == 1 then
+            H.same(run.gave, { { place = 2, group = "other" } }, name .. ": the places")
+            H.eq(#ns.CountConfirmed(run, after), 1, name .. ": still told at the end (what topped up a stack)")
+        end
+        local still = Reading({ hat, A, B })
+        run.owned[1] = case.items == 1 and OpenTake(still, 1, 1).last or nil
+        ns.CountConfirmed(run, still)
+        H.eq(run.items, case.items, name .. ": nor at the end")
+        H.eq(#still.full, 3 - case.items, name .. ": not among the mails left")
+    end
+end)
+
 H.test("a mail pushed out after a take without effect is not counted, one the take emptied is (FRV-1027)", function()
     local before = Reading({ A, B, C, { "D", 100 } }, 6)
     -- the server holds one more than before (the mail was pushed out) or not (the take emptied it)

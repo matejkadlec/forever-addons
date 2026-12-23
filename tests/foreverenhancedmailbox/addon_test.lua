@@ -2847,10 +2847,11 @@ end)
 
 H.test("the last take before the bag limit shows late: waited for and counted, or named as unanswered (FRV-1027)", function()
     for _, case in ipairs({ { after = 2.5 }, { after = 3, says = true }, { after = 6 }, { after = 40, says = true }, { after = 40 } }) do
-        for _, name in ipairs({ "items", "all" }) do
+        for _, name in ipairs({ "items", "all", "selected" }) do
             local mails = {}
             for i = 1, 5 do mails[i] = Mail({ subject = "S" .. i, items = { [1] = { itemID = 100 + i } } }) end
             local ns, env, seen = Load({ settings = { autoItems = false, autoGold = false, keepFree = 5 }, free = 8, mails = mails })
+            if name == "selected" then TickRows(env, { 1, 2, 3, 4, 5 }) end
             env.lateTakes[3] = case
             local start = env.clock
             ns.Start(name)
@@ -2860,9 +2861,16 @@ H.test("the last take before the bag limit shows late: waited for and counted, o
             H.eq(#seen.takes, 3, scene .. ": no other take at the limit")
             H.eq(env.clock - start < 12, true, scene .. ": it ends within some seconds")
             local known = case.after < 10 or case.says
-            H.same(Summaries(env), { string.format("[FEM] Collected %d items from %d mails, stopped with 5 bag slots free: %d items "
-                .. "in %d mails are left, none of them fits into a stack you carry.%s", known and 3 or 2, known and 3 or 2,
-                known and 2 or 3, known and 2 or 3, known and "" or " The server had not answered for the last mail yet.") }, scene)
+            local word, tail = name == "selected" and "selected mails" or "mails", ""
+            if not known then
+                tail = (name == "selected" and " 1 item could not be taken: taking had no effect." or "")
+                    .. " The server had not answered for the last mail yet."
+            end
+            local came = known and 3 or 2
+            -- (Collect selected names the one without effect on its own)
+            local left = tail:find("no effect") and 2 or 5 - came
+            H.same(Summaries(env), { string.format("[FEM] Collected %d items from %d %s, stopped with 5 bag slots free: %d items in "
+                .. "%d %s are left, none of them fits into a stack you carry.%s", came, came, word, left, left, word, tail) }, scene)
         end
     end
 end)

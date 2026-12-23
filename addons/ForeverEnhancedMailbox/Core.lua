@@ -719,7 +719,8 @@ end
 --   open: the takes whose effect the inbox has not shown, each once; take.confirmed: the game said that it worked
 --   Collect selected goes by the selection's entries (LeftAlone): passed: entry -> { key -> outcome } this pass passes
 --   over; hold: { last, tries, why } the take whose effect is still open, the only one tried until it is answered or
---   given up; dead: entry -> { key -> outcome } given up after all its tries
+--   given up; dead: entry -> { key -> outcome } given up after all its tries; owned: the takes given up that the game
+--   had confirmed (counted then, ns.GiveUp; take.left: its mail left the inbox since); silent: one was given up without a word of the game
 --   gave: the mails that gave something and still hold more, each { place, group = its mail key } (CountTaken)
 --   asTheyAre: the last pass was reached, so attachments the game has not named are taken as they are from now on
 --   answers: what the answers were (/fem debug)
@@ -728,7 +729,7 @@ function ns.NewRun(mode)
         mode = mode,
         gold = 0, items = 0, mails = 0, startMails = 0, steps = 0, stacked = 0, lists = 1,
         pass = 0, skip = {}, why = {}, expected = {}, template = {}, open = {},
-        passed = {}, hold = nil, dead = {}, gave = {},
+        passed = {}, hold = nil, dead = {}, owned = {}, gave = {},
         answers = { taken = 0, failed = 0, noeffect = 0, late = 0, slowest = 0, passes = 0 }
     }
 end
@@ -873,10 +874,10 @@ function ns.OthersLeft(run, targets, key)
     return false
 end
 
--- The takes a run remembers outside Collect selected, each once
+-- The takes a run remembers, each once
 local function Remembered(run)
     local takes, seen = {}, {}
-    for _, list in ipairs({ run.template, run.open }) do
+    for _, list in ipairs({ run.template, run.open, run.owned }) do
         for _, take in pairs(list) do
             if not seen[take] then
                 seen[take] = true
@@ -950,18 +951,33 @@ local function CountTaken(run, last, emptied)
     end
 end
 
--- Give up the take that is held (it had all its tries, none is possible any more, or the run ends): the other targets
--- are tried without it. Returns true when there was one
+-- Let go of the take that is held: the other targets are tried without it, it is not tried again
+local function DropHold(run)
+    local hold = run.hold
+    if hold then
+        local entry = hold.last.entry
+        run.dead[entry] = run.dead[entry] or {}
+        run.dead[entry][hold.last.key] = hold.why
+        run.hold = nil
+        run.pass = 0
+    end
+end
+
+-- Give up the take that is held (it had all its tries, none is possible any more, or the run ends). One the game
+-- confirmed is counted, whatever the inbox lists. Returns true when there was one
 function ns.GiveUp(run)
     local hold = run.hold
     if not hold then
         return false
     end
-    local entry = hold.last.entry
-    run.dead[entry] = run.dead[entry] or {}
-    run.dead[entry][hold.last.key] = hold.why
-    run.hold = nil
-    run.pass = 0
+    DropHold(run)
+    if hold.last.confirmed then
+        CountTaken(run, hold.last, false)
+        run.answers.late = run.answers.late + 1
+        run.owned[#run.owned + 1] = hold.last
+    elseif hold.why == "noeffect" then
+        run.silent = true
+    end
     return true
 end
 
@@ -1012,6 +1028,8 @@ function ns.RecordOutcome(run, last, outcome, emptied)
     if outcome ~= "failed" then
         local before = CloseTake(run, last)
         last.confirmed = outcome == "late" or before ~= nil and before.confirmed or nil
+        -- (a new list pushed its mail out meanwhile: ns.CountLate counts it)
+        last.arrived = before ~= nil and before.arrived or nil
         run.open[#run.open + 1] = last
     end
     -- (what the server refused at its first try cannot leave by a take of ours)
@@ -1049,6 +1067,20 @@ function ns.CountLate(run, targets, snapshot, emptied)
         CountTaken(run, last, i <= emptied or last.arrived and last.empties)
         run.answers.late = run.answers.late + 1
     end
+    -- the mail of a take that was given up and counted left only now: those below it move up
+    local left = emptied - #gone
+    for _, take in ipairs(run.owned) do
+        if left > 0 and not take.left and not Holds(snapshot.full[take.place], take) then
+            left = left - 1
+            take.left = true
+            for k = #run.gave, 1, -1 do
+                if run.gave[k].place == take.place then
+                    table_remove(run.gave, k)
+                end
+            end
+            ShiftRun(run, take.place)
+        end
+    end
     return gone
 end
 
@@ -1077,7 +1109,7 @@ end
 
 -- The run ends: a take the game confirmed is yours although the inbox still lists it. It is counted and taken out of the
 -- last reading, so it is not named as left. One no longer listed was counted when it left (of identical mails maybe as
--- another one's take), unless no list is there to tell. Returns them
+-- another one's take), unless no list is there to tell. One given up was counted then (ns.GiveUp). Returns them all
 function ns.CountConfirmed(run, snapshot)
     local counted = {}
     local function Count(take)
@@ -1098,6 +1130,12 @@ function ns.CountConfirmed(run, snapshot)
         if run.open[i].confirmed then
             Count(table_remove(run.open, i))
         end
+    end
+    for _, take in ipairs(run.owned) do
+        if not take.left then
+            ns.DropTaken(snapshot, take)
+        end
+        counted[#counted + 1] = take
     end
     return counted
 end
@@ -1404,13 +1442,13 @@ local function BestFit(run, before, now, brought, open, worked)
 end
 
 -- The held take cannot be followed into a new list: one the game confirmed is taken (ns.CountLate counts it, or its
--- last try does, last.arrived), any other is given up
+-- last try does, last.arrived), any other is let go
 local function LetGo(run)
     local held = run.hold and run.hold.last
     if held and held.confirmed and not run.last then
         held.arrived = true
     else
-        ns.GiveUp(run)
+        DropHold(run)
     end
 end
 
@@ -1432,7 +1470,7 @@ local function Forget(run, now)
         run.expected[key] = ns.Listed(targets, template)
     end
     for _, take in ipairs(run.open) do
-        take.arrived = take.confirmed and run.expected[take.key].count == 0 or nil
+        take.arrived = take.arrived or take.confirmed and run.expected[take.key].count == 0 or nil
     end
     if last then
         last.listed, last.holding = ns.Listed(targets, last), #now.full
@@ -1501,7 +1539,8 @@ function ns.NewList(run, before, now, selection, worked)
             last.arrived = worked or nil
         end
         LetGo(run)
-        held = nil
+        -- (one that is counted moves along, so its mail is known among those that gave something)
+        held = run.hold and run.hold.last
     end
     -- (outside Collect selected too: ns.CountLate counts it)
     for _, take in ipairs(run.open) do
