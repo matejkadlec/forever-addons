@@ -132,7 +132,8 @@ ns.DEFAULTS = DEFAULTS
 local db
 -- This character's queue (ForeverCraftQueueDB.queue)
 local queue = {}
--- The crafts made since the queue was last empty (the "done" line)
+-- The crafts made since the queue was last empty (the "done" line); done: the last row was crafted, the line only waits
+-- for the end of a batch that goes on beyond it (FRV-1001)
 local run = ns.NewRun()
 -- The run of the queue (Core.lua); its auto record is the saved one after ADDON_LOADED
 local runner = ns.NewRunner()
@@ -448,19 +449,32 @@ local function IsOnOwnCooldown(row)
     return CooldownOf(row.recipeID, row.skillLine) ~= nil and ns.CastsOf(row.recipeID) ~= nil
 end
 
+-- The crafts the game still makes of the run's own batch although its row wants fewer of them, or nil (Core.lua:
+-- ns.CastsBeyond, while the batch runs). Nothing starts until they are made, so neither a fight nor a closed window
+-- ends the run before: it would lose count of them.
+local function CraftsBeyond()
+    local beyond = ns.CastsBeyond(runner, queue)
+    return beyond and (not runner.batch.started or ns.IsCrafting()) and beyond or nil
+end
+
+local function IsQueued(recipeID)
+    return ns.FindRow(queue, recipeID) ~= nil
+end
+
 -- What the run is told about the game right now (Core.lua: ns.RunnerStep); hardware: asked from a press
 local function World(hardware)
     return {
         now = GetTime(),
         hardware = hardware == true,
-        combat = InCombatLockdown() and true or false,
+        combat = InCombatLockdown() and not CraftsBeyond(),
         crafting = ns.IsCrafting(),
         casting = select(6, UnitCastingInfo("player")) == true,
         moving = IsPlayerMoving ~= nil and IsPlayerMoving() == true,
         busy = IsBusy(),
         openSkillLine = ns.OpenSkillLine(),
         step = ns.Step,
-        onCooldown = IsOnOwnCooldown
+        onCooldown = IsOnOwnCooldown,
+        queued = IsQueued
     }
 end
 
@@ -506,7 +520,7 @@ local function CraftingStatus()
         return L.RUN_OUTSIDE
     end
     local left = batch.asked - batch.made
-    if left < 1 then
+    if left < 1 or #queue == 0 then
         return string_format(L.RUN_FINISHING, batch.name)
     end
     -- rows finished in this run count before the ones still queued; until a cast shows the batch only starts
@@ -529,7 +543,8 @@ end
 
 -- The status line of a run that waits for a key press: what the press does
 local function PressStatus()
-    local how = db.wheel and L.RUN_PRESS_WHEEL or L.RUN_PRESS_KEY
+    -- a closed profession window has given the wheel back (UpdateCatcher)
+    local how = db.wheel and not closedAt and L.RUN_PRESS_WHEEL or L.RUN_PRESS_KEY
     local step = ns.Step()
     if step and step.action == "craft" then
         return string_format(L.RUN_PRESS_CRAFT, how, step.casts, step.row.name)
@@ -547,6 +562,13 @@ function ns.ProcessState()
     if runner.active then
         if runner.phase == "press" then
             return L.CONTINUE, PressStatus(), true
+        end
+        local beyond = CraftsBeyond()
+        if beyond or #queue == 0 then
+            -- with an empty queue there is nothing to stop or to go on with, and a press does nothing in a fight
+            return (runner.stopping or #queue == 0) and L.PROCESS or L.STOP,
+                beyond and string_format(L.RUN_BEYOND, beyond, runner.batch.name) or CraftingStatus(),
+                #queue > 0 and not InCombatLockdown()
         end
         if runner.stopping then
             return L.PROCESS, L.RUN_STOPPING, true
@@ -590,6 +612,30 @@ end
 -- The queue
 --------------------------------------------------------------------------------
 
+-- Say in the chat that the game goes on with crafts an edit has just taken out of the queue (recipeID: the edited row's,
+-- nil: the whole queue), and how many (FRV-1001). Returns true when it does.
+local function TellBeyond(recipeID)
+    local beyond = CraftsBeyond()
+    if not beyond or (recipeID and recipeID ~= runner.batch.recipeID) then
+        return false
+    end
+    local crafts = string_format(L.CHAT_BEYOND_CRAFTS, beyond, runner.batch.name)
+    Trace("the queue wants fewer, the game's batch goes on: " .. crafts)
+    ns.Print(L.CHAT_BEYOND, crafts)
+    return true
+end
+
+-- You emptied the queue: the run ends without a word, at once or, while the game goes on with its batch, after it
+local function QueueEmptied()
+    if TellBeyond() then
+        runner.stopping = true
+        ns.Refresh()
+        return
+    end
+    run = ns.NewRun()
+    ns.EndRun()
+end
+
 -- Queue count crafts of a recipe without a chat line (the add buttons and Api.lua); beforeID: its row goes right before
 -- that recipe's. Returns the row and its count before (nil for a new row); nil when the data or the count is not valid
 function ns.PutRecipe(info, count, beforeID)
@@ -598,10 +644,12 @@ function ns.PutRecipe(info, count, beforeID)
     if not row then
         return nil
     end
-    if wasEmpty then
+    if wasEmpty and not runner.active then
         -- a new run of the queue starts
         run = ns.NewRun()
     end
+    -- a run that still finishes its batch counts on, the new row is part of its done line
+    run.done = nil
     if beforeID then
         ns.PlaceBefore(queue, row.recipeID, beforeID)
     end
@@ -631,6 +679,9 @@ function ns.AddRecipe(info, count, beforeID)
     else
         ns.Print(L.ADDED, queued)
     end
+    if before and row.count < before then
+        TellBeyond(row.recipeID)
+    end
 end
 
 -- A click on a row: queue what it lacks and you can craft from your bags, right above it (nothing when there is none)
@@ -651,21 +702,27 @@ end
 
 -- Remove one row
 function ns.RemoveQueueRow(index)
+    local row = queue[index]
     if ns.RemoveRow(queue, index) then
         note = nil
         if #queue == 0 then
-            run = ns.NewRun()
-            ns.EndRun()
+            QueueEmptied()
             return
         end
+        TellBeyond(row.recipeID)
     end
     ns.Refresh()
 end
 
 -- Set a row's count; an invalid number keeps the old one (the panel shows it again)
 function ns.SetQueueCount(index, value)
+    local row = queue[index]
+    local before = row and row.count
     if ns.SetCount(queue, index, value) then
         note = nil
+        if row.count < before then
+            TellBeyond(row.recipeID)
+        end
     end
     ns.Refresh()
 end
@@ -684,10 +741,9 @@ function ns.ClearQueue(confirmed)
     for index = #queue, 1, -1 do
         queue[index] = nil
     end
-    run = ns.NewRun()
     note = nil
     ns.Print(L.CLEARED, removed)
-    ns.EndRun()
+    QueueEmptied()
 end
 
 -- Play the "queue done" sound (quest complete; the ready check where the client lacks it)
@@ -706,7 +762,23 @@ local function PlayAlertSound()
     end
 end
 
--- A successful cast of yours: a queued recipe's craft leaves the queue; the last one ends the run
+-- Nothing is queued and no batch goes on: say what was made when the queue was worked off (not when you emptied it)
+local function FinishRun()
+    local made = run.done and ns.RunText(run)
+    run = ns.NewRun()
+    if not made then
+        return
+    end
+    ns.Print(L.DONE, made)
+    if db.doneSound then
+        PlayDoneSound()
+    end
+    Trace("queue done: " .. made)
+    note = string_format(L.STATUS_DONE, made)
+end
+
+-- A successful cast of yours: a queued recipe's craft leaves the queue; the last one ends the run, or the last one of a
+-- batch that goes on beyond the queue
 local function OnSpellSucceeded(spellID)
     if IsSecret(spellID) or type(spellID) ~= "number" then
         return
@@ -716,22 +788,25 @@ local function OnSpellSucceeded(spellID)
         table_remove(recentCasts, 1)
     end
     -- the run's own batch counts its casts (a batch that makes fewer than asked for ended early)
-    ns.RunnerCast(runner, "success", spellID, GetTime())
-    local row, _, done = ns.OnCrafted(queue, run, spellID)
-    if not row then
+    local ofBatch = ns.RunnerCast(runner, "success", spellID, GetTime())
+    local row, _, done = ns.OnCrafted(queue, run, spellID, ofBatch)
+    if not row and not ofBatch then
         return
     end
-    ns.SpaceCrafted()
+    if row then
+        ns.SpaceCrafted()
+    end
     if done then
-        local made = ns.RunText(run)
-        ns.Print(L.DONE, made)
-        if db.doneSound then
-            PlayDoneSound()
+        run.done = true
+    end
+    if #queue == 0 then
+        if ns.CastsBeyond(runner, queue) then
+            -- the game goes on with the batch: the run ends after it
+            runner.stopping = true
+        else
+            FinishRun()
+            ns.EndRun()
         end
-        run = ns.NewRun()
-        Trace("queue done: " .. made)
-        ns.EndRun()
-        note = string_format(L.STATUS_DONE, made)
     end
     ns.RequestRefresh()
 end
@@ -827,7 +902,11 @@ local function OnHalt(action)
     local reason = action.reason
     Trace("run ended: " .. reason .. (action.text and (" (" .. action.text .. ")") or "")
         .. (reason == "early" and (", casts left " .. CastsLeft()) or ""))
-    if reason == "empty" or reason == "off" then
+    if reason == "off" then
+        return
+    end
+    if #queue == 0 then
+        FinishRun()
         return
     end
     if reason == "stopped" then
@@ -872,11 +951,11 @@ local function TellAuto()
     end
 end
 
--- Show the mouse wheel catcher only while a run waits for a key press and the option is on. A plain frame above
--- everything that takes the wheel and nothing else (clicks and hover pass through), as ForeverMarket's sniper
--- uses: a wheel step on it is a key press for the game.
+-- Show the mouse wheel catcher only while a run waits for a key press, its profession window was not closed under it
+-- (FRV-1000) and the option is on. A plain frame above everything that takes the wheel and nothing else (clicks and
+-- hover pass through), as ForeverMarket's sniper uses: a wheel step on it is a key press for the game.
 local function UpdateCatcher()
-    local want = runner.active and runner.phase == "press" and db.wheel and not InCombatLockdown()
+    local want = runner.active and runner.phase == "press" and not closedAt and db.wheel and not InCombatLockdown()
     if want and not catcher then
         catcher = CreateFrame("Frame", "ForeverCraftQueueWheelCatcher", UIParent)
         catcher:SetAllPoints(UIParent)
@@ -958,8 +1037,8 @@ function ns.Tick()
     local phase = runner.phase
     -- you closed the window under a batch or a waiting run: nothing starts while it is closed (it is not opened
     -- again under you), and a window that stays closed ends the run. While the run itself opens another profession,
-    -- a closing is its own.
-    if closedAt and phase ~= "open" then
+    -- a closing is its own; while the game goes on with crafts the queue no longer wants, the run counts them first.
+    if closedAt and phase ~= "open" and not CraftsBeyond() then
         if GetTime() - closedAt >= CLOSE_GRACE then
             closedAt = nil
             Perform(ns.RunnerHalt(runner, "closed"), false)
@@ -989,6 +1068,10 @@ end
 -- going run to stop after its batch
 function ns.Process(source)
     if not db then
+        return
+    end
+    if source == "wheel" and closedAt then
+        -- the window was closed under the waiting run: a wheel step does not open it again (FRV-1000)
         return
     end
     if not db.enabled then
@@ -1178,6 +1261,7 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
     elseif event == "TRADE_SKILL_SHOW" then
         tradeSkillOpen = true
         closedAt = nil
+        UpdateCatcher()
         ns.WindowRecipesSoon()
         if runner.active then
             Trace("TRADE_SKILL_SHOW")
@@ -1187,6 +1271,8 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
         tradeSkillOpen = false
         -- a going run ends when the window stays closed (ns.Tick)
         closedAt = GetTime()
+        -- and gives the mouse wheel back at once
+        UpdateCatcher()
         if runner.active then
             Trace("TRADE_SKILL_CLOSE")
         end
@@ -1232,9 +1318,11 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
     elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         OnBlocked(event, ...)
     elseif event == "PLAYER_REGEN_DISABLED" then
-        -- a fight ends a run at once; the combat lockdown itself begins only after this event, so the button's
-        -- "In combat" comes with the delayed redraw
-        Perform(ns.RunnerHalt(runner, "combat"), false)
+        -- a fight ends a run at once (after the crafts the game still makes beyond the queue); the combat lockdown
+        -- itself begins only after this event, so the button's "In combat" comes with the delayed redraw
+        if not CraftsBeyond() then
+            Perform(ns.RunnerHalt(runner, "combat"), false)
+        end
         ns.RequestRefresh()
     else
         if event == "UNIT_SPELLCAST_STOP" then

@@ -3,7 +3,8 @@ local H = require("harness")
 -- ForeverCraftQueue loaded whole on stubs: Add All to Queue and Add to Queue on a faked profession window, Process
 -- queue as one press that crafts row after row and across two professions (FRV-220), Stop, a batch that ends early,
 -- a craft started outside the queue, a game that wants a key press for a craft or for opening a profession (the wait
--- for a press, the mouse wheel, what is remembered), blocked calls, crafts leaving the queue on
+-- for a press, the mouse wheel, what is remembered), the window closed under a waiting run (FRV-1000), an edit that wants
+-- fewer crafts than the running batch makes (FRV-1001), blocked calls, crafts leaving the queue on
 -- UNIT_SPELLCAST_SUCCEEDED, short materials, each row's materials in the panel (FRV-789) and what a click on a row keeps
 -- of its promise (FRV-998), recipes no longer known (FRV-999), combat, requirements, cooldowns and recipes that have one
 -- (FRV-1002), Clear queue with its confirmation, the saved queue at load and the slash commands. The client's answers are
@@ -1326,6 +1327,209 @@ H.test("a secret or unknown spell ID changes nothing", function()
     H.eq(Rows(ns), "Dusky Boots x2", "queue")
 end)
 
+-- A run of two rows that has made the first and waits for a press for the second, its profession window open
+local function WaitingRun()
+    local ns, env, seen = Load({ settings = { auto = { craft = false, open = false } } })
+    LoadProfessionWindow(env)
+    env.needsPress, env.openNeedsPress = true, true
+    env.bags = PLENTY
+    Queue(ns, env, BOOTS, 1)
+    Queue(ns, env, CLOAK, 1)
+    Press(ns, env)
+    Make(env)
+    Wait(env, 0.6)
+    H.eq(select(1, ns.ProcessState()), "Continue", "the run waits")
+    H.eq(env.ForeverCraftQueueWheelCatcher:IsShown(), true, "and takes the wheel")
+    env.printed = {}
+    return ns, env, seen
+end
+
+H.test("the window closed under a waiting run gives the wheel back; no wheel step opens it again (FRV-1000)", function()
+    local ns, env, seen = WaitingRun()
+    local catcher = env.ForeverCraftQueueWheelCatcher
+    CloseWindow(env)
+    H.eq(catcher:IsShown(), false, "at once")
+    H.eq(select(2, ns.ProcessState()):find("mouse wheel", 1, true), nil, "the status line names no wheel")
+    Wait(env, 1)
+    H.eq(catcher:IsShown(), false, "1 s later")
+    -- a step that still reaches it does nothing
+    env.pressing = true
+    catcher.scripts.OnMouseWheel(catcher, 1)
+    env.pressing = false
+    H.eq(#seen.openAsked, 0, "not opened again")
+    H.eq(#seen.asked, 1, "nothing crafted")
+    H.eq(#Printed(env, "Craft queue stopped"), 0, "the run still has its 3 s")
+    Wait(env, 2.2)
+    H.eq(#Printed(env, "Craft queue stopped: |cFFFF8000the profession window was closed"), 1, "then it ends")
+    H.eq(catcher:IsShown(), false, "the wheel stays yours")
+end)
+
+H.test("a profession switched by hand under a waiting run (closed, back 0.7 s later): the wheel is back too (FRV-1000)", function()
+    local ns, env, seen = WaitingRun()
+    CloseWindow(env)
+    Wait(env, 0.7)
+    OpenWindow(env, LEATHERWORKING)
+    H.eq(env.ForeverCraftQueueWheelCatcher:IsShown(), true, "the catcher")
+    Wait(env, 4)
+    H.eq(select(1, ns.ProcessState()), "Continue", "still waiting")
+    env.pressing = true
+    env.ForeverCraftQueueWheelCatcher.scripts.OnMouseWheel(env.ForeverCraftQueueWheelCatcher, 1)
+    env.pressing = false
+    H.same(seen.crafted[2], { CLOAK, 1 }, "a step crafts")
+end)
+
+H.test("the button and the key open a window closed under a waiting run, as before (FRV-1000)", function()
+    for _, source in ipairs({ "button", "key" }) do
+        local ns, env, seen = WaitingRun()
+        CloseWindow(env)
+        Wait(env, 1)
+        env.pressing = true
+        ns.Process(source)
+        env.pressing = false
+        H.same(seen.opened, { LEATHERWORKING }, source .. ": opened")
+        H.same(seen.crafted[2], { CLOAK, 1 }, source .. ": crafted")
+    end
+end)
+
+-- A run whose batch of 10 boots has made its first (rows: more recipes queued below)
+local function RunningBatch(rows)
+    local ns, env, seen = Load({ settings = { confirmClear = false } })
+    LoadProfessionWindow(env)
+    env.bags = PLENTY
+    Queue(ns, env, BOOTS, 10)
+    for _, recipeID in ipairs(rows or {}) do Queue(ns, env, recipeID, 1) end
+    Press(ns, env)
+    Make(env, 1)
+    env.printed = {}
+    return ns, env, seen
+end
+local GOES_ON = "The game finishes its batch: %d more Dusky Boots (Escape or a step stops it)."
+local CHAT_GOES_ON = "The game finishes its batch (Escape or a step stops it): |cFFFF8000%d more Dusky Boots"
+
+H.test("a count lowered under the running batch: the player is told, the done line comes at its end (FRV-1001)", function()
+    local ns, env, seen = RunningBatch()
+    ns.SetQueueCount(1, 2)
+    H.eq(#Printed(env, CHAT_GOES_ON:format(9)), 1, "chat")
+    local label, status, enabled = ns.ProcessState()
+    H.same({ label, status, enabled }, { "Stop", GOES_ON:format(9), true }, "status")
+    Make(env, 2)
+    H.eq(#ns.Queue(), 0, "the row is done for the queue")
+    label, status, enabled = ns.ProcessState()
+    H.same({ label, status, enabled }, { "Process queue", GOES_ON:format(7), false }, "the batch is not")
+    Wait(env, 1)
+    H.eq(#Printed(env, "Craft queue done"), 0, "not done while the game crafts")
+    Make(env)
+    H.eq(#Printed(env, "Craft queue done: |cFFFF80001 recipe, 10 crafts"), 1, "every craft counts")
+    H.same(seen.sounds, { 878 }, "the done sound, once")
+    H.eq(select(2, ns.ProcessState()), "Queue done: 1 recipe, 10 crafts", "status at the end")
+    H.eq(env.ForeverCraftQueueEventFrame.scripts.OnUpdate, nil, "the run is over")
+end)
+
+H.test("the rest of a batch the queue no longer wants, stopped by the player, is no early end (FRV-1001)", function()
+    local ns, env = RunningBatch()
+    ns.SetQueueCount(1, 2)
+    Make(env, 3)
+    Interrupt(env, "Interrupted")
+    Wait(env, 0.6)
+    H.eq(#Printed(env, "Craft queue done: |cFFFF80001 recipe, 4 crafts"), 1, "done with what was made")
+    H.eq(#Printed(env, "Craft queue stopped"), 0, "nothing ended early")
+    -- while the row still wants some it is one, as before
+    ns, env = RunningBatch()
+    ns.SetQueueCount(1, 5)
+    Make(env, 1)
+    Interrupt(env, "Interrupted")
+    Wait(env, 0.6)
+    H.eq(#Printed(env, "the batch of Dusky Boots ended early, 2 of 10 made (Interrupted)"), 1, "4 are missing")
+    H.eq(Rows(ns), "Dusky Boots x4", "and stay queued")
+end)
+
+H.test("a row removed under its running batch: told, its crafts count, the next row follows (FRV-1001)", function()
+    local ns, env, seen = RunningBatch({ CLOAK })
+    ns.RemoveQueueRow(1)
+    H.eq(#Printed(env, CHAT_GOES_ON:format(9)), 1, "chat")
+    H.eq(select(2, ns.ProcessState()), GOES_ON:format(9), "status")
+    Make(env)
+    Wait(env, 0.6)
+    H.same(seen.crafted[2], { CLOAK, 1 }, "the next row")
+    Make(env)
+    H.eq(#Printed(env, "Craft queue done: |cFFFF80002 recipes, 11 crafts"), 1, "all 10 boots and the cloak")
+end)
+
+H.test("the queue emptied under its running batch: told, and the run ends after it without a done line (FRV-1001)", function()
+    for _, empty in ipairs({ function(ns) ns.ClearQueue(false) end, function(ns) ns.RemoveQueueRow(1) end }) do
+        local ns, env, seen = RunningBatch()
+        empty(ns)
+        H.eq(#Printed(env, CHAT_GOES_ON:format(9)), 1, "chat")
+        local label, status, enabled = ns.ProcessState()
+        H.same({ label, status, enabled }, { "Process queue", GOES_ON:format(9), false }, "status")
+        Make(env)
+        Wait(env, 1)
+        H.eq(#Printed(env, "Craft queue done"), 0, "you emptied it")
+        H.eq(#Printed(env, "Craft queue stopped"), 0, "nothing stopped")
+        H.eq(#seen.asked, 1, "nothing more starts")
+        H.eq(env.ForeverCraftQueueEventFrame.scripts.OnUpdate, nil, "the run is over")
+        H.eq(select(2, ns.ProcessState()), "Add recipes from your profession window.", "status at the end")
+        -- a new queue counts from nothing
+        Queue(ns, env, CLOAK, 1)
+        Press(ns, env)
+        Make(env)
+        H.eq(#Printed(env, "Craft queue done: |cFFFF80001 recipe, 1 craft|r"), 1, "the next queue's done line")
+    end
+end)
+
+H.test("a recipe queued while an emptied queue's batch goes on waits for a press and counts with it (FRV-1001)", function()
+    local ns, env, seen = RunningBatch()
+    ns.ClearQueue(false)
+    Queue(ns, env, CLOAK, 1)
+    H.eq(select(2, ns.ProcessState()), GOES_ON:format(9), "the batch still goes on")
+    Make(env)
+    Wait(env, 0.6)
+    H.eq(#seen.asked, 1, "the run ends after the batch")
+    H.eq(Rows(ns), "Hillman's Cloak x1", "the new row stays")
+    Press(ns, env)
+    Make(env)
+    H.eq(#Printed(env, "Craft queue done: |cFFFF80002 recipes, 11 crafts"), 1, "every craft of the batch counts")
+end)
+
+H.test("a fight or a closed window does not lose count of a batch beyond the queue (FRV-1001)", function()
+    local ns, env = RunningBatch({ CLOAK })
+    ns.RemoveQueueRow(1)
+    CloseWindow(env)
+    env.FireEvent("PLAYER_REGEN_DISABLED")
+    env.combat = true
+    Wait(env, 4)
+    H.eq(#Printed(env, "Craft queue stopped"), 0, "the batch goes on first")
+    H.eq(select(3, ns.ProcessState()), false, "the button is off in a fight")
+    Make(env)
+    env.combat = false
+    Wait(env, 1)
+    H.eq(#Printed(env, "Craft queue stopped: |cFFFF8000the profession window was closed"), 1, "then the run ends")
+    Press(ns, env)
+    Make(env)
+    H.eq(#Printed(env, "Craft queue done: |cFFFF80002 recipes, 11 crafts"), 1, "nothing was lost")
+end)
+
+H.test("the add buttons lower a count under the running batch too; other edits say nothing (FRV-1001)", function()
+    local ns, env = RunningBatch({ CLOAK })
+    env.selected, env.craftable = BOOTS, 3
+    env.ForeverCraftQueueAddAllButton.scripts.OnClick()
+    H.eq(#Printed(env, CHAT_GOES_ON:format(9)), 1, "Add All to Queue")
+    env.printed = {}
+    -- back to what the batch makes and more: as before
+    ns.SetQueueCount(1, 9)
+    H.eq(select(2, ns.ProcessState()), "Crafting 9 Dusky Boots (row 1 of 2), next: 1 Hillman's Cloak", "the same count")
+    ns.SetQueueCount(1, 12)
+    ns.SetQueueCount(1, 11)
+    ns.SetQueueCount(2, 5)
+    ns.SetQueueCount(2, 4)
+    ns.RemoveQueueRow(2)
+    H.eq(#Printed(env, "The game finishes"), 0, "a raised count, a count the batch does not reach, another row")
+    Make(env)
+    Wait(env, 0.6)
+    H.eq(#Printed(env, "Craft queue done"), 0, "the row wants 2 more")
+    H.eq(Rows(ns), "Dusky Boots x2", "the next batch makes them")
+end)
+
 H.test("emptying the queue or turning the AddOn off ends a run without a word", function()
     local ns, env, seen = Load({ settings = { confirmClear = false } })
     LoadProfessionWindow(env)
@@ -1334,10 +1538,10 @@ H.test("emptying the queue or turning the AddOn off ends a run without a word", 
     env.bags = PLENTY
     env.printed = {}
     Press(ns, env)
+    Make(env)
     ns.ClearQueue(false)
     H.eq(env.ForeverCraftQueueEventFrame.scripts.OnUpdate, nil, "the run is over")
     H.eq(#Printed(env, "Craft queue stopped"), 0, "no word")
-    Make(env)
     Wait(env, 1)
     H.eq(#seen.asked, 1, "nothing more starts")
     Queue(ns, env, BOOTS, 2)
