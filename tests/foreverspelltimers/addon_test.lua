@@ -1972,6 +1972,19 @@ H.test("With an enemy targeted: a living one that can be attacked, until it is d
     enemy.isDead = true
     env.FireEvent("UNIT_HEALTH", "target")
     H.eq(Now(env), nil, "it died")
+    enemy.isDead = nil
+    env.FireEvent("UNIT_HEALTH", "target")
+    H.eq(Now(env), OUT_OF_FIGHT, "it was revived")
+    local rival = { isFriend = true }
+    H.eq(Target(rival), nil, "somebody friendly")
+    for _, unit in ipairs({ "player", "target" }) do
+        rival.isFriend = nil
+        env.FireEvent("UNIT_FACTION", unit)
+        H.eq(Now(env), OUT_OF_FIGHT, "turned hostile while targeted, told of the " .. unit)
+        rival.isFriend = true
+        env.FireEvent("UNIT_FACTION", unit)
+        H.eq(Now(env), nil, "and friendly again")
+    end
     H.eq(Target({ isDead = SECRET }), nil, "a hidden answer is no enemy")
     env.UnitCanAttack = function() return SECRET end
     H.eq(Target({}), nil, "nor is this one")
@@ -2242,6 +2255,13 @@ H.test("the Seal's line: in a fight with a living enemy after 1.5 s, not beside 
     env.FireEvent("PLAYER_TARGET_CHANGED")
     env.clock = env.clock + 2
     H.same(Lines(env), { NO_SEAL }, "the next one")
+    Fight(env, false)
+    env.target = { isFriend = true }
+    env.FireEvent("PLAYER_TARGET_CHANGED")
+    env.target.isFriend = nil
+    Fight(env, true)
+    env.clock = env.clock + 1.6
+    H.same(Lines(env), { NO_SEAL }, "somebody friendly who attacks: the fight's start asks about the target again")
     CastSeal(env, COMMAND)
     H.same(LinesNow(env), {}, "cast")
     env.clock = env.clock + 30

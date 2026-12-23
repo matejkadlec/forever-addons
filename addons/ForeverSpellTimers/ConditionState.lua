@@ -33,7 +33,7 @@ local combatEndedAt = nil -- GetTime() of the last fight's end, nil before the f
 local instanceType = nil
 local isDead, isOnTaxi = false, false
 local isMounted, isResting = false, false
-local hasEnemy = false
+local isAttackable, hasEnemy = false, false -- the target: one the player can attack, and one of them that lives
 local groupJoinedAt = nil -- GetTime() of joining the group, or of the first look at it; nil without a group
 local endCheck = 0 -- number of the newest end timer, older ones do nothing
 
@@ -56,17 +56,18 @@ local function ReadPlayer()
 end
 
 -- Read whether the target is a living enemy; returns whether the answer is another one. The target's UNIT_HEALTH says
--- only when to ask again whether it lives, so it is listened to while there is such an enemy
+-- only when to ask again whether it lives (it dies, it is revived), so it is listened to while the target can be attacked
 local function ReadTarget()
-    local hadEnemy = hasEnemy
+    local wasAttackable, hadEnemy = isAttackable, hasEnemy
+    isAttackable = IsTrue(UnitExists("target")) and IsTrue(UnitCanAttack("player", "target"))
     hasEnemy = false
-    if IsTrue(UnitExists("target")) and IsTrue(UnitCanAttack("player", "target")) then
+    if isAttackable then
         local isTargetDead = UnitIsDead("target")
         hasEnemy = not IsSecret(isTargetDead) and not isTargetDead
     end
-    if hasEnemy and not hadEnemy then
+    if isAttackable and not wasAttackable then
         frame:RegisterUnitEvent("UNIT_HEALTH", "target")
-    elseif hadEnemy and not hasEnemy then
+    elseif wasAttackable and not isAttackable then
         frame:UnregisterEvent("UNIT_HEALTH")
     end
     return hasEnemy ~= hadEnemy
@@ -160,10 +161,12 @@ function ns.WatchConditions(consumer, isOn)
         for _, event in pairs(EVENTS) do
             frame:RegisterEvent(event)
         end
+        -- a target that turns hostile or friendly while it is the target: a duel, an NPC (as Blizzard's TargetFrame.lua)
+        frame:RegisterUnitEvent("UNIT_FACTION", "player", "target")
         ReadAll()
     elseif next(consumers) == nil then
         frame:UnregisterAllEvents()
-        inCombat, hasEnemy, groupJoinedAt = false, false, nil
+        inCombat, isAttackable, hasEnemy, groupJoinedAt = false, false, false, nil
     end
     ScheduleEnds()
 end
@@ -179,7 +182,7 @@ local function OnGroupEvent(event, groupKind)
 end
 
 frame:SetScript("OnEvent", function(_, event, ...)
-    if event == "UNIT_HEALTH" or event == "PLAYER_TARGET_CHANGED" then
+    if event == "UNIT_HEALTH" or event == "UNIT_FACTION" or event == "PLAYER_TARGET_CHANGED" then
         -- often in a fight, and mostly it changes nothing; no condition is timed by the target
         if ReadTarget() then
             TellConsumers()
@@ -189,6 +192,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_REGEN_DISABLED" then
         inCombat, combatEndedAt = true, nil
         ReadPlayer()
+        ReadTarget()
     elseif event == "PLAYER_REGEN_ENABLED" then
         combatEndedAt = inCombat and GetTime() or combatEndedAt
         inCombat = false

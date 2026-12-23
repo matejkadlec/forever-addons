@@ -114,7 +114,7 @@ From the API documentation of the `forever` branch (1.60.1, commit `d3c9f5a`; fi
 
 - In a group, with an enemy targeted, mounted, resting (FRV-876, FRV-877, ForeverSpellTimers 2.14.0; checked against the source of 1.60.1.71619, 2b3f093, **not yet verified in game**): each answer is checked with `issecretvalue` and a hidden one counts as no
   - `IsInGroup(LE_PARTY_CATEGORY_HOME)` is the player's own party or raid (not in the generated documentation; Blizzard's group finder calls it so), a battleground's team should be `LE_PARTY_CATEGORY_INSTANCE`. `GROUP_JOINED(category, partyGUID)` and `GROUP_LEFT(category, partyGUID)` (`PartyInfoDocumentation.lua`) start and end the time in it. Whether `GROUP_JOINED` also comes for the one who invites is not known, so `GROUP_ROSTER_UPDATE` asks again whether there is a group
-  - `UnitExists`, `UnitCanAttack(unit, target)` and `UnitIsDead(unit)` (`UnitDocumentation.lua`) have no secret flag. `PLAYER_TARGET_CHANGED` and the target's `UNIT_HEALTH` say when to ask; no health is read
+  - `UnitExists`, `UnitCanAttack(unit, target)` and `UnitIsDead(unit)` (`UnitDocumentation.lua`) have no secret flag. `PLAYER_TARGET_CHANGED`, the target's `UNIT_HEALTH` (it died, it was revived), `UNIT_FACTION(unit)` of the player or the target (a duel, an NPC that turns hostile while targeted; Blizzard's `TargetFrame.lua` asks again on both) and the start of a fight say when to ask; no health is read
   - `IsMounted()` with `PLAYER_MOUNT_DISPLAY_CHANGED`, `IsResting()` with `PLAYER_UPDATE_RESTING` (Blizzard's `ActionButton.lua` and `PlayerFrame.lua` use the pairs). Assumed: the answers can change a moment after the event, so they are read once more 0.5 s later
 
 ## Swing timer
