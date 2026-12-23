@@ -1,5 +1,15 @@
 # Changelog: Forever Craft Queue
 
+## 1.8.0
+
+- New: the settings can differ per character. "Settings for" at the top of the page picks all characters or one of them, and Defaults asks before it changes anything. Every setting has a tooltip that says what it does
+- New: the sound is two switches: "Sound when the queue is done" and "Sound when the queue stops or waits for you". The second one plays a short ping now, no longer the ready check. If you had the sound off, both are off
+- New: "Chat line for each step of a run". Off, a run says only that the queue is done, or that it stopped and why
+- New: "Flash the taskbar icon when the queue is done or waits for you", for long batches while you are in another window (off by default)
+- New: "Open the queue panel" on the settings page shows the panel above the settings window
+- Changed: what the game allowed without a key press, with "Try again", left the settings page. `/fcq debug` shows it, and `/fcq debug retry` tries again
+- Changed: the record of your last runs, kept for finding bugs, is saved only after `/fcq debug trace`. The one saved so far is removed
+
 ## 1.7.9
 
 - Fixed: when you close the profession window while the queue waits for "Continue", the mouse wheel is yours again at once. A wheel step no longer opens the window again

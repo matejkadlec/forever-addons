@@ -10,8 +10,8 @@ local H = require("harness")
 -- (FRV-1002), Clear queue with its confirmation, the saved queue at load and the slash commands. The client's answers are
 -- faked here; whether the live client gives them like this is the in-game test's job.
 
-local FILES = { "Locale.lua", "Core.lua", "Space.lua", "ForeverCraftQueue.lua", "Bags.lua", "Api.lua",
-    "ProfessionButton.lua", "Panel.lua", "SettingsPanel.lua" }
+local FILES = { "JimsForeverSettings.lua", "Locale.lua", "SettingsList.lua", "Core.lua", "Space.lua",
+    "ForeverCraftQueue.lua", "Bags.lua", "Api.lua", "ProfessionButton.lua", "Panel.lua", "SettingsPanel.lua" }
 
 local LEATHERWORKING, COOKING, ALCHEMY = 165, 185, 171
 local BOOTS, CLOAK, MEAT = 9207, 3760, 6680
@@ -46,7 +46,25 @@ local ITEM_NAMES = { [LIGHT_LEATHER] = "Light Leather", [THREAD] = "Coarse Threa
 -- Load the AddOn with the faked client; returns ns, env and what the fakes recorded
 local function Load(options)
     options = options or {}
-    local ns, env = H.LoadAddon("addons/ForeverCraftQueue", FILES)
+    local ns, env = H.LoadAddon("addons/ForeverCraftQueue", FILES, options.page and function(env)
+        -- the game's settings window, for the AddOn's page
+        local category = { GetID = function() return 1 end }
+        env.Settings = {
+            RegisterCanvasLayoutCategory = function() return category end,
+            RegisterCanvasLayoutSubcategory = function() return category end,
+            RegisterAddOnCategory = function() end
+        }
+        local create = env.CreateFrame
+        env.CreateFrame = function(...)
+            local frame = create(...)
+            frame.Text = create()
+            function frame:SetChecked(on) self.checked = on end
+            function frame:GetChecked() return self.checked end
+            frame.hooks = {}
+            function frame:HookScript(name, fn) self.hooks[name] = fn end
+            return frame
+        end
+    end or nil)
     -- asked / openAsked: every call of the AddOn with "press" or "auto"; crafted / opened: what the game took
     local seen = { opened = {}, crafted = {}, sounds = {}, asked = {}, openAsked = {} }
     env.clock = 1795400000
@@ -142,7 +160,7 @@ local function Load(options)
     env.IsPlayerMoving = function() return env.moving == true end
     env.combat = false
     env.InCombatLockdown = function() return env.combat end
-    env.SOUNDKIT = { IG_QUEST_LIST_COMPLETE = 878, READY_CHECK = 8960 }
+    env.SOUNDKIT = { IG_QUEST_LIST_COMPLETE = 878, READY_CHECK = 8960, MAP_PING = 3175 }
     env.PlaySound = function(kit) seen.sounds[#seen.sounds + 1] = kit end
     env.C_AddOns.IsAddOnLoaded = function() return false end
     env.GameTooltip = env.CreateFrame()
@@ -158,6 +176,13 @@ local function Load(options)
     if options.settings then
         env.ForeverCraftQueueSettings = options.settings
     end
+    -- the playing character: { first name, surname }
+    if options.name then
+        env.UnitNameUnmodified = function() return options.name[1], options.name[2] end
+        env.RegionalUniqueNamesEnabled = function() return true end
+        env.UnitClass = function() return "Hunter", "HUNTER", 3 end
+    end
+    env.FlashClientIcon = function() seen.flashes = (seen.flashes or 0) + 1 end
     -- the client build (GetBuildInfo's version and build), when the test needs one
     if options.build then
         env.GetBuildInfo = function() return options.build[1], options.build[2] end
@@ -255,6 +280,12 @@ local function Wait(env, seconds)
         frame.scripts.OnUpdate(frame, 1)
     end
     env.FlushTimers()
+end
+
+-- What the game allowed without a key press, as saved: craft, open, the blocked call
+local function AutoState(env)
+    local auto = env.ForeverCraftQueueSettings.auto
+    return auto.craft, auto.open, auto.blocked
 end
 
 -- The queue's rows as "name xcount"
@@ -505,7 +536,7 @@ H.test("a panel that is open docks when the profession window opens", function()
     H.eq(env.ForeverCraftQueueFrame.docked, true, "docked")
 end)
 
-H.test("Open queue window automatically: the profession window and Add All to Queue open the panel", function()
+H.test("the option autoOpen: the profession window and Add All to Queue open the panel", function()
     local ns, env = Load({ settings = { autoOpen = true } })
     LoadProfessionWindow(env)
     env.ProfessionsFrame:Show()
@@ -687,7 +718,7 @@ H.test("a batch that ends early (an interrupt) stops the run with the game's wor
         .. "Process queue goes on from here.", "status")
     H.eq(#Printed(env, "Craft queue stopped: |cFFFF8000the batch of Dusky Boots ended early, 2 of 5 made (Interrupted)"),
         1, "chat")
-    H.same(seen.sounds, { 8960 }, "a sound calls you")
+    H.same(seen.sounds, { 3175 }, "a sound calls you")
     H.eq(Rows(ns), "Dusky Boots x3, Hillman's Cloak x1", "rest")
     Wait(env, 10)
     H.eq(#seen.crafted, 1, "nothing starts by itself")
@@ -766,7 +797,7 @@ H.test("the game wants a key press for every craft: the run waits with Continue,
     H.eq(status, "The game wants a key press here: press Continue, your Process queue key or scroll the mouse wheel "
         .. "to craft 1 Hillman's Cloak.", "status")
     H.eq(#Printed(env, "The craft queue waits for a key press: |cFFFF8000Continue crafts 1 Hillman's Cloak"), 1, "chat")
-    H.same(seen.sounds, { 8960 }, "a sound calls you")
+    H.same(seen.sounds, { 3175 }, "a sound calls you")
     local catcher = env.ForeverCraftQueueWheelCatcher
     H.eq(catcher:IsShown(), true, "the mouse wheel is taken")
     -- one wheel step is the key press
@@ -874,11 +905,11 @@ H.test("a craft the game blocks without a press is learned at once and its messa
     H.eq(auto.blocked, "ADDON_ACTION_BLOCKED: C_TradeSkillUI.CraftRecipe()", "unchanged")
 end)
 
-H.test("what the game allowed is kept over a reload, shown, and forgotten by Try again", function()
+H.test("what the game allowed is kept over a reload, and forgotten by /fcq debug retry", function()
     local ns, env, seen = Load({ settings = { auto = { craft = false, open = true, craftStrikes = 2 } } })
     LoadProfessionWindow(env)
     env.bags = PLENTY
-    H.same({ ns.AutoState() }, { false, true }, "kept")
+    H.same({ AutoState(env) }, { false, true }, "kept")
     Queue(ns, env, BOOTS, 1)
     Queue(ns, env, CLOAK, 1)
     Press(ns, env)
@@ -887,9 +918,9 @@ H.test("what the game allowed is kept over a reload, shown, and forgotten by Try
     H.eq(#seen.asked, 1, "no try without a press")
     -- the chat line of what the game allows comes with the run (Load clears what was said at load)
     H.eq(#Printed(env, "only on a key press or click"), 0, "what was kept is not said again")
-    ns.ResetAuto()
+    env.SlashCmdList.FCQ("debug retry")
     H.eq(#Printed(env, "Forgot what the game allowed without a key press"), 1, "chat")
-    H.same({ ns.AutoState() }, {}, "forgotten")
+    H.same({ AutoState(env) }, {}, "forgotten")
     H.eq(env.ForeverCraftQueueSettings.auto.craftStrikes, 0, "counts too")
     -- the waiting run goes on with a press; the next row is tried without one again
     Press(ns, env)
@@ -909,7 +940,7 @@ H.test("a client update keeps a craft the game blocked: no new try, so no new bl
     LoadProfessionWindow(env)
     env.blockCraft = true
     env.bags = PLENTY
-    local craft, open, blocked = ns.AutoState()
+    local craft, open, blocked = AutoState(env)
     H.eq(craft, false, "the blocked craft stays")
     H.eq(open, nil, "what worked is tried again on the new build")
     H.eq(blocked, "ADDON_ACTION_BLOCKED: UNKNOWN()", "with the game's message")
@@ -926,7 +957,7 @@ H.test("a client update keeps a craft the game blocked: no new try, so no new bl
 end)
 
 H.test("the trace names what pressed (button, key, mouse wheel) and the casts left when a batch stops (FRV-238)", function()
-    local ns, env = Load({ settings = { auto = { craft = false, craftStrikes = 2 } } })
+    local ns, env = Load({ settings = { debugTrace = true, auto = { craft = false, craftStrikes = 2 } } })
     LoadProfessionWindow(env)
     env.bags = PLENTY
     Queue(ns, env, BOOTS, 3)
@@ -988,7 +1019,7 @@ H.test("short materials: a row is crafted as far as the bags allow, a row withou
         .. "Process queue goes on from here.", "status")
     H.eq(#Printed(env, "Craft queue stopped: |cFFFF8000missing 72 Light Leather, 18 Coarse Thread for Dusky Boots"), 1,
         "chat")
-    H.same(seen.sounds, { 8960 }, "a sound calls you")
+    H.same(seen.sounds, { 3175 }, "a sound calls you")
 end)
 
 H.test("no row with materials: the press crafts nothing and names what the first row lacks", function()
@@ -1556,8 +1587,8 @@ H.test("emptying the queue or turning the AddOn off ends a run without a word", 
     H.eq(Rows(ns), "Dusky Boots x2, Hillman's Cloak x1", "the AddOn is off: the casts do not count")
 end)
 
-H.test("a run leaves a trace in the saved data and /fcq debug prints its end", function()
-    local ns, env = Load()
+H.test("with /fcq debug trace on a run leaves a trace in the saved data, and /fcq debug prints its end", function()
+    local ns, env = Load({ settings = { debugTrace = true } })
     LoadProfessionWindow(env)
     Queue(ns, env, BOOTS, 2)
     Queue(ns, env, CLOAK, 1)
@@ -1577,13 +1608,36 @@ H.test("a run leaves a trace in the saved data and /fcq debug prints its end", f
     env.SlashCmdList.FCQ("debug")
     H.eq(#Printed(env, "run: not going"), 1, "the run")
     H.eq(#Printed(env, "without a key press: craft works (0 refused), open not tried (0 refused)"), 1, "what the game allowed")
-    H.eq(#Printed(env, "trace: "), 6, "the trace's end")
+    H.eq(#Printed(env, "  |cFFFFFF00trace: "), 6, "the trace's end")
+    H.eq(#Printed(env, "/fcq debug retry: "), 1, "names the retry")
+    H.eq(#Printed(env, "(now on)"), 1, "and that the trace is saved")
+end)
+
+H.test("the trace is saved only while /fcq debug trace is on; without it the session still has it (FRV-582)", function()
+    local ns, env = Load({ saved = { queue = {}, trace = { "an old line" } } })
+    H.eq(env.ForeverCraftQueueDB.trace, nil, "what every version until 1.7.9 saved is gone")
+    LoadProfessionWindow(env)
+    Queue(ns, env, BOOTS, 2)
+    env.bags = PLENTY
+    Press(ns, env)
+    H.eq(env.ForeverCraftQueueDB.trace, nil, "nothing saved")
+    env.SlashCmdList.FCQ("debug")
+    H.eq(#Printed(env, "  |cFFFFFF00trace: "), 2, "printed all the same")
+    H.eq(#Printed(env, "(now off)"), 1, "and that it is not saved")
+    env.SlashCmdList.FCQ("debug trace")
+    H.eq(#env.ForeverCraftQueueDB.trace, 2, "saved from now on, with what the session has")
+    H.eq(env.ForeverCraftQueueSettings.debugTrace, true, "remembered")
+    Make(env)
+    H.eq(#env.ForeverCraftQueueDB.trace, 4, "and it grows")
+    env.SlashCmdList.FCQ("debug trace")
+    H.eq(env.ForeverCraftQueueDB.trace, nil, "off: out of the saved data")
+    H.eq(env.ForeverCraftQueueSettings.debugTrace, nil, "remembered")
 end)
 
 H.test("the saved trace keeps its newest 80 lines and only text", function()
     local old = { 5, "kept" }
     for index = 1, 100 do old[#old + 1] = "line " .. index end
-    local _, env = Load({ saved = { queue = {}, trace = old } })
+    local _, env = Load({ saved = { queue = {}, trace = old }, settings = { debugTrace = true } })
     local trace = env.ForeverCraftQueueDB.trace
     H.eq(#trace, 80, "lines")
     H.eq(trace[1], "line 21", "the oldest kept")
@@ -1729,7 +1783,7 @@ H.test("the panel's bag space line: orange with what to do, gone once it is done
 end)
 
 H.test("a craft keeps the bag space line until its product is in the bags; a run's trace names the free slots", function()
-    local ns, env = Load()
+    local ns, env = Load({ settings = { debugTrace = true } })
     LoadProfessionWindow(env)
     local backpack = { { LIGHT_LEATHER, 16 }, { THREAD, 4 } }
     FakeBags(env, { [0] = { 3, 0, nil, nil, backpack } })
@@ -2056,7 +2110,7 @@ H.test("the saved queue is cleaned at load and stays the saved table", function(
     H.eq(env.ForeverCraftQueueSettings.autoOpen, false, "the panel does not open by itself")
     H.eq(env.ForeverCraftQueueSettings.wheel, true, "the mouse wheel continues a waiting queue")
     H.same(env.ForeverCraftQueueSettings.auto, { craftStrikes = 0, openStrikes = 0 }, "nothing known about the game yet")
-    H.same(env.ForeverCraftQueueDB.trace, {}, "an empty trace")
+    H.eq(env.ForeverCraftQueueDB.trace, nil, "no trace")
 end)
 
 H.test("/fcq off ignores presses and crafts and adds nothing; /fcq on brings it back", function()
@@ -2086,7 +2140,13 @@ H.test("the slash commands: help, unknown, wrong argument count", function()
     env.SlashCmdList.FCQ("clear now")
     H.eq(#Printed(env, "Wrong number of arguments for 'clear' (expected 0)"), 1, "arguments")
     env.SlashCmdList.FCQ("debug")
-    H.eq(#Printed(env, "ForeverCraftQueue v0.0.0-test debug:"), 1, "debug")
+    H.eq(#Printed(env, "Forever Craft Queue v0.0.0-test debug:"), 1, "debug")
+    env.SlashCmdList.FCQ("debug dance")
+    H.eq(#Printed(env, "Invalid value 'dance' for 'debug' (expected retry or trace)"), 1, "no such form of debug")
+    env.SlashCmdList.FCQ("debug trace now")
+    H.eq(#Printed(env, "Wrong number of arguments for 'debug' (expected 0 to 1)"), 1, "one form at most")
+    env.SlashCmdList.FCQ("debug retry")
+    H.eq(#Printed(env, "Forgot what the game allowed without a key press"), 1, "the retry")
 end)
 
 H.test("the API for other AddOns: sets a count, places a material first, reads the queue, says nothing (FRV-647)", function()
@@ -2122,4 +2182,171 @@ H.test("the API for other AddOns: sets a count, places a material first, reads t
     env.ForeverCraftQueueSettings.enabled = false
     H.same({ api.IsEnabled(), api.SetRecipe(Info(BOOTS), 9) }, { false, false, "off" }, "off: nothing changes")
     H.eq(ns.Queue()[3].count, 4, "the queue as it was")
+end)
+
+--------------------------------------------------------------------------------
+-- The settings (FRV-582, FRV-592)
+--------------------------------------------------------------------------------
+
+local DONE, PING = 878, 3175
+
+-- Three rows on a client that is known to want a press for each: one waits, the next too, then the queue is done
+local function CraftThree(settings)
+    settings.auto = { craft = false }
+    local ns, env, seen = Load({ settings = settings })
+    LoadProfessionWindow(env)
+    env.bags = { [LIGHT_LEATHER] = 80, [THREAD] = 20, [CURED] = 5 }
+    Queue(ns, env, BOOTS, 1)
+    Queue(ns, env, CLOAK, 1)
+    Queue(ns, env, HELMET, 1)
+    env.printed = {}
+    for _ = 1, 3 do
+        Press(ns, env)
+        Make(env)
+        Wait(env, 0.6)
+        Wait(env, 0.6)
+    end
+    H.eq(#ns.Queue(), 0, "crafted")
+    return seen, env
+end
+
+-- A run that stops by itself: no materials
+local function StopShort(settings)
+    local ns, env, seen = Load({ settings = settings })
+    LoadProfessionWindow(env)
+    Queue(ns, env, BOOTS, 1)
+    env.printed = {}
+    Press(ns, env)
+    return seen, env
+end
+
+H.test("which sound plays for done, waiting and stopped with each switch (FRV-582)", function()
+    H.same((CraftThree({})).sounds, { PING, PING, DONE }, "both on: a ping per wait, never the ready check")
+    H.same((StopShort({})).sounds, { PING }, "stopped")
+    H.same((CraftThree({ doneSound = false, alertSound = true })).sounds, { PING, PING }, "no done sound")
+    H.same((StopShort({ doneSound = false, alertSound = true })).sounds, { PING }, "stopped still calls")
+    H.same((CraftThree({ doneSound = true, alertSound = false })).sounds, { DONE }, "only done")
+    H.same((StopShort({ doneSound = true, alertSound = false })).sounds, {}, "stopped is silent")
+end)
+
+H.test("the one sound switch of 1.7.9 and older counts for both new ones, once (FRV-582)", function()
+    local seen, env = CraftThree({ doneSound = false })
+    H.same(seen.sounds, {}, "off: both off")
+    H.eq(env.ForeverCraftQueueSettings.alertSound, false, "saved")
+    seen = CraftThree({ doneSound = true })
+    H.same(seen.sounds, { PING, PING, DONE }, "on: both on")
+    seen = CraftThree({ doneSound = "broken" })
+    H.same(seen.sounds, { PING, PING, DONE }, "no switch at all: the defaults")
+end)
+
+H.test("the chat lines of a run with the switch on and off (FRV-592)", function()
+    local _, env = CraftThree({})
+    H.eq(#Printed(env, "The craft queue waits for a key press:"), 2, "on: each wait")
+    H.eq(#env.printed, 3, "and the done line")
+    _, env = CraftThree({ stepChat = false })
+    H.eq(#Printed(env, "Craft queue done: |cFFFF80003 recipes, 3 crafts"), 1, "off: done")
+    H.eq(#env.printed, 1, "nothing else")
+    _, env = StopShort({ stepChat = false })
+    H.eq(#Printed(env, "Craft queue stopped: |cFFFF8000missing 8 Light Leather, 2 Coarse Thread for Dusky Boots"), 1, "why it stopped")
+    H.eq(#env.printed, 1, "nothing else")
+end)
+
+H.test("with the chat switch off stop, go on, join and what the game allows are silent, errors are not (FRV-592)", function()
+    local ns, env = Load({ settings = { stepChat = false } })
+    LoadProfessionWindow(env)
+    env.bags = PLENTY
+    Queue(ns, env, BOOTS, 2)
+    Queue(ns, env, CLOAK, 1)
+    env.printed = {}
+    Press(ns, env)
+    Press(ns, env)
+    Press(ns, env)
+    Make(env)
+    Wait(env, 0.6)
+    H.eq(env.ForeverCraftQueueSettings.auto.craft, true, "learned")
+    H.eq(#env.printed, 0, "without a word")
+    env.combat = true
+    ns.Process()
+    H.eq(#Printed(env, "Failed to process the craft queue. Not available in combat"), 1, "an error")
+end)
+
+H.test("the taskbar icon flashes once per wait, stop and done while its switch is on, off by default (FRV-592)", function()
+    H.eq((CraftThree({})).flashes, nil, "off by default")
+    H.eq((CraftThree({ flash = true })).flashes, 3, "two waits and done")
+    H.eq((CraftThree({ flash = true, doneSound = false, alertSound = false })).flashes, 3, "also without the sounds")
+    H.eq((StopShort({ flash = true })).flashes, 1, "stopped by itself")
+end)
+
+H.test("a character's own set counts for that character only; what belongs to the account stays there (FRV-582)", function()
+    local settings = { wheel = true, panelPos = { point = "TOP", relPoint = "TOP", x = 1, y = 2 },
+        characters = { ["Elfiehu Ntress"] = { wheel = false, dock = false } } }
+    local ns, env = Load({ settings = settings, name = { "Elfiehu", "Ntress" } })
+    H.eq(ns.GetDB().wheel, false, "its own")
+    H.eq(ns.GetDB().alertSound, true, "what its set lacks comes from All characters")
+    env.SlashCmdList.FCQ("off")
+    H.eq(ns.IsEnabled(), false, "off for it")
+    H.eq(settings.enabled, true, "on for the others")
+    ns.SetOption("flash", true, "*")
+    H.eq(settings.flash, true, "All characters changed")
+    H.eq(ns.GetDB().flash, false, "not this one")
+    H.eq(ns.PanelPosition().x, 1, "one place for the account")
+    H.eq(settings.characters["Elfiehu Ntress"].auto, nil, "nothing else in the set")
+    local other = Load({ settings = settings, name = { "Shapri", "Estess" } })
+    H.same({ other.IsEnabled(), other.GetDB().wheel, other.GetDB().flash }, { true, true, true }, "another character")
+end)
+
+H.test("removing a character's set with the AddOn on ends its run when All characters has it off (FRV-582)", function()
+    local ns, env = Load({ settings = { enabled = false, characters = { ["Elfiehu Ntress"] = { enabled = true } } },
+        name = { "Elfiehu", "Ntress" } })
+    LoadProfessionWindow(env)
+    env.bags = PLENTY
+    Queue(ns, env, BOOTS, 2)
+    ns.ShowPanel()
+    Press(ns, env)
+    H.eq(select(1, ns.ProcessState()), "Stop", "a run goes")
+    ns.settings:RemoveSet("Elfiehu Ntress")
+    H.eq(env.ForeverCraftQueueEventFrame.scripts.OnUpdate, nil, "ended")
+    H.eq(env.ForeverCraftQueueFrame:IsShown(), false, "the panel too")
+    H.eq(#ns.Queue(), 1, "the queue stays")
+end)
+
+H.test("the settings page: a checkbox with a tooltip per setting, the panel above the Options window (FRV-582)", function()
+    local ns, env = Load({ page = true })
+    local tip
+    function env.GameTooltip:SetText(text) tip = { text } end
+    function env.GameTooltip:AddLine(text) tip[#tip + 1] = text end
+    for _, entry in ipairs(ns.settings.def.list) do
+        local box = env["ForeverCraftQueueSettings" .. entry.path]
+        H.eq(box ~= nil, true, "on the page: " .. entry.path)
+        box.hooks.OnEnter(box)
+        H.same({ tip[1], tip[2] }, { entry.label, entry.tip }, "its tooltip: " .. entry.path)
+        H.eq(box:GetChecked(), entry.default, "its value: " .. entry.path)
+        box:SetChecked(not entry.default)
+        box.scripts.OnClick(box)
+        H.eq(ns.GetDB()[entry.path], not entry.default, "changed: " .. entry.path)
+        box:SetChecked(entry.default)
+        box.scripts.OnClick(box)
+        H.eq(ns.GetDB()[entry.path], entry.default, "and back: " .. entry.path)
+    end
+    ns.SetPanelPosition({ point = "TOP", relPoint = "TOP", x = 1, y = 2 })
+    local strata
+    ns.ShowPanel()
+    env.ForeverCraftQueueFrame.SetFrameStrata = function(_, value) strata = value end
+    local show = env.ForeverCraftQueueSettingsShow
+    show.scripts.OnClick(show)
+    H.eq(env.ForeverCraftQueueFrame:IsShown(), true, "a shown panel stays")
+    H.eq(strata, "DIALOG", "above the Options window")
+    env.ForeverCraftQueueFrame.scripts.OnHide(env.ForeverCraftQueueFrame)
+    H.eq(strata, "MEDIUM", "as before once it closes")
+    -- Defaults leaves the switch and the panel's place alone; the page's button resets the place
+    ns.SetOption("enabled", false)
+    ns.SetOption("wheel", false)
+    ns.settings:OnGameDefaults()
+    H.same({ ns.GetDB().enabled, ns.GetDB().wheel, ns.PanelPosition().x }, { false, true, 1 }, "Defaults")
+    env.ForeverCraftQueueSettingswheel.hooks.OnEnter(env.ForeverCraftQueueSettingswheel)
+    H.eq(tip[#tip], 'Needs "Enable Forever Craft Queue".', "why it is greyed")
+    ns.SetOption("enabled", true)
+    local reset = env.ForeverCraftQueueSettingsResetPosition
+    reset.scripts.OnClick(reset)
+    H.eq(ns.PanelPosition(), nil, "the middle of the screen")
 end)
