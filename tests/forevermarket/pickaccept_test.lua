@@ -273,6 +273,13 @@ H.test("accept: a purchase of a material, of a flip's item, from a vendor, a cra
     H.eq(w.Cell("400"), "1/4", "1 of 4 listed")
 end)
 
+H.test("accept: what you craft accepts no pick of another character's recipe, it is no progress of it (FRV-892)", function()
+    local w = World()
+    w.Pick("201").char = "Bankalt"
+    w.Craft("201", 1)
+    H.same({ w.Pick("201").accepted, w.Pick("201").frozen, w.FM.FrozenPickEntry("201") }, {}, "Bankalt's pick stays as it was")
+end)
+
 H.test("progress: each kind counts its goal's step (FRV-626)", function()
     local w = World()
     local FM, env = w.FM, w.env

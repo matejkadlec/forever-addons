@@ -93,6 +93,14 @@ local function Yours(key)
     return all, bags, FM.InMail and tonumber((FM.InMail(key))) or 0
 end
 
+-- Whether everyone's stock counts for the picks ("Stock of all characters", FRV-622), by the filters of the plan shown
+local function AllStock()
+    local inputs = type(FM.trade) == "table" and FM.trade.pickInputs
+    local filters = type(inputs) == "table" and type(inputs.tableFilters) == "table" and inputs.tableFilters.picks
+        or FM.TableFilters and FM.TableFilters("picks") or EMPTY
+    return filters.allStock == true and filters.noStock ~= true
+end
+
 -- Where the one you would place is: "in your bags", "in your bank", "in your mailbox"
 local function Where(key)
     local all, bags = Yours(key)
@@ -109,6 +117,18 @@ local function Bought(pick, key, upTo)
     return (FM.BoughtSince(key, since) or 0) - (upTo and FM.BoughtSince(key, math_max(since, upTo)) or 0)
 end
 
+-- The units of a station there for a pick: yours; for another character's (FRV-892) that character's as last read, and
+-- yours once one was bought for it (it waits with you to be sent) or while everyone's stock counts
+local function Units(pick, key)
+    local all, _, mail = Yours(key)
+    if not pick.char then return all + mail end
+    local n = (Bought(pick, key) > 0 or AllStock()) and all + mail or 0
+    for _, c in ipairs(FM.OtherCharsStock and FM.OtherCharsStock(key) or EMPTY) do
+        if c.char == pick.char then n = n + (tonumber(c.all) or 0) end
+    end
+    return n
+end
+
 -- Whether a pick still has to buy a station of its plan at the AH: 1 or 0. Not once one was bought for it, is yours or
 -- stands already; again when that one is used up and the pick is not completed (FM.PickBuysLeft asks FM.PickDone). logged,
 -- upTo: as FM.PickBuysLeft's (the purchase log alone)
@@ -116,8 +136,7 @@ function FM.StationToBuy(pick, s, logged, upTo)
     if s.how ~= "buy" or Bought(pick, s.key, upTo) > 0 then return 0 end
     if logged or upTo then return 1 end
     if FM.SnipeInFlight and FM.SnipeInFlight(s.key) > 0 then return 0 end
-    local all, _, mail = Yours(s.key)
-    return all + mail <= 0 and (pick.char or not FM.StationPlaced(s.key)) and 1 or 0
+    return Units(pick, s.key) <= 0 and (pick.char or not FM.StationPlaced(s.key)) and 1 or 0
 end
 
 -- The picks shown, nil before the first plan
@@ -164,8 +183,7 @@ end
 -- no pick of the plan shown gets one any more: Provider). One it bought and you used up after that is to buy again ("buy")
 local function Now(pick, s)
     if not pick.char and FM.StationPlaced(s.key) then return "placed" end
-    local all, _, mail = Yours(s.key)
-    if all + mail > 0 then return s.short and "short" or "held" end
+    if Units(pick, s.key) > 0 then return s.short and "short" or "held" end
     if s.how == "buy" then
         if FM.SnipeInFlight and FM.SnipeInFlight(s.key) > 0 then return "bought" end
         if Bought(pick, s.key) > 0 then return "gone" end
@@ -224,7 +242,7 @@ function FM.StationsPaid(pick, upTo)
         if s.how == "buy" and (have or FM.StationToBuy(pick, s, true, upTo) == 0) then
             gold = gold + (tonumber(s.price) or 0)
         elseif (s.how == "craft" or s.how == "blueprint") and (now == "held" or now == "placed")
-            and not (upTo and FM.CraftedSince and (FM.CraftedSince(s.key, upTo) or 0) > 0) then
+            and not (upTo and FM.CraftedSince and (FM.CraftedSince(s.key, upTo, nil, nil, pick.char) or 0) > 0) then
             gold = gold + (tonumber(s.price) or 0) + (tonumber(s.learn) or 0)
         end
     end

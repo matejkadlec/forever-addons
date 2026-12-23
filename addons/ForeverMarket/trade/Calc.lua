@@ -3960,7 +3960,7 @@ local function ReplanContext(trade, r, view)
                 if (b.ah or 0) > 0 and FM.UnitsBought and FM.UnitsBought(p, b.key) > 0 then bought = true end
             end
             if crafted > 0 or bought then
-                carry[p.key] = { target = p.target, since = p.since, held = p.heldOwn or 0, keep = true, sure = p.sure }
+                carry[p.key] = { target = p.target, since = p.since, held = p.heldOwn or 0, keep = true, sure = p.sure, char = FM.PickMaker(p) }
             end
         end
     end
@@ -4065,7 +4065,7 @@ function FM.ReplanPicks(edited, view, extra, place)
                 if p.key == edited and p.amountSet and type(p.planAmount) == "number" and type(p.since) == "number"
                     and (FM.PickProgress(p) or 0) > 0 then
                     ctx.carry = ctx.carry or {}
-                    ctx.carry[edited] = { target = p.planAmount, since = p.since, held = p.heldOwn or 0, keep = true, sure = p.sure }
+                    ctx.carry[edited] = { target = p.planAmount, since = p.since, held = p.heldOwn or 0, keep = true, sure = p.sure, char = FM.PickMaker(p) }
                 end
             end
         end
@@ -4462,6 +4462,7 @@ function FM.SetPickAmount(key, amount)
         held0 = old and old.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = old and old.got or 0,
         gotPlan = old and old.gotPlan or nil, -- what a vendor resell had when the plan kept it (review round 3 of PR 90)
         planAmount = PlanAmount(old, pick, pick.from),
+        char = FM.PickMaker(pick), -- another character's recipe: its crafts count toward your number (FRV-892)
         -- a pick of "Add item to Picks..." keeps its max prices, its Edit pick... (review round 1 of PR 155) and when it
         -- was confirmed (FRV-386: a number typed is no Confirm)
         added = old and old.added or nil, prices = old and old.prices or nil, addedAt = old and old.addedAt or nil })
@@ -4543,7 +4544,7 @@ function FM.AddSetPick(key, from, n, prices, held)
         addedAt = now,
         held = math_max(0, math_floor(tonumber(held) or (old and old.held) or 0)),
         held0 = old and old.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = old and old.got or 0,
-        gotPlan = old and old.gotPlan or nil })
+        gotPlan = old and old.gotPlan or nil, char = old and old.char or nil })
     if not plan then
         FM.PicksSyncLater(key) -- a plan saved at logout does not have it: it joins that one once it shows
         if FM.RefreshTable then FM.RefreshTable() end

@@ -21,6 +21,8 @@
 --   * the status: a warning when a unit earns less than your minimum profit, a red cross when the pick loses money (a
 --     set pick, or a pick of a plan held by Lock plan after refresh once a scan moved the price)
 --   * the plan log: a set pick's line is marked "e", the picks planned around it "r"
+--   * a set pick is valued after the picks before it (FRV-889): when they take the cheap units of a material it shares, it
+--     costs more, and they get only what it leaves of the budget and of your gold
 -- What the window looks like is the in-game test's job.
 
 local H = require("harness")
@@ -97,8 +99,9 @@ local function View()
 end
 
 -- A new plan (Refresh, or an automatic one) with the set picks a new plan keeps (FM.KeptSetPicks), shown in the table
-local function NewPlan(FM, env, out)
-    local ctx = { view = View(), sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES, set = FM.KeptSetPicks() }
+-- (view: another scan than View)
+local function NewPlan(FM, env, out, view)
+    local ctx = { view = view or View(), sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES, set = FM.KeptSetPicks() }
     local done = false
     FM.ComputePicks(out, ctx, function() done = true end)
     env.FlushTimers()
@@ -110,9 +113,9 @@ local function NewPlan(FM, env, out)
     FM.sources = ctx.sources
     if not FM.replanWrapped then
         local replan = FM.ReplanPicks
-        FM.ReplanPicks = function(edited, view, extra, place) return replan(edited, view or View(), extra, place) end
+        FM.ReplanPicks = function(edited, shown, extra, place) return replan(edited, shown or view or View(), extra, place) end
         local picksNow = FM.PicksNow
-        FM.PicksNow = function(trade, view) return picksNow(trade, view or View()) end
+        FM.PicksNow = function(trade, shown) return picksNow(trade, shown or view or View()) end
         FM.replanWrapped = true
     end
     return out
@@ -521,6 +524,56 @@ H.test("set picks: with all your gold planned, the picks before your number leav
     -- X before it: 100g less Y's 60g and its deposit leave 36g 28s, 3 crafts with their deposits (the 40g share alone
     -- would buy 4, and the plan would need more than the 100g)
     H.eq(PickOf(out, "201").amount, 3, "X leaves Y's gold and its deposit: 3")
+end)
+
+---------------------------------------------------------------- a material the set pick shares (FRV-889)
+
+-- X, Y and Z still earn well with the material at 15g; 3 of it are listed at 10g, the rest at 15g
+local function Dear() return { crafts = { Craft("201", 30 * G), Craft("202", 29 * G), Craft("203", 28 * G) } } end
+local function TwoLevels()
+    return { Get = function(key)
+        if key == "900" then return { ladder = { { 10 * G, 3 }, { 15 * G, 100000 } }, qty = 100003, own = 0 } end
+        return { ladder = { { 30 * G, 50 } }, qty = 50, own = 0 }
+    end }
+end
+
+H.test("set picks: a new plan stays within its budget when the picks before yours take its cheap material (FRV-889)", function()
+    local FM, env = Setup()
+    local out = NewPlan(FM, env, Dear(), TwoLevels())
+    H.same({ Shape(out), out.pickNeed }, { "201 2, 202 2, 203 1", 60 * G }, "the plan: X at 10g each, Y 10g and 15g, Z 15g")
+    H.same({ Set(FM, env, "203", 3) }, { true }, "the last pick set to 3")
+    out = NewPlan(FM, env, Dear(), TwoLevels())
+    -- on its own your 3 cost 30g; after X's 2 only one is left at 10g: 40g, and Y's one at 15g does not fit any more
+    H.same({ Shape(out), out.pickNeed }, { "201 2, 203 3, x202 3", 60 * G }, "X 2 for 20g, your 3 for 40g")
+    H.same({ PickOf(out, "203").invest, PickOf(out, "203").amountSet, FM.PlanOverBudget(out) }, { 40 * G, true, false },
+        "your number stays, the plan is not over budget")
+end)
+
+H.test("set picks: with all your gold planned a shared material leaves the deposits their gold too (FRV-889)", function()
+    local FM, env = Setup()
+    FM.GetSettings().tableInvestAmount = 100 * G -- the budget is all of your 100g
+    local out = NewPlan(FM, env, Dear(), TwoLevels())
+    H.eq(PickOf(out, "203").extra, nil, "Z is in the plan")
+    H.same({ Set(FM, env, "203", 4) }, { true }, "the last pick set to 4")
+    out = NewPlan(FM, env, Dear(), TwoLevels())
+    local z = PickOf(out, "203")
+    H.same({ z.amount, z.extra, z.rank > 1 }, { 4, nil, true }, "your 4, after a pick of the plan's own")
+    H.eq(out.pickNeed + out.pickDeposits <= 100 * G, true, string.format("purchases %d + deposits %d within the 100g",
+        out.pickNeed, out.pickDeposits))
+end)
+
+H.test("set picks, dynamic count: two of yours that share a material are counted one after the other (FRV-889)", function()
+    local FM, env = Setup()
+    FM.GetSettings().tablePicksDynamic = true
+    local out = NewPlan(FM, env, Dear(), TwoLevels())
+    Set(FM, env, "202", 2)
+    Set(FM, env, "203", 2)
+    out = NewPlan(FM, env, Dear(), TwoLevels())
+    -- yours need 20g + 25g one after the other (20g each on its own), more once X takes a unit at 10g
+    local y, z = PickOf(out, "202"), PickOf(out, "203")
+    H.same({ y.amount, y.extra, z.amount, z.extra }, { 2, nil, 2, nil }, "both of yours with their numbers: " .. Shape(out))
+    H.eq(out.pickNeed <= 70 * G, true, "within the 70g: " .. out.pickNeed)
+    H.eq(FM.PlanOverBudget(out), false, "not over budget")
 end)
 
 ---------------------------------------------------------------- dynamic picks count (FRV-268)

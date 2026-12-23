@@ -11,6 +11,8 @@
 --     the rest. Once the target is made the pick lists what you hold of it, its make step done first
 --   * a plan you ask for (Refresh, a Picks input) starts a new target: what you crafted is then units you hold
 --   * crafts of other items, of another character or of a batch started before the plan do not count
+--   * a pick of another character's recipe (pick.char) counts that character's crafts, not yours, and is completed by them
+--     (FRV-892); an automatic plan and a number of yours the same
 -- The market: a learned craft that sells at 1g and needs one material at 10s per craft (plenty of it on the AH), 200
 -- buyers every 6h (a first batch far above the room), so the room (25% of C/24h) sizes the batch.
 
@@ -252,6 +254,89 @@ H.test("pick progress: crafts of another item, another character or before the p
     H.eq(FM.PickMakeText(pick), "0 / 51", "still 0 / 51")
     Crafted(FM, r, pick.since, 3) -- a batch started at the plan's moment counts
     H.eq(FM.CraftedSince("801", pick.since), 3, "3")
+end)
+
+-- The recipe of item 801 is Bankalt's: the plan's pick of it
+local function BankaltPlan(FM, env, circ24, carry, set)
+    FM.GetSettings().tableChar = "all"
+    local row = Cloak(circ24)
+    row.craft.other, row.craft.char, row.craft.charName = true, "Bankalt", "Bankalt"
+    local out = { crafts = { row } }
+    FM.ComputePicks(out, { view = View(), sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES, carry = carry, set = set },
+        function() end)
+    env.FlushTimers()
+    for _, pick in ipairs(out.picks) do
+        if pick.key == "801" then return pick, out end
+    end
+    return nil, out
+end
+
+H.test("pick progress: a pick of another character's recipe counts that character's crafts and is completed by them (FRV-892)", function()
+    local FM, env, r = Setup()
+    local pick, out = BankaltPlan(FM, env, 204)
+    H.same({ pick.char, pick.target }, { "Bankalt", 51 }, "Bankalt makes 51")
+    Crafted(FM, r, pick.since + 60, 9) -- yours
+    H.eq(FM.PickMakeText(pick), "0 / 51", "your 9 are none of it")
+    Crafted(FM, r, pick.since + 120, 20, "801", "Bankalt")
+    H.eq(FM.PickMakeText(pick), "20 / 51", "Bankalt's 20 are")
+    -- an automatic plan
+    env.clock = env.clock + 600
+    local carried = BankaltPlan(FM, env, 400, FM.PickCarry(out.picks))
+    H.same({ carried.char, carried.target, carried.made, FM.PickMakeText(carried) }, { "Bankalt", 51, 31, "20 / 51" },
+        "it keeps the target and makes the rest")
+    -- accepted: completed by them
+    pick.frozen, pick.accepted = true, true
+    H.eq(FM.PickDone(pick), false, "20 of 51")
+    Crafted(FM, r, env.clock, 31, "801", "Bankalt")
+    H.same({ FM.PickGoal(pick) }, { 51, 51 }, "51 of 51")
+    H.eq(FM.PickDone(pick), true, "completed")
+end)
+
+H.test("pick progress: with Stock of all characters a target another character made stays its own (FRV-892)", function()
+    local FM, env, r = Setup()
+    FM.FilterSet("picks").allStock = true
+    local _, out = BankaltPlan(FM, env, 204)
+    env.clock = env.clock + 600
+    Crafted(FM, r, env.clock, 51, "801", "Bankalt")
+    FM.OtherCharsStock = function(key)
+        if key ~= "801" then return {}, 0, 0 end
+        return { { char = "Bankalt", name = "Bankalt", all = 51, free = 51 } }, 51, 51
+    end
+    -- two automatic plans one after the other
+    for i = 1, 2 do
+        local pick
+        pick, out = BankaltPlan(FM, env, 400, FM.PickCarry(out.picks))
+        H.same({ pick.kind, pick.target, FM.PickMakeText(pick), (FM.PickMakeStep(pick)) }, { "stock", 51, "51 / 51, done", "made 51" },
+            "plan " .. i .. ": made, now to list")
+        env.clock = env.clock + 60
+    end
+end)
+
+H.test("pick progress: a pick is not carried over to another character that makes it now (FRV-892)", function()
+    local FM, env, r = Setup()
+    local _, out = BankaltPlan(FM, env, 204)
+    env.clock = env.clock + 600
+    Crafted(FM, r, env.clock, 20, "801", "Bankalt")
+    local pick = Plan(FM, env, 204, FM.PickCarry(out.picks))
+    H.same({ pick.char, pick.target, pick.made, FM.PickMakeText(pick) }, { nil, 51, 51, "0 / 51" }, "yours starts its own target")
+end)
+
+H.test("pick progress: your number for another character's recipe counts that character's crafts (FRV-892)", function()
+    local FM, env, r = Setup()
+    local pick = BankaltPlan(FM, env, 204)
+    FM.trade = { picks = { pick }, crafts = {}, pickAt = env.clock }
+    FM.ReplanPicks = function() return true end
+    H.eq(FM.SetPickAmount("801", 10), true, "10 of it")
+    H.eq(FM.SetPickEntry("801").char, "Bankalt", "saved with whose recipe it is")
+    env.clock = env.clock + 600
+    Crafted(FM, r, env.clock, 4, "801", "Bankalt")
+    Crafted(FM, r, env.clock, 5) -- yours
+    H.same({ FM.SetPickLeft(FM.SetPickList()[1]) }, { 6, 4, 4 }, "Bankalt made 4, 6 are left")
+    pick = BankaltPlan(FM, env, 204, nil, FM.SetPickList())
+    H.same({ pick.amount, pick.made, FM.PickMakeText(pick) }, { 10, 6, "4 / 10" }, "a new plan makes the 6")
+    -- all made: it ends at the next plan
+    Crafted(FM, r, env.clock + 60, 6, "801", "Bankalt")
+    H.eq(FM.PruneSetPicks(), 1, "done")
 end)
 
 H.test("pick progress: the pass carries the craft picks over into an automatic plan only (FRV-673)", function()

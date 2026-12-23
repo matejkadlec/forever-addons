@@ -1082,12 +1082,12 @@ end
 -- saved with at most 3 decimals, so parts that miss the pool's units by no more than PARTS_ROUNDING are the whole
 -- pool: their units add up to the units asked for (at most the pool's), each origin its share, and their copper is
 -- the pool's share as before (FRV-401: three bought parts of 7.333 read as 21.999 of 22 units, "you paid for 22, one
--- more now for <1")
+-- more now for <1"). char: another character whose units they are (FRV-892), by its own pool
 local PARTS_ROUNDING = 0.01
-function FM.PaidBasis(key, n)
+function FM.PaidBasis(key, n, char)
     n = tonumber(n) or 0
     if n <= 0 or not FM.ItemIDFromKey(key) then return 0, 0, 0 end
-    local p = FM.PoolActive and FM.PoolActive() and FM.PoolOf and FM.PoolOf(key)
+    local p = FM.PoolActive and FM.PoolActive(char) and FM.PoolOf and FM.PoolOf(key, char)
     if not p then return 0, 0, 0 end
     local f = math.min(1, n / p.n)
     local parts = p.goldN + p.freeN

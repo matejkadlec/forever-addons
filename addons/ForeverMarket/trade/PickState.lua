@@ -71,7 +71,7 @@ function FM.PickGoal(pick)
     if type(pick) ~= "table" then return nil end
     if pick.kind == "level" and pick.learned then
         local from = tonumber(pick.goalFrom) or tonumber(pick.frozenAt)
-        return from and FM.CraftedSince and FM.CraftedSince(pick.key, from, nil, true) > 0 and 1 or 0, 1
+        return from and FM.CraftedSince and FM.CraftedSince(pick.key, from, nil, true, pick.char) > 0 and 1 or 0, 1
     end
     if pick.kind == "learn" or pick.kind == "level" then return Known(pick) and 1 or 0, 1 end
     local target = tonumber(pick.amount)
@@ -600,9 +600,11 @@ FM.PickBought = Safe(function(key, mark, auction)
     if hit[1] then Refresh() end
 end)
 
--- The pick of an item and kind is accepted and shows what it did
+-- The pick of an item and kind is accepted and shows what it did. Not another character's (FRV-892): what you craft or
+-- post is no progress of it
 local function Acted(key, kinds)
-    local pick = FirstPick(function(p) return p.key == key and kinds[p.kind] end)
+    local me = FM.PlayerName()
+    local pick = FirstPick(function(p) return p.key == key and kinds[p.kind] and (p.char or me) == me end)
     if pick and FM.AcceptPick(key) then Refresh() end
 end
 
@@ -617,9 +619,9 @@ local CRAFTS, VENDOR, STOCK = { craft = true, wait = true, level = true }, { ven
 -- the item's own pick comes first, as it shows its count. Saved with the batch (FM.SaveCraftsFor), as the crafts go on.
 -- Returns whether crafts are left for the item's own pick
 local function ShareCrafts(key, at)
-    local own = FirstPick(function(p) return p.key == key and CRAFTS[p.kind] end)
-    if not (own and at and FM.SaveCraftsFor and FM.PlanLinks) then return true end
     local char, crafts = FM.PlayerName(), FM.R().crafts
+    local own = FirstPick(function(p) return p.key == key and CRAFTS[p.kind] and (p.char or char) == char end)
+    if not (own and at and FM.SaveCraftsFor and FM.PlanLinks) then return true end
     local units, left
     for i = #crafts, 1, -1 do
         local t, k, n, runs, who = crafts[i]:match("^(%d+),([^,]+),(%d+),(%d+),([^,]*),")
@@ -756,7 +758,7 @@ function FM.SetFrozenAmount(key, amount)
     end
     FM.SaveFrozenPick(key, { pick = copy, pos = entry.pos, at = entry.at })
     FM.SaveSetPick(key, not reset and { n = amount, from = pick.from, pos = entry.pos, since = copy.since or (set and set.since) or now,
-        at = copy.goalStart or (set and set.at) or now, held = set and set.held or pick.heldOwn or 0,
+        at = copy.goalStart or (set and set.at) or now, char = copy.char, held = set and set.held or pick.heldOwn or 0,
         held0 = set and set.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = done, planAmount = plan,
         added = set and set.added or nil, prices = prices and FM.FrozenCopy(prices) or nil, addedAt = set and set.addedAt or nil } or nil)
     local ok, why = FM.ReplanPicks(key)
