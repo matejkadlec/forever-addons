@@ -541,8 +541,8 @@ function FM.PickLinks(picks, noStock, allStock)
         return pool
     end
     -- What a pick's crafts used of an item, before a time (nil: so far; FM.FrozenNeeds): the units of yours its plan set aside,
-    -- all its crafts take, those they took and those it crafted for itself. nil for another character's pick, whose bags are
-    -- only known as last read
+    -- all its crafts take, those they took, those it crafted for itself and, of those they took, the ones that were not its
+    -- own then (FRV-1017). nil for another character's pick, whose bags are only known as last read
     function links.Uses(p, key, before)
         if (p.char or me) ~= me then return nil end
         local stock, all = Needs(p, key)
@@ -553,8 +553,12 @@ function FM.PickLinks(picks, noStock, allStock)
         for _, c in ipairs((Split(key, me))[p] or EMPTY) do
             if not before or c.at < before then made = made + c.n end
         end
+        local others = 0
+        for _, u in ipairs((select(2, Taken(p, key)))) do
+            if not before or u.at < before then others = others + u.n end
+        end
         return stock, all, math_min(all, math_floor(Used(used, key, all) + 0.001)),
-            math_max(0, made - (remade[p] and remade[p][key] or 0))
+            math_max(0, made - (remade[p] and remade[p][key] or 0)), others
     end
     -- The picks that craft an item for themselves and are not done, the older plan first: { { p, need = the units of it they
     -- still craft, but for those of the batch at that time }, ... }
@@ -1095,9 +1099,10 @@ function FM.PickExpected(pick, links)
     return expected
 end
 
--- The units of an item a frozen pick buys again because its crafts took units another pick needs (GivenSince)
+-- The units of an item a frozen pick buys again because its crafts took units another pick needs (GivenSince). Less than
+-- none: units given to it, which it buys no more
 function FM.BuysAgain(pick, key, links)
-    return math_max(0, -(GivenSince(pick, key, links)))
+    return -(GivenSince(pick, key, links))
 end
 
 -- What the links save of a plan's gold: at the AH, and of the deposits of its listings (a completed pick counts in neither).
