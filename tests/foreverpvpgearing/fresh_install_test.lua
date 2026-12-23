@@ -2,8 +2,9 @@ local H = require("harness")
 local P = require("pvp_client")
 
 -- ForeverPvPGearing right after its installation (FRV-689): empty saved data, no optional AddOn, for each of the nine
--- classes on both factions. The plan comes from the shipped data, the window and its tabs open, the commands that only
--- print answer, and the next login finds what the first one saved. Then the same while the game tells nothing yet.
+-- classes on both factions. The plan comes from the shipped data, the window with its tabs and the settings page open, the
+-- commands that only print answer, and the next login finds what the first one saved. Then the same while the game tells
+-- nothing yet.
 
 local Has = P.Has
 
@@ -56,6 +57,8 @@ local function Login(class, faction, Client, settings, data)
     local ns, env = P.Load(settings, data, function(env)
         env.UnitClass = function() return class, class, 1 end
         env.UnitFactionGroup = function() return faction end
+        -- as in the game: opening the settings page shows it, which runs its OnShow
+        env.Settings.OpenToCategory = function() env.ForeverPvPGearingSettingsPanel:Show() end
         Client(env)
         -- every text shown on a frame
         local create = env.CreateFrame
@@ -100,6 +103,8 @@ local function UseAll(ns, env)
         H.eq(answers[command] ~= "", true, "/fpg " .. command .. " answers")
     end
     ns.OpenSettings()
+    env.Advance(1)
+    H.eq(env.ForeverPvPGearingSettingsPanel:IsShown(), true, "the settings page")
     return text, answers
 end
 

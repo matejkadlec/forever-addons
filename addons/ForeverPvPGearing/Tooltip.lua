@@ -49,7 +49,7 @@ local function PlanLineOf(data)
     if not (id and char) or not (ns.ITEMS[id] or ns.KindOf(id)) then
         return nil
     end
-    return ns.PlanTipLine(id, plan, char)
+    return ns.PlanTipLine(id, plan, char, db)
 end
 
 -- Before a tooltip's lines: is it one of ours? Returns nothing, a true would stop the tooltip
