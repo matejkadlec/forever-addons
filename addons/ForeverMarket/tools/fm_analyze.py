@@ -560,7 +560,7 @@ class Market:
                 continue
             day = b36(f[0][1:])
             n, n_min, min_min, sum_min, sum_qty, sold, sold_val, amb, gap = (b36(x) or 0 for x in f[1:10])
-            out.append({'day': day, 'date': EPOCH + day * 86400, 'n': n, 'minMin': min_min or None,
+            out.append({'day': day, 'date': EPOCH + day * 86400, 'n': n, 'nMin': n_min, 'sumMin': sum_min, 'minMin': min_min or None,
                         'avgMin': sum_min / n_min if n_min else None, 'avgQty': sum_qty / n if n else 0,
                         'sold': sold, 'soldVal': sold_val, 'amb': amb, 'gap': gap})
         return out
@@ -1328,6 +1328,10 @@ def cmd_craft(m, args):
 # FM.UsualPrice and FM.FlipSignals' u7d (trade/Calc.lua): the 7 days before the day, a price on 3 of them at least (8
 # days until 1.139, FRV-487). The flip port, usual_price and the waits report read the same window
 USUAL_DAYS, USUAL_MIN_DAYS = 7, 3
+# The newest of them, whose scans are all in the 72 hours of records until the day ends: each counts at the median of its
+# scans, an older one at the average of all its scans, folded or not (trade/Calc.lua FoldDay, FRV-886; west of UTC the
+# game averages the day before yesterday too, as its rollup takes the evening scans of the day before)
+RECORD_DAYS = 2
 
 FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SHARE': 0.10, 'DIP': 0.75,
         'DEAR': 50000, 'DIP_DEAR': 0.70, 'SLIDE': 0.95,   # FRV-310, FRV-311: the Dip of an item over 5g
@@ -1682,6 +1686,45 @@ def _day_index(t):
     return _days_of_quarter(int(t // 900))[1]
 
 
+def _utc_day(t):
+    """the day of a scan's rollup: UTC days since EPOCH"""
+    return int((t - EPOCH) // 86400)
+
+
+def _roll_day(day):
+    """the local day a rollup counts on (trade/Calc.lua RollupDay)"""
+    return _day_index(EPOCH + day * 86400 + 43200)
+
+
+def _others_min(rec):
+    """FM.OthersMin of a parsed record: the cheapest price of others, None without one or when it cannot tell"""
+    if rec.get('kind') == 'b':
+        return None if rec.get('own') else rec.get('min')
+    return rec.get('minOther') or (None if rec.get('ownMin') else rec.get('min')) or None
+
+
+def whole_rolls(rolls, recs):
+    """the daily rollups of one copy, each with the scans of its day that the same copy still has as records: folding takes
+    a record out of them, so no scan counts twice (trade/Calc.lua DayLows). A scan of the next local day (east of UTC, after
+    midnight) joins the day only once it is folded, as in the game. rolls: [{'day', 'nMin', 'sumMin', and 'nOth',
+    'sumOth' where others' prices were apart}], recs: Market.records; the rollups come with avgMin"""
+    out = {roll['day']: dict(roll) for roll in rolls}
+    for rec in recs if out else ():
+        roll = out.get(_utc_day(rec['t'])) if rec.get('t') else None
+        if roll is None or roll.get('sumMin') is None or _day_index(rec['t']) > _roll_day(roll['day']):
+            continue
+        n, p, others = rec.get('scans') or 1, rec.get('min'), _others_min(rec)
+        if roll.get('nOth') is None:
+            roll['nOth'], roll['sumOth'] = roll['nMin'], roll['sumMin']
+        if p:
+            roll['nMin'], roll['sumMin'] = roll['nMin'] + n, roll['sumMin'] + n * p
+        if others:
+            roll['nOth'], roll['sumOth'] = roll['nOth'] + n, (roll['sumOth'] or 0) + n * others
+    for roll in out.values():
+        roll['avgMin'] = roll['sumMin'] / roll['nMin'] if roll.get('nMin') and roll.get('sumMin') is not None else None
+    return [out[day] for day in sorted(out)]
+
+
 def _median(vals):
     return statistics.median(vals) if vals else None
 
@@ -1734,7 +1777,17 @@ class FlipSeries:
             if not n:
                 n, s = roll.get('nMin'), roll.get('sumMin')
             if n and s is not None:
-                self.rolls[_day_index(EPOCH + roll['day'] * 86400 + 43200)] = s / n
+                self.rolls[_roll_day(roll['day'])] = s / n
+        # each day's average cheapest of others: its rollup (whole_rolls), else that of its records
+        own = {}
+        for r in recs:
+            p = _others_min(r)
+            if p:
+                e = own.setdefault(_utc_day(r['t']), [0, 0])
+                e[0] += p * (r.get('scans') or 1)
+                e[1] += r.get('scans') or 1
+        self.averages = {_roll_day(day): s / n for day, (s, n) in own.items()}
+        self.averages.update(self.rolls)
 
     def idx(self, t):
         return bisect.bisect_right(self.T, t) - 1
@@ -1794,19 +1847,19 @@ class FlipSeries:
             st['swing'] = (v[int(0.9 * (len(v) - 1))] - v[int(0.1 * (len(v) - 1))]) / mid if mid else None
         today = _day_index(self.T[i])
         days, todays = {}, []
-        # the records of the USUAL_DAYS local days before today (one day more for the hour a clock change adds)
-        for j in range(bisect.bisect_left(self.T, self.T[i] - (USUAL_DAYS + 2) * 86400), i + 1):
+        # the records of the RECORD_DAYS local days before today (one day more for the hour a clock change adds)
+        for j in range(bisect.bisect_left(self.T, self.T[i] - (RECORD_DAYS + 2) * 86400), i + 1):
             p = self.RP[j]
             if not p:
                 continue
             d = _day_index(self.T[j])
             if d == today:
                 todays.extend([p] * self.S[j])
-            elif today - USUAL_DAYS <= d < today:
+            elif today - RECORD_DAYS <= d < today:
                 days.setdefault(d, []).extend([p] * self.S[j])
         vals = []
         for d in range(today - USUAL_DAYS, today):
-            v = statistics.median(days[d]) if d in days else self.rolls.get(d)
+            v = statistics.median(days[d]) if d in days else self.averages.get(d)
             if v is not None:
                 vals.append(v)
         st['u7d'] = statistics.median(vals) if len(vals) >= USUAL_MIN_DAYS else None
@@ -2268,7 +2321,8 @@ def _flip_data(m, older, variants=(), dump=None, use=None):
     for key in keys:
         by_t, rolls = {}, {}
         for c in reversed(copies):
-            for rec in c.records(key):
+            own, had = c.records(key), []
+            for rec in own:
                 if rec['kind'] == 'r' and rec['t']:
                     by_t[rec['t']] = rec
             item = c.items.get(str(key)) or {}
@@ -2280,7 +2334,8 @@ def _flip_data(m, older, variants=(), dump=None, use=None):
                 roll = {'day': day, 'nMin': b36(f[2]) or 0, 'sumMin': b36(f[4])}
                 if len(f) > 12 and f[10]:
                     roll.update({'nOth': b36(f[10]) or 0, 'sumOth': b36(f[12])})
-                rolls[day] = roll
+                had.append(roll)
+            rolls.update((roll['day'], roll) for roll in whole_rolls(had, own))
         recs = [by_t[t] for t in sorted(by_t)]
         dumped = [_DumpRecord(r) for r in dump.records(key) if r['t']] if dump else []
         if not recs and not dumped:
@@ -3935,23 +3990,27 @@ def _upper_median(vals):
 
 def usual_price(recs, rolls, t):
     """FM.UsualPrice at the moment t (epoch seconds): per local day of the USUAL_DAYS (7) before t's day, the median of
-    its records' minimums, else that day's rollup (its average cheapest price); the median of those days (the lower one
-    of an even number), None under USUAL_MIN_DAYS (3) of them. recs: [{'t' (epoch seconds), 'min'}] (Market.records), rolls: [{'day', 'avgMin'}]
-    (Market.rollups)"""
+    its records' minimums for the last RECORD_DAYS (2), else the day's average cheapest price: its rollup's, without one
+    that of its records; the median of those days (the lower one of an even number), None under USUAL_MIN_DAYS (3) of
+    them. recs: [{'t' (epoch seconds), 'min', 'scans'}] (Market.records), rolls: [{'day', 'avgMin'}] (each copy's
+    whole_rolls: a day half folded has the rest of its scans in the records)"""
     today = _day_index(t)
-    ours = {}
+    ours, sums = {}, {}
     for x in recs:
         if x.get('t') and x.get('min'):
             d = _day_index(x['t'])
-            if today - USUAL_DAYS <= d < today:
+            if today - RECORD_DAYS <= d < today:
                 ours.setdefault(d, []).append(x['min'])
-    rolled = {}
+            elif d < today:
+                e, n = sums.setdefault(_utc_day(x['t']), [0, 0]), x.get('scans') or 1
+                e[0], e[1] = e[0] + n * x['min'], e[1] + n
+    averages = {_roll_day(day): s / n for day, (s, n) in sums.items()}
     for z in rolls:
         if z.get('day') is not None and z.get('avgMin') is not None:
-            rolled[_day_index(EPOCH + z['day'] * 86400 + 43200)] = z['avgMin']
+            averages[_roll_day(z['day'])] = z['avgMin']
     vals = []
     for d in range(today - USUAL_DAYS, today):
-        v = _upper_median(ours[d]) if d in ours else rolled.get(d)
+        v = _upper_median(ours[d]) if d in ours else averages.get(d)
         if v is not None:
             vals.append(v)
     # an even number of days takes the lower of the two in the middle (FRV-781)
@@ -4061,12 +4120,13 @@ def _share_report(m, rows, now, older=()):
         if k not in recs_of:
             # the item's records and rollups, older copies adding what the file no longer has (72h of deep records)
             recs = [x for x in m.records(k) if x.get('t') and x.get('min')]
-            rolls = list(m.rollups(k))
+            rolls = whole_rolls(m.rollups(k), recs)
             for om in older:
                 first = recs[0]['t'] if recs else math.inf
-                recs = [x for x in om.records(k) if x.get('t') and x.get('min') and x['t'] < first - 30] + recs
+                own = [x for x in om.records(k) if x.get('t') and x.get('min')]
+                recs = [x for x in own if x['t'] < first - 30] + recs
                 days = {z['day'] for z in rolls}
-                rolls += [z for z in om.rollups(k) if z['day'] not in days]
+                rolls += [z for z in whole_rolls(om.rollups(k), own) if z['day'] not in days]
             recs_of[k] = (recs, rolls)
         b['usual'] = usual_price(recs_of[k][0], recs_of[k][1], b['tE']) if b['kind'] == 'i' else None
         b['q8'], b['info'] = sell_share(b['N'], b['listed'], b['buyers'], b['kind'] == 'c', b['unit'], b['usual'])
@@ -4909,8 +4969,8 @@ class HoldData:
         for key, item in c.items.items():
             if self.keys is not None and key not in self.keys:
                 continue
-            got = self.recs.setdefault(key, {})
-            for rec in c.records(key):
+            got, own, had = self.recs.setdefault(key, {}), c.records(key), []
+            for rec in own:
                 t = rec['t']
                 if rec['kind'] == 'r' and t and t not in got:
                     got[t] = tuple(rec.get(f) for f in HOLD_FIELDS)
@@ -4925,7 +4985,8 @@ class HoldData:
                 roll = {'day': day, 'nMin': b36(f[2]) or 0, 'sumMin': b36(f[4])}
                 if len(f) > 12 and f[10]:
                     roll.update({'nOth': b36(f[10]) or 0, 'sumOth': b36(f[12])})
-                days[day] = roll
+                had.append(roll)
+            days.update((roll['day'], roll) for roll in whole_rolls(had, own))
 
     def series(self):
         """each item's FlipSeries (random suffix items left out, never a commodity), its records dropped as it is
@@ -6146,7 +6207,6 @@ RISE_BACK = 1.10               # a rise fell back: at 110% of usual or under
 RISE_GAP = 6 * 3600            # a rise's length ends at a gap over 6 hours
 RISE_GOLD_MOST = 350000        # the gold of the picks counts those of 35g or less, so no single dear craft decides
 RISE_FEWEST = 25               # fewer moments print no number
-RISE_KEPT = 3                  # the AddOn keeps an item's records 72 hours: the days before count at their average
 RISE_SIZES = (('105-125%', 1.05, 1.25), ('125-200%', 1.25, 2), ('over 200%', 2, math.inf))
 RISE_STEPS = (('105-125%', 1.05, 1.25), ('125-150%', 1.25, 1.5), ('150-200%', 1.5, 2), ('200-300%', 2, 3),
               ('over 300%', 3, math.inf))
@@ -6186,28 +6246,13 @@ class RiseData(HoldData):
     as FM.UsualPrice reads them (lows: {key: {local day: average low}})"""
 
     def __init__(self, m, older=()):
-        self.recipes, self.scans, self.rest = _recipes(m), {}, {}
+        self.recipes, self.scans = _recipes(m), {}
         super().__init__(m, older, keys=set(self.recipes))
-        self.lows = {}
-        for key, rolls in self.rolls.items():
-            lows = self.lows[key] = {}
-            for d, r in rolls.items():
-                if r['nMin'] and r['sumMin'] is not None:
-                    more, scans = self.rest.get((key, d), (0, 0))
-                    lows[_day_index(EPOCH + d * 86400 + 43200)] = (r['sumMin'] + more) / (r['nMin'] + scans)
+        self.lows = {key: {_roll_day(d): r['avgMin'] for d, r in rolls.items() if r['avgMin'] is not None}
+                     for key, rolls in self.rolls.items()}
 
     def _take(self, c):
-        had = {key: set(days) for key, days in self.rolls.items()}
         super()._take(c)
-        # the scans of a rollup's day that the same copy still has as records: no scan is in both (DayAverages, FRV-786)
-        for key, days in self.rolls.items():
-            fresh = {_day_index(EPOCH + d * 86400 + 43200): d for d in days if d not in had.get(key, ())}
-            for rec in c.records(key) if fresh else ():
-                d = fresh.get(_day_of(rec['t'])) if rec['t'] and rec.get('min') else None
-                if d is not None:
-                    more, scans = self.rest.get((key, d), (0, 0))
-                    n = rec.get('scans') or 1
-                    self.rest[(key, d)] = (more + n * rec['min'], scans + n)
         for line in as_list((c.r.get('track') or {}).get('h')):
             got = track_line(line)
             if got:
@@ -6243,23 +6288,23 @@ class RiseSeries:
                 self.scans.setdefault(_day_of(t), []).append(r.get('scans') or 1)
 
     def day_low(self, d):
-        """FM.UsualPrice's price of a day: the median of its records' minimums, else its rollup's average"""
+        """FM.UsualPrice's price of one of the last RECORD_DAYS: the median of its records' minimums, else its rollup's
+        average"""
         if d not in self._day:
             self._day[d] = _upper_median(self.mins[d]) if d in self.mins else self.lows.get(d)
         return self._day[d]
 
     def day_average(self, d):
         """a day's average cheapest listing (DayAverages of trade/Calc.lua): its rollup with the scans not
-        folded into it (RiseData), else the mean of its records, each once per scan it holds"""
+        folded into it (whole_rolls), else the mean of its records, each once per scan it holds"""
         if self.lows.get(d) or d not in self.mins:
             return self.lows.get(d)
         return sum(v * n for v, n in zip(self.mins[d], self.scans[d])) / sum(self.scans[d])
 
-    def usual_days(self, t, kept=USUAL_DAYS):
-        """the prices of the USUAL_DAYS days before t's day that have one, the lowest first; the days before the last
-        `kept` at their average, as the AddOn reads a day whose records it no longer keeps"""
+    def usual_days(self, t):
+        """the prices of the USUAL_DAYS days before t's day that have one, the lowest first, as FM.UsualPrice reads them"""
         today = _day_of(t)
-        return sorted(v for v in (self.day_low(d) if d >= today - kept else self.day_average(d)
+        return sorted(v for v in (self.day_low(d) if d >= today - RECORD_DAYS else self.day_average(d)
                                   for d in range(today - USUAL_DAYS, today)) if v)
 
     def usual(self, t):
@@ -6470,7 +6515,7 @@ def _pick_stats(moments, which, units):
 def usual_fit(c, moments):
     """how far the usual price lies over the median price of the next 72 hours: one (days of history, the usual price of
     the AddOn against it, the one that took the upper middle of an even number of days (until FRV-781) against it) per
-    day of a product, from what the AddOn still knows of the days (RISE_KEPT)"""
+    day of a product"""
     s, out, seen = c.s, [], set()
     for e in moments:
         day, end = _day_of(e['t']), s.T[e['i']] + 72 * 3600
@@ -6479,7 +6524,7 @@ def usual_fit(c, moments):
         after = [p for p in c.P[e['i'] + 1:bisect.bisect_right(s.T, end)] if p]
         if after:
             seen.add(day)
-            v, target = c.usual_days(e['t'], RISE_KEPT), statistics.median(after)
+            v, target = c.usual_days(e['t']), statistics.median(after)
             out.append((len(v), v[(len(v) - 1) // 2] / target, v[len(v) // 2] / target))
     return out
 
@@ -6636,7 +6681,7 @@ def cmd_rises(m, args):
     table(out, ['days of history', 'product-days', 'usual price', far, 'the upper middle day', far])
     _say('Medians of how far it lay off, one moment a day per product, the days before the last %d at their average '
          'cheapest listing as in the game, which keeps an item\'s records 72 hours. The usual price takes the lower one in the middle '
-         'of an even number of days since FRV-781; the upper middle day is what it took before.' % RISE_KEPT)
+         'of an even number of days since FRV-781; the upper middle day is what it took before.' % RECORD_DAYS)
 
 
 # --------------------------------------------------------------------------- main

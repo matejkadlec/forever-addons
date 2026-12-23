@@ -125,6 +125,26 @@ H.test("picks: the share is a setting", function()
     H.eq(HasStep(picks["100"], "make 18"), true, "100%: the buyers' limit, 18")
 end)
 
+H.test("picks: a craft of vendor materials alone makes at most 20% of what others list, also with a few of them cheaper on the AH", function()
+    -- 108 buyers a day: a batch of 18; others list 50, 20% of them are 10
+    local function Made(part)
+        local FM, env = Setup({ ["100"] = 27 })
+        FM.VendorUnit = function(key) if key == "900" and (part.src ~= "ah" or part.atVendor) then return 1000, { unit = 1000 } end return nil end
+        local craft = Craft("100", 200)
+        part.key, part.n = "900", 1
+        craft.parts = { part }
+        local view = View({ ["900"] = { ladder = { { 900, 1 }, { 1500, 500 } }, qty = 501, own = 0 } })
+        local pick = Compute(FM, env, { crafts = { craft } }, view)["100"]
+        for _, step in ipairs(pick.steps) do
+            local n = step:match("^make (%d+)")
+            if n then return tonumber(n) end
+        end
+    end
+    H.eq(Made({ unit = 1000, src = "vendor" }), 10, "all from the vendor")
+    H.eq(Made({ unit = 980, src = "ah", atVendor = 4, of = 5, vendorUnit = 1000 }), 10, "one unit cheaper on the AH (FRV-887)")
+    H.eq(Made({ unit = 1000, src = "ah" }), 18, "from the AH: the batch of its buyers")
+end)
+
 H.test("picks: your listings use up the cap, with no room left the item is no pick and says why", function()
     for _, noStock in ipairs({ true, false }) do
         -- 28 circulate a day: cap 7; 10 are listed in your auction list (56 buyers a day would leave 18 to make)

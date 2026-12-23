@@ -351,6 +351,21 @@ class UsualDaysTest(unittest.TestCase):
         # 8, 2 and 1 days ago: 2 days in the window, none (the 8 days had 3)
         self.assertIsNone(self.u7d({8: 100, 2: 100, 1: 100}))
 
+    def test_a_day_keeps_its_price_while_its_scans_are_folded(self):
+        # FRV-886, the case of tests/forevermarket/flips_test.lua: three days ago 1s, then yours at 50c under others' 3s
+        old = self.NOW - 3 * 86400
+        noon = [dict(record(old + k * 600, min=100, median=100), kind="r") for k in range(4)]
+        noon += [dict(record(old + (4 + k) * 600, min=50, median=300, ownMin=50, minOther=300), kind="r") for k in range(4)]
+        rest = [record(self.NOW - 2 * 86400, min=500, median=500), record(self.NOW - 86400, min=100, median=100),
+                record(self.NOW, min=700, median=700)]
+        for folded in range(len(noon) + 1):
+            gone, left = noon[:folded], noon[folded:]
+            others = [r.get("minOther") or r["min"] for r in gone]
+            rolls = [{"day": int((old - fa.EPOCH) // 86400), "nMin": folded, "sumMin": sum(r["min"] for r in gone),
+                      "nOth": folded, "sumOth": sum(others)}] if gone else []
+            s = fa.FlipSeries("123", left + rest, fa.whole_rolls(rolls, left), False, lambda units, price, t=None: None)
+            self.assertEqual(s.signals(len(s.T) - 1)["u7d"], 200, folded)
+
 
 class FlipGuardsTest(unittest.TestCase):
     """FRV-310, FRV-311: the gates of a dear item's Dip in the tool's own parts (the rule's cases are in the shared

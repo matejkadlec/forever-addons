@@ -451,7 +451,7 @@ function FM.LevelUpTooltipLines(tip, row)
     local src = row.src or {}
     local labels = { vendor = "vendor", ah = "AH", last = "last seen", craft = "crafted" }
     for _, m in ipairs(type(src.parts) == "table" and src.parts or {}) do
-        local how = labels[m.src] or tostring(m.src or "?")
+        local how = m.atVendor and "AH and vendor" or labels[m.src] or tostring(m.src or "?")
         Line(Name(m.key), string_format("%s x %s", FM.FormatCount(m.n or 0), Money(m.unit)) .. GREY .. "  " .. how .. "|r")
     end
     Line("Materials", Money(c.cost))

@@ -342,7 +342,7 @@ H.test("names: only gear has variants, as in the game", function()
 end)
 
 -- Prices on three days before today only, the first of them in three scans that leave the 72 hours of records later today:
--- their median is 100, their mean 200
+-- their median is 100, their mean 200, which it counts at from the start (FRV-886)
 local function ThreeDays(r, rolled)
     local records = {}
     local function Record(minutes, price)
@@ -362,9 +362,9 @@ end
 
 H.test("prices: a 0, and a usual price that moves without a scan", function()
     H.eq((After(function(r) r.items["1000"].d = r.items["1000"].d:gsub("(r%w+),%w+,", "%1,0,", 1) end)):find("Prices: none is 0 or not a number: new", 1, true) ~= nil, true, "a price of 0")
-    H.eq((After(function(r) ThreeDays(r) end)), USUAL .. ": FRV-886 1", "the day itself stays the same: the open bug")
-    -- a rollup of that day without its sum: the day's mean changes too
-    H.eq((After(function(r) ThreeDays(r, "D" .. B(math.floor(N / 1440) - 3) .. ",4,4") end)), USUAL .. ": new 1", "the day itself moves: not that bug")
+    H.eq((After(function(r) ThreeDays(r) end)), "", "a day that leaves the records keeps its price")
+    -- a rollup of that day without its sum: the day's mean changes as its scans join it
+    H.eq((After(function(r) ThreeDays(r, "D" .. B(math.floor(N / 1440) - 3) .. ",4,4") end)), USUAL .. ": new 1", "a day that moves")
 end)
 
 H.test("loading: a value it changes, data that does not load, a clean-up that stops", function()
