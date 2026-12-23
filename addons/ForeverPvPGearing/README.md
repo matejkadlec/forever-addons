@@ -20,7 +20,7 @@ For **WoW: Forever**. It picks the next PvP reward to aim for and tells you what
 - It remembers for each character the Honor, marks, rank, PvP gear and last 500 battlegrounds you have. Open your bank once so that marks and gear kept there count too
 - `/fpg debug` prints your PvP rank and Rank Points, your Honor, your marks of honor (in your bags, and with your bank), the rewards you own, what the game tells about a battleground and which AddOn restrictions the game has in force
 - `/fpg on` and `/fpg off` enable and disable the AddOn, `/fpg help` shows the commands
-- Settings: `Esc -> Options -> AddOns -> Jim's Forever AddOns -> PvP Gearing`
+- Settings: `Esc -> Options -> AddOns -> Jim's Forever AddOns -> PvP Gearing`, or `/fpg options` ([The settings](#the-settings))
 
 It only reads: it never buys, queues or uses an item for you.
 
@@ -43,7 +43,7 @@ The second tab at the bottom of the window, made of the battlegrounds the AddOn 
   - A `?` stands where fewer than 3 games tell the number
   - `Length` is the time from entering to leaving. `Honor`, `Rank Pts` and `Marks` are what one game gives on average, games you left early included
   - `Honor/h` is Honor an hour. `With queue time` counts your waiting too, where the game told it; without it only the time inside counts
-  - Games that ended at the Honor cap are left out of both Honor numbers, those that ended at the week's cap of Rank Points or with full marks out of those: they would make a battleground look worse than it is
+  - Games that ended at the Honor cap are left out of both Honor numbers, those that ended at the week's cap of Rank Points or with full marks out of those: they would make a battleground look worse than it is. `Leave games at the Honor cap out of the averages` in the settings, when off, counts the first kind
   - Point at a row for its draws, the games you left early and how many games the Honor comes from
 - **Your last 20 games:** when, where, the result, the length, the wait in the queue, what it gave, and your killing blows (KB), honorable kills (HK), deaths, damage and healing. The last five are empty where the game did not tell them
 - Click a column's name to sort by it, again for the other way round
@@ -65,7 +65,7 @@ The **Enchants tab** has a row for each piece you wear that takes an enchant: th
 
 A small frame with your aim, a bar for its Honor and one for each kind of mark it needs, and what to do in a few words: "about 4 Arathi Basin games", "needs Rank 9", "you can buy it now".
 
-- It is **green** when you can buy your aim, **orange** when your Honor has reached 90% of its cap
+- It is **green** when you can buy your aim, **orange** when your Honor is nearly full (90% of its cap, yours to change in the settings)
 - **Drag** it where you want it. **Click** it for the window. **Right-click** it for `Show the way to the vendor`, `Lock` and `Hide the tracker`
 - In the settings, or with `/fpg tracker` (shows or hides it), `/fpg tracker lock`, `/fpg tracker combat` (hides it in a fight, off at first), `/fpg tracker scale 120` (50 to 200) and `/fpg tracker opacity 80` (20 to 100)
 - It is not there when there is nothing to aim for, or while the game does not tell your PvP rank
@@ -90,12 +90,25 @@ Each can be turned off in the settings or with `/fpg alerts <name>`; `/fpg alert
 | --- | --- |
 | `aim` | Your aim can be bought: one chat line with the vendor, a text on the screen (`text`) and a sound (`sound`), once for each aim |
 | `game` | After each battleground: what it gave and what is left for your aim |
-| `honor` | Your Honor reaches 90% of its cap: what to buy now, or that nothing can be bought yet. Also when your Tarnished Undermine Reals reach 90% of theirs and something is worth buying for them |
-| `marks` | You have 28 or more of a mark (you can carry 30) |
+| `honor` | Your Honor reaches 90% of its cap (50 to 100% in the settings): what to buy now, or that nothing can be bought yet. Also when your Tarnished Undermine Reals reach the same share of theirs and something is worth buying for them |
+| `marks` | You have 28 or more of a mark (10 to 30 in the settings; you can carry 30), those in the bank included |
 | `rank` | You reached this week's cap of Rank Points |
 | `vendor` | The highlight of your aim in the vendor's window |
 
-In a battleground and in a fight there is only the chat line; the text and the sound come afterwards.
+In a battleground and in a fight there is only the chat line; the text and the sound come afterwards. The settings let you pick the sound and `Test` it with the text.
+
+## The settings
+
+`/fpg options`, the gear in the window, or `Esc -> Options -> AddOns -> Jim's Forever AddOns -> PvP Gearing`. Point at a setting for what it does and its default.
+
+- **General:** the AddOn's switch, and the window's key
+- **Plan:** the PvP trinket first, epic pieces as aims (off: the plan stops at the blue ones), the picks not bought with Honor, whether the bank counts, what values your items, and the items you pinned or skipped, to take back one by one or all at once
+- **Alerts:** each alert, its sound, and from when Honor and marks count as nearly full
+- **Tracker:** the small frame, and the lines on item tooltips
+- **Battlegrounds:** whether they are recorded, what the averages count, and `Reset statistics`
+- **Enchants:** the advice, and only what your characters can make
+
+`Settings for` at the top gives a character its own settings; `Import` and `Export` copy them to another character, account or player; `Defaults` asks first and can be undone. What values your items, the pinned and skipped items and the statistics always belong to the character you play: neither `Defaults` nor an import touches them.
 
 ## How the plan chooses
 

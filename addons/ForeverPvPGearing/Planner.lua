@@ -125,6 +125,21 @@ function ns.CurrentWeights()
     return char and Weights(char) or nil
 end
 
+-- The player's own choice (an entry of ns.WeightsList) and, when it is not there now (a Pawn scale deleted, hidden, or
+-- Pawn off), its name instead; nothing while the AddOn chooses
+function ns.ChosenWeights()
+    local char = ns.GetCharacter()
+    local chosen = char and type(char.weights) == "table" and char.weights
+    if not (chosen and (chosen.scale or chosen.profile)) then
+        return nil
+    end
+    local now = Weights(char)
+    if (chosen.scale and now.scale == chosen.scale) or (chosen.profile and now.profile == chosen.profile) then
+        return now
+    end
+    return nil, tostring(chosen.scale or chosen.profile)
+end
+
 -- The values known, by link or reward, of the weights they were made with
 local values, valuesOf = {}, nil
 -- [item] = true: asked of the game, not there yet
@@ -278,8 +293,8 @@ local function HookPawn()
 end
 
 -- The character's picks not bought with Honor (FRV-683) as ns.MakePlan takes them, without those the game does not know,
--- and how many of them still load. factor: as BonusWorth gives it
-local function PickList(char, held, weights, factor)
+-- and how many of them still load. held: with the bank, pays: what counts for getting them, factor: as BonusWorth gives it
+local function PickList(char, held, pays, weights, factor)
     local picks, pending = {}, 0
     local profile = weights.profile or ns.CLASS_WEIGHTS[char.class]
     for _, id in ipairs(ns.PicksOf(char.class, char.faction)) do
@@ -288,7 +303,7 @@ local function PickList(char, held, weights, factor)
         if value then
             picks[#picks + 1] = { id = id, slot = pick.slot, value = value + ns.PickFlat(id, profile) * factor,
                 owned = (held[id] or 0) > 0, unique = pick.unique or (pick.quest and pick.quest[char.faction]),
-                progress = ns.PickProgress(id, char.faction, char, held) }
+                progress = ns.PickProgress(id, char.faction, char, pays) }
         elseif not IsGone(id) then
             pending = pending + 1
         end
@@ -310,19 +325,22 @@ local function State(char)
         values, valuesOf = {}, key
     end
     local games, now = ns.Games(), ns.Now()
-    local rates = ns.AllRates(games)
+    local db = ns.GetDB()
+    local rates = ns.AllRates(games, not db.leaveCapped)
     local info = { weights = weights, rates = rates, loading = 0, pending = 0,
         weekHours = (ns.WeekHours(games, now)) }
     local pace, weeks = ns.CharacterPace(char)
     info.pace, info.paceEstimate = ns.PlanPace(rates, char.rank, info.weekHours, pace, weeks)
-    local owned, held, reading = ns.OwnedRewards(char), ns.HeldItems(char), ns.GameReading(char)
+    -- what lies in the bank is owned either way, but pays for the plan only while it counts
+    local owned, held = ns.OwnedRewards(char), ns.HeldItems(char)
+    local pays, reading = ns.HeldItems(char, not db.countBank), ns.GameReading(char, not db.countBank)
     if char.pin and owned[char.pin] then
         char.pin = nil
     end
     local state = { class = char.class, faction = char.faction, values = {}, owned = owned, seals = {},
         honor = reading.honor, honorCap = reading.honorCap, marks = reading.marks, pace = info.pace,
         weekHours = info.weekHours, weekLeft = 1, play = ns.PlayRates(rates), prices = ns.GetStore().prices,
-        trinketFirst = ns.GetDB().trinketFirst, pin = char.pin, skip = char.skip,
+        trinketFirst = db.trinketFirst, noEpics = not db.aimEpics, pin = char.pin, skip = char.skip,
         dual = ns.Ask(CanDualWield) == true }
     for id, item in pairs(ns.ITEMS) do
         if ns.IsForClass(id, char.class, char.faction) then
@@ -339,13 +357,13 @@ local function State(char)
         info.loading = info.loading + ((worn.value or IsGone(worn.item)) and 0 or 1)
     end
     for slot, seal in pairs(ns.SEALS) do
-        state.seals[slot] = (held[seal.item] or 0) > 0 or nil
+        state.seals[slot] = (pays[seal.item] or 0) > 0 or nil
     end
     local factor
     state.bonus, factor = BonusWorth(weights, char.class, char.faction)
     state.trinketValue = ns.TRINKET_VALUE * factor
-    if ns.GetDB().includePicks then
-        state.picks, info.pending = PickList(char, held, weights, factor)
+    if db.includePicks then
+        state.picks, info.pending = PickList(char, held, pays, weights, factor)
         local profile = weights.profile or ns.CLASS_WEIGHTS[char.class]
         for _, worn in ipairs(state.worn) do
             -- one that is worn is worth as much as in the list
@@ -659,6 +677,12 @@ local function WithReward(text, done, picks)
     end)
 end
 
+-- A character's own choice changed: a new plan, and the settings page shows it
+local function Refresh()
+    ns.PlanChanged()
+    ns.RefreshSettingsPanel()
+end
+
 -- Make a reward the aim until it is bought; nil: the plan chooses again
 function ns.SetPin(reward)
     local char = ns.GetCharacter()
@@ -669,7 +693,7 @@ function ns.SetPin(reward)
     if reward and type(char.skip) == "table" then
         char.skip[reward], char.skip[ns.BLUE_OF[reward] or reward] = nil, nil
     end
-    ns.PlanChanged()
+    Refresh()
 end
 
 -- Leave a reward or a pick out of the plan (on) or take it back in. One left out is no aim, nor the epic piece made of it
@@ -683,7 +707,29 @@ function ns.SetSkipped(reward, on)
     if on and (char.pin == reward or (char.pin and ns.BLUE_OF[char.pin] == reward)) then
         char.pin = nil
     end
-    ns.PlanChanged()
+    Refresh()
+end
+
+-- What this character has pinned and skipped, for the settings page: { { id, pinned }, ... }, the pinned one first
+function ns.PinsAndSkips()
+    local char, list = ns.GetCharacter() or {}, {}
+    for id in pairs(type(char.skip) == "table" and char.skip or {}) do
+        list[#list + 1] = { id = id }
+    end
+    table.sort(list, function(a, b) return a.id < b.id end)
+    if char.pin then
+        table.insert(list, 1, { id = char.pin, pinned = true })
+    end
+    return list
+end
+
+-- Unpin and take back everything skipped
+function ns.ClearPinsAndSkips()
+    local char = ns.GetCharacter()
+    if char then
+        char.pin, char.skip = nil, nil
+        Refresh()
+    end
 end
 
 -- /fpg pin <item>
@@ -729,14 +775,6 @@ function ns.SkipReward(text)
     end, true)
 end
 
--- The settings page shows what a command changed
-local function Refresh()
-    ns.PlanChanged()
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
-    end
-end
-
 -- Let an entry of ns.WeightsList value this character's items; nil: the default again
 function ns.SetWeights(weights)
     local char = ns.GetCharacter()
@@ -773,25 +811,15 @@ function ns.ChooseWeights(text)
     ns.Print(L.WEIGHTS_SET, chosen.text)
 end
 
--- Whether the PvP trinket comes before everything else
-function ns.SetTrinketFirst(on)
-    ns.GetDB().trinketFirst = on
-    Refresh()
-end
-
+-- /fpg trinket: whether the PvP trinket comes before everything else
 function ns.ToggleTrinketFirst()
-    ns.SetTrinketFirst(not ns.GetDB().trinketFirst)
+    ns.SetOption("trinketFirst", not ns.GetDB().trinketFirst)
     ns.Print(L.TRINKET_FIRST, ns.GetDB().trinketFirst and L.ON or L.OFF)
 end
 
--- Whether the picks not bought with Honor compete in the plan
-function ns.SetIncludePicks(on)
-    ns.GetDB().includePicks = on
-    Refresh()
-end
-
+-- /fpg picks: whether the picks not bought with Honor compete in the plan
 function ns.ToggleIncludePicks()
-    ns.SetIncludePicks(not ns.GetDB().includePicks)
+    ns.SetOption("includePicks", not ns.GetDB().includePicks)
     ns.Print(L.INCLUDE_PICKS, ns.GetDB().includePicks and L.ON or L.OFF)
 end
 

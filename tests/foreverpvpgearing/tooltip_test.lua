@@ -169,12 +169,12 @@ end)
 
 H.test("the setting off, or the AddOn: no block, and ForeverArtisan's line stays", function()
     local _, env = P.Load(nil, nil, Client(true))
-    local box = env.ForeverPvPGearingSettingsSoldBy
+    local box = env.ForeverPvPGearingSettingssoldByTooltip
     box.checked = false
     box.scripts.OnClick(box)
     H.eq(env.ForeverPvPGearingSettings.soldByTooltip, false, "unticked")
     H.same(env.Build(env.GameTooltip, HANDS), { "Sold by FA" }, "the setting off")
-    env.ForeverPvPGearingSettingsDefaults.scripts.OnClick()
+    P.Confirm(env, "Defaults")
     H.eq(box.checked, true, "Defaults")
     H.same(env.Build(env.GameTooltip, HANDS), BLOCK, "on again")
     env.SlashCmdList["FPG"]("off")
@@ -204,9 +204,9 @@ H.test("the item's place in the plan stands below the block, for items of the pl
     H.same(env.Build(env.GameTooltip, LINEN), { "Sold by FA" }, "a normal item")
     H.same(env.Build(env.GameTooltip, P.SECRET), { "Sold by FA" }, "a hidden item")
     -- each switch turns off its own lines
-    ns.SetSoldByTooltip(false)
+    ns.SetOption("soldByTooltip", false)
     H.same(env.Build(env.GameTooltip, HANDS), { "Sold by FA", line }, "without the block")
-    ns.SetSoldByTooltip(true)
+    ns.SetOption("soldByTooltip", true)
     env.SlashCmdList["FPG"]("tooltip")
     H.same(env.Build(env.GameTooltip, HANDS), BLOCK, "without the line")
     env.SlashCmdList["FPG"]("tooltip")

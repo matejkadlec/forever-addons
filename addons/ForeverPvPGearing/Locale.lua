@@ -63,13 +63,32 @@ L.ALREADY_DISABLED = "%s is already disabled"
 
 -- The options by their setting (/fpg tracker, tooltip, queue and enchants; the settings page)
 L.OPTION_NAMES = {
+    enabled = "Enable Forever PvP Gearing",
+    trinketFirst = "Buy the PvP trinket first",
+    aimEpics = "Aim for the epic pieces (seals)",
+    includePicks = "Include picks not bought with Honor",
+    countBank = "Count the bank",
+    alertAim = "Tell me when I can buy my aim",
+    alertText = "Text on the screen",
+    alertSound = "Sound",
+    alertSoundKit = "Which sound",
+    highlightAim = "Highlight my aim at the vendor",
+    alertHonor = "Warn before the Honor cap",
+    honorWarning = "From this much of the cap",
+    alertMarks = "Warn when marks are nearly full",
+    marksWarning = "From this many marks of a kind",
+    alertRank = "Tell me at the week's cap of Rank Points",
+    alertGame = "A line after each battleground",
     showTracker = "Show the tracker",
     lockTracker = "Lock the tracker",
     hideTrackerInCombat = "Hide the tracker in combat",
     trackerScale = "Scale of the tracker",
     trackerOpacity = "Opacity of the tracker",
     planTooltip = "Show the place in your plan on tooltips",
+    soldByTooltip = "Show where to buy PvP items on their tooltips",
+    recordGames = "Record my battlegrounds",
     queueTime = "Count queue time in Honor an hour",
+    leaveCapped = "Leave games at the Honor cap out of the averages",
     enchantAdvice = "Show enchant advice",
     onlyMyEnchants = "Only enchants my characters can make"
 }
@@ -398,8 +417,8 @@ L.STATS_TIPS = {
     losses = "Games lost",
     winRate = "Games won of those played to the end with a result",
     minutes = "Average time from entering to leaving",
-    honor = "Average Honor of a game. Games that ended at the Honor cap are left out",
-    hour = "Honor an hour, with or without the time in the queue (the switch above). Games that ended at the Honor cap are left out",
+    honor = "Average Honor of a game. Games that ended at the Honor cap are left out, unless the settings count them",
+    hour = "Honor an hour, with or without the time in the queue (the switch above). Games that ended at the Honor cap are left out, unless the settings count them",
     rank = "Average Rank Points of a game. Games that ended at the week's cap are left out",
     marks = "Average marks of a game. Games that filled your marks are left out"
 }
@@ -582,6 +601,7 @@ L.HELP_QUEUE = "Turn counting the queue time in the Battlegrounds tab's Honor an
 L.HELP_GAMES = "List your last battlegrounds and what each gave"
 L.HELP_RATES = "Show what each battleground gives you a game and an hour"
 L.HELP_PRICES = "List what every PvP reward of your class costs and whether a vendor has confirmed it"
+L.HELP_OPTIONS = "Open the settings"
 L.HELP_DEBUG = "Print what the game tells now: your rank, Rank Points, Honor, marks, owned rewards, battleground and the active AddOn restrictions"
 L.HELP_HELP = "Show this help"
 
@@ -593,14 +613,87 @@ L.DEBUG_HEADER = "%s v%s is"
 -- Settings panel
 L.SETTINGS_NAME = "PvP Gearing"
 L.SETTINGS_DESCRIPTION = "Picks your next PvP reward from your gear, Honor, marks, rank and battlegrounds (/fpg)"
-L.SETTINGS_TITLE = "|cFFFF8000Forever|r PvP Gearing"
-L.SETTINGS_USER = "User Settings"
-L.SETTINGS_ENABLE = "Enable PvP Gearing"
-L.SETTINGS_TRINKET = "Buy the PvP trinket first"
-L.SETTINGS_PICKS = "Include picks not bought with Honor"
-L.SETTINGS_SOLD_BY = "Show where to buy PvP items on their tooltips"
+L.SETTINGS_PAGE = "Your next PvP reward: the plan, its alerts and what is shown."
 L.SETTINGS_WEIGHTS = "Items are valued by"
-L.SETTINGS_ALERTS = "Alerts"
-L.SETTINGS_DISPLAY = "Tracker, tooltips and statistics"
-L.SETTINGS_PERCENT = "%s: %d%%"
-L.SETTINGS_DEFAULTS = "Defaults"
+L.CANCEL = "Cancel"
+L.NEEDS = "Needs \"%s\"."
+L.NOT_SHOWN = "Belongs to the character you play. Pick the settings it uses in \"Settings for\" to change it."
+L.TAB_GENERAL = "General"
+L.TAB_ALERTS = "Alerts"
+L.TAB_TRACKER = "Tracker"
+
+-- What each option does; its default is added below it
+L.OPTION_TIPS = {
+    enabled = "Switches the whole AddOn on or off, like /fpg on and /fpg off. What happens while it is off is not recorded.",
+    trinketFirst = "The PvP trinket is your aim until you own it. Off: the plan leaves the trinket out.",
+    aimEpics = "The plan may aim for epic pieces, which need the blue piece and its slot's seal. Off: only the blue pieces, "
+        .. "the weapons and accessories. An epic piece you pin stays your aim.",
+    includePicks = "Gear for Tarnished Undermine Reals, from quests and from reputation competes with the Honor rewards.",
+    countBank = "Marks and seals in your bank count as if you had them with you. Off: only those in your bags. "
+        .. "The bank is known from your last visit. The warning about full marks always counts the bank.",
+    alertAim = "A line in the chat as soon as you have the Honor, the marks and the rank for your aim.",
+    alertText = "The same as a text in the middle of the screen.",
+    alertSound = "Plays a sound with it.",
+    alertSoundKit = "Every sound of the game. Rest the mouse on one in the list to hear it.",
+    highlightAim = "A glow around what your aim needs, in the window of the vendor who sells it.",
+    alertHonor = "A line in the chat when your Honor or your Reals are nearly full, with what you can buy now.",
+    honorWarning = "The warning comes at this part of the most Honor (or Reals) you can hold.",
+    alertMarks = "A line in the chat when the marks of a battleground are nearly full. You can hold 30 of each.",
+    marksWarning = "The warning comes at this many marks of one battleground, those in the bank included.",
+    alertRank = "A line in the chat when you reach the most Rank Points this week allows.",
+    alertGame = "What the battleground gave you and what is left for your aim.",
+    showTracker = "A small frame with your aim, its Honor and marks and what to do next.",
+    lockTracker = "Keeps it from being dragged.",
+    hideTrackerInCombat = "Hides it while you fight.",
+    trackerScale = "Its size.",
+    trackerOpacity = "How solid it is: 100% hides what is behind it the most.",
+    planTooltip = "A line on a PvP item's tooltip: your aim, or which step of your plan it is.",
+    soldByTooltip = "The vendor, the place and the price on a PvP item's tooltip.",
+    recordGames = "Saves each battleground: its result, length and queue and what it gave. The plan's times and the "
+        .. "Battlegrounds tab are made of them. Off: nothing new is recorded, what is saved stays.",
+    queueTime = "An hour is an hour with the waiting in the queue. Off: only the time inside.",
+    leaveCapped = "A game played at the Honor cap gave you less than it is worth, so it does not count for the Honor a game and an hour.",
+    enchantAdvice = "The best enchants of a slot beside the item you select, and in the Enchants tab.",
+    onlyMyEnchants = "Leaves out enchants that none of your characters can make. Open each one's profession window once."
+}
+
+-- The cards and their rows
+L.CARD_WINDOW = "Window"
+L.WINDOW_KEY = "Opens with the key: %s"
+L.NO_KEY = "none"
+L.BINDINGS = "Key bindings..."
+L.BINDINGS_TIP = "Opens the game's key bindings at Jim's Forever AddOns. /fpg opens the window too."
+L.CARD_PROBLEM = "When something looks wrong"
+L.DEBUG_LINES = {
+    "/fpg debug prints in the chat what the game tells the AddOn now:",
+    "your rank, Honor, marks and rewards. Add it when you report a problem."
+}
+L.CARD_PLAN = "What the plan may choose"
+L.CARD_WEIGHTS = "What an item is worth"
+L.WEIGHTS_AUTO = "Automatic"
+L.WEIGHTS_TIP = "Pawn's scales while Pawn is loaded, and the built-in weights. Automatic takes a Pawn scale for PvP, else "
+    .. "Pawn's first one, else your class's built-in weights. Saved for this character only; Defaults does not change it."
+L.WEIGHTS_NOW = "Used now: %s"
+L.WEIGHTS_MISSING = "Not found: %s. Used in its place: %s"
+L.CARD_ITEMS = "Pinned and skipped items"
+L.ITEMS_NONE = "None. Right-click an item in the window to pin or skip it."
+L.ITEMS_HINT = "A pinned item is your aim until you buy it, a skipped one is left out."
+L.ITEM_PINNED = "pinned"
+L.ITEM_SKIPPED = "skipped"
+L.REMOVE = "Remove"
+L.ITEMS_RESET = "Reset all"
+L.ITEMS_RESET_TIP = "Unpins your aim and brings back every skipped item, after you confirm it."
+L.ITEMS_CONFIRM = "Unpin your aim and bring back every skipped item of this character?"
+L.CARD_AIM = "When my aim can be bought"
+L.CARD_FULL = "Before something is full"
+L.CARD_AFTER = "After a battleground"
+L.TEST = "Test"
+L.TEST_TIP = "Shows the text and plays the sound as they are set here."
+L.TEST_NOTHING = "Needs \"Text on the screen\" or \"Sound\"."
+L.ALERT_TEST = "This is how your aim is announced"
+L.CARD_TOOLTIPS = "Item tooltips"
+L.CARD_RECORD = "Recording"
+L.GAMES_RECORDED = "Recorded for this character: %d"
+L.STATS_RESET_TIP = "Deletes this character's recorded battlegrounds, after you confirm it. The plan's times are made of them."
+L.STATS_NOTHING = "No battleground is recorded for this character."
+L.CARD_AVERAGES = "Averages"

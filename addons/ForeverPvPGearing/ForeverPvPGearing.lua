@@ -119,11 +119,12 @@ ns.GetVersion = GetVersion
 -- Saved settings and data
 --------------------------------------------------------------------------------
 
-local db, store
+local store
 
--- The saved settings (defaults before ADDON_LOADED, so early calls never fail)
+-- The settings this character uses: its own set, else All characters' (JimsForeverSettings.lua; the defaults before
+-- ADDON_LOADED, so early calls never fail)
 function ns.GetDB()
-    return db or ns.DEFAULTS
+    return ns.settings and ns.settings:Used() or ns.DEFAULTS
 end
 
 -- The saved data (ForeverPvPGearingDB), nil before ADDON_LOADED
@@ -157,37 +158,43 @@ function ns.GetCharacter()
     return ns.CharacterTable(store, ns.CharacterKey(Text(UnitGUID and UnitGUID("player")), PlayerName()))
 end
 
--- Turn the AddOn on or off (no reload needed)
-function ns.SetAddonEnabled(enabled)
-    if not db then
+-- Change a setting (SettingsList.lua): of the set in use, or of the one the settings page shows (set)
+function ns.SetOption(key, value, set)
+    local settings = ns.settings
+    if not settings then
         return
     end
-    if db.enabled == enabled then
+    if settings:Change(set or settings:GetUsedKey(), key, value) then
+        settings:GetEntry(key).Apply()
+    end
+    settings:Refresh()
+end
+
+-- /fpg on and off (no reload needed)
+function ns.SetAddonEnabled(enabled)
+    if ns.GetDB().enabled == enabled then
         ns.Print(string_format(enabled and L.ALREADY_ENABLED or L.ALREADY_DISABLED, ADDON_DISPLAY_NAME))
         return
     end
-    db.enabled = enabled
-    ns.Print(string_format(enabled and L.ENABLED or L.DISABLED, ADDON_DISPLAY_NAME))
-    ns.RestartReadings()
-    ns.PlanChanged()
-    ns.RefreshTracker()
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
-    end
+    ns.SetOption("enabled", enabled)
 end
 
--- Set an option that changes only what is shown, not the plan: the tracker's, the tooltip's line, the queue in the
--- rates, the enchant advice
-function ns.SetOption(key, value)
-    if not db then
-        return
+function ns.PrintEnabled()
+    ns.Print(string_format(ns.GetDB().enabled and L.ENABLED or L.DISABLED, ADDON_DISPLAY_NAME))
+end
+
+-- Whether the AddOn was on and recorded battlegrounds when this was last looked at
+local wasEnabled, wasRecording
+
+-- The readings begin anew when the AddOn was switched, a running game ends unrecorded when the recording was
+function ns.ApplySwitches()
+    local db = ns.GetDB()
+    if wasEnabled ~= nil and wasEnabled ~= db.enabled then
+        ns.RestartReadings()
+    elseif wasRecording ~= nil and wasRecording ~= db.recordGames then
+        ns.StopGame()
     end
-    db[key] = ns.LIMITS[key] and ns.ClampNumber(key, value) or value
-    ns.RefreshTracker()
-    ns.RefreshWindow()
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
-    end
+    wasEnabled, wasRecording = db.enabled, db.recordGames
 end
 
 local events = CreateFrame("Frame")
@@ -196,13 +203,16 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(_, event, ...)
     if event == "ADDON_LOADED" then
         if ... == addonName then
-            ForeverPvPGearingSettings = ns.CleanSettings(ForeverPvPGearingSettings)
+            ForeverPvPGearingSettings = ns.LoadSettings(ForeverPvPGearingSettings)
             ForeverPvPGearingDB = ns.CleanDB(ForeverPvPGearingDB)
-            db, store = ForeverPvPGearingSettings, ForeverPvPGearingDB
+            store = ForeverPvPGearingDB
         end
     elseif event == "PLAYER_LOGIN" then
         -- the character's table exists from its first login on
         ns.GetCharacter()
+        -- not at ADDON_LOADED: the game may name the character later, and with it which settings count
+        ns.ApplySwitches()
+        ns.BuildSettingsPanel()
     end
 end)
 
@@ -281,7 +291,7 @@ end
 
 -- Print what the client answers now (for the in-game test)
 local function PrintDebug()
-    ns.Print(string_format(L.DEBUG_HEADER, ADDON_DISPLAY_NAME, GetVersion()), db.enabled and L.ON or L.OFF)
+    ns.Print(string_format(L.DEBUG_HEADER, ADDON_DISPLAY_NAME, GetVersion()), ns.GetDB().enabled and L.ON or L.OFF)
     local lines = { RankText(), HonorText(), MarksText(), RestrictionsText() }
     for _, line in ipairs(ns.CharacterDebugLines()) do
         lines[#lines + 1] = line
@@ -306,8 +316,8 @@ end
 local function SwitchAlert(name)
     for _, alert in ipairs(ns.ALERTS) do
         if alert.name == name then
-            ns.SetAlert(alert.key, not db[alert.key])
-            ns.Print(L.ALERT_NAMES[name] .. ":", db[alert.key] and L.ON or L.OFF)
+            ns.SetOption(alert.key, not ns.GetDB()[alert.key])
+            ns.Print(L.ALERT_NAMES[name] .. ":", ns.GetDB()[alert.key] and L.ON or L.OFF)
             return
         end
     end
@@ -318,14 +328,14 @@ local function SwitchAlert(name)
     ns.Print(L.ALERTS_HEADER)
     for _, alert in ipairs(ns.ALERTS) do
         print(string_format("  %s%s %s- %s: %s%s|r", COLOR.ORANGE, alert.name, COLOR.YELLOW, L.ALERT_NAMES[alert.name],
-            COLOR.ORANGE, db[alert.key] and L.ON or L.OFF))
+            COLOR.ORANGE, ns.GetDB()[alert.key] and L.ON or L.OFF))
     end
 end
 
 -- Turn one of those options on or off
 local function SwitchOption(key)
-    ns.SetOption(key, not db[key])
-    ns.Print(L.OPTION_NAMES[key] .. ":", db[key] and L.ON or L.OFF)
+    ns.SetOption(key, not ns.GetDB()[key])
+    ns.Print(L.OPTION_NAMES[key] .. ":", ns.GetDB()[key] and L.ON or L.OFF)
 end
 
 -- /fpg tracker: show or hide it, or one of its options, "lock", "combat", "scale <number>" and "opacity <number>"
@@ -350,7 +360,7 @@ local function SwitchTracker(text)
         return
     end
     ns.SetOption(key, number)
-    ns.Print(L.OPTION_NAMES[key] .. ":", db[key] .. "%")
+    ns.Print(L.OPTION_NAMES[key] .. ":", ns.GetDB()[key] .. "%")
 end
 
 -- /fpg enchants: one of its options, "advice" and "mine", else the best enchants of a slot
@@ -394,6 +404,7 @@ local function PrintHelp()
         { " games", L.HELP_GAMES },
         { " rates", L.HELP_RATES },
         { " prices", L.HELP_PRICES },
+        { " options", L.HELP_OPTIONS },
         { " debug", L.HELP_DEBUG },
         { " help", L.HELP_HELP }
     }) do
@@ -421,6 +432,7 @@ local SUBCOMMANDS = {
     ["games"] = { handler = function() ns.PrintGames() end, args = 0 },
     ["rates"] = { handler = function() ns.PrintRates() end, args = 0 },
     ["prices"] = { handler = function() ns.PrintPrices() end, args = 0 },
+    ["options"] = { handler = function() ns.OpenSettings() end, args = 0 },
     ["debug"] = { handler = PrintDebug, args = 0 },
     ["help"] = { handler = PrintHelp, args = 0 }
 }
@@ -428,14 +440,14 @@ local SUBCOMMANDS = {
 -- The key binding (Bindings.xml)
 BINDING_NAME_FOREVERPVPGEARING_TOGGLE = L.BINDING_TOGGLE
 function ForeverPvPGearing_ToggleWindow()
-    if db then
+    if store then
         ns.ToggleWindow()
     end
 end
 
 SLASH_FPG1 = SLASH_COMMAND
 SlashCmdList["FPG"] = function(msg)
-    if not db then
+    if not store then
         return
     end
     local command, args, word = ns.ParseCommand(msg, SUBCOMMANDS)

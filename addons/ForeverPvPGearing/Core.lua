@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- The pure logic, no game calls (tested in tests/foreverpvpgearing/): the saved settings' defaults and cleanup, the
+-- The pure logic, no game calls (tested in tests/foreverpvpgearing/): the settings' defaults and limits, the
 -- saved data with its table per character, what a reward is and costs (FRV-677), what a character owns, its purchases
 -- and seals from two readings and its Rank Points per week (FRV-678), the battleground games and what they pay
 -- (FRV-679), the enchants of a slot by their worth (FRV-684), and the parsing of /fpg. The plan is in Plan.lua.
@@ -35,13 +35,16 @@ ns.COLOR = {
 -- Saved data
 --------------------------------------------------------------------------------
 
--- Account-wide settings (ForeverPvPGearingSettings)
+-- The settings' defaults (ForeverPvPGearingSettings); what each one is: SettingsList.lua
 ns.DEFAULTS = {
     enabled = true,
     -- the PvP trinket is the plan's aim until it is owned (FRV-680)
     trinketFirst = true,
     -- picks not bought with Honor compete in the plan (FRV-683)
     includePicks = true,
+    -- the epic pieces, made of blue ones with a seal, can be the aim; what lies in the bank pays for the plan (FRV-688)
+    aimEpics = true,
+    countBank = true,
     -- where a PvP item is sold, on its tooltip (FRV-775)
     soldByTooltip = true,
     -- an item's place in the plan, on its tooltip (FRV-687)
@@ -54,6 +57,9 @@ ns.DEFAULTS = {
     trackerOpacity = 100,
     -- the Battlegrounds tab's Honor an hour counts the queues' wait (FRV-686)
     queueTime = true,
+    -- battlegrounds are recorded, and those at the Honor cap left out of the averages (FRV-688)
+    recordGames = true,
+    leaveCapped = true,
     -- the best enchants beside a reward and in their own tab, and only those a character of the player's can make
     -- (FRV-685)
     enchantAdvice = true,
@@ -62,54 +68,28 @@ ns.DEFAULTS = {
     alertAim = true,
     alertText = true,
     alertSound = true,
+    alertSoundKit = "IG_QUEST_LIST_COMPLETE",
     alertGame = true,
     alertHonor = true,
+    honorWarning = 90,
     alertMarks = true,
+    marksWarning = 28,
     alertRank = true,
     highlightAim = true
 }
 
--- The settings that are a number: the lowest and the highest one, and the step of its slider
+-- The settings that are a number: the lowest and the highest one
 ns.LIMITS = {
-    trackerScale = { min = 50, max = 200, step = 5 },
-    trackerOpacity = { min = 20, max = 100, step = 5 }
+    trackerScale = { min = 50, max = 200, unit = "%" },
+    trackerOpacity = { min = 20, max = 100, unit = "%" },
+    -- percent of the Honor (or Reals) one can hold, and marks of one battleground (of ns.MAX_MARKS)
+    honorWarning = { min = 50, max = 100, unit = "%" },
+    marksWarning = { min = 10, max = 30 }
 }
-
--- A number as the setting key takes it: whole and within its limits
-function ns.ClampNumber(key, value)
-    local limit = ns.LIMITS[key]
-    return math_max(limit.min, math_min(limit.max, math_floor(value + 0.5)))
-end
 
 -- The format of ForeverPvPGearingDB: { version, characters = { ["<realm>-<name>"] = {} }, prices = {} }; what a
 -- character's table and a price hold: AGENTS.md, Saved data
 ns.DB_VERSION = 1
-
--- The saved settings with the defaults filled in, a value of another type put back to its default, a number brought into
--- its limits and what is no setting dropped (a saved file can hold anything after an edit)
-function ns.CleanSettings(saved)
-    if type(saved) ~= "table" then
-        saved = {}
-    end
-    for key, value in pairs(ns.DEFAULTS) do
-        if type(saved[key]) ~= type(value) then
-            saved[key] = value
-        end
-    end
-    for key in pairs(ns.LIMITS) do
-        saved[key] = ns.ClampNumber(key, saved[key])
-    end
-    local unknown = {}
-    for key in pairs(saved) do
-        if ns.DEFAULTS[key] == nil then
-            unknown[#unknown + 1] = key
-        end
-    end
-    for _, key in ipairs(unknown) do
-        saved[key] = nil
-    end
-    return saved
-end
 
 -- The saved data with its version, its characters and the prices seen; a newer build's version number stays (a later migration
 -- compares with >=, AGENTS.md), and so does whatever else that build saved
@@ -405,8 +385,8 @@ end
 --------------------------------------------------------------------------------
 
 -- What a character holds: { [item] = how many } of the items tracked (ns.IsTracked) worn, in the bags and in the bank
--- (as last read)
-function ns.HeldItems(char)
+-- (as last read); noBank: without the bank
+function ns.HeldItems(char, noBank)
     local held = {}
     for _, link in pairs(char.worn or {}) do
         local id = ns.LinkItem(link)
@@ -414,7 +394,7 @@ function ns.HeldItems(char)
             held[id] = (held[id] or 0) + 1
         end
     end
-    for _, place in ipairs({ char.bags or {}, char.bank or {} }) do
+    for _, place in ipairs({ char.bags or {}, not noBank and char.bank or {} }) do
         for id, count in pairs(place) do
             held[id] = (held[id] or 0) + count
         end
@@ -577,11 +557,11 @@ ns.MAX_GAMES = 500
 ns.MAX_MARKS = 30
 
 -- What a game is measured by, from a character's last reading: { honor, honorCap, rank, rankCap = this week's, marks =
--- { [mark] = in the bags and the bank } }
-function ns.GameReading(char)
-    local honor, rank, marks = char.honor or {}, char.rank or {}, {}
+-- { [mark] = in the bags and the bank (noBank: in the bags alone) } }
+function ns.GameReading(char, noBank)
+    local honor, rank, marks, bank = char.honor or {}, char.rank or {}, {}, not noBank and char.bank or {}
     for _, mark in ipairs(ns.MARKS) do
-        marks[mark.item] = ((char.bags or {})[mark.item] or 0) + ((char.bank or {})[mark.item] or 0)
+        marks[mark.item] = ((char.bags or {})[mark.item] or 0) + (bank[mark.item] or 0)
     end
     return { honor = honor.amount, honorCap = honor.cap, rank = rank.total, rankCap = rank.weekCap, marks = marks }
 end
@@ -715,8 +695,9 @@ end
 -- on: { games, wins, losses, draws, left, known, winRate (nil without a result), minutes = in a game, wait = minutes in
 -- its queue (nil when never read), honor, rank, marks }, the last three { game = a game's average, hour, queued = an hour
 -- with the queue's wait, count = the games it is made of }, nil when no game tells it. Games at the Honor cap do not
--- count for Honor, those at the week's Rank Point cap not for Rank Points, and those that filled the marks not for marks
-function ns.GameRates(games, battleground, since)
+-- count for Honor (withCapped: they do), those at the week's Rank Point cap not for Rank Points, and those that filled
+-- the marks not for marks
+function ns.GameRates(games, battleground, since, withCapped)
     local rates = { games = 0, wins = 0, losses = 0, draws = 0, left = 0 }
     local sums = { honor = { 0, 0, 0 }, rank = { 0, 0, 0 }, marks = { 0, 0, 0 } }
     local hours, wait, waits = 0, 0, 0
@@ -736,7 +717,7 @@ function ns.GameRates(games, battleground, since)
             if waited then
                 wait, waits = wait + waited / 3600, waits + 1
             end
-            if game.honor and not game.capped then
+            if game.honor and (withCapped or not game.capped) then
                 Add(sums.honor, game.honor, time)
             end
             if game.rank and not game.rankCapped then
@@ -774,13 +755,13 @@ end
 
 -- The rates of every battleground and of all together: { [battleground] = ns.GameRates, all = ... }. Each battleground
 -- has estimate = the marks of a game by the built-in estimate and the player's share of wins, for as long as its own
--- games do not tell them
-function ns.AllRates(games)
-    local all = ns.GameRates(games)
+-- games do not tell them. withCapped: as ns.GameRates
+function ns.AllRates(games, withCapped)
+    local all = ns.GameRates(games, nil, nil, withCapped)
     local rates = { all = all }
     local share = all.known and all.winRate or WIN_SHARE
     for _, mark in ipairs(ns.MARKS) do
-        local one = ns.GameRates(games, mark.battleground)
+        local one = ns.GameRates(games, mark.battleground, nil, withCapped)
         one.estimate = MARKS_WIN * share + MARKS_LOSS * (1 - share)
         rates[mark.battleground] = one
     end
@@ -802,6 +783,39 @@ function ns.WeekHours(games, now)
         return math_max(WEEK_HOURS, hours), false
     end
     return math_max(LEAST_WEEK_HOURS, hours / weeks), true
+end
+
+--------------------------------------------------------------------------------
+-- The game's sounds, for the alert's (FRV-688)
+--------------------------------------------------------------------------------
+
+-- Words a sound's name keeps in capitals
+local SOUND_ACRONYMS = { UI = true, IG = true, GS = true, PVP = true, LFG = true, NPC = true, AH = true }
+
+-- A SOUNDKIT key as a readable name: "RAID_WARNING" -> "Raid Warning"
+function ns.SoundName(key)
+    local words = {}
+    for word in key:gmatch("[^_]+") do
+        words[#words + 1] = SOUND_ACRONYMS[word:upper()] and word:upper() or word:sub(1, 1):upper() .. word:sub(2):lower()
+    end
+    return table_concat(words, " ")
+end
+
+-- Every sound of a SOUNDKIT table, A-Z: { { key, name }, ... }
+function ns.SoundList(soundKit)
+    local list = {}
+    for key, id in pairs(type(soundKit) == "table" and soundKit or {}) do
+        if type(key) == "string" and type(id) == "number" then
+            list[#list + 1] = { key = key, name = ns.SoundName(key) }
+        end
+    end
+    table_sort(list, function(a, b)
+        if a.name ~= b.name then
+            return a.name < b.name
+        end
+        return a.key < b.key
+    end)
+    return list
 end
 
 --------------------------------------------------------------------------------

@@ -526,7 +526,8 @@ local function Prepare(state)
         if ns.IsForClass(id, state.class, state.faction) then
             if item.essential then
                 plan.trinket = id
-            elseif state.values[id] then
+            elseif state.values[id] and not (state.noEpics and ns.BLUE_OF[id] and not state.owned[id]
+                    and id ~= state.pin) then
                 plan.rewards[#plan.rewards + 1] = id
                 plan.slots[item.slot] = plan.slots[item.slot] or {}
                 AddSlot(plan, item.slot)
@@ -766,6 +767,7 @@ end
 --   worn = { { slot (as Data/Items.lua names it, "finger" for a ring), item, value }, ... }; owned = { [reward] = true }
 --   seals = { [slot] = true } for a seal held; honor, honorCap, marks = { [mark item] = count }
 --   rank = { level, total, weekLevel }, rankTotals, weekLeft, pace, weekHours (ns.RankHours); play (ns.PlayRates or nil)
+--   noEpics = the epic pieces made with a seal are no aim, but for one that is pinned;
 --   prices; trinketFirst, trinketValue, pin = a reward, skip = { [reward or pick] = true }, dual = two weapons can be held
 --   picks = { { id, slot, value, owned, unique = only one of these can be had, progress (ns.PickProgress) }, ... } (nil:
 --   the plan goes without them)

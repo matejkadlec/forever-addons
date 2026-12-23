@@ -455,7 +455,7 @@ H.test("the window: listed with the Reals, selected, left out by the row's menu 
     env.FireEvent("CURRENCY_DISPLAY_UPDATE")
     env.Advance(2)
     Has((List()), "Your Tarnished Undermine Reals are nearly full")
-    ns.SetIncludePicks(false)
+    ns.SetOption("includePicks", false)
     env.Advance(2)
     H.eq((List()):find("Also worth getting", 1, true), nil)
 end)

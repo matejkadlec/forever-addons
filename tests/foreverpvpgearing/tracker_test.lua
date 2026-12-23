@@ -191,21 +191,20 @@ H.test("the settings page: its controls, what goes with the tracker, Defaults", 
         box.scripts.OnClick(box)
     end
     local enabled = {}
-    for _, key in ipairs({ "lockTracker", "trackerScale", "planTooltip" }) do
+    for _, key in ipairs({ "lockTracker", "trackerScaleInput", "planTooltip" }) do
         local control = env["ForeverPvPGearingSettings" .. key]
         function control:SetEnabled(on) enabled[key] = on end
     end
     Click("showTracker", false)
     H.eq(tracker:IsShown(), false, "hidden")
-    H.same(enabled, { lockTracker = false, trackerScale = false, planTooltip = true }, "its options are greyed out")
+    H.same(enabled, { lockTracker = false, trackerScaleInput = false, planTooltip = true }, "its options are greyed out")
     Click("showTracker", true)
-    H.eq(enabled.trackerScale, true, "usable again")
-    env.ForeverPvPGearingSettingstrackerScale.scripts.OnValueChanged(nil, 135)
-    H.eq(settings.trackerScale, 135, "the slider")
-    H.eq(env.ForeverPvPGearingSettingstrackerScale.Text:GetText(), "Scale of the tracker: 135%", "its text")
+    H.eq(enabled.trackerScaleInput, true, "usable again")
+    ns.SetOption("trackerScale", 135)
+    H.eq(env.ForeverPvPGearingSettingstrackerScaleInput:GetText(), "135", "the number")
     Click("hideTrackerInCombat", true)
     Click("queueTime", false)
-    env.ForeverPvPGearingSettingsDefaults.scripts.OnClick()
+    P.Confirm(env, "Defaults")
     for key, value in pairs(ns.DEFAULTS) do H.eq(settings[key], value, key) end
 end)
 
@@ -213,7 +212,8 @@ H.test("saved numbers are brought into their limits", function()
     local ns = Load({ trackerScale = 900, trackerOpacity = -3, lockTracker = 1 })
     local db = ns.GetDB()
     H.eq(db.trackerScale .. "," .. db.trackerOpacity .. "," .. tostring(db.lockTracker), "200,20,false")
-    H.eq(ns.ClampNumber("trackerScale", 99.6), 100, "whole")
+    ns.SetOption("trackerScale", 99.6)
+    H.eq(db.trackerScale, 100, "whole")
     -- a place that is none
     local _, _, tracker = Started(nil, { tracker = { point = 5 },
         characters = { ["6842-Elfiehu Ntress"] = { pin = FEET } } })

@@ -171,14 +171,7 @@ local function CreateConfirm(tab)
         return button
     end
     confirm.keep = Button(L.STATS_KEEP, 0, function() end)
-    confirm.delete = Button(L.STATS_DELETE, -106, function()
-        local char = ns.GetCharacter()
-        if char then
-            ns.Print(L.STATS_DELETED, ns.ResetGames(char))
-            -- the plan's times and marks come from the games
-            ns.PlanChanged()
-        end
-    end)
+    confirm.delete = Button(L.STATS_DELETE, -106, ns.ForgetGames)
     return confirm
 end
 
@@ -231,7 +224,8 @@ end
 
 local function RefreshTable(tab, games)
     local queue, sort = ns.GetDB().queueTime, tab.header.sort
-    local rows = ns.StatRows(games, ns.PeriodStart(period, ns.Now(), ns.WeekEnd()))
+    local rows = ns.StatRows(games, ns.PeriodStart(period, ns.Now(), ns.WeekEnd()),
+        not ns.GetDB().leaveCapped)
     -- the row of all stays the last
     local total = table_remove(rows)
     if sort.index then

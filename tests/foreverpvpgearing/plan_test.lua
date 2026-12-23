@@ -107,6 +107,25 @@ H.test("the hunter with the gauntlets in season week 7, 6 hours a week", functio
     H.same(steps[3], Set({ B_FEET, E_FEET }), "the boots and their seal")
 end)
 
+H.test("without the epic pieces only the blue ones are aims, but for one that is pinned or owned", function()
+    local ns = Load()
+    local function Epics(over)
+        over.noEpics, over.week, over.weekHours = true, 7, 6
+        local plan, found = ns.MakePlan(Hunter(ns, over)), {}
+        for _, id in ipairs({ E_HEAD, E_SHOULDER, E_CHEST, E_LEGS, E_FEET, E_HANDS, E_WRIST, E_WAIST }) do
+            if Find(plan, id) then found[#found + 1] = id end
+        end
+        return found, plan
+    end
+    local found, plan = Epics({})
+    H.same(found, {}, "none")
+    H.eq(Find(plan, B_HANDS) ~= nil, true, "the blue pieces stay")
+    H.same((Epics({ pin = E_HANDS, owned = Set({ B_HANDS }) })), { E_HANDS }, "the pinned one")
+    -- an owned epic piece still counts as what its slot holds: its blue one is no aim
+    found, plan = Epics({ owned = Set({ E_HANDS }) })
+    H.same({ found, Find(plan, B_HANDS) }, { {} }, "owned")
+end)
+
 H.test("a piece that is no gain never enters", function()
     local ns = Load()
     local plan = ns.MakePlan(Hunter(ns, { trinketFirst = false }))

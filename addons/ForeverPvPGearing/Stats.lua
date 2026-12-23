@@ -42,14 +42,14 @@ function ns.PeriodStart(period, now, weekEnd)
 end
 
 -- The table's rows: one per battleground in the order of ns.MARKS and one of all (total = true), each as ns.GameRates
--- gives it for the games entered from since on
-function ns.StatRows(games, since)
+-- gives it for the games entered from since on (withCapped: as there)
+function ns.StatRows(games, since, withCapped)
     local rows = {}
     for i, mark in ipairs(ns.MARKS) do
-        rows[i] = ns.GameRates(games, mark.battleground, since)
+        rows[i] = ns.GameRates(games, mark.battleground, since, withCapped)
         rows[i].battleground = mark.battleground
     end
-    rows[#rows + 1] = ns.GameRates(games, nil, since)
+    rows[#rows + 1] = ns.GameRates(games, nil, since, withCapped)
     rows[#rows].total = true
     return rows
 end
