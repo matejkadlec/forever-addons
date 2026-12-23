@@ -9,7 +9,9 @@
 --     the row's one price check is answered (FRV-934); Buy never buys another auction than the one clicked
 --   * one click: one PlaceBid with the auction's ID and the amount in the box
 --   * a bid is no purchase, whatever the AH answers: nothing booked, Need unchanged; the row is checked once after it
---   * until a newer answer lists it, the auction reads "your bid" (taken), or Bid waits (refused, no answer)
+--   * until a newer answer lists it, the auction reads "your bid" (taken), or Bid and Buy wait (refused, no answer), the bar
+--     saying which until the next click; gold that left with the bid's amount is a bid taken; an answer to a search sent
+--     before the click ended tells nothing (FRV-1034)
 -- Which event the live client answers a bid with, and the mail of an auction won, are the in-game test's job.
 
 local H = require("harness")
@@ -153,7 +155,7 @@ local function World()
             a.bid, a.bidder, a.minBid = amount, ME, amount + math.max(1, math.floor(amount / 20))
             w.gold = w.gold - amount
             w.taken = (w.taken or 0) + 1
-            env.FireEvent("PLAYER_MONEY")
+            if not w.mute then env.FireEvent("PLAYER_MONEY") end
             if w.answer == "notification" then env.FireEvent("AUCTION_HOUSE_SHOW_NOTIFICATION", 0)
             elseif w.answer == "formatted" then env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 0, "Gladius", id)
             elseif w.answer == "list" then env.FireEvent("BIDS_UPDATED")
@@ -372,7 +374,7 @@ H.test("bid: one click one call, whatever the client answers; no purchase is boo
         w.Wait(4)
         H.same({ #w.sent - searches, w.Lines():match("^[^,]+"), w.Bid() }, { 1, "buy 682/5000*!", "682 (off)" }, answer .. ": checked once, the next bid")
         w.Wait(13)
-        H.eq(w.Line(), "Your bid is the highest on this auction.", answer .. ": why Bid is off")
+        H.eq(w.Line():match("·  (.*)$"), "Your bid is the highest on this auction.", answer .. ": why Bid is off, beside your bid")
         local log = w.FM.R().buyLog
         local f = w.FM.Split(log[1], ",")
         H.same({ f[2], f[3], f[4], f[5], f[6], f[7], f[8] }, { "b", K, "1", "650", "500", "5000", "placed" }, answer .. ": the log")
@@ -392,35 +394,79 @@ H.test("bid: refused, gone and unanswered: no bid counted, Bid waits for the nex
     w.Find(2).minBid, w.Find(2).bidder = 900, "Player-1-0000000B"
     w.Press("bid")
     w.Wait(0.4)
-    H.same({ w.Line(), w.Bid() }, { "No bid placed: error 1", "300 (off)" }, "someone bid more: refused")
+    H.same({ w.Line(), w.Bid() }, { "The AH says: error 1. The list is checked before anything else is bought.", "300 (off)" }, "someone bid more: refused")
     w.Wait(3.5)
     H.same({ w.Bid(), #w.placed }, { "900", 1 }, "its new lowest bid")
+    H.eq(w.Line(), "No bid placed: error 1. It is still listed: Bid tries it again.", "why")
     table.remove(w.auctions, select(2, w.Find(2)))
     w.Press("bid")
     w.Wait(0.4)
-    H.same({ (w.Line():match("^[^·]+  ")), w.Bid() }, { "No bid placed: that auction is gone, the AH only still lists it.  ", "-" }, "gone")
-    w.Wait(2)
+    H.same({ w.Line(), w.Bid():match("off") }, { "The AH did not find that auction. The list is checked before anything else is bought.", "off" }, "not found")
+    w.Wait(3.5)
     H.eq(w.Lines():find("300", 1, true), nil, "not listed any more")
+    H.eq(w.Line():find("No bid placed: it is not listed any more, and your gold is still there.", 1, true), 1, w.Line())
+    -- no word from the AH, but the bid's amount left your gold
     w.answer = "none"
     w.Click(3)
     w.Press("bid")
+    w.Wait(1)
+    H.eq(w.Buy(), "Bidding... (off)", "it waits")
+    w.Wait(6)
+    H.same({ w.Lines():match("bid [^,]+"), w.Bid(), #w.placed }, { "bid 210/-*!", "210 (off)", 3 }, "your gold tells: it was taken")
+    H.same({ w.Booked(), w.Rows()[1].need }, { 0, 2 }, "nothing bought")
+    -- nothing tells at first; the list does
+    w.Wait(3)
+    w.mute = true -- (no event of the gold either)
+    w.Click(1)
+    w.Press("bid")
+    w.lag = true
     w.Wait(9)
     H.eq(w.Buy(), "Bidding... (off)", "it waits")
-    w.lag = true
-    w.Wait(1.2)
-    H.same({ w.Line(), w.Bid() }, { "No answer from the AH: the list on the right shows whether your bid counts.", "200 (off)" }, "no answer")
     w.lag = false
-    w.Wait(2)
-    H.same({ w.Lines():match("bid [^,]+"), w.Bid(), #w.placed }, { "bid 210/-*!", "210 (off)", 3 }, "the answer tells: it was taken")
-    H.same({ w.Booked(), w.Rows()[1].need }, { 0, 2 }, "nothing bought")
+    w.Wait(3)
+    H.same({ w.Lines():match("^[^,]+"), w.Line():sub(1, 4), #w.placed }, { "buy 525/5000*!", "Bid ", 4 }, "the list shows your bid: it was taken")
     -- the answer comes after the wait
-    w.Wait(0.6)
-    w.Click(1)
+    w.Find(1).bidder, w.Find(1).bid = nil, nil
+    w.Wait(1)
+    UI.Fire(w.FM.AHPageView("buy").frame.buyPanel.refresh, "OnClick")
+    w.Wait(3)
     w.Press("bid")
     w.lag = true
     w.Wait(10.2)
     w.env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 0, "Gladius", 1)
-    H.same({ w.Lines():match("^[^,]+"), w.Bid(), w.Line():sub(1, 4) }, { "buy 500/5000*!", "500 (off)", "Bid " }, "a late answer counts")
+    H.same({ w.Lines():match("^[^,]+"), w.Bid(), w.Line():sub(1, 4) }, { "buy 525/5000*!", "525 (off)", "Bid " }, "a late answer counts")
+end)
+
+H.test("buy: a list the AH made before the click ended decides nothing, the next search does (FRV-1034)", function()
+    local w = World()
+    w.auctions = { { id = 1, buyout = 5000 }, { id = 2, buyout = 6000 } }
+    w.Open(Sword())
+    -- the server sells the auction, and its answer never comes: not even your gold tells
+    w.env.C_AuctionHouse.PlaceBid = function(id, amount)
+        w.placed[#w.placed + 1] = id .. ":" .. amount
+        table.remove(w.auctions, select(2, w.Find(id)))
+        w.gold = w.gold - amount
+    end
+    w.Press("buy")
+    w.Wait(9.8)
+    H.eq(w.Buy(), "Buying... (off)", "it waits")
+    -- somebody's search goes out before the wait ends, and its answer comes after it, with the list of before
+    w.lag = true
+    w.env.C_AuctionHouse.SendSearchQuery(w.env.C_AuctionHouse.MakeItemKey(SWORD), {}, false)
+    local sent = #w.sent
+    w.Wait(0.3)
+    H.eq(w.FM.PurchaseUndecided(K) ~= nil, true, "no answer")
+    for _ = 1, 4 do
+        if #w.sent > sent then break end
+        w.Wait(0.5)
+    end
+    w.lag = false -- (the next search asks for the list as it is now)
+    H.same({ #w.sent, w.FM.PurchaseUndecided(K) ~= nil, w.Buy() }, { sent + 1, true, "Buy (off)" }, "the old list still showed it: that tells nothing")
+    w.Press("buy")
+    H.same(w.placed, { "1:5000" }, "nothing is bought")
+    w.Wait(3)
+    H.eq(w.FM.PurchaseUndecided(K), nil, "the next search tells")
+    H.eq(w.Lines():find("5000", 1, true), nil, "it is not listed any more")
 end)
 
 H.test("bid: a notification that names no auction is the waiting bid's, never an earlier one's", function()

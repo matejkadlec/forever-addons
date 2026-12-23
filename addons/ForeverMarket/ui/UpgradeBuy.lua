@@ -12,8 +12,10 @@ local _, FM = ...
 --     plain search instead of calling it gone
 --   * Buy calls C_AuctionHouse.PlaceBid(auctionID, buyout) from its OnClick (HasRestrictions: a click, never in combat),
 --     once, through the step the Buy tab shares (FM.PurchaseAuction, trade/Purchase.lua, FRV-496); it stays off until
---     AUCTION_HOUSE_PURCHASE_COMPLETED for that auction, the AH's error or 10 s without either. An auction the server no
---     longer has is not offered again, even while the AH still lists it
+--     AUCTION_HOUSE_PURCHASE_COMPLETED for that auction. After an error, or 10 s without an answer, the listing is looked up
+--     again by itself (LookAgain, FRV-1034) and Buy comes on once a list newer than the click, or your gold, told what
+--     happened: still listed, the same auction can be bought; one the server did not find twice is not offered again. A
+--     click the AH never got leaves Buy on
 --   * The game blocking PlaceBid (ADDON_ACTION_BLOCKED naming ForeverMarket) turns Buy off until /reload and offers the
 --     item on the Buying tab (its Selection list, FM.BuyShowSelection, FRV-503; with that tab hidden in the AH's own search,
 --     FRV-738), as a listing that cannot be told apart does
@@ -33,6 +35,7 @@ local HINT = FM.COLOR.HINT
 local RED = "|cFFFF5555"
 local ORANGE = "|cFFFF9933"
 local GREEN = "|cFF33FF66"
+local LOOK_AGAIN = 10 -- seconds between two lookups while it is not clear what the last click did
 
 -- The window's state: the row, what it shows (state), the auction found, the search waiting for its answer
 local B = { token = 0 }
@@ -44,14 +47,32 @@ local STATE_TEXT = {
     gone = "This listing is gone (sold, cancelled or expired).",
     buying = "Buying...",
     bought = GREEN .. "Bought. It arrives by mail.|r",
-    nobuyanswer = ORANGE .. "No answer from the Auction House: check your mail before buying again.|r",
-    refused = ORANGE .. "Not bought: the Auction House no longer has this listing. Look it up again for the next one.|r",
+    unsure = ORANGE .. "The last click has no clear answer yet: the listing is looked up again first.|r",
     blocked = RED .. "The game did not let the AddOn buy: the Buying tab opens it at the Auction House.|r",
     blockedNoBuy = RED .. "The game did not let the AddOn buy: search it and buy it in the Auction House's own window.|r",
     combat = ORANGE .. "Not in combat: buy it once the fight is over.|r",
     failed = RED .. "The Auction House could not be asked for this listing.|r",
     unknown = ORANGE .. "This listing cannot be told apart from the item's other suffixes: look for it on the Buying tab.|r",
     unknownNoBuy = ORANGE .. "This listing cannot be told apart from the item's other suffixes: search for it at the Auction House.|r",
+}
+
+-- What the last click on Buy did when it did not buy (trade/Purchase.lua's results): the second line until the next click
+local NOTE = {
+    noanswer = function() return "No answer from the Auction House yet." end,
+    gone = function() return "The Auction House did not find this listing." end,
+    refused = function() return "The Auction House answered with an error." end,
+    again = function(p)
+        local _, ghost = FM.AuctionTried(p.auctionID)
+        return ghost and "The Auction House lists the last one but does not find it: it is left out."
+            or p.unseen and "The last click did not buy it: your gold is still there."
+            or "The last click did not buy it, and it is still listed: Buy tries it again."
+    end,
+    lost = function(p)
+        return p.sure and "Not bought: that listing is gone, and your gold is still there."
+            or "That listing is gone without an answer: check your mail before you buy another one."
+    end,
+    dropped = function() return "The AH dropped it, click again." end,
+    nottaken = function() return "The AH did not take the click: click again." end,
 }
 
 local PlayerMoney = FM.PlayerGold
@@ -64,7 +85,8 @@ end
 -- Buy can be clicked: an auction found you can pay, no purchase on its way, not blocked, not in combat, at the AH
 local function CanBuy()
     local found = B.found
-    if B.state ~= "found" or not found or FM.PurchasePending() or FM.PurchaseBlocked() or InCombat() or not FM.ahOpen then
+    if B.state ~= "found" or not found or FM.PurchasePending() or FM.PurchaseBlocked() or InCombat() or not FM.ahOpen
+        or FM.PurchaseUndecided(B.row.key) then
         return false
     end
     local money = PlayerMoney()
@@ -79,6 +101,7 @@ local function FoundLines()
     local dearer = type(row.price) == "number" and found.buyout > row.price
     local color = tooDear and RED or (dearer and ORANGE or nil)
     local notes = {}
+    if B.note then notes[1] = ORANGE .. B.note:gsub("%.$", "") .. "|r" end
     if dearer then notes[#notes + 1] = "was " .. FM.MoneyFull(row.price) .. HINT .. " when scanned" end
     if tooDear then notes[#notes + 1] = "You have " .. FM.MoneyFull(money) end
     if InCombat() then notes[#notes + 1] = STATE_TEXT.combat end
@@ -99,6 +122,7 @@ local function Render()
         line1 = not FM.BuyTabOn() and STATE_TEXT[tostring(B.state) .. "NoBuy"] or STATE_TEXT[B.state] or ""
     end
     if B.state == "gone" or B.state == "bought" then line2 = HINT .. "The row is grey in the Upgrades tab until the next scan's listings.|r" end
+    if B.note and B.state ~= "found" and B.state ~= "bought" then line2 = ORANGE .. B.note .. "|r" end
     window.line1:SetText(line1)
     window.line2:SetText(line2)
     B.buyEnabled = CanBuy()
@@ -239,7 +263,8 @@ local function Cheapest(live, row)
     local bonus = row.bonus or ""
     local unsure = live.partial == true
     for _, e in ipairs(live.list or {}) do
-        if not e.own and not FM.AuctionGone(e.auctionID) then -- (one the server no longer has may stay listed)
+        local _, ghost = FM.AuctionTried(e.auctionID)
+        if not e.own and not ghost then -- (one the server does not find may stay listed)
             if e.bonus == bonus and e.auctionID then
                 return { auctionID = e.auctionID, buyout = e.unit, listed = e.qty }, false
             elseif e.bonus == nil or bonus == "" then
@@ -250,6 +275,18 @@ local function Cheapest(live, row)
     return nil, unsure
 end
 
+local Search
+
+-- The row is looked up again in so many seconds, unless the window is closed or on another row by then: until it is clear
+-- what the last click did
+local function LookAgain(token, wait)
+    C_Timer.After(wait, function()
+        if B.token ~= token or B.state ~= "unsure" or B.search or not (window:IsShown() and FM.ahOpen) then return end
+        if InCombat() then return LookAgain(token, 2) end
+        Search(B.row)
+    end)
+end
+
 -- The lookup's request ended (scan/SearchQueue.lua): the listing found, else it is gone (or, when it cannot be told apart
 -- from the item's other variants, the plain search is offered and the row stays as it is)
 function FM.UpgradeCheckEnded(key, bonus)
@@ -258,6 +295,10 @@ function FM.UpgradeCheckEnded(key, bonus)
     local ended = FM.SearchRequestEnded(key, "upgrade", bonus)
     if not ended then return end
     B.search = nil
+    if FM.PurchaseUndecided(key) then -- (no answer, or one to a search older than the click)
+        SetState("unsure")
+        return LookAgain(B.token, LOOK_AGAIN)
+    end
     local live, t = FM.LiveAnswer(key, bonus, at, true)
     -- only the first part of a longer answer that does not list the variant: it may be further on (FRV-777, Cheapest)
     if not live or t < at then live, t = FM.LiveAnswer(key, bonus, at) end
@@ -273,7 +314,7 @@ function FM.UpgradeCheckEnded(key, bonus)
     if FM.RefreshTable then FM.RefreshTable() end -- the row turns grey
 end
 
-local function Search(row)
+Search = function(row)
     local bonus = row.bonus ~= "" and row.bonus or nil
     local kind, told = FM.SearchKind(row.key, nil, bonus ~= nil)
     B.search = FM.Now()
@@ -302,7 +343,7 @@ function FM.UpgradeBuyOpen(row)
     end
     if not window then Build() end
     B.token = B.token + 1
-    B.row, B.found, B.search = row, nil, nil
+    B.row, B.found, B.search, B.note = row, nil, nil, nil
     ShowItem(row)
     window:Show()
     if FM.PurchaseBlocked() then return SetState("blocked") end
@@ -313,13 +354,26 @@ end
 ---------------------------------------------------------------- the purchase
 
 -- The purchase moved on (p.result nil: the call went out) or ended; p.token: the window may be on another row by now
-local RESULT_STATE = { bought = "bought", noanswer = "nobuyanswer", gone = "refused", refused = "refused", blocked = "blocked" }
+-- (a click the AH never got: the same listing again)
+local RESULT_STATE = { bought = "bought", noanswer = "unsure", gone = "unsure", refused = "unsure", blocked = "blocked",
+    dropped = "found", nottaken = "found" }
 
 local function OnPurchase(p)
     -- bought: a set bundle counts it as yours until the next snapshot (FRV-289)
     if p.result == "bought" then FM.UpgradeMarkGone(p.row, true) end
     if B.token == p.token or p.result == "blocked" then
-        SetState(not p.result and "buying" or RESULT_STATE[p.result] or "failed")
+        B.note = p.result and NOTE[p.result] and NOTE[p.result](p) or nil
+        if p.result == "bought" and B.search then -- (its late answer: the lookup has nothing left to tell)
+            B.search = nil
+            FM.SearchRequestDrop("upgrade")
+        end
+        if p.result == "again" or p.result == "lost" then
+            Render() -- (the answer that told it ends the lookup next)
+        else
+            SetState(not p.result and "buying" or RESULT_STATE[p.result] or "failed")
+        end
+        local m = FM.PurchaseUndecided(p.key)
+        if m and B.state == "unsure" then LookAgain(B.token, m.at > GetTime() and m.at - GetTime() or 0) end
     end
     if p.result == "bought" and FM.RefreshTable then FM.RefreshTable() end -- the row turns grey
 end
@@ -328,8 +382,9 @@ end
 function FM.UpgradeBuyClick()
     if not CanBuy() then return false end
     local found = B.found
+    B.note = nil
     return FM.PurchaseAuction({ owner = "upgrade", on = OnPurchase, key = B.row.key, row = B.row, token = B.token, units = 1,
-        auctionID = found.auctionID, buyout = found.buyout, listed = found.listed })
+        auctionID = found.auctionID, buyout = found.buyout, listed = found.listed, variant = B.row.bonus })
 end
 
 -- Closing the AH closes the window; a fight, a change of your gold or its end shows on Buy at once

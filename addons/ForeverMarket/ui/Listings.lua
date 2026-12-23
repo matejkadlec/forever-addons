@@ -12,6 +12,7 @@ local tostring = tostring
 
 local GREY = "|cFF9D9D9D"
 local BLUE = "|cFF66CCFF"
+local ORANGE = "|cFFFF9933"
 local LINE_H = 18 -- a listing line
 
 local function Money(copper)
@@ -28,6 +29,9 @@ local function Text(parent, font)
     fs:SetWordWrap(false)
     return fs
 end
+
+-- What the last click on an auction did (line.tried, FM.AuctionTried; FRV-1034), before its name
+local TRIED = { noanswer = GREY .. "no answer|r ", gone = GREY .. "not found|r ", refused = GREY .. "refused|r ", again = ORANGE .. "failed|r " }
 
 -- A line's frame, made once (the frames of a list are used again for other lines)
 local function MakeLine(frame, spec)
@@ -94,10 +98,9 @@ local function FillLine(frame, line, spec)
         frame.tint:SetColorTexture(0.2, 0.9, 0.4, line.next and 0.32 or 0.14)
     end
     frame.hover:SetShown(spec.takes[state] == true)
-    frame:SetAlpha((state == "gone" or state == "old") and 0.5 or 1)
+    frame:SetAlpha((state == "unsure" or state == "old") and 0.5 or 1)
     cells[1]:SetWidth(state == "others" and spec.othersW or cols[2] - cols[1] - 6)
-    local before = state == "own" and (BLUE .. "yours|r ") or state == "gone" and (GREY .. "gone|r ")
-        or line.myBid and (BLUE .. "your bid|r ") or ""
+    local before = state == "own" and (BLUE .. "yours|r ") or line.myBid and (BLUE .. "your bid|r ") or TRIED[line.tried] or ""
     local texts = {}
     if state == "others" then
         texts[1] = GREY .. "+ " .. Count(line.n) .. (line.n == 1 and " auction" or " auctions") .. " of other variants|r"
@@ -109,7 +112,7 @@ local function FillLine(frame, line, spec)
         texts[#texts + 1] = line.unit and Money(line.unit) or (GREY .. "-|r")
         texts[#texts + 1] = GREY .. (type(left) == "number" and left > 0 and FM.FormatAge(left) or "-") .. "|r"
     else
-        local counted = state ~= "own" and state ~= "gone" and line.qty > 0
+        local counted = state ~= "own" and line.qty > 0
         texts[1] = before .. Money(line.unit)
         texts[2] = line.qty > 0 and ("x" .. Count(line.qty)) or ""
         texts[3] = counted and (GREY .. Count(line.sum) .. "|r") or ""
