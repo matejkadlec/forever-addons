@@ -153,6 +153,7 @@ local function Build()
     title:SetText("Buy this listing")
     -- the item: its icon and name with the suffix, its own tooltip on hover
     local item = CreateFrame("Button", nil, f)
+    f.item = item
     item:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -34)
     item:SetSize(W - 32, 36)
     f.icon = item:CreateTexture(nil, "ARTWORK")
@@ -166,9 +167,10 @@ local function Build()
     item:SetScript("OnEnter", function(self)
         local row = B.row
         if not (row and type(row.link) == "string") then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        pcall(GameTooltip.SetHyperlink, GameTooltip, row.link)
-        GameTooltip:Show()
+        FM.ItemTooltip(function()
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            return self
+        end, row.link, function() end) -- no lines of ours, but Pawn's stay (FRV-961)
     end)
     item:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.line1 = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")

@@ -1,8 +1,11 @@
 -- ForeverMarket ui/Upgrades.lua, ui/table/*.lua: the marketplace's Upgrades tab (FRV-203, FRV-205). Rules:
 --   * the tab sits after Farm, ten tab buttons of 84 px, 88 apart
 --   * columns Item 380, Slot 100, Lvl 50, Price 150, Upgrade 110, Cost-Benefit 142 (932 px); Price always in full
---     coins, red above your gold; Lvl red above your level; Upgrade "30%" as Pawn rounds it, "<1%", "empty slot", "+79.9
---     pts" over worn gear worth nothing (FRV-884; both sort above every %); Slot in the character sheet's order; the default sort is Cost-Benefit, largest first
+--     coins, red above your gold; Lvl red above your level; Upgrade "30%" as Pawn rounds it, "<1%", "999%+" from 1000% on
+--     and where nothing is worn or what is worn is worth nothing (FRV-960: never points nor "empty slot"; those two sort above
+--     every %, among themselves by the points they add); Slot in the character sheet's order; the default sort is Cost-Benefit, largest first
+--   * the row tooltip says why it is "999%+", the exact % and the points; when the item's data arrives while it shows it has the
+--     item, Pawn's lines, ours and the hints again, each once, and it follows the row's Upgrade (FRV-961)
 --   * the filter: Level your level - 5 to + 1 (1 to 60; a typed range holds until a level-up), Rarities Uncommon to
 --     Legendary (saved), Slots all (saved), Spec the scale chosen (saved per character, a scale Pawn no longer shows
 --     gives the first visible one)
@@ -19,10 +22,11 @@
 -- What the window looks like and Pawn's real numbers are the in-game test's job.
 
 local H = require("harness")
+local ItemTip = require("item_tooltip")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "trade/ItemSetData.lua",
-    "trade/UpgradeSets.lua", "ui/Upgrades.lua", H.MARKET_TABLE } -- Set (FRV-289) checked: none of these items is of a set
+    "trade/UpgradeSets.lua", "ui/Tooltip.lua", "ui/Upgrades.lua", H.MARKET_TABLE } -- Set (FRV-289) checked: none of these items is of a set
 
 local MM, BM, SV = '"Classic":HUNTER2', '"Classic":HUNTER1', '"Classic":HUNTER3'
 local NAMES = { [MM] = "Hunter: Marksmanship", [BM] = "Hunter: Beast Mastery", [SV] = "Hunter: Survival" }
@@ -241,15 +245,26 @@ H.test("upgrades tab: the columns' widths, texts and sort values; red is out of 
     H.eq(Cell(FM, 3, dear), "|cFFFF5555" .. "46|r", "Lvl red: above your level")
     H.eq(Cell(FM, 5, dear), "<1%", "under 1%")
     local empty = { id = "7543:", key = "7543", name = "Scorpid Robe", equipLoc = "INVTYPE_ROBE", empty = true, price = 100, cb = 5 }
-    H.eq(Plain(Cell(FM, 5, empty)), "empty slot", "an empty slot")
-    H.eq(Cell(FM, 5, empty):find("33FF66", 1, true) ~= nil, true, "in green")
+    H.eq(Cell(FM, 5, empty), "999%+", "an empty slot: a percentage as every row, in the plain color (FRV-960)")
     H.eq(Cell(FM, 2, empty), "Chest", "a robe is worn on the chest")
     local sort = function(i, r) return FM.UPGRADE_COLUMNS[i].sort(r) end
     H.eq(sort(5, empty) > sort(5, row), true, "an empty slot sorts above every %")
-    -- what is worn is worth nothing on the scale (FRV-884): the points it adds, sorted as an empty slot
+    -- what is worn is worth nothing on the scale (FRV-884)
     local over = { id = "11118:", key = "11118", equipLoc = "INVTYPE_FINGER", empty = true, old = 0, gain = 79.94, replaces = "[Jet Loop]" }
-    H.eq(Plain(Cell(FM, 5, over)), "+79.9 pts", "Pawn points, no empty slot")
-    H.eq(sort(5, over), sort(5, empty), "sorted as before")
+    H.eq(Cell(FM, 5, over), "999%+", "no points, no empty slot")
+    -- 1000% and more, as rounded: never "1000%"; the row tooltip has the number itself
+    local function Pct(value, noUp) return { FM.UpgradePctText({ pct = value, noUp = noUp }), FM.UpgradePctText({ pct = value, noUp = noUp }, true) } end
+    H.same(Pct(9.99), { "999%", "999%" }, "999%")
+    H.same(Pct(9.9949), { "999%", "999%" }, "rounds to 999%")
+    H.same(Pct(9.996), { "999%+", "1000%" }, "rounds to 1000%")
+    H.same(Pct(123.4), { "999%+", "12340%" }, "a worn item worth almost nothing")
+    H.same(Pct(12, true), { "|cFF9D9D9D999%+|r", "|cFF9D9D9D1200%|r" }, "gear that is none: grey")
+    -- the real values sort, not the texts
+    local huge = { id = "1:", key = "1", equipLoc = "INVTYPE_FEET", pct = 123.4, gain = 500 }
+    local bigger = { id = "2:", key = "2", equipLoc = "INVTYPE_FEET", pct = 200, gain = 1 }
+    empty.gain = 12.5
+    H.eq(sort(5, row) < sort(5, huge) and sort(5, huge) < sort(5, bigger), true, "by the %, also above 999%+")
+    H.eq(sort(5, bigger) < sort(5, empty) and sort(5, empty) < sort(5, over), true, "then those without a %, by the points they add")
     H.eq(sort(2, { equipLoc = "INVTYPE_HEAD" }) < sort(2, row) and sort(2, row) < sort(2, dear), true,
         "Slot sorts in the character sheet's order: head, feet, ranged")
     H.eq(sort(3, row), 40, "Lvl sorts by the required level")
@@ -686,11 +701,20 @@ H.test("upgrades tab: the row tooltip's lines and hints, the worn item with Shif
     lines = {}
     FM.UpgradeTooltipLines(rec, helm, false)
     H.eq(lines[2], "Upgrade:  fills an empty slot", "an empty slot, no Price line")
+    H.eq(lines[3], "40.0 Pawn points for 2g 00s 00c", "how many points it adds")
     H.eq(lines[#lines], "Requires level 52", "red: above your level")
     helm.old, helm.replaces = 0, "[Worn Cap]"
     lines = {}
     FM.UpgradeTooltipLines(rec, helm, false)
     H.eq(lines[2], "Upgrade:  better than [Worn Cap], worth nothing for your spec", "worn gear worth nothing (FRV-884)")
+    helm.cb = nil
+    lines = {}
+    FM.UpgradeTooltipLines(rec, helm, false)
+    H.eq(lines[3], "40.0 Pawn points", "the points also without a Cost-Benefit (FRV-960)")
+    helm.empty, helm.old, helm.pct = nil, 0.5, 80
+    lines = {}
+    FM.UpgradeTooltipLines(rec, helm, false)
+    H.same({ lines[2], lines[3] }, { "Upgrade:  8000% over [Worn Cap]", "40.0 Pawn points" }, "999%+ in the column: the exact % here")
     -- the hover tooltip: the item's own tooltip, the lines, the hints; the worn item beside it while Shift is held
     local hyperlink, compared, hints = nil, 0, {}
     env.GameTooltip = setmetatable({
@@ -713,6 +737,81 @@ H.test("upgrades tab: the row tooltip's lines and hints, the worn item with Shif
     env.IsShiftKeyDown = function() return true end
     FM.UpgradeRowTooltip({}, greaves, nil)
     H.eq(compared, 1, "with Shift: the worn item beside it")
+end)
+
+-- The pointer rests on a row while the client builds its tooltip again (FRV-961); w.button, w.Lines()
+local function Hovering(shift)
+    local FM, env = Load({ [MM] = true })
+    local w = { FM = FM, env = env, pawn = true, shift = shift }
+    ItemTip.Install(env, w)
+    env.IsShiftKeyDown = function() return w.shift end
+    env.FireEvent("PLAYER_LOGIN")
+    for _, row in ipairs(Rows(FM, env)) do if row.id == "7542:12724" then w.row = row end end
+    w.button = env.CreateFrame("Button")
+    w.button.row = w.row
+    FM.TableUI.ShowRowTooltip(w.button)
+    return w
+end
+
+H.test("upgrades tab: the item's data arrives while a row's tooltip shows: the item, Pawn's lines, ours and the hints, each once (FRV-961)", function()
+    for _, shift in ipairs({ false, true }) do
+        local w = Hovering(shift)
+        local before, compared = table.concat(w.tip.lines, "\n", 2), w.compared
+        H.eq(w.tip.lines[1], "(item)", "the item first")
+        H.eq(compared, shift and 1 or 0, "the worn item beside it only with Shift")
+        for times = 1, 2 do
+            w.env.GameTooltip:RefreshData()
+            H.same({ w.tip.lines[1], table.concat(w.tip.lines, "\n", 2) }, { "(the item's data)", before }, "all of it again, " .. times)
+            H.eq(w.compared, compared + (shift and times or 0), "the worn item again")
+        end
+        for _, text in ipairs({ "Pawn: SetHyperlink", "Upgrade:  10% over [Worn 7542]", "1.6 Pawn points", "Time left when scanned", "RMB for more options" }) do
+            H.eq(ItemTip.Count(w, text), 1, text)
+        end
+        H.eq(w.asked, 1, "the client is not asked for the item again: nothing that could go on for ever")
+        -- the pointer went on to another frame
+        w.env.GameTooltip:SetOwner(w.env.CreateFrame("Button"), "ANCHOR_RIGHT")
+        w.env.GameTooltip:SetHyperlink("item:1")
+        w.env.GameTooltip:RefreshData()
+        H.eq(#w.tip.lines, 1, "another tooltip gets none of it")
+    end
+end)
+
+H.test("upgrades tab: an item the client hides the tooltip of: our lines with its name", function()
+    local w = Hovering(false)
+    w.unknown = "hides"
+    w.FM.TableUI.ShowRowTooltip(w.button)
+    H.same({ w.tip.shown, w.tip.lines[1], w.tip.owner == w.button }, { true, "Champion's Greaves of the Falcon", true }, "shown again")
+end)
+
+H.test("upgrades tab: the tooltip's Upgrade follows the row's while the pointer rests on it (FRV-961)", function()
+    local w = Hovering(false)
+    local Follow = w.FM.TableUI.RowTipFollow
+    Follow()
+    H.eq(w.asked, 1, "the same number: not drawn again")
+    w.row.pct = 0.42 -- another scale, other gear worn: the same row with new numbers
+    Follow()
+    H.same({ ItemTip.Count(w, "Upgrade:  42% over"), ItemTip.Count(w, "10%"), w.asked }, { 1, 0, 2 }, "the column's number")
+    Follow()
+    H.eq(w.asked, 2, "once")
+    -- another row under the pointer by now: the tooltip is still the first item's
+    local other = {}
+    for k, v in pairs(w.row) do other[k] = v end
+    other.id, other.pct = "x", 0.5
+    w.button.row = other
+    Follow()
+    H.eq(w.asked, 2, "another item's row")
+    w.env.GameTooltip:RefreshData()
+    H.eq(ItemTip.Count(w, "Upgrade:  42% over"), 1, "and its data arriving brings its own lines")
+    w.button.row = w.row
+    w.row.pct = 0.6
+    w.env.GameTooltip:Hide()
+    Follow()
+    H.eq(w.tip.shown, nil, "the pointer left: nothing shows")
+    -- Shift pressed with the pointer elsewhere forgets the row; the next drawing of the list has none to follow
+    w.button.IsMouseMotionFocus = function() return false end
+    w.env.FireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+    Follow()
+    H.eq(w.tip.shown, nil, "no row under the pointer: nothing to follow")
 end)
 
 H.test("upgrades tab: clicks: the Buy tab, link, buy window, Dressing Room, sticky window, menu; never the sniper", function()

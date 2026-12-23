@@ -11,12 +11,14 @@
 --     still lists it (FRV-496)
 --   * the game blocking PlaceBid turns Buy off for the session and offers the item on the Buy tab (FRV-503)
 --   * no answer to the search says so; the window closed, its request is dropped; closing the AH closes the window
+--   * the item's own tooltip on hover keeps Pawn's lines when the item's data arrives while it shows (FRV-961)
 -- Whether the client takes Buy's click for PlaceBid is the in-game test's job.
 
 local H = require("harness")
+local ItemTip = require("item_tooltip")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Upgrades.lua",
-    "trade/Purchase.lua", "ui/Layers.lua", "ui/Upgrades.lua", "ui/UpgradeBuy.lua" }
+    "trade/Purchase.lua", "ui/Layers.lua", "ui/Tooltip.lua", "ui/Upgrades.lua", "ui/UpgradeBuy.lua" }
 
 local function Timers(env)
     local queue = {}
@@ -337,4 +339,19 @@ H.test("upgrade buy: combat, no answer, the window closed, away from the AH, the
     FM.UpgradeBuyOpen(row)
     H.eq(#ah.sent, sent, "away from the AH: no search")
     H.eq(env.printed[#env.printed]:find("Open the Auction House to buy this listing.", 1, true) ~= nil, true, "says to open it")
+end)
+
+H.test("upgrade buy: the item's tooltip keeps Pawn's lines when the item's data arrives while it shows (FRV-961)", function()
+    local FM, env = Load()
+    local w = { pawn = true }
+    ItemTip.Install(env, w)
+    env.FireEvent("PLAYER_LOGIN")
+    local row = Row(FM)
+    FM.UpgradeBuyOpen(row)
+    local item = env.ForeverMarketUpgradeBuy.item
+    item.scripts.OnEnter(item)
+    H.same({ w.tip.owner == item, w.tip.lines }, { true, { "(item)", "Pawn: SetHyperlink " .. Plain(row.link) } }, "the item's own tooltip")
+    env.GameTooltip:RefreshData()
+    env.GameTooltip:RefreshData()
+    H.same(w.tip.lines, { "(the item's data)", "Pawn: SetHyperlink " .. Plain(row.link) }, "once again under the new lines")
 end)

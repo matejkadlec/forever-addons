@@ -57,7 +57,8 @@ local HINT_R, HINT_G, HINT_B = 0.4, 0.75, 1 -- the light blue of the click hints
 local FAVORITE = " |A:auctionhouse-icon-favorite:13:13|a"
 local STALE_AGE = 3600 -- from this age of the latest snapshot on, a line above the list says its listings are old
 local LEVEL_MIN, LEVEL_MAX = 1, 60
-local EMPTY_SORT = 1e9 -- an upgrade with no % (row.empty) sorts above every %
+local EMPTY_SORT = 1e9 -- an upgrade with no % (row.empty) sorts above every %, among those by the points it adds
+local TOP_PCT, TOP_FROM = "999%+", 999.5 -- the Upgrade column from 1000% (as rounded) on, and with no % (FRV-960)
 local PLACE_TEXT = { bags = "bags", bank = "bank", account = "account bank" }
 local BAND_TEXT = { [0] = "Short (under 30 minutes)", [1] = "Medium (30 minutes to 2 hours)", [2] = "Long (2 to 12 hours)",
     [3] = "Very long (12 to 48 hours)" }
@@ -472,8 +473,8 @@ local function BestDealPerSlot(rows, bundles)
     return out
 end
 
--- BIS's order (FRV-605): the biggest upgrade first, the Upgrade column's order: one with no % (an "empty slot", or
--- what you wear is worth nothing: its points) above every %,
+-- BIS's order (FRV-605): the biggest upgrade first, the Upgrade column's order: one with no % (you wear nothing there, or
+-- what you wear is worth nothing) above every %,
 -- among those the larger gain (the Pawn points it adds; within one slot a higher % is a larger gain too, against the
 -- same item you wear); then the higher Cost-Benefit, the lower price, the id. A listing found gone at the AH ranks
 -- below every one still there
@@ -749,12 +750,17 @@ local function PriceCell(row)
     return Shown(row, FM.MoneyFull(row.price, dear and RED or nil))
 end
 
--- "30%" (rounded as Pawn's tooltip rounds it), "<1%" under 1, in green "empty slot" where you wear nothing and "+79.9
--- pts", the Pawn points it adds, where what you wear is worth nothing on the scale (FRV-884: row.old); gear that is no
--- upgrade (FRV-244, row.noUp): its % against what it would replace in grey ("0%", "-12%")
-function FM.UpgradePctText(row)
-    if row.empty and row.old then return GREEN .. string_format("%+.1f pts", row.gain or 0) .. "|r" end
-    if row.empty then return GREEN .. "empty slot|r" end
+-- Whether the Upgrade column says "999%+": 1000% and more, or no % at all because you wear nothing there or what you wear is
+-- worth nothing on the scale (row.old). Above that a number says only that the worn item is worth almost nothing (FRV-960)
+local function TopPct(row)
+    return row.empty or type(row.pct) == "number" and row.pct * 100 >= TOP_FROM
+end
+
+-- "30%" (rounded as Pawn's tooltip rounds it), "<1%" under 1, "999%+" (TopPct); gear that is no upgrade (FRV-244,
+-- row.noUp): its % against what it would replace in grey ("0%", "-12%"). exact: the number also above "999%+", for the row
+-- tooltip (a row without a % has its own words there, EmptyText)
+function FM.UpgradePctText(row, exact)
+    if TopPct(row) and not (exact and row.pct) then return row.noUp and GREY .. TOP_PCT .. "|r" or TOP_PCT end
     if type(row.pct) ~= "number" then return GREY .. "-|r" end
     local value = row.pct * 100
     if row.noUp then
@@ -764,7 +770,7 @@ function FM.UpgradePctText(row)
     return string_format("%.0f%%", value)
 end
 
-local UPGRADE_TIP = "Upgrade: how much better the item is than the one you wear in that slot, as Pawn scores it for your spec; a weapon by what both your hands hold. \"empty slot\": you wear nothing there. \"+12.5 pts\": what you wear there is worth nothing for your spec, so it shows the Pawn points the item adds. Grey (Upgrade unchecked): no upgrade, its % against what it would replace."
+local UPGRADE_TIP = "Upgrade: how much better the item is than the one you wear in that slot, as Pawn scores it for your spec; a weapon by what both your hands hold. \"999%+\": 1000% or more, or no number at all, because you wear nothing there or what you wear is worth nothing for your spec; the row tooltip says which. Grey (Upgrade unchecked): no upgrade, its % against what it would replace."
 local CB_TIP = "Cost-Benefit: how much stronger the item makes you for its price, against the best deal in this list (100%). The row tooltip shows the numbers behind it."
 
 -- 932 px (the window's width less its margins); the default sort is Cost-Benefit, largest first
@@ -779,7 +785,7 @@ FM.UPGRADE_COLUMNS = {
         width = 150, text = PriceCell, sort = function(r) return r.price end },
     { title = "Upgrade", tip = UPGRADE_TIP, width = 110, text = function(r) return Shown(r, FM.UpgradePctText(r)) end,
         sort = function(r)
-            if r.empty then return EMPTY_SORT end
+            if r.empty then return EMPTY_SORT + (r.gain or 0) end
             return r.pct
         end },
     { title = "Cost-Benefit", tip = CB_TIP, width = 142, default = true,
@@ -892,9 +898,16 @@ local function EmptyText(row, empty)
     return "better than " .. worn .. ", worth nothing for your spec"
 end
 
--- Under a row's lines, what its Cost-Benefit is made of: "3.2 Pawn points for 5g" (FRV-551: the number is the column's)
-local function CostBenefitText(row)
-    return string_format("%.1f Pawn points for %s", row.gain or 0, FM.MoneyFull(row.price))
+-- Under a row's lines, what its Cost-Benefit is made of: "3.2 Pawn points for 5g" (FRV-551: the number is the column's);
+-- without one the points alone where the Upgrade column says "999%+" (FRV-960). Returns whether it has a Cost-Benefit
+local function PointsLine(tip, row)
+    local points = string_format("%.1f Pawn points", row.gain or 0)
+    if type(row.cb) == "number" then
+        Note(tip, points .. " for " .. FM.MoneyFull(row.price))
+        return true
+    end
+    if TopPct(row) and not row.noUp then Note(tip, points) end
+    return false
 end
 
 -- The lines of a set bundle (FRV-289) or a pair for both hands (FRV-609): the pieces with their slots and prices, the
@@ -936,12 +949,11 @@ local function BundleLines(tip, row)
     if row.empty then
         Line(tip, "Upgrade", EmptyText(row, "fills empty slots"))
     else
-        Line(tip, "Upgrade", Plain(FM.UpgradePctText(row)) .. " over "
+        Line(tip, "Upgrade", Plain(FM.UpgradePctText(row, true)) .. " over "
             .. (row.pair and ReplacedBy(row) or "what they replace"))
     end
     SetLines(tip, row.changes, "them")
-    -- the Cost-Benefit column's number: what it is made of (FRV-551; the scale is the tab's Pawn dropdown's)
-    if type(row.cb) == "number" then Note(tip, CostBenefitText(row)) end
+    PointsLine(tip, row) -- the Cost-Benefit column's number: what it is made of (FRV-551; the scale is the tab's Pawn dropdown's)
     if row.tooHigh then Note(tip, string_format("Requires level %d", row.minLevel or 0), RED) end
 end
 
@@ -970,7 +982,7 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
     elseif row.noUp then
         -- gear that is no upgrade, listed with Upgrade unchecked (FRV-244)
         if type(row.pct) == "number" then
-            Line(tip, "Upgrade", GREY .. "none: " .. Plain(FM.UpgradePctText(row)) .. " against " .. ReplacedBy(row) .. "|r")
+            Line(tip, "Upgrade", GREY .. "none: " .. Plain(FM.UpgradePctText(row, true)) .. " against " .. ReplacedBy(row) .. "|r")
         else
             Line(tip, "Upgrade", GREY .. "none: Pawn shows no such weapon as an upgrade for your spec|r") -- barred (FRV-609)
         end
@@ -979,7 +991,7 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
     elseif row.scoring then
         Line(tip, "Upgrade", GREY .. (FM.UpgradesBusy() and "not scored yet|r" or "not scored yet, Refresh does it|r"))
     else
-        Line(tip, "Upgrade", Plain(FM.UpgradePctText(row)) .. " over " .. ReplacedBy(row))
+        Line(tip, "Upgrade", Plain(FM.UpgradePctText(row, true)) .. " over " .. ReplacedBy(row))
     end
     -- next to a two-hander (FRV-609): the other hand it counts with, or that it counts with none
     if row.partner then
@@ -998,9 +1010,7 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
         SetLines(tip, info.changes, "it")
     end
     -- the Cost-Benefit column's number: what it is made of (FRV-551; the scale is the tab's Pawn dropdown's)
-    if type(row.cb) == "number" then
-        Note(tip, CostBenefitText(row))
-    elseif row.gearView and (type(row.pct) == "number" or row.empty) then
+    if not PointsLine(tip, row) and row.gearView and (type(row.pct) == "number" or row.empty) then
         -- an upgrade the Upgrades tab does not list now (FRV-207): its Level or Rarities, or an ignored item
         Note(tip, "No Cost-Benefit: the Upgrades tab does not list it now (its Level, Rarities, Slots, BIS or BCS, a set bonus it breaks, or ignored).")
     end
@@ -1046,22 +1056,22 @@ local function Compare()
     end
     return IsShiftKeyDown and IsShiftKeyDown() and true or false -- guide: upgrade.compare
 end
-FM.TipCompares = Compare -- the item tooltips of the Auction House pages ask it too (ui/ah/ItemTip.lua)
+FM.TipCompares = Compare -- asked for every item tooltip of ours (FM.ItemTooltip, ui/Tooltip.lua)
 
 -- A row's hover tooltip: the item's own (Pawn adds its lines to it), the tab's lines, the hints (a function that adds
--- them); while Shift is held the worn item next to it (Blizzard's GameTooltip_ShowCompareItem). Shift pressed or
--- released draws it again through the table's handler (ui/table/Tooltips.lua, FRV-553: one for every tab)
+-- them); while Shift is held the worn item next to it (Blizzard's GameTooltip_ShowCompareItem); all of it again when the
+-- item's data arrives late (FM.ItemTooltip, ui/Tooltip.lua, FRV-961). Shift pressed or released draws it again
+-- through the table's handler (ui/table/Tooltips.lua, FRV-553: one for every tab)
 function FM.UpgradeRowTooltip(button, row, hints)
-    GameTooltip:SetOwner(button, "ANCHOR_CURSOR_RIGHT", 16, 0) -- next to the pointer, as every row tooltip (FRV-27)
-    local linked = false
-    if type(row.link) == "string" and GameTooltip.SetHyperlink then
-        linked = pcall(GameTooltip.SetHyperlink, GameTooltip, row.link)
-    end
-    if FM.RowTipWidth then FM.RowTipWidth(GameTooltip) end -- the width of every row tooltip (FRV-195)
-    FM.UpgradeTooltipLines(GameTooltip, row, not linked)
-    if hints then hints() end
-    GameTooltip:Show()
-    if linked and Compare() and GameTooltip_ShowCompareItem then pcall(GameTooltip_ShowCompareItem, GameTooltip) end
+    FM.ItemTooltip(function()
+        GameTooltip:SetOwner(button, "ANCHOR_CURSOR_RIGHT", 16, 0) -- next to the pointer, as every row tooltip (FRV-27)
+        return button
+    end, row.link, function(above)
+        if FM.RowTipWidth then FM.RowTipWidth(GameTooltip) end -- the width of every row tooltip (FRV-195)
+        local now = button.row -- the Gear view makes its rows anew with every draw: the numbers it shows now
+        FM.UpgradeTooltipLines(GameTooltip, now and now.id == row.id and now or row, not above)
+        if hints then hints() end
+    end)
 end
 
 -- Ctrl+click: the item in the Dressing Room (DressUpLink, Blizzard's call for an item link; it does nothing for an item

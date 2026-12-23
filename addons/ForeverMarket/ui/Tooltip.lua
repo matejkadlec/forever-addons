@@ -9,12 +9,14 @@ local _, FM = ...
 -- The AH price itself is Auctionator's own "Auction" line at the top of the tooltip, which
 -- scan/Auctionator.lua keeps fed from every refresh of our data; where Auctionator leaves none we
 -- add that line ourselves, with the same label and the price in Blizzard's coin format.
+-- At the end: an item's own tooltip with lines of ours under it, for our windows (FM.ItemTooltip, FRV-961).
 
 local math_floor = math.floor
 local math_ceil = math.ceil
 local string_format = string.format
 local string_sub = string.sub
 local type = type
+local pcall = pcall
 local ipairs = ipairs
 
 local cacheVersion = -1
@@ -282,6 +284,67 @@ function FM.HookTooltips()
     end
 end
 
+---------------------------------------------------------------- an item's own tooltip with our lines under it (FRV-961)
+
+-- The one way for every tooltip of ours that is an item's own: a row of Upgrades and of its Gear views (ui/Upgrades.lua), the
+-- item in the buy window (ui/UpgradeBuy.lua), the pages in the Auction House window (ui/ah/ItemTip.lua).
+-- The client builds an item's tooltip again when the item's data arrives (GameTooltip:RefreshData, after
+-- TOOLTIP_DATA_UPDATE), with its own lines and those of TooltipDataProcessor alone. Ours were gone then, and Pawn's too: it adds
+-- them after SetHyperlink or SetItemKey only. Both come again after each such rebuild. Nothing is asked of the client for it, so
+-- a rebuild never starts another one, also when the data never arrives
+
+local under -- what our lines stand under now: { owner, info (TooltipInfo), item, Lines }; nil without an item over them
+
+-- What GameTooltip was filled from: the client keeps this table over a rebuild and makes a new one for every other content
+local function TooltipInfo()
+    local info = GameTooltip.GetPrimaryTooltipInfo and GameTooltip:GetPrimaryTooltipInfo()
+    return not FM.IsSecret(info) and type(info) == "table" and info or nil
+end
+
+-- Our lines under the item's own, and the worn item beside it
+local function Finish(Lines, above)
+    Lines(above)
+    GameTooltip:Show()
+    -- once more now that it has its width: the client chose the worn item's side before our lines came
+    if above and FM.TipCompares() and GameTooltip_ShowCompareItem then pcall(GameTooltip_ShowCompareItem, GameTooltip) end
+end
+
+-- Own() gives GameTooltip its owner and returns that frame; item: a link, an item string, an item key of the AH or nil;
+-- Lines(above) adds our lines, above: the item's own tooltip stands over them. All our lines belong in it: it runs again after
+-- a rebuild
+function FM.ItemTooltip(Own, item, Lines)
+    under = nil
+    local owner = Own()
+    local ok, shown = false, nil
+    if type(item) == "string" then
+        ok, shown = pcall(GameTooltip.SetHyperlink, GameTooltip, item)
+    elseif type(item) == "table" then
+        ok, shown = pcall(function()
+            return GameTooltip:SetItemKey(item.itemID, item.itemLevel, item.itemSuffix, C_AuctionHouse.GetItemKeyRequiredLevel(item))
+        end)
+    end
+    if ok and shown == false then -- the client knows nothing of the item and hid the tooltip
+        ok = false
+        owner = Own()
+    end
+    if ok then under = { owner = owner, info = TooltipInfo(), item = item, Lines = Lines } end
+    Finish(Lines, ok)
+end
+
+-- After the client built the tooltip again: only while it still is the one we filled, for the same frame and shown
+local function AfterRefresh(tooltip)
+    if not (under and under.info) then return end
+    if TooltipInfo() ~= under.info then
+        under = nil -- another content by now
+        return
+    end
+    local owned, shown = tooltip:IsOwned(under.owner), tooltip:IsShown()
+    if FM.IsSecret(owned) or FM.IsSecret(shown) or not (owned and shown) then return end
+    if FM.PawnTooltipLines then FM.PawnTooltipLines(under.item) end
+    Finish(under.Lines, true)
+end
+
 FM.On("PLAYER_LOGIN", function()
     FM.HookTooltips()
+    if hooksecurefunc and GameTooltip and GameTooltip.RefreshData then hooksecurefunc(GameTooltip, "RefreshData", AfterRefresh) end
 end)

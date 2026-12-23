@@ -213,7 +213,7 @@ end)
 H.test("tooltip sections: Favorites' and Ignored's Gear views follow the master alone, as Upgrades", function()
     local FM, env = Load()
     local shown = 0
-    FM.UpgradeRowTooltip = function() shown = shown + 1 end
+    FM.UpgradeRowTooltip, FM.UpgradePctText = function() shown = shown + 1 end, function() return "21%" end
     FM.SetRowTipSection("database", "item", false)
     FM.SetRowTipSection("database", "market", false)
     local gear = { key = "900", sell = 5000 }
@@ -458,9 +458,12 @@ H.test("full tooltip: Upgrades draws again once per Shift change, with the check
     local FM, env = Load()
     env.IsShiftKeyDown = function() return env.shiftDown == true end
     local shown, withHints = 0, 0
+    FM.UpgradePctText, FM.UpgradeHints = function() return "21%" end, function(tip) tip:AddLine("a hint") end
     FM.UpgradeRowTooltip = function(_, _, hints)
         shown = shown + 1
-        if hints then withHints = withHints + 1 end
+        local before = #env.GameTooltip.lines
+        hints()
+        if #env.GameTooltip.lines > before then withHints = withHints + 1 end
     end
     local gear = { key = "900", sell = 5000 }
     Hover(FM, env, "upgrades", gear)
@@ -473,6 +476,9 @@ H.test("full tooltip: Upgrades draws again once per Shift change, with the check
     FM.GetSettings().rowTipShiftFull, FM.GetSettings().rowTips, FM.GetSettings().rowTipHints = true, false, false
     Shift(env, true)
     H.same({ shown, withHints }, { 4, 4 }, "the master and Click hints off: Shift shows it with the hints")
+    FM.GetSettings().rowTips = true
+    Shift(env, false)
+    H.same({ shown, withHints }, { 5, 4 }, "Click hints off, without Shift: none")
 end)
 
 H.test("full tooltip: what shortens a tooltip, and the rule that greys the Shift checkbox", function()

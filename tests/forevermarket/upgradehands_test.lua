@@ -8,8 +8,8 @@
 --     say of the owned one; two listings that beat the two-hander together are one row ("Sword + Shield"): both slots,
 --     the price of both, the pair's Upgrade; every piece with its best other hand among the slots shown, by gain with
 --     BIS, else by Cost-Benefit
---   * a worn weapon the scale gives no points leaves no row out; what has points has no %, its Upgrade is those points
---     (FRV-884; "empty slot" only where nothing is worn)
+--   * a worn weapon the scale gives no points leaves no row out; what has points has no %, its Upgrade is "999%+"
+--     (FRV-960), as where nothing is worn; the row tooltip says which, with the points
 --   * never an upgrade: an item the scale gives no points, what Pawn's options of the scale hide, an off-hand weapon
 --     (or a one-hander in the off hand) for a character who cannot wield two
 --   * one listing is never both hands; two suffixes of a weapon, or a listing and the same one you own, can be, unless
@@ -268,12 +268,12 @@ H.test("upgrades hands: a two-hander against both hands together, an upgrade wit
     c.worn = {}
     FM, env = Load(c)
     local maul = Find(Rows(FM, env), "Long Maul")
-    H.same({ maul.empty, maul.old, Cell(FM, 5, maul) }, { true, nil, "empty slot" }, "two empty hands: an empty slot")
+    H.same({ maul.empty, maul.old, Cell(FM, 5, maul) }, { true, nil, "999%+" }, "two empty hands: an empty slot")
     -- a two-hander on the AH against a worn one, and against a sword, both worth nothing (FRV-884)
     for _, id in ipairs({ 1, 2 }) do
         FM, env = Load({ worn = { [16] = id }, values = { [1] = 0, [2] = 0, [104] = 60 }, prices = { [104] = 10000 } })
         maul = Find(Rows(FM, env), "Long Maul")
-        H.eq(Cell(FM, 5, maul), "+60.0 pts", "a main hand worth nothing is no empty slot")
+        H.same({ Cell(FM, 5, maul), maul.gain }, { "999%+", 60 }, "a main hand worth nothing")
         Has(Tip(FM, maul), "Upgrade:  better than [" .. ITEMS[id].name .. "], worth nothing for your spec", "its tooltip")
     end
 end)
@@ -293,8 +293,8 @@ H.test("upgrades hands: a worn two-hander worth nothing on the scale leaves no r
     rows = Rows(FM, env)
     local shield, maul = Find(rows, "Iron Shield"), Find(rows, "Long Maul")
     H.same({ shield.empty, shield.pct, shield.gain, shield.noUp }, { true, nil, 30, nil }, "30 points where nothing counts: no %")
-    H.eq(Cell(FM, 5, shield), "+30.0 pts", "its Upgrade: the points, no empty slot (FRV-884)")
-    H.eq(Cell(FM, 5, Find(rows, "Iron Sword")), "+20.0 pts", "a one-hander's")
+    H.eq(Cell(FM, 5, shield), "999%+", "its Upgrade (FRV-960)")
+    H.eq(Cell(FM, 5, Find(rows, "Iron Sword")), "999%+", "a one-hander's")
     Has(Tip(FM, shield), "Upgrade:  better than [Worn Claymore], worth nothing for your spec", "its tooltip")
     H.same({ maul.noUp, maul.pct, maul.empty }, { true, 0, nil }, "a two-hander is no upgrade there, but listed")
     H.eq(Cell(FM, 5, maul), "0%", "0% in grey")
@@ -303,7 +303,8 @@ H.test("upgrades hands: a worn two-hander worth nothing on the scale leaves no r
     H.eq(Find(rows, "Long Maul"), nil, "Upgrade checked: not the two-hander")
     local pair = Find(rows, "Duelist's Axe + Iron Shield")
     H.same({ pair.empty, pair.pct, pair.gain }, { true, nil, 52 }, "the best pair: no %, all its points")
-    H.eq(Cell(FM, 5, pair), "+52.0 pts", "its Upgrade")
+    H.eq(Cell(FM, 5, pair), "999%+", "its Upgrade")
+    Has(Tip(FM, pair), "52.0 Pawn points", "the points in its tooltip")
     Has(Tip(FM, pair), "Upgrade:  better than [Worn Claymore], worth nothing for your spec", "its tooltip")
     FM.UpgradesSetBestMode("bis", true)
     H.eq(Names(Rows(FM, env)), "Duelist's Axe + Iron Shield", "BIS: the pair, no single row of either hand")

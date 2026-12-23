@@ -1479,7 +1479,9 @@ FM.IgnoredTabCount = function()
     return n
 end
 
-local hover = {} -- the row the pointer rests on: { button, row }, so Shift can draw its tooltip again (FRV-553)
+-- the row the pointer rests on: { button, row }, so Shift can draw its tooltip again (FRV-553); upgrade: the Upgrade its
+-- tooltip shows (Upgrades and its Gear views, FRV-961)
+local hover = {}
 
 -- Shift held: the whole text of the row's cells and steps that are cut, under what the tooltip says; with nothing said
 -- there (the row tooltips are off) a tooltip of these texts alone (FRV-793)
@@ -1516,7 +1518,7 @@ local function ShowRowTooltip(button)
         return
     end
     local tab = CurrentTab(ViewOf(button)) -- the tab of the list the row belongs to
-    hover.button, hover.row = button, row -- Shift pressed or released draws it again (FRV-553)
+    hover.button, hover.row, hover.upgrade = button, row, nil -- Shift pressed or released draws it again (FRV-553)
     -- Settings > Tooltips (FRV-546): no row tooltip while "Enable row tooltips" is off or every section the row would
     -- show is off; Click hints off: no hints. Shift held with its checkbox on (FRV-553): the full tooltip, whatever
     -- they say
@@ -1527,8 +1529,11 @@ local function ShowRowTooltip(button)
     local hints = view.hints and function() RowHints(tab, row, short) end or nil
     if tab.upgrades then
         -- the item's own tooltip (Pawn's lines in it), the tab's lines, the hints; the worn item beside it with Shift
-        FM.UpgradeRowTooltip(button, row, hints)
-        ShowRowCut(button)
+        FM.UpgradeRowTooltip(button, row, function()
+            if hints then hints() end
+            ShowRowCut(button)
+        end)
+        hover.upgrade = FM.UpgradePctText(row, true)
         return
     end
     if tab.ahPage then
@@ -1552,6 +1557,17 @@ local function ShowRowTooltip(button)
     ShowRowCut(button)
 end
 
+-- The list drawn again under the pointer (Render.lua): the tooltip of an Upgrades or Gear view row follows when the row's
+-- Upgrade is another one now, so the two never differ (FRV-961). Only then: each drawing asks the client for the item again
+function T.RowTipFollow()
+    local button, row, upgrade = hover.button, hover.row, hover.upgrade
+    local now = button and upgrade and button.row
+    if not now or now.id ~= row.id or FM.UpgradePctText(now, true) == upgrade then return end
+    local owned, shown = GameTooltip:IsOwned(button), GameTooltip:IsShown()
+    if FM.IsSecret(owned) or FM.IsSecret(shown) or not (owned and shown) then return end
+    ShowRowTooltip(button)
+end
+
 -- Shift pressed or released while the pointer rests on a row (FRV-553): its tooltip drawn again, full or as the
 -- switches say; with the checkbox off only on Upgrades and its Gear views and the Auction House pages, for the worn item
 -- beside it and the pages' click hints (one handler for all, ui/Upgrades.lua has none), and on a row with a cut text,
@@ -1569,7 +1585,7 @@ FM.On("MODIFIER_STATE_CHANGED", function(key)
         over = button:IsMouseOver()
     end
     if button.row ~= row or (button.IsVisible and not button:IsVisible()) or not over then
-        hover.button, hover.row = nil, nil
+        hover.button, hover.row, hover.upgrade = nil, nil, nil
         return
     end
     local tab = CurrentTab(ViewOf(button))

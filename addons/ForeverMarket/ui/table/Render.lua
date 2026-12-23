@@ -397,6 +397,7 @@ local function Render(v)
     LayoutColumns(v)
     -- the rows: Blizzard's scroll list, at the tab's place (ui/table/List.lua, FRV-27)
     ListUpdate(v, tab)
+    if tab.upgrades then T.RowTipFollow() end -- the tooltip under the pointer says what its row says (FRV-961)
     if market then TAB_STRIP.Select(f) end
     -- what the tab shows above and under its table, everything of the other tabs hidden (FRV-639); after the rows: the
     -- Auctions bar sets their icons

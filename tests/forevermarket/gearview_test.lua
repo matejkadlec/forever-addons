@@ -10,13 +10,16 @@
 --     Upgrades tab shows for that row now, "-" where it has none (outside its Level and Rarities, or ignored)
 --   * without Pawn or without gear data no rows and the Upgrades tab's texts; the footer counts the gear items
 --   * the view searches with its tab's search text
+--   * a row's tooltip keeps the item, Pawn's lines, ours and the hints when the item's data arrives while it shows, with the
+--     numbers of the row the list shows by then (FRV-961)
 -- What the window looks like is the in-game test's job.
 
 local H = require("harness")
+local ItemTip = require("item_tooltip")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Upgrades.lua",
-    H.MARKET_TABLE }
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Tooltip.lua",
+    "ui/Upgrades.lua", H.MARKET_TABLE }
 
 local MM = '"Classic":HUNTER2'
 local NAMES = { [MM] = "Hunter: Marksmanship" }
@@ -257,6 +260,35 @@ H.test("gear view: one row per listed variant, a not listed item, no gear left o
     local _, again = GearRows(FM, env, "favsGear")
     H.eq(Cell(FM, 6, again["15638:"]), "-", "hidden by Slots: no Cost-Benefit")
     H.eq(Cell(FM, 5, again["15638:"]), "30%", "its Upgrade stays")
+end)
+
+H.test("gear view: the item's data arrives while a row's tooltip shows: all its lines again, with the row's numbers of now (FRV-961)", function()
+    for _, tabId in ipairs({ "favsGear", "ignoredGear" }) do
+        local FM, env = Load(true)
+        local w = { pawn = true }
+        ItemTip.Install(env, w)
+        env.IsShiftKeyDown = function() return false end
+        env.FireEvent("PLAYER_LOGIN")
+        FM.GetSettings()[tabId == "favsGear" and "favorites" or "excluded"] = FAVORITES
+        local _, byId = GearRows(FM, env, tabId)
+        FM.TableSelectTab(tabId)
+        local button = env.CreateFrame("Button")
+        button.row = byId["15638:"]
+        FM.TableUI.ShowRowTooltip(button)
+        local lines = table.concat(w.tip.lines, "\n", 2)
+        for _, text in ipairs({ "Pawn: SetHyperlink", "Upgrade:  30% over", "RMB for more options" }) do
+            H.eq(ItemTip.Count(w, text), 1, tabId .. ": " .. text)
+        end
+        env.GameTooltip:RefreshData()
+        H.same({ w.tip.lines[1], table.concat(w.tip.lines, "\n", 2) }, { "(the item's data)", lines }, tabId .. ": each once again")
+        -- the list drawn again: another table for the same row
+        local _, again = GearRows(FM, env, tabId)
+        H.eq(again["15638:"] ~= button.row, true, "a new row")
+        again["15638:"].pct = 0.7
+        button.row = again["15638:"]
+        env.GameTooltip:RefreshData()
+        H.same({ ItemTip.Count(w, "Upgrade:  70% over"), ItemTip.Count(w, "30%") }, { 1, 0 }, tabId .. ": the number the list shows now")
+    end
 end)
 
 H.test("gear view: Ignored lists its gear without Cost-Benefit, a favorite that is ignored leaves Favorites' view", function()
