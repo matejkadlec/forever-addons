@@ -13,8 +13,8 @@ local CreateFrame = CreateFrame
 
 local LEFT, WIDTH = 16, 748
 local ROW_H = 17
--- Where the table and the last games begin
-local TABLE_TOP, GAMES_TOP = -88, -218
+-- Where the table and the last games begin; above the table is room for an advice of three lines, its longest
+local TABLE_TOP, GAMES_TOP = -100, -230
 -- The widths of the columns, in the order of ns.STAT_COLUMNS and ns.GAME_COLUMNS
 local STAT_WIDTHS = { 160, 54, 54, 54, 70, 70, 74, 78, 76, 58 }
 local GAME_WIDTHS = { 88, 122, 42, 48, 48, 50, 42, 46, 36, 36, 42, 62, 60 }
@@ -180,7 +180,8 @@ function ns.CreateStatsTab(tab)
     tab.advice = ns.CreateText(tab, "GameFontHighlight", WIDTH - 4)
     tab.advice:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT + 4, -31)
     tab.pace = ns.CreateText(tab, "GameFontHighlightSmall", WIDTH - 4)
-    tab.pace:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT + 4, -61)
+    -- below the advice, however many lines that takes
+    tab.pace:SetPoint("TOPLEFT", tab.advice, "BOTTOMLEFT", 0, -6)
 
     tab.header = CreateHeader(tab, ns.STAT_COLUMNS, STAT_WIDTHS, L.STATS_COLUMNS, L.STATS_TIPS, {})
     tab.header:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT, TABLE_TOP)

@@ -139,11 +139,18 @@ H.test("spare marks: what is there above the plan's needs, three for a turn-in",
     H.eq(ns.TurnInText(alterac, "Alliance"), "3 are spare: 1 turn-in (3 marks) at " .. GENERAL)
     H.eq(ns.TurnInText(ns.SpareMark(plan, status.marks[4]), "Horde"), "25 are spare: 8 turn-ins (3 marks each) at "
         .. "Horde Warbringer, Orgrimmar (about 80.7, 30.5)")
-    H.same(ns.SpareTip(alterac, "Alliance", nil), { "A turn-in takes 3 Alterac Valley marks", GENERAL,
+    local char = { level = 60, faction = "Alliance" }
+    H.same(ns.SpareTip(alterac, char, nil), { "A turn-in takes 3 Alterac Valley marks", GENERAL,
         "Reward: not known yet, it is measured when you hand it in", "Click: show the way" })
-    H.eq(ns.SpareTip(alterac, "Alliance", { [8375] = { honor = 100 } })[3], "Reward: 100 Honor", "the first time's")
-    H.eq(ns.SpareTip(alterac, "Alliance", { [8375] = { honor = 100 }, [8383] = { honor = 75 } })[3], "Reward: 75 Honor",
-        "what the next one pays")
+    H.eq(ns.SpareTip(alterac, char, { [8375] = { honor = 100 } })[3], "Reward: 100 Honor", "the first time's")
+    local rewards = { [8375] = { honor = 100 }, [8383] = { honor = 75 } }
+    H.eq(ns.SpareTip(alterac, char, rewards)[3], "Reward: 75 Honor", "what the next one pays")
+    -- nothing is measured below level 60, and what is measured at 60 is no promise there
+    char.level = 59
+    H.same(ns.SpareTip(alterac, char, rewards), { "A turn-in takes 3 Alterac Valley marks", GENERAL, "Reward: not known",
+        "Click: show the way" }, "level 59")
+    char.level = nil
+    H.eq(ns.SpareTip(alterac, char, nil)[3], "Reward: not known", "level not told")
 end)
 
 local function Reading(honor, rank) return { honor = honor, honorCap = 25000, rank = rank, rankCap = 19100 } end
@@ -157,10 +164,10 @@ H.test("what a turn-in gave, and when it is no measure of what the quest pays", 
     local after = Reading(1300, 5750)
     local gain, whole = ns.TurnInGain(watch, after)
     H.same({ gain, whole }, { { honor = 300, rank = 750 }, true })
-    local char, rewards = {}, {}
+    local char, rewards = { level = 60 }, {}
     ns.EndTurnIn(char, rewards, watch, gain, after, NOW)
     H.same(rewards, { [Quest(4)] = { honor = 300, rank = 750, time = NOW } }, "for every character")
-    H.same(char, { turnIns = { [Quest(4)] = { time = NOW, rank = 750 } } }, "for the pace")
+    H.same(char, { level = 60, turnIns = { [Quest(4)] = { time = NOW, rank = 750 } } }, "for the pace")
 
     -- cut by a cap: the part is no measure, and an earlier one stays
     after = Reading(25000, 19100)
@@ -173,10 +180,18 @@ H.test("what a turn-in gave, and when it is no measure of what the quest pays", 
     -- marks give no Rank Points; two at once cannot be told apart
     watch = ns.StartTurnIn(nil, 8403, Reading(0, 5000))
     H.same({ ns.TurnInGain(watch, Reading(100, 5000)) }, { { honor = 100 }, true }, "marks")
-    char, rewards = {}, {}
+    char, rewards = { level = 60 }, {}
     ns.StartTurnIn(watch, 8408, Reading(0, 5000))
     ns.EndTurnIn(char, rewards, watch, { honor = 200 }, Reading(200, 5000), NOW)
-    H.same({ char, rewards }, { {}, {} }, "nothing kept")
+    H.same({ char, rewards }, { { level = 60 }, {} }, "nothing kept")
+
+    -- the Alterac Valley quests can be handed in from level 51 on: no measure of what they pay at 60
+    for level, kept in pairs({ [51] = false, [59] = false, [60] = true }) do
+        rewards = {}
+        ns.EndTurnIn({ level = level }, rewards, ns.StartTurnIn(nil, 8375, Reading(0, 5000)), { honor = 100 },
+            Reading(100, 5000), NOW)
+        H.eq(rewards[8375] ~= nil, kept, "level " .. level)
+    end
 end)
 
 H.test("the Rank Points of the turn-ins are a source of their own in the pace", function()

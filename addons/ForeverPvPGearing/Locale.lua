@@ -353,6 +353,8 @@ L.TURN_IN = "Field of Honor week %d handed in:"
 L.TURN_IN_UNKNOWN = "the game did not tell what it gave"
 L.REWARD = "Reward: %s"
 L.REWARD_UNKNOWN = "Reward: not known yet, it is measured when you hand it in"
+-- Below level 60, where nothing is measured
+L.REWARD_NOT_KNOWN = "Reward: not known"
 L.REWARD_PART = "%s not known"
 L.HONOR = "Honor"
 L.RANK_POINTS = "Rank Points"
