@@ -1442,7 +1442,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   the Auction House window at the row's height, as Blizzard's tabs do; our lines come below it, without repeating its name.
   Until 1.223 it was our text alone, beside the pointer
   * An item the client had not loaded is drawn again when its data arrives, with the client's own lines alone; ours are
-    added again after it, and since 1.226.4 Pawn's too (FRV-961, `FM.ItemTooltip` in `ui/Tooltip.lua`: a `hooksecurefunc`
+    added again after it, and since 1.226.5 Pawn's too (FRV-961, `FM.ItemTooltip` in `ui/Tooltip.lua`: a `hooksecurefunc`
     on `GameTooltip:RefreshData`, for the Upgrades rows, both Gear views and the buy window as well). The client is not
     asked for the item again, so an item whose data never arrives is not drawn over and over
   * **Shift** adds what the clicks do and, right of the tooltip, the item you wear (always there with the game's own "always compare" on)
@@ -5636,7 +5636,7 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
 * **Columns:** Item (the name with its suffix, in its quality color), Slot (the game's name of it; sorts in the
   character sheet's order), Lvl (the required level, red above yours), Price (always gold, silver and copper,
   "1g 33s 15c"; red when it is more than your gold), Upgrade (Pawn's %, rounded as Pawn's tooltip shows it, "<1%"
-  under 1, "999%+" from 1000% on, where you wear nothing and where what you wear is worth nothing for your spec (1.226.4,
+  under 1, "999%+" from 1000% on, where you wear nothing and where what you wear is worth nothing for your spec (1.226.5,
   FRV-960; "empty slot" and "+79.9 pts" until then): the last two have no % and sort above every %, among themselves by the
   points they add; a weapon's counts both hands, below), Cost-Benefit (the default sort,
   largest first; the best row of the list is 100%). Header tooltips say what Upgrade and Cost-Benefit are
@@ -5770,7 +5770,7 @@ where the two-hander you wield is worth nothing on the scale (the maintainer's p
   at the AH opens the buy window on its first piece. Once that one is bought the pair row goes and the other piece has
   its own row, counted with the bought one
 * **Worth nothing on the scale:** what you wield then counts nothing: an item (or pair) with any points has no %, its
-  Upgrade reads "999%+" (1.226.4, FRV-960, in every slot), its gain all its points, the tooltip "better than [two-hander],
+  Upgrade reads "999%+" (1.226.5, FRV-960, in every slot), its gain all its points, the tooltip "better than [two-hander],
   worth nothing for your spec" with those points. A weapon
   that is itself worth nothing is no upgrade, listed with Upgrade unchecked
 * **Never an upgrade** (listed with Upgrade unchecked): what Pawn's options of the scale hide ("show upgrades for"

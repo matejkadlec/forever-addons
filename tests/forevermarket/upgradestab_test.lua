@@ -807,6 +807,11 @@ H.test("upgrades tab: the tooltip's Upgrade follows the row's while the pointer 
     w.env.GameTooltip:Hide()
     Follow()
     H.eq(w.tip.shown, nil, "the pointer left: nothing shows")
+    -- Shift pressed with the pointer elsewhere forgets the row; the next drawing of the list has none to follow
+    w.button.IsMouseMotionFocus = function() return false end
+    w.env.FireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+    Follow()
+    H.eq(w.tip.shown, nil, "no row under the pointer: nothing to follow")
 end)
 
 H.test("upgrades tab: clicks: the Buy tab, link, buy window, Dressing Room, sticky window, menu; never the sniper", function()

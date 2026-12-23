@@ -8,8 +8,8 @@
 --     say of the owned one; two listings that beat the two-hander together are one row ("Sword + Shield"): both slots,
 --     the price of both, the pair's Upgrade; every piece with its best other hand among the slots shown, by gain with
 --     BIS, else by Cost-Benefit
---   * a worn weapon the scale gives no points leaves no row out; what has points has no %, its Upgrade is those points
---     (FRV-884; "empty slot" only where nothing is worn)
+--   * a worn weapon the scale gives no points leaves no row out; what has points has no %, its Upgrade is "999%+"
+--     (FRV-960), as where nothing is worn; the row tooltip says which, with the points
 --   * never an upgrade: an item the scale gives no points, what Pawn's options of the scale hide, an off-hand weapon
 --     (or a one-hander in the off hand) for a character who cannot wield two
 --   * one listing is never both hands; two suffixes of a weapon, or a listing and the same one you own, can be, unless

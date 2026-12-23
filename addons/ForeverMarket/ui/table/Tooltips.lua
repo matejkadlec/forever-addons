@@ -1561,7 +1561,7 @@ end
 -- Upgrade is another one now, so the two never differ (FRV-961). Only then: each drawing asks the client for the item again
 function T.RowTipFollow()
     local button, row, upgrade = hover.button, hover.row, hover.upgrade
-    local now = upgrade and button.row
+    local now = button and upgrade and button.row
     if not now or now.id ~= row.id or FM.UpgradePctText(now, true) == upgrade then return end
     local owned, shown = GameTooltip:IsOwned(button), GameTooltip:IsShown()
     if FM.IsSecret(owned) or FM.IsSecret(shown) or not (owned and shown) then return end
@@ -1585,7 +1585,7 @@ FM.On("MODIFIER_STATE_CHANGED", function(key)
         over = button:IsMouseOver()
     end
     if button.row ~= row or (button.IsVisible and not button:IsVisible()) or not over then
-        hover.button, hover.row = nil, nil
+        hover.button, hover.row, hover.upgrade = nil, nil, nil
         return
     end
     local tab = CurrentTab(ViewOf(button))
