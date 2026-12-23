@@ -81,6 +81,7 @@ L.STOP_BLOCKED = "the game blocked the mail call"
 L.STOP_ERROR = "the mail call failed"
 L.STOP_CHANGED = "the mail changed before the call"
 L.STOP_REFRESH = "the inbox did not refresh"
+L.STOP_LIST = "a new inbox list came with mails that look like the selected ones"
 
 -- Errors (after "Failed to")
 L.ERROR_UNKNOWN_COMMAND = "find subcommand '%s'. Use %s help to see available commands"

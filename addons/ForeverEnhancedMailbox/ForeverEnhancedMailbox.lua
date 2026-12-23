@@ -462,7 +462,8 @@ local STOP_TEXTS = {
     blocked = L.STOP_BLOCKED,
     error = L.STOP_ERROR,
     changed = L.STOP_CHANGED,
-    refresh = L.STOP_REFRESH
+    refresh = L.STOP_REFRESH,
+    list = L.STOP_LIST
 }
 
 -- True while a collection runs; its mode ("gold", "items", "all" or "selected")
@@ -547,10 +548,59 @@ local function CountLate(current, snapshot, targets, now, lastEmptied)
     return gone
 end
 
+-- A new inbox list may have come since the run's last reading: what the run remembers moves over to it (Core.lua:
+-- ns.NewList), and the mails it brought count as the run's. signals: what the game said of the open take. Returns true
+-- when one brought new mails
+local function FollowList(current, snapshot, signals)
+    if ns.InTransit(snapshot) then
+        return
+    end
+    local before, last = current.list, current.last
+    current.list = snapshot
+    local new = before and ns.NewList(current, before, snapshot,
+        current.mode == "selected" and ns.GetSelection and ns.GetSelection() or nil,
+        last ~= nil and ns.Confirmed(last, signals))
+    if not new then
+        return
+    end
+    if current.mode == "selected" then
+        -- (its mails were all in the list before)
+        current.unclear = current.unclear or new.unclear
+        return true
+    end
+    local waiting = ns.Waiting({ mails = new.fresh or snapshot.mails }, current.mode, nil, current.kinds).mails
+    if new.fresh then
+        current.startMails = current.startMails + waiting
+    else
+        current.startMails = math_max(current.startMails, current.mails + waiting)
+    end
+    -- a run that waits counts the list it waited for itself (WaitStep), and one that brought nothing for it is none
+    if not current.waiting and waiting > 0 then
+        current.lists = current.lists + 1
+    end
+    return true
+end
+
+-- Whether a take that worked emptied its mail (it held nothing else, so of the emptied mails one is its own; after a new
+-- list that cannot be compared with the one before they are not known)
+local function EmptiedIts(current, last, snapshot)
+    return last.empties and (last.arrived or Emptied(current, snapshot) > 0)
+end
+
+-- Keep how many mails hold something for the next look (nothing can be told from a list in transit)
+local function KeepFull(current, snapshot, lastEmptied)
+    if not ns.InTransit(snapshot) then
+        current.fullBefore = #snapshot.full
+    elseif current.fullBefore and lastEmptied then
+        current.fullBefore = current.fullBefore - 1
+    end
+end
+
 -- A take the game confirmed is no longer in a reading of the inbox that still lists it
 local function DropTaken(snapshot, last)
-    local mail = snapshot.mails[last.index]
-    if not mail or mail.sender ~= last.sender or mail.subject ~= last.subject then
+    -- (by its place: the row of a mail emptied before may have left since, FRV-955)
+    local mail = ns.TakenMail(snapshot, last)
+    if not mail then
         return
     end
     if last.kind == "money" then
@@ -606,13 +656,20 @@ local function Finish(reason)
     local last = current.last
     local unanswered = false
     local outcome, lastEmptied
+    local signals = current.signals or {}
+    if last then
+        signals.moneyDelta = Money() - last.moneyBefore
+    end
+    if open then
+        FollowList(current, snapshot, signals)
+    end
     local targets = open and ns.ListTargets(snapshot) or nil
     if last then
-        local signals = current.signals or {}
-        signals.moneyDelta = Money() - last.moneyBefore
-        if open and not ns.CommandPending() then
+        local confirmed = ns.Confirmed(last, signals)
+        if open and (confirmed or not ns.CommandPending()) then
+            last.moved = ns.OthersLeft(current, targets, last.key)
             outcome = ns.Outcome(last, targets, snapshot, signals)
-        elseif signals.success or signals.moneyDelta > 0 then
+        elseif confirmed then
             outcome = "late"
         end
         if outcome == "late" then
@@ -622,7 +679,7 @@ local function Finish(reason)
             outcome = "success"
         end
         if outcome == "success" then
-            lastEmptied = last.empties and Emptied(current, snapshot) > 0
+            lastEmptied = EmptiedIts(current, last, snapshot)
             ns.RecordOutcome(current, last, outcome, lastEmptied)
         elseif not outcome then
             -- (a run stopped for want of an answer says so already)
@@ -791,8 +848,6 @@ local function StartWait(snapshot, now)
     local wait = ns.WaitSeconds(canCheck, seconds)
     run.waiting = { start = now, seconds = wait, shown = snapshot.shown, checked = false, nextLook = now + WAIT_POLL }
     run.pendingSince = nil
-    -- a new list moves the mails to other places: the next success counts as a new mail
-    run.gave = {}
     lastStep = string_format("waiting %d s for the next inbox list (%d of %d mails shown)", wait, snapshot.shown,
         snapshot.total)
     ns.Print(ns.WaitLine(snapshot.total - snapshot.shown, wait, SLASH_COMMAND))
@@ -810,8 +865,9 @@ local function WaitStep(now)
     wait.nextLook = now + WAIT_POLL
     local snapshot = ns.ReadInbox()
     run.snapshot = snapshot
+    local came = FollowList(run, snapshot)
     CountLate(run, snapshot, ns.ListTargets(snapshot), now, false)
-    run.fullBefore = #snapshot.full
+    KeepFull(run, snapshot)
     local free
     if run.mode ~= "gold" then
         free = ns.FreeSlots()
@@ -820,7 +876,7 @@ local function WaitStep(now)
     local step = ns.NextStep(snapshot, run.mode, run, free, run.keep, RoomAtLimit(run, snapshot, free))
     local canCheck = CanCheckInbox()
     local action = ns.WaitNext(wait, now, snapshot, step, canCheck)
-    local newList = snapshot.shown > wait.shown
+    local newList = came or snapshot.shown > wait.shown
     if newList then
         -- what the new list brings gets all its passes
         run.pass = 0
@@ -966,10 +1022,13 @@ OnUpdate = function()
     run.pendingSince = nil
     local snapshot = ns.ReadInbox()
     run.snapshot = snapshot
+    if last then
+        run.signals.moneyDelta = Money() - last.moneyBefore
+    end
+    FollowList(run, snapshot, run.signals)
     local targets = ns.ListTargets(snapshot)
     local outcome, lastEmptied
     if last then
-        run.signals.moneyDelta = Money() - last.moneyBefore
         last.moved = ns.OthersLeft(run, targets, last.key)
         outcome = ns.Outcome(last, targets, snapshot, run.signals)
         -- answered, but the inbox still lists it: it gets a moment to show it, taking it twice would be refused
@@ -980,10 +1039,12 @@ OnUpdate = function()
                 return
             end
         end
-        -- (it held nothing else, so of the emptied mails one is its own)
-        lastEmptied = outcome == "success" and last.empties and Emptied(run, snapshot) > 0
+        lastEmptied = outcome == "success" and EmptiedIts(run, last, snapshot)
         ns.RecordOutcome(run, last, outcome, lastEmptied)
         if outcome == "success" then
+            if run.list and ns.InTransit(snapshot) then
+                run.list.took = last
+            end
             run.answers.slowest = math_max(run.answers.slowest, now - last.at)
             if last.topUp then
                 run.stacked = run.stacked + 1
@@ -1004,7 +1065,7 @@ OnUpdate = function()
     end
     -- a selected run: which mails are still selected (a mail that changed before the call drops out here)
     FollowSelection(run, snapshot, last, outcome, gone)
-    run.fullBefore = #snapshot.full
+    KeepFull(run, snapshot, lastEmptied)
     -- the stack rule's safety net: a take at the limit that used a slot after all (the free slots fell below what
     -- they were at the first top-up) turns the rule off for the rest of the run
     if run.limitFree and free and free < run.limitFree then
@@ -1025,6 +1086,9 @@ OnUpdate = function()
         else
             Finish(nil)
         end
+    elseif run.unclear then
+        -- (which of the mails were ticked is not known for sure any more)
+        Finish("list")
     else
         if step.topUp then
             run.limitFree = run.limitFree or free
@@ -1082,6 +1146,8 @@ function ns.Start(mode)
     run.stacks = mode ~= "gold" and db.stacks
     run.refresh = db.refresh and mode ~= "selected"
     run.snapshot = snapshot
+    -- the last reading that was not in transit, to tell a new list by (FollowList)
+    run.list = not ns.InTransit(snapshot) and snapshot or nil
     run.startMails = ns.Waiting(snapshot, mode, run).mails
     run.keep = db.keepFree
     run.moneyStart = Money()
