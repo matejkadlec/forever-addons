@@ -28,7 +28,6 @@ local string_lower = string.lower
 local string_upper = string.upper
 local table_concat = table.concat
 local table_sort = table.sort
-local table_remove = table.remove
 local math_max = math.max
 local math_min = math.min
 local strsplit = strsplit
@@ -542,16 +541,23 @@ local function Emptied(current, snapshot)
     return math_max(0, (current.fullBefore or #snapshot.full) - #snapshot.full)
 end
 
+-- The takes that were counted late and topped up a stack
+local function CountStacked(current, takes)
+    for _, late in ipairs(takes) do
+        if late.topUp then
+            current.stacked = current.stacked + 1
+        end
+    end
+end
+
 -- Count what came of the takes that had no effect in time (Core.lua: ns.CountLate). lastEmptied: the last take emptied
 -- its mail in this look
 local function CountLate(current, snapshot, targets, now, lastEmptied)
     local gone = ns.CountLate(current, targets, snapshot, Emptied(current, snapshot) - (lastEmptied and 1 or 0))
     for _, late in ipairs(gone) do
         current.answers.slowest = math_max(current.answers.slowest, now - late.at)
-        if late.topUp then
-            current.stacked = current.stacked + 1
-        end
     end
+    CountStacked(current, gone)
     return gone
 end
 
@@ -603,27 +609,6 @@ local function KeepFull(current, snapshot, lastEmptied)
         current.fullBefore = #snapshot.full
     elseif current.fullBefore and lastEmptied then
         current.fullBefore = current.fullBefore - 1
-    end
-end
-
--- A take the game confirmed is no longer in a reading of the inbox that still lists it
-local function DropTaken(snapshot, last)
-    -- (by its place: the row of a mail emptied before may have left since, FRV-955)
-    local mail = ns.TakenMail(snapshot, last)
-    if not mail then
-        return
-    end
-    if last.kind == "money" then
-        mail.money = 0
-        return
-    end
-    for i, item in ipairs(mail.items) do
-        if item.slot == last.slot then
-            table_remove(mail.items, i)
-            mail.slots[item.slot] = nil
-            mail.itemCount = math_max(0, mail.itemCount - 1)
-            return
-        end
     end
 end
 
@@ -683,8 +668,7 @@ local function Finish(reason)
             outcome = "late"
         end
         if outcome == "late" then
-            DropTaken(snapshot, last)
-            ns.AddPlaces(snapshot)
+            ns.DropTaken(snapshot, last)
             targets = open and ns.ListTargets(snapshot) or nil
             outcome = "success"
         end
@@ -701,7 +685,11 @@ local function Finish(reason)
     if open then
         FollowSelection(current, snapshot, last, outcome, CountLate(current, snapshot, targets, GetTime(), lastEmptied))
     end
+    -- what the game confirmed counts, also when the inbox still lists it
+    CountStacked(current, ns.CountConfirmed(current, snapshot))
     ns.GiveUp(current)
+    -- (at the bag limit nothing else says that a take is still without an answer)
+    unanswered = unanswered or reason == "bags" and #current.open > 0
     if current.auto then
         local left = ns.LeftCounts(snapshot, current)
         -- a run that ended early did not try everything again: what the runs before could not take still counts, as far

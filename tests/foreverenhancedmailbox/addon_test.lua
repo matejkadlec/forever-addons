@@ -2794,6 +2794,79 @@ H.test("Collect selected: a new list pushes nothing out where a take without an 
     end
 end)
 
+H.test("Collect selected: gold the inbox shows late counts when a new list pushes its mail out (FRV-1027)", function()
+    -- the take is held from 2.3 s on and tried again (and refused) a second later
+    for _, frames in ipairs({ 50, 60, 72, 90 }) do
+        local mails = Sales(6)
+        for i, mail in ipairs(mails) do mail.days, mail.money = 28 - i / 10, i * 100 end
+        mails[6].items = { [1] = { itemID = 2589 } }
+        local ns, env = Load({ mails = mails, serverQueue = Sales(1) })
+        TickRows(env, { 6 })
+        env.lateTakes[1] = { after = 20, says = true }
+        ns.Start("selected")
+        Run(ns, env, frames * 0.05)
+        local scene = string.format("after %.2f s", frames * 0.05)
+        H.eq(env.money, 600, scene .. ": the gold came")
+        local new = Sales(2)
+        for _, mail in ipairs(new) do mail.days = 29 end
+        PushList(env, new, 90, 6)
+        Run(ns, env)
+        H.same(Summaries(env), { "[FEM] Collected 6s from 1 of 1 selected mail, stopped: a new inbox list came in which not "
+            .. "every selected mail could be told for sure. 3 more mails wait on the server." }, scene)
+    end
+end)
+
+H.test("a mail pushed out by a new list after a take without effect does not count as collected (FRV-1027)", function()
+    for name, scene in pairs({ gold = 0, items = 1 }) do
+        for _, frames in ipairs({ 80, 95, 120 }) do
+            local mails = {}
+            for i = 1, 6 do
+                mails[i] = Mail({ subject = "S" .. i, days = 28 - i / 10, money = name == "gold" and 100 or 0,
+                    items = scene == 1 and { [1] = { itemID = 100 + i } } or nil })
+            end
+            mails[6].stuck = true
+            local ns, env = Load({ mails = mails })
+            ns.Start(name)
+            Run(ns, env, frames * 0.05)
+            local where = string.format("%s after %.2f s", name, frames * 0.05)
+            H.eq(#env.mails, 1, where .. ": only the one without effect is left")
+            -- letters fill the inbox above it, it goes back to the server
+            local new = {}
+            for i = 1, 6 do new[i] = Mail({ subject = "Letter " .. i, text = true, days = 29 }) end
+            for i = 1, 3 do table.insert(env.mails, 1, new[i]) end
+            env.FireEvent("MAIL_INBOX_UPDATE")
+            Run(ns, env, 0.3)
+            PushList(env, { new[4], new[5] }, 90, 5)
+            H.eq(#env.serverQueue, 1, where .. ": pushed out")
+            Run(ns, env, 90)
+            local line = Summaries(env)[1]
+            H.eq(line:match("^%[FEM%] Collected (.-) from 5 "), name == "gold" and "5s" or "5 items", where .. ": " .. line)
+        end
+    end
+end)
+
+H.test("the last take before the bag limit shows late: waited for and counted, or named as unanswered (FRV-1027)", function()
+    for _, case in ipairs({ { after = 2.5 }, { after = 3, says = true }, { after = 6 }, { after = 40, says = true }, { after = 40 } }) do
+        for _, name in ipairs({ "items", "all" }) do
+            local mails = {}
+            for i = 1, 5 do mails[i] = Mail({ subject = "S" .. i, items = { [1] = { itemID = 100 + i } } }) end
+            local ns, env, seen = Load({ settings = { autoItems = false, autoGold = false, keepFree = 5 }, free = 8, mails = mails })
+            env.lateTakes[3] = case
+            local start = env.clock
+            ns.Start(name)
+            Run(ns, env)
+            local scene = string.format("%s, %d s%s", name, case.after, case.says and " after MAIL_SUCCESS" or "")
+            H.eq(env.free, 5, scene .. ": three items came")
+            H.eq(#seen.takes, 3, scene .. ": no other take at the limit")
+            H.eq(env.clock - start < 12, true, scene .. ": it ends within some seconds")
+            local known = case.after < 10 or case.says
+            H.same(Summaries(env), { string.format("[FEM] Collected %d items from %d mails, stopped with 5 bag slots free: %d items "
+                .. "in %d mails are left, none of them fits into a stack you carry.%s", known and 3 or 2, known and 3 or 2,
+                known and 2 or 3, known and 2 or 3, known and "" or " The server had not answered for the last mail yet.") }, scene)
+        end
+    end
+end)
+
 H.test("Collect selected: a new list long after the one shown keeps the ticks, or the line says what it lost", function()
     for count = 2, 3 do
         local mails = Sales(count)

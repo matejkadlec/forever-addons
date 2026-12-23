@@ -1,5 +1,10 @@
 # Changelog: Forever Enhanced Mailbox
 
+## 1.5.16
+
+- Fixed: when your bags reached the free slots limit while the inbox still showed the last item, the chat line left that item out and named it as left. The collection now waits some seconds for it, and says so when the server never answered
+- Fixed: the chat line could leave out gold you had received, or count gold or an item that stayed in the mail, when new mails pushed that mail out of a full inbox
+
 ## 1.5.15
 
 - Fixed: the recipient list on Send Mail showed a name the way you had typed it when it starts with a letter such as ö, é or a Cyrillic one, or when you typed it in capitals. It is now written as the game writes names
