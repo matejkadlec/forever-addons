@@ -64,6 +64,8 @@ What ForeverSpellTimers' reminders (2.14.0, the Hunter's 2.15.0) rely on while t
 - The Paladin's spells (client tables of 1.60.1): every Blessing of Might, Wisdom and Kings and its Greater form lasts 3600 s, an Aura has no end. Blessing of Salvation, Light and Sanctuary and Sanctity Aura are in no Paladin skill line on Forever. Righteous Fury (25780) lasts 1800 s
 - The Hunter's spells (client tables of 1.60.1, FRV-863): the Aspects have no end and one replaces another; of those in his skill lines, Viper (415423), Falcon (469145) and Heart of the Lion (409580) come from another version of the game, whether they can be learned is not known. Trueshot Aura (19506, 20905, 20906) lasts 1800 s and counts from any Hunter. An Aspect is not expected on the stance bar; were it a form there, the bar would be read as for an Aura
 - A buff the player clicks off in a fight tells no event an AddOn can use, so it stays "up" for the reminders until the fight ends
+- Charges (FRV-984, 2.18.0; no reminder uses them yet): the aura data's `applications`, which Blizzard's `BuffFrame.lua` shows as the count on a buff's icon; whether it holds the charges of a buff like Lightning Shield is not known. While the buff is hidden, the player's casts set them to a full set (as many as the client last showed of a fresh one, else the entry's number)
+- Hits taken in a fight, for a reminder that asks for them: `UNIT_COMBAT(unitTarget, event, flagText, amount, schoolMask)` of the player. Only `amount` is marked secret (`SecretValue`) and is never read. As Blizzard's `CombatFeedback.lua` reads it, `WOUND` is a hit unless `flagText` says `ABSORB`, `BLOCK` or `RESIST`, which there are hits without damage; whether an absorbed one uses up a charge is not known, it counts as none. A `WOUND` of 0 without a flag is a miss there and cannot be told from a hit. `schoolMask` 1 is physical (`Enum.Damageclass.MaskPhysical`)
 
 ### The spec from the talent trees (FRV-862)
 
@@ -91,6 +93,15 @@ What ForeverSpellTimers' reminders (`ReminderReads.lua`, 2.16.0) read. Checked a
 - The stance: `GetPetActionInfo(index)` -> `name, texture, isToken, isActive`, the Passive one has the token `PET_MODE_PASSIVE` as its name (Blizzard's `PetActionBar.lua`; the function is not in the generated documentation)
 - Ammo: `UnitUsesAmmo("player")` says whether the ranged weapon needs any (Blizzard's Camelot `PaperDollFrame.lua` shows the ammo slot by it). `GetInventoryItemCount("player", 0)` counts what is left; an empty slot is told by `GetInventoryItemTexture("player", 0)` being nil, because in older clients its count was 1. With `BAG_UPDATE_DELAYED`, `UNIT_INVENTORY_CHANGED` and `PLAYER_EQUIPMENT_CHANGED`; which of them comes with a shot is not known
 - `C_PvP.IsBattleground()` tells a battleground
+
+### What is on the weapons (FRV-983)
+
+What ForeverSpellTimers' reminders (`ReminderReads.lua`, 2.18.0) read for poisons and imbues; no reminder uses it yet. Checked against the source of 1.60.1.71619 (2b3f093), none has a secret flag there; every answer is still checked with `issecretvalue`. **Not yet verified in game**: `/fst debug reminders` prints it for every class, so a sharpening stone on a Paladin's weapon shows whether it works, and in a fight whether it stays readable.
+
+- `C_Item.GetWeaponEnchantInfo(weaponSlot)` (`Enum.WeaponSlot`: `MainHand` 0, `OffHand` 1, `Ranged` 2) -> a table of `WeaponEnchantInfo`: `hasEnchant`, `enchantType` (`Enum.ItemEnchantType`: `Permanent` 1, `Temporary` 2, `Imbue` 3), `timeLeft` in milliseconds, `charges`, `enchantID`, `enchantIconID`. Blizzard's `BuffFrame.lua` goes through it with `pairs`. Which of the two last types a poison and a Shaman's imbue have is not known; the reminders know them by `enchantID`, and an `Imbue` of an unknown ID counts as "something is on the weapon"
+- Events: `WEAPON_ENCHANT_CHANGED` and `WEAPON_SLOT_CHANGED` (Blizzard's comments say that the second one is not reliable on entering the world), and `PLAYER_EQUIPMENT_CHANGED` and `UNIT_INVENTORY_CHANGED` for another weapon. Whether a used charge brings one is not known, so in a fight a coating with charges is read again once a second
+- Whether a hand holds a weapon: `C_PaperDollInfo.OffhandHasWeapon()` for the off hand; for the main hand the item's class and subclass from `C_Item.GetItemInfoInstant(itemID)` (6th and 7th return): `Enum.ItemClass.Weapon` and not `Enum.ItemWeaponSubclass.Fishingpole` (20)
+- The enchant IDs of every rank of the Rogue's poisons and the Shaman's imbues, with their charges and lengths, are in `ns.COATINGS` (`Reminders.lua`), from the client's `SpellItemEnchantment` and the spells that apply them: a poison lasts 1800 s, an imbue 3600 s; Crippling Poison and the imbues have no charges. The enchants 504 (Rockbiter) and 7566 to 7569 (one of each imbue) come from other spells and are left out
 
 ### Unsealed Wrath and the Echo buffs (FRV-833)
 

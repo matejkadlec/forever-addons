@@ -27,6 +27,7 @@ local LINE_GAP = 2      -- between two lines
 local BLOCK_HEIGHT = 22
 -- How long /fst test shows its sample lines
 local TEST_SECONDS = 15
+local PHYSICAL = Enum and Enum.Damageclass and Enum.Damageclass.MaskPhysical or 1
 
 local block = CreateFrame("Frame", "ForeverSpellTimersReminders", UIParent)
 block:SetFrameStrata("MEDIUM")
@@ -130,20 +131,21 @@ local function ShowLine(info, y)
     local height = (iconSize or style.size) + 4
     local text = ns.DescribeReminder(info, ns.GetSpellName)
     if line.kind ~= info.kind then
-        line.styled:Show(text, style, iconSize and { texture = ns.GetSpellIcon(info.spellID), size = iconSize } or nil)
+        line.styled:Show(text, style, iconSize and { texture = info.icon or ns.GetSpellIcon(info.spellID), size = iconSize }
+            or nil)
     else
         if line.words ~= text then
             line.styled:SetText(text)
         end
-        if line.spellID ~= info.spellID then
-            line.styled.icon:SetTexture(ns.GetSpellIcon(info.spellID))
+        if line.spellID ~= info.spellID or line.texture ~= info.icon then
+            line.styled.icon:SetTexture(info.icon or ns.GetSpellIcon(info.spellID))
         end
     end
     if line.kind ~= info.kind or line.words ~= text then
         -- as wide as the icon and the text, so the two stand in the middle under the bars
         line:SetSize((iconSize and iconSize + 8 or 0) + 4 + line.styled.line:GetStringWidth(), height)
     end
-    line.kind, line.words, line.spellID, line.isListed = info.kind, text, info.spellID, true
+    line.kind, line.words, line.spellID, line.texture, line.isListed = info.kind, text, info.spellID, info.icon, true
     if line.y ~= y then
         line.y = y
         line:ClearAllPoints()
@@ -186,7 +188,7 @@ local mover = ns.CreateMover(block, "ForeverSpellTimersRemindersOverlay", "Remin
     ns.LayoutReminders()
 end)
 
--- What the checks go by now
+-- What the checks go by now; returns when to read it again by time alone, nil for never
 local function ReadFacts(now)
     local db = ns.GetDB()
     ns.GetConditionState(conditionState)
@@ -201,7 +203,7 @@ local function ReadFacts(now)
     facts.isMounted = conditionState.isMounted
     facts.seal, facts.sealEnds = ns.GetStatus(ns.state, ns.SEALS_KEY, now)
     facts.hasSealHelper = ns.IsSealHelperAvailable()
-    ns.AddReads(facts)
+    return ns.AddReads(facts)
 end
 
 -- Bring the lines in step with what is known now
@@ -213,9 +215,12 @@ function ns.UpdateReminders()
     local list = {}
     changesAt = nil
     if #state.entries > 0 then
-        ReadFacts(now)
+        local readsAgainAt = ReadFacts(now)
         local asked
         asked, changesAt = ns.ListReminderLines(state, facts)
+        if readsAgainAt then
+            changesAt = math_min(changesAt or readsAgainAt, readsAgainAt)
+        end
         if ns.FindCondition(db.reminders.conditions, conditionState) then
             list = asked
         end
@@ -298,9 +303,11 @@ end
 -- What the client tells
 --------------------------------------------------------------------------------
 
--- When a buff ends, nil for one that never does
-local function GetEnd(expires, duration)
-    return duration > 0 and expires > 0 and expires or nil
+-- A buff in the form ns.OnReminderBuffs takes: the client says 0 for the end of one that never ends and for no charges
+local function NewBuff(spellID, expires, duration, isOwn, count)
+    local hasEnd = duration > 0 and expires > 0
+    return { spellID = spellID, expires = hasEnd and expires or nil, duration = hasEnd and duration or nil, isOwn = isOwn,
+        count = count and count > 0 and count or nil }
 end
 
 -- True if the client says that it does not hide a spell's buff now
@@ -327,9 +334,9 @@ local function ReadBuffsBySpell(list)
         if IsBuffReadable(spellID) then
             local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, spellID)
             local isThere = IsSecret(aura) or type(aura) ~= "nil"
-            local _, expires, duration, isOwn = ns.ReadAuraData(ok and isThere and aura or nil)
+            local _, expires, duration, isOwn, count = ns.ReadAuraData(ok and isThere and aura or nil)
             if expires then
-                list.auras[#list.auras + 1] = { spellID = spellID, expires = GetEnd(expires, duration), isOwn = isOwn }
+                list.auras[#list.auras + 1] = NewBuff(spellID, expires, duration, isOwn, count)
             end
             -- somebody else's buff can stand before the player's own of the same spell
             list.readable[spellID] = ok and (not isThere or expires ~= nil and isOwn == true) or nil
@@ -342,11 +349,11 @@ local function ReadBuffs()
     local ids = ns.ReadAuraIDs("HELPFUL")
     local list = { auras = {}, isComplete = ids ~= nil and not AreBuffsHidden(), readable = {} }
     for _, id in ipairs(ids or {}) do
-        local spellID, expires, duration, isOwn = ns.ReadAura(id)
+        local spellID, expires, duration, isOwn, count = ns.ReadAura(id)
         if not spellID then
             list.isComplete = false
         elseif state.byID[spellID] then
-            list.auras[#list.auras + 1] = { spellID = spellID, expires = GetEnd(expires, duration), isOwn = isOwn }
+            list.auras[#list.auras + 1] = NewBuff(spellID, expires, duration, isOwn, count)
         end
     end
     if not list.isComplete then
@@ -411,6 +418,18 @@ local function ReadSpellTarget(target)
     return isSelf and "self" or "other"
 end
 
+-- UNIT_COMBAT of the player: what hit them. Its amount can be secret and is never touched
+local function OnCombatText(event, flagText, schoolMask)
+    if IsSecret(event) or IsSecret(flagText) or not ns.IsHitTaken(event, flagText) then
+        return
+    end
+    -- a hidden school is not known to be physical
+    local isPhysical = not IsSecret(schoolMask) and schoolMask == PHYSICAL
+    if ns.OnReminderHit(state, ns.GetDB().reminders.options, isPhysical, IsBuffReadable, GetTime()) then
+        ns.UpdateReminders()
+    end
+end
+
 local function CheckLearned()
     local isLess = ns.ReadLearned(state, ns.IsKnown)
     ns.UpdateReminders()
@@ -444,6 +463,9 @@ listener:SetScript("OnEvent", function(_, event, ...)
             -- by then the buff of the cast must be there, for a client that shows it
             C_Timer.After(ns.AURA_AFTER_CAST + 0.1, Scan)
         end
+    elseif event == "UNIT_COMBAT" then
+        local _, action, flagText, _, schoolMask = ...
+        OnCombatText(action, flagText, schoolMask)
     elseif event == "PLAYER_DEAD" then
         ns.OnReminderDeath(state, GetTime())
         ns.UpdateReminders()
@@ -481,6 +503,11 @@ function ns.RefreshReminders()
         for _, event in ipairs(UNIT_EVENTS) do
             listener:RegisterUnitEvent(event, "player")
         end
+        for _, entry in ipairs(entries) do
+            if ns.CountsHits(entry, db.reminders.options) then
+                listener:RegisterUnitEvent("UNIT_COMBAT", "player")
+            end
+        end
         QueueScan()
     end
     ns.WatchReads(entries)
@@ -495,7 +522,8 @@ end
 --------------------------------------------------------------------------------
 
 local SOURCES = { read = "read from the buffs", bar = "the stance bar", cast = "remembered from a cast",
-    death = "gone with your death", ["end"] = "its time ran out" }
+    death = "gone with your death", ["end"] = "its time ran out", hits = "used up by hits" }
+local COUNT_SOURCES = { read = "read from the buff", cast = "a full set from your cast", hits = "counted down by hits" }
 
 local function Print(label, value)
     print(ns.FormatMessage(ns.ADDON_PREFIX, label, value))
@@ -503,16 +531,12 @@ end
 
 local Say = ns.SayValue
 
--- The name of an enum's value: "ContextuallySecret"
-local function NameOf(enum, value)
-    if not IsSecret(value) then
-        for name, number in pairs(enum or {}) do
-            if number == value then
-                return name
-            end
-        end
+-- How many charges a buff has left and where that comes from, nothing for a buff without any
+local function DescribeCount(entry, group)
+    if group.status == "present" and group.count then
+        return string_format(", charges %d (%s)", group.count, COUNT_SOURCES[group.countSource])
     end
-    return Say(value)
+    return group.status == "present" and entry.charges and ", charges unknown" or ""
 end
 
 -- How a reminder stands and where that comes from
@@ -528,6 +552,7 @@ local function DescribeState(entry, now)
         return state.heldKind[entry] and "asks for its line (" .. state.heldKind[entry] .. ")" or "asks for no line"
     end
     local status, ends, source, spellID
+    local count = ""
     if entry.tracks then
         status, ends = ns.GetStatus(ns.state, entry.tracks, now)
         source = "the seal tracking"
@@ -535,12 +560,13 @@ local function DescribeState(entry, now)
         local group = ns.GetReminderBuff(state, entry, now)
         status, ends, spellID = group.status, group.expires, group.status == "present" and group.spellID
         source = group.source and string_format("%s %.0f s ago", SOURCES[group.source], now - group.at)
+        count = DescribeCount(entry, group)
     end
     if status == "unknown" then
         return "unknown, the client has not shown it yet"
     end
-    return string_format("%s%s, %s%s", status, spellID and string_format(" (%s %d)", ns.GetSpellName(spellID) or "?", spellID) or "",
-        source, ends and string_format(", ends in %.0f s", ends - now) or "")
+    return string_format("%s%s, %s%s%s", status, spellID and string_format(" (%s %d)", ns.GetSpellName(spellID) or "?", spellID)
+        or "", source, ends and string_format(", ends in %.0f s", ends - now) or "", count)
 end
 
 -- What C_Secrets says about the buffs of the spells in a group
@@ -550,7 +576,8 @@ local function PrintSecrecy(entry, group)
     end
     local parts = {}
     for spellID in pairs(group.spells) do
-        parts[#parts + 1] = string_format("%d %s", spellID, NameOf(Enum and Enum.SecrecyLevel, C_Secrets.GetSpellAuraSecrecy(spellID)))
+        parts[#parts + 1] = string_format("%d %s", spellID, ns.NameOfValue(Enum and Enum.SecrecyLevel,
+            C_Secrets.GetSpellAuraSecrecy(spellID)))
     end
     table_sort(parts)
     Print(entry.name .. ", secrecy of its buffs:", table_concat(parts, ", "))
@@ -588,11 +615,19 @@ local function DescribeForms()
     return count > 0 and table_concat(parts, "; ") or "no forms"
 end
 
+-- What the client says about the weapons, printed for every class: which reminders go by it or not (FRV-983)
+local function PrintWeapons()
+    for _, line in ipairs(ns.DescribeWeapons()) do
+        Print(line[1], line[2])
+    end
+end
+
 -- Print how every reminder stands and what the client lets the AddOn read right now
 function ns.PrintReminderDebug()
     local db = ns.GetDB()
     if #state.entries == 0 then
         Print(ns.GetReminderProblem() or "No reminder is on.")
+        PrintWeapons()
         return
     end
     Scan()
@@ -617,4 +652,5 @@ function ns.PrintReminderDebug()
     for _, line in ipairs(ns.DescribeReads()) do
         Print(line[1], line[2])
     end
+    PrintWeapons()
 end
