@@ -224,6 +224,45 @@ H.test("legacy: at login a tree not readable yet is read again a little later", 
     H.eq(passes, 1, "the rank changed from none: a pass")
 end)
 
+-- FRV-920: the history holds the ranks of the session before, and the first read of a login finds no tree yet
+local function LateSession(known, ranks)
+    local FM, env, state = Load({ config = false, ranks = ranks })
+    local own = {}
+    for key, rank in pairs(known) do own[key] = { { env.clock - 86400, rank } } end
+    FM.R().legacy = { [FM.PlayerName()] = own }
+    local s = { FM = FM, causes = {}, history = own }
+    FM.DataMoved = function(why) s.causes[#s.causes + 1] = why end
+    local queued = {}
+    env.C_Timer.After = function(_, fn) queued[#queued + 1] = fn end
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    table.remove(queued, 1)() -- the first read
+    H.same({ FM.LegacyRank("bartering") }, { 0, false }, "(not readable yet)")
+    H.same(s.causes, {}, "(nothing told)")
+    env.C_Traits.GetConfigIDByTreeID = function() state.calls = state.calls + 1 return CONFIG end
+    table.remove(queued, 1)() -- the look 5 s later queues a read
+    table.remove(queued)()
+    return s
+end
+
+H.test("legacy: trees that arrive after the first read of a login with the ranks of the history are no change (FRV-920)", function()
+    local s = LateSession({ bartering = 2 }, { bartering = 2 })
+    H.same({ s.FM.LegacyRank("bartering") }, { 2, true }, "read")
+    H.same(s.causes, {}, "no cause: the plan saved at logout stays")
+    H.eq(#s.history.bartering, 1, "no new entry in the history")
+end)
+
+H.test("legacy: a rank that changed while the trees were not readable is told once they are (FRV-920)", function()
+    local s = LateSession({ bartering = 1 }, { bartering = 2 })
+    H.same(s.causes, { "legacy" }, "learned: told, once")
+    H.same({ #s.history.bartering, s.history.bartering[2][2] }, { 2, 2 }, "and in the history")
+    s = LateSession({ bartering = 2 }, {})
+    H.same(s.causes, { "legacy" }, "unlearned: told as well")
+    H.eq(s.history.bartering[2][2], 0, "with rank 0")
+    s = LateSession({}, { bartering = 2 })
+    H.same(s.causes, { "legacy" }, "a character without a history gets its first reading")
+    H.eq(s.history.bartering[#s.history.bartering][2], 2, "which starts it")
+end)
+
 H.test("legacy: /fm status names the learned perks, none, or not available yet", function()
     local FM, env = Load({ ranks = { bartering = 2, masterChef = 3 } })
     FM.RegisterSlashCommands()

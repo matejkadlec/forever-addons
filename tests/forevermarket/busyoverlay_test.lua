@@ -10,6 +10,8 @@
 --   * its text and bar: the pass "Computing... 43%" (its steps and the share of the one it is in, never 100% while it
 --     runs), Farm "Computing farm spots... 43%", Upgrades its Pawn line; a computing that cannot tell how far it is
 --     shows a block running across the bar
+--   * under the bar what started it, "Started by: a purchase" (FRV-950): the pass's cause, Farm's, Upgrades' and Level up's
+--     own; nothing where it is not known
 --   * a pass queued behind the one before (the same frame) keeps that one's start: no gap in which the list shows; its
 --     share starts from 0 again and its text says so, "Computing again... 0%" (FRV-479)
 --   * within one pass the share never goes back (FRV-479): the plan step's planning passes (FRV-240) each fill their own
@@ -128,6 +130,34 @@ H.test("loader: the overlay over the list follows the tab shown and the pass", f
     env.FlushTimers()
     o.driver.scripts.OnUpdate(o.driver, 1)
     H.eq(o:IsShown(), false, "the pass done: gone")
+end)
+
+-- FRV-950
+H.test("loader: it says what started the computing, for each tab its own", function()
+    local FM, env = Load()
+    local f = env.CreateFrame()
+    local function Says(id)
+        FM.TableShowBusy(f, TAB(FM, id))
+        env.clock = env.clock + 0.25
+        f.busyOverlay.driver.scripts.OnUpdate(f.busyOverlay.driver, 1)
+        H.eq(f.busyOverlay:IsShown(), true, id .. ": shown")
+        return f.busyOverlay.cause:GetText()
+    end
+    FM.RequestPass("scan")
+    H.same({ Says("latest"), Says("picks") }, { "Started by: a deep scan", "Started by: a deep scan" }, "the pass of a deep scan")
+    env.FlushTimers()
+    FM.RequestPass("refresh")
+    H.eq(Says("learn"), "Started by: Refresh", "Refresh")
+    env.FlushTimers()
+    FM.FarmBusy, FM.FarmProgress = function() return true end, function() return 0.4, env.clock - 1 end
+    FM.FarmCause = function() return "level" end
+    H.eq(Says("farm"), "Started by: your level", "Farm's pass")
+    FM.UpgradesBusy, FM.UpgradesBusySince = function() return true end, function() return env.clock - 1 end
+    FM.UpgradesProgress, FM.UpgradesProgressText = function() return 1, 2 end, function() return "Scoring" end
+    FM.UpgradesCause = function() return "gear" end
+    H.eq(Says("upgrades"), "Started by: your gear", "Pawn's scoring")
+    FM.UpgradesCause = function() return nil end
+    H.eq(Says("upgrades"), "", "a cause nobody knows: no line")
 end)
 
 H.test("loader: a pass queued behind the one before keeps its start, a later one starts anew", function()

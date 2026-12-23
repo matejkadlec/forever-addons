@@ -755,7 +755,9 @@ half a second after the trait events; a changed rank belongs to Auto-refresh's t
 are kept with the time they changed (`legacy` in the data), so a price seen earlier is converted with the rank the
 visitor had then (`FM.LegacyRankAt(char, perk, t)`). `/fm status` prints one line: "Legacy perks: Bartering 2/2,
 Master Chef 3/5", "Legacy perks: none of the perks FM counts" (until 1.152 "none of the four FM counts") or "Legacy perks: not available yet" (the tree could not
-be read, before the Legacy system is open for the character). Not yet verified in game
+be read, before the Legacy system is open for the character). A login's first read can come before the client has the
+trees: what is read once they are there is compared with the history's rank, so the same ranks tell no change and the plan
+saved at logout stays (1.226, FRV-920; until then with 0, which looked like a learned perk). Not yet verified in game
 ([docs/forever-api-notes.md](../../docs/forever-api-notes.md#legacy-perks-c_traits))
 
 ## Help page (1.121, FRV-449: ui/Help.lua)
@@ -1417,7 +1419,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Pawn's scoring ("Scoring gear with Pawn... 611 / 3,338", "Waiting for the game's item data... 611 / 3,338" while only
   that is missing, 1.176); Farm its pass ("Computing farm spots... 43%",
   `FM.FarmProgress`); Learn's Level up list its route's search after the pass ("Working out the route... 43%",
-  `FM.LevelBusy`, 1.166, FRV-629). A computing that cannot tell how far it is runs a block across the bar. Sell, Auctions and
+  `FM.LevelBusy`, 1.166, FRV-629). A computing that cannot tell how far it is runs a block across the bar. Under the bar a
+  small grey line says what started it, "Started by: a purchase" (1.226, FRV-950): the cause in the words of `/fm perf`
+  (`FM.CauseText`), of the pass (`FM.TradeCause`), of Farm's (`FM.FarmCause`), of Pawn's scoring (`FM.UpgradesCause`) or of
+  the route's search ("the tab opened", the new pass's cause, or "a changed filter" for another mode). Sell, Auctions and
   Profit are drawn at once from data no pass computes, so nothing covers them; nor Items' list of every item (1.138,
   FRV-485: its prices pass runs in the background, its rows show at once and the rows on screen are worked out when
   drawn; until 1.137 the loader said "Working out prices... 2,000 / 7,674" over it). The chat's "the table is computing,
@@ -3047,8 +3052,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       one.", after an update of the AddOn also why
     * **Checked, the ticked triggers make one too** (Settings > General > "Auto-refresh triggers", one set for all tabs,
       greyed while it is off; `FM.AUTO_TRIGGERS` in core/Core.lua, each a setting of its own that follows the Settings
-      scope; the eight in bold are ticked by default since 1.213, FRV-771: what you hold only has the plan read again
-      since 1.210. Until 1.212 four were (the scan, the feed, the filters, the recipes; FRV-765), until 1.198 the deep scan
+      scope; those in bold are ticked by default: the first eight since 1.213, FRV-771 (what you hold only has the plan read
+      again since 1.210), the last two since 1.226, FRV-950 (until then what they stand for ran with Auto-refresh on in any
+      case). Until 1.212 four were (the scan, the feed, the filters, the recipes; FRV-765), until 1.198 the deep scan
       alone. An install whose triggers were still the defaults of its version gets the eight, the account's and each
       character's own, once, `db.autoTriggers` = 2 (1 = it had the four, none = the deep scan alone),
       `FM.MigrateAutoTriggers`; changed ones stay):
@@ -3063,8 +3069,16 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       | **Purchases** (holds the plan) | `tableAutoBuy` | bought at the AH, by hand or with the sniper (what a vendor sold you counts as Bags and bank) |
       | **Crafts** (holds the plan) | `tableAutoCraft` | a craft |
       | Your auctions | `tableAutoAuctions` | a post, a cancel, a sale or an ended auction; the AH's opening reads your auction list and can find one |
-      | **Bags and bank** (holds the plan) | `tableAutoStock` | units of an item the numbers read came or left, or your gold changed alone (1.211, FRV-769: a vendor sale, a repair, a quest reward, loot, a trade; not at the AH or the mailbox, those have their own) |
+      | **Bags and bank** (holds the plan) | `tableAutoStock` | units of an item the numbers read came or left, or your gold changed alone (1.211, FRV-769: a vendor sale, a repair, a quest reward, loot, a trade; not at the AH or the mailbox, those have their own). The gold a purchase, a bid, a post or a cancel takes is none of it, also when it leaves you after the AH window closed (1.226, FRV-950, `WaitForGold` in scan/Ledger.lua: each such request explains one fall of your gold within 30 s) |
       | **Recipes, skills and characters** | `tableAutoRecipes` | a recipe, skill, reputation, specialization or Legacy perk, or a character forgotten; a layer change can make the game send your recipes again, which counts when they changed |
+      | **Level, gear and farming** (1.226, FRV-950) | `tableAutoCharacter` | Farm and Upgrades alone, no plan, while you look at them: Upgrades after a level-up, another piece of gear worn or gear that came or left; Farm after a level-up, a gather, a dungeon run, and your kills once its rows are 10 minutes old |
+      | **Data loaded late** (1.226, FRV-950) | `tableAutoLate` | the client loaded an item's data after the numbers were made (mostly in the first minutes of a session): the rows once more, no plan; Farm's second pass for it (FRV-757) or once Questie has read its mobs and drops (FRV-701), and Upgrades' items given up without an answer. With Auto-refresh off Farm's and Upgrades' still come: they end what you asked for |
+    * **Closing the Auction House or the mailbox computes nothing** (FRV-950). What computes just after a visit is a change
+      made in it: a purchase, a craft, a post, mail and your bags wait 10 s for the next change, at most two minutes, and a
+      change of any kind starts those seconds again, also one whose trigger is not ticked. So the pass of a purchase or a
+      craft often starts when you have just left. In the maintainer's records of 2026-12-22 the two passes that looked like it
+      had the causes `buy` (10 s after the last of eight purchases) and `craft` (held back by posts); each trigger's tooltip
+      and the one of Auto-refresh say so now, and the loader names the cause
     * **What only changes what you hold keeps the plan** (1.210, FRV-767, FRV-768, the maintainer: "hold the plan, just
       update the text from e.g. 'buy X' to 'use X from your bags'"; until 1.209 each made a whole new plan). After mail, a
       change of your bags or bank, a purchase or a craft the plan shown is read again, a **light pass** (`FM.LightPass`,
@@ -3098,8 +3112,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       `FM.TIMING_WHY`: "refresh" (every tab and a new plan), "open" and "late" (the rows of the other tabs, never a plan)
       and the triggers' (nothing unless ticked). What the game tells comes by `FM.DataMoved(why)`: its pass waits 10 s for
       the next change, at most two minutes from the first change whose trigger is ticked, so a burst (ten posts, a batch of crafts) makes one; with the marketplace
-      closed it runs when it opens. A cause counts when its trigger was ticked as it came: ticking one later, or switching
-      Auto-refresh on, computes nothing. `triggers_test.lua` reads every file for another way to a pass and for a cause
+      closed it runs when it opens. A cause counts when its trigger was ticked as it came and stayed so until its pass:
+      ticking one later, or switching Auto-refresh on, computes nothing. One unticked meanwhile (or with Auto-refresh off)
+      waits for Refresh, which glows and names it ("a purchase of yours"), also when it is ticked again (1.226, FRV-921,
+      `FM.DropUnticked`, `FM.DataWaits`; until then switching it on again computed what had come before). `triggers_test.lua` reads every file for another way to a pass and for a cause
       without a trigger
     * **"Filters changed" on every tab** (1.199, FRV-765): the tab shown is computed when one of its inputs changed
       (`FM.TabInputs`: its filters and rarities, the Levels, Set, Level up's choices, Pawn's scales) and something waits
@@ -3113,10 +3129,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       Learn and Items' lists compute with it or with Refresh**, and in a session that has no rows yet when the marketplace
       opens: that pass makes no plan and never covers Picks, which shows the plan saved at logout at once
       (`FM.ShowSavedPlan`; an edit in those seconds is refused: "the prices of this session are still being read"). Item
-      data the client loads late brings a pass for the rows alone while Auto-refresh is on (`FM.DataMoved(why, late)`).
-      Farm and Upgrades have their own passes, which make no plan and follow their data without a trigger: checked, Farm follows the prices,
-      your level and gathers, and your kills once its rows are 10 minutes old (`FM.EnsureFarm`), Upgrades a new snapshot,
-      a gear change and a level-up. An AH search is no new data: it changes only the flip pick it is about (below)
+      data the client loads late brings a pass for the rows alone while its trigger is ticked (`FM.DataMoved(why, late)`).
+      Farm and Upgrades have their own passes, which make no plan: checked, both follow the prices (the trigger of what
+      brought them, `FM.DataCause`: "Deep scan" or "Data feed import"), Farm your level, gathers, dungeon runs and kills
+      (`FM.EnsureFarm`), Upgrades your gear and level ("Level, gear and farming"; until 1.225 they followed all of it
+      without a trigger); what has its trigger unticked waits for Refresh on that tab. An AH search is no new data: it changes only the flip pick it is about (below)
     * **What started a pass**: `/fm perf` lists the last eight, each with its time, cause, whether it made a new plan and
       whether Auto-refresh was on, and counts all it keeps by kind and trigger (1.213, FRV-772; What a pass computes)
     * **What you change yourself starts nothing** unless "Filters changed" is ticked (until 1.198 that trigger was Picks' alone): a filter or dropdown, the Picks row and formula, Ignore,
@@ -3137,8 +3154,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       "the picks need more than the budget"; of Upgrades "filters changed", "your gear changed", "your level changed",
       "Pawn's scales changed"; without the trigger also "newer AH data", "your recipes changed" (Picks, Craft, Learn:
       they would show nothing of a recipe you learned else), "your specialization changed", "a character is gone"; "no
-      plan yet"; on Farm "settings changed" (Use Forever Drop Tables Data, 1.195), with Auto-refresh off "your level changed", "new gathers logged" and "new kills logged". Gear and a level that changed on Upgrades
-      while it was off are scored once it is on (`FM.UpgradesCatchUp`)
+      plan yet"; on Farm "settings changed" (Use Forever Drop Tables Data, 1.195), without their trigger "your level changed", "new gathers logged", "new kills logged", "item data that came late" (on Upgrades too) and
+      "Questie has read its data"; of Picks also
+      what waits since its trigger was unticked ("a craft of yours", FRV-921). Farm and Upgrades compare their numbers with
+      what is there now, so what changed for them while a trigger was unticked is computed once it is ticked (`FM.UpgradesCatchUp`);
+      an item of Upgrades whose data came meanwhile waits for Refresh
     * A plan without any pick is kept like any other (until 1.174 it counted as none, FRV-418)
     * **What you do to one pick changes its row alone** (1.172, FRV-646, with Auto-refresh off; since 1.175 always;
       `FM.RemakePick`, `FM.PlaceFrozen`): a lower amount frees gold for nobody, a higher one is judged with the gold,
@@ -3810,7 +3830,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   nodes and ore veins, one row each, and says so above the list or in the empty one (`FM.FARM_NO_MAP`). With Questie and
   no area for the level range: "No area for these levels. Widen Mob level or switch on Elites in Filters.". In the seconds
   after a login, before Questie has read its mobs and its drop table, the pass is not the last word (`state.early`): an
-  empty tab says so, and the open tab computes again within 15 seconds of Questie being ready. The client, too, tells a
+  empty tab says so, and the open tab computes again within 15 seconds of Questie being ready (with Auto-refresh on by the trigger
+  "Data loaded late"; unticked it waits for Refresh, FRV-950). The client, too, tells a
   vendor's price only for an item it has loaded, which after a login most of Questie's 1,200 rated items and of your farm
   log's are not (1.210.5, FRV-757): the rows do not wait for them. Once they show, the pass asks for what it counted
   without its data, and when an answer brings a vendor's price over what the item counted at (`state.late`), the open tab
@@ -4798,7 +4819,7 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   * Nothing runs twice: a pass a feed import or a deep scan started is the first one; the marketplace opened while it
     runs shows its loader and gets its rows, at the loader's budget from then on. The Items tab's own pass comes after it.
   * An item's data the client loads late, asked for by the pass itself (`FM.DataMoved(why, late)`), is read in the
-    background too while the marketplace is closed, at most three times a session. A real change of the data since waits
+    background too while the marketplace is closed, at most three times a session, with "Data loaded late" ticked. A real change of the data since waits
     for the opening, as ever: the rows before show under the loader meanwhile.
   * Without the trigger nothing runs at login: the marketplace's first opening makes the rows and shows the saved plan;
     nor with the marketplace off or without a snapshot.

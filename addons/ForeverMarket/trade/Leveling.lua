@@ -711,8 +711,10 @@ function FM.LevelRoute(p, target, vendorOnly, mode)
     mode = mode or "cheapest"
     local sig = table_concat({ tostring(p.char), tostring(p.name), tostring(p.skill), tostring(target),
         vendorOnly and "1" or "0", tostring(trade) }, "|")
+    local cause = "inputs" -- what starts its search, for the loader (FRV-950): another mode, or as follows
     if shown.sig ~= sig then
-        shown = { sig = sig, routes = {}, cands = {} }
+        if shown.trade ~= trade then cause = shown.trade and FM.TradeCause() or "tab" end -- new numbers, or its first look
+        shown = { sig = sig, routes = {}, cands = {}, trade = trade }
         shown.bonus, shown.rank = FM.LevelBonus(p) -- Working Overtime's
         shown.crafts, shown.rows = Recipes(p)
         shown.next = 1
@@ -722,7 +724,7 @@ function FM.LevelRoute(p, target, vendorOnly, mode)
     if kept then return kept end
     if shown.job and shown.job.mode == mode then return nil, "busy" end
     local state = shown
-    local job = { mode = mode, since = GetTime and GetTime() or 0 }
+    local job = { mode = mode, since = GetTime and GetTime() or 0, cause = cause }
     state.job = job
     local inline = true
     local function Step()
@@ -763,10 +765,10 @@ function FM.LevelRouteKept(mode)
     return shown.routes[mode] ~= nil
 end
 
--- Whether the route asked for last is being worked out now, since when (GetTime()) and how far it is, 0 to 1 (the loader
--- over the list, ui/table/Busy.lua)
+-- Whether the route asked for last is being worked out now, since when (GetTime()), how far it is, 0 to 1, and what
+-- started it (FM.TIMING_WHY) (the loader over the list, ui/table/Busy.lua)
 function FM.LevelBusy()
     local job = shown.job
     if not job or job.mode ~= shown.mode then return false end
-    return true, job.since, job.search and FM.LevelSearchProgress(job.search) or 0
+    return true, job.since, job.search and FM.LevelSearchProgress(job.search) or 0, job.cause
 end

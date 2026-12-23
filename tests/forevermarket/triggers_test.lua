@@ -8,9 +8,15 @@
 --   * "Filters changed" is the gate of what you change on every tab, not only on Picks (FRV-765): Farm, Upgrades and Level
 --     up compute what they lack, a tab with older data than there is has it read; a filter of rows that are there runs
 --     nothing
---   * a change whose trigger was not ticked as it came waits for the next plan; ticking it later computes nothing
+--   * a change whose trigger was not ticked as it came waits for the next plan; ticking it later computes nothing. One whose
+--     trigger (or Auto-refresh) was unticked before its plan began waits too, also once it is ticked again, and Refresh
+--     glows for it (FRV-921)
+--   * item data the client loads late has a trigger of its own, whose pass makes rows and no plan (FRV-950)
+--   * closing the Auction House computes nothing. What computes after a visit is a change made in it, and the gold a
+--     purchase, a post or a cancel takes is none of "Bags and bank", also when it leaves you after the window closed (FRV-950)
 --   * FM.RequestPass is the one way a pass starts: the sources have no other, every cause has a text and, apart from
---     Refresh and the passes that make no plan ("open", "late"), a trigger
+--     Refresh, the pass at the marketplace's first opening ("open") and what Farm and Upgrades start as you open them, a
+--     trigger
 --   * every pass leaves a record with its cause, whether it made a plan and whether Auto-refresh was on (/fm perf)
 
 local H = require("harness")
@@ -78,10 +84,12 @@ local function Clock(env)
     end
 end
 
--- The market table open on Picks with a plan made by Refresh; ids: the triggers ticked (Tick)
-local function Load(ids)
-    local FM, env = M.Load(Files())
+-- The market table open on Picks with a plan made by Refresh; ids: the triggers ticked (Tick); files, before: as M.Load's,
+-- prepare(FM, env): before the plan
+local function Load(ids, files, before, prepare)
+    local FM, env = M.Load(files or Files(), before)
     Clock(env)
+    if prepare then prepare(FM, env) end
     FM.TableShown = function() return true end
     local w = Watch(FM)
     Tick(FM, nil)
@@ -89,7 +97,7 @@ local function Load(ids)
     M.Settle(FM, env)
     H.eq(w.plans, 1, "(a plan shown)")
     Tick(FM, ids)
-    w.plans, w.passes = 0, 0
+    w.plans, w.passes, w.light = 0, 0, 0
     return FM, env, w
 end
 
@@ -99,7 +107,8 @@ local function NewSnapshot(FM, env)
 end
 
 -- The triggers ticked by default
-local DEFAULT = { scan = true, feed = true, mail = true, inputs = true, buy = true, craft = true, stock = true, recipes = true }
+local DEFAULT = { scan = true, feed = true, mail = true, inputs = true, buy = true, craft = true, stock = true, recipes = true,
+    character = true, late = true }
 
 -- What happens in the game as the AddOn's own code tells it: { cause, its trigger, how }
 local EVENTS = {
@@ -123,7 +132,12 @@ local EVENTS = {
     { "reputation", "recipes", function(FM) FM.DataMoved("reputation") end },
     { "legacy", "recipes", function(FM) FM.DataMoved("legacy") end },
     { "forget", "recipes", function(FM) FM.DataMoved("forget") end },
+    { "late", "late", function(FM) FM.DataMoved("recipes", true) end },
 }
+-- The causes whose pass makes the rows and no plan
+local ROWS = { late = true }
+-- The causes of Farm's and Upgrades' own computing, which start no pass (farm_test.lua, upgrades_test.lua)
+local TABS = { "level", "gear", "farm", "tab", "questie" }
 -- The causes that change only what you hold: the plan shown is read again (FRV-768)
 local HOLDINGS = { mail = true, stock = true, buy = true, craft = true }
 
@@ -179,7 +193,8 @@ H.test("triggers: the sources start a pass through FM.RequestPass alone, with a 
     for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
         for _, cause in ipairs(trigger.why) do causes[cause] = causes[cause] or "its trigger" end
     end
-    local known = { refresh = true, open = true, late = true }
+    local known = { refresh = true, open = true, tab = true }
+    for _, cause in ipairs(TABS) do causes[cause] = causes[cause] or "Farm or Upgrades" end
     for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
         for _, cause in ipairs(trigger.why) do
             H.eq(known[cause], nil, cause .. " belongs to one trigger")
@@ -192,7 +207,8 @@ H.test("triggers: the sources start a pass through FM.RequestPass alone, with a 
         H.eq(known[cause], true, cause .. " (" .. file .. ") has a trigger")
     end
     for _, event in ipairs(EVENTS) do causes[event[1]] = nil end
-    for _, cause in ipairs({ "refresh", "open", "late" }) do causes[cause] = nil end
+    for _, cause in ipairs({ "refresh", "open" }) do causes[cause] = nil end
+    for _, cause in ipairs(TABS) do causes[cause] = nil end
     H.eq(next(causes), nil, "every other cause is an event of the tests below")
 end)
 
@@ -309,7 +325,7 @@ H.test("triggers: Auto-refresh on, each trigger makes one plan, or reads it agai
             Settle(FM, env, w)
             local n = event[2] == trigger.id and 1 or 0
             local light = HOLDINGS[event[1]] and n or 0
-            H.same({ w.passes, w.plans, w.light }, { n - light, n - light, light }, what)
+            H.same({ w.passes, w.plans, w.light }, { n - light, ROWS[event[1]] and 0 or n - light, light }, what)
             if n == 1 then
                 local record = FM.TimingLast("pass")
                 H.eq(record.why, event[1], what .. ": its record names it")
@@ -331,7 +347,7 @@ H.test("triggers: switched on as it comes, new AH data, a changed filter and the
         -- (your mail comes after the login here, whose numbers are no longer of the newest snapshot: no plan can be held)
         if HOLDINGS[cause] and cause ~= "mail" then
             light = light + 1
-        elseif DEFAULT[EVENTS[i][2]] then
+        elseif DEFAULT[EVENTS[i][2]] and not ROWS[cause] then
             plans = plans + 1
         end
         H.same({ w.plans, w.light }, { plans, light }, cause)
@@ -535,6 +551,211 @@ H.test("triggers: gold taken out of the mail is a change of the mail, gold that 
     Gold(300000)
     Plans(1, "not ticked: none")
     H.eq(FM.PlanWaits(), nil, "and Refresh does not glow for gold")
+end)
+
+-- FRV-921: click = what the checkbox's click does (ui/table/Frame.lua, ui/SettingsPanel.lua)
+H.test("triggers: Auto-refresh or a trigger switched off and on again computes nothing for a change from before, Refresh glows for it", function()
+    local CASES = { { "craft", "craft", "a craft of yours" }, { "mail", "mail", "your mail changed" },
+        { "sale", "auctions", "a sale or an ended auction of yours" }, { "reputation", "recipes", "your reputation changed" } }
+    for _, case in ipairs(CASES) do
+        for _, way in ipairs({ "Auto-refresh", "the trigger" }) do
+            for _, opened in ipairs({ true, false }) do
+                local cause, id, why = case[1], case[2], case[3]
+                local what = cause .. ", " .. way .. (opened and ", opened while it was off" or "")
+                local FM, env, w = Load({ id })
+                local open, at = false, FM.trade.pickAt
+                FM.TableShown = function() return open end
+                local function Click(ids)
+                    Tick(FM, ids)
+                    FM.RefreshTable()
+                end
+                FM.DataMoved(cause) -- ticked as it came, the marketplace closed
+                M.Settle(FM, env)
+                H.eq(FM.PassDue(), cause, what .. ": (it is owed)")
+                if way == "Auto-refresh" then Click(nil) else Click({ "scan" }) end
+                open = opened
+                if opened then Settle(FM, env, w) end
+                H.same({ FM.PassDue(), FM.PlanWaits() }, { nil, why }, what .. ": off, it waits for Refresh, which names it")
+                env.clock = env.clock + 3600
+                Click({ "scan", id })
+                open = true
+                Settle(FM, env, w)
+                H.same({ w.passes, w.plans, w.light, FM.trade.pickAt }, { 0, 0, 0, at }, what .. ": on again, nothing")
+                H.eq(FM.PlanWaits(), why, what .. ": and it still waits")
+                -- the next change is computed as ever and takes it along
+                FM.DataMoved(cause)
+                Settle(FM, env, w)
+                H.same({ w.plans, w.light }, HOLDINGS[cause] and { 0, 1 } or { 1, 0 }, what .. ": the next one computes")
+                H.eq(FM.PlanWaits(), nil, what .. ": nothing waits any more")
+            end
+        end
+    end
+end)
+
+H.test("triggers: what waits since its trigger was unticked goes with Refresh and ends no held plan", function()
+    local FM, env, w = Load({ "auctions", "craft" })
+    FM.DataMoved("sale")
+    Tick(FM, { "craft" })
+    FM.DataMoved("craft")
+    Settle(FM, env, w)
+    H.same({ w.plans, w.light }, { 0, 1 }, "a craft: the plan shown is held")
+    H.eq(FM.PlanWaits(), "a sale or an ended auction of yours", "which has no sale read: it waits on")
+    FM.TableRefresh("picks")
+    M.Settle(FM, env)
+    H.same({ w.plans, FM.PlanWaits() }, { 1, nil }, "Refresh takes it along")
+end)
+
+H.test("triggers: item data that came late computes the rows with its trigger ticked as it came, never for a later tick", function()
+    local function Late(ids, after)
+        local FM, env, w = Load(ids)
+        FM.DataMoved("recipes", true)
+        if after then
+            after(FM)
+            FM.RefreshTable()
+        end
+        Settle(FM, env, w)
+        H.eq(w.plans + w.light, 0, "no plan is made or read again for it")
+        return w.passes
+    end
+    H.eq(Late({ "late" }), 1, "ticked: the rows once more")
+    H.eq(Late({ "scan", "recipes", "stock" }), 0, "not ticked: nothing")
+    H.eq(Late({ "scan" }, function(FM) Tick(FM, { "scan", "late" }) end), 0, "ticked afterwards: nothing")
+    H.eq(Late({ "late" }, function(FM)
+        Tick(FM, nil)
+        FM.RefreshTable()
+        Tick(FM, { "late" })
+    end), 0, "Auto-refresh off and on again: nothing")
+end)
+
+---------------------------------------------------------------- a visit to the Auction House (FRV-950)
+
+-- The marketplace open, logged in at the AH's door with the files that follow its window; ids: the triggers ticked (Tick)
+local function Visit(ids)
+    local files = Files()
+    table.insert(files, #files, "scan/AHTraffic.lua")
+    table.insert(files, #files, "scan/DeepScan.lua")
+    local gold = 5000000
+    local FM, env, w = Load(ids, files, function(env)
+        local ah = {}
+        for _, name in ipairs({ "PostItem", "PostCommodity", "ConfirmPostItem", "ConfirmPostCommodity", "ConfirmCommoditiesPurchase",
+            "PlaceBid", "CancelAuction" }) do
+            ah[name] = function() end
+        end
+        ah.GetCancelCost = function(id) return id == 7 and 0 or 50 end
+        env.C_AuctionHouse = ah
+        env.C_Timer.NewTicker = function() return { Cancel = function() end } end
+    end, function(FM, env)
+        env.GetMoney = function() return gold end
+        FM.GetSettings().autoDeepScan = false
+        env.FireEvent("PLAYER_LOGIN")
+        M.Settle(FM, env)
+    end)
+    local v = { FM = FM, env = env, w = w, ah = env.C_AuctionHouse }
+    function v.Gold(n)
+        gold = gold + n
+        env.FireEvent("PLAYER_MONEY")
+    end
+    function v.Open() env.FireEvent("AUCTION_HOUSE_SHOW") end
+    function v.Close()
+        H.eq(FM.ahOpen, true, "(the AH is open)")
+        env.FireEvent("AUCTION_HOUSE_CLOSED")
+        H.eq(FM.ahOpen, false, "(it closed)")
+    end
+    -- passes, plans made and plans read again since the last look
+    function v.Ran()
+        Settle(FM, env, w)
+        local ran = { w.passes, w.plans, w.light }
+        w.passes, w.plans, w.light = 0, 0, 0
+        return ran
+    end
+    return v
+end
+
+local function Every(FM)
+    local ids = {}
+    for _, trigger in ipairs(FM.AUTO_TRIGGERS) do ids[#ids + 1] = trigger.id end
+    return ids
+end
+
+H.test("triggers: closing the Auction House computes nothing when nothing changed during the visit, every trigger ticked", function()
+    local v = Visit(Every(M.Load()))
+    v.Open()
+    H.same(v.Ran(), { 0, 0, 0 }, "opened")
+    v.Close()
+    H.same(v.Ran(), { 0, 0, 0 }, "closed")
+    H.eq(v.FM.PlanWaits(), nil, "and nothing waits")
+end)
+
+H.test("triggers: after a purchase the pass that comes once the Auction House is closed is the purchase's and says so", function()
+    for _, case in ipairs({ { { "buy", "stock" }, { 0, 0, 1 } }, { { "buy" }, { 0, 0, 1 } }, { { "stock" }, { 0, 0, 0 } }, { { "scan" }, { 0, 0, 0 } } }) do
+        local what = table.concat(case[1], " and ") .. " ticked"
+        local v = Visit(case[1])
+        local FM = v.FM
+        v.Open()
+        v.ah.ConfirmCommoditiesPurchase(tonumber(M.LEATHER), 10)
+        v.Gold(-900)
+        FM.LogPurchase(M.LEATHER, 10, 900)
+        v.Close() -- within the seconds the changes settle
+        H.same(v.Ran(), case[2], what)
+        if case[2][3] == 1 then H.eq(FM.TimingLast("pass").why, "buy", what .. ": its cause") end
+    end
+end)
+
+H.test("triggers: gold a purchase, a post or a cancel takes after the window closed is no change of Bags and bank", function()
+    local ASKED = {
+        { "a commodity", 1, function(ah) ah.ConfirmCommoditiesPurchase(7392, 10) end },
+        { "a bid or a buyout", 1, function(ah) ah.PlaceBid(5, 900) end },
+        { "a post", 1, function(ah) ah.PostCommodity(nil, 2, 10, 200) end },
+        { "three auctions of one post", 3, function(ah) ah.PostItem(nil, 2, 3, nil, 900) end },
+        { "a post the AH asked back about", 1, function(ah, env)
+            ah.PostItem(nil, 2, 1, nil, 900)
+            env.clock = env.clock + 25 -- (the answer takes a while)
+            ah.ConfirmPostItem(nil, 2, 1, nil, 900)
+            env.clock = env.clock + 10
+        end },
+        { "the cancel of an auction with a bid", 1, function(ah) ah.CancelAuction(5) end },
+        { "a purchase and a cancel", 2, function(ah)
+            ah.PlaceBid(5, 900)
+            ah.CancelAuction(6)
+        end },
+    }
+    for _, case in ipairs(ASKED) do
+        local v = Visit({ "stock" })
+        v.Open()
+        case[3](v.ah, v.env)
+        v.Close()
+        for _ = 1, case[2] do v.Gold(-300) end
+        H.same(v.Ran(), { 0, 0, 0 }, case[1] .. ": its gold, late")
+        v.Gold(-300)
+        H.same(v.Ran(), { 0, 0, 1 }, case[1] .. ": one more fall is a repair")
+        H.eq(v.FM.TimingLast("pass").why, "stock", case[1] .. ": its cause")
+    end
+    -- what no request explains is yours as before
+    for _, case in ipairs({
+        { "a cancel that costs nothing, a repair", function(v) v.ah.CancelAuction(7) v.Close() v.Gold(-300) end },
+        { "a purchase, then a vendor sale", function(v) v.ah.PlaceBid(5, 900) v.Close() v.Gold(300) end },
+        { "a purchase refused, a repair half a minute later", function(v) v.ah.PlaceBid(5, 900) v.Close() v.env.clock = v.env.clock + 30 v.Gold(-300) end },
+        { "a purchase whose gold left at once, then a repair", function(v) v.ah.PlaceBid(5, 900) v.Gold(-900) v.Close() v.Gold(-300) end },
+    }) do
+        local v = Visit({ "stock" })
+        v.Open()
+        case[2](v)
+        H.same(v.Ran(), { 0, 0, 1 }, case[1] .. ": a change of Bags and bank")
+    end
+end)
+
+---------------------------------------------------------------- the texts
+
+H.test("triggers: the tooltips name the ticked triggers, those of a plan and those of Farm and Upgrades apart", function()
+    local FM = M.Load()
+    Tick(FM, { "scan", "buy", "character", "late" })
+    H.eq(FM.AutoTriggersText(), "Deep scan, Purchases", "what makes a plan")
+    H.eq(FM.AutoTriggersText(true), "Deep scan, Level, gear and farming, Data loaded late", "what computes Farm and Upgrades")
+    Tick(FM, { "buy" })
+    H.eq(FM.AutoTriggersText(true), "nothing", "none of theirs")
+    Tick(FM, { "late", "character" })
+    H.same({ FM.AutoTriggersText(), FM.NextPlanText() }, { "nothing", "Refresh" }, "neither makes a plan to wait for")
+    H.eq(FM.CauseText("buy+mail"), FM.TIMING_WHY.buy .. " and " .. FM.TIMING_WHY.mail, "a pass of two causes")
 end)
 
 ---------------------------------------------------------------- the record

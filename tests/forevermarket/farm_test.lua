@@ -1629,6 +1629,60 @@ H.test("farm pass: Auto-refresh on computes on new data, off on Refresh alone; a
     end
 end)
 
+-- The causes of the passes from here on, in their order; Look(): the open tab asks, and what it starts runs to its end
+local function Causes(FM, env)
+    local causes, compute = {}, FM.ComputeFarm
+    FM.ComputeFarm = function(done, why)
+        causes[#causes + 1] = why or "refresh"
+        return compute(done, why)
+    end
+    return causes, function()
+        FM.EnsureFarm()
+        env.FlushTimers()
+    end
+end
+
+-- FRV-950: with Auto-refresh on each change has its trigger, which the tab's pass names as its cause; unticked it waits
+H.test("farm pass: what computes the tab by itself has a trigger, unticked it waits for Refresh, the pass says its cause", function()
+    local CASES = {
+        { "newer AH data", "scan", "tableAutoScan", function(FM, env) FM.R().last = { t = env.clock, fp = {} } end },
+        { "newer AH data", "feed", "tableAutoFeed", function(FM, env) FM.R().last = { t = env.clock, fp = {}, source = "api" } end },
+        { "your level changed", "level", "tableAutoCharacter", function(_, env) env.UnitLevel = function() return 59 end end },
+        { "new gathers logged", "farm", "tableAutoCharacter", function(FM)
+            local log = FM.R().gather
+            log[#log + 1] = GatherLine(T0 + 20 * 60, "1618", 1429, 150, HERB .. ":2")
+        end },
+        { "new kills logged", "farm", "tableAutoCharacter", function(FM, env)
+            env.clock = env.clock + 3600
+            FM.farmLooted = (FM.farmLooted or 0) + 3
+        end },
+    }
+    for _, case in ipairs(CASES) do
+        for _, ticked in ipairs({ true, false }) do
+            local what = case[1] .. " (" .. case[2] .. "), " .. (ticked and "only its trigger ticked" or "all but its trigger ticked")
+            local _, FM, env = Pass({}, {}, { gather = Gathers({}, 20, T0, 60, "1618", 1429, 150, function() return HERB .. ":2" end),
+                herb = 200, vendor = NODE_VENDOR })
+            H.AutoRefresh(FM, true)
+            for _, trigger in ipairs(FM.AUTO_TRIGGERS) do FM.GetSettings()[trigger.key] = (trigger.key == case[3]) == ticked end
+            local causes, Look = Causes(FM, env)
+            Look()
+            H.same({ #causes, FM.FarmWaits() }, { 0 }, what .. ": nothing new")
+            case[4](FM, env)
+            Look()
+            Look()
+            H.same(causes, ticked and { case[2] } or {}, what .. ": what it computes for")
+            if ticked then
+                H.same({ FM.FarmCause(), FM.FarmWaits() }, { case[2] }, what .. ": the loader's cause, nothing waits")
+            else
+                H.eq(FM.FarmWaits(), case[1], what .. ": it waits")
+                FM.ComputeFarm()
+                env.FlushTimers()
+                H.same({ FM.FarmCause(), FM.FarmWaits() }, { "refresh" }, what .. ": Refresh has it")
+            end
+        end
+    end
+end)
+
 H.test("farm pass: a new gather computes the pass again when the tab asks (FM.EnsureFarm)", function()
     local list = Gathers({}, 20, T0, 60, "1618", 1429, 150, function() return HERB .. ":2" end)
     local _, FM, env = Pass({}, {}, { gather = list, herb = 200, vendor = NODE_VENDOR })
@@ -2348,6 +2402,49 @@ H.test("farm pass: your own and Questie's drops the client had not loaded count 
     H.same({ r.late, r.runs, r.seconds >= 8 and r.seconds < 9 }, { nil, 0, true }, "no answer: no pass, not waited for longer than 8 seconds")
     r = Late({ [4306] = true }, { ah = { [4306] = 100000 } })
     H.same({ r.late, r.runs, r.requested }, { nil, 0, { 4306 } }, "the AH pays more than its vendor: the rows were right")
+end)
+
+H.test("farm pass: late items give a second pass with Auto-refresh off or their trigger ticked, else they wait (FRV-950)", function()
+    for _, case in ipairs({ { "off", false, false, true }, { "on, ticked", true, true, true }, { "on, not ticked", true, false, false } }) do
+        local _, FM, env = PlayersPass({ format = 2, unloaded = { [777] = true, [20401] = true }, usual = {} })
+        H.eq(FM.farm.late, true, case[1] .. ": (late items)")
+        H.AutoRefresh(FM, case[2])
+        FM.GetSettings().tableAutoLate = case[3]
+        local causes, Look = Causes(FM, env)
+        Look()
+        Look()
+        H.same(causes, case[4] and { "late" } or {}, case[1] .. ": what it computes for")
+        if not case[4] then
+            H.eq(FM.FarmWaits(), "item data that came late", case[1] .. ": what waits")
+            FM.ComputeFarm()
+            env.FlushTimers()
+        end
+        H.same({ FM.farm.late, FM.FarmWaits() }, {}, case[1] .. ": then none is late")
+    end
+end)
+
+H.test("farm pass: Questie ready after the pass gives a second one with Auto-refresh off or the trigger of late data ticked, else it waits (FRV-950)", function()
+    local list = {}
+    for i = 1, 10 do list[i] = { 10 + i / 10, 50 } end
+    for _, case in ipairs({ { "off", false, false, true }, { "on, ticked", true, true, true }, { "on, not ticked", true, false, false } }) do
+        local npcs = {}
+        local _, FM = Pass(npcs, { [12808] = { [230001] = 40 } }, { sizes = { [616] = { 1234, 2000, 2000 } } })
+        local env = getfenv(FM.EnsureFarm)
+        H.AutoRefresh(FM, case[2])
+        FM.GetSettings().tableAutoLate = case[3]
+        local causes, Look = Causes(FM, env)
+        Look()
+        H.same({ causes, FM.FarmWaits() }, { {} }, case[1] .. ": Questie still reads")
+        npcs[230001] = Npc("Fel Beast", nil, { [616] = list })
+        H.eq(FM.FarmWaits(), not case[4] and "Questie has read its data" or nil, case[1] .. ": what waits once it is ready")
+        Look()
+        H.same(causes, case[4] and { "questie" } or {}, case[1] .. ": what it computes for")
+        if not case[4] then
+            FM.ComputeFarm()
+            env.FlushTimers()
+        end
+        H.same({ #FM.farm.rows, FM.farm.early, FM.FarmWaits() }, { 1, false }, case[1] .. ": then with its area")
+    end
 end)
 
 H.test("farm pass: an item the pass waits for itself is late too for the mobs valued before that wait (FRV-757)", function()

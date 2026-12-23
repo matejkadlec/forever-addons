@@ -206,7 +206,7 @@ local function CreateTable()
     f.autoRefresh:SetFrameLevel(gear:GetFrameLevel())
     f.autoRefresh.label:SetPoint("RIGHT", help, "LEFT", -24, 0)
     f.autoRefresh:SetScript("OnClick", function(self) -- guide: table.autoRefresh
-        Settings().tablePicksLock = not self:GetChecked() -- starts nothing itself: what changed before waits for Refresh
+        Settings().tablePicksLock = not self:GetChecked() -- starts no pass itself: what changed before waits for Refresh
         FM.RefreshTable()
         if FM.RefreshSettingsPanel then FM.RefreshSettingsPanel() end -- its triggers on an open settings page
     end)
@@ -216,7 +216,8 @@ local function CreateTable()
         GameTooltip:AddLine("Unchecked (default): only Refresh makes a new Picks plan. No scan, Auction House visit, mail, login, /reload, filter or setting does; what changed waits, and Refresh glows.", 1, 1, 1, true)
         GameTooltip:AddLine("Checked: the triggers you ticked make one too, now: " .. FM.AutoTriggersText() .. ". Choose them in Settings > General > Auto-refresh triggers.", 1, 1, 1, true)
         GameTooltip:AddLine("Your mail, bags, purchases and crafts keep the plan and read its steps and gold again, while it still works out.", 1, 1, 1, true)
-        GameTooltip:AddLine("Craft, Flip, Learn and Items are computed together with the plan. Farm and Upgrades follow a new scan, your level and your gear while checked.", 1, 1, 1, true)
+        GameTooltip:AddLine("Craft, Flip, Learn and Items are computed together with the plan. Farm and Upgrades follow: " .. FM.AutoTriggersText(true) .. ".", 1, 1, 1, true)
+        GameTooltip:AddLine("A purchase, a craft, a post, mail or a change in your bags is computed about " .. FM.SETTLE_SECONDS .. " seconds after the last one, so also when you have just closed the Auction House. The loader says what started it.", 1, 1, 1, true)
         GameTooltip:Show()
     end, "shift") -- a checkbox
     f.autoRefresh:Hide()
@@ -592,9 +593,7 @@ local function CreateTable()
         if FM.TableComputes(tab) then
             local own = tab.farm or tab.upgrades
             GameTooltip:AddLine(not FM.AutoRefresh() and "Auto-refresh is off: nothing computes a new " .. (own and "list" or "plan") .. " until you press this."
-                or own and "Auto-refresh is on: a new scan, your level and your gear do it by themselves" .. (FM.AutoTrigger("inputs") and ", and so does a changed filter."
-                    or "; a changed filter waits for this button (Settings > General: Filters changed).")
-                or "Auto-refresh is on. What does it by itself: " .. FM.AutoTriggersText() .. " (Settings > General). Everything else waits for this button.", 1, 1, 1, true)
+                or "Auto-refresh is on. What does it by itself: " .. FM.AutoTriggersText(own and true) .. " (Settings > General). Everything else waits for this button.", 1, 1, 1, true)
             local waits = FM.TabWaits(tab)
             if waits then GameTooltip:AddLine("Waiting: " .. waits .. ".", 1, 0.82, 0, true) end
         end
