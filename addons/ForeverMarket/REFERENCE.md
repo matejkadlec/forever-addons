@@ -7946,7 +7946,7 @@ Sales rates (sold/day) appear once there are 2 hours of deep scans or searches a
 The saved variables are found automatically (Windows layout `_forever_/WTF`, or a WTF folder mounted at
 `~/mnt/WTF`); `--sv` overrides. Until 1.31 it could also write price notes into the AddOn's `data/` folder.
 
-`tools/check_saved.lua` (1.225.6, FRV-930; `lua5.1`, from the repository's root) checks saved data against what must
+`tools/check_saved.lua` (1.225.7, FRV-930; `lua5.1`, from the repository's root) checks saved data against what must
 always hold of it, whatever you did in the game: the logs in time order and no line twice, every sale mail with its post,
 the AH's cut and the deposits, the stock, the auctions, the sniper's purchases and budget, the plan's totals, the prices,
 the causes of the passes, loading and the login's clean-up. **Run it on a copy**: copy

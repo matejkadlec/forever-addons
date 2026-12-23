@@ -241,6 +241,16 @@ H.test("the plan: an overrun is known only with a material your number shares, o
         Again(plan, picks)
         plan.pickBudget = 5000
     end), PLAN .. ": new 1", "by more than the units bought again")
+    H.eq(Over(function(plan, picks)
+        Again(plan, picks)
+        plan.pickLinked, plan.pickFrozenNeed = "1001>1000:1002=1/1", 3000
+    end), PLAN .. ": new 1", "the other pick made the unit its crafts took: nothing is bought again")
+    H.eq(Over(function(plan, picks)
+        Again(plan, picks)
+        picks[1].frozenNeed, picks[1].frozenSpent = 2000, { ["1002"] = 2 }
+        plan.pickLinked = "1001>1000:1002=1/1 >1000:1002=1/1s"
+    end), PLAN .. ": FRV-958 1", "one of two made, the other bought again; yours is no unit of another pick")
+    H.eq(Over(function(_, picks) picks[1].frozen, picks[2].frozen = true, true end), PLAN .. ": new 1", "every pick accepted since")
     H.eq(Over(function(plan) plan.pickWait = "a hidden pick is back" end), PLAN .. ": new 1", "what waits is no reason for it")
     H.eq(Over(function(plan) plan.pickEdit = 1 end), "", "changed since it was made: the next plan is inside it again")
     -- a frozen pick that buys lost units again: its need is in no row, the deposits are judged as ever

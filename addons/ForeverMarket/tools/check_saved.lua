@@ -663,6 +663,17 @@ Add("Sniper: a day's budget equals the purchases of the day", function(realm, ou
 end)
 
 -- 7. The plan
+-- The units of an item the plan's other picks give a pick, those its crafts used already with them (pickLinked,
+-- "maker>user:item=units/used", an "s" at the end: from your stock, which is none of these)
+local function Given(plan, pick, key)
+    local n, what = 0, ">" .. tostring(pick) .. ":" .. tostring(key) .. "="
+    for part in string.gmatch(tostring(plan.pickLinked or ""), "%S+") do
+        local _, to = part:find(what, 1, true)
+        if to and part:sub(-1) ~= "s" then n = n + (tonumber(part:match("^%d+", to + 1)) or 0) end
+    end
+    return n
+end
+
 -- One plan (its fields as FM.trade has them) of char
 function Check.Plan(char, plan, out)
     local count, need, deposits, expected, own, frozen, unsure, rebuy = 0, 0, 0, 0, 0, 0, 0, 0
@@ -672,12 +683,15 @@ function Check.Plan(char, plan, out)
             local invest = p.frozen and tonumber(p.frozenNeed) or tonumber(p.invest) or 0
             -- a frozen pick also buys again what its crafts took from another pick's units (FM.FrozenNeeds)
             for _, b in ipairs(p.frozen and p.frozenNeed and List(p.buys) or {}) do
-                local more = (tonumber(List(p.frozenSpent)[b.key]) or 0) * (tonumber(b.top) or 0)
-                invest, rebuy = invest + more, rebuy + more
+                local spent, top = tonumber(List(p.frozenSpent)[b.key]) or 0, tonumber(b.top) or 0
+                invest = invest + spent * top
+                -- (what the other picks give it for them is not bought again: GivenSince in trade/PickLinks.lua)
+                rebuy = rebuy + math.max(0, spent - Given(plan, p.key, b.key)) * top
             end
             count, need = count + 1, need + invest
             deposits, expected = deposits + (tonumber(p.deposit) or 0), expected + (tonumber(p.expected) or 0)
-            if not p.amountSet and not p.frozen then own = own + invest end
+            -- the plan's own: also one frozen or accepted since the plan was made
+            if not p.amountSet and not (p.frozen and p.frozenNeed) then own = own + invest end
             if p.frozen and p.frozenNeed then frozen = frozen + invest end
             -- frozen since the totals were made: they hold its Invest, or less when it was unfrozen just before
             if p.frozen and not p.frozenNeed then unsure = unsure + invest end
