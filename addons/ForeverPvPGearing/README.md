@@ -71,7 +71,7 @@ Quests give Honor and Rank Points too. The window names those you can do now und
 - **Field of Honor** are the weekly quests for level 60 of Wizzik Dustfizz in Gadgetzan: "Field of Honor: week 4 is open (3 Arathi Basin battles): Wizzik Dustfizz, Gadgetzan, Tanaris (about 51.9, 27.2)". Each needs the one before it, so one week is open at a time, and one you have done is gone from the list. Take the quest before you play for it
 - **What to queue for** counts it in: when a battleground serves the open week, the line that says what to do and the Battlegrounds tab name it
 - **Spare marks:** marks your plan does not need can be handed in, 3 at a time, to the Alliance Brigadier General in Stormwind or the Horde Warbringer in Orgrimmar: "7 Alterac Valley marks are spare: 2 turn-ins". From 28 marks on you are told before more are lost
-- **What a quest pays** is "not known yet" until you hand it in with the AddOn on: then it is measured by your Honor and Rank Points before and after, and the chat tells you: "Field of Honor week 4 handed in: +300 Honor, +750 Rank Points". Your other characters know it from then on
+- **What a quest pays** is "not known yet" until you hand it in at level 60 with the AddOn on: then it is measured by your Honor and Rank Points before and after, and the chat tells you: "Field of Honor week 4 handed in: +300 Honor, +750 Rank Points". Your other characters know it from then on
 - The Rank Points of these quests count in how fast your plan expects your next rank, but not in what a battleground gives you
 
 What weeks 9 and 10 ask for is not known yet: the window says so when you get there.

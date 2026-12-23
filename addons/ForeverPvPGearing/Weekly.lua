@@ -174,13 +174,16 @@ function ns.TurnInText(entry, faction)
         ns.TURN_IN_MARKS, place)
 end
 
--- The lines of a spare mark's tooltip. The reward is the one measured at level 60
-function ns.SpareTip(entry, faction, rewards)
-    local L, quests = ns.L, ns.MARK_TURN_INS[entry.item][faction] or {}
+-- The lines of a spare mark's tooltip for a character. What a turn-in pays is measured at level 60 only (ns.EndTurnIn):
+-- below it nothing is promised, and what the quests of level 60 pay is not shown
+function ns.SpareTip(entry, char, rewards)
+    local L, faction = ns.L, char.faction
+    local quests = ns.MARK_TURN_INS[entry.item][faction] or {}
     -- the one that can be handed in again and again pays from the second time on
+    local reward = (char.level or 0) >= ns.WEEKLY_LEVEL and RewardText(rewards, { quests[2], quests[1] })
+        or L.REWARD_NOT_KNOWN
     return { string_format(L.TURN_IN_TITLE, ns.TURN_IN_MARKS, L.BATTLEGROUNDS[entry.battleground]),
-        ns.VendorPlace(ns.QUEST_GIVERS[ns.TURN_IN_GIVERS[faction]]), RewardText(rewards, { quests[2], quests[1] }),
-        L.CLICK_WAY }
+        ns.VendorPlace(ns.QUEST_GIVERS[ns.TURN_IN_GIVERS[faction]]), reward, L.CLICK_WAY }
 end
 
 --------------------------------------------------------------------------------
@@ -231,11 +234,13 @@ function ns.TurnInGain(watch, reading)
 end
 
 -- Keep what a turn-in gave: in rewards (of all characters, { [quest] = { honor, rank, time } }) as what the quest pays,
--- unless it was mixed with another one or cut by a cap, and in char.turnIns ({ [quest] = { time, rank } }) for the pace
+-- unless it was mixed with another one, cut by a cap or below level 60 (the Alterac Valley quests can be handed in from
+-- level 51 on, whether they pay the same there is not known), and in char.turnIns ({ [quest] = { time, rank } }) for the
+-- pace
 function ns.EndTurnIn(char, rewards, watch, gain, reading, now)
     local honor = not gain.capped and gain.honor or nil
     local rank = not (reading.rankCap and reading.rank and reading.rank >= reading.rankCap) and gain.rank or nil
-    if not watch.mixed and (honor or rank) then
+    if not watch.mixed and (honor or rank) and (char.level or 0) >= ns.WEEKLY_LEVEL then
         local known = type(rewards[watch.quest]) == "table" and rewards[watch.quest] or {}
         rewards[watch.quest] = { honor = honor or known.honor, rank = rank or known.rank, time = now }
     end

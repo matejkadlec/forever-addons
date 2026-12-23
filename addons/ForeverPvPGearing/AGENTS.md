@@ -128,10 +128,10 @@ FRV-690. The quests, what was checked where and what is not known are in [`docs/
 
 - **The open week** (`ns.OpenWeek`) comes from the quests' states: one in the quest log, else the first not done, since each needs the one before it. No week later than the season's week by the Rank Point cap is taken for open; that the quests open by that count is inferred, not seen. A state the game did not tell, or a level below 60, means no week
 - **Weeks 9 and 10** (96920, 96921) have no `kind`: what they ask for is not known. The window says "may be open", the login reminder leaves them out. Add the objective here once it is seen
-- **No reward is in the data.** What a quest pays is measured at the player's own turn-in and saved in `rewards`; until then the texts say "not known yet". It is kept as measured only when nothing else was handed in within those seconds and neither cap cut it
+- **No reward is in the data.** What a quest pays is measured at the player's own turn-in and saved in `rewards`; until then the texts say "not known yet". It is kept as measured only at level 60, when nothing else was handed in within those seconds and neither cap cut it. Below level 60 a spare mark's tooltip says a plain "not known": nothing is measured there (FRV-994)
 - **A turn-in** is measured against the last reading before `QUEST_TURNED_IN`, taken anew at `QUEST_COMPLETE`, and read 3 s after it, up to three times while a part is missing. It ends the late readings of a battleground just left (`ns.StopLateGame`), so its Rank Points never enter a game's record or the rates: they are `turnIns`, a source of their own in `ns.PlanPace`
 - **Spare marks** are those held above `plan.total.marks`, what all the plan's steps take. The rows wait until every item has its value, since the plan does not know its marks before
-- The quests that take marks are those of level 60, the first one and the repeatable one; lower levels have others, and one takes 3 of each kind at once: neither is in the data
+- The quests that take marks are those of level 60, the first one and the repeatable one; lower levels have others (Alterac Valley's are the same from level 51 on), and one takes 3 of each kind at once: neither is in the data
 
 ## Prices and the character's readings
 

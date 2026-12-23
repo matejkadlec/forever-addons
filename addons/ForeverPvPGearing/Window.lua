@@ -161,15 +161,14 @@ local function ListLines()
     local spare = shown.info.loading == 0 and ns.SpareMarks(plan, shown.status) or {}
     if week or #spare > 0 then
         Add({ header = L.WINDOW_TASKS })
-        -- what was measured at level 60
-        local rewards = (char.level or 0) >= ns.WEEKLY_LEVEL and ns.GetStore().rewards or nil
+        local rewards = ns.GetStore().rewards
         if week then
             Add({ text = L.WEEKLY_NAME .. " " .. ns.WeekText(week), way = ns.WEEKLY_GIVER,
                 tip = ns.WeekTip(week, rewards) })
         end
         for _, entry in ipairs(spare) do
             Add({ text = ns.SpareText(entry), color = entry.full and ORANGE or nil,
-                way = ns.TURN_IN_GIVERS[char.faction], tip = ns.SpareTip(entry, char.faction, rewards) })
+                way = ns.TURN_IN_GIVERS[char.faction], tip = ns.SpareTip(entry, char, rewards) })
         end
     end
     -- the first step is the aim unless something is bought before it
