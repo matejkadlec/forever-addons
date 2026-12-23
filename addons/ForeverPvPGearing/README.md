@@ -1,41 +1,53 @@
 # Forever PvP Gearing
 
-For **WoW: Forever**. It picks the next PvP reward to aim for and tells you what is missing for it.
+For **WoW: Forever**. It picks the next PvP reward worth buying for your character and tells you what is missing for it: the Honor, the marks, the rank, and about how many battlegrounds that takes. It weighs what each reward of your class adds to the gear you wear against the time it costs you, and plans the purchases after it too. It only reads the game: it never buys, queues or uses an item for you.
 
-- `/fpg` opens and closes the window ([The window](#the-window)), and so do a key of your choice (`Esc -> Options -> Keybindings -> Jim's Forever AddOns`) and `PvP Gearing` in the menu of the Jim's Forever AddOns minimap button
-- One line says what to do for your next reward: "Premier Chainmail Pauldrons: 3,350 Honor and 6 Arathi Basin marks to go, about 4 Arathi Basin games (about 1 h 10 min at your rates)". When only Honor is missing it names the battleground that pays you best, when a rank is missing the Rank Points and weeks to it, and when you can buy it, the vendor and where they stand
-- It speaks up when it matters ([Alerts](#alerts)), and shows the way to the vendor: `Show the way` in the window or `/fpg way`
-- A small tracker on the screen shows your aim and how far you are while you play ([The tracker](#the-tracker)), and the window's second tab what each battleground gives you ([The Battlegrounds tab](#the-battlegrounds-tab))
-- At the PvP vendor your next reward is highlighted in the vendor's window, also with the AddOn Extended Vendor UI
-- The tooltip of every PvP item sold for Honor or marks says where to buy it: "Sold by: Captain Dirgehammer", "Champion's Hall, Stormwind", "10 WSG Marks + 7,500 Honor" (WSG: Warsong Gulch, AB: Arathi Basin, AV: Alterac Valley, DI: Darkspear Islands). "(not confirmed)" stands behind a price you have not seen at that vendor yet. With ForeverArtisan its own long "Sold by" line stays away from these items, and only from these. `Show where to buy PvP items on their tooltips` in the settings turns it off
-- An item of your plan also says on its tooltip where it stands there: "PvP Gearing: step 3 of your plan, 3,350 Honor and 6 Arathi Basin marks to go", or "your aim". For a later step that is what is left to earn once the steps before it are bought. What you own already says nothing. `Show the place in your plan on tooltips` in the settings, or `/fpg tooltip`, turns it off
-- `/fpg plan` prints your next PvP reward, what it costs, the line above and the five purchases after it
-- It also knows gear that Honor does not buy: for Tarnished Undermine Reals, from quests and for reputation ([Also worth getting](#also-worth-getting)). `/fpg picks` turns that on or off
-- `/fpg enchants <slot>` lists the three best enchants for a slot (`feet`, `hands`, `onehand`, ...) by the same values as your gear, with what they do and where they come from. Armor kits and scopes count too. `/fpg enchants` alone lists the slots. The window shows them with materials and cost ([The enchants](#the-enchants))
-- `/fpg pin <item>` makes a reward your aim until you buy it, `/fpg unpin` lets the plan choose again, `/fpg skip <item>` leaves a reward or a pick out (again: brings it back). Write the item's name or a part of it, or Shift+click it into the chat
-- `/fpg games` lists your last battlegrounds and what each gave you, `/fpg rates` what each battleground gives you a game and an hour. After each battleground one line in the chat says what it gave and what is left for your next reward
-- `/fpg weights` lists what can value your items and chooses it, `/fpg trinket` turns "Buy the PvP trinket first" on or off (both are also in the settings)
-- `/fpg prices` lists what every PvP reward of your class costs, in Honor, marks and gold, and who sells it. The prices come with the AddOn and are confirmed at the vendor: open the PvP vendors of your faction once and the list says "confirmed". When a vendor asks another price, that one counts from then on, and the chat tells you once
-- It notices when you buy a PvP reward or use a seal, and tells you in the chat
-- It remembers for each character the Honor, marks, rank, PvP gear and last 500 battlegrounds you have. Open your bank once so that marks and gear kept there count too
-- `/fpg debug` prints your PvP rank and Rank Points, your Honor, your marks of honor (in your bags, and with your bank), the rewards you own, what the game tells about a battleground and which AddOn restrictions the game has in force
-- `/fpg on` and `/fpg off` enable and disable the AddOn, `/fpg help` shows the commands
-- Settings: `Esc -> Options -> AddOns -> Jim's Forever AddOns -> PvP Gearing`, or `/fpg options` ([The settings](#the-settings))
+## First steps
 
-It only reads: it never buys, queues or uses an item for you.
+1. **Type `/fpg`.** The window opens with your next reward at the top and one line that says what to do for it. The prices come with the AddOn
+2. **Visit your PvP quartermasters once** and open the window of each: Champion's Hall in Stormwind for the Alliance, the Hall of Legends in Orgrimmar for the Horde. There is one for armor, one for accessories and one for weapons. The AddOn reads their prices, and from then on those count
+3. **Open your bank once,** so that marks and PvP gear you keep there count too
+4. **Play three battlegrounds to the end.** From then on the plan knows what a game gives you and how long it takes. Until then it goes by what a reward adds for its Honor, without times
+5. **Not a hunter? Install [Pawn](https://www.curseforge.com/wow/addons/pawn)** if you can: with it your items are judged by your own scale. The AddOn's own values are only estimates for the other classes ([Limits](#limits))
+
+## What to do next
+
+One line says it for your aim, in the window and with `/fpg plan`:
+
+| What is missing | What it says, for example |
+| --- | --- |
+| Marks | "Premier Chainmail Pauldrons: 3,350 Honor and 6 Arathi Basin marks to go, about 4 Arathi Basin games (about 1 h 10 min at your rates)" |
+| Only Honor | "Insignia of the Alliance: 2,100 Honor to go: Warsong Gulch pays you best (about 1,530 an hour), about 1 h 20 min" |
+| A rank | "Premier Marshal's Bullseye needs Rank 9. You are Rank 7 with 1,240 Rank Points to go; this week's cap allows Rank 8: about 2 weeks" |
+| Nothing | That you can buy it now, from whom and where they stand |
+
+`Show the way` in the window, or `/fpg way`, leads you to the vendor. At the vendor your next reward is highlighted.
 
 ## The window
 
+`/fpg` opens and closes it, and so do a key of your choice (`Esc -> Options -> Keybindings -> Jim's Forever AddOns`) and `PvP Gearing` in the menu of the Jim's Forever AddOns minimap button. It has three tabs: the plan, the [battlegrounds](#the-battlegrounds-tab) and the [enchants](#the-enchants).
+
 - **At the top** are your Honor against its cap, your rank with the Rank Points in it, and your marks. They turn orange when they are nearly full (Honor from 90% of its cap, marks from 28 of 30)
-- **Your aim** is the reward to get next, with the line that says what to do for it. **Next** are the purchases after it in their order, each with its rank and price. **Also worth getting** is what Honor does not buy. **Done** is what you own already, **Left out** what you skipped
-- Point at an item for its tooltip and why it stands there. **Click** it to see it on the right: what it adds to your gear, the set bonus it completes, what you have of its price and rank, and who sells it
+- **Your aim** is the reward to get next. **Next** are the purchases after it in their order, each with its rank and price. **Also worth getting** is what Honor does not buy. **Done** is what you own already, **Left out** what you skipped
+- Point at an item for its tooltip and why it stands there. **Click** it to see it on the right: what it adds to your gear, the set bonus it completes, what you have of its price and rank, who sells it, and the best enchants for its slot
 - **Right-click** an item: `Pin as my next aim`, `Skip this item`, and `Remove pin` or `Remove skip` to take it back. **Shift+click** puts its link in the chat, **Ctrl+click** shows it in the Dressing Room
-- `Show the way` sets a TomTom waypoint when you have [TomTom](https://www.curseforge.com/wow/addons/tomtom), else a pin on the game's map, else it writes the place in the chat. It never replaces or removes a pin or waypoint of yours, and takes its own away when you open that vendor
+- `Show the way` sets a TomTom waypoint when you have TomTom, else a pin on the game's map, else it writes the place in the chat. It never replaces or removes a pin or waypoint of yours, and takes its own away when you open that vendor
 - The gear at the top opens the settings. Drag the window where you want it, Escape closes it
+
+## How the plan chooses
+
+1. **What a reward is worth.** With Pawn it is Pawn's value by one of your scales: one with "PvP" in its name if you have one, else your first. Without Pawn it is the item's stats by built-in weights for your class. `/fpg weights` or the settings let you choose
+2. **What it adds.** Its worth less that of the item you wear in that slot. A set bonus it completes counts too, and one you lose by replacing a piece is taken off. An epic piece is the blue one and its seal
+3. **What it takes.** The hours of battlegrounds until you can pay it, from what your own games gave you, or until your rank allows it, whichever is longer. Queues count
+4. **The aim** is what adds the most for its time. Up to three pieces of a set are also weighed together, because two pieces and their bonus can beat each one alone, and so is a blue piece with its seal
+5. **The PvP trinket comes first,** because no stats show what it is worth. With that setting off the plan leaves the trinket out, unless you pin it
+6. **While the aim waits for a rank,** something else goes first if it is worth more than the delay it causes. When your Honor is nearly full and would be lost, the best thing you can buy now goes first
+
+You have the last word: pin a reward and it stays your aim until you buy it, skip one and the plan leaves it out. Both are kept for each character.
 
 ## The Battlegrounds tab
 
-The second tab at the bottom of the window, made of the battlegrounds the AddOn has recorded for this character (the last 500).
+The second tab of the window, made of the battlegrounds the AddOn has recorded for this character (the last 500).
 
 - **What to queue for.** While your aim lacks marks, the battleground that gives them: "Queue Arathi Basin: you need 6 of its marks (about 4 games)". Else the one that pays you the most Honor an hour, the queue counted: "Warsong Gulch pays you best: 1,530 Honor an hour over your last 9 games". "An estimate" stands where you have not played that battleground three times yet. When you have reached this week's cap of Rank Points it says that more games give Honor and marks only
 - **Your Rank Points this week** against what the week's cap leaves room for, and when the next rank comes at your pace: the next one your plan waits for, else the one after yours. In your first week with the AddOn it says "or more", since it did not see how the week began
@@ -49,26 +61,7 @@ The second tab at the bottom of the window, made of the battlegrounds the AddOn 
 - Click a column's name to sort by it, again for the other way round
 - `Reset statistics` deletes the recorded battlegrounds of this character after you confirm it. The plan's times start again too, since they come from the same games. Your other characters keep theirs
 
-## The enchants
-
-Select an item in the plan and **Enchants for this slot**, below its details, lists the three best enchants for you: what each does, its materials, what they cost, and who can make it.
-
-The **Enchants tab** has a row for each piece you wear that takes an enchant: the enchant it has now ("no enchant" in orange), the best one and its cost, or "done" when it has the best one. Click a row for that slot's three best.
-
-- **The cost** is the sum of the materials at the prices of the [Auctionator](https://www.curseforge.com/wow/addons/auctionator) AddOn: what a vendor sells without limit at the vendor's price, the rest at the Auction House's. "At least" means that a material has no price yet, and names it. Without Auctionator it says "price unknown"
-- **Who can make it:** open the profession window once on each character who crafts. From then on it says "Elfiehu can make it", else what the recipe needs, for example "needs Enchanting 280, from a formula". Only your characters of the same realm and faction count, and a search or filter in the profession window hides recipes from the AddOn too. A profession you give up is not forgotten
-- **"Enchant after the seal"** stands beside a blue piece whose seal is in your plan: it is not known yet whether the seal keeps the enchant
-- Point at a material for its tooltip. **Shift+click** an enchant puts its materials into the open chat box
-- In the settings: `Show enchant advice` (`/fpg enchants advice`), and `Only enchants my characters can make` (`/fpg enchants mine`, off at first), which also counts for `/fpg enchants <slot>`
-
-## The tracker
-
-A small frame with your aim, a bar for its Honor and one for each kind of mark it needs, and what to do in a few words: "about 4 Arathi Basin games", "needs Rank 9", "you can buy it now".
-
-- It is **green** when you can buy your aim, **orange** when your Honor is nearly full (90% of its cap, yours to change in the settings)
-- **Drag** it where you want it. **Click** it for the window. **Right-click** it for `Show the way to the vendor`, `Lock` and `Hide the tracker`
-- In the settings, or with `/fpg tracker` (shows or hides it), `/fpg tracker lock`, `/fpg tracker combat` (hides it in a fight, off at first), `/fpg tracker scale 120` (50 to 200) and `/fpg tracker opacity 80` (20 to 100)
-- It is not there when there is nothing to aim for, or while the game does not tell your PvP rank
+`/fpg games` and `/fpg rates` print the same games and rates in the chat.
 
 ## Also worth getting
 
@@ -80,7 +73,28 @@ Some of the best gear is not sold for Honor. The list shows what would improve y
 
 When one of them is better than everything Honor buys for its slot, that reward leaves the plan, and **Left out** says why: "Howler's Furs is better: 43 Reals to go". You do not want to farm it? Right-click it and choose `I will not get this`: the Honor reward comes back. `I may get this` takes that back.
 
-The list for hunters is the most complete. Other classes have the items for Reals and the reputation rewards of the battlegrounds. Drops from dungeons and raids are not in it. `Include picks not bought with Honor` in the settings, or `/fpg picks`, turns it off.
+`Include picks not bought with Honor` in the settings, or `/fpg picks`, turns it off.
+
+## The enchants
+
+Select an item in the plan and **Enchants for this slot**, below its details, lists the three best enchants for you, by the same values as your gear: what each does, its materials, what they cost, and who can make it. Armor kits and scopes count too.
+
+The **Enchants tab** has a row for each piece you wear that takes an enchant: the enchant it has now ("no enchant" in orange), the best one and its cost, or "done" when it has the best one. Click a row for that slot's three best. `/fpg enchants feet` prints those of a slot in the chat.
+
+- **The cost** is the sum of the materials at the prices of the [Auctionator](https://www.curseforge.com/wow/addons/auctionator) AddOn: what a vendor sells without limit at the vendor's price, the rest at the Auction House's. "At least" means that a material has no price yet, and names it. Without Auctionator it says "price unknown"
+- **Who can make it:** open the profession window once on each character who crafts. From then on their name stands beside what they can make, else what the recipe needs, for example "needs Enchanting 280, from a formula". Only your characters of the same realm and faction count, and a search or filter in the profession window hides recipes from the AddOn too. A profession you give up is not forgotten
+- **"Enchant after the seal"** stands beside a blue piece whose seal is in your plan: it is not known yet whether the seal keeps the enchant
+- Point at a material for its tooltip. **Shift+click** an enchant puts its materials into the open chat box
+- In the settings: `Show enchant advice` (`/fpg enchants advice`), and `Only enchants my characters can make` (`/fpg enchants mine`, off at first), which also counts for `/fpg enchants <slot>`
+
+## The tracker
+
+A small frame on the screen with your aim, a bar for its Honor and one for each kind of mark it needs, and what to do in a few words: "about 4 Arathi Basin games", "needs Rank 9", "you can buy it now".
+
+- It is **green** when you can buy your aim, **orange** when your Honor is nearly full (90% of its cap, yours to change in the settings)
+- **Drag** it where you want it. **Click** it for the window. **Right-click** it for `Show the way to the vendor`, `Lock` and `Hide the tracker`
+- It can hide in a fight (off at first), and its size and opacity are yours to set
+- It is not there when there is nothing to aim for, or while the game does not tell your PvP rank
 
 ## Alerts
 
@@ -97,6 +111,15 @@ Each can be turned off in the settings or with `/fpg alerts <name>`; `/fpg alert
 
 In a battleground and in a fight there is only the chat line; the text and the sound come afterwards. The settings let you pick the sound and `Test` it with the text.
 
+It also says in the chat when you bought a PvP reward or used a seal.
+
+## On item tooltips
+
+- **Where to buy it,** on every PvP item sold for Honor or marks: "Sold by: Captain Dirgehammer", "Champion's Hall, Stormwind", "10 WSG Marks + 7,500 Honor" (WSG: Warsong Gulch, AB: Arathi Basin, AV: Alterac Valley, DI: Darkspear Islands). "(not confirmed)" stands behind a price you have not seen at that vendor yet. With ForeverArtisan its own long "Sold by" line stays away from these items, and only from these
+- **Its place in your plan:** "PvP Gearing: your aim, 3,350 Honor and 6 Arathi Basin marks to go", or "step 3 of your plan". For a later step that is what is left to earn once the steps before it are bought. What you own already says nothing
+
+Each has its switch in the settings, under Tracker.
+
 ## The settings
 
 `/fpg options`, the gear in the window, or `Esc -> Options -> AddOns -> Jim's Forever AddOns -> PvP Gearing`. Point at a setting for what it does and its default.
@@ -110,17 +133,69 @@ In a battleground and in a fight there is only the chat line; the text and the s
 
 `Settings for` at the top gives a character its own settings; `Import` and `Export` copy them to another character, account or player; `Defaults` asks first and can be undone. What values your items, the pinned and skipped items and the statistics always belong to the character you play: neither `Defaults` nor an import touches them.
 
-## How the plan chooses
+## Commands
 
-1. **What a reward is worth.** With the [Pawn](https://www.curseforge.com/wow/addons/pawn) AddOn it is Pawn's value by one of your scales: one with "PvP" in its name if you have one, else your first. Without Pawn it is the item's stats by built-in weights for your class. Only those for hunters come from a player's own weights, the others are estimates, and the plan says so
-2. **What it adds.** Its worth less that of the item you wear in that slot. A set bonus it completes counts too, and one you lose by replacing a piece is taken off. An epic piece is the blue one and its seal
-3. **What it takes.** The hours of battlegrounds until you can pay it, from what your own games gave you, or until your rank allows it, whichever is longer. Queues count
-4. **The aim** is what adds the most for its time. Up to three pieces of a set are also weighed together, because two pieces and their bonus can beat each one alone, and so is a blue piece with its seal
-5. **The PvP trinket comes first**, because no stats show what it is worth. With that setting off the plan leaves the trinket out, unless you pin it
-6. **While the aim waits for a rank**, something else goes first if it is worth more than the delay it causes. When your Honor is nearly full and would be lost, the best thing you can buy now goes first
+For `<item>` write its name or a part of it, or Shift+click it into the chat.
 
-Until you have played three battlegrounds to their end with the AddOn the times are not known, and the order goes by what a reward adds for its Honor. A battleground you have not played three times yet counts with the average of your games and an estimate of its marks.
+| Command | What it does |
+| --- | --- |
+| `/fpg` | Opens or closes the window |
+| `/fpg plan` | Prints your next reward, its price, what to do for it and the five purchases after it |
+| `/fpg pin <item>`, `/fpg unpin` | Makes a reward your aim until you buy it, or lets the plan choose again |
+| `/fpg skip <item>` | Leaves a reward out, or brings it back. Alone it lists those left out |
+| `/fpg way` | Shows the way to the vendor of your aim |
+| `/fpg prices` | Lists what each PvP reward of your class costs, who sells it, and whether a vendor has confirmed it |
+| `/fpg games`, `/fpg rates` | Lists your last battlegrounds, or what each battleground gives you a game and an hour |
+| `/fpg enchants <slot>` | Lists the three best enchants for a slot (`feet`, `hands`, `onehand`, ...). Alone it lists the slots |
+| `/fpg enchants advice`, `/fpg enchants mine` | Turns the enchants in the window on or off, or shows only those your characters can make |
+| `/fpg weights <name>` | Chooses what values your items: a Pawn scale or built-in weights. Alone it lists them |
+| `/fpg trinket`, `/fpg picks` | Turns "Buy the PvP trinket first" or the gear not bought with Honor on or off |
+| `/fpg alerts <name>` | Turns an alert on or off. Alone it lists them |
+| `/fpg tracker` | Shows or hides the tracker |
+| `/fpg tracker lock`, `/fpg tracker combat` | Locks its place, or hides it in a fight |
+| `/fpg tracker scale <50-200>`, `/fpg tracker opacity <20-100>` | Sets its size and opacity in percent |
+| `/fpg tooltip` | Turns the line about your plan on item tooltips on or off |
+| `/fpg queue` | Counts the queue time in the Battlegrounds tab's Honor an hour, or not |
+| `/fpg on`, `/fpg off` | Switches the AddOn on or off |
+| `/fpg options` | Opens the settings (not in a fight) |
+| `/fpg debug` | Prints what the AddOn sees, for a bug report |
+| `/fpg help` | Lists the commands |
 
-Not counted: gear in your bags other than PvP rewards and what "Also worth getting" knows, the set bonuses of other gear you wear, and limits such as the most hit that is useful.
+## AddOns it works with
 
-Bugs and ideas: [GitHub issues](https://github.com/matejkadlec/forever-addons/issues). All Rights Reserved, see `LICENSE`.
+It needs none of them.
+
+| AddOn | What it adds |
+| --- | --- |
+| [Pawn](https://www.curseforge.com/wow/addons/pawn) | Your items are judged by your own scale, instead of the built-in weights |
+| [TomTom](https://www.curseforge.com/wow/addons/tomtom) | The way to the vendor is a waypoint with TomTom's arrow, instead of a pin on the map |
+| [Auctionator](https://www.curseforge.com/wow/addons/auctionator) | What an enchant's materials cost |
+| Extended Vendor UI | Your next reward is highlighted in its vendor window too |
+
+## What it never does
+
+- It never buys, sells, equips or uses an item, and never spends Honor, marks or gold
+- It never queues for a battleground, accepts an invitation or leaves one
+- It sends nothing to other players. Shift+click only writes into a chat box you have opened
+
+## Limits
+
+- **The built-in weights are simple.** Only those for hunters come from a player's own weights. Those for the other classes are estimates, chosen by class, not by talents: a feral druid or a shadow priest should pick others with `/fpg weights`, or use Pawn. The plan says so when it uses an estimate
+- **The shipped prices were seen in the game at the Alliance's quartermasters on a hunter.** That the other classes and the Horde pay the same comes from other players, and the names and places of the Horde's quartermasters come from the web. Open their windows once and you have the real prices. If a vendor stands somewhere else, please [tell me](#bugs-and-ideas)
+- **Prices count as confirmed only once you have opened the vendor's window.** When a vendor asks another price than the AddOn knew, theirs counts from then on, and the chat tells you once
+- **Times are estimates** from your own last games. A battleground you have not played three times to its end counts with the average of your others and an estimate of its marks
+- **Not counted in the plan:** gear in your bags other than PvP rewards and what "Also worth getting" knows, the set bonuses of other gear you wear, and limits such as the most hit that is useful
+- **"Also worth getting" is most complete for hunters.** Other classes have the items for Reals and the reputation rewards of the battlegrounds. Drops from dungeons and raids are not in it
+- The game hides some numbers from AddOns, the scoreboard's above all. What it does not tell stays empty
+- The AddOn's texts are in English. The names of items come from your game, in its language
+
+## Bugs and ideas
+
+Please report them on GitHub, not in the comments, so nothing gets lost:
+
+- A bug: [bug report](https://github.com/matejkadlec/forever-addons/issues/new?template=bug_report.yml), with the AddOn's version (`/jfa` prints it), the game's version, what happened and the output of `/fpg debug`
+- An idea: [feature request](https://github.com/matejkadlec/forever-addons/issues/new?template=feature_request.yml)
+
+## License
+
+All Rights Reserved, Copyright (c) 2026 Matěj Kadlec, see `LICENSE`. You may download the AddOn and use it in your own game client; copying, changing, redistributing or republishing it needs the author's written permission. Source: https://github.com/matejkadlec/forever-addons

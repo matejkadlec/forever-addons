@@ -466,37 +466,32 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 ### ForeverPvPGearing
 
-🏅 Picks the next PvP reward to aim for and tells you what is missing for it.
+🏅 Picks the next PvP reward worth buying for your character and tells you what is missing for it: Honor, marks, rank, and about how many battlegrounds that takes.
 
+- **First steps:** type `/fpg`, visit your PvP quartermasters once so that their prices are confirmed, open your bank once so that marks there count, and play three battlegrounds to the end so that the plan knows how long things take ([more](addons/ForeverPvPGearing/README.md#first-steps))
 - **The window** (`/fpg`, a key binding or the Jim's Forever AddOns menu) shows your Honor, rank and marks, your next PvP reward with one line that says what to do for it, the purchases after it and what you own already. Click an item for what it adds, what you have of its price and who sells it; right-click pins it as your aim or skips it, Shift+click links it, Ctrl+click opens the Dressing Room
-- **The Battlegrounds tab** of the window says what to queue for ("Queue Arathi Basin: you need 6 of its marks (about 4 games)", else the battleground that pays you the most Honor an hour), how far this week's Rank Points are from the cap and when the next rank comes at your pace, and shows your win rate, Honor, Rank Points and marks for each battleground this week, in the last 7 days or in all time, with your last 20 games below ([what the numbers mean](addons/ForeverPvPGearing/README.md#the-battlegrounds-tab))
-- **The tracker**, a small frame you place on the screen: your aim, how far your Honor and marks are, and what to do next in a few words. It turns green when you can buy it ([more](addons/ForeverPvPGearing/README.md#the-tracker))
-- **Alerts**, each with its own switch: your aim can be bought (chat, a text on the screen, a sound), what is left for it after each battleground, Honor or marks nearly full, the week's cap of Rank Points reached ([all of them](addons/ForeverPvPGearing/README.md#alerts))
+- **How it chooses:** it weighs what a reward adds to your gear (Pawn's value by your own scale, else built-in weights; set bonuses counted) against the time until you can pay it and your rank allows it. The PvP trinket comes first, as an option ([how it chooses](addons/ForeverPvPGearing/README.md#how-the-plan-chooses))
+- **The Battlegrounds tab** says what to queue for ("Queue Arathi Basin: you need 6 of its marks (about 4 games)", else the battleground that pays you the most Honor an hour), how far this week's Rank Points are from the cap and when the next rank comes at your pace, and shows your win rate, Honor, Rank Points and marks for each battleground this week, in the last 7 days or in all time, with your last 20 games below ([what the numbers mean](addons/ForeverPvPGearing/README.md#the-battlegrounds-tab))
 - **Also worth getting:** gear that Honor does not buy, for Tarnished Undermine Reals, from quests and for reputation, with what is left for each. One that beats the Honor reward of its slot takes that out of the plan, unless you say "I will not get this" ([more](addons/ForeverPvPGearing/README.md#also-worth-getting))
-- **The best enchants** for each slot by the values your gear is judged by, with their materials and cost: beside the selected item, and in the Enchants tab for everything you wear. The prices come from the Auctionator AddOn (without it: "price unknown"). Open a profession window once on each of your characters and it also says who can make an enchant ([more](addons/ForeverPvPGearing/README.md#the-enchants)). `/fpg enchants feet` lists the top three in the chat
+- **The best enchants** for each slot by the values your gear is judged by, with their materials and cost: beside the selected item, and in the Enchants tab for everything you wear. The prices come from the Auctionator AddOn (without it: "price unknown"). Open a profession window once on each of your characters and it also says who can make an enchant ([more](addons/ForeverPvPGearing/README.md#the-enchants))
+- **The tracker,** a small frame you place on the screen: your aim, how far your Honor and marks are, and what to do next in a few words. It turns green when you can buy it ([more](addons/ForeverPvPGearing/README.md#the-tracker))
+- **Alerts,** each with its own switch: your aim can be bought (chat, a text on the screen, a sound), what a battleground gave and what is left for your aim, Honor or marks nearly full, the week's cap of Rank Points reached ([all of them](addons/ForeverPvPGearing/README.md#alerts))
 - **The way to the vendor** with TomTom, else a pin on the game's map; at the vendor your next reward is highlighted
 - **Where to buy it** on the tooltip of every PvP item sold for Honor or marks: the vendor, their place and the price in three short lines. They take the place of ForeverArtisan's long "Sold by" line on these items only. An item of your plan also says its place in it and what is left for it
-- It weighs what a reward adds to your gear (Pawn's value by your own scale, else built-in weights; set bonuses counted) against the time until you can pay it and your rank allows it ([how it chooses](addons/ForeverPvPGearing/README.md#how-the-plan-chooses))
-- `/fpg pin <item>` makes a reward your aim, `/fpg skip <item>` leaves one out, both saved per character
-- It records every battleground: won or lost, its length and queue, the Honor, marks and Rank Points it gave, and your own scoreboard row. One chat line after each game says what it gave and what is left for your aim, `/fpg games` lists the last ones and `/fpg rates` what each battleground gives you a game and an hour
-- `/fpg prices` lists what every PvP reward of your class costs, in Honor, marks and gold, and who sells it. The prices come with the AddOn and are confirmed when you open the PvP vendor; a vendor that asks another price wins, and the chat tells you once
-- It notices when you buy a PvP reward or use a seal, says so in the chat and keeps it in a history
-- It keeps per character what you own: Honor, marks (bags and bank), rank, Rank Points per week and the PvP gear you wear or hold
-- `/fpg debug` prints your PvP rank and Rank Points, your Honor, your marks of honor (bags, and with the bank), the rewards you own, what the game tells about a battleground and which AddOn restrictions the game has in force
-- It ships the list of the Honor rewards of every class and both factions, which the plan is built on
-- It only reads: it never buys, queues or uses an item for you
-- Slash commands:
-  - `/fpg` opens or closes the window
-  - `/fpg on` and `/fpg off` enable/disable the AddOn without reloading the UI, `/fpg options` opens its settings
-  - `/fpg way` shows the way to the vendor of your aim, `/fpg alerts` lists the alerts and `/fpg alerts <name>` switches one
-  - `/fpg plan` (your next reward and the five purchases after it), `/fpg games`, `/fpg rates`, `/fpg prices` and `/fpg debug` print what is listed above
-  - `/fpg pin <item>`, `/fpg unpin` and `/fpg skip <item>` change the plan (an item's link, ID or name)
+- It keeps per character your Honor, marks (bags and bank), rank, PvP gear and last 500 battlegrounds, and says in the chat when you bought a PvP reward or used a seal
+- **It only reads:** it never buys, queues or uses an item for you
+- **Limits:** the built-in weights are estimates for every class but hunters, so Pawn is worth having there; the prices that come with it were seen at the Alliance's quartermasters on a hunter, and the places of the Horde's are not confirmed in the game yet ([all of them](addons/ForeverPvPGearing/README.md#limits))
+- Slash commands ([the full table](addons/ForeverPvPGearing/README.md#commands)):
+  - `/fpg` opens or closes the window, `/fpg on` and `/fpg off` enable/disable the AddOn without reloading the UI, `/fpg options` opens its settings, `/fpg help` shows help
+  - `/fpg plan`, `/fpg prices`, `/fpg games` and `/fpg rates` print your plan, what every PvP reward of your class costs and who sells it, your last battlegrounds, and what each battleground gives you a game and an hour
+  - `/fpg pin <item>`, `/fpg unpin` and `/fpg skip <item>` change the plan (an item's link, ID or name), `/fpg way` shows the way to the vendor of your aim
   - `/fpg weights` lists or chooses what values the items, `/fpg trinket` turns "Buy the PvP trinket first" on or off, `/fpg picks` the gear not bought with Honor
   - `/fpg enchants <slot>` lists the best enchants of a slot, `/fpg enchants advice` turns the enchants in the window on or off, `/fpg enchants mine` shows only those your characters can make
-  - `/fpg tracker` shows or hides the tracker, `/fpg tracker lock`, `combat`, `scale <50-200>` and `opacity <20-100>` set it up
+  - `/fpg alerts` lists the alerts and `/fpg alerts <name>` switches one, `/fpg tracker` shows or hides the tracker, `/fpg tracker lock`, `combat`, `scale <50-200>` and `opacity <20-100>` set it up
   - `/fpg tooltip` turns the plan's line on item tooltips on or off, `/fpg queue` the queue time in the Battlegrounds tab's Honor an hour
-  - `/fpg help` shows help
+  - `/fpg debug` prints what the AddOn sees, for a bug report
 - Settings panel: `Jim's Forever AddOns -> PvP Gearing` with the tabs General, Plan (the PvP trinket first, epic pieces as aims, the picks not bought with Honor, the bank, what values the items, your pinned and skipped items), Alerts (each alert, its sound with `Test`, from when Honor and marks count as nearly full), Tracker (show, lock, hide in combat, scale, opacity, the tooltip lines), Battlegrounds (record them, what the averages count, `Reset statistics`) and Enchants; settings per character, `Import` and `Export`, and `Defaults` with an undo ([more](addons/ForeverPvPGearing/README.md#the-settings))
+- Standalone; Pawn, TomTom and Auctionator are optional; written for CurseForge, with a player README: [`addons/ForeverPvPGearing/README.md`](addons/ForeverPvPGearing/README.md)
 
 ### ForeverSpecBars
 
@@ -601,7 +596,7 @@ This repository is developed with AI agents (Claude Code): the maintainer plans 
 - **My AddOns** (everything in `addons/`) and the rest of this repository (scripts, tests, tools, services, documentation): All Rights Reserved, Copyright (c) 2026 Matěj Kadlec, see [`LICENSE`](LICENSE)
   - You may download the released AddOns and use them in your own game client
   - Copying, changing, redistributing or republishing the code or the AddOns needs my written permission: ask in an issue or by email ([Feedback](#-feedback))
-  - ForeverCampFeatures, ForeverCraftQueue, ForeverEnhancedMailbox and ForeverMarket carry the same notice in their own folders ([`addons/ForeverCampFeatures/LICENSE`](addons/ForeverCampFeatures/LICENSE), [`addons/ForeverCraftQueue/LICENSE`](addons/ForeverCraftQueue/LICENSE), [`addons/ForeverEnhancedMailbox/LICENSE`](addons/ForeverEnhancedMailbox/LICENSE), [`addons/ForeverMarket/LICENSE`](addons/ForeverMarket/LICENSE)), so it travels with their downloads
+  - ForeverCampFeatures, ForeverCraftQueue, ForeverEnhancedMailbox, ForeverMarket, ForeverPvPGearing and ForeverSpellTimers carry the same notice in their own folders ([`addons/ForeverCampFeatures/LICENSE`](addons/ForeverCampFeatures/LICENSE), [`addons/ForeverCraftQueue/LICENSE`](addons/ForeverCraftQueue/LICENSE), [`addons/ForeverEnhancedMailbox/LICENSE`](addons/ForeverEnhancedMailbox/LICENSE), [`addons/ForeverMarket/LICENSE`](addons/ForeverMarket/LICENSE), [`addons/ForeverPvPGearing/LICENSE`](addons/ForeverPvPGearing/LICENSE), [`addons/ForeverSpellTimers/LICENSE`](addons/ForeverSpellTimers/LICENSE)), so it travels with their downloads
 - **Third-party libraries embedded in my AddOns** keep the licenses of their authors:
   - ForeverMarket: LibAHTab-1-0, MIT ([its `LICENSE`](addons/ForeverMarket/Libs/LibAHTab-1-0/LICENSE)), and LibStub, public domain (its header)
   - ForeverRangeIndicator: LibRangeCheck-3.0, MIT ([its `LICENSE`](addons/ForeverRangeIndicator/Libs/LibRangeCheck-3.0/LICENSE)), and LibStub, public domain (its header)

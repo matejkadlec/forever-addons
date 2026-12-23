@@ -54,6 +54,9 @@ L.QUALITIES = {
     [4] = "Epic"
 }
 
+-- An item whose name the game has not loaded, by its ID
+L.ITEM_UNNAMED = "item %d"
+
 -- Chat
 L.FAILED_TO = "Failed to"
 L.ENABLED = "%s enabled"
@@ -95,6 +98,9 @@ L.OPTION_NAMES = {
 
 -- Prices
 L.PRICE_HONOR = "%s Honor"
+L.PRICE_GOLD = "%sg"
+L.PRICE_SILVER = "%ss"
+L.PRICE_COPPER = "%sc"
 L.PRICE_MARKS = "%d %s marks"
 L.SHORT_MARK = "%d %s Mark"
 L.SHORT_MARKS = "%d %s Marks"
@@ -613,6 +619,7 @@ L.DEBUG_HEADER = "%s v%s is"
 -- Settings panel
 L.SETTINGS_NAME = "PvP Gearing"
 L.SETTINGS_DESCRIPTION = "Picks your next PvP reward from your gear, Honor, marks, rank and battlegrounds (/fpg)"
+L.SETTINGS_INSTALLED = "Settings of the installed AddOns:"
 L.SETTINGS_PAGE = "Your next PvP reward: the plan, its alerts and what is shown."
 L.SETTINGS_WEIGHTS = "Items are valued by"
 L.CANCEL = "Cancel"
