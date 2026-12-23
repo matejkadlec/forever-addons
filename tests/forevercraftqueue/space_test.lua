@@ -57,7 +57,8 @@ local function Game(queue, bags, options)
                 if row.recipeID == recipeID then return row.product, row.product and row.made end
             end
         end,
-        cooldownOf = options.cooldownOf
+        cooldownOf = options.cooldownOf,
+        castsOf = options.castsOf
     }
 end
 
@@ -123,6 +124,14 @@ H.test("only what the materials allow is counted, rows on cooldown are passed ov
     H.eq(Check(ns, chain, Bags(2, { { WOOL, 20 } })), nil, "fits")
     -- an enchantment makes no item
     H.eq(Check(ns, { Row(3, 5, { { THREAD, 1 } }) }, Bags(0, { { THREAD, 20 } })), nil, "no product")
+end)
+
+H.test("a recipe known to have a cooldown needs the room of one craft (FRV-1002)", function()
+    local ns = Load()
+    local queue = { Row(1, 3, { { WOOL, 1 } }, BOOTS) }
+    local bags = Bags(1, { { WOOL, 20 } })
+    H.eq(Check(ns, queue, bags).missing, 2, "three boots")
+    H.eq(Check(ns, queue, bags, { castsOf = function(id) return id == 1 and 1 or nil end }), nil, "one fits")
 end)
 
 H.test("an item the client does not know yet gives no answer", function()
