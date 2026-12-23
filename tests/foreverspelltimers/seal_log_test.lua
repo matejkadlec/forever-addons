@@ -197,13 +197,15 @@ H.test("the averages look at the newest 100 fights with the weapon", function()
     H.eq(averages.fights .. " " .. averages.white, "100 10", "120 with it, the oldest 20 left out")
 end)
 
-H.test("the cycles: (3 x 2a + 2b) / 4, nothing below 30 chances", function()
+H.test("the cycles: (2N x a + 2b) / (N + 1) with N stacks, nothing below 30 chances (FRV-947)", function()
     local ns = Load()
     local function Averages(chances)
         return { seals = { righteousness = { perChance = 20, chances = 30 }, command = { perChance = 40, chances = chances } } }
     end
-    H.eq(ns.CycleValue(Averages(30), "righteousness", "command"), 50, "Righteousness stacked")
-    H.eq(ns.CycleValue(Averages(30), "command", "righteousness"), 70, "Command stacked")
-    H.eq(ns.CycleValue(Averages(29), "command", "righteousness"), nil, "too few chances")
-    H.eq(ns.CycleValue(Averages(30), "command", "fury"), nil, "a seal without data")
+    for count, values in ipairs({ { 60, 60 }, { 160 / 3, 200 / 3 }, { 50, 70 } }) do
+        H.eq(ns.CycleValue(Averages(30), "righteousness", "command", count), values[1], "Righteousness stacked, " .. count)
+        H.eq(ns.CycleValue(Averages(30), "command", "righteousness", count), values[2], "Command stacked, " .. count)
+    end
+    H.eq(ns.CycleValue(Averages(29), "command", "righteousness", 3), nil, "too few chances")
+    H.eq(ns.CycleValue(Averages(30), "command", "fury", 3), nil, "a seal without data")
 end)

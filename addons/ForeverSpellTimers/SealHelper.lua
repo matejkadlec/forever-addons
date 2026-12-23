@@ -22,6 +22,7 @@ local GetTimePreciseSec = GetTimePreciseSec
 local UnitClass = UnitClass
 
 local IsSecret = ns.IsSecret
+local IsKnown = ns.IsKnown
 
 local SEALS_KEY = "paladinSeals" -- the Seals entry of Spells.lua
 ns.SEALS_KEY = SEALS_KEY
@@ -68,12 +69,6 @@ local WORDED_FIELDS = { "action", "seal", "stacks", "target", "swings", "seconds
 -- True for a table whose fields the client shows
 local function IsReadableTable(value)
     return not IsSecret(value) and type(value) == "table" and not (issecrettable and issecrettable(value))
-end
-
--- True if the client says that the character knows a spell
-local function IsKnown(spellID)
-    local known = C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(spellID)
-    return not IsSecret(known) and known == true
 end
 
 -- The seals of the cycle that the character knows, in any rank: [seal key] = true
@@ -453,7 +448,7 @@ local WEAPON_EVENTS = { "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED" }
 local COMBAT_EVENTS = { "PLAYER_SWING", "PLAYER_DEAD", "ADDON_RESTRICTION_STATE_CHANGED" }
 -- Right after SPELLS_CHANGED the client can deny a spell the character knows for a moment (docs/forever-api-notes.md):
 -- what went missing is looked for again this many seconds later
-local SPELLS_AGAIN = 3
+local SPELLS_AGAIN = ns.SPELLS_AGAIN
 
 -- Take the stacks from the buffs if the client shows them; returns whether it did
 local function TakeEchoes(now)

@@ -36,6 +36,7 @@ local CHECK_SIZE = 28
 local VALUE_ROW = 38       -- the row of a label and what sets its value
 local LINE_ROW = 24        -- a card's line of text
 local INDENT = 24          -- a setting that belongs to the one above it
+local UNLEARNED_X = 160    -- a spell card's line on a spell not learned yet, right of its checkbox
 local SAMPLE_ROW = 50      -- the row that shows a text as it looks in play
 local VALUE_X = 300        -- where a row's slider, dropdown or colors start
 local SLIDER_WIDTH = 220
@@ -878,6 +879,13 @@ local function BuildClass(tab, class)
     for _, entry in ipairs(ns.SpellsOfClass(ns.SPELLS, class)) do
         local key = entry.key
         local card = Card(tab, entry.name)
+        -- right of the checkbox, so a character that knows the spell sees no empty row
+        local unlearned = RowLabel(card, "", card.y - CHECK_ROW / 2, "GameFontHighlight", UNLEARNED_X)
+        unlearned:SetTextColor(1, 0.5, 0.25)
+        AddControl({
+            Show = function() unlearned:SetText(ns.GetUnlearnedLine(entry) or "") end,
+            Enable = function() end
+        })
         Check(card, {
             name = key, label = entry.max > 1 and "Show the bars" or "Show the bar", tip = entry.note,
             Get = function() return ns.GetDB().spells[key].enabled end,
@@ -934,6 +942,14 @@ end
 local function RefreshLater()
     Refresh()
     C_Timer.After(0, Refresh)
+end
+
+-- A spell learned or lost while the page is open, read again once the client's answer has settled
+local function OnSpellsChanged()
+    if page:IsVisible() then
+        Refresh()
+        C_Timer.After(ns.SPELLS_AGAIN, Refresh)
+    end
 end
 
 local function ShowTab(index)
@@ -1057,6 +1073,8 @@ local function RegisterSettingsPanel()
     page.OnRefresh = Refresh
     page.OnDefault = ns.ResetToDefaults
     page:SetScript("OnShow", RefreshLater)
+    page:RegisterEvent("SPELLS_CHANGED")
+    page:SetScript("OnEvent", OnSpellsChanged)
 
     local parentPanel = EnsureForeverAddOnsCategory()
     category = Settings.RegisterCanvasLayoutSubcategory(parentPanel.foreverCategory, page, CHILD_CATEGORY_NAME)

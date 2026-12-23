@@ -450,13 +450,14 @@ local function DescribeFights(averages)
     return #parts > 0 and text .. "; left out: " .. table_concat(parts, ", ") or text
 end
 
--- Both orders of the two seals, and by how much the better one leads
+-- Both orders of the two seals with the stacks of "Switch seals at", and by how much the better one leads (with 1
+-- stack none does)
 local function PrintCycles(averages)
-    local values = {}
+    local values, count = {}, ns.GetDB().wrathHelper.switchAt
     for _, order in ipairs({ { "righteousness", "command" }, { "command", "righteousness" } }) do
-        local value = ns.CycleValue(averages, order[1], order[2])
+        local value = ns.CycleValue(averages, order[1], order[2], count)
         values[order[1]] = value
-        Print(string_format("3x %s, then %s:", SealName(order[1]), SealName(order[2])), value
+        Print(string_format("%dx %s, then %s:", count, SealName(order[1]), SealName(order[2])), value
             and string_format("%.1f seal damage per swing", value)
             or string_format("not enough data (%d chances of each seal needed)", ns.MIN_SEAL_CHANCES))
     end

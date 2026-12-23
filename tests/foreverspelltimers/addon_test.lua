@@ -71,6 +71,7 @@ end
 -- Load the AddOn for one class; env.buffs: { id, spellID, expires, duration } each, hidden while env.fighting
 -- env.known[spell ID]: the talent and the seals, all three seals of the cycle by default; env.weapon: the tooltip text of the main hand's speed ("" while it loads), nil
 -- without a weapon; env.echo: { stacks, expires } of Echo of Righteousness
+-- env.isLogin: a login, not a /reload
 local function Load(class, saved, prepare)
     local texts = {}
     local ns, env = H.LoadAddon("addons/ForeverSpellTimers", FILES, function(env)
@@ -152,7 +153,7 @@ local function Load(class, saved, prepare)
     ns.SPELLS[#ns.SPELLS + 1] = env.extraSpell
     env.FireEvent("ADDON_LOADED", "ForeverSpellTimers")
     env.FireEvent("PLAYER_LOGIN")
-    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.FireEvent("PLAYER_ENTERING_WORLD", env.isLogin == true)
     env.FlushTimers()
     return ns, env, texts
 end
@@ -365,15 +366,82 @@ H.test("/fst: test, debug in and out of combat, help and errors", function()
     H.eq(env.printed[1]:find("Real bars are running", 1, true) ~= nil, true, "no test over a real seal")
     env.printed = {}
     slash("")
-    H.eq(#env.printed, 12, "help")
+    H.eq(#env.printed, 10, "help")
+    H.eq(table.concat(env.printed, "\n"):find("/fst debug timing", 1, true), nil, "the forms of debug are not in it")
+    env.printed = {}
+    slash("debug help")
+    H.eq(#env.printed, 6, "but in /fst debug help")
     env.printed = {}
     slash("dance")
     H.eq(env.printed[1]:find("find subcommand 'dance'", 1, true) ~= nil, true, "an unknown subcommand")
     env.printed = {}
     slash("debug dance")
-    H.eq(#env.printed == 1 and env.printed[1]:find("Invalid value 'dance' for 'debug' (expected timing, health <number> or health off)",
+    H.eq(#env.printed == 1 and env.printed[1]:find("Invalid value 'dance' for 'debug' (expected timing, health <number>, health off or help)",
         1, true) ~= nil,
         true, "nor an unknown debug")
+end)
+
+H.test("a Hawk Timer that is still loaded is named once at a login (FRV-946)", function()
+    for _, isOldLoaded in ipairs({ true, false }) do
+        local _, env = Load("HUNTER", nil, function(env)
+            env.C_AddOns = env.C_AddOns or {}
+            env.C_AddOns.IsAddOnLoaded = function(name)
+                local isLoaded = isOldLoaded and name == "ForeverHawkTimer"
+                return isLoaded, isLoaded
+            end
+            env.isLogin = true
+        end)
+        local function Hints()
+            local _, count = table.concat(env.printed, "\n"):gsub("Delete the folder ForeverHawkTimer from Interface/AddOns", "")
+            return count
+        end
+        H.eq(Hints(), isOldLoaded and 1 or 0, "at the login")
+        env.FireEvent("PLAYER_ENTERING_WORLD", false, false)
+        H.eq(Hints(), isOldLoaded and 1 or 0, "not again at a loading screen")
+    end
+    local _, env = Load("HUNTER", nil, function(env)
+        env.C_AddOns = env.C_AddOns or {}
+        env.C_AddOns.IsAddOnLoaded = function() return true, true end
+    end)
+    H.eq(table.concat(env.printed, "\n"):find("Hawk Timer", 1, true), nil, "nor after a /reload")
+end)
+
+H.test("a spell's card says when the character has not learned it yet (FRV-946)", function()
+    local HAWK_LINE, SEAL_LINE = "Your character has not learned Summon Hawk yet.", "Your character has not learned a seal yet."
+    local _, _, texts = Load("MAGE")
+    H.eq(texts[HAWK_LINE] or texts[SEAL_LINE], nil, "nothing on another class")
+    _, _, texts = Load("PALADIN")
+    H.eq(texts[HAWK_LINE] or texts[SEAL_LINE], nil, "nor for a Paladin with a seal")
+    _, _, texts = Load("PALADIN", nil, function(env) env.known = {} end)
+    H.eq(texts[SEAL_LINE], true, "a Paladin without one")
+    H.eq(texts[HAWK_LINE], nil, "but not the Hunter's line")
+
+    local ns, env, hunterTexts = Load("HUNTER")
+    H.eq(hunterTexts[HAWK_LINE], true, "a Hunter without the talent")
+    H.eq(ns.GetUnlearnedLine(ns.classSpells[1]), HAWK_LINE, "the line")
+    env.known[1293526] = true
+    H.eq(ns.GetUnlearnedLine(ns.classSpells[1]), nil, "any rank will do")
+    -- the open page follows a change of the talents
+    env.known[1293526] = nil
+    hunterTexts[HAWK_LINE] = nil
+    env.ForeverSpellTimersSettingsPanel.IsVisible = function() return true end
+    env.FireEvent("SPELLS_CHANGED")
+    H.eq(hunterTexts[HAWK_LINE], true, "read again on SPELLS_CHANGED")
+end)
+
+H.test("the default font: Arial Narrow, or the client's own where the language needs it (FRV-946)", function()
+    for _, case in ipairs({ { nil, "Fonts\\ARIALN.TTF", "Arial Narrow" }, { "fonts/arialn.ttf", "Fonts\\ARIALN.TTF", "Arial Narrow" },
+        { "Fonts\\2002.ttf", "Fonts\\2002.TTF", "2002" }, { "Fonts\\ARKai_C.ttf", "Fonts\\ARKai_C.ttf", "The game's font" } }) do
+        local ns, env = Load("HUNTER", nil, function(env)
+            env.NumberFontNormal = case[1] and { GetFont = function() return case[1], 14, "OUTLINE" end } or nil
+        end)
+        H.eq(ns.GetDB().wrathHelper.cast.font, case[2], "the helper's")
+        H.eq(ns.FontName(case[2]), case[3], "its name in the list")
+        H.eq(ns.FontChoices()[1].path, "Fonts\\ARIALN.TTF", "Arial Narrow stays a choice")
+        Cast(env, HAWK)
+        H.eq(#Bars(env), 1, "a bar")
+        H.eq(env.ForeverSpellTimersBar1.label.font, case[2], "the bars'")
+    end
 end)
 
 -- The helper's line, nil while it is hidden
@@ -1632,7 +1700,7 @@ H.test("the seal meter: a saved log is taken over, its session IDs start over wi
 end)
 
 H.test("/fst seals: what the log says about the weapon, and reset (FRV-848)", function()
-    local _, env = LoadMeter()
+    local ns, env = LoadMeter()
     local function Seals(argument)
         env.printed = {}
         env.SlashCmdList.FST("seals" .. (argument or ""))
@@ -1679,6 +1747,21 @@ H.test("/fst seals: what the log says about the weapon, and reset (FRV-848)", fu
         "Better to stack: Seal of Command, by 40.0%" }) do
         H.eq(text:find(line, 1, true) ~= nil, true, line .. " in\n" .. text)
     end
+    -- the number of "Switch seals at" (FRV-947)
+    ns.SetSwitchAt(2)
+    text = Seals()
+    for _, line in ipairs({ "2x Seal of Righteousness, then Seal of Command: 26.7 seal damage per swing",
+        "2x Seal of Command, then Seal of Righteousness: 33.3 seal damage per swing",
+        "Better to stack: Seal of Command, by 25.0%" }) do
+        H.eq(text:find(line, 1, true) ~= nil, true, line .. " in\n" .. text)
+    end
+    ns.SetSwitchAt(1)
+    text = Seals()
+    for _, line in ipairs({ "1x Seal of Righteousness, then Seal of Command: 30.0 seal damage per swing",
+        "1x Seal of Command, then Seal of Righteousness: 30.0 seal damage per swing" }) do
+        H.eq(text:find(line, 1, true) ~= nil, true, line .. " in\n" .. text)
+    end
+    H.eq(text:find("Better to stack", 1, true), nil, "with 1 stack no order is better")
     env.weapon = nil
     H.eq(Seals():find("there is none", 1, true) ~= nil, true, "no weapon")
     H.eq(Seals(" dance"):find("Invalid value 'dance' for 'seals' (expected reset)", 1, true) ~= nil, true, "an unknown word")
