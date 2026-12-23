@@ -280,9 +280,18 @@ local function IsAllReadable(group, readable)
 end
 
 -- True if a buff that is not there says that its spell is off. A form may have no buff at all (a Warrior's stances), so
--- only one whose buff was seen can be missed among them
+-- only one whose buff was seen can be missed among them. Once every form of the group has shown one (Shadowform, the only
+-- one of its group), none of them is on, also after one was left in a fight unseen
 local function IsMissedAsBuff(group)
-    return not group.right or group.status == "present" and group.shown[group.spellID] == true
+    if not group.right or group.status == "present" and group.shown[group.spellID] then
+        return true
+    end
+    for spellID in pairs(group.spells) do
+        if not group.shown[spellID] then
+            return false
+        end
+    end
+    return true
 end
 
 -- What the client shows of the player's buffs:
@@ -474,10 +483,17 @@ local function GetWarnAt(group, warnBefore)
     return group.expires - (group.duration and math_min(warnBefore, group.duration / WARN_PART) or warnBefore)
 end
 
+-- The spell the line for a missing buff is about: the one that was up last. A Greater Blessing or a Prayer, which the
+-- character may not know, gives way to the first spell of the entry that he does know (nil)
+local function GetMissingSpell(group)
+    local spell = group.spells[group.spellID]
+    return not (spell and spell.isGreater) and group.spellID or nil
+end
+
 function ns.REMINDER_CHECKS.buff(state, entry, facts)
     local group = ns.GetReminderBuff(state, entry, facts.now)
     if group.status == "absent" then
-        return "missing", nil, group.spellID
+        return "missing", nil, GetMissingSpell(group)
     elseif group.status == "present" then
         local warnAt = group.expires and GetWarnAt(group, facts.warnBefore)
         if warnAt and facts.now >= warnAt then
@@ -664,15 +680,16 @@ function ns.ListReminderLines(state, facts)
     return lines, changesAt
 end
 
--- The sample line of a kind for a class, a Paladin's for one without reminders
+-- The sample line of a kind for a class, a Paladin's for one without reminders or without one of this kind
 function ns.GetSampleLine(class, kind)
-    local sample = (ns.REMINDER_SAMPLES[class] or ns.REMINDER_SAMPLES.PALADIN)[kind]
+    local samples = ns.REMINDER_SAMPLES
+    local sample = samples[class] and samples[class][kind] or samples.PALADIN[kind]
     return { id = "sample " .. kind, kind = kind, text = sample.text, spellID = sample.spellID, name = sample.name }
 end
 
--- The lines with a class's sample of every kind that has none, in the same order (Edit Mode, /fst test)
+-- The lines with a class's sample of every kind of its reminders that has none, in the same order (Edit Mode, /fst test)
 function ns.AddSampleLines(lines, class)
-    local list = {}
+    local list, samples = {}, ns.REMINDER_SAMPLES[class] or ns.REMINDER_SAMPLES.PALADIN
     for _, kind in ipairs(LINE_ORDER) do
         local count = #list
         for _, line in ipairs(lines) do
@@ -680,7 +697,7 @@ function ns.AddSampleLines(lines, class)
                 list[#list + 1] = line
             end
         end
-        if #list == count then
+        if #list == count and samples[kind] then
             list[count + 1] = ns.GetSampleLine(class, kind)
         end
     end

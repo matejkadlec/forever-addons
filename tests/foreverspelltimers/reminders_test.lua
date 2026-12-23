@@ -5,7 +5,8 @@ local H = require("harness")
 -- trees, Righteous Fury by it and the Blessing the player wants (FRV-862); the Hunter's Aspects and Trueshot Aura (FRV-863),
 -- the hints from his shots and the signs of melee (FRV-864), his tracking, pet and ammo (FRV-865); what is on the weapons
 -- (FRV-983), a buff's charges and the warning time of a short one (FRV-984), a form that should be on in a fight (FRV-985)
--- and prepared items in the bags (FRV-976), these with reminders of these tests alone.
+-- and prepared items in the bags (FRV-976), these with reminders of these tests alone; the Priest's buffs and Shadowform
+-- (FRV-977), Inner Fire and Shadowguard by their charges (FRV-978).
 
 local MIGHT, WISDOM, GREATER_MIGHT, DEVOTION, RETRIBUTION, COMMAND = 19740, 19742, 25782, 465, 7294, 20375
 local NO_BLESSING, NO_AURA, NO_SEAL = "You don't have an active Blessing", "You don't have an active Aura",
@@ -68,7 +69,10 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
     for _, kind in ipairs(ns.REMINDER_KINDS) do
         kinds[kind.key] = true
         for _, class in ipairs(ns.TrackedClasses(ns.REMINDERS)) do
-            H.eq(type(ns.REMINDER_SAMPLES[class][kind.key].text), "string", class .. " " .. kind.key .. ": a sample")
+            local isUsed = false
+            for _, entry in ipairs(ns.RemindersOfClass(class)) do isUsed = isUsed or entry.texts[kind.key] ~= nil end
+            H.eq(ns.REMINDER_SAMPLES[class][kind.key] ~= nil, isUsed, class .. " " .. kind.key .. ": a sample for a kind it has")
+            H.eq(type(ns.GetSampleLine(class, kind.key).text), "string", class .. " " .. kind.key .. ": its look on the page")
         end
         H.same(ns.GetSampleLine("MAGE", kind.key), ns.GetSampleLine("PALADIN", kind.key), "one for the others")
     end
@@ -93,7 +97,7 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         keys[entry.key] = true
         for _, field in ipairs({ "class", "name", "note" }) do H.eq(type(entry[field]), "string", entry.key .. "." .. field) end
         H.eq(type(ns.REMINDER_CHECKS[entry.check]), "function", entry.key .. ": its check")
-        H.eq(entry.enabled, true, entry.key .. ": on by default")
+        H.eq(type(entry.enabled), "boolean", entry.key .. ": on or off by default")
         for kind in pairs(entry.texts) do H.eq(kinds[kind], true, entry.key .. ": a kind of text") end
         AddOptions(entry.options or {})
         for name, more in pairs(entry.moreTexts or {}) do
@@ -105,7 +109,8 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
             H.eq(({ signs = true, tracking = true, pet = true, ammo = true, weapon = true, items = true })[what], true, entry.key .. ": a read")
         end
         if entry.charges then
-            H.eq(type(entry.moreTexts.charges.text), "string", entry.key .. ": its text for few charges")
+            H.eq(entry.moreTexts ~= nil and entry.moreTexts.charges ~= nil, entry.charges.option ~= nil,
+                entry.key .. ": a text for few charges when it has the option")
             H.eq(type(entry.weapon and 1 or entry.charges.full), "number", entry.key .. ": the charges of a fresh buff")
         end
         for _, key in ipairs(entry.weapon and entry.weapon.families or {}) do
@@ -145,7 +150,11 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
             H.eq(type(spell.choice), "string", entry.key .. ": which choice picks each spell")
         end
     end
-    H.same({ #ns.RemindersOfClass("PALADIN"), #ns.RemindersOfClass("HUNTER") }, { 4, 12 }, "per class")
+    H.same({ #ns.RemindersOfClass("PALADIN"), #ns.RemindersOfClass("HUNTER"), #ns.RemindersOfClass("PRIEST") }, { 4, 12, 7 },
+        "per class")
+    local isOff = {}
+    for _, entry in ipairs(ns.REMINDERS) do isOff[#isOff + 1] = not entry.enabled and entry.key or nil end
+    H.same(isOff, { "priestShadowProtection", "priestShadowguard", "priestTouchOfWeakness" }, "off by default")
     H.same(Entry(ns, "paladinSeal").spells[1].ids, ns.SpellsOfClass(ns.SPELLS, "PALADIN")[1].spellIDs, "the bars' seals")
 
     -- a buff reminder for another class, only as an entry
@@ -611,12 +620,13 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
         { false, 300, false, false, false, true, true, "pulse", 30, -20, 80 }, "chosen ones")
     H.same(copy.options, { paladinBlessing = "kings", paladinRighteousFury = "talents", paladinRighteousFuryInGroup = true,
         hunterCombatDelay = 7, hunterFightingStyle = "ranged", hunterExpectPet = "talents", hunterPetContent = false,
-        hunterAmmoLimit = 200 }, "the options of single reminders")
+        hunterAmmoLimit = 200, priestInnerFireCharges = 5, priestShadowformDelay = 8 }, "the options of single reminders")
     H.same(ns.CleanSettings({ reminders = { options = { paladinBlessing = "salvation", paladinRighteousFury = 1,
         hunterCombatDelay = 99, hunterFightingStyle = "both", hunterExpectPet = true, hunterPetContent = "no",
-        hunterAmmoLimit = 5 } } }).reminders.options, { paladinBlessing = "any", paladinRighteousFury = "talents",
+        hunterAmmoLimit = 5, priestInnerFireCharges = 21, priestShadowformDelay = 2 } } }).reminders.options, { paladinBlessing = "any", paladinRighteousFury = "talents",
         paladinRighteousFuryInGroup = false, hunterCombatDelay = 10, hunterFightingStyle = "ranged",
-        hunterExpectPet = "talents", hunterPetContent = false, hunterAmmoLimit = 50 }, "broken ones")
+        hunterExpectPet = "talents", hunterPetContent = false, hunterAmmoLimit = 50,
+        priestInnerFireCharges = 20, priestShadowformDelay = 3 }, "broken ones")
     for _, place in ipairs({ { 5 }, { nil, 5 }, { "left", 5 }, { 0 / 0, 5 } }) do
         local cleaned = ns.CleanSettings({ reminders = { x = place[1], y = place[2] } }).reminders
         H.eq(cleaned.x == nil and cleaned.y == nil, true, "half a place is none")
@@ -1459,4 +1469,161 @@ H.test("items: what is used up in a fight stays quiet until it is over (FRV-976)
     H.eq(Line(true, 1, 2, true), "", "few left, used in it")
     H.eq(Line(true, 1, 2, false), "expiring: Few gems", "after it")
     H.eq(Line(false, 0, 1, true), "missing: No gem", "one that does not ask for it")
+end)
+
+--------------------------------------------------------------------------------
+-- The Priest (FRV-977), Inner Fire and Shadowguard by their charges (FRV-978)
+--------------------------------------------------------------------------------
+
+local FORTITUDE, FORTITUDE_6, PRAYER, INNER_FIRE, INNER_FIRE_6, SHADOWGUARD, SHADOWFORM = 1243, 10938, 21564, 588, 10952, 18137, 15473
+local PRIEST_NAMES = { [FORTITUDE] = "Power Word: Fortitude", [FORTITUDE_6] = "Power Word: Fortitude",
+    [PRAYER] = "Prayer of Fortitude", [INNER_FIRE] = "Inner Fire", [INNER_FIRE_6] = "Inner Fire",
+    [SHADOWGUARD] = "Shadowguard", [SHADOWFORM] = "Shadowform" }
+
+-- The Priest's lines at a time in a fight with an enemy, and when they change; more: other facts
+local function PriestLines(ns, state, now, more)
+    local facts = { now = now, warnBefore = 60, inCombat = true, hasEnemy = true, seal = "unknown", options = Options(ns) }
+    for key, value in pairs(more or {}) do facts[key] = value end
+    local lines, changesAt = ns.ListReminderLines(state, facts)
+    local texts = {}
+    for index, line in ipairs(lines) do texts[index] = ns.DescribeReminder(line, function(id) return PRIEST_NAMES[id] end) end
+    return texts, changesAt
+end
+
+H.test("Fortitude: from any Priest, a Prayer cast on anybody; the missing line names the Priest's own spell (FRV-977)", function()
+    local ns = Load()
+    local state = NewState(ns, "priestFortitude")
+    local MISSING = "You don't have an active Power Word: Fortitude"
+    ns.OnReminderBuffs(state, Buffs({}), 0)
+    H.same(PriestLines(ns, state, 0), { MISSING }, "none")
+    ns.OnReminderBuffs(state, Buffs({ { FORTITUDE_6, 3600, false, 3600 } }), 0)
+    H.same({ PriestLines(ns, state, 0) }, { {}, 3540 }, "another Priest's")
+    H.same(PriestLines(ns, state, 3540), { "Refresh your Power Word: Fortitude before it expires" }, "a minute left")
+    ns.OnReminderBuffs(state, Buffs({ { PRAYER, 3600, false, 3600 } }), 0)
+    H.same(PriestLines(ns, state, 3540), { "Refresh your Prayer of Fortitude before it expires" }, "a Prayer that runs out")
+    H.same(PriestLines(ns, state, 3600), { MISSING }, "gone: a Prayer he may not know is not what he misses")
+
+    ns.OnReminderCast(state, FORTITUDE, "other", 3601)
+    H.same(PriestLines(ns, state, 3601), { MISSING }, "Fortitude for somebody else")
+    ns.OnReminderCast(state, PRAYER, "other", 3602)
+    H.same(PriestLines(ns, state, 3602), {}, "a Prayer on somebody else lands on the group")
+    ns.OnReminderDeath(state, 3610)
+    ns.OnReminderCast(state, PRAYER, "self", 3611)
+    H.same({ PriestLines(ns, state, 3611) }, { {}, 3611 + 3540 }, "a Prayer on himself")
+end)
+
+H.test("Shadowform: off before the fight, within the pause, past it, back on, no enemy, no talent, a hidden bar (FRV-977)", function()
+    local ns = Load()
+    local LINE = "You don't have an active Shadowform"
+    local function Bar(isActive) return { { spellID = SHADOWFORM, isActive = isActive } } end
+    local function New(isKnown)
+        local state = NewState(ns, "priestShadowform")
+        ns.ReadLearned(state, function(spellID) return isKnown ~= false and spellID == SHADOWFORM end)
+        return state
+    end
+    local state = New()
+    H.same(PriestLines(ns, state, 50), {}, "never read: unknown")
+    ns.OnStanceBar(state, Bar(true), 60)
+    H.same(PriestLines(ns, state, 99), {}, "in it")
+    ns.OnStanceBar(state, Bar(false), 100)
+    H.same({ PriestLines(ns, state, 107.9) }, { {}, 108 }, "a heal: within the 8 seconds")
+    ns.OnStanceBar(state, Bar(true), 107.9)
+    H.same(PriestLines(ns, state, 120), {}, "and back into it")
+    ns.OnStanceBar(state, Bar(false), 200)
+    H.same(PriestLines(ns, state, 203, { options = Options(ns, { priestShadowformDelay = 3 }) }), { LINE }, "his own number")
+    H.same(PriestLines(ns, state, 208), { LINE }, "past them")
+    H.same(PriestLines(ns, state, 300, { inCombat = false }), {}, "never out of a fight")
+    H.same(PriestLines(ns, state, 300, { hasEnemy = false }), {}, "nor without an enemy")
+    H.same(PriestLines(ns, state, 300), { LINE }, "forgotten before the fight: at its start")
+    ns.OnReminderCast(state, SHADOWFORM, nil, 301)
+    H.same(PriestLines(ns, state, 301), {}, "cast")
+
+    -- a bar that hides it: the cast tells that it is on, leaving it is not seen
+    ns.OnStanceBar(state, { {} }, 310)
+    ns.OnFormChange(state, 310)
+    H.same({ PriestLines(ns, state, 400) }, { {} }, "left with a hidden bar: unknown")
+    -- a client whose bar has no Shadowform: its buff tells, once it was seen
+    ns.OnReminderBuffs(state, Buffs({ { SHADOWFORM, nil, true } }), 410)
+    ns.OnReminderBuffs(state, Buffs({}), 420)
+    H.same({ PriestLines(ns, state, 427), PriestLines(ns, state, 428) }, { {}, { LINE } }, "by its buff out of a fight")
+    ns.OnReminderBuffs(state, Buffs({}), 430)
+    ns.OnFormChange(state, 430)
+    H.same(PriestLines(ns, state, 430), { LINE }, "a form change that its missing buff explains")
+    ns.OnReminderCast(state, SHADOWFORM, nil, 440)
+    ns.OnReminderBuffs(state, Buffs({}, true), 450)
+    ns.OnFormChange(state, 450)
+    H.same({ PriestLines(ns, state, 470) }, { {} }, "left in a fight, its buff hidden: unknown")
+    ns.OnReminderBuffs(state, Buffs({}), 480)
+    H.same({ PriestLines(ns, state, 487), PriestLines(ns, state, 488) }, { {}, { LINE } }, "and known again after it")
+
+    state = New(false)
+    ns.OnStanceBar(state, Bar(false), 0)
+    H.same({ PriestLines(ns, state, 100) }, { {} }, "without the talent")
+end)
+
+H.test("Inner Fire: few charges, hits in a fight, a cast, death, a count nobody knows (FRV-978)", function()
+    local ns = Load()
+    local options = Options(ns)
+    local function Hit(state, count, isPhysical, isShown)
+        for _ = 1, count do ns.OnReminderHit(state, options, isPhysical ~= false, function() return isShown == true end, 10) end
+    end
+    local MISSING = "You don't have an active Inner Fire"
+    local state = NewState(ns, "priestInnerFire")
+    ns.OnReminderBuffs(state, Buffs({ { INNER_FIRE_6, 500, true, 600, 5 } }), 1)
+    H.same({ PriestLines(ns, state, 1) }, { {}, 440 }, "5 left: enough")
+    ns.OnReminderBuffs(state, Buffs({ { INNER_FIRE_6, 500, true, 600, 4 } }), 2)
+    H.same(PriestLines(ns, state, 2, { inCombat = false }), { "Refresh your Inner Fire (4 charges left)" }, "before a pull")
+    H.same(PriestLines(ns, state, 440), { "Refresh your Inner Fire before it expires" }, "its time first")
+    ns.OnReminderCast(state, INNER_FIRE_6, nil, 5)
+    H.same(PriestLines(ns, state, 5), {}, "a cast removes it")
+    Hit(state, 5, false)
+    Hit(state, 5, true, true)
+    Hit(state, 15)
+    H.same(PriestLines(ns, state, 11), {}, "spells and readable hits count nothing: 15 of 20 used")
+    Hit(state, 1)
+    H.same(PriestLines(ns, state, 11), { "Refresh your Inner Fire (4 charges left)" }, "16")
+    Hit(state, 3)
+    H.same(PriestLines(ns, state, 11), { "Refresh your Inner Fire (1 charge left)" }, "19")
+    Hit(state, 1)
+    H.same(PriestLines(ns, state, 11), { MISSING }, "used up")
+    ns.OnReminderCast(state, INNER_FIRE, nil, 12)
+    H.same({ PriestLines(ns, state, 12) }, { {}, 552 }, "a cast in the fight")
+
+    -- Improved Inner Fire: what a fresh buff showed is the full set from then on
+    ns.OnReminderBuffs(state, Buffs({ { INNER_FIRE_6, 700, true, 600, 32 } }), 100)
+    ns.OnReminderCast(state, INNER_FIRE_6, nil, 200)
+    Hit(state, 31)
+    H.same(PriestLines(ns, state, 201), { "Refresh your Inner Fire (1 charge left)" }, "32 charges")
+    ns.OnReminderDeath(state, 202)
+    H.same(PriestLines(ns, state, 202), { MISSING }, "death")
+
+    ns.OnReminderBuffs(state, Buffs({ { INNER_FIRE_6, 900, true, 600 } }), 303)
+    Hit(state, 40)
+    H.same({ PriestLines(ns, state, 304) }, { {}, 840 }, "a count nobody knows: by its time alone")
+end)
+
+H.test("Shadowguard: 3 charges, any hit takes one, no line for few of them (FRV-978)", function()
+    local ns = Load()
+    local options = Options(ns)
+    local state = NewState(ns, "priestShadowguard")
+    ns.OnReminderCast(state, SHADOWGUARD, nil, 0)
+    local function Hit(isPhysical)
+        ns.OnReminderHit(state, options, isPhysical, function() return false end, 1)
+        return (PriestLines(ns, state, 1))
+    end
+    H.same({ Hit(true), Hit(false) }, { {}, {} }, "a melee hit, a spell: one left, and no line")
+    H.same(Hit(true), { "You don't have an active Shadowguard" }, "the third")
+    ns.OnReminderCast(state, SHADOWGUARD, nil, 2)
+    H.same(PriestLines(ns, state, 2), {}, "cast again")
+end)
+
+H.test("the samples: only the kinds a class has; a Priest has nothing wrong to show (FRV-977)", function()
+    local ns = Load()
+    local function Kinds(class)
+        local kinds = {}
+        for index, line in ipairs(ns.AddSampleLines({}, class)) do kinds[index] = line.kind end
+        return table.concat(kinds, " ")
+    end
+    H.same({ Kinds("PRIEST"), Kinds("HUNTER"), Kinds("MAGE") }, { "missing expiring", "missing wrong expiring",
+        "missing wrong expiring" }, "per class")
 end)
