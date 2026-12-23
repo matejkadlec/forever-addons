@@ -1,7 +1,8 @@
 local H = require("harness")
 
 -- ForeverSpellTimers' reminders without the client (FRV-857): the registry, how a buff stands while the client shows it
--- and in a fight where it does not, the lines that makes and their order, and the saved settings.
+-- and in a fight where it does not, the lines that makes and their order, and the saved settings; the spec from the talent
+-- trees, Righteous Fury by it and the Blessing the player wants (FRV-862); the Hunter's Aspects and Trueshot Aura (FRV-863).
 
 local MIGHT, WISDOM, GREATER_MIGHT, DEVOTION, RETRIBUTION, COMMAND = 19740, 19742, 25782, 465, 7294, 20375
 local NO_BLESSING, NO_AURA, NO_SEAL = "You don't have an active Blessing", "You don't have an active Aura",
@@ -9,7 +10,7 @@ local NO_BLESSING, NO_AURA, NO_SEAL = "You don't have an active Blessing", "You 
 
 local function Load()
     return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua",
-        "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "SettingsList.lua" }))
+        "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "SettingsList.lua", "Spec.lua" }))
 end
 
 -- The registry's reminder with this key
@@ -19,11 +20,18 @@ local function Entry(ns, key)
     end
 end
 
+-- The default options with others in place of some
+local function Options(ns, more)
+    local options = ns.DefaultReminders().options
+    for key, value in pairs(more or {}) do options[key] = value end
+    return options
+end
+
 -- An engine with these reminders on, each known by the character
 local function NewState(ns, ...)
     local state, entries = ns.NewReminderState(), {}
     for index, key in ipairs({ ... }) do entries[index] = Entry(ns, key) end
-    ns.SetReminders(state, entries)
+    ns.SetReminders(state, entries, Options(ns))
     for _, entry in ipairs(entries) do state.learned[entry] = entry.spells[1].ids[1] end
     return state
 end
@@ -39,7 +47,7 @@ end
 
 -- The lines' texts at a time, and when they change; more: other facts
 local function Lines(ns, state, now, more)
-    local facts = { now = now, warnBefore = 60, inCombat = true, hasEnemy = true, seal = "unknown" }
+    local facts = { now = now, warnBefore = 60, inCombat = true, hasEnemy = true, seal = "unknown", options = Options(ns) }
     for key, value in pairs(more or {}) do facts[key] = value end
     local lines, changesAt = ns.ListReminderLines(state, facts)
     local texts = {}
@@ -54,8 +62,12 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
     local keys, kinds = {}, {}
     for _, kind in ipairs(ns.REMINDER_KINDS) do
         kinds[kind.key] = true
-        H.eq(type(ns.REMINDER_SAMPLES[kind.key].text), "string", kind.key .. ": a sample")
+        for _, class in ipairs(ns.TrackedClasses(ns.REMINDERS)) do
+            H.eq(type(ns.REMINDER_SAMPLES[class][kind.key].text), "string", class .. " " .. kind.key .. ": a sample")
+        end
+        H.same(ns.GetSampleLine("MAGE", kind.key), ns.GetSampleLine("PALADIN", kind.key), "one for the others")
     end
+    local options = {}
     for _, entry in ipairs(ns.REMINDERS) do
         H.eq(keys[entry.key], nil, "a key of its own")
         keys[entry.key] = true
@@ -63,6 +75,11 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         H.eq(type(ns.REMINDER_CHECKS[entry.check]), "function", entry.key .. ": its check")
         H.eq(entry.enabled, true, entry.key .. ": on by default")
         for kind in pairs(entry.texts) do H.eq(kinds[kind], true, entry.key .. ": a kind of text") end
+        for _, option in ipairs(entry.options or {}) do
+            H.eq(options[option.key], nil, option.key .. ": once")
+            options[option.key] = option
+            H.eq(type(option.name) == "string" and type(option.note), "string", option.key .. ": its texts")
+        end
         local ids = {}
         for _, spell in ipairs(entry.spells) do
             for _, spellID in ipairs(spell.ids) do
@@ -71,11 +88,20 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
             end
         end
     end
-    H.same({ #ns.RemindersOfClass("PALADIN"), #ns.RemindersOfClass("HUNTER") }, { 3, 0 }, "per class")
+    for _, entry in ipairs(ns.REMINDERS) do
+        local expected = entry.expected or {}
+        for _, key in pairs({ entry.choice and entry.choice.option, entry.combatDelay, expected.option, expected.groupOption }) do
+            H.eq(options[key] ~= nil, true, entry.key .. ": the option " .. key)
+        end
+        for _, spell in ipairs(entry.choice and entry.spells or {}) do
+            H.eq(type(spell.choice), "string", entry.key .. ": which choice picks each spell")
+        end
+    end
+    H.same({ #ns.RemindersOfClass("PALADIN"), #ns.RemindersOfClass("HUNTER") }, { 4, 3 }, "per class")
     H.same(Entry(ns, "paladinSeal").spells[1].ids, ns.SpellsOfClass(ns.SPELLS, "PALADIN")[1].spellIDs, "the bars' seals")
 
     -- a buff reminder for another class, only as an entry
-    ns.REMINDERS[#ns.REMINDERS + 1] = { key = "test", class = "HUNTER", name = "Aspect", note = "", check = "buff", own = true,
+    ns.REMINDERS[#ns.REMINDERS + 1] = { key = "test", class = "MAGE", name = "Aspect", note = "", check = "buff", own = true,
         spells = { { ids = { 13165 }, duration = 100 } }, texts = { missing = "No Aspect", expiring = "Soon" }, enabled = false }
     local state = NewState(ns, "test")
     ns.OnReminderBuffs(state, Buffs({}), 0)
@@ -177,9 +203,9 @@ H.test("death takes every buff, a loaded reminder keeps what is known when the s
     H.same(Lines(ns, state, 1), {}, "both up")
     ns.OnReminderDeath(state, 2)
     H.same(Lines(ns, state, 2), { NO_BLESSING, NO_AURA }, "both gone")
-    ns.SetReminders(state, { Entry(ns, "paladinAura") })
+    ns.SetReminders(state, { Entry(ns, "paladinAura") }, Options(ns))
     H.same(Lines(ns, state, 3), { NO_AURA }, "one switched off")
-    ns.SetReminders(state, { Entry(ns, "paladinBlessing"), Entry(ns, "paladinAura") })
+    ns.SetReminders(state, { Entry(ns, "paladinBlessing"), Entry(ns, "paladinAura") }, Options(ns))
     H.same(Lines(ns, state, 4), { NO_AURA }, "on again: unknown until the client shows it")
     state.learned = {}
     H.same(Lines(ns, state, 5), {}, "a character that knows none of the spells")
@@ -201,6 +227,227 @@ H.test("the stance bar: the truth for a group with a form there, unless somethin
     end
     ns.OnStanceBar(state, { { spellID = DEVOTION, isActive = false }, { isActive = false } }, 4)
     H.same(Lines(ns, state, 4), { NO_AURA }, "a hidden form that is not active changes nothing about it")
+    ns.OnReminderCast(state, 19746, nil, 5)
+    ns.OnStanceBar(state, { { spellID = DEVOTION, isActive = false } }, 6)
+    H.same(Lines(ns, state, 6), {}, "an Aura that has no form there: the bar cannot say that it is gone")
+    ns.OnReminderCast(state, 10290, nil, 7)
+    ns.OnStanceBar(state, { { spellID = DEVOTION, isActive = false } }, 8)
+    H.same(Lines(ns, state, 8), { NO_AURA }, "one that has, by another rank")
+end)
+
+--------------------------------------------------------------------------------
+-- The spec, Righteous Fury and the Blessing the player wants (FRV-862)
+--------------------------------------------------------------------------------
+
+local HOLY, PROTECTION, RETRIBUTION_TREE = 594, 267, 184
+
+H.test("the spec: the tree with the most points, none for a tie, no points or a tree that is not known (FRV-862)", function()
+    local ns = Load()
+    -- the points of Holy, Protection and Retribution; false: no such tree
+    local function Spec(holy, protection, retribution, class)
+        local trees = {}
+        for index, skillLine in ipairs({ HOLY, PROTECTION, RETRIBUTION_TREE }) do
+            local points = ({ holy, protection, retribution })[index]
+            if points ~= false then trees[#trees + 1] = { skillLine = skillLine, points = points } end
+        end
+        return ns.FindSpec(class or "PALADIN", trees)
+    end
+    H.eq(Spec(5, 31, 15), PROTECTION, "Protection")
+    H.eq(Spec(31, 5, 15), HOLY, "Holy")
+    H.eq(Spec(0, 0, 1), RETRIBUTION_TREE, "one point")
+    H.eq(Spec(20, 20, 11), nil, "a tie for the lead")
+    H.eq(Spec(0, 25, 25), nil, "another one")
+    H.eq(Spec(17, 17, 17), nil, "three alike")
+    H.eq(Spec(10, 31, 10), PROTECTION, "a tie behind the lead")
+    H.eq(Spec(0, 0, 0), nil, "no points")
+    H.eq(Spec(5, 31, false), nil, "a missing tree")
+    H.eq(Spec(5, 31, nil), nil, "a tree whose points are not known")
+    H.eq(ns.FindSpec("PALADIN", {}), nil, "a read that failed")
+    H.eq(Spec(5, 31, 15, "MAGE"), nil, "a class whose trees are not known")
+    H.eq(ns.FindSpec("HUNTER", { { skillLine = 50, points = 3 }, { skillLine = 163, points = 30 }, { skillLine = 51, points = 18 } }),
+        163, "a Hunter's Marksmanship")
+end)
+
+local FURY = 25780
+local NO_FURY, FURY_ENDS, FURY_OFF = "You don't have an active Righteous Fury",
+    "Refresh your Righteous Fury before it expires", "Turn off Righteous Fury"
+
+H.test("Righteous Fury: each mode and spec against present, absent, about to run out and unknown (FRV-862)", function()
+    local ns = Load()
+    -- what the line says with these options and this spec for: unknown, absent, present, 60 s left
+    local function Cases(options, spec, more)
+        local result = {}
+        for index, buffs in ipairs({ false, {}, { { FURY, 1000, true } }, { { FURY, 160, true } } }) do
+            local state = NewState(ns, "paladinRighteousFury")
+            if buffs then ns.OnReminderBuffs(state, Buffs(buffs), 100) end
+            local facts = { options = Options(ns, options), spec = spec }
+            for key, value in pairs(more or {}) do facts[key] = value end
+            result[index] = Lines(ns, state, 100, facts)[1] or ""
+        end
+        return result
+    end
+    local WANTED, UNWANTED, NOTHING = { "", NO_FURY, "", FURY_ENDS }, { "", "", FURY_OFF, FURY_OFF }, { "", "", "", "" }
+    local ALWAYS, NEVER = { paladinRighteousFury = "always" }, { paladinRighteousFury = "never" }
+    H.same(Cases(nil, PROTECTION), WANTED, "By talents, Protection")
+    H.same(Cases(nil, HOLY), UNWANTED, "Holy")
+    H.same(Cases(nil, RETRIBUTION_TREE), UNWANTED, "Retribution")
+    H.same(Cases(nil, nil), NOTHING, "no spec")
+    for _, spec in ipairs({ PROTECTION, HOLY, false }) do
+        H.same(Cases(ALWAYS, spec or nil), WANTED, "Always, whatever the talents are")
+        H.same(Cases(NEVER, spec or nil), UNWANTED, "Never, too")
+    end
+    local grouped = { paladinRighteousFuryInGroup = true }
+    H.same(Cases(grouped, HOLY), NOTHING, "Only in a group, alone")
+    H.same(Cases(grouped, HOLY, { isGrouped = true }), UNWANTED, "in a group")
+    H.same(Cases(grouped, PROTECTION), WANTED, "it is only about turning it off")
+
+    local state = NewState(ns, "paladinRighteousFury")
+    ns.OnReminderCast(state, FURY, nil, 100)
+    local texts, changesAt = Lines(ns, state, 100, { spec = PROTECTION })
+    H.same(texts, {}, "cast in a fight")
+    H.eq(changesAt, 100 + 1800 - 60, "it runs for half an hour")
+    texts, changesAt = Lines(ns, state, 100, { spec = HOLY })
+    H.same(texts, { FURY_OFF }, "the wrong one")
+    H.eq(changesAt, 1900, "until it ends")
+    H.same(Lines(ns, state, 1900, { spec = HOLY }), {}, "by itself")
+    state.learned = {}
+    H.same(Lines(ns, state, 1901, { spec = PROTECTION }), {}, "a Paladin who has not learned it")
+end)
+
+H.test("Blessing I want: only that one and its Greater form count, Any as before (FRV-862)", function()
+    local ns = Load()
+    local KINGS = 20217
+    local NAMED = { [MIGHT] = "Blessing of Might", [GREATER_MIGHT] = "Greater Blessing of Might",
+        [WISDOM] = "Blessing of Wisdom", [KINGS] = "Blessing of Kings" }
+    local function Say(state, now)
+        local line = ns.ListReminderLines(state, { now = now, warnBefore = 60, options = Options(ns) })[1]
+        return line and ns.DescribeReminder(line, function(id) return NAMED[id] end) or "", line and line.spellID
+    end
+    -- the state of a Paladin who wants one Blessing and had these buffs before the fight
+    local function Want(wanted, buffs)
+        local state = NewState(ns, "paladinBlessing")
+        ns.SetReminders(state, state.entries, Options(ns, { paladinBlessing = wanted }))
+        ns.OnReminderBuffs(state, Buffs(buffs), 0)
+        return state
+    end
+    H.same({ Say(Want("might", {}), 0) }, { "You don't have an active Blessing of Might", MIGHT }, "none, with its name and icon")
+    H.same({ Say(Want("kings", { { MIGHT, 3000, true } }), 0) }, { "You don't have an active Blessing of Kings", KINGS }, "another one is up")
+    H.eq(Say(Want("any", { { MIGHT, 3000, true } }), 0), "", "Any: every one counts")
+    H.eq(Say(Want("any", {}), 0), NO_BLESSING, "Any, none")
+    H.eq(Say(Want("might", { { MIGHT, 3000, false } }), 0), "", "from another Paladin")
+    H.eq(Say(Want("might", { { GREATER_MIGHT, 3000, true } }), 0), "", "its Greater form")
+    H.eq(Say(Want("might", { { MIGHT, 50, true }, { WISDOM, 3000, false } }), 0), "Refresh your Blessing of Might before it expires",
+        "the one that lasts longer does not count")
+    H.eq(Say(Want("might", { { GREATER_MIGHT, 50, true } }), 60), "You don't have an active Blessing of Might", "gone: the plain one's name")
+
+    -- in a fight: what the player casts himself
+    local state = Want("might", { { MIGHT, 3000, true } })
+    ns.OnReminderCast(state, WISDOM, "other", 1)
+    H.eq(Say(state, 1), "", "Wisdom for somebody else")
+    ns.OnReminderCast(state, WISDOM, "self", 2)
+    H.eq(Say(state, 2), "You don't have an active Blessing of Might", "it takes the place of the own one")
+    ns.OnReminderCast(state, GREATER_MIGHT, "self", 3)
+    H.eq(Say(state, 3), "", "cast again")
+    ns.OnReminderCast(state, WISDOM, nil, 4)
+    H.eq(Say(state, 4), "", "a hidden target: unknown")
+    H.eq(state.groups[Entry(ns, "paladinBlessing")].status, "unknown", "and not present")
+    state = Want("might", { { MIGHT, 3000, false } })
+    ns.OnReminderCast(state, WISDOM, "self", 1)
+    H.eq(state.groups[Entry(ns, "paladinBlessing")].status, "present", "somebody else's stays next to the own one")
+    state = Want("might", {})
+    ns.OnReminderCast(state, WISDOM, "self", 1)
+    H.eq(Say(state, 1), "You don't have an active Blessing of Might", "missing before, missing after")
+    ns.OnReminderBuffs(state, Buffs({}, true, { [MIGHT] = true }), 2)
+    H.eq(Say(state, 2), "You don't have an active Blessing of Might", "hidden buffs change nothing")
+
+    -- the choice changes in a fight
+    state = Want("any", { { MIGHT, 3000, true } })
+    ns.SetReminders(state, state.entries, Options(ns, { paladinBlessing = "might" }))
+    H.eq(state.groups[Entry(ns, "paladinBlessing")].status, "present", "to the one that is up")
+    ns.SetReminders(state, state.entries, Options(ns, { paladinBlessing = "kings" }))
+    H.eq(Say(state, 1), "", "to another one: not known until the client shows the buffs")
+    state = Want("any", {})
+    ns.SetReminders(state, state.entries, Options(ns, { paladinBlessing = "kings" }))
+    H.eq(Say(state, 1), "You don't have an active Blessing of Kings", "with none at all up it is known")
+    ns.SetReminders(state, state.entries, Options(ns))
+    H.eq(Say(state, 1), "", "back to Any: another one could be up")
+end)
+
+--------------------------------------------------------------------------------
+-- The Hunter's reminders (FRV-863)
+--------------------------------------------------------------------------------
+
+local HAWK, CHEETAH, PACK, WILD, TRUESHOT = 13165, 5118, 13159, 20043, 19506
+local NO_ASPECT, NO_TRUESHOT, TRUESHOT_ENDS = "You don't have an active Aspect", "You don't have an active Trueshot Aura",
+    "Refresh your Trueshot Aura before it expires"
+
+H.test("an Aspect counts only as the Hunter's own, and one takes the place of another in a fight (FRV-863)", function()
+    local ns = Load()
+    local state = NewState(ns, "hunterAspect")
+    H.same(Lines(ns, state, 0), {}, "never read: unknown")
+    ns.OnReminderBuffs(state, Buffs({ { PACK, nil, false }, { WILD, nil, false } }), 0)
+    H.same(Lines(ns, state, 0), { NO_ASPECT }, "another Hunter's Pack and Wild")
+    for _, spell in ipairs(Entry(ns, "hunterAspect").spells) do
+        for _, spellID in ipairs(spell.ids) do
+            ns.OnReminderDeath(state, 1)
+            H.same(Lines(ns, state, 1), { NO_ASPECT }, "dead")
+            ns.OnReminderCast(state, spellID, nil, 2)
+            local texts, changesAt = Lines(ns, state, 99999)
+            H.same(texts, {}, spellID .. " cast in a fight")
+            H.eq(changesAt, nil, "without an end")
+        end
+    end
+    ns.OnReminderBuffs(state, Buffs({ { PACK, nil, true } }), 3)
+    H.same(Lines(ns, state, 3), {}, "his own Pack")
+end)
+
+H.test("Cheetah or Pack in a fight: after the delay, until he switches or the fight ends (FRV-863)", function()
+    local ns = Load()
+    local state = NewState(ns, "hunterTravelAspect")
+    local function Say(now, startedAt, delay)
+        return Lines(ns, state, now, { combatStartedAt = startedAt, inCombat = startedAt ~= nil,
+            options = Options(ns, { hunterCombatDelay = delay }) })
+    end
+    H.same(Say(50, 10), {}, "unknown says nothing")
+    for _, spellID in ipairs({ CHEETAH, PACK }) do
+        ns.OnReminderBuffs(state, Buffs({ { spellID, nil, true } }), 0)
+        local texts, changesAt = Say(100, nil)
+        H.same({ #texts, changesAt }, { 0 }, spellID .. ": out of a fight never")
+        texts, changesAt = Say(100, 100)
+        H.same({ #texts, changesAt }, { 0, 103 }, "a fight begins")
+        H.same(Say(102.9, 100), {}, "2.9 s")
+        H.same(Say(103, 100), { "Switch to Cheetah or Pack in a fight" }, "3 s; the name of the Aspect is the client's")
+        H.same(Say(103, 100, 5), {}, "a longer delay")
+        H.same(Say(105, 100, 5), { "Switch to Cheetah or Pack in a fight" }, "5 s")
+        local line = ns.ListReminderLines(state, { now = 110, options = Options(ns), combatStartedAt = 100 })[1]
+        H.same({ line.kind, line.spellID, ns.DescribeReminder(line, function(id) return id == HAWK and "Aspect of the Hawk" end) },
+            { "wrong", HAWK, "Switch to Aspect of the Hawk" }, "orange, with the Hawk's name and icon")
+        H.same(Say(111, nil), {}, "the fight is over")
+        ns.OnReminderCast(state, HAWK, nil, 112)
+        H.same(Say(112, 100), {}, "he switched")
+        ns.OnReminderCast(state, spellID, nil, 113)
+        H.eq(#Say(113, 100), 1, "and back, late in the fight")
+        ns.OnReminderDeath(state, 114)
+        H.same(Say(114, 100), {}, "death takes it")
+    end
+    ns.OnReminderBuffs(state, Buffs({ { PACK, nil, false } }), 200)
+    H.same(Say(300, 200), {}, "another Hunter's Pack is not his to switch")
+end)
+
+H.test("Trueshot Aura: anybody's counts, only for a Hunter who knows it (FRV-863)", function()
+    local ns = Load()
+    local state = NewState(ns, "hunterTrueshotAura")
+    ns.OnReminderBuffs(state, Buffs({}), 0)
+    H.same(Lines(ns, state, 0), { NO_TRUESHOT }, "none")
+    ns.OnReminderBuffs(state, Buffs({ { 20906, 1000, false } }), 1)
+    H.same(Lines(ns, state, 1), {}, "another Hunter's")
+    H.same(Lines(ns, state, 940), { TRUESHOT_ENDS }, "60 s left")
+    ns.OnReminderCast(state, TRUESHOT, nil, 950)
+    local texts, changesAt = Lines(ns, state, 950)
+    H.same(texts, {}, "his own, cast in a fight")
+    H.eq(changesAt, 950 + 1800 - 60, "for half an hour")
+    state.learned = {}
+    H.same(Lines(ns, state, 5000), {}, "a Hunter without the talent")
 end)
 
 H.test("the Seal: only in a fight with an enemy, after 1.5 s, never beside the Unsealed Wrath text", function()
@@ -276,18 +523,18 @@ H.test("the lines: missing, then wrong, then expiring, in the registry's order; 
     entries[7] = Say("g", "wrong")
     entries[7].texts.wrong = nil
     local state = ns.NewReminderState()
-    ns.SetReminders(state, entries)
+    ns.SetReminders(state, entries, Options(ns))
     for _, entry in ipairs(entries) do state.learned[entry] = 1 end
     H.same(Lines(ns, state, 0), { "c missing", "e missing", "b wrong", "a expiring", "d expiring" }, "the order")
 
     local function Kinds(lines)
         local kinds = {}
-        for index, line in ipairs(ns.AddSampleLines(lines)) do kinds[index] = line.kind .. (line.entry and "" or " sample") end
+        for index, line in ipairs(ns.AddSampleLines(lines, "PALADIN")) do kinds[index] = line.kind .. (line.entry and "" or " sample") end
         return kinds
     end
     H.same(Kinds({}), { "missing sample", "wrong sample", "expiring sample" }, "samples alone")
     H.same(Kinds({ { kind = "wrong", entry = entries[2] } }), { "missing sample", "wrong", "expiring sample" }, "around a real one")
-    H.eq(ns.DescribeReminder(ns.AddSampleLines({})[3], function() return "100% %1" end), "Refresh your 100% %1 before it expires",
+    H.eq(ns.DescribeReminder(ns.AddSampleLines({}, "HUNTER")[3], function() return "100% %1" end), "Refresh your 100% %1 before it expires",
         "a name with a percent sign")
 end)
 
@@ -307,11 +554,17 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
     local mine = ns.DefaultReminders()
     mine.enabled, mine.warnBefore, mine.showIcon, mine.withBars = false, 300, false, false
     mine.show.paladinAura, mine.conditions.afterCombat, mine.missing.effect, mine.wrong.size = false, true, "pulse", 30
+    mine.options.paladinBlessing, mine.options.paladinRighteousFuryInGroup, mine.options.hunterCombatDelay = "kings", true, 7
     mine.x, mine.y = -20, 80
     local copy = ns.CleanSettings({ reminders = mine }).reminders
     H.same({ copy.enabled, copy.warnBefore, copy.showIcon, copy.withBars, copy.show.paladinAura, copy.show.paladinSeal,
         copy.conditions.afterCombat, copy.missing.effect, copy.wrong.size, copy.x, copy.y },
         { false, 300, false, false, false, true, true, "pulse", 30, -20, 80 }, "chosen ones")
+    H.same(copy.options, { paladinBlessing = "kings", paladinRighteousFury = "talents", paladinRighteousFuryInGroup = true,
+        hunterCombatDelay = 7 }, "the options of single reminders")
+    H.same(ns.CleanSettings({ reminders = { options = { paladinBlessing = "salvation", paladinRighteousFury = 1,
+        hunterCombatDelay = 99 } } }).reminders.options, { paladinBlessing = "any", paladinRighteousFury = "talents",
+        paladinRighteousFuryInGroup = false, hunterCombatDelay = 10 }, "broken ones")
     for _, place in ipairs({ { 5 }, { nil, 5 }, { "left", 5 }, { 0 / 0, 5 } }) do
         local cleaned = ns.CleanSettings({ reminders = { x = place[1], y = place[2] } }).reminders
         H.eq(cleaned.x == nil and cleaned.y == nil, true, "half a place is none")

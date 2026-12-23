@@ -4,8 +4,8 @@ Countdown bars for timed spells in **WoW: Forever**, so you see when one runs ou
 
 ## Who it is for
 
-- **Paladins:** a bar for your active seal, and a reminder for a missing Blessing, Aura or seal. With the talent Unsealed Wrath also a text with the next step of your seal cycle
-- **Hunters** with the talent Summon Hawk: a bar for each of your hawks
+- **Paladins:** a bar for your active seal, and a reminder for a missing Blessing, Aura or seal and for Righteous Fury. With the talent Unsealed Wrath also a text with the next step of your seal cycle
+- **Hunters:** a reminder for a missing Aspect or Trueshot Aura, and for Aspect of the Cheetah or of the Pack in a fight. With the talent Summon Hawk also a bar for each of your hawks
 - **Other classes:** nothing yet, more spells are planned
 
 ## What you see
@@ -15,7 +15,10 @@ It works without any setting. The bars stand a little below the middle of your s
 - **Your seal:** its icon, its name and the time left. A new seal replaces it, and the same seal cast again starts over
 - **Your hawks:** up to 2 bars of 18 seconds each. A third cast replaces the bar of the oldest hawk
 - **Unsealed Wrath:** a line above the seal's bar tells you what to do next: `Cast Seal of Righteousness`, `Keep hitting 1/3`, `Hit to release 3`. Which two seals it uses depends on the speed of your weapon and on the seals you have learned. It shows in a fight, in dungeons, raids and battlegrounds, and after a fight while you have stacks left, but out of a fight not while you are mounted or in a city; you can change that in the settings, also to show it in a group or with an enemy as your target
-- **Reminders for Paladins:** a line under the bars when something is missing or about to run out: `You don't have an active Blessing`, `You don't have an active Aura`, `Refresh your Blessing of Might before it expires`, and in a fight `You don't have an active Seal`. They show in a fight, in dungeons, raids and battlegrounds; when, how they look and which ones you want is in the settings
+- **Reminders:** a line under the bars when something is missing, wrong or about to run out. They show in a fight, in dungeons, raids and battlegrounds; when, how they look and which ones you want is in the settings
+  - **Paladins:** `You don't have an active Blessing`, `You don't have an active Aura`, `Refresh your Blessing of Might before it expires`, and in a fight `You don't have an active Seal`. Pick a `Blessing I want` in the settings and only that one counts
+  - **Righteous Fury** goes by your talents: with most points in Protection you are told when it is missing or about to run out, with most in Holy or Retribution to `Turn off Righteous Fury`. `Expect Righteous Fury` sets it to `Always` or `Never` instead, and `Only in a group` keeps the line to turn it off for a party or raid
+  - **Hunters:** `You don't have an active Aspect`, `You don't have an active Trueshot Aura` if you have learned it, and `Switch to Aspect of the Hawk` when Cheetah or Pack is still on 3 seconds into a fight; you can set 1 to 10 seconds
 
 **To move them,** open Edit Mode (`Esc -> Edit Mode`) and drag the highlighted bars. The text and the reminders move with the bars unless you give them a place of their own.
 
@@ -39,7 +42,7 @@ It works without any setting. The bars stand a little below the middle of your s
 
 - The AddOn's texts are in English. The names of the seals come from your game, in its language
 - In a fight the game hides your buffs from AddOns. A seal that ends early there (dispelled or cancelled) keeps its bar until its time is over, you cast the next seal or the fight ends
-- For the same reason the reminders go in a fight by what was up before it, your own casts and your stance bar. A Blessing that another player casts on you in a fight is seen only after it
+- For the same reason the reminders go in a fight by what was up before it, your own casts and your stance bar. A Blessing that another player casts on you in a fight is seen only after it, and a buff that you click off there counts as up until the fight ends
 - The hawks' bars follow your casts, not the hawks. A hawk that dies early keeps its bar until its time is over
 
 ## Coming from Hawk Timer

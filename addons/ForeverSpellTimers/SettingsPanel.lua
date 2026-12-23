@@ -19,7 +19,7 @@ local string_format = string.format
 local PARENT_CATEGORY_NAME = "Jim's Forever AddOns"
 local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 local CHILD_CATEGORY_NAME = "Spell Timers"
-local CHILD_DESCRIPTION = "Countdown bars for your class's timed spells (Paladin seals, Summon Hawk)"
+local CHILD_DESCRIPTION = "Countdown bars for your class's timed spells (Paladin seals, Summon Hawk) and reminders"
 local NAME = "ForeverSpellTimersSettings"
 
 -- The page's geometry: the canvas is about 665 x 600 px (Blizzard_SettingsPanel.xml)
@@ -730,9 +730,9 @@ local REMINDERS = {
     path = "reminders.", names = "Reminders", Why = WhyRemindersOff,
     Get = function(db) return db.reminders end,
     Sample = function(db, kind)
-        local spellID = ns.REMINDER_SAMPLES[kind].spellID
-        return ns.DescribeReminder({ kind = kind, spellID = spellID }, ns.GetSpellName), db.reminders.showIcon
-            and { texture = ns.GetSpellIcon(spellID), size = ns.ReminderIconSize(db.reminders[kind].size) } or nil
+        local line = ns.GetSampleLine((select(2, UnitClass("player"))), kind)
+        return ns.DescribeReminder(line, ns.GetSpellName), db.reminders.showIcon
+            and { texture = ns.GetSpellIcon(line.spellID), size = ns.ReminderIconSize(db.reminders[kind].size) } or nil
     end,
     sizeTip = "The spell's icon is a little higher than the text.",
     conditions = {
@@ -750,7 +750,7 @@ local REMINDERS = {
 -- The settings that all reminders share
 local function BuildReminders(tab)
     local card = Card(tab, "Reminders")
-    PurposeLine(card, "A line under the bars for a buff that is missing or about to run out.", GetReminderProblem)
+    PurposeLine(card, "A line under the bars for a buff that is missing, wrong or about to run out.", GetReminderProblem)
     Check(card, {
         name = "RemindersEnabled", path = "reminders.enabled", why = WhyRemindersCardOff,
         tip = "Switches all reminders on or off, like /fst reminders. Which ones your class has is on its tab."
@@ -796,21 +796,34 @@ local function BuildReminders(tab)
     EndCard(card)
 end
 
--- Which reminders of a class show, for a class that has some
+-- The control of each kind of option
+local OPTION_ROWS = { boolean = Check, choice = DropdownRow, number = NumberRow }
+
+-- Which reminders of a class show, each with its options under it, for a class that has some
 local function BuildClassReminders(tab, class)
     local entries = ns.RemindersOfClass(class)
     if #entries == 0 then
         return
     end
     local card = Card(tab, "Reminders")
+    local function WhyNoReminders(db)
+        return WhyOff(db) or not db.reminders.enabled and "Needs \"Enable reminders\" on the General tab." or nil
+    end
     for _, entry in ipairs(entries) do
         Check(card, {
-            name = "Reminder" .. entry.key, path = "reminders.show." .. entry.key, tip = entry.note,
-            why = function(db)
-                return WhyOff(db) or not db.reminders.enabled
-                    and "Needs \"Enable reminders\" on the General tab." or nil
-            end
+            name = "Reminder" .. entry.key, path = "reminders.show." .. entry.key, tip = entry.note, why = WhyNoReminders
         })
+        for _, option in ipairs(entry.options or {}) do
+            OPTION_ROWS[option.kind](card, {
+                name = "ReminderOption" .. option.key, path = "reminders.options." .. option.key, tip = option.note,
+                indent = INDENT,
+                why = function(db)
+                    return WhyNoReminders(db)
+                        or not db.reminders.show[entry.key] and string_format("Needs \"%s\".", entry.name)
+                        or option.WhyUnused and option.WhyUnused(db.reminders.options) or nil
+                end
+            })
+        end
     end
     EndCard(card)
 end

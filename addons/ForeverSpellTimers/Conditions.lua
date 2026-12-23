@@ -6,6 +6,7 @@ local _, ns = ...
 --
 -- A state is a plain table:
 --   inCombat      in a fight
+--   combatStartedAt   GetTime() of its start, nil out of one; no condition goes by it, the reminders do
 --   sinceCombat   seconds since the last fight ended, nil before the first one after a login or loading screen
 --   instanceType  the second answer of IsInInstance(), nil when it is not known
 --   isDead        dead or a ghost

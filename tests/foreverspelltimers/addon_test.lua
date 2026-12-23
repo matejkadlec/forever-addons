@@ -3,12 +3,13 @@ local H = require("harness")
 -- ForeverSpellTimers loaded whole on stubs (FRV-644): what the bars show for a Hunter's casts and a Paladin's seal,
 -- out of combat and with buffs the client hides, buff lists it refuses, on / off, the settings page with a tab per
 -- class and the slash command, the Unsealed Wrath helper (FRV-833, FRV-834, FRV-846, FRV-847) with its conditions
--- (FRV-875 to FRV-877) and its seal meter (FRV-848), and the reminders under the bars (FRV-857). The client's answers are
--- faked here; whether the live client gives them like this is the in-game test's job.
+-- (FRV-875 to FRV-877) and its seal meter (FRV-848), and the reminders under the bars (FRV-857) with the spec from the
+-- talent trees (FRV-862) and the Hunter's (FRV-863). The client's answers are faked here; whether the live client gives
+-- them like this is the in-game test's job.
 
 local FILES = { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua", "SealCycle.lua", "SealLog.lua",
     "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "TextEffects.lua", "SettingsList.lua", "EditMode.lua",
-    "ForeverSpellTimers.lua", "ConditionState.lua", "SealHelper.lua", "ReminderBlock.lua", "SealMeter.lua",
+    "ForeverSpellTimers.lua", "ConditionState.lua", "Spec.lua", "SealHelper.lua", "ReminderBlock.lua", "SealMeter.lua",
     "FightReads.lua", "SettingsPanel.lua" }
 local HAWK, COMMAND, MIGHT, WISDOM = 1293241, 20375, 19740, 20166
 local NAMES = { [HAWK] = "Summon Hawk", [COMMAND] = "Seal of Command", [MIGHT] = "Blessing of Might",
@@ -149,6 +150,33 @@ local function Load(class, saved, prepare)
         -- env.isSilent: a client that does not call the buff hidden and yet shows none
         env.C_Secrets = { ShouldSpellAuraBeSecret = function() return env.fighting == true and not env.isSilent end }
         env.C_SpellBook = { IsSpellKnown = function(id) return env.known[id] == true end }
+        -- env.talents: the points per skill line of each talent group, env.talentGroup the one in use (1); each group has a
+        -- config of its own with one tree. env.talentReads counts the looks at them
+        env.talentReads = 0
+        env.C_SpecializationInfo = {
+            GetActiveSpecGroup = function() return env.talentGroup or 1 end,
+            GetCombatConfigIDForSpecGroup = function(group) return env.talents and env.talents[group] and 1000 + group or nil end
+        }
+        env.C_Traits = {
+            GetConfigInfo = function(configID)
+                env.talentReads = env.talentReads + 1
+                return configID and { treeIDs = { 7 } } or nil
+            end,
+            GetGroupDisplayInfoByTreeID = function()
+                local list = {}
+                for index, skillLine in ipairs(class == "HUNTER" and { 50, 163, 51 } or { 594, 267, 184 }) do
+                    list[index] = { groupID = 20 + index, skillLineID = skillLine, displayName = "Baum " .. index }
+                end
+                return list
+            end,
+            GetGroupCurrencyInfo = function(configID, groupIDs)
+                local list = {}
+                for index, groupID in ipairs(groupIDs) do
+                    list[index] = { traitNodeGroupID = groupID, currencyInfos = { { spent = env.talents[configID - 1000][index] } } }
+                end
+                return list
+            end
+        }
         env.GetInventoryItemID = function(_, slot) return slot == 16 and env.weapon and 1 or nil end
         env.C_TooltipInfo = { GetInventoryItem = function()
             return { lines = { { leftText = "Hammer" }, { leftText = "Two-Hand", rightText = "Mace" },
@@ -200,7 +228,7 @@ local function Cast(env, spellID)
     env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", spellID)
 end
 
-H.test("a Hunter: a bar per hawk, gone with death; buffs are not read", function()
+H.test("a Hunter: a bar per hawk, gone with death; the client can refuse his buffs", function()
     local _, env = Load("HUNTER")
     env.refuse = true
     Cast(env, HAWK)
@@ -2074,12 +2102,12 @@ NAMES[GREATER_MIGHT], NAMES[DEVOTION], NAMES[RETRIBUTION] = "Greater Blessing of
 NAMES[19742], NAMES[20217] = "Blessing of Wisdom", "Blessing of Kings"
 local NO_BLESSING, NO_AURA, NO_SEAL = "You don't have an active Blessing", "You don't have an active Aura",
     "You don't have an active Seal"
-local SAMPLES = { NO_BLESSING, "Your Blessing is not the one you want", "Refresh your Blessing of Wisdom before it expires" }
+local SAMPLES = { NO_BLESSING, "Turn off Righteous Fury", "Refresh your Blessing of Wisdom before it expires" }
 
--- A Paladin without the talent who knows a Blessing, an Aura and a seal; env.children: the frames of the reminders' block,
--- env.clocks: every frame without a parent
-local function LoadReminders(saved, prepare)
-    return Load("PALADIN", saved, function(env)
+-- A Paladin without the talent who knows a Blessing, an Aura and a seal, or another class; env.children: the frames of the
+-- reminders' block, env.clocks: every frame without a parent
+local function LoadReminders(saved, prepare, class)
+    return Load(class or "PALADIN", saved, function(env)
         env.known = { [MIGHT] = true, [DEVOTION] = true, [COMMAND] = true }
         env.children, env.clocks, env.hidesList = {}, {}, true
         local create = env.CreateFrame
@@ -2451,10 +2479,10 @@ H.test("/fst test shows a sample line of each kind for a while; /fst debug remin
     ns.SetOption("reminders.enabled", false)
     H.eq(Debug():find("No reminder is on.", 1, true) ~= nil, true, "off")
 
-    _, env = Load("HUNTER")
+    _, env = Load("MAGE")
     env.printed = {}
     env.SlashCmdList.FST("debug reminders")
-    H.eq(env.printed[1]:find("There are no reminders for a Hunter yet, only for: Paladin.", 1, true) ~= nil, true, "a Hunter")
+    H.eq(env.printed[1]:find("There are no reminders for a Mage yet, only for: Paladin, Hunter.", 1, true) ~= nil, true, "a Mage")
 end)
 
 H.test("the Reminders cards: what greys a row and why, the class's list, Reset to default (FRV-857)", function()
@@ -2488,10 +2516,274 @@ H.test("the Reminders cards: what greys a row and why, the class's list, Reset t
     H.same(ns.GetDB().reminders, wanted, "Reset to default: the card's settings, not the class's list")
     H.eq(ns.GetDB().wrathHelper.conditions.inCombat, false, "nor the helper's")
 
-    ns, env = Load("HUNTER")
-    H.eq(Tip(env, "RemindersEnabled")[4], "There are no reminders for a Hunter yet, only for: Paladin.", "a Hunter")
+    ns, env = Load("MAGE")
+    H.eq(Tip(env, "RemindersEnabled")[4], "There are no reminders for a Mage yet, only for: Paladin, Hunter.", "a Mage")
     H.eq(Control(env, "ReminderpaladinSeal").isOn, true, "a Paladin's list can be set up on every character")
     H.eq(ns.GetDB().reminders.enabled, true, "nothing changed for the others")
+end)
+
+--------------------------------------------------------------------------------
+-- Righteous Fury by the talents, the Blessing the player wants (FRV-862)
+--------------------------------------------------------------------------------
+
+local FURY_BUFF, KINGS = 25780, 20217
+NAMES[FURY_BUFF] = "Righteous Fury"
+local NO_FURY, FURY_ENDS, FURY_OFF = "You don't have an active Righteous Fury",
+    "Refresh your Righteous Fury before it expires", "Turn off Righteous Fury"
+
+-- A Paladin with these points in Holy, Protection and Retribution and only the reminder for Righteous Fury on
+local function LoadFury(talents)
+    local ns, env = LoadReminders(nil, function(env) env.known[FURY_BUFF], env.talents = true, { talents } end)
+    for _, key in ipairs({ "paladinBlessing", "paladinAura", "paladinSeal" }) do ns.SetOption("reminders.show." .. key, false) end
+    env.FlushTimers()
+    return ns, env
+end
+
+-- The buffs the player has now, told by the client
+local function SetBuffs(env, ...)
+    env.buffs = { ... }
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    env.FlushTimers()
+end
+
+-- What /fst debug reminders prints, without its colors
+local function DebugReminders(env)
+    env.printed = {}
+    env.SlashCmdList.FST("debug reminders")
+    return (table.concat(env.printed, "\n"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+H.test("Righteous Fury: by the talents; a respec and the other talent group count without a /reload (FRV-862)", function()
+    local _, env = LoadFury({ 5, 31, 15 })
+    H.same(Lines(env), {}, "out of a fight")
+    Fight(env, true)
+    H.same(Lines(env), { NO_FURY }, "Protection without it")
+    H.eq(select(2, LinesNow(env))[1].styled.icon.texture, "icon" .. FURY_BUFF, "its icon")
+    Cast(env, FURY_BUFF)
+    H.same(LinesNow(env), {}, "cast in the fight")
+    env.clock = env.clock + 1740
+    Tick(env)
+    H.same(LinesNow(env), { FURY_ENDS }, "60 s left")
+    Fight(env, false)
+    SetBuffs(env, { 1, FURY_BUFF, env.clock + 900, 1800 })
+
+    env.talents[1] = { 5, 15, 31 }
+    env.FireEvent("TRAIT_CONFIG_UPDATED", 1001)
+    env.FlushTimers()
+    Fight(env, true)
+    local texts, frames = Lines(env)
+    H.same(texts, { FURY_OFF }, "a respec to Retribution")
+    H.same(frames[1].styled.line.color, { 1, 0.5, 0 }, "orange")
+    Fight(env, false)
+    env.talents[2], env.talentGroup = { 0, 31, 20 }, 2
+    env.FireEvent("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+    env.FlushTimers()
+    Fight(env, true)
+    H.same(Lines(env), {}, "the other talent group is Protection")
+
+    local reads = env.talentReads
+    env.talents[2] = { 31, 0, 20 }
+    env.FireEvent("PLAYER_TALENT_UPDATE")
+    H.same(Lines(env), {}, "in a fight the last read stays")
+    H.eq(env.talentReads, reads, "nothing is read there")
+    Fight(env, false)
+    env.FlushTimers()
+    Fight(env, true)
+    H.same(Lines(env), { FURY_OFF }, "read when the fight was over: Holy")
+    Fight(env, false)
+
+    local Wait = RealTimers(env)
+    env.FireEvent("PLAYER_TALENT_UPDATE")
+    Wait(0)
+    env.talents[2] = { 0, 31, 20 }
+    Fight(env, true)
+    H.same(LinesNow(env), { FURY_OFF }, "the event came before the client answers with the new talents")
+    Fight(env, false)
+    Wait(3)
+    Fight(env, true)
+    H.same(LinesNow(env), {}, "it is asked again a moment later")
+end)
+
+H.test("Righteous Fury: a tie, no points and a failed read are no spec, Always and Never need none (FRV-862)", function()
+    local function Fails() error("no such config") end
+    for what, case in pairs({
+        ["a tie"] = { talents = { 25, 25, 1 }, says = "Holy 25, Protection 25, Retribution 1, spec: none" },
+        ["no points"] = { talents = { 0, 0, 0 }, says = "Holy 0, Protection 0, Retribution 0, spec: none" },
+        ["hidden points"] = { talents = { 5, SECRET, 15 }, says = "Holy 5, Protection ?, Retribution 15, spec: none" },
+        ["no config"] = { says = "not read, so no spec" },
+        ["a call that fails"] = { talents = { 5, 31, 15 }, Currency = Fails, says = "not read, so no spec" }
+    }) do
+        local ns, env = LoadFury({ 5, 31, 15 })
+        H.eq(DebugReminders(env):find("Talent trees: Holy 5, Protection 31, Retribution 15, spec: Protection", 1, true) ~= nil,
+            true, "a read that works")
+        env.talents[1] = case.talents
+        env.C_Traits.GetGroupCurrencyInfo = case.Currency or env.C_Traits.GetGroupCurrencyInfo
+        env.FireEvent("PLAYER_TALENT_UPDATE")
+        env.FlushTimers()
+        H.eq(DebugReminders(env):find("Talent trees: " .. case.says, 1, true) ~= nil, true, what .. ": /fst debug reminders")
+        Fight(env, true)
+        H.same(Lines(env), {}, what .. ": nothing without it")
+        ns.SetOption("reminders.options.paladinRighteousFury", "always")
+        H.same(Lines(env), { NO_FURY }, what .. ": Always")
+        ns.SetOption("reminders.options.paladinRighteousFury", "talents")
+        Cast(env, FURY_BUFF)
+        H.same(Lines(env), {}, what .. ": nor with it")
+        ns.SetOption("reminders.options.paladinRighteousFury", "never")
+        H.same(Lines(env), { FURY_OFF }, what .. ": Never")
+    end
+end)
+
+H.test("Righteous Fury: Only in a group, a Paladin who has not learned it (FRV-862)", function()
+    local ns, env = LoadFury({ 31, 5, 15 })
+    SetBuffs(env, { 1, FURY_BUFF, env.clock + 1800, 1800 })
+    ns.SetOption("reminders.options.paladinRighteousFuryInGroup", true)
+    Fight(env, true)
+    H.same(Lines(env), {}, "alone")
+    Group(env, 1, true)
+    H.same(Lines(env), { FURY_OFF }, "in a group, at once")
+    Group(env, 1, false)
+    Group(env, 2, true)
+    H.same(Lines(env), {}, "a battleground's team is none")
+    ns.SetOption("reminders.options.paladinRighteousFuryInGroup", false)
+    H.same(Lines(env), { FURY_OFF }, "off: also alone")
+    env.known[FURY_BUFF] = nil
+    env.FireEvent("SPELLS_CHANGED")
+    H.same(Lines(env), {}, "under level 10")
+end)
+
+H.test("Blessing I want: the line names the one that is missing, also beside another one (FRV-862)", function()
+    local ns, env = LoadReminders()
+    ns.SetOption("reminders.show.paladinAura", false)
+    SetBuffs(env, { 1, MIGHT, env.clock + 3000, 3600, false })
+    Fight(env, true)
+    H.same(Lines(env), {}, "Any")
+    ns.SetOption("reminders.options.paladinBlessing", "might")
+    H.same(Lines(env), {}, "the one that is up")
+    Fight(env, false)
+    ns.SetOption("reminders.options.paladinBlessing", "kings")
+    env.FlushTimers()
+    Fight(env, true)
+    local texts, frames = Lines(env)
+    H.same(texts, { "You don't have an active Blessing of Kings" }, "Kings")
+    H.eq(frames[1].styled.icon.texture, "icon" .. KINGS, "with its icon")
+    CastAt(env, KINGS, "Tester")
+    H.same(LinesNow(env), {}, "cast")
+    env.clock = env.clock + 3550
+    Tick(env)
+    H.same(LinesNow(env), { "Refresh your Blessing of Kings before it expires" }, "its end")
+end)
+
+H.test("the options on the class's tab: what greys them and why, Reset to default leaves them (FRV-862, FRV-863)", function()
+    local ns, env = LoadReminders()
+    local BLESSING, FURY_ROW, GROUP_ROW, DELAY = "ReminderOptionpaladinBlessing", "ReminderOptionpaladinRighteousFury",
+        "ReminderOptionpaladinRighteousFuryInGroup", "ReminderOptionhunterCombatDelayInput"
+    H.same({ Control(env, BLESSING).choice, Control(env, FURY_ROW).choice, Control(env, GROUP_ROW).checked,
+        Control(env, DELAY).shownText }, { "Any", "By talents", false, "3" }, "the defaults")
+    H.eq(Tip(env, BLESSING)[1], "Blessing I want", "its name")
+    H.eq(Tip(env, FURY_ROW)[3], "Default: By talents", "its default")
+    H.same({ Tip(env, DELAY)[1], Tip(env, DELAY)[3] }, { "Warn after seconds in combat", "Default: 3 s" }, "the Hunter's delay")
+    ns.SetOption("reminders.options.paladinRighteousFury", "always")
+    H.eq(Tip(env, GROUP_ROW)[4], "Not used with \"Expect Righteous Fury\" on Always.", "nothing to turn off")
+    H.eq(Control(env, GROUP_ROW).isOn, false, "grey")
+    Click(env, "ReminderpaladinBlessing", false)
+    H.eq(Tip(env, BLESSING)[4], "Needs \"Blessing\".", "its reminder is off")
+    Click(env, "ReminderhunterTravelAspect", false)
+    H.eq(Tip(env, DELAY)[4], "Needs \"Cheetah or Pack in a fight\".", "the Hunter's too")
+    Click(env, "RemindersEnabled", false)
+    H.eq(Tip(env, FURY_ROW)[4], "Needs \"Enable reminders\" on the General tab.", "all off")
+    Control(env, "ResetReminders").scripts.OnClick()
+    env.popup.callback()
+    H.eq(ns.GetDB().reminders.options.paladinRighteousFury, "always", "the General tab's reset is for its own card")
+end)
+
+--------------------------------------------------------------------------------
+-- The Hunter's reminders (FRV-863)
+--------------------------------------------------------------------------------
+
+local ASPECT_HAWK, CHEETAH, PACK, TRUESHOT = 13165, 5118, 13159, 19506
+NAMES[ASPECT_HAWK], NAMES[CHEETAH], NAMES[PACK], NAMES[TRUESHOT] = "Aspect of the Hawk", "Aspect of the Cheetah",
+    "Aspect of the Pack", "Trueshot Aura"
+local NO_ASPECT, TO_HAWK, NO_TRUESHOT = "You don't have an active Aspect", "Switch to Aspect of the Hawk",
+    "You don't have an active Trueshot Aura"
+
+local function LoadHunter(prepare)
+    return LoadReminders(nil, function(env)
+        env.known = { [ASPECT_HAWK] = true, [CHEETAH] = true, [PACK] = true, [TRUESHOT] = true }
+        if prepare then prepare(env) end
+    end, "HUNTER")
+end
+
+H.test("a Hunter's reminders: no Aspect, no Trueshot Aura, cast in a fight, death (FRV-863)", function()
+    local ns, env = LoadHunter()
+    H.same(Lines(env), {}, "out of a fight")
+    Fight(env, true)
+    H.same(Lines(env), { NO_ASPECT, NO_TRUESHOT }, "neither")
+    Cast(env, ASPECT_HAWK)
+    H.same(LinesNow(env), { NO_TRUESHOT }, "an Aspect: at once")
+    Cast(env, TRUESHOT)
+    H.same(Lines(env), {}, "both")
+    env.clock = env.clock + 1740
+    Tick(env)
+    H.same(LinesNow(env), { "Refresh your Trueshot Aura before it expires" }, "60 s left")
+    env.FireEvent("PLAYER_DEAD")
+    H.same(Lines(env), { NO_ASPECT, NO_TRUESHOT }, "death takes both")
+    Fight(env, false)
+    SetBuffs(env, { 1, PACK, 0, 0, false }, { 2, TRUESHOT, env.clock + 900, 1800, false })
+    Fight(env, true)
+    env.clock = env.clock + 10
+    H.same(Lines(env), { NO_ASPECT }, "another Hunter's Pack is not his Aspect, another one's Trueshot Aura counts")
+    Fight(env, false)
+
+    _, env = LoadHunter(function(env) env.known[TRUESHOT] = nil end)
+    Fight(env, true)
+    H.same(Lines(env), { NO_ASPECT }, "a Hunter without Trueshot Aura")
+    _, env = LoadHunter(function(env) env.fighting = true end)
+    env.clock = env.clock + 10
+    H.same(Lines(env), {}, "after a /reload in a fight nothing is known")
+    Cast(env, CHEETAH)
+    H.same(LinesNow(env), { TO_HAWK }, "but what he casts there is, and the fight goes on for more than 3 s")
+
+    ns, env = LoadHunter()
+    env.SlashCmdList.FST("test")
+    H.same(LinesNow(env), { NO_ASPECT, TO_HAWK, "Refresh your Trueshot Aura before it expires" }, "his own samples")
+    H.eq(ns.GetReminderProblem(), nil, "he has reminders")
+end)
+
+H.test("Cheetah or Pack: 3 s into a fight by the time alone, until he switches or the fight ends (FRV-863)", function()
+    local ns, env = LoadHunter()
+    ns.SetOption("reminders.show.hunterTrueshotAura", false)
+    -- a dungeon shows reminders also out of a fight
+    env.instance = "party"
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    SetBuffs(env, { 1, CHEETAH, 0, 0 })
+    env.clock = env.clock + 100
+    H.same(Lines(env), {}, "out of a fight")
+    Fight(env, true)
+    H.same(Lines(env), {}, "the fight begins")
+    env.clock = env.clock + 2.9
+    Tick(env)
+    H.same(LinesNow(env), {}, "2.9 s")
+    env.clock = env.clock + 0.1
+    Tick(env)
+    local texts, frames = LinesNow(env)
+    H.same(texts, { TO_HAWK }, "3 s, without any event")
+    H.same(frames[1].styled.line.color, { 1, 0.5, 0 }, "orange")
+    H.eq(frames[1].styled.icon.texture, "icon" .. ASPECT_HAWK, "the icon of the one to switch to")
+    ns.SetOption("reminders.options.hunterCombatDelay", 5)
+    H.same(LinesNow(env), {}, "a longer delay counts at once")
+    env.clock = env.clock + 2
+    Tick(env)
+    H.same(LinesNow(env), { TO_HAWK }, "5 s")
+    Cast(env, ASPECT_HAWK)
+    H.same(Lines(env), {}, "he switched")
+    Cast(env, PACK)
+    H.same(Lines(env), { TO_HAWK }, "his own Pack")
+    Fight(env, false)
+    H.same(LinesNow(env), {}, "the fight is over")
+    Click(env, "ReminderhunterTravelAspect", false)
+    Fight(env, true)
+    env.clock = env.clock + 6
+    H.same(Lines(env), {}, "switched off")
 end)
 
 H.test("the reminders make no garbage while nothing changes (FRV-857, FRV-945)", function()
