@@ -421,6 +421,46 @@ local function NumberBox(parent, digits)
 end
 FM.NumberBox = NumberBox
 
+-- An input on one of our pages in the Auction House window (FRV-963: Units took no key while the game's stack split window
+-- was open). That window (StackSplitFrame, strata HIGH) reads digits, Backspace and Delete and passes no key on, and the
+-- client can hand a key to the higher strata before the box with the cursor
+--   * the box you type in stands above it until the cursor leaves, as Blizzard lifts its chat box (ChatFrameUtil.ActivateChat).
+--     Nothing of the split window is touched: hiding it from here would write to its bag button and run key bindings
+--   * a stack split after that takes the cursor out of the box: the keys are the split window's then, and the box shows it
+--   * a locked box takes no cursor
+local TYPING_STRATA = "DIALOG"
+local UNDER_TYPING = { BACKGROUND = true, LOW = true, MEDIUM = true, HIGH = true }
+local typing -- the input with the cursor
+local splitHooked = false
+
+local function HookSplit()
+    local split = StackSplitFrame
+    if splitHooked or not (split and split.OpenStackSplitFrame and hooksecurefunc) then return end
+    splitHooked = true
+    hooksecurefunc(split, "OpenStackSplitFrame", function(self)
+        local shown = self:IsShown()
+        if typing and not FM.IsSecret(shown) and shown then typing:ClearFocus() end
+    end)
+end
+
+function FM.AHInput(box)
+    local usual -- its strata without the cursor, while it has it
+    box:HookScript("OnEditFocusGained", function(self)
+        if not self:IsEnabled() then return self:ClearFocus() end
+        HookSplit()
+        typing = self
+        local strata = self:GetFrameStrata()
+        if FM.IsSecret(strata) or not UNDER_TYPING[strata] then return end
+        usual = strata
+        self:SetFrameStrata(TYPING_STRATA)
+    end)
+    box:HookScript("OnEditFocusLost", function(self)
+        if typing == self then typing = nil end
+        if usual then self:SetFrameStrata(usual) end
+        usual = nil
+    end)
+end
+
 -- The two boxes of a from / to row (Farm's Mob level, FRV-298): a value set shows white, 0 shows what it follows grey
 -- (opt.auto: your level's range); a box you type in keeps its text
 local function ShowPair(row)

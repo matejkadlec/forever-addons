@@ -75,7 +75,7 @@ function T.CreatePage(ah, id, line)
     ground:SetFrameLevel(f:GetFrameLevel())
     ground:SetPoint("TOPLEFT", f, "TOPLEFT", 6, geo.top + 1)
     ground:SetPoint("BOTTOMRIGHT", f, "TOPLEFT", PAGE_W - 6, geo.barY - 46)
-    T.CreateSearch(v, PORTRAIT, SEARCH_Y)
+    FM.AHInput(T.CreateSearch(v, PORTRAIT, SEARCH_Y))
     f:SetScript("OnShow", function()
         FM.EnsureTrade() -- the prices and lists of the trade pass, also when the marketplace was not opened yet
         FM.RefreshTable(v)

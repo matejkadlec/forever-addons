@@ -1389,7 +1389,8 @@ function FM.BuyBidClick()
 end
 
 -- The bar's second line: the purchase on its way, what the last one did, what the next click buys or why there is none
-local function StatusText(offer, why, at, bidWhy)
+-- waits: Units is locked for the auctions you selected (PickedWait)
+local function StatusText(offer, why, at, bidWhy, waits)
     local pending = FM.PurchasePending()
     if pending and pending.owner == "buy" then
         if pending.stage == "click" then
@@ -1404,7 +1405,7 @@ local function StatusText(offer, why, at, bidWhy)
         if not parts[1] then parts[1] = GREY .. bidWhy .. "|r" end -- why Bid is off, for the auction you clicked
     elseif why then
         -- what the last purchase did says more than that the next price is being checked
-        if not (parts[1] and FM.ahOpen) or FM.PurchaseBlocked() then parts[#parts + 1] = GREY .. why .. "|r" end
+        if not (parts[1] and FM.ahOpen) or FM.PurchaseBlocked() or waits then parts[#parts + 1] = GREY .. why .. "|r" end
     elseif FailedText(offer.key, offer.bonus) then
         parts[#parts + 1] = ORANGE .. "The AH did not answer: these prices are " .. FM.FormatAge(FM.Now() - at) .. " old.|r"
     elseif offer.kind == "i" then
@@ -1629,6 +1630,7 @@ local function CreateSearchLine(f, c, y)
             ShowFilter(f)
         end)
         box:HookScript("OnEnterPressed", function() Submit(f, true) end) -- guide: buy.search
+        FM.AHInput(box)
         Tip(box, "Level", "The level range Search asks for. Empty: no limit.", "shift")
         c[id] = box
     end
@@ -1901,6 +1903,7 @@ local function CreateBar(f, geo)
     local units = FM.NumberBox(bar, 6)
     units:SetSize(60, 20)
     units:SetJustifyH("RIGHT")
+    units:SetTextInsets(0, 4, 0, 0)
     units:SetPoint("LEFT", unitsLabel, "RIGHT", 8, 0)
     units:HookScript("OnTextChanged", function(self, userInput)
         if not (userInput and U.form) then return end
@@ -1997,11 +2000,14 @@ local function CreateBar(f, geo)
     bar.line:SetPoint("RIGHT", bar, "TOPRIGHT", -184, -33)
     for _, fs in ipairs({ bar.total, bar.line }) do FM.FitTip(fs) end
 
+    FM.AHInput(units)
     Tip(units, "Units", "How many units to buy: the row's Need by default (1 without one). On a list of yours the number you type is kept with it. The listings they take up to Up to are marked on the right.", "shift")
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(upTo) or {}) do
+        FM.AHInput(box)
         Tip(box, "Up to", "The most to pay per unit: the row's Up to by default, else the cheapest price as it was checked; empty, any price. On a list of yours the price you type is kept with it.", "shift")
     end
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(bidBox) or {}) do
+        FM.AHInput(box)
         Tip(box, "Bid", "Your bid on the auction you selected on the right: at least its lowest bid, less than its buyout.", "shift")
     end
     FM.TableTipHook(bid, function(self)
@@ -2078,8 +2084,12 @@ UpdateBar = function()
         bar.units:SetText("")
     end
     -- locked while a purchase is on its way: "Confirm" buys what was asked for, not what is typed meanwhile
+    -- (a locked box has no cursor and is grey: it looks locked, FRV-963)
     local open = form ~= nil and not pending
-    bar.units:SetEnabled(open and not PickedWait(buys))
+    local waits = open and PickedWait(buys)
+    if not open then LeaveBoxes() elseif waits then bar.units:ClearFocus() end
+    bar.units:SetEnabled(open and not waits)
+    bar.units:SetAlpha(open and not waits and 1 or 0.45)
     if FM.MoneyInput then FM.MoneyInput.Enabled(bar.upTo, open) end
     bar.bid:SetShown(bidForm ~= nil)
     bar.bidBox:SetShown(bidForm ~= nil)
@@ -2108,7 +2118,7 @@ UpdateBar = function()
             or offer and ("Buy " .. Count(offer.kind == "i" and 1 or offer.units)) or "Buy")
         bar.buy:SetEnabled(confirm and FM.PurchaseReady() or offer ~= nil and not ClicksPaused())
     end
-    bar.line:SetText(StatusText(offer, why, at, bidWhy))
+    bar.line:SetText(StatusText(offer, why, at, bidWhy, waits))
     local checkAll = f.buyControls and f.buyControls.checkAll
     if checkAll then
         checkAll:SetText(U.all and "Stop" or "Check all")

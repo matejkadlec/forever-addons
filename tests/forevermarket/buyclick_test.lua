@@ -18,6 +18,8 @@
 --     selected; an item sold per auction: one auction per click, the cheapest or the one clicked, a refused one grey
 --   * a blocked call: the button opens the item on Blizzard's own Buy page instead
 --   * no file of the AddOn names Auctionator's search; only that search changes the page of Blizzard's AH window
+--   * the boxes take what you type also with the game's stack split window open, and while prices come in; a stack split
+--     after that takes the cursor out of the box; a locked box has no cursor, and the line says why (FRV-963)
 -- The rules of the purchase itself: purchase_test.lua. What the live client does with the calls is the in-game test's job.
 
 local H = require("harness")
@@ -1669,4 +1671,124 @@ H.test("named lists: rename, export, import and delete from the List menu; delet
     w.Draw()
     H.same({ #FM.BuyLists(), FM.GetSettings().buyList }, { 1, "plan" }, "gone, the tab on Plan")
     H.eq(FM.BuyEmptyText ~= nil and Errors(w)[1], nil, "no error")
+end)
+
+---------------------------------------------------------------- the boxes and the keyboard (FRV-963)
+
+local function Press(w, ...)
+    for _, key in ipairs({ ... }) do UI.Key(w.env, key) end
+    w.Settle()
+end
+
+-- A stackable item selected on Favorites, its first price level (343 units) clicked
+local function LevelClicked()
+    local w = World()
+    local FM = w.FM
+    FM.GetSettings().favorites = { ["900"] = true }
+    FM.BuyShowList("favs")
+    w.Settle()
+    w.Select("900")
+    w.Live("900", { { 818, 343 }, { 900, 400 } })
+    FM.BuyLineClick(FM.buyState.lines[1])
+    w.Settle(0.6)
+    H.same({ w.bar.units:GetText(), w.bar.units:HasFocus(), w.Button() }, { "343", false, "Buy 343", true }, "all units down to the level")
+    return w
+end
+
+H.test("Units: 343 of a price level is cleared and overwritten, with the stack split window open and while prices come in (FRV-963)", function()
+    for _, open in ipairs({ false, true }) do
+        local w = LevelClicked()
+        local FM, units = w.FM, w.bar.units
+        local split = UI.StackSplit(w.env)
+        if open then split:OpenStackSplitFrame(20) end
+        local what = open and "split window open: " or "split window closed: "
+        units:SetFocus()
+        Press(w, "BACKSPACE")
+        H.same({ units:GetText(), units:HasFocus(), w.Button() }, { "", true, "Buy", false }, what .. "cleared")
+        Press(w, "2")
+        w.Live("900", { { 810, 5 }, { 818, 343 }, { 900, 400 } })
+        H.same({ units:GetText(), units:HasFocus() }, { "2", true }, what .. "new prices leave what you type")
+        Press(w, "0")
+        H.same({ units:GetText(), w.Button() }, { "20", "Buy 20", true }, what .. "the button follows")
+        H.same({ FM.buyState.lines[1].mark, FM.buyState.lines[2].mark }, { 5, 15 }, what .. "the green lines too")
+        H.eq(w.bar.total:GetText():find(FM.FormatMoney(5 * 810 + 15 * 818), 1, true) ~= nil, true, what .. "and the total")
+        H.same(split.keys, {}, what .. "it got no key")
+        units:ClearFocus()
+        H.eq(units:GetFrameStrata(), "MEDIUM", what .. "the box is back in its window's layer")
+        H.same(Errors(w), {}, what .. "no error in the chat")
+    end
+end)
+
+H.test("a stack split while you type takes the cursor out of the box: its number stays, the keys are the split window's (FRV-963)", function()
+    local w = LevelClicked()
+    local units = w.bar.units
+    local split = UI.StackSplit(w.env)
+    units:SetFocus()
+    Press(w, "2", "0")
+    split:OpenStackSplitFrame(20)
+    H.eq(units:HasFocus(), false, "no cursor in Units")
+    Press(w, "5")
+    H.same({ units:GetText(), split.keys }, { "20", { "5" } }, "the split window takes what you type now")
+    -- another stack while it is open, the cursor back in Units before that
+    units:SetFocus()
+    Press(w, "3")
+    H.eq(units:GetText(), "3", "a click in Units: the keys are its again")
+    split:OpenStackSplitFrame(10)
+    H.eq(units:HasFocus(), false, "the next stack, the split window still open")
+    -- a call that opens nothing leaves the box alone
+    split:Hide()
+    units:SetFocus()
+    split:OpenStackSplitFrame(0)
+    H.eq(units:HasFocus(), true, "no split window, no change")
+end)
+
+H.test("every box of Buying stands above the split window while you type in it, and under it after that (FRV-963)", function()
+    local w = LevelClicked()
+    local bar, c = w.bar, w.page.frame.buyControls
+    local boxes = { units = bar.units, min = c.min, max = c.max, search = w.page.frame.search }
+    for _, coin in ipairs({ "gold", "silver", "copper" }) do
+        boxes["upTo " .. coin], boxes["bid " .. coin] = bar.upTo[coin], bar.bidBox[coin]
+    end
+    for name, box in pairs(boxes) do
+        box:SetEnabled(true)
+        box:SetFocus()
+        H.same({ name, box:GetFrameStrata() }, { name, "DIALOG" }, "typed into")
+        box:ClearFocus()
+        H.same({ name, box:GetFrameStrata() }, { name, "MEDIUM" }, "left")
+    end
+end)
+
+H.test("locked boxes look locked: no cursor while a purchase or a selection waits, and the line says why (FRV-963)", function()
+    local w = LevelClicked()
+    local bar = w.bar
+    bar.units:SetFocus()
+    w.Press()
+    H.same({ bar.units.enabled, bar.units:HasFocus(), bar.units.alpha }, { false, false, 0.45 }, "a purchase on its way")
+    H.eq(w.Line():find("Buying", 1, true) ~= nil, true, "the line says so: " .. w.Line())
+    bar.units:SetFocus() -- a click on it
+    H.eq(bar.units:HasFocus(), false, "a locked box takes no cursor")
+    w.env.FireEvent("COMMODITY_PURCHASE_FAILED")
+    w.Settle(1)
+    H.same({ bar.units.enabled, bar.units.alpha }, { true, 1 }, "open again")
+    w = LevelClicked()
+    bar = w.bar
+    bar.upTo.copper:SetFocus()
+    w.Press()
+    H.same({ bar.upTo.copper.enabled, bar.upTo.copper:HasFocus() }, { false, false }, "Up to")
+    -- auctions you selected that the shown listings do not tell of, right after a message of the last purchase
+    w = World()
+    w.FM.GetSettings().favorites = { ["2488"] = true }
+    w.FM.BuyShowList("favs")
+    w.Settle()
+    w.Select("2488")
+    w.LiveAuctions("2488", { 11, 500, 1 }, { 12, 520, 1 })
+    w.FM.BuyLineClick(w.FM.buyState.lines[2])
+    w.Settle(5)
+    w.bar.units:SetFocus()
+    w.FM.R().last = { t = w.env.clock, fp = {}, source = "fm" }
+    w.FM.buyState.said = { t = w.env.GetTime(), text = "Bought it." }
+    w.Draw()
+    H.same({ w.bar.units.enabled, w.bar.units:HasFocus() }, { false, false }, "the selection waits")
+    H.same({ w.Line():find("Bought it.", 1, true) ~= nil, w.Line():find("Loading the item's data", 1, true) ~= nil }, { true, true },
+        "the message and why: " .. w.Line())
 end)
