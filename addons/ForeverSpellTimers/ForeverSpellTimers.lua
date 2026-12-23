@@ -10,7 +10,6 @@ local type = type
 local ipairs = ipairs
 local pairs = pairs
 local pcall = pcall
-local tonumber = tonumber
 local tostring = tostring
 local math_floor = math.floor
 local math_max = math.max
@@ -33,7 +32,7 @@ local COLOR = {
 }
 
 local ADDON_PREFIX = "FST"
-local ADDON_FULL_NAME = "ForeverSpellTimers"
+local ADDON_FULL_NAME = "Forever Spell Timers"
 local SLASH_COMMAND = "/fst"
 
 -- Bar look
@@ -49,8 +48,6 @@ local MIN_TEXT_HEIGHT = 10
 local AURA_FILTER = "HELPFUL|PLAYER"
 
 local DEFAULTS = ns.DEFAULTS
-local LIMITS = ns.LIMITS
-local NormalizeNumber = ns.NormalizeNumber
 
 -- Shared with SettingsPanel.lua
 ns.ADDON_PREFIX = ADDON_PREFIX
@@ -93,25 +90,18 @@ ns.GetVersion = GetVersion
 -- Saved settings
 --------------------------------------------------------------------------------
 
-local settingsReady = false
-
--- Return the checked saved settings
+-- The settings in use: the playing character's own set, else All characters (SettingsList.lua)
 local function GetDB()
-    if not settingsReady or type(ForeverSpellTimersSettings) ~= "table" then
-        ForeverSpellTimersSettings = ns.CleanSettings(ForeverSpellTimersSettings, ns.SPELLS)
-    end
-    return ForeverSpellTimersSettings
+    return ns.settings:Used()
 end
 ns.GetDB = GetDB
 
--- Clamp a color channel to 0..1, nil if it is not a number
-local function ClampChannel(value)
-    value = tonumber(value)
-    if not value or value ~= value then
-        return nil
-    end
-    return value < 0 and 0 or value > 1 and 1 or value
+-- The saved table itself: "All characters", and what is one for the account, the places of the bars and of the Unsealed
+-- Wrath text (x, y, wrathHelper.x, wrathHelper.y) and the timing log
+local function GetAccountDB()
+    return ns.settings.saved
 end
+ns.GetAccountDB = GetAccountDB
 
 --------------------------------------------------------------------------------
 -- Spell names and icons
@@ -254,7 +244,8 @@ local function ApplyLayout()
     ns.barsHeight = height * places + BAR_SPACING * (places - 1)
     container:SetSize(width, ns.barsHeight)
     container:ClearAllPoints()
-    container:SetPoint("CENTER", UIParent, "CENTER", db.x, db.y)
+    local place = GetAccountDB()
+    container:SetPoint("CENTER", UIParent, "CENTER", place.x, place.y)
 
     for index, bar in ipairs(bars) do
         bar:SetSize(width, height)
@@ -299,9 +290,9 @@ end
 
 -- The bars dragged in Edit Mode: save the place
 local mover = ns.CreateMover(container, "ForeverSpellTimersEditModeOverlay", "Spell Timers", function(x, y)
-    local db = GetDB()
-    db.x = x or db.x
-    db.y = y or db.y
+    local place = GetAccountDB()
+    place.x = x or place.x
+    place.y = y or place.y
     -- anchor to the screen center again (StartMoving re-anchors to a corner)
     ApplyLayout()
 end)
@@ -555,13 +546,10 @@ local function RefreshActivation()
 end
 ns.RefreshActivation = RefreshActivation
 
--- Re-apply the settings to the bars (called by the setters)
-local function ApplySettings()
+-- Re-apply the look of the bars
+function ns.RefreshBars()
     ApplyLayout()
     UpdateBars()
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
-    end
 end
 
 FST:RegisterEvent("ADDON_LOADED")
@@ -571,8 +559,7 @@ FST:RegisterEvent("PLAYER_LOGIN")
 FST:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         if ... == addonName then
-            GetDB()
-            settingsReady = true
+            ForeverSpellTimersSettings = ns.CleanSettings(ForeverSpellTimersSettings)
             self:UnregisterEvent("ADDON_LOADED")
         end
         return
@@ -622,67 +609,40 @@ loginFrame:SetScript("OnEvent", function(self, _, isInitialLogin)
 end)
 
 --------------------------------------------------------------------------------
--- Settings setters (slash commands and settings panel)
+-- Settings (slash commands and settings panel)
 --------------------------------------------------------------------------------
 
--- Enable or disable the bars without reloading the UI
+-- Change one setting and apply it when its set is the one in use. path: as in SettingsList.lua; key: the set, nil for
+-- the one the settings page shows
+function ns.SetOption(path, value, key)
+    local settings = ns.settings
+    if settings:Change(key or settings:GetShownKey(), path, value) then
+        settings:GetEntry(path).Apply()
+    end
+    settings:Refresh()
+end
+
+-- The switch of the whole AddOn changed in the set in use
+function ns.OnEnabledChanged()
+    RefreshActivation()
+    print(FormatMessage(ADDON_PREFIX, string_format("%s %s.", ADDON_FULL_NAME, GetDB().enabled and "enabled" or "disabled")))
+end
+
+-- /fst on and /fst off
 local function SetAddonEnabled(enabled)
-    local db = GetDB()
-    if db.enabled == enabled then
+    if GetDB().enabled == enabled then
         print(FormatMessage(ADDON_PREFIX, string_format("%s is already %s.", ADDON_FULL_NAME, enabled and "enabled" or "disabled")))
         return
     end
-
-    db.enabled = enabled and true or false
-    RefreshActivation()
-    print(FormatMessage(ADDON_PREFIX, string_format("%s %s.", ADDON_FULL_NAME, enabled and "enabled" or "disabled")))
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
-    end
-end
-ns.SetAddonEnabled = SetAddonEnabled
-
--- Track one of the spells or not
-function ns.SetSpellEnabled(key, enabled)
-    GetDB().spells[key].enabled = enabled and true or false
-    RefreshActivation()
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
-    end
-end
-
--- Set the bar color of one spell
-function ns.SetSpellColor(key, r, g, b)
-    local color = { r = ClampChannel(r), g = ClampChannel(g), b = ClampChannel(b) }
-    if not ns.IsValidColor(color) then
-        return
-    end
-    GetDB().spells[key].color = color
-    ApplySettings()
-end
-
--- Set the bar width or height
-function ns.SetNumber(key, value)
-    value = NormalizeNumber(key, value)
-    if not value then
-        return
-    end
-    GetDB()[key] = value
-    ApplySettings()
-end
-
--- Show or hide the spell icon on the bars
-function ns.SetShowIcon(showIcon)
-    GetDB().showIcon = showIcon and true or false
-    ApplySettings()
+    ns.SetOption("enabled", enabled, ns.settings:GetUsedKey())
 end
 
 -- Move the bars, and the text that moves with them, back to their default place below the screen center
 function ns.ResetPosition()
-    local db = GetDB()
-    db.x = DEFAULTS.x
-    db.y = DEFAULTS.y
-    ApplySettings()
+    local place = GetAccountDB()
+    place.x = DEFAULTS.x
+    place.y = DEFAULTS.y
+    ns.RefreshBars()
     print(FormatMessage(ADDON_PREFIX, "Position reset."))
 end
 
@@ -738,21 +698,6 @@ local function StartTest()
     print(FormatMessage(ADDON_PREFIX, "Test bars shown:", tostring(#state.timers)))
 end
 ns.StartTest = StartTest
-
--- Restore every setting to its default value
-function ns.ResetToDefaults()
-    local db = GetDB()
-    for key, value in pairs(DEFAULTS) do
-        db[key] = value
-    end
-    for _, entry in ipairs(ns.SPELLS) do
-        db.spells[entry.key] = ns.DefaultSpellSettings(entry)
-    end
-    db.wrathHelper = ns.DefaultSealHelper()
-    RefreshActivation()
-    ApplySettings()
-    print(FormatMessage(ADDON_PREFIX, "Settings reset to defaults."))
-end
 
 --------------------------------------------------------------------------------
 -- Slash commands

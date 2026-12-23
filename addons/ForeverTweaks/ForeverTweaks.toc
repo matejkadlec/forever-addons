@@ -4,12 +4,13 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\Trade_Engineering
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.9.3
+## Version: 1.9.4
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## SavedVariables: ForeverTweaksDB, JimsForeverAddOnsDB
 
 JimsForeverAddOns.lua
+JimsForeverSettings.lua
 core\Core.lua
 tweaks\ZoneText.lua
 tweaks\ChatInput.lua

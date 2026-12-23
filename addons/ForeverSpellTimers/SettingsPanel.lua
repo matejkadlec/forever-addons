@@ -1,13 +1,13 @@
 local _, ns = ...
 
 -- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> Spell Timers. Built like Forever Marketplace's
--- page (FRV-834): a header with the title, the version and Defaults, the tab General and one per class of Spells.lua,
--- and on each tab titled cards whose settings explain themselves in their tooltips. A class's tab can be set on every
--- character, but the Unsealed Wrath card is greyed where the talent is missing.
+-- page (FRV-834): the header of the shared settings code (JimsForeverSettings.lua, FRV-575), the tab General and one
+-- per class of Spells.lua, and on each tab titled cards whose settings explain themselves in their tooltips. The page
+-- shows and changes the set picked in "Settings for"; what each setting is stands in SettingsList.lua. A class's tab
+-- can be set on every character, but the Unsealed Wrath card is greyed where the talent of the player is missing.
 
 local CreateFrame = CreateFrame
 local ipairs = ipairs
-local pairs = pairs
 local tonumber = tonumber
 local tostring = tostring
 local type = type
@@ -23,10 +23,8 @@ local CHILD_DESCRIPTION = "Countdown bars for your class's timed spells (Paladin
 local NAME = "ForeverSpellTimersSettings"
 
 -- The page's geometry: the canvas is about 665 x 600 px (Blizzard_SettingsPanel.xml)
-local CONTENT_WIDTH = 649  -- a tab's content: the canvas less the scroll bar, until the scroll frame has its size
-local TABS_TOP = -58       -- where the tabs' buttons start
-local CONTENT_TOP = -92    -- where the tabs' scroll frames start
-local HEADER_LINE = 18     -- how much lower both are under one more line in the header
+local TABS_TOP = 6         -- the tabs' buttons under the header
+local CONTENT_TOP = 40     -- the tabs' scroll frames under the header
 local CARD_X = 12          -- a card from the content's edges
 local CARD_HEAD = 20       -- a card's title above its box
 local CARD_GAP = 16        -- between a card and the next one's title
@@ -54,12 +52,10 @@ local CARD_BACKDROP = {
 
 local page
 local category
--- HEADER_LINE on a class without tracked spells, whose header has one more line
-local headerExtra = 0
 -- Per tab: { button, scroll, content, y }; the tab shown, for the session
 local tabs = {}
 local currentTab = 1
--- Every control: { Show(), Enable(on), needs(db): whether it counts now (nil: while the AddOn is on) }
+-- Every control: { Show(), Enable(on), why(db): why it does not count now, nil while it does (WhyOff without one) }
 local controls = {}
 -- True while the saved values are put into the controls
 local refreshing = false
@@ -135,28 +131,43 @@ local function AddOverviewEntry(parentPanel, category)
 end
 
 --------------------------------------------------------------------------------
--- Tooltips
+-- What the page shows
 --------------------------------------------------------------------------------
 
--- A setting's tooltip on one of its controls, also while that is greyed (hooked: some templates have scripts of
--- their own); why(db): the reason it is greyed for, a grey line under the text, nil while it counts
-local function AddTip(frame, title, text, why)
-    frame:HookScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(title)
-        GameTooltip:AddLine(text, 1, 1, 1, true)
-        local reason = why and why(ns.GetDB())
-        if reason then
-            GameTooltip:AddLine(reason, 0.5, 0.5, 0.5, true)
-        end
-        GameTooltip:Show()
-    end)
-    frame:HookScript("OnLeave", function()
-        GameTooltip:Hide()
-    end)
-    if frame.SetMotionScriptsWhileDisabled then
-        frame:SetMotionScriptsWhileDisabled(true)
+-- The settings the page shows and changes: those of the character picked in "Settings for", else those in use
+local function Shown()
+    return ns.settings:Shown()
+end
+
+-- Why every setting but the first switch is greyed
+local function WhyOff(db)
+    return not db.enabled and "Needs \"Enable Forever Spell Timers\"." or nil
+end
+
+-- A row's settings from its declaration (SettingsList.lua). def.path: the setting; def.why(db): why it is greyed.
+-- Fills in label, limit, choices, unit, Get() and Set(value) where the row does not give its own
+local function Declared(def)
+    local entry = ns.settings:GetEntry(def.path)
+    def.label = def.label or entry.label
+    def.entry = entry
+    def.Get = def.Get or function()
+        return ns.settings:Get(def.path)
     end
+    -- key: the set, nil for the shown one
+    def.Set = function(value, key)
+        ns.SetOption(def.path, value, key)
+    end
+    return def
+end
+
+-- The tooltip of a row on one of its controls, also while that is greyed; title, text: others than the row's
+local function AddTip(frame, def, title, text)
+    ns.settings:AddTip(frame, {
+        path = def.path, title = title or def.label, text = text or def.tip,
+        GetReason = function()
+            return (def.why or WhyOff)(Shown())
+        end
+    })
 end
 
 --------------------------------------------------------------------------------
@@ -191,11 +202,6 @@ local function AddControl(control)
     controls[#controls + 1] = control
 end
 
--- Whether a setting counts now, for its control: def.needs(db), or no reason of def.why(db) to grey it
-local function NeedsOf(def)
-    return def.needs or def.why and function(db) return def.why(db) == nil end
-end
-
 -- A text at the left of a card's row; font: its look while it counts; indent: farther to the right
 local function RowLabel(card, text, middle, font, indent)
     local label = card.box:CreateFontString(nil, "ARTWORK", font or FONT)
@@ -212,12 +218,13 @@ local function ValueLabel(card, def)
     local hover = CreateFrame("Frame", nil, card.box)
     hover:SetAllPoints(label)
     hover:EnableMouse(true)
-    AddTip(hover, def.label, def.tip, def.why)
+    AddTip(hover, def)
     return label, middle
 end
 
--- A checkbox. def: name (its frame's), label, tip, Get(), Set(value), needs or why, indent
+-- A checkbox. def: name (its frame's), path, tip, why, indent
 local function Check(card, def)
+    Declared(def)
     local checkbox = CreateFrame("CheckButton", NAME .. def.name, card.box, "UICheckButtonTemplate")
     checkbox:SetSize(CHECK_SIZE, CHECK_SIZE)
     checkbox:SetPoint("TOPLEFT", card.box, "TOPLEFT", 10 + (def.indent or 0), card.y)
@@ -229,9 +236,9 @@ local function Check(card, def)
     checkbox:SetScript("OnClick", function(self)
         def.Set(self:GetChecked() and true or false)
     end)
-    AddTip(checkbox, def.label, def.tip, def.why)
+    AddTip(checkbox, def)
     AddControl({
-        needs = NeedsOf(def),
+        why = def.why,
         Show = function()
             checkbox:SetChecked(def.Get())
         end,
@@ -251,7 +258,7 @@ local function NumberBox(card, def)
     box:SetNumeric(true)
     box:SetMaxLetters(3)
     box:SetJustifyH("CENTER")
-    AddTip(box, def.label, def.tip, def.why)
+    AddTip(box, def)
 
     -- the cursor back at the start keeps the text from being scrolled out of sight when it is set while the page is
     -- being shown (the same fix as Blizzard's auction house quantity box)
@@ -261,6 +268,11 @@ local function NumberBox(card, def)
     end
     -- a typed number applies with Enter or a click elsewhere, Esc brings the saved one back
     local restore = false
+    -- the set the number was typed for: another one can be picked while the cursor is still in the box
+    local key = nil
+    box:HookScript("OnEditFocusGained", function()
+        key = ns.settings:GetShownKey()
+    end)
     box:SetScript("OnEnterPressed", function(self)
         self:ClearFocus()
     end)
@@ -272,7 +284,7 @@ local function NumberBox(card, def)
         local value = not restore and tonumber(self:GetText())
         restore = false
         if value then
-            def.Set(value)
+            def.Set(value, key)
         end
         ShowNumber()
     end)
@@ -286,20 +298,24 @@ local function NumberBox(card, def)
 end
 
 -- A number: a slider with arrows (Blizzard's of the Settings window) and a box to type it in, each following the other.
--- def: name, label, tip, limit (min, max), Get(), Set(value), needs or why, indent
+-- def: name, path, tip, why, indent
 local function NumberRow(card, def)
+    local limit = Declared(def).entry
     local label, middle = ValueLabel(card, def)
     local slider = CreateFrame("Frame", NAME .. def.name .. "Slider", card.box, "MinimalSliderWithSteppersTemplate")
     slider:SetSize(SLIDER_WIDTH, 20)
     slider:SetPoint("LEFT", card.box, "TOPLEFT", VALUE_X, middle)
     if slider.Slider then
-        AddTip(slider.Slider, def.label, def.tip, def.why)
+        AddTip(slider.Slider, def)
     end
     local box = NumberBox(card, def)
     box:SetPoint("LEFT", slider, "RIGHT", 14, 0)
+    local unit = card.box:CreateFontString(nil, "ARTWORK", FONT)
+    unit:SetPoint("LEFT", box, "RIGHT", 4, 0)
+    unit:SetText(strtrim(limit.unit or ""))
 
     if slider.Init then
-        slider:Init(def.Get(), def.limit.min, def.limit.max, def.limit.max - def.limit.min)
+        slider:Init(def.Get(), limit.min, limit.max, limit.max - limit.min)
         slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
             value = math_floor(value + 0.5)
             if not refreshing and value ~= def.Get() then
@@ -308,7 +324,7 @@ local function NumberRow(card, def)
         end, slider)
     end
     AddControl({
-        needs = NeedsOf(def),
+        why = def.why,
         Show = function()
             if slider.SetValue then
                 slider:SetValue(def.Get())
@@ -321,32 +337,36 @@ local function NumberRow(card, def)
             end
             box:SetEnabled(on)
             label:SetFontObject(on and FONT or FONT_OFF)
+            unit:SetFontObject(on and FONT or FONT_OFF)
             slider:SetAlpha(on and 1 or 0.45)
             box:SetAlpha(on and 1 or 0.45)
         end
     })
 end
 
--- A choice. def: name, label, tip, Choices() (a list of { value, name }), Name() (of the saved one), Get(),
--- Set(value), needs or why; returns the dropdown
+-- A choice. def: name, path, tip, why; Choices() (a list of { value, name }) where the declaration has none or not every
+-- one counts, Get() where the saved one is not what counts; returns the dropdown
 local function DropdownRow(card, def)
+    local choices = Declared(def).entry.choices
     local label, middle = ValueLabel(card, def)
     local dropdown = CreateFrame("DropdownButton", NAME .. def.name, card.box, "WowStyle1DropdownTemplate")
     dropdown:SetPoint("LEFT", card.box, "TOPLEFT", VALUE_X, middle)
     dropdown:SetWidth(SLIDER_WIDTH)
     dropdown:SetupMenu(function(_, root)
-        for _, choice in ipairs(def.Choices()) do
+        for _, choice in ipairs(def.Choices and def.Choices() or choices) do
             root:CreateRadio(choice.name, function(value)
                 return def.Get() == value
-            end, def.Set, choice.value)
+            end, function(value)
+                def.Set(value)
+            end, choice.value)
         end
         root:SetScrollMode(MENU_HEIGHT)
     end)
-    AddTip(dropdown, def.label, def.tip, def.why)
+    AddTip(dropdown, def)
     AddControl({
-        needs = NeedsOf(def),
+        why = def.why,
         Show = function()
-            dropdown:OverrideText(def.Name())
+            dropdown:OverrideText(ns.settings:Describe(def.path, def.Get()))
         end,
         Enable = function(on)
             dropdown:SetEnabled(on)
@@ -356,12 +376,14 @@ local function DropdownRow(card, def)
     return dropdown
 end
 
--- Open Blizzard's color picker on a color; every change shows at once, Cancel brings the old one back
+-- Open Blizzard's color picker on a color; every change shows at once, Cancel brings the old one back. It stays open
+-- while another set is picked, so it keeps to the one it was opened for
 local function OpenColorPicker(color, Set)
     if not (ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow) then
         return
     end
     local previous = { r = color.r, g = color.g, b = color.b }
+    local key = ns.settings:GetShownKey()
     ColorPickerFrame:SetupColorPickerAndShow({
         r = color.r,
         g = color.g,
@@ -369,10 +391,10 @@ local function OpenColorPicker(color, Set)
         hasOpacity = false,
         swatchFunc = function()
             local r, g, b = ColorPickerFrame:GetColorRGB()
-            Set({ r = r, g = g, b = b })
+            Set({ r = r, g = g, b = b }, key)
         end,
         cancelFunc = function()
-            Set(previous)
+            Set(previous, key)
         end
     })
 end
@@ -412,8 +434,9 @@ local function IsSameColor(a, b)
 end
 
 -- A color: presets to click (def.presets, a list of { name, r, g, b }, nil for none) and a last square that opens the
--- color picker. def: label, tip, Get(), Set(color), needs
+-- color picker. def: path, tip, why
 local function ColorRow(card, def)
+    Declared(def)
     local label, middle = ValueLabel(card, def)
     local swatches = {}
     local presets = def.presets or {}
@@ -422,19 +445,19 @@ local function ColorRow(card, def)
         swatch:SetScript("OnClick", function()
             def.Set(preset)
         end)
-        AddTip(swatch, preset.name, def.tip)
+        AddTip(swatch, def, preset.name)
         swatches[index] = swatch
     end
     local custom = Swatch(card, VALUE_X + #presets * (SWATCH + SWATCH_GAP) + (#presets > 0 and 10 or 0), middle)
     custom:SetScript("OnClick", function()
         OpenColorPicker(def.Get(), def.Set)
     end)
-    AddTip(custom, "Any color", "Opens the color picker. " .. def.tip)
+    AddTip(custom, def, "Any color", "Opens the color picker. " .. def.tip)
     local customLabel = card.box:CreateFontString(nil, "ARTWORK", FONT)
     customLabel:SetPoint("LEFT", custom, "RIGHT", 6, 0)
     customLabel:SetText(#presets > 0 and "Custom" or "Change")
     AddControl({
-        needs = def.needs,
+        why = def.why,
         Show = function()
             local color, isPreset = def.Get(), false
             for index, preset in ipairs(presets) do
@@ -457,7 +480,7 @@ local function ColorRow(card, def)
     })
 end
 
--- A button at x of the current row. def: name, label, tip, width, OnClick, needs, why (a grey line of its tooltip)
+-- A button at x of the current row. def: name, label, tip, width, OnClick, why
 local function RowButton(card, x, def)
     local button = CreateFrame("Button", NAME .. def.name, card.box, "UIPanelButtonTemplate")
     button:SetSize(def.width, 24)
@@ -466,9 +489,9 @@ local function RowButton(card, x, def)
     button:SetScript("OnClick", function()
         def.OnClick()
     end)
-    AddTip(button, def.label, def.tip, def.why)
+    AddTip(button, def)
     AddControl({
-        needs = def.needs,
+        why = def.why,
         Show = function() end,
         Enable = function(on)
             button:SetEnabled(on)
@@ -476,7 +499,7 @@ local function RowButton(card, x, def)
     })
 end
 
--- Ask before something goes back to its default
+-- Ask before a place goes back to its default (the settings: JimsForeverSettings.lua asks)
 local function Ask(text, callback)
     if StaticPopup_ShowCustomGenericConfirmation then
         StaticPopup_ShowCustomGenericConfirmation({
@@ -506,24 +529,12 @@ end
 local function BuildGeneral(tab)
     local bars = Card(tab, "Bars")
     Check(bars, {
-        name = "Enabled", label = "Enable the spell timers",
-        tip = "Switches the whole AddOn on or off, like /fst on and /fst off.",
-        Get = function() return ns.GetDB().enabled end, Set = ns.SetAddonEnabled,
-        needs = function() return true end
+        name = "Enabled", path = "enabled", tip = "Switches the whole AddOn on or off, like /fst on and /fst off.",
+        why = function() return nil end
     })
-    for _, size in ipairs({ { "width", "Width", "The width of a bar in pixels." },
-        { "height", "Height", "The height of a bar in pixels. A low bar has no texts." } }) do
-        local key = size[1]
-        NumberRow(bars, {
-            name = size[2], label = size[2], tip = size[3], limit = ns.LIMITS[key],
-            Get = function() return ns.GetDB()[key] end,
-            Set = function(value) ns.SetNumber(key, value) end
-        })
-    end
-    Check(bars, {
-        name = "ShowIcon", label = "Show the spell's icon", tip = "The spell's icon at the left end of its bar.",
-        Get = function() return ns.GetDB().showIcon end, Set = ns.SetShowIcon
-    })
+    NumberRow(bars, { name = "Width", path = "width", tip = "The width of a bar in pixels." })
+    NumberRow(bars, { name = "Height", path = "height", tip = "The height of a bar in pixels. A low bar has no texts." })
+    Check(bars, { name = "ShowIcon", path = "showIcon", tip = "The spell's icon at the left end of its bar." })
     EndCard(bars)
 
     local position = Card(tab, "Position")
@@ -532,18 +543,21 @@ local function BuildGeneral(tab)
     AddControl({ Show = function() end, Enable = function(on) line:SetFontObject(on and FONT or FONT_OFF) end })
     position.y = position.y - LINE_ROW
     RowButton(position, 16, {
-        name = "ResetPosition", label = "Reset Position", width = 130,
+        name = "ResetPosition", label = "Reset position", width = 130,
         OnClick = function()
             Ask("Move the bars back to their first place?", ns.ResetPosition)
         end,
         tip = "Moves the bars back to their first place, below the middle of the screen, after you confirm it. The "
-            .. "Unsealed Wrath text goes with them while it moves with the seal bar."
+            .. "Unsealed Wrath text goes with them while it moves with the seal bar. The place is one for all characters."
     })
     RowButton(position, 156, {
-        name = "Test", label = "Test Bars", width = 130, OnClick = ns.StartTest,
+        name = "Test", label = "Test", width = 130, OnClick = ns.StartTest,
         tip = "Shows sample bars of your class's spells, like /fst test.",
-        needs = function(db) return db.enabled and HasBar(db) end,
-        why = function() return ns.GetUntrackedClassLine() end
+        why = function(db)
+            return ns.GetUntrackedClassLine()
+                or not ns.settings:IsUsedShown() and "Only for the settings your character uses now."
+                or WhyOff(db) or not HasBar(db) and "Every bar of your class is switched off." or nil
+        end
     })
     position.y = position.y - VALUE_ROW
     EndCard(position)
@@ -568,21 +582,19 @@ local SAMPLES = {
     last = { Text = function(target) return SampleSwing(target, 1, 9) end, seal = "righteousness" }
 }
 
--- True where the card does something
-local function IsCardUsable(db)
-    return db.enabled and ns.GetSealHelperProblem() == nil
+-- Why the player's character cannot use the helper; for other characters' settings nobody knows
+local function GetProblem()
+    return ns.settings:IsUsedShown() and ns.GetSealHelperProblem() or nil
 end
 
-local function IsHelperOn(db)
-    return IsCardUsable(db) and db.unsealedWrath
+-- Why the card's switch is greyed, nil where the card does something
+local function WhyCardOff(db)
+    return WhyOff(db) or GetProblem()
 end
 
 -- Why the card's settings are greyed, nil while the helper is on
 local function WhyHelperOff(db)
-    if not db.enabled then
-        return "The spell timers are switched off."
-    end
-    return ns.GetSealHelperProblem() or not db.unsealedWrath and "Needs \"Enable Unsealed Wrath swing timer\"." or nil
+    return WhyCardOff(db) or not db.unsealedWrath and "Needs \"Enable Unsealed Wrath swing timer\"." or nil
 end
 
 -- A thin line across the card, over a group of settings or under it
@@ -601,7 +613,7 @@ local function GroupTitle(card, title)
     local header = RowLabel(card, title, card.y - LINE_ROW / 2, FONT_TITLE)
     card.y = card.y - LINE_ROW
     AddControl({
-        needs = IsHelperOn, Show = function() end,
+        why = WhyHelperOff, Show = function() end,
         Enable = function(on)
             header:SetFontObject(on and FONT_TITLE or FONT_OFF)
         end
@@ -627,7 +639,7 @@ local function SampleRow(card, kind)
         if not frame:IsVisible() then
             return
         end
-        local db = ns.GetDB()
+        local db = Shown()
         local style = db.wrathHelper[kind]
         local size = db.wrathHelper.showIcon and ns.SealIconSize(db.height, style.size) or 0
         local sample = SAMPLES[kind].Text(db.wrathHelper.switchAt)
@@ -649,22 +661,14 @@ local function SampleRow(card, kind)
         shown = nil
         Show()
     end)
-    AddTip(frame, "Sample", "How the text looks in a fight. Click it to play its effect again.")
+    AddTip(frame, { label = "Sample", tip = "How the text looks in a fight. Click it to play its effect again.",
+        why = WhyHelperOff })
     AddControl({
-        needs = IsHelperOn, Show = Show,
+        why = WhyHelperOff, Show = Show,
         Enable = function(on)
             frame:SetAlpha(on and 1 or 0.35)
         end
     })
-end
-
--- The name of a value in a list of SealTexts.lua's choices
-local function ChoiceName(list, value)
-    for _, choice in ipairs(list) do
-        if choice.value == value then
-            return choice.name
-        end
-    end
 end
 
 -- The settings of one kind of text
@@ -672,57 +676,37 @@ local function BuildTextGroup(card, kind, title)
     GroupTitle(card, title)
     SampleRow(card, kind)
 
-    local function Style()
-        return ns.GetDB().wrathHelper[kind]
+    local function WhyNoEffect(db)
+        return WhyHelperOff(db) or db.wrathHelper[kind].effect == "none" and "Not used while \"Effect\" is None." or nil
     end
-    local function HasEffect(db)
-        return IsHelperOn(db) and Style().effect ~= "none"
-    end
-    -- the row of one setting of this text; more: what the row needs besides
-    local function Option(key, label, tip, more)
-        local def = {
-            name = kind .. key, label = label, tip = tip, needs = IsHelperOn,
-            Get = function() return Style()[key] end,
-            Set = function(value) ns.SetTextOption(kind, key, value) end
-        }
-        for field, value in pairs(more) do
-            def[field] = value
-        end
-        return def
-    end
-    -- the choices of a list of SealTexts.lua
-    local function Choices(key, list, needs)
-        return {
-            needs = needs,
-            Choices = function() return list end,
-            Name = function() return ChoiceName(list, Style()[key]) end
-        }
+    -- the row of one setting of this text
+    local function Option(key, tip, why)
+        return { name = kind .. key, path = "wrathHelper." .. kind .. "." .. key, tip = tip, why = why or WhyHelperOff }
     end
 
-    DropdownRow(card, Option("font", "Font family", "The text's font. With LibSharedMedia the fonts of your other "
-        .. "AddOns are in the list too.", {
-        Choices = function()
-            local list = {}
-            for index, font in ipairs(ns.FontChoices()) do
-                list[index] = { value = font.path, name = font.name }
-            end
-            return list
-        end,
-        Name = function() return ns.FontName(Style().font) end
-    }))
-    NumberRow(card, Option("size", "Font size", "The height of the text in pixels. The seal's icon is never "
-        .. "smaller than the text.", { limit = ns.TEXT_SIZE }))
-    ColorRow(card, Option("color", "Text color", "The color of the text.", { presets = ns.TEXT_COLORS }))
-    DropdownRow(card, Option("effect", "Effect", "How the text moves when it comes up.",
-        Choices("effect", ns.TEXT_EFFECTS)))
-    local dropdown = DropdownRow(card, Option("repeatMode", "Repeat", "How often the effect plays for each new text: "
-        .. "on and on, once, or as often as you set (1 to 99).", Choices("repeatMode", ns.TEXT_REPEATS, HasEffect)))
-    local box = NumberBox(card, Option("repeatCount", "Custom", "How often the effect plays: 1 to 99.", {}))
+    local font = Option("font", "The text's font. With LibSharedMedia the fonts of your other AddOns are in the list too.")
+    font.Choices = function()
+        local list = {}
+        for index, choice in ipairs(ns.FontChoices()) do
+            list[index] = { value = choice.path, name = choice.name }
+        end
+        return list
+    end
+    DropdownRow(card, font)
+    NumberRow(card, Option("size", "The height of the text in pixels. The seal's icon is never smaller than the text."))
+    local color = Option("color", "The color of the text.")
+    color.presets = ns.TEXT_COLORS
+    ColorRow(card, color)
+    DropdownRow(card, Option("effect", "How the text moves when it comes up."))
+    local dropdown = DropdownRow(card, Option("repeatMode", "How often the effect plays for each new text: on and on, "
+        .. "once, or as often as you set (1 to 99).", WhyNoEffect))
+    local count = Declared(Option("repeatCount", "How often the effect plays: 1 to 99.", WhyNoEffect))
+    local box = NumberBox(card, count)
     box:SetPoint("LEFT", dropdown, "RIGHT", 14, 0)
     AddControl({
-        needs = HasEffect,
+        why = WhyNoEffect,
         Show = function()
-            box:SetShown(Style().repeatMode == "custom")
+            box:SetShown(Shown().wrathHelper[kind].repeatMode == "custom")
             box.Refill()
         end,
         Enable = function(on)
@@ -730,28 +714,24 @@ local function BuildTextGroup(card, kind, title)
             box:SetAlpha(on and 1 or 0.45)
         end
     })
-    DropdownRow(card, Option("speed", "Speed", "How fast the effect plays.",
-        Choices("speed", ns.TEXT_SPEEDS, HasEffect)))
+    DropdownRow(card, Option("speed", "How fast the effect plays.", WhyNoEffect))
 end
 
 -- "Enable conditions": when the text shows (Conditions.lua, FRV-875)
 local function BuildConditions(card)
-    local function Settings()
-        return ns.GetDB().wrathHelper.conditions
-    end
     local function WhyNotUsed(db)
-        return WhyHelperOff(db) or Settings().always and "Not used while \"Always\" is checked." or nil
+        return WhyHelperOff(db) or db.wrathHelper.conditions.always and "Not used while \"Always\" is checked." or nil
     end
     local function WhyNoAfterCombat(db)
-        return WhyNotUsed(db) or not Settings().inCombat and "Needs \"In combat\"." or nil
+        return WhyNotUsed(db) or not db.wrathHelper.conditions.inCombat and "Needs \"In combat\"." or nil
+    end
+    local function WhyNoSeconds(db)
+        return WhyNotUsed(db) or (WhyNoAfterCombat(db) or not db.wrathHelper.conditions.afterCombat)
+            and "Needs \"Keep showing after combat\"." or nil
     end
     -- the row of one condition; name: its control's
     local function Condition(key, name, tip, why, indent)
-        return {
-            name = name, label = ns.CONDITION_NAMES[key], tip = tip, why = why, indent = indent,
-            Get = function() return Settings()[key] end,
-            Set = function(value) ns.SetSealCondition(key, value) end
-        }
+        return { name = name, path = "wrathHelper.conditions." .. key, tip = tip, why = why, indent = indent }
     end
     GroupTitle(card, "Enable conditions")
     Check(card, Condition("always", "Always",
@@ -759,16 +739,8 @@ local function BuildConditions(card)
     Check(card, Condition("inCombat", "InCombat", "The text shows while you are in combat.", WhyNotUsed))
     Check(card, Condition("afterCombat", "AfterCombat", "The text stays for some seconds after combat ends, so it does "
         .. "not come and go while you move from one enemy to the next.", WhyNoAfterCombat, INDENT))
-    NumberRow(card, {
-        name = "AfterCombatSeconds", label = "Seconds after combat", limit = ns.AFTER_COMBAT, indent = 2 * INDENT,
-        tip = "How long the text stays after combat ends: 5 to 120 seconds.",
-        why = function(db)
-            return WhyNotUsed(db) or (WhyNoAfterCombat(db) or not Settings().afterCombat)
-                and "Needs \"Keep showing after combat\"." or nil
-        end,
-        Get = function() return Settings().afterCombatSeconds end,
-        Set = function(value) ns.SetSealCondition("afterCombatSeconds", value) end
-    })
+    NumberRow(card, Condition("afterCombatSeconds", "AfterCombatSeconds",
+        "How long the text stays after combat ends: 5 to 120 seconds.", WhyNoSeconds, 2 * INDENT))
     Check(card, Condition("stacksLeft", "StacksLeft", "After a fight, while Echo stacks are left: the next step for them "
         .. "and how long they still last, until they run out.", WhyNotUsed))
     Check(card, Condition("inDungeon", "InDungeon", "The text shows inside a dungeon or raid, also between pulls.",
@@ -779,7 +751,7 @@ local function BuildConditions(card)
     card.y = card.y - LINE_ROW
     AddControl({
         Show = function()
-            note:SetText(ns.HasCondition(Settings()) and "" or "No condition is checked: the text never shows.")
+            note:SetText(ns.HasCondition(Shown().wrathHelper.conditions) and "" or "No condition is checked: the text never shows.")
         end,
         Enable = function() end
     })
@@ -794,27 +766,23 @@ local function BuildSealHelper(tab)
     card.y = card.y - LINE_ROW - 2
     AddControl({
         Show = function()
-            local problem = ns.GetSealHelperProblem()
+            local problem = GetProblem()
             line:SetText(problem or "Your next step in the seal cycle, above the place of the seal bar.")
             line:SetTextColor(1, problem and 0.5 or 1, problem and 0.25 or 1)
         end,
         Enable = function() end
     })
     Check(card, {
-        name = "UnsealedWrath", label = "Enable Unsealed Wrath swing timer",
+        name = "UnsealedWrath", path = "unsealedWrath", why = WhyCardOff,
         tip = "In a fight: which seal to cast, and when to keep hitting. The two seals follow your "
-            .. "weapon's speed and the seals you have learned.",
-        needs = IsCardUsable, Get = function() return ns.GetDB().unsealedWrath end, Set = ns.SetUnsealedWrath
+            .. "weapon's speed and the seals you have learned."
     })
     DropdownRow(card, {
-        name = "SwitchAt", label = "Switch seals at",
-        tip = "How many Echo stacks to collect before the text tells you to cast the other seal, with every weapon.",
-        needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.switchAt end, Set = ns.SetSwitchAt,
-        Choices = function() return ns.SWITCH_STACKS end,
-        Name = function() return ChoiceName(ns.SWITCH_STACKS, ns.GetDB().wrathHelper.switchAt) end
+        name = "SwitchAt", path = "wrathHelper.switchAt", why = WhyHelperOff,
+        tip = "How many Echo stacks to collect before the text tells you to cast the other seal, with every weapon."
     })
     DropdownRow(card, {
-        name = "WrongSeal", label = "With the wrong seal up",
+        name = "WrongSeal", path = "wrathHelper.wrongSeal",
         tip = "When you have Echo stacks and another seal than the one you stack is up. Release: the text says \"Hit to "
             .. "release\", and your next hit uses the stacks. Cast the stacking seal again: the text sends you back to "
             .. "stacking; the stacks are kept only if the cast comes before your next hit.",
@@ -822,44 +790,44 @@ local function BuildSealHelper(tab)
             return WhyHelperOff(db) or db.wrathHelper.switchAt == 1
                 and "Not used with \"Switch seals at\" on 1 stack: every landed hit is a release there." or nil
         end,
-        Get = function() return ns.WrongSealChoice(ns.GetDB().wrathHelper) end, Set = ns.SetWrongSeal,
-        Choices = function() return ns.WrongSealChoices(ns.GetDB().wrathHelper.switchAt) end,
-        Name = function() return ChoiceName(ns.WRONG_SEAL, ns.WrongSealChoice(ns.GetDB().wrathHelper)) end
+        Get = function() return ns.WrongSealChoice(Shown().wrathHelper) end,
+        Choices = function() return ns.WrongSealChoices(Shown().wrathHelper.switchAt) end
     })
     BuildConditions(card)
     Check(card, {
-        name = "SealIcon", label = "Enable seal icon",
-        tip = "The icon of the seal at the left of the text. Its edge is green when it is time to cast.",
-        needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.showIcon end, Set = ns.SetSealIcon
+        name = "SealIcon", path = "wrathHelper.showIcon", why = WhyHelperOff,
+        tip = "The icon of the seal at the left of the text. Its edge is green when it is time to cast."
     })
     Check(card, {
-        name = "WithBar", label = "Move with the seal bar",
+        name = "WithBar", path = "wrathHelper.withBar", why = WhyHelperOff,
         tip = "The text stands above the seal bar and moves with it in Edit Mode. Switched off, it has a place and a "
-            .. "highlight of its own there.",
-        needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.withBar end, Set = ns.SetWithBar
+            .. "highlight of its own there."
     })
     RowButton(card, 16, {
-        name = "ResetTextPosition", label = "Reset Position", width = 130,
+        name = "ResetTextPosition", label = "Reset position", width = 130,
         OnClick = function()
             Ask("Move the Unsealed Wrath text back above the seal bar?", ns.ResetSealHelperPosition)
         end,
-        needs = function(db) return IsHelperOn(db) and not db.wrathHelper.withBar end,
-        tip = "Moves the text back above the seal bar, after you confirm it. For a text that does not move with the bar."
+        why = function(db)
+            return WhyHelperOff(db)
+                or db.wrathHelper.withBar and "Not used while \"Move with the seal bar\" is checked." or nil
+        end,
+        tip = "Moves the text back above the seal bar, after you confirm it. For a text that does not move with the bar. "
+            .. "The place is one for all characters."
     })
     card.y = card.y - VALUE_ROW
     Check(card, {
-        name = "SealMeter", label = "Seal meter",
+        name = "SealMeter", path = "wrathHelper.meter", why = WhyHelperOff,
         tip = "Records each fight on this character: your swings with each seal, the copies they released, and after the "
-            .. "fight the game's damage total of each spell. /fst seals prints what each seal does with your weapon.",
-        needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.meter end, Set = ns.SetSealMeter
+            .. "fight the game's damage total of each spell. /fst seals prints what each seal does with your weapon."
     })
     for _, kind in ipairs(ns.TEXT_KINDS) do
         BuildTextGroup(card, kind.key, kind.name)
     end
     RowButton(card, 16, {
-        name = "ResetUnsealedWrath", label = "Reset to default", width = 150, needs = IsCardUsable,
+        name = "ResetUnsealedWrath", label = "Reset to default", width = 150, why = WhyCardOff,
         OnClick = function()
-            Ask("Reset every Unsealed Wrath setting to its default?", ns.ResetSealHelper)
+            ns.settings:AskReset(ns.SEAL_HELPER_PART)
         end,
         tip = "Resets the settings of this card only, after you confirm it."
     })
@@ -877,25 +845,24 @@ local CLASS_CARDS = { PALADIN = BuildSealHelper }
 -- A class: a card per spell of Spells.lua, then the class's own card
 local function BuildClass(tab, class)
     for _, entry in ipairs(ns.SpellsOfClass(ns.SPELLS, class)) do
-        local key = entry.key
+        local path = "spells." .. entry.key
         local card = Card(tab, entry.name)
         -- right of the checkbox, so a character that knows the spell sees no empty row
         local unlearned = RowLabel(card, "", card.y - CHECK_ROW / 2, "GameFontHighlight", UNLEARNED_X)
         unlearned:SetTextColor(1, 0.5, 0.25)
         AddControl({
-            Show = function() unlearned:SetText(ns.GetUnlearnedLine(entry) or "") end,
+            Show = function()
+                unlearned:SetText(ns.settings:IsUsedShown() and ns.GetUnlearnedLine(entry) or "")
+            end,
             Enable = function() end
         })
-        Check(card, {
-            name = key, label = entry.max > 1 and "Show the bars" or "Show the bar", tip = entry.note,
-            Get = function() return ns.GetDB().spells[key].enabled end,
-            Set = function(value) ns.SetSpellEnabled(key, value) end
-        })
+        Check(card, { name = entry.key, path = path .. ".enabled", tip = entry.note })
         ColorRow(card, {
-            label = "Bar color", tip = "The color of the bar.",
-            Get = function() return ns.GetDB().spells[key].color end,
-            Set = function(color) ns.SetSpellColor(key, color.r, color.g, color.b) end,
-            needs = function(db) return db.enabled and db.spells[key].enabled end
+            path = path .. ".color", tip = "The color of the bar.",
+            why = function(db)
+                return WhyOff(db) or not db.spells[entry.key].enabled
+                    and string_format("Needs \"%s\".", ns.settings:GetEntry(path .. ".enabled").label) or nil
+            end
         })
         EndCard(card)
     end
@@ -920,20 +887,16 @@ end
 -- The page
 --------------------------------------------------------------------------------
 
--- Put the saved settings into every control and grey those that do not count now
+-- Put the shown settings into every control and grey those that do not count now
 local function Refresh()
     if refreshing then
         return
     end
-    local db = ns.GetDB()
+    local db = Shown()
     refreshing = true
     for _, control in ipairs(controls) do
         control.Show()
-        local isOn = db.enabled
-        if control.needs then
-            isOn = control.needs(db) and true or false
-        end
-        control.Enable(isOn)
+        control.Enable((control.why or WhyOff)(db) == nil)
     end
     refreshing = false
 end
@@ -963,38 +926,8 @@ local function ShowTab(index)
     RefreshLater()
 end
 
--- The title with the version, a line on what the AddOn is, on a class without tracked spells one that says so, and
--- Defaults (canvas pages get no Blizzard button for it)
-local function CreateHeader()
-    local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
-    title:SetText("Forever Spell Timers")
-    local version = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    version:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1)
-    version:SetText("v" .. ns.GetVersion())
-    local intro = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    intro:SetPoint("TOPLEFT", page, "TOPLEFT", 17, -38)
-    intro:SetText("Countdown bars for your class's timed spells. Each class has its own tab.")
-    local untracked = ns.GetUntrackedClassLine()
-    if untracked then
-        local line = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        line:SetPoint("TOPLEFT", page, "TOPLEFT", 17, -38 - HEADER_LINE)
-        line:SetText(untracked)
-        line:SetTextColor(1, 0.5, 0.25)
-        headerExtra = HEADER_LINE
-    end
-
-    local defaults = CreateFrame("Button", NAME .. "Defaults", page, "UIPanelButtonTemplate")
-    defaults:SetSize(110, 24)
-    defaults:SetPoint("TOPRIGHT", page, "TOPRIGHT", -16, -14)
-    defaults:SetText("Defaults")
-    defaults:SetScript("OnClick", ns.ResetToDefaults)
-    AddTip(defaults, "Defaults", "Resets every setting of every tab, the position included.")
-end
-
--- A tab: its button (Blizzard's top tabs, the macro window's) and its own scroll frame, which shows a scroll bar only
--- when the content is higher than the page
-local function CreateTab(index, def)
+-- A tab: its button (Blizzard's top tabs, the macro window's) and its own scroll frame under the header
+local function CreateTab(header, index, def)
     local button = CreateFrame("Button", NAME .. "Tab" .. index, page, "PanelTopTabButtonTemplate")
     -- the template puts the button into page.Tabs itself (parentArray)
     if type(page.Tabs) ~= "table" then
@@ -1012,23 +945,10 @@ local function CreateTab(index, def)
         ShowTab(index)
     end)
     if index == 1 then
-        button:SetPoint("TOPLEFT", page, "TOPLEFT", 14, TABS_TOP - headerExtra)
+        button:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 14, -TABS_TOP)
     end
 
-    local scroll = CreateFrame("ScrollFrame", NAME .. "Scroll" .. index, page, "ScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", page, "TOPLEFT", 0, CONTENT_TOP - headerExtra)
-    scroll:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -16, 4)
-    if type(scroll.ScrollBar) == "table" and scroll.ScrollBar.SetHideIfUnscrollable then
-        scroll.ScrollBar:SetHideIfUnscrollable(true)
-    end
-    local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(CONTENT_WIDTH, 1)
-    scroll:SetScrollChild(content)
-    scroll:HookScript("OnSizeChanged", function(_, width)
-        if type(width) == "number" and width > 0 then
-            content:SetWidth(width)
-        end
-    end)
+    local scroll, content = ns.settings:CreateBody(page, NAME .. "Scroll" .. index, CONTENT_TOP)
     local tab = { button = button, scroll = scroll, content = content, y = -12 }
     tabs[index] = tab
     def.build(tab)
@@ -1043,10 +963,10 @@ function ns.BuildSettingsPanel()
     end
     -- the controls get their values while they are made, which must not change settings
     refreshing = true
-    CreateHeader()
+    local header = ns.settings:BuildHeader(page, NAME)
     local list = ListTabs()
     for index, def in ipairs(list) do
-        CreateTab(index, def)
+        CreateTab(header, index, def)
     end
     if PanelTemplates_SetNumTabs then
         PanelTemplates_SetNumTabs(page, #list)
@@ -1055,8 +975,8 @@ function ns.BuildSettingsPanel()
     local line = page:CreateTexture(nil, "ARTWORK")
     line:SetColorTexture(0.4, 0.4, 0.4, 0.8)
     line:SetHeight(1)
-    line:SetPoint("TOPLEFT", page, "TOPLEFT", 12, CONTENT_TOP - headerExtra + 2)
-    line:SetPoint("TOPRIGHT", page, "TOPRIGHT", -12, CONTENT_TOP - headerExtra + 2)
+    line:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 12, 2 - CONTENT_TOP)
+    line:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", -12, 2 - CONTENT_TOP)
     refreshing = false
     ShowTab(currentTab)
 end
@@ -1069,9 +989,9 @@ local function RegisterSettingsPanel()
 
     page = CreateFrame("Frame", "ForeverSpellTimersSettingsPanel")
 
-    -- optional Settings callbacks: refresh when shown, "Restore All Defaults"
+    -- optional Settings callbacks: refresh when shown, the game's own "Defaults" of all settings
     page.OnRefresh = Refresh
-    page.OnDefault = ns.ResetToDefaults
+    page.OnDefault = function() ns.settings:OnGameDefaults() end
     page:SetScript("OnShow", RefreshLater)
     page:RegisterEvent("SPELLS_CHANGED")
     page:SetScript("OnEvent", OnSpellsChanged)

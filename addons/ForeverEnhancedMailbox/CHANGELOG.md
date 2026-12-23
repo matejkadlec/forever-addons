@@ -1,5 +1,9 @@
 # Changelog: Forever Enhanced Mailbox
 
+## 1.5.7
+
+- Internal: preparation for settings per character, nothing changes in the game
+
 ## 1.5.6
 
 - Fixed: a collection could leave items or gold in the mailbox although they could be taken. One refused item no longer keeps the same item in your other mails back, and what the server refuses or shows late is tried again before the collection ends

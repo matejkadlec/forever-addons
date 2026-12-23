@@ -20,6 +20,8 @@ It works without any setting. The bars stand a little below the middle of your s
 
 **To change them,** open the settings: `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Spell Timers`, or `/fst options`. There you set the size of the bars, their icon and colors, switch each spell on or off, and set when the Unsealed Wrath text shows and how it looks.
 
+**Settings per character:** all your characters share one set of settings until you pick one in `Settings for` at the top of the page and give it its own. The place of the bars is always the same for all.
+
 ## Commands
 
 | Command | What it does |

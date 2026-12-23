@@ -8,9 +8,7 @@ local math_floor = math.floor
 local math_huge = math.huge
 local math_max = math.max
 local math_min = math.min
-local pairs = pairs
 local string_format = string.format
-local tonumber = tonumber
 local type = type
 
 -- The kinds of text, each with its own look, in the settings' order
@@ -81,53 +79,6 @@ ns.TEXT_SPEEDS = {
 -- The settings
 --------------------------------------------------------------------------------
 
--- A whole number inside a range, nil if it is not a number
-local function CleanNumber(value, limit)
-    value = tonumber(value)
-    if not value or value ~= value then
-        return nil
-    end
-    value = math_floor(value + 0.5)
-    return value < limit.min and limit.min or value > limit.max and limit.max or value
-end
-
--- A value of a dropdown, nil if it is none of its choices
-local function CleanChoice(value, choices)
-    for _, choice in ipairs(choices) do
-        if choice.value == value then
-            return value
-        end
-    end
-    return nil
-end
-
--- Per setting of a text: its value checked and copied, nil if it is not valid
-local CHECKS = {
-    font = function(value) return type(value) == "string" and value ~= "" and value or nil end,
-    size = function(value) return CleanNumber(value, ns.TEXT_SIZE) end,
-    color = function(value) return ns.IsValidColor(value) and { r = value.r, g = value.g, b = value.b } or nil end,
-    effect = function(value) return CleanChoice(value, ns.TEXT_EFFECTS) end,
-    repeatMode = function(value) return CleanChoice(value, ns.TEXT_REPEATS) end,
-    -- 1 to 99: a typed 0 becomes 1
-    repeatCount = function(value) return CleanNumber(value, ns.REPEAT_COUNT) end,
-    speed = function(value) return CleanChoice(value, ns.TEXT_SPEEDS) end
-}
-
--- A setting of a text checked: key as in CHECKS; nil if the value is not valid
-function ns.CleanTextOption(key, value)
-    return CHECKS[key] and CHECKS[key](value)
-end
-
--- The number of "Switch seals at" checked, nil if it is none of its choices
-function ns.CleanSwitchAt(value)
-    return CleanChoice(value, ns.SWITCH_STACKS)
-end
-
--- The number of "With the wrong seal up" checked, nil if it is none of its choices
-function ns.CleanWrongSeal(value)
-    return CleanChoice(value, ns.WRONG_SEAL)
-end
-
 -- The choices of "With the wrong seal up" for a number of "Switch seals at": the releases below it, and stacking again
 function ns.WrongSealChoices(switchAt)
     local list = {}
@@ -156,8 +107,9 @@ end
 
 -- The default look of every kind of text: white, calm and a little bigger than the text on a bar
 local function DefaultText()
+    local white = ns.TEXT_COLORS[1]
     return {
-        font = ns.DEFAULT_FONT, size = 15, color = CHECKS.color(ns.TEXT_COLORS[1]),
+        font = ns.DEFAULT_FONT, size = 15, color = { r = white.r, g = white.g, b = white.b },
         effect = "none", repeatMode = "loop", repeatCount = 3, speed = "medium"
     }
 end
@@ -195,28 +147,13 @@ local function MoveConditions(saved)
     saved.preCast, saved.keepStacks = nil, nil
 end
 
--- Check the helper's saved settings in place, broken or missing ones get their defaults; returns the table
-function ns.CleanSealHelper(saved)
+-- Bring the helper's saved table up to this version; its own place is one for the account and checked here, the
+-- settings by SettingsList.lua. Returns the table
+function ns.MoveOldSealHelper(saved)
     if type(saved) ~= "table" then
         saved = {}
     end
     MoveConditions(saved)
-    saved.conditions = ns.CleanConditions(saved.conditions)
-    saved.switchAt = ns.CleanSwitchAt(saved.switchAt)
-    saved.wrongSeal = ns.CleanWrongSeal(saved.wrongSeal)
-    for key, default in pairs(ns.DefaultSealHelper()) do
-        if type(saved[key]) ~= type(default) then
-            saved[key] = default
-        elseif type(default) == "table" and key ~= "conditions" then
-            for option, value in pairs(default) do
-                local checked = CHECKS[option](saved[key][option])
-                if checked == nil then
-                    checked = value
-                end
-                saved[key][option] = checked
-            end
-        end
-    end
     saved.x, saved.y = ns.NormalizePosition(saved.x), ns.NormalizePosition(saved.y)
     if not (saved.x and saved.y) then
         saved.x, saved.y = nil, nil
