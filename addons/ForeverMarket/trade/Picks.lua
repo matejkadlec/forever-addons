@@ -2387,7 +2387,7 @@ local function EvaluateCraft(c)
     local batch = b.batch
     local vendorOnly = true
     for _, part in ipairs(row.parts) do
-        if part.src ~= "vendor" then vendorOnly = false end
+        if not FM.FromVendor(part) then vendorOnly = false end
     end
     -- a pick of the plan before that stays in it (an automatic plan, FRV-104): its target stays, and what you crafted of
     -- it since that plan counts toward it, never again as units you hold; the room, the gold share and the batch size

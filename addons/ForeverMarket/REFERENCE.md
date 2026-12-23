@@ -1229,7 +1229,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   lists fewer units under the vendor's price than the batch needs, those count at the AH's price and the rest at the
   vendor's (FRV-887; until 1.225.12 the whole batch at the few units' price, with "too few listed"): of 25 with 3 on the AH
   at 10c and a vendor at 1s a unit costs 89c. The row tooltip says "AH and vendor" and "of 25: 3 on the AH, 22 from a
-  vendor at 1s"; such a material is never short
+  vendor at 1s"; such a material is never short. Everywhere else it counts as the vendor's: never the main material (Max
+  mat buy, Shift+click), no AH material for the cap on a craft of vendor materials alone, and "Shop materials" lists only
+  its units under the vendor's price
 * Tabs at the window's bottom edge (1.72, FRV-25: Blizzard's `PanelTabButtonTemplate` with `PanelTemplates_SetNumTabs` /
   `PanelTemplates_SetTab`, as under the Auction House and the battleground scoreboard), eight tabs in three colored groups (FRV-329)
   with a wider gap between them: **Market** (gold) **Picks**,
@@ -4551,7 +4553,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   session's first numbers (the marketplace computes, nothing else does) a grey line says to open the marketplace once
   * **Shop materials**: at the AH the Selection list of Buying with the recipe's AH materials for the number of crafts
     in the box beside it, less what is in your bags, bank and mail; a material the row crafts itself counts by its own
-    materials for the crafts still missing; no vendor materials and no crafting station. Without Buying it searches as a
+    materials for the crafts still missing; no vendor materials (of one the AH has a few units of under the vendor's
+    price just those, FRV-887) and no crafting station. Without Buying it searches as a
     click on a row does. The box is ForeverMarket's own: Blizzard's count box never goes above what your bags hold the
     materials for, so nothing would ever be missing for its number
   * With ForeverCraftQueue it stands on that AddOn's upper row, without it above Blizzard's Track Recipe checkbox. The

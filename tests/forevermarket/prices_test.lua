@@ -204,6 +204,29 @@ H.test("vendor material: the AH only while it is cheaper, the rest of the batch 
     H.same({ Unit("150", crafts).src, Unit("150", crafts).unit }, { "craft", 60 }, "crafted where that is cheaper")
 end)
 
+H.test("vendor material: a few cheaper units on the AH do not make it a craft's main material", function()
+    local FM = Load()
+    FM.VendorUnit = function(key) if key == "157" then return 100, { unit = 100 } end return nil end
+    local view = { Get = function(key)
+        if key == "157" then return { ladder = { { 90, 1 }, { 150, 50 } }, qty = 51, own = 0 } end
+        return { ladder = { { 30, 500 } }, qty = 500, own = 0 }
+    end }
+    local function Part(key, n)
+        local m = FM.MaterialUnit(key, n * 5, view, 0, {})
+        m.key, m.n = key, n
+        return m
+    end
+    -- 2 cloth at 30c and one thread, 98c of 90c once and the vendor's 1s four times: the thread is the dearer part
+    local cloth, thread = Part("158", 2), Part("157", 1)
+    H.same({ thread.unit, thread.src, thread.atVendor }, { 98, "ah", 4 }, "the thread")
+    H.same({ FM.FromVendor(thread), FM.FromVendor(cloth), FM.FromVendor({ src = "vendor" }) }, { true, false, true }, "who supplies it")
+    local row = FM.DeriveCraft({ key = "159", craft = { makes = 1 }, sell = 2000, cost = 60 + 98, parts = { cloth, thread } })
+    H.eq(row.mainKey, "158", "the cloth is what to buy at the AH")
+    H.eq(math.abs(row.maxMat - (2000 * 0.95 / 1.1 - 98) / 2) < 1e-6, true, "its highest price: " .. row.maxMat)
+    row = FM.DeriveCraft({ key = "159", craft = { makes = 1 }, sell = 2000, cost = 98, parts = { thread } })
+    H.same({ row.mainKey, row.maxMat }, {}, "the thread alone: as any craft of vendor materials, none")
+end)
+
 H.test("vendor material: its average of the last hours counts for the units from the AH alone", function()
     local FM, env, r = Load()
     FM.VendorUnit = function() return 100, { unit = 100 } end

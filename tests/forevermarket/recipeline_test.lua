@@ -4,7 +4,8 @@
 --   * the numbers are those of the recipe's row on the Craft tab, found by the recipe's spell, a variant's too; another
 --     character's row is none; a part without a price reads "no price yet"
 --   * the materials to buy: for the crafts asked for, less what you hold (used once), each once, no vendor material; one
---     the row crafts itself by its own materials, for the crafts still missing; an unpriced reagent too
+--     the row crafts itself by its own materials, for the crafts still missing; an unpriced reagent too; of a vendor
+--     material the AH has a few units of under the vendor's price only those (FRV-887)
 --   * a recipe without a row, a linked, guild or NPC window, the setting off, the marketplace off: no line; before the
 --     session's first numbers one line that says how to get them
 --   * "Shop materials" at the AH fills the Buying tab's Selection list; away from it, or with nothing to buy, a chat line
@@ -102,6 +103,12 @@ H.test("recipe line: the AH materials for a number of crafts, less what you hold
     local unpriced = { key = BELT, missing = SCALE, parts = { { key = HIDE, n = 1, src = "ah" } },
         craft = { reagents = { { key = HIDE, n = 1 }, { key = SCALE, n = 4 }, { key = THREAD, n = 1 } } } }
     H.eq(Needs(FM, unpriced, 2), "4236x2 6470x8", "a material without a price is listed too, the vendor's is not")
+    -- 25 threads for 5 crafts, 3 of them on the AH under the vendor's price; the hides need some too
+    local threads = { key = BELT, craft = {}, parts = { { key = THREAD, n = 5, src = "ah", atVendor = 22, of = 25, vendorUnit = 100 },
+        { key = HIDE, n = 1, src = "craft", makes = 1, parts = { { key = THREAD, n = 1, src = "ah", atVendor = 2, of = 5 } } } } }
+    H.eq(Needs(FM, threads, 5), "2320x3", "the 3 cheap ones, the rest is the vendor's")
+    H.eq(Needs(FM, threads, 5, { [THREAD] = 28, [HIDE] = 0 }), "2320x2", "28 held: 2 of the 30 missing")
+    H.eq(Needs(FM, threads, 1, { [THREAD] = 9 }), "", "all held")
 end)
 
 H.test("recipe line: the numbers of the recipe's row on the Craft tab", function()

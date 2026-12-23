@@ -579,6 +579,12 @@ local function MaterialUnit(key, need, view, depth, crafts)
 end
 FM.MaterialUnit = MaterialUnit
 
+-- Whether a vendor supplies a priced material (MaterialUnit's) without limit: all of it, or the rest of the batch after the
+-- few units the AH has cheaper (FRV-887)
+function FM.FromVendor(m)
+    return m.src == "vendor" or m.atVendor ~= nil
+end
+
 ---------------------------------------------------------------- crafts
 
 -- What a way to learn a recipe costs at a pass's prices: a pattern on the AH its cheapest listing, a trainer or a
@@ -677,7 +683,7 @@ function FM.DeriveCraft(row)
     -- main material: the biggest share of the cost among the ones bought on the AH
     local main
     for _, m in ipairs(parts) do
-        if m.src ~= "vendor" and (not main or m.unit * m.n > main.unit * main.n) then main = m end
+        if not FM.FromVendor(m) and (not main or m.unit * m.n > main.unit * main.n) then main = m end
     end
     if main then
         row.mainKey = main.key
@@ -1498,12 +1504,15 @@ function FM.FlipSignals(key, now, p, records)
     records = records or FM.DetailRecords(item)
     local st = { commodity = FM.ItemStacks and FM.ItemStacks(key, p) and true or false }
     local rp72, qty72, rp24, todays, days = {}, {}, {}, {}, {}
-    local foldDay, folded = FoldDay(), {} -- folded: { [day] = { sum, count } } of others' cheapest, as a rollup has it
-    local function Fold(day, sum, count)
+    -- sums: { [day] = { sum, count } } of others' cheapest over all scans of a day, the rollup's and the records' alike;
+    -- folded: { [day] = true } where that average is the day's price (DayLows reads its days the same way)
+    local foldDay, sums, folded = FoldDay(), {}, {}
+    local function Add(day, sum, count, folds)
         if count <= 0 or day < today - USUAL_DAYS or day >= today then return end
-        local e = folded[day] or { 0, 0 }
-        folded[day] = e
+        local e = sums[day] or { 0, 0 }
+        sums[day] = e
         e[1], e[2] = e[1] + sum, e[2] + count
+        if folds then folded[day] = true end
     end
     local n = 0
     local newest -- where the newest record's price stands in rp24 (the records are oldest first)
@@ -1514,8 +1523,8 @@ function FM.FlipSignals(key, now, p, records)
         if minutes then
             day, foldsTo = ScanDay(minutes, foldDay)
             -- the rollup takes every record of the day, those of an Auctionator browse scan too
-            local others = foldsTo and FM.OthersMin(f, key)
-            if others then Fold(foldsTo, others * FM.RecordScans(f), FM.RecordScans(f)) end
+            local others = day < today and FM.OthersMin(f, key)
+            if others then Add(foldsTo or day, others * FM.RecordScans(f), FM.RecordScans(f), foldsTo) end
         end
         if minutes and string_byte(f[1], 1) == 114 then
             -- a merged record counts each scan it holds, its state standing for each of them (FRV-436)
@@ -1562,11 +1571,11 @@ function FM.FlipSignals(key, now, p, records)
         local f = FM.Split(roll, ",")
         local utcDay = Dec(string_sub(f[1], 2))
         local count, _, sum = FM.RollupOthers(f)
-        if utcDay and sum then Fold(RollupDay(utcDay), sum, count) end
+        if utcDay and sum then Add(RollupDay(utcDay), sum, count, true) end
     end
     for day = today - USUAL_DAYS, today - 1 do
-        local e, v = folded[day], nil
-        if e then v = e[1] / e[2] elseif days[day] then v = FlipMedian(days[day]) end
+        local v
+        if folded[day] then v = sums[day][1] / sums[day][2] elseif days[day] then v = FlipMedian(days[day]) end
         if v then values[#values + 1] = v end
     end
     if #values >= USUAL_MIN_DAYS then st.u7d, st.u7dDays = FlipMedian(values), #values end
