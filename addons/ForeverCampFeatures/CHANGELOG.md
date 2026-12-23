@@ -1,6 +1,6 @@
 # Changelog: Forever Camp Features
 
-## 1.8.11
+## 1.8.12
 
 - Pointing at a player or a pet that is named like a camp feature ("Iron Oven", a pet "Loom") no longer alerts you
 - A camp feature at a city's gate or a zone's border that you see from one side and walk up to on the other alerts once and has one waypoint, at its exact place

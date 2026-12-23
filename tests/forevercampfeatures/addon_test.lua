@@ -586,6 +586,37 @@ H.test("two maps: another player's report and your own find are one oven, in eit
     H.eq(#seen.sounds, 1, "one alert")
 end)
 
+H.test("two maps: an oven in range from both sides is told to the players of both, once each in 5 minutes (FRV-1009)", function()
+    local ns, env, seen = Load()
+    FakeWorld(env)
+    OvenInRange(env, true)
+    Step(env, DUN_MOROGH, 0.99)
+    H.eq(#seen.sent, 1, "outside")
+    H.eq(seen.sent[1].text, "1,ironoven,1426,990,736,s,0", "with the map outside")
+    Step(env, IRONFORGE, 0.01)
+    H.eq(#seen.sent, 2, "inside")
+    H.eq(seen.sent[2].text, "1,ironoven,1455,10,736,s,0", "with the map inside")
+    Step(env, DUN_MOROGH, 0.99)
+    Step(env, IRONFORGE, 0.01)
+    H.eq(#seen.sent, 2, "nothing for walking back and forth")
+    env.clock = env.clock + 300
+    env.tick()
+    H.eq(#seen.sent, 3, "again after 5 minutes at it")
+    H.eq(#ns.Known(), 1, "one oven")
+    -- the chat lockdown holds the second map's report until it is over
+    ns, env, seen = Load()
+    FakeWorld(env)
+    OvenInRange(env, true)
+    Step(env, DUN_MOROGH, 0.99)
+    env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+    Step(env, IRONFORGE, 0.01)
+    H.eq(#seen.sent, 1, "held back")
+    OvenInRange(env, false)
+    env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+    env.tick()
+    H.eq(#seen.sent, 2, "sent afterwards, also when you left it")
+end)
+
 H.test("two maps: an oven reported over the border alerts when you see it from here or it is reported here (FRV-1009)", function()
     local ns, env, seen = Load()
     FakeWorld(env)
@@ -597,8 +628,13 @@ H.test("two maps: an oven reported over the border alerts when you see it from h
     H.eq(#seen.sounds, 1, "seen: it alerts now")
     H.same(seen.waypoints[1], { IRONFORGE, 0.01, 0.736, title = "Iron Oven" }, "at its exact place, not where you stand")
     H.eq(seen.arrow[1] and seen.arrow[1].uid, seen.waypoints[1], "the arrow points there")
+    -- a find of a lower priority on your side does not take the arrow from it
+    Later(env)
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,basiccampfire,1426,900,736,p,5", "CHANNEL", "Third")
+    H.eq(#ns.Known(), 2, "a campfire on your side")
+    H.eq(#seen.arrow, 1, "the arrow stays on the oven")
     Step(env, IRONFORGE, 0.2)
-    H.eq(#seen.sounds, 1, "not again inside")
+    H.eq(#seen.sounds, 2, "the oven and the campfire, the oven not again inside")
     -- a second report, now of the map you are on
     ns, env, seen = Load()
     FakeWorld(env)

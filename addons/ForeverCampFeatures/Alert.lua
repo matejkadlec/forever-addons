@@ -549,6 +549,8 @@ local arrowLost = false
 -- by a nameplate is set right where you stand, so the AddOn tells "reached" itself: a reached find never takes the
 -- arrow, and the arrow on one moves to the next
 local reached = {}
+-- The finds that alerted from just over a zone's border: entry -> that zone, where they count for the arrow too
+local overBorder = {}
 
 -- Keep what the last waypoint request came to
 local function NoteWaypoint(entry, result)
@@ -569,6 +571,7 @@ function ns.RemoveWaypoint(entry)
     local waypoint = waypoints[entry]
     waypoints[entry] = nil
     reached[entry] = nil
+    overBorder[entry] = nil
     if entry == arrowEntry then
         arrowEntry = nil
         arrowLost = true
@@ -652,16 +655,21 @@ end
 -- Point the arrow at the best find of your zone whose waypoint TomTom holds and you have not reached yet: the
 -- highest priority, then the nearest, then the newest (ns.PickArrowTarget). A lower one never takes it from a higher
 -- one; the arrow is set only when the best one changed, so a target the player picked in TomTom stays until a
--- better find comes. alerted, when given, is the find that alerts now: it counts also just over your zone's border
+-- better find comes. alerted, when given, is the find that alerts now: just over
+-- your zone's border it counts as your zone's from then on
 function ns.UpdateArrow(alerted)
     if not MayPointArrow() then
         return
     end
     MarkReached()
     local zone = ns.CurrentZone()
+    if alerted and alerted.map ~= zone then
+        overBorder[alerted] = zone
+    end
     local candidates = {}
     for entry, waypoint in pairs(waypoints) do
-        if (entry.map == zone or entry == alerted) and not reached[entry] and ns.IsEntryShown(entry) and IsHeld(waypoint.uid) then
+        if (entry.map == zone or overBorder[entry] == zone) and not reached[entry] and ns.IsEntryShown(entry)
+            and IsHeld(waypoint.uid) then
             candidates[#candidates + 1] = { entry = entry, priority = ns.PriorityOf(entry.key, ns.OBJECT_BY_KEY),
                 distance = ns.DistanceTo(entry) }
         end
