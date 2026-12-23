@@ -360,6 +360,8 @@ local function ReadBuffs()
     if not list.isComplete then
         ReadBuffsBySpell(list)
     end
+    ns.GetConditionState(conditionState)
+    list.sinceCombat = conditionState.inCombat and 0 or conditionState.sinceCombat
     return list, ids
 end
 

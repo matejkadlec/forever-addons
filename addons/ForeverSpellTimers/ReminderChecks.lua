@@ -340,13 +340,16 @@ local function CheckHand(entry, key, facts)
 end
 
 -- The one line of two hands that ask for the same kind: about both, or about the one whose turn is first when the text names
--- the coating and each hand has another one
+-- the coating and each hand has another one: the one with fewer charges when both ask by those, else the one that ends first
 local function JoinHands(entry, main, off)
     local isSame = main.family == off.family
     local more = main.more == off.more and (isSame or main.more ~= "wanted") and main.more or nil
     local text = more and entry.moreTexts[more].text or entry.texts[main.kind]
     if not isSame and text:find("{buff}", 1, true) then
         local isOffFirst = main.kind == "expiring" and (off.expires or math_huge) < (main.expires or math_huge)
+        if more == "charges" and main.count ~= off.count then
+            isOffFirst = off.count < main.count
+        end
         return isOffFirst and off or main
     end
     main.hand, main.more = BOTH_HANDS, more
