@@ -37,16 +37,27 @@ local _, FM = ...
 --     auctions of the item that ran when it came, an expiry the one ending then, a sale the cheapest
 --   * Undercut / Ahead / Lowest: from the newest full view of the item, the latest snapshot or a search of it newer than
 --     that (a full answer, or the first batch of a longer one sorted by price: it holds the cheapest listings). Ahead =
---     the units of others listed under your price (with their auctions where the view tells them), Undercut = Yes when
---     there are any, Lowest = others' cheapest unit. Others at exactly your price are named in the tooltip ("tied").
---     Your own auctions never count. An item whose "of the ..." variants share its listings (FM.HasVariants, or gear
+--     the units of others that sell before yours: those listed under your price and, at exactly your price, those the AH
+--     sells first (with their auctions where the view tells them); Undercut = Yes only when someone is under your price;
+--     Lowest = others' cheapest unit. Your own auctions never count, and each of several at one price has its own Ahead
+--   * The order at one price (FRV-1005): the AH sells the newest auction first. Its lists of an item sold per auction
+--     come in that order, and so do the auction IDs (a later auction has a higher one; docs/forever-api-notes.md), so in a
+--     search's answer the others at your price with a higher ID than yours are ahead, those with a lower one behind. A
+--     snapshot (no IDs), a stackable good's answer (one row per price) and a row that holds yours and others' do not tell
+--     it: then Ahead counts what is known with a "+" ("0+", never a plain 0) and the tooltip names the units in question
+--   * What a view may say of an auction (FRV-1016): an item search's answer only when it lists the auction, by its ID. A
+--     view without IDs (and a first batch that ends before the auction's place) only from the minute after the post on, for
+--     posts are stamped with their minute; a stackable good's answer of the post's own minute when it holds as many units of
+--     yours at the price as you have running there. Else "?". A view in which nobody was cheaper is good for FRESH_NO, then
+--     Undercut, Ahead, Lowest and Sells in say "?" and the tooltip what it was; a Yes keeps its hour (OLD_VIEW)
+--   * An item whose "of the ..." variants share its listings (FM.HasVariants, or gear
 --     not checked for them) is judged on the listings of your auction's variant only (its bonus key from the read's
 --     link): a search keeps each variant's listings (scan/Search.lua), the snapshot the cheapest of each variant with
 --     its count (r.last.gear: more of it may lie above, "1+"); the Battle.net feed's holds yours too, which are taken
 --     out (FRV-911, WithoutOwn): under your price only your own cheaper one is told, others of the variant may lie
 --     behind it ("?"); listings whose variant the link did not tell under your
---     price leave Undercut unknown ("?"). "?" while no view came after the auction was posted; a view older than an hour
---     is drawn grey, the tooltip names its source and age
+--     price leave Undercut unknown ("?"). A Yes of a view older than an hour is drawn grey; the tooltip names its source
+--     and age
 --   * Total = your running units of the item; Profit = what the auction brings after the AH's 5% cut less what its
 --     units cost you: what they left your bags with when you posted them (trade/Pool.lua's out book, FM.PoolPosted),
 --     else what the units you hold cost (FM.PaidBasis, as the Sell tab); looted units cost nothing (FRV-395), so a
@@ -92,7 +103,8 @@ local SAME_MINUTE = 60        -- post, read and event stamps have minute precisi
 local EXPIRY_SLACK = 25 * 60  -- an expiry comes this close to the auction's end (trade/Listings.lua)
 local MAIL_DELAY = 3600       -- a sale's mail goes out at most an hour after the sale (docs/forever-api-notes.md)
 local SAME_MAIL = 2 * 60      -- two sold lines whose mail times are this close are one row logged twice (scan/Worth.lua)
-local OLD_VIEW = 3600         -- Undercut / Ahead from a view older than this are drawn grey
+local OLD_VIEW = 3600         -- an Undercut of a view older than this is drawn grey, and Cancel undercut leaves it alone
+local FRESH_NO = 300          -- a view in which nobody was cheaper tells so for this long: others go on posting (FRV-1016)
 local TICK = 30               -- seconds between redraws of Time left while the tab shows
 
 -- the order of the states in Time left's sort, under the running rows when it sorts longest first (the default); the
@@ -181,8 +193,9 @@ end
 -- The newest full view of the listings of others that compete with a running row: { t, source ("scan", "feed",
 -- "other" for another AddOn's full scan, "search"), levels = { { unit, units, auctions (nil: not told), count (a
 -- snapshot's variant: its auctions, of which the level is the cheapest), mine (WithoutOwn) }, ... } cheapest first, partial (a first
--- batch: the cheapest listings only), unread (the cheapest unit of listings whose variant is not known), variant
--- (judged on the row's variant only) }, nil with none. cache keeps the snapshot's parsed fingerprints per key
+-- batch: the cheapest listings only, all of them up to the price upTo where it is told), unread (the listings whose variant
+-- is not known, { unit, units } each, cheapest first), variant (judged on the row's variant only), answer (a search's: the
+-- live entry, its kind and its listings one by one) }, nil with none. cache keeps the snapshot's parsed fingerprints per key
 local function ViewOf(row, r, cache)
     local key = row.key
     local snapT = type(r.last) == "table" and IsNumber(r.last.t) and r.last.t or nil
@@ -196,24 +209,24 @@ local function ViewOf(row, r, cache)
         if search and search.bonus then
             local levels = {}
             for _, level in ipairs(search.bonus[row.bonus] or {}) do levels[#levels + 1] = { level[1], level[2], level[2] } end
-            local unread = search.unread and search.unread[1] and search.unread[1][1] or nil
-            return { t = searchT, source = "search", levels = levels, partial = search.partial, unread = unread,
-                variant = true }
+            return { t = searchT, source = "search", levels = levels, partial = search.partial, upTo = search.upTo,
+                unread = search.unread or {}, variant = true, answer = search }
         end
         if not (snapT and FM.GearListings) then return nil end
         local hasGear = type(r.last.gear) == "table" and type(r.last.gear[key]) == "string"
-        local levels, unread = {}, nil
+        local levels, unread = {}, {}
         for _, g in ipairs(FM.HouseListings(key) or {}) do
             if IsNumber(g.buyout) then
                 -- no variant read for it (or the snapshot read none of the item): not known whose variant it is
                 if not hasGear or g.variant == "" then
-                    if not unread or g.buyout < unread then unread = g.buyout end
+                    unread[#unread + 1] = { g.buyout, g.n or 1 }
                 elseif g.bonus == row.bonus then
                     levels[#levels + 1] = { g.buyout, 1, 1, g.n or 1 }
                 end
             end
         end
         table_sort(levels, function(a, b) return a[1] < b[1] end)
+        table_sort(unread, function(a, b) return a[1] < b[1] end)
         if source == "feed" and hasGear then levels = WithoutOwn(levels, FM.OwnInFeed(key, row.bonus)) end
         return { t = snapT, source = source, levels = levels, unread = unread, variant = true }
     end
@@ -223,7 +236,7 @@ local function ViewOf(row, r, cache)
             -- an item sold per auction: one unit per auction (the ladder sums units, not auctions)
             levels[#levels + 1] = { level[1], level[2], search.kind == "i" and level[2] or nil }
         end
-        return { t = searchT, source = "search", levels = levels, partial = search.partial }
+        return { t = searchT, source = "search", levels = levels, partial = search.partial, upTo = search.upTo, answer = search }
     end
     if not snapT then return nil end
     local cached = cache[key]
@@ -250,11 +263,62 @@ local function ViewOf(row, r, cache)
     return view
 end
 
--- Undercut, Ahead, tied and Lowest of a running row from the view (nothing while the view is older than its post)
-local function Market(row, view)
+-- The AH's number of a row's auction, nil while it is not known: the auctions of one post carry the first one's until a read
+-- lists them
+local function OwnID(row)
+    if not row.aid or (not row.read and row.post and row.post.kind ~= "c" and row.post.qty > 1) then return nil end
+    local id = FM.Dec(row.aid)
+    return IsNumber(id) and id or nil
+end
+
+-- What a search's answer tells of a running auction: whether it lists it (true; false: not; nil: it cannot tell), and
+-- others' units at exactly its price: those the AH sells before it, those behind it, those whose order it does not tell.
+-- running: your running units of the item at that price
+local function InAnswer(row, view, running)
+    local answer, unit = view.answer, row.unit
+    if answer.kind ~= "i" then
+        -- a stackable good: one row per price, with how many of its units are yours
+        local mine, others = 0, 0
+        for _, e in ipairs(answer.list or {}) do
+            if e.unit == unit then
+                if e.own then mine = mine + e.qty else others = others + e.qty end
+            end
+        end
+        return (mine >= running and view.t >= row.posted) or nil, 0, 0, others
+    end
+    local id = OwnID(row)
+    local listed, blurred, before, behind, unknown = false, id == nil, 0, 0, 0
+    for _, e in ipairs(answer.list or {}) do
+        if e.own then
+            if id and e.ownID == id then
+                listed = true
+            elseif e.unit == unit and (e.qty > 1 or not e.ownID) then
+                blurred = true -- a row of several auctions names one of them at most
+            end
+        elseif e.unit == unit and (not view.variant or e.bonus == row.bonus) then
+            if not (id and e.auctionID) then
+                unknown = unknown + e.qty
+            elseif e.auctionID > id then
+                before = before + e.qty
+            else
+                behind = behind + e.qty
+            end
+        end
+    end
+    for _, e in ipairs(answer.bids or {}) do
+        if e.own and id and e.ownID == id then listed = true end -- yours without a buyout
+    end
+    if not listed and blurred then listed = nil end
+    return listed, before, behind, unknown
+end
+
+-- Undercut, Ahead, what lies at its price and Lowest of a running row from the view; nothing when the view cannot tell them
+-- of this auction (row.notIn: why, "older", "minute" or "unlisted"), nor once a view without anyone cheaper is over FRESH_NO
+-- old (row.wasNot: its age then, row.wasAhead: Ahead as it was). running: your running units of the item at its price
+local function Market(row, view, now, running)
     row.view = view
-    if not view or view.t < row.posted then return end
-    local ahead, auctions, tied, plus, top = 0, 0, 0, false, nil
+    if not view then return end
+    local cheaper, auctions, tied, plus, top = 0, 0, 0, false, nil
     local lowest, hidden, ended
     for _, level in ipairs(view.levels) do
         top = level[1]
@@ -265,7 +329,7 @@ local function Market(row, view)
             if not hidden then hidden, ended = level[1], level.mine == "ended" end
             plus = true
         elseif level[1] < row.unit then
-            ahead = ahead + level[2]
+            cheaper = cheaper + level[2]
             if auctions and level[3] then auctions = auctions + level[3] else auctions = nil end
             -- a snapshot keeps only the cheapest of a variant: more of it may lie under your price too
             if (level[4] or 1) > 1 then plus = true end
@@ -273,28 +337,56 @@ local function Market(row, view)
             tied = tied + level[2]
         end
     end
-    -- the first batch of a longer answer, all of it under your price: more may follow (firstBatch: Undercut scan's
-    -- result names the item, ui/AuctionsCancel.lua, FRV-315)
-    if view.partial and (top == nil or top < row.unit) then
+    local listed, before, behind, unknown = nil, 0, 0, tied
+    if view.answer and view.answer.list then listed, before, behind, unknown = InAnswer(row, view, running) end
+    -- the first batch of a longer answer that ends before the auction's place: more may follow. All of it under your price
+    -- (firstBatch): Undercut scan's result names the item (ui/AuctionsCancel.lua, FRV-315)
+    if view.upTo and (top == nil or view.upTo > top) then top = view.upTo end
+    local short = view.partial and not listed and (top == nil or top <= row.unit)
+    if short and (top == nil or top < row.unit) then
         row.firstBatch = true
         if #view.levels > 0 then plus = true end
+    elseif short and view.answer.kind == "i" then
+        plus = true -- (of a stackable good a price is one row, never cut in two)
     end
-    if view.unread and view.unread < row.unit then
+    -- whether the view may speak of this auction (FRV-1016)
+    if not listed then
+        local since = row.posted + (row.post and SAME_MINUTE or 0) -- a post's stamp is the start of its minute
+        if listed == false and not short then
+            row.notIn = "unlisted"
+        elseif view.t < since then
+            row.notIn = view.t < row.posted and "older" or "minute"
+        end
+        if row.notIn then return end
+    end
+    for _, level in ipairs(view.unread or {}) do
+        if level[1] == row.unit then unknown = unknown + level[2] end -- may be of its variant
+    end
+    if view.unread and view.unread[1] and view.unread[1][1] < row.unit then
         -- listings whose variant is not known are under your price: none of yours under it cannot be told
-        if ahead == 0 then
-            row.unknownUnder = view.unread
+        if cheaper == 0 then
+            row.unknownUnder = view.unread[1][1]
             return
         end
         plus = true
     end
-    if hidden and ahead == 0 then
+    if hidden and cheaper == 0 then
         row.hiddenUnder, row.hiddenEnded = hidden, ended or nil
         return
     end
-    row.ahead, row.aheadAuctions, row.tied, row.aheadPlus = ahead, auctions, tied, plus or nil
-    row.undercut = ahead > 0
+    local age = now - view.t
+    plus = plus or unknown > 0
+    if cheaper == 0 and age > FRESH_NO then
+        row.wasNot, row.wasAhead, row.wasPlus = age, before, plus
+        return
+    end
+    row.cheaper, row.tiedBefore, row.tiedBehind, row.tiedUnknown = cheaper, before, behind, unknown
+    row.tied = before + behind + unknown
+    row.ahead, row.aheadPlus = cheaper + before, plus or nil
+    row.aheadAuctions = auctions and auctions + before -- (an item sold per auction: a unit is an auction)
+    row.undercut = cheaper > 0
     row.lowest = lowest
-    row.old = FM.Now() - view.t > OLD_VIEW
+    row.old = age > OLD_VIEW
 end
 
 -- Sells in (FRV-51): the seconds Ahead plus the auction's units take at the units the item sold per 12h lately (the
@@ -314,6 +406,8 @@ local function SellsIn(row, now, rates)
     row.sellsIn = rate > 0 and (row.ahead + row.units) / rate * 12 * 3600 or math_huge
     if row.ends then
         row.inTime = row.sellsIn <= row.ends - now
+        -- units at its price whose order is not known may sell first: in time only with them ahead too
+        if row.inTime and row.sellsIn + row.tiedUnknown / rate * 12 * 3600 > row.ends - now then row.inTime = nil end
     elseif row.sellsIn > row.latest - now then
         row.inTime = false
     end
@@ -328,7 +422,7 @@ end
 ---------------------------------------------------------------- the rows
 
 -- Your auctions now, the rows of the tab (unfiltered, unsorted) and a summary: { running, units, value, sold, soldMoney,
--- expired, undercut, toCancel (what Cancel undercut takes), readT = the last read of your auctions, viewT = the latest
+-- expired, undercut, readT = the last read of your auctions, viewT = the latest
 -- snapshot's time }. now: seconds (FM.Now() by default)
 function FM.AuctionsRows(now)
     local r = FM.HouseR() -- at the open Auction House (FRV-896)
@@ -618,6 +712,13 @@ function FM.AuctionsRows(now)
     -- your last visit to a mailbox, an expired one until that visit; a gone one no notification told about is not
     local out = {}
     local cache, rates = {}, {}
+    local runAt = {} -- your running units per item and price
+    for _, row in ipairs(rows) do
+        if row.state == "run" and now < (row.ends or row.latest) then
+            local at = row.key .. "@" .. row.unit
+            runAt[at] = (runAt[at] or 0) + row.units
+        end
+    end
     local visit = type(r.mailVisit) == "table" and IsNumber(r.mailVisit[char]) and r.mailVisit[char] or nil
     for _, row in ipairs(rows) do
         local keep = false
@@ -636,7 +737,7 @@ function FM.AuctionsRows(now)
             if row.state == "run" then
                 row.variants = (FM.HasVariants and FM.HasVariants(row.key)) or (FM.SuffixUnknown and FM.SuffixUnknown(row.key))
                     or nil
-                Market(row, ViewOf(row, r, cache))
+                Market(row, ViewOf(row, r, cache), now, runAt[row.key .. "@" .. row.unit])
                 SellsIn(row, now, rates)
             end
             if row.state == "sold" then row.tint = SOLD_TINT end
@@ -647,7 +748,7 @@ function FM.AuctionsRows(now)
 
     -- Total: your running units of each item; the summary
     local total = {}
-    local info = { running = 0, units = 0, value = 0, sold = 0, soldMoney = 0, expired = 0, undercut = 0, toCancel = 0,
+    local info = { running = 0, units = 0, value = 0, sold = 0, soldMoney = 0, expired = 0, undercut = 0,
         readT = readT, viewT = type(r.last) == "table" and IsNumber(r.last.t) and r.last.t or nil,
         viewSource = type(r.last) == "table" and r.last.source or nil }
     for _, row in ipairs(out) do
@@ -657,7 +758,6 @@ function FM.AuctionsRows(now)
             info.units = info.units + row.units
             info.value = info.value + row.units * row.unit
             if row.undercut then info.undercut = info.undercut + 1 end
-            if FM.AuctionsUndercut(row) then info.toCancel = info.toCancel + 1 end
         elseif row.state == "sold" then
             info.sold = info.sold + 1
             info.soldMoney = info.soldMoney + math_floor(row.units * row.unit * (1 - CUT))
@@ -745,8 +845,8 @@ local function SecondsLeft(row)
     return math_max(0, row.ends - FM.Now())
 end
 
--- A market value of a running row: grey when its view is old, "?" while no view came after its post (or its variant's
--- listings cannot be told apart); empty on a sold or expired row
+-- A market value of a running row: grey when its view is old, "?" while no view may speak of it (Market above); empty on a
+-- sold or expired row
 local function MarketText(row, text)
     if row.state ~= "run" then return "" end
     if row.undercut == nil then return GREY .. "?|r" end
@@ -771,7 +871,7 @@ FM.AUCTIONS_COLUMNS = {
         sort = function(r) return r.unit end },
     { title = "Units", tip = "Units: of this auction (a running one: what is left of it). All your running units of the item are in the row tooltip.", width = 45,
         text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
-    { title = "Undercut", tip = FM.GuideWordTip("undercut", "An item with \"of the ...\" variants is judged on your auction's variant only. \"?\": no full view since you posted it, listings whose variant is not known are under your price, or the Battle.net feed names only your own cheaper auction (or one at the price of yours that ended since) and others may be behind it. Grey: the view is over an hour old (the tooltip says how old)."), -- Undercut and Ahead start with their words of the help page (core/Guide.lua, FRV-449)
+    { title = "Undercut", tip = FM.GuideWordTip("undercut", "An item with \"of the ...\" variants is judged on your auction's variant only; \"?\" also while listings whose variant is not known are under your price, or the Battle.net feed names only your own cheaper auction (or one at the price of yours that ended since) and others may be behind it. A grey Yes: the view is over an hour old (the row's tooltip says how old)."), -- Undercut and Ahead start with their words of the help page (core/Guide.lua, FRV-449)
         width = 65, text = function(r)
             return MarketText(r, r.undercut and (RED .. "Yes|r") or (GREEN .. "No|r"))
         end, sort = function(r)
@@ -779,7 +879,7 @@ FM.AUCTIONS_COLUMNS = {
             if r.undercut == nil then return 1 end
             return r.undercut and 2 or 0
         end },
-    { title = "Ahead", tip = FM.GuideWordTip("ahead", "Others at exactly your price are in the tooltip: the AH's order among them is not known. Your own auctions never count."),
+    { title = "Ahead", tip = FM.GuideWordTip("ahead", "The row's tooltip tells them apart, with those at your price that sell after yours. Your own auctions never count."),
         width = 60, text = function(r)
             if r.ahead == nil then return MarketText(r, "") end
             return MarketText(r, FM.FormatCount(r.ahead) .. (r.aheadPlus and "+" or "") .. ((r.aheadAuctions and r.ahead > 0)
@@ -797,7 +897,7 @@ FM.AUCTIONS_COLUMNS = {
         end, sort = function(r) return r.profit end },
     -- a running row's ban icon sits in this column (FRV-51, ui/AuctionsCancel.lua); its sort puts what Cancel undercut
     -- takes first
-    { title = "Cancel", tip = "Cancel: the ban icon cancels this auction at the AH, one per click; a bid on it asks once more (the icon turns orange: click it again). Only at the AH, never in combat, and only an auction of the last read of your auctions (one posted since: a moment later). The deposit is not returned. Sorted by it: first the auctions Cancel undercut takes.",
+    { title = "Cancel", tip = "Cancel: the ban icon cancels this auction at the AH, one per click, also while the AH is busy: dots until it is done, then the row says Cancelled. A bid on it asks once more (the icon turns orange: click it again). Only at the AH, never in combat, and only an auction of the last read of your auctions (one posted since: a moment later). The deposit is not returned. Sorted by it: first the auctions Cancel undercut takes.",
         width = 54, asc = true, text = function() return "" end, sort = function(r)
             if r.state ~= "run" then return nil end
             if FM.AuctionsUndercut(r) then return 0 end
@@ -845,6 +945,45 @@ local function RepostAt(row)
     return ok and IsNumber(price) and price or nil
 end
 
+-- "just now", "12 min ago", "3h ago"
+local function Since(seconds)
+    if seconds < 60 then return "just now" end
+    if seconds < 3600 then return math_floor(seconds / 60) .. " min ago" end
+    return FM.FormatAge(seconds) .. " ago"
+end
+
+-- Why a running row says "?" although a view came, where the view itself is the reason (FRV-1016)
+local function NotToldText(row, now)
+    local view = row.view
+    if not view then return "No full view of the AH yet." end
+    local name = VIEW_NAME[view.source]
+    if row.wasNot then
+        return "Not undercut " .. Since(row.wasNot) .. " (" .. name .. ")" .. ((row.wasAhead > 0 or row.wasPlus)
+            and ", " .. FM.FormatCount(row.wasAhead) .. (row.wasPlus and "+" or "") .. " ahead at your price" or "")
+            .. ": others may have posted since. Nobody cheaper is good for " .. FRESH_NO / 60 .. " minutes."
+    end
+    local when = " (" .. name .. ", " .. FM.FormatAge(now - view.t) .. " ago)"
+    if row.notIn == "unlisted" then
+        return "The newest answer of the AH" .. when .. " does not list this auction: it was posted later, or has sold or ended since "
+            .. "your auctions were read."
+    elseif row.notIn == "minute" then
+        return "The newest full view" .. when .. " is of the minute this auction was posted in: whether it came after it is not known."
+    end
+    return "The newest full view" .. when .. " is older than this auction."
+end
+
+-- Others' units at your price: which of them the AH sells first (FRV-1005)
+local function AtPriceText(row)
+    local parts = {}
+    if row.tiedBefore > 0 then parts[#parts + 1] = ORANGE .. FM.FormatCount(row.tiedBefore) .. "|r sell before yours" end
+    if row.tiedBehind > 0 then parts[#parts + 1] = FM.FormatCount(row.tiedBehind) .. " after yours" end
+    if row.tiedUnknown > 0 then
+        parts[#parts + 1] = FM.FormatCount(row.tiedUnknown) .. " whose order is not known" .. GREY ..
+            (row.view.source == "search" and " (the AH does not tell it)" or " (a search of the item may tell)") .. "|r"
+    end
+    return table_concat(parts, ", ")
+end
+
 -- Sells in (FRV-51): "about 6h  for 14 units at 40 per 12h  not in time"; "never" when none sold lately
 local function SellsInText(row)
     local when
@@ -860,8 +999,8 @@ local function SellsInText(row)
     else
         when = "more than a week"
     end
-    when = when .. GREY .. string_format("  for %s units at %s per 12h|r", FM.FormatCount(row.ahead + row.units),
-        FM.FormatCount(math_floor(row.rate + 0.5)))
+    when = when .. GREY .. string_format("  for %s units at %s per 12h|r", FM.FormatCount(row.ahead + row.units) ..
+        (row.aheadPlus and "+" or ""), FM.FormatCount(math_floor(row.rate + 0.5)))
     if row.inTime == false then return when .. RED .. "  not in time|r" end
     if row.inTime then return when .. GREEN .. "  in time|r" end
     return when
@@ -924,13 +1063,13 @@ function FM.AuctionsTooltipLines(tip, row, above)
                 VIEW_NAME[view.source] .. " " .. FM.FormatAge(now - view.t) .. " ago, which tells no other price of it: whether others are "
                 .. "under this one is not known. The Undercut scan at the AH tells.|r", 1, 1, 1, true)
         elseif row.undercut == nil then
-            local why = view and ("The newest full view (" .. VIEW_NAME[view.source] .. ", " .. FM.FormatAge(now - view.t)
-                .. " ago) is older than this auction.") or "No full view of the AH yet."
-            tip:AddLine(GREY .. why .. " A deep scan or the Undercut scan at the AH tells.|r", 1, 1, 1, true)
+            tip:AddLine(GREY .. NotToldText(row, now) .. " A deep scan or the Undercut scan at the AH tells.|r", 1, 1, 1, true)
         else
-            if (row.tied or 0) > 0 then
-                Line(tip, "Tied", FM.FormatCount(row.tied) .. " units" .. GREY .. "  of others at exactly your price (the AH's order among them is not known)|r")
+            -- what Ahead is made of, and what it leaves out (FRV-1005)
+            if row.cheaper > 0 and row.tied > 0 then
+                Line(tip, "Under your price", FM.FormatCount(row.cheaper) .. (row.cheaper == 1 and " unit" or " units") .. " of others")
             end
+            if row.tied > 0 then Line(tip, "At your price", AtPriceText(row)) end
             if view.variant then
                 tip:AddLine(GREY .. "Of the listings of this auction's \"of the ...\" only" .. (view.source ~= "search" and
                     " (a snapshot keeps the cheapest of each variant and its count)" or "") .. ".|r", 1, 1, 1, true)

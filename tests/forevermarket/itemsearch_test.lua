@@ -84,6 +84,10 @@ H.test("item search: a row of yours and others' at one price counts theirs, and 
     local live = FM.live[KEY]
     H.same({ live.ladder, live.own, live.ownMin }, { { { 500, 1 } }, 4, 500 }, "one unit of the other seller at 5s, four yours")
     for _, e in ipairs(live.list) do H.eq(e.auctionID, nil, "its auction may be yours") end
+    -- a row all yours keeps its number apart: Undercut and Ahead find your auction by it (FRV-1005, FRV-1016)
+    local own = {}
+    for _, e in ipairs(live.list) do own[#own + 1] = e.unit .. ":" .. tostring(e.ownID) end
+    H.eq(table.concat(own, ","), "500:nil,500:nil,600:8", "the numbers of yours")
 end)
 
 H.test("item search: a buyout of a row that groups 5 auctions counts one unit", function()

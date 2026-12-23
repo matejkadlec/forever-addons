@@ -16,7 +16,8 @@ local _, FM = ...
 --     asked: somebody waits for this price (a row selected on Buying or Selling, Refresh). Asked requests go
 --     first, the newest of them first; an asker's newer one replaces its older one that has not gone out. Background: the
 --     rest, first in first out (the Buy tab's Check all, Undercut scan of ui/AuctionsCancel.lua, the flip check of
---     scan/Search.lua), only while no asked one waits
+--     scan/Search.lua), only while no asked one waits and, for the clicks on Cancelling, no cancel is on its way
+--     (FM.AuctionsCancelling, FRV-1007)
 --   * Blizzard's pages: a background search waits while Blizzard shows a commodity's Sell page or Buy page, one of an
 --     item sold per auction also while it shows an item's: their lists follow every search result
 --     (FM.SnipePageInTheWay, scan/Sniper.lua). An asked one goes out (FRV-728); is the item the page's own and its last
@@ -891,12 +892,19 @@ local function CallKnown(r)
     return r.call ~= nil and not r.loading
 end
 
--- The first request that can go: its call is known, and for a background one no asked one waits and no page of Blizzard's
--- is in its way; nil without one
+-- What keeps a background request of this kind waiting: "cancel" (one is on its way, or a click on Cancelling was a moment
+-- ago and the next may follow: a search would keep the AH's throttle busy for it, FRV-1007) or "page" (one of Blizzard's)
+local function BackgroundHeld(kind)
+    if FM.AuctionsCancelling and FM.AuctionsCancelling() then return "cancel" end
+    return PageHolds(kind) and "page" or nil
+end
+
+-- The first request that can go: its call is known, and for a background one no asked one waits and nothing holds it back;
+-- nil without one
 local function NextIndex()
     local asked = Q.requests[1] ~= nil and Q.requests[1].asked -- (they stand first)
     for i, r in ipairs(Q.requests) do
-        if r.asked == asked and CallKnown(r) and (asked or not PageHolds(r.call)) then return i end
+        if r.asked == asked and CallKnown(r) and (asked or not BackgroundHeld(r.call)) then return i end
     end
     return nil
 end
@@ -1201,12 +1209,13 @@ function FM.SearchRequestDrop(who, background)
     for _, r in pairs(Q.reading) do Forget(r) end
 end
 
--- What the list's request waits for: "combat", "scan", "purchase", "page" (a background one: Blizzard's page), "sniper"
--- (its turn while sniping), "throttle", or "answer" (the searches before it)
+-- What the list's request waits for: "combat", "scan", "purchase", "cancel" or "page" (a background one, BackgroundHeld),
+-- "sniper" (its turn while sniping), "throttle", or "answer" (the searches before it)
 local function Reason(r)
     local held = FM.SearchHeld(nil)
     if held == "combat" or held == "scan" or held == "purchase" then return held end
-    if not r.asked and PageHolds(r.call) then return "page" end
+    local back = not r.asked and BackgroundHeld(r.call)
+    if back then return back end
     if SniperHasAH() then return "sniper" end
     return held == "throttle" and held or "answer"
 end
@@ -1242,6 +1251,7 @@ local REASON_TEXT = {
     purchase = "A purchase is on its way: the check follows it.",
     throttle = "The AH is busy: a moment.",
     combat = "In combat: the check waits.",
+    cancel = "A cancel is on its way: the check follows it.", -- (background work only)
     page = "The Auction House shows an item's own page or Selling: the check waits until you leave it.", -- (background work only)
     sniper = "The sniper has the AH: the check goes out in its turn.",
 }

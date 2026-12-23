@@ -255,7 +255,9 @@ local function FlipsFollow(keys)
     end
 end
 
--- The listings of an answer's rows, cheapest first, as entry.list
+-- The listings of an answer's rows, cheapest first, as entry.list. Yours keep their auction ID as ownID, never as auctionID:
+-- a listing's auctionID is one to buy. It tells which of your auctions the answer holds and which of several at one price
+-- the AH sells first (ui/Auctions.lua, FRV-1005, FRV-1016)
 local function ListOf(rows)
     local list = {}
     for _, row in ipairs(rows) do
@@ -266,7 +268,10 @@ local function ListOf(rows)
             list[#list + 1] = { unit = unit, qty = n, left = row.left, link = row.link, auctionID = row.auctionID, bonus = row.bonus,
                 minBid = row.minBid, myBid = row.myBid }
         end
-        if row.qty > n then list[#list + 1] = { unit = unit, qty = row.qty - n, own = true, left = row.left, link = row.link, minBid = row.minBid } end
+        if row.qty > n then
+            list[#list + 1] = { unit = unit, qty = row.qty - n, own = true, ownID = row.auctionID, left = row.left, link = row.link,
+                minBid = row.minBid }
+        end
     end
     return list
 end
@@ -784,10 +789,11 @@ local function BidRow(r)
     local qty = type(r.quantity) == "number" and not FM.IsSecret(r.quantity) and r.quantity > 0 and r.quantity or 1
     local own = not FM.IsSecret(r.containsOwnerItem) and r.containsOwnerItem or nil
     local minBid, mine = BidOf(r)
-    return { minBid = minBid, myBid = mine, qty = qty, own = own, link = link,
+    local id = type(r.auctionID) == "number" and not FM.IsSecret(r.auctionID) and r.auctionID or nil
+    return { minBid = minBid, myBid = mine, qty = qty, own = own, ownID = own and id or nil, link = link,
         left = r.timeLeftSeconds or FM.BAND_MIN_SECONDS[r.timeLeft or 0] or 0,
         bonus = link and not FM.LinkNameless(link) and FM.GearBonusKey(FM.GearVariant(link)) or nil,
-        auctionID = not own and type(r.auctionID) == "number" and not FM.IsSecret(r.auctionID) and r.auctionID or nil }
+        auctionID = not own and id or nil }
 end
 
 local function CaptureItem(itemKey)
