@@ -32,8 +32,9 @@ end
 -- The Field of Honor week the player can do now: { number, quest, state = "on" (in the quest log), "ready" (to be handed
 -- in) or "off" (not taken yet), kind, count, battleground (Data/Weekly.lua), maybe = it may not be offered yet }. One in
 -- the quest log, else the first that is not done, since each needs the one before it. nil: none, or the player is too low
--- for them, or the game did not tell
-function ns.OpenWeek(char)
+-- for them, or the game did not tell. rank: its rank with the running week's cap where the saved one is older
+-- (ns.RankNow)
+function ns.OpenWeek(char, rank)
     if (char.level or 0) < ns.WEEKLY_LEVEL then
         return nil
     end
@@ -49,7 +50,7 @@ function ns.OpenWeek(char)
     end
     local week = ns.WEEKLY_QUESTS[open or 0]
     local state = week and quests[week.quest]
-    if not state or (state == "off" and open > SeasonWeek(char.rank)) then
+    if not state or (state == "off" and open > SeasonWeek(rank or char.rank)) then
         return nil
     end
     return { number = open, quest = week.quest, state = state, kind = week.kind, count = week.count,

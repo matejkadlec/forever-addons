@@ -345,7 +345,7 @@ local function State(char, other)
         weekHours = (ns.WeekHours(games, seen)) }
     local pace, weeks = ns.CharacterPace(char, seen)
     info.pace, info.paceEstimate = ns.PlanPace(rates, rank, info.weekHours, pace, weeks, ns.TurnInPace(char, seen))
-    info.week = ns.OpenWeek(char)
+    info.week = ns.OpenWeek(char, rank)
     -- what lies in the bank is owned either way, but pays for the plan only while it counts
     local owned, held = ns.OwnedRewards(char), ns.HeldItems(char)
     local pays, reading = ns.HeldItems(char, not db.countBank), ns.GameReading(char, not db.countBank)
@@ -456,7 +456,16 @@ end
 -- it is only this character's, the plans of the others stay
 function ns.PlanChanged(own)
     changed, missingTries = true, 0
-    changes = changes + (own and 0 or 1)
+    if own then
+        TellAfter((InCombatLockdown() or ns.InBattleground()) and TELL_AFTER_BUSY or TELL_AFTER)
+    else
+        ns.OthersChanged()
+    end
+end
+
+-- Only the plans of the other characters are due again: a set of settings changed that the played one may not use
+function ns.OthersChanged()
+    changes = changes + 1
     TellAfter((InCombatLockdown() or ns.InBattleground()) and TELL_AFTER_BUSY or TELL_AFTER)
 end
 

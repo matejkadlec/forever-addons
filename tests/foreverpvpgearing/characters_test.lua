@@ -308,6 +308,47 @@ H.test("its settings: its own set, else All characters'", function()
     H.eq(grum.state.picks, nil)
 end)
 
+H.test("a change of a set the played character does not use reaches the other one's plan", function()
+    local ns = Load()
+    local settings = P.Settings(ns, { trinketFirst = true })
+    settings.characters = { ["Dusty Glim"] = P.Settings(ns, { trinketFirst = true }) }
+    local env
+    ns, env = Login(Data({ [DUSTY] = Dusty(), [GRUM] = Dusty() }), nil, nil, settings)
+    env.SlashCmdList.FPG("")
+    ns.ViewCharacter(DUSTY)
+    local mine, dusty = ns.GetPlan(), ns.PlanOf(DUSTY)
+    local trinket = dusty.aim.items[1]
+    H.eq(ns.ITEMS[trinket].slot, "trinket")
+    -- as the settings page does for "Settings for: Dusty Glim"
+    ns.SetOption("trinketFirst", false, "Dusty Glim")
+    H.eq(ns.GetPlan(), mine, "the hunter's plan has nothing to do with it")
+    local aim = ns.PlanOf(DUSTY).aim.items[1]
+    H.eq(aim ~= trinket, true, "hers starts with something else")
+    env.Advance(1)
+    local first = env.ForeverPvPGearingFrame.pages[1].rows[2]
+    H.eq(first.line.id, aim, "the open window shows it")
+    -- her own set removed: All characters' counts again
+    ns.settings:RemoveSet("Dusty Glim")
+    H.eq(ns.PlanOf(DUSTY).aim.items[1], trinket)
+    -- and All characters' while the hunter has its own
+    ns.settings:CreateSet("Elfiehu Ntress")
+    H.eq(ns.PlanOf(GRUM).aim.items[1], trinket)
+    ns.SetOption("trinketFirst", false, "*")
+    H.eq(ns.PlanOf(GRUM).aim.items[1] ~= trinket, true)
+    H.eq(ns.GetPlan(true).aim.items[1], mine.aim.items[1], "the hunter's set stays")
+end)
+
+H.test("the open Field of Honor week goes by the running week too", function()
+    local ns = Load()
+    local quests = {}
+    for number, week in ipairs(ns.WEEKLY_QUESTS) do quests[week.quest] = number <= 4 and "done" or "off" end
+    local char = Dusty({ time = NOW - 6 * DAY, quests = quests })
+    H.eq(ns.OpenWeek(char), nil, "week 5 was not open when it was seen")
+    ns = Login(Data({ [DUSTY] = char, [GRUM] = Dusty({ quests = quests }) }))
+    H.eq(select(2, ns.PlanOf(DUSTY)).week.number, 5, "since the reset it is")
+    H.eq(select(2, ns.PlanOf(GRUM)).week, nil, "seen this week: as the game told it then")
+end)
+
 H.test("the running week's cap counts for a character seen before the last weekly reset", function()
     local ns = Load()
     local rank = { level = 5, points = 240, needed = 1500, total = 5240, weekLevel = 7, weekCap = 7000 }

@@ -92,7 +92,11 @@ local function DeclareSettings()
         hasTransfer = true,
         list = ListSettings(),
         OnChange = Everything,
-        OnRefresh = function() ns.RefreshSettingsPanel() end
+        -- every change of a set ends here, also of one the played character does not use: another one's plan may (FRV-692)
+        OnRefresh = function()
+            ns.OthersChanged()
+            ns.RefreshSettingsPanel()
+        end
     })
 end
 
