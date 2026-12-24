@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> Spell Timers. Built like Forever Marketplace's
 -- page (FRV-834): the header of the shared settings code (JimsForeverSettings.lua, FRV-575), the tab General and one
--- per class of Spells.lua, and on each tab titled cards whose settings explain themselves in their tooltips. The page
+-- per class with bars or reminders, and on each tab titled cards whose settings explain themselves in their tooltips. The page
 -- shows and changes the set picked in "Settings for"; what each setting is stands in SettingsList.lua. A class's tab
 -- can be set on every character, but the Unsealed Wrath card is greyed where the talent of the player is missing.
 
@@ -1128,10 +1128,10 @@ local function BuildClass(tab, class)
     end
 end
 
--- The tabs: General, then every class of Spells.lua in its order
+-- The tabs: General, then every class of Spells.lua in its order, then those that have only reminders
 local function ListTabs()
     local list = { { name = "General", build = BuildGeneral } }
-    for _, class in ipairs(ns.TrackedClasses(ns.SPELLS)) do
+    for _, class in ipairs(ns.TrackedClasses(ns.SPELLS, ns.REMINDERS)) do
         list[#list + 1] = {
             name = ns.ClassLabel(class),
             build = function(tab) BuildClass(tab, class) end

@@ -120,13 +120,15 @@ function ns.SpellsOfClass(spells, class)
     return list
 end
 
--- The classes of the registry, each once, in its order (the order of the settings page's tabs)
-function ns.TrackedClasses(spells)
+-- The classes of one registry or of several, each once, in their order (the order of the settings page's tabs)
+function ns.TrackedClasses(...)
     local list, seen = {}, {}
-    for _, entry in ipairs(spells) do
-        if not seen[entry.class] then
-            seen[entry.class] = true
-            list[#list + 1] = entry.class
+    for _, entries in ipairs({ ... }) do
+        for _, entry in ipairs(entries) do
+            if not seen[entry.class] then
+                seen[entry.class] = true
+                list[#list + 1] = entry.class
+            end
         end
     end
     return list

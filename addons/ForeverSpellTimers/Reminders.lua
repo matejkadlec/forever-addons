@@ -19,6 +19,9 @@ local _, ns = ...
 --     choice     the value of the option below that picks this spell
 --   needs      { spell ID, ... }: it counts only for a character that knows one of these (nil: one of its spells; every
 --              character of the class when it has none either)
+--   minLevel   it counts only from this level on (nil: from the first)
+--   onlyWith   { spellID, unless }: it counts only for a character that knows this one of its spells, or with the boolean
+--              option unless on (nil: for every one that knows any of them)
 --   needsOption   { option, value }: it counts only while that option has this value
 --   needsTalent   the spell ID of a talent of ns.REMINDER_TALENTS: it counts only for a character that has it, not while
 --              that is not known
@@ -116,6 +119,8 @@ local WARLOCK_ARMOR_SECONDS = 1800
 local DEMONIC_SACRIFICE_SECONDS = 7200
 local WARLOCK_STONE_SECONDS = 7200
 local SOULSTONE_SECONDS = 1800
+-- The Shaman's (build 1.60.1.71619): Water Shield and Lightning Shield
+local SHAMAN_SHIELD_SECONDS = 600
 
 -- Whether a buff should be there: by the spec, or whatever the talents are
 ns.EXPECT = {
@@ -241,6 +246,31 @@ local SACRIFICE_BUFFS = {
     { ids = { ns.DEMONIC_SACRIFICE, 18789, 18790, 18791, 18792 }, duration = DEMONIC_SACRIFICE_SECONDS }
 }
 local CREATE_SPELLSTONE, CREATE_FIRESTONE = { 2362, 17727, 17728 }, { 6366, 17951, 17952, 17953 }
+
+-- What a Rogue can want on a hand: a family of ns.COATINGS, or any
+local POISON_CHOICES = {
+    { value = "any", name = "Any" }, { value = "instantPoison", name = "Instant Poison" },
+    { value = "deadlyPoison", name = "Deadly Poison" }, { value = "woundPoison", name = "Wound Poison" },
+    { value = "mindNumbingPoison", name = "Mind-numbing Poison" }, { value = "cripplingPoison", name = "Crippling Poison" }
+}
+
+-- The spells that put each imbue on a weapon, and Water Shield, a Restoration talent on Forever
+local ROCKBITER_WEAPON = { 8017, 8018, 8019, 10399, 16314, 16315, 16316 }
+local FLAMETONGUE_WEAPON = { 8024, 8027, 8030, 16339, 16341, 16342 }
+local FROSTBRAND_WEAPON = { 8033, 8038, 10456, 16355, 16356 }
+local WINDFURY_WEAPON = { 8232, 8235, 10486, 16362 }
+local WATER_SHIELD = 408510
+
+-- One list with the values of all of these
+local function JoinLists(...)
+    local joined = {}
+    for _, list in ipairs({ ... }) do
+        for _, value in ipairs(list) do
+            joined[#joined + 1] = value
+        end
+    end
+    return joined
+end
 
 -- The talents a class's reminders ask for (Spec.lua, ns.HasTalent)
 ns.REMINDER_TALENTS = { HUNTER = { LONE_WOLF }, WARLOCK = { ns.DEMONIC_PACT } }
@@ -977,6 +1007,130 @@ ns.REMINDERS = {
             }
         },
         enabled = true
+    },
+    -- the Rogue's: his poisons are items, so there is no spell to know (client tables of 1.60.1.71619)
+    {
+        key = "roguePoison",
+        class = "ROGUE",
+        name = "Poison",
+        note = "A line while a weapon of yours has no poison on it, and one before the poison runs out or while it has few "
+            .. "charges left. It counts from level 20, the level of the first poison.",
+        check = "weapon",
+        reads = { "weapon" },
+        minLevel = 20,
+        weapon = { families = { "instantPoison", "deadlyPoison", "woundPoison", "mindNumbingPoison", "cripplingPoison" },
+            wants = { main = "roguePoisonMain", off = "roguePoisonOff" } },
+        charges = { option = "roguePoisonCharges" },
+        icon = 8679, -- Instant Poison
+        texts = {
+            missing = "You don't have a poison on your {hand}",
+            expiring = "Refresh the poison on your {hand} before it expires",
+            wrong = "Apply {buff} to your {hand}"
+        },
+        moreTexts = {
+            wanted = { text = "You don't have {buff} on your {hand}" },
+            charges = { text = "Refresh the poison on your {hand} ({count} charges left)" }
+        },
+        options = {
+            {
+                key = "roguePoisonMain", kind = "choice", name = "Main hand poison I want", default = "any",
+                note = "Any: every poison counts. With one chosen a line also shows while another poison is on your main hand.",
+                choices = POISON_CHOICES
+            },
+            {
+                key = "roguePoisonOff", kind = "choice", name = "Off hand poison I want", default = "any",
+                note = "Any: every poison counts. With one chosen a line also shows while another poison is on your off hand.",
+                choices = POISON_CHOICES
+            },
+            {
+                key = "roguePoisonCharges", kind = "number", name = "Warn under this many charges", default = 10,
+                min = 1, max = 50,
+                note = "With fewer charges than this you are told to refresh the poison: 1 to 50. With 1 you never are, only "
+                    .. "once it is gone. Crippling Poison has no charges."
+            }
+        },
+        enabled = true
+    },
+    -- the Shaman's: every rank of the skill lines in the client's data (build 1.60.1.71619)
+    {
+        key = "shamanImbue",
+        class = "SHAMAN",
+        name = "Weapon imbue",
+        note = "A line while a weapon of yours has no Rockbiter, Flametongue, Frostbrand or Windfury Weapon on it, and one "
+            .. "before the one it has runs out.",
+        check = "weapon",
+        needs = JoinLists(ROCKBITER_WEAPON, FLAMETONGUE_WEAPON, FROSTBRAND_WEAPON, WINDFURY_WEAPON),
+        reads = { "weapon" },
+        weapon = { families = { "rockbiterWeapon", "flametongueWeapon", "frostbrandWeapon", "windfuryWeapon" },
+            wants = { main = "shamanImbue", off = "shamanImbue" },
+            makes = { rockbiterWeapon = ROCKBITER_WEAPON, flametongueWeapon = FLAMETONGUE_WEAPON,
+                frostbrandWeapon = FROSTBRAND_WEAPON, windfuryWeapon = WINDFURY_WEAPON } },
+        noun = "a weapon imbue",
+        texts = {
+            missing = "You don't have a weapon imbue on your {hand}",
+            expiring = "Refresh your {buff} before it expires",
+            wrong = "Switch to {buff} on your {hand}"
+        },
+        moreTexts = { wanted = { text = "You don't have {buff} on your {hand}" } },
+        options = {
+            {
+                key = "shamanImbue", kind = "choice", name = "Imbue I want", default = "any",
+                note = "Any: every imbue counts. With one chosen a line also shows while another imbue is on a weapon of yours. "
+                    .. "One you have not learned yet gives no line.",
+                choices = {
+                    { value = "any", name = "Any" }, { value = "rockbiterWeapon", name = "Rockbiter Weapon" },
+                    { value = "flametongueWeapon", name = "Flametongue Weapon" },
+                    { value = "frostbrandWeapon", name = "Frostbrand Weapon" },
+                    { value = "windfuryWeapon", name = "Windfury Weapon" }
+                }
+            }
+        },
+        enabled = true
+    },
+    {
+        key = "shamanShield",
+        class = "SHAMAN",
+        name = "Water Shield or Lightning Shield",
+        note = "For a Shaman who has learned Water Shield: a line while neither shield is on you, and one before the one you "
+            .. "have runs out or at its last charge. In a fight the game hides its charges, so there it goes by your cast and "
+            .. "its 10 minutes.",
+        check = "buff",
+        -- Water Shield first: whoever has learned it is told to cast it. The other spells named Lightning Shield are the
+        -- damage of its orbs, and 408511 is the mana of Water Shield
+        spells = {
+            { ids = { WATER_SHIELD }, duration = SHAMAN_SHIELD_SECONDS },
+            { ids = { 324, 325, 905, 945, 8134, 10431, 10432 }, duration = SHAMAN_SHIELD_SECONDS } -- Lightning Shield
+        },
+        own = true,
+        namesBest = true,
+        onlyWith = { spellID = WATER_SHIELD, unless = "shamanShieldWithoutWater" },
+        -- the client's tables: no charge is used within 3.5 seconds of the last one
+        charges = { option = "shamanShieldCharges", full = 3, hits = { recovery = 3.5, option = "shamanShieldInFight" } },
+        noun = "Lightning Shield",
+        texts = {
+            missing = "You don't have an active {buff}",
+            expiring = "Refresh your {buff} before it expires"
+        },
+        moreTexts = { charges = { text = "Refresh your {buff} ({count} charges left)" } },
+        options = {
+            {
+                key = "shamanShieldCharges", kind = "number", name = "Warn under this many charges", default = 2,
+                min = 1, max = 3,
+                note = "With fewer charges than this you are told to refresh the shield: 1 to 3. With 2 that is at its last "
+                    .. "charge, with 1 only once it is gone."
+            },
+            {
+                key = "shamanShieldWithoutWater", kind = "boolean", name = "Also without Water Shield", default = false,
+                note = "The lines also show while you have not learned Water Shield, about Lightning Shield. Three hits use it up "
+                    .. "and each cast costs mana, so you would see one at almost every pull."
+            },
+            {
+                key = "shamanShieldInFight", kind = "boolean", name = "Also when it is used up in a fight", default = false,
+                note = "Counts the hits you take in a fight, one charge in 3.5 seconds at most, and shows a line once the shield "
+                    .. "is low or used up. The game hides the charges there, so the count can be off until the fight ends."
+            }
+        },
+        enabled = true
     }
 }
 
@@ -1004,5 +1158,15 @@ ns.REMINDER_SAMPLES = {
         missing = { text = "You don't have an active Demon", spellID = 688 },
         expiring = { text = "Refresh your {buff} before it expires", spellID = 706, name = "Demon Armor" },
         wrong = { text = "Your demon is on Passive", spellID = 697 }
+    },
+    ROGUE = {
+        missing = { text = "You don't have a poison on your main hand", spellID = 8679 },
+        expiring = { text = "Refresh the poison on your main hand before it expires", spellID = 8679 },
+        wrong = { text = "Apply {buff} to your main hand", spellID = 2823, name = "Deadly Poison" }
+    },
+    SHAMAN = {
+        missing = { text = "You don't have a weapon imbue on your main hand", spellID = 8017 },
+        expiring = { text = "Refresh your {buff} before it expires", spellID = 324, name = "Lightning Shield" },
+        wrong = { text = "Switch to {buff} on your main hand", spellID = 8232, name = "Windfury Weapon" }
     }
 }

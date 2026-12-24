@@ -93,7 +93,7 @@ local function Load(class, saved, prepare)
         if prepare then prepare(env) end
         env.UnitClass = function() return class:sub(1, 1) .. class:sub(2):lower(), class end
         env.LOCALIZED_CLASS_NAMES_MALE = { HUNTER = "Hunter", PALADIN = "Paladin", PRIEST = "Priest",
-            MAGE = "Mage", WARLOCK = "Warlock", WARRIOR = "Warrior" }
+            MAGE = "Mage", WARLOCK = "Warlock", WARRIOR = "Warrior", ROGUE = "Rogue", SHAMAN = "Shaman" }
         env.issecretvalue = function(value) return value == SECRET end
         env.StaticPopup_ShowCustomGenericConfirmation = function(data) env.popup = data end
         env.issecrettable = function(value) return value.hidden == true end
@@ -175,7 +175,8 @@ local function Load(class, saved, prepare)
         env.GetShapeshiftFormInfo = function(index)
             return "texture", env.forms[index][1], true, env.forms[index][2]
         end
-        env.UnitLevel = function() return 38 end
+        -- env.level: the player's level or SECRET
+        env.UnitLevel = function() return env.level or 38 end
         -- env.pet.guid: its GUID or SECRET
         env.UnitGUID = function(unit)
             if unit == "pet" then return env.pet and env.pet.guid end
@@ -434,14 +435,14 @@ local function ResetCard(env)
 end
 
 H.test("the settings page: a tab per class on every character, each class's spells editable", function()
-    local ns, env, texts = Load("ROGUE")
-    for index, name in ipairs({ "General", "Hunter", "Paladin", "Priest", "Mage", "Warlock" }) do
-        H.eq(Control(env, "Tab" .. index).shownText, name, "tab " .. index)
+    local ns, env, texts = Load("DRUID")
+    for index, name in ipairs({ "General", "Hunter", "Paladin", "Priest", "Mage", "Warlock", "Rogue", "Shaman" }) do
+        H.eq(Control(env, "Tab" .. index).shownText, name, "tab " .. index .. ": the classes with only reminders last")
     end
-    H.eq(Control(env, "Tab7"), nil, "no more tabs")
+    H.eq(Control(env, "Tab9"), nil, "no more tabs")
     H.eq(texts["Summon Hawk"] and texts["Seals"], true, "a card per spell")
     for _, key in ipairs({ "summonHawk", "paladinSeals" }) do
-        H.eq(Control(env, key).isOn, true, key .. " can be set by a Rogue")
+        H.eq(Control(env, key).isOn, true, key .. " can be set by a Druid")
         Control(env, key).checked = false
         Control(env, key).scripts.OnClick(Control(env, key))
         H.eq(ns.GetDB().spells[key].enabled, false, key .. " is saved")
@@ -450,7 +451,7 @@ H.test("the settings page: a tab per class on every character, each class's spel
     H.eq(Control(env, "Scroll3"):IsShown() and not Control(env, "Scroll1"):IsShown(), true, "a click shows its tab")
 
     Cast(env, HAWK)
-    H.same(Bars(env), {}, "a Rogue has no bars")
+    H.same(Bars(env), {}, "a Druid has no bars")
     H.eq(Control(env, "Test").isOn, false, "nor test bars")
     env.printed = {}
     env.SlashCmdList.FST("test")
@@ -470,8 +471,8 @@ H.test("a class without tracked spells is told so on the page, by /fst and by Te
         Control(env, name).scripts.OnEnter(Control(env, name))
         return lines
     end
-    local LINE = "Nothing is tracked for a Rogue yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage, Warlock."
-    local _, env, texts = Load("ROGUE")
+    local LINE = "Nothing is tracked for a Druid yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage, Warlock."
+    local _, env, texts = Load("DRUID")
     H.eq(texts[LINE], true, "the page's line")
     H.eq(Tip(env, "Test")[3], LINE, "Test Bars' tooltip")
     env.printed = {}
@@ -479,15 +480,15 @@ H.test("a class without tracked spells is told so on the page, by /fst and by Te
     H.eq(env.printed[1]:find(LINE, 1, true) ~= nil and env.printed[2]:find("Available commands", 1, true) ~= nil, true,
         "/fst: above the commands")
 
-    _, env, texts = Load("ROGUE", nil, function(other)
+    _, env, texts = Load("DRUID", nil, function(other)
         other.extraSpell = { key = "shout", class = "WARRIOR", name = "Shout", note = "", track = "cast",
             spellIDs = { 1 }, duration = 10, max = 1, color = { r = 1, g = 0, b = 0 }, enabled = true }
     end)
-    H.eq(texts["Nothing is tracked for a Rogue yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage, Warlock, Warrior."], true,
+    H.eq(texts["Nothing is tracked for a Druid yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage, Warlock, Warrior."], true,
         "another class")
     H.eq(Control(env, "Tab7").shownText, "Warrior", "and its tab")
 
-    for _, class in ipairs({ "HUNTER", "PALADIN", "PRIEST", "MAGE", "WARLOCK" }) do
+    for _, class in ipairs({ "HUNTER", "PALADIN", "PRIEST", "MAGE", "WARLOCK", "ROGUE", "SHAMAN" }) do
         _, env, texts = Load(class)
         for text in pairs(texts) do
             H.eq(text:find("Nothing is tracked", 1, true), nil, class .. "'s page")
@@ -2611,11 +2612,11 @@ H.test("/fst test shows a sample line of each kind for a while; /fst debug remin
     ns.SetOption("reminders.enabled", false)
     H.eq(Debug():find("No reminder is on.", 1, true) ~= nil, true, "off")
 
-    _, env = Load("ROGUE")
+    _, env = Load("DRUID")
     env.printed = {}
     env.SlashCmdList.FST("debug reminders")
-    H.eq(env.printed[1]:find("There are no reminders for a Rogue yet, only for: Paladin, Hunter, Priest, Mage, Warlock.", 1, true) ~= nil,
-        true, "a Rogue")
+    H.eq(env.printed[1]:find("There are no reminders for a Druid yet, only for: Paladin, Hunter, Priest, Mage, Warlock, Rogue, Shaman.",
+        1, true) ~= nil, true, "a Druid")
     H.eq(env.printed[2]:find("Main hand:", 1, true) ~= nil, true, "whose weapons are printed too")
 end)
 
@@ -2650,9 +2651,9 @@ H.test("the Reminders cards: what greys a row and why, the class's list, Reset t
     H.same(ns.GetDB().reminders, wanted, "Reset to default: the card's settings, not the class's list")
     H.eq(ns.GetDB().wrathHelper.conditions.inCombat, false, "nor the helper's")
 
-    ns, env = Load("ROGUE")
-    H.eq(Tip(env, "RemindersEnabled")[4], "There are no reminders for a Rogue yet, only for: Paladin, Hunter, Priest, Mage, Warlock.",
-        "a Rogue")
+    ns, env = Load("DRUID")
+    H.eq(Tip(env, "RemindersEnabled")[4],
+        "There are no reminders for a Druid yet, only for: Paladin, Hunter, Priest, Mage, Warlock, Rogue, Shaman.", "a Druid")
     H.eq(Control(env, "ReminderpaladinSeal").isOn, true, "a Paladin's list can be set up on every character")
     H.eq(ns.GetDB().reminders.enabled, true, "nothing changed for the others")
 end)
@@ -4569,4 +4570,108 @@ H.test("the Warlock's tab: bars, reminders, options, what is greyed without its 
     H.eq(Tip(env, "ReminderOptionwarlockCombatDelayInput")[4], "Needs \"Demon on Passive\".", "the only one that goes by it")
     env.SlashCmdList.FST("test")
     H.same(LinesNow(env), { NO_DEMON, "Your demon is on Passive", "Refresh your Demon Armor before it expires" }, "/fst test")
+end)
+
+--------------------------------------------------------------------------------
+-- The Rogue (FRV-988), the Shaman (FRV-991): classes with reminders and no bars
+--------------------------------------------------------------------------------
+
+local LIGHTNING_SHIELD, WATER_SHIELD, ROCKBITER, WINDFURY_ENCHANT, CRIPPLING_POISON = 324, 408510, 8017, 283, 22
+NAMES[LIGHTNING_SHIELD], NAMES[WATER_SHIELD], NAMES[ROCKBITER] = "Lightning Shield", "Water Shield", "Rockbiter Weapon"
+NAMES[8232], NAMES[3408] = "Windfury Weapon", "Crippling Poison"
+
+-- A Rogue with two weapons, or a Shaman with one, who knows these spells, in a dungeon
+local function LoadArmed(class, prepare, ...)
+    local known = { ... }
+    local ns, env = LoadReminders(nil, function(env)
+        env.known, env.instance, env.weapon, env.offHand = {}, "party", "Speed 2.60", class == "ROGUE"
+        for _, spellID in ipairs(known) do env.known[spellID] = true end
+        if prepare then prepare(env) end
+    end, class)
+    Lines(env)
+    return ns, env
+end
+
+H.test("a Rogue's poisons: applied in a fight, another one wanted, few charges, level 20 (FRV-988)", function()
+    local ns, env = LoadArmed("ROGUE")
+    H.same(LinesNow(env), { "You don't have a poison on your weapons" }, "none")
+    Fight(env, true)
+    H.same(Coat(env, { { TEMPORARY, INSTANT_POISON, 1800, 250 } }), { "You don't have a poison on your off hand" }, "one in the fight")
+    local crippling = { { TEMPORARY, CRIPPLING_POISON, 1800 } }
+    H.same(Coat(env, { { TEMPORARY, INSTANT_POISON, 1800, 9 } }, crippling), { "Refresh the poison on your main hand (9 charges left)" },
+        "few charges")
+    H.same(Coat(env, { { TEMPORARY, INSTANT_POISON, 1800, 250 } }, crippling), {}, "both")
+    ns.SetOption("reminders.options.roguePoisonMain", "deadlyPoison")
+    H.same(Lines(env), { "Apply Deadly Poison to your main hand" }, "another one wanted")
+    ns.SetOption("reminders.options.roguePoisonMain", "any")
+
+    ns, env = LoadArmed("ROGUE", function(env) env.level = 19 end)
+    H.same(LinesNow(env), {}, "level 19")
+    H.eq(DebugReminders(env):find("Poison: off, it counts from level 20", 1, true) ~= nil, true, "/fst debug reminders says why")
+    env.level = 20
+    env.FireEvent("UNIT_LEVEL", "player")
+    H.same(Lines(env), { "You don't have a poison on your weapons" }, "level 20, at once")
+    env.level = SECRET
+    env.FireEvent("UNIT_LEVEL", "player")
+    H.same(Lines(env), {}, "a hidden level")
+end)
+
+H.test("a Shaman's imbue and shield: before Water Shield is learned and after, its charges, a cast in a fight (FRV-991)", function()
+    local ns, env = LoadArmed("SHAMAN", nil, ROCKBITER, LIGHTNING_SHIELD)
+    local NO_WATER = "You don't have an active Water Shield"
+    H.same(LinesNow(env), { "You don't have a weapon imbue on your main hand" }, "nothing about the shield")
+    H.eq(DebugReminders(env):find("Water Shield or Lightning Shield: off, you have not learned Water Shield", 1, true) ~= nil, true,
+        "/fst debug reminders says why")
+    H.same(Coat(env, { { TEMPORARY, WINDFURY_ENCHANT, 3600 } }), {}, "an imbue")
+    ns.SetOption("reminders.options.shamanShieldWithoutWater", true)
+    H.same(Lines(env), { "You don't have an active Lightning Shield" }, "the option")
+    ns.SetOption("reminders.options.shamanShieldWithoutWater", false)
+    env.known[WATER_SHIELD] = true
+    env.FireEvent("SPELLS_CHANGED")
+    H.same(Lines(env), { NO_WATER }, "learned")
+    env.buffs = { { 1, WATER_SHIELD, env.clock + 600, 600, true, 1 } }
+    env.FireEvent("UNIT_AURA", "player")
+    H.same(Lines(env), { "Refresh your Water Shield (1 charge left)" }, "its last charge")
+    Fight(env, true)
+    CastAt(env, LIGHTNING_SHIELD, "")
+    H.same(Lines(env), {}, "a cast in the fight")
+    for _ = 1, 3 do
+        env.FireEvent("UNIT_COMBAT", "player", "WOUND", "", SECRET, 1)
+        env.clock = env.clock + 4
+    end
+    H.same(Lines(env), {}, "hits count nothing by default")
+    ns.SetOption("reminders.options.shamanShieldInFight", true)
+    CastAt(env, WATER_SHIELD, "")
+    for _ = 1, 3 do
+        env.FireEvent("UNIT_COMBAT", "player", "WOUND", "", SECRET, 1)
+        env.clock = env.clock + 4
+    end
+    H.same(LinesNow(env), { NO_WATER }, "used up, with the option")
+end)
+
+H.test("the Rogue's and the Shaman's tab: reminders, options, what is greyed, the samples, no test bars (FRV-988, FRV-991)", function()
+    local ns, env = LoadArmed("SHAMAN", nil, LIGHTNING_SHIELD)
+    for _, key in ipairs({ "roguePoison", "shamanImbue", "shamanShield" }) do
+        H.eq(Control(env, "Reminder" .. key).checked, true, key .. " is on")
+    end
+    H.same({ Control(env, "ReminderOptionroguePoisonMain").choice, Control(env, "ReminderOptionroguePoisonOff").choice,
+        Control(env, "ReminderOptionroguePoisonChargesInput").shownText, Control(env, "ReminderOptionshamanImbue").choice,
+        Control(env, "ReminderOptionshamanShieldChargesInput").shownText,
+        Control(env, "ReminderOptionshamanShieldWithoutWater").checked, Control(env, "ReminderOptionshamanShieldInFight").checked },
+        { "Any", "Any", "10", "Any", "2", false, false }, "the defaults")
+    H.eq(Tip(env, "RemindershamanImbue")[4], "Your character has not learned a weapon imbue yet.", "greyed without a spell")
+    H.same({ Control(env, "RemindershamanShield").isOn, Control(env, "ReminderroguePoison").isOn }, { true, true }, "the others are not")
+    H.eq(Control(env, "Test").isOn, true, "Test")
+    env.printed = {}
+    env.SlashCmdList.FST("test")
+    H.same(LinesNow(env), { "You don't have a weapon imbue on your main hand", "Switch to Windfury Weapon on your main hand",
+        "Refresh your Lightning Shield before it expires" }, "/fst test: a Shaman")
+    H.eq(env.printed[1]:find("Sample reminders shown, but no test bars.", 1, true) ~= nil, true, "and why no bars: " .. env.printed[1])
+
+    ns, env = LoadArmed("ROGUE")
+    env.SlashCmdList.FST("test")
+    H.same(LinesNow(env), { "You don't have a poison on your weapons", "Apply Deadly Poison to your main hand",
+        "Refresh the poison on your main hand before it expires" }, "a Rogue")
+    Click(env, "ReminderroguePoison", false)
+    H.eq(ns.GetDB().reminders.show.roguePoison, false, "switched off")
 end)

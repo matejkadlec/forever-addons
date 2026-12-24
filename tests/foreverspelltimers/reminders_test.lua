@@ -6,8 +6,8 @@ local H = require("harness")
 -- the hints from his shots and the signs of melee (FRV-864), his tracking, pet and ammo (FRV-865); what is on the weapons
 -- (FRV-983), a buff's charges and the warning time of a short one (FRV-984), a form that should be on in a fight (FRV-985)
 -- and prepared items in the bags (FRV-976), these with reminders of these tests alone; the Priest's buffs and Shadowform
--- (FRV-977), Inner Fire and Shadowguard by their charges (FRV-978); the Mage's (FRV-979, FRV-980) and the Warlock's
--- (FRV-981, FRV-982).
+-- (FRV-977), Inner Fire and Shadowguard by their charges (FRV-978); the Mage's (FRV-979, FRV-980), the Warlock's
+-- (FRV-981, FRV-982), the Rogue's poisons (FRV-988) and the Shaman's imbue and shield (FRV-991).
 
 local MIGHT, WISDOM, GREATER_MIGHT, DEVOTION, RETRIBUTION, COMMAND = 19740, 19742, 25782, 465, 7294, 20375
 local NO_BLESSING, NO_AURA, NO_SEAL = "You don't have an active Blessing", "You don't have an active Aura",
@@ -81,7 +81,7 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
             H.eq(ns.REMINDER_SAMPLES[class][kind.key] ~= nil, isUsed, class .. " " .. kind.key .. ": a sample for a kind it has")
             H.eq(type(ns.GetSampleLine(class, kind.key).text), "string", class .. " " .. kind.key .. ": its look on the page")
         end
-        H.same(ns.GetSampleLine("ROGUE", kind.key), ns.GetSampleLine("PALADIN", kind.key), "one for the others")
+        H.same(ns.GetSampleLine("DRUID", kind.key), ns.GetSampleLine("PALADIN", kind.key), "one for the others")
     end
     local options = {}
     local function AddOptions(list)
@@ -156,8 +156,16 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         for _, key in pairs({ a = entry.choice and entry.choice.option, b = entry.combatDelay, c = expected.option,
             d = expected.groupOption, e = needsOption.option, f = switchTo.option, g = entry.petOption, h = entry.contentOption,
             i = entry.limitOption, j = charges.option, k = charges.hits and charges.hits.option, l = wants.main, m = wants.off,
-            n = entry.form and entry.form.delay, o = entry.low, p = entry.demonOption }) do
+            n = entry.form and entry.form.delay, o = entry.low, p = entry.demonOption,
+            q = entry.onlyWith and entry.onlyWith.unless }) do
             H.eq(options[key] ~= nil, true, entry.key .. ": the option " .. key)
+        end
+        if entry.onlyWith then
+            local isKnown = false
+            for _, spell in ipairs(entry.spells) do
+                for _, spellID in ipairs(spell.ids) do isKnown = isKnown or spellID == entry.onlyWith.spellID end
+            end
+            H.eq(isKnown, true, entry.key .. ": whether that spell is learned is read")
         end
         H.eq(entry.yieldsTo == nil or keys[entry.yieldsTo], true, entry.key .. ": the one it yields to")
         if needsOption.option then
@@ -169,7 +177,8 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         end
     end
     H.same({ #ns.RemindersOfClass("PALADIN"), #ns.RemindersOfClass("HUNTER"), #ns.RemindersOfClass("PRIEST"),
-        #ns.RemindersOfClass("MAGE"), #ns.RemindersOfClass("WARLOCK") }, { 4, 12, 7, 4, 9 }, "per class")
+        #ns.RemindersOfClass("MAGE"), #ns.RemindersOfClass("WARLOCK"), #ns.RemindersOfClass("ROGUE"),
+        #ns.RemindersOfClass("SHAMAN") }, { 4, 12, 7, 4, 9, 1, 2 }, "per class")
     local isOff = {}
     for _, entry in ipairs(ns.REMINDERS) do isOff[#isOff + 1] = not entry.enabled and entry.key or nil end
     H.same(isOff, { "priestShadowProtection", "priestShadowguard", "priestTouchOfWeakness" }, "off by default")
@@ -639,17 +648,23 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
     H.same(copy.options, { paladinBlessing = "kings", paladinRighteousFury = "talents", paladinRighteousFuryInGroup = true,
         hunterCombatDelay = 7, hunterFightingStyle = "ranged", hunterExpectPet = "talents", hunterPetContent = false,
         hunterAmmoLimit = 200, priestInnerFireCharges = 5, priestShadowformDelay = 8, mageArmor = "any",
-        warlockCombatDelay = 3, warlockDemon = "any", warlockSoulShardLimit = 3, warlockStone = "any" },
+        warlockCombatDelay = 3, warlockDemon = "any", warlockSoulShardLimit = 3, warlockStone = "any",
+        roguePoisonMain = "any", roguePoisonOff = "any", roguePoisonCharges = 10, shamanImbue = "any",
+        shamanShieldCharges = 2, shamanShieldWithoutWater = false, shamanShieldInFight = false },
         "the options of single reminders")
     H.same(ns.CleanSettings({ reminders = { options = { paladinBlessing = "salvation", paladinRighteousFury = 1,
         hunterCombatDelay = 99, hunterFightingStyle = "both", hunterExpectPet = true, hunterPetContent = "no",
         hunterAmmoLimit = 5, priestInnerFireCharges = 21, priestShadowformDelay = 2, mageArmor = "frost",
-        warlockCombatDelay = 0, warlockDemon = "infernal", warlockSoulShardLimit = 0, warlockStone = 1 } } }).reminders.options, {
+        warlockCombatDelay = 0, warlockDemon = "infernal", warlockSoulShardLimit = 0, warlockStone = 1,
+        roguePoisonMain = "windfuryWeapon", roguePoisonOff = 2, roguePoisonCharges = 99, shamanImbue = "deadlyPoison",
+        shamanShieldCharges = 0, shamanShieldWithoutWater = 1, shamanShieldInFight = "yes" } } }).reminders.options, {
         paladinBlessing = "any", paladinRighteousFury = "talents",
         paladinRighteousFuryInGroup = false, hunterCombatDelay = 10, hunterFightingStyle = "ranged",
         hunterExpectPet = "talents", hunterPetContent = false, hunterAmmoLimit = 50,
         priestInnerFireCharges = 20, priestShadowformDelay = 3, mageArmor = "any",
-        warlockCombatDelay = 1, warlockDemon = "any", warlockSoulShardLimit = 1, warlockStone = "any" }, "broken ones")
+        warlockCombatDelay = 1, warlockDemon = "any", warlockSoulShardLimit = 1, warlockStone = "any",
+        roguePoisonMain = "any", roguePoisonOff = "any", roguePoisonCharges = 50, shamanImbue = "any",
+        shamanShieldCharges = 1, shamanShieldWithoutWater = false, shamanShieldInFight = false }, "broken ones")
     for _, place in ipairs({ { 5 }, { nil, 5 }, { "left", 5 }, { 0 / 0, 5 } }) do
         local cleaned = ns.CleanSettings({ reminders = { x = place[1], y = place[2] } }).reminders
         H.eq(cleaned.x == nil and cleaned.y == nil, true, "half a place is none")
@@ -1653,8 +1668,9 @@ H.test("the samples: only the kinds a class has; a Priest and a Mage have nothin
         for index, line in ipairs(ns.AddSampleLines({}, class)) do kinds[index] = line.kind end
         return table.concat(kinds, " ")
     end
-    H.same({ Kinds("PRIEST"), Kinds("MAGE"), Kinds("HUNTER"), Kinds("WARLOCK"), Kinds("ROGUE") }, { "missing expiring",
-        "missing expiring", "missing wrong expiring", "missing wrong expiring", "missing wrong expiring" }, "per class")
+    H.same({ Kinds("PRIEST"), Kinds("MAGE"), Kinds("HUNTER"), Kinds("WARLOCK"), Kinds("ROGUE"),
+        Kinds("SHAMAN"), Kinds("DRUID") }, { "missing expiring", "missing expiring", "missing wrong expiring",
+        "missing wrong expiring", "missing wrong expiring", "missing wrong expiring", "missing wrong expiring" }, "per class")
 end)
 
 --------------------------------------------------------------------------------
@@ -2224,4 +2240,150 @@ H.test("what greys the Warlock's checkboxes: the spell that makes it is not lear
         H.eq(Why(key, case[2]), nil, key .. ": one rank is enough")
     end
     H.eq(Why("warlockDemon"), nil, "a reminder that does not ask for it")
+end)
+
+--------------------------------------------------------------------------------
+-- The Rogue's poisons (FRV-988), the Shaman's weapon imbue and shield (FRV-991)
+--------------------------------------------------------------------------------
+
+local LIGHTNING_SHIELD, LIGHTNING_SHIELD_7, WATER_SHIELD, ROCKBITER_1, WINDFURY_1, FLAMETONGUE_1 = 324, 10432, 408510, 8017, 8232, 8024
+local SHAMAN_NAMES = { [LIGHTNING_SHIELD] = "Lightning Shield", [LIGHTNING_SHIELD_7] = "Lightning Shield", [WATER_SHIELD] = "Water Shield" }
+
+-- A character that knows these spells with one of the registry's reminders on; second return: its line at a time, "" without
+-- one, when that changes and the line itself. more: other facts
+local function NewCharacter(ns, key, options, ...)
+    local known, state = {}, ns.NewReminderState()
+    for _, spellID in ipairs({ ... }) do known[spellID] = true end
+    options = Options(ns, options)
+    ns.SetReminders(state, { Entry(ns, key) }, options)
+    ns.ReadLearned(state, function(spellID) return known[spellID] == true end)
+    return state, function(now, more)
+        local facts = { now = now, warnBefore = 60, inCombat = true, hasEnemy = true, options = options, level = 60 }
+        for name, value in pairs(more or {}) do facts[name] = value end
+        local lines, changesAt = ns.ListReminderLines(state, facts)
+        H.eq(#lines < 2, true, "one line at most")
+        return lines[1] and ns.DescribeReminder(lines[1], function(id) return SHAMAN_NAMES[id] end) or "", changesAt, lines[1]
+    end, options
+end
+
+H.test("the Rogue's poisons: every state of the two hands, without and with a poison wanted (FRV-988)", function()
+    local ns = Load()
+    local GOOD, OTHER, NONE = Hand({ INSTANT, 5000, 60 }), Hand({ CRIPPLING, 5000 }), Hand()
+    local SOON, FEW, LAST = Hand({ INSTANT, 1060, 60 }), Hand({ INSTANT, 5000, 9 }), Hand({ INSTANT, 5000, 1 })
+    local function Rogue(options)
+        local _, Say = NewCharacter(ns, "roguePoison", options)
+        return function(main, off) return (Say(1000, { weapons = { main = main, off = off } })) end
+    end
+    local Any = Rogue()
+    H.same({ Any(GOOD, OTHER), Any(OTHER, GOOD), Any(GOOD, NO_WEAPON), Any(NO_WEAPON, NO_WEAPON) }, { "", "", "", "" }, "all is well")
+    H.same({ Any(NONE, NONE), Any(NONE, GOOD), Any(GOOD, NONE), Any(Hand({ STONE, 5000 }), GOOD), Any(NONE, NO_WEAPON) }, {
+        "You don't have a poison on your weapons", "You don't have a poison on your main hand",
+        "You don't have a poison on your off hand", "You don't have a poison on your main hand",
+        "You don't have a poison on your main hand" }, "missing")
+    H.same({ Any(SOON, SOON), Any(SOON, GOOD), Any(GOOD, SOON) }, { "Refresh the poison on your weapons before it expires",
+        "Refresh the poison on your main hand before it expires", "Refresh the poison on your off hand before it expires" },
+        "running out")
+    H.same({ Any(FEW, GOOD), Any(GOOD, LAST), Any(FEW, LAST), Any(Hand({ INSTANT, 5000, 10 }), GOOD) }, {
+        "Refresh the poison on your main hand (9 charges left)", "Refresh the poison on your off hand (1 charge left)",
+        "Refresh the poison on your weapons (1 charge left)", "" }, "few charges: under 10")
+    H.same({ Any({ counts = true }, GOOD), Any(GOOD, { counts = true }) }, { "", "" }, "hidden what is on it")
+
+    local Wish = Rogue({ roguePoisonMain = "deadlyPoison", roguePoisonOff = "cripplingPoison" })
+    local RIGHT = Hand({ DEADLY, 5000, 90 })
+    H.same({ Wish(RIGHT, OTHER), Wish(NONE, OTHER), Wish(RIGHT, NONE), Wish(GOOD, OTHER), Wish(RIGHT, GOOD) }, { "",
+        "You don't have Deadly Poison on your main hand", "You don't have Crippling Poison on your off hand",
+        "Apply Deadly Poison to your main hand", "Apply Crippling Poison to your off hand" }, "one wanted for each hand")
+    H.same({ Wish(Hand({ DEADLY, 1030, 90 }), OTHER), Wish(Hand({ DEADLY, 5000, 5 }), OTHER) }, {
+        "Refresh the poison on your main hand before it expires", "Refresh the poison on your main hand (5 charges left)" },
+        "the wanted one, running out")
+    local One = Rogue({ roguePoisonMain = "woundPoison", roguePoisonCharges = 1 })
+    H.same({ One(GOOD, GOOD), One(NONE, GOOD), One(Hand({ 703, 5000, 1 }), LAST) }, { "Apply Wound Poison to your main hand",
+        "You don't have Wound Poison on your main hand", "" }, "one hand only; no line for few charges with 1")
+end)
+
+H.test("the Rogue's poisons count from level 20, and never while the level is not known (FRV-988)", function()
+    local ns = Load()
+    local state, Say, options = NewCharacter(ns, "roguePoison")
+    local entry, NONE = Entry(ns, "roguePoison"), { main = Hand(), off = NO_WEAPON }
+    H.same({ (Say(0, { weapons = NONE, level = 19 })), (Say(0, { weapons = NONE, level = 20 })), (Say(0, { weapons = NONE, level = false })) },
+        { "", "You don't have a poison on your main hand", "" }, "19, 20, hidden")
+    H.same({ ns.WhyNotForCharacter(state, entry, options, 19), ns.WhyNotForCharacter(state, entry, options, nil),
+        ns.WhyNotForCharacter(state, entry, options, 20) or "counts" }, { "level", "level", "counts" }, "why")
+end)
+
+H.test("the Shaman's weapon imbue: both hands, one wanted for both, one not learned, no charges (FRV-991)", function()
+    local ns = Load()
+    local FLAMETONGUE = 5
+    local NONE, FLAME, WIND = Hand(), Hand({ FLAMETONGUE, 5000 }), Hand({ WINDFURY, 5000 })
+    local function Shaman(choice, ...)
+        local _, Say = NewCharacter(ns, "shamanImbue", { shamanImbue = choice }, ...)
+        return function(main, off) return (Say(1000, { weapons = { main = main, off = off } })) end
+    end
+    local Any = Shaman("any", ROCKBITER_1)
+    H.same({ Any(FLAME, WIND), Any(NONE, NO_WEAPON), Any(FLAME, NONE), Any(NONE, NONE), Any(Hand({ INSTANT, 5000 }), NO_WEAPON) }, { "",
+        "You don't have a weapon imbue on your main hand", "You don't have a weapon imbue on your off hand",
+        "You don't have a weapon imbue on your weapons", "You don't have a weapon imbue on your main hand" }, "Any")
+    H.same({ Any(Hand({ WINDFURY, 1060 }), NO_WEAPON), Any(Hand({ WINDFURY, 1061 }), NO_WEAPON), Any(Hand({ WINDFURY, 5000, 1 }), NO_WEAPON) },
+        { "Refresh your Windfury Weapon before it expires", "", "" }, "its last minute; charges are none of it")
+    local Windfury = Shaman("windfuryWeapon", ROCKBITER_1, WINDFURY_1)
+    H.same({ Windfury(WIND, WIND), Windfury(NONE, NO_WEAPON), Windfury(FLAME, WIND), Windfury(FLAME, FLAME) }, { "",
+        "You don't have Windfury Weapon on your main hand", "Switch to Windfury Weapon on your main hand",
+        "Switch to Windfury Weapon on your weapons" }, "Windfury Weapon")
+    local Early = Shaman("windfuryWeapon", ROCKBITER_1, FLAMETONGUE_1)
+    H.same({ Early(NONE, NO_WEAPON), Early(FLAME, NO_WEAPON) }, { "", "" }, "one not learned yet")
+    H.eq(Shaman("any", LIGHTNING_SHIELD)(NONE, NO_WEAPON), "", "a Shaman without any imbue")
+    H.eq(ns.DescribeUnlearnedReminder(Entry(ns, "shamanImbue"), function() return false end),
+        "Your character has not learned a weapon imbue yet.", "what greys its checkbox")
+end)
+
+H.test("the Shaman's shield: only with Water Shield unless the option is on, either one counts, its last charge (FRV-991)", function()
+    local ns = Load()
+    local NO_WATER, NO_LIGHTNING = "You don't have an active Water Shield", "You don't have an active Lightning Shield"
+    local function Without(options, ...)
+        local state, Say = NewCharacter(ns, "shamanShield", options, ...)
+        ns.OnReminderBuffs(state, Buffs({}), 0)
+        return (Say(0))
+    end
+    local ALSO = { shamanShieldWithoutWater = true }
+    H.same({ Without(nil, LIGHTNING_SHIELD), Without(ALSO, LIGHTNING_SHIELD), Without(nil, LIGHTNING_SHIELD, WATER_SHIELD),
+        Without(ALSO, LIGHTNING_SHIELD, WATER_SHIELD), Without(ALSO, ROCKBITER_1) }, { "", NO_LIGHTNING, NO_WATER, NO_WATER, "" },
+        "none on, by what is learned")
+
+    -- the line with this buff on and the option for its charges
+    local function With(spellID, ends, count, limit, isOwn)
+        local state, Say = NewCharacter(ns, "shamanShield", { shamanShieldCharges = limit }, LIGHTNING_SHIELD_7, WATER_SHIELD)
+        ns.OnReminderBuffs(state, Buffs({ { spellID, ends, isOwn ~= false, 600, count } }), 0)
+        return (Say(0))
+    end
+    H.same({ With(WATER_SHIELD, 600, 3), With(LIGHTNING_SHIELD_7, 600, 3), With(WATER_SHIELD, 600, 2) }, { "", "", "" }, "either one")
+    H.eq(With(LIGHTNING_SHIELD, 600, 3, 2, false), NO_WATER, "another Shaman's")
+    H.eq(With(26363, 600, 3), NO_WATER, "the damage of its orbs is no shield")
+    H.same({ With(WATER_SHIELD, 600, 1), With(LIGHTNING_SHIELD_7, 600, 1), With(WATER_SHIELD, 600, 2, 3), With(WATER_SHIELD, 600, 1, 1) },
+        { "Refresh your Water Shield (1 charge left)", "Refresh your Lightning Shield (1 charge left)",
+        "Refresh your Water Shield (2 charges left)", "" }, "few charges, by the option")
+    H.eq(With(WATER_SHIELD, 60, 3), "Refresh your Water Shield before it expires", "a minute")
+end)
+
+H.test("the Shaman's shield in a fight: by the cast and its 10 minutes, or by the hits with the option on (FRV-991)", function()
+    local ns = Load()
+    local function Fight(options)
+        local state, Say, all = NewCharacter(ns, "shamanShield", options, LIGHTNING_SHIELD, WATER_SHIELD)
+        ns.OnReminderCast(state, WATER_SHIELD, nil, 0)
+        return function(...)
+            for _, at in ipairs({ ... }) do ns.OnReminderHit(state, all, at % 2 == 0, function() return false end, at) end
+            return Say(select("#", ...) > 0 and select(-1, ...) or 0)
+        end, state, Say
+    end
+    local Hits, state, Say = Fight()
+    H.same({ Hits(1, 5, 9, 13, 17) }, { "", 540 }, "off: hits count nothing, its time does")
+    H.eq((Say(540)), "Refresh your Water Shield before it expires", "a minute before its end")
+    ns.OnReminderDeath(state, 550)
+    H.eq((Say(550)), "You don't have an active Water Shield", "death")
+
+    Hits, state, Say = Fight({ shamanShieldInFight = true })
+    H.eq((Hits(1, 2, 3, 4)), "", "one in 3.5 seconds: one of four, melee or spell")
+    H.eq((Hits(5)), "Refresh your Water Shield (1 charge left)", "the second")
+    H.eq((Hits(9)), "You don't have an active Water Shield", "the third")
+    ns.OnReminderCast(state, LIGHTNING_SHIELD, nil, 10)
+    H.eq((Say(10)), "", "cast again")
 end)

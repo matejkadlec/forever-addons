@@ -168,6 +168,18 @@ function ns.ReadLearned(state, IsKnown, isSecondLook)
     return isLess
 end
 
+-- Why a reminder that is known does not count for the character: "level" (under its minLevel, or a level nobody knows),
+-- "spell" (without the one of its onlyWith); nil when it counts
+function ns.WhyNotForCharacter(state, entry, options, level)
+    local with = entry.onlyWith
+    if entry.minLevel and not (level and level >= entry.minLevel) then
+        return "level"
+    elseif with and not (state.knows[with.spellID] or options[with.unless]) then
+        return "spell"
+    end
+    return nil
+end
+
 -- True if a spell of a group is one the player wants
 local function Counts(group, spell)
     return group.wanted == nil or spell.choice == group.wanted
@@ -498,6 +510,7 @@ end
 --   inCombat, combatStartedAt, hasEnemy   as in Conditions.lua
 --   isGrouped      in a party or raid of the player's own
 --   isMounted, isBattleground, instanceType   where the player is
+--   level          the player's level, nil: not known
 --   spec           the skill line of the player's spec (Spec.lua), nil without one
 --   GetTracked(key)   how the tracking of an entry of Spells.lua stands ("present", "absent", "unknown") and when that ends
 --   hasSealHelper  the Unsealed Wrath text looks after the seals
@@ -700,6 +713,7 @@ function ns.ListReminderLines(state, facts)
         local wanted, isOutOfReach = ns.GetWantedSpell(state, entry)
         local isUsed = state.learned[entry] and not isOutOfReach and IsUsed(entry, facts.options)
             and (not entry.needsTalent or facts.HasTalent(entry.needsTalent))
+            and not ns.WhyNotForCharacter(state, entry, facts.options, facts.level)
         local from = isUsed and ShowsFrom(entry, facts) or nil
         if from and from <= now then
             kind, at, spellID, more, about = ns.REMINDER_CHECKS[entry.check](state, entry, facts)
