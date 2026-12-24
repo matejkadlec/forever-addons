@@ -1534,13 +1534,36 @@ H.test("takes left open by a run: a mail like theirs that leaves costs the ticks
     ns.WatchOpenTakes(open, selection, mails, 160)
     H.eq(next(open), nil, "over")
     -- the end of a run: what it took itself answers no earlier take, each target counts once, never more than are listed
-    local function Take(place) return { sender = "Auction House", subject = "Hat", key = "hat", place = place, at = 200 } end
-    ns.KeepOpenTakes(open, { { Take(1) }, { Take(1), Take(2) } }, Look(Hat(1, 20), Hat(2, 20), Hat(3, 20), Hat(4, 20)))
+    local first, second = {}, {}
+    local function Take(entry, at)
+        return { sender = "Auction House", subject = "Hat", key = "hat", place = 1, entry = entry, at = at or 200 }
+    end
+    ns.KeepOpenTakes(open, { { Take(first) }, { Take(first, 205), Take(second) } }, Look(Hat(1, 20), Hat(2, 20), Hat(3, 20), Hat(4, 20)))
     H.eq(open["Auction House\001Hat"].takes, 2, "another try of the first counts once")
+    H.eq(ns.OpenSeconds(open, 205), 60, "a minute after the newest try")
     ns.WatchOpenTakes(open, nil, Look(Hat(1, 20), Hat(2, 20)), 201, { ["Auction House\001Hat"] = 1 })
     H.eq(open["Auction House\001Hat"].takes, 1, "two left, one of them by the run")
-    ns.KeepOpenTakes(open, { { Take(1), Take(2) } }, Look(Hat(1, 20), Hat(2, 20)))
+    ns.KeepOpenTakes(open, { { Take(first), Take(second) } }, Look(Hat(1, 20), Hat(2, 20)))
     H.eq(open["Auction House\001Hat"].takes, 2, "two listed, so no third is open")
+end)
+
+H.test("takes left open by a run of another mode: two identical mails are two, whatever places the end leaves them (FRV-1048)", function()
+    local function Hat(index) return Selectable(index, { subject = "Hat", money = 0, items = { { 1, 5, 1 } }, days = 20 }) end
+    local snapshot = Snapshot({ Hat(1), Hat(2), Hat(3), Hat(4) })
+    local run, open = ns.NewRun("items"), {}
+    for place = 1, 2 do
+        local mail = snapshot.mails[place]
+        run.steps = run.steps + 1
+        ns.RecordOutcome(run, { kind = "item", key = ns.ItemKey(mail, mail.items[1]), sender = mail.sender, subject = mail.subject, index = place,
+            place = place, slot = 1, itemID = 5, count = 1, holding = 4, empties = true, at = 100 + place, mailItems = 1,
+            listed = { count = 4, unread = 0 } }, place == 1 and "late" or "noeffect")
+    end
+    -- the first one was confirmed: it is counted, and the mails below it move up one
+    local counted = ns.CountConfirmed(run, snapshot)
+    H.eq(#counted, 1, "confirmed")
+    H.eq(run.open[1].place, counted[1].place, "both stand at the same place now")
+    ns.KeepOpenTakes(open, { run.owned, run.open, counted }, Snapshot({ Hat(1), Hat(2), Hat(3), Hat(4) }).mails)
+    H.eq(open["Auction House\001Hat"].takes, 2, "both may still leave")
 end)
 
 H.test("Collect selected: an item named only after its take is still in the mail, given up or not, until it leaves (FRV-1027)", function()

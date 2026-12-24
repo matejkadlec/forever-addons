@@ -706,10 +706,12 @@ function ns.DropTicks(selection, mails, keys)
     end
 end
 
--- Whether a take of a run is of the same target as one of these: a try of it again
+-- Whether a take of a run is, or is another try of, one of these: of a selected mail's same target, or linked by
+-- ns.LinkTries. Never told by their places, which the end of a run moves one by one
 local function SameTarget(takes, take)
     for _, other in ipairs(takes) do
-        if other.key == take.key and other.entry == take.entry and (take.entry or other.place == take.place) then
+        if other == take or take.earlier == other or other.earlier == take
+            or take.entry and other.entry == take.entry and other.key == take.key then
             return true
         end
     end
@@ -723,12 +725,15 @@ function ns.KeepOpenTakes(open, lists, mails)
     local seen = {}
     for _, takes in ipairs(lists) do
         for _, take in ipairs(takes) do
-            if not (take.left or SameTarget(seen, take)) then
-                seen[#seen + 1] = take
+            if not take.left then
                 local key = MailKey(take)
                 local known = open[key] or { takes = 0, untilAt = 0 }
-                known.takes, known.untilAt = known.takes + 1, math_max(known.untilAt, take.at + ns.OPEN_TAKE)
+                if not SameTarget(seen, take) then
+                    known.takes = known.takes + 1
+                end
+                known.untilAt = math_max(known.untilAt, take.at + ns.OPEN_TAKE)
                 open[key] = known
+                seen[#seen + 1] = take
             end
         end
     end
@@ -1077,13 +1082,25 @@ local function ShiftRun(run, place)
     ShiftBelow(Remembered(run), place)
 end
 
--- Take the open take of the same target out of run.open and return it, nil when there is none
-local function CloseTake(run, last)
+-- The open take of the same target and its number in run.open, nil when there is none
+local function OpenTake(run, last)
     for i, take in ipairs(run.open) do
         if take.key == last.key and take.place == last.place then
-            return table_remove(run.open, i)
+            return take, i
         end
     end
+end
+
+-- Take the open take of the same target out of run.open and return it, nil when there is none
+local function CloseTake(run, last)
+    local take, i = OpenTake(run, last)
+    return take and table_remove(run.open, i)
+end
+
+-- A take the end of the run met before its answer was read: note the try before it that is still open, while their places
+-- agree (ns.KeepOpenTakes)
+function ns.LinkTries(run, last)
+    last.earlier = OpenTake(run, last)
 end
 
 -- Take an open take of a key whose effect showed out of run.open and return it: of identical mails one the game

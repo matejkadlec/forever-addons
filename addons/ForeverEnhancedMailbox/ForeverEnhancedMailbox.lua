@@ -702,6 +702,7 @@ local function Finish(reason)
         -- (its mail may still leave after the run)
         if outcome == "late" or outcome == "noeffect" or not outcome then
             unshown = last
+            ns.LinkTries(current, last)
         end
         if outcome == "late" then
             ns.DropTaken(snapshot, last)

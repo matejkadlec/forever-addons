@@ -1,6 +1,6 @@
 # Changelog: Forever Enhanced Mailbox
 
-## 1.5.25
+## 1.5.26
 
 - Fixed: Collect selected could in rare cases take an identical mail you had not ticked when you ticked the same mails again before the server's late answer showed. While that answer may still come and another mail looks like one you ticked, Collect selected now asks you to try again a little later (a minute at most), and the ticks go when the late mail leaves
 - Fixed: after Collect selected took the only mail shown, a mail that looks the same in the next inbox list could show up ticked

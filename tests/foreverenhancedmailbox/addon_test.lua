@@ -3253,6 +3253,33 @@ H.test("Collect selected stopped during another try of the same mail: once it le
     H.eq(stopped > 5, true, "stopped during another try: " .. stopped)
 end)
 
+H.test("Collect items stopped during another try of the same mail: once it left, Collect selected waits for nothing (FRV-1048)", function()
+    local stopped = 0
+    for frames = 20, 120 do
+        local mails = Hats(3)
+        local own = { unpack(mails) }
+        local ns, env, seen = Load({ free = 40, mails = mails, settings = { autoItems = false, autoGold = false } })
+        env.lateTakes[1] = { after = 7 }
+        env.refuse[2], env.refuse[3] = true, true
+        ns.Start("items")
+        Run(ns, env, frames * 0.05)
+        if #seen.takes == 4 and #env.mails == 3 then
+            stopped = stopped + 1
+            local scene = string.format("stopped after %.2f s", frames * 0.05)
+            ns.Stop()
+            Run(ns, env, 8, true)
+            ns.RefreshSelection()
+            H.eq(#env.mails, 2, scene .. ": it left")
+            TickMails(env, { own[2] })
+            ns.Start("selected")
+            H.eq(ns.IsRunning(), true, scene .. ": the click is not refused")
+            Run(ns, env)
+            H.eq(own[2].items[1] == nil and own[3].items[1] ~= nil, true, scene .. ": only the ticked one came")
+        end
+    end
+    H.eq(stopped > 0, true, "stopped during another try: " .. stopped)
+end)
+
 H.test("an identical mail the server refused before another's take was given up is named as refused (FRV-1048)", function()
     local mails = Hats(3)
     mails[2].stuck = true
