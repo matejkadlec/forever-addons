@@ -1507,6 +1507,37 @@ H.test("Collect selected: after a give-up the identical mails are left alone, al
     end
 end)
 
+H.test("Collect selected: an item named only after its take is still in the mail, given up or not, until it leaves (FRV-1027)", function()
+    for tries = 1, #ns.RETRY_WAITS + 1 do
+        local mails = {}
+        for i = 1, 2 do mails[i] = Selectable(i, { subject = "Auction won: Linen Cloth", items = { { 1, 2589, 20 } }, days = 29.9 }) end
+        local snapshot = Snapshot(mails)
+        local selection = { ns.Identity(mails[1]) }
+        ns.PruneSelection(selection, mails)
+        mails[1].items[1].itemID = nil
+        local run, last = ns.NewRun("selected"), nil
+        run.asTheyAre = true
+        for _ = 1, tries do
+            local step = ns.NextStep(snapshot, "selected", run, 10, 0)
+            last = Last(step.action, step.mail, step.slot)
+            last.entry, last.place, last.holding, last.empties = step.mail.selected, 1, 2, true
+            last.listed = ns.Listed(ns.ListTargets(snapshot), last)
+            ns.RecordOutcome(run, last, "noeffect", false)
+            ns.ClearPass(run)
+        end
+        local scene = tries .. " tries"
+        H.eq(#run.owned, tries == #ns.RETRY_WAITS + 1 and 1 or 0, scene .. ": given up")
+        mails[1].items[1].itemID = 2589
+        ns.OwnedLeft(run, ns.ListTargets(snapshot), snapshot, selection)
+        H.eq(ns.Outcome(last, ns.ListTargets(snapshot), snapshot, {}), "noeffect", scene .. ": the open take")
+        H.same({ run.items, #selection }, { 0, 1 }, scene .. ": named, not collected")
+        local after = Snapshot({ mails[2] })
+        H.eq(ns.Outcome(last, ns.ListTargets(after), after, {}), "success", scene .. ": it left")
+        ns.OwnedLeft(run, ns.ListTargets(after), after, selection)
+        H.same({ run.items, #selection }, #run.owned == 1 and { 1, 0 } or { 0, 1 }, scene .. ": counted once it left")
+    end
+end)
+
 H.test("a mail pushed out after a take without effect is not counted, one the take emptied is (FRV-1027)", function()
     local before = Reading({ A, B, C, { "D", 100 } }, 6)
     -- the server holds one more than before (the mail was pushed out) or not (the take emptied it)

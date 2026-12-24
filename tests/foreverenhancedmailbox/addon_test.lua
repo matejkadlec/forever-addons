@@ -2860,7 +2860,9 @@ H.test("Collect selected: after a take is given up its identical mails wait for 
             local text = Summaries(env)[1]
             if env.free == 39 then
                 H.eq(text, "[FEM] Collected 1 item from 1 selected mail. 3 items could not be taken: taking had no effect.", scene)
-                Run(ns, env, 20)
+                H.eq(#ns.GetSelection(), 0, scene .. ": they are not ticked any more")
+                Run(ns, env, 20, true)
+                TickRows(env, { 1, 2, 3 })
                 ns.Start("selected")
                 Run(ns, env)
             else
@@ -2923,6 +2925,8 @@ local function LateTwins(case)
                     mails[i] = Mail({ subject = "Auction expired: Leather Hat", items = items })
                     mails[i].days = 20 - (i - 1) * gap / 86400
                 end
+                -- (the faked mailbox takes the emptied ones out of its list)
+                local own = { unpack(mails) }
                 local ns, env, seen = Load({ free = 40, mails = mails })
                 TickRows(env, case.rows)
                 env.lateTakes[1] = { after = 9.5 + step * 0.25, says = case.says }
@@ -2938,7 +2942,7 @@ local function LateTwins(case)
                 local scene = string.format("%d items, %s s apart, quiet from take %d, shown after %.2f s: %s", case.items, gap, quiet,
                     9.5 + step * 0.25, line)
                 for _, mail in ipairs(env.mails) do listed[mail] = true end
-                for i, mail in ipairs(mails) do
+                for i, mail in ipairs(own) do
                     for slot = 1, case.items do
                         H.eq(ticked[i] or listed[mail] and mail.items[slot] ~= nil, true, "mail " .. i .. " is not ticked, " .. scene)
                     end
@@ -2957,6 +2961,35 @@ H.test("Collect selected never takes an identical mail that is not ticked, whate
         LateTwins({ mails = 4, items = 1, rows = { 1, 2, 4 }, gaps = { 0, 0.9, 1, 60 }, quiet = { 5, 6 }, refused = { 5 }, says = says })
         LateTwins({ mails = 3, items = 2, rows = { 1, 3 }, gaps = { 0, 60 }, quiet = { 5, 6 }, refused = {}, says = says })
         LateTwins({ mails = 4, items = 2, rows = { 1, 2, 4 }, gaps = { 0, 60 }, quiet = { 6, 7 }, refused = { 6 }, says = says })
+    end
+end)
+
+H.test("Collect selected: the next click takes no identical mail that is not ticked when a take given up shows late (FRV-1027)", function()
+    -- the run ends by itself, or is stopped while the take is open; the next click comes at once or 10 s later
+    for _, case in ipairs({ { 0 }, { 10 }, { 0, stop = 4 }, { 10, stop = 4 } }) do
+        for _, gap in ipairs({ 0, 5 }) do
+            for step = 0, 40, 4 do
+                local mails = Hats(4)
+                for i, mail in ipairs(mails) do mail.days = 20 - (i - 1) * gap / 86400 end
+                local own, other = { unpack(mails) }, Mail({ subject = "Other", stuck = true, items = { [1] = { itemID = 77 } } })
+                mails[5] = other
+                local ns, env = Load({ free = 40, mails = mails })
+                TickRows(env, { 1, 2, 4, 5 })
+                env.lateTakes[1] = { after = (case.stop or 8.8) + 0.2 + step * 0.2, says = true }
+                ns.Start("selected")
+                Run(ns, env, case.stop)
+                if case.stop then ns.Stop() end
+                local scene = string.format("%s, next click after %d s, %d s apart, step %d", case.stop and "stopped" or "ended", case[1], gap, step)
+                for _, entry in ipairs(ns.GetSelection()) do H.eq(entry.subject, "Other", scene .. ": only the other mail stays ticked") end
+                H.eq(#ns.GetSelection(), case.stop and 1 or 0, scene .. ": ticks left")
+                Run(ns, env, case[1], true)
+                ns.Start("selected")
+                Run(ns, env)
+                Run(ns, env, 30, true)
+                H.eq(own[3].items[1] ~= nil, true, scene .. ": the one not ticked keeps its item")
+                H.eq(40 - env.free <= 3, true, scene .. ": no more came than was ticked")
+            end
+        end
     end
 end)
 

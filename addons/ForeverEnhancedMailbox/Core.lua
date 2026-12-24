@@ -306,6 +306,23 @@ local function LikeGivenUp(run, mail)
     return false
 end
 
+-- The run ended: the mails whose take was given up, and every one with the same sender and subject, lose their tick. Such
+-- a take may still show, and nothing tells then which of them left: a tick would move to a mail that never had one.
+-- counted: those counted at the end although the inbox still lists them (ns.CountConfirmed), the same goes for them
+function ns.DropGivenUp(run, selection, counted)
+    local like = {}
+    for _, takes in ipairs({ run.owned, counted }) do
+        for _, take in ipairs(takes) do
+            like[MailKey(take)] = true
+        end
+    end
+    for i = #selection, 1, -1 do
+        if like[MailKey(selection[i])] then
+            table_remove(selection, i)
+        end
+    end
+end
+
 -- Why this pass leaves a target alone, nil when it takes it. Identical mails (the same AH sale or win) share a key, so
 -- the run counts, top down among the mails that hold it, as many of them as it could not take in this pass
 -- (run.skip[key]) and passes over only those; seen counts the mails of each key one walk through the inbox has met.
@@ -760,13 +777,19 @@ function ns.NewRun(mode)
     }
 end
 
+-- The attachments in one slot of the mails with the same sender and subject (an item or a take of one)
+local function SlotKey(mail, slot)
+    return MailKey(mail) .. "\001" .. tostring(slot)
+end
+
 -- The targets the inbox lists: { count = { [key] = how many mails hold it }, unread = { [mail key] = attachments not
--- listed, or without their item yet } }; nil while the list is in transit (nothing can be told from it)
+-- listed, or without their item yet }, slots = { [slot key] = attachments listed there, named or not }, unlisted =
+-- { [mail key] = attachments not listed } }; nil while the list is in transit (nothing can be told from it)
 function ns.ListTargets(snapshot)
     if ns.InTransit(snapshot) then
         return nil
     end
-    local count, unread = {}, {}
+    local count, unread, slots, unlisted = {}, {}, {}, {}
     local function Add(list, key, number)
         list[key] = (list[key] or 0) + number
     end
@@ -776,7 +799,9 @@ function ns.ListTargets(snapshot)
                 Add(count, ns.MoneyKey(mail), 1)
             end
             Add(unread, MailKey(mail), mail.unread or 0)
+            Add(unlisted, MailKey(mail), mail.unread or 0)
             for _, item in ipairs(mail.items) do
+                Add(slots, SlotKey(mail, item.slot), 1)
                 if item.itemID then
                     Add(count, ns.ItemKey(mail, item), 1)
                 else
@@ -785,16 +810,20 @@ function ns.ListTargets(snapshot)
             end
         end
     end
-    return { count = count, unread = unread }
+    return { count = count, unread = unread, slots = slots, unlisted = unlisted }
 end
 
 -- How many targets like that of a take the inbox lists: { count, unread = the attachments of the same mails it cannot
--- read }
+-- read }. One of a selected run whose item was not named yet goes by its slot, so a name that loads is none that left (no
+-- other take of such a mail is open there)
 function ns.Listed(targets, last)
     if last.kind == "money" then
         return { count = targets.count[last.key] or 0, unread = 0 }
     end
     local unread = targets.unread[MailKey(last)] or 0
+    if not last.itemID and last.entry then
+        return { count = targets.slots[SlotKey(last, last.slot)] or 0, unread = targets.unlisted[MailKey(last)] or 0 }
+    end
     if not last.itemID then
         return { count = unread, unread = 0 }
     end

@@ -687,8 +687,12 @@ local function Finish(reason)
         FollowSelection(current, snapshot, last, outcome, CountLate(current, snapshot, targets, GetTime(), lastEmptied))
     end
     -- what the game confirmed counts, also when the inbox still lists it
-    CountStacked(current, ns.CountConfirmed(current, snapshot))
+    local counted = ns.CountConfirmed(current, snapshot)
+    CountStacked(current, counted)
     ns.GiveUp(current, true)
+    if current.mode == "selected" and ns.GetSelection then
+        ns.DropGivenUp(current, ns.GetSelection(), counted)
+    end
     -- (at the bag limit nothing else says that a take is still without an answer)
     unanswered = unanswered or reason == "bags" and ns.Unanswered(current)
     if current.auto then
