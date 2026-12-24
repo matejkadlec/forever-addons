@@ -20,8 +20,11 @@ local _, ns = ...
 --   needs      { spell ID, ... }: it counts only for a character that knows one of these (nil: one of its spells; every
 --              character of the class when it has none either)
 --   needsOption   { option, value }: it counts only while that option has this value
+--   needsTalent   the spell ID of a talent of ns.REMINDER_TALENTS: it counts only for a character that has it, not while
+--              that is not known
 --   reads      what it goes by besides buffs, as ReminderReads.lua names it: "signs" (the shots and what tells of melee),
---              "tracking", "pet", "ammo", "weapon" (what is on the weapons), "items" (what is in the bags)
+--              "tracking", "pet", "ammo", "weapon" (what is on the weapons), "items" (what is in the bags), "soulstone" (its
+--              cooldown)
 --   own        true: only a buff the player cast counts (nil: anybody's)
 --   tracks     the key of the entry of Spells.lua whose tracking says how its spells stand, for the checks "tracked" (a
 --              line in a fight with a living enemy as the target while none of the player's own runs) and "seal" (nil: the
@@ -29,6 +32,9 @@ local _, ns = ...
 --   choice     { option, missing }: the key of an option that lets the player pick one of the spells, "any" for none; then
 --              only that one counts, and missing is what its line says, about the first spell of that choice the character
 --              knows. A choice that lands only on the player and is not learned yet gives no line
+--   namesBest  for the check "buff", true: its line for a missing buff is about the first of the spells that the character
+--              knows, the best one first (nil: about the one that was up last)
+--   endsWithPet   true: its buff goes with the pet, so it is off once the pet is gone or another one is out
 --   expected   { option, spec, groupOption }, for the checks "expected" and "form": the key of the option with ns.EXPECT,
 --              the skill line of the talent tree that wants the buff or form (Spec.lua) and, for "expected" only, the key of
 --              the option "Only in a group"
@@ -54,8 +60,12 @@ local _, ns = ...
 --              option it is { option, [value] = such a list }
 --   sign       for the check "wrongSpell": which of ns.FIGHT_SIGNS (ReminderChecks.lua) has to hold as well, with a living
 --              enemy as the target
---   petOption, noPetTalent, contentOption   for the pet's checks: the option with ns.EXPECT, the talent that wants no pet
---              out, and the option "Also when it is only content"
+--   petOption, noPetTalent, contentOption   for the pet's checks: the option with ns.EXPECT (nil: a pet is always wanted),
+--              the talent that wants no pet out, and the option "Also when it is only content"
+--   demonOption   for the check "demon": the option with the demon the player wants, a key of ns.DEMONS or "any". Its spells
+--              are Demonic Sacrifice and its buffs: no demon is missed while one of them is on
+--   soulstone  { uses, items, seconds }, for the check "soulstone" with reads = { "soulstone" }: [spell ID] = true for what
+--              the player casts when he uses a Soulstone, its items and their cooldown, which is as long as the stone waits
 --   trackingSpell   for the check "battlegroundTracking": the tracking to use there
 --   limitOption     for the check "ammo": the option with the number under which it is low
 --   charges    { option, full, hits }, for a buff or a weapon coating with charges: option is the key of a number option;
@@ -65,10 +75,13 @@ local _, ns = ...
 --              takes in a fight use the charges up
 --     hits     { isPhysical (true: only physical hits), recovery (seconds in which only one hit counts, nil: every one),
 --              option (the key of a boolean option, nil: always) }
---   weapon     { families, wants, hands }, for the check "weapon" with reads = { "weapon" }: the keys of the families of
---              ns.COATINGS that count, the keys of the options with the family the player wants on each hand, { main, off }
---              (nil: any; an option's value that is no family means any), and the hands that count, { "main" } (nil: both).
---              Its moreTexts.wanted is the "missing" line for a hand with a wish (nil: the general text)
+--   weapon     { families, wants, hands, onlyWanted, makes }, for the check "weapon" with reads = { "weapon" }: the keys of
+--              the families of ns.COATINGS that count, the keys of the options with the family the player wants on each hand,
+--              { main, off } (nil: any; an option's value that is no family means any), and the hands that count, { "main" }
+--              (nil: both). Its moreTexts.wanted is the "missing" line for a hand with a wish (nil: the general text)
+--     onlyWanted  true: with a wish another family is as good as none, so its line is "missing" too (nil: "wrong")
+--     makes       [family key] = the spells that make it: a wish for one of which the character knows none gives no line
+--                 (nil: every wish counts)
 --   yieldsTo   the key of another reminder: no line of this one while that one has one, they would contradict each other
 --   combatDelay   the key of an option in seconds: the line shows only in a fight that has lasted that long
 --   texts      what a line says: missing, expiring, wrong; a kind without a text shows nothing. {buff}: the name of the
@@ -97,6 +110,12 @@ local PRAYER_OF_SHADOW_PROTECTION_SECONDS = 1200
 -- The Mage's (build 1.60.1.71619): Arcane Intellect with Arcane Brilliance, and every armor
 local MAGE_INTELLECT_SECONDS = 3600
 local MAGE_ARMOR_SECONDS = 1800
+-- The Warlock's (build 1.60.1.71619): every armor, what Demonic Sacrifice gives, a Spellstone or Firestone on the weapon,
+-- and the cooldown of every Soulstone
+local WARLOCK_ARMOR_SECONDS = 1800
+local DEMONIC_SACRIFICE_SECONDS = 7200
+local WARLOCK_STONE_SECONDS = 7200
+local SOULSTONE_SECONDS = 1800
 
 -- Whether a buff should be there: by the spec, or whatever the talents are
 ns.EXPECT = {
@@ -105,7 +124,8 @@ ns.EXPECT = {
     { value = "never", name = "Never" }
 }
 
--- What a Rogue or a Shaman puts on a weapon: a family for each poison or imbue, for the check "weapon" (FRV-983)
+-- What a Rogue, a Shaman or a Warlock puts on a weapon: a family for each poison, imbue or stone, for the check "weapon"
+-- (FRV-983)
 --   key        its name in an entry's weapon.families and the value of the option that wants it
 --   name       what it is called where the client does not tell the spell's name
 --   spellID    a spell of it, for its name and icon
@@ -133,7 +153,11 @@ ns.COATINGS = {
     { key = "frostbrandWeapon", name = "Frostbrand Weapon", spellID = 8033, duration = IMBUE_SECONDS,
         enchants = { 2, 12, 524, 1667, 1668 } },
     { key = "windfuryWeapon", name = "Windfury Weapon", spellID = 8232, duration = IMBUE_SECONDS,
-        enchants = { 283, 284, 525, 1669 } }
+        enchants = { 283, 284, 525, 1669 } },
+    { key = "spellstone", name = "Spellstone", spellID = 1237152, duration = WARLOCK_STONE_SECONDS,
+        enchants = { 8059, 8060, 8061 } },
+    { key = "firestone", name = "Firestone", spellID = 758, duration = WARLOCK_STONE_SECONDS,
+        enchants = { 1803, 1823, 1824, 1825 } }
 }
 
 -- The Hunter's Aspects, one at a time: every rank of his skill lines in the client's data (build 1.60.1.71427). The last
@@ -193,8 +217,33 @@ ns.TRACKING_SPELLS = { 1494, 19878, 19879, 19880, 19882, TRACK_HUMANOIDS, 19884,
 local CALL_PET, REVIVE_PET, FEED_PET, AUTO_SHOT = 883, 982, 6991, 75
 local LONE_WOLF = 415370 -- more damage while no pet is active
 
+-- The Warlock's demons (client tables of 1.60.1.71619)
+--   key        the value of the option that wants it
+--   name       what its line calls it
+--   summons    the spells that summon it
+--   creatures  its creature IDs
+--   effect     the buff that Demonic Sacrifice gives for it
+ns.DEMONS = {
+    { key = "imp", name = "Imp", summons = { 688 }, creatures = { 416 }, effect = 18789 },
+    { key = "voidwalker", name = "Voidwalker", summons = { 697 }, creatures = { 1860 }, effect = 18792 },
+    { key = "succubus", name = "Succubus or Incubus", summons = { 712, 713 }, creatures = { 1863, 185317 }, effect = 18791 },
+    { key = "felhunter", name = "Felhunter", summons = { 691 }, creatures = { 417 }, effect = 18790 }
+}
+local SUMMONS = { 688, 697, 712, 713, 691 }
+-- Subjugate Demon: whichever demon was out, it is another one now
+ns.SUBJUGATE_SPELLS = RanksOf({ ids = { 1098, 11725, 11726 } })
+
+local SOUL_LINK = 19028
+-- Demonic Sacrifice, the talent with which its buff stays while another demon is out, and the spell with the buff it gives
+-- for each demon; the cast does not tell which
+ns.DEMONIC_SACRIFICE, ns.DEMONIC_PACT = 18788, 425464
+local SACRIFICE_BUFFS = {
+    { ids = { ns.DEMONIC_SACRIFICE, 18789, 18790, 18791, 18792 }, duration = DEMONIC_SACRIFICE_SECONDS }
+}
+local CREATE_SPELLSTONE, CREATE_FIRESTONE = { 2362, 17727, 17728 }, { 6366, 17951, 17952, 17953 }
+
 -- The talents a class's reminders ask for (Spec.lua, ns.HasTalent)
-ns.REMINDER_TALENTS = { HUNTER = { LONE_WOLF } }
+ns.REMINDER_TALENTS = { HUNTER = { LONE_WOLF }, WARLOCK = { ns.DEMONIC_PACT } }
 
 -- The options several reminders of a class go by; they stand above its reminders on its tab
 ns.REMINDER_CLASS_OPTIONS = {
@@ -217,6 +266,13 @@ ns.REMINDER_CLASS_OPTIONS = {
             note = "By talents: with Lone Wolf there is no line for a missing or dead pet, and one to dismiss it while it is "
                 .. "out. Always: a pet should be out, whatever your talents are. Never: no line about a pet at all.",
             choices = ns.EXPECT
+        }
+    },
+    WARLOCK = {
+        {
+            key = "warlockCombatDelay", kind = "number", name = "Warn after seconds in combat", default = 3,
+            min = 1, max = 10, unit = " s",
+            note = "How long a fight has to last before the line for a demon on Passive shows: 1 to 10 seconds."
         }
     }
 }
@@ -745,6 +801,182 @@ ns.REMINDERS = {
         quietWhenUsed = true,
         texts = { missing = "You have no {item}" },
         enabled = true
+    },
+    -- the Warlock's: every rank of the skill lines in the client's data (build 1.60.1.71619)
+    {
+        key = "warlockArmor",
+        class = "WARLOCK",
+        name = "Demon Armor",
+        note = "A line while no Demon Skin, Demon Armor or Fel Armor is on you, which names the best one you know, and one "
+            .. "before the one you have runs out.",
+        check = "buff",
+        spells = {
+            { ids = { 403619 }, duration = WARLOCK_ARMOR_SECONDS }, -- Fel Armor
+            { ids = { 706, 1086, 11733, 11734, 11735 }, duration = WARLOCK_ARMOR_SECONDS }, -- Demon Armor
+            { ids = { 687, 696 }, duration = WARLOCK_ARMOR_SECONDS } -- Demon Skin
+        },
+        namesBest = true,
+        texts = {
+            missing = "You don't have an active {buff}",
+            expiring = "Refresh your {buff} before it expires"
+        },
+        enabled = true
+    },
+    {
+        key = "warlockDemon",
+        class = "WARLOCK",
+        name = "Demon",
+        note = "A line while no demon is out: dead, dismissed or not summoned yet. A subjugated demon and an Infernal count as "
+            .. "one. None while you are mounted, and none while the buff of Demonic Sacrifice is on you.",
+        check = "demon",
+        needs = SUMMONS,
+        reads = { "pet" },
+        spells = SACRIFICE_BUFFS,
+        demonOption = "warlockDemon",
+        texts = { missing = "You don't have an active Demon", wrong = "Summon your {buff}" },
+        -- the demon needs a moment to come back after the mount or a loading screen
+        after = 2,
+        options = {
+            {
+                key = "warlockDemon", kind = "choice", name = "Demon I want", default = "any",
+                note = "Any: every demon counts. With one chosen a line also shows while another of these demons is out. One "
+                    .. "you have not learned to summon yet, and a demon the game does not name, give no line.",
+                choices = {
+                    { value = "any", name = "Any" }, { value = "imp", name = "Imp" },
+                    { value = "voidwalker", name = "Voidwalker" }, { value = "succubus", name = "Succubus or Incubus" },
+                    { value = "felhunter", name = "Felhunter" }
+                }
+            }
+        },
+        enabled = true
+    },
+    {
+        key = "warlockSoulLink",
+        class = "WARLOCK",
+        name = "Soul Link",
+        note = "For a Warlock with the talent: a line while a demon is out and Soul Link is off. It ends with the demon, so you "
+            .. "have to cast it again for the next one.",
+        check = "petBuff",
+        needs = { SOUL_LINK },
+        reads = { "pet" },
+        -- the second one is the buff it gives
+        spells = { { ids = { SOUL_LINK, 25228 } } },
+        endsWithPet = true,
+        texts = { missing = "You don't have an active {buff}" },
+        -- the buff needs a moment to come back with the demon after the mount or a loading screen
+        after = 2,
+        enabled = true
+    },
+    {
+        key = "warlockDemonicSacrifice",
+        class = "WARLOCK",
+        name = "Demonic Sacrifice",
+        note = "For a Warlock with the talent Demonic Pact, who keeps the buff of Demonic Sacrifice while another demon is out: "
+            .. "a line while none of its buffs is on you, and one before the one you have runs out.",
+        check = "buff",
+        needsTalent = ns.DEMONIC_PACT,
+        spells = SACRIFICE_BUFFS,
+        texts = {
+            missing = "You don't have an active Demonic Sacrifice",
+            expiring = "Refresh your Demonic Sacrifice before it expires"
+        },
+        enabled = true
+    },
+    {
+        key = "warlockDemonPassive",
+        class = "WARLOCK",
+        name = "Demon on Passive",
+        note = "A line in a fight while your demon is on Passive: it does not fight back and does not attack by itself.",
+        check = "petPassive",
+        needs = SUMMONS,
+        reads = { "pet" },
+        combatDelay = "warlockCombatDelay",
+        texts = { wrong = "Your demon is on Passive" },
+        enabled = true
+    },
+    {
+        key = "warlockHealthstone",
+        class = "WARLOCK",
+        name = "Healthstone",
+        note = "A line while you have no Healthstone in your bags; any of them counts. One you use in a fight is missed after it.",
+        check = "items",
+        reads = { "items" },
+        spells = { { ids = { 6201, 6202, 5699, 11729, 11730 } } },
+        -- Minor, Lesser, Healthstone, Greater and Major, each also as Improved Healthstone makes it
+        items = { 5512, 19004, 19005, 5511, 19006, 19007, 5509, 19008, 19009, 5510, 19010, 19011, 9421, 19012, 19013 },
+        noun = "Create Healthstone",
+        quietWhenUsed = true,
+        texts = { missing = "You have no Healthstone" },
+        enabled = true
+    },
+    {
+        key = "warlockSoulShards",
+        class = "WARLOCK",
+        name = "Soul Shards",
+        note = "A line while you have no Soul Shards, and one while you are low on them, also in a fight.",
+        check = "items",
+        reads = { "items" },
+        spells = { { ids = { 1120, 8288, 8289, 11675 } } }, -- Drain Soul
+        items = { 6265 },
+        low = "warlockSoulShardLimit",
+        noun = "Drain Soul",
+        texts = { missing = "You have no Soul Shards", expiring = "You are low on Soul Shards ({count} left)" },
+        options = {
+            {
+                key = "warlockSoulShardLimit", kind = "number", name = "Warn under this many Soul Shards", default = 3,
+                min = 1, max = 10,
+                note = "With fewer Soul Shards than this you are low on them: 1 to 10. With 1 you only see the line for none."
+            }
+        },
+        enabled = true
+    },
+    {
+        key = "warlockSoulstone",
+        class = "WARLOCK",
+        name = "Soulstone",
+        note = "A line in a dungeon, raid or battleground while no Soulstone of yours is in use. One counts as in use for the 30 "
+            .. "minutes after you used it, whoever has it: as long as its cooldown runs.",
+        check = "soulstone",
+        needs = { 693, 20752, 20755, 20756, 20757 }, -- Create Soulstone
+        reads = { "soulstone" },
+        soulstone = {
+            uses = RanksOf({ ids = { 20707, 20762, 20763, 20764, 20765 } }), -- Soulstone Resurrection
+            items = { 5232, 16892, 16893, 16895, 16896 },
+            seconds = SOULSTONE_SECONDS
+        },
+        noun = "Create Soulstone",
+        texts = { missing = "You don't have an active Soulstone" },
+        enabled = true
+    },
+    {
+        key = "warlockWeaponStone",
+        class = "WARLOCK",
+        name = "Spellstone or Firestone",
+        note = "A line while the weapon in your main hand has no Spellstone or Firestone on it, and one before the one it has "
+            .. "runs out.",
+        check = "weapon",
+        needs = { 2362, 17727, 17728, 6366, 17951, 17952, 17953 },
+        reads = { "weapon" },
+        weapon = { families = { "spellstone", "firestone" }, hands = { "main" }, wants = { main = "warlockStone" },
+            onlyWanted = true, makes = { spellstone = CREATE_SPELLSTONE, firestone = CREATE_FIRESTONE } },
+        noun = "Create Spellstone or Create Firestone",
+        texts = {
+            missing = "Your weapon has no Spellstone or Firestone",
+            expiring = "Refresh your {buff} before it expires"
+        },
+        moreTexts = { wanted = { text = "Your weapon has no {buff}" } },
+        options = {
+            {
+                key = "warlockStone", kind = "choice", name = "Stone I want", default = "any",
+                note = "Any: both stones count. Spellstone or Firestone: only that one counts, so the line also shows while the "
+                    .. "other one is on your weapon. One you have not learned to make yet gives no line.",
+                choices = {
+                    { value = "any", name = "Any" }, { value = "spellstone", name = "Spellstone" },
+                    { value = "firestone", name = "Firestone" }
+                }
+            }
+        },
+        enabled = true
     }
 }
 
@@ -767,5 +999,10 @@ ns.REMINDER_SAMPLES = {
     MAGE = {
         missing = { text = "You don't have an active {buff}", spellID = 1459, name = "Arcane Intellect" },
         expiring = { text = "Refresh your {buff} before it expires", spellID = 7302, name = "Ice Armor" }
+    },
+    WARLOCK = {
+        missing = { text = "You don't have an active Demon", spellID = 688 },
+        expiring = { text = "Refresh your {buff} before it expires", spellID = 706, name = "Demon Armor" },
+        wrong = { text = "Your demon is on Passive", spellID = 697 }
     }
 }

@@ -113,7 +113,7 @@ end
 --   lastKnows the same, but a spell the client denies now counts as known until a second look has confirmed the loss
 --   groups    [entry] = how its buffs stand, for every entry whose buffs the engine follows itself: status ("present",
 --             "absent" or "unknown"), spellID (the last one that was up), expires (nil: never), source ("read", "bar", "cast",
---             "death", "end", "hits") and at, when that was, isOwn (the player's own, nil: not known); duration: the
+--             "death", "end", "hits", "pet") and at, when that was, isOwn (the player's own, nil: not known); duration: the
 --             buff's whole length, count: its charges (nil: not known) and countSource, where they are known from ("read",
 --             "cast", "hits"); spells: spell ID -> its spell of the entry, wanted: the choice that alone counts (nil: every
 --             spell), charges: the entry's, full: spell -> the charges of a fresh buff as read (SetRead), hitAt: when a hit took
@@ -410,6 +410,34 @@ function ns.OnReminderDeath(state, now)
     end
 end
 
+-- The player's pet is gone, or another one is out: a buff that goes with it is off, until the client shows it again or the
+-- player casts it. Returns whether there is one
+function ns.OnReminderPetChange(state, now)
+    local isFollowed = false
+    for entry, group in pairs(state.groups) do
+        if entry.endsWithPet then
+            SetGroup(group, "absent", group.spellID, nil, "pet", now)
+            isFollowed = true
+        end
+    end
+    return isFollowed
+end
+
+-- The player summoned a demon of ns.DEMONS: the buff of Demonic Sacrifice ends, with Demonic Pact only that of the same demon.
+-- hasPact: whether the player has that talent, nil: not known. Where nobody can tell, the buff is unknown now
+function ns.OnReminderSummon(state, demon, hasPact, now)
+    for _, group in pairs(state.groups) do
+        local spellID = group.spellID
+        if group.status == "present" and group.spells[demon.effect] then
+            if hasPact == false or spellID == demon.effect then
+                SetGroup(group, "absent", spellID, nil, "cast", now)
+            elseif hasPact == nil or spellID == ns.DEMONIC_SACRIFICE then
+                SetGroup(group, "unknown", spellID, nil, nil, now)
+            end
+        end
+    end
+end
+
 -- How the buffs of a reminder stand now; one whose end has passed is gone
 function ns.GetReminderBuff(state, entry, now)
     local group = state.groups[entry]
@@ -469,13 +497,13 @@ end
 --   options        the settings' reminders.options
 --   inCombat, combatStartedAt, hasEnemy   as in Conditions.lua
 --   isGrouped      in a party or raid of the player's own
---   isMounted, isBattleground   where the player is
+--   isMounted, isBattleground, instanceType   where the player is
 --   spec           the skill line of the player's spec (Spec.lua), nil without one
 --   GetTracked(key)   how the tracking of an entry of Spells.lua stands ("present", "absent", "unknown") and when that ends
 --   hasSealHelper  the Unsealed Wrath text looks after the seals
 --   HasTalent(spellID)   whether the player has a talent of ns.REMINDER_TALENTS, nil: not known (Spec.lua)
---   signs, tracking, pet, ammo, weapons, items, itemsAtStart   what the entries' reads name (ReminderReads.lua), in the
---                  form ReminderChecks.lua takes
+--   signs, tracking, pet, ammo, weapons, items, itemsAtStart, soulstone   what the entries' reads name
+--                  (ReminderReads.lua), in the form ReminderChecks.lua takes
 ns.REMINDER_CHECKS = {}
 
 -- True if the charges are known and under the number of the entry's option for them
@@ -499,7 +527,7 @@ end
 function ns.REMINDER_CHECKS.buff(state, entry, facts)
     local group = ns.GetReminderBuff(state, entry, facts.now)
     if group.status == "absent" then
-        return "missing", nil, GetMissingSpell(group)
+        return "missing", nil, not entry.namesBest and GetMissingSpell(group) or nil
     elseif group.status == "present" then
         local warnAt = group.expires and GetWarnAt(group, facts.warnBefore)
         if warnAt and facts.now >= warnAt then
@@ -671,6 +699,7 @@ function ns.ListReminderLines(state, facts)
         local kind, at, spellID, more, about = nil, nil, nil, nil, nil
         local wanted, isOutOfReach = ns.GetWantedSpell(state, entry)
         local isUsed = state.learned[entry] and not isOutOfReach and IsUsed(entry, facts.options)
+            and (not entry.needsTalent or facts.HasTalent(entry.needsTalent))
         local from = isUsed and ShowsFrom(entry, facts) or nil
         if from and from <= now then
             kind, at, spellID, more, about = ns.REMINDER_CHECKS[entry.check](state, entry, facts)
@@ -742,7 +771,7 @@ function ns.DescribeUnlearnedReminder(entry, IsKnown)
     if not entry.noun then
         return nil
     end
-    for _, spell in ipairs(entry.spells) do
+    for _, spell in ipairs(entry.needs and { { ids = entry.needs } } or entry.spells) do
         for _, spellID in ipairs(spell.ids) do
             if IsKnown(spellID) then
                 return nil

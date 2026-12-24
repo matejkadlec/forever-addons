@@ -8,6 +8,7 @@ Countdown bars for timed spells in **WoW: Forever**, so you see when one runs ou
 - **Hunters:** a reminder for a missing or wrong Aspect, Trueshot Aura, your tracking, your pet and your ammo. With the talent Summon Hawk also a bar for each of your hawks
 - **Priests:** a bar for Weakened Soul and Vampiric Embrace, and a reminder for missing Fortitude, Inner Fire, Divine Spirit and Shadowform
 - **Mages:** a bar for Ice Barrier, and a reminder for missing Arcane Intellect, armor, Ice Barrier and mana gem
+- **Warlocks:** a bar for Banish and Subjugate Demon, and a reminder for a missing demon, armor, Soul Link, Healthstone, Soulstone and weapon stone, and for low Soul Shards
 - **Other classes:** nothing yet, more spells are planned
 
 ## What you see
@@ -18,6 +19,7 @@ It works without any setting. The bars stand a little below the middle of your s
 - **Your hawks:** up to 2 bars of 18 seconds each. A third cast replaces the bar of the oldest hawk
 - **Your Power Word: Shield and Vampiric Embrace:** 15 seconds until the target of your last shield can be shielded again, and 30 seconds until you can cast Vampiric Embrace again. Bars for Power Infusion and Fade can be switched on in the settings
 - **Your Ice Barrier:** 60 seconds, as long as its bonus to your Frost damage. Bars for Arcane Power and Ice Block can be switched on in the settings
+- **Your Banish and Subjugate Demon:** 20 or 30 seconds by the rank of your Banish, and 5 minutes at most until the demon is free again
 - **Unsealed Wrath:** a line above the seal's bar tells you what to do next: `Cast Seal of Righteousness`, `Keep hitting 1/3`, `Hit to release 3`. It finds out in your fights whether Seal of Righteousness or Seal of Command does more damage with your weapon, and has you stack that one; until it knows, it goes by your weapon's speed. With a fast weapon (2.5 or faster) that is Seal of Righteousness and Seal of Fury, so fight with Seal of Command yourself for a while if you want it compared. Uncheck `Enable dynamic seal switching` in the settings to always go by the speed. It shows in a fight, in dungeons, raids and battlegrounds, and after a fight while you have stacks left, but out of a fight not while you are mounted or in a city; you can change that in the settings, also to show it in a group or with an enemy as your target
 - **Reminders:** a line under the bars when something is missing, wrong or about to run out. They show in a fight, in dungeons, raids and battlegrounds; when, how they look and which ones you want is in the settings
   - **Paladins:** `You don't have an active Blessing`, `You don't have an active Aura`, `Refresh your Blessing of Might before it expires`, and in a fight `You don't have an active Seal`. Pick a `Blessing I want` in the settings and only that one counts
@@ -34,6 +36,12 @@ It works without any setting. The bars stand a little below the middle of your s
   - **Mages:** `You don't have an active Arcane Intellect` or `Armor`, and a line before each runs out. Another Mage's Arcane Intellect counts, Arcane Brilliance too. Pick an `Armor I want` in the settings and only that one counts
     - **Ice Barrier:** a line in a fight with an enemy as your target while it is not up, if you have the talent
     - **Mana gem:** `You have no Mana Ruby` while the best gem you can conjure is not in your bags. One you use in a fight is missed after it
+  - **Warlocks:** `You don't have an active Demon` while none is out, `You don't have an active Demon Armor` while no armor is on you, and a line before it runs out. Pick a `Demon I want` in the settings and you are also told to `Summon your Voidwalker` while another one is out
+    - **In a fight:** `Your demon is on Passive` 3 seconds into it; you can set 1 to 10 seconds
+    - **Soul Link:** a line while a demon is out without it, if you have the talent. It goes with the demon, so cast it again for each new one
+    - **Demonic Sacrifice:** no demon is missed while its buff is on you. With the talent Demonic Pact you are told when the buff is missing or about to run out
+    - **Before the pull:** `You have no Healthstone`, `You are low on Soul Shards (2 left)` with fewer than 3 (you can set 1 to 10), and `Your weapon has no Spellstone or Firestone`. Pick a `Stone I want` and only that one counts
+    - **Soulstone:** in dungeons, raids and battlegrounds a line while none of yours is in use. One counts for the 30 minutes after you used it, whoever has it
 
 **To move them,** open Edit Mode (`Esc -> Edit Mode`) and drag the highlighted bars. The text and the reminders move with the bars unless you give them a place of their own.
 
@@ -62,6 +70,9 @@ It works without any setting. The bars stand a little below the middle of your s
 - In a fight the charges of Inner Fire and Shadowguard are counted by the hits you take, not read from the buff, so they can be off by a few until the fight ends
 - The Priest's bars follow your casts. A Weakened Soul that ends early, or a target that dies with your Vampiric Embrace, keeps its bar until its time is over
 - In a fight the game does not tell when your Ice Barrier breaks. Its bar and its reminder go by the 60 seconds from your cast there
+- The Warlock's bars follow your casts: a target that resisted Banish, or a demon that breaks free early, keeps its bar until its time is over
+- A Soulstone counts as in use as long as its 30 minute cooldown runs, also when it was already used up. One you used while the AddOn was off is known only by that cooldown, as far as the game tells it
+- In a fight the game may hide which demon you have out. The reminder then goes by the last one you summoned, and says nothing when it does not know
 - The hawks' bars follow your casts, not the hawks. A hawk that dies early keeps its bar until its time is over
 
 ## Coming from Hawk Timer

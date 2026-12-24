@@ -5,7 +5,8 @@ local H = require("harness")
 -- class and the slash command, the Unsealed Wrath helper (FRV-833, FRV-834, FRV-846, FRV-847) with its conditions
 -- (FRV-875 to FRV-877), its seal meter (FRV-848) and the dynamic seal switching from it (FRV-843), and the reminders under the bars (FRV-857) with the spec from the
 -- talent trees (FRV-862) and the Hunter's (FRV-863), with the hints from his shots and the signs of melee (FRV-864), his
--- tracking, pet and ammo (FRV-865), a form that should be on (FRV-985) and items in the bags (FRV-976). The client's answers are faked here; whether the live client gives them like this is the
+-- tracking, pet and ammo (FRV-865), a form that should be on (FRV-985), items in the bags (FRV-976), and the Warlock's
+-- (FRV-981, FRV-982). The client's answers are faked here; whether the live client gives them like this is the
 -- in-game test's job.
 
 local FILES = { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua", "SealCycle.lua", "SealLog.lua",
@@ -92,7 +93,7 @@ local function Load(class, saved, prepare)
         if prepare then prepare(env) end
         env.UnitClass = function() return class:sub(1, 1) .. class:sub(2):lower(), class end
         env.LOCALIZED_CLASS_NAMES_MALE = { HUNTER = "Hunter", PALADIN = "Paladin", PRIEST = "Priest",
-            MAGE = "Mage", WARRIOR = "Warrior" }
+            MAGE = "Mage", WARLOCK = "Warlock", WARRIOR = "Warrior" }
         env.issecretvalue = function(value) return value == SECRET end
         env.StaticPopup_ShowCustomGenericConfirmation = function(data) env.popup = data end
         env.issecrettable = function(value) return value.hidden == true end
@@ -175,7 +176,11 @@ local function Load(class, saved, prepare)
             return "texture", env.forms[index][1], true, env.forms[index][2]
         end
         env.UnitLevel = function() return 38 end
-        env.UnitGUID = function() return "Player-1" end
+        -- env.pet.guid: its GUID or SECRET
+        env.UnitGUID = function(unit)
+            if unit == "pet" then return env.pet and env.pet.guid end
+            return "Player-1"
+        end
         -- env.instance: the type of the instance the player is in; env.dead, env.taxi: true, or SECRET for a hidden answer
         env.IsInInstance = function() return env.instance ~= nil, env.instance or "none" end
         env.UnitIsDeadOrGhost = function(unit) return unit == "player" and (env.dead or false) end
@@ -233,6 +238,13 @@ local function Load(class, saved, prepare)
                 env.countReads = (env.countReads or 0) + 1
                 return env.bags and env.bags[itemID] or 0
             end,
+            -- env.cooldowns: [item ID] = { start, duration }, each a number or SECRET; env.unloaded: [item ID] = true while
+            -- the client has not loaded it
+            GetItemCooldown = function(itemID)
+                local cooldown = env.cooldowns and env.cooldowns[itemID] or { 0, 0 }
+                return cooldown[1], cooldown[2], true
+            end,
+            IsItemDataCachedByID = function(itemID) return not (env.unloaded and env.unloaded[itemID]) end,
             -- env.itemNames: [item ID] = its name or SECRET, once the client has loaded it; env.loads: what it was asked to load
             GetItemNameByID = function(itemID) return env.itemNames and env.itemNames[itemID] end,
             RequestLoadItemDataByID = function(itemID)
@@ -422,14 +434,14 @@ local function ResetCard(env)
 end
 
 H.test("the settings page: a tab per class on every character, each class's spells editable", function()
-    local ns, env, texts = Load("WARLOCK")
-    for index, name in ipairs({ "General", "Hunter", "Paladin", "Priest", "Mage" }) do
+    local ns, env, texts = Load("ROGUE")
+    for index, name in ipairs({ "General", "Hunter", "Paladin", "Priest", "Mage", "Warlock" }) do
         H.eq(Control(env, "Tab" .. index).shownText, name, "tab " .. index)
     end
-    H.eq(Control(env, "Tab6"), nil, "no more tabs")
+    H.eq(Control(env, "Tab7"), nil, "no more tabs")
     H.eq(texts["Summon Hawk"] and texts["Seals"], true, "a card per spell")
     for _, key in ipairs({ "summonHawk", "paladinSeals" }) do
-        H.eq(Control(env, key).isOn, true, key .. " can be set by a Warlock")
+        H.eq(Control(env, key).isOn, true, key .. " can be set by a Rogue")
         Control(env, key).checked = false
         Control(env, key).scripts.OnClick(Control(env, key))
         H.eq(ns.GetDB().spells[key].enabled, false, key .. " is saved")
@@ -438,12 +450,12 @@ H.test("the settings page: a tab per class on every character, each class's spel
     H.eq(Control(env, "Scroll3"):IsShown() and not Control(env, "Scroll1"):IsShown(), true, "a click shows its tab")
 
     Cast(env, HAWK)
-    H.same(Bars(env), {}, "a Warlock has no bars")
+    H.same(Bars(env), {}, "a Rogue has no bars")
     H.eq(Control(env, "Test").isOn, false, "nor test bars")
     env.printed = {}
     env.SlashCmdList.FST("test")
-    H.eq(env.printed[1]:find("No spells of your class are tracked yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage",
-        1, true) ~= nil, true, "/fst test says why: " .. env.printed[1])
+    H.eq(env.printed[1]:find("No spells of your class are tracked yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage, "
+        .. "Warlock", 1, true) ~= nil, true, "/fst test says why: " .. env.printed[1])
     ns.SetOption("enabled", false)
     H.eq(Control(env, "WidthInput").isOn or Control(env, "summonHawk").isOn, false, "greyed while it is off")
     H.eq(Control(env, "Enabled").isOn, true, "but for the switch itself")
@@ -458,8 +470,8 @@ H.test("a class without tracked spells is told so on the page, by /fst and by Te
         Control(env, name).scripts.OnEnter(Control(env, name))
         return lines
     end
-    local LINE = "Nothing is tracked for a Warlock yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage."
-    local _, env, texts = Load("WARLOCK")
+    local LINE = "Nothing is tracked for a Rogue yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage, Warlock."
+    local _, env, texts = Load("ROGUE")
     H.eq(texts[LINE], true, "the page's line")
     H.eq(Tip(env, "Test")[3], LINE, "Test Bars' tooltip")
     env.printed = {}
@@ -467,15 +479,15 @@ H.test("a class without tracked spells is told so on the page, by /fst and by Te
     H.eq(env.printed[1]:find(LINE, 1, true) ~= nil and env.printed[2]:find("Available commands", 1, true) ~= nil, true,
         "/fst: above the commands")
 
-    _, env, texts = Load("WARLOCK", nil, function(other)
+    _, env, texts = Load("ROGUE", nil, function(other)
         other.extraSpell = { key = "shout", class = "WARRIOR", name = "Shout", note = "", track = "cast",
             spellIDs = { 1 }, duration = 10, max = 1, color = { r = 1, g = 0, b = 0 }, enabled = true }
     end)
-    H.eq(texts["Nothing is tracked for a Warlock yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage, Warrior."], true,
+    H.eq(texts["Nothing is tracked for a Rogue yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage, Warlock, Warrior."], true,
         "another class")
-    H.eq(Control(env, "Tab6").shownText, "Warrior", "and its tab")
+    H.eq(Control(env, "Tab7").shownText, "Warrior", "and its tab")
 
-    for _, class in ipairs({ "HUNTER", "PALADIN", "PRIEST", "MAGE" }) do
+    for _, class in ipairs({ "HUNTER", "PALADIN", "PRIEST", "MAGE", "WARLOCK" }) do
         _, env, texts = Load(class)
         for text in pairs(texts) do
             H.eq(text:find("Nothing is tracked", 1, true), nil, class .. "'s page")
@@ -2599,11 +2611,11 @@ H.test("/fst test shows a sample line of each kind for a while; /fst debug remin
     ns.SetOption("reminders.enabled", false)
     H.eq(Debug():find("No reminder is on.", 1, true) ~= nil, true, "off")
 
-    _, env = Load("WARLOCK")
+    _, env = Load("ROGUE")
     env.printed = {}
     env.SlashCmdList.FST("debug reminders")
-    H.eq(env.printed[1]:find("There are no reminders for a Warlock yet, only for: Paladin, Hunter, Priest, Mage.", 1, true) ~= nil, true,
-        "a Warlock")
+    H.eq(env.printed[1]:find("There are no reminders for a Rogue yet, only for: Paladin, Hunter, Priest, Mage, Warlock.", 1, true) ~= nil,
+        true, "a Rogue")
     H.eq(env.printed[2]:find("Main hand:", 1, true) ~= nil, true, "whose weapons are printed too")
 end)
 
@@ -2638,9 +2650,9 @@ H.test("the Reminders cards: what greys a row and why, the class's list, Reset t
     H.same(ns.GetDB().reminders, wanted, "Reset to default: the card's settings, not the class's list")
     H.eq(ns.GetDB().wrathHelper.conditions.inCombat, false, "nor the helper's")
 
-    ns, env = Load("WARLOCK")
-    H.eq(Tip(env, "RemindersEnabled")[4], "There are no reminders for a Warlock yet, only for: Paladin, Hunter, Priest, Mage.",
-        "a Warlock")
+    ns, env = Load("ROGUE")
+    H.eq(Tip(env, "RemindersEnabled")[4], "There are no reminders for a Rogue yet, only for: Paladin, Hunter, Priest, Mage, Warlock.",
+        "a Rogue")
     H.eq(Control(env, "ReminderpaladinSeal").isOn, true, "a Paladin's list can be set up on every character")
     H.eq(ns.GetDB().reminders.enabled, true, "nothing changed for the others")
 end)
@@ -4328,4 +4340,233 @@ H.test("the Mage's tab: bars, reminders, Armor I want, the gem greyed without a 
 
     env = select(2, Load("PALADIN"))
     H.eq(Control(env, "RemindermageManaGem").isOn, true, "on another class nobody knows")
+end)
+
+--------------------------------------------------------------------------------
+-- The Warlock (FRV-981, FRV-982)
+--------------------------------------------------------------------------------
+
+local BANISH_2, SUBJUGATE, DEMON_ARMOR, SUMMON_IMP, SUMMON_VOIDWALKER, SOUL_LINK, SOUL_LINK_BUFF = 18647, 1098, 706, 688, 697, 19028,
+    25228
+local SACRIFICE, SACRIFICE_BUFF, PACT = 18788, 18789, 425464
+local CREATE_HEALTHSTONE, DRAIN_SOUL, CREATE_SOULSTONE, USE_SOULSTONE, CREATE_SPELLSTONE = 6201, 1120, 693, 20707, 2362
+local HEALTHSTONE, SHARD, SOULSTONE, SPELLSTONE_ENCHANT = 5512, 6265, 5232, 8059
+NAMES[710], NAMES[BANISH_2], NAMES[SUBJUGATE], NAMES[DEMON_ARMOR] = "Banish", "Banish", "Subjugate Demon", "Demon Armor"
+NAMES[SUMMON_IMP], NAMES[SUMMON_VOIDWALKER], NAMES[SOUL_LINK], NAMES[SOUL_LINK_BUFF] = "Summon Imp", "Summon Voidwalker", "Soul Link",
+    "Soul Link"
+NAMES[SACRIFICE], NAMES[SACRIFICE_BUFF], NAMES[PACT], NAMES[1237152] = "Demonic Sacrifice", "Burning Shadow", "Demonic Pact",
+    "Spellstone"
+local NO_DEMON, NO_LINK, NO_SACRIFICE = "You don't have an active Demon", "You don't have an active Soul Link",
+    "You don't have an active Demonic Sacrifice"
+local IMP_GUID, VOIDWALKER_GUID = "Pet-0-4469-0-71-416-0100000001", "Pet-0-4469-0-71-1860-0200000001"
+
+-- A Warlock who knows these spells, in a dungeon, so that his lines show outside a fight too
+local function LoadWarlock(prepare, ...)
+    local known = { ... }
+    local ns, env = LoadReminders(nil, function(env)
+        env.known, env.instance = {}, "party"
+        for _, spellID in ipairs(known) do env.known[spellID] = true end
+        if prepare then prepare(env) end
+    end, "WARLOCK")
+    Lines(env)
+    return ns, env
+end
+
+-- The pet is another one now, nil for none, and the client says so
+local function SetPet(env, pet)
+    env.pet = pet
+    return Tell(env, "UNIT_PET", "player")
+end
+
+H.test("a Warlock's bars: Banish by its rank, Subjugate Demon (FRV-981)", function()
+    local _, env = LoadWarlock()
+    Cast(env, BANISH_2)
+    Cast(env, SUBJUGATE)
+    H.same(Bars(env), { "Banish 30.0", "Subjugate Demon 300.0" }, "from the casts")
+    env.printed = {}
+    env.SlashCmdList.FST("debug")
+    H.eq(table.concat(env.printed, "\n"):find("Banish (cast, 20 or 30 s, max 1, 2 spell IDs)", 1, true) ~= nil, true, "/fst debug")
+end)
+
+H.test("a Warlock's demon: it dies in a fight, another one comes, mounted, given up (FRV-981)", function()
+    local _, env = LoadWarlock(function(env) env.pet = { guid = IMP_GUID } end, SUMMON_IMP, SUMMON_VOIDWALKER, SACRIFICE)
+    H.same(LinesNow(env), {}, "out")
+    Fight(env, true)
+    env.pet.isDead = true
+    H.same(Tell(env, "UNIT_HEALTH", "pet"), { NO_DEMON }, "it died")
+    H.same(SetPet(env, nil), { NO_DEMON }, "its body is gone")
+    Cast(env, SUMMON_VOIDWALKER)
+    H.same(SetPet(env, { guid = SECRET }), {}, "summoned")
+    Cast(env, SACRIFICE)
+    H.same(SetPet(env, nil), {}, "given up for its buff")
+    H.same(Tell(env, "PLAYER_DEAD"), { NO_DEMON }, "his death ended it")
+    Fight(env, false)
+    env.isMounted = true
+    H.same(Tell(env, "PLAYER_MOUNT_DISPLAY_CHANGED"), {}, "mounted")
+    env.isMounted = false
+    H.same(Tell(env, "PLAYER_MOUNT_DISPLAY_CHANGED"), { NO_DEMON }, "off the mount")
+end)
+
+H.test("a Warlock's Demon I want, Soul Link and Passive, with what the client hides in a fight (FRV-981)", function()
+    local ns, env = LoadWarlock(function(env)
+        env.pet = { guid = IMP_GUID }
+        env.buffs = { { 1, SOUL_LINK_BUFF, 0, 0 } }
+    end, SUMMON_IMP, SUMMON_VOIDWALKER, SOUL_LINK)
+    env.FireEvent("UNIT_AURA", "player")
+    H.same(Tell(env, "UNIT_PET", "player"), {}, "an Imp with Soul Link")
+    ns.SetOption("reminders.options.warlockDemon", "voidwalker")
+    H.same(Tell(env, "UNIT_PET", "player"), { "Summon your Voidwalker" }, "the Imp is not the one he wants")
+    Fight(env, true)
+    env.pet = { guid = SECRET, isPassive = true }
+    H.same(Tell(env, "PET_BAR_UPDATE"), { "Summon your Voidwalker" }, "still the Imp")
+    Pass(env, 1)
+    H.same(LinesNow(env), { "Summon your Voidwalker", "Your demon is on Passive" }, "3 s into the fight")
+    Cast(env, SUMMON_VOIDWALKER)
+    H.same(SetPet(env, { guid = SECRET }), { NO_LINK }, "the Voidwalker: Soul Link went with the Imp")
+    Cast(env, SOUL_LINK)
+    H.same(Lines(env), {}, "cast")
+    Fight(env, false)
+    env.pet = { guid = VOIDWALKER_GUID }
+    env.buffs = { { 2, SOUL_LINK_BUFF, 0, 0 } }
+    env.FireEvent("UNIT_AURA", "player")
+    H.same(Tell(env, "UNIT_PET", "player"), {}, "after it the client shows the same")
+    -- the pet and its buff can come back at once, before the pet's event
+    env.pet.guid = IMP_GUID
+    ns.SetOption("reminders.options.warlockDemon", "any")
+    H.same(Tell(env, "UNIT_PET", "player"), {}, "another one, with the buff the client still shows")
+    env.buffs = {}
+    env.FireEvent("UNIT_AURA", "player")
+    env.FlushTimers()
+    Pass(env, 2)
+    H.same(LinesNow(env), { NO_LINK }, "off")
+    env.pet = { guid = SECRET, exists = SECRET }
+    H.same(Tell(env, "UNIT_PET", "player"), {}, "a hidden pet")
+end)
+
+H.test("a Warlock's Demonic Sacrifice: Demonic Pact as a known spell or from the talent trees (FRV-981)", function()
+    for name, Learn in pairs({ spell = function(env) env.known[PACT] = true end,
+        trees = function(env) env.talents, env.traits = { { 0, 31, 0 } }, { { PACT, 1 } } end }) do
+        local _, env = LoadWarlock(function(env)
+            env.pet = { guid = IMP_GUID }
+            Learn(env)
+        end, SACRIFICE)
+        H.same(LinesNow(env), { NO_SACRIFICE }, name .. ": none")
+        env.buffs = { { 1, SACRIFICE_BUFF, env.clock + 7200, 7200 } }
+        env.FireEvent("UNIT_AURA", "player")
+        H.same(Lines(env), {}, name .. ": on")
+    end
+    for rank, why in pairs({ [0] = "you do not have the talent Demonic Pact",
+        none = "nobody knows whether you have the talent Demonic Pact" }) do
+        local _, env = LoadWarlock(function(env)
+            env.pet = { guid = IMP_GUID }
+            if rank == 0 then env.talents, env.traits = { { 0, 31, 0 } }, { { PACT, 0 } } end
+        end, SACRIFICE)
+        H.same(LinesNow(env), {}, why)
+        H.eq(DebugReminders(env):find("Demonic Sacrifice: off, " .. why, 1, true) ~= nil, true, why)
+    end
+end)
+
+H.test("a Warlock's Healthstone, Soul Shards and the stone on his weapon (FRV-982)", function()
+    local ns, env = LoadWarlock(function(env) env.bags, env.weapon = { [SHARD] = 2 }, "Speed 2.60" end, CREATE_HEALTHSTONE, DRAIN_SOUL,
+        CREATE_SPELLSTONE)
+    H.same(LinesNow(env), { "You have no Healthstone", "Your weapon has no Spellstone or Firestone",
+        "You are low on Soul Shards (2 left)" }, "in a dungeon")
+    H.same(Bags(env, { [SHARD] = 3, [HEALTHSTONE] = 1 }), { "Your weapon has no Spellstone or Firestone" }, "a stone, three shards")
+    ns.SetOption("reminders.options.warlockStone", "spellstone")
+    H.same(Lines(env), { "Your weapon has no Spellstone" }, "Stone I want")
+    H.same(Coat(env, { { 2, SPELLSTONE_ENCHANT, 7200 } }), {}, "on the weapon")
+    Pass(env, 0.25)
+    env.clock = env.clock + 7141
+    Tick(env)
+    H.same(LinesNow(env), { "Refresh your Spellstone before it expires" }, "its last minute, by the time alone")
+    Coat(env, { { 2, SPELLSTONE_ENCHANT, 7200 } })
+    Fight(env, true)
+    H.same(Bags(env, {}), { "You have no Soul Shards" }, "both used up in a fight: the shards at once")
+    Fight(env, false)
+    H.same(Lines(env), { "You have no Healthstone", "You have no Soul Shards" }, "the Healthstone after it")
+end)
+
+H.test("a Warlock's Soulstone: his own use, the cooldown after a /reload, items that are not loaded (FRV-982)", function()
+    local NO_STONE = { "You don't have an active Soulstone" }
+    local _, env = LoadWarlock(nil, CREATE_SOULSTONE)
+    H.same(LinesNow(env), NO_STONE, "no cooldown, in a dungeon")
+    Cast(env, USE_SOULSTONE)
+    H.same(LinesNow(env), {}, "used, on whomever")
+    H.same(Tell(env, "BAG_UPDATE_COOLDOWN"), {}, "whatever the client says of the cooldown")
+    env.FireEvent("PLAYER_DEAD")
+    H.same(Lines(env), {}, "his death does not end it")
+    env.clock = env.clock + 1800
+    Tick(env)
+    H.same(LinesNow(env), NO_STONE, "30 minutes later, by the time alone")
+
+    -- a /reload 5 minutes after a use, the client answers no cooldown for a stone that is not in the bags any more
+    Cast(env, USE_SOULSTONE)
+    local saved = env.ForeverSpellTimersCharacter
+    H.eq(saved.soulstoneUntil, env.time() + 1800, "saved with the time of day")
+    _, env = LoadWarlock(function(env)
+        env.ForeverSpellTimersCharacter = { soulstoneUntil = env.time() + 1500 }
+    end, CREATE_SOULSTONE)
+    H.same(LinesNow(env), {}, "still in use after a /reload")
+    env.clock = env.clock + 1500
+    Tick(env)
+    H.same(LinesNow(env), NO_STONE, "for the rest of its time")
+
+    _, env = LoadWarlock(function(env) env.cooldowns = { [SOULSTONE] = { 50, 1800 } } end, CREATE_SOULSTONE)
+    H.same(LinesNow(env), {}, "a /reload: the cooldown runs")
+    env.clock = 1850
+    Tick(env)
+    H.same(LinesNow(env), NO_STONE, "it is over")
+
+    _, env = LoadWarlock(function(env) env.instance = nil end, CREATE_SOULSTONE)
+    Fight(env, true)
+    H.same(Lines(env), {}, "in the open world")
+
+    _, env = LoadWarlock(function(env) env.cooldowns = { [SOULSTONE] = { SECRET, SECRET } } end, CREATE_SOULSTONE)
+    H.same(LinesNow(env), {}, "hidden")
+    local text = DebugReminders(env)
+    H.eq(text:find("5232: secret, secret, loaded true; 16892: 0, 0, loaded true", 1, true) ~= nil
+        and text:find("your last use not seen; so nobody knows whether one is in use", 1, true) ~= nil, true, text)
+
+    _, env = LoadWarlock(function(env) env.unloaded = { [SOULSTONE] = true } end, CREATE_SOULSTONE)
+    H.same(LinesNow(env), {}, "an item that is not loaded says nothing")
+    H.same(env.loads, { SOULSTONE }, "asked for once")
+    env.unloaded = nil
+    env.FireEvent("ITEM_DATA_LOAD_RESULT", SOULSTONE, true)
+    H.same(Lines(env), NO_STONE, "loaded")
+end)
+
+H.test("/fst debug reminders prints the Warlock's reads as the client gives them (FRV-981, FRV-982)", function()
+    local _, env = LoadWarlock(function(env)
+        env.pet, env.bags = { guid = IMP_GUID, isPassive = SECRET }, { [SHARD] = SECRET }
+    end, SUMMON_IMP, SACRIFICE, DRAIN_SOUL, CREATE_SOULSTONE)
+    local text = DebugReminders(env)
+    for _, part in ipairs({ "Demon: asks for no line; the buff of Demonic Sacrifice: absent",
+        "Your pet: there true, dead false; so it is alive", "Its GUID: " .. IMP_GUID .. "; so it is imp",
+        "Its Passive stance: active secret", "Demonic Pact: as a known spell no, in the talent trees not found",
+        "Soul Shards, in your bags: 6265: secret", "so none is in use", "Soul Link: off, you know none of its spells" }) do
+        H.eq(text:find(part, 1, true) ~= nil, true, part .. " in " .. text)
+    end
+    Fight(env, true)
+    env.pet.guid = SECRET
+    H.eq(DebugReminders(env):find("Its GUID: secret; so it is imp", 1, true) ~= nil, true, "in a fight")
+end)
+
+H.test("the Warlock's tab: bars, reminders, options, what is greyed without its spell, the samples (FRV-981, FRV-982)", function()
+    local ns, env = LoadWarlock(function(env) env.bags = { [SHARD] = 5 } end, SUMMON_IMP, DRAIN_SOUL)
+    for _, key in ipairs({ "warlockBanish", "warlockSubjugateDemon" }) do H.eq(Control(env, key).checked, true, key) end
+    for _, entry in ipairs(ns.RemindersOfClass("WARLOCK")) do
+        H.eq(Control(env, "Reminder" .. entry.key).checked, true, entry.key .. " is on")
+    end
+    H.same({ Control(env, "ReminderOptionwarlockDemon").choice, Control(env, "ReminderOptionwarlockStone").choice,
+        Control(env, "ReminderOptionwarlockCombatDelayInput").shownText,
+        Control(env, "ReminderOptionwarlockSoulShardLimitInput").shownText }, { "Any", "Any", "3", "3" }, "the defaults")
+    for key, isOn in pairs({ warlockHealthstone = false, warlockSoulstone = false, warlockWeaponStone = false,
+        warlockSoulShards = true, warlockDemon = true }) do
+        H.eq(Control(env, "Reminder" .. key).isOn, isOn, key .. ": greyed or not")
+    end
+    H.eq(Tip(env, "ReminderwarlockSoulstone")[4], "Your character has not learned Create Soulstone yet.", "why")
+    Click(env, "ReminderwarlockDemonPassive", false)
+    H.eq(Tip(env, "ReminderOptionwarlockCombatDelayInput")[4], "Needs \"Demon on Passive\".", "the only one that goes by it")
+    env.SlashCmdList.FST("test")
+    H.same(LinesNow(env), { NO_DEMON, "Your demon is on Passive", "Refresh your Demon Armor before it expires" }, "/fst test")
 end)

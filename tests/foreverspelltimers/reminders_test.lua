@@ -6,7 +6,8 @@ local H = require("harness")
 -- the hints from his shots and the signs of melee (FRV-864), his tracking, pet and ammo (FRV-865); what is on the weapons
 -- (FRV-983), a buff's charges and the warning time of a short one (FRV-984), a form that should be on in a fight (FRV-985)
 -- and prepared items in the bags (FRV-976), these with reminders of these tests alone; the Priest's buffs and Shadowform
--- (FRV-977), Inner Fire and Shadowguard by their charges (FRV-978).
+-- (FRV-977), Inner Fire and Shadowguard by their charges (FRV-978); the Mage's (FRV-979, FRV-980) and the Warlock's
+-- (FRV-981, FRV-982).
 
 local MIGHT, WISDOM, GREATER_MIGHT, DEVOTION, RETRIBUTION, COMMAND = 19740, 19742, 25782, 465, 7294, 20375
 local NO_BLESSING, NO_AURA, NO_SEAL = "You don't have an active Blessing", "You don't have an active Aura",
@@ -112,7 +113,8 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         H.eq(entry.spells ~= nil or entry.reads ~= nil, true, entry.key .. ": what it goes by")
         H.eq((entry.spells or entry.needs or entry.icon) ~= nil, true, entry.key .. ": an icon")
         for _, what in ipairs(entry.reads or {}) do
-            H.eq(({ signs = true, tracking = true, pet = true, ammo = true, weapon = true, items = true })[what], true, entry.key .. ": a read")
+            H.eq(({ signs = true, tracking = true, pet = true, ammo = true, weapon = true, items = true, soulstone = true })[what], true,
+                entry.key .. ": a read")
         end
         if entry.charges then
             H.eq(entry.moreTexts ~= nil and entry.moreTexts.charges ~= nil, entry.charges.option ~= nil,
@@ -126,6 +128,12 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         end
         H.eq((entry.check == "form") == (entry.form ~= nil), true, entry.key .. ": the fields of its check")
         H.eq((entry.check == "items") == (entry.items ~= nil), true, entry.key .. ": its items")
+        H.eq((entry.check == "soulstone") == (entry.soulstone ~= nil), true, entry.key .. ": its Soulstones")
+        if entry.needsTalent then
+            local isAsked = false
+            for _, spellID in ipairs(ns.REMINDER_TALENTS[entry.class]) do isAsked = isAsked or spellID == entry.needsTalent end
+            H.eq(isAsked, true, entry.key .. ": its talent is read")
+        end
         if entry.bestOnly then
             H.same({ #entry.spells, type(entry.itemName) }, { #entry.items, "string" }, entry.key .. ": a spell for each item")
         end
@@ -148,7 +156,7 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         for _, key in pairs({ a = entry.choice and entry.choice.option, b = entry.combatDelay, c = expected.option,
             d = expected.groupOption, e = needsOption.option, f = switchTo.option, g = entry.petOption, h = entry.contentOption,
             i = entry.limitOption, j = charges.option, k = charges.hits and charges.hits.option, l = wants.main, m = wants.off,
-            n = entry.form and entry.form.delay, o = entry.low }) do
+            n = entry.form and entry.form.delay, o = entry.low, p = entry.demonOption }) do
             H.eq(options[key] ~= nil, true, entry.key .. ": the option " .. key)
         end
         H.eq(entry.yieldsTo == nil or keys[entry.yieldsTo], true, entry.key .. ": the one it yields to")
@@ -161,7 +169,7 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         end
     end
     H.same({ #ns.RemindersOfClass("PALADIN"), #ns.RemindersOfClass("HUNTER"), #ns.RemindersOfClass("PRIEST"),
-        #ns.RemindersOfClass("MAGE") }, { 4, 12, 7, 4 }, "per class")
+        #ns.RemindersOfClass("MAGE"), #ns.RemindersOfClass("WARLOCK") }, { 4, 12, 7, 4, 9 }, "per class")
     local isOff = {}
     for _, entry in ipairs(ns.REMINDERS) do isOff[#isOff + 1] = not entry.enabled and entry.key or nil end
     H.same(isOff, { "priestShadowProtection", "priestShadowguard", "priestTouchOfWeakness" }, "off by default")
@@ -630,13 +638,18 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
         { false, 300, false, false, false, true, true, "pulse", 30, -20, 80 }, "chosen ones")
     H.same(copy.options, { paladinBlessing = "kings", paladinRighteousFury = "talents", paladinRighteousFuryInGroup = true,
         hunterCombatDelay = 7, hunterFightingStyle = "ranged", hunterExpectPet = "talents", hunterPetContent = false,
-        hunterAmmoLimit = 200, priestInnerFireCharges = 5, priestShadowformDelay = 8, mageArmor = "any" }, "the options of single reminders")
+        hunterAmmoLimit = 200, priestInnerFireCharges = 5, priestShadowformDelay = 8, mageArmor = "any",
+        warlockCombatDelay = 3, warlockDemon = "any", warlockSoulShardLimit = 3, warlockStone = "any" },
+        "the options of single reminders")
     H.same(ns.CleanSettings({ reminders = { options = { paladinBlessing = "salvation", paladinRighteousFury = 1,
         hunterCombatDelay = 99, hunterFightingStyle = "both", hunterExpectPet = true, hunterPetContent = "no",
-        hunterAmmoLimit = 5, priestInnerFireCharges = 21, priestShadowformDelay = 2, mageArmor = "frost" } } }).reminders.options, { paladinBlessing = "any", paladinRighteousFury = "talents",
+        hunterAmmoLimit = 5, priestInnerFireCharges = 21, priestShadowformDelay = 2, mageArmor = "frost",
+        warlockCombatDelay = 0, warlockDemon = "infernal", warlockSoulShardLimit = 0, warlockStone = 1 } } }).reminders.options, {
+        paladinBlessing = "any", paladinRighteousFury = "talents",
         paladinRighteousFuryInGroup = false, hunterCombatDelay = 10, hunterFightingStyle = "ranged",
         hunterExpectPet = "talents", hunterPetContent = false, hunterAmmoLimit = 50,
-        priestInnerFireCharges = 20, priestShadowformDelay = 3, mageArmor = "any" }, "broken ones")
+        priestInnerFireCharges = 20, priestShadowformDelay = 3, mageArmor = "any",
+        warlockCombatDelay = 1, warlockDemon = "any", warlockSoulShardLimit = 1, warlockStone = "any" }, "broken ones")
     for _, place in ipairs({ { 5 }, { nil, 5 }, { "left", 5 }, { 0 / 0, 5 } }) do
         local cleaned = ns.CleanSettings({ reminders = { x = place[1], y = place[2] } }).reminders
         H.eq(cleaned.x == nil and cleaned.y == nil, true, "half a place is none")
@@ -1640,8 +1653,8 @@ H.test("the samples: only the kinds a class has; a Priest and a Mage have nothin
         for index, line in ipairs(ns.AddSampleLines({}, class)) do kinds[index] = line.kind end
         return table.concat(kinds, " ")
     end
-    H.same({ Kinds("PRIEST"), Kinds("MAGE"), Kinds("HUNTER"), Kinds("ROGUE") }, { "missing expiring", "missing expiring",
-        "missing wrong expiring", "missing wrong expiring" }, "per class")
+    H.same({ Kinds("PRIEST"), Kinds("MAGE"), Kinds("HUNTER"), Kinds("WARLOCK"), Kinds("ROGUE") }, { "missing expiring",
+        "missing expiring", "missing wrong expiring", "missing wrong expiring", "missing wrong expiring" }, "per class")
 end)
 
 --------------------------------------------------------------------------------
@@ -1787,4 +1800,428 @@ H.test("the mana gem: the one of the best spell the Mage knows counts, a lesser 
         "what greys its checkbox")
     H.eq(ns.DescribeUnlearnedReminder(entry, Known(AGATE_SPELL)), nil, "one is enough")
     H.eq(ns.DescribeUnlearnedReminder(Entry(ns, "mageIceBarrier"), Known()), nil, "a reminder that does not ask for it")
+end)
+
+--------------------------------------------------------------------------------
+-- The Warlock's armor, demon, Soul Link and Demonic Sacrifice (FRV-981)
+--------------------------------------------------------------------------------
+
+local DEMON_SKIN, DEMON_ARMOR, DEMON_ARMOR_2, FEL_ARMOR = 687, 706, 1086, 403619
+local IMP, VOIDWALKER, SUCCUBUS, INCUBUS, FELHUNTER = 688, 697, 712, 713, 691
+local SACRIFICE, SHADOW, STAMINA, FIRE, ENERGY, PACT = 18788, 18789, 18790, 18791, 18792, 425464
+local SOUL_LINK, SOUL_LINK_BUFF = 19028, 25228
+local NO_DEMON, NO_LINK, NO_SACRIFICE = "You don't have an active Demon", "You don't have an active Soul Link",
+    "You don't have an active Demonic Sacrifice"
+local WARLOCK_NAMES = { [DEMON_SKIN] = "Demon Skin", [DEMON_ARMOR] = "Demon Armor", [DEMON_ARMOR_2] = "Demon Armor",
+    [FEL_ARMOR] = "Fel Armor", [SOUL_LINK] = "Soul Link", [SOUL_LINK_BUFF] = "Soul Link", [1237152] = "Spellstone",
+    [758] = "Firestone" }
+
+-- The GUID of a pet with this creature ID
+local function PetGUID(creatureID, spawn)
+    return "Pet-0-4469-0-71-" .. creatureID .. "-0" .. (spawn or 1) .. "00000001"
+end
+
+-- A Warlock who knows these spells, with these reminders on, and what follows his pet. Its functions:
+--   Pet(status, creatureID, spawn)   the client tells of a pet ("alive", "dead", "none"), its GUID hidden without an ID
+--   Cast(spellID)                    he cast it
+--   Buffs(...)                       his buffs, all shown: { spellID, expires, isOwn, duration } each
+--   Say(more)                        the lines now, joined, and when they change; Later(more): the same 2 seconds later
+local function NewWarlock(ns, keys, options, ...)
+    local known, entries, state = {}, {}, ns.NewReminderState()
+    for _, spellID in ipairs({ ... }) do known[spellID] = true end
+    for index, key in ipairs(keys) do entries[index] = Entry(ns, key) end
+    options = Options(ns, options)
+    ns.SetReminders(state, entries, options)
+    ns.ReadLearned(state, function(spellID) return known[spellID] == true end)
+    local lock = { state = state, pet = ns.NewPetState(), now = 1000, talent = false }
+    function lock.Pet(status, creatureID, spawn)
+        local before = lock.pet.status
+        ns.OnPetRead(lock.pet, status ~= "none", status == "dead")
+        if ns.OnDemonRead(lock.pet, before, creatureID and PetGUID(creatureID, spawn), lock.now) then
+            ns.OnReminderPetChange(state, lock.now)
+        end
+    end
+    function lock.Cast(spellID)
+        local demon = ns.FindSummonedDemon(spellID)
+        if demon then
+            ns.OnReminderSummon(state, demon, lock.talent, lock.now)
+            ns.OnReminderPetChange(state, lock.now)
+            ns.OnDemonCast(lock.pet, demon, lock.now)
+        end
+        ns.OnReminderCast(state, spellID, nil, lock.now)
+    end
+    function lock.Buffs(...) ns.OnReminderBuffs(state, Buffs({ ... }), lock.now) end
+    function lock.Say(more)
+        local facts = { now = lock.now, warnBefore = 60, inCombat = true, hasEnemy = true, options = options, pet = lock.pet,
+            combatStartedAt = 0, HasTalent = function(spellID) H.eq(spellID, PACT, "the talent asked for") return lock.talent end }
+        for key, value in pairs(more or {}) do facts[key] = value end
+        local lines, changesAt = ns.ListReminderLines(state, facts)
+        local texts = {}
+        for index, line in ipairs(lines) do
+            texts[index] = ns.DescribeReminder(line, function(id) return WARLOCK_NAMES[id] end, function() end)
+        end
+        return table.concat(texts, ", "), changesAt, lines[1]
+    end
+    function lock.Later(more)
+        lock.Say(more)
+        lock.now = lock.now + 2
+        return lock.Say(more)
+    end
+    return lock
+end
+
+H.test("the Warlock's armor: any counts, a missing one is called by the best he knows (FRV-981)", function()
+    local ns = Load()
+    local function Missing(...)
+        local lock = NewWarlock(ns, { "warlockArmor" }, nil, ...)
+        lock.Buffs({ DEMON_SKIN, lock.now + 1800, true, 1800 })
+        H.eq(lock.Say(), "", "Demon Skin is on")
+        lock.Buffs()
+        return (lock.Say())
+    end
+    H.same({ Missing(DEMON_SKIN), Missing(DEMON_SKIN, DEMON_ARMOR), Missing(DEMON_SKIN, DEMON_ARMOR, FEL_ARMOR) },
+        { "You don't have an active Demon Skin", "You don't have an active Demon Armor", "You don't have an active Fel Armor" },
+        "whatever was on last")
+    local lock = NewWarlock(ns, { "warlockArmor" }, nil, DEMON_SKIN, DEMON_ARMOR)
+    lock.Cast(DEMON_ARMOR)
+    H.same({ lock.Say() }, { "", 1000 + 1740 }, "cast in a fight: half an hour")
+    lock.now = 1000 + 1740
+    H.eq(lock.Say(), "Refresh your Demon Armor before it expires", "a minute before its end")
+end)
+
+H.test("the demon: none, dead, dismissed, mounted, one of any kind, no Summon spell (FRV-981)", function()
+    local ns = Load()
+    local lock = NewWarlock(ns, { "warlockDemon" }, nil, IMP)
+    lock.Buffs()
+    H.eq(lock.Later(), "", "not read yet")
+    lock.Pet("none")
+    H.same({ lock.Say() }, { "", 1004 }, "none: in 2 s")
+    H.eq(lock.Later(), NO_DEMON, "never summoned one")
+    H.eq(select(3, lock.Say()).spellID, IMP, "the icon of a Summon spell he knows")
+    H.eq(lock.Later({ isMounted = true }), "", "mounted")
+    lock.Pet("alive", 416)
+    H.eq(lock.Later(), "", "summoned")
+    lock.Pet("dead", 416)
+    H.eq(lock.Later(), NO_DEMON, "it died")
+    lock.Pet("none")
+    H.eq(lock.Say(), NO_DEMON, "its body is gone: the same line goes on")
+    lock.Pet("alive", 89)
+    H.eq(lock.Later(), "", "an Infernal")
+    lock.Pet("alive")
+    H.eq(lock.Later(), "", "one the client does not name")
+    ns.OnPetRead(lock.pet, nil)
+    H.eq(lock.Later(), "", "a hidden answer")
+    lock = NewWarlock(ns, { "warlockDemon" }, nil, DEMON_SKIN)
+    lock.Pet("none")
+    H.eq(lock.Later(), "", "he knows no Summon spell")
+end)
+
+H.test("the demon given up for Demonic Sacrifice is not missed while its buff lasts (FRV-981)", function()
+    local ns = Load()
+    local function Sacrificed(hidden)
+        local lock = NewWarlock(ns, { "warlockDemon" }, nil, IMP, VOIDWALKER, SACRIFICE)
+        lock.Pet("alive", 416)
+        if hidden then lock.Cast(SACRIFICE) else lock.Buffs({ SHADOW, lock.now + 7200, true, 7200 }) end
+        lock.Pet("none")
+        return lock
+    end
+    for _, isHidden in ipairs({ true, false }) do
+        local lock = Sacrificed(isHidden)
+        local text, changesAt = lock.Later()
+        H.same({ text, changesAt }, { "", 1000 + 7200 }, "on, from the cast in a fight or from the buff")
+        lock.now = 1000 + 7200
+        H.eq(lock.Later(), NO_DEMON, "two hours later")
+        lock = Sacrificed(isHidden)
+        ns.OnReminderDeath(lock.state, lock.now)
+        H.eq(lock.Later(), NO_DEMON, "he died")
+        lock = Sacrificed(isHidden)
+        lock.Cast(VOIDWALKER)
+        lock.Pet("alive")
+        H.eq(lock.Later(), "", "another demon")
+        lock.Pet("dead")
+        H.eq(lock.Later(), NO_DEMON, "summoning it ended the buff")
+    end
+    local lock = Sacrificed(false)
+    lock.Buffs()
+    H.eq(lock.Later(), NO_DEMON, "the buff is gone")
+
+    -- nobody knows whether the buff is on: after a /reload in a fight
+    lock = NewWarlock(ns, { "warlockDemon" }, nil, IMP, SACRIFICE)
+    lock.Pet("none")
+    H.eq(lock.Later(), "", "with Demonic Sacrifice")
+    lock = NewWarlock(ns, { "warlockDemon" }, nil, IMP)
+    lock.Pet("none")
+    H.eq(lock.Later(), NO_DEMON, "without it there is nothing to know")
+end)
+
+H.test("Demon I want: another one that is known, by its GUID or the last Summon cast, never a guess (FRV-981)", function()
+    local ns = Load()
+    H.same({ ns.GetCreatureID(PetGUID(416)), ns.GetCreatureID("Player-1-0A"), ns.GetCreatureID("") }, { 416 }, "a GUID")
+    local function With(choice, ...)
+        local lock = NewWarlock(ns, { "warlockDemon" }, { warlockDemon = choice }, ...)
+        lock.Buffs()
+        return lock
+    end
+    local lock = With("voidwalker", IMP, VOIDWALKER)
+    lock.Pet("alive", 416)
+    H.eq(lock.Later(), "Summon your Voidwalker", "an Imp")
+    local _, _, line = lock.Say()
+    H.same({ line.kind, line.spellID }, { "wrong", VOIDWALKER }, "orange, with the icon of its spell")
+    lock.Pet("alive")
+    H.eq(lock.Say(), "Summon your Voidwalker", "the same Imp, its GUID hidden from now on")
+    lock.Pet("alive", 1860, 2)
+    H.eq(lock.Later(), "", "the wanted one")
+    lock.Pet("alive", 89, 3)
+    H.eq(lock.Later(), "", "an Infernal is none of them")
+    lock.Pet("none")
+    H.eq(lock.Later(), NO_DEMON, "none at all")
+
+    -- in a fight, where the client hides the GUID
+    lock = With("voidwalker", IMP, VOIDWALKER)
+    lock.Pet("alive")
+    H.eq(lock.Later(), "", "after a /reload: nobody knows which")
+    lock.Cast(IMP)
+    lock.Pet("alive")
+    H.eq(lock.Later(), "Summon your Voidwalker", "he summoned an Imp")
+    ns.OnDemonCast(lock.pet, nil, lock.now)
+    H.eq(lock.Later(), "", "subjugated another one")
+    lock.Pet("none")
+    lock.Cast(IMP)
+    lock.Pet("none")
+    lock.Pet("alive")
+    H.eq(lock.Later(), "Summon your Voidwalker", "it came a moment after its cast")
+    lock.now = lock.now + 60
+    lock.Pet("none")
+    lock.Pet("alive")
+    H.eq(lock.Later(), "", "back without a cast: nobody knows which")
+
+    for _, case in ipairs({ { "any", 416 }, { "succubus", 1863 }, { "succubus", 185317 }, { "imp", 416 }, { "felhunter", 416 } }) do
+        lock = With(case[1], IMP, SUCCUBUS)
+        lock.Pet("alive", case[2])
+        H.eq(lock.Later(), "", case[1] .. " with " .. case[2] .. "; a Felhunter is not learned")
+    end
+    lock = With("succubus", IMP, INCUBUS)
+    lock.Pet("alive", 416)
+    H.eq(lock.Later(), "Summon your Succubus or Incubus", "who knows only the Incubus")
+end)
+
+H.test("Soul Link: only with a demon out, off once the demon goes or changes, also in a fight (FRV-981)", function()
+    local ns = Load()
+    local lock = NewWarlock(ns, { "warlockSoulLink" }, nil, SOUL_LINK)
+    lock.Buffs()
+    lock.Pet("none")
+    H.eq(lock.Later(), "", "no demon")
+    lock.Pet("alive", 416)
+    H.eq(lock.Later(), NO_LINK, "a demon without it")
+    lock.Buffs({ SOUL_LINK_BUFF, nil, true })
+    H.eq(lock.Later(), "", "shown")
+    lock.Pet("alive", 1860, 2)
+    H.eq(lock.Later(), NO_LINK, "another demon")
+    lock.Buffs({ SOUL_LINK, nil, true })
+    H.eq(lock.Later(), "", "shown under the ID of the spell")
+    -- in a fight, all hidden
+    lock.Pet("dead")
+    H.eq(lock.Later(), "", "it died: no line without a demon")
+    lock.Pet("none")
+    lock.Cast(IMP)
+    lock.Pet("alive")
+    H.eq(lock.Later(), NO_LINK, "a new demon in the fight")
+    lock.Cast(SOUL_LINK)
+    H.eq(lock.Later(), "", "cast")
+    lock.Cast(IMP)
+    lock.Pet("alive")
+    H.eq(lock.Later(), NO_LINK, "replaced without a moment between them")
+    lock.Pet("none")
+    lock.Cast(SOUL_LINK)
+    lock.Pet("alive")
+    H.eq(lock.Later(), NO_LINK, "a cast without a demon out turns nothing on")
+    lock.Pet("alive", 89, 5)
+    H.eq(lock.Later(), "", "an Infernal is none of the demons it is for")
+
+    lock = NewWarlock(ns, { "warlockSoulLink" }, nil, SOUL_LINK)
+    lock.Pet("alive", 416)
+    H.eq(lock.Later(), "", "after a /reload in a fight: not known")
+    lock = NewWarlock(ns, { "warlockSoulLink" }, nil, IMP)
+    lock.Buffs()
+    lock.Pet("alive", 416)
+    H.eq(lock.Later(), "", "without the talent")
+end)
+
+H.test("Demonic Sacrifice: only with Demonic Pact, whose buff outlives another demon but not the same one (FRV-981)", function()
+    local ns = Load()
+    local function New(hasPact)
+        local lock = NewWarlock(ns, { "warlockDemonicSacrifice" }, nil, IMP, VOIDWALKER, SACRIFICE)
+        lock.talent = hasPact
+        lock.Buffs()
+        return lock
+    end
+    H.same({ (New(true).Say()), (New(false).Say()), (New(nil).Say()) }, { NO_SACRIFICE, "", "" }, "with the Pact, without, not known")
+    for _, spellID in ipairs({ SHADOW, STAMINA, FIRE, ENERGY }) do
+        local lock = New(true)
+        lock.Buffs({ spellID, lock.now + 7200, true, 7200 })
+        H.same({ lock.Say() }, { "", 1000 + 7140 }, "any of the four")
+        lock.now = 1000 + 7140
+        H.eq(lock.Say(), "Refresh your Demonic Sacrifice before it expires", "a minute before its end")
+    end
+    local lock = New(true)
+    lock.Buffs({ SHADOW, lock.now + 7200, true, 7200 })
+    lock.Cast(VOIDWALKER)
+    H.eq(lock.Say(), "", "a Voidwalker after the Imp was given up")
+    lock.Cast(IMP)
+    H.eq(lock.Say(), NO_SACRIFICE, "the Imp again")
+    lock.Cast(SACRIFICE)
+    H.eq(lock.Say(), "", "given up in a fight")
+    lock.Cast(VOIDWALKER)
+    H.eq(lock.Say(), "", "nobody knows which one it was")
+    H.eq(ns.GetReminderBuff(lock.state, Entry(ns, "warlockDemonicSacrifice"), lock.now).status, "unknown", "so it is unknown")
+end)
+
+H.test("the demon on Passive: once the fight has lasted as long as the option says (FRV-981)", function()
+    local ns = Load()
+    local lock = NewWarlock(ns, { "warlockDemonPassive" }, { warlockCombatDelay = 5 }, IMP)
+    lock.Pet("alive", 416)
+    lock.pet.isPassive = true
+    H.same({ lock.Say({ combatStartedAt = 996 }) }, { "", 1001 }, "4 s into a fight")
+    H.eq(lock.Say({ combatStartedAt = 995 }), "Your demon is on Passive", "5 s")
+    H.eq(lock.Say({ combatStartedAt = false }), "", "out of a fight")
+    lock.pet.isPassive = nil
+    H.eq(lock.Say(), "", "hidden")
+    lock.pet.isPassive = true
+    lock.Pet("dead")
+    H.eq(lock.Say(), "", "dead")
+end)
+
+--------------------------------------------------------------------------------
+-- The Warlock's stones and shards (FRV-982)
+--------------------------------------------------------------------------------
+
+local CREATE_HEALTHSTONE, DRAIN_SOUL, CREATE_SOULSTONE, CREATE_SPELLSTONE, CREATE_FIRESTONE = 6201, 1120, 693, 2362, 6366
+
+H.test("Healthstones and Soul Shards: any stone counts, one used in a fight is missed after it, few shards (FRV-982)", function()
+    local ns = Load()
+    local NO_STONE = "You have no Healthstone"
+    local lock = NewWarlock(ns, { "warlockHealthstone" }, nil, CREATE_HEALTHSTONE)
+    -- the counts of all its items, with one of them another
+    local function Bags(key, itemID, count)
+        local items = {}
+        for _, id in ipairs(Entry(ns, key).items) do items[id] = 0 end
+        if itemID then items[itemID] = count end
+        return items
+    end
+    H.eq(#Entry(ns, "warlockHealthstone").items, 15, "five stones, three of each")
+    H.eq(lock.Say({ items = Bags("warlockHealthstone"), inCombat = false }), NO_STONE, "none")
+    for _, itemID in ipairs(Entry(ns, "warlockHealthstone").items) do
+        H.eq(lock.Say({ items = Bags("warlockHealthstone", itemID, 1), inCombat = false }), "", itemID .. " counts")
+    end
+    H.eq(lock.Say({ items = Bags("warlockHealthstone"), itemsAtStart = Bags("warlockHealthstone", 5512, 1) }), "", "used up")
+    H.eq(lock.Say({ items = Bags("warlockHealthstone"), itemsAtStart = Bags("warlockHealthstone") }), NO_STONE, "none before")
+    local hidden = Bags("warlockHealthstone")
+    hidden[9421] = nil
+    H.eq(lock.Say({ items = hidden, inCombat = false }), "", "a hidden count")
+
+    lock = NewWarlock(ns, { "warlockSoulShards" }, nil, DRAIN_SOUL)
+    local function Shards(count) return (lock.Say({ items = Bags("warlockSoulShards", 6265, count),
+        itemsAtStart = Bags("warlockSoulShards", 6265, 5) })) end
+    H.same({ Shards(0), Shards(1), Shards(2), Shards(3) }, { "You have no Soul Shards", "You are low on Soul Shards (1 left)",
+        "You are low on Soul Shards (2 left)", "" }, "also in a fight")
+    lock = NewWarlock(ns, { "warlockSoulShards" }, { warlockSoulShardLimit = 1 }, DRAIN_SOUL)
+    H.same({ Shards(0), Shards(1) }, { "You have no Soul Shards", "" }, "the option on 1")
+    lock = NewWarlock(ns, { "warlockHealthstone", "warlockSoulShards" }, nil, IMP)
+    H.eq(lock.Say({ items = Bags("warlockHealthstone") }), "", "neither spell learned")
+end)
+
+H.test("the Soulstone's cooldown from the client: a long one on any item, none only when all are loaded (FRV-982)", function()
+    local ns = Load()
+    local function Read(...)
+        local list = {}
+        for index, cooldown in ipairs({ ... }) do
+            list[index] = { start = cooldown[1] or nil, duration = cooldown[2] or nil, isLoaded = cooldown[3] }
+        end
+        return ns.ReadSoulstoneEnd(list, 1800, 1000)
+    end
+    H.eq(Read({ 0, 0, true }, { 500, 1800, true }), 2300, "it runs")
+    H.eq(Read({ 0, 0, false }, { 500, 1800, false }), 2300, "also on an item that is not loaded")
+    H.eq(Read({ 0, 0, true }, { -300, 1800, true }), 1500, "it began before the computer's last start: below 0")
+    H.eq(Read({ 0, 0, true }, { 4294967.296 - 300, 1800, true }), 1500, "or 2^32 ms ahead of the clock")
+    H.eq(Read({ 0, 0, true }, { -900, 1800, true }), 0, "over")
+    H.eq(Read({ 0, 0, true }, { 50000, 1800, true }), nil, "a time that fits nothing")
+    H.eq(Read({ 0, 0, true }, { 0, 0, true }), 0, "none")
+    H.eq(Read({ 990, 1.5, true }, { 0, 0, true }), 0, "the global cooldown is none")
+    H.eq(Read({ 0, 0, true }, { 0, 0, false }), nil, "one is not loaded")
+    H.eq(Read({ 0, 0, true }, { false, false, true }), nil, "a hidden answer")
+    H.eq(Read({ 0, 0, true }, { 0, 0, nil }), nil, "hidden whether it is loaded")
+end)
+
+H.test("the Soulstone's use saved with the time of day: the rest of it, over, another day's clock, a broken one (FRV-982)", function()
+    local ns = Load()
+    local function Restore(savedUntil) return ns.RestoreSoulstoneEnd(savedUntil, 1800, 50000, 1000) end
+    H.same({ Restore(50600), Restore(51800) }, { 1600, 2800 }, "what is left")
+    for _, savedUntil in ipairs({ 50000, 49000, 51801, 0 / 0, "soon", false }) do
+        H.eq(Restore(savedUntil), nil, tostring(savedUntil))
+    end
+    H.eq(Restore(nil), nil, "never used one")
+end)
+
+H.test("the Soulstone: in use for 30 minutes from his own use or by the cooldown, missed only in an instance (FRV-982)", function()
+    local ns = Load()
+    local NO_STONE = "You don't have an active Soulstone"
+    local lock = NewWarlock(ns, { "warlockSoulstone" }, nil, CREATE_SOULSTONE)
+    local function Say(stone, instanceType) return lock.Say({ soulstone = stone, instanceType = instanceType or "party" }) end
+    H.eq(Say({}), "", "nothing seen, nothing readable")
+    H.eq(Say({ readUntil = 0 }), NO_STONE, "no cooldown")
+    H.same({ Say({ readUntil = 1500 }) }, { "", 1500 }, "after a /reload: it runs")
+    H.eq(Say({ readUntil = 1000 }), NO_STONE, "it is over")
+    H.same({ Say({ usedUntil = 2800 }) }, { "", 2800 }, "he used one")
+    H.same({ Say({ usedUntil = 2800, readUntil = 0 }) }, { "", 2800 }, "whatever the client says")
+    H.eq(Say({ usedUntil = 1000 }), NO_STONE, "30 minutes over, nothing readable")
+    for instanceType, line in pairs({ raid = NO_STONE, pvp = NO_STONE, none = "", scenario = "" }) do
+        H.eq(Say({ readUntil = 0 }, instanceType), line, instanceType)
+    end
+    H.eq(lock.Say({ soulstone = { readUntil = 0 } }), "", "not known where he is")
+    lock = NewWarlock(ns, { "warlockSoulstone" }, nil, IMP)
+    H.eq(Say({ readUntil = 0 }), "", "Create Soulstone not learned")
+end)
+
+H.test("the weapon's stone: either one, or only the one he wants and can make; its last minute (FRV-982)", function()
+    local ns = Load()
+    local SPELLSTONE_3, FIRESTONE_1 = 8061, 1803
+    local NONE, NO_SPELLSTONE, NO_FIRESTONE = "Your weapon has no Spellstone or Firestone", "Your weapon has no Spellstone",
+        "Your weapon has no Firestone"
+    -- the line with nothing, another enchant, a Spellstone and a Firestone on the main hand
+    local function Each(choice, ...)
+        local lock = NewWarlock(ns, { "warlockWeaponStone" }, { warlockStone = choice }, ...)
+        local list = {}
+        for index, hand in ipairs({ Hand(), Hand({ STONE, 5000 }), Hand({ SPELLSTONE_3, 5000 }), Hand({ FIRESTONE_1, 5000 }) }) do
+            list[index] = lock.Say({ weapons = { main = hand, off = Hand() } })
+        end
+        return list
+    end
+    H.same(Each("any", CREATE_FIRESTONE), { NONE, NONE, "", "" }, "Any")
+    H.same(Each("spellstone", CREATE_SPELLSTONE), { NO_SPELLSTONE, NO_SPELLSTONE, "", NO_SPELLSTONE }, "Spellstone")
+    H.same(Each("firestone", CREATE_SPELLSTONE, CREATE_FIRESTONE), { NO_FIRESTONE, NO_FIRESTONE, NO_FIRESTONE, "" }, "Firestone")
+    H.same(Each("spellstone", CREATE_FIRESTONE), { "", "", "", "" }, "one he cannot make yet")
+    H.same(Each("any", IMP), { "", "", "", "" }, "neither spell learned")
+
+    local lock = NewWarlock(ns, { "warlockWeaponStone" }, nil, CREATE_SPELLSTONE)
+    local function Main(hand) return lock.Say({ weapons = { main = hand, off = Hand() } }) end
+    H.same({ (Main(NO_WEAPON)), (Main({ counts = true })) }, { "", "" }, "no weapon; hidden what is on it")
+    H.same({ Main(Hand({ SPELLSTONE_3, 1061 })) }, { "", 1001 }, "61 s left")
+    H.eq(Main(Hand({ SPELLSTONE_3, 1060 })), "Refresh your Spellstone before it expires", "a minute")
+    H.eq(Main(Hand({ FIRESTONE_1, 1030 })), "Refresh your Firestone before it expires", "the other one")
+    H.eq(Main(Hand({ FIRESTONE_1, 1000 })), NONE, "ran out")
+end)
+
+H.test("what greys the Warlock's checkboxes: the spell that makes it is not learned (FRV-982)", function()
+    local ns = Load()
+    local function Why(key, ...)
+        local known = {}
+        for _, spellID in ipairs({ ... }) do known[spellID] = true end
+        return ns.DescribeUnlearnedReminder(Entry(ns, key), function(spellID) return known[spellID] == true end)
+    end
+    for key, case in pairs({ warlockHealthstone = { "Create Healthstone", 11730 }, warlockSoulShards = { "Drain Soul", 11675 },
+        warlockSoulstone = { "Create Soulstone", 20757 }, warlockWeaponStone = { "Create Spellstone or Create Firestone", 6366 } }) do
+        H.eq(Why(key, IMP), "Your character has not learned " .. case[1] .. " yet.", key)
+        H.eq(Why(key, case[2]), nil, key .. ": one rank is enough")
+    end
+    H.eq(Why("warlockDemon"), nil, "a reminder that does not ask for it")
 end)

@@ -167,6 +167,23 @@ function ns.DescribeUnlearned(entry, IsKnown)
     return ("Your character has not learned %s yet."):format(entry.noun or entry.name)
 end
 
+-- How long a spell of an entry lasts by the registry
+function ns.DurationOf(entry, spellID)
+    return entry.durations and entry.durations[spellID] or entry.duration
+end
+
+-- The seconds an entry's spells last as text: "20 or 30"
+function ns.DescribeDuration(entry)
+    local text, last = "", nil
+    for _, spellID in ipairs(entry.spellIDs) do
+        local seconds = ns.DurationOf(entry, spellID)
+        if seconds ~= last then
+            text, last = text .. (last and " or " or "") .. seconds, seconds
+        end
+    end
+    return text
+end
+
 -- How many bars the tracked entries can show at once
 function ns.CountBars(state)
     local count = 0
@@ -349,10 +366,11 @@ end
 function ns.AddTestTimers(state, now)
     ns.ClearTimers(state)
     for _, entry in ipairs(state.entries) do
+        local duration = ns.DurationOf(entry, entry.spellIDs[1])
         for index = 1, state.hidden[entry] and 0 or entry.max do
-            local remaining = entry.duration * (index + 1) / (entry.max + 1)
+            local remaining = duration * (index + 1) / (entry.max + 1)
             ns.AddTimer(state, { entry = entry, spellID = entry.spellIDs[1], expires = now + remaining,
-                duration = entry.duration, isTest = true }, now)
+                duration = duration, isTest = true }, now)
         end
     end
 end
@@ -382,9 +400,10 @@ function ns.ListBars(state, now, withSamples, list)
             running[bar.entry] = (running[bar.entry] or 0) + 1
         end
         for _, entry in ipairs(state.entries) do
+            local duration = ns.DurationOf(entry, entry.spellIDs[1])
             for index = (running[entry] or 0) + 1, state.hidden[entry] and 0 or entry.max do
                 samples[#samples + 1] = { entry = entry, spellID = entry.spellIDs[1],
-                    remaining = entry.duration * index / (entry.max + 1), duration = entry.duration }
+                    remaining = duration * index / (entry.max + 1), duration = duration }
             end
         end
         table_sort(samples, function(a, b)
@@ -423,14 +442,14 @@ function ns.OnCast(state, entry, spellID, now)
             return false
         end
         state.lastCast[entry.key] = now
-        ns.AddTimer(state, { entry = entry, spellID = spellID, expires = now + entry.duration,
-            duration = entry.duration }, now)
+        local seconds = ns.DurationOf(entry, spellID)
+        ns.AddTimer(state, { entry = entry, spellID = spellID, expires = now + seconds, duration = seconds }, now)
         return true
     end
 
     state.lastCast[entry.key] = now
     state.known[entry] = true
-    local duration = state.durations[spellID] or entry.duration
+    local duration = state.durations[spellID] or ns.DurationOf(entry, spellID)
     for _, timer in ipairs(state.timers) do
         if timer.entry == entry and timer.spellID == spellID and not timer.isTest then
             -- cast again: the buff starts over, usually under the same instance ID

@@ -2,17 +2,20 @@ local _, ns = ...
 
 -- What the reminders read from the client besides the player's buffs, each only while a reminder that is on asks for it
 -- (its reads in Reminders.lua): the shots and the signs of melee (FRV-864), the tracking, the pet and the ammo (FRV-865),
--- what is on the weapons (FRV-983) and in the bags (FRV-976). What it means is decided in ReminderChecks.lua. Every
--- answer is checked for a secret value before it is used; a hidden or missing one is nil there.
+-- what is on the weapons (FRV-983) and in the bags (FRV-976), which demon is out (FRV-981) and the cooldown of the Soulstones
+-- (FRV-982). What it means is decided in ReminderChecks.lua. Every answer is checked for a secret value before it is used;
+-- a hidden or missing one is nil there.
 
 local CreateFrame = CreateFrame
 local GetTime = GetTime
 local ipairs = ipairs
+local math_abs = math.abs
 local next = next
 local pairs = pairs
 local pcall = pcall
 local string_format = string.format
 local table_concat = table.concat
+local time = time
 local tostring = tostring
 local type = type
 
@@ -48,7 +51,8 @@ local EVENTS = {
     weapon = { "WEAPON_ENCHANT_CHANGED", "WEAPON_SLOT_CHANGED", "PLAYER_EQUIPMENT_CHANGED", UNIT_INVENTORY_CHANGED = "player",
         "ADDON_RESTRICTION_STATE_CHANGED" },
     -- the last one: an item's name is loaded
-    items = { "BAG_UPDATE_DELAYED", "ITEM_DATA_LOAD_RESULT" }
+    items = { "BAG_UPDATE_DELAYED", "ITEM_DATA_LOAD_RESULT" },
+    soulstone = { "BAG_UPDATE_COOLDOWN", "ITEM_DATA_LOAD_RESULT" }
 }
 -- [event] = the reads that listen to it
 local READS_OF = {}
@@ -79,7 +83,9 @@ local weapons, weaponsAt = nil, 0 -- what is on the weapons, for the check "weap
 local itemIDs = {}            -- [item ID] = true for those the reminders that are on count
 local items, itemsAtStart = nil, nil -- [item ID] = its count in the bags (nil: hidden), and the same before this fight
 local itemNames = {}          -- [item ID] = its name in the client's language
-local isNameAsked = {}        -- [item ID] = true once the client was asked to load it
+local isLoadAsked = {}        -- [item ID] = true once the client was asked to load it
+local soulstone = nil         -- the soulstone field of the reminder that goes by it
+local stone = {}              -- what is known of the one in use, as ns.GetSoulstoneEnd takes it
 local weaponEvent, weaponEventAt = nil, nil -- the last event about them, for /fst debug reminders
 
 -- A yes or no of the client, nil for a hidden one
@@ -197,6 +203,14 @@ local function AskBattleground()
     return C_PvP and C_PvP.IsBattleground and C_PvP.IsBattleground()
 end
 
+-- What this character remembers between two sessions (saved per character), for writing into it
+local function GetSaved()
+    if type(ForeverSpellTimersCharacter) ~= "table" then
+        ForeverSpellTimersCharacter = {}
+    end
+    return ForeverSpellTimersCharacter
+end
+
 --------------------------------------------------------------------------------
 -- The pet
 --------------------------------------------------------------------------------
@@ -210,10 +224,8 @@ local function LoadPet()
 end
 
 local function SavePet()
-    if type(ForeverSpellTimersCharacter) ~= "table" then
-        ForeverSpellTimersCharacter = {}
-    end
-    ForeverSpellTimersCharacter.hasPet, ForeverSpellTimersCharacter.isPetDead = pet.hasPet, pet.wasDead
+    local saved = GetSaved()
+    saved.hasPet, saved.isPetDead = pet.hasPet, pet.wasDead
 end
 
 -- How many pets the client lists that can be called, nil when it does not answer; away from the stable master an empty
@@ -259,15 +271,26 @@ local function ReadPassive()
     return Plain(isActive)
 end
 
+-- The pet's GUID, nil while the client hides it
+local function ReadPetGUID()
+    local guid = UnitGUID("pet")
+    return not IsSecret(guid) and type(guid) == "string" and guid or nil
+end
+
 -- Ask how the pet stands; returns whether that is news
 local function ReadPet()
     local status, hasPet, wasDead, happiness, isPassive = pet.status, pet.hasPet, pet.wasDead, pet.happiness, pet.isPassive
+    local demon = pet.demon
     local exists = Plain(UnitExists("pet"))
     local isDead = nil
     if exists then
         isDead = Plain(UnitIsDead("pet"))
     end
     ns.OnPetRead(pet, exists, isDead)
+    local isOther = ns.OnDemonRead(pet, status, exists and ReadPetGUID() or nil, GetTime())
+    if isOther then
+        ns.OnPetChange()
+    end
     if not pet.hasPet then
         pet.hasPet = (CountActivePets() or 0) > 0
     end
@@ -279,7 +302,7 @@ local function ReadPet()
         SavePet()
     end
     return pet.status ~= status or pet.hasPet ~= hasPet or pet.wasDead ~= wasDead or pet.happiness ~= happiness
-        or pet.isPassive ~= isPassive
+        or pet.isPassive ~= isPassive or pet.demon ~= demon or isOther
 end
 
 --------------------------------------------------------------------------------
@@ -409,6 +432,14 @@ local function ReadItems()
     end
 end
 
+-- Ask the client once to load an item's data; ITEM_DATA_LOAD_RESULT tells when it is there
+local function AskToLoad(itemID)
+    if not isLoadAsked[itemID] then
+        isLoadAsked[itemID] = true
+        C_Item.RequestLoadItemDataByID(itemID)
+    end
+end
+
 -- Name of an item in the client's language, nil until the client has loaded it: it is asked for once, and the lines are
 -- looked at again when it is there
 function ns.GetItemName(itemID)
@@ -416,12 +447,60 @@ function ns.GetItemName(itemID)
         local name = C_Item.GetItemNameByID(itemID)
         if not IsSecret(name) and type(name) == "string" and name ~= "" then
             itemNames[itemID] = name
-        elseif not isNameAsked[itemID] then
-            isNameAsked[itemID] = true
-            C_Item.RequestLoadItemDataByID(itemID)
+        else
+            AskToLoad(itemID)
         end
     end
     return itemNames[itemID]
+end
+
+--------------------------------------------------------------------------------
+-- The Soulstone
+--------------------------------------------------------------------------------
+
+-- The cooldowns of the Soulstones in the form ns.ReadSoulstoneEnd takes. The one that was used is not in the bags any more,
+-- and an item the client has not loaded may have no cooldown only for that reason
+local function ReadCooldowns()
+    local list = {}
+    for index, itemID in ipairs(soulstone.items) do
+        local start, duration = C_Item.GetItemCooldown(itemID)
+        local isLoaded = Plain(C_Item.IsItemDataCachedByID(itemID))
+        if isLoaded == false then
+            AskToLoad(itemID)
+        end
+        list[index] = { start = PlainNumber(start), duration = PlainNumber(duration), isLoaded = isLoaded }
+    end
+    return list
+end
+
+-- Ask for the cooldown; what was read before stays while the client does not tell. Returns whether that is news
+local function ReadSoulstone()
+    local before, ends = stone.readUntil, ns.ReadSoulstoneEnd(ReadCooldowns(), soulstone.seconds, GetTime())
+    if not ends then
+        return false
+    end
+    stone.readUntil = ends
+    return not before or math_abs(ends - before) > 1
+end
+
+--------------------------------------------------------------------------------
+-- The player's casts
+--------------------------------------------------------------------------------
+
+-- The player cast a spell: he used a Soulstone, or summoned or subjugated a demon. Returns whether the lines can be others now
+function ns.NoteCast(spellID)
+    local isNews = false
+    if wanted.soulstone and soulstone.uses[spellID] then
+        stone.usedUntil, isNews = GetTime() + soulstone.seconds, true
+        -- the client's clock is another one after the computer's next start
+        GetSaved().soulstoneUntil = time() + soulstone.seconds
+    end
+    local demon = ns.FindSummonedDemon(spellID)
+    if wanted.pet and (demon or ns.SUBJUGATE_SPELLS[spellID]) then
+        ns.OnDemonCast(pet, demon, GetTime())
+        isNews = true
+    end
+    return isNews
 end
 
 --------------------------------------------------------------------------------
@@ -459,7 +538,8 @@ local READS = {
     items = function()
         ReadItems()
         return true
-    end
+    end,
+    soulstone = ReadSoulstone
 }
 
 local function RunQueue()
@@ -507,8 +587,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
     elseif event == "ITEM_DATA_LOAD_RESULT" then
         -- it comes for every item anything loads
         local itemID = ...
-        if not IsSecret(itemID) and itemIDs[itemID] then
+        if IsSecret(itemID) then
+            return
+        elseif itemIDs[itemID] then
             Queue("items")
+        elseif wanted.soulstone and isLoadAsked[itemID] then
+            Queue("soulstone")
         end
     elseif READS_OF[event] then
         for _, what in ipairs(READS_OF[event]) do
@@ -537,6 +621,7 @@ function ns.WatchReads(entries)
             itemIDs[itemID] = true
         end
         delayOption = entry.sign and entry.combatDelay or delayOption
+        soulstone = entry.soulstone or soulstone
     end
     LoadPet()
     -- what nobody followed for a while is not known until it is read again
@@ -546,6 +631,11 @@ function ns.WatchReads(entries)
     tracking, ammo = before.tracking and tracking or nil, before.ammo and ammo or nil
     weapons = before.weapon and weapons or nil
     items, itemsAtStart = before.items and items or nil, before.items and itemsAtStart or nil
+    stone = before.soulstone and stone or {}
+    if wanted.soulstone and not stone.usedUntil and type(ForeverSpellTimersCharacter) == "table" then
+        stone.usedUntil = ns.RestoreSoulstoneEnd(ForeverSpellTimersCharacter.soulstoneUntil, soulstone.seconds, time(),
+            GetTime())
+    end
     frame:UnregisterAllEvents()
     rangeClock:Hide()
     if next(wanted) == nil then
@@ -580,7 +670,7 @@ function ns.AddReads(facts)
         itemsAtStart = items
     end
     facts.signs, facts.tracking, facts.pet, facts.ammo, facts.weapons = signs, tracking, pet, ammo, weapons
-    facts.items, facts.itemsAtStart = items, itemsAtStart
+    facts.items, facts.itemsAtStart, facts.soulstone = items, itemsAtStart, stone
     facts.isBattleground = wanted.tracking and Plain(AskBattleground()) or false
     facts.HasTalent = ns.HasTalent
     rangeClock:SetShown(wanted.signs and rangeSpell ~= nil and facts.inCombat and facts.hasEnemy or false)
@@ -699,6 +789,21 @@ function ns.DescribeItems(entries, knows)
     return list
 end
 
+-- What the client says about each Soulstone's cooldown ("5232: 0, 0, loaded true"), and what follows from it
+local function DescribeSoulstone()
+    local parts, now = {}, GetTime()
+    for index, itemID in ipairs(soulstone.items) do
+        local start, duration = C_Item.GetItemCooldown(itemID)
+        parts[index] = string_format("%d: %s, %s, loaded %s", itemID, Say(start), Say(duration),
+            Say(C_Item.IsItemDataCachedByID(itemID)))
+    end
+    local ends = ns.GetSoulstoneEnd(stone, now)
+    return string_format("%s; your last use %s; so %s", table_concat(parts, "; "),
+        stone.usedUntil and string_format("%.0f s ago", now - stone.usedUntil + soulstone.seconds) or "not seen",
+        ends == nil and "nobody knows whether one is in use" or ends == 0 and "none is in use"
+            or string_format("one is in use for %.0f s", ends - now))
+end
+
 -- What the client answers now to each read a reminder asks for: { label, value } each
 function ns.DescribeReads()
     local list = {}
@@ -717,12 +822,16 @@ function ns.DescribeReads()
     if wanted.pet then
         local count = CountActivePets()
         Add("Your pet:", DescribePet())
+        Add("Its GUID:", string_format("%s; so it is %s", Say(UnitGUID("pet")), pet.demon or "no demon known here"))
         Add("Its happiness:", Say(AskHappiness()) .. " (1 unhappy, 2 content, 3 happy)")
         Add("Its Passive stance:", DescribePassive())
         Add("Pets the client lists:", count and tostring(count) or "no answer")
-        for _, talent in ipairs(ns.DescribeTalents()) do
-            Add(talent[1], talent[2])
-        end
+    end
+    for _, talent in ipairs(ns.DescribeTalents()) do
+        Add(talent[1], talent[2])
+    end
+    if wanted.soulstone then
+        Add("Cooldown of your Soulstones:", DescribeSoulstone())
     end
     if wanted.ammo then
         Add("Ammo:", string_format("your weapon uses it %s, picture of the slot %s, count %s", Say(UnitUsesAmmo("player")),
