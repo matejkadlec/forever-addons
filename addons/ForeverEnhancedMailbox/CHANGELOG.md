@@ -1,5 +1,9 @@
 # Changelog: Forever Enhanced Mailbox
 
+## 1.5.28
+
+- Fixed: with several identical mails and one of them ticked, Collect gold, Collect items or Collect gold and items could move the tick to a mail you had not ticked when you stopped it, and the next Collect selected took that one. The ticks of mails with the same sender and subject as what the collection took now go when it ends; the ticks of all other mails stay where you set them
+
 ## 1.5.27
 
 - Fixed: Collect selected could in rare cases take an identical mail you had not ticked when you ticked the same mails again before the server's late answer showed. While that answer may still come and another mail looks like one you ticked, Collect selected now asks you to try again a little later (a minute at most), and the ticks go when the late mail leaves

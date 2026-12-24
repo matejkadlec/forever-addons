@@ -1690,6 +1690,50 @@ H.test("the end of a run counts what the game confirmed and the inbox still list
     H.eq(#ns.CountConfirmed(run, Reading({ A, C })), 0, "no longer listed")
 end)
 
+-- The ticks over a run of another mode (FRV-1060). list: as Reading takes it, ticked: indexes in it
+local function Ticked(list, ticked)
+    local reading, selection = Reading(list), {}
+    for _, index in ipairs(ticked) do selection[#selection + 1] = ns.Identity(reading.mails[index]) end
+    ns.PruneSelection(selection, reading.mails)
+    return selection, ns.NoteTicks(reading.mails)
+end
+
+-- The indexes ticked after the run, with what the inbox lists then
+local function TickedAfter(selection, ticks, list, took)
+    local reading, indexes = Reading(list), {}
+    ns.FollowTicks(selection, ticks, reading.mails, took or {})
+    ns.PruneSelection(selection, reading.mails)
+    for _, mail in ipairs(reading.mails) do
+        if mail.selected then indexes[#indexes + 1] = mail.index end
+    end
+    return indexes
+end
+
+H.test("a run of another mode ended: the ticks of what it took go, the others stay on their own mail (FRV-1060)", function()
+    -- (the sender and subject, as run.took keeps them)
+    local function Key(subject) return "Auction House\001" .. subject end
+    local X, T = { "X", 100 }, { "Twin", 100 }
+    local selection, ticks = Ticked({ T, T, T, X }, { 2, 4 })
+    H.same(TickedAfter(selection, ticks, { T, T, X }, { [Key("Twin")] = 1 }), { 3 }, "one twin taken: no twin is ticked, X is")
+    selection, ticks = Ticked({ X, X, X, T, T, T }, { 4, 6 })
+    H.same(TickedAfter(selection, ticks, { T, T, T }, { [Key("X")] = 3 }), { 1, 3 }, "three above them taken")
+    selection, ticks = Ticked({ T, T, T }, { 1 })
+    H.same(TickedAfter(selection, ticks, { X, { "Twin", 100, days = 90 }, { "Twin", 100, days = 90 }, { "Twin", 100, days = 90 } }),
+        { 2 }, "a new list with another mail above")
+    selection, ticks = Ticked({ T, T, X }, { 1 })
+    H.same(TickedAfter(selection, ticks, { T, X }), {}, "a twin taken by hand")
+    selection, ticks = Ticked({ T, T, X }, { 1, 2 })
+    H.same(TickedAfter(selection, ticks, { T, X }), { 1 }, "a twin taken by hand, both were ticked")
+    selection, ticks = Ticked({ X, T, T }, { 2 })
+    H.same(TickedAfter(selection, ticks, { X, { "Twin", 100, days = -30 }, { "Twin", 100, days = 90 } }), {},
+        "a new list brought a twin and pushed one out")
+    selection, ticks = Ticked({ X, T }, { 2 })
+    H.same(TickedAfter(selection, ticks, { { "Twin", 100, days = -30 }, X, T }), {}, "a new list brought the first twin")
+    selection, ticks = Ticked({ T, T }, { 2 })
+    H.same(TickedAfter(selection, ticks, { T, T }), { 2 }, "nothing happened")
+    H.same(TickedAfter({}, {}, { T, T }, { [Key("Twin")] = 1 }), {}, "nothing ticked")
+end)
+
 H.test("a selected mail lost to a new list is named in the line, whatever ended the run", function()
     local line = Plain(ns.SummaryLine({ mode = "selected", gold = 100, items = 0, mails = 1, startMails = 2, reason = "bags", free = 5,
         keep = 5, left = { items = 3, itemMails = 1 }, shown = 4, total = 4, lost = true }))
