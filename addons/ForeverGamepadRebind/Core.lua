@@ -1,7 +1,8 @@
 local _, ns = ...
 
 -- The pure logic, no game calls (tested in tests/forevergamepadrebind/core_test.lua): the default layout of FRV-227,
--- the names of pad buttons, chords and keyboard keys, the saved rows' cleanup, and the plan of a Save: which row's
+-- the names of pad buttons, chords and keyboard keys, the table's rows (those of the default layout, less the removed
+-- ones, and the added ones, FRV-594) and how a set of settings holds them, and the plan of a Save: which row's
 -- chord becomes the second keybinding of its keyboard key's action, which keybinding this AddOn wrote earlier comes
 -- out, and why a row cannot be written (nothing is ever overwritten). The keybindings come in through a reader that
 -- ForeverGamepadRebind.lua makes from the game's binding functions:
@@ -15,6 +16,7 @@ local L = ns.L
 local ipairs = ipairs
 local pairs = pairs
 local type = type
+local tostring = tostring
 local table_sort = table.sort
 local table_concat = table.concat
 local string_format = string.format
@@ -67,6 +69,18 @@ ns.DEFAULT_ROWS = {
     { key = "B", chord = "SHIFT-PADRSHOULDER" },
     { key = "I", chord = "PADBACK" }
 }
+local DEFAULT_CHORDS = {}
+for _, row in ipairs(ns.DEFAULT_ROWS) do
+    DEFAULT_CHORDS[row.key] = row.chord
+end
+
+-- The semicolon key's row of the default layout, and what the game calls that key (its keybindings file says ";")
+local SEMICOLON_ROW, SEMICOLON_KEY = "SEMICOLON", ";"
+
+-- What a set of settings holds for a row of the default layout that was removed, and for a free place of an added one
+ns.NO_ROW = "none"
+-- The places a set has for added rows: the shared settings code knows only settings declared by their path
+ns.MAX_ADDED = 40
 
 -- The pad buttons of the pick list, in its order (the triggers are modifiers, not buttons of their own)
 ns.BUTTONS = { "PAD3", "PAD1", "PAD2", "PAD4", "PADDLEFT", "PADDDOWN", "PADDRIGHT", "PADDUP", "PADLSHOULDER",
@@ -87,9 +101,16 @@ ns.TRIGGER_KEYS = {
     PADRTRIGGER = { "PADRTRIGGER", "CTRL-PADRTRIGGER", "SHIFT-PADRTRIGGER", "CTRL-SHIFT-PADRTRIGGER" }
 }
 
--- The modifiers of a chord, in the game's order
+-- The modifiers of a chord, in the game's order; a keyboard key can have the Mac's Cmd too
+-- (CreateKeyChordStringUsingMetaKeyState in Blizzard_SharedXML/BindingUtil.lua)
 local MOD_ORDER = { "ALT", "CTRL", "SHIFT" }
 local MOD_RANK = { ALT = 1, CTRL = 2, SHIFT = 3 }
+local KEY_MOD_ORDER = { "ALT", "CTRL", "SHIFT", "META" }
+-- What is no key of a row: a modifier alone, Escape (it cancels), the left mouse button, a key the client cannot name
+local NO_KEYS = { UNKNOWN = true, ESCAPE = true, BUTTON1 = true, ALT = true, CTRL = true, SHIFT = true, META = true,
+    LALT = true, RALT = true, LCTRL = true, RCTRL = true, LSHIFT = true, RSHIFT = true, LMETA = true, RMETA = true }
+-- The mouse buttons a row can be added for, by their names in a click
+local MOUSE_KEYS = { RightButton = "BUTTON2", MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
 
 --------------------------------------------------------------------------------
 -- Chords and keys
@@ -143,9 +164,17 @@ function ns.BuildChord(button, mods)
     return table_concat(parts, "-")
 end
 
--- A pad button as the table shows it ("PAD3" -> "X"; an unknown one keeps its game name)
+-- A pad button as the table shows it, by the "Button names" in use ("PAD3" -> "X", "Square"; an unknown one keeps its
+-- game name). ns.ButtonNames (ForeverGamepadRebind.lua) tells which names those are
 function ns.ButtonLabel(button)
-    return L.BUTTON_NAMES[button] or button
+    local names = L.BUTTON_NAME_SETS[ns.ButtonNames and ns.ButtonNames()] or L.BUTTON_NAME_SETS.xbox
+    return names[button] or button
+end
+
+-- A modifier held with a pad button: the triggers by the pad's names ("LT", "L2"), the keyboard's Alt
+local MOD_TRIGGERS = { SHIFT = "PADLTRIGGER", CTRL = "PADRTRIGGER" }
+function ns.ModLabel(mod)
+    return MOD_TRIGGERS[mod] and ns.ButtonLabel(MOD_TRIGGERS[mod]) or mod == "ALT" and L.ALT_NAME or mod
 end
 
 -- A chord as the table shows it ("SHIFT-PAD3" -> "LT + X", "CTRL-SHIFT-PADDUP" -> "LT + RT + D-pad Up"); a key
@@ -162,7 +191,7 @@ function ns.ChordLabel(chord)
         if last and ns.TRIGGERS[last] then
             local held = {}
             for i = 1, #parts - 1 do
-                held[#held + 1] = L.MOD_NAMES[parts[i]] or parts[i]
+                held[#held + 1] = ns.ModLabel(parts[i])
             end
             local text = ns.ButtonLabel(last)
             return #held > 0 and (text .. " (with " .. table_concat(held, " + ") .. ")") or text
@@ -173,7 +202,7 @@ function ns.ChordLabel(chord)
     -- Alt first, then LT, then RT, as the pad's hands read them
     for _, mod in ipairs({ "ALT", "SHIFT", "CTRL" }) do
         if mods[mod] then
-            parts[#parts + 1] = L.MOD_NAMES[mod]
+            parts[#parts + 1] = ns.ModLabel(mod)
         end
     end
     parts[#parts + 1] = ns.ButtonLabel(button)
@@ -185,20 +214,21 @@ function ns.PickLabel(mods)
     local held = {}
     for _, mod in ipairs({ "SHIFT", "CTRL" }) do
         if mods[mod] then
-            held[#held + 1] = L.MOD_NAMES[mod]
+            held[#held + 1] = ns.ModLabel(mod)
         end
     end
     return #held > 0 and string_format(L.PICK_WITH, table_concat(held, " + ")) or L.PICK_ALONE
 end
 
--- What a row can hold, as the shared settings code checks it: no button (""), or a pad button with any modifiers
-ns.CHORD_CHOICES = { { value = "", name = L.PICK_CLEAR } }
+-- What a row can hold, as the shared settings code checks it: no button (""), or a pad button with any modifiers; and
+-- that the row was removed (ns.NO_ROW). Their names change with "Button names": ns.DescribeChord
+ns.CHORD_CHOICES = { { value = "" }, { value = ns.NO_ROW } }
 local IS_CHORD = {}
 for _, button in ipairs(PAD_BUTTONS) do
     for bits = 0, 7 do
         local chord = ns.BuildChord(button, { SHIFT = bits % 2 == 1, CTRL = bits % 4 >= 2, ALT = bits >= 4 })
         IS_CHORD[chord] = true
-        ns.CHORD_CHOICES[#ns.CHORD_CHOICES + 1] = { value = chord, name = ns.ChordLabel(chord) }
+        ns.CHORD_CHOICES[#ns.CHORD_CHOICES + 1] = { value = chord }
     end
 end
 
@@ -207,18 +237,70 @@ function ns.IsChord(chord)
     return IS_CHORD[chord] == true
 end
 
+-- A key string as its key and its modifiers in the game's order ("SHIFT-1" -> "1", { "SHIFT" }; the minus key is "-",
+-- with Shift "SHIFT--"). What is no key string comes back with the rest of it as the key
+local function SplitKey(key)
+    local mods = {}
+    for _, mod in ipairs(KEY_MOD_ORDER) do
+        if #key > #mod + 1 and key:sub(1, #mod + 1) == mod .. "-" then
+            mods[#mods + 1] = mod
+            key = key:sub(#mod + 2)
+        end
+    end
+    return key, mods
+end
+
 -- A keyboard key as the table shows it ("SHIFT-1" -> "Shift-1", "BUTTON2" -> "Right mouse button", "SEMICOLON" -> ";")
 function ns.KeyLabel(key)
-    local parts = Parts(key)
-    if not parts then
-        return key or ""
+    if type(key) ~= "string" then
+        return ""
     end
+    local base, mods = SplitKey(key)
     local out = {}
-    for i = 1, #parts - 1 do
-        out[#out + 1] = L.KEY_MOD_NAMES[parts[i]] or parts[i]
+    for i, mod in ipairs(mods) do
+        out[i] = L.KEY_MOD_NAMES[mod]
     end
-    out[#out + 1] = L.KEY_NAMES[parts[#parts]] or parts[#parts]
+    out[#out + 1] = L.KEY_NAMES[base] or base
     return table_concat(out, "-")
+end
+
+-- True for the key string of a keyboard key (or a mouse button) a row can be for. Typed or imported text can be
+-- anything: no blanks, control characters, markup or small letters, no pad button, the modifiers in the game's order.
+-- A keyboard's own letters (the Czech ones, FRV-594) come as UTF-8 and are fine
+function ns.IsKey(key)
+    if type(key) ~= "string" or #key > 40 or key:find("[%z\1-\32\127|a-z]") then
+        return false
+    end
+    local base = SplitKey(key)
+    if base == "" or NO_KEYS[base] or base:find("^PAD%w") then
+        return false
+    end
+    return base == "-" or not base:find("-", 1, true)
+end
+
+-- True for a key of the default layout; its row keeps its place in the table
+function ns.IsDefaultKey(key)
+    return DEFAULT_CHORDS[key] ~= nil
+end
+
+-- The row key of a key (or a mouse button's click name) that was pressed with modifiers held ({ SHIFT = true, ... });
+-- nil when no row can be for it (a modifier alone)
+function ns.PressedKey(key, held)
+    if type(key) ~= "string" then
+        return nil
+    end
+    local parts = {}
+    for _, mod in ipairs(KEY_MOD_ORDER) do
+        if held[mod] then
+            parts[#parts + 1] = mod
+        end
+    end
+    parts[#parts + 1] = MOUSE_KEYS[key] or key
+    local pressed = table_concat(parts, "-")
+    if pressed == SEMICOLON_KEY then
+        return SEMICOLON_ROW
+    end
+    return ns.IsKey(pressed) and pressed or nil
 end
 
 -- A keybinding's key as the table shows it: a chord of the pad as a chord ("LT + X"), any other key as a key
@@ -233,13 +315,17 @@ end
 -- The saved rows
 --------------------------------------------------------------------------------
 
--- The rows as saved: { [key] = chord or "" } for every keyboard key of the table. A broken or missing entry takes
--- its default; "" (a cleared row) is kept; keys that are not in the table are dropped
+-- The table's rows: { [keyboard key] = chord or "" (no gamepad button) }; a key without an entry has no row. A set of
+-- settings holds them in two parts (SettingsList.lua): rows[key] for every key of the default layout (ns.NO_ROW: removed),
+-- and added["1"] to added["40"], a text per added row: the key, a blank and its chord ("Q SHIFT-PAD1"; "Q": no button)
+
+-- The part of the default layout in a set: every key of it. A broken or missing entry takes its default; "" (a cleared
+-- row) and ns.NO_ROW are kept; other keys are dropped
 function ns.CleanRows(saved)
     local rows = {}
     for _, row in ipairs(ns.DEFAULT_ROWS) do
         local chord = type(saved) == "table" and saved[row.key] or nil
-        if chord == "" or (type(chord) == "string" and ns.IsChord(chord)) then
+        if chord == "" or chord == ns.NO_ROW or (type(chord) == "string" and ns.IsChord(chord)) then
             rows[row.key] = chord
         else
             rows[row.key] = row.chord
@@ -248,7 +334,84 @@ function ns.CleanRows(saved)
     return rows
 end
 
--- The default rows as saved rows
+-- The key and the chord of an added row's text; nil when it is none (a free place, a broken text, a key whose row is one
+-- of the default layout). A broken chord leaves the row without a button
+function ns.ParseAdded(text)
+    if type(text) ~= "string" then
+        return nil
+    end
+    local key, chord = text:match("^([^ ]+) ?([^ ]*)$")
+    if not ns.IsKey(key) or ns.IsDefaultKey(key) or key == SEMICOLON_KEY then
+        return nil
+    end
+    return key, ns.IsChord(chord) and chord or ""
+end
+
+-- The rows of a set of settings
+function ns.RowsOf(set)
+    local rows = {}
+    for key, chord in pairs(ns.CleanRows(set.rows)) do
+        if chord ~= ns.NO_ROW then
+            rows[key] = chord
+        end
+    end
+    local added = type(set.added) == "table" and set.added or {}
+    for place = 1, ns.MAX_ADDED do
+        local key, chord = ns.ParseAdded(added[tostring(place)])
+        -- a key twice (an edited text): the first one counts
+        if key and rows[key] == nil then
+            rows[key] = chord
+        end
+    end
+    return rows
+end
+
+-- The added rows' keys: by the key, then the ones with modifiers after the one without
+function ns.AddedKeys(rows)
+    local keys = {}
+    for key in pairs(rows) do
+        if not DEFAULT_CHORDS[key] then
+            keys[#keys + 1] = key
+        end
+    end
+    table_sort(keys, function(a, b)
+        local baseA, baseB = SplitKey(a), SplitKey(b)
+        if baseA ~= baseB then
+            return baseA < baseB
+        elseif #a ~= #b then
+            return #a < #b
+        end
+        return a < b
+    end)
+    return keys
+end
+
+-- Rows as a set of settings holds them: { [path of the setting] = value } for every one of them
+function ns.RowSettings(rows)
+    local values = {}
+    for _, row in ipairs(ns.DEFAULT_ROWS) do
+        values["rows." .. row.key] = rows[row.key] or ns.NO_ROW
+    end
+    local keys = ns.AddedKeys(rows)
+    for place = 1, ns.MAX_ADDED do
+        local key = keys[place]
+        local chord = key and rows[key]
+        values["added." .. place] = not key and ns.NO_ROW or chord == "" and key or key .. " " .. chord
+    end
+    return values
+end
+
+-- What the settings of a row say (an import's preview): of one of the default layout, of an added one
+function ns.DescribeChord(chord)
+    return chord == ns.NO_ROW and L.NO_ROW or chord == "" and L.PICK_CLEAR or ns.ChordLabel(chord)
+end
+
+function ns.DescribeAdded(text)
+    local key, chord = ns.ParseAdded(text)
+    return key and string_format(L.ADDED_ROW, ns.KeyLabel(key), ns.DescribeChord(chord)) or L.NO_ROW
+end
+
+-- The default rows
 function ns.DefaultRows()
     return ns.CleanRows(nil)
 end
@@ -262,7 +425,7 @@ function ns.ClearedRows()
     return rows
 end
 
--- A copy of saved rows
+-- A copy of rows
 function ns.CopyRows(rows)
     local copy = {}
     for key, chord in pairs(rows) do
@@ -271,23 +434,59 @@ function ns.CopyRows(rows)
     return copy
 end
 
--- True when two sets of saved rows hold the same chords
+-- True when two tables have the same rows with the same chords
 function ns.SameRows(a, b)
-    for _, row in ipairs(ns.DEFAULT_ROWS) do
-        if (a[row.key] or "") ~= (b[row.key] or "") then
+    for key, chord in pairs(a) do
+        if b[key] ~= chord then
+            return false
+        end
+    end
+    for key in pairs(b) do
+        if a[key] == nil then
             return false
         end
     end
     return true
 end
 
--- Saved rows as the table's list, in its order: { { key, chord }, ... }
+-- True when two tables ask for the same keybindings: a row without a button is as good as none
+function ns.SameChords(a, b)
+    for key, chord in pairs(a) do
+        if (b[key] or "") ~= chord then
+            return false
+        end
+    end
+    for key, chord in pairs(b) do
+        if (a[key] or "") ~= chord then
+            return false
+        end
+    end
+    return true
+end
+
+-- Rows as the table's list: those of the default layout in its order, then the added ones: { { key, chord }, ... }
 function ns.RowList(rows)
     local list = {}
-    for i, row in ipairs(ns.DEFAULT_ROWS) do
-        list[i] = { key = row.key, chord = rows[row.key] or "" }
+    for _, row in ipairs(ns.DEFAULT_ROWS) do
+        if rows[row.key] then
+            list[#list + 1] = { key = row.key, chord = rows[row.key] }
+        end
+    end
+    for _, key in ipairs(ns.AddedKeys(rows)) do
+        list[#list + 1] = { key = key, chord = rows[key] }
     end
     return list
+end
+
+-- The rows that were written into the keybindings last, cleaned: what is no row is dropped
+function ns.CleanRecord(saved)
+    local rows = {}
+    for key, chord in pairs(saved) do
+        if (ns.IsDefaultKey(key) or ns.IsKey(key)) and (chord == "" or ns.IsChord(chord)) then
+            rows[key] = chord
+        end
+    end
+    return rows
 end
 
 -- What this AddOn wrote, cleaned: { [chord] = action } with strings only
@@ -312,6 +511,18 @@ local function Action(reader, key)
     local action = reader.action(key)
     if type(action) ~= "string" then
         return ""
+    end
+    return action
+end
+
+-- The action a row's keyboard key runs
+local function RowAction(reader, key)
+    if key == ns.RIGHT_CLICK_KEY then
+        return ns.RIGHT_CLICK_ACTION
+    end
+    local action = Action(reader, key)
+    if action == "" and key == SEMICOLON_ROW then
+        return Action(reader, SEMICOLON_KEY)
     end
     return action
 end
@@ -342,7 +553,7 @@ function ns.Plan(rows, reader, written)
     local plan = { rows = {}, write = {}, remove = {}, forget = {} }
     local uses = {}
     for i, row in ipairs(rows) do
-        local action = row.key == ns.RIGHT_CLICK_KEY and ns.RIGHT_CLICK_ACTION or Action(reader, row.key)
+        local action = RowAction(reader, row.key)
         plan.rows[i] = { key = row.key, chord = row.chord or "", action = action }
         if row.chord and row.chord ~= "" then
             uses[row.chord] = (uses[row.chord] or 0) + 1
@@ -422,7 +633,7 @@ function ns.NeedsApply(rows, lastRows, isOwn, plan)
         return false
     end
     if lastRows then
-        return not ns.SameRows(rows, lastRows)
+        return not ns.SameChords(rows, lastRows)
     end
     return isOwn
 end

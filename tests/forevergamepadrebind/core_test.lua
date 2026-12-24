@@ -5,7 +5,8 @@ local H = require("harness")
 -- Save: a chord becomes the second keybinding of its keyboard key's action, nothing is ever overwritten (a chord
 -- that runs another action, an action with two keybindings already, a key with nothing bound, a chord in two rows),
 -- only what this AddOn wrote is removed (and only while it still runs what it wrote), the right mouse button's row
--- runs Interact With Mouseover; the override keybindings, the blocked trigger keys and the statuses.
+-- runs Interact With Mouseover; the override keybindings, the blocked trigger keys and the statuses. Rows added and
+-- removed, how a set of settings holds them, which keys a row can be for, and the three sets of button names (FRV-594).
 
 local ns = H.LoadAddon("addons/ForeverGamepadRebind", { "Locale.lua", "Core.lua" })
 
@@ -110,13 +111,17 @@ H.test("the pick list: every button alone, with LT, with RT and with both (FRV-5
 end)
 
 H.test("what a row can hold: no button, or a button of a pad with any modifiers in the game's order (FRV-584)", function()
-    H.same(ns.CHORD_CHOICES[1], { value = "", name = "No gamepad button" })
+    H.eq(ns.DescribeChord(""), "No gamepad button")
+    H.eq(ns.DescribeChord(ns.NO_ROW), "No row")
+    H.eq(ns.DescribeChord("SHIFT-PAD3"), "LT + X")
     local seen = {}
     for _, choice in ipairs(ns.CHORD_CHOICES) do
         H.eq(seen[choice.value], nil, choice.value .. " once")
         seen[choice.value] = true
-        H.eq(choice.value == "" or ns.ParseChord(choice.value) ~= nil, true, choice.value .. " is a chord")
+        H.eq(choice.value == "" or choice.value == ns.NO_ROW or ns.ParseChord(choice.value) ~= nil, true,
+            choice.value .. " is a chord")
     end
+    H.eq(ns.IsChord(ns.NO_ROW), false, "a removed row is no chord")
     H.eq(ns.IsChord("ALT-CTRL-SHIFT-PADPADDLE4"), true)
     for _, bad in ipairs({ "", "PADLTRIGGER", "SHIFT-CTRL-PAD3", "PAD9", "Q" }) do
         H.eq(ns.IsChord(bad), false, "'" .. bad .. "'")
@@ -361,4 +366,155 @@ H.test("every text is a string", function()
         end
     end
     Check(ns.L, "L")
+end)
+
+-- The settings of rows as a saved set ({ rows, added }), the way the shared settings code writes them by their paths
+local function SavedSet(rows)
+    local set = { rows = {}, added = {} }
+    for path, value in pairs(ns.RowSettings(rows)) do
+        local part, key = path:match("^(%a+)%.(.+)$")
+        set[part][key] = value
+    end
+    return set
+end
+
+H.test("which keys a row can be for, and what a pressed key is (FRV-594)", function()
+    for _, key in ipairs({ "Q", "5", "SHIFT-Q", "ALT-CTRL-SHIFT-F12", "-", "SHIFT--", "=", ".", "/", "NUMPAD1", "SPACE",
+        "BUTTON3", "BUTTON2", "PAGEUP", "PAUSE", "META-Q", "ALT-;", "\196\154", "\194\168" }) do
+        H.eq(ns.IsKey(key), true, "'" .. key .. "'")
+    end
+    for _, key in ipairs({ "", "q", "none", "SHIFT", "LSHIFT", "ALT-LCTRL", "ESCAPE", "SHIFT-ESCAPE", "BUTTON1", "UNKNOWN",
+        "PAD1", "SHIFT-PADDUP", "SHIFT-ALT-Q", "SHIFT-SHIFT-Q", "Q-", "-Q", "Q W", "Q\n", "|cFFFF0000Q", "ALT-",
+        string.rep("Q", 41) }) do
+        H.eq(ns.IsKey(key), false, "'" .. key .. "'")
+    end
+    H.eq(ns.IsKey(nil), false)
+    H.eq(ns.IsKey(5), false)
+    H.eq(ns.PressedKey("Q", {}), "Q")
+    H.eq(ns.PressedKey("Q", { SHIFT = true, ALT = true, CTRL = false }), "ALT-SHIFT-Q")
+    H.eq(ns.PressedKey("-", { SHIFT = true }), "SHIFT--")
+    H.eq(ns.PressedKey("LSHIFT", { SHIFT = true }), nil, "a modifier alone waits for its key")
+    H.eq(ns.PressedKey("PAD1", {}), nil, "a pad button is no keyboard key")
+    H.eq(ns.PressedKey("RightButton", {}), "BUTTON2", "the right mouse button's row can come back")
+    H.eq(ns.PressedKey("MiddleButton", { CTRL = true }), "CTRL-BUTTON3")
+    -- the client calls the semicolon key ";": it has a row in the default layout already
+    H.eq(ns.PressedKey(";", {}), "SEMICOLON")
+    H.eq(ns.PressedKey(";", { ALT = true }), "ALT-;")
+    H.eq(ns.KeyLabel("SHIFT--"), "Shift--")
+    H.eq(ns.KeyLabel("ALT-;"), "Alt-;")
+    H.eq(ns.KeyLabel("SPACE"), "Space")
+end)
+
+H.test("the semicolon's row reads the key by the client's name for it (FRV-594)", function()
+    local plan = ns.Plan(Rows({ { "SEMICOLON", "SHIFT-PAD2" } }), Reader({ [";"] = "PETATTACK" }, { ";" }), {})
+    H.same(plan.write, { { chord = "SHIFT-PAD2", action = "PETATTACK" } })
+    plan = ns.Plan(Rows({ { "SEMICOLON", "SHIFT-PAD2" } }), Reader({ SEMICOLON = "PETATTACK" }, { "SEMICOLON" }), {})
+    H.same(plan.write, { { chord = "SHIFT-PAD2", action = "PETATTACK" } })
+end)
+
+H.test("rows added and removed survive the settings; the default layout holds neither (FRV-594)", function()
+    local rows = ns.DefaultRows()
+    H.same(ns.RowsOf(SavedSet(rows)), rows, "the default table")
+    H.same(ns.RowsOf({ rows = ns.CleanRows(nil) }), rows, "a set of 1.2.0, which knows no added rows")
+    rows.G = nil
+    rows.R = ""
+    rows.Q = "SHIFT-PADFORWARD"
+    rows["SHIFT-Q"] = "CTRL-PADFORWARD"
+    rows.E = ""
+    rows["="] = "PADLSTICK"
+    rows["-"] = ""
+    rows["SHIFT--"] = "PADRSTICK"
+    local set = SavedSet(rows)
+    H.eq(set.rows.G, ns.NO_ROW)
+    H.eq(set.rows.R, "")
+    H.same({ set.added["1"], set.added["2"], set.added["3"], set.added["4"], set.added["5"], set.added["6"], set.added["7"] },
+        { "-", "SHIFT-- PADRSTICK", "= PADLSTICK", "E", "Q SHIFT-PADFORWARD", "SHIFT-Q CTRL-PADFORWARD", ns.NO_ROW })
+    H.same(ns.RowsOf(set), rows, "read back")
+    -- the list: the default layout's rows in their order, then the added ones
+    local list = ns.RowList(rows)
+    H.eq(#list, 28 + 6)
+    H.eq(list[19].key, "SEMICOLON")
+    H.eq(list[20].key, "R", "G's row is gone")
+    H.same(list[34], { key = "SHIFT-Q", chord = "CTRL-PADFORWARD" })
+    -- every place taken: all of them come back
+    local many = ns.DefaultRows()
+    for i = 1, ns.MAX_ADDED do many["F" .. (100 + i)] = "PAD5" end
+    H.same(ns.RowsOf(SavedSet(many)), many)
+end)
+
+H.test("a broken text of an added row is no row (FRV-594)", function()
+    H.same({ ns.ParseAdded("Q SHIFT-PAD1") }, { "Q", "SHIFT-PAD1" })
+    H.same({ ns.ParseAdded("Q") }, { "Q", "" })
+    H.same({ ns.ParseAdded("Q nonsense") }, { "Q", "" }, "a broken chord leaves the row without a button")
+    for _, text in ipairs({ ns.NO_ROW, "", " Q", "q PAD1", "Q PAD1 PAD2", "G PAD1", "; PAD1", "PAD1 PAD2", "ESCAPE PAD1" }) do
+        H.eq(ns.ParseAdded(text), nil, "'" .. text .. "'")
+        H.eq(ns.DescribeAdded(text), "No row")
+    end
+    H.eq(ns.ParseAdded(nil), nil)
+    H.eq(ns.ParseAdded(7), nil)
+    H.eq(ns.DescribeAdded("SHIFT-Q SHIFT-PAD3"), "Shift-Q: LT + X")
+    H.eq(ns.DescribeAdded("Q"), "Q: No gamepad button")
+    local rows = ns.RowsOf({ rows = {}, added = { ["1"] = "Q PAD5", ["2"] = "Q PAD6", ["3"] = 5, x = "E PAD1" } })
+    H.eq(rows.Q, "PAD5", "a key twice: the first one counts")
+    H.eq(rows.E, nil)
+    H.same(ns.CleanRecord({ Q = "PAD5", G = "", R = "bad", q = "PAD1", [3] = "PAD2" }), { Q = "PAD5", G = "" })
+end)
+
+H.test("the same rows, and the same keybindings (FRV-594)", function()
+    local a, b = ns.DefaultRows(), ns.DefaultRows()
+    b.Q = ""
+    H.eq(ns.SameRows(a, b), false, "a new row without a button is an edit")
+    H.eq(ns.SameRows(b, a), false)
+    H.eq(ns.SameChords(a, b), true, "but asks for no keybinding")
+    H.eq(ns.SameChords(b, a), true)
+    b.Q = "PAD5"
+    H.eq(ns.SameChords(a, b), false)
+    H.eq(ns.SameChords(b, a), false)
+    a.G = nil
+    b.Q, b.G = nil, ""
+    H.eq(ns.SameChords(a, b), true, "a removed row and a cleared one")
+    H.eq(ns.SameRows(a, b), false)
+end)
+
+H.test("a removed row: only the keybinding this AddOn wrote for it comes out (FRV-594)", function()
+    local reader = Reader({ Q = "ACTION_Q", PAD5 = "ACTION_Q", E = "ACTION_E", PAD6 = "ACTION_E", T = "ACTION_T",
+        PADPADDLE1 = "JUMP" }, { "Q", "PAD5", "E", "PAD6", "T", "PADPADDLE1" })
+    local written = { PAD5 = "ACTION_Q", PADPADDLE1 = "ACTION_T" }
+    -- Q written by the AddOn, E's PAD6 set in Options, T's button rebound in Options since
+    local plan = ns.Plan(ns.RowList({}), reader, written)
+    H.same(plan.remove, { { chord = "PAD5", action = "ACTION_Q" } })
+    H.same(plan.forget, { "PADPADDLE1" })
+    H.same(plan.write, {})
+    H.same(plan.rows, {})
+end)
+
+H.test("the three sets of button names: labels only (FRV-594)", function()
+    local chosen = "xbox"
+    ns.ButtonNames = function() return chosen end
+    local function Names()
+        return { ns.ChordLabel("SHIFT-PAD3"), ns.ChordLabel("CTRL-SHIFT-PAD1"), ns.ChordLabel("PADLSHOULDER"),
+            ns.ChordLabel("PADFORWARD"), ns.PickLabel({ SHIFT = true, CTRL = true }), ns.ChordLabel("SHIFT-PADLTRIGGER"),
+            ns.ChordLabel("ALT-PAD4") }
+    end
+    H.same(Names(), { "LT + X", "LT + RT + A", "LB", "Menu", "With LT + RT", "LT (with LT)", "Alt + Y" })
+    chosen = "playstation"
+    H.same(Names(), { "L2 + Square", "L2 + R2 + Cross", "L1", "Options", "With L2 + R2", "L2 (with L2)", "Alt + Triangle" })
+    H.eq(ns.BuildChord("PAD3", { SHIFT = true }), "SHIFT-PAD3", "the key codes stay")
+    chosen = "generic"
+    H.same(Names(), { "L2 + Button 3", "L2 + R2 + Button 1", "L1", "Start", "With L2 + R2", "L2 (with L2)", "Alt + Button 4" })
+    H.eq(ns.ChordLabel("PADPADDLE1"), "PADPADDLE1", "a button without a name keeps the game's")
+    chosen = "nonsense"
+    H.eq(ns.ChordLabel("PAD3"), "X")
+    -- every button of the pick list and both triggers have a name in each set, no name twice
+    for set, names in pairs(ns.L.BUTTON_NAME_SETS) do
+        for _, button in ipairs(ns.BUTTONS) do H.eq(type(names[button]), "string", set .. " " .. button) end
+        H.eq(type(names.PADLTRIGGER), "string", set)
+        H.eq(type(names.PADRTRIGGER), "string", set)
+        local seen = {}
+        for button, name in pairs(names) do
+            H.eq(seen[name], nil, set .. ": " .. button .. " and " .. tostring(seen[name]) .. " are both " .. name)
+            seen[name] = button
+        end
+    end
+    ns.ButtonNames = nil
 end)
