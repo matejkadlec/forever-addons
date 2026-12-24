@@ -67,9 +67,9 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - At first every character uses the settings of `All characters`. Pick a character to give it its own, which start as a copy; `Remove ...'s settings` in the same list takes them away again
   - An orange line says so while you edit other settings than the ones your character uses
   - `Defaults` asks first, resets only the settings shown and never switches the AddOn on or off; `[Undo]` in the chat brings back the last reset until the next `/reload`
-  - **To another character:** `Import` and `Export` at the top of the page copy all settings from or to another of your characters
-  - **To another account or player:** `Export` -> `To a string...`, Ctrl+C, and on the other side `Import` -> `From a string...`, Ctrl+V. You see what would change, old and new, before you click `Import`; `Undo last import` takes it back. The readable text (JSON) is the one to keep in a file
-  - `Export all` and `Import...` on the `Jim's Forever AddOns` overview page do it for every AddOn at once. An export holds settings only, no positions and no saved data
+  - **To another character**, on the pages with many settings (all of these but Forever Craft Queue and Forever Tracking Aid): `Import` and `Export` at the top of the page copy all settings from or to another of your characters
+  - **To another account or player**, on the same pages: `Export` -> `To a string...`, Ctrl+C, and on the other side `Import` -> `From a string...`, Ctrl+V. You see what would change, old and new, before you click `Import`; `Undo last import` takes it back. The readable text (JSON) is the one to keep in a file
+  - `Export all` and `Import...` on the `Jim's Forever AddOns` overview page do it for all of these AddOns at once, also for the two whose pages have no such buttons. An export holds settings only, no positions and no saved data
 - **`/jfa`** lists the loaded Jim's Forever AddOns with their versions (handy for a bug report), `/jfa help` shows the commands
 
 ### ForeverTweaks
