@@ -15,7 +15,8 @@ local _, FM = ...
 --     AUCTION_HOUSE_PURCHASE_COMPLETED for that auction. After an error, or 10 s without an answer, the listing is looked up
 --     again by itself (LookAgain, FRV-1034) and Buy comes on once a list newer than the click, or your gold, told what
 --     happened: still listed, the same auction can be bought; one the server did not find twice is not offered again. A
---     click the AH never got leaves Buy on
+--     click the AH never got leaves Buy on. The same while a purchase of another variant of the item, from here or from the
+--     Buying tab, has no clear answer: that variant is asked for first, since only its own answer tells, then the row's
 --   * The game blocking PlaceBid (ADDON_ACTION_BLOCKED naming ForeverMarket) turns Buy off until /reload and offers the
 --     item on the Buying tab (its Selection list, FM.BuyShowSelection, FRV-503; with that tab hidden in the AH's own search,
 --     FRV-738), as a listing that cannot be told apart does
@@ -37,7 +38,8 @@ local ORANGE = "|cFFFF9933"
 local GREEN = "|cFF33FF66"
 local LOOK_AGAIN = 10 -- seconds between two lookups while it is not clear what the last click did
 
--- The window's state: the row, what it shows (state), the auction found, the search waiting for its answer
+-- The window's state: the row, what it shows (state), the auction found, the search waiting for its answer (asked: the
+-- variant it asks for)
 local B = { token = 0 }
 local window
 
@@ -116,7 +118,7 @@ local function Render()
         line1, line2 = FoundLines()
     elseif B.state == "searching" then
         -- (what the request waits for: a deep scan, the sniper's turn, the item's data, ...)
-        line1, line2 = STATE_TEXT.searching, HINT .. (FM.SearchRequestText(B.row.key, "upgrade", B.row.bonus) or "") .. "|r"
+        line1, line2 = STATE_TEXT.searching, HINT .. (FM.SearchRequestText(B.row.key, "upgrade", B.asked) or "") .. "|r"
     else
         -- the two that send you to the Buy tab have a text for that tab hidden (FRV-738)
         line1 = not FM.BuyTabOn() and STATE_TEXT[tostring(B.state) .. "NoBuy"] or STATE_TEXT[B.state] or ""
@@ -134,6 +136,26 @@ end
 local function SetState(state)
     B.state = state
     Render()
+end
+
+local Search
+
+-- The row is looked up again in so many seconds, unless the window is closed or on another row by then: until it is clear
+-- what the last click did
+local function LookAgain(token, wait)
+    C_Timer.After(wait, function()
+        if B.token ~= token or B.state ~= "unsure" or B.search or not (window:IsShown() and FM.ahOpen) then return end
+        if InCombat() then return LookAgain(token, 2) end
+        Search(B.row)
+    end)
+end
+
+-- While a purchase of the item has no clear answer: the window says so and looks it up from the moment a list can tell
+local function Unsure()
+    local undecided = FM.PurchaseUndecided(B.row.key)
+    if not undecided then return end
+    SetState("unsure")
+    LookAgain(B.token, math.max(0, undecided.at - GetTime()))
 end
 
 ---------------------------------------------------------------- the window
@@ -240,13 +262,14 @@ local function Build()
         B.search = nil
         FM.SearchRequestDrop("upgrade")
     end)
-    -- what the lookup waits for, as long as it waits
+    -- what the lookup waits for, as long as it waits; a purchase of another listing of the item ended without a clear answer
     local elapsed = 0
     f:SetScript("OnUpdate", function(_, dt)
         elapsed = elapsed + dt
         if elapsed < 0.5 then return end
         elapsed = 0
         if B.state == "searching" then Render() end
+        if B.state == "found" then Unsure() end
     end)
     f:Hide()
     if FM.LayerRegister then FM.LayerRegister(f, "market", false, Place) end
@@ -275,29 +298,18 @@ local function Cheapest(live, row)
     return nil, unsure
 end
 
-local Search
-
--- The row is looked up again in so many seconds, unless the window is closed or on another row by then: until it is clear
--- what the last click did
-local function LookAgain(token, wait)
-    C_Timer.After(wait, function()
-        if B.token ~= token or B.state ~= "unsure" or B.search or not (window:IsShown() and FM.ahOpen) then return end
-        if InCombat() then return LookAgain(token, 2) end
-        Search(B.row)
-    end)
-end
-
 -- The lookup's request ended (scan/SearchQueue.lua): the listing found, else it is gone (or, when it cannot be told apart
 -- from the item's other variants, the plain search is offered and the row stays as it is)
 function FM.UpgradeCheckEnded(key, bonus)
     local at, row = B.search, B.row
-    if not at or row.key ~= key or (row.bonus or "") ~= (bonus or "") then return end
+    if not at or row.key ~= key or (B.asked or "") ~= (bonus or "") then return end
     local ended = FM.SearchRequestEnded(key, "upgrade", bonus)
     if not ended then return end
     B.search = nil
-    if FM.PurchaseUndecided(key) then -- (no answer, or one to a search older than the click)
+    local undecided = FM.PurchaseUndecided(key) -- (no answer, or one to a search older than the click)
+    if undecided or (bonus or "") ~= (row.bonus or "") then -- (or it told of another variant: now the row's own)
         SetState("unsure")
-        return LookAgain(B.token, LOOK_AGAIN)
+        return LookAgain(B.token, undecided and LOOK_AGAIN or 0)
     end
     local live, t = FM.LiveAnswer(key, bonus, at, true)
     -- only the first part of a longer answer that does not list the variant: it may be further on (FRV-777, Cheapest)
@@ -314,10 +326,13 @@ function FM.UpgradeCheckEnded(key, bonus)
     if FM.RefreshTable then FM.RefreshTable() end -- the row turns grey
 end
 
+-- The row is looked up; the variant of a purchase without a clear answer goes before it (none known: the whole item)
 Search = function(row)
+    local undecided = FM.PurchaseUndecided(row.key)
     local bonus = row.bonus ~= "" and row.bonus or nil
+    if undecided then bonus = undecided.bonus end
     local kind, told = FM.SearchKind(row.key, nil, bonus ~= nil)
-    B.search = FM.Now()
+    B.search, B.asked = FM.Now(), bonus
     B.state = "searching"
     if not FM.SearchRequest(row.key, kind, "upgrade", true, told, true, bonus) then
         B.search = nil
@@ -372,8 +387,7 @@ local function OnPurchase(p)
         else
             SetState(not p.result and "buying" or RESULT_STATE[p.result] or "failed")
         end
-        local m = FM.PurchaseUndecided(p.key)
-        if m and B.state == "unsure" then LookAgain(B.token, m.at > GetTime() and m.at - GetTime() or 0) end
+        if B.state == "unsure" then Unsure() end
     end
     if p.result == "bought" and FM.RefreshTable then FM.RefreshTable() end -- the row turns grey
 end

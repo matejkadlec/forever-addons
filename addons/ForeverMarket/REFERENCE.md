@@ -5091,7 +5091,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   | An auction without a buyout (`bid`) | "LMB: bid on this auction (it has no buyout)" and the other three | The same; its bid box shows beside Buy while it is the only one selected, and Buy is off for it |
   | A live price of a stackable item (`level`) | "LMB: buy down to this price" | Units = all of others down to it, at most the row's Need (Shift held: all), Up to = this price. A right-click on a green one, also with Shift: Units and Up to down to the price above it. Neither while a purchase is on its way |
   | Yours (`own`) | "Your own auction." | - |
-  | One whose purchase has no clear answer yet, dim (`unsure`, 1.226.15, FRV-1034): "no answer", "not found" or "refused" | What the AH said to your click, and that a new list tells | - (Buy is off meanwhile) |
+  | One whose purchase has no clear answer yet, dim (`unsure`, 1.226.16, FRV-1034): "no answer", "not found" or "refused" | What the AH said to your click, and that a new list tells | - (Buy is off meanwhile) |
   | One you clicked without buying it, still listed (`buy` or `bid`): "failed" | "Your last click did not buy it, and the AH still lists it." | As any other |
   | A snapshot's price, dim (`old`) | "A snapshot's price. Refresh checks it live." | - |
 
@@ -5121,7 +5121,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   never after a purchase or with another search's answer, where a dearer listing needs one of those, a click on its line
   or a typed price; empty: any price), **Total** (what the units cost from the cheapest listings of
   others up to Up to and your gold, with the average each, `FM.BuyTake`) and **Buy** (next point; "Open in the AH" until
-  1.180). The line under them says what the last purchase did (until the next click, since 1.226.15), what the next click buys or why Buy is off (its price is being checked, combat, another purchase on its way, nothing at or under Up to, not enough gold);
+  1.180). The line under them says what the last purchase did (until the next click, since 1.226.16), what the next click buys or why Buy is off (its price is being checked, combat, another purchase on its way, nothing at or under Up to, not enough gold);
   "Only 12 at or under Up to" when the listings run out ("12 at or under Up to in the part the AH sent" while a first batch
   does not reach above Up to: more may be listed, FRV-899).
   You can type into every box of Buying and Selling while the game's stack split window is open (Shift+click on a stack in
@@ -5142,7 +5142,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     Up to, or those you selected in the listings panel, cheapest first (Selecting, above). After the answer the next one is
     chosen, until Need is 0 or nothing is left under Up to, with a selection until all of it is bought. An auction without a buyout is never bought
     (Bidding, below): with only such selected Buy is off and buys no other one instead
-  * **No clear answer** (1.226.15, FRV-1034; until 1.226.11 such an auction stayed greyed as "gone" until `/reload`, also
+  * **No clear answer** (1.226.16, FRV-1034; until 1.226.11 such an auction stayed greyed as "gone" until `/reload`, also
     while every later search listed it). No answer in 10 s is not "gone", and the AH's errors name no auction ("Item not
     found" may answer something else you did). So the auction is undecided (`FM.PurchaseUndecided`): its line is dim, and
     **nothing else of the item is bought**, here or in the Upgrades buy window, or a Need of 1 could buy two. The item is
@@ -5162,7 +5162,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
       commodities, FRV-610). It counts in no price, Buy goes on to the next one, and a click on its line tries it again
     * The mark "failed" ends with the visit, and with a list without the auction: the bar then says "it is not listed any
       more", and Buy takes no click for half a second
-  * **The AH never got the click** (1.226.15, FRV-1034): the client drops the call ("The AH dropped it, click again.") or
+  * **The AH never got the click** (1.226.16, FRV-1034): the client drops the call ("The AH dropped it, click again.") or
     takes it and does nothing, which shows in the same frame ("The AH did not take the click: click again."). Buy is on
     again at once for the same auction, without a mark
   * **Afterwards** the list stays: Need, Cheapest and Listed follow at once (`FM.PurchaseView` takes what you bought off
@@ -5931,8 +5931,9 @@ auction of the row's suffix with a buyout that is not yours:
 * **Buy** buys that one auction with its buyout, on your click only (`C_AuctionHouse.PlaceBid`), one click one auction;
   it stays off until the Auction House answers ("Bought. It arrives by mail.", the row turns grey). Since 1.181 (FRV-496)
   the purchase itself is the Buy tab's (`FM.PurchaseAuction`, `trade/Purchase.lua`) with its rules for a click without a clear
-  answer (1.226.15, FRV-1034): the window looks the listing up again by itself, says what happened, and Buy is on again for
-  the same listing while it is still listed, else for the next one; after a click the AH never got, at once
+  answer (1.226.16, FRV-1034): the window looks the listing up again by itself, says what happened, and Buy is on again for
+  the same listing while it is still listed, else for the next one; after a click the AH never got, at once. It waits the
+  same way while such a click was on another "of the ..." variant of the item, and asks for that variant first
 * If the game does not let the AddOn buy, Buy stays off until `/reload` and a "Show on Buying tab" button shows the item
   there, whose button opens it at the Auction House. Cancel, Esc and closing the AH close the window
 * The purchase needs no log of its own: the "Auction won" mail books it like any won auction, and equipping it marks it
@@ -7830,7 +7831,7 @@ Picks skip).
   `Enum.AuctionHouseError` of a refusal), a bid (1.194, FRV-735)
   `t,b,key,auctionID,bid,lowestBid,buyout,result,error,ms` (`buyout` empty without one, `placed` = taken), the results as `trade/Purchase.lua` lists them (`bought`, `dearer`, `gone`, ...), and
   the item's next search answer after an auction's purchase ended `t,l,key,auctionID:buyout:auctions/...` (the 12 cheapest of
-  others: whether a refused auction stays listed, and which ID the rest of a row gets). Since 1.226.15 (FRV-1034) an auction
+  others: whether a refused auction stays listed, and which ID the rest of a row gets). Since 1.226.16 (FRV-1034) an auction
   or bid that ended `gone`, `refused` or `noanswer` gets a second line once it is decided: `bought`, `placed`, `again` (still
   listed) or `lost` (not listed any more), its `ms` from the click until then; `dropped` and `nottaken` are clicks the AH never got
 * `searchLog` (1.182.2, FRV-726, optional, per realm and faction; `scan/SearchQueue.lua`): the last 100 searches the Buy

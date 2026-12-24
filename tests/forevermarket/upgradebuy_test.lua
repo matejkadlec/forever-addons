@@ -56,6 +56,7 @@ local function Load()
     local ah = { sent = {}, results = {}, bids = {} }
     -- the search queue (scan/SearchQueue.lua); what its answer leaves for FM.LiveAnswer (core/Store.lua): Answer below
     FM.live, FM.livePartial, FM.liveVariant = {}, {}, {}
+    FM.ListingBonus = function(e) return e.bonus end -- (scan/Search.lua)
     FM.SearchKind = function() return "i", true end
     FM.SearchRequest = function(key, kind, who, asked, told, anew, bonus)
         ah.sent[#ah.sent + 1] = { key = key, kind = kind, who = who, asked = asked, told = told, anew = anew, bonus = bonus }
@@ -90,12 +91,13 @@ local function Plain(text)
     return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
 
--- The request ends: how (nil: "answered"), its listings ah.results, part: the cheapest ones of a longer answer
-local function Answer(FM, env, ah, how, part)
+-- The request ends: how (nil: "answered"), its listings ah.results, part: the cheapest ones of a longer answer; variant: it
+-- told of the variant asked for alone, the other rows are from before
+local function Answer(FM, env, ah, how, part, variant)
     local last = ah.sent[#ah.sent]
     ah.waits, ah.ended = nil, { how = how or "answered", t = env.clock }
     if how ~= "silent" and how ~= "refused" then
-        local entry = { t = env.clock, list = ah.results, partial = part, bonus = {} }
+        local entry = { t = env.clock, kind = "i", list = ah.results, partial = part, bonus = {} }
         for _, e in ipairs(ah.results) do
             if e.bonus then
                 entry.bonus[e.bonus] = entry.bonus[e.bonus] or {}
@@ -104,7 +106,9 @@ local function Answer(FM, env, ah, how, part)
         end
         FM.live[last.key], FM.livePartial[last.key] = not part and entry or nil, part and entry or nil
     end
-    if FM.live[last.key] or FM.livePartial[last.key] then FM.PurchaseSearched(last.key, nil, last.at) end -- (as ui/Buy.lua does)
+    if how ~= "silent" and how ~= "refused" then
+        FM.PurchaseSearched(last.key, variant and last.bonus or nil, last.at) -- (as ui/Buy.lua does)
+    end
     FM.UpgradeCheckEnded(last.key, last.bonus)
 end
 
@@ -308,6 +312,62 @@ H.test("upgrade buy: an error or no answer looks the row up again by itself; wha
     H.same({ FM.UpgradeBuyState().state, FM.UpgradeGone(row), ah.waits }, { "bought", true, nil }, "its late answer: bought, the lookup dropped")
     Answer(FM, env, ah)
     H.eq(FM.UpgradeBuyState().state, "bought", "the lookup that was on its way changes nothing")
+end)
+
+H.test("upgrade buy: an unclear click on another variant of the item: that variant is asked for first, then the row's (FRV-1034)", function()
+    local POWER, OTHER = "12733", "12724"
+    for _, case in ipairs({ "opened after it", "open meanwhile", "from the Buying tab" }) do
+        local FM, env, ah = Load()
+        local row, other = Row(FM), Row(FM)
+        other.id, other.bonus, other.name = "7542:" .. OTHER, OTHER, "Champion's Greaves of the Bear"
+        local function Pass(seconds)
+            for _ = 1, seconds * 10 do
+                env.clock = env.clock + 0.1
+                env.Run()
+                local window = env.ForeverMarketUpgradeBuy
+                if window and window:IsShown() then window.scripts.OnUpdate(window, 0.1) end
+            end
+        end
+        local function Asked() return ah.sent[#ah.sent].bonus end
+        ah.results = { Auction(3, POWER, 8800), Auction(6, OTHER, 8900) }
+        if case == "from the Buying tab" then
+            FM.PurchaseAuction({ key = "7542", auctionID = 3, buyout = 8800, listed = 1, variant = POWER, owner = "buy", on = function() end })
+        else
+            FM.UpgradeBuyOpen(row)
+            Answer(FM, env, ah, nil, nil, true)
+            FM.UpgradeBuyClick()
+        end
+        if case ~= "opened after it" then
+            FM.UpgradeBuyOpen(other)
+            Answer(FM, env, ah, nil, nil, true)
+            H.same({ FM.UpgradeBuyState().state, FM.UpgradeBuyState().buy }, { "found", false }, case .. ": another purchase is on its way")
+        end
+        env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 1)
+        if case == "opened after it" then
+            Pass(1)
+            FM.UpgradeBuyOpen(other)
+        else
+            Pass(0.6)
+            H.eq(FM.UpgradeBuyState().state, "unsure", case .. ": the window says why Buy is off")
+            Pass(1)
+        end
+        H.eq(Asked(), POWER, case .. ": the variant of the click goes first")
+        -- no answer to that: once more
+        Answer(FM, env, ah, "silent")
+        H.eq(FM.UpgradeBuyState().state, "unsure", case .. ": still not clear")
+        local sent = #ah.sent
+        Pass(10.2)
+        H.same({ #ah.sent, Asked() }, { sent + 1, POWER }, case .. ": asked again")
+        Answer(FM, env, ah, nil, nil, true)
+        H.eq(FM.PurchaseUndecided("7542"), nil, case .. ": its own answer tells")
+        Pass(0.1)
+        H.same({ #ah.sent, Asked(), FM.UpgradeBuyState().buy }, { sent + 2, OTHER, false }, case .. ": then the row's own listing")
+        Answer(FM, env, ah, nil, nil, true)
+        local state = FM.UpgradeBuyState()
+        H.same({ state.state, state.buy, state.found.auctionID }, { "found", true, 6 }, case .. ": Buy is on")
+        FM.UpgradeBuyClick()
+        H.same(ah.bids[#ah.bids], { 6, 8900 }, case .. ": the row's own variant is bought")
+    end
 end)
 
 H.test("upgrade buy: a click the client dropped or did not take: Buy is on again at once, the window says so (FRV-1034)", function()
