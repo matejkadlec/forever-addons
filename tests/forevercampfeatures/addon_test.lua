@@ -224,6 +224,13 @@ local function Load(options)
             end
         }
         seen.Drop = Forget
+        -- the titles of the waypoints TomTom holds now, A-Z
+        seen.Held = function()
+            local titles = {}
+            for _, waypoint in pairs(held) do titles[#titles + 1] = waypoint.title end
+            table.sort(titles)
+            return titles
+        end
     end
     env.FireEvent("ADDON_LOADED", "ForeverCampFeatures")
     env.FireEvent("PLAYER_LOGIN")
@@ -2221,6 +2228,112 @@ H.test("off: no checks, no alerts, the channel is left; on brings them back", fu
     H.eq(env.tick ~= nil, true, "checks again")
     H.eq(env.channel, 5, "channel joined again")
     H.eq(#seen.sounds, 0, "no alert while off")
+end)
+
+-- The title on TomTom's arrow as the AddOn set it last
+local function ArrowTitle(seen)
+    return seen.arrow[#seen.arrow] and seen.arrow[#seen.arrow].title
+end
+
+H.test("off: /fcf off takes the AddOn's waypoints away, never your own; on brings back those of what still stands (FRV-1012)", function()
+    local _, env, seen = Load()
+    env.TomTom:AddWaypoint(IRONFORGE, 0.1, 0.1, { title = "My own" })
+    Report(env, "ironoven", 600, 600)
+    Report(env, "tanningrack", 800)
+    Report(env, "loom", 200)
+    env.tick()
+    H.same(seen.Held(), { "Iron Oven", "Loom", "My own", "Tanning Rack" }, "three finds and your own")
+    -- you remove the loom's waypoint yourself: it does not come back
+    for _, waypoint in ipairs(seen.waypoints) do
+        if waypoint.title == "Loom" then seen.Drop(waypoint) end
+    end
+    env.SlashCmdList.FCF("off")
+    H.same(seen.Held(), { "My own" }, "off: only your own is left")
+    env.SlashCmdList.FCF("on")
+    H.same(seen.Held(), { "Iron Oven", "My own", "Tanning Rack" }, "on: the finds have theirs again")
+    local count = #seen.arrow
+    env.tick()
+    H.eq(#seen.arrow, count + 1, "the arrow is set again")
+    H.eq(ArrowTitle(seen), "Iron Oven", "on the highest priority")
+    H.eq(#seen.sounds, 1, "without an alert")
+    -- off for 6 minutes: the oven's 15 minutes are over, the rack still stands
+    env.SlashCmdList.FCF("off")
+    env.clock = env.clock + 360
+    env.SlashCmdList.FCF("on")
+    env.tick()
+    H.same(seen.Held(), { "My own", "Tanning Rack" }, "the expired one stays gone")
+    H.eq(ArrowTitle(seen), "Tanning Rack", "the arrow on what is left")
+end)
+
+H.test("off: a find you had been to does not take the arrow after off and on (FRV-1012)", function()
+    local _, env, seen = Load()
+    Report(env, "loom", 390)
+    Report(env, "tanningrack", 800)
+    env.tick()
+    H.eq(ArrowTitle(seen), "Tanning Rack", "the loom is where you stand")
+    env.px = 0.6
+    env.SlashCmdList.FCF("off")
+    env.SlashCmdList.FCF("on")
+    env.tick()
+    H.same(seen.Held(), { "Loom", "Tanning Rack" }, "both are back")
+    H.eq(ArrowTitle(seen), "Tanning Rack", "the loom stays reached")
+end)
+
+H.test("settings: what you switch off loses its waypoint and the arrow moves on; switched on it comes back (FRV-1012)", function()
+    local ns, env, seen = Load()
+    Report(env, "ironoven", 600)
+    Report(env, "tanningrack", 800)
+    env.tick()
+    H.eq(ArrowTitle(seen), "Iron Oven", "the higher priority")
+    ns.SetObjectEnabled("ironoven", false)
+    H.same(seen.Held(), { "Tanning Rack" }, "one feature off")
+    env.tick()
+    H.eq(ArrowTitle(seen), "Tanning Rack", "the arrow moved to the next find")
+    ns.SetObjectEnabled("ironoven", true)
+    H.same(seen.Held(), { "Iron Oven", "Tanning Rack" }, "on again")
+    env.tick()
+    H.eq(ArrowTitle(seen), "Iron Oven", "the arrow by the same rule")
+    ns.ToggleProfession("COOKING")
+    H.same(seen.Held(), { "Tanning Rack" }, "its profession off")
+    ns.ToggleProfession("COOKING")
+    H.eq(#seen.Held(), 2, "its profession on")
+    ns.SetAllObjects(false)
+    H.same(seen.Held(), {}, "all off")
+    ns.SetAllObjects(true)
+    H.eq(#seen.Held(), 2, "all on")
+    -- the campfire you see yourself stays when the others' finds are hidden
+    Later(env)
+    env.cursor = { type = 4, lines = { { leftText = "Basic Campfire" } } }
+    env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+    H.eq(#seen.Held(), 3, "a campfire you hover")
+    ns.SetOption("showShared", false)
+    H.same(seen.Held(), { "Basic Campfire (seen from here)" }, "others' finds hidden: your own find keeps its waypoint")
+    -- while the AddOn is off nothing comes back, Defaults switches everything on
+    env.SlashCmdList.FCF("off")
+    ns.SetOption("showShared", true)
+    H.same(seen.Held(), {}, "nothing while off")
+    ns.ResetToDefaults()
+    H.eq(#seen.Held(), 3, "Defaults brings them back")
+    -- with the waypoint option off none is set
+    env.SlashCmdList.FCF("off")
+    ns.SetOption("waypoint", false)
+    env.SlashCmdList.FCF("on")
+    H.same(seen.Held(), {}, "the waypoint option is off")
+end)
+
+H.test("off: a waypoint of your own object does not come back with its option off meanwhile (FRV-1012)", function()
+    local ns, env, seen = Load()
+    ns.SetOption("alertOwn", true)
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", IRON_OVEN_PLACE)
+    OvenInRange(env, true)
+    env.tick()
+    H.same(seen.Held(), { "Iron Oven" }, "your oven alerted")
+    OvenInRange(env, false)
+    env.SlashCmdList.FCF("off")
+    ns.SetOption("alertOwn", false)
+    env.SlashCmdList.FCF("on")
+    env.tick()
+    H.same(seen.Held(), {}, "it stays quiet now")
 end)
 
 H.test("slash commands: the list, help, debug, test and errors", function()

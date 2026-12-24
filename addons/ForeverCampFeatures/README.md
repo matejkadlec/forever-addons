@@ -28,6 +28,7 @@ For an object in your current zone:
 - A sound, Raid Warning unless you pick another one of the game's sounds in the settings
 - With TomTom: a waypoint on it, with its pins on the minimap and the world map. Without TomTom: the coordinates in the chat. An object found by hovering gets its waypoint where you stood: the game only tells the AddOn that much. TomTom removes a waypoint by itself when you arrive at it (its "Clear waypoint distance"), and drops these waypoints at a `/reload`: the AddOn then sets them again for the objects it still knows, without an alert and without moving the arrow
 - The same object alerts once for as long as it is known, also when you leave its zone and come back or see it from both sides of a zone's border or a city's gate ("Alert me only once per feature", on by default). It alerts again when it moved. With the option off it also alerts again every time you come back to its zone. A `/reload` keeps what has alerted, unless you check "Reset on reload". An object that expired is dropped and its waypoint removed
+- What you switch off loses its waypoints at once: all of them with `/fcf off`, those of a feature you switch off, those of other players' finds with "Show camp features others found" off. The arrow moves to the next find, and waypoints you set yourself are never touched. Switched on again, the camp features that still stand get theirs back, except one that you or TomTom had removed
 
 A camp object you placed yourself causes no alert of any kind on the character that placed it; `/fcf` still lists it, and other players still hear of it while sharing is on. With "Alert for camp features I place" on, it alerts like any other object as soon as it is found in range or by hovering.
 
@@ -63,7 +64,7 @@ The channel is a temporary one: the game leaves it when you log out, so disablin
 | Command | What it does |
 | --- | --- |
 | `/fcf` (or `/campfeatures`) | Lists the known camp objects of your zone with their coordinates, distance and age |
-| `/fcf on`, `/fcf off` | Enables or disables the AddOn without a reload |
+| `/fcf on`, `/fcf off` | Enables or disables the AddOn without a reload; off also removes its TomTom waypoints, on brings back those of the camp features that still stand |
 | `/fcf test` | Shows a test alert |
 | `/fcf options` | Opens the settings |
 | `/fcf debug` | Prints what each way of finding objects sees right now, and what TomTom did with the last waypoint (for bug reports) |
