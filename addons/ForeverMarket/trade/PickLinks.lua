@@ -261,9 +261,8 @@ function FM.PickLinks(picks, noStock, allStock)
         end
     end
     -- The units of an item in your bags, bank and mail that no pick has a claim on and no link gives away (nil: not known now;
-    -- below 0: so many that picks have a claim on are not there). but: a pick whose claim does not count; the second return:
-    -- by how much what it has of its own changed since a time (from; links.Claim)
-    function links.Free(key) return HoldsForSure(key, me, allStock), 0 end
+    -- below 0: so many that picks have a claim on are not there). but: with so many of those a pick has a claim on
+    function links.Free(key) return HoldsForSure(key, me, allStock) end
     if not first then return links end
     local crafted = CraftedItems(first, me)
     -- the items some pick of yours set aside on your other characters: their units count there too
@@ -577,24 +576,6 @@ function FM.PickLinks(picks, noStock, allStock)
         end
         return stock, all, math_min(all, math_floor(Used(used, key, all) + 0.001)),
             math_max(0, made - (remade[p] and remade[p][key] or 0)), others
-    end
-    -- The units of yours a pick's crafts left have a claim on of an item, and by how much what it has of its own changed since a
-    -- time: with those it crafted for itself and those bought for it, less those its crafts took
-    function links.Claim(p, key, from)
-        if (p.char or me) ~= me then return 0, 0 end
-        local _, all = Needs(p, key)
-        local mine = (Split(key, me))[p]
-        local claim, taken = Taken(p, key)
-        local now, before = Own(p, key, nil, mine) - (remade[p] and remade[p][key] or 0), {}
-        for _, b in ipairs(Batches(p)) do
-            if b.at < from then before[#before + 1] = b end
-        end
-        local since = now - math_min(now, Own(p, key, from, mine))
-            - math_floor(Used(Batches(p), key, all) + 0.001) + math_floor(Used(before, key, all) + 0.001)
-        for _, u in ipairs(taken) do
-            if u.at >= from then since = since + u.n end
-        end
-        return FM.PickDone(p) and 0 or claim, since
     end
     -- The picks that craft an item for themselves and are not done, the older plan first: { { p, need = the units of it they
     -- still craft, but for those of the batch at that time }, ... }
@@ -915,15 +896,13 @@ function FM.PickLinks(picks, noStock, allStock)
             end
         end
     end
-    function links.Free(key, but, from)
+    function links.Free(key, but)
         if not HoldsForSure(key, me) then return nil end
         local giver = givers[key]
         if giver and (giver.char or me) ~= me then giver = nil end
         local pool = There(Pool(key, giver, me), key, giver, me)
-        local claim, since = 0, 0
-        if but then claim, since = links.Claim(but, key, from) end
-        local free = pool.room - pool.gone + claim
-        return free - math_max(0, math_min(free, pool.missing)), since -- (its giver's units are there first)
+        local free = pool.room - pool.gone + (but or 0)
+        return free - math_max(0, math_min(free, pool.missing)) -- (its giver's units are there first)
     end
     -- a giver's units that are not free any more: a pick's plan counts them as your stock (one that buys nothing too), or a
     -- completed pick's crafts took them in place of those it was to craft itself or buy from a vendor. They are not listed

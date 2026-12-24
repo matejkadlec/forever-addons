@@ -1625,6 +1625,169 @@ H.test("links: a changed amount cures what is not there and no more, after craft
     H.eq(edits > 150, true, "enough of them: " .. edits)
 end)
 
+-- What an amount set of a pick makes of it: { its units of yours, its Invest, units of the others missing }
+local function SetTo(w, key, n, item)
+    H.eq((w.FM.SetPickAmount(key, n)), true, n .. " of " .. key)
+    w.env.FlushTimers()
+    local p, gone = w.Pick(key), 0
+    for _, q in ipairs(w.FM.trade.picks) do gone = gone + w.FM.LostUnits(q, item) end
+    return { (w.FM.PickNeeds(p, item)), p.invest, gone }
+end
+
+H.test("links: a changed amount keeps the units you crafted that the plan gave the pick while it was frozen (FRV-1033, review round 4 of PR 401)", function()
+    -- 17 units crafted for 2 frozen hides that take 10; unfrozen, 4 hides take 20: the 17 and 3 to buy
+    local w = FiveEach(0, { { HIDE, 2 } }, { HIDE })
+    local FM, env = w.FM, w.env
+    local function Tick(secs) env.FlushTimers() env.clock = env.clock + (secs or 60) end
+    FM.FreezePick(HIDE)
+    Tick()
+    w.Craft(MAT, 17)
+    Tick(600)
+    w.Plan()
+    Tick()
+    FM.UnfreezePick(HIDE)
+    Tick()
+    H.same(SetTo(w, HIDE, 4, MAT), { 17, 3 * PRICE[MAT], 0 }, "4 hides")
+end)
+
+H.test("links: a changed amount uses what you crafted since the plan beyond what a frozen pick needs (FRV-1033)", function()
+    -- the plan gave the frozen hides the 17 crafted before it (they take 15); 10 crafted since: 12 for 3 leggings that take 15
+    local w = FiveEach(0, { { HIDE, 3 }, { LEGS, 2 } }, { HIDE, LEGS })
+    local FM, env = w.FM, w.env
+    local function Tick(secs) env.FlushTimers() env.clock = env.clock + (secs or 60) end
+    FM.FreezePick(HIDE)
+    Tick()
+    w.Craft(MAT, 17)
+    Tick(600)
+    w.Plan()
+    Tick()
+    w.Craft(MAT, 10)
+    Tick()
+    H.same(SetTo(w, LEGS, 3, MAT), { 12, 3 * PRICE[MAT], 0 }, "3 leggings")
+    H.eq(w.Left(HIDE, MAT), 0, "the hides have theirs")
+end)
+
+H.test("links: a changed amount of a pick with a new target since the plan counts what its crafts used and what was bought (FRV-1033)", function()
+    -- 12 there for 2 frozen hides, then 3 of them: the first takes 5, 3 are bought. Unfrozen, 5 hides take 25: the 12 and 13 to buy, of
+    -- which 3 are bought
+    local w = FiveEach(12, { { HIDE, 2 } }, { HIDE })
+    local FM, env = w.FM, w.env
+    local function Tick() env.FlushTimers() env.clock = env.clock + 60 end
+    FM.FreezePick(HIDE)
+    Tick()
+    H.eq((FM.SetFrozenAmount(HIDE, 3)), true, "3 of it")
+    Tick()
+    w.Craft(HIDE, 1)
+    Tick()
+    w.Buy(MAT, 3)
+    Tick()
+    FM.UnfreezePick(HIDE)
+    Tick()
+    H.same(SetTo(w, HIDE, 5, MAT), { 12, 13 * PRICE[MAT], 0 }, "5 hides")
+    H.eq(w.Left(HIDE, MAT), 10, "3 of the 13 are bought")
+end)
+
+H.test("links: a frozen pick's spare unit counts once beside a pick with a new target since the plan (FRV-1033, review round 4 of PR 401)", function()
+    -- 4 leggings and 6 hides are frozen; the leggings' spare unit is crafted, 5 are sold: 10 there, 4 of them the leggings'
+    local w = CuredLive(3, {}, { { LEGS, 1 }, { HIDE, 1 } })
+    w.Set(LEGS, 4)
+    w.Freeze(LEGS)
+    w.bags[CURED] = 13
+    w.NewPlan()
+    w.Set(HIDE, 5)
+    w.Freeze(HIDE)
+    H.eq((w.FM.SetFrozenAmount(HIDE, 6)), true, "6 hides")
+    w.env.FlushTimers()
+    w.env.clock = w.env.clock + 60
+    w.Cure()
+    w.Sell(5)
+    w.Freeze(HIDE, true)
+    w.Set(HIDE, 9)
+    local yours = w.Uses(HIDE)
+    H.same({ yours, w.Pick(HIDE).invest }, { 6, 2 * PRICE[SALT] }, "9 hides: 6 of yours, 2 crafts")
+    w.NewPlan()
+    H.eq((w.Uses(HIDE)), 6, "the next plan says the same")
+end)
+
+H.test("links: a changed amount counts no spare unit another character's crafts leave, with your own stock counted alone (FRV-1033, review round 4 of PR 401)", function()
+    -- Bankalt's one pair of leggings takes 1 of 2 cured; of your 4 the hides use 1, 3 are sold: 3 hides use 1 of yours and cure 2
+    local w = CuredLive(4, {}, { { LEGS, 1 }, { HIDE, 1 } })
+    local FM, craft = w.FM, w.rows.crafts[1].craft
+    craft.other, craft.char, craft.charName = true, "Bankalt", "Bankalt"
+    FM.OtherCharsStock = function() return {}, 0, 0 end
+    FM.GetSettings().tableChar = FM.CHAR_ALL
+    w.NewPlan()
+    w.Set(LEGS, 1)
+    w.Set(HIDE, 1)
+    H.same({ w.Pick(LEGS).char, w.Pick(LEGS).mats[CURED].craft, (w.Uses(HIDE)) }, { "Bankalt", 2, 1 }, "as planned")
+    w.Sell(3)
+    w.Set(HIDE, 3)
+    H.same({ w.Uses(HIDE) }, { 1, 2 }, "3 hides")
+end)
+
+H.test("links: a changed amount takes none of the units a Stock pick lists, some of yours sold since the plan (FRV-1033)", function()
+    -- 28 there: 11 for the leggings, 11 the Stock pick lists, 6 for 2 hides. 3 are sold, 10 leggings fewer: 25 there, 1 and 11 not for the
+    -- hides, so 14 of them (42 units) use 13 and cure the rest
+    local w = CuredLive(28, {}, { { LEGS, 1 }, { HIDE, 3 } })
+    local FM = w.FM
+    w.rows.crafts[3] = { key = CURED, craft = { makes = 2, prof = "lw", recipe = "Cured", profName = "Leatherworking", skillNow = 150 }, learned = true,
+        sell = PRICE[CURED], usual = PRICE[CURED], cost = 5000, profit = PRICE[CURED] * 0.95 - 5000, qty = 50, own = 0, sold12 = 43 / 2,
+        parts = { { key = SALT, n = 0.5, unit = PRICE[SALT], src = "ah" } } }
+    w.NewPlan()
+    local stock = w.Pick(CURED)
+    H.same({ stock.kind, stock.held, (w.Uses(LEGS)), (w.Uses(HIDE)) }, { "stock", 11, 11, 6 }, "the plan")
+    w.Set(HIDE, 10)
+    w.Sell(3)
+    w.Set(LEGS, 1)
+    w.Set(HIDE, 14)
+    H.same({ w.Uses(HIDE) }, { 13, 30 }, "14 hides")
+end)
+
+H.test("links: a changed amount buys what the next plan buys, whatever you crafted, bought, used and sold since (random sessions)", function()
+    local edits, wrong = 0, {}
+    for seed = 1, 120 do
+        math.randomseed(seed) for _ = 1, 5 do math.random() end
+        local R = math.random
+        local w = FiveEach(R(0, 30), { { HIDE, R(2, 6) }, { LEGS, R(2, 6) } }, { HIDE, LEGS })
+        local FM, env = w.FM, w.env
+        local function Tick(secs) env.FlushTimers() env.clock = env.clock + (secs or 60) end
+        -- what both picks still buy of it
+        local function Buys() return (w.Left(HIDE, MAT) or 0) + (w.Left(LEGS, MAT) or 0) end
+        local function Events()
+            for _ = 1, R(1, 3) do
+                local what, key = R(1, 5), R(1, 2) == 1 and HIDE or LEGS
+                local p = w.Pick(key)
+                if what <= 2 then w.Craft(MAT, R(1, 12))
+                elseif what == 3 and Buys() > 0 then w.Buy(MAT, R(1, Buys()))
+                elseif what == 4 and w.bags[MAT] >= 5 and not FM.PickDone(p) and FM.PickProgress(p) < p.made - 1 then w.Craft(key, 1)
+                elseif what == 5 then w.bags[MAT] = math.max(0, w.bags[MAT] - R(1, 5)) end
+                Tick()
+            end
+        end
+        FM.FreezePick(HIDE)
+        Tick()
+        Events()
+        Tick(600)
+        w.Plan()
+        Tick()
+        Events()
+        if R(1, 2) == 1 then FM.SetFrozenAmount(HIDE, R(3, 8)) Tick() Events() end
+        local key = R(1, 2) == 1 and HIDE or LEGS
+        if key == HIDE then FM.UnfreezePick(HIDE) Tick() end
+        if FM.SetPickAmount(key, R(4, 12)) then
+            Tick()
+            edits = edits + 1
+            local now = Buys()
+            Tick(600)
+            w.Plan()
+            Tick()
+            if w.Pick(HIDE) and w.Pick(LEGS) and now ~= Buys() then wrong[#wrong + 1] = string.format("seed %d: %d, %d after", seed, now, Buys()) end
+        end
+    end
+    H.eq(table.concat(wrong, ", "), "", "what does not hold")
+    H.eq(edits > 80, true, "enough of them: " .. edits)
+end)
+
 -- (freezing one from out of scope: what it needs is its own once the frozen pick that had it is unfrozen)
 H.test("links: a frozen pick from out of scope keeps the units another frozen one had when that one is unfrozen (FRV-1028)", function()
     local w = Cured(3, {}, { { LEGS, 3 }, { HIDE, 3 } })
