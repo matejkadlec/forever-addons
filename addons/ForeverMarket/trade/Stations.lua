@@ -229,8 +229,8 @@ local function ShownPicks()
 end
 
 -- Whether a pick gets a station (s) by itself: it buys one or crafts one. Not one whose own is used up, that has none to
--- be had, that uses another pick's, or that needs none now (a Stock pick only lists what you hold). One frozen before
--- 1.203 has no stations: the names its plan bought or crafted
+-- be had, that uses another pick's, or that needs none now (a Stock pick only lists what you hold) or no more (FRV-1003).
+-- One frozen before 1.203 has no stations: the names its plan bought or crafted
 local function Gets(of, s)
     if type(of.stations) ~= "table" then
         for _, list in ipairs({ of.toolsToBuy or EMPTY, of.stationsMade or EMPTY }) do
@@ -240,6 +240,7 @@ local function Gets(of, s)
     end
     for _, o in ipairs(of.stations) do
         if o.key == s.key then
+            if not Needed(of, o) then return false end
             if o.how == "buy" then return Bought(of, o.key) <= 0 or (FM.SnipeInFlight and FM.SnipeInFlight(o.key) or 0) > 0 end
             return o.how == "craft" or o.how == "blueprint" or o.how == "make"
         end
@@ -303,10 +304,14 @@ function FM.StationSnipedText(paused)
 end
 
 -- The tools a pick gets that a later pick of the plan can use, of the names in tools (its took.tools): without a station
--- it has not, as nobody gets one (none, short), another pick gets it (ride, left), or its own is used up (gone)
+-- it has not, as nobody gets one (none, short), another pick gets it (ride, left), its own is used up (gone), or it needs
+-- none any more and never got one (FRV-1003)
 function FM.PickBrings(pick, tools)
     local how, out = {}, {}
-    for _, s in ipairs(type(pick.stations) == "table" and pick.stations or EMPTY) do how[s.name] = Now(pick, s) end
+    for _, s in ipairs(type(pick.stations) == "table" and pick.stations or EMPTY) do
+        local now = Now(pick, s)
+        how[s.name] = (now == "held" or now == "placed" or now == "bought" or now == "gone" or Needed(pick, s)) and now or "none"
+    end
     local known = not FM.StockKnown or FM.StockKnown() -- (bags that read empty after a login are no station gone)
     for _, name in ipairs(type(tools) == "table" and tools or EMPTY) do
         local h = how[name]

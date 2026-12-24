@@ -6540,7 +6540,16 @@ function FM.FrozenNeeds(list)
         local function Held(key, still, coming, others, own)
             return math_max(0, math_min(own, still, still - coming + others) - Gone(key))
         end
-        local need = (tonumber(p.invest) or 0) - FM.StationsPaid(p, boughtTo) -- (its station: bought or there, FRV-740)
+        -- the crafting it still needs at a camp station (FRV-1004); a material: what it still crafts of it for itself. Marks
+        -- the stations it needs no more, whose price is off its need below
+        p.campSecs = FM.CampLeft(p, share, function(key, planned)
+            local own, craft
+            if made > 0 and links.Uses then own = links.Uses(p, key, boughtTo) end
+            if own then _, craft = Uses(key, 0) end
+            return craft or share * planned
+        end, true)
+        -- (its station: bought, there, or needed no more, FRV-740, FRV-1003)
+        local need = (tonumber(p.invest) or 0) - FM.StationsPaid(p, boughtTo)
         local left, seen, keep, spent = {}, {}, {}, {}
         -- what it buys of each item at a vendor, and what of it is bought
         local sold = {}
@@ -6614,13 +6623,6 @@ function FM.FrozenNeeds(list)
             end
         end
         p.frozenLeft, p.frozenKeep, p.frozenNeed = left, keep, math_max(0, math_floor(need + 0.5))
-        -- the crafting it still needs at a camp station (FRV-1004); a material: what it still crafts of it for itself
-        p.campSecs = FM.CampLeft(p, share, function(key, planned)
-            local own, craft
-            if made > 0 and links.Uses then own = links.Uses(p, key, boughtTo) end
-            if own then _, craft = Uses(key, 0) end
-            return craft or share * planned
-        end, true)
         p.frozenSpent = spent
     end
 end

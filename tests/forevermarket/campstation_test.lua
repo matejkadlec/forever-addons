@@ -870,6 +870,36 @@ H.test("material's station, a held plan: the rack gone before the leather is cur
     H.eq(Plain(FM.PickStationStep(Vest())), "buy a Tanning Rack up to 5s 0c and use it for Cured Leather", "and another rack for the rest")
 end)
 
+H.test("material's station, your accepted pick: all of it cured, a new plan keeps no gold for another rack and offers it to no pick", function()
+    for _, how in ipairs({ "your rack", "another player's" }) do
+        local w, Vest = LoadRack()
+        local FM, env = w.FM, w.env
+        local function New()
+            env.clock = env.clock + 1200
+            FM.RequestPass("refresh")
+            W.Settle(w)
+        end
+        W.Buy(w, M.LEATHER, 80, 100)
+        if how == "your rack" then W.Buy(w, TANNING, 1, 500) end
+        W.Mailbox(w)
+        W.TakeMail(w)
+        H.eq(Vest().frozen, true, "(bought for: accepted)")
+        if how == "your rack" then
+            Placed(FM, FM.PlayerName(), TANNING, 0)
+            W.Loot(w, TANNING, -1)
+        end
+        H.eq(W.Craft(w, M.CURED, 40), 40, "(40 cured)")
+        New()
+        local need = Vest().frozenNeed
+        H.same(FM.PickBrings(Vest(), { "Tanning Rack" }), { "Tanning Rack" }, how .. ": 50 to cure, no rack: it gets one, others can use it")
+        H.eq(W.Craft(w, M.CURED, 50), 50, "(the rest)")
+        New()
+        H.eq(Vest().frozen and Vest().mats[M.CURED].craft, 90, "(still your vest)")
+        H.eq(need - Vest().frozenNeed, 500, how .. ": all cured: no gold for a rack")
+        H.same(FM.PickBrings(Vest(), { "Tanning Rack" }), {}, how .. ": and no rack for others")
+    end
+end)
+
 H.test("material's station, a held plan: the cooldown starts by another station: a new plan buys the leather", function()
     local w, Vest = LoadRack()
     local FM, env = w.FM, w.env
