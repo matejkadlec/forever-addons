@@ -2,7 +2,8 @@ local addonName, ns = ...
 
 -- ForeverGamepadRebind: the keyboard layout on the gamepad. Each row of a table (Window.lua) gives a keyboard key's
 -- action a pad button or chord as its second keybinding; Save writes them into the keybindings in use (account or
--- character), so Options > Keybindings shows them, and never overwrites anything (Core.lua: ns.Plan). With the
+-- character), so Options > Keybindings shows them, and never overwrites anything (Core.lua: ns.Plan). A character can
+-- have its own table (SettingsList.lua); the account keybindings get it only when the player clicks Apply. With the
 -- Gamepad UI on, the game reads the pad through its own binding context (GamepadModeInGameCore), which hides the
 -- normal keybindings of the pad's buttons; so the rows that are bound are also set as priority override keybindings
 -- of this AddOn's own frame while no gamepad menu has the pad (FRV-227). This file holds the messages, the saved
@@ -31,6 +32,8 @@ local ADDON_DISPLAY_NAME = "Forever Gamepad Rebind"
 local SLASH_COMMAND = "/fgr"
 -- Seconds between two looks whether the override keybindings still fit (the hooks see most changes at once)
 local CHECK_INTERVAL = 0.5
+-- Seconds after entering the world until the table is compared with the keybindings
+local LOGIN_DELAY = 2
 -- Blizzard's AddOn that holds the Gamepad UI's binding stack from client 1.60.2 on
 local STACK_ADDON = "Blizzard_GamepadInputStack"
 -- The Gamepad UI's own actions on the triggers and shoulders (Blizzard_Gamepad/Bindings.xml), for /fgr debug
@@ -114,57 +117,58 @@ ns.GetVersion = GetVersion
 -- Saved settings
 --------------------------------------------------------------------------------
 
--- Account-wide settings (ForeverGamepadRebindSettings); rows and written are filled in at load
-local DEFAULTS = {
-    enabled = true,
-    -- the table's buttons win over the Gamepad UI's own ones (priority override keybindings)
-    override = true,
-    -- LT and RT do not switch the Gamepad UI's action sets while chords use them
-    block = true
-}
-ns.DEFAULTS = DEFAULTS
-
+-- The saved table (ForeverGamepadRebindSettings): the settings of All characters (SettingsList.lua) and beside them, one
+-- for the account, what this AddOn wrote and the window's place
 local db
+
+-- Per keybinding set ("account", "char:Name-Realm") the entries of a saved table, each one cleaned
+local function CleanPerSet(saved, Clean)
+    local cleaned = {}
+    if type(saved) == "table" then
+        for set, entries in pairs(saved) do
+            if type(set) == "string" and type(entries) == "table" then
+                cleaned[set] = Clean(entries)
+            end
+        end
+    end
+    return cleaned
+end
 
 -- Fill in and clean up the saved settings (they can hold anything after an edit)
 local function InitializeSavedData()
     if type(ForeverGamepadRebindSettings) ~= "table" then
         ForeverGamepadRebindSettings = {}
     end
-    db = ForeverGamepadRebindSettings
-    for key, value in pairs(DEFAULTS) do
-        if type(db[key]) ~= "boolean" then
-            db[key] = value
-        end
-    end
-    -- the table: { [keyboard key] = chord or "" }
-    db.rows = ns.CleanRows(db.rows)
-    -- what this AddOn wrote, per keybinding set: { account = { [chord] = action }, ["char:Name-Realm"] = {...} }
-    local written = {}
-    if type(db.written) == "table" then
-        for set, entries in pairs(db.written) do
-            if type(set) == "string" then
-                written[set] = ns.CleanWritten(entries)
-            end
-        end
-    end
-    db.written = written
+    local saved = ForeverGamepadRebindSettings
+    -- the keybindings this AddOn wrote: { account = { [chord] = action }, ["char:Name-Realm"] = {...} }
+    saved.written = CleanPerSet(saved.written, ns.CleanWritten)
+    -- the table that was written there last: { account = { [keyboard key] = chord or "" }, ... }, every row "" when the
+    -- AddOn took its keybindings out
+    saved.writtenRows = CleanPerSet(saved.writtenRows, ns.CleanRows)
     -- the window's place
-    local w = db.window
+    local w = saved.window
     if type(w) ~= "table" or type(w.point) ~= "string" or type(w.relPoint) ~= "string" or type(w.x) ~= "number"
         or type(w.y) ~= "number" then
-        db.window = nil
+        saved.window = nil
     end
+    ns.LoadSettings(saved)
+    db = saved
 end
 
--- The saved settings (defaults before ADDON_LOADED, so early calls never fail)
-function ns.GetDB()
-    return db or DEFAULTS
+-- The settings this character uses: its own set, else All characters' (the defaults before ADDON_LOADED, so early
+-- calls never fail)
+local function Used()
+    return db and ns.settings:Used() or ns.DEFAULTS
+end
+
+-- True while this character uses settings of its own
+local function HasOwnSet()
+    return db ~= nil and ns.settings:Used() ~= db
 end
 
 -- True while the AddOn is on (and its settings are loaded)
 function ns.IsEnabled()
-    return db ~= nil and db.enabled
+    return db ~= nil and Used().enabled
 end
 
 -- The window's saved place, or nil
@@ -245,7 +249,7 @@ end
 
 -- The plan of the saved table (or of rows given) against the keybindings in use
 function ns.CurrentPlan(rows)
-    return ns.Plan(ns.RowList(rows or db.rows), ns.reader, ns.Written())
+    return ns.Plan(ns.RowList(rows or Used().rows), ns.reader, ns.Written())
 end
 
 -- An action's name as Options > Keybindings shows it ("Action Button 1"), else the action itself
@@ -402,17 +406,17 @@ ns.GamepadMenuOpen = GamepadMenuOpen
 
 -- The override keybindings and blocked keys wanted now, and why none (nil: they are wanted)
 local function WantedOverrides()
-    if not db or not db.enabled then
+    if not ns.IsEnabled() then
         return {}, {}, "off"
     end
-    if not db.override then
+    if not Used().override then
         return {}, {}, "option"
     end
     if GamepadMenuOpen() then
         return {}, {}, "menu"
     end
     local overrides = ns.Overrides(ns.CurrentPlan())
-    local blocks = (db.block and GamepadUIOn()) and ns.BlockedKeys(overrides) or {}
+    local blocks = GamepadUIOn() and ns.BlockedKeys(overrides) or {}
     return overrides, blocks, nil
 end
 
@@ -491,12 +495,12 @@ end
 -- Save and the removal
 --------------------------------------------------------------------------------
 
--- Whether the keybindings wait for the end of combat: after a Save, after /fgr on or off
-local saveWaiting = false
-local syncWaiting = false
+-- The keybindings wait for the end of combat: nil, "quiet" (after /fgr on or off) or "report" (after Save or Apply: a
+-- chat line says what was written)
+local waiting
 
 function ns.SavePending()
-    return saveWaiting or syncWaiting
+    return waiting ~= nil
 end
 
 -- Carry out a plan: remove, forget, write, then save the keybinding set in use
@@ -537,108 +541,191 @@ local function Execute(plan)
     end
 end
 
--- Bring the keybindings in line with the AddOn's state: on -> the saved table written, off -> what it wrote removed
-local function Sync()
-    if InCombatLockdown() then
-        syncWaiting = true
-        return false
-    end
-    syncWaiting = false
-    if db.enabled then
-        local plan = ns.CurrentPlan()
-        local written, removed, blocked = ns.PlanCounts(plan)
-        Execute(plan)
-        ns.RefreshOverrides()
-        RefreshWindow()
-        return true, string_format(L.SAVED_PARTS, written, removed, blocked)
-    end
-    local plan = ns.RemovalPlan(ns.reader, ns.Written())
+-- The table the keybindings should hold: the character's rows, or none of them while the AddOn is off
+local function TargetRows()
+    return ns.IsEnabled() and Used().rows or ns.ClearedRows()
+end
+
+-- That table as it was last looked at, to tell whether a change of the settings changed it
+local knownRows
+
+local function TargetChanged()
+    local rows = TargetRows()
+    local changed = knownRows == nil or not ns.SameRows(rows, knownRows)
+    knownRows = ns.CopyRows(rows)
+    return changed
+end
+
+-- A character with settings of its own on the account keybindings: those are the other characters' too, so nothing is
+-- written there before the player clicks Apply
+function ns.AsksFirst()
+    return HasOwnSet() and not CharacterSet()
+end
+
+-- Bring the keybindings in line with the settings (never in combat): on -> the table written, off -> what this AddOn
+-- wrote removed. Returns the counts for the chat line
+local function Write()
+    waiting = nil
+    local rows = TargetRows()
+    local plan = ns.CurrentPlan(rows)
+    local written, removed, blocked = ns.PlanCounts(plan)
     Execute(plan)
+    db.writtenRows[SetKey()] = ns.CopyRows(rows)
+    TargetChanged()
     ns.RefreshOverrides()
     RefreshWindow()
-    return true, tostring(#plan.remove)
+    if ns.IsEnabled() then
+        return L.SAVED, string_format(L.SAVED_PARTS, written, removed, blocked)
+    end
+    return L.REMOVED, tostring(removed)
+end
+
+-- Say that the table is not in the keybindings, with the link that writes it; false when it is there
+local APPLY_LINK = "addon:" .. ADDON_FULL_NAME .. ":apply"
+local function Offer(plan)
+    local written, removed = ns.PlanCounts(plan or ns.CurrentPlan(TargetRows()))
+    if written + removed == 0 then
+        return false
+    end
+    local set = CharacterSet() and L.OFFER_CHARACTER or L.OFFER_ACCOUNT
+    local text = ns.IsEnabled() and string_format(L.OFFER, set, written, removed)
+        or string_format(L.OFFER_OFF, ADDON_DISPLAY_NAME, removed, set)
+    ns.Print(text, string_format("|H%s|h%s|h", APPLY_LINK, L.OFFER_LINK))
+    return true
+end
+
+-- Write the table into the keybindings in use (the chat's [Apply], the window's button), in combat when it ends
+function ns.Apply()
+    if not db then
+        return
+    end
+    if InCombatLockdown() then
+        waiting = "report"
+        ns.Print(L.APPLY_COMBAT)
+        RefreshWindow()
+        return
+    end
+    ns.Print(Write())
+end
+
+-- Clicks of addon: links reach every "SetItemRef" callback, one per owner
+if EventRegistry and EventRegistry.RegisterCallback then
+    EventRegistry:RegisterCallback("SetItemRef", function(_, link)
+        if link == APPLY_LINK then
+            ns.Apply()
+        end
+    end, ns)
+end
+
+-- Once after login, when the keybindings are loaded: one line when this character's table is not the one written there
+local isReady = false
+local function CheckAtLogin()
+    if isReady then
+        return
+    end
+    isReady = true
+    TargetChanged()
+    local rows = TargetRows()
+    local plan = ns.CurrentPlan(rows)
+    if ns.NeedsApply(rows, db.writtenRows[SetKey()], HasOwnSet(), plan) then
+        Offer(plan)
+    end
 end
 
 -- Save the table from the window: saved rows, then written into the keybindings (in combat: when it ends; the rows
--- are kept at once, so a /reload or logout during the fight loses no edit)
+-- are kept at once, so a /reload or logout during the fight loses no edit). A character with its own table on the
+-- account keybindings gets the line with Apply instead
 function ns.Save(rows)
     if not db then
         return
     end
-    db.rows = ns.CleanRows(rows)
-    if InCombatLockdown() then
-        saveWaiting = true
-        ns.Print(L.SAVE_COMBAT)
-        RefreshWindow()
-        return
+    for key, chord in pairs(ns.CleanRows(rows)) do
+        ns.settings:SetUsed("rows." .. key, chord)
     end
-    saveWaiting = false
-    if not db.enabled then
+    TargetChanged()
+    if not ns.IsEnabled() then
         ns.Print(string_format(L.SAVED_OFF, ADDON_DISPLAY_NAME))
         RefreshWindow()
         return
     end
-    local _, text = Sync()
-    ns.Print(L.SAVED, text)
+    if ns.AsksFirst() then
+        -- an Apply that waits for the end of combat was for the table before this Save
+        waiting = nil
+        if not Offer() then
+            ns.Print(L.SAVED_OWN)
+        end
+        ns.RefreshOverrides()
+        RefreshWindow()
+        return
+    end
+    if InCombatLockdown() then
+        waiting = "report"
+        ns.Print(L.SAVE_COMBAT)
+        RefreshWindow()
+        return
+    end
+    ns.Print(Write())
 end
 
 -- The saved rows (the window shows them)
 function ns.SavedRows()
-    return (db and db.rows) or ns.DefaultRows()
+    return Used().rows
 end
 
 --------------------------------------------------------------------------------
 -- Settings
 --------------------------------------------------------------------------------
 
--- Apply the settings to every part (the overrides, the window, the settings page)
-function ns.ApplySettings()
+-- Apply the settings to every part (the overrides, the settings page, the window)
+local function ApplySettings()
     ns.RefreshOverrides()
-    RefreshWindow()
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
+    ns.settings:Refresh()
+end
+
+-- Another set is in use, or many of its values changed at once (a reset, an import, a copy). The keybindings are never
+-- rewritten for that: when the table changed, the chat offers it
+function ns.OnSetReplaced()
+    if TargetChanged() then
+        waiting = nil
+        if isReady then
+            Offer()
+        end
     end
+    ApplySettings()
 end
 
 -- Turn the AddOn on or off without a reload (on: the saved table written; off: only what it wrote removed)
 function ns.SetAddonEnabled(enabled)
-    if db.enabled == enabled then
+    if Used().enabled == enabled then
         ns.Print(string_format(enabled and L.ALREADY_ENABLED or L.ALREADY_DISABLED, ADDON_DISPLAY_NAME))
         return
     end
-    db.enabled = enabled
+    ns.settings:SetUsed("enabled", enabled)
+    TargetChanged()
     ns.Print(string_format(enabled and L.ENABLED or L.DISABLED, ADDON_DISPLAY_NAME))
-    local done, text = Sync()
-    if not done then
+    if ns.AsksFirst() then
+        waiting = nil
+        Offer()
+    elseif InCombatLockdown() then
+        waiting = "quiet"
         ns.Print(L.SYNC_COMBAT)
-    elseif enabled then
-        ns.Print(L.SAVED, text)
     else
-        ns.Print(L.REMOVED, text)
+        ns.Print(Write())
     end
-    ns.ApplySettings()
+    ApplySettings()
 end
 
--- Change a boolean setting other than enabled ("override", "block")
-function ns.SetOption(key, value)
-    if type(DEFAULTS[key]) ~= "boolean" or key == "enabled" then
-        return
+-- Change a switch in a set (its key; nil: the one in use), "enabled" or "override"
+function ns.SetOption(path, value, key)
+    local settings = ns.settings
+    key = key or settings:GetUsedKey()
+    if path == "enabled" and key == settings:GetUsedKey() then
+        ns.SetAddonEnabled(value)
+    elseif settings:Change(key, path, value) then
+        ApplySettings()
+    else
+        settings:Refresh()
     end
-    db[key] = value and true or false
-    ns.ApplySettings()
-end
-
--- Restore the default settings (the table keeps its rows: the window's Reset to default layout restores those)
-function ns.ResetToDefaults()
-    local wasEnabled = db.enabled
-    for key, value in pairs(DEFAULTS) do
-        db[key] = value
-    end
-    if not wasEnabled then
-        Sync()
-    end
-    ns.ApplySettings()
-    ns.Print(L.DEFAULTS_RESTORED)
 end
 
 --------------------------------------------------------------------------------
@@ -700,7 +787,7 @@ end
 
 -- The state lines of /fgr debug
 local function PrintState()
-    ns.Print(string_format(L.DEBUG_HEADER, ADDON_FULL_NAME, GetVersion()), db.enabled and L.ON or L.OFF)
+    ns.Print(string_format(L.DEBUG_HEADER, ADDON_FULL_NAME, GetVersion()), ns.IsEnabled() and L.ON or L.OFF)
     local lines = {}
     local style = C_InputInterfaceStyle and C_InputInterfaceStyle.GetCurrentStyle and
         C_InputInterfaceStyle.GetCurrentStyle()
@@ -744,6 +831,10 @@ local function PrintState()
     lines[#lines + 1] = string_format("table: %d bound (%d by this AddOn), %d to write, %d not possible, %d without a "
         .. "button", counts.bound or 0, written, counts.write or 0, (counts.unbound or 0) + (counts.duplicate or 0)
         + (counts.taken or 0) + (counts.full or 0), counts.none or 0)
+    local lastRows = db.writtenRows[SetKey()]
+    lines[#lines + 1] = string_format("settings: %s; table written last into these keybindings: %s",
+        HasOwnSet() and "this character's own" or "All characters", not lastRows and "unknown"
+        or ns.SameRows(lastRows, TargetRows()) and "this one" or "another one")
     for _, line in ipairs(lines) do
         print("  " .. COLOR.YELLOW .. line .. "|r")
     end
@@ -791,23 +882,31 @@ engine:SetScript("OnEvent", function(self, event, ...)
         return
     end
     if event == "PLAYER_LOGIN" then
+        if ns.BuildSettingsPanel then
+            ns.BuildSettingsPanel()
+        end
         HookGamepadUI()
         -- a safety net next to the hooks: the overrides follow the gamepad menus within half a second
         C_Timer.NewTicker(CHECK_INTERVAL, ns.RefreshOverrides)
         ns.RefreshOverrides()
     elseif event == "PLAYER_REGEN_ENABLED" then
-        -- what waited for the end of combat: a Save, /fgr on or off, the overrides
-        if saveWaiting then
-            ns.Save(db.rows)
-        end
-        if syncWaiting then
-            Sync()
+        -- what waited for the end of combat: a Save, an Apply, /fgr on or off, the overrides
+        if waiting then
+            local isReported = waiting == "report"
+            local text, counts = Write()
+            if isReported then
+                ns.Print(text, counts)
+            end
         end
         ns.RefreshOverrides()
         RefreshWindow()
     elseif event == "PLAYER_REGEN_DISABLED" then
         RefreshWindow()
     else
+        if event == "PLAYER_ENTERING_WORLD" and not isReady then
+            -- a moment later, so the saved keybindings are surely loaded
+            C_Timer.After(LOGIN_DELAY, CheckAtLogin)
+        end
         -- PLAYER_ENTERING_WORLD, BINDINGS_LOADED, UPDATE_BINDINGS (also a change in Options),
         -- INPUT_DEVICE_INTERFACE_TRANSITION
         ns.RefreshOverrides()

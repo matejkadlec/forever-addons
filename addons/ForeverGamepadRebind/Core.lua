@@ -71,8 +71,13 @@ ns.DEFAULT_ROWS = {
 -- The pad buttons of the pick list, in its order (the triggers are modifiers, not buttons of their own)
 ns.BUTTONS = { "PAD3", "PAD1", "PAD2", "PAD4", "PADDLEFT", "PADDDOWN", "PADDRIGHT", "PADDUP", "PADLSHOULDER",
     "PADRSHOULDER", "PADBACK", "PADFORWARD", "PADLSTICK", "PADRSTICK" }
--- The pick list's modifier groups: alone, with LT, with RT
-ns.PICK_MODIFIERS = { {}, { SHIFT = true }, { CTRL = true } }
+-- The pick list's modifier groups: alone, with LT, with RT, with both
+ns.PICK_MODIFIERS = { {}, { SHIFT = true }, { CTRL = true }, { CTRL = true, SHIFT = true } }
+-- Every button of a pad the client names but the triggers (Blizzard_SharedXML/SharedConstants.lua, KEY_PAD...)
+local PAD_BUTTONS = { "PAD1", "PAD2", "PAD3", "PAD4", "PAD5", "PAD6", "PADDLEFT", "PADDDOWN", "PADDRIGHT", "PADDUP",
+    "PADLSHOULDER", "PADRSHOULDER", "PADLSTICK", "PADRSTICK", "PADLSTICKUP", "PADLSTICKRIGHT", "PADLSTICKDOWN",
+    "PADLSTICKLEFT", "PADRSTICKUP", "PADRSTICKRIGHT", "PADRSTICKDOWN", "PADRSTICKLEFT", "PADPADDLE1", "PADPADDLE2",
+    "PADPADDLE3", "PADPADDLE4", "PADFORWARD", "PADBACK", "PADSYSTEM", "PADSOCIAL" }
 
 -- The triggers and the modifier each one is: pressed alone they make no chord
 ns.TRIGGERS = { PADLTRIGGER = "SHIFT", PADRTRIGGER = "CTRL" }
@@ -175,6 +180,33 @@ function ns.ChordLabel(chord)
     return table_concat(parts, " + ")
 end
 
+-- The name of a group of the pick list ("Alone", "With LT", "With LT + RT")
+function ns.PickLabel(mods)
+    local held = {}
+    for _, mod in ipairs({ "SHIFT", "CTRL" }) do
+        if mods[mod] then
+            held[#held + 1] = L.MOD_NAMES[mod]
+        end
+    end
+    return #held > 0 and string_format(L.PICK_WITH, table_concat(held, " + ")) or L.PICK_ALONE
+end
+
+-- What a row can hold, as the shared settings code checks it: no button (""), or a pad button with any modifiers
+ns.CHORD_CHOICES = { { value = "", name = L.PICK_CLEAR } }
+local IS_CHORD = {}
+for _, button in ipairs(PAD_BUTTONS) do
+    for bits = 0, 7 do
+        local chord = ns.BuildChord(button, { SHIFT = bits % 2 == 1, CTRL = bits % 4 >= 2, ALT = bits >= 4 })
+        IS_CHORD[chord] = true
+        ns.CHORD_CHOICES[#ns.CHORD_CHOICES + 1] = { value = chord, name = ns.ChordLabel(chord) }
+    end
+end
+
+-- True for a chord a row can hold
+function ns.IsChord(chord)
+    return IS_CHORD[chord] == true
+end
+
 -- A keyboard key as the table shows it ("SHIFT-1" -> "Shift-1", "BUTTON2" -> "Right mouse button", "SEMICOLON" -> ";")
 function ns.KeyLabel(key)
     local parts = Parts(key)
@@ -201,19 +233,13 @@ end
 -- The saved rows
 --------------------------------------------------------------------------------
 
--- The default chord of every keyboard key of the table
-local DEFAULT_CHORD = {}
-for _, row in ipairs(ns.DEFAULT_ROWS) do
-    DEFAULT_CHORD[row.key] = row.chord
-end
-
 -- The rows as saved: { [key] = chord or "" } for every keyboard key of the table. A broken or missing entry takes
 -- its default; "" (a cleared row) is kept; keys that are not in the table are dropped
 function ns.CleanRows(saved)
     local rows = {}
     for _, row in ipairs(ns.DEFAULT_ROWS) do
         local chord = type(saved) == "table" and saved[row.key] or nil
-        if chord == "" or (type(chord) == "string" and ns.ParseChord(chord)) then
+        if chord == "" or (type(chord) == "string" and ns.IsChord(chord)) then
             rows[row.key] = chord
         else
             rows[row.key] = row.chord
@@ -225,6 +251,15 @@ end
 -- The default rows as saved rows
 function ns.DefaultRows()
     return ns.CleanRows(nil)
+end
+
+-- The rows with no gamepad button at all: what the keybindings hold of the table while the AddOn is off
+function ns.ClearedRows()
+    local rows = {}
+    for _, row in ipairs(ns.DEFAULT_ROWS) do
+        rows[row.key] = ""
+    end
+    return rows
 end
 
 -- A copy of saved rows
@@ -379,13 +414,17 @@ function ns.Plan(rows, reader, written)
     return plan
 end
 
--- The plan for removing everything this AddOn wrote (the AddOn turned off): every row without a chord
-function ns.RemovalPlan(reader, written)
-    local rows = {}
-    for i, row in ipairs(ns.DEFAULT_ROWS) do
-        rows[i] = { key = row.key, chord = "" }
+-- Whether the player is told at login that a table is not in the keybindings: it differs from the one written there
+-- last (lastRows, nil: none written since 1.2.0; then only a character's own table is told of), and writing it would
+-- change something. rows: the table wanted there, every row cleared while the AddOn is off; plan: its plan
+function ns.NeedsApply(rows, lastRows, isOwn, plan)
+    if #plan.write + #plan.remove == 0 then
+        return false
     end
-    return ns.Plan(rows, reader, written)
+    if lastRows then
+        return not ns.SameRows(rows, lastRows)
+    end
+    return isOwn
 end
 
 -- The override keybindings that make the table win over the Gamepad UI: every row whose chord runs its action
@@ -426,12 +465,12 @@ function ns.BlockedKeys(overrides)
 end
 
 -- The status of a row in the table: its text and color. nameOf(action) gives an action's name; removing is true
--- when the row had a keybinding of this AddOn that Save removes
-function ns.RowStatus(r, nameOf, removing)
+-- when the row had a keybinding of this AddOn that Save removes; button: what writes the keybindings, Save or Apply
+function ns.RowStatus(r, nameOf, removing, button)
     local state = r.state
     if state == "none" then
         if removing then
-            return L.STATUS_REMOVE, COLOR.YELLOW
+            return string_format(L.STATUS_REMOVE, button), COLOR.YELLOW
         end
         return L.STATUS_NONE, COLOR.GREY
     elseif state == "unbound" then
@@ -449,7 +488,7 @@ function ns.RowStatus(r, nameOf, removing)
         end
         return L.STATUS_BOUND_OTHER, COLOR.ORANGE
     end
-    return L.STATUS_WRITE, COLOR.WHITE
+    return string_format(L.STATUS_WRITE, button), COLOR.WHITE
 end
 
 -- Counts of a plan's rows for the chat line of a Save: written now, removed, not possible
