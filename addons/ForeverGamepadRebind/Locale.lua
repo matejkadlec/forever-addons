@@ -139,6 +139,7 @@ L.STATUS_BOUND = "Bound"
 L.STATUS_BOUND_OTHER = "Bound in Options, not by this AddOn"
 L.STATUS_WRITE = "Bound when you click %s"
 L.STATUS_REMOVE = "Removed when you click %s"
+L.STATUS_OFF = "Not bound while off"
 
 -- The window
 L.WINDOW_TITLE = "Forever Gamepad Rebind"
@@ -177,6 +178,8 @@ L.STATE_UNSAVED = "Unsaved changes"
 L.STATE_UNSAVED_COMBAT = "Unsaved changes: once you click Save, they apply after combat"
 L.STATE_PENDING = "Saved: applies after combat"
 L.STATE_OFF = "Forever Gamepad Rebind is off (%s on): Save keeps the table but writes no keybinding"
+-- While off, the keybindings it wrote before are still there; %s: L.OFFER_ACCOUNT or L.OFFER_CHARACTER
+L.STATE_OFF_APPLY = "Apply removes the %d keybindings it wrote from %s"
 L.STATE_SET_ACCOUNT = "Writes into your account keybindings"
 L.STATE_SET_CHARACTER = "Writes into this character's keybindings"
 L.STATE_SET_OWN = "This character's own table: Apply writes it into the account keybindings"

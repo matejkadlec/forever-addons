@@ -11,9 +11,9 @@ local P = require("settings_page")
 -- of 1.60.2, FRV-745), the saved settings cleaned at load. On the shared settings code (FRV-584): the two switches of
 -- 1.1.7 read into one, a character's own table that reaches the account keybindings only by Apply (the chat's link, the
 -- window's button), what is said at login, combat, turning it off, the page with Defaults that leaves the table, the
--- table in an export. Rows (FRV-594): one added by a key press, bound and removed again, the default ones back, the table
--- with them in a character's set and an export, "Button names". Whether the live client answers like this is the in-game
--- test's job.
+-- table in an export. Off for a character, the window tells what Apply does (FRV-1062). Rows (FRV-594): one added by a
+-- key press, bound and removed again, the default ones back, the table with them in a character's set and an export,
+-- "Button names". Whether the live client answers like this is the in-game test's job.
 
 local FOLDER = "addons/ForeverGamepadRebind"
 local FILES = { "JimsForeverSettings.lua", "Locale.lua", "Core.lua", "SettingsList.lua", "ForeverGamepadRebind.lua",
@@ -173,6 +173,8 @@ local function InstallBindings(env, initial, client)
             self.shown = true
             if not was and self.scripts.OnShow then self.scripts.OnShow(self) end
         end
+        function frame:SetEnabled(on) self.enabled = on == true end
+        function frame:IsEnabled() return self.enabled ~= false end
         return frame
     end
     env.GameTooltip = env.CreateFrame()
@@ -635,6 +637,67 @@ H.test("off for one character: the others keep their buttons until Apply (FRV-58
     local _, env2, store2 = Load(Bindings(store), P.Copy(env.ForeverGamepadRebindSettings), nil, "Shapri Estess")
     ClickApply(env2, store2)
     H.eq(store2.map.PAD2, "ACTION_3")
+end)
+
+H.test("off for one character: the window's button, rows and state line say what Apply does (FRV-1062)", function()
+    local ns, env, store = Load(KeyboardBindings())
+    ns.Save(ns.DefaultRows())
+    ns.settings:CreateSet("Elfiehu Ntress")
+    env.SlashCmdList.FGR("off")
+    env.SlashCmdList.FGR("")
+    local frame, save = env.ForeverGamepadRebindFrame, env.ForeverGamepadRebindFrameSave
+    -- the statuses of the rows shown, counted by their text
+    local function Statuses()
+        local counts = {}
+        for index = 1, 29 do
+            local status = env["ForeverGamepadRebindFrameChord" .. index].parent.status.full
+            counts[status] = (counts[status] or 0) + 1
+        end
+        return counts
+    end
+    local function Says(text) return Plain(frame.state:GetText()):find(text, 1, true) ~= nil end
+    H.eq(save:GetText(), "Apply")
+    H.eq(save:IsEnabled(), true, "the table is the one written, and Apply takes it out")
+    H.same(Statuses(), { ["Removed when you click Apply"] = 29 })
+    H.eq(Says("Apply removes the 29 keybindings it wrote from the account keybindings"), true)
+    H.eq(Says("Apply writes it"), false)
+    -- an edit is saved first, and binds nothing
+    env.ForeverGamepadRebindFrameClear1.scripts.OnClick()
+    H.eq(save:GetText(), "Save")
+    save.scripts.OnClick()
+    H.eq(store.map.PAD3, "ACTION_1", "Save changes no keybinding")
+    H.eq(save:GetText(), "Apply")
+    -- in combat it waits, and does not speak of writing the table
+    store.combat = true
+    save.scripts.OnClick()
+    H.eq(#Printed(env, "The table is written"), 0)
+    H.eq(#Printed(env, "The keybindings change as soon as the fight ends"), 1)
+    store.combat = false
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    H.eq(store.map.PAD2, nil)
+    H.eq(#Printed(env, "Removed the gamepad keybindings this AddOn wrote: 29"), 1)
+    -- nothing left: nothing to click, and no row promises a keybinding
+    H.eq(save:IsEnabled(), false)
+    H.same(Statuses(), { ["Not bound while off"] = 28, ["No gamepad button"] = 1 })
+    H.eq(Says("Apply removes"), false)
+end)
+
+H.test("off with All characters: Apply takes out what a removed set left (FRV-1062)", function()
+    local ns, env, store = Load(KeyboardBindings())
+    env.SlashCmdList.FGR("off")
+    ns.settings:CreateSet("Elfiehu Ntress")
+    env.SlashCmdList.FGR("on")
+    ns.Apply()
+    ns.settings:RemoveSet("Elfiehu Ntress")
+    H.eq(ns.IsEnabled(), false)
+    H.eq(store.map.PAD2, "ACTION_3", "still written")
+    env.SlashCmdList.FGR("")
+    local save = env.ForeverGamepadRebindFrameSave
+    H.eq(save:GetText(), "Apply")
+    save.scripts.OnClick()
+    H.eq(store.map.PAD2, nil)
+    H.eq(save:GetText(), "Save")
+    H.eq(save:IsEnabled(), false)
 end)
 
 H.test("another table by an import or a removed set: offered, never written, and the window's edits go (FRV-584)", function()

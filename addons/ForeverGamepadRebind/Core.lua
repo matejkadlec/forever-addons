@@ -676,10 +676,16 @@ function ns.BlockedKeys(overrides)
 end
 
 -- The status of a row in the table: its text and color. nameOf(action) gives an action's name; removing is true
--- when the row had a keybinding of this AddOn that Save removes; button: what writes the keybindings, Save or Apply
-function ns.RowStatus(r, nameOf, removing, button)
+-- when its action has a keybinding of this AddOn that goes; button: what writes the keybindings, Save or Apply; isOff:
+-- the AddOn is off, so that button binds nothing and takes out what is still bound
+function ns.RowStatus(r, nameOf, removing, button, isOff)
     local state = r.state
-    if state == "none" then
+    if isOff and (state == "write" or state == "bound" and r.mine) then
+        if removing then
+            return string_format(L.STATUS_REMOVE, button), COLOR.YELLOW
+        end
+        return L.STATUS_OFF, COLOR.GREY
+    elseif state == "none" then
         if removing then
             return string_format(L.STATUS_REMOVE, button), COLOR.YELLOW
         end

@@ -396,14 +396,14 @@ local function CreateRow(parent, index)
         RemoveRow(row.rowKey)
     end)
     remove:SetScript("OnEnter", function(self)
-        ShowTooltip(self, L.REMOVE_TOOLTIP, string_format(L.REMOVE_TOOLTIP_TEXT, ns.AsksFirst() and L.APPLY or L.SAVE))
+        ShowTooltip(self, L.REMOVE_TOOLTIP, string_format(L.REMOVE_TOOLTIP_TEXT, frame.writeButton))
     end)
     remove:SetScript("OnLeave", HideTooltip)
     row.remove = remove
     return row
 end
 
--- The chords this AddOn wrote for an action that Save removes (a row cleared or moved)
+-- The actions with a keybinding of this AddOn that a plan removes (a row cleared or moved, or the AddOn off)
 local function RemovingActions(plan)
     local actions = {}
     for _, entry in ipairs(plan.remove) do
@@ -412,8 +412,8 @@ local function RemovingActions(plan)
     return actions
 end
 
--- button: the one that writes the keybindings, Save or Apply
-local function UpdateRow(row, r, removing, saved, button)
+-- button: the one that writes the keybindings, Save or Apply; isOff: the AddOn is off
+local function UpdateRow(row, r, removing, saved, button, isOff)
     row.rowKey = r.key
     row.mark:SetShown(r.key == selectedKey)
     -- a row that is not saved yet is yellow, as an edited chord is
@@ -452,7 +452,7 @@ local function UpdateRow(row, r, removing, saved, button)
     row.chord:SetText(chordText)
     row.clear:SetEnabled(r.chord ~= "")
 
-    local text, color = ns.RowStatus(r, ns.ActionName, r.state == "none" and removing[r.action] == true, button)
+    local text, color = ns.RowStatus(r, ns.ActionName, removing[r.action] == true, button, isOff)
     row.status.text:SetText(color .. text .. "|r")
     row.status.full = text
 end
@@ -464,12 +464,18 @@ Refresh = function()
     end
     local rows = EditRows()
     local plan = ns.CurrentPlan(rows)
-    local removing = RemovingActions(plan)
+    local isOff = not ns.IsEnabled()
+    -- what the button changes in the keybindings: while the AddOn is off it only takes out what is still written
+    local target = isOff and ns.CurrentPlan(ns.ClearedRows()) or plan
+    local removing = RemovingActions(target)
     local saved = ns.SavedRows()
     local asksFirst = ns.AsksFirst()
+    -- a character's own table reaches the account keybindings, and an AddOn that is off leaves any, only by Apply
+    local usesApply = asksFirst or isOff and #target.remove > 0
+    frame.writeButton = usesApply and L.APPLY or L.SAVE
     for index, r in ipairs(plan.rows) do
         rowFrames[index] = rowFrames[index] or CreateRow(frame.content, index)
-        UpdateRow(rowFrames[index], r, removing, saved, asksFirst and L.APPLY or L.SAVE)
+        UpdateRow(rowFrames[index], r, removing, saved, frame.writeButton, isOff)
         rowFrames[index]:Show()
     end
     for index = #plan.rows + 1, #rowFrames do
@@ -479,7 +485,7 @@ Refresh = function()
     frame.add:SetText(isAdding and COLOR.YELLOW .. L.ADD_PRESS .. "|r" or L.ADD_ROW)
 
     -- the state line: Add a row waiting for its key, unsaved (also edits made after a Save that still waits), a Save
-    -- waiting, off, a gamepad menu, combat, and where Save writes
+    -- waiting, off, a gamepad menu, combat, and where Save writes or what Apply removes
     local parts = {}
     if isAdding then
         parts[1] = COLOR.YELLOW .. L.STATE_ADDING .. "|r"
@@ -489,8 +495,12 @@ Refresh = function()
     elseif ns.SavePending() then
         parts[#parts + 1] = COLOR.ORANGE .. L.STATE_PENDING .. "|r"
     end
-    if not ns.IsEnabled() then
+    if isOff then
         parts[#parts + 1] = COLOR.ORANGE .. string_format(L.STATE_OFF, ns.SLASH_COMMAND) .. "|r"
+        if #target.remove > 0 then
+            parts[#parts + 1] = string_format(L.STATE_OFF_APPLY, #target.remove,
+                ns.CharacterSet() and L.OFFER_CHARACTER or L.OFFER_ACCOUNT)
+        end
     else
         local overrideState = ns.OverrideState()
         if overrideState == "menu" then
@@ -498,17 +508,17 @@ Refresh = function()
         elseif overrideState == "combat" then
             parts[#parts + 1] = COLOR.ORANGE .. L.STATE_COMBAT_OVERRIDES .. "|r"
         end
+        parts[#parts + 1] = ns.CharacterSet() and L.STATE_SET_CHARACTER or asksFirst and L.STATE_SET_OWN
+            or L.STATE_SET_ACCOUNT
     end
-    parts[#parts + 1] = ns.CharacterSet() and L.STATE_SET_CHARACTER or asksFirst and L.STATE_SET_OWN
-        or L.STATE_SET_ACCOUNT
     frame.state:SetText(table.concat(parts, "  |  "))
 
-    -- Save works when there is something to save or write; Revert while there are edits. A character's own table on the
-    -- account keybindings is saved first and written with a second click: then the button is Apply
+    -- Save works when there is something to save or write; Revert while there are edits. Where Apply writes, edits are
+    -- saved first and written with a second click: then the button is Apply
     local dirty = IsDirty()
-    frame.isApply = asksFirst and not dirty and ns.IsEnabled()
+    frame.isApply = usesApply and not dirty
     frame.save:SetText(frame.isApply and L.APPLY or L.SAVE)
-    frame.save:SetEnabled(dirty or #plan.write > 0 or #plan.remove > 0)
+    frame.save:SetEnabled(dirty or #target.write > 0 or #target.remove > 0)
     frame.revert:SetEnabled(dirty)
 end
 ns.RefreshWindow = Refresh
