@@ -4261,6 +4261,53 @@ H.test("a Mage's gem: the best one by its name once the client has it, used in a
     H.same(Lines(env), {}, "the Ruby's spell denied for a moment: asked for again")
 end)
 
+H.test("a Mage's gem: a denied spell counts until the second look, a loss that look confirms does not (FRV-1046)", function()
+    local NO_CITRINE = { "You have no Manacitrin" }
+    local ns, env = LoadMage(function(env)
+        env.bags, env.instance = { [RUBY] = 1 }, "party"
+        env.itemNames = { [RUBY] = "Manarubin", [CITRINE] = "Manacitrin" }
+    end, CONJURE_CITRINE, CONJURE_RUBY)
+    H.same(Lines(env), {}, "a Ruby and no Citrine")
+    -- the second looks wait here until the test runs them
+    local looks = {}
+    env.C_Timer.After = function(seconds, callback)
+        if seconds == ns.SPELLS_AGAIN then looks[#looks + 1] = callback end
+    end
+    local function Know(isKnown)
+        env.known[CONJURE_RUBY] = isKnown or nil
+        env.FireEvent("SPELLS_CHANGED")
+        return LinesNow(env)
+    end
+    local function Look()
+        table.remove(looks, 1)()
+        return LinesNow(env)
+    end
+
+    H.same(Know(false), {}, "denied: the Ruby still counts")
+    local text = DebugReminders(env)
+    H.eq(text:find("only 8008 counts", 1, true) ~= nil, true, text)
+    H.same(Know(false), {}, "denied by a second event too")
+    ns.RefreshReminders()
+    H.same(LinesNow(env), {}, "nor does a changed setting confirm it")
+    H.eq(#looks, 1, "one second look")
+    env.known[CONJURE_RUBY] = true
+    H.same(Look(), {}, "known again at the second look")
+
+    Know(false)
+    Know(true)
+    H.same(Know(false), {}, "denied again before the second look")
+    H.same(Look(), {}, "which was for the loss before")
+    H.same(Look(), NO_CITRINE, "really lost: the Citrine counts")
+    H.eq(#looks, 0, "and nothing is asked again")
+    H.same(Know(true), {}, "learned again")
+
+    env.known[CONJURE_CITRINE] = nil
+    env.FireEvent("SPELLS_CHANGED")
+    env.known[CONJURE_CITRINE], env.known[CONJURE_RUBY] = true, nil
+    H.same(Look(), {}, "lost only in the second look of another spell")
+    H.same(Look(), NO_CITRINE, "it has one of its own")
+end)
+
 H.test("the Mage's tab: bars, reminders, Armor I want, the gem greyed without a spell for it, the samples (FRV-979, FRV-980)", function()
     local ns, env = LoadMage(nil, INTELLECT)
     H.eq(Control(env, "mageIceBarrier").checked, true, "Ice Barrier's bar")

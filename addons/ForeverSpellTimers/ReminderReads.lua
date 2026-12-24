@@ -680,7 +680,7 @@ function ns.DescribeWeapons()
     return list
 end
 
--- What the client says now about the items of these reminders, on or not: { label, value } each; knows: as state.knows
+-- What the client says now about the items of these reminders, on or not: { label, value } each; knows: as state.lastKnows
 function ns.DescribeItems(entries, knows)
     local list = {}
     for _, entry in ipairs(entries) do

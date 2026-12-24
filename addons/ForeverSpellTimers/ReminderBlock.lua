@@ -47,6 +47,7 @@ local testEnds = 0
 local lines = {}           -- [line id] = its frame: a line that stays keeps its effect, whatever comes or goes around it
 local linesHeight = 0
 local scanQueued = false
+local lossCount = 0         -- how often a known spell was found denied
 local isFormChanged = false -- the client told so since the last look at the buffs and the stance bar
 -- The last spell the player sent and whom it names: "self", "other" or nil when the client does not tell
 local sentSpell, sentTarget = nil, nil
@@ -446,13 +447,15 @@ local function OnCombatText(event, flagText, schoolMask)
     end
 end
 
-local function CheckLearned()
-    local isLess = ns.ReadLearned(state, ns.IsKnown)
-    ns.UpdateReminders()
-    if isLess then
-        -- the client can deny a known spell for a moment (docs/forever-api-notes.md)
+-- Read which spells the character knows, and once more a while after the last loss: the client can deny a known spell for a
+-- moment (docs/forever-api-notes.md)
+local function ReadLearned(isSecondLook)
+    if ns.ReadLearned(state, ns.IsKnown, isSecondLook) then
+        lossCount = lossCount + 1
+        local loss = lossCount
         C_Timer.After(ns.SPELLS_AGAIN, function()
-            ns.ReadLearned(state, ns.IsKnown)
+            -- a later loss has a second look of its own
+            ReadLearned(loss == lossCount)
             ns.UpdateReminders()
         end)
     end
@@ -486,7 +489,8 @@ listener:SetScript("OnEvent", function(_, event, ...)
         ns.OnReminderDeath(state, GetTime())
         ns.UpdateReminders()
     elseif event == "SPELLS_CHANGED" then
-        CheckLearned()
+        ReadLearned()
+        ns.UpdateReminders()
     else
         -- the buffs (a payload can be secret and is not read) or the stance bar changed, or the client hides or shows
         -- buffs from now on
@@ -511,7 +515,7 @@ function ns.RefreshReminders()
         end
     end
     ns.SetReminders(state, entries, db.reminders.options)
-    ns.ReadLearned(state, ns.IsKnown)
+    ReadLearned()
     listener:UnregisterAllEvents()
     if #entries > 0 then
         for _, event in ipairs(EVENTS) do
@@ -651,7 +655,7 @@ end
 -- What the client says about the items of the class's reminders (FRV-976) and about the weapons, the latter for every
 -- class: which reminders go by them or not (FRV-983)
 local function PrintItemsAndWeapons()
-    for _, line in ipairs(ns.DescribeItems(GetClassReminders(), state.knows)) do
+    for _, line in ipairs(ns.DescribeItems(GetClassReminders(), state.lastKnows)) do
         Print(line[1], line[2])
     end
     for _, line in ipairs(ns.DescribeWeapons()) do

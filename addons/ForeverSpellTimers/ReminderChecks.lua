@@ -229,7 +229,8 @@ end
 --------------------------------------------------------------------------------
 
 -- Where the item stands that alone counts for an entry with bestOnly: at the place of the first of its spells that the
--- character knows, nil when none is known; knows: [spell ID] = whether the character knows it
+-- character knows, nil when none is known; knows: [spell ID] = whether the character knows it, the state's lastKnows, so
+-- a spell the client denies for a moment does not make a lesser item count
 function ns.FindBestItem(entry, knows)
     for index, spell in ipairs(entry.spells) do
         for _, spellID in ipairs(spell.ids) do
@@ -265,12 +266,12 @@ end
 
 -- facts.items: the counts now, facts.itemsAtStart: those read last before this fight
 function ns.REMINDER_CHECKS.items(state, entry, facts)
-    local count = ns.CountItems(entry, facts.items, state.knows)
+    local count = ns.CountItems(entry, facts.items, state.lastKnows)
     if not count
-        or entry.quietWhenUsed and facts.inCombat and ns.CountItems(entry, facts.itemsAtStart, state.knows) ~= 0 then
+        or entry.quietWhenUsed and facts.inCombat and ns.CountItems(entry, facts.itemsAtStart, state.lastKnows) ~= 0 then
         return nil
     end
-    local best = entry.bestOnly and ns.FindBestItem(entry, state.knows)
+    local best = entry.bestOnly and ns.FindBestItem(entry, state.lastKnows)
     local spellID, item = best and entry.spells[best].ids[1] or nil, best and entry.items[best] or nil
     if count == 0 then
         return "missing", nil, spellID, nil, item and { item = item }
