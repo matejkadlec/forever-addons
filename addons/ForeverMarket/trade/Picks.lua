@@ -9545,8 +9545,10 @@ end
 --     and also once they are completed or unfrozen: of one that was frozen in the plan those it took there (P.planTook),
 --     else those it was planned with; of one completed before the plan none
 --   * of one with a new target since (moved: FM.PlaceFrozen) nobody knows which of the plan's units it has: FM.EditedStock
---     leaves it its units. One that joined the plan since (out) has those it was judged with, which the plan gave others too
+--     leaves it its units. One that joined the plan since (out) has those it still needed then, which the plan gave others too
 --   * the listings of one that was frozen in the plan come first, as there, any other's at its place
+--   * the plan's own picks (not frozen since) after the one made again take theirs last, and none that this one was planned with: an added
+--     one was planned with units that those were planned with too
 function FM.ApplyShown(out, ctx, key, last)
     local frozen, own = {}, {}
     for _, e in ipairs(type(ctx.frozen) == "table" and ctx.frozen or EMPTY) do
@@ -9558,9 +9560,15 @@ function FM.ApplyShown(out, ctx, key, last)
     end
     FM.FrozenNeeds(frozen)
     local after, there, late, moved, edited = 0, {}, {}, {}, nil
+    -- planned: the units the pick made again was planned with; rest: the plan's own picks after it
+    local mine, planned, rest = P.planTook and P.planTook[key] or EMPTY, {}, {}
     for i, p in ipairs(out.picks) do
         if p.key == key then
             edited = not p.extra and p or nil
+            FM.PicksHolder(edited and edited.char)
+            for k, n in pairs(not mine.moved and (mine.stock or edited and type(edited.took) == "table" and edited.took.stock) or EMPTY) do
+                planned[FM.PicksStockKey(k)] = n
+            end
         elseif not p.extra and not p.hiddenNow then
             local f, was = own[p.key], P.planTook and P.planTook[p.key] or EMPTY
             local took = type(p.took) == "table" and p.took or EMPTY
@@ -9574,6 +9582,10 @@ function FM.ApplyShown(out, ctx, key, last)
                     stock[k] = math_min(n, was.stock and was.stock[k] or 0)
                     moved[sk] = (moved[sk] or 0) + n - stock[k]
                 end
+            elseif edited and stock and not (ctx.place or was.stock or f or p.frozen or p.done) then
+                -- (p.frozen: also one completed since the plan, whose crafts used its units)
+                rest[#rest + 1] = { p = p, rank = i, stock = stock }
+                stock = {}
             end
             local behind = last and i > last and (ctx.place or not was.used)
             local list = behind and late or there
@@ -9599,20 +9611,27 @@ function FM.ApplyShown(out, ctx, key, last)
             if owner and not P.cooldownUsed[owner] then P.cooldownUsed[owner] = { key = p.key, recipe = craft.recipe, set = true } end
         end
     end
+    for _, r in ipairs(rest) do
+        FM.PicksHolder(r.p.char)
+        local stock = {}
+        for k, n in pairs(r.stock) do
+            local sk = FM.PicksStockKey(k)
+            stock[k] = math_min(n, math_max(0, (P.stockLeft[sk] or StockOf(k)) - (planned[sk] or 0)))
+        end
+        Apply({ used = EMPTY, stock = stock, made = EMPTY, held = 0, invest = 0, deposit = 0 }, r.p.key, r.rank, r.p.char)
+    end
+    for _, list in pairs(rest[1] and P.taken or EMPTY) do -- (named in the plan's order)
+        table_sort(list, function(x, y) return x.rank < y.rank end)
+    end
     FM.SettleLinks(there) -- what their links save (FRV-722)
     if late[1] then -- with what links save those after it and what they buy again (FRV-958)
         for _, p in ipairs(late) do there[#there + 1] = p end
         after = after + P.linkSaved[1] - FM.LinkSaved(FM.PickLinks(there, P.noStock, P.ownStock ~= true), there)
     end
     if not ctx.place then
-        local was, stock = P.planTook and P.planTook[key] or EMPTY, {}
-        FM.PicksHolder(edited and edited.char)
-        for k, n in pairs(not was.moved and (was.stock or edited and type(edited.took) == "table" and edited.took.stock) or EMPTY) do
-            stock[FM.PicksStockKey(k)] = n
-        end
-        local shown = was.moved and there or {}
-        for i, p in ipairs(not was.moved and out.picks or EMPTY) do shown[i] = p end
-        P.edited = { key = key, pick = not was.moved and edited or nil, stock = stock, moved = moved, seen = {}, picks = shown,
+        local shown = mine.moved and there or {}
+        for i, p in ipairs(not mine.moved and out.picks or EMPTY) do shown[i] = p end
+        P.edited = { key = key, pick = not mine.moved and edited or nil, stock = planned, moved = moved, seen = {}, picks = shown,
             links = FM.PickLinks(shown, P.noStock, P.ownStock ~= true) }
     end
     return after
@@ -9644,22 +9663,22 @@ function FM.EditedStock(key, sk)
     P.stockLeft[sk] = left
 end
 
--- The units of an item bought since the plan that count as bought for the edited pick once it needs them, but do not yet.
--- key: also one of FM.VendorKey
+-- The units of an item bought since the plan that count as bought for no pick of it: for the edited one as soon as it needs
+-- them. key: also one of FM.VendorKey
 function FM.EditedBought(e, key)
     local from = P.asOf or P.now
     local total = FM.BoughtSince and FM.BoughtSince(key, from) or 0
     local flight = FM.SnipeInFlight and not FM.VendorItem(key) and FM.SnipeInFlight(key) or 0
     if total + flight <= 0 then return 0 end
-    local item = FM.VendorItem(key) or key
-    local all = { key = e.key, kind = "craft", planAt = from, purchases = { { key = item, ah = math.huge, vendor = math.huge } } }
-    local picks, placed = {}, false
-    for i, p in ipairs(e.picks) do
-        picks[i] = p.key == e.key and all or p
-        placed = placed or p.key == e.key
+    -- one more pick, out of scope, that buys all it can get shares them after all of the plan
+    local rest = { key = "", kind = "craft", extra = true, planAt = from,
+        purchases = { { key = FM.VendorItem(key) or key, ah = math.huge, vendor = math.huge } } }
+    local picks = {}
+    for _, p in ipairs(e.picks) do
+        if not p.extra then picks[#picks + 1] = p end
     end
-    if not placed then picks[#picks + 1] = all end
-    return math_max(0, FM.FrozenBoughtFor(all, key, from, total, picks, nil, flight) - (e.pick and FM.UnitsBought(e.pick, key) or 0))
+    picks[#picks + 1] = rest
+    return FM.FrozenBoughtFor(rest, key, from, total, picks, nil, flight)
 end
 
 -- The plan shown keeps what its frozen picks took (out.pickFrozenTook) for the picks edited later: a pick planned again alone
@@ -9806,21 +9825,26 @@ function FM.PlaceFrozen(out, ctx, key)
         if p.key == key then index, old = i, p elseif not p.extra then inPlan = inPlan + 1 end
     end
     StartPass(ctx)
-    local ok, pick = pcall(function()
+    local ok, pick, needs = pcall(function()
         local all, mine = {}, nil
         for _, e in ipairs(type(ctx.frozen) == "table" and ctx.frozen or EMPTY) do
             local p = not P.hidden[e.key] and FM.FrozenPassPick(e, nil)
-            if p and e.key == key then mine = p end
-            if p and not p.done then all[#all + 1] = p end
+            if p and e.key == key then
+                mine = p
+                if p.done then p = FM.FrozenPassPick(e, nil) end -- (a copy, for what it needed at the plan's moment)
+                all[#all + 1] = p
+            elseif p and not p.done then
+                all[#all + 1] = p
+            end
         end
-        if not mine or mine.done then return mine end
+        if not mine then return nil end
         FM.FrozenNeeds(all)
         -- the frozen picks before it buy first, then it: whether the AH still has what it needs (frozenShort)
         for _, p in ipairs(all) do
             FM.FrozenTake(p)
-            if p == mine then break end
+            if p.key == key then break end
         end
-        return mine
+        return mine, P.frozenTook[key].stock
     end)
     P = nil
     if not ok then
@@ -9833,14 +9857,16 @@ function FM.PlaceFrozen(out, ctx, key)
     local at = old and not old.extra and index or math_min(pick.frozenPos or 1, inPlan + 1)
     if old then table.remove(out.picks, index) end
     table.insert(out.picks, at, pick)
-    local was = type(out.pickFrozenTook) == "table" and out.pickFrozenTook[key] or EMPTY
-    if was.out or not old or old.extra then
-        -- the plan did not count it: the units it was judged with, also once it has a new target
-        FM.NoteTook(out, key, { out = true, moved = was.out, stock = was.out and was.stock
-            or FM.FrozenCopy(type(pick.took) == "table" and pick.took.stock or nil) or {} })
-    elseif not (old.planAt == pick.planAt and old.amount == pick.amount) then
+    -- what the plan's entry says of it stays, also over a time it was hidden, until it gets a new target
+    local was = type(out.pickFrozenTook) == "table" and out.pickFrozenTook[key] or nil
+    local there = old and not old.extra
+    if not (was or there) then
+        FM.NoteTook(out, key, { out = true, stock = needs }) -- the plan did not count it: the units it still needed then
+    elseif there and not (old.planAt == pick.planAt and old.amount == pick.amount)
+        or not there and (tonumber(pick.planAt) or 0) > (ctx.asOf or math.huge) then
         -- (used: it still takes its listings before the plan's own picks)
-        FM.NoteTook(out, key, { moved = true, used = not was.done and was.used or nil })
+        was = was or EMPTY
+        FM.NoteTook(out, key, { moved = true, out = was.out, stock = was.out and was.stock or nil, used = not was.done and was.used or nil })
     end
     FM.NumberPicks(out)
     return pick

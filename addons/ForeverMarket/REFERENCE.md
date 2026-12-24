@@ -2874,11 +2874,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         buys no more and the ones dearer than its "up to" price are theirs (FRV-1030, until 1.226.21 they were priced past
         the dearer ones).
       * **An amount you change later**, up or down, is made as of the plan, whatever you bought, crafted or sold since
-        (FRV-1028, FRV-1033): every frozen pick, wherever it stands and also once it is completed or unfrozen, has the units
-        and the listings the plan gave it, and the pick you change keeps the units of yours it was planned with. Of those
-        the plan left over it gets no more than are there now for no pick: what a craft or a frozen pick's new target used,
-        or what you sold, it buys. Until 1.226.21 a lowered amount used the units of a frozen pick further down the plan,
-        and materials used since the plan could count as yours until the next one. Not yet verified in game
+        (FRV-1028, FRV-1033): every frozen pick, wherever it stands and also once it is completed or unfrozen or was hidden
+        for a while, has the units and the listings the plan gave it, and the pick you change keeps the units of yours it
+        was planned with that no frozen pick needs. A pick you added has them before the plan's own picks after it. Of the
+        units the plan left over it gets no more than are there now for no pick: what a craft or a frozen pick's new target
+        used, or what you sold, it buys. Until 1.226.21 a lowered amount used the units of a frozen pick further down the
+        plan, and materials used since the plan could count as yours until the next one. Not yet verified in game
       * **A purchase two picks share** (FRV-736) goes to what each still has to buy after the units it takes from other
         picks. What was bought for a pick beyond what its crafts still need (they took a unit that was another's) is there
         for the next pick that buys the item. Not yet verified in game
