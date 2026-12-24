@@ -1060,6 +1060,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * Craft, Learn and Level up, where no plan buys one, have the line for a station you hold, placed or can craft ("you
     have none: craft one or buy one on the AH (from 4g 69s 0c)"). A recipe without a station has none of this. A pick
     frozen before 1.203 keeps its old texts. Not yet verified in game
+  * **For a material** (1.226.17, FRV-1003): a material the plan crafts itself (leather to cure, say) can need a station too.
+    The pick then has it like its own, with the material named: "buy a Tanning Rack up to 2g 10s 0c and use it for Cured
+    Rugged Hide", "Station: Tanning Rack, buy one on the AH up to 2g 10s 0c (for Cured Rugged Hide)" ("for its materials"
+    for more than one). Its price comes out of Expected and goes into Invest, and it is one of the plan's purchases. A
+    station the pick's own recipe needs anyway serves both. Once the pick has crafted all of that material, the step goes
+    and the line says "needed no more". When the plan crafts a material at a station and when it buys it: One crafting
+    station a plan below
 * **One station for several picks** (1.112, FRV-407; `Groups` in trade/Picks.lua `FM.ComputePicks`,
   `FM.PickOnlyWithText`): picks that need the same station you do not have share it, and the plan buys it once. In
   each look the planner also judges, for each such station on the AH, the candidates that need it as if it were
@@ -1158,9 +1165,33 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     note below. A number of yours that brings another station into the plan shown lets Refresh wait: the next plan goes by
     it. Taken back, the pick leaves with the reason above
   * A plan that is held (FRV-768) ends in a new one when a pick of its own needs a station that no longer stands while the
-    cooldown runs
-  * Not covered: a station that only a material needs which the plan crafts itself, and whether all crafts at one station
-    fit into its 15 minutes. That the cooldown is each character's own is what the saved data shows
+    cooldown runs, also for a material it still has to craft (FRV-1003)
+  * **Materials crafted at a station** (1.226.17, FRV-1003; `FM.CampMats` in trade/Picks.lua) count the same: a material is
+    crafted there only when its station is the one the pick's own recipe uses, the plan's one, or one of yours that still
+    stands. Else the plan buys the material, and its line on the pick says why: "bought: needs a Tanning Rack, the plan
+    uses a Sewing Machine (1 hour shared cooldown)" (or "this pick uses ...", or the cooldown with its minutes). The pick is
+    left out only when nobody sells the material ("Cured Rugged Hide needs a Tanning Rack: your camp features are on
+    cooldown for 37 min") or when it earns too little with the material bought
+    * A station that costs more than crafting the material saves is not bought: "bought: a Tanning Rack (2g 10s 0c) would
+      cost more than it saves". Each pick is judged both ways and the better one stays
+    * When the plan chooses its station, a pick that needs one for a material only counts with what crafting the material
+      earns more than buying it
+    * Your own pick crafts a material nobody sells at a second station all the same: both are in its steps, with the note
+      below
+  * **The 15 minutes** (1.226.17, FRV-1004; `FM.StationSeconds` in trade/Stations.lua): all crafts of the plan at one station,
+    its materials' included, fit into the 15 minutes it stands, less 1 minute for the way there, its window and the next
+    recipe. A craft counts with its cast time and the gap after it (13 seconds while the client does not tell the cast time).
+    A station of yours that stands already has only the whole minutes left of it, less the same minute; of another
+    character's nothing is known, so it counts as a new one
+    * The picks take the time in the plan's order. One that would run past the end gets fewer units: "Stops there: the
+      Tanning Rack stands 15 minutes: no more crafts fit." ("... stands only 4 more minutes: ..."). One with no time left is out
+      of scope: "Not in the plan: the Tanning Rack stands 15 minutes: the plan's other crafts there leave no time for it."
+    * A material crafted there takes its time too. When the pick then makes fewer units, it is also judged buying the
+      material, and the better one stays
+    * **Your own picks** (accepted, frozen, added or with your number) come first and are never made smaller; an accepted one
+      counts with the crafts it has left. When they alone take longer, each of them says so: "Your own picks craft 20 min at
+      the Tanning Rack: the Tanning Rack stands 15 minutes. Craft the rest at another one an hour later."
+  * That the cooldown is each character's own is what the saved data shows
     ([forever-api-notes](../../docs/forever-api-notes.md)). Not yet verified in game
 * **One camp feature at a time** (1.144, FRV-523; `FM.CampNotes`, `FM.AddCampNotes` in trade/Sources.lua): since 1.226.4
   only your own picks (accepted, frozen, added or with your number) can need different stations of one character. The
@@ -1170,7 +1201,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Tanning Rack, or wait." (the minutes as of the plan; "Bankalt's camp features ..." for another character's). A note only:
   amounts, order and confidence stay, since someone else's station nearby is common. A station you
   placed that still stands needs none (1.203, FRV-740). Only the
-  plan's picks that craft get it (not a Stock pick, a flip, a resell or a pick out of scope). Not yet verified in game
+  plan's picks that craft get it (not a Stock pick, a flip, a resell or a pick out of scope), and since 1.226.17 (FRV-1006)
+  a completed one that is still shown counts as no station of the plan. A cooldown that began before the computer was last
+  started is told with its real minutes (1.226.17, FRV-1006). Not yet verified in game
 * Skill-up colors (1.80, FRV-291, `trade/SkillUp.lua`): a recipe's color at your skill now, as the profession window
   colors it: **Orange** (every craft a skill-up) below its yellow point, **Yellow** (usually) from it, **Green**
   (sometimes) from halfway to gray, **Gray** (never) from its gray point; a recipe still to learn that every known way

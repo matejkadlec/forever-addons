@@ -11,6 +11,11 @@
 --   * a pick you accepted, froze, added or set is never left out: its station decides for the others; two of yours that need
 --     different ones both stay, with the note of FRV-523
 --   * the cooldown is the client's answer for a camp feature you hold, else an hour from the last station the character placed
+--   * a material the plan crafts itself at a station counts the same (FRV-1003): the pick has that station in its steps,
+--     tooltip and costs; one that does not fit the plan's station or the cooldown, or that costs more than the crafting saves,
+--     is not used, the material is bought; the pick is left out only when nobody sells it; your own pick crafts it anyway
+--   * the crafts at one station fit into its 15 minutes less one for the way (FRV-1004), your picks' first; a pick gets fewer
+--     units or is left out, and says so; yours are never made smaller, a note says when they alone take longer
 -- That the cooldown is each character's own is what the saved data shows, not yet seen in game (docs/forever-api-notes.md).
 
 local H = require("harness")
@@ -19,10 +24,12 @@ local W = require("holdings")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
     "trade/RequirementData.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
-    "trade/Picks.lua" }
+    "trade/Picks.lua", "trade/CooldownData.lua", "trade/Cooldowns.lua" }
 local SEWING, TANNING, OVEN = "279945", "279941", "279982"
 local NAMES = { [SEWING] = "Sewing Machine", [TANNING] = "Tanning Rack", [OVEN] = "Iron Oven" }
 local SHARED = "needs %s, the plan uses %s (1 hour shared cooldown)"
+local CURED = "901"
+local CAST = 13 -- the seconds of a craft whose cast time the client does not tell
 local NOW_MINUTES = 400000
 
 -- Four records, 6 hours apart, each with so many units bought in its interval
@@ -82,6 +89,9 @@ local function Plan(FM, env, rows, price, formula)
     for _, row in ipairs(rows) do sells[row.key] = row.sell end
     local view = { Get = function(key)
         if key == "900" then return { ladder = { { 1000, 100000 } }, qty = 100000, own = 0 } end
+        if key == CURED then
+            return FM.curedAt and { ladder = { { FM.curedAt, 100000 } }, qty = 100000, own = 0 } or { ladder = {}, qty = 0, own = 0 }
+        end
         if NAMES[key] then
             local at = type(price) == "table" and price[key] or type(price) == "number" and price or 2000
             return { ladder = { { at, 3 } }, qty = 3, own = 0 }
@@ -102,6 +112,35 @@ local function Plan(FM, env, rows, price, formula)
     out.view = view
     return by, out
 end
+
+-- The row's material: n of a cured hide per craft, cured at the station from one hide (1000) each, on the AH at price (nil:
+-- none for sale; the same for every row of a plan)
+local function Cured(FM, row, station, n, price)
+    FM.curedAt = price
+    FM.R().names[CURED] = "Cured Hide"
+    local craft = row.craft
+    local made = { unit = 1000, src = "craft", parts = { { key = "900", n = 1, unit = 1000, src = "ah" } }, recipe = "Cured Hide",
+        makes = 1, sure = 1, secs = CAST, other = craft.other, char = craft.char,
+        stations = { { name = NAMES[station], key = station, prof = "Leatherworking", learned = false, skill = 300 } } }
+    if price then
+        row.parts[1] = { key = CURED, n = n, unit = price, src = "ah", craftAlt = made }
+    else
+        made.key, made.n, row.parts[1] = CURED, n, made
+    end
+    return row
+end
+
+-- A pick's stations as text: "Tanning Rack buy for 901", and what its material says of being bought
+local function Stations(pick)
+    local list = {}
+    for _, s in ipairs(pick.stations or {}) do list[#list + 1] = s.name .. " " .. s.how .. (s.mat and " for " .. s.mat or "") end
+    return table.concat(list, ", ")
+end
+local function WhyBought(pick)
+    local m = pick.mats[CURED]
+    return (m.craft or 0) == 0 and m.buyWhy and m.buyWhy.station or nil
+end
+local function Plain(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 
 -- The plan's own picks (not those out of scope), their items in order
 local function In(out)
@@ -338,6 +377,225 @@ H.test("camp station: a number of yours on another station: the plan waits for t
     for _, why in ipairs(waits) do H.eq(why:find("station", 1, true), nil, why) end
 end)
 
+---------------------------------------------------------------- a material crafted at a station (FRV-1003)
+
+H.test("material's station: it is in the pick's steps, tooltip and costs", function()
+    for _, dynamic in ipairs({ false, true }) do
+        local FM, env, held = Setup(dynamic)
+        local row = Cured(FM, Craft(FM, "811", nil, 16000), TANNING, 2, 4000)
+        local by, out = Plan(FM, env, { row })
+        local p = by["811"]
+        H.eq(Stations(p), "Tanning Rack buy for 901", "its material's station")
+        H.eq(p.mats[CURED].craft, 2 * p.runs, "it cures its hides")
+        H.eq(Bought(out), "Tanning Rack", "bought by the plan")
+        H.eq(Plain(FM.PickStationStep(p)), "buy a Tanning Rack up to 20s 0c and use it for Cured Hide", "its step")
+        H.eq(Plain(FM.PickStationText(p, p.stations[1])), "Tanning Rack, buy one on the AH up to 20s 0c (for Cured Hide)", "its tooltip line")
+        local invest, score = p.invest, p.score
+        held[TANNING] = 1
+        p = Plan(FM, env, { row })["811"]
+        H.eq(Stations(p), "Tanning Rack held for 901", "one you hold")
+        H.same({ invest - p.invest, math.floor(p.score - score + 0.5) }, { 2000, 2000 }, "costs nothing: the price was in Invest and in what it earns")
+    end
+end)
+
+H.test("material's station: the pick's own station serves both, once", function()
+    local FM, env = Setup()
+    local by, out = Plan(FM, env, { Cured(FM, Craft(FM, "811", TANNING, 16000), TANNING, 2, 4000) })
+    local p = by["811"]
+    H.eq(Stations(p), "Tanning Rack buy", "one entry")
+    H.eq(p.mats[CURED].craft, 2 * p.runs, "it cures its hides there")
+    H.eq(Bought(out), "Tanning Rack", "one bought")
+    H.eq(p.campSecs[FM.PlayerName() .. "@Tanning Rack"], 3 * CAST * p.runs, "both crafts take their time there")
+end)
+
+H.test("material's station: another one than the pick's own: the material is bought, and nobody selling it leaves the pick out", function()
+    local FM, env = Setup()
+    local by, out = Plan(FM, env, { Cured(FM, Craft(FM, "811", SEWING, 16000), TANNING, 2, 4000) })
+    H.eq(Stations(by["811"]), "Sewing Machine buy", "its own station only")
+    H.eq(WhyBought(by["811"]), "needs a Tanning Rack, this pick uses a Sewing Machine (1 hour shared cooldown)", "why it buys the hides")
+    H.eq(Bought(out), "Sewing Machine", "no Tanning Rack")
+    by, out = Plan(FM, env, { Cured(FM, Craft(FM, "811", SEWING, 16000), TANNING, 2) })
+    H.eq(In(out), "", "none for sale: no pick")
+    H.eq(out.pickWhy["811"], "Cured Hide needs a Tanning Rack, this pick uses a Sewing Machine (1 hour shared cooldown)", "and why")
+end)
+
+H.test("material's station: another one than the plan's: bought, and no longer worth it the pick goes", function()
+    for _, dynamic in ipairs({ false, true }) do
+        local FM, env = Setup(dynamic)
+        local by, out = Plan(FM, env, { Cured(FM, Craft(FM, "811", nil, 11000), TANNING, 2, 4000), Craft(FM, "812", SEWING, 30000) })
+        H.eq(In(out), "811 812", "both")
+        H.eq(Bought(out), "Sewing Machine", "one station, the better one's")
+        H.eq(WhyBought(by["811"]), "needs a Tanning Rack, the plan uses a Sewing Machine (1 hour shared cooldown)", "the hides are bought")
+        _, out = Plan(FM, env, { Cured(FM, Craft(FM, "811", nil, 11000), TANNING, 2, 6000), Craft(FM, "812", SEWING, 30000) })
+        H.eq(In(out), "812", "with hides at 6000 it earns nothing")
+        -- without the other the rack is the plan's
+        by, out = Plan(FM, env, { Cured(FM, Craft(FM, "811", nil, 11000), TANNING, 2, 6000) })
+        H.same({ In(out), Stations(by["811"]) }, { "811", "Tanning Rack buy for 901" }, "alone it cures them")
+    end
+end)
+
+H.test("material's station: what the materials of several picks save decides the station too", function()
+    for _, dynamic in ipairs({ false, true }) do
+        local FM, env = Setup(dynamic)
+        FM.GetSettings().tablePicks, FM.GetSettings().tableInvestPicks = 4, 4
+        local rows = { Craft(FM, "811", SEWING, 14000) }
+        for i = 2, 4 do rows[i] = Cured(FM, Craft(FM, "81" .. i, nil, 16000), TANNING, 1, 6000) end
+        local by, out = Plan(FM, env, rows)
+        H.eq(Bought(out), "Tanning Rack", "three picks save more there than the Sewing Machine's earns")
+        H.eq(by["811"] and by["811"].extra or not by["811"], true, "whose pick is left out")
+        local crafted = 0
+        for i = 2, 4 do crafted = crafted + by["81" .. i].mats[CURED].craft end
+        H.eq(crafted > 0, true, "they cure their hides")
+        -- nearly as cheap on the AH: the other way round
+        for i = 2, 4 do rows[i] = Cured(FM, Craft(FM, "81" .. i, nil, 16000), TANNING, 1, 1100) end
+        by, out = Plan(FM, env, rows)
+        H.eq(Bought(out), "Sewing Machine", "with little to save its own pick decides")
+        H.eq(WhyBought(by["812"]), "needs a Tanning Rack, the plan uses a Sewing Machine (1 hour shared cooldown)", "and the hides are bought")
+        if dynamic then break end
+        -- that pick too weak for a place: no reason names a station the plan does not use
+        FM.GetSettings().tablePicks, FM.GetSettings().tableInvestPicks = 3, 3
+        rows[1] = Craft(FM, "811", SEWING, 9000)
+        by, out = Plan(FM, env, rows)
+        H.eq(Bought(out), "", "no station")
+        for i = 2, 4 do
+            local why = by["81" .. i] and WhyBought(by["81" .. i])
+            H.eq(tostring(why):find("the plan uses", 1, true), nil, "81" .. i .. ": " .. tostring(why))
+        end
+    end
+end)
+
+H.test("material's station: one that costs more than the crafting saves is not bought", function()
+    local FM, env = Setup()
+    local by, out = Plan(FM, env, { Cured(FM, Craft(FM, "811", nil, 16000), TANNING, 2, 4000) }, 900000)
+    H.same({ In(out), Stations(by["811"]), Bought(out) }, { "811", "", "" }, "the pick without a station")
+    H.eq(Plain(WhyBought(by["811"])), "a Tanning Rack (90g 0s 0c) would cost more than it saves", "why it buys the hides")
+end)
+
+H.test("material's station: while the cooldown runs only at one that still stands", function()
+    for _, dynamic in ipairs({ false, true }) do
+        local FM, env = Setup(dynamic)
+        local me = FM.PlayerName()
+        local row = Cured(FM, Craft(FM, "811", nil, 16000), TANNING, 2, 4000)
+        Placed(FM, me, SEWING, 20 * 60)
+        local by, out = Plan(FM, env, { row })
+        H.same({ Stations(by["811"]), Bought(out) }, { "", "" }, "none to place: no station")
+        H.eq(WhyBought(by["811"]), "needs a Tanning Rack: your camp features are on cooldown for 40 min", "the hides are bought")
+        Placed(FM, me, TANNING, 5 * 60)
+        by = Plan(FM, env, { row })
+        H.eq(Stations(by["811"]), "Tanning Rack placed for 901", "the rack stands: it cures them there")
+        -- nobody sells them
+        Placed(FM, me, SEWING, 20 * 60)
+        _, out = Plan(FM, env, { Cured(FM, Craft(FM, "811", nil, 16000), TANNING, 2) })
+        H.eq(In(out), "", "none for sale: no pick")
+        H.eq(out.pickWhy["811"], "Cured Hide needs a Tanning Rack: your camp features are on cooldown for 40 min", "and why")
+    end
+end)
+
+H.test("material's station: your own pick crafts what nobody sells at a second station, named with the shared cooldown", function()
+    local FM, env = Setup()
+    FM.SaveSetPick("811", { n = 2, from = "craft", pos = 1, since = env.clock, at = env.clock })
+    local by, out = Plan(FM, env, { Cured(FM, Craft(FM, "811", SEWING, 16000), TANNING, 2) })
+    H.same({ In(out), by["811"].made }, { "811", 2 }, "it stays with its number")
+    H.eq(Stations(by["811"]), "Sewing Machine buy, Tanning Rack buy for 901", "both stations in its steps")
+    H.same(Lines(by["811"], "Camp features share"),
+        { "Camp features share a 1 hour cooldown: place a Tanning Rack an hour after a Sewing Machine, or use one someone placed." }, "FRV-523's note")
+    by = Plan(FM, env, { Cured(FM, Craft(FM, "811", SEWING, 16000), TANNING, 2, 4000) })
+    H.eq(Stations(by["811"]), "Sewing Machine buy", "for sale: one station")
+end)
+
+---------------------------------------------------------------- the 15 minutes (FRV-1004)
+
+local SLOW = 99.5 -- a craft of 99 seconds and the gap after it
+local function Slow(env, row)
+    env.C_Spell = { GetSpellInfo = function() return { castTime = 99000 } end }
+    row.craft.spell = 1
+    return row
+end
+local function Secs(out, name)
+    local sum = 0
+    for _, p in ipairs(out.picks) do
+        for id, n in pairs(not p.extra and p.campSecs or {}) do if id:find("@" .. name, 1, true) then sum = sum + n end end
+    end
+    return sum
+end
+
+H.test("station time: one large pick makes what fits into 14 of the 15 minutes and says so", function()
+    for _, dynamic in ipairs({ false, true }) do
+        local FM, env = Setup(dynamic)
+        local free = Plan(FM, env, { Slow(env, Craft(FM, "811", nil, 16000)) })["811"]
+        H.eq(free.runs > 8, true, "(without a station it makes more: " .. free.runs .. ")")
+        local by, out = Plan(FM, env, { Slow(env, Craft(FM, "811", TANNING, 16000)) })
+        H.same({ by["811"].runs, Secs(out, "Tanning Rack") }, { 8, 8 * SLOW }, "8 crafts of 99.5 s")
+        H.eq(#Lines(by["811"], "Stops there: the Tanning Rack stands 15 minutes: no more crafts fit."), 1, "the reason")
+    end
+end)
+
+H.test("station time: several picks of one station share it, the last gets fewer units or is left out", function()
+    for _, dynamic in ipairs({ false, true }) do
+        local FM, env = Setup(dynamic)
+        local rows = { Slow(env, Craft(FM, "811", TANNING, 16000)), Craft(FM, "812", TANNING, 15000), Craft(FM, "813", TANNING, 14000) }
+        local by, out = Plan(FM, env, rows)
+        H.eq(In(out), "811 812 813", "all three")
+        H.eq(Secs(out, "Tanning Rack") <= 14 * 60, true, "within 14 minutes: " .. Secs(out, "Tanning Rack"))
+        H.eq(by["811"].runs, math.floor((14 * 60 - (by["812"].runs + by["813"].runs) * CAST) / SLOW), "the slow one gets the rest")
+        H.eq(#Lines(by["811"], "Stops there: the Tanning Rack stands 15 minutes: no more crafts fit."), 1, "and says so")
+    end
+end)
+
+H.test("station time: a material crafted there counts too", function()
+    local FM, env = Setup()
+    -- 8 hides and the craft itself: 9 casts a unit
+    local by, out = Plan(FM, env, { Cured(FM, Craft(FM, "811", TANNING, 16000), TANNING, 8) })
+    H.same({ by["811"].runs, Secs(out, "Tanning Rack") }, { 7, 7 * 9 * CAST }, "7 units of 9 casts")
+    H.eq(#Lines(by["811"], "Stops there: the Tanning Rack stands 15 minutes: no more Cured Hide can be crafted there, and none is for sale."), 1, "the reason")
+    -- for sale a little dearer: bought, so the station's time is the craft's own
+    by, out = Plan(FM, env, { Cured(FM, Craft(FM, "811", TANNING, 26000), TANNING, 8, 1900) })
+    H.eq(by["811"].runs > 7, true, "more units: " .. by["811"].runs)
+    H.eq(Secs(out, "Tanning Rack") <= 14 * 60, true, "within the time")
+    H.eq(WhyBought(by["811"]), "the Tanning Rack stands 15 minutes: no more crafts fit", "why it buys the hides")
+end)
+
+H.test("station time: one that stands already has only the rest of it", function()
+    local FM, env = Setup()
+    local me = FM.PlayerName()
+    local rows = { Slow(env, Craft(FM, "811", TANNING, 16000)), Craft(FM, "812", TANNING, 15000) }
+    Placed(FM, me, TANNING, 10 * 60 + 5) -- 4 minutes and 55 seconds left: 4 less one for the way
+    local by, out = Plan(FM, env, rows)
+    H.same({ In(out), by["812"].runs }, { "812", math.floor(180 / CAST) }, "13 crafts in 3 minutes")
+    H.eq(#Lines(by["812"], "Stops there: the Tanning Rack stands only 4 more minutes: no more crafts fit."), 1, "the reason")
+    H.eq(#Lines(by["811"], "the Tanning Rack stands only 4 more minutes: the plan's other crafts there leave no time for it"), 1, "the other left out")
+    Placed(FM, me, TANNING, 14 * 60 + 5)
+    by, out = Plan(FM, env, rows)
+    H.eq(In(out), "", "its last minute: nothing")
+    H.eq(out.pickWhy["812"], "the Tanning Rack stands only 1 more minute: not one craft fits", "and why")
+end)
+
+H.test("station time: your own picks come first and are never made smaller; alone too long, a note says it", function()
+    for _, how in ipairs({ "number", "accepted" }) do
+        local FM, env = Setup()
+        local slow = Slow(env, Craft(FM, "811", TANNING, 16000))
+        local rows = { slow, Craft(FM, "812", TANNING, 15000), Craft(FM, "813", nil, 9000) }
+        FM.SaveSetPick("811", { n = 6, from = "craft", pos = 2, since = env.clock, at = env.clock })
+        local by, out = Plan(FM, env, how == "accepted" and { slow } or rows)
+        if how == "accepted" then
+            H.same({ FM.FreezePick("811") }, { true }, "accepted")
+            by, out = Plan(FM, env, rows)
+            H.eq(by["811"].frozen, true, "(frozen)")
+        end
+        H.same({ by["811"].runs, Lines(by["811"], "Your own picks") }, { 6, {} }, how .. ": your 6, no note")
+        H.eq(by["812"].runs, math.min(15, math.floor((14 * 60 - 6 * SLOW) / CAST)), how .. ": the plan's own gets the rest")
+        H.eq(Secs(out, "Tanning Rack") <= 14 * 60, true, how .. ": within the time")
+    end
+    local FM, env = Setup()
+    local rows = { Slow(env, Craft(FM, "811", TANNING, 16000)), Craft(FM, "812", TANNING, 15000), Craft(FM, "813", nil, 9000) }
+    FM.SaveSetPick("811", { n = 12, from = "craft", pos = 2, since = env.clock, at = env.clock })
+    local by, out = Plan(FM, env, rows)
+    H.same({ In(out), by["811"].runs }, { "811 813", 12 }, "12 of yours stay 12, nothing else at the rack")
+    H.same(Lines(by["811"], "Your own picks"), { "Your own picks craft 20 min at the Tanning Rack: the Tanning Rack stands 15 minutes. "
+        .. "Craft the rest at another one an hour later." }, "the note")
+    H.eq(#Lines(by["812"], "the Tanning Rack stands 15 minutes: the plan's other crafts there leave no time for it"), 1, "why the other is out")
+end)
+
 ---------------------------------------------------------------- random plans
 
 H.test("camp station: over random rows no plan's own picks need two stations of one character, and what is left out says so", function()
@@ -390,6 +648,135 @@ H.test("camp station: over random rows no plan's own picks need two stations of 
     H.eq(plans == 60 and two > 30 and left > 20, true, string.format("(it had cases: %d plans, %d with a station, %d left out)", plans, two, left))
 end)
 
+-- FRV-1003, FRV-1004: rows with materials crafted at a station, slow crafts, stations that stand, cooldowns and picks of yours
+H.test("material's station and time: over random rows one station of a character, within its time, each crafted material with its station", function()
+    local seed = 1003
+    local function Rnd(n)
+        seed = (seed * 16807) % 2147483647
+        return seed % n + 1
+    end
+    local mats, full, yours = 0, 0, 0
+    for round = 1, 80 do
+        local FM, env, held = Setup(round % 2 == 0)
+        local me = FM.PlayerName()
+        FM.GetSettings().tableChar = "all"
+        env.GetMoney = function() return ({ 60000, 300000, 3000000 })[round % 3 + 1] end
+        env.C_Spell = { GetSpellInfo = function(id) return { castTime = id * 1000 } end }
+        local rows, stations, price = {}, { SEWING, TANNING, OVEN }, Rnd(4) > 1 and 1200 + Rnd(6000) or nil
+        for i = 1, 3 + Rnd(6) do
+            local alt = Rnd(4) == 1 and "Bankalt" or nil
+            local row = Craft(FM, tostring(810 + i), stations[Rnd(5)], 4000 + Rnd(20000), alt)
+            row.craft.spell = Rnd(3) == 1 and 40 + Rnd(80) or nil
+            rows[i] = Rnd(2) == 1 and Cured(FM, row, TANNING, Rnd(3), price) or row
+        end
+        FM.curedAt = price
+        local cooldown = Rnd(4) == 1
+        if cooldown then Placed(FM, me, stations[Rnd(3)], Rnd(50) * 60) end
+        if Rnd(4) == 1 then held[stations[Rnd(3)]] = 1 end
+        if Rnd(3) == 1 then
+            FM.SaveSetPick("811", { n = 1 + Rnd(12), from = "craft", pos = 1, since = env.clock, at = env.clock })
+            yours = yours + 1
+        end
+        local _, out = Plan(FM, env, rows, { [SEWING] = Rnd(30000), [TANNING] = Rnd(30000), [OVEN] = Rnd(30000) }, ({ "ppg", "optimized", "pph" })[Rnd(3)])
+        local at, own, secs, got = {}, {}, {}, {}
+        for _, p in ipairs(out.picks) do
+            local who, what = p.char or me, "round " .. round .. ", " .. p.key
+            for _, s in ipairs(p.kind == "craft" and not p.extra and p.stations or {}) do
+                local stands = who == me and FM.StationPlaced(s.key)
+                if not stands then
+                    if not p.amountSet then
+                        H.eq(at[who] == nil or at[who] == s.name, true, what .. ": " .. tostring(at[who]) .. " and " .. s.name)
+                        H.eq(who == me and cooldown, false, what .. ": a station to place while the cooldown runs")
+                    end
+                    at[who] = at[who] or s.name
+                end
+                local id = who .. "@" .. s.name
+                local sum = s.secs or 0
+                for key, n in pairs(s.crafts or {}) do
+                    H.eq(n, p.mats[key].craft * CAST, what .. ": the time of its material")
+                    sum = sum + n
+                end
+                H.eq(p.campSecs[id], sum, what .. ": its time")
+                secs[id] = (secs[id] or 0) + sum
+                if not p.amountSet and sum > 0 then own[id] = FM.StationSeconds(s, p.char ~= nil) end
+                if s.how == "buy" or s.how == "craft" then
+                    H.eq(got[id], nil, what .. ": bought twice")
+                    got[id] = true
+                end
+                if s.mat then
+                    H.eq(p.mats[s.mat].craft > 0, true, what .. ": a station for a material it buys")
+                    mats = mats + 1
+                end
+            end
+            local m = p.kind == "craft" and not p.extra and p.mats and p.mats[CURED]
+            if m and (m.craft or 0) > 0 then
+                local found = false
+                for _, s in ipairs(p.stations or {}) do found = found or (s.crafts or {})[CURED] ~= nil end
+                H.eq(found, true, what .. ": cured without a station")
+            end
+            if p.kind == "craft" and not p.extra and tostring(p.stopWhy):find("stands", 1, true) then full = full + 1 end
+        end
+        for id, room in pairs(own) do
+            H.eq(secs[id] <= room + 0.001, true, string.format("round %d, %s: %d s of %d", round, id, secs[id], room))
+        end
+    end
+    H.eq(mats > 20 and full > 8 and yours > 10, true, string.format("(it had cases: %d materials, %d ended by the time, %d of yours)", mats, full, yours))
+end)
+
+-- What a plan judged before is used again only while nothing it read changed (FRV-770): the stations and their time too
+H.test("material's station and time: plans with the looks kept from the plan before are those made without them", function()
+    local moved = 0
+    local function World(seed, forget)
+        local function Rnd(n)
+            seed = (seed * 16807) % 2147483647
+            return seed % n + 1
+        end
+        local FM, env, held = Setup(Rnd(2) == 1)
+        if forget then
+            FM.kept = setmetatable({}, { __newindex = function() end })
+            local judge = FM.PicksJudge
+            FM.PicksJudge = function(c)
+                if c.kept then c.kept.looks = {} end
+                return judge(c)
+            end
+        end
+        env.C_Spell = { GetSpellInfo = function(id) return { castTime = id * 1000 } end }
+        local rows, stations, price = {}, { SEWING, TANNING, OVEN }, 1200 + Rnd(6000)
+        for i = 1, 5 + Rnd(3) do
+            local row = Craft(FM, tostring(810 + i), stations[Rnd(5)], 4000 + Rnd(20000))
+            row.craft.spell = Rnd(3) == 1 and 40 + Rnd(80) or nil
+            rows[i] = Rnd(2) == 1 and Cured(FM, row, TANNING, Rnd(3), price) or row
+        end
+        FM.curedAt = price
+        local prices, plans = { [SEWING] = 2000, [TANNING] = 2000, [OVEN] = 2000 }, {}
+        for step = 1, 4 do
+            local _, out = Plan(FM, env, rows, prices)
+            local list = {}
+            for _, p in ipairs(out.picks) do
+                list[#list + 1] = table.concat({ p.key, p.kind, tostring(p.extra), tostring(p.runs), string.format("%.3f", p.score or 0),
+                    Stations(p), tostring(p.stopWhy), p.mats and p.mats[CURED] and tostring(p.mats[CURED].craft) .. Plain(WhyBought(p)) or "" }, "|")
+            end
+            for key, why in pairs(out.pickWhy or {}) do list[#list + 1] = key .. "=" .. Plain(why) end
+            table.sort(list)
+            plans[step] = table.concat(list, "\n")
+            local what = Rnd(4)
+            if what == 1 then Placed(FM, FM.PlayerName(), stations[Rnd(3)], Rnd(20) * 60)
+            elseif what == 2 then env.clock = env.clock + Rnd(10) * 60
+            elseif what == 3 then held[stations[Rnd(3)]] = Rnd(2) - 1
+            else prices[stations[Rnd(3)]] = Rnd(30000) end
+        end
+        return plans
+    end
+    for seed = 1, 25 do
+        local kept, made = World(seed * 1004, false), World(seed * 1004, true)
+        for step = 1, 4 do
+            H.eq(kept[step], made[step], "seed " .. seed .. ", plan " .. step)
+            if step > 1 and made[step] ~= made[step - 1] then moved = moved + 1 end
+        end
+    end
+    H.eq(moved > 20, true, "(the changes moved the plan: " .. moved .. " times)")
+end)
+
 ---------------------------------------------------------------- a plan that is held
 
 H.test("camp station: a held plan goes on while its station stands and ends in a new one without it once the station is gone", function()
@@ -415,4 +802,85 @@ H.test("camp station: a held plan goes on while its station stands and ends in a
     env.clock = env.clock + 900
     W.Loot(w, M.LEATHER, 5)
     H.eq(FM.trade.pickAt ~= at, true, "gone, its cooldown runs: a new plan")
+end)
+
+-- The vest's cured leather is cured at a Tanning Rack (FRV-1003's report): from the recipe's data to the plan's steps
+local function LoadRack()
+    local files = {}
+    for _, file in ipairs(W.FILES) do
+        files[#files + 1] = file
+        if file == "trade/Sources.lua" then files[#files + 1] = "trade/RequirementData.lua" end
+    end
+    local w = W.Load(files)
+    local FM, env = w.FM, w.env
+    local recipes = env.ForeverArtisanLeatherworkingDB.chars["Tester--0000000A"].recipes
+    recipes["Cured Leather"].tools = { { name = "Tanning Rack" } }
+    recipes["Tanning Rack"] = { id = 1263072, itemId = tonumber(TANNING), learned = false, group = "Camping", name = "Tanning Rack",
+        reagents = { { id = tonumber(M.LEATHER), n = 5 } } }
+    FM.R().names[TANNING], FM.R().names[M.CURED] = "Tanning Rack", "Cured Leather"
+    FM.R().last.fp[TANNING] = require("fixtures").Fingerprint({ owner = "x1", count = 1, buyout = 500, band = 3 })
+    env.clock = env.clock + 60
+    FM.RequestPass("refresh")
+    W.Settle(w)
+    local function Vest()
+        for _, p in ipairs(FM.trade.picks) do if p.key == M.VEST and not p.extra then return p end end
+    end
+    return w, Vest
+end
+
+H.test("material's station, a held plan: the vest gets the rack for its leather, until all of it is cured", function()
+    local w, Vest = LoadRack()
+    local FM, env = w.FM, w.env
+    local function Step() return Plain(FM.PickStationStep(Vest())) end
+    local planned = Vest().mats[M.CURED].craft
+    H.eq(planned, 90, "it cures its leather itself")
+    H.same(Vest().toolsToBuy, { "Tanning Rack" }, "and buys the rack")
+    H.eq(Step(), "buy a Tanning Rack up to 5s 0c and use it for Cured Leather", "its step")
+    local at = FM.trade.pickAt
+    W.Buy(w, M.LEATHER, 80, 100)
+    W.Mailbox(w)
+    W.TakeMail(w)
+    Placed(FM, FM.PlayerName(), TANNING, 0)
+    env.clock = env.clock + 60
+    H.eq(W.Craft(w, M.CURED, 40), 40, "(40 cured)")
+    H.eq(Step(), "use the Tanning Rack you placed for Cured Leather", "placed, 50 to go")
+    H.eq(W.Craft(w, M.CURED, 50), 50, "(the rest)")
+    H.eq(FM.PickStationStep(Vest()), nil, "all cured: it needs no station")
+    H.eq(Plain(FM.PickStationText(Vest(), Vest().stations[1])), "Tanning Rack, needed no more (for Cured Leather)", "says its tooltip")
+    env.clock = env.clock + 1200
+    W.Loot(w, M.LEATHER, 5)
+    H.same({ FM.trade.pickAt, Vest() ~= nil }, { at, true }, "the rack gone, the plan stays: the vests need none")
+end)
+
+H.test("material's station, a held plan: the rack gone before the leather is cured: your vest stays and says so", function()
+    local w, Vest = LoadRack()
+    local FM, env = w.FM, w.env
+    W.Buy(w, M.LEATHER, 80, 100)
+    H.eq(Vest().frozen, true, "(bought for: accepted)")
+    W.Mailbox(w)
+    W.TakeMail(w)
+    Placed(FM, FM.PlayerName(), TANNING, 0)
+    env.clock = env.clock + 60
+    W.Craft(w, M.CURED, 40)
+    H.same(Lines(Vest(), "Your camp features are on cooldown"), {}, "it stands: no note")
+    env.clock = env.clock + 900
+    W.Loot(w, M.LEATHER, 5)
+    H.eq(Vest().mats[M.CURED].craft, 90, "still yours")
+    H.eq(#Lines(Vest(), "Your camp features are on cooldown for 44 min"), 1, "with the minutes left")
+    H.eq(Plain(FM.PickStationStep(Vest())), "buy a Tanning Rack up to 5s 0c and use it for Cured Leather", "and another rack for the rest")
+end)
+
+H.test("material's station, a held plan: the cooldown starts by another station: a new plan buys the leather", function()
+    local w, Vest = LoadRack()
+    local FM, env = w.FM, w.env
+    local at = FM.trade.pickAt
+    env.clock = env.clock + 60
+    W.Loot(w, M.LEATHER, 5)
+    H.eq(FM.trade.pickAt, at, "(the plan is held)")
+    Placed(FM, FM.PlayerName(), SEWING, 0)
+    env.clock = env.clock + 60
+    W.Loot(w, M.LEATHER, 5)
+    H.eq(FM.trade.pickAt ~= at, true, "no rack for an hour: a new plan")
+    H.eq(#((Vest() or {}).stations or {}), 0, "without the rack")
+    H.eq(((Vest() or { mats = {} }).mats[M.CURED] or {}).craft or 0, 0, "that cures nothing")
 end)
