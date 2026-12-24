@@ -33,6 +33,9 @@ ns.DEFAULTS = {
     width = 200,
     height = 16,
     showIcon = true,
+    warnUnder = 0, -- seconds left under which a bar has the warning color, 0: never
+    warnColor = { r = 1, g = 0.15, b = 0.1 },
+    warnOpacity = 100, -- percent, as every bar color's opacity
     unsealedWrath = true, -- the Unsealed Wrath helper; its other settings are wrathHelper (SealTexts.lua)
     x = 0,
     y = -120
@@ -41,7 +44,9 @@ ns.DEFAULTS = {
 -- Value limits of the numeric settings (SettingsList.lua)
 ns.LIMITS = {
     width = { min = 60, max = 400, step = 1 },
-    height = { min = 6, max = 40, step = 1 }
+    height = { min = 6, max = 40, step = 1 },
+    warnUnder = { min = 0, max = 30, step = 1 },
+    opacity = { min = 0, max = 100, step = 1 }
 }
 
 --------------------------------------------------------------------------------
@@ -394,6 +399,16 @@ function ns.ListBars(state, now, withSamples, list)
         end
     end
     return list
+end
+
+-- The color of a spell's bar with this many seconds left and its opacity in percent: the warning color under the set
+-- time, else the spell's own
+function ns.BarColor(db, key, remaining)
+    if remaining < db.warnUnder then
+        return db.warnColor, db.warnOpacity
+    end
+    local spell = db.spells[key]
+    return spell.color, spell.opacity
 end
 
 --------------------------------------------------------------------------------

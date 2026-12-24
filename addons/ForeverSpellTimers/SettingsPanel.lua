@@ -381,31 +381,48 @@ local function DropdownRow(card, def)
 end
 
 -- Open Blizzard's color picker on a color; every change shows at once, Cancel brings the old one back. It stays open
--- while another set is picked, so it keeps to the one it was opened for
-local function OpenColorPicker(color, Set)
+-- while another set is picked, so it keeps to the one it was opened for. opacityPath: the setting of the color's opacity
+-- in percent, nil for a color without one
+local function OpenColorPicker(color, Set, opacityPath)
     if not (ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow) then
         return
     end
     local previous = { r = color.r, g = color.g, b = color.b }
+    local previousOpacity = opacityPath and ns.settings:Get(opacityPath)
     local key = ns.settings:GetShownKey()
+    -- while it opens, the picker can report the new color with the opacity of the color it showed before
+    local isOpen = false
+    local function Apply()
+        if not isOpen then
+            return
+        end
+        local r, g, b = ColorPickerFrame:GetColorRGB()
+        Set({ r = r, g = g, b = b }, key)
+        if opacityPath then
+            ns.SetOption(opacityPath, ColorPickerFrame:GetColorAlpha() * 100, key)
+        end
+    end
     ColorPickerFrame:SetupColorPickerAndShow({
         r = color.r,
         g = color.g,
         b = color.b,
-        hasOpacity = false,
-        swatchFunc = function()
-            local r, g, b = ColorPickerFrame:GetColorRGB()
-            Set({ r = r, g = g, b = b }, key)
-        end,
+        hasOpacity = opacityPath ~= nil,
+        opacity = previousOpacity and previousOpacity / 100,
+        swatchFunc = Apply,
+        opacityFunc = opacityPath and Apply or nil,
         cancelFunc = function()
             Set(previous, key)
+            if opacityPath then
+                ns.SetOption(opacityPath, previousOpacity, key)
+            end
         end
     })
+    isOpen = true
 end
 
--- A square that shows a color; its edge is gold while it is the chosen one
-local function Swatch(card, x, middle)
-    local swatch = CreateFrame("Button", nil, card.box)
+-- A square that shows a color; its edge is gold while it is the chosen one. name: its frame's, nil for none
+local function Swatch(card, x, middle, name)
+    local swatch = CreateFrame("Button", name and NAME .. name, card.box)
     swatch:SetSize(SWATCH, SWATCH)
     swatch:SetPoint("LEFT", card.box, "TOPLEFT", x, middle)
     local edge = swatch:CreateTexture(nil, "BACKGROUND")
@@ -438,7 +455,7 @@ local function IsSameColor(a, b)
 end
 
 -- A color: presets to click (def.presets, a list of { name, r, g, b }, nil for none) and a last square that opens the
--- color picker. def: path, tip, why
+-- color picker. def: path, tip, why; name (that square's), opacityPath (the setting of the color's opacity) or nil
 local function ColorRow(card, def)
     Declared(def)
     local label, middle = ValueLabel(card, def)
@@ -452,9 +469,9 @@ local function ColorRow(card, def)
         AddTip(swatch, def, preset.name)
         swatches[index] = swatch
     end
-    local custom = Swatch(card, VALUE_X + #presets * (SWATCH + SWATCH_GAP) + (#presets > 0 and 10 or 0), middle)
+    local custom = Swatch(card, VALUE_X + #presets * (SWATCH + SWATCH_GAP) + (#presets > 0 and 10 or 0), middle, def.name)
     custom:SetScript("OnClick", function()
-        OpenColorPicker(def.Get(), def.Set)
+        OpenColorPicker(def.Get(), def.Set, def.opacityPath)
     end)
     AddTip(custom, def, "Any color", "Opens the color picker. " .. def.tip)
     local customLabel = card.box:CreateFontString(nil, "ARTWORK", FONT)
@@ -470,6 +487,10 @@ local function ColorRow(card, def)
                 swatches[index].ShowColor(preset, isChosen)
             end
             custom.ShowColor(color, #presets > 0 and not isPreset)
+            if def.opacityPath then
+                local opacity = ns.settings:Get(def.opacityPath)
+                customLabel:SetText(opacity < 100 and string_format("Change (%d%%)", opacity) or "Change")
+            end
         end,
         Enable = function(on)
             for _, swatch in ipairs(swatches) do
@@ -878,6 +899,15 @@ local function BuildGeneral(tab)
     NumberRow(bars, { name = "Width", path = "width", tip = "The width of a bar in pixels." })
     NumberRow(bars, { name = "Height", path = "height", tip = "The height of a bar in pixels. A low bar has no texts." })
     Check(bars, { name = "ShowIcon", path = "showIcon", tip = "The spell's icon at the left end of its bar." })
+    NumberRow(bars, { name = "WarnUnder", path = "warnUnder", tip = "A bar with less time left than this shows in the "
+        .. "warning color, on every class: 1 to 30 seconds, 0 for never." })
+    ColorRow(bars, {
+        name = "WarnColor", path = "warnColor", opacityPath = "warnOpacity",
+        tip = "The color of a bar that is about to end, and its opacity: at 0% only its texts and icon are left.",
+        why = function(db)
+            return WhyOff(db) or db.warnUnder == 0 and "Not used while \"Warning color under\" is 0." or nil
+        end
+    })
     EndCard(bars)
 
     local position = Card(tab, "Position")
@@ -1082,7 +1112,8 @@ local function BuildClass(tab, class)
         })
         Check(card, { name = entry.key, path = path .. ".enabled", tip = entry.note })
         ColorRow(card, {
-            path = path .. ".color", tip = "The color of the bar.",
+            name = entry.key .. "Color", path = path .. ".color", opacityPath = path .. ".opacity",
+            tip = "The color of the bar and its opacity: at 0% only its texts and icon are left.",
             why = function(db)
                 return WhyOff(db) or not db.spells[entry.key].enabled
                     and string_format("Needs \"%s\".", ns.settings:GetEntry(path .. ".enabled").label) or nil

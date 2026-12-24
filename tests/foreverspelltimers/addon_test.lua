@@ -49,7 +49,7 @@ local function AddWidgets(env)
         function frame:SetValue(value) self.value = value end
         function frame:SetSize(width) self.width = width end
         function frame:SetTexture(texture) self.texture = texture end
-        function frame:SetStatusBarColor(r, g, b) self.color = { r, g, b } end
+        function frame:SetStatusBarColor(r, g, b, a) self.color, self.opacity = { r, g, b }, a end
         function frame:SetChecked(on) self.checked = on end
         function frame:GetChecked() return self.checked end
         function frame:HasFocus() return false end
@@ -373,6 +373,47 @@ end)
 local function Control(env, name)
     return env["ForeverSpellTimersSettings" .. name]
 end
+
+H.test("the warning color on a running bar, and the color picker with opacity (FRV-589)", function()
+    local ns, env = Load("HUNTER")
+    local function Look()
+        env.ForeverSpellTimersFrame.scripts.OnUpdate()
+        local status = env.ForeverSpellTimersBar1.status
+        return { status.color[1], status.color[2], status.color[3], status.opacity }
+    end
+    env.SlashCmdList.FST("test")
+    env.clock = 109
+    H.same(Look(), { 0, 1, 1, 1 }, "off by default: the hawk's color, solid")
+    H.eq(Control(env, "WarnColor").isOn, false, "its color is greyed")
+    ns.SetOption("warnUnder", 5)
+    H.eq(Control(env, "WarnColor").isOn, true, "it counts now")
+    env.clock = 106
+    H.same(Look(), { 0, 1, 1, 1 }, "6 s left")
+    env.clock = 107.5
+    H.same(Look(), { 1, 0.15, 0.1, 1 }, "4.5 s left")
+    ns.SetOption("warnOpacity", 50)
+    H.same(Look(), { 1, 0.15, 0.1, 0.5 }, "the opacity alone changed")
+
+    -- as the client's: it can tell of a change while it opens, with the opacity of the color it showed before
+    local picker = { rgb = { 0, 0, 1 }, alpha = 0.1 }
+    env.ColorPickerFrame = picker
+    function picker:GetColorRGB() return unpack(self.rgb) end
+    function picker:GetColorAlpha() return self.alpha end
+    function picker:SetupColorPickerAndShow(info)
+        self.info = info
+        info.swatchFunc()
+        self.alpha = info.opacity
+    end
+    local hawk = ns.GetDB().spells.summonHawk
+    Control(env, "summonHawkColor").scripts.OnClick()
+    H.same({ hawk.color, hawk.opacity, picker.info.hasOpacity, picker.info.opacity },
+        { { r = 0, g = 1, b = 1 }, 100, true, 1 }, "opening changes nothing")
+    picker.alpha = 0.6
+    picker.info.opacityFunc()
+    H.same({ hawk.color, hawk.opacity }, { { r = 0, g = 0, b = 1 }, 60 }, "both follow the picker")
+    picker.info.cancelFunc()
+    H.same({ hawk.color, hawk.opacity }, { { r = 0, g = 1, b = 1 }, 100 }, "both back on Cancel")
+end)
 
 -- "Reset to default" of the Unsealed Wrath card, confirmed
 local function ResetCard(env)
