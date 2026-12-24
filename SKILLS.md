@@ -31,7 +31,7 @@ When the maintainer asks: read the issue (its form's AddOn, versions, steps, err
 
 ## Verify an API
 
-1. Clone or update `untracked/wow-ui-source` (`forever` branch, [Core Rules](AGENTS.md#core-rules-very-important))
+1. Clone or update `untracked/wow-ui-source` (`forever` branch, [Core Rules](AGENTS.md#core-rules))
 2. Search `Interface/AddOns/Blizzard_APIDocumentationGenerated/` for the function or event; check `Camelot/` overrides before `Mainline/`
 3. Read its flags: `SecretWhen...` / `SecretReturns` need `issecretvalue` guards, `HasRestrictions` means user actions only and never in combat
 4. Not found: treat it as unsupported and say so

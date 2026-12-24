@@ -36,15 +36,15 @@ This file holds the rules for the whole repository. Before changing a subtree, a
 
 ---
 
-## Core Rules (VERY IMPORTANT)
+## Core Rules
 
-- ALWAYS verify APIs against the `forever` branch of https://github.com/Gethe/wow-ui-source
+- Verify every API against the `forever` branch of https://github.com/Gethe/wow-ui-source
   - Clone it shallowly outside the repository or into the gitignored `untracked/` folder, never commit it:
     `git clone --depth 1 --branch forever https://github.com/Gethe/wow-ui-source untracked/wow-ui-source`
   - API documentation: `Interface/AddOns/Blizzard_APIDocumentationGenerated/` (functions, events, secret value flags, restrictions)
   - Camelot overrides: `Camelot/` folders and `[Game]` entries in Blizzard `.toc` files take precedence over `Mainline/`
 - Read `docs/forever-api-notes.md` before writing code, it lists verified Forever-specific behavior
-- IMPORTANT: Keep this file, the nested guides, `README.md` and `CONTRIBUTING.md` updated when AddOns are added, removed, renamed, backported, or when user-facing behavior, slash commands, settings, installation/sync behavior, screenshots, or documentation-relevant details change; [Tests and Documentation](#tests-and-documentation) says which document a change owes
+- Keep this file, the nested guides, `README.md` (its screenshots included) and `CONTRIBUTING.md` in step with the changes that affect them; [Tests and Documentation](#tests-and-documentation) decides which document a change owes and which it does not
 
 ### Interpretation Rules
 
@@ -57,9 +57,9 @@ This file holds the rules for the whole repository. Before changing a subtree, a
 
 ### API Safety Rules
 
-- NEVER hallucinate API functions
-- NEVER assume an API works on Forever just because it exists on retail; check secret value flags and restrictions
-- NEVER assume Classic Era API (`GetTrackingTexture`, `CombatLogGetCurrentEventInfo`, `UnitAura`, ...) exists
+- Use only API functions and events you found in the `forever` source; a call that does not exist is a Lua error in the game that no check here catches
+- Never assume an API works on Forever just because it exists on retail; check secret value flags and restrictions
+- Never assume Classic Era API (`GetTrackingTexture`, `CombatLogGetCurrentEventInfo`, `UnitAura`, ...) exists
 - If unsure:
   - search the `forever` branch of wow-ui-source
   - search AddOns with official Forever support (e.g. https://github.com/Questie/Questie)
@@ -155,7 +155,7 @@ These apply to all Lua in `addons/` and `backports/`.
 
 ### Sync
 
-- AUTOMATIC SYNC (VERY IMPORTANT): at the end of EVERY change to AddOn files inside `addons/` or `backports/`, sync the changed AddOns into the game yourself, without asking and before replying to the user
+- AUTOMATIC SYNC: at the end of every change to AddOn files inside `addons/` or `backports/`, sync the changed AddOns into the game yourself, without asking and before replying to the user
   - The user expects this on every edit, also for small fixes; never let the in-game copies lag behind the repository, apart from the limits of ONE COPY PER ADDON below
   - Run `scripts/sync-addons.sh <AddOnName> [...]` (without arguments it syncs every AddOn)
   - The script loads developer-specific paths from `.env.sync-addons`
@@ -166,14 +166,14 @@ These apply to all Lua in `addons/` and `backports/`.
   - Syncing never deletes AddOn folders: after an AddOn is renamed or removed, delete its old folder from the game's AddOns folder too (ask for delete permission if needed), otherwise the old copy keeps loading next to the new one
   - If the script cannot run in your environment (for example a remote agent without the user's file system) but you have another way to write into the user's `_forever_/Interface/AddOns` folder (`C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`), copy the changed AddOn folders there instead and verify the copies
   - The Git hooks in `.githooks/` are an optional extra for manual work, they do not replace this rule
-- ONE COPY PER ADDON (VERY IMPORTANT): the game holds one copy of each AddOn, while up to two pieces of work on one AddOn may be in flight at once ([Pull Requests and Code Review](#pull-requests-and-code-review)). So the automatic sync above has these limits, checked again before each sync:
+- ONE COPY PER ADDON: the game holds one copy of each AddOn, while up to two pieces of work on one AddOn may be in flight at once ([Pull Requests and Code Review](#pull-requests-and-code-review)). So the automatic sync above has these limits, checked again before each sync:
   - A run syncs its branch's build only while no other piece of work on that AddOn is in flight (no other open pull request that changes it, and no ticket of another batch for it In Progress), and only when its branch holds what `master` has of the AddOn: after a fetch, `git diff --name-only HEAD...origin/master -- <AddOn folder>` lists nothing. A branch that lacks merged work on the AddOn brings `master` in first (a rebase before publication, a merge once its pull request is open, as The one that merges second says), else its sync waits. A sync that waits comes from `master` after the merge, so the game ends on the merged state and never runs a build older than `master`'s copy, also not on saved data a merged migration has already changed
   - Right after the merge of its own pull request, a local run syncs `master`'s copy of the AddOns its batch changed, also when it synced its branch before: from the batch's worktree, switched to `origin/master` before it is removed ([`finalize-pr`](.claude/skills/finalize-pr/SKILL.md), After the merge)
   - While a pull request of that AddOn waits for his in-game test (label `in-game-qa`), its build stays in the game: nothing else of that AddOn is synced, neither another branch nor `master` after another merge, until he has answered. Its own handoff syncs its head ([In-Game QA](#in-game-qa)), and its merge brings `master`'s copy afterwards
   - A tools-only batch ([Pull Requests and Code Review](#pull-requests-and-code-review)) in flight does not hold back another batch's sync. It syncs nothing itself while another piece of work on the AddOn is in flight, also not `master` right after its merge: that would replace the other branch's build in the game for scripts the game never loads, and the other merge brings them anyway
   - The saved data backup below applies to every one of these syncs: the first sync that brings a migration, repair or cleanup into the game takes it, from a branch or from `master`
   - A cloud run keeps the same limits in the commands it gives him ([Ending a response](#ending-a-response))
-- SAVED DATA BACKUP (VERY IMPORTANT): before a sync brings a build that migrates, repairs or cleans up an AddOn's saved data into the game (a new SavedVariables format, a one-time repair, a new pruning rule), back up that AddOn's saved data yourself; never make the copy a step for the maintainer when you can reach his game folder
+- SAVED DATA BACKUP: before a sync brings a build that migrates, repairs or cleans up an AddOn's saved data into the game (a new SavedVariables format, a one-time repair, a new pruning rule), back up that AddOn's saved data yourself; never make the copy a step for the maintainer when you can reach his game folder
   - Why: the synced build runs on his live data at his next `/reload`, before he reads any step of What to test, and WoW's own `<AddOn>.lua.bak` keeps the state before it only until the next save
   - The files: `<AddOn>.lua` and `<AddOn>.lua.bak` in each `WTF/Account/<account>/SavedVariables/` folder that has them, and for an AddOn whose `.toc` has `## SavedVariablesPerCharacter` (ForeverCraftQueue, ForeverSpecBars, ForeverSpellTimers and Skada among them; read the `.toc`) also in each `WTF/Account/<account>/<realm>/<character>/SavedVariables/`
   - The `WTF` folder sits next to `Interface` in the `_forever_` folder: `$SYNC_ADDONS_DEST_DIR/../../WTF`, with `SYNC_ADDONS_DEST_DIR` read the way `scripts/sync-addons.sh` reads it (source the main checkout's `.env.sync-addons`, which holds only the game path and no secret, and strip a trailing `\r`)
@@ -246,7 +246,7 @@ Nothing here runs the game: `luac5.1 -p` proves syntax only and `tests/run.sh` c
     - A run that could not sync (a cloud run): the first numbered item of What to test is the file to copy before the `/reload` (`WTF/Account/<account>/SavedVariables/<AddOn>.lua`, and the per-character files of an AddOn that has them), the note on the sync above it says to copy it first, and one look that the old data is still there
 - **Nothing to test:** documentation, agent guides, `tools/`, `tests/`, Git hooks and scripts, `.claude/`, and `services/` (its own checks and the deploy run are its proof)
 - **What decides the kind:** the two cases above and the maintainer's own words, nothing else
-  - Ticket text an agent wrote does not decide it, whether written before this rule or after: an "In-game QA: needed" or "gated" line in a ticket's Notes, a `🤖` comment, a description an agent wrote from his request (unless it quotes him asking for the test). Classify by this rule, not by such text
+  - Ticket text an agent wrote does not decide it: an "In-game QA: needed" or "gated" line in a ticket's Notes, a `🤖` comment, a description an agent wrote from his request (unless it quotes him asking for the test). Classify by this rule, not by such text
   - When he says in the ticket or the chat that he does not want to test something, it is the optional kind, also in case 1
   - Whether a call or flow is verified in game is read from `docs/forever-api-notes.md`; any other doubt you decide yourself, without asking, and a doubtful case is the optional kind
   - When one pull request mixes kinds, the stricter kind counts
@@ -366,7 +366,6 @@ Players report bugs and ideas as GitHub issues through the two issue forms (`.gi
     - In doubt a pull request is not low-risk, and the reviewer's word that its diff holds another kind of change is such a doubt: from that round on it is not low-risk, and its P2s fail the round
     - The in-game QA gate is not lowered: the reviewer's finding that a change of one of the two gated cases is not marked for the maintainer's test ([In-Game QA](#in-game-qa)) fails a low-risk round too
   - A finding that is wrong, contradicts the maintainer's request or needs his decision is not applied but reported to him and noted in a pull request comment; when it is a finding that fails its round, the pull request stays open until he answers
-  - These rules (FRV-256) apply to a pull request that was already open from its next round: its recorded rounds count as reviewed, so that round reads only the diff since the last reviewed head
 - Once the review has passed and the pull request's checks are green, merge your own pull request yourself (merge commit, the way the maintainer merges) without waiting for the maintainer
   - A pull request that needs the maintainer before it may be merged (a step on the host, a new secret or config file, his decision, his in-game test (see In-Game QA), a "do not merge before ..." note in its description) is not merged: leave it open and tell him what it waits for
   - Your own = GitHub shows `matejkadlec` as the author, the head branch is in this repository (not a fork) and the Claude Code attribution ends the description; anyone else's pull requests, made with Claude Code or not, are left to the maintainer
