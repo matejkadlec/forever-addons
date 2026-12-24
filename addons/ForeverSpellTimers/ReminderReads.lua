@@ -15,6 +15,7 @@ local pairs = pairs
 local pcall = pcall
 local string_format = string.format
 local table_concat = table.concat
+local time = time
 local tostring = tostring
 local type = type
 
@@ -202,6 +203,14 @@ local function AskBattleground()
     return C_PvP and C_PvP.IsBattleground and C_PvP.IsBattleground()
 end
 
+-- What this character remembers between two sessions (saved per character), for writing into it
+local function GetSaved()
+    if type(ForeverSpellTimersCharacter) ~= "table" then
+        ForeverSpellTimersCharacter = {}
+    end
+    return ForeverSpellTimersCharacter
+end
+
 --------------------------------------------------------------------------------
 -- The pet
 --------------------------------------------------------------------------------
@@ -215,10 +224,8 @@ local function LoadPet()
 end
 
 local function SavePet()
-    if type(ForeverSpellTimersCharacter) ~= "table" then
-        ForeverSpellTimersCharacter = {}
-    end
-    ForeverSpellTimersCharacter.hasPet, ForeverSpellTimersCharacter.isPetDead = pet.hasPet, pet.wasDead
+    local saved = GetSaved()
+    saved.hasPet, saved.isPetDead = pet.hasPet, pet.wasDead
 end
 
 -- How many pets the client lists that can be called, nil when it does not answer; away from the stable master an empty
@@ -468,7 +475,7 @@ end
 
 -- Ask for the cooldown; what was read before stays while the client does not tell. Returns whether that is news
 local function ReadSoulstone()
-    local before, ends = stone.readUntil, ns.ReadSoulstoneEnd(ReadCooldowns(), soulstone.seconds)
+    local before, ends = stone.readUntil, ns.ReadSoulstoneEnd(ReadCooldowns(), soulstone.seconds, GetTime())
     if not ends then
         return false
     end
@@ -485,6 +492,8 @@ function ns.NoteCast(spellID)
     local isNews = false
     if wanted.soulstone and soulstone.uses[spellID] then
         stone.usedUntil, isNews = GetTime() + soulstone.seconds, true
+        -- the client's clock is another one after the computer's next start
+        GetSaved().soulstoneUntil = time() + soulstone.seconds
     end
     local demon = ns.FindSummonedDemon(spellID)
     if wanted.pet and (demon or ns.SUBJUGATE_SPELLS[spellID]) then
@@ -623,6 +632,10 @@ function ns.WatchReads(entries)
     weapons = before.weapon and weapons or nil
     items, itemsAtStart = before.items and items or nil, before.items and itemsAtStart or nil
     stone = before.soulstone and stone or {}
+    if wanted.soulstone and not stone.usedUntil and type(ForeverSpellTimersCharacter) == "table" then
+        stone.usedUntil = ns.RestoreSoulstoneEnd(ForeverSpellTimersCharacter.soulstoneUntil, soulstone.seconds, time(),
+            GetTime())
+    end
     frame:UnregisterAllEvents()
     rangeClock:Hide()
     if next(wanted) == nil then

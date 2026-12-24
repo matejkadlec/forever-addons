@@ -4499,6 +4499,18 @@ H.test("a Warlock's Soulstone: his own use, the cooldown after a /reload, items 
     Tick(env)
     H.same(LinesNow(env), NO_STONE, "30 minutes later, by the time alone")
 
+    -- a /reload 5 minutes after a use, the client answers no cooldown for a stone that is not in the bags any more
+    Cast(env, USE_SOULSTONE)
+    local saved = env.ForeverSpellTimersCharacter
+    H.eq(saved.soulstoneUntil, env.time() + 1800, "saved with the time of day")
+    _, env = LoadWarlock(function(env)
+        env.ForeverSpellTimersCharacter = { soulstoneUntil = env.time() + 1500 }
+    end, CREATE_SOULSTONE)
+    H.same(LinesNow(env), {}, "still in use after a /reload")
+    env.clock = env.clock + 1500
+    Tick(env)
+    H.same(LinesNow(env), NO_STONE, "for the rest of its time")
+
     _, env = LoadWarlock(function(env) env.cooldowns = { [SOULSTONE] = { 50, 1800 } } end, CREATE_SOULSTONE)
     H.same(LinesNow(env), {}, "a /reload: the cooldown runs")
     env.clock = 1850

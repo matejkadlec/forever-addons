@@ -71,7 +71,7 @@ It works without any setting. The bars stand a little below the middle of your s
 - The Priest's bars follow your casts. A Weakened Soul that ends early, or a target that dies with your Vampiric Embrace, keeps its bar until its time is over
 - In a fight the game does not tell when your Ice Barrier breaks. Its bar and its reminder go by the 60 seconds from your cast there
 - The Warlock's bars follow your casts: a target that resisted Banish, or a demon that breaks free early, keeps its bar until its time is over
-- A Soulstone counts as in use as long as its 30 minute cooldown runs, also when it was already used up. After a `/reload` that cooldown is read from the game
+- A Soulstone counts as in use as long as its 30 minute cooldown runs, also when it was already used up. One you used while the AddOn was off is known only by that cooldown, as far as the game tells it
 - In a fight the game may hide which demon you have out. The reminder then goes by the last one you summoned, and says nothing when it does not know
 - The hawks' bars follow your casts, not the hawks. A hawk that dies early keeps its bar until its time is over
 

@@ -11,6 +11,7 @@ local math_huge = math.huge
 local math_max = math.max
 local math_min = math.min
 local tonumber = tonumber
+local type = type
 
 --------------------------------------------------------------------------------
 -- Shots and signs of melee
@@ -300,9 +301,10 @@ function ns.REMINDER_CHECKS.demon(state, entry, facts)
     return "missing", nil, summon
 end
 
--- A buff that needs a pet out
+-- A buff that needs one of ns.DEMONS out; a pet whose GUID names another creature gets no line, one that is not known does
 function ns.REMINDER_CHECKS.petBuff(state, entry, facts)
-    if facts.pet.status ~= "alive" then
+    local pet = facts.pet
+    if pet.status ~= "alive" or pet.guid and not pet.demon then
         return nil
     end
     return ns.REMINDER_CHECKS.buff(state, entry, facts)
@@ -314,6 +316,9 @@ end
 
 -- Where a Soulstone makes sense: a dungeon, a raid, a battleground
 local SOULSTONE_INSTANCES = { party = true, raid = true, pvp = true }
+-- 2^32 ms: the client's clock starts with the computer, so a cooldown that began before its last start can come as a time
+-- ahead of the clock by this much, or below 0
+local CLOCK_WRAP = 4294967.296
 
 -- When the Soulstone in use ends: 0 when none is in use, nil while nobody knows. stone: { usedUntil (the end of the own use
 -- that was seen, nil: none), readUntil (the end the client gives, 0: no cooldown runs, nil: it does not tell) }. A use that
@@ -329,18 +334,31 @@ end
 -- The end of a Soulstone's cooldown from what the client says of each of its items: { start, duration, isLoaded } each, a
 -- field nil while it is hidden. A shorter one (the global cooldown) is none. nil: not known; no cooldown counts only for an
 -- item whose data the client has loaded
-function ns.ReadSoulstoneEnd(cooldowns, seconds)
+function ns.ReadSoulstoneEnd(cooldowns, seconds, now)
     local isSure = true
     for _, cooldown in ipairs(cooldowns) do
         if not (cooldown.start and cooldown.duration) then
             isSure = false
-        elseif cooldown.start > 0 and cooldown.duration > seconds / 2 then
-            return cooldown.start + cooldown.duration
+        elseif cooldown.duration > seconds / 2 then
+            local isAhead = cooldown.start > now + 1
+            local ends = cooldown.start + cooldown.duration - (isAhead and CLOCK_WRAP or 0)
+            if ends > now then
+                return ends
+            end
+            -- times that do not fit each other say nothing
+            isSure = isSure and not isAhead
         elseif not cooldown.isLoaded then
             isSure = false
         end
     end
     return isSure and 0 or nil
+end
+
+-- The end of a use seen before the last login or /reload, on the client's clock, from the time of day it was saved with; nil
+-- once it is over, and for one further away than a Soulstone lasts (the computer's time was changed)
+function ns.RestoreSoulstoneEnd(savedUntil, seconds, today, now)
+    local left = type(savedUntil) == "number" and savedUntil - today or 0
+    return left > 0 and left <= seconds and now + left or nil
 end
 
 function ns.REMINDER_CHECKS.soulstone(_, _, facts)

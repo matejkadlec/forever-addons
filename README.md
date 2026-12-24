@@ -239,7 +239,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - Warlock, your demon:
     - `You don't have an active Demon`: it is dead, dismissed or not summoned, and you are not mounted. A subjugated demon and an Infernal count as one. None while the buff of Demonic Sacrifice is on you
     - `Demon I want`: `Any` (default), `Imp`, `Voidwalker`, `Succubus or Incubus` or `Felhunter`. With one chosen, `Summon your Voidwalker` shows while another of these demons is out. Which one is out is never guessed: where the game does not tell, after a `/reload` in a fight for example, there is no line
-    - `You don't have an active Soul Link`: only with the talent, while a demon is out. It goes with the demon, so it is asked for again after each new one, also in a fight
+    - `You don't have an active Soul Link`: only with the talent, while one of these demons is out. It goes with the demon, so it is asked for again after each new one, also in a fight
     - `Your demon is on Passive`, in a fight that has lasted 3 seconds (`Warn after seconds in combat`: 1 to 10)
   - Warlock, `You don't have an active Demon Armor`: no Demon Skin, Demon Armor or Fel Armor is on you; the line names the best one you know. `Refresh your ... before it expires` before it runs out
   - Warlock, `You don't have an active Demonic Sacrifice` and `Refresh your Demonic Sacrifice before it expires`: only with the talent Demonic Pact, with which the buff stays while you have another demon out

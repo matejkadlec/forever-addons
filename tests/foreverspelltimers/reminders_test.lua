@@ -2035,6 +2035,8 @@ H.test("Soul Link: only with a demon out, off once the demon goes or changes, al
     lock.Cast(SOUL_LINK)
     lock.Pet("alive")
     H.eq(lock.Later(), NO_LINK, "a cast without a demon out turns nothing on")
+    lock.Pet("alive", 89, 5)
+    H.eq(lock.Later(), "", "an Infernal is none of the demons it is for")
 
     lock = NewWarlock(ns, { "warlockSoulLink" }, nil, SOUL_LINK)
     lock.Pet("alive", 416)
@@ -2135,15 +2137,29 @@ H.test("the Soulstone's cooldown from the client: a long one on any item, none o
         for index, cooldown in ipairs({ ... }) do
             list[index] = { start = cooldown[1] or nil, duration = cooldown[2] or nil, isLoaded = cooldown[3] }
         end
-        return ns.ReadSoulstoneEnd(list, 1800)
+        return ns.ReadSoulstoneEnd(list, 1800, 1000)
     end
     H.eq(Read({ 0, 0, true }, { 500, 1800, true }), 2300, "it runs")
     H.eq(Read({ 0, 0, false }, { 500, 1800, false }), 2300, "also on an item that is not loaded")
+    H.eq(Read({ 0, 0, true }, { -300, 1800, true }), 1500, "it began before the computer's last start: below 0")
+    H.eq(Read({ 0, 0, true }, { 4294967.296 - 300, 1800, true }), 1500, "or 2^32 ms ahead of the clock")
+    H.eq(Read({ 0, 0, true }, { -900, 1800, true }), 0, "over")
+    H.eq(Read({ 0, 0, true }, { 50000, 1800, true }), nil, "a time that fits nothing")
     H.eq(Read({ 0, 0, true }, { 0, 0, true }), 0, "none")
     H.eq(Read({ 990, 1.5, true }, { 0, 0, true }), 0, "the global cooldown is none")
     H.eq(Read({ 0, 0, true }, { 0, 0, false }), nil, "one is not loaded")
     H.eq(Read({ 0, 0, true }, { false, false, true }), nil, "a hidden answer")
     H.eq(Read({ 0, 0, true }, { 0, 0, nil }), nil, "hidden whether it is loaded")
+end)
+
+H.test("the Soulstone's use saved with the time of day: the rest of it, over, another day's clock, a broken one (FRV-982)", function()
+    local ns = Load()
+    local function Restore(savedUntil) return ns.RestoreSoulstoneEnd(savedUntil, 1800, 50000, 1000) end
+    H.same({ Restore(50600), Restore(51800) }, { 1600, 2800 }, "what is left")
+    for _, savedUntil in ipairs({ 50000, 49000, 51801, 0 / 0, "soon", false }) do
+        H.eq(Restore(savedUntil), nil, tostring(savedUntil))
+    end
+    H.eq(Restore(nil), nil, "never used one")
 end)
 
 H.test("the Soulstone: in use for 30 minutes from his own use or by the cooldown, missed only in an instance (FRV-982)", function()
