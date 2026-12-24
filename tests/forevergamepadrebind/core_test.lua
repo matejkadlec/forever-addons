@@ -94,6 +94,59 @@ H.test("chords of a pad button: modifiers in the game's order, no trigger as the
     H.eq(ns.BuildChord("PAD3", nil), "PAD3")
 end)
 
+H.test("the pick list: every button alone, with LT, with RT and with both (FRV-584)", function()
+    local labels, first, last = {}, {}, {}
+    for i, mods in ipairs(ns.PICK_MODIFIERS) do
+        labels[i] = ns.PickLabel(mods)
+        first[i] = ns.BuildChord(ns.BUTTONS[1], mods)
+        last[i] = ns.ChordLabel(ns.BuildChord(ns.BUTTONS[#ns.BUTTONS], mods))
+        for _, button in ipairs(ns.BUTTONS) do
+            H.eq(ns.IsChord(ns.BuildChord(button, mods)), true, button .. " can be saved")
+        end
+    end
+    H.same(labels, { "Alone", "With LT", "With RT", "With LT + RT" })
+    H.same(first, { "PAD3", "SHIFT-PAD3", "CTRL-PAD3", "CTRL-SHIFT-PAD3" })
+    H.same(last, { "Right stick press", "LT + Right stick press", "RT + Right stick press", "LT + RT + Right stick press" })
+end)
+
+H.test("what a row can hold: no button, or a button of a pad with any modifiers in the game's order (FRV-584)", function()
+    H.same(ns.CHORD_CHOICES[1], { value = "", name = "No gamepad button" })
+    local seen = {}
+    for _, choice in ipairs(ns.CHORD_CHOICES) do
+        H.eq(seen[choice.value], nil, choice.value .. " once")
+        seen[choice.value] = true
+        H.eq(choice.value == "" or ns.ParseChord(choice.value) ~= nil, true, choice.value .. " is a chord")
+    end
+    H.eq(ns.IsChord("ALT-CTRL-SHIFT-PADPADDLE4"), true)
+    for _, bad in ipairs({ "", "PADLTRIGGER", "SHIFT-CTRL-PAD3", "PAD9", "Q" }) do
+        H.eq(ns.IsChord(bad), false, "'" .. bad .. "'")
+    end
+end)
+
+H.test("a table differs from what is written: when the player is told (FRV-584)", function()
+    -- the right mouse button's row has its action on its button already
+    local reader = Reader({ G = "FRIEND", ["SHIFT-PAD4"] = "FRIEND", ["SHIFT-PAD3"] = "INTERACTMOUSEOVER" },
+        { "G", "SHIFT-PAD4", "SHIFT-PAD3" })
+    local written = { ["SHIFT-PAD4"] = "FRIEND" }
+    local default, own = ns.DefaultRows(), ns.DefaultRows()
+    own.G = "SHIFT-PAD2"
+    own.TAB = "" -- the other row that wants LT + B
+    own.SEMICOLON = ""
+    local function Needs(rows, lastRows, isOwn)
+        return ns.NeedsApply(rows, lastRows, isOwn, ns.Plan(ns.RowList(rows), reader, written))
+    end
+    H.eq(Needs(own, default, true), true, "another table was written")
+    H.eq(Needs(own, default, false), true, "also for a character that uses All characters")
+    H.eq(Needs(own, own, true), false, "this one was written: a change in Options since is the player's")
+    H.eq(Needs(own, nil, true), true, "nothing known of what was written: a character's own table is told of")
+    H.eq(Needs(own, nil, false), false, "but not that of All characters")
+    H.eq(Needs(default, own, true), false, "nothing to write or remove: silent")
+    H.eq(Needs(ns.ClearedRows(), default, true), true, "off, and its keybindings still there")
+    for _, row in ipairs(ns.DEFAULT_ROWS) do
+        H.eq(ns.ClearedRows()[row.key], "", row.key .. " cleared")
+    end
+end)
+
 H.test("chords and keys as the table shows them", function()
     H.eq(ns.ChordLabel("CTRL-SHIFT-PAD4"), "LT + RT + Y")
     H.eq(ns.ChordLabel("ALT-PADLSHOULDER"), "Alt + LB")
@@ -226,8 +279,8 @@ H.test("only what this AddOn wrote comes out, and only while it still runs what 
     for _, entry in ipairs(plan.remove) do
         H.eq(entry.chord ~= "PAD3", true, "PAD3 stays")
     end
-    -- the removal plan (the AddOn off) takes out its own and nothing else
-    local removal = ns.RemovalPlan(reader, written)
+    -- every row cleared (the AddOn off) takes out its own and nothing else
+    local removal = ns.Plan(ns.RowList(ns.ClearedRows()), reader, written)
     H.same(removal.remove, { { chord = "SHIFT-PAD4", action = "TARGETNEARESTFRIEND" } })
     H.same(removal.write, {})
 end)
@@ -287,10 +340,11 @@ H.test("the statuses: red when it cannot be done, orange as a warning", function
             "<ACTIONBUTTON2> has two keybindings already (2, F5)", ns.COLOR.RED },
         { { state = "bound", mine = true }, false, "Bound", ns.COLOR.GREEN },
         { { state = "bound", mine = false }, false, "Bound in Options, not by this AddOn", ns.COLOR.ORANGE },
-        { { state = "write" }, false, "Bound when you click Save", ns.COLOR.WHITE }
+        { { state = "write" }, false, "Bound when you click Save", ns.COLOR.WHITE },
+        { { state = "write" }, false, "Bound when you click Apply", ns.COLOR.WHITE, "Apply" }
     }
     for _, case in ipairs(cases) do
-        local text, color = ns.RowStatus(case[1], Name, case[2])
+        local text, color = ns.RowStatus(case[1], Name, case[2], case[5] or "Save")
         H.eq(Plain(text), case[3])
         H.eq(color, case[4], case[3] .. " color")
     end

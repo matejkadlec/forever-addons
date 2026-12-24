@@ -30,9 +30,9 @@ local CAPTURE_TIMEOUT = 10
 
 local frame
 local rowFrames = {}
--- The rows being edited ({ [key] = chord or "" }) and the plan of the last refresh
+-- The rows being edited ({ [key] = chord or "" }) and the saved ones they started from
 local edit
-local lastPlan
+local editBase
 -- The row waiting for a press on the pad, the triggers held during it, and the capture's number (for its timeout)
 local captureIndex
 local heldTriggers = {}
@@ -40,10 +40,12 @@ local captureToken = 0
 
 local Refresh
 
--- The rows the window shows: the edits, else what is saved
+-- The rows the window shows: the edits, else what is saved. Edits of a table that was replaced since (an import, another
+-- set in use) are gone with it
 local function EditRows()
-    if not edit then
+    if not edit or not ns.SameRows(editBase, ns.SavedRows()) then
         edit = ns.CopyRows(ns.SavedRows())
+        editBase = ns.CopyRows(edit)
     end
     return edit
 end
@@ -84,7 +86,7 @@ local function OnCapturePress(_, button)
         CTRL = held.CTRL or heldTriggers.PADRTRIGGER == true
     }
     local chord = ns.BuildChord(button, mods)
-    if not ns.ParseChord(chord) then
+    if not ns.IsChord(chord) then
         -- not a pad button (a key or the mouse): keep waiting
         return
     end
@@ -127,7 +129,7 @@ local function SetChord(index, chord)
     Refresh()
 end
 
--- The list of pad buttons, alone and with LT or RT, for row index
+-- The list of pad buttons, alone and with LT, RT or both, for row index
 local function OpenPickList(owner, index)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then
         return
@@ -136,13 +138,7 @@ local function OpenPickList(owner, index)
     MenuUtil.CreateContextMenu(owner, function(_, rootDescription)
         rootDescription:CreateTitle(string_format(L.PICK_TITLE, ns.KeyLabel(key)))
         for _, mods in ipairs(ns.PICK_MODIFIERS) do
-            local groupLabel = L.PICK_ALONE
-            if mods.SHIFT then
-                groupLabel = string_format(L.PICK_WITH, L.MOD_NAMES.SHIFT)
-            elseif mods.CTRL then
-                groupLabel = string_format(L.PICK_WITH, L.MOD_NAMES.CTRL)
-            end
-            local group = rootDescription:CreateButton(groupLabel)
+            local group = rootDescription:CreateButton(ns.PickLabel(mods))
             for _, button in ipairs(ns.BUTTONS) do
                 local chord = ns.BuildChord(button, mods)
                 group:CreateButton(ns.ChordLabel(chord), function()
@@ -281,7 +277,8 @@ local function RemovingActions(plan)
     return actions
 end
 
-local function UpdateRow(row, r, removing, saved)
+-- button: the one that writes the keybindings, Save or Apply
+local function UpdateRow(row, r, removing, saved, button)
     row.key:SetText(ns.KeyLabel(r.key))
 
     local isRightClick = r.key == ns.RIGHT_CLICK_KEY
@@ -317,7 +314,7 @@ local function UpdateRow(row, r, removing, saved)
     row.chord:SetText(chordText)
     row.clear:SetEnabled(r.chord ~= "")
 
-    local text, color = ns.RowStatus(r, ns.ActionName, r.state == "none" and removing[r.action] == true)
+    local text, color = ns.RowStatus(r, ns.ActionName, r.state == "none" and removing[r.action] == true, button)
     row.status.text:SetText(color .. text .. "|r")
     row.status.full = text
 end
@@ -329,11 +326,11 @@ Refresh = function()
     end
     local rows = EditRows()
     local plan = ns.CurrentPlan(rows)
-    lastPlan = plan
     local removing = RemovingActions(plan)
     local saved = ns.SavedRows()
+    local asksFirst = ns.AsksFirst()
     for index, r in ipairs(plan.rows) do
-        UpdateRow(rowFrames[index], r, removing, saved)
+        UpdateRow(rowFrames[index], r, removing, saved, asksFirst and L.APPLY or L.SAVE)
     end
 
     -- the state line: unsaved (also edits made after a Save that still waits), a Save waiting, off, a gamepad menu,
@@ -354,11 +351,15 @@ Refresh = function()
             parts[#parts + 1] = COLOR.ORANGE .. L.STATE_COMBAT_OVERRIDES .. "|r"
         end
     end
-    parts[#parts + 1] = ns.CharacterSet() and L.STATE_SET_CHARACTER or L.STATE_SET_ACCOUNT
+    parts[#parts + 1] = ns.CharacterSet() and L.STATE_SET_CHARACTER or asksFirst and L.STATE_SET_OWN
+        or L.STATE_SET_ACCOUNT
     frame.state:SetText(table.concat(parts, "  |  "))
 
-    -- Save works when there is something to save or write; Revert while there are edits
+    -- Save works when there is something to save or write; Revert while there are edits. A character's own table on the
+    -- account keybindings is saved first and written with a second click: then the button is Apply
     local dirty = IsDirty()
+    frame.isApply = asksFirst and not dirty and ns.IsEnabled()
+    frame.save:SetText(frame.isApply and L.APPLY or L.SAVE)
     frame.save:SetEnabled(dirty or #plan.write > 0 or #plan.remove > 0)
     frame.revert:SetEnabled(dirty)
 end
@@ -471,6 +472,11 @@ local function CreateWindow()
 
     local save = CreateButton(f, FRAME_NAME .. "Save", L.SAVE, 110, function()
         StopCapture()
+        if frame.isApply then
+            ns.Apply()
+            Refresh()
+            return
+        end
         ns.Save(EditRows())
         -- once saved the window shows what is saved (or what waits for the end of combat)
         edit = nil

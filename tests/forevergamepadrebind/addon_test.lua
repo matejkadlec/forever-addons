@@ -1,4 +1,5 @@
 local H = require("harness")
+local P = require("settings_page")
 
 -- ForeverGamepadRebind loaded whole on stubs (FRV-227) over a faked keybinding store (SetBinding, GetBindingKey,
 -- SaveBindings and the override keybindings): Save writes each free chord as the second keybinding of its keyboard
@@ -7,14 +8,17 @@ local H = require("harness")
 -- the trigger keys are blocked only with the Gamepad UI on, a cleared row and /fgr off remove only what the AddOn
 -- wrote, Save in combat waits for its end, the window's cells (a press on the pad with LT held, Save, Revert,
 -- Reset), /fgr and its subcommands, the Gamepad UI's binding stack of both clients (the manager of 1.60.1, the module
--- of 1.60.2, FRV-745), the saved settings cleaned at load. Whether the live client answers like this is the in-game
--- test's job.
+-- of 1.60.2, FRV-745), the saved settings cleaned at load. On the shared settings code (FRV-584): the two switches of
+-- 1.1.7 read into one, a character's own table that reaches the account keybindings only by Apply (the chat's link, the
+-- window's button), what is said at login, combat, turning it off, the page with Defaults that leaves the table, the
+-- table in an export. Whether the live client answers like this is the in-game test's job.
 
 local FOLDER = "addons/ForeverGamepadRebind"
-local FILES = { "Locale.lua", "Core.lua", "ForeverGamepadRebind.lua", "Window.lua", "SettingsPanel.lua" }
+local FILES = { "JimsForeverSettings.lua", "Locale.lua", "Core.lua", "SettingsList.lua", "ForeverGamepadRebind.lua",
+    "Window.lua", "SettingsPanel.lua" }
 
 local function Plain(text)
-    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1"))
 end
 
 -- The chat lines (plain) that contain a text
@@ -163,20 +167,43 @@ local function InstallBindings(env, initial, client)
 end
 
 -- The AddOn loaded and logged in over a keybinding store with these keybindings
-local function Load(initial, saved, client)
-    local ns, env = H.LoadAddon(FOLDER, { "Locale.lua", "Core.lua" })
-    -- load the rest into the same environment after the fakes are in place
-    local store = InstallBindings(env, initial, client)
-    env.ForeverGamepadRebindSettings = saved
-    for _, file in ipairs({ "ForeverGamepadRebind.lua", "Window.lua", "SettingsPanel.lua" }) do
-        local chunk = assert(loadfile(FOLDER .. "/" .. file))
-        setfenv(chunk, env)
-        chunk("ForeverGamepadRebind", ns)
-    end
+-- name: the playing character ("First Surname"); Setup(env, store): a change of the client before the first file
+local function Load(initial, saved, client, name, Setup)
+    local store
+    local ns, env = H.LoadAddon(FOLDER, FILES, function(env)
+        store = InstallBindings(env, initial, client)
+        env.ForeverGamepadRebindSettings = saved
+        local first, surname = (name or "Elfiehu Ntress"):match("^(%S+) (%S+)$")
+        env.UnitNameUnmodified = function() return first, surname end
+        env.RegionalUniqueNamesEnabled = function() return true end
+        env.UnitClass = function() return "Hunter", "HUNTER" end
+        store.links = {}
+        env.EventRegistry = { RegisterCallback = function(_, event, fn)
+            if event == "SetItemRef" then store.links[#store.links + 1] = fn end
+        end }
+        if Setup then Setup(env, store) end
+    end)
     env.FireEvent("ADDON_LOADED", "ForeverGamepadRebind")
     env.FireEvent("PLAYER_LOGIN")
     env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.FlushTimers()
     return ns, env, store
+end
+
+-- A click on the last chat line's [Apply]
+local function ClickApply(env, store)
+    local link = env.printed[#env.printed]:match("|H(.-)|h%[Apply%]|h")
+    assert(link, "no [Apply] in: " .. tostring(env.printed[#env.printed]))
+    for _, fn in ipairs(store.links) do fn(nil, link) end
+end
+
+-- The keybindings of a store as a list, for the next login over the same ones
+local function Bindings(store)
+    local list = {}
+    for action, keys in pairs(store.order) do
+        for _, key in ipairs(keys) do list[#list + 1] = { key, action } end
+    end
+    return list
 end
 
 -- The keyboard keys of the ticket's table, each bound to an action of its own (the right mouse button too)
@@ -233,14 +260,13 @@ H.test("the bound rows win as priority override keybindings; the triggers are bl
     env.FireEvent("INPUT_DEVICE_INTERFACE_TRANSITION", 0, 1)
     H.eq(store.overrides.PADLTRIGGER, nil)
     H.eq(store.overrides.PAD2.action, "ACTION_3", "the rows still win")
-    -- the options: no blocking, no overrides
+    -- the one switch: neither overrides nor blocking (FRV-584)
     store.gamepadUI = true
-    ns.SetOption("block", false)
-    H.eq(store.overrides.PADLTRIGGER, nil, "block off")
     ns.SetOption("override", false)
-    H.eq(store.overrides.PAD2, nil, "override off")
+    H.eq(next(store.overrides), nil, "off: nothing set")
     ns.SetOption("override", true)
     H.eq(store.overrides.PAD2.action, "ACTION_3")
+    H.eq(store.overrides.PADLTRIGGER.action, "CLICK ForeverGamepadRebindBlocker:LeftButton")
 end)
 
 H.test("a gamepad menu takes the pad and gives it back when it closes", function()
@@ -409,6 +435,7 @@ H.test("/fgr: help, debug, unknown subcommands", function()
     env.SlashCmdList.FGR("help")
     H.eq(#Printed(env, "/fgr debug - "), 1)
     H.eq(#Printed(env, "/fgr on - "), 1)
+    H.eq(#Printed(env, "in-game test"), 0, "no word of the development")
     env.C_GamePad = {
         GetDeviceMappedState = function() return { name = "Pad", buttonCount = 1, buttons = { true } } end,
         ButtonIndexToBinding = function(index) return index == 0 and "PAD3" or nil end,
@@ -437,9 +464,233 @@ H.test("the saved settings are cleaned at load", function()
     local db = env.ForeverGamepadRebindSettings
     H.eq(db.enabled, true)
     H.eq(db.override, false)
-    H.eq(db.block, true)
+    H.eq(db.block, nil, "the second switch of 1.1.7 is gone")
     H.eq(db.rows["1"], "")
     H.eq(db.rows["2"], "PAD1")
     H.same(db.written, { account = { PAD2 = "ACTION_3" } })
+    H.same(db.writtenRows, {})
     H.eq(db.window, nil)
+end)
+
+H.test("the two switches of 1.1.7 become one: off only where the first was off (FRV-584)", function()
+    for _, case in ipairs({ { true, true, true }, { true, false, true }, { false, true, false }, { false, false, false },
+        { nil, false, true }, { nil, nil, true } }) do
+        local rows = { ["1"] = "PAD5", G = "" }
+        local ns, env = Load(KeyboardBindings(), { enabled = true, override = case[1], block = case[2], rows = rows })
+        local db = env.ForeverGamepadRebindSettings
+        local what = tostring(case[1]) .. ", " .. tostring(case[2])
+        H.eq(db.override, case[3], what)
+        H.eq(db.block, nil, what)
+        H.eq(db.rows["1"], "PAD5", "the table stays")
+        H.eq(db.rows.G, "", "a cleared row too")
+    end
+end)
+
+H.test("with no character set nothing is said at login and Save writes at once (FRV-584)", function()
+    -- what 1.1.7 saved: no table noted beside the keybindings
+    local initial = KeyboardBindings()
+    initial[#initial + 1] = { "PAD2", "ACTION_3" }
+    local ns, env, store = Load(initial, { enabled = true, override = true, block = true, rows = { ["1"] = "PAD5" },
+        written = { account = { PAD2 = "ACTION_3" } } })
+    H.eq(#env.printed, 0, "silent")
+    H.eq(#store.saves, 0, "nothing written at login")
+    ns.Save(ns.SavedRows())
+    H.eq(store.map.PAD5, "ACTION_1")
+    H.eq(#Printed(env, "[Apply]"), 0)
+    -- a change in Options is the player's own: the next login is silent too
+    store.Bind("PAD5", "JUMP")
+    local _, env2 = Load(Bindings(store), env.ForeverGamepadRebindSettings)
+    H.eq(#env2.printed, 0, "the same table: silent")
+end)
+
+H.test("a character's own table reaches the account keybindings only by Apply (FRV-584)", function()
+    local ns, env, store = Load(KeyboardBindings())
+    ns.Save(ns.DefaultRows())
+    local saved = env.ForeverGamepadRebindSettings
+    ns.settings:CreateSet("Elfiehu Ntress")
+    env.SlashCmdList.FGR("")
+    local frame, save = env.ForeverGamepadRebindFrame, env.ForeverGamepadRebindFrameSave
+    frame.scripts.OnShow(frame)
+    H.eq(Plain(frame.state:GetText()):find("Apply writes it into the account keybindings", 1, true) ~= nil, true)
+    -- G's row (20) from LT + Y to LT + RT + Y
+    local before = #store.saves
+    env.ForeverGamepadRebindFrameChord20.scripts.OnClick(env.ForeverGamepadRebindFrameChord20, "LeftButton")
+    frame.scripts.OnGamePadButtonDown(frame, "PADLTRIGGER")
+    frame.scripts.OnGamePadButtonDown(frame, "PADRTRIGGER")
+    frame.scripts.OnGamePadButtonDown(frame, "PAD4")
+    H.eq(save:GetText(), "Save")
+    save.scripts.OnClick()
+    H.eq(saved.characters["Elfiehu Ntress"].rows.G, "CTRL-SHIFT-PAD4", "kept in its own set")
+    H.eq(saved.rows.G, "SHIFT-PAD4", "All characters' table is as it was")
+    H.eq(store.map["SHIFT-PAD4"], "ACTION_G", "the others' button still does what it did")
+    H.eq(#store.saves, before, "no keybinding touched")
+    H.eq(#Printed(env, "This character's table differs from the account keybindings (your characters share them): "
+        .. "1 to bind, 1 to remove. [Apply]"), 1)
+    H.eq(save:GetText(), "Apply", "the button writes now")
+
+    -- the next login: one line, and nothing rewritten
+    local initial = Bindings(store)
+    local _, env2, store2 = Load(initial, P.Copy(saved))
+    H.eq(#Printed(env2, "[Apply]"), 1, "one line")
+    H.eq(#store2.saves, 0)
+    -- another character uses the table that is written: silent
+    local _, env3 = Load(initial, P.Copy(saved), nil, "Shapri Estess")
+    H.eq(#env3.printed, 0)
+
+    -- Apply, from the line of the login
+    ClickApply(env2, store2)
+    H.eq(store2.map["SHIFT-PAD4"], nil, "only its own old button out")
+    H.same(store2.order.ACTION_G, { "G", "CTRL-SHIFT-PAD4" })
+    H.eq(store2.overrides["CTRL-SHIFT-PAD4"].action, "ACTION_G")
+    H.eq(#Printed(env2, "Saved: 1 bound, 1 removed, 0 not possible"), 1)
+    -- now the other character is the one that differs, this one is not told again
+    local after = env2.ForeverGamepadRebindSettings
+    local _, env4 = Load(Bindings(store2), P.Copy(after), nil, "Shapri Estess")
+    H.eq(#Printed(env4, "[Apply]"), 1)
+    local _, env5 = Load(Bindings(store2), P.Copy(after))
+    H.eq(#env5.printed, 0)
+
+    -- the window's Apply does the same
+    save.scripts.OnClick()
+    H.same(store.order.ACTION_G, { "G", "CTRL-SHIFT-PAD4" })
+    H.eq(save:GetText(), "Apply")
+end)
+
+H.test("Apply keeps the rules of Save: nothing overwritten, only its own removed (FRV-584)", function()
+    local ns, env, store = Load(KeyboardBindings())
+    ns.Save(ns.DefaultRows())
+    ns.settings:CreateSet("Elfiehu Ntress")
+    store.Bind("PADPADDLE1", "JUMP")
+    store.Bind("SHIFT-PAD1", "JUMP") -- Tab's button, rebound in Options since
+    local rows = ns.DefaultRows()
+    rows["1"] = "PADPADDLE1"
+    rows.TAB = ""
+    ns.Save(rows)
+    ClickApply(env, store)
+    H.eq(store.map.PADPADDLE1, "JUMP", "taken: not overwritten")
+    H.eq(store.map["SHIFT-PAD1"], "JUMP", "rebound in Options: not removed")
+    H.eq(store.map.PAD3, nil, "its own, wanted by no row any more")
+end)
+
+H.test("a character's own keybindings are nobody else's: Save writes them at once (FRV-584)", function()
+    local ns, env, store = Load(KeyboardBindings())
+    store.set = 2
+    ns.settings:CreateSet("Elfiehu Ntress")
+    ns.Save(ns.DefaultRows())
+    H.eq(store.map.PAD2, "ACTION_3")
+    H.eq(#Printed(env, "[Apply]"), 0)
+end)
+
+H.test("Apply in combat waits for its end; a table changed meanwhile is asked for again (FRV-584)", function()
+    local ns, env, store = Load(KeyboardBindings())
+    ns.settings:CreateSet("Elfiehu Ntress")
+    ns.Save(ns.DefaultRows())
+    store.combat = true
+    ClickApply(env, store)
+    H.eq(store.map.PAD2, nil)
+    H.eq(ns.SavePending(), true)
+    local rows = ns.DefaultRows()
+    rows["3"] = ""
+    ns.Save(rows)
+    H.eq(ns.SavePending(), false, "the click was for the table before")
+    store.combat = false
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    H.eq(store.map.PAD3, nil, "not written without a new Apply")
+    store.combat = true
+    env.printed[#env.printed + 1] = "|Haddon:ForeverGamepadRebind:apply|h[Apply]|h"
+    ClickApply(env, store)
+    store.combat = false
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    H.eq(store.map.PAD3, "ACTION_1")
+    H.eq(store.map.PAD2, nil, "the row cleared in the fight")
+    H.eq(#Printed(env, "Saved: 28 bound"), 1)
+end)
+
+H.test("off for one character: the others keep their buttons until Apply (FRV-584)", function()
+    local ns, env, store = Load(KeyboardBindings())
+    ns.Save(ns.DefaultRows())
+    ns.settings:CreateSet("Elfiehu Ntress")
+    env.SlashCmdList.FGR("off")
+    H.eq(store.map.PAD2, "ACTION_3", "still in the account keybindings")
+    H.eq(next(store.overrides), nil, "its own override keybindings are gone at once")
+    H.eq(env.ForeverGamepadRebindSettings.enabled, true, "on for All characters")
+    H.eq(#Printed(env, "is off for this character, but 29 keybindings it wrote are still in the account keybindings"), 1)
+    ClickApply(env, store)
+    H.eq(store.map.PAD2, nil)
+    H.eq(#Printed(env, "Removed the gamepad keybindings this AddOn wrote: 29"), 1)
+    -- the other character has no buttons now: it is told
+    local _, env2, store2 = Load(Bindings(store), P.Copy(env.ForeverGamepadRebindSettings), nil, "Shapri Estess")
+    ClickApply(env2, store2)
+    H.eq(store2.map.PAD2, "ACTION_3")
+end)
+
+H.test("another table by an import or a removed set: offered, never written, and the window's edits go (FRV-584)", function()
+    local ns, env, store = Load(KeyboardBindings())
+    ns.Save(ns.DefaultRows())
+    env.SlashCmdList.FGR("")
+    env.ForeverGamepadRebindFrameClear1.scripts.OnClick()
+    local settings = ns.settings
+    -- LT + RT + Y and a cleared row come in as a text would bring them; no chord at all is refused
+    local compared = settings:Compare({ ["rows.G"] = "CTRL-SHIFT-PAD4", ["rows.R"] = "", ["rows.F"] = "JUMP" }, "*")
+    H.eq(#compared.changes, 2)
+    H.same(compared.skipped, { "Table: F (not valid here)" })
+    settings:Apply("*", compared.changes, "a friend")
+    H.eq(ns.SavedRows().G, "CTRL-SHIFT-PAD4")
+    H.eq(ns.SavedRows().R, "")
+    H.eq(store.map["SHIFT-PAD4"], "ACTION_G", "not written")
+    H.eq(#Printed(env, "1 to bind, 2 to remove. [Apply]"), 1)
+    H.eq(Plain(env.ForeverGamepadRebindFrameChord1:GetText()), "X", "the edit of the table before is gone")
+    H.eq(settings:GetPart("*").settings["rows.G"], "CTRL-SHIFT-PAD4", "and an export holds the table")
+    -- the character's own set, applied, then removed: All characters' table is offered
+    settings:CreateSet("Elfiehu Ntress")
+    ns.Save(ns.DefaultRows())
+    ns.Apply()
+    env.printed = {}
+    settings:RemoveSet("Elfiehu Ntress")
+    H.eq(#Printed(env, "1 to bind, 2 to remove. [Apply]"), 1)
+end)
+
+H.test("the page: one switch, Defaults asks and leaves the table (FRV-584)", function()
+    local store
+    local rows = { G = "" }
+    local ns, env, Control = P.Login({ addon = "ForeverGamepadRebind", saved = "ForeverGamepadRebindSettings",
+        db = { override = false, block = true, rows = rows, characters = nil },
+        Setup = function(env)
+            local settings, tooltip = env.Settings, env.GameTooltip
+            store = InstallBindings(env, KeyboardBindings())
+            env.Settings, env.GameTooltip = settings, tooltip
+        end })
+    local db = env.ForeverGamepadRebindSettings
+    H.eq(Control("override"):GetChecked(), false)
+    H.eq(Control("override").Text:GetText(), "Take priority over the Gamepad UI")
+    H.eq(P.Tip(env, Control("override")):find("Default: on", 1, true) ~= nil, true)
+    H.eq(P.Tip(env, Control("Defaults")):find("The table stays", 1, true) ~= nil, true, "Defaults says so before the click")
+    Control("Defaults").scripts.OnClick(Control("Defaults"))
+    H.eq(env.question, "Reset the Gamepad Rebind settings of All characters?\n\n\"Take priority over the Gamepad UI\" is "
+        .. "turned on again.\nThe table stays: \"Reset to default layout\" in the binding table resets that.")
+    H.eq(db.override, false, "nothing before the answer")
+    env.Accept()
+    H.eq(db.override, true)
+    H.eq(db.rows.G, "", "the table stays")
+    H.eq(Control("override"):GetChecked(), true)
+    env.question = nil
+    Control("Defaults").scripts.OnClick(Control("Defaults"))
+    H.eq(env.question, nil, "nothing to reset: no question")
+    -- the game's own Defaults for all settings leaves the table too
+    P.Click(Control("override"))
+    env.ForeverGamepadRebindSettingsPanel.OnDefault()
+    H.eq(db.override, true)
+    H.eq(db.rows.G, "")
+    -- off: the switch under it is greyed and says why
+    P.Click(Control("enabled"))
+    H.eq(db.enabled, false)
+    H.eq(Control("override").enabled, false)
+    H.eq(P.Tip(env, Control("override")):find("Needs \"Enable Forever Gamepad Rebind\"", 1, true) ~= nil, true)
+    -- the page of another set changes that set alone
+    ns.settings:CreateSet("Shapri Estess")
+    ns.settings:Pick("Shapri Estess")
+    P.Click(Control("enabled"))
+    H.eq(db.characters["Shapri Estess"].enabled, true)
+    H.eq(db.enabled, false)
+    H.eq(next(store.map) ~= nil and store.map.PAD2, nil, "nothing written for a character that is not playing")
 end)
