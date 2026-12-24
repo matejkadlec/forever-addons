@@ -1566,6 +1566,22 @@ H.test("takes left open by a run of another mode: two identical mails are two, w
     H.eq(open["Auction House\001Hat"].takes, 2, "both may still leave")
 end)
 
+H.test("a take that worked closes its own open try, not that of the identical mail that moves up to its place (FRV-1048)", function()
+    local run = ns.NewRun("items")
+    local function Take(place, at)
+        return { kind = "item", key = "hat", sender = "Auction House", subject = "Hat", index = place, place = place, slot = 1, itemID = 5, count = 1,
+            holding = 3, empties = true, at = at, listed = { count = 3, unread = 0 } }
+    end
+    -- both are open, the lower one first
+    local lower, upper = Take(2, 100), Take(1, 101)
+    ns.RecordOutcome(run, lower, "noeffect")
+    ns.RecordOutcome(run, upper, "noeffect")
+    ns.RecordOutcome(run, Take(1, 105), "success", true)
+    H.eq(#run.open, 1, "one is left open")
+    H.eq(run.open[1] == lower, true, "the other mail's")
+    H.eq(lower.place, 1, "which moved up")
+end)
+
 H.test("Collect selected: an item named only after its take is still in the mail, given up or not, until it leaves (FRV-1027)", function()
     for tries = 1, #ns.RETRY_WAITS + 1 do
         local mails = {}

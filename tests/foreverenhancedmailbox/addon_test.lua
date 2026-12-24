@@ -3280,6 +3280,31 @@ H.test("Collect items stopped during another try of the same mail: once it left,
     H.eq(stopped > 0, true, "stopped during another try: " .. stopped)
 end)
 
+H.test("Collect items: a retry that empties the mail above keeps the open take of an identical one (FRV-1048)", function()
+
+    for _, tick in ipairs({ "early", "late" }) do
+        local mails = Hats(4)
+        local own = { unpack(mails) }
+        local ns, env, seen = Load({ free = 40, mails = mails, settings = { autoItems = false, autoGold = false } })
+        env.lateTakes[2] = { after = 25 }
+        for number = 1, 60 do env.refuse[number] = number ~= 2 and number ~= 5 end
+        ns.Start("items")
+        Run(ns, env, 24)
+        if ns.IsRunning() then ns.Stop() end
+        H.eq(#env.mails, 3, tick .. ": the first one came, the second is still listed")
+        TickMails(env, { own[3] })
+        if tick == "early" then
+            ns.Start("selected")
+            H.eq(ns.IsRunning(), false, "clicked before it left: it waits")
+        end
+        Run(ns, env, 15, true)
+        env.refuse = {}
+        ns.Start("selected")
+        Run(ns, env)
+        H.eq(own[4].items[1] ~= nil, true, tick .. ": the one never ticked keeps its item")
+    end
+end)
+
 H.test("an identical mail the server refused before another's take was given up is named as refused (FRV-1048)", function()
     local mails = Hats(3)
     mails[2].stuck = true

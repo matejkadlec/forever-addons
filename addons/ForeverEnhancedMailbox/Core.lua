@@ -1227,10 +1227,11 @@ end
 function ns.RecordOutcome(run, last, outcome, emptied)
     local key = last.key
     if outcome == "success" then
+        -- (before the mails below an emptied one move up: an identical one would stand at its place)
+        CloseTake(run, last)
         CountTaken(run, last, emptied)
         -- (a selected run: the only one that was open)
         run.hold = nil
-        CloseTake(run, last)
         if run.expected[key] then
             run.expected[key].count = run.expected[key].count - 1
         end
