@@ -9564,8 +9564,9 @@ function FM.ApplyShown(out, ctx, key, last)
     FM.FrozenNeeds(frozen)
     local after, there, late, moved, edited = 0, {}, {}, {}, nil
     -- planned: the units of yours the pick made again was planned with; rest: the plan's own picks after it
-    -- spares: the spare units that the crafts of those before it and of the frozen ones leave over
-    local mine, planned, rest, spares = P.planTook and P.planTook[key] or EMPTY, {}, {}, {}
+    -- leaves: the picks whose crafts leave spare units over ({ p, spare, cap = no more of them than its units of yours, late =
+    -- they are there only after the one made again }; FM.SparesLeft)
+    local mine, planned, rest, leaves = P.planTook and P.planTook[key] or EMPTY, {}, {}, {}
     for i, p in ipairs(out.picks) do
         if p.key == key then
             edited = not p.extra and p or nil
@@ -9586,10 +9587,9 @@ function FM.ApplyShown(out, ctx, key, last)
             local stock = was.stock or at >= (P.asOf or P.now) and yours or nil
             local held = took.held or 0
             FM.PicksHolder(p.char)
-            local leaves = not was.moved and (f or not (edited or p.done)) -- (a completed one's are in your bags)
-            for k, n in pairs(leaves and spare or EMPTY) do
-                local sk = FM.PicksStockKey(k)
-                spares[sk] = (spares[sk] or 0) + ((f or was.stock) and math_min(n, yours[k] or 0) or n)
+            if not p.done then -- (a completed one's are in your bags)
+                leaves[#leaves + 1] = { p = p, spare = spare, late = was.moved or not f and edited,
+                    cap = (f or was.stock) and FM.FrozenCopy(yours) or nil }
             end
             if f or was.stock then
                 -- (a frozen pick takes fewer of yours for the spare units it will have: FM.FrozenNeeds, its entry too)
@@ -9653,24 +9653,45 @@ function FM.ApplyShown(out, ctx, key, last)
     if not ctx.place then
         local shown = mine.moved and there or {}
         for i, p in ipairs(not mine.moved and out.picks or EMPTY) do shown[i] = p end
-        P.edited = { key = key, pick = not mine.moved and edited or nil, stock = planned, spares = spares, moved = moved,
+        P.edited = { key = key, pick = not mine.moved and edited or nil, stock = planned, leaves = leaves, moved = moved,
             seen = {}, picks = shown, links = FM.PickLinks(shown, P.noStock, P.ownStock ~= true) }
     end
     return after
 end
 
+-- The spare units of an item that the crafts the other picks still make will leave (those crafted already are in your bags):
+-- for the pick made again alone (e: P.edited), and those that are there only after it
+function FM.SparesLeft(e, sk)
+    local now, late = 0, 0
+    for _, l in ipairs(e.leaves) do
+        for k, n in pairs(l.spare) do
+            if FM.PicksStockKey(k) == sk then
+                local m = type(l.p.mats) == "table" and type(l.p.mats[k]) == "table" and l.p.mats[k] or EMPTY
+                local made = e.links.Uses and select(4, e.links.Uses(l.p, k)) or 0
+                n = math_max(0, math_min(n, (tonumber(m.craft) or 0) - made))
+                local use = l.late and 0 or l.cap and math_min(n, l.cap[k] or 0) or n
+                now, late = now + use, late + n - use
+            end
+        end
+    end
+    return now, late
+end
+
 -- What the pick made again alone finds of your units of an item (FM.ApplyShown): those it was planned with, and of the ones
--- the plan left over no more than are there now for no other pick (FRV-1033: a frozen pick's crafts or its new target used
--- them, they were sold; those bought since that count as bought for it are none of them), and the spare ones that the crafts
--- of the picks before it will leave (e.spares). While nobody knows what is there, those the plan left over but for the units
--- of the frozen picks that moved. sk: FM.PicksStockKey(key)
+-- the plan left over no more than are there now for it (FRV-1033: a frozen pick's crafts or its new target used them, they
+-- were sold): what the other picks have no claim on, with the spare ones their crafts will leave (FM.SparesLeft; they stand
+-- in for units that are gone first), as of the plan: without those it crafted and bought since, which count as its progress,
+-- with those its crafts used. While nobody knows what is there, those the plan left over but for the units of the frozen
+-- picks that moved. sk: FM.PicksStockKey(key)
 function FM.EditedStock(key, sk)
     local e = P.edited
     if e.seen[sk] then return end
     e.seen[sk] = true
     local left = math_max(0, P.stockLeft[sk] or StockOf(key))
     local own = math_min(left, e.stock[sk] or 0)
-    local free = not P.holder and e.links.Free(key)
+    local listed = sk == FM.PicksStockKey(e.key) -- (its own item: those it lists are no claim of its crafts)
+    local free, since
+    if not P.holder then free, since = e.links.Free(key, not listed and e.pick or nil, P.asOf or P.now) end
     if free then
         -- (those of another pick beyond its need that a link gives it already are there for it too)
         for _, l in ipairs(e.links.list) do
@@ -9679,7 +9700,9 @@ function FM.EditedStock(key, sk)
         for _, k in ipairs({ key, FM.VendorUnit(key, false) and FM.VendorKey(key) or nil }) do
             free = free - FM.EditedBought(e, k)
         end
-        left = math_min(left, own + math_max(0, free) + (e.spares[sk] or 0))
+        local spare, late = FM.SparesLeft(e, sk)
+        free = (free > 0 and free or math_min(0, free + late)) + spare - since
+        left = math_min(left, listed and own + math_max(0, free) or math_max(own, free))
     else
         left = math_max(own, left - (e.moved[sk] or 0))
     end

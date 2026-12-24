@@ -1496,6 +1496,135 @@ H.test("links: a changed amount uses each unit once and leaves none over, whatev
     H.eq(edits > 200 and cured > 100, true, "enough of them: " .. edits .. ", " .. cured)
 end)
 
+-- What you cure yourself and sell after the plan: w.Cure makes 2 cured ones
+local function CuredLive(...)
+    local w = Cured(...)
+    w.recipes = { { key = CURED, craft = { makes = 2 }, parts = { { key = SALT, n = 1 } } } }
+    for _, row in ipairs(w.rows.crafts) do table.insert(w.recipes, row) end
+    local function Tick()
+        w.env.FlushTimers()
+        w.env.clock = w.env.clock + 60
+    end
+    function w.Cure() w.Craft(CURED, 2) Tick() end
+    function w.Sell(n) w.bags[CURED] = w.bags[CURED] - n Tick() end
+    function w.Freeze(key, off) w.FM[off and "UnfreezePick" or "FreezePick"](key) Tick() end
+    function w.NewPlan() w.env.clock = w.env.clock + 600 w.Plan() Tick() end
+    return w
+end
+
+H.test("links: a changed amount counts a spare unit of crafts once, before and after it is crafted (FRV-1033)", function()
+    -- frozen in the plan, then unfrozen: the unit its own crafts leave over is its own too
+    local w = CuredLive(3, {}, { { LEGS, 1 } })
+    w.Set(LEGS, 4)
+    w.Freeze(LEGS)
+    w.NewPlan()
+    H.same({ w.Uses(LEGS) }, { 3, 2 }, "frozen")
+    w.Freeze(LEGS, true)
+    w.Set(LEGS, 5)
+    H.same({ { w.Uses(LEGS) }, w.Pick(LEGS).invest }, { { 3, 2 }, PRICE[SALT] }, "all 3 units of yours")
+    -- the spare unit of a frozen pick is cured already: it is one of those in your bags
+    w = CuredLive(3, {}, { { LEGS, 1 }, { HIDE, 1 } })
+    w.Set(LEGS, 4)
+    w.Freeze(LEGS)
+    w.bags[CURED] = 13
+    w.NewPlan()
+    w.Set(HIDE, 5)
+    w.Cure()
+    w.Sell(5)
+    w.Set(HIDE, 9)
+    H.same({ { w.Uses(HIDE) }, w.FM.LostUnits(w.Pick(HIDE), CURED) }, { { 6, 4 }, 0 }, "10 are there, the leggings need 4")
+    -- so is the one of the pick you change
+    w = CuredLive(13, { { LEGS, 10 }, { HIDE, 4 } }, { { LEGS, 1 }, { HIDE, 1 } })
+    H.same({ w.Uses(HIDE) }, { 3, 2 }, "the leggings have 10")
+    w.Set(LEGS, 5)
+    w.Cure()
+    w.Sell(5)
+    w.Set(HIDE, 6)
+    H.same({ { w.Uses(HIDE) }, w.FM.LostUnits(w.Pick(HIDE), CURED) }, { { 3, 4 }, 0 }, "10 are there, the leggings need 5")
+    -- a pick frozen since the plan needs 1 of yours less for its spare unit
+    w = CuredLive(1, { { LEGS, 3 }, { HIDE, 4 } }, { { LEGS, 1 }, { HIDE, 1 } })
+    w.Set(LEGS, 4)
+    H.same({ { w.Uses(LEGS) }, { w.Uses(HIDE) } }, { { 1, 4 }, { 0, 4 } }, "one is spare since")
+    w.Freeze(LEGS)
+    w.Set(HIDE, 5)
+    H.same({ w.Uses(HIDE) }, { 1, 4 }, "for the hides")
+    -- a spare unit that stands in for one you sold is not there for the pick
+    w = CuredLive(11, { { LEGS, 10 }, { HIDE, 2 } }, { { LEGS, 1 }, { HIDE, 1 } })
+    H.same({ { w.Uses(LEGS) }, { w.Uses(HIDE) } }, { { 10, 0 }, { 1, 2 } }, "the hides leave one over")
+    w.Freeze(HIDE)
+    w.Sell(1)
+    H.eq(w.FM.LostUnits(w.Pick(LEGS), CURED) + w.FM.LostUnits(w.Pick(HIDE), CURED), 0, "it makes up for the one sold")
+    w.Set(LEGS, 11)
+    H.same({ w.Uses(LEGS) }, { 10, 2 }, "one more is cured")
+end)
+
+-- Amounts changed before and after a pick is frozen, a new plan is made and it is unfrozen, with units cured, used and sold
+-- between: the pick cures as few as it can with the units that are there for it, and none too few
+H.test("links: a changed amount cures what is not there and no more, after crafts and sales (random sessions)", function()
+    local edits, wrong = 0, {}
+    for seed = 1, 90 do
+        math.randomseed(seed) for _ = 1, 5 do math.random() end
+        local R = math.random
+        local need, two = { [LEGS] = R(1, 4), [HIDE] = R(1, 3) }, R(1, 2) == 2
+        local w = CuredLive(R(0, 16), {}, { { LEGS, need[LEGS] }, two and { HIDE, need[HIDE] } or nil })
+        local FM, loose = w.FM, false -- loose: units were cured that no pick needs, which the plan knew nothing of
+        -- of a pick: the units it has a claim on, those its crafts left need, those it still cures, the spare ones of these
+        local function Now(p)
+            local own, all, used, made, others = FM.PlanLinks().Uses(p, CURED)
+            if FM.PickDone(p) then return 0, 0, 0, 0 end
+            local cure = math.max(0, (p.mats[CURED].craft or 0) - made)
+            local spare = math.min(cure, select(2, FM.TookOwn(p))[CURED] or 0)
+            return math.max(0, math.min(own + made - used + others, all - used)), all - used, cure, p.frozen and math.min(spare, own) or spare
+        end
+        local one = two and R(1, 2) == 2 and HIDE or LEGS
+        for step, what in ipairs({ "set", "freeze", "plan", "unfreeze", "set", "set" }) do
+            local key = what == "set" and two and R(1, 3) == 1 and (one == LEGS and HIDE or LEGS) or one
+            local p = w.Pick(key)
+            if what == "freeze" then w.Freeze(key)
+            elseif what == "unfreeze" then w.Freeze(key, true)
+            elseif what == "plan" then
+                w.NewPlan()
+                loose = false
+            elseif p and not p.extra and not p.frozen and not FM.PickDone(p) then
+                local entry = FM.trade.pickFrozenTook and FM.trade.pickFrozenTook[key]
+                local had = math.max((Now(p)), entry and entry.stock and entry.stock[CURED] or 0)
+                local done = FM.SetPickAmount(key, R(1, 14)) -- (not below what is crafted)
+                w.env.FlushTimers()
+                w.env.clock = w.env.clock + 60
+                p = w.Pick(key)
+                local _, needs, cure = Now(p)
+                local there, seen = w.bags[CURED], false
+                for _, q in ipairs(FM.trade.picks) do
+                    seen = seen or q == p
+                    if q ~= p and not q.extra then
+                        local claim, _, _, spare = Now(q)
+                        there = there - claim + ((q.frozen or not seen) and spare or 0)
+                    end
+                end
+                local function Runs(units) return math.max(0, math.ceil((needs - units) / 2)) end
+                local runs, say = math.ceil(cure / 2), "seed " .. seed .. " step " .. step
+                if done and runs < Runs(math.max(had, there)) then wrong[#wrong + 1] = say .. ": too few" end
+                if done and runs > Runs(there) and not loose then wrong[#wrong + 1] = say .. ": too many" end
+                edits = edits + (done and 1 or 0)
+            end
+            local event, crafter = R(1, 8), w.Pick(one)
+            if event <= 2 then
+                local open = false
+                for _, q in ipairs(FM.trade.picks) do open = open or not q.extra and select(3, Now(q)) >= 2 end
+                loose = loose or not open
+                w.Cure()
+            elseif event == 3 and w.bags[CURED] > 0 then w.Sell(math.min(w.bags[CURED], R(1, 5)))
+            elseif event == 4 and crafter and not crafter.extra and not FM.PickDone(crafter) and w.bags[CURED] >= need[one] then
+                w.Craft(one, 1)
+                w.env.FlushTimers()
+                w.env.clock = w.env.clock + 60
+            end
+        end
+    end
+    H.eq(table.concat(wrong, ", "), "", "what does not hold")
+    H.eq(edits > 150, true, "enough of them: " .. edits)
+end)
+
 -- (freezing one from out of scope: what it needs is its own once the frozen pick that had it is unfrozen)
 H.test("links: a frozen pick from out of scope keeps the units another frozen one had when that one is unfrozen (FRV-1028)", function()
     local w = Cured(3, {}, { { LEGS, 3 }, { HIDE, 3 } })
