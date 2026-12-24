@@ -854,7 +854,8 @@ local function BuildClassReminders(tab, class)
                     names[#names + 1] = "\"" .. entry.name .. "\""
                 end
             end
-            return WhyNoReminders(db) or "Needs one of these: " .. table_concat(names, ", ") .. "."
+            return WhyNoReminders(db)
+                or (#names > 1 and "Needs one of these: " or "Needs ") .. table_concat(names, ", ") .. "."
         end)
     end
     for _, entry in ipairs(entries) do

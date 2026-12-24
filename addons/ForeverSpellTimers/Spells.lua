@@ -15,6 +15,7 @@ local _, ns = ...
 --   matchName  true: a cast of an unlisted spell with the first ID's name counts too ("cast" entries only). Not for
 --              a spell whose hits or other effects share its name: each of them could start the bar again
 --   duration   seconds (of an "aura" spell: what a cast in combat starts with until the buff could be read once)
+--   durations  [spell ID] = seconds, for the ranks that last another time than duration (nil: none does)
 --   max        how many can run at once, one more replaces the one that ends first
 --   color      the default bar color
 --   enabled    on by default
@@ -151,5 +152,33 @@ ns.SPELLS = {
         max = 1,
         color = { r = 0.7, g = 0.95, b = 1 },
         enabled = false
+    },
+    -- the Warlock's: every rank of the skill lines in the client's data (build 1.60.1.71619)
+    {
+        key = "warlockBanish",
+        class = "WARLOCK",
+        name = "Banish",
+        note = "How long your Banish holds the target: 20 seconds with rank 1, 30 with rank 2. The bar follows your cast and "
+            .. "cannot see that the target resisted it.",
+        track = "cast",
+        spellIDs = { 710, 18647 },
+        duration = 20,
+        durations = { [18647] = 30 },
+        max = 1,
+        color = { r = 0.45, g = 0.85, b = 0.35 },
+        enabled = true
+    },
+    {
+        key = "warlockSubjugateDemon",
+        class = "WARLOCK",
+        name = "Subjugate Demon",
+        note = "5 minutes from your Subjugate Demon: at the latest then the demon is free again. The bar follows your cast and "
+            .. "cannot see the demon break free earlier.",
+        track = "cast",
+        spellIDs = { 1098, 11725, 11726 },
+        duration = 300,
+        max = 1,
+        color = { r = 0.75, g = 0.4, b = 0.9 },
+        enabled = true
     }
 }

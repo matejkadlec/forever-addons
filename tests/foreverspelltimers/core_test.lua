@@ -59,12 +59,17 @@ H.test("the registry: every entry complete, keys and spell IDs unique", function
         H.same(ns.settings:Check("spells." .. name .. ".color", entry.color), entry.color, name .. ": color")
         H.eq(type(entry.enabled), "boolean", name .. ": enabled")
         H.eq(#entry.spellIDs > 0, true, name .. ": spell IDs")
+        for id, seconds in pairs(entry.durations or {}) do
+            local isListed = false
+            for _, spellID in ipairs(entry.spellIDs) do isListed = isListed or spellID == id end
+            H.eq(isListed and seconds > 0, true, name .. ": the duration of " .. id)
+        end
         for _, id in ipairs(entry.spellIDs) do
             H.eq(ids[id], nil, name .. ": spell " .. id .. " listed twice")
             ids[id] = true
         end
     end
-    H.eq(#ns.SpellsOfClass(ns.SPELLS, "WARLOCK"), 0, "a class without tracked spells")
+    H.eq(#ns.SpellsOfClass(ns.SPELLS, "ROGUE"), 0, "a class without tracked spells")
     local spells = { { class = "PALADIN" }, { class = "HUNTER" }, { class = "PALADIN" } }
     local names = { PALADIN = "Paladin", HUNTER = "Jäger" }
     H.eq(ns.DescribeUntrackedClass(spells, "Magier", names),
@@ -95,7 +100,9 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
         priestFade = { enabled = false, color = { r = 0.75, g = 0.75, b = 0.75 }, opacity = 100 },
         mageIceBarrier = { enabled = true, color = { r = 0.4, g = 0.8, b = 1 }, opacity = 100 },
         mageArcanePower = { enabled = false, color = { r = 0.85, g = 0.45, b = 1 }, opacity = 100 },
-        mageIceBlock = { enabled = false, color = { r = 0.7, g = 0.95, b = 1 }, opacity = 100 } } }, "a new install")
+        mageIceBlock = { enabled = false, color = { r = 0.7, g = 0.95, b = 1 }, opacity = 100 },
+        warlockBanish = { enabled = true, color = { r = 0.45, g = 0.85, b = 0.35 }, opacity = 100 },
+        warlockSubjugateDemon = { enabled = true, color = { r = 0.75, g = 0.4, b = 0.9 }, opacity = 100 } } }, "a new install")
     fresh.spells.summonHawk.color.r = 1
     H.eq(ns.SPELLS[1].color.r, 0, "the registry's color is copied, not shared")
 
@@ -113,7 +120,9 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
         priestFade = { enabled = false, color = { r = 0.75, g = 0.75, b = 0.75 }, opacity = 100 },
         mageIceBarrier = { enabled = true, color = { r = 0.4, g = 0.8, b = 1 }, opacity = 100 },
         mageArcanePower = { enabled = false, color = { r = 0.85, g = 0.45, b = 1 }, opacity = 100 },
-        mageIceBlock = { enabled = false, color = { r = 0.7, g = 0.95, b = 1 }, opacity = 100 } } }, "ForeverHawkTimer's settings")
+        mageIceBlock = { enabled = false, color = { r = 0.7, g = 0.95, b = 1 }, opacity = 100 },
+        warlockBanish = { enabled = true, color = { r = 0.45, g = 0.85, b = 0.35 }, opacity = 100 },
+        warlockSubjugateDemon = { enabled = true, color = { r = 0.75, g = 0.4, b = 0.9 }, opacity = 100 } } }, "ForeverHawkTimer's settings")
     db.spells.summonHawk.color = { r = 0, g = 0, b = 1 }
     ns.CleanSettings(db)
     H.same(db.spells.summonHawk.color, { r = 0, g = 0, b = 1 }, "a color chosen since stays")
@@ -385,4 +394,26 @@ H.test("a list of bars is filled again when it is given, with no bar of the time
     H.eq(#list == 1 and list[1] == first and first.remaining, 5, "one hawk left, in the first bar's table")
     H.same(ns.ListBars(hunter, 119, true, list), ns.ListBars(hunter, 119, true), "with samples as in a new list")
     H.same(ns.ListBars(hunter, 119, false, list), ns.ListBars(hunter, 119, false), "and without them again")
+end)
+
+H.test("a rank that lasts another time than the others: Banish for 20 or 30 seconds (FRV-981)", function()
+    local ns = Load()
+    local BANISH, BANISH_2 = 710, 18647
+    local state, banish = NewState(ns, "WARLOCK")
+    ns.OnCast(state, banish, BANISH, 100)
+    H.eq(Timers(state), BANISH .. "@120", "rank 1")
+    ns.OnCast(state, banish, BANISH_2, 110)
+    H.eq(Timers(state), BANISH_2 .. "@140", "rank 2, one at once")
+    H.eq(state.timers[1].duration, 30, "the whole length of its bar")
+    H.same({ ns.DescribeDuration(banish), ns.DescribeDuration(state.entries[2]) }, { "20 or 30", "300" }, "for /fst debug")
+
+    -- the same for a buff, until the client has shown how long it lasts
+    local buff = { key = "test", track = "aura", spellIDs = { 1, 2 }, duration = 10, durations = { [1] = 40 }, max = 1 }
+    ns.SetEntries(state, { buff })
+    ns.OnCast(state, buff, 2, 200)
+    H.eq(Timers(state), "2@210", "without a duration of its own")
+    ns.AddTestTimers(state, 300)
+    H.eq(state.timers[1].duration, 40, "a test bar has that of the first rank")
+    ns.ClearTimers(state)
+    H.eq(ns.ListBars(state, 300, true)[1].duration, 40, "a sample too")
 end)

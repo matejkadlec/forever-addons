@@ -851,8 +851,8 @@ local function PrintDebug()
     end
     local now = GetTime()
     for _, entry in ipairs(state.entries) do
-        print(FormatMessage(ADDON_PREFIX, "Tracked spell:", string_format("%s (%s, %d s, max %d, %d spell IDs)",
-            entry.name, entry.track == "aura" and "buff" or "cast", entry.duration, entry.max, #entry.spellIDs)))
+        print(FormatMessage(ADDON_PREFIX, "Tracked spell:", string_format("%s (%s, %s s, max %d, %d spell IDs)",
+            entry.name, entry.track == "aura" and "buff" or "cast", ns.DescribeDuration(entry), entry.max, #entry.spellIDs)))
     end
     if HasAuraSpells() then
         PrintAuraDebug(now)

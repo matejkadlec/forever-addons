@@ -149,7 +149,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 ### ForeverSpellTimers
 
-⏳ Shows countdown bars for timed spells of your class, so you see when one runs out without looking for it among your buffs. It has timers for the **Paladin**, the **Hunter**, the **Priest** and the **Mage**; other classes have none yet. Only the spells of the class you play are tracked:
+⏳ Shows countdown bars for timed spells of your class, so you see when one runs out without looking for it among your buffs. It has timers for the **Paladin**, the **Hunter**, the **Priest**, the **Mage** and the **Warlock**; other classes have none yet. Only the spells of the class you play are tracked:
 
 - **Paladin: seals.** One bar for your active seal with its icon, its name and the time left
   - Every seal and every rank counts; the bar leaves when the seal ends, a new seal replaces it, and casting the same seal again starts the time over
@@ -236,6 +236,18 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     - `Armor I want`: `Any` (default), `Frost or Ice Armor` or `Mage Armor`. With one chosen only that one counts: `You don't have an active Mage Armor` shows also while Ice Armor is on you. An armor you have not learned yet gives no line
   - Mage, `You don't have an active Ice Barrier`: only with the talent, in a fight and with a living enemy as your target, once none of yours has run for 1.5 seconds. In a fight it cannot see the shield break, so there it goes by the 60 seconds from your cast
   - Mage, `You have no Mana Ruby`: the best mana gem you can conjure is not in your bags (Agate from level 28, Jade, Citrine, Ruby); a lesser one does not count. One you use in a fight is missed only after it. Until you know one of the Conjure Mana spells its checkbox is greyed
+  - Warlock, your demon:
+    - `You don't have an active Demon`: it is dead, dismissed or not summoned, and you are not mounted. A subjugated demon and an Infernal count as one. None while the buff of Demonic Sacrifice is on you
+    - `Demon I want`: `Any` (default), `Imp`, `Voidwalker`, `Succubus or Incubus` or `Felhunter`. With one chosen, `Summon your Voidwalker` shows while another of these demons is out. Which one is out is never guessed: where the game does not tell, after a `/reload` in a fight for example, there is no line
+    - `You don't have an active Soul Link`: only with the talent, while a demon is out. It goes with the demon, so it is asked for again after each new one, also in a fight
+    - `Your demon is on Passive`, in a fight that has lasted 3 seconds (`Warn after seconds in combat`: 1 to 10)
+  - Warlock, `You don't have an active Demon Armor`: no Demon Skin, Demon Armor or Fel Armor is on you; the line names the best one you know. `Refresh your ... before it expires` before it runs out
+  - Warlock, `You don't have an active Demonic Sacrifice` and `Refresh your Demonic Sacrifice before it expires`: only with the talent Demonic Pact, with which the buff stays while you have another demon out
+  - Warlock, your preparation. Until you know a spell that makes the stone (Drain Soul for the shards), its checkbox is greyed:
+    - `You have no Healthstone`: any Healthstone counts. One you use in a fight is missed only after it
+    - `You have no Soul Shards` and `You are low on Soul Shards (2 left)`: under `Warn under this many Soul Shards`, 3 by default, 1 to 10; also in a fight
+    - `You don't have an active Soulstone`: only in a dungeon, raid or battleground, while none of yours is in use. One counts as in use for the 30 minutes after you used it, as long as its cooldown runs, whoever has it and whether or not it was used up. Another Warlock's does not count
+    - `Your weapon has no Spellstone or Firestone` and `Refresh your Spellstone before it expires`: for the weapon in your main hand. `Stone I want`: `Any` (default), `Spellstone` or `Firestone`; with one chosen only that one counts and the line names it. One you cannot make yet gives no line
   - They show in a fight, in dungeons, raids and battlegrounds. `Enable conditions` on their settings card changes that, apart from the Unsealed Wrath text's: `Always`, `In combat`, `Keep showing after combat`, `In a dungeon or raid`, `In a battleground`
   - A reminder counts only for a character that knows one of its spells. Each one has a switch on the tab of its class, with its own settings under it; `Enable reminders` or `/fst reminders` switches all of them
   - `Missing`, `Wrong` and `Expiring` each have their own font, size, color and effect, as the Unsealed Wrath texts have
@@ -250,9 +262,12 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - Off by default: Power Infusion on you (15 seconds; in a fight also one you cast on somebody else, the game hides who has it) and Fade (10 seconds)
 - **Mage: Ice Barrier.** 60 seconds, as long as its bonus to your Frost damage lasts. In a fight the bar cannot see the shield break and goes on, as that bonus does
   - Off by default: Arcane Power (15 seconds) and Ice Block (10 seconds)
+- **Warlock: two bars**, each from your cast
+  - Banish: 20 seconds with rank 1, 30 with rank 2. It cannot see that the target resisted it
+  - Subjugate Demon: 5 minutes, the longest it holds. It cannot see the demon break free earlier
 - The bars drain like a channeled cast bar, the one that ends first is on top
 - Placed below the center of the screen by default; move them in Edit Mode (`Esc -> Edit Mode`): the bars get Blizzard's blue Edit Mode highlight (yellow while dragged) and sample bars, drag them anywhere, the position is saved right away
-  - A Paladin, a Hunter, a Priest and a Mage see sample lines of the reminders there too, a Paladin with the talent Unsealed Wrath also a sample of that helper's text; they are part of the bars' highlight, or have their own when they move apart
+  - A Paladin, a Hunter, a Priest, a Mage and a Warlock see sample lines of the reminders there too, a Paladin with the talent Unsealed Wrath also a sample of that helper's text; they are part of the bars' highlight, or have their own when they move apart
   - `Reset Position` in the settings puts the bars back, after you confirm it
   - With Edit Mode's `Snap to Elements` on, what you drag snaps to the horizontal center of the screen when dropped close to it (Blizzard's own snap distance); a red guide line shows when it will snap
 - Adjustable width (60 - 400) and height (6 - 40) with sliders or by typing the number, optional spell icon; each spell can be switched off and has its own bar color
@@ -266,10 +281,10 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, the seals you know, how it chose the seal to stack, which condition shows the text, stacks, which of your last swings landed and how soon the game told it) and what the game lets it read right now, `plain` or `secret` for each: your target's health and maximum health, your stats, whether Judgement and Holy Strike are ready
   - `/fst debug help` lists the other forms of `/fst debug`:
     - `/fst debug timing` records, to the millisecond, when the game tells what in a fight and when the Unsealed Wrath helper's text follows; again to stop, a `/reload` saves the record and stops it too
-    - `/fst debug reminders` prints how each reminder stands and where that comes from (your buffs, the stance bar, a cast you made), what the game says about hiding those buffs, which restrictions are active and what the stance bar shows, and the points in your three talent trees with the spec they give; for a Hunter also your last shot and the last sign of melee with their age, whether the target is in range of Wing Clip, what the minimap can track, your pet, its happiness and its stance, and your ammo; and for every class what is on your weapons (poisons, imbues, stones and enchants with their time and charges)
+    - `/fst debug reminders` prints how each reminder stands and where that comes from (your buffs, the stance bar, a cast you made), what the game says about hiding those buffs, which restrictions are active and what the stance bar shows, and the points in your three talent trees with the spec they give; for a Hunter also your last shot and the last sign of melee with their age, whether the target is in range of Wing Clip, what the minimap can track, your pet, its happiness and its stance, and your ammo; for a Warlock your demon, its stance, whether you have Demonic Pact, your Healthstones and Soul Shards and the cooldown of your Soulstone; and for every class what is on your weapons (poisons, imbues, stones and enchants with their time and charges)
     - `/fst debug health 400` shows a test text above the bars that the game itself switches at that health of your target, `under 400` or `over 400`, made in two ways on two lines; it leaves with the fight, without a target or with `/fst debug health off`
   - `/fst help` shows help
-- Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, warning color, `Reset position`, `Test`, the reminders) and one per class (`Hunter`, `Paladin`, `Priest`, `Mage`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent or without two seals for the cycle. `Defaults` resets every setting shown, but not the switch of the AddOn or a position
+- Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, warning color, `Reset position`, `Test`, the reminders) and one per class (`Hunter`, `Paladin`, `Priest`, `Mage`, `Warlock`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent or without two seals for the cycle. `Defaults` resets every setting shown, but not the switch of the AddOn or a position
   - `Warning color under` (off by default) gives every bar with less time left than that, 1 to 30 seconds, a color of its own
   - The color picker of each spell's bar and of the warning color also sets the opacity
   - `Settings for` gives a character settings of its own; the place of the bars and of the text is one for all characters

@@ -2,13 +2,15 @@ local _, ns = ...
 
 -- The reminders that go by more than the player's buffs, without game calls (tests/foreverspelltimers/ runs it outside the
 -- client): what the shots and the signs of melee of the last seconds say about a fight (FRV-864), the tracking, the pet and
--- the ammo (FRV-865), what is on the weapons (FRV-983) and in the bags (FRV-976). ReminderReads.lua asks the
--- client for all of it; what it hides or does not answer is nil here and shows nothing.
+-- the ammo (FRV-865), what is on the weapons (FRV-983) and in the bags (FRV-976), the Warlock's demon (FRV-981) and his
+-- Soulstone (FRV-982). ReminderReads.lua asks the client for all of it; what it hides or does not answer is nil here and
+-- shows nothing.
 
 local ipairs = ipairs
 local math_huge = math.huge
 local math_max = math.max
 local math_min = math.min
+local tonumber = tonumber
 
 --------------------------------------------------------------------------------
 -- Shots and signs of melee
@@ -141,6 +143,9 @@ end
 --   wasDead     the last pet that was out was dead when it was seen last
 --   happiness   1 unhappy, 2 content, 3 happy, nil: not known or no pet
 --   isPassive   its Passive stance is the active one, nil: not known or no pet
+--   guid        its GUID as last told, nil: not told since it is out
+--   demon       which of ns.DEMONS it is, its key; nil: not known, none of them or no pet
+--   summonedAt  when the player last summoned one of them
 function ns.NewPetState(hasPet, wasDead)
     return { status = "unknown", hasPet = hasPet == true, wasDead = wasDead == true }
 end
@@ -158,9 +163,12 @@ function ns.OnPetRead(pet, exists, isDead)
     pet.hasPet = pet.hasPet or exists == true
 end
 
--- Whether the player wants a pet out, for an entry's petOption: true, false, or nil while the talent that decides it is
--- not known
+-- Whether the player wants a pet out, for an entry's petOption (without one always): true, false, or nil while the talent
+-- that decides it is not known
 local function IsPetWanted(entry, facts)
+    if not entry.petOption then
+        return true
+    end
     local mode = facts.options[entry.petOption]
     if mode == "talents" then
         local hasTalent = facts.HasTalent(entry.noPetTalent)
@@ -205,6 +213,144 @@ end
 
 function ns.REMINDER_CHECKS.petPassive(_, entry, facts)
     return HasWantedPet(entry, facts) and facts.pet.isPassive and "wrong" or nil
+end
+
+--------------------------------------------------------------------------------
+-- The Warlock's demon
+--------------------------------------------------------------------------------
+
+-- A demon comes at most this many seconds after its cast; without a pet that long after it, the cast says nothing any more
+local SUMMON_SECONDS = 3
+
+local demonByKey, demonByCreature, demonBySummon = {}, {}, {}
+for _, demon in ipairs(ns.DEMONS) do
+    demonByKey[demon.key] = demon
+    for _, creatureID in ipairs(demon.creatures) do
+        demonByCreature[creatureID] = demon
+    end
+    for _, spellID in ipairs(demon.summons) do
+        demonBySummon[spellID] = demon
+    end
+end
+
+-- The demon of ns.DEMONS that a spell summons, nil for every other spell
+function ns.FindSummonedDemon(spellID)
+    return demonBySummon[spellID]
+end
+
+-- The creature ID in a pet's GUID ("Pet-0-<server>-<instance>-<zone>-<creature>-<spawn>"), nil without one
+function ns.GetCreatureID(guid)
+    return tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)%-"))
+end
+
+-- Take over which pet is out, after ns.OnPetRead; before: the status up to then, guid: nil while the client hides it.
+-- Returns whether the pet that was out is gone or is another one now
+function ns.OnDemonRead(pet, before, guid, now)
+    local isGone = before == "alive" and (pet.status == "none" or pet.status == "dead")
+        or before == "none" and pet.status == "alive"
+    if pet.status == "none" then
+        pet.guid = nil
+        if not pet.summonedAt or now - pet.summonedAt > SUMMON_SECONDS then
+            pet.demon = nil
+        end
+    elseif pet.status ~= "unknown" and guid then
+        isGone = isGone or pet.guid ~= nil and pet.guid ~= guid
+        local demon = demonByCreature[ns.GetCreatureID(guid)]
+        pet.guid, pet.demon = guid, demon and demon.key
+    end
+    return isGone
+end
+
+-- The player summoned a demon (nil: subjugated one), which takes the place of the one that was out
+function ns.OnDemonCast(pet, demon, now)
+    pet.guid, pet.demon, pet.summonedAt = nil, demon and demon.key, demon and now
+end
+
+-- The first spell the character knows that summons a demon, nil when he knows none
+local function GetSummon(state, demon)
+    for _, spellID in ipairs(demon and demon.summons or {}) do
+        if state.knows[spellID] then
+            return spellID
+        end
+    end
+    return nil
+end
+
+-- No demon out, or another one than the player wants. A demon given up for its buff is not missed while that is on, nor
+-- while nobody knows whether it is
+function ns.REMINDER_CHECKS.demon(state, entry, facts)
+    local pet = facts.pet
+    if facts.isMounted or pet.status == "unknown" then
+        return nil
+    end
+    local demon = demonByKey[facts.options[entry.demonOption]]
+    local summon = GetSummon(state, demon)
+    if pet.status == "alive" then
+        if summon and pet.demon and pet.demon ~= demon.key then
+            return "wrong", nil, summon, nil, { buff = demon.name }
+        end
+        return nil
+    end
+    local buff = ns.GetReminderBuff(state, entry, facts.now)
+    if buff.status == "present" then
+        return nil, buff.expires
+    elseif buff.status == "unknown" and state.knows[ns.DEMONIC_SACRIFICE] then
+        return nil
+    end
+    return "missing", nil, summon
+end
+
+-- A buff that needs a pet out
+function ns.REMINDER_CHECKS.petBuff(state, entry, facts)
+    if facts.pet.status ~= "alive" then
+        return nil
+    end
+    return ns.REMINDER_CHECKS.buff(state, entry, facts)
+end
+
+--------------------------------------------------------------------------------
+-- The Warlock's Soulstone
+--------------------------------------------------------------------------------
+
+-- Where a Soulstone makes sense: a dungeon, a raid, a battleground
+local SOULSTONE_INSTANCES = { party = true, raid = true, pvp = true }
+
+-- When the Soulstone in use ends: 0 when none is in use, nil while nobody knows. stone: { usedUntil (the end of the own use
+-- that was seen, nil: none), readUntil (the end the client gives, 0: no cooldown runs, nil: it does not tell) }. A use that
+-- was seen counts whatever the client says
+function ns.GetSoulstoneEnd(stone, now)
+    if not (stone.usedUntil or stone.readUntil) then
+        return nil
+    end
+    local ends = math_max(stone.usedUntil or 0, stone.readUntil or 0)
+    return ends > now and ends or 0
+end
+
+-- The end of a Soulstone's cooldown from what the client says of each of its items: { start, duration, isLoaded } each, a
+-- field nil while it is hidden. A shorter one (the global cooldown) is none. nil: not known; no cooldown counts only for an
+-- item whose data the client has loaded
+function ns.ReadSoulstoneEnd(cooldowns, seconds)
+    local isSure = true
+    for _, cooldown in ipairs(cooldowns) do
+        if not (cooldown.start and cooldown.duration) then
+            isSure = false
+        elseif cooldown.start > 0 and cooldown.duration > seconds / 2 then
+            return cooldown.start + cooldown.duration
+        elseif not cooldown.isLoaded then
+            isSure = false
+        end
+    end
+    return isSure and 0 or nil
+end
+
+function ns.REMINDER_CHECKS.soulstone(_, _, facts)
+    local ends = ns.GetSoulstoneEnd(facts.soulstone, facts.now)
+    if not ends or not SOULSTONE_INSTANCES[facts.instanceType] then
+        return nil
+    elseif ends == 0 then
+        return "missing"
+    end
+    return nil, ends
 end
 
 --------------------------------------------------------------------------------
@@ -334,17 +480,32 @@ local function FindCoating(entry, enchants, wanted, now)
     return found, foundFamily
 end
 
+-- True if the character knows a spell that makes a family, or the entry does not tell which do
+local function CanMake(state, entry, family)
+    local makes = entry.weapon.makes and entry.weapon.makes[family.key]
+    for _, spellID in ipairs(makes or {}) do
+        if state.knows[spellID] then
+            return true
+        end
+    end
+    return not makes
+end
+
 -- How one hand stands: { kind (nil: all is well), changesAt, family (the one its line is about, nil: not known), more, hand,
--- count, icon, expires }; nil for a hand that does not count or that nobody knows about
-local function CheckHand(entry, key, facts)
+-- count, icon, expires }; nil for a hand that does not count or that nobody knows about, and for one whose coating the
+-- character cannot make
+local function CheckHand(state, entry, key, facts)
     local hand, options = facts.weapons[key], facts.options
     if not (hand and hand.counts and hand.enchants) then
         return nil
     end
     local wanted = entry.weapon.wants and familyByKey[options[entry.weapon.wants[key]]]
+    if wanted and not CanMake(state, entry, wanted) then
+        return nil
+    end
     local coating, family = FindCoating(entry, hand.enchants, wanted, facts.now)
     local result = { hand = HAND_NAMES[key] }
-    if not coating then
+    if not coating or wanted and family ~= wanted and entry.weapon.onlyWanted then
         result.kind, result.family = "missing", wanted or familyByKey[entry.weapon.families[1]]
         result.more = wanted and entry.moreTexts and entry.moreTexts.wanted and "wanted" or nil
     elseif wanted and family ~= wanted then
@@ -387,10 +548,10 @@ end
 
 -- What is on the weapons, for an entry's weapon. facts.weapons, nil until it was read: main and off, each { counts (it holds
 -- a weapon to coat, nil: not known), enchants (nil: hidden) }, an enchant { id, isImbue, expires (nil: never), charges, icon }
-function ns.REMINDER_CHECKS.weapon(_, entry, facts)
+function ns.REMINDER_CHECKS.weapon(state, entry, facts)
     local worst, changesAt = nil, nil
     for _, key in ipairs(facts.weapons and (entry.weapon.hands or HANDS) or {}) do
-        local hand = CheckHand(entry, key, facts)
+        local hand = CheckHand(state, entry, key, facts)
         if hand and hand.changesAt then
             changesAt = math_min(changesAt or hand.changesAt, hand.changesAt)
         end
