@@ -58,7 +58,6 @@ Read the rounds recorded in the pull request's comments first. The **last review
 
 - **A range that holds a merge of `origin/<base>`** (the merge and a round's fixes in one push, a `qa2` revision that brought `master` in, commits after a passed review): `git diff <last reviewed head>..HEAD` would show what the merge brought from `master` as the branch's own change and hide how its conflicts were resolved. The round reads instead the branch's own commits, split at each such merge (`git diff <last reviewed head>..<merge>^1` and `git diff <merge>..HEAD`; the first parent is the branch), and beside them each merge's resolution as the merge row says (the files that conflicted, `git show --remerge-diff <merge>`). A merge with no conflict, or with conflicts only in `## Version:` lines, README text, inventory rows or changelog lines, adds only its list of conflicted files. With no commit of the branch's own in the range, the merge row alone decides
 - Where a moved head needs no round, a pull request comment carries the review to it: `No new round for <new sha>: <the reason>` (a clean rebase of `<reviewed sha>` with every commit unchanged, a merge of `origin/master` with no conflict or conflicts only in the version line or documentation lines, or the one-line fix and its finding). That head is the last reviewed head from then on
-- A pull request that was open before these rules (FRV-256) enters the table with the rounds it has recorded: they count as reviewed
 
 ### A round
 
@@ -67,7 +66,6 @@ Read the rounds recorded in the pull request's comments first. The **last review
    - for every round after the first, the earlier findings with what was done about each (from the rounds' pull request comments);
    - a short metadata file: the pull request's title, the tickets' descriptions and comments (the maintainer's request, his `qa2` feedback included), the round's number and what its diff is (the whole diff, the diff since `<sha>`, a rebase's range-diff, a merge's resolution: `git show --remerge-diff` with the files that conflicted, or a range split at a merge: the branch's own commits and the merge's resolution), whether the pull request is low-risk, the head SHA, the worktree path and the path of a wow-ui-source `forever` clone (`untracked/wow-ui-source` in the main checkout; clone it when it is missing).
 2. **Start a fresh reviewer:** the Agent tool with `subagent_type: pr-reviewer`, one new agent per round, never a continued one and never a fork. Give it the bundle paths and the worktree root, and nothing of your own reasoning about why the change is right.
-   - A session that started before `.claude/agents/pr-reviewer.md` existed cannot start that type. Then use a fresh general-purpose agent, give it `.claude/agents/pr-reviewer.md` to read as its instructions and tell it that it is read-only.
 3. **Verify every finding** against the code yourself before acting on it:
    - valid P1: fix on the branch, one commit per root cause;
    - valid P2: the same. In a low-risk pull request only when the fix is a one-liner; any other P2 there goes to the follow-up ticket;
