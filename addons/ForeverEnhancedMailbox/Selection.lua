@@ -55,9 +55,7 @@ local function Prune()
         return nil
     end
     local snapshot = ns.ReadInbox(true)
-    if #selection > 0 and not ns.InTransit(snapshot) then
-        ns.PruneSelection(selection, snapshot.mails)
-    end
+    ns.MatchInbox(selection, snapshot)
     return snapshot
 end
 

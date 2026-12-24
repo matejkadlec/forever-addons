@@ -19,6 +19,7 @@ local COLOR = ns.COLOR
 local print = print
 local ipairs = ipairs
 local pairs = pairs
+local next = next
 local pcall = pcall
 local type = type
 local tostring = tostring
@@ -443,6 +444,8 @@ local run
 local auto
 -- What the automatic runs of this session could not take, per key (Core.lua: ns.LeftCounts): it starts no other one
 local refused = {}
+-- The takes of the last runs that may still show in the inbox (Core.lua: ns.KeepOpenTakes, FRV-1048)
+local openTakes = {}
 -- The last step and what it did, and the chat line of the last run (/fem debug)
 local lastStep
 local lastLine
@@ -489,6 +492,16 @@ local function RoomAtLimit(current, snapshot, free)
     return ns.StackRoom(InboxItemIDs(snapshot))
 end
 
+-- While no run goes: match the selection to the inbox, once what a late take did to it is told from the rest. Not on a list
+-- in transit
+function ns.MatchInbox(selection, snapshot)
+    if ns.InTransit(snapshot) then
+        return
+    end
+    ns.WatchOpenTakes(openTakes, selection, snapshot.mails, GetTime())
+    ns.PruneSelection(selection, snapshot.mails)
+end
+
 -- A selected run: its entries follow the mail of a take that worked (Core.lua: ns.FollowSelected, which also moves
 -- the other entries' places up when the take emptied its mail), be it the last one or the held one whose effect showed late
 -- (gone: ns.CountLate; never both), and the snapshot's mails are matched to the selection (mail.selected) before the
@@ -515,6 +528,20 @@ local function FollowSelection(current, snapshot, last, outcome, gone)
     -- (a selected mail that is not found again after a new list: the line says so)
     if current.newList and not (kept and #selection == count) then
         current.lost = true
+    end
+    -- (a new list while an earlier run's take may still show: its mail may have left in the same moment, so the mails like it
+    -- and those a new one looks like are not known any more)
+    if current.unsure then
+        current.unsure = nil
+        local like = ns.Lookalikes(selection, snapshot.mails)
+        for key in pairs(openTakes) do
+            like[key] = true
+        end
+        count = #selection
+        ns.DropTicks(selection, snapshot.mails, like)
+        if #selection < count then
+            current.unclear, current.lost = true, true
+        end
     end
     current.newList = nil
 end
@@ -570,6 +597,10 @@ local function FollowList(current, snapshot, signals)
     end
     local before, last = current.list, current.last
     current.list = snapshot
+    -- (FollowSelection: a mail that came can hide one that left, so what ns.NewList says is not enough)
+    if before and ns.OpenSeconds(openTakes, GetTime()) and ns.Brought(before, snapshot) then
+        current.unsure = true
+    end
     local new = before and ns.NewList(current, before, snapshot,
         current.mode == "selected" and ns.GetSelection and ns.GetSelection() or nil,
         last ~= nil and ns.Confirmed(last, signals))
@@ -694,9 +725,22 @@ local function Finish(reason)
     local counted = ns.CountConfirmed(current, snapshot)
     CountStacked(current, counted)
     ns.GiveUp(current, true)
+    counted[#counted + 1] = unshown
+    -- (the reading of now: snapshot has lost what the game confirmed)
+    local listed = open and ns.ReadInbox(true) or snapshot
+    local transit = ns.InTransit(listed)
+    listed = transit and current.list or listed
+    ns.KeepOpenTakes(openTakes, { current.owned, current.open, counted }, listed.mails)
     if current.mode == "selected" and ns.GetSelection then
-        counted[#counted + 1] = unshown
+        -- (the selection did not follow a take after which no mail is shown until the next list, FRV-1048)
+        counted[#counted + 1] = transit and (last or current.list and current.list.took) or nil
         ns.DropGivenUp(current, ns.GetSelection(), counted)
+        -- (the places as the inbox lists the mails, with those the game confirmed: they leave only later)
+        for _, mail in ipairs(open and not transit and snapshot.mails or {}) do
+            if mail.selected then
+                mail.selected.place = listed.mails[mail.index].place
+            end
+        end
     end
     -- (at the bag limit nothing else says that a take is still without an answer)
     unanswered = unanswered or reason == "bags" and ns.Unanswered(current)
@@ -1141,11 +1185,17 @@ function ns.Start(mode)
     -- transit, where the run then finds nothing to take and the selection stays)
     if mode == "selected" then
         local selection = ns.GetSelection and ns.GetSelection()
-        if selection and not ns.InTransit(snapshot) then
-            ns.PruneSelection(selection, snapshot.mails)
+        if selection then
+            ns.MatchInbox(selection, snapshot)
         end
         if not selection or #selection == 0 then
             ns.PrintError(L.ERROR_START_NONE_SELECTED)
+            return
+        end
+        -- an earlier take may still show: then nothing tells which mail left, so no mail may look like a ticked one
+        local seconds = ns.OpenSeconds(openTakes, GetTime())
+        if seconds and (ns.InTransit(snapshot) or next(ns.Lookalikes(selection, snapshot.mails))) then
+            ns.PrintError(string_format(L.ERROR_START_OPEN_TAKE, seconds))
             return
         end
     end

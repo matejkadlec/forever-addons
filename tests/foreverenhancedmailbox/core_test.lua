@@ -1507,6 +1507,34 @@ H.test("Collect selected: after a give-up the identical mails are left alone, al
     end
 end)
 
+H.test("takes left open by a run: a mail like theirs that leaves costs the ticks, what is ticked later stays (FRV-1048)", function()
+    local function Hat(index, days) return Selectable(index, { subject = "Hat", money = 100, days = days }) end
+    local function Look(...) return Snapshot({ ... }).mails end
+    local open, take = {}, { sender = "Auction House", subject = "Hat", at = 100 }
+    ns.KeepOpenTakes(open, { { take, { sender = "Auction House", subject = "Left", at = 100, left = true } }, { take } }, Look(Hat(1, 20), Hat(2, 20)))
+    H.eq(ns.OpenSeconds(open, 115), 45, "a minute after the call")
+    local mails = Look(Hat(1, 20), Hat(2, 20))
+    local selection = { ns.Identity(mails[1]) }
+    H.same(ns.Lookalikes(selection, mails), { ["Auction House\001Hat"] = true }, "the other one looks like it")
+    ns.WatchOpenTakes(open, selection, mails, 115)
+    H.eq(#selection, 1, "nothing changed: the tick stays")
+    -- another list: the ticks go, the take is still open
+    ns.WatchOpenTakes(open, selection, Look(Hat(1, 19.9), Hat(2, 19.9)), 116)
+    H.eq(#selection, 0, "the days left stepped")
+    H.eq(ns.OpenSeconds(open, 116), 44, "still open")
+    -- its mail left: it is answered, a tick made after that is none of its business
+    mails = Look(Hat(1, 19.9))
+    selection[1] = ns.Identity(mails[1])
+    H.same(ns.Lookalikes(selection, mails), {}, "nothing looks like the only one")
+    ns.WatchOpenTakes(open, selection, mails, 117)
+    H.eq(#selection, 0, "ticked before the mail left")
+    H.eq(ns.OpenSeconds(open, 117), nil, "answered")
+    -- one that never shows is forgotten after its time
+    ns.KeepOpenTakes(open, { { take } }, mails)
+    ns.WatchOpenTakes(open, selection, mails, 160)
+    H.eq(next(open), nil, "over")
+end)
+
 H.test("Collect selected: an item named only after its take is still in the mail, given up or not, until it leaves (FRV-1027)", function()
     for tries = 1, #ns.RETRY_WAITS + 1 do
         local mails = {}
