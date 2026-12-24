@@ -579,13 +579,27 @@ local function Shared(list, price)
         if not p.extra then runs, sum, low = runs + p.runs, sum + p.score, math.min(low, p.score) end
     end
     H.eq(Secs(out, "Tanning Rack") <= 14 * 60, true, "(within the time)")
-    return runs, sum, low, In(out)
+    return runs, sum, low, In(out), out
 end
 
 H.test("station time: a slow recipe that alone takes most of the station's time keeps no quick ones out that pay for it together", function()
     for _, sell in ipairs({ 5000, 7000, 8000 }) do -- (8 crafts of 99.5 s: the best rate of the three from 7000 on, not enough for the rack)
         local runs, _, _, keys = Shared({ { 4001, 24.5 }, { 4002, 24.5 }, { sell, 99 } }, 30000)
         H.same({ runs, keys }, { 30, "811 812" }, "the slow one sells at " .. sell)
+    end
+end)
+
+H.test("station time: a slow recipe that pays for the station alone takes no time from the quick ones it shares it with", function()
+    local quick, slow = { { 4001, 21.5 }, { 4002, 21.5 } }, { 9500, 99 } -- (15 crafts of 22 s each; 8 of 99.5 s, 1 fits after them)
+    local _, both = Shared(quick, 30000)
+    local _, alone, _, only = Shared({ slow }, 30000)
+    H.eq(only, "811", "alone it pays for the rack")
+    local runs, sum, low, keys, out = Shared({ quick[1], quick[2], slow }, 30000)
+    H.same({ runs, keys }, { 31, "811 812 813" }, "every craft of the quick ones, and the one of the slow one that still fits")
+    H.eq(sum > both and sum > alone, true, "more than either of them alone: " .. sum .. ", " .. both .. ", " .. alone)
+    H.eq(low >= 0, true, "none at a loss")
+    for _, p in ipairs(out.picks) do
+        H.eq(#(p.stationWith or {}), 2, p.key .. " needs the other two: none pays for the rack with the crafts it has there")
     end
 end)
 

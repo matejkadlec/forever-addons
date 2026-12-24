@@ -7917,7 +7917,7 @@ function FM.PlanPass(out, ctx)
     -- at least, `places` at most) while your minimum profit is passed, as one pick must. Its picks are then judged one
     -- after another as the plan would take them, each paying the part of the price its score is of the group's, none at
     -- a loss (P.stationGroup.share, Tools; the first buys it: the first
-    -- that pays for it alone, else the best), and undone. A pick that pays for the station alone needs no other; one that
+    -- that pays for it alone, else the group's first), and undone. A pick that pays for the station alone needs no other; one that
     -- does not is tied to the one that does, else to all the others (stationWith: "Only do with Pick #2."). The group is
     -- planned all or nothing, its rate (Rate of its whole profit, gold and time) its order in every Picks formula.
     -- The time a camp station stands (FRV-1004) is shared too: a pick counts with the crafts that fit after those before it.
@@ -8028,10 +8028,12 @@ function FM.PlanPass(out, ctx)
                     if not short then break end
                 end
                 if not best then break end
-                -- the first buys it: the first that pays for it alone, else the best
-                local order, buyer = {}, nil
+                -- the first buys it: the first that pays for it alone, else the group's first. One whose crafts do not
+                -- all fit after those before it is no such one: moved to the front it would take the time of the others
+                local order, buyer, time = {}, nil, {}
                 for _, m in ipairs(best.list) do
-                    m.alone = m.pick.score - price >= P.minScore
+                    m.cut = Part(m, time) < 1
+                    m.alone = not m.cut and m.pick.score - price >= P.minScore
                     if m.alone and not buyer then buyer = m end
                 end
                 buyer = buyer or best.list[1]
@@ -8091,7 +8093,8 @@ function FM.PlanPass(out, ctx)
                     local rate = Rate({ score = total, invest = invest, secs = time })
                     for j, pick in ipairs(picks) do
                         pick.rate, pick.stationWith = rate, nil
-                        if not order[j].alone then
+                        -- (a cut one pays alone when the crafts it got do)
+                        if not order[j].alone and not (order[j].cut and pick.score + pick.stationCost - price >= P.minScore) then
                             local keys = {}
                             for _, other in ipairs(order[1].alone and { picks[1] } or picks) do
                                 if other ~= pick then keys[#keys + 1] = other.key end

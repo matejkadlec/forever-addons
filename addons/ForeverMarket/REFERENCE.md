@@ -1060,7 +1060,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * Craft, Learn and Level up, where no plan buys one, have the line for a station you hold, placed or can craft ("you
     have none: craft one or buy one on the AH (from 4g 69s 0c)"). A recipe without a station has none of this. A pick
     frozen before 1.203 keeps its old texts. Not yet verified in game
-  * **For a material** (1.226.20, FRV-1003): a material the plan crafts itself (leather to cure, say) can need a station too.
+  * **For a material** (1.226.21, FRV-1003): a material the plan crafts itself (leather to cure, say) can need a station too.
     The pick then has it like its own, with the material named: "buy a Tanning Rack up to 2g 10s 0c and use it for Cured
     Rugged Hide", "Station: Tanning Rack, buy one on the AH up to 2g 10s 0c (for Cured Rugged Hide)" ("for its materials"
     for more than one). Its price comes out of Expected and goes into Invest, and it is one of the plan's purchases. A
@@ -1075,11 +1075,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   you already hold of a recipe (a Stock pick) need no station and join no group. Each of them pays out of its
   Expected the part of the price that its own profit is of the group's ("Station  -2g 50s  its share, out of
   Expected"), so none of them shows a loss, and the station
-  is in the buy list of one of them: the first that pays for it alone, else the best. The group's rate is that of its
+  is in the buy list of one of them: the first that pays for it alone, with all its crafts there, else the first of the
+  group. The group's rate is that of its
   whole profit, gold and time, in every Picks formula (Optimized profit, Maximize PPG, Maximize PPH). The 15 minutes a
-  camp feature stands are shared too (1.226.20, FRV-1004): the group holds as many as its time has room for, the last one
+  camp feature stands are shared too (1.226.21, FRV-1004): the group holds as many as its time has room for, the last one
   with the crafts that still fit. When not all fit, a recipe that earns little for its time there makes room for the
-  others, and one whose crafts left there do not pay is left out while the others go on without it. The group takes
+  others, also one that would pay for the station alone, and one whose crafts left there do not pay is left out while the
+  others go on without it. The group takes
   its places when that rate beats the best single pick, all of them or none: in the plan only while there are
   places for all of them, and in "Also good, but out of scope" (judged on its own, as a group) only all of them, so
   a group that does not fit the plan goes there whole; the dynamic count (FRV-268) counts its picks too. A pick of
@@ -1169,7 +1171,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     it. Taken back, the pick leaves with the reason above
   * A plan that is held (FRV-768) ends in a new one when a pick of its own needs a station that no longer stands while the
     cooldown runs, also for a material it still has to craft (FRV-1003)
-  * **Materials crafted at a station** (1.226.20, FRV-1003; `FM.CampMats` in trade/Picks.lua) count the same: a material is
+  * **Materials crafted at a station** (1.226.21, FRV-1003; `FM.CampMats` in trade/Picks.lua) count the same: a material is
     crafted there only when its station is the one the pick's own recipe uses, the plan's one, or one of yours that still
     stands. Else the plan buys the material, and its line on the pick says why: "bought: needs a Tanning Rack, the plan
     uses a Sewing Machine (1 hour shared cooldown)" (or "this pick uses ...", or the cooldown with its minutes). The pick is
@@ -1181,7 +1183,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       earns more than buying it
     * Your own pick crafts a material nobody sells at a second station all the same: both are in its steps, with the note
       below
-  * **The 15 minutes** (1.226.20, FRV-1004; `FM.StationSeconds` in trade/Stations.lua): all crafts of the plan at one station,
+  * **The 15 minutes** (1.226.21, FRV-1004; `FM.StationSeconds` in trade/Stations.lua): all crafts of the plan at one station,
     its materials' included, fit into the 15 minutes it stands, less 1 minute for the way there, its window and the next
     recipe. A craft counts with its cast time and the gap after it (13 seconds while the client does not tell the cast time).
     A station of yours that stands already has only the whole minutes left of it, less the same minute; of another
@@ -1204,9 +1206,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Tanning Rack, or wait." (the minutes as of the plan; "Bankalt's camp features ..." for another character's). A note only:
   amounts, order and confidence stay, since someone else's station nearby is common. A station you
   placed that still stands needs none (1.203, FRV-740). Only the
-  plan's picks that craft get it (not a Stock pick, a flip, a resell or a pick out of scope), and since 1.226.20 (FRV-1006)
+  plan's picks that craft get it (not a Stock pick, a flip, a resell or a pick out of scope), and since 1.226.21 (FRV-1006)
   a completed one that is still shown counts as no station of the plan. A cooldown that began before the computer was last
-  started is told with its real minutes (1.226.20, FRV-1006). Not yet verified in game
+  started is told with its real minutes (1.226.21, FRV-1006). Not yet verified in game
 * Skill-up colors (1.80, FRV-291, `trade/SkillUp.lua`): a recipe's color at your skill now, as the profession window
   colors it: **Orange** (every craft a skill-up) below its yellow point, **Yellow** (usually) from it, **Green**
   (sometimes) from halfway to gray, **Gray** (never) from its gray point; a recipe still to learn that every known way
