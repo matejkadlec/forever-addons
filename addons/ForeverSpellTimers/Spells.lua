@@ -113,5 +113,43 @@ ns.SPELLS = {
         max = 1,
         color = { r = 0.75, g = 0.75, b = 0.75 },
         enabled = false
+    },
+    -- the Mage's: every rank of the skill lines in the client's data (build 1.60.1.71619)
+    {
+        key = "mageIceBarrier",
+        class = "MAGE",
+        name = "Ice Barrier",
+        note = "60 seconds from your Ice Barrier, as long as its bonus to your Frost damage lasts. In a fight the bar cannot "
+            .. "see the shield break and goes on, as that bonus does.",
+        track = "aura",
+        spellIDs = { 11426, 13031, 13032, 13033 },
+        duration = 60,
+        max = 1,
+        color = { r = 0.4, g = 0.8, b = 1 },
+        enabled = true
+    },
+    {
+        key = "mageArcanePower",
+        class = "MAGE",
+        name = "Arcane Power",
+        note = "How long your Arcane Power lasts, 15 seconds.",
+        track = "aura",
+        spellIDs = { 12042 },
+        duration = 15,
+        max = 1,
+        color = { r = 0.85, g = 0.45, b = 1 },
+        enabled = false
+    },
+    {
+        key = "mageIceBlock",
+        class = "MAGE",
+        name = "Ice Block",
+        note = "How long your Ice Block lasts, 10 seconds.",
+        track = "aura",
+        spellIDs = { 11958 },
+        duration = 10,
+        max = 1,
+        color = { r = 0.7, g = 0.95, b = 1 },
+        enabled = false
     }
 }

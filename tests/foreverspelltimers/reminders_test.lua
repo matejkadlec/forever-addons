@@ -51,9 +51,15 @@ local function Buffs(auras, isHidden, readable)
     return list
 end
 
+-- What the tracking of Spells.lua says of whatever is asked for: its status and when that ends
+local function Tracked(status, ends)
+    return function() return status, ends end
+end
+
 -- The lines' texts at a time, and when they change; more: other facts
 local function Lines(ns, state, now, more)
-    local facts = { now = now, warnBefore = 60, inCombat = true, hasEnemy = true, seal = "unknown", options = Options(ns) }
+    local facts = { now = now, warnBefore = 60, inCombat = true, hasEnemy = true, options = Options(ns),
+        GetTracked = Tracked("unknown") }
     for key, value in pairs(more or {}) do facts[key] = value end
     local lines, changesAt = ns.ListReminderLines(state, facts)
     local texts = {}
@@ -74,7 +80,7 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
             H.eq(ns.REMINDER_SAMPLES[class][kind.key] ~= nil, isUsed, class .. " " .. kind.key .. ": a sample for a kind it has")
             H.eq(type(ns.GetSampleLine(class, kind.key).text), "string", class .. " " .. kind.key .. ": its look on the page")
         end
-        H.same(ns.GetSampleLine("MAGE", kind.key), ns.GetSampleLine("PALADIN", kind.key), "one for the others")
+        H.same(ns.GetSampleLine("ROGUE", kind.key), ns.GetSampleLine("PALADIN", kind.key), "one for the others")
     end
     local options = {}
     local function AddOptions(list)
@@ -120,6 +126,10 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         end
         H.eq((entry.check == "form") == (entry.form ~= nil), true, entry.key .. ": the fields of its check")
         H.eq((entry.check == "items") == (entry.items ~= nil), true, entry.key .. ": its items")
+        if entry.bestOnly then
+            H.same({ #entry.spells, type(entry.itemName) }, { #entry.items, "string" }, entry.key .. ": a spell for each item")
+        end
+        H.eq((entry.check == "tracked" or entry.check == "seal") == (entry.tracks ~= nil), true, entry.key .. ": what it tracks")
         if entry.sign then
             H.eq(type(ns.FIGHT_SIGNS[entry.sign]) == "function" and entry.reads[1], "signs", entry.key .. ": its sign")
         end
@@ -150,15 +160,15 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
             H.eq(type(spell.choice), "string", entry.key .. ": which choice picks each spell")
         end
     end
-    H.same({ #ns.RemindersOfClass("PALADIN"), #ns.RemindersOfClass("HUNTER"), #ns.RemindersOfClass("PRIEST") }, { 4, 12, 7 },
-        "per class")
+    H.same({ #ns.RemindersOfClass("PALADIN"), #ns.RemindersOfClass("HUNTER"), #ns.RemindersOfClass("PRIEST"),
+        #ns.RemindersOfClass("MAGE") }, { 4, 12, 7, 4 }, "per class")
     local isOff = {}
     for _, entry in ipairs(ns.REMINDERS) do isOff[#isOff + 1] = not entry.enabled and entry.key or nil end
     H.same(isOff, { "priestShadowProtection", "priestShadowguard", "priestTouchOfWeakness" }, "off by default")
     H.same(Entry(ns, "paladinSeal").spells[1].ids, ns.SpellsOfClass(ns.SPELLS, "PALADIN")[1].spellIDs, "the bars' seals")
 
     -- a buff reminder for another class, only as an entry
-    ns.REMINDERS[#ns.REMINDERS + 1] = { key = "test", class = "MAGE", name = "Aspect", note = "", check = "buff", own = true,
+    ns.REMINDERS[#ns.REMINDERS + 1] = { key = "test", class = "ROGUE", name = "Aspect", note = "", check = "buff", own = true,
         spells = { { ids = { 13165 }, duration = 100 } }, texts = { missing = "No Aspect", expiring = "Soon" }, enabled = false }
     local state = NewState(ns, "test")
     ns.OnReminderBuffs(state, Buffs({}), 0)
@@ -511,18 +521,18 @@ end)
 H.test("the Seal: only in a fight with an enemy, after 1.5 s, never beside the Unsealed Wrath text", function()
     local ns = Load()
     local state = NewState(ns, "paladinSeal")
-    local gone = { seal = "absent" }
+    local gone, up = { GetTracked = Tracked("absent") }, { GetTracked = Tracked("present", 42) }
     local texts, changesAt = Lines(ns, state, 10, gone)
     H.same(texts, {}, "gone just now")
     H.eq(changesAt, 11.5, "and in a moment")
     H.same(Lines(ns, state, 11.5, gone), { NO_SEAL }, "for 1.5 s")
-    H.same(Lines(ns, state, 12, { seal = "present", sealEnds = 42 }), {}, "cast again")
-    H.eq(select(2, Lines(ns, state, 12, { seal = "present", sealEnds = 42 })), 42, "looked at again at its end")
+    H.same(Lines(ns, state, 12, up), {}, "cast again")
+    H.eq(select(2, Lines(ns, state, 12, up)), 42, "looked at again at its end")
     H.same(Lines(ns, state, 42, gone), {}, "its 1.5 s start over")
     H.same(Lines(ns, state, 50, gone), { NO_SEAL }, "still gone")
     for what, facts in pairs({ ["out of a fight"] = { inCombat = false }, ["without an enemy"] = { hasEnemy = false },
-        ["unknown"] = { seal = "unknown" }, ["beside the helper"] = { hasSealHelper = true } }) do
-        facts.seal = facts.seal or "absent"
+        ["unknown"] = { GetTracked = Tracked("unknown") }, ["beside the helper"] = { hasSealHelper = true } }) do
+        facts.GetTracked = facts.GetTracked or Tracked("absent")
         H.same(Lines(ns, state, 60, facts), {}, what)
         H.same(Lines(ns, state, 90, facts), {}, what .. ", later too")
     end
@@ -531,8 +541,8 @@ H.test("the Seal: only in a fight with an enemy, after 1.5 s, never beside the U
     for _, case in ipairs({ { instanceType = "party" }, { instanceType = "pvp" }, { always = true }, { inCombat = true } }) do
         settings.always = case.always or false
         H.eq(ns.FindCondition(settings, case) ~= nil, true, "the reminders show")
-        Lines(ns, state, 100, { seal = "absent", inCombat = case.inCombat or false })
-        H.same(Lines(ns, state, 110, { seal = "absent", inCombat = case.inCombat or false }),
+        Lines(ns, state, 100, { GetTracked = Tracked("absent"), inCombat = case.inCombat or false })
+        H.same(Lines(ns, state, 110, { GetTracked = Tracked("absent"), inCombat = case.inCombat or false }),
             case.inCombat and { NO_SEAL } or {}, "in a fight only")
     end
 end)
@@ -620,13 +630,13 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
         { false, 300, false, false, false, true, true, "pulse", 30, -20, 80 }, "chosen ones")
     H.same(copy.options, { paladinBlessing = "kings", paladinRighteousFury = "talents", paladinRighteousFuryInGroup = true,
         hunterCombatDelay = 7, hunterFightingStyle = "ranged", hunterExpectPet = "talents", hunterPetContent = false,
-        hunterAmmoLimit = 200, priestInnerFireCharges = 5, priestShadowformDelay = 8 }, "the options of single reminders")
+        hunterAmmoLimit = 200, priestInnerFireCharges = 5, priestShadowformDelay = 8, mageArmor = "any" }, "the options of single reminders")
     H.same(ns.CleanSettings({ reminders = { options = { paladinBlessing = "salvation", paladinRighteousFury = 1,
         hunterCombatDelay = 99, hunterFightingStyle = "both", hunterExpectPet = true, hunterPetContent = "no",
-        hunterAmmoLimit = 5, priestInnerFireCharges = 21, priestShadowformDelay = 2 } } }).reminders.options, { paladinBlessing = "any", paladinRighteousFury = "talents",
+        hunterAmmoLimit = 5, priestInnerFireCharges = 21, priestShadowformDelay = 2, mageArmor = "frost" } } }).reminders.options, { paladinBlessing = "any", paladinRighteousFury = "talents",
         paladinRighteousFuryInGroup = false, hunterCombatDelay = 10, hunterFightingStyle = "ranged",
         hunterExpectPet = "talents", hunterPetContent = false, hunterAmmoLimit = 50,
-        priestInnerFireCharges = 20, priestShadowformDelay = 3 }, "broken ones")
+        priestInnerFireCharges = 20, priestShadowformDelay = 3, mageArmor = "any" }, "broken ones")
     for _, place in ipairs({ { 5 }, { nil, 5 }, { "left", 5 }, { 0 / 0, 5 } }) do
         local cleaned = ns.CleanSettings({ reminders = { x = place[1], y = place[2] } }).reminders
         H.eq(cleaned.x == nil and cleaned.y == nil, true, "half a place is none")
@@ -765,6 +775,11 @@ H.test("a reminder counts for a character that knows what it needs; one without 
     known[MONKEY], known[883] = true, true
     H.eq(ns.ReadLearned(state, IsKnown), false, "none is lost")
     H.same(Learned(), { "14318", tostring(MONKEY), "2383", "883", "true" }, "all of them")
+    known[13165] = true
+    H.eq(ns.ReadLearned(state, IsKnown), false, "another rank")
+    known[13165] = nil
+    H.eq(ns.ReadLearned(state, IsKnown), true, "one of several ranks lost, whose reminder still counts")
+    H.same(Learned()[1], "14318", "by the other one")
 end)
 
 --------------------------------------------------------------------------------
@@ -1482,7 +1497,8 @@ local PRIEST_NAMES = { [FORTITUDE] = "Power Word: Fortitude", [FORTITUDE_6] = "P
 
 -- The Priest's lines at a time in a fight with an enemy, and when they change; more: other facts
 local function PriestLines(ns, state, now, more)
-    local facts = { now = now, warnBefore = 60, inCombat = true, hasEnemy = true, seal = "unknown", options = Options(ns) }
+    local facts = { now = now, warnBefore = 60, inCombat = true, hasEnemy = true, options = Options(ns),
+        GetTracked = Tracked("unknown") }
     for key, value in pairs(more or {}) do facts[key] = value end
     local lines, changesAt = ns.ListReminderLines(state, facts)
     local texts = {}
@@ -1617,13 +1633,158 @@ H.test("Shadowguard: 3 charges, any hit takes one, no line for few of them (FRV-
     H.same(PriestLines(ns, state, 2), {}, "cast again")
 end)
 
-H.test("the samples: only the kinds a class has; a Priest has nothing wrong to show (FRV-977)", function()
+H.test("the samples: only the kinds a class has; a Priest and a Mage have nothing wrong to show (FRV-977, FRV-979)", function()
     local ns = Load()
     local function Kinds(class)
         local kinds = {}
         for index, line in ipairs(ns.AddSampleLines({}, class)) do kinds[index] = line.kind end
         return table.concat(kinds, " ")
     end
-    H.same({ Kinds("PRIEST"), Kinds("HUNTER"), Kinds("MAGE") }, { "missing expiring", "missing wrong expiring",
-        "missing wrong expiring" }, "per class")
+    H.same({ Kinds("PRIEST"), Kinds("MAGE"), Kinds("HUNTER"), Kinds("ROGUE") }, { "missing expiring", "missing expiring",
+        "missing wrong expiring", "missing wrong expiring" }, "per class")
+end)
+
+--------------------------------------------------------------------------------
+-- The Mage's buffs and Ice Barrier (FRV-979), the mana gem (FRV-980)
+--------------------------------------------------------------------------------
+
+local INTELLECT, BRILLIANCE, FROST_ARMOR, ICE_ARMOR, ICE_ARMOR_2, MAGE_ARMOR, ICE_BARRIER = 1459, 23028, 168, 7302, 7320, 6117, 11426
+local AGATE_SPELL, JADE_SPELL, CITRINE_SPELL, RUBY_SPELL = 759, 3552, 10053, 10054
+local AGATE, JADE, CITRINE, RUBY = 5514, 5513, 8007, 8008
+local MAGE_NAMES = { [INTELLECT] = "Arcane Intellect", [BRILLIANCE] = "Arcane Brilliance", [FROST_ARMOR] = "Frost Armor",
+    [ICE_ARMOR] = "Ice Armor", [ICE_ARMOR_2] = "Ice Armor", [MAGE_ARMOR] = "Mage Armor", [ICE_BARRIER] = "Ice Barrier" }
+local ITEM_NAMES = { [JADE] = "Mana Jade", [CITRINE] = "Mana Citrine", [RUBY] = "Mana Ruby" }
+
+-- A Mage who knows these spells, with the reminder on
+local function NewMage(ns, key, options, ...)
+    local known, state = {}, ns.NewReminderState()
+    for _, spellID in ipairs({ ... }) do known[spellID] = true end
+    ns.SetReminders(state, { Entry(ns, key) }, Options(ns, options))
+    ns.ReadLearned(state, function(spellID) return known[spellID] == true end)
+    return state
+end
+
+-- The Mage's one line at a time in a fight with an enemy, "" without one, and when that changes; more: other facts
+local function MageLine(ns, state, now, more)
+    local facts = { now = now, warnBefore = 60, inCombat = true, hasEnemy = true, options = Options(ns),
+        GetTracked = Tracked("unknown") }
+    for key, value in pairs(more or {}) do facts[key] = value end
+    local lines, changesAt = ns.ListReminderLines(state, facts)
+    H.eq(#lines < 2, true, "one line at most")
+    return lines[1] and ns.DescribeReminder(lines[1], function(id) return MAGE_NAMES[id] end,
+        function(id) return ITEM_NAMES[id] end) or "", changesAt, lines[1]
+end
+
+H.test("Arcane Intellect: from any Mage, Brilliance cast on anybody; the line names the Mage's own spell (FRV-979)", function()
+    local ns = Load()
+    local state = NewMage(ns, "mageArcaneIntellect", nil, INTELLECT)
+    local MISSING = "You don't have an active Arcane Intellect"
+    ns.OnReminderBuffs(state, Buffs({}), 0)
+    H.eq(MageLine(ns, state, 0), MISSING, "none")
+    ns.OnReminderBuffs(state, Buffs({ { BRILLIANCE, 3600, false, 3600 } }), 0)
+    H.same({ MageLine(ns, state, 0) }, { "", 3540 }, "another Mage's Brilliance")
+    H.eq(MageLine(ns, state, 3540), "Refresh your Arcane Brilliance before it expires", "a minute before its end")
+    H.eq(MageLine(ns, state, 3600), MISSING, "ran out: about the spell this Mage knows")
+    ns.OnReminderCast(state, INTELLECT, "other", 3600)
+    H.eq(MageLine(ns, state, 3600), MISSING, "cast on somebody else")
+    ns.OnReminderCast(state, BRILLIANCE, "other", 3600)
+    H.eq(MageLine(ns, state, 3600), "", "a Brilliance on somebody else lands on the group")
+    ns.OnReminderCast(state, INTELLECT, "self", 3601)
+    H.same({ MageLine(ns, state, 3601) }, { "", 3601 + 3540 }, "an hour from the cast")
+end)
+
+H.test("Armor I want: any of them, or one kind also beside the other; the line names what the Mage knows (FRV-979)", function()
+    local ns = Load()
+    local NONE, NO_FROST, NO_ICE, NO_MAGE = "You don't have an active Armor", "You don't have an active Frost Armor",
+        "You don't have an active Ice Armor", "You don't have an active Mage Armor"
+    -- the line without a buff and with each one on, for a choice and what the Mage knows
+    local function Each(choice, ...)
+        local list = {}
+        for index, spellID in ipairs({ 0, FROST_ARMOR, ICE_ARMOR_2, MAGE_ARMOR }) do
+            local state = NewMage(ns, "mageArmor", { mageArmor = choice }, ...)
+            ns.OnReminderBuffs(state, Buffs(spellID > 0 and { { spellID, 1800, true, 1800 } } or {}), 0)
+            list[index] = MageLine(ns, state, 0)
+        end
+        return list
+    end
+    H.same(Each("any", FROST_ARMOR), { NONE, "", "", "" }, "Any")
+    H.same(Each("ice", FROST_ARMOR), { NO_FROST, "", "", NO_FROST }, "Frost or Ice Armor before Ice Armor is learned")
+    H.same(Each("ice", FROST_ARMOR, ICE_ARMOR_2, MAGE_ARMOR), { NO_ICE, "", "", NO_ICE }, "and once it is, whatever its rank")
+    H.same(Each("mage", FROST_ARMOR, MAGE_ARMOR), { NO_MAGE, NO_MAGE, NO_MAGE, "" }, "Mage Armor")
+    H.same(Each("mage", FROST_ARMOR), { "", "", "", "" }, "one not learned yet")
+    H.same(Each("any"), { "", "", "", "" }, "a Mage who knows none")
+
+    local state = NewMage(ns, "mageArmor", { mageArmor = "mage" }, ICE_ARMOR, MAGE_ARMOR)
+    ns.OnReminderCast(state, MAGE_ARMOR, "self", 0)
+    H.same({ MageLine(ns, state, 0) }, { "", 1740 }, "cast in a fight: half an hour")
+    H.eq(MageLine(ns, state, 1740), "Refresh your Mage Armor before it expires", "a minute before its end")
+    ns.OnReminderCast(state, ICE_ARMOR, "self", 1750)
+    H.eq(MageLine(ns, state, 1750), NO_MAGE, "the other one takes its place")
+end)
+
+H.test("Ice Barrier: only in a fight with an enemy, by its tracking, after 1.5 s, once learned (FRV-979)", function()
+    local ns = Load()
+    local state = NewMage(ns, "mageIceBarrier", nil, ICE_BARRIER)
+    local NO_BARRIER = "You don't have an active Ice Barrier"
+    local asked
+    local over = { GetTracked = function(key) asked = key return "absent" end }
+    H.same({ MageLine(ns, state, 10, over) }, { "", 11.5 }, "its bar is over: gone just now")
+    H.eq(asked, "mageIceBarrier", "the tracking of its own bar")
+    H.eq(MageLine(ns, state, 11.5, over), NO_BARRIER, "for 1.5 s")
+    H.same({ MageLine(ns, state, 12, { GetTracked = Tracked("present", 72) }) }, { "", 72 }, "its bar runs")
+    for what, facts in pairs({ ["outside a fight"] = { inCombat = false }, ["no enemy"] = { hasEnemy = false },
+        ["not known"] = { GetTracked = Tracked("unknown") } }) do
+        facts.GetTracked = facts.GetTracked or over.GetTracked
+        MageLine(ns, state, 80, facts)
+        H.eq(MageLine(ns, state, 90, facts), "", what)
+    end
+    local untalented = NewMage(ns, "mageIceBarrier", nil, INTELLECT)
+    MageLine(ns, untalented, 0, over)
+    H.eq(MageLine(ns, untalented, 10, over), "", "a Mage without the talent")
+    over.hasSealHelper = true
+    MageLine(ns, state, 100, over)
+    H.eq(MageLine(ns, state, 110, over), NO_BARRIER, "the seals' text has no say in it")
+end)
+
+H.test("the mana gem: the one of the best spell the Mage knows counts, a lesser one does not (FRV-980)", function()
+    local ns = Load()
+    local entry = Entry(ns, "mageManaGem")
+    -- the line with these gems in the bags
+    local function With(state, bags, more)
+        local facts = { items = { [AGATE] = 0, [JADE] = 0, [CITRINE] = 0, [RUBY] = 0 } }
+        for itemID, count in pairs(bags) do facts.items[itemID] = count or nil end
+        for key, value in pairs(more or { inCombat = false }) do facts[key] = value end
+        return MageLine(ns, state, 0, facts)
+    end
+    local ruby = NewMage(ns, "mageManaGem", nil, AGATE_SPELL, JADE_SPELL, CITRINE_SPELL, RUBY_SPELL)
+    H.eq(With(ruby, { [CITRINE] = 1 }), "You have no Mana Ruby", "a Citrine and no Ruby")
+    H.eq(With(ruby, { [RUBY] = 1 }), "", "conjured")
+    local _, _, line = With(ruby, {})
+    H.same({ line.spellID, line.item }, { RUBY_SPELL, RUBY }, "about the spell that makes it")
+    for _, case in ipairs({ { { AGATE_SPELL, JADE_SPELL, CITRINE_SPELL }, "You have no Mana Citrine", CITRINE },
+        { { AGATE_SPELL, JADE_SPELL }, "You have no Mana Jade", JADE },
+        { { AGATE_SPELL }, "You have no mana gem", AGATE } }) do
+        local state = NewMage(ns, "mageManaGem", nil, unpack(case[1]))
+        H.eq(With(state, {}), case[2], "the best of " .. #case[1] .. " spells; without a name from the client a general one")
+        H.eq(With(state, { [case[3]] = 1 }), "", "in the bags")
+    end
+    H.eq(With(NewMage(ns, "mageManaGem", nil, INTELLECT), {}), "", "a Mage who knows none of the spells")
+    H.eq(With(ruby, { [RUBY] = false }), "", "a hidden count")
+    H.eq(With(ruby, { [CITRINE] = false }), "You have no Mana Ruby", "a hidden count of a gem that does not count")
+    H.eq(With(ruby, {}, { items = false }), "", "never read")
+
+    H.eq(With(ruby, {}, { itemsAtStart = { [RUBY] = 1 } }), "", "used in the fight")
+    H.eq(With(ruby, {}, { itemsAtStart = { [RUBY] = 1 }, inCombat = false }), "You have no Mana Ruby", "after it")
+    H.eq(With(ruby, {}, { itemsAtStart = { [RUBY] = 0, [CITRINE] = 1 } }), "You have no Mana Ruby", "none at its start")
+    H.eq(With(ruby, {}), "You have no Mana Ruby", "out of a fight")
+
+    local function Known(...)
+        local known = {}
+        for _, spellID in ipairs({ ... }) do known[spellID] = true end
+        return function(spellID) return known[spellID] == true end
+    end
+    H.eq(ns.DescribeUnlearnedReminder(entry, Known(INTELLECT)), "Your character has not learned a Conjure Mana spell yet.",
+        "what greys its checkbox")
+    H.eq(ns.DescribeUnlearnedReminder(entry, Known(AGATE_SPELL)), nil, "one is enough")
+    H.eq(ns.DescribeUnlearnedReminder(Entry(ns, "mageIceBarrier"), Known()), nil, "a reminder that does not ask for it")
 end)

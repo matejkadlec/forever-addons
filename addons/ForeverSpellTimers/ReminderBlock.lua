@@ -108,6 +108,11 @@ function ns.GetReminderProblem()
         ns.ListTrackedClasses(ns.REMINDERS, LOCALIZED_CLASS_NAMES_MALE))
 end
 
+-- Why a reminder of the player's class is greyed: its spells are not learned yet (the entry's noun); nil otherwise
+function ns.GetUnlearnedReminder(entry)
+    return entry.class == GetClass() and ns.DescribeUnlearnedReminder(entry, ns.IsKnown) or nil
+end
+
 --------------------------------------------------------------------------------
 -- The lines
 --------------------------------------------------------------------------------
@@ -130,7 +135,7 @@ local function ShowLine(info, y)
     local line = GetLine(info.id)
     local iconSize = reminders.showIcon and ns.ReminderIconSize(style.size) or nil
     local height = (iconSize or style.size) + 4
-    local text = ns.DescribeReminder(info, ns.GetSpellName)
+    local text = ns.DescribeReminder(info, ns.GetSpellName, ns.GetItemName)
     if line.kind ~= info.kind then
         line.styled:Show(text, style, iconSize and { texture = info.icon or ns.GetSpellIcon(info.spellID), size = iconSize }
             or nil)
@@ -189,6 +194,11 @@ local mover = ns.CreateMover(block, "ForeverSpellTimersRemindersOverlay", "Remin
     ns.LayoutReminders()
 end)
 
+-- How the tracking of an entry of Spells.lua stands at the time of the facts
+function facts.GetTracked(key)
+    return ns.GetStatus(ns.state, key, facts.now)
+end
+
 -- What the checks go by now; returns when to read it again by time alone, nil for never
 local function ReadFacts(now)
     local db = ns.GetDB()
@@ -202,7 +212,6 @@ local function ReadFacts(now)
     facts.isGrouped = conditionState.groupSeconds ~= nil
     facts.hasEnemy = conditionState.hasEnemy
     facts.isMounted = conditionState.isMounted
-    facts.seal, facts.sealEnds = ns.GetStatus(ns.state, ns.SEALS_KEY, now)
     facts.hasSealHelper = ns.IsSealHelperAvailable()
     return ns.AddReads(facts)
 end
@@ -563,6 +572,8 @@ end
 local function DescribeState(entry, now)
     if not state.learned[entry] then
         return "off, you know none of its spells"
+    elseif select(2, ns.GetWantedSpell(state, entry)) then
+        return "off, you have not learned the one you want"
     end
     local whyUnused = ns.WhyReminderUnused(entry, ns.GetDB().reminders.options)
     if whyUnused then
@@ -577,7 +588,7 @@ local function DescribeState(entry, now)
     local count = ""
     if entry.tracks then
         status, ends = ns.GetStatus(ns.state, entry.tracks, now)
-        source = "the seal tracking"
+        source = entry.tracks == ns.SEALS_KEY and "the seal tracking" or "the tracking of its bar"
     else
         local group = ns.GetReminderBuff(state, entry, now)
         status, ends, spellID = group.status, group.expires, group.status == "present" and group.spellID
@@ -640,7 +651,7 @@ end
 -- What the client says about the items of the class's reminders (FRV-976) and about the weapons, the latter for every
 -- class: which reminders go by them or not (FRV-983)
 local function PrintItemsAndWeapons()
-    for _, line in ipairs(ns.DescribeItems(GetClassReminders())) do
+    for _, line in ipairs(ns.DescribeItems(GetClassReminders(), state.knows)) do
         Print(line[1], line[2])
     end
     for _, line in ipairs(ns.DescribeWeapons()) do

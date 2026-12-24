@@ -64,7 +64,7 @@ H.test("the registry: every entry complete, keys and spell IDs unique", function
             ids[id] = true
         end
     end
-    H.eq(#ns.SpellsOfClass(ns.SPELLS, "MAGE"), 0, "a class without tracked spells")
+    H.eq(#ns.SpellsOfClass(ns.SPELLS, "WARLOCK"), 0, "a class without tracked spells")
     local spells = { { class = "PALADIN" }, { class = "HUNTER" }, { class = "PALADIN" } }
     local names = { PALADIN = "Paladin", HUNTER = "Jäger" }
     H.eq(ns.DescribeUntrackedClass(spells, "Magier", names),
@@ -91,7 +91,10 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
         priestWeakenedSoul = { enabled = true, color = { r = 0.5, g = 0.75, b = 1 } },
         priestVampiricEmbrace = { enabled = true, color = { r = 0.65, g = 0.35, b = 0.95 } },
         priestPowerInfusion = { enabled = false, color = { r = 1, g = 0.9, b = 0.45 } },
-        priestFade = { enabled = false, color = { r = 0.75, g = 0.75, b = 0.75 } } } }, "a new install")
+        priestFade = { enabled = false, color = { r = 0.75, g = 0.75, b = 0.75 } },
+        mageIceBarrier = { enabled = true, color = { r = 0.4, g = 0.8, b = 1 } },
+        mageArcanePower = { enabled = false, color = { r = 0.85, g = 0.45, b = 1 } },
+        mageIceBlock = { enabled = false, color = { r = 0.7, g = 0.95, b = 1 } } } }, "a new install")
     fresh.spells.summonHawk.color.r = 1
     H.eq(ns.SPELLS[1].color.r, 0, "the registry's color is copied, not shared")
 
@@ -105,7 +108,10 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
         priestWeakenedSoul = { enabled = true, color = { r = 0.5, g = 0.75, b = 1 } },
         priestVampiricEmbrace = { enabled = true, color = { r = 0.65, g = 0.35, b = 0.95 } },
         priestPowerInfusion = { enabled = false, color = { r = 1, g = 0.9, b = 0.45 } },
-        priestFade = { enabled = false, color = { r = 0.75, g = 0.75, b = 0.75 } } } }, "ForeverHawkTimer's settings")
+        priestFade = { enabled = false, color = { r = 0.75, g = 0.75, b = 0.75 } },
+        mageIceBarrier = { enabled = true, color = { r = 0.4, g = 0.8, b = 1 } },
+        mageArcanePower = { enabled = false, color = { r = 0.85, g = 0.45, b = 1 } },
+        mageIceBlock = { enabled = false, color = { r = 0.7, g = 0.95, b = 1 } } } }, "ForeverHawkTimer's settings")
     db.spells.summonHawk.color = { r = 0, g = 0, b = 1 }
     ns.CleanSettings(db)
     H.same(db.spells.summonHawk.color, { r = 0, g = 0, b = 1 }, "a color chosen since stays")

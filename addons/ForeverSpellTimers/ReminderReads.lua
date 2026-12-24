@@ -47,7 +47,8 @@ local EVENTS = {
     -- the last one: the client hides or shows from now on
     weapon = { "WEAPON_ENCHANT_CHANGED", "WEAPON_SLOT_CHANGED", "PLAYER_EQUIPMENT_CHANGED", UNIT_INVENTORY_CHANGED = "player",
         "ADDON_RESTRICTION_STATE_CHANGED" },
-    items = { "BAG_UPDATE_DELAYED" }
+    -- the last one: an item's name is loaded
+    items = { "BAG_UPDATE_DELAYED", "ITEM_DATA_LOAD_RESULT" }
 }
 -- [event] = the reads that listen to it
 local READS_OF = {}
@@ -77,6 +78,8 @@ local pet = nil               -- ns.NewPetState, created with what this characte
 local weapons, weaponsAt = nil, 0 -- what is on the weapons, for the check "weapon", and when that was read last
 local itemIDs = {}            -- [item ID] = true for those the reminders that are on count
 local items, itemsAtStart = nil, nil -- [item ID] = its count in the bags (nil: hidden), and the same before this fight
+local itemNames = {}          -- [item ID] = its name in the client's language
+local isNameAsked = {}        -- [item ID] = true once the client was asked to load it
 local weaponEvent, weaponEventAt = nil, nil -- the last event about them, for /fst debug reminders
 
 -- A yes or no of the client, nil for a hidden one
@@ -406,6 +409,21 @@ local function ReadItems()
     end
 end
 
+-- Name of an item in the client's language, nil until the client has loaded it: it is asked for once, and the lines are
+-- looked at again when it is there
+function ns.GetItemName(itemID)
+    if not itemNames[itemID] then
+        local name = C_Item.GetItemNameByID(itemID)
+        if not IsSecret(name) and type(name) == "string" and name ~= "" then
+            itemNames[itemID] = name
+        elseif not isNameAsked[itemID] then
+            isNameAsked[itemID] = true
+            C_Item.RequestLoadItemDataByID(itemID)
+        end
+    end
+    return itemNames[itemID]
+end
+
 --------------------------------------------------------------------------------
 -- When to read
 --------------------------------------------------------------------------------
@@ -485,6 +503,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
         -- often in a fight: only a pet that died or was revived is news
         if Plain(UnitIsDead("pet")) ~= (pet.status == "dead") then
             Queue("pet")
+        end
+    elseif event == "ITEM_DATA_LOAD_RESULT" then
+        -- it comes for every item anything loads
+        local itemID = ...
+        if not IsSecret(itemID) and itemIDs[itemID] then
+            Queue("items")
         end
     elseif READS_OF[event] then
         for _, what in ipairs(READS_OF[event]) do
@@ -656,8 +680,8 @@ function ns.DescribeWeapons()
     return list
 end
 
--- What the client says now about the items of these reminders, on or not: { label, value } each
-function ns.DescribeItems(entries)
+-- What the client says now about the items of these reminders, on or not: { label, value } each; knows: as state.knows
+function ns.DescribeItems(entries, knows)
     local list = {}
     for _, entry in ipairs(entries) do
         if entry.items then
@@ -665,9 +689,11 @@ function ns.DescribeItems(entries)
             for index, itemID in ipairs(entry.items) do
                 parts[index] = string_format("%d: %s", itemID, Say(AskItemCount(itemID)))
             end
+            local best = entry.bestOnly and ns.FindBestItem(entry, knows)
+            local counted = best and "; only " .. entry.items[best] .. " counts" or ""
             local before = entry.quietWhenUsed and ns.IsInCombat()
-                and "; before this fight " .. (ns.CountItems(entry, itemsAtStart) or "unknown") or ""
-            list[#list + 1] = { entry.name .. ", in your bags:", table_concat(parts, ", ") .. before }
+                and "; before this fight " .. (ns.CountItems(entry, itemsAtStart, knows) or "unknown") or ""
+            list[#list + 1] = { entry.name .. ", in your bags:", table_concat(parts, ", ") .. counted .. before }
         end
     end
     return list

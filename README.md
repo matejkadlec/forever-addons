@@ -149,7 +149,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 ### ForeverSpellTimers
 
-⏳ Shows countdown bars for timed spells of your class, so you see when one runs out without looking for it among your buffs. It has timers for the **Paladin**, the **Hunter** and the **Priest**; other classes have none yet. Only the spells of the class you play are tracked:
+⏳ Shows countdown bars for timed spells of your class, so you see when one runs out without looking for it among your buffs. It has timers for the **Paladin**, the **Hunter**, the **Priest** and the **Mage**; other classes have none yet. Only the spells of the class you play are tracked:
 
 - **Paladin: seals.** One bar for your active seal with its icon, its name and the time left
   - Every seal and every rank counts; the bar leaves when the seal ends, a new seal replaces it, and casting the same seal again starts the time over
@@ -205,7 +205,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     - Only fights alone count there, with a total that belongs to that fight; the first line says how many were left out and why
     - The last 200 fights are saved for each character with a `/reload` or when you log out; `/fst seals reset` deletes them
   - In combat the game hides the Echo buff from AddOns, so there the helper counts your own swings that land. A swing that lands changes the buff, and the game tells AddOns that your buffs changed (not which) on the same frame as the swing, so the text changes together with the buff. A miss, dodge or parry adds and releases nothing, also when you cast a spell right after it. If one of your buffs changes for another reason within a quarter of a second after a dodged swing, that swing can count as a hit; after the fight the buff itself is read again
-- **Reminders** (Paladin, Hunter and Priest). Under the bars a line for each buff, and for a Hunter also for his tracking, pet and ammo, that is missing (red), wrong (orange) or about to run out (yellow), with the spell's icon. What is fine, and what the game does not tell, shows nothing
+- **Reminders** (Paladin, Hunter, Priest and Mage). Under the bars a line for each buff, for a Hunter also for his tracking, pet and ammo, and for a Mage for the mana gem, that is missing (red), wrong (orange) or about to run out (yellow), with the spell's icon. What is fine, and what the game does not tell, shows nothing
   - Paladin, `You don't have an active Blessing`: no Blessing of Might, Wisdom or Kings is on you, from any Paladin, Greater Blessings included. `Refresh your Blessing of Might before it expires` comes a minute before the end (`Warn before a buff runs out`: 10 to 600 seconds). No buff warns earlier than a tenth of its length before its end, so with 600 seconds one of 30 minutes warns 3 minutes before
     - `Blessing I want`: `Any` (default), `Might`, `Wisdom` or `Kings`. With one chosen only that one and its Greater Blessing count: `You don't have an active Blessing of Might` shows also while another Blessing is on you
   - Paladin, `You don't have an active Aura`: none of your own Auras is on; another Paladin's does not count
@@ -231,6 +231,11 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - Priest, Inner Fire: missing, about to run out, or low on charges: `Refresh your Inner Fire (4 charges left)` under `Warn under this many charges`, 5 by default, 1 to 20. In a fight the game hides the charges, so there each melee or ranged hit you take counts as one used up, and a new cast fills them. A hit that a shield absorbs whole is not counted
   - Priest, `You don't have an active Shadowform`: only with the talent, in a fight and with a living enemy as your target, once you have been out of the form for 8 seconds (`Warn after seconds out of Shadowform`: 3 to 30), so a heal and back stays quiet
   - Priest, off by default: Shadow Protection, Shadowguard (Trolls; its 3 charges are counted by the hits you take, spells included) and Touch of Weakness (Undead; that a hit used it up in a fight is seen after it)
+  - Mage, `You don't have an active Arcane Intellect`: from any Mage, Arcane Brilliance included. `Refresh your ... before it expires` comes a minute before the end
+  - Mage, `You don't have an active Armor`: no Frost Armor, Ice Armor or Mage Armor is on you; `Refresh your Ice Armor before it expires` before it runs out
+    - `Armor I want`: `Any` (default), `Frost or Ice Armor` or `Mage Armor`. With one chosen only that one counts: `You don't have an active Mage Armor` shows also while Ice Armor is on you. An armor you have not learned yet gives no line
+  - Mage, `You don't have an active Ice Barrier`: only with the talent, in a fight and with a living enemy as your target, once none of yours has run for 1.5 seconds. In a fight it cannot see the shield break, so there it goes by the 60 seconds from your cast
+  - Mage, `You have no Mana Ruby`: the best mana gem you can conjure is not in your bags (Agate from level 28, Jade, Citrine, Ruby); a lesser one does not count. One you use in a fight is missed only after it. Until you know one of the Conjure Mana spells its checkbox is greyed
   - They show in a fight, in dungeons, raids and battlegrounds. `Enable conditions` on their settings card changes that, apart from the Unsealed Wrath text's: `Always`, `In combat`, `Keep showing after combat`, `In a dungeon or raid`, `In a battleground`
   - A reminder counts only for a character that knows one of its spells. Each one has a switch on the tab of its class, with its own settings under it; `Enable reminders` or `/fst reminders` switches all of them
   - `Missing`, `Wrong` and `Expiring` each have their own font, size, color and effect, as the Unsealed Wrath texts have
@@ -243,9 +248,11 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - Weakened Soul: 15 seconds from your last Power Word: Shield, whoever got it, until that target can be shielded again. It cannot see Weakened Soul end early (a heal with Renewed Hope, Divine Grace)
   - Vampiric Embrace: 30 seconds, how long it stays on the target and also its cooldown
   - Off by default: Power Infusion on you (15 seconds; in a fight also one you cast on somebody else, the game hides who has it) and Fade (10 seconds)
+- **Mage: Ice Barrier.** 60 seconds, as long as its bonus to your Frost damage lasts. In a fight the bar cannot see the shield break and goes on, as that bonus does
+  - Off by default: Arcane Power (15 seconds) and Ice Block (10 seconds)
 - The bars drain like a channeled cast bar, the one that ends first is on top
 - Placed below the center of the screen by default; move them in Edit Mode (`Esc -> Edit Mode`): the bars get Blizzard's blue Edit Mode highlight (yellow while dragged) and sample bars, drag them anywhere, the position is saved right away
-  - A Paladin, a Hunter and a Priest see sample lines of the reminders there too, a Paladin with the talent Unsealed Wrath also a sample of that helper's text; they are part of the bars' highlight, or have their own when they move apart
+  - A Paladin, a Hunter, a Priest and a Mage see sample lines of the reminders there too, a Paladin with the talent Unsealed Wrath also a sample of that helper's text; they are part of the bars' highlight, or have their own when they move apart
   - `Reset Position` in the settings puts the bars back, after you confirm it
   - With Edit Mode's `Snap to Elements` on, what you drag snaps to the horizontal center of the screen when dropped close to it (Blizzard's own snap distance); a red guide line shows when it will snap
 - Adjustable width (60 - 400) and height (6 - 40) with sliders or by typing the number, optional spell icon; each spell can be switched off and has its own bar color
@@ -262,7 +269,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     - `/fst debug reminders` prints how each reminder stands and where that comes from (your buffs, the stance bar, a cast you made), what the game says about hiding those buffs, which restrictions are active and what the stance bar shows, and the points in your three talent trees with the spec they give; for a Hunter also your last shot and the last sign of melee with their age, whether the target is in range of Wing Clip, what the minimap can track, your pet, its happiness and its stance, and your ammo; and for every class what is on your weapons (poisons, imbues, stones and enchants with their time and charges)
     - `/fst debug health 400` shows a test text above the bars that the game itself switches at that health of your target, `under 400` or `over 400`, made in two ways on two lines; it leaves with the fight, without a target or with `/fst debug health off`
   - `/fst help` shows help
-- Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, `Reset position`, `Test`, the reminders) and one per class (`Hunter`, `Paladin`, `Priest`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent or without two seals for the cycle. `Defaults` resets every setting shown, but not the switch of the AddOn or a position
+- Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, `Reset position`, `Test`, the reminders) and one per class (`Hunter`, `Paladin`, `Priest`, `Mage`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent or without two seals for the cycle. `Defaults` resets every setting shown, but not the switch of the AddOn or a position
   - `Settings for` gives a character settings of its own; the place of the bars and of the text is one for all characters
 
 **Coming from ForeverHawkTimer** (`/fht`, until 1.3.4): this AddOn replaces it. Delete the old `ForeverHawkTimer` folder from your AddOns folder, or you get two sets of hawk bars (a chat line at login reminds you). Its settings are not carried over: the bars start at their default place and color once.

@@ -840,7 +840,8 @@ local function BuildClassReminders(tab, class)
         Check(card, {
             name = "Reminder" .. entry.key, path = "reminders.show." .. entry.key, tip = entry.note,
             why = function(db)
-                return WhyNoReminders(db) or ns.WhyReminderUnused(entry, db.reminders.options)
+                return WhyNoReminders(db) or ns.settings:IsUsedShown() and ns.GetUnlearnedReminder(entry)
+                    or ns.WhyReminderUnused(entry, db.reminders.options)
             end
         })
         for _, option in ipairs(entry.options or {}) do

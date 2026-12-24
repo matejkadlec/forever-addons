@@ -92,7 +92,7 @@ local function Load(class, saved, prepare)
         if prepare then prepare(env) end
         env.UnitClass = function() return class:sub(1, 1) .. class:sub(2):lower(), class end
         env.LOCALIZED_CLASS_NAMES_MALE = { HUNTER = "Hunter", PALADIN = "Paladin", PRIEST = "Priest",
-            WARRIOR = "Warrior" }
+            MAGE = "Mage", WARRIOR = "Warrior" }
         env.issecretvalue = function(value) return value == SECRET end
         env.StaticPopup_ShowCustomGenericConfirmation = function(data) env.popup = data end
         env.issecrettable = function(value) return value.hidden == true end
@@ -232,6 +232,12 @@ local function Load(class, saved, prepare)
                 for index = 1, 4 do H.eq(select(index, ...), false, "the bags only") end
                 env.countReads = (env.countReads or 0) + 1
                 return env.bags and env.bags[itemID] or 0
+            end,
+            -- env.itemNames: [item ID] = its name or SECRET, once the client has loaded it; env.loads: what it was asked to load
+            GetItemNameByID = function(itemID) return env.itemNames and env.itemNames[itemID] end,
+            RequestLoadItemDataByID = function(itemID)
+                env.loads = env.loads or {}
+                env.loads[#env.loads + 1] = itemID
             end,
             GetItemInfoInstant = function() return 1, nil, nil, nil, nil, unpack(env.itemClass or { 2, 5 }) end,
             GetWeaponEnchantInfo = function(slot)
@@ -375,14 +381,14 @@ local function ResetCard(env)
 end
 
 H.test("the settings page: a tab per class on every character, each class's spells editable", function()
-    local ns, env, texts = Load("MAGE")
-    for index, name in ipairs({ "General", "Hunter", "Paladin", "Priest" }) do
+    local ns, env, texts = Load("WARLOCK")
+    for index, name in ipairs({ "General", "Hunter", "Paladin", "Priest", "Mage" }) do
         H.eq(Control(env, "Tab" .. index).shownText, name, "tab " .. index)
     end
-    H.eq(Control(env, "Tab5"), nil, "no more tabs")
+    H.eq(Control(env, "Tab6"), nil, "no more tabs")
     H.eq(texts["Summon Hawk"] and texts["Seals"], true, "a card per spell")
     for _, key in ipairs({ "summonHawk", "paladinSeals" }) do
-        H.eq(Control(env, key).isOn, true, key .. " can be set by a Mage")
+        H.eq(Control(env, key).isOn, true, key .. " can be set by a Warlock")
         Control(env, key).checked = false
         Control(env, key).scripts.OnClick(Control(env, key))
         H.eq(ns.GetDB().spells[key].enabled, false, key .. " is saved")
@@ -391,11 +397,11 @@ H.test("the settings page: a tab per class on every character, each class's spel
     H.eq(Control(env, "Scroll3"):IsShown() and not Control(env, "Scroll1"):IsShown(), true, "a click shows its tab")
 
     Cast(env, HAWK)
-    H.same(Bars(env), {}, "a Mage has no bars")
+    H.same(Bars(env), {}, "a Warlock has no bars")
     H.eq(Control(env, "Test").isOn, false, "nor test bars")
     env.printed = {}
     env.SlashCmdList.FST("test")
-    H.eq(env.printed[1]:find("No spells of your class are tracked yet. Spell Timers has timers for: Hunter, Paladin, Priest",
+    H.eq(env.printed[1]:find("No spells of your class are tracked yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage",
         1, true) ~= nil, true, "/fst test says why: " .. env.printed[1])
     ns.SetOption("enabled", false)
     H.eq(Control(env, "WidthInput").isOn or Control(env, "summonHawk").isOn, false, "greyed while it is off")
@@ -411,8 +417,8 @@ H.test("a class without tracked spells is told so on the page, by /fst and by Te
         Control(env, name).scripts.OnEnter(Control(env, name))
         return lines
     end
-    local LINE = "Nothing is tracked for a Mage yet. Spell Timers has timers for: Hunter, Paladin, Priest."
-    local _, env, texts = Load("MAGE")
+    local LINE = "Nothing is tracked for a Warlock yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage."
+    local _, env, texts = Load("WARLOCK")
     H.eq(texts[LINE], true, "the page's line")
     H.eq(Tip(env, "Test")[3], LINE, "Test Bars' tooltip")
     env.printed = {}
@@ -420,15 +426,15 @@ H.test("a class without tracked spells is told so on the page, by /fst and by Te
     H.eq(env.printed[1]:find(LINE, 1, true) ~= nil and env.printed[2]:find("Available commands", 1, true) ~= nil, true,
         "/fst: above the commands")
 
-    _, env, texts = Load("MAGE", nil, function(other)
+    _, env, texts = Load("WARLOCK", nil, function(other)
         other.extraSpell = { key = "shout", class = "WARRIOR", name = "Shout", note = "", track = "cast",
             spellIDs = { 1 }, duration = 10, max = 1, color = { r = 1, g = 0, b = 0 }, enabled = true }
     end)
-    H.eq(texts["Nothing is tracked for a Mage yet. Spell Timers has timers for: Hunter, Paladin, Priest, Warrior."], true,
+    H.eq(texts["Nothing is tracked for a Warlock yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage, Warrior."], true,
         "another class")
-    H.eq(Control(env, "Tab5").shownText, "Warrior", "and its tab")
+    H.eq(Control(env, "Tab6").shownText, "Warrior", "and its tab")
 
-    for _, class in ipairs({ "HUNTER", "PALADIN", "PRIEST" }) do
+    for _, class in ipairs({ "HUNTER", "PALADIN", "PRIEST", "MAGE" }) do
         _, env, texts = Load(class)
         for text in pairs(texts) do
             H.eq(text:find("Nothing is tracked", 1, true), nil, class .. "'s page")
@@ -441,7 +447,7 @@ H.test("a class without tracked spells is told so on the page, by /fst and by Te
 end)
 
 H.test("/fst options opens the settings page on every class, not in combat (FRV-941)", function()
-    for _, class in ipairs({ "MAGE", "HUNTER", "PALADIN" }) do
+    for _, class in ipairs({ "WARLOCK", "HUNTER", "PALADIN" }) do
         local ns, env = Load(class)
         local slash = env.SlashCmdList.FST
         slash("options")
@@ -2552,10 +2558,11 @@ H.test("/fst test shows a sample line of each kind for a while; /fst debug remin
     ns.SetOption("reminders.enabled", false)
     H.eq(Debug():find("No reminder is on.", 1, true) ~= nil, true, "off")
 
-    _, env = Load("MAGE")
+    _, env = Load("WARLOCK")
     env.printed = {}
     env.SlashCmdList.FST("debug reminders")
-    H.eq(env.printed[1]:find("There are no reminders for a Mage yet, only for: Paladin, Hunter, Priest.", 1, true) ~= nil, true, "a Mage")
+    H.eq(env.printed[1]:find("There are no reminders for a Warlock yet, only for: Paladin, Hunter, Priest, Mage.", 1, true) ~= nil, true,
+        "a Warlock")
     H.eq(env.printed[2]:find("Main hand:", 1, true) ~= nil, true, "whose weapons are printed too")
 end)
 
@@ -2590,8 +2597,9 @@ H.test("the Reminders cards: what greys a row and why, the class's list, Reset t
     H.same(ns.GetDB().reminders, wanted, "Reset to default: the card's settings, not the class's list")
     H.eq(ns.GetDB().wrathHelper.conditions.inCombat, false, "nor the helper's")
 
-    ns, env = Load("MAGE")
-    H.eq(Tip(env, "RemindersEnabled")[4], "There are no reminders for a Mage yet, only for: Paladin, Hunter, Priest.", "a Mage")
+    ns, env = Load("WARLOCK")
+    H.eq(Tip(env, "RemindersEnabled")[4], "There are no reminders for a Warlock yet, only for: Paladin, Hunter, Priest, Mage.",
+        "a Warlock")
     H.eq(Control(env, "ReminderpaladinSeal").isOn, true, "a Paladin's list can be set up on every character")
     H.eq(ns.GetDB().reminders.enabled, true, "nothing changed for the others")
 end)
@@ -4110,4 +4118,126 @@ H.test("the Priest's tab: his bars, reminders and options, what is off by defaul
     env.SlashCmdList.FST("test")
     H.same(LinesNow(env), { "You don't have an active Power Word: Fortitude", "Refresh your Inner Fire before it expires" },
         "/fst test: nothing about another class")
+end)
+
+--------------------------------------------------------------------------------
+-- The Mage (FRV-979, FRV-980)
+--------------------------------------------------------------------------------
+
+local INTELLECT, FROST_ARMOR, MAGE_ARMOR, ICE_BARRIER, ARCANE_POWER, ICE_BLOCK = 1459, 168, 6117, 11426, 12042, 11958
+local CONJURE_CITRINE, CONJURE_RUBY, CITRINE, RUBY = 10053, 10054, 8007, 8008
+NAMES[INTELLECT], NAMES[FROST_ARMOR], NAMES[MAGE_ARMOR], NAMES[ICE_BARRIER] = "Arcane Intellect", "Frost Armor", "Mage Armor",
+    "Ice Barrier"
+NAMES[ARCANE_POWER], NAMES[ICE_BLOCK] = "Arcane Power", "Ice Block"
+local NO_INTELLECT, NO_BARRIER = "You don't have an active Arcane Intellect", "You don't have an active Ice Barrier"
+local UNLEARNED_GEM = "Your character has not learned a Conjure Mana spell yet."
+
+-- A Mage who knows these spells
+local function LoadMage(prepare, ...)
+    local known = { ... }
+    return LoadReminders(nil, function(env)
+        env.known = {}
+        for _, spellID in ipairs(known) do env.known[spellID] = true end
+        if prepare then prepare(env) end
+    end, "MAGE")
+end
+
+H.test("a Mage's bars: Ice Barrier from the buff and the cast, the two that are off by default once they are on (FRV-979)", function()
+    local ns, env = LoadMage(nil, ICE_BARRIER, ARCANE_POWER, ICE_BLOCK)
+    env.buffs = { { 1, ICE_BARRIER, env.clock + 45, 60 } }
+    env.FireEvent("UNIT_AURA", "player")
+    H.same(Bars(env), { "Ice Barrier 45.0" }, "read from the buff")
+    env.buffs = {}
+    env.FireEvent("UNIT_AURA", "player")
+    H.same(Bars(env), {}, "out of a fight the end is seen")
+    Fight(env, true)
+    for _, spellID in ipairs({ ICE_BARRIER, ARCANE_POWER, ICE_BLOCK }) do Cast(env, spellID) end
+    H.same(Bars(env), { "Ice Barrier 60.0" }, "cast in a fight")
+    ns.SetOption("spells.mageArcanePower.enabled", true)
+    ns.SetOption("spells.mageIceBlock.enabled", true)
+    for _, spellID in ipairs({ ARCANE_POWER, ICE_BLOCK }) do Cast(env, spellID) end
+    H.same(Bars(env), { "Ice Block 10.0", "Arcane Power 15.0", "Ice Barrier 60.0" }, "all three")
+end)
+
+H.test("a Mage's reminders in a fight: Ice Barrier with an enemy, also without its bar; the armor wanted (FRV-979)", function()
+    local ns, env = LoadMage(nil, INTELLECT, FROST_ARMOR, MAGE_ARMOR, ICE_BARRIER)
+    ns.SetOption("spells.mageIceBarrier.enabled", false)
+    Lines(env)
+    Fight(env, true)
+    H.same(Lines(env), { NO_INTELLECT, "You don't have an active Armor" }, "without an enemy no Ice Barrier is missed")
+    env.target = {}
+    env.FireEvent("PLAYER_TARGET_CHANGED")
+    Pass(env, 2)
+    H.same(LinesNow(env), { NO_INTELLECT, "You don't have an active Armor", NO_BARRIER }, "with one")
+    CastAt(env, INTELLECT, "Tester")
+    Cast(env, FROST_ARMOR)
+    Cast(env, ICE_BARRIER)
+    H.same(Lines(env), {}, "cast in the fight")
+    H.eq(#Bars(env), 0, "its bar is off")
+    local text = DebugReminders(env)
+    H.eq(text:find("Ice Barrier: present, the tracking of its bar, ends in ", 1, true) ~= nil, true, text)
+    ns.SetOption("reminders.options.mageArmor", "mage")
+    Fight(env, false)
+    env.buffs = { { 1, FROST_ARMOR, env.clock + 1800, 1800 }, { 2, INTELLECT, env.clock + 3600, 3600 } }
+    env.FireEvent("UNIT_AURA", "player")
+    env.instance = "party"
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    H.same(Lines(env), { "You don't have an active Mage Armor" }, "Mage Armor is wanted, Frost Armor is on")
+    env.known[MAGE_ARMOR] = nil
+    env.FireEvent("SPELLS_CHANGED")
+    H.same(Lines(env), {}, "not learned")
+    text = DebugReminders(env)
+    H.eq(text:find("Armor: off, you have not learned the one you want", 1, true) ~= nil, true, text)
+end)
+
+H.test("a Mage's gem: the best one by its name once the client has it, used in a fight, a spell denied for a moment (FRV-980)", function()
+    local ns, env = LoadMage(function(env) env.bags, env.instance = { [CITRINE] = 1 }, "party" end, CONJURE_CITRINE, CONJURE_RUBY)
+    H.same(Lines(env), { "You have no mana gem" }, "a Citrine and no Ruby, whose name is not loaded")
+    H.same(env.loads, { RUBY }, "asked for once")
+    H.eq(select(2, LinesNow(env))[1].styled.icon.texture, ns.GetSpellIcon(CONJURE_RUBY), "the icon of its spell")
+    env.itemNames = { [RUBY] = SECRET }
+    env.FireEvent("ITEM_DATA_LOAD_RESULT", RUBY, true)
+    H.same(Lines(env), { "You have no mana gem" }, "a hidden name")
+    env.itemNames = { [RUBY] = "Manarubin" }
+    env.FireEvent("ITEM_DATA_LOAD_RESULT", 1234, true)
+    env.FireEvent("ITEM_DATA_LOAD_RESULT", SECRET, true)
+    H.same(Lines(env), { "You have no mana gem" }, "another item")
+    env.FireEvent("ITEM_DATA_LOAD_RESULT", RUBY, true)
+    H.same(Lines(env), { "You have no Manarubin" }, "loaded: in the client's language")
+    H.same(env.loads, { RUBY }, "still asked for once")
+    H.same(Bags(env, { [RUBY] = 1 }), {}, "conjured")
+    Fight(env, true)
+    H.same(Bags(env, {}), {}, "used in a fight")
+    local text = DebugReminders(env)
+    H.eq(text:find("5514: 0; only 8008 counts; before this fight 1", 1, true) ~= nil, true, text)
+    Fight(env, false)
+    H.same(Lines(env), { "You have no Manarubin" }, "after it")
+
+    Bags(env, { [RUBY] = 1 })
+    env.known[CONJURE_RUBY] = nil
+    env.FireEvent("SPELLS_CHANGED")
+    env.known[CONJURE_RUBY] = true
+    H.same(Lines(env), {}, "the Ruby's spell denied for a moment: asked for again")
+end)
+
+H.test("the Mage's tab: bars, reminders, Armor I want, the gem greyed without a spell for it, the samples (FRV-979, FRV-980)", function()
+    local ns, env = LoadMage(nil, INTELLECT)
+    H.eq(Control(env, "mageIceBarrier").checked, true, "Ice Barrier's bar")
+    for _, key in ipairs({ "mageArcanePower", "mageIceBlock" }) do H.eq(Control(env, key).checked, false, key .. " is off") end
+    for _, key in ipairs({ "mageArcaneIntellect", "mageArmor", "mageIceBarrier", "mageManaGem" }) do
+        H.eq(Control(env, "Reminder" .. key).checked, true, key .. " is on")
+    end
+    H.eq(ns.GetDB().reminders.options.mageArmor, "any", "Armor I want")
+    H.eq(Control(env, "ReminderOptionmageArmor") ~= nil, true, "its row")
+    H.eq(Control(env, "RemindermageManaGem").isOn, false, "greyed")
+    H.eq(Tip(env, "RemindermageManaGem")[4], UNLEARNED_GEM, "why")
+    H.eq(Control(env, "RemindermageIceBarrier").isOn, true, "the others are not")
+    env.known[759] = true
+    ns.RefreshSettingsPanel()
+    H.eq(Control(env, "RemindermageManaGem").isOn, true, "with Conjure Mana Agate")
+    env.SlashCmdList.FST("test")
+    H.same(LinesNow(env), { NO_INTELLECT, "Refresh your Ice Armor before it expires" }, "/fst test: nothing about another class")
+
+    env = select(2, Load("PALADIN"))
+    H.eq(Control(env, "RemindermageManaGem").isOn, true, "on another class nobody knows")
 end)
