@@ -20,7 +20,7 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledge
 local B = F.Base36
 local NOW_MINUTES = 400000
 local G = 10000
-local MAT, SALT, LEGS, HIDE, CURED = "900", "201", "202", "203", "204"
+local MAT, SALT, LEGS, HIDE, CURED, BELT = "900", "201", "202", "203", "204", "205"
 
 local function Records(perInterval)
     local list = {}
@@ -37,7 +37,7 @@ local function Records(perInterval)
     return table.concat(list, ";")
 end
 
-local PRICE = { [MAT] = 1000, [SALT] = 10000, [LEGS] = 60000, [HIDE] = 30000, [CURED] = 20000 }
+local PRICE = { [MAT] = 1000, [SALT] = 10000, [LEGS] = 60000, [HIDE] = 30000, [CURED] = 20000, [BELT] = 50000 }
 local function Craft(key, parts)
     local cost, list = 0, {}
     for i, part in ipairs(parts) do
@@ -1378,6 +1378,137 @@ H.test("links: an added pick keeps the units it was planned with when you change
         env.FlushTimers()
         H.same({ w.Pick(LEGS).took.stock[MAT], w.Pick(LEGS).invest, w.Left(SALT, MAT) or 0 }, { 15, (5 * n - 15) * PRICE[MAT], 0 }, n .. " of the added one")
     end
+end)
+
+-- A plan of crafts that need n of CURED each, which they cure two at a time from 1 salt: list = { { key, n }, ... }
+local function CuresIt(key, n)
+    local row = Craft(key, { { CURED, n } })
+    row.parts[1] = { key = CURED, n = n, unit = PRICE[SALT] / 2, src = "craft", makes = 2, recipe = "Cured",
+        parts = { { key = SALT, n = 1, unit = PRICE[SALT], src = "ah" } } }
+    return row
+end
+local function Cured(bags, amounts, list)
+    local w = World(amounts, { bags = { [CURED] = bags }, rows = function(rows)
+        for i = #rows, 1, -1 do rows[i] = nil end
+        for i, e in ipairs(list) do rows[i] = CuresIt(e[1], e[2]) end
+    end })
+    -- of a pick: the units of yours it uses, and those it cures
+    function w.Uses(key)
+        local p = w.Pick(key)
+        return (w.FM.PickNeeds(p, CURED)), p.mats[CURED].craft or 0
+    end
+    function w.Set(key, n)
+        H.eq((w.FM.SetPickAmount(key, n)), true, n .. " of " .. key)
+        w.env.FlushTimers()
+        w.env.clock = w.env.clock + 60
+    end
+    return w
+end
+
+H.test("links: an added pick keeps the units it was planned with before a Stock pick of them (FRV-1033)", function()
+    for _, n in ipairs({ 3, 5 }) do
+        local w = World({}, { bags = { [SALT] = 20 }, rows = function(rows) rows[3], rows[2] = nil, nil end })
+        local FM, env = w.FM, w.env
+        local stock = w.Pick(SALT)
+        H.same({ stock.kind, stock.held > 0 }, { "stock", true }, "a Stock pick of the salt")
+        stock.listAt = stock.listAt * 1.2
+        stock.wait = { T = stock.listAt, p = PRICE[SALT], hours = 10, P48 = 0.5 } -- (one that waits gives none of them away)
+        w.rows.crafts[2] = Craft(LEGS, { { SALT, 5 } })
+        FM.sources.byKey[LEGS] = w.rows.crafts[2].craft
+        H.eq((FM.AddSetPick(LEGS, "craft", 4, nil, 0)), true, "added")
+        env.FlushTimers()
+        H.eq(w.Pick(LEGS).took.stock[SALT], 20, "it is first: all 20 are for it")
+        H.eq((FM.SetPickAmount(LEGS, n)), true, n .. " of it")
+        env.FlushTimers()
+        local own = math.min(20, 5 * n)
+        H.same({ w.Pick(LEGS).took.stock[SALT], w.Pick(LEGS).invest }, { own, (5 * n - own) * PRICE[SALT] }, n .. " of it")
+    end
+end)
+
+H.test("links: a changed amount counts spare units of crafts as none of yours, and uses those left for it (FRV-1033)", function()
+    -- changed twice: the 5 spare ones of its own crafts are not 5 more of yours, which the hides need
+    for _, e in ipairs({ { 21, 12 }, { 19, 10 } }) do
+        local w = Cured(16, { { LEGS, 10 }, { HIDE, 3 } }, { { LEGS, 1 }, { HIDE, 2 } })
+        w.Set(LEGS, 20)
+        H.same({ { w.Uses(LEGS) }, { w.Uses(HIDE) } }, { { 10, 10 }, { 6, 0 } }, "20 leggings")
+        w.Set(LEGS, e[1])
+        H.same({ { w.Uses(LEGS) }, { w.Uses(HIDE) } }, { { 10, e[2] }, { 6, 0 } }, e[1] .. " leggings after it")
+    end
+    -- a pick frozen since the plan cures all it needs: it takes none of yours
+    local w = Cured(10, { { LEGS, 10 }, { HIDE, 8 } }, { { LEGS, 1 }, { HIDE, 1 } })
+    H.eq((w.FM.FreezePick(HIDE)), true, "frozen")
+    w.Set(LEGS, 12)
+    H.same({ { w.Uses(LEGS) }, { w.Uses(HIDE) } }, { { 10, 2 }, { 0, 8 } }, "the frozen pick cures its own")
+    -- the leggings before the hides cure 2 for 1: the hides use the other one, as in the next plan
+    w = Cured(23, { { LEGS, 11 }, { HIDE, 4 } }, { { LEGS, 1 }, { HIDE, 3 } })
+    w.Set(LEGS, 12)
+    H.same({ { w.Uses(LEGS) }, { w.Uses(HIDE) } }, { { 11, 2 }, { 12, 0 } }, "a spare one")
+    w.Set(HIDE, 9)
+    H.same({ w.Uses(HIDE) }, { 13, 14 }, "used")
+end)
+
+-- Every amount you change in a plan nothing happened to since: no unit of yours is another pick's too (but those of an added
+-- one, which comes before the plan's own), none is left over while the pick cures more, nor a spare one of the picks before it
+H.test("links: a changed amount uses each unit once and leaves none over, whatever is frozen and added (random sessions)", function()
+    local edits, cured, wrong = 0, 0, {}
+    for seed = 1, 80 do
+        math.randomseed(seed) for _ = 1, 5 do math.random() end
+        local R = math.random
+        local bags, need = R(0, 40), { [LEGS] = R(1, 4), [HIDE] = R(1, 3), [BELT] = R(1, 3) }
+        local w = Cured(bags, {}, { { LEGS, need[LEGS] }, { HIDE, need[HIDE] } })
+        local FM, env, first = w.FM, w.env, false -- first: a pick has units that the plan gave another one too
+        for step = 1, 9 do
+            local what, key = R(1, 10), ({ LEGS, HIDE, BELT })[R(1, w.Pick(BELT) and 3 or 2)]
+            local p = w.Pick(key)
+            if what == 1 then
+                first = first or p and p.extra
+                FM.FreezePick(key)
+            elseif what == 2 then FM.UnfreezePick(key)
+            elseif what == 3 then env.clock = env.clock + 600 w.Plan()
+            elseif what == 4 and seed % 2 == 0 and not w.Pick(BELT) then
+                w.rows.crafts[3] = CuresIt(BELT, need[BELT])
+                FM.sources.byKey[BELT], first = w.rows.crafts[3].craft, true
+                H.eq((FM.AddSetPick(BELT, "craft", R(2, 9), nil, 0)), true, "added")
+            elseif p and not p.extra and not p.frozen then
+                local n, had = R(1, 14), (w.Uses(key))
+                w.Set(key, n)
+                local own, craft = w.Uses(key)
+                local before, after, spare, there, seen = 0, 0, 0, 0, false
+                for _, q in ipairs(FM.trade.picks) do
+                    if q.key == key then seen = true elseif not q.extra then
+                        local yours, left = (w.Uses(q.key)), select(2, FM.TookOwn(q))[CURED] or 0
+                        if q.frozen then left = math.min(left, yours) end -- (it takes fewer of yours for them)
+                        if q.frozen or not seen then before = before + yours else after = after + yours end
+                        spare, there = spare + left, there + (seen and 0 or left)
+                    end
+                end
+                edits, cured = edits + 1, cured + (craft > 0 and 1 or 0)
+                local say = "seed " .. seed .. " step " .. step
+                if own > math.max(0, bags + spare - before) or not first and own > had and own + before + after > bags + spare then wrong[#wrong + 1] = say .. ": twice" end
+                if craft > 0 and own + before + after < bags + (first and 0 or there) then wrong[#wrong + 1] = say .. ": left over" end
+                if own + craft < n * need[key] then wrong[#wrong + 1] = say .. ": too few" end
+            end
+            env.FlushTimers()
+            env.clock = env.clock + 60
+        end
+    end
+    H.eq(table.concat(wrong, ", "), "", "what does not hold")
+    H.eq(edits > 200 and cured > 100, true, "enough of them: " .. edits .. ", " .. cured)
+end)
+
+-- (freezing one from out of scope: what it needs is its own once the frozen pick that had it is unfrozen)
+H.test("links: a frozen pick from out of scope keeps the units another frozen one had when that one is unfrozen (FRV-1028)", function()
+    local w = Cured(3, {}, { { LEGS, 3 }, { HIDE, 3 } })
+    local FM = w.FM
+    H.same({ w.Pick(LEGS).extra or false, w.Pick(HIDE).extra }, { false, true }, "one is out of scope")
+    for _, key in ipairs({ LEGS, HIDE }) do
+        H.eq((FM.FreezePick(key)), true, "frozen")
+        w.env.FlushTimers()
+    end
+    FM.UnfreezePick(LEGS)
+    w.env.FlushTimers()
+    w.Set(LEGS, 7)
+    H.same({ { w.Uses(LEGS) }, { w.Uses(HIDE) } }, { { 0, 22 }, { 3, 0 } }, "the 3 are the frozen pick's")
 end)
 
 H.test("links: a recipe to learn that waits and gives its units away still pays for the recipe (FRV-748)", function()

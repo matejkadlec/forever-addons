@@ -113,6 +113,19 @@ end
 
 FM.PickNeeds = Needs
 
+-- What a pick took from its plan (p.took), by item: the units of yours, and the spare units its own crafts leave to the
+-- others. p.took.stock counts the spare ones it uses itself too: these were never yours
+function FM.TookOwn(p)
+    local took = type(p.took) == "table" and p.took or EMPTY
+    local yours, spare = {}, {}
+    for key, n in pairs(took.made or EMPTY) do spare[key] = n end
+    for key, n in pairs(took.stock or EMPTY) do
+        yours[key] = math_min(n, (Needs(p, key)))
+        if spare[key] then spare[key] = math_max(0, spare[key] - (n - yours[key])) end
+    end
+    return yours, spare
+end
+
 -- The items a pick needs as materials: { [item] = true }
 local function Materials(p)
     local keys = {}
