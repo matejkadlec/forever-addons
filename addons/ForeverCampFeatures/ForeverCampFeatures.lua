@@ -3,8 +3,9 @@ local addonName, ns = ...
 -- ForeverCampFeatures: tells you when a camp object (campfire, Iron Oven, Tanning Rack, ...) is near, where it is,
 -- and puts a TomTom waypoint on it. It learns about objects three ways (Detect.lua, Share.lua): a recipe you know
 -- that needs the object nearby (in range), the object's tooltip under your cursor (hover), and reports of other
--- players who run the AddOn (shared, the long range). This file holds the settings, the names of the objects,
--- your position, the list of known objects and the slash commands.
+-- players who run the AddOn (shared, the long range). This file holds the saved data, the names of the objects,
+-- your position, the list of known objects, what a change of the settings does and the slash commands; the settings
+-- themselves are declared in SettingsList.lua.
 
 local L = ns.L
 
@@ -32,7 +33,7 @@ local COLOR = {
 }
 
 local ADDON_PREFIX = "FCF"
-local ADDON_FULL_NAME = "ForeverCampFeatures"
+local ADDON_FULL_NAME = "Forever Camp Features"
 local SLASH_COMMAND = "/fcf"
 -- Seconds between the checks (range, the world cursor, the soft target, the arrow, expiry, zone): 4 a second, so
 -- what the client tells without an event is reported within a quarter of a second (FRV-262)
@@ -44,6 +45,8 @@ local NOTICE_KEEP = 30
 
 ns.ADDON_PREFIX = ADDON_PREFIX
 ns.ADDON_FULL_NAME = ADDON_FULL_NAME
+-- its folder, as the game and TomTom name it
+ns.ADDON_NAME = addonName
 ns.COLOR = COLOR
 
 --------------------------------------------------------------------------------
@@ -112,148 +115,99 @@ ns.GetVersion = GetVersion
 -- Saved settings
 --------------------------------------------------------------------------------
 
--- waypointArrow: the waypoint also takes TomTom's arrow. alertOnce: a known object alerts once, also when you
--- come back to its zone; alertOnceReset: a /reload or a login lets each of them alert once more. alertOwn: an
--- object this character placed alerts like any other once it is found in range or by hovering
-local DEFAULTS = {
-    enabled = true,
-    alertText = true,
-    alertSound = true,
-    waypoint = true,
-    waypointArrow = true,
-    alertOnce = true,
-    alertOnceReset = false,
-    alertOwn = false,
-    share = true,
-    showShared = true
-}
-ns.DEFAULTS = DEFAULTS
-
--- The alert's sound and look (not on/off switches): the sound's SOUNDKIT key, the font file ("" = the game's
--- own font), its size, the text color and the background color with its opacity (0 = no background). The
--- position (alertPosition, offsets of the newest alert from the screen center) has no entry: nil is the default
--- place, a quarter of the screen above the center.
-local STYLE_DEFAULTS = {
-    alertSoundKit = "RAID_WARNING",
-    alertFont = "",
-    alertFontSize = ns.FONT_SIZE_DEFAULT,
-    alertTextColor = { r = 1, g = 0.82, b = 0 },
-    alertBackground = { r = 0.2, g = 0.2, b = 0.2, a = 0.5 }
-}
-ns.STYLE_DEFAULTS = STYLE_DEFAULTS
-
 -- The SOUNDKIT ID of a sound key, or nil when the client has no such sound
 function ns.SoundKitID(key)
     local id = type(key) == "string" and type(SOUNDKIT) == "table" and SOUNDKIT[key]
     return type(id) == "number" and id or nil
 end
 
--- Each style setting's check: what SavedVariables or a control hands in becomes a valid value
-local STYLE_CHECKS = {
-    -- a sound the client no longer has falls back to the default
-    alertSoundKit = function(value)
-        return ns.SoundKitID(value) and value or STYLE_DEFAULTS.alertSoundKit
-    end,
-    alertFont = function(value)
-        return type(value) == "string" and value or STYLE_DEFAULTS.alertFont
-    end,
-    alertFontSize = ns.CleanFontSize,
-    alertTextColor = function(value)
-        return ns.CleanColor(value, STYLE_DEFAULTS.alertTextColor, false)
-    end,
-    alertBackground = function(value)
-        return ns.CleanColor(value, STYLE_DEFAULTS.alertBackground, true)
-    end,
-    alertPosition = ns.CleanPosition
-}
-
-local db
+-- ForeverCampFeaturesSettings: the settings of "All characters" (SettingsList.lua) and what is one for the account
+local saved
+-- The last alerts /fcf debug timing measured, kept for the session; saved only while it is on
+local timings = {}
+-- True from the AddOn's own login on: before it a change of the settings has nothing to apply to
+local loggedIn = false
 
 -- Fill in and clean up ForeverCampFeaturesSettings (it can hold anything after an edit or an old version)
 local function InitializeSavedData()
     if type(ForeverCampFeaturesSettings) ~= "table" then
         ForeverCampFeaturesSettings = {}
     end
-    db = ForeverCampFeaturesSettings
-    for key, value in pairs(DEFAULTS) do
-        if type(db[key]) ~= "boolean" then
-            db[key] = value
-        end
-    end
-    for key, check in pairs(STYLE_CHECKS) do
-        db[key] = check(db[key])
-    end
-    -- objects switched off: key -> false (a missing key is on)
-    if type(db.objects) ~= "table" then
-        db.objects = {}
-    end
-    for key, value in pairs(db.objects) do
-        if not ns.OBJECT_BY_KEY[key] or type(value) ~= "boolean" then
-            db.objects[key] = nil
-        end
-    end
+    saved = ForeverCampFeaturesSettings
+    ns.LoadSettings(saved)
+    -- where the newest alert stands, as offsets from the screen center (nil: the default place, a quarter of the screen
+    -- above the center)
+    saved.alertPosition = ns.CleanPosition(saved.alertPosition)
     -- placement spells seen: spellID -> object key
-    if type(db.placeSpells) ~= "table" then
-        db.placeSpells = {}
+    if type(saved.placeSpells) ~= "table" then
+        saved.placeSpells = {}
     end
-    for spellID, key in pairs(db.placeSpells) do
+    for spellID, key in pairs(saved.placeSpells) do
         if type(spellID) ~= "number" or not ns.OBJECT_BY_KEY[key] then
-            db.placeSpells[spellID] = nil
+            saved.placeSpells[spellID] = nil
         end
     end
     -- per character: the spell focus requirements of the recipes you know (name -> recipe spell ID)
-    if type(db.chars) ~= "table" then
-        db.chars = {}
+    if type(saved.chars) ~= "table" then
+        saved.chars = {}
     end
-    for charKey, data in pairs(db.chars) do
+    for charKey, data in pairs(saved.chars) do
         if type(data) ~= "table" or type(data.foci) ~= "table" then
-            db.chars[charKey] = nil
+            saved.chars[charKey] = nil
         end
     end
-    -- /fcf debug timing: on or off, and the last alerts it measured
-    if type(db.debugTiming) ~= "boolean" then
-        db.debugTiming = false
+    -- /fcf debug timing: on or off, and the last alerts it measured while it is on
+    if type(saved.debugTiming) ~= "boolean" then
+        saved.debugTiming = false
     end
-    db.timings = ns.CleanTimings(db.timings, ns.OBJECT_BY_KEY, MAX_TIMINGS)
-    -- known objects: drop broken and expired entries (a /reload keeps the live ones and whether they alerted,
-    -- unless "Reset on reload" lets each of them alert once more; your own placements stay quiet, as when placed)
-    local resetAlerts = db.alertOnce and db.alertOnceReset
+    timings = saved.debugTiming and ns.CleanTimings(saved.timings, ns.OBJECT_BY_KEY, MAX_TIMINGS) or {}
+    saved.timings = saved.debugTiming and timings or nil
+    -- known objects: drop broken and expired entries (a /reload keeps the live ones and whether they alerted; one whose
+    -- text and sound still waited for the end of a fight alerts again, so the /reload does not lose it)
     local known = {}
-    if type(db.known) == "table" then
+    if type(saved.known) == "table" then
         local now = time()
-        for _, entry in ipairs(db.known) do
+        for _, entry in ipairs(saved.known) do
             if ns.IsValidEntry(entry, ns.OBJECT_BY_KEY) and not ns.IsForgotten(entry, now) then
-                entry.alerted = entry.alerted == true and (entry.placedByYou == true or not resetAlerts)
+                entry.alerted = entry.alerted == true and not entry.held
+                entry.held = nil
                 known[#known + 1] = entry
             end
         end
     end
-    db.known = known
+    saved.known = known
 end
 
--- The saved settings (defaults before ADDON_LOADED, so early calls never fail)
+-- The settings this character uses, its own or those of All characters (nothing is on before ADDON_LOADED)
+local NOT_LOADED = {}
 function ns.GetDB()
-    return db or DEFAULTS
+    return ns.settings and ns.settings:Used() or NOT_LOADED
 end
 
--- One setting of the alert's sound and look (its default before ADDON_LOADED)
-function ns.GetStyle(key)
-    if db then
-        return db[key]
+-- Where the newest alert stands: { x, y } from the screen center, nil at its default place; one for the account
+function ns.AlertPosition()
+    return saved and saved.alertPosition
+end
+
+-- Move the alerts there (nil: back to the default place)
+function ns.SetAlertPosition(position)
+    saved.alertPosition = ns.CleanPosition(position)
+    ns.ApplyAlertStyle()
+    if ns.RefreshSettingsPanel then
+        ns.RefreshSettingsPanel()
     end
-    return STYLE_DEFAULTS[key]
 end
 
 -- True when the object is switched on in the settings
 function ns.IsObjectEnabled(key)
-    return db ~= nil and db.objects[key] ~= false
+    return saved ~= nil and ns.GetDB().objects[key] ~= false
 end
 
 -- The known objects that still stand (empty before ADDON_LOADED), without the finished placements
 function ns.Known()
     local standing = {}
     local now = time()
-    for _, entry in ipairs(db and db.known or {}) do
+    for _, entry in ipairs(saved and saved.known or {}) do
         if not ns.IsFinished(entry, now) then
             standing[#standing + 1] = entry
         end
@@ -269,14 +223,14 @@ end
 
 -- This character's saved data
 function ns.CharData()
-    if not db then
+    if not saved then
         return { foci = {} }
     end
     local charKey = ns.CharKey()
-    local data = db.chars[charKey]
+    local data = saved.chars[charKey]
     if not data then
         data = { foci = {} }
-        db.chars[charKey] = data
+        saved.chars[charKey] = data
     end
     return data
 end
@@ -348,8 +302,8 @@ function ns.RefreshNames()
     for _, object in ipairs(ns.OBJECTS) do
         RefreshObjectNames(object)
     end
-    if db then
-        for spellID, key in pairs(db.placeSpells) do
+    if saved then
+        for spellID, key in pairs(saved.placeSpells) do
             Claim(placeSpells, spellID, ns.OBJECT_BY_KEY[key])
         end
     end
@@ -382,8 +336,8 @@ end
 -- Remember a placement spell found by its name
 function ns.LearnPlaceSpell(spellID, object)
     Claim(placeSpells, spellID, object)
-    if db then
-        db.placeSpells[spellID] = object.key
+    if saved then
+        saved.placeSpells[spellID] = object.key
     end
 end
 
@@ -498,12 +452,12 @@ local currentZone
 -- only with "Show objects others found" on (switching either off also hides what is known already)
 function ns.IsEntryShown(entry)
     return not ns.IsFinished(entry, time()) and ns.IsObjectEnabled(entry.key)
-        and not (entry.source == ns.SOURCE_SHARED and not db.showShared)
+        and not (entry.source == ns.SOURCE_SHARED and not ns.GetDB().showShared)
 end
 
 -- True for an object this character placed while "Alert for camp features I place" is off: no alert of any kind
 local function IsQuietOwn(entry)
-    return not db.alertOwn and entry.owner ~= nil and entry.owner == ns.CharKey()
+    return not ns.GetDB().alertOwn and entry.owner ~= nil and entry.owner == ns.CharKey()
 end
 
 -- True when this known object may alert now
@@ -511,14 +465,46 @@ local function MayAlert(entry)
     return ns.IsEntryShown(entry) and not IsQuietOwn(entry)
 end
 
--- Alert the objects of your zone that have not alerted yet (Alert.lua), and across, a known one just over its border
-local function AlertDue(across)
-    if not (db and db.enabled) or not currentZone then
+-- Yards from you to an entry for "Shared camp features only within", also over a map's border; nil where the client gives
+-- no position or no size of the map: there the limit does not apply
+local function ReachDistance(entry)
+    local map, x, y = ns.PlayerPosition()
+    if not x then
+        return nil
+    end
+    if map == entry.map then
+        local width, height = ns.MapSize(map)
+        return width > 0 and height > 0 and ns.Distance(x, y, entry.x, entry.y, width, height) or nil
+    end
+    return ns.WorldDistance(entry, { map = map, x = x, y = y }, ns.WorldPosition)
+end
+
+-- Alert the objects of your zone that have not alerted yet (Alert.lua), and across, a known one just over its border.
+-- A shared one farther away than the settings' limit stays due (CheckReach), unless it is seen, the one you just found
+-- yourself
+local function AlertDue(across, seen)
+    local limit = ns.GetDB().sharedDistance
+    if not ns.GetDB().enabled or not currentZone then
         return
     end
-    for _, entry in ipairs(ns.TakeAlerts(db.known, currentZone, MayAlert, across)) do
+    local function IsDue(entry)
+        return MayAlert(entry) and (entry == seen or limit == 0 or entry.source ~= ns.SOURCE_SHARED
+            or not ns.IsBeyond(ReachDistance(entry), limit))
+    end
+    for _, entry in ipairs(ns.TakeAlerts(saved.known, currentZone, IsDue, across)) do
         ns.ShowAlert(entry)
     end
+end
+
+-- At every check while "Shared camp features only within" is on, and once after it was switched off: a shared object you
+-- have come close enough to alerts now
+local lastLimit = 0
+local function CheckReach()
+    local limit = ns.GetDB().sharedDistance
+    if limit > 0 or lastLimit > 0 then
+        AlertDue()
+    end
+    lastLimit = limit
 end
 
 --------------------------------------------------------------------------------
@@ -533,19 +519,20 @@ function ns.NoticeObject(key, way, at)
     ns.AddNotice(notices, key, way, at or GetTime(), NOTICE_KEEP)
 end
 
--- An object alerts: keep how fast that was (the last MAX_TIMINGS), and with timing on say it in the chat
+-- An object alerts: keep how fast that was (the last MAX_TIMINGS, saved only with timing on), and with timing on say it in
+-- the chat
 function ns.NoteAlert(entry)
     local notice = notices[entry.key]
     local now = GetTime()
-    if not (db and notice) or now - notice.last > NOTICE_KEEP then
+    if not notice or now - notice.last > NOTICE_KEEP then
         return
     end
     local record = ns.TimingRecord(notice, entry.key, now, time(), entry.source)
-    db.timings[#db.timings + 1] = record
-    while #db.timings > MAX_TIMINGS do
-        table.remove(db.timings, 1)
+    timings[#timings + 1] = record
+    while #timings > MAX_TIMINGS do
+        table.remove(timings, 1)
     end
-    if db.debugTiming then
+    if saved.debugTiming then
         ns.Print(string_format(L.TIMING_ALERT, ns.ObjectName(ns.OBJECT_BY_KEY[entry.key]), record.delay,
             ns.TimingWays(record)))
     end
@@ -553,15 +540,31 @@ end
 
 -- Switch /fcf debug timing on or off
 local function ToggleTiming()
-    db.debugTiming = not db.debugTiming
-    ns.Print(db.debugTiming and L.TIMING_ON or L.TIMING_OFF)
+    saved.debugTiming = not saved.debugTiming
+    saved.timings = saved.debugTiming and timings or nil
+    ns.Print(saved.debugTiming and L.TIMING_ON or L.TIMING_OFF)
+end
+
+-- /fcf debug reset: every known object may alert once more, those of your zone now; your own placements stay quiet, as
+-- when placed
+local function ResetAlerted()
+    local count = 0
+    for _, entry in ipairs(saved.known) do
+        if not entry.placedByYou then
+            entry.alerted = false
+            entry.held = nil
+            count = count + (MayAlert(entry) and 1 or 0)
+        end
+    end
+    ns.Print(L.ALERTS_RESET, tostring(count))
+    AlertDue()
 end
 
 -- Debug lines of the last measured alerts, the newest first
 function ns.DebugTimingLines()
     local lines = {}
-    for index = #db.timings, math.max(1, #db.timings - 4), -1 do
-        local record = db.timings[index]
+    for index = #timings, math.max(1, #timings - 4), -1 do
+        local record = timings[index]
         lines[#lines + 1] = string_format(L.DEBUG_TIMING_LINE, ns.ObjectName(ns.OBJECT_BY_KEY[record.key]),
             ns.FormatAge(time() - record.at), record.delay, ns.TimingWays(record))
     end
@@ -579,7 +582,7 @@ end
 -- players who come later hear of it too; only players at the object send, so reports never loop. An object whose
 -- time is over is no find, and what is still seen of a finished placement changes nothing and goes to nobody
 function ns.ReportFind(find)
-    if not (db and db.enabled) or not ns.IsObjectEnabled(find.key) then
+    if not ns.GetDB().enabled or not ns.IsObjectEnabled(find.key) then
         return nil, false
     end
     local object = ns.OBJECT_BY_KEY[find.key]
@@ -588,7 +591,7 @@ function ns.ReportFind(find)
         return nil, false
     end
     ns.NoticeObject(find.key, find.way or find.source)
-    local entry, isNew, placed = ns.AddFind(db.known, find, object.duration, ns.MapSize, now, ns.WorldPosition)
+    local entry, isNew, placed = ns.AddFind(saved.known, find, object.duration, ns.MapSize, now, ns.WorldPosition)
     if ns.IsFinished(entry, now) then
         return entry, false
     end
@@ -615,17 +618,17 @@ function ns.ReportFind(find)
     -- an object known on the neighbouring map that you see from here, or that is reported on your map too, alerts now:
     -- this find has no entry of its own that would
     local fromHere = find.source ~= ns.SOURCE_SHARED or find.map == currentZone
-    AlertDue(entry.map ~= find.map and fromHere and entry or nil)
+    AlertDue(entry.map ~= find.map and fromHere and entry or nil, find.source ~= ns.SOURCE_SHARED and entry or nil)
     return entry, isNew
 end
 
 -- Drop the expired objects and their waypoints; a finished placement stays known a little longer, its waypoint goes now
 local function PruneKnown()
     local now = time()
-    for _, entry in ipairs(ns.Prune(db.known, now)) do
+    for _, entry in ipairs(ns.Prune(saved.known, now)) do
         ns.RemoveWaypoint(entry)
     end
-    for _, entry in ipairs(db.known) do
+    for _, entry in ipairs(saved.known) do
         if ns.IsFinished(entry, now) then
             ns.RemoveWaypoint(entry)
         end
@@ -634,12 +637,12 @@ end
 
 -- True when this known object may have a waypoint: none while the AddOn is off
 local function MayHaveWaypoint(entry)
-    return db.enabled and ns.IsEntryShown(entry)
+    return ns.GetDB().enabled and ns.IsEntryShown(entry)
 end
 
 -- True when this known object may get back the waypoint the settings took away
 local function MayReturnWaypoint(entry)
-    return db.enabled and MayAlert(entry)
+    return ns.GetDB().enabled and MayAlert(entry)
 end
 
 -- The settings changed what shows: the waypoints follow at once (Alert.lua), the arrow at the next check
@@ -654,8 +657,8 @@ local function UpdateZone()
     local zone = ns.PlayerPosition()
     if zone and zone ~= currentZone then
         currentZone = zone
-        if not db.alertOnce then
-            ns.ResetAlerts(db.known, zone)
+        if not ns.GetDB().alertOnce then
+            ns.ResetAlerts(saved.known, zone)
         end
         AlertDue()
     end
@@ -669,22 +672,25 @@ end
 -- True once the waypoints of the known objects were set again after this login or /reload
 local waypointsRestored = false
 
--- The work of every check (4 a second): expiry, zone, the in-range check, the world cursor and the soft target
--- (Detect.lua), what could not go out to the others yet (Share.lua), the arrow (Alert.lua); the first one after a
--- login or /reload, when every AddOn has loaded, also gives the known objects their waypoints back (Alert.lua)
+-- The work of every check (4 a second): expiry, zone, the shared objects you came close to, the alerts held during a
+-- fight that is over (Alert.lua), the in-range check, the world cursor and the soft target (Detect.lua), what could not
+-- go out to the others yet (Share.lua), the arrow (Alert.lua); the first one after a login or /reload, when every AddOn
+-- has loaded, also gives the known objects their waypoints back (Alert.lua)
 local function Tick()
-    if not (db and db.enabled) then
+    if not ns.GetDB().enabled then
         return
     end
     PruneKnown()
     UpdateZone()
     if not waypointsRestored then
         waypointsRestored = true
-        ns.RestoreWaypoints(db.known, MayAlert)
+        ns.RestoreWaypoints(saved.known, MayAlert)
     end
+    CheckReach()
+    ns.ReleaseHeld(saved.known, MayAlert)
     ns.PollRange()
     ns.PollNear()
-    ns.SharePending(db.known)
+    ns.SharePending(saved.known)
     ns.CheckArrow()
 end
 
@@ -708,14 +714,18 @@ local function StopTicker()
 end
 
 -- Apply the enabled state and the settings to every part. changedNow: the player just changed what the channel
--- depends on (/fcf on or off, a sharing option, Defaults), so out of combat it is joined or left at once and a
--- player who reloads right after is not left in it; the scheduled check follows as always (Share.lua: never right
+-- depends on (/fcf on or off, a sharing option, another set of settings), so out of combat it is joined or left at once
+-- and a player who reloads right after is not left in it; the scheduled check follows as always (Share.lua: never right
 -- at login, never in combat, again while a join or a leave has not taken)
 function ns.ApplySettings(changedNow)
-    if db and db.enabled then
+    if ns.GetDB().enabled then
         StartTicker()
     else
         StopTicker()
+        -- nothing waits for the end of a fight any more
+        for _, entry in ipairs(saved.known) do
+            entry.held = nil
+        end
     end
     UpdateWaypoints()
     if changedNow then
@@ -723,124 +733,102 @@ function ns.ApplySettings(changedNow)
         ns.UpdateChannel(true)
     end
     ns.ScheduleChannel()
-    if ns.ApplyAlertStyle then
+    ns.ApplyAlertStyle()
+end
+
+-- What a change of these settings needs besides ApplySettings: the look alone, or the channel at once
+local LOOK = { alertSeconds = true, alertFont = true, alertFontSize = true, alertTextColor = true,
+    alertBackground = true, alertBackgroundOpacity = true, alertSoundKit = true }
+local CHANNEL = { enabled = true, share = true, showShared = true, shareWith = true }
+
+-- Clear the screen when the text or the AddOn is off now: the preview of the Move button goes too
+local function HideWhenOff()
+    local db = ns.GetDB()
+    if not (db.enabled and db.alertText) then
+        ns.HideAlerts()
+    end
+end
+
+-- One setting of the set in use changed
+local function ApplySetting(path)
+    if LOOK[path] then
         ns.ApplyAlertStyle()
+        return
     end
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
+    HideWhenOff()
+    ns.ApplySettings(CHANNEL[path])
+    if path == "enabled" then
+        ns.Print(string_format(ns.GetDB().enabled and L.ENABLED or L.DISABLED, ADDON_FULL_NAME))
     end
+end
+
+-- The set in use changed as a whole: another one, Defaults, Undo, an import
+function ns.OnSetReplaced()
+    if loggedIn then
+        HideWhenOff()
+        ns.ApplySettings(true)
+    end
+end
+
+-- Change one setting (SettingsList.lua) of a set: the one the page shows, or, without key, the one in use. A value that
+-- is not valid changes nothing; a set that is not in use is only saved
+function ns.SetOption(path, value, key)
+    local settings = ns.settings
+    if settings:Change(key or settings:GetUsedKey(), path, value) then
+        ApplySetting(path)
+    end
+    settings:Refresh()
 end
 
 -- Turn the AddOn on or off without a reload
 function ns.SetAddonEnabled(enabled)
-    if db.enabled == enabled then
+    if ns.GetDB().enabled == enabled then
         ns.Print(string_format(enabled and L.ALREADY_ENABLED or L.ALREADY_DISABLED, ADDON_FULL_NAME))
         return
     end
-    db.enabled = enabled
-    if not enabled then
-        ns.HideAlerts()
-    end
-    ns.ApplySettings(true)
-    ns.Print(string_format(enabled and L.ENABLED or L.DISABLED, ADDON_FULL_NAME))
+    ns.SetOption("enabled", enabled)
 end
 
--- Change one of the boolean settings (DEFAULTS keys)
-function ns.SetOption(key, value)
-    if DEFAULTS[key] == nil then
-        return
+-- Switch several objects of a set (key: as SetOption's) on or off: the waypoints and the settings page follow
+local function SetObjects(objects, enabled, key)
+    local settings = ns.settings
+    key = key or settings:GetUsedKey()
+    local isUsed = false
+    for _, object in ipairs(objects) do
+        isUsed = settings:Change(key, "objects." .. object.key, enabled) or isUsed
     end
-    db[key] = value and true or false
-    if key == "alertText" and not db.alertText then
-        -- no text on the screen: the preview of the Move button goes too
-        ns.HideAlerts()
+    if isUsed then
+        UpdateWaypoints()
     end
-    ns.ApplySettings(key == "share" or key == "showShared")
-end
-
--- Change one setting of the alert's sound and look (STYLE_CHECKS keys); the value is checked like a saved one
-function ns.SetStyle(key, value)
-    local check = STYLE_CHECKS[key]
-    if not (db and check) then
-        return
-    end
-    db[key] = check(value)
-    if ns.ApplyAlertStyle then
-        ns.ApplyAlertStyle()
-    end
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
-    end
-end
-
--- Save one object's switch: off is stored as false, on as no entry
-local function StoreObjectEnabled(key, enabled)
-    if enabled then
-        db.objects[key] = nil
-    else
-        db.objects[key] = false
-    end
-end
-
--- After objects were switched on or off: their waypoints and the settings page follow
-local function ApplyObjects()
-    UpdateWaypoints()
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
-    end
+    settings:Refresh()
 end
 
 -- Switch one object on or off
-function ns.SetObjectEnabled(key, enabled)
-    if not ns.OBJECT_BY_KEY[key] then
-        return
-    end
-    StoreObjectEnabled(key, enabled)
-    ApplyObjects()
+function ns.SetObjectEnabled(objectKey, enabled, key)
+    SetObjects({ ns.OBJECT_BY_KEY[objectKey] }, enabled, key)
 end
 
 -- Switch every object on or off
-function ns.SetAllObjects(enabled)
-    for _, object in ipairs(ns.OBJECTS) do
-        StoreObjectEnabled(object.key, enabled)
-    end
-    ApplyObjects()
+function ns.SetAllObjects(enabled, key)
+    SetObjects(ns.OBJECTS, enabled, key)
 end
 
 -- Switch every object of one profession on, or off when all of them are on already (a click on the profession's
 -- name in the settings); returns the new state, nil for a profession without objects
-function ns.ToggleProfession(profession)
-    local found, allOn = false, true
+function ns.ToggleProfession(profession, key)
+    local set = ns.settings:GetSet(key or ns.settings:GetUsedKey())
+    local objects, allOn = {}, true
     for _, object in ipairs(ns.OBJECTS) do
         if object.profession == profession then
-            found = true
-            allOn = allOn and ns.IsObjectEnabled(object.key)
+            objects[#objects + 1] = object
+            allOn = allOn and set.objects[object.key]
         end
     end
-    if not found then
+    if #objects == 0 then
         return nil
     end
-    for _, object in ipairs(ns.OBJECTS) do
-        if object.profession == profession then
-            StoreObjectEnabled(object.key, not allOn)
-        end
-    end
-    ApplyObjects()
+    SetObjects(objects, not allOn, key)
     return not allOn
-end
-
--- Restore the default settings (every object on, the alert's sound, look and place; the known objects stay)
-function ns.ResetToDefaults()
-    for key, value in pairs(DEFAULTS) do
-        db[key] = value
-    end
-    for key, check in pairs(STYLE_CHECKS) do
-        -- the checks hand out fresh copies of the default colors; nil is the default position
-        db[key] = check(STYLE_DEFAULTS[key])
-    end
-    db.objects = {}
-    ns.ApplySettings(true)
-    ns.Print(L.DEFAULTS_RESTORED)
 end
 
 --------------------------------------------------------------------------------
@@ -858,14 +846,16 @@ FCF:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         if ... == addonName then
             InitializeSavedData()
+            ns.RegisterSettingsPanel()
             self:UnregisterEvent("ADDON_LOADED")
         end
         return
     end
-    if not db then
+    if not saved then
         return
     end
     if event == "PLAYER_LOGIN" then
+        loggedIn = true
         ns.RefreshNames()
         ns.InitDetect()
         ns.InitShare()
@@ -873,11 +863,11 @@ FCF:SetScript("OnEvent", function(self, event, ...)
         -- no "loaded" line of its own: JimsForeverAddOns.lua prints the one [JFA] line for every AddOn
     elseif event == "PLAYER_ENTERING_WORLD" then
         ns.ScheduleChannel()
-        if db.enabled then
+        if ns.GetDB().enabled then
             UpdateZone()
         end
     elseif event == "ZONE_CHANGED_NEW_AREA" then
-        if db.enabled then
+        if ns.GetDB().enabled then
             UpdateZone()
         end
     elseif event == "ITEM_DATA_LOAD_RESULT" then
@@ -913,14 +903,14 @@ end
 
 -- The known objects of your zone, nearest first, and nothing else (no pointer to the help: FRV-181)
 local function PrintList()
-    if not db.enabled then
+    if not ns.GetDB().enabled then
         ns.Print(string_format(L.DISABLED_HINT, ADDON_FULL_NAME, SLASH_COMMAND))
         return
     end
     PruneKnown()
     local zone = ns.PlayerPosition()
     local entries, distances = {}, {}
-    for _, entry in ipairs(db.known) do
+    for _, entry in ipairs(saved.known) do
         if entry.map == zone and ns.IsEntryShown(entry) then
             entries[#entries + 1] = entry
             distances[entry] = ns.DistanceTo(entry) or math.huge
@@ -955,6 +945,7 @@ local function PrintHelp()
         { " debug", L.HELP_DEBUG },
         { " debug objects", L.HELP_DEBUG_OBJECTS },
         { " debug timing", L.HELP_DEBUG_TIMING },
+        { " debug reset", L.HELP_DEBUG_RESET },
         { " help", L.HELP_HELP }
     }
     for _, line in ipairs(lines) do
@@ -968,6 +959,10 @@ local function PrintDebug(args)
         ToggleTiming()
         return
     end
+    if args == "reset" then
+        ResetAlerted()
+        return
+    end
     if args == "objects" then
         ns.Print(L.DEBUG_OBJECTS_HEADER)
         for _, line in ipairs(ns.DebugObjectLines()) do
@@ -976,7 +971,7 @@ local function PrintDebug(args)
         return
     end
     ns.Print(string_format(L.DEBUG_HEADER, ADDON_FULL_NAME, GetVersion()),
-        db.enabled and L.ON or L.OFF)
+        ns.GetDB().enabled and L.ON or L.OFF)
     local map, x, y = ns.PlayerPosition()
     local best = C_Map.GetBestMapForUnit("player")
     if map then
@@ -992,7 +987,7 @@ local function PrintDebug(args)
         { L.DEBUG_SHARED, ns.DebugShareLines() },
         { L.DEBUG_SOFT, ns.DebugSoftLines() },
         { L.DEBUG_WAYPOINTS, ns.DebugWaypointLines() },
-        { string_format(L.DEBUG_TIMING, db.debugTiming and L.ON or L.OFF), ns.DebugTimingLines() }
+        { string_format(L.DEBUG_TIMING, saved.debugTiming and L.ON or L.OFF), ns.DebugTimingLines() }
     }
     for _, section in ipairs(sections) do
         ns.Print(section[1])
@@ -1018,7 +1013,7 @@ local function DisableAddon()
 end
 
 local function ShowTest()
-    if not db.enabled then
+    if not ns.GetDB().enabled then
         ns.PrintError(string_format(L.TEST_DISABLED, ADDON_FULL_NAME))
         return
     end
@@ -1026,9 +1021,7 @@ local function ShowTest()
 end
 
 local function OpenOptions()
-    if ns.OpenSettings then
-        ns.OpenSettings()
-    end
+    ns.OpenSettings()
 end
 
 local SUBCOMMANDS = {
@@ -1036,7 +1029,7 @@ local SUBCOMMANDS = {
     ["off"] = { handler = DisableAddon, minArgs = 0, maxArgs = 0 },
     ["test"] = { handler = ShowTest, minArgs = 0, maxArgs = 0 },
     ["options"] = { handler = OpenOptions, minArgs = 0, maxArgs = 0 },
-    ["debug"] = { handler = PrintDebug, minArgs = 0, maxArgs = 1, values = { objects = true, timing = true } },
+    ["debug"] = { handler = PrintDebug, minArgs = 0, maxArgs = 1, values = { objects = true, timing = true, reset = true } },
     ["help"] = { handler = PrintHelp, minArgs = 0, maxArgs = 0 }
 }
 
@@ -1044,7 +1037,7 @@ local SUBCOMMANDS = {
 SLASH_FCF1 = SLASH_COMMAND
 SLASH_FCF2 = "/campfeatures"
 SlashCmdList["FCF"] = function(msg)
-    if not db then
+    if not saved then
         return
     end
     local normalizedMsg = string_lower(strtrim(msg or ""))

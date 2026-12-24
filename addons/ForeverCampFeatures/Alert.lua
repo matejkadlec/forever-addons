@@ -11,6 +11,8 @@ local _, ns = ...
 -- once and prints its chat lines together when it ends, three by priority and one for the rest. The arrow
 -- (FRV-264) points to the highest-priority find of your zone whose waypoint TomTom holds, then the nearest, then
 -- the newest: chosen again at every alert and when its find ends, never by a waypoint itself.
+-- With "Hold alerts until the fight is over" (FRV-591) the text and the sound of an alert found in a fight wait for its
+-- end; the waypoint and the chat line do not. The chat line comes without a waypoint, always or never.
 
 local L = ns.L
 
@@ -37,7 +39,6 @@ local MORE_SCALE = 0.75
 local MORE_MIN_SIZE = 8
 -- Alerts that come less than this many seconds after the one before are one burst: one sound, one set of chat lines
 local BURST_GAP = 1.5
-local SHOW_SECONDS = 6
 local FADE_SECONDS = 1.5
 -- Room between a text and the edge of its background, and between two alerts
 local PADDING_X = 16
@@ -51,8 +52,8 @@ local FALLBACK_OFFSET_Y = 192
 -- Used when the game's own font cannot be read
 local FALLBACK_FONT = "Fonts\\FRIZQT__.TTF"
 
--- The game's fonts to pick from (the files Blizzard's own font definitions name); "" in the settings is the font
--- the client uses for its language
+-- The game's fonts to pick from (the files Blizzard's own font definitions name); ns.FONT_DEFAULT in the settings is the
+-- font the client uses for its language
 ns.GAME_FONTS = {
     { name = "Friz Quadrata", path = "Fonts\\FRIZQT__.TTF" },
     { name = "Arial Narrow", path = "Fonts\\ARIALN.TTF" },
@@ -116,7 +117,7 @@ end
 
 -- The name of a font for the settings: its entry in the list, else its file's name
 function ns.FontName(path)
-    if path == "" then
+    if path == ns.FONT_DEFAULT then
         return L.FONT_DEFAULT
     end
     for _, font in ipairs(ns.FontChoices()) do
@@ -140,7 +141,7 @@ end
 
 -- Set a font on a text; false when the client cannot load the file (a removed AddOn's LibSharedMedia font)
 local function TrySetFont(fontString, path, size, flags)
-    if type(path) ~= "string" or path == "" then
+    if path == ns.FONT_DEFAULT then
         return false
     end
     local ok, success = pcall(fontString.SetFont, fontString, path, size, flags)
@@ -217,7 +218,7 @@ local function FitBox(box, text)
     -- a little room so the measured line never wraps
     width = math_ceil(width) + 2
     fontString:SetWidth(width)
-    local height = math_ceil(ScreenNumber(fontString:GetStringHeight()) or ns.GetStyle("alertFontSize"))
+    local height = math_ceil(ScreenNumber(fontString:GetStringHeight()) or ns.GetDB().alertFontSize)
     box.width = width + 2 * PADDING_X
     box.height = height + 2 * PADDING_Y
     box:SetSize(box.width, box.height)
@@ -225,7 +226,7 @@ end
 
 -- The newest alert's offset from the screen center: the saved place, else a quarter of the screen above it
 local function AlertOffset()
-    local position = ns.GetStyle("alertPosition")
+    local position = ns.AlertPosition()
     if position then
         return position.x, position.y
     end
@@ -306,9 +307,10 @@ local function FadeAlerts()
         return
     end
     local now = GetTime()
+    local showSeconds = ns.GetDB().alertSeconds
     local removed = false
     for index = #messages, 1, -1 do
-        if now - messages[index].at >= SHOW_SECONDS + FADE_SECONDS then
+        if now - messages[index].at >= showSeconds + FADE_SECONDS then
             table_remove(messages, index)
             removed = true
         end
@@ -320,8 +322,8 @@ local function FadeAlerts()
     for index = 1, math_min(MAX_LINES, #messages) do
         local age = now - messages[index].at
         local alpha = 1
-        if age > SHOW_SECONDS then
-            alpha = 1 - (age - SHOW_SECONDS) / FADE_SECONDS
+        if age > showSeconds then
+            alpha = 1 - (age - showSeconds) / FADE_SECONDS
         end
         boxes[index]:SetAlpha(alpha)
     end
@@ -342,10 +344,9 @@ end
 -- its size, the text color, the background color and opacity (the border takes the same, so opacity 0 shows no
 -- background at all), and the place
 function ns.ApplyAlertStyle()
-    local size = ns.GetStyle("alertFontSize")
-    local color = ns.GetStyle("alertTextColor")
-    local background = ns.GetStyle("alertBackground")
-    local path = ns.GetStyle("alertFont")
+    local db = ns.GetDB()
+    local size, color, path = db.alertFontSize, db.alertTextColor, db.alertFont
+    local background, opacity = db.alertBackground, db.alertBackgroundOpacity / 100
     local defaultPath, flags = DefaultFont()
     for index, box in ipairs(boxes) do
         local fontString = box.text
@@ -357,8 +358,8 @@ function ns.ApplyAlertStyle()
         fontString:SetTextColor(color.r, color.g, color.b, 1)
         fontString:SetShadowColor(0, 0, 0, 1)
         fontString:SetShadowOffset(1, -1)
-        box:SetBackdropColor(background.r, background.g, background.b, background.a)
-        box:SetBackdropBorderColor(background.r, background.g, background.b, background.a)
+        box:SetBackdropColor(background.r, background.g, background.b, opacity)
+        box:SetBackdropBorderColor(background.r, background.g, background.b, opacity)
     end
     PlaceFrame()
     Layout()
@@ -374,7 +375,7 @@ local function SaveDraggedPosition()
     local parentX, parentY = UIParent:GetCenter()
     -- the holder is never scaled, so both centers use the same units
     if ScreenNumber(centerX) and ScreenNumber(centerY) and ScreenNumber(parentX) and ScreenNumber(parentY) then
-        ns.SetStyle("alertPosition", { x = centerX - parentX, y = centerY - parentY })
+        ns.SetAlertPosition({ x = centerX - parentX, y = centerY - parentY })
     end
     -- anchor to the screen center again (StartMoving re-anchors to a corner)
     PlaceFrame()
@@ -467,7 +468,7 @@ local previewHandle
 
 -- Play a sound of SOUNDKIT by its key (the default when the client lacks it); returns its handle
 local function PlayKit(key)
-    local id = ns.SoundKitID(key) or ns.SoundKitID(ns.STYLE_DEFAULTS.alertSoundKit)
+    local id = ns.SoundKitID(key) or ns.SoundKitID(ns.DEFAULT_SOUND)
     if not (id and PlaySound) then
         return nil
     end
@@ -477,7 +478,7 @@ end
 
 -- Play the alert sound chosen in the settings
 local function PlayAlertSound()
-    PlayKit(ns.GetStyle("alertSoundKit"))
+    PlayKit(ns.GetDB().alertSoundKit)
 end
 
 -- Play a sound once to hear it (the settings); a preview still playing stops first
@@ -734,7 +735,7 @@ local function EnsureWaypoint(entry)
         minimap = true,
         world = true,
         crazy = false,
-        from = ns.ADDON_FULL_NAME
+        from = ns.ADDON_NAME
     })
     if ok and type(uid) == "table" then
         waypoints[entry] = { uid = uid, map = entry.map, x = entry.x, y = entry.y, title = title }
@@ -842,9 +843,11 @@ function ns.DebugWaypointLines()
     return lines
 end
 
--- The burst of alerts going on: the time of its last alert (GetTime), how many alerts it had, and its chat lines
--- ({ text, priority, at, seq }) waiting for its end
-local burst = { last = nil, count = 0, chat = {} }
+-- The burst of alerts going on: how many alerts it had, and its chat lines ({ text, priority, at, seq }) waiting for its
+-- end
+local burst = { count = 0, chat = {} }
+-- The time of the last alert on the screen (GetTime): the ones less than BURST_GAP after it make no sound
+local lastPop
 
 -- The burst is over (BURST_GAP after its last alert): its chat lines, three by priority and one for the rest.
 -- Each alert asks for this with its number; only the last one's call finds no newer alert and prints
@@ -858,29 +861,68 @@ local function EndBurst(count)
     burst.chat = {}
 end
 
--- Alert one entry: text (in its place by priority), the sound with the first alert of a burst, then its waypoint
--- and the arrow, or the coordinates in the chat (at the burst's end) when the option is off, TomTom is not loaded
--- or TomTom did not take it
-function ns.ShowAlert(entry)
+-- The part of an alert that takes your attention: the text (in its place by priority) and the sound with the first one of
+-- a burst
+local function PopAlert(entry)
     local db = ns.GetDB()
     local now = GetTime()
-    local firstOfBurst = burst.last == nil or now - burst.last >= BURST_GAP
-    burst.last = now
-    burst.count = burst.count + 1
-    ns.NoteAlert(entry)
-    local text = AlertText(entry)
-    local priority = ns.PriorityOf(entry.key, ns.OBJECT_BY_KEY)
+    local isFirst = lastPop == nil or now - lastPop >= BURST_GAP
+    lastPop = now
     if db.alertText then
-        ShowText(text, priority)
+        ShowText(AlertText(entry), ns.PriorityOf(entry.key, ns.OBJECT_BY_KEY))
     end
-    if db.alertSound and firstOfBurst then
+    if db.alertSound and isFirst then
         PlayAlertSound()
     end
-    if db.waypoint and EnsureWaypoint(entry) then
-        ns.UpdateArrow(entry)
+end
+
+-- True while "Hold alerts until the fight is over" keeps texts and sounds back
+local function IsHolding()
+    return ns.GetDB().holdAlerts and InCombatLockdown()
+end
+
+-- At every check: the fight is over (or the option was switched off), so the alerts it held show now, those still valid
+-- (mayAlert(entry); an expired one has left entries or is finished)
+function ns.ReleaseHeld(entries, mayAlert)
+    if IsHolding() then
+        return
+    end
+    for _, entry in ipairs(entries) do
+        if entry.held then
+            entry.held = nil
+            if mayAlert(entry) then
+                PopAlert(entry)
+            end
+        end
+    end
+end
+
+-- True when an alert prints its chat line, by the settings' "Chat line"
+local function WantsChatLine(hasWaypoint)
+    local choice = ns.GetDB().chatLine
+    return choice == ns.CHAT_ALWAYS or (choice ~= ns.CHAT_NEVER and not hasWaypoint)
+end
+
+-- Alert one entry: text and sound, held back during a fight when the settings say so (kept with the entry, so a /reload
+-- in the fight does not lose it), then its waypoint and the arrow, and the coordinates in the chat (at the burst's end)
+-- as WantsChatLine says: by default when the waypoint option is off, TomTom is not loaded or did not take it
+function ns.ShowAlert(entry)
+    local now = GetTime()
+    burst.count = burst.count + 1
+    ns.NoteAlert(entry)
+    if IsHolding() then
+        entry.held = true
     else
+        PopAlert(entry)
+    end
+    local hasWaypoint = ns.GetDB().waypoint and EnsureWaypoint(entry)
+    if hasWaypoint then
+        ns.UpdateArrow(entry)
+    end
+    if WantsChatLine(hasWaypoint) then
         seq = seq + 1
-        burst.chat[#burst.chat + 1] = { text = text, priority = priority, at = now, seq = seq }
+        burst.chat[#burst.chat + 1] = { text = AlertText(entry), priority = ns.PriorityOf(entry.key, ns.OBJECT_BY_KEY),
+            at = now, seq = seq }
     end
     if #burst.chat > 0 then
         local count = burst.count
@@ -890,14 +932,22 @@ function ns.ShowAlert(entry)
     end
 end
 
--- A sample alert (/fcf test, the settings' Test button): text and sound only, with the current settings
+-- A sample alert (/fcf test, the settings' Test button), shown as a real one would be with the current settings: the text
+-- (when it is off, the chat says so), the sound and the chat line; it sets no waypoint
 function ns.ShowTestAlert()
     -- the preview of Move would hide it
     ns.SetMoving(false)
+    local db = ns.GetDB()
     local text = AlertText(SampleEntry()) .. " " .. L.TEST_SUFFIX
-    ShowText(text, ns.PriorityOf("ironoven", ns.OBJECT_BY_KEY))
-    if ns.GetDB().alertSound then
+    if db.alertText then
+        ShowText(text, ns.PriorityOf("ironoven", ns.OBJECT_BY_KEY))
+    else
+        ns.Print(string_format(L.TEST_TEXT_OFF, L.OPTION_ALERT_TEXT))
+    end
+    if db.alertSound then
         PlayAlertSound()
     end
-    ns.Print(text)
+    if WantsChatLine(db.waypoint and HasTomTom()) then
+        ns.Print(text)
+    end
 end

@@ -12,7 +12,6 @@ local L = {
     ALREADY_ENABLED = "%s is already enabled.",
     ALREADY_DISABLED = "%s is already disabled.",
     DISABLED_HINT = "%s is disabled. Use %s on to enable it.",
-    DEFAULTS_RESTORED = "Settings reset to defaults.",
     ON = "on",
     OFF = "off",
     UNKNOWN_ZONE = "unknown zone",
@@ -32,6 +31,8 @@ local L = {
     DISTANCE_YARDS = "%d yd",
     SEEN_AGO = "seen %s ago",
     TEST_SUFFIX = "(test)",
+    -- /fcf test while the text is switched off: the option's label
+    TEST_TEXT_OFF = "\"%s\" is switched off in the settings, so alerts show no text.",
     MOVE_HINT = "Drag to move · right-click or Done when finished",
     -- the line under the three shown alerts, and the last chat line of a burst (FRV-265)
     ALERT_MORE = "... and %d more Camp Features",
@@ -55,6 +56,7 @@ local L = {
     HELP_DEBUG = "Print what each way of finding objects sees right now",
     HELP_DEBUG_OBJECTS = "Print every camp object with its item and placement spell",
     HELP_DEBUG_TIMING = "Measure how fast each alert comes (on or off)",
+    HELP_DEBUG_RESET = "Let every known camp object alert once more",
     HELP_HELP = "Show this help",
     TEST_DISABLED = "show a test alert. %s is disabled",
     OPTIONS_IN_COMBAT = "open settings. Not available in combat",
@@ -108,6 +110,8 @@ local L = {
     DEBUG_ARROW = "Arrow: %s",
     DEBUG_ARROW_NONE = "not set by the AddOn",
     DEBUG_ARROW_TARGET = "%s (priority %d)",
+    -- /fcf debug reset: the number of them follows
+    ALERTS_RESET = "Known camp objects that may alert once more:",
     TIMING_ON = "Timing is on: each alert prints how fast it came (/fcf debug timing again to stop)",
     TIMING_OFF = "Timing is off",
     TIMING_ALERT = "Timing: %s alerted %.2f s after the first notice (%s)",
@@ -142,6 +146,7 @@ local L = {
     DEBUG_CHANNEL_REPAIR_DONE = "done",
     DEBUG_CHANNEL_REPAIR_DUE = "not yet",
     DEBUG_SEND_STATE = "Outgoing AddOn messages restricted (the tournament realm flag): %s; chat lockdown: %s; chat restriction: %s; prefix: %s",
+    DEBUG_SHARE_WITH = "Share with: %s",
     DEBUG_ROUTES = "In a guild: %s; in a group: %s; in a raid: %s",
     DEBUG_SENT = "Sent: %s; not sent: %d in chat lockdown, %d without channel, guild or group",
     DEBUG_RECEIVED = "Received: %s; dropped: %d invalid (last: %s), %d rate-limited, %d ignored",
@@ -159,61 +164,113 @@ local L = {
     DEBUG_WAYPOINT_REFUSED = "TomTom returned no waypoint",
     DEBUG_WAYPOINT_ERROR = "TomTom failed: %s",
 
-    -- settings panel
+    -- settings page: the cards' titles, then each setting with its tooltip (SettingsList.lua), then the other controls
     PANEL_NAME = "Camp Features",
     PANEL_DESCRIPTION = "Alerts for camp objects nearby (Iron Oven, Tanning Rack, campfires)",
-    PANEL_TITLE = "Forever Camp Features",
-    PANEL_USER_SETTINGS = "User Settings",
-    PANEL_DEFAULTS = "Defaults",
-    PANEL_ALERTS = "Alerts",
-    PANEL_SHARING = "Sharing with other players who run the AddOn",
+    PANEL_GENERAL = "General",
+    PANEL_TEXT = "Text",
+    PANEL_SOUND = "Sound",
+    PANEL_WAYPOINT = "Waypoint and chat",
+    PANEL_WHEN = "When it alerts",
+    PANEL_SHARING = "Sharing",
     PANEL_SHARING_NOTE = "Sharing sends the camp feature, its map, its coordinates and when it was placed or seen, "
         .. "nothing else. While either option is on, your character is in the AddOn's chat channel, whose member "
-        .. "list anyone who joins it can see.",
+        .. "list anyone who joins it can see. \"My guild and group only\" keeps you out of that channel.",
     PANEL_OBJECTS = "Features",
-    PANEL_ALL_ON = "All on",
-    PANEL_ALL_OFF = "All off",
-    PANEL_SEARCH_TOOLTIP = "Greys out every camp feature whose name or profession does not contain this text",
-    PANEL_PROFESSION_TOOLTIP = "Click to switch all %s features on, or off when all of them are on",
-    PANEL_NOTE = "Placed camp features stay about 15 minutes. In range works for a feature that a recipe you know "
-        .. "needs nearby, such as the Iron Oven or a forge. Hover works for anything you can point at. With the "
-        .. "interact key switched on in the game's Controls options, or with a gamepad, a feature you can use is "
-        .. "found as soon as the game offers it to interact with.",
+    PANEL_NOTE = "Placed camp features stay about 15 minutes. Hover works for everything but the Anvil: that one is "
+        .. "found only when someone places or reports it.",
+
     OPTION_ENABLED = "Enable Forever Camp Features",
-    OPTION_ALERT_TEXT = "Text in the middle of the screen",
-    OPTION_ALERT_SOUND = "Sound",
-    PANEL_PLAY_SOUND = "Play the chosen sound",
-    PANEL_FONT = "Font",
-    PANEL_FONT_SIZE = "Size",
-    PANEL_TEXT_COLOR = "Text color",
-    PANEL_BACKGROUND = "Background",
-    PANEL_BACKGROUND_TOOLTIP = "Color and opacity of the box behind the text. Opacity 0 shows no background",
-    PANEL_MOVE = "Move",
-    PANEL_MOVE_DONE = "Done",
-    PANEL_MOVE_TOOLTIP = "Shows the alerts as a preview you can drag anywhere on the screen",
-    PANEL_RESET_POSITION = "Reset position",
-    PANEL_TEST = "Test",
+    OPTION_ENABLED_TIP = "Tells you when a camp feature is near: a campfire, the Iron Oven, the Tanning Rack and every "
+        .. "other one of the professions.",
+    OPTION_ALERT_TEXT = "Text on the screen",
+    OPTION_ALERT_TEXT_TIP = "Shows what was found and where, a quarter of the screen above its center until you move it. "
+        .. "At most three alerts show at once, the most important on top.",
+    OPTION_ALERT_SECONDS = "Stays for",
+    OPTION_ALERT_SECONDS_TIP = "How long an alert stays on the screen before it fades.",
+    OPTION_FONT = "Font",
+    OPTION_FONT_TIP = "The font of the alerts: the game's own fonts, and those of LibSharedMedia when another AddOn has "
+        .. "loaded it.",
     FONT_DEFAULT = "Game default",
     FONT_SHARED = "LibSharedMedia",
-    OPTION_WAYPOINT = "TomTom waypoint instead of the coordinates in the chat",
-    OPTION_WAYPOINT_TOOLTIP = "Needs the TomTom AddOn. Without it the coordinates go to the chat. A camp feature "
-        .. "found by hovering gets its waypoint where you stood",
-    OPTION_WAYPOINT_ARROW = "TomTom waypoint arrows",
-    OPTION_WAYPOINT_ARROW_TOOLTIP = "Also points TomTom's arrow at the most important camp feature of your zone, "
-        .. "the highest priority first, then the nearest. Off: only the pins on the minimap and the world map, and "
-        .. "the arrow keeps its target",
-    PANEL_ARROW_WARNING = "You have TomTom arrows disabled",
+    OPTION_FONT_SIZE = "Size",
+    OPTION_FONT_SIZE_TIP = "The size of the alerts' text.",
+    OPTION_TEXT_COLOR = "Text color",
+    OPTION_TEXT_COLOR_TIP = "Click to change the color of the alerts' text.",
+    OPTION_BACKGROUND = "Background",
+    OPTION_BACKGROUND_TIP = "Click to change the color and the opacity of the box behind the text. At 0% there is no box.",
+    OPTION_BACKGROUND_OPACITY = "Background, opacity",
+    OPTION_ALERT_SOUND = "Sound",
+    OPTION_ALERT_SOUND_TIP = "Plays a sound with an alert, once when several are found at the same time.",
+    OPTION_SOUND_KIT = "Alert sound",
+    OPTION_SOUND_KIT_TIP = "Every sound of the game. Rest the mouse on one in the list to hear it.",
+    OPTION_WAYPOINT = "Set a TomTom waypoint",
+    OPTION_WAYPOINT_TIP = "Marks the camp feature on the minimap and the world map with the TomTom AddOn. One found by "
+        .. "hovering gets its waypoint where you stood.",
+    OPTION_WAYPOINT_ARROW = "Point TomTom's arrow at it",
+    OPTION_WAYPOINT_ARROW_TIP = "Points TomTom's arrow at the most important camp feature of your zone, the highest "
+        .. "priority first, then the nearest. Off: the arrow keeps its target.",
+    OPTION_CHAT_LINE = "Chat line",
+    OPTION_CHAT_LINE_TIP = "When an alert also prints the camp feature and its coordinates in the chat. Only you see it.",
+    CHAT_LINE_NO_WAYPOINT = "Only without a waypoint",
+    CHAT_LINE_ALWAYS = "Always",
+    CHAT_LINE_NEVER = "Never",
     OPTION_ALERT_ONCE = "Alert me only once per feature",
-    OPTION_ALERT_ONCE_TOOLTIP = "A camp feature that alerted stays quiet for as long as it is known, also when you "
-        .. "leave its zone and come back. Off: it alerts again every time you come back to its zone",
-    OPTION_ALERT_ONCE_RESET = "Reset on reload",
-    OPTION_ALERT_ONCE_RESET_TOOLTIP = "After a /reload or a login every known camp feature may alert once more",
+    OPTION_ALERT_ONCE_TIP = "A camp feature that alerted stays quiet for as long as it is known, also when you "
+        .. "leave its zone and come back. Off: it alerts again every time you come back to its zone.",
     OPTION_ALERT_OWN = "Alert for camp features I place",
-    OPTION_ALERT_OWN_TOOLTIP = "Off: a camp feature you placed on this character causes no text, no sound, no waypoint "
+    OPTION_ALERT_OWN_TIP = "Off: a camp feature you placed on this character causes no text, no sound, no waypoint "
         .. "and no chat line. /fcf still lists it, and sharing is not changed. On: it alerts like any other as soon "
-        .. "as it is found in range or by hovering",
+        .. "as it is found in range or by hovering.",
+    OPTION_HOLD_ALERTS = "Hold alerts until the fight is over",
+    OPTION_HOLD_ALERTS_TIP = "The text and the sound of a camp feature found in a fight come when the fight ends, if it "
+        .. "still stands then. Its waypoint and its chat line do not wait.",
     OPTION_SHARE = "Share the camp features I place or find",
+    OPTION_SHARE_TIP = "Tells the players under \"Share with\" about a camp feature you place, and about one you are in "
+        .. "range of.",
     OPTION_SHOW_SHARED = "Show camp features others found",
+    OPTION_SHOW_SHARED_TIP = "Alerts you to the camp features of your zone that other players share, and lists them "
+        .. "with /fcf.",
+    OPTION_SHARE_WITH = "Share with",
+    OPTION_SHARE_WITH_TIP = "Everyone: through the AddOn's hidden chat channel. My guild and group only: you leave the "
+        .. "channel, and camp features go to and come from your guild, party and raid alone. Players who share with "
+        .. "everyone send through the channel, so you hear only of those who picked this too or could not join it.",
+    SHARE_EVERYONE = "Everyone who runs the AddOn",
+    SHARE_GUILD = "My guild and group only",
+    OPTION_SHARED_DISTANCE = "Shared camp features only within",
+    OPTION_SHARED_DISTANCE_TIP = "A camp feature another player reports from farther away causes no alert until you come "
+        .. "this close. /fcf lists it all the same. Where the game does not tell your position, there is no limit.",
+    SHARED_DISTANCE_OFF = "whole zone",
+    SHARED_DISTANCE_YARDS = "%d yards",
+    OPTION_OBJECT_TIP = "Alerts you when this camp feature is near. It is found when you are in range and know a recipe "
+        .. "that needs it nearby, when you point at it, and when the game offers it to interact with, which needs the "
+        .. "interact key switched on in the game's Controls options or a gamepad. Off: no alert, not listed and not shared.",
+    OPTION_OBJECT_ANVIL_TIP = "Alerts you when someone places or reports one. The anvils of the towns have the same name, so "
+        .. "it is not found by hovering or in range. Off: no alert, not listed and not shared.",
+
+    PANEL_PLAY_SOUND = "Play the sound",
+    PANEL_PLAY_SOUND_TIP = "Plays the chosen sound once.",
+    PANEL_MOVE = "Move",
+    PANEL_MOVE_DONE = "Done",
+    PANEL_MOVE_TIP = "Shows the alerts as a preview you can drag anywhere on the screen. The place is the same for all "
+        .. "your characters.",
+    PANEL_RESET_POSITION = "Reset position",
+    PANEL_RESET_POSITION_TIP = "Puts the alerts back a quarter of the screen above its center.",
+    PANEL_TEST = "Test",
+    PANEL_TEST_TIP = "Shows an alert as a real one would come now, with the settings this character uses.",
+    PANEL_ARROW_WARNING = "You have TomTom arrows disabled",
+    PANEL_ALL_ON = "All on",
+    PANEL_ALL_ON_TIP = "Switches every camp feature on.",
+    PANEL_ALL_OFF = "All off",
+    PANEL_ALL_OFF_TIP = "Switches every camp feature off.",
+    PANEL_SEARCH = "Search",
+    PANEL_SEARCH_TIP = "Greys out every camp feature whose name or profession does not contain this text.",
+    PANEL_PROFESSION_TIP = "Click to switch all %s features on, or off when all of them are on.",
+    -- why a control is greyed: a setting's label
+    PANEL_NEEDS = "Needs \"%s\".",
+    PANEL_NEEDS_EITHER = "Needs \"%s\" or \"%s\".",
+    PANEL_NEEDS_TOMTOM = "Needs TomTom.",
+    PANEL_AT_DEFAULT_PLACE = "They are at that place now.",
 
     -- professions
     PROFESSION_COOKING = "Cooking",
