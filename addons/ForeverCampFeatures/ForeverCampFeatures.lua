@@ -632,6 +632,22 @@ local function PruneKnown()
     end
 end
 
+-- True when this known object may have a waypoint: none while the AddOn is off
+local function MayHaveWaypoint(entry)
+    return db.enabled and ns.IsEntryShown(entry)
+end
+
+-- True when this known object may get back the waypoint the settings took away
+local function MayReturnWaypoint(entry)
+    return db.enabled and MayAlert(entry)
+end
+
+-- The settings changed what shows: the waypoints follow at once (Alert.lua), the arrow at the next check
+local function UpdateWaypoints()
+    PruneKnown()
+    ns.UpdateWaypoints(MayHaveWaypoint, MayReturnWaypoint)
+end
+
 -- Follow your zone: its objects that have not alerted yet do now. With "Alert me only once per feature" off,
 -- leaving a zone also lets its objects alert again when you come back
 local function UpdateZone()
@@ -701,6 +717,7 @@ function ns.ApplySettings(changedNow)
     else
         StopTicker()
     end
+    UpdateWaypoints()
     if changedNow then
         -- does nothing in combat (Share.lua), the scheduled check then waits for the fight to end
         ns.UpdateChannel(true)
@@ -765,15 +782,21 @@ local function StoreObjectEnabled(key, enabled)
     end
 end
 
+-- After objects were switched on or off: their waypoints and the settings page follow
+local function ApplyObjects()
+    UpdateWaypoints()
+    if ns.RefreshSettingsPanel then
+        ns.RefreshSettingsPanel()
+    end
+end
+
 -- Switch one object on or off
 function ns.SetObjectEnabled(key, enabled)
     if not ns.OBJECT_BY_KEY[key] then
         return
     end
     StoreObjectEnabled(key, enabled)
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
-    end
+    ApplyObjects()
 end
 
 -- Switch every object on or off
@@ -781,9 +804,7 @@ function ns.SetAllObjects(enabled)
     for _, object in ipairs(ns.OBJECTS) do
         StoreObjectEnabled(object.key, enabled)
     end
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
-    end
+    ApplyObjects()
 end
 
 -- Switch every object of one profession on, or off when all of them are on already (a click on the profession's
@@ -804,9 +825,7 @@ function ns.ToggleProfession(profession)
             StoreObjectEnabled(object.key, not allOn)
         end
     end
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
-    end
+    ApplyObjects()
     return not allOn
 end
 

@@ -551,6 +551,9 @@ local arrowLost = false
 local reached = {}
 -- The finds that alerted from just over a zone's border: entry -> that zone, where they count for the arrow too
 local overBorder = {}
+-- The finds whose waypoint the settings took away while TomTom held it (the AddOn or the feature switched off): entry ->
+-- { waypoint, reached, overBorder } as it was, so it comes back when the find shows again
+local putAway = {}
 
 -- Keep what the last waypoint request came to
 local function NoteWaypoint(entry, result)
@@ -566,10 +569,11 @@ local function IsHeld(uid)
     return ok and valid == true
 end
 
--- Remove an entry's waypoint (it expired, or it is set again in another place)
+-- Remove an entry's waypoint (it expired, the settings hide it, or it is set again in another place)
 function ns.RemoveWaypoint(entry)
     local waypoint = waypoints[entry]
     waypoints[entry] = nil
+    putAway[entry] = nil
     reached[entry] = nil
     overBorder[entry] = nil
     if entry == arrowEntry then
@@ -712,6 +716,7 @@ local function EnsureWaypoint(entry)
     if not HasTomTom() then
         return false
     end
+    putAway[entry] = nil
     local waypoint = waypoints[entry]
     local hadArrow = entry == arrowEntry
     if waypoint then
@@ -766,6 +771,33 @@ function ns.RestoreWaypoints(entries, isShown)
     for _, entry in ipairs(entries) do
         if entry.alerted and not entry.placedByYou and not waypoints[entry] and isShown(entry) then
             EnsureWaypoint(entry)
+        end
+    end
+end
+
+-- After the settings changed what shows: a find they hide now (not isShown(entry)) loses its waypoint, and one hidden
+-- that way gets it back once mayReturn(entry) allows it, unless TomTom or the player had removed it before. The next
+-- check picks the arrow's find again
+function ns.UpdateWaypoints(isShown, mayReturn)
+    for entry, waypoint in pairs(waypoints) do
+        if not isShown(entry) then
+            local away
+            if HasTomTom() and IsHeld(waypoint.uid) then
+                away = { waypoint = waypoint, reached = reached[entry], overBorder = overBorder[entry] }
+            end
+            ns.RemoveWaypoint(entry)
+            putAway[entry] = away
+        end
+    end
+    if not ns.GetDB().waypoint then
+        return
+    end
+    for entry, away in pairs(putAway) do
+        if mayReturn(entry) and EnsureWaypoint(entry) then
+            -- a find you had been to stays reached, unless it has another place now
+            reached[entry] = IsCurrent(away.waypoint, entry) and away.reached or nil
+            overBorder[entry] = away.overBorder
+            arrowLost = true
         end
     end
 end

@@ -1,5 +1,11 @@
 # Changelog: Forever Camp Features
 
+## 1.8.14
+
+- `/fcf off` now removes the AddOn's TomTom waypoints at once, and TomTom's arrow no longer stays on one of them: before, they stayed until a `/reload`. `/fcf on` brings back those of the camp features that still stand
+- Switching a camp feature off (alone, with its profession or with All off), or "Show camp features others found", now removes its waypoints at once and moves the arrow to the next find: before, both stayed for up to 15 minutes. Switched on again, the waypoints come back
+- Waypoints you set yourself are never touched
+
 ## 1.8.13
 
 - A camp feature just over a city's gate or a zone's border that you already stand at no longer keeps TomTom's arrow: it moves on to the next one, as it does on your own side
