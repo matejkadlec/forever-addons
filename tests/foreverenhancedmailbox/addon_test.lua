@@ -3440,3 +3440,103 @@ H.test("stopped while the last take is confirmed but still listed: counted once,
         H.eq(#Printed(env, "the run ended first"), 1, scene .. ": /fem debug names one mail as left")
     end
 end)
+
+-- The inbox of the tests below: twins all sent in the same moment
+local function Twins(count, mode)
+    local mails = Hats(count)
+    for _, mail in ipairs(mails) do
+        mail.days = 20
+        if mode ~= "items" then mail.money = 100 end
+        if mode == "gold" then mail.items = {} end
+    end
+    return mails
+end
+
+-- Whether a mail still holds all it came with
+local function Full(mail, mode)
+    return (mode == "items" or mail.money == 100) and (mode == "gold" or mail.items[1] ~= nil)
+end
+
+H.test("another collection stopped: Collect selected takes no identical mail that was never ticked (FRV-1060)", function()
+    local some = 0
+    for _, mode in ipairs({ "gold", "items", "all" }) do
+        for ticked = 1, 4 do
+            for frames = 1, 40, 2 do
+                local mails = Twins(4, mode)
+                local own = { unpack(mails) }
+                local ns, env = Load({ free = 40, mails = mails, settings = { autoItems = false, autoGold = false } })
+                TickMails(env, { own[ticked] })
+                ns.Start(mode)
+                Run(ns, env, frames * 0.05)
+                if ns.IsRunning() then ns.Stop() end
+                Run(ns, env, 1, true)
+                ns.RefreshSelection()
+                local left = {}
+                for i, mail in ipairs(own) do
+                    if i ~= ticked and Full(mail, mode) then left[#left + 1] = mail end
+                end
+                if #left > 0 and not Full(own[ticked], mode) then some = some + 1 end
+                ns.Start("selected")
+                Run(ns, env)
+                for _, mail in ipairs(left) do
+                    H.eq(Full(mail, mode), true, string.format("%s, %d ticked, stopped after %.2f s: one never ticked", mode, ticked,
+                        frames * 0.05))
+                end
+            end
+        end
+    end
+    H.eq(some > 10, true, "the ticked one was gone and others were left: " .. some)
+end)
+
+H.test("another collection ended: the ticks of mails unlike those it took stay on their own mails (FRV-1060)", function()
+    for _, mode in ipairs({ "gold", "items", "all" }) do
+        for ticked = 1, 3 do
+            for frames = 5, 65, 6 do
+                -- (the mails below are of a type that is switched off)
+                local mails = {}
+                for i = 1, 4 do mails[i] = Mail({ subject = "Parcel " .. i, money = 100, items = { [1] = { itemID = 77 } }, days = 21 }) end
+                for _, mail in ipairs(Twins(3, "items")) do mails[#mails + 1] = mail end
+                local own = { unpack(mails) }
+                local ns, env = Load({ free = 40, mails = mails, settings = { autoItems = false, autoGold = false,
+                    kinds = { expired = false } } })
+                TickMails(env, { own[4 + ticked] })
+                ns.Start(mode)
+                Run(ns, env, frames * 0.05)
+                if ns.IsRunning() then ns.Stop() end
+                -- a take the stop met before its answer still may move the list: that costs the tick, never a wrong mail
+                local open = env.pending ~= nil
+                Run(ns, env, 1, true)
+                ns.Start("selected")
+                Run(ns, env)
+                local scene = string.format("%s, twin %d, stopped after %.2f s", mode, ticked, frames * 0.05)
+                for i = 1, 3 do
+                    if i ~= ticked then H.eq(own[4 + i].items[1] ~= nil, true, scene .. ": twin " .. i .. " keeps its item") end
+                end
+                H.eq(open or own[4 + ticked].items[1] == nil, true, scene .. ": the ticked one is taken")
+            end
+        end
+    end
+end)
+
+H.test("a new list during another collection: a tick stays on its mail or goes, never to a twin (FRV-1060)", function()
+    for _, top in ipairs({ false, true }) do
+        for ticked = 1, 2 do
+            for frames = 1, 30, 3 do
+                local mails = Sales(3)
+                for _, mail in ipairs(Twins(2, "items")) do mails[#mails + 1] = mail end
+                local own = { unpack(mails) }
+                local queue = { Mail({ subject = "Auction expired: Leather Hat", items = { [1] = { itemID = 10044 } } }) }
+                queue[1].days = 20 + 30 / 86400
+                local ns, env = Load({ free = 40, mails = mails, serverQueue = queue, settings = { autoItems = false, autoGold = false } })
+                local new = queue[1]
+                TickMails(env, { own[3 + ticked] })
+                RunWithList(ns, env, "gold", frames, top)
+                Run(ns, env, 1, true)
+                ns.Start("selected")
+                Run(ns, env)
+                local scene = string.format("%s, twin %d, list after %d frames", top and "above" or "below", ticked, frames)
+                H.eq(own[6 - ticked].items[1] ~= nil and new.items[1] ~= nil, true, scene .. ": no other mail is taken")
+            end
+        end
+    end
+end)

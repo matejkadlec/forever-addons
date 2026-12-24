@@ -706,6 +706,75 @@ function ns.DropTicks(selection, mails, keys)
     end
 end
 
+-- A run of another mode than Collect selected does not follow the ticks (FRV-1060): what is known of the ticked mails when it
+-- starts, to find them again at its end. mails: a reading the selection was matched to (ns.PruneSelection). Returns, by mail
+-- key: { list = the identities of all mails of the key in the inbox's order, nth = selection entry -> its mail's number in
+-- that list, ticked = how many entries, alike = a mail without a tick is among them }
+function ns.NoteTicks(mails)
+    local ticks = {}
+    for _, mail in ipairs(mails) do
+        if mail.selected then
+            ticks[MailKey(mail)] = ticks[MailKey(mail)] or { list = {}, nth = {}, ticked = 0, alike = false }
+        end
+    end
+    for _, mail in ipairs(mails) do
+        local known = ticks[MailKey(mail)]
+        if known and HoldsAny(mail) then
+            known.list[#known.list + 1] = ns.Identity(mail)
+            if mail.selected then
+                known.nth[mail.selected] = #known.list
+                known.ticked = known.ticked + 1
+            else
+                known.alike = true
+            end
+        end
+    end
+    return ticks
+end
+
+-- Whether the mails of a key are still the same ones: as many, each with what it held, the days left of all moved by the
+-- same step (a new list; a mail that came in it was sent at another time)
+local function SameList(list, mails)
+    if #mails ~= #list then
+        return false
+    end
+    for i, old in ipairs(list) do
+        local mail = mails[i]
+        if not (SameMail(old, mail) and SameContent(old, mail)
+            and math_abs((mail.daysLeft - old.daysLeft) - (mails[1].daysLeft - list[1].daysLeft)) <= TIE) then
+            return false
+        end
+    end
+    return true
+end
+
+-- The end of such a run: which of several identical mails the run took is not told from the list, so all mails with the
+-- sender and subject of what it took (took: run.took) lose their tick. The others keep theirs, each on its own mail,
+-- whatever left above it: found by its number among the mails of its key while these are the same ones (SameList). When
+-- they are not (one taken by hand, a new list brought one), they keep their ticks only if no mail without one is like them
+function ns.FollowTicks(selection, ticks, mails, took)
+    local drop = {}
+    for key in pairs(took) do
+        drop[key] = true
+    end
+    for key, known in pairs(ticks) do
+        local list = {}
+        for _, mail in ipairs(mails) do
+            if MailKey(mail) == key and HoldsAny(mail) then
+                list[#list + 1] = mail
+            end
+        end
+        if SameList(known.list, list) then
+            for entry, number in pairs(known.nth) do
+                entry.daysLeft, entry.place = list[number].daysLeft, list[number].place
+            end
+        elseif known.alike or #list > known.ticked then
+            drop[key] = true
+        end
+    end
+    ns.DropTicks(selection, mails, drop)
+end
+
 -- Whether a take of a run is, or is another try of, one of these: of a selected mail's same target, or linked by
 -- ns.LinkTries. Never told by their places, which the end of a run moves one by one
 local function SameTarget(takes, take)
@@ -895,7 +964,8 @@ end
 --   leave the inbox (ns.OwnedLeft): take.counted: counted already, take.left: not listed any more, take.ending: only
 --   because the run ended; still: key -> { take, listed = what the inbox should list of the key }
 --   denied: entry -> { key -> true } the server refused it at least once
---   took: mail key -> how many targets the run counted (ns.WatchOpenTakes)
+--   took: mail key -> how many targets the run counted (ns.WatchOpenTakes, ns.FollowTicks)
+--   ticks: the ticked mails when a run of another mode than "selected" started (ns.NoteTicks), nil without any
 --   gave: the mails that gave something and still hold more, each { place, group = its mail key } (CountTaken)
 --   asTheyAre: the last pass was reached, so attachments the game has not named are taken as they are from now on
 --   answers: what the answers were (/fem debug)

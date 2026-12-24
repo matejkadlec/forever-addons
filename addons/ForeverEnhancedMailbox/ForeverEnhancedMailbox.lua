@@ -502,6 +502,22 @@ function ns.MatchInbox(selection, snapshot)
     ns.PruneSelection(selection, snapshot.mails)
 end
 
+-- A run of another mode does not follow the ticks: note once, before its first take, which mails are ticked (Core.lua:
+-- ns.NoteTicks; its end finds them again, ns.FollowTicks). On a list in transit it waits for the first list that shows mails
+local function NoteTicks(current)
+    local selection = ns.GetSelection and ns.GetSelection()
+    if current.mode == "selected" or current.ticks or not selection or #selection == 0 then
+        return
+    end
+    -- (a reading of its own: the run's mails stay without the selection's entries)
+    local snapshot = ns.ReadInbox(true)
+    if ns.InTransit(snapshot) then
+        return
+    end
+    ns.MatchInbox(selection, snapshot)
+    current.ticks = ns.NoteTicks(snapshot.mails)
+end
+
 -- A selected run: its entries follow the mail of a take that worked (Core.lua: ns.FollowSelected, which also moves
 -- the other entries' places up when the take emptied its mail), be it the last one or the held one whose effect showed late
 -- (gone: ns.CountLate; never both), and the snapshot's mails are matched to the selection (mail.selected) before the
@@ -597,6 +613,9 @@ local function FollowList(current, snapshot, signals)
     end
     local before, last = current.list, current.last
     current.list = snapshot
+    if not before then
+        NoteTicks(current)
+    end
     -- (FollowSelection: a mail that came can hide one that left, so what ns.NewList says is not enough)
     if before and ns.OpenSeconds(openTakes, GetTime()) and ns.Brought(before, snapshot) then
         current.unsure = true
@@ -731,6 +750,9 @@ local function Finish(reason)
     local listed = open and ns.ReadInbox(true) or snapshot
     local transit = ns.InTransit(listed)
     listed = transit and current.list or listed
+    if current.mode ~= "selected" and ns.GetSelection then
+        ns.FollowTicks(ns.GetSelection(), current.ticks or {}, listed.mails, current.took)
+    end
     -- (one of an earlier run may have shown during this one)
     ns.WatchOpenTakes(openTakes, current.mode ~= "selected" and ns.GetSelection and ns.GetSelection() or nil, listed.mails,
         GetTime(), current.took)
@@ -1214,6 +1236,7 @@ function ns.Start(mode)
     run.snapshot = snapshot
     -- the last reading that was not in transit, to tell a new list by (FollowList)
     run.list = not ns.InTransit(snapshot) and snapshot or nil
+    NoteTicks(run)
     run.startMails = ns.Waiting(snapshot, mode, run).mails
     run.keep = db.keepFree
     run.moneyStart = Money()
