@@ -1086,7 +1086,9 @@ H.test("Collect selected: while a take's effect is open only that one is tried, 
     local function Won(index)
         return Selectable(index, { subject = "Auction won: Linen Cloth", items = { { 1, 2589, 20 } }, days = 29.9 })
     end
-    local snapshot = Snapshot({ Won(1), Won(2), Won(3), Selectable(4, { subject = "Gold", money = 500 }) })
+    -- (the first is no twin of the third: another stack)
+    local snapshot = Snapshot({ Selectable(1, { subject = "Auction won: Linen Cloth", items = { { 1, 2589, 10 } }, days = 29.9 }),
+        Won(2), Won(3), Selectable(4, { subject = "Gold", money = 500 }) })
     local selection = { ns.Identity(snapshot.mails[1]), ns.Identity(snapshot.mails[3]), ns.Identity(snapshot.mails[4]) }
     ns.PruneSelection(selection, snapshot.mails)
     local run = ns.NewRun("selected")
@@ -1477,6 +1479,31 @@ H.test("Collect selected: a take given up after all its tries counts when the ga
         ns.CountConfirmed(run, still)
         H.eq(run.items, 1, name .. ": nor again at the end")
         H.eq(#still.full, 3 - case.items, name .. ": not among the mails left")
+    end
+end)
+
+H.test("Collect selected: after a give-up the identical mails are left alone, also one not read yet, others are not (FRV-1027)", function()
+    local function Won(index, itemID, slot)
+        return Selectable(index, { subject = "Auction won: Linen Cloth", items = { { slot or 1, itemID, 20 } }, days = 29.9 })
+    end
+    for name, case in pairs({ identical = { Won(2, 2589), "done" }, not_read = { Won(2, 2589), "done", unread = true }, another_item = { Won(2, 2592), "item" },
+        another_slot = { Won(2, 2589, 2), "item", unread = true } }) do
+        local snapshot = Snapshot({ Won(1, 2589), case[1] })
+        local selection = { ns.Identity(snapshot.mails[1]), ns.Identity(snapshot.mails[2]) }
+        ns.PruneSelection(selection, snapshot.mails)
+        if case.unread then snapshot.mails[2].items[1].itemID = nil end
+        local run = ns.NewRun("selected")
+        run.asTheyAre = true
+        for _ = 0, #ns.RETRY_WAITS do
+            local step = ns.NextStep(snapshot, "selected", run, 10, 0)
+            H.eq(step.index, 1, name .. ": the first")
+            local last = Last(step.action, step.mail, step.slot)
+            last.entry, last.listed = step.mail.selected, { count = 2, unread = 0 }
+            ns.RecordOutcome(run, last, "noeffect", false)
+            ns.ClearPass(run)
+        end
+        H.eq(#run.owned, 1, name .. ": given up")
+        H.eq(ns.NextStep(snapshot, "selected", run, 10, 0).action, case[2], name)
     end
 end)
 

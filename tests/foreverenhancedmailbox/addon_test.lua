@@ -2845,7 +2845,7 @@ H.test("a mail pushed out by a new list after a take without effect does not cou
     end
 end)
 
-H.test("Collect selected: a mail given up and counted leaves while its identical twins are taken (FRV-1027)", function()
+H.test("Collect selected: after a take is given up its identical mails wait for the next click (FRV-1027)", function()
     -- the first take is confirmed and shows only after its four tries, at any moment of the takes after it
     for _, apart in ipairs({ 0, 0.01 }) do
         for step = 0, 60 do
@@ -2857,8 +2857,16 @@ H.test("Collect selected: a mail given up and counted leaves while its identical
             ns.Start("selected")
             Run(ns, env)
             local scene = string.format("%s, shown after %.2f s", apart == 0 and "sent together" or "sent apart", 9 + step * 0.05)
-            H.eq(env.free, 36, scene .. ": all four hats came")
-            H.same(Summaries(env), { "[FEM] Collected 4 items from 4 selected mails." }, scene)
+            local text = Summaries(env)[1]
+            if env.free == 39 then
+                H.eq(text, "[FEM] Collected 1 item from 1 selected mail. 3 items could not be taken: taking had no effect.", scene)
+                Run(ns, env, 20)
+                ns.Start("selected")
+                Run(ns, env)
+            else
+                H.eq(text, "[FEM] Collected 4 items from 4 selected mails.", scene)
+            end
+            H.eq(env.free, 36, scene .. ": all four hats came in the end")
         end
     end
 end)
@@ -2878,7 +2886,7 @@ H.test("Collect selected: a mail given up and counted leaves while the next take
             local came = 40 - env.free
             local text = Summaries(env)[1]
             H.eq(text:match("^%[FEM%] Collected (%d) items? from %d selected mails?"), tostring(came), scene .. ": " .. text)
-            H.eq(text:find("the server refused", 1, true) ~= nil, came == 1, scene .. ": " .. text)
+            H.eq(text:find("could not be taken", 1, true) ~= nil, came == 1, scene .. ": " .. text)
         end
     end
 end)
@@ -2901,56 +2909,54 @@ H.test("Collect selected: a mail given up and counted leaves while its twin's ta
     end
 end)
 
--- Four identical mails, one of them not ticked, with these days left: the first take shows only after its four tries, at
--- any moment of the ones after it. says: the game says that it worked; quiet: the take from which on the others work
--- without a word. Calls each(env, kept = the mail not ticked is still there, the chat line, the scene)
-local function LateTwins(sent, says, quiet, each)
-    for unticked = 1, 4 do
-        for step = 0, 24, 4 do
-            local mails, rows = Hats(4), {}
-            for i, mail in ipairs(mails) do
-                mail.days = 20 - sent[i] / 86400
-                if i ~= unticked then rows[#rows + 1] = i end
+-- Identical mails sent some seconds apart, some of them not ticked: the first take shows only after its four tries, at
+-- any moment of what comes after it. No mail that is not ticked is touched, and the line names what came
+local function LateTwins(case)
+    for _, gap in ipairs(case.gaps) do
+        for _, quiet in ipairs(case.quiet) do
+            for step = 0, 24, 3 do
+                local mails, ticked = {}, {}
+                for _, row in ipairs(case.rows) do ticked[row] = true end
+                for i = 1, case.mails do
+                    local items = {}
+                    for slot = 1, case.items do items[slot] = { itemID = 10044 + slot } end
+                    mails[i] = Mail({ subject = "Auction expired: Leather Hat", items = items })
+                    mails[i].days = 20 - (i - 1) * gap / 86400
+                end
+                local ns, env, seen = Load({ free = 40, mails = mails })
+                TickRows(env, case.rows)
+                env.lateTakes[1] = { after = 9.5 + step * 0.25, says = case.says }
+                for _, number in ipairs(case.refused) do env.refuse[number] = true end
+                -- from this take on the others work without a word of the game
+                local fire = env.FireEvent
+                env.FireEvent = function(event, ...)
+                    if event ~= "MAIL_SUCCESS" or #seen.takes < quiet then return fire(event, ...) end
+                end
+                ns.Start("selected")
+                Run(ns, env)
+                local line, listed = Summaries(env)[1], {}
+                local scene = string.format("%d items, %s s apart, quiet from take %d, shown after %.2f s: %s", case.items, gap, quiet,
+                    9.5 + step * 0.25, line)
+                for _, mail in ipairs(env.mails) do listed[mail] = true end
+                for i, mail in ipairs(mails) do
+                    for slot = 1, case.items do
+                        H.eq(ticked[i] or listed[mail] and mail.items[slot] ~= nil, true, "mail " .. i .. " is not ticked, " .. scene)
+                    end
+                end
+                if case.says then
+                    H.eq(tonumber(line:match("Collected (%d+) item")), 40 - env.free, "what came, " .. scene)
+                end
             end
-            local ns, env, seen = Load({ free = 40, mails = mails })
-            TickRows(env, rows)
-            env.lateTakes[1] = { after = 9.5 + step * 0.15, says = says }
-            local fire = env.FireEvent
-            env.FireEvent = function(event, ...)
-                if event ~= "MAIL_SUCCESS" or #seen.takes < quiet then return fire(event, ...) end
-            end
-            local kept = mails[unticked]
-            ns.Start("selected")
-            Run(ns, env)
-            local there = false
-            for _, mail in ipairs(env.mails) do there = there or mail == kept end
-            each(env, there, Summaries(env)[1], string.format("%s apart, number %d not ticked, shown after %.2f s", table.concat(sent, " "),
-                unticked, 9.5 + step * 0.15))
         end
     end
 end
 
 H.test("Collect selected never takes an identical mail that is not ticked, whatever leaves late or without a word (FRV-1027)", function()
-    for _, sent in ipairs({ { 0, 0, 0, 0 }, { 0, 60, 70, 80 }, { 0, 0, 60, 60 }, { 0, 60, 60, 70 } }) do
-        for _, says in ipairs({ true, false }) do
-            for _, quiet in ipairs({ 2, 5 }) do
-                LateTwins(sent, says, quiet, function(env, kept, line, scene)
-                    H.eq(kept, true, string.format("%s, %s, quiet from take %d: %s", scene, says and "confirmed" or "no word", quiet, line))
-                end)
-            end
-        end
-    end
-end)
-
-H.test("Collect selected: late takes of identical mails sent apart are counted, also one without a word (FRV-1027)", function()
     for _, says in ipairs({ true, false }) do
-        LateTwins({ 0, 60, 120, 180 }, says, 5, function(env, _, line, scene)
-            -- (without a word, one still listed when the run ends cannot be told)
-            local came = 40 - env.free
-            if says or #env.mails == 1 and not line:find("could not be taken", 1, true) then
-                H.eq(line, "[FEM] Collected 3 items from 3 selected mails.", scene .. ": " .. came .. " came")
-            end
-        end)
+        LateTwins({ mails = 3, items = 1, rows = { 1, 3 }, gaps = { 0, 0.9, 1, 60 }, quiet = { 5, 99 }, refused = {}, says = says })
+        LateTwins({ mails = 4, items = 1, rows = { 1, 2, 4 }, gaps = { 0, 0.9, 1, 60 }, quiet = { 5, 6 }, refused = { 5 }, says = says })
+        LateTwins({ mails = 3, items = 2, rows = { 1, 3 }, gaps = { 0, 60 }, quiet = { 5, 6 }, refused = {}, says = says })
+        LateTwins({ mails = 4, items = 2, rows = { 1, 2, 4 }, gaps = { 0, 60 }, quiet = { 6, 7 }, refused = { 6 }, says = says })
     end
 end)
 

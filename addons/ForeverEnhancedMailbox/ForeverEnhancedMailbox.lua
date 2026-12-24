@@ -659,7 +659,7 @@ local function Finish(reason)
         FollowList(current, snapshot, signals)
     end
     local targets = open and ns.ListTargets(snapshot) or nil
-    ns.OwnedLeft(current, targets, snapshot, ns.GetSelection and ns.GetSelection(), signals)
+    ns.OwnedLeft(current, targets, snapshot, ns.GetSelection and ns.GetSelection())
     if last then
         local confirmed = ns.Confirmed(last, signals)
         if open and (confirmed or not ns.CommandPending()) then
@@ -688,7 +688,7 @@ local function Finish(reason)
     end
     -- what the game confirmed counts, also when the inbox still lists it
     CountStacked(current, ns.CountConfirmed(current, snapshot))
-    ns.GiveUp(current)
+    ns.GiveUp(current, true)
     -- (at the bag limit nothing else says that a take is still without an answer)
     unanswered = unanswered or reason == "bags" and ns.Unanswered(current)
     if current.auto then
@@ -829,7 +829,7 @@ local function TryAgainLater(snapshot, now, free)
         ns.ClearPass(run)
         return "bags"
     end
-    if not wait and ns.GiveUp(run, snapshot) then
+    if not wait and ns.GiveUp(run) then
         wait = 0
     end
     if not wait then
@@ -1027,7 +1027,7 @@ OnUpdate = function()
     end
     FollowList(run, snapshot, run.signals)
     local targets = ns.ListTargets(snapshot)
-    ns.OwnedLeft(run, targets, snapshot, ns.GetSelection and ns.GetSelection(), run.signals)
+    ns.OwnedLeft(run, targets, snapshot, ns.GetSelection and ns.GetSelection())
     local outcome, lastEmptied
     if last then
         last.moved = ns.OthersLeft(run, targets, last.key)
