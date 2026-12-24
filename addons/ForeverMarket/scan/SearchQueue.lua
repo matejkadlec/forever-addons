@@ -87,7 +87,7 @@ local WATCH_REST = 120    -- ... and this long after one that got no answer
 -- (the asker named in the log), at (when), anew (the item's last answer is known to be outdated), tries (its searches so
 -- far), sent ([form] = true: the forms its searches took, ItemForms), form (the last one, "other": the answer read is that
 -- of somebody else's search), levels ([the key's item level] =
--- the form sent with it), mark (the AH's traffic before the last send), sentAt, answeredAt, loadAt (when the item's data was asked for),
+-- the form sent with it), mark (the AH's traffic before the last send), sentAt, sentFirst (its first search), answeredAt, loadAt (when the item's data was asked for),
 -- loading (gear that waits for it, NeedsLevel), itemEmpty (unsure: the item
 -- search found nothing), bonus (one "of the ..." variant is asked for), id (key, with a bonus key|bonus), sig (what its
 -- last search asked for, Sig), suffix (that search was of this suffix's key), past ([suffix] = true: searched), browsed
@@ -459,7 +459,7 @@ local function EndUnion(r)
     for _, e in ipairs(r.seen) do
         if r.past[e.suffix] ~= "read" and e.min then u.bound = math_min(u.bound or e.min - 1, e.min - 1) end
     end
-    local n = u.read > 0 and FM.SearchUnion(r.key, u.rows, u.bids, u.bound) or 0
+    local n = u.read > 0 and FM.SearchUnion(r.key, u.rows, u.bids, u.bound, r.sentFirst) or 0
     if u.read == 0 or (u.bound and n == 0) then return End(r, "silent") end
     End(r, n > 0 and "answered" or "empty")
 end
@@ -468,7 +468,7 @@ local ENDS = {
     silent = function(r) End(r, "silent") end,
     union = EndUnion,
     none = function(r)
-        if r.bonus then FM.SearchVariantAbsent(r.key, r.bonus) else FM.SearchUnion(r.key, {}, {}) end
+        if r.bonus then FM.SearchVariantAbsent(r.key, r.bonus, r.sentFirst) else FM.SearchUnion(r.key, {}, {}, nil, r.sentFirst) end
         End(r, "empty")
     end,
 }
@@ -934,6 +934,7 @@ local function Send(r)
     local now = GetTime()
     if not r.turn then Q.requestSent = now end -- (a watched item's turn takes none of the list's)
     r.tries, r.sentAt, r.answeredAt = r.tries + 1, now, nil
+    r.sentFirst = r.sentFirst or now
     r.mark = FM.AHTrafficMark and FM.AHTrafficMark() or nil
     r.suffix = variantKey and variantKey.itemSuffix or nil
     if r.call == "i" and not form then

@@ -388,12 +388,16 @@ H.test("the listings panel: what a click on each line does, or why it does nothi
     local list = { kind = "c", list = { { unit = 100, qty = 5, auctionID = 1 }, { unit = 100, qty = 7, auctionID = 2 }, { unit = 120, qty = 1, auctionID = 3 } } }
     H.eq(States(FM.BuyListingLines(list, nil, nil, true)), "100x5:level:12 100x7:level:12 120x1:level:13", "both lines of 1s: all 12 units at it")
     -- an item sold per auction
-    local item = { kind = "i", list = { { unit = 500, qty = 1, auctionID = 11, bonus = "a", gone = true }, { unit = 510, qty = 1, auctionID = 12, bonus = "a" },
+    local item = { kind = "i", list = { { unit = 500, qty = 1, auctionID = 11, bonus = "a", ghost = true }, { unit = 510, qty = 1, auctionID = 12, bonus = "a" },
         { unit = 520, qty = 2, auctionID = 13, bonus = "b" }, { unit = 530, qty = 1, own = true }, { unit = 540, qty = 1, auctionID = 14 } } }
-    H.eq(States(FM.BuyListingLines(item, nil, nil, true)), "500x1:gone:0 510x1:buy:1 520x2:buy:3 530x1:own:3 540x1:buy:4", "bought or gone; to buy; yours")
+    H.eq(States(FM.BuyListingLines(item, nil, nil, true)), "500x1:buy:0 510x1:buy:1 520x2:buy:3 530x1:own:3 540x1:buy:4", "one the server does not find counts in no sum; to buy; yours")
     -- a variant's row: its own auctions, yours whose variant is not told, the others counted in the last line
-    H.eq(States(FM.BuyListingLines(item, nil, "a", true)), "500x1:gone:0 510x1:buy:1 530x1:own:1 +3", "the a variant")
-    H.eq(States(FM.BuyListingLines(item, nil, "c", true)), "530x1:own:0 +4", "a variant nobody lists: a gone one counts nowhere")
+    H.eq(States(FM.BuyListingLines(item, nil, "a", true)), "500x1:buy:0 510x1:buy:1 530x1:own:1 +3", "the a variant")
+    H.eq(States(FM.BuyListingLines(item, nil, "c", true)), "530x1:own:0 +4", "a variant nobody lists: such a one counts nowhere")
+    -- its purchase without a clear answer yet (FRV-1034): no click, not the take's
+    FM.AuctionTried = function(id) return id == 12 and "noanswer" or nil, false end
+    local lines = FM.BuyListingLines(item, { units = 1 }, "a", true)
+    H.same({ States(lines), lines[2].mark, lines[2].tried }, { "500x1:buy:0 510x1:unsure:1 530x1:own:1 +3", nil, "noanswer" }, "undecided")
     -- before a search: the variant's own snapshot prices, never the ladder that mixes every variant
     H.eq(States(FM.BuyListingLines(goods, nil, "a", false, { 480, 520 })), "480x0:old:0 520x0:old:0", "its prices")
     H.eq(States(FM.BuyListingLines(nil, nil, "a", false, {})), "", "none known")

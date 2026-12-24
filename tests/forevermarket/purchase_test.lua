@@ -7,9 +7,10 @@
 --   * a quote that waits for the click ends when it runs out, at a fight, when another row is chosen; a click counts only
 --     once its total showed for half a second, again after the total changed
 --   * an item sold per auction: PlaceBid once per click; bought: the next of its row or the next auction is the one a
---     click buys; ItemNotFound: that ID is gone, also while the AH still lists it, and is never offered again; another
---     error names itself; no answer keeps it out too; its own late answer counts after any of them; never yours, none
---     above Up to, only the row's variant
+--     click buys; never yours, none above Up to, only the row's variant
+--   * no answer or an error (FRV-1034): nothing else of the item is bought until its own answer, your gold or an answer to a
+--     search sent after it tells; still listed there, a click buys it again; not found twice, the others are offered first;
+--     no mark lasts; a call the client drops or does not take frees Buy at once
 --   * one purchase at a time: none while the sniper's or Blizzard's waits or the answer to an earlier one is late, and the
 --     sniper starts none and searches nothing while the tab's waits; the tab's answer is never taken for the sniper's
 --   * a blocked call ends buying until /reload and does not stop the sniper
@@ -306,50 +307,365 @@ H.test("purchase: one auction per click, the cheapest under Up to first, never y
     H.eq(Next(700), "11x1", "its quantity changed: what the AH says counts")
 end)
 
-H.test("purchase: an auction the server no longer has is remembered, also while the AH still lists it", function()
+---------------------------------------------------------------- a PlaceBid that ended without its answer (FRV-1034)
+
+-- The auctions the item's next answer lists, its search sent `ago` seconds ago (nil: now); w.info is what the tab shows
+local function Listed(w, ago, ...)
+    local key = tostring(SWORD)
+    w.info = Auctions(...)
+    w.info.t = w.env.clock
+    w.FM.live[key] = w.info
+    w.FM.PurchaseListed(key)
+    w.FM.PurchaseSearched(key, nil, w.env.clock - (ago or 0))
+end
+
+local function NextOf(w)
+    local e = w.FM.PurchaseNext(w.FM.PurchaseView(tostring(SWORD), w.info), 700)
+    return e and e.auctionID
+end
+
+local A, B, C = { 11, 500, 1 }, { 12, 520, 1 }, { 13, 540, 1 }
+
+H.test("purchase: no answer: nothing of the item is bought until a newer search tells; still listed, the same auction can be bought", function()
+    local w = Load()
+    local FM, env, ah = w.FM, w.env, w.ah
+    local key = tostring(SWORD)
+    Listed(w, 0, A, B, C)
+    w.Auction(11, 500)
+    env.Wait(9.9)
+    H.eq(#w.ended, 0, "it waits")
+    env.Wait(0.2)
+    H.same({ w.ended[1], FM.PurchasePending(), FM.PurchaseUndecided(key).how, (FM.AuctionTried(11)) }, { "noanswer", nil, "noanswer", "noanswer" }, "no answer is not gone")
+    H.same({ w.Auction(12, 520), w.Auction(11, 500), #ah.bids }, { false, false, 1 }, "no other auction and not the same one: it may be yours already")
+    H.eq(w.Auction(12, 520, 1, { owner = "upgrade" }), false, "from no window")
+    H.eq(w.Auction(99, 300, 1, { key = "7542" }), true, "another item can be bought")
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 99)
+    Listed(w, 5, A, B, C)
+    H.eq(FM.PurchaseUndecided(key) ~= nil, true, "an answer to a search older than the end of the wait tells nothing")
+    Listed(w, 0, A, B, C)
+    H.same({ w.ended[#w.ended], w.p.first, FM.PurchaseUndecided(key), (FM.AuctionTried(11)), NextOf(w) }, { "again", "noanswer", nil, "again", 11 },
+        "a newer one still lists it: not bought, and offered again")
+    H.eq(w.Auction(11, 500), true, "a click buys it, without /reload")
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    H.same({ w.ended[#w.ended], (FM.AuctionTried(11)), FM.ItemBoughtSince(key, 0), NextOf(w) }, { "bought", nil, 1, 12 }, "bought once")
+end)
+
+H.test("purchase: no answer, then bought late: by its own answer, by your gold, or gone from the list", function()
+    local key = tostring(SWORD)
+    -- its own answer, however late, while it is not decided
+    local w = Load()
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    w.env.Wait(130)
+    w.env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    H.same({ w.ended, w.FM.PurchaseUndecided(key), w.FM.ItemBoughtSince(key, 0), NextOf(w) }, { { "noanswer", "bought" }, nil, 1, 12 }, "its late answer")
+    -- your gold: less by exactly its price
+    w = Load()
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    w.env.Wait(11)
+    w.env.money = w.env.money - 30
+    w.env.FireEvent("PLAYER_MONEY")
+    H.eq(w.FM.PurchaseUndecided(key) ~= nil, true, "another amount is something else")
+    w.env.money = w.env.money - 500
+    w.env.FireEvent("PLAYER_MONEY")
+    H.same({ w.ended, w.FM.PurchaseUndecided(key), w.FM.ItemBoughtSince(key, 0) }, { { "noanswer", "bought" }, nil, 1 }, "its price left your gold")
+    w.env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    H.same({ #w.ended, w.FM.ItemBoughtSince(key, 0) }, { 2, 1 }, "its own answer after that counts no second one")
+    -- during the wait: 2 s for the own answer, then the gold is taken for it; an error meanwhile is another action's
+    w = Load()
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    w.env.money = w.env.money - 500
+    w.env.FireEvent("PLAYER_MONEY")
+    w.env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
+    H.eq(#w.ended, 0, "paid: no error is its answer")
+    w.env.Wait(2)
+    H.same({ w.ended, w.FM.ItemBoughtSince(key, 0) }, { { "bought" }, 1 }, "paid, no answer: bought")
+    -- gold that left with another purchase tells nothing of this one
+    w = Load()
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    w.env.Wait(11)
+    w.Auction(99, 500, 1, { key = "7542" })
+    w.env.money = w.env.money - 500
+    w.env.FireEvent("PLAYER_MONEY")
+    w.env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 99)
+    H.eq(w.FM.PurchaseUndecided(key) ~= nil, true, "the other purchase's gold")
+    Listed(w, 0, B)
+    H.same({ w.ended[#w.ended], w.p.sure, NextOf(w) }, { "lost", false, 12 }, "not listed any more: gone, nobody knows to whom")
+    -- not listed and the gold still there: someone else has it
+    w = Load()
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    w.env.Wait(10)
+    Listed(w, 0, B)
+    H.same({ w.ended, w.p.sure, w.FM.ItemBoughtSince(key, 0), NextOf(w) }, { { "noanswer", "lost" }, true, 0, 12 }, "not listed, not paid: the next one")
+end)
+
+H.test("purchase: gold that could be another purchase's, or left away from the AH, books nothing and proves nothing", function()
+    local key = tostring(SWORD)
+    local function Pay(w, amount)
+        w.env.money = w.env.money - amount
+        w.env.FireEvent("PLAYER_MONEY")
+    end
+    local function Result(w) return { w.ended[#w.ended], w.p.sure, w.FM.ItemBoughtSince(key, 0) } end
+    -- the same amount paid to a trainer after the AH closed
+    local w = Load()
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    w.env.Wait(11)
+    w.env.FireEvent("AUCTION_HOUSE_CLOSED")
+    w.FM.ahOpen = false
+    Pay(w, 500)
+    H.same({ w.ended, w.FM.ItemBoughtSince(key, 0) }, { { "noanswer" }, 0 }, "away from the AH: not taken for it")
+    w.FM.ahOpen = true
+    Listed(w, 0, B)
+    H.same(Result(w), { "lost", false, 0 }, "nor is your gold said to be still there")
+    -- at the AH, but long after the click
+    w = Load()
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    w.env.Wait(61)
+    Pay(w, 500)
+    H.same({ w.ended, w.FM.ItemBoughtSince(key, 0) }, { { "noanswer" }, 0 }, "a minute later: not taken for it")
+    -- two of one price: the first bought late while the second waits
+    local D = { 14, 500, 1 }
+    w = Load()
+    Listed(w, 0, A, D)
+    w.Auction(11, 500)
+    w.env.Wait(10)
+    Listed(w, 0, D)
+    H.eq(w.ended[2], "lost", "(the first is not listed)")
+    w.Auction(14, 500)
+    Pay(w, 500)
+    w.env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
+    w.env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    w.env.Wait(3)
+    H.same({ w.ended[3], w.ended[4], w.ended[5], w.FM.ItemBoughtSince(key, 0) }, { "gone", "bought", nil, 1 }, "one paid, one booked")
+    Listed(w, 0)
+    H.same(Result(w), { "lost", false, 1 }, "the second is not booked by the first one's gold")
+    -- its own answer first, its gold after the next click
+    w = Load()
+    Listed(w, 0, A, D)
+    w.Auction(11, 500)
+    w.env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    w.Auction(14, 500)
+    Pay(w, 500)
+    w.env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
+    w.env.Wait(3)
+    H.same({ w.ended, w.FM.ItemBoughtSince(key, 0) }, { { "bought", "gone" }, 1 }, "the first one's gold")
+    Listed(w, 0)
+    H.same(Result(w), { "lost", true, 1 }, "and none left for the second")
+    Listed(w, 0, B)
+    w.Auction(12, 520)
+    Pay(w, 520)
+    w.env.Wait(2)
+    H.same({ w.ended[4], w.FM.ItemBoughtSince(key, 0) }, { "bought", 2 }, "(the next one's own gold counts)")
+    -- a purchase asked elsewhere just before the click
+    for _, before in ipairs({ 1, 11 }) do
+        w = Load()
+        Listed(w, 0, A, B)
+        w.ah.PlaceBid(99, 500) -- on Blizzard's own page, its gold not gone yet
+        w.env.Wait(before)
+        H.eq(w.Auction(11, 500), true, "(the click goes out)")
+        Pay(w, 500)
+        w.env.Wait(3)
+        H.same(w.ended, before == 11 and { "bought" } or {}, before .. " s before it")
+    end
+    -- more left in one go than its price
+    w = Load()
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    Pay(w, 530)
+    w.env.Wait(10)
+    Listed(w, 0, B)
+    H.same(Result(w), { "lost", false, 0 }, "its price may be in it")
+end)
+
+H.test("purchase: the answer of one variant decides nothing about an auction of another, whose rows are from before", function()
     local w = Load()
     local FM, env = w.FM, w.env
     local key = tostring(SWORD)
-    local info = Auctions({ 11, 500, 1 }, { 12, 520, 1 }, { 13, 540, 1 }, { 14, 560, 1 })
-    local function Next()
-        local e = FM.PurchaseNext(FM.PurchaseView(key, info), 700)
-        return e and e.auctionID
+    -- the item's entry after a search of one variant: its rows new, the other's as they were (scan/Search.lua WithVariant)
+    local function Told(bonus, ...)
+        w.info = Auctions(...)
+        w.info.t = env.clock
+        FM.live[key] = w.info
+        FM.PurchaseSearched(key, bonus, env.clock)
     end
+    local function Row(id, unit, bonus) return { id, unit, 1, nil, bonus } end
+    Listed(w, 0, Row(11, 500, "a"), Row(12, 520, "b"))
+    w.Auction(11, 500, 1, { variant = "a" })
+    env.Wait(10)
+    Told("b", Row(11, 500, "a"), Row(12, 520, "b"))
+    H.same({ w.ended, (FM.AuctionTried(11)) }, { { "noanswer" }, "noanswer" }, "still not decided: that row is the old one")
+    Told("a", Row(12, 520, "b"))
+    H.same({ w.ended[2], NextOf(w) }, { "lost", 12 }, "its own variant's answer tells")
+    -- a bid of yours stays the highest until its own variant's rows are new
+    w = Load()
+    FM, env = w.FM, w.env
+    Listed(w, 0, Row(11, 500, "a"), Row(12, 520, "b"))
+    FM.PurchaseBid({ key = key, auctionID = 11, bid = 100, minBid = 100, buyout = 500, variant = "a", owner = "buy", on = w.on })
+    env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 0, "Gladius", 11)
+    H.eq(FM.BidState(11), "placed", "taken")
+    env.Wait(2)
+    Told("b", Row(11, 500, "a"), Row(12, 520, "b"))
+    H.eq(FM.BidState(11), "placed", "the other variant's answer")
+    Told("a", Row(11, 500, "a"), Row(12, 520, "b"))
+    H.eq(FM.BidState(11), nil, "its own")
+end)
+
+H.test("purchase: a first batch that ends before the auction's price does not tell that it is gone; twice, your gold does", function()
+    local w = Load()
+    local FM, env = w.FM, w.env
+    local key = tostring(SWORD)
+    local function Part(upTo, ...)
+        w.info = Auctions(...)
+        w.info.t, w.info.partial, w.info.upTo = env.clock, true, upTo
+        FM.live[key], FM.livePartial[key] = nil, w.info
+        FM.PurchaseSearched(key, nil, env.clock)
+    end
+    Listed(w, 0, A, B, C)
+    w.Auction(13, 540)
+    env.Wait(10)
+    Part(520, A, B)
+    H.eq(FM.PurchaseUndecided(key) ~= nil, true, "the batch ends at 520: nothing is known of one at 540")
+    Part(520, A, B)
+    H.same({ w.ended[2], w.p.unseen, (FM.AuctionTried(13)) }, { "again", true, "again" }, "the next one ends there too: not paid, not bought")
+    w.Auction(11, 500)
+    env.Wait(10)
+    Part(520, B)
+    H.same({ w.ended[4], w.p.unseen }, { "lost", nil }, "a batch that goes past its price tells")
+end)
+
+H.test("purchase: ItemNotFound greys it until the next answer; one the server does not find twice blocks no other", function()
+    local w = Load()
+    local FM, env = w.FM, w.env
+    local key = tostring(SWORD)
+    Listed(w, 0, A, B, C)
     w.Auction(11, 500)
     env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 10)
     H.eq(#w.ended, 0, "DatabaseError also answers the sniper's cancelled purchases: not this one's (FRV-617)")
     env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
-    H.same({ w.ended[1], FM.AuctionGone(11), Next() }, { "gone", true, 12 }, "ItemNotFound: gone, the next one is offered")
-    info = Auctions({ 11, 500, 1 }, { 12, 520, 1 }, { 13, 540, 1 }, { 14, 560, 1 })
-    local view = FM.PurchaseView(key, info)
-    H.same({ Next(), view.list[1].gone, view.ladder[1][1], view.qty }, { 12, true, 520, 3 },
-        "a later search still lists it: grey, in no price and never offered")
+    H.same({ w.ended[1], (FM.AuctionTried(11)), w.Auction(12, 520) }, { "gone", "gone", false }, "not decided: the error names no auction")
+    Listed(w, 0, A, B, C)
+    H.eq(FM.PurchaseUndecided(key) ~= nil, true, "a search of the same second may be older than the purchase")
+    env.Wait(1)
+    Listed(w, 0, A, B, C)
+    H.same({ w.ended[2], w.p.first, NextOf(w) }, { "again", "gone", 11 }, "still listed: it can be clicked again")
+    w.Auction(11, 500)
+    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
+    env.Wait(1)
+    Listed(w, 0, A, B, C)
+    local view = FM.PurchaseView(key, w.info)
+    H.same({ w.ended[4], select(2, FM.AuctionTried(11)), NextOf(w), view.list[1].ghost, view.ladder[1][1], view.qty },
+        { "again", true, 12, true, 520, 2 }, "not found twice: the next one is offered, it is in no price")
+    local ids = {}
+    for i, e in ipairs(FM.PurchaseAuctions(view)) do ids[i] = e.auctionID end
+    H.same(ids, { 11, 12, 13 }, "it can still be chosen by hand")
+    H.eq(w.Auction(11, 500), true, "and tried again")
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    H.same({ w.ended[5], (FM.AuctionTried(11)) }, { "bought", nil }, "it was there after all")
+    -- the list drops it: nothing is kept of it
+    Listed(w, 0, B, C)
     w.Auction(12, 520)
     env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 1)
-    H.same({ w.ended[2], w.p.detail, Next() }, { "refused", 1, 12 }, "another error names itself and keeps the auction")
+    H.same({ w.ended[6], w.p.detail }, { "refused", 1 }, "another error names itself")
+    env.Wait(1)
+    Listed(w, 0, B, C)
+    H.eq((FM.AuctionTried(12)), "again", "still listed")
+    Listed(w, 0, C)
+    H.eq((FM.AuctionTried(12)), nil, "forgotten with the listing")
+end)
+
+H.test("purchase: an error of another action marks no auction; the own answer counts after it", function()
+    local w = Load()
+    local FM, env = w.FM, w.env
+    local key = tostring(SWORD)
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4) -- another action's
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    H.same({ w.ended, (FM.AuctionTried(11)), FM.PurchaseUndecided(key), NextOf(w) }, { { "gone", "bought" }, nil, nil, 12 }, "bought after all")
     w.Auction(12, 520)
-    env.Wait(10)
-    H.same({ w.ended[3], Next() }, { "noanswer", 13 }, "no answer: it may be yours already, not offered again")
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 12)
-    H.same({ w.ended[4], FM.AuctionGone(12) }, { "bought", false }, "its late answer")
-    H.eq(Next(), 13, "and it is yours")
-    -- an error of another action was taken for the answer: its own one still counts, for a minute
-    w.Auction(13, 540)
     env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 1)
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 13)
-    H.same({ w.ended[5], w.ended[6], Next() }, { "refused", "bought", 14 }, "bought after all")
-    w.Auction(14, 560)
-    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 1)
+    env.Wait(2)
+    Listed(w, 0, B)
+    H.eq(w.ended[4], "again", "decided")
     env.Wait(61)
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 14)
-    H.eq(w.ended[8], nil, "a minute later it is another purchase's")
-    -- the log: the attempts and the IDs the next answer lists
-    FM.live[key] = { t = env.clock, list = info.list }
-    FM.PurchaseListed(key)
-    FM.PurchaseListed(key)
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 12)
+    H.eq(w.ended[5], nil, "a minute after the click it is another purchase's")
+    env.FireEvent("AUCTION_HOUSE_CLOSED")
+    H.eq((FM.AuctionTried(12)), nil, "no mark outlives the visit")
+end)
+
+H.test("purchase: a call the client drops or never takes frees Buy at once, one it queues is waited for", function()
+    local w = Load()
+    local FM, env, ah = w.FM, w.env, w.ah
+    local key = tostring(SWORD)
+    local PlaceBid = ah.PlaceBid
+    local during = {}
+    ah.PlaceBid = function(...)
+        PlaceBid(...)
+        for _, event in ipairs(during) do env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_" .. event) end
+    end
+    FM.HookAHTraffic()
+    Listed(w, 0, A, B)
+    -- a client that never told of a request yet: nothing is concluded from its silence
+    w.Auction(11, 500)
+    env.Wait(1)
+    H.eq(#w.ended, 0, "no word from the client at all: it waits")
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_SENT") -- (a search)
+    Listed(w, 0, A, B)
+    -- the client takes the call and does nothing
+    w.Auction(11, 500)
+    env.Wait(0.1)
+    H.same({ w.ended[2], FM.PurchasePending(), FM.PurchaseUndecided(key), (FM.AuctionTried(11)) }, { "nottaken", nil, nil, nil }, "said in the next frame, no mark")
+    H.eq(w.Auction(11, 500), true, "the same auction again at once")
+    env.Wait(0.1)
+    -- dropped during the call
+    during = { "DROPPED" }
+    w.Auction(11, 500)
+    H.same({ w.ended[4], FM.PurchasePending(), (FM.AuctionTried(11)) }, { "dropped", nil, nil }, "dropped: free at once")
+    -- an older request makes room for it: its own QUEUED follows, then it is sent and answered
+    during = { "DROPPED", "QUEUED" }
+    w.Auction(11, 500)
+    env.Wait(1)
+    H.eq(#w.ended, 4, "queued: it waits")
+    env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_SENT")
+    env.Wait(1)
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    H.eq(w.ended[5], "bought", "queued, sent, bought")
+    -- queued, then dropped
+    during = { "QUEUED" }
+    w.Auction(12, 520)
+    env.Wait(1)
+    env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+    H.same({ w.ended[6], FM.PurchaseUndecided(key) }, { "dropped", nil }, "dropped later")
+    -- sent, and another request asked since is dropped: not this one's
+    during = { "SENT" }
+    w.Auction(12, 520)
+    ah.StartCommoditiesPurchase(1, 1)
+    env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+    H.eq(#w.ended, 6, "the other one's")
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 12)
+    H.eq(w.ended[7], "bought", "its answer")
+end)
+
+H.test("purchase: the log has each attempt, what decided it, and the IDs the next answer lists", function()
+    local w = Load()
+    local FM, env = w.FM, w.env
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
+    env.Wait(1)
+    Listed(w, 0, A, B)
+    w.FM.PurchaseListed(tostring(SWORD))
     local log = FM.R().buyLog
-    H.same({ #log, log[1], log[#log] }, { 8, env.clock - 71 .. ",i,2488,11,500,1,gone,4,0",
-        env.clock .. ",l,2488,11:500:1/12:520:1/13:540:1/14:560:1" }, "each attempt, then the list once")
+    H.same(log, { env.clock - 1 .. ",i,2488,11,500,1,gone,4,0", env.clock .. ",l,2488,11:500:1/12:520:1", env.clock .. ",i,2488,11,500,1,again,4,1000" },
+        "the attempt, the list once, the verdict")
 end)
 
 H.test("purchase: one at a time with the sniper and Blizzard's buy window, both ways", function()
