@@ -228,12 +228,33 @@ end
 -- Prepared items in the bags
 --------------------------------------------------------------------------------
 
--- How many of an entry's items there are, of counts: [item ID] = its count, nil while the client hides it; nil when one of
--- them, or all of it, is not known
-function ns.CountItems(entry, counts)
+-- Where the item stands that alone counts for an entry with bestOnly: at the place of the first of its spells that the
+-- character knows, nil when none is known; knows: [spell ID] = whether the character knows it
+function ns.FindBestItem(entry, knows)
+    for index, spell in ipairs(entry.spells) do
+        for _, spellID in ipairs(spell.ids) do
+            if knows[spellID] then
+                return index
+            end
+        end
+    end
+    return nil
+end
+
+-- How many of an entry's items that count there are, of counts: [item ID] = its count, nil while the client hides it; nil
+-- when one of them, or all of it, is not known
+function ns.CountItems(entry, counts, knows)
+    local first, last = 1, #entry.items
+    if entry.bestOnly then
+        first = ns.FindBestItem(entry, knows)
+        last = first
+        if not first then
+            return nil
+        end
+    end
     local total = 0
-    for _, itemID in ipairs(entry.items) do
-        local count = counts and counts[itemID]
+    for index = first, last do
+        local count = counts and counts[entry.items[index]]
         if not count then
             return nil
         end
@@ -243,14 +264,18 @@ function ns.CountItems(entry, counts)
 end
 
 -- facts.items: the counts now, facts.itemsAtStart: those read last before this fight
-function ns.REMINDER_CHECKS.items(_, entry, facts)
-    local count = ns.CountItems(entry, facts.items)
-    if not count or entry.quietWhenUsed and facts.inCombat and ns.CountItems(entry, facts.itemsAtStart) ~= 0 then
+function ns.REMINDER_CHECKS.items(state, entry, facts)
+    local count = ns.CountItems(entry, facts.items, state.knows)
+    if not count
+        or entry.quietWhenUsed and facts.inCombat and ns.CountItems(entry, facts.itemsAtStart, state.knows) ~= 0 then
         return nil
-    elseif count == 0 then
-        return "missing"
+    end
+    local best = entry.bestOnly and ns.FindBestItem(entry, state.knows)
+    local spellID, item = best and entry.spells[best].ids[1] or nil, best and entry.items[best] or nil
+    if count == 0 then
+        return "missing", nil, spellID, nil, item and { item = item }
     elseif entry.low and count < facts.options[entry.low] then
-        return "expiring", nil, nil, nil, { count = count }
+        return "expiring", nil, spellID, nil, { count = count, item = item }
     end
     return nil
 end

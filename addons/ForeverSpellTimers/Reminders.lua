@@ -23,10 +23,12 @@ local _, ns = ...
 --   reads      what it goes by besides buffs, as ReminderReads.lua names it: "signs" (the shots and what tells of melee),
 --              "tracking", "pet", "ammo", "weapon" (what is on the weapons), "items" (what is in the bags)
 --   own        true: only a buff the player cast counts (nil: anybody's)
---   tracks     the key of the entry of Spells.lua whose tracking says how its spells stand (nil: the engine follows
---              their buffs itself)
+--   tracks     the key of the entry of Spells.lua whose tracking says how its spells stand, for the checks "tracked" (a
+--              line in a fight with a living enemy as the target while none of the player's own runs) and "seal" (nil: the
+--              engine follows their buffs itself)
 --   choice     { option, missing }: the key of an option that lets the player pick one of the spells, "any" for none; then
---              only that one counts, and missing is what its line says
+--              only that one counts, and missing is what its line says, about the first spell of that choice the character
+--              knows. A choice that lands only on the player and is not learned yet gives no line
 --   expected   { option, spec, groupOption }, for the checks "expected" and "form": the key of the option with ns.EXPECT,
 --              the skill line of the talent tree that wants the buff or form (Spec.lua) and, for "expected" only, the key of
 --              the option "Only in a group"
@@ -41,6 +43,9 @@ local _, ns = ...
 --     needsEnemy  true: only with a living enemy as the target
 --   items      { item ID, ... }, for the check "items" with reads = { "items" }: the items in the bags that count, added up.
 --              None of them is "missing". Its spells say only who gets the reminder, no buff of theirs is followed
+--   bestOnly   for the check "items", true: each item is made by the spell at its place in spells, the best first, and only
+--              the one of the first spell the character knows counts; the line is about that spell and {item}
+--   itemName   what {item} is until the client has loaded the item's name
 --   low        for the check "items": the key of a number option; fewer than that, but not none, is "expiring" (nil: never)
 --   quietWhenUsed   for the check "items", true: in a fight a line only when there was none left already at its start, so
 --              what is used up in a fight is missed after it
@@ -68,7 +73,8 @@ local _, ns = ...
 --   combatDelay   the key of an option in seconds: the line shows only in a fight that has lasted that long
 --   texts      what a line says: missing, expiring, wrong; a kind without a text shows nothing. {buff}: the name of the
 --              spell the line is about, in the client's language; {count}: how much ammo, how many charges or items are left
---              ("{count} charges" is "1 charge" for the last one); {hand}: "main hand", "off hand" or, for both, "weapons"
+--              ("{count} charges" is "1 charge" for the last one); {hand}: "main hand", "off hand" or, for both, "weapons";
+--              {item}: the name of the item it is about, in the client's language
 --   moreTexts  { [name] = { text, spellID } }: other texts of the same kinds, which its check picks by name, each with
 --              the spell its line is about (nil: the one the check names)
 --   icon       the spell whose icon its lines have when they are about none (nil: a spell of it the character knows)
@@ -76,6 +82,8 @@ local _, ns = ...
 --   options    settings of its own under its checkbox (reminders.options.<key>): { key, kind, name, note, default } each,
 --              for a "choice" choices, for a "number" min, max and unit; WhyUnused(options): why it does not count now.
 --              One that several reminders go by stands in ns.REMINDER_CLASS_OPTIONS instead
+--   noun       what "Your character has not learned ... yet" calls its spells: with it the checkbox is greyed for a character
+--              that knows none of them (nil: it never is)
 --   enabled    on by default
 
 -- Seconds from a cast to the end, the same for every rank (build 1.60.1.71427)
@@ -86,6 +94,9 @@ local TRUESHOT_AURA_SECONDS = 1800
 local PRIEST_BUFF_SECONDS = 3600
 local PRIEST_SHORT_SECONDS = 600
 local PRAYER_OF_SHADOW_PROTECTION_SECONDS = 1200
+-- The Mage's (build 1.60.1.71619): Arcane Intellect with Arcane Brilliance, and every armor
+local MAGE_INTELLECT_SECONDS = 3600
+local MAGE_ARMOR_SECONDS = 1800
 
 -- Whether a buff should be there: by the spec, or whatever the talents are
 ns.EXPECT = {
@@ -653,6 +664,87 @@ ns.REMINDERS = {
             expiring = "Refresh your {buff} before it expires"
         },
         enabled = false
+    },
+    -- the Mage's: every rank of the skill lines in the client's data (build 1.60.1.71619)
+    {
+        key = "mageArcaneIntellect",
+        class = "MAGE",
+        name = "Arcane Intellect",
+        note = "A line while no Arcane Intellect or Arcane Brilliance is on you, from any Mage, and one before the one you "
+            .. "have runs out.",
+        check = "buff",
+        spells = {
+            { ids = { 1459, 1460, 1461, 10156, 10157 }, duration = MAGE_INTELLECT_SECONDS, onOthers = true },
+            -- Arcane Brilliance
+            { ids = { 23028 }, duration = MAGE_INTELLECT_SECONDS, onOthers = true, isGreater = true }
+        },
+        texts = {
+            missing = "You don't have an active {buff}",
+            expiring = "Refresh your {buff} before it expires"
+        },
+        enabled = true
+    },
+    {
+        key = "mageArmor",
+        class = "MAGE",
+        name = "Armor",
+        note = "A line while no Frost Armor, Ice Armor or Mage Armor is on you, and one before the one you have runs out.",
+        check = "buff",
+        -- Ice Armor before Frost Armor: whoever has learned it is told to cast it
+        spells = {
+            { ids = { 7302, 7320, 10219, 10220 }, choice = "ice", duration = MAGE_ARMOR_SECONDS }, -- Ice Armor
+            { ids = { 168, 7300, 7301 }, choice = "ice", duration = MAGE_ARMOR_SECONDS }, -- Frost Armor
+            { ids = { 6117, 22782, 22783 }, choice = "mage", duration = MAGE_ARMOR_SECONDS } -- Mage Armor
+        },
+        choice = { option = "mageArmor", missing = "You don't have an active {buff}" },
+        texts = {
+            missing = "You don't have an active Armor",
+            expiring = "Refresh your {buff} before it expires"
+        },
+        options = {
+            {
+                key = "mageArmor", kind = "choice", name = "Armor I want", default = "any",
+                note = "Any: every armor counts. Frost or Ice Armor, or Mage Armor: only that one counts, so the line also "
+                    .. "shows while the other one is on you. One you have not learned yet gives no line.",
+                choices = {
+                    { value = "any", name = "Any" }, { value = "ice", name = "Frost or Ice Armor" },
+                    { value = "mage", name = "Mage Armor" }
+                }
+            }
+        },
+        enabled = true
+    },
+    {
+        key = "mageIceBarrier",
+        class = "MAGE",
+        name = "Ice Barrier",
+        note = "For a Mage with the talent: a line in a fight, with a living enemy as your target, while none of your own Ice "
+            .. "Barriers runs. In a fight it cannot see the shield break, so there it goes by the 60 seconds from your cast.",
+        check = "tracked",
+        spells = TrackedSpells("mageIceBarrier"),
+        tracks = "mageIceBarrier",
+        texts = { missing = "You don't have an active {buff}" },
+        -- one that ran out is cast again within one global cooldown
+        after = 1.5,
+        enabled = true
+    },
+    {
+        key = "mageManaGem",
+        class = "MAGE",
+        name = "Mana gem",
+        note = "A line while the best mana gem you can conjure is not in your bags; a lesser one does not count. One you use in "
+            .. "a fight is missed after it.",
+        check = "items",
+        reads = { "items" },
+        -- Conjure Mana Ruby, Citrine, Jade and Agate, each with its gem
+        spells = { { ids = { 10054 } }, { ids = { 10053 } }, { ids = { 3552 } }, { ids = { 759 } } },
+        items = { 8008, 8007, 5513, 5514 },
+        bestOnly = true,
+        itemName = "mana gem",
+        noun = "a Conjure Mana spell",
+        quietWhenUsed = true,
+        texts = { missing = "You have no {item}" },
+        enabled = true
     }
 }
 
@@ -671,5 +763,9 @@ ns.REMINDER_SAMPLES = {
     PRIEST = {
         missing = { text = "You don't have an active {buff}", spellID = 1243, name = "Power Word: Fortitude" },
         expiring = { text = "Refresh your {buff} before it expires", spellID = 588, name = "Inner Fire" }
+    },
+    MAGE = {
+        missing = { text = "You don't have an active {buff}", spellID = 1459, name = "Arcane Intellect" },
+        expiring = { text = "Refresh your {buff} before it expires", spellID = 7302, name = "Ice Armor" }
     }
 }

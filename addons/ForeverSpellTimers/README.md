@@ -7,6 +7,7 @@ Countdown bars for timed spells in **WoW: Forever**, so you see when one runs ou
 - **Paladins:** a bar for your active seal, and a reminder for a missing Blessing, Aura or seal and for Righteous Fury. With the talent Unsealed Wrath also a text with the next step of your seal cycle
 - **Hunters:** a reminder for a missing or wrong Aspect, Trueshot Aura, your tracking, your pet and your ammo. With the talent Summon Hawk also a bar for each of your hawks
 - **Priests:** a bar for Weakened Soul and Vampiric Embrace, and a reminder for missing Fortitude, Inner Fire, Divine Spirit and Shadowform
+- **Mages:** a bar for Ice Barrier, and a reminder for missing Arcane Intellect, armor, Ice Barrier and mana gem
 - **Other classes:** nothing yet, more spells are planned
 
 ## What you see
@@ -16,6 +17,7 @@ It works without any setting. The bars stand a little below the middle of your s
 - **Your seal:** its icon, its name and the time left. A new seal replaces it, and the same seal cast again starts over
 - **Your hawks:** up to 2 bars of 18 seconds each. A third cast replaces the bar of the oldest hawk
 - **Your Power Word: Shield and Vampiric Embrace:** 15 seconds until the target of your last shield can be shielded again, and 30 seconds until you can cast Vampiric Embrace again. Bars for Power Infusion and Fade can be switched on in the settings
+- **Your Ice Barrier:** 60 seconds, as long as its bonus to your Frost damage. Bars for Arcane Power and Ice Block can be switched on in the settings
 - **Unsealed Wrath:** a line above the seal's bar tells you what to do next: `Cast Seal of Righteousness`, `Keep hitting 1/3`, `Hit to release 3`. It finds out in your fights whether Seal of Righteousness or Seal of Command does more damage with your weapon, and has you stack that one; until it knows, it goes by your weapon's speed. With a fast weapon (2.5 or faster) that is Seal of Righteousness and Seal of Fury, so fight with Seal of Command yourself for a while if you want it compared. Uncheck `Enable dynamic seal switching` in the settings to always go by the speed. It shows in a fight, in dungeons, raids and battlegrounds, and after a fight while you have stacks left, but out of a fight not while you are mounted or in a city; you can change that in the settings, also to show it in a group or with an enemy as your target
 - **Reminders:** a line under the bars when something is missing, wrong or about to run out. They show in a fight, in dungeons, raids and battlegrounds; when, how they look and which ones you want is in the settings
   - **Paladins:** `You don't have an active Blessing`, `You don't have an active Aura`, `Refresh your Blessing of Might before it expires`, and in a fight `You don't have an active Seal`. Pick a `Blessing I want` in the settings and only that one counts
@@ -29,6 +31,9 @@ It works without any setting. The bars stand a little below the middle of your s
     - **Inner Fire's charges:** `Refresh your Inner Fire (4 charges left)` with fewer than 5 left, so you can renew it before a pull; you can set 1 to 20
     - **Shadowform:** a line in a fight once you have been out of it for 8 seconds, so you have time to heal and go back; you can set 3 to 30
     - Shadow Protection, Shadowguard (Trolls) and Touch of Weakness (Undead) can be switched on
+  - **Mages:** `You don't have an active Arcane Intellect` or `Armor`, and a line before each runs out. Another Mage's Arcane Intellect counts, Arcane Brilliance too. Pick an `Armor I want` in the settings and only that one counts
+    - **Ice Barrier:** a line in a fight with an enemy as your target while it is not up, if you have the talent
+    - **Mana gem:** `You have no Mana Ruby` while the best gem you can conjure is not in your bags. One you use in a fight is missed after it
 
 **To move them,** open Edit Mode (`Esc -> Edit Mode`) and drag the highlighted bars. The text and the reminders move with the bars unless you give them a place of their own.
 
@@ -56,6 +61,7 @@ It works without any setting. The bars stand a little below the middle of your s
 - The lines about your shots need a target that is a living enemy, and one of Wing Clip or a swing of your weapon to know that you are in melee
 - In a fight the charges of Inner Fire and Shadowguard are counted by the hits you take, not read from the buff, so they can be off by a few until the fight ends
 - The Priest's bars follow your casts. A Weakened Soul that ends early, or a target that dies with your Vampiric Embrace, keeps its bar until its time is over
+- In a fight the game does not tell when your Ice Barrier breaks. Its bar and its reminder go by the 60 seconds from your cast there
 - The hawks' bars follow your casts, not the hawks. A hawk that dies early keeps its bar until its time is over
 
 ## Coming from Hawk Timer
