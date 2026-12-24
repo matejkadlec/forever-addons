@@ -308,7 +308,8 @@ end
 
 -- The run ended: the mails whose take was given up, and every one with the same sender and subject, lose their tick. Such
 -- a take may still show, and nothing tells then which of them left: a tick would move to a mail that never had one.
--- counted: those counted at the end although the inbox still lists them (ns.CountConfirmed), the same goes for them
+-- counted: those counted at the end although the inbox still lists them (ns.CountConfirmed) and the one the end met
+-- before its answer showed, the same goes for them
 function ns.DropGivenUp(run, selection, counted)
     local like = {}
     for _, takes in ipairs({ run.owned, counted }) do
@@ -866,7 +867,7 @@ local function Holds(mail, last)
     if not item then
         return (mail.unread or 0) > 0
     end
-    return item.itemID == last.itemID and item.count == last.count
+    return (last.itemID == nil or item.itemID == last.itemID and item.count == last.count)
 end
 
 -- The mail of a take in a reading that still lists its target: at its place, or above it when mails above left since

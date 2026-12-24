@@ -650,7 +650,7 @@ local function Finish(reason)
     -- a take made before the stop: count its answer when there is one (else the line says it is missing)
     local last = current.last
     local unanswered = false
-    local outcome, lastEmptied
+    local outcome, lastEmptied, unshown
     local signals = current.signals or {}
     if last then
         signals.moneyDelta = Money() - last.moneyBefore
@@ -667,6 +667,10 @@ local function Finish(reason)
             outcome = ns.Outcome(last, targets, snapshot, signals)
         elseif confirmed then
             outcome = "late"
+        end
+        -- (its mail may still leave after the run)
+        if outcome == "late" or outcome == "noeffect" or not outcome then
+            unshown = last
         end
         if outcome == "late" then
             ns.DropTaken(snapshot, last)
@@ -691,6 +695,7 @@ local function Finish(reason)
     CountStacked(current, counted)
     ns.GiveUp(current, true)
     if current.mode == "selected" and ns.GetSelection then
+        counted[#counted + 1] = unshown
         ns.DropGivenUp(current, ns.GetSelection(), counted)
     end
     -- (at the bag limit nothing else says that a take is still without an answer)

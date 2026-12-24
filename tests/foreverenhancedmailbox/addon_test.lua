@@ -2993,6 +2993,38 @@ H.test("Collect selected: the next click takes no identical mail that is not tic
     end
 end)
 
+H.test("Collect selected stopped right after a take: the next click takes no identical mail that is not ticked (FRV-1027)", function()
+    for _, gold in ipairs({ false, true }) do
+        for _, late in ipairs({ { after = 0.5, says = true }, { after = 3, says = true }, { after = 3 } }) do
+            for _, wait in ipairs({ 0, 5 }) do
+                for frames = 2, 40, 3 do
+                    local mails = Hats(4)
+                    if gold then
+                        for i = 1, 4 do mails[i] = Mail({ subject = "Auction successful: Leather Hat", money = 100 }) end
+                    end
+                    for _, mail in ipairs(mails) do mail.days = 20 end
+                    local own, money = { unpack(mails) }, 0
+                    local ns, env = Load({ free = 40, mails = mails })
+                    TickRows(env, { 1, 2, 4 })
+                    for number = 1, 9 do env.lateTakes[number] = late end
+                    ns.Start("selected")
+                    Run(ns, env, frames * 0.05)
+                    ns.Stop()
+                    Run(ns, env, wait, true)
+                    ns.Start("selected")
+                    Run(ns, env)
+                    Run(ns, env, 30, true)
+                    for _, mail in ipairs(env.mails) do money = money + (mail.money or 0) end
+                    local scene = string.format("%s, shown after %.1f s, stopped after %.2f s, next click after %d s", gold and "gold"
+                        or "hats", late.after, frames * 0.05, wait)
+                    H.eq(gold and own[3].money or own[3].items[1] and 100, 100, scene .. ": the one not ticked stays full")
+                    H.eq(gold and money >= 100 or 40 - env.free <= 3, true, scene .. ": no more came than was ticked")
+                end
+            end
+        end
+    end
+end)
+
 H.test("the last take before the bag limit shows late: waited for and counted, or named as unanswered (FRV-1027)", function()
     for _, case in ipairs({ { after = 2.5 }, { after = 3, says = true }, { after = 6 }, { after = 40, says = true }, { after = 40 } }) do
         for _, name in ipairs({ "items", "all", "selected" }) do
