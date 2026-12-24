@@ -63,7 +63,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `Show minimap button` on the overview page hides or shows it (on by default, one setting for all the AddOns)
   - Settings cannot be opened in combat: a chat message says so instead
 - **One login line** in place of a "loaded" line per AddOn: `[JFA] Jim's Forever AddOns: 5 loaded [versions]`, or with a single AddOn its name and version (`[JFA] Jim's Forever AddOns: ForeverTweaks v1.8.0 loaded`); click `[versions]` to list every AddOn with its version. ForeverMarket adds one line of its own right under it: `[FM] Forever Marketplace: press U to open the marketplace, Y to open the sniper window`, with the keys you bound
-- **Settings per character**, so far in Forever Spell Timers, Forever PvP Gearing and Forever Tweaks, the other AddOns follow: `Settings for` at the top of the settings page picks whose settings you see and change
+- **Settings per character**, so far in Forever Spell Timers, Forever PvP Gearing, Forever Craft Queue, Forever Tweaks, Forever Tracking Aid and Forever Range Indicator, the other AddOns follow: `Settings for` at the top of the settings page picks whose settings you see and change
   - At first every character uses the settings of `All characters`. Pick a character to give it its own, which start as a copy; `Remove ...'s settings` in the same list takes them away again
   - An orange line says so while you edit other settings than the ones your character uses
   - `Defaults` asks first, resets only the settings shown and never switches the AddOn on or off; `[Undo]` in the chat brings back the last reset until the next `/reload`
@@ -110,11 +110,15 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 - Smart tracking switching for Hunters (Beasts, Demons, Dragonkin, Elementals, Giants, Humanoids, Undead)
 - Triggers only for neutral/hostile targets and only for tracking you have learned
-- GCD-aware to prevent false switching
+- GCD-aware to prevent false switching: a target you pick within 1.5 seconds of the last switch gets its tracking when that time is over, if it is still your target
 - Implemented to work with manual tracking switching as well
-- Outside AddOn restrictions (normally whenever you are out of combat) it works on every neutral/hostile target; while restrictions are active (for example in combat) WoW: Forever can hide the creature type of NPC targets, tracking is not switched then and a one-time notice is printed
+- Settings:
+  - `Keep Find Herbs, Find Minerals and other tracking` (off by default): while such a tracking is on, no target changes it
+  - `Switch for`: a box per creature type, all on by default; a type that is off leaves your tracking alone
+  - `Chat line for each tracking switch` (on by default): off, it switches without a word
+- Outside AddOn restrictions (normally whenever you are out of combat) it works on every neutral/hostile target of these types; while restrictions are active (for example in combat) WoW: Forever can hide the creature type of NPC targets, tracking is not switched then and a one-time notice is printed
 - Slash commands `/fta on` and `/fta off` enable/disable tracking switching without reloading the UI
-- Settings panel: `Jim's Forever AddOns -> Tracking Aid`
+- `/fta options` opens the settings panel: `Jim's Forever AddOns -> Tracking Aid`, a tooltip on each option, for all characters or [per character](#shared-by-all-minimap-button-and-jfa), with `Defaults`
 - Type `/fta help` for a list of available commands
 - Renamed from **ForeverTracking** (`/ftr`) in 2.0.0: when updating, delete the old `ForeverTracking` folder from your AddOns folder (its setting is not carried over: if you had disabled it, run `/fta off` again)
 
@@ -127,7 +131,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - The marker sits above the top left corner of the target's nameplate (opposite Plater's level text), works with Plater and the default nameplates
 - Colors (all configurable):
   - 🔵 Blue: in Auto Shot range (8 - 35 yards, more with Hawk Eye)
-  - 🟡 Yellow: still in range, but close to the minimum range (about 8 - 10 yards) or the maximum range (the last ~5 yards)
+  - 🟡 Yellow: still in range, but close to the minimum range (about 8 - 10 yards) or the maximum range (the last 5 yards, 6 to 9 with Hawk Eye)
   - 🔴 Red: too close, below the minimum range (dead zone and melee)
   - ⚪ Grey: too far, beyond the maximum range
   - Yellow only shows while the target is in range, out of range it is always red or grey
@@ -136,9 +140,10 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - Slash commands:
   - `/fri` shows help
   - `/fri on` and `/fri off` enable/disable the marker without reloading the UI
+  - `/fri options` opens the settings panel
   - `/fri debug` prints the raw range readings of your target
   - `/fri help` shows help
-- Settings panel: `Jim's Forever AddOns -> Range Indicator` with every option above and a `Defaults` button
+- Settings panel: `Jim's Forever AddOns -> Range Indicator` with every option above, a tooltip on each, for all characters or [per character](#shared-by-all-minimap-button-and-jfa), with `Defaults`, `Import` and `Export`
 
 > ℹ️ This AddOn only activates if logged in as a Hunter. Enemy nameplates must be shown, the marker appears as far as your target's nameplate is visible.
 

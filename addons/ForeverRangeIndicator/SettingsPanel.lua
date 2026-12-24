@@ -1,20 +1,50 @@
 local _, ns = ...
 
--- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> Range Indicator
+-- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> Range Indicator. Built like Forever Tweaks' page:
+-- the header of the shared settings code (JimsForeverSettings.lua) and under it one scrolling column of titled cards,
+-- whose settings explain themselves in their tooltips. The page shows and changes the set picked in "Settings for".
 
 local CreateFrame = CreateFrame
-local string_format = string.format
+local ipairs = ipairs
+local math_floor = math.floor
 
 local PARENT_CATEGORY_NAME = "Jim's Forever AddOns"
 local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 local CHILD_CATEGORY_NAME = "Range Indicator"
 local CHILD_DESCRIPTION = "Range marker above your target's nameplate (Hunters)"
-local SLIDER_WIDTH = 170
-local SHAPE_COLUMN_WIDTH = 100
-local COLOR_ROW_HEIGHT = 26
+local PANEL_NAME = "ForeverRangeIndicatorSettingsPanel"
+local NAME = "ForeverRangeIndicatorSettings" -- the start of the controls' frame names
 
-local panel
+-- The page's geometry
+local CARD_X = 12          -- a card from the content's edges
+local CARD_HEAD = 20       -- a card's title above its box
+local CARD_GAP = 16        -- between a card and the next one's title
+local PAD = 12             -- inside a card, above its first row and under its last
+local CHECK_ROW = 32       -- a checkbox's row
+local CHECK_SIZE = 28
+local RADIO_ROW = 28       -- the row of the shapes
+local SHAPE_WIDTH = 116    -- a shape's column in it
+local VALUE_ROW = 38       -- the row of a label and its slider
+local VALUE_X = 140        -- where a slider starts
+local SLIDER_WIDTH = 220
+local COLOR_ROW = 30
+local SWATCH = 24
+local NOTE_HEIGHT = 48     -- the room of the note's three lines
+-- One size up from the game's usual 12 px: normal, title, greyed
+local FONT, FONT_TITLE, FONT_OFF = "GameFontHighlightMed2", "GameFontNormalMed2", "GameFontDisableMed2"
+-- A card's background: the tooltip's thin border on a dark, see-through ground
+local CARD_BACKDROP = {
+    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true, tileEdge = true, tileSize = 16, edgeSize = 16,
+    insets = { left = 4, right = 4, top = 4, bottom = 4 }
+}
+
+local settings = ns.settings
+local settingsCategory
+-- Every control: { Show(), Enable(isOn), Why(): why it does not count now, nil while it does }
 local controls = {}
+-- True while the saved values are put into the controls
 local refreshing = false
 
 -- Return the numeric ID of a settings category
@@ -80,95 +110,169 @@ local function AddOverviewEntry(parentPanel, category)
     parentPanel.foreverEntries[index] = { name = CHILD_CATEGORY_NAME, button = button }
 end
 
--- Create a section header
-local function CreateHeader(text, y)
-    local header = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    header:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, y)
-    header:SetText(text)
-    return header
+--------------------------------------------------------------------------------
+-- Cards and their rows
+--------------------------------------------------------------------------------
+
+-- Why every setting but the first switch is greyed, nil while it counts
+local function WhyOff()
+    return not settings:Get("enabled") and "Needs \"" .. settings:GetEntry("enabled").label .. "\"." or nil
 end
 
--- Create a checkbox, small = indented child option
-local function CreateCheckbox(name, x, y, label, small, onClick)
-    local checkbox = CreateFrame("CheckButton", name, panel, "UICheckButtonTemplate")
-    checkbox:SetSize(small and 22 or 26, small and 22 or 26)
-    checkbox:SetPoint("TOPLEFT", panel, "TOPLEFT", x, y)
-    checkbox.Text:SetFontObject(small and "GameFontHighlightSmall" or "GameFontHighlight")
-    checkbox.Text:SetText(label)
-    checkbox.small = small
+local function Never()
+    return nil
+end
+
+-- A titled box with a background under the column's last one, as high as its rows (EndCard); card.y is where the next
+-- row starts
+local function Card(column, title)
+    local header = column.content:CreateFontString(nil, "ARTWORK", FONT_TITLE)
+    header:SetPoint("TOPLEFT", column.content, "TOPLEFT", CARD_X + 4, column.y)
+    header:SetText(title)
+    local box = CreateFrame("Frame", nil, column.content, "BackdropTemplate")
+    box:SetPoint("TOPLEFT", column.content, "TOPLEFT", CARD_X, column.y - CARD_HEAD)
+    box:SetPoint("TOPRIGHT", column.content, "TOPRIGHT", -CARD_X, column.y - CARD_HEAD)
+    if box.SetBackdrop then
+        box:SetBackdrop(CARD_BACKDROP)
+        box:SetBackdropColor(0.1, 0.1, 0.1, 0.5)
+        box:SetBackdropBorderColor(0.4, 0.4, 0.4)
+    end
+    return { column = column, box = box, y = -PAD }
+end
+
+local function EndCard(card)
+    local column, height = card.column, PAD - card.y
+    card.box:SetHeight(height)
+    column.y = column.y - CARD_HEAD - height - CARD_GAP
+end
+
+-- The grey note under the cards: what belongs to the whole page
+local function Note(column, text)
+    local note = column.content:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    note:SetPoint("TOPLEFT", column.content, "TOPLEFT", CARD_X + 4, column.y)
+    note:SetPoint("TOPRIGHT", column.content, "TOPRIGHT", -CARD_X, column.y)
+    note:SetJustifyH("LEFT")
+    note:SetText(text)
+    column.content:SetHeight(NOTE_HEIGHT - column.y)
+end
+
+-- The tooltip of a row on one of its controls, also while that is greyed
+local function AddTip(frame, def)
+    settings:AddTip(frame, { path = def.path, title = def.title, text = def.tip, GetReason = def.Why })
+end
+
+-- A checkbox. def: path, tip, Why
+local function Check(card, def)
+    def.Why = def.Why or WhyOff
+    local checkbox = CreateFrame("CheckButton", NAME .. def.path, card.box, "UICheckButtonTemplate")
+    checkbox:SetSize(CHECK_SIZE, CHECK_SIZE)
+    checkbox:SetPoint("TOPLEFT", card.box, "TOPLEFT", 10, card.y)
+    card.y = card.y - CHECK_ROW
+    checkbox.Text:SetFontObject(FONT)
+    checkbox.Text:SetText(settings:GetEntry(def.path).label)
+    -- the label belongs to the box: a click on it switches it, the mouse over it shows the tooltip
+    checkbox:SetHitRectInsets(0, -checkbox.Text:GetStringWidth() - 6, 0, 0)
     checkbox:SetScript("OnClick", function(self)
-        if not refreshing then
-            onClick(self:GetChecked() and true or false)
-        end
+        ns.SetOption(def.path, self:GetChecked() and true or false, settings:GetShownKey())
     end)
-    return checkbox
+    AddTip(checkbox, def)
+    controls[#controls + 1] = {
+        Why = def.Why,
+        Show = function() checkbox:SetChecked(settings:Get(def.path)) end,
+        Enable = function(isOn)
+            checkbox:SetEnabled(isOn)
+            checkbox.Text:SetFontObject(isOn and FONT or FONT_OFF)
+        end
+    }
 end
 
--- Create one shape radio button with a preview of the shape next to its label
-local function CreateShapeRadio(shape, x, y)
-    local radio = CreateFrame("CheckButton", "ForeverRangeIndicatorSettingsShape" .. shape.file, panel, "UIRadioButtonTemplate")
-    radio:SetPoint("TOPLEFT", panel, "TOPLEFT", x, y)
-    radio.text:SetFontObject("GameFontHighlightSmall")
-    radio.text:SetText(shape.label)
-    radio.value = shape.key
-
-    local icon = panel:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(14, 14)
-    icon:SetPoint("LEFT", radio.text, "RIGHT", 5, 0)
-    radio.icon = icon
-
-    radio:SetScript("OnClick", function(self)
-        if not refreshing then
-            ns.SetShape(self.value)
-        end
-    end)
-    return radio
+-- Show the marker as it is set, in a color of its own
+local function ShowMarker(texture, shape, color)
+    texture:SetTexture(ns.GetShapeTexture(shape, settings:Get("outline")))
+    texture:SetVertexColor(color.r, color.g, color.b)
 end
 
--- Create a labelled slider with Low/High labels and a value text on the right
-local function CreateSlider(name, labelText, y, key)
-    local limit = ns.LIMITS[key]
-
-    local label = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    label:SetPoint("TOPLEFT", panel, "TOPLEFT", 38, y)
-    label:SetText(labelText)
-
-    local slider = CreateFrame("Slider", name, panel, "UISliderTemplateWithLabels")
-    slider:SetPoint("TOPLEFT", panel, "TOPLEFT", 128, y + 2)
-    slider:SetWidth(SLIDER_WIDTH)
-    slider:SetHeight(17)
-    slider:SetMinMaxValues(limit.min, limit.max)
-    slider:SetValueStep(limit.step)
-    slider:SetObeyStepOnDrag(true)
-    slider.Low:SetText(tostring(limit.min))
-    slider.High:SetText(tostring(limit.max))
-    slider.Text:SetText("")
-    slider.label = label
-
-    local valueText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    valueText:SetPoint("LEFT", slider, "RIGHT", 18, 0)
-    slider.valueText = valueText
-
-    slider:SetScript("OnValueChanged", function(self, value)
-        local rounded = ns.NormalizeNumber(key, value)
-        if not rounded then
-            return
-        end
-        valueText:SetText(string_format("%d", rounded))
-        if not refreshing then
-            ns.SetNumber(key, rounded)
-        end
-    end)
-    return slider
+-- The shapes side by side, each with a preview after its name
+local function ShapeRow(card)
+    for index, shape in ipairs(ns.SHAPES) do
+        local radio = CreateFrame("CheckButton", NAME .. "shape" .. shape.value, card.box, "UIRadioButtonTemplate")
+        radio:SetPoint("TOPLEFT", card.box, "TOPLEFT", 16 + (index - 1) * SHAPE_WIDTH, card.y - 4)
+        radio.text:SetFontObject(FONT)
+        radio.text:SetText(shape.name)
+        local icon = card.box:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(14, 14)
+        icon:SetPoint("LEFT", radio.text, "RIGHT", 5, 0)
+        radio:SetHitRectInsets(0, -radio.text:GetStringWidth() - 25, 0, 0)
+        radio:SetScript("OnClick", function()
+            ns.SetOption("shape", shape.value, settings:GetShownKey())
+        end)
+        AddTip(radio, { path = "shape", title = shape.name, tip = "The marker's shape.", Why = WhyOff })
+        controls[#controls + 1] = {
+            Why = WhyOff,
+            Show = function()
+                radio:SetChecked(settings:Get("shape") == shape.value)
+                ShowMarker(icon, shape.value, settings:Get("colors.inRange"))
+            end,
+            Enable = function(isOn)
+                radio:SetEnabled(isOn)
+                radio.text:SetFontObject(isOn and FONT or FONT_OFF)
+                icon:SetAlpha(isOn and 1 or 0.4)
+            end
+        }
+    end
+    card.y = card.y - RADIO_ROW
 end
 
--- Open Blizzard's color picker for the color of a range state
-local function OpenColorPicker(stateKey)
+-- A number: a slider with arrows (Blizzard's of the Settings window), its value with the unit beside it
+local function SliderRow(card, path, tip)
+    local entry = settings:GetEntry(path)
+    local def = { path = path, tip = tip, Why = WhyOff }
+    local middle = card.y - VALUE_ROW / 2
+    card.y = card.y - VALUE_ROW
+    local label = card.box:CreateFontString(nil, "ARTWORK", FONT)
+    label:SetPoint("LEFT", card.box, "TOPLEFT", 16, middle)
+    label:SetText(entry.label)
+    local hover = CreateFrame("Frame", nil, card.box)
+    hover:SetAllPoints(label)
+    hover:EnableMouse(true)
+    AddTip(hover, def)
+    local slider = CreateFrame("Frame", NAME .. path, card.box, "MinimalSliderWithSteppersTemplate")
+    slider:SetSize(SLIDER_WIDTH, 20)
+    slider:SetPoint("LEFT", card.box, "TOPLEFT", VALUE_X, middle)
+    AddTip(slider.Slider, def)
+    local text = card.box:CreateFontString(nil, "ARTWORK", FONT)
+    text:SetPoint("LEFT", slider, "RIGHT", 14, 0)
+
+    slider:Init(settings:Get(path), entry.min, entry.max, math_floor((entry.max - entry.min) / entry.step + 0.5))
+    slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
+        value = settings:Check(path, value)
+        if not refreshing and value ~= settings:Get(path) then
+            ns.SetOption(path, value, settings:GetShownKey())
+        end
+    end, slider)
+    controls[#controls + 1] = {
+        Why = WhyOff,
+        Show = function()
+            slider:SetValue(settings:Get(path))
+            text:SetText(settings:Describe(path, settings:Get(path)))
+        end,
+        Enable = function(isOn)
+            slider:SetEnabled(isOn)
+            label:SetFontObject(isOn and FONT or FONT_OFF)
+            text:SetFontObject(isOn and FONT or FONT_OFF)
+        end
+    }
+end
+
+-- Open Blizzard's color picker on a color; every change shows at once, Cancel brings the old one back. It stays open
+-- while another set is picked, so it keeps to the one it was opened for
+local function OpenColorPicker(path)
     if not (ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow) then
         return
     end
-    local color = ns.GetDB().colors[stateKey]
+    local color = settings:Get(path)
     local previous = { r = color.r, g = color.g, b = color.b }
+    local key = settings:GetShownKey()
     ColorPickerFrame:SetupColorPickerAndShow({
         r = color.r,
         g = color.g,
@@ -176,192 +280,121 @@ local function OpenColorPicker(stateKey)
         hasOpacity = false,
         swatchFunc = function()
             local r, g, b = ColorPickerFrame:GetColorRGB()
-            ns.SetColor(stateKey, r, g, b)
+            ns.SetOption(path, { r = r, g = g, b = b }, key)
         end,
         cancelFunc = function()
-            ns.SetColor(stateKey, previous.r, previous.g, previous.b)
+            ns.SetOption(path, previous, key)
         end
     })
 end
 
--- Create a color swatch that previews the marker in the color of a range state
-local function CreateColorSwatch(state, y)
-    local swatch = CreateFrame("Button", "ForeverRangeIndicatorSettingsColor" .. state.key, panel)
-    swatch:SetSize(22, 22)
-    swatch:SetPoint("TOPLEFT", panel, "TOPLEFT", 36, y)
-
+-- A range state's color: the marker in it on a dark square, its name beside it
+local function ColorRow(card, path, tip)
+    local swatch = CreateFrame("Button", NAME .. path, card.box)
+    swatch:SetSize(SWATCH, SWATCH)
+    swatch:SetPoint("LEFT", card.box, "TOPLEFT", 16, card.y - COLOR_ROW / 2)
+    card.y = card.y - COLOR_ROW
     local background = swatch:CreateTexture(nil, "BACKGROUND")
     background:SetAllPoints()
     background:SetColorTexture(0.1, 0.1, 0.1, 0.9)
-
     local preview = swatch:CreateTexture(nil, "ARTWORK")
     preview:SetPoint("CENTER")
     preview:SetSize(16, 16)
-    swatch.preview = preview
-
     local highlight = swatch:CreateTexture(nil, "HIGHLIGHT")
     highlight:SetAllPoints()
     highlight:SetColorTexture(1, 1, 1, 0.15)
-
-    local label = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    local label = card.box:CreateFontString(nil, "ARTWORK", FONT)
     label:SetPoint("LEFT", swatch, "RIGHT", 10, 0)
-    label:SetText(state.label)
-    swatch.text = label
-    swatch.stateKey = state.key
-
-    swatch:SetScript("OnClick", function(self)
-        OpenColorPicker(self.stateKey)
+    label:SetText(settings:GetEntry(path).label)
+    -- the name belongs to the square: a click on it opens the color picker too
+    swatch:SetHitRectInsets(0, -label:GetStringWidth() - 10, 0, 0)
+    swatch:SetScript("OnClick", function()
+        OpenColorPicker(path)
     end)
-    return swatch
-end
-
--- Enable or disable a control and grey out its texts
-local function SetControlEnabled(control, enabled)
-    if not control then
-        return
-    end
-    control:SetEnabled(enabled)
-    -- UICheckButtonTemplate also aliases .Text as .text, so check .Text first
-    if control.Text and control:GetObjectType() == "CheckButton" then
-        if control.small then
-            control.Text:SetFontObject(enabled and "GameFontHighlightSmall" or "GameFontDisableSmall")
-        else
-            control.Text:SetFontObject(enabled and "GameFontHighlight" or "GameFontDisable")
+    AddTip(swatch, { path = path, tip = tip .. " Click to change the color.", Why = WhyOff })
+    controls[#controls + 1] = {
+        Why = WhyOff,
+        Show = function() ShowMarker(preview, settings:Get("shape"), settings:Get(path)) end,
+        Enable = function(isOn)
+            swatch:SetEnabled(isOn)
+            preview:SetAlpha(isOn and 1 or 0.4)
+            label:SetFontObject(isOn and FONT or FONT_OFF)
         end
-    elseif control.text then
-        -- radio buttons and color swatches only have the lowercase .text key
-        control.text:SetFontObject(enabled and "GameFontHighlightSmall" or "GameFontDisableSmall")
-    end
-    if control.label then
-        control.label:SetFontObject(enabled and "GameFontNormal" or "GameFontDisable")
-    end
-    if control.valueText then
-        control.valueText:SetFontObject(enabled and "GameFontHighlightSmall" or "GameFontDisableSmall")
-    end
-    if control.icon then
-        control.icon:SetAlpha(enabled and 1 or 0.4)
-    end
-    if control.preview then
-        control.preview:SetAlpha(enabled and 1 or 0.4)
-    end
+    }
 end
 
--- Sync every control with the saved settings
+--------------------------------------------------------------------------------
+-- The page
+--------------------------------------------------------------------------------
+
+local function BuildCards(column)
+    local general = Card(column, "General")
+    Check(general, { path = "enabled", Why = Never, tip = "Shows the marker above the top left corner of your target's "
+        .. "nameplate, Plater's or the game's." })
+    EndCard(general)
+
+    local marker = Card(column, "Marker")
+    ShapeRow(marker)
+    Check(marker, { path = "outline", tip = "A dark edge around the marker, so it stands out on a bright background." })
+    EndCard(marker)
+
+    local position = Card(column, "Size and position")
+    SliderRow(position, "size", "The marker's width and height.")
+    SliderRow(position, "offsetX", "Moves the marker to the right; below 0 to the left.")
+    SliderRow(position, "offsetY", "Moves the marker up; below 0 down.")
+    EndCard(position)
+
+    local colors = Card(column, "Colors")
+    ColorRow(colors, "colors.inRange", "The target is in Auto Shot range: 8 to 35 yards, more with Hawk Eye.")
+    ColorRow(colors, "colors.nearEdge", "Still in range, but close to the minimum or maximum range: about 8 to 10 yards, and "
+        .. "the last 5 yards before the maximum range (6 to 9 with Hawk Eye). The game tells distances only in steps.")
+    ColorRow(colors, "colors.tooClose", "Below the minimum range.")
+    ColorRow(colors, "colors.tooFar", "Beyond the maximum range.")
+    EndCard(colors)
+
+    Note(column, "Only active on Hunter characters, and only while your target's nameplate is shown.")
+end
+
+-- Put the shown settings into every control and grey those that do not count now
 local function RefreshSettingsPanel()
-    if not panel then
+    if refreshing then
         return
     end
     refreshing = true
-
-    local db = ns.GetDB()
-    local enabled = db.enabled
-    local inRangeColor = db.colors.inRange
-
-    controls.enabled:SetChecked(enabled)
-
-    for _, radio in ipairs(controls.shapeRadios) do
-        radio:SetChecked(radio.value == db.shape)
-        radio.icon:SetTexture(ns.GetShapeTexture(radio.value, db.outline))
-        radio.icon:SetVertexColor(inRangeColor.r, inRangeColor.g, inRangeColor.b)
-        SetControlEnabled(radio, enabled)
+    for _, control in ipairs(controls) do
+        control.Show()
+        control.Enable(control.Why() == nil)
     end
-
-    controls.outline:SetChecked(db.outline)
-    SetControlEnabled(controls.outline, enabled)
-
-    for key, slider in pairs(controls.sliders) do
-        slider:SetValue(db[key])
-        slider.valueText:SetText(string_format("%d", db[key]))
-        SetControlEnabled(slider, enabled)
-    end
-
-    for _, swatch in ipairs(controls.swatches) do
-        local color = db.colors[swatch.stateKey]
-        swatch.preview:SetTexture(ns.GetShapeTexture(db.shape, db.outline))
-        swatch.preview:SetVertexColor(color.r, color.g, color.b)
-        SetControlEnabled(swatch, enabled)
-    end
-
     refreshing = false
 end
 
--- Build the panel and register it under "Jim's Forever AddOns"
-local function RegisterSettingsPanel()
+-- Build the panel and register it under "Jim's Forever AddOns"; the settings are loaded by then
+function ns.RegisterSettingsPanel()
     if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterCanvasLayoutSubcategory) then
         return
     end
 
-    panel = CreateFrame("Frame", "ForeverRangeIndicatorSettingsPanel")
-    -- building the controls sets slider values, which must not change settings
+    local panel = CreateFrame("Frame", PANEL_NAME)
     refreshing = true
+    settings:BuildHeader(panel, NAME)
+    local _, content = settings:CreateBody(panel, NAME .. "Scroll", 4)
+    BuildCards({ content = content, y = -8 })
+    refreshing = false
 
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -16)
-    title:SetText("Forever Range Indicator")
-
-    local version = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    version:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1)
-    version:SetText("v" .. ns.GetVersion())
-
-    local header = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalMed3")
-    header:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -52)
-    header:SetText("User Settings")
-
-    -- canvas pages get no Blizzard "Defaults" button, so the panel has its own
-    local defaultsButton = CreateFrame("Button", "ForeverRangeIndicatorSettingsDefaults", panel, "UIPanelButtonTemplate")
-    defaultsButton:SetSize(110, 22)
-    defaultsButton:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -16)
-    defaultsButton:SetText("Defaults")
-    defaultsButton:SetScript("OnClick", ns.ResetToDefaults)
-
-    controls.enabled = CreateCheckbox("ForeverRangeIndicatorSettingsEnabled", 14, -76,
-        "Enable the range indicator", false, ns.SetAddonEnabled)
-
-    -- Shape
-    CreateHeader("Shape", -114)
-    controls.shapeRadios = {}
-    for index, shape in ipairs(ns.SHAPES) do
-        controls.shapeRadios[index] = CreateShapeRadio(shape, 36 + (index - 1) * SHAPE_COLUMN_WIDTH, -134)
-    end
-    controls.outline = CreateCheckbox("ForeverRangeIndicatorSettingsOutline", 32, -156,
-        "Dark outline", true, ns.SetOutline)
-
-    -- Size and position
-    CreateHeader("Size and Position", -194)
-    controls.sliders = {
-        size = CreateSlider("ForeverRangeIndicatorSettingsSizeSlider", "Size", -218, "size"),
-        offsetX = CreateSlider("ForeverRangeIndicatorSettingsOffsetXSlider", "Offset X", -256, "offsetX"),
-        offsetY = CreateSlider("ForeverRangeIndicatorSettingsOffsetYSlider", "Offset Y", -294, "offsetY")
-    }
-
-    -- Colors
-    CreateHeader("Colors (click to change)", -336)
-    controls.swatches = {}
-    for index, state in ipairs(ns.STATES) do
-        controls.swatches[index] = CreateColorSwatch(state, -358 - (index - 1) * COLOR_ROW_HEIGHT)
-    end
-
-    local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -470)
-    note:SetWidth(560)
-    note:SetJustifyH("LEFT")
-    note:SetText("Only active on Hunter characters. The marker is shown above the top left corner of your target's "
-        .. "nameplate (Plater or the default nameplates), so enemy nameplates must be shown. In range means in "
-        .. "Auto Shot range (8 - 35 yards, more with Hawk Eye). The client only reports distances in steps, so the "
-        .. "close to the minimum or maximum range zones are approximate: about 8 - 10 yards and the last 5 yards "
-        .. "before the maximum range. Type /fri debug next to a target to see the raw readings.")
-
-    -- optional Settings callbacks: refresh when shown, "Restore All Defaults"
+    -- optional Settings callbacks: refresh when shown, the game's own "Defaults" of all settings
     panel.OnRefresh = RefreshSettingsPanel
-    panel.OnDefault = ns.ResetToDefaults
+    panel.OnDefault = function() settings:OnGameDefaults() end
     panel:SetScript("OnShow", RefreshSettingsPanel)
 
     local parentPanel = EnsureForeverAddOnsCategory()
-    local category = Settings.RegisterCanvasLayoutSubcategory(parentPanel.foreverCategory, panel, CHILD_CATEGORY_NAME)
-    AddOverviewEntry(parentPanel, category)
+    settingsCategory = Settings.RegisterCanvasLayoutSubcategory(parentPanel.foreverCategory, panel, CHILD_CATEGORY_NAME)
+    AddOverviewEntry(parentPanel, settingsCategory)
 
-    refreshing = false
     ns.RefreshSettingsPanel = RefreshSettingsPanel
+    RefreshSettingsPanel()
 end
 
-RegisterSettingsPanel()
+-- Open this AddOn's settings panel (the options command)
+function ns.OpenSettings()
+    OpenCategory(settingsCategory)
+end
