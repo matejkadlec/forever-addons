@@ -1,6 +1,6 @@
 ---
 name: flow2
-description: Turn the maintainer's task description into FRV Jira tickets (the existing ticket format - type, AddOn label, an "Acceptance criteria" section, English), claim them and deliver them right away through the flow1 lifecycle - worktree, checks, sync into the game, one pull request, independent review, then the merge or, for a gated change (gold or items through a call or flow not verified in game, or a test the maintainer asked for), the in-game QA handoff for qa1 or qa2. Waits for the Jira tools when they are not attached yet. Takes an optional run location - "flow2 local" or "flow2 cloud". Use when the user describes a task and says "flow2", "flow2 local" or "flow2 cloud".
+description: Turn the maintainer's task description into FRV Jira tickets, then claim and deliver them right away through the flow1 lifecycle, to the merge or, for a gated change, to the in-game QA handoff. Takes an optional run location - "flow2 local" or "flow2 cloud". Use when the user describes a task and says "flow2", "flow2 local" or "flow2 cloud".
 ---
 
 # flow2: capture, then deliver
