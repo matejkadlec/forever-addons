@@ -171,6 +171,12 @@ function ns.Distance(x1, y1, x2, y2, width, height)
     return math_sqrt(dx * dx + dy * dy)
 end
 
+-- True when a distance in yards is over the limit of "Shared camp features only within"; a distance the client does not
+-- give is not
+function ns.IsBeyond(distance, limit)
+    return distance ~= nil and distance > limit
+end
+
 -- "38.5, 73.6" (as the map and /way show it)
 function ns.FormatCoords(x, y)
     return string_format("%.1f, %.1f", x * 100, y * 100)
@@ -400,11 +406,6 @@ end
 -- The alert's sound and look (the settings)
 --------------------------------------------------------------------------------
 
--- The alert text's size limits and default (the settings slider)
-ns.FONT_SIZE_MIN = 10
-ns.FONT_SIZE_MAX = 40
-ns.FONT_SIZE_DEFAULT = 20
-
 -- True when the search text is part of one of the names given after it (any case, as plain text, spaces around it
 -- ignored); an empty search matches everything. The settings' feature search asks it with a feature's name and
 -- its profession's
@@ -465,34 +466,6 @@ end
 -- True for a number that is not NaN or infinite
 local function IsFinite(value)
     return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
-end
-
--- One color channel: a number clamped to 0-1, or nil
-local function Channel(value)
-    if not IsFinite(value) then
-        return nil
-    end
-    return math_max(0, math_min(1, value))
-end
-
--- A saved color as a new table { r, g, b } (and a with alpha), every channel 0-1; anything else gives a copy of
--- the default
-function ns.CleanColor(value, default, hasAlpha)
-    if type(value) == "table" then
-        local r, g, b, a = Channel(value.r), Channel(value.g), Channel(value.b), Channel(value.a)
-        if r and g and b and (a or not hasAlpha) then
-            return { r = r, g = g, b = b, a = hasAlpha and a or nil }
-        end
-    end
-    return { r = default.r, g = default.g, b = default.b, a = hasAlpha and default.a or nil }
-end
-
--- A saved font size: a whole number within FONT_SIZE_MIN and FONT_SIZE_MAX, else the default
-function ns.CleanFontSize(value)
-    if not IsFinite(value) then
-        return ns.FONT_SIZE_DEFAULT
-    end
-    return math_max(ns.FONT_SIZE_MIN, math_min(ns.FONT_SIZE_MAX, math_floor(value + 0.5)))
 end
 
 -- A saved position: a new table { x, y } of offsets from the screen center, or nil (the default place)
