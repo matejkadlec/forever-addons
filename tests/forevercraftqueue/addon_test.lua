@@ -7,16 +7,19 @@ local H = require("harness")
 -- fewer crafts than the running batch makes (FRV-1001), blocked calls, crafts leaving the queue on
 -- UNIT_SPELLCAST_SUCCEEDED, short materials, each row's materials in the panel (FRV-789) and what a click on a row keeps
 -- of its promise (FRV-998), recipes no longer known (FRV-999), combat, requirements, cooldowns and recipes that have one
--- (FRV-1002), Clear queue with its confirmation, the saved queue at load and the slash commands. The client's answers are
+-- (FRV-1002), the crafting station a row needs (FRV-1061), Clear queue with its confirmation, the saved queue at load and the slash commands. The client's answers are
 -- faked here; whether the live client gives them like this is the in-game test's job.
 
 local FILES = { "JimsForeverSettings.lua", "Locale.lua", "SettingsList.lua", "Core.lua", "Space.lua",
-    "ForeverCraftQueue.lua", "Bags.lua", "Api.lua", "ProfessionButton.lua", "Panel.lua", "SettingsPanel.lua" }
+    "ForeverCraftQueue.lua", "Bags.lua", "StationData.lua", "Stations.lua", "Api.lua", "ProfessionButton.lua",
+    "Panel.lua", "SettingsPanel.lua" }
 
 local LEATHERWORKING, COOKING, ALCHEMY = 165, 185, 171
 local BOOTS, CLOAK, MEAT = 9207, 3760, 6680
 local HIDE, HELMET = 10482, 10546
 local OTHER_HIDE, SHOULDERS, ARMOR, TRANSMUTE, FLASK = 10483, 10547, 10548, 17187, 17635
+-- two recipes that need a Sewing Machine (FRV-1061)
+local LEGGINGS, SECOND = 19097, 19107
 local LIGHT_LEATHER, THREAD, BEAR_FLANK = 2318, 2320, 3173
 local THICK_HIDE, SALT, CURED = 8169, 8150, 8172
 local THORIUM, CRYSTAL, ARCANITE, LOTUS = 12359, 12363, 12360, 13468
@@ -37,13 +40,15 @@ local RECIPES = {
     [ARMOR] = { name = "Wild Leather Vest", skillLine = LEATHERWORKING, reagents = { { CURED, 3 } } },
     [TRANSMUTE] = { name = "Transmute: Arcanite", skillLine = ALCHEMY, output = ARCANITE,
         reagents = { { THORIUM, 1 }, { CRYSTAL, 1 } } },
+    [LEGGINGS] = { name = "Devilsaur Leggings", skillLine = LEATHERWORKING, reagents = { { CURED, 1 } } },
+    [SECOND] = { name = "Black Dragonscale Leggings", skillLine = LEATHERWORKING, reagents = { { LIGHT_LEATHER, 1 } } },
     [FLASK] = { name = "Arcanite Flask", skillLine = ALCHEMY, reagents = { { ARCANITE, 1 }, { LOTUS, 1 } } }
 }
 local ITEM_NAMES = { [LIGHT_LEATHER] = "Light Leather", [THREAD] = "Coarse Thread", [BEAR_FLANK] = "Bear Meat",
     [THICK_HIDE] = "Thick Hide", [SALT] = "Deeprock Salt", [CURED] = "Cured Thick Hide", [THORIUM] = "Thorium Bar",
     [CRYSTAL] = "Arcane Crystal", [ARCANITE] = "Arcanite Bar", [LOTUS] = "Black Lotus" }
 
--- Load the AddOn with the faked client; returns ns, env and what the fakes recorded
+-- Load the AddOn with the faked client (options.before(env): a change of it before the files load); returns ns, env and what the fakes recorded
 local function Load(options)
     options = options or {}
     local ns, env = H.LoadAddon("addons/ForeverCraftQueue", FILES, options.page and function(env)
@@ -64,7 +69,7 @@ local function Load(options)
             function frame:HookScript(name, fn) self.hooks[name] = fn end
             return frame
         end
-    end or nil)
+    end or options.before)
     -- asked / openAsked: every call of the AddOn with "press" or "auto"; crafted / opened: what the game took
     local seen = { opened = {}, crafted = {}, sounds = {}, asked = {}, openAsked = {} }
     env.clock = 1795400000
@@ -1867,6 +1872,11 @@ local function ShowRows(ns, env)
             rows[index] = env.CreateFrame("Button")
             rows[index].HasFocus = function() return false end
             init(rows[index], entry)
+            -- filled once more, now with its color kept
+            rows[index].sub.SetTextColor = function(self, red, green, blue)
+                self.color = table.concat({ red, green, blue }, " ")
+            end
+            init(rows[index], entry)
             rows[index].count.HasFocus = function() return false end
         end
     end
@@ -1877,7 +1887,8 @@ local function ShowRows(ns, env)
         return table.concat(tip, "\n")
     end
     local function Click(index) rows[index].scripts.OnClick(rows[index]) end
-    return Sub, Tip, Click
+    local function Color(index) return rows[index].sub.color end
+    return Sub, Tip, Click, Color
 end
 
 local function Has(text, part, what)
@@ -2349,4 +2360,227 @@ H.test("the settings page: a checkbox with a tooltip per setting, the panel abov
     local reset = env.ForeverCraftQueueSettingsResetPosition
     reset.scripts.OnClick(reset)
     H.eq(ns.PanelPosition(), nil, "the middle of the screen")
+end)
+
+--------------------------------------------------------------------------------
+-- Each row's crafting station (FRV-1061)
+--------------------------------------------------------------------------------
+
+local SEWING_MACHINE, TANNING_RACK = 279945, 279941
+local PLACE_SEWING_MACHINE, PLACE_TANNING_RACK = 1307391, 1307395
+local YELLOW, ORANGE, RED, GREY = "1 1 0.2", "1 0.6 0.1", "1 0.3 0.3", "0.62 0.62 0.62"
+
+-- The panel with Devilsaur Leggings x4 queued, all materials there: Leatherworking 300, no station near or held.
+-- env.near: whether the game says the recipes' station is near (nil: no answer); env.bank: units in the bank;
+-- env.itemCooldown = { start, duration } of every camp feature. Returns ns, env and Line(index) ("text / color"), Tip,
+-- Second (one second passes on the panel)
+local function Leggings(options)
+    local ns, env = Load(options)
+    LoadProfessionWindow(env)
+    env.rank, env.modifier, env.near, env.bank = 300, 0, false, {}
+    env.GetProfessions = function() return 5 end
+    env.GetProfessionInfo = function() return "Leatherworking", 1, env.rank, 300, 1, 1, LEATHERWORKING, env.modifier end
+    env.C_Item.GetItemCount = function(id, bank) return (env.bags[id] or 0) + (bank and env.bank[id] or 0) end
+    env.C_Container = { GetItemCooldown = function()
+        if env.itemCooldown then return env.itemCooldown[1], env.itemCooldown[2], 1 end
+    end }
+    env.C_TradeSkillUI.GetRecipeRequirements = function()
+        env.askedNear = (env.askedNear or 0) + 1
+        if env.near == nil then return {} end
+        return { { name = "Knife", met = false, type = 1 }, { name = "Sewing Machine", met = env.near, type = 0 } }
+    end
+    local Sub, Tip, _, Color = ShowRows(ns, env)
+    env.bags = { [CURED] = 100 }
+    Queue(ns, env, LEGGINGS, 4)
+    local function Line(index) return Sub(index or 1) .. " / " .. Color(index or 1) end
+    local function Second(seconds)
+        env.clock = env.clock + (seconds or 1)
+        local panel = env.ForeverCraftQueueFrame
+        panel.scripts.OnUpdate(panel, 1)
+    end
+    return ns, env, Line, Tip, Second
+end
+
+H.test("a row with its materials names its station: yellow in your bags, orange without, red below its skill", function()
+    local ns, env, Line, Tip = Leggings()
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. ORANGE, "none in the bags")
+    Has(Tip(1), "Sewing Machine: none in your bags")
+    env.bank[SEWING_MACHINE] = 1
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    env.FlushTimers()
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. ORANGE, "one in the bank")
+    Has(Tip(1), "Sewing Machine: none in your bags (1 in your bank)")
+    env.bags[SEWING_MACHINE] = 1
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    env.FlushTimers()
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. YELLOW, "one in the bags")
+    Has(Tip(1), "Sewing Machine: in your bags")
+    env.rank = 285
+    env.FireEvent("SKILL_LINES_CHANGED")
+    env.FlushTimers()
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. RED, "the skill")
+    Has(Tip(1), "Sewing Machine: needs Leatherworking 300 to place (you have 285)")
+    env.modifier = 15
+    env.FireEvent("SKILL_LINES_CHANGED")
+    env.FlushTimers()
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. YELLOW, "a bonus to the skill counts")
+    env.GetProfessionInfo = function() return "Cooking", 1, 300, 300, 1, 1, COOKING, 0 end
+    ns.Refresh()
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. RED, "no Leatherworker")
+    Has(Tip(1), "(you do not have the profession)")
+    env.GetProfessions = nil
+    ns.Refresh()
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. YELLOW, "a skill the client does not tell is no reason")
+end)
+
+H.test("a station near you leaves the row as before, also while the cooldown runs", function()
+    local _, env, Line, Tip, Second = Leggings()
+    env.bags[TANNING_RACK] = 1
+    env.itemCooldown = { env.clock, 3600 }
+    Second()
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. RED, "the cooldown")
+    env.near = true
+    Second()
+    H.eq(Line(), "Leatherworking / " .. GREY, "near: found by the check of each second")
+    local tip = Tip(1)
+    Has(tip, "Sewing Machine: near you")
+    H.eq(tip:find("cooldown", 1, true), nil, "no word of the cooldown")
+    env.near = false
+    Second()
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. RED, "walked away")
+end)
+
+H.test("the cooldown of camp features: red with a station and without, its time in the tooltip, gone by itself", function()
+    local _, env, Line, Tip, Second = Leggings()
+    env.bags[SEWING_MACHINE] = 1
+    env.itemCooldown = { env.clock - 1555, 3600 }
+    Second()
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. RED, "with one in the bags")
+    Has(Tip(1), "Sewing Machine: in your bags\nCamp features on cooldown: 34 min")
+    Second(60)
+    Has(Tip(1), "Camp features on cooldown: 33 min", "the time goes on")
+    Second(3600)
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. YELLOW, "over")
+    -- the global cooldown right after a cast, and a start before the computer's (the client's clock wraps)
+    env.itemCooldown = { env.clock, 1.5 }
+    Second()
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. YELLOW, "the global cooldown is none")
+    env.itemCooldown = { env.clock - 600 + 4294967.296, 3600 }
+    Second()
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. RED, "a wrapped start")
+end)
+
+H.test("the only station placed: the cooldown is known from your own cast, also after a reload", function()
+    local ns, env, Line, Tip, Second = Leggings()
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", PLACE_TANNING_RACK, 1)
+    env.FlushTimers()
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. RED, "no camp feature held, the game says nothing")
+    Has(Tip(1), "Sewing Machine: none in your bags\nCamp features on cooldown: 1 h 00 min")
+    H.same(env.ForeverCraftQueueDB.placed, { item = TANNING_RACK, at = env.clock }, "saved for the character")
+    Second(1800)
+    Has(Tip(1), "Camp features on cooldown: 30 min")
+    -- the game's own answer wins (the Field Guide's shorter hour)
+    env.bags[TANNING_RACK] = 1
+    env.itemCooldown = { env.clock - 1800, 2700 }
+    Second()
+    Has(Tip(1), "Camp features on cooldown: 14 min")
+    -- a reload within the hour (the saved table, a later clock)
+    local saved = { queue = ns.Queue(), placed = { item = TANNING_RACK, at = 1795400000 - 600 } }
+    local _, _, again = Leggings({ saved = saved })
+    H.eq(again(), "Leatherworking: requires Sewing Machine / " .. RED, "still known")
+    saved = { queue = ns.Queue(), placed = { item = TANNING_RACK, at = 1795400000 - 3600 } }
+    _, env, again = Leggings({ saved = saved })
+    H.eq(again(), "Leatherworking: requires Sewing Machine / " .. ORANGE, "over")
+    H.eq(env.ForeverCraftQueueDB.placed, nil, "and dropped")
+end)
+
+H.test("the game does not say whether the station is near: your own stands 15 minutes", function()
+    local _, env, Line, _, Second = Leggings()
+    env.near = nil
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", PLACE_SEWING_MACHINE, 1)
+    env.FlushTimers()
+    H.eq(Line(), "Leatherworking / " .. GREY, "just placed")
+    Second(899)
+    H.eq(Line(), "Leatherworking / " .. GREY, "it stands")
+    Second(1)
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. RED, "gone, the cooldown runs on")
+    Second(2700)
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. ORANGE, "and is over")
+end)
+
+H.test("missing materials and the recipe's own cooldown come first in the line, the tooltip names the station", function()
+    local ns, env, Line, Tip = Leggings()
+    env.bags = { [SEWING_MACHINE] = 1 }
+    ns.Refresh()
+    H.eq(Line(), "Leatherworking: missing materials / " .. RED, "no materials")
+    Has(Tip(1), "Sewing Machine: in your bags")
+    env.bags[CURED] = 100
+    env.cooldowns[LEGGINGS] = { 7200, 0 }
+    ns.Refresh()
+    H.eq(Line(), "Leatherworking: on cooldown (2 h 00 min) / " .. RED, "the recipe's cooldown")
+    Has(Tip(1), "Sewing Machine: in your bags")
+end)
+
+H.test("one station serves every row that needs it; a recipe without a station stays as it was", function()
+    local ns, env, Line, Tip = Leggings()
+    env.bags[SEWING_MACHINE] = 1
+    env.bags[LIGHT_LEATHER] = 100
+    Queue(ns, env, SECOND, 2)
+    Queue(ns, env, CLOAK, 1)
+    H.eq(Line(1), "Leatherworking: requires Sewing Machine / " .. YELLOW, "the first")
+    H.eq(Line(2), "Leatherworking: requires Sewing Machine / " .. YELLOW, "the second")
+    H.eq(Line(3), "Leatherworking / " .. GREY, "none needed")
+    H.eq(Tip(3):find("Sewing", 1, true), nil, "nor in its tooltip")
+    env.printed = {}
+    env.SlashCmdList.FCQ("debug")
+    H.eq(#Printed(env, "station Sewing Machine: bags (near false, skill 300 of 300, bags 1, bank 0, cooldown none)"), 2, "debug")
+end)
+
+H.test("hidden answers count as none, and nothing is asked in a fight", function()
+    local ns, env, Line, _, Second = Leggings()
+    env.bags[SEWING_MACHINE] = 1
+    local hidden = {}
+    env.issecretvalue = function(value) return hidden[value] == true end
+    env.itemCooldown = { 77777, 3600 }
+    hidden[77777] = true
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 77777, 1)
+    Second()
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. YELLOW, "a secret cooldown and cast")
+    env.combat = true
+    env.near = true
+    local before = env.askedNear
+    Second()
+    ns.Refresh()
+    H.eq(env.askedNear, before, "not asked")
+    H.eq(Line(), "Leatherworking: requires Sewing Machine / " .. YELLOW, "the last answer stays")
+    env.combat = false
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    env.FlushTimers()
+    H.eq(Line(), "Leatherworking / " .. GREY, "after the fight")
+end)
+
+H.test("the panel is as wide as the longest text of a row's second line, at least 340", function()
+    -- shown on a client whose font strings are width units a letter (0: it cannot measure)
+    local function Width(unit)
+        local ns, env = Load({ before = function(env)
+            local create = env.CreateFrame
+            env.CreateFrame = function(...)
+                local frame = create(...)
+                frame.CreateFontString = function()
+                    local text = create()
+                    function text:SetText(value) self.value = value end
+                    function text:GetStringWidth() return #(self.value or "") * unit end
+                    return text
+                end
+                function frame:SetSize(width) self.width = width end
+                return frame
+            end
+        end })
+        ns.ShowPanel()
+        return env.ForeverCraftQueueFrame.width
+    end
+    -- the longest: "Engineering: requires Anarchist's Workbench", 43 letters; 155 beside it in a row, 36 beside the rows
+    H.eq(Width(6), 43 * 6 + 4 + 155 + 36, "the station's text")
+    H.eq(Width(1), 340, "never narrower than before")
+    H.eq(Width(0), 440, "not measured")
 end)

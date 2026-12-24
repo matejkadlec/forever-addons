@@ -1,5 +1,11 @@
 # Changelog: Forever Craft Queue
 
+## 1.9.0
+
+- New: a row whose recipe needs a crafting station says so once its materials are there: "Leatherworking: requires Sewing Machine". Yellow: you can place the one in your bags. Orange: you can place one, but have none in your bags. Red: you cannot place one now, because your skill is too low or camp features are on cooldown. Next to the station the row looks as before
+- New: a row's tooltip always names its station: near you, in your bags or your bank, the skill it asks for, and how long camp features are still on cooldown
+- Changed: the queue panel is wider, so a row's second line is no longer cut
+
 ## 1.8.0
 
 - New: the settings can differ per character. "Settings for" at the top of the page picks all characters or one of them, and Defaults asks before it changes anything. Every setting has a tooltip that says what it does

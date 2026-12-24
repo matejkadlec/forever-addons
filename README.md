@@ -436,6 +436,11 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - Each row counts the materials it will have when its turn comes: what your bags hold, without what the rows above it use, plus what they make. Its tooltip lists each material with what there is and what all of the row's crafts need, and where it comes from: "8 in your bags + 2 from Cured Thick Hide (row 1)"
     - Red: materials are missing, and the row says for how many crafts they last
     - Orange: you can craft what is missing from your bags. The tooltip says with what ("2 more can be crafted: Thick Hide, Deeprock Salt in your bags"), and a click on the row queues it right above, after which the row lacks nothing. When a row above would take what you craft, the row stays red and the click offers what you can make. The queue knows the recipes of a profession once you have opened its window with this version
+  - **Crafting station:** a row whose materials are there names the station its recipe needs, one that players place (Sewing Machine, Iron Oven, Alchemy Laboratory, Arcane Forge, ...): "Leatherworking: requires Sewing Machine". Next to the station the row shows only its profession, as a recipe without one
+    - Yellow: you can place one, and it is in your bags
+    - Orange: you can place one, but have none in your bags
+    - Red: you cannot place one now, because your skill is too low or camp features are on cooldown (all of them share one)
+    - The tooltip always names the station, also while materials are missing: "near you", "in your bags", "none in your bags (1 in your bank)", "needs Leatherworking 300 to place (you have 285)" and "Camp features on cooldown: 34 min"
   - **Bag space:** a line under the list tells you when your bags lack room for what the queue makes. The queue is played through craft by craft, the slots that used up materials free included, so a queue that fits shows nothing
     - Orange: you can make the room yourself, and the line says how: "Not enough bag space: stack Wool Cloth to make room.", "Not enough bag space: move 2 stacks of Silk Cloth to the Reagent Bag.", or both. It names as few items as it takes; hover it for the whole list
     - Red: that is not enough, with the number of slots missing
@@ -460,7 +465,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fcq` shows or hides the queue panel
   - `/fcq on` and `/fcq off` enable/disable it without reloading the UI (the queue stays saved)
   - `/fcq clear` empties the queue (asks first while that option is on), `/fcq options` opens the settings
-  - `/fcq debug` prints the profession window's state, the free bag slots, the run, what the game allowed without a key press, the next step, the last call to the game, the last casts and the end of the run's trace (for testing)
+  - `/fcq debug` prints the profession window's state, each row with its crafting station, the free bag slots, the run, what the game allowed without a key press, the next step, the last call to the game, the last casts and the end of the run's trace (for testing)
     - `/fcq debug retry` forgets what the game allowed without a key press, so the next run tries again
     - `/fcq debug trace` saves the trace of the runs from then on, or stops it (off by default)
   - `/fcq help` shows help

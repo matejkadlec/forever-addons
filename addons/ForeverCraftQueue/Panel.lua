@@ -2,25 +2,32 @@ local _, ns = ...
 
 local L = ns.L
 
--- The queue panel: every queued row across your professions (icon, name, profession and what its materials allow, the
--- count box, up / down / remove), Process queue (Stop while a run goes, Continue while it waits for a key press) and
--- Clear queue with its confirmation, the status of the run or the next step, and above it a line when your bags lack
--- room for the queue's products (ns.Space, FRV-653). Docked to the right of the
--- profession window (past its side tabs) while that option is on and the window is open, else a free window you can
--- drag. Built on first use with Blizzard's scroll list (as ForeverMarket's sniper).
+-- The queue panel: every queued row across your professions (icon, name, profession with what its materials allow or the
+-- crafting station it needs, the count box, up / down / remove), Process queue (Stop while a run goes, Continue while
+-- it waits for a key press) and Clear queue with its confirmation, the status of the run or the next step, and above it
+-- a line when your bags lack room for the queue's products (ns.Space, FRV-653). Docked to the right of the profession
+-- window (past its side tabs) while that option is on and the window is open, else a free window you can drag. Built on
+-- first use with Blizzard's scroll list (as ForeverMarket's sniper).
 
 local ipairs = ipairs
 local type = type
 local tostring = tostring
 local tonumber = tonumber
+local pairs = pairs
 local math_ceil = math.ceil
+local math_max = math.max
 local string_format = string.format
 local table_concat = table.concat
 local CreateFrame = CreateFrame
 
 local FRAME_NAME = "ForeverCraftQueueFrame"
-local W, H = 340, 470
+-- The width is measured when the panel is built (PanelWidth): at least MIN_W, FALLBACK_W when the client cannot measure
+local MIN_W, FALLBACK_W = 340, 440
+local W, H = MIN_W, 470
 local ROW_H = 36
+-- What a row takes beside its second line: the icon (4 + 28 + 6) left of it; the gap, the count box, the arrows and the
+-- X (10 + 38 + 6 + 18 + 1 + 18 + 2 + 22 + 2) right of it
+local ROW_BESIDE = 38 + 117
 local LIST_LEFT, LIST_TOP = 10, -30
 local LIST_RIGHT, LIST_RIGHT_BAR = 10, 26
 local LIST_BOTTOM = 100
@@ -34,12 +41,16 @@ local DOCK_FALLBACK = 50
 -- Seconds within which a profession window that hid and shows again only switched professions (as the run's
 -- CLOSE_GRACE in ForeverCraftQueue.lua)
 local SWITCH_TIME = 3
+-- Seconds between two looks at the rows' stations while the panel shows
+local STATION_CHECK = 1
 
 local frame
 -- The rows the list was built for (recipe IDs in order); the same list only refills its rows
 local listSig
 -- What each row has when Process queue comes to it (ns.Materials), as of the last redraw
 local materials
+-- How each row stands with its crafting station (ns.Stations), as of the last redraw
+local stations
 -- GetTime() of the moment the profession window's hiding closed the docked panel, else nil
 local hiddenAt
 
@@ -48,6 +59,10 @@ local GREY = { 0.62, 0.62, 0.62 }
 local RED = { 1, 0.3, 0.3 }
 -- The bag space line when you can make the room yourself, and a row whose missing materials you can craft
 local ORANGE = { 1, 0.6, 0.1 }
+local YELLOW = { 1, 1, 0.2 }
+local GREEN = { 0.3, 1, 0.3 }
+-- A row's crafting station by its state (ns.StationState)
+local STATION_COLOR = { near = GREEN, skill = RED, cooldown = RED, none = ORANGE, bags = YELLOW }
 
 --------------------------------------------------------------------------------
 -- Rows
@@ -61,6 +76,14 @@ local function MaterialOf(row)
         material = materials.rows[row.recipeID]
     end
     return material
+end
+
+-- A row's crafting station as of the last redraw (ns.Stations), nil for a recipe that needs none
+local function StationOf(row)
+    if not (stations and stations.queued[row.recipeID]) then
+        stations = ns.Stations()
+    end
+    return stations.rows[row.recipeID]
 end
 
 local function ItemName(itemID, name)
@@ -111,6 +134,13 @@ local function ShowRowTooltip(rowFrame)
     if cooldown then
         GameTooltip:AddLine(string_format(L.ROW_TOOLTIP_COOLDOWN, ns.FormatDuration(cooldown)), RED[1], RED[2], RED[3],
             true)
+    end
+    local station = StationOf(row)
+    if station then
+        local color = STATION_COLOR[station.state]
+        for _, line in ipairs(ns.StationLines(station)) do
+            GameTooltip:AddLine(line, color[1], color[2], color[3], true)
+        end
     end
     local material = MaterialOf(row)
     local lines = material.lines
@@ -278,8 +308,12 @@ local function FillRow(rowFrame)
         rowFrame.sub:SetText(string_format(L.ROW_COOLDOWN, row.profession, ns.FormatDuration(cooldown)))
         rowFrame.sub:SetTextColor(RED[1], RED[2], RED[3])
     elseif craftable >= row.count then
-        rowFrame.sub:SetText(row.profession)
-        rowFrame.sub:SetTextColor(GREY[1], GREY[2], GREY[3])
+        -- the materials are there: the crafting station is what may be left to do
+        local station = StationOf(row)
+        local needed = station and station.state ~= "near"
+        local color = needed and STATION_COLOR[station.state] or GREY
+        rowFrame.sub:SetText(needed and string_format(L.ROW_STATION, row.profession, station.name) or row.profession)
+        rowFrame.sub:SetTextColor(color[1], color[2], color[3])
     elseif material.status == "craft" then
         rowFrame.sub:SetText(string_format(L.ROW_CRAFT_FIRST, row.profession))
         rowFrame.sub:SetTextColor(ORANGE[1], ORANGE[2], ORANGE[3])
@@ -429,6 +463,7 @@ function ns.UpdatePanel()
     end
     local queue = ns.Queue()
     materials = ns.Materials()
+    stations = ns.Stations()
     local ids = {}
     for index, row in ipairs(queue) do
         ids[index] = row.recipeID
@@ -506,6 +541,45 @@ local function CreateConfirm(f)
     f.confirm = confirm
 end
 
+-- The panel's width: every text of a row's second line fits, also next to the scroll bar (FRV-1061). text: a font string
+-- of that line's font
+local function PanelWidth(text)
+    local widest = 0
+    local function Measure(...)
+        text:SetText(string_format(...))
+        local width = text:GetStringWidth()
+        if type(width) == "number" and not ns.IsSecret(width) then
+            widest = math_max(widest, width)
+        end
+    end
+    for _, station in pairs(ns.STATIONS) do
+        Measure(L.ROW_STATION, station.profession, station.name)
+        Measure(L.ROW_NONE, station.profession)
+        Measure(L.ROW_CRAFT_FIRST, station.profession)
+        Measure(L.ROW_CAN_MAKE, station.profession, ns.MAX_COUNT, ns.MAX_COUNT)
+        Measure(L.ROW_COOLDOWN, station.profession, string_format(L.DURATION_HOURS, 23, 59))
+    end
+    text:SetText("")
+    if widest <= 0 then
+        return FALLBACK_W
+    end
+    -- and a little room, the client cuts a text that is a fraction too wide
+    return math_max(MIN_W, math_ceil(widest) + 4 + ROW_BESIDE + LIST_LEFT + LIST_RIGHT_BAR)
+end
+
+-- About once a second while the panel shows, never in a fight: a station that stands near you now or no more, and the
+-- end of the camp features' cooldown, come without an event
+local function CheckStations(self, elapsed)
+    self.sinceCheck = (self.sinceCheck or 0) + elapsed
+    if self.sinceCheck < STATION_CHECK then
+        return
+    end
+    self.sinceCheck = 0
+    if not InCombatLockdown() and stations and ns.Stations().key ~= stations.key then
+        ns.UpdatePanel()
+    end
+end
+
 -- Build the panel (on first use)
 local function CreatePanel()
     local ok, f = pcall(CreateFrame, "Frame", FRAME_NAME, UIParent, "BasicFrameTemplateWithInset")
@@ -518,6 +592,9 @@ local function CreatePanel()
         close:SetPoint("TOPRIGHT", 2, 2)
     end
     frame = f
+    local measure = f:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    measure:Hide()
+    W = PanelWidth(measure)
     f:SetSize(W, H)
     f:SetToplevel(true)
     f:SetClampedToScreen(true)
@@ -539,6 +616,7 @@ local function CreatePanel()
         end
     end)
     f:SetScript("OnShow", ns.UpdatePanel)
+    f:SetScript("OnUpdate", CheckStations)
     f:SetScript("OnHide", function(self)
         self.confirm:Hide()
         -- the settings page had it above the Options window
