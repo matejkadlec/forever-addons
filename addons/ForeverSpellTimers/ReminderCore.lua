@@ -110,6 +110,7 @@ end
 --   learned   [entry] = a spell the character knows of those it needs, true when it needs none, nil: it does not count
 --             (ns.REMINDERS, spells and needs)
 --   knows     [spell ID] = whether the character knows it, for every spell of the entries
+--   lastKnows the same, but a spell the client denies now counts as known until a second look has confirmed the loss
 --   groups    [entry] = how its buffs stand, for every entry whose buffs the engine follows itself: status ("present",
 --             "absent" or "unknown"), spellID (the last one that was up), expires (nil: never), source ("read", "bar", "cast",
 --             "death", "end", "hits") and at, when that was, isOwn (the player's own, nil: not known); duration: the
@@ -123,19 +124,23 @@ end
 --   byID      spell ID -> a list of { group, spell }
 --   heldKind, heldSince   [entry] = the kind of line its state asks for and since when
 function ns.NewReminderState()
-    return { entries = {}, learned = {}, knows = {}, groups = {}, byID = {}, heldKind = {}, heldSince = {} }
+    return { entries = {}, learned = {}, knows = {}, lastKnows = {}, groups = {}, byID = {}, heldKind = {}, heldSince = {} }
 end
 
--- Find out which reminders count for the character; IsKnown(spellID): the client's answer. Returns whether a spell that was
--- known is not any more: what a line says can go by each of them
-function ns.ReadLearned(state, IsKnown)
-    local wasLearned, didKnow, isLess = state.learned, state.knows, false
-    local learned, knows = {}, {}
+-- Find out which reminders count for the character; IsKnown(spellID): the client's answer; isSecondLook: true when it was
+-- asked again after a loss, which confirms every loss seen before this look. Returns whether a spell that was known is not
+-- any more: what a line says can go by each of them
+function ns.ReadLearned(state, IsKnown, isSecondLook)
+    local wasLearned, didKnow, didLastKnow, isLess = state.learned, state.knows, state.lastKnows, false
+    local learned, knows, lastKnows = {}, {}, {}
     local function FindKnown(ids, found)
         for _, spellID in ipairs(ids) do
             if knows[spellID] == nil then
                 knows[spellID] = IsKnown(spellID)
                 isLess = isLess or didKnow[spellID] == true and not knows[spellID]
+                -- one lost only in this look has had no second look yet
+                lastKnows[spellID] = knows[spellID]
+                    or didLastKnow[spellID] == true and (not isSecondLook or didKnow[spellID] == true)
             end
             found = found or knows[spellID] and spellID or nil
         end
@@ -159,7 +164,7 @@ function ns.ReadLearned(state, IsKnown)
         learned[entry] = found
         isLess = isLess or wasLearned[entry] ~= nil and found == nil
     end
-    state.learned, state.knows = learned, knows
+    state.learned, state.knows, state.lastKnows = learned, knows, lastKnows
     return isLess
 end
 
