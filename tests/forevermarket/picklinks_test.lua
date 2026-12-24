@@ -1052,6 +1052,230 @@ H.test("links: a raised amount leaves a frozen pick the listings of what its cra
     H.eq(own.invest, 2 * (5 * own.made - 5) * PRICE[MAT], "its Invest: the listings after the hides' 20")
 end)
 
+H.test("links: the plan's own picks buy from the listings a frozen pick has no price for (FRV-1030)", function()
+    -- two frozen picks still buy 10 units each at up to 10s, 12 are listed at that: they get 12 and leave the 10 at 15s
+    local w = FiveEach(0, { { HIDE, 2 }, { SALT, 2 } }, { HIDE, SALT })
+    local FM, env = w.FM, w.env
+    H.same({ (FM.FreezePick(HIDE)), (FM.FreezePick(SALT)) }, { true, true }, "both frozen")
+    w.rows.crafts[3] = Craft(LEGS, { { MAT, 5 } })
+    local Get = w.view.Get
+    w.view.Get = function(key)
+        local v = Get(key)
+        if key == MAT then v.ladder = { { PRICE[MAT], 12 }, { 1.5 * PRICE[MAT], 10 }, { 2 * PRICE[MAT], 100000 } } end
+        return v
+    end
+    env.clock = env.clock + 600
+    w.Plan()
+    local function Invest(what)
+        local own = w.Pick(LEGS)
+        H.same({ w.Left(HIDE, MAT), w.Left(SALT, MAT) }, { 10, 10 }, what .. ": the frozen ones still buy theirs")
+        H.eq(own.made >= 3, true, what .. ": more than the listings at 15s hold")
+        H.eq(own.invest, (10 * 1.5 + 2 * (5 * own.made - 10)) * PRICE[MAT], what .. ": the 10 at 15s, the rest at 20s")
+        return own.amount
+    end
+    local n = Invest("a new plan")
+    for _, more in ipairs({ 1, -1 }) do
+        H.eq((FM.SetPickAmount(LEGS, n + more)), true, "its amount " .. n + more)
+        env.FlushTimers()
+        Invest(more .. " more")
+    end
+    H.eq(FM.trade.pickFrozenNeed, 20 * PRICE[MAT], "the gold the frozen ones keep")
+end)
+
+H.test("links: a lowered amount uses none of the units a frozen pick after it needs, and buys from the listings after its (FRV-1028)", function()
+    -- (known: whether all you hold is read, FM.StockKnown)
+    for _, e in ipairs({ { 100000, true }, { 25, true }, { 25, false } }) do
+        local cheap, known = e[1], e[2]
+        local w = FiveEach(0, { { HIDE, 6 }, { SALT, 4 } }, { HIDE, SALT })
+        local FM, env = w.FM, w.env
+        H.eq((FM.FreezePick(SALT)), true, "the second one frozen")
+        w.Cheap(cheap)
+        env.clock = env.clock + 60
+        w.Buy(MAT, 15)
+        env.clock = env.clock + 600
+        w.Plan()
+        H.same({ w.Pick(HIDE).rank, w.Pick(SALT).rank, w.Left(SALT, MAT) }, { 1, 2, 5 }, "the frozen one is after the plan's own, 5 to buy")
+        FM.StockKnown = function() return known end
+        -- 5 of the cheap listings are the frozen pick's
+        local function Cost(n) return (math.min(5 * n, cheap - 5) + 2 * math.max(0, 5 * n - cheap + 5)) * PRICE[MAT] end
+        for _, n in ipairs({ 6, 3, 14, 5 }) do
+            if n ~= 6 then H.eq((FM.SetPickAmount(HIDE, n)), true, "its amount " .. n) end
+            env.FlushTimers()
+            local p = w.Pick(HIDE)
+            H.same({ p.made, w.OwnTake(n .. " of it"), w.Left(SALT, MAT) }, { n, 0, 5 }, n .. " of it: none of the 15")
+            H.eq(p.invest, Cost(n), n .. " of it: its Invest")
+        end
+    end
+end)
+
+-- A plan with units of yours (bags), then what happens since it (Since), then one more of the plan's own pick key: it was
+-- planned with `own` units of yours, gets `more` of those that are free now and buys the rest; nobody else buys more for it
+local function OneMore(what, w, key, own, more, Since)
+    local FM, env = w.FM, w.env
+    H.eq(w.Pick(key).took.stock[MAT] or 0, own, what .. ": the units it was planned with")
+    env.clock = env.clock + 60
+    if Since then Since() end
+    env.FlushTimers()
+    env.clock = env.clock + 60
+    local left, amount, lost = {}, w.Pick(key).amount, FM.LostUnits(w.Pick(key), MAT)
+    for _, p in ipairs(FM.trade.picks) do if p.key ~= key then left[p.key] = w.Left(p.key, MAT) end end
+    H.eq((FM.SetPickAmount(key, amount + 1)), true, what .. ": one more")
+    env.FlushTimers()
+    local p = w.Pick(key)
+    H.eq(p.amount, amount + 1, what .. ": one more of it")
+    H.eq(p.took.stock[MAT] or 0, own + more, what .. ": its units of yours")
+    H.eq(p.invest, (5 * p.made - own - more) * PRICE[MAT], what .. ": its Invest")
+    for _, q in ipairs(FM.trade.picks) do
+        if q.key ~= key then H.eq(w.Left(q.key, MAT), left[q.key], what .. ": what " .. q.key .. " buys") end
+    end
+    H.eq(FM.LostUnits(p, MAT), lost, what .. ": no more of its units missing than before")
+end
+
+H.test("links: a raised amount uses none of the units a completed pick used since the plan (FRV-1033)", function()
+    -- a frozen pick of 2 crafts has its 10 units, the plan's own pick buys all of its own; also while not all you hold is read
+    local w
+    for _, known in ipairs({ true, false }) do
+        w = FiveEach(0, { { HIDE, 2 }, { LEGS, 11 } }, { HIDE, LEGS })
+        H.eq((w.FM.FreezePick(HIDE)), true, "frozen")
+        w.Buy(MAT, 10)
+        w.env.clock = w.env.clock + 600
+        w.Plan()
+        H.eq(w.Pick(LEGS).invest, 55 * PRICE[MAT], "the plan: 55 to buy")
+        OneMore("both crafted", w, LEGS, 0, 0, function()
+            w.Craft(HIDE, 2)
+            H.same({ w.bags[MAT], w.FM.PickDone(w.Pick(HIDE)) }, { 0, true }, "completed, the bags are empty")
+            w.FM.StockKnown = function() return known end
+        end)
+        H.eq(w.Pick(LEGS).invest, 60 * PRICE[MAT], "12 of it: 60 to buy")
+    end
+    -- one of the plan's own that you craft is accepted and completed: its units and its listings, the cheap ones, stay its own
+    w = FiveEach(5, { { LEGS, 2 }, { HIDE, 3 } }, { LEGS, HIDE })
+    w.Cheap(5)
+    w.env.clock = w.env.clock + 600
+    w.Plan()
+    H.same({ w.Pick(LEGS).invest, w.Pick(HIDE).invest }, { 5 * PRICE[MAT], 30 * PRICE[MAT] }, "the first has the 5 units and the 5 cheap ones")
+    w.env.clock = w.env.clock + 60
+    w.Buy(MAT, 5)
+    w.Craft(LEGS, 2)
+    H.eq(w.FM.PickDone(w.Pick(LEGS)), true, "completed")
+    H.eq((w.FM.SetPickAmount(HIDE, 4)), true, "one more of the other")
+    w.env.FlushTimers()
+    H.same({ w.OwnTake("one more"), w.Pick(HIDE).invest }, { 0, 40 * PRICE[MAT] }, "20 to buy at 20s")
+    -- one completed before the plan, still shown, has none of its units
+    w = FiveEach(10, { { LEGS, 2 }, { HIDE, 3 } }, { LEGS, HIDE })
+    w.FM.GetSettings().tablePicksHideDone = false
+    H.eq((w.FM.FreezePick(LEGS)), true, "frozen")
+    w.Craft(LEGS, 2)
+    w.bags[MAT] = 5
+    w.env.clock = w.env.clock + 600
+    w.Plan()
+    H.eq(w.FM.PickDone(w.Pick(LEGS)), true, "still shown")
+    OneMore("completed before the plan", w, HIDE, 5, 0)
+end)
+
+H.test("links: a raised amount uses none of the units its plan held for a frozen pick, whatever happened since (FRV-1033)", function()
+    -- as in the test of what was bought beyond a pick's need: 5 of the 10 bought are the hides', 5 the salt's; what is in the
+    -- bags beside them (free) is the plan's own
+    local function Case(free, what, salts, Since, released)
+        what = what .. ", " .. free .. " more"
+        local w = FiveEach(0, { { HIDE, 2 }, { SALT, salts } }, { HIDE, SALT })
+        local FM, env = w.FM, w.env
+        H.same({ (FM.FreezePick(HIDE)), (FM.FreezePick(SALT)) }, { true, true }, what .. ": both frozen")
+        w.bags[MAT] = 5
+        w.Craft(HIDE, 1)
+        env.clock = env.clock + 60
+        w.Buy(MAT, 10)
+        w.bags[MAT] = 10 + free
+        w.rows.crafts[3] = Craft(LEGS, { { MAT, 5 } })
+        env.clock = env.clock + 600
+        w.Plan()
+        OneMore(what, w, LEGS, free, released or 0, function() Since(w) end)
+    end
+    for _, free in ipairs({ 0, 5 }) do
+        local function To(w, key, n) H.eq((w.FM.SetFrozenAmount(key, n)), true, key .. " set to " .. n) end
+        Case(free, "nothing", 2, function() end)
+        Case(free, "the salt's craft used them", 2, function(w) w.Craft(SALT, 1) end)
+        Case(free, "its craft completed it", 1, function(w) w.Craft(SALT, 1) end)
+        Case(free, "5 were sold", 2, function(w) w.bags[MAT] = 5 + free end)
+        -- a new target: one more of the hides needs the 5 itself, one less needs 5 fewer: these are free
+        Case(free, "one more of the hides", 2, function(w) To(w, HIDE, 3) end)
+        Case(free, "the salt's craft, then one more of the hides", 2, function(w) w.Craft(SALT, 1) To(w, HIDE, 3) end)
+        Case(free, "one less of the hides", 2, function(w) To(w, HIDE, 1) end, 5)
+        Case(free, "one more of the salt", 2, function(w) To(w, SALT, 3) end)
+        Case(free, "the salt's craft, then one more of it", 2, function(w) w.Craft(SALT, 1) To(w, SALT, 3) end)
+        Case(free, "the salt's craft, then one less of it", 2, function(w) w.Craft(SALT, 1) To(w, SALT, 1) end)
+    end
+end)
+
+H.test("links: a raised amount uses none of the units a frozen pick used before its new target (FRV-1033)", function()
+    -- 15 units: 10 the frozen hides', 5 the salt's. A target of 4, one crafted, a target of 5: the hides used 5 of theirs
+    local w = FiveEach(15, { { HIDE, 2 }, { SALT, 4 } }, { HIDE, SALT })
+    H.eq((w.FM.FreezePick(HIDE)), true, "frozen")
+    w.env.clock = w.env.clock + 600
+    w.Plan()
+    OneMore("crafted between two new targets", w, SALT, 5, 0, function()
+        H.eq((w.FM.SetFrozenAmount(HIDE, 4)), true, "4 of them")
+        w.env.clock = w.env.clock + 60
+        w.Craft(HIDE, 1)
+        w.env.clock = w.env.clock + 60
+        H.eq((w.FM.SetFrozenAmount(HIDE, 5)), true, "5 of them")
+    end)
+end)
+
+H.test("links: a raised amount keeps its units when a frozen pick's new target took what was bought since (FRV-1033)", function()
+    -- 5 units are the salt's. 15 are bought, then the hides' new target takes these as its stock: the salt's 5 stay its own
+    local w = FiveEach(0, { { HIDE, 2 }, { SALT, 4 } }, { HIDE, SALT })
+    H.eq((w.FM.FreezePick(HIDE)), true, "frozen")
+    w.bags[MAT] = 5
+    w.env.clock = w.env.clock + 600
+    w.Plan()
+    OneMore("15 bought, then a new target", w, SALT, 5, 0, function()
+        w.Buy(MAT, 15)
+        w.env.clock = w.env.clock + 60
+        H.eq((w.FM.SetFrozenAmount(HIDE, 3)), true, "3 of them")
+    end)
+end)
+
+H.test("links: a raised amount of a pick you unfroze takes none of the units its plan held for a frozen pick (FRV-1033)", function()
+    -- the leggings have 10 units and use 5 of them before the plan; the hides use 5 loose ones, so 5 of the 10 bought for them
+    -- are the salt's
+    local w = FiveEach(10, { { LEGS, 2 }, { HIDE, 2 }, { SALT, 2 } }, { LEGS, HIDE, SALT })
+    local FM, env = w.FM, w.env
+    for _, key in ipairs({ LEGS, HIDE, SALT }) do H.eq((FM.FreezePick(key)), true, key .. " frozen") end
+    H.eq(w.Pick(LEGS).took.stock[MAT], 10, "the 10 are the leggings'")
+    w.Craft(LEGS, 1)
+    w.bags[MAT] = w.bags[MAT] + 5
+    w.Craft(HIDE, 1)
+    env.clock = env.clock + 60
+    w.Buy(MAT, 10)
+    env.clock = env.clock + 600
+    w.Plan()
+    H.same({ w.bags[MAT], w.Left(LEGS, MAT), w.Left(HIDE, MAT), w.Left(SALT, MAT) }, { 15, nil, 0, 5 }, "15 there, 5 for each")
+    env.clock = env.clock + 60
+    H.eq((FM.UnfreezePick(LEGS)), true, "unfrozen")
+    H.eq((FM.SetPickAmount(LEGS, 3)), true, "one more")
+    env.FlushTimers()
+    local p = w.Pick(LEGS)
+    H.same({ p.took.stock[MAT], w.Left(LEGS, MAT), w.Left(HIDE, MAT), w.Left(SALT, MAT) }, { 5, 5, 0, 5 }, "its 5 left, 5 to buy, the others as before")
+    H.same({ p.invest, FM.LostUnits(p, MAT) }, { 5 * PRICE[MAT], 0 }, "its Invest")
+end)
+
+H.test("links: a raised amount gets the units its plan held for a frozen pick that needs fewer since (FRV-1033)", function()
+    -- the hides use 10 loose units, so 10 of the 15 bought for them are the salt's, which needs 5 with its new target
+    local w = FiveEach(0, { { HIDE, 3 }, { SALT, 2 } }, { HIDE, SALT })
+    local FM, env = w.FM, w.env
+    H.same({ (FM.FreezePick(HIDE)), (FM.FreezePick(SALT)) }, { true, true }, "both frozen")
+    w.bags[MAT] = 10
+    w.Craft(HIDE, 2)
+    env.clock = env.clock + 60
+    w.Buy(MAT, 15)
+    w.rows.crafts[3] = Craft(LEGS, { { MAT, 5 } })
+    env.clock = env.clock + 600
+    w.Plan()
+    H.same({ w.bags[MAT], w.Left(HIDE, MAT), w.Left(SALT, MAT) }, { 15, 0, 0 }, "15 there, 5 for the hides, 10 for the salt")
+    OneMore("one less of the salt", w, LEGS, 0, 5, function() H.eq((FM.SetFrozenAmount(SALT, 1)), true, "1 of it") end)
+end)
+
 H.test("links: a recipe to learn that waits and gives its units away still pays for the recipe (FRV-748)", function()
     local w = World()
     local FM, now = w.FM, w.env.clock

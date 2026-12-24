@@ -2867,14 +2867,18 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         item's own pick when that one is out of scope, or when it is frozen or accepted and the item's own is not; else the
         item's own pick comes first, up to its target. Decided when the batch is logged (`craftsFor` in Data format);
         batches of before 1.188 count as they did.
-      * **A new plan** and a raised amount leave the units a frozen pick set aside, bought or crafted for itself and
-        still needs out of what the other picks use or list. Until 1.226.6 too few of them once its crafts had used units
-        that were not its own: another pick used those and bought them again (FRV-1017). It keeps the units bought for
-        another frozen pick beyond that one's need, too, and the listings of the units it buys no more are the other
-        picks'; an amount you change later finds no more of both than the plan did, whatever you bought since. Open: a pick
-        whose amount you lower still takes the units of a frozen pick further down the plan (FRV-1028), and an amount you
-        change after a frozen pick's crafts used materials since the plan can still count these as yours until the next
-        plan (FRV-1033).
+      * **A new plan** leaves the units a frozen pick set aside, bought or crafted for itself and still needs out of what
+        the other picks use or list. Until 1.226.6 too few of them once its crafts had used units that were not its own:
+        another pick used those and bought them again (FRV-1017). It keeps the units bought for another frozen pick beyond
+        that one's need, too. The other picks buy after its listings, but only those it buys: the listings of the units it
+        buys no more and the ones dearer than its "up to" price are theirs (FRV-1030, until 1.226.21 they were priced past
+        the dearer ones).
+      * **An amount you change later**, up or down, is made as of the plan, whatever you bought, crafted or sold since
+        (FRV-1028, FRV-1033): every frozen pick, wherever it stands and also once it is completed or unfrozen, has the units
+        and the listings the plan gave it, and the pick you change keeps the units of yours it was planned with. Of those
+        the plan left over it gets no more than are there now for no pick: what a craft or a frozen pick's new target used,
+        or what you sold, it buys. Until 1.226.21 a lowered amount used the units of a frozen pick further down the plan,
+        and materials used since the plan could count as yours until the next one. Not yet verified in game
       * **A purchase two picks share** (FRV-736) goes to what each still has to buy after the units it takes from other
         picks. What was bought for a pick beyond what its crafts still need (they took a unit that was another's) is there
         for the next pick that buys the item. Not yet verified in game

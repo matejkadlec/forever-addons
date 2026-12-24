@@ -247,6 +247,8 @@ function FM.PickLinks(picks, noStock, allStock)
             end
         end
     end
+    -- The units of an item in your bags, bank and mail that no pick has a claim on and no link gives away (nil: not known now)
+    function links.Free(key) return HoldsForSure(key, me, allStock) end
     if not first then return links end
     local crafted = CraftedItems(first, me)
     -- the items some pick of yours set aside on your other characters: their units count there too
@@ -879,6 +881,12 @@ function FM.PickLinks(picks, noStock, allStock)
                 want.own.n, want.own.here, want.own.free = want.own.n + n, want.own.here + n, want.own.free + n
             end
         end
+    end
+    function links.Free(key)
+        if not HoldsForSure(key, me) then return nil end
+        local giver = givers[key]
+        if giver and (giver.char or me) ~= me then giver = nil end
+        return There(Pool(key, giver, me), key, giver, me).room
     end
     -- a giver's units that are not free any more: a pick's plan counts them as your stock (one that buys nothing too), or a
     -- completed pick's crafts took them in place of those it was to craft itself or buy from a vendor. They are not listed

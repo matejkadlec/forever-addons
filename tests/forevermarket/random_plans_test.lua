@@ -19,9 +19,10 @@ local STEPS = 14 -- of one session
 -- Sessions beyond the first ones that found something: the ticket of an open bug leaves its session out. Its fix sets true
 -- here: from then on the session runs with the others (FRV-888 gave units that a pick frozen out of scope uses to another
 -- pick, FRV-889 valued a set pick on its own, FRV-958 left out what a frozen pick buys again, FRV-1017 gave units a frozen
--- pick's crafts need to another pick, FRV-1018 left an unfrozen completed pick out of the plan's count)
+-- pick's crafts need to another pick, FRV-1018 left an unfrozen completed pick out of the plan's count, FRV-1030 kept
+-- listings from the plan's picks that a frozen one has no price for)
 local FOUND = { [144] = true, [499] = true, [573] = true, [598] = true, [670] = true, [756] = true, [1029] = true, [1192] = true, [1714] = true,
-    [1908] = true }
+    [1908] = true, [2229] = true }
 
 -- A generator of its own: math.random differs between machines
 local state = 1
