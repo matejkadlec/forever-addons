@@ -730,6 +730,9 @@ local function Finish(reason)
     local listed = open and ns.ReadInbox(true) or snapshot
     local transit = ns.InTransit(listed)
     listed = transit and current.list or listed
+    -- (one of an earlier run may have shown during this one)
+    ns.WatchOpenTakes(openTakes, current.mode ~= "selected" and ns.GetSelection and ns.GetSelection() or nil, listed.mails,
+        GetTime(), current.took)
     ns.KeepOpenTakes(openTakes, { current.owned, current.open, counted }, listed.mails)
     if current.mode == "selected" and ns.GetSelection then
         -- (the selection did not follow a take after which no mail is shown until the next list, FRV-1048)

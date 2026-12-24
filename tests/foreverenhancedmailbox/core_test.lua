@@ -1533,6 +1533,14 @@ H.test("takes left open by a run: a mail like theirs that leaves costs the ticks
     ns.KeepOpenTakes(open, { { take } }, mails)
     ns.WatchOpenTakes(open, selection, mails, 160)
     H.eq(next(open), nil, "over")
+    -- the end of a run: what it took itself answers no earlier take, each target counts once, never more than are listed
+    local function Take(place) return { sender = "Auction House", subject = "Hat", key = "hat", place = place, at = 200 } end
+    ns.KeepOpenTakes(open, { { Take(1) }, { Take(1), Take(2) } }, Look(Hat(1, 20), Hat(2, 20), Hat(3, 20), Hat(4, 20)))
+    H.eq(open["Auction House\001Hat"].takes, 2, "another try of the first counts once")
+    ns.WatchOpenTakes(open, nil, Look(Hat(1, 20), Hat(2, 20)), 201, { ["Auction House\001Hat"] = 1 })
+    H.eq(open["Auction House\001Hat"].takes, 1, "two left, one of them by the run")
+    ns.KeepOpenTakes(open, { { Take(1), Take(2) } }, Look(Hat(1, 20), Hat(2, 20)))
+    H.eq(open["Auction House\001Hat"].takes, 2, "two listed, so no third is open")
 end)
 
 H.test("Collect selected: an item named only after its take is still in the mail, given up or not, until it leaves (FRV-1027)", function()
