@@ -5,9 +5,10 @@ local COLOR = ns.COLOR
 
 -- The binding table: a normal movable window (not the Settings panel, which takes the game's input), so the game
 -- stays playable while it is open. One row per keyboard key of the table: the key, the action it runs now (icon and
--- name), the gamepad button or chord (click it and press the pad, or right-click it for a list; the X clears it) and
--- the status. The window edits a copy of the saved rows: Save writes it (ForeverGamepadRebind.lua: ns.Save), Revert
--- drops the edits, Reset to default layout puts back the table of FRV-227.
+-- name), the gamepad button or chord (click it and press the pad, or right-click it for a list; the X clears it), the
+-- status and a minus that removes the row. Add a row takes the next key pressed (FRV-594). The window edits a copy of the
+-- saved rows: Save writes it (ForeverGamepadRebind.lua: ns.Save), Revert drops the edits, Reset to default layout puts
+-- back the table of FRV-227.
 
 local CreateFrame = CreateFrame
 local ipairs = ipairs
@@ -15,7 +16,7 @@ local type = type
 local string_format = string.format
 
 local FRAME_NAME = "ForeverGamepadRebindFrame"
-local W, H = 720, 540
+local W, H = 746, 540
 local ROW_H = 22
 local LIST_TOP = -62
 local LIST_BOTTOM = 96
@@ -24,8 +25,9 @@ local KEY_X, KEY_W = 6, 112
 local ACTION_X, ACTION_W = 122, 240
 local CHORD_X, CHORD_W = 368, 132
 local CLEAR_X = 502
-local STATUS_X, STATUS_W = 528, 150
--- Seconds a press is waited for after a click on a gamepad cell
+local STATUS_X, STATUS_W = 528, 144
+local REMOVE_X = 676
+-- Seconds a press is waited for after a click on a gamepad cell or on Add a row
 local CAPTURE_TIMEOUT = 10
 
 local frame
@@ -33,10 +35,14 @@ local rowFrames = {}
 -- The rows being edited ({ [key] = chord or "" }) and the saved ones they started from
 local edit
 local editBase
--- The row waiting for a press on the pad, the triggers held during it, and the capture's number (for its timeout)
-local captureIndex
+-- The keyboard key whose row waits for a press on the pad, or whether Add a row waits for a key; the triggers held during
+-- it, and the capture's number (for its timeout)
+local captureKey
+local isAdding = false
 local heldTriggers = {}
 local captureToken = 0
+-- The keyboard key of the marked row: the one added last, or found when its key was pressed again
+local selectedKey
 
 local Refresh
 
@@ -56,23 +62,49 @@ local function IsDirty()
 end
 
 --------------------------------------------------------------------------------
--- Pressing a chord on the pad
+-- Pressing a chord on the pad, or the key of a new row
 --------------------------------------------------------------------------------
 
-local function StopCapture()
-    if not captureIndex then
+-- keepsKeyboard: a key went down just now; the window keeps the keyboard until it is up again (OnKeyRelease), so the
+-- game sees no half of that press (CustomBindingButtonMixin does the same)
+local function StopCapture(keepsKeyboard)
+    if not (captureKey or isAdding) then
         return
     end
-    captureIndex = nil
+    captureKey = nil
+    isAdding = false
     heldTriggers = {}
-    if frame then
-        frame:EnableGamePadButton(false)
+    frame:EnableGamePadButton(false)
+    if not keepsKeyboard then
+        frame:EnableKeyboard(false)
     end
+end
+
+-- Stop waiting when nothing was pressed in time
+local function StartTimeout()
+    captureToken = captureToken + 1
+    local token = captureToken
+    C_Timer.After(CAPTURE_TIMEOUT, function()
+        if (captureKey or isAdding) and captureToken == token then
+            StopCapture()
+            Refresh()
+        end
+    end)
+end
+
+-- Give a key's row a chord ("" clears it); the row may be gone since the click (a pick list still open)
+local function SetChord(key, chord)
+    StopCapture()
+    local rows = EditRows()
+    if rows[key] then
+        rows[key] = chord
+    end
+    Refresh()
 end
 
 -- A pad button went down while a cell waits: a trigger is held for the chord, any other button makes it
 local function OnCapturePress(_, button)
-    if not captureIndex or type(button) ~= "string" then
+    if not captureKey or type(button) ~= "string" then
         return
     end
     if ns.TRIGGERS[button] then
@@ -90,10 +122,7 @@ local function OnCapturePress(_, button)
         -- not a pad button (a key or the mouse): keep waiting
         return
     end
-    local row = ns.DEFAULT_ROWS[captureIndex]
-    StopCapture()
-    EditRows()[row.key] = chord
-    Refresh()
+    SetChord(captureKey, chord)
 end
 
 local function OnCaptureRelease(_, button)
@@ -102,20 +131,109 @@ local function OnCaptureRelease(_, button)
     end
 end
 
--- Wait for a press on the pad for row index (the window takes the pad's buttons until then)
-local function StartCapture(index)
+-- Wait for a press on the pad for a key's row (the window takes the pad's buttons until then)
+local function StartCapture(key)
     StopCapture()
-    captureIndex = index
-    heldTriggers = {}
-    captureToken = captureToken + 1
-    local token = captureToken
+    captureKey = key
     frame:EnableGamePadButton(true)
-    C_Timer.After(CAPTURE_TIMEOUT, function()
-        if captureIndex and captureToken == token then
+    StartTimeout()
+    Refresh()
+end
+
+-- Wait for the key of a new row (the window takes the keyboard until then)
+local function StartAdding()
+    StopCapture()
+    isAdding = true
+    frame:EnableKeyboard(true)
+    StartTimeout()
+    Refresh()
+end
+
+-- Bring a key's row into view
+local function ScrollToRow(key)
+    local scroll = frame.scroll
+    if scroll.UpdateScrollChildRect then
+        scroll:UpdateScrollChildRect() -- a row was added: the list is longer
+    end
+    local offset, height = scroll:GetVerticalScroll(), scroll:GetHeight()
+    if type(offset) ~= "number" or type(height) ~= "number" then
+        return
+    end
+    for index, row in ipairs(ns.RowList(EditRows())) do
+        if row.key == key then
+            local top = (index - 1) * ROW_H
+            if top < offset then
+                scroll:SetVerticalScroll(top)
+            elseif top + ROW_H > offset + height then
+                scroll:SetVerticalScroll(top + ROW_H - height)
+            end
+        end
+    end
+end
+
+-- Add a row without a gamepad button for a pressed key, or mark the row the key has already
+local function AddRow(key)
+    local rows = EditRows()
+    if rows[key] == nil and not ns.IsDefaultKey(key) and #ns.AddedKeys(rows) >= ns.MAX_ADDED then
+        ns.PrintError(string_format(L.ERROR_ROWS_FULL, ns.KeyLabel(key), ns.MAX_ADDED))
+        Refresh()
+        return
+    end
+    rows[key] = rows[key] or ""
+    selectedKey = key
+    Refresh()
+    ScrollToRow(key)
+end
+
+-- A key went down while Add a row waits: a modifier alone is held for the key, Escape cancels
+local function OnKeyPress(_, key)
+    if not isAdding or ns.IsSecret(key) then
+        return
+    end
+    if key == "ESCAPE" then
+        StopCapture(true)
+        Refresh()
+        return
+    end
+    local pressed = ns.PressedKey(key, ns.HeldModifiers())
+    if pressed then
+        StopCapture(true)
+        AddRow(pressed)
+    end
+end
+
+local function OnKeyRelease()
+    if not isAdding then
+        frame:EnableKeyboard(false)
+    end
+end
+
+-- The Add a row button: the left button starts and stops the waiting, another one is the pressed key while it waits
+local function OnAddClick(_, mouseButton)
+    local isWaiting = isAdding
+    if mouseButton == "LeftButton" then
+        if isWaiting then
             StopCapture()
             Refresh()
+        else
+            StartAdding()
         end
-    end)
+        return
+    end
+    local pressed = isWaiting and ns.PressedKey(mouseButton, ns.HeldModifiers())
+    if pressed then
+        StopCapture()
+        AddRow(pressed)
+    end
+end
+
+-- Take a row out of the table; Save removes the keybinding this AddOn wrote for it
+local function RemoveRow(key)
+    StopCapture()
+    EditRows()[key] = nil
+    if selectedKey == key then
+        selectedKey = nil
+    end
     Refresh()
 end
 
@@ -123,18 +241,11 @@ end
 -- The pick list
 --------------------------------------------------------------------------------
 
-local function SetChord(index, chord)
-    StopCapture()
-    EditRows()[ns.DEFAULT_ROWS[index].key] = chord
-    Refresh()
-end
-
--- The list of pad buttons, alone and with LT, RT or both, for row index
-local function OpenPickList(owner, index)
+-- The list of pad buttons, alone and with the left trigger, the right one or both, for a key's row
+local function OpenPickList(owner, key)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then
         return
     end
-    local key = ns.DEFAULT_ROWS[index].key
     MenuUtil.CreateContextMenu(owner, function(_, rootDescription)
         rootDescription:CreateTitle(string_format(L.PICK_TITLE, ns.KeyLabel(key)))
         for _, mods in ipairs(ns.PICK_MODIFIERS) do
@@ -142,13 +253,13 @@ local function OpenPickList(owner, index)
             for _, button in ipairs(ns.BUTTONS) do
                 local chord = ns.BuildChord(button, mods)
                 group:CreateButton(ns.ChordLabel(chord), function()
-                    SetChord(index, chord)
+                    SetChord(key, chord)
                 end)
             end
         end
         rootDescription:CreateDivider()
         rootDescription:CreateButton(L.PICK_CLEAR, function()
-            SetChord(index, "")
+            SetChord(key, "")
         end)
     end)
 end
@@ -178,7 +289,14 @@ local function CreateRow(parent, index)
     local row = CreateFrame("Frame", nil, parent)
     row:SetSize(W - 50, ROW_H)
     row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(index - 1) * ROW_H)
-    row.index = index
+    -- row.rowKey: the keyboard key it shows now (UpdateRow)
+
+    -- the marked row: just added, or found when its key was pressed again
+    local mark = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+    mark:SetAllPoints()
+    mark:SetColorTexture(1, 0.5, 0, 0.25)
+    mark:Hide()
+    row.mark = mark
 
     -- every other row a little lighter, so the eye keeps its line
     if index % 2 == 0 then
@@ -223,16 +341,17 @@ local function CreateRow(parent, index)
     chord:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     chord:SetScript("OnClick", function(self, mouseButton)
         if mouseButton == "RightButton" then
-            OpenPickList(self, index)
-        elseif captureIndex == index then
+            OpenPickList(self, row.rowKey)
+        elseif captureKey == row.rowKey then
             StopCapture()
             Refresh()
         else
-            StartCapture(index)
+            StartCapture(row.rowKey)
         end
     end)
     chord:SetScript("OnEnter", function(self)
-        ShowTooltip(self, L.COLUMN_CHORD, L.CHORD_TOOLTIP, L.CHORD_TOOLTIP_PICK)
+        ShowTooltip(self, L.COLUMN_CHORD, string_format(L.CHORD_TOOLTIP, ns.ModLabel("SHIFT"), ns.ModLabel("CTRL")),
+            L.CHORD_TOOLTIP_PICK)
     end)
     chord:SetScript("OnLeave", HideTooltip)
     row.chord = chord
@@ -241,7 +360,7 @@ local function CreateRow(parent, index)
     clear:SetSize(20, 20)
     clear:SetPoint("LEFT", row, "LEFT", CLEAR_X, 0)
     clear:SetScript("OnClick", function()
-        SetChord(index, "")
+        SetChord(row.rowKey, "")
     end)
     clear:SetScript("OnEnter", function(self)
         ShowTooltip(self, L.CLEAR_TOOLTIP)
@@ -265,6 +384,22 @@ local function CreateRow(parent, index)
     end)
     status:SetScript("OnLeave", HideTooltip)
     row.status = status
+
+    local remove = CreateFrame("Button", FRAME_NAME .. "Remove" .. index, row)
+    remove:SetSize(16, 16)
+    remove:SetPoint("LEFT", row, "LEFT", REMOVE_X, 0)
+    remove:SetNormalTexture("Interface\\Buttons\\UI-MinusButton-UP")
+    remove:SetPushedTexture("Interface\\Buttons\\UI-MinusButton-DOWN")
+    remove:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
+    remove:SetScript("OnClick", function()
+        HideTooltip()
+        RemoveRow(row.rowKey)
+    end)
+    remove:SetScript("OnEnter", function(self)
+        ShowTooltip(self, L.REMOVE_TOOLTIP, string_format(L.REMOVE_TOOLTIP_TEXT, ns.AsksFirst() and L.APPLY or L.SAVE))
+    end)
+    remove:SetScript("OnLeave", HideTooltip)
+    row.remove = remove
     return row
 end
 
@@ -279,7 +414,10 @@ end
 
 -- button: the one that writes the keybindings, Save or Apply
 local function UpdateRow(row, r, removing, saved, button)
-    row.key:SetText(ns.KeyLabel(r.key))
+    row.rowKey = r.key
+    row.mark:SetShown(r.key == selectedKey)
+    -- a row that is not saved yet is yellow, as an edited chord is
+    row.key:SetText((saved[r.key] == nil and COLOR.YELLOW or COLOR.WHITE) .. ns.KeyLabel(r.key) .. "|r")
 
     local isRightClick = r.key == ns.RIGHT_CLICK_KEY
     local actionName = ns.ActionName(r.action)
@@ -301,7 +439,7 @@ local function UpdateRow(row, r, removing, saved, button)
 
     -- the cell's text: waiting for a press, the chord (yellow while it is an unsaved edit) or "-"
     local chordText
-    if captureIndex == row.index then
+    if captureKey == r.key then
         chordText = COLOR.YELLOW .. L.CHORD_PRESS .. "|r"
     elseif r.chord == "" then
         chordText = L.CHORD_NONE
@@ -330,12 +468,22 @@ Refresh = function()
     local saved = ns.SavedRows()
     local asksFirst = ns.AsksFirst()
     for index, r in ipairs(plan.rows) do
+        rowFrames[index] = rowFrames[index] or CreateRow(frame.content, index)
         UpdateRow(rowFrames[index], r, removing, saved, asksFirst and L.APPLY or L.SAVE)
+        rowFrames[index]:Show()
     end
+    for index = #plan.rows + 1, #rowFrames do
+        rowFrames[index]:Hide()
+    end
+    frame.content:SetHeight(math.max(1, #plan.rows * ROW_H))
+    frame.add:SetText(isAdding and COLOR.YELLOW .. L.ADD_PRESS .. "|r" or L.ADD_ROW)
 
-    -- the state line: unsaved (also edits made after a Save that still waits), a Save waiting, off, a gamepad menu,
-    -- combat, and where Save writes
+    -- the state line: Add a row waiting for its key, unsaved (also edits made after a Save that still waits), a Save
+    -- waiting, off, a gamepad menu, combat, and where Save writes
     local parts = {}
+    if isAdding then
+        parts[1] = COLOR.YELLOW .. L.STATE_ADDING .. "|r"
+    end
     if IsDirty() then
         parts[#parts + 1] = COLOR.ORANGE .. (InCombatLockdown() and L.STATE_UNSAVED_COMBAT or L.STATE_UNSAVED) .. "|r"
     elseif ns.SavePending() then
@@ -414,12 +562,19 @@ local function CreateWindow()
     f:SetScript("OnShow", Refresh)
     f:SetScript("OnHide", function()
         StopCapture()
+        f:EnableKeyboard(false)
+        selectedKey = nil
         HideTooltip()
     end)
-    -- the pad's presses reach the window only while a cell waits for one (EnableGamePadButton in StartCapture)
-    f:EnableGamePadButton(false)
     f:SetScript("OnGamePadButtonDown", OnCapturePress)
     f:SetScript("OnGamePadButtonUp", OnCaptureRelease)
+    f:SetScript("OnKeyDown", OnKeyPress)
+    f:SetScript("OnKeyUp", OnKeyRelease)
+    -- the pad's presses reach the window only while a cell waits for one (EnableGamePadButton in StartCapture), the
+    -- keyboard's only while Add a row does (EnableKeyboard in StartAdding); after the scripts, in case setting one
+    -- turns its input on
+    f:EnableGamePadButton(false)
+    f:EnableKeyboard(false)
     tinsert(UISpecialFrames, FRAME_NAME)
 
     local position = ns.GetWindowPosition()
@@ -441,16 +596,15 @@ local function CreateWindow()
     CreateHeader(f, L.COLUMN_CHORD, CHORD_X, CHORD_W)
     CreateHeader(f, L.COLUMN_STATUS, STATUS_X, STATUS_W)
 
-    -- the rows in a scroll frame (29 rows are taller than the window)
+    -- the rows in a scroll frame (the default layout is taller than the window); Refresh makes their frames
     local scroll = CreateFrame("ScrollFrame", "ForeverGamepadRebindScroll", f, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 14, LIST_TOP)
     scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -32, LIST_BOTTOM)
     local content = CreateFrame("Frame", nil, scroll)
     content:SetSize(W - 50, #ns.DEFAULT_ROWS * ROW_H)
     scroll:SetScrollChild(content)
-    for index = 1, #ns.DEFAULT_ROWS do
-        rowFrames[index] = CreateRow(content, index)
-    end
+    f.scroll = scroll
+    f.content = content
 
     local line = f:CreateTexture(nil, "ARTWORK")
     line:SetColorTexture(0.45, 0.45, 0.45, 0.6)
@@ -480,6 +634,7 @@ local function CreateWindow()
         ns.Save(EditRows())
         -- once saved the window shows what is saved (or what waits for the end of combat)
         edit = nil
+        selectedKey = nil
         Refresh()
     end)
     save:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 12)
@@ -488,14 +643,27 @@ local function CreateWindow()
     local revert = CreateButton(f, FRAME_NAME .. "Revert", L.REVERT, 110, function()
         StopCapture()
         edit = nil
+        selectedKey = nil
         Refresh()
     end)
     revert:SetPoint("LEFT", save, "RIGHT", 8, 0)
     f.revert = revert
 
+    local add = CreateButton(f, FRAME_NAME .. "Add", L.ADD_ROW, 130, OnAddClick)
+    add:SetPoint("LEFT", revert, "RIGHT", 8, 0)
+    add:RegisterForClicks("AnyUp")
+    add:SetScript("OnEnter", function(self)
+        ShowTooltip(self, L.ADD_ROW, L.ADD_TOOLTIP, L.ADD_TOOLTIP_MOUSE)
+    end)
+    add:SetScript("OnLeave", HideTooltip)
+    f.add = add
+
     local reset = CreateButton(f, FRAME_NAME .. "Reset", L.RESET, 190, function()
         StopCapture()
+        -- an open window has its edits; with them stays which saved table they are of
+        EditRows()
         edit = ns.DefaultRows()
+        selectedKey = nil
         Refresh()
     end)
     reset:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 12)

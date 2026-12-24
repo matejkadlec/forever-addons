@@ -11,7 +11,9 @@ local P = require("settings_page")
 -- of 1.60.2, FRV-745), the saved settings cleaned at load. On the shared settings code (FRV-584): the two switches of
 -- 1.1.7 read into one, a character's own table that reaches the account keybindings only by Apply (the chat's link, the
 -- window's button), what is said at login, combat, turning it off, the page with Defaults that leaves the table, the
--- table in an export. Whether the live client answers like this is the in-game test's job.
+-- table in an export. Rows (FRV-594): one added by a key press, bound and removed again, the default ones back, the table
+-- with them in a character's set and an export, "Button names". Whether the live client answers like this is the in-game
+-- test's job.
 
 local FOLDER = "addons/ForeverGamepadRebind"
 local FILES = { "JimsForeverSettings.lua", "Locale.lua", "Core.lua", "SettingsList.lua", "ForeverGamepadRebind.lua",
@@ -162,6 +164,17 @@ local function InstallBindings(env, initial, client)
     env.IsShiftKeyDown = function() return false end
     env.IsControlKeyDown = function() return false end
     env.Settings = nil
+    -- as in the client, a frame that comes up runs its OnShow
+    local create = env.CreateFrame
+    env.CreateFrame = function(...)
+        local frame = create(...)
+        function frame:Show()
+            local was = self.shown
+            self.shown = true
+            if not was and self.scripts.OnShow then self.scripts.OnShow(self) end
+        end
+        return frame
+    end
     env.GameTooltip = env.CreateFrame()
     return store
 end
@@ -667,7 +680,8 @@ H.test("the page: one switch, Defaults asks and leaves the table (FRV-584)", fun
     H.eq(P.Tip(env, Control("Defaults")):find("The table stays", 1, true) ~= nil, true, "Defaults says so before the click")
     Control("Defaults").scripts.OnClick(Control("Defaults"))
     H.eq(env.question, "Reset the Gamepad Rebind settings of All characters?\n\n\"Take priority over the Gamepad UI\" is "
-        .. "turned on again.\nThe table stays: \"Reset to default layout\" in the binding table resets that.")
+        .. "turned on and \"Button names\" is Xbox again.\nThe table stays: \"Reset to default layout\" in the binding table "
+        .. "resets that.")
     H.eq(db.override, false, "nothing before the answer")
     env.Accept()
     H.eq(db.override, true)
@@ -693,4 +707,263 @@ H.test("the page: one switch, Defaults asks and leaves the table (FRV-584)", fun
     H.eq(db.characters["Shapri Estess"].enabled, true)
     H.eq(db.enabled, false)
     H.eq(next(store.map) ~= nil and store.map.PAD2, nil, "nothing written for a character that is not playing")
+end)
+
+-- The window open over these keybindings; Press(key): a click on Add a row and a key pressed; Cell(what, key): a part of
+-- the row a key has now ("Chord", "Clear", "Remove"), nil when it has none
+local function OpenTable(initial, saved)
+    local ns, env, store = Load(initial, saved)
+    env.SlashCmdList.FGR("")
+    local frame = env.ForeverGamepadRebindFrame
+    frame.keyboard = false
+    function frame:EnableKeyboard(on) self.keyboard = on end
+    local w = { ns = ns, env = env, store = store, frame = frame, db = env.ForeverGamepadRebindSettings }
+    function w.Click(name, button)
+        local control = env["ForeverGamepadRebindFrame" .. name]
+        control.scripts.OnClick(control, button or "LeftButton")
+    end
+    function w.Press(key)
+        w.Click("Add")
+        frame.scripts.OnKeyDown(frame, key)
+        frame.scripts.OnKeyUp(frame, key)
+    end
+    function w.Cell(what, key)
+        for index = 1, 80 do
+            local cell = env["ForeverGamepadRebindFrame" .. what .. index]
+            if not cell then return nil end
+            if cell.parent.rowKey == key and cell.parent:IsShown() then return what .. index end
+        end
+    end
+    function w.Pad(key, ...)
+        w.Click(w.Cell("Chord", key))
+        for _, button in ipairs({ ... }) do frame.scripts.OnGamePadButtonDown(frame, button) end
+    end
+    return w
+end
+
+H.test("a row added for Q: bound second, and removing it takes out exactly that keybinding (FRV-594)", function()
+    local initial = KeyboardBindings()
+    initial[#initial + 1] = { "Q", "ACTION_Q" }
+    initial[#initial + 1] = { "E", "ACTION_E" }
+    initial[#initial + 1] = { "PADFORWARD", "ACTION_E" } -- set by the player in Options
+    local w = OpenTable(initial)
+    w.Click("Save")
+    H.eq(w.Cell("Chord", "Q"), nil)
+    w.Press("Q")
+    H.eq(w.frame.keyboard, false, "the keyboard is the game's again")
+    H.eq(w.Cell("Chord", "Q"), "Chord30", "under the default layout")
+    H.eq(Plain(w.frame.state:GetText()):find("Unsaved changes", 1, true) ~= nil, true)
+    w.Pad("Q", "PADLTRIGGER", "PADFORWARD")
+    H.eq(Plain(w.env[("ForeverGamepadRebindFrame" .. w.Cell("Chord", "Q"))]:GetText()), "LT + Menu")
+    H.eq(w.store.map["SHIFT-PADFORWARD"], nil, "not before Save")
+    w.Click("Save")
+    H.same(w.store.order.ACTION_Q, { "Q", "SHIFT-PADFORWARD" })
+    H.eq(w.store.overrides["SHIFT-PADFORWARD"].action, "ACTION_Q")
+    H.eq(w.db.added["1"], "Q SHIFT-PADFORWARD")
+    H.eq(w.db.writtenRows.account.Q, "SHIFT-PADFORWARD")
+    -- a row for E with the player's own button: bound, not the AddOn's
+    w.Press("E")
+    w.Pad("E", "PADFORWARD")
+    w.Click("Save")
+    H.eq(w.db.written.account.PADFORWARD, nil)
+    -- the next login over the same data is silent, the row is there
+    local _, env2 = Load(Bindings(w.store), P.Copy(w.db))
+    H.eq(#env2.printed, 0)
+    H.eq(env2.ForeverGamepadRebindSettings.writtenRows.account.Q, "SHIFT-PADFORWARD")
+    -- both rows removed: one keybinding goes
+    local before = P.Copy(w.store.map)
+    w.Click(w.Cell("Remove", "Q"))
+    w.Click(w.Cell("Remove", "E"))
+    H.eq(w.Cell("Chord", "Q"), nil)
+    H.eq(w.store.map["SHIFT-PADFORWARD"], "ACTION_Q", "not before Save")
+    w.Click("Save")
+    before["SHIFT-PADFORWARD"] = nil
+    H.same(w.store.map, before, "exactly that keybinding")
+    H.eq(w.store.map.PADFORWARD, "ACTION_E", "the player's own stays")
+    H.eq(w.db.added["1"], "none")
+    H.eq(#Printed(w.env, "Saved: 0 bound, 1 removed, 0 not possible"), 1)
+end)
+
+H.test("a default row removed stays away until Reset to default layout, or its key is added again (FRV-594)", function()
+    local w = OpenTable(KeyboardBindings())
+    w.Click("Save")
+    w.Click(w.Cell("Remove", "G"))
+    w.Click(w.Cell("Remove", "BUTTON2"))
+    w.Press("Q")
+    w.Click("Save")
+    H.eq(w.store.map["SHIFT-PAD4"], nil)
+    H.eq(w.store.map["SHIFT-PAD3"], nil)
+    H.same(w.store.order.ACTION_G, { "G" })
+    H.eq(w.db.rows.G, "none")
+    local w2 = OpenTable(Bindings(w.store), P.Copy(w.db))
+    H.eq(#w2.env.printed, 0, "a removed row is nothing to apply")
+    H.eq(w2.Cell("Chord", "G"), nil, "still gone after the login")
+    H.eq(w2.Cell("Chord", "Q") ~= nil, true, "and the added one there")
+    -- G pressed: its row comes back in its place, without a button
+    w2.Press("G")
+    H.eq(w2.Cell("Chord", "G"), "Chord19", "after ; and before R, with the mouse button's row still gone")
+    H.eq(w2.ns.SavedRows().G, nil, "not saved yet")
+    -- the right mouse button: clicked on the waiting button
+    w2.Click("Add")
+    w2.Click("Add", "RightButton")
+    H.eq(w2.Cell("Chord", "BUTTON2"), "Chord17")
+    w2.Click("Reset")
+    w2.Click("Save")
+    H.same(w2.ns.SavedRows(), w2.ns.DefaultRows(), "the 29 default rows, and no other")
+    H.eq(w2.store.map["SHIFT-PAD4"], "ACTION_G")
+    H.eq(w2.store.map["SHIFT-PAD3"], "INTERACTMOUSEOVER")
+end)
+
+H.test("Add a row: a key with a row marks that row, Escape and a second click cancel, modifiers wait (FRV-594)", function()
+    local w = OpenTable(KeyboardBindings())
+    local env, frame = w.env, w.frame
+    local function Marked()
+        local list = {}
+        for index = 1, 80 do
+            local cell = env["ForeverGamepadRebindFrameChord" .. index]
+            if cell and cell.parent.mark:IsShown() then list[#list + 1] = cell.parent.rowKey end
+        end
+        return table.concat(list, ",")
+    end
+    w.Press("G")
+    H.eq(Marked(), "G")
+    H.eq(w.Cell("Chord", "G"), "Chord20")
+    H.eq(env.ForeverGamepadRebindFrameChord30, nil, "no new row")
+    H.eq(Plain(frame.state:GetText()):find("Unsaved", 1, true), nil, "and nothing to save")
+    w.Press(";")
+    H.eq(Marked(), "SEMICOLON", "the client's name of the key")
+    -- Shift held: its own press is no key, Shift + Q is
+    env.IsShiftKeyDown = function() return true end
+    w.Click("Add")
+    H.eq(Plain(env.ForeverGamepadRebindFrameAdd:GetText()), "Press a key...")
+    H.eq(frame.keyboard, true)
+    frame.scripts.OnKeyDown(frame, "LSHIFT")
+    frame.scripts.OnKeyUp(frame, "LSHIFT")
+    H.eq(frame.keyboard, true, "still waiting")
+    frame.scripts.OnKeyDown(frame, "Q")
+    H.eq(frame.keyboard, true, "until the key is up again")
+    frame.scripts.OnKeyUp(frame, "Q")
+    H.eq(frame.keyboard, false)
+    H.eq(Marked(), "SHIFT-Q")
+    env.IsShiftKeyDown = function() return false end
+    w.Press("ESCAPE")
+    H.eq(w.Cell("Chord", "ESCAPE"), nil)
+    H.eq(Plain(env.ForeverGamepadRebindFrameAdd:GetText()), "Add a row")
+    w.Click("Add")
+    w.Click("Add")
+    H.eq(frame.keyboard, false, "a second click stops")
+    frame.scripts.OnKeyDown(frame, "T")
+    H.eq(w.Cell("Chord", "T"), nil, "no key taken without a click before")
+    -- nothing pressed in time
+    w.Click("Add")
+    env.FlushTimers()
+    H.eq(frame.keyboard, false)
+    -- the window closed while it waits
+    w.Click("Add")
+    frame:Hide()
+    H.eq(frame.keyboard, false)
+end)
+
+H.test("the table takes 40 added rows and says so (FRV-594)", function()
+    local w = OpenTable(KeyboardBindings())
+    for i = 1, 41 do w.Press("F" .. (100 + i)) end
+    H.eq(w.Cell("Chord", "F140") ~= nil, true)
+    H.eq(w.Cell("Chord", "F141"), nil)
+    H.eq(#Printed(w.env, "Failed to add a row for F141. The table holds at most 40 rows"), 1)
+    w.Click(w.Cell("Remove", "G"))
+    w.Press("G")
+    H.eq(w.Cell("Chord", "G") ~= nil, true, "a default row needs no place")
+    w.Click("Save")
+    H.eq(#w.ns.AddedKeys(w.ns.SavedRows()), 40)
+end)
+
+H.test("rows and button names are part of a character's set and of an export (FRV-594)", function()
+    local ns, env = Load(KeyboardBindings())
+    local rows = ns.DefaultRows()
+    rows.G = nil
+    rows.Q = "SHIFT-PAD1"
+    ns.Save(rows)
+    ns.SetOption("buttonNames", "playstation")
+    ns.settings:CreateSet("Elfiehu Ntress")
+    H.same(ns.SavedRows(), rows, "the character's copy")
+    ns.Save(ns.DefaultRows())
+    H.same(ns.RowsOf(env.ForeverGamepadRebindSettings), rows, "All characters' table is as it was")
+    local data = env.JimsForeverAddOns:ReadExport(env.JimsForeverAddOns:Export({ ns.settings }, "*", true))
+    local values = data.addons.ForeverGamepadRebind.settings
+    -- another account
+    local ns2, env2 = Load(KeyboardBindings())
+    local compared = ns2.settings:Compare(values, "*")
+    H.same(compared.skipped, {})
+    local lines = {}
+    for _, change in ipairs(compared.changes) do
+        lines[#lines + 1] = change.entry.label .. ": " .. ns2.settings:Describe(change.entry.path, change.old) .. " -> "
+            .. ns2.settings:Describe(change.entry.path, change.new)
+    end
+    H.same(lines, { "Button names: Xbox -> PlayStation", "G: LT + Y -> No row", "Added row 1: No row -> Q: LT + A" })
+    ns2.settings:Apply("*", compared.changes, "a friend")
+    H.same(ns2.SavedRows(), rows)
+    H.eq(ns2.ButtonNames(), "playstation")
+    -- the text of 1.2.0 has neither: the added rows stay
+    values = { ["rows.G"] = "SHIFT-PAD4" }
+    ns2.settings:Apply("*", ns2.settings:Compare(values, "*").changes, "an older version")
+    H.eq(ns2.SavedRows().G, "SHIFT-PAD4")
+    H.eq(ns2.SavedRows().Q, "SHIFT-PAD1")
+end)
+
+H.test("what 1.2.0 saved is the same table with Xbox names (FRV-594)", function()
+    local old = { enabled = true, override = true, rows = { G = "", R = "PAD5" }, written = {}, writtenRows = {} }
+    local ns0 = Load(KeyboardBindings())
+    for key, chord in pairs(ns0.DefaultRows()) do old.rows[key] = old.rows[key] or chord end
+    old.characters = { ["Elfiehu Ntress"] = { enabled = true, override = false, rows = P.Copy(old.rows) } }
+    local expected = P.Copy(old.rows)
+    local ns, env = Load(KeyboardBindings(), P.Copy(old))
+    local db = env.ForeverGamepadRebindSettings
+    H.same(ns.SavedRows(), expected)
+    H.same(ns.RowsOf(db), expected)
+    H.eq(ns.ButtonNames(), "xbox")
+    H.eq(db.characters["Elfiehu Ntress"].override, false)
+end)
+
+H.test("Button names on the page: labels in the window, nothing in the keybindings (FRV-594)", function()
+    local store
+    local ns, env, Control = P.Login({ addon = "ForeverGamepadRebind", saved = "ForeverGamepadRebindSettings",
+        Setup = function(env)
+            local settings, tooltip = env.Settings, env.GameTooltip
+            store = InstallBindings(env, KeyboardBindings())
+            env.Settings, env.GameTooltip = settings, tooltip
+            local create = env.CreateFrame
+            env.CreateFrame = function(kind, ...)
+                local frame = create(kind, ...)
+                if kind == "DropdownButton" then
+                    function frame:SetupMenu(fill) self.fill = fill end
+                    function frame:OverrideText(text) self.choice = text end
+                end
+                return frame
+            end
+        end })
+    ns.Save(ns.DefaultRows())
+    ns.ShowWindow()
+    local before, saves = P.Copy(store.map), #store.saves
+    local dropdown = Control("buttonNames")
+    H.eq(dropdown.choice, "Xbox")
+    H.eq(P.Tip(env, dropdown):find("Default: Xbox", 1, true) ~= nil, true)
+    local radios = {}
+    dropdown.fill(dropdown, { CreateRadio = function(_, name, IsChosen, Pick, value)
+        radios[#radios + 1] = { name = name, IsChosen = IsChosen, Pick = Pick, value = value }
+    end })
+    H.eq(#radios, 3)
+    H.eq(radios[1].IsChosen(radios[1].value), true)
+    H.eq(Plain(env.ForeverGamepadRebindFrameChord17:GetText()), "LT + X")
+    radios[2].Pick(radios[2].value)
+    H.eq(dropdown.choice, "PlayStation")
+    H.eq(Plain(env.ForeverGamepadRebindFrameChord17:GetText()), "L2 + Square", "the open window at once")
+    radios[3].Pick(radios[3].value)
+    H.eq(Plain(env.ForeverGamepadRebindFrameChord17:GetText()), "L2 + Button 3")
+    H.same(store.map, before, "no keybinding changes")
+    H.eq(#store.saves, saves)
+    H.eq(env.ForeverGamepadRebindSettings.rows.BUTTON2, "SHIFT-PAD3")
+    -- Defaults brings Xbox back
+    Control("Defaults").scripts.OnClick(Control("Defaults"))
+    env.Accept()
+    H.eq(ns.ButtonNames(), "xbox")
 end)

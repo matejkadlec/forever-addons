@@ -2,7 +2,8 @@ local addonName, ns = ...
 
 -- Every setting of the AddOn, declared once for the shared settings code (JimsForeverSettings.lua, FRV-584). "All
 -- characters" (ForeverGamepadRebindSettings itself) and each character's own set hold exactly these, the table's rows
--- among them, one setting per keyboard key, so a player can share a table. One for the account beside them: what the
+-- among them, so a player can share a table: one setting per keyboard key of the default layout and one per place of an
+-- added row (Core.lua: ns.RowsOf reads them, FRV-594). One for the account beside them: what the
 -- AddOn wrote into the game's keybindings (written, writtenRows) and the window's place (window).
 
 local L = ns.L
@@ -14,15 +15,23 @@ local LIST = {
     { path = "enabled", kind = "boolean", default = true, label = L.SETTINGS_ENABLE, tip = L.SETTINGS_ENABLE_TIP,
         isSwitch = true },
     -- the table's buttons win over the Gamepad UI's own ones, and LT and RT do not switch its action sets
-    { path = "override", kind = "boolean", default = true, label = L.SETTINGS_OVERRIDE, tip = L.SETTINGS_OVERRIDE_TIP }
+    { path = "override", kind = "boolean", default = true, label = L.SETTINGS_OVERRIDE, tip = L.SETTINGS_OVERRIDE_TIP },
+    -- names only: nothing saved or written into the keybindings changes with it
+    { path = "buttonNames", kind = "choice", default = "xbox", label = L.SETTINGS_NAMES, tip = L.SETTINGS_NAMES_TIP,
+        choices = { { value = "xbox", name = L.NAME_SET_XBOX }, { value = "playstation", name = L.NAME_SET_PLAYSTATION },
+            { value = "generic", name = L.NAME_SET_GENERIC } } }
 }
 for _, row in ipairs(ns.DEFAULT_ROWS) do
     LIST[#LIST + 1] = { path = "rows." .. row.key, kind = "choice", default = row.chord, choices = ns.CHORD_CHOICES,
-        label = ns.KeyLabel(row.key), group = L.SETTINGS_TABLE, isRow = true }
+        label = ns.KeyLabel(row.key), group = L.SETTINGS_TABLE, Format = ns.DescribeChord, isRow = true }
+end
+for place = 1, ns.MAX_ADDED do
+    LIST[#LIST + 1] = { path = "added." .. place, kind = "string", default = ns.NO_ROW,
+        label = L.SETTINGS_ADDED:format(place), group = L.SETTINGS_TABLE, Format = ns.DescribeAdded, isRow = true }
 end
 
 -- What counts until the saved settings are loaded
-ns.DEFAULTS = { enabled = true, override = true, rows = ns.DefaultRows() }
+ns.DEFAULTS = { enabled = true, override = true, buttonNames = "xbox", rows = ns.DefaultRows() }
 
 -- What Defaults resets: the table has its own "Reset to default layout"
 local RESET_PART = {

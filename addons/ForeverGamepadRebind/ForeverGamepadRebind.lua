@@ -144,7 +144,7 @@ local function InitializeSavedData()
     saved.written = CleanPerSet(saved.written, ns.CleanWritten)
     -- the table that was written there last: { account = { [keyboard key] = chord or "" }, ... }, every row "" when the
     -- AddOn took its keybindings out
-    saved.writtenRows = CleanPerSet(saved.writtenRows, ns.CleanRows)
+    saved.writtenRows = CleanPerSet(saved.writtenRows, ns.CleanRecord)
     -- the window's place
     local w = saved.window
     if type(w) ~= "table" or type(w.point) ~= "string" or type(w.relPoint) ~= "string" or type(w.x) ~= "number"
@@ -169,6 +169,16 @@ end
 -- True while the AddOn is on (and its settings are loaded)
 function ns.IsEnabled()
     return db ~= nil and Used().enabled
+end
+
+-- The rows this character uses
+function ns.SavedRows()
+    return ns.RowsOf(Used())
+end
+
+-- Whose names the pad's buttons have ("Button names"): "xbox", "playstation" or "generic"
+function ns.ButtonNames()
+    return Used().buttonNames
 end
 
 -- The window's saved place, or nil
@@ -249,7 +259,7 @@ end
 
 -- The plan of the saved table (or of rows given) against the keybindings in use
 function ns.CurrentPlan(rows)
-    return ns.Plan(ns.RowList(rows or Used().rows), ns.reader, ns.Written())
+    return ns.Plan(ns.RowList(rows or ns.SavedRows()), ns.reader, ns.Written())
 end
 
 -- An action's name as Options > Keybindings shows it ("Action Button 1"), else the action itself
@@ -543,7 +553,7 @@ end
 
 -- The table the keybindings should hold: the character's rows, or none of them while the AddOn is off
 local function TargetRows()
-    return ns.IsEnabled() and Used().rows or ns.ClearedRows()
+    return ns.IsEnabled() and ns.SavedRows() or ns.ClearedRows()
 end
 
 -- That table as it was last looked at, to tell whether a change of the settings changed it
@@ -551,7 +561,7 @@ local knownRows
 
 local function TargetChanged()
     local rows = TargetRows()
-    local changed = knownRows == nil or not ns.SameRows(rows, knownRows)
+    local changed = knownRows == nil or not ns.SameChords(rows, knownRows)
     knownRows = ns.CopyRows(rows)
     return changed
 end
@@ -639,8 +649,8 @@ function ns.Save(rows)
     if not db then
         return
     end
-    for key, chord in pairs(ns.CleanRows(rows)) do
-        ns.settings:SetUsed("rows." .. key, chord)
+    for path, value in pairs(ns.RowSettings(rows)) do
+        ns.settings:SetUsed(path, value)
     end
     TargetChanged()
     if not ns.IsEnabled() then
@@ -665,11 +675,6 @@ function ns.Save(rows)
         return
     end
     ns.Print(Write())
-end
-
--- The saved rows (the window shows them)
-function ns.SavedRows()
-    return Used().rows
 end
 
 --------------------------------------------------------------------------------
@@ -715,7 +720,7 @@ function ns.SetAddonEnabled(enabled)
     ApplySettings()
 end
 
--- Change a switch in a set (its key; nil: the one in use), "enabled" or "override"
+-- Change a setting of the page in a set (its key; nil: the one in use): "enabled", "override" or "buttonNames"
 function ns.SetOption(path, value, key)
     local settings = ns.settings
     key = key or settings:GetUsedKey()
@@ -736,9 +741,10 @@ local monitor = CreateFrame("Frame")
 local monitorButtons = {}
 local monitoring = false
 
--- The modifiers held now (the Gamepad UI reports LT as Shift and RT as Ctrl)
+-- The modifiers held now (the Gamepad UI reports LT as Shift and RT as Ctrl; META: the Mac's Cmd)
 local function HeldModifiers()
-    return { ALT = IsAltKeyDown() == true, CTRL = IsControlKeyDown() == true, SHIFT = IsShiftKeyDown() == true }
+    return { ALT = IsAltKeyDown() == true, CTRL = IsControlKeyDown() == true, SHIFT = IsShiftKeyDown() == true,
+        META = IsMetaKeyDown ~= nil and IsMetaKeyDown() == true }
 end
 ns.HeldModifiers = HeldModifiers
 
@@ -834,7 +840,7 @@ local function PrintState()
     local lastRows = db.writtenRows[SetKey()]
     lines[#lines + 1] = string_format("settings: %s; table written last into these keybindings: %s",
         HasOwnSet() and "this character's own" or "All characters", not lastRows and "unknown"
-        or ns.SameRows(lastRows, TargetRows()) and "this one" or "another one")
+        or ns.SameChords(lastRows, TargetRows()) and "this one" or "another one")
     for _, line in ipairs(lines) do
         print("  " .. COLOR.YELLOW .. line .. "|r")
     end

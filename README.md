@@ -517,11 +517,14 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 - **A table** in its own window, opened with `/fgr`, from the Jim's Forever AddOns menu (minimap button, right-click) or with a key you bind (Options > Keybindings > Jim's Forever AddOns). It is a normal window, not the settings, so you keep moving and playing while it is open
   - One row per keyboard key: the key, the action it runs now (with its icon on the action bars), the gamepad button and the status
-  - **Set a button:** click the gamepad cell and press it on the pad; hold LT or RT first for a chord (LT + X, RT + D-pad Up, ...). Or right-click the cell and pick it from a list (alone, with LT, with RT, with LT + RT). The X clears the row
-  - **Save** writes the table into your keybindings (the account's, or the character's with "Character Specific Keybindings"): Options > Keybindings shows each one as the second keybinding. **Revert** drops your unsaved edits, **Reset to default layout** puts the default table back
+  - **Set a button:** click the gamepad cell and press it on the pad; hold LT or RT first for a chord (LT + X, RT + D-pad Up, ...). Or right-click the cell and pick it from a list (alone, with LT, with RT, with LT + RT). The X clears the row's button
+  - **Add a row** for any other key: click it, then press the key (with Alt, Ctrl or Shift if you like); its row appears under the others and takes a gamepad button like them. A key that has a row already selects that row. For a mouse button, click `Add a row` with it while it waits. Up to 40 rows besides the default ones
+  - **Remove a row** with the minus at its end; the keybinding this AddOn wrote for it goes with the next Save
+  - **Save** writes the table into your keybindings (the account's, or the character's with "Character Specific Keybindings"): Options > Keybindings shows each one as the second keybinding. **Revert** drops your unsaved edits, **Reset to default layout** puts the default table back (its 29 rows, without the added ones)
+- **Button names:** the settings name the gamepad's buttons as on an Xbox pad (as here), a PlayStation pad (Square, L2, ...) or by numbers (Generic). Names only: buttons and keybindings stay as they are
 - **Default layout:** 1-4 on X, A, B, Y; Alt-1-4 on the D-pad (Left, Down, Right, Up); Shift-1-4 on RT + X, A, B, Y; Ctrl-1-4 on RT + the D-pad; the right mouse button on LT + X; Tab, `;`, G on LT + A, B, Y; R, F, X, Y on LT + the D-pad; F1 on LB, F2 on RB, Alt-F1 on RT + LB, B on LT + RB, I on View
 - **Nothing is ever overwritten:** a row whose button already runs something else, whose action has two keybindings already, or whose key has nothing bound is not written; it turns **red** and says why. A button you bound yourself in Options shows **orange**: the AddOn leaves it alone
-- **Removes only its own:** clearing a row, or `/fgr off`, takes out only the keybindings this AddOn wrote, and only while they still run what it wrote. Your keyboard keys always stay the first keybinding
+- **Removes only its own:** clearing or removing a row, or `/fgr off`, takes out only the keybindings this AddOn wrote, and only while they still run what it wrote. Your keyboard keys always stay the first keybinding
 - **Gamepad UI:** the Gamepad UI normally keeps the pad's buttons for itself (that is why a second keybinding on X did nothing). While no gamepad menu is open, the table's buttons win over the Gamepad UI's own ones, and LT and RT no longer switch its action sets while a chord uses them. When a window the Gamepad UI navigates is open (bags, a vendor), the pad works that window as usual. `Take priority over the Gamepad UI` in the settings turns this off
 - **A table per character:** `Settings for` on the settings page gives a character a table of its own. Your characters share the account keybindings, so its table is not written there by itself: one chat line says that it differs, with a clickable **[Apply]** (also the window's button), and your other characters' buttons stay as they are until you click it. With "Character Specific Keybindings" Save writes at once
 - **The right mouse button's row** (LT + X) runs **Interact With Mouseover**: it talks to, loots or attacks what is under the cursor (or your soft target) in the world. A keybinding cannot click a mouse button, so it does not right-click the interface (an item in your bags)
@@ -533,7 +536,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fgr options` opens the settings
   - `/fgr debug` prints every gamepad button and chord you press and what it runs (for testing), `/fgr debug` again stops it
   - `/fgr help` shows help
-- Settings panel: `Jim's Forever AddOns -> Gamepad Rebind`: `Settings for` (all characters or this one), `Import` and `Export` (the table included), `Defaults` (asks first and leaves the table), enable, a button that opens the table, and under Troubleshooting `Take priority over the Gamepad UI`
+- Settings panel: `Jim's Forever AddOns -> Gamepad Rebind`: `Settings for` (all characters or this one), `Import` and `Export` (the table included), `Defaults` (asks first and leaves the table), enable, a button that opens the table, `Button names`, and under Troubleshooting `Take priority over the Gamepad UI`
 - Standalone; written from scratch for Forever
 
 ### ForeverPvPGearing

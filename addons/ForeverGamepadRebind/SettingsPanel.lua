@@ -23,6 +23,8 @@ local PAD = 12         -- inside a card, above its first row and under its last
 local CHECK_ROW = 32
 local CHECK_SIZE = 28
 local BUTTON_ROW = 32
+local LABEL_WIDTH = 130 -- a dropdown's label, before it
+local DROPDOWN_WIDTH = 140
 local NOTE_HEIGHT = 60
 -- One size up from the game's usual 12 px: normal, title, greyed
 local FONT, FONT_TITLE, FONT_OFF = "GameFontHighlightMed2", "GameFontNormalMed2", "GameFontDisableMed2"
@@ -168,6 +170,30 @@ local function Check(parent, x, y, path, why)
     end
 end
 
+-- The label and the dropdown of a declared choice, in a row whose middle is at y of a frame
+local function ChoiceDropdown(parent, x, y, path)
+    local entry = ns.settings:GetEntry(path)
+    local label = parent:CreateFontString(nil, "ARTWORK", FONT)
+    label:SetPoint("LEFT", parent, "TOPLEFT", x, y)
+    label:SetText(entry.label)
+    local dropdown = CreateFrame("DropdownButton", NAME .. path, parent, "WowStyle1DropdownTemplate")
+    dropdown:SetPoint("LEFT", parent, "TOPLEFT", x + LABEL_WIDTH, y)
+    dropdown:SetWidth(DROPDOWN_WIDTH)
+    dropdown:SetupMenu(function(_, root)
+        for _, choice in ipairs(entry.choices) do
+            root:CreateRadio(choice.name, function(value)
+                return ns.settings:Get(path) == value
+            end, function(value)
+                ns.SetOption(path, value, ns.settings:GetShownKey())
+            end, choice.value)
+        end
+    end)
+    ns.settings:AddTip(dropdown, { path = path, text = entry.tip })
+    controls[#controls + 1] = function()
+        dropdown:OverrideText(ns.settings:Describe(path, ns.settings:Get(path)))
+    end
+end
+
 --------------------------------------------------------------------------------
 -- The page
 --------------------------------------------------------------------------------
@@ -206,6 +232,8 @@ function ns.BuildSettingsPanel()
         ns.ShowWindow()
     end)
     ns.settings:AddTip(open, { title = L.SETTINGS_OPEN, text = L.SETTINGS_OPEN_TIP })
+    bindings.y = bindings.y - BUTTON_ROW
+    ChoiceDropdown(bindings.box, 14, bindings.y - BUTTON_ROW / 2, "buttonNames")
     bindings.y = bindings.y - BUTTON_ROW
 
     local trouble = Card(EndCard(bindings), L.SETTINGS_TROUBLE)
