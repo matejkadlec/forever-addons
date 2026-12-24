@@ -9,6 +9,8 @@ Countdown bars for timed spells in **WoW: Forever**, so you see when one runs ou
 - **Priests:** a bar for Weakened Soul and Vampiric Embrace, and a reminder for missing Fortitude, Inner Fire, Divine Spirit and Shadowform
 - **Mages:** a bar for Ice Barrier, and a reminder for missing Arcane Intellect, armor, Ice Barrier and mana gem
 - **Warlocks:** a bar for Banish and Subjugate Demon, and a reminder for a missing demon, armor, Soul Link, Healthstone, Soulstone and weapon stone, and for low Soul Shards
+- **Rogues:** a reminder for a weapon without a poison, or with one that is about to run out
+- **Shamans:** a reminder for a missing weapon imbue, and for Water Shield or Lightning Shield once you have learned Water Shield
 - **Other classes:** nothing yet, more spells are planned
 
 ## What you see
@@ -42,6 +44,9 @@ It works without any setting. The bars stand a little below the middle of your s
     - **Demonic Sacrifice:** no demon is missed while its buff is on you. With the talent Demonic Pact you are told when the buff is missing or about to run out
     - **Before the pull:** `You have no Healthstone`, `You are low on Soul Shards (2 left)` with fewer than 3 (you can set 1 to 10), and `Your weapon has no Spellstone or Firestone`. Pick a `Stone I want` and only that one counts
     - **Soulstone:** in dungeons, raids and battlegrounds a line while none of yours is in use. One counts for the 30 minutes after you used it, whoever has it
+  - **Rogues:** `You don't have a poison on your main hand` from level 20, and a line before a poison runs out or with fewer than 10 charges left (you can set 1 to 50). Pick a `Main hand poison I want` and an `Off hand poison I want`, and you are also told to `Apply Deadly Poison to your main hand` while another one is on it
+  - **Shamans:** `You don't have a weapon imbue on your main hand`, and a line before it runs out. Pick an `Imbue I want` and only that one counts
+    - **Water Shield or Lightning Shield:** a line while neither is on you, before it runs out and at its last charge, once you have learned Water Shield. `Also without Water Shield` has it earlier, about Lightning Shield; three hits use that up, so expect a line at almost every pull
 
 **To move them,** open Edit Mode (`Esc -> Edit Mode`) and drag the highlighted bars. The text and the reminders move with the bars unless you give them a place of their own.
 
@@ -68,6 +73,7 @@ It works without any setting. The bars stand a little below the middle of your s
 - For the same reason the reminders go in a fight by what was up before it, your own casts and your stance bar. A Blessing that another player casts on you in a fight is seen only after it, and a buff that you click off there counts as up until the fight ends
 - The lines about your shots need a target that is a living enemy, and one of Wing Clip or a swing of your weapon to know that you are in melee
 - In a fight the charges of Inner Fire and Shadowguard are counted by the hits you take, not read from the buff, so they can be off by a few until the fight ends
+- In a fight a Shaman's shield counts as up for the 10 minutes from your cast, even when hits have used it up. `Also when it is used up in a fight` counts the hits you take instead, which can be off until the fight ends
 - The Priest's bars follow your casts. A Weakened Soul that ends early, or a target that dies with your Vampiric Embrace, keeps its bar until its time is over
 - In a fight the game does not tell when your Ice Barrier breaks. Its bar and its reminder go by the 60 seconds from your cast there
 - The Warlock's bars follow your casts: a target that resisted Banish, or a demon that breaks free early, keeps its bar until its time is over

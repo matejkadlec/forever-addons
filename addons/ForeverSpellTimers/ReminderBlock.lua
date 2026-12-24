@@ -200,6 +200,12 @@ function facts.GetTracked(key)
     return ns.GetStatus(ns.state, key, facts.now)
 end
 
+-- The player's level, nil when the client does not tell
+local function ReadLevel()
+    local level = UnitLevel("player")
+    return not IsSecret(level) and type(level) == "number" and level or nil
+end
+
 -- What the checks go by now; returns when to read it again by time alone, nil for never
 local function ReadFacts(now)
     local db = ns.GetDB()
@@ -207,6 +213,7 @@ local function ReadFacts(now)
     facts.now = now
     facts.warnBefore = db.reminders.warnBefore
     facts.options = db.reminders.options
+    facts.level = ReadLevel()
     facts.spec = ns.GetSpec()
     facts.inCombat = conditionState.inCombat
     facts.combatStartedAt = conditionState.combatStartedAt
@@ -489,7 +496,7 @@ end
 
 local EVENTS = { "PLAYER_ENTERING_WORLD", "ADDON_RESTRICTION_STATE_CHANGED", "UPDATE_SHAPESHIFT_FORM",
     "UPDATE_SHAPESHIFT_FORMS", "PLAYER_DEAD", "SPELLS_CHANGED" }
-local UNIT_EVENTS = { "UNIT_AURA", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED" }
+local UNIT_EVENTS = { "UNIT_AURA", "UNIT_LEVEL", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED" }
 
 listener:SetScript("OnEvent", function(_, event, ...)
     if event == "UNIT_SPELLCAST_SENT" then
@@ -513,8 +520,8 @@ listener:SetScript("OnEvent", function(_, event, ...)
         ReadLearned()
         ns.UpdateReminders()
     else
-        -- the buffs (a payload can be secret and is not read) or the stance bar changed, or the client hides or shows
-        -- buffs from now on
+        -- the buffs (a payload can be secret and is not read), the stance bar or the player's level changed, or the client
+        -- hides or shows buffs from now on
         isFormChanged = isFormChanged or event == "UPDATE_SHAPESHIFT_FORM"
         QueueScan()
     end
@@ -623,7 +630,14 @@ local function DescribeState(entry, now)
         return string_format(ns.HasTalent(entry.needsTalent) == false and "off, you do not have the talent %s"
             or "off, nobody knows whether you have the talent %s", ns.GetSpellName(entry.needsTalent) or entry.needsTalent)
     end
-    local whyUnused = ns.WhyReminderUnused(entry, ns.GetDB().reminders.options)
+    local options = ns.GetDB().reminders.options
+    local whyNot = ns.WhyNotForCharacter(state, entry, options, ReadLevel())
+    if whyNot == "level" then
+        return string_format("off, it counts from level %d", entry.minLevel)
+    elseif whyNot == "spell" then
+        return string_format("off, you have not learned %s", ns.GetSpellName(entry.onlyWith.spellID) or entry.onlyWith.spellID)
+    end
+    local whyUnused = ns.WhyReminderUnused(entry, options)
     local asks = state.heldKind[entry] and "asks for its line (" .. state.heldKind[entry] .. ")" or "asks for no line"
     if whyUnused then
         return "off. " .. whyUnused

@@ -698,12 +698,13 @@ function ns.ResetPosition()
     print(FormatMessage(ADDON_PREFIX, "Position reset."))
 end
 
--- What a class without an entry in Spells.lua is told (settings page, /fst), nil for a class with one
+-- What a class without an entry in Spells.lua and in Reminders.lua is told (settings page, /fst), nil for a class with one
 function ns.GetUntrackedClassLine()
-    if #classSpells > 0 then
+    local name, class = UnitClass("player")
+    if #classSpells > 0 or #ns.RemindersOfClass(class) > 0 then
         return nil
     end
-    return ns.DescribeUntrackedClass(ns.SPELLS, (UnitClass("player")), LOCALIZED_CLASS_NAMES_MALE)
+    return ns.DescribeUntrackedClass(ns.SPELLS, name, LOCALIZED_CLASS_NAMES_MALE)
 end
 
 -- What a spell's settings card says when the player's class has the spell and the character has not learned it yet
