@@ -7,7 +7,8 @@
 # history, the tests of the pattern data generator
 # (build_patterns.py), the requirements generator (build_requirements.py), the recipe cooldowns generator
 # (build_cooldowns.py), the Mining recipes generator (build_mining.py) and the PvP reward and enchant data
-# generators of ForeverPvPGearing (build_data.py, build_enchants.py), and the tests of the issue labeler and the release script (python3).
+# generators of ForeverPvPGearing (build_data.py, build_enchants.py), the crafting stations generator of
+# ForeverCraftQueue (build_stations.py), and the tests of the issue labeler and the release script (python3).
 # Every part always runs;
 # the exit code is non-zero when any fails.
 # Usage: tests/run.sh (from anywhere in the repository)
@@ -88,6 +89,8 @@ echo "== PvP reward data generator tests"
 python3 -B tests/tools/test_build_data.py || status=1
 echo "== PvP enchant data generator tests"
 python3 -B tests/tools/test_build_enchants.py || status=1
+echo "== Crafting stations generator tests"
+python3 -B tests/tools/test_build_stations.py || status=1
 
 echo "== Issue labeler tests"
 python3 -B tests/github/test_issue_labels.py || status=1

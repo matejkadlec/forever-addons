@@ -194,6 +194,7 @@ local function InitializeSavedData()
     ForeverCraftQueueDB.queue = queue
     ForeverCraftQueueDB.known = ns.CleanKnown(ForeverCraftQueueDB.known)
     ForeverCraftQueueDB.cooldowns = ns.CleanRecipeSet(ForeverCraftQueueDB.cooldowns)
+    ForeverCraftQueueDB.placed = ns.CleanPlaced(ForeverCraftQueueDB.placed, time())
     -- until 1.7.9 the trace was saved for everyone
     trace = saved.debugTrace and CleanTrace(ForeverCraftQueueDB.trace) or {}
     ForeverCraftQueueDB.trace = saved.debugTrace and trace or nil
@@ -1200,6 +1201,7 @@ FCQ:RegisterEvent("TRADE_SKILL_DATA_SOURCE_CHANGED")
 FCQ:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
 FCQ:RegisterEvent("UPDATE_TRADESKILL_CAST_STOPPED")
 FCQ:RegisterEvent("BAG_UPDATE_DELAYED")
+FCQ:RegisterEvent("SKILL_LINES_CHANGED")
 FCQ:RegisterEvent("ITEM_DATA_LOAD_RESULT")
 FCQ:RegisterEvent("PLAYER_REGEN_DISABLED")
 FCQ:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -1264,6 +1266,8 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
         ns.RequestRefresh()
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         castAt = GetTime()
+        -- also while the AddOn is off: the cooldown runs on
+        ns.StationCast((select(3, ...)))
         if ns.IsEnabled() then
             OnSpellSucceeded(select(3, ...))
         end
@@ -1317,7 +1321,7 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
         elseif event == "TRADE_SKILL_LIST_UPDATE" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
             ns.WindowRecipesSoon()
         end
-        -- the recipe list, your bags, a fight or a cast changed what the next step is
+        -- the recipe list, your bags, your skill, a fight or a cast changed what the next step or a row's line is
         ns.RequestRefresh()
     end
 end)
@@ -1420,12 +1424,19 @@ local function PrintDebug()
             step.casts and (" x" .. step.casts) or "")
     end
     local materials = ns.Materials(true)
+    local stations = ns.Stations()
     for index, row in ipairs(queue) do
         local cooldown = CooldownOf(row.recipeID, row.skillLine)
         local material = materials.rows[row.recipeID]
         lines[#lines + 1] = string_format("%d. %s x%d (recipe %d, %s %d), materials for %d (%s)%s", index, row.name,
             row.count, row.recipeID, row.profession, row.skillLine, material.craftable, material.status,
             cooldown and (", cooldown " .. ns.FormatDuration(cooldown)) or "")
+        local station = stations.rows[row.recipeID]
+        if station then
+            lines[#lines + 1] = string_format("   station %s: %s (near %s, skill %s of %d, bags %d, bank %d, cooldown %s)",
+                station.name, station.state, tostring(station.near), tostring(station.rank), station.skill, station.bags,
+                station.bank, station.cooldown and ns.FormatDuration(station.cooldown) or "none")
+        end
     end
     -- the end of the runs' trace (while it is saved, the whole of it is in the saved file)
     lines[#lines + 1] = string_format(L.DEBUG_TRACE, SLASH_COMMAND, saved.debugTrace and L.ON or L.OFF)
