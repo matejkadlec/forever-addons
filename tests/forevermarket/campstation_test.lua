@@ -542,6 +542,27 @@ H.test("station time: several picks of one station share it, the last gets fewer
     end
 end)
 
+H.test("station time: picks that only together pay for a station: as many as its time holds, not none of them", function()
+    -- { sells at, how many recipes, the crafts of the plan }: 15 crafts of 25 s each, the rack (3g) is more than one of them brings
+    for _, case in ipairs({ { 4000, 1, 0 }, { 4000, 2, 30 }, { 4000, 3, 30 }, { 4000, 4, 30 }, { 4000, 5, 30 },
+        { 5000, 3, 33 }, { 5000, 4, 33 }, { 5000, 5, 33 } }) do -- (at 5000 a third one's 3 crafts pay their part of it)
+        local sell, n, crafts = case[1], case[2], case[3]
+        local FM, env = Setup(true)
+        env.C_Spell = { GetSpellInfo = function() return { castTime = 24500 } end }
+        local rows = {}
+        for i = 1, n do
+            rows[i] = Craft(FM, tostring(810 + i), TANNING, sell + i)
+            rows[i].craft.spell = 1
+        end
+        local _, out = Plan(FM, env, rows, 30000)
+        local what, runs = n .. " recipes at " .. sell .. ", ", 0
+        for _, p in ipairs(out.picks) do if not p.extra then runs = runs + p.runs end end
+        H.eq(runs, crafts, what .. "the crafts of " .. In(out))
+        H.eq(Bought(out), n > 1 and "Tanning Rack" or "", what .. "the racks it buys")
+        H.eq(Secs(out, "Tanning Rack") <= 14 * 60, true, what .. "within the time: " .. Secs(out, "Tanning Rack"))
+    end
+end)
+
 H.test("station time: a material crafted there counts too", function()
     local FM, env = Setup()
     -- 8 hides and the craft itself: 9 casts a unit

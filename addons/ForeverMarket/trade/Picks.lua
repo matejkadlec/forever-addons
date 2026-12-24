@@ -7396,6 +7396,23 @@ function FM.CampUsed(camp, plan, st, reasons, row)
     return true
 end
 
+-- How much of each pick's crafts at a station fits when they craft there one after another (FRV-1004): 1 for all, 0 for
+-- none. list: { craft, secs = pick.campSecs } each; what the plan's picks so far and yours to come need is off its time
+function FM.CampParts(list, name)
+    local left, out = {}, {}
+    for k, e in ipairs(list) do
+        local id = FM.CampNeeds(e.craft) .. "@" .. name
+        local s, secs = FM.CampStationOf(e.craft, name), e.secs and e.secs[id] or 0
+        out[k] = 1
+        if s and secs > 0 and FM.StationSeconds then
+            left[id] = left[id] or math_max(0, FM.StationSeconds(s, e.craft.other) - (P.camp.secs[id] or 0) - (P.camp.ahead[id] or 0))
+            out[k] = math_min(1, left[id] / secs)
+            left[id] = left[id] - out[k] * secs
+        end
+    end
+    return out
+end
+
 -- A pick's crafting at the camp stations joins the plan's (secs as pick.campSecs)
 function FM.CampAdd(secs)
     local all = P.camp.secs
@@ -7910,6 +7927,8 @@ function FM.PlanPass(out, ctx)
     -- that pays for it alone, else the best), and undone. A pick that pays for the station alone needs no other; one that
     -- does not is tied to the one that does, else to all the others (stationWith: "Only do with Pick #2."). The group is
     -- planned all or nothing, its rate (Rate of its whole profit, gold and time) its order in every Picks formula.
+    -- The time a camp station stands (FRV-1004) is shared too: a pick counts with the part of its crafts that fits after those
+    -- before it, and one that then gives no pick for want of time leaves the group, the others go on without it.
     -- alone: the first look's, on their own, also those a station keeps out of the plan (FRV-952; not one listed as the
     -- units held of it).
     -- Returns the groups, { picks (in their order), rate }
@@ -7957,18 +7976,27 @@ function FM.PlanPass(out, ctx)
             end
             P.toolsBought[name] = nil
             table_sort(members, function(a, b) return a.rate > b.rate end)
+            -- the part of each one's crafts that fits into the station's time, in the order of list
+            local function Parts(list)
+                local each = {}
+                for k, m in ipairs(list) do each[k] = { craft = candidates[m.i].row.craft, secs = m.pick.campSecs } end
+                return FM.CampParts(each, name)
+            end
             -- its size: the best rate after the station's price once
             local size, best
             local score, gold, secs = 0, price or 0, 0
+            local fits = Parts(members)
             for k, m in ipairs(members) do
                 if k > places or not price then break end
-                score, gold, secs = score + m.pick.score, gold + (m.pick.invest or 0), secs + (m.pick.secs or 0)
+                local part = fits[k]
+                score, gold = score + m.pick.score * part, gold + (m.pick.invest or 0) * part
+                secs = secs + (m.pick.secs or 0) * part
                 if k >= 2 and score - price >= P.minScore then
                     local rate = Rate({ score = score - price, invest = gold, secs = secs })
                     if not best or rate > best then size, best = k, rate end
                 end
             end
-            if size then
+            while size and size >= 2 do
                 -- the first buys it: the first that pays for it alone, else the best
                 local order, buyer = {}, 1
                 for k = 1, size do members[k].alone = members[k].pick.score - price >= P.minScore end
@@ -7984,14 +8012,16 @@ function FM.PlanPass(out, ctx)
                 end
                 -- each pays as much of the price as it brings of the group's profit (Tools)
                 local share, sum = {}, 0
-                for k = 1, size do sum = sum + members[k].pick.score end
-                for k = 1, size do share[candidates[members[k].i].row.craft] = price * members[k].pick.score / sum end
+                fits = Parts(order)
+                for k, m in ipairs(order) do sum = sum + m.pick.score * fits[k] end
+                for k, m in ipairs(order) do share[candidates[m.i].row.craft] = price * m.pick.score * fits[k] / sum end
                 -- judged one after another as the plan would take them, then undone; each must pay its part
                 local snap = Snap()
                 P.stationGroup = { name = name, price = price, n = size, share = share }
-                local picks = {}
+                local picks, late = {}, nil -- (late: the one the others left too little time)
                 for j, m in ipairs(order) do
                     Break()
+                    local short = FM.CampParts({ { craft = candidates[m.i].row.craft, secs = m.pick.campSecs } }, name)[1] < 1
                     local ok, pick = pcall(function()
                         local pick = Evaluate(candidates[m.i])
                         if not pick or not pick.stationCost or DiversityOut(pick) then return nil end
@@ -8001,7 +8031,7 @@ function FM.PlanPass(out, ctx)
                     end)
                     if not ok and geterrorhandler then geterrorhandler()(pick) end
                     if not (ok and pick) then
-                        picks = nil
+                        picks, late = nil, short and m or nil
                         break
                     end
                     picks[j] = pick
@@ -8025,6 +8055,11 @@ function FM.PlanPass(out, ctx)
                         end
                     end
                     found[#found + 1] = { picks = picks, rate = rate }
+                end
+                -- without the late one: the others may pay for it all the same
+                size = late and size - 1 or nil
+                for k = late and #members or 0, 1, -1 do
+                    if members[k] == late then table.remove(members, k) end
                 end
             end
         end
