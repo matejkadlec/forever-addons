@@ -604,14 +604,15 @@ local function Offer(plan)
     return true
 end
 
--- Write the table into the keybindings in use (the chat's [Apply], the window's button), in combat when it ends
+-- Write the table into the keybindings in use, or take it out while the AddOn is off (the chat's [Apply], the window's
+-- button), in combat when it ends
 function ns.Apply()
     if not db then
         return
     end
     if InCombatLockdown() then
         waiting = "report"
-        ns.Print(L.APPLY_COMBAT)
+        ns.Print(ns.IsEnabled() and L.APPLY_COMBAT or L.SYNC_COMBAT)
         RefreshWindow()
         return
     end
