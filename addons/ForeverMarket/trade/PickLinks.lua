@@ -936,6 +936,17 @@ function FM.PlanLinks(trade, saved)
     return memo.links
 end
 
+-- The units of a material a pick of the plan shown still crafts itself (FRV-1003): those its plan crafts less those it did,
+-- all of them for another character's pick, whose crafts nobody here sees go into it, and for one without a plan's time
+function FM.CraftsLeft(pick, key)
+    local m = type(pick.mats) == "table" and type(pick.mats[key]) == "table" and pick.mats[key] or EMPTY
+    local planned = Int(m.craft)
+    if planned <= 0 or pick.extra or not pick.planAt or (pick.char or FM.PlayerName()) ~= FM.PlayerName() then return planned end
+    local uses = FM.PlanLinks().Uses -- (nil while no pick of the plan shown crafts)
+    local mine = uses and select(4, uses(pick, key))
+    return math_max(0, planned - (mine or 0))
+end
+
 -- The links of a pick of the plan shown: those it takes from and those it gives to (empty lists for none)
 local function Of(pick, links)
     links = links or FM.PlanLinks()

@@ -37,9 +37,11 @@
 
 local H = require("harness")
 
-local SOURCE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "trade/RequirementData.lua" }
+local SOURCE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "trade/RequirementData.lua",
+    "trade/CooldownData.lua", "trade/Cooldowns.lua" }
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/RequirementData.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
+    "trade/RequirementData.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua",
+    "trade/CooldownData.lua", "trade/Cooldowns.lua" }
 
 local LAB, STONE, ALCH_STONE = "279990", "9149", "13503"
 local SEWING, TANNING = "279945", "279941"
@@ -683,6 +685,26 @@ H.test("camp cooldown: read from a camp feature you hold; none held, on hold, ov
     H.eq(FM.CampCooldownLeft(), nil, "no API: not known")
 end)
 
+-- FRV-1006: the client's clock starts with the computer: such a start comes as a time before 0, or 2^32 ms ahead of the clock
+H.test("camp cooldown: one that began before the computer's last start gives its real minutes, a start that fits nothing none", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", SOURCE_FILES)
+    FM.InitializeSavedData()
+    local held = Stub(FM, env)
+    held[TANNING] = 1
+    env.clock = 600 -- the computer runs for 10 minutes
+    local start
+    env.C_Container = { GetItemCooldown = function() return start, 3600, 1 end }
+    start = env.GetTime() - 23 * 60
+    H.eq(start < 0, true, "(it began before the start)")
+    H.eq(FM.CampCooldownLeft(), 37 * 60, "a time before 0: 37 minutes left")
+    start = env.GetTime() - 23 * 60 + 4294967.296
+    H.eq(math.abs((FM.CampCooldownLeft() or 0) - 37 * 60) < 0.01, true, "2^32 ms ahead: 37 minutes, not thousands")
+    start = env.GetTime() - 3700 + 4294967.296
+    H.eq(FM.CampCooldownLeft(), nil, "over by then: no answer")
+    start = env.GetTime() + 999999
+    H.eq(FM.CampCooldownLeft(), nil, "a start that fits nothing: no answer")
+end)
+
 H.test("camp cooldown: the notes go on the plan's crafting picks only, and a frozen pick's earlier one is not doubled", function()
     local FM = H.LoadAddon("addons/ForeverMarket", SOURCE_FILES)
     local function P(kind, station, extra)
@@ -710,6 +732,22 @@ H.test("camp cooldown: the notes go on the plan's crafting picks only, and a fro
     picks[6].kind = "stock"
     FM.AddCampNotes(picks)
     H.same(Texts(picks[5]), { "an earlier line" }, "the Sewing Machine first now: its note gone")
+end)
+
+H.test("camp cooldown: a completed pick that stays shown is no station of the plan (FRV-1006)", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", SOURCE_FILES)
+    local function P(station, done)
+        return { kind = "craft", done = done, reasons = {}, row = { craft = { stations = { { name = station } } } } }
+    end
+    local picks = { P("Tanning Rack", true), P("Sewing Machine") }
+    FM.AddCampNotes(picks, function() return nil end)
+    H.same({ #picks[1].reasons, #picks[2].reasons }, { 0, 0 }, "the completed one brings the other no note")
+    picks[1].done = nil
+    FM.AddCampNotes(picks, function() return nil end)
+    H.eq(#picks[2].reasons, 1, "with crafts left it does")
+    picks[1].done = true
+    FM.AddCampNotes(picks, function() return 600 end)
+    H.same({ #picks[1].reasons, #picks[2].reasons }, { 0, 1 }, "the cooldown: named on the one still to craft")
 end)
 
 -- Until FRV-952 both were picks and the second one had the note; the rule itself is campstation_test.lua's

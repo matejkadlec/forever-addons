@@ -1128,16 +1128,18 @@ end
 -- buys, why (buyWhy[key], the newest bought run, the dearest: both ladders only climb): { at = what crafting its
 -- units would have cost each, vs = what buying them cost each, secs = the seconds of crafting one unit it saves }
 -- or { missing = the material that ran out for crafting them } or { cooldown = why its recipe's cooldown gives no
--- cast, FRV-520 }; for one it crafts, craftWhy[key] of the newest
--- crafted run: { at, vs } (FRV-69, the line says how much dearer buying was). Trials chain to a parent.
+-- cast, FRV-520 } or { station = why it is crafted at no camp station now, gone, FRV-1003, FM.CampMats }; for one it
+-- crafts, craftWhy[key] of the newest crafted run: { at, vs } (FRV-69, the line says how much dearer buying was). Trials
+-- chain to a parent.
 
 local function NewTrial(parent)
     -- short: the units of used that no listing at or under your max price holds now (FRV-381, Buy)
     -- cd: the recipe cooldowns it casts (FRV-520, FM.PicksCooldownWhy)
     -- ahCost: what its units of used were counted at, in sum by key (Buy: a unit at least at the material's reference
     -- price, FRV-196), for the sniper's dynamic price (FRV-558, FM.PickAHCounted)
+    -- secs: the seconds of crafting at each camp station, by its name (FRV-1004)
     return { parent = parent, used = {}, stock = {}, made = {}, madeAt = {}, fromMade = {}, vendor = {}, top = {},
-        crafted = {}, buyWhy = {}, craftWhy = {}, short = {}, cd = {}, ahCost = {} }
+        crafted = {}, buyWhy = {}, craftWhy = {}, short = {}, cd = {}, ahCost = {}, secs = {} }
 end
 
 local function Sum(trial, field, key)
@@ -1150,7 +1152,7 @@ local function Sum(trial, field, key)
 end
 
 local function Merge(dst, src)
-    for _, field in ipairs({ "used", "stock", "made", "fromMade", "vendor", "crafted", "short", "ahCost" }) do
+    for _, field in ipairs({ "used", "stock", "made", "fromMade", "vendor", "crafted", "short", "ahCost", "secs" }) do
         for key, n in pairs(src[field]) do dst[field][key] = (dst[field][key] or 0) + n end
     end
     for key, u in pairs(src.top) do
@@ -1318,6 +1320,9 @@ local function Take(key, n, part, trial, depth)
         -- a recipe with a cooldown (FRV-520: a transmute's bar): one run while its cooldown is ready and no other pick
         -- or run of this one casts it, the rest bought
         local owner = FM.CooldownOwner and FM.CooldownOwner(craft)
+        -- a recipe crafted at a camp station (FRV-1003, FM.CampMats): where the plan may craft it, or why it buys it
+        local camp = P.campMats or EMPTY
+        local station, noStation = camp.of and camp.of[key], camp.no and camp.no[key]
         while n > 0 do
             local units = math_min(n, makes)
             -- one run crafted, against buying the units still needed, per unit: a run's spare units stay as made for
@@ -1326,8 +1331,14 @@ local function Take(key, n, part, trial, depth)
             local runValue, runCapital = 0, 0
             local missing
             local cooldown = owner and FM.PicksCooldownWhy(craft, trial)
-            if cooldown then runValue = nil end
-            for _, sub in ipairs(not cooldown and craft.parts or EMPTY) do
+            -- no station for it, or no time left there (FRV-1004); your own pick still crafts what nobody sells
+            local refused = noStation
+            if station and camp.room and Sum(trial, "secs", station.name) + station.cast > camp.room[station.name] then
+                refused = { station = camp.full[station.name] .. ": no more crafts fit", full = camp.full[station.name] }
+            end
+            local none = cooldown or refused and not camp.soft
+            if none then runValue = nil end
+            for _, sub in ipairs(not none and craft.parts or EMPTY) do
                 local v, c = Take(sub.key, sub.n, sub, run, depth + 1)
                 if not v then
                     runValue, missing = nil, sub.key
@@ -1338,13 +1349,14 @@ local function Take(key, n, part, trial, depth)
             local bought = NewTrial(trial)
             local cost = Buy(key, units, bought)
             local secs = craft.secs and craft.secs / makes -- seconds of crafting per unit (nil: not known)
-            if runValue and (not cost or FM.CraftBeatsBuying(runValue / makes, cost / units, secs)) then
+            if runValue and (not cost or not refused and FM.CraftBeatsBuying(runValue / makes, cost / units, secs)) then
                 run.parent = nil
                 Merge(trial, run)
                 -- false: nothing left to buy them (no reason in the line, the older run's no longer holds)
                 trial.craftWhy[key] = cost and { at = runValue / makes, vs = cost / units } or false
                 trial.crafted[key] = (trial.crafted[key] or 0) + makes
                 if owner then trial.cd[owner] = craft.recipe or Name(key) end
+                if station then trial.secs[station.name] = (trial.secs[station.name] or 0) + station.cast end
                 if makes > units then
                     trial.made[key] = (trial.made[key] or 0) + makes - units
                     trial.madeAt[key] = runValue / makes
@@ -1356,10 +1368,11 @@ local function Take(key, n, part, trial, depth)
                 Merge(trial, bought)
                 -- why the plan buys: what crafting these units would have cost against buying them, or what ran out
                 -- (or its recipe's cooldown, FRV-520)
-                trial.buyWhy[key] = cooldown and { cooldown = cooldown }
+                trial.buyWhy[key] = cooldown and { cooldown = cooldown } or refused
                     or runValue and { at = runValue / makes, vs = cost / units, secs = secs } or { missing = missing }
                 value, capital = value + cost, capital + cost
             else
+                if refused and not cooldown then P.campShort = { key = key, why = refused.station, full = refused.full } end
                 return nil
             end
             n = n - units
@@ -1382,7 +1395,10 @@ end
 -- With both checked and one enough, a plan whose next craft is under the % goes on for the amount only while the crafts
 -- left can still reach it (extra: the units the pick has besides), P.pastPct then says so; P.byPct: planned by the %
 -- alone, once the amount was not reached (EvaluateKind)
-local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra)
+-- camp: the camp stations it crafts at (FM.CampMats, nil: not looked at). Its crafts there, its materials' too, fit into the
+-- time the station has left (FRV-1004): the next one that does not ends the plan (stop "station", stopText); of your own
+-- pick (soft) all are made, and its materials get what they leave
+local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra, camp)
     local makes = FM.CraftYield(row.craft) -- on average
     local sure = row.craft.makes or 1
     local sellNet = (sellAt or row.sell) * (1 - AH_CUT)
@@ -1392,8 +1408,22 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra)
     if owner then trial.cd[owner] = row.craft.recipe or Name(row.key) end
     local plan = { runs = 0, value = 0, capital = 0, profit = 0, trial = trial }
     local maxRuns = math_floor(unitsCap / sure + 1e-9)
+    P.campMats = camp
+    local at = camp and camp.room and camp.own
+    local cast = at and FM.CampCast(row.craft) or 0
+    if at and camp.soft then trial.secs[at] = maxRuns * cast end
     while plan.runs < maxRuns do
         local run = NewTrial(trial)
+        if at and not camp.soft then
+            if (trial.secs[at] or 0) + cast > camp.room[at] then
+                plan.stop = "station"
+                plan.stopText = camp.full[at] .. (plan.runs > 0 and ": no more crafts fit" or camp.others[at]
+                    and ": the plan's other crafts there leave no time for it" or ": not one craft fits")
+                break
+            end
+            run.secs[at] = cast
+        end
+        P.campShort = nil
         local value, capital, ok = 0, 0, true
         for _, part in ipairs(row.parts) do
             local v, c = Take(part.key, part.n, part, run, 0)
@@ -1404,7 +1434,10 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra)
             value, capital = value + v, capital + c
         end
         if not ok then
-            plan.stop = "materials"
+            local short = P.campShort -- what its material's station says when nobody sells it either
+            plan.stop = short and short.full and "station" or "materials"
+            plan.stopText = short and (short.full and string_format("%s: no more %s can be crafted there, and none is for sale",
+                short.full, Name(short.key)) or Name(short.key) .. " " .. short.why)
             break
         end
         local runProfit = sellNet * makes - value
@@ -1482,9 +1515,13 @@ end
 -- placed and still standing) the plan gets one, from the AH or crafted by its learned recipe, whichever is cheaper
 -- (FM.PicksStationPrice), paid as above. Each station is an entry of st.list (trade/Stations.lua: pick.stations), and its
 -- line among the reasons, { "t", its number }, is written when the tooltip shows it.
+-- FRV-1003: the camp stations the materials it crafts itself need (camp.list, FM.CampMats) come after its own, each entry
+-- with mat; one it gets costs the pick as its own does, and st.try = { [name] = why not } has it judged without it too
+-- (EvaluateKind). A station another pick gets serves the material as well, without tying the picks together (st.matRide).
 -- Returns their cost, a confidence factor, the names of the tools the plan buys and st = { cost, ride, price, name,
--- blueprint, list, tools = the bought ones that are no station, made = the stations it crafts }
-local function Tools(craft, reasons, c)
+-- blueprint, list, tools = the bought ones that are no station, made = the stations it crafts, mats = the names of those
+-- for its materials that it buys or crafts }
+local function Tools(craft, reasons, c, camp)
     local cost, conf, bought, st = 0, 1, {}, { cost = 0, list = {}, tools = {}, made = {} }
     local stations = {}
     for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft, P.toolsBought, not P.ownStock) or EMPTY) do stations[s.name] = s end
@@ -1621,6 +1658,32 @@ local function Tools(craft, reasons, c)
         else
             conf = conf * 0.8
             reasons[#reasons + 1] = { "n", "Needs " .. name .. " (could not check if you have one).", ORANGE }
+        end
+    end
+    for _, m in ipairs(camp and camp.list or EMPTY) do
+        local s, e = m.s, { mat = m.key, mats = m.more }
+        if s.own > 0 and s.gap > 0 and not s.learned then
+            Station(s, "short", e) -- (your own pick, P.campYes)
+        elseif s.own > 0 or s.placed then
+            Station(s, s.own > 0 and "held" or "placed", e)
+        elseif P.toolsBought[s.name] then
+            e.price, e.from, st.matRide = FM.PicksStationPrice(s, m.craft), P.stationBuyer[s.name] or nil, true
+            Station(s, "ride", e)
+        else
+            local price, how, ahPrice = FM.PicksStationPrice(s, m.craft)
+            if price then
+                cost, st.cost = cost + price, st.cost + price
+                st.price, st.name = st.price or price, st.name or s.name
+                local names = how == "buy" and bought or st.made
+                names[#names + 1] = s.name
+                st.mats = st.mats or {}
+                st.mats[#st.mats + 1] = s.name
+                st.try = st.try or {}
+                st.try[s.name] = FM.CampCostText(s.name, price)
+                e.price, e.ah, e.paid = price, how == "craft" and ahPrice or nil, true
+            end
+            if not price and not s.learned then conf = conf * 0.8 end
+            Station(s, price and how or s.learned and "make" or "none", e)
         end
     end
     return cost, conf, bought, st
@@ -2447,7 +2510,11 @@ local function EvaluateCraft(c)
         learnCost = c.learnCost
         cap = cap - learnCost
     end
-    local toolCost, toolConf, toolsToBuy, st = Tools(row.craft, reasons, c)
+    -- the camp stations it crafts at, its materials' too (FRV-1003); one a material needs that costs something: judged
+    -- without it as well (P.campTry, EvaluateKind)
+    local camp = c.kind ~= "level" and FM.CampMats(row, c) or nil
+    local toolCost, toolConf, toolsToBuy, st = Tools(row.craft, reasons, c, camp)
+    P.campTry = st.try
     -- a station from its Blueprint (FRV-454)
     local bp = c.kind ~= "level" and st.blueprint or nil
     cap = cap - toolCost
@@ -2504,17 +2571,18 @@ local function EvaluateCraft(c)
     if runsMax < 1 then return OnlyHeld(BatchShort(b, room, makes)) end
     if cap <= 0 then return OnlyHeld(NoGold()) end
     -- (b.dep: the deposit of the batch's length, FRV-830)
-    local plan = PlanCraft(row, cap, unitsMax, waiting and waiting.T or sell, want ~= nil or risen, b.dep, held + gone)
+    local plan = PlanCraft(row, cap, unitsMax, waiting and waiting.T or sell, want ~= nil or risen, b.dep, held + gone, camp)
     if risen and not want then
         -- the batch the plan would take: what its gold and the materials left make of it, whatever that earns. Its crafts
         -- are planned at the price for that many
         P.judged = math_max(1, plan.items + plan.bonus + held)
         CountFor(P.judged)
-        plan = PlanCraft(row, cap, unitsMax, sell, false, b.dep, held + gone)
+        plan = PlanCraft(row, cap, unitsMax, sell, false, b.dep, held + gone, camp)
     end
     P.tried = plan.tried or plan.trial -- what the materials would cost, for the reason of a later drop (FRV-133)
     if plan.runs == 0 then
         if plan.stop == "gold" then return OnlyHeld(NoGold()) end
+        if plan.stopText then return OnlyHeld(plan.stopText) end -- (FRV-1003, FRV-1004)
         if look and plan.stop == "margin" then return nil, look.Why(UnderProfit(sellNet - tableCost, tableCost)) end
         local rule = P.profit
         return OnlyHeld(plan.stop == "margin" and (rule.pct and (not rule.amount or rule.logic == "both")
@@ -2522,6 +2590,9 @@ local function EvaluateCraft(c)
             or "no craft earns more than its deposit with the materials on the AH now")
             or "no craft earns its margin with the materials on the AH now")
     end
+    -- its stations as the plan uses them (FRV-1003); one it would get and craft nothing at: without it is the pick
+    -- (EvaluateKind)
+    if camp and not FM.CampUsed(camp, plan, st, reasons, row) then return nil end
     local made = plan.items
     -- the whole units a Legacy perk's extra results add on average (FRV-477): listed with the others, in Expected and
     -- the cost per item, never in the crafts or the materials
@@ -2659,10 +2730,17 @@ local function EvaluateCraft(c)
     -- to that pick ("Only do with Pick #1.", stationWith: the items of the picks it needs, FM.PickOnlyWithText)
     pick.stationCost = stationCost > 0 and stationCost or nil
     if st.ride and c.kind ~= "level" and own - (st.price or 0) < P.minScore then pick.stationWith = { st.ride } end
+    if st.mats then -- (FRV-1003) the stations of its materials are among the tools it brings the plan (Commit)
+        pick.tools = {}
+        for _, list in ipairs({ row.craft.tools or EMPTY, st.mats }) do
+            for _, name in ipairs(list) do pick.tools[#pick.tools + 1] = name end
+        end
+    end
+    pick.campSecs = camp and camp.secs -- its crafting at each camp station (FRV-1004, FM.CampAdd)
     -- FRV-453: a craft that buys nothing (no material, no tool, no station; none another pick buys): what you hold covers
     -- it, Crafting diversity does not keep it out (HeldCraft in FM.ComputePicks)
     pick.fromHeld = c.kind == "craft" and not P.noStock and plan.capital <= 0 and toolCost <= 0 and stationCost <= 0
-        and not st.ride or nil
+        and not st.ride and not st.matRide or nil
     -- what to do, in order (Evaluate adds the listing): learn > use > take > mail > buy > make > wait
     local steps = {}
     if c.kind == "learn" then steps[#steps + 1] = LearnStep(c) end
@@ -2789,7 +2867,7 @@ local function EvaluateCraft(c)
         list[#list + 1] = { "l", "Worst case per item", M(pessProfit) .. GREY .. "  at " .. M(pessSell) .. "|r" }
     end
     -- (a pick a light pass holds, FRV-768: its number is the plan's, so is what ended it)
-    pick.stopWhy = plan.stop or c.set and c.set.pin and c.set.was.stopWhy or nil
+    pick.stopWhy = plan.stopText or plan.stop or c.set and c.set.pin and c.set.was.stopWhy or nil
     if pick.stopWhy then
         local stops = { margin = "the next craft would earn too little", gold = "your gold share ends there",
             materials = "no more materials at a usable price" }
@@ -4199,14 +4277,39 @@ local function EvaluateKind(c)
     -- judged again buying the one on the AH, kept when that gives a pick (one that crafts, over a Stock pick); never for
     -- a recipe whose other station only its Blueprint can make (blueprintNone)
     P.blueprintOverAH = nil
+    -- (FRV-1003) A pick that crafts a material at a camp station which costs something, or which leaves its own crafts there too
+    -- little time (FRV-1004), is judged once more buying that material (P.campNo): the better of the two stays, one that
+    -- crafts before a Stock pick, then the higher score. Your own pick that crafts one nobody sells although its station does
+    -- not fit (P.campForced) is judged once more with that station (P.campYes): in its steps, notes and costs
+    local function Stationed(of)
+        P.campTry, P.campForced = nil, nil
+        local pick, why = EvaluateCraft(of)
+        local no, yes = P.campTry, P.campForced
+        P.campTry, P.campForced = nil, nil
+        if no or yes then
+            local tried, past, units = P.tried, P.pastPct, P.judged
+            P.pastPct, P.campNo, P.campYes = nil, not yes and no or nil, yes
+            local ok, again, againWhy = pcall(EvaluateCraft, of)
+            local forced = P.campForced
+            P.campNo, P.campYes, P.campTry, P.campForced = nil, nil, nil, nil
+            if not ok then error(again, 0) end
+            local stock, stockAgain = pick and pick.kind == "stock", again and again.kind == "stock"
+            if yes and again then return again, againWhy end
+            local better = again and not forced
+                and (not pick or stock and not stockAgain or stock == stockAgain and again.score > pick.score)
+            if better or not pick and not why then return again, againWhy end
+            P.tried, P.pastPct, P.judged = tried, past, units
+        end
+        return pick, why
+    end
     -- (FRV-635) planned past the % for the amount per pick, which its crafts did not reach: judged again by the % alone.
     -- of: the candidate, c or its Stock pick (c.orStock)
     local function Judged(of)
         P.pastPct = nil
-        local pick, why = EvaluateCraft(of)
+        local pick, why = Stationed(of)
         if P.pastPct and (not pick or (pick.kind == "stock" and not of.stockOnly)) then
             P.byPct = true
-            local ok, again, againWhy = pcall(EvaluateCraft, of)
+            local ok, again, againWhy = pcall(Stationed, of)
             P.byPct = nil
             if not ok then error(again, 0) end
             if again then pick, why = again, againWhy end -- none again: the first reason says what it earns and why
@@ -4260,7 +4363,7 @@ local function EvaluateKind(c)
             return c.heldWhy
         end
         local function Judge()
-            local one = PlanCraft(row, math.huge, sure, nil, true, 0, 0)
+            local one = PlanCraft(row, math.huge, sure, nil, true, 0, 0, FM.CampMats(row, c))
             if one.runs < 1 then return nil, c.heldLook end -- an earlier pick of the plan uses them
             local cost = one.value / yield
             local unit = row.sell * (1 - AH_CUT) - cost
@@ -4576,11 +4679,15 @@ do
     -- its results (an error is the caller's) and the answers; nil: not to be kept
     local function Noted(fn, arg, rows)
         local asked = {}
-        for _, row in ipairs(rows) do
-            for _, s in ipairs(row.craft and type(row.craft.stations) == "table" and row.craft.stations or EMPTY) do
+        local function Stations(craft)
+            for _, s in ipairs(craft and type(craft.stations) == "table" and craft.stations or EMPTY) do
                 if s.key then asked[s.key] = true end
-                if s.key and row.craft.other and row.craft.char then asked[s.key .. "@" .. row.craft.char] = true end
+                if s.key and craft.other and craft.char then asked[s.key .. "@" .. craft.char] = true end
             end
+        end
+        for _, row in ipairs(rows) do
+            Stations(row.craft)
+            for _, part in ipairs(row.craft and row.parts or EMPTY) do Stations(FM.CampPart(part)) end -- (FRV-1003)
         end
         P.asked = asked
         local ok, a, b = pcall(fn, arg)
@@ -4657,10 +4764,11 @@ do
         return c
     end
 
-    -- What judging reads of the plan's state: the gold and what one pick may take of it, the tools and stations bought
+    -- What judging reads of the plan's state: the gold and what one pick may take of it, the tools and stations bought, the
+    -- camp stations it could craft at (FRV-1003)
     local function State(c)
         local list = { Rest(), P.perPick, P.budget, P.budgetLeft, P.goldLeft, P.goldAhead, P.places, P.slots, P.minScore,
-            tostring(P.heldOnly), tostring(c.heldWhy), SoldBack(c.row.key) }
+            tostring(P.heldOnly), tostring(c.heldWhy), SoldBack(c.row.key), FM.CampState(c.row) }
         local tools = {}
         for name in pairs(P.toolsBought) do tools[#tools + 1] = name .. "=" .. tostring(P.stationBuyer[name]) end
         table_sort(tools)
@@ -4855,6 +4963,7 @@ local function Commit(pick, rank)
     for owner, recipe in pairs(trial.cd or EMPTY) do
         if not P.cooldownUsed[owner] then P.cooldownUsed[owner] = { key = pick.key, recipe = recipe } end
     end
+    FM.CampAdd(pick.campSecs) -- its crafting at a camp station leaves the picks after it the rest (FRV-1004)
 end
 
 -- A pick as the table keeps it: the market numbers of the row it was made from (FRV-67: On AH with yours, C/8h, C/24h:
@@ -4921,6 +5030,7 @@ end
 function FM.CampRemark(picks)
     if not FM.AddCampNotes then return end
     local ok, err = pcall(FM.AddCampNotes, picks, FM.CampCooldownLeft)
+    if ok and FM.StationTimeNotes then ok, err = pcall(FM.StationTimeNotes, picks) end -- your own that take longer (FRV-1004)
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end
 
@@ -6430,7 +6540,16 @@ function FM.FrozenNeeds(list)
         local function Held(key, still, coming, others, own)
             return math_max(0, math_min(own, still, still - coming + others) - Gone(key))
         end
-        local need = (tonumber(p.invest) or 0) - FM.StationsPaid(p, boughtTo) -- (its station: bought or there, FRV-740)
+        -- the crafting it still needs at a camp station (FRV-1004); a material: what it still crafts of it for itself. Marks
+        -- the stations it needs no more, whose price is off its need below
+        p.campSecs = FM.CampLeft(p, share, function(key, planned)
+            local own, craft
+            if made > 0 and links.Uses then own = links.Uses(p, key, boughtTo) end
+            if own then _, craft = Uses(key, 0) end
+            return craft or share * planned
+        end, true)
+        -- (its station: bought, there, or needed no more, FRV-740, FRV-1003)
+        local need = (tonumber(p.invest) or 0) - FM.StationsPaid(p, boughtTo)
         local left, seen, keep, spent = {}, {}, {}, {}
         -- what it buys of each item at a vendor, and what of it is bought
         local sold = {}
@@ -6525,6 +6644,7 @@ function FM.KeepTaken(p, rank)
         Apply(setmetatable({ tools = FM.PickBrings(p, p.took.tools) }, { __index = p.took }), p.key, rank, p.char)
     end
     FM.StationFrom(p)
+    FM.CampAdd(FM.CampShown(p))
 end
 
 -- A frozen pick takes what it still needs from the pass first (FM.ComputePicks, before the plan's own picks): its gold
@@ -6570,6 +6690,7 @@ function FM.FrozenTake(p)
     for k, list in pairs(P.taken) do before[k] = #list end
     Apply(apply, p.key, p.frozenPos or 1, p.char)
     FM.StationFrom(p)
+    FM.CampAdd(p.campSecs)
     local entries = {}
     for k, list in pairs(P.taken) do
         for j = (before[k] or 0) + 1, #list do entries[#entries + 1] = list[j] end
@@ -6838,7 +6959,8 @@ local function StartPass(ctx)
         counted = type(ctx.counted) == "table" and ctx.counted or {}, -- the tools you hold (ItemCount)
         stationBuyer = {}, -- the item of the pick that buys each crafting station of the plan (FRV-407, Tools)
         cooldownUsed = {}, -- the recipe cooldowns the plan's picks cast (FRV-520, FM.PicksCooldownWhy)
-        camp = { at = {}, by = {}, left = {}, chosen = {}, options = {} }, -- the camp station each character places (FRV-952)
+        -- the camp station each character places (FRV-952) and the crafting there (FRV-1004)
+        camp = { at = {}, by = {}, left = {}, chosen = {}, options = {}, secs = {}, ahead = {}, wanted = {} },
         listInfo = listInfo, yours = listed and type(listed.yours) == "table" and listed.yours or {},
         book = ctx.book or FM.ListingsRecord(ctx.nowMinutes), usual = {}, deposits = ctx.deposits or DepositShares(),
         filters = filters, noStock = filters.noStock and true or false, level = FM.PlayerLevel(), prof = FM.TableProf(s),
@@ -7077,9 +7199,14 @@ end
 --     says so, and only units of it you hold can be one, a Stock pick (FM.CampStock)
 --   * while the character's cooldown runs none that needs a station it has not placed is one
 --   * your own picks are never kept out; two of them that need different stations keep FRV-523's note (FM.AddCampNotes)
+-- FRV-1003: a material the plan would craft itself at a camp station counts as a pick's own recipe does (FM.CampMats): its
+-- station is the plan's one, or the material is bought. FRV-1004: what the picks craft at one station, their materials too,
+-- fits into the time it stands (FM.StationSeconds): yours first, which are never made smaller, then the plan's own.
 -- Functions of FM, not locals: the file's main chunk is at Lua 5.1's 200 locals.
 -- P.camp = { at = { [character] = station }, by = { [character] = the item of your pick that decided it }, left = the
--- cooldowns read, chosen, options = { [character] = the station chosen, all that gave a pick } (kept by later passes) }
+-- cooldowns read, chosen, options = { [character] = the station chosen, all that gave a pick } (kept by later passes),
+-- secs, ahead = { ["character@station"] = the seconds of crafting there of the picks so far, of your set picks still to
+-- come }, wanted = { [character] = { [station] = true } } what the candidates' own recipes need }
 
 -- The character that crafts it and the stations it would have to place (trade/Sources.lua FM.CampToPlace)
 function FM.CampNeeds(craft)
@@ -7087,15 +7214,281 @@ function FM.CampNeeds(craft)
     return FM.PlayerName and FM.PlayerName() or "", EMPTY
 end
 
+-- The camp station a recipe is crafted at: the one of that name, else the first; nil for none (an entry of its stations)
+function FM.CampStationOf(craft, name)
+    for _, s in ipairs(type(craft) == "table" and type(craft.stations) == "table" and craft.stations or EMPTY) do
+        if FM.IsCampStation and FM.IsCampStation(s) and (not name or s.name == name) then return s end
+    end
+    return nil
+end
+
+-- The recipe a plan can craft a material of a row by (its part), when that needs a camp station; else nil
+function FM.CampPart(part)
+    local made = part.src == "craft" and part or part.craftAlt
+    return made and made.parts and FM.CampStationOf(made) and made or nil
+end
+
+-- The seconds of one craft: its cast and the gap after it, the usual cast where the client does not tell it
+function FM.CampCast(craft) return FM.CraftSeconds and FM.CraftSeconds(craft) or COUNT.TIME.CAST end
+
+function FM.CampCostText(name, price)
+    return string_format("%s (%s) would cost more than it saves", FM.StationName(name), M(price))
+end
+
+-- The camp features' cooldown of a character in this plan: its seconds, false for none
+function FM.CampCooldown(who)
+    local left = P.camp.left
+    if left[who] == nil then left[who] = FM.CampCooldownLeft and FM.CampCooldownLeft(who) or false end
+    return left[who]
+end
+
+-- The camp stations a craft of the plan uses: its own recipe's and those of the materials it would craft itself (FRV-1003),
+-- with the seconds left at each (FRV-1004). c: its candidate (nil: as the plan's own). A material is crafted at the station
+-- its pick's own recipe needs, one that stands, or the plan's one; else it is bought, and only your own pick (soft) crafts
+-- it all the same when nobody sells it. Returns { own = its recipe's station, of = { [material] = { name, cast } }, no =
+-- { [material] = { station = why it is not crafted, gone = its character cannot place the station now } }, list = the
+-- stations only its materials need: { s = FM.CraftStations' entry, craft, key = the first material, keys, more }, room = {
+-- [station] = seconds } (nil: not limited, a pick that is held as it was planned), full = { [station] = how long it
+-- stands }, others = { [station] = true } where other picks craft too, soft }
+function FM.CampMats(row, c)
+    local craft, camp, set = row.craft, P.camp, c and c.set
+    local who, names = FM.CampNeeds(craft)
+    local carry = not set and c and FM.PicksCarry(c)
+    local out = { of = {}, no = {}, list = {}, full = {}, others = {}, soft = set and not set.pin or false,
+        room = not (set and set.pin or carry and carry.keep) and {} or nil }
+    local function Room(s)
+        if out.full[s.name] then return end
+        local id = who .. "@" .. s.name
+        local others = (camp.secs[id] or 0) + (set and 0 or camp.ahead[id] or 0)
+        out.full[s.name] = FM.StationStandsText and FM.StationStandsText(s, craft.other) or ""
+        out.others[s.name] = others > 0 or nil
+        if out.room then out.room[s.name] = (FM.StationSeconds and FM.StationSeconds(s, craft.other) or math.huge) - others end
+    end
+    local own = FM.CampStationOf(craft, names[1])
+    if own then
+        out.own = own.name
+        Room(own)
+    end
+    local brings, at = names[1], {}
+    for _, part in ipairs(row.parts or EMPTY) do
+        local made = FM.CampPart(part)
+        if made then
+            local place = (select(2, FM.CampNeeds(made)))
+            local s = FM.CampStationOf(made, place[1])
+            local mine = place[1] ~= nil and place[1] == names[1] and not place[2]
+            local why, other, gone
+            if place[1] then
+                why, other = FM.CampWhy(made)
+                if mine and other then why, other = nil, nil end -- (your own pick: it goes to that station anyway)
+                gone = why ~= nil or nil
+                if not why and brings and place[1] ~= brings then
+                    why = string_format("needs %s, this pick uses %s (1 hour shared cooldown)", FM.StationName(s.name),
+                        FM.StationName(brings))
+                end
+                -- your number brings no station for a material while the plan's own picks need another
+                for name in pairs(not why and out.soft and not mine and not camp.at[who] and camp.wanted[who] or EMPTY) do
+                    if name ~= s.name and not camp.wanted[who][s.name] then
+                        why = string_format("needs %s, the plan may use %s (1 hour shared cooldown)", FM.StationName(s.name),
+                            FM.StationName(name))
+                    end
+                end
+            end
+            why = why or P.campNo and P.campNo[s.name]
+            local forced = P.campYes and P.campYes[part.key] -- your own pick crafts it all the same
+            if forced then why, gone = nil, nil end
+            local m = at[s.name]
+            if not why and not m and not (own and FM.CampStationOf(craft, s.name)) then
+                m = { craft = made, key = part.key, keys = {} }
+                for _, e in ipairs(FM.CraftStations(made, P.toolsBought, not P.ownStock)) do
+                    if e.name == s.name then m.s = e end
+                end
+                local e = m.s
+                if forced then
+                    why = nil
+                elseif e.gap > 0 and not e.learned then
+                    why = "you miss the skill to place " .. FM.StationName(s.name)
+                elseif e.own <= 0 and not e.placed and not P.toolsBought[s.name] then
+                    local price = FM.PicksStationPrice(e, made)
+                    if not price and not e.learned then
+                        why = string_format("needs %s: none is to be had now", FM.StationName(s.name))
+                    elseif price and P.campNo then
+                        why = FM.CampCostText(s.name, price)
+                    end
+                end
+                if not why then
+                    at[s.name] = m
+                    out.list[#out.list + 1] = m
+                    if place[1] then brings = place[1] end
+                end
+            end
+            if why then
+                out.no[part.key] = { station = why, gone = gone }
+            else
+                out.of[part.key] = { name = s.name, cast = FM.CampCast(made) }
+                if m then
+                    m.more = next(m.keys) and true or nil
+                    m.keys[part.key] = true
+                end
+                Room(s)
+            end
+        end
+    end
+    return out
+end
+
+-- The stations of a craft as its plan uses them: camp.secs = its crafting at each, in seconds ({ ["character@station"] },
+-- pick.campSecs), and on the stations' entries, secs of its own crafts and crafts = { [material] = seconds }; one no
+-- material is crafted at after all is taken out. Returns false when it would pay for such a one. Where its own crafts end with
+-- the station's time and its materials took some of it, it is judged buying them too (P.campTry, EvaluateKind). Materials your
+-- own pick crafted although their station does not fit: P.campForced
+function FM.CampUsed(camp, plan, st, reasons, row)
+    local trial, of = plan.trial, {}
+    for key in pairs(camp.no) do
+        if (trial.crafted[key] or 0) > 0 then
+            P.campForced = P.campForced or {}
+            P.campForced[key] = true
+        end
+    end
+    for key, m in pairs(camp.of) do
+        local n = trial.crafted[key] or 0
+        if n > 0 then
+            for _, part in ipairs(row.parts) do
+                local made = part.key == key and FM.CampPart(part)
+                if made then
+                    of[m.name] = of[m.name] or {}
+                    of[m.name][key] = n / (made.sure or made.makes or 1) * m.cast
+                end
+            end
+        end
+    end
+    if plan.stop == "station" and camp.own and of[camp.own] then
+        P.campTry = P.campTry or {}
+        P.campTry[camp.own] = camp.full[camp.own] .. ": no more crafts fit"
+    end
+    -- (the entries of the materials' stations are the last ones, and so are their lines)
+    local mats = {}
+    while st.list[1] and st.list[#st.list].mat do
+        table.insert(mats, 1, table.remove(st.list))
+        table.remove(reasons)
+    end
+    local rides = false
+    for _, e in ipairs(mats) do
+        if of[e.name] then
+            st.list[#st.list + 1] = e
+            reasons[#reasons + 1] = { "t", #st.list }
+            rides = rides or e.how == "ride"
+        elseif e.paid then
+            return false
+        end
+        e.paid = nil
+    end
+    st.matRide = rides or nil
+    local who = FM.CampNeeds(row.craft)
+    camp.secs = {}
+    for _, e in ipairs(st.list) do
+        if FM.IsCampStation(e) then
+            local secs = not e.mat and plan.runs * FM.CampCast(row.craft) or 0
+            e.secs, e.crafts = secs > 0 and secs or nil, of[e.name]
+            for _, n in pairs(of[e.name] or EMPTY) do secs = secs + n end
+            camp.secs[who .. "@" .. e.name] = secs
+        end
+    end
+    return true
+end
+
+-- What a pick takes of a station's time (FRV-1004), nil for none: { id = its character's station, runs = its crafts, each =
+-- the seconds of one with its materials', left = what the plan's picks so far and yours still to come leave of the time }
+function FM.CampTime(craft, pick, name)
+    local id, runs = FM.CampNeeds(craft) .. "@" .. name, tonumber(pick.runs) or 0
+    local s, secs = FM.CampStationOf(craft, name), pick.campSecs and pick.campSecs[id] or 0
+    if not s or secs <= 0 or runs <= 0 or not FM.StationSeconds then return nil end
+    return { id = id, runs = runs, each = secs / runs,
+        left = math_max(0, FM.StationSeconds(s, craft.other) - (P.camp.secs[id] or 0) - (P.camp.ahead[id] or 0)) }
+end
+
+-- A pick's crafting at the camp stations joins the plan's (secs as pick.campSecs)
+function FM.CampAdd(secs)
+    local all = P.camp.secs
+    for id, n in pairs(type(secs) == "table" and secs or EMPTY) do all[id] = (all[id] or 0) + n end
+end
+
+-- The crafting a pick still needs at its camp stations: share = the part of its own crafts left to make, Left(material, the
+-- units its plan crafts) = those it still crafts. mark: a station its materials need no more is marked done. One planned
+-- before FRV-1004 says no seconds: its crafts at the usual cast
+function FM.CampLeft(p, share, Left, mark)
+    local craft, secs = FM.CampCraftOf(p), {}
+    if not craft then return nil end
+    local who = FM.CampNeeds(craft)
+    for _, s in ipairs(type(p.stations) == "table" and p.stations or EMPTY) do
+        local own = tonumber(s.secs)
+            or not s.mat and not s.crafts and (tonumber(p.runs) or 0) * FM.CampCast(p.row and p.row.craft or EMPTY) or 0
+        local left = 0
+        for key, n in pairs(type(s.crafts) == "table" and s.crafts or EMPTY) do
+            local m = type(p.mats) == "table" and type(p.mats[key]) == "table" and p.mats[key] or EMPTY
+            local planned = tonumber(m.craft) or 0
+            if planned > 0 then left = left + n * math_max(0, math_min(1, Left(key, planned) / planned)) end
+        end
+        if mark and s.mat then s.done = left <= 0 or nil end
+        left = left + share * own
+        if left > 0 and FM.IsCampStation and FM.IsCampStation(s) then secs[who .. "@" .. s.name] = left end
+    end
+    return next(secs) and secs or nil
+end
+
+-- The same of a pick of the plan shown, by its progress now
+function FM.CampShown(p)
+    local crafted, made = FM.PickProgress(p), tonumber(p.made) or 0
+    local share = crafted and made > 0 and math_max(0, math_min(1, 1 - (crafted - (tonumber(p.base) or 0)) / made)) or 1
+    return FM.CampLeft(p, share, function(key, planned) return FM.CraftsLeft and FM.CraftsLeft(p, key) or planned end)
+end
+
+-- What judging a craft reads of the plan's camp stations, in one text (FRV-770's kept looks)
+function FM.CampState(row)
+    local list = {}
+    local function Add(craft)
+        local s = FM.CampStationOf(craft)
+        if not s then return end
+        local who = FM.CampNeeds(craft)
+        local id, left = who .. "@" .. s.name, FM.CampCooldown(who)
+        list[#list + 1] = table_concat({ id, tostring(P.camp.at[who]), left and math_ceil(left / 60) or 0, P.camp.secs[id] or 0,
+            P.camp.ahead[id] or 0, FM.StationSeconds and FM.StationSeconds(s, craft.other) or 0 }, ":")
+    end
+    if row.craft then
+        Add(row.craft)
+        for _, part in ipairs(row.parts or EMPTY) do Add(FM.CampPart(part)) end
+    end
+    return table_concat(list, " ")
+end
+
+-- Why a pick of a plan that is held stands no more (FRV-1003): it crafted a material at a camp station its character cannot
+-- place now, and the units still missing would have to be bought. nil when it stands
+function FM.CampLost(pick, was)
+    for key, m in pairs(type(was) == "table" and type(was.mats) == "table" and was.mats or EMPTY) do
+        local now = pick.mats and pick.mats[key]
+        if type(m) == "table" and (tonumber(m.craft) or 0) > 0 and now and now.buyWhy and now.buyWhy.gone then
+            return Name(key) .. " " .. now.buyWhy.station
+        end
+    end
+    return nil
+end
+
 -- Whether a pick or a candidate crafts: what needs a station
 function FM.CampCrafts(kind) return kind == "craft" or kind == "wait" or kind == "learn" end
 
--- The craft of a pick, being made (cand), shown (row) or frozen without a row now (its stations as saved)
+-- The craft of a pick, being made (cand), shown (row) or frozen without a row now (its stations as saved), with the
+-- stations of the materials it crafts (FRV-1003)
 function FM.CampCraftOf(p)
     if not FM.CampCrafts(p.kind) then return nil end
     local row = p.cand and p.cand.row or p.row
-    if row then return row.craft end
-    return p.stations and { stations = p.stations, other = p.char ~= nil, char = p.char } or nil
+    local craft = row and row.craft
+    if not craft then
+        if not p.stations then return nil end
+        craft = { stations = {}, other = p.char ~= nil, char = p.char }
+        for _, s in ipairs(p.stations) do
+            if not s.mat then craft.stations[#craft.stations + 1] = s end
+        end
+    end
+    return FM.CampWith and FM.CampWith(craft, p) or craft
 end
 
 -- Why a craft can be no pick of the plan's own for the station its character would have to place, nil when it can. The
@@ -7104,8 +7497,7 @@ function FM.CampWhy(craft)
     local who, names = FM.CampNeeds(craft)
     if not names[1] then return nil end
     local camp, need = P.camp, FM.StationName(names[1])
-    if camp.left[who] == nil then camp.left[who] = FM.CampCooldownLeft(who) or false end
-    local left = camp.left[who]
+    local left = FM.CampCooldown(who)
     if left then
         return string_format("needs %s: %s camp features are on cooldown for %d min", need, who == P.me and "your" or who .. "'s",
             math_ceil(left / 60))
@@ -7129,6 +7521,33 @@ function FM.CampMark(candidates)
     for _, c in ipairs(candidates) do c.campOut, c.campOther = FM.CampOut(c) end
 end
 
+-- The stations the candidates' own recipes need (none of the taken): P.camp.wanted
+function FM.CampWanted(candidates, taken)
+    for i, c in ipairs(candidates) do
+        if not taken[i] and FM.CampCrafts(c.kind) and not c.stockOnly and not c.campOut then
+            local who, names = FM.CampNeeds(c.row.craft)
+            if names[1] then
+                P.camp.wanted[who] = P.camp.wanted[who] or {}
+                P.camp.wanted[who][names[1]] = true
+            end
+        end
+    end
+end
+
+-- Whether the station of the plan keeps a candidate of this character from crafting a material at another one (FRV-1003)
+function FM.CampRefused(candidates, who)
+    for _, c in ipairs(candidates) do
+        if FM.CampCrafts(c.kind) and not c.stockOnly and not c.campOut then
+            local char, names = FM.CampNeeds(c.row.craft)
+            for _, part in ipairs(char == who and not names[1] and c.row.parts or EMPTY) do
+                local made = FM.CampPart(part)
+                if made and select(2, FM.CampWhy(made)) then return true end
+            end
+        end
+    end
+    return false
+end
+
 -- A pick that joins the plan brings the station its character places, when it has none yet. Returns whether it did
 function FM.CampJoin(pick)
     local who, names = FM.CampNeeds(FM.CampCraftOf(pick))
@@ -7144,7 +7563,9 @@ function FM.CampFix(frozen, set, skip)
     for _, p in ipairs(frozen) do list[#list + 1] = { pos = p.frozenPos or 1, key = p.key, craft = FM.CampCraftOf(p) } end
     for _, c in ipairs(set) do
         if FM.CampCrafts(c.kind) and not (skip and skip[c.row.key]) and not (c.set.pin and FM.CampOut(c)) then
-            list[#list + 1] = { pos = c.set.pos or 1, key = c.row.key, craft = c.row.craft, pin = c.set.pin }
+            -- (a plan that is held: with the stations its picks craft their materials at, FRV-1003)
+            local craft = c.set.pin and FM.CampWith and FM.CampWith(c.row.craft, c.set.was) or c.row.craft
+            list[#list + 1] = { pos = c.set.pos or 1, key = c.row.key, craft = craft, pin = c.set.pin }
         end
     end
     for i, e in ipairs(list) do e.i = i end
@@ -7161,25 +7582,36 @@ function FM.CampFix(frozen, set, skip)
 end
 
 -- The characters whose station is still open and whose candidates (none of the taken) need different ones: { { who, names =
--- the stations in the candidates' order, of = { [name] = their indexes } } }. tried: { [who] = { [name] = true } }, those that
+-- the stations in the candidates' order, of = { [name] = their indexes }, mats = the same of those that need it for a
+-- material only (FRV-1003), craft = { [name] = a recipe that needs it } } }. tried: { [who] = { [name] = true } }, those that
 -- gave no pick in an earlier try of this plan: what is left is the choice, also a single one
 function FM.CampContest(candidates, taken, tried)
     local list, by = {}, {}
+    local function Add(who, name, i, craft, field)
+        if P.camp.at[who] or tried and tried[who] and tried[who][name] then return end
+        if not by[who] then
+            by[who] = { who = who, names = {}, of = {}, mats = {}, craft = {} }
+            list[#list + 1] = by[who]
+        end
+        local w = by[who]
+        if not w.craft[name] then
+            w.craft[name], w.of[name], w.mats[name] = craft, {}, {}
+            w.names[#w.names + 1] = name
+        end
+        local at = w[field][name]
+        if at[#at] ~= i then at[#at + 1] = i end
+    end
     for i, c in ipairs(candidates) do
         if not taken[i] and FM.CampCrafts(c.kind) and not c.stockOnly and not c.campOut then
             local who, names = FM.CampNeeds(c.row.craft)
-            local name = names[1]
-            if name and not P.camp.at[who] and not (tried and tried[who] and tried[who][name]) then
-                if not by[who] then
-                    by[who] = { who = who, names = {}, of = {} }
-                    list[#list + 1] = by[who]
+            if names[1] then
+                Add(who, names[1], i, c.row.craft, "of")
+            else
+                for _, part in ipairs(c.row.parts or EMPTY) do
+                    local made = FM.CampPart(part)
+                    local need = made and not FM.CampWhy(made) and select(2, FM.CampNeeds(made)) or EMPTY
+                    if need[1] then Add(who, need[1], i, made, "mats") end
                 end
-                local w = by[who]
-                if not w.of[name] then
-                    w.of[name] = {}
-                    w.names[#w.names + 1] = name
-                end
-                table.insert(w.of[name], i)
             end
         end
     end
@@ -7451,8 +7883,8 @@ function FM.PlanPass(out, ctx)
         for k, list in pairs(P.taken) do counts[k] = #list end
         local d = P.diversity
         return { used = Copy(P.used), stock = Copy(P.stockLeft), tools = Copy(P.toolsBought), buyer = Copy(P.stationBuyer),
-            cd = Copy(P.cooldownUsed), counts = counts, budget = P.budgetLeft, gold = P.goldLeft, new = d and Copy(d.new),
-            dused = d and d.used }
+            cd = Copy(P.cooldownUsed), secs = Copy(P.camp.secs), counts = counts, budget = P.budgetLeft, gold = P.goldLeft,
+            new = d and Copy(d.new), dused = d and d.used }
     end
     local function Back(snap)
         local function Refill(t, from)
@@ -7464,6 +7896,7 @@ function FM.PlanPass(out, ctx)
         Refill(P.toolsBought, snap.tools)
         Refill(P.stationBuyer, snap.buyer)
         Refill(P.cooldownUsed, snap.cd)
+        Refill(P.camp.secs, snap.secs)
         for k, list in pairs(P.taken) do
             local n = snap.counts[k]
             if n then
@@ -7484,9 +7917,13 @@ function FM.PlanPass(out, ctx)
     -- at least, `places` at most) while your minimum profit is passed, as one pick must. Its picks are then judged one
     -- after another as the plan would take them, each paying the part of the price its score is of the group's, none at
     -- a loss (P.stationGroup.share, Tools; the first buys it: the first
-    -- that pays for it alone, else the best), and undone. A pick that pays for the station alone needs no other; one that
+    -- that pays for it alone, else the group's first), and undone. A pick that pays for the station alone needs no other; one that
     -- does not is tied to the one that does, else to all the others (stationWith: "Only do with Pick #2."). The group is
     -- planned all or nothing, its rate (Rate of its whole profit, gold and time) its order in every Picks formula.
+    -- The time a camp station stands (FRV-1004) is shared too: a pick counts with the crafts that fit after those before it.
+    -- When not all fit, they are also taken in the order of what they earn a second at the station and in all, each time also
+    -- without those that earn least a second, and the best group stands; one that gives no pick for want of time leaves it,
+    -- the others go on without it.
     -- alone: the first look's, on their own, also those a station keeps out of the plan (FRV-952; not one listed as the
     -- units held of it).
     -- Returns the groups, { picks (in their order), rate }
@@ -7534,57 +7971,120 @@ function FM.PlanPass(out, ctx)
             end
             P.toolsBought[name] = nil
             table_sort(members, function(a, b) return a.rate > b.rate end)
-            -- its size: the best rate after the station's price once
-            local size, best
-            local score, gold, secs = 0, price or 0, 0
-            for k, m in ipairs(members) do
-                if k > places or not price then break end
-                score, gold, secs = score + m.pick.score, gold + (m.pick.invest or 0), secs + (m.pick.secs or 0)
-                if k >= 2 and score - price >= P.minScore then
-                    local rate = Rate({ score = score - price, invest = gold, secs = secs })
-                    if not best or rate > best then size, best = k, rate end
-                end
+            for _, m in ipairs(members) do
+                m.time, m.score = FM.CampTime(candidates[m.i].row.craft, m.pick, name), m.pick.score
+                m.perSec = m.time and m.score / (m.time.each * m.time.runs) or math.huge
             end
-            if size then
-                -- the first buys it: the first that pays for it alone, else the best
-                local order, buyer = {}, 1
-                for k = 1, size do members[k].alone = members[k].pick.score - price >= P.minScore end
-                for k = 1, size do
-                    if members[k].alone then
-                        buyer = k
-                        break
+            -- the part of its crafts, whole ones, that fits after those before it (left = { [station] = seconds })
+            local function Part(m, left)
+                local t = m.time
+                if not t then return 1 end
+                left[t.id] = left[t.id] or t.left
+                local n = math_min(t.runs, math_floor(left[t.id] / t.each + 1e-9))
+                left[t.id] = left[t.id] - n * t.each
+                return n / t.runs
+            end
+            -- the first of a list that together give the best rate after the station's price once, { list, rate }; and when the
+            -- station's time left out crafts of one: which of those looked at earns least a second there
+            local function First(list)
+                local group, left, cut, slow, size, best = {}, {}, false, nil, nil, nil
+                local score, gold, secs = 0, price, 0
+                for _, m in ipairs(list) do
+                    if #group >= places then break end
+                    local part = Part(m, left)
+                    cut = cut or part < 1
+                    if not slow or m.perSec < slow.perSec then slow = m end
+                    if part > 0 then
+                        group[#group + 1] = m
+                        score, gold = score + m.pick.score * part, gold + (m.pick.invest or 0) * part
+                        secs = secs + (m.pick.secs or 0) * part
+                        if #group >= 2 and score - price >= P.minScore then
+                            local rate = Rate({ score = score - price, invest = gold, secs = secs })
+                            if not best or rate > best then size, best = #group, rate end
+                        end
                     end
                 end
-                order[1] = members[buyer]
-                for k = 1, size do
-                    if k ~= buyer then order[#order + 1] = members[k] end
-                end
-                -- each pays as much of the price as it brings of the group's profit (Tools)
-                local share, sum = {}, 0
-                for k = 1, size do sum = sum + members[k].pick.score end
-                for k = 1, size do share[candidates[members[k].i].row.craft] = price * members[k].pick.score / sum end
-                -- judged one after another as the plan would take them, then undone; each must pay its part
-                local snap = Snap()
-                P.stationGroup = { name = name, price = price, n = size, share = share }
-                local picks = {}
-                for j, m in ipairs(order) do
-                    Break()
-                    local ok, pick = pcall(function()
-                        local pick = Evaluate(candidates[m.i])
-                        if not pick or not pick.stationCost or DiversityOut(pick) then return nil end
-                        Commit(pick, ShownRank(#chosen + j))
-                        TakePlace(pick)
-                        return pick
-                    end)
-                    if not ok and geterrorhandler then geterrorhandler()(pick) end
-                    if not (ok and pick) then
-                        picks = nil
-                        break
+                for k = #group, (size or 0) + 1, -1 do group[k] = nil end
+                return size and { list = group, rate = best } or nil, cut and slow or nil
+            end
+            local function Without(list, one)
+                local rest = {}
+                for _, m in ipairs(list) do if m ~= one then rest[#rest + 1] = m end end
+                return rest
+            end
+            while price and #members >= 2 do
+                -- the best rate; with too little time for all also in the order of what they earn a second there and in all,
+                -- and each time without the ones that earn least a second
+                local best, short
+                for _, by in ipairs({ "rate", "perSec", "score" }) do
+                    local list = Without(members, nil)
+                    if short then table_sort(list, function(a, b) return a[by] > b[by] end) end
+                    while #list >= 2 do
+                        local group, slow = First(list)
+                        if group and (not best or group.rate > best.rate) then best = group end
+                        if not slow then break end
+                        list, short = Without(list, slow), true
                     end
-                    picks[j] = pick
+                    if not short then break end
                 end
-                P.stationGroup = nil
-                Back(snap)
+                if not best then break end
+                -- the first buys it: the first that pays for it alone, else the group's first. One whose crafts do not
+                -- all fit after those before it is no such one: moved to the front it would take the time of the others
+                local order, buyer, time = {}, nil, {}
+                for _, m in ipairs(best.list) do
+                    m.cut = Part(m, time) < 1
+                    m.alone = not m.cut and m.pick.score - price >= P.minScore
+                    if m.alone and not buyer then buyer = m end
+                end
+                buyer = buyer or best.list[1]
+                order[1] = buyer
+                for _, m in ipairs(best.list) do if m ~= buyer then order[#order + 1] = m end end
+                -- each pays as much of the price as it brings of the group's profit (Tools); brings: by order
+                local function Shares(brings)
+                    local share, sum = {}, 0
+                    for j in ipairs(order) do sum = sum + brings[j] end
+                    for j, m in ipairs(order) do share[candidates[m.i].row.craft] = price * brings[j] / sum end
+                    return share
+                end
+                -- judged one after another as the plan would take them, then undone; each must pay its part. Returns the
+                -- picks, nil when one gives none, and the last one the others left too little time (with nil: that one)
+                local function Try(share)
+                    local snap = Snap()
+                    P.stationGroup = { name = name, price = price, n = #order, share = share }
+                    local picks, late = {}, nil
+                    for j, m in ipairs(order) do
+                        Break()
+                        local t = FM.CampTime(candidates[m.i].row.craft, m.pick, name)
+                        local short = t and t.left < t.each * t.runs - 1e-6
+                        if short then late = m end
+                        local ok, pick = pcall(function()
+                            local pick = Evaluate(candidates[m.i])
+                            if not pick or not pick.stationCost or DiversityOut(pick) then return nil end
+                            Commit(pick, ShownRank(#chosen + j))
+                            TakePlace(pick)
+                            return pick
+                        end)
+                        if not ok and geterrorhandler then geterrorhandler()(pick) end
+                        if not (ok and pick) then
+                            picks, late = nil, short and m or nil
+                            break
+                        end
+                        picks[j] = pick
+                    end
+                    P.stationGroup = nil
+                    Back(snap)
+                    return picks, late
+                end
+                local left, brings = {}, {}
+                for j, m in ipairs(order) do brings[j] = m.pick.score * Part(m, left) end
+                local picks, late = Try(Shares(brings))
+                -- one that brings less than it was counted with would show a loss: again with what each brought
+                local loss = false
+                for j, pick in ipairs(picks or EMPTY) do
+                    brings[j] = pick.score + pick.stationCost
+                    loss = loss or pick.score < 0
+                end
+                if loss then picks, late = Try(Shares(brings)) end
                 local total, invest, time = 0, 0, 0
                 for _, pick in ipairs(picks or EMPTY) do
                     total, invest, time = total + pick.score, invest + (pick.invest or 0), time + (pick.secs or 0)
@@ -7593,7 +8093,8 @@ function FM.PlanPass(out, ctx)
                     local rate = Rate({ score = total, invest = invest, secs = time })
                     for j, pick in ipairs(picks) do
                         pick.rate, pick.stationWith = rate, nil
-                        if not order[j].alone then
+                        -- (a cut one pays alone when the crafts it got do)
+                        if not order[j].alone and not (order[j].cut and pick.score + pick.stationCost - price >= P.minScore) then
                             local keys = {}
                             for _, other in ipairs(order[1].alone and { picks[1] } or picks) do
                                 if other ~= pick then keys[#keys + 1] = other.key end
@@ -7602,7 +8103,11 @@ function FM.PlanPass(out, ctx)
                         end
                     end
                     found[#found + 1] = { picks = picks, rate = rate }
+                    break
                 end
+                -- without the one that had too little time: the others may pay for it all the same
+                if not late then break end
+                members = Without(members, late)
             end
         end
         P.tried = tried
@@ -7671,6 +8176,7 @@ function FM.PlanPass(out, ctx)
     FM.CampFix(frozenIn, setIn, ctx.campSkip)
     FM.CampMark(candidates)
     FM.CampMark(fresh)
+    FM.CampWanted(candidates, taken)
     -- recipe cooldowns (FRV-520): your set picks in the plan and your frozen picks keep the casts of theirs, no pick of
     -- the plan's own casts them (two of yours in one cooldown: the first keeps it, the other's number ends)
     for _, c in ipairs(setIn) do
@@ -7837,6 +8343,18 @@ function FM.PlanPass(out, ctx)
     -- for it until its place comes, so a number you raise takes budget from every other pick, one you lower gives it back)
     local setChosen, setExtra, reserved, setNext = {}, {}, {}, 1
     local reservedGold = {} -- the same with its listing's deposit: the gold the plan's own picks leave it (FRV-250)
+    local setSecs = {} -- and its crafting at a camp station, as last judged (FRV-1004)
+    -- The crafting of your set picks still to come, which the plan's own picks leave them their time for; frozen: of your
+    -- frozen picks too, before they took theirs (Begin)
+    local function SecsAhead(frozen)
+        local ahead = {}
+        local function Add(secs)
+            for id, n in pairs(secs or EMPTY) do ahead[id] = (ahead[id] or 0) + n end
+        end
+        for i = setNext, #setIn do Add(setSecs[i]) end
+        for _, p in ipairs(frozen and frozenIn or EMPTY) do Add(p.campSecs) end
+        P.camp.ahead = ahead
+    end
     -- What the set picks still to come need, with and without their deposits, by their places in setIn (FRV-889): each judged
     -- after the ones before it, and after the picks in before (some the plan would take now), then all undone. Judged on its own
     -- each counted the same cheap units of a material they share, and the plan needed more than its budget
@@ -7850,6 +8368,7 @@ function FM.PlanPass(out, ctx)
             local pick = SetPick(setIn[i])
             need[i] = pick and math_max(0, pick.invest or 0) or 0
             needGold[i] = pick and math_max(0, (pick.invest or 0) + (pick.deposit or 0)) or 0
+            setSecs[i] = pick and pick.campSecs or nil
             if pick then Commit(pick, #chosen + 1) end
         end
         Back(snap)
@@ -7874,6 +8393,7 @@ function FM.PlanPass(out, ctx)
             local was = c.set.was or EMPTY
             reserved[i] = math_max(0, was.invest or 0)
             reservedGold[i] = math_max(0, (was.invest or 0) + (was.deposit or 0))
+            setSecs[i] = FM.CampCrafts(was.kind) and FM.CampShown(was) or nil
         end
     end
 
@@ -7881,34 +8401,60 @@ function FM.PlanPass(out, ctx)
     -- picks together bring the most, never the one with the single best pick. Every candidate is judged on its own with the
     -- gold your own picks leave (own; the caller's state), one that needs a station as if it was there. Then for each
     -- station the plan is read as the count reads it (FM.PicksCount, COUNT.Simulate) from its candidates and those that
-    -- need none: what its picks bring there, less what one station costs, decides; on a tie what all its picks would.
+    -- need none: what its picks bring there, less what one station costs, decides; on a tie what all its picks would. A
+    -- candidate that needs one for a material only (FRV-1003) brings what crafting it earns more than buying it, and the
+    -- picks of a station count as far as their crafts fit into its time (FRV-1004).
     -- fixed: the places of your own picks; free: Crafting diversity's
     local function ChooseStations(own, fixed, free)
         local contest = FM.CampContest(candidates, taken, ctx.campTried)
         if not contest[1] then return end
-        local camp, stationOf = P.camp, {}
+        local camp, stationOf, matsOf = P.camp, {}, {}
         for _, w in ipairs(contest) do
-            for name, list in pairs(w.of) do
-                for _, i in ipairs(list) do stationOf[i] = { who = w.who, name = name } end
+            for _, name in ipairs(w.names) do
+                for _, i in ipairs(w.of[name]) do stationOf[i] = { who = w.who, name = name } end
+                for _, i in ipairs(w.mats[name]) do
+                    matsOf[i] = matsOf[i] or { who = w.who, names = {} }
+                    table.insert(matsOf[i].names, name)
+                end
             end
         end
-        local tried, picks, readings = P.tried, {}, {}
+        local tried, picks, readings, with = P.tried, {}, {}, {}
+        -- A candidate on its own, with a station there (name); its pick and reading, nil for none
+        local function Read(c, name)
+            Break()
+            local was = name and P.toolsBought[name]
+            if name then P.toolsBought[name] = true end
+            local ok, pick = pcall(Evaluate, c)
+            if name then P.toolsBought[name] = was end
+            if not ok and geterrorhandler then geterrorhandler()(pick) end
+            local place = ok and pick and NewCraft(pick)
+            if not (ok and pick) or place and free <= 0 and not pick.fromHeld then return nil end
+            local r = COUNT.Reading(c, pick)
+            r.place, r.held = place or nil, place and pick.fromHeld and true or nil
+            return pick, r
+        end
         for i, c in ipairs(candidates) do
-            local s = stationOf[i]
+            local s, m = stationOf[i], matsOf[i]
             if not taken[i] and c.kind ~= "level" and not c.campOut then
-                Break()
-                local was = s and P.toolsBought[s.name]
-                if s then P.toolsBought[s.name] = true end
-                local ok, pick = pcall(Evaluate, c)
-                if s then P.toolsBought[s.name] = was end
-                if not ok and geterrorhandler then geterrorhandler()(pick) end
-                if ok and pick then
-                    local place = NewCraft(pick)
-                    if not place or free > 0 or pick.fromHeld then
-                        picks[i], readings[i] = pick, COUNT.Reading(c, pick)
-                        readings[i].place, readings[i].held = place or nil, place and pick.fromHeld and true or nil
-                        readings[i].station = s and FM.CampCrafts(pick.kind) or nil
+                if m then
+                    P.campNo = {} -- without any of them: the material bought
+                    for _, name in ipairs(m.names) do P.campNo[name] = "" end
+                    picks[i], readings[i] = Read(c)
+                    P.campNo = nil
+                    for _, name in ipairs(m.names) do
+                        camp.at[m.who] = name
+                        local pick, r = Read(c, name)
+                        camp.at[m.who] = nil
+                        local gain = r and pick.campSecs and pick.campSecs[m.who .. "@" .. name]
+                            and r.score - (readings[i] and readings[i].score or 0) or 0
+                        if gain > 0.5 then
+                            r.gain, with[name] = gain, with[name] or {}
+                            with[name][i] = { pick = pick, r = r }
+                        end
                     end
+                else
+                    picks[i], readings[i] = Read(c, s and s.name)
+                    if readings[i] then readings[i].station = s and FM.CampCrafts(picks[i].kind) or nil end
                 end
             end
         end
@@ -7919,15 +8465,19 @@ function FM.PlanPass(out, ctx)
             for _, name in ipairs(w.names) do
                 Break()
                 -- this station's candidates, those of the stations chosen so far and those that need none: one of an item
-                local live, list, at, sum = {}, {}, {}, 0
-                for i, pick in pairs(picks) do
-                    local s = stationOf[i]
-                    if not s or s.who == w.who and s.name == name or camp.at[s.who] == s.name then live[i] = pick end
+                local live, list, at, sum, read = {}, {}, {}, 0, {}
+                for i in ipairs(candidates) do
+                    local s, m = stationOf[i], matsOf[i]
+                    if not s or s.who == w.who and s.name == name or camp.at[s.who] == s.name then
+                        live[i], read[i] = picks[i], readings[i]
+                    end
+                    local e = m and with[m.who == w.who and name or camp.at[m.who]]
+                    if e and e[i] then live[i], read[i] = e[i].pick, e[i].r end
                 end
                 FM.PicksCooldownChoice(candidates, live, {})
                 local mine = {}
                 for i, c in ipairs(candidates) do
-                    local r = live[i] and readings[i]
+                    local r = live[i] and read[i]
                     if r then
                         local n = at[c.row.key]
                         if not n then
@@ -7936,20 +8486,31 @@ function FM.PlanPass(out, ctx)
                         end
                         if not list[n] or r.score > list[n].score then list[n] = r end
                     end
-                    if r and r.station and stationOf[i].who == w.who then mine[r] = true end
+                    if r and (r.station and stationOf[i].who == w.who or r.gain and matsOf[i].who == w.who) then
+                        mine[r] = live[i].campSecs and live[i].campSecs[w.who .. "@" .. name] or 0
+                    end
                 end
                 if next(mine) then
                     options[#options + 1] = name
-                    local price = FM.CampCharge(candidates[w.of[name][1]].row.craft, name)
+                    local craft, id = w.craft[name], w.who .. "@" .. name
+                    local price = FM.CampCharge(craft, name)
+                    local room = (FM.StationSeconds and FM.StationSeconds(FM.CampStationOf(craft, name), craft.other) or math.huge)
+                        - (camp.ahead[id] or 0)
                     local budget = math_max(0, own - price)
                     local n = math_max(1, P.slots - fixed)
                     if P.dynamic and not ctx.slots then n = FM.PicksCount(budget, list, MAX_PICKS - fixed, P.theta, free) end
                     local brings, plan = 0, {}
                     COUNT.Simulate(budget, list, n, P.theta, free, plan)
                     for _, p in ipairs(plan) do
-                        if mine[p.r] then brings = brings + (p.r.gold > 0 and p.r.score * p.take / p.r.gold or p.r.score) end
+                        if mine[p.r] then
+                            local part = p.r.gold > 0 and p.take / p.r.gold or 1
+                            local secs = mine[p.r] * part
+                            if secs > room then part = part * math_max(0, room) / secs end
+                            room = room - secs
+                            brings = brings + (p.r.gain or p.r.score) * part
+                        end
                     end
-                    for _, r in ipairs(list) do sum = sum + (mine[r] and r.score or 0) end
+                    for _, r in ipairs(list) do sum = sum + (mine[r] and (r.gain or r.score) or 0) end
                     local value = brings - price
                     if not best or value > best.value + 0.5 or value > best.value - 0.5 and sum - price > best.sum then
                         best = { name = name, value = value, sum = sum - price }
@@ -7993,6 +8554,7 @@ function FM.PlanPass(out, ctx)
         end
         -- with what the links save them and what they buy again (FRV-958), as Settle counts it once they took theirs
         local gold, deposits = FM.LinkSaved(links, taking)
+        SecsAhead(true)
         return kept - gold, keptGold - gold - deposits
     end
     -- The stations of a plan whose number of picks is given (FRV-952; ChooseCount chooses them with a dynamic one). A later
@@ -8005,7 +8567,7 @@ function FM.PlanPass(out, ctx)
         local own = math_max(0, P.budget - kept)
         P.perPick, P.budgetLeft, P.goldAhead = own, own, keptGold
         ChooseStations(own, #setIn + #frozenIn, P.diversity and FreePlaces() or nil)
-        P.perPick, P.budgetLeft, P.goldAhead, P.tried = perPick, P.budget, 0, nil
+        P.perPick, P.budgetLeft, P.goldAhead, P.tried, P.camp.ahead = perPick, P.budget, 0, nil, {}
         return true
     end
     -- "Let the plan choose the number of picks" (FRV-268), the first pass of a new plan only: every candidate of the plan's own judged once
@@ -8086,7 +8648,7 @@ function FM.PlanPass(out, ctx)
                 end
             end
         end
-        P.tried, P.budgetLeft, P.goldAhead = nil, P.budget, 0
+        P.tried, P.budgetLeft, P.goldAhead, P.camp.ahead = nil, P.budget, 0, {}
         if free and free > 0 then
             local places = 0
             for _, r in ipairs(readings) do
@@ -8180,12 +8742,15 @@ function FM.PlanPass(out, ctx)
         Shares(0, 0)
         P.goldAhead = 0 -- your number is not held to the gold (GoldFree)
         local pick, reason = SetPick(c)
+        local lost = pick and c.set.pin and FM.CampLost(pick, c.set.was)
+        if lost then pick, reason = nil, lost end
         if pick then
             -- over what is left of the budget in its place (FRV-381): its Amount is red
             if (pick.invest or 0) > P.budgetLeft + 0.5 then pick.overBudget = true end
             Commit(pick, ShownRank(#chosen + 1))
             -- its kept place (FRV-364): taken when it crafts the item new, given back when it does not
             if NewCraft(pick) then TakePlace(pick) else FreeSetPlace(pick.key) end
+            Joined(pick) -- (the station of a material it crafts, FRV-1003)
             chosen[#chosen + 1] = pick
             chosenKey[pick.key] = true
             setChosen[#setChosen + 1] = pick
@@ -8432,6 +8997,7 @@ function FM.PlanPass(out, ctx)
         local gold, ahead = Ahead()
         Shares(gold, ahead)
         P.goldAhead = AheadGold()
+        SecsAhead()
         -- a later place's share can be larger than the first look's: gold the plan had for one pick (FRV-786, Finished)
         if #chosen + ahead < P.places then wide.look = math_max(wide.look, P.perPick) end
         local best = Look(P.places - #chosen - ahead)
@@ -8544,6 +9110,7 @@ function FM.PlanPass(out, ctx)
             local gold, ahead = Ahead()
             Shares(gold, ahead)
             P.goldAhead = AheadGold()
+            SecsAhead()
             Look(0, function(d) return d.valid and not d.drop and light.after[d.row.key] == #chosen end)
             return NextStep(LightStep)
         end
@@ -8574,7 +9141,8 @@ function FM.PlanPass(out, ctx)
     end
 
     -- FRV-952: a character's station that none of the plan's picks came to need while candidates wait for another: the plan is
-    -- made anew without it (the one chosen: the next best; your own pick's whose number ended: the choice is open again).
+    -- made anew without it (the one chosen: the next best, or none when it only kept a material from being crafted, FRV-1003;
+    -- your own pick's whose number ended: the choice is open again).
     -- Returns the context of that plan, nil when each had its say
     local function OtherStation()
         local used, tried, skip = {}, nil, nil
@@ -8587,6 +9155,8 @@ function FM.PlanPass(out, ctx)
             for i, c in ipairs(candidates) do
                 if not taken[i] and c.campOther and FM.CampNeeds(c.row.craft) == who then waits = true end
             end
+            local refused = not used[who] and FM.CampRefused(candidates, who) -- (a material, FRV-1003)
+            waits = waits or refused
             if used[who] or not waits then
                 -- it serves the plan, or keeps nothing out
             elseif by then
@@ -8596,11 +9166,11 @@ function FM.PlanPass(out, ctx)
                 end
             else
                 local was = ctx.campTried and ctx.campTried[who] or EMPTY
-                for _, other in ipairs(P.camp.options[who] or EMPTY) do
-                    if other ~= name and not was[other] then
-                        tried = tried or setmetatable({}, { __index = ctx.campTried })
-                        tried[who] = setmetatable({ [name] = true }, { __index = was })
-                    end
+                local anew = refused and not was[name]
+                for _, other in ipairs(P.camp.options[who] or EMPTY) do anew = anew or other ~= name and not was[other] end
+                if anew then
+                    tried = tried or setmetatable({}, { __index = ctx.campTried })
+                    tried[who] = setmetatable({ [name] = true }, { __index = was })
                 end
             end
         end
@@ -8981,6 +9551,7 @@ function FM.ApplyShown(out, ctx, key, last)
             local f = own[p.key]
             if last and i > last then
                 after = after + (f and f.frozenNeed or p.invest or 0)
+                if f then FM.CampAdd(f.campSecs) else FM.CampAdd(FM.CampShown(p)) end -- its time at the station too (FRV-1004)
             elseif f then
                 f.frozenPos = i
                 FM.FrozenTake(f)
@@ -9039,6 +9610,7 @@ function FM.RemakePick(out, ctx, key, e)
         if not extra then
             local more = not ctx.place and (not e or old ~= nil and (tonumber(e.n) or 0) > (tonumber(old.amount) or 0))
             after = FM.ApplyShown(out, ctx, key, not more and at - 1 or nil)
+            P.camp.at = FM.CampTaken(out.picks, key) -- (FRV-952; with your number a material it crafts keeps to it, FRV-1003)
         end
         local c
         if e then
@@ -9063,7 +9635,6 @@ function FM.RemakePick(out, ctx, key, e)
             -- without your number it is the plan's own again: it needs no other station than the rest, and none while
             -- the cooldown runs (FRV-952)
             if not extra then
-                P.camp.at = FM.CampTaken(out.picks, key)
                 local campOut = FM.CampOut(c)
                 if campOut then return nil, campOut end
             end
@@ -9192,6 +9763,7 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
                 FM.KeepTaken(p, i)
             end
         end
+        P.camp.at = FM.CampTaken(out.picks or EMPTY, old.key) -- the station the others need (FRV-1003)
         -- the materials it has for its crafts still to make are its own: at least those, also while a purchase is on its
         -- way and your bags and mail do not show it yet
         for _, b in ipairs(mine and not mine.done and mine.kind ~= "flip" and mine.frozenLeft or EMPTY) do
