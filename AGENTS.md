@@ -258,7 +258,7 @@ Nothing here runs the game: `luac5.1 -p` proves syntax only and `tests/run.sh` c
 ## Issue Tracking (Jira)
 
 - All improvements, bugs and analyses go to Jira, in English: project **FRV** "Forever AddOns" on `envelopment.atlassian.net` (board: https://envelopment.atlassian.net/jira/software/projects/FRV/boards/100/backlog); the Atlassian MCP tools reach it
-- Jira is not reachable at the start of a session: in every session the Atlassian tools attach only after a few minutes
+- Jira may not be reachable at the start of a session: the Atlassian tools are often there from the first message, but may attach only after a few minutes
   - When a task needs Jira and the tools are missing, wait and check again every minute, and start the Jira work as soon as they are there
   - Never report Jira as unavailable and never skip or postpone the Jira step because of a first failed check; work that needs no Jira can go on while waiting
   - When the tools are still missing after 10 checks (10 minutes), tell the maintainer and keep checking every minute

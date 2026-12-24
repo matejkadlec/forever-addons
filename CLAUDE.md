@@ -24,20 +24,21 @@ After publishing or updating a pull request as your own task work, run `finalize
 
 The shared configuration is versioned in [`.claude/settings.json`](.claude/settings.json); personal overrides go to `.claude/settings.local.json` (ignored by Git).
 
-- `PostToolUse` on `Edit`, `MultiEdit` and `Write`: [`.claude/hooks/check-edited-file.sh`](.claude/hooks/check-edited-file.sh) checks the edited file
+- `PostToolUse` on `Edit` and `Write`: [`.claude/hooks/check-edited-file.sh`](.claude/hooks/check-edited-file.sh) checks the edited file
   - `*.lua`: `luac5.1 -p` (skipped when no Lua 5.1 compiler is installed; `sudo apt install lua5.1` provides it); a leading UTF-8 byte order mark is skipped, WoW accepts it
   - `services/forever-market-feed/**/*.py`: Python syntax
   - A failure comes back as the hook's error: fix the file before going on
+- The hook sees only those two tools. A Lua file changed any other way (`sed`, a heredoc or a script in the shell, a merge or rebase) gets no check from it, and the `pre-commit` hook checks only the version bump: run `luac5.1 -p` on it yourself before you go on, and the Python syntax check on a changed feed file
 - The hook is only the fast first signal for syntax. It does not know the WoW API: verifying APIs against wow-ui-source, secret value guards and taint rules stay your job
 
 ## Jira tools
 
 - The Atlassian tools come from the claude.ai connector and are deferred: find them with `ToolSearch` (query `atlassian jira`), the site is `envelopment.atlassian.net`
-- They attach a few minutes after the session starts ([Issue Tracking](AGENTS.md#issue-tracking-jira)). When `ToolSearch` finds none:
-  1. Start a background `sleep 60` (Bash with `run_in_background`); foreground sleeps are blocked
+- They are often listed from the first message, but may attach only a few minutes after the session starts ([Issue Tracking](AGENTS.md#issue-tracking-jira)). When `ToolSearch` finds none:
+  1. Start a background `sleep 60` (Bash with `run_in_background`); a foreground sleep holds up the turn, and Claude Code can block one that another command follows
   2. When it finishes, run `ToolSearch` again; repeat every minute, and after 10 empty checks tell the maintainer and keep checking
   3. Meanwhile do the work that needs no Jira; as soon as the tools are there, do the Jira step (ticket first, then the branch named after it)
-- An empty first `ToolSearch` is the normal state of a new session, not an error to report
+- An empty first `ToolSearch` in a new session is not an error to report: the tools may still be attaching
 
 ## Worktrees
 
