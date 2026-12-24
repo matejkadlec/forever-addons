@@ -552,7 +552,8 @@ local reached = {}
 -- The finds that alerted from just over a zone's border: entry -> that zone, where they count for the arrow too
 local overBorder = {}
 -- The finds whose waypoint the settings took away while TomTom held it (the AddOn or the feature switched off): entry ->
--- { waypoint, reached, overBorder } as it was, so it comes back when the find shows again
+-- { waypoint, reached, overBorder } as it was, so it comes back when the find shows again. A find the settings hid at a
+-- login or /reload has an empty record: nothing of its waypoint is known any more (RestoreWaypoints)
 local putAway = {}
 
 -- Keep what the last waypoint request came to
@@ -763,14 +764,19 @@ end
 
 -- After a login or /reload: TomTom has dropped the waypoints (they are never saved there), so the objects that
 -- alerted before and are still known get theirs again, without an alert and without taking the arrow. Your own
--- placement that never alerted had none; isShown(entry) leaves out what the settings hide
+-- placement that never alerted had none. One the settings hide (not isShown(entry)) gets its waypoint when it is
+-- switched on again (UpdateWaypoints)
 function ns.RestoreWaypoints(entries, isShown)
     if not (ns.GetDB().waypoint and HasTomTom()) then
         return
     end
     for _, entry in ipairs(entries) do
-        if entry.alerted and not entry.placedByYou and not waypoints[entry] and isShown(entry) then
-            EnsureWaypoint(entry)
+        if entry.alerted and not entry.placedByYou and not waypoints[entry] then
+            if isShown(entry) then
+                EnsureWaypoint(entry)
+            else
+                putAway[entry] = {}
+            end
         end
     end
 end
@@ -795,7 +801,7 @@ function ns.UpdateWaypoints(isShown, mayReturn)
     for entry, away in pairs(putAway) do
         if mayReturn(entry) and EnsureWaypoint(entry) then
             -- a find you had been to stays reached, unless it has another place now
-            reached[entry] = IsCurrent(away.waypoint, entry) and away.reached or nil
+            reached[entry] = away.waypoint and IsCurrent(away.waypoint, entry) and away.reached or nil
             overBorder[entry] = away.overBorder
             arrowLost = true
         end

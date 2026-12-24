@@ -2336,6 +2336,43 @@ H.test("off: a waypoint of your own object does not come back with its option of
     H.same(seen.Held(), {}, "it stays quiet now")
 end)
 
+H.test("settings: what was off during a /reload gets its waypoint when it is switched on again (FRV-1047)", function()
+    local clock = 1795400000
+    local saved = SavedLoom(clock, { objects = { loom = false } })
+    -- your own oven that never alerted had no waypoint, it gets none either
+    saved.objects.ironoven = false
+    saved.known[2] = { key = "ironoven", map = IRONFORGE, x = 0.2, y = 0.2, time = clock - 60, expires = clock + 840,
+        kind = "p", source = "placed", alerted = true, placedByYou = true }
+    local ns, env, seen = Load({ saved = saved })
+    env.tick()
+    H.same(seen.Held(), {}, "nothing while they are off")
+    ns.SetObjectEnabled("loom", true)
+    ns.SetObjectEnabled("ironoven", true)
+    H.same(seen.Held(), { "Loom" }, "the loom's is back")
+    env.tick()
+    H.eq(ArrowTitle(seen), "Loom", "the arrow by the same rule as without the reload")
+    H.eq(#seen.sounds, 0, "without an alert")
+    ns.SetObjectEnabled("loom", false)
+    ns.SetObjectEnabled("loom", true)
+    H.eq(#seen.waypoints, 2, "off and on again after that: set once more")
+    -- the others' finds hidden during the reload
+    ns, env, seen = Load({ saved = SavedLoom(clock, { showShared = false }) })
+    env.tick()
+    H.same(seen.Held(), {}, "others' finds are hidden")
+    -- the AddOn off and on meanwhile changes nothing
+    env.SlashCmdList.FCF("off")
+    env.SlashCmdList.FCF("on")
+    H.same(seen.Held(), {}, "still hidden")
+    ns.SetOption("showShared", true)
+    H.same(seen.Held(), { "Loom" }, "shown again")
+    -- its time over before it is switched on
+    ns, env, seen = Load({ saved = SavedLoom(clock, { objects = { loom = false } }) })
+    env.tick()
+    env.clock = env.clock + 900
+    ns.SetObjectEnabled("loom", true)
+    H.same(seen.Held(), {}, "none for one that is gone")
+end)
+
 H.test("slash commands: the list, help, debug, test and errors", function()
     local ns, env = Load()
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1455,485,736,p,60", "CHANNEL", "Someone")
