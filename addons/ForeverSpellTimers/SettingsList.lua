@@ -63,6 +63,9 @@ local function ListSettings()
     local function Seconds(limit)
         return { min = limit.min, max = limit.max, unit = " s" }
     end
+    local function Percent(limit)
+        return { min = limit.min, max = limit.max, unit = "%" }
+    end
     -- the look of each kind of text under a path; groupPrefix: before the kind's name in the import's preview
     local function AddLooks(prefix, kinds, looks, Apply, groupPrefix)
         for _, kind in ipairs(kinds) do
@@ -84,11 +87,17 @@ local function ListSettings()
     Add("width", "number", defaults.width, "Width", Bars, Pixels(ns.LIMITS.width))
     Add("height", "number", defaults.height, "Height", Bars, Pixels(ns.LIMITS.height))
     Add("showIcon", "boolean", defaults.showIcon, "Show the spell's icon", Bars)
+    local warnUnder = Seconds(ns.LIMITS.warnUnder)
+    warnUnder.Format = function(value) return value == 0 and "off" or value .. " s" end
+    Add("warnUnder", "number", defaults.warnUnder, "Warning color under", Bars, warnUnder)
+    Add("warnColor", "color", defaults.warnColor, "Warning color", Bars)
+    Add("warnOpacity", "number", defaults.warnOpacity, "Warning color, opacity", Bars, Percent(ns.LIMITS.opacity))
     for _, spell in ipairs(ns.SPELLS) do
         local path = "spells." .. spell.key
         group = spell.name
         Add(path .. ".enabled", "boolean", spell.enabled, spell.max > 1 and "Show the bars" or "Show the bar", Activation)
         Add(path .. ".color", "color", spell.color, "Color", Bars)
+        Add(path .. ".opacity", "number", 100, "Opacity", Bars, Percent(ns.LIMITS.opacity))
     end
 
     group = "Unsealed Wrath"

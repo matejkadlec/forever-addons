@@ -11,7 +11,7 @@ local math_floor = math.floor
 local PARENT_CATEGORY_NAME = "Jim's Forever AddOns"
 local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 local CHILD_CATEGORY_NAME = "Range Indicator"
-local CHILD_DESCRIPTION = "Range marker above your target's nameplate (Hunters)"
+local CHILD_DESCRIPTION = "Range marker at your target's nameplate (Hunters)"
 local PANEL_NAME = "ForeverRangeIndicatorSettingsPanel"
 local NAME = "ForeverRangeIndicatorSettings" -- the start of the controls' frame names
 
@@ -24,6 +24,7 @@ local CHECK_ROW = 32       -- a checkbox's row
 local CHECK_SIZE = 28
 local RADIO_ROW = 28       -- the row of the shapes
 local SHAPE_WIDTH = 116    -- a shape's column in it
+local POSITION_WIDTH = 94  -- a position's column, right of the label
 local VALUE_ROW = 38       -- the row of a label and its slider
 local VALUE_X = 140        -- where a slider starts
 local SLIDER_WIDTH = 220
@@ -223,6 +224,43 @@ local function ShapeRow(card)
     card.y = card.y - RADIO_ROW
 end
 
+-- The marker's positions side by side, right of their label
+local function PositionRow(card, path, tip)
+    local middle = card.y - VALUE_ROW / 2
+    card.y = card.y - VALUE_ROW
+    local label = card.box:CreateFontString(nil, "ARTWORK", FONT)
+    label:SetPoint("LEFT", card.box, "TOPLEFT", 16, middle)
+    label:SetText(settings:GetEntry(path).label)
+    local hover = CreateFrame("Frame", nil, card.box)
+    hover:SetAllPoints(label)
+    hover:EnableMouse(true)
+    AddTip(hover, { path = path, tip = tip, Why = WhyOff })
+    controls[#controls + 1] = {
+        Why = WhyOff,
+        Show = function() end,
+        Enable = function(isOn) label:SetFontObject(isOn and FONT or FONT_OFF) end
+    }
+    for index, position in ipairs(settings:GetEntry(path).choices) do
+        local radio = CreateFrame("CheckButton", NAME .. path .. position.value, card.box, "UIRadioButtonTemplate")
+        radio:SetPoint("LEFT", card.box, "TOPLEFT", VALUE_X + (index - 1) * POSITION_WIDTH, middle)
+        radio.text:SetFontObject(FONT)
+        radio.text:SetText(position.name)
+        radio:SetHitRectInsets(0, -radio.text:GetStringWidth() - 6, 0, 0)
+        radio:SetScript("OnClick", function()
+            ns.SetOption(path, position.value, settings:GetShownKey())
+        end)
+        AddTip(radio, { path = path, title = position.name, tip = tip, Why = WhyOff })
+        controls[#controls + 1] = {
+            Why = WhyOff,
+            Show = function() radio:SetChecked(settings:Get(path) == position.value) end,
+            Enable = function(isOn)
+                radio:SetEnabled(isOn)
+                radio.text:SetFontObject(isOn and FONT or FONT_OFF)
+            end
+        }
+    end
+end
+
 -- A number: a slider with arrows (Blizzard's of the Settings window), its value with the unit beside it
 local function SliderRow(card, path, tip)
     local entry = settings:GetEntry(path)
@@ -264,32 +302,43 @@ local function SliderRow(card, path, tip)
     }
 end
 
--- Open Blizzard's color picker on a color; every change shows at once, Cancel brings the old one back. It stays open
--- while another set is picked, so it keeps to the one it was opened for
-local function OpenColorPicker(path)
+-- Open Blizzard's color picker on a color and its opacity; every change shows at once, Cancel brings the old ones back.
+-- It stays open while another set is picked, so it keeps to the one it was opened for
+local function OpenColorPicker(path, opacityPath)
     if not (ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow) then
         return
     end
     local color = settings:Get(path)
-    local previous = { r = color.r, g = color.g, b = color.b }
+    local previous, previousOpacity = { r = color.r, g = color.g, b = color.b }, settings:Get(opacityPath)
     local key = settings:GetShownKey()
+    -- while it opens, the picker can report the new color with the opacity of the color it showed before
+    local isOpen = false
+    local function Apply()
+        if isOpen then
+            local r, g, b = ColorPickerFrame:GetColorRGB()
+            ns.SetOption(path, { r = r, g = g, b = b }, key)
+            ns.SetOption(opacityPath, ColorPickerFrame:GetColorAlpha() * 100, key)
+        end
+    end
     ColorPickerFrame:SetupColorPickerAndShow({
         r = color.r,
         g = color.g,
         b = color.b,
-        hasOpacity = false,
-        swatchFunc = function()
-            local r, g, b = ColorPickerFrame:GetColorRGB()
-            ns.SetOption(path, { r = r, g = g, b = b }, key)
-        end,
+        hasOpacity = true,
+        opacity = previousOpacity / 100,
+        swatchFunc = Apply,
+        opacityFunc = Apply,
         cancelFunc = function()
             ns.SetOption(path, previous, key)
+            ns.SetOption(opacityPath, previousOpacity, key)
         end
     })
+    isOpen = true
 end
 
--- A range state's color: the marker in it on a dark square, its name beside it
-local function ColorRow(card, path, tip)
+-- A range state's color: the marker in it on a dark square, its name beside it, and its opacity where it is not solid
+local function ColorRow(card, state, tip)
+    local path, opacityPath = "colors." .. state, "opacity." .. state
     local swatch = CreateFrame("Button", NAME .. path, card.box)
     swatch:SetSize(SWATCH, SWATCH)
     swatch:SetPoint("LEFT", card.box, "TOPLEFT", 16, card.y - COLOR_ROW / 2)
@@ -305,16 +354,20 @@ local function ColorRow(card, path, tip)
     highlight:SetColorTexture(1, 1, 1, 0.15)
     local label = card.box:CreateFontString(nil, "ARTWORK", FONT)
     label:SetPoint("LEFT", swatch, "RIGHT", 10, 0)
-    label:SetText(settings:GetEntry(path).label)
-    -- the name belongs to the square: a click on it opens the color picker too
-    swatch:SetHitRectInsets(0, -label:GetStringWidth() - 10, 0, 0)
     swatch:SetScript("OnClick", function()
-        OpenColorPicker(path)
+        OpenColorPicker(path, opacityPath)
     end)
-    AddTip(swatch, { path = path, tip = tip .. " Click to change the color.", Why = WhyOff })
+    AddTip(swatch, { path = path, tip = tip .. " Click to change the color and its opacity: at 0% the marker is hidden in "
+        .. "this state.", Why = WhyOff })
     controls[#controls + 1] = {
         Why = WhyOff,
-        Show = function() ShowMarker(preview, settings:Get("shape"), settings:Get(path)) end,
+        Show = function()
+            ShowMarker(preview, settings:Get("shape"), settings:Get(path))
+            local name, opacity = settings:GetEntry(path).label, settings:Get(opacityPath)
+            label:SetText(opacity == 0 and name .. " (hidden)" or opacity < 100 and name .. " (" .. opacity .. "%)" or name)
+            -- the name belongs to the square: a click on it opens the color picker too
+            swatch:SetHitRectInsets(0, -label:GetStringWidth() - 10, 0, 0)
+        end,
         Enable = function(isOn)
             swatch:SetEnabled(isOn)
             preview:SetAlpha(isOn and 1 or 0.4)
@@ -329,8 +382,8 @@ end
 
 local function BuildCards(column)
     local general = Card(column, "General")
-    Check(general, { path = "enabled", Why = Never, tip = "Shows the marker above the top left corner of your target's "
-        .. "nameplate, Plater's or the game's." })
+    Check(general, { path = "enabled", Why = Never, tip = "Shows the marker at your target's nameplate, Plater's or the "
+        .. "game's." })
     EndCard(general)
 
     local marker = Card(column, "Marker")
@@ -340,16 +393,18 @@ local function BuildCards(column)
 
     local position = Card(column, "Size and position")
     SliderRow(position, "size", "The marker's width and height.")
-    SliderRow(position, "offsetX", "Moves the marker to the right; below 0 to the left.")
-    SliderRow(position, "offsetY", "Moves the marker up; below 0 down.")
+    PositionRow(position, "position", "Where the marker sits at the nameplate's health bar. \"Offset X\" and \"Offset Y\" "
+        .. "move it from there, for example above a name that stands over the bar.")
+    SliderRow(position, "offsetX", "Moves the marker to the right of its position; below 0 to the left.")
+    SliderRow(position, "offsetY", "Moves the marker up from its position; below 0 down.")
     EndCard(position)
 
     local colors = Card(column, "Colors")
-    ColorRow(colors, "colors.inRange", "The target is in Auto Shot range: 8 to 35 yards, more with Hawk Eye.")
-    ColorRow(colors, "colors.nearEdge", "Still in range, but close to the minimum or maximum range: about 8 to 10 yards, and "
+    ColorRow(colors, "inRange", "The target is in Auto Shot range: 8 to 35 yards, more with Hawk Eye.")
+    ColorRow(colors, "nearEdge", "Still in range, but close to the minimum or maximum range: about 8 to 10 yards, and "
         .. "the last 5 yards before the maximum range (6 to 9 with Hawk Eye). The game tells distances only in steps.")
-    ColorRow(colors, "colors.tooClose", "Below the minimum range.")
-    ColorRow(colors, "colors.tooFar", "Beyond the maximum range.")
+    ColorRow(colors, "tooClose", "Below the minimum range.")
+    ColorRow(colors, "tooFar", "Beyond the maximum range.")
     EndCard(colors)
 
     Note(column, "Only active on Hunter characters, and only while your target's nameplate is shown.")

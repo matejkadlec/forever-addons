@@ -277,11 +277,11 @@ local function ShowBar(bar, info)
         bar.icon:SetTexture(GetSpellIcon(info.spellID, info.entry))
         bar.label:SetText(GetBarLabel(info.spellID, info.entry))
     end
-    local color = GetDB().spells[info.entry.key].color
-    if bar.color ~= color then
+    local color, opacity = ns.BarColor(GetDB(), info.entry.key, info.remaining)
+    if bar.color ~= color or bar.opacity ~= opacity then
         -- every change of a color saves a new table
-        bar.color = color
-        bar.status:SetStatusBarColor(color.r, color.g, color.b)
+        bar.color, bar.opacity = color, opacity
+        bar.status:SetStatusBarColor(color.r, color.g, color.b, opacity / 100)
     end
     -- the bar drains like a channeled spell
     bar.status:SetValue(info.remaining / info.duration)

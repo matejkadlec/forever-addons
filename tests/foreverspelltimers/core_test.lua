@@ -85,16 +85,17 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
     -- the reminders' in reminders_test.lua
     H.same(fresh.reminders, ns.DefaultReminders(), "the reminders' settings")
     fresh.wrathHelper, fresh.reminders = nil, nil
-    H.same(fresh, { enabled = true, width = 200, height = 16, showIcon = true, unsealedWrath = true, x = 0, y = -120, spells = {
-        summonHawk = { enabled = true, color = { r = 0, g = 1, b = 1 } },
-        paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 } },
-        priestWeakenedSoul = { enabled = true, color = { r = 0.5, g = 0.75, b = 1 } },
-        priestVampiricEmbrace = { enabled = true, color = { r = 0.65, g = 0.35, b = 0.95 } },
-        priestPowerInfusion = { enabled = false, color = { r = 1, g = 0.9, b = 0.45 } },
-        priestFade = { enabled = false, color = { r = 0.75, g = 0.75, b = 0.75 } },
-        mageIceBarrier = { enabled = true, color = { r = 0.4, g = 0.8, b = 1 } },
-        mageArcanePower = { enabled = false, color = { r = 0.85, g = 0.45, b = 1 } },
-        mageIceBlock = { enabled = false, color = { r = 0.7, g = 0.95, b = 1 } } } }, "a new install")
+    H.same(fresh, { enabled = true, width = 200, height = 16, showIcon = true, unsealedWrath = true, x = 0, y = -120,
+        warnUnder = 0, warnColor = { r = 1, g = 0.15, b = 0.1 }, warnOpacity = 100, spells = {
+        summonHawk = { enabled = true, color = { r = 0, g = 1, b = 1 }, opacity = 100 },
+        paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 }, opacity = 100 },
+        priestWeakenedSoul = { enabled = true, color = { r = 0.5, g = 0.75, b = 1 }, opacity = 100 },
+        priestVampiricEmbrace = { enabled = true, color = { r = 0.65, g = 0.35, b = 0.95 }, opacity = 100 },
+        priestPowerInfusion = { enabled = false, color = { r = 1, g = 0.9, b = 0.45 }, opacity = 100 },
+        priestFade = { enabled = false, color = { r = 0.75, g = 0.75, b = 0.75 }, opacity = 100 },
+        mageIceBarrier = { enabled = true, color = { r = 0.4, g = 0.8, b = 1 }, opacity = 100 },
+        mageArcanePower = { enabled = false, color = { r = 0.85, g = 0.45, b = 1 }, opacity = 100 },
+        mageIceBlock = { enabled = false, color = { r = 0.7, g = 0.95, b = 1 }, opacity = 100 } } }, "a new install")
     fresh.spells.summonHawk.color.r = 1
     H.eq(ns.SPELLS[1].color.r, 0, "the registry's color is copied, not shared")
 
@@ -102,16 +103,17 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
         color = { r = 1, g = 0.5, b = 0 } }
     local db = ns.CleanSettings(old)
     db.wrathHelper, db.reminders = nil, nil
-    H.same(db, { enabled = false, width = 260, height = 20, showIcon = false, unsealedWrath = true, x = 5, y = -200, spells = {
-        summonHawk = { enabled = true, color = { r = 1, g = 0.5, b = 0 } },
-        paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 } },
-        priestWeakenedSoul = { enabled = true, color = { r = 0.5, g = 0.75, b = 1 } },
-        priestVampiricEmbrace = { enabled = true, color = { r = 0.65, g = 0.35, b = 0.95 } },
-        priestPowerInfusion = { enabled = false, color = { r = 1, g = 0.9, b = 0.45 } },
-        priestFade = { enabled = false, color = { r = 0.75, g = 0.75, b = 0.75 } },
-        mageIceBarrier = { enabled = true, color = { r = 0.4, g = 0.8, b = 1 } },
-        mageArcanePower = { enabled = false, color = { r = 0.85, g = 0.45, b = 1 } },
-        mageIceBlock = { enabled = false, color = { r = 0.7, g = 0.95, b = 1 } } } }, "ForeverHawkTimer's settings")
+    H.same(db, { enabled = false, width = 260, height = 20, showIcon = false, unsealedWrath = true, x = 5, y = -200,
+        warnUnder = 0, warnColor = { r = 1, g = 0.15, b = 0.1 }, warnOpacity = 100, spells = {
+        summonHawk = { enabled = true, color = { r = 1, g = 0.5, b = 0 }, opacity = 100 },
+        paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 }, opacity = 100 },
+        priestWeakenedSoul = { enabled = true, color = { r = 0.5, g = 0.75, b = 1 }, opacity = 100 },
+        priestVampiricEmbrace = { enabled = true, color = { r = 0.65, g = 0.35, b = 0.95 }, opacity = 100 },
+        priestPowerInfusion = { enabled = false, color = { r = 1, g = 0.9, b = 0.45 }, opacity = 100 },
+        priestFade = { enabled = false, color = { r = 0.75, g = 0.75, b = 0.75 }, opacity = 100 },
+        mageIceBarrier = { enabled = true, color = { r = 0.4, g = 0.8, b = 1 }, opacity = 100 },
+        mageArcanePower = { enabled = false, color = { r = 0.85, g = 0.45, b = 1 }, opacity = 100 },
+        mageIceBlock = { enabled = false, color = { r = 0.7, g = 0.95, b = 1 }, opacity = 100 } } }, "ForeverHawkTimer's settings")
     db.spells.summonHawk.color = { r = 0, g = 0, b = 1 }
     ns.CleanSettings(db)
     H.same(db.spells.summonHawk.color, { r = 0, g = 0, b = 1 }, "a color chosen since stays")
@@ -122,8 +124,25 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
     H.eq(db.width, 400, "width")
     H.eq(db.height, 16, "height")
     H.eq(db.x, 0, "x")
-    H.same(db.spells.summonHawk, { enabled = false, color = { r = 0, g = 1, b = 1 } }, "a broken color")
+    H.same(db.spells.summonHawk, { enabled = false, color = { r = 0, g = 1, b = 1 }, opacity = 100 }, "a broken color")
     H.eq(db.spells.paladinSeals.enabled, true, "a broken spell")
+end)
+
+H.test("the warning color: under the set seconds, never at 0, each color with its own opacity (FRV-589)", function()
+    local ns = Load()
+    local db = ns.CleanSettings({ warnOpacity = 40, spells = { summonHawk = { opacity = 70 } } })
+    local hawk = db.spells.summonHawk
+    local function Look(remaining)
+        local color, opacity = ns.BarColor(db, "summonHawk", remaining)
+        return (color == db.warnColor and "warning" or color == hawk.color and "own" or "?") .. " " .. opacity
+    end
+    H.same({ Look(18), Look(0.1), Look(0) }, { "own 70", "own 70", "own 70" }, "off by default")
+    db.warnUnder = 5
+    H.same({ Look(18), Look(5), Look(4.99), Look(0) }, { "own 70", "own 70", "warning 40", "warning 40" }, "under 5 s")
+    local color, opacity = ns.BarColor(db, "paladinSeals", 5)
+    H.same({ color, opacity }, { db.spells.paladinSeals.color, 100 }, "another spell's own")
+    H.same({ ns.settings:Check("warnUnder", 99), ns.settings:Check("warnUnder", -1), ns.settings:Check("warnOpacity", 101) },
+        { 30, 0, 100 }, "the limits")
 end)
 
 H.test("which casts count: listed IDs, Summon Hawk also by name, a seal's hit of the same name not", function()

@@ -126,10 +126,10 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 ### ForeverRangeIndicator
 
-🔵 Shows a small colored marker above your target's nameplate, so you always know whether you can shoot.
+🔵 Shows a small colored marker at your target's nameplate, so you always know whether you can shoot.
 
-- The marker sits above the top left corner of the target's nameplate (opposite Plater's level text), works with Plater and the default nameplates
-- Colors (all configurable):
+- The marker sits above the top left corner of the target's nameplate (opposite Plater's level text), or where `Marker position` puts it: `Top left`, `Top`, `Top right`, `Left` or `Right`. It works with Plater and the default nameplates
+- Colors (all configurable, each with its opacity in the color picker; at 0% the marker is hidden in that state, for example to see it only near the range's edges):
   - 🔵 Blue: in Auto Shot range (8 - 35 yards, more with Hawk Eye)
   - 🟡 Yellow: still in range, but close to the minimum range (about 8 - 10 yards) or the maximum range (the last 5 yards, 6 to 9 with Hawk Eye)
   - 🔴 Red: too close, below the minimum range (dead zone and melee)
@@ -269,7 +269,9 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     - `/fst debug reminders` prints how each reminder stands and where that comes from (your buffs, the stance bar, a cast you made), what the game says about hiding those buffs, which restrictions are active and what the stance bar shows, and the points in your three talent trees with the spec they give; for a Hunter also your last shot and the last sign of melee with their age, whether the target is in range of Wing Clip, what the minimap can track, your pet, its happiness and its stance, and your ammo; and for every class what is on your weapons (poisons, imbues, stones and enchants with their time and charges)
     - `/fst debug health 400` shows a test text above the bars that the game itself switches at that health of your target, `under 400` or `over 400`, made in two ways on two lines; it leaves with the fight, without a target or with `/fst debug health off`
   - `/fst help` shows help
-- Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, `Reset position`, `Test`, the reminders) and one per class (`Hunter`, `Paladin`, `Priest`, `Mage`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent or without two seals for the cycle. `Defaults` resets every setting shown, but not the switch of the AddOn or a position
+- Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, warning color, `Reset position`, `Test`, the reminders) and one per class (`Hunter`, `Paladin`, `Priest`, `Mage`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent or without two seals for the cycle. `Defaults` resets every setting shown, but not the switch of the AddOn or a position
+  - `Warning color under` (off by default) gives every bar with less time left than that, 1 to 30 seconds, a color of its own
+  - The color picker of each spell's bar and of the warning color also sets the opacity
   - `Settings for` gives a character settings of its own; the place of the bars and of the text is one for all characters
 
 **Coming from ForeverHawkTimer** (`/fht`, until 1.3.4): this AddOn replaces it. Delete the old `ForeverHawkTimer` folder from your AddOns folder, or you get two sets of hawk bars (a chat line at login reminds you). Its settings are not carried over: the bars start at their default place and color once.
