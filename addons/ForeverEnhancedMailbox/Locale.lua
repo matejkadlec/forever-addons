@@ -63,6 +63,14 @@ L.ITEMS_NO_EFFECT = "%s could not be taken: taking had no effect."
 L.ITEMS_UNREAD = "%s could not be taken: the game has not loaded what is in the mail yet."
 L.MONEY_REFUSED = "The money of %s could not be taken: the server refused."
 L.MONEY_NO_EFFECT = "The money of %s could not be taken: taking had no effect."
+-- (Collect selected: left alone because of a take that was given up, FRV-1048)
+L.ITEMS_ALIKE = "%s were not tried: an earlier take from the same or an identical mail did not "
+    .. "show in the inbox in time."
+L.ITEM_ALIKE = "%s was not tried: an earlier take from the same or an identical mail did not "
+    .. "show in the inbox in time."
+L.MONEY_ALIKE = "The money of %s was not tried: an earlier take from the same or an identical mail did not "
+    .. "show in the inbox in time."
+L.TICK_AGAIN = "Tick them again once the inbox has caught up."
 L.UNANSWERED = "The server had not answered for the last mail yet."
 -- (as L.STOP_LIST, for a run that ended for another reason)
 L.LOST = "A new inbox list came in which not every selected mail could be told for sure."
@@ -98,6 +106,8 @@ L.ERROR_START_OPEN_ALL = "collect mail. Open All is still running"
 L.ERROR_START_PENDING = "collect mail. The last mail command has no answer yet, try again in a moment"
 L.ERROR_START_RUNNING = "collect mail. A collection runs already (click the stop sign or type %s stop)"
 L.ERROR_START_NONE_SELECTED = "collect mail. No mail is selected: tick the box on a mail's row in the inbox first"
+L.ERROR_START_OPEN_TAKE = "collect mail. The server may still answer for a mail of the last collection, and another mail "
+    .. "looks like one you ticked: try again once the inbox has caught up, at the latest in %s s"
 L.ERROR_SETTINGS_COMBAT = "open settings. Not available in combat"
 
 -- Slash command help

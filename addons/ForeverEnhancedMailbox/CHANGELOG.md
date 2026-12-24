@@ -1,5 +1,12 @@
 # Changelog: Forever Enhanced Mailbox
 
+## 1.5.27
+
+- Fixed: Collect selected could in rare cases take an identical mail you had not ticked when you ticked the same mails again before the server's late answer showed. While that answer may still come and another mail looks like one you ticked, Collect selected now asks you to try again a little later (a minute at most), and the ticks go when the late mail leaves
+- Fixed: after Collect selected took the only mail shown, a mail that looks the same in the next inbox list could show up ticked
+- Fixed: after you stopped a collection, a tick could move to an identical mail above it while the inbox still showed the mail taken last
+- The chat line and `/fem debug` no longer say "taking had no effect" for identical mails that were left alone: they say that these were not tried, and why
+
 ## 1.5.23
 
 - Fixed: with several identical mails, Collect selected could in rare cases take one you had not ticked, when the server answered an earlier one very late. When a mail does not empty after four tries, the mails identical to it now stay in the inbox and lose their tick, so your next click takes none by mistake: tick them again once the inbox has caught up. The same goes for the mail a collection was at when you stopped it before the inbox showed the answer
