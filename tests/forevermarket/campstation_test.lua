@@ -563,6 +563,54 @@ H.test("station time: picks that only together pay for a station: as many as its
     end
 end)
 
+-- A plan of recipes at the Tanning Rack ({ sells at, seconds of its cast } each), the rack at price: the crafts, the profit and the
+-- lowest profit of its picks
+local function Shared(list, price)
+    local FM, env = Setup()
+    env.C_Spell = { GetSpellInfo = function(id) return { castTime = id * 100 } end }
+    local rows = {}
+    for i, e in ipairs(list) do
+        rows[i] = Craft(FM, tostring(810 + i), TANNING, e[1])
+        rows[i].craft.spell = e[2] * 10
+    end
+    local _, out = Plan(FM, env, rows, price)
+    local runs, sum, low = 0, 0, 0
+    for _, p in ipairs(out.picks) do
+        if not p.extra then runs, sum, low = runs + p.runs, sum + p.score, math.min(low, p.score) end
+    end
+    H.eq(Secs(out, "Tanning Rack") <= 14 * 60, true, "(within the time)")
+    return runs, sum, low, In(out)
+end
+
+H.test("station time: a slow recipe that alone takes most of the station's time keeps no quick ones out that pay for it together", function()
+    for _, sell in ipairs({ 5000, 7000, 8000 }) do -- (8 crafts of 99.5 s: the best rate of the three from 7000 on, not enough for the rack)
+        local runs, _, _, keys = Shared({ { 4001, 24.5 }, { 4002, 24.5 }, { sell, 99 } }, 30000)
+        H.same({ runs, keys }, { 30, "811 812" }, "the slow one sells at " .. sell)
+    end
+end)
+
+H.test("station time: over random recipes, two that pay for a station together are enough for picks there, none at a loss", function()
+    local seed, paid, cut = 1004, 0, 0
+    local function Rnd(n)
+        seed = (seed * 16807) % 2147483647
+        return seed % n + 1
+    end
+    for i = 1, 40 do
+        local list, price = {}, 15000 + Rnd(30000)
+        for k = 1, 3 + Rnd(2) do list[k] = { 2500 + Rnd(5000), 5 + Rnd(95) } end
+        local two = false
+        for a = 1, #list do
+            for b = a + 1, #list do two = two or Shared({ list[a], list[b] }, price) > 0 end
+        end
+        local runs, sum, low = Shared(list, price)
+        if two then paid = paid + 1 end
+        H.eq(runs > 0 or not two, true, "plan " .. i .. ": two of them pay for the rack, so the plan has picks there")
+        H.eq(low >= 0 and sum >= 0, true, "plan " .. i .. ": no pick at a loss: " .. low)
+        if two and runs < #list * 8 then cut = cut + 1 end
+    end
+    H.eq(paid >= 15 and cut >= 5, true, "(enough of them: " .. paid .. ", the time short in " .. cut .. ")")
+end)
+
 H.test("station time: a material crafted there counts too", function()
     local FM, env = Setup()
     -- 8 hides and the craft itself: 9 casts a unit
