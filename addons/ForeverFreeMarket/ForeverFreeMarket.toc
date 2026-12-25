@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.229.0
+## Version: 1.229.1
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Required-Dependencies: foreverartisan
@@ -68,7 +68,20 @@ trade\Variants.lua
 trade\Crafters.lua
 trade\Leveling.lua
 trade\Listings.lua
-trade\Picks.lua
+trade\picks\Base.lua
+trade\picks\PassState.lua
+trade\picks\Supply.lua
+trade\picks\Candidates.lua
+trade\picks\Craft.lua
+trade\picks\Flip.lua
+trade\picks\Pass.lua
+trade\picks\Kept.lua
+trade\picks\Progress.lua
+trade\picks\Frozen.lua
+trade\picks\Count.lua
+trade\picks\Camp.lua
+trade\picks\Plan.lua
+trade\picks\Remake.lua
 trade\PickLinks.lua
 trade\PickState.lua
 trade\SnipePrice.lua
