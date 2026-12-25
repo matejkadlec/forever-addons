@@ -41,6 +41,8 @@ function ns.UsesReminderOption(entry, key)
     return entry.combatDelay == key or entry.petOption == key
         or entry.needsOption ~= nil and entry.needsOption.option == key
         or entry.switchTo ~= nil and entry.switchTo.option == key
+        or entry.expected ~= nil and entry.expected.option == key
+        or entry.form ~= nil and entry.form.delay == key
 end
 
 -- True if a reminder counts with these options (its needsOption)
@@ -515,7 +517,7 @@ end
 --   GetTracked(key)   how the tracking of an entry of Spells.lua stands ("present", "absent", "unknown") and when that ends
 --   hasSealHelper  the Unsealed Wrath text looks after the seals
 --   HasTalent(spellID)   whether the player has a talent of ns.REMINDER_TALENTS, nil: not known (Spec.lua)
---   signs, tracking, pet, ammo, weapons, items, itemsAtStart, soulstone   what the entries' reads name
+--   signs, tracking, pet, ammo, weapons, items, itemsAtStart, soulstone, shield   what the entries' reads name
 --                  (ReminderReads.lua), in the form ReminderChecks.lua takes
 --   totems         what is known of the Shaman's totems (Totems.lua), nil while nobody follows them
 ns.REMINDER_CHECKS = {}
@@ -554,19 +556,22 @@ function ns.REMINDER_CHECKS.buff(state, entry, facts)
     return nil
 end
 
--- Whether a buff or form should be there, for an entry's expected: true, false, or nil when only the spec could tell
--- and there is none
-local function IsExpected(expected, facts)
+-- Whether a buff, form or shield should be there, for an entry's expected: true, false, or nil when only the spec could
+-- tell and there is none
+function ns.IsExpected(expected, facts)
     local mode = facts.options[expected.option]
     if mode == "talents" then
-        return facts.spec and facts.spec == expected.spec
+        if not facts.spec then
+            return nil
+        end
+        return facts.spec == expected.spec
     end
     return mode == "always"
 end
 
 -- A buff that only some should have: for them as every buff, for the others wrong while it is up
 function ns.REMINDER_CHECKS.expected(state, entry, facts)
-    local isExpected = IsExpected(entry.expected, facts)
+    local isExpected = ns.IsExpected(entry.expected, facts)
     if isExpected then
         return ns.REMINDER_CHECKS.buff(state, entry, facts)
     end
@@ -627,18 +632,29 @@ local function GetRightForm(state, entry, group)
     return nil
 end
 
+-- Since when no right form is on, and no shield either where the entry asks for that; nil while one is or nobody knows
+local function GetOffSince(form, group, shield)
+    if not form.noShield then
+        return group.offSince
+    elseif group.offSince and shield and shield.isWorn == false then
+        return math_max(group.offSince, shield.since)
+    end
+    return nil
+end
+
 -- No right form has been on for a while in a fight: another one of the set is, or none
 function ns.REMINDER_CHECKS.form(state, entry, facts)
     local form, group = entry.form, ns.GetReminderBuff(state, entry, facts.now)
-    if not group.offSince or not facts.inCombat or form.needsEnemy and not facts.hasEnemy
-        or entry.expected and not IsExpected(entry.expected, facts) then
+    local offSince = GetOffSince(form, group, facts.shield)
+    if not offSince or not facts.inCombat or form.needsEnemy and not facts.hasEnemy
+        or entry.expected and ns.IsExpected(entry.expected, facts) ~= not entry.expected.isNot then
         return nil
     end
     local spellID = GetRightForm(state, entry, group)
     if not spellID then
         return nil
     end
-    local showsAt = group.offSince + facts.options[form.delay]
+    local showsAt = offSince + facts.options[form.delay]
     if facts.now < showsAt then
         return nil, showsAt
     end

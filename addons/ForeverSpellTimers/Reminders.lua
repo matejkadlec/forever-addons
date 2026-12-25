@@ -27,7 +27,7 @@ local _, ns = ...
 --              that is not known
 --   reads      what it goes by besides buffs, as ReminderReads.lua names it: "signs" (the shots and what tells of melee),
 --              "tracking", "pet", "ammo", "weapon" (what is on the weapons), "items" (what is in the bags), "soulstone" (its
---              cooldown)
+--              cooldown), "shield" (whether one is in the off hand)
 --   own        true: only a buff the player cast counts (nil: anybody's)
 --   tracks     the key of the entry of Spells.lua whose tracking says how its spells stand, for the checks "tracked" (a
 --              line in a fight with a living enemy as the target while none of the player's own runs) and "seal" (nil: the
@@ -38,10 +38,11 @@ local _, ns = ...
 --   namesBest  for the check "buff", true: its line for a missing buff is about the first of the spells that the character
 --              knows, the best one first (nil: about the one that was up last)
 --   endsWithPet   true: its buff goes with the pet, so it is off once the pet is gone or another one is out
---   expected   { option, spec, groupOption }, for the checks "expected" and "form": the key of the option with ns.EXPECT,
---              the skill line of the talent tree that wants the buff or form (Spec.lua) and, for "expected" only, the key of
---              the option "Only in a group"
---   form       { right, delay, needsEnemy }, for the check "form", a line in a fight while no right stance or form is on;
+--   expected   { option, spec, groupOption, isNot }, for the checks "expected", "form" and "shield": the key of the option
+--              with ns.EXPECT, the skill line of the talent tree that wants the buff, form or shield (Spec.lua), for
+--              "expected" only the key of the option "Only in a group" (nil: anywhere) and, for "form" only, isNot, true:
+--              it counts for those who should not have it, never without a spec to tell
+--   form       { right, delay, needsEnemy, noShield }, for the check "form", a line in a fight while no right stance or form is on;
 --              spells holds every form of the set, so a cast of any of them is followed. Without expected it counts for every
 --              character that knows a right form. Its line is "wrong" while another form of the set is on, "missing" while
 --              none is, and about the right form that was on last
@@ -50,6 +51,7 @@ local _, ns = ...
 --     delay       the key of a number option: the seconds since the last right form went off, also before the fight, until
 --                 the line shows
 --     needsEnemy  true: only with a living enemy as the target
+--     noShield    true: only without a shield, with reads = { "shield" }; the seconds count from when it was taken off too
 --   items      { item ID, ... }, for the check "items" with reads = { "items" }: the items in the bags that count, added up.
 --              None of them is "missing". Its spells say only who gets the reminder, no buff of theirs is followed
 --   bestOnly   for the check "items", true: each item is made by the spell at its place in spells, the best first, and only
@@ -123,6 +125,10 @@ local WARLOCK_STONE_SECONDS = 7200
 local SOULSTONE_SECONDS = 1800
 -- The Shaman's (build 1.60.1.71619): Water Shield and Lightning Shield
 local SHAMAN_SHIELD_SECONDS = 600
+-- The Warrior's and the Druid's (build 1.60.1.71619): Battle Shout, Mark and Gift of the Wild, Thorns
+local BATTLE_SHOUT_SECONDS = 180
+local MARK_OF_THE_WILD_SECONDS = 3600
+local THORNS_SECONDS = 600
 
 -- Whether a buff should be there: by the spec, or whatever the talents are
 ns.EXPECT = {
@@ -263,6 +269,18 @@ local FROSTBRAND_WEAPON = { 8033, 8038, 10456, 16355, 16356 }
 local WINDFURY_WEAPON = { 8232, 8235, 10486, 16362 }
 local WATER_SHIELD = 408510
 
+-- The Warrior's stances, one of which is always on, and the talent tree that wants him to tank
+local BATTLE_STANCE, DEFENSIVE_STANCE, BERSERKER_STANCE = { ids = { 2457 } }, { ids = { 71 } }, { ids = { 2458 } }
+local STANCES = { BATTLE_STANCE, DEFENSIVE_STANCE, BERSERKER_STANCE }
+local PROTECTION_WARRIOR = 257
+local SHIELD_BLOCK = 2565
+
+-- The Druid's forms, and the talent tree of the two he fights in
+local CAT_FORM, BEAR_FORM, DIRE_BEAR_FORM = { ids = { 768 } }, { ids = { 5487 } }, { ids = { 9634 } }
+local MOONKIN_FORM = { ids = { 24858 } }
+local DRUID_FORMS = { BEAR_FORM, DIRE_BEAR_FORM, { ids = { 1066 } }, CAT_FORM, { ids = { 783 } }, MOONKIN_FORM } -- Aquatic, Travel
+local FERAL_COMBAT = 134
+
 -- One list with the values of all of these
 local function JoinLists(...)
     local joined = {}
@@ -305,6 +323,29 @@ ns.REMINDER_CLASS_OPTIONS = {
             key = "warlockCombatDelay", kind = "number", name = "Warn after seconds in combat", default = 3,
             min = 1, max = 10, unit = " s",
             note = "How long a fight has to last before the line for a demon on Passive shows: 1 to 10 seconds."
+        }
+    },
+    WARRIOR = {
+        {
+            key = "warriorTank", kind = "choice", name = "Fight as a tank", default = "talents",
+            note = "By talents: you are a tank with most of your points in Protection. With no points, or as many in two "
+                .. "trees, there is no line about your stance or shield. Always: you are one, whatever your talents are. "
+                .. "Never: you are none.",
+            choices = ns.EXPECT
+        },
+        {
+            key = "warriorStanceDelay", kind = "number", name = "Warn after seconds in the wrong stance", default = 5,
+            min = 1, max = 20, unit = " s",
+            note = "How long you can be in the wrong stance before its line shows, so a short change and back stays quiet: 1 "
+                .. "to 20 seconds. For a tank the seconds before a fight count too."
+        }
+    },
+    DRUID = {
+        {
+            key = "druidFormDelay", kind = "number", name = "Warn after seconds out of form", default = 8,
+            min = 3, max = 30, unit = " s",
+            note = "How long you can be out of your form before the line shows, so you have time to heal and go back: 3 to 30 "
+                .. "seconds. The seconds before a fight count too, so you see it at once when you start one without the form."
         }
     }
 }
@@ -1140,7 +1181,8 @@ ns.REMINDERS = {
             {
                 key = "shamanShieldInFight", kind = "boolean", name = "Also when it is used up in a fight", default = false,
                 note = "Counts the hits you take in a fight, one charge in 3.5 seconds at most, and shows a line once the shield "
-                    .. "is low or used up. The game hides the charges there, so the count can be off until the fight ends."
+                    .. "is low or used up. The game hides the charges there, so the count can be off until the fight ends. A "
+                    .. "critical result of one of your own spells also uses up a charge of Water Shield; that is not counted."
             }
         },
         enabled = true
@@ -1168,6 +1210,143 @@ ns.REMINDERS = {
                 note = "The line shows only while you are in a party or raid; a battleground's team is none."
             }
         },
+        enabled = true
+    },
+    -- the Warrior's: every rank of the skill lines in the client's data (build 1.60.1.71619)
+    {
+        key = "warriorBattleShout",
+        class = "WARRIOR",
+        name = "Battle Shout",
+        note = "A line while no Battle Shout is on you, from any Warrior, and one before the one you have runs out: 18 seconds "
+            .. "before its end at the earliest.",
+        check = "buff",
+        spells = { { ids = { 6673, 5242, 6192, 11549, 11550, 11551, 25289 }, duration = BATTLE_SHOUT_SECONDS } },
+        texts = {
+            missing = "You don't have an active {buff}",
+            expiring = "Refresh your {buff} before it expires"
+        },
+        enabled = true
+    },
+    {
+        key = "warriorTankStance",
+        class = "WARRIOR",
+        name = "Defensive Stance as a tank",
+        note = "For a tank: a line in a fight once you have been out of Defensive Stance for some seconds.",
+        check = "form",
+        needs = DEFENSIVE_STANCE.ids,
+        spells = STANCES,
+        form = { right = { DEFENSIVE_STANCE }, delay = "warriorStanceDelay" },
+        expected = { option = "warriorTank", spec = PROTECTION_WARRIOR },
+        noun = "Defensive Stance",
+        texts = { wrong = "Switch to {buff}" },
+        enabled = true
+    },
+    {
+        key = "warriorShield",
+        class = "WARRIOR",
+        name = "Shield as a tank",
+        note = "For a tank: a line in a fight while you have no shield in your off hand.",
+        check = "shield",
+        reads = { "shield" },
+        expected = { option = "warriorTank", spec = PROTECTION_WARRIOR },
+        icon = SHIELD_BLOCK,
+        texts = { missing = "You don't have a shield equipped" },
+        enabled = true
+    },
+    {
+        key = "warriorDamageStance",
+        class = "WARRIOR",
+        name = "Defensive Stance as a damage dealer",
+        note = "For a Warrior who is no tank: a line in a fight once you have been in Defensive Stance without a shield for some "
+            .. "seconds. It names the stance you were in before. With a shield on, Defensive Stance is taken as meant.",
+        check = "form",
+        needs = DEFENSIVE_STANCE.ids,
+        reads = { "shield" },
+        spells = STANCES,
+        form = { right = { BERSERKER_STANCE, BATTLE_STANCE }, delay = "warriorStanceDelay", noShield = true },
+        expected = { option = "warriorTank", spec = PROTECTION_WARRIOR, isNot = true },
+        combatDelay = "warriorStanceDelay",
+        noun = "Defensive Stance",
+        texts = { wrong = "Switch to {buff}" },
+        enabled = true
+    },
+    -- the Druid's: every rank of the skill lines in the client's data (build 1.60.1.71619)
+    {
+        key = "druidMark",
+        class = "DRUID",
+        name = "Mark of the Wild",
+        note = "A line while no Mark of the Wild or Gift of the Wild is on you, from any Druid, and one before the one you have "
+            .. "runs out.",
+        check = "buff",
+        spells = {
+            { ids = { 1126, 5232, 6756, 5234, 8907, 9884, 9885 }, duration = MARK_OF_THE_WILD_SECONDS, onOthers = true },
+            -- Gift of the Wild
+            { ids = { 21849, 21850 }, duration = MARK_OF_THE_WILD_SECONDS, onOthers = true, isGreater = true }
+        },
+        texts = {
+            missing = "You don't have an active {buff}",
+            expiring = "Refresh your {buff} before it expires"
+        },
+        enabled = true
+    },
+    {
+        key = "druidThorns",
+        class = "DRUID",
+        name = "Thorns",
+        note = "For a Feral Druid a line while no Thorns is on you, from any Druid, and one before the one you have runs out.",
+        check = "expected",
+        spells = { { ids = { 467, 782, 1075, 8914, 9756, 9910 }, duration = THORNS_SECONDS, onOthers = true } },
+        expected = { option = "druidThorns", spec = FERAL_COMBAT },
+        -- no text for "wrong": Thorns on somebody who does not need it does no harm
+        texts = {
+            missing = "You don't have an active {buff}",
+            expiring = "Refresh your {buff} before it expires"
+        },
+        options = {
+            {
+                key = "druidThorns", kind = "choice", name = "Expect Thorns", default = "talents",
+                note = "By talents: you should have it with most of your points in Feral Combat. With no points, or as many in two "
+                    .. "trees, there is no line. Always: you should have it, whatever your talents are. Never: no line.",
+                choices = ns.EXPECT
+            }
+        },
+        enabled = true
+    },
+    {
+        key = "druidFeralForm",
+        class = "DRUID",
+        name = "Cat or Bear Form in a fight",
+        note = "For a Feral Druid: a line in a fight, with a living enemy as your target, once you have been out of Cat and Bear "
+            .. "Form for some seconds. It names the form you were in last.",
+        check = "form",
+        needs = JoinLists(CAT_FORM.ids, BEAR_FORM.ids, DIRE_BEAR_FORM.ids),
+        spells = DRUID_FORMS,
+        form = { right = { CAT_FORM, DIRE_BEAR_FORM, BEAR_FORM }, delay = "druidFormDelay", needsEnemy = true },
+        expected = { option = "druidFeralForm", spec = FERAL_COMBAT },
+        noun = "Cat Form or Bear Form",
+        texts = { missing = "You are not in {buff}", wrong = "Switch to {buff}" },
+        options = {
+            {
+                key = "druidFeralForm", kind = "choice", name = "Expect Cat or Bear Form", default = "talents",
+                note = "By talents: you should fight in one with most of your points in Feral Combat. With no points, or as many in "
+                    .. "two trees, there is no line. Always: you should, whatever your talents are. Never: no line.",
+                choices = ns.EXPECT
+            }
+        },
+        enabled = true
+    },
+    {
+        key = "druidMoonkinForm",
+        class = "DRUID",
+        name = "Moonkin Form in a fight",
+        note = "For a Druid with the talent: a line in a fight, with a living enemy as your target, once you have been out of "
+            .. "Moonkin Form for some seconds.",
+        check = "form",
+        needs = MOONKIN_FORM.ids,
+        spells = DRUID_FORMS,
+        form = { right = { MOONKIN_FORM }, delay = "druidFormDelay", needsEnemy = true },
+        noun = "Moonkin Form",
+        texts = { missing = "You are not in {buff}", wrong = "Switch to {buff}" },
         enabled = true
     }
 }
@@ -1206,5 +1385,15 @@ ns.REMINDER_SAMPLES = {
         missing = { text = "You don't have a weapon imbue on your main hand", spellID = 8017 },
         expiring = { text = "Refresh your {buff} before it expires", spellID = 324, name = "Lightning Shield" },
         wrong = { text = "Switch to {buff} on your main hand", spellID = 8232, name = "Windfury Weapon" }
+    },
+    WARRIOR = {
+        missing = { text = "You don't have an active {buff}", spellID = 6673, name = "Battle Shout" },
+        expiring = { text = "Refresh your {buff} before it expires", spellID = 6673, name = "Battle Shout" },
+        wrong = { text = "Switch to {buff}", spellID = 71, name = "Defensive Stance" }
+    },
+    DRUID = {
+        missing = { text = "You don't have an active {buff}", spellID = 1126, name = "Mark of the Wild" },
+        expiring = { text = "Refresh your {buff} before it expires", spellID = 467, name = "Thorns" },
+        wrong = { text = "Switch to {buff}", spellID = 768, name = "Cat Form" }
     }
 }

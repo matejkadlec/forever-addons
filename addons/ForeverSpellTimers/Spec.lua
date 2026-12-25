@@ -21,7 +21,9 @@ local IsSecret = ns.IsSecret
 -- The talent trees of a class by their skill line, which stays the same in every language
 ns.TALENT_TREES = {
     PALADIN = { [594] = "Holy", [267] = "Protection", [184] = "Retribution" },
-    HUNTER = { [50] = "Beast Mastery", [163] = "Marksmanship", [51] = "Survival" }
+    HUNTER = { [50] = "Beast Mastery", [163] = "Marksmanship", [51] = "Survival" },
+    WARRIOR = { [26] = "Arms", [256] = "Fury", [257] = "Protection" },
+    DRUID = { [574] = "Balance", [134] = "Feral Combat", [573] = "Restoration" }
 }
 
 -- The skill line of the tree with the most points; nil without one: a tie for the lead, no points, a tree that is missing
