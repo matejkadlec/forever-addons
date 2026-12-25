@@ -186,6 +186,69 @@ H.test("a later sighting moves the expiry, a placement time is exact", function(
     H.eq(entry.expires, 2600, "new expiry")
 end)
 
+H.test("a reported placement never shortens an object you found in range, a later one is a new object (FRV-1014)", function()
+    local ns = Load()
+    -- found in range first, or reported (or hovered) first and then found in range
+    for _, first in ipairs({ "range", "shared", "hover" }) do
+        local list = {}
+        local entry = ns.AddFind(list, Find("ironoven", 0.5, 0.5, 1000, "s", first), 900, SizeOf)
+        ns.AddFind(list, Find("ironoven", 0.5, 0.5, 1010, "s", "range"), 900, SizeOf)
+        local same, isNew, placed = ns.AddFind(list, Find("ironoven", 0.5, 0.5, 112, "p"), 900, SizeOf, 1011)
+        H.same({ same == entry, isNew, placed }, { true, false, false }, first .. ": the same object, no new time")
+        H.same({ entry.kind, entry.time, entry.expires }, { "s", 1010, 1910 }, first .. ": unchanged")
+        ns.AddFind(list, Find("ironoven", 0.5, 0.5, 1010, "p"), 900, SizeOf, 1011)
+        H.same({ entry.kind, entry.expires }, { "p", 1910 }, first .. ": placed the moment you saw it")
+        ns.AddFind(list, Find("ironoven", 0.5, 0.5, 1500, "p"), 900, SizeOf, 1500)
+        H.eq(entry.expires, 2400, first .. ": placed again later")
+    end
+end)
+
+-- A shared report of a sender: the loom number index, 100 yards from the next one
+local function Report(sender, index, time, kind)
+    local find = Find("loom", (index % 10) / 10, math.floor(index / 10) / 5, time, kind or "p")
+    find.sender = sender
+    return find
+end
+
+H.test("at most 12 known objects stand on one sender's reports, one of them can be reported again (FRV-1014)", function()
+    local ns = Load()
+    H.eq(ns.SENDER_LIMIT, 12, "the limit")
+    local list = {}
+    for index = 1, 12 do
+        local _, isNew = ns.AddFind(list, Report("A", index, 1000), 900, SizeOf, 1000)
+        H.eq(isNew, true, "object " .. index)
+    end
+    local entry, isNew, placed = ns.AddFind(list, Report("A", 13, 1000), 900, SizeOf, 1000)
+    H.same({ entry == nil, isNew, placed, #list }, { true, false, false, 12 }, "the 13th is dropped")
+    entry = ns.AddFind(list, Report("A", 12, 1300), 900, SizeOf, 1300)
+    H.eq(entry.expires, 2200, "one of the 12 again")
+    H.eq(select(2, ns.AddFind(list, Report("B", 13, 1300), 900, SizeOf, 1300)), true, "another sender has a limit of its own")
+    H.eq(ns.AddFind(list, Report("A", 13, 1400), 900, SizeOf, 1400), nil, "another sender's object is not kept alive")
+    H.eq(list[13].expires, 2200, "its time is unchanged")
+    -- 11 of the 12 are over at 1900, before they leave the list
+    H.eq(ns.CountFrom(list, "A", 1899), 12, "until their end")
+    H.eq(ns.CountFrom(list, "A", 1900), 1, "one that is over does not count")
+    H.eq(select(2, ns.AddFind(list, Report("A", 14, 1900), 900, SizeOf, 1900)), true, "room again")
+end)
+
+H.test("an object stops counting for its sender once you see it or another player's report renews it (FRV-1014)", function()
+    local ns = Load()
+    for _, source in ipairs({ "range", "hover" }) do
+        local list = {}
+        ns.AddFind(list, Report("A", 1, 1000), 900, SizeOf, 1000)
+        ns.AddFind(list, Find("loom", 0.1, 0, 1010, "s", source), 900, SizeOf, 1010)
+        H.eq(ns.CountFrom(list, "A", 1010), 0, source .. ": you saw it")
+    end
+    for _, kind in ipairs({ "s", "p" }) do
+        local list = {}
+        ns.AddFind(list, Report("A", 1, 1000, kind), 900, SizeOf, 1000)
+        ns.AddFind(list, Report("B", 1, 990, "s"), 900, SizeOf, 1010)
+        H.same({ ns.CountFrom(list, "A", 1010), ns.CountFrom(list, "B", 1010) }, { 1, 0 }, kind .. ": an older report")
+        ns.AddFind(list, Report("B", 1, 1020, kind), 900, SizeOf, 1020)
+        H.same({ ns.CountFrom(list, "A", 1020), ns.CountFrom(list, "B", 1020) }, { 0, 1 }, kind .. ": renewed")
+    end
+end)
+
 H.test("a find says whether its placement time became the entry's", function()
     local ns = Load()
     local list = {}

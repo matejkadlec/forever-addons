@@ -1,5 +1,10 @@
 # Changelog: Forever Camp Features
 
+## 1.9.1
+
+- Made-up reports of other players can do less: at most 12 of the camp features you know at a time come from one player, and reports count only from the AddOn's own channel, your guild and your party or raid, never from a whisper
+- Another player's report no longer shortens the time of a camp feature you found in range yourself, which could make it alert you a second time
+
 ## 1.9.0
 
 - Settings per character: the settings page has "Settings for" at the top, where a character can get settings of its own, the camp feature switches included. Without them everything stays as it was, for all characters
