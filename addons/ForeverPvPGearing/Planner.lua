@@ -304,14 +304,18 @@ local function HookPawn()
 end
 
 -- The character's picks not bought with Honor (FRV-683) as ns.MakePlan takes them, without those the game does not know,
--- and how many of them still load. held: with the bank, pays: what counts for getting them, factor: as BonusWorth gives it
+-- and how many of them still load or wait for their quest. held: with the bank, pays: what counts for getting them, factor: as BonusWorth gives it
 local function PickList(char, held, pays, weights, factor)
     local picks, pending = {}, 0
     local profile = weights.profile or ns.CLASS_WEIGHTS[char.class]
     for _, id in ipairs(ns.PicksOf(char.class, char.faction)) do
         local pick = ns.PICKS[id]
         local value = ValueOf(id, weights, pick.slot == "ranged")
-        if value then
+        -- a quest never read before may be done already: right after a login the client does not tell yet
+        if pick.source == "quest" and char == ns.GetCharacter() and not ns.QuestsKnown()
+            and not (char.quests or {})[pick.quest[char.faction]] then
+            pending = pending + 1
+        elseif value then
             picks[#picks + 1] = { id = id, slot = pick.slot, value = value + ns.PickFlat(id, profile) * factor,
                 owned = (held[id] or 0) > 0, unique = pick.unique or (pick.quest and pick.quest[char.faction]),
                 progress = ns.PickProgress(id, char.faction, char, pays) }
