@@ -24,27 +24,30 @@ local type = type
 --              perPoint more for each combo point, at most max; each rank of the talent makes that longer by the part perRank
 --              (ComboPoints.lua). A cast whose points nobody knows starts no bar until its buff can be read
 --   slot       for a totem: 1 fire, 2 earth, 3 water, 4 air
+--   talents    [spell ID] = { talent, perRank }, for the totems that stand perRank seconds longer with each rank of a talent
+--              (nil: none does). A cast whose rank nobody knows starts no bar until the totem can be read
 --   max        how many can run at once, one more replaces the one that ends first
 --   color      the default bar color
 --   enabled    on by default
 
--- The spells of a "totem" entry from its totems, { ids, seconds } each: its spellIDs and durations
+-- The spells of a "totem" entry from its totems, { ids, seconds, talent, perRank } each: its spellIDs, durations and talents
 local function JoinTotems(...)
-    local spellIDs, durations = {}, {}
+    local spellIDs, durations, talents = {}, {}, {}
     for _, totem in ipairs({ ... }) do
         for index, spellID in ipairs(totem.ids) do
             spellIDs[#spellIDs + 1] = spellID
             durations[spellID] = type(totem.seconds) == "table" and totem.seconds[index] or totem.seconds
+            talents[spellID] = totem.talent and { talent = totem.talent, perRank = totem.perRank }
         end
     end
-    return spellIDs, durations
+    return spellIDs, durations, talents
 end
 
 -- The Shaman's totems by element: every rank of the skill lines in the client's data and how long it stands (build
 -- 1.60.1.71619). The first of each element is one that lasts under a minute: it is the entry's sample
-local FIRE_TOTEMS, FIRE_SECONDS = JoinTotems(
+local FIRE_TOTEMS, FIRE_SECONDS, FIRE_TALENTS = JoinTotems(
     { ids = { 3599, 6363, 6364, 6365, 10437, 10438 }, seconds = { 30, 35, 40, 45, 50, 55 } }, -- Searing Totem
-    { ids = { 8190, 10585, 10586, 10587 }, seconds = 20 }, -- Magma Totem
+    { ids = { 8190, 10585, 10586, 10587 }, seconds = 20, talent = 16086, perRank = 10 }, -- Magma Totem, Trial by Fire
     { ids = { 8227, 8249, 10526, 16387 }, seconds = 300 }, -- Flametongue Totem
     { ids = { 8181, 10478, 10479 }, seconds = 300 } -- Frost Resistance Totem
 )
@@ -503,13 +506,14 @@ ns.SPELLS = {
         name = "Fire totem",
         noun = "a fire totem",
         note = "How long your fire totem still stands, with its name and icon: "
-            .. "Searing Totem 30 to 55 seconds, Magma Totem 20. In a fight the bar follows your "
-            .. "casts and what the game tells about your totems.",
+            .. "Searing Totem 30 to 55 seconds, Magma Totem 20, 10 longer with each point in Trial by Fire. In a fight the bar "
+            .. "follows your casts and what the game tells about your totems.",
         track = "totem",
         slot = 1,
         spellIDs = FIRE_TOTEMS,
         duration = 300,
         durations = FIRE_SECONDS,
+        talents = FIRE_TALENTS,
         max = 1,
         color = { r = 1, g = 0.4, b = 0.15 },
         enabled = true

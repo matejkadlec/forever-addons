@@ -176,6 +176,24 @@ function ns.DurationOf(entry, spellID)
     return entry.points and entry.points.max or entry.durations and entry.durations[spellID] or entry.duration
 end
 
+-- Remember how long a spell lasted when the client told it, only while that is another time than the usual one: then
+-- something this AddOn does not know of changes it (an item, for example). key: its spell ID, for a totem whose time goes by
+-- a talent also the rank (Totems.lua)
+function ns.LearnDuration(durations, key, seconds, usual)
+    durations[key] = seconds ~= usual and seconds < math_huge and seconds or nil
+end
+
+-- The learned times as they were saved, without what cannot be one
+function ns.CleanDurations(saved)
+    local durations = {}
+    for key, seconds in pairs(type(saved) == "table" and saved or {}) do
+        if type(seconds) == "number" and seconds > 0 and seconds < math_huge then
+            durations[key] = seconds
+        end
+    end
+    return durations
+end
+
 -- The seconds an entry's spells last as text: "20 or 30", "9 to 21" for one that goes by combo points or has more than
 -- two times
 function ns.DescribeDuration(entry)
@@ -216,7 +234,7 @@ function ns.NewState()
         byID = {}, -- spell ID -> entry
         timers = {},
         lastCast = {}, -- entry key -> time of the last counted cast
-        durations = {}, -- spell ID -> seconds, as last read from the buff
+        durations = {}, -- what ns.LearnDuration keeps of the times that were read, saved per character
         firstSeen = {}, -- aura instance ID -> when a list had it first, -huge when it was there before the first list
         other = {}, -- aura instance ID -> true: once read as a buff that is not tracked
         known = {}, -- entry -> true: no timer means that it does not run (ns.GetStatus)
@@ -613,7 +631,9 @@ function ns.OnAuras(state, list, now)
         state.other[aura.id] = nil
         local entry = state.byID[aura.spellID]
         if entry and aura.duration > 0 and aura.expires > now then
-            state.durations[aura.spellID] = aura.duration
+            if not entry.points then
+                ns.LearnDuration(state.durations, aura.spellID, aura.duration, ns.DurationOf(entry, aura.spellID))
+            end
             state.known[entry] = true
             local timer = FindAuraTimer(state, entry, aura)
             -- the list can still hold the old seal right after a new one was cast

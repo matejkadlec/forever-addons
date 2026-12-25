@@ -107,14 +107,18 @@ end
 
 -- Follow the points and the talent while an entry that goes by them is tracked
 function ns.WatchComboPoints()
+    local before = watched
     watched = nil
     for _, entry in ipairs(ns.state.entries) do
         watched = watched or entry.points and entry
     end
     frame:UnregisterAllEvents()
     combo = ns.NewComboPoints()
-    ns.WatchTalentRank(watched and watched.points.talent or nil)
+    if before and before ~= watched then
+        ns.WatchTalentRank(before.points.talent, false)
+    end
     if watched then
+        ns.WatchTalentRank(watched.points.talent, true)
         for _, event in ipairs(EVENTS) do
             frame:RegisterEvent(event)
         end

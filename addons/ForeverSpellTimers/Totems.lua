@@ -23,12 +23,18 @@ local TOTEMIC_RECALL = 36936
 -- Call of the Elements, of the Ancestors and of the Spirits: each places up to four totems
 local CALLS = { [66842] = true, [66843] = true, [66844] = true }
 
--- [spell ID] = { slot, seconds } of every totem of Spells.lua
+-- [spell ID] = { slot, seconds, talent } of every totem of Spells.lua; talent: { talent, perRank }, nil for most
 local TOTEMS = {}
+-- The talents that make a totem stand longer, for TotemReads.lua to follow their ranks: [spell ID of the talent] = true
+ns.TOTEM_TALENTS = {}
 for _, entry in ipairs(ns.SPELLS) do
     if entry.track == "totem" then
         for _, spellID in ipairs(entry.spellIDs) do
-            TOTEMS[spellID] = { slot = entry.slot, seconds = entry.durations[spellID] or entry.duration }
+            local talent = entry.talents and entry.talents[spellID]
+            TOTEMS[spellID] = { slot = entry.slot, seconds = entry.durations[spellID] or entry.duration, talent = talent }
+            if talent then
+                ns.TOTEM_TALENTS[talent.talent] = true
+            end
         end
     end
 end
@@ -40,15 +46,29 @@ end
 --     since       of an empty one: when that began
 --     castAt      when the player last cast something that changes it: a totem for it, a Call or Totemic Recall
 --     changedAt   when an event about it came that no cast has explained yet, nil without one
---   durations   [spell ID] = seconds, as the client last gave them
+--   durations   what ns.LearnDuration keeps of the times the client gave, the table to go on with or a new one
 --   events      the last events about the slots, for /fst debug reminders: { slot, at, how } each; how: "read" (the client
 --               told what stands), "cast" (a cast explains it), "gone" (none does) or "open" (one still can)
-function ns.NewTotems()
-    local totems = { slots = {}, durations = {}, events = {} }
+function ns.NewTotems(durations)
+    local totems = { slots = {}, durations = durations or {}, events = {} }
     for slot = 1, SLOTS do
         totems.slots[slot] = { status = "unknown" }
     end
     return totems
+end
+
+-- How long a totem stands by the registry and the player's rank in its talent, and the key of its learned time: of its own
+-- for each rank, so that another spec does not go by it. nil while the rank is not known
+local function UsualSeconds(spellID)
+    local totem = TOTEMS[spellID]
+    if not totem.talent then
+        return totem.seconds, spellID
+    end
+    local rank = ns.GetTalentRank(totem.talent.talent)
+    if not rank then
+        return nil, nil
+    end
+    return totem.seconds + totem.talent.perRank * rank, spellID .. ":" .. rank
 end
 
 local function SetUnknown(slot, source, now)
@@ -103,9 +123,14 @@ function ns.OnTotemRead(totems, index, read, now)
     local slot = totems.slots[index]
     CloseEvents(totems, index, "read")
     if read.isUp then
+        -- one that was read before can stand since before a change of the talents: its time says nothing about the new rank
+        local isNews = slot.source ~= "read" or slot.spellID ~= read.spellID or slot.expires ~= read.expires
         SetTotem(slot, "read", now, read.spellID, read.expires, read.duration)
-        if read.spellID then
-            totems.durations[read.spellID] = read.duration
+        if isNews and TOTEMS[read.spellID or 0] then
+            local usual, key = UsualSeconds(read.spellID)
+            if usual then
+                ns.LearnDuration(totems.durations, key, read.duration, usual)
+            end
         end
     elseif not IsJustCast(slot, now) then
         -- right after a cast the slot can still be empty; it is read again once the window is over
@@ -122,8 +147,13 @@ function ns.OnTotemCast(totems, spellID, now)
     ns.SettleTotems(totems, now)
     if totem then
         local slot = totems.slots[totem.slot]
-        local seconds = totems.durations[spellID] or totem.seconds
-        SetTotem(slot, "cast", now, spellID, now + seconds, seconds)
+        local usual, key = UsualSeconds(spellID)
+        local seconds = usual and (totems.durations[key] or usual)
+        if seconds then
+            SetTotem(slot, "cast", now, spellID, now + seconds, seconds)
+        else
+            SetUnknown(slot, "rank", now)
+        end
         slot.castAt = now
         CloseEvents(totems, totem.slot, "cast")
         return true
