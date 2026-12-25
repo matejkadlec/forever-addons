@@ -1,168 +1,227 @@
 local H = require("harness")
+local P = require("settings_page")
 
--- ForeverEnhancedMailbox's settings page (FRV-659): every setting is on one of the tabs General, Inbox and Send Mail with
--- a tooltip, shows its saved value and saves what is changed; the sliders and their boxes follow each other, a typed
--- number outside the range becomes the nearest end; a setting under another one is greyed while that one is off, and
--- everything but Enable while the AddOn is off; Defaults brings every one back. How the page looks is the in-game
--- test's job.
+-- ForeverEnhancedMailbox's settings (FRV-659) on the shared settings code (FRV-583): what the declaration holds against
+-- the settings of before, a saved table of an earlier version, a character's own set that changes only that character,
+-- and the page: every setting on one of the tabs General, Inbox and Send Mail with a tooltip, shown and saved, greyed
+-- with the reason while it does not count, the sliders and their boxes in step, Defaults with a question and an Undo.
+-- How the page looks is the in-game test's job.
 
-local NAME = "ForeverEnhancedMailboxSettings"
-local FILES = { "Locale.lua", "Core.lua", "RecipientList.lua", "ForeverEnhancedMailbox.lua", "SettingsPanel.lua" }
+local ME, ALT = "Elfiehu Ntress", "Shapri Estess"
 
--- Load the AddOn with a Settings window; frames keep what the page sets. Returns ns, env and Control(name)
-local function Load(settings)
-    local texts = {}
-    local ns, env = H.LoadAddon("addons/ForeverEnhancedMailbox", FILES, function(env)
-        local create = env.CreateFrame
-        env.CreateFrame = function(kind, name, parent, template)
-            local frame = create(kind, name, parent, template)
-            frame.kind, frame.template, frame.hooks = kind, template, {}
-            function frame:HookScript(script, fn)
-                self.hooks[script] = self.hooks[script] or {}
-                table.insert(self.hooks[script], fn)
+local function Login(db, name)
+    return P.Login({ addon = "ForeverEnhancedMailbox", saved = "ForeverEnhancedMailboxSettings", db = db, name = name,
+        -- a letter box holds the text it is given, and what is typed counts once the cursor leaves it
+        Setup = function(env)
+            env.UnitLevel = function() return 60 end
+            env.UnitFactionGroup = function() return "Alliance", "Alliance" end
+            local create = env.CreateFrame
+            env.CreateFrame = function(kind, frameName, parent, template)
+                local frame = create(kind, frameName, parent, template)
+                if kind == "EditBox" then
+                    function frame:HasFocus() return self.focus == true end
+                    function frame:ClearFocus()
+                        if not self.focus then return end
+                        self.focus = false
+                        for _, fn in ipairs(self.hooks.OnEditFocusLost) do fn(self) end
+                    end
+                    function frame:Focus()
+                        self.focus = true
+                        for _, fn in ipairs(self.hooks.OnEditFocusGained) do fn(self) end
+                    end
+                    function frame:Type(text, script)
+                        self:Focus()
+                        self:SetText(text)
+                        self.scripts[script or "OnEnterPressed"](self)
+                    end
+                elseif kind == "DropdownButton" then
+                    function frame:SetupMenu(fn) self.menu = fn end
+                    function frame:OverrideText(text) self.text = text end
+                    -- { name = Pick } of its entries
+                    function frame:Open()
+                        local picks, selected = {}, nil
+                        self.menu(self, { CreateRadio = function(_, text, IsSelected, Pick, value)
+                            picks[text] = function() Pick(value) end
+                            if IsSelected(value) then selected = text end
+                        end })
+                        return picks, selected
+                    end
+                end
+                return frame
             end
-            function frame:SetEnabled(on) self.enabled = on and true or false end
-            function frame:SetFontObject(font) self.font = font end
-            local setText = frame.SetText
-            function frame:SetText(text)
-                setText(self, tostring(text))
-                texts[tostring(text)] = true
-            end
-            if kind == "CheckButton" then
-                frame.Text = env.CreateFrame()
-                function frame:SetChecked(on) self.checked = on and true or false end
-                function frame:GetChecked() return self.checked == true end
-                function frame:Click()
-                    self.checked = not self.checked
-                    self.scripts.OnClick(self)
-                end
-            elseif kind == "EditBox" then
-                function frame:HasFocus() return self.focus == true end
-                function frame:ClearFocus()
-                    if not self.focus then return end
-                    self.focus = false
-                    for _, fn in ipairs(self.hooks.OnEditFocusLost or {}) do fn(self) end
-                end
-                -- type a text and press a key
-                function frame:Type(text, script)
-                    self.focus = true
-                    self:SetText(text)
-                    self.scripts[script or "OnEnterPressed"](self)
-                end
-            elseif template == "MinimalSliderWithSteppersTemplate" then
-                frame.Slider = env.CreateFrame()
-                function frame:Init(value, low, high, steps)
-                    self.value, self.low, self.high, self.steps = value, low, high, steps
-                end
-                function frame:RegisterCallback(_, fn, owner) self.callback, self.owner = fn, owner end
-                function frame:SetValue(value)
-                    if value == self.value then return end
-                    self.value = value
-                    self.callback(self.owner, value)
-                end
-            end
-            return frame
-        end
-        env.MinimalSliderWithSteppersMixin = { Event = { OnValueChanged = "OnValueChanged" } }
-        env.Settings = {
-            RegisterCanvasLayoutCategory = function() return {} end,
-            RegisterAddOnCategory = function() end,
-            RegisterCanvasLayoutSubcategory = function(_, page, name)
-                env.page, env.pageName = page, name
-                return {}
-            end
-        }
-    end)
-    env.ForeverEnhancedMailboxSettings = settings or {}
-    env.FireEvent("ADDON_LOADED", "ForeverEnhancedMailbox")
-    env.FireEvent("PLAYER_LOGIN")
-    env.page.scripts.OnShow(env.page)
-    env.FlushTimers()
-    return ns, env, function(name) return assert(env[NAME .. name], "no control " .. name) end, texts
+        end })
 end
 
--- The checkboxes with their setting, and the number rows
-local CHECKS = { Stacks = "stacks", Refresh = "refresh", AutoItems = "autoItems", AutoGold = "autoGold", Hint = "hint",
-    RowColors = "rowColors", Expiring = "rowColorsExpiring", Recipients = "recipients", Alts = "recipientsAlts", GoldSubject = "goldSubject" }
-local NUMBERS = { Keep = "keepFree", ExpireDays = "expireDays", Recent = "recentCount" }
+local function Has(text, part)
+    H.eq(tostring(text):find(part, 1, true) ~= nil, true, "\"" .. part .. "\" in: " .. tostring(text))
+end
+
+-- The defaults of 1.5, and the three settings of FRV-593 whose defaults change nothing
+local DEFAULTS = { enabled = true, keepFree = 5, stacks = true, refresh = true, autoItems = true, autoGold = true,
+    hint = true, rowColors = true, rowColorsExpiring = false, expireDays = 3, recipients = true, recipientsAlts = true,
+    recentCount = 5, goldSubject = true, kinds = { sold = true, won = true, expired = true, cancelled = true,
+        outbid = true, other = true }, rightClick = "none", endSound = false, selectBoxes = true }
+
+-- A set as saved, without the characters' own ones
+local function Saved(set)
+    local copy = P.Copy(set)
+    copy.characters = nil
+    return copy
+end
+
+H.test("the declared defaults are those of before, the new settings change nothing (FRV-583, FRV-593)", function()
+    local ns, env = Login(nil)
+    H.same(ns.GetDB(), DEFAULTS, "a new player")
+    H.same(env.ForeverEnhancedMailboxSettings, DEFAULTS, "saved")
+end)
+
+H.test("the settings of an earlier version load unchanged (FRV-583)", function()
+    local saved = P.Copy(DEFAULTS)
+    saved.keepFree, saved.stacks, saved.expireDays, saved.recentCount, saved.kinds.won = 0, false, 12, 9, false
+    saved.rightClick, saved.endSound, saved.selectBoxes = nil, nil, nil
+    local ns = Login(P.Copy(saved))
+    saved.rightClick, saved.endSound, saved.selectBoxes = "none", false, true
+    H.same(ns.GetDB(), saved, "as saved, the new settings at their defaults")
+end)
+
+H.test("a character's own set changes only that character (FRV-583)", function()
+    local saved = P.Copy(DEFAULTS)
+    saved.keepFree = 0
+    local ns, env, Control = Login(saved, ME)
+    ns.settings:CreateSet(ME)
+    Control("keepFreeInput"):Type("4")
+    P.Click(Control("goldSubject"))
+    ns.SetOption("rightClick", "gold")
+    ns.SetKind("won", false)
+    H.same({ ns.GetDB().keepFree, ns.GetDB().goldSubject, ns.GetDB().rightClick, ns.GetDB().kinds.won },
+        { 4, false, "gold", false }, "mine")
+    local account = P.Copy(DEFAULTS)
+    account.keepFree = 0
+    H.same(Saved(env.ForeverEnhancedMailboxSettings), account, "All characters as before")
+    -- the next login, as each of the two
+    local after = env.ForeverEnhancedMailboxSettings
+    ns = Login(P.Copy(after), ALT)
+    H.same({ ns.GetDB().keepFree, ns.GetDB().rightClick, ns.GetDB().kinds.won }, { 0, "none", true }, "the alt")
+    ns = Login(P.Copy(after), ME)
+    H.same({ ns.GetDB().keepFree, ns.GetDB().rightClick, ns.GetDB().kinds.won }, { 4, "gold", false }, "still mine")
+    -- the slash command sets what the playing character uses
+    ns, env = Login(P.Copy(after), ME)
+    env.SlashCmdList.FEM("keep 7")
+    H.same({ ns.GetDB().keepFree, env.ForeverEnhancedMailboxSettings.keepFree }, { 7, 0 }, "/fem keep")
+end)
+
+H.test("a number typed for one set stays with it when another one is picked before the cursor leaves (FRV-583)",
+    function()
+    local ns, env, Control = Login(nil, ME)
+    ns.settings:CreateSet(ALT)
+    local box = Control("keepFreeInput")
+    box:Focus()
+    box:SetText("9")
+    ns.settings:Pick(ALT)
+    box:ClearFocus()
+    H.same({ env.ForeverEnhancedMailboxSettings.keepFree, ns.settings:GetSet(ALT).keepFree, box:GetText() },
+        { 9, 5, "5" }, "All characters gets it, the box shows the alt's")
+    -- the page shows the alt's set: what is changed there is only saved
+    P.Click(Control("hint"))
+    H.same({ ns.settings:GetSet(ALT).hint, ns.GetDB().hint }, { false, true }, "the alt's only")
+end)
 
 H.test("every setting is on the page, shows its value, has a tooltip and saves what is changed", function()
-    local ns, env, Control = Load()
-    H.eq(env.pageName, "Enhanced Mailbox", "the page's name")
-    local seen = { enabled = true, kinds = true }
-    H.eq(Control("Enabled").checked, true, "enabled")
-    for name, key in pairs(CHECKS) do
-        local checkbox = Control(name)
-        seen[key] = true
-        H.eq(checkbox.checked, ns.DEFAULTS[key], name .. " shows the default")
-        H.eq(#(checkbox.hooks.OnEnter or {}), 1, name .. " has a tooltip")
-        checkbox:Click()
-        H.eq(ns.GetDB()[key], not ns.DEFAULTS[key], name .. " saved")
-        checkbox:Click()
+    local ns, env, Control = Login(nil)
+    for _, entry in ipairs(ns.settings.def.list) do
+        local path = entry.path
+        H.eq(type(entry.label) == "string" and type(entry.tip) == "string", true, path .. " has its texts")
+        if entry.kind == "boolean" then
+            local checkbox = Control(path)
+            H.same({ checkbox.checked, checkbox.Text:GetText() }, { entry.default, entry.label }, path)
+            Has(P.Tip(env, checkbox), entry.tip)
+            Has(P.Tip(env, checkbox), "Default: " .. (entry.default and "on" or "off"))
+            P.Click(checkbox)
+            H.eq(ns.settings:Get(path), not entry.default, path .. " saved")
+            P.Click(checkbox)
+        elseif entry.kind == "number" then
+            H.same({ Control(path .. "Input"):GetText(), Control(path .. "Slider").value },
+                { tostring(entry.default), entry.default }, path)
+            Has(P.Tip(env, Control(path .. "Input")), entry.tip)
+        else
+            H.eq(Control(path).text, "Nothing", path)
+            Has(P.Tip(env, Control(path)), entry.tip)
+        end
     end
-    for name, key in pairs(NUMBERS) do
-        seen[key] = true
-        H.eq(Control(name .. "Input"):GetText(), tostring(ns.DEFAULTS[key]), name .. "'s box shows the default")
-        H.eq(Control(name .. "Slider").value, ns.DEFAULTS[key], name .. "'s slider too")
-        H.eq(#(Control(name .. "Input").hooks.OnEnter or {}), 1, name .. " has a tooltip")
+    local picks, selected = Control("rightClick"):Open()
+    H.eq(selected, "Nothing", "the default")
+    picks["Collect gold and items"]()
+    H.same({ ns.GetDB().rightClick, Control("rightClick").text }, { "all", "Collect gold and items" }, "picked")
+end)
+
+H.test("the wording of the page (FRV-583, FRV-593)", function()
+    local ns, env, Control = Login(nil)
+    for path, label in pairs({
+        refresh = "Wait for the next mails when the inbox holds more than it shows",
+        hint = "Show the click hints in mail tooltips",
+        selectBoxes = "Show the selection boxes on the mail rows",
+        endSound = "Play a sound when a collection ends"
+    }) do
+        H.eq(Control(path).Text:GetText(), label, path)
     end
-    for key in pairs(ns.DEFAULTS) do H.eq(seen[key], true, key .. " is on the page") end
-    for index, kind in ipairs(ns.KINDS) do
-        local checkbox = Control("Type" .. index)
-        H.eq(checkbox.Text:GetText(), ns.KindLabel(kind), "the mail type's name")
-        H.eq(checkbox.checked, true, kind .. " on")
-        checkbox:Click()
-        H.eq(ns.GetDB().kinds[kind], false, kind .. " saved")
+    Has(P.Tip(env, Control("enabled")), "no automatic subject")
+    Has(P.Tip(env, Control("endSound")), "also the one that starts by itself when the mailbox opens")
+    for key, text in pairs(ns.L) do
+        H.eq(tostring(text):lower():find("kinds? of mail") or tostring(text):find("ForeverEnhancedMailbox"), nil, key)
     end
 end)
 
 H.test("a slider and its box follow each other; a typed number outside the range becomes the nearest end", function()
-    local ns, _, Control = Load()
-    local function Try(name, key, typed, expected)
-        Control(name .. "Input"):Type(typed)
-        H.eq(ns.GetDB()[key], expected, name .. " typed " .. typed)
-        H.eq(Control(name .. "Input"):GetText(), tostring(expected), name .. "'s box after " .. typed)
-        H.eq(Control(name .. "Slider").value, expected, name .. "'s slider after " .. typed)
+    local ns, _, Control = Login(nil)
+    local function Try(path, typed, expected)
+        Control(path .. "Input"):Type(typed)
+        H.eq(ns.GetDB()[path], expected, path .. " typed " .. typed)
+        H.eq(Control(path .. "Input"):GetText(), tostring(expected), path .. "'s box after " .. typed)
+        H.eq(Control(path .. "Slider").value, expected, path .. "'s slider after " .. typed)
     end
-    Try("ExpireDays", "expireDays", "0", 1)
-    Try("ExpireDays", "expireDays", "30", 29)
-    Try("ExpireDays", "expireDays", "7", 7)
-    Try("Recent", "recentCount", "0", 1)
-    Try("Recent", "recentCount", "999", 20)
-    Try("Keep", "keepFree", "25", 20)
-    Try("Keep", "keepFree", "0", 0)
-    Try("Keep", "keepFree", "", 0)
-    Control("KeepSlider"):SetValue(12)
+    Try("expireDays", "0", 1)
+    Try("expireDays", "30", 29)
+    Try("expireDays", "7", 7)
+    Try("recentCount", "0", 1)
+    Try("recentCount", "999", 20)
+    Try("keepFree", "25", 20)
+    Try("keepFree", "0", 0)
+    Try("keepFree", "", 0)
+    Control("keepFreeSlider"):SetValue(12)
     H.eq(ns.GetDB().keepFree, 12, "the slider saves")
-    H.eq(Control("KeepInput"):GetText(), "12", "the box follows")
-    Control("KeepInput"):Type("3", "OnEscapePressed")
+    H.eq(Control("keepFreeInput"):GetText(), "12", "the box follows")
+    Control("keepFreeInput"):Type("3", "OnEscapePressed")
     H.eq(ns.GetDB().keepFree, 12, "Esc keeps the saved value")
-    H.eq(Control("KeepInput"):GetText(), "12", "and shows it")
+    H.eq(Control("keepFreeInput"):GetText(), "12", "and shows it")
 end)
 
-H.test("a setting that depends on another one is greyed while that one is off, everything while the AddOn is off", function()
-    local ns, _, Control = Load()
-    local function Greyed(...)
+H.test("a setting that does not count now is greyed and its tooltip says why", function()
+    local ns, env, Control = Login(nil)
+    local all = { "stacks", "keepFreeInput", "keepFreeSlider", "rightClick", "endSound", "kinds.sold", "selectBoxes",
+        "rowColors", "rowColorsExpiring", "expireDaysInput", "expireDaysSlider", "hint", "recipients", "recipientsAlts",
+        "recentCountInput", "recentCountSlider" }
+    local function Greyed()
         local result = {}
-        for _, name in ipairs({ ... }) do result[#result + 1] = Control(name).enabled == false and name or nil end
+        for _, name in ipairs(all) do result[#result + 1] = Control(name).enabled == false and name or nil end
         return table.concat(result, " ")
     end
-    local all = { "Stacks", "KeepInput", "KeepSlider", "Type1", "RowColors", "Expiring", "ExpireDaysInput", "ExpireDaysSlider",
-        "Hint", "Recipients", "Alts", "RecentInput", "RecentSlider" }
-    H.eq(Greyed(unpack(all)), "", "all usable")
-    Control("RowColors"):Click()
-    H.eq(Greyed(unpack(all)), "Expiring ExpireDaysInput ExpireDaysSlider", "without the row colors")
-    H.eq(Control("Expiring").Text.font, "GameFontDisableMed2", "the label greyed too")
-    Control("RowColors"):Click()
-    Control("Recipients"):Click()
-    H.eq(Greyed(unpack(all)), "Alts RecentInput RecentSlider", "without the dropdown")
+    H.eq(Greyed(), "", "all usable")
+    P.Click(Control("rowColors"))
+    H.eq(Greyed(), "rowColorsExpiring expireDaysInput expireDaysSlider", "without the row colors")
+    Has(P.Tip(env, Control("rowColorsExpiring")), "Needs \"Use custom background colors\".")
+    P.Click(Control("rowColors"))
+    P.Click(Control("recipients"))
+    H.eq(Greyed(), "recipientsAlts recentCountInput recentCountSlider", "without the dropdown")
     ns.SetAddonEnabled(false)
-    H.eq(Greyed(unpack(all)), table.concat(all, " "), "the AddOn off")
-    H.eq(Control("Enabled").enabled, true, "Enable stays usable")
+    H.eq(Greyed(), table.concat(all, " "), "the AddOn off")
+    Has(P.Tip(env, Control("recipientsAlts")), "Needs \"Enable Forever Enhanced Mailbox\".")
+    H.eq(Control("enabled").enabled, true, "Enable stays usable")
 end)
 
-H.test("the tabs show one at a time; Defaults brings every setting back; no text of the old page is left", function()
-    local ns, env, Control, texts = Load({ keepFree = 0, hint = false, expireDays = 9, recentCount = 8, recipients = false })
+H.test("the tabs show one at a time; Defaults asks first, leaves the switch alone and can be undone", function()
+    local saved = P.Copy(DEFAULTS)
+    saved.enabled, saved.keepFree, saved.hint, saved.recentCount = false, 0, false, 8
+    local ns, env, Control = Login(saved)
     local function Shown()
         local shown = {}
         for i = 1, 3 do shown[i] = Control("Scroll" .. i):IsShown() and "x" or "-" end
@@ -170,16 +229,17 @@ H.test("the tabs show one at a time; Defaults brings every setting back; no text
     end
     H.eq(Shown(), "x--", "General first")
     H.eq(Control("Tab2"):GetText() .. ", " .. Control("Tab3"):GetText(), "Inbox, Send Mail", "the others")
-    Control("Tab3").scripts.OnClick(Control("Tab3"))
+    P.Click(Control("Tab3"))
     H.eq(Shown(), "--x", "Send Mail")
-    H.eq(Control("RecentInput"):GetText(), "8", "its saved value")
-    Control("Defaults").scripts.OnClick(Control("Defaults"))
-    H.eq(Control("RecentInput"):GetText(), "5", "the default")
-    H.eq(Control("KeepInput"):GetText(), "5", "on the other tabs too")
-    H.eq(Control("Recipients").checked, true, "and the checkboxes")
-    H.eq(ns.GetDB().hint, true, "saved")
-    H.eq(env.page.OnDefault, ns.ResetToDefaults, "Settings' own Restore All Defaults")
-    for text in pairs(texts) do
-        H.eq(text:lower():find("kinds of mail", 1, true), nil, "Mail types: " .. text)
-    end
+    H.eq(Control("recentCountInput"):GetText(), "8", "its saved value")
+    P.Click(Control("Defaults"))
+    H.eq(ns.GetDB().recentCount, 8, "it asks first")
+    env.Accept()
+    local expected = P.Copy(DEFAULTS)
+    expected.enabled = false
+    H.same(ns.GetDB(), expected, "every setting on all tabs")
+    H.same({ Control("recentCountInput"):GetText(), Control("keepFreeInput"):GetText(), Control("hint").checked },
+        { "5", "5", true }, "shown")
+    ns.settings:Undo(1)
+    H.same({ ns.GetDB().recentCount, ns.GetDB().hint }, { 8, false }, "back")
 end)

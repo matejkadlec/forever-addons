@@ -6,7 +6,8 @@ local _, ns = ...
 -- every inbox update and page turn (hooksecurefunc on InboxFrame's Update, which Blizzard's MailFrame calls at
 -- MAIL_INBOX_UPDATE and at each page turn). The selection follows a mail by its identity (Core.lua: ns.Identity,
 -- ns.PruneSelection), not by its index, and is cleared when the mailbox closes. Collect selected
--- (ForeverEnhancedMailbox.lua, mode "selected") takes everything in those mails.
+-- (ForeverEnhancedMailbox.lua, mode "selected") takes everything in those mails. "Show the selection boxes on the mail
+-- rows" off hides the boxes and empties the selection (FRV-593).
 
 local L = ns.L
 
@@ -42,9 +43,9 @@ function ns.GetSelection()
     return selection
 end
 
--- The checkboxes show while the AddOn is on, the inbox is on screen and no run goes
+-- The checkboxes show while the AddOn and their setting are on, the inbox is on screen and no run goes
 local function Showing()
-    return ns.IsEnabled() and ns.InboxOpen() and not ns.IsRunning()
+    return ns.IsEnabled() and ns.GetDB().selectBoxes and ns.InboxOpen() and not ns.IsRunning()
 end
 
 -- Match the selection to the inbox now (headers only): an entry whose mail left, changed or was emptied drops out.
@@ -94,11 +95,23 @@ local function ShowBoxTooltip(box)
     GameTooltip:Show()
 end
 
+-- Take every entry out of the selection
+local function Empty()
+    for i = #selection, 1, -1 do
+        selection[i] = nil
+    end
+end
+
 -- Paint the checkboxes: shown on the rows that hold a mail, ticked for a selected one, greyed (with the reason in the
--- tooltip) on a COD, GM, unreadable or empty mail; hidden with the AddOn off, the inbox hidden and during a run
+-- tooltip) on a COD, GM, unreadable or empty mail; hidden with the AddOn or their setting off, the inbox hidden and
+-- during a run
 function ns.RefreshSelection()
     if not hooked then
         return
+    end
+    -- without the boxes nobody could see or change a selection (a run that goes on keeps its own until it ends)
+    if not (ns.GetDB().selectBoxes or ns.IsRunning()) then
+        Empty()
     end
     local snapshot = Showing() and Prune() or nil
     for i, box in ipairs(boxes) do
@@ -129,9 +142,7 @@ end
 -- Empty the selection (/fem clear, Clear selection, the mailbox closing); the number of mails it held
 function ns.ClearSelection()
     local count = #selection
-    for i = count, 1, -1 do
-        selection[i] = nil
-    end
+    Empty()
     ns.RefreshSelection()
     return count
 end

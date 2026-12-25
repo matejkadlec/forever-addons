@@ -10,11 +10,13 @@ local H = require("harness")
 -- (FRV-350: mail held back on the server, C_Mail.CanCheckInbox and CheckInbox). Since 1.2: Collect gold and items
 -- (FRV-351), the selection's checkboxes on the inbox's 7 rows and Collect selected (FRV-352: pages, mails leaving,
 -- a selected mail that changed). Since 1.3: Collect gold by itself when the mailbox opens (FRV-603), free room only in
--- normal bags (FRV-656), the rows' background colors (FRV-657) and the settings page (FRV-659). The client's answers
+-- normal bags (FRV-656), the rows' background colors (FRV-657) and the settings page (FRV-659). Since 1.6: a
+-- right-click on the arrow, a sound at the end, the boxes' switch (FRV-593). The client's answers
 -- are faked here; whether the live client answers like this is the in-game test's job.
 
 local FOLDER = "addons/ForeverEnhancedMailbox"
-local FILES = { "Locale.lua", "Core.lua", "RecipientList.lua", "ForeverEnhancedMailbox.lua", "MailButton.lua",
+local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "Locale.lua", "Core.lua", "RecipientList.lua",
+    "SettingsList.lua", "ForeverEnhancedMailbox.lua", "MailButton.lua",
     "Selection.lua", "RowColors.lua", "Recipients.lua", "GoldSubject.lua", "SettingsPanel.lua" }
 
 -- A value the fake client hides (issecretvalue is true only for it)
@@ -1307,7 +1309,7 @@ H.test("no run starts while Open All runs, a command is pending, the inbox is cl
     H.eq(#seen.takes, 0, "no take yet (the first step comes with the next frame)")
 end)
 
-H.test("with Go on after the inbox refreshes off, a run ends with the shown list and says what waits on the server",
+H.test("without waiting for the next mails, a run ends with the shown list and says what waits on the server",
     function()
     local ns, env = Load({ serverTotal = 120, mails = { Mail({ subject = "A", money = 10000 }) } })
     ns.SetOption("refresh", false)
@@ -1404,6 +1406,10 @@ H.test("/fem shows the help; keep, gold, items, stop and wrong input", function(
     Slash(env, "")
     H.eq(#Printed(env, "[FEM] Commands:"), 1, "help header")
     H.eq(#Printed(env, "/fem keep <n> - Set Keep free bag slots"), 1, "keep in the help")
+    local order = {}
+    for i = 2, #env.printed do order[#order + 1] = Plain(env.printed[i]):match("^  /fem ?(%l*)") end
+    H.eq(table.concat(order, " "), " on off gold items all selected clear stop options keep stacks refresh types type debug "
+        .. "help", "what does something first, then what sets an option")
     H.eq(Plain(env.printed[#env.printed]), "  /fem help - Show this help", "help last")
     env.printed = {}
     Slash(env, "keep 4")
@@ -1434,19 +1440,21 @@ H.test("/fem debug prints the state, the last step and the inbox", function()
     Run(ns, env)
     env.printed = {}
     Slash(env, "debug")
-    H.eq(#Printed(env, "[FEM] ForeverEnhancedMailbox v0.0.0-test debug: on"), 1, "header")
+    H.eq(#Printed(env, "[FEM] Forever Enhanced Mailbox v0.0.0-test debug: on"), 1, "header")
     H.eq(#Printed(env, "state: inbox open true, Open All running false, command pending false, free bag slots 20 (keep 0)"),
         1, "state")
+    H.eq(#Printed(env, "options (All characters): top up stacks on, wait for the next mails on; when the mailbox opens: "
+        .. "items off, gold off; selection boxes on, right-click none, end sound off"), 1, "options")
     H.eq(#Printed(env, "last step: TakeInboxMoney(1): 1s from Auction House: success"), 1, "last step")
     H.eq(#Printed(env, "last run: Collected 1s from 1 mail."), 1, "last run")
     H.eq(#Printed(env, "1. Tester | COD | money 0c | Linen x5 [1] | COD 90s, left alone"), 1, "the COD mail")
 end)
 
--- The settings of a player who changed nothing (1.3)
+-- The settings of a player who changed nothing (1.3; since 1.6 with the three of FRV-593)
 local function Defaults(changes)
     local settings = { enabled = true, keepFree = 5, stacks = true, refresh = true, autoItems = true, autoGold = true,
         hint = true, rowColors = true, rowColorsExpiring = false, expireDays = 3, recipients = true, recipientsAlts = true,
-        recentCount = 5, goldSubject = true }
+        recentCount = 5, goldSubject = true, rightClick = "none", endSound = false, selectBoxes = true }
     for key, value in pairs(changes) do settings[key] = value end
     return settings
 end
@@ -1459,8 +1467,9 @@ H.test("the saved settings are cleaned at load", function()
     H.same(ns.GetDB(), Defaults({ enabled = false, keepFree = 7, hint = false, kinds = ALL_KINDS }),
         "1.0's settings kept, the new ones added")
     ns = Load({ settings = { enabled = "yes", keepFree = 99, hint = nil, stacks = 1, refresh = "no", kinds = "all",
-        autoItems = "on", autoGold = 0, rowColors = "x", expireDays = "soon", recentCount = 2.5 } })
-    H.same(ns.GetDB(), Defaults({ kinds = ALL_KINDS }), "defaults for broken values")
+        autoItems = "on", autoGold = 0, rowColors = "x", expireDays = "soon", recentCount = {}, rightClick = "selected",
+        endSound = 1, selectBoxes = "no" } })
+    H.same(ns.GetDB(), Defaults({ keepFree = 20, kinds = ALL_KINDS }), "defaults for broken values, 99 slots as 20")
     -- "Keep free bag slots" 0, the default until 1.2, stays; the mail types keep their saved key
     ns = Load({ settings = { enabled = true, keepFree = 0, hint = true, stacks = false, refresh = false,
         kinds = { won = false, other = false, expired = "x" }, expireDays = 30, recentCount = 0 } })
@@ -1479,38 +1488,161 @@ H.test("the number of recipients saved by 1.3 stays only when the player changed
     H.eq(ns.GetDB().recentCount, 3, "3 chosen since")
 end)
 
-H.test("a number outside its range becomes the nearest end, no number is refused", function()
+H.test("a number outside its range becomes the nearest end, a value that is not valid changes nothing", function()
     local ns = Load({ settings = {} })
-    H.eq(ns.SetNumber("expireDays", "0"), true, "0 days")
+    ns.SetOption("expireDays", 0)
     H.eq(ns.GetDB().expireDays, 1, "1 day")
-    ns.SetNumber("expireDays", 30)
+    ns.SetOption("expireDays", 30)
     H.eq(ns.GetDB().expireDays, 29, "29 days")
-    ns.SetNumber("recentCount", 21)
+    ns.SetOption("recentCount", 21)
     H.eq(ns.GetDB().recentCount, 20, "20 recipients")
-    ns.SetNumber("recentCount", "0")
-    H.eq(ns.GetDB().recentCount, 1, "1 recipient")
-    H.eq(ns.SetNumber("recentCount", ""), false, "nothing typed")
-    H.eq(ns.SetNumber("hint", 3), false, "no number setting")
-    H.eq(ns.GetDB().recentCount, 1, "unchanged")
+    ns.SetOption("recentCount", "")
+    ns.SetOption("hint", 3)
+    ns.SetOption("rightClick", "selected")
+    H.same({ ns.GetDB().recentCount, ns.GetDB().hint, ns.GetDB().rightClick }, { 20, true, "none" }, "unchanged")
 end)
 
-H.test("Defaults restores the settings", function()
+H.test("Defaults restores the settings but the Enable switch, Undo brings them back", function()
     local ns, env = Load()
     ns.SetKeep(9)
     ns.SetOption("hint", false)
-    ns.SetOption("stacks", false)
-    ns.SetOption("refresh", false)
     ns.SetOption("rowColorsExpiring", true)
-    ns.SetNumber("expireDays", 12)
+    ns.SetOption("expireDays", 12)
+    ns.SetOption("rightClick", "all")
     ns.SetKind("won", false)
-    ns.ResetToDefaults()
+    ns.settings:ResetSet("*")
     H.same(ns.GetDB(), Defaults({ kinds = ALL_KINDS }), "defaults")
-    H.eq(#Printed(env, "[FEM] Default settings restored"), 1, "chat")
+    H.eq(#Printed(env, "[FEM] All characters: Enhanced Mailbox settings reset to the defaults."), 1, "chat")
     -- a switch after Defaults does not change the defaults themselves
     ns.SetKind("sold", false)
-    H.eq(ns.DEFAULTS.kinds.sold, true, "DEFAULTS untouched")
-    ns.ResetToDefaults()
-    H.eq(ns.GetDB().kinds.sold, true, "on again")
+    H.eq(ns.settings:GetDefault("kinds.sold"), true, "the default untouched")
+    ns.settings:Undo(1)
+    H.same({ ns.GetDB().keepFree, ns.GetDB().rightClick, ns.GetDB().kinds.won }, { 9, "all", false }, "Undo")
+end)
+
+--------------------------------------------------------------------------------
+-- The right-click, the sound at the end and the boxes' switch (FRV-593)
+--------------------------------------------------------------------------------
+
+-- An inbox with gold and an item
+local function TwoMails()
+    return { Mail({ subject = "Gold", money = 100 }), Mail({ subject = "Item", items = { [1] = { itemID = 2589 } } }) }
+end
+
+H.test("a right-click on the arrow starts the run picked in the settings, nothing by default", function()
+    for _, case in ipairs({ { "none" }, { "gold", "money" }, { "items", "item" }, { "all", "money item" } }) do
+        local ns, env, seen = Load({ mails = TwoMails() })
+        local arrow = env.ForeverEnhancedMailboxButton
+        ns.SetOption("rightClick", case[1])
+        arrow.scripts.OnClick(arrow, "RightButton")
+        H.eq(env.menu, nil, case[1] .. ": no menu")
+        H.eq(ns.RunMode(), case[2] and case[1] or nil, case[1] .. ": the run")
+        Run(ns, env)
+        local kinds = {}
+        for i, take in ipairs(seen.takes) do kinds[i] = take.kind end
+        H.eq(table.concat(kinds, " "), case[2] or "", case[1] .. ": what it takes")
+        arrow.scripts.OnClick(arrow, "LeftButton")
+        H.eq(env.menu ~= nil, true, case[1] .. ": the left button opens the menu")
+        arrow.scripts.OnEnter(arrow)
+        H.eq(table.concat(env.GameTooltip.lines, "\n"):find("Right-click", 1, true) ~= nil, case[2] ~= nil,
+            case[1] .. ": the tooltip's line")
+    end
+end)
+
+H.test("the right-click has the checks of the menu's run and stops a run, by default it does neither", function()
+    local ns, env, seen = Load({ mails = TwoMails() })
+    local arrow = env.ForeverEnhancedMailboxButton
+    ns.Start("gold")
+    arrow.scripts.OnClick(arrow, "RightButton")
+    H.eq(ns.IsRunning(), true, "nothing by default, also on the stop sign")
+    ns.SetOption("rightClick", "gold")
+    arrow.scripts.OnClick(arrow, "RightButton")
+    H.eq(ns.IsRunning(), false, "stopped")
+    env.pending = { at = env.clock, kind = "money" }
+    arrow.scripts.OnClick(arrow, "RightButton")
+    H.eq(#Printed(env, "Failed to collect mail. The last mail command has no answer yet"), 1, "a pending command")
+    H.eq(#seen.takes, 0, "nothing taken")
+end)
+
+-- The sounds played
+local function Listen(env)
+    local sounds = {}
+    env.SOUNDKIT = { IG_QUEST_LIST_COMPLETE = 878 }
+    env.PlaySound = function(kit) sounds[#sounds + 1] = kit end
+    return sounds
+end
+
+H.test("the sound at the end of a collection: off by default, one per run, none when the player ends it", function()
+    local ns, env = Load({ mails = TwoMails() })
+    local sounds = Listen(env)
+    ns.Start("gold")
+    Run(ns, env)
+    H.same(sounds, {}, "off by default")
+    ns.SetOption("endSound", true)
+    ns.Start("items")
+    H.same(sounds, {}, "not at the start")
+    Run(ns, env)
+    H.same(sounds, { 878 }, "at the end")
+    for _, reason in ipairs({ "stopped", "closed", "inbox", "off", "openAll", "world" }) do
+        env.mails = TwoMails()
+        ns.Start("gold")
+        ns.Stop(reason)
+    end
+    H.same(sounds, { 878 }, "no sound for what the player did")
+    ns.Start("gold")
+    ns.Stop("timeout")
+    H.same(sounds, { 878, 878 }, "a run that stopped by itself")
+end)
+
+H.test("the automatic collection ends with one sound, also when it goes on for the gold at the bag limit", function()
+    local ns, env = Load({ free = 5, serverTotal = 120, settings = { endSound = true }, mails = {
+        Mail({ subject = "Item", items = { [1] = { itemID = 2589 } } }), Mail({ subject = "Gold", money = 100 }) } })
+    local sounds = Listen(env)
+    env.FireEvent("MAIL_SHOW")
+    Run(ns, env, 3, true)
+    H.eq(ns.RunMode(), "gold", "the items' run is over, the gold's waits for the next list")
+    H.same(sounds, {}, "no sound between the two")
+    Run(ns, env, 200)
+    H.eq(ns.IsRunning(), false, "over")
+    H.same(sounds, { 878 }, "one sound")
+end)
+
+H.test("without the selection boxes the rows are Blizzard's own, Collect selected goes and the ticks with it", function()
+    local ns, env, seen = Load({ mails = TwoMails() })
+    local function Boxes()
+        local shown = 0
+        for i = 1, 7 do shown = shown + (env["ForeverEnhancedMailboxSelect" .. i]:IsShown() and 1 or 0) end
+        return shown
+    end
+    local box = env.ForeverEnhancedMailboxSelect1
+    box.scripts.OnClick(box)
+    H.same({ Boxes(), ns.SelectedCount() }, { 2, 1 }, "a box per mail, one ticked")
+    ns.SetOption("selectBoxes", false)
+    H.same({ Boxes(), ns.SelectedCount() }, { 0, 0 }, "no box, no tick")
+    env.TurnPage(1)
+    H.eq(Boxes(), 0, "nor after an inbox update")
+    H.eq(MenuTexts(env), "Collect gold: 1s | Collect items: 1 item | Collect gold and items: 1s and 1 item | - | Settings",
+        "the menu")
+    Slash(env, "selected")
+    H.eq(#Printed(env, "Failed to collect mail. The boxes to select mails with are off: switch on \"Show the selection boxes "
+        .. "on the mail rows\" in the settings (/fem options)"), 1, "/fem selected says why")
+    H.eq(#seen.takes, 0, "nothing taken")
+    ns.SetOption("selectBoxes", true)
+    H.same({ Boxes(), ns.SelectedCount() }, { 2, 0 }, "back, nothing ticked")
+end)
+
+H.test("a Collect selected that runs goes on when the boxes are switched off, then the selection is empty", function()
+    local ns, env, seen = Load({ mails = TwoMails() })
+    for i = 1, 2 do
+        local box = env["ForeverEnhancedMailboxSelect" .. i]
+        box.scripts.OnClick(box)
+    end
+    ns.Start("selected")
+    ns.SetOption("selectBoxes", false)
+    Run(ns, env)
+    H.eq(#seen.takes, 2, "both mails")
+    H.same(Summaries(env), { "[FEM] Collected 1s and 1 item from 2 selected mails." }, "chat")
+    H.eq(#ns.GetSelection(), 0, "empty")
 end)
 
 --------------------------------------------------------------------------------
@@ -1861,7 +1993,7 @@ H.test("/fem refresh switches the option; off, a run ends with the shown list", 
     local ns, env, seen = Load({ mails = Held(1, "Shown "), serverQueue = Held(3) })
     Slash(env, "refresh off")
     H.eq(ns.GetDB().refresh, false, "off")
-    H.eq(#Printed(env, "[FEM] Go on after the inbox refreshes set to off"), 1, "the line")
+    H.eq(#Printed(env, "[FEM] Wait for the next mails when the inbox holds more than it shows: set to off"), 1, "the line")
     ns.Start("gold")
     Run(ns, env)
     H.eq(#Printed(env, "waiting"), 0, "no wait")
@@ -2528,9 +2660,9 @@ H.test("each row gets the color of its mail's days left, in step with the list a
     table.remove(env.mails, 1)
     env.FireEvent("MAIL_INBOX_UPDATE")
     H.eq(RowColors(env), "goorrgr", "the mails moved up")
-    ns.SetNumber("expireDays", 1)
+    ns.SetOption("expireDays", 1)
     H.eq(RowColors(env), "gggrrgr", "a threshold of 1 day")
-    ns.SetNumber("expireDays", 11)
+    ns.SetOption("expireDays", 11)
     H.eq(RowColors(env), "ooorror", "a threshold of 11 days")
 end)
 
