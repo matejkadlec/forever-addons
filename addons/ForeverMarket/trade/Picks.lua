@@ -685,13 +685,14 @@ end
 -- rest), what you list already off. m = the margin of a unit that sells (after the cut), dep = its 8h deposit
 -- (Deposit8), room = Room's. Returns b = { batch (floor(cap - listed)), cap, base, source ("proven" | "first"), eco
 -- (0.5 | 1 | 2), limit (what set the cap: "base" | "room" | "first" | "most"), most, listed, own (OwnRecord), b8 (the
--- buyers of 8h), firstBy (an item's first batch: which bound set it, "most" | "buyers" | "one", FRV-956), faster (a proven
+-- buyers of 8h), firstBy (an item's first batch: which bound set it, "most" | "buyers" | "one" | "flip", FRV-956), faster (a proven
 -- item's that ran out, when more than x GROW: "twice" | "half" of its buyers of 8h, FRV-956), m, dep,
 -- dep8, commodity, key }, or nil and why the item is no pick. any: an amount you set (FRV-188, review round 3 of PR 90):
 -- without sales known a batch of none (source "none"), so your number does not end there. price: what the pick lists at
 -- (FRV-830; none for a flip, which lists for 8h): dep is then the deposit of the length the whole batch would go up for,
--- and halved the batch half of it would be, when only the 2h deposit is under the margin
-local function Batch(row, d, m, dep, room, any, price)
+-- and halved the batch half of it would be, when only the 2h deposit is under the margin. flip: units of a flip, sized as
+-- the flip rule sizes its one listing (FLIP.BATCH: half an item's buyers of 8h), not as a first batch, a test of the item
+local function Batch(row, d, m, dep, room, any, price, flip)
     local own = OwnRecord(row.key)
     local B = (d.perDay and d.trusted) and d.perDay or nil
     local b = { own = own, b8 = B and B * LISTING_HOURS / 24, m = m, dep = dep, dep8 = dep, commodity = d.commodity, key = row.key }
@@ -710,7 +711,10 @@ local function Batch(row, d, m, dep, room, any, price)
     elseif b.b8 then
         -- an item: its buyers of 8h, at most 10 and at least 1 (FRV-956)
         b.source = "first"
-        if b.b8 >= FIRST_ITEM.MOST then
+        local listing = flip and FM.FLIP.BATCH.item * b.b8 or 0
+        if listing > FIRST_ITEM.MOST then
+            b.base, b.firstBy = listing, "flip"
+        elseif b.b8 >= FIRST_ITEM.MOST then
             b.base, b.firstBy = FIRST_ITEM.MOST, "most"
         elseif b.b8 >= 1 then
             b.base, b.firstBy = b.b8, "buyers"
@@ -768,6 +772,8 @@ local function CapText(b, room)
             Factor(b.faster and FIRST_ITEM.TWICE or b.own.ranOut and GROW or HOLD), Units(b.own.proven), eco)
     elseif b.commodity then
         return string_format("a first batch is %s (6%% of the %s buyers of 8h%s)", Units(b.cap), Count(b.b8), eco)
+    elseif b.firstBy == "flip" then
+        return string_format("one listing of a flip is %s (half of the %s buyers of 8h%s)", Units(b.cap), Count(b.b8), eco)
     elseif b.firstBy == "buyers" then
         return string_format("a first batch is %s (the buyers of 8h%s)", Units(b.cap), eco)
     elseif b.firstBy == "one" then
@@ -809,6 +815,9 @@ local function RoomLines(list, row, room, b, verb, n)
             own.ranOut and "your units ran out" or "units were left", Units(b.base), by), WHITE }
     elseif b.commodity then
         list[#list + 1] = { "n", string_format("No sales of your own yet: a first batch, 6%% of the %s buyers of 8h = %s",
+            Count(b.b8), Units(b.base)), WHITE }
+    elseif b.firstBy == "flip" then
+        list[#list + 1] = { "n", string_format("No sales of your own yet: one listing of a flip, half of the %s buyers of 8h = %s",
             Count(b.b8), Units(b.base)), WHITE }
     elseif b.firstBy == "buyers" then
         list[#list + 1] = { "n", string_format("No sales of your own yet: a first batch, the buyers of 8h = %s; more once it ran out",
@@ -3380,7 +3389,8 @@ end
 -- lists now; a Dip buys one listing's worth of the cheapest units with the margin and waits for the price to come back
 -- at 95% of usual, its gold tied up longer (its score counts 8 / (8 + the hours), as a Stock, wait). A pick whose gold
 -- does not pay for the rule's buy is none (the units it cannot buy would stay under its list price). Picks' batch and
--- room no longer cut or refuse it: they give its confidence and how many of the units you hold it lists. Expected is
+-- room no longer cut or refuse it: they give its confidence and how many of the units you hold it lists (without sales
+-- of yours the rule's one listing, not a first batch's 10: FRV-956). Expected is
 -- the rule's (FM.FlipOutcome), worst case and chance with it; the Profit minimum is checked on Expected per item
 local function EvaluateFlip(c)
     local row = c.row
@@ -3427,7 +3437,7 @@ local function EvaluateFlip(c)
         local room, noRoom = Room(row, 1)
         if not room then return nil, noRoom end
         local price = cheapest or row.sell
-        local b, noBatch = Batch(row, d, e.z * (1 - AH_CUT) - price, Deposit8(row.key, e.z), room)
+        local b, noBatch = Batch(row, d, e.z * (1 - AH_CUT) - price, Deposit8(row.key, e.z), room, nil, nil, true)
         if not b then return nil, noBatch end
         local heldAll = HeldOf(row.key)
         local held = math_min(heldAll, math_max(1, b.batch))
@@ -3509,7 +3519,7 @@ local function EvaluateFlip(c)
     -- Picks' batch (FRV-103): not the size of a flip, but its confidence and the units of it you hold that go with the
     -- buy, one at least (a commodity's first batch can be under one unit: review round 1 of PR 112); "too few scans with
     -- sales of it yet" says its buyers are not known
-    local b, noBatch = Batch(row, d, sell * (1 - AH_CUT) - cheapest, Deposit8(row.key, sell), room, want)
+    local b, noBatch = Batch(row, d, sell * (1 - AH_CUT) - cheapest, Deposit8(row.key, sell), room, want, nil, true)
     if not b then return nil, noBatch end
     local held = heldDip or math_min(heldAll, math_max(1, b.batch))
     local buyers = BuyersPerDay(d, b)

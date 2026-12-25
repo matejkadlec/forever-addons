@@ -4288,7 +4288,7 @@ def cmd_listings(m, args):
             print('  %-5s %12s  (%s .. %s; above 0 in %.0f%%)' % (v, money(_gold(priced, formula, v)['net'] - _gold(priced, _as_listed, v)['net']),
                                                                money(diffs[int(0.05 * n)]), money(diffs[int(0.95 * n)]), 100 * sum(1 for x in diffs if x > 0) / n))
         print('\nThe share of the listed units that sells under the formula (Expected counts FM.SellShare\'s since 1.124, FRV-441: '
-              'an item\'s by its load and its price against usual, 75% of a first batch at usual; a commodity\'s small lot 90%, '
+              'an item\'s by its load and its price against usual, 75% of a batch of half its buyers of 8h at usual; a commodity\'s small lot 90%, '
               'else 40%):')
         for kind in ('i', 'c'):
             for v in LST_VIEWS:

@@ -2,8 +2,8 @@
 -- Rule: a batch is at most cap = round(share x C/24h) units (C/24h = the row's sold12 x 2, share = the setting
 -- tableCircPct, default 25%), less what you already list on all your characters; an item whose room is under one
 -- craft (the recipe's "makes") or one unit is no pick and says why. Without a record of your own an item's batch is
--- half the buyers of 8h, at least 10: the records below give 4 x perInterval buyers a day, so perInterval 27 (108
--- a day, 36 in 8h) plans 18.
+-- its buyers of 8h, at most 10 and at least 1 (FRV-956). The records below give 4 x perInterval buyers a day, so perInterval
+-- 27 is 108 a day, 36 in 8h: Setup gives such an item a record of yours (H.SoldBefore) that plans 18, half of them.
 -- Your listings = what your auction lists and posts know; of the units last seen more than 10 minutes before the
 -- latest snapshot (2 hours for a feed snapshot) only what can still be in it: the units it holds at exactly your
 -- unit prices, marked as yours or not, up to what you listed at each.

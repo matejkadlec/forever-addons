@@ -2454,7 +2454,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     10 units and at least 1 (1.228, FRV-956; "No sales of your own yet: at most 10 for a first batch (182 buyers of
     8h); more once it ran out", "a first batch is 6 (the buyers of 8h)"). FRV-951 measured his first batches: up to 1 unit
     per buyer of 8h they earned 7.1% of their gold, above that they lost 4 to 5%. Until 1.227 half the buyers of
-    8h, at least 10 but never above the buyers of a day (FRV-443). A commodity 6% of them and at
+    8h, at least 10 but never above the buyers of a day (FRV-443). The units of a flip you hold (a Dip's that wait) are no
+    such test: without sales of yours they list by the flip rule's one listing, half the buyers of 8h, when that is over 10. A commodity 6% of them and at
     most the settings panel's first batch share of C/24h (FRV-71). Half when the margin (the price after the cut,
     less the cost of one unit) is under the deposit of one unit for the length the batch goes up for (since 1.220, FRV-830; the 8h
     deposit until then: a margin between the two halves nothing when the length rule gives the whole batch 2h) ("Margin 1s 28c under the deposit 2s 05c: half,
