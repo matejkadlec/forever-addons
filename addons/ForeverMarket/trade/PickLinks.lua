@@ -113,6 +113,19 @@ end
 
 FM.PickNeeds = Needs
 
+-- What a pick took from its plan (p.took), by item: the units of yours, and the spare units its own crafts leave to the
+-- others. p.took.stock counts the spare ones it uses itself too: these were never yours
+function FM.TookOwn(p)
+    local took = type(p.took) == "table" and p.took or EMPTY
+    local yours, spare = {}, {}
+    for key, n in pairs(took.made or EMPTY) do spare[key] = n end
+    for key, n in pairs(took.stock or EMPTY) do
+        yours[key] = math_min(n, (Needs(p, key)))
+        if spare[key] then spare[key] = math_max(0, spare[key] - (n - yours[key])) end
+    end
+    return yours, spare
+end
+
 -- The items a pick needs as materials: { [item] = true }
 local function Materials(p)
     local keys = {}
@@ -247,6 +260,9 @@ function FM.PickLinks(picks, noStock, allStock)
             end
         end
     end
+    -- The units of an item in your bags, bank and mail that no pick has a claim on and no link gives away (nil: not known now;
+    -- below 0: so many that picks have a claim on are not there). but: with so many of those a pick has a claim on
+    function links.Free(key) return HoldsForSure(key, me, allStock) end
     if not first then return links end
     local crafted = CraftedItems(first, me)
     -- the items some pick of yours set aside on your other characters: their units count there too
@@ -879,6 +895,14 @@ function FM.PickLinks(picks, noStock, allStock)
                 want.own.n, want.own.here, want.own.free = want.own.n + n, want.own.here + n, want.own.free + n
             end
         end
+    end
+    function links.Free(key, but)
+        if not HoldsForSure(key, me) then return nil end
+        local giver = givers[key]
+        if giver and (giver.char or me) ~= me then giver = nil end
+        local pool = There(Pool(key, giver, me), key, giver, me)
+        local free = pool.room - pool.gone + (but or 0)
+        return free - math_max(0, math_min(free, pool.missing)) -- (its giver's units are there first)
     end
     -- a giver's units that are not free any more: a pick's plan counts them as your stock (one that buys nothing too), or a
     -- completed pick's crafts took them in place of those it was to craft itself or buy from a vendor. They are not listed
