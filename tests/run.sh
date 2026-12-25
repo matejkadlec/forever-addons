@@ -9,7 +9,8 @@
 # (build_cooldowns.py), the Mining recipes generator (build_mining.py) and the PvP reward and enchant data
 # generators of ForeverPvPGearing (build_data.py, build_enchants.py), the crafting stations generator of
 # ForeverCraftQueue (build_stations.py), the tests of the comparison of a refactor's functions (scripts/same-code.py)
-# and of the list of test files in tests/README.md, and the tests of the issue labeler and the release script (python3).
+# and of the list of test files in tests/README.md, and the tests of the issue labeler, the release script
+# and the daily releases (python3).
 # Every part always runs;
 # the exit code is non-zero when any fails.
 # Usage: tests/run.sh (from anywhere in the repository)
@@ -104,6 +105,9 @@ python3 -B tests/github/test_issue_labels.py || status=1
 
 echo "== Release script tests"
 python3 -B tests/github/test_release_addon.py || status=1
+
+echo "== Due releases tests"
+python3 -B tests/github/test_release_due.py || status=1
 
 if [ "$status" -ne 0 ]; then
     echo "Tests FAILED" >&2

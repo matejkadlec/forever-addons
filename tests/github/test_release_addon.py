@@ -100,6 +100,11 @@ def quiet(function, *args, **kwargs):
     return result, out.getvalue()
 
 
+def set_released(root, *versions):
+    """What release_due.py state adds between prepare and build: the versions already released."""
+    ra.save_info(root, dict(ra.load_info(root), released=list(versions)))
+
+
 class FakeResponse:
     def __init__(self, status, body):
         self.status = status
@@ -325,13 +330,27 @@ class ChangelogTests(unittest.TestCase):
         text = ("# Changelog\r\n\r\n## 1.2.4\r\n- later\r\n\r\n## 1.2.3 (released 2026-12-16)\r\n\r\n- the fix\r\n### Details\r\n"
                 "- more\r\n")
         self.assertEqual(ra.changelog_sections(text, "x"), [
-            {"version": "1.2.4", "marked": False, "body": "- later"},
-            {"version": "1.2.3", "marked": True, "body": "- the fix\n### Details\n- more"},
+            {"version": "1.2.4", "marked": "", "replaces": "", "body": "- later"},
+            {"version": "1.2.3", "marked": "2026-12-16", "replaces": "", "body": "- the fix\n### Details\n- more"},
         ])
+
+    def test_a_section_that_replaces_versions(self):
+        text = "## 1.2.10 (replaces 1.2.8)\n- fix\n## 1.2.9\n- b\n## 1.2.8\n- a\n## 1.2.7 (released 2026-12-16) (replaces 1.2.6)\n- c\n"
+        sections = ra.changelog_sections(text, "x")
+        self.assertEqual([section["replaces"] for section in sections], ["1.2.8", "", "", "1.2.6"])
+        self.assertEqual(sections[3]["marked"], "2026-12-16")
+        for version, by in (("1.2.10", None), ("1.2.9", "1.2.10"), ("1.2.8-beta", "1.2.10"), ("1.2.7", None), ("1.2.6", "1.2.7")):
+            self.assertEqual(ra.replaced_by(version, sections), by, version)
+        for heading in ("## 1.2.3 (replaces 1.2.3)", "## 1.2.3 (replaces 1.3.0)"):
+            with self.assertRaisesRegex(ra.ReleaseError, "not older than its own", msg=heading):
+                ra.changelog_sections(heading + "\n- x\n", "x")
+        # the mark is for the workflow: players read the version alone
+        self.assertTrue(self.changelog("## 1.2.3 (replaces 1.2.2)\n- fix\n## 1.2.2\n- bad\n")[0].startswith("## 1.2.3\n\n- fix"))
 
     def test_a_heading_that_is_no_version_stops_the_run(self):
         # its text would be lost, or a mark with a typo would publish everything before it again
-        for heading in ("## Version 1.2.2", "## 1.2.2 (relased 2026-12-16)", "## 1.2.2 (released)", "## Unreleased"):
+        for heading in ("## Version 1.2.2", "## 1.2.2 (relased 2026-12-16)", "## 1.2.2 (released)", "## Unreleased",
+                        "## 1.2.2 (replaces)", "## 1.2.2 (replaced 1.2.1)"):
             with self.assertRaisesRegex(ra.ReleaseError, "CHANGELOG.md: the heading .* is no version", msg=heading):
                 self.changelog("## 1.2.3\n- new\n\n%s\n- old\n" % heading)
 
@@ -377,24 +396,43 @@ class ChangelogTests(unittest.TestCase):
         self.assertEqual(self.changelog(text, tagged=["1.2.1"], tag="TestCamp-v1.2.3-beta")[0], both)
         self.assertEqual(self.changelog(text, tagged=["1.2.1", "1.2.3-beta"])[0], both)
 
-    def test_the_release_tags_of_the_addon(self):
-        for tag in ("TestCamp-v1.2.2", "TestCamp-v1.2.3", "TestCamp-vnext", "TestCampTwo-v5.0.0", "OtherAddOn-v9.9.9"):
-            git(self.repo.root, "tag", tag)
-        self.assertEqual(ra.tagged_versions(self.repo.root, "TestCamp"), ["1.2.2", "1.2.3"])
+    def test_what_counts_as_released(self):
+        def release(tag, body="", assets=(), **more):
+            return dict({"tag_name": tag, "body": body, "assets": [{"name": name} for name in assets]}, **more)
+        releases = [
+            release("TestCamp-v1.2.0", "- from before the marks", ["TestCamp-1.2.0.zip"]),
+            release("TestCamp-v1.2.1", "- x\n\n" + ra.mark("uploaded", "42 2026-12-26T04:23:00Z"), ["TestCamp-1.2.1.zip"]),
+            release("TestCamp-v1.2.2", "- x\n\n" + ra.mark("pending"), ["TestCamp-1.2.2.zip"]),
+            release("TestCamp-v1.2.3", "- x\n\n" + ra.mark("started", "2026-12-26T04:23:00Z"), ["TestCamp-1.2.3.zip"]),
+            release("TestCamp-v1.2.4", "made by hand, its run is not done"),
+            release("TestCamp-v1.2.5", ra.mark("none")),
+            release("TestCamp-v1.2.6", ra.mark("uploaded", "43"), draft=True),
+            release("TestCampTwo-v5.0.0", ra.mark("uploaded", "44")), release("other"),
+        ]
+        entries = ra.addon_releases(releases, "TestCamp")
+        self.assertEqual([entry["state"] for entry in entries], ["uploaded", "uploaded", "pending", "started", "pending", "none"])
+        self.assertEqual(ra.released_versions(entries, "123456"), ["1.2.0", "1.2.1"])
+        self.assertEqual(ra.released_versions(entries, ""), ["1.2.0", "1.2.1", "1.2.5"], "GitHub is all it needs")
 
-    def test_the_build_reads_the_tags_and_ships_the_file(self):
+    def test_the_mark_of_a_release_changes_and_its_text_stays(self):
+        body = ra.with_mark("- the fix\n", "pending")
+        self.assertEqual(body, "- the fix\n\n<!-- curseforge: pending -->\n")
+        self.assertEqual(ra.with_mark(body, "uploaded", "42 x"), "- the fix\n\n<!-- curseforge: uploaded 42 x -->\n")
+
+    def test_the_build_reads_what_is_released_and_ships_the_file(self):
         self.repo.write("addons/TestCamp/CHANGELOG.md", "## 1.2.3\n- three\n## 1.2.2\n- two\n## 1.2.1\n- one\n")
         self.repo.commit()
-        git(self.repo.root, "tag", "TestCamp-v1.2.1")
-        git(self.repo.root, "tag", "TestCamp-v1.2.3")
-        info = ra.prepare(self.repo.root, "TestCamp-v1.2.3")
+        git(self.repo.root, "tag", "TestCamp-v1.2.2")  # the tag of a run that failed is no release
+        info = dict(ra.prepare(self.repo.root, "TestCamp-v1.2.3"), released=["1.2.1"])
         entries, _ = quiet(ra.build, self.repo.root, info, "")
         for name in ("CHANGELOG.md", "LICENSE", "README.md"):
             self.assertIn("TestCamp/" + name, entries)
         both = "## 1.2.3\n\n- three\n\n## 1.2.2\n\n- two\n"
         for name in ("changelog.md", "release-notes.md"):
             with open(os.path.join(self.repo.root, "dist", name), encoding="utf-8") as handle:
-                self.assertTrue(handle.read().startswith(both), name)
+                text = handle.read()
+            self.assertTrue(text.startswith(both), name)
+            self.assertEqual("<!-- curseforge: pending -->" in text, name == "release-notes.md", "only GitHub gets the mark")
 
     def test_changelog_file_first(self):
         self.repo.write("addons/TestCamp/CHANGELOG.md", "## 1.2.3\n- from the file\n")
@@ -544,6 +582,7 @@ class ExcludeTests(unittest.TestCase):
         git(self.repo.root, "tag", "-a", "TestCamp-v1.2.3", "-m", "- the fix")
         env = {"RELEASE_TAG": "TestCamp-v1.2.3", "DRY_RUN": "true"}
         self.assertEqual(quiet(ra.main, ["prepare"], root=self.repo.root, env=env)[0], 0)
+        set_released(self.repo.root)
         result, printed = quiet(ra.main, ["build"], root=self.repo.root, env=env)
         self.assertEqual(result, 0)
         self.assertNotIn("TestCamp/tools/", printed)
@@ -641,11 +680,21 @@ class CurseForgeTests(unittest.TestCase):
         self.assertTrue(body.endswith(("--" + boundary + "--\r\n").encode()))
 
     def test_upload_errors(self):
-        for status, error in ((404, "has no project 123456"), (403, "refused the token"), (500, r"HTTP 500\): boom"),
-                              (302, r"HTTP 302\): boom")):
+        for status, error, refused in ((404, "has no project 123456", True), (403, "refused the token", True),
+                                       (500, r"HTTP 500\): boom", False), (302, r"HTTP 302\): boom", True)):
             api = FakeApi(upload=(status, "boom"))
-            with self.assertRaisesRegex(ra.ReleaseError, error):
+            with self.assertRaisesRegex(ra.ReleaseError, error) as caught:
                 ra.curseforge_upload(self.info, {"gameVersions": [1]}, b"zip", "secret-token", opener=api)
+            self.assertEqual(isinstance(caught.exception, ra.NotUploaded), refused, "%d: whether it may be sent again" % status)
+
+    def test_a_broken_connection(self):
+        for error, never_sent in ((urllib.error.URLError(ConnectionRefusedError()), True), (urllib.error.URLError(TimeoutError()), False),
+                                  (TimeoutError("timed out"), False), (ConnectionResetError(), False)):
+            def opener(request, timeout=None):
+                raise error
+            with self.assertRaises(ra.ReleaseError) as caught:
+                ra.curseforge_upload(self.info, {"gameVersions": [1]}, b"zip", "secret-token", opener=opener)
+            self.assertEqual(isinstance(caught.exception, ra.NotUploaded), never_sent, repr(error))
 
     def test_an_answer_without_a_file_id_is_no_upload(self):
         for body in ("<html>Sign in</html>", "{}", '{"id": "4242"}', '{"id": true}', "[]"):
@@ -670,7 +719,10 @@ class MainTests(unittest.TestCase):
     def run_main(self, command, api, **env):
         values = {"RELEASE_TAG": "TestCamp-v1.2.3", "DRY_RUN": "false", "GITHUB_OUTPUT": self.outputs}
         values.update(env)
-        return quiet(ra.main, [command], root=self.repo.root, env=values, opener=api)
+        outcome = quiet(ra.main, [command], root=self.repo.root, env=values, opener=api)
+        if command == "prepare" and outcome[0] == 0:
+            set_released(self.repo.root)
+        return outcome
 
     def test_tag_run_end_to_end(self):
         api = FakeApi()
@@ -684,12 +736,16 @@ class MainTests(unittest.TestCase):
         result, printed = self.run_main("cf-metadata", api, CURSEFORGE_API_TOKEN="secret-token")
         self.assertEqual(result, 0)
         self.assertNotIn("secret-token", printed)
-        result, printed = self.run_main("cf-upload", api, CURSEFORGE_API_TOKEN="secret-token")
-        self.assertEqual(result, 0)
-        self.assertIn("as file 4242", printed)
-        upload = api.requests[-1]
-        self.assertIn(b'"changelog": "- the fix"', upload.data)
-        self.assertIn(b'"gameVersions": [13002]', upload.data)
+        # the upload itself, with its record on GitHub: test_release_due.py
+
+    def test_build_needs_what_is_released(self):
+        self.run_main("prepare", FakeApi())
+        info = ra.load_info(self.repo.root)
+        del info["released"]
+        ra.save_info(self.repo.root, info)
+        result, printed = self.run_main("build", FakeApi())
+        self.assertEqual(result, 1)
+        self.assertIn("run release_due.py state before build", printed)
 
     def test_missing_token_fails_before_any_request(self):
         api = FakeApi()
@@ -777,17 +833,10 @@ class WorkflowTests(unittest.TestCase):
         with open(WORKFLOW, encoding="utf-8") as handle:
             workflow = handle.read()
         order = [workflow.index(step) for step in (
-            "release_addon.py prepare", "release_addon.py check", "release_addon.py build",
+            "release_addon.py prepare", "release_due.py state", "release_addon.py check", "release_addon.py build",
             "release_addon.py cf-metadata", "gh release create", "release_addon.py cf-upload")]
         self.assertEqual(order, sorted(order))
         self.assertIn("tags: ['*-v*']", workflow)
-
-    def test_the_earlier_release_tags_are_there_for_the_changelog(self):
-        # the checkout has only the pushed tag: without the others every release would publish the whole file
-        with open(WORKFLOW, encoding="utf-8") as handle:
-            workflow = handle.read()
-        self.assertLess(workflow.index('"+refs/tags/${ADDON}-v*:refs/tags/${ADDON}-v*"'),
-                        workflow.index("release_addon.py build"))
 
 
 class FetchStepTests(unittest.TestCase):
@@ -800,7 +849,7 @@ class FetchStepTests(unittest.TestCase):
         git(self.clone, "remote", "add", "origin", "file://" + self.repo.root)
         with open(WORKFLOW, encoding="utf-8") as handle:
             lines = handle.read().splitlines()
-        start = lines.index("        run: |", lines.index("      - name: Fetch the tag and the AddOn's earlier ones"))
+        start = lines.index("        run: |", lines.index("      - name: Fetch the tag"))
         script = []
         for line in lines[start + 1:]:
             if line and not line.startswith(" " * 10):
@@ -819,7 +868,7 @@ class FetchStepTests(unittest.TestCase):
         return self.run_script(dry_run)
 
     def run_script(self, dry_run):
-        env = dict(os.environ, RELEASE_TAG="TestCamp-v1.2.3", ADDON="TestCamp", DRY_RUN=dry_run, GITHUB_REF_NAME="master")
+        env = dict(os.environ, RELEASE_TAG="TestCamp-v1.2.3", DRY_RUN=dry_run, GITHUB_REF_NAME="master")
         result = subprocess.run(["bash", "-e", self.script], cwd=self.clone, env=env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         return result.returncode, git(self.clone, "tag").split()
@@ -828,18 +877,12 @@ class FetchStepTests(unittest.TestCase):
         git(self.repo.root, "tag", "OtherAddOn-v9.9.9")
         self.assertEqual(self.step("true"), (0, []))
 
-    def test_the_tag_and_the_earlier_ones(self):
-        for tag in ("TestCamp-v1.2.1", "TestCamp-v1.2.2", "OtherAddOn-v9.9.9"):
-            git(self.repo.root, "tag", tag)
-        self.assertEqual(self.step("true"), (0, ["TestCamp-v1.2.1", "TestCamp-v1.2.2"]), "a dry run before its tag")
-        self.assertNotEqual(self.run_script("false")[0], 0, "a tag run needs its tag")
+    def test_the_tag_with_its_message(self):
+        git(self.repo.root, "tag", "OtherAddOn-v9.9.9")
+        self.assertNotEqual(self.step("false")[0], 0, "a tag run needs its tag")
         git(self.repo.root, "tag", "-a", "TestCamp-v1.2.3", "-m", "x")
-        self.assertEqual(self.run_script("false"), (0, ["TestCamp-v1.2.1", "TestCamp-v1.2.2", "TestCamp-v1.2.3"]))
-
-    def test_a_remote_that_does_not_answer_stops_the_run(self):
-        # going on without the earlier tags would publish old sections again
-        git(self.clone, "remote", "set-url", "origin", "file://" + self.repo.root + "-gone")
-        self.assertNotEqual(self.run_script("true")[0], 0)
+        self.assertEqual(self.run_script("false"), (0, ["TestCamp-v1.2.3"]))
+        self.assertEqual(ra.tag_message(self.clone, "TestCamp-v1.2.3"), "x")
 
 
 class RepositoryLicenseTests(unittest.TestCase):
