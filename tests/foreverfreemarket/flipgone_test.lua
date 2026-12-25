@@ -1,4 +1,4 @@
--- ForeverFreeMarket scan/Search.lua, trade/Picks.lua (FM.FlipSearched), trade/PickState.lua (FM.PickGone, FM.PicksSettle): an
+-- ForeverFreeMarket scan/Search.lua, trade/picks/ (FM.FlipSearched), trade/PickState.lua (FM.PickGone, FM.PicksSettle): an
 -- AH flip pick whose units a search shows gone leaves the plan, the same way every time (FRV-625). Rules:
 --   * every answer of a search of its item counts, whoever searched (Blizzard's Buy page, the sniper, a click on the
 --     row, our own check): none of its units left: the pick leaves; fewer left at its buy price: it is cut to those. The
@@ -15,7 +15,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua", "scan/Search.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000
 local LADDER = { { 4000, 2 }, { 6000, 3 }, { 10000, 55 } }

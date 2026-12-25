@@ -23,7 +23,7 @@ local H = require("harness")
 
 local SKILL_FILES = { "core/Core.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua" }
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua", H.MARKET_TABLE }
+    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/SkillUpData.lua", "trade/SkillUp.lua", H.MARKET_TABLE }
 
 local function Plain(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 
@@ -363,7 +363,7 @@ end)
 -- The Skill column of Learn takes the lowest skill of every way to learn the recipe, from a full pass
 H.test("learn skill: the Skill column shows the lowest skill, a known one before an estimate of the same, a grey \"*\" on an estimate", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
-        "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua",
+        "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
         "trade/SkillUpData.lua", "trade/SkillUp.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     FM.VendorUnit = function() return nil end

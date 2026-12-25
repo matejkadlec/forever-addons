@@ -1,3 +1,23 @@
+local _, FM = ...
+
+-- Frozen plans, saved with the pick as it was shown, and the linked picks of the plan being made
+local PP = FM.PicksPlan
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tonumber = tonumber
+local math_floor = math.floor
+local math_ceil = math.ceil
+local math_max = math.max
+local math_min = math.min
+local table_sort = table.sort
+
+local EMPTY = PP.EMPTY
+local Ladder, StockOf = PP.Ladder, PP.StockOf
+local LiveNote = PP.LiveNote
+local Apply = PP.Apply
+
 ---------------------------------------------------------------- frozen plans (FRV-404)
 -- "Freeze this plan" (a Picks row's menu, trade/PickState.lua FM.FreezePick): one pick of the plan stays exactly as it was shown
 -- (its amount, Invest, Expected, steps and tooltip) while the other picks follow Auto-refresh and Refresh. It is saved
@@ -529,7 +549,7 @@ function FM.TookOf(p)
     if type(p.took) == "table" then return p.took end
     local mats = type(p.mats) == "table" and p.mats or EMPTY
     local took = { used = {}, stock = {}, made = {}, invest = tonumber(p.invest) or 0, deposit = tonumber(p.deposit) or 0,
-        held = not (P and P.noStock) and math_max(0, tonumber(p.held) or 0) or 0,
+        held = not (PP.P and PP.P.noStock) and math_max(0, tonumber(p.held) or 0) or 0,
         tools = (tonumber(p.toolCost) or 0) > 0 and FM.PickBrings(p, p.tools) or nil }
     for key, m in pairs(mats) do
         local n = type(m) == "table" and (tonumber(m.stock) or 0) + (tonumber(m.mail) or 0) + (tonumber(m.chars) or 0) or 0
@@ -586,10 +606,10 @@ end
 -- FRV-958). Units of its own that are not there any more it holds back none of: it
 -- buys them again (FRV-739: in ah and now, their gold is counted with the links, FM.SettleLinks)
 function FM.FrozenNeeds(list)
-    local asOf = P and P.asOf or nil
-    local boughtTo = P and (P.asOf or P.now) or nil
+    local asOf = PP.P and PP.P.asOf or nil
+    local boughtTo = PP.P and (PP.P.asOf or PP.P.now) or nil
     FM.LinksStale()
-    local links = list[1] and FM.PickLinks(list, P and P.noStock, P and P.ownStock ~= true)
+    local links = list[1] and FM.PickLinks(list, PP.P and PP.P.noStock, PP.P and PP.P.ownStock ~= true)
     for _, p in ipairs(list) do
         -- the share of this plan's crafts still to make (1: none made, or no craft): a carried or set craft counts its
         -- target and progress from its first plan, but its purchases and your units cover only what this plan makes
@@ -720,7 +740,7 @@ end
 function FM.StationFrom(p)
     for _, list in ipairs({ p.toolsToBuy or EMPTY, p.stationsMade or EMPTY }) do
         for _, name in ipairs(list) do
-            if P.toolsBought[name] then P.stationBuyer[name] = P.stationBuyer[name] or p.key end
+            if PP.P.toolsBought[name] then PP.P.stationBuyer[name] = PP.P.stationBuyer[name] or p.key end
         end
     end
 end
@@ -744,7 +764,7 @@ function FM.FrozenListed(key, top)
         if top and level[1] > top then break end
         listed = listed + level[2]
     end
-    return math_max(0, listed - (P.used[key] or 0))
+    return math_max(0, listed - (PP.P.used[key] or 0))
 end
 
 -- A frozen pick takes what it still needs from the pass first (FM.ComputePicks, before the plan's own picks): its gold
@@ -783,18 +803,18 @@ function FM.FrozenTake(p, was, stock)
     FM.PicksHolder(p.char)
     for k, n in pairs(apply.stock) do
         local sk = FM.PicksStockKey(k)
-        apply.stock[k] = math_max(0, math_min(math_floor(n), P.stockLeft[sk] or StockOf(k)))
+        apply.stock[k] = math_max(0, math_min(math_floor(n), PP.P.stockLeft[sk] or StockOf(k)))
     end
     p.frozenShort, p.frozenLeft, p.frozenKeep = short, nil, nil
-    P.frozenTook = P.frozenTook or {}
-    P.frozenTook[p.key] = { used = apply.used, stock = apply.stock, wants = wants }
+    PP.P.frozenTook = PP.P.frozenTook or {}
+    PP.P.frozenTook[p.key] = { used = apply.used, stock = apply.stock, wants = wants }
     local before = {}
-    for k, list in pairs(P.taken) do before[k] = #list end
+    for k, list in pairs(PP.P.taken) do before[k] = #list end
     Apply(apply, p.key, p.frozenPos or 1, p.char)
     FM.StationFrom(p)
     FM.CampAdd(p.campSecs)
     local entries = {}
-    for k, list in pairs(P.taken) do
+    for k, list in pairs(PP.P.taken) do
         for j = (before[k] or 0) + 1, #list do entries[#entries + 1] = list[j] end
     end
     return entries
@@ -807,12 +827,12 @@ end
 -- Each pick is still judged as if it bought all its materials and listed all it makes, so the order of the picks and what
 -- each may invest stay as they were. Returns the links
 function FM.SettleLinks(list)
-    local links = FM.PickLinks(list, P.noStock, P.ownStock ~= true)
+    local links = FM.PickLinks(list, PP.P.noStock, PP.P.ownStock ~= true)
     local gold, deposits = FM.LinkSaved(links, list)
-    local was = P.linkSaved or { 0, 0 }
-    P.budgetLeft = P.budgetLeft + gold - was[1]
-    P.goldLeft = P.goldLeft + gold - was[1] + deposits - was[2]
-    P.linkSaved = { gold, deposits }
+    local was = PP.P.linkSaved or { 0, 0 }
+    PP.P.budgetLeft = PP.P.budgetLeft + gold - was[1]
+    PP.P.goldLeft = PP.P.goldLeft + gold - was[1] + deposits - was[2]
+    PP.P.linkSaved = { gold, deposits }
     return links
 end
 
@@ -824,30 +844,30 @@ end
 -- P.frozenTook then has what each of them took: an amount edited later takes exactly that (FM.ApplyShown, FRV-1033)
 function FM.ReserveLinks(links, list)
     for _, p in ipairs(list) do
-        local took = P.frozenTook[p.key]
-        for key, n in pairs(took.used) do P.used[key] = P.used[key] - n end
+        local took = PP.P.frozenTook[p.key]
+        for key, n in pairs(took.used) do PP.P.used[key] = PP.P.used[key] - n end
         took.used = {}
     end
     for _, p in ipairs(list) do
-        local took = P.frozenTook[p.key]
+        local took = PP.P.frozenTook[p.key]
         for _, b in ipairs(took.wants) do
             local n = math_min(math_max(0, b.n + FM.BuysAgain(p, b.key, links)), FM.FrozenListed(b.key, b.top))
             took.used[b.key] = (took.used[b.key] or 0) + n
-            P.used[b.key] = (P.used[b.key] or 0) + n
+            PP.P.used[b.key] = (PP.P.used[b.key] or 0) + n
         end
     end
     for _, l in ipairs(links.list) do
-        if l.to.frozen and not l.stock and l.free > 0 and P.frozenTook[l.to.key] then
+        if l.to.frozen and not l.stock and l.free > 0 and PP.P.frozenTook[l.to.key] then
             FM.PicksHolder(l.to.char)
             local sk = FM.PicksStockKey(l.key)
-            local n = math_min(l.free, P.stockLeft[sk] or StockOf(l.key))
+            local n = math_min(l.free, PP.P.stockLeft[sk] or StockOf(l.key))
             if n > 0 then
-                local stock, before = P.frozenTook[l.to.key].stock, #(P.taken[sk] or EMPTY)
+                local stock, before = PP.P.frozenTook[l.to.key].stock, #(PP.P.taken[sk] or EMPTY)
                 stock[l.key] = (stock[l.key] or 0) + n
                 Apply({ used = {}, stock = { [l.key] = n }, made = {}, invest = 0, deposit = 0, held = 0 }, l.to.key,
                     l.to.frozenPos or 1, l.to.char)
                 l.to.frozenTaken = l.to.frozenTaken or {}
-                for i = before + 1, #(P.taken[sk] or EMPTY) do table.insert(l.to.frozenTaken, P.taken[sk][i]) end
+                for i = before + 1, #(PP.P.taken[sk] or EMPTY) do table.insert(l.to.frozenTaken, PP.P.taken[sk][i]) end
             end
         end
     end

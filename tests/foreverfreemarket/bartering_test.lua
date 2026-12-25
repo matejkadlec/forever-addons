@@ -166,7 +166,7 @@ end)
 
 H.test("bartering: a Vendor flip is bought at the converted price", function()
     local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Legacy.lua",
-        "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
+        "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
     History(FM, env, "Alice", { { 10 * DAY, 0 } })
     Contacts(env, "Alice-Realm", 3600, 5, Spices(100))
     MyRank(FM, env, 2)
@@ -247,7 +247,7 @@ end)
 -- The row tooltips (ui/RowTips.lua) with the Bartering line at rank 2, a tooltip that records its texts, and the count of
 -- that line in it
 local ROWTIPS = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Legacy.lua",
-    "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE,
+    "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE,
     "ui/RowTips.lua" }
 local LINE = "With your Legacy perk Bartering (2/2): 10% off vendor prices"
 

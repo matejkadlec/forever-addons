@@ -1,3 +1,33 @@
+local _, FM = ...
+
+-- The picks that sell a craft, units you hold or a vendor's goods (EvaluateCraft, StockPick, EvaluateVendor) and the
+-- lines of their reasons
+local PP = FM.PicksPlan
+
+local type = type
+local ipairs = ipairs
+local tonumber = tonumber
+local math_floor = math.floor
+local math_ceil = math.ceil
+local math_max = math.max
+local math_min = math.min
+local string_format = string.format
+local table_sort = table.sort
+
+local AH_CUT, LISTING_HOURS, STOCK_DAYS = PP.AH_CUT, PP.LISTING_HOURS, PP.STOCK_DAYS
+local CHEAP_MATERIALS, MISS_PRICE, UPSIDE = PP.CHEAP_MATERIALS, PP.MISS_PRICE, PP.UPSIDE
+local VENDOR_LISTED_SHARE, LEARN_DAYS, EMPTY, M = PP.VENDOR_LISTED_SHARE, PP.LEARN_DAYS, PP.EMPTY, PP.M
+local Signed, Name, Count, GREY, ORANGE = PP.Signed, PP.Name, PP.Count, PP.GREY, PP.ORANGE
+local Earns, UnderProfit, Room, Deposit8 = PP.Earns, PP.UnderProfit, PP.Room, PP.Deposit8
+local ListingExpected, Demand, Units, Batch = PP.ListingExpected, PP.Demand, PP.Units, PP.Batch
+local BatchShort, RoomLines, BuyersPerDay, OwnedOf = PP.BatchShort, PP.RoomLines, PP.BuyersPerDay, PP.OwnedOf
+local HeldOf, StockWhere, UseStep = PP.HeldOf, PP.StockWhere, PP.UseStep
+local NewTrial, PlanCraft, KeyOfName, Tools = PP.NewTrial, PP.PlanCraft, PP.KeyOfName, PP.Tools
+local Confidence = PP.Confidence
+local ShortWhere, MaterialPlan, MainPurchase, AHBuys = PP.ShortWhere, PP.MaterialPlan, PP.MainPurchase, PP.AHBuys
+local BuyStep, LearnStep, NoGold, CostUsual, WaitInfo = PP.BuyStep, PP.LearnStep, PP.NoGold, PP.CostUsual, PP.WaitInfo
+local Pct, WaitStep, WaitLater, WaitLines = PP.Pct, PP.WaitStep, PP.WaitLater, PP.WaitLines
+
 ---------------------------------------------------------------- picks
 
 -- The reasons of a pick that does not reach the minimum score or whose Expected is not above 0
@@ -33,7 +63,7 @@ end
 local function HeldUnit(key, n, now, char)
     if n <= 0 or not FM.PaidBasis then return now, 0 end
     local id = FM.PicksStockKey(key) .. ":" .. n .. (char and "@" .. char or "")
-    local basis = P.paid[id]
+    local basis = PP.P.paid[id]
     if not basis then
         basis = { 0, 0 }
         local left = n
@@ -45,15 +75,15 @@ local function HeldUnit(key, n, now, char)
             basis[1] = basis[1] + math_max(0, math_min(tonumber(known) or 0, units))
             basis[2] = basis[2] + (tonumber(total) or 0)
         end
-        if char and not P.holder then
+        if char and not PP.P.holder then
             local o = OwnedOf(key)
             for _, c in ipairs(o[9]) do if c.char == char then Add(c.free or 0, char) end end
             Add(o[2] - o[8])
             for _, c in ipairs(o[9]) do if c.char ~= char then Add(c.free or 0, c.char) end end
         else
-            Add(n, P.holder)
+            Add(n, PP.P.holder)
         end
-        P.paid[id] = basis
+        PP.P.paid[id] = basis
     end
     local known, total = basis[1], basis[2]
     if known <= 0 then return now, 0 end
@@ -83,13 +113,13 @@ end
 -- of another character, FRV-892) the held units' own, when all of them cost gold
 local function SellAtLeastNote(list, key, n, heldUnit, known, listAt, char)
     if n <= 0 or known <= 0 or not listAt then return end
-    local info = P.least[key]
-    local theirs = P.holder or char and OwnedOf(key)[8] > 0
+    local info = PP.P.least[key]
+    local theirs = PP.P.holder or char and OwnedOf(key)[8] > 0
     if theirs then
         info = false
     elseif info == nil then
         info = FM.CostInfo and FM.CostInfo(key) or false
-        P.least[key] = info
+        PP.P.least[key] = info
     end
     local least, count, gold, vendor
     if info and info.owned and type(info.floor) == "number" then
@@ -154,7 +184,7 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
     local sellNet = sell * (1 - AH_CUT)
     local maker = FM.CraftOtherChar(row.craft) -- another character's recipe (FRV-892)
     local paidUnit, known = HeldUnit(row.key, n, unitCost, maker)
-    local sold = c.stockOnly and P.soldBack[row.key] or nil
+    local sold = c.stockOnly and PP.P.soldBack[row.key] or nil
     if sold then
         paidUnit, known, gone = sold.cost, 0, math_max(0, sold.units - n)
     end
@@ -200,7 +230,7 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         return nil, DepositsEat(q)
     end
     local score = expected * conf * (w and LISTING_HOURS / (LISTING_HOURS + w.hours) or 1)
-    if score < P.minScore then return nil, TooSmall(score, conf, L.hours) end
+    if score < PP.P.minScore then return nil, TooSmall(score, conf, L.hours) end
     -- unitCost and sellShare: what one unit costs and the share of a listing that sells, for its status (FM.PickStatus)
     local pick = { key = row.key, kind = "stock", wait = w, score = score, conf = conf, listAt = listAt, invest = 0,
         unitProfit = m, unitCost = paidUnit, profitUnits = units, profitAll = m * units,
@@ -281,13 +311,13 @@ local function EvaluateCraft(c)
     -- an amount you set for this pick in the table (FRV-154, FRV-188: P.want, what it still makes of your number): it
     -- makes that many, whatever the room, the batch, its share of the gold, the stock listed and your minimum profit say
     -- (your choice; under your minimum profit or at a loss its status says so, FM.PickStatus); the materials still stop it
-    local want = c.kind ~= "level" and not c.stockOnly and P.want[row.key] or nil
+    local want = c.kind ~= "level" and not c.stockOnly and PP.P.want[row.key] or nil
     local room, noRoom = Room(row, makes, want)
     if not room then return nil, noRoom end
     local others = row.qty - (row.own or 0)
     local sell, sellNet = row.sell, row.sell * (1 - AH_CUT)
     -- judged from the materials you hold alone (FRV-782, EvaluateKind): they count at what they bring sold back
-    local look = P.heldLook
+    local look = PP.P.heldLook
     local tableCost = look and look.cost or row.cost / yield
     local dep = Deposit8(row.key, row.listAt or row.sell)
     -- a recipe is bought for what it earns on most days, not at this hour's price (FRV-750); your own number stays, its
@@ -315,7 +345,7 @@ local function EvaluateCraft(c)
     if not b then return nil, noBatch end
     -- (FRV-784) a risen market: the units count at the price for that many of them; a wait lists at its target instead
     local risen = row.sellSrc == "blend" and not waiting
-    local most = risen and not want and P.most and math_max(P.most, makes) or nil
+    local most = risen and not want and PP.P.most and math_max(PP.P.most, makes) or nil
     local function CountFor(units)
         sell = FM.CountAt(row, units)
         sellNet = sell * (1 - AH_CUT)
@@ -371,7 +401,7 @@ local function EvaluateCraft(c)
             pick.targetWhole = not (look or most) and pick.target < whole and whole or nil
             pick.since, pick.base = carry.since, crafted
         else
-            pick.target, pick.since, pick.base = made, P.asOf or P.now, 0
+            pick.target, pick.since, pick.base = made, PP.P.asOf or PP.P.now, 0
         end
         pick.made, pick.makes, pick.heldOwn, pick.craftedHeld = made, makes, held - craftedHeld, craftedHeld
         -- more on average (FRV-412, FRV-477): its target and progress at the sure yield (sure: what a craft counts,
@@ -379,12 +409,12 @@ local function EvaluateCraft(c)
         pick.makesAvg = avg or nil
         pick.sure, pick.yield = avg and makes or nil, avg and yield or nil
         pick.bonus = avg and made > 0 and bonus > 0 and bonus or nil
-        pick.planAt = P.asOf or P.now -- its plan: its purchases are counted from here (FM.PickBuyStep)
+        pick.planAt = PP.P.asOf or PP.P.now -- its plan: its purchases are counted from here (FM.PickBuyStep)
         pick.madeBy = FM.CraftOtherChar(row.craft) -- whose crafts count toward it (FM.PickMaker, FRV-892)
         return pick
     end
     local reasons = {}
-    local cap = math_min(P.perPick, P.budgetLeft)
+    local cap = math_min(PP.P.perPick, PP.P.budgetLeft)
     local learnCost = 0
     if c.kind == "learn" then
         learnCost = c.learnCost
@@ -394,7 +424,7 @@ local function EvaluateCraft(c)
     -- without it as well (P.campTry, EvaluateKind)
     local camp = c.kind ~= "level" and FM.CampMats(row, c) or nil
     local toolCost, toolConf, toolsToBuy, st = Tools(row.craft, reasons, c, camp)
-    P.campTry = st.try
+    PP.P.campTry = st.try
     -- a station from its Blueprint (FRV-454)
     local bp = c.kind ~= "level" and st.blueprint or nil
     cap = cap - toolCost
@@ -414,7 +444,7 @@ local function EvaluateCraft(c)
         local notes = {}
         if risen then
             CountFor(held)
-            P.judged = P.judged or not want and held or nil
+            PP.P.judged = PP.P.judged or not want and held or nil
         end
         local conf = FM.PickRisenConf(row, Confidence(row, d, b, saturation, notes, nil, sell), notes)
         local pick, reason = StockPick(c, row, held, heldAll, d, room, b, tableCost, conf, notes, waiting, gone)
@@ -455,16 +485,16 @@ local function EvaluateCraft(c)
     if risen and not want then
         -- the batch the plan would take: what its gold and the materials left make of it, whatever that earns. Its crafts
         -- are planned at the price for that many
-        P.judged = math_max(1, plan.items + plan.bonus + held)
-        CountFor(P.judged)
+        PP.P.judged = math_max(1, plan.items + plan.bonus + held)
+        CountFor(PP.P.judged)
         plan = PlanCraft(row, cap, unitsMax, sell, false, b.dep, held + gone, camp)
     end
-    P.tried = plan.tried or plan.trial -- what the materials would cost, for the reason of a later drop (FRV-133)
+    PP.P.tried = plan.tried or plan.trial -- what the materials would cost, for the reason of a later drop (FRV-133)
     if plan.runs == 0 then
         if plan.stop == "gold" then return OnlyHeld(NoGold()) end
         if plan.stopText then return OnlyHeld(plan.stopText) end -- (FRV-1003, FRV-1004)
         if look and plan.stop == "margin" then return nil, look.Why(UnderProfit(sellNet - tableCost, tableCost)) end
-        local rule = P.profit
+        local rule = PP.P.profit
         return OnlyHeld(plan.stop == "margin" and (rule.pct and (not rule.amount or rule.logic == "both")
             and string_format("no craft earns your minimum profit per item (%d%%) with the materials on the AH now", rule.pct)
             or "no craft earns more than its deposit with the materials on the AH now")
@@ -512,7 +542,7 @@ local function EvaluateCraft(c)
         end
         if not want and (not cheap or not earns or not safe) then
             if held > 0 then return OnlyHeld() end
-            if cheap and not earns and (P.profit.amount or waiting.alone) then
+            if cheap and not earns and (PP.P.profit.amount or waiting.alone) then
                 return nil, UnderProfit(evu, costPerItem, items + gone, evu * (items + gone) + heldGain)
                     .. FM.PickShareNote(plan.stop == "gold")
             end
@@ -568,8 +598,8 @@ local function EvaluateCraft(c)
     local stationCost = c.kind ~= "level" and st.cost or 0
     local own = score
     score = score - stationCost
-    if (P.stationGroup and own or score) < P.minScore and not want then
-        if stationCost > 0 and own >= P.minScore then
+    if (PP.P.stationGroup and own or score) < PP.P.minScore and not want then
+        if stationCost > 0 and own >= PP.P.minScore then
             if bp then return nil, BlueprintOff() end
             return nil, string_format("the %s (%s) does not pay off with this recipe, alone or with other picks", st.name, M(st.price))
         end
@@ -609,7 +639,7 @@ local function EvaluateCraft(c)
     -- FRV-407: the station's price (or share) it pays; one an earlier pick buys that it would not pay for alone ties it
     -- to that pick ("Only do with Pick #1.", stationWith: the items of the picks it needs, FM.PickOnlyWithText)
     pick.stationCost = stationCost > 0 and stationCost or nil
-    if st.ride and c.kind ~= "level" and own - (st.price or 0) < P.minScore then pick.stationWith = { st.ride } end
+    if st.ride and c.kind ~= "level" and own - (st.price or 0) < PP.P.minScore then pick.stationWith = { st.ride } end
     if st.mats then -- (FRV-1003) the stations of its materials are among the tools it brings the plan (Commit)
         pick.tools = {}
         for _, list in ipairs({ row.craft.tools or EMPTY, st.mats }) do
@@ -619,7 +649,7 @@ local function EvaluateCraft(c)
     pick.campSecs = camp and camp.secs -- its crafting at each camp station (FRV-1004, FM.CampAdd)
     -- FRV-453: a craft that buys nothing (no material, no tool, no station; none another pick buys): what you hold covers
     -- it, Crafting diversity does not keep it out (HeldCraft in FM.ComputePicks)
-    pick.fromHeld = c.kind == "craft" and not P.noStock and plan.capital <= 0 and toolCost <= 0 and stationCost <= 0
+    pick.fromHeld = c.kind == "craft" and not PP.P.noStock and plan.capital <= 0 and toolCost <= 0 and stationCost <= 0
         and not st.ride and not st.matRide or nil
     -- what to do, in order (Evaluate adds the listing): learn > use > take > mail > buy > make > wait
     local steps = {}
@@ -737,7 +767,7 @@ local function EvaluateCraft(c)
     -- the crafting station it buys comes out of its Expected (FRV-407): the price, or its share in a group
     if stationCost > 0 then
         list[#list + 1] = { "l", "Station", "-" .. M(stationCost) .. GREY .. (bp and "  its Blueprint over 3 days and one's "
-            .. "materials, out of Expected|r" or P.stationGroup and "  its share, out of Expected|r" or "  out of Expected|r") }
+            .. "materials, out of Expected|r" or PP.P.stationGroup and "  its share, out of Expected|r" or "  out of Expected|r") }
     end
     -- the profit per item at the price now is Result per craft's (a craft makes more than one: per craft there); a wait
     -- sells at its target
@@ -846,7 +876,7 @@ local function EvaluateVendor(c)
     -- an amount you set for this pick in the table (FRV-154, FRV-188: P.want, what it still buys of your number): it
     -- buys that many, whatever the room, the batch, its share of the gold, the stock listed and your minimum profit say;
     -- a vendor's limited stock still holds
-    local want = P.want[row.key]
+    local want = PP.P.want[row.key]
     local room, noRoom = Room(row, 1, want)
     if not room then return nil, noRoom end
     local others = row.qty - (row.own or 0)
@@ -860,7 +890,7 @@ local function EvaluateVendor(c)
     -- others list
     local units = math_min(b.batch, math_max(1, math_floor(VENDOR_LISTED_SHARE * others)))
     if units < 1 and not want then return nil, BatchShort(b, room, 1) end
-    local cap = math_min(P.perPick, P.budgetLeft)
+    local cap = math_min(PP.P.perPick, PP.P.budgetLeft)
     local heldAll = HeldOf(row.key)
     local held = math_min(heldAll, math_max(0, units))
     local n = math_floor(math_min(units - held, row.offer.limited or math.huge, cap / unit))
@@ -894,7 +924,7 @@ local function EvaluateVendor(c)
     local notes = {}
     local conf = TradeConfidence(d, b, saturation, notes)
     local score = expected * conf
-    if score < P.minScore and not want then return nil, TooSmall(score, conf, L.hours) end
+    if score < PP.P.minScore and not want then return nil, TooSmall(score, conf, L.hours) end
     -- offer: the vendor whose price the pick counts (its own for a limited stock)
     local pick = { key = row.key, kind = "vendor", score = score, conf = conf, listAt = row.sell, invest = n * unit,
         unitProfit = m, unitCost = unit, profitUnits = items, profitAll = all, profitNew = m * n, sellShare = q, cand = c, trial = NewTrial(), held = held, listUnits = items,
@@ -967,3 +997,9 @@ function FM.LadderAsOf(ladder, key, at, seen)
     for i, price in ipairs(prices) do out[i] = { price, units[price] } end
     return out
 end
+
+-- Handed on to the files after this one
+PP.TooSmall, PP.HeldUnit, PP.HeldLine, PP.SellAtLeastNote = TooSmall, HeldUnit, HeldLine, SellAtLeastNote
+PP.NoExpected, PP.StockPick, PP.EvaluateCraft = NoExpected, StockPick, EvaluateCraft
+PP.TradeConfidence, PP.HeldWait, PP.EvaluateVendor = TradeConfidence, HeldWait, EvaluateVendor
+PP.LadderAfter = LadderAfter

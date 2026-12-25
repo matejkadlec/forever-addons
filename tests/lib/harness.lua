@@ -68,7 +68,7 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Gui
     ["core/FitText.lua"] = "core/House.lua",
     ["core/Store.lua"] = "scan/VariantKeys.lua",
     ["scan/SearchQueue.lua"] = "scan/SniperQuote.lua",
-    ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/Picks.lua"] = "trade/PickLinks.lua",
+    ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/picks/Remake.lua"] = "trade/PickLinks.lua",
     ["trade/PickLinks.lua"] = "trade/PickState.lua",
     ["trade/PickState.lua"] = "trade/SnipePrice.lua",
     ["trade/SnipePrice.lua"] = "trade/Stations.lua" } }

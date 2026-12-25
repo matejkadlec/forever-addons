@@ -113,7 +113,7 @@ local function Craft(key, recipe)
         sold12 = 102, parts = { { key = "900", n = 1, unit = 1000, src = "ah" } } }
 end
 
--- The plan with two picks: the planner (FM.ComputePicks, trade/Picks.lua) on the pass's numbers with two such crafts,
+-- The plan with two picks: the planner (FM.ComputePicks, trade/picks/) on the pass's numbers with two such crafts,
 -- the plan's time and snapshot set as the pass sets them; the marketplace draws it
 local function PlanTwoPicks(FM, env)
     FM.EnsureTrade() -- the numbers, if the marketplace was not opened since the scan (FRV-673)

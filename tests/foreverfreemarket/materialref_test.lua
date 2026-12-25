@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua and trade/Picks.lua: a material's reference price (FRV-196). Rules:
+-- ForeverFreeMarket trade/Calc.lua and trade/picks/: a material's reference price (FRV-196). Rules:
 --   * the reference = the average of the cheapest price of others (FM.OthersMin) over the last tableMatRefHours hours
 --     (default 8) of the item's records before the latest snapshot, each price weighted by the time until the next
 --     record (at most 4 hours): an hour of 15-minute scans weighs as much as one hourly feed snapshot. A record that
@@ -283,7 +283,7 @@ end)
 H.test("material reference: Picks counts the AH units at the reference, its buy step says what the AH asks", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
         "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Cost.lua",
-        "trade/Crafts.lua", "trade/Picks.lua" })
+        "trade/Crafts.lua", "trade/picks/" })
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)

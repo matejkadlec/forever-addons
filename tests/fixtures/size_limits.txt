@@ -30,15 +30,14 @@ addons/ForeverFreeMarket/trade/Farm.lua function FM.ComputeFarm 980
 addons/ForeverFreeMarket/trade/Performance.lua lines 1252
 addons/ForeverFreeMarket/trade/PickLinks.lua lines 1351
 addons/ForeverFreeMarket/trade/PickLinks.lua function FM.PickLinks 687
-addons/ForeverFreeMarket/trade/Picks.lua lines until FRV-1069
-addons/ForeverFreeMarket/trade/Picks.lua locals until FRV-1069
-addons/ForeverFreeMarket/trade/Picks.lua upvalues EvaluateCraft until FRV-1075
-addons/ForeverFreeMarket/trade/Picks.lua upvalues Finished until FRV-1075
-addons/ForeverFreeMarket/trade/Picks.lua function EvaluateCraft until FRV-1069
-addons/ForeverFreeMarket/trade/Picks.lua function FM.PlanPass until FRV-1069
 addons/ForeverFreeMarket/trade/Sources.lua lines until FRV-1070
 addons/ForeverFreeMarket/trade/Sources.lua locals until FRV-1070
 addons/ForeverFreeMarket/trade/Upgrades.lua lines 1357
+addons/ForeverFreeMarket/trade/picks/Craft.lua upvalues EvaluateCraft until FRV-1075
+addons/ForeverFreeMarket/trade/picks/Craft.lua function EvaluateCraft 548
+addons/ForeverFreeMarket/trade/picks/Plan.lua lines 1895
+addons/ForeverFreeMarket/trade/picks/Plan.lua upvalues Finished until FRV-1075
+addons/ForeverFreeMarket/trade/picks/Plan.lua function FM.PlanPass 1858
 addons/ForeverFreeMarket/ui/Buy.lua lines until FRV-1073
 addons/ForeverFreeMarket/ui/RowTips.lua lines 1311
 addons/ForeverFreeMarket/ui/Sell.lua lines 1580

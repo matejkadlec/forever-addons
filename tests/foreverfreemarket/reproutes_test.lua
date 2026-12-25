@@ -22,7 +22,7 @@ local H = require("harness")
 
 local SOURCE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "trade/RepRouteData.lua" }
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/RepRouteData.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua",
+    "trade/RepRouteData.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
     H.MARKET_TABLE, "ui/RowTips.lua" }
 
 local START = { -42000, -6000, -3000, 0, 3000, 9000, 21000, 42000 }
@@ -381,7 +381,7 @@ end)
 ---------------------------------------------------------------- Picks (FRV-510: unchanged)
 
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/RepRouteData.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
+    "trade/RepRouteData.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
 
 -- Four 6h deep records of an item, each with perInterval units bought
 local function Records(perInterval)

@@ -1,3 +1,21 @@
+local _, FM = ...
+
+-- One camp station a character: which one the picks of a plan may use, and for how long
+local PP = FM.PicksPlan
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tonumber = tonumber
+local math_ceil = math.ceil
+local math_max = math.max
+local math_min = math.min
+local string_format = string.format
+local table_sort = table.sort
+local table_concat = table.concat
+
+local COUNT, EMPTY, M, Name = PP.COUNT, PP.EMPTY, PP.M, PP.Name
+
 ---------------------------------------------------------------- one camp station a character (FRV-952)
 -- Every camp feature shares one cooldown of an hour (FM.CampCooldownLeft) and stands 15 minutes once placed, so what one
 -- character crafts in one go can need at most one crafting station it has to place. The plan's own picks keep to that:
@@ -11,7 +29,7 @@
 -- FRV-1003: a material the plan would craft itself at a camp station counts as a pick's own recipe does (FM.CampMats): its
 -- station is the plan's one, or the material is bought. FRV-1004: what the picks craft at one station, their materials too,
 -- fits into the time it stands (FM.StationSeconds): yours first, which are never made smaller, then the plan's own.
--- Functions of FM, not locals: the file's main chunk is at Lua 5.1's 200 locals.
+-- Functions of FM, not locals: the one file's main chunk was at Lua 5.1's 200 locals until FRV-1069.
 -- P.camp = { at = { [character] = station }, by = { [character] = the item of your pick that decided it }, left = the
 -- cooldowns read, chosen, options = { [character] = the station chosen, all that gave a pick } (kept by later passes),
 -- secs, ahead = { ["character@station"] = the seconds of crafting there of the picks so far, of your set picks still to
@@ -46,7 +64,7 @@ end
 
 -- The camp features' cooldown of a character in this plan: its seconds, false for none
 function FM.CampCooldown(who)
-    local left = P.camp.left
+    local left = PP.P.camp.left
     if left[who] == nil then left[who] = FM.CampCooldownLeft and FM.CampCooldownLeft(who) or false end
     return left[who]
 end
@@ -60,7 +78,7 @@ end
 -- [station] = seconds } (nil: not limited, a pick that is held as it was planned), full = { [station] = how long it
 -- stands }, others = { [station] = true } where other picks craft too, soft }
 function FM.CampMats(row, c)
-    local craft, camp, set = row.craft, P.camp, c and c.set
+    local craft, camp, set = row.craft, PP.P.camp, c and c.set
     local who, names = FM.CampNeeds(craft)
     local carry = not set and c and FM.PicksCarry(c)
     local out = { of = {}, no = {}, list = {}, full = {}, others = {}, soft = set and not set.pin or false,
@@ -102,13 +120,13 @@ function FM.CampMats(row, c)
                     end
                 end
             end
-            why = why or P.campNo and P.campNo[s.name]
-            local forced = P.campYes and P.campYes[part.key] -- your own pick crafts it all the same
+            why = why or PP.P.campNo and PP.P.campNo[s.name]
+            local forced = PP.P.campYes and PP.P.campYes[part.key] -- your own pick crafts it all the same
             if forced then why, gone = nil, nil end
             local m = at[s.name]
             if not why and not m and not (own and FM.CampStationOf(craft, s.name)) then
                 m = { craft = made, key = part.key, keys = {} }
-                for _, e in ipairs(FM.CraftStations(made, P.toolsBought, not P.ownStock)) do
+                for _, e in ipairs(FM.CraftStations(made, PP.P.toolsBought, not PP.P.ownStock)) do
                     if e.name == s.name then m.s = e end
                 end
                 local e = m.s
@@ -116,11 +134,11 @@ function FM.CampMats(row, c)
                     why = nil
                 elseif e.gap > 0 and not e.learned then
                     why = "you miss the skill to place " .. FM.StationName(s.name)
-                elseif e.own <= 0 and not e.placed and not P.toolsBought[s.name] then
+                elseif e.own <= 0 and not e.placed and not PP.P.toolsBought[s.name] then
                     local price = FM.PicksStationPrice(e, made)
                     if not price and not e.learned then
                         why = string_format("needs %s: none is to be had now", FM.StationName(s.name))
-                    elseif price and P.campNo then
+                    elseif price and PP.P.campNo then
                         why = FM.CampCostText(s.name, price)
                     end
                 end
@@ -154,8 +172,8 @@ function FM.CampUsed(camp, plan, st, reasons, row)
     local trial, of = plan.trial, {}
     for key in pairs(camp.no) do
         if (trial.crafted[key] or 0) > 0 then
-            P.campForced = P.campForced or {}
-            P.campForced[key] = true
+            PP.P.campForced = PP.P.campForced or {}
+            PP.P.campForced[key] = true
         end
     end
     for key, m in pairs(camp.of) do
@@ -171,8 +189,8 @@ function FM.CampUsed(camp, plan, st, reasons, row)
         end
     end
     if plan.stop == "station" and camp.own and of[camp.own] then
-        P.campTry = P.campTry or {}
-        P.campTry[camp.own] = camp.full[camp.own] .. ": no more crafts fit"
+        PP.P.campTry = PP.P.campTry or {}
+        PP.P.campTry[camp.own] = camp.full[camp.own] .. ": no more crafts fit"
     end
     -- (the entries of the materials' stations are the last ones, and so are their lines)
     local mats = {}
@@ -212,12 +230,12 @@ function FM.CampTime(craft, pick, name)
     local s, secs = FM.CampStationOf(craft, name), pick.campSecs and pick.campSecs[id] or 0
     if not s or secs <= 0 or runs <= 0 or not FM.StationSeconds then return nil end
     return { id = id, runs = runs, each = secs / runs,
-        left = math_max(0, FM.StationSeconds(s, craft.other) - (P.camp.secs[id] or 0) - (P.camp.ahead[id] or 0)) }
+        left = math_max(0, FM.StationSeconds(s, craft.other) - (PP.P.camp.secs[id] or 0) - (PP.P.camp.ahead[id] or 0)) }
 end
 
 -- A pick's crafting at the camp stations joins the plan's (secs as pick.campSecs)
 function FM.CampAdd(secs)
-    local all = P.camp.secs
+    local all = PP.P.camp.secs
     for id, n in pairs(type(secs) == "table" and secs or EMPTY) do all[id] = (all[id] or 0) + n end
 end
 
@@ -259,8 +277,8 @@ function FM.CampState(row)
         if not s then return end
         local who = FM.CampNeeds(craft)
         local id, left = who .. "@" .. s.name, FM.CampCooldown(who)
-        list[#list + 1] = table_concat({ id, tostring(P.camp.at[who]), left and math_ceil(left / 60) or 0, P.camp.secs[id] or 0,
-            P.camp.ahead[id] or 0, FM.StationSeconds and FM.StationSeconds(s, craft.other) or 0 }, ":")
+        list[#list + 1] = table_concat({ id, tostring(PP.P.camp.at[who]), left and math_ceil(left / 60) or 0, PP.P.camp.secs[id] or 0,
+            PP.P.camp.ahead[id] or 0, FM.StationSeconds and FM.StationSeconds(s, craft.other) or 0 }, ":")
     end
     if row.craft then
         Add(row.craft)
@@ -305,10 +323,10 @@ end
 function FM.CampWhy(craft)
     local who, names = FM.CampNeeds(craft)
     if not names[1] then return nil end
-    local camp, need = P.camp, FM.StationName(names[1])
+    local camp, need = PP.P.camp, FM.StationName(names[1])
     local left = FM.CampCooldown(who)
     if left then
-        return string_format("needs %s: %s camp features are on cooldown for %d min", need, who == P.me and "your" or who .. "'s",
+        return string_format("needs %s: %s camp features are on cooldown for %d min", need, who == PP.P.me and "your" or who .. "'s",
             math_ceil(left / 60))
     end
     if names[2] then
@@ -336,8 +354,8 @@ function FM.CampWanted(candidates, taken)
         if not taken[i] and FM.CampCrafts(c.kind) and not c.stockOnly and not c.campOut then
             local who, names = FM.CampNeeds(c.row.craft)
             if names[1] then
-                P.camp.wanted[who] = P.camp.wanted[who] or {}
-                P.camp.wanted[who][names[1]] = true
+                PP.P.camp.wanted[who] = PP.P.camp.wanted[who] or {}
+                PP.P.camp.wanted[who][names[1]] = true
             end
         end
     end
@@ -360,15 +378,15 @@ end
 -- A pick that joins the plan brings the station its character places, when it has none yet. Returns whether it did
 function FM.CampJoin(pick)
     local who, names = FM.CampNeeds(FM.CampCraftOf(pick))
-    if not names[1] or P.camp.at[who] then return false end
-    P.camp.at[who] = names[1]
+    if not names[1] or PP.P.camp.at[who] then return false end
+    PP.P.camp.at[who] = names[1]
     return true
 end
 
 -- The stations your own picks bring: the frozen ones and those with your number by their places (a plan that is held: then
 -- its own by theirs), but those whose number ended in an earlier try (skip); then what the plan chose for the others
 function FM.CampFix(frozen, set, skip)
-    local list, camp = {}, P.camp
+    local list, camp = {}, PP.P.camp
     for _, p in ipairs(frozen) do list[#list + 1] = { pos = p.frozenPos or 1, key = p.key, craft = FM.CampCraftOf(p) } end
     for _, c in ipairs(set) do
         if FM.CampCrafts(c.kind) and not (skip and skip[c.row.key]) and not (c.set.pin and FM.CampOut(c)) then
@@ -397,7 +415,7 @@ end
 function FM.CampContest(candidates, taken, tried)
     local list, by = {}, {}
     local function Add(who, name, i, craft, field)
-        if P.camp.at[who] or tried and tried[who] and tried[who][name] then return end
+        if PP.P.camp.at[who] or tried and tried[who] and tried[who][name] then return end
         if not by[who] then
             by[who] = { who = who, names = {}, of = {}, mats = {}, craft = {} }
             list[#list + 1] = by[who]
@@ -434,7 +452,7 @@ end
 -- What a station costs the plan once: nothing when the craft's character holds one, else the cheapest way to get one
 -- (FM.PicksStationPrice, its Blueprint's charge, FRV-454)
 function FM.CampCharge(craft, name)
-    for _, s in ipairs(FM.CraftStations(craft, nil, not P.ownStock)) do
+    for _, s in ipairs(FM.CraftStations(craft, nil, not PP.P.ownStock)) do
         if s.name == name then
             if s.own > 0 or s.placed then return 0 end
             local price, bp = FM.PicksStationPrice(s, craft), FM.PicksBlueprintOf(s, craft)

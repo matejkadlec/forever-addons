@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Picks.lua, trade/Calc.lua, ui/table/*.lua: an amount you set changes its pick at once and the rest
+-- ForeverFreeMarket trade/picks/, trade/Calc.lua, ui/table/*.lua: an amount you set changes its pick at once and the rest
 -- of the plan with the next one, within the budget; "Keep edits" ("Lock manual plan changes" until 1.58) keeps your
 -- amounts over new plans; a status icon after Expected (FRV-188, FRV-673).
 -- Rules (the maintainer's, 2026-11-25):
@@ -37,7 +37,7 @@ local function PlanField(line, i)
 end
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua",
-    "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+    "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000
 local G = 10000 -- copper in 1g
@@ -414,7 +414,7 @@ end)
 
 -- Review round 2 of pull request 90: a set vendor resell or flip whose price moved under the tabs' cuts keeps its number
 local PASS_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
+    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
 
 H.test("set picks: a vendor resell the Vendor tab leaves out (no profit now) gets a row of its own in the pass", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", PASS_FILES)

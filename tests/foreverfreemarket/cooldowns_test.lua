@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Cooldowns.lua, trade/Picks.lua: recipe cooldowns (FRV-520) and which recipe of a shared cooldown
+-- ForeverFreeMarket trade/Cooldowns.lua, trade/picks/: recipe cooldowns (FRV-520) and which recipe of a shared cooldown
 -- a plan picks (FRV-521).
 -- Rules:
 --   * the data (trade/CooldownData.lua, tools/build_cooldowns.py): Transmute: Arcanite 47 h and Transmute: Elemental
@@ -20,7 +20,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-    "trade/CooldownData.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Cooldowns.lua",
+    "trade/CooldownData.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Cooldowns.lua",
     H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000

@@ -26,7 +26,7 @@ local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua" }
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua",
-    "trade/Listings.lua", "trade/Picks.lua" }
+    "trade/Listings.lua", "trade/picks/" }
 local B = F.Base36
 local NOW_MINUTES = 400000
 local CUT = 0.05
@@ -788,7 +788,7 @@ end)
 -- records again, a new record or a new snapshot does
 H.test("flip pass: an item's signals are kept for the snapshot while its records are the same", function()
     local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-        "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" })
+        "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" })
     env.GetMoney = function() return 100000 end
     local r = FM.R()
     -- one listing at 50s and five at 1g of item 700 (fingerprints "owner:count:buyout:band")
@@ -849,7 +849,7 @@ end)
 -- from Picks' set; the footer says when the dips are hidden
 H.test("flip tab: Exclude dip flips hides the Dip rows, the tab's own set decides", function()
     local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-        "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
+        "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
     FM.IsExcluded = function() return false end
     FM.IsFavorite = function() return false end
     local st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true, floor = 100 }
@@ -879,7 +879,7 @@ end)
 -- reach them); an item whose quality is not known yet stays; the footer says what is hidden, before the Shift hint
 H.test("table: Rarities hide a Flip row by its item's quality, a Craft row by its crafted item's, each tab its own", function()
     local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-        "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
+        "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
     FM.IsExcluded = function() return false end
     FM.IsFavorite = function() return false end
     local QUALITY = { ["811"] = 1, ["812"] = 2, ["700"] = 2, ["701"] = 1, ["900"] = 1 } -- 813: not known yet

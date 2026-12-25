@@ -1,3 +1,29 @@
+local _, FM = ...
+
+-- One pick of the plan shown made again alone (FM.RemakePick), put in its place (FM.PlaceFrozen) or previewed, what is
+-- still to buy of a pick (FM.PickBuysLeft), and the sizes of the vendor flips
+local PP = FM.PicksPlan
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tonumber = tonumber
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local table_sort = table.sort
+
+local AH_CUT, CIRC_PCT, FIRST_PCT, SNAPSHOT_LAG = PP.AH_CUT, PP.CIRC_PCT, PP.FIRST_PCT, PP.SNAPSHOT_LAG
+local FEED_LAG, VENDOR_LISTED_SHARE, EMPTY, DayOf = PP.FEED_LAG, PP.VENDOR_LISTED_SHARE, PP.EMPTY, PP.DayOf
+local GREY = PP.GREY
+local DepositShares, Room, Deposit8, Demand, Batch = PP.DepositShares, PP.Room, PP.Deposit8, PP.Demand, PP.Batch
+local BatchShort, BuyersPerDay, StockOf = PP.BatchShort, PP.BuyersPerDay, PP.StockOf
+local BoughtSince = PP.BoughtSince
+local Candidates, ShareRefused, Evaluate = PP.Candidates, PP.ShareRefused, PP.Evaluate
+local Rate, LogPlan, Apply, Commit, Finish = PP.Rate, PP.LogPlan, PP.Apply, PP.Commit, PP.Finish
+local BoughtFor, SetCandidate, ShowSet = PP.BoughtFor, PP.SetCandidate, PP.ShowSet
+local StartPass = PP.StartPass
+
 -- What the other picks of the plan shown take of the pass that makes one pick again alone (FM.RemakePick): they stay as
 -- they are, so their gold, materials, stations and recipe cooldowns are theirs. A frozen one takes what it still needs
 -- (FM.FrozenNeeds), any other what it took when it was planned (pick.took). key: the pick made again; last: only the
@@ -15,7 +41,7 @@
 function FM.ApplyShown(out, ctx, key, last)
     local frozen, own = {}, {}
     for _, e in ipairs(type(ctx.frozen) == "table" and ctx.frozen or EMPTY) do
-        local p = not P.hidden[e.key] and FM.FrozenPassPick(e, nil)
+        local p = not PP.P.hidden[e.key] and FM.FrozenPassPick(e, nil)
         if p and not p.done then
             frozen[#frozen + 1] = p
             own[p.key] = p
@@ -26,7 +52,7 @@ function FM.ApplyShown(out, ctx, key, last)
     -- planned: the units of yours the pick made again was planned with; rest: the plan's own picks after it
     -- leaves: the spare units the other picks' crafts leave over ({ p, key, sk = FM.PicksStockKey, n, cap = no more of them than
     -- its units of yours, late = they are there only after the one made again }; FM.SparesLeft)
-    local mine, planned, rest, leaves = P.planTook and P.planTook[key] or EMPTY, {}, {}, {}
+    local mine, planned, rest, leaves = PP.P.planTook and PP.P.planTook[key] or EMPTY, {}, {}, {}
     for i, p in ipairs(out.picks) do
         if p.key == key then
             edited = not p.extra and p or nil
@@ -39,12 +65,12 @@ function FM.ApplyShown(out, ctx, key, last)
                 planned[sk] = (planned[sk] or 0) + (edited.took.held or 0)
             end
         elseif not p.extra and not p.hiddenNow then
-            local f, was = own[p.key], P.planTook and P.planTook[p.key] or EMPTY
+            local f, was = own[p.key], PP.P.planTook and PP.P.planTook[p.key] or EMPTY
             local took = type(p.took) == "table" and p.took or EMPTY
             -- (one planned before this plan by an earlier version, without an entry: what it still needs now)
             local yours, spare = FM.TookOwn(p)
             local at = tonumber(p.planAt) or tonumber(p.goalFrom) or 0 -- (a Stock pick and a flip have no planAt)
-            local stock = was.stock or at >= (P.asOf or P.now) and yours or nil
+            local stock = was.stock or at >= (PP.P.asOf or PP.P.now) and yours or nil
             local held = took.held or 0
             FM.PicksHolder(p.char)
             if not p.done then -- (a completed one's are in your bags)
@@ -91,29 +117,29 @@ function FM.ApplyShown(out, ctx, key, last)
             end
             local craft = not p.done and (p.kind == "craft" or p.kind == "wait" or p.kind == "learn") and p.row and p.row.craft
             local owner = craft and FM.CooldownOwner and FM.CooldownOwner(craft)
-            if owner and not P.cooldownUsed[owner] then P.cooldownUsed[owner] = { key = p.key, recipe = craft.recipe, set = true } end
+            if owner and not PP.P.cooldownUsed[owner] then PP.P.cooldownUsed[owner] = { key = p.key, recipe = craft.recipe, set = true } end
         end
     end
     for _, r in ipairs(rest) do
         FM.PicksHolder(r.p.char)
         local function Share(k, n)
             local sk = FM.PicksStockKey(k)
-            return math_min(n, math_max(0, (P.stockLeft[sk] or StockOf(k)) - (planned[sk] or 0)))
+            return math_min(n, math_max(0, (PP.P.stockLeft[sk] or StockOf(k)) - (planned[sk] or 0)))
         end
         local stock = {}
         for k, n in pairs(r.stock) do stock[k] = Share(k, n) end
         Apply({ used = EMPTY, stock = stock, made = EMPTY, held = Share(r.p.key, r.held), invest = 0, deposit = 0 }, r.p.key, r.rank, r.p.char)
     end
-    for _, list in pairs(rest[1] and P.taken or EMPTY) do -- (named in the plan's order)
+    for _, list in pairs(rest[1] and PP.P.taken or EMPTY) do -- (named in the plan's order)
         table_sort(list, function(x, y) return x.rank < y.rank end)
     end
     FM.SettleLinks(there) -- what their links save (FRV-722)
     if late[1] then -- with what links save those after it and what they buy again (FRV-958)
         for _, p in ipairs(late) do there[#there + 1] = p end
-        after = after + P.linkSaved[1] - FM.LinkSaved(FM.PickLinks(there, P.noStock, P.ownStock ~= true), there)
+        after = after + PP.P.linkSaved[1] - FM.LinkSaved(FM.PickLinks(there, PP.P.noStock, PP.P.ownStock ~= true), there)
     end
     if not ctx.place then
-        P.edited = { stock = planned, leaves = leaves, moved = moved, asked = {}, picks = out.picks }
+        PP.P.edited = { stock = planned, leaves = leaves, moved = moved, asked = {}, picks = out.picks }
     end
     return after
 end
@@ -141,16 +167,16 @@ end
 -- while "Exclude stock for crafting" is on, or while another character's pick uses the item: whether these are for it is
 -- not known
 function FM.BoughtBeforeTarget(key, picks)
-    if P.noStock or not FM.BoughtSince then return 0 end
+    if PP.P.noStock or not FM.BoughtSince then return 0 end
     local here = {}
     for _, q in ipairs(picks) do
-        if (q.char or P.me) == P.me then
+        if (q.char or PP.P.me) == PP.P.me then
             here[q.key] = true
         elseif not q.extra and type(q.mats) == "table" and q.mats[key] then
             return 0
         end
     end
-    local at, sum = P.asOf or P.now, 0
+    local at, sum = PP.P.asOf or PP.P.now, 0
     for _, q in ipairs(type(FM.trade) == "table" and type(FM.trade.pickSpent) == "table" and FM.trade.pickSpent or EMPTY) do
         for _, e in ipairs(here[q.key] and type(q.purchases) == "table" and q.purchases or EMPTY) do
             for _, k in ipairs({ key, FM.VendorKey(key) }) do -- (at the AH, from a vendor)
@@ -171,20 +197,20 @@ end
 -- at once, a pick that lists the item would list fewer and one that is given units you crafted would get fewer, and nothing
 -- would look missing.)
 function FM.EditedStock(key, sk)
-    local e = P.edited
+    local e = PP.P.edited
     if e.asked[sk] then return end
-    local all = math_max(0, P.stockLeft[sk] or StockOf(key))
+    local all = math_max(0, PP.P.stockLeft[sk] or StockOf(key))
     e.asked[sk] = { key = key, all = all, bought = FM.BoughtBeforeTarget(key, e.picks) }
-    P.stockLeft[sk] = e.whole and all or math_min(all, e.stock[sk] or 0)
+    PP.P.stockLeft[sk] = e.whole and all or math_min(all, e.stock[sk] or 0)
 end
 
 -- That pick is made with all units the plan left, those it was planned with alone made none: whether these are more
 function FM.EditedWhole()
-    local e, more = P.edited, false
+    local e, more = PP.P.edited, false
     if not e or e.whole then return false end
     e.whole = true
     for sk, a in pairs(e.asked) do
-        if P.stockLeft[sk] < a.all then P.stockLeft[sk], more = a.all, true end
+        if PP.P.stockLeft[sk] < a.all then PP.P.stockLeft[sk], more = a.all, true end
     end
     return more
 end
@@ -197,14 +223,14 @@ end
 -- your bags waits for a new plan). While nobody knows what is there: those the plan left but for the units of the frozen picks
 -- with a new target
 function FM.EditedAgain(p, list)
-    local e, again = P.edited, false
-    local links = FM.PickLinks(list, P.noStock, P.ownStock ~= true)
-    local yours, mine = FM.TookOwn(p), (p.char or P.me) == P.me
+    local e, again = PP.P.edited, false
+    local links = FM.PickLinks(list, PP.P.noStock, PP.P.ownStock ~= true)
+    local yours, mine = FM.TookOwn(p), (p.char or PP.P.me) == PP.P.me
     for sk, a in pairs(e.asked) do
         local key, n = a.key, nil
         local has = yours[key] or 0
         -- (another character's pick has no claim on what is in your bags, nor on what you bought for it)
-        local free, most = not P.holder and links.Free(key, mine and has or -FM.UnitsBought(p, key)) or nil, a.all
+        local free, most = not PP.P.holder and links.Free(key, mine and has or -FM.UnitsBought(p, key)) or nil, a.all
         if free then
             for _, l in ipairs(mine and links.list or EMPTY) do -- (units of no pick the table gives it now)
                 if l.to == p and not l.from and l.key == key then free = free + l.free end
@@ -222,12 +248,12 @@ function FM.EditedAgain(p, list)
         end
         -- (what an earlier change gave it beyond the plan, FM.BoughtBeforeTarget, was not planned)
         n = math_min(most, math_max(math_min(a.all, e.stock[sk] or 0), n))
-        local left = P.stockLeft[sk] or a.all
+        local left = PP.P.stockLeft[sk] or a.all
         -- (more a few times at most, fewer always: with more of them it buys or makes fewer, which can free units bought for it
         -- and change whose the units you crafted are)
         if n ~= left and (n < has or n > left and (a.more or 0) < 3) then
             if n > left then a.more = (a.more or 0) + 1 end
-            P.stockLeft[sk], again = n, true
+            PP.P.stockLeft[sk], again = n, true
         end
     end
     return again
@@ -268,32 +294,32 @@ function FM.RemakePick(out, ctx, key, e)
         or math_max(1, math_min(ctx.place or tonumber(e.pos) or 1, inPlan + 1))
     StartPass(ctx)
     local ok, pick, reason = pcall(function()
-        P.profit = out.pickProfit or P.profit -- the plan's Profit: a changed one waits for Refresh
+        PP.P.profit = out.pickProfit or PP.P.profit -- the plan's Profit: a changed one waits for Refresh
         -- a station's Blueprint as the plan judges it (FRV-463): your number too, not only Candidates' own pick
         FM.PicksCampRows(out)
         -- on its own: one pick's share of the plan's gold, the one its plan judged its picks out of scope with (FRV-240:
         -- larger when the plan was planned again with the places it filled)
-        P.perPick = tonumber(out.pickShare) or P.budget / math_max(1, P.slots)
+        PP.P.perPick = tonumber(out.pickShare) or PP.P.budget / math_max(1, PP.P.slots)
         local after = 0
         -- the gold the plan gave it, before your number
         local own = not extra and old and not old.extra and (old.planInvest or not old.amountSet and old.invest) or nil
-        if own then P.perPick = math_max(P.perPick, own + 0.5) end
+        if own then PP.P.perPick = math_max(PP.P.perPick, own + 0.5) end
         if not extra then
             local more = not ctx.place and (not e or old ~= nil and (tonumber(e.n) or 0) > (tonumber(old.amount) or 0))
             after = FM.ApplyShown(out, ctx, key, not more and at - 1 or nil)
-            P.camp.at = FM.CampTaken(out.picks, key) -- (FRV-952; with your number a material it crafts keeps to it, FRV-1003)
+            PP.P.camp.at = FM.CampTaken(out.picks, key) -- (FRV-952; with your number a material it crafts keeps to it, FRV-1003)
         end
         local c
         if e then
             local left, doneSince, unitsSince
-            c, left, doneSince, unitsSince = FM.SetPickFor(out, e, P.asOf)
+            c, left, doneSince, unitsSince = FM.SetPickFor(out, e, PP.P.asOf)
             if left < 1 then return nil, "it is done already" end
             if not c then return nil, "the numbers now have no such pick of it" end
             c.set, c.left = e, left
-            P.want[key] = left
+            PP.P.want[key] = left
             if e.from == "craft" or e.from == "learn" then
-                P.carry = P.carry or {}
-                P.carry[key] = { target = e.n, since = e.since, held = e.held, done = doneSince, units = unitsSince, char = e.char }
+                PP.P.carry = PP.P.carry or {}
+                PP.P.carry[key] = { target = e.n, since = e.since, held = e.held, done = doneSince, units = unitsSince, char = e.char }
             end
         else
             for _, d in ipairs(Candidates(out, {})) do
@@ -310,19 +336,19 @@ function FM.RemakePick(out, ctx, key, e)
                 if campOut then return nil, campOut end
             end
         end
-        local share = P.perPick
+        local share = PP.P.perPick
         local function Judge()
-            P.perPick = share
+            PP.P.perPick = share
             local p, why = Evaluate(c)
             if not p and not (e or extra or own) and ShareRefused(why) then
-                P.perPick = math_max(P.perPick, P.budgetLeft)
+                PP.P.perPick = math_max(PP.P.perPick, PP.P.budgetLeft)
                 p, why = Evaluate(c)
             end
             return p, why
         end
         local p, why = Judge()
         for _ = 1, 8 do
-            if not (P.edited and next(P.edited.asked)) then break end
+            if not (PP.P.edited and next(PP.P.edited.asked)) then break end
             local again
             if p then
                 p.took = FM.TrialTook(p)
@@ -354,7 +380,7 @@ function FM.RemakePick(out, ctx, key, e)
             FM.PickRemark(p)
             p.extra = true
         else
-            if e and (p.invest or 0) > P.budgetLeft - after + 0.5 then p.overBudget = true end
+            if e and (p.invest or 0) > PP.P.budgetLeft - after + 0.5 then p.overBudget = true end
             Commit(p, at)
         end
         if e then
@@ -364,7 +390,7 @@ function FM.RemakePick(out, ctx, key, e)
         end
         return p
     end)
-    P = nil
+    PP.P = nil
     if not ok then
         if geterrorhandler then geterrorhandler()(pick) end
         return nil, "an error stopped it"
@@ -408,7 +434,7 @@ function FM.PlaceFrozen(out, ctx, key)
     local ok, pick, needs = pcall(function()
         local all, mine = {}, nil
         for _, e in ipairs(type(ctx.frozen) == "table" and ctx.frozen or EMPTY) do
-            local p = not P.hidden[e.key] and FM.FrozenPassPick(e, nil)
+            local p = not PP.P.hidden[e.key] and FM.FrozenPassPick(e, nil)
             if p and e.key == key then
                 mine = p
                 if p.done then p = FM.FrozenPassPick(e, nil) end -- (a copy, for what it needed at the plan's moment)
@@ -428,7 +454,7 @@ function FM.PlaceFrozen(out, ctx, key)
             if still then return mine, still end
         end
     end)
-    P = nil
+    PP.P = nil
     if not ok then
         if geterrorhandler then geterrorhandler()(pick) end
         return nil
@@ -467,7 +493,7 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
         FM.PicksCampRows(out) -- a station's Blueprint as the plan judges it (FRV-463)
         local others, mine = {}, nil
         for _, e in ipairs(type(ctx.frozen) == "table" and ctx.frozen or EMPTY) do
-            local p = not P.hidden[e.key] and FM.FrozenPassPick(e, nil)
+            local p = not PP.P.hidden[e.key] and FM.FrozenPassPick(e, nil)
             if p and e.key == old.key then mine = p end
             if p and not p.done then others[#others + 1] = p end
         end
@@ -481,16 +507,16 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
                 FM.KeepTaken(p, i)
             end
         end
-        P.camp.at = FM.CampTaken(out.picks or EMPTY, old.key) -- the station the others need (FRV-1003)
+        PP.P.camp.at = FM.CampTaken(out.picks or EMPTY, old.key) -- the station the others need (FRV-1003)
         -- the materials it has for its crafts still to make are its own: at least those, also while a purchase is on its
         -- way and your bags and mail do not show it yet
         for _, b in ipairs(mine and not mine.done and mine.kind ~= "flip" and mine.frozenLeft or EMPTY) do
             local sk = FM.PicksStockKey(b.key)
-            P.stockLeft[sk] = math_max(P.stockLeft[sk] or StockOf(b.key), math_floor(tonumber(b.keep) or 0))
+            PP.P.stockLeft[sk] = math_max(PP.P.stockLeft[sk] or StockOf(b.key), math_floor(tonumber(b.keep) or 0))
         end
-        P.perPick = tonumber(out.pickShare) or P.budget / math_max(1, P.slots)
-        local e = { key = old.key, from = old.from, n = 1, since = tonumber(old.since) or P.now, at = P.now, held = tonumber(old.heldOwn) or 0,
-            prices = n ~= nil and prices or nil, crafter = FM.PickMaker(old) or P.me }
+        PP.P.perPick = tonumber(out.pickShare) or PP.P.budget / math_max(1, PP.P.slots)
+        local e = { key = old.key, from = old.from, n = 1, since = tonumber(old.since) or PP.P.now, at = PP.P.now, held = tonumber(old.heldOwn) or 0,
+            prices = n ~= nil and prices or nil, crafter = FM.PickMaker(old) or PP.P.me }
         local c = SetCandidate(out, e)
         if not c then return nil, "the numbers now have no such pick of it" end
         local yours = n ~= nil and not own
@@ -502,11 +528,11 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
         end
         local left = n - done
         e.n, c.set, c.left = n, e, left
-        P.want[old.key] = left
+        PP.P.want[old.key] = left
         if e.from == "craft" or e.from == "learn" then
             local sure, char = FM.SureMakesOf(e.key), FM.CraftOtherChar(c.row.craft)
-            P.carry = P.carry or {}
-            P.carry[old.key] = { target = n, since = e.since, held = e.held, done = done, char = char,
+            PP.P.carry = PP.P.carry or {}
+            PP.P.carry[old.key] = { target = n, since = e.since, held = e.held, done = done, char = char,
                 units = sure and FM.CraftedSince and FM.CraftedSince(e.key, e.since, nil, true, char) or done }
         end
         local p, reason = Evaluate(c)
@@ -518,7 +544,7 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
         Commit(p, tonumber(old.rank) or 1)
         return p, n
     end)
-    P = nil
+    PP.P = nil
     if not ok then
         if geterrorhandler then geterrorhandler()(pick) end
         return nil, "an error stopped it"
@@ -539,7 +565,7 @@ function FM.PreviewPick(out, ctx, key, from, n, prices)
     StartPass(ctx)
     local ok, res, why = pcall(function()
         FM.PicksCampRows(out) -- a station's Blueprint as the plan judges it (FRV-463)
-        P.perPick = tonumber(out.pickShare) or P.budget / math_max(1, P.slots)
+        PP.P.perPick = tonumber(out.pickShare) or PP.P.budget / math_max(1, PP.P.slots)
         local e = { key = key, from = from, n = 1 }
         local c = SetCandidate(out, e)
         if not c then
@@ -552,12 +578,12 @@ function FM.PreviewPick(out, ctx, key, from, n, prices)
         n = math_max(1, math_floor(tonumber(n) or own or 1))
         e.n, e.prices = n, type(prices) == "table" and next(prices) ~= nil and prices or nil
         c.set, c.left = e, n
-        P.want[key] = n
+        PP.P.want[key] = n
         local pick, reason = Evaluate(c)
         if not pick then return nil, reason or "it is no pick for that amount" end
         return { pick = pick, n = n, own = own, row = c.row, kind = c.kind }
     end)
-    P = nil
+    PP.P = nil
     if not ok then
         if geterrorhandler then geterrorhandler()(res) end
         return nil, "an error stopped it"
@@ -719,10 +745,10 @@ function FM.VendorFlipSizer(ctx)
         return { max = units, dep = dep, commodity = d.commodity and true or false }
     end
     return function(row)
-        local saved = P
-        P = state
+        local saved = PP.P
+        PP.P = state
         local ok, a, b = pcall(Size, row)
-        P = saved
+        PP.P = saved
         if not ok then error(a, 0) end
         return a, b
     end

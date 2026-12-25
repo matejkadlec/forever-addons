@@ -2,7 +2,7 @@
 -- Rules:
 --   * a recipe still to learn that needs a specialization (Leatherworking's Dragonscale, Elemental, Tribal) is gone for
 --     a character with another one, and kept but marked (craft.specNeed) for a character without any: Craft and Learn
---     show it with "Requires X specialization", Picks never plans it (trade/Picks.lua)
+--     show it with "Requires X specialization", Picks never plans it (trade/picks/)
 --   * Blacksmithing chooses twice: Armorsmith or Weaponsmith, then, for a Weaponsmith only, one Master (Swordsmith,
 --     Hammersmith, Axesmith). An Armorsmith's Weaponsmith and Master plans are gone; a Weaponsmith without a Master
 --     sees the three Masters' plans marked; a Master the other two Masters' gone

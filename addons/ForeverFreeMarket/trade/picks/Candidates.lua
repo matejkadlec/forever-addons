@@ -1,3 +1,23 @@
+local _, FM = ...
+
+-- The shopping list of a pick and the steps that buy its materials, and waiting for a better price (WaitInfo)
+local PP = FM.PicksPlan
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local math_floor = math.floor
+local string_format = string.format
+local table_sort = table.sort
+local table_concat = table.concat
+
+local AH_CUT, DIP, FRESH, FRESH_MINUTES, TARGET = PP.AH_CUT, PP.DIP, PP.FRESH, PP.FRESH_MINUTES, PP.TARGET
+local MIN_GAIN, MISS_LOSS, CHEAP_MATERIALS, MISS_PRICE = PP.MIN_GAIN, PP.MISS_LOSS, PP.CHEAP_MATERIALS, PP.MISS_PRICE
+local WAIT_TABLE, FLOOD, EMPTY, M, Signed, Name = PP.WAIT_TABLE, PP.FLOOD, PP.EMPTY, PP.M, PP.Signed, PP.Name
+local Count, DayOf, GREY = PP.Count, PP.DayOf, PP.GREY
+local Earns, Ladder, OthersListed, NearMin, StockOf = PP.Earns, PP.Ladder, PP.OthersListed, PP.NearMin, PP.StockOf
+local StockWhere = PP.StockWhere
+
 ---------------------------------------------------------------- candidates
 
 local function ShortWhere(where)
@@ -32,7 +52,7 @@ local function MaterialPlan(row, trial, crafter)
             if mail > 0 then e.mail = mail end
             if onChars > 0 then e.chars, e.charNames = onChars, chars end
         end
-        local taken = P.taken[FM.PicksStockKey(key)]
+        local taken = PP.P.taken[FM.PicksStockKey(key)]
         if taken and taken[1] then
             e.taken = {}
             for i, t in ipairs(taken) do e.taken[i] = { rank = t.rank, n = t.n } end
@@ -183,7 +203,7 @@ end
 -- FM.AtVendor (trade/Places.lua) for a pick's step. Which vendor is the nearest changes with where you are: noted, so a pick
 -- kept from an earlier plan names the one of now (FRV-770)
 function FM.PicksAtVendor(...)
-    if P and P.asked then P.asked[{ ... }] = true end
+    if PP.P and PP.P.asked then PP.P.asked[{ ... }] = true end
     return FM.AtVendor(...)
 end
 
@@ -225,14 +245,14 @@ end
 -- (the reasons are kept from the first pass, where nothing is spent yet; a plan planned again with the places it filled,
 -- FRV-240, names its larger share)
 local function NoGold()
-    if P.places > 1 then
+    if PP.P.places > 1 then
         -- with a dynamic count (FRV-268) you do not set the count
-        if P.dynamic then
-            return string_format("one pick's share (%s) does not pay for it: a bigger budget in the Picks row", M(P.perPick))
+        if PP.P.dynamic then
+            return string_format("one pick's share (%s) does not pay for it: a bigger budget in the Picks row", M(PP.P.perPick))
         end
-        return string_format("one pick's share (%s) does not pay for it: fewer picks or a bigger budget in the Picks row", M(P.perPick))
+        return string_format("one pick's share (%s) does not pay for it: fewer picks or a bigger budget in the Picks row", M(PP.P.perPick))
     end
-    return string_format("the plan's gold (%s) does not pay for it", M(P.budgetLeft))
+    return string_format("the plan's gold (%s) does not pay for it", M(PP.P.budgetLeft))
 end
 
 ---------------------------------------------------------------- waiting (FRV-103)
@@ -242,10 +262,10 @@ end
 local function CostUsual(row)
     local total = 0
     for _, part in ipairs(row.parts or EMPTY) do
-        local usual = P.usual[part.key]
+        local usual = PP.P.usual[part.key]
         if usual == nil then
-            usual = FM.UsualNow and FM.UsualNow(part.key, P.now) or false
-            P.usual[part.key] = usual
+            usual = FM.UsualNow and FM.UsualNow(part.key, PP.P.now) or false
+            PP.P.usual[part.key] = usual
         end
         local unit = usual or nil
         local vendor = FM.VendorUnit(part.key, false)
@@ -320,8 +340,8 @@ end
 
 -- When waiting ends at the latest: "06:52 today", "06:52 tomorrow", "06:52 on 11/25"
 local function WhenText(t)
-    if P.asked then P.asked.clock = true end
-    local days = DayOf(t) - P.today
+    if PP.P.asked then PP.P.asked.clock = true end
+    local days = DayOf(t) - PP.P.today
     local clock = date("%H:%M", t)
     if days == 0 then return clock .. " today" end
     if days == 1 then return clock .. " tomorrow" end
@@ -372,3 +392,9 @@ local function WaitLines(list, row, w, costNow, costUsual, sellNow)
     list[#list + 1] = { "n", string_format("Waits until %s at the latest, then it is judged again.", WhenText(w.freshUntil)),
         GREY }
 end
+
+-- Handed on to the files after this one
+PP.ShortWhere, PP.MaterialPlan, PP.MainPurchase, PP.Purchases = ShortWhere, MaterialPlan, MainPurchase, Purchases
+PP.AHBuys, PP.BuyText, PP.BuyStep, PP.LearnStep, PP.NoGold = AHBuys, BuyText, BuyStep, LearnStep, NoGold
+PP.CostUsual, PP.WaitInfo, PP.Pct, PP.WhenText, PP.WaitStep = CostUsual, WaitInfo, Pct, WhenText, WaitStep
+PP.WaitLater, PP.WaitLines = WaitLater, WaitLines

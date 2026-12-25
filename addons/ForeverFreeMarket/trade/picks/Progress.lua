@@ -1,3 +1,25 @@
+local _, FM = ...
+
+-- What happened of a pick since it was planned (crafted, bought), the amounts you set, and a plan that is held
+local PP = FM.PicksPlan
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tonumber = tonumber
+local math_floor = math.floor
+local math_ceil = math.ceil
+local math_max = math.max
+local math_min = math.min
+local string_format = string.format
+local table_sort = table.sort
+local table_concat = table.concat
+
+local AH_CUT, EMPTY, Name, Count = PP.AH_CUT, PP.EMPTY, PP.Name, PP.Count
+local HeldOf, StockWhere = PP.HeldOf, PP.StockWhere
+local BuyText = PP.BuyText
+local Learnable, TooLittle = PP.Learnable, PP.TooLittle
+
 ---------------------------------------------------------------- what you crafted of a pick (FRV-104)
 -- A craft pick has a target (the units its plan makes) and the time its plan was made (since). What you crafted of
 -- its item since then (FM.CraftedSince, the craft log) counts toward the target: the tooltip's Make reads "20 / 51",
@@ -543,7 +565,7 @@ local function SetCandidate(out, e)
     if own then Read({ own }) end
     -- (a frozen pick made again stays with the character that made its progress, FRV-892)
     if e.crafter then Read(FM.CrafterRows(found, e.crafter)) end
-    if not can[1] and not learn[1] then Read(FM.CrafterRows(found, P.char)) end
+    if not can[1] and not learn[1] then Read(FM.CrafterRows(found, PP.P.char)) end
     if not can[1] and not learn[1] then Read(FM.CrafterRows(found)) end
     if can[1] then
         local sorted, entries = FM.SortCrafters(can)
@@ -625,7 +647,7 @@ local function ShowSet(p, c)
     end
     if p.target then p.target, p.targetWhole = p.amount, nil end
     if c.set.from == "flip" then
-        local since = math_max(c.set.at or 0, P.asOf or P.now)
+        local since = math_max(c.set.at or 0, PP.P.asOf or PP.P.now)
         p.buysAt = since
         local bought = (FM.BoughtSince and FM.BoughtSince(p.key, since) or 0)
             + (FM.ItemBoughtSince and FM.ItemBoughtSince(p.key, since) or 0)
@@ -715,3 +737,6 @@ function FM.PinStock(was, rank)
     FM.KeepTaken(p, rank)
     return p
 end
+
+-- Handed on to the files after this one
+PP.BoughtFor, PP.SetCandidate, PP.ShowSet = BoughtFor, SetCandidate, ShowSet

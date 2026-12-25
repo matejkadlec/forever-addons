@@ -74,7 +74,7 @@ end)
 -- Rule (FRV-63, FRV-721): with Auto-refresh off only Refresh replaces the Picks plan; on, a ticked trigger's pass does too.
 -- A pass for the rows ("rows") never does
 local PLAN_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
+    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
 
 local function Pass(FM, env, how)
     FM.RequestPass(({ plan = "refresh", rows = "open", scan = "scan" })[how])

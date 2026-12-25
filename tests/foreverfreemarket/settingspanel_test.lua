@@ -105,7 +105,7 @@ end
 
 -- withTable: the marketplace's files too (ui/table/*.lua and what it needs), for the Tabs tab
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Layers.lua",
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Upgrades.lua", "ui/Layers.lua",
     "ui/SettingsDefaults.lua", "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE, "ui/Database.lua", "ui/Filters.lua",
     "core/SlashCommands.lua" }
 
@@ -472,7 +472,7 @@ end)
 
 H.test("settings page: Allow a budget over your gold turned off brings 300% back to 100; the number of picks", function()
     local FM, made, plans = Load({ settings = { tablePicksOverGold = true, tableInvestPct = 300 } })
-    FM.PicksPctMax = function(s) return s.tablePicksOverGold == true and 999 or 100 end -- trade/Picks.lua's rule
+    FM.PicksPctMax = function(s) return s.tablePicksOverGold == true and 999 or 100 end -- trade/picks/'s rule
     local option = CheckOf(made, "tablePicksOverGold")
     option.checked = false
     option.scripts.OnClick(option)

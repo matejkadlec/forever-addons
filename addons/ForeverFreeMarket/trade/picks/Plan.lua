@@ -1,3 +1,31 @@
+local _, FM = ...
+
+-- The plan itself: FM.PlanPass, one function (over the size limit, tests/fixtures/size_limits.txt)
+local PP = FM.PicksPlan
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tonumber = tonumber
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local string_sub = string.sub
+local string_format = string.format
+local table_sort = table.sort
+local table_concat = table.concat
+
+local MIN_SCORE, MAX_PICKS, COUNT, MAX_SHOWN = PP.MIN_SCORE, PP.MAX_PICKS, PP.COUNT, PP.MAX_SHOWN
+local MAX_LEVEL, EMPTY, M, GREY, ORANGE = PP.MAX_LEVEL, PP.EMPTY, PP.M, PP.GREY, PP.ORANGE
+local DepositShares = PP.DepositShares
+local Clock, BoughtSince = PP.Clock, PP.BoughtSince
+local Candidates, DEPOSIT_SHORT, IsGoldShort = PP.Candidates, PP.DEPOSIT_SHORT, PP.IsGoldShort
+local ShareRefused, GoldFree, Evaluate = PP.ShareRefused, PP.GoldFree, PP.Evaluate
+local Rate, LogPlan, Commit, Finish, Totals = PP.Rate, PP.LogPlan, PP.Commit, PP.Finish, PP.Totals
+local OutsideNote, ShortReason = PP.OutsideNote, PP.ShortReason
+local ShowSet = PP.ShowSet
+local StartPass = PP.StartPass
+
 -- The work of a plan (FM.ComputePicks runs it, as a coroutine).
 -- ctx = { view, sources, now, nowMinutes, carry (FRV-104), set = FM.SetPickList() (FRV-188), soldBack = the pickSoldBack of
 -- the plan before (FRV-792), and for a plan made again
@@ -41,14 +69,14 @@ function FM.PlanPass(out, ctx)
     FM.HideTimer() -- a hidden pick's time ends: the plan is made again with it (FRV-627)
     out.pickGold = gold
     out.pickFunds = funds -- the summary line and its tooltip: which budget, whose gold
-    out.pickProfit = P.profit -- and the minimum profit it planned with (FRV-126)
+    out.pickProfit = PP.P.profit -- and the minimum profit it planned with (FRV-126)
     -- what a plan made again after an edit starts from (FRV-188): this plan's moment, what it carried over, what you
     -- removed from it
-    out.pickNow, out.pickCarry, out.pickRemoved = P.asOf or P.now, ctx.carry, P.removed
-    out.pickListed = { listings = P.listings, info = P.listInfo, yours = P.yours } -- your listings as this plan read them
+    out.pickNow, out.pickCarry, out.pickRemoved = PP.P.asOf or PP.P.now, ctx.carry, PP.P.removed
+    out.pickListed = { listings = PP.P.listings, info = PP.P.listInfo, yours = PP.P.yours } -- your listings as this plan read them
     -- the set picks this pass could not plan at all: their numbers end (trade/Calc.lua drops them and says why)
     out.pickSetDropped = {}
-    if light then P.light, P.places = true, light.places or P.places end
+    if light then PP.P.light, PP.P.places = true, light.places or PP.P.places end
 
     local why = {}
     -- a plan that is held judges its picks out of scope again only where what they read changed (FRV-770)
@@ -88,7 +116,7 @@ function FM.PlanPass(out, ctx)
     -- an item that is neither among your listed crafted items nor a new craft of the plan so far takes a place. Stock
     -- picks (they list what you hold), vendor resells and flips never do
     local function NewCraft(pick)
-        local d = P.diversity
+        local d = PP.P.diversity
         if not (d and pick) then return false end
         if pick.kind ~= "craft" and pick.kind ~= "wait" and pick.kind ~= "learn" then return false end
         return not d.counted[pick.key] and not d.new[pick.key]
@@ -96,12 +124,12 @@ function FM.PlanPass(out, ctx)
     -- The places left for the plan's own new craft items: the limit less your listed crafted items, the places your set
     -- picks keep and the plan's own new ones so far
     local function FreePlaces()
-        local d = P.diversity
+        local d = PP.P.diversity
         return d.limit - d.n - d.reserved - d.used
     end
     -- Why a pick of the plan's own is kept out by the limit (it would take a place, none is free), nil when it is not
     local function DiversityOut(pick)
-        local d = P.diversity
+        local d = PP.P.diversity
         if not NewCraft(pick) or FreePlaces() > 0 then return nil end
         local new = d.reserved + d.used
         if new <= 0 then
@@ -117,30 +145,30 @@ function FM.PlanPass(out, ctx)
     -- anything with Exclude stock for crafting (your stock counts for no craft then)
     local function HeldCraft(c, pick)
         if c.campOut then -- (FRV-952) no craft of it now, only the units held
-            local s, was = FM.CampStock(c), P.tried
+            local s, was = FM.CampStock(c), PP.P.tried
             local ok, stock = true, nil
             if s then
                 Break()
                 ok, stock = pcall(Judged, s)
             end
             if not ok and geterrorhandler then geterrorhandler()(stock) end
-            P.tried = was
+            PP.P.tried = was
             c.campHeld = ok and stock and true or nil
             return ok and stock or nil
         end
-        if not pick or c.kind ~= "craft" or c.stockOnly or P.noStock then return nil end
+        if not pick or c.kind ~= "craft" or c.stockOnly or PP.P.noStock then return nil end
         local held = pick.fromHeld and pick
-        local tried = P.tried
+        local tried = PP.P.tried
         if not held then
             Break()
-            P.heldOnly = true
+            PP.P.heldOnly = true
             local ok, again = pcall(Judged, c)
-            P.heldOnly = nil
+            PP.P.heldOnly = nil
             if not ok then
                 if geterrorhandler then geterrorhandler()(again) end
                 again = nil
             end
-            P.tried = tried
+            PP.P.tried = tried
             held = again and again.fromHeld and again or nil
         end
         -- its tooltip says why the limit let it in
@@ -160,14 +188,14 @@ function FM.PlanPass(out, ctx)
     end
     -- A pick joins the plan: a new craft item takes its place (a set pick's was kept for it)
     local function TakePlace(pick)
-        local d = P.diversity
+        local d = PP.P.diversity
         if not NewCraft(pick) then return end
         d.new[pick.key] = true
         if not d.set[pick.key] then d.used = d.used + 1 end
     end
     -- A set pick's kept place given back: it gives no pick, or one that crafts nothing new
     local function FreeSetPlace(key)
-        local d = P.diversity
+        local d = PP.P.diversity
         if d and d.set[key] then
             d.set[key] = nil
             d.reserved = d.reserved - 1
@@ -179,17 +207,17 @@ function FM.PlanPass(out, ctx)
     -- use more (P.keep) what it invested, until its place comes: the others share the rest, so what it leaves goes to
     -- them wherever it ranks. The order's floor (P.rateShare) counts the places of Y, as the first pass does
     local function Shares(gold, ahead)
-        local open = P.places - #chosen - ahead
+        local open = PP.P.places - #chosen - ahead
         local kept, keptN = 0, 0
-        for key, invest in pairs(P.keep) do
+        for key, invest in pairs(PP.P.keep) do
             if not chosenKey[key] then kept, keptN = kept + invest, keptN + 1 end
         end
         if open > keptN then
-            P.perPick = math_max(0, P.budgetLeft - gold - kept) / (open - keptN)
+            PP.P.perPick = math_max(0, PP.P.budgetLeft - gold - kept) / (open - keptN)
         else
-            P.perPick = math_max(0, P.budgetLeft - gold) / math_max(1, open)
+            PP.P.perPick = math_max(0, PP.P.budgetLeft - gold) / math_max(1, open)
         end
-        P.rateShare = math_max(0, P.budgetLeft - gold) / math_max(1, P.slots - #chosen - ahead)
+        PP.P.rateShare = math_max(0, PP.P.budgetLeft - gold) / math_max(1, PP.P.slots - #chosen - ahead)
     end
 
     -- Whether a pick the plan chose could use more gold than its share (FRV-240): judged again with all the gold left as
@@ -198,10 +226,10 @@ function FM.PlanPass(out, ctx)
     local function CanUseMore(c, pick)
         if c.campOut then return false end -- (only the units held are listed)
         Break()
-        local share, tried = P.perPick, P.tried
-        P.perPick = P.budgetLeft
+        local share, tried = PP.P.perPick, PP.P.tried
+        PP.P.perPick = PP.P.budgetLeft
         local ok, more = pcall(Evaluate, c)
-        P.perPick, P.tried = share, tried
+        PP.P.perPick, PP.P.tried = share, tried
         return ok and more ~= nil and (more.invest or 0) > (pick.invest or 0) + 1
     end
     -- FRV-407: the plan's state a pick changes (Apply, Commit, TakePlace), copied and put back: a group of picks that
@@ -213,10 +241,10 @@ function FM.PlanPass(out, ctx)
             return c
         end
         local counts = {}
-        for k, list in pairs(P.taken) do counts[k] = #list end
-        local d = P.diversity
-        return { used = Copy(P.used), stock = Copy(P.stockLeft), tools = Copy(P.toolsBought), buyer = Copy(P.stationBuyer),
-            cd = Copy(P.cooldownUsed), secs = Copy(P.camp.secs), counts = counts, budget = P.budgetLeft, gold = P.goldLeft,
+        for k, list in pairs(PP.P.taken) do counts[k] = #list end
+        local d = PP.P.diversity
+        return { used = Copy(PP.P.used), stock = Copy(PP.P.stockLeft), tools = Copy(PP.P.toolsBought), buyer = Copy(PP.P.stationBuyer),
+            cd = Copy(PP.P.cooldownUsed), secs = Copy(PP.P.camp.secs), counts = counts, budget = PP.P.budgetLeft, gold = PP.P.goldLeft,
             new = d and Copy(d.new), dused = d and d.used }
     end
     local function Back(snap)
@@ -224,24 +252,24 @@ function FM.PlanPass(out, ctx)
             for k in pairs(t) do t[k] = nil end
             for k, v in pairs(from) do t[k] = v end
         end
-        Refill(P.used, snap.used)
-        Refill(P.stockLeft, snap.stock)
-        Refill(P.toolsBought, snap.tools)
-        Refill(P.stationBuyer, snap.buyer)
-        Refill(P.cooldownUsed, snap.cd)
-        Refill(P.camp.secs, snap.secs)
-        for k, list in pairs(P.taken) do
+        Refill(PP.P.used, snap.used)
+        Refill(PP.P.stockLeft, snap.stock)
+        Refill(PP.P.toolsBought, snap.tools)
+        Refill(PP.P.stationBuyer, snap.buyer)
+        Refill(PP.P.cooldownUsed, snap.cd)
+        Refill(PP.P.camp.secs, snap.secs)
+        for k, list in pairs(PP.P.taken) do
             local n = snap.counts[k]
             if n then
                 for j = #list, n + 1, -1 do list[j] = nil end
             else
-                P.taken[k] = nil
+                PP.P.taken[k] = nil
             end
         end
-        P.budgetLeft, P.goldLeft = snap.budget, snap.gold
+        PP.P.budgetLeft, PP.P.goldLeft = snap.budget, snap.gold
         if snap.new then
-            Refill(P.diversity.new, snap.new)
-            P.diversity.used = snap.dused
+            Refill(PP.P.diversity.new, snap.new)
+            PP.P.diversity.used = snap.dused
         end
     end
     -- Picks that need the same crafting station you lack, one on the AH (FRV-407): together they buy it once. For each
@@ -267,8 +295,8 @@ function FM.PlanPass(out, ctx)
         for i, c in ipairs(candidates) do
             local s = c.buyStation
             if s and not taken[i] and c.kind ~= "level" and (not c.keptOut and not c.campOut or alone and c.campOut and not c.campHeld)
-                and not P.toolsBought[s.name]
-                and not P.want[c.row.key] then
+                and not PP.P.toolsBought[s.name]
+                and not PP.P.want[c.row.key] then
                 if not need[s.name] then
                     need[s.name] = {}
                     names[#names + 1] = s.name
@@ -276,7 +304,7 @@ function FM.PlanPass(out, ctx)
                 table.insert(need[s.name], i)
             end
         end
-        local tried = P.tried
+        local tried = PP.P.tried
         for _, name in ipairs(names) do
             -- the dearest of what it costs each of them (FRV-740: a character with its recipe learned crafts it for less)
             local price
@@ -286,7 +314,7 @@ function FM.PlanPass(out, ctx)
             end
             -- each on its own with the station bought: the best candidate of each item
             local members, at = {}, {}
-            P.toolsBought[name] = true
+            PP.P.toolsBought[name] = true
             for _, i in ipairs(need[name]) do
                 Break()
                 local ok, pick = pcall(Judged, candidates[i])
@@ -302,7 +330,7 @@ function FM.PlanPass(out, ctx)
                     end
                 end
             end
-            P.toolsBought[name] = nil
+            PP.P.toolsBought[name] = nil
             table_sort(members, function(a, b) return a.rate > b.rate end)
             for _, m in ipairs(members) do
                 m.time, m.score = FM.CampTime(candidates[m.i].row.craft, m.pick, name), m.pick.score
@@ -331,7 +359,7 @@ function FM.PlanPass(out, ctx)
                         group[#group + 1] = m
                         score, gold = score + m.pick.score * part, gold + (m.pick.invest or 0) * part
                         secs = secs + (m.pick.secs or 0) * part
-                        if #group >= 2 and score - price >= P.minScore then
+                        if #group >= 2 and score - price >= PP.P.minScore then
                             local rate = Rate({ score = score - price, invest = gold, secs = secs })
                             if not best or rate > best then size, best = #group, rate end
                         end
@@ -366,7 +394,7 @@ function FM.PlanPass(out, ctx)
                 local order, buyer, time = {}, nil, {}
                 for _, m in ipairs(best.list) do
                     m.cut = Part(m, time) < 1
-                    m.alone = not m.cut and m.pick.score - price >= P.minScore
+                    m.alone = not m.cut and m.pick.score - price >= PP.P.minScore
                     if m.alone and not buyer then buyer = m end
                 end
                 buyer = buyer or best.list[1]
@@ -383,7 +411,7 @@ function FM.PlanPass(out, ctx)
                 -- picks, nil when one gives none, and the last one the others left too little time (with nil: that one)
                 local function Try(share)
                     local snap = Snap()
-                    P.stationGroup = { name = name, price = price, n = #order, share = share }
+                    PP.P.stationGroup = { name = name, price = price, n = #order, share = share }
                     local picks, late = {}, nil
                     for j, m in ipairs(order) do
                         Break()
@@ -404,7 +432,7 @@ function FM.PlanPass(out, ctx)
                         end
                         picks[j] = pick
                     end
-                    P.stationGroup = nil
+                    PP.P.stationGroup = nil
                     Back(snap)
                     return picks, late
                 end
@@ -422,12 +450,12 @@ function FM.PlanPass(out, ctx)
                 for _, pick in ipairs(picks or EMPTY) do
                     total, invest, time = total + pick.score, invest + (pick.invest or 0), time + (pick.secs or 0)
                 end
-                if picks and total >= P.minScore then
+                if picks and total >= PP.P.minScore then
                     local rate = Rate({ score = total, invest = invest, secs = time })
                     for j, pick in ipairs(picks) do
                         pick.rate, pick.stationWith = rate, nil
                         -- (a cut one pays alone when the crafts it got do)
-                        if not order[j].alone and not (order[j].cut and pick.score + pick.stationCost - price >= P.minScore) then
+                        if not order[j].alone and not (order[j].cut and pick.score + pick.stationCost - price >= PP.P.minScore) then
                             local keys = {}
                             for _, other in ipairs(order[1].alone and { picks[1] } or picks) do
                                 if other ~= pick then keys[#keys + 1] = other.key end
@@ -443,7 +471,7 @@ function FM.PlanPass(out, ctx)
                 members = Without(members, late)
             end
         end
-        P.tried = tried
+        PP.P.tried = tried
         return found
     end
     -- the best group of the last look that beats its best pick (Step takes it), and the groups of the first look (the
@@ -452,7 +480,7 @@ function FM.PlanPass(out, ctx)
 
     -- the items you hid (Hide plan from Picks, FRV-627): none of them until their time is over
     for i, c in ipairs(candidates) do
-        local hidden = P.hidden[c.row.key]
+        local hidden = PP.P.hidden[c.row.key]
         if hidden then
             taken[i] = true
             why[c.row.key] = "hidden from Picks by you until " .. Clock(hidden.till)
@@ -463,7 +491,7 @@ function FM.PlanPass(out, ctx)
     -- (a completed one, FRV-626: shown in its place, but it takes no gold and no place; one you hid waits)
     local frozenIn, frozenItem, frozenNext = {}, {}, 1
     for _, e in ipairs(type(ctx.frozen) == "table" and ctx.frozen or EMPTY) do
-        local p = not frozenItem[e.key] and not P.hidden[e.key] and FM.FrozenPassPick(e, candidates)
+        local p = not frozenItem[e.key] and not PP.P.hidden[e.key] and FM.FrozenPassPick(e, candidates)
         if p then
             frozenItem[p.key] = true
             local list = p.done and doneIn or frozenIn
@@ -477,21 +505,21 @@ function FM.PlanPass(out, ctx)
     local setIn, setOut, setItem = {}, {}, {}
     for _, e in ipairs(type(ctx.set) == "table" and ctx.set or EMPTY) do
         -- (a flip as of a new plan's start too, FRV-608: what it bought since comes off in ShowSet)
-        local c, left, doneSince, unitsSince = FM.SetPickFor(out, e, P.asOf or (e.from == "flip" and P.now or nil))
-        if left >= 1 and not setItem[e.key] and not P.removed[e.key] and not P.hidden[e.key] and not frozenItem[e.key] then
+        local c, left, doneSince, unitsSince = FM.SetPickFor(out, e, PP.P.asOf or (e.from == "flip" and PP.P.now or nil))
+        if left >= 1 and not setItem[e.key] and not PP.P.removed[e.key] and not PP.P.hidden[e.key] and not frozenItem[e.key] then
             if not c then out.pickSetDropped[e.key] = "the numbers now have no such pick of it" end
             if c then
                 setItem[e.key] = true
                 c.set, c.left = e, left
                 if e.pin and e.was.soldBack then c.heldOnly, c.heldLook = true, "you hold none of its materials" end -- (FRV-782)
-                P.want[e.key] = left
+                PP.P.want[e.key] = left
                 -- a craft's crafts since you set it count toward your number (FRV-104's carry: listed with it); what it
                 -- carried before is kept for the plan's own pick of it, should your number give none (a recipe to learn
                 -- first the same, FRV-381)
                 if e.from == "craft" or e.from == "learn" then
-                    P.carry = P.carry or {}
-                    c.carryWas = P.carry[e.key]
-                    P.carry[e.key] = { target = e.n, since = e.since, held = e.held, done = doneSince, units = unitsSince, char = e.char }
+                    PP.P.carry = PP.P.carry or {}
+                    c.carryWas = PP.P.carry[e.key]
+                    PP.P.carry[e.key] = { target = e.n, since = e.since, held = e.held, done = doneSince, units = unitsSince, char = e.char }
                 end
                 local list = e.extra and setOut or setIn
                 list[#list + 1] = c
@@ -514,32 +542,32 @@ function FM.PlanPass(out, ctx)
     -- the plan's own casts them (two of yours in one cooldown: the first keeps it, the other's number ends)
     for _, c in ipairs(setIn) do
         local owner = (c.kind == "craft" or c.kind == "learn") and FM.CooldownOwner and FM.CooldownOwner(c.row.craft)
-        if owner and not P.cooldownUsed[owner] then
-            P.cooldownUsed[owner] = { key = c.row.key, recipe = c.row.craft.recipe, set = true }
+        if owner and not PP.P.cooldownUsed[owner] then
+            PP.P.cooldownUsed[owner] = { key = c.row.key, recipe = c.row.craft.recipe, set = true }
         end
     end
     for _, p in ipairs(frozenIn) do
         local craft = (p.kind == "craft" or p.kind == "wait" or p.kind == "learn") and p.row and p.row.craft
         local owner = craft and FM.CooldownOwner and FM.CooldownOwner(craft)
-        if owner and not P.cooldownUsed[owner] then P.cooldownUsed[owner] = { key = p.key, recipe = craft.recipe, set = true } end
+        if owner and not PP.P.cooldownUsed[owner] then PP.P.cooldownUsed[owner] = { key = p.key, recipe = craft.recipe, set = true } end
     end
     -- Crafting diversity (FRV-364): your set picks in the plan that craft an item new keep their places first (your
     -- edit wins: they stay also beyond the limit, and then no other new craft item gets in)
-    if P.diversity then
+    if PP.P.diversity then
         for _, c in ipairs(setIn) do
             local key = c.row.key
-            if ((c.kind == "craft" and not c.stockOnly) or c.kind == "learn") and not P.diversity.counted[key]
-                and not P.diversity.set[key] then
-                P.diversity.set[key] = true
-                P.diversity.reserved = P.diversity.reserved + 1
+            if ((c.kind == "craft" and not c.stockOnly) or c.kind == "learn") and not PP.P.diversity.counted[key]
+                and not PP.P.diversity.set[key] then
+                PP.P.diversity.set[key] = true
+                PP.P.diversity.reserved = PP.P.diversity.reserved + 1
             end
         end
         -- and your frozen picks (FRV-404) the same
         for _, p in ipairs(frozenIn) do
-            if (p.kind == "craft" or p.kind == "wait" or p.kind == "learn") and not P.diversity.counted[p.key]
-                and not P.diversity.set[p.key] then
-                P.diversity.set[p.key] = true
-                P.diversity.reserved = P.diversity.reserved + 1
+            if (p.kind == "craft" or p.kind == "wait" or p.kind == "learn") and not PP.P.diversity.counted[p.key]
+                and not PP.P.diversity.set[p.key] then
+                PP.P.diversity.set[p.key] = true
+                PP.P.diversity.reserved = PP.P.diversity.reserved + 1
             end
         end
     end
@@ -550,7 +578,7 @@ function FM.PlanPass(out, ctx)
     -- light pass, FRV-768)
     local function Look(open, Asks)
         local reading = not judged
-        if reading then P.readShare = P.perPick end -- the share the picks out of scope are judged with
+        if reading then PP.P.readShare = PP.P.perPick end -- the share the picks out of scope are judged with
         local best
         -- every candidate judged first: of the recipes that share a cooldown only the best stays (FRV-521,
         -- FM.PicksCooldownChoice); tried: what each one's materials would cost (P.tried, FRV-133)
@@ -575,14 +603,14 @@ function FM.PlanPass(out, ctx)
                     local held = HeldCraft(c, pick)
                     if held then pick, c.keptOut = held, nil end
                 end
-                picks[i], reasons[i], tried[i], keptOut[i] = pick, reason, P.tried, c.keptOut and true or nil
+                picks[i], reasons[i], tried[i], keptOut[i] = pick, reason, PP.P.tried, c.keptOut and true or nil
             end
         end
         FM.PicksCooldownChoice(candidates, picks, reasons, keptOut)
         for i, c in ipairs(candidates) do
             if not taken[i] and (not Asks or Asks(c)) then
                 local pick, reason = picks[i], reasons[i]
-                P.tried = tried[i]
+                PP.P.tried = tried[i]
                 if c.keptOut then
                     if reading then
                         pick.rate = Rate(pick) -- the order of the picks out of scope
@@ -590,7 +618,7 @@ function FM.PlanPass(out, ctx)
                         c.valid = true
                     end
                     -- its note names the limit alone: the picks before it took no place it could have had otherwise
-                    if c.valid then c.drop = { why = c.keptOut, after = 0, tried = P.tried, gold = false } end
+                    if c.valid then c.drop = { why = c.keptOut, after = 0, tried = PP.P.tried, gold = false } end
                     pick, reason = nil, c.keptOut
                 end
                 cache[i] = pick
@@ -606,7 +634,7 @@ function FM.PlanPass(out, ctx)
                     if pick then
                         c.drop = nil
                     elseif not c.drop then
-                        c.drop = { why = reason, after = #chosen, tried = P.tried, gold = IsGoldShort(reason) }
+                        c.drop = { why = reason, after = #chosen, tried = PP.P.tried, gold = IsGoldShort(reason) }
                     end
                 end
                 if pick then pick.rate = Rate(pick) end
@@ -640,13 +668,13 @@ function FM.PlanPass(out, ctx)
         out.pickSetDropped[c.set.key] = reason or "it is no pick now"
         FreeSetPlace(c.set.key)
         -- the recipe cooldown it kept (FRV-520) is the plan's again
-        for owner, used in pairs(P.cooldownUsed) do
-            if used.set and used.key == c.set.key then P.cooldownUsed[owner] = nil end
+        for owner, used in pairs(PP.P.cooldownUsed) do
+            if used.set and used.key == c.set.key then PP.P.cooldownUsed[owner] = nil end
         end
-        P.want[c.set.key] = nil
-        if c.set.from == "craft" or c.set.from == "learn" then P.carry[c.set.key] = c.carryWas end
+        PP.P.want[c.set.key] = nil
+        if c.set.from == "craft" or c.set.from == "learn" then PP.P.carry[c.set.key] = c.carryWas end
         for i, d in ipairs(candidates) do
-            if d.row.key == c.set.key and not P.removed[d.row.key] and not P.hidden[d.row.key] then taken[i] = nil end
+            if d.row.key == c.set.key and not PP.P.removed[d.row.key] and not PP.P.hidden[d.row.key] then taken[i] = nil end
         end
     end
 
@@ -656,11 +684,11 @@ function FM.PlanPass(out, ctx)
         -- a pick of a plan that is held pays its share of a station it buys with others, as its plan had it (FRV-768)
         for _, s in ipairs(c.set.pin and c.row.craft and c.set.was.stations or EMPTY) do
             if s.shared and s.part then
-                P.stationGroup = { name = s.name, price = s.price, n = s.shared, share = { [c.row.craft] = s.part } }
+                PP.P.stationGroup = { name = s.name, price = s.price, n = s.shared, share = { [c.row.craft] = s.part } }
             end
         end
         local ok, pick, reason = pcall(Evaluate, c)
-        P.stationGroup = nil
+        PP.P.stationGroup = nil
         if not ok then
             if geterrorhandler then geterrorhandler()(pick) end
             return nil, "an error stopped it"
@@ -686,17 +714,17 @@ function FM.PlanPass(out, ctx)
         end
         for i = setNext, #setIn do Add(setSecs[i]) end
         for _, p in ipairs(frozen and frozenIn or EMPTY) do Add(p.campSecs) end
-        P.camp.ahead = ahead
+        PP.P.camp.ahead = ahead
     end
     -- What the set picks still to come need, with and without their deposits, by their places in setIn (FRV-889): each judged
     -- after the ones before it, and after the picks in before (some the plan would take now), then all undone. Judged on its own
     -- each counted the same cheap units of a material they share, and the plan needed more than its budget
     local function SetsNeed(before)
         local need, needGold = {}, {}
-        local share, rateShare, ahead, tried, snap = P.perPick, P.rateShare, P.goldAhead, P.tried, Snap()
+        local share, rateShare, ahead, tried, snap = PP.P.perPick, PP.P.rateShare, PP.P.goldAhead, PP.P.tried, Snap()
         for _, pick in ipairs(before or EMPTY) do Commit(pick, #chosen + 1) end
         Shares(0, 0)
-        P.goldAhead = 0 -- your number is not held to the gold (GoldFree)
+        PP.P.goldAhead = 0 -- your number is not held to the gold (GoldFree)
         for i = setNext, #setIn do
             local pick = SetPick(setIn[i])
             need[i] = pick and math_max(0, pick.invest or 0) or 0
@@ -705,13 +733,13 @@ function FM.PlanPass(out, ctx)
             if pick then Commit(pick, #chosen + 1) end
         end
         Back(snap)
-        P.perPick, P.rateShare, P.goldAhead, P.tried = share, rateShare, ahead, tried
+        PP.P.perPick, PP.P.rateShare, PP.P.goldAhead, PP.P.tried = share, rateShare, ahead, tried
         return need, needGold
     end
     local function Reserve()
         if not (setIn[1] or setOut[1] or light) then return end
         Shares(0, 0)
-        if light then P.perPick = light.share or P.perPick end
+        if light then PP.P.perPick = light.share or PP.P.perPick end
         Look()
         for _, c in ipairs(setOut) do
             local pick, reason = SetPick(c)
@@ -741,7 +769,7 @@ function FM.PlanPass(out, ctx)
     local function ChooseStations(own, fixed, free)
         local contest = FM.CampContest(candidates, taken, ctx.campTried)
         if not contest[1] then return end
-        local camp, stationOf, matsOf = P.camp, {}, {}
+        local camp, stationOf, matsOf = PP.P.camp, {}, {}
         for _, w in ipairs(contest) do
             for _, name in ipairs(w.names) do
                 for _, i in ipairs(w.of[name]) do stationOf[i] = { who = w.who, name = name } end
@@ -751,14 +779,14 @@ function FM.PlanPass(out, ctx)
                 end
             end
         end
-        local tried, picks, readings, with = P.tried, {}, {}, {}
+        local tried, picks, readings, with = PP.P.tried, {}, {}, {}
         -- A candidate on its own, with a station there (name); its pick and reading, nil for none
         local function Read(c, name)
             Break()
-            local was = name and P.toolsBought[name]
-            if name then P.toolsBought[name] = true end
+            local was = name and PP.P.toolsBought[name]
+            if name then PP.P.toolsBought[name] = true end
             local ok, pick = pcall(Evaluate, c)
-            if name then P.toolsBought[name] = was end
+            if name then PP.P.toolsBought[name] = was end
             if not ok and geterrorhandler then geterrorhandler()(pick) end
             local place = ok and pick and NewCraft(pick)
             if not (ok and pick) or place and free <= 0 and not pick.fromHeld then return nil end
@@ -770,10 +798,10 @@ function FM.PlanPass(out, ctx)
             local s, m = stationOf[i], matsOf[i]
             if not taken[i] and c.kind ~= "level" and not c.campOut then
                 if m then
-                    P.campNo = {} -- without any of them: the material bought
-                    for _, name in ipairs(m.names) do P.campNo[name] = "" end
+                    PP.P.campNo = {} -- without any of them: the material bought
+                    for _, name in ipairs(m.names) do PP.P.campNo[name] = "" end
                     picks[i], readings[i] = Read(c)
-                    P.campNo = nil
+                    PP.P.campNo = nil
                     for _, name in ipairs(m.names) do
                         camp.at[m.who] = name
                         local pick, r = Read(c, name)
@@ -791,7 +819,7 @@ function FM.PlanPass(out, ctx)
                 end
             end
         end
-        P.tried = tried
+        PP.P.tried = tried
         for _, w in ipairs(contest) do
             local best
             local options = {}
@@ -830,10 +858,10 @@ function FM.PlanPass(out, ctx)
                     local room = (FM.StationSeconds and FM.StationSeconds(FM.CampStationOf(craft, name), craft.other) or math.huge)
                         - (camp.ahead[id] or 0)
                     local budget = math_max(0, own - price)
-                    local n = math_max(1, P.slots - fixed)
-                    if P.dynamic and not ctx.slots then n = FM.PicksCount(budget, list, MAX_PICKS - fixed, P.theta, free) end
+                    local n = math_max(1, PP.P.slots - fixed)
+                    if PP.P.dynamic and not ctx.slots then n = FM.PicksCount(budget, list, MAX_PICKS - fixed, PP.P.theta, free) end
                     local brings, plan = 0, {}
-                    COUNT.Simulate(budget, list, n, P.theta, free, plan)
+                    COUNT.Simulate(budget, list, n, PP.P.theta, free, plan)
                     for _, p in ipairs(plan) do
                         if mine[p.r] then
                             local part = p.r.gold > 0 and p.take / p.r.gold or 1
@@ -867,9 +895,9 @@ function FM.PlanPass(out, ctx)
     -- What your set and frozen picks need of the budget, and the same with their deposits
     local function OwnGold()
         local kept, keptGold = 0, 0
-        P.perPick = P.budget
+        PP.P.perPick = PP.P.budget
         local taking = Taking()
-        local links = FM.PickLinks(taking, P.noStock, P.ownStock ~= true)
+        local links = FM.PickLinks(taking, PP.P.noStock, PP.P.ownStock ~= true)
         -- the set picks as Reserve will read them (FRV-889): after your frozen picks took what they still need, with the
         -- listings they buy again and the units other picks give them (FRV-1019), as Begin takes them
         if setIn[1] then
@@ -893,14 +921,14 @@ function FM.PlanPass(out, ctx)
     -- The stations of a plan whose number of picks is given (FRV-952; ChooseCount chooses them with a dynamic one). A later
     -- pass keeps them, and a plan that is held has its picks' own. Returns whether it read
     local function StationsAlone()
-        if light or ctx.again or P.dynamic and not ctx.slots then return false end
+        if light or ctx.again or PP.P.dynamic and not ctx.slots then return false end
         if not FM.CampContest(candidates, taken, ctx.campTried)[1] then return false end
-        local perPick = P.perPick
+        local perPick = PP.P.perPick
         local kept, keptGold = OwnGold()
-        local own = math_max(0, P.budget - kept)
-        P.perPick, P.budgetLeft, P.goldAhead = own, own, keptGold
-        ChooseStations(own, #setIn + #frozenIn, P.diversity and FreePlaces() or nil)
-        P.perPick, P.budgetLeft, P.goldAhead, P.tried, P.camp.ahead = perPick, P.budget, 0, nil, {}
+        local own = math_max(0, PP.P.budget - kept)
+        PP.P.perPick, PP.P.budgetLeft, PP.P.goldAhead = own, own, keptGold
+        ChooseStations(own, #setIn + #frozenIn, PP.P.diversity and FreePlaces() or nil)
+        PP.P.perPick, PP.P.budgetLeft, PP.P.goldAhead, PP.P.tried, PP.P.camp.ahead = perPick, PP.P.budget, 0, nil, {}
         return true
     end
     -- "Let the plan choose the number of picks" (FRV-268), the first pass of a new plan only: every candidate of the plan's own judged once
@@ -908,15 +936,15 @@ function FM.PlanPass(out, ctx)
     -- the plan's own picks for it; each set pick in the plan is one place more. A later pass and a plan made again after
     -- an edit keep the count (ctx.slots). Returns whether it read (the first look then waits a frame)
     local function ChooseCount()
-        if not P.dynamic or ctx.slots then return false end
+        if not PP.P.dynamic or ctx.slots then return false end
         local kept, keptGold = OwnGold()
-        local own = math_max(0, P.budget - kept)
-        P.perPick, P.budgetLeft, P.goldAhead = own, own, keptGold
-        P.minScore = math_max(MIN_SCORE, 0.01 * own / MAX_PICKS) -- the lowest any count gives
+        local own = math_max(0, PP.P.budget - kept)
+        PP.P.perPick, PP.P.budgetLeft, PP.P.goldAhead = own, own, keptGold
+        PP.P.minScore = math_max(MIN_SCORE, 0.01 * own / MAX_PICKS) -- the lowest any count gives
         -- one reading per item (the plan has one pick per item): its candidate with the best score. Crafting diversity
         -- (FRV-364): a new craft item takes a place (r.place); with none free it gives no reading, so the count follows
         -- the limit (FM.PicksCount fills at most `free` places with them)
-        local free = P.diversity and FreePlaces() or nil
+        local free = PP.P.diversity and FreePlaces() or nil
         ChooseStations(own, #setIn + #frozenIn, free)
         local limited, stationless = false, false
         local readings, byKey = {}, {}
@@ -981,7 +1009,7 @@ function FM.PlanPass(out, ctx)
                 end
             end
         end
-        P.tried, P.budgetLeft, P.goldAhead, P.camp.ahead = nil, P.budget, 0, {}
+        PP.P.tried, PP.P.budgetLeft, PP.P.goldAhead, PP.P.camp.ahead = nil, PP.P.budget, 0, {}
         if free and free > 0 then
             local places = 0
             for _, r in ipairs(readings) do
@@ -990,19 +1018,19 @@ function FM.PlanPass(out, ctx)
             limited = limited or places > free
         end
         local fixed = #setIn + #frozenIn -- your set and frozen picks: one place each
-        local n, why, floorN = FM.PicksCount(own, readings, MAX_PICKS - fixed, P.theta, free)
+        local n, why, floorN = FM.PicksCount(own, readings, MAX_PICKS - fixed, PP.P.theta, free)
         -- every candidate it could take is in (or none is left), but the limit kept some out: the summary names the limit
         if limited and (why == "all" or why == "empty") then why = "diversity" end
         if stationless and (why == "all" or why == "empty") then why = "station" end -- (FRV-952)
-        P.slots = math_max(1, math_min(MAX_PICKS, fixed + n))
-        P.places = P.slots
-        P.perPick = P.budget / P.places
-        P.rateShare = P.budget / P.slots
+        PP.P.slots = math_max(1, math_min(MAX_PICKS, fixed + n))
+        PP.P.places = PP.P.slots
+        PP.P.perPick = PP.P.budget / PP.P.places
+        PP.P.rateShare = PP.P.budget / PP.P.slots
         -- the minimum score over the places the count was judged with (FRV-282: more than its picks when none filled
         -- every place), kept by the plan's later passes and edits
-        P.minSlots = math_max(P.slots, math_min(MAX_PICKS, fixed + (floorN or n)))
-        P.minScore = math_max(MIN_SCORE, 0.01 * P.budget / P.minSlots)
-        P.countWhy = why
+        PP.P.minSlots = math_max(PP.P.slots, math_min(MAX_PICKS, fixed + (floorN or n)))
+        PP.P.minScore = math_max(MIN_SCORE, 0.01 * PP.P.budget / PP.P.minSlots)
+        PP.P.countWhy = why
         return true
     end
     -- the gold your set picks still to come keep, and how many they are with your frozen picks still to come (FRV-404:
@@ -1027,8 +1055,8 @@ function FM.PlanPass(out, ctx)
         for i = setNext, #setIn do gold, all = gold + need[i], all + needGold[i] end
         for _, pick in ipairs(picks) do invest, deposit = invest + (pick.invest or 0), deposit + (pick.deposit or 0) end
         -- (as much as before: the share the picks got left it already)
-        return (gold <= Ahead() + 0.5 or invest + gold <= P.budgetLeft + 0.5)
-            and (all <= AheadGold() + 0.5 or invest + deposit + all <= P.goldLeft + 0.5), need, needGold, gold, all
+        return (gold <= Ahead() + 0.5 or invest + gold <= PP.P.budgetLeft + 0.5)
+            and (all <= AheadGold() + 0.5 or invest + deposit + all <= PP.P.goldLeft + 0.5), need, needGold, gold, all
     end
     -- The best pick of a look that leaves your set picks still to come their gold (FRV-889): one that does not is judged again
     -- with the gold they leave it, and stays the best only if it still is; one that is none then waits until they have
@@ -1045,10 +1073,10 @@ function FM.PlanPass(out, ctx)
                 tries[best] = (tries[best] or 0) + 1
                 if (pick.invest or 0) > 0 and tries[best] <= 3 then
                     Break()
-                    local share, ahead, ok = P.perPick, P.goldAhead, nil
-                    P.perPick, P.goldAhead = math_max(0, math_min(pick.invest - 1, P.budgetLeft - gold)), all
+                    local share, ahead, ok = PP.P.perPick, PP.P.goldAhead, nil
+                    PP.P.perPick, PP.P.goldAhead = math_max(0, math_min(pick.invest - 1, PP.P.budgetLeft - gold)), all
                     ok, again = pcall(Evaluate, c)
-                    P.perPick, P.goldAhead = share, ahead
+                    PP.P.perPick, PP.P.goldAhead = share, ahead
                     if not ok and geterrorhandler then geterrorhandler()(again) end
                     again = ok and again and not KeptOut(again) and again or nil
                     if again then again.rate, again.wideShare = Rate(again), pick.wideShare end
@@ -1073,13 +1101,13 @@ function FM.PlanPass(out, ctx)
         local gone = c.set.pin and FM.CampOut(c)
         if gone then return SetFailed(c, gone) end
         Shares(0, 0)
-        P.goldAhead = 0 -- your number is not held to the gold (GoldFree)
+        PP.P.goldAhead = 0 -- your number is not held to the gold (GoldFree)
         local pick, reason = SetPick(c)
         local lost = pick and c.set.pin and FM.CampLost(pick, c.set.was)
         if lost then pick, reason = nil, lost end
         if pick then
             -- over what is left of the budget in its place (FRV-381): its Amount is red
-            if (pick.invest or 0) > P.budgetLeft + 0.5 then pick.overBudget = true end
+            if (pick.invest or 0) > PP.P.budgetLeft + 0.5 then pick.overBudget = true end
             Commit(pick, ShownRank(#chosen + 1))
             -- its kept place (FRV-364): taken when it crafts the item new, given back when it does not
             if NewCraft(pick) then TakePlace(pick) else FreeSetPlace(pick.key) end
@@ -1148,8 +1176,8 @@ function FM.PlanPass(out, ctx)
     local wide = { got = {}, no = {}, gold = before and before.gold or 0, look = before and before.look or 0,
         refused = before and before.refused, share = before and before.share }
     local function WideLook(gold)
-        local share = P.perPick
-        local all = math_max(0, P.budgetLeft - gold)
+        local share = PP.P.perPick
+        local all = math_max(0, PP.P.budgetLeft - gold)
         wide.gold = math_max(wide.gold, all)
         if all <= share + 0.5 then return nil end -- one place left: no larger share
         -- which were refused for their share, read with the share they were refused with (NoGold names it)
@@ -1166,9 +1194,9 @@ function FM.PlanPass(out, ctx)
         local isSet, bar = {}, 0
         for _, p in ipairs(setChosen) do isSet[p] = true end
         for _, p in ipairs(chosen) do
-            if not isSet[p] and P.limited[p.key] == nil and (p.rate or 0) > bar then bar = p.rate end
+            if not isSet[p] and PP.P.limited[p.key] == nil and (p.rate or 0) > bar then bar = p.rate end
         end
-        P.perPick = all
+        PP.P.perPick = all
         local best
         -- judged first: of the recipes that share a cooldown only the best stays (FRV-521)
         local picks, oks, tried, keptOut = {}, {}, {}, {}
@@ -1185,17 +1213,17 @@ function FM.PlanPass(out, ctx)
                 local held = HeldCraft(c, pick)
                 if held then pick, kept = held, nil end
             end
-            oks[i], picks[i], tried[i], keptOut[i] = ok, pick, P.tried, kept or nil
+            oks[i], picks[i], tried[i], keptOut[i] = ok, pick, PP.P.tried, kept or nil
         end
         local lost = {}
         FM.PicksCooldownChoice(candidates, picks, lost, keptOut)
         for _, i in ipairs(again) do
             local c = candidates[i]
             local ok, pick, kept = oks[i], picks[i], keptOut[i]
-            P.tried = tried[i]
+            PP.P.tried = tried[i]
             if kept then
                 c.keptOut = kept
-                if c.valid then c.drop = { why = kept, after = 0, tried = P.tried, gold = false } end
+                if c.valid then c.drop = { why = kept, after = 0, tried = PP.P.tried, gold = false } end
             elseif ok and pick then
                 pick.rate = Rate(pick)
                 if pick.rate > bar then
@@ -1207,7 +1235,7 @@ function FM.PlanPass(out, ctx)
                 wide.no[c.row.key] = all
             end
         end
-        P.perPick = share
+        PP.P.perPick = share
         return best
     end
 
@@ -1231,11 +1259,11 @@ function FM.PlanPass(out, ctx)
     local function PieceCost(c)
         if c.stockOnly then return nil end
         Break()
-        local key, perPick, left, goldLeft, tried = c.row.key, P.perPick, P.budgetLeft, P.goldLeft, P.tried
-        local want = P.want[key]
-        P.want[key], P.perPick, P.budgetLeft, P.goldLeft = 1, math.huge, math.huge, math.huge
+        local key, perPick, left, goldLeft, tried = c.row.key, PP.P.perPick, PP.P.budgetLeft, PP.P.goldLeft, PP.P.tried
+        local want = PP.P.want[key]
+        PP.P.want[key], PP.P.perPick, PP.P.budgetLeft, PP.P.goldLeft = 1, math.huge, math.huge, math.huge
         local ok, pick = pcall(Evaluate, c)
-        P.want[key], P.perPick, P.budgetLeft, P.goldLeft, P.tried = want, perPick, left, goldLeft, tried
+        PP.P.want[key], PP.P.perPick, PP.P.budgetLeft, PP.P.goldLeft, PP.P.tried = want, perPick, left, goldLeft, tried
         if not ok and geterrorhandler then geterrorhandler()(pick) end
         return ok and pick and pick.invest or nil
     end
@@ -1245,8 +1273,8 @@ function FM.PlanPass(out, ctx)
     -- which then ranks behind the count's picks and would be forgotten. One the share only bought too few of had its say
     local function RefusedFirst()
         if wide.refused then return end
-        wide.refused, wide.share = {}, P.readShare or P.perPick
-        for _, c in ipairs(P.dynamic and candidates or EMPTY) do
+        wide.refused, wide.share = {}, PP.P.readShare or PP.P.perPick
+        for _, c in ipairs(PP.P.dynamic and candidates or EMPTY) do
             if c.kind ~= "level" and Refused(c) and (PieceCost(c) or 0) > wide.share then wide.refused[CandId(c)] = true end
         end
     end
@@ -1258,18 +1286,18 @@ function FM.PlanPass(out, ctx)
     -- places and their gold. A count set by hand stays your number.
     -- Returns how many places it added, and whether it judged any candidate with that gold
     local function MorePicks()
-        if not P.dynamic or #chosen < P.places then return 0, false end
-        local share, rateShare, added, looked = P.perPick, P.rateShare, 0, false
-        local first = wide.share or P.readShare or share -- the share they were refused for
-        wide.gold = math_max(wide.gold, P.budgetLeft) -- why one is none is judged with the gold before these picks (FRV-747)
+        if not PP.P.dynamic or #chosen < PP.P.places then return 0, false end
+        local share, rateShare, added, looked = PP.P.perPick, PP.P.rateShare, 0, false
+        local first = wide.share or PP.P.readShare or share -- the share they were refused for
+        wide.gold = math_max(wide.gold, PP.P.budgetLeft) -- why one is none is judged with the gold before these picks (FRV-747)
         local again = {}
         for i, c in ipairs(candidates) do
             if not taken[i] and c.kind ~= "level" and not c.campOut and Refused(c) then again[#again + 1] = i end
         end
-        P.goldAhead, P.rateShare = 0, P.budget / P.slots
+        PP.P.goldAhead, PP.P.rateShare = 0, PP.P.budget / PP.P.slots
         while again[1] and #chosen < MAX_PICKS do
-            P.perPick = math_min(P.budgetLeft, COUNT.MORE_SHARE * P.budget)
-            if P.perPick <= first + 0.5 then break end -- no more than the share that did not pay for it
+            PP.P.perPick = math_min(PP.P.budgetLeft, COUNT.MORE_SHARE * PP.P.budget)
+            if PP.P.perPick <= first + 0.5 then break end -- no more than the share that did not pay for it
             looked = true
             local picks, lost, left, best = {}, {}, {}, nil
             for _, i in ipairs(again) do
@@ -1308,7 +1336,7 @@ function FM.PlanPass(out, ctx)
             Settle()
             again = left
         end
-        P.perPick, P.rateShare = share, rateShare
+        PP.P.perPick, PP.P.rateShare = share, rateShare
         return added, looked
     end
 
@@ -1316,7 +1344,7 @@ function FM.PlanPass(out, ctx)
     local function Step()
         -- how far the plan is, its places filled, for the loader over the tables (FRV-406, trade/Calc.lua): each planning
         -- pass in its own slice of the plan step, so the plan planned again (FRV-240) does not move the bar back (FRV-479)
-        if ctx.onStep then ctx.onStep(FM.PlanPassShare((ctx.passes or 0) + P.pass, #chosen / math_max(1, tonumber(P.places) or 1))) end
+        if ctx.onStep then ctx.onStep(FM.PlanPassShare((ctx.passes or 0) + PP.P.pass, #chosen / math_max(1, tonumber(PP.P.places) or 1))) end
         -- a frozen pick whose place it is takes it (FRV-404), then a set pick whose place it is
         while frozenIn[frozenNext] and frozenIn[frozenNext].frozenPos <= #chosen + 1 do PlaceFrozen() end
         local c = setIn[setNext]
@@ -1329,25 +1357,25 @@ function FM.PlanPass(out, ctx)
         -- the plan's own picks (the first pass: one pick's share of all)
         local gold, ahead = Ahead()
         Shares(gold, ahead)
-        P.goldAhead = AheadGold()
+        PP.P.goldAhead = AheadGold()
         SecsAhead()
         -- a later place's share can be larger than the first look's: gold the plan had for one pick (FRV-786, Finished)
-        if #chosen + ahead < P.places then wide.look = math_max(wide.look, P.perPick) end
-        local best = Look(P.places - #chosen - ahead)
+        if #chosen + ahead < PP.P.places then wide.look = math_max(wide.look, PP.P.perPick) end
+        local best = Look(PP.P.places - #chosen - ahead)
         -- picks that share a crafting station take their places together (FRV-407)
         local g = group
-        if g and setIn[setNext] and #chosen + ahead + #g.picks <= P.places and P.budgetLeft - gold > 0 then
+        if g and setIn[setNext] and #chosen + ahead + #g.picks <= PP.P.places and PP.P.budgetLeft - gold > 0 then
             local fits, need, needGold = LeavesSets(g.picks)
             if fits then reserved, reservedGold = need, needGold else g = nil end -- (FRV-889)
         end
-        if g and #chosen + ahead + #g.picks <= P.places and P.budgetLeft - gold > 0 then
+        if g and #chosen + ahead + #g.picks <= PP.P.places and PP.P.budgetLeft - gold > 0 then
             for _, pick in ipairs(g.picks) do
                 for i, d in ipairs(candidates) do
                     if d.row.key == pick.key then taken[i] = true end
                 end
                 why[pick.key] = nil
                 -- its size is the group's: it keeps it if the plan is planned again (FRV-240)
-                P.limited[pick.key] = pick.invest or 0
+                PP.P.limited[pick.key] = pick.invest or 0
                 Commit(pick, ShownRank(#chosen + 1))
                 TakePlace(pick)
                 Joined(pick)
@@ -1355,15 +1383,15 @@ function FM.PlanPass(out, ctx)
                 chosenKey[pick.key] = true
             end
             Settle()
-            if #chosen < P.places and P.budgetLeft > 0 or setIn[setNext] or frozenIn[frozenNext] then
+            if #chosen < PP.P.places and PP.P.budgetLeft > 0 or setIn[setNext] or frozenIn[frozenNext] then
                 return NextStep(Step)
             end
             Finished()
             return
         end
-        if not best and #chosen + ahead < P.places and P.budgetLeft - gold > 0 then best = WideLook(gold) end
-        if best and setIn[setNext] and #chosen + ahead < P.places and P.budgetLeft - gold > 0 then best = BestBeside(best) end
-        if best and #chosen + ahead < P.places and P.budgetLeft - gold > 0 then
+        if not best and #chosen + ahead < PP.P.places and PP.P.budgetLeft - gold > 0 then best = WideLook(gold) end
+        if best and setIn[setNext] and #chosen + ahead < PP.P.places and PP.P.budgetLeft - gold > 0 then best = BestBeside(best) end
+        if best and #chosen + ahead < PP.P.places and PP.P.budgetLeft - gold > 0 then
             -- one pick per item
             for i, d in ipairs(candidates) do
                 if d.row.key == candidates[best].row.key then taken[i] = true end
@@ -1375,14 +1403,14 @@ function FM.PlanPass(out, ctx)
                 why[pick.key] = nil
             end
             -- one that could not use more keeps its size if the plan is planned again (FRV-240)
-            if not CanUseMore(candidates[best], pick) then P.limited[pick.key] = pick.invest or 0 end
+            if not CanUseMore(candidates[best], pick) then PP.P.limited[pick.key] = pick.invest or 0 end
             Commit(pick, ShownRank(#chosen + 1))
             TakePlace(pick) -- a new craft item takes a place of Crafting diversity (FRV-364)
             Joined(pick)
             chosen[#chosen + 1] = pick
             chosenKey[pick.key] = true
             Settle()
-            if #chosen < P.places and P.budgetLeft > 0 or setIn[setNext] or frozenIn[frozenNext] then
+            if #chosen < PP.P.places and PP.P.budgetLeft > 0 or setIn[setNext] or frozenIn[frozenNext] then
                 return NextStep(Step)
             end
         elseif setIn[setNext] or frozenIn[frozenNext] then
@@ -1403,19 +1431,19 @@ function FM.PlanPass(out, ctx)
             if light.changed[c.row.key] and not taken[i] then fresh[#fresh + 1] = c end
         end
         if not fresh[1] then return end
-        local share, rateShare, goldAhead, tried = P.perPick, P.rateShare, P.goldAhead, P.tried
+        local share, rateShare, goldAhead, tried = PP.P.perPick, PP.P.rateShare, PP.P.goldAhead, PP.P.tried
         Shares(0, 0)
-        P.goldAhead = 0
-        P.rateShare = P.budget / P.slots -- (the order's floor of the first pick: the same for all of them)
+        PP.P.goldAhead = 0
+        PP.P.rateShare = PP.P.budget / PP.P.slots -- (the order's floor of the first pick: the same for all of them)
         local weakest
         for _, p in ipairs(chosen) do
             local set = p.cand and p.cand.set
             if not p.frozen and (not set or set.pin) then weakest = math_min(weakest or math.huge, Rate(p)) end
         end
-        local free = #chosen < P.slots
+        local free = #chosen < PP.P.slots
         for _, c in ipairs(fresh) do
             local key = c.row.key
-            if c.kind ~= "level" and not (P.hidden[key] or P.removed[key] or P.want[key]) and (free or weakest) then
+            if c.kind ~= "level" and not (PP.P.hidden[key] or PP.P.removed[key] or PP.P.want[key]) and (free or weakest) then
                 Break()
                 local ok, pick = pcall(Judged, c)
                 if not ok then
@@ -1429,7 +1457,7 @@ function FM.PlanPass(out, ctx)
                 end
             end
         end
-        P.perPick, P.rateShare, P.goldAhead, P.tried = share, rateShare, goldAhead, tried
+        PP.P.perPick, PP.P.rateShare, PP.P.goldAhead, PP.P.tried = share, rateShare, goldAhead, tried
     end
 
     -- The steps of a light pass (FRV-768): the picks of the plan in their order, and nothing is chosen. A pick out of scope is
@@ -1442,14 +1470,14 @@ function FM.PlanPass(out, ctx)
             Settle()
             local gold, ahead = Ahead()
             Shares(gold, ahead)
-            P.goldAhead = AheadGold()
+            PP.P.goldAhead = AheadGold()
             SecsAhead()
             Look(0, function(d) return d.valid and not d.drop and light.after[d.row.key] == #chosen end)
             return NextStep(LightStep)
         end
-        if #chosen < P.places and P.budgetLeft > 0 then
+        if #chosen < PP.P.places and PP.P.budgetLeft > 0 then
             Shares(0, 0)
-            P.goldAhead = 0
+            PP.P.goldAhead = 0
             Look(0, function(d) return d.valid and not d.drop end)
         end
         if not next(out.pickSetDropped) then SomethingNew() end
@@ -1483,8 +1511,8 @@ function FM.PlanPass(out, ctx)
             local who, names = FM.CampNeeds(FM.CampCraftOf(p))
             if names[1] then used[who] = true end
         end
-        for who, name in pairs(P.camp.at) do
-            local waits, by = false, P.camp.by[who]
+        for who, name in pairs(PP.P.camp.at) do
+            local waits, by = false, PP.P.camp.by[who]
             for i, c in ipairs(candidates) do
                 if not taken[i] and c.campOther and FM.CampNeeds(c.row.craft) == who then waits = true end
             end
@@ -1500,7 +1528,7 @@ function FM.PlanPass(out, ctx)
             else
                 local was = ctx.campTried and ctx.campTried[who] or EMPTY
                 local anew = refused and not was[name]
-                for _, other in ipairs(P.camp.options[who] or EMPTY) do anew = anew or other ~= name and not was[other] end
+                for _, other in ipairs(PP.P.camp.options[who] or EMPTY) do anew = anew or other ~= name and not was[other] end
                 if anew then
                     tried = tried or setmetatable({}, { __index = ctx.campTried })
                     tried[who] = setmetatable({ [name] = true }, { __index = was })
@@ -1517,8 +1545,8 @@ function FM.PlanPass(out, ctx)
             end
             return nil
         end
-        return setmetatable({ funds = funds, owned = P.owned, counted = P.counted, listed = out.pickListed,
-            campTried = tried or ctx.campTried, campSkip = skip or ctx.campSkip, passes = (ctx.passes or 0) + P.pass },
+        return setmetatable({ funds = funds, owned = PP.P.owned, counted = PP.P.counted, listed = out.pickListed,
+            campTried = tried or ctx.campTried, campSkip = skip or ctx.campSkip, passes = (ctx.passes or 0) + PP.P.pass },
             { __index = ctx.root or ctx })
     end
 
@@ -1533,26 +1561,26 @@ function FM.PlanPass(out, ctx)
         for _, p in ipairs(chosen) do
             if not isSet[p] then
                 own = own + 1
-                if P.limited[p.key] == nil then more = true end
+                if PP.P.limited[p.key] == nil then more = true end
             end
         end
-        local changed = #chosen < P.places
-        if not changed and P.pass > 1 then
-            for key in pairs(P.limited) do
-                if P.keep[key] == nil then changed = true end
+        local changed = #chosen < PP.P.places
+        if not changed and PP.P.pass > 1 then
+            for key in pairs(PP.P.limited) do
+                if PP.P.keep[key] == nil then changed = true end
             end
         end
         -- while the count is dynamic (FRV-268) gold also flows back when every place is filled: one of its own picks
         -- could not use more (its gold stays its own) while another could; with the count set by hand it stays as it is
-        if not changed and P.dynamic and P.pass == 1 and next(P.limited) ~= nil then changed = true end
-        if not light and P.pass < 4 and own > 0 and more and changed and P.budgetLeft > 0 and P.budgetLeft >= 0.01 * P.budget then
+        if not changed and PP.P.dynamic and PP.P.pass == 1 and next(PP.P.limited) ~= nil then changed = true end
+        if not light and PP.P.pass < 4 and own > 0 and more and changed and PP.P.budgetLeft > 0 and PP.P.budgetLeft >= 0.01 * PP.P.budget then
             RefusedFirst()
             local short = ctx.again and ctx.again.short or ShortReason(candidates, taken, chosen, why)
-            local again = setmetatable({ funds = funds, owned = P.owned, counted = P.counted, listed = out.pickListed,
-                dynamic = P.dynamic == true, slots = P.slots, countWhy = P.countWhy, minSlots = P.minSlots, formula = P.formula,
-                again = { pass = P.pass + 1, places = #chosen, keep = P.limited, short = short, wide = wide, camp = P.camp },
+            local again = setmetatable({ funds = funds, owned = PP.P.owned, counted = PP.P.counted, listed = out.pickListed,
+                dynamic = PP.P.dynamic == true, slots = PP.P.slots, countWhy = PP.P.countWhy, minSlots = PP.P.minSlots, formula = PP.P.formula,
+                again = { pass = PP.P.pass + 1, places = #chosen, keep = PP.P.limited, short = short, wide = wide, camp = PP.P.camp },
                 root = ctx.root or ctx }, { __index = ctx })
-            P = nil
+            PP.P = nil
             return NextStep(function() return FM.PlanPass(out, again) end)
         end
         -- the gold its picks leave goes to dearer ones, one more place each (FRV-751)
@@ -1561,7 +1589,7 @@ function FM.PlanPass(out, ctx)
             more, looked = MorePicks()
             local other = OtherStation()
             if other then
-                P = nil
+                PP.P = nil
                 return NextStep(function() return FM.PlanPass(out, other) end)
             end
         end
@@ -1589,7 +1617,7 @@ function FM.PlanPass(out, ctx)
                 Break()
                 local ok, now = pcall(Judged, c)
                 local kept = ok and now and DiversityOut(now)
-                if kept and not HeldCraft(c, now) then c.drop = { why = kept, after = #chosen, tried = P.tried, gold = false } end
+                if kept and not HeldCraft(c, now) then c.drop = { why = kept, after = #chosen, tried = PP.P.tried, gold = false } end
             end
         end
         -- (picks that share a crafting station, FRV-407: one entry, all of them or none, none already shown)
@@ -1660,12 +1688,12 @@ function FM.PlanPass(out, ctx)
         -- took counts too (the limit's places, a cooldown, materials). The share stays the reason of one that would be a pick with that gold
         -- (one candidate of the item is enough), or that needs more than that; with the gold left offered to it (FRV-751),
         -- one whose single piece costs more than half of the budget, the most such a pick takes, says that
-        local half = looked and COUNT.MORE_SHARE * P.budget or nil
+        local half = looked and COUNT.MORE_SHARE * PP.P.budget or nil
         local function TooDear(c)
             local cost = half and PieceCost(c)
             return cost and cost > half and string_format("one piece costs %s: more than half your budget", M(cost)) or nil
         end
-        local share, triedWas, left, goldLeft, real = P.perPick, P.tried, P.budgetLeft, P.goldLeft, {}
+        local share, triedWas, left, goldLeft, real = PP.P.perPick, PP.P.tried, PP.P.budgetLeft, PP.P.goldLeft, {}
         local golds = { math_max(0, left, wide.gold) }
         if wide.look > golds[1] then golds[2] = wide.look end
         for i, c in ipairs(candidates) do
@@ -1674,9 +1702,9 @@ function FM.PlanPass(out, ctx)
                 local pick, reason = nil, why[key]
                 for _, gold in ipairs(golds) do
                     if pick or not ShareRefused(reason) then break end
-                    P.perPick, P.budgetLeft, P.goldLeft = gold, gold, goldLeft + gold - left
+                    PP.P.perPick, PP.P.budgetLeft, PP.P.goldLeft = gold, gold, goldLeft + gold - left
                     -- with no more gold left than its share it would only be refused for that again
-                    if gold > (P.readShare or 0) + 0.5 then
+                    if gold > (PP.P.readShare or 0) + 0.5 then
                         Break()
                         local ok, now, whyNot = pcall(Judged, c)
                         if ok then
@@ -1699,13 +1727,13 @@ function FM.PlanPass(out, ctx)
                 elseif pick then
                     real[key] = TooDear(c) or false
                 elseif reason and not ShareRefused(reason) then
-                    real[key] = real[key] or string_format("with all %s left: %s", M(P.perPick), reason)
+                    real[key] = real[key] or string_format("with all %s left: %s", M(PP.P.perPick), reason)
                 elseif reason then
                     real[key] = real[key] or TooDear(c)
                 end
             end
         end
-        P.perPick, P.tried, P.budgetLeft, P.goldLeft = share, triedWas, left, goldLeft
+        PP.P.perPick, PP.P.tried, PP.P.budgetLeft, PP.P.goldLeft = share, triedWas, left, goldLeft
         for key, reason in pairs(real) do
             if reason then why[key] = reason end
         end
@@ -1751,29 +1779,29 @@ function FM.PlanPass(out, ctx)
         out.picks = picks
         out.pickSoldBack = FM.PicksSoldBack(picks)
         -- your bags and bank as this plan read them, for the plan made again after an edit (FRV-154, FRV-188)
-        out.pickOwned = P.owned
+        out.pickOwned = PP.P.owned
         -- and what its frozen picks took of them and of the listings (FM.FrozenTake, FRV-1033)
-        for _, e in pairs(P.frozenTook or EMPTY) do e.wants = nil end
+        for _, e in pairs(PP.P.frozenTook or EMPTY) do e.wants = nil end
         for _, p in ipairs(doneIn) do -- (completed before the plan: nothing)
-            P.frozenTook = P.frozenTook or {}
-            P.frozenTook[p.key] = { used = {}, stock = {}, done = true }
+            PP.P.frozenTook = PP.P.frozenTook or {}
+            PP.P.frozenTook[p.key] = { used = {}, stock = {}, done = true }
         end
-        out.pickFrozenTook = P.frozenTook
+        out.pickFrozenTook = PP.P.frozenTook
         Totals(out) -- the plan's totals for the summary line: its picks, the gold it needs, the sum of its Expected
         out.pickLevels = levels
-        out.pickBudget = P.budget
-        out.pickSlots = P.slots
-        out.pickMinSlots = P.minSlots ~= P.slots and P.minSlots or nil
+        out.pickBudget = PP.P.budget
+        out.pickSlots = PP.P.slots
+        out.pickMinSlots = PP.P.minSlots ~= PP.P.slots and PP.P.minSlots or nil
         -- a dynamic count (FRV-268): why the plan has this many picks; fewer than the count chose = why the plan itself
         -- found fewer (each reading was on its own: FRV-133's reasons)
-        out.pickDynamic = P.dynamic or nil
+        out.pickDynamic = PP.P.dynamic or nil
         -- (the count's own picks: without those of the gold left, FRV-751)
-        out.pickCountWhy = P.dynamic and (#plan - more < P.slots and out.pickShort or P.countWhy) or nil
+        out.pickCountWhy = PP.P.dynamic and (#plan - more < PP.P.slots and out.pickShort or PP.P.countWhy) or nil
         -- the Picks formula it was made with (FRV-368): a plan made again after an edit keeps it
-        out.pickFormula = P.formula
+        out.pickFormula = PP.P.formula
         -- the places the last pass shared the budget over and the share the picks out of scope were judged with (FRV-240:
         -- a pick out of scope made again on its own, FM.RemakePick, takes the same)
-        out.pickPlaces, out.pickShare = P.places, P.readShare
+        out.pickPlaces, out.pickShare = PP.P.places, PP.P.readShare
         out.pickWhy = why
         -- FRV-282: the plan picks of the plan shown before (ctx.beforePicks, read at the first pass) that this plan no
         -- longer has, each with why (the summary says so: a plan made again, by Auto-refresh or an edit, never drops
@@ -1791,7 +1819,7 @@ function FM.PlanPass(out, ctx)
                 if not inPlan[key] then
                     gone[#gone + 1] = { key = key, why = why[key] or kept[key]
                         or (outScope[key] and "out of scope now: other picks earn "
-                            .. (COUNT.EARN[P.formula] or COUNT.EARN.ppg))
+                            .. (COUNT.EARN[PP.P.formula] or COUNT.EARN.ppg))
                         or "no candidate of the plan now (not on the Craft, Vendor or Flip tab)" }
                 end
             end
@@ -1831,7 +1859,7 @@ function FM.PlanPass(out, ctx)
             FM.MendDipWaits(dips)
             for id, e in pairs(dips) do
                 -- 48 hours old, or one that could not be mended: gone
-                if type(e) ~= "table" or type(e.t) ~= "number" or type(e.k) ~= "string" or P.now - e.t >= 48 * 3600 then
+                if type(e) ~= "table" or type(e.t) ~= "number" or type(e.k) ~= "string" or PP.P.now - e.t >= 48 * 3600 then
                     dips[id] = nil
                 end
             end
@@ -1839,7 +1867,7 @@ function FM.PlanPass(out, ctx)
                 if p.kind == "flip" and p.flipKind == "dip" and type(p.listAt) == "number" then
                     local id = p.key .. "@" .. me
                     local e = dips[id]
-                    if not (e and (e.b or BoughtSince(p.key, e.t) > 0)) then e = { k = p.key, c = me, t = P.now } end
+                    if not (e and (e.b or BoughtSince(p.key, e.t) > 0)) then e = { k = p.key, c = me, t = PP.P.now } end
                     e.z, e.p, e.h, e.s = p.listAt, p.chance, p.waitHours, p.shallow
                     dips[id] = e
                 end
@@ -1850,9 +1878,9 @@ function FM.PlanPass(out, ctx)
         -- the plan log marks the picks planned around your set picks, your removals or an edit (FRV-188): a plan made
         -- again after one (P.asOf) is no choice of the formula's own
         -- (a plan read again, FRV-768, is the one logged)
-        local ok, err = light and true or pcall(LogPlan, picks, P.asOf ~= nil or setChosen[1] ~= nil or next(P.removed) ~= nil)
+        local ok, err = light and true or pcall(LogPlan, picks, PP.P.asOf ~= nil or setChosen[1] ~= nil or next(PP.P.removed) ~= nil)
         if not ok and geterrorhandler then geterrorhandler()(err) end
-        P = nil
+        PP.P = nil
     end
     local function Begin()
         -- your frozen picks take what they still need first (FRV-404)

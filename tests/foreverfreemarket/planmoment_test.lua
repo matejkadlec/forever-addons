@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Picks.lua: a plan is one of its moment, whatever is bought while it is being made (FRV-608).
+-- ForeverFreeMarket trade/picks/: a plan is one of its moment, whatever is bought while it is being made (FRV-608).
 -- FM.ComputePicks is the last step of a pass that takes seconds, the sniper goes on buying meanwhile, and what a pick
 -- still has to buy (FM.PickBuysLeft, which the sniper follows) is its plan's units less the purchases since the pass
 -- began. Rules:
@@ -17,7 +17,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "scan/Search.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Cost.lua", "trade/Picks.lua", H.MARKET_TABLE }
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Cost.lua", "trade/picks/", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000
 local FLIP_KEY, MATERIAL = "105", "900"

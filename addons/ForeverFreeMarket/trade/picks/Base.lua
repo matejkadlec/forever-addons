@@ -125,7 +125,7 @@ local _, FM = ...
 --     C/24h, default 25%); what you already list on all your characters (FM.OwnListings: the auction lists and the
 --     posts since) comes off the batch. No room for one craft or one unit = no pick. Your bags and bank do not touch it
 --   * pick.steps: what to do, in order (learn > use > buy > make > wait > list), shown under the pick
---   * what you crafted counts toward a craft pick's target (1.45, FRV-104, FM.PickProgress below): "Make: 20 / 51",
+--   * what you crafted counts toward a craft pick's target (1.45, FRV-104, FM.PickProgress): "Make: 20 / 51",
 --     "make 31 more"; an automatic plan (the lock off) keeps the target of a pick in progress and makes only the rest,
 --     whatever the batch says now (it was about that target)
 --   * every plan is logged with its formula (R.plans, LogPlan), so the order can be measured against what sold later
@@ -137,19 +137,24 @@ local _, FM = ...
 --     A plan's Dip picks are remembered (R.dipWaits, 1.76, FRV-248): units bought for one wait as a Stock, wait at its
 --     target after the item leaves the Flip tab, until the price is back there or 48 hours after that plan
 
-local Dec = FM.Dec
-local type = type
-local pairs = pairs
-local ipairs = ipairs
+-- Split by responsibility into trade/picks/*.lua (FRV-1069; one trade/Picks.lua until 1.229.0), loaded in the .toc's
+-- order: Base (this file: the constants, the texts, the minimum profit of a pick), PassState, Supply, Candidates, Craft,
+-- Flip, Pass, Kept, Progress, Frozen, Count, Camp, Plan, Remake; the head of each says what it holds. The files share
+-- their top-level locals as fields of FM.PicksPlan (PP): each file takes what it needs from the files before it at its
+-- top and hands on what the files after it use at its end. What functions assign to is a field, never a local:
+--   * PP.P, "P" in the comments: the state of one pass: view, demand cache, own position, plan state (made by StartPass
+--     in Count.lua; nil while no pass runs)
+--   * PP.nameToKey: an item's key by its name (KeyOfName in Supply.lua; made anew for each pass)
+
+FM.PicksPlan = {} -- the files of trade/picks/ share their top-level locals here
+local PP = FM.PicksPlan
+
 local tonumber = tonumber
 local math_floor = math.floor
-local math_ceil = math.ceil
 local math_max = math.max
 local math_min = math.min
-local string_sub = string.sub
 local string_format = string.format
 local table_sort = table.sort
-local table_concat = table.concat
 
 local AH_CUT = 0.05
 local PCT_MAX = 100             -- the highest "[X] %": all your gold (FRV-250; 90 until 1.75, the rest kept for the
@@ -161,7 +166,7 @@ local PROFIT_AMOUNT = 10000 -- the Profit amount of a pick without a saved one: 
 local MIN_SCORE = 200           -- 2s expected profit, or 1% of one pick's share of the plan's gold when that is more
 local MAX_PICKS = 12
 -- "Let the plan choose the number of picks" (FRV-268, FM.PicksCount): how many picks a plan has, from the readings of its candidates (one
--- table: the main chunk is at Lua's limit of 200 locals)
+-- table: the one file's main chunk was at Lua's limit of 200 locals until FRV-1069)
 local COUNT = {
     KEEP = 0.95,        -- the fewest places that keep 95% of the best plan's score: a tail of picks that adds under 5%
                         -- is not worth a place (on the logged plans this equals their own count in 82% of them, so it
@@ -207,7 +212,7 @@ local HOLD = 0.75               -- units were left: three quarters of what sold
 -- a first batch of an item (FRV-956): its buyers of 8h, at most MOST units and at least 1 (FRV-951 measured his first
 -- batches of more units than buyers at a loss). Once a batch ran out the item grows by TWICE while that is at most SHARE
 -- of its buyers of 8h, then by GROW. CONF: a first batch's confidence (51% of one sold in its first 8h, 56% of a proven
--- one). One table: the main chunk is at Lua 5.1's 200 locals
+-- one). One table: the main chunk was at Lua 5.1's 200 locals until FRV-1069
 local FIRST_ITEM = { MOST = 10, TWICE = 2, SHARE = 0.5, CONF = 0.9 }
 local FIRST_COMMODITY_SHARE = 0.06 -- of a commodity: 6% of the buyers of 8h (its buyers are mostly relists)
 local ECO_HALF = 0.5            -- the margin under the deposit: an unsold unit costs more than a sold one earns
@@ -403,3 +408,18 @@ function FM.PicksProfitText(rule, unitCost, style)
     if style == "short" or style == "pick" then return main .. (tail and (", " .. tail) or "") end
     return main .. (tail and (", " .. tail .. " one") or "")
 end
+
+-- Handed on to the files after this one
+PP.AH_CUT, PP.PCT_MAX, PP.OVER_PCT_MAX, PP.PICK_SLOTS = AH_CUT, PCT_MAX, OVER_PCT_MAX, PICK_SLOTS
+PP.MIN_SCORE, PP.MAX_PICKS, PP.COUNT, PP.MAX_SHOWN, PP.MAX_LEVEL = MIN_SCORE, MAX_PICKS, COUNT, MAX_SHOWN, MAX_LEVEL
+PP.ITEM_LIMIT, PP.COMMODITY_LIMIT, PP.GROW, PP.HOLD, PP.FIRST_ITEM = ITEM_LIMIT, COMMODITY_LIMIT, GROW, HOLD, FIRST_ITEM
+PP.FIRST_COMMODITY_SHARE, PP.ECO_HALF, PP.ECO_TWICE = FIRST_COMMODITY_SHARE, ECO_HALF, ECO_TWICE
+PP.ECO_DEPOSITS, PP.LISTING_HOURS, PP.FEW_AT_PRICE = ECO_DEPOSITS, LISTING_HOURS, FEW_AT_PRICE
+PP.STOCK_DAYS, PP.DIP, PP.FRESH, PP.FRESH_MINUTES, PP.TARGET = STOCK_DAYS, DIP, FRESH, FRESH_MINUTES, TARGET
+PP.MIN_GAIN, PP.MISS_LOSS, PP.CHEAP_MATERIALS, PP.MISS_PRICE = MIN_GAIN, MISS_LOSS, CHEAP_MATERIALS, MISS_PRICE
+PP.UPSIDE, PP.WAIT_TABLE, PP.FLOOD, PP.RATE_FLOOR, PP.PLAN_DAYS = UPSIDE, WAIT_TABLE, FLOOD, RATE_FLOOR, PLAN_DAYS
+PP.PLAN_MAX, PP.PLAN_SAME_MINUTES, PP.CIRC_PCT, PP.FIRST_PCT = PLAN_MAX, PLAN_SAME_MINUTES, CIRC_PCT, FIRST_PCT
+PP.LONGEST_LISTING, PP.SNAPSHOT_LAG, PP.FEED_LAG = LONGEST_LISTING, SNAPSHOT_LAG, FEED_LAG
+PP.VENDOR_LISTED_SHARE, PP.DEPOSIT_SHARE, PP.LIST_HOURS = VENDOR_LISTED_SHARE, DEPOSIT_SHARE, LIST_HOURS
+PP.LEARN_DAYS, PP.EMPTY, PP.M, PP.Signed, PP.Name, PP.Count, PP.DayOf = LEARN_DAYS, EMPTY, M, Signed, Name, Count, DayOf
+PP.Median, PP.Clamp, PP.GREY, PP.ORANGE, PP.WHITE = Median, Clamp, GREY, ORANGE, WHITE

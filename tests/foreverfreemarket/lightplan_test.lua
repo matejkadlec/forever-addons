@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua (FM.LightPass), trade/Picks.lua (a plan that is held): the plan shown is held and read
+-- ForeverFreeMarket trade/Calc.lua (FM.LightPass), trade/picks/ (a plan that is held): the plan shown is held and read
 -- again after your mail, bags, a purchase or a craft (FRV-768).
 -- Rules:
 --   * its picks, their order and numbers stay; where their units come from (use yours, in the mail, buy, craft the rest),

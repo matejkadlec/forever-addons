@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/PickState.lua, trade/Picks.lua, ui/table/*.lua: "Hide plan from Picks" (FRV-627) and the pick's row
+-- ForeverFreeMarket trade/PickState.lua, trade/picks/, ui/table/*.lua: "Hide plan from Picks" (FRV-627) and the pick's row
 -- menu. Rules (the maintainer's ticket, 2026-12-14):
 --   * every kind of pick can be hidden: it leaves Picks for the time of "Hide plan for" (15 minutes to 24 hours, 2 hours
 --     by default). Its gold waits for the next plan, and when the time is over so does the item: Refresh glows (FRV-673:
@@ -15,7 +15,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
-    "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+    "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000
 local G = 10000 -- copper in 1g

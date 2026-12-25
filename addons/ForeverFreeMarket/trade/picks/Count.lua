@@ -1,3 +1,23 @@
+local _, FM = ...
+
+-- How many picks a plan has (FM.PicksCount), the state of a pass (StartPass) and the plan's work over the frames
+-- (FM.ComputePicks)
+local PP = FM.PicksPlan
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tonumber = tonumber
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+
+local PICK_SLOTS, MIN_SCORE, MAX_PICKS, COUNT = PP.PICK_SLOTS, PP.MIN_SCORE, PP.MAX_PICKS, PP.COUNT
+local RATE_FLOOR, CIRC_PCT, FIRST_PCT, SNAPSHOT_LAG = PP.RATE_FLOOR, PP.CIRC_PCT, PP.FIRST_PCT, PP.SNAPSHOT_LAG
+local FEED_LAG, EMPTY, DayOf = PP.FEED_LAG, PP.EMPTY, PP.DayOf
+local ItemCount, DepositShares, Yours, OwnedOf = PP.ItemCount, PP.DepositShares, PP.Yours, PP.OwnedOf
+local SellableOf = PP.SellableOf
+
 ---------------------------------------------------------------- how many picks (FRV-268)
 
 -- The plan with n places as the readings tell it (each candidate judged on its own with the whole budget: gold, what
@@ -145,7 +165,7 @@ function COUNT.Reading(c, pick)
         end
     end
     -- the amount of the Profit is of the whole pick (FRV-635): the gold that earns it, unless the % is enough for it
-    local rule, new = P and P.profit, tonumber(pick.profitNew)
+    local rule, new = PP.P and PP.P.profit, tonumber(pick.profitNew)
     if gold > 0 and rule and rule.amount and new and new > 0
         and not (rule.pct and rule.logic ~= "both" and FM.PickEarns({ pct = rule.pct }, pick.unitProfit, pick.unitCost)) then
         least = math_max(least, gold * math_max(0, math_min(1, (rule.amount - (pick.profitAll - new)) / new)))
@@ -178,7 +198,7 @@ end
 -- an edit (FRV-188, FM.ReplanPicks) is made as of the plan's own moment: ctx.asOf (its time: purchases and crafts since
 -- are progress), ctx.owned (your bags and bank as it read them, out.pickOwned) and ctx.funds (its budget and gold)
 local function StartPass(ctx)
-    nameToKey = nil
+    PP.nameToKey = nil
     FM.SyncPauses() -- a frozen pick another character hid or showed again (FRV-627)
     local s = FM.GetSettings()
     -- your auctions seen before the latest snapshot are checked against it (Yours)
@@ -191,7 +211,7 @@ local function StartPass(ctx)
     -- the Picks filters (and its Rarities, FRV-278) are inputs of the plan: the next one uses a change (FM.PlanWaits)
     local filters = FM.TableFilters("picks")
     local gold, chars = FM.PicksGold(filters.allGold)
-    P = { view = ctx.view, sources = ctx.sources, now = ctx.now, nowMinutes = ctx.nowMinutes, today = DayOf(ctx.now),
+    PP.P = { view = ctx.view, sources = ctx.sources, now = ctx.now, nowMinutes = ctx.nowMinutes, today = DayOf(ctx.now),
         demand = {}, owned = {}, stockLeft = {}, taken = {}, used = {}, toolsBought = {}, listings = listings,
         counted = type(ctx.counted) == "table" and ctx.counted or {}, -- the tools you hold (ItemCount)
         stationBuyer = {}, -- the item of the pick that buys each crafting station of the plan (FRV-407, Tools)
@@ -215,28 +235,28 @@ local function StartPass(ctx)
         soldBack = type(ctx.soldBack) == "table" and ctx.soldBack or {}, -- FM.PicksSoldBack of the plan before (FRV-792)
         answers = {}, -- what your items answer, by stock key (FRV-770)
         timing = ctx.timing } -- the run its evaluations are counted in (/ffm perf, FRV-564)
-    for key in pairs(type(ctx.removed) == "table" and ctx.removed or EMPTY) do P.removed[key] = true end
+    for key in pairs(type(ctx.removed) == "table" and ctx.removed or EMPTY) do PP.P.removed[key] = true end
     -- a plan made again as of its own moment (FRV-188): its reads of your bags and bank (an item it never read is read
     -- now, less what was bought of it since, OwnedOf)
-    if type(ctx.owned) == "table" then P.owned = ctx.owned end
-    P.asOf = type(ctx.asOf) == "number" and ctx.asOf or nil
-    P.planTook = P.asOf and type(ctx.frozenTook) == "table" and ctx.frozenTook or nil -- (FM.ApplyShown)
+    if type(ctx.owned) == "table" then PP.P.owned = ctx.owned end
+    PP.P.asOf = type(ctx.asOf) == "number" and ctx.asOf or nil
+    PP.P.planTook = PP.P.asOf and type(ctx.frozenTook) == "table" and ctx.frozenTook or nil -- (FM.ApplyShown)
     -- the craft picks an automatic plan carries over (FRV-104, FM.PickCarry), with what you crafted of each since (as of
     -- the plan's moment for a plan made again: the crafts after it are its progress)
     if type(ctx.carry) == "table" then
-        P.carry = {}
+        PP.P.carry = {}
         for key, c in pairs(ctx.carry) do
             -- done: its progress (at the sure yield for a craft that makes more on average, c.sure, FRV-477); units: what
             -- its crafts made, the extra units included (the ones of them you hold are listed with it)
             local sure = tonumber(c.sure)
             local done = FM.CraftedSince and FM.CraftedSince(key, c.since, sure, true, c.char) or 0
             local units = sure and FM.CraftedSince and FM.CraftedSince(key, c.since, nil, true, c.char) or done
-            if P.asOf and FM.CraftedSince then
-                local later = math_max(c.since, P.asOf)
+            if PP.P.asOf and FM.CraftedSince then
+                local later = math_max(c.since, PP.P.asOf)
                 done = math_max(0, done - FM.CraftedSince(key, later, sure, true, c.char))
                 if sure then units = math_max(0, units - FM.CraftedSince(key, later, nil, true, c.char)) else units = done end
             end
-            P.carry[key] = { target = c.target, since = c.since, held = c.held or 0, done = done, units = units, keep = c.keep, char = c.char }
+            PP.P.carry[key] = { target = c.target, since = c.since, held = c.held or 0, done = done, units = units, keep = c.keep, char = c.char }
         end
     end
     -- the budget (FM.PicksBudget) over Y = the picks the plan has at most; Step gives each pick its share of what
@@ -248,51 +268,51 @@ local function StartPass(ctx)
     else
         -- as of the pass's start, as your stock is (OwnedOf): what you paid at the AH since is gold of this plan, whose
         -- picks buy those units (FRV-608: they cost their gold twice)
-        local spent = FM.SpentSince and FM.SpentSince(P.now) or 0
+        local spent = FM.SpentSince and FM.SpentSince(PP.P.now) or 0
         gold, chars[1].copper = gold + spent, chars[1].copper + spent
         funds = FM.PicksBudget(gold, s)
         funds.chars, funds.all = chars, filters.allGold and true or false
     end
-    P.budget = funds.budget
-    P.budgetLeft = P.budget
+    PP.P.budget = funds.budget
+    PP.P.budgetLeft = PP.P.budget
     -- the gold the plan's purchases and its listings' deposits fit in (FRV-250): your gold (all your characters' with
     -- Gold of all characters), or no limit with "Allow a budget over your gold" (the plan is sized as if you
     -- had the budget)
-    P.goldLeft = funds.over and math.huge or math_max(0, tonumber(funds.gold) or tonumber(gold) or 0)
-    P.goldAhead = 0 -- what your set picks still to come need with their deposits (Step sets it, review round 2 of PR 108)
+    PP.P.goldLeft = funds.over and math.huge or math_max(0, tonumber(funds.gold) or tonumber(gold) or 0)
+    PP.P.goldAhead = 0 -- what your set picks still to come need with their deposits (Step sets it, review round 2 of PR 108)
     -- "Let the plan choose the number of picks" (FRV-268): a later pass of the plan and a plan made again after an edit keep the plan's
     -- way and count (ctx.dynamic, ctx.slots, ctx.countWhy); a new plan reads the setting, and while it is on Y is
     -- provisional until FM.ComputePicks has chosen the count
-    if ctx.dynamic ~= nil then P.dynamic = ctx.dynamic == true else P.dynamic = FM.PicksDynamic and FM.PicksDynamic() or false end
-    P.countWhy = P.dynamic and type(ctx.countWhy) == "string" and ctx.countWhy or nil
+    if ctx.dynamic ~= nil then PP.P.dynamic = ctx.dynamic == true else PP.P.dynamic = FM.PicksDynamic and FM.PicksDynamic() or false end
+    PP.P.countWhy = PP.P.dynamic and type(ctx.countWhy) == "string" and ctx.countWhy or nil
     -- the Picks formula (FRV-368): theta, how much a pick's time counts in the order (Rate) and the count; a later pass
     -- and a plan made again after an edit keep the plan's (ctx.formula), as they keep its count
-    P.formula = COUNT.THETA[ctx.formula] and ctx.formula or (FM.PicksFormula and FM.PicksFormula()) or "optimized"
-    P.theta = COUNT.THETA[P.formula] or 0
+    PP.P.formula = COUNT.THETA[ctx.formula] and ctx.formula or (FM.PicksFormula and FM.PicksFormula()) or "optimized"
+    PP.P.theta = COUNT.THETA[PP.P.formula] or 0
     local slots = tonumber(ctx.slots) or tonumber(s.tableInvestPicks)
-    P.slots = slots and math_max(1, math_min(MAX_PICKS, math_floor(slots))) or PICK_SLOTS
+    PP.P.slots = slots and math_max(1, math_min(MAX_PICKS, math_floor(slots))) or PICK_SLOTS
     -- the places this pass shares the budget over (FRV-240): Y, or for a plan planned again the places the pass before
     -- filled; keep = its picks that could not use more, by key, with what they invested (they keep their size)
     local again = type(ctx.again) == "table" and ctx.again or nil
-    P.pass = again and again.pass or 1
-    P.places = again and math_max(1, math_min(P.slots, again.places or P.slots)) or P.slots
-    P.keep = again and type(again.keep) == "table" and again.keep or {}
-    if again and again.camp then P.camp.chosen, P.camp.options = again.camp.chosen, again.camp.options end
-    P.limited = {} -- this pass's own picks that could not use more gold (CanUseMore)
-    P.perPick = P.budget / P.places
-    P.rateShare = P.budget / P.slots -- the order's floor (Rate) stays one share of Y in every pass
+    PP.P.pass = again and again.pass or 1
+    PP.P.places = again and math_max(1, math_min(PP.P.slots, again.places or PP.P.slots)) or PP.P.slots
+    PP.P.keep = again and type(again.keep) == "table" and again.keep or {}
+    if again and again.camp then PP.P.camp.chosen, PP.P.camp.options = again.camp.chosen, again.camp.options end
+    PP.P.limited = {} -- this pass's own picks that could not use more gold (CanUseMore)
+    PP.P.perPick = PP.P.budget / PP.P.places
+    PP.P.rateShare = PP.P.budget / PP.P.slots -- the order's floor (Rate) stays one share of Y in every pass
     -- the smallest score stays 1% of one share of Y: a plan planned again keeps the picks it found. A dynamic count
     -- may count it over more places than its picks (FRV-282, ctx.minSlots: FM.PicksCount's third value)
-    P.minSlots = math_max(P.slots, math_min(MAX_PICKS, math_floor(tonumber(ctx.minSlots) or P.slots)))
-    P.minScore = math_max(MIN_SCORE, 0.01 * P.budget / P.minSlots)
+    PP.P.minSlots = math_max(PP.P.slots, math_min(MAX_PICKS, math_floor(tonumber(ctx.minSlots) or PP.P.slots)))
+    PP.P.minScore = math_max(MIN_SCORE, 0.01 * PP.P.budget / PP.P.minSlots)
     -- "share of C/24h" (settings panel): the most of an item's daily circulation one pick may add to the AH
     local circPct = tonumber(s.tableCircPct)
-    P.circShare = (circPct and math_max(1, math_min(100, circPct)) or CIRC_PCT) / 100
+    PP.P.circShare = (circPct and math_max(1, math_min(100, circPct)) or CIRC_PCT) / 100
     -- "first batch" (settings panel, FRV-71): the most of a commodity's C/24h a pick plans without sales of yours
     local firstPct = tonumber(s.tableFirstPct)
-    P.firstShare = (firstPct and math_max(1, math_min(100, firstPct)) or FIRST_PCT) / 100
+    PP.P.firstShare = (firstPct and math_max(1, math_min(100, firstPct)) or FIRST_PCT) / 100
     -- the thresholds of "Exclude already listed items" in use (FRV-389, ListedOut): read once per plan
-    P.listedOn = { count = s.tableListedCountOn ~= false, value = s.tableListedValueOn == true,
+    PP.P.listedOn = { count = s.tableListedCountOn ~= false, value = s.tableListedValueOn == true,
         share8 = s.tableListedShare8On ~= false, share24 = s.tableListedShare24On == true }
     -- Crafting diversity (FRV-364): your listed crafted items (FM.PostedCrafted), counted once per pass; nil while there
     -- is no limit (0) or the plan crafts nothing (Exclude crafting). new = the plan's own new craft items so far (used of
@@ -300,13 +320,13 @@ local function StartPass(ctx)
     local limit = tonumber(filters.craftDiversity) or 0
     if limit > 0 and not filters.noCraft then
         local counted, n, crafted = {}, 0, FM.CraftedKeys and FM.CraftedKeys() or EMPTY
-        for key in pairs(type(P.listings) == "table" and P.listings or EMPTY) do
+        for key in pairs(type(PP.P.listings) == "table" and PP.P.listings or EMPTY) do
             if type(key) == "string" and Yours(key) > 0 and FM.PostedCrafted and FM.PostedCrafted(key, crafted) then
                 counted[key] = true
                 n = n + 1
             end
         end
-        P.diversity = { limit = limit, counted = counted, n = n, new = {}, used = 0, set = {}, reserved = 0 }
+        PP.P.diversity = { limit = limit, counted = counted, n = n, new = {}, used = 0, set = {}, reserved = 0 }
     end
     return funds, gold
 end
@@ -346,9 +366,9 @@ end
 
 -- Whether units the waiting plan (its state) has read are others now
 function FM.PlanUnitsMoved(state)
-    local outer, owned, counted, holder = P, state.owned, state.counted, state.holder
-    P = state
-    P.owned, P.counted, P.holder = {}, {}, nil
+    local outer, owned, counted, holder = PP.P, state.owned, state.counted, state.holder
+    PP.P = state
+    PP.P.owned, PP.P.counted, PP.P.holder = {}, {}, nil
     local moved = false
     for key, was in pairs(owned) do
         -- (another character's own units, FM.PicksStockKey, do not change while you play this one)
@@ -356,8 +376,8 @@ function FM.PlanUnitsMoved(state)
         for i = 1, now and 8 or 0 do moved = moved or now[i] ~= was[i] end
     end
     for key, was in pairs(counted) do moved = moved or ItemCount(key) ~= was end
-    P.owned, P.counted, P.holder = owned, counted, holder
-    P = outer
+    PP.P.owned, PP.P.counted, PP.P.holder = owned, counted, holder
+    PP.P = outer
     return moved
 end
 
@@ -382,10 +402,10 @@ function FM.ComputePicks(out, ctx, done)
         return FM.PlanUnitsMoved(state)
     end
     local function Piece()
-        local outer = P
-        P = state
+        local outer = PP.P
+        PP.P = state
         local ok, err = coroutine.resume(work, out, own)
-        state, P = P, outer
+        state, PP.P = PP.P, outer
         if not ok then return err or "the plan stopped" end
         if coroutine.status(work) == "dead" then return nil, true end
     end
@@ -413,7 +433,7 @@ end
 -- before while you hold or list units of them
 function FM.PicksSoldBack(picks)
     local out = {}
-    for key, e in pairs(P.soldBack) do
+    for key, e in pairs(PP.P.soldBack) do
         FM.PicksHolder(e.char)
         if SellableOf(key) > 0 or Yours(key) > 0 then out[key] = e end
     end
@@ -425,3 +445,6 @@ function FM.PicksSoldBack(picks)
     end
     return out
 end
+
+-- Handed on to the files after this one
+PP.StartPass = StartPass

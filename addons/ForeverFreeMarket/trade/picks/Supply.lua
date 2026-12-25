@@ -1,3 +1,23 @@
+local _, FM = ...
+
+-- What a craft's materials and tools cost and where they come from (all picks share the supply), and a pick's confidence
+local PP = FM.PicksPlan
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local string_format = string.format
+local table_sort = table.sort
+local table_concat = table.concat
+
+local AH_CUT, FIRST_ITEM, FEW_AT_PRICE, STOCK_DAYS = PP.AH_CUT, PP.FIRST_ITEM, PP.FEW_AT_PRICE, PP.STOCK_DAYS
+local EMPTY, M, Name, ORANGE = PP.EMPTY, PP.M, PP.Name, PP.ORANGE
+local ItemCount, Ladder, NearMin, Yours, OwnedOf = PP.ItemCount, PP.Ladder, PP.NearMin, PP.Yours, PP.OwnedOf
+local StockOf = PP.StockOf
+
 ---------------------------------------------------------------- material supply (shared by all picks)
 -- A trial records what a plan would take: used[key] = units of others' auctions, stock[key] = your units,
 -- made[key] = spare intermediates, madeAt[key] = their unit cost, fromMade[key] = of stock[key] the spare ones,
@@ -53,12 +73,12 @@ end
 -- trial being planned (its chain counts), key: the pick's own item (its cast is no other pick's)
 function FM.PicksCooldownWhy(craft, trial, key)
     if not FM.CraftCooldown then return nil end
-    local secs, _, left = FM.CraftCooldown(craft, P.now)
+    local secs, _, left = FM.CraftCooldown(craft, PP.P.now)
     if not secs then return nil end
-    if P.asked then P.asked.clock = true end
+    if PP.P.asked then PP.P.asked.clock = true end
     if left > 0 then return FM.CooldownReadyText(left) end
     local owner = FM.CooldownOwner(craft)
-    local used = P.cooldownUsed and P.cooldownUsed[owner]
+    local used = PP.P.cooldownUsed and PP.P.cooldownUsed[owner]
     if used and used.key ~= key then
         return string_format(used.set and "its cooldown is kept for your pick of %s (%s)"
             or "its cooldown is used by the plan's pick of %s (%s)", Name(used.key), tostring(used.recipe))
@@ -88,7 +108,7 @@ function FM.PicksCooldownChoice(candidates, picks, reasons, out)
         end
     end
     if #entries < 2 then return end
-    for j, lost in pairs(FM.CooldownChoice(entries, P.now)) do
+    for j, lost in pairs(FM.CooldownChoice(entries, PP.P.now)) do
         local i = index[j]
         picks[i] = nil
         reasons[i] = FM.CooldownLostText(entries[lost.by].craft, lost.rate, lost.best)
@@ -122,14 +142,14 @@ end
 -- Returns what it costs, or nil when the AH runs out and no vendor sells it; nil too while a craft is judged on what you
 -- hold alone (P.heldOnly, FRV-453: HeldCraft in FM.ComputePicks)
 local function Buy(key, n, trial)
-    if P.heldOnly then return nil end
+    if PP.P.heldOnly then return nil end
     local cost = 0
     local vendorUnit = FM.VendorUnit(key, false)
-    local ref = FM.MaterialRef and FM.MaterialRef(key, P.view.t)
-    local cap = P.caps and P.caps[key]
+    local ref = FM.MaterialRef and FM.MaterialRef(key, PP.P.view.t)
+    local cap = PP.P.caps and PP.P.caps[key]
     -- never buy what you are selling yourself
     local ladder = Yours(key) > 0 and EMPTY or Ladder(key)
-    local skip = (P.used[key] or 0) + Sum(trial, "used", key)
+    local skip = (PP.P.used[key] or 0) + Sum(trial, "used", key)
     local bought = 0
     for _, level in ipairs(ladder) do
         if n <= 0 or (cap and level[1] > cap) then break end
@@ -176,9 +196,9 @@ local function Take(key, n, part, trial, depth)
     local value, capital = 0, 0
     local spare = Sum(trial, "made", key) - Sum(trial, "fromMade", key)
     local sk = FM.PicksStockKey(key)
-    if P.asked then P.asked[sk] = true end -- (what the plan's picks left of it too, which StockOf is not asked for)
-    if P.edited then FM.EditedStock(key, sk) end
-    local have = (P.stockLeft[sk] or StockOf(key)) - Sum(trial, "stock", key) + Sum(trial, "made", key)
+    if PP.P.asked then PP.P.asked[sk] = true end -- (what the plan's picks left of it too, which StockOf is not asked for)
+    if PP.P.edited then FM.EditedStock(key, sk) end
+    local have = (PP.P.stockLeft[sk] or StockOf(key)) - Sum(trial, "stock", key) + Sum(trial, "made", key)
     if have > 0 then
         local take = math_min(have, n)
         trial.stock[key] = (trial.stock[key] or 0) + take
@@ -199,7 +219,7 @@ local function Take(key, n, part, trial, depth)
         -- or run of this one casts it, the rest bought
         local owner = FM.CooldownOwner and FM.CooldownOwner(craft)
         -- a recipe crafted at a camp station (FRV-1003, FM.CampMats): where the plan may craft it, or why it buys it
-        local camp = P.campMats or EMPTY
+        local camp = PP.P.campMats or EMPTY
         local station, noStation = camp.of and camp.of[key], camp.no and camp.no[key]
         while n > 0 do
             local units = math_min(n, makes)
@@ -250,7 +270,7 @@ local function Take(key, n, part, trial, depth)
                     or runValue and { at = runValue / makes, vs = cost / units, secs = secs } or { missing = missing }
                 value, capital = value + cost, capital + cost
             else
-                if refused and not cooldown then P.campShort = { key = key, why = refused.station, full = refused.full } end
+                if refused and not cooldown then PP.P.campShort = { key = key, why = refused.station, full = refused.full } end
                 return nil
             end
             n = n - units
@@ -286,7 +306,7 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra, camp
     if owner then trial.cd[owner] = row.craft.recipe or Name(row.key) end
     local plan = { runs = 0, value = 0, capital = 0, profit = 0, trial = trial }
     local maxRuns = math_floor(unitsCap / sure + 1e-9)
-    P.campMats = camp
+    PP.P.campMats = camp
     local at = camp and camp.room and camp.own
     local cast = at and FM.CampCast(row.craft) or 0
     if at and camp.soft then trial.secs[at] = maxRuns * cast end
@@ -301,7 +321,7 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra, camp
             end
             run.secs[at] = cast
         end
-        P.campShort = nil
+        PP.P.campShort = nil
         local value, capital, ok = 0, 0, true
         for _, part in ipairs(row.parts) do
             local v, c = Take(part.key, part.n, part, run, 0)
@@ -312,7 +332,7 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra, camp
             value, capital = value + v, capital + c
         end
         if not ok then
-            local short = P.campShort -- what its material's station says when nobody sells it either
+            local short = PP.P.campShort -- what its material's station says when nobody sells it either
             plan.stop = short and short.full and "station" or "materials"
             plan.stopText = short and (short.full and string_format("%s: no more %s can be crafted there, and none is for sale",
                 short.full, Name(short.key)) or Name(short.key) .. " " .. short.why)
@@ -321,9 +341,9 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra, camp
         local runProfit = sellNet * makes - value
         local stop = false
         if not anyMargin then
-            local rule, unit = P.profit, runProfit / makes
+            local rule, unit = PP.P.profit, runProfit / makes
             local _, byPct = FM.PickEarns(rule, unit, value / makes)
-            if not rule.amount or (P.byPct and rule.pct) then
+            if not rule.amount or (PP.P.byPct and rule.pct) then
                 stop = not byPct
             elseif rule.logic == "both" then
                 stop = not byPct or unit <= dep
@@ -331,7 +351,7 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra, camp
                 stop = unit <= dep
                 if rule.pct and not stop then
                     stop = plan.profit + (maxRuns - plan.runs) * runProfit + extra * unit < rule.amount
-                    if not stop then P.pastPct = true end
+                    if not stop then PP.P.pastPct = true end
                 end
             end
         end
@@ -358,13 +378,12 @@ end
 
 ---------------------------------------------------------------- tools
 
-local nameToKey
 local function KeyOfName(name)
-    if not nameToKey then
-        nameToKey = {}
-        for key, n in pairs(FM.R().names) do nameToKey[n] = key end
+    if not PP.nameToKey then
+        PP.nameToKey = {}
+        for key, n in pairs(FM.R().names) do PP.nameToKey[n] = key end
     end
-    return nameToKey[name]
+    return PP.nameToKey[name]
 end
 
 -- Tools a recipe needs (Tanning Rack, Sewing Machine): bought into the plan when you have none. A crafting station
@@ -402,24 +421,24 @@ end
 local function Tools(craft, reasons, c, camp)
     local cost, conf, bought, st = 0, 1, {}, { cost = 0, list = {}, tools = {}, made = {} }
     local stations = {}
-    for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft, P.toolsBought, not P.ownStock) or EMPTY) do stations[s.name] = s end
+    for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft, PP.P.toolsBought, not PP.P.ownStock) or EMPTY) do stations[s.name] = s end
     -- another character's recipe (FRV-892) uses the tools that character holds, yours only while everyone's stock counts;
     -- a tool an earlier pick buys the same (a station, once placed, serves whoever is near)
     local char = craft.other and craft.char or nil
     local function Has(key)
         if not char then return ItemCount(key) > 0 end
-        local was = P.holder
-        P.holder = char
+        local was = PP.P.holder
+        PP.P.holder = char
         local n = OwnedOf(key)[1]
-        P.holder = was
-        return n > 0 or not P.ownStock and ItemCount(key) > 0
+        PP.P.holder = was
+        return n > 0 or not PP.P.ownStock and ItemCount(key) > 0
     end
-    local function ToolBought(name) return P.toolsBought[name .. "@" .. (P.ownStock and char or "")] end
-    local group = P.stationGroup
+    local function ToolBought(name) return PP.P.toolsBought[name .. "@" .. (PP.P.ownStock and char or "")] end
+    local group = PP.P.stationGroup
     -- the station from its Blueprint (FRV-454): one your skill can place, for a pick that plans gold; none while the
     -- pick is judged again buying the one on the AH (P.noBlueprint, EvaluateKind)
     local function Blueprint(s)
-        if P.noBlueprint or not (c and c.kind ~= "level" and FM.PicksBlueprintOf) or (s.gap or 0) > 0 then return nil end
+        if PP.P.noBlueprint or not (c and c.kind ~= "level" and FM.PicksBlueprintOf) or (s.gap or 0) > 0 then return nil end
         return FM.PicksBlueprintOf(s, craft)
     end
     -- a station's entry and its line (FRV-740, trade/Stations.lua)
@@ -433,7 +452,7 @@ local function Tools(craft, reasons, c, camp)
     end
     local function UseBlueprint(s, bp, ahPrice)
         -- it beat one on the AH: when the pick fails with it, EvaluateKind judges it again buying that one
-        if ahPrice then P.blueprintOverAH = true end
+        if ahPrice then PP.P.blueprintOverAH = true end
         cost = cost + bp.price + bp.mats
         st.cost = st.cost + bp.cost
         st.price, st.name, st.blueprint = bp.cost, bp.name, bp
@@ -495,9 +514,9 @@ local function Tools(craft, reasons, c, camp)
             Station(s, s.own > 0 and "held" or "placed") -- yours
         elseif s and s.own > 0 then
             Station(s, "short") -- you miss the skill to place it: another one would not help
-        elseif s and P.toolsBought[name] then
+        elseif s and PP.P.toolsBought[name] then
             -- one an earlier pick of the plan gets (FRV-407): this one rides on it (its group's: a share of its price)
-            local buyer = P.stationBuyer[name]
+            local buyer = PP.P.stationBuyer[name]
             -- (what it would pay itself: the cheapest of the AH's, its learned recipe's and its Blueprint's charge, FRV-454)
             local own, price = (Blueprint(s) or EMPTY).cost, FM.PicksStationPrice(s, craft)
             price = shared and group.price or (price and own and math_min(price, own)) or price or own
@@ -544,8 +563,8 @@ local function Tools(craft, reasons, c, camp)
             Station(s, "short", e) -- (your own pick, P.campYes)
         elseif s.own > 0 or s.placed then
             Station(s, s.own > 0 and "held" or "placed", e)
-        elseif P.toolsBought[s.name] then
-            e.price, e.from, st.matRide = FM.PicksStationPrice(s, m.craft), P.stationBuyer[s.name] or nil, true
+        elseif PP.P.toolsBought[s.name] then
+            e.price, e.from, st.matRide = FM.PicksStationPrice(s, m.craft), PP.P.stationBuyer[s.name] or nil, true
             Station(s, "ride", e)
         else
             local price, how, ahPrice = FM.PicksStationPrice(s, m.craft)
@@ -624,3 +643,6 @@ local function Confidence(row, d, b, saturation, notes, trial, sell)
     end
     return c
 end
+
+-- Handed on to the files after this one
+PP.NewTrial, PP.PlanCraft, PP.KeyOfName, PP.Tools, PP.Confidence = NewTrial, PlanCraft, KeyOfName, Tools, Confidence

@@ -169,7 +169,7 @@ H.test("triggers: the sources start a pass through FM.RequestPass alone, with a 
         -- the engine and what it runs are Calc.lua's own
         if file ~= ADDON .. "trade/Calc.lua" then
             for _, word in ipairs({ "ComputeTrade", "StartTrade", "ComputePicks%s*%(" }) do
-                local found = text:find(word) and not (word:find("ComputePicks") and file == ADDON .. "trade/Picks.lua")
+                local found = text:find(word) and not (word:find("ComputePicks") and file == ADDON .. "trade/picks/Count.lua")
                 H.eq(found or false, false, file .. " names " .. word)
             end
         end

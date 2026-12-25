@@ -19,7 +19,7 @@ M.BELT, M.VEST, M.BOOTS, M.HAT = "2001", "2002", "2003", "2004"
 
 M.FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "scan/Diff.lua", "scan/Snapshot.lua",
     "scan/Ledger.lua", "scan/Search.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Cost.lua", "trade/Week.lua",
-    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
+    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
 
 -- An item's records: 30 deep scans four hours apart up to now, the last at `unit`, those before at `older`, `sold` bought in
 -- each

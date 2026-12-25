@@ -43,9 +43,9 @@ local H = require("harness")
 
 local SOURCE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "trade/RequirementData.lua" }
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/RequirementData.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+    "trade/RequirementData.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/RequirementData.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
+    "trade/RequirementData.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
 
 local SEWING, TANNING, OVEN = "279945", "279941", "279990"
 local RED = "|cFFFF5555"
@@ -1604,7 +1604,7 @@ end)
 
 H.test("stations in the plan: the chat line of a click names the station it left out (FRV-740)", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua",
-        "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Picks.lua", "scan/SniperQuote.lua", "scan/Sniper.lua" })
+        "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/picks/", "scan/SniperQuote.lua", "scan/Sniper.lua" })
     env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
     FM.InitializeSavedData()
     Stub(FM, env)

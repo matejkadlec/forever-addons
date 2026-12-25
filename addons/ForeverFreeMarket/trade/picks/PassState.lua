@@ -1,36 +1,59 @@
+local _, FM = ...
+
+-- What a pass reads, once each: your units, listings, sales and deposits, an item's market and buyers, the room on
+-- the AH, the batch and its length, and which of your units the plan's picks took
+local PP = FM.PicksPlan
+
+local Dec = FM.Dec
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tonumber = tonumber
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local string_format = string.format
+local table_sort = table.sort
+local table_concat = table.concat
+
+local AH_CUT, ITEM_LIMIT, COMMODITY_LIMIT, GROW, HOLD = PP.AH_CUT, PP.ITEM_LIMIT, PP.COMMODITY_LIMIT, PP.GROW, PP.HOLD
+local FIRST_ITEM, FIRST_COMMODITY_SHARE, ECO_HALF = PP.FIRST_ITEM, PP.FIRST_COMMODITY_SHARE, PP.ECO_HALF
+local ECO_TWICE, ECO_DEPOSITS, LISTING_HOURS = PP.ECO_TWICE, PP.ECO_DEPOSITS, PP.LISTING_HOURS
+local LONGEST_LISTING, DEPOSIT_SHARE, LIST_HOURS, EMPTY = PP.LONGEST_LISTING, PP.DEPOSIT_SHARE, PP.LIST_HOURS, PP.EMPTY
+local M, Name, Count, Median, GREY, ORANGE, WHITE = PP.M, PP.Name, PP.Count, PP.Median, PP.GREY, PP.ORANGE, PP.WHITE
+
 ---------------------------------------------------------------- pass state
 
-local P -- state of one pass: view, demand cache, own position, plan state
 
 -- Whether a pick earns the Profit of the Picks row (FRV-126, FRV-635), and why it does not (FM.PickEarns,
 -- FM.PickUnderText)
 local function Earns(unit, unitCost, units, total)
-    return (FM.PickEarns(P.profit, unit, unitCost, units, total))
+    return (FM.PickEarns(PP.P.profit, unit, unitCost, units, total))
 end
 
 local function UnderProfit(unit, unitCost, units, total, verb)
-    return FM.PickUnderText(P.profit, unit, unitCost, units, total, verb)
+    return FM.PickUnderText(PP.P.profit, unit, unitCost, units, total, verb)
 end
 
 -- Behind the reason of a pick under the amount whose gold stopped it (FRV-635): a larger share can make it one
 -- (ShareRefused, IsGoldShort). With no amount checked a larger buy does not change the profit per item: nothing
 function FM.PickShareNote(limited)
-    if not (limited and P.profit.amount) then return "" end
-    return P.places > 1 and string_format(" (one pick's share, %s, buys no more)", M(P.perPick))
-        or string_format(" (the plan's gold, %s, buys no more)", M(P.budgetLeft))
+    if not (limited and PP.P.profit.amount) then return "" end
+    return PP.P.places > 1 and string_format(" (one pick's share, %s, buys no more)", M(PP.P.perPick))
+        or string_format(" (the plan's gold, %s, buys no more)", M(PP.P.budgetLeft))
 end
 
 -- Units you own (bags, bank and what waits in your mail, FRV-309; not what you wear): usable for crafting. Read once per
 -- pass, as OwnedOf's: a plan takes several frames (FRV-570)
 local function ItemCount(key)
-    local counted = P.counted
-    if P.asked then P.asked[key] = true end
+    local counted = PP.P.counted
+    if PP.P.asked then PP.P.asked[key] = true end
     if not counted[key] then counted[key] = (FM.Owned(key) or 0) + (FM.InMail and FM.InMail(key) or 0) end
     return counted[key]
 end
 
 local function Ladder(key)
-    local p = P.view.Get(key)
+    local p = PP.P.view.Get(key)
     return p and p.ladder or EMPTY
 end
 
@@ -55,8 +78,8 @@ end
 
 -- Your own record of an item (trade/Listings.lua, FRV-103): { proven, ranOut, at, sold72, pace }
 local function OwnRecord(key)
-    if P.asked then P.asked[key] = true end
-    return P.book.Proven(key)
+    if PP.P.asked then PP.P.asked[key] = true end
+    return PP.P.book.Proven(key)
 end
 
 -- Deposit as a share of the sale, from your invoices of the item (deposit / sale total); kept until a sale mail comes
@@ -91,13 +114,13 @@ end
 -- Units listed in the last minutes before the snapshot count in full: whether it has them is not known, and
 -- counting too many shows in the reason, too few would plan against your own auctions.
 local function Yours(key)
-    if P.asked then P.asked[key] = true end
-    local e = P.listings[key]
+    if PP.P.asked then PP.P.asked[key] = true end
+    local e = PP.P.listings[key]
     if not e then return 0 end
     if e.old == 0 then return e.n end
-    local known = P.yours[key]
+    local known = PP.P.yours[key]
     if known then return known end
-    local p = P.view.Get(key)
+    local p = PP.P.view.Get(key)
     local there = 0
     if p then
         local unmarked = {}
@@ -110,17 +133,17 @@ local function Yours(key)
         end
     end
     known = e.n - e.old + math_min(e.old, there)
-    P.yours[key] = known
+    PP.P.yours[key] = known
     return known
 end
 
 -- How fresh "you list" is, for the reasons: the snapshot took units off, or when the listings were last seen
 local function ListingSeen(key, listed)
-    local e = P.listings[key]
+    local e = PP.P.listings[key]
     if not e then return "none known" end
     if listed < e.n then return string_format("%s of %s can still be in the latest snapshot", Count(listed), Count(e.n)) end
-    if P.asked then P.asked.clock = true end
-    return string_format("last seen %s ago", FM.FormatAge(P.now - e.t))
+    if PP.P.asked then PP.P.asked.clock = true end
+    return string_format("last seen %s ago", FM.FormatAge(PP.P.now - e.t))
 end
 
 -- Room for new units of an item on the AH: a share of what circulates of it in 24h (the table's C/24h =
@@ -136,8 +159,8 @@ local function Room(row, need, any)
     local pace = type(row.sold12) ~= "number" and OwnRecord(row.key).pace or nil
     if type(row.sold12) ~= "number" and not pace and not any then return nil, "circulation not known yet (C/24h)" end
     local circ = pace or (tonumber(row.sold12) or 0) * 2
-    local pct = math_floor(P.circShare * 100 + 0.5)
-    local share = circ * P.circShare
+    local pct = math_floor(PP.P.circShare * 100 + 0.5)
+    local share = circ * PP.P.circShare
     -- the share itself must reach one craft or one unit: half a unit a day is not rounded up to a pick
     if share < need and not any then
         -- not rounded: "is 5, one craft makes 5" would contradict itself
@@ -146,32 +169,32 @@ local function Room(row, need, any)
             pace and " by your own sales" or "", pct, shown,
             need > 1 and string_format(", one craft makes %d", need) or "")
     end
-    return { circ = circ, cap = math_floor(share + 0.5), pct = pct, firstCap = circ * P.firstShare,
-        firstPct = math_floor(P.firstShare * 100 + 0.5), own = pace and true or nil }
+    return { circ = circ, cap = math_floor(share + 0.5), pct = pct, firstCap = circ * PP.P.firstShare,
+        firstPct = math_floor(PP.P.firstShare * 100 + 0.5), own = pace and true or nil }
 end
 
 -- How "you list" is known, never a silent 0: the auction lists (as old as the last look at the AH's Auctions
 -- tab) and the posts since, checked against the latest snapshot. Returns the note and its color.
 local function ListingNote(key, listed)
-    local e = P.listings[key]
+    local e = PP.P.listings[key]
     local known = e and e.n or 0
-    local info = P.listInfo
+    local info = PP.P.listInfo
     if listed < known then
         return string_format("Your listings: %s of the %s you listed can still be in the latest snapshot (%s old: what it "
-            .. "holds at your prices), the rest sold or ended.", Count(listed), Count(known), FM.FormatAge(P.now - (P.view.t or P.now))), GREY
+            .. "holds at your prices), the rest sold or ended.", Count(listed), Count(known), FM.FormatAge(PP.P.now - (PP.P.view.t or PP.P.now))), GREY
     end
     if known > 0 then
         local bits = {}
         if e.list > 0 then bits[#bits + 1] = string_format("%s in your auction lists", Count(e.list)) end
         if e.posts > 0 then bits[#bits + 1] = string_format("%s posted since", Count(e.posts)) end
         return string_format("Your listings: %s; last seen %s ago, what sold since counts until the AH says so.", table_concat(bits, ", "),
-            FM.FormatAge(P.now - e.t)), GREY
+            FM.FormatAge(PP.P.now - e.t)), GREY
     end
     if info.lists == 0 then
         return "Your auctions were never read: open the Auctions tab at the AH once. Until then only what you posted "
             .. "in the last 24h counts.", ORANGE
     end
-    local age = P.now - info.newest
+    local age = PP.P.now - info.newest
     if age > LONGEST_LISTING then
         return string_format("Your auctions were last read %s ago (the Auctions tab at the AH reads them): only what you "
             .. "posted since counts.", FM.FormatAge(age)), ORANGE
@@ -180,7 +203,7 @@ local function ListingNote(key, listed)
 end
 
 local function DepositPerItem(key, price)
-    local share = P.deposits[Name(key)] or DEPOSIT_SHARE
+    local share = PP.P.deposits[Name(key)] or DEPOSIT_SHARE
     return share * price
 end
 
@@ -211,12 +234,12 @@ end
 -- Buyers of an item from the deep scan records of the last 3 days (FM.Buyers in trade/Calc.lua: one copy for Picks
 -- and the flip rule, FRV-135), the units listed on average, today's scans' minimums
 local function Demand(key)
-    local d = P.demand[key]
+    local d = PP.P.demand[key]
     if d then return d end
-    local seen = FM.ItemDemand(key, P.nowMinutes) -- one parse of its records per pass (FRV-566)
+    local seen = FM.ItemDemand(key, PP.P.nowMinutes) -- one parse of its records per pass (FRV-566)
     local b = seen.buyers
     d = { intervals = b.intervals, auctions = b.auctions, day = seen.day }
-    P.demand[key] = d
+    PP.P.demand[key] = d
     if b.perDay then
         d.perDay = b.perDay
         d.trusted = d.intervals >= 3 and d.auctions >= 5
@@ -227,7 +250,7 @@ local function Demand(key)
     d.todayMins = seen.mins -- each of today's scans' minimum, for a flip's falling price (FM.FlipFalling, FRV-239)
     -- a commodity (FRV-71: it stacks) sells from one auction per post; Forever hides sellers, so every cancel and relist
     -- of its cheapest stacks looks like a purchase: its buyers run far above anyone's sales
-    d.commodity = (FM.ItemStacks and FM.ItemStacks(key, P.view.Get(key))) and true or false
+    d.commodity = (FM.ItemStacks and FM.ItemStacks(key, PP.P.view.Get(key))) and true or false
     return d
 end
 
@@ -460,30 +483,30 @@ end
 -- FM.PicksHolder); another character's units of an item are then an entry of their own in P.owned, P.stockLeft and
 -- P.taken (FM.PicksStockKey). Checked: everyone's are one stock, the crafter's own first
 function FM.PicksHolder(char)
-    P.holder = P.ownStock and char ~= nil and char ~= P.me and char or nil
+    PP.P.holder = PP.P.ownStock and char ~= nil and char ~= PP.P.me and char or nil
 end
 
 -- What a candidate's pick has done since the plan before (P.carry, FRV-104): only for the character it was made by (FRV-892)
 function FM.PicksCarry(c)
-    local carry = P.carry and P.carry[c.row.key]
+    local carry = PP.P.carry and PP.P.carry[c.row.key]
     return carry and carry.char == FM.CraftOtherChar(c.row.craft) and carry or nil
 end
 
 function FM.PicksStockKey(key)
-    return P.holder and (key .. "@" .. P.holder) or key
+    return PP.P.holder and (key .. "@" .. PP.P.holder) or key
 end
 
 local function OwnedOf(key)
     local sk = FM.PicksStockKey(key)
-    if P.asked then P.asked[sk] = true end
-    local o = P.owned[sk]
-    if not o and P.holder then
+    if PP.P.asked then PP.P.asked[sk] = true end
+    local o = PP.P.owned[sk]
+    if not o and PP.P.holder then
         -- another character's units alone (no purchase of yours is in them)
         for _, c in ipairs(FM.OtherCharsStock and FM.OtherCharsStock(key) or EMPTY) do
-            if c.char == P.holder then o = { c.all or 0, c.free or 0, nil, nil, 0, 0, c.all or 0, c.free or 0, { c } } end
+            if c.char == PP.P.holder then o = { c.all or 0, c.free or 0, nil, nil, 0, 0, c.all or 0, c.free or 0, { c } } end
         end
         o = o or { 0, 0, nil, nil, 0, 0, 0, 0, EMPTY }
-        P.owned[sk] = o
+        PP.P.owned[sk] = o
     end
     if not o then
         local all, sellable, bagSellable, bagAll = FM.Owned(key)
@@ -491,7 +514,7 @@ local function OwnedOf(key)
         if FM.InMail then mail, mailSellable = FM.InMail(key) end
         mail, mailSellable = mail or 0, mailSellable or 0
         local chars, charsAll, charsFree = EMPTY, 0, 0
-        if FM.OtherCharsStock and not P.ownStock then chars, charsAll, charsFree = FM.OtherCharsStock(key) end
+        if FM.OtherCharsStock and not PP.P.ownStock then chars, charsAll, charsFree = FM.OtherCharsStock(key) end
         charsAll, charsFree = tonumber(charsAll) or 0, tonumber(charsFree) or 0
         o = { (all or 0) + mail + charsAll, (sellable or 0) + mailSellable + charsFree, bagSellable, bagAll, mail,
             mailSellable, charsAll, charsFree, chars or EMPTY }
@@ -501,7 +524,7 @@ local function OwnedOf(key)
         -- the same at every later edit. A new plan the same, as of its pass's start (P.now, its picks' planAt): what the
         -- sniper bought while the pass ran was in this stock and came off the picks' purchases again (FRV-608). The units
         -- bought wait in the mail until taken out, then in your bags
-        local asOf = P.asOf or P.now
+        local asOf = PP.P.asOf or PP.P.now
         if asOf then
             local bought = FM.BoughtSince and FM.BoughtSince(key, asOf) or 0
             if bought > 0 then
@@ -519,7 +542,7 @@ local function OwnedOf(key)
                 end
             end
         end
-        P.owned[sk] = o
+        PP.P.owned[sk] = o
     end
     return o
 end
@@ -527,7 +550,7 @@ end
 -- Your materials: bags, bank and mail (FRV-309), used first; "Exclude stock for crafting" (FRV-90, default off) plans
 -- as if all three were empty (tools you own still count)
 local function StockOf(key)
-    if P.noStock then return 0 end
+    if PP.P.noStock then return 0 end
     return OwnedOf(key)[1]
 end
 
@@ -540,8 +563,8 @@ end
 local function HeldOf(key)
     local held = SellableOf(key)
     if held <= 0 then return 0 end
-    local left = P.stockLeft[FM.PicksStockKey(key)]
-    if left and not P.noStock then held = held - math_max(0, StockOf(key) - left) end
+    local left = PP.P.stockLeft[FM.PicksStockKey(key)]
+    if left and not PP.P.noStock then held = held - math_max(0, StockOf(key) - left) end
     return math_max(0, held)
 end
 
@@ -587,7 +610,7 @@ local function StockWhere(n, key, sellable, after, crafter, yours)
     end
     -- the units the picks before take, each in its own order (a crafter's pick its crafter's first)
     if after then
-        for _, t in ipairs(P.taken[FM.PicksStockKey(key)] or EMPTY) do
+        for _, t in ipairs(PP.P.taken[FM.PicksStockKey(key)] or EMPTY) do
             if after == true or t.rank < after then Take(t.n, t.char) end
         end
     end
@@ -676,7 +699,7 @@ end
 
 -- The plan picks that take your units of an item (P.taken, FRV-98): "pick #2", "picks #1, #2"
 local function TakenBy(key)
-    local taken = P.taken[FM.PicksStockKey(key)]
+    local taken = PP.P.taken[FM.PicksStockKey(key)]
     if not taken or not taken[1] then return nil end
     local ranks = {}
     for i, t in ipairs(taken) do ranks[i] = "#" .. t.rank end
@@ -712,7 +735,7 @@ local function UseStep(trial, marked, mode, crafter)
     end)
     local first = list[1]
     if not first then return nil end
-    local by = marked and (P.stockLeft[FM.PicksStockKey(first.key)] or StockOf(first.key)) < first.n and TakenBy(first.key)
+    local by = marked and (PP.P.stockLeft[FM.PicksStockKey(first.key)] or StockOf(first.key)) < first.n and TakenBy(first.key)
     local text = string_format(mode == "mail" and "mail %s %s from %s" or mode and "take %s %s from %s" or "use %s %s from %s",
         Count(first.n), Name(first.key), first.where)
     if mode == "mail" then text = text .. " to " .. tostring(crafter or FM.PlayerName()) end
@@ -722,7 +745,7 @@ local function UseStep(trial, marked, mode, crafter)
 end
 
 -- The steps that name your units, written again for a pick out of scope (marked, UseStep); a function of FM, as the main
--- chunk is at Lua 5.1's 200 locals
+-- chunk was at Lua 5.1's 200 locals until FRV-1069
 function FM.PickRemark(p)
     if not (p.trial and p.steps) then return end
     FM.PicksHolder(p.char)
@@ -730,3 +753,10 @@ function FM.PickRemark(p)
     if p.takeStep then p.steps[p.takeStep] = UseStep(p.trial, true, true, p.char) or p.steps[p.takeStep] end
     if p.mailStep then p.steps[p.mailStep] = UseStep(p.trial, true, "mail", p.char) or p.steps[p.mailStep] end
 end
+
+-- Handed on to the files after this one
+PP.Earns, PP.UnderProfit, PP.ItemCount, PP.Ladder, PP.OthersListed = Earns, UnderProfit, ItemCount, Ladder, OthersListed
+PP.NearMin, PP.DepositShares, PP.Yours, PP.Room, PP.ListingNote = NearMin, DepositShares, Yours, Room, ListingNote
+PP.Deposit8, PP.ListingExpected, PP.Demand, PP.Units, PP.Batch = Deposit8, ListingExpected, Demand, Units, Batch
+PP.BatchShort, PP.RoomLines, PP.BuyersPerDay, PP.OwnedOf = BatchShort, RoomLines, BuyersPerDay, OwnedOf
+PP.StockOf, PP.SellableOf, PP.HeldOf, PP.StockWhere, PP.UseStep = StockOf, SellableOf, HeldOf, StockWhere, UseStep

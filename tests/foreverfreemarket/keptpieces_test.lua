@@ -1,4 +1,4 @@
--- ForeverFreeMarket core/Store.lua (FM.kept, FM.LogLines), trade/Listings.lua, trade/Picks.lua: what a plan reads that did
+-- ForeverFreeMarket core/Store.lua (FM.kept, FM.LogLines), trade/Listings.lua, trade/picks/: what a plan reads that did
 -- not change is kept from the plan before (FRV-770).
 -- Rules:
 --   * every plan and every light pass gives the same with the kept pieces as without them, whatever happened between:
