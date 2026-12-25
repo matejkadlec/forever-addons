@@ -16,7 +16,7 @@ local NO_BLESSING, NO_AURA, NO_SEAL = "You don't have an active Blessing", "You 
     "You don't have an active Seal"
 
 local function Load()
-    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua",
+    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "reminders/", "Core.lua",
         "Totems.lua", "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "ReminderChecks.lua", "SettingsList.lua", "Spec.lua" }))
 end
 

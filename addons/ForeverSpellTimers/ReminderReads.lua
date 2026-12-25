@@ -1,7 +1,7 @@
 local _, ns = ...
 
 -- What the reminders read from the client besides the player's buffs, each only while a reminder that is on asks for it
--- (its reads in Reminders.lua): the shots and the signs of melee (FRV-864), the tracking, the pet and the ammo (FRV-865),
+-- (its reads in reminders/): the shots and the signs of melee (FRV-864), the tracking, the pet and the ammo (FRV-865),
 -- what is on the weapons (FRV-983) and in the bags (FRV-976), which demon is out (FRV-981), the cooldown of the Soulstones
 -- (FRV-982) and whether a shield is in the off hand (FRV-987). What it means is decided in ReminderChecks.lua. Every answer
 -- is checked for a secret value before it is used; a hidden or missing one is nil there.

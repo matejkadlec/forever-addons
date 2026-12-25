@@ -1,7 +1,7 @@
 local _, ns = ...
 
 -- The reminders' game side: what the client tells about the player's buffs, casts and stance bar, and the lines under
--- the bars. What a reminder is stands in Reminders.lua, how it stands is decided in ReminderCore.lua and
+-- the bars. What a reminder is stands in reminders/, how it stands is decided in ReminderCore.lua and
 -- ReminderChecks.lua, when the lines show in Conditions.lua, and what else the client is asked for in ReminderReads.lua.
 -- Nothing runs every frame: an event or the time of the next change brings the lines in step.
 

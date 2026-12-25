@@ -9,11 +9,11 @@ local H = require("harness")
 -- (FRV-981, FRV-982). The client's answers are faked here; whether the live client gives them like this is the
 -- in-game test's job.
 
-local FILES = { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua", "Totems.lua", "SealCycle.lua", "SealLog.lua",
+local FILES = { "JimsForeverSettings.lua", "Spells.lua", "reminders/", "Core.lua", "Totems.lua", "SealCycle.lua", "SealLog.lua",
     "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "ReminderChecks.lua", "TextEffects.lua", "SettingsList.lua",
     "EditMode.lua", "ForeverSpellTimers.lua", "ConditionState.lua", "Spec.lua", "ComboPoints.lua",
     "TotemReads.lua", "SealHelper.lua", "ReminderReads.lua",
-    "ReminderBlock.lua", "SealMeter.lua", "FightReads.lua", "SettingsPanel.lua" }
+    "ReminderBlock.lua", "SealMeter.lua", "FightReads.lua", "SettingsCards.lua", "SettingsPanel.lua" }
 local HAWK, COMMAND, MIGHT, WISDOM = 1293241, 20375, 19740, 20166
 local NAMES = { [HAWK] = "Summon Hawk", [COMMAND] = "Seal of Command", [MIGHT] = "Blessing of Might",
     [WISDOM] = "Seal of Wisdom",
@@ -335,7 +335,7 @@ local function Load(class, saved, prepare)
             return frame
         end
     end)
-    -- env.extraSpell: one more entry of Spells.lua, env.extraReminder: of Reminders.lua
+    -- env.extraSpell: one more entry of Spells.lua, env.extraReminder: of the reminders' registry
     ns.SPELLS[#ns.SPELLS + 1] = env.extraSpell
     ns.REMINDERS[#ns.REMINDERS + 1] = env.extraReminder
     env.FireEvent("ADDON_LOADED", "ForeverSpellTimers")

@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 2.28.0
+## Version: 2.28.2
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## SavedVariables: ForeverSpellTimersSettings, JimsForeverAddOnsDB
@@ -13,7 +13,16 @@
 JimsForeverAddOns.lua
 JimsForeverSettings.lua
 Spells.lua
-Reminders.lua
+reminders\Registry.lua
+reminders\Paladin.lua
+reminders\Hunter.lua
+reminders\Priest.lua
+reminders\Mage.lua
+reminders\Warlock.lua
+reminders\Rogue.lua
+reminders\Shaman.lua
+reminders\Warrior.lua
+reminders\Druid.lua
 Core.lua
 Totems.lua
 SealCycle.lua
@@ -35,4 +44,5 @@ ReminderReads.lua
 ReminderBlock.lua
 SealMeter.lua
 FightReads.lua
+SettingsCards.lua
 SettingsPanel.lua
