@@ -1,5 +1,9 @@
 # Changelog: Forever Craft Queue
 
+## 1.9.3
+
+- Internal: the AddOn's largest file is now five smaller ones, nothing changes in the game
+
 ## 1.9.1
 
 - Internal: one of my other AddOns has a new name in the shared code and the license file, nothing changes in the game

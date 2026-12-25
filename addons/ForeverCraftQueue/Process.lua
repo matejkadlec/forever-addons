@@ -1,3 +1,34 @@
+local addonName, ns = ...
+
+-- Process queue: a run of the queue, its steps, waits and stops; what Core.lua's state machine decides is carried out
+-- here (cut from ForeverCraftQueue.lua, FRV-1078).
+
+local L = ns.L
+local P = ns.Parts
+local ADDON_DISPLAY_NAME, SLASH_COMMAND = ns.ADDON_DISPLAY_NAME, ns.SLASH_COMMAND
+local IsSecret, CountOf, NameOf, IsUnlearned = ns.IsSecret, ns.CountOf, ns.NameOf, ns.IsUnlearned
+local ShowValue, Trace = P.ShowValue, P.Trace
+local CastsLeft, UnmetRequirement, CraftsBeyond, World = P.CastsLeft, P.UnmetRequirement, P.CraftsBeyond, P.World
+local RowText, CallAlert, PrintStep, FinishRun = P.RowText, P.CallAlert, P.PrintStep, P.FinishRun
+
+local ipairs = ipairs
+local pairs = pairs
+local pcall = pcall
+local type = type
+local tostring = tostring
+local string_format = string.format
+local CreateFrame = CreateFrame
+
+-- Seconds between two looks of a going run at the game
+local TICK = 0.2
+-- Seconds a closed profession window may stay closed before a going run ends: a window you switch to another
+-- profession by hand closes and shows again (0.24 s, 0.69 s and 2.17 s between the two in a saved log of the game,
+-- docs/forever-api-notes.md). Nothing starts in that time.
+local CLOSE_GRACE = 3
+
+-- "craft" / "open" while the AddOn's own call to the game runs (a call the game blocks is told apart by it)
+local calling
+
 --------------------------------------------------------------------------------
 -- Process queue (FRV-220): one press starts a run, every next row starts by itself where the game allows it
 --------------------------------------------------------------------------------
@@ -17,12 +48,12 @@ local function OpenProfession(row, auto)
         ok, opened = pcall(api.OpenTradeSkill, row.skillLine)
         calling = nil
     end
-    lastCall = string_format("OpenTradeSkill(%d) %s, returned %s%s", row.skillLine, ok and "ran" or "failed",
+    P.lastCall = string_format("OpenTradeSkill(%d) %s, returned %s%s", row.skillLine, ok and "ran" or "failed",
         ShowValue(opened), auto and ", without a press" or ", from a press")
-    Trace(lastCall)
-    local blocked = runner.opening and runner.opening.blocked
+    Trace(P.lastCall)
+    local blocked = P.runner.opening and P.runner.opening.blocked
     if not ok or blocked or (not IsSecret(opened) and opened == false) then
-        return ns.RunnerRefuse(runner, "open"), false
+        return ns.RunnerRefuse(P.runner, "open"), false
     end
     return nil, true
 end
@@ -32,23 +63,23 @@ end
 -- game refuses at once); nil when the call went out (whether a cast follows shows in the next seconds).
 local function CraftRow(row, casts, auto)
     if IsUnlearned(row.recipeID) then
-        lastCall = string_format("CraftRecipe(%d) not called: not learned", row.recipeID)
-        return ns.RunnerHalt(runner, "unknown", { row = row })
+        P.lastCall = string_format("CraftRecipe(%d) not called: not learned", row.recipeID)
+        return ns.RunnerHalt(P.runner, "unknown", { row = row })
     end
     local unmet = UnmetRequirement(row.recipeID)
     if unmet then
-        lastCall = string_format("CraftRecipe(%d) not called: requires %s", row.recipeID, unmet)
-        return ns.RunnerHalt(runner, "requires", { row = row, text = unmet })
+        P.lastCall = string_format("CraftRecipe(%d) not called: requires %s", row.recipeID, unmet)
+        return ns.RunnerHalt(P.runner, "requires", { row = row, text = unmet })
     end
     calling = "craft"
     local ok, err = pcall(C_TradeSkillUI.CraftRecipe, row.recipeID, casts)
     calling = nil
-    lastCall = string_format("CraftRecipe(%d, %d) %s%s", row.recipeID, casts,
+    P.lastCall = string_format("CraftRecipe(%d, %d) %s%s", row.recipeID, casts,
         ok and "ran" or ("failed: " .. tostring(err)), auto and ", without a press" or ", from a press")
     -- the room in your bags goes with it: what the game does with full bags is read from the saved trace (FRV-653)
-    Trace(lastCall .. ", " .. ns.SpaceDebug())
-    if not ok or (runner.batch and runner.batch.blocked) then
-        return ns.RunnerRefuse(runner, "craft")
+    Trace(P.lastCall .. ", " .. ns.SpaceDebug())
+    if not ok or (P.runner.batch and P.runner.batch.blocked) then
+        return ns.RunnerRefuse(P.runner, "craft")
     end
     return nil
 end
@@ -92,17 +123,17 @@ local function OnHalt(action)
     if reason == "off" then
         return
     end
-    if #queue == 0 then
+    if #P.queue == 0 then
         FinishRun()
         return
     end
     if reason == "stopped" then
-        note = L.STATUS_STOPPED_PLAIN
+        P.note = L.STATUS_STOPPED_PLAIN
         ns.Print(L.CHAT_STOPPED)
         return
     end
     local why = HaltText(action)
-    note = string_format(L.STATUS_STOPPED, why)
+    P.note = string_format(L.STATUS_STOPPED, why)
     ns.Print(L.CHAT_STOPPED_WHY, why)
     CallAlert()
 end
@@ -126,9 +157,9 @@ end
 -- Say in the chat (once per change) what the game turned out to allow without a key press
 local function TellAuto()
     for _, what in ipairs({ "craft", "open" }) do
-        local now = runner.auto[what]
-        if now ~= autoSeen[what] then
-            autoSeen[what] = now
+        local now = P.runner.auto[what]
+        if now ~= P.autoSeen[what] then
+            P.autoSeen[what] = now
             if now ~= nil then
                 local text = L[string.upper("AUTO_" .. what .. "_" .. (now and "yes" or "no"))]
                 Trace("without a press, " .. what .. ": " .. (now and "works" or "not taken"))
@@ -142,7 +173,7 @@ end
 -- (FRV-1000) and the option is on. A plain frame above everything that takes the wheel and nothing else (clicks and
 -- hover pass through), as ForeverFreeMarket's sniper uses: a wheel step on it is a key press for the game.
 local function UpdateCatcher()
-    local want = runner.active and runner.phase == "press" and not closedAt and ns.GetDB().wheel
+    local want = P.runner.active and P.runner.phase == "press" and not P.closedAt and ns.GetDB().wheel
         and not InCombatLockdown()
     if want and not catcher then
         catcher = CreateFrame("Frame", "ForeverCraftQueueWheelCatcher", UIParent)
@@ -175,7 +206,7 @@ end
 
 -- After a change of the run: its clock, the wheel catcher, the chat line of what the game allows, the panel
 local function UpdateRun()
-    FCQ:SetScript("OnUpdate", runner.active and OnUpdate or nil)
+    FCQ:SetScript("OnUpdate", P.runner.active and OnUpdate or nil)
     UpdateCatcher()
     TellAuto()
     ns.Refresh()
@@ -196,7 +227,7 @@ local function Perform(action, hardware)
             following, opened = OpenProfession(action.row, action.auto)
             if opened and hardware then
                 -- the window can be open at once (its events ran inside the call): the same press crafts
-                following = ns.RunnerStep(runner, World(true))
+                following = ns.RunnerStep(P.runner, World(true))
             end
         elseif kind == "press" then
             OnWait(action)
@@ -219,32 +250,32 @@ end
 
 -- One look of a going run at the game: a batch that ended, a profession that opened, a start the game did not take
 function ns.Tick()
-    if not runner.active then
+    if not P.runner.active then
         return
     end
-    local phase = runner.phase
+    local phase = P.runner.phase
     -- you closed the window under a batch or a waiting run: nothing starts while it is closed (it is not opened
     -- again under you), and a window that stays closed ends the run. While the run itself opens another profession,
     -- a closing is its own; while the game goes on with crafts the queue no longer wants, the run counts them first.
-    if closedAt and phase ~= "open" and not CraftsBeyond() then
-        if GetTime() - closedAt >= CLOSE_GRACE then
-            closedAt = nil
-            Perform(ns.RunnerHalt(runner, "closed"), false)
+    if P.closedAt and phase ~= "open" and not CraftsBeyond() then
+        if GetTime() - P.closedAt >= CLOSE_GRACE then
+            P.closedAt = nil
+            Perform(ns.RunnerHalt(P.runner, "closed"), false)
         end
         return
     end
-    local started = runner.batch and runner.batch.started
-    local action = ns.RunnerStep(runner, World(false))
+    local started = P.runner.batch and P.runner.batch.started
+    local action = ns.RunnerStep(P.runner, World(false))
     if action then
         Perform(action, false)
-    elseif runner.phase ~= phase or (runner.batch and runner.batch.started) ~= started then
+    elseif P.runner.phase ~= phase or (P.runner.batch and P.runner.batch.started) ~= started then
         UpdateRun()
     end
 end
 
 -- End a going run without a word (the queue emptied, the AddOn turned off) and redraw
 function ns.EndRun()
-    local action = ns.RunnerHalt(runner, "empty")
+    local action = ns.RunnerHalt(P.runner, "empty")
     if action then
         OnHalt(action)
     end
@@ -255,10 +286,10 @@ end
 -- wheel step while a run waits; the trace names it): starts the run, does what a waiting run waits for, or asks a
 -- going run to stop after its batch
 function ns.Process(source)
-    if not saved then
+    if not P.saved then
         return
     end
-    if source == "wheel" and closedAt then
+    if source == "wheel" and P.closedAt then
         -- the window was closed under the waiting run: a wheel step does not open it again (FRV-1000)
         return
     end
@@ -270,18 +301,18 @@ function ns.Process(source)
         ns.PrintError(L.ERROR_PROCESS_COMBAT)
         return
     end
-    if #queue == 0 then
+    if #P.queue == 0 then
         ns.Print(L.QUEUE_EMPTY)
         return
     end
-    note = nil
-    if not runner.active then
+    P.note = nil
+    if not P.runner.active then
         -- only a window closed during the run ends it
-        closedAt = nil
+        P.closedAt = nil
     end
-    Trace(string_format("press (%s)%s", runner.active and (runner.phase or "run") or "idle",
+    Trace(string_format("press (%s)%s", P.runner.active and (P.runner.phase or "run") or "idle",
         type(source) == "string" and (" by " .. source) or ""))
-    Perform(ns.RunnerPress(runner, World(true)), true)
+    Perform(ns.RunnerPress(P.runner, World(true)), true)
 end
 
 -- The game blocked a call of this AddOn (ADDON_ACTION_BLOCKED / FORBIDDEN: the AddOn, the function): for a craft
@@ -303,21 +334,28 @@ local function OnBlocked(event, blockedAddon, functionName)
     if not what then
         return
     end
-    saved.auto.blocked = string_format("%s: %s", event, name)
-    ns.RunnerBlocked(runner, what)
+    P.saved.auto.blocked = string_format("%s: %s", event, name)
+    ns.RunnerBlocked(P.runner, what)
 end
 
 -- Forget what the game allowed without a key press: the next run tries again (/fcq debug retry)
 function ns.ResetAuto()
-    local auto = saved.auto
+    local auto = P.saved.auto
     for key in pairs(auto) do
         if key ~= "build" then
             auto[key] = nil
         end
     end
     auto.craftStrikes, auto.openStrikes = 0, 0
-    autoSeen = {}
+    P.autoSeen = {}
     Trace("what the game allowed was forgotten")
     ns.Print(L.AUTO_RESET)
 end
 
+-- Handed on to the file after this one
+P.FCQ = FCQ
+P.OnHalt = OnHalt
+P.UpdateCatcher = UpdateCatcher
+P.UpdateRun = UpdateRun
+P.Perform = Perform
+P.OnBlocked = OnBlocked

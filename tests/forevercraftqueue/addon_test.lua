@@ -11,8 +11,8 @@ local H = require("harness")
 -- faked here; whether the live client gives them like this is the in-game test's job.
 
 local FILES = { "JimsForeverSettings.lua", "Locale.lua", "SettingsList.lua", "Core.lua", "Space.lua",
-    "ForeverCraftQueue.lua", "Bags.lua", "StationData.lua", "Stations.lua", "Api.lua", "ProfessionButton.lua",
-    "Panel.lua", "SettingsPanel.lua" }
+    "ForeverCraftQueue.lua", "Queue.lua", "Process.lua", "Events.lua", "Commands.lua", "Bags.lua", "StationData.lua",
+    "Stations.lua", "Api.lua", "ProfessionButton.lua", "Panel.lua", "SettingsPanel.lua" }
 
 local LEATHERWORKING, COOKING, ALCHEMY = 165, 185, 171
 local BOOTS, CLOAK, MEAT = 9207, 3760, 6680

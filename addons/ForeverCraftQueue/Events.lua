@@ -1,3 +1,21 @@
+local addonName, ns = ...
+
+-- The settings' way into every part, the events of the AddOn's one event frame and the key bindings (cut from
+-- ForeverCraftQueue.lua, FRV-1078).
+
+local L = ns.L
+local P = ns.Parts
+local ADDON_DISPLAY_NAME = ns.ADDON_DISPLAY_NAME
+local IsSecret = ns.IsSecret
+local CleanPosition, Trace, InitializeSavedData = P.CleanPosition, P.Trace, P.InitializeSavedData
+local CastsLeft, CraftsBeyond, OnSpellSucceeded = P.CastsLeft, P.CraftsBeyond, P.OnSpellSucceeded
+local FCQ, OnHalt, UpdateCatcher, UpdateRun = P.FCQ, P.OnHalt, P.UpdateCatcher, P.UpdateRun
+local Perform, OnBlocked = P.Perform, P.OnBlocked
+
+local type = type
+local select = select
+local string_format = string.format
+
 --------------------------------------------------------------------------------
 -- Settings
 --------------------------------------------------------------------------------
@@ -6,8 +24,8 @@
 -- wheel of a waiting run, the panel and its place
 function ns.ApplySettings()
     if not ns.IsEnabled() then
-        note = nil
-        local action = ns.RunnerHalt(runner, "off")
+        P.note = nil
+        local action = ns.RunnerHalt(P.runner, "off")
         if action then
             OnHalt(action)
             UpdateRun()
@@ -46,7 +64,7 @@ end
 
 -- Save the panel's free position (nil: the default place)
 function ns.SetPanelPosition(position)
-    saved.panelPos = CleanPosition(position)
+    P.saved.panelPos = CleanPosition(position)
 end
 
 --------------------------------------------------------------------------------
@@ -88,12 +106,12 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
         local loaded = ...
         if loaded == addonName then
             InitializeSavedData()
-        elseif loaded == "Blizzard_Professions" and saved and ns.HookProfessions then
+        elseif loaded == "Blizzard_Professions" and P.saved and ns.HookProfessions then
             ns.HookProfessions()
         end
         return
     end
-    if not saved then
+    if not P.saved then
         return
     end
     if event == "PLAYER_LOGIN" then
@@ -106,41 +124,41 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
             ns.HookProfessions()
         end
     elseif event == "TRADE_SKILL_SHOW" then
-        tradeSkillOpen = true
-        closedAt = nil
+        P.tradeSkillOpen = true
+        P.closedAt = nil
         UpdateCatcher()
         ns.WindowRecipesSoon()
-        if runner.active then
+        if P.runner.active then
             Trace("TRADE_SKILL_SHOW")
         end
         ns.RequestRefresh()
     elseif event == "TRADE_SKILL_CLOSE" then
-        tradeSkillOpen = false
+        P.tradeSkillOpen = false
         -- a going run ends when the window stays closed (ns.Tick)
-        closedAt = GetTime()
+        P.closedAt = GetTime()
         -- and gives the mouse wheel back at once
         UpdateCatcher()
-        if runner.active then
+        if P.runner.active then
             Trace("TRADE_SKILL_CLOSE")
         end
         ns.RequestRefresh()
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-        castAt = GetTime()
+        P.castAt = GetTime()
         -- also while the AddOn is off: the cooldown runs on
         ns.StationCast((select(3, ...)))
         if ns.IsEnabled() then
             OnSpellSucceeded(select(3, ...))
         end
     elseif event == "UNIT_SPELLCAST_START" then
-        castAt = GetTime()
+        P.castAt = GetTime()
         local spellID = CastSpell(...)
         if spellID then
-            ns.RunnerCast(runner, "start", spellID, castAt)
+            ns.RunnerCast(P.runner, "start", spellID, P.castAt)
         end
         ns.RequestRefresh()
     elseif event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_FAILED" then
         -- only noted: a batch that makes fewer crafts than asked for is what ends a run early
-        local batch = runner.active and runner.batch
+        local batch = P.runner.active and P.runner.batch
         if batch and batch.own and CastSpell(...) == batch.recipeID then
             Trace(string_format("%s of %s after %d of %d", event, batch.name, batch.made, batch.asked))
         end
@@ -148,15 +166,15 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
     elseif event == "UPDATE_TRADESKILL_CAST_STOPPED" then
         -- only noted for the trace: a saved log of the game shows it when a batch ends, also early
         -- (docs/forever-api-notes.md); the run tells a batch's end from the casts themselves
-        if runner.active then
+        if P.runner.active then
             Trace("UPDATE_TRADESKILL_CAST_STOPPED, casts left " .. CastsLeft())
         end
         ns.RequestRefresh()
     elseif event == "UI_ERROR_MESSAGE" then
         -- the game's own words while a run goes: why a start was refused or a batch ended early
         local _, message = ...
-        if runner.active and type(message) == "string" and not IsSecret(message) then
-            ns.RunnerError(runner, message, GetTime())
+        if P.runner.active and type(message) == "string" and not IsSecret(message) then
+            ns.RunnerError(P.runner, message, GetTime())
             Trace("game error: " .. message)
         end
     elseif event == "ITEM_DATA_LOAD_RESULT" then
@@ -170,12 +188,12 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
         -- a fight ends a run at once (after the crafts the game still makes beyond the queue); the combat lockdown
         -- itself begins only after this event, so the button's "In combat" comes with the delayed redraw
         if not CraftsBeyond() then
-            Perform(ns.RunnerHalt(runner, "combat"), false)
+            Perform(ns.RunnerHalt(P.runner, "combat"), false)
         end
         ns.RequestRefresh()
     else
         if event == "UNIT_SPELLCAST_STOP" then
-            castAt = GetTime()
+            P.castAt = GetTime()
         elseif event == "BAG_UPDATE_DELAYED" then
             ns.SpaceBagsChanged()
         elseif event == "TRADE_SKILL_LIST_UPDATE" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
@@ -204,4 +222,3 @@ function ForeverCraftQueue_TogglePanel()
         ns.TogglePanel()
     end
 end
-

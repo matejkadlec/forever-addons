@@ -1,3 +1,28 @@
+local _, ns = ...
+
+-- The slash commands: /fcq and its forms (cut from ForeverCraftQueue.lua, FRV-1078).
+
+local L = ns.L
+local P = ns.Parts
+local COLOR, ADDON_DISPLAY_NAME, SLASH_COMMAND = ns.COLOR, ns.ADDON_DISPLAY_NAME, ns.SLASH_COMMAND
+local GetVersion, CooldownOf = ns.GetVersion, ns.CooldownOf
+local ShowValue, recentCasts = P.ShowValue, P.recentCasts
+
+local print = print
+local ipairs = ipairs
+local pcall = pcall
+local type = type
+local tostring = tostring
+local select = select
+local string_format = string.format
+local string_lower = string.lower
+local strsplit = strsplit
+local strtrim = strtrim
+local math_max = math.max
+
+-- Lines of the runs' trace that /fcq debug prints
+local DEBUG_TRACE = 12
+
 --------------------------------------------------------------------------------
 -- Slash commands
 --------------------------------------------------------------------------------
@@ -54,31 +79,31 @@ local function PrintDebug()
     end
     local lines = {
         string_format("window: shown %s, open profession %s (%s, id %s), usable skill line %s",
-            tostring(ProfessionsFrame ~= nil and ProfessionsFrame:IsShown()), tostring(tradeSkillOpen),
+            tostring(ProfessionsFrame ~= nil and ProfessionsFrame:IsShown()), tostring(P.tradeSkillOpen),
             type(info) == "table" and ShowValue(info.professionName) or "-",
             type(info) == "table" and ShowValue(info.professionID) or "-", tostring(ns.OpenSkillLine())),
         string_format("state: data changing %s, NPC %s, linked %s, guild %s, crafting %s, recasts %s, combat %s",
             Call("IsDataSourceChanging"), Call("IsNPCCrafting"), Call("IsTradeSkillLinked"), Call("IsTradeSkillGuild"),
             tostring(ns.IsCrafting()), Call("GetRemainingRecasts"), tostring(InCombatLockdown())),
-        "last call: " .. (lastCall or "none"),
+        "last call: " .. (P.lastCall or "none"),
         "bags: " .. ns.SpaceDebug(),
         "last casts: " .. (#recentCasts > 0 and table.concat(recentCasts, ", ") or "none"),
-        string_format("run: %s%s%s", runner.active and (runner.phase or "going") or "not going",
-            runner.stopping and ", stopping" or "", runner.contrast and (", last refused try: " .. runner.contrast) or ""),
+        string_format("run: %s%s%s", P.runner.active and (P.runner.phase or "going") or "not going",
+            P.runner.stopping and ", stopping" or "", P.runner.contrast and (", last refused try: " .. P.runner.contrast) or ""),
         string_format("without a key press: craft %s (%d refused), open %s (%d refused), build %s%s",
-            ShowAuto(runner.auto.craft), runner.auto.craftStrikes or 0, ShowAuto(runner.auto.open),
-            runner.auto.openStrikes or 0, tostring(runner.auto.build),
-            runner.auto.blocked and (", blocked " .. runner.auto.blocked) or ""),
+            ShowAuto(P.runner.auto.craft), P.runner.auto.craftStrikes or 0, ShowAuto(P.runner.auto.open),
+            P.runner.auto.openStrikes or 0, tostring(P.runner.auto.build),
+            P.runner.auto.blocked and (", blocked " .. P.runner.auto.blocked) or ""),
         string_format(L.DEBUG_RETRY, SLASH_COMMAND)
     }
-    local step = #queue > 0 and ns.Step()
+    local step = #P.queue > 0 and ns.Step()
     if step then
         lines[#lines + 1] = string_format("next step: %s row %d (%s)%s", step.action, step.index, step.row.name,
             step.casts and (" x" .. step.casts) or "")
     end
     local materials = ns.Materials(true)
     local stations = ns.Stations()
-    for index, row in ipairs(queue) do
+    for index, row in ipairs(P.queue) do
         local cooldown = CooldownOf(row.recipeID, row.skillLine)
         local material = materials.rows[row.recipeID]
         lines[#lines + 1] = string_format("%d. %s x%d (recipe %d, %s %d), materials for %d (%s)%s", index, row.name,
@@ -92,9 +117,9 @@ local function PrintDebug()
         end
     end
     -- the end of the runs' trace (while it is saved, the whole of it is in the saved file)
-    lines[#lines + 1] = string_format(L.DEBUG_TRACE, SLASH_COMMAND, saved.debugTrace and L.ON or L.OFF)
-    for index = math_max(1, #trace - DEBUG_TRACE + 1), #trace do
-        lines[#lines + 1] = "trace: " .. trace[index]
+    lines[#lines + 1] = string_format(L.DEBUG_TRACE, SLASH_COMMAND, P.saved.debugTrace and L.ON or L.OFF)
+    for index = math_max(1, #P.trace - DEBUG_TRACE + 1), #P.trace do
+        lines[#lines + 1] = "trace: " .. P.trace[index]
     end
     for _, line in ipairs(lines) do
         print("  " .. COLOR.YELLOW .. line .. "|r")
@@ -103,9 +128,9 @@ end
 
 -- Save the runs' trace from now on, with what the session has of it, or end that and drop it from the saved data
 local function ToggleTrace()
-    saved.debugTrace = not saved.debugTrace or nil
-    ForeverCraftQueueDB.trace = saved.debugTrace and trace or nil
-    ns.Print(saved.debugTrace and string_format(L.TRACE_ON, SLASH_COMMAND) or L.TRACE_OFF)
+    P.saved.debugTrace = not P.saved.debugTrace or nil
+    ForeverCraftQueueDB.trace = P.saved.debugTrace and P.trace or nil
+    ns.Print(P.saved.debugTrace and string_format(L.TRACE_ON, SLASH_COMMAND) or L.TRACE_OFF)
 end
 
 -- /fcq debug and its forms, which its own lines name
@@ -135,7 +160,7 @@ local function ClearCommand()
         return
     end
     -- the confirmation lives in the panel
-    if ns.GetDB().confirmClear and #queue > 0 and ns.ShowPanel then
+    if ns.GetDB().confirmClear and #P.queue > 0 and ns.ShowPanel then
         ns.ShowPanel()
     end
     ns.ClearQueue(false)
@@ -159,7 +184,7 @@ local SUBCOMMANDS = {
 -- /fcq: without a subcommand it shows or hides the queue panel (FRV-131)
 SLASH_FCQ1 = SLASH_COMMAND
 SlashCmdList["FCQ"] = function(msg)
-    if not saved then
+    if not P.saved then
         return
     end
     local normalizedMsg = string_lower(strtrim(msg or ""))
