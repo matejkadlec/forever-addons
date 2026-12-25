@@ -782,6 +782,7 @@ ForeverSpellTimers (FRV-644):
   - the Shaman's imbue and shield (FRV-991) and the tabs of these two classes, the bars of the Warrior, Rogue, Druid and Shaman (FRV-986)
   - Slice and Dice by plain and hidden combo points, another target and a talent bought later (FRV-989)
   - the totems' bars, reminder, options and debug lines with hidden, failing and plain answers (FRV-992)
+  - Magma Totem's time by the rank of Trial by Fire (a respec, a `/reload` in a fight), and a buff's unusual time saved per character (FRV-1107)
   - the text for each choice of `With the wrong seal up` (FRV-878)
   - the seal meter through whole fights (what is saved, late and missing totals, a group, on / off, session IDs that start over) and `/fst seals` (FRV-848)
 - `conditions_test.lua`: the conditions for a text (FRV-875): each alone and together, their defaults, the seconds after a fight, the wait in a group (FRV-876), the two that hide (FRV-877), dead and on a flight path, the check of saved ones
