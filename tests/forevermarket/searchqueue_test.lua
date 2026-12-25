@@ -17,6 +17,8 @@
 --   * an item sold per auction is searched as Blizzard's pages search one (FRV-744): sorted by Buyout and Bid, with
 --     SendSearchQuery of the AH's own key of it (gear without one: of a key with its item level) or SendSellSearchQuery of
 --     its item ID, the second try with the other, the form that worked last first (FRV-758); a commodity with SendSearchQuery sorted by Price; a background item search also waits while Blizzard shows an item's Buy or Sell page
+--   * a background request also waits while a cancel of yours is on its way and a moment after a click on Cancelling
+--     (FM.AuctionsCancelling, FRV-1007), asked ones do not
 --   * a background request also waits while Blizzard shows any commodity Buy page, a sniped item's too (the sniper's own
 --     pause lets that page be; review round 1 of PR 100), in the queue's tick and in the sniper's slot
 --   * which search fits an item: one rule for every asker (FM.SearchKind, FRV-726), the sources in their order
@@ -305,6 +307,26 @@ H.test("search queue: a second search has the class of those who still want it (
     Tick(env, 3.1)
     local r = FM.searchQueue.requests[1]
     H.same({ r.key, r.asked, r.who, r.tries }, { "1", false, "undercut", 1 }, "background, the scan's")
+end)
+
+H.test("search queue: background work steps aside for a cancel, the sniper's slot too, and goes on after it (FRV-1007)", function()
+    local FM, env = Load()
+    FM.AuctionsCancelling = function() return env.cancelling == true end
+    env.cancelling = true
+    FM.SearchRequest("1", "c", "undercut")
+    Tick(env, 1)
+    Tick(env, 5)
+    H.eq(#env.sent, 0, "Undercut scan's search waits")
+    H.same({ FM.SearchRequestState("1", "undercut") }, { "queued", "cancel" }, "and says what for")
+    H.eq(FM.SearchRequestText("1", "undercut"), "A cancel is on its way: the check follows it.", "in words")
+    FM.SearchRequest("2", "c", "sell", true)
+    H.eq(env.sent[1][2], 2, "a row you look at goes")
+    Answer(FM, env, 2)
+    Tick(env, 5)
+    H.eq(#env.sent, 1, "the background still waits")
+    env.cancelling = false
+    Tick(env, 0.2)
+    H.eq(env.sent[2][2], 1, "the cancel answered: it goes on, nothing lost")
 end)
 
 H.test("search queue: a request that waits says what for, in words for the bars (FRV-728)", function()
