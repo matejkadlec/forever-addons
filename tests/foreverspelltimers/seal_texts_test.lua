@@ -131,7 +131,7 @@ H.test("saved settings: those of 2.1 get the defaults, chosen ones stay, broken 
     local tried = ns.CleanSettings({ sealHelper = { preCast = true, cast = { size = 39, effect = "pulse" } } })
     H.eq(tried.sealHelper, nil, "2.2.0's looks are gone")
     H.same(tried.wrathHelper, ns.DefaultSealHelper(), "and do not come back as saved ones")
-    H.same(db, { enabled = true, width = 240, height = 18, showIcon = false, unsealedWrath = false, x = 3, y = 4,
+    H.same(db, { enabled = true, width = 240, height = 18, showIcon = false, shortTotems = true, unsealedWrath = false, x = 3, y = 4,
         warnUnder = 0, warnColor = { r = 1, g = 0.15, b = 0.1 }, warnOpacity = 100,
         spells = { summonHawk = { enabled = false, color = { r = 0, g = 0, b = 1 }, opacity = 100 },
             paladinSeals = { enabled = false, color = { r = 1, g = 0, b = 0 }, opacity = 100 } } }, "everything else as it was")

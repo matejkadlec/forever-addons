@@ -3,7 +3,8 @@ local _, ns = ...
 -- The reminders that go by more than the player's buffs, without game calls (tests/foreverspelltimers/ runs it outside the
 -- client): what the shots and the signs of melee of the last seconds say about a fight (FRV-864), the tracking, the pet and
 -- the ammo (FRV-865), what is on the weapons (FRV-983) and in the bags (FRV-976), the Warlock's demon (FRV-981) and his
--- Soulstone (FRV-982). ReminderReads.lua asks the client for all of it; what it hides or does not answer is nil here and
+-- Soulstone (FRV-982), and the Shaman's totems (FRV-992). ReminderReads.lua asks the client for all of it but the totems,
+-- which are TotemReads.lua's; what it hides or does not answer is nil here and
 -- shows nothing.
 
 local ipairs = ipairs
@@ -369,6 +370,28 @@ function ns.REMINDER_CHECKS.soulstone(_, _, facts)
         return "missing"
     end
     return nil, ends
+end
+
+--------------------------------------------------------------------------------
+-- The Shaman's totems
+--------------------------------------------------------------------------------
+
+-- In a fight with an enemy to hit, once every slot has been empty for the time of the entry's option; a slot nobody knows
+-- shows nothing
+function ns.REMINDER_CHECKS.totems(_, entry, facts)
+    if not (facts.totems and facts.inCombat and facts.hasEnemy)
+        or facts.options[entry.totems.groupOption] and not facts.isGrouped then
+        return nil
+    end
+    local since, ends = ns.GetNoTotemSince(facts.totems, facts.now)
+    if not since then
+        return nil, ends
+    end
+    local showsAt = since + facts.options[entry.totems.delay]
+    if facts.now < showsAt then
+        return nil, showsAt
+    end
+    return "missing"
 end
 
 --------------------------------------------------------------------------------

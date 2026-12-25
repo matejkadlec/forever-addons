@@ -27,6 +27,9 @@ local NAME = "ForeverSpellTimersSettings"
 -- The page's geometry: the canvas is about 665 x 600 px (Blizzard_SettingsPanel.xml)
 local TABS_TOP = 6         -- the tabs' buttons under the header
 local CONTENT_TOP = 40     -- the tabs' scroll frames under the header
+-- A tab's least width. By itself the template takes that of its two side textures, about 72, and ten tabs would not fit
+-- into the page's 665
+local MIN_TAB_WIDTH = 58
 local CARD_X = 12          -- a card from the content's edges
 local CARD_HEAD = 20       -- a card's title above its box
 local CARD_GAP = 16        -- between a card and the next one's title
@@ -1094,10 +1097,34 @@ end
 -- The classes' tabs
 --------------------------------------------------------------------------------
 
+-- What the Shaman's four totem bars share, under their cards
+local function BuildTotems(tab)
+    local card = Card(tab, "Totems")
+    Check(card, {
+        name = "ShortTotems", path = "shortTotems",
+        tip = "Only Searing, Magma, Earthbind, Stoneclaw, Mana Tide and Grounding Totem have a bar. Switched off, every "
+            .. "totem has one, also those that stand for 5 minutes.",
+        why = function(db)
+            if WhyOff(db) then
+                return WhyOff(db)
+            end
+            for _, entry in ipairs(ns.SPELLS) do
+                if entry.track == "totem" and db.spells[entry.key].enabled then
+                    return nil
+                end
+            end
+            return "Needs the bar of a totem."
+        end
+    })
+    EndCard(card)
+end
+
+-- The card between a class's bars and its reminders, for what several of its bars share
+local BAR_CARDS = { SHAMAN = BuildTotems }
 -- The card under a class's bars and reminders
 local CLASS_CARDS = { PALADIN = BuildSealHelper }
 
--- A class: a card per spell of Spells.lua, its reminders, then the class's own card
+-- A class: a card per spell of Spells.lua, what they share, its reminders, then the class's own card
 local function BuildClass(tab, class)
     for _, entry in ipairs(ns.SpellsOfClass(ns.SPELLS, class)) do
         local path = "spells." .. entry.key
@@ -1121,6 +1148,9 @@ local function BuildClass(tab, class)
             end
         })
         EndCard(card)
+    end
+    if BAR_CARDS[class] then
+        BAR_CARDS[class](tab)
     end
     BuildClassReminders(tab, class)
     if CLASS_CARDS[class] then
@@ -1245,6 +1275,8 @@ local function RegisterSettingsPanel()
     end
 
     page = CreateFrame("Frame", "ForeverSpellTimersSettingsPanel")
+    -- read by the tabs' template (PanelTabButtonMixin:OnShow)
+    page.minTabWidth = MIN_TAB_WIDTH
 
     -- optional Settings callbacks: refresh when shown, the game's own "Defaults" of all settings
     page.OnRefresh = Refresh

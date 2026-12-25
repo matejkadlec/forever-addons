@@ -1,12 +1,13 @@
 local _, ns = ...
 
--- The player's spec (FRV-862), and which of the talents the reminders ask for the player has (FRV-865). Forever has one
--- specialization per class in the client's data, so there is no spec to ask for: it is the talent tree with the most
--- points, read the way Blizzard's talent frame fills its three headers (RefreshTreeHeaders in
--- Blizzard_PlayerSpells/Camelot/ClassTalents/Blizzard_ClassTalentsFrame.lua). Which tree leads is decided without game
--- calls (tests/foreverspelltimers/ runs it outside the client).
+-- The player's spec (FRV-862), which of the talents the reminders ask for the player has (FRV-865), and the rank of one a
+-- bar goes by (ns.WatchTalentRank, FRV-989). Forever has one specialization per class in the client's data, so there is
+-- no spec to ask for: it is the talent tree with the most points, read the way Blizzard's talent frame fills its three
+-- headers (RefreshTreeHeaders in Blizzard_PlayerSpells/Camelot/ClassTalents/Blizzard_ClassTalentsFrame.lua). Which tree
+-- leads and which rank counts is decided without game calls (tests/foreverspelltimers/ runs it outside the client).
 
 local ipairs = ipairs
+local math_max = math.max
 local next = next
 local pairs = pairs
 local pcall = pcall
@@ -44,6 +45,18 @@ function ns.FindSpec(class, trees)
     return lead
 end
 
+-- The rank of each talent from what the trees say of it: { spellID, rank, isActive } each, one per place that has it; of
+-- two talents that share a place only one is active, and the other has rank 0. [spell ID] = rank, a talent that is not
+-- listed is not in the answer
+function ns.PickTalentRanks(list)
+    local ranks = {}
+    for _, talent in ipairs(list) do
+        local rank = talent.isActive and talent.rank or 0
+        ranks[talent.spellID] = math_max(ranks[talent.spellID] or 0, rank)
+    end
+    return ranks
+end
+
 --------------------------------------------------------------------------------
 -- What the client tells
 --------------------------------------------------------------------------------
@@ -55,7 +68,8 @@ local frame = CreateFrame("Frame")
 local class = nil         -- the class token whose trees are followed, nil while nobody asks
 local trees = {}          -- the last read, in the talent frame's order
 local spec = nil          -- its skill line
-local talents = {}        -- [spell ID] = whether the player has that talent of ns.REMINDER_TALENTS, nil: not known
+local barTalent = nil      -- the spell ID of the talent whose rank a bar goes by, nil without one
+local talents = {}        -- [spell ID] = the player's rank in that talent of ns.REMINDER_TALENTS or barTalent, nil: not known
 local isReadQueued = false
 local isReadMissed = false -- the talents changed in a fight
 
@@ -84,15 +98,23 @@ local function ReadTrees()
     return list
 end
 
--- Which of the talents the class's reminders ask for the player has: the talent whose definition names the spell, with a
--- rank in it. A talent the trees do not name is not in the answer
-local function ReadTalents()
-    local wanted, found = {}, {}
+-- The talents somebody asks for: [spell ID] = true
+local function GetWantedTalents()
+    local wanted = {}
     for _, spellID in ipairs(ns.REMINDER_TALENTS[class] or {}) do
         wanted[spellID] = true
     end
+    if barTalent then
+        wanted[barTalent] = true
+    end
+    return wanted
+end
+
+-- The player's rank in each of them: of the talent whose definition names the spell (ns.PickTalentRanks)
+local function ReadTalents(wanted)
+    local list = {}
     if next(wanted) == nil then
-        return found
+        return list
     end
     local configID = C_SpecializationInfo.GetCombatConfigIDForSpecGroup(C_SpecializationInfo.GetActiveSpecGroup())
     for _, treeID in ipairs(C_Traits.GetConfigInfo(configID).treeIDs) do
@@ -103,19 +125,18 @@ local function ReadTalents()
                 local definition = info and info.definitionID and C_Traits.GetDefinitionInfo(info.definitionID)
                 local spellID = definition and definition.spellID
                 if spellID and wanted[spellID] then
-                    -- of two talents that share a place only one is active
-                    local isActive = not node.activeEntry or node.activeEntry.entryID == entryID
-                    found[spellID] = found[spellID] or isActive and node.activeRank > 0
+                    list[#list + 1] = { spellID = spellID, rank = node.activeRank,
+                        isActive = not node.activeEntry or node.activeEntry.entryID == entryID }
                 end
             end
         end
     end
-    return found
+    return ns.PickTalentRanks(list)
 end
 
 -- Read the trees and talents out of a fight; in one the last read stays
 local function Read()
-    if not class then
+    if not (class or barTalent) then
         return
     elseif InCombatLockdown() then
         isReadMissed = true
@@ -127,9 +148,10 @@ local function Read()
     local before, isNews = spec, false
     spec = ns.FindSpec(class, trees)
     -- apart from the trees: one that fails leaves the other. A secret answer fails here too
-    local isRead, found = pcall(ReadTalents)
+    local wanted = GetWantedTalents()
+    local isRead, found = pcall(ReadTalents, wanted)
     found = isRead and found or {}
-    for _, spellID in ipairs(ns.REMINDER_TALENTS[class] or {}) do
+    for spellID in pairs(wanted) do
         isNews = isNews or found[spellID] ~= talents[spellID]
     end
     talents = found
@@ -158,20 +180,39 @@ frame:SetScript("OnEvent", function(_, event)
     end
 end)
 
--- Follow the talents of a class from now on, nil: no longer
-function ns.WatchSpec(wanted)
-    if class == wanted then
-        return
-    end
-    class = wanted
+-- Listen while somebody asks, and read again
+local function Follow()
     frame:UnregisterAllEvents()
-    trees, spec, talents = {}, nil, {}
-    if class then
+    if class or barTalent then
         for _, event in ipairs(EVENTS) do
             frame:RegisterEvent(event)
         end
         QueueRead()
     end
+end
+
+-- Follow the talents of a class for its reminders from now on, nil: no longer
+function ns.WatchSpec(wanted)
+    if class == wanted then
+        return
+    end
+    class = wanted
+    -- the rank a bar goes by stays: in a fight it cannot be read again
+    trees, spec, talents = {}, nil, { [barTalent or 0] = talents[barTalent or 0] }
+    Follow()
+end
+
+-- Follow the player's rank in a talent for a bar from now on, nil: no longer
+function ns.WatchTalentRank(spellID)
+    if barTalent ~= spellID then
+        barTalent = spellID
+        Follow()
+    end
+end
+
+-- The player's rank in that talent, 0 without a point in it; nil while it is not known
+function ns.GetTalentRank(spellID)
+    return talents[spellID]
 end
 
 -- The skill line of the player's spec, nil without one
@@ -185,7 +226,11 @@ function ns.HasTalent(spellID)
     if ns.IsKnown(spellID) then
         return true
     end
-    return talents[spellID]
+    local rank = talents[spellID]
+    if rank == nil then
+        return nil
+    end
+    return rank > 0
 end
 
 -- What both say about each of those talents, for /fst debug reminders: { label, value } each
@@ -195,7 +240,7 @@ function ns.DescribeTalents()
         local inTrees = talents[spellID]
         list[index] = { (ns.GetSpellName(spellID) or "Talent " .. spellID) .. ":", string_format(
             "as a known spell %s, in the talent trees %s", ns.IsKnown(spellID) and "yes" or "no",
-            inTrees == nil and "not found" or inTrees and "yes" or "no") }
+            inTrees == nil and "not found" or inTrees > 0 and "yes" or "no") }
     end
     return list
 end

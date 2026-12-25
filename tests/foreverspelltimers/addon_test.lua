@@ -9,9 +9,10 @@ local H = require("harness")
 -- (FRV-981, FRV-982). The client's answers are faked here; whether the live client gives them like this is the
 -- in-game test's job.
 
-local FILES = { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua", "SealCycle.lua", "SealLog.lua",
+local FILES = { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua", "Totems.lua", "SealCycle.lua", "SealLog.lua",
     "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "ReminderChecks.lua", "TextEffects.lua", "SettingsList.lua",
-    "EditMode.lua", "ForeverSpellTimers.lua", "ConditionState.lua", "Spec.lua", "SealHelper.lua", "ReminderReads.lua",
+    "EditMode.lua", "ForeverSpellTimers.lua", "ConditionState.lua", "Spec.lua", "ComboPoints.lua",
+    "TotemReads.lua", "SealHelper.lua", "ReminderReads.lua",
     "ReminderBlock.lua", "SealMeter.lua", "FightReads.lua", "SettingsPanel.lua" }
 local HAWK, COMMAND, MIGHT, WISDOM = 1293241, 20375, 19740, 20166
 local NAMES = { [HAWK] = "Summon Hawk", [COMMAND] = "Seal of Command", [MIGHT] = "Blessing of Might",
@@ -93,7 +94,8 @@ local function Load(class, saved, prepare)
         if prepare then prepare(env) end
         env.UnitClass = function() return class:sub(1, 1) .. class:sub(2):lower(), class end
         env.LOCALIZED_CLASS_NAMES_MALE = { HUNTER = "Hunter", PALADIN = "Paladin", PRIEST = "Priest",
-            MAGE = "Mage", WARLOCK = "Warlock", WARRIOR = "Warrior", ROGUE = "Rogue", SHAMAN = "Shaman" }
+            MAGE = "Mage", WARLOCK = "Warlock", WARRIOR = "Warrior", ROGUE = "Rogue", SHAMAN = "Shaman",
+            DRUID = "Druid" }
         env.issecretvalue = function(value) return value == SECRET end
         env.StaticPopup_ShowCustomGenericConfirmation = function(data) env.popup = data end
         env.issecrettable = function(value) return value.hidden == true end
@@ -188,7 +190,21 @@ local function Load(class, saved, prepare)
         env.UnitOnTaxi = function(unit) return unit == "player" and (env.taxi or false) end
         env.InCombatLockdown = function() return env.fighting == true end
         -- env.isSilent: a client that does not call the buff hidden and yet shows none
-        env.C_Secrets = { ShouldSpellAuraBeSecret = function() return env.fighting == true and not env.isSilent end }
+        env.C_Secrets = { ShouldSpellAuraBeSecret = function() return env.fighting == true and not env.isSilent end,
+            ShouldTotemSlotBeSecret = function() return env.fighting == true end,
+            GetPowerTypeSecrecy = function() return env.hidesPoints and 2 or 0 end }
+        -- env.totems: [slot] = { spellID, start, duration }, hidden in a fight
+        env.GetTotemInfo = function(slot)
+            if env.fighting then return SECRET, SECRET, SECRET, SECRET, SECRET, SECRET, SECRET end
+            local totem = env.totems and env.totems[slot]
+            if not totem then return false, "", 0, 0, 0, 1, 0 end
+            return true, NAMES[totem[1]], totem[2], totem[3], 1, 1, totem[1]
+        end
+        -- env.points: the combo points on the target; env.hidesPoints: the client hides them
+        env.GetComboPoints = function(unit, target)
+            H.same({ unit, target }, { "player", "target" }, "the points on the target")
+            return env.hidesPoints and SECRET or env.points or 0
+        end
         env.C_SpellBook = { IsSpellKnown = function(id) return env.known[id] == true end }
         -- env.talents: the points per skill line of each talent group, env.talentGroup the one in use (1); each group has a
         -- config of its own with one tree. env.talentReads counts the looks at them
@@ -435,14 +451,16 @@ local function ResetCard(env)
 end
 
 H.test("the settings page: a tab per class on every character, each class's spells editable", function()
-    local ns, env, texts = Load("DRUID")
-    for index, name in ipairs({ "General", "Hunter", "Paladin", "Priest", "Mage", "Warlock", "Rogue", "Shaman" }) do
-        H.eq(Control(env, "Tab" .. index).shownText, name, "tab " .. index .. ": the classes with only reminders last")
+    local ns, env, texts = Load("MONK")
+    for index, name in ipairs({ "General", "Hunter", "Paladin", "Priest", "Mage", "Warlock", "Warrior", "Rogue", "Druid",
+        "Shaman" }) do
+        H.eq(Control(env, "Tab" .. index).shownText, name, "tab " .. index)
     end
-    H.eq(Control(env, "Tab9"), nil, "no more tabs")
+    H.eq(Control(env, "Tab11"), nil, "no more tabs")
+    H.eq(env.ForeverSpellTimersSettingsPanel.minTabWidth, 58, "narrow enough for the ten")
     H.eq(texts["Summon Hawk"] and texts["Seals"], true, "a card per spell")
     for _, key in ipairs({ "summonHawk", "paladinSeals" }) do
-        H.eq(Control(env, key).isOn, true, key .. " can be set by a Druid")
+        H.eq(Control(env, key).isOn, true, key .. " can be set by another class")
         Control(env, key).checked = false
         Control(env, key).scripts.OnClick(Control(env, key))
         H.eq(ns.GetDB().spells[key].enabled, false, key .. " is saved")
@@ -451,12 +469,12 @@ H.test("the settings page: a tab per class on every character, each class's spel
     H.eq(Control(env, "Scroll3"):IsShown() and not Control(env, "Scroll1"):IsShown(), true, "a click shows its tab")
 
     Cast(env, HAWK)
-    H.same(Bars(env), {}, "a Druid has no bars")
+    H.same(Bars(env), {}, "a class without spells has no bars")
     H.eq(Control(env, "Test").isOn, false, "nor test bars")
     env.printed = {}
     env.SlashCmdList.FST("test")
     H.eq(env.printed[1]:find("No spells of your class are tracked yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage, "
-        .. "Warlock", 1, true) ~= nil, true, "/fst test says why: " .. env.printed[1])
+        .. "Warlock, Warrior, Rogue, Druid, Shaman", 1, true) ~= nil, true, "/fst test says why: " .. env.printed[1])
     ns.SetOption("enabled", false)
     H.eq(Control(env, "WidthInput").isOn or Control(env, "summonHawk").isOn, false, "greyed while it is off")
     H.eq(Control(env, "Enabled").isOn, true, "but for the switch itself")
@@ -471,8 +489,9 @@ H.test("a class without tracked spells is told so on the page, by /fst and by Te
         Control(env, name).scripts.OnEnter(Control(env, name))
         return lines
     end
-    local LINE = "Nothing is tracked for a Druid yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage, Warlock."
-    local _, env, texts = Load("DRUID")
+    local LINE = "Nothing is tracked for a Monk yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage, Warlock, "
+        .. "Warrior, Rogue, Druid, Shaman."
+    local _, env, texts = Load("MONK")
     H.eq(texts[LINE], true, "the page's line")
     H.eq(Tip(env, "Test")[3], LINE, "Test Bars' tooltip")
     env.printed = {}
@@ -480,15 +499,14 @@ H.test("a class without tracked spells is told so on the page, by /fst and by Te
     H.eq(env.printed[1]:find(LINE, 1, true) ~= nil and env.printed[2]:find("Available commands", 1, true) ~= nil, true,
         "/fst: above the commands")
 
-    _, env, texts = Load("DRUID", nil, function(other)
-        other.extraSpell = { key = "shout", class = "WARRIOR", name = "Shout", note = "", track = "cast",
+    _, env, texts = Load("MONK", nil, function(other)
+        other.extraSpell = { key = "shout", class = "EVOKER", name = "Shout", note = "", track = "cast",
             spellIDs = { 1 }, duration = 10, max = 1, color = { r = 1, g = 0, b = 0 }, enabled = true }
     end)
-    H.eq(texts["Nothing is tracked for a Druid yet. Spell Timers has timers for: Hunter, Paladin, Priest, Mage, Warlock, Warrior."], true,
-        "another class")
-    H.eq(Control(env, "Tab7").shownText, "Warrior", "and its tab")
+    H.eq(texts[LINE:sub(1, -2) .. ", Evoker."], true, "another class")
+    H.eq(Control(env, "Tab11").shownText, "Evoker", "and its tab")
 
-    for _, class in ipairs({ "HUNTER", "PALADIN", "PRIEST", "MAGE", "WARLOCK", "ROGUE", "SHAMAN" }) do
+    for _, class in ipairs({ "HUNTER", "PALADIN", "PRIEST", "MAGE", "WARLOCK", "WARRIOR", "ROGUE", "DRUID", "SHAMAN" }) do
         _, env, texts = Load(class)
         for text in pairs(texts) do
             H.eq(text:find("Nothing is tracked", 1, true), nil, class .. "'s page")
@@ -4573,7 +4591,7 @@ H.test("the Warlock's tab: bars, reminders, options, what is greyed without its 
 end)
 
 --------------------------------------------------------------------------------
--- The Rogue (FRV-988), the Shaman (FRV-991): classes with reminders and no bars
+-- The Rogue's (FRV-988) and the Shaman's reminders (FRV-991)
 --------------------------------------------------------------------------------
 
 local LIGHTNING_SHIELD, WATER_SHIELD, ROCKBITER, WINDFURY_ENCHANT, CRIPPLING_POISON = 324, 408510, 8017, 283, 22
@@ -4649,7 +4667,7 @@ H.test("a Shaman's imbue and shield: before Water Shield is learned and after, i
     H.same(LinesNow(env), { NO_WATER }, "used up, with the option")
 end)
 
-H.test("the Rogue's and the Shaman's tab: reminders, options, what is greyed, the samples, no test bars (FRV-988, FRV-991)", function()
+H.test("the Rogue's and the Shaman's tab: reminders, options, what is greyed, the samples (FRV-988, FRV-991)", function()
     local ns, env = LoadArmed("SHAMAN", nil, LIGHTNING_SHIELD)
     for _, key in ipairs({ "roguePoison", "shamanImbue", "shamanShield" }) do
         H.eq(Control(env, "Reminder" .. key).checked, true, key .. " is on")
@@ -4666,7 +4684,7 @@ H.test("the Rogue's and the Shaman's tab: reminders, options, what is greyed, th
     env.SlashCmdList.FST("test")
     H.same(LinesNow(env), { "You don't have a weapon imbue on your main hand", "Switch to Windfury Weapon on your main hand",
         "Refresh your Lightning Shield before it expires" }, "/fst test: a Shaman")
-    H.eq(env.printed[1]:find("Sample reminders shown, but no test bars.", 1, true) ~= nil, true, "and why no bars: " .. env.printed[1])
+    H.eq(env.printed[1]:find("Test bars shown", 1, true) ~= nil, true, "beside the test bars: " .. env.printed[1])
 
     ns, env = LoadArmed("ROGUE")
     env.SlashCmdList.FST("test")
@@ -4674,4 +4692,295 @@ H.test("the Rogue's and the Shaman's tab: reminders, options, what is greyed, th
         "Refresh the poison on your main hand before it expires" }, "a Rogue")
     Click(env, "ReminderroguePoison", false)
     H.eq(ns.GetDB().reminders.show.roguePoison, false, "switched off")
+end)
+
+H.test("a class with reminders and no bars: /fst test shows the samples and says why there are no bars", function()
+    local _, env = LoadReminders(nil, function(env)
+        env.extraReminder = { key = "testStance", class = "MONK", name = "Stance", note = "", check = "own", tracks = "own",
+            spells = { { ids = { 1 } } }, texts = { missing = "No stance" }, enabled = true }
+    end, "MONK")
+    env.printed = {}
+    env.SlashCmdList.FST("test")
+    H.eq(env.printed[1]:find("Sample reminders shown, but no test bars.", 1, true) ~= nil, true, env.printed[1])
+end)
+
+--------------------------------------------------------------------------------
+-- The bars of the Warrior, Rogue, Druid and Shaman (FRV-986)
+--------------------------------------------------------------------------------
+
+NAMES[12328], NAMES[12975], NAMES[2565], NAMES[29166], NAMES[5217] = "Death Wish", "Last Stand", "Shield Block", "Innervate",
+    "Tiger's Fury"
+NAMES[16166], NAMES[13877], NAMES[2983] = "Lightning Mastery", "Blade Flurry", "Sprint"
+
+H.test("a Warrior's, a Druid's, a Rogue's and a Shaman's bars: from the buff or the cast, some off by default (FRV-986)", function()
+    local ns, env = Load("WARRIOR")
+    env.fighting = true
+    Cast(env, 12328)
+    Cast(env, 12975)
+    Cast(env, 2565)
+    H.same(Bars(env), { "Last Stand 20.0", "Death Wish 30.0" }, "Shield Block is off by default")
+    ns.SetOption("spells.warriorShieldBlock.enabled", true)
+    Cast(env, 2565)
+    H.same(Bars(env)[1], "Shield Block 7.0", "until it is switched on")
+
+    _, env = Load("DRUID")
+    env.fighting = true
+    Cast(env, 29166)
+    Cast(env, 5217)
+    H.same(Bars(env), { "Tiger's Fury 6.0", "Innervate 20.0" }, "a Druid's")
+
+    _, env = Load("ROGUE")
+    env.buffs = { { 3, 13877, 112, 15 } }
+    env.FireEvent("UNIT_AURA", "player")
+    H.same(Bars(env), { "Blade Flurry 12.0" }, "a Rogue's, read from the buff")
+    env.fighting = true
+    Cast(env, 2983)
+    H.eq(#Bars(env), 1, "Sprint is off by default")
+
+    _, env = Load("SHAMAN")
+    env.fighting = true
+    Cast(env, 16166)
+    H.same(Bars(env), { "Lightning Mastery 15.0" }, "a Shaman's")
+end)
+
+--------------------------------------------------------------------------------
+-- Slice and Dice by its combo points (FRV-989)
+--------------------------------------------------------------------------------
+
+local SLICE_2, IMPROVED_SLICE = 6774, 14165
+NAMES[SLICE_2] = "Slice and Dice"
+
+-- A Rogue with this many points in Improved Slice and Dice
+local function LoadRogue(rank, prepare)
+    local ns, env = Load("ROGUE", nil, function(env)
+        env.traits, env.talents = { { 14000, 5 }, { IMPROVED_SLICE, rank } }, { { 5, 0, 0 } }
+        if prepare then prepare(env) end
+    end)
+    Bars(env)
+    return ns, env
+end
+
+-- The client says how many combo points there are now
+local function SetPoints(env, points)
+    env.points = points
+    env.FireEvent("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+end
+
+-- A cast of Slice and Dice, which spends the points before it is told
+local function SliceAndDice(env)
+    env.FireEvent("UNIT_SPELLCAST_SENT", "player", "", "Cast-1", SLICE_2)
+    SetPoints(env, 0)
+    Cast(env, SLICE_2)
+end
+
+-- What a command prints, without its colors
+local function Printed(env, command)
+    env.printed = {}
+    env.SlashCmdList.FST(command)
+    return (table.concat(env.printed, "\n"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+H.test("Slice and Dice in a fight: by the points of the cast and the talent, a second one replaces it (FRV-989)", function()
+    local _, env = LoadRogue(2)
+    env.fighting = true
+    SetPoints(env, 3)
+    SliceAndDice(env)
+    H.same(Bars(env), { "Slice and Dice 19.5" }, "3 points: 15 s and 30% more")
+    env.clock = env.clock + 10
+    SetPoints(env, 1)
+    SliceAndDice(env)
+    H.same(Bars(env), { "Slice and Dice 11.7" }, "1 point")
+    env.clock = env.clock + 2
+    local text = Printed(env, "debug")
+    for _, part in ipairs({ "Combo points: 0 now, secrecy", "rank of the talent 2",
+        "Slice and Dice cast: 6774, 2 s ago, points 1, rank of the talent 2, 11.7 s",
+        "Slice and Dice (buff, 9 to 21 s, max 1, 2 spell IDs)" }) do
+        H.eq(text:find(part, 1, true) ~= nil, true, part .. " in " .. text)
+    end
+end)
+
+H.test("Slice and Dice with hidden points: no bar in a fight, the buff's own time once it can be read (FRV-989)", function()
+    local _, env = LoadRogue(0)
+    SetPoints(env, 5)
+    SliceAndDice(env)
+    H.same(Bars(env), { "Slice and Dice 21.0" }, "out of a fight")
+    env.fighting, env.hidesPoints = true, true
+    env.clock = env.clock + 10
+    env.FireEvent("UNIT_POWER_UPDATE", "player", SECRET)
+    SliceAndDice(env)
+    H.same(Bars(env), {}, "started over for a time nobody knows")
+    H.eq(Printed(env, "debug"):find("points unknown, rank of the talent 0, no length, so only the buff tells", 1, true) ~= nil, true,
+        "/fst debug says so")
+    env.clock = env.clock + 3
+    env.fighting = false
+    env.buffs = { { 9, SLICE_2, env.clock + 9, 12 } }
+    env.FireEvent("UNIT_AURA", "player")
+    H.same(Bars(env), { "Slice and Dice 9.0" }, "the buff tells after the fight")
+end)
+
+H.test("Slice and Dice: points on another target, a talent bought later, nobody listens with the bar off (FRV-989)", function()
+    local ns, env = LoadRogue(0)
+    SetPoints(env, 4)
+    env.points = 2
+    env.FireEvent("PLAYER_TARGET_CHANGED")
+    env.fighting = true
+    SliceAndDice(env)
+    H.same(Bars(env), { "Slice and Dice 12.0" }, "the points of the target he has now")
+    env.fighting = false
+    env.traits[2][2] = 3
+    env.FireEvent("TRAIT_CONFIG_UPDATED", 1001)
+    Bars(env)
+    env.fighting = true
+    SetPoints(env, 5)
+    SliceAndDice(env)
+    H.same(Bars(env), { "Slice and Dice 30.4" }, "the new rank")
+    env.fighting = false
+    ns.SetOption("reminders.enabled", false)
+    env.traits[2][2] = 1
+    env.FireEvent("TRAIT_CONFIG_UPDATED", 1001)
+    Bars(env)
+    env.fighting = true
+    SetPoints(env, 5)
+    SliceAndDice(env)
+    H.same(Bars(env), { "Slice and Dice 24.2" }, "the talent is read without the reminders too")
+    ns.SetOption("spells.rogueSliceAndDice.enabled", false)
+    env.GetComboPoints = function() error("nobody asks for the points") end
+    env.FireEvent("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+    H.eq(Printed(env, "debug"):find("Combo points", 1, true), nil, "nothing about them")
+end)
+
+--------------------------------------------------------------------------------
+-- The Shaman's totems (FRV-992)
+--------------------------------------------------------------------------------
+
+local SEARING, STONESKIN, MANA_TIDE, GROUNDING, TREMOR, RECALL, CALL = 3599, 8071, 16190, 8177, 8143, 36936, 66842
+NAMES[SEARING], NAMES[STONESKIN], NAMES[MANA_TIDE] = "Searing Totem", "Stoneskin Totem", "Mana Tide Totem"
+NAMES[GROUNDING], NAMES[TREMOR] = "Grounding Totem", "Tremor Totem"
+local NO_TOTEM = "You don't have an active Totem"
+
+-- The client says that a totem slot changed
+local function TellTotem(env, slot)
+    env.FireEvent("PLAYER_TOTEM_UPDATE", slot)
+end
+
+-- The time goes on and what waited for it runs
+local function Later(env, seconds)
+    env.clock = env.clock + seconds
+    env.FlushTimers()
+end
+
+H.test("totem bars: read out of a fight, by the casts and the events in one, one bar per element (FRV-992)", function()
+    local ns, env = Load("SHAMAN")
+    env.totems = { [1] = { SEARING, 95, 30 }, [2] = { STONESKIN, 95, 300 } }
+    TellTotem(env, 1)
+    TellTotem(env, 2)
+    H.same(Bars(env), { "Searing Totem 25.0" }, "only what lasts under a minute")
+    H.eq(env.ForeverSpellTimersBar1.icon.texture, "icon" .. SEARING, "with its icon")
+    ns.SetOption("shortTotems", false)
+    H.same(Bars(env), { "Searing Totem 25.0", "Stoneskin Totem 295.0" }, "every totem")
+    ns.SetOption("shortTotems", true)
+
+    env.fighting = true
+    Cast(env, GROUNDING)
+    TellTotem(env, 4)
+    Later(env, 1)
+    H.same(Bars(env), { "Searing Totem 24.0", "Grounding Totem 44.0" }, "a cast in a fight, whose event it explains")
+    TellTotem(env, 4)
+    Later(env, 1)
+    H.same(Bars(env), { "Searing Totem 23.0" }, "an event without a cast: it is gone")
+    TellTotem(env, SECRET)
+    Cast(env, SECRET)
+    H.same(Bars(env), { "Searing Totem 23.0" }, "hidden values say nothing")
+    Cast(env, RECALL)
+    H.same(Bars(env), {}, "Totemic Recall")
+    Cast(env, MANA_TIDE)
+    H.same(Bars(env), { "Mana Tide Totem 13.0" }, "another element")
+    Cast(env, CALL)
+    H.same(Bars(env), { "Mana Tide Totem 13.0" }, "a Call right after its own cast")
+    Later(env, 1)
+    Cast(env, CALL)
+    H.same(Bars(env), {}, "after another Call nobody knows")
+
+    env.totems = { [3] = { MANA_TIDE, env.clock, 13 } }
+    env.fighting = false
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    H.same(Bars(env), { "Mana Tide Totem 13.0" }, "read again after the fight")
+    env.totems = nil
+    env.FireEvent("PLAYER_DEAD")
+    H.same(Bars(env), {}, "dead")
+    ns.SetOption("spells.shamanWaterTotem.enabled", false)
+    env.fighting = true
+    Cast(env, MANA_TIDE)
+    H.same(Bars(env), {}, "its bar is off")
+end)
+
+H.test("a client that fails to answer about totems leaves the bars to the casts (FRV-992)", function()
+    local _, env = Load("SHAMAN", nil, function(env) env.isLogin = true end)
+    for _, answer in ipairs({ function() error("no access") end, function() end }) do
+        env.GetTotemInfo = answer
+        env.FireEvent("PLAYER_ENTERING_WORLD", false)
+        H.same(Bars(env), {}, "nothing known")
+        Cast(env, SEARING)
+        Later(env, 1)
+        H.same(Bars(env), { "Searing Totem 29.0" }, "his cast")
+    end
+end)
+
+H.test("You don't have an active Totem: in a group, some seconds without one, with an enemy; the debug lines (FRV-992)", function()
+    local ns, env = LoadArmed("SHAMAN", function(env) env.isGrouped = true end, TREMOR)
+    env.target = {}
+    env.FireEvent("PLAYER_TARGET_CHANGED")
+    H.same(Lines(env), {}, "out of a fight")
+    env.clock = env.clock + 3
+    Fight(env, true)
+    H.same(Lines(env), {}, "3 s without a totem")
+    env.clock = env.clock + 2
+    H.same(Lines(env), { NO_TOTEM }, "5 s, by the time alone")
+    Cast(env, TREMOR)
+    H.same(Lines(env), {}, "a totem, also one without a bar")
+    Later(env, 1)
+    TellTotem(env, 2)
+    Later(env, 1)
+    H.same(Lines(env), {}, "it died just now")
+    local text = DebugReminders(env)
+    for _, part in ipairs({ "Fire totem: empty, read from the client", "hidden by the client: true",
+        "Earth totem: empty, the game told of a change and no cast explains it 1 s ago",
+        "PLAYER_TOTEM_UPDATE: Earth, 1.0 s ago, no cast explains it" }) do
+        H.eq(text:find(part, 1, true) ~= nil, true, part .. " in " .. text)
+    end
+    env.clock = env.clock + 4
+    H.same(Lines(env), { NO_TOTEM }, "5 s after it died")
+    ns.SetOption("reminders.options.shamanTotemsDelay", 20)
+    H.same(Lines(env), {}, "a longer wait")
+    ns.SetOption("reminders.options.shamanTotemsDelay", 5)
+    Cast(env, CALL)
+    env.clock = env.clock + 30
+    H.same(Lines(env), {}, "a Call: nobody knows")
+    env.isGrouped = false
+    Cast(env, RECALL)
+    env.FireEvent("GROUP_ROSTER_UPDATE")
+    env.clock = env.clock + 10
+    H.same(Lines(env), {}, "alone")
+    ns.SetOption("reminders.options.shamanTotemsInGroup", false)
+    H.same(Lines(env), { NO_TOTEM }, "Only in a group off")
+end)
+
+H.test("the totems are read for a bar or the reminder only; the Shaman's tab (FRV-992)", function()
+    local ns, env = LoadArmed("SHAMAN")
+    H.eq(Control(env, "ShortTotems").checked and Control(env, "ShortTotems").isOn, true, "Only totems that last under a minute")
+    H.eq(Tip(env, "RemindershamanTotems")[4], "Your character has not learned a totem yet.", "greyed without a totem")
+    H.same({ Control(env, "ReminderOptionshamanTotemsDelayInput").shownText, Control(env, "ReminderOptionshamanTotemsInGroup").checked },
+        { "5", true }, "the options")
+    for _, key in ipairs({ "Fire", "Earth", "Water", "Air" }) do
+        ns.SetOption("spells.shaman" .. key .. "Totem.enabled", false)
+    end
+    H.eq(Tip(env, "ShortTotems")[4] or Tip(env, "ShortTotems")[3], "Needs the bar of a totem.", "greyed without their bars")
+    H.eq(ns.GetTotems() ~= nil, true, "the reminder still asks")
+    ns.SetOption("reminders.show.shamanTotems", false)
+    H.eq(ns.GetTotems(), nil, "nobody asks")
+    env.GetTotemInfo = function() error("nobody asks for a totem") end
+    TellTotem(env, 1)
+    Cast(env, SEARING)
+    H.same(Bars(env), {}, "no bar")
+    H.eq(Load("PALADIN").GetTotems(), nil, "and nobody of another class")
 end)

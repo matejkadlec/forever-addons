@@ -78,6 +78,7 @@ function Stubs.NewEnvironment()
         -- the unit filter is not kept: a test fires only the units it means
         function frame:RegisterUnitEvent(event) self.events[event] = true end
         function frame:UnregisterEvent(event) self.events[event] = nil end
+        function frame:UnregisterAllEvents() self.events = {} end
         function frame:Show() self.shown = true end
         function frame:Hide()
             local was = self.shown
