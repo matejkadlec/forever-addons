@@ -24,6 +24,7 @@ LOCAL = re.compile(r"^\t\d+\t[^\t]+\t(\d+)\t(\d+)$")
 NAME = re.compile(r"^\s*(?:local\s+)?(?:function\s+([\w.:]+)|([\w.]+)\s*=\s*function\b)")
 
 GENERATED = re.compile(r"^generated (\S+) (\S+)$")
+HEAD_LINES = 15  # a generated file names its generator within these first lines
 ENTRY = re.compile(r"^(\S+) (?:(lines|locals)|(upvalues|function) (\S+)) (?:(\d+)|until FRV-\d+)$")
 
 
@@ -123,7 +124,7 @@ def check(root, text):
         if not os.path.isfile(os.path.join(root, generator)):
             problems.append("%s: its generator %s does not exist" % (path, generator))
         with open(os.path.join(root, path), encoding="utf-8", errors="replace") as handle:
-            head = "".join(handle.readline() for _ in range(10))
+            head = "".join(handle.readline() for _ in range(HEAD_LINES))
         if "tools/" + os.path.basename(generator) not in head or "never edit by hand" not in head:
             problems.append("%s: its head does not name tools/%s and say \"never edit by hand\"" % (
                 path, os.path.basename(generator)))
@@ -286,6 +287,10 @@ class CheckTest(unittest.TestCase):
         self.assertProblem("addons/A/Data.lua: its generator addons/A/tools/build.py does not exist", entry)
         self.write("addons/A/tools/build.py", "")
         self.assertEqual([], self.problems(entry))
+        self.write("addons/A/Data.lua", "--\n" * (HEAD_LINES - 1) + head + "\n" * 1300)  # the head's last line
+        self.assertEqual([], self.problems(entry))
+        self.write("addons/A/Data.lua", "--\n" * HEAD_LINES + head + "\n" * 1300)  # below the head
+        self.assertProblem("addons/A/Data.lua: its head does not name tools/build.py", entry)
         self.write("addons/A/Data.lua", "-- Written by hand.\n" + "\n" * 1300)
         self.assertProblem("addons/A/Data.lua: its head does not name tools/build.py", entry)
 
