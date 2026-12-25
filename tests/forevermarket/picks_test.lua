@@ -48,9 +48,11 @@ local function Craft(key, circ24, makes, sell)
         sold12 = circ24 / 2, parts = { { key = "900", n = 1, unit = 1000, src = "ah" } } }
 end
 
--- Loads the AddOn with a market: `buyers` = units bought per 6h by item, the rows by tab; files: other files than FILES
-local function Setup(buyers, settings, gold, files)
+-- Loads the AddOn with a market: `buyers` = units bought per 6h by item, the rows by tab; files: other files than FILES.
+-- The items sold before (H.SoldBefore: batches of half the buyers of 8h), unless unsold: then a pick is a first batch
+local function Setup(buyers, settings, gold, files, unsold)
     local FM, env = H.LoadAddon("addons/ForeverMarket", files or FILES)
+    if not unsold then H.SoldBefore(FM) end
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
@@ -1295,9 +1297,9 @@ H.test("listings: proven is the most sold within 8h of a post of yours, ranOut w
 end)
 
 ---------------------------------------------------------------- the batch (FRV-103)
--- Rule: proven x 1.25 when your units ran out, x 0.75 when units were left; without your own record a first batch
--- (an item: half the buyers of 8h, at least 10 but that 10 never above the buyers of a day, at least 1, FRV-443; a
--- commodity: 6% of them, at most the first batch share of C/24h);
+-- Rule: proven x 1.25 when your units ran out (an item under half its buyers of 8h: x 2, at most to that half, FRV-956),
+-- x 0.75 when units were left; without your own record a first batch (an item: its buyers of 8h, at most 10 and at least
+-- 1, FRV-956; a commodity: 6% of them, at most the first batch share of C/24h);
 -- half when the margin is under the 8h deposit, twice for a commodity whose margin is 4 deposits or more; at most the
 -- room (share of C/24h) and 100 units (item) or 200 (commodity); what you list comes off, what you hold is inside it
 
@@ -1340,6 +1342,14 @@ local function Steps(pick)
     return table.concat(pick.steps, " > ")
 end
 
+-- The first note of a pick's tooltip that starts with `prefix`, or nil
+local function NoteWith(pick, prefix)
+    for _, l in ipairs(pick.reasons) do
+        if l[1] == "n" and l[2]:sub(1, #prefix) == prefix then return l[2] end
+    end
+    return nil
+end
+
 local function Mo(FM, copper)
     return (FM.MoneyShort or FM.FormatMoney)(copper)
 end
@@ -1358,8 +1368,9 @@ local function HillmanRecord(FM, r, key, unit)
 end
 
 H.test("batch: proven 25 and your units ran out: one listing of 31, what you hold is part of it (Hillman's Cloak)", function()
-    -- m 5s 47c (20s less the cut, less 13s 53c), d 2s 05c, 20 in your bags; C/24h 664: cap 166
-    local FM, env, r = Setup({ ["801"] = 90 }, nil, 100000)
+    -- m 5s 47c (20s less the cut, less 13s 53c), d 2s 05c, 20 in your bags; C/24h 664: cap 166. 60 buyers in 8h: half of
+    -- them (30) is no more than 25 x 1.25, so it does not grow faster (FRV-956)
+    local FM, env, r = Setup({ ["801"] = 45 }, nil, 100000)
     local craft, view = BatchMarket(FM, "801", 2000, 1353, 205, 664)
     HillmanRecord(FM, r, "801", 2000)
     Hold(FM, "801", 20)
@@ -1368,17 +1379,17 @@ H.test("batch: proven 25 and your units ran out: one listing of 31, what you hol
     H.eq(HasStep(pick, "list 31 at " .. Mo(FM, 2000) .. " for 8h (20 you hold)"), true, "list 31, 20 of them yours")
     H.eq(pick.batch, 31, "the batch")
     H.eq(pick.kind, "craft", "Craft and sell")
-    -- Expected (FRV-441): 31 units for the 120 buyers of 8h (360 a day), a load of 0.26, at its usual price: 82% sells,
-    -- 31 x (0.816 x 5s 47c - 0.184 x 2s 05c) = 1g 26s 61c, for 8h (1g 11s 29c by the flat 75% until 1.123)
-    H.eq(Raw(pick), 12661, "Expected before the confidence")
+    -- Expected (FRV-441): 31 units for the 60 buyers of 8h (180 a day), a load of 0.52, at its usual price: 75% sells,
+    -- 31 x (0.746 x 5s 47c - 0.254 x 2s 05c) = 1g 10s 32c, for 8h
+    H.eq(Raw(pick), 11032, "Expected before the confidence")
     H.eq(pick.listHours, 8, "8h")
     H.eq(Reason(pick, "Proven: 25 sold within 8h (" .. os.date("%m/%d %H:%M", FM.EPOCH + (NOW_MINUTES - 1800) * 60)
         .. "), your units ran out: one listing 31 (x 1.25)") ~= nil, true, "the batch line")
     local sells
     for _, l in ipairs(pick.reasons) do if l[1] == "l" and l[2] == "Sells" then sells = l[3] end end
-    H.eq(sells, "82% of one listing (31 units for 120 buyers in 8h, listed at its usual price)", "what sells and why")
+    H.eq(sells, "75% of one listing (31 units for 60 buyers in 8h, listed at its usual price)", "what sells and why")
     -- C/24h 80: the room's cap of 20 is under the 31
-    FM, env, r = Setup({ ["801"] = 90 }, nil, 100000)
+    FM, env, r = Setup({ ["801"] = 45 }, nil, 100000)
     craft, view = BatchMarket(FM, "801", 2000, 1353, 205, 80)
     HillmanRecord(FM, r, "801", 2000)
     Hold(FM, "801", 20)
@@ -1389,7 +1400,7 @@ end)
 H.test("batch: a margin under the deposit halves it: a Stock pick of 15 of the 20 you hold", function()
     -- m 1s 28c (20s less the cut, less 17s 72c) against d 2s 05c: 31.25 x 0.5 = 15.6. The margin is 7% of the unit's
     -- cost: the Profit of the Picks row is set to 5% (its default 10% would leave no pick, FRV-126)
-    local FM, env, r = Setup({ ["802"] = 90 }, { tableProfitPct = 5 }, 100000)
+    local FM, env, r = Setup({ ["802"] = 45 }, { tableProfitPct = 5 }, 100000)
     local craft, view = BatchMarket(FM, "802", 2000, 1772, 205, 664)
     HillmanRecord(FM, r, "802", 2000)
     Hold(FM, "802", 20)
@@ -1400,77 +1411,142 @@ H.test("batch: a margin under the deposit halves it: a Stock pick of 15 of the 2
         "the margin line")
 end)
 
-H.test("batch: without your own record, a first batch of half the buyers of 8h, at least 10; an item never doubles", function()
+H.test("batch: a first batch is at most 10 units, half of it under the deposit; an item never doubles by its margin", function()
     local function Make(key, perInterval, sell, cost, dep, gold)
-        local FM, env = Setup({ [key] = perInterval }, nil, gold or 100000)
+        local FM, env = Setup({ [key] = perInterval }, nil, gold or 100000, nil, true)
         local craft, view = BatchMarket(FM, key, sell, cost, dep, 400)
         local out = { crafts = { craft } }
         return Compute(FM, env, out, view)[key], out
     end
-    -- 440 buyers a day (146.7 in 8h), m 1s 28c, d 2s 05c: half of 73.3 = 36.7: 36
-    H.eq(Make("803", 110, 300, 157, 205).batch, 36, "half of a first batch under the deposit")
-    -- 8 buyers a day (2.7 in 8h), m 39s 10c, d 11s 65c (Shadowskin Gloves): at least 10 until 1.129, the buyers of a
-    -- day since FRV-443 (10 would be more than they buy)
-    H.eq(Make("804", 2, 10000, 5590, 1165, 1000000).batch, 8, "the buyers of a day, not 10")
-    -- 40 buyers a day (13.3 in 8h): at least 10
-    H.eq(Make("817", 10, 10000, 5590, 1165, 1000000).batch, 10, "at least 10")
-    -- 112 buyers a day (37.3 in 8h), m 3s 59c, d 20c: 18.7, an item is never doubled: 18
-    H.eq(Make("805", 28, 1000, 591, 20).batch, 18, "no boost for an item")
-    -- m exactly the deposit: not halved (60 buyers a day, 20 in 8h: a first batch of 10, a load of 0.5 that sells 75%;
-    -- FRV-441: with 36 a day the share of 10 units is 68%, under the minimum score)
+    -- 440 buyers a day (146.7 in 8h), m 25s 60c, d 41s: half of the 10
+    H.eq(Make("803", 110, 6000, 3140, 4100, 1000000).batch, 5, "half of a first batch under the deposit")
+    -- 8 buyers a day (2.7 in 8h), m 39s 10c, d 11s 65c (Shadowskin Gloves): as many as buy it in 8h, whole units
+    H.eq(Make("804", 2, 10000, 5590, 1165).batch, 2, "the buyers of 8h")
+    -- 112 buyers a day (37.3 in 8h), m 3s 59c, d 20c: 18 deposits, an item is never doubled
+    H.eq(Make("805", 28, 10000, 5910, 200, 1000000).batch, 10, "no boost for an item")
+    -- m exactly the deposit: not halved
     H.eq(Make("814", 15, 10000, 8500, 1000, 1000000).batch, 10, "a margin as big as the deposit is not under it")
 end)
 
--- FRV-443 (FRV-371's table: batches far above the buyers of 8h did not sell): an item's first batch is
--- max(half the buyers of 8h, min(10, the buyers of a day)), at least 1; the texts name the bound that set it
-H.test("batch: an item's first batch keeps its 10 under the buyers of a day, at least 1 (FRV-443)", function()
-    -- an item with b8 buyers in 8h (the buyers a day = 3 x b8) that sells at 10g (a single unit earns enough), d 1c,
-    -- C/24h 400 (room 100), one unit of others listed (more would be days of stock for so few buyers)
-    local function Make(key, b8, makes)
-        local FM, env = Setup({ [key] = 27 }, nil, 1000000)
-        local buyers = FM.Buyers
-        FM.Buyers = function(records, now)
-            local b = buyers(records, now)
-            b.perDay = 3 * b8
-            return b
-        end
-        local craft = BatchMarket(FM, key, 100000, 1000 * (makes or 1), 1, 400, makes)
-        craft.qty = 1
-        local view = View({ ["900"] = { ladder = { { 1000 * (makes or 1), 100000 } }, qty = 100000, own = 0 },
-            [key] = { ladder = { { 100000, 1 } }, qty = 1, own = 0 } })
-        local out = { crafts = { craft } }
-        return Compute(FM, env, out, view)[key], out
+-- An item with b8 buyers in 8h (the buyers a day = 3 x b8) that sells at 10g (a single unit earns enough), d 1c, C/24h
+-- 400 (room 100), one unit of others listed (more would be days of stock for so few buyers); sold: units of a post 30h
+-- ago that all sold within 8h, left: that many more that did not. Returns its pick and the pass
+local function Buyers8(key, b8, makes, sold, left)
+    local FM, env, r = Setup({ [key] = 27 }, nil, 1000000, nil, true)
+    local buyers = FM.Buyers
+    FM.Buyers = function(records, now)
+        local b = buyers(records, now)
+        b.perDay = 3 * b8
+        return b
     end
+    if sold then ProvenItem(FM, r, key, sold + (left or 0), 100000, sold) end
+    if left then ListRead(FM, r, 300) end
+    local craft = BatchMarket(FM, key, 100000, 1000 * (makes or 1), 1, 400, makes)
+    craft.qty = 1
+    local view = View({ ["900"] = { ladder = { { 1000 * (makes or 1), 100000 } }, qty = 100000, own = 0 },
+        [key] = { ladder = { { 100000, 1 } }, qty = 1, own = 0 } })
+    local out = { crafts = { craft } }
+    return Compute(FM, env, out, view)[key], out
+end
+
+-- FRV-956 (measured in FRV-951: his first batches of more units than buyers of 8h lost gold): an item's first batch is
+-- its buyers of 8h, at most 10 and at least 1; the texts name the bound that set it
+H.test("batch: an item's first batch is its buyers of 8h, at most 10 and at least 1 (FRV-956)", function()
+    local most = "No sales of your own yet: at most 10 for a first batch (%d buyers of 8h); more once it ran out"
     local cases = {
-        { 2, 6, "No sales of your own yet: a first batch, the buyers of a day (3 x the 2 of 8h) = 6; 10 would be more than they buy" },
-        { 1, 3, "No sales of your own yet: a first batch, the buyers of a day (3 x the 1 of 8h) = 3; 10 would be more than they buy" },
-        { 0.2, 1, "No sales of your own yet: a first batch of 1 (the buyers of a day, 3 x those of 8h, are under one; 10 would be more than they buy)" },
-        { 4, 10, "No sales of your own yet: at least 10 for a first batch (half of the 4 buyers of 8h is less)" },
-        { 30, 15, "No sales of your own yet: a first batch, half of the 30 buyers of 8h = 15" },
+        -- Nightscape Headband: 91 units planned on 22 Dec, 66 on 25 Dec
+        { 182, 10, most:format(182) },
+        { 164, 10, most:format(164) },
+        { 30, 10, most:format(30) },
+        { 12, 10, most:format(12) },
+        { 10, 10, most:format(10) },
+        { 9.9, 9, "No sales of your own yet: a first batch, the buyers of 8h = 9; more once it ran out" },
+        { 4, 4, "No sales of your own yet: a first batch, the buyers of 8h = 4; more once it ran out" },
+        { 1, 1, "No sales of your own yet: a first batch, the buyers of 8h = 1; more once it ran out" },
+        { 0.5, 1, "No sales of your own yet: a first batch of 1 (the buyers of 8h are under one)" },
     }
     for i, c in ipairs(cases) do
         local key = tostring(820 + i)
-        local pick, out = Make(key, c[1])
+        local pick, out = Buyers8(key, c[1])
         H.eq(pick and pick.batch, c[2], c[1] .. " buyers of 8h: " .. tostring(pick and "" or out.pickWhy and out.pickWhy[key]))
         H.eq(pick and Reason(pick, c[3]) ~= nil, true, c[1] .. " buyers of 8h: the tooltip's line")
     end
     -- the reason of a batch under one craft names the bound that set it
     local function Why(key, b8, makes)
-        local pick, out = Make(key, b8, makes)
+        local pick, out = Buyers8(key, b8, makes)
         H.eq(pick, nil, b8 .. " buyers of 8h, one craft makes " .. makes .. ": no pick")
         return Uncolored(tostring(out.pickWhy and out.pickWhy[key]))
     end
-    local why = Why("830", 2, 10)
-    H.eq(why:find("a first batch is 6 (the buyers of a day; 10 would be more than they buy), one craft makes 10", 1, true) ~= nil,
-        true, "the day bound: " .. why)
-    why = Why("831", 0.2, 2)
-    H.eq(why:find("a first batch is 1 (at least 1: the buyers of a day are fewer; 10 would be more than they buy), one craft makes 2",
-        1, true) ~= nil, true, "at least 1: " .. why)
-    why = Why("832", 4, 20)
-    H.eq(why:find("a first batch is 10 (at least 10), one craft makes 20", 1, true) ~= nil, true, "at least 10 as before: " .. why)
-    why = Why("833", 30, 20)
-    H.eq(why:find("a first batch is 15 (half of the 30 buyers of 8h), one craft makes 20", 1, true) ~= nil, true,
-        "half as before: " .. why)
+    H.eq(Why("830", 6, 10), "a first batch is 6 (the buyers of 8h), one craft makes 10", "the buyers")
+    H.eq(Why("831", 0.2, 2), "a first batch is 1 (at least 1: the buyers of 8h are fewer), one craft makes 2", "at least 1")
+    H.eq(Why("832", 30, 20), "a first batch is 10 (at most 10 until you sold some), one craft makes 20", "at most 10")
+end)
+
+-- FRV-956: a batch that ran out is followed by the larger of x 1.25 and the smaller of x 2 and half the buyers of 8h; one
+-- with units left holds as before (x 0.75)
+H.test("batch: an item that ran out far under its buyers doubles, up to half the buyers of 8h, then x 1.25 (FRV-956)", function()
+    local cases = {
+        -- buyers of 8h, sold, left, the next batch, how the tooltip words it
+        { 182, 10, nil, 20, "your units ran out: one listing 20 (x 2: still under half of the 182 buyers of 8h)" },
+        { 182, 20, nil, 40, "your units ran out: one listing 40 (x 2: still under half of the 182 buyers of 8h)" },
+        { 182, 40, nil, 80, "your units ran out: one listing 80 (x 2: still under half of the 182 buyers of 8h)" },
+        { 182, 80, nil, 100, "your units ran out: one listing 100 (x 1.25)" }, -- (half of the buyers, 91, is less)
+        { 182, 60, nil, 91, "your units ran out: one listing 91 (half of the 182 buyers of 8h)" },
+        { 30, 10, nil, 15, "your units ran out: one listing 15 (half of the 30 buyers of 8h)" },
+        { 12, 10, nil, 12, "your units ran out: one listing 12 (x 1.25)" },
+        { 182, 12, 8, 9, "units were left: one listing 9 (x 0.75)" },
+    }
+    for i, c in ipairs(cases) do
+        local key = tostring(840 + i)
+        local what = c[1] .. " buyers of 8h, " .. c[2] .. " sold" .. (c[3] and ", some left" or "")
+        local pick, out = Buyers8(key, c[1], nil, c[2], c[3])
+        H.eq(pick and pick.batch, c[4], what .. " " .. tostring(pick and "" or out.pickWhy and out.pickWhy[key]))
+        local line = pick and NoteWith(pick, "Proven: ") or ""
+        H.eq(line:sub(-#c[5]), c[5], what .. ": the tooltip's line")
+        H.eq(pick and NoteWith(pick, "not sold by you yet"), nil, what .. ": no first batch's confidence")
+    end
+    -- the reason of a batch under one craft words the growth too
+    local function Why(key, b8, makes, sold)
+        local pick, out = Buyers8(key, b8, makes, sold)
+        H.eq(pick, nil, b8 .. " buyers of 8h, one craft makes " .. makes .. ": no pick")
+        return Uncolored(tostring(out.pickWhy and out.pickWhy[key]))
+    end
+    H.eq(Why("850", 182, 50, 10), "one listing sells 20 (2 x the 10 you sold within 8h), one craft makes 50", "x 2")
+    H.eq(Why("851", 30, 50, 10), "one listing sells 15 (half of the 30 buyers of 8h, you sold 10 within 8h), one craft makes 50",
+        "half of the buyers")
+end)
+
+H.test("batch: a commodity that ran out still grows by a quarter (FRV-956 is for items)", function()
+    -- 4,400 buyers a day (1,467 in 8h), 40 sold, m 1s 50c against d 1s: neither halved nor doubled
+    local FM, env, r = Setup({ ["852"] = 1100 }, nil, 1000000, nil, true)
+    Commodities(FM, { "852" })
+    ProvenCommodity(FM, r, "852", 40, 1000, 40, 8)
+    local craft, view = BatchMarket(FM, "852", 1000, 800, 100, 10000)
+    local out = { crafts = { craft } }
+    local pick = Compute(FM, env, out, view)["852"]
+    H.eq(pick and pick.batch, 50, "40 x 1.25 " .. tostring(out.pickWhy and out.pickWhy["852"]))
+end)
+
+H.test("batch: an item's first batch counts at 90% confidence and says why; a commodity's does not (FRV-956)", function()
+    local function Conf(key, commodity, unsold)
+        local FM, env = Setup({ [key] = 110 }, nil, 1000000, nil, unsold)
+        if commodity then Commodities(FM, { key }) end
+        local craft, view = BatchMarket(FM, key, 10000, 5000, 100, 1000)
+        local out = { crafts = { craft } }
+        local pick = Compute(FM, env, out, view)[key]
+        H.eq(pick ~= nil, true, key .. ": a pick, not " .. tostring(out.pickWhy and out.pickWhy[key]))
+        return pick, NoteWith(pick, "not sold by you yet")
+    end
+    -- little price history is 70% for each of them
+    local pick, note = Conf("853", false, true)
+    H.eq(math.abs(pick.conf - 0.7 * 0.9) < 1e-9, true, "an item's first batch: " .. tostring(pick.conf))
+    H.eq(note, "not sold by you yet", "its reason")
+    pick, note = Conf("854", false, false)
+    H.eq(math.abs(pick.conf - 0.7) < 1e-9, true, "an item you sold: " .. tostring(pick.conf))
+    H.eq(note, nil, "no reason")
+    pick, note = Conf("855", true, true)
+    H.eq(math.abs(pick.conf - 0.7) < 1e-9, true, "a commodity's first batch: " .. tostring(pick.conf))
+    H.eq(note, nil, "no reason")
 end)
 
 H.test("batch: a commodity's first batch is 6% of the buyers of 8h, twice with a margin of 4 deposits or more", function()
@@ -1584,24 +1660,24 @@ H.test("sell share: a craft pick 25% over its usual price counts 48% of its 20 u
         "the Sells line")
 end)
 
-H.test("sell share: a Stock pick of 15 for the 120 buyers of 8h counts 86% of them sold", function()
-    -- the Stock pick of "a margin under the deposit halves it": 15 units, a load of 0.125 at the usual price, m 1s 28c
-    local FM, env, r = Setup({ ["802"] = 90 }, { tableProfitPct = 5 }, 100000)
+H.test("sell share: a Stock pick of 15 for the 60 buyers of 8h counts 82% of them sold", function()
+    -- the Stock pick of "a margin under the deposit halves it": 15 units, a load of 0.25 at the usual price, m 1s 28c
+    local FM, env, r = Setup({ ["802"] = 45 }, { tableProfitPct = 5 }, 100000)
     local craft, view = BatchMarket(FM, "802", 2000, 1772, 205, 664)
     HillmanRecord(FM, r, "802", 2000)
     Hold(FM, "802", 20)
     local pick = Compute(FM, env, { crafts = { craft } }, view)["802"]
     H.eq(pick.kind, "stock", "Stock")
-    local q = 0.9 / (1 + 15 / 120 / 2.5)
+    local q = 0.9 / (1 + 15 / 60 / 2.5)
     H.eq(math.abs(pick.sellShare - q) < 1e-9, true, "its share")
     H.eq(Raw(pick), math.floor(15 * (q * 128 - (1 - q) * 205) + 0.5), "Expected before the confidence")
-    H.eq(LineOf(pick, "Sells"), "about 86% in 8h", "One listing's short Sells line (FRV-547)")
-    H.eq(LastLineOf(pick, "Sells"), "86% of one listing (15 units for 120 buyers in 8h, listed at its usual price)", "the Sells line")
+    H.eq(LineOf(pick, "Sells"), "about 82% in 8h", "One listing's short Sells line (FRV-547)")
+    H.eq(LastLineOf(pick, "Sells"), "82% of one listing (15 units for 60 buyers in 8h, listed at its usual price)", "the Sells line")
 end)
 
 H.test("sell share: the same Stock pick, whose last 2 listings sold out against 60%, counts 8 points more", function()
     -- FRV-444: + (2 x 0.40) / (2 + 8) from the item's own batches (R.batches, FM.OwnShareCorrection)
-    local FM, env, r = Setup({ ["802"] = 90 }, { tableProfitPct = 5 }, 100000)
+    local FM, env, r = Setup({ ["802"] = 45 }, { tableProfitPct = 5 }, 100000)
     local craft, view = BatchMarket(FM, "802", 2000, 1772, 205, 664)
     HillmanRecord(FM, r, "802", 2000)
     Hold(FM, "802", 20)
@@ -1609,11 +1685,11 @@ H.test("sell share: the same Stock pick, whose last 2 listings sold out against 
         B(NOW_MINUTES - 600) .. "," .. B(12) .. "," .. B(12) .. "," .. B(60) }, ";")
     local pick = Compute(FM, env, { crafts = { craft } }, view)["802"]
     H.eq(pick.kind, "stock", "Stock")
-    local q = 0.9 / (1 + 15 / 120 / 2.5) + 0.08
+    local q = 0.9 / (1 + 15 / 60 / 2.5) + 0.08
     H.eq(math.abs(pick.sellShare - q) < 1e-9, true, "its share")
     H.eq(Raw(pick), math.floor(15 * (q * 128 - (1 - q) * 205) + 0.5), "Expected before the confidence")
-    H.eq(LineOf(pick, "Sells"), "about 94% in 8h", "One listing's short Sells line (FRV-547)")
-    H.eq(LastLineOf(pick, "Sells"), "94% of one listing (15 units for 120 buyers in 8h, listed at its usual price; your last 2 "
+    H.eq(LineOf(pick, "Sells"), "about 90% in 8h", "One listing's short Sells line (FRV-547)")
+    H.eq(LastLineOf(pick, "Sells"), "90% of one listing (15 units for 60 buyers in 8h, listed at its usual price; your last 2 "
         .. "listings of it sold better than that: +8%)", "the Sells line")
 end)
 
@@ -2168,14 +2244,6 @@ end)
 -- Rule: a scarce material of the plan (under 10 units within 5% of its cheapest price) x 0.9 once, the note naming
 -- it; stock listed by others over 4 days of buyers x 0.85; a price swing over 30% is a note only
 
--- The note of a pick's tooltip that starts with `prefix`, or nil
-local function NoteStarting(pick, prefix)
-    for _, r in ipairs(pick.reasons) do
-        if r[1] == "n" and r[2]:sub(1, #prefix) == prefix then return r[2] end
-    end
-    return nil
-end
-
 H.test("confidence: a scarce material x 0.9 with its name, 5 days of stock x 0.85, a price swing only a note", function()
     -- the base: 108 buyers a day, 50 listed by others, materials plentiful, no price history: 70%
     local FM, env = Setup({ ["840"] = 27 })
@@ -2186,19 +2254,19 @@ H.test("confidence: a scarce material x 0.9 with its name, 5 days of stock x 0.8
     local view = View({ ["900"] = { ladder = { { 1000, 8 }, { 2000, 100000 } }, qty = 100008, own = 0 } })
     local pick = Compute(FM, env, { crafts = { Craft("841", 400) } }, view)["841"]
     H.eq(math.abs(pick.conf - 0.7 * 0.9) < 1e-9, true, "x 0.9: " .. tostring(pick.conf))
-    H.eq(NoteStarting(pick, "few "), "few " .. FM.GetName("900") .. " at this price", "the note names it")
+    H.eq(NoteWith(pick, "few "), "few " .. FM.GetName("900") .. " at this price", "the note names it")
     -- 8 buyers a day and 50 listed by others: 6 days of stock
     FM, env = Setup({ ["842"] = 2 })
     pick = Compute(FM, env, { crafts = { Craft("842", 400) } })["842"]
     H.eq(math.abs(pick.conf - 0.7 * 0.85) < 1e-9, true, "x 0.85: " .. tostring(pick.conf))
-    H.eq(NoteStarting(pick, "6 days of stock listed") ~= nil, true, "the note")
+    H.eq(NoteWith(pick, "6 days of stock listed") ~= nil, true, "the note")
     -- a 40% swing with price history: no factor, a note
     FM, env = Setup({ ["843"] = 27 })
     local craft = Craft("843", 400)
     craft.avgN, craft.rawMin, craft.rawMax = 5, 8000, 12000
     pick = Compute(FM, env, { crafts = { craft } })["843"]
     H.eq(pick.conf, 1, "no factor")
-    H.eq(NoteStarting(pick, "price swung"), "price swung 40% in 3 days", "the note")
+    H.eq(NoteWith(pick, "price swung"), "price swung 40% in 3 days", "the note")
 end)
 
 ---------------------------------------------------------------- the order and the plan log (FRV-103)
@@ -4136,6 +4204,7 @@ end)
 H.test("budget: Gold of all characters adds your other characters' last recorded gold, a forgotten one does not count", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
         "scan/Ledger.lua", "scan/Characters.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" })
+    H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)

@@ -156,6 +156,26 @@ function H.Run()
     return failed
 end
 
+-- Every item that sells per auction has a sales record of yours: 3 quarters of it, what the next listing plans when units
+-- were left, are half its buyers of 8 hours, at least 10 but never more than its buyers of a day, and at least 1 unit. For
+-- the tests of something else that need more units than a first batch has (at most 10, and its confidence x 0.9, FRV-956).
+-- An item with a record of its own keeps it; one with too few scans with buyers, and a commodity, has none
+function H.SoldBefore(FM)
+    local Record = FM.ListingsRecord
+    function FM.ListingsRecord(now, fill)
+        local book = Record(now, fill)
+        local function Proven(key)
+            local own = book.Proven(key)
+            if own.proven > 0 or FM.ItemStacks and FM.ItemStacks(key) then return own end
+            local buyers = FM.ItemDemand(key, now).buyers
+            if not buyers.perDay or buyers.intervals < 3 or buyers.auctions < 5 then return own end
+            local batch = math.max(buyers.perDay / 6, math.min(10, buyers.perDay), 1)
+            return setmetatable({ proven = batch / 0.75, ranOut = false }, { __index = own })
+        end
+        return setmetatable({ Proven = Proven }, { __index = book })
+    end
+end
+
 -- ForeverMarket's "Auto-refresh" with every one of its triggers ticked (Settings > General, FRV-721), or off: what most tests
 -- of a pass that follows the data start from. The defaults (all but two ticked) are triggers_test.lua's
 function H.AutoRefresh(FM, on)

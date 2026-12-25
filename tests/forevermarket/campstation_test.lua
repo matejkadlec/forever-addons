@@ -49,6 +49,7 @@ end
 -- The planner; held[key]: the units you hold
 local function Setup(dynamic)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     FM.InitializeSavedData()
     H.AutoRefresh(FM, true)
     FM.GetSettings().tablePicksDynamic = dynamic or false

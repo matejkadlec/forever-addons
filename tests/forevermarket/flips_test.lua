@@ -734,7 +734,8 @@ H.test("flip picks: units bought for a Dip pick wait at its target after the ite
     local why
     pick, why = Pass({})
     H.eq(pick ~= nil, true, "a pick, not " .. tostring(why.pickWhy and why.pickWhy["810"]))
-    H.same({ FM.PickKind(pick), pick.listAt, pick.invest, pick.held }, { "swait", 9500, 0, 13 }, "Stock, wait at the Dip's 95s")
+    -- 10 of the 13: no Dip any more, so its listing is a first batch of an item you never sold (FRV-956)
+    H.same({ FM.PickKind(pick), pick.listAt, pick.invest, pick.held }, { "swait", 9500, 0, 10 }, "Stock, wait at the Dip's 95s")
     H.eq(pick.steps[1]:find("^wait until the price is ") ~= nil, true, "its wait step: " .. pick.steps[1])
     local note
     for _, r in ipairs(pick.reasons) do

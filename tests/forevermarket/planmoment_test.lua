@@ -41,6 +41,7 @@ end
 -- Nothing in the bags: what you hold is what the purchase log says you bought, waiting in your mail (FM.InMail)
 local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false
     FM.GetSettings().tablePicksFormula = "ppg"

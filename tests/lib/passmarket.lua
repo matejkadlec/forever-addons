@@ -70,6 +70,7 @@ table.insert(MARKET[M.FEW][1], 1, { 800, 5 })
 -- to change
 function M.Load(files, before)
     local FM, env = H.LoadAddon("addons/ForeverMarket", files or M.FILES, before)
+    H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.UnitName = function() return "Tester" end
     env.UnitNameUnmodified = function() return "Tester" end

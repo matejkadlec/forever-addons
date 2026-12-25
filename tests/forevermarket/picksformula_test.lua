@@ -31,6 +31,7 @@ local G = 10000 -- copper per gold
 
 local function Load(files)
     local FM, env = H.LoadAddon("addons/ForeverMarket", files or PICK_FILES)
+    H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     FM.InitializeSavedData()
     H.AutoRefresh(FM, true) -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
     env.clock = FM.EPOCH + NOW_MINUTES * 60

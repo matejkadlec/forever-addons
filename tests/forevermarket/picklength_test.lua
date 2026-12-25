@@ -40,6 +40,7 @@ end
 -- without one)
 local function Setup(deposits, settings, gold)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     FM.InitializeSavedData()
     local s = FM.GetSettings()
     s.tablePicksDynamic, s.tablePicksFormula = false, "ppg"
