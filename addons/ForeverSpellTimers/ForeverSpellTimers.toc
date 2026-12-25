@@ -1,10 +1,10 @@
 ## Interface: 16001
 ## Title: |cFFFF8000Forever|r Spell Timers
-## Notes: Countdown bars for timed spells: a Paladin's seals and the Unsealed Wrath seal cycle, a Hunter's Summon Hawk, a Priest's Weakened Soul and Vampiric Embrace, a Mage's Ice Barrier, a Warlock's Banish, a Warrior's Shield Wall, a Rogue's Slice and Dice, a Druid's Barkskin, a Shaman's short totems. Reminders for the buffs a Paladin, a Hunter, a Priest, a Mage, a Warlock or a Shaman forgot to keep up, for a Hunter's tracking, pet and ammo, a Mage's mana gem, a Warlock's demon and stones, a Rogue's poisons, and a Shaman's weapon imbue and totems.
+## Notes: Countdown bars for timed spells: a Paladin's seals and the Unsealed Wrath seal cycle, a Hunter's Summon Hawk, a Priest's Weakened Soul and Vampiric Embrace, a Mage's Ice Barrier, a Warlock's Banish, a Warrior's Shield Wall, a Rogue's Slice and Dice, a Druid's Barkskin, a Shaman's short totems. Reminders for the buffs a Paladin, a Hunter, a Priest, a Mage, a Warlock, a Shaman, a Warrior or a Druid forgot to keep up, for a Hunter's tracking, pet and ammo, a Mage's mana gem, a Warlock's demon and stones, a Rogue's poisons, a Shaman's weapon imbue and totems, a Warrior's stance and shield, and a Druid's form.
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 2.26.0
+## Version: 2.27.0
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## SavedVariables: ForeverSpellTimersSettings, JimsForeverAddOnsDB

@@ -3,9 +3,8 @@ local _, ns = ...
 -- The reminders that go by more than the player's buffs, without game calls (tests/foreverspelltimers/ runs it outside the
 -- client): what the shots and the signs of melee of the last seconds say about a fight (FRV-864), the tracking, the pet and
 -- the ammo (FRV-865), what is on the weapons (FRV-983) and in the bags (FRV-976), the Warlock's demon (FRV-981) and his
--- Soulstone (FRV-982), and the Shaman's totems (FRV-992). ReminderReads.lua asks the client for all of it but the totems,
--- which are TotemReads.lua's; what it hides or does not answer is nil here and
--- shows nothing.
+-- Soulstone (FRV-982), the Shaman's totems (FRV-992) and a tank's shield (FRV-987). ReminderReads.lua asks the client for
+-- all of it but the totems, which are TotemReads.lua's; what it hides or does not answer is nil here and shows nothing.
 
 local ipairs = ipairs
 local math_huge = math.huge
@@ -392,6 +391,17 @@ function ns.REMINDER_CHECKS.totems(_, entry, facts)
         return nil, showsAt
     end
     return "missing"
+end
+
+--------------------------------------------------------------------------------
+-- The shield
+--------------------------------------------------------------------------------
+
+-- In a fight without a shield, for who should have one. facts.shield, nil until it was read: { isWorn (nil: hidden), since
+-- (when that was first read) }
+function ns.REMINDER_CHECKS.shield(_, entry, facts)
+    local isMissing = facts.inCombat and facts.shield and facts.shield.isWorn == false
+    return isMissing and ns.IsExpected(entry.expected, facts) and "missing" or nil
 end
 
 --------------------------------------------------------------------------------

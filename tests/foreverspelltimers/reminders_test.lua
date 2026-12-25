@@ -7,8 +7,9 @@ local H = require("harness")
 -- (FRV-983), a buff's charges and the warning time of a short one (FRV-984), a form that should be on in a fight (FRV-985)
 -- and prepared items in the bags (FRV-976), these with reminders of these tests alone; the Priest's buffs and Shadowform
 -- (FRV-977), Inner Fire and Shadowguard by their charges (FRV-978); the Mage's (FRV-979, FRV-980), the Warlock's
--- (FRV-981, FRV-982), the Rogue's poisons (FRV-988) the Shaman's imbue and shield (FRV-991) and the line
--- for a missing totem (FRV-992, how the totems are followed: totems_test.lua).
+-- (FRV-981, FRV-982), the Rogue's poisons (FRV-988), the Shaman's imbue and shield (FRV-991), the line for
+-- a missing totem (FRV-992, how the totems are followed: totems_test.lua), the Warrior's stance and shield (FRV-987) and the
+-- Druid's buffs and forms (FRV-990).
 
 local MIGHT, WISDOM, GREATER_MIGHT, DEVOTION, RETRIBUTION, COMMAND = 19740, 19742, 25782, 465, 7294, 20375
 local NO_BLESSING, NO_AURA, NO_SEAL = "You don't have an active Blessing", "You don't have an active Aura",
@@ -82,7 +83,7 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
             H.eq(ns.REMINDER_SAMPLES[class][kind.key] ~= nil, isUsed, class .. " " .. kind.key .. ": a sample for a kind it has")
             H.eq(type(ns.GetSampleLine(class, kind.key).text), "string", class .. " " .. kind.key .. ": its look on the page")
         end
-        H.same(ns.GetSampleLine("DRUID", kind.key), ns.GetSampleLine("PALADIN", kind.key), "one for the others")
+        H.same(ns.GetSampleLine("MONK", kind.key), ns.GetSampleLine("PALADIN", kind.key), "one for the others")
     end
     local options = {}
     local function AddOptions(list)
@@ -114,7 +115,8 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         H.eq(entry.spells ~= nil or entry.reads ~= nil or entry.totems ~= nil, true, entry.key .. ": what it goes by")
         H.eq((entry.spells or entry.needs or entry.icon) ~= nil, true, entry.key .. ": an icon")
         for _, what in ipairs(entry.reads or {}) do
-            H.eq(({ signs = true, tracking = true, pet = true, ammo = true, weapon = true, items = true, soulstone = true })[what], true,
+            H.eq(({ signs = true, tracking = true, pet = true, ammo = true, weapon = true, items = true, soulstone = true,
+                shield = true })[what], true,
                 entry.key .. ": a read")
         end
         if entry.charges then
@@ -128,6 +130,9 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
             H.eq(isThere, true, entry.key .. ": the family " .. key)
         end
         H.eq((entry.check == "form") == (entry.form ~= nil), true, entry.key .. ": the fields of its check")
+        if entry.check == "shield" or entry.form and entry.form.noShield then
+            H.same(entry.reads, { "shield" }, entry.key .. ": it goes by the shield")
+        end
         H.eq((entry.check == "totems") == (entry.totems ~= nil), true, entry.key .. ": its totems")
         H.eq((entry.check == "items") == (entry.items ~= nil), true, entry.key .. ": its items")
         H.eq((entry.check == "soulstone") == (entry.soulstone ~= nil), true, entry.key .. ": its Soulstones")
@@ -180,7 +185,8 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
     end
     H.same({ #ns.RemindersOfClass("PALADIN"), #ns.RemindersOfClass("HUNTER"), #ns.RemindersOfClass("PRIEST"),
         #ns.RemindersOfClass("MAGE"), #ns.RemindersOfClass("WARLOCK"), #ns.RemindersOfClass("ROGUE"),
-        #ns.RemindersOfClass("SHAMAN") }, { 4, 12, 7, 4, 9, 1, 3 }, "per class")
+        #ns.RemindersOfClass("SHAMAN"), #ns.RemindersOfClass("WARRIOR"), #ns.RemindersOfClass("DRUID") },
+        { 4, 12, 7, 4, 9, 1, 3, 4, 4 }, "per class")
     local isOff = {}
     for _, entry in ipairs(ns.REMINDERS) do isOff[#isOff + 1] = not entry.enabled and entry.key or nil end
     H.same(isOff, { "priestShadowProtection", "priestShadowguard", "priestTouchOfWeakness" }, "off by default")
@@ -653,7 +659,8 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
         warlockCombatDelay = 3, warlockDemon = "any", warlockSoulShardLimit = 3, warlockStone = "any",
         roguePoisonMain = "any", roguePoisonOff = "any", roguePoisonCharges = 10, shamanImbue = "any",
         shamanShieldCharges = 2, shamanShieldWithoutWater = false, shamanShieldInFight = false,
-        shamanTotemsDelay = 5, shamanTotemsInGroup = true },
+        shamanTotemsDelay = 5, shamanTotemsInGroup = true, warriorTank = "talents", warriorStanceDelay = 5,
+        druidFormDelay = 8, druidThorns = "talents", druidFeralForm = "talents" },
         "the options of single reminders")
     H.same(ns.CleanSettings({ reminders = { options = { paladinBlessing = "salvation", paladinRighteousFury = 1,
         hunterCombatDelay = 99, hunterFightingStyle = "both", hunterExpectPet = true, hunterPetContent = "no",
@@ -661,7 +668,8 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
         warlockCombatDelay = 0, warlockDemon = "infernal", warlockSoulShardLimit = 0, warlockStone = 1,
         roguePoisonMain = "windfuryWeapon", roguePoisonOff = 2, roguePoisonCharges = 99, shamanImbue = "deadlyPoison",
         shamanShieldCharges = 0, shamanShieldWithoutWater = 1, shamanShieldInFight = "yes",
-        shamanTotemsDelay = 0, shamanTotemsInGroup = 0 } } }).reminders.options, {
+        shamanTotemsDelay = 0, shamanTotemsInGroup = 0, warriorTank = true, warriorStanceDelay = 0, druidFormDelay = 31,
+        druidThorns = "feral", druidFeralForm = 1 } } }).reminders.options, {
         paladinBlessing = "any", paladinRighteousFury = "talents",
         paladinRighteousFuryInGroup = false, hunterCombatDelay = 10, hunterFightingStyle = "ranged",
         hunterExpectPet = "talents", hunterPetContent = false, hunterAmmoLimit = 50,
@@ -669,7 +677,8 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
         warlockCombatDelay = 1, warlockDemon = "any", warlockSoulShardLimit = 1, warlockStone = "any",
         roguePoisonMain = "any", roguePoisonOff = "any", roguePoisonCharges = 50, shamanImbue = "any",
         shamanShieldCharges = 1, shamanShieldWithoutWater = false, shamanShieldInFight = false,
-        shamanTotemsDelay = 1, shamanTotemsInGroup = true }, "broken ones")
+        shamanTotemsDelay = 1, shamanTotemsInGroup = true, warriorTank = "talents", warriorStanceDelay = 1,
+        druidFormDelay = 30, druidThorns = "talents", druidFeralForm = "talents" }, "broken ones")
     for _, place in ipairs({ { 5 }, { nil, 5 }, { "left", 5 }, { 0 / 0, 5 } }) do
         local cleaned = ns.CleanSettings({ reminders = { x = place[1], y = place[2] } }).reminders
         H.eq(cleaned.x == nil and cleaned.y == nil, true, "half a place is none")
@@ -1009,10 +1018,12 @@ H.test("a buff warns at the setting's time, a short one never earlier than a ten
     ns.OnReminderCast(state, SHIELD, nil, 0)
     H.same({ Say(ns, state, { now = 1, warnBefore = 300 }) }, { "", 540 }, "a cast: the length its entry gives")
 
-    -- the reminders there are: their buffs last half an hour or longer, so nothing changes with the default
+    -- the reminders there are: their buffs last ten minutes or longer, so nothing changes with the default; Battle Shout alone
+    -- lasts 3 minutes, its line comes 18 s before its end
     for _, entry in ipairs(ns.REMINDERS) do
         for _, spell in ipairs(entry.spells or {}) do
-            H.eq(not entry.texts.expiring or (spell.duration or 600) >= 600, true, entry.key .. ": as before")
+            H.eq(not entry.texts.expiring or (spell.duration or 600) >= 600, entry.key ~= "warriorBattleShout",
+                entry.key .. ": as before")
         end
     end
 end)
@@ -1674,7 +1685,7 @@ H.test("the samples: only the kinds a class has; a Priest and a Mage have nothin
         return table.concat(kinds, " ")
     end
     H.same({ Kinds("PRIEST"), Kinds("MAGE"), Kinds("HUNTER"), Kinds("WARLOCK"), Kinds("ROGUE"),
-        Kinds("SHAMAN"), Kinds("DRUID") }, { "missing expiring", "missing expiring", "missing wrong expiring",
+        Kinds("SHAMAN"), Kinds("MONK"), Kinds("WARRIOR"), Kinds("DRUID") }, { "missing expiring", "missing expiring", "missing wrong expiring", "missing wrong expiring", "missing wrong expiring",
         "missing wrong expiring", "missing wrong expiring", "missing wrong expiring", "missing wrong expiring" }, "per class")
 end)
 
@@ -2423,4 +2434,206 @@ H.test("the missing totem: empty, standing and unknown slots, the delay, alone a
     H.same(Say(15, { 3, 10, 0, 0 }, { inCombat = false }), {}, "no fight")
     H.same({ ns.REMINDER_CHECKS.totems(nil, entry, { now = 9, inCombat = true, hasEnemy = true, isGrouped = true,
         options = Options(ns) }) }, {}, "nobody follows the totems")
+end)
+
+--------------------------------------------------------------------------------
+-- The Warrior's Battle Shout, stance and shield (FRV-987)
+--------------------------------------------------------------------------------
+
+local BATTLE, DEFENSIVE, BERSERKER, SHOUT_2 = 2457, 71, 2458, 5242
+local ARMS, FURY_TREE, PROTECTION_WARRIOR = 26, 256, 257
+local NO_SHIELD, TO_BATTLE, TO_DEFENSIVE, TO_BERSERKER = "You don't have a shield equipped", "Switch to Battle Stance",
+    "Switch to Defensive Stance", "Switch to Berserker Stance"
+for spellID, name in pairs({ [BATTLE] = "Battle Stance", [DEFENSIVE] = "Defensive Stance", [BERSERKER] = "Berserker Stance",
+    [SHOUT_2] = "Battle Shout", [6673] = "Battle Shout" }) do
+    SHAMAN_NAMES[spellID] = name
+end
+
+-- The stance bar of a Warrior with this stance on; nil: everything about it is hidden
+local function Stances(active)
+    local forms = {}
+    for index, spellID in ipairs({ BATTLE, DEFENSIVE, BERSERKER }) do
+        forms[index] = active and { spellID = spellID, isActive = spellID == active } or {}
+    end
+    return forms
+end
+
+H.test("Battle Shout: from any Warrior, its last 18 seconds, an unknown one shows nothing (FRV-987)", function()
+    local ns = Load()
+    local state, Say = NewCharacter(ns, "warriorBattleShout", nil, SHOUT_2)
+    H.eq(Say(0), "", "never read")
+    ns.OnReminderBuffs(state, Buffs({}), 0)
+    H.eq(Say(0), "You don't have an active Battle Shout", "none")
+    ns.OnReminderBuffs(state, Buffs({ { 6673, 180, false, 180 } }), 0)
+    H.same({ Say(161) }, { "", 162 }, "another Warrior's")
+    H.eq(Say(162), "Refresh your Battle Shout before it expires", "18 s left")
+    ns.OnReminderCast(state, SHOUT_2, nil, 170)
+    H.same({ Say(331) }, { "", 332 }, "his own cast")
+end)
+
+H.test("a tank's stance: by the talents and each choice, after the seconds, not below level 10 (FRV-987)", function()
+    local ns = Load()
+    local KEY = "warriorTankStance"
+    local state, Say, options = NewCharacter(ns, KEY, nil, BATTLE, DEFENSIVE, BERSERKER)
+    local TANK = { spec = PROTECTION_WARRIOR }
+    H.eq(Say(0, TANK), "", "the stance is not known yet")
+    ns.OnStanceBar(state, Stances(DEFENSIVE), 0)
+    H.eq(Say(50, TANK), "", "in it")
+    ns.OnStanceBar(state, Stances(BATTLE), 100)
+    H.same({ Say(104.9, TANK) }, { "", 105 }, "a dance")
+    local _, _, line = Say(105, TANK)
+    H.same({ Say(105, TANK), line.kind, line.spellID }, { TO_DEFENSIVE, "wrong", DEFENSIVE }, "5 s")
+    H.eq(Say(105, { spec = PROTECTION_WARRIOR, hasEnemy = false }), TO_DEFENSIVE, "no enemy is needed")
+    H.eq(Say(105, { spec = PROTECTION_WARRIOR, inCombat = false }), "", "out of a fight")
+    H.same({ Say(105, { spec = ARMS }), Say(105, { spec = FURY_TREE }), (Say(105)) }, { "", "", "" }, "no tank, no spec")
+    options.warriorTank = "always"
+    H.same({ (Say(105)), (Say(105, { spec = ARMS })) }, { TO_DEFENSIVE, TO_DEFENSIVE }, "Always")
+    options.warriorTank = "never"
+    H.eq(Say(105, TANK), "", "Never")
+    options.warriorTank, options.warriorStanceDelay = "talents", 20
+    H.same({ Say(119, TANK) }, { "", 120 }, "his own number")
+
+    state, Say = NewCharacter(ns, KEY, { warriorTank = "always" }, BATTLE)
+    ns.OnStanceBar(state, Stances(BATTLE), 0)
+    H.eq(Say(100, TANK), "", "Defensive Stance not learned")
+end)
+
+H.test("a tank's shield: worn, none, hidden, never read, for whom and only in a fight (FRV-987)", function()
+    local ns = Load()
+    local _, Say, options = NewCharacter(ns, "warriorShield")
+    local function With(isWorn, spec, inCombat)
+        return (Say(10, { spec = spec, inCombat = inCombat ~= false, shield = { isWorn = isWorn, since = 9 } }))
+    end
+    H.eq(With(false, PROTECTION_WARRIOR), NO_SHIELD, "a tank without one, at once")
+    H.eq(select(3, Say(10, { spec = PROTECTION_WARRIOR, shield = { isWorn = false, since = 9 } })).kind, "missing", "a red line")
+    H.eq(With(true, PROTECTION_WARRIOR), "", "with one")
+    H.eq(With(nil, PROTECTION_WARRIOR), "", "hidden")
+    H.eq(Say(10, { spec = PROTECTION_WARRIOR }), "", "never read")
+    H.eq(With(false, PROTECTION_WARRIOR, false), "", "out of a fight")
+    H.same({ With(false, ARMS), With(false, nil) }, { "", "" }, "no tank, no spec")
+    options.warriorTank = "always"
+    H.same({ With(false, ARMS), With(false, nil), With(true, ARMS) }, { NO_SHIELD, NO_SHIELD, "" }, "Always")
+    options.warriorTank = "never"
+    H.eq(With(false, PROTECTION_WARRIOR), "", "Never")
+end)
+
+H.test("a damage dealer in Defensive Stance: no shield, the seconds, the stance before, for whom (FRV-987)", function()
+    local ns = Load()
+    local KEY = "warriorDamageStance"
+    local state, Say, options = NewCharacter(ns, KEY, nil, BATTLE, DEFENSIVE, BERSERKER)
+    -- what it says in a fight since 0 without a shield since 0; more: other facts
+    local function Fury(now, more)
+        local facts = { spec = FURY_TREE, hasEnemy = false, combatStartedAt = 0, shield = { isWorn = false, since = 0 } }
+        for key, value in pairs(more or {}) do facts[key] = value end
+        return Say(now, facts)
+    end
+    ns.OnStanceBar(state, Stances(BATTLE), 0)
+    H.eq(Fury(50), "", "in Battle Stance")
+    ns.OnStanceBar(state, Stances(DEFENSIVE), 100)
+    H.same({ Fury(104.9) }, { "", 105 }, "within the seconds")
+    H.eq(Fury(105), TO_BATTLE, "past them, to the stance before")
+    H.eq(select(3, Fury(105)).kind, "wrong", "an orange line")
+    ns.OnStanceBar(state, Stances(BERSERKER), 110)
+    ns.OnStanceBar(state, Stances(DEFENSIVE), 120)
+    H.eq(Fury(125), TO_BERSERKER, "from Berserker Stance")
+
+    H.eq(Fury(200, { shield = { isWorn = true, since = 0 } }), "", "with a shield it is meant")
+    H.eq(Fury(200, { shield = { since = 0 } }), "", "hidden whether there is one")
+    H.eq(Fury(200, { shield = false }), "", "never read")
+    H.same({ Fury(200, { shield = { isWorn = false, since = 198 } }) }, { "", 203 }, "taken off 2 s ago")
+    H.same({ Fury(200, { combatStartedAt = 197 }) }, { "", 202 }, "the fight is 3 s old")
+    H.eq(Fury(202, { combatStartedAt = 197 }), TO_BERSERKER, "5 s old")
+    H.eq(Say(200, { spec = FURY_TREE, inCombat = false, shield = { isWorn = false, since = 0 } }), "", "out of a fight")
+
+    H.eq(Fury(200, { spec = PROTECTION_WARRIOR }), "", "a tank")
+    H.eq(Fury(200, { spec = false }), "", "no spec")
+    H.eq(Fury(200, { spec = ARMS }), TO_BERSERKER, "Arms")
+    options.warriorTank = "never"
+    H.same({ (Fury(200, { spec = PROTECTION_WARRIOR })), (Fury(200, { spec = false })) }, { TO_BERSERKER, TO_BERSERKER }, "Never a tank")
+    options.warriorTank = "always"
+    H.eq(Fury(200), "", "always one")
+
+    for _, case in ipairs({ { TO_BERSERKER, BATTLE, DEFENSIVE, BERSERKER }, { TO_BATTLE, BATTLE, DEFENSIVE },
+        { "", BATTLE, BERSERKER } }) do
+        state, Say = NewCharacter(ns, KEY, nil, select(2, unpack(case)))
+        ns.OnStanceBar(state, Stances(DEFENSIVE), 0)
+        H.eq(Fury(200), case[1], "no stance seen before: " .. #case - 1 .. " stances")
+    end
+    state, Say = NewCharacter(ns, KEY, nil, BATTLE, DEFENSIVE)
+    ns.OnStanceBar(state, Stances(DEFENSIVE), 0)
+    ns.OnStanceBar(state, Stances(nil), 210)
+    ns.OnFormChange(state, 210)
+    H.eq(Fury(300), "", "a change with a hidden stance bar")
+end)
+
+--------------------------------------------------------------------------------
+-- The Druid's Mark of the Wild, Thorns and forms (FRV-990)
+--------------------------------------------------------------------------------
+
+local MARK, GIFT, THORNS, RESTORATION = 1126, 21849, 467, 573
+for spellID, name in pairs(FORM_NAMES) do SHAMAN_NAMES[spellID] = name end
+SHAMAN_NAMES[MARK], SHAMAN_NAMES[GIFT], SHAMAN_NAMES[THORNS] = "Mark of the Wild", "Gift of the Wild", "Thorns"
+
+H.test("Mark of the Wild: from any Druid, the Gift too, the line names the Druid's own spell (FRV-990)", function()
+    local ns = Load()
+    local state, Say = NewCharacter(ns, "druidMark", nil, MARK)
+    ns.OnReminderBuffs(state, Buffs({}), 0)
+    H.eq(Say(0), "You don't have an active Mark of the Wild", "none")
+    ns.OnReminderBuffs(state, Buffs({ { GIFT, 3600, false, 3600 } }), 0)
+    H.same({ Say(3539) }, { "", 3540 }, "another Druid's Gift")
+    H.eq(Say(3540), "Refresh your Gift of the Wild before it expires", "a minute left")
+end)
+
+H.test("Thorns: who is expected to have it, and no line when somebody else has it on (FRV-990)", function()
+    local ns = Load()
+    local LINE, SOON = "You don't have an active Thorns", "Refresh your Thorns before it expires"
+    for _, case in ipairs({ { "talents", FERAL, true }, { "talents", BALANCE }, { "talents", RESTORATION }, { "talents" },
+        { "always", nil, true }, { "always", BALANCE, true }, { "never", FERAL } }) do
+        local mode, spec, isExpected = case[1], case[2], case[3]
+        local what = mode .. " " .. tostring(spec)
+        local state, Say = NewCharacter(ns, "druidThorns", { druidThorns = mode }, THORNS)
+        H.eq(Say(0, { spec = spec }), "", what .. ": never read")
+        ns.OnReminderBuffs(state, Buffs({}), 0)
+        H.eq(Say(0, { spec = spec }), isExpected and LINE or "", what .. ": none")
+        ns.OnReminderBuffs(state, Buffs({ { THORNS, 600, false, 600 } }), 0)
+        H.eq(Say(10, { spec = spec }), "", what .. ": another Druid's")
+        H.eq(Say(540, { spec = spec }), isExpected and SOON or "", what .. ": a minute left")
+    end
+end)
+
+H.test("the Druid's forms: a Feral Druid's by the spec, Moonkin Form for who has it, after the seconds (FRV-990)", function()
+    local ns = Load()
+    for _, case in ipairs({ { "talents", FERAL, true }, { "talents", BALANCE }, { "talents", RESTORATION }, { "talents" },
+        { "always", BALANCE, true }, { "never", FERAL } }) do
+        local state, Say = NewCharacter(ns, "druidFeralForm", { druidFeralForm = case[1] }, BEAR, CAT, MOONKIN)
+        ns.OnStanceBar(state, Bar(0), 0)
+        H.eq(Say(8, { spec = case[2] }), case[3] and "You are not in Cat Form" or "", case[1] .. " " .. tostring(case[2]))
+    end
+    local FERAL_DRUID = { spec = FERAL }
+    local state, Say = NewCharacter(ns, "druidFeralForm", nil, BEAR, CAT, TRAVEL)
+    ns.OnStanceBar(state, Bar(BEAR), 0)
+    H.eq(Say(50, FERAL_DRUID), "", "in Bear Form")
+    ns.OnStanceBar(state, Bar(TRAVEL), 100)
+    H.same({ Say(107, FERAL_DRUID) }, { "", 108 }, "within the seconds")
+    H.eq(Say(108, FERAL_DRUID), "Switch to Bear Form", "the one before, from another form")
+    H.eq(Say(108, { spec = FERAL, hasEnemy = false }), "", "no enemy targeted")
+    H.eq(Say(108, { spec = FERAL, inCombat = false }), "", "out of a fight")
+    ns.OnStanceBar(state, Bar(nil), 110)
+    ns.OnFormChange(state, 110)
+    H.eq(Say(200, FERAL_DRUID), "", "a change with a hidden stance bar")
+    state, Say = NewCharacter(ns, "druidFeralForm", nil, TRAVEL)
+    ns.OnStanceBar(state, Bar(0), 0)
+    H.eq(Say(100, FERAL_DRUID), "", "neither form learned")
+
+    state, Say = NewCharacter(ns, "druidMoonkinForm", nil, BEAR, MOONKIN)
+    ns.OnStanceBar(state, Bar(0), 0)
+    H.same({ Say(7) }, { "", 8 }, "7 s")
+    H.eq(Say(8), "You are not in Moonkin Form", "no spec is asked")
+    ns.OnStanceBar(state, Bar(BEAR), 9)
+    H.eq(Say(9), "Switch to Moonkin Form", "in Bear Form")
+    ns.OnStanceBar(state, Bar(MOONKIN), 10)
+    H.eq(Say(100), "", "in it")
+    state, Say = NewCharacter(ns, "druidMoonkinForm", nil, BEAR)
+    ns.OnStanceBar(state, Bar(0), 0)
+    H.eq(Say(100), "", "without the talent")
 end)

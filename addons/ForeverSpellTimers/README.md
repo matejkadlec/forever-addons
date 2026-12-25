@@ -9,9 +9,9 @@ Countdown bars for timed spells in **WoW: Forever**, so you see when one runs ou
 - **Priests:** a bar for Weakened Soul and Vampiric Embrace, and a reminder for missing Fortitude, Inner Fire, Divine Spirit and Shadowform
 - **Mages:** a bar for Ice Barrier, and a reminder for missing Arcane Intellect, armor, Ice Barrier and mana gem
 - **Warlocks:** a bar for Banish and Subjugate Demon, and a reminder for a missing demon, armor, Soul Link, Healthstone, Soulstone and weapon stone, and for low Soul Shards
-- **Warriors:** a bar for Death Wish, Recklessness, Shield Wall and Last Stand
+- **Warriors:** a bar for Death Wish, Recklessness, Shield Wall and Last Stand, and a reminder for a missing Battle Shout, the wrong stance and a tank without a shield
 - **Rogues:** a bar for Slice and Dice, Blade Flurry, Adrenaline Rush and Evasion, and a reminder for a weapon without a poison, or with one that is about to run out
-- **Druids:** a bar for Barkskin, Innervate, Tiger's Fury and Frenzied Regeneration
+- **Druids:** a bar for Barkskin, Innervate, Tiger's Fury and Frenzied Regeneration, and a reminder for missing Mark of the Wild and Thorns and for a fight out of Cat, Bear or Moonkin Form
 - **Shamans:** a bar for your short totems, Rage of the Farseer and Lightning Mastery, and a reminder for a missing weapon imbue, for Water Shield or Lightning Shield once you have learned Water Shield, and in a group for a fight without a totem
 
 ## What you see
@@ -54,6 +54,12 @@ It works without any setting. The bars stand a little below the middle of your s
   - **Shamans:** `You don't have a weapon imbue on your main hand`, and a line before it runs out. Pick an `Imbue I want` and only that one counts
     - **Water Shield or Lightning Shield:** a line while neither is on you, before it runs out and at its last charge, once you have learned Water Shield. `Also without Water Shield` has it earlier, about Lightning Shield; three hits use that up, so expect a line at almost every pull
     - **Totems:** `You don't have an active Totem` in a fight once none of yours has stood for 5 seconds (you can set 1 to 20). Only in a party or raid, unless you switch `Only in a group` off
+  - **Warriors:** `You don't have an active Battle Shout`, and a line before it runs out. Another Warrior's counts
+    - **Tanks:** in a fight `You don't have a shield equipped`, and `Switch to Defensive Stance` once you have been out of it for 5 seconds; you can set 1 to 20
+    - **Everybody else:** `Switch to Berserker Stance` (or the stance you were in before) once you have been in Defensive Stance without a shield that long
+    - You count as a tank with most of your points in Protection. `Fight as a tank` sets it to `Always` or `Never` instead, for example to quest with a two-hander
+  - **Druids:** `You don't have an active Mark of the Wild`, and a line before it runs out. Another Druid's counts, Gift of the Wild too. With most of your points in Feral Combat the same for Thorns; `Expect Thorns` sets it to `Always` or `Never` instead
+    - **Your form:** a line in a fight once you have been out of it for 8 seconds, so you have time to heal and go back; you can set 3 to 30. For Cat or Bear Form with most of your points in Feral Combat (`Expect Cat or Bear Form` changes that), for Moonkin Form if you have the talent
 
 **To move them,** open Edit Mode (`Esc -> Edit Mode`) and drag the highlighted bars. The text and the reminders move with the bars unless you give them a place of their own.
 
@@ -80,7 +86,7 @@ It works without any setting. The bars stand a little below the middle of your s
 - For the same reason the reminders go in a fight by what was up before it, your own casts and your stance bar. A Blessing that another player casts on you in a fight is seen only after it, and a buff that you click off there counts as up until the fight ends
 - The lines about your shots need a target that is a living enemy, and one of Wing Clip or a swing of your weapon to know that you are in melee
 - In a fight the charges of Inner Fire and Shadowguard are counted by the hits you take, not read from the buff, so they can be off by a few until the fight ends
-- In a fight a Shaman's shield counts as up for the 10 minutes from your cast, even when hits have used it up. `Also when it is used up in a fight` counts the hits you take instead, which can be off until the fight ends
+- In a fight a Shaman's shield counts as up for the 10 minutes from your cast, even when hits have used it up. `Also when it is used up in a fight` counts the hits you take instead, which can be off until the fight ends. A critical result of one of your own spells also uses up a charge of Water Shield; that is not counted
 - The Priest's bars follow your casts. A Weakened Soul that ends early, or a target that dies with your Vampiric Embrace, keeps its bar until its time is over
 - In a fight the game does not tell when your Ice Barrier breaks. Its bar and its reminder go by the 60 seconds from your cast there
 - Slice and Dice needs your combo points to know how long it lasts. If the game hides them from AddOns in a fight, a cast there has no bar until the fight ends

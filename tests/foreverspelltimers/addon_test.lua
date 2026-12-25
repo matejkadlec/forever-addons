@@ -95,7 +95,7 @@ local function Load(class, saved, prepare)
         env.UnitClass = function() return class:sub(1, 1) .. class:sub(2):lower(), class end
         env.LOCALIZED_CLASS_NAMES_MALE = { HUNTER = "Hunter", PALADIN = "Paladin", PRIEST = "Priest",
             MAGE = "Mage", WARLOCK = "Warlock", WARRIOR = "Warrior", ROGUE = "Rogue", SHAMAN = "Shaman",
-            DRUID = "Druid" }
+            DRUID = "Druid", MONK = "Monk" }
         env.issecretvalue = function(value) return value == SECRET end
         env.StaticPopup_ShowCustomGenericConfirmation = function(data) env.popup = data end
         env.issecrettable = function(value) return value.hidden == true end
@@ -243,7 +243,8 @@ local function Load(class, saved, prepare)
             end,
             GetGroupDisplayInfoByTreeID = function()
                 local list = {}
-                for index, skillLine in ipairs(class == "HUNTER" and { 50, 163, 51 } or { 594, 267, 184 }) do
+                for index, skillLine in ipairs(({ HUNTER = { 50, 163, 51 }, WARRIOR = { 26, 256, 257 },
+                    DRUID = { 574, 134, 573 } })[class] or { 594, 267, 184 }) do
                     list[index] = { groupID = 20 + index, skillLineID = skillLine, displayName = "Baum " .. index }
                 end
                 return list
@@ -303,7 +304,15 @@ local function Load(class, saved, prepare)
                 return list
             end
         }
-        env.C_PaperDollInfo = { OffhandHasWeapon = function() return env.offHand or false end }
+        -- env.shield: whether one is in the off hand, SECRET, or "refused"; env.shieldReads counts the looks
+        env.C_PaperDollInfo = {
+            OffhandHasWeapon = function() return env.offHand or false end,
+            OffhandHasShield = function()
+                env.shieldReads = (env.shieldReads or 0) + 1
+                if env.shield == "refused" then error("no access") end
+                return env.shield or false
+            end
+        }
         env.C_TooltipInfo = { GetInventoryItem = function()
             return { lines = { { leftText = "Hammer" }, { leftText = "Two-Hand", rightText = "Mace" },
                 { leftText = "100 - 150 Damage", rightText = env.weapon } } }
@@ -2653,11 +2662,11 @@ H.test("/fst test shows a sample line of each kind for a while; /fst debug remin
     ns.SetOption("reminders.enabled", false)
     H.eq(Debug():find("No reminder is on.", 1, true) ~= nil, true, "off")
 
-    _, env = Load("DRUID")
+    _, env = Load("MONK")
     env.printed = {}
     env.SlashCmdList.FST("debug reminders")
-    H.eq(env.printed[1]:find("There are no reminders for a Druid yet, only for: Paladin, Hunter, Priest, Mage, Warlock, Rogue, Shaman.",
-        1, true) ~= nil, true, "a Druid")
+    H.eq(env.printed[1]:find("There are no reminders for a Monk yet, only for: Paladin, Hunter, Priest, Mage, Warlock, Rogue, Shaman, Warrior, Druid.",
+        1, true) ~= nil, true, "a class without any")
     H.eq(env.printed[2]:find("Main hand:", 1, true) ~= nil, true, "whose weapons are printed too")
 end)
 
@@ -2692,9 +2701,9 @@ H.test("the Reminders cards: what greys a row and why, the class's list, Reset t
     H.same(ns.GetDB().reminders, wanted, "Reset to default: the card's settings, not the class's list")
     H.eq(ns.GetDB().wrathHelper.conditions.inCombat, false, "nor the helper's")
 
-    ns, env = Load("DRUID")
+    ns, env = Load("MONK")
     H.eq(Tip(env, "RemindersEnabled")[4],
-        "There are no reminders for a Druid yet, only for: Paladin, Hunter, Priest, Mage, Warlock, Rogue, Shaman.", "a Druid")
+        "There are no reminders for a Monk yet, only for: Paladin, Hunter, Priest, Mage, Warlock, Rogue, Shaman, Warrior, Druid.", "a class without any")
     H.eq(Control(env, "ReminderpaladinSeal").isOn, true, "a Paladin's list can be set up on every character")
     H.eq(ns.GetDB().reminders.enabled, true, "nothing changed for the others")
 end)
@@ -3458,17 +3467,17 @@ local TEMPORARY, INSTANT_POISON, DEADLY_POISON = 2, 625, 7
 NAMES[8679], NAMES[2823] = "Instant Poison", "Deadly Poison"
 local LOW = { key = "testLow", kind = "number", name = "Warn under this many charges", note = "", default = 20, min = 1, max = 100 }
 
--- A Warrior with two weapons, for whom the poisons count; the lines show also out of a fight
+-- A Monk, a class without reminders of its own, with two weapons, for whom the poisons count; the lines show also out of a fight
 local function LoadPoison(prepare, hands)
     local ns, env = LoadReminders({ reminders = { conditions = { always = true } } }, function(env)
         env.weapon, env.offHand = "Speed 2.60", true
-        env.extraReminder = { key = "testPoison", class = "WARRIOR", name = "Weapon poison", note = "", check = "weapon",
+        env.extraReminder = { key = "testPoison", class = "MONK", name = "Weapon poison", note = "", check = "weapon",
             reads = { "weapon" }, weapon = { families = { "instantPoison", "deadlyPoison" }, hands = hands }, icon = 8679,
             charges = { option = "testLow" }, options = { LOW },
             texts = { missing = "No poison on your {hand}", expiring = "Refresh {buff} on your {hand}" },
             moreTexts = { charges = { text = "{buff}: {count} charges left on your {hand}" } }, enabled = true }
         if prepare then prepare(env) end
-    end, "WARRIOR")
+    end, "MONK")
     return ns, env
 end
 
@@ -3602,17 +3611,17 @@ end)
 local SHIELD = 324
 NAMES[SHIELD] = "Lightning Shield"
 
--- A Warrior with a buff that has charges, 3 when fresh; hits: how those he takes count
+-- A Monk, a class without reminders of its own, with a buff that has charges, 3 when fresh; hits: how those he takes count
 local function LoadShield(hits)
     return LoadReminders({ reminders = { conditions = { always = true } } }, function(env)
         env.known[SHIELD] = true
-        env.extraReminder = { key = "testShield", class = "WARRIOR", name = "Shield", note = "", check = "buff", own = true,
+        env.extraReminder = { key = "testShield", class = "MONK", name = "Shield", note = "", check = "buff", own = true,
             spells = { { ids = { SHIELD }, duration = 600 } }, charges = { option = "testLow", full = 3, hits = hits },
             options = { { key = "testLow", kind = "number", name = "Low", note = "", default = 3, min = 1, max = 9 },
                 { key = "testHits", kind = "boolean", name = "Count hits", note = "", default = true } },
             texts = { missing = "No shield", expiring = "Refresh your {buff}" },
             moreTexts = { charges = { text = "{buff}: {count} charges left" } }, enabled = true }
-    end, "WARRIOR")
+    end, "MONK")
 end
 
 H.test("a buff's charges: read from the buff, in a fight counted down by the hits he takes, a cast fills them (FRV-984)", function()
@@ -3700,17 +3709,17 @@ end)
 local BATTLE, DEFENSIVE, BERSERKER = 2457, 71, 2458
 NAMES[BATTLE], NAMES[DEFENSIVE], NAMES[BERSERKER] = "Battle Stance", "Defensive Stance", "Berserker Stance"
 
--- A Warrior who should fight in Defensive Stance; active: the stance that is on
+-- A Monk (a class without reminders of its own) who should fight in Defensive Stance; active: the stance that is on
 local function LoadStances(active)
     local ns, env = LoadReminders(nil, function(env)
         env.known = { [BATTLE] = true, [DEFENSIVE] = true, [BERSERKER] = true }
         env.forms = { { active == BATTLE, BATTLE }, { active == DEFENSIVE, DEFENSIVE }, { active == BERSERKER, BERSERKER } }
-        env.extraReminder = { key = "testStance", class = "WARRIOR", name = "Tank stance", note = "", check = "form",
+        env.extraReminder = { key = "testStance", class = "MONK", name = "Tank stance", note = "", check = "form",
             spells = { { ids = { BATTLE } }, { ids = { DEFENSIVE } }, { ids = { BERSERKER } } },
             form = { right = { { ids = { DEFENSIVE } } }, delay = "testSeconds" },
             options = { { key = "testSeconds", kind = "number", name = "Seconds", note = "", default = 5, min = 1, max = 20 } },
             texts = { wrong = "Switch to {buff}" }, enabled = true }
-    end, "WARRIOR")
+    end, "MONK")
     return ns, env
 end
 
@@ -3771,15 +3780,15 @@ end)
 
 local STONE, STONE_2, CREATE_STONE = 5512, 19004, 6201
 
--- A Warrior who prepares stones, with these fields of the reminder besides; the lines show also out of a fight
+-- A Monk (a class without reminders of its own) who prepares stones, with these fields of the reminder besides; the lines show also out of a fight
 local function LoadStones(bags, more)
     return LoadReminders({ reminders = { conditions = { always = true } } }, function(env)
         env.bags, env.known[CREATE_STONE] = bags, true
-        env.extraReminder = { key = "testStones", class = "WARRIOR", name = "Stones", note = "", check = "items",
+        env.extraReminder = { key = "testStones", class = "MONK", name = "Stones", note = "", check = "items",
             reads = { "items" }, items = { STONE, STONE_2 }, spells = { { ids = { CREATE_STONE } } },
             texts = { missing = "You have no stone", expiring = "{count} stones left" }, enabled = true }
         for key, value in pairs(more or {}) do env.extraReminder[key] = value end
-    end, "WARRIOR")
+    end, "MONK")
 end
 
 -- The bags hold something else now, and the client says so
@@ -5272,3 +5281,153 @@ H.test("low mana in /fst debug: the way, both limits with their spells and what 
     _, env = LoadLowMana(function(other) other.known[WISDOM] = nil end)
     H.eq(DebugText(env):find("not used. Your character has not learned Seal of Wisdom", 1, true) ~= nil, true, "not learned")
 end)
+
+--------------------------------------------------------------------------------
+-- The Warrior's (FRV-987) and the Druid's reminders (FRV-990)
+--------------------------------------------------------------------------------
+
+-- In a function of their own: Lua 5.1 allows 200 local variables in one, and this file has nearly as many
+local function TestWarriorAndDruid()
+
+local BATTLE_SHOUT, MARK, THORNS, CAT, BEAR, MOONKIN = 6673, 1126, 467, 768, 5487, 24858
+NAMES[BATTLE_SHOUT], NAMES[MARK], NAMES[THORNS], NAMES[CAT] = "Battle Shout", "Mark of the Wild", "Thorns", "Cat Form"
+NAMES[BEAR], NAMES[MOONKIN] = "Bear Form", "Moonkin Form"
+local NO_SHIELD, TO_BERSERKER = "You don't have a shield equipped", "Switch to Berserker Stance"
+
+-- A Warrior with these points in Arms, Fury and Protection and all stances, with Battle Shout off; active: his stance
+local function LoadWarrior(talents, active, prepare)
+    local ns, env = LoadReminders({ reminders = { show = { warriorBattleShout = false } } }, function(env)
+        env.known = { [BATTLE] = true, [DEFENSIVE] = true, [BERSERKER] = true, [BATTLE_SHOUT] = true }
+        env.forms = { { active == BATTLE, BATTLE }, { active == DEFENSIVE, DEFENSIVE }, { active == BERSERKER, BERSERKER } }
+        env.talents = { talents }
+        if prepare then prepare(env) end
+    end, "WARRIOR")
+    return ns, env
+end
+
+-- The shield goes on or off, and the client says so
+local function Shield(env, isWorn)
+    env.shield = isWorn
+    env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 17, not isWorn)
+    return Lines(env)
+end
+
+H.test("a tank: his shield put on in the fight, a two-hander while questing with Never, a hidden answer (FRV-987)", function()
+    local ns, env = LoadWarrior({ 5, 5, 31 }, DEFENSIVE)
+    H.same(Lines(env), {}, "out of a fight")
+    Fight(env, true)
+    H.same(Lines(env), { NO_SHIELD }, "none at the start")
+    H.eq(select(2, LinesNow(env))[1].styled.icon.texture, "icon2565", "with an icon")
+    H.same(Shield(env, true), {}, "put on")
+    Stance(env, BATTLE)
+    Pass(env, 5)
+    H.same(LinesNow(env), { "Switch to Defensive Stance" }, "5 s in Battle Stance")
+    H.same(Shield(env, false), { NO_SHIELD, "Switch to Defensive Stance" }, "both")
+    ns.SetOption("reminders.options.warriorTank", "never")
+    H.same(Lines(env), {}, "no tank now")
+    ns.SetOption("reminders.options.warriorTank", "talents")
+    Stance(env, DEFENSIVE)
+    for _, answer in ipairs({ SECRET, "refused" }) do
+        H.same(Shield(env, answer), {}, "not told: " .. tostring(answer))
+        H.eq(DebugReminders(env):find("Shield in your off hand: ", 1, true) ~= nil, true, "/fst debug reminders prints it")
+    end
+    env.C_PaperDollInfo.OffhandHasShield = nil
+    H.same(Shield(env, false), {}, "a client without the function")
+end)
+
+H.test("a damage dealer: Defensive Stance without a shield for 5 s, quiet with one, a dance and back (FRV-987)", function()
+    local _, env = LoadWarrior({ 5, 31, 15 }, BERSERKER)
+    Fight(env, true)
+    Pass(env, 10)
+    H.same(LinesNow(env), {}, "Berserker Stance, no shield")
+    Stance(env, DEFENSIVE)
+    Pass(env, 4)
+    H.same(Stance(env, BERSERKER), {}, "a dance")
+    Stance(env, DEFENSIVE)
+    Pass(env, 4.75)
+    H.same(LinesNow(env), {}, "4.75 s")
+    Pass(env, 0.25)
+    local texts, frames = LinesNow(env)
+    H.same({ texts, frames[1].kind }, { { TO_BERSERKER }, "wrong" }, "5 s")
+    H.same(Shield(env, true), {}, "a shield: he means it")
+    Pass(env, 20)
+    H.same(LinesNow(env), {}, "for as long as he wears it")
+    H.same(Shield(env, false), {}, "taken off")
+    Pass(env, 5)
+    H.same(LinesNow(env), { TO_BERSERKER }, "5 s later")
+
+    _, env = LoadWarrior({ 0, 0, 0 }, DEFENSIVE)
+    Fight(env, true)
+    Pass(env, 10)
+    H.same(LinesNow(env), {}, "no spec: neither a tank's lines nor these")
+end)
+
+H.test("the Warrior's tab: what is not learned, the shared options, his samples, who reads the shield (FRV-987)", function()
+    local ns, env = LoadReminders(nil, function(env) env.known = { [BATTLE] = true, [BATTLE_SHOUT] = true } end, "WARRIOR")
+    Fight(env, true)
+    Pass(env, 10)
+    H.same(LinesNow(env), { "You don't have an active Battle Shout" }, "below level 10")
+    local UNLEARNED = "Your character has not learned Defensive Stance yet."
+    for _, key in ipairs({ "ReminderwarriorTankStance", "ReminderwarriorDamageStance" }) do
+        H.eq(Tip(env, key)[4], UNLEARNED, key)
+    end
+    H.same({ ns.GetDB().reminders.options.warriorTank, ns.GetDB().reminders.options.warriorStanceDelay }, { "talents", 5 }, "options")
+    Fight(env, false)
+    env.SlashCmdList.FST("test")
+    H.same(LinesNow(env), { "You don't have an active Battle Shout", "Switch to Defensive Stance",
+        "Refresh your Battle Shout before it expires" }, "/fst test")
+
+    _, env = LoadReminders()
+    H.eq(env.shieldReads, nil, "a Paladin's reminders ask for no shield")
+end)
+
+-- A Druid with these points in Balance, Feral Combat and Restoration who knows these spells; no form is on
+local function LoadDruid(talents, ...)
+    local known = { ... }
+    return LoadReminders(nil, function(env)
+        env.known, env.talents, env.target = {}, { talents }, {}
+        for _, spellID in ipairs(known) do env.known[spellID] = true end
+        env.forms = { { false, BEAR }, { false, CAT }, { false, MOONKIN } }
+    end, "DRUID")
+end
+
+H.test("a Druid: Mark of the Wild and Thorns cast in a fight, the form after 8 s, for a Feral and a Balance Druid (FRV-990)", function()
+    local NO_MARK, NO_THORNS = "You don't have an active Mark of the Wild", "You don't have an active Thorns"
+    local _, env = LoadDruid({ 5, 31, 0 }, MARK, THORNS, CAT, BEAR)
+    Fight(env, true)
+    env.FireEvent("PLAYER_TARGET_CHANGED")
+    H.same(Lines(env), { NO_MARK, NO_THORNS }, "Feral")
+    CastAt(env, MARK, "Tester")
+    CastAt(env, THORNS, "Somebody")
+    H.same(Lines(env), { NO_THORNS }, "Thorns on somebody else")
+    CastAt(env, THORNS, "Tester")
+    H.same(Stance(env, BEAR), {}, "in Bear Form")
+    Stance(env, 0)
+    Pass(env, 7.75)
+    H.same(LinesNow(env), {}, "7.75 s to heal")
+    Pass(env, 0.25)
+    H.same(LinesNow(env), { "You are not in Bear Form" }, "8 s")
+    H.same(Stance(env, CAT), {}, "Cat Form is as good")
+
+    _, env = LoadDruid({ 31, 5, 0 }, MARK, THORNS, CAT, BEAR, MOONKIN)
+    Fight(env, true)
+    env.FireEvent("PLAYER_TARGET_CHANGED")
+    Pass(env, 8)
+    H.same(LinesNow(env), { NO_MARK, "You are not in Moonkin Form" }, "Balance")
+    H.same(Stance(env, BEAR), { NO_MARK, "Switch to Moonkin Form" }, "in Bear Form")
+    H.same(Stance(env, MOONKIN), { NO_MARK }, "in it")
+end)
+
+H.test("the Druid's tab: what is not learned, the options, his samples (FRV-990)", function()
+    local ns, env = LoadDruid({ 0, 0, 0 }, MARK)
+    H.eq(Tip(env, "ReminderdruidFeralForm")[4], "Your character has not learned Cat Form or Bear Form yet.", "no form")
+    H.eq(Tip(env, "ReminderdruidMoonkinForm")[4], "Your character has not learned Moonkin Form yet.", "no talent")
+    local options = ns.GetDB().reminders.options
+    H.same({ options.druidThorns, options.druidFeralForm, options.druidFormDelay }, { "talents", "talents", 8 }, "the options")
+    env.SlashCmdList.FST("test")
+    H.same(LinesNow(env), { "You don't have an active Mark of the Wild", "Switch to Cat Form", "Refresh your Thorns before it expires" },
+        "/fst test")
+end)
+
+end
+TestWarriorAndDruid()

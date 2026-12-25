@@ -2,9 +2,9 @@ local _, ns = ...
 
 -- What the reminders read from the client besides the player's buffs, each only while a reminder that is on asks for it
 -- (its reads in Reminders.lua): the shots and the signs of melee (FRV-864), the tracking, the pet and the ammo (FRV-865),
--- what is on the weapons (FRV-983) and in the bags (FRV-976), which demon is out (FRV-981) and the cooldown of the Soulstones
--- (FRV-982). What it means is decided in ReminderChecks.lua. Every answer is checked for a secret value before it is used;
--- a hidden or missing one is nil there.
+-- what is on the weapons (FRV-983) and in the bags (FRV-976), which demon is out (FRV-981), the cooldown of the Soulstones
+-- (FRV-982) and whether a shield is in the off hand (FRV-987). What it means is decided in ReminderChecks.lua. Every answer
+-- is checked for a secret value before it is used; a hidden or missing one is nil there.
 
 local CreateFrame = CreateFrame
 local GetTime = GetTime
@@ -52,7 +52,8 @@ local EVENTS = {
         "ADDON_RESTRICTION_STATE_CHANGED" },
     -- the last one: an item's name is loaded
     items = { "BAG_UPDATE_DELAYED", "ITEM_DATA_LOAD_RESULT" },
-    soulstone = { "BAG_UPDATE_COOLDOWN", "ITEM_DATA_LOAD_RESULT" }
+    soulstone = { "BAG_UPDATE_COOLDOWN", "ITEM_DATA_LOAD_RESULT" },
+    shield = { "PLAYER_EQUIPMENT_CHANGED" }
 }
 -- [event] = the reads that listen to it
 local READS_OF = {}
@@ -86,6 +87,7 @@ local itemNames = {}          -- [item ID] = its name in the client's language
 local isLoadAsked = {}        -- [item ID] = true once the client was asked to load it
 local soulstone = nil         -- the soulstone field of the reminder that goes by it
 local stone = {}              -- what is known of the one in use, as ns.GetSoulstoneEnd takes it
+local shield = nil            -- whether one is worn and since when that is known, as the check "shield" takes it
 local weaponEvent, weaponEventAt = nil, nil -- the last event about them, for /fst debug reminders
 
 -- A yes or no of the client, nil for a hidden one
@@ -417,6 +419,35 @@ local function HasCharges()
 end
 
 --------------------------------------------------------------------------------
+-- The shield
+--------------------------------------------------------------------------------
+
+-- What the client says about a shield in the off hand: true, false, nil or a secret value
+local function AskShield()
+    if not (C_PaperDollInfo and C_PaperDollInfo.OffhandHasShield) then
+        return nil
+    end
+    local ok, hasShield = pcall(C_PaperDollInfo.OffhandHasShield)
+    if not ok then
+        return nil
+    end
+    return hasShield
+end
+
+-- Ask for it; returns whether that is news. No answer is not known, never "none"
+local function ReadShield()
+    local isWorn = AskShield()
+    if IsSecret(isWorn) or type(isWorn) ~= "boolean" then
+        isWorn = nil
+    end
+    if shield and shield.isWorn == isWorn then
+        return false
+    end
+    shield = { isWorn = isWorn, since = GetTime() }
+    return true
+end
+
+--------------------------------------------------------------------------------
 -- The items in the bags
 --------------------------------------------------------------------------------
 
@@ -539,7 +570,8 @@ local READS = {
         ReadItems()
         return true
     end,
-    soulstone = ReadSoulstone
+    soulstone = ReadSoulstone,
+    shield = ReadShield
 }
 
 local function RunQueue()
@@ -632,6 +664,7 @@ function ns.WatchReads(entries)
     weapons = before.weapon and weapons or nil
     items, itemsAtStart = before.items and items or nil, before.items and itemsAtStart or nil
     stone = before.soulstone and stone or {}
+    shield = before.shield and shield or nil
     if wanted.soulstone and not stone.usedUntil and type(ForeverSpellTimersCharacter) == "table" then
         stone.usedUntil = ns.RestoreSoulstoneEnd(ForeverSpellTimersCharacter.soulstoneUntil, soulstone.seconds, time(),
             GetTime())
@@ -670,7 +703,7 @@ function ns.AddReads(facts)
         itemsAtStart = items
     end
     facts.signs, facts.tracking, facts.pet, facts.ammo, facts.weapons = signs, tracking, pet, ammo, weapons
-    facts.items, facts.itemsAtStart, facts.soulstone = items, itemsAtStart, stone
+    facts.items, facts.itemsAtStart, facts.soulstone, facts.shield = items, itemsAtStart, stone, shield
     facts.isBattleground = wanted.tracking and Plain(AskBattleground()) or false
     facts.HasTalent = ns.HasTalent
     rangeClock:SetShown(wanted.signs and rangeSpell ~= nil and facts.inCombat and facts.hasEnemy or false)
@@ -832,6 +865,9 @@ function ns.DescribeReads()
     end
     if wanted.soulstone then
         Add("Cooldown of your Soulstones:", DescribeSoulstone())
+    end
+    if wanted.shield then
+        Add("Shield in your off hand:", Say(AskShield()))
     end
     if wanted.ammo then
         Add("Ammo:", string_format("your weapon uses it %s, picture of the slot %s, count %s", Say(UnitUsesAmmo("player")),
