@@ -257,18 +257,33 @@ class Decision:
             return result("Release", NOT_DUE, "only Internal: changes since %s" % addon.release)
         return self.release_from(addon, addon.version, "changes since %s, right now" % addon.release)
 
-    def answered(self, addon):
-        """The one upload without a clear answer that the maintainer's word is about."""
-        unclear = [entry["version"] for entry in addon.entries if entry["state"] == "started"]
-        if len(unclear) != 1:
-            raise ra.ReleaseError("the answer needs one upload without a clear answer, %s has %s" % (
-                addon.name, ", ".join(unclear) or "none"))
-        kind = "Release" if ra.VERSION_RE.match(unclear[0]).group("pre") is None else "Beta"
-        tag = "%s-v%s" % (addon.name, unclear[0])
-        return [dict(result(kind, DUE, "%s, takes up the unclear upload" % unclear[0]), tag=tag,
-                     sha=self.github.tag_commit(tag))]
+    def answered(self, addon, about=""):
+        """The upload without a clear answer that the maintainer's word is about: the newest Beta or Release of them that
+        nothing newer followed, since an older file sent now would be the newest one for players. With a Beta and a
+        Release open he names the tag (about)."""
+        betas_and_releases = [version for version, _ in addon.releases + addon.betas]
+        open_ones, followed = {}, []
+        for entry in sorted((entry for entry in addon.entries if entry["state"] == "started"),
+                            key=lambda entry: ra.version_key(entry["version"])):
+            out = [version for version, _ in addon.releases] if entry["kind"] == "release" else betas_and_releases
+            newest = max(out, key=ra.version_key, default=None)
+            if newest and ra.version_key(newest) > ra.version_key(entry["version"]):
+                followed.append("%s, which %s followed" % (entry["version"], newest))
+            else:
+                open_ones[entry["kind"]] = "%s-v%s" % (addon.name, entry["version"])
+        tags = [tag for tag in open_ones.values() if about in ("", tag)]
+        if len(tags) > 1:
+            raise ra.ReleaseError("more than one upload has no clear answer: run it again with the tag the answer is about "
+                                  "in place of the AddOn's folder, %s" % " or ".join(sorted(tags)))
+        if not tags:
+            raise ra.ReleaseError("no upload of %s waits for an answer%s" % (
+                about or addon.name, ": nothing is sent for " + "; ".join(followed) if followed else ""))
+        version = ra.TAG_RE.match(tags[0]).group("version")
+        kind = "Release" if ra.VERSION_RE.match(version).group("pre") is None else "Beta"
+        return [dict(result(kind, DUE, "%s, takes up the unclear upload" % version), tag=tags[0],
+                     sha=self.github.tag_commit(tags[0]))]
 
-    def results(self, addon, held, mode, answer):
+    def results(self, addon, held, mode, answer, about=""):
         if not addon.project_id:
             return [result("", NOT_DUE, "not on CurseForge (no X-Curse-Project-ID)")]
         if held:
@@ -279,7 +294,7 @@ class Decision:
         if not match:
             raise ra.ReleaseError("## Version: %r is no version" % addon.version)
         if answer:
-            return self.answered(addon)
+            return self.answered(addon, about)
         if not addon.release and not addon.beta:
             return [result("", NOT_DUE, "never released: the first release is the maintainer's step"
                            + (" (its run failed: run it again)" if any(addon.unfinished(entry["version"]) for entry in addon.entries)
@@ -301,12 +316,12 @@ class Decision:
         except ra.ReleaseError as error:
             return result(kind, FAILED, str(error))
 
-    def row(self, root, name, releases, held=(), mode=WHAT_IS_DUE, answer=""):
+    def row(self, root, name, releases, held=(), mode=WHAT_IS_DUE, answer="", about=""):
         """The AddOn's row of the table: {"addon", "version", "beta", "release", "results"}."""
         addon = AddOn(root, name, releases)
         row = {"addon": name, "version": addon.version, "beta": addon.beta or "", "release": addon.release or ""}
         try:
-            row["results"] = self.results(addon, name in held, mode, answer)
+            row["results"] = self.results(addon, name in held, mode, answer, about)
         except ra.ReleaseError as error:
             row["results"] = [result("", FAILED, str(error))]
         return row
@@ -333,9 +348,16 @@ def button(env):
     return mode, answer if answer in (ra.ANSWER_THERE, ra.ANSWER_NOT_THERE) else ""
 
 
+def answered_tag(env):
+    """The tag an answer is about, when he gave one in place of the AddOn's folder, else ""."""
+    wanted = (env.get("ADDON") or "").strip()
+    return wanted if button(env)[1] and ra.TAG_RE.match(wanted) else ""
+
+
 def chosen_addons(root, env):
     addons = all_addons(root)
-    wanted = (env.get("ADDON") or "all").strip()
+    wanted = answered_tag(env)
+    wanted = ra.TAG_RE.match(wanted).group("addon") if wanted else (env.get("ADDON") or "all").strip()
     chosen = addons if wanted.lower() == "all" else [addon for addon in addons if addon.lower() == wanted.lower()]
     if not chosen:
         raise ra.ReleaseError("%r is no AddOn folder of addons/: use one of %s, or all" % (wanted, ", ".join(addons)))
@@ -360,7 +382,7 @@ def plan(root, env, github, now=None):
         raise ra.ReleaseError("releases go out from master only: choose the branch master, or only show what is due")
     releases = github.releases()
     decision = Decision(github, env.get("GITHUB_SHA", ""), utc(now))
-    rows = [decision.row(root, addon, releases, held, mode, answer) for addon in chosen]
+    rows = [decision.row(root, addon, releases, held, mode, answer, answered_tag(env)) for addon in chosen]
     print(table(rows))
     # A Release before the Beta of the same AddOn: the jobs run one after the other, and a Beta's changelog starts there
     items = [] if show_only else [{"tag": part["tag"], "sha": part["sha"]} for row in rows for part in row["results"]
@@ -390,7 +412,8 @@ def state(root, env, github, code_root=None, now=None):
         mode, answer = button(env)
         # The plan's verdict of Tests stands: this job has the plan's commit
         decision = Decision(github, env.get("GITHUB_SHA", ""), utc(now), tests=False)
-        row = decision.row(root, info["addon"], releases, parse_hold(env.get("RELEASE_HOLD"), all_addons(root)), mode, answer)
+        row = decision.row(root, info["addon"], releases, parse_hold(env.get("RELEASE_HOLD"), all_addons(root)), mode, answer,
+                           info["tag"] if answer else "")
         still = next((part for part in row["results"] if part["status"] == DUE and part["tag"] == info["tag"]
                       and part["sha"] == env.get("CODE_SHA")), None)
         # An old run started again has an old changelog: whether the version was replaced since, master says

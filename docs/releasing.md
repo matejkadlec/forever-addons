@@ -176,10 +176,12 @@ Needed only for the first release of an AddOn, and for an Alpha (a tag ending in
 
 **A red `Due releases` run:** its summary names the AddOn that failed, and the AddOn's job says why. The others went out. Most failures need nothing from you: the next daily run finishes what is not out yet, and **Re-run failed jobs** or the [button](#right-now-the-button) does it now. A cause that stays (the table below) is fixed first.
 
-**"got no clear answer":** the connection broke during the upload, so the file may or may not be on CurseForge, and nothing is sent again until that is clear. The daily run stays red until CurseForge's public list shows the file, or until you answer:
+**"got no clear answer":** the connection broke during the upload, so the file may or may not be on CurseForge, and nothing is sent again until that is clear. The daily run stays red until CurseForge's public list shows the file, or until you answer. When a newer version went out in the meantime, there is nothing left to answer: the old one is never sent after it, and its changes are in the newer one.
+
+To answer:
 
 1. Look at the project's Files tab in the authors console: is the version there, in any state?
-2. Actions -> Due releases -> Run workflow with the AddOn's folder and the answer `it is on CurseForge` (it is recorded, nothing is uploaded) or `it is not on CurseForge` (it is uploaded)
+2. Actions -> Due releases -> Run workflow with the AddOn's folder and the answer `it is on CurseForge` (it is recorded, nothing is uploaded) or `it is not on CurseForge` (it is uploaded). When a Beta and a Release of the AddOn both wait, the run asks for the tag the answer is about: give it in place of the folder
 
 | The run says | Do |
 | --- | --- |
@@ -198,10 +200,10 @@ Needed only for the first release of an AddOn, and for an Alpha (a tag ending in
 | `CHANGELOG.md: the heading ... is no version` | A `## ` heading there is not `## 1.4.2` or `## 1.4.1 (released 2026-12-16)`. Fix it through a pull request, delete the tag and tag again |
 | `CURSEFORGE_API_TOKEN is missing` | Add the secret (One-time setup), then **Re-run jobs** |
 | `CurseForge has no WoW: Forever game version ...` | CurseForge does not list the client's version yet (a new patch). Re-run the job once it does |
-| `CurseForge has no project ...` | The `## X-Curse-Project-ID:` is wrong: fix it through a pull request with a version bump, delete the tag and its GitHub release (below), since a tag left from a failed run cuts the next changelog short, and release the new version |
+| `CurseForge has no project ...` | The `## X-Curse-Project-ID:` is wrong: fix it through a pull request with a version bump, delete the tag and its GitHub release (below), and release the new version |
 | `CurseForge refused the token` | The token is wrong, deleted, or its account may not upload to that project: set a new token, then re-run |
 
-**Re-running** a job is always safe: it finishes what is missing and never uploads a version that is on CurseForge already.
+**Re-running** a job is safe: it finishes what is missing and never uploads a version that is on CurseForge already. Only a run from before FRV-1086 (merged on 2026-12-25) uploads again: it runs the workflow of its time.
 
 **A wrong tag** is deleted on both sides, together with the GitHub release it made. The record that the version is out goes with it, so the daily run sends the version again while it is the newest on `master`: put the AddOn on [hold](#holding-an-addon) first when it should not go out:
 

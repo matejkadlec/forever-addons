@@ -647,7 +647,37 @@ class OnceTests(Case):
             self.assertEqual((self.world.job(item, ANSWER=answer)[0], self.uploads()), (0, uploads), answer)
             self.assertEqual(self.world.state_of(item["tag"]), "uploaded")
         self.assertEqual(self.world.plan(ANSWER=answer, ADDON="Camp"), [])
-        self.assertIn("Camp has none", self.world.results()[""][1])
+        self.assertIn("no upload of Camp waits for an answer", self.world.results()[""][1])
+
+    def test_an_answer_about_a_version_that_was_followed_sends_nothing(self):
+        # an older file sent now would be the newest one for players
+        for old, new in (("1.2.0-beta", "1.3.0-beta"), ("1.2.0-beta", "1.2.0"), ("1.2.0", "1.3.0")):
+            del self.world.releases[1:]
+            self.world.out(old, ago(3), state="started")
+            self.world.out(new, ago(1))
+            for answer in (ra.ANSWER_THERE, ra.ANSWER_NOT_THERE):
+                for about in ("Camp", "Camp-v" + old):
+                    self.assertEqual(self.world.plan(ANSWER=answer, ADDON=about), [], (old, new))
+                    self.assertIn("%s, which %s followed" % (old, new), self.world.results()[""][1])
+
+    def test_an_answer_with_several_unclear_uploads(self):
+        # two Betas: the newest is asked about, the older one is in its changelog
+        self.world.out("1.2.0-beta", ago(3), state="started")
+        self.world.out("1.2.1-beta", ago(2), state="started", sha=HEAD)
+        self.world.addon("1.2.1", "## 1.2.1\n- b\n\n" + CHANGELOG)
+        self.assertEqual(self.tags(ANSWER=ra.ANSWER_THERE, ADDON="Camp"), ["Camp-v1.2.1-beta"])
+        # a Beta and a Release: he says which one, and the job keeps to it
+        self.world.out("1.1.5", ago(2), state="started")
+        env = {"ANSWER": ra.ANSWER_NOT_THERE, "ADDON": "Camp"}
+        self.assertEqual(self.tags(**env), [])
+        self.assertIn("Camp-v1.1.5 or Camp-v1.2.1-beta", self.world.results()[""][1])
+        self.assertEqual(self.tags(ANSWER=ra.ANSWER_NOT_THERE, ADDON="Camp-v1.1.5"), ["Camp-v1.1.5"])
+        item, = self.world.plan(ANSWER=ra.ANSWER_NOT_THERE, ADDON="Camp-v1.2.1-beta")
+        self.assertEqual(item, {"tag": "Camp-v1.2.1-beta", "sha": HEAD})
+        self.assertEqual((self.world.job(item, ANSWER=ra.ANSWER_NOT_THERE)[0], self.uploads()), (0, 1))
+        self.assertEqual([self.world.state_of(tag) for tag in ("Camp-v1.2.1-beta", "Camp-v1.1.5")], ["uploaded", "started"])
+        self.assertEqual(self.world.report(ADDON="Camp-v1.2.1-beta", ANSWER=ra.ANSWER_NOT_THERE)[0], 0)
+        self.assertIn("is no AddOn folder", self.world.plan(ADDON="Camp-v1.2.1-beta"), "a tag without an answer")
 
     def test_the_answer_changes_nothing_for_a_clear_state(self):
         self.world.job(self.item, break_before="cf-upload")
