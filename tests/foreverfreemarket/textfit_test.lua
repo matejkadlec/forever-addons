@@ -1,0 +1,412 @@
+-- Every text of the Marketplace and the sniper stays inside its window (FRV-793), and the snapshot's age sits right next to
+-- the title bar's controls on every tab (FRV-794). The windows are built whole from stub frames with real places
+-- (tests/lib/geometry.lua), so:
+--   * FM.LayoutCheck finds nothing past an edge, on every tab, in every dialog and in the sniper, with the longest data
+--   * no font string can grow with its text: each has a width, an anchor on both sides or FM.FitText's room; the only ones
+--     without are fixed words of the source
+--   * the same with every text replaced by a very long one
+-- A new window or tab with a font string that nothing holds fails here, with the lines that made it.
+
+local H = require("harness")
+local UI = require("ui_stubs")
+local AH = require("ah_window")
+local Geometry = require("geometry")
+
+local ADDON = "addons/ForeverFreeMarket"
+local FILES = AH.FILES -- every file of the .toc, the tab library too
+local TABS = { "picks", "latest", "flips", "learn", "learn:levelup", "farm", "upgrades", "perf",
+    "database", "database:watch", "database:favs", "database:favs:gear", "database:ignored", "database:ignored:gear" }
+
+local function Timers(env)
+    local queue = {}
+    env.C_Timer.After = function(delay, fn) queue[#queue + 1] = { at = env.clock + (tonumber(delay) or 0), fn = fn } end
+    function env.Settle()
+        for _ = 1, 100000 do
+            local due
+            for i, timer in ipairs(queue) do
+                if timer.at <= env.clock then due = i break end
+            end
+            if not due then return end
+            table.remove(queue, due).fn()
+        end
+        error("timers keep queueing new timers")
+    end
+end
+
+-- A tooltip that keeps its lines: { text, wrap }
+local function Recorder()
+    local tip = { lines = {} }
+    function tip:SetOwner() self.lines = {} end
+    function tip:AddLine(text, _, _, _, wrap) self.lines[#self.lines + 1] = { text = text, wrap = wrap } end
+    function tip:AddDoubleLine(left) self:AddLine(left) end
+    function tip:NumLines() return #self.lines end
+    function tip:Hide() self.lines = {} end
+    return setmetatable(tip, { __index = function() return function() end end })
+end
+
+local function Load()
+    local FM, env = H.LoadAddon(ADDON, {})
+    UI.Install(env, { geometry = true })
+    env.GameTooltip = Recorder()
+    Timers(env)
+    env.UnitName = function() return "Wwwwwwwwwwww" end
+    env.GetMoney = function() return 99999 * 10000 + 9999 end
+    for _, file in ipairs(FILES) do
+        local chunk = assert(loadfile(ADDON .. "/" .. file))
+        setfenv(chunk, env)
+        chunk("ForeverFreeMarket", FM)
+    end
+    env.clock = FM.EPOCH + 400000 * 60
+    env.FireEvent("ADDON_LOADED", "ForeverFreeMarket")
+    env.FireEvent("PLAYER_LOGIN")
+    env.Settle()
+    FM.R().last = { t = env.clock, fp = {}, source = "fm" }
+    FM.OnDeepScanSaved()
+    env.Settle()
+    AH.Frame(env)
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    env.Settle()
+    return FM, env
+end
+
+local function Select(FM, env, id)
+    local tab, list, gear = id:match("^([^:]+):?([^:]*):?([^:]*)$")
+    local settings = FM.GetSettings()
+    if tab == "database" then
+        FM.SetTableItemsList(list ~= "" and list or "all")
+        settings.favoritesView = gear ~= "" and "gear" or nil
+        settings.ignoredView = gear ~= "" and "gear" or nil
+    elseif tab == "learn" then
+        FM.SetTableLearnList(list ~= "" and list or "learn")
+    end
+    FM.TableSelectTab(tab)
+    env.Settle()
+end
+
+
+local KEY = "2589"
+local LONG = ("Wide words that never end "):rep(30)
+
+-- The windows' states a player can open: { name, open }
+local function Dialogs(FM, env)
+    return {
+        { "price history", function() FM.ShowPriceGraph(KEY) end },
+        { "price watch", function() FM.WatchOpen(KEY) end },
+        { "add to picks", function() FM.AddPickOpen(KEY, "craft") end },
+        { "buy list", function() FM.BuyListDialog("new") end },
+        { "help", function() FM.HelpToggle() end },
+        { "filters", function()
+            Select(FM, env, "picks")
+            FM.TableUI.view.frame.filtersButton.scripts.OnClick(FM.TableUI.view.frame.filtersButton)
+        end },
+        { "sticky tooltip", function() FM.StickyOpen("x", "picks", "Picks", { { text = LONG, r = 1, g = 1, b = 1 } }) end },
+        { "upgrade buy", function()
+            FM.UpgradeBuyOpen({ key = KEY, itemID = 2589, name = LONG, bonus = "", unit = 9999999 })
+        end },
+        { "sniper", function() FM.ShowSnipe(KEY) end },
+        { "sniper: max units", function() FM.SnipeAskAmount(KEY, 100, "add") end },
+    }
+end
+
+-- Data as long as it gets: a long item name, large sums, every line of the graphs filled
+local function LongData(FM, env)
+    FM.R().names[KEY] = "Superlongname of the Extraordinarily Long and Winding Itemname of the Whale"
+    local HUGE = 99999999999
+    local perf = FM.PerfSeries
+    FM.PerfSeries = function(...)
+        local series = perf(...)
+        series.heldNow, series.goldNow, series.change = HUGE, HUGE, HUGE
+        series.activity, series.updating, series.heldSince = true, true, env.clock - 86400
+        return series
+    end
+    FM.PriceSeries = function(_, mode)
+        local periods = {}
+        for i = 1, 14 do
+            local from = env.clock - (15 - i) * 86400
+            periods[i] = { from = from, to = from + 86400, value = i * HUGE / 14, low = 1, n = 1, searches = 0, car = 0,
+                units = 1, change = 1, pct = 1, gone = 1, goneVal = 1, goneKnown = true }
+        end
+        return { mode = mode, periods = periods, first = periods[1].from, last = periods[14].from, lastPrecision = "time",
+            notListed = env.clock }
+    end
+    FM.PickPreview = function(key)
+        return { row = {}, n = 5, own = 5, pick = { kind = "flip", key = key, trial = { used = { [key] = 5 }, top = { [key] = HUGE } },
+            steps = { "Buy " .. LONG, "Sell" }, invest = HUGE, unitProfit = HUGE, unitCost = 1, amount = 3, amountNote = LONG } }
+    end
+    FM.PriceBreakEven = function() return HUGE, "a rather long word for the recipe's break-even price" end
+end
+
+local function Offenders(FM, where)
+    local out = {}
+    for _, window in ipairs(FM.LayoutWindows()) do
+        for _, e in ipairs(window:IsShown() and FM.LayoutCheck(window) or {}) do
+            out[#out + 1] = string.format("%s: %d px past the %s edge: %s", where, e.over, e.side, Geometry.Plain(e.text):sub(1, 60))
+        end
+    end
+    return out
+end
+
+local function NoneOver(FM, where)
+    H.eq(table.concat(Offenders(FM, where), "\n"), "", "texts past their window")
+end
+
+-- Every font string under a frame; shown: only what the player sees
+local function EachText(frame, shown, fn)
+    for _, part in ipairs(frame.parts or {}) do
+        if not shown or part:IsShown() then
+            if part.kind == "FontString" then fn(part) else EachText(part, shown, fn) end
+        end
+    end
+end
+
+-- Runs fn(name) in every state: each tab, then each dialog (what is open stays open)
+local function EachState(FM, env, fn)
+    FM.OpenTable("picks")
+    env.Settle()
+    local T = FM.TableUI
+    for _, id in ipairs(TABS) do
+        Select(FM, env, id)
+        if id ~= "perf" and id ~= "learn:levelup" then -- (Level up's rows are stretches of a route, one cell each)
+            -- a row with long texts and its steps line, whatever the tab lists
+            local row = { key = KEY, id = KEY, name = LONG, steps = { LONG }, action = LONG, amount = 99999 }
+            T.view.rowsCache = { row, { stepsOf = row } }
+            T.Render()
+        end
+        fn(id)
+    end
+    -- the pages in the Auction House window (FRV-806, FRV-808), the marketplace closed: each with a long row
+    T.view.frame:Hide()
+    H.eq(FM.AHTabSelect("buy"), true, "(Buying)")
+    env.Settle()
+    local page = FM.AHPageView("buy")
+    fn("Buying")
+    page.rowsCache = { { key = KEY, id = KEY, name = LONG, group = "plan", groupTitle = LONG, need = 99999, upTo = 99999999, listed = 99999,
+        cheapest = 99999999, live = true } }
+    T.Render(page)
+    fn("Buying, a long row")
+    for _, id in ipairs({ "sell", "auctions" }) do
+        H.eq(FM.AHTabSelect(id), true, "(" .. id .. ")")
+        env.Settle()
+        fn("FM " .. id)
+        page = FM.AHPageView(id)
+        page.rowsCache = { { key = KEY, id = KEY, name = LONG, units = 99999, listAt = 99999999, duration = 2, youGet = 9999999999,
+            deposit = 99999999, profit = 9999999999, profitUnits = 99999, unit = 99999999, total = 99999, state = "running" } }
+        T.Render(page)
+        fn("FM " .. id .. ", a long row")
+    end
+    T.view.frame:Show()
+    for _, dialog in ipairs(Dialogs(FM, env)) do
+        dialog[2]()
+        env.Settle()
+        fn(dialog[1])
+    end
+end
+
+H.test("no text reaches past its window, on any tab, in any dialog and in the sniper", function()
+    local FM, env = Load()
+    LongData(FM, env)
+    EachState(FM, env, function(where) NoneOver(FM, where) end)
+    H.eq(#FM.LayoutWindows(), 4 + #Dialogs(FM, env), "every window was made, the Auction House window's pages too")
+end)
+
+H.test("the same with every text a very long one", function()
+    local FM, env = Load()
+    LongData(FM, env)
+    local room, fit = {}, FM.FitText
+    FM.FitText = function(fs, text, maxWidth, short)
+        room[fs] = maxWidth
+        return fit(fs, text, maxWidth, short)
+    end
+    EachState(FM, env, function(where)
+        for _, window in ipairs(FM.LayoutWindows()) do
+            if window:IsShown() then
+                -- the texts with a place of their own: all at once, none moves another
+                local old, fitted = {}, {}
+                EachText(window, true, function(fs)
+                    if room[fs] then
+                        fitted[#fitted + 1] = fs
+                    elseif Geometry.Bounded(fs) then
+                        old[fs] = fs.text or ""
+                        fs:SetText(LONG)
+                    end
+                end)
+                NoneOver(FM, where)
+                for fs, text in pairs(old) do fs:SetText(text) end
+                -- those FM.FitText gives a width: one at a time, as wide as it may get
+                for _, fs in ipairs(fitted) do
+                    local text, width = fs.text, fs.width
+                    fit(fs, LONG, room[fs])
+                    NoneOver(FM, where .. " (" .. fs.madeAt .. ")")
+                    fs:SetText(text)
+                    fs:SetWidth(width)
+                end
+            end
+        end
+    end)
+end)
+
+H.test("no font string of a window can grow with its text", function()
+    local FM, env = Load()
+    LongData(FM, env)
+    local lines, all = {}, {}
+    for _, file in ipairs(FILES) do
+        local n = 0
+        for line in io.lines(ADDON .. "/" .. file) do
+            n = n + 1
+            lines[file:match("[^/]+$") .. ":" .. n] = line
+            all[#all + 1] = line
+        end
+    end
+    local source = table.concat(all, "\n")
+    local free = {}
+    EachState(FM, env, function()
+        for _, window in ipairs(FM.LayoutWindows()) do
+            EachText(window, false, function(fs)
+                if Geometry.Bounded(fs) or fs.ofButton then return end -- (a button's label: the client's own)
+                local parent = fs:GetParent()
+                -- a page of the Auction House window is made with it and drawn when its tab is selected: looked at once it has a text
+                for _, id in ipairs({ "buy", "sell", "auctions" }) do
+                    local page = FM.AHPageView(id)
+                    if page and window == page.frame and (fs.text or "") == "" then return end
+                end
+                if (fs == parent.TitleText or fs == parent.CharCount) and (fs.text or "") == "" then return end -- a template's
+                local made = fs.madeAt:match("^[^ ]+")
+                if (lines[made] or ""):find("local probe", 1, true) then return end -- measures texts, shows none
+                local text = Geometry.Plain(fs.text)
+                if text ~= "" and (source:find('"' .. text .. '"', 1, true) or source:find('"' .. text .. '|r"', 1, true)) then
+                    return -- fixed words
+                end
+                free[fs.madeAt .. " " .. text:sub(1, 60)] = true
+            end)
+        end
+    end)
+    local out = {}
+    for text in pairs(free) do out[#out + 1] = text end
+    table.sort(out)
+    H.eq(table.concat(out, "\n"), "", "font strings without a width (use FM.FitText)")
+end)
+
+H.test("the snapshot's age sits right left of Auto-refresh, or of the ? on a tab without it", function()
+    local FM, env = Load()
+    FM.OpenTable("picks")
+    env.Settle()
+    local f = FM.TableUI.view.frame
+    local busy, with, without = FM.TradeBusy, 0, 0
+    for _, computing in ipairs({ false, true }) do
+        FM.TradeBusy = function() return computing end
+        for _, id in ipairs(TABS) do
+            Select(FM, env, id)
+            local auto = f.autoRefresh:IsShown()
+            if auto then with = with + 1 else without = without + 1 end
+            local beside = auto and f.autoRefresh.label or f.help
+            H.eq(beside:IsShown(), true, id .. ": the control beside it shows")
+            H.eq(beside:GetLeft() - f.status:GetRight(), 12, id .. ": the gap")
+            if id ~= "database:watch" and id ~= "picks" then
+                H.eq(f.status:GetText():find("computing", 1, true) ~= nil, computing, id .. ": computing...")
+            end
+        end
+    end
+    H.eq(with > 0 and without > 0, true, "tabs with Auto-refresh and without")
+    FM.TradeBusy = busy
+end)
+
+-- A font string of its own in a window of its own, for the helper's tests
+local function One(FM, env)
+    local window = env.CreateFrame("Frame", "TestWindow", env.UIParent)
+    window:SetSize(300, 100)
+    window:SetPoint("CENTER")
+    local fs = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", window, "LEFT", 10, 0)
+    return window, fs
+end
+
+H.test("FM.FitText: as wide as its text, at most the room; the short form where the text does not fit", function()
+    local FM, env = Load()
+    local _, fs = One(FM, env)
+    H.eq(FM.FitText(fs, "Short", 200), 30, "5 letters of 5.6 px and 2 px")
+    H.eq(fs:GetWidth(), 30, "the width it got")
+    H.eq(FM.CutText(fs), nil, "nothing is cut")
+    FM.FitText(fs, LONG, 200)
+    H.eq(fs:GetWidth(), 200, "never wider than its room")
+    H.eq(fs:CanWordWrap(), false, "one line")
+    H.eq(FM.CutText(fs), LONG, "the whole text stays readable")
+    FM.FitText(fs, LONG, 200, function() return "in short" end)
+    H.eq(fs:GetText(), "in short", "the short form")
+    H.eq(FM.CutText(fs), LONG, "its whole text")
+    fs:SetText("something else")
+    H.eq(FM.CutText(fs), "something else", "a text set past it: never the whole of the older one")
+    H.eq(FM.FitText(fs, "", 200), 1, "an empty one takes no room")
+end)
+
+H.test("a cut text's tooltip shows it whole and wrapped, one that fits has none", function()
+    local FM, env = Load()
+    local _, fs = One(FM, env)
+    local zone = FM.FitTip(fs)
+    FM.FitText(fs, LONG, 200)
+    zone.scripts.OnEnter(zone)
+    H.same(env.GameTooltip.lines, { { text = LONG, wrap = true } }, "the whole text")
+    zone.scripts.OnLeave(zone)
+    FM.FitText(fs, "Short", 200)
+    zone.scripts.OnEnter(zone)
+    H.same(env.GameTooltip.lines, {}, "nothing cut, no tooltip")
+end)
+
+H.test("Profit's footer and the texts on its right stay in the window and show whole on hover", function()
+    local FM, env = Load()
+    LongData(FM, env)
+    FM.OpenTable("picks")
+    Select(FM, env, "perf")
+    local f = FM.TableUI.view.frame
+    H.eq(FM.CutText(f.footer), FM.PerfFooter(), "the footer is cut, its whole text kept")
+    H.eq(f.footer:GetRight() <= f:GetRight() - 16, true, "it ends inside the window")
+end)
+
+H.test("Shift over a row adds the whole of its cut texts to its tooltip", function()
+    local FM, env = Load()
+    LongData(FM, env)
+    FM.OpenTable("picks")
+    Select(FM, env, "latest")
+    local T = FM.TableUI
+    local row = { key = KEY, id = KEY, name = LONG }
+    T.view.rowsCache = { row }
+    T.Render()
+    local button
+    for _, window in ipairs(FM.LayoutWindows()) do
+        EachText(window, true, function(fs)
+            if fs:GetParent().row == row then button = fs:GetParent() end
+        end)
+    end
+    button.cells[1]:SetText(LONG)
+    local function Has()
+        for _, line in ipairs(env.GameTooltip.lines) do
+            if line.text == LONG and line.wrap then return true end
+        end
+        return false
+    end
+    env.IsShiftKeyDown = function() return false end
+    T.ShowRowTooltip(button)
+    H.eq(Has(), false, "without Shift")
+    env.IsShiftKeyDown = function() return true end
+    T.ShowRowTooltip(button)
+    H.eq(Has(), true, "with Shift")
+    FM.GetSettings().rowTips, FM.GetSettings().rowTipShiftFull = false, false
+    T.ShowRowTooltip(button)
+    H.same(env.GameTooltip.lines, { { text = LONG, wrap = true } }, "with the row tooltips off: the text alone")
+end)
+
+H.test("/ffm debug layout lists the texts past an open window's edge", function()
+    local FM, env = Load()
+    local said = {}
+    FM.Print = function(...) said[#said + 1] = table.concat({ ... }, " ") end
+    FM.PrintLayout()
+    H.eq(said[1]:find("no window is open", 1, true) ~= nil, true, "nothing open: " .. said[1])
+    local window, fs = One(FM, env)
+    FM.LayoutWindow(window)
+    fs:SetText(LONG)
+    FM.PrintLayout()
+    H.eq(#said, 2, "one line per text")
+    H.eq(said[2]:find("px past the right edge", 1, true) ~= nil, true, said[2])
+    FM.FitText(fs, LONG, 200)
+    FM.PrintLayout()
+    H.eq(said[3]:find("no text past its window's edge (1 window open)", 1, true) ~= nil, true, said[3])
+end)

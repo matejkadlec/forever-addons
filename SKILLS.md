@@ -39,7 +39,7 @@ When the maintainer asks: read the issue (its form's AddOn, versions, steps, err
 
 ## Change a first-party AddOn
 
-Read [addons/AGENTS.md](addons/AGENTS.md) (and [addons/ForeverMarket/AGENTS.md](addons/ForeverMarket/AGENTS.md) for ForeverMarket, [addons/ForeverCraftQueue/AGENTS.md](addons/ForeverCraftQueue/AGENTS.md) for ForeverCraftQueue, [addons/ForeverEnhancedMailbox/AGENTS.md](addons/ForeverEnhancedMailbox/AGENTS.md) for ForeverEnhancedMailbox, [addons/ForeverGamepadRebind/AGENTS.md](addons/ForeverGamepadRebind/AGENTS.md) for ForeverGamepadRebind, [addons/ForeverPvPGearing/AGENTS.md](addons/ForeverPvPGearing/AGENTS.md) for ForeverPvPGearing). Keep the chat, slash command and settings panel conventions; everything settable by slash command is also in the panel. Bump `## Version:`, update `README.md` when what the player sees or does changes and the inventory when files, modules or shared functions are added, removed or renamed ([Tests and Documentation](AGENTS.md#tests-and-documentation)), sync.
+Read [addons/AGENTS.md](addons/AGENTS.md) (and [addons/ForeverFreeMarket/AGENTS.md](addons/ForeverFreeMarket/AGENTS.md) for ForeverFreeMarket, [addons/ForeverCraftQueue/AGENTS.md](addons/ForeverCraftQueue/AGENTS.md) for ForeverCraftQueue, [addons/ForeverEnhancedMailbox/AGENTS.md](addons/ForeverEnhancedMailbox/AGENTS.md) for ForeverEnhancedMailbox, [addons/ForeverGamepadRebind/AGENTS.md](addons/ForeverGamepadRebind/AGENTS.md) for ForeverGamepadRebind, [addons/ForeverPvPGearing/AGENTS.md](addons/ForeverPvPGearing/AGENTS.md) for ForeverPvPGearing). Keep the chat, slash command and settings panel conventions; everything settable by slash command is also in the panel. Bump `## Version:`, update `README.md` when what the player sees or does changes and the inventory when files, modules or shared functions are added, removed or renamed ([Tests and Documentation](AGENTS.md#tests-and-documentation)), sync.
 
 ## Add a first-party AddOn
 
@@ -51,7 +51,7 @@ Read [backports/AGENTS.md](backports/AGENTS.md): conservative compatibility fixe
 
 ## Change the feed service
 
-Read [services/forever-market-feed/AGENTS.md](services/forever-market-feed/AGENTS.md). A merge deploys the server: wait for the pull request's `Checks` run, and after the merge check the workflow run and report a failure. A record format change is made in ForeverMarket and in the service together.
+Read [services/forever-market-feed/AGENTS.md](services/forever-market-feed/AGENTS.md). A merge deploys the server: wait for the pull request's `Checks` run, and after the merge check the workflow run and report a failure. A record format change is made in ForeverFreeMarket and in the service together.
 
 ## Sync AddOns into the game
 

@@ -493,7 +493,7 @@ H.test("a listed alt is found whatever letter its name starts with (FRV-997)", f
     end
 end)
 
-H.test("a listed alt's level and class come from the guild or from ForeverMarket's saved data, which is only read", function()
+H.test("a listed alt's level and class come from the guild or from ForeverFreeMarket's saved data, which is only read", function()
     local _, env = Login(ELFIEHU)
     ListCharacters(env, { { "Shapri Estess" }, { "Retribae Tion" }, { "Guild Alt" }, { "Nova" } })
     env.guild = { [1] = { name = "Guild Alt", level = 25, classID = 8 } }

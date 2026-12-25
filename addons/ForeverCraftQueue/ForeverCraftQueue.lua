@@ -957,7 +957,7 @@ end
 
 -- Show the mouse wheel catcher only while a run waits for a key press, its profession window was not closed under it
 -- (FRV-1000) and the option is on. A plain frame above everything that takes the wheel and nothing else (clicks and
--- hover pass through), as ForeverMarket's sniper uses: a wheel step on it is a key press for the game.
+-- hover pass through), as ForeverFreeMarket's sniper uses: a wheel step on it is a key press for the game.
 local function UpdateCatcher()
     local want = runner.active and runner.phase == "press" and not closedAt and ns.GetDB().wheel
         and not InCombatLockdown()

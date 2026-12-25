@@ -1,5 +1,9 @@
 # Changelog: Forever Craft Queue
 
+## 1.9.1
+
+- Internal: one of my other AddOns has a new name in the shared code and the license file, nothing changes in the game
+
 ## 1.9.0
 
 - New: a row whose recipe needs a crafting station says so once its materials are there: "Leatherworking: requires Sewing Machine". Yellow: you can place the one in your bags. Orange: you can place one, but have none in your bags. Red: you cannot place one now, because your skill is too low or camp features are on cooldown. Next to the station the row looks as before

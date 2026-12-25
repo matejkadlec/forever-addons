@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 
 def load_tool():
-    path = os.path.join(ROOT, "addons", "ForeverMarket", "tools", "fm_analyze.py")
+    path = os.path.join(ROOT, "addons", "ForeverFreeMarket", "tools", "fm_analyze.py")
     spec = importlib.util.spec_from_file_location("fm_analyze", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -25,7 +25,7 @@ def load_tool():
 fa = load_tool()
 
 NOT_READABLE = "(Auctionator history not readable"
-FOREVERMARKET = '''ForeverMarketDB = {
+FOREVERFREEMARKET = '''ForeverMarketDB = {
 ["realms"] = { ["PvP Alliance"] = {
 ["items"] = { ["2318"] = { ["d"] = "" }, ["2319"] = { ["d"] = "" } },
 ["names"] = { ["2318"] = "Light Leather", ["2319"] = "Medium Leather" },
@@ -77,9 +77,9 @@ class AuctionatorHistory(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = folder.name
-        self.sv = os.path.join(self.folder, "ForeverMarket.lua")
+        self.sv = os.path.join(self.folder, "ForeverFreeMarket.lua")
         with open(self.sv, "w", encoding="utf-8") as fh:
-            fh.write(FOREVERMARKET)
+            fh.write(FOREVERFREEMARKET)
 
     def save(self, **realms):
         """Auctionator.lua with these realms' entries (name with _ for a space) and one vendor price"""

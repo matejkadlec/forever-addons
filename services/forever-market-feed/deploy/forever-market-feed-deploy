@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys one commit of the ForeverMarket feed server on the production host.
+# Deploys one commit of the ForeverFreeMarket feed server on the production host.
 #
 # Installed root-owned as /usr/local/libexec/forever-market-feed-deploy by deploy/provision-server.sh and run by
 # the unprivileged `fmf-deploy` account with its own rootless Docker daemon. README.md (section Server) describes

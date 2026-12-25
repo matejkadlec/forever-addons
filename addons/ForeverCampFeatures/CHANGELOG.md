@@ -1,5 +1,9 @@
 # Changelog: Forever Camp Features
 
+## 1.9.2
+
+- Internal: one of my other AddOns has a new name in the shared code and the license file, nothing changes in the game
+
 ## 1.9.1
 
 - Made-up reports of other players can do less: at most 12 of the camp features you know at a time come from one player, and reports count only from the AddOn's own channel, your guild and your party or raid, never from a whisper

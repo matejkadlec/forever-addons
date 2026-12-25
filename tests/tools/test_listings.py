@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The port of ForeverMarket's reader of your own listings (ListingsBook in addons/ForeverMarket/tools/fm_analyze.py,
-FRV-125) against the shared cases of tests/fixtures/listings_cases.txt, which tests/forevermarket/listing_outcomes_test.lua
+"""The port of ForeverFreeMarket's reader of your own listings (ListingsBook in addons/ForeverFreeMarket/tools/fm_analyze.py,
+FRV-125) against the shared cases of tests/fixtures/listings_cases.txt, which tests/foreverfreemarket/listing_outcomes_test.lua
 holds trade/Listings.lua to: both must reach the same outcomes. Standard library only; run from the repository root
 (tests/run.sh).
 """
@@ -16,7 +16,7 @@ DURATION = {"2": "1", "8": "2", "24": "3"}
 
 
 def load_tool():
-    path = os.path.join(ROOT, "addons", "ForeverMarket", "tools", "fm_analyze.py")
+    path = os.path.join(ROOT, "addons", "ForeverFreeMarket", "tools", "fm_analyze.py")
     spec = importlib.util.spec_from_file_location("fm_analyze", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -129,7 +129,7 @@ class SettingsTest(unittest.TestCase):
 
 class BatchRuleTest(unittest.TestCase):
     """The port of Picks' batch (LST_RULE, _rule; trade/Picks.lua Batch), on the numbers of the Lua tests in
-    tests/forevermarket/picks_test.lua"""
+    tests/foreverfreemarket/picks_test.lua"""
 
     def limit(self, b8, depth=0, out=False, kind="i", margin=1000, dep=10):
         first = {"kind": kind, "buyers": 3 * b8, "trusted": True, "depth": depth, "depth_out": out, "c24": 4000}

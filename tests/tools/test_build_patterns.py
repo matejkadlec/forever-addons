@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 
 def load_tool():
-    path = os.path.join(ROOT, "addons", "ForeverMarket", "tools", "build_patterns.py")
+    path = os.path.join(ROOT, "addons", "ForeverFreeMarket", "tools", "build_patterns.py")
     spec = importlib.util.spec_from_file_location("build_patterns", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

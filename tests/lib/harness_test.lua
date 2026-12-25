@@ -4,7 +4,7 @@
 --   * an entry that ends in "/" loads the files under that folder that the .toc lists, in the .toc's order: not the
 --     folder's name with something after it, no line that is commented out, nothing the .toc does not list
 --   * a folder the .toc lists no file of is an error that names both
---   * "ui/table/" of ForeverMarket is H.MARKET_TABLE
+--   * "ui/table/" of ForeverFreeMarket is H.MARKET_TABLE
 
 local H = require("harness")
 
@@ -42,8 +42,8 @@ H.test("a folder the .toc lists no file of is an error", function()
     H.eq(tostring(err):find("addons/Made/Made.toc lists no file of trade/pick/", 1, true) ~= nil, true, "names both: " .. tostring(err))
 end)
 
-H.test("ui/table/ of ForeverMarket is H.MARKET_TABLE", function()
-    local folder = "addons/ForeverMarket"
+H.test("ui/table/ of ForeverFreeMarket is H.MARKET_TABLE", function()
+    local folder = "addons/ForeverFreeMarket"
     local files = Loaded(folder, { "ui/table/" })
     H.same(files, Loaded(folder, { H.MARKET_TABLE }), "files")
     H.eq(#files > 10, true, "the window's files")

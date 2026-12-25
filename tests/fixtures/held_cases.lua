@@ -1,4 +1,4 @@
--- Fixtures of tests/forevermarket/held_test.lua (FRV-106), cut from the maintainer's saved variables of 2026-11-22:
+-- Fixtures of tests/foreverfreemarket/held_test.lua (FRV-106), cut from the maintainer's saved variables of 2026-11-22:
 -- item IDs, units, copper amounts and seconds are the saved ones; the character is "Ada", buyers are "Buyer 1" to
 -- "Buyer 4". Expected values are worked out from the rule next to them, never by the code under test.
 

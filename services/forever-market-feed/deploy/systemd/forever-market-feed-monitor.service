@@ -1,6 +1,6 @@
 # Installed for the fmf-deploy account by deploy/provision-server.sh.
 [Unit]
-Description=ForeverMarket feed: health check (containers, newest snapshot under 3 hours old)
+Description=ForeverFreeMarket feed: health check (containers, newest snapshot under 3 hours old)
 Documentation=https://github.com/matejkadlec/forever-addons/blob/master/services/forever-market-feed/README.md
 After=docker.service
 Wants=docker.service

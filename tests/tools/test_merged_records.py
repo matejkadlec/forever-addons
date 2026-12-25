@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tools/fm_analyze.py and merged deep records (FRV-436, ForeverMarket 1.137: the record of a scan that came soon after
+"""tools/fm_analyze.py and merged deep records (FRV-436, ForeverFreeMarket 1.137: the record of a scan that came soon after
 the one before joins the item's newest record, core/Store.lua FM.MergeDetail). The reader takes the scans a record holds
 (field 23 of a full record, the fourth field of an unchanged one, 1 without) and those with a buy (field 24), the flip
 rule's port counts a record's state once per scan as FM.FlipSignals does, the buyers of Picks and of the flip rule never
@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 
 def load_tool():
-    path = os.path.join(ROOT, "addons", "ForeverMarket", "tools", "fm_analyze.py")
+    path = os.path.join(ROOT, "addons", "ForeverFreeMarket", "tools", "fm_analyze.py")
     spec = importlib.util.spec_from_file_location("fm_analyze", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

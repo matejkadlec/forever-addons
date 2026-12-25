@@ -1,0 +1,308 @@
+-- ForeverFreeMarket trade/Picks.lua, trade/PickState.lua: a material bought from a vendor counts for the picks that buy it
+-- there (FRV-634: 32 Silken Thread bought, the frozen pick's step still said "buy 32"). Rules:
+--   * the buy step of a craft pick is its vendor units less what a vendor sold you since its plan, from the saved log
+--     (R.vendor, scan/Vendor.lua): "buy 12 more ...", nothing left: "bought the materials"
+--   * several picks share them by the rule of AH purchases: the one frozen first, then the next, the plan's others last
+--   * units you had before the pick's plan are stock, no progress; what its plan counted until you froze it stays its own
+--   * what you bought for a frozen pick is off the gold it still needs and held back for it; an AH purchase of the item is
+--     not mixed with them, whatever the vendor's price (Honored) was
+--   * a plan made again as of its moment reads your bags without them: no unit counts as stock and as progress
+--   * a frozen vendor flip of the same item and a craft share them too
+--   * any vendor's sale counts, the one the step names or another (FRV-648), and the Materials section of the pick's tooltip
+--     says the same: "bought 15, buy 3 more at 5s"
+--   * no place of a vendor known: the step says "at vendor", never whose price it counts (FRV-649); which vendor it names
+--     else is tests/foreverfreemarket/nearvendor_test.lua's
+-- tests/foreverfreemarket/pickshares_test.lua runs the sharing at random.
+local H = require("harness")
+local F = require("fixtures")
+
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Vendor.lua", "trade/Cost.lua",
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+local B = F.Base36
+local NOW_MINUTES = 400000
+local G = 10000
+local MAT, THREAD = "900", "4291"
+
+local function Records(perInterval)
+    local list = {}
+    for i = 3, 0, -1 do
+        local f = {}
+        for k = 1, 22 do f[k] = "" end
+        f[1], f[2], f[3] = "r" .. B(NOW_MINUTES - i * 360), B(10000), B(50)
+        f[9], f[10], f[11], f[22] = B(360), B(perInterval), B(3), B(perInterval)
+        list[#list + 1] = table.concat(f, ",")
+    end
+    return table.concat(list, ";")
+end
+
+-- A craft of one leather (the AH, 10s) and two threads (a vendor, 5s each), sold at 1g
+local function Craft(key)
+    return { key = key, craft = { makes = 1, prof = "lw", recipe = "Recipe " .. key, profName = "Leatherworking", skillNow = 150 },
+        learned = true, sell = 10000, usual = 10000, cost = 2000, profit = 9500 - 2000, qty = 50, own = 0, sold12 = 43 / 2,
+        parts = { { key = MAT, n = 1, unit = 1000, src = "ah" }, { key = THREAD, n = 2, unit = 500, src = "vendor" } } }
+end
+
+local VIEW = { Get = function(key)
+    local ladder = key == MAT and { { 1000, 100000 } } or { { 10000, 50 } }
+    return { ladder = ladder, qty = ladder[1][2], own = 0 }
+end }
+
+local function World()
+    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
+    FM.InitializeSavedData()
+    local s = FM.GetSettings()
+    s.tablePicksDynamic, s.tablePicksFormula = false, "ppg"
+    s.tableInvestManual, s.tableInvestPctOn, s.tableInvestAmount, s.tableInvestPicks = true, false, 100 * G, 5
+    env.clock = FM.EPOCH + NOW_MINUTES * 60
+    env.GetMoney = function() return 200 * G end
+    local w = { FM = FM, env = env, bags = {} }
+    FM.Owned = function(key) local n = w.bags[key] or 0 return n, n, n, n end
+    FM.StockKnown = function() return false end -- what a vendor sells here never reaches the bags: not known what is gone (FRV-739)
+    FM.VendorUnit = function(key) if key == THREAD then return 500, { where = "Saenorion, Ashenvale" } end return nil end
+    FM.IsExcluded, FM.IsFavorite = function() return false end, function() return false end
+    FM.SuffixUnknown = function() return false end
+    for _, key in ipairs({ "201", "202" }) do FM.R().items[key] = { d = Records(27) } end
+    w.rows = { crafts = { Craft("201"), Craft("202") }, flips = {}, vendor = {} }
+    FM.sources = { profs = {}, byKey = {} }
+    FM.Sources = function() return FM.sources end
+    function w.Plan()
+        local out = {}
+        for k, v in pairs(w.rows) do out[k] = v end
+        local frozen, _
+        frozen, _, out.pickSpent = FM.KeptFrozenPicks()
+        FM.ComputePicks(out, { view = VIEW, sources = FM.sources, now = env.clock, nowMinutes = math.floor((env.clock - FM.EPOCH) / 60),
+            frozen = frozen, set = FM.KeptSetPicks() }, function() out.done = true end)
+        env.FlushTimers()
+        H.eq(out.done, true, "the pass finished")
+        out.t, out.pickAt, out.pickT = env.clock, env.clock, env.clock
+        FM.trade = out
+        FM.R().last = { t = env.clock, fp = {} }
+        return out
+    end
+    local replan, picksNow = FM.ReplanPicks, FM.PicksNow
+    FM.ReplanPicks = function(edited, v, extra, place) return replan(edited, v or VIEW, extra, place) end
+    FM.PicksNow = function(trade, v) return picksNow(trade, v or VIEW) end
+    function w.Pick(key)
+        for _, p in ipairs(FM.trade.picks) do if p.key == key then return p end end
+        return nil
+    end
+    -- a vendor sold you n, for copper each: in your bags at once, a line of the log
+    function w.Vendor(key, n, each)
+        w.bags[key] = (w.bags[key] or 0) + n
+        FM.R().vendor = FM.R().vendor or {}
+        table.insert(FM.R().vendor, string.format("%d,b,%s,%d,%d,%s", env.clock, key, n, n * (each or 500), FM.PlayerName()))
+        FM.PickVendorBought(key)
+        env.FlushTimers()
+    end
+    -- what a pick still buys of the thread, by its buy step ("buy N ..."; the leather is bought already)
+    function w.Step(key)
+        local pick = w.Pick(key)
+        local text, done = FM.PickBuyStep(pick)
+        text = (text or pick.steps[pick.buyStep]):gsub(" at vendor %(.*", " at vendor")
+        return text, done
+    end
+    -- the leather of every pick, bought at the AH; this purchase accepts none of them
+    function w.Leather()
+        local accept = FM.PickBought
+        FM.PickBought = nil
+        FM.LogPurchase(MAT, 1000, 1000000)
+        FM.PickBought = accept
+    end
+    function w.Threads(pick)
+        for _, e in ipairs(pick.purchases) do if e.key == THREAD then return e.vendor end end
+        return 0
+    end
+    function w.Later(n) env.clock = env.clock + n end
+    return w, FM, env
+end
+
+H.test("vendor steps: what a vendor sold you since its plan comes off a frozen pick's step, all of it ends it", function()
+    local w, FM = World()
+    w.Plan()
+    local n = w.Threads(w.Pick("201"))
+    H.eq(n > 2, true, "it buys threads at the vendor")
+    w.Later(60)
+    H.eq(FM.FreezePick("201"), true, "frozen")
+    w.Later(60)
+    w.Leather()
+    H.eq(w.Step("201"), "buy " .. n .. " item:4291 at vendor", "the leather is there, the threads are to buy")
+    -- a part of them, the rest; the price is the vendor's then (Honored: 10% less)
+    w.Vendor(THREAD, n - 2, 450)
+    H.eq(w.Step("201"), "buy 2 more item:4291 at vendor", "2 left")
+    w.Vendor(THREAD, 2, 450)
+    H.same({ w.Step("201") }, { "bought the materials", true }, "nothing left to buy")
+    H.eq(FM.PickStepsText(w.Pick("201")):find("buy " .. n, 1, true), nil, "the steps line too")
+    -- it is saved: the copy a /reload puts back says the same, and so does the next plan
+    H.same({ FM.PickBuyStep(FM.FrozenPickEntry("201").pick) }, { "bought the materials", true }, "its saved copy")
+    w.Later(600)
+    w.Plan()
+    H.same({ w.Step("201") }, { "bought the materials", true }, "a new plan keeps it")
+    H.eq(w.Pick("201").frozenNeed, 0, "it needs no more gold")
+    H.eq(w.Threads(w.Pick("202")) > 0, true, "its threads are held back for it: the other pick buys its own")
+end)
+
+H.test("vendor steps: two frozen picks share the threads, the one frozen first has them first", function()
+    local w, FM = World()
+    w.Plan()
+    local a, b = w.Threads(w.Pick("201")), w.Threads(w.Pick("202"))
+    w.Leather()
+    w.Later(60)
+    FM.FreezePick("202")
+    w.Later(1)
+    FM.FreezePick("201")
+    w.Later(60)
+    w.Vendor(THREAD, b + 1)
+    H.same({ w.Step("202") }, { "bought the materials", true }, "frozen first: all of its threads")
+    H.eq(w.Step("201"), "buy " .. (a - 1) .. " more item:4291 at vendor", "the one unit left is the other's")
+    w.Vendor(THREAD, a - 1)
+    H.same({ w.Step("201") }, { "bought the materials", true }, "then its own")
+end)
+
+H.test("vendor steps: a purchase before the plan is stock, one the plan counted before the freeze stays as it was", function()
+    local w, FM = World()
+    w.Vendor(THREAD, 3)
+    w.Later(60)
+    w.Plan()
+    local pick = w.Pick("201")
+    local n = w.Threads(pick)
+    H.eq(pick.mats[THREAD].stock, 3, "the 3 are used from your bags")
+    w.Leather()
+    w.Later(60)
+    FM.FreezePick("201")
+    H.eq(w.Step("201"), "buy " .. n .. " item:4291 at vendor", "none of them counts for the step")
+    -- one bought while the plan was shown: off the step before you froze it, and after
+    w, FM = World()
+    w.Plan()
+    w.Leather()
+    w.Later(60)
+    n = w.Threads(w.Pick("202"))
+    w.Vendor(THREAD, w.Threads(w.Pick("201")) + 2)
+    local before = w.Step("202")
+    H.eq(before, "buy " .. (n - 2) .. " more item:4291 at vendor", "a plan not frozen: in the plan's order")
+    w.Later(60)
+    FM.FreezePick("202")
+    H.same({ w.Step("202"), FM.FrozenPickEntry("202").pick.frozenBought[FM.VendorKey(THREAD)] }, { before, 2 }, "frozen: the same, saved")
+    -- not frozen, the next plan has them in your bags
+    w.Later(600)
+    FM.UnfreezePick("202")
+    w.Plan()
+    H.eq(w.Pick("201").mats[THREAD].stock, n, "stock of the new plan")
+end)
+
+H.test("vendor steps: a pick made again as of the plan's moment reads your bags without them", function()
+    local w, FM = World()
+    H.AutoRefresh(FM, true) -- Auto-refresh on
+    local out = w.Plan()
+    local n = w.Threads(w.Pick("201"))
+    w.Leather()
+    w.Later(60)
+    w.Vendor(THREAD, 4)
+    out.pickOwned[THREAD] = nil -- as if its pass had never asked about the thread
+    FM.ReplanPicks("201")
+    H.same({ w.Threads(w.Pick("201")), out.pickOwned[THREAD][1] }, { n, 0 }, "as of the plan: none in your bags")
+    H.eq(w.Step("201"), "buy " .. (n - 4) .. " more item:4291 at vendor", "the 4 are its progress, once")
+end)
+
+H.test("vendor steps: a frozen vendor flip of the thread and a craft never count the same units", function()
+    local w, FM, env = World()
+    w.Plan()
+    local craft = w.Pick("201")
+    local n = w.Threads(craft)
+    w.Leather()
+    w.Later(10)
+    FM.FreezePick("201")
+    w.Later(10)
+    -- a vendor flip of 10 threads, frozen after it
+    local flip = { key = THREAD, kind = "vendor", from = "vendor", frozen = true, frozenAt = env.clock, frozenNo = FM.NextFrozenNo(),
+        goalBase = 0, amount = 10, buys = {}, steps = {}, reasons = {} }
+    FM.trade.picks[#FM.trade.picks + 1] = flip
+    w.Later(10)
+    w.Vendor(THREAD, n)
+    H.same({ FM.PickGoal(flip) }, { 0, 10 }, "the craft's, frozen first")
+    w.Vendor(THREAD, 4)
+    H.same({ FM.PickGoal(flip) }, { 4, 10 }, "then the flip's")
+    H.same({ w.Step("201") }, { "bought the materials", true }, "the craft has its own")
+end)
+
+-- Two vendors of the thread: the plan counts Saenorion's price (Darnassus), Tamar stands in Stormwind
+local MAPS = { [1414] = { name = "Kalimdor", mapType = 2, parentMapID = 947 }, [1457] = { name = "Darnassus", mapType = 3, parentMapID = 1414 },
+    [1415] = { name = "Eastern Kingdoms", mapType = 2, parentMapID = 947 }, [1453] = { name = "Stormwind City", mapType = 3, parentMapID = 1415 } }
+local function TwoVendors()
+    local w, FM, env = World()
+    local saenorion = { id = 1, npc = "Saenorion", where = "Saenorion, Darnassus (60.0, 20.0)", mapID = 1457, x = 60, y = 20, unit = 500, by = "Tester" }
+    local tamar = { id = 2, npc = "Tamar", where = "Tamar, Trade District, Stormwind City (60.0, 60.0)", sub = "Trade District",
+        mapID = 1453, x = 60, y = 60, unit = 500, by = "Tester" }
+    FM.sources.vendors = { [THREAD] = { offers = { saenorion, tamar }, best = saenorion, unlimited = saenorion } }
+    env.maps, env.playerMap = MAPS, 1453
+    FM.PlacesReset()
+    function w.Text(key) return (FM.PickStepsText(w.Pick(key)):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    return w, FM, env, saenorion
+end
+
+-- The thread's plan cell and the note under it in the Materials section of a pick's tooltip (short: Extended Materials
+-- tooltip off)
+local function ThreadLine(FM, pick, short)
+    FM.MoneyShort = FM.FormatMoney
+    FM.TipTextWidth = function() return 0 end
+    local lines = {}
+    FM.TipMaterials({ AddLine = function(_, text) lines[#lines + 1] = text end,
+        fmView = short and { on = { materials = true } } or nil }, pick.row, pick)
+    for i, text in ipairs(lines) do
+        if text:find("item:4291", 1, true) then
+            local out = text:gsub("|T.-|t", "\t"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            local note = lines[i + 1] and lines[i + 1]:gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            return out:match("([^\t]+)$"), note
+        end
+    end
+end
+
+H.test("vendor steps: a purchase at another vendor than the one named counts, in the step and in the tooltip (FRV-648)", function()
+    local w, FM, env = TwoVendors()
+    w.Plan()
+    local n = w.Threads(w.Pick("201"))
+    w.Leather()
+    w.Later(60)
+    FM.FreezePick("201")
+    H.eq(w.Text("201"):find("buy " .. n .. " item:4291 at Tamar (Trade District, 5s 0c each)", 1, true) ~= nil, true, w.Text("201"))
+    H.same({ ThreadLine(FM, w.Pick("201")) }, { "buy " .. n .. " at 5s 0c", "nearest vendors: Tamar (Trade District), Saenorion (Darnassus)" },
+        "the tooltip")
+    H.same({ ThreadLine(FM, w.Pick("201"), true) }, { "buy " .. n .. " at 5s 0c", "vendor: Tamar (Trade District)" }, "without its extended notes")
+    -- bought in Darnassus, no pass between
+    env.playerMap = 1457
+    FM.PlaceMoved()
+    w.Later(60)
+    w.Vendor(THREAD, n - 3)
+    H.eq(w.Text("201"):find("buy 3 more item:4291 at Tamar", 1, true) ~= nil, true, "3 left, the vendor of the last pass: " .. w.Text("201"))
+    H.same({ ThreadLine(FM, w.Pick("201"), true) }, { "bought " .. (n - 3) .. ", buy 3 more at 5s 0c", "vendor: Tamar (Trade District)" },
+        "the tooltip")
+    w.Vendor(THREAD, 3)
+    H.eq(w.Text("201"):find("bought the materials", 1, true) ~= nil, true, "all of them")
+    H.same({ ThreadLine(FM, w.Pick("201")) }, { "bought " .. n }, "the tooltip: no vendor to go to")
+end)
+
+H.test("vendor steps: a frozen pick names the vendor nearest to where the last pass found you (FRV-650)", function()
+    local w, FM, env = TwoVendors()
+    w.Plan()
+    w.Leather()
+    w.Later(60)
+    FM.FreezePick("201")
+    H.eq(w.Text("201"):find("at Tamar (Trade District", 1, true) ~= nil, true, "in Stormwind: " .. w.Text("201"))
+    env.playerMap = 1457
+    FM.PlaceMoved()
+    H.eq(w.Text("201"):find("at Tamar (Trade District", 1, true) ~= nil, true, "in Darnassus, no Refresh yet")
+    w.Later(600)
+    w.Plan()
+    H.eq(w.Text("201"):find("at Saenorion (Darnassus", 1, true) ~= nil, true, "after a Refresh: " .. w.Text("201"))
+end)
+
+H.test("vendor steps: a vendor flip's step names the nearest vendor, one frozen before 1.177 too", function()
+    local w, FM, env, saenorion = TwoVendors()
+    w.Plan()
+    local flip = { key = THREAD, kind = "vendor", from = "vendor", frozen = true, frozenAt = env.clock, frozenNo = 1, goalBase = 0, amount = 10,
+        listUnits = 12, held = 2, unitCost = 500, buys = {}, steps = { "buy 10 at Saenorion (5s 0c each)", "list at 1g for 8h" }, reasons = {},
+        offer = { where = saenorion.where, npc = "Saenorion", unit = 500 } }
+    FM.trade.picks[#FM.trade.picks + 1] = flip
+    H.eq(w.Text(THREAD), "Frozen: buy 10 at Tamar (Trade District, 5s 0c each)  >  list at 1g for 8h", "in Stormwind")
+    flip.offer.limited = 10
+    H.eq(w.Text(THREAD):find("buy 10 at Saenorion (5s 0c each)", 1, true) ~= nil, true, "limited stock: its own vendor: " .. w.Text(THREAD))
+end)

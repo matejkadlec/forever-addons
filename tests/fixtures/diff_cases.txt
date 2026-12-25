@@ -1,5 +1,5 @@
-# What a diff of two deep scans of one item infers (ForeverMarket scan/Diff.lua FM.DiffFingerprints).
-# Shared by tests/forevermarket/diff_test.lua and tests/feed/test_feed.py (the feed's Python port):
+# What a diff of two deep scans of one item infers (ForeverFreeMarket scan/Diff.lua FM.DiffFingerprints).
+# Shared by tests/foreverfreemarket/diff_test.lua and tests/feed/test_feed.py (the feed's Python port):
 # both must reach exactly these results.
 #
 # case <name>                          starts a case

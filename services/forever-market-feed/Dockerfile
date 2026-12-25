@@ -1,4 +1,4 @@
-# ForeverMarket feed server: collector and read API (server.py), one image, the command picks the role.
+# ForeverFreeMarket feed server: collector and read API (server.py), one image, the command picks the role.
 #
 # The base image is pinned by digest; change the tag and the digest together. psycopg comes from
 # requirements.lock (exact versions with hashes), regenerated with the command in README.md (section Server).

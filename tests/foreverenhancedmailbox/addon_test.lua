@@ -1328,7 +1328,7 @@ H.test("the take functions are called as globals at call time: a hook made after
         Mail({ subject = "A", money = 100, items = { [1] = { itemID = 1 } } }),
         Mail({ subject = "B", money = 200, items = { [3] = { itemID = 3 } } })
     } })
-    -- as ForeverMarket hooks them at PLAYER_LOGIN, after every AddOn's files ran
+    -- as ForeverFreeMarket hooks them at PLAYER_LOGIN, after every AddOn's files ran
     local hooked = 0
     env.hooksecurefunc("TakeInboxMoney", function() hooked = hooked + 1 end)
     env.hooksecurefunc("TakeInboxItem", function() hooked = hooked + 1 end)

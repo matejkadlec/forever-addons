@@ -364,7 +364,7 @@ local function SeeGuild(wanted)
     end
 end
 
--- The wanted names among your characters in ForeverMarket's saved data, when that AddOn is loaded (only read): the
+-- The wanted names among your characters in ForeverFreeMarket's saved data, when that AddOn is loaded (only read): the
 -- level and class of an alt that has not logged in with this AddOn yet
 local function SeeMarketplace(wanted)
     local realm = OwnRealm()
@@ -387,7 +387,7 @@ local function SeeMarketplace(wanted)
     end
 end
 
--- Look for the wanted recipients in the guild, the friends list and ForeverMarket's data. A lookup that fails (the
+-- Look for the wanted recipients in the guild, the friends list and ForeverFreeMarket's data. A lookup that fails (the
 -- lists not loaded yet, values hidden) only leaves a recipient unknown
 local function LookUp(wanted)
     if next(wanted) == nil then

@@ -1,4 +1,4 @@
--- Richer stub frames and the Blizzard templates and functions ForeverMarket's windows build on, for the tests that
+-- Richer stub frames and the Blizzard templates and functions ForeverFreeMarket's windows build on, for the tests that
 -- build a whole window (the sniper window, sniperpanel_test.lua; the windows the guided tour points into,
 -- touranchors_test.lua). On top of tests/lib/wow_stubs.lua, installed into one test environment by UI.Install.
 -- A frame:

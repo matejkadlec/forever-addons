@@ -11,7 +11,7 @@ your contribution (CONTRIBUTING.md, Your contribution).
 
 ## AddOn
 
-<!-- The AddOn folder(s) this changes, for example ForeverMarket or Skada. -->
+<!-- The AddOn folder(s) this changes, for example ForeverFreeMarket or Skada. -->
 
 ## Version
 

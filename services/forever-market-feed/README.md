@@ -1,9 +1,9 @@
-# ForeverMarket feed
+# ForeverFreeMarket feed
 
-Keeps ForeverMarket's market data fresh while you are not standing at the Auction House: every 30 minutes a Windows
+Keeps ForeverFreeMarket's market data fresh while you are not standing at the Auction House: every 30 minutes a Windows
 task asks the Battle.net Game Data API for the WoW: Forever auction house snapshot (Blizzard updates it about once an
 hour), turns it into the same records an in-game deep scan writes and puts them into the load-on-demand AddOn
-`ForeverMarket_Feed`. ForeverMarket imports them at login or `/reload`.
+`ForeverFreeMarket_DataFeed`. ForeverFreeMarket imports them at login or `/reload`.
 
 Two ways to run it:
 - **Server mode** (server → DB → PC → AddOn): `server.py` collects the snapshots around the clock into PostgreSQL;
@@ -12,12 +12,12 @@ Two ways to run it:
 - **Local mode**: without `FEED_SERVER_URL` the PC's task asks the Battle.net API itself (only while the PC is on)
 
 The server also collects every other WoW: Forever auction house and builds a [Market Data pack](#the-market-data-pack)
-of each: a week of prices for a player who has just installed ForeverMarket.
+of each: a week of prices for a player who has just installed ForeverFreeMarket.
 
 ## How it works
 
 1. `feed.py` asks the API whether the snapshot changed (`If-Modified-Since`); nothing to do most runs
-2. A new snapshot (items and commodities of your auction house) becomes ForeverMarket fingerprints
+2. A new snapshot (items and commodities of your auction house) becomes ForeverFreeMarket fingerprints
    (`?:count:buyout:band` per auction, sellers are unknown like in the game's own scan)
 3. It is compared with the previous snapshot with a port of `scan/Diff.lua` and `FM.FinalizeSnapshot`: bought,
    reposted, new, sold at the lowest price, per item one record (the port compares "@" and "?" as one seller class
@@ -25,8 +25,8 @@ of each: a week of prices for a player who has just installed ForeverMarket.
    byte what the game would write (tested against the AddOn's Lua code); by default (4) an item only gets a record
    when something happened or its market changed, else an unchanged record every 4 hours, so the game has far fewer
    lines to import
-4. `Interface/AddOns/ForeverMarket_Feed/Feed.lua` gets the records the game has not imported yet (up to 72 hours,
-   `r.feedT` in ForeverMarket's SavedVariables) and the newest market state: `last = { t, fp = { itemKey = "fingerprints" },
+4. `Interface/AddOns/ForeverFreeMarket_DataFeed/Feed.lua` gets the records the game has not imported yet (up to 72 hours,
+   `r.feedT` in ForeverFreeMarket's SavedVariables) and the newest market state: `last = { t, fp = { itemKey = "fingerprints" },
    gear = { itemKey = "<variant>=<min>:<n>:<band>;..." } }`. `gear` (FRV-201) holds the gear variants (random suffixes)
    of the newest snapshot in the format of an in-game deep scan's `r.last.gear`: per item of the items list (never a
    commodity) every variant listed, with the cheapest buyout, the auctions and the time left of the cheapest (base36);
@@ -40,12 +40,12 @@ of each: a week of prices for a player who has just installed ForeverMarket.
    server sends none, a snapshot from before has none). `tests/fixtures/gear_cases.txt` holds both sides to the same
    strings. The folder is not part of this
    repository, so `scripts/sync-addons.sh` never touches it. Its `.toc` (`FEED_TOC` in `feed.py`) lists it as
-   "Forever Marketplace [Data Feed]" in the AddOn list (FRV-2: titled like Core, under Core's row through
-   `## Group: ForeverMarket`; its `## Category: Jim's Forever AddOns` has no effect while it is nested there, and without
-   Core the AddOn list shows it at the top level, outside any category; "Forever Marketplace Feed" since FRV-198,
-   "Forever Market Feed" until the rename FRV-1). It depends on ForeverMarket and stays load-on-demand: Core loads it
+   "Forever Free Market [Data Feed]" in the AddOn list (FRV-2: titled like Core, under Core's row through
+   `## Group: ForeverFreeMarket`; its `## Category: Jim's Forever AddOns` has no effect while it is nested there, and without
+   Core the AddOn list shows it at the top level, outside any category; the folder was `ForeverMarket_Feed` and the title
+   "Forever Marketplace [Data Feed]" until FRV-645). It depends on ForeverFreeMarket and stays load-on-demand: Core loads it
    by its folder name at login. The game reads the new `.toc` only at its next start
-5. In the game (`addons/ForeverMarket/scan/Feed.lua`): records newer than the last import go into the item history,
+5. In the game (`addons/ForeverFreeMarket/scan/Feed.lua`): records newer than the last import go into the item history,
    except records whose interval starts before your latest in-game deep scan (that scan already covers the time);
    the newest snapshot becomes the market state the table works from (your own auctions are recognized like in a
    deep scan; the gear variants come along when the feed has them, so the Upgrades tab needs no deep scan of its own);
@@ -72,7 +72,7 @@ is redone on the next run; records are always full records.
 2. Double-click `register-task.cmd`: registers the task `ForeverMarketFeed` from the template
    `ForeverMarketFeed.task.xml` (`__FEED_DIR__` becomes this folder; every 30 minutes, hidden through
    `run-feed.vbs`, only while you are logged in, result in `register-task.log`)
-3. Restart the game once (ForeverMarket 1.6.0 adds a file, the feed AddOn is new); later imports only need `/reload`
+3. Restart the game once (ForeverFreeMarket 1.6.0 adds a file, the feed AddOn is new); later imports only need `/reload`
 
 `run-feed.cmd` uses the first Python that works: the `py` launcher, `python`, else `python3` in WSL. Only the
 standard library is needed (Python 3.8+).
@@ -95,7 +95,7 @@ standard library is needed (Python 3.8+).
 - `feed.log` what each run did (rotated at 1 MB), `feed-run.log` only interpreter crashes
 - `state/` (gitignored): API token, chosen house, the previous snapshot, pending records of the last 72 hours;
   in server mode only `server.json` (realm bucket, newest snapshot written)
-- `forever_ah_probe.py` (in `addons/ForeverMarket/tools/`): one-off look at what the API returns
+- `forever_ah_probe.py` (in `addons/ForeverFreeMarket/tools/`): one-off look at what the API returns
 - Delete `state/` to start over; delete `state/house.json` to pick the auction house again
 
 ## Server (`server.py`)
@@ -212,7 +212,7 @@ rollback to a release from before leaves it unused, and dropping it (`drop datab
 
 ### The Market Data pack
 
-One text per house with what ForeverMarket needs on a player's first day (FRV-816): the week, the usual price of the
+One text per house with what ForeverFreeMarket needs on a player's first day (FRV-816): the week, the usual price of the
 last 72 hours and the newest prices. It is built from the stored snapshots, so it holds only what Blizzard's API
 publishes and nothing of any player, and its header names the source. `build_pack` and `check_pack` in `feed.py` write
 and check it; `tests/fixtures/pack_cases.txt` holds its readers to the same values.
@@ -376,7 +376,7 @@ restored state.
 
 ### A dump for the analysis
 
-`addons/ForeverMarket/tools/fm_analyze.py flips --feed-dump` reads every snapshot record the server keeps (up to
+`addons/ForeverFreeMarket/tools/fm_analyze.py flips --feed-dump` reads every snapshot record the server keeps (up to
 `FEED_KEEP_DAYS`; the API hands out only the last 72 hours). The owner takes the dump on the PC, in the main checkout; it only reads, writes
 one JSON object per snapshot and line (`house`, `t`, `gap`, `auctions`, `items`, `sold`, `recs`, oldest first; 706
 snapshots of 30 days are 84 MB packed) and prints the number of snapshots:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The feed service's port of ForeverMarket's diff and records (services/forever-market-feed/feed.py)
+"""The feed service's port of ForeverFreeMarket's diff and records (services/forever-market-feed/feed.py)
 against the same fixtures the Lua tests use (tests/fixtures/): both sides must reach the same results and
 write byte for byte the same records. Standard library only; run from the repository root (tests/run.sh).
 """
@@ -149,7 +149,7 @@ HOUSE = {"region": "eu", "ruleset": 1, "house": 110, "name": "House", "faction":
 
 class GearTest(unittest.TestCase):
     """FRV-201: the gear variants of the API's items list, the same strings FM.GearVariant / FM.FinalizeSnapshot
-    write for the same auctions (tests/forevermarket/gearfeed_test.lua reads the same fixture)"""
+    write for the same auctions (tests/foreverfreemarket/gearfeed_test.lua reads the same fixture)"""
 
     def test_cases(self):
         for case in gear_cases():
@@ -238,18 +238,18 @@ class GearTest(unittest.TestCase):
 
 
 class AddOnTocTest(unittest.TestCase):
-    """FRV-2: the AddOn feed.py writes and Core's import (addons/ForeverMarket/scan/Feed.lua) agree on its folder name
+    """FRV-2: the AddOn feed.py writes and Core's import (addons/ForeverFreeMarket/scan/Feed.lua) agree on its folder name
     and its title; it depends on Core, stays load-on-demand and is listed under Core's row in Core's category"""
 
     def read_core(self, *parts):
-        with open(os.path.join(ROOT, "addons", "ForeverMarket", *parts), encoding="utf-8-sig") as f:
+        with open(os.path.join(ROOT, "addons", "ForeverFreeMarket", *parts), encoding="utf-8-sig") as f:
             return f.read()
 
     def written_toc(self):
         with tempfile.TemporaryDirectory() as tmp:
-            core = os.path.join(tmp, "Interface", "AddOns", "ForeverMarket")
+            core = os.path.join(tmp, "Interface", "AddOns", "ForeverFreeMarket")
             os.makedirs(core)
-            with open(os.path.join(core, "ForeverMarket.toc"), "w", encoding="utf-8") as f:
+            with open(os.path.join(core, "ForeverFreeMarket.toc"), "w", encoding="utf-8") as f:
                 f.write("## Interface: 16002\n")
             folder = feed.write_addon(tmp, "-- feed\n")
             self.assertEqual(os.path.basename(folder), feed.FEED_ADDON)
@@ -261,11 +261,11 @@ class AddOnTocTest(unittest.TestCase):
         fields = dict(re.findall(r"^## ([^:]+):\s*(.*)$", toc, re.M))
         self.assertEqual(fields["Interface"], "16002")  # the installed Core's, never out of date next to it
         self.assertEqual(fields["LoadOnDemand"], "1")
-        self.assertEqual(fields["Dependencies"], "ForeverMarket")
-        self.assertEqual(fields["Group"], "ForeverMarket")
-        core_category = re.search(r"^## Category:\s*(.*)$", self.read_core("ForeverMarket.toc"), re.M).group(1)
+        self.assertEqual(fields["Dependencies"], "ForeverFreeMarket")
+        self.assertEqual(fields["Group"], "ForeverFreeMarket")
+        core_category = re.search(r"^## Category:\s*(.*)$", self.read_core("ForeverFreeMarket.toc"), re.M).group(1)
         self.assertEqual(fields["Category"], core_category)
-        self.assertEqual(re.sub(r"\|c[0-9A-Fa-f]{8}|\|r", "", fields["Title"]), "Forever Marketplace [Data Feed]")
+        self.assertEqual(re.sub(r"\|c[0-9A-Fa-f]{8}|\|r", "", fields["Title"]), "Forever Free Market [Data Feed]")
         self.assertEqual(toc.split("\n\n", 1)[1], "Feed.lua\n")
 
     def test_core_loads_it_by_name_and_quotes_its_title(self):

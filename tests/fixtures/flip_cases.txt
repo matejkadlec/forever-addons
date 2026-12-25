@@ -1,5 +1,5 @@
-# The flip rule (FRV-135): FM.FlipRule in addons/ForeverMarket/trade/Calc.lua and its port flip_rule in
-# addons/ForeverMarket/tools/fm_analyze.py (FRV-139) must give the same result for every case: tests/forevermarket/
+# The flip rule (FRV-135): FM.FlipRule in addons/ForeverFreeMarket/trade/Calc.lua and its port flip_rule in
+# addons/ForeverFreeMarket/tools/fm_analyze.py (FRV-139) must give the same result for every case: tests/foreverfreemarket/
 # flips_test.lua and tests/tools/test_flip_rule.py read this file. Money in copper.
 #   case <name>                  the item of the saved data the case comes from where it has one (FRV-137, no character)
 #   ladder <unit>x<units> ...    the listings of others now, cheapest first

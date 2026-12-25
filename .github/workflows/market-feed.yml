@@ -1,6 +1,6 @@
 name: Market feed
 
-# Checks the ForeverMarket feed server (services/forever-market-feed) and deploys master to the shared host once
+# Checks the ForeverFreeMarket feed server (services/forever-market-feed) and deploys master to the shared host once
 # the checks pass. The SSH key in the `production` environment can only run the forced command
 # deploy/forever-market-feed-deploy on the server, which takes nothing but a commit of master and fetches the
 # source itself. "Run workflow" redeploys the current master. services/forever-market-feed/README.md (section

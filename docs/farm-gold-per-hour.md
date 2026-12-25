@@ -1,10 +1,10 @@
 # Farm: gold per hour
 
-> **Authority:** what ForeverMarket's Farm tab measures and what it misses, what a level 55 to 60 character earns per hour from each source on the maintainer's realm, and the design the Farm tickets build (analysis FRV-294, 2026-12-02).
+> **Authority:** what ForeverFreeMarket's Farm tab measures and what it misses, what a level 55 to 60 character earns per hour from each source on the maintainer's realm, and the design the Farm tickets build (analysis FRV-294, 2026-12-02).
 >
 > **Maintenance:** update when a Farm ticket changes the model. Prices, buyers and drop counts are a snapshot of 2026-12-02 from the maintainer's saved data; say so when quoting them later.
 
-The question behind it: the tab's best row for a level 55 hunter with skinning 300 was 14g 36s per hour (ForeverMarket 1.79.6). Can farming at 60 reach about 100g per hour, and how complete is the tab?
+The question behind it: the tab's best row for a level 55 hunter with skinning 300 was 14g 36s per hour (ForeverFreeMarket 1.79.6). Can farming at 60 reach about 100g per hour, and how complete is the tab?
 
 ---
 
@@ -34,7 +34,7 @@ Not on disk: drop rates of items no quest uses (Crusader formula, epics, recipes
 
 ## What the tab showed: two defects
 
-The pass is [`trade/Farm.lua`](../addons/ForeverMarket/trade/Farm.lua), the log [`scan/FarmLog.lua`](../addons/ForeverMarket/scan/FarmLog.lua).
+The pass is [`trade/Farm.lua`](../addons/ForeverFreeMarket/trade/Farm.lua), the log [`scan/FarmLog.lua`](../addons/ForeverFreeMarket/scan/FarmLog.lua).
 
 1. **Every mob Questie knows is dropped (FRV-296).** The pass skips a mob when Questie's `npc.friendly` is set, and Questie sets it to true for a mob that is hostile to both factions (`friendlyToFaction` is `nil` there, and `QuestieDB.IsFriendlyToPlayer(nil)` returns true). That is 7,913 of the 15,571 NPCs, every ordinary mob. Replayed on his data, the check as written leaves 5 rows (NPCs friendly to the Horde only); the screenshot's 35 rows are the fallback built by name from ForeverArtisan's skinning log, all beasts
 2. **A corpse opened again counts as a skin (FRV-295).** The farm log books every later loot window of a known corpse as a skin with its leftover items: 1,039 of its 1,933 skins are on mobs he never skinned, 1,163 of 1,994 units of "skin loot" are not leather, hides or scales. Once defect 1 is fixed, 79 mobs would show a false skin value (a bird at 1g 10s per kill), so this one goes first
@@ -79,7 +79,7 @@ At 70 kills per hour unless said, prices after the 5% cut. "Sure" says how much 
 | Rare gear | 2 to 3 measured (greens and blues above), 3 to 5 more on paper for epics | No epic in 2,592 corpses; at vanilla's odds as recalled (about one in 6,000 kills) 0.4 were due. Epics sell for 140 to 750g | Low |
 | Quest turn-ins at 60 | 30 to 40 at 10 to 14 quests, once per quest | 476 world quests of level 48 to 60 with 2.27 million experience: 1,363g at vanilla's 6c per point as recalled. Whether Forever pays it is not verified | Unverified |
 
-Herbs and ore are no longer only a guess: since ForeverMarket 1.146 Farm lists herb nodes (and since 1.161 ore veins) from the gather log, each with your own yield and pace once you gathered it 20 times in one zone. The table's line stays as the estimate of this analysis's date.
+Herbs and ore are no longer only a guess: since ForeverFreeMarket 1.146 Farm lists herb nodes (and since 1.161 ore veins) from the gather log, each with your own yield and pace once you gathered it 20 times in one zone. The table's line stays as the estimate of this analysis's date.
 
 Rare elites pay per kill, not per hour: Teremus the Devourer (Flawless Draenethyst Sphere 24g 50s at 96%, 17 buyers a day), Princess Tempestria (about 5g in water goods).
 
@@ -95,12 +95,12 @@ The rule for the tab (FRV-297): what one session farms (2 hours) sells at the AH
 
 ## The tab
 
-- **A row** is a farming area since ForeverMarket 1.192 (FRV-700, FRV-701, analysis FRV-665): a circle of 150 yards with 8 or more spawns, the mobs worth killing in it, its pace slowed by the walk and by the elites beside it, areas of a zone with the same mobs one row ([`REFERENCE.md`](../addons/ForeverMarket/REFERENCE.md), Farm). What follows was the design of one row per mob in one zone, whose values a mob of an area still has. Elites show behind a filter with their own pace; rare spawns never
+- **A row** is a farming area since ForeverFreeMarket 1.192 (FRV-700, FRV-701, analysis FRV-665): a circle of 150 yards with 8 or more spawns, the mobs worth killing in it, its pace slowed by the walk and by the elites beside it, areas of a zone with the same mobs one row ([`REFERENCE.md`](../addons/ForeverFreeMarket/REFERENCE.md), Farm). What follows was the design of one row per mob in one zone, whose values a mob of an area still has. Elites show behind a filter with their own pace; rare spawns never
 - **Columns** (until 1.191; now Area, Mobs, Lvl, Per kill, Kills/h, Gold/h, Luck, Spots, Conf.): Mob, Zone, Level, Gold/h, Per kill, **Kills/h** (new), Best drop, **Sure** (new: "yours" from 20+ own kills, "rates" from Wowhead with your average coins and loot, "guess" when any part is an estimate)
-- **Filters** (since ForeverMarket 1.86, FRV-298): Mob level from / to, by default your level -15 to +2, so a 60 sees the Blasted Lands; Elites, off by default; later Quests (FRV-302) and Dungeons (FRV-303) next to it
+- **Filters** (since ForeverFreeMarket 1.86, FRV-298): Mob level from / to, by default your level -15 to +2, so a 60 sees the Blasted Lands; Elites, off by default; later Quests (FRV-302) and Dungeons (FRV-303) next to it
 - **Rows:** every area; of the other rows the best 60 by gold per hour (`MAX_ROWS`)
 - **Tooltip:** one line per part with its source (coins, your average of other loot at that level, each drop as rate times value, the skin), the sum per kill, kills per hour and why (your pace, the default, an elite, limited by spawn points), and for a thin good what the AH buys in a day
-- **Pace by level** (since ForeverMarket 1.190, FRV-696, FRV-698): the farm log books each kill of yours with its place and the seconds since the one before, and a row counts your kills per hour on mobs of its 5 levels (else the nearest with 30 minutes of them), not one pace over every level; the cap of 12 per spawn point reads the row's zone and no longer holds for Forever's new mobs, whose points are sightings
+- **Pace by level** (since ForeverFreeMarket 1.190, FRV-696, FRV-698): the farm log books each kill of yours with its place and the seconds since the one before, and a row counts your kills per hour on mobs of its 5 levels (else the nearest with 30 minutes of them), not one pace over every level; the cap of 12 per spawn point reads the row's zone and no longer holds for Forever's new mobs, whose points are sightings
 - **Your average** (FRV-299) leaves out every item Questie's drop table rates, not only the row's own rated drops: the table rates those items on every mob that drops them, so a mob it does not list for an item does not get it from the average either (a basilisk row would otherwise take a share of the vultures' gizzards killed at the same level)
 - **Level and professions:** the level sets the default range; skinning skill gates skins as today; a beast you have not skinned gets what your skins of the mobs within 2 levels gave (since 1.190, FRV-695); the special leather it is known for (Devilsaurs, Hyjal's beasts) is named, not counted, until its skins were (since 1.198.4, FRV-761; before, one a skin as a guess); herb and ore rows only for a character that gathers, if at all
 
@@ -110,18 +110,18 @@ The rule for the tab (FRV-297): what one session farms (2 hours) sells at the AH
 
 | Ticket | What | Order |
 | ------ | ---- | ----- |
-| FRV-295 | Farm log: a reopened corpse is no skin; the false skins are cleared | First; done in ForeverMarket 1.85.10 |
-| FRV-296 | Farm: hostile mobs are listed again; no mob without a spawn point, no dungeon mob | After FRV-295; done in ForeverMarket 1.85.10 |
-| FRV-297 | Market depth | After FRV-296; done in ForeverMarket 1.86.3 |
-| FRV-298 | Level range and Elites in a filters dialog, an elite's pace | After FRV-296; done in ForeverMarket 1.86.3 |
-| FRV-299 | Kills/h and Sure columns, the average of all loot, the tooltip | After FRV-296; done in ForeverMarket 1.86.3 |
+| FRV-295 | Farm log: a reopened corpse is no skin; the false skins are cleared | First; done in ForeverFreeMarket 1.85.10 |
+| FRV-296 | Farm: hostile mobs are listed again; no mob without a spawn point, no dungeon mob | After FRV-295; done in ForeverFreeMarket 1.85.10 |
+| FRV-297 | Market depth | After FRV-296; done in ForeverFreeMarket 1.86.3 |
+| FRV-298 | Level range and Elites in a filters dialog, an elite's pace | After FRV-296; done in ForeverFreeMarket 1.86.3 |
+| FRV-299 | Kills/h and Sure columns, the average of all loot, the tooltip | After FRV-296; done in ForeverFreeMarket 1.86.3 |
 | FRV-300 | Skins of beasts not yet skinned: Devilsaurs, Hyjal | After FRV-295, FRV-298 |
 | FRV-301 | Herb and ore rows | Decided: not now, closed; built later from your own gathers (the next two rows) |
-| FRV-524, FRV-525 | Gather log; herb node rows from your own gathers | done in ForeverMarket 1.146 |
-| FRV-538 | Ore vein rows from your own veins | done in ForeverMarket 1.161 |
-| FRV-696, FRV-698 | The kill event with its place; the pace by level, the spawn cap per zone | done in ForeverMarket 1.190 |
-| FRV-695 | The skin of its level for a beast not yet skinned | done in ForeverMarket 1.190 |
-| FRV-700, FRV-701 | Farming areas instead of single mobs; the tab that shows them | done in ForeverMarket 1.192 |
+| FRV-524, FRV-525 | Gather log; herb node rows from your own gathers | done in ForeverFreeMarket 1.146 |
+| FRV-538 | Ore vein rows from your own veins | done in ForeverFreeMarket 1.161 |
+| FRV-696, FRV-698 | The kill event with its place; the pace by level, the spawn cap per zone | done in ForeverFreeMarket 1.190 |
+| FRV-695 | The skin of its level for a beast not yet skinned | done in ForeverFreeMarket 1.190 |
+| FRV-700, FRV-701 | Farming areas instead of single mobs; the tab that shows them | done in ForeverFreeMarket 1.192 |
 | FRV-302 | Quest gold at 60, one row per zone | Decided; waits for the rate read at 60 |
 | FRV-303 | Dungeon mobs with their value per kill, no gold per hour | After FRV-298 |
 
