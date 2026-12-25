@@ -824,13 +824,18 @@ local function UndoCancel(r, char, c, kind)
     FM.listingsVersion = (FM.listingsVersion or 0) + 1
 end
 
+-- Cancelling hears what the event was (ui/AuctionsCancel.lua, FRV-1007): your cancel, or a sale or an expiry
+local function CancelAnswer(aid, cancel)
+    if FM.AuctionsCancelAnswer then FM.AuctionsCancelAnswer(aid, cancel) end
+end
+
 FM.On("AUCTION_CANCELED", function(auctionID)
     if type(auctionID) ~= "number" or FM.IsSecret(auctionID) then return end
     local char = FM.PlayerName()
     local aid = Enc(auctionID)
     local r = BucketOf(FM.HouseOfAuction(aid))
     local now = FM.Now()
-    if TakeNear(lastWords, aid, now) then return end -- it sold or ran out: logged as nsold / nexpired
+    if TakeNear(lastWords, aid, now) then return CancelAnswer(aid, false) end -- it sold or ran out: logged as nsold / nexpired
     local stamp = FM.Stamp(now)
     local line
     local snap = r.owned[char]
@@ -865,7 +870,7 @@ FM.On("AUCTION_CANCELED", function(auctionID)
             end
         end
     end
-    if not line then return end
+    if not line then return CancelAnswer(aid, true) end
     event.line = line
     local text = table_concat(line, ",")
     LogEvent(r, text)
@@ -882,6 +887,7 @@ FM.On("AUCTION_CANCELED", function(auctionID)
             if mine == cancelSettle then QueryOwned(thisVisit) end
         end)
     end
+    CancelAnswer(aid, true)
 end)
 
 -- The AH's word that one of your auctions sold or expired (FRV-51): AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION(
@@ -909,9 +915,10 @@ FM.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function(notification, text, 
     local now = FM.Now()
     local stamp = FM.Stamp(now)
     local second = Enc(math.max(0, now - (FM.Unstamp(stamp) or now)))
+    local event
     if aid ~= "" then
         -- the event of the same sale or expiry: taken for a cancel a moment ago, else still to come
-        local event = TakeNear(lastCancels, aid, now)
+        event = TakeNear(lastCancels, aid, now)
         if event then
             UndoCancel(event.r, FM.PlayerName(), event, kind)
         else
@@ -930,6 +937,7 @@ FM.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function(notification, text, 
             QueryOwned(thisVisit)
         end)
     end
+    if event then CancelAnswer(aid, false) end
 end)
 
 -- Hours of Blizzard's duration menu (index 1 to 3) on Forever, seen in game

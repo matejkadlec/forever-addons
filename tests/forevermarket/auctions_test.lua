@@ -16,9 +16,15 @@
 --   * an auction found gone after it could have run out, or gone from a list that lacked it (a newer read showed a
 --     sale of it), is listed only with a notification; a cancelled one never
 --   * Undercut / Ahead / Lowest from the newest full view: the latest snapshot, or a search newer than it (a full
---     answer, or the first batch of a longer one: "+" when all of it lies under your price). Ahead = others' units
---     under your price, Undercut = Yes when any; others at exactly your price are "tied"; your own never count; "?"
---     while the view is older than the auction's post; a view over an hour old is drawn grey
+--     answer, or the first batch of a longer one: "+" when all of it lies under your price). Ahead = others' units that
+--     sell before yours: those under your price and, at exactly your price, those the AH sells first (FRV-1005: the
+--     newest auction, the higher auction ID); Undercut = Yes only when someone is cheaper; your own never count, each of
+--     several at one price has its own Ahead; where the order is not told (a snapshot, a stackable good, a row of yours and
+--     others') Ahead has a "+", never a plain 0; the tooltip tells the units at your price apart
+--   * a view speaks of an auction only when it is known to hold it (FRV-1016): an item search that lists it by its ID, a
+--     view without IDs from the minute after the post on, a stackable good's answer with all of your units at the price;
+--     else "?". "Nobody cheaper" is good for 5 minutes, then "?" with what it was in the tooltip; a Yes over an hour old is
+--     drawn grey
 --   * an item with "of the ..." variants is judged on the listings of your auction's variant only (its bonus key
 --     from the read): per variant from a search, the cheapest of each variant with its count from the snapshot ("+");
 --     not judged without the variant, nor while listings of an unknown variant lie under your price and none of yours
@@ -181,27 +187,28 @@ H.test("auctions: the default sort of Time left puts the running ones first, the
         "the longest running first, then the ended ones")
 end)
 
-H.test("auctions: Undercut and Ahead from the snapshot, your own and tied ones not ahead, ? before the post", function()
+H.test("auctions: Undercut and Ahead from the snapshot, your own never ahead, a + for others at your price, ? before the post", function()
     local FM, env, r = Load()
+    r.last.t = env.clock - 240
     Post(r, 60, LEATHER, 20, 50, "3", "c", 1)
     Post(r, 60, CLOTH, 4, 100, "3", "c", 2)
-    Post(r, 5, SWORD, 1, 1500, "3", "i", 3) -- after the snapshot
+    Post(r, 2, SWORD, 1, 1500, "3", "i", 3) -- after the snapshot
     Read(env, r, 30, { { 1, LEATHER, 20, 50, "a", 80000 }, { 2, CLOTH, 4, 100, "a", 80000 } })
-    -- others: 48 x3 and 48 x2 under you, 50 x7 tied, 60 x10 above; yours at 45 never counts
+    -- others: 48 x3 and 48 x2 under you, 50 x7 at your price, 60 x10 above; yours at 45 never counts
     Snapshot(r, LEATHER, { { 48, 3 }, { 48, 2 }, { 50, 7 }, { 60, 10 } }, { { 45, 20 } })
     Snapshot(r, CLOTH, { { 100, 4 }, { 120, 1 } }, { { 100, 4 } })
     local leather = RowsOf(FM, LEATHER)[1]
     H.eq(leather.undercut, true, "others under your price")
     H.eq(leather.ahead, 5, "Ahead: their units")
     H.eq(leather.aheadAuctions, 2, "in two auctions")
-    H.eq(leather.tied, 7, "tied at your price, not ahead")
+    H.same({ leather.tied, leather.tiedUnknown }, { 7, 7 }, "at your price: a snapshot does not tell their order")
     H.eq(leather.lowest, 48, "Lowest of others")
-    H.eq(Plain(Col(FM, "Ahead").text(leather)), "5 (2)", "the Ahead cell")
+    H.eq(Plain(Col(FM, "Ahead").text(leather)), "5+ (2+)", "the Ahead cell")
     H.eq(Plain(Col(FM, "Undercut").text(leather)), "Yes", "the Undercut cell")
     local cloth = RowsOf(FM, CLOTH)[1]
     H.eq(cloth.undercut, false, "others only at your price: not undercut")
-    H.eq(cloth.ahead, 0, "none ahead")
-    H.eq(cloth.tied, 4, "four tied")
+    H.eq(Plain(Col(FM, "Ahead").text(cloth)), "0+", "no plain 0: the four at your price may sell first")
+    H.eq(cloth.tied, 4, "four at your price")
     local sword = RowsOf(FM, SWORD)[1]
     H.eq(sword.undercut, nil, "posted after the snapshot: not known")
     H.eq(Plain(Col(FM, "Undercut").text(sword)), "?", "shown as ?")
@@ -226,6 +233,7 @@ H.test("auctions: Undercut and Ahead from the snapshot, your own and tied ones n
     -- a view over an hour old: grey
     FM.live = {}
     r.last.t = env.clock - 2 * 3600
+    Snapshot(r, CLOTH, { { 90, 3 } })
     Post(r, 200, CLOTH, 1, 100, "3", "c", 4)
     Read(env, r, 30, { { 4, CLOTH, 1, 100, "a", 80000 } })
     local old
@@ -461,6 +469,7 @@ end)
 
 H.test("auctions: an item with \"of the ...\" variants is judged on your auction's variant only", function()
     local FM, env, r = Load()
+    r.last.t = env.clock - 240
     Post(r, 60, SWORD, 1, 1500, "3", "i", 2)
     Read(env, r, 30, { { 2, SWORD, 1, 1500, "a", 80000 } })
     FM.dataVersion = FM.dataVersion or 0
@@ -517,7 +526,7 @@ end)
 
 H.test("auctions: a variant in the Battle.net feed's snapshot: your own auctions, which it counts too, are no competitors (FRV-911)", function()
     local OWL = "12726"
-    -- a world with the snapshot 10 minutes ago: the Owl's cheapest and its number of auctions
+    -- a world with the snapshot 4 minutes ago: the Owl's cheapest and its number of auctions
     local function World()
         local FM, env, r = Load()
         FM.dataVersion = FM.dataVersion or 0
@@ -533,7 +542,7 @@ H.test("auctions: a variant in the Battle.net feed's snapshot: your own auctions
             r.owned[char] = { t = env.clock - ago * 60, list = table.concat(list, ","), v = 2, bonus = table.concat(bonus, ",") }
         end
         function w.Seen(source, min, n, more)
-            r.last = { t = env.clock - 600, fp = {}, source = source,
+            r.last = { t = env.clock - 240, fp = {}, source = source,
                 gear = { [SWORD] = ":1:" .. OWL .. "=" .. B(min) .. ":" .. B(n) .. ":3" .. (more or "") } }
         end
         -- Undercut, Ahead as shown, tied, Lowest and whether Cancel undercut takes it, of an auction
@@ -552,7 +561,7 @@ H.test("auctions: a variant in the Battle.net feed's snapshot: your own auctions
     H.same(w.Row(1), { "false", "0", "0", "nil", false }, "nor for the cheaper one")
     -- one more than yours: somebody else's, at your cheapest price or above it
     w.Seen("api", 1400, 3)
-    H.same(w.Row(1), { "false", "0", "1", "1400", false }, "tied at the most with the cheaper one")
+    H.same(w.Row(1), { "false", "0+", "1", "1400", false }, "at the price of the cheaper one at the most")
     local says, row = w.Row(2)
     H.same(says, { "nil", "?", "nil", "nil", false }, "the dearer one: not known, never undercut")
     local tip = Tip()
@@ -596,7 +605,7 @@ H.test("auctions: a variant in the Battle.net feed's snapshot: your own auctions
     H.same(w.Row(2), { "false", "0", "0", "nil", false }, "the 14s one you just cancelled is no competitor")
     w = World()
     Post(w.r, 60, SWORD, 1, 1500, "3", "i", 2)
-    Post(w.r, 5, SWORD, 1, 1400, "3", "i", 3)
+    Post(w.r, 2, SWORD, 1, 1400, "3", "i", 3)
     w.Own("Tester", 1, { 2, 1500 }, { 3, 1400 })
     w.Seen("api", 1400, 2)
     H.same(w.Row(2), { "true", "1 (1)", "0", "1400", true }, "somebody's 14s was there before you matched it")
@@ -606,27 +615,240 @@ H.test("auctions: a variant in the Battle.net feed's snapshot: your own auctions
     local function Ended(kind, ago, char, aid)
         w = World()
         Post(w.r, 60, SWORD, 1, 1500, "3", "i", 2)
-        w.Own("Tester", 3, { 2, 1500 })
+        w.Own("Tester", 1, { 2, 1500 })
         w.Seen("api", 1400, 2)
         w.r.events[#w.r.events + 1] = table.concat({ Ago(ago), char or "Tester", kind, SWORD, B(1), B(1400), B(aid or 1), Ago(70) }, ",")
         -- a mail's line carries the time it was sent
         w.r.events[#w.r.events + 1] = table.concat({ Ago(200), "Tester", "mcancelled", "Short Sword" }, ",")
         return w.Row(2)
     end
-    for _, kind in ipairs({ "ocancel", "osold", "ogone" }) do H.same(Ended(kind, 8), UNKNOWN, kind .. ": may be yours") end
-    H.same(Ended("ocancel", 8, "Alt"), UNKNOWN, "another character's")
-    H.same(Ended("ocancel", 10), UNKNOWN, "in the snapshot's own minute")
+    for _, kind in ipairs({ "ocancel", "osold", "ogone" }) do H.same(Ended(kind, 3), UNKNOWN, kind .. ": may be yours") end
+    H.same(Ended("ocancel", 3, "Alt"), UNKNOWN, "another character's")
+    H.same(Ended("ocancel", 4), UNKNOWN, "in the snapshot's own minute")
     says, row = w.Row(2)
     tip = Tip()
     w.FM.AuctionsTooltipLines(tip, row)
     H.eq(Has(tip, "as an auction of yours that has ended since"), true, "the tooltip says why")
-    H.same(Ended("ocancel", 11), YES, "it ended before the snapshot: the 14s one is somebody's")
-    Ended("ocancel", 3, nil, 5)
-    Post(w.r, 5, SWORD, 1, 1400, "3", "i", 5)
+    H.same(Ended("ocancel", 5), YES, "it ended before the snapshot: the 14s one is somebody's")
+    Ended("ocancel", 2, nil, 5)
+    Post(w.r, 3, SWORD, 1, 1400, "3", "i", 5)
     H.same(w.Row(2), YES, "posted and cancelled after the snapshot: not in it")
-    Ended("ocancel", 8)
+    Ended("ocancel", 3)
     w.Seen("api", 1300, 3)
     H.same(w.Row(2), { "true", "1+ (1+)", "0", "1300", true }, "somebody's 13s is under yours")
+end)
+
+-- A search's answer seconds ago as scan/Search.lua keeps it (FM.live, FM.livePartial with upTo): the listings one by one,
+-- { unit, auction ID, own, units, bonus } each, cheapest first; kind "i" (sold per auction) or "c"
+local function Search(FM, env, key, kind, ago, rows, upTo)
+    local part = upTo ~= nil -- (false: a first batch not sorted by price)
+    local e = { t = env.clock - ago, kind = kind, list = {}, ladder = {}, bids = {}, partial = part or nil, upTo = upTo or nil }
+    local byBonus
+    for _, a in ipairs(rows) do
+        local qty = a[4] or 1
+        e.list[#e.list + 1] = { unit = a[1], qty = qty, own = a[3] or nil, bonus = a[5], [a[3] and "ownID" or "auctionID"] = a[2] }
+        if a[5] then byBonus = byBonus or {} end
+        if not a[3] then
+            local ladder = e.ladder
+            if a[5] then
+                byBonus[a[5]] = byBonus[a[5]] or {}
+                ladder = byBonus[a[5]]
+            end
+            local last = ladder[#ladder]
+            if last and last[1] == a[1] then last[2] = last[2] + qty else ladder[#ladder + 1] = { a[1], qty } end
+        end
+    end
+    if byBonus then e.bonus, e.unread = byBonus, {} end
+    FM.live, FM.livePartial = {}, {}
+    FM[part and "livePartial" or "live"][key] = e
+end
+
+-- Undercut and Ahead as shown, of the running auctions with these IDs
+local function Shown(FM, ...)
+    local out, byAid = {}, ByAid(FM)
+    for i, aid in ipairs({ ... }) do
+        local row = byAid[B(aid)]
+        out[i] = Plain(Col(FM, "Undercut").text(row)) .. " " .. Plain(Col(FM, "Ahead").text(row))
+    end
+    return table.concat(out, ", ")
+end
+
+local function TipOf(FM, aid)
+    local tip = Tip()
+    FM.AuctionsTooltipLines(tip, ByAid(FM)[B(aid)])
+    return tip
+end
+
+H.test("auctions: Ahead counts others at your price that the AH sells first, each auction of yours by its own place (FRV-1005)", function()
+    local FM, env, r = Load()
+    local P = 498998 -- 49g 89s 98c, the ticket's list
+    for _, aid in ipairs({ 107, 105, 103 }) do Post(r, 60, SWORD, 1, P, "3", "i", aid) end
+    Read(env, r, 1, { { 107, SWORD, 1, P, "a", 80000 }, { 105, SWORD, 1, P, "a", 80000 }, { 103, SWORD, 1, P, "a", 80000 } })
+    -- the AH's list: the newest first at one price
+    local list = { { P, 107, true }, { P, 106 }, { P, 105, true }, { P, 104 }, { P, 103, true }, { P, 102 }, { P, 101 },
+        { 498999, 99 }, { 590000, 98 }, { 659999, 97 } }
+    Search(FM, env, SWORD, "i", 60, list)
+    H.eq(Shown(FM, 107, 105, 103), "No 0, No 1 (1), No 2 (2)", "nobody cheaper: Undercut No, Ahead by the place in the list")
+    local row = ByAid(FM)[B(105)]
+    H.same({ row.cheaper, row.tiedBefore, row.tiedBehind, row.tiedUnknown }, { 0, 1, 3, 0 }, "the parts of the second one")
+    H.eq(Has(TipOf(FM, 105), "At your price:  1 sell before yours, 3 after yours"), true, "its tooltip tells them apart")
+    H.eq(Has(TipOf(FM, 107), "At your price:  4 after yours"), true, "the first one's")
+    -- one more, a copper cheaper
+    table.insert(list, 1, { P - 1, 90 })
+    Search(FM, env, SWORD, "i", 60, list)
+    H.eq(Shown(FM, 107, 105, 103), "Yes 1 (1), Yes 2 (2), Yes 3 (3)", "undercut, and one more ahead of each")
+    local tip = TipOf(FM, 103)
+    H.eq(Has(tip, "Under your price:  1 unit of others"), true, "the tooltip: under the price")
+    H.eq(Has(tip, "At your price:  2 sell before yours, 2 after yours"), true, "and at it")
+    -- a snapshot has no auction IDs: what is known with a "+"
+    FM.live = {}
+    r.last.t = env.clock - 60
+    Snapshot(r, SWORD, { { P, 4 }, { 590000, 1 } }, { { P, 3 } })
+    H.eq(Shown(FM, 107, 103), "No 0+, No 0+", "never a plain 0")
+    H.eq(Has(TipOf(FM, 107), "At your price:  4 whose order is not known (a search of the item may tell)"), true, "the tooltip says so")
+    H.eq(Plain(Col(FM, "Undercut").text(ByAid(FM)[B(107)])), "No", "at the same price is not undercut")
+    Snapshot(r, SWORD, { { 590000, 1 } }, { { P, 3 } })
+    H.eq(Shown(FM, 107), "No 0", "nobody at the price: 0")
+end)
+
+H.test("auctions: others at your price: gear by its variant, rows of several auctions, a first batch (FRV-1005)", function()
+    local FM, env, r = Load()
+    local P, OWL, BEAR = 1500, "12726", "12751"
+    Post(r, 60, SWORD, 1, P, "3", "i", 105)
+    Read(env, r, 1, { { 105, SWORD, 1, P, "a", 80000 } })
+    -- a row of three of somebody else has one ID: all of it is where the row stands
+    Search(FM, env, SWORD, "i", 60, { { P, 109, nil, 3 }, { P, 105, true }, { P, 101, nil, 2 } })
+    H.eq(Shown(FM, 105), "No 3 (3)", "the row of three before yours, the row of two after")
+    -- a row that holds yours and somebody else's: which of them is first is not told, nor whether the auction is in it
+    Search(FM, env, SWORD, "i", 60, { { P, 109 }, { P, nil }, { P, 107, true, 2 } })
+    H.eq(Shown(FM, 105), "No 1+ (1+)", "one before it, one not known")
+    -- the first batch of a longer answer ends at the price without the auction: more may be before it
+    Search(FM, env, SWORD, "i", 60, { { 1400, 80 }, { P, 109 } }, P)
+    H.eq(Shown(FM, 105), "Yes 2+ (2+)", "at least the two shown")
+    Search(FM, env, SWORD, "i", 60, { { 1400, 80 }, { P, 109 }, { P, 105, true } }, P)
+    H.eq(Shown(FM, 105), "Yes 2 (2)", "a batch that lists the auction holds all before it")
+    -- a first batch sorted by something else (Blizzard's Buy page: Buyout falling) may lack the cheapest: the last full answer
+    -- tells, without one nothing does
+    Search(FM, env, SWORD, "i", 200, { { 1400, 80 }, { P, 109 }, { P, 105, true }, { 2000, 91 } })
+    local full = FM.live
+    Search(FM, env, SWORD, "i", 60, { { P, 105, true }, { 1800, 90 }, { 2000, 91 } }, false)
+    r.last.t = env.clock - 7200
+    H.eq(Shown(FM, 105), "? ?", "no plain No and 0")
+    H.eq(not FM.AuctionsUndercut(ByAid(FM)[B(105)]), true, "Cancel undercut does not take it")
+    FM.live = full
+    H.eq(Shown(FM, 105), "Yes 2 (2)", "by the full answer before it")
+    Search(FM, env, SWORD, "i", 60, { { P, 109 }, { P, 105, true } }, false)
+    H.eq(Shown(FM, 105), "No 1 (1)", "a batch of one price is taken as sorted by it")
+    -- gear: only its own variant counts
+    FM.dataVersion = FM.dataVersion or 0
+    FM.MarkVariants(SWORD)
+    r.owned.Tester.bonus = B(105) .. "=" .. OWL
+    Search(FM, env, SWORD, "i", 60, { { 900, 80, nil, 1, BEAR }, { P, 109, nil, 1, BEAR }, { P, 108, nil, 1, OWL }, { P, 105, true, 1, OWL },
+        { P, 104, nil, 1, BEAR }, { P, 103, nil, 1, OWL } })
+    H.eq(Shown(FM, 105), "No 1 (1)", "the Owl before it; the Bears are another item")
+    H.eq(ByAid(FM)[B(105)].tiedBehind, 1, "the Owl after it")
+    -- one at its price whose variant is not known
+    FM.live[SWORD].unread = { { P, 1 } }
+    H.eq(Shown(FM, 105), "No 1+ (1+)", "may be an Owl")
+end)
+
+H.test("auctions: a stackable good at your price: one row per price, its order not told (FRV-1005)", function()
+    local FM, env, r = Load()
+    Post(r, 60, LEATHER, 20, 50, "3", "c", 1)
+    Read(env, r, 1, { { 1, LEATHER, 20, 50, "a", 3600 } })
+    Search(FM, env, LEATHER, "c", 60, { { 48, nil, nil, 5 }, { 50, nil, nil, 100 }, { 50, nil, true, 20 }, { 60, nil, nil, 9 } })
+    H.eq(Shown(FM, 1), "Yes 5+", "5 under it, 100 at it")
+    H.eq(Has(TipOf(FM, 1), "At your price:  100 whose order is not known (the AH does not tell it)"), true, "the tooltip says so")
+    -- Sells in follows: in time only when also with those at the price first
+    FM.SellDuration = function() return 3, 600 end -- 50 an hour
+    H.eq(ByAid(FM)[B(1)].inTime, nil, "25 units in time, 125 not: not known")
+    H.eq(Has(TipOf(FM, 1), "for 25+ units at 600 per 12h"), true, "at least 25")
+    FM.SellDuration = function() return 3, 6000 end
+    H.eq(ByAid(FM)[B(1)].inTime, true, "125 in time too")
+    FM.SellDuration = function() return 3, 60 end
+    H.eq(ByAid(FM)[B(1)].inTime, false, "25 not in time")
+end)
+
+H.test("auctions: ? until a view is known to hold the auction: a search by its ID, others from the minute after the post (FRV-1016)", function()
+    local FM, env, r = Load()
+    local function World(postAgo)
+        FM, env, r = Load()
+        r.last = nil
+        for _, aid in ipairs({ 201, 202 }) do Post(r, postAgo, SWORD, 1, 1500, "3", "i", aid) end
+        Read(env, r, 0, { { 201, SWORD, 1, 1500, "a", 80000 }, { 202, SWORD, 1, 1500, "a", 80000 } })
+    end
+    -- posted at 13:42:40 (its stamp 13:42), searched at 13:42:10
+    World(1)
+    Search(FM, env, SWORD, "i", 50, { { 1400, 90 }, { 1600, 80 } })
+    H.eq(Shown(FM, 201, 202), "? ?, ? ?", "a search that does not list them")
+    H.eq(Has(TipOf(FM, 201), "does not list this auction"), true, "the tooltip says why")
+    local row = ByAid(FM)[B(201)]
+    H.same({ row.lowest or "none", row.sellsIn or "none", FM.AuctionsUndercut(row) }, { "none", "none", false },
+        "no Lowest, no Sells in, and Cancel undercut leaves it alone")
+    -- the next search, still in that minute, lists them: known at once
+    Search(FM, env, SWORD, "i", 5, { { 1400, 90 }, { 1500, 202, true }, { 1500, 201, true }, { 1600, 80 } })
+    H.eq(Shown(FM, 201, 202), "Yes 1 (1), Yes 1 (1)", "a cheaper one: Yes")
+    H.eq(FM.AuctionsUndercut(ByAid(FM)[B(201)]), true, "Cancel undercut takes it")
+    Search(FM, env, SWORD, "i", 5, { { 1500, 202, true }, { 1500, 201, true }, { 1600, 80 } })
+    H.eq(Shown(FM, 201, 202), "No 0, No 0", "none: No")
+    -- an answer that lists one of them only: the other sold since the read, or came later
+    Search(FM, env, SWORD, "i", 5, { { 1500, 201, true }, { 1600, 80 } })
+    H.eq(Shown(FM, 201, 202), "No 0, ? ?", "each by its own ID")
+    -- a later search does not list it either: posted long before, still not in the answer
+    World(30)
+    Search(FM, env, SWORD, "i", 5, { { 1400, 90 } })
+    H.eq(Shown(FM, 201), "? ?", "a full answer without it says nothing of it")
+    -- a snapshot has no IDs: not in the post's own minute, from the next one on
+    World(1)
+    r.last = { t = env.clock - 50, fp = {} }
+    Snapshot(r, SWORD, { { 1400, 1 } })
+    H.eq(Shown(FM, 201), "? ?", "the same minute")
+    H.eq(Has(TipOf(FM, 201), "is of the minute this auction was posted in"), true, "the tooltip says so")
+    r.last.t = env.clock - 61
+    H.eq(Shown(FM, 201), "? ?", "the minute before")
+    H.eq(Has(TipOf(FM, 201), "is older than this auction"), true, "older")
+    r.last.t = env.clock
+    H.eq(Shown(FM, 201), "Yes 1 (1)", "the next minute")
+    -- a first batch that ends under your price in the post's minute cannot tell either
+    World(1)
+    Search(FM, env, SWORD, "i", 50, { { 1400, 90 } }, 1400)
+    H.eq(Shown(FM, 201), "? ?", "a first batch of the same minute")
+    -- a stackable good: an answer with all of your units at the price is known to hold the auction
+    FM, env, r = Load()
+    r.last = nil
+    Post(r, 1, LEATHER, 20, 50, "3", "c", 1)
+    Post(r, 60, LEATHER, 10, 50, "3", "c", 2)
+    Read(env, r, 0, { { 1, LEATHER, 20, 50, "a", 80000 }, { 2, LEATHER, 10, 50, "a", 80000 } })
+    Search(FM, env, LEATHER, "c", 50, { { 48, nil, nil, 5 }, { 50, nil, true, 10 } })
+    H.eq(Shown(FM, 1, 2), "? ?, Yes 5", "10 of your 30: the older auction only")
+    Search(FM, env, LEATHER, "c", 50, { { 48, nil, nil, 5 }, { 50, nil, true, 30 } })
+    H.eq(Shown(FM, 1, 2), "Yes 5, Yes 5", "all 30: both")
+end)
+
+H.test("auctions: nobody cheaper is good for 5 minutes, then ? and what it was in the tooltip; a Yes stays (FRV-1016)", function()
+    local FM, env, r = Load()
+    r.last = nil
+    Post(r, 120, SWORD, 1, 1500, "3", "i", 201)
+    Read(env, r, 1, { { 201, SWORD, 1, 1500, "a", 80000 } })
+    FM.SellDuration = function() return 3, 6 end
+    local none = { { 1500, 202 }, { 1500, 201, true }, { 1600, 80 } }
+    Search(FM, env, SWORD, "i", 300, none)
+    local row = ByAid(FM)[B(201)]
+    H.eq(Shown(FM, 201), "No 1 (1)", "5 minutes old: still told")
+    H.eq(row.lowest, 1500, "with Lowest")
+    H.eq(row.sellsIn ~= nil, true, "and Sells in")
+    Search(FM, env, SWORD, "i", 301, none)
+    H.eq(Shown(FM, 201), "? ?", "older: ?")
+    row = ByAid(FM)[B(201)]
+    H.same({ Plain(Col(FM, "Lowest").text(row)), row.sellsIn or "none" }, { "?", "none" }, "Lowest and Sells in too")
+    Search(FM, env, SWORD, "i", 12 * 60, none)
+    H.eq(Has(TipOf(FM, 201), "Not undercut 12 min ago (your search of the item at the AH), 1 ahead at your price"), true, "the tooltip says what it was")
+    local cheaper = { { 1400, 90 }, { 1500, 201, true } }
+    Search(FM, env, SWORD, "i", 12 * 60, cheaper)
+    H.eq(Shown(FM, 201), "Yes 1 (1)", "a Yes stays")
+    H.eq(FM.AuctionsUndercut(ByAid(FM)[B(201)]), true, "and Cancel undercut takes it for an hour")
+    Search(FM, env, SWORD, "i", 61 * 60, cheaper)
+    H.eq(FM.AuctionsUndercut(ByAid(FM)[B(201)]), false, "not longer")
 end)
 
 H.test("auctions: the tooltip of a running auction without any full view of the AH says so", function()

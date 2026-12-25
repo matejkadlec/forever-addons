@@ -5257,6 +5257,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     is it the page's own item, the page's answer of the last minute is taken and nothing is searched (Refresh
     searches all the same). Until 1.185 every
     check waited until you left the page, and the bar kept saying "Checking the price at the AH..."
+  * **Your cancels** (1.227, FRV-1007): background work also waits while a cancel is on its way and a moment after a click on
+    Cancelling, since a search keeps the AH's throttle busy for it. Asked ones and the sniper go on
   * While the sniper snipes, the list
   goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s since it was asked and
   since the last request went out: the sniper and the list take turns (since 1.168 each request waits up to 30 s while a
@@ -5498,13 +5500,23 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
       ones first, the longest first, then the ended ones
   * **Undercut** / **Ahead** / **Lowest** come only from a full view of the item's auctions: the latest snapshot (your
     deep scan, or the Battle.net feed's when it is newer) or a search of the item at the AH newer than it (the Undercut
-    scan below; a long answer's first batch counts too, it holds the cheapest listings). Ahead = the units of others
-    listed under your price (in brackets their auctions, where the view tells them: a snapshot, or an item sold per
-    auction; "+" when more may lie under it), the units buyers take before yours; Undercut = Yes when there are any;
-    Lowest = the cheapest unit of others. Others at exactly your price are "Tied" in the tooltip, not ahead: the AH's
-    order among them is not known (Auctionator counts them only when the AH lists them before yours). Your own
-    auctions never count. "?" while no full view came after the auction was posted; grey when the view is over an hour
-    old, the tooltip says which view and how old; nothing on an ended row
+    scan below; a long answer's first batch counts too when it is sorted by price: it holds the cheapest listings).
+    Ahead = the units of others that sell before yours: those under your price and, at exactly your price, those the AH
+    sells first (1.227, FRV-1005; in brackets their auctions, where the view tells them: a snapshot, or an item sold per auction; "+" when there may be
+    more). Undercut = Yes only when someone is under your price, at the same price it stays No; Lowest = the cheapest unit
+    of others. Your own auctions never count, and each of several at one price has its own Ahead. Nothing on an ended row
+  * **At exactly your price** the AH sells the newest auction first, and a newer auction has a higher ID: a search of an item
+    sold per auction tells which of the others stand before yours. A stackable good's answer (one row per price), a snapshot
+    (no IDs) and a row of the AH that holds yours and others' do not tell it: Ahead then counts what is known with a "+"
+    ("0+", never a plain 0). The tooltip tells the three apart: "At your price: 2 sell before yours, 3 after yours, 4 whose
+    order is not known"
+  * **"?"** (1.227, FRV-1016): no view tells of this auction. A search of an item sold per auction counts only when it lists
+    the auction itself, by its ID: a search on its way while you post comes back without it. A view without IDs counts from
+    the minute after the post on (posts are stamped with their minute), a stackable good's search in that minute when it
+    shows as many units of yours at the price as you have running there. And a view in which nobody was cheaper is good for
+    5 minutes, since others go on posting: then Undercut, Ahead, Lowest and Sells in say "?" and the tooltip what it was ("Not undercut
+    12 min ago"). A Yes stays, grey once its view is over an hour old. While an Undercut scan runs, each row turns from "?" to
+    its answer as soon as its item was searched; the tooltip says why a row says "?" and which view it has
   * An item whose "of the ..." variants share its listings (gear) is judged on the listings of your auction's own
     variant only, read from your auctions at the AH: a search tells each variant's listings, a snapshot the cheapest of
     each variant and how many there are ("1+" when more of it may lie under your price). "?" until the read told your
@@ -5523,8 +5535,8 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
     (1.105, FRV-395), so a looted-only auction's Profit is all it brings; red = a loss, "-" when no cost is known
 * **Tooltip:** time left and where it comes from, the state of an ended auction (when a sold row's money comes, or
   that it waits in your mailbox; that a sale the AH told of may be a part of a stack), "Running: 20 of the item" (your
-  running units of it), when it was posted and for how long; Market: Tied and, for an undercut auction of an item
-  without variants, **Repost at** (the Sell tab's List at on the same view; "hold" when it would sell under what the
+  running units of it), when it was posted and for how long; Market: others' units at your price, before and after yours
+  (with those under it when there are both), and, for an undercut auction of an item without variants, **Repost at** (the Sell tab's List at on the same view; "hold" when it would sell under what the
   units cost you) and **Sells in** (1.88, see Cancelling below), with the view's source and age; Money: what it brings
   and its cost; for a running auction **If you cancel**: the deposit, which the AH does not return, and what the
   AH charges to cancel it when someone has bid on it; for an ended one the deposit it lost. Price, Units, Undercut,
@@ -5542,24 +5554,38 @@ Cancelling your auctions works only at the Auction House and never in combat, on
 Cancel button does. A cancelled auction's deposit is not returned (an auction that expires loses it too) and its units
 come back by mail; a new listing pays a new deposit. Only the idea of Auctionator's Cancelling tab, none of its code.
 
-* **The ban icon** (the last column, in each running row): cancels that auction at once. It is grey away from the
-  AH, in combat, while the AH is busy (its message throttle), while that auction's cancel is on its way, when the AH
-  does not let you cancel it (it sold or ended) and for an auction posted since the last read of your auctions (the AH
-  gives it its ID in the read that follows, a moment later at the AH); its tooltip says why. When someone has bid on
+* **The ban icon** (the last column, in each running row): cancels that auction at once. A click always counts (1.227,
+  FRV-1007): it goes out also while the AH is busy (its message throttle), which until 1.226 greyed the icons, so with a
+  search on its way most clicks did nothing. One look per state: **red** it can be cancelled, **orange** a bid's second click
+  waits, **yellow dots** its cancel is on its way, the **whole row dimmed with "Cancelled"** once it is cancelled (until it
+  leaves the list), **grey** it cannot be cancelled: away from the AH, in combat, until the Undercut scan that starts by
+  itself when the AH opens is through (below), when the AH does not let you (it sold or
+  ended) and for an auction posted since the last read of your auctions (the AH gives it its ID in the read that follows, a
+  moment later at the AH); its tooltip says why. When someone has bid on
   the auction the AH charges for the cancel: the first click names the cost in chat and the icon turns orange, a
   second click within 10 seconds cancels. A click cancels only the auction that was under the pointer when you
   pressed the button (1.91.3): when the list draws again before you release it (a search's answer, the time left
   ticking) and puts another auction there, nothing is cancelled and chat says so; click again
 * **Cancel undercut** (above the list, right): each click cancels one auction, the first row of the list as you see it
   (your search and sort) that is undercut by a view of the AH younger than an hour, then the next, until none is left.
-  The button counts them; with none chat says why. A bid on it asks once more, as above. Sort by the Cancel column to
-  see them first
-* A cancel does not wait for the one before it: the next click needs only the AH's message throttle to be ready (the
-  first build waited for each cancel's answer, about 5 seconds in the maintainer's test). Cancel undercut's tooltip
-  shows how long the last cancel took: the AH's answer and the throttle ready again
+  The button counts exactly these: rows on their way, cancelled ones and those a search in the table hides are not in the
+  number (with a search on its tooltip says so); with none chat says why. A bid on it asks once more, as above. Sort by the
+  Cancel column to see them first
+* **When you open the AH** (1.227.2, FRV-1007) the ban icons and Cancel undercut stay grey while your auctions are read and
+  the Undercut scan checks them, their tooltips say how far it is; when it is through they turn red, once, and stay red:
+  neither a later scan nor any other search greys them again. A click on Undercut scan stops it, and they are red at once.
+  When nothing comes for 30 seconds (the time a deep scan takes apart, ours or Auctionator's) they turn red too. With "Undercut scan when the AH
+  opens" off nothing is waited for
+* A cancel does not wait for the one before it, nor for the AH's message throttle: click as many as you like, the client
+  keeps their messages and sends them one after another. Cancel undercut's tooltip shows how long the last cancel took:
+  its wait for the busy AH, the AH's answer and the throttle ready again
+* When the AH drops a message (it does not say which), every cancel not known to be sent can be clicked again at once; chat
+  and its icon's tooltip say so. One without an answer in 15 seconds is given up the same way
+* Your clicks come first: while a cancel is on its way, and 1.5 seconds after a click on this tab (one on a grey icon does not count), the Undercut scan, the live
+  check of flips and Buying's Check all send nothing, then they go on where they were
 * After a click on a ban icon, and when a cancel is answered (also one of Cancel undercut), the rows stay where
   they are while the pointer is over the list (1.88.2; the answer since 1.88.3): a
-  cancelled auction's row keeps its place with a grey icon, so the rows under it do not move up under the pointer and
+  cancelled auction's row keeps its place, dimmed, so the rows under it do not move up under the pointer and
   your next click hits the auction you aimed at. The list draws again when the pointer leaves it
 * **Undercut scan** (above the list, left): searches each item of your running auctions once at the AH, one after
   another through the search queue the sniper and the Sell tab share (the row you look at on Selling or Buying goes first), so

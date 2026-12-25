@@ -1063,6 +1063,65 @@ H.test("shared: invalid, too many, switched off and unwanted reports are dropped
     H.eq(#ns.Known(), 6, "Show objects others found is off")
 end)
 
+H.test("shared: a report counts only from the AddOn's channel, the guild and the group, never from a whisper (FRV-1014)", function()
+    local ns, env = Load()
+    local function Receive(distribution, number, name)
+        env.clock = env.clock + 60
+        env.ForeverCampFeaturesSettings.known = {}
+        env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1455,485,736,p,0", distribution, "Someone", "", 0,
+            number, name, 0)
+        return #ns.Known()
+    end
+    for _, distribution in ipairs({ "GUILD", "PARTY", "RAID" }) do
+        H.eq(Receive(distribution, 0, ""), 1, distribution)
+    end
+    for _, distribution in ipairs({ "WHISPER", "INSTANCE_CHAT", "OFFICER", "SAY", "YELL" }) do
+        H.eq(Receive(distribution, 0, ""), 0, distribution)
+    end
+    H.eq(Receive("CHANNEL", 5, "ForeverCampFeatures"), 1, "the AddOn's channel")
+    H.eq(Receive("CHANNEL", 5, ""), 1, "by its number alone")
+    H.eq(Receive("CHANNEL", 0, ""), 1, "a client that names no channel")
+    H.eq(Receive("CHANNEL", 2, "Trade - City"), 0, "another channel")
+    H.eq(Receive("CHANNEL", 2, ""), 0, "another channel by its number")
+end)
+
+H.test("shared: one sender has at most 12 known objects, also after a /reload, and /fcf debug counts the rest (FRV-1014)", function()
+    local ns, env, seen = Load()
+    local sent = 0
+    local function Receive(count)
+        for _ = 1, count do
+            if sent % 6 == 0 then env.clock = env.clock + 60 end
+            sent = sent + 1
+            env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", string.format("1,loom,1455,%d,%d,p,0", (sent % 10) * 100,
+                (math.floor(sent / 10) + 1) * 200), "CHANNEL", "Spammer", "", 0, 5, "ForeverCampFeatures", 0)
+        end
+    end
+    Receive(15)
+    H.eq(#ns.Known(), 12, "12 of 15")
+    H.eq(#seen.waypoints, 12, "no waypoint for the others")
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "0 rate-limited, 3 over their sender's 12 camp features, 0 ignored"), 1, "/fcf debug")
+    local clock = env.clock
+    ns, env = Load({ saved = env.ForeverCampFeaturesSettings })
+    env.clock = clock
+    Receive(3)
+    H.eq(#ns.Known(), 12, "still 12 after a /reload")
+end)
+
+H.test("shared: a made-up early placement does not make an object you stand at alert again (FRV-1014)", function()
+    local ns, env, seen = Load()
+    OvenInRange(env, true)
+    env.tick()
+    H.eq(#seen.sounds, 1, "found")
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,385,736,p,899", "CHANNEL", "Someone")
+    for _ = 1, 100 do
+        env.clock = env.clock + 1
+        env.tick()
+    end
+    H.eq(#seen.sounds, 1, "no second alert")
+    H.eq(#ns.Known(), 1, "one oven")
+end)
+
 H.test("the channel: a join that does not take is tried 5 times a session, a blocked one only once", function()
     local _, env, seen = Load({ noChannel = true })
     H.eq(#seen.joined, 5, "tries")
@@ -2850,10 +2909,10 @@ H.test("share with guild and group: the channel is left, reports go to and come 
     H.eq(#seen.sent, 2, "once each")
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1455,485,736,p,0", "CHANNEL", "Someone")
     H.eq(#ns.Known(), 1, "a report on the channel is not read")
-    for index, distribution in ipairs({ "GUILD", "PARTY", "RAID", "INSTANCE_CHAT" }) do
+    for index, distribution in ipairs({ "GUILD", "PARTY", "RAID" }) do
         env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1455," .. index * 150 .. ",100,p,0", distribution, "Friend" .. index)
     end
-    H.eq(#ns.Known(), 5, "those of the guild and the group are")
+    H.eq(#ns.Known(), 4, "those of the guild and the group are")
     ns.SetOption("shareWith", "everyone")
     H.eq(env.channel, 5, "joined again at once")
 end)

@@ -1498,7 +1498,7 @@ function BUILD.General(tab)
     Check(g, { key = "rescanWhileOpen", parent = "autoDeepScan", label = "Repeat every 15 min while it stays open",
         tip = "Deep scan again every 15 minutes while the Auction House stays open. Works only with Deep scan when the AH opens: greyed while it is off, its own choice kept." })
     Check(g, { key = "undercutOnOpen", label = "Undercut scan when the AH opens",
-        tip = "On (the default): each time you open the Auction House, every item you have auctions of is searched once, so Cancelling knows who undercut you. Off: only the Undercut scan button of Cancelling does it." })
+        tip = "On (the default): each time you open the Auction House, every item you have auctions of is searched once, so Cancelling knows who undercut you; its cancel buttons stay grey until that is through. Off: only the Undercut scan button of Cancelling does it." })
     Check(g, { key = "flipCheck", part = "market", label = "Check the plan's flips at the AH",
         tip = "On (the default): while the marketplace is open at the Auction House, the first 6 flips of your plan are searched every 2 minutes, so a flip that is gone leaves the plan. Off: they are judged by the last scan and the searches you make." })
     Check(g, { key = "ahButtons", label = "Show the FM: buttons on the Auction House window",

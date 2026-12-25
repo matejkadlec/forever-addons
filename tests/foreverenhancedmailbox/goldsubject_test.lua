@@ -5,8 +5,9 @@ local H = require("harness")
 -- attachments. The client may run a box's OnTextChanged at once or a moment later, so each scene runs both ways.
 
 local FOLDER = "addons/ForeverEnhancedMailbox"
-local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "Locale.lua", "Core.lua", "RecipientList.lua",
-    "SettingsList.lua", "ForeverEnhancedMailbox.lua", "MailButton.lua",
+local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "Locale.lua", "Core.lua",
+    "CoreSelection.lua", "CoreRun.lua", "CoreInbox.lua", "RecipientList.lua", "SettingsList.lua",
+    "ForeverEnhancedMailbox.lua", "Inbox.lua", "Collect.lua", "Commands.lua", "MailButton.lua",
     "Selection.lua", "RowColors.lua", "Recipients.lua", "GoldSubject.lua", "SettingsPanel.lua" }
 
 -- Load the AddOn with Send Mail open; late: OnTextChanged waits for env.Settle()

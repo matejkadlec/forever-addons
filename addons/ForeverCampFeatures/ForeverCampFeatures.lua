@@ -575,8 +575,9 @@ function ns.DebugTimingLines()
 end
 
 -- Take a find of one of the ways: find = { key, map, x, y, time, kind ("p"/"s"), source, way (the timing's name of
--- the way that noticed it; a shared report's is its source) };
--- returns the entry and true when it is new. New finds alert in your zone. Your own placement is shared once
+-- the way that noticed it; a shared report's is its source), sender (of a shared report) };
+-- returns the entry and true when it is new; nil, false and true for a report dropped because its sender has
+-- SENDER_LIMIT known objects already (Core.lua). New finds alert in your zone. Your own placement is shared once
 -- (also one that merged into a known entry);
 -- an object in range is shared when found and again every few minutes while you stay at it (Share.lua), so
 -- players who come later hear of it too; only players at the object send, so reports never loop. An object whose
@@ -590,8 +591,11 @@ function ns.ReportFind(find)
     if find.time + object.duration <= now then
         return nil, false
     end
-    ns.NoticeObject(find.key, find.way or find.source)
     local entry, isNew, placed = ns.AddFind(saved.known, find, object.duration, ns.MapSize, now, ns.WorldPosition)
+    if not entry then
+        return nil, false, true
+    end
+    ns.NoticeObject(find.key, find.way or find.source)
     if ns.IsFinished(entry, now) then
         return entry, false
     end
