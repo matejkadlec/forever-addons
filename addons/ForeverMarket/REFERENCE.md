@@ -5553,7 +5553,8 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
   FRV-1007): it goes out also while the AH is busy (its message throttle), which until 1.226 greyed the icons, so with a
   search on its way most clicks did nothing. One look per state: **red** it can be cancelled, **orange** a bid's second click
   waits, **yellow dots** its cancel is on its way, the **whole row dimmed with "Cancelled"** once it is cancelled (until it
-  leaves the list), **grey** it cannot be cancelled: away from the AH, in combat, when the AH does not let you (it sold or
+  leaves the list), **grey** it cannot be cancelled: away from the AH, in combat, until the Undercut scan that starts by
+  itself when the AH opens is through (below), when the AH does not let you (it sold or
   ended) and for an auction posted since the last read of your auctions (the AH gives it its ID in the read that follows, a
   moment later at the AH); its tooltip says why. When someone has bid on
   the auction the AH charges for the cancel: the first click names the cost in chat and the icon turns orange, a
@@ -5565,6 +5566,11 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
   The button counts exactly these: rows on their way, cancelled ones and those a search in the table hides are not in the
   number (with a search on its tooltip says so); with none chat says why. A bid on it asks once more, as above. Sort by the
   Cancel column to see them first
+* **When you open the AH** (1.227.2, FRV-1007) the ban icons and Cancel undercut stay grey while your auctions are read and
+  the Undercut scan checks them, their tooltips say how far it is; when it is through they turn red, once, and stay red:
+  neither a later scan nor any other search greys them again. A click on Undercut scan stops it, and they are red at once.
+  When nothing comes for 30 seconds (the time a deep scan takes apart) they turn red too. With "Undercut scan when the AH
+  opens" off nothing is waited for
 * A cancel does not wait for the one before it, nor for the AH's message throttle: click as many as you like, the client
   keeps their messages and sends them one after another. Cancel undercut's tooltip shows how long the last cancel took:
   its wait for the busy AH, the AH's answer and the throttle ready again

@@ -27,7 +27,7 @@ local _, FM = ...
 --     CLICK_QUIET seconds after a click here, then go on (FM.AuctionsCancelling, scan/SearchQueue.lua)
 --   * A row's icon has one look per state: red it can be cancelled, orange a bid's second click waits, yellow dots its
 --     cancel is on its way, the whole row dimmed with "Cancelled" once it is cancelled (until it leaves the list), grey it
---     cannot be cancelled (combat, not read yet, the AH says no: the tooltip says which)
+--     cannot be cancelled (combat, the visit's opening, not read yet, the AH says no: the tooltip says which)
 --   * After a click on a ban icon, and when a cancel's answer comes (also one of Cancel undercut), the table keeps its
 --     rows where they are while the pointer is over the list (FM.AuctionsHold, ui/table/Render.lua FM.RefreshTable): a
 --     cancelled auction's row would leave and the rows under it move up, so the next click would hit another auction.
@@ -37,6 +37,10 @@ local _, FM = ...
 --     is a fresh full view for Undercut and Ahead (scan/Search.lua FM.live; per "of the ..." variant for gear). It
 --     starts by itself once per AH visit, after the visit's first read of your auctions (scan/Ledger.lua); a click
 --     starts it again, a click while it runs stops it. Its last result is in its tooltip
+--   * A visit's opening (FRV-1007, the maintainer's in-game feedback of 25 Dec 2026): from the AH's opening until the scan
+--     that starts by itself is through, stopped or has nothing to do, the icons and Cancel undercut stay grey, their
+--     tooltips say why; then they turn red, once: no later scan, search or busy throttle greys them. An opening that comes no
+--     further for OPEN_WAIT seconds (no read, no answer) ends too, so nothing stays grey for good
 --   * Away from the AH and in combat the icons and Cancel undercut are disabled; their tooltips say why. A click that
 --     cannot cancel says why in chat
 --   * AUCTION_CANCELED(auctionID) ends the cancel (scan/Ledger.lua tells it from a sale and an expiry, which fire it too:
@@ -62,6 +66,7 @@ local ARM_WAIT = 10     -- seconds a bid's "click again" waits for its second cl
 local CANCEL_WAIT = 15  -- seconds a cancel waits for the AH's answer
 local CLICK_QUIET = 1.5 -- seconds after a click here in which no background search goes out (the next click may follow)
 local TICK = 0.2        -- Undercut scan's steps, the cancels' wait and the throttle's watch
+local OPEN_WAIT = 30    -- seconds the visit's opening may come no further (a deep scan's time apart) before it counts as over
 local ANSWER_WAIT = 1.5 -- seconds the scan's end waits for answers to be stored (scan/Search.lua keeps one 0.6 s later)
 local REDRAW = 1        -- the buttons' states while the bar shows (the count's views grow old, a bid's second click runs out)
 local ICON = 16         -- the ban icon's size
@@ -81,12 +86,13 @@ local DIM = 0.45
 -- the icon's tooltip says); clicked = the last press here; armed = a cancel of an auction with a bid waiting for its second
 -- click ({ aid, cost, at }); scan = the Undercut scan's run ({ keys, i }); scanned = its last result ({ at, items, undercut,
 -- stopped }); last = the last answered cancel's timing ({ answer, ready, waited = seconds it waited for the throttle });
--- auto = when this AH visit opened, until its Undercut scan started; bar = its frames; icons = the rows' ban icons; done =
+-- auto = when this AH visit opened, until its Undercut scan started; opening = the visit's opening is not through: when it
+-- last came further (GetTime), else nil; bar = its frames; icons = the rows' ban icons; done =
 -- the auctions cancelled this AH visit (aid -> its pending entry, or true); hold = a ban icon was clicked or a cancel
 -- answered, and the pointer is still over the list: the table keeps its rows where they are (held = a redraw waits for the
 -- pointer to leave the list)
 local S = { pending = {}, call = nil, callAt = nil, unsure = {}, clicked = nil, armed = nil, scan = nil, scanned = nil,
-    last = nil, auto = nil, bar = nil, icons = {}, done = {}, hold = nil, held = nil }
+    last = nil, auto = nil, opening = nil, bar = nil, icons = {}, done = {}, hold = nil, held = nil }
 FM.auctionsCancelState = S -- for the tests
 
 local function IsNumber(v)
@@ -114,6 +120,12 @@ end
 local function Blocked()
     if not FM.ahOpen then return "Open the Auction House: cancelling works only there." end
     if InCombatLockdown and InCombatLockdown() then return "Not in combat: it waits for the end of the fight." end
+    if S.opening then
+        local c = S.scan
+        if not c then return "Your auctions are being read, then the Undercut scan checks them: you can cancel once it is through." end
+        return string_format("The Undercut scan checks your auctions (%d of %d): you can cancel once it is through, or once a click on its button stops it.",
+            math_min(c.i, #c.keys), #c.keys)
+    end
     return nil
 end
 FM.AuctionsCancelBlocked = Blocked -- for the tests
@@ -276,7 +288,7 @@ end
 -- items asked that got no answer (the queue gave them up): both keep the view they had, their names are in the lists
 local function ScanEnded(stopped)
     local c = S.scan
-    S.scan = nil
+    S.scan, S.opening = nil, nil
     if not c then return end
     local asked, n = {}, math_min(c.i, #c.keys)
     for i = 1, n do asked[c.keys[i].id] = true end
@@ -341,6 +353,7 @@ local function StartScan()
     local keys = ScanKeys()
     if #keys == 0 then return false end
     S.scan = { keys = keys, i = 0, at = FM.Now() }
+    if S.opening then S.opening = GetTime() end
     Step()
     return true
 end
@@ -349,7 +362,8 @@ local function ScanClicked()
     S.auto = nil
     if S.scan then
         ScanEnded("you stopped it")
-    elseif not StartScan() then
+    elseif not StartScan() then -- (during the visit's opening this scan stands in for the one that starts by itself)
+        S.opening = nil
         FM.PrintError(FM.ahOpen and "Nothing to scan: none of your auctions runs." or "Open the Auction House: Undercut scan works only there.")
     end
 end
@@ -800,6 +814,7 @@ end)
 -- when the AH opens" is off (FRV-596): then only the button starts one
 FM.On("AUCTION_HOUSE_SHOW", function()
     S.auto = FM.GetSettings().undercutOnOpen and FM.Now() or nil
+    S.opening = S.auto and GetTime() or nil
     S.done, S.unsure = {}, {}
     Update()
 end)
@@ -807,7 +822,7 @@ end)
 FM.On("AUCTION_HOUSE_CLOSED", function()
     for aid in pairs(S.pending) do CancelEnded(aid, false, "the Auction House closed before it answered.") end
     if S.scan then ScanEnded("the Auction House closed") end
-    S.armed, S.auto = nil, nil
+    S.armed, S.auto, S.opening = nil, nil, nil
     Update()
 end)
 
@@ -823,13 +838,23 @@ end
 -- Undercut scan's start and steps, the cancels' wait and the throttle's watch (every TICK), the buttons' states once a
 -- second while the bar shows
 local function Tick()
+    local opening = S.opening
     if S.auto and not S.scan and FM.ahOpen and VisitRead() then
         S.auto = nil
-        if FM.GetSettings().undercutOnOpen then StartScan() end -- switched off since the visit began
+        -- (nothing starts when it was switched off since the visit began, or when none of your auctions runs)
+        if not (FM.GetSettings().undercutOnOpen and StartScan()) then S.opening = nil end
     end
     local changed = Step()
     WatchThrottle()
     local now = GetTime()
+    if S.opening then
+        if changed or FM.SearchDeepScanBusy and FM.SearchDeepScanBusy() then
+            S.opening = now
+        elseif now - S.opening >= OPEN_WAIT then
+            S.opening = nil
+        end
+    end
+    changed = changed or opening ~= nil and S.opening == nil
     for aid, p in pairs(S.pending) do
         if now - p.from > CANCEL_WAIT then
             S.unsure[aid] = "The AH did not answer its cancel: if it stays in the list, click again."

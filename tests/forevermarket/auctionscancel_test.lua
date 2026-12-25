@@ -24,6 +24,9 @@
 --     variants too), one after another, never while the Sell tab's request waits, its progress on its button; a click
 --     while it runs stops it. It starts by itself once per AH visit, after the visit's first read of your auctions,
 --     unless "Undercut scan when the AH opens" is off (FRV-596); the button starts it either way.
+--   * from the AH's opening until that scan is through (or stopped, or nothing came for 30 seconds, a deep scan's time
+--     apart) the icons and Cancel undercut are grey and say why; then they turn red once and stay red, whatever searches
+--     and scans follow (FRV-1007, the maintainer's feedback of 25 Dec 2026)
 --     Its result counts the items answered in full and names, for its tooltip, those whose answer was only a first
 --     batch with all of it under your price and those that got no answer (FRV-315)
 --   * Sells in = Ahead plus your units at the units sold per 12h, against the time left (not known without a rate);
@@ -684,6 +687,146 @@ H.test("undercut scan: none by itself while Undercut scan when the AH opens is o
     Visit()
     ReadNow()
     H.eq(#q.asked, 2, "which scans again")
+end)
+
+-- The visit's opening on the shown bar with one row's icon, two items (SWORD undercut by the last deep scan). look() = what
+-- both buttons show now: "grey", "red", or both states when they differ
+local function Opening()
+    local FM, env, r = Load()
+    local auctions = { { 701, SWORD, 1, 1500, "a", 80000 }, { 702, CLOTH, 4, 90, "a", 80000 } }
+    Read(env, r, 30, auctions)
+    Post(r, 40, SWORD, 1, 1500, "3", "i", 701) -- before the deep scan: its view holds the auction
+    Snapshot(r, SWORD, { { 1000, 3 } })
+    local bar, icon, q = Bar(FM, env), RowButton(FM, env, Row(FM, 701)), Queue(FM)
+    local function look()
+        FM.AuctionsCancelUpdate()
+        local a = Color(icon) == COLOR.on and "red" or Color(icon) == COLOR.off and "grey" or Color(icon)
+        local b = bar.next.enabled and "red" or "grey"
+        H.eq(icon.enabled, a == "red", "the icon takes a click only while it is red")
+        return a == b and a or a .. " icon, " .. b .. " button"
+    end
+    local function Tick(seconds)
+        env.clock = env.clock + (seconds or 0)
+        FM.AuctionsCancelTick()
+    end
+    return FM, env, q, look, Tick, function() Read(env, r, 0, auctions) end, bar
+end
+
+H.test("cancel: grey from the AH's opening until its Undercut scan is through, then red once and for good (FRV-1007)", function()
+    local FM, env, q, look, Tick, ReadNow, bar = Opening()
+    H.eq(look(), "red", "before (no visit begun)")
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    H.eq(look(), "grey", "the AH opens")
+    H.eq(FM.AuctionsCancelBlocked(), "Your auctions are being read, then the Undercut scan checks them: you can cancel once it is through.", "why")
+    Tick(2)
+    H.eq(look(), "grey", "your auctions are being read")
+    ReadNow()
+    Tick()
+    H.eq(look(), "grey", "the scan began")
+    H.eq(FM.AuctionsCancelBlocked(),
+        "The Undercut scan checks your auctions (1 of 2): you can cancel once it is through, or once a click on its button stops it.", "why")
+    FM.AuctionsNextClicked()
+    H.eq(#env.cancels, 0, "nothing is cancelled")
+    for _, ready in ipairs({ false, true, false, true }) do
+        env.ready = ready
+        if ready then env.FireEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY") end
+        H.eq(look(), "grey", "whatever the throttle does")
+    end
+    q.Answer("none") -- (the deep scan's view stays, so SWORD stays undercut)
+    H.eq(look(), "grey", "one of two through")
+    q.Answer("none")
+    H.eq(look(), "grey", "both asked, the last answer still to be stored")
+    Tick(2)
+    H.eq(FM.auctionsCancelState.scan, nil, "through")
+    H.eq(look(), "red", "red")
+    H.eq(FM.AuctionsCancelBlocked(), nil, "no reason left")
+    -- and it stays red
+    for _, ready in ipairs({ false, true, false }) do
+        env.ready = ready
+        if ready then env.FireEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY") end
+        Tick(1)
+        H.eq(look(), "red", "the throttle changes nothing")
+    end
+    ReadNow()
+    Tick(1)
+    H.eq(look(), "red", "nor the next read of your auctions")
+    bar.scan.scripts.OnClick()
+    H.eq(FM.auctionsCancelState.scan ~= nil, true, "a scan you start")
+    H.eq(look(), "red", "stays red")
+    FM.AuctionsNextClicked()
+    H.same(env.cancels, { 701 }, "and a click cancels while it runs")
+    -- the next visit begins the same way
+    env.FireEvent("AUCTION_HOUSE_CLOSED")
+    H.eq(FM.auctionsCancelState.opening, nil, "over with the visit")
+    env.clock = env.clock + 60
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    H.eq(look(), "grey", "the next visit")
+end)
+
+H.test("cancel: the opening's grey ends when its scan is stopped, has nothing to do, is switched off or hears nothing (FRV-1007)", function()
+    -- a click stops it
+    local FM, env, q, look, Tick, ReadNow, bar = Opening()
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    ReadNow()
+    Tick()
+    bar.scan.scripts.OnClick()
+    H.eq(FM.auctionsCancelState.scanned.stopped, "you stopped it", "stopped")
+    H.eq(look(), "red", "stopped: red at once")
+    -- a click before the read starts it: that scan stands in for the one that starts by itself
+    FM, env, q, look, Tick, ReadNow, bar = Opening()
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    bar.scan.scripts.OnClick()
+    H.eq(look(), "grey", "started by hand during the opening")
+    q.Answer("none")
+    q.Answer("none")
+    Tick(2)
+    H.eq(look(), "red", "through")
+    -- the read never comes
+    FM, env, q, look, Tick = Opening()
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    Tick(29)
+    H.eq(look(), "grey", "29 seconds without the read")
+    Tick(1)
+    H.eq(look(), "red", "30 seconds: it does not stay grey for good")
+    -- an answer never comes; a deep scan's time does not count
+    FM, env, q, look, Tick, ReadNow = Opening()
+    local deep = false
+    FM.SearchDeepScanBusy = function() return deep end
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    ReadNow()
+    Tick(20)
+    H.eq(#q.asked, 1, "the first item asked")
+    deep = true
+    for _ = 1, 10 do Tick(10) end
+    H.eq(look(), "grey", "a deep scan of 100 seconds holds the search back")
+    deep = false
+    Tick(29)
+    H.eq(look(), "grey", "29 seconds after it")
+    Tick(1)
+    H.eq(look(), "red", "30 seconds")
+    q.Answer("none")
+    H.eq(FM.auctionsCancelState.scan ~= nil, true, "the scan goes on")
+    H.eq(look(), "red", "and stays red")
+    -- none of your auctions runs any more: there is nothing to scan
+    FM, env, q, look, Tick = Opening()
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    Read(env, FM.R(), 0, {})
+    Tick()
+    H.eq(FM.auctionsCancelState.opening, nil, "nothing to scan")
+    -- switched off: no scan, no grey; also when it is switched off since the visit began
+    FM, env, q, look, Tick, ReadNow = Opening()
+    FM.GetSettings().undercutOnOpen = false
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    H.eq(look(), "red", "Undercut scan when the AH opens is off")
+    env.FireEvent("AUCTION_HOUSE_CLOSED")
+    FM.GetSettings().undercutOnOpen = true
+    env.clock = env.clock + 60
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    H.eq(look(), "grey", "on")
+    FM.GetSettings().undercutOnOpen = false
+    ReadNow()
+    Tick()
+    H.eq(look(), "red", "switched off meanwhile")
 end)
 
 H.test("sells in: Ahead and your units at the rate, against the time left; the tooltip says it and what a cancel costs", function()

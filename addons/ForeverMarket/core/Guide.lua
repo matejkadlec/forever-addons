@@ -202,7 +202,7 @@ GUIDE.clicks = {
     { id = "ah.key", section = "market", where = "Buying, Selling and Cancelling", setting = "ahKey",
         text = "The action key: presses the main button of the tab, once per press, as a click on it does. Buy on Buying, Post on Selling, Cancel undercut on Cancelling. The key does nothing else while one of the three shows (with Space you do not jump); in a fight and everywhere else it keeps its own action, and in a text box it types. Settings > Marketplace: Action key at the AH changes it or switches it off." },
     { id = "auctions.scan", section = "market", where = "Cancelling", keys = "Undercut scan",
-        text = "Searches each of your items once for fresh prices; again while it runs stops it. It also runs by itself when the Auction House opens (Settings > General switches that off)." },
+        text = "Searches each of your items once for fresh prices; again while it runs stops it. It also runs by itself when the Auction House opens (Settings > General switches that off); the cancel buttons stay grey until it is through." },
     { id = "watch.type", section = "market", where = "The price watch dialog", keys = "Typing into a condition's box",
         text = "Checks that condition." },
 
