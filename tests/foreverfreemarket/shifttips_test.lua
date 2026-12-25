@@ -20,9 +20,9 @@
 
 local H = require("harness")
 
--- trade/Picks.lua before the table: the Picks tab exists only with it (FM.PICKS_READY)
+-- trade/picks/ before the table: the Picks tab exists only with it (FM.PICKS_READY)
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
-    "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE, "ui/Filters.lua" }
+    "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE, "ui/Filters.lua" }
 
 -- saved: the saved settings (nil: the setting on)
 local function Load(saved)

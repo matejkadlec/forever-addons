@@ -79,7 +79,7 @@ function MARKS.snapshot()
     return type(r) == "table" and type(r.last) == "table" and type(r.last.t) == "number"
 end
 function MARKS.plan()
-    -- the plan shown now (FM.trade, trade/Picks.lua), else the plan log of the last 14 days (R.plans: one line per
+    -- the plan shown now (FM.trade, trade/picks/), else the plan log of the last 14 days (R.plans: one line per
     -- pick, its 10th field "x..." for a pick outside the plan)
     local trade = FM.trade
     if type(trade) == "table" and type(trade.picks) == "table" then

@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/AddPick.lua, trade/Picks.lua, trade/Calc.lua, scan/Sniper.lua, ui/table/*.lua: the row menu's
+-- ForeverFreeMarket trade/AddPick.lua, trade/picks/, trade/Calc.lua, scan/Sniper.lua, ui/table/*.lua: the row menu's
 -- "Add item to Picks..." (FRV-381), "Snipe materials..." (FRV-382) and its groups (FRV-383).
 -- Rules (the maintainer's, 2026-12-07):
 --   * the dialog's Amount starts at what Picks would plan for the item as a pick, at least 1; each AH material's max
@@ -19,7 +19,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
-    "trade/Listings.lua", "trade/Picks.lua", "trade/AddPick.lua", H.MARKET_TABLE }
+    "trade/Listings.lua", "trade/picks/", "trade/AddPick.lua", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000
 local G = 10000 -- copper in 1g

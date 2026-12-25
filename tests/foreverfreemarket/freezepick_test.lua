@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Picks.lua, trade/PickState.lua, ui/table/*.lua: "Freeze this plan" on a Picks row (FRV-404, FRV-627).
+-- ForeverFreeMarket trade/picks/, trade/PickState.lua, ui/table/*.lua: "Freeze this plan" on a Picks row (FRV-404, FRV-627).
 -- Rules (the maintainer's tickets, 2026-12-07 and 2026-12-14):
 --   * the row menu's entry freezes that one pick exactly as shown (amount, Invest, Expected, steps); all other picks keep
 --     updating with Auto-refresh and Refresh; on a frozen pick the entry reads "Unfreeze this plan" and gives it back to
@@ -23,7 +23,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua",
-    "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+    "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000
 local G = 10000 -- copper in 1g

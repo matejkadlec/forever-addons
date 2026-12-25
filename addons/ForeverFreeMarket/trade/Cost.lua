@@ -114,7 +114,7 @@ end
 -- Units of an item this character bought on the AH since `since` (time()): what a Picks plan made then has bought of
 -- its purchases since (FRV-104, review round 1); a line without a character (before 1.15.5) is its writer's
 -- (FM.BuyOwner, FRV-230)
--- Of a key FM.VendorKey made (trade/Picks.lua), the units bought from a vendor (FRV-634)
+-- Of a key FM.VendorKey made (trade/picks/Progress.lua), the units bought from a vendor (FRV-634)
 function FM.BoughtSince(key, since)
     if type(key) ~= "string" or type(since) ~= "number" then return 0 end
     local item = FM.VendorItem and FM.VendorItem(key)
@@ -157,7 +157,7 @@ function FM.BoughtLevels(key, since, upTo)
 end
 
 -- What this character paid at the AH since `since`: the purchase log and this session's buyouts of items sold per auction
--- (FM.ItemSpentSince). A new plan adds it back to your gold from its pass's start on (trade/Picks.lua, FRV-608)
+-- (FM.ItemSpentSince). A new plan adds it back to your gold from its pass's start on (trade/picks/Count.lua, FRV-608)
 function FM.SpentSince(since)
     local spent = FM.ItemSpentSince and FM.ItemSpentSince(since) or 0
     local r = FM.R()

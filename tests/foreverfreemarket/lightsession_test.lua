@@ -84,7 +84,7 @@ local function Watch(FM)
     local passes, judged = {}, {}
     local Count, Done = FM.TimingCount, FM.TimingDone
     FM.TimingCount = function(run, name, n)
-        if name == "evals" then -- (Evaluate of trade/Picks.lua says it, its candidate its first local)
+        if name == "evals" then -- (Evaluate of trade/picks/Pass.lua says it, its candidate its first local)
             local what, c = debug.getlocal(2, 1)
             H.eq(what, "c", "the candidate judged")
             judged[run] = judged[run] or {}

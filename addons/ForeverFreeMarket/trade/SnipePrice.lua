@@ -90,7 +90,7 @@ function FM.MaxCostFor(rule, value)
 end
 
 -- A pick's AH purchases at its dynamic snipe price: { [key] = price } and the uplift k, or nil when there is no room
--- (k <= 0: the plan's prices stand) or the pick carries no numbers for it (pick.snipeDyn, trade/Picks.lua: its value per
+-- (k <= 0: the plan's prices stand) or the pick carries no numbers for it (pick.snipeDyn, trade/picks/: its value per
 -- item v, other = what the plan counted for all but its AH units, div = the items its cost is spread over, spend = its
 -- AH purchases at their "up to" prices as the plan made them, FM.PickAHSpend). Every AH purchase of its plan (pick.buys:
 -- its "up to", top) goes up by the same factor 1 + k, all its units at that price (the worst case): the cost per item

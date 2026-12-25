@@ -25,7 +25,7 @@ local H = require("harness")
 local ItemTip = require("item_tooltip")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "trade/ItemSetData.lua",
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Upgrades.lua", "trade/ItemSetData.lua",
     "trade/UpgradeSets.lua", "ui/Tooltip.lua", "ui/Upgrades.lua", H.MARKET_TABLE } -- Set (FRV-289) checked: none of these items is of a set
 
 local MM, BM, SV = '"Classic":HUNTER2', '"Classic":HUNTER1', '"Classic":HUNTER3'

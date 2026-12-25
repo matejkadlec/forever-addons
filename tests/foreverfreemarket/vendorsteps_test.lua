@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Picks.lua, trade/PickState.lua: a material bought from a vendor counts for the picks that buy it
+-- ForeverFreeMarket trade/picks/, trade/PickState.lua: a material bought from a vendor counts for the picks that buy it
 -- there (FRV-634: 32 Silken Thread bought, the frozen pick's step still said "buy 32"). Rules:
 --   * the buy step of a craft pick is its vendor units less what a vendor sold you since its plan, from the saved log
 --     (R.vendor, scan/Vendor.lua): "buy 12 more ...", nothing left: "bought the materials"
@@ -17,7 +17,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Vendor.lua", "trade/Cost.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000
 local G = 10000

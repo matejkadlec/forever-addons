@@ -6,7 +6,7 @@ local _, FM = ...
 -- own), on Picks the plan ("One listing"), Materials per craft, Result per craft, Sell, Market; then Picks adds Room on
 -- the AH and Confidence, Craft its picks status (ui/table/Tooltips.lua). Flip's rows (its Vendor flips too) use Sell
 -- and Market. Every builder writes into tt: GameTooltip on hover, the recorder of a sticky window (ui/table/Tooltips.lua
--- RowLines). A pick hands over data for its sections (trade/Picks.lua: { "s", id } in pick.reasons, pick.mats,
+-- RowLines). A pick hands over data for its sections (trade/picks/: { "s", id } in pick.reasons, pick.mats,
 -- pick.matRuns, pick.demand), the numbers come from its Craft row (pick.row) as on Craft.
 --
 -- The material lines are columns: "{n}x item", the unit price (right-aligned), the source, on Picks what the plan does.
@@ -663,7 +663,7 @@ function FM.TipItemDrops(tt, key)
 end
 
 -- Craft's "Learn it": every way to learn the recipe (up to 4), the cheapest and when it pays back. A pick has its own
--- (the way its plan takes, trade/Picks.lua). hour: at the prices now (Craft's tooltip), else by the recipe's week where
+-- (the way its plan takes, trade/picks/). hour: at the prices now (Craft's tooltip), else by the recipe's week where
 -- it has one (FRV-749). Returns true when it wrote the Bartering line (FM.TipCraft, FRV-452)
 function FM.TipLearn(tt, row, hour)
     local craft = row.craft
@@ -785,7 +785,7 @@ local function TableNotes(m, notes, extended)
     if m.src == "ah" and m.short then notes[#notes + 1] = { "too few listed for a batch", RED } end
 end
 
--- What the plan does with a material (trade/Picks.lua MaterialPlan), its parts in order: "your 20", "your 14 (bags and
+-- What the plan does with a material (trade/picks/Candidates.lua MaterialPlan), its parts in order: "your 20", "your 14 (bags and
 -- bank)", "from the mailbox 90", "from Bankalt 20", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28"; nil when it
 -- takes none. links: what your other picks make for it (FRV-722): "1 you make (pick #1)". left: what of its purchase is done (an entry of FM.PickPurchases, FRV-648): "bought 100, buy 12 more up to
 -- 2s 29c", "bought 112"; left.gone: the units of yours that are not there any more (FRV-739) are left out of "your 20".
@@ -1202,7 +1202,7 @@ function FM.TipDemand(key)
 end
 
 -- Market: what is listed (yours in it), what circulates, the buyers and your sales. facts: { perDay, estimated, sold72 }
--- (a pick's own, trade/Picks.lua; else FM.TipDemand); noBuyers: a tooltip that names the buyers itself (Flip's Why)
+-- (a pick's own, trade/picks/; else FM.TipDemand); noBuyers: a tooltip that names the buyers itself (Flip's Why)
 function FM.TipMarket(tt, row, facts, noBuyers)
     FM.TipSection(tt, "market")
     Header(tt, "Market")
@@ -1225,7 +1225,7 @@ end
 ---------------------------------------------------------------- the whole craft
 
 -- Under the materials of a Craft row: each crafting station it needs that you do not have (FRV-362), in red as on
--- Picks (its Tools lines in trade/Picks.lua, without a plan): "Needs a Sewing Machine: you have none (on the AH from
+-- Picks (its Tools lines in trade/picks/Supply.lua, without a plan): "Needs a Sewing Machine: you have none (on the AH from
 -- 4g 69s). It needs Leatherworking 300 to be placed, you have 297."; one you hold without the skill: "you hold one".
 -- First those you have or can craft (FRV-740, trade/Stations.lua): "Station: Tanning Rack, in your bags"
 function FM.TipStations(tt, craft)
@@ -1276,7 +1276,7 @@ function FM.TipCraft(tt, row, tabId)
     FM.TipMarket(tt, row)
 end
 
--- A shared section of a pick's tooltip, where its reasons hold { "s", id } (trade/Picks.lua): its numbers from the
+-- A shared section of a pick's tooltip, where its reasons hold { "s", id } (trade/picks/): its numbers from the
 -- pick's row (pick.row; pick.cand.row while the pass still plans) as on Craft, what the plan does from the pick
 function FM.TipPickSection(tt, id, pick)
     local row = pick.row or (pick.cand and pick.cand.row)

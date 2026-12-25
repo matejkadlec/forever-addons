@@ -40,7 +40,7 @@ local H = require("harness")
 local SOURCE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "trade/RequirementData.lua",
     "trade/CooldownData.lua", "trade/Cooldowns.lua" }
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/RequirementData.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua",
+    "trade/RequirementData.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
     "trade/CooldownData.lua", "trade/Cooldowns.lua" }
 
 local LAB, STONE, ALCH_STONE = "279990", "9149", "13503"

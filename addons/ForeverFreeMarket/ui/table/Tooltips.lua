@@ -879,7 +879,7 @@ local function RowSource(row, tab)
 end
 
 -- What a pick of the plan shown still has to buy of one item (FM.PickBuysLeft; a material listed twice summed up, at its
--- dearer price), what its plan buys of it in all (buysOff: what a set flip had bought already, trade/Picks.lua ShowSet;
+-- dearer price), what its plan buys of it in all (buysOff: what a set flip had bought already, trade/picks/Progress.lua ShowSet;
 -- without what your other picks make for it, FRV-722; with what it buys again, FRV-739), the price, the units it buys
 -- again because they are gone from your bags, and whether it is its crafting station (FRV-740)
 local function BuysOf(pick, key)

@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Picks.lua, trade/PickState.lua: whose purchases are whose (FRV-626, review rounds 1 to 4 of PR
+-- ForeverFreeMarket trade/picks/, trade/PickState.lua: whose purchases are whose (FRV-626, review rounds 1 to 4 of PR
 -- 233). Random plans of crafts that buy the same three materials and of AH flips of those, with purchases, accepted picks
 -- and every way one leaves or starts its count again, against a ledger of its own that gives each unit to a pick once,
 -- when it is bought:
@@ -23,7 +23,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Cost.lua", "trade/Places.lua",
-    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 local RUNS = tonumber(os.getenv("SHARES_RUNS") or "80")
 local ITEMS = { "900", "901", "902" }
 local AUCTION = "903"

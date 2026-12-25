@@ -416,7 +416,7 @@ local combatHold = false -- from PLAYER_REGEN_DISABLED until a second after the 
 
 local BoundKey = FM.BoundKey
 
--- The picks of the plan shown (FM.trade, trade/Picks.lua), nil without a plan
+-- The picks of the plan shown (FM.trade, trade/picks/), nil without a plan
 local function PlanPicks()
     local trade = FM.trade
     if type(trade) ~= "table" or type(trade.picks) ~= "table" then return nil end

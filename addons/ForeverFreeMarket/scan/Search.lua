@@ -217,7 +217,7 @@ end
 
 -- The listings of others of a full search (FRV-214): FM.live[key], newest first; a partial result may lack the
 -- cheapest units and changes nothing there: it goes to FM.livePartial[key], which the Sell and Buy tabs read for their
--- own searches sorted by price (FRV-50, FRV-97). The plan shown hears of a full one (FM.FlipSearched, trade/Picks.lua).
+-- own searches sorted by price (FRV-50, FRV-97). The plan shown hears of a full one (FM.FlipSearched, trade/picks/Flip.lua).
 -- entry.list: every listing, yours too, cheapest first ({ unit, qty, own, left, link, auctionID, bonus }: an item's
 -- auction with its link and its "of the ...", FRV-97; the last two of others' auctions only, FRV-496), for the Buy tab's
 -- listings panel and its purchases; each auction's next bid that counts (minBid) and whether yours is the highest (myBid).
@@ -1044,7 +1044,7 @@ end
 -- auction an item search showed (FM.live[key].aids); AUCTION_HOUSE_PURCHASE_COMPLETED with that auction ID makes it a
 -- purchase of one unit: Blizzard's buy list buys a row with PlaceBid(auctionID, buyoutAmount), one auction at the price
 -- of one, also when the row groups several (FRV-276). A flip pick counts them as its own (FM.ItemBoughtSince,
--- trade/Picks.lua). An amount under the auction's buyout, or on one without a buyout, is a bid (FRV-735): no purchase, its
+-- trade/picks/). An amount under the auction's buyout, or on one without a buyout, is a bid (FRV-735): no purchase, its
 -- unit is bought when you win it and books its cost when its mail is read (FM.PoolMail, trade/Pool.lua)
 local bids, itemBuys, bidsHooked = {}, {}, false
 
@@ -1086,10 +1086,10 @@ function FM.BookBuyout(auctionID)
     list[#list + 1] = { t = FM.Now(), qty = b.qty, unit = b.unit }
     if FM.DataMoved then FM.DataMoved("buy") end -- as a commodity's purchase (FM.LogPurchase, FRV-673)
     if FM.PickBought then FM.PickBought(b.key, nil, b.qty) end -- the pick it was bought for (FRV-626, trade/PickState.lua)
-    -- a buyout for a Dip pick (FRV-248, trade/Picks.lua R.dipWaits): marked in its entry, since this count lasts only
+    -- a buyout for a Dip pick (FRV-248, trade/picks/ R.dipWaits): marked in its entry, since this count lasts only
     -- the session (review round 1 of PR 109)
     local dips = FM.R().dipWaits
-    if FM.MendDipWaits then FM.MendDipWaits(dips) end -- entries of 1.76.0 to 1.76.3 (trade/Picks.lua)
+    if FM.MendDipWaits then FM.MendDipWaits(dips) end -- entries of 1.76.0 to 1.76.3 (trade/picks/Count.lua)
     local e = type(dips) == "table" and dips[b.key .. "@" .. FM.PlayerName()]
     if type(e) == "table" and type(e.t) == "number" and FM.Now() >= e.t then e.b = true end
 end

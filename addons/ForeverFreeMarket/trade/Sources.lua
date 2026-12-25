@@ -1565,7 +1565,7 @@ end
 -- ...): an item you place, made by a recipe its Blueprint teaches, that asks for a skill to be placed ("Requires
 -- Leatherworking (300)") and is sold on the AH too. ForeverArtisan names it among a recipe's tools and lists it as a
 -- recipe of its profession (FM.IsCampRecipe; FM.BuildSources: craft.stations). A tool without such a recipe (an
--- Enchanting rod, the Black Forge) is no station: Picks keeps its plain check for it (trade/Picks.lua Tools). A spell
+-- Enchanting rod, the Black Forge) is no station: Picks keeps its plain check for it (trade/picks/Supply.lua Tools). A spell
 -- focus that a camp feature of another name serves ("Alchemy Lab": the Alchemy Laboratory, FRV-522), or that
 -- ForeverArtisan names no tool for (Cooking's Iron Oven, FRV-545), is found by the recipe's spell in the client's data
 -- (trade/RequirementData.lua FM.CRAFT_STATION) and named as that station.
@@ -4087,7 +4087,7 @@ function FM.CheckStock()
             local done, err = pcall(FM.PoolUpdate)
             if not done and geterrorhandler then geterrorhandler()(err) end
         end
-        -- a vendor resell whose amount you set counts the units you bought of it (FRV-188, trade/Picks.lua)
+        -- a vendor resell whose amount you set counts the units you bought of it (FRV-188, trade/picks/Progress.lua)
         if FM.SetPicksStock then
             local done, err = pcall(FM.SetPicksStock)
             if not done and geterrorhandler then geterrorhandler()(err) end

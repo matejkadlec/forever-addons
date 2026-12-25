@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Picks.lua (FM.PlanPass), trade/Sources.lua (FM.CampToPlace, FM.CampCooldownLeft): a plan uses at most
+-- ForeverFreeMarket trade/picks/ (FM.PlanPass), trade/Sources.lua (FM.CampToPlace, FM.CampCooldownLeft): a plan uses at most
 -- one crafting station that its crafter has to place (FRV-952).
 -- Rules:
 --   * camp features share a cooldown of 1 hour, a character's own: of the crafting stations a character would have to place
@@ -24,7 +24,7 @@ local W = require("holdings")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
     "trade/RequirementData.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
-    "trade/Picks.lua", "trade/CooldownData.lua", "trade/Cooldowns.lua" }
+    "trade/picks/", "trade/CooldownData.lua", "trade/Cooldowns.lua" }
 local SEWING, TANNING, OVEN = "279945", "279941", "279982"
 local NAMES = { [SEWING] = "Sewing Machine", [TANNING] = "Tanning Rack", [OVEN] = "Iron Oven" }
 local SHARED = "needs %s, the plan uses %s (1 hour shared cooldown)"

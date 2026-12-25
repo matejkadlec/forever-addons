@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Picks.lua: a plan made over several frames, candidate by candidate (FRV-570).
+-- ForeverFreeMarket trade/picks/: a plan made over several frames, candidate by candidate (FRV-570).
 -- Rules:
 --   * the plan is the same wherever its frames end: the tests of the plans below run once more with the frame over after
 --     every candidate and every planning pass

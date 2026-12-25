@@ -10,7 +10,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
-    "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+    "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 
 -- A tooltip that records its minimum width and its hooked OnHide
 local function Tooltip()

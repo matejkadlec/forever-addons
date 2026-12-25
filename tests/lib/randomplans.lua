@@ -8,7 +8,7 @@ local F = require("fixtures")
 local R = {}
 local B = F.Base36
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua",
-    "trade/Crafters.lua", "trade/Listings.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Picks.lua", H.MARKET_TABLE }
+    "trade/Crafters.lua", "trade/Listings.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/picks/", H.MARKET_TABLE }
 local NOW_MINUTES = 400000
 local STEPS = 14 -- of one session
 

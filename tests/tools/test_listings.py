@@ -128,7 +128,7 @@ class SettingsTest(unittest.TestCase):
 
 
 class BatchRuleTest(unittest.TestCase):
-    """The port of Picks' batch (LST_RULE, _rule; trade/Picks.lua Batch), on the numbers of the Lua tests in
+    """The port of Picks' batch (LST_RULE, _rule; trade/picks/PassState.lua Batch), on the numbers of the Lua tests in
     tests/foreverfreemarket/picks_test.lua"""
 
     def limit(self, b8, depth=0, out=False, kind="i", margin=1000, dep=10):

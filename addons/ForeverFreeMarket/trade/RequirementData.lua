@@ -1135,7 +1135,7 @@ FM.CRAFT_FOCUS = {
 
 -- The tools a recipe needs (SpellTotems with TotemCategory and ItemSparse TotemCategoryID): each the items that
 -- serve as that tool, any one of them held will do; crafted = true when every one is bound on pickup and made by
--- a recipe, so it is never bought (a Philosopher's Stone). trade/Picks.lua checks them by ID
+-- a recipe, so it is never bought (a Philosopher's Stone). trade/picks/ checks them by ID
 local T12 = { 9149, 13503, crafted = true } -- Philosopher's Stone
 local T14 = { 6219, 260811 } -- Arclight Spanner
 local T15 = { 10498, 260811 } -- Gyromatic Micro-Adjustor

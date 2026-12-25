@@ -2943,7 +2943,7 @@ PICKS_OWN_MIN = 3  # your own record counts from 3 units sold in the window
 
 
 def picks_buyers(m, key, now):
-    """Buyers per day as Picks counts them (trade/Picks.lua Demand): units gone at or under the cheapest auction
+    """Buyers per day as Picks counts them (trade/picks/PassState.lua Demand): units gone at or under the cheapest auction
     still listed (soldLow) over intervals of at most 8h in the last 3 days, relist bursts capped, records before
     soldLow at 0.3 of what vanished. Returns (per day or None below 2h of intervals, trusted)"""
     since = now - PICKS_WINDOW
@@ -3557,7 +3557,7 @@ class MarketAt:
         return rate * 2 if rate is not None else None
 
     def demand(self, hours=72):
-        """trade/Picks.lua Demand: buyers per day from soldLow, relist bursts capped"""
+        """trade/picks/PassState.lua Demand: buyers per day from soldLow, relist bursts capped"""
         bought = cover = 0.0
         intervals = auctions = 0
         prev_qty = None
@@ -3586,7 +3586,7 @@ class MarketAt:
         return bought / cover * 1440, intervals >= 3 and auctions >= 5
 
 
-# the Picks batch (trade/Picks.lua Batch): items, commodities. An item since 1.228 (FRV-956): a first batch of its buyers
+# the Picks batch (trade/picks/PassState.lua Batch): items, commodities. An item since 1.228 (FRV-956): a first batch of its buyers
 # of 8h (first), at most `most` and at least 1; one that ran out grows by `twice` while that is at most `half` of the
 # buyers of 8h, else by `grow`
 LST_RULE = {'i': dict(first=1.0, most=10, twice=2, half=0.5, grow=1.25, hold=0.75, lo=0.5, hi=1.0, hi_at=4.0, units=100),
@@ -3811,7 +3811,7 @@ def _cost(e):
 
 
 def _profit_rule(settings):
-    """the Picks row's Profit (trade/Picks.lua FM.PicksProfit, FRV-126): the % of a unit's cost and / or the amount
+    """the Picks row's Profit (trade/picks/Base.lua FM.PicksProfit, FRV-126): the % of a unit's cost and / or the amount
     of the whole pick (FRV-635; per unit until 1.171), with both checked 'either' (the lower minimum, the default) or 'both' (the higher); 10% alone by default"""
     settings = settings or {}
     amount_on = settings.get('tableProfitManual') is True
@@ -3823,7 +3823,7 @@ def _profit_rule(settings):
 
 
 def _min_profit(e, profit, units=None):
-    """whether `units` of the episode's item earn the Profit of the Picks row (trade/Picks.lua FM.PickEarns, FRV-635):
+    """whether `units` of the episode's item earn the Profit of the Picks row (trade/picks/Base.lua FM.PickEarns, FRV-635):
     the % per unit, the amount on all of them; units None: not sized yet, the amount then needs a profit only"""
     by_pct = profit['pct'] is None or e['margin'] >= profit['pct'] / 100 * max(0, _cost(e))
     by_amount = True
@@ -3835,7 +3835,7 @@ def _min_profit(e, profit, units=None):
 
 
 def _rule(params, room, first_share, profit):
-    """the batch limit at the episode's first post (trade/Picks.lua Batch, before what you list), 0 = no pick"""
+    """the batch limit at the episode's first post (trade/picks/PassState.lua Batch, before what you list), 0 = no pick"""
     def rule(e):
         x = e['first']
         k = LST_RULE[x['kind']] if params is None else params[x['kind']]
@@ -4358,7 +4358,7 @@ def cmd_listings(m, args):
 
 # --------------------------------------------------------------------------- Craft and wait (FRV-127)
 
-# Picks' wait table and its materials threshold (FRV-103's Craft and wait, trade/Picks.lua WaitInfo) rest on the price
+# Picks' wait table and its materials threshold (FRV-103's Craft and wait, trade/picks/Candidates.lua WaitInfo) rest on the price
 # dips of the whole market, not on your listings: FRV-111 (untracked/frv-111 a9_prices.py, a11_wait.py) found the
 # dips and how fast they came back, FRV-115 (untracked/frv-115 b4_waitmats.py, b5_ranges.py, b6_final.py) the
 # materials at the dips and the ranges. `waits` is that analysis, so it can be run again on later days
@@ -4384,11 +4384,11 @@ WAIT_CELLS = [('under 5%', 'as usual'), ('under 5%', 'flood'), ('5 to 25%', 'as 
 
 
 def picks_wait_constants(addon):
-    """Picks' wait table and Craft and wait constants as trade/Picks.lua has them, so the report sets its measure next
+    """Picks' wait table and Craft and wait constants as trade/picks/Base.lua has them, so the report sets its measure next
     to the values in use: {'item': [(P48, hours) x 6], 'commodity': [...], 'CHEAP_MATERIALS': 0.9, ...}, the cells in
     WAIT_CELLS' order. None when the file or its WAIT_TABLE cannot be read"""
     try:
-        with open(os.path.join(addon, 'trade', 'Picks.lua'), encoding='utf-8') as fh:
+        with open(os.path.join(addon, 'trade', 'picks', 'Base.lua'), encoding='utf-8') as fh:
             text = fh.read()
     except OSError:
         return None
@@ -4716,7 +4716,7 @@ def cmd_waits(m, args):
           'auction' % (WAIT_SERIES + (len(counted), sum(1 for s in counted if s.commodity),
                                       sum(1 for s in counted if not s.commodity))))
     if picks is None:
-        print('  (trade/Picks.lua\'s WAIT_TABLE was not found next to the tool: its values are left out)')
+        print('  (trade/picks/Base.lua\'s WAIT_TABLE was not found next to the tool: its values are left out)')
     dips = [x for s in counted for x in wait_dips(s)]
     print('Dips (a record at or under %d%% of usual right after one above it; usual = the median of the daily average '
           'lows of the %d days before, all of them, a day not rolled up yet by its records; back = a record at %d%% of '
@@ -4728,8 +4728,8 @@ def cmd_waits(m, args):
         return wait_back(wait_km(ds), WAIT_HOURS)
 
     # ---- the wait table
-    print('\nThe wait table (trade/Picks.lua WAIT_TABLE): back at %d%% of usual within 8h / 24h / 48h (Kaplan-Meier), '
-          'the 48h chance\'s range (5th to 95th percentile of %d resamples of the items), the median hours; Picks.lua\'s '
+    print('\nThe wait table (trade/picks/Base.lua WAIT_TABLE): back at %d%% of usual within 8h / 24h / 48h (Kaplan-Meier), '
+          'the 48h chance\'s range (5th to 95th percentile of %d resamples of the items), the median hours; Picks\' '
           'cell next to it' % (100 * WAIT_BACK, n))
     out = []
     for kind, label in (('i', 'item'), ('c', 'commodity')):
@@ -4749,7 +4749,7 @@ def cmd_waits(m, args):
             row.append('%.0f%%, %.0fh' % (100 * now[0], now[1]) if now else '-')
             out.append(row)
     table(out, ['kind', 'units at the dip price', 'supply', 'dips', 'items', '8h', '24h', '48h', '48h range', 'median',
-                'Picks.lua'])
+                'Picks'])
     print('  units at the dip price: within 5%% of the cheapest, of all listed; flood: %.1f times the mean units listed '
           'of the %d records before or more' % (WAIT_FLOOD, WAIT_BEFORE))
 

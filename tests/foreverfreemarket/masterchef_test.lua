@@ -1,5 +1,5 @@
 -- ForeverFreeMarket: the Legacy perk Master Chef in what a Cooking craft makes (FRV-412; trade/Legacy.lua, trade/Sources.lua
--- FM.BuildSources, core/Core.lua FM.CraftYield, trade/Calc.lua, trade/Picks.lua, ui/RowTips.lua).
+-- FM.BuildSources, core/Core.lua FM.CraftYield, trade/Calc.lua, trade/picks/, ui/RowTips.lua).
 -- Rules:
 --   * a Cooking craft makes makes + 0.10 x rank on average (an extra result counts as one more unit): craft.yield, with
 --     the rank of the recipe's character (the logged-in one's now, another character's newest saved rank, 0 for one
@@ -140,10 +140,10 @@ H.test("master chef: a crafted Cooking material costs its materials over the ave
     H.same({ m0.makes, m5.makes }, { 1, 1.5 }, "its units a craft: the average, for the plan's runs")
 end)
 
----------------------------------------------------------------- the plan (trade/Picks.lua)
+---------------------------------------------------------------- the plan (trade/picks/)
 
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-    "trade/Legacy.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Cost.lua", "trade/Crafts.lua", "trade/Picks.lua",
+    "trade/Legacy.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Cost.lua", "trade/Crafts.lua", "trade/picks/",
     "trade/AddPick.lua", "ui/RowTips.lua" }
 local B = require("fixtures").Base36
 

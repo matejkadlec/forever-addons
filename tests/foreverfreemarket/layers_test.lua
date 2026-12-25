@@ -371,7 +371,7 @@ end)
 H.test("window scale: before the marketplace was opened its other windows fit the screen too", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
         "scan/Snapshot.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
-        "trade/Picks.lua", "trade/Upgrades.lua", "ui/Layers.lua", "ui/Upgrades.lua", "ui/Chart.lua", "ui/Database.lua",
+        "trade/picks/", "trade/Upgrades.lua", "ui/Layers.lua", "ui/Upgrades.lua", "ui/Chart.lua", "ui/Database.lua",
         H.MARKET_TABLE })
     env.ForeverMarketDB = { settings = { scaleMarket = 130 } }
     FM.InitializeSavedData()

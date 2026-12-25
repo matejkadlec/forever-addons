@@ -561,7 +561,7 @@ end)
 
 H.test("farm table: Zone, By zone and the search over the rows (FRV-701)", function()
     local files = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
-        "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/FarmAreas.lua", "ui/Filters.lua", H.MARKET_TABLE }
+        "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/FarmAreas.lua", "ui/Filters.lua", H.MARKET_TABLE }
     local FM = Load(files)
     FM.InitializeSavedData()
     FM.farm = { questie = true, rows = {
@@ -614,7 +614,7 @@ end)
 
 H.test("farm tooltip: an area's measured and modelled pace, or what it has so far (FRV-702)", function()
     local FM = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Legacy.lua",
-        "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
+        "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
         "trade/Farm.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     local function Text(fields)

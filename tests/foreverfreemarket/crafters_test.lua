@@ -448,7 +448,7 @@ end)
 ---------------------------------------------------------------- Picks and the market table
 
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 
 H.test("crafters: Picks' steps of another character's recipe start with that character", function()
     local FM = H.LoadAddon("addons/ForeverFreeMarket", PICK_FILES)

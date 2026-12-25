@@ -36,7 +36,7 @@ local ADDON = "addons/ForeverFreeMarket"
 -- The marketplace's files too, so a {tab:<id>} and {groups} resolve as in the game
 local TABLE_FILES = { "core/Core.lua", "core/Tour.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
     "scan/Snapshot.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
-    "trade/Picks.lua", "trade/Upgrades.lua", "ui/Layers.lua", "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE,
+    "trade/picks/", "trade/Upgrades.lua", "ui/Layers.lua", "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE,
     "ui/Filters.lua", "core/SlashCommands.lua" }
 
 local function Core()

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""tools/fm_analyze.py's `waits` (FRV-127), the price dips behind Picks' Craft and wait measured again: Picks.lua's wait
-table read from the file, the dips of a made-up series (one at a time, back at 95% of usual, a dip not back censored
+"""tools/fm_analyze.py's `waits` (FRV-127), the price dips behind Picks' Craft and wait measured again: Picks' wait
+table read from its file, the dips of a made-up series (one at a time, back at 95% of usual, a dip not back censored
 where its records end, only with a price on all 7 days before, the newest days' from their records: FRV-795), the cell of a dip in Picks' order, the Kaplan-Meier chance and median with censoring, the
 materials' price at a moment (the vendor's when cheaper, the usual price for a thin cheapest, none from a stale record)
 and the three ways a dip of a crafted product earned. Standard library only; run from the repository root
@@ -59,18 +59,18 @@ class PicksConstants(unittest.TestCase):
 
     def test_cells_in_picks_order(self):
         # WaitInfo picks WAIT_TABLE[kind][band * 2 + (flood and 2 or 1)]: the report's cells must keep that order
-        with open(os.path.join(ADDON, "trade", "Picks.lua"), encoding="utf-8") as fh:
+        with open(os.path.join(ADDON, "trade", "picks", "Candidates.lua"), encoding="utf-8") as fh:
             self.assertIn("[band * 2 + (w.flood and 2 or 1)]", fh.read())
 
     def test_unreadable_table(self):
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertIsNone(fa.picks_wait_constants(tmp))   # no trade/Picks.lua
-            os.mkdir(os.path.join(tmp, "trade"))
-            with open(os.path.join(tmp, "trade", "Picks.lua"), "w", encoding="utf-8") as fh:
+            self.assertIsNone(fa.picks_wait_constants(tmp))   # no trade/picks/Base.lua
+            os.makedirs(os.path.join(tmp, "trade", "picks"))
+            with open(os.path.join(tmp, "trade", "picks", "Base.lua"), "w", encoding="utf-8") as fh:
                 fh.write("local WAIT_TABLE = {\n    item = { { 0.89, 3 }, { 0.84, 3 } },\n"
                          "    commodity = { { 0.95, 2 } },\n}\nlocal CHEAP_MATERIALS = 0.85\n")
             self.assertIsNone(fa.picks_wait_constants(tmp))   # fewer cells than the report's
-            with open(os.path.join(tmp, "trade", "Picks.lua"), "w", encoding="utf-8") as fh:
+            with open(os.path.join(tmp, "trade", "picks", "Base.lua"), "w", encoding="utf-8") as fh:
                 cells = ", ".join("{ 0.%d, %d }" % (90 - i, i + 1) for i in range(6))
                 fh.write("local WAIT_TABLE = {\n    item = { %s },\n    commodity = { %s },\n}\n"
                          "local CHEAP_MATERIALS = 0.85\n" % (cells, cells))
