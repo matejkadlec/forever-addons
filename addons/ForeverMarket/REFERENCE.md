@@ -2879,7 +2879,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         was planned with that no frozen pick needs. A pick you added has them before the plan's own picks after it, also
         before a Stock pick that lists them. Of the units the plan left over it gets no more than are there now for no pick:
         what a craft or a frozen pick's new target used, or what you sold, it buys. What you bought for a frozen pick
-        before its new target counts with them when that pick needs it no more (not with "Exclude stock for crafting" on).
+        before its new target counts with them when that pick needs it no more (not with "Exclude stock for crafting" on,
+        and not when the new target is no more than what is done already: that completes the pick, and what is left of its
+        units waits for the next plan).
         A spare unit that a pick's own crafts leave over (a recipe that makes two) counts once: until it is crafted for the
         picks after that one, then as one of those in your bags. Until 1.226.21 a lowered amount used the units of a frozen
         pick further down the plan, and materials used since the plan could count as yours until the next one. Not yet
