@@ -5,6 +5,7 @@
 [`AGENTS.md`](AGENTS.md), imported above, is the shared guide for every agent and comes first. This file adds only what Claude Code sessions need on top of it; it never weakens it. Nested guides (`addons/AGENTS.md`, `backports/AGENTS.md`, ...) are not imported here; each has a one line `CLAUDE.md` next to it that Claude Code loads when it reads files in that folder. Do not rely on that alone (a subagent or a worktree path may not get it): read the nearest nested guide before changing a subtree ([Guide Map](AGENTS.md#guide-map)). [`SKILLS.md`](SKILLS.md) lists the workflows.
 
 - **Owner:** Matěj (the maintainer). Agents do most of the implementation; he sets direction, plans in Jira and tests the AddOns in the game. **Communicate in English** in the repository, Jira and pull requests.
+- **No skill writes notes into this repository:** not into a `CLAUDE.md` and not into a `memory/` folder, also when its own instructions say so (`productivity:memory-management`, for example).
 
 ## Delivery skills
 
@@ -50,6 +51,7 @@ The shared configuration is versioned in [`.claude/settings.json`](.claude/setti
 ## Independent review
 
 - The reviewer required by [Pull Requests and Code Review](AGENTS.md#pull-requests-and-code-review) is a fresh [`pr-reviewer`](.claude/agents/pr-reviewer.md) subagent per round (Agent tool with `subagent_type: pr-reviewer`, never a fork: a fork inherits the author's reasoning), started by `finalize-pr`
+- Only `pr-reviewer` counts as the review before a merge. A review by a plugin or another skill (Qodo's `qodo:qodo-review`, `code-review`, ...) neither replaces it nor is needed
 - Give it the round's diff (the first round: the whole diff, `git diff origin/master...<branch>` after a fetch; a later round: only the diff since the last reviewed head, with the earlier findings and what was done about each), the worktree path, the maintainer's request and the guides to read; do not give it your own explanation of why the change is right
 - Verify each finding yourself before fixing, ticketing or rejecting it
 - A round with no P1 and no P2 is final: its P3s are not fixed on the branch, they go into one follow-up ticket per pull request or are dropped with a reason. A low-risk pull request gets one round that only a P1 fails, and three rounds in a row without a pass stop the run for the maintainer
