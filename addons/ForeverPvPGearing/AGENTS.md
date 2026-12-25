@@ -102,6 +102,8 @@ Tests, on the faked client of `tests/lib/pvp_client.lua`: `tests/foreverpvpgeari
 
 ## The enchants
 
+The three best enchants of a slot: `/fpg enchants <slot>`, in the window beside the selected reward, and in the Enchants tab for what is worn. `/fpg enchants advice` and `mine` switch their options.
+
 `Data/Enchants.lua` holds `ns.ENCHANTS`, each enchanting recipe and each item whose Use improves gear for good (armor kits, scopes, arcanums), by its spell: the enchantment an item's link carries, its slots, stats, reagents and skill. The file's comments describe each field, the tool's docstring the traps in the tables.
 
 - **Run it again after a client patch**, bump the version and read the diff and the notes it prints (a text and an effect that disagree):
@@ -164,6 +166,8 @@ FRV-690, FRV-1166, FRV-1167. The quests, what was checked where, what is not kno
 
 ## The battleground log
 
+The last 500 battlegrounds per character: result, length, queue, Honor, marks, Rank Points and the own scoreboard row. One chat line after each; `/fpg games` lists them, `/fpg rates` gives them per game and hour, with and without the queue (FRV-679).
+
 - **What a game gave** is the reading after it against the one as the player entered (`ns.GameReading`: Honor, the Rank Points in total, marks in bags and bank), never a chat line. Readings go on for 30 s after leaving, since marks come late, and stop when Honor or a mark gets less (spent). The chat line waits 6 s
 - **From entering to leaving**, by the instance map at `PLAYER_ENTERING_WORLD`. A `/reload` or a login inside goes on with the saved `game`; a login elsewhere ends it as it was last read; a game without its first reading (the AddOn installed or switched on inside) is not recorded
 - **The result** comes when the match is complete; left before that it is "left". `GetBattlefieldWinner` counts only from `Engaged` on: while the gates are closed it can still be the last match's
@@ -173,6 +177,8 @@ FRV-690, FRV-1166, FRV-1167. The quests, what was checked where, what is not kno
 - **A queue never read** (FRV-1162): `ns.GameRates` takes the average wait of all battlegrounds (`averageWait`, the table's from its period) and sets `waitEstimate`; the table, the advice, `/fpg rates` and the plan all go by that `wait` and `queued`, and the first three mark the number with "~". With some of its games read a battleground keeps its own average
 
 ## The plan
+
+What a reward adds to the gear (its stats, set bonuses, bundles: up to three pieces of one set together, a blue piece with the seal that makes it epic) for the hours until it can be paid and its rank is reached, with the PvP trinket first as an option. Commands: `/fpg plan`, `/fpg pin`, `unpin`, `skip`, `weights`, `trinket`, and `/fpg picks` for the picks not bought with Honor; every `/fpg` command with its arguments is in [`addons/AGENTS.md`](../AGENTS.md#slash-command-rules).
 
 The rules, as FRV-680 and FRV-663 (part 2) define them, are in the comments of `Plan.lua`; `README.md` tells them to the player. What to know before changing them:
 
@@ -193,6 +199,9 @@ The rules, as FRV-680 and FRV-663 (part 2) define them, are in the comments of `
 
 ## The line, the alerts and the window
 
+- **The window** (`Window.lua`, FRV-681) opens by `/fpg`, a key binding and the Jim's Forever AddOns menu. It shows Honor, rank and marks, the aim, the next steps, what is owned and the selected reward's details; a right-click on a reward pins or skips it. Its other tabs: Enchants, Battlegrounds, Quests, Characters (`Forget this character` in a row's menu)
+- **Each alert has a switch:** the aim can be bought, after a battleground, Honor, marks and the week's Rank Points at their caps (`/fpg alerts`). `/fpg options` opens the settings page
+- **The way to the vendor** (`/fpg way`) is TomTom's waypoint, else the map's pin
 - **One line per state** (`ns.StepLine`), made of the plan's numbers only; the texts are in `Locale.lua` and `line_test.lua` holds each word for word. A step's numbers count from the step before it, so the line is shown for what comes first (the aim, or the purchase before it); the window says of a later step only when it comes
 - **An alert is told once:** the aim's once per aim for good (`told.aims`), the week's cap once a week, the open Field of Honor week once a login, Honor's once per purchase it names, the Reals' (with the `honor` switch) once per pick and marks' once per mark until the next `/reload`. One that is switched off is not taken as told. They wait until every item's value is there, since the aim may be another until then. `Alerts.lua` never reads the character: a reading is what calls it
 - **In a fight or battleground** only the chat line comes; the text and the sound wait for its end and stay away when the aim is no longer the same or can no longer be bought
@@ -200,6 +209,8 @@ The rules, as FRV-680 and FRV-663 (part 2) define them, are in the comments of `
 - **The way:** only a waypoint or pin this AddOn has set is moved or removed. A map pin of the player's own is never replaced: then the place goes to the chat
 
 ## The Battlegrounds tab
+
+What to queue for, the week's Rank Points against the cap, a table per battleground for this week, 7 days or all time (`ns.PERIODS`), the last 20 games (`ns.LAST_GAMES`), this week's Call to Arms and a reset.
 
 - **The table** is `ns.GameRates` with a start time: every game entered since then, not only the newest 20, while the plan, `/fpg rates` and the advice stay with those 20. A queue's wait still counts from the end of the game before, also when that one is outside the period
 - **"?"** is per number: fewer than 3 games (`ns.RATE_KNOWN`) that count for it, so a battleground with five games of which three ended at the Honor cap has no Honor average
@@ -223,12 +234,15 @@ The rules, as FRV-680 and FRV-663 (part 2) define them, are in the comments of `
 
 ## The tracker
 
+- **It shows** the aim's Honor, marks and short line on the screen (`/fpg tracker`, FRV-687)
 - **It follows `ns.OnPlanChanged`** and keeps what it shows while values of items are missing. It reads nothing from the game
 - **An own, unprotected frame:** it may show, hide and move in a fight. Never anchor a protected frame to it or parent one to it
 - **Whether a fight is on** is told by `PLAYER_REGEN_DISABLED` and `PLAYER_REGEN_ENABLED`, not asked while they are handled
 - Hidden without an aim and while `char.rank` is nil (the game never told a rank)
 
 ## The item tooltip
+
+Two options: the "Sold by" block, and the item's place in the plan (`/fpg tooltip`).
 
 - **The block** (`ns.SoldByLines`, FRV-775) stands on the tooltip of every item `ns.KindOf` knows: rewards and seals, not an epic armor piece, which no vendor sells. At most three lines, each wrapped, so none makes the tooltip wider; `tooltip_test.lua` holds every item's lines to 45 characters. A reward has the vendor of its own faction, a seal that of the player's. It says nothing of an `unverified` vendor
 - **ForeverArtisan** (read in its 0.9.62) adds its "Sold by" in an item post-call on `GameTooltip` and `ItemRefTooltip` and asks `ForeverArtisan.TipOn("sold")` each time (`ForeverArtisan_Contacts/Finder.lua`, `addToTooltip`). Its settings page and slash command ask the same function. `Tooltip.lua` wraps it at the login: an item pre-call notes whether the tooltip being built gets the block, and the answer is no only for "sold" and only in that build's frame (`GetTime()`). A post-call cannot end it: the order of the AddOns' post-calls is not ours. The worn item's tooltips are left out, as ForeverArtisan leaves them out: they can be built in between

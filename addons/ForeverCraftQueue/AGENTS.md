@@ -28,7 +28,7 @@ A crafting queue across all professions (FRV-131, label `forever-craft-queue`, s
 | `tools/build_stations.py` | Writes `StationData.lua` from the client's tables (wago.tools), reading them with ForeverFreeMarket's `tools/build_requirements.py`; not in the release zip (`## X-Release-Exclude: tools`) |
 | `Api.lua` | What other AddOns may use: the global `ForeverCraftQueueAPI` (below) |
 | `ProfessionButton.lua` | "Add All to Queue", "Open Queue" and "Add to Queue" on `ProfessionsFrame.CraftingPage`, created when `Blizzard_Professions` loads |
-| `Panel.lua` | The queue panel (scroll list, the bag space line, Process queue / Stop / Continue, the status line, Clear queue with its in-panel confirmation), docking to `ProfessionsFrame` |
+| `Panel.lua` | The queue panel (scroll list, each row with its count, up / down and remove, the bag space line, Process queue / Stop / Continue, the status line, Clear queue with its in-panel confirmation), docking to the right of `ProfessionsFrame` or standing free |
 | `SettingsPanel.lua` | `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Craft Queue`: the shared header, two cards of checkboxes, "Open the queue panel" (`ns.ShowPanelAbove`: above the Options window until the panel closes) and "Reset position"; built at login |
 | `Bindings.xml` | "Forever Craft Queue: process queue" and "show or hide the queue panel" |
 | `CHANGELOG.md` | What changed in each version, for players: a section with every version bump ([`addons/AGENTS.md`](../AGENTS.md#naming-and-toc-rules)) |
