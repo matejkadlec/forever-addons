@@ -1,8 +1,16 @@
--- The Warlock's (build 1.60.1.71619): every armor, what Demonic Sacrifice gives, a Spellstone or Firestone on the weapon,
--- and the cooldown of every Soulstone
+local _, ns = ...
+
+-- The Warlock's reminders: the armor, the demon, Healthstone, Soul Shards, Soulstone and the stone on the weapon.
+-- What an entry can hold is explained in reminders/Registry.lua
+
+local RanksOf = ns.RanksOf
+
+-- Seconds from a cast to the end (build 1.60.1.71619): every armor, what Demonic Sacrifice gives, and the cooldown of
+-- every Soulstone
 local WARLOCK_ARMOR_SECONDS = 1800
 local DEMONIC_SACRIFICE_SECONDS = 7200
 local SOULSTONE_SECONDS = 1800
+
 -- The Warlock's demons (client tables of 1.60.1.71619)
 --   key        the value of the option that wants it
 --   name       what its line calls it
@@ -28,13 +36,18 @@ local SACRIFICE_BUFFS = {
 }
 local CREATE_SPELLSTONE, CREATE_FIRESTONE = { 2362, 17727, 17728 }, { 6366, 17951, 17952, 17953 }
 
-    WARLOCK = {
-        {
-            key = "warlockCombatDelay", kind = "number", name = "Warn after seconds in combat", default = 3,
-            min = 1, max = 10, unit = " s",
-            note = "How long a fight has to last before the line for a demon on Passive shows: 1 to 10 seconds."
-        }
-    },
+ns.REMINDER_TALENTS.WARLOCK = { ns.DEMONIC_PACT }
+
+-- The options several of the reminders go by; they stand above them on the class's tab
+ns.REMINDER_CLASS_OPTIONS.WARLOCK = {
+    {
+        key = "warlockCombatDelay", kind = "number", name = "Warn after seconds in combat", default = 3,
+        min = 1, max = 10, unit = " s",
+        note = "How long a fight has to last before the line for a demon on Passive shows: 1 to 10 seconds."
+    }
+}
+
+local REMINDERS = {
     -- the Warlock's: every rank of the skill lines in the client's data (build 1.60.1.71619)
     {
         key = "warlockArmor",
@@ -213,9 +226,14 @@ local CREATE_SPELLSTONE, CREATE_FIRESTONE = { 2362, 17727, 17728 }, { 6366, 1795
             }
         },
         enabled = true
-    },
-    WARLOCK = {
-        missing = { text = "You don't have an active Demon", spellID = 688 },
-        expiring = { text = "Refresh your {buff} before it expires", spellID = 706, name = "Demon Armor" },
-        wrong = { text = "Your demon is on Passive", spellID = 697 }
-    },
+    }
+}
+for _, entry in ipairs(REMINDERS) do
+    ns.REMINDERS[#ns.REMINDERS + 1] = entry
+end
+
+ns.REMINDER_SAMPLES.WARLOCK = {
+    missing = { text = "You don't have an active Demon", spellID = 688 },
+    expiring = { text = "Refresh your {buff} before it expires", spellID = 706, name = "Demon Armor" },
+    wrong = { text = "Your demon is on Passive", spellID = 697 }
+}

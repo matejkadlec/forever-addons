@@ -1,3 +1,8 @@
+local _, ns = ...
+
+-- The Rogue's reminders: the poisons on the weapons.
+-- What an entry can hold is explained in reminders/Registry.lua
+
 -- What a Rogue can want on a hand: a family of ns.COATINGS, or any
 local POISON_CHOICES = {
     { value = "any", name = "Any" }, { value = "instantPoison", name = "Instant Poison" },
@@ -5,6 +10,7 @@ local POISON_CHOICES = {
     { value = "mindNumbingPoison", name = "Mind-numbing Poison" }, { value = "cripplingPoison", name = "Crippling Poison" }
 }
 
+local REMINDERS = {
     -- the Rogue's: his poisons are items, so there is no spell to know (client tables of 1.60.1.71619)
     {
         key = "roguePoison",
@@ -47,9 +53,14 @@ local POISON_CHOICES = {
             }
         },
         enabled = true
-    },
-    ROGUE = {
-        missing = { text = "You don't have a poison on your main hand", spellID = 8679 },
-        expiring = { text = "Refresh the poison on your main hand before it expires", spellID = 8679 },
-        wrong = { text = "Apply {buff} to your main hand", spellID = 2823, name = "Deadly Poison" }
-    },
+    }
+}
+for _, entry in ipairs(REMINDERS) do
+    ns.REMINDERS[#ns.REMINDERS + 1] = entry
+end
+
+ns.REMINDER_SAMPLES.ROGUE = {
+    missing = { text = "You don't have a poison on your main hand", spellID = 8679 },
+    expiring = { text = "Refresh the poison on your main hand before it expires", spellID = 8679 },
+    wrong = { text = "Apply {buff} to your main hand", spellID = 2823, name = "Deadly Poison" }
+}

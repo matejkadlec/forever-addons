@@ -8,7 +8,7 @@ local HAWK, HAWK_4 = 1293241, 1293527
 local COMMAND, FURY, COMMAND_HIT = 20375, 1311649, 20424
 
 local function Load()
-    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua", "Totems.lua", "SealTexts.lua",
+    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "reminders/", "Core.lua", "Totems.lua", "SealTexts.lua",
         "Conditions.lua", "ReminderCore.lua", "SettingsList.lua" }))
 end
 

@@ -1,4 +1,13 @@
+local _, ns = ...
+
+-- The Hunter's reminders: his Aspects, Trueshot Aura, his tracking, pet and ammo.
+-- What an entry can hold is explained in reminders/Registry.lua
+
+local RanksOf = ns.RanksOf
+
+-- Seconds from a cast to the end, the same for every rank (build 1.60.1.71427)
 local TRUESHOT_AURA_SECONDS = 1800
+
 -- The Hunter's Aspects, one at a time: every rank of his skill lines in the client's data (build 1.60.1.71427). The last
 -- three come from another version of the game; whether a Hunter can learn them on Forever is not known, and one who
 -- cannot never meets them
@@ -13,6 +22,7 @@ local ASPECT_OF_THE_FALCON = { ids = { 469145 } }
 local HEART_OF_THE_LION = { ids = { 409580 } }
 local ASPECTS = { ASPECT_OF_THE_HAWK, ASPECT_OF_THE_MONKEY, ASPECT_OF_THE_CHEETAH, ASPECT_OF_THE_PACK, ASPECT_OF_THE_BEAST,
     ASPECT_OF_THE_WILD, ASPECT_OF_THE_VIPER, ASPECT_OF_THE_FALCON, HEART_OF_THE_LION }
+
 -- The Hunter's shots that are casts, every rank of his skill lines (build 1.60.1.71619). Auto Shot (75) is left out:
 -- PLAYER_SWING tells each of its shots, and its cast may be only the player switching it on
 ns.SHOT_SPELLS = RanksOf(
@@ -44,27 +54,32 @@ ns.TRACKING_SPELLS = { 1494, 19878, 19879, 19880, 19882, TRACK_HUMANOIDS, 19884,
 local CALL_PET, REVIVE_PET, FEED_PET, AUTO_SHOT = 883, 982, 6991, 75
 local LONE_WOLF = 415370 -- more damage while no pet is active
 
-    HUNTER = {
-        {
-            key = "hunterFightingStyle", kind = "choice", name = "Fighting style", default = "ranged",
-            note = "Ranged: a line for Aspect of the Monkey when you are stuck in melee, and one for Aspect of the Hawk when "
-                .. "you shoot with a melee Aspect on. Melee: neither of them, and the lines name Aspect of the Beast "
-                .. "instead (Aspect of the Monkey until you know it).",
-            choices = { { value = "ranged", name = "Ranged" }, { value = "melee", name = "Melee" } }
-        },
-        {
-            key = "hunterCombatDelay", kind = "number", name = "Warn after seconds in combat", default = 3,
-            min = 1, max = 10, unit = " s",
-            note = "How long a fight has to last before the lines for a wrong Aspect and a pet on Passive show, and how long "
-                .. "you have to be without a shot, or shoot, for the lines that go by your shots: 1 to 10 seconds."
-        },
-        {
-            key = "hunterExpectPet", kind = "choice", name = "Expect a pet", default = "talents",
-            note = "By talents: with Lone Wolf there is no line for a missing or dead pet, and one to dismiss it while it is "
-                .. "out. Always: a pet should be out, whatever your talents are. Never: no line about a pet at all.",
-            choices = ns.EXPECT
-        }
+ns.REMINDER_TALENTS.HUNTER = { LONE_WOLF }
+
+-- The options several of the reminders go by; they stand above them on the class's tab
+ns.REMINDER_CLASS_OPTIONS.HUNTER = {
+    {
+        key = "hunterFightingStyle", kind = "choice", name = "Fighting style", default = "ranged",
+        note = "Ranged: a line for Aspect of the Monkey when you are stuck in melee, and one for Aspect of the Hawk when "
+            .. "you shoot with a melee Aspect on. Melee: neither of them, and the lines name Aspect of the Beast "
+            .. "instead (Aspect of the Monkey until you know it).",
+        choices = { { value = "ranged", name = "Ranged" }, { value = "melee", name = "Melee" } }
     },
+    {
+        key = "hunterCombatDelay", kind = "number", name = "Warn after seconds in combat", default = 3,
+        min = 1, max = 10, unit = " s",
+        note = "How long a fight has to last before the lines for a wrong Aspect and a pet on Passive show, and how long "
+            .. "you have to be without a shot, or shoot, for the lines that go by your shots: 1 to 10 seconds."
+    },
+    {
+        key = "hunterExpectPet", kind = "choice", name = "Expect a pet", default = "talents",
+        note = "By talents: with Lone Wolf there is no line for a missing or dead pet, and one to dismiss it while it is "
+            .. "out. Always: a pet should be out, whatever your talents are. Never: no line about a pet at all.",
+        choices = ns.EXPECT
+    }
+}
+
+local REMINDERS = {
     {
         key = "hunterAspect",
         class = "HUNTER",
@@ -274,9 +289,14 @@ local LONE_WOLF = 415370 -- more damage while no pet is active
             }
         },
         enabled = true
-    },
-    HUNTER = {
-        missing = { text = "You don't have an active Aspect", spellID = 13165 },
-        expiring = { text = "Refresh your {buff} before it expires", spellID = 19506, name = "Trueshot Aura" },
-        wrong = { text = "Switch to {buff}", spellID = 13165, name = "Aspect of the Hawk" }
-    },
+    }
+}
+for _, entry in ipairs(REMINDERS) do
+    ns.REMINDERS[#ns.REMINDERS + 1] = entry
+end
+
+ns.REMINDER_SAMPLES.HUNTER = {
+    missing = { text = "You don't have an active Aspect", spellID = 13165 },
+    expiring = { text = "Refresh your {buff} before it expires", spellID = 19506, name = "Trueshot Aura" },
+    wrong = { text = "Switch to {buff}", spellID = 13165, name = "Aspect of the Hawk" }
+}

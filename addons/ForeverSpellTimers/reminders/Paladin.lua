@@ -1,6 +1,15 @@
+local _, ns = ...
+
+-- The Paladin's reminders: his Blessing, his own Aura and seal, and Righteous Fury.
+-- What an entry can hold is explained in reminders/Registry.lua
+
+local TrackedSpells = ns.TrackedSpells
+
 -- Seconds from a cast to the end, the same for every rank (build 1.60.1.71427)
 local BLESSING_SECONDS = 3600
 local RIGHTEOUS_FURY_SECONDS = 1800
+
+local REMINDERS = {
     {
         key = "paladinBlessing",
         class = "PALADIN",
@@ -108,9 +117,14 @@ local RIGHTEOUS_FURY_SECONDS = 1800
             }
         },
         enabled = true
-    },
-    PALADIN = {
-        missing = { text = "You don't have an active Blessing", spellID = 19740 },
-        expiring = { text = "Refresh your {buff} before it expires", spellID = 19742, name = "Blessing of Wisdom" },
-        wrong = { text = "Turn off {buff}", spellID = 25780, name = "Righteous Fury" }
-    },
+    }
+}
+for _, entry in ipairs(REMINDERS) do
+    ns.REMINDERS[#ns.REMINDERS + 1] = entry
+end
+
+ns.REMINDER_SAMPLES.PALADIN = {
+    missing = { text = "You don't have an active Blessing", spellID = 19740 },
+    expiring = { text = "Refresh your {buff} before it expires", spellID = 19742, name = "Blessing of Wisdom" },
+    wrong = { text = "Turn off {buff}", spellID = 25780, name = "Righteous Fury" }
+}

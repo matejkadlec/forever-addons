@@ -1,7 +1,14 @@
--- The Priest's (build 1.60.1.71619): Fortitude and Divine Spirit with their Prayers, and what lasts 10 minutes
+local _, ns = ...
+
+-- The Priest's reminders: the buffs on the Priest, their charges, and Shadowform.
+-- What an entry can hold is explained in reminders/Registry.lua
+
+-- Seconds from a cast to the end (build 1.60.1.71619): Fortitude and Divine Spirit with their Prayers, and what lasts 10 minutes
 local PRIEST_BUFF_SECONDS = 3600
 local PRIEST_SHORT_SECONDS = 600
 local PRAYER_OF_SHADOW_PROTECTION_SECONDS = 1200
+
+local REMINDERS = {
     -- the Priest's: every rank of his skill lines in the client's data (build 1.60.1.71619)
     {
         key = "priestFortitude",
@@ -133,8 +140,13 @@ local PRAYER_OF_SHADOW_PROTECTION_SECONDS = 1200
             expiring = "Refresh your {buff} before it expires"
         },
         enabled = false
-    },
-    PRIEST = {
-        missing = { text = "You don't have an active {buff}", spellID = 1243, name = "Power Word: Fortitude" },
-        expiring = { text = "Refresh your {buff} before it expires", spellID = 588, name = "Inner Fire" }
-    },
+    }
+}
+for _, entry in ipairs(REMINDERS) do
+    ns.REMINDERS[#ns.REMINDERS + 1] = entry
+end
+
+ns.REMINDER_SAMPLES.PRIEST = {
+    missing = { text = "You don't have an active {buff}", spellID = 1243, name = "Power Word: Fortitude" },
+    expiring = { text = "Refresh your {buff} before it expires", spellID = 588, name = "Inner Fire" }
+}

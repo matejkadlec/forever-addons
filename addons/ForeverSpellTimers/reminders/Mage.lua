@@ -1,6 +1,15 @@
--- The Mage's (build 1.60.1.71619): Arcane Intellect with Arcane Brilliance, and every armor
+local _, ns = ...
+
+-- The Mage's reminders: Arcane Intellect, the armor, Ice Barrier and the mana gem.
+-- What an entry can hold is explained in reminders/Registry.lua
+
+local TrackedSpells = ns.TrackedSpells
+
+-- Seconds from a cast to the end (build 1.60.1.71619): Arcane Intellect with Arcane Brilliance, and every armor
 local MAGE_INTELLECT_SECONDS = 3600
 local MAGE_ARMOR_SECONDS = 1800
+
+local REMINDERS = {
     -- the Mage's: every rank of the skill lines in the client's data (build 1.60.1.71619)
     {
         key = "mageArcaneIntellect",
@@ -82,8 +91,13 @@ local MAGE_ARMOR_SECONDS = 1800
         quietWhenUsed = true,
         texts = { missing = "You have no {item}" },
         enabled = true
-    },
-    MAGE = {
-        missing = { text = "You don't have an active {buff}", spellID = 1459, name = "Arcane Intellect" },
-        expiring = { text = "Refresh your {buff} before it expires", spellID = 7302, name = "Ice Armor" }
-    },
+    }
+}
+for _, entry in ipairs(REMINDERS) do
+    ns.REMINDERS[#ns.REMINDERS + 1] = entry
+end
+
+ns.REMINDER_SAMPLES.MAGE = {
+    missing = { text = "You don't have an active {buff}", spellID = 1459, name = "Arcane Intellect" },
+    expiring = { text = "Refresh your {buff} before it expires", spellID = 7302, name = "Ice Armor" }
+}

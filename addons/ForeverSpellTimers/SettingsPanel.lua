@@ -4,15 +4,13 @@ local _, ns = ...
 -- page (FRV-834): the header of the shared settings code (JimsForeverSettings.lua, FRV-575), the tab General and one
 -- per class with bars or reminders, and on each tab titled cards whose settings explain themselves in their tooltips. The page
 -- shows and changes the set picked in "Settings for"; what each setting is stands in SettingsList.lua. A class's tab
--- can be set on every character, but the Unsealed Wrath card is greyed where the talent of the player is missing.
+-- can be set on every character, but the Unsealed Wrath card is greyed where the talent of the player is missing. The cards
+-- and their rows are made in SettingsCards.lua; this file says which there are.
 
 local CreateFrame = CreateFrame
 local ipairs = ipairs
-local tonumber = tonumber
-local tostring = tostring
 local type = type
 local math_ceil = math.ceil
-local math_floor = math.floor
 local math_max = math.max
 local string_format = string.format
 local table_concat = table.concat
@@ -22,7 +20,35 @@ local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 local CHILD_CATEGORY_NAME = "Spell Timers"
 local CHILD_DESCRIPTION = "Countdown bars for your class's timed spells (Paladin seals, Summon Hawk, Weakened Soul) "
     .. "and reminders"
-local NAME = "ForeverSpellTimersSettings"
+
+-- From SettingsCards.lua
+local Cards = ns.SettingsCards
+local NAME = Cards.NAME
+local FONT = Cards.FONT
+local FONT_OFF = Cards.FONT_OFF
+local CARD_GAP = Cards.CARD_GAP
+local CHECK_ROW = Cards.CHECK_ROW
+local CHECK_SIZE = Cards.CHECK_SIZE
+local VALUE_ROW = Cards.VALUE_ROW
+local LINE_ROW = Cards.LINE_ROW
+local INDENT = Cards.INDENT
+local controls = Cards.controls
+local Shown = Cards.Shown
+local WhyOff = Cards.WhyOff
+local Card = Cards.Card
+local EndCard = Cards.EndCard
+local AddControl = Cards.AddControl
+local RowLabel = Cards.RowLabel
+local Check = Cards.Check
+local NumberRow = Cards.NumberRow
+local DropdownRow = Cards.DropdownRow
+local ColorRow = Cards.ColorRow
+local RowButton = Cards.RowButton
+local Ask = Cards.Ask
+local BuildTextGroup = Cards.BuildTextGroup
+local BuildConditions = Cards.BuildConditions
+local PurposeLine = Cards.PurposeLine
+local UnlearnedLine = Cards.UnlearnedLine
 
 -- The page's geometry: the canvas is about 665 x 600 px (Blizzard_SettingsPanel.xml)
 local TABS_TOP = 6         -- the tabs' buttons under the header
@@ -38,6 +64,7 @@ local category
 -- Per tab: { button, scroll, content, y }; the tab shown, for the session
 local tabs = {}
 local currentTab = 1
+
 -- Return the numeric ID of a settings category
 local function GetCategoryID(category)
     if not category then
@@ -586,16 +613,16 @@ end
 
 -- Put the shown settings into every control and grey those that do not count now
 local function Refresh()
-    if refreshing then
+    if Cards.refreshing then
         return
     end
     local db = Shown()
-    refreshing = true
+    Cards.refreshing = true
     for _, control in ipairs(controls) do
         control.Show()
         control.Enable((control.why or WhyOff)(db) == nil)
     end
-    refreshing = false
+    Cards.refreshing = false
 end
 
 -- Once more a frame after the page or a tab shows: a box filled before it has its size may show nothing
@@ -659,7 +686,7 @@ function ns.BuildSettingsPanel()
         return
     end
     -- the controls get their values while they are made, which must not change settings
-    refreshing = true
+    Cards.refreshing = true
     local header = ns.settings:BuildHeader(page, NAME)
     local list = ListTabs()
     for index, def in ipairs(list) do
@@ -674,7 +701,7 @@ function ns.BuildSettingsPanel()
     line:SetHeight(1)
     line:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 12, 2 - CONTENT_TOP)
     line:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", -12, 2 - CONTENT_TOP)
-    refreshing = false
+    Cards.refreshing = false
     ShowTab(currentTab)
 end
 

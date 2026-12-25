@@ -1,8 +1,11 @@
 local _, ns = ...
 
 -- The reminders: a line under the bars for what is missing, running out or wrong (FRV-857), one entry each. A new
--- reminder for a buff is one new entry here (its texts included) and nothing else: the engine (ReminderCore.lua), the
--- lines (ReminderBlock.lua), the settings and /fst debug reminders all read this table.
+-- reminder for a buff is one new entry in its class's file, reminders/<Class>.lua (its texts included), and nothing else:
+-- the engine (ReminderCore.lua), the lines (ReminderBlock.lua), the settings and /fst debug reminders all read the table
+-- ns.REMINDERS. This file holds what the classes share and says what an entry can hold; the class files follow it in the
+-- .toc (FRV-1077; one Reminders.lua until 2.28.0), and their order there and that of the entries in each is the order of
+-- the lines on the screen.
 --
 --   key        its name in the saved settings (reminders.show.<key>), never changed once released
 --   class      the class token whose characters get it (UnitClass: "PALADIN", ...)
@@ -106,8 +109,6 @@ local _, ns = ...
 --              none of them (nil: the name)
 --   enabled    on by default
 
-local WARLOCK_STONE_SECONDS = 7200
-
 -- Whether a buff should be there: by the spec, or whatever the talents are
 ns.EXPECT = {
     { value = "talents", name = "By talents" },
@@ -126,6 +127,7 @@ ns.EXPECT = {
 --   charges    the charges of each rank when fresh, for /fst debug reminders only; nil: it has none
 local POISON_SECONDS = 1800
 local IMBUE_SECONDS = 3600
+local WARLOCK_STONE_SECONDS = 7200
 ns.COATINGS = {
     { key = "instantPoison", name = "Instant Poison", spellID = 8679, duration = POISON_SECONDS,
         enchants = { 323, 324, 325, 623, 624, 625 }, charges = { 60, 85, 105, 130, 150, 250 } },
@@ -151,7 +153,6 @@ ns.COATINGS = {
         enchants = { 1803, 1823, 1824, 1825 } }
 }
 
-
 -- [spell ID] = true for every rank of these spells
 local function RanksOf(...)
     local ranks = {}
@@ -162,7 +163,6 @@ local function RanksOf(...)
     end
     return ranks
 end
-
 
 -- One list with the values of all of these
 local function JoinLists(...)
@@ -175,13 +175,11 @@ local function JoinLists(...)
     return joined
 end
 
--- The talents a class's reminders ask for (Spec.lua, ns.HasTalent)
-ns.REMINDER_TALENTS = { HUNTER = { LONE_WOLF }, WARLOCK = { ns.DEMONIC_PACT } }
+-- [class] = the talents its reminders ask for (Spec.lua, ns.HasTalent)
+ns.REMINDER_TALENTS = {}
 
--- The options several reminders of a class go by; they stand above its reminders on its tab
-ns.REMINDER_CLASS_OPTIONS = {
-}
-
+-- [class] = the options several of its reminders go by; they stand above its reminders on its tab
+ns.REMINDER_CLASS_OPTIONS = {}
 
 -- The spell IDs of an entry of Spells.lua
 local function TrackedSpells(key)
@@ -192,9 +190,13 @@ local function TrackedSpells(key)
     end
 end
 
-ns.REMINDERS = {
-}
+-- Every entry; each class file adds its own at the end
+ns.REMINDERS = {}
 
--- What each kind of line looks like in the settings, in Edit Mode and for /fst test, per class: the kinds its reminders have
-ns.REMINDER_SAMPLES = {
-}
+-- [class] = what each kind of line looks like in the settings, in Edit Mode and for /fst test: the kinds its reminders have
+ns.REMINDER_SAMPLES = {}
+
+-- What the class files use
+ns.RanksOf = RanksOf
+ns.JoinLists = JoinLists
+ns.TrackedSpells = TrackedSpells

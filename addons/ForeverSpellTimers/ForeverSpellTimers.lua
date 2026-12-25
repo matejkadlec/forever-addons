@@ -709,7 +709,7 @@ function ns.ResetPosition()
     print(FormatMessage(ADDON_PREFIX, "Position reset."))
 end
 
--- What a class without an entry in Spells.lua and in Reminders.lua is told (settings page, /fst), nil for a class with one
+-- What a class without an entry in Spells.lua and in reminders/ is told (settings page, /fst), nil for a class with one
 function ns.GetUntrackedClassLine()
     local name, class = UnitClass("player")
     if #classSpells > 0 or #ns.RemindersOfClass(class) > 0 then

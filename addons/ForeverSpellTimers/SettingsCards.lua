@@ -1,3 +1,20 @@
+local _, ns = ...
+
+-- The settings page's cards and their rows (SettingsPanel.lua builds the page with them; FRV-1077, one file with it until
+-- 2.28.0): which settings the page shows, a card, a row of each kind (checkbox, number, choice, color, button), and the
+-- groups of a card with texts of its own. What the page takes from here stands in ns.SettingsCards, at the end
+
+local CreateFrame = CreateFrame
+local ipairs = ipairs
+local tonumber = tonumber
+local tostring = tostring
+local math_floor = math.floor
+local math_max = math.max
+local string_format = string.format
+
+local NAME = "ForeverSpellTimersSettings"
+
+-- The geometry of a tab's cards
 local CARD_X = 12          -- a card from the content's edges
 local CARD_HEAD = 20       -- a card's title above its box
 local CARD_GAP = 16        -- between a card and the next one's title
@@ -21,10 +38,12 @@ local CARD_BACKDROP = {
     tile = true, tileEdge = true, tileSize = 16, edgeSize = 16,
     insets = { left = 4, right = 4, top = 4, bottom = 4 }
 }
+
 -- Every control: { Show(), Enable(on), why(db): why it does not count now, nil while it does (WhyOff without one) }
 local controls = {}
--- True while the saved values are put into the controls
-local refreshing = false
+-- What the page shares with this file. refreshing: true while the saved values are put into the controls
+local Cards = { refreshing = false }
+ns.SettingsCards = Cards
 
 --------------------------------------------------------------------------------
 -- What the page shows
@@ -218,7 +237,7 @@ local function NumberRow(card, def)
         slider:Init(def.Get(), limit.min, limit.max, limit.max - limit.min)
         slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
             value = math_floor(value + 0.5)
-            if not refreshing and value ~= def.Get() then
+            if not Cards.refreshing and value ~= def.Get() then
                 def.Set(value)
             end
         end, slider)
@@ -644,3 +663,30 @@ local function UnlearnedLine(card, x, middle, GetLine)
     })
 end
 
+-- What the page takes from here (SettingsPanel.lua)
+Cards.NAME = NAME
+Cards.FONT = FONT
+Cards.FONT_OFF = FONT_OFF
+Cards.CARD_GAP = CARD_GAP
+Cards.CHECK_ROW = CHECK_ROW
+Cards.CHECK_SIZE = CHECK_SIZE
+Cards.VALUE_ROW = VALUE_ROW
+Cards.LINE_ROW = LINE_ROW
+Cards.INDENT = INDENT
+Cards.controls = controls
+Cards.Shown = Shown
+Cards.WhyOff = WhyOff
+Cards.Card = Card
+Cards.EndCard = EndCard
+Cards.AddControl = AddControl
+Cards.RowLabel = RowLabel
+Cards.Check = Check
+Cards.NumberRow = NumberRow
+Cards.DropdownRow = DropdownRow
+Cards.ColorRow = ColorRow
+Cards.RowButton = RowButton
+Cards.Ask = Ask
+Cards.BuildTextGroup = BuildTextGroup
+Cards.BuildConditions = BuildConditions
+Cards.PurposeLine = PurposeLine
+Cards.UnlearnedLine = UnlearnedLine

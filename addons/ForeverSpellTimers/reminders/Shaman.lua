@@ -1,5 +1,13 @@
--- The Shaman's (build 1.60.1.71619): Water Shield and Lightning Shield
+local _, ns = ...
+
+-- The Shaman's reminders: the weapon imbue, the shield and the totems.
+-- What an entry can hold is explained in reminders/Registry.lua
+
+local JoinLists = ns.JoinLists
+
+-- Seconds from a cast to the end (build 1.60.1.71619): Water Shield and Lightning Shield
 local SHAMAN_SHIELD_SECONDS = 600
+
 -- The spells that put each imbue on a weapon, and Water Shield, a Restoration talent on Forever
 local ROCKBITER_WEAPON = { 8017, 8018, 8019, 10399, 16314, 16315, 16316 }
 local FLAMETONGUE_WEAPON = { 8024, 8027, 8030, 16339, 16341, 16342 }
@@ -17,6 +25,8 @@ local function ListTotems()
     end
     return JoinLists(unpack(lists))
 end
+
+local REMINDERS = {
     -- the Shaman's: every rank of the skill lines in the client's data (build 1.60.1.71619)
     {
         key = "shamanImbue",
@@ -123,9 +133,14 @@ end
             }
         },
         enabled = true
-    },
-    SHAMAN = {
-        missing = { text = "You don't have a weapon imbue on your main hand", spellID = 8017 },
-        expiring = { text = "Refresh your {buff} before it expires", spellID = 324, name = "Lightning Shield" },
-        wrong = { text = "Switch to {buff} on your main hand", spellID = 8232, name = "Windfury Weapon" }
-    },
+    }
+}
+for _, entry in ipairs(REMINDERS) do
+    ns.REMINDERS[#ns.REMINDERS + 1] = entry
+end
+
+ns.REMINDER_SAMPLES.SHAMAN = {
+    missing = { text = "You don't have a weapon imbue on your main hand", spellID = 8017 },
+    expiring = { text = "Refresh your {buff} before it expires", spellID = 324, name = "Lightning Shield" },
+    wrong = { text = "Switch to {buff} on your main hand", spellID = 8232, name = "Windfury Weapon" }
+}

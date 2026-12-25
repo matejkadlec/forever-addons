@@ -8,7 +8,7 @@ local SEARING, SEARING_6, MAGMA, STONESKIN, STONECLAW, MANA_TIDE, GROUNDING = 35
 local RECALL, CALL = 36936, 66843
 
 local function Load()
-    local ns = H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua",
+    local ns = H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "reminders/", "Core.lua",
         "Totems.lua", "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "ReminderChecks.lua", "SettingsList.lua", "Spec.lua",
         "ComboPoints.lua" })
     return ns, ns.NewTotems()

@@ -4,7 +4,7 @@ local H = require("harness")
 -- state, which hides the text, their defaults, the check of saved ones, and when a timed one ends or starts.
 
 local function Load()
-    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua", "SealTexts.lua",
+    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "reminders/", "Core.lua", "SealTexts.lua",
         "Conditions.lua", "ReminderCore.lua", "SettingsList.lua" }))
 end
 

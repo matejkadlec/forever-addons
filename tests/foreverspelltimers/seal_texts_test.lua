@@ -5,7 +5,7 @@ local H = require("harness")
 -- of the numbers and how often an effect plays.
 
 local function Load()
-    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua", "SealCycle.lua",
+    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "reminders/", "Core.lua", "SealCycle.lua",
         "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "SettingsList.lua" }))
 end
 
