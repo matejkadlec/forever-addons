@@ -432,7 +432,7 @@ function FM.BuyAllowance(secondsPerUnit)
     return secondsPerUnit * rate / 100
 end
 
--- The one rule of buy or craft, for the table (MaterialUnit) and the plan (trade/Picks.lua, per craft run, FRV-78):
+-- The one rule of buy or craft, for the table (MaterialUnit) and the plan (trade/picks/Supply.lua, per craft run, FRV-78):
 -- buy when (buying - crafting) / crafting <= the allowance, else craft. Costs per unit (or both for the same units)
 function FM.CraftBeatsBuying(craftCost, buyCost, secondsPerUnit)
     return buyCost > craftCost * (1 + FM.BuyAllowance(secondsPerUnit))
@@ -556,7 +556,7 @@ local function MaterialUnit(key, need, view, depth, crafts)
             local secs = FM.CraftSeconds and FM.CraftSeconds(craft) or nil
             -- sure: what one craft makes for sure, the units a Picks plan crafts it for (FRV-477)
             -- spell and char: its recipe's cooldown for the plan (FRV-520, FM.CraftCooldown); stations, other: where it is
-            -- crafted, for the plan's one camp station (FRV-1003, FM.CampPart in trade/Picks.lua)
+            -- crafted, for the plan's one camp station (FRV-1003, FM.CampPart in trade/picks/Camp.lua)
             alt = { unit = unit, src = "craft", parts = parts, recipe = craft.recipe, makes = makes, sure = craft.makes or 1,
                 approx = approx, secs = secs, spell = craft.spell, char = craft.char, stations = craft.stations, other = craft.other }
             if not best or best.short or FM.CraftBeatsBuying(unit, best.unit, secs and secs / makes) then
@@ -1263,7 +1263,7 @@ end
 -- their scans, mins = today's scans' minimums, day = the prices of the last 24 hours that no later one reached, newest
 -- first: { minutes, price, minutes, price, ... }, so the newest record at a price or more is the first there
 -- (FM.SeenAt) }
-local FRESH_MINUTES = 24 * 60 -- as trade/Picks.lua's
+local FRESH_MINUTES = 24 * 60 -- as trade/picks/Base.lua's
 local function DemandOf(records, nowMinutes)
     local out = { buyers = FM.Buyers(records, nowMinutes), mins = {}, day = {} }
     out.sold = SoldPer12h(nil, nowMinutes, HISTORY_MIN, records)
@@ -1306,7 +1306,7 @@ end
 -- price against the item's usual price (FM.UsualPrice). Cross-validated by item the rule has 35% less squared error than
 -- the flat 75% (0.1418 against 0.2191 per unit). Price class, origin (crafted, bought, held) and buyers a day alone added
 -- nothing next to these; a curve for commodities over-predicted their larger lots (buyers inflated by relists), so they
--- keep a step. The Confluence page of the Picks formula (linked in trade/Picks.lua) has the tables
+-- keep a step. The Confluence page of the Picks formula (linked in trade/picks/Base.lua) has the tables
 FM.SELL_SHARE = {
     ITEM = 0.90,          -- FRV-371: an item's share at no load at its usual price...
     LOAD_HALF = 2.5,      -- ...falls as 1 / (1 + load / 2.5): 80% sold up to a load of 0.25, 63% at 0.5 to 1, 53% at 2 to 3
@@ -1663,7 +1663,7 @@ local function Round(x)
 end
 
 -- The flip rule (FRV-135, FRV-279), one for the Flip tab (FlipRow below) and for Flip picks (EvaluateFlip in
--- trade/Picks.lua). Pure: no game API, the tests and tools/fm_analyze.py call it as it is. ladder = the levels of others
+-- trade/picks/Flip.lua). Pure: no game API, the tests and tools/fm_analyze.py call it as it is. ladder = the levels of others
 -- now, cheapest first ({ unit, units }; your own auctions left out), st = FM.FlipSignals (plus floor: the lowest list
 -- price the AH allows, FM.MinListPrice; under: a vendor's price with limited stock, only cheaper levels are bought,
 -- FRV-233; dep8: the deposit of one unit when no st.deposit tells). lim = what a pick may buy: { maxUnits, maxCost,
@@ -2072,7 +2072,7 @@ end
 
 ---------------------------------------------------------------- what the AH searches since a snapshot leave of a flip
 -- FRV-390, FRV-391: one judgement for the Flip tab (its rows in the pass, FlipRowNow, and after every search,
--- FM.FlipFollowSearch) and for Picks (EvaluateFlip in trade/Picks.lua), so the two cannot disagree. A flip is judged on
+-- FM.FlipFollowSearch) and for Picks (EvaluateFlip in trade/picks/Flip.lua), so the two cannot disagree. A flip is judged on
 -- the listings of the newest full AH search of its item that is newer than its snapshot (scan/Search.lua FM.live, an
 -- empty one too: an item or commodity search that found none, an exact browse search without the item), else on the
 -- snapshot's. A browse search shows only an item's cheapest listing (FM.liveMin): it never confirms a flip, it only ends
@@ -2423,7 +2423,7 @@ local function LearnRoutePrice(row, route)
     if prices then return prices[route] end
     return route.price
 end
-FM.LearnRoutePrice = LearnRoutePrice -- trade/Picks.lua, ui/RowTips.lua, ui/table/Columns.lua
+FM.LearnRoutePrice = LearnRoutePrice -- trade/picks/, ui/RowTips.lua, ui/table/Columns.lua
 
 -- Learn tab: the lowest skill and character level any known way teaches it at (minSkillEst: that skill is only an
 -- estimate, FRV-359), where to learn it (cheapest place first), and what a piece sold for, cost and earned over the last
@@ -2677,7 +2677,7 @@ local function AddDeposit(row)
 end
 
 -- A Vendor flip of the Flip tab (FRV-327: the Vendor tab's rows since 1.89): a vendor row with the Flip columns' numbers. Buy = its units at the vendor's price
--- (row.flipMax: the demand rules of a vendor pick, FM.VendorFlipSizer in trade/Picks.lua; never more than the vendor's
+-- (row.flipMax: the demand rules of a vendor pick, FM.VendorFlipSizer in trade/picks/Remake.lua; never more than the vendor's
 -- limited stock), listed now for 8h at the row's List at; Sells, Profit and Worst by FM.FlipOutcome as for the AH
 -- flips (one listing of all of it: its units are one batch at most). Returns a copy (kind "vendor", vendorFlip, profit =
 -- the expected profit as on the tab's other rows, unitProfit = the row's per unit), or nil when it buys or earns nothing
@@ -2743,7 +2743,7 @@ end
 -- A search answer (scan/Search.lua: a full or empty one, FM.live, or a browse search's cheapest listings, FM.liveMin)
 -- judges the Flip tab's rows of its items again at once, as the pass judges them (FlipRowNow): a flip it shows gone
 -- leaves the tab (its reason in trade.flipGoneWhy, Picks' "Not in the picks"), a smaller one shows its numbers, one
--- still there is fresh by the search's time. The plan's picks follow on their own (FM.FlipSearched, trade/Picks.lua).
+-- still there is fresh by the search's time. The plan's picks follow on their own (FM.FlipSearched, trade/picks/Flip.lua).
 -- A search that comes while a pass runs is judged on its rows and its picks once it is done (followLater; FRV-625: the
 -- picks were judged only on the plan before it, so a pick the new plan made from older listings stayed)
 local followLater = {}
@@ -3155,13 +3155,13 @@ do
 end
 
 -- "Let the plan choose the number of picks" (settings panel, per character, default on, FRV-268): each new plan chooses how many picks it
--- has (FM.PicksCount in trade/Picks.lua); off, "Picks [Y]" (tableInvestPicks) decides as before
+-- has (FM.PicksCount in trade/picks/Count.lua); off, "Picks [Y]" (tableInvestPicks) decides as before
 function FM.PicksDynamic()
     return FM.GetSettings().tablePicksDynamic ~= false
 end
 
 -- "Picks formula" (the Picks tab's dropdown, per character, FRV-368, FRV-369): how a plan weighs your gold against your
--- time (theta in trade/Picks.lua): "ppg" (Maximize PPG, the plan of 1.102: time does not count), "optimized" (Optimized
+-- time (theta in trade/picks/Base.lua): "ppg" (Maximize PPG, the plan of 1.102: time does not count), "optimized" (Optimized
 -- profit, the default) or "pph" (Maximize PPH); any other value reads as the default
 FM.PICKS_FORMULAS = { ppg = true, optimized = true, pph = true }
 function FM.PicksFormula()
@@ -3494,7 +3494,7 @@ function FM.StartTrade(planOnly)
     -- The rows of your set picks the vendor resells and the Flip tab left out (FRV-188, review round 2 of PR 90): a vendor
     -- resell under the tab's 10c profit or without buyers or a usual price, a flip the market's gates leave out
     -- (FM.FlipRule with lim.any, FRV-135: a usual price under 20c, few buyers, stock, the batch, a Dip's fresh /
-    -- flood / swing), keeps your number (its status says how it does); trade/Picks.lua's SetCandidate reads them
+    -- flood / swing), keeps your number (its status says how it does); trade/picks/Progress.lua's SetCandidate reads them
     -- (setFrom), no tab shows them.
     -- A flip with no flip left on the AH at all gets none: it ends (nothing could be bought)
     local function SetRows()
@@ -3779,7 +3779,7 @@ function FM.StartTrade(planOnly)
             local keys = {}
             for key in pairs(r.last.fp) do keys[#keys + 1] = key end
             local flips = {}
-            -- the items whose flip the vendors took (FRV-233), [key] = why: trade/Picks.lua's "Not in the picks" reason;
+            -- the items whose flip the vendors took (FRV-233), [key] = why: trade/picks/'s "Not in the picks" reason;
             -- those whose flip an AH search since the snapshot shows gone (FRV-390, FlipRowNow), the same
             local vendorWhy, goneWhy = {}, {}
             -- items a later step asks for without a row here: your set picks, the picks shown now, the Dips you hold
@@ -4246,7 +4246,7 @@ end
 -- its picks, their order and numbers stay, and it is read again from what you hold now: where each pick's units come from
 -- (use yours, in the mail, at another character, buy, craft the rest), its steps, Invest, Expected, price to list at, the
 -- summary line, then the picks out of scope. The planner does it by its own rules (FM.PlanPass with ctx.light in
--- trade/Picks.lua): each pick of the plan gets its own number as if you had set it, for this one time (nothing of it is
+-- trade/picks/Plan.lua): each pick of the plan gets its own number as if you had set it, for this one time (nothing of it is
 -- saved, no pick shows as edited), your frozen and accepted picks and your set picks are as in every plan.
 -- It computes no row and is no pass for the table: no loader, nothing is refused meanwhile, the plan stays as shown until
 -- it is done, the frames share the time as every sliced work (FM.FRAME_BUDGET).
@@ -4260,7 +4260,7 @@ end
 --          (gold collected, a pick sold, materials that came for free; never by what you bought, Room)
 --       n  something new: units of an item came or left since the last pass, and a row outside the plan that is of it or needs
 --          it now is a pick with the gold the plan leaves, for a free place or better than the weakest pick (Changed, the
---          planner's last look in trade/Picks.lua)
+--          planner's last look in trade/picks/Plan.lua)
 do
     -- (both sizes are a first guess, measured on the maintainer's data in FRV-766)
     local ROOM = 1  -- of one pick's share (the budget over the plan's number of picks, both as it was made)
@@ -4567,7 +4567,7 @@ local function PlanAmount(old, pick, from)
 end
 
 -- An amount you set in the Picks tab's Amount column (FRV-154, FRV-188): that pick becomes a set pick (your number,
--- saved for this character, FM.SaveSetPick in trade/Picks.lua) and its row is made again (FM.ReplanPicks); amount nil
+-- saved for this character, FM.SaveSetPick in trade/picks/Progress.lua) and its row is made again (FM.ReplanPicks); amount nil
 -- gives the item back to the plan (its own number). Returns true, or false and why
 function FM.SetPickAmount(key, amount)
     if running then return false, FM.BusyText() end
@@ -4616,7 +4616,7 @@ end
 
 -- "Add item to Picks..." and "Snipe materials..." (FRV-381, FRV-382, ui/AddPick.lua): the pick an item would be with
 -- your number (n nil: the plan's own), as of now: the latest scan's prices, your bags, bank and listings now, the budget
--- of the plan shown (FM.PreviewPick in trade/Picks.lua). from: "craft", "learn", "flip" or "vendor"; prices: your max
+-- of the plan shown (FM.PreviewPick in trade/picks/Remake.lua). from: "craft", "learn", "flip" or "vendor"; prices: your max
 -- prices by material. view: the scan's (a test gives its own). Returns FM.PreviewPick's result, or nil and why
 function FM.PickPreview(key, from, n, prices, view)
     if running then return nil, FM.BusyText() end

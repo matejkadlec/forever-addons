@@ -336,7 +336,7 @@ def render(build, station, tools, camps, spell_names, item_names, world=None, pr
         "",
         "-- The tools a recipe needs (SpellTotems with TotemCategory and ItemSparse TotemCategoryID): each the items that",
         "-- serve as that tool, any one of them held will do; crafted = true when every one is bound on pickup and made by",
-        "-- a recipe, so it is never bought (a Philosopher's Stone). trade/Picks.lua checks them by ID",
+        "-- a recipe, so it is never bought (a Philosopher's Stone). trade/picks/ checks them by ID",
     ]
     for tool in sorted(tool_set, key=lambda x: (x[0], x[1])):
         items, crafted = tool_set[tool]

@@ -313,7 +313,7 @@ local FARM_COLUMNS = {
         end, sort = function(r) return FM.FARM_CONF[r.conf] or 1 end },
 }
 
--- A pick's Type by FM.PickKind (trade/Picks.lua): craft = Craft and sell, wait = Craft and wait (FRV-103: make now, list
+-- A pick's Type by FM.PickKind (trade/picks/Kept.lua): craft = Craft and sell, wait = Craft and wait (FRV-103: make now, list
 -- once the price is back), stock = what you hold covers the pick (FRV-89), swait = Stock, wait
 local KIND_LABEL = {
     craft = GREEN .. "Craft and sell|r", wait = GREEN .. "Craft and wait|r", learn = BLUE .. "Learn|r",
@@ -354,7 +354,7 @@ end
 
 -- A pick's item in the pass shown (FRV-67): a locked plan keeps its pick objects through later passes, but On AH, C/8h
 -- and C/24h are the latest snapshot's as on Craft and Flip. Any row of the item has the same numbers (its
--- listings and circulation); an item no tab holds now keeps the numbers the pick was made with (trade/Picks.lua)
+-- listings and circulation); an item no tab holds now keeps the numbers the pick was made with (trade/picks/)
 local marketTrade, marketRows
 local function MarketRow(p)
     local trade = FM.trade
@@ -369,7 +369,7 @@ local function MarketRow(p)
     return marketRows[p.key] or p
 end
 
--- A pick's status as of now (FRV-188, the column after Expected): FM.PickStatus (trade/Picks.lua) with the price of its
+-- A pick's status as of now (FRV-188, the column after Expected): FM.PickStatus (trade/picks/Progress.lua) with the price of its
 -- item in the pass shown when that pass is newer than the plan (the plan kept over a /reload,
 -- FRV-633; a frozen plan, FRV-404, after a scan newer than the one it was frozen with)
 function FM.TablePickStatus(p)

@@ -1,10 +1,10 @@
 local _, FM = ...
 
 -- Your own listings and what each of them sold (FRV-103): the record the Picks batch takes "proven" from
--- (trade/Picks.lua). One listing = one line of R.posts (kind i: n single auctions at one buyout; kind c: one auction
+-- (trade/picks/). One listing = one line of R.posts (kind i: n single auctions at one buyout; kind c: one auction
 -- of n units), its outcome from your sale mails (R.invoices), your auctions' events (osold / opart / ocancel / ogone,
 -- FRV-109) and the expiry mails (mexpired). The rules are the analysis' behind the formula (FRV-111, FRV-115: the
--- reference untracked/frv-111/listings.py; the Confluence page of the formula, linked in trade/Picks.lua):
+-- reference untracked/frv-111/listings.py; the Confluence page of the formula, linked in trade/picks/Base.lua):
 --   * item post: sold = the larger of its sale mails (1 unit at the post's unit price, sent within 15 minutes of
 --     its life, each mail once, posts in time order) and the distinct auctions with an osold of the item at that
 --     buyout whose (prev, t] overlaps its life. A sale's moment is its mail's, else the middle of (prev, t]. An ogone

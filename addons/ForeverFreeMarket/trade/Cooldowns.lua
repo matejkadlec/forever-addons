@@ -21,7 +21,7 @@ local _, FM = ...
 --     for an item whose cooldown runs (2026-12-15: that answer wiped a right end of two days, and Picks planned the
 --     Salt Shaker as ready; FRV-640). A saved end goes by its time alone
 --   * FM.CraftCooldown(craft, now): a craft's cooldown, group and seconds left for its character (craft.char), the one
---     function trade/Picks.lua (the cap of one cast, FRV-520) and the tooltips (ui/RowTips.lua) read
+--     function trade/picks/ (the cap of one cast, FRV-520) and the tooltips (ui/RowTips.lua) read
 --   * which recipe of a group gets the cooldown (FRV-521, a rule's inside decided by measured gold in FRV-517): the one
 --     with the most profit per hour of its effective cooldown, the longer of the recipe's own cooldown and the
 --     character's usual gap between uses of the group (the median gap of its last 10 uses in the craft log, 24 hours

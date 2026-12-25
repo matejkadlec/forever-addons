@@ -1016,7 +1016,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   A tool that is no station and that Picks cannot check stays orange:
   "Needs Radiant Forge (could not check if you have one)." (tools by their items, a Philosopher's Stone, and the
   world's anvils and forges are checked: Requirements by ID and World focuses below). Not yet verified in game
-* **Stations in the plan** (1.203, FRV-740; `trade/Stations.lua`, `Tools` and `FM.PicksStationPrice` in trade/Picks.lua):
+* **Stations in the plan** (1.203, FRV-740; `trade/Stations.lua`, `Tools` and `FM.PicksStationPrice` in trade/picks/):
   placing a station uses it up (the client's tables give each of the 36 camp features one charge) and it then stands 15
   minutes for every recipe that needs it. So a plan needs one for a pick, whatever its number of crafts, its price is
   charged once, and a learned Blueprint alone is no station for a plan (until 1.202 it was taken for a free one). For each
@@ -1068,7 +1068,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     station the pick's own recipe needs anyway serves both. Once the pick has crafted all of that material, the step goes
     and the line says "needed no more": a new plan keeps no gold for another one. When the plan crafts a material at a station and when it buys it: One crafting
     station a plan below
-* **One station for several picks** (1.112, FRV-407; `Groups` in trade/Picks.lua `FM.ComputePicks`,
+* **One station for several picks** (1.112, FRV-407; `Groups` in trade/picks/Plan.lua,
   `FM.PickOnlyWithText`): picks that need the same station you do not have share it, and the plan buys it once. In
   each look the planner also judges, for each such station on the AH, the candidates that need it as if it were
   bought, best rate first, and takes the first of them as one group: as many (2 at least) as give the best rate,
@@ -1117,7 +1117,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   checked by its items too (World focuses and tools by their kind, below). Not yet verified in game
 * **World focuses and tools by their kind** (1.150, FRV-532; `FM.CRAFT_FOCUS`, `FM.CRAFT_TOOL` and
   `FM.CRAFT_TOOL_PRICE` in `trade/RequirementData.lua`, `FM.CraftRequirements` in trade/Sources.lua, `Tools` in
-  trade/Picks.lua). **A focus the world provides:** the Anvil (spell focus 1: 385 Blacksmithing and 141 Engineering
+  trade/picks/Supply.lua). **A focus the world provides:** the Anvil (spell focus 1: 385 Blacksmithing and 141 Engineering
   recipes) and the Forge (3: Mining's smelts and one Engineering recipe) stand in every city, so a recipe that needs
   one needs no station and no tool: no line, no cost, no confidence lost, also for a blacksmith with a Camping recipe
   "Anvil" he has not learned (Forever's camp Anvil, item 279988, stays a craft of its own). His anvil recipes stay on
@@ -1141,7 +1141,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Blacksmith Hammer: you have none, and none is on the AH or at a vendor now." and x 0.8. A recipe with two tools
   (Engineering's hammer and Arclight Spanner) checks both, each by its items' names, else by the client's order. Not
   yet verified in game
-* **One crafting station a plan** (1.226.4, FRV-952; `FM.CampWhy` and what follows it, `ChooseStations` in trade/Picks.lua,
+* **One crafting station a plan** (1.226.4, FRV-952; `FM.CampWhy` and what follows it, `ChooseStations` in trade/picks/Plan.lua,
   `FM.CampToPlace`, `FM.CampCooldownLeft` in trade/Sources.lua): every camp feature (the 36 items of the game's spell
   category 97 "Camping Feature": the stations, Greenhouse, Seed Hybridizer, ...) shares one cooldown of 1 hour and stands
   15 minutes, so in one go a character can craft at one station it has to place. The plan's own picks therefore need at
@@ -1172,7 +1172,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     it. Taken back, the pick leaves with the reason above
   * A plan that is held (FRV-768) ends in a new one when a pick of its own needs a station that no longer stands while the
     cooldown runs, also for a material it still has to craft (FRV-1003)
-  * **Materials crafted at a station** (1.226.21, FRV-1003; `FM.CampMats` in trade/Picks.lua) count the same: a material is
+  * **Materials crafted at a station** (1.226.21, FRV-1003; `FM.CampMats` in trade/picks/Camp.lua) count the same: a material is
     crafted there only when its station is the one the pick's own recipe uses, the plan's one, or one of yours that still
     stands. Else the plan buys the material, and its line on the pick says why: "bought: needs a Tanning Rack, the plan
     uses a Sewing Machine (1 hour shared cooldown)" (or "this pick uses ...", or the cooldown with its minutes). The pick is
@@ -2123,7 +2123,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * **Gold of all characters** [ ] (Picks, 1.35, FRV-36): your gold for the budget is that of all your characters
       of this realm and faction, the logged-in one's now and the others' as last recorded (`R.goldLast` through
       `FM.Characters`, the list `/ffm chars` shows; `/ffm forget` drops one); the % of the budget row applies to that
-      sum, the cap at your gold too (`FM.PicksGold` in trade/Picks.lua; the cap was 90% of it until 1.75). Their gold has to be mailed to this character
+      sum, the cap at your gold too (`FM.PicksGold` in trade/picks/Kept.lua; the cap was 90% of it until 1.75). Their gold has to be mailed to this character
       before you can spend it: the summary line says how many characters (`Gold: 412g (3 characters)`) and its tooltip
       lists each with its gold and the age of the reading. The sniper always spends the logged-in character's gold
   * In Learn the level and skill options are at the top level. Number boxes are as wide as their digits.
@@ -2214,7 +2214,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   The row tooltip's last hint says "Right-click for more options". Favorite items get a star everywhere, watched
   items an eye (1.81, FRV-145, Blizzard's atlas `socialqueuing-icon-eye`).
 * **Add item to Picks...** (1.104, FRV-381; `ui/AddPick.lua` the dialog, `trade/AddPick.lua` its numbers,
-  `FM.PickPreview` / `FM.AddSetPick` in trade/Calc.lua, `FM.PreviewPick` in trade/Picks.lua): a dialog "Add to Picks:
+  `FM.PickPreview` / `FM.AddSetPick` in trade/Calc.lua, `FM.PreviewPick` in trade/picks/Remake.lua): a dialog "Add to Picks:
   <item>" right of the marketplace (Esc or Cancel closes it).
   * The plan's steps for it above ("Steps: buy 14 ... > craft 3 ..."); **Amount**: what Picks would plan for the item
     as a pick now ("items to make (the plan's own number: 3)" beside it), at least 1.
@@ -2308,7 +2308,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Pawn's scale ..."; without Pawn or gear data the Upgrades tab's texts, without gear among the items "None of your
   favorites is gear. Marketplace (the dropdown left of Refresh) lists them all." (ui/Upgrades.lua `FM.GearViewRows`,
   trade/Upgrades.lua scores the items of `filter.keys` whatever the filter)
-* **Picks** (trade/Picks.lua) = what to do now, one listing per pick, for 2h or 8h (Its length, below), ranked by the Picks formula (1.103, FRV-368:
+* **Picks** (trade/picks/) = what to do now, one listing per pick, for 2h or 8h (Its length, below), ranked by the Picks formula (1.103, FRV-368:
   expected profit against the gold and the time a pick needs; by expected profit per gold put in from 1.40, FRV-103, by
   a day's expected profit before), with the reasons in the tooltip. The formula is on the
   Confluence page [ForeverFreeMarket Picks: the formula](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24182786)
@@ -2333,7 +2333,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `FM.PICK_OUT_TIP`, FRV-547: until 1.150 each of its picks' tooltips did, "Out of scope: judged on its own ..."). The plan is greedy: each next pick is
   judged after the picks before it took their materials (your stock left, the AH units they buy) and it ends when no
   candidate is a pick any more, slots and gold left or not. So an out of scope pick's tooltip starts with why it is
-  not in the plan (1.42, FRV-133, `OutsideNote` in trade/Picks.lua), from the step it dropped out at, in one sentence
+  not in the plan (1.42, FRV-133, `OutsideNote` in trade/picks/Kept.lua), from the step it dropped out at, in one sentence
   with the cause and the plan pick it was judged again after (1.151, FRV-547): "Not in the plan: after pick #2 your
   gold left (48s 32c) does not pay for it." (until 1.150 also what that pick took and the deposit: "Not in the plan:
   pick #2 (Turtle Scale Bracers) uses 72 Turtle Scale from your bags and 72 on the AH up to 6s 28c; after that it
@@ -2587,7 +2587,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Expected in 20 minutes (18% more per hour); Maximize PPH 2.0 picks, 19% less Expected in 13 minutes (55% more per
     hour). A plan keeps the formula it was made with (`pickFormula` in `PICK_FIELDS`; a plan of before 1.103 is one of
     Maximize PPG).
-  * **A pick's time** (1.103, FRV-368, `FM.PickSeconds(pick, c)` in trade/Picks.lua, the constants in `COUNT.TIME`):
+  * **A pick's time** (1.103, FRV-368, `FM.PickSeconds(pick, c)` in trade/picks/Pass.lua, the constants in `COUNT.TIME`):
     fixed seconds and seconds that grow with its size, set in `Evaluate` (`pick.secsFixed`, `pick.secsGrow`,
     `pick.secs` = both, at least 1). Measured in FRV-366 from 284 of his sessions unless marked as assumed: 80 s per
     item bought on the AH (a flip's item, each AH material in `pick.buys`; vendor materials none; a vendor resell's 80 s
@@ -2613,7 +2613,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     measured later against what sold (FRV-125, the `listings` report of tools/fm_analyze.py); since 1.103 each line
     names the plan's Picks formula (FRV-368), so the formulas can be measured on what sold (FRV-372).
   * **Recipe cooldowns** (1.145, FRV-520, FRV-521; `trade/Cooldowns.lua`, `trade/CooldownData.lua`, `FM.PicksCooldownWhy`
-    and `FM.PicksCooldownChoice` in trade/Picks.lua): a recipe with a cooldown can be crafted once until its cooldown
+    and `FM.PicksCooldownChoice` in trade/picks/Supply.lua): a recipe with a cooldown can be crafted once until its cooldown
     ends (Transmute: Arcanite 47 h, Mooncloth 95 h), and the transmutes of Alchemy share one: after any transmute none
     is ready until the cooldown of the one cast ends (10 min after Transmute: Elemental Fire). The cooldowns come from
     the client's own tables (`tools/build_cooldowns.py`). When each one ends is saved per character: your own cast of
@@ -2671,7 +2671,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     its steps line) and what a vendor resell or a flip buys. Click the number, type yours and press Enter (a click
     elsewhere applies too, Escape puts the old number back; whole numbers from 1, anything else changes nothing): the
     pick becomes a **set pick** (1.57, FRV-188). Its row alone is made again (`FM.SetPickAmount` and `FM.ReplanPicks` in
-    `trade/Calc.lua`, `FM.RemakePick` in `trade/Picks.lua`); the plan's other picks stay until the next plan, which is
+    `trade/Calc.lua`, `FM.RemakePick` in `trade/picks/Remake.lua`); the plan's other picks stay until the next plan, which is
     made around it (1.175, FRV-673; until 1.174 at once with Auto-refresh on). The maintainer's example for that plan:
     budget 70g, Picks 3, the plan 2x X (20g), 2x Y (20g), 3x Z (30g); X set to 5 gives 5x X (50g), 1x Y, 1x Z, within
     the 70g, X still first.
@@ -2982,7 +2982,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     the settings' Invest logic decides (Picks tab, `tableInvestLogic`): "The smaller budget" (default) = within
     both budgets, "The larger budget" = within one of them ("12g 40s (75% and 20g, the
     smaller)" in the summary). **Profit** is the minimum profit of a pick, after the AH cut
-    (`FM.PicksProfit`, `FM.PickEarns` in trade/Picks.lua): P % of what one unit costs you, on each unit (`tableProfitPct`,
+    (`FM.PicksProfit`, `FM.PickEarns` in trade/picks/Base.lua): P % of what one unit costs you, on each unit (`tableProfitPct`,
     default 10, checked, 0 to 999), and / or an **amount of the whole pick**, all its units together
     (`tableProfitAmount`, default 1g, unchecked, up to 999g 99s 99c; gold box 3 digits; 1.172, FRV-635: until 1.171 the
     amount was per unit and 10c by default, so 1g left out a pick of 20 units that earns 8g; a saved amount keeps its
@@ -3006,7 +3006,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     under your minimum profit per item, 15% = 17s 53c"; an amount you set is not stopped and its status warns. "Allow a budget
     over your gold" (settings, Picks tab, `tablePicksOverGold`, off) lets X go to 999 and the amount above your gold:
     the plan is sized as if you had it (turning it off brings X back to 90 at most). `FM.PicksBudget` in
-    trade/Picks.lua; with "Gold of all characters" (Filters) your gold is that of all your characters. Every box
+    trade/picks/Kept.lua; with "Gold of all characters" (Filters) your gold is that of all your characters. Every box
     applies on Enter or a lost focus, Esc shows the saved value again; the next plan uses a change, Refresh glows until
     then (1.175, FRV-673). Every part's tooltip shows the budget in use. Each pick gets a fair share of what is left, the budget left divided by the picks still
     open (`P.perPick` in `Step`), so what one does not use (the C/24h cap, the margin) goes to the later ones; 1 puts
@@ -3039,7 +3039,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     places, their gold counts as left, also when a later pick or the plan made again took it (1.204.3). So does the share
     of a later place, larger than the first one's when the picks before it took less than theirs (1.210.3, FRV-786). The
     share stays the reason of one that would be a pick with that gold, or that costs more than that. The plan itself does not change.
-    **Gold left once the places are full** (1.206, FRV-751, `MorePicks` in trade/Picks.lua): while the plan chooses its own
+    **Gold left once the places are full** (1.206, FRV-751, `MorePicks` in trade/picks/Plan.lua): while the plan chooses its own
     count, after its last pass, each candidate refused for its share is judged with the gold left, at most half of the
     budget (`COUNT.MORE_SHARE`: dear crafts that did not sell were the costly mistakes), by every rule a pick has
     (Crafting diversity, the minimum profit, payback); the best by the Picks formula takes one more place after the others,
@@ -3049,7 +3049,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     planned again by FRV-240's pass remembers the candidates whose single piece was dearer than the first pass's share. The summary's
     tooltip names each with the gold it got (`out.pickWide.more`). With a count set by hand nothing is added: that number is
     yours.
-    **How many picks** (1.76, FRV-268, `FM.PicksCount` in trade/Picks.lua; the rule, its constants and why are on the
+    **How many picks** (1.76, FRV-268, `FM.PicksCount` in trade/picks/Count.lua; the rule, its constants and why are on the
     formula page, section 6): with "Let the plan choose the number of picks" on, a new plan first reads every candidate of its own (not
     removed, not an item with an amount you set, not a recipe to level for) on its own with the whole budget your set
     picks leave: what it would invest, its score and the least gold it is a pick with (all of it for an Underpriced
@@ -3381,7 +3381,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * Neither materials for a craft nor finished units held: judged as before, a pick in progress too. Never with "Exclude stock for
       crafting" or "Exclude crafting", for a recipe to learn, nor where a tool or a station would have to be bought. The
       same in a plan you ask for and one that is made by itself. `HeldLook` in `Candidates` and `EvaluateKind`
-      (`trade/Picks.lua`), tests `picks_test.lua`
+      (`trade/picks/Pass.lua`), tests `picks_test.lua`
   * A material you can craft yourself (Cured Heavy Hide from Heavy Hide + Salt) is bought or crafted craft run by
     craft run (1.27, FRV-78): one run crafted, its materials from what is
     left of their ladders, against buying the units still needed next on the AH or at the vendor, per unit (a
@@ -3625,7 +3625,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 * **Vendor flips** (1.89, FRV-327; the **Vendor** tab until 1.88, "Vendor resell" until 1.10): the items a vendor sells
   for less than the AH pays are Flip rows of strategy **Vendor flip** (`FM.VendorFlipRow` and `FM.FlipTabRows` in
   trade/Calc.lua). Buy reads "N at <price>": N units at the vendor's price, never more than a vendor's limited stock;
-  N follows the demand rules of a Vendor pick (`FM.VendorFlipSizer` in trade/Picks.lua: the room, the settings page's
+  N follows the demand rules of a Vendor pick (`FM.VendorFlipSizer` in trade/picks/Remake.lua: the room, the settings page's
   share of C/24h, one 8h listing's batch less what you list already, at most 7 days of stock listed by others, at most
   20% of what others list), not the plan's gold, budget or minimum profit, as the tab's AH flips have none; an item
   those rules give no units has no row. List at is `row.sell` (the Vendor tab's List at), listed now ("now, 8h");
@@ -4540,7 +4540,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     list, switching the AH's page for it. With the Buying tab hidden it does so again, in Blizzard's list since 1.186
     (FRV-738) and, with "Use Auctionator tabs on the auction house" on, in Auctionator's Shopping tab since 1.217
     (FRV-807; Blizzard's list when Auctionator refuses the names): `FM.SearchAtAH`, ui/AHButton.lua
-  * The list is `FM.ShoppingList` in trade/Picks.lua (1.27, FRV-79): a craft (Craft, Learn, a favorite whose best use
+  * The list is `FM.ShoppingList` in trade/picks/Candidates.lua (1.27, FRV-79): a craft (Craft, Learn, a favorite whose best use
     is a craft) its AH materials, an intermediate the table crafts replaced by its materials (two levels deep), never
     vendor materials and never the item itself, the pattern first when the cheapest way to learn the recipe is the
     AH; a pick exactly the AH purchases of its plan (`pick.shopping`: the pattern it buys on the AH, `pick.buys`, a
@@ -4710,7 +4710,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   says so), or the one the open
   window reports for the profession (`GetBaseProfessionInfo`), or, for a profession not listed here such as Enchanting,
   the one saved with a recipe read from its window (`windowCrafts`; 1.171, FRV-641, also after a `/reload`). A craft pick keeps its crafts as `pick.runs`
-  (trade/Picks.lua). Verified in game on 2026-11-24 (FRV-132's test: opening from every window closed and from another
+  (trade/picks/). Verified in game on 2026-11-24 (FRV-132's test: opening from every window closed and from another
   profession, the selection, the count, a box greyed out away from a fire, a cleared search, combat, the reasons of a
   Vendor row and a Stock pick; then the window's side tabs, and a reopen from the micro button after a side tab click,
   work without a blocked popup); not seen in game: a recipe the list never shows, the chat line behind the overview
@@ -4952,7 +4952,7 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
     at once (`PLAYER_LOGOUT`, the gold in its record the last one recorded: the client says 0 there).
   * Own budgets of their own files stay: the deep scan's walk, Level up's route, the Items tab, the clean-up of old
     records. Upgrades' scoring shares the frame's time since 1.176 (FRV-571; 6 ms of its own until then).
-* **The plan, candidate by candidate** (1.179, FRV-570, trade/Picks.lua; tests `planframes_test.lua`): a plan judges its
+* **The plan, candidate by candidate** (1.179, FRV-570, trade/picks/; tests `planframes_test.lua`): a plan judges its
   candidates several times over (230 to 1,200 evaluations on the maintainer's data, up to 1 ms each in the game); until
   1.178 one whole look at them was a single frame, the hitch when a plan appeared. Now its work (`FM.PlanPass`) is a
   coroutine that stops between two candidates once the frame's time is up (`FM.PlanBreak`) and goes on there in the next
@@ -8009,7 +8009,7 @@ threshold, first measured in FRV-111 and FRV-115) on the days your saved variabl
 - the wait table: per kind (item or commodity), the share of the listed units at the dip price (within 5% of the
   cheapest: under 5%, 5 to 25%, 25%+) and a flood (1.5 times the mean units listed of the 12 records before), the
   chance to be back within 8h, 24h and 48h, the 48h chance's range (5th to 95th percentile of `--resamples`
-  resamples of the items) and the median hours, next to the cell `WAIT_TABLE` in `trade/Picks.lua` holds (read from
+  resamples of the items) and the median hours, next to the cell `WAIT_TABLE` in `trade/picks/Base.lua` holds (read from
   the file); then the same by the depth of the dip, what waiting 48h earned against selling at the dip, and the price
   48h on of the dips not back (against Picks' `MISS_LOSS`), both on the dips with 48h of records after them (a dip
   whose records end sooner counts only in the wait table, where it is censored)

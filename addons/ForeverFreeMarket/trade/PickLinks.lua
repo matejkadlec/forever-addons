@@ -4,7 +4,7 @@ local _, FM = ...
 -- material. The two stay two picks, but the one that needs it takes those units before it buys any: Refined Deeprock Salt
 -- made with the Salt Shaker goes into Devilsaur Leggings, it is not listed while the leggings buy the same salt.
 --
--- trade/Picks.lua judges each pick on its own, as if it bought all its materials and listed all it makes; nothing of that
+-- trade/picks/ judges each pick on its own, as if it bought all its materials and listed all it makes; nothing of that
 -- changes here, and no field of a pick is written (a frozen pick's saved copy stays as you froze it). What is linked is
 -- worked out from the plan's picks whenever it is asked for (FM.PickLinks; the plan shown: FM.PlanLinks), so it follows
 -- what you buy, craft and post: the salt you list is no salt for the leggings any more, they buy theirs again.
@@ -1164,7 +1164,7 @@ function FM.LinkSaved(links, picks)
     return gold, deposits
 end
 
--- A pick's part of its plan's totals (trade/Picks.lua Totals): the gold it needs, its deposit and its Expected
+-- A pick's part of its plan's totals (trade/picks/Kept.lua Totals): the gold it needs, its deposit and its Expected
 function FM.LinkedTotals(pick, links)
     return Need(pick, links), (tonumber(pick.deposit) or 0) * Listed(pick, links), FM.PickExpected(pick, links) or 0
 end

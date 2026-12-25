@@ -2,7 +2,7 @@ local _, FM = ...
 
 -- What happens to a pick of the plan shown: freezing and accepting it, its progress to its goal, completed and hidden
 -- picks, and the plan made again in place for what came while a pass ran or after a search. The plan itself is
--- trade/Picks.lua's; the saved tables are its too (R.setPicks, R.frozenPicks), but R.hiddenPicks is this file's.
+-- trade/picks/'s; the saved tables are its too (R.setPicks, R.frozenPicks), but R.hiddenPicks is this file's.
 --
 -- Accepted picks (FRV-626): a pick you act on (Add plan to sniper, Snipe materials..., a click that searches it at the
 -- AH, Show on Buy tab, a purchase of what it buys, a craft of its product, its recipe learned, its item bought from the
@@ -418,7 +418,7 @@ local function FrozenOf(trade, pick, now, accept)
 end
 
 -- "Freeze this plan" (FRV-404, the Picks row menu): a pick of the plan shown stays exactly as it is shown while the
--- other picks keep updating; saved for this character (FM.SaveFrozenPick in trade/Picks.lua: a copy of the pick and its
+-- other picks keep updating; saved for this character (FM.SaveFrozenPick in trade/picks/Frozen.lua: a copy of the pick and its
 -- place), so every later plan puts it back in its place and it survives /reload. One out of scope joins the plan as its
 -- last pick (FRV-627), which keeps all its picks (FRV-646). accept: you acted on it (FRV-626,
 -- FM.AcceptPick), also while a pass runs (the plan takes it in once that is done). Returns true, or false and why
@@ -1004,7 +1004,7 @@ function FM.TabInputs(tab)
 end
 
 -- A copy of them for the plan made with them (trade.pickInputs): one of its picks judged alone reads it
--- (FM.WithPlanInputs, around those functions of trade/Picks.lua), so a change that waits for the next plan is not half applied. Not the items you ignore: those
+-- (FM.WithPlanInputs, around those functions of trade/picks/Remake.lua), so a change that waits for the next plan is not half applied. Not the items you ignore: those
 -- count at once
 function FM.PlanInputs()
     local read = Inputs()

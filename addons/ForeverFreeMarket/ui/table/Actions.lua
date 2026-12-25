@@ -18,7 +18,7 @@ local SnipeRow, RowLines, RowId, SnipedForPlan, ItemOf = T.SnipeRow, T.RowLines,
 
 -- tab in the functions below: the tab of the list the row belongs to (its button's view, FRV-805)
 
--- What a click lists on the Buying tab: only what you would buy at the AH (FRV-79, trade/Picks.lua FM.ShoppingList): a
+-- What a click lists on the Buying tab: only what you would buy at the AH (FRV-79, trade/picks/Candidates.lua FM.ShoppingList): a
 -- pick its plan's AH purchases, a craft or recipe its AH materials (never the item), a flip, a vendor resell or
 -- an item without a craft the item itself, an AH flip with its units and the price it buys up to; an Upgrades or gear
 -- row one piece of its variant ("of the Bear", FRV-271) at its price; a set bundle of Upgrades (FRV-289) the pieces it buys

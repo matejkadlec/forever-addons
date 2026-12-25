@@ -45,7 +45,7 @@ local function GoldText(funds)
     return Money(funds.gold) .. ((funds.all and n > 1) and string_format(" (%d characters)", n) or "")
 end
 
--- Why the plan has fewer picks than "Picks [Y]" (FRV-133, trade.pickShort from trade/Picks.lua)
+-- Why the plan has fewer picks than "Picks [Y]" (FRV-133, trade.pickShort from trade/picks/Kept.lua)
 local SHORT_TEXT = { earn = "nothing else earns enough after these", budget = "the budget ends here",
     none = "no other candidate", diversity = "Crafting diversity is full",
     station = "the crafts left need a station you cannot place now" }
@@ -379,7 +379,7 @@ local function SincePlan()
     return string.upper(text:sub(1, 1)) .. text:sub(2)
 end
 
--- What a frozen plan can no longer carry out (FRV-404, trade/Picks.lua FM.FrozenTake): its AH purchases with fewer
+-- What a frozen plan can no longer carry out (FRV-404, trade/picks/Frozen.lua FM.FrozenTake): its AH purchases with fewer
 -- units listed at its "up to" price than it still buys. long: a line each for its tooltip; else the steps line's note
 function FM.FrozenShortText(p, long)
     local short = FM.FrozenShortNow(p) -- less what your other picks make for it (FRV-722)

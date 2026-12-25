@@ -255,7 +255,7 @@ local function CharDropdown(f)
     return dd
 end
 
--- The Picks formula (FRV-369; the plan's side is FRV-368, FM.PicksFormula and theta in trade/Picks.lua): Blizzard's
+-- The Picks formula (FRV-369; the plan's side is FRV-368, FM.PicksFormula and theta in trade/picks/): Blizzard's
 -- dropdown left of the profession's, on Picks only, its entries in this order. A change waits for the next plan (a Picks
 -- input, FRV-673); the entry already chosen changes nothing. Per character through the Settings scope
 FM.PICKS_FORMULA_UI = {

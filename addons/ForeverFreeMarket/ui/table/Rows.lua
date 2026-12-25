@@ -350,7 +350,7 @@ local function BuildRows(tab, lookup, v)
     -- Craft and Learn (FRV-622, trade/Crafters.lua): one row per product, of the characters that count (the character
     -- dropdown) and the profession chosen the first one that passes the tab's filters (FRV-89: how far above its skill
     -- and character level a recipe may go, at its own ones); when none passes, the filter that left it out
-    -- (crafterWhy). Picks applies its filters in its plan (trade/Picks.lua)
+    -- (crafterWhy). Picks applies its filters in its plan (trade/picks/)
     local filters, crafterWhy = nil, {}
     if tab.crafts or tab.learn then
         filters = FM.TableFilters(tab.id)

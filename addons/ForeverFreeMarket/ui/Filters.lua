@@ -137,7 +137,7 @@ local OPTIONS = {
     { key = "listedShare24", parent = "noListed", use = "tableListedShare24On", label = "at least", box = 3,
         suffix = "% of its C/24h", title = "At least this share of its C/24h",
         tip = "Unticked by default. The same against C/24h, the units that leave the AH in about 24 hours. C/24h is three times C/8h, so 5% here is the same as 15% there: use one of the two. Default 5% (0 or empty becomes 1)." },
-    -- FRV-622: whose stock a craft uses (trade/Picks.lua); off while no stock is used at all
+    -- FRV-622: whose stock a craft uses (trade/picks/); off while no stock is used at all
     { key = "allStock", label = "Stock of all characters", offBy = "noStock", bottom = true,
         offText = "Off while Exclude stock for crafting is checked: the plan buys every material.",
         tip = "Checked: a craft may use what any of your characters holds; the pick says who mails what to whom. Unchecked (default): only what the character that crafts it holds, so materials you buy for another character count once you mailed them." },

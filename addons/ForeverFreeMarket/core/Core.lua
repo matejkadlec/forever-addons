@@ -1624,7 +1624,7 @@ end
 -- is checked by default), saved like the tabs' other filters (FM.CHAR_FILTERS). It filters the item a row is about,
 -- never its materials: the crafted item (Craft, the crafting picks), the item bought to resell (Flip and its Vendor
 -- flips, their picks), the item listed (Stock picks), the item a recipe to learn makes (Learn). Picks applies it in its plan
--- (trade/Picks.lua), the other tabs in ui/table/Rows.lua
+-- (trade/picks/), the other tabs in ui/table/Rows.lua
 FM.RARITY_TABS = { picks = true, latest = true, flips = true, learn = true, database = true } -- Database: FRV-77
 local RARITY_ENGLISH = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 
@@ -2050,7 +2050,7 @@ local function HomeR()
         -- the Profit tab's readings left out because a fall with a sale's mail in it could not heal, judged again after
         -- the log repairs (FRV-468, scan/Worth.lua)
         if FM.RepairHeldMarks then FM.RepairHeldMarks(r) end
-        -- frozen picks whose target was over what their plan makes (FRV-890, trade/Picks.lua)
+        -- frozen picks whose target was over what their plan makes (FRV-890, trade/picks/Frozen.lua)
         if FM.RepairFrozenTargets then FM.RepairFrozenTargets(r) end
     end
     if FM.PruneHiddenPicks then FM.PruneHiddenPicks(r) end -- picks whose hide time is over (FRV-193, FRV-627, trade/PickState.lua)

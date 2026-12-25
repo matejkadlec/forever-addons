@@ -1198,7 +1198,7 @@ end
 -- What a plan reads that a change of your bags, mail or gold leaves as it was is kept from one plan to the next, each piece
 -- with what it was made of, and made again only once that is another one: the lines of the auction logs (FM.LogLines), your
 -- auction lists (FM.KeptOf), the record of your listings (trade/Listings.lua), the deposits, the candidates and the picks
--- judged on their own (trade/Picks.lua). Never saved. Without a piece a plan makes it: FM.kept = {} forgets them all
+-- judged on their own (trade/picks/Kept.lua). Never saved. Without a piece a plan makes it: FM.kept = {} forgets them all
 FM.kept = {}
 
 -- What fn makes of a text, kept by name and id while the text stays the same. Shared: nobody writes into it
