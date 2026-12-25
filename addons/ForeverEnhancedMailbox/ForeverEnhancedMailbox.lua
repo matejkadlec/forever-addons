@@ -9,30 +9,20 @@ local addonName, ns = ...
 -- mail, and (but a selected one) waits for the next inbox list when the server holds more. Items and gold are also
 -- collected without a click once per visit to the mailbox (FRV-661, FRV-603). Around it: inbox rows colored by the
 -- days the mail has left (RowColors.lua, FRV-657) and a recipient list on Send Mail (Recipients.lua, FRV-658).
--- This file holds the messages, the inbox as the collection reads it, the collection itself (one take per step from
--- OnUpdate, like Blizzard's Open All), its automatic start, the changes of settings, the events and the slash commands.
--- Core.lua holds the pure logic it uses, SettingsList.lua what each setting is.
+-- This file holds the messages, the changes of settings and the events. Inbox.lua holds the inbox as the collection
+-- reads it, Collect.lua the collection itself (one take per step from OnUpdate, like Blizzard's Open All) and its
+-- automatic start, Commands.lua the slash commands (FRV-1076). Core.lua and the Core files after it hold the pure logic
+-- they use, SettingsList.lua what each setting is.
 
 local L = ns.L
 local COLOR = ns.COLOR
+local S = ns.shared
 
 local print = print
-local ipairs = ipairs
-local pairs = pairs
-local next = next
-local pcall = pcall
 local type = type
 local tostring = tostring
-local select = select
 local string_format = string.format
-local string_lower = string.lower
 local string_upper = string.upper
-local table_concat = table.concat
-local table_sort = table.sort
-local math_max = math.max
-local math_min = math.min
-local strsplit = strsplit
-local strtrim = strtrim
 local CreateFrame = CreateFrame
 
 local ADDON_PREFIX = "FEM"
@@ -260,36 +250,39 @@ engine:SetScript("OnEvent", function(self, event, ...)
         end
     elseif event == "MAIL_SHOW" then
         HookMailFrame()
-        ArmAuto()
+        S.ArmAuto()
     elseif event == "MAIL_SUCCESS" then
-        if run and run.last and ns.IsAnswerTo(run.last, Num((...))) then
-            run.signals.success = true
+        if S.run and S.run.last and ns.IsAnswerTo(S.run.last, Num((...))) then
+            S.run.signals.success = true
         end
     elseif event == "MAIL_FAILED" then
-        if run and run.last and ns.IsAnswerTo(run.last, Num((...))) then
-            run.signals.failed = true
+        if S.run and S.run.last and ns.IsAnswerTo(S.run.last, Num((...))) then
+            S.run.signals.failed = true
         end
     elseif event == "MAIL_INBOX_UPDATE" then
         -- a waiting run looks at the inbox at its next frame (a new list may have come)
-        if run and run.waiting then
-            run.waiting.updated = true
+        if S.run and S.run.waiting then
+            S.run.waiting.updated = true
         end
-        AutoUpdated()
+        S.AutoUpdated()
     elseif event == "MAIL_CLOSED" then
-        auto = nil
+        S.auto = nil
         ns.Stop("closed")
         -- the selection lasts while the mailbox is open
         if ns.ClearSelection then
             ns.ClearSelection()
         end
     elseif event == "PLAYER_LEAVING_WORLD" then
-        auto = nil
+        S.auto = nil
         ns.Stop("world")
     elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         -- the game refused a call of this AddOn: stop with a clean line instead of trying again
         local blocked = ...
-        if run and not IsSecret(blocked) and blocked == addonName then
+        if S.run and not IsSecret(blocked) and blocked == addonName then
             ns.Stop("blocked")
         end
     end
 end)
+
+-- Handed on to the files after this one
+S.ShowValue, S.Num, S.Str, S.RefreshButton = ShowValue, Num, Str, RefreshButton

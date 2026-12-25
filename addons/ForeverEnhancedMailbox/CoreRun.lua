@@ -1,3 +1,22 @@
+local _, ns = ...
+
+-- The pure logic of a run: what it remembers, what a step's answer means, what is tried again or given up, and why a mail
+-- is left. No game calls (Core.lua describes the snapshot and names the test)
+local S = ns.shared
+
+local ipairs = ipairs
+local pairs = pairs
+local type = type
+local tostring = tostring
+local math_max = math.max
+local string_format = string.format
+local table_concat = table.concat
+local table_remove = table.remove
+
+local Usable = ns.Usable
+local MailKey, ItemLeft, MoneyLeft, Wanted, ShiftBelow = S.MailKey, S.ItemLeft, S.MoneyLeft, S.Wanted, S.ShiftBelow
+local After = S.After
+
 --------------------------------------------------------------------------------
 -- A run and the answers to its steps
 --------------------------------------------------------------------------------
@@ -657,3 +676,6 @@ function ns.WhyLeft(snapshot, run, ended)
     end
     return list
 end
+
+-- Handed on to the files after this one
+S.Remembered, S.DropHold = Remembered, DropHold

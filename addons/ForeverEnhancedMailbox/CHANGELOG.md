@@ -1,5 +1,9 @@
 # Changelog: Forever Enhanced Mailbox
 
+## 1.6.2
+
+- Internal: the two biggest files split into smaller ones; nothing changes in the game
+
 ## 1.6.0
 
 - Settings per character: the settings page has "Settings for" at the top, where a character can get settings of its own, for example another "Keep free bag slots" for your bank character. Without them everything stays as it was, for all characters

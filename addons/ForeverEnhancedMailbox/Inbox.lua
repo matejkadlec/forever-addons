@@ -1,3 +1,16 @@
+local _, ns = ...
+
+-- The inbox and the bags as the collection reads them: the snapshot of the mails (Core.lua describes it), the free slots
+-- and the room in stacks of the normal bags, and whether the inbox is open, Open All runs or a command is pending
+local S = ns.shared
+
+local ipairs = ipairs
+local type = type
+local math_max = math.max
+
+local IsSecret = ns.IsSecret
+local Num, Str = S.Num, S.Str
+
 --------------------------------------------------------------------------------
 -- The inbox as the collection sees it (every value checked with issecretvalue before it is compared)
 --------------------------------------------------------------------------------
@@ -216,3 +229,7 @@ end
 local function Money()
     return Num(GetMoney and GetMoney()) or 0
 end
+
+-- Handed on to the files after this one
+S.BagClass, S.NormalBags, S.InboxItemIDs = BagClass, NormalBags, InboxItemIDs
+S.CanCheckInbox, S.Money = CanCheckInbox, Money

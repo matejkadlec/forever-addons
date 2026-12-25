@@ -1,3 +1,24 @@
+local _, ns = ...
+
+-- The slash commands of /fem, with /fem debug
+local L = ns.L
+local COLOR = ns.COLOR
+local S = ns.shared
+
+local print = print
+local ipairs = ipairs
+local tostring = tostring
+local select = select
+local string_format = string.format
+local string_lower = string.lower
+local table_concat = table.concat
+local table_sort = table.sort
+local strsplit = strsplit
+local strtrim = strtrim
+
+local ADDON_DISPLAY_NAME, SLASH_COMMAND, GetVersion = ns.ADDON_DISPLAY_NAME, ns.SLASH_COMMAND, ns.GetVersion
+local ShowValue, BagClass, NormalBags, Money = S.ShowValue, S.BagClass, S.NormalBags, S.Money
+
 -- Mails /fem debug lists (all the inbox can show: it says of each why the last run left it)
 local DEBUG_MAILS = ns.MAX_INBOX
 
@@ -53,11 +74,11 @@ end
 -- { [mail] = text }, empty before the first run
 local function ReasonsNow(snapshot)
     local reasons = {}
-    if not lastRun or run then
+    if not S.lastRun or S.run then
         return reasons
     end
     -- (the days left go down between two inbox lists, by no more than the time since)
-    local matched = ns.MatchSelection(lastRun.left, snapshot.mails, ns.SELECT_DRIFT + GetTime() - lastRun.at)
+    local matched = ns.MatchSelection(S.lastRun.left, snapshot.mails, ns.SELECT_DRIFT + GetTime() - S.lastRun.at)
     for _, mail in ipairs(snapshot.mails) do
         if matched[mail] then
             reasons[mail] = matched[mail].why
@@ -138,7 +159,7 @@ local function PrintDebug()
     local lines = {
         string_format("state: inbox open %s, Open All running %s, command pending %s, free bag slots %d (keep %d), "
             .. "collecting %s, hint %s, modifier %s", tostring(ns.InboxOpen()), tostring(ns.OpenAllRunning()),
-            pending, ns.FreeSlots(), db.keepFree, run and run.mode or "nothing", tostring(db.hint),
+            pending, ns.FreeSlots(), db.keepFree, S.run and S.run.mode or "nothing", tostring(db.hint),
             ShowValue(GetModifiedClick and GetModifiedClick("MAILAUTOLOOTTOGGLE"))),
         string_format("options (%s): top up stacks %s, wait for the next mails %s; when the mailbox opens: items %s, "
             .. "gold %s; selection boxes %s, right-click %s, end sound %s",
@@ -148,19 +169,19 @@ local function PrintDebug()
         "bags: " .. BagsText(),
         ns.RecipientDebug and ns.RecipientDebug() or "recipients: missing",
         "mail types: " .. KindsText(),
-        "last step: " .. (lastStep or "none"),
-        "last run: " .. (lastLine or "none"),
-        "its answers: " .. (lastRun and lastRun.answers or "none")
+        "last step: " .. (S.lastStep or "none"),
+        "last run: " .. (S.lastLine or "none"),
+        "its answers: " .. (S.lastRun and S.lastRun.answers or "none")
     }
-    if run then
+    if S.run then
         lines[#lines + 1] = string_format("this run: %d steps, %s and %d items (%d into stacks) from %d mails, %d "
-            .. "inbox lists, money since its start %s%s", run.steps, ns.FormatMoney(run.gold), run.items, run.stacked,
-            run.mails, run.lists, ns.FormatMoney(Money() - (run.moneyStart or 0)),
-            run.netted and ", stack rule off (safety net)" or "")
-        if run.waiting then
+            .. "inbox lists, money since its start %s%s", S.run.steps, ns.FormatMoney(S.run.gold), S.run.items, S.run.stacked,
+            S.run.mails, S.run.lists, ns.FormatMoney(Money() - (S.run.moneyStart or 0)),
+            S.run.netted and ", stack rule off (safety net)" or "")
+        if S.run.waiting then
             lines[#lines + 1] = string_format("waiting for the next inbox list: %d s so far (wait %d s, stops at %d s), "
-                .. "CheckInbox %s", GetTime() - run.waiting.start, run.waiting.seconds,
-                run.waiting.seconds + ns.REFRESH_GRACE, run.waiting.checked and "sent" or "not sent")
+                .. "CheckInbox %s", GetTime() - S.run.waiting.start, S.run.waiting.seconds,
+                S.run.waiting.seconds + ns.REFRESH_GRACE, S.run.waiting.checked and "sent" or "not sent")
         end
     end
     if ns.InboxOpen() then

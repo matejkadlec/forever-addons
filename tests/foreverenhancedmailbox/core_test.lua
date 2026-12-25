@@ -1,13 +1,14 @@
 local H = require("harness")
 
--- ForeverEnhancedMailbox's pure logic (Core.lua, FRV-178): which mail and slot the next step takes (top down, slot
+-- ForeverEnhancedMailbox's pure logic (Core.lua and the Core files after it, FRV-178): which mail and slot the next step takes (top down, slot
 -- 16 to 1, COD, GM and secret mail left alone, the free bag slots rule), what a step's answer means, a target that
 -- was not taken, what waits in the inbox, and the texts (money, the chat line of a run, the Shift+click
 -- hint). The expected lines are the ticket's own examples. Since 1.1: the type of a mail and the types switched on
 -- (FRV-348), stacks topped up at the free slots limit (FRV-349), waiting for the next inbox list (FRV-350).
 -- Since 1.5.6 (FRV-932): what was not taken is tried again, what shows late is counted, why a mail was left.
 
-local ns = H.LoadAddon("addons/ForeverEnhancedMailbox", { "Locale.lua", "Core.lua" })
+local ns = H.LoadAddon("addons/ForeverEnhancedMailbox", { "Locale.lua", "Core.lua", "CoreSelection.lua",
+    "CoreRun.lua", "CoreInbox.lua" })
 
 -- A mail as ns.ReadMail gives it: items = { { slot, itemID, count, name } }, listed slot 16 down to 1
 local function Mail(index, fields)
@@ -456,7 +457,7 @@ end)
 -- The type of a mail ("kind" in the code) and the types switched on (FRV-348)
 --------------------------------------------------------------------------------
 
--- The subjects of the English client (GlobalStrings), as ForeverEnhancedMailbox.lua builds them from its globals
+-- The subjects of the English client (GlobalStrings), as Inbox.lua builds them from its globals
 local PATTERNS = {
     sold = ns.PatternFromFormat("Auction successful: %s"),
     won = ns.PatternFromFormat("Auction won: %s"),

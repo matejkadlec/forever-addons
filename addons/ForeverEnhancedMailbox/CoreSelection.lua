@@ -1,3 +1,26 @@
+local _, ns = ...
+
+-- The pure logic of the selection (FRV-352): which mails can be selected, a mail's identity and matching it to the inbox,
+-- the ticks while a run goes; and whether a run waits for the next inbox list. No game calls (Core.lua describes the
+-- snapshot and names the test)
+local L = ns.L
+local S = ns.shared
+
+local ipairs = ipairs
+local pairs = pairs
+local type = type
+local tostring = tostring
+local math_ceil = math.ceil
+local math_max = math.max
+local math_min = math.min
+local math_abs = math.abs
+local string_format = string.format
+local table_concat = table.concat
+local table_remove = table.remove
+
+local Value = ns.Value
+local MailKey = S.MailKey
+
 --------------------------------------------------------------------------------
 -- The selection (FRV-352): mails picked with the checkbox on their inbox row
 --------------------------------------------------------------------------------
@@ -421,3 +444,6 @@ end
 function ns.WaitLine(more, seconds, slashCommand)
     return string_format(L.WAITING, Value(more), more == 1 and L.MAIL or L.MAILS, Value(seconds), slashCommand)
 end
+
+-- Handed on to the files after this one
+S.HoldsAny, S.ShiftBelow, S.LessTarget, S.After = HoldsAny, ShiftBelow, LessTarget, After

@@ -2,11 +2,11 @@ local _, ns = ...
 
 -- The pure logic of a collection, no game calls (tested in tests/foreverenhancedmailbox/core_test.lua): the type of
 -- a mail (the player reads "mail types", the code and the saved settings call them kinds), which mail and slot the
--- next step takes (the mail types switched on, the free bag slots rule, stacks topped up at the limit), what a step's
--- answer means, what waits in the inbox, whether a run waits for the next inbox list, what a run remembers when one
--- comes in the middle of it, the selection of mails (a mail's identity, matching it to the inbox), which bags count as normal bags, the color of an inbox row by the days its mail
--- has left, and the texts (money, the chat lines of a run, the click hints). The inbox comes in as a snapshot
--- read by ForeverEnhancedMailbox.lua:
+-- next step takes (the mail types switched on, the free bag slots rule, stacks topped up at the limit), what waits in
+-- the inbox, which bags count as normal bags, the color of an inbox row by the days its mail has left, and the texts
+-- (money, the click hints). Three files hold the rest of the pure logic (FRV-1076): CoreSelection.lua (the selection,
+-- waiting for the next inbox list), CoreRun.lua (a run and the answers to its steps), CoreInbox.lua (a new inbox list
+-- while a run goes, the chat line of a run). The inbox comes in as a snapshot read by Inbox.lua:
 --   { shown, total, mails = { { index, sender, subject, money, cod, isGM, itemCount, daysLeft, firstLink,
 --     firstQuantity, unsafe, noIdentity, kind, selected, items = { { slot, itemID, count, name }, ... } (slot 16 down to 1),
 --     slots = { [slot] = item }, unread }, ... } }
@@ -19,16 +19,16 @@ local _, ns = ...
 
 local L = ns.L
 
+-- What the AddOn's split files share with the ones after them, and the state of the collection (FRV-1076): each file
+-- takes what it needs from here at its top and hands on what later files need at its end. The state changes, so it is
+-- read as a field of this table where it is used: run, auto, lastStep, lastLine, lastRun (Collect.lua)
+ns.shared = {}
+local S = ns.shared
+
 local ipairs = ipairs
-local pairs = pairs
-local next = next
 local type = type
 local tostring = tostring
 local math_floor = math.floor
-local math_ceil = math.ceil
-local math_max = math.max
-local math_min = math.min
-local math_abs = math.abs
 local string_format = string.format
 local string_upper = string.upper
 local string_lower = string.lower
@@ -511,3 +511,6 @@ function ns.Waiting(snapshot, mode, run, kinds, room)
     end
     return result
 end
+
+-- Handed on to the files after this one
+S.MailKey, S.ItemLeft, S.MoneyLeft, S.Wanted = MailKey, ItemLeft, MoneyLeft, Wanted

@@ -1,3 +1,25 @@
+local _, ns = ...
+
+-- The pure logic of a new inbox list in the middle of a run (what the run remembers moves over to it), and the chat line
+-- of a run. No game calls (Core.lua describes the snapshot and names the test)
+local L = ns.L
+local S = ns.shared
+
+local ipairs = ipairs
+local pairs = pairs
+local next = next
+local type = type
+local math_max = math.max
+local math_min = math.min
+local math_abs = math.abs
+local string_format = string.format
+local table_concat = table.concat
+local table_remove = table.remove
+
+local Value, Count = ns.Value, ns.Count
+local MailKey, HoldsAny, LessTarget, Remembered = S.MailKey, S.HoldsAny, S.LessTarget, S.Remembered
+local DropHold = S.DropHold
+
 --------------------------------------------------------------------------------
 -- A new inbox list while a run goes (FRV-995)
 --------------------------------------------------------------------------------
