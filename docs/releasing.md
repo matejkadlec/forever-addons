@@ -176,7 +176,10 @@ Needed only for the first release of an AddOn, and for an Alpha (a tag ending in
 
 **A red `Due releases` run:** its summary names the AddOn that failed, and the AddOn's job says why. The others went out. Most failures need nothing from you: the next daily run finishes what is not out yet, and **Re-run failed jobs** or the [button](#right-now-the-button) does it now. A cause that stays (the table below) is fixed first.
 
-**"got no clear answer":** the connection broke during the upload, so the file may or may not be on CurseForge, and nothing is sent again until that is clear. The daily run stays red until CurseForge's public list shows the file, or until you answer. When a newer version went out in the meantime, there is nothing left to answer: the old one is never sent after it, and its changes are in the newer one.
+**"got no clear answer":** the connection broke during the upload, so the file may or may not be on CurseForge, and nothing is sent again until that is clear. The daily run stays red until CurseForge's public list shows the file, or until you answer. Nothing is left to answer, and the old file is not sent, once
+
+- an unclear Beta was followed by any newer version, or an unclear Release by a newer Release: its changes are in that one's changelog. An unclear Release with only a newer Beta after it still needs your answer, and no later Release goes out before it
+- a later version [replaces](#a-bad-beta) an unclear Release: it can then only be recorded as there
 
 To answer:
 

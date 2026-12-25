@@ -660,6 +660,28 @@ class OnceTests(Case):
                     self.assertEqual(self.world.plan(ANSWER=answer, ADDON=about), [], (old, new))
                     self.assertIn("%s, which %s followed" % (old, new), self.world.results()[""][1])
 
+    def test_an_unclear_release_with_only_a_newer_beta_waits_for_the_answer(self):
+        self.world.out("1.2.0", ago(5), state="started")
+        self.world.out("1.3.0-beta", ago(4))
+        self.world.addon("1.3.0", "## 1.3.0\n- new\n\n" + CHANGELOG)
+        self.assertEqual(self.tags(), ["Camp-v1.2.0"], "asked about on every run, before any later Release")
+        self.assertEqual(self.tags(ANSWER=ra.ANSWER_NOT_THERE, ADDON="Camp"), ["Camp-v1.2.0"])
+
+    def test_an_answer_never_sends_a_release_that_was_taken_back(self):
+        self.world.out("1.2.0", ago(5), state="started", sha=HEAD)
+        item, = self.world.plan(ANSWER=ra.ANSWER_NOT_THERE, ADDON="Camp")
+        text = "## 1.2.1 (replaces 1.2.0)\n- fix\n\n" + CHANGELOG
+        # the button's run started before the fix was merged, or is started again: master's changelog decides
+        real, self.world.github.text = self.world.github.text, lambda path, ref: text
+        self.assertEqual((self.world.job(item, ANSWER=ra.ANSWER_NOT_THERE)[0], self.uploads()), (0, 0))
+        self.world.github.text = real
+        self.world.addon("1.2.1", text)
+        self.world.out("1.2.1-beta", ago(1))
+        self.assertEqual(self.tags(ANSWER=ra.ANSWER_NOT_THERE, ADDON="Camp"), [])
+        self.assertIn("1.2.0, which 1.2.1 replaces", self.world.results()[""][1])
+        self.assertEqual(self.tags(), [], "and the daily run does not ask about it")
+        self.assertEqual(self.tags(ANSWER=ra.ANSWER_THERE, ADDON="Camp"), ["Camp-v1.2.0"], "it may be recorded")
+
     def test_an_answer_with_several_unclear_uploads(self):
         # two Betas: the newest is asked about, the older one is in its changelog
         self.world.out("1.2.0-beta", ago(3), state="started")

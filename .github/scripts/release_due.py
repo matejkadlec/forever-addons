@@ -257,18 +257,22 @@ class Decision:
             return result("Release", NOT_DUE, "only Internal: changes since %s" % addon.release)
         return self.release_from(addon, addon.version, "changes since %s, right now" % addon.release)
 
-    def answered(self, addon, about=""):
+    def answered(self, addon, answer, about=""):
         """The upload without a clear answer that the maintainer's word is about: the newest Beta or Release of them that
-        nothing newer followed, since an older file sent now would be the newest one for players. With a Beta and a
-        Release open he names the tag (about)."""
+        nothing newer followed, since an older file sent now would be the newest one for players. A Release that the
+        changelog has taken back is never sent either, only recorded when it is there. With a Beta and a Release open he
+        names the tag (about)."""
         betas_and_releases = [version for version, _ in addon.releases + addon.betas]
         open_ones, followed = {}, []
         for entry in sorted((entry for entry in addon.entries if entry["state"] == "started"),
                             key=lambda entry: ra.version_key(entry["version"])):
             out = [version for version, _ in addon.releases] if entry["kind"] == "release" else betas_and_releases
             newest = max(out, key=ra.version_key, default=None)
+            replaced = entry["kind"] == "release" and ra.replaced_by(entry["version"], addon.sections)
             if newest and ra.version_key(newest) > ra.version_key(entry["version"]):
                 followed.append("%s, which %s followed" % (entry["version"], newest))
+            elif replaced and answer != ra.ANSWER_THERE:
+                followed.append("%s, which %s replaces" % (entry["version"], replaced))
             else:
                 open_ones[entry["kind"]] = "%s-v%s" % (addon.name, entry["version"])
         tags = [tag for tag in open_ones.values() if about in ("", tag)]
@@ -294,7 +298,7 @@ class Decision:
         if not match:
             raise ra.ReleaseError("## Version: %r is no version" % addon.version)
         if answer:
-            return self.answered(addon, about)
+            return self.answered(addon, answer, about)
         if not addon.release and not addon.beta:
             return [result("", NOT_DUE, "never released: the first release is the maintainer's step"
                            + (" (its run failed: run it again)" if any(addon.unfinished(entry["version"]) for entry in addon.entries)
@@ -418,7 +422,7 @@ def state(root, env, github, code_root=None, now=None):
                       and part["sha"] == env.get("CODE_SHA")), None)
         # An old run started again has an old changelog: whether the version was replaced since, master says
         path = "addons/%s/CHANGELOG.md" % info["addon"]
-        replaced = info["release_type"] == "release" and not answer and ra.replaced_by(
+        replaced = info["release_type"] == "release" and answer != ra.ANSWER_THERE and ra.replaced_by(
             info["version"], ra.changelog_sections(github.text(path, "master"), path))
         if still is None or replaced:
             why = "replaced by %s" % replaced if replaced else "; ".join(describe(part) for part in row["results"])
