@@ -16,9 +16,20 @@ The game gives AddOns no list of the objects around you, so the AddOn learns abo
 | **Soft target** | The game's interact range | The game's interact key switched on (in its Controls options), or a gamepad | Only camp features you can interact with, and only the one the game offers you; nothing to point at. The AddOn changes no game setting. Counts as in range |
 | **Hover** | As far as you can see | Point your cursor at the object | The game tells the AddOn the object's name, not where it is, so the place shown, and the TomTom waypoint ("Tanning Rack (seen from here)"), is where you stood; finding the object in range later moves the waypoint to the exact place. A name the game is still loading is read the moment it arrives, and an object that comes under a cursor you do not move (you walk or turn the camera) is found too. Anvils are skipped here too, and so is a player or a pet that is named like a camp feature |
 | **Nameplates** | As far as nameplates show | A camp feature that is a unit (the Engineering bots may be), with its kind of nameplates shown | Counts as in sight, like a hover |
-| **Shared** | The whole zone and beyond | Other players who run the AddOn | Only what others placed or found in range |
+| **Shared** | The whole zone and beyond | Other players who run the AddOn | Only what others placed or found in range, as they report it (see Reports of other players below) |
 
 When you place a camp object yourself, or find one in range, the AddOn sends it to the other players who run the AddOn (see Privacy below); an object you stay in range of goes out again every 5 minutes, for players who arrive later. What cannot go out at once (in the first seconds after a login, before the AddOn's channel is joined, or while the game holds back AddOn messages) goes out as soon as it can; a placed object never once its 15 minutes are over.
+
+### Reports of other players
+
+The AddOn cannot check whether a camp object another player reports really stands there, so it limits what reports that are not true can do:
+
+- Reports are taken only from the AddOn's own channel, your guild and your party or raid, never from a whisper
+- One player's reports count at most 6 times a minute, and at most 12 of the camp objects you know at a time can come from one player; further ones are dropped until one of the 12 is gone or you see it yourself
+- A report never shortens the time of an object you found in range yourself
+- A reported object nobody reports again is gone after 15 minutes at the latest
+
+"Show camp features others found" off ignores all reports, and "Share with: My guild and group only" takes only those of your guild and your party or raid.
 
 ## The alert
 

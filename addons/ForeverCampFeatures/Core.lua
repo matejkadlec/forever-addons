@@ -35,6 +35,8 @@ ns.MESSAGE_VERSION = MESSAGE_VERSION
 -- A sender may report this many objects per window (seconds); more are dropped
 ns.RATE_LIMIT = 6
 ns.RATE_WINDOW = 60
+-- At most this many known objects at once stand on one sender's reports; a report of one more is dropped (FRV-1014)
+ns.SENDER_LIMIT = 12
 
 -- Two reports of one object closer than this are the same object (yards); a hover is only "near where you
 -- stood", so it merges from further away
@@ -206,7 +208,8 @@ end
 
 -- An entry: { key, map, x, y, time (placed or last seen), kind ("p"/"s"), expires, source, alerted, owner (the
 -- character who placed it, only for your account's own placements), toSend (your placement still has to go out to the
--- channel, Share.lua) }
+-- channel, Share.lua), sender (the player whose report it stands on, nil once you see it yourself), inRange (you found it
+-- in range after another way did) }
 
 -- True for a placement whose lifetime is over: it stays in the list for FINISHED_GRACE only to take what is still seen
 -- or reported of it, and counts as gone for everything else (the list, alerts, waypoints, sharing)
@@ -295,15 +298,46 @@ function ns.FindEntry(list, find, sizeOf, now, worldOf)
     return own or other
 end
 
+-- How many known objects that still stand are there by this sender's reports
+function ns.CountFrom(list, sender, now)
+    local count = 0
+    for _, entry in ipairs(list) do
+        if entry.sender == sender and entry.expires > now then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+-- True when a placement reported by others gives the entry its time: a later one is a new object in the same spot, an
+-- earlier one the exact time of an object only seen, but never of one you found in range yourself, whose time it would
+-- shorten (FRV-1014). Your own placement's time is exact already
+local function TakesPlacement(entry, find)
+    if entry.owner then
+        return false
+    end
+    if entry.kind == "p" then
+        return find.time > entry.time
+    end
+    local foundInRange = entry.inRange or entry.source == ns.SOURCE_RANGE
+    return not foundInRange or find.time >= entry.time
+end
+
 -- Add a find (key, map, x, y, time, kind, source, and owner for your own placement) to the list or merge it into
 -- the entry of the same object; returns the entry, true when it is a new one, and true when the find's placement time
 -- became the entry's (a new object in a known spot). A placement time is exact, a sighting only says the object stood
 -- there then, so it lasts at most its lifetime from the latest sighting. now is the time of the call (the find's own
 -- when nil, as for a sighting); a find of a finished placement changes nothing. worldOf compares finds of different
--- maps (ns.FindEntry; without it they never meet)
+-- maps (ns.FindEntry; without it they never meet). A report has its find.sender: the entry it adds or gives a new time
+-- counts for that player until another one's report does the same or you see the object. Returns nil and changes nothing
+-- when the sender has SENDER_LIMIT of them already and this is none of them
 function ns.AddFind(list, find, duration, sizeOf, now, worldOf)
     now = now or find.time
     local entry = ns.FindEntry(list, find, sizeOf, now, worldOf)
+    if find.sender and not (entry and entry.sender == find.sender)
+        and ns.CountFrom(list, find.sender, now) >= ns.SENDER_LIMIT then
+        return nil, false, false
+    end
     if not entry then
         entry = {
             key = find.key,
@@ -315,6 +349,7 @@ function ns.AddFind(list, find, duration, sizeOf, now, worldOf)
             expires = find.time + duration,
             source = find.source,
             owner = find.owner,
+            sender = find.sender,
             alerted = false
         }
         list[#list + 1] = entry
@@ -324,6 +359,12 @@ function ns.AddFind(list, find, duration, sizeOf, now, worldOf)
         return entry, false, false
     end
     local placed = false
+    if not find.sender then
+        entry.sender = nil
+    end
+    if find.source == ns.SOURCE_RANGE then
+        entry.inRange = true
+    end
     if find.kind == "p" then
         if find.owner then
             -- you placed it again: the new one's place and time
@@ -331,16 +372,17 @@ function ns.AddFind(list, find, duration, sizeOf, now, worldOf)
             entry.time = find.time
             entry.expires = find.time + duration
             placed = true
-        elseif not entry.owner and (entry.kind ~= "p" or find.time > entry.time) then
-            -- a later placement is a new object in the same spot (your own one's time is exact already)
+        elseif TakesPlacement(entry, find) then
             entry.kind = "p"
             entry.time = find.time
             entry.expires = find.time + duration
+            entry.sender = find.sender
             placed = true
         end
     elseif entry.kind == "s" and find.time > entry.time then
         entry.time = find.time
         entry.expires = find.time + duration
+        entry.sender = find.sender
     end
     if entry.source == ns.SOURCE_HOVER and find.source ~= ns.SOURCE_HOVER then
         -- an exact place replaces where you stood when you saw it

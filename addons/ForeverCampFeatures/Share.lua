@@ -4,8 +4,9 @@ local _, ns = ...
 -- format: object, map, coordinates, placed or seen, age) to the other players who run the AddOn.
 -- Route: a custom chat channel the AddOn joins by itself, C_ChatInfo.SendAddonMessage with the CHANNEL distribution;
 -- while the channel is not joined, or with "Share with: My guild and group only" (FRV-591), which leaves the channel, the
--- guild and your party or raid instead. Received reports are validated
--- (Core.lua), rate-limited per sender and merged with what is known. The chat lockdown is checked before every send;
+-- guild and your party or raid instead. Reports are taken only from these routes, never from a whisper, and validated
+-- (Core.lua), rate-limited per sender, held to a number of known objects per sender and merged with what is known.
+-- The chat lockdown is checked before every send;
 -- SendAddonMessage's own result tells whether the game took a message: only a message it took counts as sent, each
 -- route for itself, so what could not go out (no channel yet, the lockdown, a refusal) goes out later (FRV-1013).
 -- C_ChatInfo.AreOutgoingAddonChatMessagesRestricted() is only shown in /fcf debug: Blizzard reads it to load a
@@ -75,7 +76,8 @@ local stats = {
     received = {},   -- distribution -> count
     invalid = 0,
     limited = 0,
-    ignored = 0,     -- "Show objects others found" off, the object switched off, or not from the guild or the group
+    full = 0,        -- the sender has SENDER_LIMIT known objects already
+    ignored = 0,     -- "Show objects others found" off, the object switched off, or not on a route reports are taken from
     lockdown = 0,    -- chat lockdown
     noRoute = 0,     -- no channel, no guild, no group (an entry counts once per RESEND_INTERVAL)
     joinTries = 0,
@@ -588,17 +590,39 @@ function ns.SharePending(entries)
 end
 
 -- Where the messages of your guild and group come from
-local CLOSE = { GUILD = true, RAID = true, PARTY = true, INSTANCE_CHAT = true }
+local CLOSE = { GUILD = true, RAID = true, PARTY = true }
 
--- A message of another player who runs the AddOn
-local function OnAddonMessage(prefix, text, distribution, sender)
+-- True when a message on a channel came through the AddOn's own: by the channel's name, else by its number; where the
+-- client gives neither, there is nothing that names another one
+local function IsOwnChannel(number, name)
+    local plain = PlainString(name)
+    if plain and plain ~= "" then
+        return IsOurName(plain)
+    end
+    if IsSecret(number) or type(number) ~= "number" or number == 0 then
+        return true
+    end
+    return number == ChannelID()
+end
+
+-- True for the routes the AddOn sends on, the only ones a report is taken from (FRV-1014): your guild and group, and its
+-- own channel unless you share with those alone. Never a whisper, which could aim made-up reports at one player
+local function IsTakenFrom(distribution, number, name)
+    if CLOSE[distribution] then
+        return true
+    end
+    return distribution == "CHANNEL" and ToEveryone() and IsOwnChannel(number, name)
+end
+
+-- A message of another player who runs the AddOn (the payload of CHAT_MSG_ADDON)
+local function OnAddonMessage(prefix, text, distribution, sender, _, _, channelNumber, channelName)
     if IsSecret(prefix) or prefix ~= PREFIX then
         return
     end
     text, distribution, sender = PlainString(text), PlainString(distribution) or "?", PlainString(sender)
     stats.received[distribution] = (stats.received[distribution] or 0) + 1
     local db = ns.GetDB()
-    if not (db.enabled and db.showShared) or not (ToEveryone() or CLOSE[distribution]) then
+    if not (db.enabled and db.showShared) or not IsTakenFrom(distribution, channelNumber, channelName) then
         stats.ignored = stats.ignored + 1
         return
     end
@@ -620,8 +644,11 @@ local function OnAddonMessage(prefix, text, distribution, sender)
         stats.ignored = stats.ignored + 1
         return
     end
-    ns.ReportFind({ key = report.key, map = report.map, x = report.x, y = report.y, time = now - report.age,
-        kind = report.kind, source = ns.SOURCE_SHARED })
+    local _, _, isFull = ns.ReportFind({ key = report.key, map = report.map, x = report.x, y = report.y,
+        time = now - report.age, kind = report.kind, source = ns.SOURCE_SHARED, sender = sender })
+    if isFull then
+        stats.full = stats.full + 1
+    end
     ns.PruneSenders(senders, now)
 end
 
@@ -663,7 +690,7 @@ function ns.DebugShareLines()
     lines[#lines + 1] = string_format(L.DEBUG_SENT, CountsText(stats.sent, stats.results), stats.lockdown,
         stats.noRoute)
     lines[#lines + 1] = string_format(L.DEBUG_RECEIVED, CountsText(stats.received), stats.invalid,
-        lastInvalid or "-", stats.limited, stats.ignored)
+        lastInvalid or "-", stats.limited, stats.full, ns.SENDER_LIMIT, stats.ignored)
     local shared = 0
     for _, entry in ipairs(ns.Known()) do
         if entry.source == ns.SOURCE_SHARED then
