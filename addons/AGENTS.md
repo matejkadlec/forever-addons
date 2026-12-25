@@ -52,6 +52,21 @@ The AddOn inventory is in the root guide. ForeverFreeMarket, ForeverCraftQueue, 
 
 ---
 
+## Splitting a file
+
+When a file is split is the size rule's ([root guide, Coding Rules](../AGENTS.md#coding-rules), File size); this is how:
+
+- The parts go into a lower-case folder named after the file, where it stood: `trade/Picks.lua` becomes `trade/picks/*.lua`. An AddOn with fewer than about 15 Lua files of its own stays flat and gives the parts a common prefix (`CoreRun.lua`)
+- The `.toc` lists the parts where the file stood, in the order their code had in it. A local is visible only below its declaration, so the old order is always a valid load order
+- The parts share through one module table on the AddOn's namespace that the first part makes (`FM.PicksPlan = {}`), never through a new global. A part takes what it needs at its top under the same name (`local Batch = P.Batch`) and hands on at its end what later parts use (`P.Batch = Batch`)
+- A local that a function assigns to is state: it is never copied into another file, it becomes a field of the module table and is read and written there
+- Nothing else changes on the way: the names and arguments of the namespace's functions stay, nothing is renamed, reformatted or fixed
+- Two commits: the move alone, then the glue. `scripts/same-code.py <before> <after> <paths>` lists every function whose compiled code differs; in a split these are only the functions that read or write moved state, and the pull request lists them ([`tests/README.md`](../tests/README.md#proving-a-refactor))
+- Tests name the folder, not its files (a folder entry of `H.LoadAddon` reads the `.toc`); tools and documents that name the old file change in the same pull request, `tests/fixtures/size_limits.txt` among them
+- New files need a restart of the game, not `/reload`
+
+---
+
 ## WoW Chat Message Rules
 
 - These rules apply to first-party Forever AddOns in `addons/`
