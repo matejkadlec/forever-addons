@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua, trade/Calc.lua, trade/Places.lua: a vendor's limited item that was sold out at your
+-- ForeverFreeMarket trade/sources/, trade/calc/, trade/Places.lua: a vendor's limited item that was sold out at your
 -- visit (FRV-714).
 -- Rules:
 --   * ForeverArtisan saves the units left at your visit (limited): 0 is sold out, a limited offer with nothing in stock;
@@ -13,7 +13,7 @@
 local H = require("harness")
 local M = require("passmarket")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/sources/",
     "trade/Places.lua" }
 local ITEM = "301"
 
@@ -98,7 +98,7 @@ H.test("sold-out vendor offer: no Vendor flip, no vendor pick, the material from
 end)
 
 H.test("sold-out vendor offer: a pattern's line says it was sold out at your visit", function()
-    local FM = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "trade/Sources.lua", "trade/Calc.lua",
+    local FM = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "trade/sources/", "trade/calc/",
         H.MARKET_TABLE })
     local function Text(limited)
         local lines = {}

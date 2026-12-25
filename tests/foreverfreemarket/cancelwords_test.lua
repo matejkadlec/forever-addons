@@ -15,7 +15,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "trade/Places.lua",
-    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua" }
+    "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua" }
 local B = F.Base36
 local NOW = 400000 -- minutes since FM.EPOCH
 local SWORD, CLOTH = 2488, 4306

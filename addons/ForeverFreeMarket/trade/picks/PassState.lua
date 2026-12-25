@@ -231,7 +231,7 @@ local function Share(row, d, n, listed, price)
     return FM.SellShare(n, listed, d.perDay, d.commodity, price, row.usual, row.key)
 end
 
--- Buyers of an item from the deep scan records of the last 3 days (FM.Buyers in trade/Calc.lua: one copy for Picks
+-- Buyers of an item from the deep scan records of the last 3 days (FM.Buyers in trade/calc/FlipRule.lua: one copy for Picks
 -- and the flip rule, FRV-135), the units listed on average, today's scans' minimums
 local function Demand(key)
     local d = PP.P.demand[key]

@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua (FM.VendorFlipRow, FM.FlipTabRows), ui/table/*.lua: the Vendor tab's rows as the Flip tab's
+-- ForeverFreeMarket trade/calc/FlipTab.lua (FM.VendorFlipRow, FM.FlipTabRows), ui/table/*.lua: the Vendor tab's rows as the Flip tab's
 -- Vendor flips (FRV-327).
 -- Rules:
 --   * a vendor row with units from a vendor pick's demand rules (row.flipMax, FM.VendorFlipSizer) is a Flip row of
@@ -18,7 +18,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Upgrades.lua", "ui/Upgrades.lua",
+    "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Upgrades.lua", "ui/Upgrades.lua",
     "ui/Chart.lua", H.MARKET_TABLE }
 
 -- The maps of these tests (as places_test.lua): Kalimdor with Teldrassil, Darnassus in it, and Darkshore
@@ -41,7 +41,7 @@ local function Setup()
     return FM, env
 end
 
--- A Vendor tab row as the pass makes it (trade/Calc.lua), sized by the demand rules (flipMax, flipDep, flipCommodity)
+-- A Vendor tab row as the pass makes it (trade/calc/), sized by the demand rules (flipMax, flipDep, flipCommodity)
 local function VendorRow(key, over)
     local row = { key = key, sell = 800, offer = DARKSHORE, offers = { DARKSHORE, DARNASSUS }, vendorUnit = 90,
         profit = 800 * 0.95 - 90, p1g = (800 * 0.95 - 90) / 90 * 10000, minSell = 90 / 0.95, usual = 800,
@@ -99,7 +99,7 @@ end)
 
 H.test("vendor flips: the Flip tab's filters, Buy cell, outlier rule and footer", function()
     local FM = Setup()
-    FM.IsExcluded = function() return false end -- trade/Sources.lua's, not loaded here
+    FM.IsExcluded = function() return false end -- trade/sources/Items.lua's, not loaded here
     FM.trade = { flips = { AHFlip("900", "under"), AHFlip("901", "dip") },
         vendor = { VendorRow("500"), VendorRow("501", { sell = 20000, profit = 20000 * 0.95 - 90 }) } }
     local tab
@@ -182,7 +182,7 @@ end)
 
 H.test("vendor flips: Hide outlier rows fences their profit per 1g apart from the AH flips'", function()
     local FM = Setup()
-    FM.IsExcluded = function() return false end -- trade/Sources.lua's, not loaded here
+    FM.IsExcluded = function() return false end -- trade/sources/Items.lua's, not loaded here
     local flips = {}
     for i = 1, 8 do flips[i] = AHFlip(tostring(900 + i), "under") end -- p1g 4000 each
     FM.trade = { flips = flips, vendor = { VendorRow("500"), VendorRow("501") } }

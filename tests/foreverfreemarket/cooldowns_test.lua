@@ -20,7 +20,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-    "trade/CooldownData.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Cooldowns.lua",
+    "trade/CooldownData.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Cooldowns.lua",
     H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000

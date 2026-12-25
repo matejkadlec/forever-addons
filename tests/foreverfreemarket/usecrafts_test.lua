@@ -1,5 +1,5 @@
 -- ForeverFreeMarket: a craft made by using an item, the Salt Shaker (FRV-544; trade/CooldownData.lua FM.USE_CRAFTS,
--- trade/Sources.lua, trade/Cooldowns.lua, trade/Calc.lua, trade/picks/, trade/Crafts.lua).
+-- trade/sources/, trade/Cooldowns.lua, trade/calc/, trade/picks/, trade/Crafts.lua).
 -- Rules:
 --   * the client's data: the Salt Shaker (item 15846, Leatherworking 250) turns a Deeprock Salt into a Refined one by its
 --     use (spell 19566), once in 71 hours
@@ -19,8 +19,8 @@ local H = require("harness")
 local B = require("fixtures").Base36
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Diff.lua",
-    "trade/Sources.lua", "trade/RequirementData.lua", "trade/CooldownData.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Crafts.lua", "trade/Cooldowns.lua",
+    "trade/sources/", "trade/RequirementData.lua", "trade/CooldownData.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua",
+    "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Crafts.lua", "trade/Cooldowns.lua",
     "ui/OpenRecipe.lua", H.MARKET_TABLE }
 local SHAKER, SALT, REFINED, HIDE = "15846", "8150", "15409", "15407"
 local USE = 19566

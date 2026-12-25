@@ -35,7 +35,7 @@ local COUNT, EMPTY, M, Name = PP.COUNT, PP.EMPTY, PP.M, PP.Name
 -- secs, ahead = { ["character@station"] = the seconds of crafting there of the picks so far, of your set picks still to
 -- come }, wanted = { [character] = { [station] = true } } what the candidates' own recipes need }
 
--- The character that crafts it and the stations it would have to place (trade/Sources.lua FM.CampToPlace)
+-- The character that crafts it and the stations it would have to place (trade/sources/CraftStations.lua FM.CampToPlace)
 function FM.CampNeeds(craft)
     if FM.CampToPlace then return FM.CampToPlace(craft) end
     return FM.PlayerName and FM.PlayerName() or "", EMPTY

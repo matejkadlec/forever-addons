@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua with trade/Legacy.lua: the Legacy perk Bartering in vendor prices (FRV-411).
+-- ForeverFreeMarket trade/sources/ with trade/Legacy.lua: the Legacy perk Bartering in vendor prices (FRV-411).
 -- Rules:
 --   * price for you = seen / (1 - 0.05 x the visitor's Bartering rank at the visit) x (1 - 0.05 x your rank now)
 --   * the visitor's rank at the visit: FM.LegacyRankAt (a visit older than its first history entry counts at that
@@ -18,7 +18,7 @@ local H = require("harness")
 local F = require("fixtures")
 local B = F.Base36
 
-local SOURCES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Legacy.lua", "trade/Sources.lua" }
+local SOURCES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Legacy.lua", "trade/sources/" }
 local NOW_MINUTES = 400000
 local ITEM = "2678"
 local DAY = 86400
@@ -155,8 +155,8 @@ H.test("bartering: with the reputation discount both factors are multiplied", fu
 end)
 
 H.test("bartering: a vendor material's cost in a craft is the converted price", function()
-    local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Legacy.lua", "trade/Sources.lua",
-        "trade/Calc.lua", "trade/Crafters.lua" })
+    local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Legacy.lua", "trade/sources/",
+        "trade/calc/", "trade/Crafters.lua" })
     History(FM, env, "Alice", { { 10 * DAY, 0 } })
     Contacts(env, "Alice-Realm", 3600, 5, Spices(100))
     MyRank(FM, env, 2)
@@ -166,11 +166,11 @@ end)
 
 H.test("bartering: a Vendor flip is bought at the converted price", function()
     local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Legacy.lua",
-        "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
+        "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
     History(FM, env, "Alice", { { 10 * DAY, 0 } })
     Contacts(env, "Alice-Realm", 3600, 5, Spices(100))
     MyRank(FM, env, 2)
-    -- the pass makes a vendor row from the sources' cheapest offer (trade/Calc.lua): its unit, its profit at 8s on the AH
+    -- the pass makes a vendor row from the sources' cheapest offer (trade/calc/): its unit, its profit at 8s on the AH
     local v = FM.Sources().vendors[ITEM]
     local offer = v and v.best
     H.eq(offer and offer.unit, 90, "the offer the pass reads: 90c")
@@ -212,7 +212,7 @@ H.test("bartering: Learn's price of a vendor's pattern is converted, a trainer's
 end)
 
 H.test("bartering: the item tooltip's vendor line is the converted price, with one line naming the rank", function()
-    local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Legacy.lua", "trade/Sources.lua",
+    local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Legacy.lua", "trade/sources/",
         "trade/Crafts.lua", "trade/Cost.lua", "trade/Pool.lua", "ui/Tooltip.lua" })
     FM.StockUnits = function() return {} end
     FM.Owned = function() return 0, 0, 0, 0 end
@@ -247,7 +247,7 @@ end)
 -- The row tooltips (ui/RowTips.lua) with the Bartering line at rank 2, a tooltip that records its texts, and the count of
 -- that line in it
 local ROWTIPS = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Legacy.lua",
-    "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE,
+    "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE,
     "ui/RowTips.lua" }
 local LINE = "With your Legacy perk Bartering (2/2): 10% off vendor prices"
 

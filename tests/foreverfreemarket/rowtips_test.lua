@@ -28,7 +28,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE, "ui/RowTips.lua" }
 
 local GREEN = "|cFF33FF66"
@@ -41,7 +41,7 @@ end
 local function Load()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
     FM.InitializeSavedData()
-    FM.IsExcluded = function() return false end -- trade/Sources.lua's, not loaded here
+    FM.IsExcluded = function() return false end -- trade/sources/Items.lua's, not loaded here
     -- every character CHAR wide, a texture nothing (the pads are what the test measures)
     FM.TipTextWidth = function(text) return #Uncolored(text):gsub("|T.-|t", "") * CHAR end
     local r = FM.R()
@@ -475,7 +475,7 @@ end)
 H.test("row tooltips: a pick's Result per craft carries the plan's totals, Craft none; Make once crafted (FRV-547)", function()
     local FM = Load()
     local row = CraftRow()
-    row.craft.makes = 2 -- its values are per craft already (trade/Calc.lua: net = sell x makes x 0.95)
+    row.craft.makes = 2 -- its values are per craft already (trade/calc/: net = sell x makes x 0.95)
     local crafted = 0
     FM.CraftedSince = function() return crafted end
     local pick = { key = "800", kind = "craft", rank = 1, score = 1, invest = 1000, row = row, made = 14, matRuns = 7,

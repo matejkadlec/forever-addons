@@ -2,7 +2,7 @@ local _, FM = ...
 
 -- The numbers of the row menu's two dialogs (ui/AddPick.lua): "Add item to Picks..." (FRV-381, a set pick with your max
 -- prices) and "Snipe materials..." / "Snipe this item..." (FRV-382, the sniper's targets for n items). No frames here:
--- the preview of the pick comes from trade/Calc.lua's FM.PickPreview, these functions read it
+-- the preview of the pick comes from trade/calc/Light.lua's FM.PickPreview, these functions read it
 
 local type = type
 local ipairs = ipairs

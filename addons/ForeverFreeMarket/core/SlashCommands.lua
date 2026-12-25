@@ -126,7 +126,7 @@ local function ItemSummary(rest)
         -- this character's crafts of it (trade/Crafts.lua): how many, the newest and its materials' basis
         local crafted = FM.CraftReport and FM.CraftReport(key)
         if crafted then FM.Print(FM.GetName(key) .. ":", crafted) end
-        -- what you hold of it as the picks count it, and how the bank part was counted (FRV-98, trade/Sources.lua)
+        -- what you hold of it as the picks count it, and how the bank part was counted (FRV-98, trade/sources/Owned.lua)
         if FM.Owned and FM.BankCountSource then
             local all, _, _, bags = FM.Owned(key)
             local how, at = FM.BankCountSource()

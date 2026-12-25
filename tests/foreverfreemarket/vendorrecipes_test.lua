@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua, trade/QuestieVendors.lua: recipes only a vendor's pattern tells of (FRV-199).
+-- ForeverFreeMarket trade/sources/, trade/QuestieVendors.lua: recipes only a vendor's pattern tells of (FRV-199).
 -- Rules:
 --   * a recipe ForeverArtisan does not list (the Forever profession window leaves some out while unlearned) is built
 --     from its pattern's lines: the made item ("Use: Teaches you how to craft X.") and the materials on the line after
@@ -20,7 +20,7 @@
 --     window (a linked profession, a guild's, an NPC crafting) is never read
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Snapshot.lua", "scan/Characters.lua", "trade/Sources.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Snapshot.lua", "scan/Characters.lua", "trade/sources/",
     "trade/QuestieVendors.lua" }
 
 -- Turtle Scale Gloves' pattern as ForeverArtisan_Contacts saves it at Pratt McGrubben (from the maintainer's data)

@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/picks/, trade/Calc.lua: how long a pick's listing runs (FRV-830).
+-- ForeverFreeMarket trade/picks/, trade/calc/: how long a pick's listing runs (FRV-830).
 -- Rules:
 --   * a pick that sells on the AH and is no flip (a craft, a vendor resell, what you hold) lists for 2 or 8 hours by the
 --     length rule (FM.ListingLength, FRV-828), never 24: by its share that sells, its margin after the cut and its deposit
@@ -17,7 +17,7 @@ local F = require("fixtures")
 local M = require("passmarket")
 local W = require("holdings")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/calc/",
     "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "ui/RowTips.lua", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000

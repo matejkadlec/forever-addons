@@ -16,7 +16,7 @@ W.FILES = {}
 for _, file in ipairs(M.FILES) do
     W.FILES[#W.FILES + 1] = file
     if file == "scan/Ledger.lua" then W.FILES[#W.FILES + 1] = "scan/Worth.lua" end
-    if file == "trade/Sources.lua" then W.FILES[#W.FILES + 1] = "trade/RepRouteData.lua" end
+    if file == "trade/sources/" then W.FILES[#W.FILES + 1] = "trade/RepRouteData.lua" end
 end
 for _, file in ipairs({ "trade/Crafts.lua", "trade/Pool.lua" }) do W.FILES[#W.FILES + 1] = file end
 

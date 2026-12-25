@@ -17,7 +17,7 @@ local _, FM = ...
 --                          pattern comes from besides vendors, { list = up to FM.DROP_SOURCES_SHOWN sources, more = how
 --                          many others }, a source { kind = "npc", "object" or "quest", name, zone, mapID, x, y }; nil
 --                          for none. A recipe no vendor sells is in the table only with drops
---   FM.DropSources(route)  the sources of a drop route (trade/Sources.lua) as Learn shows them (FRV-799): with other
+--   FM.DropSources(route)  the sources of a drop route (trade/sources/) as Learn shows them (FRV-799): with other
 --                          players' counts (trade/FarmPlayers.lua) the mobs they saw drop it first, else its own
 --   FM.QuestieVendor(id)   { npc, mapID, x, y, zone, where, faction = its faction template } of a vendor friendly to your
 --                          faction, nil else
@@ -29,7 +29,7 @@ local _, FM = ...
 --                          FM.NextFrame asks it: a number holds fn, and the read while nobody else waits for it (the
 --                          first pass of a session in a fight, FRV-569)
 -- The read ends with FM.sources dropped, so the next pass has the new routes without a /reload: the pass that waits for
--- it (FRV-568, trade/Calc.lua), else the session's first one. An error in it ends it as without QuestieDB.
+-- it (FRV-568, trade/calc/), else the session's first one. An error in it ends it as without QuestieDB.
 
 local type = type
 local pairs = pairs

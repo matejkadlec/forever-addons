@@ -608,7 +608,7 @@ function FM.TableRefreshGlow(on)
     if on then refresh.waitPulse:Play() else refresh.waitPulse:Stop() end
 end
 
--- The table is open (trade/Sources.lua: a change of your bags, bank or mail shows the plan's progress while it shows);
+-- The table is open (trade/sources/: a change of your bags, bank or mail shows the plan's progress while it shows);
 -- v: another view
 function FM.TableShown(v)
     local f = (v or view).frame

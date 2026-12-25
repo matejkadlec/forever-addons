@@ -505,7 +505,7 @@ local function AHRows(t)
     return list
 end
 
--- The readings of the gear you own (trade/Sources.lua), nearest first: an item in two places is listed at the first
+-- The readings of the gear you own (trade/sources/Owned.lua), nearest first: an item in two places is listed at the first
 local function OwnedReadings()
     local bank, bankAt, bankOpen
     if FM.BankGear then bank, bankAt, bankOpen = FM.BankGear() end

@@ -16,7 +16,7 @@ local _, FM = ...
 --
 -- The same weights give an item's history, the weighted week of its price alone (FM.WeighDays), and with it the two
 -- prices of an item whose price now is over its last days (a risen market; FRV-780, measured in FRV-776): what a unit of
--- it counts at (FM.JudgedPrice: the craft rows, trade/Calc.lua JudgeSell, and Picks' batches, FM.CountAt) and what to
+-- it counts at (FM.JudgedPrice: the craft rows, trade/calc/Steps.lua JudgeSell, and Picks' batches, FM.CountAt) and what to
 -- list it at (FM.RisenListPrice, FRV-783: those rows, the Sell tab's FM.SellListAt and one "of the ..." variant,
 -- trade/Variants.lua)
 --
@@ -61,7 +61,7 @@ local string_format = string.format
 -- day's price of it counts at as a material (false: none), the learned recipes by product, and the pass's time
 local cache
 
--- A new pass reads everything anew, at its time (trade/Calc.lua, where it drops its usual prices too)
+-- A new pass reads everything anew, at its time (trade/calc/, where it drops its usual prices too)
 function FM.ResetWeeks(now)
     cache = { now = now or FM.Now(), rows = {}, days = {}, vendor = {}, most = {} }
     cache.today = FM.UsualDay(cache.now)
@@ -260,7 +260,7 @@ function FM.RisenListPrice(now, history, floor)
 end
 
 -- What each of `units` of a craft row counts at (FRV-784): FM.JudgedPrice for that many, where the row is judged under its
--- price now (sellSrc "blend", trade/Calc.lua JudgeSell: row.sell is the price for one), else the row's price
+-- price now (sellSrc "blend", trade/calc/Steps.lua JudgeSell: row.sell is the price for one), else the row's price
 function FM.CountAt(row, units)
     if row.sellSrc ~= "blend" or not row.capped or not row.history then return row.sell end
     return (FM.JudgedPrice(row.capped, row.history, row.buyers8, units, row.floor))

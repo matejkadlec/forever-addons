@@ -9,7 +9,7 @@ local _, FM = ...
 -- (relativeDifficulty, ForeverArtisan's color at its scanSkill), so those check the data: a recipe whose gray point
 -- the window reads differently (moved by a patch) or that the data lacks has no bands, and its color is known only
 -- when ForeverArtisan read it at the skill you have now. Your skill is the one ForeverArtisan keeps (craft.skillNow,
--- as the Skill column and the plan use it); a skill-up builds the sources again (trade/Sources.lua).
+-- as the Skill column and the plan use it); a skill-up builds the sources again (trade/sources/).
 
 local type = type
 local tonumber = tonumber
@@ -45,7 +45,7 @@ end
 
 ---------------------------------------------------------------- the skill a recipe asks for (FRV-359)
 -- A pattern's skill is the client's own (FM.PATTERN_SKILL, trade/SkillUpData.lua), before its tooltip and before any
--- estimate (trade/Sources.lua PatternReq); a recipe no pattern or trainer tells of gets an estimate from its bands,
+-- estimate (trade/sources/Vendors.lua PatternReq); a recipe no pattern or trainer tells of gets an estimate from its bands,
 -- never above the profession's highest skill
 
 -- The highest skill of a profession on WoW: Forever (Artisan); no recipe asks for more
@@ -55,7 +55,7 @@ FM.PROFESSION_MAX_SKILL = 300
 -- 40 under is 14.7 off on average and right for 441 of them; 25 under (until 1.99.5) was 17.6 off
 local GRAY_ONLY_UNDER = 40
 
--- The skill a recipe item asks for from the client's data (its profession named as in trade/Sources.lua PROFESSIONS),
+-- The skill a recipe item asks for from the client's data (its profession named as in trade/sources/Patterns.lua PROFESSIONS),
 -- nil when the data does not know it or it is another profession's item
 function FM.PatternSkill(key, profName)
     local packed = FM.PATTERN_SKILL and FM.PATTERN_SKILL[tonumber(key) or -1]

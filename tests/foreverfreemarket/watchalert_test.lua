@@ -16,7 +16,7 @@ local H = require("harness")
 local F = require("fixtures")
 local B = F.Base36
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Watch.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/calc/", "trade/Crafters.lua", "trade/Watch.lua",
     "ui/WatchAlert.lua" }
 local LEATHER, CLOTH, HAT, HIDE, SILK = "4234", "2592", "4239", "4235", "4306"
 

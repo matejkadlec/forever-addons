@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua: a new plan after your mail, bags, a purchase or a craft (FRV-767).
+-- ForeverFreeMarket trade/calc/: a new plan after your mail, bags, a purchase or a craft (FRV-767).
 -- Rules:
 --   * a pass of the triggers Mailbox, Bags and bank, Purchases and Crafts that makes a new plan makes it on the rows
 --     shown while they stand (FM.RowsStand): what you hold is no part of them. Its rows and its plan are those of a

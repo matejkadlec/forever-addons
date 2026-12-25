@@ -240,7 +240,7 @@ local function OnLootReady()
     end
 end
 
--- Units of the five items in your bags ([key] = units), nil without a reading (FM.BagSlots, trade/Sources.lua)
+-- Units of the five items in your bags ([key] = units), nil without a reading (FM.BagSlots, trade/sources/Owned.lua)
 local function SeedCounts()
     if not FM.BagSlots then return nil end
     local ok, slots = pcall(FM.BagSlots)

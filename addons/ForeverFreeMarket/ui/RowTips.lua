@@ -360,7 +360,7 @@ function FM.TipSellText(row)
     if row.sellSrc == "own" then return Money(row.sell) .. GREY .. "  only yours are listed|r" end
     if row.sellSrc == "last" then return Money(row.sell) .. GREY .. "  last seen, none listed now|r" end
     if row.sellSrc == "blend" then
-        -- a craft whose price now is over its last days (trade/Calc.lua JudgeSell): what to list it at (FRV-783) and,
+        -- a craft whose price now is over its last days (trade/calc/Steps.lua JudgeSell): what to list it at (FRV-783) and,
         -- where that is less, what its profit counts it at (FRV-780)
         local listAt = row.listAt or row.sell
         return Money(listAt) .. GREY .. "  " .. FM.RisenText(row.capped, row.history, row.buyers8, row.usualDays, row.unlisted,
@@ -378,7 +378,7 @@ function FM.TipSellText(row)
     return Money(row.sell) .. GREY .. "  cheapest of others - 1c|r"
 end
 
--- The lost deposit inside a min item sell, and why that length (trade/Calc.lua AddDeposit)
+-- The lost deposit inside a min item sell, and why that length (trade/calc/Reading.lua AddDeposit)
 function FM.TipDepNote(row)
     if not row.depUnit then return "" end
     local hours = row.depHours or 8
@@ -481,7 +481,7 @@ end
 
 ---------------------------------------------------------------- a reputation route (FRV-510)
 
--- The days n crafts of a row take to sell (FM.PaybackDays, trade/Calc.lua), rounded up, in fmt ("(about %d days)");
+-- The days n crafts of a row take to sell (FM.PaybackDays, trade/calc/Learn.lua), rounded up, in fmt ("(about %d days)");
 -- "" when the buyers are not known
 local function AboutDays(n, row, fmt)
     local days = FM.PaybackDays and FM.PaybackDays(n, row)
@@ -742,7 +742,7 @@ end
 
 ---------------------------------------------------------------- materials
 
--- The price and source cells of a material of a Craft row (trade/Calc.lua MaterialUnit): what one unit costs to buy
+-- The price and source cells of a material of a Craft row (trade/calc/Prices.lua MaterialUnit): what one unit costs to buy
 -- and where; one you can craft has its craft price in the source column, the cheaper of the two green, the other white,
 -- "-" in the price column when nothing sells it
 local function PriceCells(m)

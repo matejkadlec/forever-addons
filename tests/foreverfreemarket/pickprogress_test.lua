@@ -22,7 +22,7 @@
 local H = require("harness")
 local F = require("fixtures")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/Cost.lua", "trade/Crafts.lua", "trade/picks/" }
 local B = F.Base36
 local NOW_MINUTES = 400000
@@ -412,7 +412,7 @@ end)
 
 H.test("pick progress: the pass carries the craft picks over into an automatic plan only (FRV-673)", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
-        "scan/Snapshot.lua", "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
+        "scan/Snapshot.lua", "scan/Ledger.lua", "trade/sources/", "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua",
         "trade/picks/" })
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)

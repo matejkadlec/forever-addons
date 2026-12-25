@@ -370,9 +370,9 @@ local function SincePlan()
             break
         end
     end
-    -- your bags, bank or mail changed since (FRV-98, FRV-309, FM.stockVersion in trade/Sources.lua): Refresh plans with them
+    -- your bags, bank or mail changed since (FRV-98, FRV-309, FM.stockVersion in trade/sources/Owned.lua): Refresh plans with them
     if trade.pickStock and (FM.stockVersion or 0) ~= trade.pickStock then bits[#bits + 1] = "a change in your bags, bank or mail" end
-    -- a recipe learned since (FRV-208, FM.recipesVersion in trade/Sources.lua)
+    -- a recipe learned since (FRV-208, FM.recipesVersion in trade/sources/Changes.lua)
     if trade.pickRecipes and (FM.recipesVersion or 0) ~= trade.pickRecipes then bits[#bits + 1] = "a recipe you learned" end
     if #bits == 0 then return nil end
     local text = #bits == 1 and bits[1] or (table.concat(bits, ", ", 1, #bits - 1) .. " and " .. bits[#bits])

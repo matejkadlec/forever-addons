@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua: FM.ParseFps, the market of one item from the latest scan's fingerprints
+-- ForeverFreeMarket trade/calc/Prices.lua: FM.ParseFps, the market of one item from the latest scan's fingerprints
 -- ("owner:count:buyout:band", count and buyout base36, owner "@" = marked as yours).
 -- Rule: ladder = the units not marked as yours per unit price, ascending; own / ownLevels = the marked ones,
 -- in all and per unit price; unit price = buyout / count, rounded.
@@ -8,7 +8,7 @@
 local H = require("harness")
 local F = require("fixtures")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Calc.lua", "trade/Crafters.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/calc/", "trade/Crafters.lua" }
 
 local function Fps(auctions)
     local list = {}
@@ -74,7 +74,7 @@ end)
 -- Rule (FRV-63, FRV-721): with Auto-refresh off only Refresh replaces the Picks plan; on, a ticked trigger's pass does too.
 -- A pass for the rows ("rows") never does
 local PLAN_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
+    "scan/Ledger.lua", "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
 
 local function Pass(FM, env, how)
     FM.RequestPass(({ plan = "refresh", rows = "open", scan = "scan" })[how])

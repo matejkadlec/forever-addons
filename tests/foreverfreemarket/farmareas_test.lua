@@ -21,7 +21,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/sources/", "scan/FarmLog.lua",
     "scan/GatherLog.lua", "trade/MiningData.lua", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
     "trade/FarmRoutes.lua", "trade/Farm.lua" }
 
@@ -560,7 +560,7 @@ H.test("farm arrow: the nearest of a row's spots while you are in its zone, else
 end)
 
 H.test("farm table: Zone, By zone and the search over the rows (FRV-701)", function()
-    local files = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+    local files = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/calc/",
         "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/FarmAreas.lua", "ui/Filters.lua", H.MARKET_TABLE }
     local FM = Load(files)
     FM.InitializeSavedData()
@@ -614,7 +614,7 @@ end)
 
 H.test("farm tooltip: an area's measured and modelled pace, or what it has so far (FRV-702)", function()
     local FM = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Legacy.lua",
-        "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
+        "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
         "trade/Farm.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     local function Text(fields)

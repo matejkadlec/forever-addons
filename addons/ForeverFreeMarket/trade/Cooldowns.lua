@@ -10,7 +10,7 @@ local _, FM = ...
 --   * the state: when each cooldown ends, per character, as a time of day (FM.Now): R.cooldowns[char][key] = end,
 --     key "c310" for a group (its spell category), "s18560" for a recipe with a cooldown of its own. Set at once by the
 --     character's own cast of such a recipe (UNIT_SPELLCAST_SUCCEEDED: now + the cast recipe's cooldown, for its whole
---     group), replaced whenever ForeverFreeMarket reads the open profession's recipes (trade/Sources.lua ReadWindow:
+--     group), replaced whenever ForeverFreeMarket reads the open profession's recipes (trade/sources/Changes.lua ReadWindow:
 --     C_TradeSkillUI.GetRecipeCooldown of the learned ones; it is only known to answer for the open profession, so the
 --     end is saved). An end in the past, or none saved, is ready
 --   * a craft made by using an item (FRV-544, FM.USE_CRAFTS: the Salt Shaker, once in 71 hours) has its cooldown by its
@@ -96,7 +96,7 @@ end
 
 -- A craft's cooldown (seconds), group (nil: its own), seconds left for its character (0: ready) and saved key; nil for
 -- a recipe without a cooldown. craft: a craft record of FM.BuildSources ({ spell, char }) or a material's craft
--- (trade/Calc.lua MaterialUnit: the same fields)
+-- (trade/calc/Prices.lua MaterialUnit: the same fields)
 function FM.CraftCooldown(craft, now)
     if type(craft) ~= "table" then return nil end
     local secs, group, key = FM.RecipeCooldownData(craft.spell)
@@ -152,7 +152,7 @@ function FM.CooldownRead(reads, char, now)
     end
 end
 
--- The open profession window's learned recipes (ReadWindow in trade/Sources.lua: yours, never a linked or a guild's
+-- The open profession window's learned recipes (ReadWindow in trade/sources/Changes.lua: yours, never a linked or a guild's
 -- list): C_TradeSkillUI.GetRecipeCooldown of each with a cooldown, as ForeverCraftQueue reads it (in pcall; a charge
 -- left makes it ready, Professions.IsRecipeOnCooldown); a call that fails reads nothing
 function FM.CooldownWindowRead(ids)

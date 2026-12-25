@@ -109,7 +109,7 @@ function FM.PickDone(pick)
 end
 
 ---------------------------------------------------------------- the plan shown put right, soon
--- What has to change the plan shown while a pass runs (it waits for its end: trade/Calc.lua calls FM.PicksSettle), and
+-- What has to change the plan shown while a pass runs (it waits for its end: trade/calc/Pass.lua calls FM.PicksSettle), and
 -- the flips a search shows gone (FRV-625), a second after it: a purchase of yours then is no "gone" (its event and its
 -- log line come with the search's). Only the rows concerned change (FRV-646, with Auto-refresh on too since FRV-673): a
 -- flip that is gone leaves or shrinks, a pick you hid leaves, one you froze or added takes its place. The other picks
@@ -217,7 +217,7 @@ local function Settle()
     end
 end
 
--- The plan shown follows what waits for it: at a pass's end (atEnd, trade/Calc.lua; what waits for its second waits
+-- The plan shown follows what waits for it: at a pass's end (atEnd, trade/calc/; what waits for its second waits
 -- on) or once its second is over. False while a pass runs: its end calls again
 function FM.PicksSettle(atEnd)
     if Busy() or (atEnd and todo.waiting) then return false end
@@ -325,7 +325,7 @@ function FM.TabWaits(tab)
     if tab.farm then return FM.FarmWaits and FM.FarmWaits() or nil end
     if tab.upgrades then return FM.UpgradesWaits and FM.UpgradesWaits(tab) or nil end
     if tab.database then return FM.DatabaseWaits and FM.DatabaseWaits() or nil end
-    -- Craft, Flip, Learn, Level up, and the Watchlist, Favorites and Ignored lists of Items: the pass of trade/Calc.lua
+    -- Craft, Flip, Learn, Level up, and the Watchlist, Favorites and Ignored lists of Items: the pass of trade/calc/
     if not (tab.crafts or tab.learn or tab.levelUp or tab.id == "flips" or tab.watch or tab.favs) then return nil end
     local trade = FM.trade
     if type(trade) ~= "table" or trade.empty or trade.busy then return nil end
@@ -669,7 +669,7 @@ FM.PickVendorBought = Safe(function(key)
 end)
 FM.PickPosted = Safe(function(key) Acted(key, STOCK) end)
 
--- Your recipes changed (trade/Sources.lua): the picks whose recipe is known now
+-- Your recipes changed (trade/sources/): the picks whose recipe is known now
 FM.PicksLearned = Safe(function()
     local known = {}
     for _, p in ipairs(type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
@@ -1127,7 +1127,7 @@ function FM.DropSavedPlan()
     if next(r.savedPlans) == nil then r.savedPlans = nil end
 end
 
--- The saved plan goes into out (a pass's result with its rows, trade/Calc.lua, or FM.ShowSavedPlan's without). Returns
+-- The saved plan goes into out (a pass's result with its rows, trade/calc/, or FM.ShowSavedPlan's without). Returns
 -- whether there is one. A pass may start again and ask once more
 function FM.RestorePlan(out)
     local saved = waiting

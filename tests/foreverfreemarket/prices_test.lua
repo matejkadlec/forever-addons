@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua and trade/Sources.lua: the price sources of Core without Auctionator (FRV-48).
+-- ForeverFreeMarket trade/calc/ and trade/sources/: the price sources of Core without Auctionator (FRV-48).
 -- Rules:
 --   * Last price (an item not listed now): the cheapest price of its newest record that has one, others' when the
 --     record knows them, else its minimum; the per-scan records first, then the daily rollups of the last 60 days;
@@ -22,7 +22,7 @@ local H = require("harness")
 local F = require("fixtures")
 local B = F.Base36
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "trade/Calc.lua", "trade/Crafters.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/sources/", "trade/calc/", "trade/Crafters.lua" }
 local NOW_MINUTES = 400000 -- minutes since FM.EPOCH
 local DAY = 1440
 

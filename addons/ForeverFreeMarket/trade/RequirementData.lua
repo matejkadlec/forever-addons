@@ -6,7 +6,7 @@ local _, FM = ...
 -- Made by tools/build_requirements.py: never edit by hand, run it again after a client patch.
 
 -- The camp feature that serves a recipe's spell focus by ID (SpellCastingRequirements), the Camping recipe
--- trade/Sources.lua takes as its station when none of the recipe's tools names it (Cooking's recipes list no tool,
+-- trade/sources/ takes as its station when none of the recipe's tools names it (Cooking's recipes list no tool,
 -- FRV-545). A focus is served by the camp feature of its own name:
 --   focus 2248 -> item 279970, Fermenter
 --   focus 2249 -> item 279941, Tanning Rack

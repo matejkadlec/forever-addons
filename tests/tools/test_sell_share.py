@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The report of your batches in `fm_analyze.py listings` (FRV-445, addons/ForeverFreeMarket/tools/fm_analyze.py): the port
-of Picks' share that sells (sell_share, FM.SellShare of trade/Calc.lua) against the shared cases of
+of Picks' share that sells (sell_share, FM.SellShare of trade/calc/SellShare.lua) against the shared cases of
 tests/fixtures/sell_share_cases.txt, which tests/foreverfreemarket/sellshare_test.lua holds the Lua function to; the port of
 FM.UsualPrice (usual_price); the batches (share_batches), each of posts of one length, 8h or 2h (FRV-829), and the tables
 with the share's error and the 2h factor (share_tables) on a small fixture of listing rows. Standard library only; run from the repository root (tests/run.sh).
@@ -139,7 +139,7 @@ class UsualPriceTest(unittest.TestCase):
 
     def test_the_window_is_trade_calc_luas(self):
         # the port reads the days FM.UsualPrice and FM.FlipSignals read
-        with open(os.path.join(ROOT, "addons", "ForeverFreeMarket", "trade", "Calc.lua"), encoding="utf-8") as fh:
+        with open(os.path.join(ROOT, "addons", "ForeverFreeMarket", "trade", "calc", "Usual.lua"), encoding="utf-8") as fh:
             got = re.search(r"^local USUAL_DAYS, USUAL_MIN_DAYS = (\d+), (\d+)$", fh.read(), re.M)
         self.assertIsNotNone(got)
         self.assertEqual((fa.USUAL_DAYS, fa.USUAL_MIN_DAYS), (int(got.group(1)), int(got.group(2))))
@@ -229,7 +229,7 @@ class LengthTest(unittest.TestCase):
         self.assertAlmostEqual(fa.length_share(0.4, 2, "c"), 0.3)
 
     def test_the_factors_are_trade_calc_luas(self):
-        with open(os.path.join(ROOT, "addons", "ForeverFreeMarket", "trade", "Calc.lua"), encoding="utf-8") as fh:
+        with open(os.path.join(ROOT, "addons", "ForeverFreeMarket", "trade", "calc", "SellShare.lua"), encoding="utf-8") as fh:
             block = re.search(r"^FM\.SELL_2H = \{(.*?)^\}", fh.read(), re.M | re.S)
         self.assertIsNotNone(block)
         got = {k: float(v) for k, v in re.findall(r"^\s*(ITEM|COMMODITY) = ([\d.]+)", block.group(1), re.M)}

@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua and trade/picks/: a material's reference price (FRV-196). Rules:
+-- ForeverFreeMarket trade/calc/ and trade/picks/: a material's reference price (FRV-196). Rules:
 --   * the reference = the average of the cheapest price of others (FM.OthersMin) over the last tableMatRefHours hours
 --     (default 8) of the item's records before the latest snapshot, each price weighted by the time until the next
 --     record (at most 4 hours): an hour of 15-minute scans weighs as much as one hourly feed snapshot. A record that
@@ -21,8 +21,8 @@ local H = require("harness")
 local F = require("fixtures")
 local B = F.Base36
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Sources.lua",
-    "trade/Calc.lua", "trade/Crafters.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/sources/",
+    "trade/calc/", "trade/Crafters.lua" }
 local NOW_MINUTES = 400000 -- minutes since FM.EPOCH
 local HIDE = "783"
 
@@ -198,7 +198,7 @@ end)
 
 H.test("material reference: units a pick buys again are bought at most up to 3 times it", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
-        "trade/Sources.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/PickLinks.lua" })
+        "trade/sources/", "trade/calc/", "trade/Crafters.lua", "trade/PickLinks.lua" })
     FM.InitializeSavedData()
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     FM.VendorUnit = function() return nil end
@@ -282,7 +282,7 @@ end)
 -- 10s, the scans of 8 hours saw 15s
 H.test("material reference: Picks counts the AH units at the reference, its buy step says what the AH asks", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Cost.lua",
+        "scan/Ledger.lua", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/Cost.lua",
         "trade/Crafts.lua", "trade/picks/" })
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)

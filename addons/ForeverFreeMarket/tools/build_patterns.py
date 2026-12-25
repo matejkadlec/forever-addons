@@ -28,7 +28,7 @@ import os
 import sys
 import urllib.request
 
-# The professions ForeverFreeMarket reads (trade/Sources.lua PROFESSIONS): skill line ID -> name
+# The professions ForeverFreeMarket reads (trade/sources/Patterns.lua PROFESSIONS): skill line ID -> name
 SKILL_LINES = {
     164: "Blacksmithing",
     165: "Leatherworking",
@@ -138,7 +138,7 @@ def pattern_abilities(t, spells):
     for r in t["ItemSparse"]:
         item, ability = int(r["ID"]), int(r["RequiredAbility"])
         if item in spells and ability > 0:
-            # trade/Sources.lua asks for one specialization per recipe, whichever of its patterns is read
+            # trade/sources/ asks for one specialization per recipe, whichever of its patterns is read
             spell = spells[item]
             if of_recipe.setdefault(spell, ability) != ability:
                 sys.exit("recipe %d: its patterns ask for two abilities, %d and %d" % (spell, of_recipe[spell], ability))
@@ -164,7 +164,7 @@ def main():
         "-- The recipe each pattern teaches (FRV-458), from the WoW: Forever client's own tables (build %s, read" % build,
         "-- through wago.tools, product wowf): the recipe items (Item, ClassID %d) of %s" % (RECIPE_CLASS, professions),
         "-- and the spell each teaches (ItemXItemEffect, ItemEffect TriggerType %d; SkillLineAbility). A pattern is matched" % TRIGGER_LEARN,
-        "-- to its recipe by that spell (ForeverArtisan's recipe id), in any client language (trade/Sources.lua).",
+        "-- to its recipe by that spell (ForeverArtisan's recipe id), in any client language (trade/sources/).",
         "-- Made by tools/build_patterns.py: never edit by hand, run it again after a client patch.",
         "-- [pattern item ID] = recipe spell ID",
         "FM.PATTERN_SPELL = {",
@@ -194,7 +194,7 @@ def main():
     out += [
         "",
         "-- The specialization a pattern asks for (ItemSparse RequiredAbility; FRV-536): [pattern item ID] = the spell its",
-        "-- reader must know (trade/Sources.lua SPECS names them)",
+        "-- reader must know (trade/sources/Specs.lua SPECS names them)",
         "FM.PATTERN_ABILITY = {",
     ]
     for item in sorted(abilities):

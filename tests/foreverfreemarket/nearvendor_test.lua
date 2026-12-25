@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Places.lua, trade/QuestieVendors.lua, trade/Sources.lua: the vendor a plan's steps and the tooltips
+-- ForeverFreeMarket trade/Places.lua, trade/QuestieVendors.lua, trade/sources/: the vendor a plan's steps and the tooltips
 -- name (FRV-649, FRV-650).
 -- Rules:
 --   * the nearest to the character that buys: one in its zone or city first, then its continent by the distance in the
@@ -17,7 +17,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
-    "trade/Sources.lua", "trade/QuestieVendors.lua", "trade/Places.lua" }
+    "trade/sources/", "trade/QuestieVendors.lua", "trade/Places.lua" }
 local THREAD = "8343" -- Heavy Silken Thread
 
 local function Plain(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end

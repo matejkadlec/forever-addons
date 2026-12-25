@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua (FM.FlipWait), trade/picks/ (FM.SetPickDepth, FM.FlipRecount): how long a Dip waits and
+-- ForeverFreeMarket trade/calc/FlipRule.lua (FM.FlipWait), trade/picks/ (FM.SetPickDepth, FM.FlipRecount): how long a Dip waits and
 -- what an AH search changes of it (FRV-831). Rules:
 --   * the hours a Dip says are never under the hours of buyers of the units listed under its target; a commodity's grow
 --     with the depth within the near cell (1.5 times it, at most the far cell's), an item's are the cell's median
@@ -14,7 +14,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "scan/Search.lua", "scan/SearchQueue.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
+    "scan/Ledger.lua", "scan/Search.lua", "scan/SearchQueue.lua", "trade/sources/", "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua",
     "trade/picks/" }
 local B = F.Base36
 local NOW_MINUTES = 400000

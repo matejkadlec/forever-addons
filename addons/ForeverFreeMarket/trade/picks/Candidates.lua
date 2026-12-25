@@ -33,7 +33,7 @@ end
 -- you added, FRV-381), short = the units of ah not on the AH at or under your max price now,
 -- vendor = units bought at a vendor, vendorUnit, barterPct = your Bartering's discount on it (FRV-477), craft = units
 -- crafted, craftWhy = { at, vs } (FRV-69), and for a row material it buys: buyWhy = { at, vs, secs }, { missing = key } or
--- { cooldown = why } (FRV-520), noCraft (trade/Calc.lua, FRV-78) }. crafter: another character's recipe (FRV-12): its
+-- { cooldown = why } (FRV-520), noCraft (trade/calc/, FRV-78) }. crafter: another character's recipe (FRV-12): its
 -- own units first, as its steps take them, named from your side (FRV-354)
 local function MaterialPlan(row, trial, crafter)
     local plan = {}

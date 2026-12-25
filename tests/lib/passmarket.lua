@@ -1,4 +1,4 @@
--- A small market for a whole pass of ForeverFreeMarket's marketplace (trade/Calc.lua FM.RequestPass): every step of it has
+-- A small market for a whole pass of ForeverFreeMarket's marketplace (trade/calc/Triggers.lua FM.RequestPass): every step of it has
 -- something to work out. Used by the tests of what a pass costs (perf_test.lua), of a new plan on the rows kept
 -- (planrows_test.lua) and of how often it splits a record (splits_test.lua).
 --   * Tester (logged in, Leatherworking 150 of 175) knows the belt (2 leather), the vest (3 cured leather, 1 thread), the
@@ -18,8 +18,8 @@ M.LEATHER, M.CURED, M.THREAD, M.SPICE, M.CLOTH = "7392", "2010", "2320", "2678",
 M.BELT, M.VEST, M.BOOTS, M.HAT = "2001", "2002", "2003", "2004"
 
 M.FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "scan/Search.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Cost.lua", "trade/Week.lua",
-    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
+    "scan/Ledger.lua", "scan/Search.lua", "trade/sources/", "trade/Places.lua", "trade/Cost.lua", "trade/Week.lua",
+    "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
 
 -- An item's records: 30 deep scans four hours apart up to now, the last at `unit`, those before at `older`, `sold` bought in
 -- each

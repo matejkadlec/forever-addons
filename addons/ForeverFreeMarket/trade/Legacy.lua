@@ -31,7 +31,7 @@ FM.LEGACY_PERKS = {
     { key = "bountifulHarvest", name = "Bountiful Harvest", tree = 1187, node = 110291, spell = 1225435, max = 5 },
     -- +4% chance of a skill point per rank (FRV-539: a Level up route's chance, trade/Leveling.lua)
     { key = "workingOvertime", name = "Working Overtime", tree = 1187, node = 110290, spell = 1225451, max = 5 },
-    -- +2% reputation per rank (FRV-509: FM.RepGain in trade/Sources.lua)
+    -- +2% reputation per rank (FRV-509: FM.RepGain in trade/sources/Reputation.lua)
     { key = "diplomat", name = "Diplomat", tree = 1189, node = 110314, spell = 1225485, max = 5 },
 }
 local PERK = {}

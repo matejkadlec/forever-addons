@@ -65,7 +65,7 @@ local function Load()
         IsThrottledMessageSystemReady = function() return env.ready end,
     }
     FM.ahOpen = true
-    FM.SellDuration = function(key) return 3, env.rates[key] end -- trade/Calc.lua is not loaded
+    FM.SellDuration = function(key) return 3, env.rates[key] end -- trade/calc/ is not loaded
     FM.TableTipHook = function() end -- ui/Filters.lua neither (the buttons' tooltips)
     return FM, env, r
 end

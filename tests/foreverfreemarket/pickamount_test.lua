@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/picks/, trade/Calc.lua: an amount you set (FRV-154, the Picks tab's Amount column; FRV-188: the
+-- ForeverFreeMarket trade/picks/, trade/calc/: an amount you set (FRV-154, the Picks tab's Amount column; FRV-188: the
 -- plan is made again around it, since FRV-673 with the next one: an edit changes its own pick alone).
 -- Rules:
 --   * a pick's amount is what a craft makes ("make N") or what a vendor resell or a flip buys; those can be set. A
@@ -53,7 +53,7 @@ local function PlanField(line, i)
     return fields[i]
 end
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000

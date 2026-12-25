@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua (FRV-309): what waits in your mail is yours to a Picks plan (FM.InMail), the way
+-- ForeverFreeMarket trade/sources/ (FRV-309): what waits in your mail is yours to a Picks plan (FM.InMail), the way
 -- your bags and bank are (FM.Owned). The plan's side (its use and take steps, the tooltip's material lines) is in
 -- picks_test.lua.
 -- Rules:
@@ -14,7 +14,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "scan/Worth.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
+    "scan/Ledger.lua", "scan/Worth.lua", "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua",
     "trade/picks/" }
 local LEATHER = 4234 -- Heavy Leather
 local HIDE = 4235 -- Heavy Hide

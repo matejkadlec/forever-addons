@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds trade/MiningData.lua: Mining's recipes by spell (FRV-537): the smelts and Mining's camp features, and the ore
 veins by object with the Mining skill each asks for (FRV-538). ForeverArtisan saves no Mining recipes (its Mining module
-keeps veins and a skill log), so ForeverFreeMarket builds them from this table (trade/Sources.lua) and reads which ones a
+keeps veins and a skill log), so ForeverFreeMarket builds them from this table (trade/sources/) and reads which ones a
 character knows from the client (C_SpellBook.IsSpellKnown).
 
 The WoW: Forever client's own tables: SkillLineAbility keeps Mining's spells (skill line 186); SpellEffect (Effect 24:
@@ -222,7 +222,7 @@ def render(build, made, focus, cast, camps, names, nodes):
         "",
         "-- Mining's recipes (FRV-537), from the WoW: Forever client's own tables (build %s, read through wago.tools," % build,
         "-- product wowf): the spells of skill line %d (SkillLineAbility) that make an item (SpellEffect Effect %d) from" % (MINING, EFFECT_CREATE_ITEM),
-        "-- materials (SpellReagents). ForeverArtisan saves no Mining recipes, so trade/Sources.lua builds a miner's recipes",
+        "-- materials (SpellReagents). ForeverArtisan saves no Mining recipes, so trade/sources/ builds a miner's recipes",
         "-- from this table. name: the spell's English name (the client's own, C_Spell.GetSpellName, comes first); cast: its",
         "-- cast time in ms (SpellMisc, SpellCastTimes); focus: the English name of the object it is cast near",
         "-- (SpellCastingRequirements, SpellFocusObject; trade/RequirementData.lua says by ID what each one is); learn: the",

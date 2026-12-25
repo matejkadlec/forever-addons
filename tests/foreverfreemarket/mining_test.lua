@@ -1,4 +1,4 @@
--- ForeverFreeMarket: Mining as a profession (FRV-537; trade/Mining.lua, trade/MiningData.lua, trade/Sources.lua
+-- ForeverFreeMarket: Mining as a profession (FRV-537; trade/Mining.lua, trade/MiningData.lua, trade/sources/
 -- FM.BuildSources, scan/Characters.lua).
 -- Rules:
 --   * a miner's recipes are the client's data's (ForeverArtisan saves none): the smelts and Mining's camp features, named
@@ -18,7 +18,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "trade/Sources.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "trade/sources/",
     "trade/RequirementData.lua", "trade/SkillUpData.lua", "trade/MiningData.lua", "trade/Mining.lua" }
 local NOW = 1795100000 -- epoch seconds
 local ME, ALT = "Player-1-0000000A", "Player-1-0000000B"
@@ -215,8 +215,8 @@ end)
 ---------------------------------------------------------------- a bar as a crafted material
 
 local CALC = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Characters.lua",
-    "trade/Sources.lua", "trade/RequirementData.lua", "trade/SkillUpData.lua", "trade/MiningData.lua", "trade/Mining.lua",
-    "trade/Calc.lua", "trade/Crafters.lua" }
+    "trade/sources/", "trade/RequirementData.lua", "trade/SkillUpData.lua", "trade/MiningData.lua", "trade/Mining.lua",
+    "trade/calc/", "trade/Crafters.lua" }
 
 H.test("Mining: a smelt's row has its cost and profit, and a bar it smelts is a crafted material of another craft", function()
     local function Rows(bronzeOnAH)

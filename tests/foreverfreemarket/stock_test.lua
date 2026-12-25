@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua (FRV-98): your bank as the Picks plan counts it, and the plan following changes of
+-- ForeverFreeMarket trade/sources/ (FRV-98): your bank as the Picks plan counts it, and the plan following changes of
 -- your bags and bank.
 -- Rules:
 --   * the bank part of FM.Owned: while the bank is open, its slots as read on every item move; closed, the client's
@@ -19,7 +19,7 @@ local F = require("fixtures")
 
 local B = F.Base36
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
+    "scan/Ledger.lua", "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
 local LEATHER = 4234
 local BANK_TAB = 6 -- Enum.BagIndex.CharacterBankTab_1
 

@@ -18,7 +18,7 @@ local H = require("harness")
 local ItemTip = require("item_tooltip")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Upgrades.lua", "ui/Tooltip.lua",
+    "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Upgrades.lua", "ui/Tooltip.lua",
     "ui/Upgrades.lua", H.MARKET_TABLE }
 
 local MM = '"Classic":HUNTER2'
@@ -98,7 +98,7 @@ local function Load(pawn, saved)
     FM.PlayerName()
     FM.ItemStacks = function() return false end
     FM.IsGear = function(key) return ITEMS[tonumber(key)] ~= nil end
-    -- trade/Sources.lua's sets, read from the settings as there
+    -- trade/sources/'s sets, read from the settings as there
     FM.IsExcluded = function(key)
         local set = FM.GetSettings().excluded
         return type(set) == "table" and set[key] and true or false

@@ -33,7 +33,7 @@ import sys
 import textwrap
 import urllib.request
 
-# The professions ForeverFreeMarket reads (trade/Sources.lua PROFESSIONS): skill line ID -> name
+# The professions ForeverFreeMarket reads (trade/sources/Patterns.lua PROFESSIONS): skill line ID -> name
 SKILL_LINES = {
     164: "Blacksmithing",
     165: "Leatherworking",
@@ -87,7 +87,7 @@ EFFECT_CREATE_ITEM = 24  # SpellEffect.Effect that creates an item
 MINING = 186             # Mining's skill line (FRV-537)
 BIND_ON_PICKUP = 1       # ItemSparse.Bonding
 CAMP_CATEGORY = 97       # ItemEffect.SpellCategoryID of the camp features ("Camping Feature")
-CAMP_COOLDOWN_MS = 3600000  # their shared cooldown: the texts of FM.CampNotes (trade/Sources.lua) say "1 hour"
+CAMP_COOLDOWN_MS = 3600000  # their shared cooldown: the texts of FM.CampNotes (trade/sources/CraftStations.lua) say "1 hour"
 
 TABLES = ("SkillLineAbility", "SpellCastingRequirements", "SpellFocusObject", "SpellTotems", "TotemCategory",
           "ItemSparse", "SpellEffect", "ItemEffect", "ItemXItemEffect", "SpellName")
@@ -301,7 +301,7 @@ def render(build, station, tools, camps, spell_names, item_names, world=None, pr
         "-- Made by tools/build_requirements.py: never edit by hand, run it again after a client patch.",
         "",
         "-- The camp feature that serves a recipe's spell focus by ID (SpellCastingRequirements), the Camping recipe",
-        "-- trade/Sources.lua takes as its station when none of the recipe's tools names it (Cooking's recipes list no tool,",
+        "-- trade/sources/ takes as its station when none of the recipe's tools names it (Cooking's recipes list no tool,",
         "-- FRV-545). A focus is served by the camp feature of its own name:",
     ]
     for focus, item in sorted((focuses or {}).items()):

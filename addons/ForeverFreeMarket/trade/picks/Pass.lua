@@ -584,7 +584,7 @@ local function Candidates(out, why, Break, only)
         end
     end
     -- an item vendors sell is no AH flip (FRV-233, FM.FlipOf), and a flip an AH search since the snapshot shows gone has
-    -- no Flip row (FRV-390, trade/Calc.lua FlipRowNow): said where nothing else speaks for the item, so a vendor resell
+    -- no Flip row (FRV-390, trade/calc/Reading.lua FlipRowNow): said where nothing else speaks for the item, so a vendor resell
     -- of it keeps its own reason
     local listed = {}
     for _, c in ipairs(list) do listed[c.row.key] = true end

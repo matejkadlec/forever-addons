@@ -23,7 +23,7 @@ local string_gmatch = string.gmatch
 local table_concat = table.concat
 local table_sort = table.sort
 
-local SINGLE_FLOOR = 100 -- 1s: the least an auction of an item that does not stack may ask (trade/Sources.lua)
+local SINGLE_FLOOR = 100 -- 1s: the least an auction of an item that does not stack may ask (trade/sources/)
 local CUT = 0.05         -- the AH's cut of a sale
 local SLICE_MS = 4       -- work of one frame while a day is recorded
 

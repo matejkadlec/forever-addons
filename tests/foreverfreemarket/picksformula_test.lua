@@ -21,7 +21,7 @@
 local H = require("harness")
 local F = require("fixtures")
 
-local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
+local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/picks/" }
 local B = F.Base36
 local NOW_MINUTES = 400000
@@ -308,10 +308,10 @@ end)
 ---------------------------------------------------------------- the plan after a change of the formula (FRV-480)
 
 local PASS_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
+    "scan/Ledger.lua", "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
     H.MARKET_TABLE }
 
--- The market of PlanOf in the real pass (the dropdown's Choose, FM.PlanPicks, trade/Calc.lua's pass, FM.ComputePicks):
+-- The market of PlanOf in the real pass (the dropdown's Choose, FM.PlanPicks, trade/calc/'s pass, FM.ComputePicks):
 -- its plan step gets the slow craft and the quick flip, the scan their ladders. castSecs: the craft's cast and gap (60.5:
 -- Optimized profit plans the craft, Maximize PPH the flip; 200.5: Maximize PPG the craft, the other two the flip).
 -- Timers run one at a time (env.Step) so a switch can come while a pass runs

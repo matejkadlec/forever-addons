@@ -14,7 +14,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/picks/", "trade/Watch.lua", "ui/Watch.lua", "ui/Database.lua", H.MARKET_TABLE }
 local LEATHER, CLOTH, HAT = "4234", "2592", "4239"
 
@@ -37,7 +37,7 @@ local function Setup()
     FM.WatchSearched(LEATHER, { { 210, 38 } }, env.clock)
     FM.WatchSearched(CLOTH, { { 105, 400 } }, env.clock)
     FM.WatchSetPaused(HAT, true)
-    -- the hat is ignored (trade/Sources.lua's FM.IsExcluded, not loaded here)
+    -- the hat is ignored (trade/sources/Items.lua's FM.IsExcluded, not loaded here)
     FM.IsExcluded = function(key) return key == HAT end
     FM.ExcludedCount = function() return 1 end
     FM.IsFavorite = function() return false end

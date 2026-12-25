@@ -1,5 +1,5 @@
--- ForeverFreeMarket: the Legacy perk Master Chef in what a Cooking craft makes (FRV-412; trade/Legacy.lua, trade/Sources.lua
--- FM.BuildSources, core/Core.lua FM.CraftYield, trade/Calc.lua, trade/picks/, ui/RowTips.lua).
+-- ForeverFreeMarket: the Legacy perk Master Chef in what a Cooking craft makes (FRV-412; trade/Legacy.lua, trade/sources/
+-- FM.BuildSources, core/Core.lua FM.CraftYield, trade/calc/, trade/picks/, ui/RowTips.lua).
 -- Rules:
 --   * a Cooking craft makes makes + 0.10 x rank on average (an extra result counts as one more unit): craft.yield, with
 --     the rank of the recipe's character (the logged-in one's now, another character's newest saved rank, 0 for one
@@ -26,7 +26,7 @@ local ME, ALT = "Player-1-0000000A", "Player-1-0000000B"
 ---------------------------------------------------------------- the yield of a recipe (FM.BuildSources)
 
 local SOURCE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "trade/Legacy.lua",
-    "trade/Sources.lua" }
+    "trade/sources/" }
 
 local function Recipe(itemId)
     return { itemId = itemId, learned = true, reagents = { { id = 2672, n = 1 } } }
@@ -94,9 +94,9 @@ H.test("master chef: the crafts of n units are ceil(n / average), a whole number
     H.eq(FM.CraftYield({ makes = 2 }), 2, "without the perk: makes")
 end)
 
----------------------------------------------------------------- per unit and per craft (trade/Calc.lua)
+---------------------------------------------------------------- per unit and per craft (trade/calc/)
 
-local CALC_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Places.lua", "trade/Legacy.lua", "trade/Calc.lua", "trade/Crafters.lua" }
+local CALC_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Places.lua", "trade/Legacy.lua", "trade/calc/", "trade/Crafters.lua" }
 
 -- A Cooking craft at a rank that sells at 1s from one material of 30c (n of it a craft, default 1) and makes `makes`
 -- (default 1)
@@ -143,7 +143,7 @@ end)
 ---------------------------------------------------------------- the plan (trade/picks/)
 
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-    "trade/Legacy.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Cost.lua", "trade/Crafts.lua", "trade/picks/",
+    "trade/Legacy.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/Cost.lua", "trade/Crafts.lua", "trade/picks/",
     "trade/AddPick.lua", "ui/RowTips.lua" }
 local B = require("fixtures").Base36
 

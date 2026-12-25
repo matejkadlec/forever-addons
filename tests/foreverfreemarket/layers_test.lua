@@ -370,7 +370,7 @@ end)
 -- FRV-720: the marketplace is made when it first opens; its item history can open before it
 H.test("window scale: before the marketplace was opened its other windows fit the screen too", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
-        "scan/Snapshot.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
+        "scan/Snapshot.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua",
         "trade/picks/", "trade/Upgrades.lua", "ui/Layers.lua", "ui/Upgrades.lua", "ui/Chart.lua", "ui/Database.lua",
         H.MARKET_TABLE })
     env.ForeverMarketDB = { settings = { scaleMarket = 130 } }

@@ -5,7 +5,7 @@ local _, FM = ...
 --   * A snapshot has thousands of items with a string of their auctions each (R.last.fp, scan/Diff.lua): they are read a
 --     few per frame, once per snapshot, and only while that list is asked for. Until a new snapshot is read the last one's
 --     items stay
---   * Only the two numbers are kept, by the same reading as trade/Calc.lua's FM.ParseFps; the row you select reads its whole
+--   * Only the two numbers are kept, by the same reading as trade/calc/Prices.lua's FM.ParseFps; the row you select reads its whole
 --     ladder there
 
 local type = type

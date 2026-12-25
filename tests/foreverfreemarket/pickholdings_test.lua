@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/PickLinks.lua, trade/picks/, trade/Sources.lua, trade/Crafts.lua, scan/Sniper.lua together, with real
+-- ForeverFreeMarket trade/PickLinks.lua, trade/picks/, trade/sources/, trade/Crafts.lua, scan/Sniper.lua together, with real
 -- bags, mailbox, purchase log, craft log and sniper (FRV-739): what a pick counts as yours is there.
 -- Rules:
 --   * a unit you hold counts once: bought for the pick or of your stock, for one pick, never for a second one
@@ -15,7 +15,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
-    "scan/Worth.lua", "trade/Cost.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafts.lua", "trade/Crafters.lua",
+    "scan/Worth.lua", "trade/Cost.lua", "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafts.lua", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE, "scan/SearchQueue.lua", "scan/Sniper.lua" }
 local B = F.Base36
 local NOW_MINUTES = 400000

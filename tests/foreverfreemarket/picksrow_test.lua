@@ -66,7 +66,7 @@ end)
 
 H.test("picks row: the plan is held by default, and a saved choice keeps its behaviour", function()
     local function Session(saved)
-        local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Calc.lua", "trade/Crafters.lua" })
+        local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/calc/", "trade/Crafters.lua" })
         env.ForeverMarketDB = saved
         FM.InitializeSavedData()
         return FM
@@ -82,7 +82,7 @@ end)
 
 H.test("picks row: the summary line names no time, and has a short budget for a line that is too long", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-        "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
+        "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
     FM.InitializeSavedData()
     local function Plain(text)
         return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
@@ -103,7 +103,7 @@ end)
 
 H.test("picks row: a dynamic count reads \"N picks (why)\" for each reason, never \"n of Y\" (FRV-268)", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-        "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
+        "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
     FM.InitializeSavedData()
     FM.ScanCover = function() return 12, 720, 120 end -- scans over 12 hours: enough for sales rates (FRV-417)
     local function Plain(text)
@@ -164,7 +164,7 @@ end)
 -- tooltip (FM.PICKS_COUNT_UI.Left)
 H.test("picks row: picks the plan before had and this one dropped are named, never a silent wipe (FRV-282)", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-        "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
+        "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
     FM.InitializeSavedData()
     FM.ScanCover = function() return 12, 720, 120 end -- scans over 12 hours: enough for sales rates (FRV-417)
     FM.GetName = function(key) return ({ ["211855"] = "Scroll: Sthenic Lunate", ["5002"] = "Glowing Green Talisman" })[key] end
@@ -195,7 +195,7 @@ end)
 -- no recipes read, too few scans for sales rates, the budget, Crafting diversity; else only the general line
 H.test("picks row: a plan without picks names its reason on the line and in its tooltip (FRV-417, FRV-402)", function()
     local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
-        "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
+        "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
     FM.InitializeSavedData()
     env.clock = FM.EPOCH + 100000 * 60
     local function Plain(text)
@@ -257,7 +257,7 @@ end)
 -- only while no character's recipes are read (the pass has no craft) and Exclude crafting is off
 H.test("picks row: an empty plan names missing recipes only when no character has any and crafting is on (FRV-447)", function()
     local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
-        "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
+        "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
     FM.InitializeSavedData()
     env.clock = FM.EPOCH + 100000 * 60
     -- one scan: too few for sales rates
@@ -291,7 +291,7 @@ end)
 -- character that never opened its profession window has rows too. Only a learned one keeps "no recipes read" away
 H.test("picks row: a pass with only recipes to learn still names missing recipes, as Craft does (FRV-461)", function()
     local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
-        "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
+        "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
     FM.InitializeSavedData()
     env.clock = FM.EPOCH + 100000 * 60
     -- scans over 2 hours and a budget too small: no other reason comes first
@@ -311,7 +311,7 @@ H.test("picks row: a pass with only recipes to learn still names missing recipes
 end)
 
 H.test("picks row: Let the plan choose the number of picks is on by default, per character, and a key of the plan's (FRV-268)", function()
-    local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Calc.lua", "trade/Crafters.lua" })
+    local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/calc/", "trade/Crafters.lua" })
     FM.InitializeSavedData()
     H.eq(FM.DEFAULTS.tablePicksDynamic, true, "on by default")
     H.eq(FM.PicksDynamic(), true, "a character that never saw it: dynamic")
@@ -336,7 +336,7 @@ end)
 -- (an amount also while it is above your gold now), and its tooltip then names the setting
 H.test("picks row: a % or an amount snapped to the most shows in orange until the next change", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-        "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
+        "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
     FM.InitializeSavedData()
     FM.PicksGold = function() return 10 * G, {} end -- your gold: 10g
     local s = FM.GetSettings()

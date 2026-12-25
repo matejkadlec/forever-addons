@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua, trade/SkillUp.lua, ui/table: the recipes of trainers you have not opened yet (FRV-534).
+-- ForeverFreeMarket trade/sources/, trade/SkillUp.lua, ui/table: the recipes of trainers you have not opened yet (FRV-534).
 -- Rules:
 --   * a recipe ForeverArtisan lists as not learned, with no way to learn it (no trainer or vendor you opened, no pattern
 --     on the AH, no vendor QuestieDB names), that no pattern item teaches (FM.PATTERN_SPELL) and whose spell is one of
@@ -14,9 +14,9 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/SkillUpData.lua", "trade/PatternData.lua",
-    "trade/SkillUp.lua", "trade/Sources.lua" }
+    "trade/SkillUp.lua", "trade/sources/" }
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/SkillUpData.lua",
-    "trade/PatternData.lua", "trade/SkillUp.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
+    "trade/PatternData.lua", "trade/SkillUp.lua", "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 
 local function Plain(text) return text and (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end

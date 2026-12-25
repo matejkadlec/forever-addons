@@ -1,5 +1,5 @@
 -- ForeverFreeMarket: the Learn tab on the weighted week (FRV-749) and at your own pace (FRV-752): FM.LearnProfit and its
--- readers, FM.OwnPace (trade/Calc.lua), Learn's columns (ui/table/Columns.lua), Profitable (ui/table/Rows.lua) and the
+-- readers, FM.OwnPace (trade/calc/Learn.lua), Learn's columns (ui/table/Columns.lua), Profitable (ui/table/Rows.lua) and the
 -- row tooltip (ui/RowTips.lua).
 -- Rules:
 --   * a Learn row with a week (row.week, FM.RecipeWeek) shows its profit in Pays back, PPH, PPG, "Adds per day" and the
@@ -14,8 +14,8 @@
 local H = require("harness")
 local F = require("fixtures")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/RepRouteData.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/sources/",
+    "trade/RepRouteData.lua", "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE, "ui/RowTips.lua" }
 local B = F.Base36
 local NOW_MINUTES = 400000

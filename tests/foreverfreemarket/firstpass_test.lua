@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua: the first pass of a session in the background after login (FRV-569).
+-- ForeverFreeMarket trade/calc/: the first pass of a session in the background after login (FRV-569).
 -- Rules:
 --   * with Auto-refresh on it starts 5 seconds after login with the marketplace closed, and makes the rows and the plan a
 --     first opening would make; opened then, the marketplace has them at once

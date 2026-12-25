@@ -484,7 +484,7 @@ end
 -- other frozen picks took what they still need, for what is left of the target: n less what it has done already (done:
 -- the units of its goal so far, 0 for a recipe to learn). n nil: the plan's own number, what the plan would do now on
 -- top of it. own: n is the plan's own total, not your number (FRV-652). prices: your max prices of "Add item to
--- Picks...", they hold for your new number too. ctx as FM.ComputePicks takes it (trade/Calc.lua's FM.PicksNow builds
+-- Picks...", they hold for your new number too. ctx as FM.ComputePicks takes it (trade/calc/Light.lua's FM.PicksNow builds
 -- it, frozen = all frozen picks).
 -- Returns the pick, its target and whether the number is yours; or nil and why
 function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
@@ -559,7 +559,7 @@ end
 -- listings, all your units), your number made whatever the filters say, as a set pick is. from: "craft", "learn",
 -- "flip" or "vendor"; n nil: the number the plan gives it on its own (one pick's share of the gold, the plan's rules),
 -- at least 1; prices: your max price by material ({ [key] = copper }, nil: the plan's own "up to"). ctx as
--- FM.ComputePicks takes it (trade/Calc.lua's FM.PickPreview builds it). Returns { pick, n, own = the plan's own number
+-- FM.ComputePicks takes it (trade/calc/Light.lua's FM.PickPreview builds it). Returns { pick, n, own = the plan's own number
 -- (nil: it gives it none), row = its candidate's row, kind = its candidate's kind }, or nil and why
 function FM.PreviewPick(out, ctx, key, from, n, prices)
     StartPass(ctx)
@@ -717,7 +717,7 @@ end
 -- vendor pick (EvaluateVendor): the room (the settings panel's share of C/24h), one 8h listing's batch less what you list
 -- already, at most 7 days of stock listed by others, the vendor's units at most 20% of what others list. Not the plan's:
 -- no budget, gold, units you hold or minimum profit, as the tab's AH flips have none. A vendor's limited stock is the
--- row's own (FM.VendorFlipRow in trade/Calc.lua takes it at the vendor the row buys at). ctx = { view, now, nowMinutes }
+-- row's own (FM.VendorFlipRow in trade/calc/FlipTab.lua takes it at the vendor the row buys at). ctx = { view, now, nowMinutes }
 -- of the pass. Returns a function(row) -> { max, dep, commodity }, or nil and why the item has no vendor flip. Each call
 -- runs with its own pass state (P) and puts the one before back
 function FM.VendorFlipSizer(ctx)

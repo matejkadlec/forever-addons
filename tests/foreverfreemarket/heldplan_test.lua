@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua (FM.RequestPass, FM.DataMoved, FM.EnsureTrade, FM.ReplanPicks), trade/PickState.lua,
+-- ForeverFreeMarket trade/calc/ (FM.RequestPass, FM.DataMoved, FM.EnsureTrade, FM.ReplanPicks), trade/PickState.lua,
 -- ui/table/*.lua: what starts a pass and what leaves the Picks plan as it is (FRV-673; held without Auto-refresh since
 -- FRV-646). Auto-refresh on means here: with every trigger but "Filters changed"; each trigger alone and that one:
 -- triggers_test.lua (FRV-721). Rules:

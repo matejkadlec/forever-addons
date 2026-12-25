@@ -387,7 +387,7 @@ local function KeyOfName(name)
 end
 
 -- Tools a recipe needs (Tanning Rack, Sewing Machine): bought into the plan when you have none. A crafting station
--- (FRV-362, FM.CraftStations in trade/Sources.lua) is yours when you learned its Blueprint or hold one at the skill it
+-- (FRV-362, FM.CraftStations in trade/sources/CraftStations.lua) is yours when you learned its Blueprint or hold one at the skill it
 -- asks for to be placed; one you hold without that skill is not bought again, its line is red (the color of FRV-246's
 -- reputation line) and names the skill it misses. One the plan buys is an extra purchase (FRV-407): its line is orange,
 -- like a tool that could not be checked. Candidates has already left out a recipe whose stations the Picks filters do
@@ -400,7 +400,7 @@ end
 -- LEARN_DAYS and one station's materials cost the pick less than one on the AH (never for a group's shared one, nor for
 -- c, a recipe to level for); st.blueprint then, its cost (that charge) out of the profit, the Blueprint and the
 -- materials in the gold it needs. FRV-522, FRV-532: a tool the client's data names by its items (trade/RequirementData.lua
--- FM.CRAFT_TOOL; the tool they belong to is the one trade/Sources.lua FM.CraftRequirements named, craft.toolItems) is
+-- FM.CRAFT_TOOL; the tool they belong to is the one trade/sources/CraftStations.lua FM.CraftRequirements named, craft.toolItems) is
 -- checked by those items, not by its name among the items on the AH: any of them you hold (a Mithril Blacksmith Hammer
 -- is a Blacksmith Hammer), no line. None: one that can never be bought (crafted: a Philosopher's Stone, bound on
 -- pickup, made by a recipe) gets a red line "Needs a Philosopher's Stone: craft it once." and the confidence of a

@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua on a client that is not English (FRV-433: Forever's realms have French, German,
+-- ForeverFreeMarket trade/sources/ on a client that is not English (FRV-433: Forever's realms have French, German,
 -- Spanish, Russian and Portuguese players). Rules:
 --   * a trainer's skill requirement names the profession in the client's language ("Lederverarbeitung 150", the
 --     client's GetTrainerServiceSkillReq as ForeverArtisan Contacts saves it): matched by
@@ -18,7 +18,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/sources/" }
 
 -- the German client's names of the eight professions' skill lines (Mining since FRV-537)
 local GERMAN = { [165] = "Lederverarbeitung", [185] = "Kochkunst", [129] = "Erste Hilfe", [197] = "Schneiderei",
@@ -125,7 +125,7 @@ end)
 ---------------------------------------------------------------- patterns by item ID (FRV-458)
 
 local DATA_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua",
-    "trade/PatternData.lua", "trade/Sources.lua", "trade/RequirementData.lua", "scan/Snapshot.lua", "trade/QuestieVendors.lua" }
+    "trade/PatternData.lua", "trade/sources/", "trade/RequirementData.lua", "scan/Snapshot.lua", "trade/QuestieVendors.lua" }
 
 -- the German client's names of the recipe spells the patterns below teach
 local SPELLS = { [9202] = "Grüne Welpenarmschienen", [9195] = "Dunkle Lederhose", [10509] = "Schildkrötenschuppenhandschuhe",

@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua (FM.RequestPass, FM.DataMoved, FM.EnsureTrade, FM.FollowInputs), core/Core.lua
+-- ForeverFreeMarket trade/calc/ (FM.RequestPass, FM.DataMoved, FM.EnsureTrade, FM.FollowInputs), core/Core.lua
 -- (FM.AUTO_TRIGGERS), core/Timing.lua: what starts a new Picks plan (FRV-721). Rules:
 --   * Auto-refresh off: Refresh alone. No scan, import, AH visit, mail, purchase, craft, auction, bag change, recipe,
 --     skill, setting, Picks input, login, /reload, view of a tab or timer; Picks never shows that it computes
@@ -166,8 +166,8 @@ H.test("triggers: the sources start a pass through FM.RequestPass alone, with a 
     local FM = M.Load()
     local sources, causes, refresh = Sources(), {}, 0
     for file, text in pairs(sources) do
-        -- the engine and what it runs are Calc.lua's own
-        if file ~= ADDON .. "trade/Calc.lua" then
+        -- the engine and what it runs are trade/calc/'s own
+        if not file:find(ADDON .. "trade/calc/", 1, true) then
             for _, word in ipairs({ "ComputeTrade", "StartTrade", "ComputePicks%s*%(" }) do
                 local found = text:find(word) and not (word:find("ComputePicks") and file == ADDON .. "trade/picks/Count.lua")
                 H.eq(found or false, false, file .. " names " .. word)
@@ -184,7 +184,7 @@ H.test("triggers: the sources start a pass through FM.RequestPass alone, with a 
         end
     end
     H.eq(refresh, 1, "one place asks for Refresh: its button")
-    local calc = sources[ADDON .. "trade/Calc.lua"]
+    local calc = sources[ADDON .. "trade/calc/Triggers.lua"] .. sources[ADDON .. "trade/calc/Pass.lua"]
     local calls = select(2, calc:gsub("ComputeTrade%(", ""))
     H.eq(calls, 2, "the pass is called by FM.RequestPass and by the one that ran before it (RunQueued)")
     H.eq(calc:match("function FM%.RequestPass(.-)\n    end\n"):find("ComputeTrade(", 1, true) ~= nil, true, "FM.RequestPass")

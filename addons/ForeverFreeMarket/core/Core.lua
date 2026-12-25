@@ -34,7 +34,7 @@ FM.EPOCH = 1767225600
 -- FM.dataVersion (scan/Snapshot.lua starts it) rises with every change the windows and tooltips read: their caches go by
 -- it. A change no row of the marketplace reads (a setting, an AH search's record) raises it here, so FM.RowsVersion,
 -- what changed of the data behind the rows, stays and they need not be computed again (FRV-565). The settings the rows
--- do read count by their values (trade/Calc.lua FM.ROW_SETTINGS)
+-- do read count by their values (trade/calc/Triggers.lua FM.ROW_SETTINGS)
 function FM.ViewChanged()
     FM.dataVersion = (FM.dataVersion or 0) + 1
     FM.viewVersion = (FM.viewVersion or 0) + 1
@@ -1140,7 +1140,7 @@ function FM.MarketEnabled() return FM.PartEnabled("market") end
 function FM.SniperEnabled() return FM.PartEnabled("sniper") end
 
 -- "Auto-refresh" (FRV-673, the marketplace's title bar): whether anything but Refresh may start a computation, on every tab
--- that computes (the rule: trade/Calc.lua, "when the marketplace computes"). The saved key is still tablePicksLock ("Lock
+-- that computes (the rule: trade/calc/, "when the marketplace computes"). The saved key is still tablePicksLock ("Lock
 -- plan after refresh" until 1.58: true or nil = off), so a saved choice and the default keep their meaning
 function FM.AutoRefresh()
     return FM.GetSettings().tablePicksLock == false
@@ -1150,11 +1150,11 @@ end
 -- Auto-refresh is on, in the page's order.
 -- key = its setting (FM.DEFAULTS: all but the login and your auctions are ticked, FRV-771), why = the causes it stands for,
 -- as FM.RequestPass and FM.DataMoved name them (FM.TIMING_WHY), holds = they change only what you hold, so the plan shown is
--- held and read again (FM.LightPass in trade/Calc.lua, FRV-768), next = it in "Waiting for ... or Refresh"; settles = it
+-- held and read again (FM.LightPass in trade/calc/Light.lua, FRV-768), next = it in "Waiting for ... or Refresh"; settles = it
 -- computes FM.SETTLE_SECONDS after the last change, so often once you have left the Auction House (FRV-950); tabs = it
 -- computes Farm and Upgrades; noPlan = it makes no Picks plan. Every cause that starts something by itself belongs to one,
 -- but "open" and "tab" (what you open gets its first numbers; tests/foreverfreemarket/triggers_test.lua)
-FM.SETTLE_SECONDS = 10 -- seconds without another change before what changed is computed (FM.DataMoved in trade/Calc.lua)
+FM.SETTLE_SECONDS = 10 -- seconds without another change before what changed is computed (FM.DataMoved in trade/calc/Triggers.lua)
 FM.AUTO_TRIGGERS = {
     { id = "scan", key = "tableAutoScan", label = "Deep scan", next = "a deep scan", why = { "scan" }, tabs = true,
         tip = "A deep scan of the Auction House has finished and is saved." },
@@ -1321,7 +1321,7 @@ FM.FILTER_DEFAULTS = {
                           -- asks for a standing you do not have; unchecked by default
     learnOverRep = true,  -- Over reputation level (Learn, FRV-325): the same, checked by default
     stations = false,     -- Include not learned crafting stations (Picks, Craft; FRV-362): also recipes that need a
-                          -- station you do not have (trade/Sources.lua FM.StationsPass); unchecked by default
+                          -- station you do not have (trade/sources/CraftStations.lua FM.StationsPass); unchecked by default
     stationOverSkill = false, -- its Over skill level: also a station that asks for more skill than yours...
     stationOverSkillCap = 5,  -- ...up to this many points more
     noCraft = false,      -- Exclude crafting (Picks, FRV-209): no Craft and sell, Craft and wait or recipe to learn
@@ -2143,7 +2143,7 @@ function FM.ArtisanEntries(db, who)
     return { fallback }
 end
 
----------------------------------------------------------------- the character of a craft (FRV-12, trade/Sources.lua)
+---------------------------------------------------------------- the character of a craft (FRV-12, trade/sources/Build.lua)
 
 -- Whether a craft is of a profession (its short name, "LW"; nil: all professions). Whose it is decides the character
 -- dropdown (FRV-622, trade/Crafters.lua)

@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua, trade/QuestieVendors.lua, trade/Calc.lua, ui/table, ui/RowTips.lua: a recipe whose
+-- ForeverFreeMarket trade/sources/, trade/QuestieVendors.lua, trade/calc/, ui/table, ui/RowTips.lua: a recipe whose
 -- plan a vendor sells for items or a currency (FRV-533), and one whose plan only drops (FRV-535).
 -- Rules:
 --   * a vendor's recipe item with a cost list ({ { item, amount } }) is a way to learn: costs = { { name, n, key } },
@@ -24,8 +24,8 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
-    "trade/Sources.lua", "trade/SkillUpData.lua", "trade/PatternData.lua", "trade/SkillUp.lua", "trade/QuestieVendors.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
+    "trade/sources/", "trade/SkillUpData.lua", "trade/PatternData.lua", "trade/SkillUp.lua", "trade/QuestieVendors.lua",
+    "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 local FARM_FILES = {} -- with the reader of other players' counts and the Farm tab
 for i, file in ipairs(FILES) do FARM_FILES[i] = file end
 for i, file in ipairs({ "trade/FarmPlayers.lua", "trade/FarmAreas.lua", "trade/Farm.lua" }) do table.insert(FARM_FILES, #FILES - 1 + i, file) end

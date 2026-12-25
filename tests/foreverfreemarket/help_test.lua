@@ -20,8 +20,8 @@ local H = require("harness")
 local ADDON = "addons/ForeverFreeMarket"
 
 -- The marketplace's tab tables (ui/table/*.lua) with what their files read, and the page
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Sources.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/SkillUpData.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/sources/",
+    "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/SkillUpData.lua",
     "trade/SkillUp.lua", "trade/Watch.lua", "trade/Buy.lua", "ui/Layers.lua", "ui/Watch.lua", "ui/Database.lua", "ui/Upgrades.lua",
     "trade/Variants.lua", "ui/Buy.lua", "ui/Sell.lua", "ui/Auctions.lua", H.MARKET_TABLE, "ui/Help.lua" }
 

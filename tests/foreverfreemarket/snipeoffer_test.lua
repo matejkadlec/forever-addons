@@ -12,7 +12,7 @@
 --     adds nothing; a pick's purchases and a flip go with their units, no dialog
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 
 -- The marketplace on Picks, kinds[key] = what FM.SnipeKind says of an item (default "commodity"); the sniper calls
@@ -164,7 +164,7 @@ end)
 -- FRV-506: the marketplace with the real sniper (scan/Sniper.lua), max units required by default
 local function LoadWithSniper()
     local files = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/SearchQueue.lua",
-        "scan/Sniper.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
+        "scan/Sniper.lua", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
     for _, file in ipairs(H.MARKET_TABLE) do files[#files + 1] = file end
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", files)
     FM.InitializeSavedData()

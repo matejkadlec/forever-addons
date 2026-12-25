@@ -23,7 +23,7 @@ local H = require("harness")
 
 local SKILL_FILES = { "core/Core.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua" }
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/SkillUpData.lua", "trade/SkillUp.lua", H.MARKET_TABLE }
+    "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/SkillUpData.lua", "trade/SkillUp.lua", H.MARKET_TABLE }
 
 local function Plain(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 
@@ -283,7 +283,7 @@ end)
 -- data (FM.DataMoved, FRV-673: a pass with Auto-refresh on), whose pass builds them again; the same skill is none
 H.test("skill up: a skill-up is a change of the data that builds the sources again, the same skill is none", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "trade/Sources.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua" })
+        "trade/sources/", "trade/SkillUpData.lua", "trade/SkillUp.lua" })
     FM.InitializeSavedData()
     local char = { skill = 230, skillMax = 300, recipes = {
         ["Cured Rugged Hide"] = { itemId = 15407, id = HIDE, learned = true, reagents = { { id = 8171, n = 1 } } } } }
@@ -342,7 +342,7 @@ end)
 -- AH whose item the client has not loaded (its tooltip has no lines yet)
 H.test("learn skill: an AH pattern not loaded yet asks for the data's skill, one the data lacks for a capped estimate", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "trade/Sources.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua" })
+        "trade/sources/", "trade/SkillUpData.lua", "trade/SkillUp.lua" })
     FM.InitializeSavedData()
     env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 290, skillMax = 300, recipes = {
         ["Corehound Boots"] = { itemId = 16982, id = 20853, grayAt = 335, learned = false, reagents = { { id = 17012, n = 20 } } },
@@ -363,7 +363,7 @@ end)
 -- The Skill column of Learn takes the lowest skill of every way to learn the recipe, from a full pass
 H.test("learn skill: the Skill column shows the lowest skill, a known one before an estimate of the same, a grey \"*\" on an estimate", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
-        "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
+        "scan/Ledger.lua", "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
         "trade/SkillUpData.lua", "trade/SkillUp.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     FM.VendorUnit = function() return nil end

@@ -14,7 +14,7 @@ local _, FM = ...
 --     older than the data (FM.DatabaseFresh), so what you look at is always current
 --   * with a ticked trigger of Auto-refresh (a deep scan, a feed import, the login; FRV-721) the pass runs in the background
 --     (FRV-485), so the tab opens on numbers already worked out: after the saved scan or import (FM.DatabaseStartPass from
---     trade/Calc.lua's FM.OnDeepScanSaved) and LOGIN_DELAY seconds after login. Else it runs at the session's first view
+--     trade/calc/Pass.lua's FM.OnDeepScanSaved) and LOGIN_DELAY seconds after login. Else it runs at the session's first view
 --     of the tab and on Refresh (FM.DatabaseRefresh). It waits (Held) in combat and while a deep scan is read or saved,
 --     the feed is imported or another pass works (the trade pass, after login the session's first one before it, FRV-569;
 --     Farm's, Pawn's scoring), so it never adds to their work in a frame; nothing runs while the marketplace is off
@@ -39,7 +39,7 @@ local SLICE_MS = 6 -- work of the pass per frame (as the Upgrades tab's)
 local LOADS_PER_SLICE = 25 -- items whose data the pass asks the client for per frame (as the Upgrades tab's)
 local REFRESH_SECONDS = 1 -- the table is drawn again at most this often while the pass runs or item data arrives
 local LOGIN_DELAY = 5 -- seconds after login before the pass may run: the login and its first frames stay its own
-FM.BACKGROUND_DELAY = LOGIN_DELAY -- the session's first pass starts then too (trade/Calc.lua, FRV-569)
+FM.BACKGROUND_DELAY = LOGIN_DELAY -- the session's first pass starts then too (trade/calc/, FRV-569)
 local HOLD_SECONDS = 0.5 -- a held pass looks again this often whether it may go on
 local WEEK = 7 * 86400
 local WINDOW_12H, WINDOW_3D = 12 * 60, 72 * 60
@@ -266,7 +266,7 @@ end
 local readyAt = 0 -- GetTime() from which the pass may run: LOGIN_DELAY after login
 
 -- Why work nobody waits for holds now, nil when it may go on: combat, the first seconds after login, a deep scan read or
--- saved, the feed imported. The session's first pass goes by it too (trade/Calc.lua, FRV-569)
+-- saved, the feed imported. The session's first pass goes by it too (trade/calc/, FRV-569)
 function FM.BackgroundHeld()
     if InCombatLockdown and InCombatLockdown() then return "combat" end
     if GetTime and GetTime() < readyAt then return "login" end
@@ -379,7 +379,7 @@ function FM.DatabaseRows()
     return D.rows
 end
 
--- Starts the pass in the background (FRV-485): after a saved deep scan or feed import (trade/Calc.lua
+-- Starts the pass in the background (FRV-485): after a saved deep scan or feed import (trade/calc/
 -- FM.OnDeepScanSaved) and after login (why: "scan", "feed", "login"), each with its trigger ticked (FRV-721); nothing while
 -- the marketplace is off (FRV-253). True while it runs
 function FM.DatabaseStartPass(why)

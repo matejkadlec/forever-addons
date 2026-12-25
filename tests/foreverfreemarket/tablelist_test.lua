@@ -27,8 +27,8 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Sources.lua", "trade/Places.lua",
-    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/SkillUpData.lua", "trade/SkillUp.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/sources/", "trade/Places.lua",
+    "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/SkillUpData.lua", "trade/SkillUp.lua",
     "trade/Watch.lua", "ui/Watch.lua", "ui/Database.lua", H.MARKET_TABLE }
 
 local function Plain(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
@@ -515,7 +515,7 @@ end)
 -- search and filters win as on every tab
 H.test("empty states: Flip without rows says what a flip waits for and how much data there is (FRV-419)", function()
     local FM, env = Load()
-    -- noon of a local day, as trade/Calc.lua counts days (from local midnight of 2020-01-01)
+    -- noon of a local day, as trade/calc/ counts days (from local midnight of 2020-01-01)
     local DAY0 = os.time({ year = 2020, month = 1, day = 1, hour = 0 })
     env.clock = DAY0 + 2500 * 86400 + 12 * 3600
     local NOW = math.floor((env.clock - FM.EPOCH) / 60) -- minutes since FM.EPOCH

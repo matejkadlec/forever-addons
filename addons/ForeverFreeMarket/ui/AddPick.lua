@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- The row menu's two dialogs (their numbers: trade/AddPick.lua; the pick they show: FM.PickPreview in trade/Calc.lua):
+-- The row menu's two dialogs (their numbers: trade/AddPick.lua; the pick they show: FM.PickPreview in trade/calc/Light.lua):
 --   * "Add item to Picks..." (Craft, Learn, Flip and Items rows, FRV-381) and "Edit pick..." (a pick added this way, on
 --     Picks): Amount (the plan's own number at first, 1 at least), one line per material (an AH material with its max
 --     price in gold, silver and copper boxes, prefilled with the "up to" of Picks' plan for that amount; what you hold,

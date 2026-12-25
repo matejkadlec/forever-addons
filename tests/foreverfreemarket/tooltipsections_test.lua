@@ -30,7 +30,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/calc/",
     "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE, "ui/RowTips.lua" }
 
 local function Uncolored(text)
@@ -40,7 +40,7 @@ end
 local function Load()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
     FM.InitializeSavedData()
-    FM.IsExcluded = function() return false end -- trade/Sources.lua's, not loaded here
+    FM.IsExcluded = function() return false end -- trade/sources/Items.lua's, not loaded here
     FM.TipTextWidth = function(text) return #Uncolored(text) * 7 end
     local r = FM.R()
     r.names["800"], r.names["910"], r.names["911"], r.names["912"] = "Thick Armor Kit", "Cured Thick Hide", "Thick Hide", "Salt"

@@ -2,7 +2,7 @@
 -- overlay of FRV-293 made one component for every tab, its own test in upgradestab_test.lua).
 -- Rules:
 --   * what computes a tab's numbers: Picks, Craft, Flip, Learn and the Watchlist, Favorites and Ignored lists of Items
---     the pass of trade/Calc.lua (also a plan made again after an edit); Upgrades and the Gear views Pawn's scoring; Farm
+--     the pass of trade/calc/ (also a plan made again after an edit); Upgrades and the Gear views Pawn's scoring; Farm
 --     its pass; Sell, Auctions and Profit nothing (no pass computes them); Items' list of every item is never covered
 --     (FRV-485: its prices pass runs in the background, its rows show at once, its footer says how far the pass is)
 --   * the overlay shows over the tab shown once that computing has run 0.2 s, and goes when it ends; the list's empty
@@ -23,7 +23,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
+    "scan/Ledger.lua", "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
     H.MARKET_TABLE }
 
 -- The add-on with an empty market at the clock's time; timers run one at a time with env.Step (all: env.FlushTimers)
