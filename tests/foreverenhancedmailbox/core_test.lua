@@ -1128,24 +1128,8 @@ H.test("a list in transit: no mail shown while the server holds some", function(
 end)
 
 --------------------------------------------------------------------------------
--- Clamps, normal bags and row colors (1.3)
+-- Normal bags and row colors (1.3)
 --------------------------------------------------------------------------------
-
-H.test("a number outside a range becomes the nearest end", function()
-    H.eq(ns.ClampNumber(0, 1, 29), 1, "0 -> 1")
-    H.eq(ns.ClampNumber(30, 1, 29), 29, "30 -> 29")
-    H.eq(ns.ClampNumber("0", 1, 29), 1, "typed 0")
-    H.eq(ns.ClampNumber("30", 1, 29), 29, "typed 30")
-    H.eq(ns.ClampNumber("-4", 1, 20), 1, "typed -4")
-    H.eq(ns.ClampNumber(" 7 ", 1, 20), 7, "typed 7 with spaces")
-    H.eq(ns.ClampNumber(1, 1, 20), 1, "the lowest")
-    H.eq(ns.ClampNumber(20, 1, 20), 20, "the highest")
-    H.eq(ns.ClampNumber(21, 1, 20), 20, "21 -> 20")
-    for _, value in ipairs({ "", "abc", "3.5", 3.5, 0 / 0, true }) do
-        H.eq(ns.ClampNumber(value, 1, 20), nil, "no whole number: " .. tostring(value))
-    end
-    H.eq(ns.ClampNumber(nil, 1, 20), nil, "nil")
-end)
 
 H.test("only a bag that holds any item is a normal bag", function()
     H.eq(ns.IsNormalBag(0), true, "the backpack (no item), or an unknown bag of family 0")

@@ -2,38 +2,40 @@ local _, ns = ...
 
 local L = ns.L
 
--- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> Enhanced Mailbox. Built like Forever
--- Marketplace's page (its ui/SettingsPanel.lua, FRV-255; FRV-659): a header with the title, the version and Defaults,
--- the tabs General, Inbox and Send Mail, and on each tab titled cards whose settings explain themselves in their
--- tooltips. A setting that only matters while another one is on stands indented under it and is greyed while it is off.
+-- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> Enhanced Mailbox. Built like Forever PvP Gearing's
+-- page: the header of the shared settings code (JimsForeverSettings.lua, FRV-583), the tabs General, Inbox and Send
+-- Mail, and on each tab titled cards whose settings explain themselves in their tooltips. The page shows and changes the
+-- set picked in "Settings for"; what each setting is stands in SettingsList.lua. A setting that only matters while
+-- another one is on stands indented under it and is greyed while it is off.
 
 local CreateFrame = CreateFrame
 local ipairs = ipairs
-local type = type
+local tonumber = tonumber
 local tostring = tostring
-local math_floor = math.floor
+local type = type
 local math_ceil = math.ceil
-local string_upper = string.upper
+local math_floor = math.floor
+local string_format = string.format
 
 local PARENT_CATEGORY_NAME = "Jim's Forever AddOns"
 local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 local NAME = "ForeverEnhancedMailboxSettings"
 
 -- The page's geometry: the canvas is about 665 x 600 px (Blizzard_SettingsPanel.xml)
-local CONTENT_WIDTH = 649  -- a tab's content: the canvas less the scroll bar, until the scroll frame has its size
-local CONTENT_TOP = -92    -- where the tabs' scroll frames start
+local TABS_TOP = 6         -- the tabs' buttons under the header
+local CONTENT_TOP = 40     -- the tabs' scroll frames under the header
 local CARD_X = 12          -- a card from the content's edges
 local CARD_HEAD = 20       -- a card's title above its box
 local CARD_GAP = 16        -- between a card and the next one's title
 local PAD = 12             -- inside a card, above its first row and under its last
 local CHECK_ROW = 32       -- a checkbox's row
 local CHECK_SIZE = 28
-local VALUE_ROW = 38       -- the row of a label, a slider and its number box
+local VALUE_ROW = 38       -- the row of a label and what sets its value
 local LINE_ROW = 24        -- a card's line of text
-local CHILD_INDENT = 26    -- a setting under the one it depends on
+local INDENT = 26          -- a setting under the one it depends on
 local COLUMN_X = 310       -- the second column of checkboxes
-local SLIDER_X = 300       -- where a row's slider starts
-local SLIDER_WIDTH = 220
+local VALUE_X = 300        -- where a row's slider or dropdown starts
+local CONTROL_WIDTH = 220
 -- One size up from the game's usual 12 px: normal, title, greyed
 local FONT, FONT_TITLE, FONT_OFF = "GameFontHighlightMed2", "GameFontNormalMed2", "GameFontDisableMed2"
 -- A card's background: the tooltip's thin border on a dark, see-through ground
@@ -49,7 +51,7 @@ local category
 -- Per tab: { button, scroll, content, y }; the tab shown, for the session
 local tabs = {}
 local currentTab = 1
--- Every control: { key, parent (the setting it depends on), Show(), Enable(on) }
+-- Every control: { Show(), Enable(on), needs (the setting it depends on) }
 local controls = {}
 -- True while the saved values are put into the controls
 local refreshing = false
@@ -125,30 +127,21 @@ local function AddOverviewEntry(parentPanel, settingsCategory)
 end
 
 --------------------------------------------------------------------------------
--- Tooltips
+-- Why a setting does not count now
 --------------------------------------------------------------------------------
 
-local function ShowTip(owner, title, text)
-    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-    GameTooltip:SetText(title)
-    GameTooltip:AddLine(text, 1, 1, 1, true)
-    GameTooltip:Show()
-end
-
-local function HideTip()
-    GameTooltip:Hide()
-end
-
--- A setting's tooltip on one of its controls, also while that is greyed (hooked: some templates have scripts of
--- their own)
-local function AddTip(frame, title, text)
-    frame:HookScript("OnEnter", function(self)
-        ShowTip(self, title, text)
-    end)
-    frame:HookScript("OnLeave", HideTip)
-    if frame.SetMotionScriptsWhileDisabled then
-        frame:SetMotionScriptsWhileDisabled(true)
+-- Everything but the first switch while the AddOn is off, and a setting under another one while that one is off
+-- (needs: its path); nil while the setting counts
+local function WhyNot(path, needs)
+    local db = ns.settings:Shown()
+    if path == "enabled" then
+        return nil
+    elseif not db.enabled then
+        needs = "enabled"
+    elseif not needs or db[needs] then
+        return nil
     end
+    return string_format(L.SETTINGS_NEEDS, ns.settings:GetEntry(needs).label)
 end
 
 --------------------------------------------------------------------------------
@@ -186,111 +179,93 @@ local function TextLine(card, text)
     card.y = card.y - LINE_ROW
 end
 
--- A checkbox. def: name (its frame's), label, tip, Get(), Set(value), parent (the key of the setting it depends on,
--- it stands indented under it), column (1 or 2: side by side, the second one ends the row)
-local function Check(card, def)
-    local checkbox = CreateFrame("CheckButton", NAME .. def.name, card.box, "UICheckButtonTemplate")
-    checkbox:SetSize(CHECK_SIZE, CHECK_SIZE)
-    local x = def.column == 2 and COLUMN_X or 10 + (def.parent and CHILD_INDENT or 0)
-    checkbox:SetPoint("TOPLEFT", card.box, "TOPLEFT", x, card.y)
-    if def.column ~= 1 then
-        card.y = card.y - CHECK_ROW
-    end
-    checkbox.Text:SetFontObject(FONT)
-    checkbox.Text:SetText(def.label)
-    -- the label belongs to the box: a click on it switches it, the mouse over it shows the tooltip
-    checkbox:SetHitRectInsets(0, -checkbox.Text:GetStringWidth() - 6, 0, 0)
-    checkbox:SetScript("OnClick", function(self)
-        def.Set(self:GetChecked() and true or false)
-    end)
-    AddTip(checkbox, def.label, def.tip)
-    controls[#controls + 1] = {
-        key = def.key, parent = def.parent,
-        Show = function()
-            checkbox:SetChecked(def.Get())
-        end,
-        Enable = function(on)
-            checkbox:SetEnabled(on)
-            checkbox.Text:SetFontObject(on and FONT or FONT_OFF)
-        end
-    }
+-- The rows below take path (the setting, declared in SettingsList.lua) and needs (the one it depends on, under which it
+-- stands indented)
+
+local function Get(path)
+    return ns.settings:Get(path)
 end
 
--- A checkbox of a boolean setting
-local function OptionCheck(card, key, name, label, tip, parent)
-    Check(card, {
-        key = key, name = name, label = label, tip = tip, parent = parent,
-        Get = function() return ns.GetDB()[key] end,
-        Set = function(value) ns.SetOption(key, value) end
+-- Change a setting of the shown set (or of another one, key)
+local function Set(path, value, key)
+    ns.SetOption(path, value, key or ns.settings:GetShownKey())
+end
+
+-- A row's tooltip on one of its controls, also while that is greyed: then with the reason
+local function AddTip(frame, path, needs)
+    ns.settings:AddTip(frame, {
+        path = path, text = ns.settings:GetEntry(path).tip,
+        GetReason = function() return WhyNot(path, needs) end
     })
 end
 
--- Show a number in a box; the cursor back at the start keeps the text from being scrolled out of sight when it is set
--- while the page is being shown (the same fix as Blizzard's auction house quantity box)
-local function SetBoxNumber(box, value)
-    box:SetText(tostring(value))
-    box:SetCursorPosition(0)
+local function AddControl(path, needs, Show, Enable)
+    controls[#controls + 1] = { path = path, needs = needs, Show = Show, Enable = Enable }
 end
 
--- A number: a slider with arrows (Blizzard's of the Settings window) and a box to type it in, each following the other.
--- def: key, name, label, tip, low, high, Set(value), parent, unit (a word after the box). A typed number outside the
--- range becomes the nearest end
-local function NumberRow(card, def)
+-- A checkbox; column 1 or 2: side by side, the second one ends the row
+local function Check(card, path, needs, column)
+    local label = ns.settings:GetEntry(path).label
+    local checkbox = CreateFrame("CheckButton", NAME .. path, card.box, "UICheckButtonTemplate")
+    checkbox:SetSize(CHECK_SIZE, CHECK_SIZE)
+    checkbox:SetPoint("TOPLEFT", card.box, "TOPLEFT", column == 2 and COLUMN_X or 10 + (needs and INDENT or 0), card.y)
+    if column ~= 1 then
+        card.y = card.y - CHECK_ROW
+    end
+    checkbox.Text:SetFontObject(FONT)
+    checkbox.Text:SetText(label)
+    -- the label belongs to the box: a click on it switches it, the mouse over it shows the tooltip
+    checkbox:SetHitRectInsets(0, -checkbox.Text:GetStringWidth() - 6, 0, 0)
+    checkbox:SetScript("OnClick", function(self)
+        Set(path, self:GetChecked() and true or false)
+    end)
+    AddTip(checkbox, path, needs)
+    AddControl(path, needs, function()
+        checkbox:SetChecked(Get(path))
+    end, function(on)
+        checkbox:SetEnabled(on)
+        checkbox.Text:SetFontObject(on and FONT or FONT_OFF)
+    end)
+end
+
+-- The label of a value, with the row's tooltip; returns the label and the middle of its row
+local function ValueLabel(card, path, needs)
     local middle = card.y - VALUE_ROW / 2
+    card.y = card.y - VALUE_ROW
     local label = card.box:CreateFontString(nil, "ARTWORK", FONT)
-    label:SetPoint("LEFT", card.box, "TOPLEFT", 16 + (def.parent and CHILD_INDENT or 0), middle)
-    label:SetText(def.label)
+    label:SetPoint("LEFT", card.box, "TOPLEFT", 16 + (needs and INDENT or 0), middle)
+    label:SetText(ns.settings:GetEntry(path).label)
     local hover = CreateFrame("Frame", nil, card.box)
     hover:SetAllPoints(label)
     hover:EnableMouse(true)
-    AddTip(hover, def.label, def.tip)
+    AddTip(hover, path, needs)
+    return label, middle
+end
 
-    local slider = CreateFrame("Frame", NAME .. def.name .. "Slider", card.box, "MinimalSliderWithSteppersTemplate")
-    slider:SetSize(SLIDER_WIDTH, 20)
-    slider:SetPoint("LEFT", card.box, "TOPLEFT", SLIDER_X, middle)
-
-    local box = CreateFrame("EditBox", NAME .. def.name .. "Input", card.box, "InputBoxTemplate")
+-- A box to type a number into, which the shared settings code keeps in the setting's range
+local function NumberBox(card, path, needs)
+    local box = CreateFrame("EditBox", NAME .. path .. "Input", card.box, "InputBoxTemplate")
     box:SetSize(38, 24)
-    box:SetPoint("LEFT", slider, "RIGHT", 14, 0)
     box:SetFontObject(FONT)
     box:SetAutoFocus(false)
     box:SetNumeric(true)
     box:SetMaxLetters(3)
     box:SetJustifyH("CENTER")
+    AddTip(box, path, needs)
 
-    local unit
-    if def.unit then
-        unit = card.box:CreateFontString(nil, "ARTWORK", FONT)
-        unit:SetPoint("LEFT", box, "RIGHT", 6, 0)
-        unit:SetText(def.unit)
+    -- the cursor back at the start keeps the text from being scrolled out of sight when it is set while the page is
+    -- being shown (the same fix as Blizzard's auction house quantity box)
+    local function ShowNumber()
+        box:SetText(tostring(Get(path)))
+        box:SetCursorPosition(0)
     end
-    AddTip(box, def.label, def.tip)
-    if slider.Slider then
-        AddTip(slider.Slider, def.label, def.tip)
-    end
-
-    local function Show()
-        local value = ns.GetDB()[def.key]
-        if slider.SetValue then
-            slider:SetValue(value)
-        end
-        if not box:HasFocus() then
-            SetBoxNumber(box, value)
-        end
-    end
-
-    if slider.Init then
-        slider:Init(ns.GetDB()[def.key], def.low, def.high, def.high - def.low)
-        slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
-            value = math_floor(value + 0.5)
-            if not refreshing and value ~= ns.GetDB()[def.key] then
-                def.Set(value)
-            end
-        end, slider)
-    end
-
     -- a typed number applies with Enter or a click elsewhere, Esc brings the saved one back
     local restore = false
+    -- the set the number was typed for: another one can be picked while the cursor is still in the box
+    local key
+    box:HookScript("OnEditFocusGained", function()
+        key = ns.settings:GetShownKey()
+    end)
     box:SetScript("OnEnterPressed", function(self)
         self:ClearFocus()
     end)
@@ -299,30 +274,86 @@ local function NumberRow(card, def)
         self:ClearFocus()
     end)
     box:HookScript("OnEditFocusLost", function(self)
-        local value = not restore and ns.ClampNumber(self:GetText(), def.low, def.high)
+        local value = not restore and tonumber(self:GetText())
         restore = false
         if value then
-            def.Set(value)
+            Set(path, value, key)
         end
-        SetBoxNumber(self, ns.GetDB()[def.key])
+        ShowNumber()
     end)
-
-    card.y = card.y - VALUE_ROW
-    controls[#controls + 1] = {
-        key = def.key, parent = def.parent, Show = Show,
-        Enable = function(on)
-            if slider.SetEnabled then
-                slider:SetEnabled(on)
-            end
-            box:SetEnabled(on)
-            label:SetFontObject(on and FONT or FONT_OFF)
-            slider:SetAlpha(on and 1 or 0.45)
-            box:SetAlpha(on and 1 or 0.45)
-            if unit then
-                unit:SetFontObject(on and FONT or FONT_OFF)
-            end
+    -- a box the player is typing into keeps its text
+    function box.Refill()
+        if not box:HasFocus() then
+            ShowNumber()
         end
-    }
+    end
+    return box
+end
+
+-- A number: a slider with arrows (Blizzard's of the Settings window) and a box to type it in, each following the other
+local function NumberRow(card, path, needs)
+    local entry = ns.settings:GetEntry(path)
+    local label, middle = ValueLabel(card, path, needs)
+    local slider = CreateFrame("Frame", NAME .. path .. "Slider", card.box, "MinimalSliderWithSteppersTemplate")
+    slider:SetSize(CONTROL_WIDTH, 20)
+    slider:SetPoint("LEFT", card.box, "TOPLEFT", VALUE_X, middle)
+    if slider.Slider then
+        AddTip(slider.Slider, path, needs)
+    end
+    local box = NumberBox(card, path, needs)
+    box:SetPoint("LEFT", slider, "RIGHT", 14, 0)
+    local unit = card.box:CreateFontString(nil, "ARTWORK", FONT)
+    unit:SetPoint("LEFT", box, "RIGHT", 4, 0)
+    unit:SetText(entry.unit or "")
+
+    if slider.Init then
+        slider:Init(Get(path), entry.min, entry.max, entry.max - entry.min)
+        slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
+            value = math_floor(value + 0.5)
+            if not refreshing and value ~= Get(path) then
+                Set(path, value)
+            end
+        end, slider)
+    end
+    AddControl(path, needs, function()
+        if slider.SetValue then
+            slider:SetValue(Get(path))
+        end
+        box.Refill()
+    end, function(on)
+        if slider.SetEnabled then
+            slider:SetEnabled(on)
+        end
+        box:SetEnabled(on)
+        label:SetFontObject(on and FONT or FONT_OFF)
+        unit:SetFontObject(on and FONT or FONT_OFF)
+        slider:SetAlpha(on and 1 or 0.45)
+        box:SetAlpha(on and 1 or 0.45)
+    end)
+end
+
+-- A setting with a few named values: a dropdown
+local function ChoiceRow(card, path, needs)
+    local label, middle = ValueLabel(card, path, needs)
+    local dropdown = CreateFrame("DropdownButton", NAME .. path, card.box, "WowStyle1DropdownTemplate")
+    dropdown:SetPoint("LEFT", card.box, "TOPLEFT", VALUE_X, middle)
+    dropdown:SetWidth(CONTROL_WIDTH)
+    dropdown:SetupMenu(function(_, root)
+        for _, choice in ipairs(ns.settings:GetEntry(path).choices) do
+            root:CreateRadio(choice.name, function(value)
+                return Get(path) == value
+            end, function(value)
+                Set(path, value)
+            end, choice.value)
+        end
+    end)
+    AddTip(dropdown, path, needs)
+    AddControl(path, needs, function()
+        dropdown:OverrideText(ns.settings:Describe(path, Get(path)))
+    end, function(on)
+        dropdown:SetEnabled(on)
+        label:SetFontObject(on and FONT or FONT_OFF)
+    end)
 end
 
 --------------------------------------------------------------------------------
@@ -331,60 +362,53 @@ end
 
 local function BuildGeneral(tab)
     local addon = Card(tab, L.SETTINGS_CARD_ADDON)
-    Check(addon, {
-        key = "enabled", name = "Enabled", label = L.SETTINGS_ENABLE, tip = L.SETTINGS_ENABLE_TIP,
-        Get = function() return ns.GetDB().enabled end, Set = ns.SetAddonEnabled
-    })
+    Check(addon, "enabled")
     EndCard(addon)
 
     local collecting = Card(tab, L.SETTINGS_CARD_COLLECTING)
-    NumberRow(collecting, { key = "keepFree", name = "Keep", label = L.SETTINGS_KEEP, tip = L.SETTINGS_KEEP_TIP,
-        low = ns.KEEP_MIN, high = ns.KEEP_MAX, Set = ns.SetKeep })
-    OptionCheck(collecting, "stacks", "Stacks", L.SETTINGS_STACKS, L.SETTINGS_STACKS_TIP)
-    OptionCheck(collecting, "refresh", "Refresh", L.SETTINGS_REFRESH, L.SETTINGS_REFRESH_TIP)
-    OptionCheck(collecting, "autoItems", "AutoItems", L.SETTINGS_AUTO_ITEMS, L.SETTINGS_AUTO_ITEMS_TIP)
-    OptionCheck(collecting, "autoGold", "AutoGold", L.SETTINGS_AUTO_GOLD, L.SETTINGS_AUTO_GOLD_TIP)
+    NumberRow(collecting, "keepFree")
+    Check(collecting, "stacks")
+    Check(collecting, "refresh")
+    Check(collecting, "autoItems")
+    Check(collecting, "autoGold")
+    ChoiceRow(collecting, "rightClick")
+    Check(collecting, "endSound")
     EndCard(collecting)
 
     -- the mail types in two columns (FRV-348)
     local types = Card(tab, L.SETTINGS_CARD_TYPES)
     TextLine(types, L.SETTINGS_TYPES_LINE)
     for index, kind in ipairs(ns.KINDS) do
-        Check(types, {
-            name = "Type" .. index, label = ns.KindLabel(kind), tip = L["SETTINGS_TYPE_TIP_" .. string_upper(kind)],
-            column = (index - 1) % 2 + 1,
-            Get = function() return ns.IsKindOn(kind) end,
-            Set = function(value) ns.SetKind(kind, value) end
-        })
+        Check(types, "kinds." .. kind, nil, (index - 1) % 2 + 1)
     end
     EndCard(types)
 end
 
 local function BuildInbox(tab)
+    local selection = Card(tab, L.SETTINGS_CARD_SELECTION)
+    Check(selection, "selectBoxes")
+    EndCard(selection)
+
     local colors = Card(tab, L.SETTINGS_CARD_COLORS)
-    OptionCheck(colors, "rowColors", "RowColors", L.SETTINGS_ROW_COLORS, L.SETTINGS_ROW_COLORS_TIP)
-    OptionCheck(colors, "rowColorsExpiring", "Expiring", L.SETTINGS_EXPIRING, L.SETTINGS_EXPIRING_TIP, "rowColors")
-    NumberRow(colors, { key = "expireDays", name = "ExpireDays", label = L.SETTINGS_EXPIRE_DAYS,
-        tip = L.SETTINGS_EXPIRE_DAYS_TIP, low = ns.EXPIRE_MIN, high = ns.EXPIRE_MAX, parent = "rowColors",
-        unit = L.SETTINGS_DAYS, Set = function(value) ns.SetNumber("expireDays", value) end })
+    Check(colors, "rowColors")
+    Check(colors, "rowColorsExpiring", "rowColors")
+    NumberRow(colors, "expireDays", "rowColors")
     EndCard(colors)
 
     local tooltips = Card(tab, L.SETTINGS_CARD_TOOLTIPS)
-    OptionCheck(tooltips, "hint", "Hint", L.SETTINGS_HINT, L.SETTINGS_HINT_TIP)
+    Check(tooltips, "hint")
     EndCard(tooltips)
 end
 
 local function BuildSendMail(tab)
     local recipients = Card(tab, L.SETTINGS_CARD_RECIPIENTS)
-    OptionCheck(recipients, "recipients", "Recipients", L.SETTINGS_RECIPIENTS, L.SETTINGS_RECIPIENTS_TIP)
-    OptionCheck(recipients, "recipientsAlts", "Alts", L.SETTINGS_ALTS, L.SETTINGS_ALTS_TIP, "recipients")
-    NumberRow(recipients, { key = "recentCount", name = "Recent", label = L.SETTINGS_RECENT,
-        tip = L.SETTINGS_RECENT_TIP, low = ns.RECIPIENTS_MIN, high = ns.RECIPIENTS_MAX, parent = "recipients",
-        Set = function(value) ns.SetNumber("recentCount", value) end })
+    Check(recipients, "recipients")
+    Check(recipients, "recipientsAlts", "recipients")
+    NumberRow(recipients, "recentCount", "recipients")
     EndCard(recipients)
 
     local subject = Card(tab, L.SETTINGS_CARD_SUBJECT)
-    OptionCheck(subject, "goldSubject", "GoldSubject", L.SETTINGS_GOLD_SUBJECT, L.SETTINGS_GOLD_SUBJECT_TIP)
+    Check(subject, "goldSubject")
     EndCard(subject)
 end
 
@@ -398,27 +422,23 @@ local TABS = {
 -- The page
 --------------------------------------------------------------------------------
 
--- Put the saved settings into every control and grey those that do not count now: everything but Enable while the
--- AddOn is off, and a setting whose parent is off
-local function Refresh()
-    if not page then
+-- Put the shown settings into every control and grey those that do not count now
+function ns.RefreshSettingsPanel()
+    if refreshing or #controls == 0 then
         return
     end
-    local db = ns.GetDB()
     refreshing = true
     for _, control in ipairs(controls) do
         control.Show()
-        control.Enable(control.key == "enabled" or (db.enabled and (not control.parent or db[control.parent])) or false)
+        control.Enable(WhyNot(control.path, control.needs) == nil)
     end
     refreshing = false
 end
 
 -- Once more a frame after the page or a tab shows: a box filled before it has its size may show nothing
 local function RefreshLater()
-    Refresh()
-    if C_Timer and C_Timer.After then
-        C_Timer.After(0, Refresh)
-    end
+    ns.RefreshSettingsPanel()
+    C_Timer.After(0, ns.RefreshSettingsPanel)
 end
 
 local function ShowTab(index)
@@ -432,29 +452,8 @@ local function ShowTab(index)
     RefreshLater()
 end
 
--- The title with the version, a line on what the AddOn is, and Defaults (canvas pages get no Blizzard button for it)
-local function CreateHeader()
-    local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
-    title:SetText(L.SETTINGS_TITLE)
-    local version = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    version:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1)
-    version:SetText("v" .. ns.GetVersion())
-    local intro = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    intro:SetPoint("TOPLEFT", page, "TOPLEFT", 17, -38)
-    intro:SetText(L.SETTINGS_INTRO)
-
-    local defaults = CreateFrame("Button", NAME .. "Defaults", page, "UIPanelButtonTemplate")
-    defaults:SetSize(110, 24)
-    defaults:SetPoint("TOPRIGHT", page, "TOPRIGHT", -16, -14)
-    defaults:SetText(L.SETTINGS_DEFAULTS)
-    defaults:SetScript("OnClick", ns.ResetToDefaults)
-    AddTip(defaults, L.SETTINGS_DEFAULTS, L.SETTINGS_DEFAULTS_TIP)
-end
-
--- A tab: its button (Blizzard's top tabs, the macro window's) and its own scroll frame, which shows a scroll bar only
--- when the content is higher than the page
-local function CreateTab(index, def)
+-- A tab: its button (Blizzard's top tabs, the macro window's) and its own scroll frame under the header
+local function CreateTab(header, index, def)
     local button = CreateFrame("Button", NAME .. "Tab" .. index, page, "PanelTopTabButtonTemplate")
     -- the template puts the button into page.Tabs itself (parentArray)
     if type(page.Tabs) ~= "table" then
@@ -472,36 +471,29 @@ local function CreateTab(index, def)
         ShowTab(index)
     end)
     if index == 1 then
-        button:SetPoint("TOPLEFT", page, "TOPLEFT", 14, -58)
+        button:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 14, -TABS_TOP)
+    else
+        button:SetPoint("LEFT", tabs[index - 1].button, "RIGHT", 0, 0)
     end
 
-    local scroll = CreateFrame("ScrollFrame", NAME .. "Scroll" .. index, page, "ScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", page, "TOPLEFT", 0, CONTENT_TOP)
-    scroll:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -16, 4)
-    if type(scroll.ScrollBar) == "table" and scroll.ScrollBar.SetHideIfUnscrollable then
-        scroll.ScrollBar:SetHideIfUnscrollable(true)
-    end
-    local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(CONTENT_WIDTH, 1)
-    scroll:SetScrollChild(content)
-    scroll:HookScript("OnSizeChanged", function(_, width)
-        if type(width) == "number" and width > 0 then
-            content:SetWidth(width)
-        end
-    end)
-    tabs[index] = { button = button, scroll = scroll, content = content, y = -12 }
+    local scroll, content = ns.settings:CreateBody(page, NAME .. "Scroll" .. index, CONTENT_TOP)
+    local tab = { button = button, scroll = scroll, content = content, y = -12 }
+    tabs[index] = tab
+    def.build(tab)
+    -- up to the last card: the gap under it would bring a scroll bar that is not needed
+    content:SetHeight(math_ceil(-tab.y - CARD_GAP))
 end
 
--- Build the page and register it under "Jim's Forever AddOns"
-local function RegisterSettingsPanel()
-    if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterCanvasLayoutSubcategory) then
+-- Fill the page; called at login, when the saved settings are loaded
+function ns.BuildSettingsPanel()
+    if not page or #tabs > 0 then
         return
     end
-
-    page = CreateFrame("Frame", NAME .. "Panel")
-    CreateHeader()
+    -- the controls get their values while they are made, which must not change settings
+    refreshing = true
+    local header = ns.settings:BuildHeader(page, NAME)
     for index, def in ipairs(TABS) do
-        CreateTab(index, def)
+        CreateTab(header, index, def)
     end
     if PanelTemplates_SetNumTabs then
         PanelTemplates_SetNumTabs(page, #TABS)
@@ -510,26 +502,28 @@ local function RegisterSettingsPanel()
     local line = page:CreateTexture(nil, "ARTWORK")
     line:SetColorTexture(0.4, 0.4, 0.4, 0.8)
     line:SetHeight(1)
-    line:SetPoint("TOPLEFT", page, "TOPLEFT", 12, CONTENT_TOP + 2)
-    line:SetPoint("TOPRIGHT", page, "TOPRIGHT", -12, CONTENT_TOP + 2)
-
-    for index, def in ipairs(TABS) do
-        local tab = tabs[index]
-        def.build(tab)
-        -- up to the last card: the gap under it would bring a scroll bar the General tab does not need
-        tab.content:SetHeight(math_ceil(-tab.y - CARD_GAP))
-    end
+    line:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 12, 2 - CONTENT_TOP)
+    line:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", -12, 2 - CONTENT_TOP)
+    refreshing = false
     ShowTab(currentTab)
+end
 
-    -- optional Settings callbacks: refresh when shown, "Restore All Defaults"
-    page.OnRefresh = Refresh
-    page.OnDefault = ns.ResetToDefaults
+-- Create the page and register it under "Jim's Forever AddOns"
+local function RegisterSettingsPanel()
+    if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterCanvasLayoutSubcategory) then
+        return
+    end
+
+    page = CreateFrame("Frame", NAME .. "Panel")
+
+    -- optional Settings callbacks: refresh when shown, the game's own "Defaults" of all settings
+    page.OnRefresh = ns.RefreshSettingsPanel
+    page.OnDefault = function() ns.settings:OnGameDefaults() end
     page:SetScript("OnShow", RefreshLater)
 
     local parentPanel = EnsureForeverAddOnsCategory()
     category = Settings.RegisterCanvasLayoutSubcategory(parentPanel.foreverCategory, page, L.SETTINGS_NAME)
     AddOverviewEntry(parentPanel, category)
-    ns.RefreshSettingsPanel = Refresh
 end
 
 RegisterSettingsPanel()

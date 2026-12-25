@@ -5,7 +5,7 @@ local _, ns = ...
 -- next step takes (the mail types switched on, the free bag slots rule, stacks topped up at the limit), what a step's
 -- answer means, what waits in the inbox, whether a run waits for the next inbox list, what a run remembers when one
 -- comes in the middle of it, the selection of mails (a mail's identity, matching it to the inbox), which bags count as normal bags, the color of an inbox row by the days its mail
--- has left, and the texts (money, the chat lines of a run, the Shift+click hint). The inbox comes in as a snapshot
+-- has left, and the texts (money, the chat lines of a run, the click hints). The inbox comes in as a snapshot
 -- read by ForeverEnhancedMailbox.lua:
 --   { shown, total, mails = { { index, sender, subject, money, cod, isGM, itemCount, daysLeft, firstLink,
 --     firstQuantity, unsafe, noIdentity, kind, selected, items = { { slot, itemID, count, name }, ... } (slot 16 down to 1),
@@ -117,18 +117,6 @@ function ns.CleanKeep(value)
         return nil
     end
     return value
-end
-
--- A whole number (or its text, also a negative one) moved to the nearest end of a range when it lies outside it
--- (0 -> 1, 30 -> 29 for 1 to 29); nil for anything else
-function ns.ClampNumber(value, low, high)
-    if type(value) == "string" then
-        value = value:match("^%s*%-?%d+%s*$") and tonumber(value) or nil
-    end
-    if type(value) ~= "number" or value ~= value or value ~= math_floor(value) then
-        return nil
-    end
-    return math_max(low, math_min(high, value))
 end
 
 -- The keys of GetModifiedClick ("SHIFT", "ALT-CTRL", ...) as the player reads them ("Shift", "Alt+Ctrl"); nil when

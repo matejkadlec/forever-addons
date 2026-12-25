@@ -1,5 +1,15 @@
 # Changelog: Forever Enhanced Mailbox
 
+## 1.6.0
+
+- Settings per character: the settings page has "Settings for" at the top, where a character can get settings of its own, for example another "Keep free bag slots" for your bank character. Without them everything stays as it was, for all characters
+- Defaults asks first, leaves the Enable switch alone and can be undone; Import and Export copy settings to another character or as text; every tooltip names the default, and a greyed setting says why it does not count now
+- New: "Right-click the arrow" starts Collect gold, Collect items or Collect gold and items at once, without the menu. Nothing by default, as before
+- New: "Play a sound when a collection ends", also for the one that starts by itself when the mailbox opens. Off by default
+- New: "Show the selection boxes on the mail rows" can be switched off: the boxes and Collect selected are gone then
+- Clearer names: "Wait for the next mails when the inbox holds more than it shows" (was "Go on after the inbox refreshes") and "Show the click hints in mail tooltips" (was "Show the Shift+click hint in mail tooltips")
+- `/fem help` lists what does something first, then the commands that set an option, and says which mails a collection takes
+
 ## 1.5.28
 
 - Fixed: with several identical mails and one of them ticked, Collect gold, Collect items or Collect gold and items could move the tick to a mail you had not ticked when you stopped it, and the next Collect selected took that one. The ticks of mails with the same sender and subject as what the collection took now go when it ends; the ticks of all other mails stay where you set them

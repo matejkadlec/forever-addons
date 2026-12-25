@@ -9,9 +9,9 @@ local addonName, ns = ...
 -- mail, and (but a selected one) waits for the next inbox list when the server holds more. Items and gold are also
 -- collected without a click once per visit to the mailbox (FRV-661, FRV-603). Around it: inbox rows colored by the
 -- days the mail has left (RowColors.lua, FRV-657) and a recipient list on Send Mail (Recipients.lua, FRV-658).
--- This file holds the messages, the saved settings, the inbox as the collection reads it, the collection itself (one
--- take per step from OnUpdate, like Blizzard's Open All), its automatic start, the events and the slash commands.
--- Core.lua holds the pure logic it uses.
+-- This file holds the messages, the inbox as the collection reads it, the collection itself (one take per step from
+-- OnUpdate, like Blizzard's Open All), its automatic start, the changes of settings, the events and the slash commands.
+-- Core.lua holds the pure logic it uses, SettingsList.lua what each setting is.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -36,7 +36,6 @@ local strtrim = strtrim
 local CreateFrame = CreateFrame
 
 local ADDON_PREFIX = "FEM"
-local ADDON_FULL_NAME = "ForeverEnhancedMailbox"
 local ADDON_DISPLAY_NAME = "Forever Enhanced Mailbox"
 local SLASH_COMMAND = "/fem"
 -- Seconds at least between two takes (twice Open All's 0.15 s); then the step waits until no command is pending
@@ -56,9 +55,12 @@ local WAIT_POLL = 1
 -- seconds between two looks while it cannot start yet, and seconds it stays ready after the wait the game puts before
 -- the next list (a mailbox opened again within a minute shows the list of before until then)
 local AUTO_SETTLE, AUTO_POLL, AUTO_LIMIT = 1, 0.2, 30
+-- The sound at the end of a run (a SOUNDKIT key: a completed quest; FRV-593), and the ends that are the player's own
+-- doing, which stay silent
+local END_SOUND = "IG_QUEST_LIST_COMPLETE"
+local SILENT_ENDS = { stopped = true, closed = true, inbox = true, off = true, openAll = true, world = true }
 
 ns.ADDON_PREFIX = ADDON_PREFIX
-ns.ADDON_FULL_NAME = ADDON_FULL_NAME
 ns.ADDON_DISPLAY_NAME = ADDON_DISPLAY_NAME
 ns.SLASH_COMMAND = SLASH_COMMAND
 
@@ -136,78 +138,18 @@ ns.GetVersion = GetVersion
 -- Saved settings
 --------------------------------------------------------------------------------
 
--- Account-wide settings (ForeverEnhancedMailboxSettings)
-local DEFAULTS = {
-    enabled = true,
-    -- Collect items stops while this many bag slots are free (0: until the bags are full)
-    keepFree = 5,
-    -- at that limit, still take an attachment that fits whole into one stack the bags hold (FRV-349)
-    stacks = true,
-    -- when the server holds more mail than the inbox shows, wait for the next list and go on (FRV-350)
-    refresh = true,
-    -- the items (FRV-661) and the gold (FRV-603) are collected without a click when the mailbox opens
-    autoItems = true,
-    autoGold = true,
-    -- the Shift+click line in an inbox row's tooltip
-    hint = true,
-    -- inbox rows colored by the days the mail has left, only the expiring ones, and the days under which a mail is
-    -- expiring (FRV-657; Core.lua: ns.RowBand)
-    rowColors = true,
-    rowColorsExpiring = false,
-    expireDays = 3,
-    -- the recipient list on Send Mail, every alt in it, and how many of the last recipients who are no alts (FRV-658)
-    recipients = true,
-    recipientsAlts = true,
-    recentCount = 5,
-    -- "gold" as the subject of a mail that sends only gold (FRV-672)
-    goldSubject = true,
-    -- the mail types a collection takes from (FRV-348; Core.lua: ns.KINDS), all on
-    kinds = ns.CleanKinds(nil)
-}
-ns.DEFAULTS = DEFAULTS
+-- What each setting is stands in SettingsList.lua; ns.settings (JimsForeverSettings.lua) holds the sets once the saved
+-- table is loaded
 
--- The boolean settings
-local BOOLEANS = { "enabled", "stacks", "refresh", "autoItems", "autoGold", "hint", "rowColors", "rowColorsExpiring",
-    "recipients", "recipientsAlts", "goldSubject" }
--- The numbers whose value outside the range becomes the nearest end
-local NUMBERS = {
-    expireDays = { ns.EXPIRE_MIN, ns.EXPIRE_MAX },
-    recentCount = { ns.RECIPIENTS_MIN, ns.RECIPIENTS_MAX }
-}
-
-local db
-
--- Fill in and clean up the saved settings (they can hold anything after an edit)
-local function InitializeSavedData()
-    if type(ForeverEnhancedMailboxSettings) ~= "table" then
-        ForeverEnhancedMailboxSettings = {}
-    end
-    db = ForeverEnhancedMailboxSettings
-    for _, key in ipairs(BOOLEANS) do
-        if type(db[key]) ~= "boolean" then
-            db[key] = DEFAULTS[key]
-        end
-    end
-    db.keepFree = ns.CleanKeep(db.keepFree) or DEFAULTS.keepFree
-    -- 1.3 saved the number of recipients as recipientsCount, 3 unless it was changed: only a changed one stays
-    if db.recentCount == nil and db.recipientsCount ~= 3 then
-        db.recentCount = db.recipientsCount
-    end
-    db.recipientsCount = nil
-    for key, range in pairs(NUMBERS) do
-        db[key] = ns.ClampNumber(db[key], range[1], range[2]) or DEFAULTS[key]
-    end
-    db.kinds = ns.CleanKinds(db.kinds)
-end
-
--- The saved settings (defaults before ADDON_LOADED, so early calls never fail)
+-- The settings the playing character uses: its own set or the one of all characters (which one can change in the
+-- middle of a session, so nothing keeps the table)
 function ns.GetDB()
-    return db or DEFAULTS
+    return ns.settings:Used()
 end
 
 -- True while the AddOn is on (and its settings are loaded)
 function ns.IsEnabled()
-    return db ~= nil and db.enabled
+    return ns.settings ~= nil and ns.GetDB().enabled
 end
 
 --------------------------------------------------------------------------------
@@ -682,6 +624,14 @@ local function KeepReasons(current, snapshot, reason)
         answers.failed, answers.noeffect, answers.late, answers.slowest, answers.passes) }
 end
 
+-- The sound at the end of a run (off by default), also of one that started by itself
+local function PlayEndSound(reason)
+    local kit = type(SOUNDKIT) == "table" and SOUNDKIT[END_SOUND]
+    if ns.GetDB().endSound and not SILENT_ENDS[reason or ""] and type(kit) == "number" and PlaySound then
+        PlaySound(kit)
+    end
+end
+
 -- End the run with its chat line: reason nil (nothing left), "bags" or a key of STOP_TEXTS
 local function Finish(reason)
     local current = run
@@ -813,6 +763,9 @@ local function Finish(reason)
     -- the automatic run is at the bag limit while the server holds more mail: gold needs no slot, so it goes on for it
     if reason == "bags" and current.auto and current.mode == "all" and ns.ShouldWait(snapshot, current.refresh) then
         ns.Start("gold")
+    end
+    if not run then
+        PlayEndSound(reason)
     end
 end
 
@@ -995,6 +948,7 @@ end
 
 -- Whether something is collected without a click
 local function AutoOn()
+    local db = ns.GetDB()
     return db.enabled and (db.autoGold or db.autoItems)
 end
 
@@ -1021,6 +975,7 @@ end
 -- bag limit, and what an automatic run was refused before, are nothing to take), and whether the list holds
 -- attachments the game has not loaded yet
 local function AutoMode(snapshot)
+    local db = ns.GetDB()
     local mode = db.autoGold and (db.autoItems and "all" or "gold") or "items"
     local look = ns.NewRun(mode)
     look.kinds, look.stacks, look.keep = db.kinds, db.stacks, db.keepFree
@@ -1051,7 +1006,7 @@ local function AutoStep(now)
         return
     end
     -- (for the gold alone the headers are enough) no mail shown: the list has not come yet
-    local snapshot = ns.ReadInbox(not db.autoItems)
+    local snapshot = ns.ReadInbox(not ns.GetDB().autoItems)
     if snapshot.shown == 0 then
         return
     end
@@ -1183,15 +1138,20 @@ end
 
 -- Start a collection ("gold", "items", "all" or "selected") from the menu or /fem gold, items, all, selected
 function ns.Start(mode)
-    if not db then
+    if not ns.settings then
         return
     end
+    local db = ns.GetDB()
     if not db.enabled then
         ns.PrintError(string_format(L.ERROR_START_DISABLED, ADDON_DISPLAY_NAME, SLASH_COMMAND))
         return
     end
     if run then
         ns.PrintError(string_format(L.ERROR_START_RUNNING, SLASH_COMMAND))
+        return
+    end
+    if mode == "selected" and not db.selectBoxes then
+        ns.PrintError(string_format(L.ERROR_START_NO_BOXES, L.SETTINGS_BOXES, SLASH_COMMAND))
         return
     end
     if not ns.InboxOpen() then
@@ -1249,8 +1209,12 @@ end
 -- Settings
 --------------------------------------------------------------------------------
 
--- Apply the settings to every part (the arrow, the row colors, the recipient arrow, the settings page)
+-- Apply the settings in use to every part (the arrow and the selection's boxes, the row colors, the recipient arrow);
+-- a running collection stops when the AddOn is off now, else it keeps the settings it started with
 function ns.ApplySettings()
+    if not ns.IsEnabled() then
+        ns.Stop("off")
+    end
     RefreshButton()
     if ns.RefreshRowColors then
         ns.RefreshRowColors()
@@ -1258,46 +1222,42 @@ function ns.ApplySettings()
     if ns.RefreshRecipients then
         ns.RefreshRecipients()
     end
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
+end
+
+-- The set in use changed as a whole: another one, Defaults, Undo, an import
+function ns.OnSetReplaced()
+    ns.ApplySettings()
+end
+
+-- Change one setting (SettingsList.lua) of a set: the one the page shows, or, without key, the one in use. A value that
+-- is not valid changes nothing; a set that is not in use is only saved
+function ns.SetOption(path, value, key)
+    local settings = ns.settings
+    if settings:Change(key or settings:GetUsedKey(), path, value) then
+        ns.ApplySettings()
+        if path == "enabled" then
+            ns.Print(string_format(ns.IsEnabled() and L.ENABLED or L.DISABLED, ADDON_DISPLAY_NAME))
+        end
     end
+    settings:Refresh()
 end
 
 -- Turn the AddOn on or off without a reload (off: no arrow, no hint, a running collection stops)
 function ns.SetAddonEnabled(enabled)
-    if db.enabled == enabled then
+    if ns.IsEnabled() == enabled then
         ns.Print(string_format(enabled and L.ALREADY_ENABLED or L.ALREADY_DISABLED, ADDON_DISPLAY_NAME))
         return
     end
-    db.enabled = enabled
-    if not enabled then
-        ns.Stop("off")
-    end
-    ns.ApplySettings()
-    ns.Print(string_format(enabled and L.ENABLED or L.DISABLED, ADDON_DISPLAY_NAME))
+    ns.SetOption("enabled", enabled)
 end
 
--- Set "Keep free bag slots" (a whole number from 0 to 20); false for any other value
+-- Set "Keep free bag slots" (/fem keep: a whole number from 0 to 20); false for any other value
 function ns.SetKeep(value)
     local keep = ns.CleanKeep(value)
     if not keep then
         return false
     end
-    db.keepFree = keep
-    ns.ApplySettings()
-    return true
-end
-
--- Set a number setting ("expireDays", "recentCount"): a value outside its range becomes the nearest end; false
--- for no whole number
-function ns.SetNumber(key, value)
-    local range = NUMBERS[key]
-    local number = range and ns.ClampNumber(value, range[1], range[2])
-    if not number then
-        return false
-    end
-    db[key] = number
-    ns.ApplySettings()
+    ns.SetOption("keepFree", keep)
     return true
 end
 
@@ -1306,40 +1266,14 @@ function ns.KindLabel(kind)
     return L["TYPE_" .. string_upper(tostring(kind))] or tostring(kind)
 end
 
--- A mail type switched on (the saved settings; defaults before they load)
+-- A mail type switched on in the settings in use
 function ns.IsKindOn(kind)
-    local kinds = ns.GetDB().kinds
-    return type(kinds) ~= "table" or kinds[kind] ~= false
+    return ns.GetDB().kinds[kind] ~= false
 end
 
--- Switch a mail type on or off (Core.lua: ns.KINDS); false for an unknown one
+-- Switch a mail type on or off (Core.lua: ns.KINDS)
 function ns.SetKind(kind, on)
-    if not db or type(db.kinds) ~= "table" or type(db.kinds[kind]) ~= "boolean" then
-        return false
-    end
-    db.kinds[kind] = on and true or false
-    ns.ApplySettings()
-    return true
-end
-
--- Change a boolean setting other than enabled ("hint", "stacks", "refresh", "autoItems", "rowColors", ...)
-function ns.SetOption(key, value)
-    if type(DEFAULTS[key]) ~= "boolean" or key == "enabled" then
-        return
-    end
-    db[key] = value and true or false
-    ns.ApplySettings()
-end
-
--- Restore the default settings
-function ns.ResetToDefaults()
-    for key, value in pairs(DEFAULTS) do
-        db[key] = value
-    end
-    -- the mail types get a table of their own (a switch must never change DEFAULTS)
-    db.kinds = ns.CleanKinds(nil)
-    ns.ApplySettings()
-    ns.Print(L.DEFAULTS_RESTORED)
+    ns.SetOption("kinds." .. kind, on and true or false)
 end
 
 --------------------------------------------------------------------------------
@@ -1367,21 +1301,24 @@ engine:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         local loaded = ...
         if loaded == addonName then
-            InitializeSavedData()
+            ForeverEnhancedMailboxSettings = ns.LoadSettings(ForeverEnhancedMailboxSettings)
             if ns.InitRecipients then
                 ns.InitRecipients()
             end
-        elseif loaded == "Blizzard_MailFrame" and db then
+        elseif loaded == "Blizzard_MailFrame" and ns.settings then
             HookMailFrame()
         end
         return
     end
-    if not db then
+    if not ns.settings then
         return
     end
     if event == "PLAYER_LOGIN" then
         -- the mail frame loads with the game, before or after this AddOn
         HookMailFrame()
+        if ns.BuildSettingsPanel then
+            ns.BuildSettingsPanel()
+        end
     elseif event == "MAIL_SHOW" then
         HookMailFrame()
         ArmAuto()
@@ -1422,7 +1359,7 @@ end)
 -- Slash commands
 --------------------------------------------------------------------------------
 
--- Print the help text (also the bare command)
+-- Print the help text (also the bare command): what does something first, then the commands that set an option
 local function PrintHelp()
     ns.Print(L.HELP_HEADER)
     local lines = {
@@ -1435,12 +1372,12 @@ local function PrintHelp()
         { " selected", L.HELP_SELECTED },
         { " clear", L.HELP_CLEAR },
         { " stop", L.HELP_STOP },
+        { " options", L.HELP_OPTIONS },
         { " keep <n>", L.HELP_KEEP },
         { " stacks <on|off>", L.HELP_STACKS },
         { " refresh <on|off>", L.HELP_REFRESH },
         { " types", L.HELP_TYPES },
         { " type <type> <on|off>", L.HELP_TYPE },
-        { " options", L.HELP_OPTIONS },
         { " debug", L.HELP_DEBUG },
         { " help", L.HELP_HELP }
     }
@@ -1542,9 +1479,14 @@ local function BagsText()
     return table_concat(parts, "; ")
 end
 
--- Print the state, the inbox as the collection sees it and the last step (for the in-game test)
+local function OnOffText(on)
+    return on and L.ON or L.OFF
+end
+
+-- Print the state, the inbox as the collection sees it and the last step (for a bug report)
 local function PrintDebug()
-    ns.Print(string_format(L.DEBUG_HEADER, ADDON_FULL_NAME, GetVersion()), db.enabled and L.ON or L.OFF)
+    local db = ns.GetDB()
+    ns.Print(string_format(L.DEBUG_HEADER, ADDON_DISPLAY_NAME, GetVersion()), OnOffText(db.enabled))
     local api = C_Mail or {}
     local pending = api.IsCommandPending and ShowValue(api.IsCommandPending()) or "missing"
     local lines = {
@@ -1552,10 +1494,11 @@ local function PrintDebug()
             .. "collecting %s, hint %s, modifier %s", tostring(ns.InboxOpen()), tostring(ns.OpenAllRunning()),
             pending, ns.FreeSlots(), db.keepFree, run and run.mode or "nothing", tostring(db.hint),
             ShowValue(GetModifiedClick and GetModifiedClick("MAILAUTOLOOTTOGGLE"))),
-        string_format("options: top up stacks %s, go on after the inbox refreshes %s; when the mailbox opens: items %s, "
-            .. "gold %s",
-            db.stacks and L.ON or L.OFF, db.refresh and L.ON or L.OFF, db.autoItems and L.ON or L.OFF,
-            db.autoGold and L.ON or L.OFF),
+        string_format("options (%s): top up stacks %s, wait for the next mails %s; when the mailbox opens: items %s, "
+            .. "gold %s; selection boxes %s, right-click %s, end sound %s",
+            db == ns.settings.saved and "All characters" or "the character's own", OnOffText(db.stacks),
+            OnOffText(db.refresh), OnOffText(db.autoItems), OnOffText(db.autoGold), OnOffText(db.selectBoxes),
+            db.rightClick, OnOffText(db.endSound)),
         "bags: " .. BagsText(),
         ns.RecipientDebug and ns.RecipientDebug() or "recipients: missing",
         "mail types: " .. KindsText(),
@@ -1650,7 +1593,7 @@ local function KeepCommand(value)
         ns.PrintError(string_format(L.ERROR_INVALID_VALUE, value, "keep", L.ERROR_KEEP_RANGE))
         return
     end
-    ns.Print(L.KEEP_SET, tostring(db.keepFree))
+    ns.Print(L.KEEP_SET, tostring(ns.GetDB().keepFree))
 end
 
 -- "on" -> true, "off" -> false, anything else nil
@@ -1735,7 +1678,7 @@ local SUBCOMMANDS = {
 -- /fem: without a subcommand it shows the help
 SLASH_FEM1 = SLASH_COMMAND
 SlashCmdList["FEM"] = function(msg)
-    if not db then
+    if not ns.settings then
         return
     end
     local normalizedMsg = string_lower(strtrim(msg or ""))
