@@ -39,7 +39,7 @@ local SCROLL_BAR_X = 20
 local DOCK_GAP = 4
 local DOCK_FALLBACK = 50
 -- Seconds within which a profession window that hid and shows again only switched professions (as the run's
--- CLOSE_GRACE in ForeverCraftQueue.lua)
+-- CLOSE_GRACE in Process.lua)
 local SWITCH_TIME = 3
 -- Seconds between two looks at the rows' stations while the panel shows
 local STATION_CHECK = 1

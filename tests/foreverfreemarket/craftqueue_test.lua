@@ -22,7 +22,7 @@ local H = require("harness")
 local M = require("passmarket")
 
 local QUEUE_FILES = { "JimsForeverSettings.lua", "Locale.lua", "SettingsList.lua", "Core.lua",
-    "ForeverCraftQueue.lua", "StationData.lua", "Stations.lua", "Api.lua" }
+    "ForeverCraftQueue.lua", "Queue.lua", "Process.lua", "Events.lua", "Commands.lua", "StationData.lua", "Stations.lua", "Api.lua" }
 
 -- Forever Craft Queue as it loads next to the Marketplace: its API, its queue as text
 local function CraftQueue()

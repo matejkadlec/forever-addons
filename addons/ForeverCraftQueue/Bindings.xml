@@ -1,5 +1,5 @@
 <Bindings>
-	<!-- Options -> Keybindings -> Jim's Forever AddOns (names in ForeverCraftQueue.lua); no key is set by default -->
+	<!-- Options -> Keybindings -> Jim's Forever AddOns (names in Events.lua); no key is set by default -->
 	<Binding name="FOREVERCRAFTQUEUE_PROCESS" category="Jim's Forever AddOns">
 		ForeverCraftQueue_Process();
 	</Binding>
