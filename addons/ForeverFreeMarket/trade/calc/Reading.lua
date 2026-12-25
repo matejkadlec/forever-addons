@@ -1,6 +1,24 @@
+local _, FM = ...
+
+-- What a pass reads of an item, in one parse of its records, and what is made of it: the flip row, judged on the AH
+-- searches since the snapshot too, and a row's lost deposit
+local TC = FM.TradeCalc
+
+local type = type
+local ipairs = ipairs
+local math_floor = math.floor
+local math_max = math.max
+local string_format = string.format
+
+local AH_CUT, Minutes, RefOf, NewestPrice = TC.AH_CUT, TC.Minutes, TC.RefOf, TC.NewestPrice
+local AddLostDeposit, SoldLatest = TC.AddLostDeposit, TC.SoldLatest
+local DayOf, DayLows, DayAverages, UsualOf, UsualPrice = TC.DayOf, TC.DayLows, TC.DayAverages, TC.UsualOf, TC.UsualPrice
+local HistoryOf = TC.HistoryOf
+local FLIP, DemandOf, FlipItem = TC.FLIP, TC.DemandOf, TC.FlipItem
+
 -- The pass that runs, for its one parse per item (Reading): { now, nowMinutes, view, hours (tableMatRefHours), items =
 -- [key] = its numbers, key / d / records = the item the flips parsed last }; nil between passes
-local reader
+TC.reader = nil
 
 -- The signals of the items of one snapshot (review round 1 of PR 102): the trade pass runs again after a post, a bag
 -- change or an AH search, and an item's records change only with a scan or a feed import. So its signals are kept while
@@ -14,7 +32,7 @@ local function FlipSignalsOf(key, t, p, records)
     local e = flipSignals.items[key]
     if e and e.d == d and e.r == rolls then return e.st end
     records = records or FM.DetailRecords(item)
-    if reader then reader.key, reader.d, reader.records = key, d, records end -- a row of it reads them again (Reading)
+    if TC.reader then TC.reader.key, TC.reader.d, TC.reader.records = key, d, records end -- a row of it reads them again (Reading)
     local st = FM.FlipSignals(key, t, p, records)
     flipSignals.items[key] = { d = d, r = rolls, st = st }
     return st
@@ -33,8 +51,8 @@ end
 -- between passes. endT, hours: the snapshot's time and the window of the reference price asked for, nil too when they
 -- are not the pass's. An item whose records change while the pass runs is read again. "Past 3 days" after scans the pass
 -- never saw (Backfill) reads whole records once more
-Reading = function(key, endT, hours)
-    local pr = reader
+local function Reading(key, endT, hours)
+    local pr = TC.reader
     if not pr or (endT and endT ~= pr.view.t) or (hours and hours ~= pr.hours) then return nil end
     local item = FM.R().items[key]
     local d, rolls = item and item.d, item and item.r
@@ -66,14 +84,14 @@ end
 -- What the buyers of an item took and how it was listed (DemandOf): the pass's when one at this minute runs, else read
 -- now (Picks' Demand, Learn's days to pay back)
 function FM.ItemDemand(key, nowMinutes)
-    local e = reader and reader.nowMinutes == nowMinutes and Reading(key)
+    local e = TC.reader and TC.reader.nowMinutes == nowMinutes and Reading(key)
     return e and e.demand or DemandOf(FM.DetailRecords(FM.R().items[key]), nowMinutes)
 end
 
 -- The usual price of an item at now and the days it comes from (UsualPrice's first and 4th value): the pass's when that
 -- is the one running
 local function UsualNow(key, now)
-    local e = reader and reader.now == now and Reading(key)
+    local e = TC.reader and TC.reader.now == now and Reading(key)
     if e then return e.usual or nil, e.usualDays end
     local usual, _, _, days = FM.UsualPrice(key, now)
     return usual, days
@@ -83,7 +101,7 @@ FM.UsualNow = UsualNow
 -- What the price of an item at now is judged by (FM.JudgedPrice): its usual price, the days that comes from, its history
 -- and the units bought in the last 8 hours; the pass's numbers when that is the one running
 local function JudgedBy(key, now)
-    local e = reader and reader.now == now and Reading(key)
+    local e = TC.reader and TC.reader.now == now and Reading(key)
     if e then return e.usual or nil, e.usualDays, e.history, e.demand.buyers.last8 end
     local records = FM.DetailRecords(FM.R().items[key])
     local lows = DayLows(key, now, records)
@@ -94,7 +112,7 @@ end
 -- An item's average cheapest price on each of the 7 days before today that has one (DayAverages) at now, { [FM.UsualDay]
 -- = copper }: the pass's when that is the one running
 function FM.DayPrices(key, now)
-    local e = reader and reader.now == now and Reading(key)
+    local e = TC.reader and TC.reader.now == now and Reading(key)
     if e then return e.days end
     return DayAverages(DayLows(key, now))
 end
@@ -274,8 +292,8 @@ local function AddDeposit(row)
     local id = FM.ItemIDFromKey(row.key)
     local stack = id and C_Item and C_Item.GetItemMaxStackSizeByID and C_Item.GetItemMaxStackSizeByID(id)
     if type(stack) ~= "number" or FM.IsSecret(stack) or stack < 1 then stack = 1 end
-    local now = reader and reader.now or FM.Now()
-    local demand = FM.ItemDemand(row.key, reader and reader.nowMinutes or Minutes(now))
+    local now = TC.reader and TC.reader.now or FM.Now()
+    local demand = FM.ItemDemand(row.key, TC.reader and TC.reader.nowMinutes or Minutes(now))
     local duration, why = FM.ListingLength(row.key, { n = stack, price = row.listAt or row.sell,
         cost = (row.breakEven or row.minSell) * (1 - AH_CUT), commodity = stack > 1, perDay = demand.buyers.perDay,
         usual = (UsualNow(row.key, now)) })
@@ -284,3 +302,7 @@ local function AddDeposit(row)
     row.depUnit, row.depHours, row.depWhy = deposit / stack, duration == 1 and 2 or 8, why
     AddLostDeposit(row)
 end
+
+-- Handed on to the files after this one
+TC.Reading, TC.UsualNow, TC.JudgedBy, TC.FlipRow, TC.FlipRowNow = Reading, UsualNow, JudgedBy, FlipRow, FlipRowNow
+TC.AddDeposit = AddDeposit

@@ -1,3 +1,18 @@
+local _, FM = ...
+
+-- Reputation: the standing a pattern asks for, yours as numbers, and the route of turn-ins to it
+local TS = FM.TradeSources
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tostring = tostring
+local tonumber = tonumber
+local string_find = string.find
+local string_match = string.match
+
+local patternCache, PatternSpell, ItemCached = TS.patternCache, TS.PatternSpell, TS.ItemCached
+
 ---------------------------------------------------------------- reputation a pattern asks for (FRV-246)
 -- A recipe still to learn whose pattern needs a standing with a faction (the Azure patterns Kirin Tor Friendly, the
 -- Warbear ones Timbermaw Hold): the pattern's own tooltip line, the client's ITEM_REQ_REPUTATION ("Requires %s - %s",
@@ -633,3 +648,6 @@ function FM.RepLocked(craft)
     end
     return lowest
 end
+
+-- Handed on to the files after this one
+TS.RepOfLines, TS.DataRep, TS.UnitsHeld = RepOfLines, DataRep, UnitsHeld

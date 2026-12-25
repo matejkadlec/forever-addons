@@ -18,7 +18,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/sources/", "scan/FarmLog.lua" }
 local GUID = "Player-6842-00CB83C3"
 
 -- The AddOn with saved buckets (realms), the realm name the client gives and the character's GUID

@@ -1,3 +1,26 @@
+local _, FM = ...
+
+-- FM.BuildSources: every recipe of your characters and every vendor offer in one table (FM.sources), with the recipes only
+-- a pattern or your profession window tells of
+local TS = FM.TradeSources
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tostring = tostring
+local tonumber = tonumber
+local string_find = string.find
+local string_match = string.match
+
+local PROFESSIONS, ProfessionOf, Known, List, CharData = TS.PROFESSIONS, TS.ProfessionOf, TS.Known, TS.List, TS.CharData
+local CraftsSeen, patternCache, PatternSpell = TS.CraftsSeen, TS.patternCache, TS.PatternSpell
+local RecipeOfSpell, SameRecipe, ByRecipe, DataRecipe = TS.RecipeOfSpell, TS.SameRecipe, TS.ByRecipe, TS.DataRecipe
+local UseRecipe, ItemCached = TS.UseRecipe, TS.ItemCached
+local SPECS, SpecState = TS.SPECS, TS.SpecState
+local ReadContacts, RoutesFor, PatternKeys, PatternReq = TS.ReadContacts, TS.RoutesFor, TS.PatternKeys, TS.PatternReq
+local PatternLevel, PatternSpec, RecipeSpecOf = TS.PatternLevel, TS.PatternSpec, TS.RecipeSpecOf
+local PatternTeacher = TS.PatternTeacher
+
 ---------------------------------------------------------------- recipes only a pattern tells of (FRV-199)
 -- ForeverArtisan lists the recipes its profession window showed; on Forever that window leaves out some recipes still
 -- to learn (Turtle Scale Gloves, sold by Pratt McGrubben and Jangdor Swiftstrider, is in no list, learned or not), so
@@ -832,3 +855,7 @@ function FM.VisitsKnown()
     end
     return { contacts = type(db) == "table", trainers = trainers, vendors = vendors }
 end
+
+-- Handed on to the files after this one
+TS.knownAsked, TS.awaitedItems, TS.KnownNow, TS.learnedNow = knownAsked, awaitedItems, KnownNow, learnedNow
+TS.WindowRecipes = WindowRecipes

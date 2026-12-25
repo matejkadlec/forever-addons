@@ -1,3 +1,16 @@
+local _, FM = ...
+
+-- What the other files ask of one item: its vendor price, a craft's seconds, excluded and favorite items, the place to
+-- track, gear, stacks and the lowest price of a listing
+local TS = FM.TradeSources
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tonumber = tonumber
+
+local SeenOffer = TS.SeenOffer
+
 -- Cheapest vendor price per unit of an item: (unit, offer) or nil. Material costs leave out offers
 -- with limited stock (allowLimited false): those cannot supply a batch of crafts. ForeverArtisan's Trade Contacts
 -- first (they know the place); where they have no such offer, what a merchant was seen selling it for without limit

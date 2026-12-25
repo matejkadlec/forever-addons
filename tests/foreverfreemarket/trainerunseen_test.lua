@@ -14,9 +14,9 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/SkillUpData.lua", "trade/PatternData.lua",
-    "trade/SkillUp.lua", "trade/Sources.lua" }
+    "trade/SkillUp.lua", "trade/sources/" }
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/SkillUpData.lua",
-    "trade/PatternData.lua", "trade/SkillUp.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
+    "trade/PatternData.lua", "trade/SkillUp.lua", "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 
 local function Plain(text) return text and (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end

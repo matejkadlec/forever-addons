@@ -17,9 +17,22 @@ local _, FM = ...
 -- sell per item after the usual-price cap, rawSell = before the cap)
 --   flag "" = from a deep scan, "~" = estimated from records; numbers base36, "-" prefix when negative
 
-local Enc, Dec = FM.Enc, FM.Dec
+-- Split by responsibility into trade/calc/*.lua (FRV-1070; one trade/Calc.lua until 1.229.3), loaded in the .toc's order:
+-- Prices (this file: market views, prices, a material's reference price), CraftRows, Usual, FlipRule, Reading, SellShare,
+-- Steps, Learn, FlipTab, Triggers, Pass, Light; the head of each says what it holds. The files share their top-level
+-- locals as fields of FM.TradeCalc (TC): each file takes what it needs from the files before it at its top and hands on
+-- what the files after it use at its end. What functions of several files assign to is a field, never a local:
+--   * TC.reader: the pass that runs, for its one parse per item (Reading.lua); nil between passes
+--   * TC.running: whether a pass runs; TC.planRequested, TC.planAuto: what makes it make a plan (Steps.lua)
+--   * TC.passCrafts, TC.passByChar: the recipes of the pass (below); TC.storedNow: the history lines it stored
+--     (CraftRows.lua); TC.judgeNow: the time it judges prices at (Steps.lua)
+-- and so is what a file calls of a later one: TC.Reading (Reading.lua), TC.ComputeTrade, TC.StartAgain (Pass.lua)
+
+FM.TradeCalc = {} -- the files of trade/calc/ share their top-level locals here
+local TC = FM.TradeCalc
+
+local Dec = FM.Dec
 local type = type
-local pairs = pairs
 local ipairs = ipairs
 local math_floor = math.floor
 local math_max = math.max
@@ -27,8 +40,6 @@ local math_min = math.min
 local string_sub = string.sub
 local string_byte = string.byte
 local string_gmatch = string.gmatch
-local string_format = string.format
-local table_concat = table.concat
 local table_sort = table.sort
 
 local AH_CUT = 0.05
@@ -252,8 +263,6 @@ local REF_STEP_MAX = 4 * 3600 -- a record's price stands until the next record, 
 -- times the usual price, which holds an odd price that stood half of the window
 local REF_DEAR, REF_DEAR_USUAL = 1.5, 3
 
-local Reading -- what the running pass reads of an item's records, all at once (FRV-566, below)
-
 -- The cheapest prices of others in an item's records (FM.DetailRecords) up to endT, oldest first: { t, price, index }
 -- (price nil: no auction of others listed); a record that cannot tell (FM.OthersMin's nil, nil) is left out, the price before it
 -- stands on
@@ -326,7 +335,7 @@ function FM.MaterialRef(key, endT)
     if refSig ~= sig then refCache, refSig = {}, sig end
     local c = refCache[key]
     if c == nil then
-        local e = Reading(key, endT, hours)
+        local e = TC.Reading(key, endT, hours)
         if e then
             c = e.ref
         else
@@ -378,7 +387,7 @@ function FM.LastPrice(key)
     local latest = FM.LatestRecord(key)
     price = latest and RecordPrice(latest, key)
     if not price and latest then
-        local e = Reading(key)
+        local e = TC.Reading(key)
         if e then
             price = e.last or nil
         else
@@ -419,8 +428,8 @@ end
 -- Recipes of this pass (set by ComputeTrade): a material you can craft yourself is priced at the
 -- cheaper of buying it and making it (Cured Light Hide from Light Hide + Salt, ...); the logged-in character's own
 -- recipes (FRV-12: another character's craft uses that character's, CraftRow)
-local passCrafts = {}
-local passByChar = {} -- each character's own recipes of this pass (FRV-12, sources.byChar)
+TC.passCrafts = {}
+TC.passByChar = {} -- each character's own recipes of this pass (FRV-12, sources.byChar)
 local MAX_DEPTH = 2
 
 -- Buying a material you can craft saves the crafting time (FRV-69): it may cost this much more, as a share of the
@@ -492,7 +501,7 @@ end
 -- crafts: the recipes by product (this pass's when nil); the item tooltip passes its own (trade/Cost.lua)
 local function MaterialUnit(key, need, view, depth, crafts)
     depth = depth or 0
-    crafts = crafts or passCrafts
+    crafts = crafts or TC.passCrafts
     local best
     local refUsed = false -- a reference price raised this material or one of its own (refUsed on the result)
     local vendorUnit, offer = FM.VendorUnit(key, false)
@@ -585,3 +594,10 @@ FM.MaterialUnit = MaterialUnit
 function FM.FromVendor(m)
     return m.src == "vendor" or m.atVendor ~= nil
 end
+
+-- Handed on to the files after this one
+TC.AH_CUT, TC.MARGIN, TC.BATCH, TC.HISTORY_MIN, TC.WINDOW_12H = AH_CUT, MARGIN, BATCH, HISTORY_MIN, WINDOW_12H
+TC.CLEAN_GAP, TC.MIN_COVER, TC.VENDOR_MIN_PROFIT, TC.FLIP_SLICE = CLEAN_GAP, MIN_COVER, VENDOR_MIN_PROFIT, FLIP_SLICE
+TC.DecS, TC.Minutes, TC.FpView, TC.PlanView, TC.RecordView = DecS, Minutes, FpView, PlanView, RecordView
+TC.RecordIndex, TC.RefOf, TC.NewestPrice, TC.SellPrice = RecordIndex, RefOf, NewestPrice, SellPrice
+TC.MAX_DEPTH, TC.MaterialUnit = MAX_DEPTH, MaterialUnit

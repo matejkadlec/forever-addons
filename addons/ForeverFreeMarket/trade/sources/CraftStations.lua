@@ -1,3 +1,21 @@
+local _, FM = ...
+
+-- What a craft needs nearby: the crafting stations of its recipe and the camp features' shared cooldown
+-- (trade/Stations.lua plans which station Picks buys and places)
+local TS = FM.TradeSources
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tostring = tostring
+local tonumber = tonumber
+local string_find = string.find
+local string_match = string.match
+
+local patternCache, KnownName = TS.patternCache, TS.KnownName
+local UnitsHeld = TS.UnitsHeld
+local PatternReq = TS.PatternReq
+
 ---------------------------------------------------------------- crafting stations (FRV-362)
 -- A crafting station is one of Forever's camp objects a recipe needs nearby (Sewing Machine, Tanning Rack, Iron Oven,
 -- ...): an item you place, made by a recipe its Blueprint teaches, that asks for a skill to be placed ("Requires
@@ -291,7 +309,7 @@ end
 -- trade/Cooldowns.lua, which also knows one that began before the computer's last start, FRV-1006). The first held one that
 -- answers speaks for all. Returns the seconds left, nil for none, and whether that "none" is an answer (false: no camp
 -- feature held, or an answer that says nothing: secret, missing, a cooldown on hold, the global cooldown)
-do -- (a scope of its own: the file's main chunk is at Lua 5.1's 200 locals)
+do -- (a scope of its own: the one file's main chunk was at Lua 5.1's 200 locals until FRV-1070)
 local function CampItemLeft()
     if type(FM.CAMP_ITEMS) ~= "table" or not FM.Owned or not FM.ItemCooldownLeft then return nil, false end
     for id in pairs(FM.CAMP_ITEMS) do
@@ -394,3 +412,6 @@ function FM.AddCampNotes(picks, leftOf)
         end
     end
 end
+
+-- Handed on to the files after this one
+TS.PatternTeacher = PatternTeacher

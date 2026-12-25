@@ -1,3 +1,15 @@
+local _, FM = ...
+
+-- Vendor prices read at an open merchant window
+local TS = FM.TradeSources
+
+local type = type
+local ipairs = ipairs
+local tostring = tostring
+local tonumber = tonumber
+
+local CleanName, Reaction, VisitFactor = TS.CleanName, TS.Reaction, TS.VisitFactor
+
 ---------------------------------------------------------------- vendor prices seen at merchants (FRV-48)
 -- While a merchant window is open, what it sells for gold without limit is kept per realm and faction:
 -- R.vendorSeen[key] = "<unit price>,<time>,<npc name>,<reader>,<reaction>": copper per unit (a plain number, decimals
@@ -136,3 +148,6 @@ FM.On("MERCHANT_UPDATE", function()
     if merchantOpen then FM.ReadMerchant() end
 end)
 FM.On("MERCHANT_CLOSED", function() merchantOpen = false end)
+
+-- Handed on to the files after this one
+TS.SeenOffer = SeenOffer

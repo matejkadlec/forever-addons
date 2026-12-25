@@ -21,17 +21,12 @@ addons/ForeverFreeMarket/scan/SearchQueue.lua lines 1308
 addons/ForeverFreeMarket/scan/Sniper.lua lines until FRV-1071
 addons/ForeverFreeMarket/scan/Sniper.lua locals until FRV-1071
 addons/ForeverFreeMarket/scan/Worth.lua lines 1865
-addons/ForeverFreeMarket/trade/Calc.lua lines until FRV-1070
-addons/ForeverFreeMarket/trade/Calc.lua locals until FRV-1070
-addons/ForeverFreeMarket/trade/Calc.lua upvalues FM.StartTrade until FRV-1075
-addons/ForeverFreeMarket/trade/Calc.lua function FM.StartTrade until FRV-1070
+addons/ForeverFreeMarket/trade/calc/Pass.lua function FM.StartTrade 479
 addons/ForeverFreeMarket/trade/Farm.lua lines 1949
 addons/ForeverFreeMarket/trade/Farm.lua function FM.ComputeFarm 980
 addons/ForeverFreeMarket/trade/Performance.lua lines 1252
 addons/ForeverFreeMarket/trade/PickLinks.lua lines 1351
 addons/ForeverFreeMarket/trade/PickLinks.lua function FM.PickLinks 687
-addons/ForeverFreeMarket/trade/Sources.lua lines until FRV-1070
-addons/ForeverFreeMarket/trade/Sources.lua locals until FRV-1070
 addons/ForeverFreeMarket/trade/Upgrades.lua lines 1357
 addons/ForeverFreeMarket/trade/picks/Craft.lua upvalues EvaluateCraft until FRV-1075
 addons/ForeverFreeMarket/trade/picks/Craft.lua function EvaluateCraft 548

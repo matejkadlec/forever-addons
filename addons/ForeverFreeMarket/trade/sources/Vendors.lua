@@ -1,3 +1,23 @@
+local _, FM = ...
+
+-- What vendors and trainers sell and teach for you: their prices at your reputation and Bartering rank, and the ways to
+-- learn a recipe from ForeverArtisan's Trade Contacts (ReadContacts)
+local TS = FM.TradeSources
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tostring = tostring
+local tonumber = tonumber
+local string_find = string.find
+local string_match = string.match
+
+local ProfessionOf, SkillInText, Known, IsPattern = TS.ProfessionOf, TS.SkillInText, TS.Known, TS.IsPattern
+local List, PatternSpell, RecipeOfPattern, SameRecipe = TS.List, TS.PatternSpell, TS.RecipeOfPattern, TS.SameRecipe
+local Joined, Place, ItemLevelReq, RecipeOwnLevel = TS.Joined, TS.Place, TS.ItemLevelReq, TS.RecipeOwnLevel
+local SpecOfLine, SpecOfLines = TS.SpecOfLine, TS.SpecOfLines
+local RepOfLines, DataRep = TS.RepOfLines, TS.DataRep
+
 ---------------------------------------------------------------- vendor prices for you (FRV-409, FRV-411)
 -- A vendor price is saved as one character saw it at one visit (ForeverArtisan's Trade Contacts, R.vendorSeen). Two
 -- things made it cheaper for that character, maybe not for you (or the other way round):
@@ -426,3 +446,8 @@ local function RecipeSpecOf(r, recipeName, routes, patternKey)
     if spec then return spec end
     return FM.RecipeSpec(r.id)
 end
+
+-- Handed on to the files after this one
+TS.CleanName, TS.Reaction, TS.VisitFactor, TS.ReadContacts = CleanName, Reaction, VisitFactor, ReadContacts
+TS.RoutesFor, TS.PatternKeys, TS.PatternReq, TS.PatternLevel = RoutesFor, PatternKeys, PatternReq, PatternLevel
+TS.PatternSpec, TS.RecipeSpecOf = PatternSpec, RecipeSpecOf

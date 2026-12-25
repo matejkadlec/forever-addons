@@ -1,3 +1,30 @@
+local _, FM = ...
+
+-- The pass itself: its steps from the sources to the plan (FM.StartTrade), the requests that come while it runs, the first
+-- pass of a session and how far a pass is
+local TC = FM.TradeCalc
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+
+local AH_CUT, MARGIN, HISTORY_MIN, WINDOW_12H = TC.AH_CUT, TC.MARGIN, TC.HISTORY_MIN, TC.WINDOW_12H
+local VENDOR_MIN_PROFIT, FLIP_SLICE, Minutes, FpView = TC.VENDOR_MIN_PROFIT, TC.FLIP_SLICE, TC.Minutes, TC.FpView
+local CraftRow, Track, PruneHistory, AddHistory = TC.CraftRow, TC.Track, TC.PruneHistory, TC.AddHistory
+local Averages = TC.Averages
+local FlipItem = TC.FlipItem
+local Reading, UsualNow, FlipRow, FlipRowNow = TC.Reading, TC.UsualNow, TC.FlipRow, TC.FlipRowNow
+local AddDeposit = TC.AddDeposit
+local Safe, pass, PassStart, HOLD_SECONDS, GoesOn = TC.Safe, TC.pass, TC.PassStart, TC.HOLD_SECONDS, TC.GoesOn
+local PassEnd, PassPart, Sliced, RECORD_STEP, Chain = TC.PassEnd, TC.PassPart, TC.Sliced, TC.RECORD_STEP, TC.Chain
+local JudgeSell, Backfill, HOLDINGS = TC.JudgeSell, TC.Backfill, TC.HOLDINGS
+local LearnInfo = TC.LearnInfo
+local FollowLater = TC.FollowLater
+local PLAN_STEP, ROW_FIELDS, YoursCount, Unchanged = TC.PLAN_STEP, TC.ROW_FIELDS, TC.YoursCount, TC.Unchanged
+
 -- What was asked for while a pass ran: why (words of FM.TIMING_WHY joined by "+") and whether any of it needs everything
 -- computed again, not only a new plan (FRV-565); nil while nothing was
 local queued
@@ -103,14 +130,14 @@ local function RunQueued()
 end
 
 -- The pass that runs gives up its work and starts again in the next frame
-StartAgain = function()
+local function StartAgain()
     pass.run, pass.rowsOf, pass.due = nil, nil, false
     pass.step, pass.part, pass.again, pass.stale = 0, 0, true, false
     if pass.planning then -- the plan it was making is asked for still
-        planRequested, planAuto = planRequested or pass.asked, planAuto or pass.auto
+        TC.planRequested, TC.planAuto = TC.planRequested or pass.asked, TC.planAuto or pass.auto
         pass.planning = false
     end
-    reader = nil
+    TC.reader = nil
     C_Timer.After(0, FM.TimingFrame(pass.timing, pass.start))
 end
 
@@ -122,7 +149,7 @@ local function Join(onDone, why, planOnly)
     -- (the time counts as of its start: its rows are those of that moment)
     local changed = not reads and not Unchanged(pass.rowsOf, pass.plan, YoursCount(why), "items")
     if changed and pass.restarts >= RESTARTS then return Queue(onDone, why, true) end
-    if not reads and not changed and pass.planning and (planRequested or planAuto) then return Queue(onDone, why, false) end
+    if not reads and not changed and pass.planning and (TC.planRequested or TC.planAuto) then return Queue(onDone, why, false) end
     if onDone then pass.dones[#pass.dones + 1] = onDone end
     FM.TimingNote(pass.timing, changed and "again" or "took", why)
     if reads then
@@ -158,7 +185,7 @@ local function HasSnapshot()
 end
 
 local function NoNumbers()
-    planRequested, planAuto = false, nil -- the first scan's numbers come without a plan nobody waits for any more
+    TC.planRequested, TC.planAuto = false, nil -- the first scan's numbers come without a plan nobody waits for any more
     FM.trade = { empty = true }
     if FM.RefreshTable then FM.RefreshTable() end
 end
@@ -167,14 +194,14 @@ end
 -- asked for, the rows may stay (FRV-565). waited: it was asked for while another one ran, whose end it waited for (Join).
 -- onDone runs once, after the pass that serves the request. Whether it makes a plan: planRequested, planAuto
 ComputeTrade = function(onDone, why, planOnly, waited)
-    if running then return Join(onDone, why, planOnly) end
+    if TC.running then return Join(onDone, why, planOnly) end
     local dones = FM.StopLight() -- (a light pass gives way, FRV-768; what waits for it waits for this one)
     dones[#dones + 1] = onDone
     if not HasSnapshot() then
         NoNumbers()
         return RunDones(dones)
     end
-    running = true
+    TC.running = true
     PassStart() -- the loader over the tables follows it (FRV-406)
     pass.dones, pass.quiet, pass.cause = dones, why == "login" or why == "late", why
     local timing = FM.TimingStart("pass", why, (FM.TableShown and FM.TableShown() and "w" or "") .. (pass.again and "b" or "")
@@ -200,7 +227,7 @@ function FM.StartTrade(planOnly)
     local r = FM.R()
     -- the data was deleted while it waited or ran (/ffm wipe confirm): it ends without numbers, and leaves no record
     if not HasSnapshot() then
-        running, reader = false, nil
+        TC.running, TC.reader = false, nil
         PassEnd()
         local dones = pass.dones
         NoNumbers()
@@ -208,8 +235,8 @@ function FM.StartTrade(planOnly)
         return RunQueued()
     end
     local held, now, timing = FM.trade, FM.Now(), pass.timing
-    local auto = not planRequested and planAuto or nil
-    local kept = planOnly and not pass.everything and (planRequested or HOLDINGS[auto]) and FM.ComputePicks
+    local auto = not TC.planRequested and TC.planAuto or nil
+    local kept = planOnly and not pass.everything and (TC.planRequested or HOLDINGS[auto]) and FM.ComputePicks
         and FM.RowsStand(held, now, auto) or false
     pass.run, pass.alone = {}, kept
     local mine = pass.run
@@ -235,7 +262,7 @@ function FM.StartTrade(planOnly)
     -- moved: the changes of the data it reads (FM.DataMoved, FRV-673)
     local out = { t = r.last.t, listingsVersion = FM.listingsVersion or 0, stockVersion = FM.stockVersion or 0,
         recipesVersion = FM.recipesVersion or 0, nowMinutes = nowMinutes }
-    out.moved, out.movedReal = FM.DataSeen(planRequested or planAuto ~= nil)
+    out.moved, out.movedReal = FM.DataSeen(TC.planRequested or TC.planAuto ~= nil)
     local sources
     if kept then
         for _, field in ipairs(ROW_FIELDS) do out[field] = held[field] end
@@ -245,7 +272,7 @@ function FM.StartTrade(planOnly)
         if FM.AskHeld then FM.AskHeld(out.rowsOf.held) end
     end
     pass.rowsOf = out.rowsOf
-    reader = { now = now, nowMinutes = nowMinutes, view = view, items = {},
+    TC.reader = { now = now, nowMinutes = nowMinutes, view = view, items = {},
         hours = tonumber(FM.GetSettings().tableMatRefHours) or 0 }
     local function Sold(key, window)
         local e = Reading(key)
@@ -314,8 +341,8 @@ function FM.StartTrade(planOnly)
         function(done)
             sources = FM.BuildSources()
             out.rowsOf.sources = sources
-            passCrafts = sources.byChar and (sources.byChar[sources.me] or {}) or sources.byKey
-            passByChar = sources.byChar or {}
+            TC.passCrafts = sources.byChar and (sources.byChar[sources.me] or {}) or sources.byKey
+            TC.passByChar = sources.byChar or {}
             -- the materials' reference prices (FRV-196), cached for the rows, Picks and the item tooltips
             Sliced(ListedMaterials(sources, view), 40, Safe(function(key)
                 FM.MaterialRef(key, view.t)
@@ -331,7 +358,7 @@ function FM.StartTrade(planOnly)
         end,
         function(done)
             -- a price now over the item's last days counts as far as it finds buyers
-            judgeNow = now
+            TC.judgeNow = now
             if FM.ResetWeeks then FM.ResetWeeks(now) end
             Sliced(out.crafts, 30, Safe(function(row) JudgeSell(row) end), function()
                 AddHistory(latestMinutes, "", LadderRows(out.crafts, view))
@@ -584,8 +611,8 @@ function FM.StartTrade(planOnly)
             -- input) or by a ticked trigger (auto), FRV-721. Every other pass keeps the plan shown (held), or shows the
             -- one saved at logout (FM.RestorePlan, FRV-633), which the trigger's plan starts from as well, so the progress
             -- of its picks stays. The login's trigger leaves a plan alone that nothing changed for
-            local asked, auto = planRequested, planAuto
-            planRequested, planAuto = false, nil
+            local asked, auto = TC.planRequested, TC.planAuto
+            TC.planRequested, TC.planAuto = false, nil
             pass.planning, pass.asked, pass.auto = true, asked, auto
             if not FM.ComputePicks then return done() end
             if not hasPlan and not asked and FM.RestorePlan then
@@ -645,11 +672,11 @@ function FM.StartTrade(planOnly)
     end
     Chain(steps, function(err)
         FM.TimingStep(timing, #FM.TIMING_STEPS)
-        running, reader = false, nil
+        TC.running, TC.reader = false, nil
         if FM.AskHeld then FM.AskHeld(nil) end
         PassEnd()
         local dones, completed = pass.dones, pass.completed -- (a pass the table starts below has its own)
-        if err then planRequested, planAuto = false, nil end -- no plan came of it, as for one that failed itself
+        if err then TC.planRequested, TC.planAuto = false, nil end -- no plan came of it, as for one that failed itself
         out.busy = false
         out.err = err
         out.at = FM.Now()
@@ -706,7 +733,7 @@ end
 -- is due (FM.PassDue), the login's too while its own pass is still to come. settled (the tick): a change only once its
 -- burst is over. Returns whether a pass started
 function FM.EnsureTrade(settled)
-    if running then return false end
+    if TC.running then return false end
     local trade, last = FM.trade, FM.R().last
     local t = last and last.t
     if type(trade) ~= "table" or trade.rowless or (t ~= nil) == (trade.empty == true) then
@@ -717,7 +744,7 @@ function FM.EnsureTrade(settled)
     return cause and FM.RequestPass(cause) or false
 end
 
-FM.TradeBusy = function() return running end
+FM.TradeBusy = function() return TC.running end
 
 -- Why an edit of the plan is refused while a pass runs
 function FM.BusyText()
@@ -743,7 +770,7 @@ do
 
     local function Start()
         local trade = FM.trade
-        waits = not running and FM.AutoTrigger("login") and not (FM.MarketEnabled and not FM.MarketEnabled())
+        waits = not TC.running and FM.AutoTrigger("login") and not (FM.MarketEnabled and not FM.MarketEnabled())
             and HasSnapshot() and (type(trade) ~= "table" or trade.t ~= FM.R().last.t)
         if not waits then return end
         if FM.BackgroundHeld and FM.BackgroundHeld() then return C_Timer.After(HOLD_SECONDS, Start) end
@@ -758,7 +785,7 @@ do
 
     -- The client's data of items the rows asked for is there (FM.DataMoved, settled): the rows once more, the plan stays
     function FM.FollowLateData()
-        if waits or running or not HasSnapshot() or not FM.AutoTrigger("late") then return end
+        if waits or TC.running or not HasSnapshot() or not FM.AutoTrigger("late") then return end
         if not FM.TableAnyShown() then
             if late >= LATE then return end
             if FM.BackgroundHeld and FM.BackgroundHeld() then return C_Timer.After(HOLD_SECONDS, FM.FollowLateData) end
@@ -774,19 +801,19 @@ end
 -- Whether the pass that runs makes a new plan: Picks shows that it computes only then (ui/table/Busy.lua), and nothing
 -- waits for Refresh (trade/PickState.lua). A pass that makes the other tabs' rows leaves Picks as it is
 function FM.PlanPending()
-    return running and (planRequested or planAuto ~= nil or pass.planning and (pass.asked or pass.auto ~= nil)) and true or false
+    return TC.running and (TC.planRequested or TC.planAuto ~= nil or pass.planning and (pass.asked or pass.auto ~= nil)) and true or false
 end
 
 -- Whether the pass that runs still makes a plan from what you change now (trade/PickState.lua): its plan step is ahead
 function FM.PlanAhead()
-    return running and not pass.planning and (planRequested or planAuto ~= nil) and true or false
+    return TC.running and not pass.planning and (TC.planRequested or TC.planAuto ~= nil) and true or false
 end
 
 -- The moment of the plan the pass that runs makes: the start of its work (trade.pickNow once it is shown), its picks
 -- count the purchases from there (FM.ShareNow, FRV-626). Also while none is asked for yet: a request before its plan step
 -- gets one as of then (FRV-568). nil while none runs
 function FM.PlanMoment()
-    return running and pass.plan or nil
+    return TC.running and pass.plan or nil
 end
 
 -- How far the pass that runs is, from 0 to 1, for the loader over the tables
@@ -794,14 +821,14 @@ end
 -- pass (FRV-479); nil while none runs. Second: whether this pass follows the one before in the same frame (queued) or
 -- gave up its work and started again (FRV-568): from 0 again ("Computing again...")
 function FM.TradeProgress()
-    if not running then return nil end
+    if not TC.running then return nil end
     local share = (math_max(0, pass.step - 1) + pass.part) / math_max(1, pass.steps)
     return math_max(0, math_min(1, share)), pass.again == true
 end
 
 -- When the pass that runs started (GetTime()); nil while none runs. A pass queued behind the one before keeps its start
 function FM.TradeBusySince()
-    return running and pass.since or nil
+    return TC.running and pass.since or nil
 end
 
 -- What started the pass that runs, or the last one (words of FM.TIMING_WHY joined by "+"), for the loader; nil before the
@@ -814,5 +841,8 @@ end
 -- done within it, so the loader does not flash for it; nil: the loader's own delay
 local PLAN_DELAY = 0.5
 function FM.TradeBusyDelay()
-    return running and pass.alone and PLAN_DELAY or nil
+    return TC.running and pass.alone and PLAN_DELAY or nil
 end
+
+-- Handed on to the files after this one
+TC.StartAgain, TC.ComputeTrade, TC.RunDones = StartAgain, ComputeTrade, RunDones

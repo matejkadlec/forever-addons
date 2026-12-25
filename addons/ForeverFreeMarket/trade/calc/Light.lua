@@ -1,3 +1,20 @@
+local _, FM = ...
+
+-- What changes the plan shown without a pass: the amounts you set, the picks you add or remove, and the light pass
+local TC = FM.TradeCalc
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local math_floor = math.floor
+local math_max = math.max
+local table_concat = table.concat
+
+local Minutes, FpView, PlanView = TC.Minutes, TC.FpView, TC.PlanView
+local FollowLater = TC.FollowLater
+local PLAN_STEP, ROW_FIELDS = TC.PLAN_STEP, TC.ROW_FIELDS
+local RunDones = TC.RunDones
+
 ---------------------------------------------------------------- amounts you set (FRV-154, FRV-188)
 
 -- The picks of the plan shown with what each still has to buy (FM.PickBuysLeft), and the items you removed from it with
@@ -119,7 +136,7 @@ end
 -- (review round 1 of PR 90): the sniper follows it only. place: the number it gets ("Add item to Picks...": the first).
 -- Returns true, or false and why
 function FM.ReplanPicks(edited, view, extra, place)
-    if running then return false, FM.BusyText() end
+    if TC.running then return false, FM.BusyText() end
     local trade = FM.trade
     if not (trade and trade.picks and FM.ComputePicks) then return false, "there is no plan" end
     local r = FM.R()
@@ -253,7 +270,7 @@ do
     -- waits for the next plan (FM.PlanWaits), and it has every pick you froze or set, as you did
     function FM.LightStands()
         local trade = FM.trade
-        if running or type(trade) ~= "table" or trade.empty or trade.err or trade.rowless or type(trade.picks) ~= "table" then
+        if TC.running or type(trade) ~= "table" or trade.empty or trade.err or trade.rowless or type(trade.picks) ~= "table" then
             return false
         end
         if not trade.pickRows or trade.pickRows ~= trade.rowsOf or PlanLast(trade) < 1 then return false end
@@ -513,7 +530,7 @@ end
 -- saved for this character, FM.SaveSetPick in trade/picks/Progress.lua) and its row is made again (FM.ReplanPicks); amount nil
 -- gives the item back to the plan (its own number). Returns true, or false and why
 function FM.SetPickAmount(key, amount)
-    if running then return false, FM.BusyText() end
+    if TC.running then return false, FM.BusyText() end
     local trade = FM.trade
     if not (trade and trade.picks and FM.SaveSetPick) then return false, "there is no plan" end
     local pick
@@ -562,7 +579,7 @@ end
 -- of the plan shown (FM.PreviewPick in trade/picks/Remake.lua). from: "craft", "learn", "flip" or "vendor"; prices: your max
 -- prices by material. view: the scan's (a test gives its own). Returns FM.PreviewPick's result, or nil and why
 function FM.PickPreview(key, from, n, prices, view)
-    if running then return nil, FM.BusyText() end
+    if TC.running then return nil, FM.BusyText() end
     local trade = FM.trade
     if not (type(trade) == "table" and not trade.empty and FM.PreviewPick) then
         return nil, "the table has no numbers yet"
@@ -590,7 +607,7 @@ end
 -- of yours a craft lists with it (the dialog's). With no plan shown yet it waits for the next one, which has it (FRV-721).
 -- Returns true, or false and why
 function FM.AddSetPick(key, from, n, prices, held)
-    if running then return false, FM.BusyText() end
+    if TC.running then return false, FM.BusyText() end
     if not (FM.SaveSetPick and FM.SetPickEntry) then return false, "there is no plan" end
     if type(key) ~= "string" or not (from == "craft" or from == "learn" or from == "flip" or from == "vendor") then
         return false, "it can be no pick"
@@ -655,7 +672,7 @@ end
 -- others stay; a later new plan may choose the item again by itself (Ignore keeps it out for good).
 -- Returns true, or false and why
 function FM.RemoveSetPick(key)
-    if running then return false, FM.BusyText() end
+    if TC.running then return false, FM.BusyText() end
     local trade = FM.trade
     if not (trade and trade.picks and FM.SaveSetPick) then return false, "there is no plan" end
     if FM.FrozenPickEntry and FM.FrozenPickEntry(key) then return false, "its plan is frozen, unfreeze it first" end -- FRV-404

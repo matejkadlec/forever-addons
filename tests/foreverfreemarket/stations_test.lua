@@ -41,11 +41,11 @@
 
 local H = require("harness")
 
-local SOURCE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "trade/RequirementData.lua" }
-local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/RequirementData.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
-local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/RequirementData.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
+local SOURCE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/sources/", "trade/RequirementData.lua" }
+local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/sources/",
+    "trade/RequirementData.lua", "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
+local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/sources/",
+    "trade/RequirementData.lua", "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
 
 local SEWING, TANNING, OVEN = "279945", "279941", "279990"
 local RED = "|cFFFF5555"
@@ -288,7 +288,7 @@ end)
 
 H.test("crafting stations: Craft's row tooltip has the red line of a station you lack, none of one you have", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "trade/Sources.lua", "ui/RowTips.lua" })
+        "trade/sources/", "ui/RowTips.lua" })
     FM.InitializeSavedData()
     local held = Stub(FM, env)
     local function Lines(craft)
@@ -858,7 +858,7 @@ H.test("crafting stations: Learn finds a Blueprint by the station's name and its
     H.eq(Found("tanning"), nil, "another name: nothing")
     -- its tooltip: the recipes of yours that need one, the best by profit per craft
     FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "trade/Sources.lua", "ui/RowTips.lua" })
+        "trade/sources/", "ui/RowTips.lua" })
     FM.InitializeSavedData()
     FM.trade = {}
     FM.MoneyShort = function(copper) return FM.FormatMoney(copper) end
@@ -1370,7 +1370,7 @@ end)
 
 H.test("stations in the plan: Craft, Learn and Level up name the station you have or can craft (FRV-740)", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "trade/Sources.lua", "trade/Stations.lua", "ui/RowTips.lua" })
+        "trade/sources/", "trade/Stations.lua", "ui/RowTips.lua" })
     FM.InitializeSavedData()
     local held, mail = Stub(FM, env)
     local function Lines(learned, skill)
@@ -1394,7 +1394,7 @@ end)
 
 H.test("stations in the plan: Snipe materials... has the station it buys, Add item to Picks... names each read-only (FRV-740)", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "trade/Sources.lua", "trade/Stations.lua", "trade/AddPick.lua" })
+        "trade/sources/", "trade/Stations.lua", "trade/AddPick.lua" })
     FM.InitializeSavedData()
     local held = Stub(FM, env)
     local pick = { key = "811", kind = "craft", mats = { ["900"] = { ah = 4, top = 1000 } },
@@ -1603,8 +1603,8 @@ H.test("stations in the plan: a Shift+click on two picks that need the same stat
 end)
 
 H.test("stations in the plan: the chat line of a click names the station it left out (FRV-740)", function()
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua",
-        "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/picks/", "scan/SniperQuote.lua", "scan/Sniper.lua" })
+    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/sources/",
+        "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/picks/", "scan/SniperQuote.lua", "scan/Sniper.lua" })
     env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
     FM.InitializeSavedData()
     Stub(FM, env)
@@ -1639,7 +1639,7 @@ end)
 
 H.test("stations in the plan: Snipe materials... sends no second station while the sniper buys one (FRV-740)", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "trade/Sources.lua", "trade/Stations.lua", "trade/AddPick.lua" })
+        "trade/sources/", "trade/Stations.lua", "trade/AddPick.lua" })
     FM.InitializeSavedData()
     Stub(FM, env)
     FM.IsSniped = function(key) return key == SEWING end

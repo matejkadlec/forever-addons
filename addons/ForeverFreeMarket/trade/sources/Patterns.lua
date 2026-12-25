@@ -7,6 +7,15 @@ local _, FM = ...
 --   * vendor offers: what vendors sell for gold (ForeverArtisan_Contacts), for reagent costs and resell
 -- Missing AddOns or changed formats just leave a list empty.
 
+-- Split by responsibility into trade/sources/*.lua (FRV-1070; one trade/Sources.lua until 1.229.3), loaded in the .toc's
+-- order: Patterns (this file: the professions, a pattern's recipe by its item ID, what a recipe asks of your level),
+-- Specs, Reputation, Vendors, CraftStations, Merchant, Build, Changes, Items, Owned; the head of each says what it holds.
+-- The files share their top-level locals as fields of FM.TradeSources (TS): each file takes what it needs from the files
+-- before it at its top and hands on what the files after it use at its end. What functions assign to stays within one file
+
+FM.TradeSources = {} -- the files of trade/sources/ share their top-level locals here
+local TS = FM.TradeSources
+
 local type = type
 local pairs = pairs
 local ipairs = ipairs
@@ -164,7 +173,8 @@ FM.RecipeNameOf = RecipeName -- the recipe a pattern item's name teaches (trade/
 -- tools/build_patterns.py: FM.PATTERN_SPELL by item ID, FM.PATTERN_RECIPE and FM.PATTERN_REP), and the recipe's spell
 -- is ForeverArtisan's recipe id: no item name or tooltip text is read, so it works in every client language. Only an
 -- item the data does not have (a later client patch before the data is made again) is still found by its English name
--- ("Pattern: ...", RecipeName). The main chunk is near Lua 5.1's 200 locals: the caches share one table
+-- ("Pattern: ...", RecipeName). The one file's main chunk was near Lua 5.1's 200 locals
+-- until FRV-1070: the caches share one table
 local patternCache = {
     artisan = {},  -- [spell] = ForeverArtisan's recipe name (the profession window's), set by FM.BuildSources
     spells = {},   -- [spell] = the client's name of it (C_Spell.GetSpellName)
@@ -333,3 +343,11 @@ local function RecipeOwnLevel(lines)
     end
     return own and 0 or nil
 end
+
+-- Handed on to the files after this one
+TS.PROFESSIONS, TS.ProfessionOf, TS.EscapePattern = PROFESSIONS, ProfessionOf, EscapePattern
+TS.SkillInText, TS.Known, TS.IsPattern, TS.List, TS.CharData = SkillInText, Known, IsPattern, List, CharData
+TS.CraftsSeen, TS.patternCache, TS.PatternSpell = CraftsSeen, patternCache, PatternSpell
+TS.RecipeOfSpell, TS.RecipeOfPattern, TS.SameRecipe, TS.ByRecipe = RecipeOfSpell, RecipeOfPattern, SameRecipe, ByRecipe
+TS.DataRecipe, TS.KnownName, TS.UseRecipe, TS.ItemCached = DataRecipe, KnownName, UseRecipe, ItemCached
+TS.Joined, TS.Place, TS.ItemLevelReq, TS.RecipeOwnLevel = Joined, Place, ItemLevelReq, RecipeOwnLevel

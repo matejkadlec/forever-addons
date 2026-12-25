@@ -1,3 +1,18 @@
+local _, FM = ...
+
+-- What makes the sources out of date: your skill or your recipes changed
+local TS = FM.TradeSources
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tostring = tostring
+local tonumber = tonumber
+
+local PROFESSIONS, CharData, SameRecipe = TS.PROFESSIONS, TS.CharData, TS.SameRecipe
+local knownAsked, awaitedItems, KnownNow, learnedNow = TS.knownAsked, TS.awaitedItems, TS.KnownNow, TS.learnedNow
+local WindowRecipes = TS.WindowRecipes
+
 ---------------------------------------------------------------- your skill changed (FRV-291)
 -- The skill-up colors of Craft, Learn and Picks are at your skill now (trade/SkillUp.lua), and a craft carries the skill
 -- ForeverArtisan held when the sources were built (craft.skillNow). ForeverArtisan keeps its skill live on the same

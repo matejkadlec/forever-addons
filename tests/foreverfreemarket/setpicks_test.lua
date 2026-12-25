@@ -36,7 +36,7 @@ local function PlanField(line, i)
     return fields[i]
 end
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000
@@ -414,7 +414,7 @@ end)
 
 -- Review round 2 of pull request 90: a set vendor resell or flip whose price moved under the tabs' cuts keeps its number
 local PASS_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
+    "scan/Ledger.lua", "trade/sources/", "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
 
 H.test("set picks: a vendor resell the Vendor tab leaves out (no profit now) gets a row of its own in the pass", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", PASS_FILES)

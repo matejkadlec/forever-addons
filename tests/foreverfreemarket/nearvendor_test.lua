@@ -17,7 +17,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
-    "trade/Sources.lua", "trade/QuestieVendors.lua", "trade/Places.lua" }
+    "trade/sources/", "trade/QuestieVendors.lua", "trade/Places.lua" }
 local THREAD = "8343" -- Heavy Silken Thread
 
 local function Plain(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end

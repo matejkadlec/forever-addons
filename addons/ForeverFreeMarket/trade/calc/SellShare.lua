@@ -1,3 +1,20 @@
+local _, FM = ...
+
+-- What share of a listing sells and how long to list it, and the price and length the Sell tab starts with
+local TC = FM.TradeCalc
+
+local type = type
+local ipairs = ipairs
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local string_format = string.format
+local table_concat = table.concat
+
+local AH_CUT, Minutes, SellPrice = TC.AH_CUT, TC.Minutes, TC.SellPrice
+local SoldLatest = TC.SoldLatest
+local JudgedBy = TC.JudgedBy
+
 -- The share of one 8h listing that sells, for Picks' Expected (FRV-441; the flat 75% of an item's and 40% of a
 -- commodity's until 1.123). Measured in FRV-371 on his own listings (15.11. to 7.12.2026: 755 item batches of 264 items,
 -- 305 commodity batches of 112 items, a batch = his 8h posts of one item within 60 minutes): what a listing sells

@@ -20,7 +20,7 @@
 --     window (a linked profession, a guild's, an NPC crafting) is never read
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Snapshot.lua", "scan/Characters.lua", "trade/Sources.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Snapshot.lua", "scan/Characters.lua", "trade/sources/",
     "trade/QuestieVendors.lua" }
 
 -- Turtle Scale Gloves' pattern as ForeverArtisan_Contacts saves it at Pratt McGrubben (from the maintainer's data)

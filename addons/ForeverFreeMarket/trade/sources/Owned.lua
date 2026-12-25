@@ -1,3 +1,14 @@
+local _, FM = ...
+
+-- What you own: bags, bank, gear and mail, and the changes of it
+local TS = FM.TradeSources
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tostring = tostring
+local tonumber = tonumber
+
 ---------------------------------------------------------------- what you own
 -- C_Item.GetItemCount counts what you wear too, and soulbound items can't go to the AH. So bags are read
 -- slot by slot (not bound = sellable). The bank (FRV-98): while it is open, its slots as read on every item move;

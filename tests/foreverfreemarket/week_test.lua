@@ -27,7 +27,7 @@ local F = require("fixtures")
 local M = require("passmarket")
 local B = F.Base36
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "trade/Week.lua", "trade/Calc.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/sources/", "trade/Week.lua", "trade/calc/",
     "trade/Crafters.lua" }
 local NOW_MINUTES = 400000 -- minutes since FM.EPOCH
 local DAY = 1440

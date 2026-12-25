@@ -9,7 +9,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 local WHITE = "|cFFFFFFFF"
 local HEX = { [1] = "ffffffff", [2] = "ff1eff00", [3] = "ff0070dd" }

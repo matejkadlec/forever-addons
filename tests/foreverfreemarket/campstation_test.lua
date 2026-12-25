@@ -22,8 +22,8 @@ local H = require("harness")
 local M = require("passmarket")
 local W = require("holdings")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/RequirementData.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/sources/",
+    "trade/RequirementData.lua", "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua",
     "trade/picks/", "trade/CooldownData.lua", "trade/Cooldowns.lua" }
 local SEWING, TANNING, OVEN = "279945", "279941", "279982"
 local NAMES = { [SEWING] = "Sewing Machine", [TANNING] = "Tanning Rack", [OVEN] = "Iron Oven" }
@@ -893,7 +893,7 @@ local function LoadRack()
     local files = {}
     for _, file in ipairs(W.FILES) do
         files[#files + 1] = file
-        if file == "trade/Sources.lua" then files[#files + 1] = "trade/RequirementData.lua" end
+        if file == "trade/sources/" then files[#files + 1] = "trade/RequirementData.lua" end
     end
     local w = W.Load(files)
     local FM, env = w.FM, w.env

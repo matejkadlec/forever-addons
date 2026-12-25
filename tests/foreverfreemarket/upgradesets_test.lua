@@ -19,7 +19,7 @@
 local H = require("harness")
 
 local BASE = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Upgrades.lua" }
+    "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Upgrades.lua" }
 local SETS = { "trade/ItemSetData.lua", "trade/UpgradeSets.lua", "trade/UpgradePairs.lua" }
 local UI = { "ui/Upgrades.lua", H.MARKET_TABLE }
 

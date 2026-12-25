@@ -17,7 +17,7 @@ local H = require("harness")
 local F = require("fixtures")
 local B = F.Base36
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Legacy.lua", "trade/Sources.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Legacy.lua", "trade/sources/" }
 local NOW_MINUTES = 400000
 local ITEM = "2678" -- Mild Spices
 
@@ -192,7 +192,7 @@ end)
 
 H.test("vendor rep: /ffm forget drops a character's reactions and Legacy history, the logged-in one's stay", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "trade/Legacy.lua", "trade/Sources.lua", "scan/Characters.lua" })
+        "trade/Legacy.lua", "trade/sources/", "scan/Characters.lua" })
     FM.InitializeSavedData()
     local r = FM.R()
     local me = FM.PlayerName()

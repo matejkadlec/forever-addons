@@ -20,7 +20,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua",
-    "trade/PatternData.lua", "trade/Sources.lua" }
+    "trade/PatternData.lua", "trade/sources/" }
 local SPELL = { Dragonscale = 10656, Elemental = 10658, Tribal = 10660,
     Armorsmith = 9788, Weaponsmith = 9787, Swordsmith = 17039, Hammersmith = 17040, Axesmith = 17041 }
 

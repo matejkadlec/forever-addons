@@ -1,3 +1,25 @@
+local _, FM = ...
+
+-- A craft's row (its cost, sell price, profit, max prices), the line of craft numbers kept per deep scan ("Past 3 days")
+-- and what an item sold per 12h by the scans
+local TC = FM.TradeCalc
+
+local Enc = FM.Enc
+local Dec = FM.Dec
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local math_max = math.max
+local string_sub = string.sub
+local string_byte = string.byte
+local string_gmatch = string.gmatch
+local table_concat = table.concat
+local table_sort = table.sort
+
+local AH_CUT, MARGIN, BATCH, HISTORY_MIN, WINDOW_12H = TC.AH_CUT, TC.MARGIN, TC.BATCH, TC.HISTORY_MIN, TC.WINDOW_12H
+local CLEAN_GAP, MIN_COVER, DecS, Minutes, SellPrice = TC.CLEAN_GAP, TC.MIN_COVER, TC.DecS, TC.Minutes, TC.SellPrice
+local MAX_DEPTH, MaterialUnit = TC.MAX_DEPTH, TC.MaterialUnit
+
 ---------------------------------------------------------------- crafts
 
 -- What a way to learn a recipe costs at a pass's prices: a pattern on the AH its cheapest listing, a trainer or a
@@ -30,7 +52,7 @@ local function CraftRow(craft, view)
     local cost = 0
     local parts = {}
     -- another character's craft crafts its materials from that character's own recipes (FRV-12)
-    local own = craft.other and (passByChar[craft.char] or {}) or nil
+    local own = craft.other and (TC.passByChar[craft.char] or {}) or nil
     for i, g in ipairs(craft.reagents) do
         local m = MaterialUnit(g.key, g.n * BATCH, view, nil, own)
         if not m then
@@ -147,19 +169,19 @@ end
 
 -- The scans whose line the pass that runs has stored, by minutes, with the line's flag: one that starts again (FRV-568)
 -- stores them anew from its new rows, so every scan keeps its one line
-local storedNow = {}
+TC.storedNow = {}
 
 local function AddHistory(minutes, flag, rows)
     local h = Track().h
     local at = #h + 1
     for i, entry in ipairs(h) do
         if EntryMinutes(entry) == minutes then
-            if not storedNow[minutes] then return end
+            if not TC.storedNow[minutes] then return end
             at = i
         end
     end
     h[at] = Enc(minutes) .. "|" .. (flag or "") .. "|" .. EncodeRows(rows)
-    storedNow[minutes] = flag or ""
+    TC.storedNow[minutes] = flag or ""
 end
 
 -- Averages of the stored craft numbers over the last 72h: key -> { cost, sell, maxMat, qty, sellMin, sellMax, n, est }
@@ -281,3 +303,8 @@ local function SoldLatest(key, nowMinutes, records)
     rate, cover = SoldPer12h(key, nowMinutes, HISTORY_MIN, records)
     return rate, rate ~= nil, cover
 end
+
+-- Handed on to the files after this one
+TC.CraftRow, TC.AddLostDeposit, TC.Track, TC.EntryMinutes = CraftRow, AddLostDeposit, Track, EntryMinutes
+TC.PruneHistory, TC.AddHistory, TC.Averages, TC.SoldPer12h = PruneHistory, AddHistory, Averages, SoldPer12h
+TC.SoldLatest = SoldLatest

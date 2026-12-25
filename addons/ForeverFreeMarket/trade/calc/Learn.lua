@@ -1,3 +1,14 @@
+local _, FM = ...
+
+-- The Learn tab's numbers: which recipes fit its limits, what learning one costs, the days until it is paid back
+local TC = FM.TradeCalc
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local math_max = math.max
+local math_min = math.min
+
 -- The limits of a tab's filters for recipes still to learn: the highest skill and the highest character level a way
 -- to learn one may ask for ("Over skill level" / "Over character level" and their caps, FRV-89, FRV-91). level nil =
 -- your level is not known: no level limit
@@ -258,3 +269,6 @@ function FM.RouteAlsoUnlocks(row, rows, hour)
     end
     return { rows = list, days = perDay > 0 and gold / perDay or nil }
 end
+
+-- Handed on to the files after this one
+TC.LearnInfo = LearnInfo

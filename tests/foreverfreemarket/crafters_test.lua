@@ -20,8 +20,8 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "trade/Sources.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "trade/sources/",
+    "trade/Places.lua", "trade/calc/", "trade/Crafters.lua" }
 local NOW = 1795100000 -- epoch seconds
 local ME, ALT, STRANGER = "Player-1-0000000A", "Player-1-0000000B", "Player-1-0000000C"
 
@@ -393,8 +393,8 @@ end)
 
 ---------------------------------------------------------------- the prices of a craft's materials (trade/Calc.lua)
 
-local CALC_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Sources.lua",
-    "trade/Calc.lua", "trade/Crafters.lua" }
+local CALC_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/sources/",
+    "trade/calc/", "trade/Crafters.lua" }
 
 -- Light Hide ("783") at 10c on the AH; Cured Light Hide ("4231") and Heavy Thread ("4300") at 50s each. Tester knows
 -- the Cured Light Hide recipe, Bankalt the Heavy Thread one (both from one hide); each crafts a product of both:
@@ -448,7 +448,7 @@ end)
 ---------------------------------------------------------------- Picks and the market table
 
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
+    "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 
 H.test("crafters: Picks' steps of another character's recipe start with that character", function()
     local FM = H.LoadAddon("addons/ForeverFreeMarket", PICK_FILES)

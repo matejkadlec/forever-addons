@@ -16,7 +16,7 @@
 local H = require("harness")
 local F = require("fixtures")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/picks/", "ui/RowTips.lua" }
 local B = F.Base36
 local NOW_MINUTES = 400000 -- minutes since FM.EPOCH
@@ -413,7 +413,9 @@ end)
 -- trade/Legacy.lua and trade/Sources.lua (FM.BarterSuffix) on top of Setup's files; FM.VendorUnit stays the test's
 local function WithSources(FM, env)
     local vendorUnit = FM.VendorUnit
-    for _, file in ipairs({ "trade/Legacy.lua", "trade/Sources.lua" }) do
+    local files = H.FolderFiles("addons/ForeverFreeMarket", "trade/sources/")
+    table.insert(files, 1, "trade/Legacy.lua")
+    for _, file in ipairs(files) do
         local chunk = assert(loadfile("addons/ForeverFreeMarket/" .. file))
         setfenv(chunk, env)
         chunk("ForeverFreeMarket", FM)
@@ -2872,7 +2874,7 @@ end)
 
 -- FILES with what the units you hold cost (trade/Pool.lua)
 local WITH_POOLS = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Vendor.lua", "trade/Places.lua",
-    "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Crafts.lua",
+    "trade/Week.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Crafts.lua",
     "trade/Cost.lua", "trade/Pool.lua", "ui/RowTips.lua" }
 
 -- FRV-892: units another character holds cost what that character's own pool says (R.pool), not the logged-in one's.
@@ -4203,7 +4205,7 @@ end)
 -- forgotten with /ffm forget does not count.
 H.test("budget: Gold of all characters adds your other characters' last recorded gold, a forgotten one does not count", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "scan/Ledger.lua", "scan/Characters.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" })
+        "scan/Ledger.lua", "scan/Characters.lua", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" })
     H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)

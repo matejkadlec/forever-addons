@@ -1,6 +1,23 @@
+local _, FM = ...
+
+-- When the marketplace computes (FM.RequestPass and what asks for it), and whether the rows shown still stand for a new
+-- plan
+local TC = FM.TradeCalc
+
+local Dec = FM.Dec
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local table_concat = table.concat
+
+local HISTORY_MIN, WINDOW_12H, Minutes = TC.HISTORY_MIN, TC.WINDOW_12H, TC.Minutes
+local DayOf = TC.DayOf
+local BUYERS_NOW, FRESH_MINUTES = TC.BUYERS_NOW, TC.FRESH_MINUTES
+local HOLDINGS = TC.HOLDINGS
+
 ---------------------------------------------------------------- when the marketplace computes (FRV-673, FRV-721)
--- FM.RequestPass(cause) is the one way a pass starts (its engine, ComputeTrade, is local to this file; a test reads every
--- file for other ways), so each pass has a cause, which /ffm perf names with the time and Auto-refresh's state. "Auto-refresh",
+-- FM.RequestPass(cause) is the one way a pass starts (its engine, TC.ComputeTrade in trade/calc/Pass.lua, is for this file alone; a test
+-- reads every file for other ways), so each pass has a cause, which /ffm perf names with the time and Auto-refresh's state. "Auto-refresh",
 -- in the title bar above Refresh (FM.AutoRefresh in core/Core.lua; Picks' own until 1.174, FRV-63, FRV-221), is one switch:
 --   * off (the default): only Refresh makes a Picks plan. No scan, AH visit, mail, craft, purchase, setting, login,
 --     /reload or timer does
@@ -186,13 +203,13 @@ do
             if not rows and cause ~= "refresh" then AddDue(cause) end
             return false
         end
-        if HOLDINGS[cause] and not newPlan and not running and OnlyHoldings() and FM.LightPass(cause, onDone) then return true end
+        if HOLDINGS[cause] and not newPlan and not TC.running and OnlyHoldings() and FM.LightPass(cause, onDone) then return true end
         if cause == "refresh" or cause == "inputs" then
-            planRequested = true
-        elseif not rows and (not planAuto or planAuto == "login") then
-            planAuto = cause
+            TC.planRequested = true
+        elseif not rows and (not TC.planAuto or TC.planAuto == "login") then
+            TC.planAuto = cause
         end
-        ComputeTrade(onDone, cause, cause == "inputs" or HOLDINGS[cause] == true)
+        TC.ComputeTrade(onDone, cause, cause == "inputs" or HOLDINGS[cause] == true)
         return true
     end
 
@@ -399,3 +416,6 @@ function FM.RowsStand(trade, now, why)
     if now < (trade.rowsAt or 0) then return false end
     return Unchanged(trade.rowsOf, now, YoursCount(why))
 end
+
+-- Handed on to the files after this one
+TC.PLAN_STEP, TC.ROW_FIELDS, TC.YoursCount, TC.Unchanged = PLAN_STEP, ROW_FIELDS, YoursCount, Unchanged

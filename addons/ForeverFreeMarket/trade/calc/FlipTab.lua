@@ -1,3 +1,19 @@
+local _, FM = ...
+
+-- The Flip tab's rows: the AH flips and the Vendor flips of a pass, and how they follow an AH search
+local TC = FM.TradeCalc
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local math_floor = math.floor
+local math_min = math.min
+
+local Minutes, FpView = TC.Minutes, TC.FpView
+local SoldLatest = TC.SoldLatest
+local FLIP = TC.FLIP
+local FlipRowNow, AddDeposit = TC.FlipRowNow, TC.AddDeposit
+
 -- A Vendor flip of the Flip tab (FRV-327: the Vendor tab's rows since 1.89): a vendor row with the Flip columns' numbers. Buy = its units at the vendor's price
 -- (row.flipMax: the demand rules of a vendor pick, FM.VendorFlipSizer in trade/picks/Remake.lua; never more than the vendor's
 -- limited stock), listed now for 8h at the row's List at; Sells, Profit and Worst by FM.FlipOutcome as for the AH
@@ -121,7 +137,7 @@ end
 -- A search answered for one item (key) or several (a list): the Flip tab follows (above)
 function FM.FlipFollowSearch(keys)
     if type(keys) ~= "table" then keys = { keys } end
-    if running then
+    if TC.running then
         for _, key in ipairs(keys) do followLater[key] = true end
         return false
     end
@@ -145,3 +161,6 @@ local function FollowLater(trade)
         if not done and geterrorhandler then geterrorhandler()(why) end
     end
 end
+
+-- Handed on to the files after this one
+TC.FollowLater = FollowLater

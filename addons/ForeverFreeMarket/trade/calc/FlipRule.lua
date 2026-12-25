@@ -1,3 +1,26 @@
+local _, FM = ...
+
+-- The flip rule: an item's buyers and signals, and the flip they allow (FM.FlipRule, FM.FlipOf)
+local TC = FM.TradeCalc
+
+local Dec = FM.Dec
+local type = type
+local ipairs = ipairs
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local string_sub = string.sub
+local string_byte = string.byte
+local string_gmatch = string.gmatch
+local string_format = string.format
+local table_sort = table.sort
+
+local AH_CUT, HISTORY_MIN, CLEAN_GAP, MIN_COVER = TC.AH_CUT, TC.HISTORY_MIN, TC.CLEAN_GAP, TC.MIN_COVER
+local Minutes = TC.Minutes
+local SoldPer12h = TC.SoldPer12h
+local USUAL_DAYS, USUAL_MIN_DAYS, DayOf, RollupDay = TC.USUAL_DAYS, TC.USUAL_MIN_DAYS, TC.DayOf, TC.RollupDay
+local FoldDay, ScanDay = TC.FoldDay, TC.ScanDay
+
 ---------------------------------------------------------------- the flip rule (FRV-135)
 -- Three strategies, measured on the saved data and backtested in FRV-137 and FRV-274: Confluence "ForeverFreeMarket Flip:
 -- the strategies and the rule (Underpriced, Buy-out, Dip), with the backtest",
@@ -715,3 +738,6 @@ end
 local function FlipItem(key, p)
     return p and p.ladder[1] and not FM.HasVariants(key) and not FM.SuffixUnknown(key) and true or false
 end
+
+-- Handed on to the files after this one
+TC.FLIP, TC.BUYERS_NOW, TC.FRESH_MINUTES, TC.DemandOf, TC.FlipItem = FLIP, BUYERS_NOW, FRESH_MINUTES, DemandOf, FlipItem

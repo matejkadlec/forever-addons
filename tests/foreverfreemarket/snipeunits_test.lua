@@ -270,7 +270,7 @@ end)
 
 H.test("max units: a watch's Snipe at for an item without max units asks; its number resumes a pause", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
-        "scan/SearchQueue.lua", "scan/Search.lua", "scan/Sniper.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Watch.lua" })
+        "scan/SearchQueue.lua", "scan/Search.lua", "scan/Sniper.lua", "trade/calc/", "trade/Crafters.lua", "trade/Watch.lua" })
     FM.InitializeSavedData()
     env.clock = FM.EPOCH + 400000 * 60
     env.C_Item = { GetItemMaxStackSizeByID = function() return 20 end }

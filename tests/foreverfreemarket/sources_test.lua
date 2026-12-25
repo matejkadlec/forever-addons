@@ -6,7 +6,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/sources/" }
 
 -- A leatherworker with skill 160 (cap 225) and five recipes still to learn
 local function Load(itemLevels, ahLines)

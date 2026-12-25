@@ -14,7 +14,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/picks/", "trade/Watch.lua", "ui/Watch.lua", "ui/Database.lua", H.MARKET_TABLE }
 local LEATHER, CLOTH, HAT = "4234", "2592", "4239"
 

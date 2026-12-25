@@ -1,3 +1,19 @@
+local _, FM = ...
+
+-- An item's usual price: the lows of its last days from the scans' records and the daily rollups, and what comes of them
+local TC = FM.TradeCalc
+
+local Dec = FM.Dec
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local math_floor = math.floor
+local string_sub = string.sub
+local string_byte = string.byte
+local string_gmatch = string.gmatch
+local string_format = string.format
+local table_sort = table.sort
+
 ---------------------------------------------------------------- usual price (flips)
 
 local DAY0 = time({ year = 2020, month = 1, day = 1, hour = 0 }) -- local days, counted from 2020-01-01
@@ -167,3 +183,8 @@ function FM.ScanDays(now)
     scanDaysMemo = { scans = scans, count = count, last = last, today = today, days = days }
     return days
 end
+
+-- Handed on to the files after this one
+TC.USUAL_DAYS, TC.USUAL_MIN_DAYS, TC.DayOf, TC.RollupDay = USUAL_DAYS, USUAL_MIN_DAYS, DayOf, RollupDay
+TC.FoldDay, TC.ScanDay, TC.DayLows, TC.DayAverages, TC.UsualOf = FoldDay, ScanDay, DayLows, DayAverages, UsualOf
+TC.UsualPrice, TC.HistoryOf = UsualPrice, HistoryOf

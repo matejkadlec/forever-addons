@@ -26,7 +26,7 @@ local ME, ALT = "Player-1-0000000A", "Player-1-0000000B"
 ---------------------------------------------------------------- the yield of a recipe (FM.BuildSources)
 
 local SOURCE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "trade/Legacy.lua",
-    "trade/Sources.lua" }
+    "trade/sources/" }
 
 local function Recipe(itemId)
     return { itemId = itemId, learned = true, reagents = { { id = 2672, n = 1 } } }
@@ -96,7 +96,7 @@ end)
 
 ---------------------------------------------------------------- per unit and per craft (trade/Calc.lua)
 
-local CALC_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Places.lua", "trade/Legacy.lua", "trade/Calc.lua", "trade/Crafters.lua" }
+local CALC_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Places.lua", "trade/Legacy.lua", "trade/calc/", "trade/Crafters.lua" }
 
 -- A Cooking craft at a rank that sells at 1s from one material of 30c (n of it a craft, default 1) and makes `makes`
 -- (default 1)
@@ -143,7 +143,7 @@ end)
 ---------------------------------------------------------------- the plan (trade/picks/)
 
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-    "trade/Legacy.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Cost.lua", "trade/Crafts.lua", "trade/picks/",
+    "trade/Legacy.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/Cost.lua", "trade/Crafts.lua", "trade/picks/",
     "trade/AddPick.lua", "ui/RowTips.lua" }
 local B = require("fixtures").Base36
 

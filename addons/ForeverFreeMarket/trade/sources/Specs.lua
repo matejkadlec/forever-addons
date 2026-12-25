@@ -1,3 +1,16 @@
+local _, FM = ...
+
+-- Specializations: which one a recipe needs, which ones your characters have
+local TS = FM.TradeSources
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tonumber = tonumber
+local string_match = string.match
+
+local EscapePattern, List, PatternSpell = TS.EscapePattern, TS.List, TS.PatternSpell
+
 ---------------------------------------------------------------- specializations (FRV-110, FRV-536)
 -- Leatherworking's Dragonscale, Elemental or Tribal, and Blacksmithing's Armorsmith or Weaponsmith with, on top of
 -- Weaponsmith, one Master (after: the specialization it is chosen on). A recipe still to learn that needs one
@@ -10,7 +23,8 @@
 -- (C_SpellBook.IsSpellKnown, what IsPlayerSpell calls; Questie reads the same spells), read with every build of the
 -- sources and on SPELLS_CHANGED. An ability that is none of these (Engineering's two, FRV-549) changes nothing.
 -- name: in the texts; full: the spell's English name where it differs. byName, bySpell, profs, recipes (made by the first
--- FM.RecipeSpec) and names (SpecSpellName) share the table: the main chunk is near Lua 5.1's 200 locals
+-- FM.RecipeSpec) and names (SpecSpellName) share the table: the one file's main chunk was near Lua
+-- 5.1's 200 locals until FRV-1070
 local SPECS = {
     { name = "Dragonscale", full = "Dragonscale Leatherworking", spell = 10656, prof = "Leatherworking" },
     { name = "Elemental", full = "Elemental Leatherworking", spell = 10658, prof = "Leatherworking" },
@@ -217,3 +231,6 @@ FM.On("SPELLS_CHANGED", function()
     if not specSet then return end -- nothing read yet this session
     if not specNew then SpecLook() end
 end)
+
+-- Handed on to the files after this one
+TS.SPECS, TS.SpecOfLine, TS.SpecOfLines, TS.SpecState = SPECS, SpecOfLine, SpecOfLines, SpecState

@@ -1,3 +1,21 @@
+local _, FM = ...
+
+-- How a pass runs: its state, its steps and their slices over the frames, with the two parts of it that several steps
+-- share: the scans it fills in (Backfill) and the price a craft row is judged at (JudgeSell)
+local TC = FM.TradeCalc
+
+local Dec = FM.Dec
+local type = type
+local ipairs = ipairs
+local math_max = math.max
+local math_min = math.min
+local string_sub = string.sub
+local string_byte = string.byte
+
+local HISTORY_MIN, RecordView, RecordIndex = TC.HISTORY_MIN, TC.RecordView, TC.RecordIndex
+local CraftRow, Track, EntryMinutes, AddHistory = TC.CraftRow, TC.Track, TC.EntryMinutes, TC.AddHistory
+local JudgedBy = TC.JudgedBy
+
 ---------------------------------------------------------------- the pass
 
 local function Safe(fn)
@@ -36,7 +54,7 @@ local function PassStart()
     pass.step, pass.steps, pass.first, pass.part, pass.ended, pass.plan, pass.alone, pass.timing = 0, 1, 1, 0, nil, nil, false, nil
     pass.start, pass.run, pass.rowsOf, pass.planning, pass.stale, pass.everything = nil, nil, nil, false, false, false
     pass.restarts, pass.due, pass.completed, pass.dones, pass.quiet = 0, false, {}, {}, false
-    storedNow = {}
+    TC.storedNow = {}
 end
 
 -- Whether the pass's work `mine` (its token) goes on now, as FM.NextFrame asks it: false once it was given up (FRV-568);
@@ -73,7 +91,6 @@ local function Sliced(list, perFrame, fn, onDone)
 end
 
 local RECORD_STEP = 3 -- the step that stores this scan's line of the craft numbers' history
-local StartAgain      -- below, with the requests that come while a pass runs
 
 -- Run steps one after another, each step(done, fail): the next one in the same frame while it has time left (FRV-567),
 -- else in the next. first: the number of the first one among the pass's steps (FM.TIMING_STEPS; a plan on the rows kept
@@ -103,7 +120,7 @@ local function Chain(steps, onDone, first)
         repeat
             if pass.run ~= mine then return end
             i = i + 1
-            if pass.due and pass.first + i - 1 > RECORD_STEP then return StartAgain() end
+            if pass.due and pass.first + i - 1 > RECORD_STEP then return TC.StartAgain() end
             pass.step, pass.part = i, 0
             if i > #steps then
                 if onDone then onDone() end
@@ -133,7 +150,7 @@ local function Backfill(sources, latestMinutes, nowMinutes, done)
         local minutes = EntryMinutes(entry)
         -- an estimate this pass stored itself is made again (FRV-568); a scan's own line stays, also when the pass stored
         -- it and started again with a newer snapshot: the scan is one of the past then
-        have[minutes] = storedNow[minutes] ~= "~"
+        have[minutes] = TC.storedNow[minutes] ~= "~"
     end
     local stamps = {}
     for _, scan in ipairs(r.scans) do
@@ -170,11 +187,11 @@ end
 -- price to list it at (row.listAt, FM.RisenListPrice, FRV-783: any other row lists at row.sell). Your own listing's price
 -- stays. judgeNow: the pass's time. boughtThen(key): those units at an older scan (Backfill), whose row is judged against
 -- the history of now, as the rows of the pass
-local judgeNow = 0
+TC.judgeNow = 0
 JudgeSell = function(row, boughtThen)
     if not row.sell or row.sellSrc == "own" then return end
     local bought
-    row.usual, row.usualDays, row.history, bought = JudgedBy(row.key, judgeNow)
+    row.usual, row.usualDays, row.history, bought = JudgedBy(row.key, TC.judgeNow)
     if not row.history or row.sell <= row.history then return end
     if boughtThen then bought = boughtThen(row.key) end
     local judged = FM.JudgedPrice(row.sell, row.history, bought, 1, row.floor)
@@ -188,11 +205,11 @@ JudgeSell = function(row, boughtThen)
 end
 
 FM.trade = nil
-local running = false
+TC.running = false
 
 -- What makes the pass that runs (or the next one) make a plan (FRV-721); none of the three: it makes the tabs' rows alone
-local planRequested = false -- you asked for it: Refresh, or a changed input with its trigger ticked
-local planAuto = nil        -- the ticked trigger of "Auto-refresh triggers" that does ("login" only while no other does)
+TC.planRequested = false -- you asked for it: Refresh, or a changed input with its trigger ticked
+TC.planAuto = nil        -- the ticked trigger of "Auto-refresh triggers" that does ("login" only while no other does)
 
 -- The causes that change only what you hold (your bags, mail and gold), not what the tabs' rows are made of (FRV-767):
 -- those of the triggers with holds, { mail, stock, buy, craft = true }
@@ -200,3 +217,8 @@ local HOLDINGS = {}
 for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
     for _, why in ipairs(trigger.holds and trigger.why or {}) do HOLDINGS[why] = true end
 end
+
+-- Handed on to the files after this one
+TC.Safe, TC.pass, TC.PassStart, TC.HOLD_SECONDS, TC.GoesOn = Safe, pass, PassStart, HOLD_SECONDS, GoesOn
+TC.PassEnd, TC.PassPart, TC.Sliced, TC.RECORD_STEP, TC.Chain = PassEnd, PassPart, Sliced, RECORD_STEP, Chain
+TC.JudgeSell, TC.Backfill, TC.HOLDINGS = JudgeSell, Backfill, HOLDINGS
