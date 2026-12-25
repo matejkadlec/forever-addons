@@ -13,6 +13,7 @@ Every morning (04:23 UTC: 5:23 Czech time in winter, 6:23 in summer; GitHub may 
 - **A Beta goes out** (tag `<AddOnFolder>-v<version>-beta`) when the version on `master` is newer than everything that is out, its `CHANGELOG.md` sections since then hold at least one line for players, and the `Tests` workflow is green on exactly that commit. Sections with only `Internal:` lines wait and go out with the next real news
 - **A Beta becomes the Release** (tag `<AddOnFolder>-v<version>`) when it was out for 3 days, the last Release is 3 days old too, and no later version [replaces](#a-bad-beta) it. Of several such Betas the newest counts. It is the code of that Beta, built from its commit
   - No second file is uploaded: the Beta's file on CurseForge gets the type Release, the name without `-beta` and the changelog (`update-file` of the upload API). Its file name keeps `-beta.zip`. When CurseForge refuses the change, the same code is uploaded as a Release, with a warning in the run
+  - Its tag is made together with the Beta's, on the same commit, because GitHub does not let the workflow's token tag an older commit once a workflow file has changed on `master`. So a tag without `-beta` alone is no Release yet: the Releases page and the run's summary say what is out
   - The 3 days are `DAYS` in `release_due.py`; 3 hours are forgiven, since the daily run does not start on the minute
 
 What the types mean for players: the CurseForge app gives everyone the Releases, and the Betas only to players who chose to receive Beta files.
@@ -142,7 +143,7 @@ The token can upload to every project of the account. Keep it only in that secre
 
 ## Releasing a version by hand
 
-Needed only for the first release of an AddOn, and for an Alpha (a tag ending in `-alpha`): everything else goes out by itself, and the [button](#right-now-the-button) is the faster way to release at once.
+Needed only for the first release of an AddOn, and for an Alpha (a tag ending in `-alpha`): everything else goes out by itself, and the [button](#right-now-the-button) is the way to release at once. A version that went out as a Beta by itself has its Release's tag already, so pushing that tag starts nothing: use the button.
 
 1. **Bump `## Version:`** of the AddOn's `.toc`. Every change does this already ([AGENTS.md, Coding Rules](../AGENTS.md#coding-rules)), so the version on `master` is the one to release. An AddOn on CurseForge gets its `CHANGELOG.md` section for that version in the same change. Read the sections since the last release once more: they are what players will see
 2. **Merge** the pull request into `master`
@@ -185,7 +186,8 @@ Needed only for the first release of an AddOn, and for an Alpha (a tag ending in
 | `RELEASE_HOLD names ..., which is no AddOn folder` | Correct the repository variable ([Holding an AddOn](#holding-an-addon)): until then nothing goes out |
 | `the tag of the Beta ... is gone` | The Beta's tag was deleted, so its code is unknown. The next Beta takes over, or `Release now` releases `master`'s version |
 | `CurseForge did not change the type of file ...` | The Beta could not become the Release now. The next run tries again; when it stays, look at the token and at the file on the Files tab, where you can also change its type by hand |
-| `GitHub did not answer`, `Resource not accessible` | Run it again |
+| `GitHub did not answer` | Run it again |
+| `GitHub refused to make the tag ...` | A workflow file changed on `master` after that commit. For a Beta, run it again: it takes the newest commit, unless its Release's tag was already made on the old one (delete that tag then). For the Release of a Beta that you tagged by hand, push the tag yourself: `git push origin "<AddOn>-v<version>-beta^{commit}:refs/tags/<AddOn>-v<version>"` |
 | `... is not a release tag` | The tag is not `<AddOnFolder>-v<version>`. Delete it (below) and tag again |
 | `there is no AddOn addons/...` | The folder name in the tag is spelled differently (case counts), or it is a backport. Delete the tag and tag again |
 | `the tag's version ... is not the .toc's ## Version: ...` | You tagged another version than `master` holds. Delete the tag, then tag the right version or bump the `.toc` first |
@@ -211,4 +213,4 @@ gh release delete ForeverCampFeatures-v1.1.3 --repo matejkadlec/forever-addons -
 git push origin :refs/tags/ForeverCampFeatures-v1.1.3 && git tag -d ForeverCampFeatures-v1.1.3
 ```
 
-A file that already reached CurseForge is deleted on the project's Files tab.
+A Beta that went out by itself has two tags, with and without `-beta`: delete both. A file that already reached CurseForge is deleted on the project's Files tab.

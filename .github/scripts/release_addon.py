@@ -683,6 +683,22 @@ class GitHub:
             target = self.read("git/tags/" + target["sha"])["object"]
         return target["sha"]
 
+    def ensure_tag(self, tag, sha):
+        """Make a tag on a commit; one that is there must be on it, since a tag is never moved."""
+        there = self.tag_commit(tag)
+        if there is None:
+            status, _ = self.call("git/refs", "POST", {"ref": "refs/tags/" + tag, "sha": sha})
+            if status == 201:
+                return
+            there = self.tag_commit(tag)  # a try whose answer was lost made it
+            if there is None:
+                raise ReleaseError(
+                    "GitHub refused to make the tag %s on the commit %s (HTTP %d). The workflow's token may not tag an "
+                    "older commit once a workflow file has changed on master since: see When a run fails in "
+                    "docs/releasing.md" % (tag, sha, status))
+        if there != sha:
+            raise ReleaseError("the tag %s is on the commit %s, not on %s" % (tag, there, sha))
+
     def text(self, path, ref):
         """A text file of the repository as it is on a branch now; "" without the file."""
         status, answer = self.call("contents/%s?ref=%s" % (path, ref))
@@ -887,6 +903,22 @@ def beta_becomes_release(info, metadata, token, opener=no_redirect_open):
     return False
 
 
+def make_tags(github, info, sha, automatic):
+    """The tags a version needs before its GitHub release. A due version gets its own. A Beta also gets that of the
+    Release it becomes (info["release_tag"], from release_due.py state): days later the workflow's token could not make
+    it any more, GitHub refuses it a tag on an older commit once a workflow file has changed on master. Such a tag alone
+    is no Release, that is its GitHub release."""
+    if info.get("release_tag"):
+        try:
+            github.ensure_tag(info["release_tag"], sha or github.tag_commit(info["tag"]))
+        except ReleaseError as error:
+            if automatic:
+                raise
+            warning("%s. This Beta goes out, but it may not become the Release by itself" % error)
+    if automatic:
+        github.ensure_tag(info["tag"], sha)
+
+
 def write_outputs(info, path):
     """Hand the release's names to the workflow's later steps (GITHUB_OUTPUT)."""
     if not path:
@@ -959,6 +991,12 @@ def main(argv=None, root=ROOT, env=None, opener=None, github=None, public_opener
                 info["project_id"], os.path.basename(info["zip"]), " (dry run: not uploaded)" if dry_run else ""))
             print(json.dumps(metadata, indent=2))
             return 0
+        if command == "tags":
+            automatic = env.get("AUTOMATIC", "").lower() == "true"
+            if dry_run:
+                raise ReleaseError("a dry run makes no tag")
+            make_tags(github, load_info(root), env.get("CODE_SHA", ""), automatic)
+            return 0
         if command == "mark":
             info = load_info(root)
             release = github.release(info["tag"])
@@ -985,7 +1023,7 @@ def main(argv=None, root=ROOT, env=None, opener=None, github=None, public_opener
             upload_once(github, info, metadata, zip_bytes, token, answer=env.get("ANSWER", ""),
                         opener=opener or no_redirect_open, public_opener=public_opener)
             return 0
-        raise ReleaseError("usage: release_addon.py prepare|check|build|cf-metadata|mark|cf-upload")
+        raise ReleaseError("usage: release_addon.py prepare|check|build|cf-metadata|tags|mark|cf-upload")
     except ReleaseError as error:
         annotate("error", error)
         return 1

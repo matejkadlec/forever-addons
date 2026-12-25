@@ -66,6 +66,9 @@ class World:
         self.upload_answer = self.update_answer = None  # a status, or an exception after the file arrived
         self.public_down = False
         self.broken_patches = 0
+        # GitHub refuses the workflow's token a tag on an older commit once a workflow file has changed since
+        self.may_tag = {HEAD}
+        self.lose_tag_answer = False
         self.github = ra.GitHub("owner/repo", "gh-token", opener=self.open_github, sleep=lambda seconds: None)
 
     def close(self):
@@ -97,6 +100,8 @@ class World:
         self.tags[tag] = sha or ("%x" % (len(self.tags) + 1)) * 40
         self.runs.setdefault(self.tags[tag][:40], [self.run()])
         self.tags[tag] = self.tags[tag][:40]
+        if version.endswith("-beta"):  # its run made the tag of the Release too
+            self.tags.setdefault(tag[:-len("-beta")], self.tags[tag])
         self.releases.append({"id": len(self.releases) + 1, "tag_name": tag, "draft": False, "published_at": when,
                               "assets": [], "body": ra.with_mark("- x", state, detail)})
 
@@ -110,6 +115,17 @@ class World:
             release = next(r for r in self.releases if r["id"] == int(path.split("/")[1]))
             release.update(json.loads(request.data.decode("utf-8")))
             return Response(200, release)
+        if request.get_method() == "POST":
+            assert path == "git/refs", path
+            data = json.loads(request.data.decode("utf-8"))
+            tag = data["ref"][len("refs/tags/"):]
+            if tag in self.tags or data["sha"] not in self.may_tag:
+                raise urllib.error.HTTPError(request.full_url, 422 if tag in self.tags else 403, "no", {}, io.BytesIO(b""))
+            self.tags[tag] = data["sha"]
+            if self.lose_tag_answer:
+                self.lose_tag_answer = False
+                raise TimeoutError("timed out")
+            return Response(201, {})
         answer = self.get(path)
         if answer is None:
             raise urllib.error.HTTPError(request.full_url, 404, "not found", {}, io.BytesIO(b""))
@@ -211,9 +227,11 @@ class World:
                 return 0, printed
         if step("build") or step("cf-metadata"):
             return 1, printed
+        if step("tags"):
+            return 1, printed
         release = self.github.release(item["tag"])
-        if release is None:  # gh release create, with the tag on the released commit
-            self.tags.setdefault(item["tag"], item["sha"])
+        if release is None:  # gh release create --verify-tag
+            assert item["tag"] in self.tags, item["tag"]
             with open(os.path.join(self.root, "dist", "release-notes.md"), encoding="utf-8") as handle:
                 self.releases.append({"id": len(self.releases) + 1, "tag_name": item["tag"], "draft": False,
                                       "published_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "body": handle.read(),
@@ -374,6 +392,7 @@ class ReleaseTests(Case):
         self.assertEqual(self.tags(), [])
         self.assertIn("1.2.0-beta is a Beta since 2027-01-18, 3 days are needed", self.world.results()["Release"][1])
         self.world.releases.pop()
+        del self.world.tags["Camp-v1.2.0"]
         self.world.out("1.2.0-beta", ago(3, -1), sha="b" * 40)  # the daily run was an hour late then
         self.assertEqual(self.world.plan(), [{"tag": "Camp-v1.2.0", "sha": "b" * 40}], "the Beta's own commit")
 
@@ -448,9 +467,67 @@ class ReleaseTests(Case):
 
     def test_a_beta_with_its_tag_gone(self):
         self.betas(("1.2.0", 4), ("1.2.1", 1))
-        del self.world.tags["Camp-v1.2.0-beta"]
+        del self.world.tags["Camp-v1.2.0-beta"], self.world.tags["Camp-v1.2.0"]
         self.assertEqual(self.tags(), [])
         self.assertEqual(self.world.results()["Release"][0], due.FAILED)
+
+
+class TagTests(Case):
+    def setUp(self):
+        super().setUp()
+        self.world.addon("1.2.0", CHANGELOG)
+
+    def test_a_beta_brings_the_tag_of_its_release(self):
+        self.world.out("1.1.0", ago(30))
+        self.assertEqual(self.world.job(self.world.plan()[0])[0], 0)
+        self.assertEqual((self.world.tags["Camp-v1.2.0-beta"], self.world.tags["Camp-v1.2.0"]), (HEAD, HEAD))
+        self.assertEqual(self.tags(), [], "the tag alone is no Release")
+        self.assertEqual(self.world.results()["Beta"][1], "master has nothing newer than 1.2.0-beta")
+        # 3 days later master's workflows have changed, and the Release still goes out from the Beta's commit
+        self.world.may_tag, later = set(), NOW + datetime.timedelta(days=3)
+        item, = self.world.plan(now=later)
+        self.assertEqual(item, {"tag": "Camp-v1.2.0", "sha": HEAD})
+        self.assertEqual(self.world.job(item, now=later)[0], 0)
+        self.assertEqual((len(self.world.uploads), self.world.updates[0]["releaseType"]), (1, "release"))
+
+    def test_the_first_releases_tag_stays_his(self):
+        self.world.out("1.1.0-beta", ago(9))
+        self.assertEqual(self.world.job(self.world.plan()[0])[0], 0)
+        self.assertNotIn("Camp-v1.2.0", self.world.tags)
+
+    def test_a_beta_by_hand(self):
+        self.world.out("1.1.0", ago(30))
+        for may_tag, made in ((set(), False), ({"b" * 40}, True)):
+            self.world.tags["Camp-v1.2.0-beta"], self.world.may_tag = "b" * 40, may_tag
+            code, printed = self.world.job({"tag": "Camp-v1.2.0-beta", "sha": ""}, automatic=False)
+            self.assertEqual((code, len(self.world.uploads)), (0, 1))
+            self.assertEqual("Camp-v1.2.0" in self.world.tags, made)
+            self.assertEqual("may not become the Release by itself" in printed, not made)
+            self.world.uploads.clear()
+            self.world.releases.pop()
+
+    def test_a_tag_that_github_refuses_sends_nothing(self):
+        self.world.out("1.1.0", ago(30))
+        item, = self.world.plan()
+        self.world.may_tag = set()
+        code, printed = self.world.job(item)
+        self.assertEqual((code, self.world.uploads, len(self.world.releases)), (1, [], 1))
+        self.assertIn("GitHub refused to make the tag Camp-v1.2.0 ", printed)
+
+    def test_a_lost_answer_and_a_run_that_broke_between_the_tags(self):
+        self.world.out("1.1.0", ago(30))
+        self.world.lose_tag_answer = True
+        self.assertEqual(self.world.job(self.world.plan()[0])[0], 0)
+        self.world.releases.pop()
+        del self.world.tags["Camp-v1.2.0-beta"]
+        self.world.tags["Camp-v1.2.0"] = "b" * 40
+        self.world.runs["b" * 40] = [self.world.run()]
+        self.assertEqual(self.world.plan(), [{"tag": "Camp-v1.2.0-beta", "sha": "b" * 40}], "the commit of the tag that is there")
+
+    def test_a_tag_is_never_moved(self):
+        self.world.tags["Camp-v1.2.0"] = "b" * 40
+        with self.assertRaisesRegex(ra.ReleaseError, "is on the commit b+, not on a+"):
+            self.world.github.ensure_tag("Camp-v1.2.0", HEAD)
 
 
 class ButtonTests(Case):

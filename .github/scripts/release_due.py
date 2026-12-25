@@ -203,13 +203,14 @@ class Decision:
         news = addon.news_since(newest)
         if not addon.unfinished(beta) and not any(has_news(section["body"]) for section in news):
             return result("Beta", NOT_DUE, "only Internal: changes since %s" % newest)
-        # A failed run may have left its tag: then its commit is what goes out
-        sha = self.github.tag_commit("%s-v%s" % (addon.name, beta)) or self.head
+        # A failed run may have left a tag, the Beta's or the one of the Release it becomes: then that commit goes out
+        sha = next(filter(None, (self.github.tag_commit("%s-v%s" % (addon.name, tag)) for tag in (beta, version))), self.head)
         return self.send(addon, "Beta", beta, sha, "changes since %s" % newest)
 
     def release_from(self, addon, version, why):
-        """The Release of a version: from its own tag when a failed run left one, else from the commit of its Beta,
-        whose file on CurseForge then becomes the Release, else from master's."""
+        """The Release of a version: from its own tag, which its Beta's run made (release_addon.py, make_tags) or a
+        failed run left, else from the commit of its Beta, else from master's. On the Beta's commit the Beta's file on
+        CurseForge becomes the Release."""
         own = self.github.tag_commit("%s-v%s" % (addon.name, version))
         betas = [beta for beta, _ in addon.betas if ra.base_key(beta) == ra.base_key(version)]
         beta_sha = self.github.tag_commit("%s-v%s" % (addon.name, betas[-1])) if betas else None
@@ -370,7 +371,8 @@ def plan(root, env, github, now=None):
 
 def state(root, env, github, code_root=None, now=None):
     """Add the released versions to dist/release.json (the changelog starts after the newest Release), and the
-    CurseForge file of the Beta that becomes this Release; return whether to go on."""
+    CurseForge file of the Beta that becomes this Release, or the tag of the Release this Beta becomes; return whether
+    to go on."""
     code_root = code_root or ra.ROOT
     info = ra.load_info(code_root)
     releases = github.releases()
@@ -401,6 +403,9 @@ def state(root, env, github, code_root=None, now=None):
             go = False
         else:
             info["promotes"] = still["promotes"]
+    if go and info["release_type"] == "beta" and AddOn(root, info["addon"], releases).release:
+        # Never before the first Release, whose tag is his to push
+        info["release_tag"] = "%s-v%s" % (info["addon"], ra.VERSION_RE.match(info["version"]).group("base"))
     ra.save_info(code_root, info)
     output(env, go="true" if go else "false")
     return go

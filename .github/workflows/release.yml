@@ -6,8 +6,8 @@ name: Release
 # <AddOnFolder>-<version>.zip (only <AddOnFolder>/ at its top) is attached to a GitHub release of the
 # tag and uploaded to the AddOn's CurseForge project (## X-Curse-Project-ID in its .toc; without it
 # GitHub only). Nothing is uploaded before every check passed. The "Due releases" workflow (release-due.yml,
-# FRV-1086) calls it for every version that is due, with the commit to release; the tag is then made with the
-# GitHub release. Run from the Actions tab it is a dry run: the same checks and zip, the metadata it would
+# FRV-1086) calls it for every version that is due, with the commit to release; the tag is then made here.
+# Run from the Actions tab it is a dry run: the same checks and zip, the metadata it would
 # send, the zip as the run's artifact; nothing is released. Every AddOn comes from its tag and its .toc: this
 # file names none. Agents never push a release tag and never start a real release.
 
@@ -142,8 +142,16 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # Creates the release (and, for a due version, its tag on the released commit), or replaces its zip when an
-      # earlier run got this far. Its text ends in the hidden mark "pending": the version is not out before the upload
+      # A due version's own tag, and with a Beta also the tag of the Release it becomes: GitHub refuses this token a
+      # new tag on an older commit once a workflow file has changed on master, so days later it would be too late
+      - name: Make the tags
+        if: env.DRY_RUN != 'true' && steps.state.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release_addon.py tags
+
+      # Creates the release of the tag, or replaces its zip when an earlier run got this far. No --target: with one,
+      # GitHub refuses an older commit even when the tag is there. Its text ends in the hidden mark "pending": the version is not out before the upload
       - name: GitHub release
         if: env.DRY_RUN != 'true' && steps.state.outputs.go == 'true'
         env:
@@ -158,14 +166,9 @@ jobs:
             python3 .github/scripts/release_addon.py mark
             gh release upload "$RELEASE_TAG" "$ZIP" --clobber --repo "$GITHUB_REPOSITORY"
           else
-            flags=()
+            flags=(--verify-tag)
             if [ "$PRERELEASE" = true ]; then
               flags+=(--prerelease)
-            fi
-            if [ "$AUTOMATIC" = true ]; then
-              flags+=(--target "$CODE_SHA")
-            else
-              flags+=(--verify-tag)
             fi
             gh release create "$RELEASE_TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" \
               --title "$DISPLAY_NAME" --notes-file code/dist/release-notes.md "${flags[@]}"
