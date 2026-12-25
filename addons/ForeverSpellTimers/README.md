@@ -63,7 +63,7 @@ It works without any setting. The bars stand a little below the middle of your s
 
 **To move them,** open Edit Mode (`Esc -> Edit Mode`) and drag the highlighted bars. The text and the reminders move with the bars unless you give them a place of their own.
 
-**To change them,** open the settings: `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Spell Timers`, or `/fst options`. There you set the size of the bars, their icon, their colors with the opacity, and a warning color for the last seconds (`Warning color under`), switch each spell and reminder on or off, and set when the Unsealed Wrath text and the reminders show and how they look.
+**To change them,** open the settings: `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Spell Timers`, or `/fst options`. There you set the size of the bars, their icon, their colors with the opacity, and a warning color for the last seconds (`Warning color under`), switch each spell and reminder on or off, and set when the Unsealed Wrath text and the reminders show and how they look. A line beside a spell or reminder tells you when your character has not learned its spell yet; you can set it all the same.
 
 **Settings per character:** all your characters share one set of settings until you pick one in `Settings for` at the top of the page and give it its own. The place of the bars is always the same for all. `Import` and `Export` next to it copy the settings to another character, or make a text of them for another account.
 
