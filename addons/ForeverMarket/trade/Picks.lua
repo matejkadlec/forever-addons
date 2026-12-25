@@ -9658,10 +9658,7 @@ function FM.ApplyShown(out, ctx, key, last)
         after = after + P.linkSaved[1] - FM.LinkSaved(FM.PickLinks(there, P.noStock, P.ownStock ~= true), there)
     end
     if not ctx.place then
-        P.edited = { stock = planned, leaves = leaves, moved = moved, asked = {}, listed = {} }
-        for _, p in ipairs(out.picks) do
-            if p.key ~= key and not p.extra then P.edited.listed[p.key] = true end
-        end
+        P.edited = { stock = planned, leaves = leaves, moved = moved, asked = {}, picks = out.picks }
     end
     return after
 end
@@ -9684,17 +9681,46 @@ function FM.SparesLeft(leaves, sk, links, all)
     return now, late
 end
 
+-- What was bought of an item since the plan for picks that got a new target after it: it is in the materials of their new
+-- plans (FM.SetFrozenAmount, trade.pickSpent), also what these do not need, and counts as no pick's purchase any more. 0
+-- while "Exclude stock for crafting" is on, or while another character's pick uses the item: whether these are for it is
+-- not known
+function FM.BoughtBeforeTarget(key, picks)
+    if P.noStock or not FM.BoughtSince then return 0 end
+    local here = {}
+    for _, q in ipairs(picks) do
+        if (q.char or P.me) == P.me then
+            here[q.key] = true
+        elseif not q.extra and type(q.mats) == "table" and q.mats[key] then
+            return 0
+        end
+    end
+    local at, sum = P.asOf or P.now, 0
+    for _, q in ipairs(type(FM.trade) == "table" and type(FM.trade.pickSpent) == "table" and FM.trade.pickSpent or EMPTY) do
+        for _, e in ipairs(here[q.key] and type(q.purchases) == "table" and q.purchases or EMPTY) do
+            for _, k in ipairs({ key, FM.VendorKey(key) }) do -- (at the AH, from a vendor)
+                local units = FM.PurchaseUnits(e, k, FM.VendorItem(k))
+                if units > 0 then
+                    sum = sum + math_max(0, math_min(units, FM.UnitsBought(q, k, true)) - math_min(units, FM.UnitsBought(q, k, true, at)))
+                end
+            end
+        end
+    end
+    return sum
+end
+
 -- The pick made again alone (FM.ApplyShown) finds the units of yours the plan left for it, of which others may be gone or
--- another pick's since. So it is made with all of them, looked at beside the other picks as the table will show it, and made
--- again with what is there for it (FRV-1033, FM.EditedAgain): this notes an item it asks for, and how many the plan left. Of an
--- item that another pick makes or lists (listed: P.edited) it starts with those it was planned with: with more, that one would
--- list fewer, and nothing would look missing
+-- another pick's since. So it is made with those it was planned with, looked at beside the other picks as the table will show
+-- it, and made again with what is there for it (FRV-1033, FM.EditedAgain): this notes an item it asks for, how many the plan
+-- left and how many were bought since for a pick's earlier target (as the table was before the change). (Made with all of them
+-- at once, a pick that lists the item would list fewer and one that is given units you crafted would get fewer, and nothing
+-- would look missing.)
 function FM.EditedStock(key, sk)
     local e = P.edited
     if e.asked[sk] then return end
     local all = math_max(0, P.stockLeft[sk] or StockOf(key))
-    e.asked[sk] = { key = key, all = all }
-    if e.listed[key] and not e.whole then P.stockLeft[sk] = math_min(all, e.stock[sk] or 0) end
+    e.asked[sk] = { key = key, all = all, bought = FM.BoughtBeforeTarget(key, e.picks) }
+    P.stockLeft[sk] = e.whole and all or math_min(all, e.stock[sk] or 0)
 end
 
 -- That pick is made with all units the plan left, those it was planned with alone made none: whether these are more
@@ -9703,7 +9729,7 @@ function FM.EditedWhole()
     if not e or e.whole then return false end
     e.whole = true
     for sk, a in pairs(e.asked) do
-        if e.listed[a.key] and P.stockLeft[sk] < a.all then P.stockLeft[sk], more = a.all, true end
+        if P.stockLeft[sk] < a.all then P.stockLeft[sk], more = a.all, true end
     end
     return more
 end
@@ -9711,9 +9737,9 @@ end
 -- Whether that pick (p, just judged; list: the plan's picks with it in its place) is made again with other numbers of your
 -- units (P.stockLeft): with what it counts on now and what is in your bags beyond every pick's claim (links.Free: fewer when
 -- units are missing), and the spare units the others' crafts will leave (FM.SparesLeft; those that are there only after it make
--- up for missing ones alone). Never fewer than it was planned with (one of these that is gone is bought again, FM.PickLost);
--- more than the plan left only of what you crafted or got since for no pick, never while another pick makes or lists the item
--- (its units are its own to list). While nobody knows what is there: those the plan left but for the units of the frozen picks
+-- up for missing ones alone). Never fewer than it was planned with (one of these that is gone is bought again, FM.PickLost),
+-- never more than the plan left and what was bought for a pick before its new target (FM.BoughtBeforeTarget; what else reached
+-- your bags waits for a new plan). While nobody knows what is there: those the plan left but for the units of the frozen picks
 -- with a new target
 function FM.EditedAgain(p, list)
     local e, again = P.edited, false
@@ -9721,23 +9747,30 @@ function FM.EditedAgain(p, list)
     local yours, mine = FM.TookOwn(p), (p.char or P.me) == P.me
     for sk, a in pairs(e.asked) do
         local key, n = a.key, nil
-        local has, most = yours[key] or 0, a.all
+        local has = yours[key] or 0
         -- (another character's pick has no claim on what is in your bags, nor on what you bought for it)
-        local free = not P.holder and links.Free(key, mine and has or -FM.UnitsBought(p, key)) or nil
+        local free, most = not P.holder and links.Free(key, mine and has or -FM.UnitsBought(p, key)) or nil, a.all
         if free then
+            for _, l in ipairs(mine and links.list or EMPTY) do -- (units of no pick the table gives it now)
+                if l.to == p and not l.from and l.key == key then free = free + l.free end
+            end
+            if mine then most = most + a.bought end
             local now, late = FM.SparesLeft(e.leaves, sk, links, free >= 0)
-            n = (free > 0 and free or math_min(0, free + late)) + now
-            if mine and not e.listed[key] then most = math_max(most, n) end
+            -- (its crafts used some it had no claim on: they were there as of the plan, and are not to buy again)
+            local _, need, made, others
+            if links.Uses then _, need, _, made, others = links.Uses(p, key) end
+            n = (free > 0 and free or math_min(0, free + late)) + now + (others or 0)
+            -- (what was crafted since covers all it lacks: nothing is left to craft, so it uses them as units of yours)
+            if (made or 0) > 0 and need <= n + made then n = n + made end
         else
             n = a.all - (e.moved[sk] or 0)
         end
-        n = math_max(math_min(a.all, e.stock[sk] or 0), math_min(most, n))
+        -- (what an earlier change gave it beyond the plan, FM.BoughtBeforeTarget, was not planned)
+        n = math_min(most, math_max(math_min(a.all, e.stock[sk] or 0), n))
         local left = P.stockLeft[sk] or a.all
-        local m = type(p.mats) == "table" and p.mats[key] or EMPTY
-        local short = (tonumber(m.craft) or 0) + (tonumber(m.ah) or 0) + (tonumber(m.vendor) or 0) > 0
         -- (more a few times at most, fewer always: with more of them it buys or makes fewer, which can free units bought for it
         -- and change whose the units you crafted are)
-        if n < has or n > left and short and (a.more or 0) < 3 then
+        if n ~= left and (n < has or n > left and (a.more or 0) < 3) then
             if n > left then a.more = (a.more or 0) + 1 end
             P.stockLeft[sk], again = n, true
         end
@@ -9833,20 +9866,25 @@ function FM.RemakePick(out, ctx, key, e)
             return p, why
         end
         local p, why = Judge()
-        if not p and FM.EditedWhole() then p, why = Judge() end
         for _ = 1, 8 do
-            if not (p and P.edited and next(P.edited.asked)) then break end
-            p.took = FM.TrialTook(p)
-            -- (the plan shown has it in its place meanwhile: what was bought is shared by its picks)
-            local picks, list = out.picks, {}
-            for _, q in ipairs(picks) do
-                if q ~= old then list[#list + 1] = q end
+            if not (P.edited and next(P.edited.asked)) then break end
+            local again
+            if p then
+                p.took = FM.TrialTook(p)
+                -- (the plan shown has it in its place meanwhile: what was bought is shared by its picks)
+                local picks, list, looked = out.picks, {}, nil
+                for _, q in ipairs(picks) do
+                    if q ~= old then list[#list + 1] = q end
+                end
+                table.insert(list, math_min(at, #list + 1), p)
+                out.picks = list
+                looked, again = pcall(FM.EditedAgain, p, list)
+                out.picks = picks
+                if not looked then error(again, 0) end
+            else
+                -- (none of it with these: with what is there beside the pick as it was, else with all the plan left)
+                again = old and not old.extra and FM.EditedAgain(old, out.picks) or FM.EditedWhole()
             end
-            table.insert(list, math_min(at, #list + 1), p)
-            out.picks = list
-            local looked, again = pcall(FM.EditedAgain, p, list)
-            out.picks = picks
-            if not looked then error(again, 0) end
             if not again then break end
             p, why = Judge()
         end
