@@ -69,6 +69,8 @@ local _, ns = ...
 --              are Demonic Sacrifice and its buffs: no demon is missed while one of them is on
 --   soulstone  { uses, items, seconds }, for the check "soulstone" with reads = { "soulstone" }: [spell ID] = true for what
 --              the player casts when he uses a Soulstone, its items and their cooldown, which is as long as the stone waits
+--   totems     { delay, groupOption }, for the check "totems": the key of the number option with the seconds without a totem
+--              until the line shows, and of the option "Only in a group"
 --   trackingSpell   for the check "battlegroundTracking": the tracking to use there
 --   limitOption     for the check "ammo": the option with the number under which it is low
 --   charges    { option, full, hits }, for a buff or a weapon coating with charges: option is the key of a number option;
@@ -306,6 +308,17 @@ ns.REMINDER_CLASS_OPTIONS = {
         }
     }
 }
+
+-- Every totem of Spells.lua
+local function ListTotems()
+    local lists = {}
+    for _, entry in ipairs(ns.SPELLS) do
+        if entry.track == "totem" then
+            lists[#lists + 1] = entry.spellIDs
+        end
+    end
+    return JoinLists(unpack(lists))
+end
 
 -- The spell IDs of an entry of Spells.lua
 local function TrackedSpells(key)
@@ -1128,6 +1141,31 @@ ns.REMINDERS = {
                 key = "shamanShieldInFight", kind = "boolean", name = "Also when it is used up in a fight", default = false,
                 note = "Counts the hits you take in a fight, one charge in 3.5 seconds at most, and shows a line once the shield "
                     .. "is low or used up. The game hides the charges there, so the count can be off until the fight ends."
+            }
+        },
+        enabled = true
+    },
+    {
+        key = "shamanTotems",
+        class = "SHAMAN",
+        name = "Totems",
+        note = "A line in a fight with a living enemy as your target, once none of your totems has stood for some seconds. "
+            .. "Where the game does not tell what stands, after a /reload in a fight for example, there is no line.",
+        check = "totems",
+        needs = ListTotems(),
+        totems = { delay = "shamanTotemsDelay", groupOption = "shamanTotemsInGroup" },
+        noun = "a totem",
+        texts = { missing = "You don't have an active Totem" },
+        options = {
+            {
+                key = "shamanTotemsDelay", kind = "number", name = "Warn after seconds without a totem", default = 5,
+                min = 1, max = 20, unit = " s",
+                note = "How long no totem of yours has to stand before the line shows: 1 to 20 seconds. The time before the "
+                    .. "fight counts too."
+            },
+            {
+                key = "shamanTotemsInGroup", kind = "boolean", name = "Only in a group", default = true,
+                note = "The line shows only while you are in a party or raid; a battleground's team is none."
             }
         },
         enabled = true

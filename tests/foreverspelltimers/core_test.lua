@@ -8,7 +8,7 @@ local HAWK, HAWK_4 = 1293241, 1293527
 local COMMAND, FURY, COMMAND_HIT = 20375, 1311649, 20424
 
 local function Load()
-    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua", "SealTexts.lua",
+    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua", "Totems.lua", "SealTexts.lua",
         "Conditions.lua", "ReminderCore.lua", "SettingsList.lua" }))
 end
 
@@ -53,9 +53,11 @@ H.test("the registry: every entry complete, keys and spell IDs unique", function
         keys[entry.key] = true
         H.eq(type(entry.class) == "string" and entry.class == entry.class:upper(), true, name .. ": class")
         H.eq(type(entry.name) == "string" and type(entry.note) == "string", true, name .. ": texts")
-        H.eq(entry.track == "aura" or entry.track == "cast", true, name .. ": track")
-        H.eq(not (entry.matchName and entry.track == "aura"), true, name .. ": a buff is never matched by name")
-        H.eq(entry.duration > 0 and entry.max >= 1, true, name .. ": duration and max")
+        H.eq(entry.track == "aura" or entry.track == "cast" or entry.track == "totem", true, name .. ": track")
+        H.eq((entry.track == "totem") == (entry.slot ~= nil), true, name .. ": a totem's slot")
+        H.eq(not (entry.matchName and entry.track ~= "cast"), true, name .. ": a buff is never matched by name")
+        H.eq((entry.duration == nil) == (entry.points ~= nil), true, name .. ": a duration or combo points")
+        H.eq(ns.DurationOf(entry, entry.spellIDs[1]) > 0 and entry.max >= 1, true, name .. ": duration and max")
         H.same(ns.settings:Check("spells." .. name .. ".color", entry.color), entry.color, name .. ": color")
         H.eq(type(entry.enabled), "boolean", name .. ": enabled")
         H.eq(#entry.spellIDs > 0, true, name .. ": spell IDs")
@@ -69,7 +71,7 @@ H.test("the registry: every entry complete, keys and spell IDs unique", function
             ids[id] = true
         end
     end
-    H.eq(#ns.SpellsOfClass(ns.SPELLS, "ROGUE"), 0, "a class without tracked spells")
+    H.eq(#ns.SpellsOfClass(ns.SPELLS, "MONK"), 0, "a class without tracked spells")
     local spells = { { class = "PALADIN" }, { class = "HUNTER" }, { class = "PALADIN" } }
     local names = { PALADIN = "Paladin", HUNTER = "Jäger" }
     H.eq(ns.DescribeUntrackedClass(spells, "Magier", names),
@@ -82,6 +84,16 @@ H.test("the registry: every entry complete, keys and spell IDs unique", function
     H.eq(ns.CountBars((NewState(ns, "PALADIN"))), 1, "a Paladin's bars")
 end)
 
+-- The bars of the last four classes (FRV-986, FRV-989, FRV-992) have their registry's settings; the rest is left in the table
+local function TakeLaterSpells(ns, spells)
+    for _, entry in ipairs(ns.SPELLS) do
+        if ({ WARRIOR = true, ROGUE = true, DRUID = true, SHAMAN = true })[entry.class] then
+            H.same(spells[entry.key], { enabled = entry.enabled, color = entry.color, opacity = 100 }, entry.key)
+            spells[entry.key] = nil
+        end
+    end
+end
+
 H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved to Summon Hawk once", function()
     local ns = Load()
     -- the Unsealed Wrath helper's own settings have their tests in seal_texts_test.lua
@@ -90,7 +102,8 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
     -- the reminders' in reminders_test.lua
     H.same(fresh.reminders, ns.DefaultReminders(), "the reminders' settings")
     fresh.wrathHelper, fresh.reminders = nil, nil
-    H.same(fresh, { enabled = true, width = 200, height = 16, showIcon = true, unsealedWrath = true, x = 0, y = -120,
+    TakeLaterSpells(ns, fresh.spells)
+    H.same(fresh, { enabled = true, width = 200, height = 16, showIcon = true, shortTotems = true, unsealedWrath = true, x = 0, y = -120,
         warnUnder = 0, warnColor = { r = 1, g = 0.15, b = 0.1 }, warnOpacity = 100, spells = {
         summonHawk = { enabled = true, color = { r = 0, g = 1, b = 1 }, opacity = 100 },
         paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 }, opacity = 100 },
@@ -110,7 +123,8 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
         color = { r = 1, g = 0.5, b = 0 } }
     local db = ns.CleanSettings(old)
     db.wrathHelper, db.reminders = nil, nil
-    H.same(db, { enabled = false, width = 260, height = 20, showIcon = false, unsealedWrath = true, x = 5, y = -200,
+    TakeLaterSpells(ns, db.spells)
+    H.same(db, { enabled = false, width = 260, height = 20, showIcon = false, shortTotems = true, unsealedWrath = true, x = 5, y = -200,
         warnUnder = 0, warnColor = { r = 1, g = 0.15, b = 0.1 }, warnOpacity = 100, spells = {
         summonHawk = { enabled = true, color = { r = 1, g = 0.5, b = 0 }, opacity = 100 },
         paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 }, opacity = 100 },
@@ -416,4 +430,68 @@ H.test("a rank that lasts another time than the others: Banish for 20 or 30 seco
     H.eq(state.timers[1].duration, 40, "a test bar has that of the first rank")
     ns.ClearTimers(state)
     H.eq(ns.ListBars(state, 300, true)[1].duration, 40, "a sample too")
+end)
+
+-- The entry with this key
+local function Entry(ns, key)
+    for _, entry in ipairs(ns.SPELLS) do
+        if entry.key == key then return entry end
+    end
+end
+
+H.test("the Warrior's, Rogue's, Druid's and Shaman's plain bars: IDs, seconds, tracking, on or off (FRV-986)", function()
+    local ns = Load()
+    for key, row in pairs({
+        warriorDeathWish = { "WARRIOR", "12328", 30, "aura", true }, warriorRecklessness = { "WARRIOR", "1719", 15, "aura", true },
+        warriorShieldWall = { "WARRIOR", "871", 12, "aura", true }, warriorLastStand = { "WARRIOR", "12975", 20, "cast", true },
+        warriorRetaliation = { "WARRIOR", "20230", 15, "aura", false },
+        warriorSweepingStrikes = { "WARRIOR", "12292", 20, "aura", false },
+        warriorShieldBlock = { "WARRIOR", "2565", 7, "aura", false },
+        warriorBattleShout = { "WARRIOR", "6673 5242 6192 11549 11550 11551 25289", 180, "aura", false },
+        rogueBladeFlurry = { "ROGUE", "13877", 15, "aura", true }, rogueAdrenalineRush = { "ROGUE", "13750", 15, "aura", true },
+        rogueEvasion = { "ROGUE", "5277", 15, "aura", true }, rogueSprint = { "ROGUE", "2983 8696 11305", 15, "aura", false },
+        druidBarkskin = { "DRUID", "22812", 15, "aura", true }, druidInnervate = { "DRUID", "29166", 20, "cast", true },
+        druidTigersFury = { "DRUID", "5217", 6, "aura", true }, druidFrenziedRegeneration = { "DRUID", "22842", 10, "aura", true },
+        druidNaturesGrasp = { "DRUID", "16689 16810 16811 16812 16813 17329", 45, "aura", false },
+        druidDash = { "DRUID", "1850 9821", 15, "aura", false },
+        shamanRageOfTheFarseer = { "SHAMAN", "425336", 25, "aura", true },
+        shamanLightningMastery = { "SHAMAN", "16166", 15, "aura", true }
+    }) do
+        local entry = Entry(ns, key)
+        H.same({ entry.class, table.concat(entry.spellIDs, " "), entry.duration, entry.track, entry.enabled }, row, key)
+        H.eq(entry.max, 1, key .. ": one at once")
+        local state = NewState(ns, entry.class)
+        ns.OnCast(state, entry, entry.spellIDs[#entry.spellIDs], 100)
+        H.eq(Timers(state), entry.spellIDs[#entry.spellIDs] .. "@" .. 100 + entry.duration, key .. ": its last rank")
+    end
+    for _, class in ipairs({ "WARRIOR", "ROGUE", "DRUID", "SHAMAN" }) do
+        local colors = {}
+        for _, entry in ipairs(ns.SpellsOfClass(ns.SPELLS, class)) do
+            local color = entry.color.r .. " " .. entry.color.g .. " " .. entry.color.b
+            H.eq(colors[color], nil, entry.key .. ": a color of its own")
+            colors[color] = true
+        end
+    end
+end)
+
+H.test("Slice and Dice: a cast of unknown length has no bar, a buff that can be read corrects it (FRV-989)", function()
+    local ns = Load()
+    local state = NewState(ns, "ROGUE")
+    local entry = Entry(ns, "rogueSliceAndDice")
+    H.eq(ns.DescribeDuration(entry), "9 to 21", "its seconds as text")
+    H.eq(ns.DescribeDuration(Entry(ns, "shamanFireTotem")), "20 to 300", "more than two of them")
+    ns.OnCast(state, entry, 5171, 0, 21)
+    H.eq(Timers(state), "5171@21", "5 points")
+    ns.OnCast(state, entry, 5171, 2, 9)
+    H.eq(Timers(state), "5171@11", "a second cast replaces it")
+    ns.OnAuras(state, Buffs({ 1, 5171, 11.5, 9.5 }), 3)
+    H.eq(Timers(state), "5171@11.5", "the buff's own time")
+    H.eq(ns.OnCast(state, entry, 6774, 5, nil), true, "a cast nobody knows the length of")
+    H.eq(Timers(state), "", "is no bar, and the one before is over")
+    ns.OnAuras(state, Buffs({ 2 }), 6)
+    H.eq(Timers(state), "", "a hidden buff says nothing")
+    ns.OnAuras(state, Buffs({ 2, 6774, 26, 21 }), 7)
+    H.eq(Timers(state), "6774@26", "one that can be read does")
+    ns.OnCast(state, entry, 6774, 8, 12)
+    H.eq(Timers(state), "6774@20", "not the length of the last buff")
 end)

@@ -7,7 +7,8 @@ local H = require("harness")
 -- (FRV-983), a buff's charges and the warning time of a short one (FRV-984), a form that should be on in a fight (FRV-985)
 -- and prepared items in the bags (FRV-976), these with reminders of these tests alone; the Priest's buffs and Shadowform
 -- (FRV-977), Inner Fire and Shadowguard by their charges (FRV-978); the Mage's (FRV-979, FRV-980), the Warlock's
--- (FRV-981, FRV-982), the Rogue's poisons (FRV-988) and the Shaman's imbue and shield (FRV-991).
+-- (FRV-981, FRV-982), the Rogue's poisons (FRV-988) the Shaman's imbue and shield (FRV-991) and the line
+-- for a missing totem (FRV-992, how the totems are followed: totems_test.lua).
 
 local MIGHT, WISDOM, GREATER_MIGHT, DEVOTION, RETRIBUTION, COMMAND = 19740, 19742, 25782, 465, 7294, 20375
 local NO_BLESSING, NO_AURA, NO_SEAL = "You don't have an active Blessing", "You don't have an active Aura",
@@ -15,7 +16,7 @@ local NO_BLESSING, NO_AURA, NO_SEAL = "You don't have an active Blessing", "You 
 
 local function Load()
     return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua",
-        "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "ReminderChecks.lua", "SettingsList.lua", "Spec.lua" }))
+        "Totems.lua", "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "ReminderChecks.lua", "SettingsList.lua", "Spec.lua" }))
 end
 
 -- The registry's reminder with this key
@@ -110,7 +111,7 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         for name, more in pairs(entry.moreTexts or {}) do
             H.eq(type(more.text) == "string" and type(more.spellID or 0), "number", entry.key .. "." .. name)
         end
-        H.eq(entry.spells ~= nil or entry.reads ~= nil, true, entry.key .. ": what it goes by")
+        H.eq(entry.spells ~= nil or entry.reads ~= nil or entry.totems ~= nil, true, entry.key .. ": what it goes by")
         H.eq((entry.spells or entry.needs or entry.icon) ~= nil, true, entry.key .. ": an icon")
         for _, what in ipairs(entry.reads or {}) do
             H.eq(({ signs = true, tracking = true, pet = true, ammo = true, weapon = true, items = true, soulstone = true })[what], true,
@@ -127,6 +128,7 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
             H.eq(isThere, true, entry.key .. ": the family " .. key)
         end
         H.eq((entry.check == "form") == (entry.form ~= nil), true, entry.key .. ": the fields of its check")
+        H.eq((entry.check == "totems") == (entry.totems ~= nil), true, entry.key .. ": its totems")
         H.eq((entry.check == "items") == (entry.items ~= nil), true, entry.key .. ": its items")
         H.eq((entry.check == "soulstone") == (entry.soulstone ~= nil), true, entry.key .. ": its Soulstones")
         if entry.needsTalent then
@@ -178,7 +180,7 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
     end
     H.same({ #ns.RemindersOfClass("PALADIN"), #ns.RemindersOfClass("HUNTER"), #ns.RemindersOfClass("PRIEST"),
         #ns.RemindersOfClass("MAGE"), #ns.RemindersOfClass("WARLOCK"), #ns.RemindersOfClass("ROGUE"),
-        #ns.RemindersOfClass("SHAMAN") }, { 4, 12, 7, 4, 9, 1, 2 }, "per class")
+        #ns.RemindersOfClass("SHAMAN") }, { 4, 12, 7, 4, 9, 1, 3 }, "per class")
     local isOff = {}
     for _, entry in ipairs(ns.REMINDERS) do isOff[#isOff + 1] = not entry.enabled and entry.key or nil end
     H.same(isOff, { "priestShadowProtection", "priestShadowguard", "priestTouchOfWeakness" }, "off by default")
@@ -650,21 +652,24 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
         hunterAmmoLimit = 200, priestInnerFireCharges = 5, priestShadowformDelay = 8, mageArmor = "any",
         warlockCombatDelay = 3, warlockDemon = "any", warlockSoulShardLimit = 3, warlockStone = "any",
         roguePoisonMain = "any", roguePoisonOff = "any", roguePoisonCharges = 10, shamanImbue = "any",
-        shamanShieldCharges = 2, shamanShieldWithoutWater = false, shamanShieldInFight = false },
+        shamanShieldCharges = 2, shamanShieldWithoutWater = false, shamanShieldInFight = false,
+        shamanTotemsDelay = 5, shamanTotemsInGroup = true },
         "the options of single reminders")
     H.same(ns.CleanSettings({ reminders = { options = { paladinBlessing = "salvation", paladinRighteousFury = 1,
         hunterCombatDelay = 99, hunterFightingStyle = "both", hunterExpectPet = true, hunterPetContent = "no",
         hunterAmmoLimit = 5, priestInnerFireCharges = 21, priestShadowformDelay = 2, mageArmor = "frost",
         warlockCombatDelay = 0, warlockDemon = "infernal", warlockSoulShardLimit = 0, warlockStone = 1,
         roguePoisonMain = "windfuryWeapon", roguePoisonOff = 2, roguePoisonCharges = 99, shamanImbue = "deadlyPoison",
-        shamanShieldCharges = 0, shamanShieldWithoutWater = 1, shamanShieldInFight = "yes" } } }).reminders.options, {
+        shamanShieldCharges = 0, shamanShieldWithoutWater = 1, shamanShieldInFight = "yes",
+        shamanTotemsDelay = 0, shamanTotemsInGroup = 0 } } }).reminders.options, {
         paladinBlessing = "any", paladinRighteousFury = "talents",
         paladinRighteousFuryInGroup = false, hunterCombatDelay = 10, hunterFightingStyle = "ranged",
         hunterExpectPet = "talents", hunterPetContent = false, hunterAmmoLimit = 50,
         priestInnerFireCharges = 20, priestShadowformDelay = 3, mageArmor = "any",
         warlockCombatDelay = 1, warlockDemon = "any", warlockSoulShardLimit = 1, warlockStone = "any",
         roguePoisonMain = "any", roguePoisonOff = "any", roguePoisonCharges = 50, shamanImbue = "any",
-        shamanShieldCharges = 1, shamanShieldWithoutWater = false, shamanShieldInFight = false }, "broken ones")
+        shamanShieldCharges = 1, shamanShieldWithoutWater = false, shamanShieldInFight = false,
+        shamanTotemsDelay = 1, shamanTotemsInGroup = true }, "broken ones")
     for _, place in ipairs({ { 5 }, { nil, 5 }, { "left", 5 }, { 0 / 0, 5 } }) do
         local cleaned = ns.CleanSettings({ reminders = { x = place[1], y = place[2] } }).reminders
         H.eq(cleaned.x == nil and cleaned.y == nil, true, "half a place is none")
@@ -2386,4 +2391,36 @@ H.test("the Shaman's shield in a fight: by the cast and its 10 minutes, or by th
     H.eq((Hits(9)), "You don't have an active Water Shield", "the third")
     ns.OnReminderCast(state, LIGHTNING_SHIELD, nil, 10)
     H.eq((Say(10)), "", "cast again")
+end)
+
+H.test("the missing totem: empty, standing and unknown slots, the delay, alone and in a group, no enemy (FRV-992)", function()
+    local ns = Load()
+    local entry = Entry(ns, "shamanTotems")
+    -- the slots' states: a number is when an empty one became empty
+    local function Say(now, slots, more)
+        local totems = ns.NewTotems()
+        for index, since in ipairs(slots) do
+            local slot = totems.slots[index]
+            if type(since) == "number" then
+                slot.status, slot.since = "empty", since
+            elseif since then
+                slot.status, slot.spellID, slot.expires, slot.duration = "totem", 8143, since.ends, 300
+            end
+        end
+        local facts = { now = now, inCombat = true, hasEnemy = true, isGrouped = true, options = Options(ns), totems = totems }
+        for key, value in pairs(more or {}) do facts[key] = value end
+        return { ns.REMINDER_CHECKS.totems(nil, entry, facts) }
+    end
+    H.same(Say(14, { 3, 10, 0, 0 }), { nil, 15 }, "the last one went 4 s ago")
+    H.same(Say(15, { 3, 10, 0, 0 }), { "missing" }, "5 s")
+    H.same(Say(15, { 3, 10, 0, { ends = 40 } }), { nil, 40 }, "one stands")
+    H.same(Say(44, { 3, 10, 0, { ends = 40 } }), { nil, 45 }, "it ended")
+    H.same(Say(15, { 3, 10, 0, false }), {}, "one is unknown")
+    H.same(Say(15, { 3, 10, 0, 0 }, { isGrouped = false }), {}, "alone")
+    H.same(Say(15, { 3, 10, 0, 0 }, { isGrouped = false, options = Options(ns, { shamanTotemsInGroup = false }) }), { "missing" },
+        "alone with the option off")
+    H.same(Say(15, { 3, 10, 0, 0 }, { hasEnemy = false }), {}, "no enemy")
+    H.same(Say(15, { 3, 10, 0, 0 }, { inCombat = false }), {}, "no fight")
+    H.same({ ns.REMINDER_CHECKS.totems(nil, entry, { now = 9, inCombat = true, hasEnemy = true, isGrouped = true,
+        options = Options(ns) }) }, {}, "nobody follows the totems")
 end)

@@ -12,6 +12,7 @@ local math_floor = math.floor
 local math_huge = math.huge
 local next = next
 local pairs = pairs
+local table_concat = table.concat
 local table_remove = table.remove
 local table_sort = table.sort
 local tonumber = tonumber
@@ -36,6 +37,7 @@ ns.DEFAULTS = {
     warnUnder = 0, -- seconds left under which a bar has the warning color, 0: never
     warnColor = { r = 1, g = 0.15, b = 0.1 },
     warnOpacity = 100, -- percent, as every bar color's opacity
+    shortTotems = true, -- only totems that last under a minute have a bar (Totems.lua)
     unsealedWrath = true, -- the Unsealed Wrath helper; its other settings are wrathHelper (SealTexts.lua)
     x = 0,
     y = -120
@@ -169,21 +171,27 @@ function ns.DescribeUnlearned(entry, IsKnown)
     return ("Your character has not learned %s yet."):format(entry.noun or entry.name)
 end
 
--- How long a spell of an entry lasts by the registry
+-- How long a spell of an entry lasts by the registry; for one that goes by combo points the longest without its talent
 function ns.DurationOf(entry, spellID)
-    return entry.durations and entry.durations[spellID] or entry.duration
+    return entry.points and entry.points.max or entry.durations and entry.durations[spellID] or entry.duration
 end
 
--- The seconds an entry's spells last as text: "20 or 30"
+-- The seconds an entry's spells last as text: "20 or 30", "9 to 21" for one that goes by combo points or has more than
+-- two times
 function ns.DescribeDuration(entry)
-    local text, last = "", nil
+    if entry.points then
+        return entry.points.base + entry.points.perPoint .. " to " .. entry.points.max
+    end
+    local list, seen = {}, {}
     for _, spellID in ipairs(entry.spellIDs) do
         local seconds = ns.DurationOf(entry, spellID)
-        if seconds ~= last then
-            text, last = text .. (last and " or " or "") .. seconds, seconds
+        if not seen[seconds] then
+            seen[seconds] = true
+            list[#list + 1] = seconds
         end
     end
-    return text
+    table_sort(list)
+    return #list > 2 and list[1] .. " to " .. list[#list] or table_concat(list, " or ")
 end
 
 -- How many bars the tracked entries can show at once
@@ -354,6 +362,26 @@ function ns.AddTimer(state, timer, now)
     SortTimers(state)
 end
 
+-- Bring the one timer of an entry in step with what is known of its spell; run: { spellID, expires, duration }, nil while
+-- nothing of it runs (Totems.lua)
+function ns.SetTimer(state, entry, run, now)
+    local isRunning = run ~= nil and run.expires > now
+    for _, timer in ipairs(state.timers) do
+        if isRunning and timer.entry == entry and not timer.isTest then
+            timer.spellID, timer.expires, timer.duration = run.spellID, run.expires, run.duration
+            SortTimers(state)
+            return
+        end
+    end
+    if isRunning then
+        ns.AddTimer(state, { entry = entry, spellID = run.spellID, expires = run.expires, duration = run.duration }, now)
+        return
+    end
+    RemoveTimers(state, function(timer)
+        return timer.entry == entry and not timer.isTest
+    end)
+end
+
 -- True if a real timer runs
 function ns.HasRealTimers(state)
     for _, timer in ipairs(state.timers) do
@@ -437,21 +465,31 @@ end
 --------------------------------------------------------------------------------
 
 -- A tracked spell was cast; returns false for a second event of the same cast
-function ns.OnCast(state, entry, spellID, now)
+-- seconds: how long this cast lasts, for an entry with points; nil when nobody knows
+function ns.OnCast(state, entry, spellID, now, seconds)
     if entry.track == "cast" then
         local last = state.lastCast[entry.key]
         if last and now - last < DUPLICATE_CAST_WINDOW then
             return false
         end
         state.lastCast[entry.key] = now
-        local seconds = ns.DurationOf(entry, spellID)
+        seconds = ns.DurationOf(entry, spellID)
         ns.AddTimer(state, { entry = entry, spellID = spellID, expires = now + seconds, duration = seconds }, now)
         return true
     end
 
     state.lastCast[entry.key] = now
+    if entry.points and not seconds then
+        -- it started over for a time nobody knows: no bar until the buff can be read
+        state.known[entry] = nil
+        RemoveTimers(state, function(timer)
+            return timer.entry == entry and not timer.isTest
+        end)
+        return true
+    end
     state.known[entry] = true
-    local duration = state.durations[spellID] or ns.DurationOf(entry, spellID)
+    -- what the last buff lasted says nothing about one that goes by combo points
+    local duration = seconds or state.durations[spellID] or ns.DurationOf(entry, spellID)
     for _, timer in ipairs(state.timers) do
         if timer.entry == entry and timer.spellID == spellID and not timer.isTest then
             -- cast again: the buff starts over, usually under the same instance ID

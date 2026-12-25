@@ -99,6 +99,8 @@ local function ListSettings()
         Add(path .. ".color", "color", spell.color, "Color", Bars)
         Add(path .. ".opacity", "number", 100, "Opacity", Bars, Percent(ns.LIMITS.opacity))
     end
+    group = "Totems"
+    Add("shortTotems", "boolean", defaults.shortTotems, "Only totems that last under a minute", Activation)
 
     group = "Unsealed Wrath"
     local helper = ns.DefaultSealHelper()

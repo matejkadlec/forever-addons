@@ -517,6 +517,7 @@ end
 --   HasTalent(spellID)   whether the player has a talent of ns.REMINDER_TALENTS, nil: not known (Spec.lua)
 --   signs, tracking, pet, ammo, weapons, items, itemsAtStart, soulstone   what the entries' reads name
 --                  (ReminderReads.lua), in the form ReminderChecks.lua takes
+--   totems         what is known of the Shaman's totems (Totems.lua), nil while nobody follows them
 ns.REMINDER_CHECKS = {}
 
 -- True if the charges are known and under the number of the entry's option for them

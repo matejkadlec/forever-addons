@@ -222,6 +222,7 @@ local function ReadFacts(now)
     facts.isMounted = conditionState.isMounted
     facts.instanceType = conditionState.instanceType
     facts.hasSealHelper = ns.IsSealHelperAvailable()
+    facts.totems = ns.GetTotems()
     return ns.AddReads(facts)
 end
 
@@ -560,6 +561,7 @@ function ns.RefreshReminders()
         QueueScan()
     end
     ns.WatchReads(entries)
+    ns.WatchTotems(entries)
     ns.WatchConditions(conditionConsumer, #entries > 0)
     ns.WatchSpec(#entries > 0 and GetClass() or nil)
     isReady = true
@@ -709,11 +711,19 @@ local function PrintItemsAndWeapons()
     end
 end
 
+-- What stands in the totem slots, also for the bars alone (FRV-992)
+local function PrintTotems()
+    for _, line in ipairs(ns.DescribeTotems()) do
+        Print(line[1], line[2])
+    end
+end
+
 -- Print how every reminder stands and what the client lets the AddOn read right now
 function ns.PrintReminderDebug()
     local db = ns.GetDB()
     if #state.entries == 0 then
         Print(ns.GetReminderProblem() or "No reminder is on.")
+        PrintTotems()
         PrintItemsAndWeapons()
         return
     end
@@ -739,5 +749,6 @@ function ns.PrintReminderDebug()
     for _, line in ipairs(ns.DescribeReads()) do
         Print(line[1], line[2])
     end
+    PrintTotems()
     PrintItemsAndWeapons()
 end

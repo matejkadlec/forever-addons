@@ -9,9 +9,10 @@ Countdown bars for timed spells in **WoW: Forever**, so you see when one runs ou
 - **Priests:** a bar for Weakened Soul and Vampiric Embrace, and a reminder for missing Fortitude, Inner Fire, Divine Spirit and Shadowform
 - **Mages:** a bar for Ice Barrier, and a reminder for missing Arcane Intellect, armor, Ice Barrier and mana gem
 - **Warlocks:** a bar for Banish and Subjugate Demon, and a reminder for a missing demon, armor, Soul Link, Healthstone, Soulstone and weapon stone, and for low Soul Shards
-- **Rogues:** a reminder for a weapon without a poison, or with one that is about to run out
-- **Shamans:** a reminder for a missing weapon imbue, and for Water Shield or Lightning Shield once you have learned Water Shield
-- **Other classes:** nothing yet, more spells are planned
+- **Warriors:** a bar for Death Wish, Recklessness, Shield Wall and Last Stand
+- **Rogues:** a bar for Slice and Dice, Blade Flurry, Adrenaline Rush and Evasion, and a reminder for a weapon without a poison, or with one that is about to run out
+- **Druids:** a bar for Barkskin, Innervate, Tiger's Fury and Frenzied Regeneration
+- **Shamans:** a bar for your short totems, Rage of the Farseer and Lightning Mastery, and a reminder for a missing weapon imbue, for Water Shield or Lightning Shield once you have learned Water Shield, and in a group for a fight without a totem
 
 ## What you see
 
@@ -22,6 +23,10 @@ It works without any setting. The bars stand a little below the middle of your s
 - **Your Power Word: Shield and Vampiric Embrace:** 15 seconds until the target of your last shield can be shielded again, and 30 seconds until you can cast Vampiric Embrace again. Bars for Power Infusion and Fade can be switched on in the settings
 - **Your Ice Barrier:** 60 seconds, as long as its bonus to your Frost damage. Bars for Arcane Power and Ice Block can be switched on in the settings
 - **Your Banish and Subjugate Demon:** 20 or 30 seconds by the rank of your Banish, and 5 minutes at most until the demon is free again
+- **Your Death Wish, Recklessness, Shield Wall and Last Stand:** 30, 15, 12 and 20 seconds. Bars for Retaliation, Sweeping Strikes, Shield Block and Battle Shout can be switched on in the settings
+- **Your Slice and Dice:** 9 to 21 seconds by your combo points, longer with Improved Slice and Dice. Blade Flurry, Adrenaline Rush and Evasion have 15 seconds each; a bar for Sprint can be switched on in the settings
+- **Your Barkskin, Innervate, Tiger's Fury and Frenzied Regeneration:** 15, 20, 6 and 10 seconds. Bars for Nature's Grasp and Dash can be switched on in the settings
+- **Your totems:** a bar for each element, with the name and icon of the totem that stands there. By default only for totems that last under a minute, such as Searing, Earthbind, Mana Tide or Grounding Totem; switch `Only totems that last under a minute` off to see them all
 - **Unsealed Wrath:** a line above the seal's bar tells you what to do next: `Cast Seal of Righteousness`, `Keep hitting 1/3`, `Hit to release 3`. It finds out in your fights whether Seal of Righteousness or Seal of Command does more damage with your weapon, and has you stack that one; until it knows, it goes by your weapon's speed. With a fast weapon (2.5 or faster) that is Seal of Righteousness and Seal of Fury, so fight with Seal of Command yourself for a while if you want it compared. Uncheck `Enable dynamic seal switching` in the settings to always go by the speed. It shows in a fight, in dungeons, raids and battlegrounds, and after a fight while you have stacks left, but out of a fight not while you are mounted or in a city; you can change that in the settings, also to show it in a group or with an enemy as your target
 - **Reminders:** a line under the bars when something is missing, wrong or about to run out. They show in a fight, in dungeons, raids and battlegrounds; when, how they look and which ones you want is in the settings
   - **Paladins:** `You don't have an active Blessing`, `You don't have an active Aura`, `Refresh your Blessing of Might before it expires`, and in a fight `You don't have an active Seal`. Pick a `Blessing I want` in the settings and only that one counts
@@ -47,6 +52,7 @@ It works without any setting. The bars stand a little below the middle of your s
   - **Rogues:** `You don't have a poison on your main hand` from level 20, and a line before a poison runs out or with fewer than 10 charges left (you can set 1 to 50). Pick a `Main hand poison I want` and an `Off hand poison I want`, and you are also told to `Apply Deadly Poison to your main hand` while another one is on it
   - **Shamans:** `You don't have a weapon imbue on your main hand`, and a line before it runs out. Pick an `Imbue I want` and only that one counts
     - **Water Shield or Lightning Shield:** a line while neither is on you, before it runs out and at its last charge, once you have learned Water Shield. `Also without Water Shield` has it earlier, about Lightning Shield; three hits use that up, so expect a line at almost every pull
+    - **Totems:** `You don't have an active Totem` in a fight once none of yours has stood for 5 seconds (you can set 1 to 20). Only in a party or raid, unless you switch `Only in a group` off
 
 **To move them,** open Edit Mode (`Esc -> Edit Mode`) and drag the highlighted bars. The text and the reminders move with the bars unless you give them a place of their own.
 
@@ -76,6 +82,9 @@ It works without any setting. The bars stand a little below the middle of your s
 - In a fight a Shaman's shield counts as up for the 10 minutes from your cast, even when hits have used it up. `Also when it is used up in a fight` counts the hits you take instead, which can be off until the fight ends
 - The Priest's bars follow your casts. A Weakened Soul that ends early, or a target that dies with your Vampiric Embrace, keeps its bar until its time is over
 - In a fight the game does not tell when your Ice Barrier breaks. Its bar and its reminder go by the 60 seconds from your cast there
+- Slice and Dice needs your combo points to know how long it lasts. If the game hides them from AddOns in a fight, a cast there has no bar until the fight ends
+- Retaliation, Sweeping Strikes, Shield Block and Nature's Grasp can end early, when their attacks or hits are used up. The game hides that in a fight, so their bars show the longest they can last
+- In a fight the game may hide your totems. Their bars and the reminder then follow your own casts and Totemic Recall. After a Call of the Elements, Ancestors or Spirits in a fight nobody tells which totems it placed, so they have no bar until the fight ends
 - The Warlock's bars follow your casts: a target that resisted Banish, or a demon that breaks free early, keeps its bar until its time is over
 - A Soulstone counts as in use as long as its 30 minute cooldown runs, also when it was already used up. One you used while the AddOn was off is known only by that cooldown, as far as the game tells it
 - In a fight the game may hide which demon you have out. The reminder then goes by the last one you summoned, and says nothing when it does not know
