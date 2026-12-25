@@ -184,6 +184,40 @@ H.test("the player's own cast: its change of the buffs counts only a swing of it
     H.eq(ns.GetEchoStacks(cycle, "righteousness", 17.6), 2, "two stacks")
 end)
 
+H.test("a cast's frame: a swing's late change in the same event counts by what the event carries (FRV-1112)", function()
+    local ns = Load()
+    local HOLY_STRIKE, SEAL, BLESSING = {}, { changesBuffs = true, seal = "command" }, { changesBuffs = true }
+    -- a swing with this seal over these stacks, then a cast this much later whose event carries these kinds of change
+    for _, case in ipairs({
+        { "a third stack with Holy Strike", { righteousness = 2 }, "righteousness", HOLY_STRIKE, "updated", true },
+        { "a first stack with Holy Strike", {}, "righteousness", HOLY_STRIKE, "added", true },
+        { "a release with Holy Strike", { righteousness = 3 }, "command", HOLY_STRIKE, "added removed", true },
+        { "a release without a seal", { righteousness = 3 }, nil, HOLY_STRIKE, "removed", true },
+        { "a dodged release, a buff from Holy Strike's critical hit", { righteousness = 3 }, "command", HOLY_STRIKE, "added", false },
+        { "a dodged swing, the same", { righteousness = 2 }, "righteousness", HOLY_STRIKE, "added", false },
+        { "a swing without a seal and stacks", {}, nil, HOLY_STRIKE, "added updated removed", false },
+        { "a third stack with a seal cast", { righteousness = 2 }, "righteousness", SEAL, "added updated removed", true },
+        { "a dodged swing, a seal cast", { righteousness = 2 }, "righteousness", SEAL, "added removed", false },
+        { "a stack, the swing's own seal cast again", { command = 2 }, "command", SEAL, "updated", false },
+        { "a release and a seal cast look the same", { righteousness = 3 }, "command", SEAL, "added removed", false },
+        { "a first stack and a seal cast look the same", {}, "righteousness", SEAL, "added removed", false },
+        { "a stack with a blessing", { righteousness = 1 }, "righteousness", BLESSING, "added updated", true },
+        { "nothing tells the kinds", { righteousness = 2 }, "righteousness", SEAL, nil, false },
+        { "0.3 s after the swing", { righteousness = 2 }, "righteousness", HOLY_STRIKE, "updated", false, 0.3 }
+    }) do
+        local name, stacks, seal, cast, carried, isCounted, delay = unpack(case, 1, 7)
+        local cycle = ns.NewSealCycle()
+        for key, count in pairs(stacks) do cycle.echoes[key] = { stacks = count, expires = 20 } end
+        ns.OnSwing(cycle, seal, 10)
+        local kinds = carried and {}
+        for kind in (carried or ""):gmatch("%a+") do kinds[kind] = true end
+        local now = 10 + (delay or 0.104)
+        H.eq(ns.OnAuraChange(cycle, now, true, ns.ChangeBeyondCast(cycle, cast, kinds)), isCounted, name)
+        H.eq(cycle.swings[1].landedAt, isCounted and now or nil, name .. ": when it landed")
+        H.eq(cycle.pending ~= nil, not isCounted, name .. ": waits on")
+    end
+end)
+
 H.test("the time left: whole seconds from the last hit that added a stack, 1 in the last one, nil without stacks", function()
     local ns = Load()
     local cycle, pair = ns.NewSealCycle(), ns.PickSealPair(2.8)

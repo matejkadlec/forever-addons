@@ -1781,6 +1781,77 @@ local function Round(env)
     Hit(env, 4)
 end
 
+do
+    -- A main-hand swing whose change of the buffs comes one server tick late, in one event with the result of an instant
+    -- the player sent; carried: which lists that event has, what they hold is hidden (FRV-1112)
+    local function LateSwing(env, castID, carried)
+        env.clock = env.clock + 3
+        env.FireEvent("PLAYER_SWING", 3, 0)
+        env.clock = env.clock + 0.104
+        env.FireEvent("UNIT_SPELLCAST_SENT", "player", "", "Cast-9", castID)
+        Cast(env, castID)
+        local info = SECRET
+        if carried then
+            info = {}
+            for _, list in ipairs(carried) do info[list] = SECRET end
+        end
+        env.FireEvent("UNIT_AURA", "player", info)
+        env.clock = env.clock + 0.5
+    end
+    local HOLY_STRIKE, JUDGEMENT = 2495, 20271
+    local ADDED, UPDATED, REMOVED = "addedAuras", "updatedAuraInstanceIDs", "removedAuraInstanceIDs"
+
+    H.test("Unsealed Wrath: a swing's late change of the buffs on the frame of a cast is counted (FRV-1112)", function()
+        for _, case in ipairs({ { HOLY_STRIKE, { UPDATED }, { ADDED, REMOVED } }, { JUDGEMENT, { UPDATED }, { ADDED, REMOVED } },
+            { HOLY_STRIKE } }) do
+            local castID, stackLists, releaseLists = unpack(case, 1, 3)
+            local _, env = LoadRet("Speed 2.80")
+            Fight(env, true)
+            CastSeal(env, RIGHTEOUSNESS)
+            for _ = 1, 2 do Swing(env, "WOUND") end
+            H.eq(Helper(env), "Keep hitting 2/3", "two stacks")
+            LateSwing(env, castID, stackLists)
+            H.eq(Helper(env), "Cast Seal of Command", castID .. ": the third stack")
+            SendSeal(env, COMMAND)
+            H.eq(Helper(env), "Hit to release 3", "ready")
+            LateSwing(env, castID, releaseLists)
+            H.eq(Helper(env), "Cast Seal of Righteousness", castID .. ": released")
+        end
+        -- the seal that releases, cast right after the third hit: only the stack is an update
+        local _, env = LoadRet("Speed 2.80")
+        Fight(env, true)
+        CastSeal(env, RIGHTEOUSNESS)
+        for _ = 1, 2 do Swing(env, "WOUND") end
+        LateSwing(env, COMMAND, { ADDED, UPDATED, REMOVED })
+        H.eq(Helper(env), "Hit to release 3", "the third stack, and the seal")
+        -- that release is dodged, with a seal cast after it, then with a critical Holy Strike that brings a buff
+        LateSwing(env, RIGHTEOUSNESS, { ADDED, REMOVED })
+        H.eq(Helper(env), "Cast Seal of Command", "the seal's own change is not the swing's")
+        SendSeal(env, COMMAND)
+        LateSwing(env, HOLY_STRIKE, { ADDED })
+        H.eq(Helper(env), "Hit to release 3", "nor is a new buff alone a release")
+        -- a hidden spell can be any
+        LateSwing(env, SECRET, { ADDED, REMOVED })
+        H.eq(Helper(env), "Hit to release 3", "nor a hidden cast's")
+    end)
+
+    H.test("the seal meter: a release told late on the frame of a cast is written down as landed (FRV-1112)", function()
+        local _, env = LoadMeter()
+        Fight(env, true)
+        SendSeal(env, RIGHTEOUSNESS)
+        for _ = 1, 3 do Hit(env, 1) end
+        env.clock = env.clock + 1
+        SendSeal(env, COMMAND)
+        LateSwing(env, HOLY_STRIKE, { ADDED, REMOVED })
+        env.clock = env.clock + 2
+        Fight(env, false)
+        env.FlushTimers()
+        local fight = env.ForeverSpellTimersSealLog.fights[1]
+        H.eq(fight.swings[4], "13.0 command landed r3:righteousness cast", "the release")
+        H.same(fight.released, { righteousness = 3 }, "its copies")
+    end)
+end
+
 H.test("the seal meter: a fight's swings, sums and totals are saved (FRV-848)", function()
     local _, env = LoadMeter()
     H.eq(env.ForeverSpellTimersSealLog, nil, "nothing before a fight")
