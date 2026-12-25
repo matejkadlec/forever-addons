@@ -177,6 +177,16 @@ Whether a Soulstone of the player's is in use, for ForeverSpellTimers' check `so
 - Talent check: `C_SpellBook.IsSpellKnown(1310735)`, again on `SPELLS_CHANGED`, `PLAYER_TALENT_UPDATE`, `TRAIT_CONFIG_UPDATED` and `ACTIVE_PLAYER_SPECIALIZATION_CHANGED` (documented events; which of them a respec fires is not verified in game)
 - A weapon's base speed: no documented function returns it (`UnitAttackSpeed` includes haste and is secret while restricted), so it is read from the right half of the damage line of `C_TooltipInfo.GetInventoryItem("player", 16)` ("Speed 3.30"), the only right text of a weapon with a decimal number; not verified in game
 
+### The player's mana (FRV-1066)
+
+What ForeverSpellTimers' "Prefer Seal of Wisdom when out of mana" (`SealHelper.lua`, 2.26.0) relies on. Checked against the source of 1.60.1.71542 (d3c9f5a); **not yet verified in game**: a Paladin's `/fst debug` prints `plain` or `secret` for the mana, its secrecy and which way is in use, so replace the mark with what it showed in a fight.
+
+- `UnitPower(unit, powerType)` and `UnitPowerPercent` are `SecretWhenUnitPowerRestricted` (`UnitDocumentation.lua`): secret "for power types not explicitly flagged as being never secret". `C_Secrets.GetPowerTypeSecrecy(powerType)` tells the flag, `C_Secrets.ShouldUnitPowerBeSecret(unit, powerType)` what holds now
+- `UnitPowerMax` is `SecretWhenUnitPowerMaxRestricted`: secret for units that are not player-controlled, so the player's own should be plain
+- `C_Spell.IsSpellUsable(spell)` returns `isUsable, insufficientPower` and `C_Spell.GetSpellPowerCost(spell)` a list of `{ type, cost, minCost, ... }` (nil for a spell that costs nothing); neither has a secret flag (`SpellDocumentation.lua`). So "not enough mana for a spell that costs 235" tells that hidden mana is under 235. A spell that is not usable for another reason may return `false, false`, which tells nothing: ask only spells without a requirement on the target, a reagent, a shield or the fight
+- `UNIT_POWER_UPDATE` and `UNIT_MAXPOWER` (`unitTarget, powerType`, no secret flag) and `SPELL_UPDATE_USABLE` tell when to look again
+- Seal of Wisdom's ranks 20166, 20356 and 20357 cost 135, 170 and 200 mana before talents, the other seals' ranks 20 to 210, Holy Light 35 to 660, Consecration 135 to 565 (`SpellPower`, client tables of 1.60.1.71619). The maintainer's rank 1 costs 122 with a talent; that `GetSpellPowerCost` gives the lower cost is not verified
+
 ### The target's health, your stats and cooldowns in a fight (FRV-840)
 
 From the API documentation of the `forever` branch (1.60.1, commit `d3c9f5a`; files in `Blizzard_APIDocumentationGenerated/`); **not verified in game**. ForeverSpellTimers' `/fst debug`, typed by a Paladin in a fight with a mob targeted, prints `plain` or `secret` for each value, and `/fst debug health <number>` shows whether the client switches a text at that health: replace the mark with what it showed.

@@ -165,12 +165,13 @@ local function Declared(def)
     return def
 end
 
--- The tooltip of a row on one of its controls, also while that is greyed; title, text: others than the row's
+-- The tooltip of a row on one of its controls, also while that is greyed; title, text: others than the row's.
+-- def.GetNote(): a last line while the row counts, asked for when the tooltip shows
 local function AddTip(frame, def, title, text)
     ns.settings:AddTip(frame, {
         path = def.path, title = title or def.label, text = text or def.tip,
         GetReason = function()
-            return (def.why or WhyOff)(Shown())
+            return (def.why or WhyOff)(Shown()) or def.GetNote and def.GetNote()
         end
     })
 end
@@ -1014,6 +1015,24 @@ local function WhyFixedOff(db, used)
         and "Not used while \"Enable dynamic seal switching\" is checked: " .. used or nil
 end
 
+-- Why "Prefer Seal of Wisdom when out of mana" is greyed; for other characters' settings nobody knows
+local function WhyWisdomOff(db)
+    return WhyHelperOff(db) or ns.settings:IsUsedShown() and ns.GetSealOfWisdomProblem() or nil
+end
+
+-- Why its two limits are
+local function WhyManaOff(db)
+    return WhyWisdomOff(db)
+        or not db.wrathHelper.wisdom and "Needs \"Prefer Seal of Wisdom when out of mana\"." or nil
+end
+
+-- What a limit is in the player's own mana
+local function ManaNote(isBack)
+    return function()
+        return ns.settings:IsUsedShown() and ns.DescribeManaLimit(isBack) or nil
+    end
+end
+
 local function BuildSealHelper(tab)
     local card = Card(tab, "Unsealed Wrath")
     PurposeLine(card, "Your next step in the seal cycle, above the place of the seal bar.", GetProblem)
@@ -1049,6 +1068,23 @@ local function BuildSealHelper(tab)
         end,
         Get = function() return ns.WrongSealChoice(Shown().wrathHelper) end,
         Choices = function() return ns.WrongSealChoices(Shown().wrathHelper.switchAt) end
+    })
+    Check(card, {
+        name = "Wisdom", path = "wrathHelper.wisdom", why = WhyWisdomOff,
+        tip = "In a fight, while your mana is low: where the text would name the next damage seal it says \"Cast Seal of "
+            .. "Wisdom\", and while that is up \"Keep hitting for mana\". A seal you have already cast is finished first, "
+            .. "and stacks that are left are released. Without enough mana for Seal of Wisdom the text goes on as usual."
+    })
+    NumberRow(card, {
+        name = "WisdomUnder", path = "wrathHelper.wisdomUnder", why = WhyManaOff, GetNote = ManaNote(false), indent = 20,
+        tip = "Your mana is low below this part of your maximum. It counts a little earlier where your mana would not be "
+            .. "enough for one more damage seal and Seal of Wisdom after it."
+    })
+    NumberRow(card, {
+        name = "WisdomBack", path = "wrathHelper.wisdomBack", why = WhyManaOff, GetNote = ManaNote(true), indent = 20,
+        tip = "Once your mana was low, the text names damage seals again from this part of your maximum on. It is always "
+            .. "above \"Below this much mana\", so the text does not jump back and forth.",
+        Get = function() return ns.ManaBack(Shown().wrathHelper) end
     })
     BuildConditions(card, HELPER)
     Check(card, {

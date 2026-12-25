@@ -262,3 +262,40 @@ H.test("the log keeps the dynamic mode's choice per weapon, also without its fig
     H.eq(ns.CleanSealLog(log).choices, nil, "no table")
     H.eq(#log.fights, 1, "the fights stay")
 end)
+
+H.test("swings with Seal of Wisdom are another seal's: they change no choice between the damage seals (FRV-1066)", function()
+    local ns = Load()
+    local function Averages(hasWisdom)
+        local fights = {}
+        for i = 1, 20 do
+            local swings, at = {}, 100
+            local function Add(seal, count, holy)
+                for _ = 1, count do
+                    swings[#swings + 1] = { at, seal, true, holy = holy }
+                    at = at + 3
+                end
+            end
+            Add("righteousness", 3, 1)
+            -- the hit that releases the 3 copies
+            swings[#swings + 1] = { at, "command", true, holy = 4 }
+            at = at + 3
+            -- low mana: Seal of Wisdom, whose first hit releases Command's one copy
+            swings[#swings + 1] = { at, hasWisdom and ns.SealKey(20166) or nil, true, holy = 1 }
+            at = at + 3
+            if hasWisdom then Add(ns.SealKey(20357), 4, 0) end
+            local record = ns.TallyFight(Fight(ns, swings, at + 1), { damage = { [25737] = 300, [20424] = 200, [6603] = 500 } })
+            record.session, record.sessionDur = i, record.dur
+            fights[i] = record
+        end
+        return ns.SealAverages(fights, WEAPON, GetName)
+    end
+    local with, without = Averages(true), Averages(false)
+    H.eq(with.fights, 20, "the fights count")
+    H.eq(with.seals.command.chances, 40, "enough of both seals to choose")
+    H.same(with.seals, without.seals, "each damage seal's chances and damage")
+    H.eq(with.seals.other, nil, "no value of its own")
+    for _, current in ipairs({ "righteousness", "command" }) do
+        H.eq(ns.PickMeasuredSeal(with, current), "command", "the choice after " .. current)
+        H.eq(ns.PickMeasuredSeal(without, current), "command", "the same without them")
+    end
+end)

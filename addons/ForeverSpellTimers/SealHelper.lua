@@ -12,6 +12,8 @@ local ipairs = ipairs
 local pairs = pairs
 local pcall = pcall
 local tostring = tostring
+local math_ceil = math.ceil
+local math_floor = math.floor
 local math_max = math.max
 local string_format = string.format
 local table_concat = table.concat
@@ -27,6 +29,8 @@ local IsKnown = ns.IsKnown
 local SEALS_KEY = "paladinSeals" -- the Seals entry of Spells.lua
 ns.SEALS_KEY = SEALS_KEY
 local MAIN_HAND_SLOT = INVSLOT_MAINHAND or 16
+local MANA = Enum and Enum.PowerType and Enum.PowerType.Mana or 0
+local NEVER_SECRET = Enum and Enum.SecrecyLevel and Enum.SecrecyLevel.NeverSecret or 0
 local MAIN_HAND_SWING = Enum and Enum.PlayerSwingType and Enum.PlayerSwingType.MainHand or 0
 -- A weapon's tooltip can come in later than the weapon: tries, one second apart
 local WEAPON_TRIES = 10
@@ -51,6 +55,12 @@ local weaponUnread = false -- a weapon is there but its speed could not be read 
 local weaponCheck = 0 -- number of the newest check, older retries stop
 local knownSeals = {} -- [seal key] = true for the seals of the cycle that the character knows (FRV-940)
 local pair = nil
+local wisdomID = nil -- the highest rank of Seal of Wisdom that the character knows
+-- The mana for "Prefer Seal of Wisdom when out of mana" (FRV-1066): maximum (the last one that was plain), low and high
+-- (the two limits in mana), costs (of the learned spells of ns.MANA_PROBES), wisdomCost, lowProbe and highProbe (the
+-- spells whose costs stand for the limits while the mana is hidden), way ("read", "costs", nil when nothing tells),
+-- isLow, canCast (enough for Seal of Wisdom)
+local mana = { costs = {}, isLow = false, canCast = false }
 local echoSource = "not read yet" -- for /fst debug: where the stacks come from
 local sentFrame = nil -- GetTime() of the frame on which the player last sent a spell
 local castFrame = nil -- GetTime() of the frame on which a spell the player sent there succeeded
@@ -85,6 +95,17 @@ local function ReadSeals()
     return seals
 end
 
+-- The highest rank of a seal that the character knows; the ranks are listed from the lowest up
+local function HighestKnown(spellIDs)
+    local highest = nil
+    for _, spellID in ipairs(spellIDs) do
+        if IsKnown(spellID) then
+            highest = spellID
+        end
+    end
+    return highest
+end
+
 -- True if the settings ask for the helper
 local function IsWanted()
     local db = ns.GetDB()
@@ -112,7 +133,12 @@ local function ReadSpells()
             isLess = isLess or not seals[key]
         end
     end
-    hasTalent, knownSeals = talent, seals
+    local wisdom = HighestKnown(ns.SEAL_OF_WISDOM.spellIDs)
+    if wisdom ~= wisdomID then
+        isNew = true
+        isLess = isLess or wisdomID ~= nil and (wisdom or 0) < wisdomID
+    end
+    hasTalent, knownSeals, wisdomID = talent, seals, wisdom
     pair = PickPair()
     return isNew, isLess
 end
@@ -168,10 +194,13 @@ local function ReadEchoes()
     return echoes
 end
 
--- The running seal, nil without one
+-- The running seal and its spell ID, nil without one
 local function GetActiveSeal(now)
     local timer = ns.FindTimer(ns.state, SEALS_KEY, now)
-    return timer and ns.SealKey(timer.spellID)
+    if timer then
+        return ns.SealKey(timer.spellID), timer.spellID
+    end
+    return nil
 end
 
 --------------------------------------------------------------------------------
@@ -296,6 +325,143 @@ local function IsAvailable()
 end
 ns.IsSealHelperAvailable = IsAvailable
 
+--------------------------------------------------------------------------------
+-- The mana (FRV-1066)
+--------------------------------------------------------------------------------
+
+-- True while the text goes by the mana
+local function IsManaUsed()
+    return IsAvailable() and ns.GetDB().wrathHelper.wisdom and wisdomID ~= nil
+end
+
+-- What a call about the player's mana gives, nil while the client hides or refuses it
+local function ReadMana(read)
+    local ok, value = pcall(read, "player", MANA)
+    return ok and not IsSecret(value) and type(value) == "number" and value or nil
+end
+
+-- The mana a spell costs now, talents included; nil for none or an unreadable one
+local function ReadCost(spellID)
+    local ok, costs = pcall(C_Spell.GetSpellPowerCost, spellID)
+    if not ok or not IsReadableTable(costs) then
+        return nil
+    end
+    for _, info in ipairs(costs) do
+        if IsReadableTable(info) and not IsSecret(info.type) and info.type == MANA then
+            local cost = info.cost
+            return not IsSecret(cost) and type(cost) == "number" and cost > 0 and cost or nil
+        end
+    end
+    return nil
+end
+
+-- True if the mana is not enough for a spell, false if the spell can be cast, nil when the client tells neither
+local function IsTooDear(spellID)
+    local ok, isUsable, isShort = pcall(C_Spell.IsSpellUsable, spellID)
+    if not ok or IsSecret(isUsable) or IsSecret(isShort) then
+        return nil
+    elseif isShort then
+        return true
+    elseif isUsable then
+        return false
+    end
+    return nil
+end
+
+-- What the dearer one of the pair's seals costs
+local function ReadSealCost()
+    local cost = 0
+    for _, key in ipairs({ pair.stack, pair.release }) do
+        local spellID = HighestKnown(ns.CYCLE_SEALS[key].spellIDs)
+        cost = math_max(cost, spellID and ReadCost(spellID) or 0)
+    end
+    return cost
+end
+
+-- Work out the two limits, and the spells that stand for them
+local function SetManaLimits()
+    local maximum = ReadMana(UnitPowerMax)
+    if maximum and maximum > 0 then
+        mana.maximum = maximum
+    end
+    if mana.maximum then
+        mana.low, mana.high = ns.ManaLimits(ns.GetDB().wrathHelper, mana.maximum, mana.wisdomCost, ReadSealCost())
+        mana.lowProbe, mana.highProbe = ns.PickManaProbes(mana.costs, mana.low, mana.high, mana.wisdomCost)
+    end
+end
+
+-- Look whether the mana is low: at the mana itself while it is plain, else at which of two spells it is enough for
+local function CheckMana()
+    if not IsManaUsed() then
+        mana.isLow, mana.way = false, nil
+        return
+    end
+    local current = mana.low and ReadMana(UnitPower)
+    local isUnderLow, isUnderHigh = nil, nil
+    if current then
+        mana.way = "read"
+        isUnderLow, isUnderHigh = current < mana.low, current < mana.high
+        mana.canCast = current >= (mana.wisdomCost or 0)
+    elseif mana.lowProbe then
+        mana.way = "costs"
+        isUnderLow, isUnderHigh = IsTooDear(mana.lowProbe.spellID), IsTooDear(mana.highProbe.spellID)
+        mana.canCast = IsTooDear(wisdomID) ~= true
+    else
+        mana.isLow, mana.way = false, nil
+        return
+    end
+    mana.isLow = ns.IsManaLow(mana.isLow, isUnderLow, isUnderHigh)
+end
+
+-- Read the spells' costs again and look at the mana (login, other spells or talents, a changed setting).
+-- Returns whether fewer spells are known than before
+local function RefreshMana()
+    if not IsManaUsed() then
+        CheckMana()
+        return false
+    end
+    local costs = {}
+    for _, spellID in ipairs(ns.MANA_PROBES) do
+        local cost = IsKnown(spellID) and ReadCost(spellID)
+        if cost then
+            costs[#costs + 1] = { spellID = spellID, cost = cost }
+        end
+    end
+    local isLess = #costs < #mana.costs
+    mana.costs, mana.wisdomCost = costs, ReadCost(wisdomID)
+    SetManaLimits()
+    CheckMana()
+    return isLess
+end
+
+-- Whether the client can hide the mana in a fight
+local function CanManaBeHidden()
+    if not (C_Secrets and C_Secrets.GetPowerTypeSecrecy) then
+        return false
+    end
+    local ok, secrecy = pcall(C_Secrets.GetPowerTypeSecrecy, MANA)
+    return not (ok and not IsSecret(secrecy) and secrecy == NEVER_SECRET)
+end
+
+-- A number of mana with its part of the maximum: "235 mana (9%)"
+local function DescribeAmount(amount)
+    return string_format("%d mana (%d%%)", math_ceil(amount), math_floor(amount / mana.maximum * 100 + 0.5))
+end
+
+-- What a limit is on this character, for its tooltip; isBack: the second one. nil while it is not known
+function ns.DescribeManaLimit(isBack)
+    if not (IsManaUsed() and mana.low) then
+        return nil
+    end
+    local word, probe = isBack and "from" or "under", isBack and mana.highProbe or mana.lowProbe
+    local text = string_format("On this character it counts %s %s.", word, DescribeAmount(isBack and mana.high or mana.low))
+    if CanManaBeHidden() and probe then
+        text = text .. string_format(" While the game hides your mana it counts %s %s, what a spell you know costs: %s.", word,
+            DescribeAmount(probe.cost), ns.GetSpellName(probe.spellID) or tostring(probe.spellID))
+    end
+    return text
+end
+
 -- For the seal meter (SealMeter.lua): the weapon's base speed, and the copies that are up now as [seal key] = stacks
 function ns.GetSealWeaponSpeed()
     return weaponSpeed
@@ -314,8 +480,14 @@ end
 
 -- The next step of the cycle, in a fight and out of it
 local function GetStep(settings, now)
-    return ns.NextSealStep(cycle, pair, ns.SwitchAt(settings), GetActiveSeal(now), now, weaponSpeed,
-        ns.ReleaseFrom(settings), nextStep)
+    local seal, spellID = GetActiveSeal(now)
+    local step = ns.NextSealStep(cycle, pair, ns.SwitchAt(settings), seal, now, weaponSpeed, ns.ReleaseFrom(settings),
+        nextStep)
+    if mana.isLow and ns.IsInCombat() then
+        -- out of a fight the player drinks
+        ns.PreferWisdom(cycle, step, ns.IsSealOfWisdom(spellID), mana.canCast, now)
+    end
+    return step
 end
 
 -- The words of a step as ns.DescribeSealStep gives them, made again only when one of the things they tell changed
@@ -352,7 +524,7 @@ local function GetText()
     else
         return nil
     end
-    local seal = ns.CYCLE_SEALS[step.seal]
+    local seal = ns.GetStepSeal(step.seal)
     local line, kind, timeLeft = GetWords(step, ns.GetSpellName(seal.spellIDs[1]) or seal.name)
     return line, kind, seal, timeLeft
 end
@@ -453,6 +625,9 @@ local TALENT_EVENTS = { "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_TALEN
     "ACTIVE_PLAYER_SPECIALIZATION_CHANGED" }
 -- Needed also without a pair: a weapon that could not be read in a fight is read at its end
 local WEAPON_EVENTS = { "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED" }
+-- Mana that is hidden is told by what it is enough for, and that changes with SPELL_UPDATE_USABLE
+local MANA_UNIT_EVENTS = { "UNIT_POWER_UPDATE", "UNIT_MAXPOWER" }
+local MANA_EVENTS = { "SPELL_UPDATE_USABLE" }
 local COMBAT_EVENTS = { "PLAYER_SWING", "PLAYER_DEAD", "ADDON_RESTRICTION_STATE_CHANGED" }
 -- Right after SPELLS_CHANGED the client can deny a spell the character knows for a moment (docs/forever-api-notes.md):
 -- what went missing is looked for again this many seconds later
@@ -509,6 +684,21 @@ local function RefreshEvents()
         helper:UnregisterEvent("UNIT_SPELLCAST_SENT")
         helper:UnregisterEvent("UNIT_SPELLCAST_SUCCEEDED")
     end
+    SetEvents(MANA_EVENTS, IsManaUsed())
+    for _, event in ipairs(MANA_UNIT_EVENTS) do
+        if IsManaUsed() then
+            helper:RegisterUnitEvent(event, "player")
+        else
+            helper:UnregisterEvent(event)
+        end
+    end
+end
+
+-- Follow the settings of "Prefer Seal of Wisdom when out of mana"
+function ns.RefreshSealMana()
+    RefreshEvents()
+    RefreshMana()
+    ns.UpdateSealHelper()
 end
 
 -- When the text shows is for its conditions to say (FRV-875); a fight's start and end come from there too
@@ -518,8 +708,10 @@ local conditionConsumer = {
 }
 
 -- Bring the events and the display in step after the talent, the weapon or a setting changed
+-- Returns whether fewer spells are known that tell the mana
 local function Apply()
     RefreshEvents()
+    local isLess = RefreshMana()
     -- also without a weapon: it can be read or put on later in the same fight
     ns.WatchConditions(conditionConsumer, IsWanted() and hasTalent)
     ns.RefreshSealMeter()
@@ -529,6 +721,7 @@ local function Apply()
     Restyle()
     -- the reminder for a missing seal is silent while this text looks after the seals
     ns.UpdateReminders()
+    return isLess
 end
 
 -- Read the main hand and pick its seals; a weapon that cannot be read yet leaves the last pair and is tried again
@@ -566,6 +759,11 @@ end
 -- the events stay as they are
 function ns.RefreshSealPair()
     pair = PickPair()
+    if IsManaUsed() then
+        -- the other pair's seals can cost something else
+        SetManaLimits()
+        CheckMana()
+    end
     ns.UpdateSealHelper()
 end
 
@@ -598,16 +796,21 @@ end
 -- Follow the talent and the seals after a loading screen (isWorldEntered) or a change of the spells, talents or spec
 local function CheckSpells(isWorldEntered)
     local isNew, isLess = ReadSpells()
+    local hasFewer
     if isWorldEntered and IsWanted() then
         CheckWeapon(WEAPON_TRIES)
-        Apply()
+        hasFewer = Apply()
     elseif isNew then
-        Apply()
+        hasFewer = Apply()
+    else
+        -- another rank of any spell can tell the mana better, and a talent changes what the seals cost
+        hasFewer = RefreshMana()
+        ns.UpdateSealHelper()
     end
     if isNew then
         RefreshPage()
     end
-    if isLess then
+    if isLess or hasFewer then
         C_Timer.After(SPELLS_AGAIN, CheckSpells)
     end
 end
@@ -647,7 +850,15 @@ helper:SetScript("OnEvent", function(_, event, ...)
             LogCount()
         end
         ns.UpdateSealHelper()
+    elseif event == "UNIT_POWER_UPDATE" or event == "SPELL_UPDATE_USABLE" then
+        CheckMana()
+        ns.UpdateSealHelper()
+    elseif event == "UNIT_MAXPOWER" then
+        SetManaLimits()
+        CheckMana()
+        ns.UpdateSealHelper()
     elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
+        CheckMana()
         QueueEchoRead()
     elseif event == "PLAYER_REGEN_ENABLED" then
         if weaponUnread and CheckWeapon(WEAPON_TRIES) then
@@ -683,6 +894,11 @@ function ns.GetSealHelperProblem()
     return nil
 end
 
+-- Why "Prefer Seal of Wisdom when out of mana" does nothing on this character, nil when it does
+function ns.GetSealOfWisdomProblem()
+    return not wisdomID and "Your character has not learned Seal of Wisdom yet. A Paladin can from level 38 on." or nil
+end
+
 -- The seals of the cycle that the character knows, for /fst debug
 local function DescribeKnownSeals()
     local names = {}
@@ -710,6 +926,43 @@ local function DescribeChoice(settings)
     end
     return string_format("%s, stacks %s, %s", settings.dynamic and "dynamic" or "fixed", ns.CYCLE_SEALS[pair.stack].name,
         source)
+end
+
+-- What a read of the mana gives, for /fst debug: "plain (231)", "secret" or "refused"
+local function DescribeRead(read)
+    local ok, value = pcall(read, "player", MANA)
+    return not ok and "refused" or IsSecret(value) and "secret" or string_format("plain (%s)", tostring(value))
+end
+
+-- A spell that stands for a limit: "under Consecration 20116, 235 mana (9%)"
+local function DescribeProbe(word, probe)
+    return string_format("%s %s %d, %s", word, ns.GetSpellName(probe.spellID) or "?", probe.spellID, DescribeAmount(probe.cost))
+end
+
+-- What "Prefer Seal of Wisdom when out of mana" goes by, for /fst debug
+local function PrintManaDebug(Print)
+    local secrecy = "unknown"
+    if C_Secrets and C_Secrets.GetPowerTypeSecrecy then
+        local ok, value = pcall(C_Secrets.GetPowerTypeSecrecy, MANA)
+        secrecy = ok and ns.NameOfValue(Enum and Enum.SecrecyLevel, value) or "refused"
+    end
+    Print("Mana:", string_format("%s, maximum %s, secrecy %s", DescribeRead(UnitPower), DescribeRead(UnitPowerMax), secrecy))
+    if not IsManaUsed() then
+        Print("Seal of Wisdom at low mana:", "not used. " .. (ns.GetSealOfWisdomProblem()
+            or "The Unsealed Wrath text or \"Prefer Seal of Wisdom when out of mana\" is off."))
+        return
+    end
+    CheckMana()
+    Print("Seal of Wisdom at low mana:", mana.way == "read" and "by the mana itself"
+        or mana.way == "costs" and "by spell costs, the mana is hidden" or "nothing tells the mana, so the text ignores it")
+    if mana.low then
+        Print("Low mana:", string_format("under %s, back from %s; Seal of Wisdom costs %s", DescribeAmount(mana.low),
+            DescribeAmount(mana.high), tostring(mana.wisdomCost or "unknown")))
+        Print("Low mana by spell costs:", mana.lowProbe and DescribeProbe("under", mana.lowProbe) .. "; "
+            .. DescribeProbe("back from", mana.highProbe) or "no two learned spells to tell it by")
+    end
+    Print("Mana now:", string_format("%s, %s", mana.isLow and "low" or "not low",
+        mana.canCast and "enough for Seal of Wisdom" or "not known to be enough for Seal of Wisdom"))
 end
 
 -- Put the helper that stands apart back above the bars; it still moves on its own
@@ -770,6 +1023,7 @@ function ns.PrintSealHelperDebug()
     Print("Unsealed Wrath helper:", string_format("%s, talent %s, weapon speed %s",
         IsWanted() and "on" or "off", hasTalent and "known" or "not known", tostring(weaponSpeed or "unknown")))
     Print("Seals of the cycle you know:", DescribeKnownSeals())
+    PrintManaDebug(Print)
     if hasTalent and ns.GetSealHelperProblem() then
         Print("Unsealed Wrath text:", "hidden. " .. ns.GetSealHelperProblem())
     end
@@ -783,7 +1037,7 @@ function ns.PrintSealHelperDebug()
     Print("Unsealed Wrath text:", ns.DescribeCondition(settings.conditions, GetState(now)))
     Print("Seal switching:", DescribeChoice(settings))
     Print("Seal cycle:", string_format("%dx %s, then %s; next: %s", step.target, ns.CYCLE_SEALS[pair.stack].name,
-        ns.CYCLE_SEALS[pair.release].name, (ns.DescribeSealStep(step, ns.CYCLE_SEALS[step.seal].name, true))))
+        ns.CYCLE_SEALS[pair.release].name, (ns.DescribeSealStep(step, ns.GetStepSeal(step.seal).name, true))))
     Print("Echo stacks:", string_format("%d, %s", step.stacks, echoSource))
     Print("Last swings:", ns.DescribeSwings(cycle))
 end
