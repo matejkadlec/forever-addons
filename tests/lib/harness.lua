@@ -73,8 +73,23 @@ local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.l
     ["trade/PickState.lua"] = "trade/SnipePrice.lua",
     ["trade/SnipePrice.lua"] = "trade/Stations.lua" } }
 
+-- The files of one folder of an AddOn ("trade/picks/", its subfolders included) that the AddOn's .toc lists, in the
+-- .toc's order (FRV-1068). A folder it lists no file of is an error
+function H.FolderFiles(folder, inside)
+    local toc = string.format("%s/%s.toc", folder, folder:match("([^/]+)$"))
+    local files = {}
+    for line in io.lines(toc) do
+        local file = line:match("^([^#%s].-%.lua)%s*$")
+        file = file and file:gsub("\\", "/")
+        if file and file:sub(1, #inside) == inside then files[#files + 1] = file end
+    end
+    if #files == 0 then error(string.format("%s lists no file of %s", toc, inside), 2) end
+    return files
+end
+
 -- Load AddOn files the way the client does: each file gets (addonName, namespace) as its varargs. An entry of files
--- that is a list (H.MARKET_TABLE) loads its files in its order; a file of FOLLOWS brings the ones after it.
+-- that ends in "/" loads the .toc's files of that folder (H.FolderFiles), one that is a list (H.MARKET_TABLE) its files
+-- in its order; a file of FOLLOWS brings the ones after it.
 -- Returns the namespace and the fresh global environment the files ran in.
 -- before(env): a change of the client's world before the first file reads it
 function H.LoadAddon(folder, files, before)
@@ -84,7 +99,10 @@ function H.LoadAddon(folder, files, before)
     local ns = {}
     local list, named = {}, {}
     for _, entry in ipairs(files) do
-        for _, file in ipairs(type(entry) == "table" and entry or { entry }) do
+        if type(entry) == "string" then
+            entry = entry:sub(-1) == "/" and H.FolderFiles(folder, entry) or { entry }
+        end
+        for _, file in ipairs(entry) do
             list[#list + 1] = file
             named[file] = true
         end
@@ -108,12 +126,7 @@ end
 
 -- ForeverMarket's marketplace window: the files of ui/table/ in the .toc's order (FRV-338; one ui/Table.lua until
 -- 1.96.3), one entry of a file list for H.LoadAddon
-H.MARKET_TABLE = {}
-for line in io.lines("addons/ForeverMarket/ForeverMarket.toc") do
-    local file = line:match("^ui\\table\\([%w_]+%.lua)%s*$")
-    if file then H.MARKET_TABLE[#H.MARKET_TABLE + 1] = "ui/table/" .. file end
-end
-assert(#H.MARKET_TABLE > 0, "ForeverMarket.toc lists the files of ui/table/")
+H.MARKET_TABLE = H.FolderFiles("addons/ForeverMarket", "ui/table/")
 
 -- Their source, one string in that order (a test that looks for a line of the window's code)
 function H.MarketTableSource()
