@@ -94,6 +94,12 @@ function FTW.InitializeSavedData()
     if type(db.anonHideChat) ~= "boolean" then
         db.anonHideChat = true
     end
+    -- where the chat copy window was left, one place for all characters
+    local place = db.chatCopyWindow
+    if type(place) ~= "table" or type(place.point) ~= "string" or type(place.relPoint) ~= "string"
+        or type(place.x) ~= "number" or type(place.y) ~= "number" then
+        db.chatCopyWindow = nil
+    end
     -- the name CVars the anonymous mode changed, with their values from before:
     -- { account = { [cvar] = value }, chars = { [player GUID] = { [cvar] = value } } }
     if db.anonCVars ~= nil then
@@ -201,6 +207,7 @@ function FTW.SetAnonymousMode(enabled)
 
     db.anonMode = enabled
     FTW.ApplyTweak("AnonymousMode")
+    FTW.ApplyTweak("ChatCopy")
     if not FTW.IsAddonEnabled() then
         FTW.Print("Anonymous mode set to", enabled and "on" or "off")
     elseif enabled then
@@ -220,5 +227,6 @@ end
 function FTW.SetAnonymousHideChat(hide)
     FTW.GetSaved().anonHideChat = hide and true or false
     FTW.ApplyTweak("AnonymousMode")
+    FTW.ApplyTweak("ChatCopy")
     FTW.settings:Refresh()
 end

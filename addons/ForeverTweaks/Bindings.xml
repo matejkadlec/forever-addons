@@ -1,6 +1,9 @@
 <Bindings>
-	<!-- Options -> Keybindings -> Jim's Forever AddOns (name in ForeverTweaks.lua); no key is set by default -->
+	<!-- Options -> Keybindings -> Jim's Forever AddOns (names in ForeverTweaks.lua); no key is set by default -->
 	<Binding name="FOREVERTWEAKS_ANONYMOUS" category="Jim's Forever AddOns">
 		ForeverTweaks_ToggleAnonymousMode();
+	</Binding>
+	<Binding name="FOREVERTWEAKS_CHATCOPY" category="Jim's Forever AddOns">
+		ForeverTweaks_CopyChat();
 	</Binding>
 </Bindings>

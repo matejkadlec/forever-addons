@@ -2,10 +2,14 @@ local addonName, FTW = ...
 
 -- Main event handling: load saved settings, register UI + slash commands, apply tweaks
 
--- The key binding (Bindings.xml) does what /ftw anon does, with the same answer in the chat
+-- The key bindings (Bindings.xml) do what /ftw anon and /ftw copy do, with the same answer in the chat
 BINDING_NAME_FOREVERTWEAKS_ANONYMOUS = "Toggle anonymous mode"
 function ForeverTweaks_ToggleAnonymousMode()
     SlashCmdList["FTW"]("anon")
+end
+BINDING_NAME_FOREVERTWEAKS_CHATCOPY = "Copy text from the chat"
+function ForeverTweaks_CopyChat()
+    SlashCmdList["FTW"]("copy")
 end
 
 local eventFrame = CreateFrame("Frame")
@@ -35,5 +39,6 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         -- override bindings and the anonymous mode's CVars cannot change in combat, finish deferred changes
         FTW.OnCombatEndedChatHistory()
         FTW.OnCombatEndedAnonymousMode()
+        FTW.OnCombatEndedChatCopy()
     end
 end)

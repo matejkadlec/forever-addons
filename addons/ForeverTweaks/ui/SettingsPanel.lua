@@ -12,7 +12,7 @@ local math_floor = math.floor
 local PARENT_CATEGORY_NAME = "Jim's Forever AddOns"
 local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 local CHILD_CATEGORY_NAME = "Tweaks"
-local CHILD_DESCRIPTION = "Minimap zone text, chat input, chat history, player arrows and anonymous mode"
+local CHILD_DESCRIPTION = "Minimap zone text, chat input, history and copying, player arrows and anonymous mode"
 local NAME = "ForeverTweaksSettings" -- the start of the controls' frame names
 
 -- The page's geometry
@@ -301,6 +301,15 @@ local function BuildCards(column)
     Check(history, { path = "chatHistoryArrows", tip = "While you type, Up and Down go through the messages you sent, as Alt + "
         .. "Up / Down does. In a fight the two keys move your character." })
     EndCard(history)
+
+    local copy = Card(column, "Chat copy")
+    Check(copy, { path = "chatCopy", tip = "Lines of the chat as plain text in a small window, for Ctrl+C. /ftw copy or a key "
+        .. "(Options > Keybindings) opens it with every line of the chat window, also what AddOns printed. Off: the click "
+        .. "below, the command and the key do nothing." })
+    Check(copy, { path = "chatCopyClick", indent = INDENT, Why = WhyWithout("chatCopy"), tip = "A click on a channel's name, "
+        .. "such as [2. Trade], puts that line into the window, a click on another one adds it below. The click then no "
+        .. "longer opens the chat input on that channel; right-click and Shift+click do what they always did." })
+    EndCard(copy)
 
     local arrows = Card(column, "Player arrows")
     Check(arrows, { path = "mapArrow", tip = "Your arrow on the world map in the size set below. Off: Blizzard's size (1.00x)." })

@@ -85,6 +85,7 @@ local IsActive = FTW.IsAnonymousModeActive
 local function IsChatHidden()
     return IsActive() and FTW.GetSaved().anonHideChat
 end
+FTW.IsChatHidden = IsChatHidden
 
 --------------------------------------------------------------------------------
 -- CVars: saved before they are changed, restored to exactly that value
