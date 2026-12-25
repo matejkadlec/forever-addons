@@ -24,7 +24,7 @@ local _, FM = ...
 --   * The AH dropped a message (DROPPED, which names none): every cancel not known to be sent can be clicked again at once,
 --     chat and its icon's tooltip say so. A late AUCTION_CANCELED of such a one (or of one without an answer) still counts
 --   * Background searches (Undercut scan, the flip check, Buying's Check all) step aside while a cancel is on its way and for
---     CLICK_QUIET seconds after a click here, then go on (FM.AuctionsCancelling, scan/SearchQueue.lua)
+--     CLICK_QUIET seconds after a click here (not one on a grey icon), then go on (FM.AuctionsCancelling, scan/SearchQueue.lua)
 --   * A row's icon has one look per state: red it can be cancelled, orange a bid's second click waits, yellow dots its
 --     cancel is on its way, the whole row dimmed with "Cancelled" once it is cancelled (until it leaves the list), grey it
 --     cannot be cancelled (combat, the visit's opening, not read yet, the AH says no: the tooltip says which)
@@ -66,7 +66,7 @@ local ARM_WAIT = 10     -- seconds a bid's "click again" waits for its second cl
 local CANCEL_WAIT = 15  -- seconds a cancel waits for the AH's answer
 local CLICK_QUIET = 1.5 -- seconds after a click here in which no background search goes out (the next click may follow)
 local TICK = 0.2        -- Undercut scan's steps, the cancels' wait and the throttle's watch
-local OPEN_WAIT = 30    -- seconds the visit's opening may come no further (a deep scan's time apart) before it counts as over
+local OPEN_WAIT = 30    -- seconds the visit's opening may come no further (a deep scan's time apart, ours or Auctionator's) before it counts as over
 local ANSWER_WAIT = 1.5 -- seconds the scan's end waits for answers to be stored (scan/Search.lua keeps one 0.6 s later)
 local REDRAW = 1        -- the buttons' states while the bar shows (the count's views grow old, a bid's second click runs out)
 local ICON = 16         -- the ban icon's size
@@ -460,7 +460,8 @@ FM.AuctionsNextClicked = NextClicked -- for the tests
 -- answer, Time left's tick, another cancel's answer) can put another row under the icon, and the click must not
 -- cancel that one
 local function RowPressed(icon, button)
-    S.clicked = GetTime()
+    -- (a grey icon cancels nothing: a press on it must not hold back the scan it waits for, FM.AuctionsCancelling)
+    if icon.state ~= "off" then S.clicked = GetTime() end
     icon.pressed = (button == nil or button == "LeftButton") and icon.row and icon.row.aid or nil
 end
 FM.AuctionsRowPressed = RowPressed -- for the tests
@@ -848,7 +849,8 @@ local function Tick()
     WatchThrottle()
     local now = GetTime()
     if S.opening then
-        if changed or FM.SearchDeepScanBusy and FM.SearchDeepScanBusy() then
+        -- (a deep scan holds the searches back, Auctionator's own scan the read of your auctions: scan/Ledger.lua)
+        if changed or FM.SearchDeepScanBusy and FM.SearchDeepScanBusy() or FM.aucScanRunning or FM.aucReplicateRunning then
             S.opening = now
         elseif now - S.opening >= OPEN_WAIT then
             S.opening = nil

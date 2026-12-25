@@ -709,11 +709,11 @@ local function Opening()
         env.clock = env.clock + (seconds or 0)
         FM.AuctionsCancelTick()
     end
-    return FM, env, q, look, Tick, function() Read(env, r, 0, auctions) end, bar
+    return FM, env, q, look, Tick, function() Read(env, r, 0, auctions) end, bar, icon
 end
 
 H.test("cancel: grey from the AH's opening until its Undercut scan is through, then red once and for good (FRV-1007)", function()
-    local FM, env, q, look, Tick, ReadNow, bar = Opening()
+    local FM, env, q, look, Tick, ReadNow, bar, icon = Opening()
     H.eq(look(), "red", "before (no visit begun)")
     env.FireEvent("AUCTION_HOUSE_SHOW")
     H.eq(look(), "grey", "the AH opens")
@@ -727,6 +727,9 @@ H.test("cancel: grey from the AH's opening until its Undercut scan is through, t
         "The Undercut scan checks your auctions (1 of 2): you can cancel once it is through, or once a click on its button stops it.", "why")
     FM.AuctionsNextClicked()
     H.eq(#env.cancels, 0, "nothing is cancelled")
+    env.clock = env.clock + 2
+    FM.AuctionsRowPressed(icon, "LeftButton")
+    H.eq(FM.AuctionsCancelling(), false, "a press on the grey icon does not hold back the scan it waits for")
     for _, ready in ipairs({ false, true, false, true }) do
         env.ready = ready
         if ready then env.FireEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY") end
@@ -788,6 +791,17 @@ H.test("cancel: the opening's grey ends when its scan is stopped, has nothing to
     H.eq(look(), "grey", "29 seconds without the read")
     Tick(1)
     H.eq(look(), "red", "30 seconds: it does not stay grey for good")
+    -- Auctionator's own scan holds the read back: its time does not count
+    for _, flag in ipairs({ "aucScanRunning", "aucReplicateRunning" }) do
+        FM, env, q, look, Tick = Opening()
+        env.FireEvent("AUCTION_HOUSE_SHOW")
+        FM[flag] = true
+        for _ = 1, 10 do Tick(10) end
+        H.eq(look(), "grey", flag .. ": 100 seconds")
+        FM[flag] = false
+        Tick(30)
+        H.eq(look(), "red", flag .. ": 30 seconds after it")
+    end
     -- an answer never comes; a deep scan's time does not count
     FM, env, q, look, Tick, ReadNow = Opening()
     local deep = false
