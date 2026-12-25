@@ -5022,6 +5022,88 @@ H.test("You don't have an active Totem: in a group, some seconds without one, wi
     H.same(Lines(env), { NO_TOTEM }, "Only in a group off")
 end)
 
+local MAGMA, TRIAL_BY_FIRE = 8190, 16086
+NAMES[MAGMA], NAMES[TRIAL_BY_FIRE] = "Magma Totem", "Trial by Fire"
+
+-- A Shaman in a group with an enemy as his target and this many points in Trial by Fire
+local function LoadFireShaman(rank, prepare)
+    local ns, env = LoadArmed("SHAMAN", function(env)
+        env.isGrouped, env.target = true, {}
+        env.traits, env.talents = { { 14000, 5 }, { TRIAL_BY_FIRE, rank } }, { { 5, 0, 0 } }
+        if prepare then prepare(env) end
+    end, MAGMA)
+    env.FireEvent("PLAYER_TARGET_CHANGED")
+    env.FlushTimers()
+    return ns, env
+end
+
+H.test("Magma Totem cast in a fight stands 10 s longer with each point in Trial by Fire, and no line shows meanwhile (FRV-1107)", function()
+    for rank, bar in pairs({ [0] = "Magma Totem 20.0", "Magma Totem 30.0", "Magma Totem 40.0" }) do
+        local _, env = LoadFireShaman(rank)
+        Fight(env, true)
+        Cast(env, MAGMA)
+        TellTotem(env, 1)
+        H.same(Bars(env), { bar }, rank .. " points")
+        Later(env, 25)
+        H.same(Bars(env), rank == 0 and {} or { rank == 1 and "Magma Totem 5.0" or "Magma Totem 15.0" }, rank .. " points, 25 s later")
+        H.same(Lines(env), rank == 0 and { NO_TOTEM } or {}, rank .. " points: the reminder")
+    end
+end)
+
+H.test("Magma Totem: a respec counts, a /reload in a fight leaves its time unknown, with the reminders off too (FRV-1107)", function()
+    local ns, env = LoadFireShaman(2)
+    ns.SetOption("reminders.enabled", false)
+    env.traits[2][2] = 1
+    env.FireEvent("TRAIT_CONFIG_UPDATED", 1001)
+    env.FlushTimers()
+    Fight(env, true)
+    Cast(env, MAGMA)
+    H.same(Bars(env), { "Magma Totem 30.0" }, "the new rank")
+
+    ns, env = LoadFireShaman(2, function(env) env.fighting = true end)
+    Fight(env, true)
+    Cast(env, MAGMA)
+    Later(env, 30)
+    H.same(Bars(env), {}, "no bar with a time that can be wrong")
+    H.same(Lines(env), {}, "and no line")
+    local text = DebugReminders(env)
+    for _, part in ipairs({ "Fire totem: unknown, from your cast, the rank of its talent is not known, 30 s ago",
+        "Trial by Fire: rank unknown" }) do
+        H.eq(text:find(part, 1, true) ~= nil, true, part .. " in " .. text)
+    end
+    Fight(env, false)
+    env.FlushTimers()
+    Fight(env, true)
+    Cast(env, MAGMA)
+    H.same(Bars(env), { "Magma Totem 40.0" }, "read after the fight")
+end)
+
+H.test("a time that no talent tells is remembered per character: Sprint with PvP boots (FRV-1107)", function()
+    local SPRINT = 2983
+    NAMES[SPRINT] = "Sprint"
+    local function LoadRunner(saved)
+        local ns, env = Load("ROGUE", nil, function(env) env.ForeverSpellTimersCharacter = saved end)
+        ns.SetOption("spells.rogueSprint.enabled", true)
+        Bars(env)
+        return env
+    end
+    local function Read(env, seconds)
+        env.buffs = { { 7, SPRINT, env.clock + seconds, seconds } }
+        env.FireEvent("UNIT_AURA", "player")
+        Bars(env)
+        env.FireEvent("PLAYER_LOGOUT")
+        return env.ForeverSpellTimersCharacter
+    end
+    H.eq(Read(LoadRunner(nil), 15), nil, "the usual time: nothing saved")
+    local saved = Read(LoadRunner(nil), 18)
+    H.same(saved, { durations = { [SPRINT] = 18 } }, "3 s more")
+    local env = LoadRunner(saved)
+    env.fighting = true
+    Cast(env, SPRINT)
+    H.same(Bars(env), { "Sprint 18.0" }, "the first one in a fight after a login")
+    H.same(Read(LoadRunner({ hasPet = true, durations = { [SPRINT] = 18 } }), 15), { hasPet = true }, "without the boots, the rest stays")
+end)
+
 H.test("the totems are read for a bar or the reminder only; the Shaman's tab (FRV-992)", function()
     local ns, env = LoadArmed("SHAMAN")
     H.eq(Control(env, "ShortTotems").checked and Control(env, "ShortTotems").isOn, true, "Only totems that last under a minute")

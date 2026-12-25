@@ -297,7 +297,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - **Druid: four bars**: Barkskin (15 seconds), Innervate (20, from your cast, whoever got it), Tiger's Fury (6) and Frenzied Regeneration (10)
   - Off by default: Nature's Grasp (45 seconds; it ends earlier with the first hit that sets it off, which a fight hides) and Dash (15 seconds)
 - **Shaman: a bar per element for your totems**, fire, earth, water and air, with the name and the icon of the totem that stands there. A new totem of the element replaces it
-  - `Only totems that last under a minute` (on by default) leaves the bars to Searing Totem (30 to 55 seconds by its rank), Magma (20), Earthbind (45), Stoneclaw (15), Mana Tide (13) and Grounding (45). Off, every totem has one
+  - `Only totems that last under a minute` (on by default) leaves the bars to Searing Totem (30 to 55 seconds by its rank), Magma (20, and 10 more with each point in Trial by Fire), Earthbind (45), Stoneclaw (15), Mana Tide (13) and Grounding (45). Off, every totem has one
   - In a fight the game may hide your totems. There the bars follow your own casts, Totemic Recall and what the game tells without a name, that something about one element changed: without a cast of yours that means its totem is gone. After a Call of the Elements, Ancestors or Spirits in a fight nobody tells which totems it placed, so these have no bar until the fight ends or you cast one yourself
   - Also Rage of the Farseer (25 seconds) and Lightning Mastery (15 seconds)
 - The bars drain like a channeled cast bar, the one that ends first is on top

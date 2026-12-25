@@ -11,6 +11,8 @@ local function Load()
     local ns = H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "reminders/", "Core.lua",
         "Totems.lua", "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "ReminderChecks.lua", "SettingsList.lua", "Spec.lua",
         "ComboPoints.lua" })
+    -- no point in any talent, until a test says otherwise
+    ns.GetTalentRank = function() return 0 end
     return ns, ns.NewTotems()
 end
 
@@ -151,6 +153,43 @@ H.test("totem bars: one per element, the short ones only by the option, none for
     -- the seconds the ticket's table and the client's data give
     H.same({ ns.DurationOf(state.entries[3], 10438), ns.DurationOf(state.entries[4], 2484), ns.DurationOf(state.entries[5], 1325256),
         ns.DurationOf(state.entries[6], 25359) }, { 55, 45, 13, 300 }, "the table")
+end)
+
+H.test("totems: Trial by Fire lets Magma stand 10 s longer per rank, what was read counts for its rank only (FRV-1107)", function()
+    local ns, totems = Load()
+    local rank
+    ns.GetTalentRank = function(spellID)
+        H.eq(spellID, 16086, "the talent asked for")
+        return rank
+    end
+    ns.OnTotemCast(totems, MAGMA, 0)
+    H.eq(Say(ns, totems, 0), "? ? ? ?", "no rank, no time: never the 20 s")
+    H.eq(ns.GetNoTotemSince(totems, 30), nil, "and nothing to remind of")
+    ns.OnTotemEvent(totems, FIRE, nil, 40)
+    H.eq(Say(ns, totems, 41), "empty ? ? ?", "its end is told all the same")
+    for points, ends in pairs({ [0] = 120, 130, 140 }) do
+        rank = points
+        ns.OnTotemCast(totems, 10587, 100)
+        H.eq(Say(ns, totems, 100), "10587@" .. ends .. " ? ? ?", points .. " points")
+    end
+    ns.OnTotemCast(totems, SEARING, 100)
+    H.eq(Say(ns, totems, 100), "3599@130 ? ? ?", "another totem has nothing of it")
+
+    rank = 2
+    ns.OnTotemRead(totems, FIRE, Up(MAGMA, 245, 45), 200)
+    -- a respec while it stands: the client still tells the old totem's time
+    rank = 0
+    ns.OnTotemRead(totems, FIRE, Up(MAGMA, 245, 45), 210)
+    ns.OnTotemCast(totems, MAGMA, 300)
+    H.eq(Say(ns, totems, 300), "8190@320 ? ? ?", "the other rank goes by the registry")
+    rank = 2
+    ns.OnTotemCast(totems, MAGMA, 300)
+    H.eq(Say(ns, totems, 300), "8190@345 ? ? ?", "a read wins over the registry and the talent")
+    ns.OnTotemRead(totems, FIRE, Up(MAGMA, 440, 40), 400)
+    H.same(totems.durations, {}, "the usual time again: nothing to keep")
+    rank = nil
+    ns.OnTotemRead(totems, FIRE, Up(MAGMA, 550, 50), 500)
+    H.same(totems.durations, {}, "a read says nothing for a rank nobody knows")
 end)
 
 H.test("combo points: the seconds for 1 to 5 points and each rank of the talent, nothing without either (FRV-989)", function()

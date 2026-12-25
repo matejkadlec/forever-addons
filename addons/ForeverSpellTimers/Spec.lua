@@ -70,8 +70,8 @@ local frame = CreateFrame("Frame")
 local class = nil         -- the class token whose trees are followed, nil while nobody asks
 local trees = {}          -- the last read, in the talent frame's order
 local spec = nil          -- its skill line
-local barTalent = nil      -- the spell ID of the talent whose rank a bar goes by, nil without one
-local talents = {}        -- [spell ID] = the player's rank in that talent of ns.REMINDER_TALENTS or barTalent, nil: not known
+local barTalents = {}     -- [spell ID] = true for each talent whose rank a bar goes by
+local talents = {}        -- [spell ID] = the player's rank in that talent of ns.REMINDER_TALENTS or barTalents, nil: not known
 local isReadQueued = false
 local isReadMissed = false -- the talents changed in a fight
 
@@ -106,8 +106,8 @@ local function GetWantedTalents()
     for _, spellID in ipairs(ns.REMINDER_TALENTS[class] or {}) do
         wanted[spellID] = true
     end
-    if barTalent then
-        wanted[barTalent] = true
+    for spellID in pairs(barTalents) do
+        wanted[spellID] = true
     end
     return wanted
 end
@@ -138,7 +138,7 @@ end
 
 -- Read the trees and talents out of a fight; in one the last read stays
 local function Read()
-    if not (class or barTalent) then
+    if not (class or next(barTalents)) then
         return
     elseif InCombatLockdown() then
         isReadMissed = true
@@ -185,7 +185,7 @@ end)
 -- Listen while somebody asks, and read again
 local function Follow()
     frame:UnregisterAllEvents()
-    if class or barTalent then
+    if class or next(barTalents) then
         for _, event in ipairs(EVENTS) do
             frame:RegisterEvent(event)
         end
@@ -199,15 +199,19 @@ function ns.WatchSpec(wanted)
         return
     end
     class = wanted
-    -- the rank a bar goes by stays: in a fight it cannot be read again
-    trees, spec, talents = {}, nil, { [barTalent or 0] = talents[barTalent or 0] }
+    -- the ranks the bars go by stay: in a fight they cannot be read again
+    local kept = {}
+    for spellID in pairs(barTalents) do
+        kept[spellID] = talents[spellID]
+    end
+    trees, spec, talents = {}, nil, kept
     Follow()
 end
 
--- Follow the player's rank in a talent for a bar from now on, nil: no longer
-function ns.WatchTalentRank(spellID)
-    if barTalent ~= spellID then
-        barTalent = spellID
+-- Follow the player's rank in a talent for a bar from now on, or no longer
+function ns.WatchTalentRank(spellID, isWanted)
+    if (barTalents[spellID] or false) ~= isWanted then
+        barTalents[spellID] = isWanted or nil
         Follow()
     end
 end

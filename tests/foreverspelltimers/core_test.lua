@@ -84,6 +84,21 @@ H.test("the registry: every entry complete, keys and spell IDs unique", function
     H.eq(ns.CountBars((NewState(ns, "PALADIN"))), 1, "a Paladin's bars")
 end)
 
+H.test("learned times: only another one than the usual is kept, and only what can be one is loaded (FRV-1107)", function()
+    local ns = Load()
+    local durations = {}
+    ns.LearnDuration(durations, 2983, 18, 15)
+    ns.LearnDuration(durations, 5, 10, 10)
+    ns.LearnDuration(durations, 6, math.huge, 10)
+    H.same(durations, { [2983] = 18 }, "the longer one")
+    H.same(ns.CleanDurations(durations), { [2983] = 18 }, "saved and loaded")
+    ns.LearnDuration(durations, 2983, 15, 15)
+    H.same(durations, {}, "the usual time again")
+    H.same(ns.CleanDurations({ [1] = 0, [2] = -3, [3] = "9", [4] = math.huge, [5] = 0 / 0, ["8190:2"] = 41 }), { ["8190:2"] = 41 },
+        "no time")
+    H.same({ ns.CleanDurations(nil), ns.CleanDurations("x") }, { {}, {} }, "nothing saved")
+end)
+
 -- The bars of the last four classes (FRV-986, FRV-989, FRV-992) have their registry's settings; the rest is left in the table
 local function TakeLaterSpells(ns, spells)
     for _, entry in ipairs(ns.SPELLS) do
