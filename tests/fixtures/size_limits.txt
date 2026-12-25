@@ -51,6 +51,7 @@ addons/ForeverFreeMarket/ui/table/Tooltips.lua lines 1652
 generated addons/ForeverCraftQueue/StationData.lua addons/ForeverCraftQueue/tools/build_stations.py
 generated addons/ForeverFreeMarket/trade/CooldownData.lua addons/ForeverFreeMarket/tools/build_cooldowns.py
 generated addons/ForeverFreeMarket/trade/ItemSetData.lua addons/ForeverFreeMarket/tools/build_itemsets.py
+generated addons/ForeverFreeMarket/trade/MiningData.lua addons/ForeverFreeMarket/tools/build_mining.py
 generated addons/ForeverFreeMarket/trade/PatternData.lua addons/ForeverFreeMarket/tools/build_patterns.py
 generated addons/ForeverFreeMarket/trade/RequirementData.lua addons/ForeverFreeMarket/tools/build_requirements.py
 generated addons/ForeverFreeMarket/trade/SkillUpData.lua addons/ForeverFreeMarket/tools/build_skillup.py
