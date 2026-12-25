@@ -796,20 +796,21 @@ function ns.AddSampleLines(lines, class)
     return list
 end
 
--- Why a reminder's checkbox is greyed for a character that knows none of its spells, nil when it is not (its noun);
--- IsKnown(spellID): the client's answer
+-- What the settings page says beside a reminder to a character that knows none of the spells it counts for (the same ones
+-- as in ns.ReadLearned), nil for one that knows one and for a reminder without any; IsKnown(spellID): the client's answer
 function ns.DescribeUnlearnedReminder(entry, IsKnown)
-    if not entry.noun then
+    local spells = entry.needs and { { ids = entry.needs } } or entry.form and entry.form.right or entry.spells
+    if not spells then
         return nil
     end
-    for _, spell in ipairs(entry.needs and { { ids = entry.needs } } or entry.spells) do
+    for _, spell in ipairs(spells) do
         for _, spellID in ipairs(spell.ids) do
             if IsKnown(spellID) then
                 return nil
             end
         end
     end
-    return "Your character has not learned " .. entry.noun .. " yet."
+    return "Your character has not learned " .. (entry.noun or entry.name) .. " yet."
 end
 
 -- What a line says; GetName(spellID), GetItemName(itemID): a name in the client's language, nil when it does not tell. The

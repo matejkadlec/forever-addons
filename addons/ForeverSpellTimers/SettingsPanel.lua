@@ -40,6 +40,7 @@ local VALUE_ROW = 38       -- the row of a label and what sets its value
 local LINE_ROW = 24        -- a card's line of text
 local INDENT = 24          -- a setting that belongs to the one above it
 local UNLEARNED_X = 160    -- a spell card's line on a spell not learned yet, right of its checkbox
+local UNLEARNED_GAP = 8    -- a reminder's, from the end of its checkbox's label
 local SAMPLE_ROW = 50      -- the row that shows a text as it looks in play
 local VALUE_X = 300        -- where a row's slider, dropdown or colors start
 local SLIDER_WIDTH = 220
@@ -228,7 +229,7 @@ local function ValueLabel(card, def)
     return label, middle
 end
 
--- A checkbox. def: name (its frame's), path, tip, why, indent
+-- A checkbox, which it returns. def: name (its frame's), path, tip, why, GetNote, indent
 local function Check(card, def)
     Declared(def)
     local checkbox = CreateFrame("CheckButton", NAME .. def.name, card.box, "UICheckButtonTemplate")
@@ -253,6 +254,7 @@ local function Check(card, def)
             checkbox.Text:SetFontObject(on and FONT or FONT_OFF)
         end
     })
+    return checkbox
 end
 
 -- A box to type a number into; Set gets what was typed and keeps it in the setting's range
@@ -736,6 +738,22 @@ local function PurposeLine(card, purpose, GetProblem)
     })
 end
 
+-- The orange line right of a checkbox whose spell the character has not learned yet, cut off at the card's edge;
+-- GetLine(): what it says, nil for nothing (asked only for the settings the character uses)
+local function UnlearnedLine(card, x, middle, GetLine)
+    local line = RowLabel(card, "", middle, "GameFontHighlight", x)
+    line:SetPoint("RIGHT", card.box, "TOPRIGHT", -PAD, middle)
+    line:SetJustifyH("LEFT")
+    line:SetWordWrap(false)
+    line:SetTextColor(1, 0.5, 0.25)
+    AddControl({
+        Show = function()
+            line:SetText(ns.settings:IsUsedShown() and GetLine() or "")
+        end,
+        Enable = function() end
+    })
+end
+
 --------------------------------------------------------------------------------
 -- The Reminders cards
 --------------------------------------------------------------------------------
@@ -863,13 +881,20 @@ local function BuildClassReminders(tab, class)
         end)
     end
     for _, entry in ipairs(entries) do
-        Check(card, {
+        local middle = card.y - CHECK_SIZE / 2
+        -- a spell not learned yet greys nothing: the tab is for the other characters of the class too
+        local checkbox = Check(card, {
             name = "Reminder" .. entry.key, path = "reminders.show." .. entry.key, tip = entry.note,
             why = function(db)
-                return WhyNoReminders(db) or ns.settings:IsUsedShown() and ns.GetUnlearnedReminder(entry)
-                    or ns.WhyReminderUnused(entry, db.reminders.options)
+                return WhyNoReminders(db) or ns.WhyReminderUnused(entry, db.reminders.options)
+            end,
+            GetNote = function()
+                return ns.settings:IsUsedShown() and ns.GetUnlearnedReminder(entry) or nil
             end
         })
+        UnlearnedLine(card, CHECK_SIZE + checkbox.Text:GetStringWidth() + UNLEARNED_GAP, middle, function()
+            return ns.GetUnlearnedReminder(entry)
+        end)
         for _, option in ipairs(entry.options or {}) do
             OptionRow(option, INDENT, function(db)
                 return WhyNoReminders(db)
@@ -1166,14 +1191,9 @@ local function BuildClass(tab, class)
         local path = "spells." .. entry.key
         local card = Card(tab, entry.name)
         -- right of the checkbox, so a character that knows the spell sees no empty row
-        local unlearned = RowLabel(card, "", card.y - CHECK_ROW / 2, "GameFontHighlight", UNLEARNED_X)
-        unlearned:SetTextColor(1, 0.5, 0.25)
-        AddControl({
-            Show = function()
-                unlearned:SetText(ns.settings:IsUsedShown() and ns.GetUnlearnedLine(entry) or "")
-            end,
-            Enable = function() end
-        })
+        UnlearnedLine(card, UNLEARNED_X, card.y - CHECK_ROW / 2, function()
+            return ns.GetUnlearnedLine(entry)
+        end)
         Check(card, { name = entry.key, path = path .. ".enabled", tip = entry.note })
         ColorRow(card, {
             name = entry.key .. "Color", path = path .. ".color", opacityPath = path .. ".opacity",

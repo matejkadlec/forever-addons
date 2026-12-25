@@ -1829,9 +1829,10 @@ H.test("the mana gem: the one of the best spell the Mage knows counts, a lesser 
         return function(spellID) return known[spellID] == true end
     end
     H.eq(ns.DescribeUnlearnedReminder(entry, Known(INTELLECT)), "Your character has not learned a Conjure Mana spell yet.",
-        "what greys its checkbox")
+        "what stands beside its checkbox")
     H.eq(ns.DescribeUnlearnedReminder(entry, Known(AGATE_SPELL)), nil, "one is enough")
-    H.eq(ns.DescribeUnlearnedReminder(Entry(ns, "mageIceBarrier"), Known()), nil, "a reminder that does not ask for it")
+    H.eq(ns.DescribeUnlearnedReminder(Entry(ns, "mageIceBarrier"), Known()), "Your character has not learned Ice Barrier yet.",
+        "without a noun the name")
 end)
 
 --------------------------------------------------------------------------------
@@ -2243,7 +2244,7 @@ H.test("the weapon's stone: either one, or only the one he wants and can make; i
     H.eq(Main(Hand({ FIRESTONE_1, 1000 })), NONE, "ran out")
 end)
 
-H.test("what greys the Warlock's checkboxes: the spell that makes it is not learned (FRV-982)", function()
+H.test("what the Warlock's reminders need: the spell that makes it is not learned (FRV-982)", function()
     local ns = Load()
     local function Why(key, ...)
         local known = {}
@@ -2255,7 +2256,29 @@ H.test("what greys the Warlock's checkboxes: the spell that makes it is not lear
         H.eq(Why(key, IMP), "Your character has not learned " .. case[1] .. " yet.", key)
         H.eq(Why(key, case[2]), nil, key .. ": one rank is enough")
     end
-    H.eq(Why("warlockDemon"), nil, "a reminder that does not ask for it")
+    H.eq(Why("warlockDemon"), "Your character has not learned to summon a demon yet.", "any demon")
+end)
+
+H.test("\"not learned yet\" goes by the same spells as the lines, for every reminder (FRV-1044)", function()
+    local ns = Load()
+    local never = {}
+    for _, entry in ipairs(ns.REMINDERS) do
+        -- the one spell the character knows, false for none
+        local ids = { false }
+        for _, list in ipairs({ { { ids = entry.needs or {} } }, entry.spells or {}, entry.form and entry.form.right or {} }) do
+            for _, spell in ipairs(list) do
+                for _, spellID in ipairs(spell.ids) do ids[#ids + 1] = spellID end
+            end
+        end
+        for _, known in ipairs(ids) do
+            local function IsKnown(spellID) return spellID == known end
+            local state = { entries = { entry }, learned = {}, knows = {}, lastKnows = {} }
+            ns.ReadLearned(state, IsKnown)
+            H.eq(ns.DescribeUnlearnedReminder(entry, IsKnown) == nil, state.learned[entry] ~= nil, entry.key .. ": " .. tostring(known))
+        end
+        never[#never + 1] = not ns.DescribeUnlearnedReminder(entry, function() return false end) and entry.key or nil
+    end
+    H.same(never, { "hunterAmmo", "roguePoison", "warriorShield" }, "the ones that need no spell")
 end)
 
 --------------------------------------------------------------------------------
@@ -2349,7 +2372,7 @@ H.test("the Shaman's weapon imbue: both hands, one wanted for both, one not lear
     H.same({ Early(NONE, NO_WEAPON), Early(FLAME, NO_WEAPON) }, { "", "" }, "one not learned yet")
     H.eq(Shaman("any", LIGHTNING_SHIELD)(NONE, NO_WEAPON), "", "a Shaman without any imbue")
     H.eq(ns.DescribeUnlearnedReminder(Entry(ns, "shamanImbue"), function() return false end),
-        "Your character has not learned a weapon imbue yet.", "what greys its checkbox")
+        "Your character has not learned a weapon imbue yet.", "what stands beside its checkbox")
 end)
 
 H.test("the Shaman's shield: only with Water Shield unless the option is on, either one counts, its last charge (FRV-991)", function()
