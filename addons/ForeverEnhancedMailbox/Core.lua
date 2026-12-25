@@ -5,7 +5,7 @@ local _, ns = ...
 -- next step takes (the mail types switched on, the free bag slots rule, stacks topped up at the limit), what a step's
 -- answer means, what waits in the inbox, whether a run waits for the next inbox list, what a run remembers when one
 -- comes in the middle of it, the selection of mails (a mail's identity, matching it to the inbox), which bags count as normal bags, the color of an inbox row by the days its mail
--- has left, and the texts (money, the chat lines of a run, the Shift+click hint). The inbox comes in as a snapshot
+-- has left, and the texts (money, the chat lines of a run, the click hints). The inbox comes in as a snapshot
 -- read by ForeverEnhancedMailbox.lua:
 --   { shown, total, mails = { { index, sender, subject, money, cod, isGM, itemCount, daysLeft, firstLink,
 --     firstQuantity, unsafe, noIdentity, kind, selected, items = { { slot, itemID, count, name }, ... } (slot 16 down to 1),
@@ -54,6 +54,8 @@ ns.EXPIRE_MIN, ns.EXPIRE_MAX = 1, 29
 ns.RETRY_WAITS = { 1, 2, 4 }
 -- Seconds the inbox gets to show what an answered take did (the game may answer before it updates the list)
 ns.LATE_WAIT = 2
+-- Seconds after its call that a take a run left without an effect is expected to show one at the latest (FRV-1048)
+ns.OPEN_TAKE = 60
 -- The mail types a run takes from (FRV-348; "kinds" in the code and in the saved settings), in the order of the menu,
 -- the settings page and /fem types
 ns.KINDS = { "sold", "won", "expired", "cancelled", "outbid", "other" }
@@ -115,18 +117,6 @@ function ns.CleanKeep(value)
         return nil
     end
     return value
-end
-
--- A whole number (or its text, also a negative one) moved to the nearest end of a range when it lies outside it
--- (0 -> 1, 30 -> 29 for 1 to 29); nil for anything else
-function ns.ClampNumber(value, low, high)
-    if type(value) == "string" then
-        value = value:match("^%s*%-?%d+%s*$") and tonumber(value) or nil
-    end
-    if type(value) ~= "number" or value ~= value or value ~= math_floor(value) then
-        return nil
-    end
-    return math_max(low, math_min(high, value))
 end
 
 -- The keys of GetModifiedClick ("SHIFT", "ALT-CTRL", ...) as the player reads them ("Shift", "Alt+Ctrl"); nil when
@@ -284,26 +274,31 @@ local function MailKey(mail)
     return (mail.sender or "") .. "\001" .. (mail.subject or "")
 end
 
--- Whether a selected mail is left alone for the rest of the run because a take was given up (ns.GiveUp): that mail, and
--- every identical one, which holds the same target. Once that take shows after all, nothing tells which of them left, so
--- the next take could be of one that is not selected
-local function LikeGivenUp(run, mail)
+-- Why a target of a selected mail (slot: the item's, nil for the money) is left alone for the rest of the run because a
+-- take was given up (ns.GiveUp), nil when it is not: that mail, and every identical one, which holds the same target. Once
+-- that take shows after all, nothing tells which of them left, so the next take could be of one that is not selected.
+-- The outcome of that take for its own target, "alike" for all the others: they were not tried (FRV-1048)
+local function LikeGivenUp(run, mail, slot)
+    local why
     for _, take in ipairs(run.owned) do
         if not take.ending then
+            if take.entry == mail.selected and take.slot == slot then
+                return take.why
+            end
             if take.entry == mail.selected or take.kind == "money" and mail.money > 0 and ns.MoneyKey(mail) == take.key then
-                return true
+                why = "alike"
             end
             for _, item in ipairs(take.kind == "item" and mail.items or {}) do
                 -- (an attachment the game has not named yet may be the same)
                 local unread = (item.itemID == nil or take.itemID == nil) and item.slot == take.slot
                     and mail.sender == take.sender and mail.subject == take.subject
                 if unread or ns.ItemKey(mail, item) == take.key then
-                    return true
+                    why = "alike"
                 end
             end
         end
     end
-    return false
+    return why
 end
 
 -- The run ended: the mails whose take was given up, and every one with the same sender and subject, lose their tick. Such
@@ -330,15 +325,17 @@ end
 -- A selected mail is known by its entry (mail.selected), so there it is that mail's own target; and while the effect
 -- of one take is open (run.hold) every other target is "held": what changes in the inbox is then that take's doing,
 -- so the run never moves over to an identical mail that is not selected
-local function LeftAlone(run, mail, key, seen)
+local function LeftAlone(run, mail, key, seen, slot)
     if not run then
         return nil
     end
     local entry = run.mode == "selected" and mail.selected
     if type(entry) == "table" then
         local hold = run.hold
-        if LikeGivenUp(run, mail) then
-            return "noeffect"
+        local given = LikeGivenUp(run, mail, slot)
+        if given then
+            -- (one the server refused before that was tried)
+            return given == "alike" and run.denied[entry] and run.denied[entry][key] and "failed" or given
         end
         return run.dead[entry] and run.dead[entry][key] or run.passed[entry] and run.passed[entry][key]
             or hold and not (hold.last.entry == entry and hold.last.key == key) and "held" or nil
@@ -348,12 +345,12 @@ local function LeftAlone(run, mail, key, seen)
 end
 
 -- Why the run does not take an item now, nil when it does: "unread" (the game has not named the item yet; the last
--- pass takes it as it is), "failed" (the server refused it), "late" or "noeffect" (ns.Outcome)
+-- pass takes it as it is), "failed" (the server refused it), "late" or "noeffect" (ns.Outcome), "alike" (LikeGivenUp)
 local function ItemLeft(run, mail, item, seen)
     if run and item.itemID == nil and not run.asTheyAre then
         return "unread"
     end
-    return LeftAlone(run, mail, ns.ItemKey(mail, item), seen)
+    return LeftAlone(run, mail, ns.ItemKey(mail, item), seen, item.slot)
 end
 
 -- The same for the money of a mail that has some
@@ -421,6 +418,10 @@ local function WaitingIn(result, mode, run, mail, seen, room)
     local both = result.gold ~= nil
     -- what the run could not take: in a mode of its own as failed / refused, else apart for the money and the items
     local function Left(why, kind)
+        if why == "alike" then
+            result["alike" .. kind] = (result["alike" .. kind] or 0) + 1
+            return
+        end
         local failed, refused = "failed" .. (both and kind or ""), "refused" .. (both and kind or "")
         result[failed] = result[failed] + 1
         if why == "failed" then
@@ -479,7 +480,8 @@ end
 --   could not read (without a run they count in amount); needSlot: the items of amount that fit into no stack (room as
 --   in NextStep; nil: all of them)
 --   the modes "all" and "selected" (amount, failed and refused stay 0): gold, items, itemMails (the mails that hold the
---   items), failedMoney, refusedMoney (mails), failedItems, refusedItems; mails: the mails that hold either
+--   items), failedMoney, refusedMoney (mails), failedItems, refusedItems; mails: the mails that hold either;
+--   alikeMoney (mails), alikeItems: not tried because of a take that was given up (LikeGivenUp), nil for none
 function ns.Waiting(snapshot, mode, run, kinds, room)
     kinds = kinds or (run and run.kinds)
     local result = { amount = 0, mails = 0, cod = 0, gm = 0, off = 0, failed = 0, refused = 0, unread = 0, needSlot = 0 }
@@ -646,6 +648,190 @@ function ns.PruneSelection(selection, mails)
     return byMail
 end
 
+-- Takes that a run left without an effect may still show after it (FRV-1048). What is known of them, by mail key:
+--   { takes = how many, untilAt = when they are not expected any more, content = the targets the inbox lists of these mails,
+--   sign = these mails as text }
+-- Nothing tells which of several identical mails then left, so a tick could move to one that never had one.
+
+-- What the inbox lists of the mails of a key: how many targets, and the mails as text (a new list changes their days left)
+local function ContentOf(mails, key)
+    local content, parts = 0, {}
+    for _, mail in ipairs(mails) do
+        if MailKey(mail) == key and HoldsAny(mail) then
+            content = content + (mail.money > 0 and 1 or 0) + mail.itemCount
+            parts[#parts + 1] = mail.money .. ":" .. mail.itemCount .. ":" .. tostring(mail.daysLeft)
+        end
+    end
+    return content, table_concat(parts, " ")
+end
+
+-- The mail keys of ticked mails that a mail without a tick shares: { [mail key] = true }
+function ns.Lookalikes(selection, mails)
+    local byMail = ns.MatchSelection(selection, mails)
+    local ticked, like = {}, {}
+    for mail in pairs(byMail) do
+        ticked[MailKey(mail)] = true
+    end
+    for _, mail in ipairs(mails) do
+        if not byMail[mail] and ticked[MailKey(mail)] and ns.SelectBlock(mail) == nil then
+            like[MailKey(mail)] = true
+        end
+    end
+    return like
+end
+
+-- The mails of these keys lose their tick
+function ns.DropTicks(selection, mails, keys)
+    for i = #selection, 1, -1 do
+        if keys[MailKey(selection[i])] then
+            table_remove(selection, i)
+        end
+    end
+    for _, mail in ipairs(mails) do
+        if keys[MailKey(mail)] then
+            mail.selected = nil
+        end
+    end
+end
+
+-- A run of another mode than Collect selected does not follow the ticks (FRV-1060): what is known of the ticked mails when it
+-- starts, to find them again at its end. mails: a reading the selection was matched to (ns.PruneSelection). Returns, by mail
+-- key: { list = the identities of all mails of the key in the inbox's order, nth = selection entry -> its mail's number in
+-- that list, ticked = how many entries, alike = a mail without a tick is among them }
+function ns.NoteTicks(mails)
+    local ticks = {}
+    for _, mail in ipairs(mails) do
+        if mail.selected then
+            ticks[MailKey(mail)] = ticks[MailKey(mail)] or { list = {}, nth = {}, ticked = 0, alike = false }
+        end
+    end
+    for _, mail in ipairs(mails) do
+        local known = ticks[MailKey(mail)]
+        if known and HoldsAny(mail) then
+            known.list[#known.list + 1] = ns.Identity(mail)
+            if mail.selected then
+                known.nth[mail.selected] = #known.list
+                known.ticked = known.ticked + 1
+            else
+                known.alike = true
+            end
+        end
+    end
+    return ticks
+end
+
+-- Whether the mails of a key are still the same ones: as many, each with what it held, the days left of all moved by the
+-- same step (a new list; a mail that came in it was sent at another time)
+local function SameList(list, mails)
+    if #mails ~= #list then
+        return false
+    end
+    for i, old in ipairs(list) do
+        local mail = mails[i]
+        if not (SameMail(old, mail) and SameContent(old, mail)
+            and math_abs((mail.daysLeft - old.daysLeft) - (mails[1].daysLeft - list[1].daysLeft)) <= TIE) then
+            return false
+        end
+    end
+    return true
+end
+
+-- The end of such a run: which of several identical mails the run took is not told from the list, so all mails with the
+-- sender and subject of what it took (took: run.took) lose their tick. The others keep theirs, each on its own mail,
+-- whatever left above it: found by its number among the mails of its key while these are the same ones (SameList). When
+-- they are not (one taken by hand, a new list brought one), they keep their ticks only if no mail without one is like them
+function ns.FollowTicks(selection, ticks, mails, took)
+    local drop = {}
+    for key in pairs(took) do
+        drop[key] = true
+    end
+    for key, known in pairs(ticks) do
+        local list = {}
+        for _, mail in ipairs(mails) do
+            if MailKey(mail) == key and HoldsAny(mail) then
+                list[#list + 1] = mail
+            end
+        end
+        if SameList(known.list, list) then
+            for entry, number in pairs(known.nth) do
+                entry.daysLeft, entry.place = list[number].daysLeft, list[number].place
+            end
+        elseif known.alike or #list > known.ticked then
+            drop[key] = true
+        end
+    end
+    ns.DropTicks(selection, mails, drop)
+end
+
+-- Whether a take of a run is, or is another try of, one of these: of a selected mail's same target, or linked by
+-- ns.LinkTries. Never told by their places, which the end of a run moves one by one
+local function SameTarget(takes, take)
+    for _, other in ipairs(takes) do
+        if other == take or take.earlier == other or other.earlier == take
+            or take.entry and other.entry == take.entry and other.key == take.key then
+            return true
+        end
+    end
+    return false
+end
+
+-- A run ended: remember its takes that may still show (lists of them; one that left already is none), each target once, and
+-- what the inbox lists now, so what the run itself took is not read as one of them. Never more takes than targets listed: a
+-- target may be one that an earlier run left too
+function ns.KeepOpenTakes(open, lists, mails)
+    local seen = {}
+    for _, takes in ipairs(lists) do
+        for _, take in ipairs(takes) do
+            if not take.left then
+                local key = MailKey(take)
+                local known = open[key] or { takes = 0, untilAt = 0 }
+                if not SameTarget(seen, take) then
+                    known.takes = known.takes + 1
+                end
+                known.untilAt = math_max(known.untilAt, take.at + ns.OPEN_TAKE)
+                open[key] = known
+                seen[#seen + 1] = take
+            end
+        end
+    end
+    for key, known in pairs(open) do
+        known.content, known.sign = ContentOf(mails, key)
+        known.takes = math_min(known.takes, known.content)
+    end
+end
+
+-- A look at the inbox while no run goes, before the selection is matched to it: when the mails of an open take changed, one
+-- of them left or a new list came. They lose their tick, and so does every ticked mail another one looks like (its place
+-- may have moved). As many takes as targets left are answered. At the end of a run (before ns.KeepOpenTakes) the targets it
+-- took itself (took: run.took) answer none; Collect selected gives no selection, its ticks followed the run
+function ns.WatchOpenTakes(open, selection, mails, now, took)
+    local drop
+    for key, known in pairs(open) do
+        local content, sign = ContentOf(mails, key)
+        if sign ~= known.sign then
+            drop = drop or selection and ns.Lookalikes(selection, mails) or {}
+            drop[key] = true
+            known.takes = known.takes - math_max(0, known.content - content - (took and took[key] or 0))
+            known.content, known.sign = content, sign
+        end
+        if known.takes <= 0 or content == 0 or now >= known.untilAt then
+            open[key] = nil
+        end
+    end
+    if drop and selection then
+        ns.DropTicks(selection, mails, drop)
+    end
+end
+
+-- The seconds until no take is expected to show any more, nil when none is open
+function ns.OpenSeconds(open, now)
+    local seconds = 0
+    for _, known in pairs(open) do
+        seconds = math_max(seconds, math_ceil(known.untilAt - now))
+    end
+    return seconds > 0 and seconds or nil
+end
+
 -- The mail at a place was emptied: the mails below it moved up one, so do the places kept of them
 local function ShiftBelow(list, place)
     for _, other in ipairs(list) do
@@ -765,6 +951,9 @@ end
 --   given up; dead: entry -> { key -> outcome } given up after all its tries; owned: the takes given up, which may still
 --   leave the inbox (ns.OwnedLeft): take.counted: counted already, take.left: not listed any more, take.ending: only
 --   because the run ended; still: key -> { take, listed = what the inbox should list of the key }
+--   denied: entry -> { key -> true } the server refused it at least once
+--   took: mail key -> how many targets the run counted (ns.WatchOpenTakes, ns.FollowTicks)
+--   ticks: the ticked mails when a run of another mode than "selected" started (ns.NoteTicks), nil without any
 --   gave: the mails that gave something and still hold more, each { place, group = its mail key } (CountTaken)
 --   asTheyAre: the last pass was reached, so attachments the game has not named are taken as they are from now on
 --   answers: what the answers were (/fem debug)
@@ -774,6 +963,7 @@ function ns.NewRun(mode)
         gold = 0, items = 0, mails = 0, startMails = 0, steps = 0, stacked = 0, lists = 1,
         pass = 0, skip = {}, why = {}, expected = {}, template = {}, open = {},
         passed = {}, hold = nil, dead = {}, owned = {}, still = {}, gave = {},
+        denied = {}, took = {},
         answers = { taken = 0, failed = 0, noeffect = 0, late = 0, slowest = 0, passes = 0 }
     }
 end
@@ -950,13 +1140,25 @@ local function ShiftRun(run, place)
     ShiftBelow(Remembered(run), place)
 end
 
--- Take the open take of the same target out of run.open and return it, nil when there is none
-local function CloseTake(run, last)
+-- The open take of the same target and its number in run.open, nil when there is none
+local function OpenTake(run, last)
     for i, take in ipairs(run.open) do
         if take.key == last.key and take.place == last.place then
-            return table_remove(run.open, i)
+            return take, i
         end
     end
+end
+
+-- Take the open take of the same target out of run.open and return it, nil when there is none
+local function CloseTake(run, last)
+    local take, i = OpenTake(run, last)
+    return take and table_remove(run.open, i)
+end
+
+-- A take the end of the run met before its answer was read: note the try before it that is still open, while their places
+-- agree (ns.KeepOpenTakes)
+function ns.LinkTries(run, last)
+    last.earlier = OpenTake(run, last)
 end
 
 -- Take an open take of a key whose effect showed out of run.open and return it: of identical mails one the game
@@ -990,6 +1192,7 @@ local function CountTaken(run, last, emptied)
         run.items = run.items + 1
     end
     local group, known = MailKey(last), nil
+    run.took[group] = (run.took[group] or 0) + 1
     for i, mail in ipairs(run.gave) do
         if mail.place == last.place and mail.group == group then
             known = i
@@ -1057,6 +1260,10 @@ local function RecordSelected(run, last, outcome)
     local entry = last.entry
     run.passed[entry] = run.passed[entry] or {}
     run.passed[entry][last.key] = outcome
+    if outcome == "failed" then
+        run.denied[entry] = run.denied[entry] or {}
+        run.denied[entry][last.key] = true
+    end
     if not run.hold then
         if outcome == "failed" then
             return
@@ -1078,10 +1285,11 @@ end
 function ns.RecordOutcome(run, last, outcome, emptied)
     local key = last.key
     if outcome == "success" then
+        -- (before the mails below an emptied one move up: an identical one would stand at its place)
+        CloseTake(run, last)
         CountTaken(run, last, emptied)
         -- (a selected run: the only one that was open)
         run.hold = nil
-        CloseTake(run, last)
         if run.expected[key] then
             run.expected[key].count = run.expected[key].count - 1
         end
@@ -1358,6 +1566,7 @@ local WHY_TEXTS = {
     failed = "the server refused it",
     late = "the server took it, the inbox still lists it",
     noeffect = "taking it had no effect",
+    alike = "not tried: an earlier take from the same or an identical mail did not show in time",
     unread = "not loaded by the game yet"
 }
 
@@ -1423,6 +1632,7 @@ local function Brought(before, now)
     end
     return nil
 end
+ns.Brought = Brought
 
 -- Two values that both could be read and are not the same (the client may tell a name or a link only a moment later)
 local function Differs(a, b)
@@ -1804,6 +2014,7 @@ function ns.SummaryLine(info)
     else
         -- (what could not be taken or read is not "nothing")
         local kept = (left.failed or 0) + (left.failedMoney or 0) + (left.failedItems or 0) + (left.unread or 0)
+            + (left.alikeMoney or 0) + (left.alikeItems or 0)
         line = (info.reason or kept > 0) and L.NOTHING_COLLECTED or L.NOTHING_TO_COLLECT
     end
 
@@ -1874,6 +2085,12 @@ function ns.SummaryLine(info)
     Add(L.MONEY_NO_EFFECT, failedMoney - refusedMoney, mailOne, mailMany)
     Add(L.ITEMS_REFUSED, refusedItems, L.ITEM, L.ITEMS)
     Add(L.ITEMS_NO_EFFECT, failedItems - refusedItems, L.ITEM, L.ITEMS)
+    local alikeMoney, alikeItems = left.alikeMoney or 0, left.alikeItems or 0
+    Add(L.MONEY_ALIKE, alikeMoney, mailOne, mailMany)
+    Add(alikeItems == 1 and L.ITEM_ALIKE or L.ITEMS_ALIKE, alikeItems, L.ITEM, L.ITEMS)
+    if alikeMoney + alikeItems > 0 then
+        line = line .. " " .. L.TICK_AGAIN
+    end
     Add(L.ITEMS_UNREAD, left.unread or 0, L.ITEM, L.ITEMS)
     if info.lost then
         line = line .. " " .. L.LOST

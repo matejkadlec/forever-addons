@@ -5,8 +5,8 @@ local _, ns = ...
 -- they take from; a stop sign while a collection runs), the line in an inbox row's tooltip that names the modified
 -- click taking the whole mail, and the hooks that stop a collection when the inbox hides or Open All starts (the
 -- selection's checkboxes are in Selection.lua, the row colors in RowColors.lua, the recipient list on Send Mail in
--- Recipients.lua). Nothing is written onto Blizzard's frames: the arrow is the AddOn's
--- own child of Open All, the rest are hooksecurefunc and HookScript.
+-- Recipients.lua). A right-click on the arrow starts the run picked in the settings (FRV-593). Nothing is written onto
+-- Blizzard's frames: the arrow is the AddOn's own child of Open All, the rest are hooksecurefunc and HookScript.
 
 local L = ns.L
 
@@ -50,6 +50,13 @@ local STOP_LINES = {
     selected = L.ARROW_STOP_SELECTED
 }
 
+-- What the arrow's tooltip says a right-click does, per setting (nothing for the default)
+local RIGHT_CLICK_LINES = {
+    gold = L.ARROW_RIGHT_GOLD,
+    items = L.ARROW_RIGHT_ITEMS,
+    all = L.ARROW_RIGHT_ALL
+}
+
 -- The arrow's tooltip: what it does, or how to stop the run
 local function ShowArrowTooltip(button)
     if not GameTooltip then
@@ -65,7 +72,11 @@ local function ShowArrowTooltip(button)
         end
     else
         GameTooltip:SetText(L.ARROW_TITLE)
-        GameTooltip:AddLine(L.ARROW_TEXT, 1, 1, 1, true)
+        local db = ns.GetDB()
+        GameTooltip:AddLine(db.selectBoxes and L.ARROW_TEXT or L.ARROW_TEXT_NO_BOXES, 1, 1, 1, true)
+        if RIGHT_CLICK_LINES[db.rightClick] then
+            GameTooltip:AddLine(RIGHT_CLICK_LINES[db.rightClick], 1, 1, 1, true)
+        end
         if ns.OpenAllRunning() then
             GameTooltip:AddLine(L.ARROW_OPEN_ALL, 1, 0.5, 0.25, true)
         end
@@ -154,7 +165,7 @@ local function AddCollectButton(root, mode)
 end
 
 -- "Collect selected (N)" and "Clear selection" (FRV-352), both greyed with nothing selected; the selection does not
--- change while the menu is open (a click on a row's checkbox closes it)
+-- change while the menu is open (a click on a row's checkbox closes it). Without the boxes there is no selection
 local function AddSelectionButtons(root)
     local count = ns.SelectedCount and ns.SelectedCount() or 0
     local collect = root:CreateButton(string_format(L.MENU_SELECTED, count), function()
@@ -188,7 +199,9 @@ function ns.ShowMenu(owner)
         AddCollectButton(root, "gold")
         AddCollectButton(root, "items")
         AddCollectButton(root, "all")
-        AddSelectionButtons(root)
+        if ns.GetDB().selectBoxes then
+            AddSelectionButtons(root)
+        end
         root:CreateDivider()
         local kinds = root:CreateButton(L.MENU_TYPES)
         for _, kind in ipairs(ns.KINDS) do
@@ -220,19 +233,33 @@ function ns.RefreshButton()
     end
 end
 
+-- A click on the arrow: the menu; a right-click the run picked in the settings, as its menu entry starts it (nothing by
+-- default). While a run goes either of them stops it
+local function OnArrowClick(self, button)
+    local mode
+    if button == "RightButton" then
+        mode = ns.GetDB().rightClick
+        if mode == ns.CLICK_NOTHING then
+            return
+        end
+    end
+    if ns.IsRunning() then
+        ns.Stop("stopped")
+    elseif mode then
+        ns.Start(mode)
+    else
+        ns.ShowMenu(self)
+    end
+end
+
 -- The AddOn's own button, a child of Open All so it hides with it (also in gamepad mode), right of its right edge
 local function CreateArrow()
     local button = CreateFrame("Button", ARROW_NAME, OpenAllMail)
     button:SetSize(ARROW_SIZE, ARROW_SIZE)
     button:SetPoint("LEFT", OpenAllMail, "RIGHT", 1, 0)
     button:SetHighlightTexture(HIGHLIGHT, "ADD")
-    button:SetScript("OnClick", function(self)
-        if ns.IsRunning() then
-            ns.Stop("stopped")
-        else
-            ns.ShowMenu(self)
-        end
-    end)
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    button:SetScript("OnClick", OnArrowClick)
     button:SetScript("OnEnter", ShowArrowTooltip)
     button:SetScript("OnLeave", function()
         if GameTooltip then

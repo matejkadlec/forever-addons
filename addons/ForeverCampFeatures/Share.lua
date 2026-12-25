@@ -3,7 +3,8 @@ local _, ns = ...
 -- 3. Shared between players: an object you placed or found in range goes out as a short AddOn message (Core.lua's
 -- format: object, map, coordinates, placed or seen, age) to the other players who run the AddOn.
 -- Route: a custom chat channel the AddOn joins by itself, C_ChatInfo.SendAddonMessage with the CHANNEL distribution;
--- while the channel is not joined, the guild and your party or raid instead. Received reports are validated
+-- while the channel is not joined, or with "Share with: My guild and group only" (FRV-591), which leaves the channel, the
+-- guild and your party or raid instead. Received reports are validated
 -- (Core.lua), rate-limited per sender and merged with what is known. The chat lockdown is checked before every send;
 -- SendAddonMessage's own result tells whether the game took a message: only a message it took counts as sent, each
 -- route for itself, so what could not go out (no channel yet, the lockdown, a refusal) goes out later (FRV-1013).
@@ -74,7 +75,7 @@ local stats = {
     received = {},   -- distribution -> count
     invalid = 0,
     limited = 0,
-    ignored = 0,     -- "Show objects others found" off, or the object switched off
+    ignored = 0,     -- "Show objects others found" off, the object switched off, or not from the guild or the group
     lockdown = 0,    -- chat lockdown
     noRoute = 0,     -- no channel, no guild, no group (an entry counts once per RESEND_INTERVAL)
     joinTries = 0,
@@ -209,10 +210,15 @@ local function ChatFilter(_, _, _, _, _, channelString, _, _, _, _, channelName)
 end
 ns.ShareChatFilter = ChatFilter
 
+-- True when the settings share with every player who runs the AddOn, false with your guild and group only
+local function ToEveryone()
+    return ns.GetDB().shareWith ~= ns.SHARE_GUILD_AND_GROUP
+end
+
 -- True when the AddOn should be in the channel
 local function WantsChannel()
     local db = ns.GetDB()
-    return db.enabled and (db.share or db.showShared)
+    return db.enabled and (db.share or db.showShared) and ToEveryone()
 end
 
 -- The name of an enum value (SendAddonMessage's result) for the debug lines
@@ -455,19 +461,30 @@ local function IsWaiting(report)
     return not (report.routes.CHANNEL and report.routes.CHANNEL.took)
 end
 
--- True when a report of the entry, on any map, has not reached the channel
-local function HasWaiting(entry)
+-- True when every report of the entry, on any map, reached all it is for: the channel, or with your guild and group only
+-- each of the routes open now
+local function HasArrived(entry, routes)
     for _, report in pairs(tries[entry]) do
-        if IsWaiting(report) then
-            return true
+        if ToEveryone() then
+            if IsWaiting(report) then
+                return false
+            end
+        else
+            for _, route in ipairs(routes) do
+                local last = report.routes[route.name]
+                if not (last and last.took) then
+                    return false
+                end
+            end
         end
     end
-    return false
+    return true
 end
 
--- The routes open now: the channel, or without it the guild and your party or raid
+-- The routes open now: the channel, or without it the guild and your party or raid. With your guild and group only the
+-- channel is none, also while the AddOn is still in it (it is left after a fight)
 local function Routes()
-    local id = ChannelID()
+    local id = ToEveryone() and ChannelID() or 0
     if id > 0 then
         return { { name = "CHANNEL", target = tostring(id) } }
     end
@@ -516,7 +533,7 @@ local function SendReport(entry, map, report)
                 kind = entry.kind, age = age })
             local took = Send(text, route.name, route.target)
             report.routes[route.name] = { at = now, took = took }
-            if took and route.name == "CHANNEL" and not HasWaiting(entry) then
+            if took and HasArrived(entry, routes) then
                 entry.toSend = nil
             end
         end
@@ -524,8 +541,8 @@ local function SendReport(entry, map, report)
 end
 
 -- Share one entry you placed or found in range: at most once per RESEND_INTERVAL on each route and map, and until the channel
--- took it SharePending tries again. isPlacement: your new placement goes out at once, also in the entry of your
--- earlier one
+-- took it SharePending tries again (without the channel: on every route it has not reached yet). isPlacement: your new
+-- placement goes out at once, also in the entry of your earlier one
 function ns.ShareEntry(entry, isPlacement)
     if isPlacement then
         -- a new object: nothing of the earlier one goes out any more
@@ -570,6 +587,9 @@ function ns.SharePending(entries)
     end
 end
 
+-- Where the messages of your guild and group come from
+local CLOSE = { GUILD = true, RAID = true, PARTY = true, INSTANCE_CHAT = true }
+
 -- A message of another player who runs the AddOn
 local function OnAddonMessage(prefix, text, distribution, sender)
     if IsSecret(prefix) or prefix ~= PREFIX then
@@ -578,7 +598,7 @@ local function OnAddonMessage(prefix, text, distribution, sender)
     text, distribution, sender = PlainString(text), PlainString(distribution) or "?", PlainString(sender)
     stats.received[distribution] = (stats.received[distribution] or 0) + 1
     local db = ns.GetDB()
-    if not (db.enabled and db.showShared) then
+    if not (db.enabled and db.showShared) or not (ToEveryone() or CLOSE[distribution]) then
         stats.ignored = stats.ignored + 1
         return
     end
@@ -637,6 +657,7 @@ function ns.DebugShareLines()
         chatRestriction = Show(C_RestrictedActions.IsAddOnRestrictionActive(Enum.AddOnRestrictionType.Chat))
     end
     lines[#lines + 1] = string_format(L.DEBUG_SEND_STATE, restricted, lockdown, chatRestriction, prefixResult or "?")
+    lines[#lines + 1] = string_format(L.DEBUG_SHARE_WITH, ns.settings:Describe("shareWith", ns.GetDB().shareWith))
     lines[#lines + 1] = string_format(L.DEBUG_ROUTES, Show(IsInGuild and IsInGuild()), Show(IsInGroup and IsInGroup()),
         Show(IsInRaid and IsInRaid()))
     lines[#lines + 1] = string_format(L.DEBUG_SENT, CountsText(stats.sent, stats.results), stats.lockdown,
@@ -661,7 +682,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         -- the game names the AddOn and the function; if joining the channel is protected, the guild and the
         -- group stay the route and the AddOn does not try again
         local addon, call = ...
-        if PlainString(addon) == ns.ADDON_FULL_NAME then
+        if PlainString(addon) == ns.ADDON_NAME then
             blockedCall = PlainString(call) or "?"
         end
     elseif event == "CHANNEL_UI_UPDATE" or event == "CHAT_MSG_CHANNEL_NOTICE" then

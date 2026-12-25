@@ -277,11 +277,11 @@ local function ShowBar(bar, info)
         bar.icon:SetTexture(GetSpellIcon(info.spellID, info.entry))
         bar.label:SetText(GetBarLabel(info.spellID, info.entry))
     end
-    local color = GetDB().spells[info.entry.key].color
-    if bar.color ~= color then
+    local color, opacity = ns.BarColor(GetDB(), info.entry.key, info.remaining)
+    if bar.color ~= color or bar.opacity ~= opacity then
         -- every change of a color saves a new table
-        bar.color = color
-        bar.status:SetStatusBarColor(color.r, color.g, color.b)
+        bar.color, bar.opacity = color, opacity
+        bar.status:SetStatusBarColor(color.r, color.g, color.b, opacity / 100)
     end
     -- the bar drains like a channeled spell
     bar.status:SetValue(info.remaining / info.duration)
@@ -326,6 +326,8 @@ local function UpdateBars()
         mover:SetRoom(ns.GetSealHelperHeight(), ns.GetRemindersHeight())
     end
 end
+
+ns.UpdateBars = UpdateBars
 
 -- Smooth countdown while a bar is shown (OnUpdate only runs on shown frames)
 container:SetScript("OnUpdate", function()
@@ -449,9 +451,10 @@ local function ReadAuras()
     for _, id in ipairs(ids) do
         list.ids[id] = true
         local spellID, expires, duration = ReadAura(id)
+        local entry = spellID and state.byID[spellID]
         if not spellID then
             list.hidden = list.hidden + 1
-        elseif state.byID[spellID] then
+        elseif entry and entry.track == "aura" then
             list.auras[#list.auras + 1] = { id = id, spellID = spellID, expires = expires, duration = duration }
         else
             list.other[id] = true
@@ -517,7 +520,14 @@ local function OnSpellcastSucceeded(spellID)
         return
     end
     local now = GetTime()
-    if not ns.OnCast(state, entry, spellID, now) then
+    if entry.track == "totem" then
+        -- its bar is TotemReads.lua's
+        lastTrackedCast = { spellID = spellID, time = now }
+        seenSpells[spellID] = (seenSpells[spellID] or 0) + 1
+        return
+    end
+    local seconds = entry.points and ns.ReadCastSeconds(entry, spellID, now) or nil
+    if not ns.OnCast(state, entry, spellID, now, seconds) then
         -- a second event right after the first (for example a triggered spell with the same name) is the same cast
         duplicateCastCount = duplicateCastCount + 1
         seenDuplicateSpells[spellID] = true
@@ -571,6 +581,7 @@ local function RefreshActivation()
     end
     ns.SetEntries(state, entries, hidden)
     active = #entries > 0
+    ns.WatchComboPoints()
     if active or ns.AreRemindersOn(db) then
         editModeActive = editModeActive or IsEditModeOpen()
     end
@@ -698,12 +709,13 @@ function ns.ResetPosition()
     print(FormatMessage(ADDON_PREFIX, "Position reset."))
 end
 
--- What a class without an entry in Spells.lua is told (settings page, /fst), nil for a class with one
+-- What a class without an entry in Spells.lua and in Reminders.lua is told (settings page, /fst), nil for a class with one
 function ns.GetUntrackedClassLine()
-    if #classSpells > 0 then
+    local name, class = UnitClass("player")
+    if #classSpells > 0 or #ns.RemindersOfClass(class) > 0 then
         return nil
     end
-    return ns.DescribeUntrackedClass(ns.SPELLS, (UnitClass("player")), LOCALIZED_CLASS_NAMES_MALE)
+    return ns.DescribeUntrackedClass(ns.SPELLS, name, LOCALIZED_CLASS_NAMES_MALE)
 end
 
 -- What a spell's settings card says when the player's class has the spell and the character has not learned it yet
@@ -851,11 +863,14 @@ local function PrintDebug()
     end
     local now = GetTime()
     for _, entry in ipairs(state.entries) do
-        print(FormatMessage(ADDON_PREFIX, "Tracked spell:", string_format("%s (%s, %d s, max %d, %d spell IDs)",
-            entry.name, entry.track == "aura" and "buff" or "cast", entry.duration, entry.max, #entry.spellIDs)))
+        print(FormatMessage(ADDON_PREFIX, "Tracked spell:", string_format("%s (%s, %s s, max %d, %d spell IDs)",
+            entry.name, entry.track == "aura" and "buff" or entry.track, ns.DescribeDuration(entry), entry.max, #entry.spellIDs)))
     end
     if HasAuraSpells() then
         PrintAuraDebug(now)
+    end
+    for _, line in ipairs(ns.DescribeComboPoints()) do
+        print(FormatMessage(ADDON_PREFIX, line[1], line[2]))
     end
     ns.PrintSealHelperDebug()
     ns.PrintFightReads()

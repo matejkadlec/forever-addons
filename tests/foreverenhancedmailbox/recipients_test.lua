@@ -179,7 +179,8 @@ local CLASSES = { HUNTER = "Hunter", PRIEST = "Priest", PALADIN = "Paladin", MAG
 -- Log in as a character of the account: { name, surname, guid, level, class, faction }; saved = the AddOn's saved
 -- tables of the session before ({ settings, db })
 local function Login(me, saved, before)
-    local FILES = { "Locale.lua", "Core.lua", "RecipientList.lua", "ForeverEnhancedMailbox.lua", "MailButton.lua",
+    local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "Locale.lua", "Core.lua", "RecipientList.lua",
+        "SettingsList.lua", "ForeverEnhancedMailbox.lua", "MailButton.lua",
         "Selection.lua", "RowColors.lua", "Recipients.lua", "GoldSubject.lua", "SettingsPanel.lua" }
     local addon, env = H.LoadAddon(FOLDER, FILES, before)
     env.clock = saved and saved.clock or 1000
@@ -320,7 +321,7 @@ H.test("a mail the server took makes its recipient the latest; a refused one is 
     env.Mail("shapri")
     H.same(env.List(), { "Shapri (level 10 Priest)", "Bob (unknown)" }, "the alt by its first name, the latest now")
     addon.SetOption("recipientsAlts", false)
-    addon.SetNumber("recentCount", 1)
+    addon.SetOption("recentCount", 1)
     H.same(env.List(), { "Shapri (level 10 Priest)", "Bob (unknown)" }, "the one latest, and the alt mailed after it")
     env.Mail("Bob Builder")
     H.same(env.List(), { "Bob (unknown)" }, "the alt was mailed earlier")
@@ -468,7 +469,7 @@ H.test("alts that never logged in with the AddOn are listed, whether or not the 
         H.same(env.List(), { "Retribae (unknown)", "Shapri (unknown)", "Žofie (unknown)" }, "the three of this realm")
         env.Mail("shapri")
         H.same(env.List(), { "Shapri (unknown)", "Retribae (unknown)", "Žofie (unknown)" }, "mailed by its first name")
-        addon.SetNumber("recentCount", 1)
+        addon.SetOption("recentCount", 1)
         env.Mail("Bob")
         env.Mail("Carl")
         H.same(env.List(), { "Carl (unknown)", "Shapri (unknown)", "Retribae (unknown)", "Žofie (unknown)" },
@@ -579,7 +580,7 @@ H.test("Defaults keeps your characters and recipients; broken saved lists are cl
     local addon
     addon, env = Login(ELFIEHU, Logout(env))
     env.Mail("Bob")
-    addon.ResetToDefaults()
+    addon.settings:ResetSet("*")
     H.eq(#env.List(), 2, "both stay")
     _, env = Login(ELFIEHU, { settings = {}, db = { characters = { a = 1, b = { name = "X" }, ["6842|shapri estess"] = {
         name = "Shapri Estess", realm = "6842", faction = "Alliance", level = "ten" } },

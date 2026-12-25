@@ -31,13 +31,14 @@ local function Login(db, name, class)
 end
 
 local DEFAULTS = {
-    enabled = true, shape = "circle", outline = true, size = 12, offsetX = 0, offsetY = 1,
+    enabled = true, shape = "circle", outline = true, size = 12, position = "topLeft", offsetX = 0, offsetY = 1,
     colors = {
         inRange = { r = 0.2, g = 0.55, b = 1 },
         nearEdge = { r = 1, g = 0.82, b = 0 },
         tooClose = { r = 1, g = 0.15, b = 0.1 },
         tooFar = { r = 0.55, g = 0.55, b = 0.55 }
-    }
+    },
+    opacity = { inRange = 100, nearEdge = 100, tooClose = 100, tooFar = 100 }
 }
 
 local function Has(text, part)
@@ -55,17 +56,18 @@ end)
 
 H.test("the saved settings load unchanged, broken ones get their default", function()
     local saved = {
-        enabled = false, shape = "ring", outline = false, size = 20, offsetX = -30, offsetY = 30,
+        enabled = false, shape = "ring", outline = false, size = 20, position = "right", offsetX = -30, offsetY = 30,
         colors = {
             inRange = { r = 0, g = 1, b = 0.5 }, nearEdge = { r = 0.1, g = 0.2, b = 0.3 },
             tooClose = { r = 1, g = 1, b = 1 }, tooFar = { r = 0, g = 0, b = 0 }
-        }
+        },
+        opacity = { inRange = 0, nearEdge = 50, tooClose = 100, tooFar = 1 }
     }
     local ns, env = Login(Copy(saved))
     H.same(ns.settings:Used(), saved, "kept")
     H.same({ env.markerSize, env.updates or false }, { 20, false }, "the marker follows them")
 
-    ns = Login({ enabled = "yes", shape = "star", size = 99, offsetX = "x", colors = { inRange = { r = 1 }, tooFar = 3 } })
+    ns = Login({ enabled = "yes", shape = "star", position = "middle", size = 99, offsetX = "x", colors = { inRange = { r = 1 }, tooFar = 3 } })
     local expected = Copy(DEFAULTS)
     expected.size = 32
     H.same(ns.settings:Used(), expected, "cleaned")
@@ -100,8 +102,11 @@ H.test("every setting is on the page with its tooltip and changes the marker's s
     for _, entry in ipairs(ns.settings.def.list) do
         local path = entry.path
         local default = "Default: " .. ns.settings:Describe(path, entry.default)
-        local controls = { Control(path ~= "shape" and path or "shapecircle") }
-        if entry.kind == "boolean" then
+        local controls = { env["ForeverRangeIndicatorSettings" .. path] }
+        if entry.path:find("^opacity") then
+            -- set in the color picker of its state's color, below
+            H.eq(entry.default, 100, path .. ": solid")
+        elseif entry.kind == "boolean" then
             Has(Tip(env, controls[1]), default)
             Click(controls[1])
             H.eq(ns.settings:Get(path), not entry.default, path .. " saved")
@@ -122,13 +127,26 @@ H.test("every setting is on the page with its tooltip and changes the marker's s
             H.eq(ns.settings:Get(path), entry.max, path .. " saved")
         else
             Has(Tip(env, controls[1]), default)
+            local picker, opacity = env.ColorPickerFrame, path:gsub("colors", "opacity")
+            local alpha = 0.1
+            function picker:GetColorRGB() return 0.5, 0.25, 0.75 end
+            function picker:GetColorAlpha() return alpha end
+            -- as the client's: it can tell of a change while it opens, with the opacity of the color it showed before
+            function picker:SetupColorPickerAndShow(shown)
+                self.info = shown
+                shown.swatchFunc()
+                alpha = shown.opacity
+            end
             controls[1].scripts.OnClick(controls[1])
-            local info = env.ColorPickerFrame.info
-            function env.ColorPickerFrame:GetColorRGB() return 0.5, 0.25, 0.75 end
+            local info = picker.info
+            H.same({ ns.settings:Get(path), ns.settings:Get(opacity), info.opacity }, { entry.default, 100, 1 },
+                path .. ": opening changes nothing")
+            alpha = 0
             info.swatchFunc()
-            H.same(ns.settings:Get(path), { r = 0.5, g = 0.25, b = 0.75 }, path .. " follows the color picker")
+            H.same({ ns.settings:Get(path), ns.settings:Get(opacity) }, { { r = 0.5, g = 0.25, b = 0.75 }, 0 },
+                path .. " follows the color picker")
             info.cancelFunc()
-            H.same(ns.settings:Get(path), entry.default, path .. " back on Cancel")
+            H.same({ ns.settings:Get(path), ns.settings:Get(opacity) }, { entry.default, 100 }, path .. " back on Cancel")
         end
         ns.SetOption(path, entry.default)
     end
@@ -145,7 +163,7 @@ end)
 H.test("Defaults asks first, leaves the switch alone and can be undone", function()
     local ns, env, Control = Login({ enabled = false, size = 20, shape = "ring" })
     Click(Control("Defaults"))
-    Has(env.question, "2 of 9 differ from the defaults.")
+    Has(env.question, "2 of 14 differ from the defaults.")
     H.eq(ns.settings:Get("size"), 20, "nothing before the answer")
     env.Accept()
     local expected = Copy(DEFAULTS)

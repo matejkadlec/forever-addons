@@ -10,11 +10,13 @@ local H = require("harness")
 -- (FRV-350: mail held back on the server, C_Mail.CanCheckInbox and CheckInbox). Since 1.2: Collect gold and items
 -- (FRV-351), the selection's checkboxes on the inbox's 7 rows and Collect selected (FRV-352: pages, mails leaving,
 -- a selected mail that changed). Since 1.3: Collect gold by itself when the mailbox opens (FRV-603), free room only in
--- normal bags (FRV-656), the rows' background colors (FRV-657) and the settings page (FRV-659). The client's answers
+-- normal bags (FRV-656), the rows' background colors (FRV-657) and the settings page (FRV-659). Since 1.6: a
+-- right-click on the arrow, a sound at the end, the boxes' switch (FRV-593). The client's answers
 -- are faked here; whether the live client answers like this is the in-game test's job.
 
 local FOLDER = "addons/ForeverEnhancedMailbox"
-local FILES = { "Locale.lua", "Core.lua", "RecipientList.lua", "ForeverEnhancedMailbox.lua", "MailButton.lua",
+local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "Locale.lua", "Core.lua", "RecipientList.lua",
+    "SettingsList.lua", "ForeverEnhancedMailbox.lua", "MailButton.lua",
     "Selection.lua", "RowColors.lua", "Recipients.lua", "GoldSubject.lua", "SettingsPanel.lua" }
 
 -- A value the fake client hides (issecretvalue is true only for it)
@@ -1307,7 +1309,7 @@ H.test("no run starts while Open All runs, a command is pending, the inbox is cl
     H.eq(#seen.takes, 0, "no take yet (the first step comes with the next frame)")
 end)
 
-H.test("with Go on after the inbox refreshes off, a run ends with the shown list and says what waits on the server",
+H.test("without waiting for the next mails, a run ends with the shown list and says what waits on the server",
     function()
     local ns, env = Load({ serverTotal = 120, mails = { Mail({ subject = "A", money = 10000 }) } })
     ns.SetOption("refresh", false)
@@ -1404,6 +1406,10 @@ H.test("/fem shows the help; keep, gold, items, stop and wrong input", function(
     Slash(env, "")
     H.eq(#Printed(env, "[FEM] Commands:"), 1, "help header")
     H.eq(#Printed(env, "/fem keep <n> - Set Keep free bag slots"), 1, "keep in the help")
+    local order = {}
+    for i = 2, #env.printed do order[#order + 1] = Plain(env.printed[i]):match("^  /fem ?(%l*)") end
+    H.eq(table.concat(order, " "), " on off gold items all selected clear stop options keep stacks refresh types type debug "
+        .. "help", "what does something first, then what sets an option")
     H.eq(Plain(env.printed[#env.printed]), "  /fem help - Show this help", "help last")
     env.printed = {}
     Slash(env, "keep 4")
@@ -1434,19 +1440,21 @@ H.test("/fem debug prints the state, the last step and the inbox", function()
     Run(ns, env)
     env.printed = {}
     Slash(env, "debug")
-    H.eq(#Printed(env, "[FEM] ForeverEnhancedMailbox v0.0.0-test debug: on"), 1, "header")
+    H.eq(#Printed(env, "[FEM] Forever Enhanced Mailbox v0.0.0-test debug: on"), 1, "header")
     H.eq(#Printed(env, "state: inbox open true, Open All running false, command pending false, free bag slots 20 (keep 0)"),
         1, "state")
+    H.eq(#Printed(env, "options (All characters): top up stacks on, wait for the next mails on; when the mailbox opens: "
+        .. "items off, gold off; selection boxes on, right-click none, end sound off"), 1, "options")
     H.eq(#Printed(env, "last step: TakeInboxMoney(1): 1s from Auction House: success"), 1, "last step")
     H.eq(#Printed(env, "last run: Collected 1s from 1 mail."), 1, "last run")
     H.eq(#Printed(env, "1. Tester | COD | money 0c | Linen x5 [1] | COD 90s, left alone"), 1, "the COD mail")
 end)
 
--- The settings of a player who changed nothing (1.3)
+-- The settings of a player who changed nothing (1.3; since 1.6 with the three of FRV-593)
 local function Defaults(changes)
     local settings = { enabled = true, keepFree = 5, stacks = true, refresh = true, autoItems = true, autoGold = true,
         hint = true, rowColors = true, rowColorsExpiring = false, expireDays = 3, recipients = true, recipientsAlts = true,
-        recentCount = 5, goldSubject = true }
+        recentCount = 5, goldSubject = true, rightClick = "none", endSound = false, selectBoxes = true }
     for key, value in pairs(changes) do settings[key] = value end
     return settings
 end
@@ -1459,8 +1467,9 @@ H.test("the saved settings are cleaned at load", function()
     H.same(ns.GetDB(), Defaults({ enabled = false, keepFree = 7, hint = false, kinds = ALL_KINDS }),
         "1.0's settings kept, the new ones added")
     ns = Load({ settings = { enabled = "yes", keepFree = 99, hint = nil, stacks = 1, refresh = "no", kinds = "all",
-        autoItems = "on", autoGold = 0, rowColors = "x", expireDays = "soon", recentCount = 2.5 } })
-    H.same(ns.GetDB(), Defaults({ kinds = ALL_KINDS }), "defaults for broken values")
+        autoItems = "on", autoGold = 0, rowColors = "x", expireDays = "soon", recentCount = {}, rightClick = "selected",
+        endSound = 1, selectBoxes = "no" } })
+    H.same(ns.GetDB(), Defaults({ keepFree = 20, kinds = ALL_KINDS }), "defaults for broken values, 99 slots as 20")
     -- "Keep free bag slots" 0, the default until 1.2, stays; the mail types keep their saved key
     ns = Load({ settings = { enabled = true, keepFree = 0, hint = true, stacks = false, refresh = false,
         kinds = { won = false, other = false, expired = "x" }, expireDays = 30, recentCount = 0 } })
@@ -1479,38 +1488,161 @@ H.test("the number of recipients saved by 1.3 stays only when the player changed
     H.eq(ns.GetDB().recentCount, 3, "3 chosen since")
 end)
 
-H.test("a number outside its range becomes the nearest end, no number is refused", function()
+H.test("a number outside its range becomes the nearest end, a value that is not valid changes nothing", function()
     local ns = Load({ settings = {} })
-    H.eq(ns.SetNumber("expireDays", "0"), true, "0 days")
+    ns.SetOption("expireDays", 0)
     H.eq(ns.GetDB().expireDays, 1, "1 day")
-    ns.SetNumber("expireDays", 30)
+    ns.SetOption("expireDays", 30)
     H.eq(ns.GetDB().expireDays, 29, "29 days")
-    ns.SetNumber("recentCount", 21)
+    ns.SetOption("recentCount", 21)
     H.eq(ns.GetDB().recentCount, 20, "20 recipients")
-    ns.SetNumber("recentCount", "0")
-    H.eq(ns.GetDB().recentCount, 1, "1 recipient")
-    H.eq(ns.SetNumber("recentCount", ""), false, "nothing typed")
-    H.eq(ns.SetNumber("hint", 3), false, "no number setting")
-    H.eq(ns.GetDB().recentCount, 1, "unchanged")
+    ns.SetOption("recentCount", "")
+    ns.SetOption("hint", 3)
+    ns.SetOption("rightClick", "selected")
+    H.same({ ns.GetDB().recentCount, ns.GetDB().hint, ns.GetDB().rightClick }, { 20, true, "none" }, "unchanged")
 end)
 
-H.test("Defaults restores the settings", function()
+H.test("Defaults restores the settings but the Enable switch, Undo brings them back", function()
     local ns, env = Load()
     ns.SetKeep(9)
     ns.SetOption("hint", false)
-    ns.SetOption("stacks", false)
-    ns.SetOption("refresh", false)
     ns.SetOption("rowColorsExpiring", true)
-    ns.SetNumber("expireDays", 12)
+    ns.SetOption("expireDays", 12)
+    ns.SetOption("rightClick", "all")
     ns.SetKind("won", false)
-    ns.ResetToDefaults()
+    ns.settings:ResetSet("*")
     H.same(ns.GetDB(), Defaults({ kinds = ALL_KINDS }), "defaults")
-    H.eq(#Printed(env, "[FEM] Default settings restored"), 1, "chat")
+    H.eq(#Printed(env, "[FEM] All characters: Enhanced Mailbox settings reset to the defaults."), 1, "chat")
     -- a switch after Defaults does not change the defaults themselves
     ns.SetKind("sold", false)
-    H.eq(ns.DEFAULTS.kinds.sold, true, "DEFAULTS untouched")
-    ns.ResetToDefaults()
-    H.eq(ns.GetDB().kinds.sold, true, "on again")
+    H.eq(ns.settings:GetDefault("kinds.sold"), true, "the default untouched")
+    ns.settings:Undo(1)
+    H.same({ ns.GetDB().keepFree, ns.GetDB().rightClick, ns.GetDB().kinds.won }, { 9, "all", false }, "Undo")
+end)
+
+--------------------------------------------------------------------------------
+-- The right-click, the sound at the end and the boxes' switch (FRV-593)
+--------------------------------------------------------------------------------
+
+-- An inbox with gold and an item
+local function TwoMails()
+    return { Mail({ subject = "Gold", money = 100 }), Mail({ subject = "Item", items = { [1] = { itemID = 2589 } } }) }
+end
+
+H.test("a right-click on the arrow starts the run picked in the settings, nothing by default", function()
+    for _, case in ipairs({ { "none" }, { "gold", "money" }, { "items", "item" }, { "all", "money item" } }) do
+        local ns, env, seen = Load({ mails = TwoMails() })
+        local arrow = env.ForeverEnhancedMailboxButton
+        ns.SetOption("rightClick", case[1])
+        arrow.scripts.OnClick(arrow, "RightButton")
+        H.eq(env.menu, nil, case[1] .. ": no menu")
+        H.eq(ns.RunMode(), case[2] and case[1] or nil, case[1] .. ": the run")
+        Run(ns, env)
+        local kinds = {}
+        for i, take in ipairs(seen.takes) do kinds[i] = take.kind end
+        H.eq(table.concat(kinds, " "), case[2] or "", case[1] .. ": what it takes")
+        arrow.scripts.OnClick(arrow, "LeftButton")
+        H.eq(env.menu ~= nil, true, case[1] .. ": the left button opens the menu")
+        arrow.scripts.OnEnter(arrow)
+        H.eq(table.concat(env.GameTooltip.lines, "\n"):find("Right-click", 1, true) ~= nil, case[2] ~= nil,
+            case[1] .. ": the tooltip's line")
+    end
+end)
+
+H.test("the right-click has the checks of the menu's run and stops a run, by default it does neither", function()
+    local ns, env, seen = Load({ mails = TwoMails() })
+    local arrow = env.ForeverEnhancedMailboxButton
+    ns.Start("gold")
+    arrow.scripts.OnClick(arrow, "RightButton")
+    H.eq(ns.IsRunning(), true, "nothing by default, also on the stop sign")
+    ns.SetOption("rightClick", "gold")
+    arrow.scripts.OnClick(arrow, "RightButton")
+    H.eq(ns.IsRunning(), false, "stopped")
+    env.pending = { at = env.clock, kind = "money" }
+    arrow.scripts.OnClick(arrow, "RightButton")
+    H.eq(#Printed(env, "Failed to collect mail. The last mail command has no answer yet"), 1, "a pending command")
+    H.eq(#seen.takes, 0, "nothing taken")
+end)
+
+-- The sounds played
+local function Listen(env)
+    local sounds = {}
+    env.SOUNDKIT = { IG_QUEST_LIST_COMPLETE = 878 }
+    env.PlaySound = function(kit) sounds[#sounds + 1] = kit end
+    return sounds
+end
+
+H.test("the sound at the end of a collection: off by default, one per run, none when the player ends it", function()
+    local ns, env = Load({ mails = TwoMails() })
+    local sounds = Listen(env)
+    ns.Start("gold")
+    Run(ns, env)
+    H.same(sounds, {}, "off by default")
+    ns.SetOption("endSound", true)
+    ns.Start("items")
+    H.same(sounds, {}, "not at the start")
+    Run(ns, env)
+    H.same(sounds, { 878 }, "at the end")
+    for _, reason in ipairs({ "stopped", "closed", "inbox", "off", "openAll", "world" }) do
+        env.mails = TwoMails()
+        ns.Start("gold")
+        ns.Stop(reason)
+    end
+    H.same(sounds, { 878 }, "no sound for what the player did")
+    ns.Start("gold")
+    ns.Stop("timeout")
+    H.same(sounds, { 878, 878 }, "a run that stopped by itself")
+end)
+
+H.test("the automatic collection ends with one sound, also when it goes on for the gold at the bag limit", function()
+    local ns, env = Load({ free = 5, serverTotal = 120, settings = { endSound = true }, mails = {
+        Mail({ subject = "Item", items = { [1] = { itemID = 2589 } } }), Mail({ subject = "Gold", money = 100 }) } })
+    local sounds = Listen(env)
+    env.FireEvent("MAIL_SHOW")
+    Run(ns, env, 3, true)
+    H.eq(ns.RunMode(), "gold", "the items' run is over, the gold's waits for the next list")
+    H.same(sounds, {}, "no sound between the two")
+    Run(ns, env, 200)
+    H.eq(ns.IsRunning(), false, "over")
+    H.same(sounds, { 878 }, "one sound")
+end)
+
+H.test("without the selection boxes the rows are Blizzard's own, Collect selected goes and the ticks with it", function()
+    local ns, env, seen = Load({ mails = TwoMails() })
+    local function Boxes()
+        local shown = 0
+        for i = 1, 7 do shown = shown + (env["ForeverEnhancedMailboxSelect" .. i]:IsShown() and 1 or 0) end
+        return shown
+    end
+    local box = env.ForeverEnhancedMailboxSelect1
+    box.scripts.OnClick(box)
+    H.same({ Boxes(), ns.SelectedCount() }, { 2, 1 }, "a box per mail, one ticked")
+    ns.SetOption("selectBoxes", false)
+    H.same({ Boxes(), ns.SelectedCount() }, { 0, 0 }, "no box, no tick")
+    env.TurnPage(1)
+    H.eq(Boxes(), 0, "nor after an inbox update")
+    H.eq(MenuTexts(env), "Collect gold: 1s | Collect items: 1 item | Collect gold and items: 1s and 1 item | - | Settings",
+        "the menu")
+    Slash(env, "selected")
+    H.eq(#Printed(env, "Failed to collect mail. The boxes to select mails with are off: switch on \"Show the selection boxes "
+        .. "on the mail rows\" in the settings (/fem options)"), 1, "/fem selected says why")
+    H.eq(#seen.takes, 0, "nothing taken")
+    ns.SetOption("selectBoxes", true)
+    H.same({ Boxes(), ns.SelectedCount() }, { 2, 0 }, "back, nothing ticked")
+end)
+
+H.test("a Collect selected that runs goes on when the boxes are switched off, then the selection is empty", function()
+    local ns, env, seen = Load({ mails = TwoMails() })
+    for i = 1, 2 do
+        local box = env["ForeverEnhancedMailboxSelect" .. i]
+        box.scripts.OnClick(box)
+    end
+    ns.Start("selected")
+    ns.SetOption("selectBoxes", false)
+    Run(ns, env)
+    H.eq(#seen.takes, 2, "both mails")
+    H.same(Summaries(env), { "[FEM] Collected 1s and 1 item from 2 selected mails." }, "chat")
+    H.eq(#ns.GetSelection(), 0, "empty")
 end)
 
 --------------------------------------------------------------------------------
@@ -1861,7 +1993,7 @@ H.test("/fem refresh switches the option; off, a run ends with the shown list", 
     local ns, env, seen = Load({ mails = Held(1, "Shown "), serverQueue = Held(3) })
     Slash(env, "refresh off")
     H.eq(ns.GetDB().refresh, false, "off")
-    H.eq(#Printed(env, "[FEM] Go on after the inbox refreshes set to off"), 1, "the line")
+    H.eq(#Printed(env, "[FEM] Wait for the next mails when the inbox holds more than it shows: set to off"), 1, "the line")
     ns.Start("gold")
     Run(ns, env)
     H.eq(#Printed(env, "waiting"), 0, "no wait")
@@ -2528,9 +2660,9 @@ H.test("each row gets the color of its mail's days left, in step with the list a
     table.remove(env.mails, 1)
     env.FireEvent("MAIL_INBOX_UPDATE")
     H.eq(RowColors(env), "goorrgr", "the mails moved up")
-    ns.SetNumber("expireDays", 1)
+    ns.SetOption("expireDays", 1)
     H.eq(RowColors(env), "gggrrgr", "a threshold of 1 day")
-    ns.SetNumber("expireDays", 11)
+    ns.SetOption("expireDays", 11)
     H.eq(RowColors(env), "ooorror", "a threshold of 11 days")
 end)
 
@@ -2845,6 +2977,10 @@ H.test("a mail pushed out by a new list after a take without effect does not cou
     end
 end)
 
+-- The end of the line for mails left alone after a take was given up (FRV-1048)
+local NOT_TRIED = ": an earlier take from the same or an identical mail did not show in the inbox in time. Tick them again once the "
+    .. "inbox has caught up."
+
 H.test("Collect selected: after a take is given up its identical mails wait for the next click (FRV-1027)", function()
     -- the first take is confirmed and shows only after its four tries, at any moment of the takes after it
     for _, apart in ipairs({ 0, 0.01 }) do
@@ -2859,7 +2995,7 @@ H.test("Collect selected: after a take is given up its identical mails wait for 
             local scene = string.format("%s, shown after %.2f s", apart == 0 and "sent together" or "sent apart", 9 + step * 0.05)
             local text = Summaries(env)[1]
             if env.free == 39 then
-                H.eq(text, "[FEM] Collected 1 item from 1 selected mail. 3 items could not be taken: taking had no effect.", scene)
+                H.eq(text, "[FEM] Collected 1 item from 1 selected mail. 3 items were not tried" .. NOT_TRIED, scene)
                 H.eq(#ns.GetSelection(), 0, scene .. ": they are not ticked any more")
                 Run(ns, env, 20, true)
                 TickRows(env, { 1, 2, 3 })
@@ -2888,7 +3024,7 @@ H.test("Collect selected: a mail given up and counted leaves while the next take
             local came = 40 - env.free
             local text = Summaries(env)[1]
             H.eq(text:match("^%[FEM%] Collected (%d) items? from %d selected mails?"), tostring(came), scene .. ": " .. text)
-            H.eq(text:find("could not be taken", 1, true) ~= nil, came == 1, scene .. ": " .. text)
+            H.eq((text:find("could not be taken", 1, true) or text:find("was not tried", 1, true)) ~= nil, came == 1, scene .. ": " .. text)
         end
     end
 end)
@@ -2899,14 +3035,16 @@ H.test("Collect selected: a mail given up and counted leaves while its twin's ta
             local mails = Hats(3)
             for _, mail in ipairs(gold and mails or {}) do mail.items, mail.money = {}, 100 end
             mails[2].stuck = true
-            local ns, env = Load({ free = 40, mails = mails })
+            local ns, env, seen = Load({ free = 40, mails = mails })
             TickRows(env, { 1, 2 })
             env.lateTakes[1] = { after = 9 + step * 0.25, says = true }
             ns.Start("selected")
             Run(ns, env)
+            -- (shown while the first is still held: its twin is tried, else it is left alone)
+            local tried = #seen.takes > 4
             H.same(Summaries(env), { "[FEM] Collected " .. (gold and "1s" or "1 item") .. " from 1 selected mail. "
-                .. (gold and "The money of 1 selected mail" or "1 item") .. " could not be taken: taking had no effect." },
-                string.format("%s, shown after %.2f s", gold and "gold" or "hats", 9 + step * 0.25))
+                .. (gold and "The money of 1 selected mail" or "1 item") .. (tried and " could not be taken: taking had no effect."
+                or " was not tried" .. NOT_TRIED) }, string.format("%s, shown after %.2f s", gold and "gold" or "hats", 9 + step * 0.25))
         end
     end
 end)
@@ -2991,6 +3129,325 @@ H.test("Collect selected: the next click takes no identical mail that is not tic
             end
         end
     end
+end)
+
+-- A click on the box of each of these mails that the inbox still lists
+local function TickMails(env, wanted)
+    for _, mail in ipairs(wanted) do
+        for row, listed in ipairs(env.mails) do
+            if listed == mail then TickRows(env, { row }) end
+        end
+    end
+end
+
+H.test("Collect selected: the same mails ticked again before a late take shows, no mail that is not ticked is taken (FRV-1048)", function()
+    local refusals, collected = 0, 0
+    -- "others": two more identical mails of another subject below, one of them ticked
+    for _, others in ipairs({ false, true }) do
+        for _, gap in ipairs({ 0, 5 }) do
+            for _, wait in ipairs({ 0, 0.5, 2 }) do
+                for step = 0, 40, 2 do
+                    local mails = Hats(4)
+                    for i, mail in ipairs(mails) do mail.days = 20 - (i - 1) * gap / 86400 end
+                    if others then
+                        for i = 5, 6 do mails[i] = Mail({ subject = "Auction expired: Cap", days = 20, items = { [1] = { itemID = 77 } } }) end
+                    end
+                    local own = { unpack(mails) }
+                    local ticked = { own[1], own[2], own[4], own[5] }
+                    local ns, env = Load({ free = 40, mails = mails })
+                    TickMails(env, ticked)
+                    env.lateTakes[1] = { after = 9 + step * 0.2, says = step % 4 == 0 }
+                    ns.Start("selected")
+                    Run(ns, env)
+                    -- ticked again at once, the click comes a moment later
+                    TickMails(env, ticked)
+                    Run(ns, env, wait, true)
+                    ns.Start("selected")
+                    if not ns.IsRunning() then refusals = refusals + 1 end
+                    Run(ns, env)
+                    Run(ns, env, 20, true)
+                    local scene = string.format("%s, %d s apart, click after %.1f s, step %d", others and "with others" or "alone", gap, wait, step)
+                    H.eq(own[3].items[1] ~= nil, true, scene .. ": the one not ticked keeps its item")
+                    H.eq(not others or own[6].items[1] ~= nil, true, scene .. ": so does the one of the others")
+                    -- the inbox has caught up: what is ticked now is collected as ever
+                    ns.ClearSelection()
+                    TickMails(env, ticked)
+                    ns.Start("selected")
+                    Run(ns, env)
+                    for i, mail in ipairs(own) do
+                        H.eq(mail.items[1] ~= nil, i == 3 or i == 6, scene .. ": mail " .. i .. " in the end")
+                    end
+                    collected = collected + 1
+                end
+            end
+        end
+    end
+    H.eq(refusals > 0 and refusals < collected, true, "some clicks came too early, not all: " .. refusals .. " of " .. collected)
+end)
+
+H.test("Collect selected waits for a late take only while it could take a wrong mail, and a minute at most (FRV-1048)", function()
+    local function GivenUp(rows)
+        local mails = Hats(3)
+        mails[1].stuck = true
+        local ns, env, seen = Load({ free = 40, mails = mails })
+        TickRows(env, rows)
+        ns.Start("selected")
+        Run(ns, env)
+        env.printed = {}
+        TickRows(env, rows)
+        ns.Start("selected")
+        return ns, env, seen
+    end
+    -- every identical mail is ticked: there is none to take by mistake
+    local ns = GivenUp({ 1, 2, 3 })
+    H.eq(ns.IsRunning(), true, "all ticked: it starts")
+    local env, seen
+    ns, env, seen = GivenUp({ 1, 2 })
+    H.eq(ns.IsRunning(), false, "one is not ticked: it waits")
+    local seconds = tonumber(table.concat(env.printed):match("at the latest in (%d+) s"))
+    H.eq(seconds ~= nil and seconds > 30 and seconds <= 60, true, "the line names the wait: " .. Plain(table.concat(env.printed)))
+    H.eq(ns.SelectedCount(), 2, "the ticks stay")
+    Run(ns, env, seconds, true)
+    seen.takes = {}
+    ns.Start("selected")
+    H.eq(ns.IsRunning(), true, "after that it starts")
+    Run(ns, env)
+    H.eq(seen.takes[1].mail == env.mails[1], true, "and tries the mail again")
+end)
+
+H.test("Collect selected: the only mail shown is taken while the server holds more, the next list brings a lookalike (FRV-1048)", function()
+    for _, says in ipairs({ true, false }) do
+        for _, stop in ipairs({ false, 0.15, 0.2, 0.3, 0.45 }) do
+            local mails, queue = Hats(1), Hats(2)
+            mails[1].days, queue[1].days, queue[2].days = 20, 20 - 60 / 86400, 20 - 120 / 86400
+            local ns, env = Load({ free = 40, mails = mails, serverQueue = queue })
+            if not says then
+                local fire = env.FireEvent
+                env.FireEvent = function(event, ...)
+                    if event ~= "MAIL_SUCCESS" then return fire(event, ...) end
+                end
+            end
+            TickRows(env, { 1 })
+            ns.Start("selected")
+            Run(ns, env, stop or 30)
+            if stop then ns.Stop() end
+            local scene = (says and "" or "without a word, ") .. (stop and "stopped after " .. stop .. " s" or "ended")
+            H.eq(env.free, 39, scene .. ": the mail was taken")
+            env.DeliverList()
+            H.eq(#ns.GetSelection(), 0, scene .. ": no mail of the next list is ticked")
+            ns.Start("selected")
+            Run(ns, env)
+            H.eq(env.free, 39, scene .. ": nor taken")
+            -- one the player ticks now is collected
+            env.printed = {}
+            TickRows(env, { 1 })
+            ns.Start("selected")
+            Run(ns, env)
+            H.eq(env.free, 38, scene .. ": the one ticked then is: " .. Plain(table.concat(env.printed)))
+        end
+    end
+end)
+
+H.test("Collect selected: a new list brings a lookalike while an earlier run's take may still show (FRV-1048)", function()
+    for _, top in ipairs({ false, true }) do
+        for _, after in ipairs({ 11, 11.5, 12, 14, 40 }) do
+            for frames = 1, 30, 2 do
+                local mails, queue = Hats(3), Hats(1)
+                for i, mail in ipairs(mails) do mail.days = 20 - i / 86400 end
+                queue[1].days = 20 - (top and 90 or 94) / 86400
+                local own, new = { unpack(mails) }, queue[1]
+                local ns, env = Load({ free = 40, mails = mails, serverQueue = queue })
+                TickMails(env, own)
+                env.lateTakes[1] = { after = after }
+                ns.Start("selected")
+                Run(ns, env)
+                TickMails(env, own)
+                ns.Start("selected")
+                Run(ns, env, frames * 0.05)
+                local scene = string.format("%s, shown after %.1f s, list after %d frames", top and "above" or "below", after, frames)
+                NextList(env, top)
+                Run(ns, env)
+                H.eq(ns.IsRunning(), false, scene .. ": it ends")
+                H.eq(new.items[1] ~= nil, true, scene .. ": the new mail is not taken")
+                -- nor by the next click
+                Run(ns, env, 0.2, true)
+                ns.Start("selected")
+                Run(ns, env)
+                H.eq(new.items[1] ~= nil, true, scene .. ": nor by the next click")
+            end
+        end
+    end
+end)
+
+H.test("Collect selected stopped while a confirmed take is still listed: a tick below it stays on its mail (FRV-1048)", function()
+    -- a mail that looks like the ticked one is above the one that was taken, all sent in the same moment
+    local mails = { Hats(1)[1], Mail({ subject = "Taken", items = { [1] = { itemID = 77 } } }), Hats(1)[1] }
+    local own = { unpack(mails) }
+    local ns, env = Load({ free = 40, mails = mails })
+    TickRows(env, { 2, 3 })
+    env.lateTakes[1] = { after = 3, says = true }
+    ns.Start("selected")
+    Run(ns, env, 0.5)
+    ns.Stop()
+    H.eq(#env.mails, 3, "all are still listed")
+    ns.RefreshSelection()
+    ns.RefreshSelection()
+    H.eq(env.ForeverEnhancedMailboxSelect1:GetChecked(), false, "the mail that looks like it is not ticked")
+    H.eq(env.ForeverEnhancedMailboxSelect3:GetChecked(), true, "the ticked one is")
+    Run(ns, env, 5, true)
+    ns.Start("selected")
+    Run(ns, env)
+    H.eq(own[1].items[1] ~= nil, true, "nor taken by the next click")
+end)
+
+H.test("identical mails that were never tried are named with a reason of their own (FRV-1048)", function()
+    for _, gold in ipairs({ false, true }) do
+        local mails = Hats(4)
+        for _, mail in ipairs(gold and mails or {}) do mail.items, mail.money = {}, 100 end
+        mails[1].stuck = true
+        local ns, env, seen = Load({ free = 40, mails = mails })
+        TickRows(env, { 1, 2, 3 })
+        ns.Start("selected")
+        Run(ns, env)
+        for _, take in ipairs(seen.takes) do H.eq(take.index, 1, "only the first was tried") end
+        H.same(Summaries(env), { "[FEM] Nothing collected. " .. (gold
+            and "The money of 1 selected mail could not be taken: taking had no effect. The money of 2 selected mails was not tried"
+            or "1 item could not be taken: taking had no effect. 2 items were not tried")
+            .. NOT_TRIED }, "chat")
+        env.printed = {}
+        Slash(env, "debug")
+        H.eq(#Printed(env, "taking it had no effect"), 1, "/fem debug: the one that was tried")
+        H.eq(#Printed(env, "not tried: an earlier take from the same or an identical mail did not show in time"), 2, "/fem debug: the others")
+    end
+end)
+
+H.test("a late take shows while another collection runs: no tick moves to a mail that has none (FRV-1048)", function()
+    local during = 0
+    for _, mode in ipairs({ "gold", "items" }) do
+        for step = 0, 24 do
+            -- (the other collection is busy with a mail that has no effect, "Parcel" is nothing for Collect gold)
+            local mails = Hats(4)
+            mails[5] = Mail({ subject = "Stuck", stuck = true, money = mode == "gold" and 100 or 0,
+                items = mode == "items" and { [1] = { itemID = 77 } } or nil })
+            local own = { unpack(mails) }
+            local ns, env = Load({ free = 40, mails = mails, settings = { autoItems = false, autoGold = false,
+                kinds = mode == "items" and { expired = false } or nil } })
+            TickMails(env, { own[1], own[2] })
+            env.lateTakes[1] = { after = 9 + step * 0.5 }
+            ns.Start("selected")
+            Run(ns, env)
+            TickMails(env, { own[1], own[2] })
+            ns.Start(mode)
+            local before = #env.mails
+            Run(ns, env)
+            if #env.mails < before then during = during + 1 end
+            -- the minute is over: nothing holds the click back any more
+            Run(ns, env, 70, true)
+            ns.Start("selected")
+            Run(ns, env)
+            local scene = string.format("%s, shown after %.1f s", mode, 9 + step * 0.5)
+            H.eq(own[3].items[1] ~= nil and own[4].items[1] ~= nil, true, scene .. ": the ones not ticked keep their item")
+            -- what is ticked now is collected
+            ns.ClearSelection()
+            TickMails(env, { own[4] })
+            ns.Start("selected")
+            Run(ns, env)
+            H.eq(own[4].items[1], nil, scene .. ": the one ticked then is taken")
+        end
+    end
+    H.eq(during > 10, true, "it showed during the other collection: " .. during)
+end)
+
+H.test("Collect selected stopped during another try of the same mail: once it left, the next click waits for nothing (FRV-1048)", function()
+    local stopped = 0
+    for frames = 20, 120 do
+        local mails = Hats(3)
+        local own = { unpack(mails) }
+        local ns, env, seen = Load({ free = 40, mails = mails })
+        TickRows(env, { 1 })
+        env.lateTakes[1] = { after = 7 }
+        ns.Start("selected")
+        Run(ns, env, frames * 0.05)
+        if #seen.takes > 1 and #env.mails == 3 then
+            stopped = stopped + 1
+            local scene = string.format("stopped after %.1f s, %d tries", frames * 0.05, #seen.takes)
+            ns.Stop()
+            Run(ns, env, 8, true)
+            ns.RefreshSelection()
+            H.eq(#env.mails, 2, scene .. ": it left")
+            TickMails(env, { own[2] })
+            ns.Start("selected")
+            H.eq(ns.IsRunning(), true, scene .. ": the click is not refused")
+            Run(ns, env)
+            H.eq(own[2].items[1] == nil and own[3].items[1] ~= nil, true, scene .. ": only the ticked one came")
+        end
+    end
+    H.eq(stopped > 5, true, "stopped during another try: " .. stopped)
+end)
+
+H.test("Collect items stopped during another try of the same mail: once it left, Collect selected waits for nothing (FRV-1048)", function()
+    local stopped = 0
+    for frames = 20, 120 do
+        local mails = Hats(3)
+        local own = { unpack(mails) }
+        local ns, env, seen = Load({ free = 40, mails = mails, settings = { autoItems = false, autoGold = false } })
+        env.lateTakes[1] = { after = 7 }
+        env.refuse[2], env.refuse[3] = true, true
+        ns.Start("items")
+        Run(ns, env, frames * 0.05)
+        if #seen.takes == 4 and #env.mails == 3 then
+            stopped = stopped + 1
+            local scene = string.format("stopped after %.2f s", frames * 0.05)
+            ns.Stop()
+            Run(ns, env, 8, true)
+            ns.RefreshSelection()
+            H.eq(#env.mails, 2, scene .. ": it left")
+            TickMails(env, { own[2] })
+            ns.Start("selected")
+            H.eq(ns.IsRunning(), true, scene .. ": the click is not refused")
+            Run(ns, env)
+            H.eq(own[2].items[1] == nil and own[3].items[1] ~= nil, true, scene .. ": only the ticked one came")
+        end
+    end
+    H.eq(stopped > 0, true, "stopped during another try: " .. stopped)
+end)
+
+H.test("Collect items: a retry that empties the mail above keeps the open take of an identical one (FRV-1048)", function()
+
+    for _, tick in ipairs({ "early", "late" }) do
+        local mails = Hats(4)
+        local own = { unpack(mails) }
+        local ns, env, seen = Load({ free = 40, mails = mails, settings = { autoItems = false, autoGold = false } })
+        env.lateTakes[2] = { after = 25 }
+        for number = 1, 60 do env.refuse[number] = number ~= 2 and number ~= 5 end
+        ns.Start("items")
+        Run(ns, env, 24)
+        if ns.IsRunning() then ns.Stop() end
+        H.eq(#env.mails, 3, tick .. ": the first one came, the second is still listed")
+        TickMails(env, { own[3] })
+        if tick == "early" then
+            ns.Start("selected")
+            H.eq(ns.IsRunning(), false, "clicked before it left: it waits")
+        end
+        Run(ns, env, 15, true)
+        env.refuse = {}
+        ns.Start("selected")
+        Run(ns, env)
+        H.eq(own[4].items[1] ~= nil, true, tick .. ": the one never ticked keeps its item")
+    end
+end)
+
+H.test("an identical mail the server refused before another's take was given up is named as refused (FRV-1048)", function()
+    local mails = Hats(3)
+    mails[2].stuck = true
+    local ns, env = Load({ free = 40, mails = mails })
+    TickRows(env, { 1, 2, 3 })
+    env.refuse[1] = true
+    ns.Start("selected")
+    Run(ns, env)
+    local text = Summaries(env)[1]
+    H.eq(text:find("1 item could not be taken: the server refused", 1, true) ~= nil, true, text)
+    H.eq(text:find("1 item was not tried", 1, true) ~= nil, true, text)
 end)
 
 H.test("Collect selected stopped right after a take: the next click takes no identical mail that is not ticked (FRV-1027)", function()
@@ -3113,5 +3570,105 @@ H.test("stopped while the last take is confirmed but still listed: counted once,
         env.printed = {}
         Slash(env, "debug")
         H.eq(#Printed(env, "the run ended first"), 1, scene .. ": /fem debug names one mail as left")
+    end
+end)
+
+-- The inbox of the tests below: twins all sent in the same moment
+local function Twins(count, mode)
+    local mails = Hats(count)
+    for _, mail in ipairs(mails) do
+        mail.days = 20
+        if mode ~= "items" then mail.money = 100 end
+        if mode == "gold" then mail.items = {} end
+    end
+    return mails
+end
+
+-- Whether a mail still holds all it came with
+local function Full(mail, mode)
+    return (mode == "items" or mail.money == 100) and (mode == "gold" or mail.items[1] ~= nil)
+end
+
+H.test("another collection stopped: Collect selected takes no identical mail that was never ticked (FRV-1060)", function()
+    local some = 0
+    for _, mode in ipairs({ "gold", "items", "all" }) do
+        for ticked = 1, 4 do
+            for frames = 1, 40, 2 do
+                local mails = Twins(4, mode)
+                local own = { unpack(mails) }
+                local ns, env = Load({ free = 40, mails = mails, settings = { autoItems = false, autoGold = false } })
+                TickMails(env, { own[ticked] })
+                ns.Start(mode)
+                Run(ns, env, frames * 0.05)
+                if ns.IsRunning() then ns.Stop() end
+                Run(ns, env, 1, true)
+                ns.RefreshSelection()
+                local left = {}
+                for i, mail in ipairs(own) do
+                    if i ~= ticked and Full(mail, mode) then left[#left + 1] = mail end
+                end
+                if #left > 0 and not Full(own[ticked], mode) then some = some + 1 end
+                ns.Start("selected")
+                Run(ns, env)
+                for _, mail in ipairs(left) do
+                    H.eq(Full(mail, mode), true, string.format("%s, %d ticked, stopped after %.2f s: one never ticked", mode, ticked,
+                        frames * 0.05))
+                end
+            end
+        end
+    end
+    H.eq(some > 10, true, "the ticked one was gone and others were left: " .. some)
+end)
+
+H.test("another collection ended: the ticks of mails unlike those it took stay on their own mails (FRV-1060)", function()
+    for _, mode in ipairs({ "gold", "items", "all" }) do
+        for ticked = 1, 3 do
+            for frames = 5, 65, 6 do
+                -- (the mails below are of a type that is switched off)
+                local mails = {}
+                for i = 1, 4 do mails[i] = Mail({ subject = "Parcel " .. i, money = 100, items = { [1] = { itemID = 77 } }, days = 21 }) end
+                for _, mail in ipairs(Twins(3, "items")) do mails[#mails + 1] = mail end
+                local own = { unpack(mails) }
+                local ns, env = Load({ free = 40, mails = mails, settings = { autoItems = false, autoGold = false,
+                    kinds = { expired = false } } })
+                TickMails(env, { own[4 + ticked] })
+                ns.Start(mode)
+                Run(ns, env, frames * 0.05)
+                if ns.IsRunning() then ns.Stop() end
+                -- a take the stop met before its answer still may move the list: that costs the tick, never a wrong mail
+                local open = env.pending ~= nil
+                Run(ns, env, 1, true)
+                ns.Start("selected")
+                Run(ns, env)
+                local scene = string.format("%s, twin %d, stopped after %.2f s", mode, ticked, frames * 0.05)
+                for i = 1, 3 do
+                    if i ~= ticked then H.eq(own[4 + i].items[1] ~= nil, true, scene .. ": twin " .. i .. " keeps its item") end
+                end
+                H.eq(open or own[4 + ticked].items[1] == nil, true, scene .. ": the ticked one is taken")
+            end
+        end
+    end
+end)
+
+H.test("a new list during another collection: a tick stays on its mail or goes, never to a twin (FRV-1060)", function()
+    for _, top in ipairs({ false, true }) do
+        for ticked = 1, 2 do
+            for frames = 1, 30, 3 do
+                local mails = Sales(3)
+                for _, mail in ipairs(Twins(2, "items")) do mails[#mails + 1] = mail end
+                local own = { unpack(mails) }
+                local queue = { Mail({ subject = "Auction expired: Leather Hat", items = { [1] = { itemID = 10044 } } }) }
+                queue[1].days = 20 + 30 / 86400
+                local ns, env = Load({ free = 40, mails = mails, serverQueue = queue, settings = { autoItems = false, autoGold = false } })
+                local new = queue[1]
+                TickMails(env, { own[3 + ticked] })
+                RunWithList(ns, env, "gold", frames, top)
+                Run(ns, env, 1, true)
+                ns.Start("selected")
+                Run(ns, env)
+                local scene = string.format("%s, twin %d, list after %d frames", top and "above" or "below", ticked, frames)
+                H.eq(own[6 - ticked].items[1] ~= nil and new.items[1] ~= nil, true, scene .. ": no other mail is taken")
+            end
+        end
     end
 end)

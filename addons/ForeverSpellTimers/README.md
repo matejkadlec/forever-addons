@@ -8,7 +8,11 @@ Countdown bars for timed spells in **WoW: Forever**, so you see when one runs ou
 - **Hunters:** a reminder for a missing or wrong Aspect, Trueshot Aura, your tracking, your pet and your ammo. With the talent Summon Hawk also a bar for each of your hawks
 - **Priests:** a bar for Weakened Soul and Vampiric Embrace, and a reminder for missing Fortitude, Inner Fire, Divine Spirit and Shadowform
 - **Mages:** a bar for Ice Barrier, and a reminder for missing Arcane Intellect, armor, Ice Barrier and mana gem
-- **Other classes:** nothing yet, more spells are planned
+- **Warlocks:** a bar for Banish and Subjugate Demon, and a reminder for a missing demon, armor, Soul Link, Healthstone, Soulstone and weapon stone, and for low Soul Shards
+- **Warriors:** a bar for Death Wish, Recklessness, Shield Wall and Last Stand, and a reminder for a missing Battle Shout, the wrong stance and a tank without a shield
+- **Rogues:** a bar for Slice and Dice, Blade Flurry, Adrenaline Rush and Evasion, and a reminder for a weapon without a poison, or with one that is about to run out
+- **Druids:** a bar for Barkskin, Innervate, Tiger's Fury and Frenzied Regeneration, and a reminder for missing Mark of the Wild and Thorns and for a fight out of Cat, Bear or Moonkin Form
+- **Shamans:** a bar for your short totems, Rage of the Farseer and Lightning Mastery, and a reminder for a missing weapon imbue, for Water Shield or Lightning Shield once you have learned Water Shield, and in a group for a fight without a totem
 
 ## What you see
 
@@ -18,7 +22,13 @@ It works without any setting. The bars stand a little below the middle of your s
 - **Your hawks:** up to 2 bars of 18 seconds each. A third cast replaces the bar of the oldest hawk
 - **Your Power Word: Shield and Vampiric Embrace:** 15 seconds until the target of your last shield can be shielded again, and 30 seconds until you can cast Vampiric Embrace again. Bars for Power Infusion and Fade can be switched on in the settings
 - **Your Ice Barrier:** 60 seconds, as long as its bonus to your Frost damage. Bars for Arcane Power and Ice Block can be switched on in the settings
+- **Your Banish and Subjugate Demon:** 20 or 30 seconds by the rank of your Banish, and 5 minutes at most until the demon is free again
+- **Your Death Wish, Recklessness, Shield Wall and Last Stand:** 30, 15, 12 and 20 seconds. Bars for Retaliation, Sweeping Strikes, Shield Block and Battle Shout can be switched on in the settings
+- **Your Slice and Dice:** 9 to 21 seconds by your combo points, longer with Improved Slice and Dice. Blade Flurry, Adrenaline Rush and Evasion have 15 seconds each; a bar for Sprint can be switched on in the settings
+- **Your Barkskin, Innervate, Tiger's Fury and Frenzied Regeneration:** 15, 20, 6 and 10 seconds. Bars for Nature's Grasp and Dash can be switched on in the settings
+- **Your totems:** a bar for each element, with the name and icon of the totem that stands there. By default only for totems that last under a minute, such as Searing, Earthbind, Mana Tide or Grounding Totem; switch `Only totems that last under a minute` off to see them all
 - **Unsealed Wrath:** a line above the seal's bar tells you what to do next: `Cast Seal of Righteousness`, `Keep hitting 1/3`, `Hit to release 3`. It finds out in your fights whether Seal of Righteousness or Seal of Command does more damage with your weapon, and has you stack that one; until it knows, it goes by your weapon's speed. With a fast weapon (2.5 or faster) that is Seal of Righteousness and Seal of Fury, so fight with Seal of Command yourself for a while if you want it compared. Uncheck `Enable dynamic seal switching` in the settings to always go by the speed. It shows in a fight, in dungeons, raids and battlegrounds, and after a fight while you have stacks left, but out of a fight not while you are mounted or in a city; you can change that in the settings, also to show it in a group or with an enemy as your target
+  - **Out of mana:** in a fight with less than 10% of your mana it tells you to `Cast Seal of Wisdom` in place of the next damage seal, then to `Keep hitting for mana`, until you are back at 20%. Both numbers are in the settings, and `Prefer Seal of Wisdom when out of mana` switches it off
 - **Reminders:** a line under the bars when something is missing, wrong or about to run out. They show in a fight, in dungeons, raids and battlegrounds; when, how they look and which ones you want is in the settings
   - **Paladins:** `You don't have an active Blessing`, `You don't have an active Aura`, `Refresh your Blessing of Might before it expires`, and in a fight `You don't have an active Seal`. Pick a `Blessing I want` in the settings and only that one counts
   - **Righteous Fury** goes by your talents: with most points in Protection you are told when it is missing or about to run out, with most in Holy or Retribution to `Turn off Righteous Fury`. `Expect Righteous Fury` sets it to `Always` or `Never` instead, and `Only in a group` keeps the line to turn it off for a party or raid
@@ -34,10 +44,26 @@ It works without any setting. The bars stand a little below the middle of your s
   - **Mages:** `You don't have an active Arcane Intellect` or `Armor`, and a line before each runs out. Another Mage's Arcane Intellect counts, Arcane Brilliance too. Pick an `Armor I want` in the settings and only that one counts
     - **Ice Barrier:** a line in a fight with an enemy as your target while it is not up, if you have the talent
     - **Mana gem:** `You have no Mana Ruby` while the best gem you can conjure is not in your bags. One you use in a fight is missed after it
+  - **Warlocks:** `You don't have an active Demon` while none is out, `You don't have an active Demon Armor` while no armor is on you, and a line before it runs out. Pick a `Demon I want` in the settings and you are also told to `Summon your Voidwalker` while another one is out
+    - **In a fight:** `Your demon is on Passive` 3 seconds into it; you can set 1 to 10 seconds
+    - **Soul Link:** a line while a demon is out without it, if you have the talent. It goes with the demon, so cast it again for each new one
+    - **Demonic Sacrifice:** no demon is missed while its buff is on you. With the talent Demonic Pact you are told when the buff is missing or about to run out
+    - **Before the pull:** `You have no Healthstone`, `You are low on Soul Shards (2 left)` with fewer than 3 (you can set 1 to 10), and `Your weapon has no Spellstone or Firestone`. Pick a `Stone I want` and only that one counts
+    - **Soulstone:** in dungeons, raids and battlegrounds a line while none of yours is in use. One counts for the 30 minutes after you used it, whoever has it
+  - **Rogues:** `You don't have a poison on your main hand` from level 20, and a line before a poison runs out or with fewer than 10 charges left (you can set 1 to 50). Pick a `Main hand poison I want` and an `Off hand poison I want`, and you are also told to `Apply Deadly Poison to your main hand` while another one is on it
+  - **Shamans:** `You don't have a weapon imbue on your main hand`, and a line before it runs out. Pick an `Imbue I want` and only that one counts
+    - **Water Shield or Lightning Shield:** a line while neither is on you, before it runs out and at its last charge, once you have learned Water Shield. `Also without Water Shield` has it earlier, about Lightning Shield; three hits use that up, so expect a line at almost every pull
+    - **Totems:** `You don't have an active Totem` in a fight once none of yours has stood for 5 seconds (you can set 1 to 20). Only in a party or raid, unless you switch `Only in a group` off
+  - **Warriors:** `You don't have an active Battle Shout`, and a line before it runs out. Another Warrior's counts
+    - **Tanks:** in a fight `You don't have a shield equipped`, and `Switch to Defensive Stance` once you have been out of it for 5 seconds; you can set 1 to 20
+    - **Everybody else:** `Switch to Berserker Stance` (or the stance you were in before) once you have been in Defensive Stance without a shield that long
+    - You count as a tank with most of your points in Protection. `Fight as a tank` sets it to `Always` or `Never` instead, for example to quest with a two-hander
+  - **Druids:** `You don't have an active Mark of the Wild`, and a line before it runs out. Another Druid's counts, Gift of the Wild too. With most of your points in Feral Combat the same for Thorns; `Expect Thorns` sets it to `Always` or `Never` instead
+    - **Your form:** a line in a fight once you have been out of it for 8 seconds, so you have time to heal and go back; you can set 3 to 30. For Cat or Bear Form with most of your points in Feral Combat (`Expect Cat or Bear Form` changes that), for Moonkin Form if you have the talent
 
 **To move them,** open Edit Mode (`Esc -> Edit Mode`) and drag the highlighted bars. The text and the reminders move with the bars unless you give them a place of their own.
 
-**To change them,** open the settings: `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Spell Timers`, or `/fst options`. There you set the size of the bars, their icon and colors, switch each spell and reminder on or off, and set when the Unsealed Wrath text and the reminders show and how they look.
+**To change them,** open the settings: `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Spell Timers`, or `/fst options`. There you set the size of the bars, their icon, their colors with the opacity, and a warning color for the last seconds (`Warning color under`), switch each spell and reminder on or off, and set when the Unsealed Wrath text and the reminders show and how they look.
 
 **Settings per character:** all your characters share one set of settings until you pick one in `Settings for` at the top of the page and give it its own. The place of the bars is always the same for all. `Import` and `Export` next to it copy the settings to another character, or make a text of them for another account.
 
@@ -60,8 +86,16 @@ It works without any setting. The bars stand a little below the middle of your s
 - For the same reason the reminders go in a fight by what was up before it, your own casts and your stance bar. A Blessing that another player casts on you in a fight is seen only after it, and a buff that you click off there counts as up until the fight ends
 - The lines about your shots need a target that is a living enemy, and one of Wing Clip or a swing of your weapon to know that you are in melee
 - In a fight the charges of Inner Fire and Shadowguard are counted by the hits you take, not read from the buff, so they can be off by a few until the fight ends
+- In a fight a Shaman's shield counts as up for the 10 minutes from your cast, even when hits have used it up. `Also when it is used up in a fight` counts the hits you take instead, which can be off until the fight ends. A critical result of one of your own spells also uses up a charge of Water Shield; that is not counted
 - The Priest's bars follow your casts. A Weakened Soul that ends early, or a target that dies with your Vampiric Embrace, keeps its bar until its time is over
 - In a fight the game does not tell when your Ice Barrier breaks. Its bar and its reminder go by the 60 seconds from your cast there
+- Slice and Dice needs your combo points to know how long it lasts. If the game hides them from AddOns in a fight, a cast there has no bar until the fight ends
+- Retaliation, Sweeping Strikes, Shield Block and Nature's Grasp can end early, when their attacks or hits are used up. The game hides that in a fight, so their bars show the longest they can last
+- In a fight the game may hide your totems. Their bars and the reminder then follow your own casts and Totemic Recall. After a Call of the Elements, Ancestors or Spirits in a fight nobody tells which totems it placed, so they have no bar until the fight ends
+- The Warlock's bars follow your casts: a target that resisted Banish, or a demon that breaks free early, keeps its bar until its time is over
+- A Soulstone counts as in use as long as its 30 minute cooldown runs, also when it was already used up. One you used while the AddOn was off is known only by that cooldown, as far as the game tells it
+- In a fight the game may hide which demon you have out. The reminder then goes by the last one you summoned, and says nothing when it does not know
+- In a fight the game may hide your mana. The Unsealed Wrath text then goes by which of your spells you still have the mana for, so its two limits are the costs of the spells closest to your numbers; the tooltips of the two settings say which
 - The hawks' bars follow your casts, not the hawks. A hawk that dies early keeps its bar until its time is over
 
 ## Coming from Hawk Timer

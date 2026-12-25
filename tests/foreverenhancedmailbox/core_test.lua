@@ -1128,24 +1128,8 @@ H.test("a list in transit: no mail shown while the server holds some", function(
 end)
 
 --------------------------------------------------------------------------------
--- Clamps, normal bags and row colors (1.3)
+-- Normal bags and row colors (1.3)
 --------------------------------------------------------------------------------
-
-H.test("a number outside a range becomes the nearest end", function()
-    H.eq(ns.ClampNumber(0, 1, 29), 1, "0 -> 1")
-    H.eq(ns.ClampNumber(30, 1, 29), 29, "30 -> 29")
-    H.eq(ns.ClampNumber("0", 1, 29), 1, "typed 0")
-    H.eq(ns.ClampNumber("30", 1, 29), 29, "typed 30")
-    H.eq(ns.ClampNumber("-4", 1, 20), 1, "typed -4")
-    H.eq(ns.ClampNumber(" 7 ", 1, 20), 7, "typed 7 with spaces")
-    H.eq(ns.ClampNumber(1, 1, 20), 1, "the lowest")
-    H.eq(ns.ClampNumber(20, 1, 20), 20, "the highest")
-    H.eq(ns.ClampNumber(21, 1, 20), 20, "21 -> 20")
-    for _, value in ipairs({ "", "abc", "3.5", 3.5, 0 / 0, true }) do
-        H.eq(ns.ClampNumber(value, 1, 20), nil, "no whole number: " .. tostring(value))
-    end
-    H.eq(ns.ClampNumber(nil, 1, 20), nil, "nil")
-end)
 
 H.test("only a bag that holds any item is a normal bag", function()
     H.eq(ns.IsNormalBag(0), true, "the backpack (no item), or an unknown bag of family 0")
@@ -1507,6 +1491,81 @@ H.test("Collect selected: after a give-up the identical mails are left alone, al
     end
 end)
 
+H.test("takes left open by a run: a mail like theirs that leaves costs the ticks, what is ticked later stays (FRV-1048)", function()
+    local function Hat(index, days) return Selectable(index, { subject = "Hat", money = 100, days = days }) end
+    local function Look(...) return Snapshot({ ... }).mails end
+    local open, take = {}, { sender = "Auction House", subject = "Hat", at = 100 }
+    ns.KeepOpenTakes(open, { { take, { sender = "Auction House", subject = "Left", at = 100, left = true } }, { take } }, Look(Hat(1, 20), Hat(2, 20)))
+    H.eq(ns.OpenSeconds(open, 115), 45, "a minute after the call")
+    local mails = Look(Hat(1, 20), Hat(2, 20))
+    local selection = { ns.Identity(mails[1]) }
+    H.same(ns.Lookalikes(selection, mails), { ["Auction House\001Hat"] = true }, "the other one looks like it")
+    ns.WatchOpenTakes(open, selection, mails, 115)
+    H.eq(#selection, 1, "nothing changed: the tick stays")
+    -- another list: the ticks go, the take is still open
+    ns.WatchOpenTakes(open, selection, Look(Hat(1, 19.9), Hat(2, 19.9)), 116)
+    H.eq(#selection, 0, "the days left stepped")
+    H.eq(ns.OpenSeconds(open, 116), 44, "still open")
+    -- its mail left: it is answered, a tick made after that is none of its business
+    mails = Look(Hat(1, 19.9))
+    selection[1] = ns.Identity(mails[1])
+    H.same(ns.Lookalikes(selection, mails), {}, "nothing looks like the only one")
+    ns.WatchOpenTakes(open, selection, mails, 117)
+    H.eq(#selection, 0, "ticked before the mail left")
+    H.eq(ns.OpenSeconds(open, 117), nil, "answered")
+    -- one that never shows is forgotten after its time
+    ns.KeepOpenTakes(open, { { take } }, mails)
+    ns.WatchOpenTakes(open, selection, mails, 160)
+    H.eq(next(open), nil, "over")
+    -- the end of a run: what it took itself answers no earlier take, each target counts once, never more than are listed
+    local first, second = {}, {}
+    local function Take(entry, at)
+        return { sender = "Auction House", subject = "Hat", key = "hat", place = 1, entry = entry, at = at or 200 }
+    end
+    ns.KeepOpenTakes(open, { { Take(first) }, { Take(first, 205), Take(second) } }, Look(Hat(1, 20), Hat(2, 20), Hat(3, 20), Hat(4, 20)))
+    H.eq(open["Auction House\001Hat"].takes, 2, "another try of the first counts once")
+    H.eq(ns.OpenSeconds(open, 205), 60, "a minute after the newest try")
+    ns.WatchOpenTakes(open, nil, Look(Hat(1, 20), Hat(2, 20)), 201, { ["Auction House\001Hat"] = 1 })
+    H.eq(open["Auction House\001Hat"].takes, 1, "two left, one of them by the run")
+    ns.KeepOpenTakes(open, { { Take(first), Take(second) } }, Look(Hat(1, 20), Hat(2, 20)))
+    H.eq(open["Auction House\001Hat"].takes, 2, "two listed, so no third is open")
+end)
+
+H.test("takes left open by a run of another mode: two identical mails are two, whatever places the end leaves them (FRV-1048)", function()
+    local function Hat(index) return Selectable(index, { subject = "Hat", money = 0, items = { { 1, 5, 1 } }, days = 20 }) end
+    local snapshot = Snapshot({ Hat(1), Hat(2), Hat(3), Hat(4) })
+    local run, open = ns.NewRun("items"), {}
+    for place = 1, 2 do
+        local mail = snapshot.mails[place]
+        run.steps = run.steps + 1
+        ns.RecordOutcome(run, { kind = "item", key = ns.ItemKey(mail, mail.items[1]), sender = mail.sender, subject = mail.subject, index = place,
+            place = place, slot = 1, itemID = 5, count = 1, holding = 4, empties = true, at = 100 + place, mailItems = 1,
+            listed = { count = 4, unread = 0 } }, place == 1 and "late" or "noeffect")
+    end
+    -- the first one was confirmed: it is counted, and the mails below it move up one
+    local counted = ns.CountConfirmed(run, snapshot)
+    H.eq(#counted, 1, "confirmed")
+    H.eq(run.open[1].place, counted[1].place, "both stand at the same place now")
+    ns.KeepOpenTakes(open, { run.owned, run.open, counted }, Snapshot({ Hat(1), Hat(2), Hat(3), Hat(4) }).mails)
+    H.eq(open["Auction House\001Hat"].takes, 2, "both may still leave")
+end)
+
+H.test("a take that worked closes its own open try, not that of the identical mail that moves up to its place (FRV-1048)", function()
+    local run = ns.NewRun("items")
+    local function Take(place, at)
+        return { kind = "item", key = "hat", sender = "Auction House", subject = "Hat", index = place, place = place, slot = 1, itemID = 5, count = 1,
+            holding = 3, empties = true, at = at, listed = { count = 3, unread = 0 } }
+    end
+    -- both are open, the lower one first
+    local lower, upper = Take(2, 100), Take(1, 101)
+    ns.RecordOutcome(run, lower, "noeffect")
+    ns.RecordOutcome(run, upper, "noeffect")
+    ns.RecordOutcome(run, Take(1, 105), "success", true)
+    H.eq(#run.open, 1, "one is left open")
+    H.eq(run.open[1] == lower, true, "the other mail's")
+    H.eq(lower.place, 1, "which moved up")
+end)
+
 H.test("Collect selected: an item named only after its take is still in the mail, given up or not, until it leaves (FRV-1027)", function()
     for tries = 1, #ns.RETRY_WAITS + 1 do
         local mails = {}
@@ -1613,6 +1672,50 @@ H.test("the end of a run counts what the game confirmed and the inbox still list
     local run = OpenTake(before, 2, 1)
     ns.RecordOutcome(run, run.last, "late")
     H.eq(#ns.CountConfirmed(run, Reading({ A, C })), 0, "no longer listed")
+end)
+
+-- The ticks over a run of another mode (FRV-1060). list: as Reading takes it, ticked: indexes in it
+local function Ticked(list, ticked)
+    local reading, selection = Reading(list), {}
+    for _, index in ipairs(ticked) do selection[#selection + 1] = ns.Identity(reading.mails[index]) end
+    ns.PruneSelection(selection, reading.mails)
+    return selection, ns.NoteTicks(reading.mails)
+end
+
+-- The indexes ticked after the run, with what the inbox lists then
+local function TickedAfter(selection, ticks, list, took)
+    local reading, indexes = Reading(list), {}
+    ns.FollowTicks(selection, ticks, reading.mails, took or {})
+    ns.PruneSelection(selection, reading.mails)
+    for _, mail in ipairs(reading.mails) do
+        if mail.selected then indexes[#indexes + 1] = mail.index end
+    end
+    return indexes
+end
+
+H.test("a run of another mode ended: the ticks of what it took go, the others stay on their own mail (FRV-1060)", function()
+    -- (the sender and subject, as run.took keeps them)
+    local function Key(subject) return "Auction House\001" .. subject end
+    local X, T = { "X", 100 }, { "Twin", 100 }
+    local selection, ticks = Ticked({ T, T, T, X }, { 2, 4 })
+    H.same(TickedAfter(selection, ticks, { T, T, X }, { [Key("Twin")] = 1 }), { 3 }, "one twin taken: no twin is ticked, X is")
+    selection, ticks = Ticked({ X, X, X, T, T, T }, { 4, 6 })
+    H.same(TickedAfter(selection, ticks, { T, T, T }, { [Key("X")] = 3 }), { 1, 3 }, "three above them taken")
+    selection, ticks = Ticked({ T, T, T }, { 1 })
+    H.same(TickedAfter(selection, ticks, { X, { "Twin", 100, days = 90 }, { "Twin", 100, days = 90 }, { "Twin", 100, days = 90 } }),
+        { 2 }, "a new list with another mail above")
+    selection, ticks = Ticked({ T, T, X }, { 1 })
+    H.same(TickedAfter(selection, ticks, { T, X }), {}, "a twin taken by hand")
+    selection, ticks = Ticked({ T, T, X }, { 1, 2 })
+    H.same(TickedAfter(selection, ticks, { T, X }), { 1 }, "a twin taken by hand, both were ticked")
+    selection, ticks = Ticked({ X, T, T }, { 2 })
+    H.same(TickedAfter(selection, ticks, { X, { "Twin", 100, days = -30 }, { "Twin", 100, days = 90 } }), {},
+        "a new list brought a twin and pushed one out")
+    selection, ticks = Ticked({ X, T }, { 2 })
+    H.same(TickedAfter(selection, ticks, { { "Twin", 100, days = -30 }, X, T }), {}, "a new list brought the first twin")
+    selection, ticks = Ticked({ T, T }, { 2 })
+    H.same(TickedAfter(selection, ticks, { T, T }), { 2 }, "nothing happened")
+    H.same(TickedAfter({}, {}, { T, T }, { [Key("Twin")] = 1 }), {}, "nothing ticked")
 end)
 
 H.test("a selected mail lost to a new list is named in the line, whatever ended the run", function()

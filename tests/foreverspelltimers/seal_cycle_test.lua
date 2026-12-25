@@ -514,3 +514,136 @@ H.test("the dynamic mode's pairs: either of the two seals stacks, the other rele
     H.eq(ns.IsMeasurable({ command = true, fury = true }), false, "without Seal of Righteousness")
     H.eq(ns.IsMeasurable({ righteousness = true, fury = true }), false, "without Seal of Command")
 end)
+
+-- What the text would say next at low mana, as "action seal stacks"; stacks of the seal to stack, `up` the seal that is
+-- up ("wisdom", a seal of the cycle, "none"); from: "With the wrong seal up"
+local function LowMana(ns, pair, up, stacks, canCast, from)
+    local cycle = Stacked(ns, pair, stacks, 14)
+    local key = up == "wisdom" and "other" or up ~= "none" and up or nil
+    local step = ns.NextSealStep(cycle, pair, 3, key, 100.3, nil, from)
+    ns.PreferWisdom(cycle, step, up == "wisdom", canCast, 100.3)
+    return string.format("%s %s %d", step.action, step.seal, step.stacks), step
+end
+
+H.test("low mana: Seal of Wisdom in place of the next seal to cast, a seal that is up is finished first (FRV-1066)", function()
+    local ns = Load()
+    for _, speed in ipairs({ 3.6, 2.9, 2.0 }) do
+        local pair = ns.PickSealPair(speed)
+        for _, from in ipairs({ 1, 2, math.huge }) do
+            for _, case in ipairs({
+                -- the seal that is up, the stacks, the step
+                { "none", 0, "start wisdom 0" }, { "none", 3, "start wisdom 3" },
+                { pair.stack, 0, "stack " .. pair.stack .. " 0" }, { pair.stack, 2, "stack " .. pair.stack .. " 2" },
+                { pair.stack, 3, "start wisdom 3" }, { pair.release, 3, "release " .. pair.release .. " 3" },
+                { pair.release, 0, "start wisdom 0" }, { "other", 0, "start wisdom 0" }
+            }) do
+                H.eq((LowMana(ns, pair, case[1], case[2], true, from)), case[3],
+                    string.format("speed %s, %s up, %d stacks, from %s", speed, case[1], case[2], from))
+            end
+        end
+    end
+end)
+
+H.test("low mana: not enough for Seal of Wisdom leaves every step as it was (FRV-1066)", function()
+    local ns = Load()
+    local pair = ns.PickSealPair(2.9)
+    for _, up in ipairs({ "none", pair.stack, pair.release, "other" }) do
+        for stacks = 0, 3 do
+            local plain = ns.NextSealStep(Stacked(ns, pair, stacks, 14), pair, 3, up ~= "none" and up or nil, 100.3)
+            local _, step = LowMana(ns, pair, up, stacks, false)
+            H.same(step, plain, up .. " up, " .. stacks .. " stacks")
+        end
+    end
+end)
+
+H.test("low mana: with Seal of Wisdom up the stacks are released first, whatever the wrong seal's setting (FRV-1066)", function()
+    local ns = Load()
+    local pair = ns.PickSealPair(2.9)
+    for _, from in ipairs({ 1, 2, math.huge }) do
+        for _, canCast in ipairs({ true, false }) do
+            for stacks = 1, 3 do
+                local text, step = LowMana(ns, pair, "wisdom", stacks, canCast, from)
+                H.eq(text, "release wisdom " .. stacks, stacks .. " stacks, from " .. from)
+                H.eq(step.secondsLeft, 14, "their time")
+            end
+            local text, step = LowMana(ns, pair, "wisdom", 0, canCast, from)
+            H.eq(text, "mana wisdom 0", "no stacks, from " .. from)
+            H.eq(step.secondsLeft, nil, "nothing that runs out")
+        end
+    end
+
+    -- the copy that the releasing seal's own hit left counts too, Seal of Wisdom's own copies do not
+    local cycle = ns.NewSealCycle()
+    local function Text(now)
+        local step = ns.PreferWisdom(cycle, ns.NextSealStep(cycle, pair, 3, "other", now), true, true, now)
+        return step.action .. " " .. step.stacks
+    end
+    Swing(ns, cycle, pair.release, 100, true)
+    H.eq(Text(101), "release 1", "one copy of the releasing seal")
+    Swing(ns, cycle, "other", 103, false)
+    H.eq(Text(104), "release 1", "a miss keeps it")
+    Swing(ns, cycle, "other", 106, true)
+    H.eq(Text(107), "mana 0", "released")
+end)
+
+H.test("low mana: the limits in mana, the first one never where Seal of Wisdom is out of reach (FRV-1066)", function()
+    local ns = Load()
+    ns.ManaBack = function(settings) return math.max(settings.wisdomBack, settings.wisdomUnder + 1) end
+    for _, case in ipairs({
+        -- under %, back %, maximum, Seal of Wisdom, the damage seal: the limits
+        { 10, 20, 2500, 122, 126, 250, 500 }, { 30, 60, 2500, 122, 126, 750, 1500 },
+        -- 5% is 125 mana: one more damage seal and there is none left for Seal of Wisdom
+        { 5, 20, 2500, 122, 126, 248, 500 }, { 5, 10, 2500, 122, 126, 248, 373 },
+        { 40, 10, 2500, 122, 126, 1000, 1025 }, { 50, 100, 2500, 122, 126, 1250, 2500 },
+        { 5, 6, 260, 122, 126, 248, 250.6 }, { 5, 50, 260, 135, 200, 335, 260 }, { 10, 20, 2500, nil, nil, 250, 500 }
+    }) do
+        local low, high = ns.ManaLimits({ wisdomUnder = case[1], wisdomBack = case[2] }, case[3], case[4], case[5])
+        local name = string.format("%d%% and %d%% of %d", case[1], case[2], case[3])
+        H.eq(math.abs(low - case[6]) < 0.001, true, name .. ": under " .. low)
+        H.eq(math.abs(high - case[7]) < 0.001, true, name .. ": back from " .. high)
+    end
+end)
+
+H.test("low mana: between the limits, and while nobody can tell, it stays what it was (FRV-1066)", function()
+    local ns = Load()
+    for _, was in ipairs({ true, false }) do
+        H.eq(ns.IsManaLow(was, true, true), true, "under both")
+        H.eq(ns.IsManaLow(was, false, true), was, "between")
+        H.eq(ns.IsManaLow(was, false, false), false, "over both")
+        H.eq(ns.IsManaLow(was, nil, nil), was, "nothing told")
+        H.eq(ns.IsManaLow(was, nil, false), false, "enough for the dearer one")
+        H.eq(ns.IsManaLow(was, true, nil), true, "too little for the cheaper one")
+    end
+end)
+
+H.test("low mana by spell costs: the two learned spells closest to the limits, dearer than Seal of Wisdom (FRV-1066)", function()
+    local ns = Load()
+    local function Pick(list, low, high)
+        local costs = {}
+        for i, cost in ipairs(list) do costs[i] = { spellID = i, cost = cost } end
+        local under, back = ns.PickManaProbes(costs, low, high, 122)
+        return under and under.cost, back and back.cost
+    end
+    H.same({ Pick({ 35, 126, 135, 190, 235, 275, 365 }, 249, 499) }, { 235, 365 }, "a level 44 Paladin")
+    H.same({ Pick({ 365, 275, 235, 190, 660, 520 }, 249, 499) }, { 235, 520 }, "in any order")
+    H.same({ Pick({ 240, 245 }, 249, 499) }, { 240, 245 }, "both limits need a spell")
+    H.same({ Pick({ 240, 240 }, 249, 499) }, {}, "one cost is not two limits")
+    H.same({ Pick({ 100, 122, 300 }, 110, 300) }, {}, "none that Seal of Wisdom costs or less")
+    H.same({ Pick({}, 249, 499) }, {}, "nothing learned")
+end)
+
+H.test("Seal of Wisdom is a seal of its own for the text and another seal for the cycle (FRV-1066)", function()
+    local ns = Load()
+    for _, spellID in ipairs({ 20166, 20356, 20357 }) do
+        H.eq(ns.IsSealOfWisdom(spellID), true, "rank " .. spellID)
+        H.eq(ns.SealKey(spellID), "other", "in the cycle")
+    end
+    H.eq(ns.IsSealOfWisdom(20165) or ns.IsSealOfWisdom(nil), false, "Seal of Light, no seal")
+    H.eq(ns.GetStepSeal("wisdom").name .. ", " .. ns.GetStepSeal("command").name, "Seal of Wisdom, Seal of Command", "names")
+    local seen = {}
+    for _, spellID in ipairs(ns.MANA_PROBES) do
+        H.eq(seen[spellID], nil, "listed once: " .. spellID)
+        H.eq(ns.IsSealOfWisdom(spellID), false, "not Seal of Wisdom itself")
+        seen[spellID] = true
+    end
+end)

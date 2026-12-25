@@ -1,5 +1,19 @@
 # Changelog: Forever Camp Features
 
+## 1.9.0
+
+- Settings per character: the settings page has "Settings for" at the top, where a character can get settings of its own, the camp feature switches included. Without them everything stays as it was, for all characters
+- The settings page is new: titled groups, a tooltip on every setting that also says why a greyed one does not count now, Defaults that asks first and can be undone, and Import and Export to copy settings to another character or as text
+- New: "Stays for" sets how long an alert's text shows (2 to 30 seconds, 6 as before)
+- New: "Chat line" prints the camp feature and its coordinates only without a waypoint (as before), always or never
+- New: "Hold alerts until the fight is over" keeps the text and the sound of a camp feature found in a fight until the fight ends, if it still stands then. Off by default
+- New: "Shared camp features only within" keeps those that other players report from farther away quiet until you come close enough. The whole zone by default, as before
+- New: "Share with": everyone who runs the AddOn (as before), or your guild and group only, which keeps you out of the AddOn's chat channel and its member list
+- "Reset on reload" is gone from the settings, and one that was on counts as off: `/fcf debug reset` lets every known camp feature alert once more when you want it
+- `/fcf test` shows what a real alert would: no text while the text is switched off (the chat says so), no sound while the sound is off
+- Clearer names: "Text on the screen", "Set a TomTom waypoint", "Point TomTom's arrow at it"; chat lines say "Forever Camp Features"
+- The alert timings are saved only while `/fcf debug timing` is on
+
 ## 1.8.15
 
 - A camp feature that was switched off during a `/reload` (alone, with its profession, or with "Show camp features others found" off) now gets its waypoint back too when you switch it on again while it still stands: before, it stayed without one

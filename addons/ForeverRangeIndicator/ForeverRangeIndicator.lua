@@ -52,6 +52,11 @@ for _, shape in ipairs(ns.SHAPES) do
     SHAPE_BY_KEY[shape.value] = shape
 end
 
+local POSITION_BY_KEY = {}
+for _, position in ipairs(ns.POSITIONS) do
+    POSITION_BY_KEY[position.value] = position
+end
+
 -- Format general messages with prefix and optional value
 local function FormatMessage(prefix, msg, value)
     if type(prefix) ~= "string" or type(msg) ~= "string" then return "" end
@@ -188,7 +193,7 @@ local function GetRangeState()
 end
 
 --------------------------------------------------------------------------------
--- Marker above the target's nameplate
+-- Marker at the target's nameplate
 --------------------------------------------------------------------------------
 
 local marker = CreateFrame("Frame", "ForeverRangeIndicatorMarker", UIParent)
@@ -244,8 +249,9 @@ local function ApplyLayout()
     marker:SetSize(db.size, db.size)
     if currentAnchor then
         marker:ClearAllPoints()
-        -- above the top left corner of the health bar, mirroring Plater's level text on the right
-        marker:SetPoint("BOTTOMLEFT", currentAnchor, "TOPLEFT", db.offsetX, db.offsetY)
+        -- the default is above the top left corner of the health bar, mirroring Plater's level text on the right
+        local position = POSITION_BY_KEY[db.position]
+        marker:SetPoint(position.point, currentAnchor, position.anchorPoint, db.offsetX, db.offsetY)
     end
     layoutDirty = false
 end
@@ -272,21 +278,22 @@ local function AttachToPlate(plate)
     return true
 end
 
--- Color the marker for a range state
+-- Color the marker for a range state; a state with opacity 0 shows nothing
 local function ShowState(state, secretInRange)
-    local colors = settings:Used().colors
+    local db = settings:Used()
+    local colors, opacity = db.colors, db.opacity
     if state == "secret" then
         -- the client hides the result: show the in range color or the too far color from the secret boolean
         local inRangeColor, tooFarColor = colors.inRange, colors.tooFar
         markerTexture:SetVertexColor(inRangeColor.r, inRangeColor.g, inRangeColor.b)
-        markerTexture:SetAlphaFromBoolean(secretInRange, 1, 0)
+        markerTexture:SetAlphaFromBoolean(secretInRange, opacity.inRange / 100, 0)
         secretTexture:SetVertexColor(tooFarColor.r, tooFarColor.g, tooFarColor.b)
-        secretTexture:SetAlphaFromBoolean(secretInRange, 0, 1)
+        secretTexture:SetAlphaFromBoolean(secretInRange, 0, opacity.tooFar / 100)
         secretTexture:Show()
     elseif state ~= currentState then
         local color = colors[state]
         markerTexture:SetVertexColor(color.r, color.g, color.b)
-        markerTexture:SetAlpha(1)
+        markerTexture:SetAlpha(opacity[state] / 100)
         secretTexture:Hide()
     end
     currentState = state

@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> Spell Timers. Built like Forever Marketplace's
 -- page (FRV-834): the header of the shared settings code (JimsForeverSettings.lua, FRV-575), the tab General and one
--- per class of Spells.lua, and on each tab titled cards whose settings explain themselves in their tooltips. The page
+-- per class with bars or reminders, and on each tab titled cards whose settings explain themselves in their tooltips. The page
 -- shows and changes the set picked in "Settings for"; what each setting is stands in SettingsList.lua. A class's tab
 -- can be set on every character, but the Unsealed Wrath card is greyed where the talent of the player is missing.
 
@@ -27,6 +27,9 @@ local NAME = "ForeverSpellTimersSettings"
 -- The page's geometry: the canvas is about 665 x 600 px (Blizzard_SettingsPanel.xml)
 local TABS_TOP = 6         -- the tabs' buttons under the header
 local CONTENT_TOP = 40     -- the tabs' scroll frames under the header
+-- A tab's least width. By itself the template takes that of its two side textures, about 72, and ten tabs would not fit
+-- into the page's 665
+local MIN_TAB_WIDTH = 58
 local CARD_X = 12          -- a card from the content's edges
 local CARD_HEAD = 20       -- a card's title above its box
 local CARD_GAP = 16        -- between a card and the next one's title
@@ -162,12 +165,13 @@ local function Declared(def)
     return def
 end
 
--- The tooltip of a row on one of its controls, also while that is greyed; title, text: others than the row's
+-- The tooltip of a row on one of its controls, also while that is greyed; title, text: others than the row's.
+-- def.GetNote(): a last line while the row counts, asked for when the tooltip shows
 local function AddTip(frame, def, title, text)
     ns.settings:AddTip(frame, {
         path = def.path, title = title or def.label, text = text or def.tip,
         GetReason = function()
-            return (def.why or WhyOff)(Shown())
+            return (def.why or WhyOff)(Shown()) or def.GetNote and def.GetNote()
         end
     })
 end
@@ -381,31 +385,48 @@ local function DropdownRow(card, def)
 end
 
 -- Open Blizzard's color picker on a color; every change shows at once, Cancel brings the old one back. It stays open
--- while another set is picked, so it keeps to the one it was opened for
-local function OpenColorPicker(color, Set)
+-- while another set is picked, so it keeps to the one it was opened for. opacityPath: the setting of the color's opacity
+-- in percent, nil for a color without one
+local function OpenColorPicker(color, Set, opacityPath)
     if not (ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow) then
         return
     end
     local previous = { r = color.r, g = color.g, b = color.b }
+    local previousOpacity = opacityPath and ns.settings:Get(opacityPath)
     local key = ns.settings:GetShownKey()
+    -- while it opens, the picker can report the new color with the opacity of the color it showed before
+    local isOpen = false
+    local function Apply()
+        if not isOpen then
+            return
+        end
+        local r, g, b = ColorPickerFrame:GetColorRGB()
+        Set({ r = r, g = g, b = b }, key)
+        if opacityPath then
+            ns.SetOption(opacityPath, ColorPickerFrame:GetColorAlpha() * 100, key)
+        end
+    end
     ColorPickerFrame:SetupColorPickerAndShow({
         r = color.r,
         g = color.g,
         b = color.b,
-        hasOpacity = false,
-        swatchFunc = function()
-            local r, g, b = ColorPickerFrame:GetColorRGB()
-            Set({ r = r, g = g, b = b }, key)
-        end,
+        hasOpacity = opacityPath ~= nil,
+        opacity = previousOpacity and previousOpacity / 100,
+        swatchFunc = Apply,
+        opacityFunc = opacityPath and Apply or nil,
         cancelFunc = function()
             Set(previous, key)
+            if opacityPath then
+                ns.SetOption(opacityPath, previousOpacity, key)
+            end
         end
     })
+    isOpen = true
 end
 
--- A square that shows a color; its edge is gold while it is the chosen one
-local function Swatch(card, x, middle)
-    local swatch = CreateFrame("Button", nil, card.box)
+-- A square that shows a color; its edge is gold while it is the chosen one. name: its frame's, nil for none
+local function Swatch(card, x, middle, name)
+    local swatch = CreateFrame("Button", name and NAME .. name, card.box)
     swatch:SetSize(SWATCH, SWATCH)
     swatch:SetPoint("LEFT", card.box, "TOPLEFT", x, middle)
     local edge = swatch:CreateTexture(nil, "BACKGROUND")
@@ -438,7 +459,7 @@ local function IsSameColor(a, b)
 end
 
 -- A color: presets to click (def.presets, a list of { name, r, g, b }, nil for none) and a last square that opens the
--- color picker. def: path, tip, why
+-- color picker. def: path, tip, why; name (that square's), opacityPath (the setting of the color's opacity) or nil
 local function ColorRow(card, def)
     Declared(def)
     local label, middle = ValueLabel(card, def)
@@ -452,9 +473,9 @@ local function ColorRow(card, def)
         AddTip(swatch, def, preset.name)
         swatches[index] = swatch
     end
-    local custom = Swatch(card, VALUE_X + #presets * (SWATCH + SWATCH_GAP) + (#presets > 0 and 10 or 0), middle)
+    local custom = Swatch(card, VALUE_X + #presets * (SWATCH + SWATCH_GAP) + (#presets > 0 and 10 or 0), middle, def.name)
     custom:SetScript("OnClick", function()
-        OpenColorPicker(def.Get(), def.Set)
+        OpenColorPicker(def.Get(), def.Set, def.opacityPath)
     end)
     AddTip(custom, def, "Any color", "Opens the color picker. " .. def.tip)
     local customLabel = card.box:CreateFontString(nil, "ARTWORK", FONT)
@@ -470,6 +491,10 @@ local function ColorRow(card, def)
                 swatches[index].ShowColor(preset, isChosen)
             end
             custom.ShowColor(color, #presets > 0 and not isPreset)
+            if def.opacityPath then
+                local opacity = ns.settings:Get(def.opacityPath)
+                customLabel:SetText(opacity < 100 and string_format("Change (%d%%)", opacity) or "Change")
+            end
         end,
         Enable = function(on)
             for _, swatch in ipairs(swatches) do
@@ -833,7 +858,8 @@ local function BuildClassReminders(tab, class)
                     names[#names + 1] = "\"" .. entry.name .. "\""
                 end
             end
-            return WhyNoReminders(db) or "Needs one of these: " .. table_concat(names, ", ") .. "."
+            return WhyNoReminders(db)
+                or (#names > 1 and "Needs one of these: " or "Needs ") .. table_concat(names, ", ") .. "."
         end)
     end
     for _, entry in ipairs(entries) do
@@ -878,6 +904,15 @@ local function BuildGeneral(tab)
     NumberRow(bars, { name = "Width", path = "width", tip = "The width of a bar in pixels." })
     NumberRow(bars, { name = "Height", path = "height", tip = "The height of a bar in pixels. A low bar has no texts." })
     Check(bars, { name = "ShowIcon", path = "showIcon", tip = "The spell's icon at the left end of its bar." })
+    NumberRow(bars, { name = "WarnUnder", path = "warnUnder", tip = "A bar with less time left than this shows in the "
+        .. "warning color, on every class: 1 to 30 seconds, 0 for never." })
+    ColorRow(bars, {
+        name = "WarnColor", path = "warnColor", opacityPath = "warnOpacity",
+        tip = "The color of a bar that is about to end, and its opacity: at 0% only its texts and icon are left.",
+        why = function(db)
+            return WhyOff(db) or db.warnUnder == 0 and "Not used while \"Warning color under\" is 0." or nil
+        end
+    })
     EndCard(bars)
 
     local position = Card(tab, "Position")
@@ -980,6 +1015,24 @@ local function WhyFixedOff(db, used)
         and "Not used while \"Enable dynamic seal switching\" is checked: " .. used or nil
 end
 
+-- Why "Prefer Seal of Wisdom when out of mana" is greyed; for other characters' settings nobody knows
+local function WhyWisdomOff(db)
+    return WhyHelperOff(db) or ns.settings:IsUsedShown() and ns.GetSealOfWisdomProblem() or nil
+end
+
+-- Why its two limits are
+local function WhyManaOff(db)
+    return WhyWisdomOff(db)
+        or not db.wrathHelper.wisdom and "Needs \"Prefer Seal of Wisdom when out of mana\"." or nil
+end
+
+-- What a limit is in the player's own mana
+local function ManaNote(isBack)
+    return function()
+        return ns.settings:IsUsedShown() and ns.DescribeManaLimit(isBack) or nil
+    end
+end
+
 local function BuildSealHelper(tab)
     local card = Card(tab, "Unsealed Wrath")
     PurposeLine(card, "Your next step in the seal cycle, above the place of the seal bar.", GetProblem)
@@ -1015,6 +1068,23 @@ local function BuildSealHelper(tab)
         end,
         Get = function() return ns.WrongSealChoice(Shown().wrathHelper) end,
         Choices = function() return ns.WrongSealChoices(Shown().wrathHelper.switchAt) end
+    })
+    Check(card, {
+        name = "Wisdom", path = "wrathHelper.wisdom", why = WhyWisdomOff,
+        tip = "In a fight, while your mana is low: where the text would name the next damage seal it says \"Cast Seal of "
+            .. "Wisdom\", and while that is up \"Keep hitting for mana\". A seal you have already cast is finished first, "
+            .. "and stacks that are left are released. Without enough mana for Seal of Wisdom the text goes on as usual."
+    })
+    NumberRow(card, {
+        name = "WisdomUnder", path = "wrathHelper.wisdomUnder", why = WhyManaOff, GetNote = ManaNote(false), indent = 20,
+        tip = "Your mana is low below this part of your maximum. It counts a little earlier where your mana would not be "
+            .. "enough for one more damage seal and Seal of Wisdom after it."
+    })
+    NumberRow(card, {
+        name = "WisdomBack", path = "wrathHelper.wisdomBack", why = WhyManaOff, GetNote = ManaNote(true), indent = 20,
+        tip = "Once your mana was low, the text names damage seals again from this part of your maximum on. It is always "
+            .. "above \"Below this much mana\", so the text does not jump back and forth.",
+        Get = function() return ns.ManaBack(Shown().wrathHelper) end
     })
     BuildConditions(card, HELPER)
     Check(card, {
@@ -1063,10 +1133,34 @@ end
 -- The classes' tabs
 --------------------------------------------------------------------------------
 
+-- What the Shaman's four totem bars share, under their cards
+local function BuildTotems(tab)
+    local card = Card(tab, "Totems")
+    Check(card, {
+        name = "ShortTotems", path = "shortTotems",
+        tip = "Only Searing, Magma, Earthbind, Stoneclaw, Mana Tide and Grounding Totem have a bar. Switched off, every "
+            .. "totem has one, also those that stand for 5 minutes.",
+        why = function(db)
+            if WhyOff(db) then
+                return WhyOff(db)
+            end
+            for _, entry in ipairs(ns.SPELLS) do
+                if entry.track == "totem" and db.spells[entry.key].enabled then
+                    return nil
+                end
+            end
+            return "Needs the bar of a totem."
+        end
+    })
+    EndCard(card)
+end
+
+-- The card between a class's bars and its reminders, for what several of its bars share
+local BAR_CARDS = { SHAMAN = BuildTotems }
 -- The card under a class's bars and reminders
 local CLASS_CARDS = { PALADIN = BuildSealHelper }
 
--- A class: a card per spell of Spells.lua, its reminders, then the class's own card
+-- A class: a card per spell of Spells.lua, what they share, its reminders, then the class's own card
 local function BuildClass(tab, class)
     for _, entry in ipairs(ns.SpellsOfClass(ns.SPELLS, class)) do
         local path = "spells." .. entry.key
@@ -1082,7 +1176,8 @@ local function BuildClass(tab, class)
         })
         Check(card, { name = entry.key, path = path .. ".enabled", tip = entry.note })
         ColorRow(card, {
-            path = path .. ".color", tip = "The color of the bar.",
+            name = entry.key .. "Color", path = path .. ".color", opacityPath = path .. ".opacity",
+            tip = "The color of the bar and its opacity: at 0% only its texts and icon are left.",
             why = function(db)
                 return WhyOff(db) or not db.spells[entry.key].enabled
                     and string_format("Needs \"%s\".", ns.settings:GetEntry(path .. ".enabled").label) or nil
@@ -1090,16 +1185,19 @@ local function BuildClass(tab, class)
         })
         EndCard(card)
     end
+    if BAR_CARDS[class] then
+        BAR_CARDS[class](tab)
+    end
     BuildClassReminders(tab, class)
     if CLASS_CARDS[class] then
         CLASS_CARDS[class](tab)
     end
 end
 
--- The tabs: General, then every class of Spells.lua in its order
+-- The tabs: General, then every class of Spells.lua in its order, then those that have only reminders
 local function ListTabs()
     local list = { { name = "General", build = BuildGeneral } }
-    for _, class in ipairs(ns.TrackedClasses(ns.SPELLS)) do
+    for _, class in ipairs(ns.TrackedClasses(ns.SPELLS, ns.REMINDERS)) do
         list[#list + 1] = {
             name = ns.ClassLabel(class),
             build = function(tab) BuildClass(tab, class) end
@@ -1213,6 +1311,8 @@ local function RegisterSettingsPanel()
     end
 
     page = CreateFrame("Frame", "ForeverSpellTimersSettingsPanel")
+    -- read by the tabs' template (PanelTabButtonMixin:OnShow)
+    page.minTabWidth = MIN_TAB_WIDTH
 
     -- optional Settings callbacks: refresh when shown, the game's own "Defaults" of all settings
     page.OnRefresh = Refresh

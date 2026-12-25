@@ -41,6 +41,8 @@ function ns.UsesReminderOption(entry, key)
     return entry.combatDelay == key or entry.petOption == key
         or entry.needsOption ~= nil and entry.needsOption.option == key
         or entry.switchTo ~= nil and entry.switchTo.option == key
+        or entry.expected ~= nil and entry.expected.option == key
+        or entry.form ~= nil and entry.form.delay == key
 end
 
 -- True if a reminder counts with these options (its needsOption)
@@ -113,7 +115,7 @@ end
 --   lastKnows the same, but a spell the client denies now counts as known until a second look has confirmed the loss
 --   groups    [entry] = how its buffs stand, for every entry whose buffs the engine follows itself: status ("present",
 --             "absent" or "unknown"), spellID (the last one that was up), expires (nil: never), source ("read", "bar", "cast",
---             "death", "end", "hits") and at, when that was, isOwn (the player's own, nil: not known); duration: the
+--             "death", "end", "hits", "pet") and at, when that was, isOwn (the player's own, nil: not known); duration: the
 --             buff's whole length, count: its charges (nil: not known) and countSource, where they are known from ("read",
 --             "cast", "hits"); spells: spell ID -> its spell of the entry, wanted: the choice that alone counts (nil: every
 --             spell), charges: the entry's, full: spell -> the charges of a fresh buff as read (SetRead), hitAt: when a hit took
@@ -166,6 +168,18 @@ function ns.ReadLearned(state, IsKnown, isSecondLook)
     end
     state.learned, state.knows, state.lastKnows = learned, knows, lastKnows
     return isLess
+end
+
+-- Why a reminder that is known does not count for the character: "level" (under its minLevel, or a level nobody knows),
+-- "spell" (without the one of its onlyWith); nil when it counts
+function ns.WhyNotForCharacter(state, entry, options, level)
+    local with = entry.onlyWith
+    if entry.minLevel and not (level and level >= entry.minLevel) then
+        return "level"
+    elseif with and not (state.knows[with.spellID] or options[with.unless]) then
+        return "spell"
+    end
+    return nil
 end
 
 -- True if a spell of a group is one the player wants
@@ -410,6 +424,34 @@ function ns.OnReminderDeath(state, now)
     end
 end
 
+-- The player's pet is gone, or another one is out: a buff that goes with it is off, until the client shows it again or the
+-- player casts it. Returns whether there is one
+function ns.OnReminderPetChange(state, now)
+    local isFollowed = false
+    for entry, group in pairs(state.groups) do
+        if entry.endsWithPet then
+            SetGroup(group, "absent", group.spellID, nil, "pet", now)
+            isFollowed = true
+        end
+    end
+    return isFollowed
+end
+
+-- The player summoned a demon of ns.DEMONS: the buff of Demonic Sacrifice ends, with Demonic Pact only that of the same demon.
+-- hasPact: whether the player has that talent, nil: not known. Where nobody can tell, the buff is unknown now
+function ns.OnReminderSummon(state, demon, hasPact, now)
+    for _, group in pairs(state.groups) do
+        local spellID = group.spellID
+        if group.status == "present" and group.spells[demon.effect] then
+            if hasPact == false or spellID == demon.effect then
+                SetGroup(group, "absent", spellID, nil, "cast", now)
+            elseif hasPact == nil or spellID == ns.DEMONIC_SACRIFICE then
+                SetGroup(group, "unknown", spellID, nil, nil, now)
+            end
+        end
+    end
+end
+
 -- How the buffs of a reminder stand now; one whose end has passed is gone
 function ns.GetReminderBuff(state, entry, now)
     local group = state.groups[entry]
@@ -469,13 +511,15 @@ end
 --   options        the settings' reminders.options
 --   inCombat, combatStartedAt, hasEnemy   as in Conditions.lua
 --   isGrouped      in a party or raid of the player's own
---   isMounted, isBattleground   where the player is
+--   isMounted, isBattleground, instanceType   where the player is
+--   level          the player's level, nil: not known
 --   spec           the skill line of the player's spec (Spec.lua), nil without one
 --   GetTracked(key)   how the tracking of an entry of Spells.lua stands ("present", "absent", "unknown") and when that ends
 --   hasSealHelper  the Unsealed Wrath text looks after the seals
 --   HasTalent(spellID)   whether the player has a talent of ns.REMINDER_TALENTS, nil: not known (Spec.lua)
---   signs, tracking, pet, ammo, weapons, items, itemsAtStart   what the entries' reads name (ReminderReads.lua), in the
---                  form ReminderChecks.lua takes
+--   signs, tracking, pet, ammo, weapons, items, itemsAtStart, soulstone, shield   what the entries' reads name
+--                  (ReminderReads.lua), in the form ReminderChecks.lua takes
+--   totems         what is known of the Shaman's totems (Totems.lua), nil while nobody follows them
 ns.REMINDER_CHECKS = {}
 
 -- True if the charges are known and under the number of the entry's option for them
@@ -499,7 +543,7 @@ end
 function ns.REMINDER_CHECKS.buff(state, entry, facts)
     local group = ns.GetReminderBuff(state, entry, facts.now)
     if group.status == "absent" then
-        return "missing", nil, GetMissingSpell(group)
+        return "missing", nil, not entry.namesBest and GetMissingSpell(group) or nil
     elseif group.status == "present" then
         local warnAt = group.expires and GetWarnAt(group, facts.warnBefore)
         if warnAt and facts.now >= warnAt then
@@ -512,19 +556,22 @@ function ns.REMINDER_CHECKS.buff(state, entry, facts)
     return nil
 end
 
--- Whether a buff or form should be there, for an entry's expected: true, false, or nil when only the spec could tell
--- and there is none
-local function IsExpected(expected, facts)
+-- Whether a buff, form or shield should be there, for an entry's expected: true, false, or nil when only the spec could
+-- tell and there is none
+function ns.IsExpected(expected, facts)
     local mode = facts.options[expected.option]
     if mode == "talents" then
-        return facts.spec and facts.spec == expected.spec
+        if not facts.spec then
+            return nil
+        end
+        return facts.spec == expected.spec
     end
     return mode == "always"
 end
 
 -- A buff that only some should have: for them as every buff, for the others wrong while it is up
 function ns.REMINDER_CHECKS.expected(state, entry, facts)
-    local isExpected = IsExpected(entry.expected, facts)
+    local isExpected = ns.IsExpected(entry.expected, facts)
     if isExpected then
         return ns.REMINDER_CHECKS.buff(state, entry, facts)
     end
@@ -585,18 +632,29 @@ local function GetRightForm(state, entry, group)
     return nil
 end
 
+-- Since when no right form is on, and no shield either where the entry asks for that; nil while one is or nobody knows
+local function GetOffSince(form, group, shield)
+    if not form.noShield then
+        return group.offSince
+    elseif group.offSince and shield and shield.isWorn == false then
+        return math_max(group.offSince, shield.since)
+    end
+    return nil
+end
+
 -- No right form has been on for a while in a fight: another one of the set is, or none
 function ns.REMINDER_CHECKS.form(state, entry, facts)
     local form, group = entry.form, ns.GetReminderBuff(state, entry, facts.now)
-    if not group.offSince or not facts.inCombat or form.needsEnemy and not facts.hasEnemy
-        or entry.expected and not IsExpected(entry.expected, facts) then
+    local offSince = GetOffSince(form, group, facts.shield)
+    if not offSince or not facts.inCombat or form.needsEnemy and not facts.hasEnemy
+        or entry.expected and ns.IsExpected(entry.expected, facts) ~= not entry.expected.isNot then
         return nil
     end
     local spellID = GetRightForm(state, entry, group)
     if not spellID then
         return nil
     end
-    local showsAt = group.offSince + facts.options[form.delay]
+    local showsAt = offSince + facts.options[form.delay]
     if facts.now < showsAt then
         return nil, showsAt
     end
@@ -671,6 +729,8 @@ function ns.ListReminderLines(state, facts)
         local kind, at, spellID, more, about = nil, nil, nil, nil, nil
         local wanted, isOutOfReach = ns.GetWantedSpell(state, entry)
         local isUsed = state.learned[entry] and not isOutOfReach and IsUsed(entry, facts.options)
+            and (not entry.needsTalent or facts.HasTalent(entry.needsTalent))
+            and not ns.WhyNotForCharacter(state, entry, facts.options, facts.level)
         local from = isUsed and ShowsFrom(entry, facts) or nil
         if from and from <= now then
             kind, at, spellID, more, about = ns.REMINDER_CHECKS[entry.check](state, entry, facts)
@@ -742,7 +802,7 @@ function ns.DescribeUnlearnedReminder(entry, IsKnown)
     if not entry.noun then
         return nil
     end
-    for _, spell in ipairs(entry.spells) do
+    for _, spell in ipairs(entry.needs and { { ids = entry.needs } } or entry.spells) do
         for _, spellID in ipairs(spell.ids) do
             if IsKnown(spellID) then
                 return nil

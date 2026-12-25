@@ -23,7 +23,8 @@ H.test("the texts: a cast in and out of a fight, the stacks so far, the last swi
         { "stack", 0, 3, true, "Keep hitting 0/3", "swing" },
         { "stack", 1, 2, true, "Keep hitting 1/3", "swing" },
         { "stack", 2, 1, true, "Keep hitting 2/3", "last" },
-        { "release", 3, 1, true, "Hit to release 3", "last" }
+        { "release", 3, 1, true, "Hit to release 3", "last" },
+        { "mana", 0, 1, true, "Keep hitting for mana", "swing" }
     }) do
         local step = { action = case[1], stacks = case[2], target = 3, swings = case[3] }
         local text, kind = ns.DescribeSealStep(step, "Seal of X", case[4])
@@ -37,7 +38,7 @@ H.test("the time left ends every text about stacks, and no other", function()
     for _, case in ipairs({
         { "release", 3, 12, "Hit to release 3 (12 seconds left)" }, { "stack", 1, 8, "Keep hitting 1/2 (8 seconds left)" },
         { "stack", 1, 1, "Keep hitting 1/2 (1 second left)" }, { "stack", 0, nil, "Keep hitting 0/2" },
-        { "switch", 2, 9, "Cast Seal of X" }, { "start", 1, 9, "Cast Seal of X" }, { "start", 0, nil, "Cast Seal of X" }
+        { "switch", 2, 9, "Cast Seal of X" }, { "mana", 0, nil, "Keep hitting for mana" }, { "start", 1, 9, "Cast Seal of X" }, { "start", 0, nil, "Cast Seal of X" }
     }) do
         local text, _, timeLeft = ns.DescribeSealStep({ action = case[1], stacks = case[2], target = 2, swings = 1,
             secondsLeft = case[3] }, "Seal of X", true)
@@ -131,9 +132,10 @@ H.test("saved settings: those of 2.1 get the defaults, chosen ones stay, broken 
     local tried = ns.CleanSettings({ sealHelper = { preCast = true, cast = { size = 39, effect = "pulse" } } })
     H.eq(tried.sealHelper, nil, "2.2.0's looks are gone")
     H.same(tried.wrathHelper, ns.DefaultSealHelper(), "and do not come back as saved ones")
-    H.same(db, { enabled = true, width = 240, height = 18, showIcon = false, unsealedWrath = false, x = 3, y = 4,
-        spells = { summonHawk = { enabled = false, color = { r = 0, g = 0, b = 1 } },
-            paladinSeals = { enabled = false, color = { r = 1, g = 0, b = 0 } } } }, "everything else as it was")
+    H.same(db, { enabled = true, width = 240, height = 18, showIcon = false, shortTotems = true, unsealedWrath = false, x = 3, y = 4,
+        warnUnder = 0, warnColor = { r = 1, g = 0.15, b = 0.1 }, warnOpacity = 100,
+        spells = { summonHawk = { enabled = false, color = { r = 0, g = 0, b = 1 }, opacity = 100 },
+            paladinSeals = { enabled = false, color = { r = 1, g = 0, b = 0 }, opacity = 100 } } }, "everything else as it was")
 
     local mine = ns.DefaultSealHelper()
     mine.conditions.inCombat, mine.conditions.afterCombatSeconds, mine.showIcon, mine.wrongSeal = false, 45, false, 2
@@ -242,5 +244,22 @@ H.test("the place of its own: none by default, whole and in range, never half of
         H.eq(helper.withBar, false, "apart")
         H.eq(helper.x, case[3], "x of " .. tostring(case[1]))
         H.eq(helper.y, case[4], "y of " .. tostring(case[1]))
+    end
+end)
+
+H.test("Prefer Seal of Wisdom when out of mana: on, 10% and 20%, also for saved settings without it (FRV-1066)", function()
+    local ns = Load()
+    local function Three(helper) return { helper.wisdom, helper.wisdomUnder, helper.wisdomBack, ns.ManaBack(helper) } end
+    H.same(Three(ns.DefaultSealHelper()), { true, 10, 20, 20 }, "the defaults")
+    for _, case in ipairs({
+        { { switchAt = 2 }, { true, 10, 20, 20 }, "2.25's settings" },
+        { { wisdom = false, wisdomUnder = 30, wisdomBack = 45 }, { false, 30, 45, 45 }, "chosen" },
+        { { wisdom = 1, wisdomUnder = "much", wisdomBack = {} }, { true, 10, 20, 20 }, "broken" },
+        { { wisdomUnder = 2, wisdomBack = 400 }, { true, 5, 100, 100 }, "out of range" },
+        -- always above the first one; the saved number is kept
+        { { wisdomUnder = 25 }, { true, 25, 20, 26 }, "the first one at or over the second" },
+        { { wisdomUnder = 50, wisdomBack = 50 }, { true, 50, 50, 51 }, "the same number" }
+    }) do
+        H.same(Three(CleanHelper(ns, case[1])), case[2], case[3])
     end
 end)
