@@ -30,8 +30,9 @@ class ReadmeTest(unittest.TestCase):
         self.maxDiff = None
         self.assertEqual(listed, found)
 
-    def test_no_line_names_two_test_files(self):
-        self.assertEqual([], [line[:120] for line in self.lines if len(TEST_FILE.findall(line)) > 1])
+    def test_a_test_file_is_named_nowhere_but_in_its_entry(self):
+        self.assertEqual([], [line[:120] for line in self.lines
+                              if len(TEST_FILE.findall(line)) > (1 if re.match(r"- `(?:\w+_test\.lua|test_\w+\.py)`", line) else 0)])
 
 
 if __name__ == "__main__":
