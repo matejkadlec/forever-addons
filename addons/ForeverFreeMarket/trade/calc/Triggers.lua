@@ -16,9 +16,9 @@ local BUYERS_NOW, FRESH_MINUTES = TC.BUYERS_NOW, TC.FRESH_MINUTES
 local HOLDINGS = TC.HOLDINGS
 
 ---------------------------------------------------------------- when the marketplace computes (FRV-673, FRV-721)
--- FM.RequestPass(cause) is the one way a pass starts (its engine, TC.ComputeTrade in trade/calc/Pass.lua, is for this file alone; a test
--- reads every file for other ways), so each pass has a cause, which /ffm perf names with the time and Auto-refresh's state. "Auto-refresh",
--- in the title bar above Refresh (FM.AutoRefresh in core/Core.lua; Picks' own until 1.174, FRV-63, FRV-221), is one switch:
+-- FM.RequestPass(cause) is the one way a pass starts (its engine, TC.ComputeTrade in trade/calc/Pass.lua, is for
+-- this file alone; a test reads every file for other ways), so each pass has a cause, which /ffm perf names with the
+-- time and Auto-refresh's state. "Auto-refresh", in the title bar above Refresh (FM.AutoRefresh in core/Core.lua; Picks' own until 1.174, FRV-63, FRV-221), is one switch:
 --   * off (the default): only Refresh makes a Picks plan. No scan, AH visit, mail, craft, purchase, setting, login,
 --     /reload or timer does
 --   * on: the causes ticked in Settings > General > "Auto-refresh triggers" (FM.AUTO_TRIGGERS; by default all but a login

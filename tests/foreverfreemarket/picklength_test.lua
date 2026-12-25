@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/picks/, trade/Calc.lua: how long a pick's listing runs (FRV-830).
+-- ForeverFreeMarket trade/picks/, trade/calc/: how long a pick's listing runs (FRV-830).
 -- Rules:
 --   * a pick that sells on the AH and is no flip (a craft, a vendor resell, what you hold) lists for 2 or 8 hours by the
 --     length rule (FM.ListingLength, FRV-828), never 24: by its share that sells, its margin after the cut and its deposit

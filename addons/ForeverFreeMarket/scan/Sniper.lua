@@ -1751,7 +1751,7 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
     return true
 end
 
--- A new Picks plan (trade/Calc.lua, after Refresh or an automatic plan with the lock off; FRV-143): every sniped item
+-- A new Picks plan (trade/calc/, after Refresh or an automatic plan with the lock off; FRV-143): every sniped item
 -- traced for a pick of an older plan follows the new one. A pick in it gets the units its plan still has to buy of the
 -- item at the AH (FM.PickBuysLeft: less what was bought while the plan was made, FRV-608), the item's picks together
 -- never more than they still had to buy (Capped: the follow buys nothing you did not click for, so it may leave a pick
@@ -1786,7 +1786,7 @@ function FM.SnipeFollowPlan(picks, at, changed, reread, free)
     for _, p in ipairs(type(picks) == "table" and picks or {}) do
         if type(p) == "table" and type(p.key) == "string" then
             local units, lost = {}, {}
-            -- a pick of the plan knows when it was planned; the lists of an edit (trade/Calc.lua ShownBuysLeft) hold
+            -- a pick of the plan knows when it was planned; the lists of an edit (trade/calc/Light.lua ShownBuysLeft) hold
             -- what is still to buy already
             local planned = p.frozen or type(p.planAt) == "number" or type(p.buysAt) == "number"
             local buys = planned and FM.PickBuysLeft and FM.PickBuysLeft(p) or p.buys

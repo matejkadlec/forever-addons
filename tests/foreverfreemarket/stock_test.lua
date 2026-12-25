@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua (FRV-98): your bank as the Picks plan counts it, and the plan following changes of
+-- ForeverFreeMarket trade/sources/ (FRV-98): your bank as the Picks plan counts it, and the plan following changes of
 -- your bags and bank.
 -- Rules:
 --   * the bank part of FM.Owned: while the bank is open, its slots as read on every item move; closed, the client's

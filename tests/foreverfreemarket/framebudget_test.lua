@@ -1,4 +1,4 @@
--- ForeverFreeMarket core/Timing.lua, scan/Snapshot.lua and trade/Calc.lua: how much work a frame gets (FRV-567).
+-- ForeverFreeMarket core/Timing.lua, scan/Snapshot.lua and trade/calc/: how much work a frame gets (FRV-567).
 -- Rules:
 --   * the sliced work of a frame (one value of GetTime()) shares one deadline, set by its first slice: 8 ms of work while
 --     the marketplace shows a tab that waits for its numbers, 4 ms otherwise and always in combat (FM.FRAME_BUDGET)

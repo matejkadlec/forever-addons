@@ -14,17 +14,17 @@ local _, FM = ...
 --   * R.bank[key], R.mailbox[key], R.mailboxFull[key] and R.mailboxLate[key] (scan/Worth.lua), R.owned[key] (scan/Ledger.lua), R.goldLast[key]
 --   * R.accountBank = "t|id:all:free,..." the account bank, once per realm bucket, while Blizzard lets you view it, and
 --     R.accountGear = "t|key/variant,..." the gear in it with its suffixes (FRV-206, the Upgrades tab)
---   * R.gearBank[key] = "t|key/variant,..." the gear in the character's bank (trade/Sources.lua, FRV-206)
+--   * R.gearBank[key] = "t|key/variant,..." the gear in the character's bank (trade/sources/Owned.lua, FRV-206)
 --   * R.windowRecipes[key] = { [name] = recipeID } the recipes its profession window listed as learned that
---     ForeverArtisan does not (trade/Sources.lua, FRV-208)
+--     ForeverArtisan does not (trade/sources/Changes.lua, FRV-208)
 --   * R.windowCrafts[key] = { [name] = { id, item, makes, line, prof, reagents = { "key:n", ... } } } of them the ones in
---     no list of recipes at all, as the window's schematic has them (trade/Sources.lua, FRV-638)
+--     no list of recipes at all, as the window's schematic has them (trade/sources/Changes.lua, FRV-638)
 --   * R.sent[key] = { "t|id:count,...", ... } the items of the mails your other characters sent to the key's
 --     character, until it reads its mailbox (1.24, FRV-37)
 --   * R.mailed[key] = { "t|id:count,...", ... } the items of the mails the key's character sent to another of yours,
 --     kept (the newest MAILED_MAX): in that character's own Profit view a unit it mailed keeps the rule of every
 --     purchase, also with "Ignore non-profit purchases" (1.130, FRV-467, trade/Performance.lua)
--- FM.Owned (trade/Sources.lua) stays the logged-in character, live; the reader never counts it.
+-- FM.Owned (trade/sources/Owned.lua) stays the logged-in character, live; the reader never counts it.
 
 local Enc, Dec = FM.Enc, FM.Dec
 local type = type
@@ -344,7 +344,7 @@ end
 -- Read while the bank is open only, and saved at each read: when it opens, after every item move (items moving
 -- in the bank fire BAG_UPDATE_DELAYED; PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED is about the bags in its slots) and
 -- when a tab is bought. Nothing is read as it closes: the containers may already be gone, an empty reading would
--- replace a good one (the character bank keeps its last open reading the same way, trade/Sources.lua)
+-- replace a good one (the character bank keeps its last open reading the same way, trade/sources/Owned.lua)
 FM.On("BANKFRAME_OPENED", function()
     bankOpen = true
     SaveAccountBankSoon()

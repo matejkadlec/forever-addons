@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua with trade/Legacy.lua: the Legacy perk Bartering in vendor prices (FRV-411).
+-- ForeverFreeMarket trade/sources/ with trade/Legacy.lua: the Legacy perk Bartering in vendor prices (FRV-411).
 -- Rules:
 --   * price for you = seen / (1 - 0.05 x the visitor's Bartering rank at the visit) x (1 - 0.05 x your rank now)
 --   * the visitor's rank at the visit: FM.LegacyRankAt (a visit older than its first history entry counts at that
@@ -170,7 +170,7 @@ H.test("bartering: a Vendor flip is bought at the converted price", function()
     History(FM, env, "Alice", { { 10 * DAY, 0 } })
     Contacts(env, "Alice-Realm", 3600, 5, Spices(100))
     MyRank(FM, env, 2)
-    -- the pass makes a vendor row from the sources' cheapest offer (trade/Calc.lua): its unit, its profit at 8s on the AH
+    -- the pass makes a vendor row from the sources' cheapest offer (trade/calc/): its unit, its profit at 8s on the AH
     local v = FM.Sources().vendors[ITEM]
     local offer = v and v.best
     H.eq(offer and offer.unit, 90, "the offer the pass reads: 90c")

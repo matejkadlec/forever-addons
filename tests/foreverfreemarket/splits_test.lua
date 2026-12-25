@@ -1,4 +1,4 @@
--- ForeverFreeMarket: one parse per item and pass (FRV-566; trade/Calc.lua Reading, core/Store.lua).
+-- ForeverFreeMarket: one parse per item and pass (FRV-566; trade/calc/ Reading, core/Store.lua).
 -- Rules:
 --   * a pass splits an item's records once: the first step that needs a number of them works out all of them (the
 --     reference price, the last price, the usual price, the sales rates, the buyers, the flip signals), also for the plan

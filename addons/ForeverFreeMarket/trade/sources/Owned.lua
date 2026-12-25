@@ -520,7 +520,7 @@ end
 -- FRV-309): STOCK_SETTLE seconds after the last BAG_UPDATE_DELAYED, bank slot change or MAIL_INBOX_UPDATE, their
 -- units are compared with the last look, and a change counts once (moving items within your bags does not; a
 -- purchase on its way counts at the next look); in combat the look waits for its end. The plan stores the version
--- it was made with (trade/Calc.lua), and Refresh's tooltip says your bags, bank or mail changed. FM.stockBase: the
+-- it was made with (trade/calc/), and Refresh's tooltip says your bags, bank or mail changed. FM.stockBase: the
 -- version of the session's first look (nil before it).
 -- A change counts for the plan (its trigger, FRV-721) only when the units of an item the numbers read changed, over the bags, the bank
 -- and the mail together (FRV-673: loot, food and arrows start none, nor does a mail taken out).
@@ -652,7 +652,7 @@ function FM.CheckStock()
         if FM.trade and FM.trade.pickStock == FM.stockVersion - 1 then FM.trade.pickStock = FM.stockVersion end
     end
     if not first and FM.SnipeFollowStock then
-        -- the sniper buys again what is gone of a pick's units (FRV-739, trade/Calc.lua)
+        -- the sniper buys again what is gone of a pick's units (FRV-739, trade/calc/)
         local done, err = pcall(FM.SnipeFollowStock)
         if not done and geterrorhandler then geterrorhandler()(err) end
     end

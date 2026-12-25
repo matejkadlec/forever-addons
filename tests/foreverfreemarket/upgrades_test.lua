@@ -100,7 +100,7 @@ local function Load(pawn, db, build)
     FM.InitializeSavedData()
     FM.R()
     FM.ItemStacks = function() return false end
-    FM.IsGear = function(key) return ITEMS[tonumber(key)] ~= nil end -- trade/Sources.lua reads the client
+    FM.IsGear = function(key) return ITEMS[tonumber(key)] ~= nil end -- trade/sources/ reads the client
     env.clock = FM.EPOCH + 100000 * 60
     Timers(env)
     env.UnitLevel = function() return env.level or 44 end

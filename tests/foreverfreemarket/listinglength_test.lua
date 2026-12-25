@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua FM.ListingLength: how long a listing runs, 2 or 8 hours (FRV-828, measured in FRV-803), and
+-- ForeverFreeMarket trade/calc/SellShare.lua FM.ListingLength: how long a listing runs, 2 or 8 hours (FRV-828, measured in FRV-803), and
 -- Min. price's lost deposit of that length (AddDeposit). The Sell tab's use of it: sell_test.lua; the Profit tab's
 -- Expected result: expected_test.lua.
 -- Rules:

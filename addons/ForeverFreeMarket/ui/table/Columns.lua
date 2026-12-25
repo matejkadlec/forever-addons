@@ -37,7 +37,7 @@ FM.TableNameMarks = Marks -- for the tests
 -- What learning a recipe costs (row.learnCost, the cheapest route); a recipe sold only as a pattern that is not on
 -- the AH now: its last seen price, true as the second value (shown grey, as the tooltip's Learn it does, ui/RowTips.lua).
 -- withRoute (Learn's Cost and Pays back, FRV-510): a recipe behind a reputation with a route to it costs the route and
--- the recipe at the standing reached (trade/Calc.lua FM.LearnRoute); Craft's name cell keeps the recipe's own price
+-- the recipe at the standing reached (trade/calc/Learn.lua FM.LearnRoute); Craft's name cell keeps the recipe's own price
 local function LearnCost(row, withRoute)
     if withRoute and row.repRoute and row.routeCost and row.routeRecipe then return row.routeCost + row.routeRecipe, false end
     if row.learnCost then return row.learnCost, false end

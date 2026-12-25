@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua and trade/Sources.lua: the price sources of Core without Auctionator (FRV-48).
+-- ForeverFreeMarket trade/calc/ and trade/sources/: the price sources of Core without Auctionator (FRV-48).
 -- Rules:
 --   * Last price (an item not listed now): the cheapest price of its newest record that has one, others' when the
 --     record knows them, else its minimum; the per-scan records first, then the daily rollups of the last 60 days;

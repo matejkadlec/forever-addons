@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua: what a request does that comes while a pass runs (FRV-568).
+-- ForeverFreeMarket trade/calc/: what a request does that comes while a pass runs (FRV-568).
 -- Rules:
 --   * a new plan asked for before the plan step (the rows' state unchanged, FM.RowsSignature): the pass makes it with the
 --     new input, also one that kept the plan; nothing follows. Asked for in the plan step: the plan alone runs after it

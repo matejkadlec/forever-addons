@@ -1,4 +1,4 @@
-# Picks' share of one 8h listing that sells (FRV-441): FM.SellShare in addons/ForeverFreeMarket/trade/Calc.lua and its
+# Picks' share of one 8h listing that sells (FRV-441): FM.SellShare in addons/ForeverFreeMarket/trade/calc/SellShare.lua and its
 # port sell_share in addons/ForeverFreeMarket/tools/fm_analyze.py (FRV-445) must give the same share for every case:
 # tests/foreverfreemarket/sellshare_test.lua and tests/tools/test_sell_share.py read this file. Money in copper.
 #   case <name> n=<units of the listing> listed=<your units of the item already listed> perDay=<its buyers a day, none:

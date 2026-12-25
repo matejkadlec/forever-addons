@@ -291,7 +291,7 @@ H.test("recipe week: Black Dragonscale Helm costs the cheapest source of each ma
         "yesterday's materials")
 end)
 
----------------------------------------------------------------- the Learn tab (trade/Calc.lua LearnInfo)
+---------------------------------------------------------------- the Learn tab (trade/calc/Learn.lua LearnInfo)
 
 local function LearnRow(FM)
     for _, row in ipairs(FM.trade.learn) do

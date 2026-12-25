@@ -116,8 +116,8 @@ end
 -- before you learned it, so until ForeverArtisan lists it the pattern's own tooltip tells. true: it says so; false:
 -- the tooltip is loaded (it has its "Teaches you how to" line) and does not; nil: the client has not loaded the item
 -- yet (FRV-208: then no line says either, and until 1.55 that read as "not known"): it is asked for, and the recipes
--- are built again when it arrives (awaitedItems, below); three requests at most per item (an item of another game
--- version never loads). Known(): above ReadContacts
+-- are built again when it arrives (awaitedItems, trade/sources/Changes.lua); three requests at most per item (an item of another game
+-- version never loads). Known(): trade/sources/Patterns.lua
 local knownAsked, awaitedItems = {}, {}
 local function KnownNow(id)
     local api = C_TooltipInfo and C_TooltipInfo.GetItemByID
@@ -353,7 +353,7 @@ local function HasTrade(account, profName)
 end
 
 -- The product's price to learn a recipe for the choice between characters (FRV-12): its cheapest way open at the
--- character's skill with a price (a trainer, a vendor); a pattern on the AH is priced later (trade/Calc.lua), so here
+-- character's skill with a price (a trainer, a vendor); a pattern on the AH is priced later (trade/calc/), so here
 -- it counts as no price
 local function LearnPrice(craft)
     local best = math.huge
@@ -371,8 +371,8 @@ end
 -- charClass, other, charLevel, scanned: when ForeverArtisan last read that character's recipes). One row per product:
 -- the logged-in character when it knows the recipe, else another character that knows it (the latest seen first),
 -- else the one that can learn it cheapest (the logged-in one at the same price). byChar[key] = that character's own crafts by product (its materials are crafted from its
--- own recipes, trade/Calc.lua). variants[key] = every character's own craft of a product that more than one of them
--- has, in the characters' order, the recipes for a higher skill too (FRV-622: trade/Calc.lua prices each, the character
+-- own recipes, trade/calc/). variants[key] = every character's own craft of a product that more than one of them
+-- has, in the characters' order, the recipes for a higher skill too (FRV-622: trade/calc/ prices each, the character
 -- dropdown and the filters choose, trade/Crafters.lua). profs: one entry per character and profession (value: the
 -- profession dropdown's, its short name); unread: professions ForeverArtisan knows a character has but whose recipes it never read (the window never opened on it)
 function FM.BuildSources()
@@ -767,7 +767,8 @@ function FM.BuildSources()
             end
         end
     end
-    -- skillSig: the skills these sources were built with (FRV-291: a skill-up builds them again, below)
+    -- skillSig: the skills these sources were built with (FRV-291: a skill-up builds them again,
+    -- trade/sources/Changes.lua)
     FM.sources = { crafts = crafts, byKey = byKey, byChar = byChar, later = later, laterByChar = laterByChar,
         vendors = vendors, opened = opened, profs = profs, variants = variants,
         unread = unread, me = me, built = FM.Now(), specs = mySpecs, skillSig = FM.SkillSignature() }

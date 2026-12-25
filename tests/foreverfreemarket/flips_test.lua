@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua: the flip rule of the Flip tab and of Flip picks (FM.FlipRule, FRV-135; measured in
+-- ForeverFreeMarket trade/calc/: the flip rule of the Flip tab and of Flip picks (FM.FlipRule, FRV-135; measured in
 -- FRV-137, its Confluence page "ForeverFreeMarket Flip: the strategies and the rule (Underpriced, Dip), with the backtest").
 -- Rules:
 --   * three strategies: Underpriced (cheap units of others under a wall at 85%+ of the usual price, bought in whole price

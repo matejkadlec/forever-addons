@@ -462,8 +462,8 @@ local function Round(x)
     return math_floor(x + 0.5)
 end
 
--- The flip rule (FRV-135, FRV-279), one for the Flip tab (FlipRow below) and for Flip picks (EvaluateFlip in
--- trade/picks/Flip.lua). Pure: no game API, the tests and tools/fm_analyze.py call it as it is. ladder = the levels of others
+-- The flip rule (FRV-135, FRV-279), one for the Flip tab (FlipRow in trade/calc/Reading.lua) and for Flip picks
+-- (EvaluateFlip in trade/picks/Flip.lua). Pure: no game API, the tests and tools/fm_analyze.py call it as it is. ladder = the levels of others
 -- now, cheapest first ({ unit, units }; your own auctions left out), st = FM.FlipSignals (plus floor: the lowest list
 -- price the AH allows, FM.MinListPrice; under: a vendor's price with limited stock, only cheaper levels are bought,
 -- FRV-233; dep8: the deposit of one unit when no st.deposit tells). lim = what a pick may buy: { maxUnits, maxCost,

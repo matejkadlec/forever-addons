@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua, trade/QuestieVendors.lua, trade/Calc.lua, ui/table, ui/RowTips.lua: a recipe whose
+-- ForeverFreeMarket trade/sources/, trade/QuestieVendors.lua, trade/calc/, ui/table, ui/RowTips.lua: a recipe whose
 -- plan a vendor sells for items or a currency (FRV-533), and one whose plan only drops (FRV-535).
 -- Rules:
 --   * a vendor's recipe item with a cost list ({ { item, amount } }) is a way to learn: costs = { { name, n, key } },

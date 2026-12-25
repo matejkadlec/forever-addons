@@ -723,7 +723,7 @@ function FM.SnipeFollowShown(key, clicked)
     if FM.RefreshTable then FM.RefreshTable() end
 end
 
--- Your bags, bank or mail changed (trade/Sources.lua, the settled look; FRV-739): the traced picks of the plan shown buy
+-- Your bags, bank or mail changed (trade/sources/Owned.lua, the settled look; FRV-739): the traced picks of the plan shown buy
 -- again what is gone of theirs, and no more of it once it is back. Nothing while something of yours may not be read
 function FM.SnipeFollowStock()
     local trade = FM.trade

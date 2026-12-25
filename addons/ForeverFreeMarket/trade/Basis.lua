@@ -240,7 +240,7 @@ end
 
 -- The recipe of an item you are known to craft, per unit made: { { key, n }, ... }, or nil. Known = a line of the
 -- craft log (logged[key], its first one's materials), else a learned recipe that ForeverArtisan saw you craft (its
--- own count, trade/Sources.lua: a learned recipe alone does not say that you make the item, e.g. Heavy Leather
+-- own count, trade/sources/: a learned recipe alone does not say that you make the item, e.g. Heavy Leather
 -- from Medium Leather for a skinner who sells what he skins). The logged-in character's recipes only, as before 1.99:
 -- another character's (FRV-12, sources.byKey) would count your materials as used for what only it crafts. A character
 -- without professions has no byChar entry and so no recipe (FRV-354), the rule of Calc's passCrafts

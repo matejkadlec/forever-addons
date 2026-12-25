@@ -2,7 +2,7 @@ local _, FM = ...
 
 -- How much work a frame gets (FRV-567, FM.FrameTimeLeft below) and what the marketplace's own work costs in the game
 -- (FRV-564, /ffm perf): the pass that computes the tabs and the plan
--- (trade/Calc.lua), a plan made again after an edit (FM.ReplanPicks), a deep scan being saved (scan/Snapshot.lua
+-- (trade/calc/), a plan made again after an edit (FM.ReplanPicks), a deep scan being saved (scan/Snapshot.lua
 -- FM.FinalizeSnapshot), the Items tab's pass (trade/Database.lua) and a scoring run of Upgrades (trade/Upgrades.lua)
 -- each leave one record of what they took.
 --   * A run (the table FM.TimingStart returns) is one such piece of work, worked in slices: what it does in one frame.
@@ -33,7 +33,7 @@ local table_concat = table.concat
 -- of them, whose lines are short
 local KEEP, KEEP_LIGHT = 50, 200
 
--- The steps of a pass in their order (trade/Calc.lua), the last one everything around them: the table drawn at its
+-- The steps of a pass in their order (trade/calc/), the last one everything around them: the table drawn at its
 -- start and its end, the AH searches and the sniper that follow it
 FM.TIMING_STEPS = { "Recipes, vendors, material prices", "Craft rows", "Price caps, history of this scan",
     "History of earlier scans", "Past averages", "Sold rates", "Sold rates on the rows", "Learn",
@@ -348,7 +348,7 @@ function FM.TimingSummary(record)
         why ~= "" and " for " .. why or "", came[1] and " (" .. table_concat(came, ", ") .. ")" or "", Totals(record))
 end
 
--- Why a light pass ended in a new plan (FRV-769, the rules of trade/Calc.lua), by the letter in its flags
+-- Why a light pass ended in a new plan (FRV-769, the rules of trade/calc/), by the letter in its flags
 FM.TIMING_BROKE = { c = "a pick can't keep its number", g = "the gold doesn't fit", r = "there is room for another pick",
     n = "something new to sell or make" }
 

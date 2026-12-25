@@ -45,7 +45,7 @@ FM.RECIPE_COOLDOWN_GROUP = {
 
 -- The crafts made by using an item (FRV-544), which no profession window lists: the items of these professions
 -- whose use makes an item the AH takes from reagents and leaves the item (tools/build_cooldowns.py use_crafts).
--- trade/Sources.lua makes each a craft of its profession. [item ID] = { name, spell = the use's, line = the skill
+-- trade/sources/ makes each a craft of its profession. [item ID] = { name, spell = the use's, line = the skill
 -- line it asks for, skill = the rank, cast = ms, product, productName, makes, reagents }, the names in English;
 -- its cooldown is its spell's in FM.RECIPE_COOLDOWN
 FM.USE_CRAFTS = {

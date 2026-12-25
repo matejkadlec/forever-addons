@@ -8,7 +8,7 @@
 --     nothing
 --   * units of the item you bought since the snapshot count as the flip's own: your purchase is no "gone"
 --   * the plan shown follows a new answer of a search of a flip pick's item (the same answer again changes nothing):
---     not locked, a pass plans again (trade/Calc.lua, which keeps the craft picks' targets); locked, the pick shows
+--     not locked, a pass plans again (trade/calc/, which keeps the craft picks' targets); locked, the pick shows
 --     the answer in place: gone (its steps line says so, grey; it leaves the plan a second later, FRV-625,
 --     flipgone_test.lua), or confirmed (its confidence back, also in its tooltip and in the plan's expected)
 --   * the list price no longer follows today's price (FRV-214 until 1.72; FRV-135: on the saved data the flips it lifted

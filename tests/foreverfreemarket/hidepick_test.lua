@@ -371,7 +371,7 @@ H.test("hide pick: the Ignored list has a hidden pick with (hidden), Show this p
     FM.GetSettings().excluded = excluded
     FM.IsExcluded = function(key) return excluded[key] == true end
     FM.IsFavorite = function() return false end -- ui/Filters.lua's, not loaded here
-    FM.ExcludedCount = function() -- trade/Sources.lua's, not loaded here
+    FM.ExcludedCount = function() -- trade/sources/Items.lua's, not loaded here
         local count = 0
         for _ in pairs(excluded) do count = count + 1 end
         return count

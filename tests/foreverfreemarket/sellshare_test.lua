@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua FM.SellShare and FM.SellShareText: the share of one 8h listing that sells (FRV-441, as
+-- ForeverFreeMarket trade/calc/SellShare.lua FM.SellShare and FM.SellShareText: the share of one 8h listing that sells (FRV-441, as
 -- FRV-371 measured it on his own listings).
 -- Rules:
 --   * the load = (the units of the listing + your units of the item already listed) / the buyers of 8h (a day's / 3)

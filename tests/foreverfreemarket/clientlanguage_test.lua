@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua on a client that is not English (FRV-433: Forever's realms have French, German,
+-- ForeverFreeMarket trade/sources/ on a client that is not English (FRV-433: Forever's realms have French, German,
 -- Spanish, Russian and Portuguese players). Rules:
 --   * a trainer's skill requirement names the profession in the client's language ("Lederverarbeitung 150", the
 --     client's GetTrainerServiceSkillReq as ForeverArtisan Contacts saves it): matched by

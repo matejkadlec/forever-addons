@@ -408,9 +408,9 @@ H.test("picks: vendor resells are capped by the room, flips are sized by the fli
 end)
 
 -- Rule (FRV-477, the maintainer's of 2026-12-09): a plan step that buys at a vendor at a price your Legacy perk Bartering
--- lowered (the offer's barter, trade/Sources.lua) names the discount, 5% a rank: a craft's buy step "(9s each, -10%)" and
+-- lowered (the offer's barter, trade/sources/) names the discount, 5% a rank: a craft's buy step "(9s each, -10%)" and
 -- its material's line in the tooltip, a vendor resell's step; at rank 0 (a price it did not lower) neither
--- trade/Legacy.lua and trade/Sources.lua (FM.BarterSuffix) on top of Setup's files; FM.VendorUnit stays the test's
+-- trade/Legacy.lua and trade/sources/Vendors.lua (FM.BarterSuffix) on top of Setup's files; FM.VendorUnit stays the test's
 local function WithSources(FM, env)
     local vendorUnit = FM.VendorUnit
     local files = H.FolderFiles("addons/ForeverFreeMarket", "trade/sources/")
@@ -1640,7 +1640,7 @@ H.test("expected: of one 8h listing 40% of a commodity sells, what does not lose
 end)
 
 ---------------------------------------------------------------- the share that sells (FRV-441)
--- Rule: a pick that is no flip counts the share of its 8h listing that FM.SellShare gives (trade/Calc.lua, its values
+-- Rule: a pick that is no flip counts the share of its 8h listing that FM.SellShare gives (trade/calc/SellShare.lua, its values
 -- in sellshare_test.lua): its units and yours already listed against the buyers of 8h, its list price against the
 -- usual price; pick.sellShare holds it. Flips keep their own shares (FLIP.SELLS, FLIP.SELLS_UNDER): a Buy-out's and a
 -- Dip's Expected are what they were in 1.123 (75% / 40% of their listing)
@@ -2443,7 +2443,7 @@ H.test("picks: a material without a recipe has no reason in its line", function(
     H.eq(MaterialLine(FM, pick, "900"), "buy 15 up to " .. Coins(1000), "just what the plan buys")
 end)
 
--- The table's price of a material (FM.MaterialUnit, trade/Calc.lua): bought or crafted for a batch by
+-- The table's price of a material (FM.MaterialUnit, trade/calc/Prices.lua): bought or crafted for a batch by
 -- FM.CraftBeatsBuying; a bought one keeps its craft for the plan (craftAlt), or why it has none (noCraft)
 H.test("materials: a bought material keeps its craft, a crafted one its purchase, an unlearned recipe says so", function()
     local FM = Setup({})
@@ -2712,7 +2712,7 @@ H.test("picks: Exclude stock for crafting buys every material and has no use ste
     H.eq(MaterialLine(FM, pick, "990"), "buy 120 up to " .. Coins(100), "nothing of yours in the line")
 end)
 
--- FRV-309: what waits in your mail (FM.InMail, trade/Sources.lua: the mailbox as last seen and your AH purchases
+-- FRV-309: what waits in your mail (FM.InMail, trade/sources/Owned.lua: the mailbox as last seen and your AH purchases
 -- since, mailheld_test.lua) is yours too: used after your bags and bank, and units only in your mail are a pickup
 -- ("take ... from the mailbox"), never bought again
 local function InMail(FM, byKey)
@@ -3743,7 +3743,7 @@ H.test("picks: another character's recipe counts its own level, its pick names t
 end)
 
 -- FRV-89: "Over skill level" on Picks: a recipe above your skill is Level for information up to the cap only. The skill
--- is the recipe's own (craft.skillNow, its character's skill: FRV-12), as trade/Sources.lua makes it
+-- is the recipe's own (craft.skillNow, its character's skill: FRV-12), as trade/sources/ makes it
 local function SkillRecipe(key, req)
     local row = LevelRecipe(key, 0, req)
     row.craft.skillNow = 280
@@ -4049,7 +4049,7 @@ H.test("picks: the Rarities of Craft, Vendor and Flip do not reach Picks; all ch
     end
 end)
 
--- The limits of a tab's filters for recipes still to learn (Craft and Learn, trade/Calc.lua): one way to learn it must
+-- The limits of a tab's filters for recipes still to learn (Craft and Learn, trade/calc/): one way to learn it must
 -- fit both the skill and the character level
 H.test("recipes: one way to learn it must fit both limits; without a known way it passes", function()
     local FM = Setup({})
@@ -4346,7 +4346,7 @@ end)
 -- reason names the specialization; its twin without one is a pick that learns it
 H.test("picks: a recipe of a specialization you have not chosen is no pick, the reason names it", function()
     local FM, env = Setup({ ["730"] = 27, ["731"] = 27 })
-    FM.SpecFullName = function(name) return name .. " Leatherworking" end -- trade/Sources.lua's (specs_test.lua)
+    FM.SpecFullName = function(name) return name .. " Leatherworking" end -- trade/sources/'s (specs_test.lua)
     local function Recipe(key, spec)
         local row = Craft(key, 60)
         row.learned = false
@@ -4541,7 +4541,7 @@ H.test("budget: Invest 90% and 10g both checked: the smaller budget by default, 
 end)
 
 -- Rule: a locked plan (Lock plan after refresh) keeps every field the plan writes through an automatic pass
--- (FM.PICK_FIELDS in trade/Calc.lua), the summary's Profit and why it has fewer picks too
+-- (FM.PICK_FIELDS in trade/calc/Pass.lua), the summary's Profit and why it has fewer picks too
 H.test("picks: a locked plan keeps every field FM.ComputePicks writes", function()
     local FM, env = Setup(FOUR_BUYERS, { tableInvestPicks = 5 }, 10000)
     local out = { crafts = FourCrafts() }
@@ -5259,7 +5259,7 @@ H.test("picks: Skill up leaves out a recipe to learn above your skill, a color n
     FM.FilterSet("picks").skillUp = FM.SKILL_UP_GREEN
     -- a recipe still to learn at skill 130 while you have 105: red, no Learn or Level for
     local recipe = LevelRecipe("134", 0, 130)
-    recipe.craft.spell, recipe.craft.skillNow, recipe.craft.learned = 7, 105, false -- as trade/Sources.lua makes it
+    recipe.craft.spell, recipe.craft.skillNow, recipe.craft.learned = 7, 105, false -- as trade/sources/ makes it
     -- a recipe the data does not hold, its color never read: not known
     local unknown = Craft("135", 43)
     unknown.craft.spell, unknown.craft.skillNow = 99, 105

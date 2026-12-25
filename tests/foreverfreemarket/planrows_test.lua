@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua: a new plan on the rows shown (FRV-565).
+-- ForeverFreeMarket trade/calc/: a new plan on the rows shown (FRV-565).
 -- Rules:
 --   * a plan asked for alone (the first view of Picks; until FRV-673 a changed input, too) makes only the plan: the pass
 --     starts at your set picks' rows (step 12) and keeps the rows of the pass before, while everything those rows are made
@@ -307,7 +307,7 @@ H.test("plan on kept rows: the steps before the plan read the settings of FM.ROW
     H.eq(#FM.trade.crafts > 0 and #FM.trade.learn > 0 and #FM.trade.vendor > 0 and #FM.trade.flips > 0, true, "every step had work")
     local known = {}
     for _, key in ipairs(FM.ROW_SETTINGS) do known[key] = true end
-    H.same(read, known, "a setting read there belongs to FM.ROW_SETTINGS (trade/Calc.lua), or a changed one keeps old rows")
+    H.same(read, known, "a setting read there belongs to FM.ROW_SETTINGS (trade/calc/Triggers.lua), or a changed one keeps old rows")
 end)
 
 H.test("plan on kept rows: an AH search keeps the rows, the Flip rows follow it as in a whole pass", function()

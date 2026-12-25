@@ -1,4 +1,4 @@
--- ForeverFreeMarket ui/Sell.lua with trade/Calc.lua's FM.SellListAt / FM.SellDuration: the Sell tab (FRV-50).
+-- ForeverFreeMarket ui/Sell.lua with trade/calc/SellShare.lua's FM.SellListAt / FM.SellDuration: the Sell tab (FRV-50).
 -- Rules:
 --   * one row per item of your bags that can go to the AH: soulbound, bind on pickup and quest items never show; the
 --     units of all its stacks summed, the bank's in the row tooltip

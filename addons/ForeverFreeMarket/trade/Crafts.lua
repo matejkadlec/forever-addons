@@ -628,10 +628,10 @@ local function FromSchematic(spell)
     return { key = tostring(product), reagents = reagents, least = Least(s.quantityMin) }
 end
 
-FM.RecipeSchematic = FromSchematic -- a known recipe no list has is built from it too (trade/Sources.lua, FRV-638)
+FM.RecipeSchematic = FromSchematic -- a known recipe no list has is built from it too (trade/sources/, FRV-638)
 
 -- The same from ForeverArtisan's recipe of that spell (its recipe ID is the spell ID; makes is the sure, whole number
--- of units a craft makes, trade/Sources.lua)
+-- of units a craft makes, trade/sources/)
 local function FromSources(spell)
     local sources = FM.Sources and FM.Sources()
     for _, craft in ipairs(sources and sources.crafts or {}) do

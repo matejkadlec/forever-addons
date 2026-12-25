@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/picks/, trade/Calc.lua, ui/table/*.lua: an amount you set changes its pick at once and the rest
+-- ForeverFreeMarket trade/picks/, trade/calc/, ui/table/*.lua: an amount you set changes its pick at once and the rest
 -- of the plan with the next one, within the budget; "Keep edits" ("Lock manual plan changes" until 1.58) keeps your
 -- amounts over new plans; a status icon after Expected (FRV-188, FRV-673).
 -- Rules (the maintainer's, 2026-11-25):

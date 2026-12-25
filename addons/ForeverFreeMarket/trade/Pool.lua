@@ -608,7 +608,7 @@ FM.On("BAG_UPDATE_DELAYED", function()
     end
 end)
 
--- The settled look found your bags and bank unchanged (FM.CheckStock, trade/Sources.lua): the bag events since the
+-- The settled look found your bags and bank unchanged (FM.CheckStock, trade/sources/Owned.lua): the bag events since the
 -- last look moved no unit (an item put into another slot, a stack split at the open mailbox), so they explain no rise
 -- that comes later, somewhere else
 function FM.PoolSettled()

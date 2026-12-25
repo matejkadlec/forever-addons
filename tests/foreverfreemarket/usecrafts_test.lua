@@ -1,5 +1,5 @@
 -- ForeverFreeMarket: a craft made by using an item, the Salt Shaker (FRV-544; trade/CooldownData.lua FM.USE_CRAFTS,
--- trade/Sources.lua, trade/Cooldowns.lua, trade/Calc.lua, trade/picks/, trade/Crafts.lua).
+-- trade/sources/, trade/Cooldowns.lua, trade/calc/, trade/picks/, trade/Crafts.lua).
 -- Rules:
 --   * the client's data: the Salt Shaker (item 15846, Leatherworking 250) turns a Deeprock Salt into a Refined one by its
 --     use (spell 19566), once in 71 hours

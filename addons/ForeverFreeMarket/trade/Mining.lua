@@ -3,9 +3,9 @@ local _, FM = ...
 -- Mining as a profession (FRV-537). ForeverArtisan's Mining module saves veins, a skill log and each character's skill,
 -- but no recipes, so a miner's recipes are built here from the client's own data (trade/MiningData.lua, made by
 -- tools/build_mining.py: the smelts and Mining's three camp features), in the shape of ForeverArtisan's recipes, and
--- FM.BuildSources (trade/Sources.lua) takes them as it takes any other profession's: a known smelt is a Craft row and
+-- FM.BuildSources (trade/sources/Build.lua) takes them as it takes any other profession's: a known smelt is a Craft row and
 -- can be a pick, one still to learn a Learn row, and a bar a character can smelt is a crafted material of its other
--- crafts (trade/Calc.lua, one level deep). What each smelt needs besides its ore is in trade/RequirementData.lua by ID:
+-- crafts (trade/calc/, one level deep). What each smelt needs besides its ore is in trade/RequirementData.lua by ID:
 -- the Forge stands in every city (nothing to own), the Black Forge only in Blackrock Depths, the Molten Foundry is
 -- Mining's camp feature.
 --   * Which recipes a character knows: the logged-in one's from the client (C_SpellBook.IsSpellKnown of the recipe's
@@ -104,7 +104,7 @@ local function ItemName(key)
     return nil
 end
 
--- A character's Mining in the shape of ForeverArtisan's profession data (trade/Sources.lua CharData): { recipes =
+-- A character's Mining in the shape of ForeverArtisan's profession data (trade/sources/Patterns.lua CharData): { recipes =
 -- { [name] = recipe }, skill, skillMax, scanned, log }, nil when it has no Mining or its smelts were never read (another
 -- character that has not logged in since 1.150). c: the character (FM.CraftCharacters: current, mining = its saved
 -- record), fa: ForeverArtisan's Mining entry of it, window: the recipes its profession window listed as learned

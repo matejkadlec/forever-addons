@@ -13,7 +13,7 @@ tooltips and the sniper, all in the game.
 ## Install
 
 **Requires [ForeverArtisan: All Tradeskills](https://www.curseforge.com/wow/addons/foreverartisan)** (1.48, FRV-175,
-the maintainer's decision on FRV-164): Craft, Learn, Vendor and the crafting picks read its data (trade/Sources.lua),
+the maintainer's decision on FRV-164): Craft, Learn, Vendor and the crafting picks read its data (trade/sources/),
 so the `.toc` declares its core folder as a required dependency (`## Dependencies: ForeverArtisan_Core`). Without it,
 or with it disabled, the game does not load ForeverFreeMarket at all, the sniper and the deep scans included: the AddOn
 list shows ForeverFreeMarket greyed out or in red with the reason (a dependency disabled or missing) and names its
@@ -870,7 +870,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 
 * Rows come from the ForeverArtisan AddOns of the logged in character: every recipe of its professions that
   ForeverFreeMarket reads, Alchemy, Blacksmithing, Cooking, Engineering, First Aid, Leatherworking, Mining (its smelts,
-  from the client's own data since 1.150: below) and Tailoring (`PROFESSIONS` in trade/Sources.lua; of
+  from the client's own data since 1.150: below) and Tailoring (`PROFESSIONS` in trade/sources/Patterns.lua; of
   Enchanting, Herbalism, Skinning and Fishing the known recipes that make an item, once their window was open:
   `windowCrafts`),
   learned, plus recipes it can learn now from a trainer, a vendor pattern or a pattern on the AH up to the skill cap,
@@ -881,7 +881,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   vendor sells it: open one once to read its price." where QuestieDB names one, `FM.QuestieSells`; until 1.116 "(not
   listed, no vendor)") say so.
   Recipes that need a higher skill cap (`FM.sources.later`) only go to the Learn tab.
-* Specializations (Leatherworking 1.39, FRV-110; Blacksmithing 1.161, FRV-536; trade/Sources.lua): Leatherworking's
+* Specializations (Leatherworking 1.39, FRV-110; Blacksmithing 1.161, FRV-536; trade/sources/Specs.lua): Leatherworking's
   Dragonscale, Elemental and Tribal, Blacksmithing's Armorsmith and Weaponsmith, and a Weaponsmith's Master Swordsmith,
   Master Hammersmith and Master Axesmith. A recipe still to learn that needs one (`craft.spec`) is gone in every tab
   (Craft, Learn, Picks, Favorites' best use) for a character that chose another one of the same choice: Armorsmith
@@ -926,7 +926,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   the Rock Garden's and Molten Foundry's Blueprints are patterns like any other (`FM.PATTERN_SPELL`; QuestieDB's
   vendors of them are found by the client's data, a Blueprint being a "Book" there). A character without Mining has
   no Mining row and nothing of its other crafts changes. A plan stays one craft level deep
-* Reputation a recipe's pattern asks for (1.80, FRV-246, trade/Sources.lua, `FM.CraftRep`, `FM.RepLine` in
+* Reputation a recipe's pattern asks for (1.80, FRV-246, trade/sources/Reputation.lua, `FM.CraftRep`, `FM.RepLine` in
   ui/table/Tooltips.lua): the tooltip of a recipe still to learn (Craft, Learn, Favorites' best use) whose pattern needs a
   standing with a faction says so right under its name, where the specialization line sits, in the game's own words
   with where you stand: "Requires Timbermaw Hold - Exalted (you have Honored)" (the client's `ITEM_REQ_REPUTATION`,
@@ -948,7 +948,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   header is collapsed now by `GetFactionDataByID`), read again after every `UPDATE_FACTION`, so a reputation gain
   shows without a `/reload`. The vendor route's ", needs reputation" (Learn it) stays only where no line names the
   faction. Not yet verified in game
-* **Over reputation level** (1.90, FRV-325, trade/Sources.lua `FM.RepLocked`, `FM.RouteRepLocked`, `FM.RepMet`,
+* **Over reputation level** (1.90, FRV-325, trade/sources/Reputation.lua `FM.RepLocked`, `FM.RouteRepLocked`, `FM.RepMet`,
   `FM.RepNeedText`): the filters act on that requirement. Each way to learn a recipe asks for the reputation of its own
   lines (a vendor pattern's saved lines), else of its pattern item's tooltip; a pattern on the AH that is the same item
   as such a vendor's asks the same (the requirement is the item's own line: the game lets nobody learn it below that
@@ -966,7 +966,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `UPDATE_FACTION`, at most once every 10 s; a gain inside the same standing changes nothing) is new data, like a
   skill-up: the next pass (Auto-refresh, Refresh) brings the recipe back at Honored, without a `/reload`. Not yet
   verified in game
-* **Crafting stations** (1.99.8, FRV-362, trade/Sources.lua `FM.CraftStations`, `FM.StationsPass`): the Forever camp
+* **Crafting stations** (1.99.8, FRV-362, trade/sources/CraftStations.lua `FM.CraftStations`, `FM.StationsPass`): the Forever camp
   objects a recipe needs nearby (Sewing Machine, Tanning Rack, Iron Oven, Loom, Spinning Wheel, ...) are items made
   from a Blueprint you learn, "Requires Leatherworking (300)" to place, and sold on the AH. A tool of a recipe is a
   station when ForeverArtisan lists a recipe of that name whose product is a camp object (told by its item ID, in every
@@ -1116,7 +1116,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Stone's name, else by the client's order, which lists the spell focus first). Since 1.150 every other tool is
   checked by its items too (World focuses and tools by their kind, below). Not yet verified in game
 * **World focuses and tools by their kind** (1.150, FRV-532; `FM.CRAFT_FOCUS`, `FM.CRAFT_TOOL` and
-  `FM.CRAFT_TOOL_PRICE` in `trade/RequirementData.lua`, `FM.CraftRequirements` in trade/Sources.lua, `Tools` in
+  `FM.CRAFT_TOOL_PRICE` in `trade/RequirementData.lua`, `FM.CraftRequirements` in trade/sources/CraftStations.lua, `Tools` in
   trade/picks/Supply.lua). **A focus the world provides:** the Anvil (spell focus 1: 385 Blacksmithing and 141 Engineering
   recipes) and the Forge (3: Mining's smelts and one Engineering recipe) stand in every city, so a recipe that needs
   one needs no station and no tool: no line, no cost, no confidence lost, also for a blacksmith with a Camping recipe
@@ -1142,7 +1142,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   (Engineering's hammer and Arclight Spanner) checks both, each by its items' names, else by the client's order. Not
   yet verified in game
 * **One crafting station a plan** (1.226.4, FRV-952; `FM.CampWhy` and what follows it, `ChooseStations` in trade/picks/Plan.lua,
-  `FM.CampToPlace`, `FM.CampCooldownLeft` in trade/Sources.lua): every camp feature (the 36 items of the game's spell
+  `FM.CampToPlace`, `FM.CampCooldownLeft` in trade/sources/CraftStations.lua): every camp feature (the 36 items of the game's spell
   category 97 "Camping Feature": the stations, Greenhouse, Seed Hybridizer, ...) shares one cooldown of 1 hour and stands
   15 minutes, so in one go a character can craft at one station it has to place. The plan's own picks therefore need at
   most one such station for each character that crafts them (until 1.226.3 a plan could hold picks for a Tanning Rack and
@@ -1199,7 +1199,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       the Tanning Rack: the Tanning Rack stands 15 minutes. Craft the rest at another one an hour later."
   * That the cooldown is each character's own is what the saved data shows
     ([forever-api-notes](../../docs/forever-api-notes.md)). Not yet verified in game
-* **One camp feature at a time** (1.144, FRV-523; `FM.CampNotes`, `FM.AddCampNotes` in trade/Sources.lua): since 1.226.4
+* **One camp feature at a time** (1.144, FRV-523; `FM.CampNotes`, `FM.AddCampNotes` in trade/sources/CraftStations.lua): since 1.226.4
   only your own picks (accepted, frozen, added or with your number) can need different stations of one character. The
   picks of each further, different station then get an orange note "Camp features share a 1 hour cooldown: place a Sewing
   Machine an hour after a Tanning Rack, or use one someone placed." (after the station before it in the plan's order).
@@ -1250,7 +1250,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   "never ...: max skill 300" ("Skill up: Orange (never yellow: max skill 300)"), and at 300 every recipe is Gray, so
   the line is left out (until 1.150 "Skill up: Gray (your skill 300 is the max: no more skill-ups)"). The **Skill up** filter of Craft and Picks uses it (Filters below). Not yet verified in game
 * Vendor prices of materials (`FM.VendorUnit`): Trade Contacts' offers first (they know the place); where they have
-  none, what a merchant was seen selling the item for (1.33, FRV-48, `R.vendorSeen`, trade/Sources.lua): while a
+  none, what a merchant was seen selling the item for (1.33, FRV-48, `R.vendorSeen`, trade/sources/Merchant.lua): while a
   merchant window is open (`MERCHANT_SHOW`, a second read 2 s later, `MERCHANT_UPDATE`), every item it sells for gold
   without limit (`C_MerchantFrame.GetItemInfo(index)`: `numAvailable` below 0; not `hasExtendedCost`, no
   `currencyID`; `price` is for `stackCount` units) is kept with the NPC's name (`UnitName("npc")`, kept without it
@@ -1273,7 +1273,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   rewritten; a visit writes it again in the new form. Bartering (Legacy perks below) multiplies in the same way.
   Trainer prices are not converted. What a purchase from a vendor cost you is what the vendor log recorded (Vendors
   below), never a converted price
-* **Material prices** (1.50, FRV-196, `FM.MaterialRef` in trade/Calc.lua): a material bought on the AH costs the
+* **Material prices** (1.50, FRV-196, `FM.MaterialRef` in trade/calc/Prices.lua): a material bought on the AH costs the
   higher of what the latest scan's ladder asks for a batch of 5 crafts and its reference price, the average of its
   cheapest price of others over the last 8 hours of scans, feed snapshots and Auctionator's browse records (the
   settings' "Material price: average of the last [8] hours" (Marketplace tab), 1 to 24, 0 = the latest scan
@@ -1436,7 +1436,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Watchlist, Favorites or Ignored list (how to add its first item); a search that matched nothing ("No match for
   "leather"."); filters that hid every row, named ("Everything here is hidden by your filters: Minimum profit, Is
   profitable.", the filters `BuildRows` saw drop a row, `view.dropped`); on Craft and Learn no recipe known
-  (`FM.RecipesMissing` in trade/Sources.lua, its texts `FM.RECIPES_MISSING_TEXT`, 1.117, FRV-420), one of three
+  (`FM.RecipesMissing` in trade/sources/Build.lua, its texts `FM.RECIPES_MISSING_TEXT`, 1.117, FRV-420), one of three
   reasons: "artisan" while none of ForeverArtisan's profession modules of the eight is loaded ("No recipes: none of
   ForeverArtisan's profession modules is loaded. Install or enable the ForeverArtisan_<Profession> AddOn of each
   profession you have ..."; until 1.116 it said ForeverArtisan itself had no data, though it is a required
@@ -1447,14 +1447,14 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   entry at login with an empty recipe list: until 1.116 that case said "Nothing here right now.") or no entry of this
   character exists yet ("No recipes known on this character yet. Forever Free Market reads Alchemy, Blacksmithing,
   Cooking, Engineering, First Aid, Leatherworking, Mining and Tailoring: open the window of each one you have once,
-  ..."); on Learn while no trainer was seen (1.117, FRV-424, `FM.VisitsKnown` in trade/Sources.lua: a Trade Contacts
+  ..."); on Learn while no trainer was seen (1.117, FRV-424, `FM.VisitsKnown` in trade/sources/Build.lua: a Trade Contacts
   trainer with a skill that needs one of the eight professions; Trade Contacts keep class trainers as "trainer" too): "Nothing to learn yet: a trainer's recipes show here after you opened that trainer once, a vendor's
   patterns after you opened that vendor (ForeverArtisan remembers both), and patterns on the AH after a scan." (with
   "ForeverArtisan_Contacts remembers both: install or enable it" while that module is not loaded; also under the first
   scan's text); on Flip what a flip waits for while the data is short (1.117, FRV-419, `FlipEmptyText` in
   ui/table/Render.lua, the numbers from `FM.FLIP` and `FM.LIMITS.detailHours`): the scans of the last 72 hours with
   the time they cover (`FM.ScanCover`) and the days of the 7 before today with a scan (`FM.ScanDays` in
-  trade/Calc.lua) against what an AH flip needs (24 records of the item within 72 hours, its buyers from 2 hours of
+  trade/calc/) against what an AH flip needs (24 records of the item within 72 hours, its buyers from 2 hours of
   scans) and a Vendor flip (prices on 3 of the 7 days before today, `FLIP.USUAL_MIN_DAYS` / `FLIP.USUAL_DAYS`, the
   days `UsualPrice` and `FlipSignals`' 7 days' price read, and a vendor you opened once): "Flips wait for more scans.
   So far: 1 scan in the last 72 hours; no scan on the 7 days before today." with the needs under it ("No AH flip
@@ -1466,7 +1466,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   read and Exclude crafting is off: Picks plans every character's crafts and flips, so an alt without professions
   gets the reasons below), too few scans for sales rates ("Too few scans yet: 2 scans
   over 40 minutes; sales rates need scans over about 2 hours. Picks fill in as more scans come in.", `FM.ScanCover` in
-  trade/Calc.lua: the deep scans and feed imports of the last 3 days and their intervals up to 8 hours, as an item's
+  trade/calc/CraftRows.lua: the deep scans and feed imports of the last 3 days and their intervals up to 8 hours, as an item's
   sales rate counts them), the budget ("The budget is too small for any pick. Budget: 90% of your gold = 45c; your
   gold: 50c. Raise Invest in the row above, or come back with more gold."), Crafting diversity ("No pick fits these
   parameters now: Crafting diversity is full (hover the line above for why)."), only crafts whose station you cannot place
@@ -1486,7 +1486,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   it in the same frame keeps it up. What brings it up: Refresh, a ticked trigger of
   Auto-refresh (not one that only reads the plan shown again, 1.210, FRV-768) and, on every tab but Picks, the first view of a session; on Picks only a plan being made (1.184, FRV-721,
   `FM.PlanPending`). What it follows: Picks, Craft, Flip, Learn and Items'
-  Watchlist, Favorites and Ignored lists the pass of trade/Calc.lua ("Computing... 43%", `FM.TradeProgress`: its steps and the share of the one it is in, `FM.TradeBusySince`); Upgrades and the Gear views
+  Watchlist, Favorites and Ignored lists the pass of trade/calc/Pass.lua ("Computing... 43%", `FM.TradeProgress`: its steps and the share of the one it is in, `FM.TradeBusySince`); Upgrades and the Gear views
   Pawn's scoring ("Scoring gear with Pawn... 611 / 3,338", "Waiting for the game's item data... 611 / 3,338" while only
   that is missing, 1.176); Farm its pass ("Computing farm spots... 43%",
   `FM.FarmProgress`); Learn's Level up list its route's search after the pass ("Working out the route... 43%",
@@ -1567,7 +1567,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   far as it is known), none for a bought one. Default sort: PPH. The craft tooltip shows the craft time (with the
   materials' part) and the time per 1g of materials.
 * **Your other characters' professions** (1.99, FRV-12, `FM.CraftCharacters` in scan/Characters.lua,
-  `FM.BuildSources` in trade/Sources.lua): while "Count my other characters" is on (Settings > Marketplace >
+  `FM.BuildSources` in trade/sources/Build.lua): while "Count my other characters" is on (Settings > Marketplace >
   Characters, default on), Craft, Learn and Picks also list the recipes of your other characters of this realm and
   faction, as ForeverArtisan read them when each opened its profession window (another realm or faction, and a
   character removed with `/ffm forget`, are never read). The professions ForeverArtisan knows a character has but whose
@@ -1667,8 +1667,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   "Lets you craft your own Sewing Machine instead of buying one (4g 33s). Needed by 3 of your recipes (best:
   Devilsaur Leggings, +12g per craft)." (your learned recipes of that character that need it), and in orange "Buying
   one is cheaper now (its materials cost 5g)." when its materials cost more than one on the AH.
-  **Reputation routes** (1.142, FRV-509, FRV-510: `trade/RepRouteData.lua`, `FM.RepRoute` in `trade/Sources.lua`,
-  `FM.LearnRoute` in `trade/Calc.lua`, `FM.TipRepRoute` in `ui/RowTips.lua`): a recipe whose every way to learn it
+  **Reputation routes** (1.142, FRV-509, FRV-510: `trade/RepRouteData.lua`, `FM.RepRoute` in `trade/sources/Reputation.lua`,
+  `FM.LearnRoute` in `trade/calc/Learn.lua`, `FM.TipRepRoute` in `ui/RowTips.lua`): a recipe whose every way to learn it
   needs a standing you do not have (listed while "Over reputation level" is checked) and whose faction takes turn-ins
   of an item the AH sells (Timbermaw Hold: Blackmaw Pouch, 5 for 100 at Ekkal in Azshara from Friendly 1,900 to
   Honored; Cenarion Circle: Encrypted Twilight Text, 10 for 100 at Bor Wildmane in Silithus; Thorium Brotherhood:
@@ -1728,7 +1728,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Picks' own 3 days. The tooltip's Learn it says both: "Adds per day: 3g 10s at your pace (38% of always listed: 8g
   15s)", "8g 15s if always listed" while it is not known. Measured on the maintainer's data: 38% since 15 Nov (FRV-724),
   32% of 27 items on 2026-12-20
-  Recipes only a vendor's pattern tells of (1.52, FRV-199, `trade/QuestieVendors.lua`, `trade/Sources.lua`):
+  Recipes only a vendor's pattern tells of (1.52, FRV-199, `trade/QuestieVendors.lua`, `trade/sources/`):
   * ForeverArtisan lists the recipes its profession window showed, and on Forever that window leaves some out while
     they are unlearned (Turtle Scale Gloves: sold by Pratt McGrubben and Jangdor Swiftstrider, in no list, learned or
     not). Such a recipe is built from its pattern (a vendor's you opened, else one QuestieDB names): since 1.130
@@ -2128,7 +2128,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       lists each with its gold and the age of the reading. The sniper always spends the logged-in character's gold
   * In Learn the level and skill options are at the top level. Number boxes are as wide as their digits.
   * A recipe's character level (FRV-91): the level needed to learn it, per way to learn it (`route.level` in
-    trade/Sources.lua): a trainer's from ForeverArtisan_Contacts' `levelReq` (`GetTrainerServiceLevelReq`), a
+    trade/sources/): a trainer's from ForeverArtisan_Contacts' `levelReq` (`GetTrainerServiceLevelReq`), a
     pattern's (a vendor's or on the AH) its own required level: its `levelReq` saved at the merchant, else its item
     info (`itemMinLevel`), else its own tooltip lines after "Use: Teaches you how to ...". Never the level of the item
     the recipe makes, which its tooltip shows too (Pattern: Green Whelp Bracers shows the bracers' "Requires Level 33";
@@ -2214,7 +2214,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   The row tooltip's last hint says "Right-click for more options". Favorite items get a star everywhere, watched
   items an eye (1.81, FRV-145, Blizzard's atlas `socialqueuing-icon-eye`).
 * **Add item to Picks...** (1.104, FRV-381; `ui/AddPick.lua` the dialog, `trade/AddPick.lua` its numbers,
-  `FM.PickPreview` / `FM.AddSetPick` in trade/Calc.lua, `FM.PreviewPick` in trade/picks/Remake.lua): a dialog "Add to Picks:
+  `FM.PickPreview` / `FM.AddSetPick` in trade/calc/Light.lua, `FM.PreviewPick` in trade/picks/Remake.lua): a dialog "Add to Picks:
   <item>" right of the marketplace (Esc or Cancel closes it).
   * The plan's steps for it above ("Steps: buy 14 ... > craft 3 ..."); **Amount**: what Picks would plan for the item
     as a pick now ("items to make (the plan's own number: 3)" beside it), at least 1.
@@ -2358,7 +2358,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   "your 30 (bank; of your 150, pick #1 uses 120)", "none of your 100 (pick #1 uses 100)". No other "list your
   stock" rows (1.9). Your stock = bags and bank slot by slot (`FM.Owned`): what you wear isn't counted, soulbound
   units are used for crafting but never listed (bank: the slots seen while it was open, else the bind type).
-  * Your mail is stock too (1.90, FRV-309, `FM.InMail` in `trade/Sources.lua`): what waits in the logged-in
+  * Your mail is stock too (1.90, FRV-309, `FM.InMail` in `trade/sources/Owned.lua`): what waits in the logged-in
     character's mail counts as bags and bank do, the units in its mailbox as last seen (read at every look into it;
     a cash on delivery mail not until it is paid) plus its AH purchases after that look (the purchase log: they wait
     in the mail; without any look, the purchases since login) plus what your other characters mailed to it that no
@@ -2399,7 +2399,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     characters is then two stocks, and what you buy for another one's craft counts for it once you mailed it. "Exclude
     stock for crafting" leaves them out like your own. Their
     readings change only while they are logged in, so an old reading still counts
-  * The bank (1.35, FRV-98, trade/Sources.lua): while it is open, its slots as read on every item move; closed, the
+  * The bank (1.35, FRV-98, trade/sources/Owned.lua): while it is open, its slots as read on every item move; closed, the
     client's count (`C_Item.GetItemCount` with - without the bank) when it counts the bank then (some item of the last
     reading shows in it: whether it does on Forever is not verified in game, so it is asked, never assumed), else the
     last reading (this session's, or `R.bank` as saved when the bank last closed: after a relog); with no reading at
@@ -2576,7 +2576,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (`WowStyle1DropdownTemplate` with radio entries, `FM.PICKS_FORMULA_UI` in ui/table/FilterRow.lua): **Optimized
     profit** (`optimized`, the default), **Maximize PPG** (`ppg`), **Maximize PPH** (`pph`), saved in
     `tablePicksFormula` (per character through the Settings scope; any other value reads as Optimized profit,
-    `FM.PicksFormula` in trade/Calc.lua). A choice is saved for the next plan (1.175, FRV-673; until then it made one
+    `FM.PicksFormula` in trade/calc/Triggers.lua). A choice is saved for the next plan (1.175, FRV-673; until then it made one
     at once); the entry already chosen does nothing. Its tooltip (while Shift is held, like the other dropdowns'): "How the plan weighs your
     gold against your time. Select 'Maximize PPG' if you have spare time for crafting, 'Maximize PPH' if you want to
     save time at the cost of profit efficiency, or 'Optimized profit' to balance between PPG and PPH." and a line per
@@ -2634,7 +2634,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       material line saying "bought: its cooldown is used by Transmute: Arcanite in this pick" (or "On cooldown:
       ready in ..." while it runs).
     * **A craft made by using an item** (1.160, FRV-544; `FM.USE_CRAFTS` in `trade/CooldownData.lua`, `UseRecipe` in
-      trade/Sources.lua): the Salt Shaker turns a Deeprock Salt into a Refined Deeprock Salt once in 71 hours, and no
+      trade/sources/Patterns.lua): the Salt Shaker turns a Deeprock Salt into a Refined Deeprock Salt once in 71 hours, and no
       profession window lists it. The generator finds such items in the client's tables: the item asks for one of the
       professions, its use makes an item from reagents and is no recipe, the item stays, and what it makes is not
       bound and worth something to a vendor; today that is the Salt Shaker alone. A leatherworker of 250 or more has
@@ -2671,7 +2671,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     its steps line) and what a vendor resell or a flip buys. Click the number, type yours and press Enter (a click
     elsewhere applies too, Escape puts the old number back; whole numbers from 1, anything else changes nothing): the
     pick becomes a **set pick** (1.57, FRV-188). Its row alone is made again (`FM.SetPickAmount` and `FM.ReplanPicks` in
-    `trade/Calc.lua`, `FM.RemakePick` in `trade/picks/Remake.lua`); the plan's other picks stay until the next plan, which is
+    `trade/calc/Light.lua`, `FM.RemakePick` in `trade/picks/Remake.lua`); the plan's other picks stay until the next plan, which is
     made around it (1.175, FRV-673; until 1.174 at once with Auto-refresh on). The maintainer's example for that plan:
     budget 70g, Picks 3, the plan 2x X (20g), 2x Y (20g), 3x Z (30g); X set to 5 gives 5x X (50g), 1x Y, 1x Z, within
     the 70g, X still first.
@@ -3208,7 +3208,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         skill-up whose trigger is not ticked, item data that came late, the hour. The next new plan computes them anew
       * The two sizes are a first guess: by an estimate on random sessions with the maintainer's data (FRV-766) 99 of 118
         events keep the plan. A pick out of scope that would fit now, by none of the four, says so in its tooltip
-    * **One gate**: `FM.RequestPass(cause)` (trade/Calc.lua) is the only way a pass starts. It knows the causes of
+    * **One gate**: `FM.RequestPass(cause)` (trade/calc/Triggers.lua) is the only way a pass starts. It knows the causes of
       `FM.TIMING_WHY`: "refresh" (every tab and a new plan), "open" and "late" (the rows of the other tabs, never a plan)
       and the triggers' (nothing unless ticked). What the game tells comes by `FM.DataMoved(why)`: its pass waits 10 s for
       the next change, at most two minutes from the first change whose trigger is ticked, so a burst (ten posts, a batch of crafts) makes one; with the marketplace
@@ -3386,7 +3386,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     craft run (1.27, FRV-78): one run crafted, its materials from what is
     left of their ladders, against buying the units still needed next on the AH or at the vendor, per unit (a
     recipe that makes 3 for a product that needs 1: the spare units go to the next crafts, each craft counts the
-    units it uses at their share of the run's cost), by the table's rule (`FM.CraftBeatsBuying`, trade/Calc.lua).
+    units it uses at their share of the run's cost), by the table's rule (`FM.CraftBeatsBuying`, trade/calc/Prices.lua).
     Since 1.33 (FRV-69) buying saves the crafting time, so it may cost a little more: buy when (buying - crafting) /
     crafting <= allowance, allowance = seconds per unit (the recipe's cast time + 0.5 s, `FM.CraftSeconds`, divided
     by the units one craft makes) x the settings panel's rate (`tableTimePct`, % per second, default 2: a 3 s craft
@@ -3567,7 +3567,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   max mat buy = main AH material price that still leaves 10% profit, min. price = the price that still
   breaks even after the 5% cut when you bought that material at max mat buy (= sell / 1.1; the two work as a
   pair), or the break-even of today's material prices when that is higher (tooltip shows both).
-* Last price (1.33, FRV-48, `FM.LastPrice` in trade/Calc.lua): for an item not listed in the latest snapshot, the
+* Last price (1.33, FRV-48, `FM.LastPrice` in trade/calc/Prices.lua): for an item not listed in the latest snapshot, the
   cheapest price of its newest record that has one (others' when the record knows them apart, else its minimum),
   the per-scan records of 72 hours first, then the daily rollups of 60 days; nothing in 60 days = no price. It is
   marked "last" (an estimate, counted as today's) for a craft's list price and a material. Until 1.32 it was
@@ -3603,7 +3603,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * Until 1.206 the price now counted in full up to 125% of the usual price and the usual price over it: with a usual
     price of 1g an item counted at 1g 24s fell to 1g when its price rose to 1g 26s
 * Usual price (`FM.UsualPrice`): the median of the daily lows of the last 7 days (today left out; 8 days until 1.139,
-  FRV-487: `USUAL_DAYS` in trade/Calc.lua, also the flip rule's 7 days' price `u7d`, `u8d` until then, and
+  FRV-487: `USUAL_DAYS` in trade/calc/Usual.lua, also the flip rule's 7 days' price `u7d`, `u8d` until then, and
   `tools/fm_analyze.py`'s `USUAL_DAYS`), of an even number of days the lower one in the middle (since 1.207, FRV-781:
   the upper one of 4 days made 7g 28s of the Gloves of the Greatfather's 4g 70s, 5g, 7g 28s and 10g 64s), prices of 3
   days at least; its 4th value is how many days, and the tooltips say it under 7: "Usual price: 5g (from 4 days)"
@@ -3624,7 +3624,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   from records): the 3 day ranges in tooltips and picks (the "Past 3 days" tab is gone since 1.10).
 * **Vendor flips** (1.89, FRV-327; the **Vendor** tab until 1.88, "Vendor resell" until 1.10): the items a vendor sells
   for less than the AH pays are Flip rows of strategy **Vendor flip** (`FM.VendorFlipRow` and `FM.FlipTabRows` in
-  trade/Calc.lua). Buy reads "N at <price>": N units at the vendor's price, never more than a vendor's limited stock;
+  trade/calc/FlipTab.lua). Buy reads "N at <price>": N units at the vendor's price, never more than a vendor's limited stock;
   N follows the demand rules of a Vendor pick (`FM.VendorFlipSizer` in trade/picks/Remake.lua: the room, the settings page's
   share of C/24h, one 8h listing's batch less what you list already, at most 7 days of stock listed by others, at most
   20% of what others list), not the plan's gold, budget or minimum profit, as the tab's AH flips have none; an item
@@ -3647,7 +3647,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 * **Flip** (1.73, FRV-135; until 1.10 "AH resell"; the Buy-out and the Dip's depth 1.79, FRV-279; the Dip of an item
   over 5g and a commodity's shallow Dip 1.92, FRV-310, FRV-311, FRV-319; a thin market's Buy-out 1.96, FRV-336): the
   flips of
-  **the flip rule** (`FM.FlipRule` in `trade/Calc.lua`, one rule for this tab and for Flip picks), measured and
+  **the flip rule** (`FM.FlipRule` in `trade/calc/FlipRule.lua`, one rule for this tab and for Flip picks), measured and
   backtested on the saved data in FRV-137, FRV-274 and FRV-308: the Confluence page [ForeverFreeMarket Flip: the
   strategies and the rule (Underpriced, Buy-out, Dip), with the
   backtest](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538) has
@@ -3867,7 +3867,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   the vendor picks' business, and the vendor's price caps what buyers pay on the AH. An item a vendor sells without a
   stock limit gets no row here and no Flip pick; an item whose every known vendor offer has limited stock is a flip
   only of the price levels under the cheapest such offer (the rule's `under`). Which items vendors sell
-  (`FM.VendorSold` in `trade/Sources.lua`): ForeverArtisan's Trade Contacts, a merchant you saw selling it without a
+  (`FM.VendorSold` in `trade/sources/Items.lua`): ForeverArtisan's Trade Contacts, a merchant you saw selling it without a
   limit (`vendorSeen`), and the vendors QuestieDB names that are friendly to your faction, also while you have not
   opened them (`FM.QuestieSells` in `trade/QuestieVendors.lua`; no price is known then, and QuestieDB does not say
   whether stock is limited, so such an item counts as sold without limit). "Exclude vendor flips" does not bring such
@@ -3886,7 +3886,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   deposit of 40c)")
   (`row.depUnit`, `row.depHours`, `row.depWhy`; deposits from trade/Cost.lua). Until 1.215 it was the 8h deposit when 100+
   units circulate in 24h, else the 24h one. Before 1.13 only Picks counted deposits.
-* **Listing length** (1.216, FRV-828, measured in FRV-803 on the maintainer's posts; `FM.ListingLength` in trade/Calc.lua, one
+* **Listing length** (1.216, FRV-828, measured in FRV-803 on the maintainer's posts; `FM.ListingLength` in trade/calc/SellShare.lua, one
   rule for the picks' length (1.220, FRV-830), the Sell tab's Length, Min. price and the Expected result's waiting units): 2 or 8 hours, the one that brings more per
   unit, E(L) = q(L) x m - (1 - q(L)) x d(L), as much from both 8h:
   * q(8h) = the share of one 8h listing that sells (`FM.SellShare`); q(2h) = 0.8 x that for an item sold per auction, 0.75 x
@@ -4818,7 +4818,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 * No "~" in game texts (1.15.3): it doesn't render well in the game's font; estimates are marked with a grey "*"
   (material prices from short or stored ladders); the Farm tab's estimates show in its Conf. column (1.86, FRV-299).
 
-### What a pass computes (1.169, FRV-564 to FRV-566: trade/Calc.lua, core/Timing.lua)
+### What a pass computes (1.169, FRV-564 to FRV-566: trade/calc/, core/Timing.lua)
 
 One pass (started by `FM.RequestPass` alone, Auto-refresh under Picks) makes the rows of Craft, Flip, Learn and "Past 3 days" and the plan of Picks in 14 steps,
 cut into slices of a few milliseconds a frame (below): 1 the recipes, vendors and materials' prices, 2 the craft rows, 3 the price caps and this
@@ -4856,7 +4856,7 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   * `FM.dataVersion` still rises with every change the windows and tooltips read; a change only of the view (a setting the
     rows do not read, an AH search) goes through `FM.ViewChanged()`, which `FM.RowsVersion()` leaves out.
   * Everything is computed, whatever changed, for Refresh and every other trigger. What is asked for while a pass runs: next.
-* **A light pass: the plan shown read again** (1.210, FRV-768, `FM.LightPass` in trade/Calc.lua; tests
+* **A light pass: the plan shown read again** (1.210, FRV-768, `FM.LightPass` in trade/calc/Light.lua; tests
   `lightplan_test.lua`): what it shows and when it is a new plan instead stands under Auto-refresh. It is the planner itself
   (`FM.PlanPass` with `ctx.light`), so there is no second copy of the sourcing rules: each pick of the plan is handed to it
   as a pick with a number you set would be (`FM.PlanPin`: `pick.amount` = its number, its kind, its rank), for this one
@@ -5322,7 +5322,7 @@ them).
 * **Layout:** the table on the left (515 px, `FM.SELL_LIST_W`), the selected row's listings right of it (1.193, FRV-734),
   the post bar under both
 * **Rows:** one per item of your bags that can go to the AH: not soulbound (the slot's `isBound`), not bind on pickup,
-  no quest item (`FM.NeverSellable`); all its stacks summed (`FM.BagSlots`, `trade/Sources.lua`), read again after every
+  no quest item (`FM.NeverSellable`); all its stacks summed (`FM.BagSlots`, `trade/sources/Owned.lua`), read again after every
   change of the bags. Gear with "of the ..." variants has one row per variant you hold (1.191, FRV-504; below), named as
   the bag's link names it ("Bandit Cloak of the Eagle"). Units in the bank are named in the row tooltip ("+40 in the bank"): they can't be posted from
   there. Ignored items show in Items' Ignored list only, as in every tab
@@ -5332,7 +5332,7 @@ them).
   looted-only item's Profit is all of You get; for the part with a known cost when only some units have one; red = a
   loss; "-" when what they cost is not known). The deposit of all units is in the post bar and the row tooltip (a column
   until 1.217)
-  * List at = the marketplace's one rule (`FM.SellListAt`, `trade/Calc.lua`): `SellPrice` (1c under the cheapest
+  * List at = the marketplace's one rule (`FM.SellListAt`, `trade/calc/SellShare.lua`): `SellPrice` (1c under the cheapest
     auction of others, never under the 1s floor of an item that does not stack; with none listed your own price, else
     the last seen); over the average of the item's last 7 days half way back to it, at most 150% of it (the list price,
     Price rules, The judged price; You get and Profit are at List at; in 1.207 and 1.208 by its buyers, until 1.206 the
@@ -5757,7 +5757,7 @@ item's data, which a scan of 100,000 gear auctions cannot wait for. The results 
   1.154 they are only a set bundle's free pieces (Set, below) and, since 1.159, the other hand of a weapon while you wield a
   two-hander (Both hands, below): scored by the same code with the same cache and the same staleness rules while Set is
   checked (the other hand always), never listed as rows of their own (from 1.55 to 1.153 "Owned" listed the ones
-  that are an upgrade, "(bags)" after the name and a green "owned" price). Where they come from (`trade/Sources.lua`,
+  that are an upgrade, "(bags)" after the name and a green "owned" price). Where they come from (`trade/sources/Owned.lua`,
   `scan/Characters.lua`):
   * the bags: read live, slot by slot (`C_Container.GetContainerItemInfo`'s `hyperlink`), again after every bag change;
     nothing is saved for them
@@ -6557,7 +6557,7 @@ Watchlist is a list of the Items tab, in Marketplace above).
     P % away from the price at the last notification (the first time: the price when the watch was saved)
   * Three that follow the market by themselves, no price typed in (FRV-150):
     * **N % under its usual price** (a dip; `b`, 1 to 99, default 25): the Flip tab's dip test at that depth
-      (`FM.FlipDip`, trade/Calc.lua, which `FM.FlipRule` uses too: one rule for both) on the item's usual price, the
+      (`FM.FlipDip`, trade/calc/FlipRule.lua, which `FM.FlipRule` uses too: one rule for both) on the item's usual price, the
       Flip tab's (`FM.FlipUsual` on `FM.FlipSignals`: the lower of the median robust price of the last 72 hours and of
       the 7 days before today; an item needs 24 scans for it): the ladder's robust price (where max(2, 2 % of the
       listed) units of others wait: one cheap unit is no dip) at most (100 - N) % of usual, not under 75 % of usual for
@@ -7236,7 +7236,7 @@ per purchase.
     changes it. What was bought comes off the picks of all characters by the same rule, whoever was logged in.
   * Purchases by hand follow at once (1.57, FRV-189): a purchase of a traced item in any other AH window (Blizzard's
     buy page, Auctionator; `trade/Cost.lua` logs it) lets every traced pick of the plan shown follow within that plan
-    (`FM.SnipeFollowShown` in `trade/Calc.lua`, `FM.SnipeFollowPlan(picks, at, true)`): each gets what its steps line
+    (`FM.SnipeFollowShown` in `trade/calc/Light.lua`, `FM.SnipeFollowPlan(picks, at, true)`): each gets what its steps line
     still has to buy (`FM.PickBuysLeft`: the plan's units less the purchases since the plan, by hand and by the
     sniper, shared over the plan's picks in their order), never more than it was sent with (`Capped`: units the
     sniper bought that wait in your mail stay counted). Before, it kept buying a traced pick's units until a new plan

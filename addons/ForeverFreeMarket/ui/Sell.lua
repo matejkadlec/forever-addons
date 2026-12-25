@@ -9,7 +9,7 @@ local _, FM = ...
 --     (FRV-504, FRV-744: row.id = key, or key .. "/" .. bonus IDs; trade/Variants.lua); ignored items show in Items >
 --     Ignored only (ui/table/Rows.lua). Units in the bank are named in the
 --     row tooltip: they can't be posted from there
---   * List at: the table's one rule (FM.SellListAt, trade/Calc.lua) on the newest search of the item (FM.live, when
+--   * List at: the table's one rule (FM.SellListAt, trade/calc/SellShare.lua) on the newest search of the item (FM.live, when
 --     it is newer than the latest snapshot), else on the latest snapshot; your own cheapest auction is never
 --     undercut. Over the item's last 7 days it is half way back to them (FM.RisenListPrice, FRV-783; the tooltip says why).
 --     Orange: the cheapest listing is under 80% of the usual price (the market is low today). A variant's:

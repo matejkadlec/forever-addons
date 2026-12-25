@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Places.lua, trade/QuestieVendors.lua, trade/Sources.lua: the vendor a plan's steps and the tooltips
+-- ForeverFreeMarket trade/Places.lua, trade/QuestieVendors.lua, trade/sources/: the vendor a plan's steps and the tooltips
 -- name (FRV-649, FRV-650).
 -- Rules:
 --   * the nearest to the character that buys: one in its zone or city first, then its continent by the distance in the

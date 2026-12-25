@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua, trade/Calc.lua, trade/Places.lua: a vendor's limited item that was sold out at your
+-- ForeverFreeMarket trade/sources/, trade/calc/, trade/Places.lua: a vendor's limited item that was sold out at your
 -- visit (FRV-714).
 -- Rules:
 --   * ForeverArtisan saves the units left at your visit (limited): 0 is sold out, a limited offer with nothing in stock;

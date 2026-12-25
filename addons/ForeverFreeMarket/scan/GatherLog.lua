@@ -221,7 +221,7 @@ end
 
 ---------------------------------------------------------------- recording
 
--- Units of each item in your bags ([key] = units), nil without a reading (FM.BagSlots, trade/Sources.lua)
+-- Units of each item in your bags ([key] = units), nil without a reading (FM.BagSlots, trade/sources/Owned.lua)
 local function BagCounts()
     if not FM.BagSlots then return nil end
     local ok, slots = pcall(FM.BagSlots)

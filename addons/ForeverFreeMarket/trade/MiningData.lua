@@ -2,7 +2,7 @@ local _, FM = ...
 
 -- Mining's recipes (FRV-537), from the WoW: Forever client's own tables (build 1.60.1.71346, read through wago.tools,
 -- product wowf): the spells of skill line 186 (SkillLineAbility) that make an item (SpellEffect Effect 24) from
--- materials (SpellReagents). ForeverArtisan saves no Mining recipes, so trade/Sources.lua builds a miner's recipes
+-- materials (SpellReagents). ForeverArtisan saves no Mining recipes, so trade/sources/ builds a miner's recipes
 -- from this table. name: the spell's English name (the client's own, C_Spell.GetSpellName, comes first); cast: its
 -- cast time in ms (SpellMisc, SpellCastTimes); focus: the English name of the object it is cast near
 -- (SpellCastingRequirements, SpellFocusObject; trade/RequirementData.lua says by ID what each one is); learn: the

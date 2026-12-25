@@ -214,7 +214,7 @@ H.test("snipe click: an amount raised from 2 to 5 waits for the click, which add
     local w = World()
     local picks = w.Plan({ Craft(HARNESS, 0, { { THREAD, 2 } }) })
     w.Click(picks[1])
-    -- the plan made again around the amount keeps its time (trade/Calc.lua): the sniper follows within it
+    -- the plan made again around the amount keeps its time (trade/calc/): the sniper follows within it
     local raised = Craft(HARNESS, picks[1].planAt, { { THREAD, 5 } })
     w.FM.trade.picks = { raised }
     w.FM.SnipeFollowPlan({ { key = HARNESS, buys = w.FM.PickBuysLeft(raised) } }, w.FM.trade.pickAt, true)

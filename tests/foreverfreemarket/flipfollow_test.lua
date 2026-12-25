@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua, scan/Search.lua, trade/picks/: the Flip tab and Picks judge a flip on the same AH
+-- ForeverFreeMarket trade/calc/, scan/Search.lua, trade/picks/: the Flip tab and Picks judge a flip on the same AH
 -- search (FRV-390), and searches that find nothing count (FRV-391). Rules:
 --   * a Flip row is judged on the listings of the newest full AH search of its item that is newer than the snapshot
 --     (FM.live), as a Flip pick is: no flip left, no row (Picks' "Not in the picks" says why: "its cheap listings are

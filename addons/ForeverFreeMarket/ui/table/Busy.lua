@@ -11,10 +11,10 @@ local _, FM = ...
 -- the table is ready (the end of every computing draws the table). Under the bar it says what started the computing,
 -- "Started by: a purchase" (FRV-950; the words of /ffm perf, FM.TIMING_WHY). What computes the
 -- numbers of each tab (Busy):
---   * Picks, Craft, Flip, Learn and the Watchlist, Favorites and Ignored lists of Items: the pass of trade/Calc.lua,
+--   * Picks, Craft, Flip, Learn and the Watchlist, Favorites and Ignored lists of Items: the pass of trade/calc/,
 --     "Computing... 43%": its steps and the share of the one it is in, which never goes back within one pass (FRV-479:
 --     the plan's planning passes each fill their own slice of its step); a pass that follows the one before in the same
---     frame (queued behind it) starts from 0 again and says so, "Computing again... 5%". What starts one: trade/Calc.lua
+--     frame (queued behind it) starts from 0 again and says so, "Computing again... 5%". What starts one: trade/calc/
 --     (FM.RequestPass, FRV-721). Over Picks only for a new plan (FM.PlanPending): a pass for the other tabs' rows leaves
 --     the plan shown as it is and covers nothing. A light pass (FM.LightPass, FRV-768: the plan shown read again after
 --     your mail, bags, a purchase or a craft) covers nothing either

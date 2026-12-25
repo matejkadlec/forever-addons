@@ -1,5 +1,5 @@
 -- ForeverFreeMarket: the professions of your other characters (FRV-12; scan/Characters.lua FM.CraftCharacters,
--- trade/Sources.lua FM.BuildSources, the craft helpers in core/Core.lua) and the character choice of Picks, Craft and
+-- trade/sources/Build.lua FM.BuildSources, the craft helpers in core/Core.lua) and the character choice of Picks, Craft and
 -- Learn (FRV-622; trade/Crafters.lua).
 -- Rules:
 --   * the characters read: the logged-in one first, then, while "Count my other characters" is on, every other one of
@@ -391,7 +391,7 @@ H.test("crafters: another character's level, name and standing", function()
     H.eq(FM.RouteRepLocked(alt, route).who, "Bankalt", "a way to learn it that asks for a standing is locked for Bankalt")
 end)
 
----------------------------------------------------------------- the prices of a craft's materials (trade/Calc.lua)
+---------------------------------------------------------------- the prices of a craft's materials (trade/calc/)
 
 local CALC_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/sources/",
     "trade/calc/", "trade/Crafters.lua" }

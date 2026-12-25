@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- Picks: what to do after a deep scan, ranked, with the reasons. Built on the market table's rows
--- (trade/Calc.lua). The formula (1.40, FRV-103, measured in FRV-111 and FRV-115) is on the Confluence page
+-- (trade/calc/). The formula (1.40, FRV-103, measured in FRV-111 and FRV-115) is on the Confluence page
 -- "ForeverFreeMarket Picks: the formula":
 -- https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24182786
 -- Change that page together with the formula (its constants, the batch, Expected, the wait table):
@@ -129,7 +129,7 @@ local _, FM = ...
 --     "make 31 more"; an automatic plan (the lock off) keeps the target of a pick in progress and makes only the rest,
 --     whatever the batch says now (it was about that target)
 --   * every plan is logged with its formula (R.plans, LogPlan), so the order can be measured against what sold later
---   * AH flips (1.73, FRV-135, FRV-279, FRV-280): the Flip tab's rule (FM.FlipRule, trade/Calc.lua; measured in FRV-137
+--   * AH flips (1.73, FRV-135, FRV-279, FRV-280): the Flip tab's rule (FM.FlipRule, trade/calc/FlipRule.lua; measured in FRV-137
 --     and FRV-274, its Confluence page is named there) on the listings left for the pick, within its gold (the rule
 --     sizes the buy, not Picks' batch or room): Underpriced and a Buy-out list now under the cheapest listing that
 --     stays, a Dip waits for the price; Expected is the rule's, the Profit minimum is checked on it per item, a Dip's
@@ -218,7 +218,7 @@ local FIRST_COMMODITY_SHARE = 0.06 -- of a commodity: 6% of the buyers of 8h (it
 local ECO_HALF = 0.5            -- the margin under the deposit: an unsold unit costs more than a sold one earns
 local ECO_TWICE = 2             -- a commodity whose margin is 4 deposits or more: an unsold unit costs next to nothing
 local ECO_DEPOSITS = 4
--- Expected: the share of one 8h listing that sells is FM.SellShare's (trade/Calc.lua, FRV-441; SELLS_ITEM 0.75 and
+-- Expected: the share of one 8h listing that sells is FM.SellShare's (trade/calc/SellShare.lua, FRV-441; SELLS_ITEM 0.75 and
 -- SELLS_COMMODITY 0.40 until 1.123)
 local LISTING_HOURS = 8
 local FEW_AT_PRICE = 10         -- a material with fewer units within 5% of its cheapest price: confidence x 0.9

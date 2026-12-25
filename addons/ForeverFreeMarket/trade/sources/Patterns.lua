@@ -173,8 +173,8 @@ FM.RecipeNameOf = RecipeName -- the recipe a pattern item's name teaches (trade/
 -- tools/build_patterns.py: FM.PATTERN_SPELL by item ID, FM.PATTERN_RECIPE and FM.PATTERN_REP), and the recipe's spell
 -- is ForeverArtisan's recipe id: no item name or tooltip text is read, so it works in every client language. Only an
 -- item the data does not have (a later client patch before the data is made again) is still found by its English name
--- ("Pattern: ...", RecipeName). The one file's main chunk was near Lua 5.1's 200 locals
--- until FRV-1070: the caches share one table
+-- ("Pattern: ...", RecipeName). The caches share one table: the one file's main chunk was near Lua 5.1's 200
+-- locals until FRV-1070
 local patternCache = {
     artisan = {},  -- [spell] = ForeverArtisan's recipe name (the profession window's), set by FM.BuildSources
     spells = {},   -- [spell] = the client's name of it (C_Spell.GetSpellName)

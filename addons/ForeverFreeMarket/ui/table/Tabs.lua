@@ -650,7 +650,7 @@ local TAB_TIPS = {
             "Vendor flips: bought from a vendor, only items that circulated in the last 3 days, sold at most at the usual price.",
             -- FRV-559
             "Min. Flip profit (Settings > Marketplace, Rows) hides the flips that earn less per item than a % of what one costs and / or an amount." }
-        -- what a flip waits for (FRV-419), from the rule's constants (trade/Calc.lua)
+        -- what a flip waits for (FRV-419), from the rule's constants (trade/calc/)
         local F = FM.FLIP
         if F and FM.LIMITS then
             lines[#lines + 1] = string_format("They need data first: an AH flip the item's usual price from %d scans of it within %d hours and its buyers; a Vendor flip prices on %d of the %d days before today and a vendor you opened once.",

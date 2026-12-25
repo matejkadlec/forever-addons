@@ -16,7 +16,7 @@ local _, FM = ...
 -- parent frame, so two lists can show at once. No function reads a "current" view: one that only the table calls takes
 -- it first, one other files call takes it last and means the marketplace's without it, a row's button knows its own
 -- (T.ViewOf).
--- Numbers come from trade/Calc.lua and refresh by themselves after every deep scan.
+-- Numbers come from trade/calc/ and refresh by themselves after every deep scan.
 -- Row tooltip = how a number was worked out. Click (at the AH) = its shopping list on the Buying tab of the Auction House
 -- window (FRV-503, FRV-806; that tab hidden: searched in Blizzard's own list or by Auctionator, FRV-738, FRV-807;
 -- only what you would buy at the AH: a craft's AH materials, a pick's AH purchases, a flip's item); the

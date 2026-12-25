@@ -175,7 +175,7 @@ local function Pass(npcs, drops, opts)
         local price = ah[tonumber(key)]
         return price and { ladder = { { price } }, qty = 54, own = 0 } or nil
     end } end
-    -- buyers a day by item (trade/Calc.lua's FM.Buyers over its records)
+    -- buyers a day by item (trade/calc/FlipRule.lua's FM.Buyers over its records)
     local items = FM.R().items
     for id in pairs(ah) do items[tostring(id)] = { id = id } end
     FM.DetailRecords = function(item) return item end

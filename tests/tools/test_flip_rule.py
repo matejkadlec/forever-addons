@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The port of the flip rule (flip_rule in addons/ForeverFreeMarket/tools/fm_analyze.py, FRV-139) against the shared cases of
-tests/fixtures/flip_cases.txt, which tests/foreverfreemarket/flips_test.lua holds FM.FlipRule (trade/Calc.lua, FRV-135) to:
+tests/fixtures/flip_cases.txt, which tests/foreverfreemarket/flips_test.lua holds FM.FlipRule (trade/calc/FlipRule.lua, FRV-135) to:
 both must give the same rows and reasons. Standard library only; run from the repository root (tests/run.sh).
 """
 import importlib.util

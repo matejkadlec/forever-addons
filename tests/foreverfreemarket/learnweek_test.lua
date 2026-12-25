@@ -1,5 +1,5 @@
 -- ForeverFreeMarket: the Learn tab on the weighted week (FRV-749) and at your own pace (FRV-752): FM.LearnProfit and its
--- readers, FM.OwnPace (trade/Calc.lua), Learn's columns (ui/table/Columns.lua), Profitable (ui/table/Rows.lua) and the
+-- readers, FM.OwnPace (trade/calc/Learn.lua), Learn's columns (ui/table/Columns.lua), Profitable (ui/table/Rows.lua) and the
 -- row tooltip (ui/RowTips.lua).
 -- Rules:
 --   * a Learn row with a week (row.week, FM.RecipeWeek) shows its profit in Pays back, PPH, PPG, "Adds per day" and the

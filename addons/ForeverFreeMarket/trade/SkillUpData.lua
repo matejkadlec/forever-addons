@@ -2248,7 +2248,7 @@ FM.SKILL_UP_BANDS = {
 -- The skill each recipe item (pattern, plans, recipe, formula, schematic, manual) asks for before it teaches its
 -- recipe (FRV-359), from the same client's tables Item (ClassID 9) and ItemSparse (RequiredSkill,
 -- RequiredSkillRank): [item ID] = skill line * 1000 + skill. The skill lines by the professions' names
--- (trade/Sources.lua PROFESSIONS); FM.PatternSkill (trade/SkillUp.lua) reads them.
+-- (trade/sources/Patterns.lua PROFESSIONS); FM.PatternSkill (trade/SkillUp.lua) reads them.
 FM.PATTERN_SKILL_LINES = {
     [129] = "First Aid",
     [164] = "Blacksmithing",

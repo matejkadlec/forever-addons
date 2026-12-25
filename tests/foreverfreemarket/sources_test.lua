@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua: the level needed to learn a recipe (FRV-91), per way to learn it.
+-- ForeverFreeMarket trade/sources/: the level needed to learn a recipe (FRV-91), per way to learn it.
 -- Rule (the maintainer, 2026-11-20: "the level that's needed to learn the recipe"): a recipe item's own required
 -- level (its item info: itemMinLevel; ForeverArtisan saves it as levelReq at the merchant), else its own tooltip lines
 -- after "Use: Teaches you how to ...". The tooltip also shows the item the recipe makes with that item's own

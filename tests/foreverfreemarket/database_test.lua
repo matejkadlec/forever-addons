@@ -160,7 +160,7 @@ H.test("database: a new local day works a row on screen out again, its usual pri
     local before = row.sig
     FM.DatabaseFresh(row)
     H.eq(row.sig, before, "the same day and data: nothing worked out again")
-    -- the first second of the next local day, as trade/Calc.lua counts days
+    -- the first second of the next local day, as trade/calc/ counts days
     local day = FM.UsualDay(env.clock)
     local t = env.clock
     while FM.UsualDay(t) == day do t = t + 600 end
@@ -174,7 +174,7 @@ end)
 
 H.test("database: every item with data is a row, ignored ones too, found by name, sorted by name", function()
     local FM, env = Setup()
-    FM.IsGear = function(key) return ITEMS[key][7] == 4 end -- (trade/Sources.lua is not loaded here)
+    FM.IsGear = function(key) return ITEMS[key][7] == 4 end -- (trade/sources/ is not loaded here)
     local rows = FM.TableRowsOf("database", "")
     env.FlushTimers()
     rows = FM.TableRowsOf("database", "")
@@ -291,7 +291,7 @@ H.test("database: ten columns in the maintainer's order fill the window, every h
     local tips = {}
     for _, col in ipairs(FM.DATABASE_COLUMNS) do tips[col.title] = col.tip end
     H.eq(tips["7d Avg"]:find("usual price", 1, true) ~= nil, true, "7d Avg: the usual price")
-    H.eq(tips["7d Avg"]:find(FM.FLIP.USUAL_DAYS .. " days", 1, true) ~= nil, true, "of the window trade/Calc.lua uses")
+    H.eq(tips["7d Avg"]:find(FM.FLIP.USUAL_DAYS .. " days", 1, true) ~= nil, true, "of the window trade/calc/ uses")
     H.eq(tips["Bags"]:find("bags and bank", 1, true) ~= nil, true, "Bags: this character's bags and bank")
 end)
 

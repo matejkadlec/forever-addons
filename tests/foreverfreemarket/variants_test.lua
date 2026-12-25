@@ -11,7 +11,7 @@ local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua" }
 
--- stacks[key] = true for a commodity (FM.ItemStacks lives in trade/Sources.lua, which reads the client's item data)
+-- stacks[key] = true for a commodity (FM.ItemStacks lives in trade/sources/Items.lua, which reads the client's item data)
 local function Load(stacks)
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
     FM.InitializeSavedData()

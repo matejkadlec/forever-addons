@@ -98,7 +98,7 @@ local function Load(pawn, saved)
     FM.PlayerName()
     FM.ItemStacks = function() return false end
     FM.IsGear = function(key) return ITEMS[tonumber(key)] ~= nil end
-    -- trade/Sources.lua's sets, read from the settings as there
+    -- trade/sources/'s sets, read from the settings as there
     FM.IsExcluded = function(key)
         local set = FM.GetSettings().excluded
         return type(set) == "table" and set[key] and true or false

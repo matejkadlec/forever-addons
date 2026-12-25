@@ -6,7 +6,7 @@ local _, FM = ...
 -- requiredMaxRep), the units per turn-in are in no data source (vanilla's counts until a turn-in on Forever shows
 -- them, FRV-512). Only these three factions have one: the other factions' turn-in items are bound on Forever
 -- (Timbermaw's feathers and beads, Nightclaw Druids, Earthen Ring, Kirin Tor) or were never on the AH (Argent Dawn,
--- Zandalar Tribe). trade/Sources.lua reads it (FM.RepRoute)
+-- Zandalar Tribe). trade/sources/Reputation.lua reads it (FM.RepRoute)
 
 -- The reputation value at which each standing starts (1 Hated to 8 Exalted, numbered as FM.PATTERN_REP and the
 -- client's reaction): Camelot's reputation frame draws a faction's bar from these thresholds (docs/forever-api-notes.md,

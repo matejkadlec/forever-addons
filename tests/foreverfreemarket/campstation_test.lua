@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/picks/ (FM.PlanPass), trade/Sources.lua (FM.CampToPlace, FM.CampCooldownLeft): a plan uses at most
+-- ForeverFreeMarket trade/picks/ (FM.PlanPass), trade/sources/CraftStations.lua (FM.CampToPlace, FM.CampCooldownLeft): a plan uses at most
 -- one crafting station that its crafter has to place (FRV-952).
 -- Rules:
 --   * camp features share a cooldown of 1 hour, a character's own: of the crafting stations a character would have to place

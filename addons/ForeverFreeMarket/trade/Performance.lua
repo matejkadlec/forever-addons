@@ -472,7 +472,7 @@ end
 FM.OwnUseKind = Kind
 
 -- The crafting stations among your items: a Camping recipe's product, the stations your recipes name (FRV-362,
--- trade/Sources.lua), and an item whose "Blueprint: <name>" the AddOn knows by name
+-- trade/sources/), and an item whose "Blueprint: <name>" the AddOn knows by name
 local function Stations(r, nameKeys)
     local set = {}
     local sources = FM.sources or (FM.Sources and FM.Sources())

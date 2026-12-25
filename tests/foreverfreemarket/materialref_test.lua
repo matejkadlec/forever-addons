@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua and trade/picks/: a material's reference price (FRV-196). Rules:
+-- ForeverFreeMarket trade/calc/ and trade/picks/: a material's reference price (FRV-196). Rules:
 --   * the reference = the average of the cheapest price of others (FM.OthersMin) over the last tableMatRefHours hours
 --     (default 8) of the item's records before the latest snapshot, each price weighted by the time until the next
 --     record (at most 4 hours): an hour of 15-minute scans weighs as much as one hourly feed snapshot. A record that

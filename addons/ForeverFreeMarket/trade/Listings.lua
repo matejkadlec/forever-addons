@@ -49,7 +49,7 @@ local PROVEN_HOURS = 8 * 60  -- "proven": what your listings sold within 8 hours
 local GAP = 15               -- nothing of yours listed for this long inside that time: your units ran out
 local SAME_MAIL = 2          -- a sold row's line written again: its mail goes out this close to the first one's (scan/Worth.lua)
 local ROW_LIFE = 60          -- without its mail time: a sold row stays listed this long at most
-local PACE_COVER = 120       -- your own pace counts at least these listed minutes, as a market's rate (trade/Calc.lua)
+local PACE_COVER = 120       -- your own pace counts at least these listed minutes, as a market's rate (trade/calc/)
 
 FM.LISTINGS_WINDOW = WINDOW
 

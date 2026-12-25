@@ -14,7 +14,7 @@ local _, FM = ...
 --     at most 1 (an estimate until seen in game)
 --   * Crafts of a stretch a to b with one recipe: the sum of 1 / chance over the skills a to b - 1
 --   * Cost per craft: the materials as the character's own row of the recipe prices them (the cheapest of the AH, a
---     vendor and crafting them with its own recipes, trade/Calc.lua; FRV-923)
+--     vendor and crafting them with its own recipes, trade/calc/; FRV-923)
 --   * Comes back: a product that really sells on the AH counts there at its price after the cut (the recipe's row.sell,
 --     capped as Craft caps it), when that beats the vendor, for at most FM.LEVEL_AH_SHARE of a day's buyers per recipe
 --     on the route; the units above that and every other product at the vendor's price; nothing on the AH with "Vendor
@@ -153,7 +153,7 @@ function FM.LevelCandidate(craft, row, nowMinutes)
         vendorKnown = type(vendor) == "number", seconds = FM.CraftSeconds and FM.CraftSeconds(craft) or nil }
     -- the AH: a product with buyers enough for its kind (a stack, or gear sold unit by unit), at its price after the
     -- cut, when that beats the vendor; the price Craft and Picks count (row.sell): one odd listing far above its last
-    -- days (row.capped, trade/Calc.lua JudgeSell) is not it. Whether it stacks is not known yet: the vendor
+    -- days (row.capped, trade/calc/Steps.lua JudgeSell) is not it. Whether it stacks is not known yet: the vendor
     local sell = row.sell
     local stacks = FM.ItemStacks and FM.ItemStacks(key)
     if type(sell) == "number" and type(stacks) == "boolean" then

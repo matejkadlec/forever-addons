@@ -1,4 +1,4 @@
--- ForeverFreeMarket: Mining as a profession (FRV-537; trade/Mining.lua, trade/MiningData.lua, trade/Sources.lua
+-- ForeverFreeMarket: Mining as a profession (FRV-537; trade/Mining.lua, trade/MiningData.lua, trade/sources/
 -- FM.BuildSources, scan/Characters.lua).
 -- Rules:
 --   * a miner's recipes are the client's data's (ForeverArtisan saves none): the smelts and Mining's camp features, named

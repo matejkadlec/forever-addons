@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua, trade/QuestieVendors.lua, trade/Calc.lua, trade/picks/: an item vendors sell is
+-- ForeverFreeMarket trade/sources/, trade/QuestieVendors.lua, trade/calc/, trade/picks/: an item vendors sell is
 -- never an AH flip (FRV-233).
 -- Rules:
 --   * an item a vendor sells without a stock limit is no AH flip, on the Flip tab and in Picks: a vendor supplies it

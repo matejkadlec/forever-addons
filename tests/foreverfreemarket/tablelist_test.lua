@@ -515,7 +515,7 @@ end)
 -- search and filters win as on every tab
 H.test("empty states: Flip without rows says what a flip waits for and how much data there is (FRV-419)", function()
     local FM, env = Load()
-    -- noon of a local day, as trade/Calc.lua counts days (from local midnight of 2020-01-01)
+    -- noon of a local day, as trade/calc/ counts days (from local midnight of 2020-01-01)
     local DAY0 = os.time({ year = 2020, month = 1, day = 1, hour = 0 })
     env.clock = DAY0 + 2500 * 86400 + 12 * 3600
     local NOW = math.floor((env.clock - FM.EPOCH) / 60) -- minutes since FM.EPOCH

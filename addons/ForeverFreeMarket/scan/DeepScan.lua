@@ -307,7 +307,7 @@ local function GearVariantOf(snap, index, key)
     end
     local isGear = gear[key]
     if isGear == nil then
-        isGear = FM.IsGear ~= nil and FM.IsGear(key) and true or false -- trade/Sources.lua
+        isGear = FM.IsGear ~= nil and FM.IsGear(key) and true or false -- trade/sources/Items.lua
         gear[key] = isGear
     end
     if not isGear then return nil end

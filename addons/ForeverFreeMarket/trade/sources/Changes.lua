@@ -63,7 +63,7 @@ FM.On("SKILL_LINES_CHANGED", SkillChanged)
 FM.On("CHAT_MSG_SKILL", SkillChanged)
 
 ---------------------------------------------------------------- your recipes changed (FRV-208)
--- A pass that computes everything builds the sources again (trade/Calc.lua; one whose rows still stand only plans anew,
+-- A pass that computes everything builds the sources again (trade/calc/; one whose rows still stand only plans anew,
 -- FRV-565), so learning a recipe needs such a pass, which FM.recipesVersion brings (FM.RowsSignature): a recipe
 -- learned (NEW_RECIPE_LEARNED), a profession window after which ForeverArtisan lists more learned recipes than before
 -- (it reads the window: its lists in memory are what FM.BuildSources reads) or that lists a learned recipe

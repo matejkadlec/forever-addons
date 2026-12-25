@@ -216,7 +216,7 @@ end)
 H.test("purchases: a purchase by hand asks the sniper's picks to follow it, a sniper purchase does not (FRV-189)", function()
     local FM, env, ah = Load()
     local follows = {}
-    FM.SnipeFollowShown = function(key) follows[#follows + 1] = key end -- trade/Calc.lua's, not loaded here
+    FM.SnipeFollowShown = function(key) follows[#follows + 1] = key end -- trade/calc/'s, not loaded here
     ah.StartCommoditiesPurchase(THICK, 3)
     env.FireEvent("COMMODITY_PRICE_UPDATED", 400, 1200)
     ah.ConfirmCommoditiesPurchase(THICK, 3)

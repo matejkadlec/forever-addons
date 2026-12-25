@@ -110,7 +110,7 @@ local function IndexOffers(offers)
     end
 end
 
--- The continents of every vendor offer (FM.sources, trade/Sources.lua), learned once per build of the sources, so a
+-- The continents of every vendor offer (FM.sources, trade/sources/), learned once per build of the sources, so a
 -- name lookup works from the first plan of a session on
 local indexedSources = nil
 local function IndexSources()

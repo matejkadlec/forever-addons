@@ -3,7 +3,7 @@ local _, FM = ...
 -- Which of your characters makes a craft or learns a recipe (FRV-622): the character dropdown of Picks, Craft and Learn,
 -- who of them passes the tab's filters, their order, and the texts that name them (the Character column, the tooltip's
 -- "Can be crafted by" / "Can be learned by").
--- A product has one row per character that can make it or learn it (trade/Calc.lua: row.variants, the same list on each
+-- A product has one row per character that can make it or learn it (trade/calc/: row.variants, the same list on each
 -- of them; nil when only one character has it), each priced from that character's own recipes. A tab shows one of them:
 --   * of the characters the dropdown counts (FM.TableChar): the logged-in one by default, one you chose, or all
 --   * that pass the tab's filters at their own skill, level, reputation and crafting stations (FM.CrafterOut); where

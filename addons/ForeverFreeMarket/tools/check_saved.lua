@@ -706,7 +706,7 @@ function Check.Plan(char, plan, out)
     if budget and own > 0.5 and not again and needs > budget + 1 then
         local text = string.format("%s: the plan needs %s of a budget of %s", char, Money(needs), Money(budget))
         -- a pick that joined or grew since takes the plan over it until the next one (FM.ReplanPicks, SyncHeld in
-        -- trade/Calc.lua; pickEdit counts such changes). What waits (pickWait) alone is no reason: it can be anything
+        -- trade/calc/; pickEdit counts such changes). What waits (pickWait) alone is no reason: it can be anything
         if (tonumber(plan.pickEdit) or 0) > 0 then out:Note(text .. ": changed since it was made, not judged") else out:Bad(text) end
     end
 end

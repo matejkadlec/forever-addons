@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua, trade/QuestieVendors.lua: recipes only a vendor's pattern tells of (FRV-199).
+-- ForeverFreeMarket trade/sources/, trade/QuestieVendors.lua: recipes only a vendor's pattern tells of (FRV-199).
 -- Rules:
 --   * a recipe ForeverArtisan does not list (the Forever profession window leaves some out while unlearned) is built
 --     from its pattern's lines: the made item ("Use: Teaches you how to craft X.") and the materials on the line after

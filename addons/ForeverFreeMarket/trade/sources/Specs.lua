@@ -23,8 +23,8 @@ local EscapePattern, List, PatternSpell = TS.EscapePattern, TS.List, TS.PatternS
 -- (C_SpellBook.IsSpellKnown, what IsPlayerSpell calls; Questie reads the same spells), read with every build of the
 -- sources and on SPELLS_CHANGED. An ability that is none of these (Engineering's two, FRV-549) changes nothing.
 -- name: in the texts; full: the spell's English name where it differs. byName, bySpell, profs, recipes (made by the first
--- FM.RecipeSpec) and names (SpecSpellName) share the table: the one file's main chunk was near Lua
--- 5.1's 200 locals until FRV-1070
+-- FM.RecipeSpec) and names (SpecSpellName) share the table: the one file's main chunk was near Lua 5.1's 200 locals
+-- until FRV-1070
 local SPECS = {
     { name = "Dragonscale", full = "Dragonscale Leatherworking", spell = 10656, prof = "Leatherworking" },
     { name = "Elemental", full = "Elemental Leatherworking", spell = 10658, prof = "Leatherworking" },

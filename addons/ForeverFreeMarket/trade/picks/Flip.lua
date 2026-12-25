@@ -34,7 +34,7 @@ local CONFIRM_FRESH = 300 -- a confirming search counts for 5 minutes (review ro
                           -- within 5 to 10 minutes); at the AH the check searches each flip again after 2
 
 -- FM.FlipLive (the live listings of others of an item newer than a snapshot), FM.FlipLadder, FM.FlipBrowseGone and
--- FM.FlipGoneWhy are in trade/Calc.lua: the Flip tab judges its rows by them too (FRV-390)
+-- FM.FlipGoneWhy are in trade/calc/Reading.lua: the Flip tab judges its rows by them too (FRV-390)
 
 -- "18:52"
 local function Clock(t)
@@ -296,7 +296,7 @@ function FM.FlipFalling(left, top, usual, todayMins)
     return string_format("price falling today: %s %s, %d%% of the usual price", what, M(price), Pct(price / usual))
 end
 
--- A flip pick: the flip rule of the Flip tab (FM.FlipRule in trade/Calc.lua, FRV-135, FRV-279) on the listings left for
+-- A flip pick: the flip rule of the Flip tab (FM.FlipRule in trade/calc/FlipRule.lua, FRV-135, FRV-279) on the listings left for
 -- it, within this pick's gold (and your number). The rule sizes the buy (FRV-280): Underpriced buys whole price levels
 -- and lists now under the cheapest listing that stays (FRV-172); a Buy-out buys every unit under its list price and
 -- lists now; a Dip buys one listing's worth of the cheapest units with the margin and waits for the price to come back
@@ -378,7 +378,7 @@ local function EvaluateFlip(c)
     if Yours(row.key) > 0 and not want then return nil, "you list it yourself" end
     local d = Demand(row.key)
     -- the listings of a search newer than the snapshot when there is one (FRV-214), else the snapshot's: the Flip tab's
-    -- own judgement (FM.FlipLadder, trade/Calc.lua, FRV-390)
+    -- own judgement (FM.FlipLadder, trade/calc/Reading.lua, FRV-390)
     local ladder, live = FM.FlipLadder(row.key, PP.P.view.t, Ladder(row.key))
     -- as of the plan's moment, as your stock is (OwnedOf): what you bought since is back in it and comes off the pick's
     -- purchase instead (buysAt, FM.PickBuysLeft, FRV-608). Your number counts from when you set it (ShowSet): what you

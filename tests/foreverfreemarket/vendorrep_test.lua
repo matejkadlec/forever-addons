@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua: a vendor price is the logged-in character's, whoever saw it (FRV-409).
+-- ForeverFreeMarket trade/sources/: a vendor price is the logged-in character's, whoever saw it (FRV-409).
 -- Rules:
 --   * a vendor whose faction the visitor was Honored with or above (reaction 6+) sold 10% cheaper: the base price is
 --     seen / 0.9 then, else what was seen; the price for the logged-in character is the base x 0.9 when its own

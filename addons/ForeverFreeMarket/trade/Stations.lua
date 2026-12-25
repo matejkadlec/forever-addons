@@ -2,7 +2,7 @@ local _, FM = ...
 
 -- The crafting stations of a plan (FRV-740): what a pick says about each station its recipe needs, when you placed one,
 -- and the one it still has to buy. Which stations a recipe needs and whether you have them is FM.CraftStations'
--- (trade/Sources.lua); what a pick pays for one is decided in trade/picks/ (Tools, FM.PicksStationPrice).
+-- (trade/sources/); what a pick pays for one is decided in trade/picks/ (Tools, FM.PicksStationPrice).
 --
 -- A station is used up when you place it (the client's ItemEffect: one charge, as a potion's) and then stands 15 minutes
 -- for every recipe that needs it (docs/forever-api-notes.md, Camping). So one is enough for a batch, its price is the

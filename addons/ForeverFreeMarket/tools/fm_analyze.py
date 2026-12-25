@@ -1306,7 +1306,7 @@ def cmd_craft(m, args):
 
 
 # --------------------------------------------------------------------------- flips (FRV-139)
-# `flips`: the Flip rule of FRV-135 and FRV-279 (trade/Calc.lua FM.FlipRule; measured in FRV-137 and FRV-274, the
+# `flips`: the Flip rule of FRV-135 and FRV-279 (trade/calc/FlipRule.lua FM.FlipRule; measured in FRV-137 and FRV-274, the
 # Confluence page "ForeverFreeMarket Flip: the strategies and the rule (Underpriced, Buy-out, Dip), with the backtest":
 # https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538) measured again
 # on the days the saved variables hold. Older copies (--older) add the deep records and rollups they still had and the
@@ -1325,11 +1325,11 @@ def cmd_craft(m, args):
 # intervals of at most CLEAN_GAP_MIN, as a record after a night without scans shows about no sale (scan/Diff.lua);
 # the count by the clock stays beside it as the lower bound. An Underpriced flip's listing sells SELLS_UNDER (FRV-356).
 
-# FM.UsualPrice and FM.FlipSignals' u7d (trade/Calc.lua): the 7 days before the day, a price on 3 of them at least (8
+# FM.UsualPrice and FM.FlipSignals' u7d (trade/calc/): the 7 days before the day, a price on 3 of them at least (8
 # days until 1.139, FRV-487). The flip port, usual_price and the waits report read the same window
 USUAL_DAYS, USUAL_MIN_DAYS = 7, 3
 # The newest of them, whose scans are all in the 72 hours of records until the day ends: each counts at the median of its
-# scans, an older one at the average of all its scans, folded or not (trade/Calc.lua FoldDay, FRV-886; west of UTC the
+# scans, an older one at the average of all its scans, folded or not (trade/calc/Usual.lua FoldDay, FRV-886; west of UTC the
 # game averages the day before yesterday too, as its rollup takes the evening scans of the day before)
 RECORD_DAYS = 2
 
@@ -1692,7 +1692,7 @@ def _utc_day(t):
 
 
 def _roll_day(day):
-    """the local day a rollup counts on (trade/Calc.lua RollupDay)"""
+    """the local day a rollup counts on (trade/calc/Usual.lua RollupDay)"""
     return _day_index(EPOCH + day * 86400 + 43200)
 
 
@@ -1705,7 +1705,7 @@ def _others_min(rec):
 
 def whole_rolls(rolls, recs):
     """the daily rollups of one copy, each with the scans of its day that the same copy still has as records: folding takes
-    a record out of them, so no scan counts twice (trade/Calc.lua DayLows). A scan of the next local day (east of UTC, after
+    a record out of them, so no scan counts twice (trade/calc/Usual.lua DayLows). A scan of the next local day (east of UTC, after
     midnight) joins the day only once it is folded, as in the game. rolls: [{'day', 'nMin', 'sumMin', and 'nOth',
     'sumOth' where others' prices were apart}], recs: Market.records; the rollups come with avgMin"""
     out = {roll['day']: dict(roll) for roll in rolls}
@@ -2985,7 +2985,7 @@ def buy_scans(rec):
 
 
 def picks_circulation(m, key, now):
-    """C/24h as the market table shows it (trade/Calc.lua SoldLatest x 2): sold plus half the ambiguous units over
+    """C/24h as the market table shows it (trade/calc/CraftRows.lua SoldLatest x 2): sold plus half the ambiguous units over
     intervals of at most 8h in the last 12h, or the last 3 days when 12h has under 2h of them"""
     for window in (12 * 3600, PICKS_WINDOW):
         sold = cover = 0.0
@@ -3946,7 +3946,7 @@ def _plans(m, book, last):
 
 # --------------------------------------------------------------------------- the share that sells (FRV-445)
 
-# Picks' share of one 8h listing that sells (FM.SellShare in trade/Calc.lua: FRV-441's rule, as FRV-371 measured it on
+# Picks' share of one 8h listing that sells (FM.SellShare in trade/calc/SellShare.lua: FRV-441's rule, as FRV-371 measured it on
 # his batches), ported so `listings` puts it next to what your batches sold and the constants can be measured again
 # (FRV-372). tests/fixtures/sell_share_cases.txt holds the port and the Lua function to the same shares
 # (tests/tools/test_sell_share.py, tests/foreverfreemarket/sellshare_test.lua). FRV-444's correction by an item's own
@@ -3990,7 +3990,7 @@ def length_share(q, hours, kind):
 
 
 def _upper_median(vals):
-    """the Median of trade/Calc.lua: the upper middle value of an even list"""
+    """the Median of trade/calc/Usual.lua: the upper middle value of an even list"""
     v = sorted(vals)
     return v[len(v) // 2] if v else None
 
@@ -6230,7 +6230,7 @@ def _b36_signed(s):
 
 
 def track_line(line):
-    """a line of the craft history R.track.h (trade/Calc.lua AddHistory) -> (minute, flag, {key: (cost of a craft, the
+    """a line of the craft history R.track.h (trade/calc/CraftRows.lua AddHistory) -> (minute, flag, {key: (cost of a craft, the
     price 1c under the cheapest of others or None before it was saved)}), the crafts with a cost and a sell price; None
     for anything else"""
     head = line.split('|', 2) if isinstance(line, str) else ()
@@ -6303,7 +6303,7 @@ class RiseSeries:
         return self._day[d]
 
     def day_average(self, d):
-        """a day's average cheapest listing (DayAverages of trade/Calc.lua): its rollup with the scans not
+        """a day's average cheapest listing (DayAverages of trade/calc/Usual.lua): its rollup with the scans not
         folded into it (whole_rolls), else the mean of its records, each once per scan it holds"""
         if self.lows.get(d) or d not in self.mins:
             return self.lows.get(d)

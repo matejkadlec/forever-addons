@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua (FRV-309): what waits in your mail is yours to a Picks plan (FM.InMail), the way
+-- ForeverFreeMarket trade/sources/ (FRV-309): what waits in your mail is yours to a Picks plan (FM.InMail), the way
 -- your bags and bank are (FM.Owned). The plan's side (its use and take steps, the tooltip's material lines) is in
 -- picks_test.lua.
 -- Rules:

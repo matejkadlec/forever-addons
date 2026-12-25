@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua, trade/SkillUp.lua, ui/table: the recipes of trainers you have not opened yet (FRV-534).
+-- ForeverFreeMarket trade/sources/, trade/SkillUp.lua, ui/table: the recipes of trainers you have not opened yet (FRV-534).
 -- Rules:
 --   * a recipe ForeverArtisan lists as not learned, with no way to learn it (no trainer or vendor you opened, no pattern
 --     on the AH, no vendor QuestieDB names), that no pattern item teaches (FM.PATTERN_SPELL) and whose spell is one of

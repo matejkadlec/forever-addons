@@ -446,7 +446,7 @@ local function Totals(out)
     out.pickNeed, out.pickDeposits, out.pickExpected, out.pickFrozenNeed = need, deposits, expected, frozen
     FM.CountPicks(out)
 end
-FM.PlanTotals = Totals -- a pick taken out of the plan shown (trade/Calc.lua)
+FM.PlanTotals = Totals -- a pick taken out of the plan shown (trade/calc/)
 
 -- The picks a pick that shares a crafting station needs (FRV-407): "Only do with Pick #2." by their numbers
 function FM.PicksOnlyWith(picks)
@@ -460,7 +460,7 @@ function FM.PicksOnlyWith(picks)
     end
 end
 
--- Camp features share one cooldown (FRV-523, trade/Sources.lua FM.AddCampNotes): a note on your own picks of each further
+-- Camp features share one cooldown (FRV-523, trade/sources/CraftStations.lua FM.AddCampNotes): a note on your own picks of each further
 -- station of the plan, and the time left on the first station's picks while it runs. A note only: amounts, order and
 -- confidence stay
 function FM.CampRemark(picks)

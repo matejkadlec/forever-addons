@@ -74,7 +74,7 @@ function FM.PlanPass(out, ctx)
     -- removed from it
     out.pickNow, out.pickCarry, out.pickRemoved = PP.P.asOf or PP.P.now, ctx.carry, PP.P.removed
     out.pickListed = { listings = PP.P.listings, info = PP.P.listInfo, yours = PP.P.yours } -- your listings as this plan read them
-    -- the set picks this pass could not plan at all: their numbers end (trade/Calc.lua drops them and says why)
+    -- the set picks this pass could not plan at all: their numbers end (trade/calc/ drops them and says why)
     out.pickSetDropped = {}
     if light then PP.P.light, PP.P.places = true, light.places or PP.P.places end
 
@@ -662,7 +662,7 @@ function FM.PlanPass(out, ctx)
         return best
     end
 
-    -- A set pick that gives no pick ends (out.pickSetDropped: trade/Calc.lua drops your number and says why): its
+    -- A set pick that gives no pick ends (out.pickSetDropped: trade/calc/ drops your number and says why): its
     -- number and carry undone, its item's candidates back for the plan
     local function SetFailed(c, reason)
         out.pickSetDropped[c.set.key] = reason or "it is no pick now"
@@ -1342,7 +1342,7 @@ function FM.PlanPass(out, ctx)
 
     local Finished
     local function Step()
-        -- how far the plan is, its places filled, for the loader over the tables (FRV-406, trade/Calc.lua): each planning
+        -- how far the plan is, its places filled, for the loader over the tables (FRV-406, trade/calc/): each planning
         -- pass in its own slice of the plan step, so the plan planned again (FRV-240) does not move the bar back (FRV-479)
         if ctx.onStep then ctx.onStep(FM.PlanPassShare((ctx.passes or 0) + PP.P.pass, #chosen / math_max(1, tonumber(PP.P.places) or 1))) end
         -- a frozen pick whose place it is takes it (FRV-404), then a set pick whose place it is

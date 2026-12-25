@@ -92,7 +92,7 @@ local TIPS = {
     type = "Type / Slot: where gear goes, a weapon's kind, else the kind of item. The row tooltip has it in full.",
     price = "Price: the cheapest unit price of others now, from your latest scan or your last search of the item at the AH (one far cheaper unit alone is left out until a later scan shows it too). \"-\": none listed.",
     -- the usual price under the maintainer's header (FRV-486), in the words of the help page (core/Guide.lua, FRV-449),
-    -- which name the window trade/Calc.lua uses
+    -- which name the window trade/calc/ uses
     usual = "7d Avg: " .. FM.GuideWordText(FM.GuideWord("usual")),
     trend = "7d Diff: how much the usual price (7d Avg) moved over the last 7 days: green up, red down.",
     onAH = FM.GuideWordTip("onAH"),

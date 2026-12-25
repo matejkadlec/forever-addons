@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Calc.lua: FM.ParseFps, the market of one item from the latest scan's fingerprints
+-- ForeverFreeMarket trade/calc/Prices.lua: FM.ParseFps, the market of one item from the latest scan's fingerprints
 -- ("owner:count:buyout:band", count and buyout base36, owner "@" = marked as yours).
 -- Rule: ladder = the units not marked as yours per unit price, ascending; own / ownLevels = the marked ones,
 -- in all and per unit price; unit price = buyout / count, rounded.

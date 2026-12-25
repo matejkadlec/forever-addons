@@ -1345,7 +1345,7 @@ local function SaveMailbox(open)
     local now = FM.Now()
     r.mailbox[char] = FM.Stamp(now) .. "|" .. Enc(money) .. "|" .. table_concat(parts, ",")
     -- the second of this reading (the saved one keeps its minute): a purchase after it is still on its way (FM.InMail,
-    -- trade/Sources.lua, FRV-309)
+    -- trade/sources/Owned.lua, FRV-309)
     FM.mailboxReadAt = now
     -- mail from your other characters is in this reading now (or taken out of it), so it is no longer on its way;
     -- an inbox that holds more mail than it shows may not show it yet and keeps it counted

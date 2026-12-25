@@ -866,7 +866,7 @@ function FM.ComputeFarm(onDone, why)
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     if FM.IsSecret(faction) then faction = nil end
 
-    -- an item's usual price (FM.UsualPrice, the 7 days before today) and its buyers per day (FM.Buyers in trade/Calc.lua,
+    -- an item's usual price (FM.UsualPrice, the 7 days before today) and its buyers per day (FM.Buyers in trade/calc/FlipRule.lua,
     -- as Picks and the flip rule read them), false without one: both from one reading of its records, the slow part
     local usuals, buyers = {}, {}
     local function ReadMarket(key)

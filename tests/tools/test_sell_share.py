@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The report of your batches in `fm_analyze.py listings` (FRV-445, addons/ForeverFreeMarket/tools/fm_analyze.py): the port
-of Picks' share that sells (sell_share, FM.SellShare of trade/Calc.lua) against the shared cases of
+of Picks' share that sells (sell_share, FM.SellShare of trade/calc/SellShare.lua) against the shared cases of
 tests/fixtures/sell_share_cases.txt, which tests/foreverfreemarket/sellshare_test.lua holds the Lua function to; the port of
 FM.UsualPrice (usual_price); the batches (share_batches), each of posts of one length, 8h or 2h (FRV-829), and the tables
 with the share's error and the 2h factor (share_tables) on a small fixture of listing rows. Standard library only; run from the repository root (tests/run.sh).

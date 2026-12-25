@@ -14,7 +14,7 @@ local _, FM = ...
 -- unit price, FRV-50; an item sold per auction also bonus = { [bonusKey] = ladder } of each "of the ..." variant and
 -- unread = the ladder of the listings whose link had no name yet, FRV-51, and bonusAt = { [bonusKey] = time } of the
 -- variants searched alone since, FRV-727), also of a sniped item the log skips. A flip pick is
--- judged on them while they are newer than the snapshot it came from (FM.FlipLive, trade/Calc.lua). While the AH is
+-- judged on them while they are newer than the snapshot it came from (FM.FlipLive, trade/calc/Reading.lua). While the AH is
 -- open the flip picks of the plan shown are searched here, one every few seconds, when nothing else uses the AH
 -- (FlipCheck below); a deep scan can be minutes old by the time you buy: the measurements are on FRV-214.
 
@@ -33,7 +33,7 @@ FM.live = FM.live or {}
 FM.livePartial = FM.livePartial or {} -- the first batch of a longer answer, the same shape (the Sell tab, FRV-50)
 FM.liveVariant = FM.liveVariant or {} -- variants searched alone, of an item no full search told (FRV-727), the same shape
 -- An item's cheapest listing, yours included, from the newest browse search that showed it (FRV-391, below):
--- FM.liveMin[key] = { t, min, qty }; it can only end a flip (FM.FlipBrowseGone, trade/Calc.lua), never confirm one
+-- FM.liveMin[key] = { t, min, qty }; it can only end a flip (FM.FlipBrowseGone, trade/calc/Reading.lua), never confirm one
 FM.liveMin = FM.liveMin or {}
 
 local function OwnerTag(owners, containsOwner)
@@ -224,7 +224,7 @@ end
 -- entry.bids: an item's auctions without a buyout (FRV-735), cheapest bid first ({ minBid, myBid, qty, own, left, link,
 -- auctionID, bonus }), apart from the list: no ladder, count or price of the item reads them.
 -- A partial answer sorted by price tells all listings under the dearest one it shows (entry.upTo, UpTo): flips are
--- judged on those too (FRV-625, FM.FlipPartial in trade/Calc.lua), nothing else is
+-- judged on those too (FRV-625, FM.FlipPartial in trade/calc/Reading.lua), nothing else is
 
 -- Into the bucket of the open Auction House (FRV-896)
 Save = FM.AtHouse(Save)
@@ -350,7 +350,7 @@ local function Live(key, rows, full, kind, bids, upTo, sent)
     -- the item's price watch (FRV-145, trade/Watch.lua) on the ladder of others of every full search, also the sniper's
     -- searches that are logged only once per 10 minutes (FRV-149); a partial one may lack the cheapest units
     Watched(key, entry.ladder)
-    -- the Flip tab's row of the item is judged on it at once, as Picks judges it (FRV-390, trade/Calc.lua)
+    -- the Flip tab's row of the item is judged on it at once, as Picks judges it (FRV-390, trade/calc/)
     FlipsFollow(key)
     if FM.SellSearched then FM.SellSearched(key) end -- the Sell tab prices the item from it (FRV-50, ui/Sell.lua)
     if FM.BuySearched then FM.BuySearched(key, nil, sent) end -- the Buy tab's row and listings (FRV-97, ui/Buy.lua)

@@ -3,7 +3,7 @@ local _, FM = ...
 -- The recipe each pattern teaches (FRV-458), from the WoW: Forever client's own tables (build 1.60.1.71346, read
 -- through wago.tools, product wowf): the recipe items (Item, ClassID 9) of Alchemy, Blacksmithing, Cooking, Engineering, First Aid, Leatherworking, Mining, Tailoring
 -- and the spell each teaches (ItemXItemEffect, ItemEffect TriggerType 6; SkillLineAbility). A pattern is matched
--- to its recipe by that spell (ForeverArtisan's recipe id), in any client language (trade/Sources.lua).
+-- to its recipe by that spell (ForeverArtisan's recipe id), in any client language (trade/sources/).
 -- Made by tools/build_patterns.py: never edit by hand, run it again after a client patch.
 -- [pattern item ID] = recipe spell ID
 FM.PATTERN_SPELL = {
@@ -3793,7 +3793,7 @@ FM.PATTERN_REP = {
 }
 
 -- The specialization a pattern asks for (ItemSparse RequiredAbility; FRV-536): [pattern item ID] = the spell its
--- reader must know (trade/Sources.lua SPECS names them)
+-- reader must know (trade/sources/Specs.lua SPECS names them)
 FM.PATTERN_ABILITY = {
     [11610] = 9787,
     [11611] = 9787,

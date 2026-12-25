@@ -1,6 +1,6 @@
 -- ForeverFreeMarket core/Timing.lua and /ffm perf (FRV-564): what the marketplace's own work costs.
 -- Rules:
---   * one record for every pass (trade/Calc.lua FM.RequestPass), every plan made again after an edit (FM.ReplanPicks),
+--   * one record for every pass (trade/calc/Triggers.lua FM.RequestPass), every plan made again after an edit (FM.ReplanPicks),
 --     every snapshot saved (FM.FinalizeSnapshot), every pass of the Items tab and every scoring run of Upgrades: when, the
 --     version, what asked for it, how (the window shown, right behind another one, asked for while another ran, the rows
 --     kept, Auto-refresh on, a new plan made, an error), frames, work, wall time, the longest frame; a pass also its steps, the planning passes and the
@@ -197,7 +197,7 @@ end)
 
 H.test("perf: each kind keeps its own last records, light passes push no other out (FRV-772)", function()
     local FM, env, Run = Records()
-    -- 60 of each other kind, the light ones between them: flags as trade/Calc.lua gives them
+    -- 60 of each other kind, the light ones between them: flags as trade/calc/ gives them
     for _ = 1, 60 do
         Run("pass", "wa", "p")
         Run("pass", "wa", "kp")

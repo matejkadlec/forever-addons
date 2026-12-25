@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Sources.lua: specializations of Leatherworking (FRV-110) and Blacksmithing (FRV-536).
+-- ForeverFreeMarket trade/sources/: specializations of Leatherworking (FRV-110) and Blacksmithing (FRV-536).
 -- Rules:
 --   * a recipe still to learn that needs a specialization (Leatherworking's Dragonscale, Elemental, Tribal) is gone for
 --     a character with another one, and kept but marked (craft.specNeed) for a character without any: Craft and Learn

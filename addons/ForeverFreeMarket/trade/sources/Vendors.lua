@@ -196,7 +196,7 @@ end
 -- A vendor's pattern paid in items or in a currency (it.cost, FRV-533) is a way to learn without a price of its own
 -- (price nil): costs = { { name, n, key } } (key: the item's, nil when the name is none the AddOn knows, as Merchant's
 -- Favor is), gold = the gold asked on top. The pass prices it from the market where every cost has a price (row.learnPrices,
--- trade/Calc.lua). Vendor offers (the materials) stay the gold-only ones. keyOf(name): an item's key by its name
+-- trade/calc/). Vendor offers (the materials) stay the gold-only ones. keyOf(name): an item's key by its name
 -- The third result, opened: [NPC ID] = true for every vendor whose whole list is saved, whatever it sells (an innkeeper,
 -- an armor or weapon merchant is saved with its crafting goods alone, craftOnly; a window closed early with what was read,
 -- partial: an item missing there says nothing), and an offer's id, sub, side, by

@@ -160,7 +160,7 @@ H.test("gear variants: the deep scan reads the link of each gear auction and of 
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", DEEP_FILES)
     FM.InitializeSavedData()
     FM.ItemStacks = function() return false end
-    FM.IsGear = function(key) return key == "15638" or key == "7542" end -- trade/Sources.lua reads the client
+    FM.IsGear = function(key) return key == "15638" or key == "7542" end -- trade/sources/ reads the client
     FM.FeedAuctionator = function(_, done) done(0) end
     FM.UpdateAHButton = function() end
     env.clock = 1795100000

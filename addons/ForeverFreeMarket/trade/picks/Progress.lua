@@ -327,7 +327,7 @@ end
 -- choice: under your minimum profit or at a loss its status icon says so, FM.PickStatus); the materials, a vendor's
 -- limited stock and the flip rule still stop it, and then it makes or buys what they allow (amountNote in red in its
 -- steps line, amountWhy in full in the input's tooltip, FRV-187). It keeps its place, and the plan is made again
--- around it (FM.ReplanPicks in trade/Calc.lua, as of the plan's own moment: what was bought and crafted since the plan
+-- around it (FM.ReplanPicks in trade/calc/Light.lua, as of the plan's own moment: what was bought and crafted since the plan
 -- stays progress): the set picks take their gold and materials first, the other picks of the plan are chosen again for
 -- what is left, with the same "Picks N" (the set picks count in it), and a pick that no longer fits goes out of scope.
 -- A number set on a pick out of scope keeps it there: it takes nothing and changes nothing. With "Lock manual plan
@@ -501,7 +501,7 @@ function FM.PruneSetPicks(keepDone)
     return gone
 end
 
--- A new plan keeps your set picks (trade/Calc.lua's FM.KeptSetPicks): what each vendor resell had bought by then, for
+-- A new plan keeps your set picks (trade/calc/Triggers.lua's FM.KeptSetPicks): what each vendor resell had bought by then, for
 -- the plans made again of it (FM.SetPickLeft with asOf)
 function FM.SetPicksPlanned()
     for _, e in pairs(SetPicksOf(false) or EMPTY) do
@@ -509,7 +509,7 @@ function FM.SetPicksPlanned()
     end
 end
 
--- Your bags or bank changed (trade/Sources.lua, FM.CheckStock): a vendor resell you set counts the units you hold more
+-- Your bags or bank changed (trade/sources/Owned.lua, FM.CheckStock): a vendor resell you set counts the units you hold more
 -- than when you set it, the most seen (bought at the vendor; listing them later takes nothing back)
 function FM.SetPicksStock()
     for key, e in pairs(SetPicksOf(false) or EMPTY) do
@@ -661,7 +661,7 @@ local function ShowSet(p, c)
 end
 
 ---------------------------------------------------------------- a plan that is held (FRV-768)
--- A light pass (trade/Calc.lua, FM.LightStands) reads the plan shown again from what you hold now: the planner judges the
+-- A light pass (trade/calc/Light.lua, FM.LightStands) reads the plan shown again from what you hold now: the planner judges the
 -- plan's items alone, each pick with the number the plan gave it, by the rules of a pick of your number. ctx.light of
 -- FM.PlanPass: { only = the items Candidates makes candidates for (those out of scope, the Stock picks, your frozen picks),
 -- changed = those of the rows outside the plan with units that came or left, beats (FRV-769; new: the planner names the one
