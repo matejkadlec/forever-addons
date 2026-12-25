@@ -15,7 +15,8 @@ local REMINDERS = {
         class = "PALADIN",
         name = "Blessing",
         note = "A line while no Blessing of Might, Wisdom or Kings is on you, from any Paladin, Greater Blessings "
-            .. "included, and one before the Blessing you have runs out.",
+            .. "included, and one before the Blessing you have runs out. Blessing of Freedom or Protection on yourself takes "
+            .. "the place of your own Blessing, so the line comes at once.",
         check = "buff",
         -- every rank of the Paladin's skill lines in the client's data (build 1.60.1.71427)
         spells = {
@@ -29,6 +30,9 @@ local REMINDERS = {
             { ids = { 25894, 25918 }, choice = "wisdom", duration = BLESSING_SECONDS, onOthers = true, isGreater = true },
             { ids = { 25898 }, choice = "kings", duration = BLESSING_SECONDS, onOthers = true, isGreater = true }
         },
+        -- Freedom and every rank of Protection (build 1.60.1.71619): "only one Blessing on them per Paladin at any one time"
+        -- (their spell texts). Blessing of Sacrifice goes only on somebody else
+        replacedBy = { 1044, 1022, 5599, 10278 },
         choice = { option = "paladinBlessing", missing = "You don't have an active {buff}" },
         noun = "a Blessing",
         texts = {

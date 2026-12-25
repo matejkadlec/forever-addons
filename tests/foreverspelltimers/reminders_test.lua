@@ -155,6 +155,9 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
                 ids[spellID] = true
             end
         end
+        for _, spellID in ipairs(entry.replacedBy or {}) do
+            H.eq(ids[spellID], nil, entry.key .. ": " .. spellID .. " counts for nothing itself")
+        end
     end
     for _, entry in ipairs(ns.REMINDERS) do
         local expected = entry.expected or {}
@@ -464,6 +467,63 @@ H.test("Blessing I want: only that one and its Greater form count, Any as before
     H.eq(Say(state, 1), "You don't have an active Blessing of Kings", "with none at all up it is known")
     ns.SetReminders(state, state.entries, Options(ns))
     H.eq(Say(state, 1), "", "back to Any: another one could be up")
+end)
+
+H.test("Blessing of Freedom or Protection on himself in a fight takes the place of his own Blessing (FRV-1111)", function()
+    local ns = Load()
+    local FREEDOM, PROTECTION_3 = 1044, 10278
+    -- the Blessings read before a fight in which the client hides them; second return: the line at a time
+    local function Fight(wanted, buffs)
+        local state = NewState(ns, "paladinBlessing")
+        local options = { paladinBlessing = wanted }
+        ns.SetReminders(state, state.entries, Options(ns, options))
+        ns.ReadLearned(state, function() return true end)
+        ns.OnReminderBuffs(state, Buffs(buffs), 0)
+        ns.OnReminderBuffs(state, Buffs({}, true), 1)
+        return state, function(now)
+            return Lines(ns, state, now, { options = Options(ns, options) })[1] or ""
+        end
+    end
+    for _, spellID in ipairs({ FREEDOM, 1022, 5599, PROTECTION_3 }) do
+        local state, Say = Fight("might", { { MIGHT, 3000, true } })
+        H.eq(Say(1), "", "his own Might")
+        H.eq(ns.OnReminderCast(state, spellID, "other", 2), true, "followed")
+        H.eq(Say(2), "", "on somebody else it changes nothing")
+        ns.OnReminderCast(state, spellID, "self", 3)
+        H.eq(Say(3), "You don't have an active Segen der Macht", spellID .. " on himself, Might wanted: at once")
+        state, Say = Fight("any", { { MIGHT, 3000, true } })
+        ns.OnReminderCast(state, spellID, "self", 3)
+        H.eq(Say(3), NO_BLESSING, spellID .. " on himself, any wanted: at once")
+        ns.OnReminderCast(state, WISDOM, "self", 14)
+        H.eq(Say(14), "", "a new one")
+    end
+
+    local state, Say = Fight("any", { { MIGHT, 3000, false } })
+    ns.OnReminderCast(state, FREEDOM, "self", 2)
+    H.eq(Say(2), "", "somebody else's Might stays")
+    H.eq(state.groups[Entry(ns, "paladinBlessing")].status, "present", "and is known to")
+    state, Say = Fight("any", { { MIGHT, 3000, true } })
+    ns.OnReminderCast(state, FREEDOM, nil, 2)
+    H.eq(Say(2), "", "a hidden target")
+    H.eq(state.groups[Entry(ns, "paladinBlessing")].status, "unknown", "the own one is unknown then")
+    state, Say = Fight("any", {})
+    ns.OnReminderCast(state, FREEDOM, "self", 2)
+    H.eq(Say(2), NO_BLESSING, "none before, none after")
+
+    -- his own one beside another Paladin's
+    state, Say = Fight("any", { { MIGHT, 3000, true }, { WISDOM, 1000, false } })
+    ns.OnReminderCast(state, PROTECTION_3, "self", 2)
+    H.same({ Say(2), Say(950), Say(1000) }, { "", "Refresh your Blessing before it expires", NO_BLESSING }, "the other one stays")
+    state, Say = Fight("any", { { MIGHT, 3000, true }, { WISDOM, 1000, false } })
+    ns.OnReminderCast(state, PROTECTION_3, "self", 1000)
+    H.eq(Say(1000), NO_BLESSING, "the other one is over too")
+    state, Say = Fight("any", { { MIGHT, 3000, true }, { WISDOM, 1000, false } })
+    ns.OnReminderDeath(state, 2)
+    ns.OnReminderCast(state, MIGHT, "self", 3)
+    ns.OnReminderCast(state, FREEDOM, "self", 4)
+    H.eq(Say(4), NO_BLESSING, "death took the other one")
+    ns.OnReminderBuffs(state, Buffs({ { FREEDOM, 14, true } }), 5)
+    H.eq(Say(5), NO_BLESSING, "a buff the client shows, but none that counts")
 end)
 
 --------------------------------------------------------------------------------
@@ -2348,6 +2408,33 @@ H.test("the Rogue's poisons count from level 20, and never while the level is no
         { "", "You don't have a poison on your main hand", "" }, "19, 20, hidden")
     H.same({ ns.WhyNotForCharacter(state, entry, options, 19), ns.WhyNotForCharacter(state, entry, options, nil),
         ns.WhyNotForCharacter(state, entry, options, 20) or "counts" }, { "level", "level", "counts" }, "why")
+end)
+
+H.test("a poison the Rogue wants counts from the level he can use it at, until then every poison does (FRV-1110)", function()
+    local ns = Load()
+    local NONE, GOOD, POOR = Hand(), Hand({ INSTANT, 5000, 60 }), Hand({ INSTANT, 5000, 9 })
+    local function At(level, wanted, main, off)
+        local _, Say = NewCharacter(ns, "roguePoison", { roguePoisonMain = wanted, roguePoisonOff = wanted })
+        return (Say(1000, { weapons = { main = main, off = off }, level = level }))
+    end
+    for _, case in ipairs({ { "deadlyPoison", "Deadly Poison", 30 }, { "woundPoison", "Wound Poison", 32 },
+        { "mindNumbingPoison", "Mind-numbing Poison", 24 } }) do
+        local key, name, level = case[1], case[2], case[3]
+        H.same({ At(level - 1, key, GOOD, GOOD), At(level - 1, key, NONE, NONE), At(level - 1, key, NONE, GOOD),
+            At(level - 1, key, POOR, GOOD) }, { "", "You don't have a poison on your weapons",
+            "You don't have a poison on your main hand", "Refresh the poison on your main hand (9 charges left)" },
+            name .. " a level too early")
+        H.same({ At(level, key, GOOD, GOOD), At(level, key, NONE, NONE), At(level, key, NONE, GOOD) }, {
+            "Apply " .. name .. " to your weapons", "You don't have " .. name .. " on your weapons",
+            "You don't have " .. name .. " on your main hand" }, name .. " from its level on")
+    end
+    H.same({ At(20, "instantPoison", NONE, NONE), At(20, "cripplingPoison", GOOD, GOOD), At(19, "instantPoison", NONE, NONE) }, {
+        "You don't have Instant Poison on your weapons", "Apply Crippling Poison to your weapons", "" }, "the first ones, from 20")
+    for _, key in ipairs(Entry(ns, "roguePoison").weapon.families) do
+        for _, family in ipairs(ns.COATINGS) do
+            H.eq(family.key ~= key or type(family.minLevel) == "number", true, key .. ": its level")
+        end
+    end
 end)
 
 H.test("the Shaman's weapon imbue: both hands, one wanted for both, one not learned, no charges (FRV-991)", function()
