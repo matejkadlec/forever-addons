@@ -1,6 +1,6 @@
 -- Blizzard's Auction House window for the tests of our tabs in it (FRV-806): AuctionHouseFrame with its three tabs, its
 -- display mode and its title, as Blizzard_AuctionHouseFrame.lua has them, for the embedded LibAHTab, which the test loads
--- from the AddOn itself (AH.FILES: every file of ForeverMarket.toc, the library too). On top of UI.Install.
+-- from the AddOn itself (AH.FILES: every file of ForeverFreeMarket.toc, the library too). On top of UI.Install.
 --   AH.Frame(env)   makes the window (shown); the test fires AUCTION_HOUSE_SHOW
 --   AH.Reopen(env)  closes it and opens it again as the client does: on Blizzard's Buy page
 --   ah.Give         what SetPostItem does with the item once Blizzard's Sell page shows
@@ -12,7 +12,7 @@ local AH = {}
 
 -- Every file of the AddOn in the .toc's order
 AH.FILES = {}
-for line in io.lines("addons/ForeverMarket/ForeverMarket.toc") do
+for line in io.lines("addons/ForeverFreeMarket/ForeverFreeMarket.toc") do
     local file = line:match("^([%w_%-\\]+%.lua)%s*$")
     if file then AH.FILES[#AH.FILES + 1] = (file:gsub("\\", "/")) end
 end
@@ -66,7 +66,7 @@ function AH.Leave(env)
 end
 
 -- "Buying,Shopping": each shown tab must be anchored at the root frame or at the shown tab before it, 3 px from it; the first
--- of ForeverMarket's 24 px (FRV-935)
+-- of ForeverFreeMarket's 24 px (FRV-935)
 function AH.Row(env)
     local lib = env.LibStub("LibAHTab-1-0")
     local state = lib.internalState

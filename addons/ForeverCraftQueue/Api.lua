@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- What other AddOns may use (FRV-647; Forever Marketplace adds its picks with it): the global ForeverCraftQueueAPI. It
+-- What other AddOns may use (FRV-647; Forever Free Market adds its picks with it): the global ForeverCraftQueueAPI. It
 -- prints nothing, the caller says what it did. version goes up when a function is added or changes; one that is here
 -- keeps its meaning.
 --   IsEnabled(): whether the AddOn is on

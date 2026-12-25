@@ -21,7 +21,7 @@
 local addonName = ...
 
 -- Raise on every change of this file: the newest copy present runs
-local VERSION = 4
+local VERSION = 5
 
 local JFA = _G.JimsForeverAddOns
 if type(JFA) ~= "table" then
@@ -101,7 +101,7 @@ local function FormatErrorMessage(msg)
 end
 
 -- The loaded first-party AddOns by folder name, each { name, version }: every loaded AddOn of the category, also one
--- that does not carry this file yet; one loaded on demand (ForeverMarket_Feed, ForeverMarket's data) is none
+-- that does not carry this file yet; one loaded on demand (ForeverFreeMarket_DataFeed, ForeverFreeMarket's data) is none
 function JFA:GetLoadedAddOns()
     local list = {}
     local addons = C_AddOns

@@ -149,7 +149,7 @@ H.test("one AddOn alone: the line names it with its version", function()
     local env = NewClient({
         { name = "ForeverTweaks", version = "1.8.0" },
         { name = "Quartz", version = "3.7.9", category = "Combat" },
-        { name = "ForeverMarket_Feed", version = "20261125", lod = true }
+        { name = "ForeverFreeMarket_DataFeed", version = "20261125", lod = true }
     })
     LoadAll(env, { { name = "ForeverTweaks" } })
     H.same(env.printed, { string.format("%s[JFA] %s%s: %sForeverTweaks v1.8.0 %sloaded|r", ORANGE, YELLOW, NAME, ORANGE,
@@ -160,7 +160,7 @@ H.test("several AddOns: one line with the count; the link and /jfa list every lo
     local env = NewClient({
         { name = "ForeverTweaks", version = "1.8.0" },
         { name = "ForeverSpellTimers", version = "1.3.0" },
-        { name = "ForeverMarket", version = "1.46.1" }, -- loaded, without the shared file yet
+        { name = "ForeverFreeMarket", version = "1.46.1" }, -- loaded, without the shared file yet
         { name = "ForeverCraftQueue", version = "1.1.0" },
         { name = "ForeverTrackingAid", version = "2.1.0", loaded = false }, -- disabled
         { name = "Skada", version = "2.6.2", category = "Combat" }
@@ -168,7 +168,7 @@ H.test("several AddOns: one line with the count; the link and /jfa list every lo
     LoadAll(env, { { name = "ForeverCraftQueue" }, { name = "ForeverSpellTimers" }, { name = "ForeverTweaks" } })
     H.same(env.printed, { LoginLine(4) }, "login")
 
-    local list = VersionList({ { "ForeverCraftQueue", "1.1.0" }, { "ForeverMarket", "1.46.1" },
+    local list = VersionList({ { "ForeverCraftQueue", "1.1.0" }, { "ForeverFreeMarket", "1.46.1" },
         { "ForeverSpellTimers", "1.3.0" }, { "ForeverTweaks", "1.8.0" } })
     env.printed = {}
     env.TriggerCallback("SetItemRef", LINK, "[versions]", "LeftButton", nil)

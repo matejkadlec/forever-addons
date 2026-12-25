@@ -2,7 +2,7 @@
 """Proof that a refactor only moved code: every function compiles to the same Lua 5.1 bytecode before and after (FRV-1068).
 
     scripts/same-code.py <before rev> <after rev> <path>...
-    scripts/same-code.py origin/master HEAD addons/ForeverMarket/trade
+    scripts/same-code.py origin/master HEAD addons/ForeverFreeMarket/trade
 
 The paths are files or folders from the repository's root; both revisions are read from Git, so uncommitted changes do
 not count. Each function of the .lua files under them is compiled with `luac5.1 -l -l`, its listing stripped of line

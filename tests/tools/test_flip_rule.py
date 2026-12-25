@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The port of the flip rule (flip_rule in addons/ForeverMarket/tools/fm_analyze.py, FRV-139) against the shared cases of
-tests/fixtures/flip_cases.txt, which tests/forevermarket/flips_test.lua holds FM.FlipRule (trade/Calc.lua, FRV-135) to:
+"""The port of the flip rule (flip_rule in addons/ForeverFreeMarket/tools/fm_analyze.py, FRV-139) against the shared cases of
+tests/fixtures/flip_cases.txt, which tests/foreverfreemarket/flips_test.lua holds FM.FlipRule (trade/Calc.lua, FRV-135) to:
 both must give the same rows and reasons. Standard library only; run from the repository root (tests/run.sh).
 """
 import importlib.util
@@ -13,7 +13,7 @@ FLAGS = {"commodity", "fresh", "any", "thin"}
 
 
 def load_tool():
-    path = os.path.join(ROOT, "addons", "ForeverMarket", "tools", "fm_analyze.py")
+    path = os.path.join(ROOT, "addons", "ForeverFreeMarket", "tools", "fm_analyze.py")
     spec = importlib.util.spec_from_file_location("fm_analyze", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -148,7 +148,7 @@ class FlipRuleTest(unittest.TestCase):
         self.assertAlmostEqual(row["depthHours"], 6.4)
         self.assertEqual(row["hours"], 7)   # not back before the 6.4h of buyers (FRV-831)
         # FM.FlipWait's port: an item's hours the cell's or the depth's, a commodity's near ones 1.5 times the depth, the
-        # far cell's at most; 240 buyers a day, so 10 units are an hour (tests/forevermarket/flipdepth_test.lua's cases)
+        # far cell's at most; 240 buyers a day, so 10 units are an hour (tests/foreverfreemarket/flipdepth_test.lua's cases)
         for commodity, depth, name, hours in (
                 (False, 0, "near", 4), (False, 41, "near", 5), (False, 80, "near", 8), (False, 81, "far", 10),
                 (False, 166, "far", 17), (True, 26, "near", 4), (True, 40, "near", 6), (True, 55, "near", 9),
@@ -335,7 +335,7 @@ class CoveredHoursTest(unittest.TestCase):
 
 class UsualDaysTest(unittest.TestCase):
     """FRV-487: the flip signals' price of the days before today (u7d) reads the 7 days before today, as FM.FlipSignals
-    does (8 until 1.139); the days of tests/forevermarket/flips_test.lua's case, one record a day at this time of day"""
+    does (8 until 1.139); the days of tests/foreverfreemarket/flips_test.lua's case, one record a day at this time of day"""
 
     NOW = T0 + 10 * 86400
 
@@ -352,7 +352,7 @@ class UsualDaysTest(unittest.TestCase):
         self.assertIsNone(self.u7d({8: 100, 2: 100, 1: 100}))
 
     def test_a_day_keeps_its_price_while_its_scans_are_folded(self):
-        # FRV-886, the case of tests/forevermarket/flips_test.lua: three days ago 1s, then yours at 50c under others' 3s
+        # FRV-886, the case of tests/foreverfreemarket/flips_test.lua: three days ago 1s, then yours at 50c under others' 3s
         old = self.NOW - 3 * 86400
         noon = [dict(record(old + k * 600, min=100, median=100), kind="r") for k in range(4)]
         noon += [dict(record(old + (4 + k) * 600, min=50, median=300, ownMin=50, minOther=300), kind="r") for k in range(4)]

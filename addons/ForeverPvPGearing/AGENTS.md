@@ -109,7 +109,7 @@ Tests, on the faked client of `tests/lib/pvp_client.lua`: `tests/foreverpvpgeari
 - **Worth** (`ns.EnchantValue`) is on the same scale as the plan's: Pawn's, or the built-in weights. Of the same worth the lower skill comes first, so a hunter's third on the boots is the Wild Leather Armor Kit (Stamina +10), before Agility +5
 
 - **An entry with an `item`** is keyed by the item's Use; `recipe` is the spell that makes the item, the one a character knows (`ns.EnchantRecipe`)
-- **Prices** come from `Auctionator.API.v1` (`GetVendorPriceByItemID`, which Auctionator fills only from merchants visited and for offers without limit, then `GetAuctionPriceByItemID`), asked each time the window draws. No dependency on ForeverMarket
+- **Prices** come from `Auctionator.API.v1` (`GetVendorPriceByItemID`, which Auctionator fills only from merchants visited and for offers without limit, then `GetAuctionPriceByItemID`), asked each time the window draws. No dependency on ForeverFreeMarket
 - **Who can make it** is read from the open profession window: `C_TradeSkillUI.GetFilteredRecipeIDs` with `GetRecipeInfo(id).learned`, since Forever has no `GetAllRecipeIDs`. That list leaves out what a search or filter hides, so a recipe is only added, never taken away: a profession given up stays saved. Windows of others (linked, guild, NPC) are not read. Only characters of the same realm and faction are named
 - **Not known: whether a seal keeps the enchant.** Until the maintainer has seen it, the window says "Enchant after the seal when the seal is close" (`ns.SealInPlan`). Record the answer here and change `L.ENCHANT_AFTER_SEAL`
 

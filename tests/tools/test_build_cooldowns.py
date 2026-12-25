@@ -5,7 +5,7 @@ its category's gets that category as its group, the spells that make no item, th
 under a minute are left out, and the row of difficulty 0 wins. The crafts made by using an item: the Salt Shaker, with its
 materials, skill, cast time and the item's cooldown; not an item whose product is bound or worth nothing to a vendor, that
 asks for no profession's skill, whose spell is a recipe of a skill line, that teaches its spell, or that its use takes.
-The file it writes is Lua that ForeverMarket loads.
+The file it writes is Lua that ForeverFreeMarket loads.
 Standard library only; run from the repository root (tests/run.sh).
 """
 import contextlib
@@ -17,7 +17,7 @@ import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ADDON = os.path.join(ROOT, "addons", "ForeverMarket")
+ADDON = os.path.join(ROOT, "addons", "ForeverFreeMarket")
 
 
 def load_tool():

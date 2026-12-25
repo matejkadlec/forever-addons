@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 
 def load_tool():
-    path = os.path.join(ROOT, "addons", "ForeverMarket", "tools", "build_requirements.py")
+    path = os.path.join(ROOT, "addons", "ForeverFreeMarket", "tools", "build_requirements.py")
     spec = importlib.util.spec_from_file_location("build_requirements", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

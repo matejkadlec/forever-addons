@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""ForeverMarket feed server: the Battle.net auction house snapshots collected around the clock into PostgreSQL,
+"""ForeverFreeMarket feed server: the Battle.net auction house snapshots collected around the clock into PostgreSQL,
 a small read API the PC downloads them from (feed.py in pull mode, FEED_SERVER_URL), and the Market Data pack of
 every auction house (FRV-815, FRV-816).
 
-  python server.py collect   every FEED_INTERVAL seconds and house: new snapshot -> ForeverMarket records -> database
+  python server.py collect   every FEED_INTERVAL seconds and house: new snapshot -> ForeverFreeMarket records -> database
   python server.py serve     read API on FEED_PORT for the PC, behind the project's Cloudflare Tunnel
   python server.py once      one pass over all houses (manual run, tests)
   python server.py migrate   create the tables
@@ -52,7 +52,7 @@ create table if not exists feed_snapshot (
     auctions   integer     not null,
     items      integer     not null,
     sold       bigint      not null,
-    recs       text        not null,          -- "itemKey|deep record;..." (ForeverMarket's record format)
+    recs       text        not null,          -- "itemKey|deep record;..." (ForeverFreeMarket's record format)
     created_at timestamptz not null default now(),
     primary key (house, t)
 );

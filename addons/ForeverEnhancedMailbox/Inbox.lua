@@ -16,7 +16,7 @@ local Num, Str = S.Num, S.Str
 --------------------------------------------------------------------------------
 
 -- The subjects of AH mail as patterns (Core.lua: ns.PatternFromFormat), built at the first reading. Expired and
--- cancelled are what ForeverMarket's mail log reads in game; outbid, and sold and won (read from the invoice first),
+-- cancelled are what ForeverFreeMarket's mail log reads in game; outbid, and sold and won (read from the invoice first),
 -- are not yet verified in game
 local subjectPatterns
 local function SubjectPatterns()

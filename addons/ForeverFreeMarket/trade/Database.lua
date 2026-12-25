@@ -1,0 +1,448 @@
+local _, FM = ...
+
+-- The Items tab's data (FRV-77, "Database" until 1.88; the tab itself, its columns and filters are ui/Database.lua):
+-- one row per item ForeverFreeMarket has data for (R.items: deep scans, the Battle.net feed, AH searches), whatever its
+-- profit, so any item can be looked up by name.
+--   * the rows are made once per change of the item set or of the realm's data (FM.dataVersion), cheaply: key, name,
+--     type and slot (C_Item.GetItemInfoInstant, no server query), the required level and vendor price once the client
+--     has the item (C_Item.GetItemInfo; the rest is asked for by the pass, LOADS_PER_SLICE per frame)
+--   * the numbers of a row (the cheapest price now, the usual price and its trend over 7 days, On AH, C/8h, C/24h,
+--     when it was last seen) parse the item's records once (FM.DetailRecords) and use the functions the other tabs use
+--     (FM.FreshUnitPrice, FM.UsualPrice, FM.SoldPer12h): about 3 s for 7,800 items on the maintainer's data of
+--     2026-12-10, so they are worked out by a pass of at most SLICE_MS per frame, again for every row when the latest
+--     snapshot or the day changes (the pass's sig); a row shown on screen is worked out at once when its numbers are
+--     older than the data (FM.DatabaseFresh), so what you look at is always current
+--   * with a ticked trigger of Auto-refresh (a deep scan, a feed import, the login; FRV-721) the pass runs in the background
+--     (FRV-485), so the tab opens on numbers already worked out: after the saved scan or import (FM.DatabaseStartPass from
+--     trade/Calc.lua's FM.OnDeepScanSaved) and LOGIN_DELAY seconds after login. Else it runs at the session's first view
+--     of the tab and on Refresh (FM.DatabaseRefresh). It waits (Held) in combat and while a deep scan is read or saved,
+--     the feed is imported or another pass works (the trade pass, after login the session's first one before it, FRV-569;
+--     Farm's, Pawn's scoring), so it never adds to their work in a frame; nothing runs while the marketplace is off
+--     (FRV-253). The numbers stay in memory only: never in the saved variables (FRV-436 bounds their size)
+--   * no incremental pass (FRV-485 measured it on the maintainer's data of 2026-12-10: 7,265 of 7,795 items were
+--     listed in the latest snapshot, so their price and On AH change with every snapshot, and C/8h, C/24h count records
+--     up to now, so every item with a record in the last 3 days changes with time; the rows that could be skipped
+--     exactly took 0.2% of the pass's 3.25 s)
+--   * FM.DatabaseVersion() goes up whenever rows or numbers changed, so the tab sorts again only then
+
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tostring = tostring
+local math_floor = math.floor
+local math_max = math.max
+local string_lower = string.lower
+local string_sub = string.sub
+local string_gmatch = string.gmatch
+
+local SLICE_MS = 6 -- work of the pass per frame (as the Upgrades tab's)
+local LOADS_PER_SLICE = 25 -- items whose data the pass asks the client for per frame (as the Upgrades tab's)
+local REFRESH_SECONDS = 1 -- the table is drawn again at most this often while the pass runs or item data arrives
+local LOGIN_DELAY = 5 -- seconds after login before the pass may run: the login and its first frames stay its own
+FM.BACKGROUND_DELAY = LOGIN_DELAY -- the session's first pass starts then too (trade/Calc.lua, FRV-569)
+local HOLD_SECONDS = 0.5 -- a held pass looks again this often whether it may go on
+local WEEK = 7 * 86400
+local WINDOW_12H, WINDOW_3D = 12 * 60, 72 * 60
+
+local D = { rows = {}, byKey = {}, version = 0, nameVersion = 0, infoVersion = 0 }
+local worker = { running = false, token = 0, index = 1, sig = nil, refreshAt = 0, loads = 0 }
+
+local function Now()
+    return FM.Now and FM.Now() or time()
+end
+
+local function ItemID(key)
+    return FM.ItemIDFromKey and FM.ItemIDFromKey(key) or tonumber(key)
+end
+
+local function Bump()
+    D.version = D.version + 1
+end
+
+-- The pass's signature: the latest snapshot and the day the usual price's window moves on (FM.UsualDay, local days;
+-- the UTC day until review round 5 of PR 119 left Usual and Trend 7d up to a day behind for hours)
+local function PassSig()
+    local r = FM.R()
+    local t = type(r.last) == "table" and r.last.t or 0
+    local now = Now()
+    local day = FM.UsualDay and FM.UsualDay(now) or math_floor((now - (FM.EPOCH or 0)) / 86400)
+    return tostring(t) .. "|" .. tostring(day)
+end
+
+---------------------------------------------------------------- what the client says of an item
+
+-- Type / Slot (no server query): equipment its slot ("Chest", Blizzard's own names), a weapon its kind ("Bows"),
+-- anything else its subtype ("Herb", "Cloth") or type; the full "Armor · Leather · Chest" for the tooltip
+local function TypeOf(id)
+    if not (id and C_Item and C_Item.GetItemInfoInstant) then return nil, nil end
+    local ok, _, itemType, subType, equipLoc, _, classID = pcall(C_Item.GetItemInfoInstant, id)
+    if not ok or type(itemType) ~= "string" or FM.IsSecret(itemType) then return nil, nil end
+    -- a slot only for gear (weapons 2, armor 4: FM.IsGear's classes); anything else may carry the client's
+    -- "INVTYPE_NON_EQUIP_IGNORE" (review round 4 of PR 119), never a slot
+    local gear = (classID == 2 or classID == 4) and type(equipLoc) == "string" and equipLoc ~= ""
+        and not FM.IsSecret(equipLoc) and not equipLoc:find("^INVTYPE_NON_EQUIP")
+    local slot = gear and FM.UpgradeSlotName and FM.UpgradeSlotName(equipLoc) or nil
+    subType = (type(subType) == "string" and subType ~= "" and not FM.IsSecret(subType)) and subType or nil
+    local short
+    if classID == 2 then
+        short = subType or itemType -- a weapon: its kind
+    elseif slot then
+        short = slot
+    else
+        short = subType or itemType
+    end
+    local parts = { itemType }
+    if subType and subType ~= itemType then parts[#parts + 1] = subType end
+    if slot and slot ~= subType then parts[#parts + 1] = slot end
+    return short, table.concat(parts, " · ")
+end
+
+-- The required level and what a vendor pays, once the client has the item (nil before); true as the third value when
+-- the client had it
+local function InfoOf(id, key)
+    local getInfo = C_Item and C_Item.GetItemInfo
+    if not (id and getInfo) then return nil, nil, false end
+    local ok, name, _, quality, _, minLevel, _, _, _, _, _, sellPrice = pcall(getInfo, id)
+    if not ok or type(name) ~= "string" then
+        -- not loaded: what a vendor pays as kept for a deposit, if ever (FM.VendorPays asks the client too)
+        return nil, FM.VendorPays and FM.VendorPays(key) or nil, false
+    end
+    local level = (type(minLevel) == "number" and not FM.IsSecret(minLevel)) and math_max(minLevel, 1) or nil
+    -- gear: kept for the Upgrades tab (FRV-571), which then loads only what its Level and Rarities can show
+    if level and not FM.IsSecret(quality) and FM.GearInfoLearn and FM.IsGear and FM.IsGear(key) then
+        FM.GearInfoLearn(id, minLevel, quality)
+    end
+    local vendor = (type(sellPrice) == "number" and not FM.IsSecret(sellPrice)) and sellPrice or nil
+    return level, vendor, true
+end
+
+-- A row's level and vendor price from the client, when it did not have the item before; true when it has it now
+local function ReadInfo(row)
+    if row.info then return true end
+    local level, vendor, known = InfoOf(row.id, row.key)
+    row.vendor = vendor or row.vendor
+    if known then
+        row.level, row.info = level, true
+        D.infoVersion = D.infoVersion + 1
+    end
+    return known
+end
+
+---------------------------------------------------------------- one item's numbers
+
+-- The newest time the item was seen listed by others or anyone: its newest record with a price (detail records, AH
+-- searches), else the newest daily rollup with one (noon of that day); nil when nothing in 60 days had a price
+local function LastSeen(item, records)
+    local best
+    for i = #records, 1, -1 do
+        local f = records[i]
+        local price = FM.Dec(f[2])
+        if price and price > 0 then
+            best = FM.Unstamp(string_sub(f[1], 2))
+            break
+        end
+    end
+    for record in string_gmatch(type(item.s) == "string" and item.s or "", "[^;]+") do
+        local stamp, ladder = record:match("^s([^,]*),[^,]*,[^,]*,[^,]*,([^,]*)")
+        local t = stamp and ladder and ladder ~= "" and FM.Unstamp(stamp)
+        if t and (not best or t > best) then best = t end
+    end
+    if best then return best end
+    for roll in string_gmatch(type(item.r) == "string" and item.r or "", "[^;]+") do
+        local day, nMin = roll:match("^D([^,]*),[^,]*,([^,]*)")
+        local d, n = FM.Dec(day), FM.Dec(nMin)
+        if d and n and n > 0 then
+            local t = (FM.EPOCH or 0) + d * 86400 + 43200
+            if not best or t > best then best = t end
+        end
+    end
+    return best
+end
+
+-- The numbers of one item as of now: { price, usual, usualDays, usualThen, trend, qty, own, sold12, soldWide, seen }. One parse
+-- of its records; the same functions as the other tabs and the item tooltip. trend = the usual price against the one
+-- of 7 days before, in % (nil without both)
+function FM.DatabaseNumbers(key, now, view)
+    now = now or Now()
+    local item = FM.R().items[key]
+    local out = {}
+    if type(item) ~= "table" then return out end
+    local records = FM.DetailRecords(item)
+    out.price = FM.FreshUnitPrice and FM.FreshUnitPrice(key, records) or nil
+    if FM.UsualPrice then
+        local _
+        out.usual, _, _, out.usualDays = FM.UsualPrice(key, now, records)
+        out.usualThen = FM.UsualPrice(key, now - WEEK, records)
+    end
+    if out.usual and out.usualThen and out.usualThen > 0 then
+        out.trend = (out.usual - out.usualThen) / out.usualThen * 100
+    end
+    -- On AH: the latest snapshot's units, yours among them
+    local p = view and view.Get(key)
+    if p then out.qty, out.own = p.qty, p.own else out.qty, out.own = 0, 0 end
+    -- C/8h and C/24h: the rate of the last 12 hours, or of the last 3 days (grey) without enough of them
+    if FM.SoldPer12h then
+        local nowMinutes = math_floor((now - (FM.EPOCH or 0)) / 60)
+        local rate = FM.SoldPer12h(key, nowMinutes, WINDOW_12H, records)
+        if rate then
+            out.sold12, out.soldWide = rate, false
+        else
+            rate = FM.SoldPer12h(key, nowMinutes, WINDOW_3D, records)
+            out.sold12, out.soldWide = rate, rate ~= nil
+        end
+    end
+    out.seen = LastSeen(item, records)
+    return out
+end
+
+local NUMBERS = { "price", "usual", "usualDays", "usualThen", "trend", "qty", "own", "sold12", "soldWide", "seen" }
+
+-- The snapshot's market view, made again when the snapshot changes
+local viewOf, viewNow
+local function View()
+    local r = FM.R()
+    if not (FM.FpView and type(r.last) == "table") then return nil end
+    if viewOf ~= r.last then viewOf, viewNow = r.last, FM.FpView(r.last) end
+    return viewNow
+end
+
+-- Works a row's numbers out now (sig: the pass they belong to)
+local function Compute(row, now, sig)
+    local n = FM.DatabaseNumbers(row.key, now, View())
+    for _, field in ipairs(NUMBERS) do row[field] = n[field] end
+    row.sig, row.v, row.done = sig, FM.dataVersion or 0, true
+end
+
+---------------------------------------------------------------- the rows
+
+-- The rows match R.items: new items get a row, gone ones lose theirs, every name is read again (an item's name can
+-- arrive later). Cheap; runs when the data changed
+local syncedVersion, syncedR
+local function Sync()
+    local r = FM.R()
+    local version = FM.dataVersion or 0
+    if syncedR == r and syncedVersion == version then return end
+    if syncedR ~= r then
+        D.rows, D.byKey = {}, {}
+        worker.sig, worker.index = nil, 1
+    end
+    syncedR, syncedVersion = r, version
+    local items = type(r.items) == "table" and r.items or {}
+    local changed = false
+    for key in pairs(items) do
+        local row = D.byKey[key]
+        if not row then
+            local id = ItemID(key)
+            row = { key = key, id = id }
+            row.typeText, row.typeFull = TypeOf(id)
+            D.byKey[key] = row
+            D.rows[#D.rows + 1] = row
+            changed = true
+        end
+        local name = FM.GetName(key)
+        if name ~= row.name then
+            row.name, row.lname = name, string_lower(name)
+            changed = true
+        end
+    end
+    -- items gone from the data (a forgotten realm bucket, a pruned item): their rows go too
+    local kept = {}
+    for _, row in ipairs(D.rows) do
+        if items[row.key] then kept[#kept + 1] = row else D.byKey[row.key], changed = nil, true end
+    end
+    D.rows = kept
+    if changed then
+        D.nameVersion = D.nameVersion + 1
+        Bump()
+    end
+end
+
+---------------------------------------------------------------- the pass
+
+local function RefreshShownTable()
+    if FM.TableTabShown and FM.TableTabShown() == "database" and FM.RefreshTable then FM.RefreshTable() end
+end
+
+local readyAt = 0 -- GetTime() from which the pass may run: LOGIN_DELAY after login
+
+-- Why work nobody waits for holds now, nil when it may go on: combat, the first seconds after login, a deep scan read or
+-- saved, the feed imported. The session's first pass goes by it too (trade/Calc.lua, FRV-569)
+function FM.BackgroundHeld()
+    if InCombatLockdown and InCombatLockdown() then return "combat" end
+    if GetTime and GetTime() < readyAt then return "login" end
+    if FM.feedImporting then return "feed" end
+    local state = FM.deep and FM.deep.state
+    if state == "walking" or state == "saving" then return "scan" end
+    return nil
+end
+
+-- Why this pass waits: the same, or another pass at work or, after login, about to start (each keeps its own budget per
+-- frame; side by side they would add up)
+local function Held()
+    local why = FM.BackgroundHeld()
+    if why then return why end
+    if FM.FirstPassWaits and FM.FirstPassWaits() then return "pass" end
+    for _, busy in ipairs({ FM.TradeBusy, FM.FarmBusy, FM.UpgradesBusy }) do
+        if type(busy) == "function" and busy() then return "pass" end
+    end
+    return nil
+end
+FM.DatabaseHeld = Held -- for the tests
+
+-- One frame's work of the pass (direct: the whole pass at once, no timers: nothing waits)
+local Slice
+Slice = function(token, direct)
+    if token ~= worker.token then return end
+    -- waiting: looked at again a moment later (the rows on screen are still worked out at once, FM.DatabaseFresh)
+    if not direct and Held() then
+        C_Timer.After(HOLD_SECONDS, function() Slice(token) end)
+        return
+    end
+    local rows = D.rows
+    local timing = worker.timing -- (drawing the table may start the next pass)
+    FM.TimingIn(timing)
+    local clock = debugprofilestop
+    local started = clock and clock()
+    local now, sig = Now(), worker.sig
+    local loads = 0
+    while worker.index <= #rows do
+        local row = rows[worker.index]
+        if row.sig ~= sig then Compute(row, now, sig) end
+        -- the required level and the vendor price: asked for while the client does not have the item
+        if not row.info and not ReadInfo(row) and not row.asked and loads < LOADS_PER_SLICE and row.id
+            and C_Item and C_Item.RequestLoadItemDataByID then
+            row.asked = true
+            loads = loads + 1
+            pcall(C_Item.RequestLoadItemDataByID, row.id)
+        end
+        worker.index = worker.index + 1
+        if started and clock() - started >= SLICE_MS then break end
+    end
+    local t = GetTime and GetTime() or now
+    if worker.index > #rows then
+        worker.running = false
+        Bump()
+        RefreshShownTable()
+        FM.TimingDone(timing)
+        return
+    end
+    if t >= worker.refreshAt then
+        worker.refreshAt = t + REFRESH_SECONDS
+        Bump()
+        RefreshShownTable()
+    end
+    FM.TimingOut(timing)
+    if direct then return end
+    C_Timer.After(0, function() Slice(token) end)
+end
+
+-- Starts the pass when there are no numbers yet in this session, and when Refresh or a ticked trigger asks (now) for those
+-- of an older snapshot or day again; true while it runs
+local function Ensure(now)
+    Sync()
+    local sig = PassSig()
+    if worker.sig and not now then return worker.running end
+    if worker.running then
+        if worker.sig ~= sig then worker.sig, worker.index = sig, 1 end
+        return true
+    end
+    if worker.sig == sig and worker.done == #D.rows then return false end
+    worker.token = worker.token + 1
+    worker.running, worker.sig, worker.index, worker.done = true, sig, 1, #D.rows
+    worker.refreshAt = (GetTime and GetTime() or 0) + REFRESH_SECONDS
+    worker.timing = FM.TimingStart("items", "") -- /ffm perf's record of the pass (FRV-564); its wall time holds the waits
+    local token = worker.token
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0, function() Slice(token) end)
+    else
+        -- no timers: the whole pass at once
+        while worker.running and token == worker.token do Slice(token, true) end
+    end
+    return true
+end
+
+-- What the pass has not read yet (FM.TabWaits); the rows on screen are current either way (FM.DatabaseFresh)
+function FM.DatabaseWaits()
+    if not worker.sig or worker.sig == PassSig() then return nil end
+    return "newer AH data"
+end
+
+-- Refresh on the Items tab: the pass for the latest snapshot and day
+function FM.DatabaseRefresh()
+    return Ensure(true)
+end
+
+-- Every row, the numbers as far as the pass has them (the pass runs on); read while the tab is shown, which starts the
+-- pass when it has not run yet (Ensure)
+function FM.DatabaseRows()
+    Ensure()
+    return D.rows
+end
+
+-- Starts the pass in the background (FRV-485): after a saved deep scan or feed import (trade/Calc.lua
+-- FM.OnDeepScanSaved) and after login (why: "scan", "feed", "login"), each with its trigger ticked (FRV-721); nothing while
+-- the marketplace is off (FRV-253). True while it runs
+function FM.DatabaseStartPass(why)
+    if FM.MarketEnabled and not FM.MarketEnabled() or not FM.AutoTrigger(why) then return false end
+    return Ensure(true)
+end
+
+-- After login: the realm's data is there from PLAYER_LOGIN on; the pass waits LOGIN_DELAY seconds more, a pass a feed
+-- import started at login too, and then for the session's first pass (Held)
+FM.On("PLAYER_LOGIN", function()
+    readyAt = (GetTime and GetTime() or 0) + LOGIN_DELAY
+    if C_Timer and C_Timer.After then C_Timer.After(LOGIN_DELAY, function() FM.DatabaseStartPass("login") end) end
+end)
+
+-- A row shown on screen: its numbers worked out now when they are older than the data, its level and vendor price
+-- read once the client has the item
+function FM.DatabaseFresh(row)
+    if type(row) ~= "table" then return end
+    -- older than the data, or of another snapshot or day (a new day moves the usual price without new data)
+    local sig = PassSig()
+    if row.v ~= (FM.dataVersion or 0) or not row.done or row.sig ~= sig then Compute(row, Now(), sig) end
+    if not row.info then ReadInfo(row) end
+end
+
+-- Whether the pass runs (or waits, Held): the Items footer says how far it is, the sweep of the saved data waits
+function FM.DatabaseBusy()
+    return worker.running
+end
+
+-- How far the pass is: rows done and all rows (the Items footer)
+function FM.DatabaseProgress()
+    local done = 0
+    for _, row in ipairs(D.rows) do
+        if row.sig == worker.sig then done = done + 1 end
+    end
+    return done, #D.rows
+end
+
+-- Goes up whenever rows, names, levels or numbers changed (the tab sorts again then); the names' and the levels' own
+-- counts for a sort by name or by level alone
+function FM.DatabaseVersion()
+    return D.version, D.nameVersion, D.infoVersion
+end
+
+-- The row of an item, nil when ForeverFreeMarket has no data of it
+function FM.DatabaseRow(key)
+    Sync()
+    return D.byKey[key]
+end
+
+-- The client got an item's data: its row's level and vendor price, the table drawn again at most once a second
+local pendingRedraw = false
+local function Arrived(itemID, success)
+    if FM.IsSecret(itemID) or success == false then return end
+    local row = D.byKey[tostring(itemID)]
+    if not (row and not row.info and ReadInfo(row)) then return end
+    Bump()
+    if pendingRedraw or not (C_Timer and C_Timer.After) then return end
+    pendingRedraw = true
+    C_Timer.After(REFRESH_SECONDS, function()
+        pendingRedraw = false
+        RefreshShownTable()
+    end)
+end
+FM.On("GET_ITEM_INFO_RECEIVED", Arrived)
+FM.On("ITEM_DATA_LOAD_RESULT", Arrived)

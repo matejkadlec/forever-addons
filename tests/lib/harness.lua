@@ -49,8 +49,8 @@ function H.same(actual, expected, what)
 end
 
 -- A file that always comes right after another in an AddOn's .toc and that the files after it read: loaded with it
--- unless the list names it itself, and the one that follows it in turn. ForeverMarket's help source (core/Guide.lua,
--- FRV-448: tables only) follows core/Core.lua, and /fm, the settings page, the sniper's ? and the hint lines read it;
+-- unless the list names it itself, and the one that follows it in turn. ForeverFreeMarket's help source (core/Guide.lua,
+-- FRV-448: tables only) follows core/Core.lua, and /ffm, the settings page, the sniper's ? and the hint lines read it;
 -- the row clicks (core/Clicks.lua, FRV-709) follow it, whose names of the clicks they give; the guided tour's tables (core/Tour.lua, FRV-159) follow them, and the UI files register the tour's anchors with it;
 -- the row tooltips' shared sections and their switches (ui/RowTips.lua, FRV-546) follow the marketplace window's last
 -- file, and its row tooltips read them; the sniper's price thresholds (trade/SnipePrice.lua, FRV-558) follow the Picks
@@ -61,7 +61,7 @@ end
 -- follow it, and every window reads them; which Auction House is open (core/House.lua, FRV-896) follows those, and FM.R
 -- and everything that reads or writes at the AH ask it; the keys of gear's variants (scan/VariantKeys.lua, FRV-759) follow
 -- the store, and the AH searches' files read them
-local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.lua", ["core/Guide.lua"] = "core/Clicks.lua",
+local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Guide.lua", ["core/Guide.lua"] = "core/Clicks.lua",
     ["core/Clicks.lua"] = "core/Tour.lua",
     ["core/Tour.lua"] = "core/Timing.lua",
     ["core/Timing.lua"] = "core/FitText.lua",
@@ -124,15 +124,15 @@ function H.LoadAddon(folder, files, before)
     return ns, env
 end
 
--- ForeverMarket's marketplace window: the files of ui/table/ in the .toc's order (FRV-338; one ui/Table.lua until
+-- ForeverFreeMarket's marketplace window: the files of ui/table/ in the .toc's order (FRV-338; one ui/Table.lua until
 -- 1.96.3), one entry of a file list for H.LoadAddon
-H.MARKET_TABLE = H.FolderFiles("addons/ForeverMarket", "ui/table/")
+H.MARKET_TABLE = H.FolderFiles("addons/ForeverFreeMarket", "ui/table/")
 
 -- Their source, one string in that order (a test that looks for a line of the window's code)
 function H.MarketTableSource()
     local parts = {}
     for i, file in ipairs(H.MARKET_TABLE) do
-        local handle = assert(io.open("addons/ForeverMarket/" .. file, "r"))
+        local handle = assert(io.open("addons/ForeverFreeMarket/" .. file, "r"))
         parts[i] = handle:read("*a")
         handle:close()
     end
@@ -176,7 +176,7 @@ function H.SoldBefore(FM)
     end
 end
 
--- ForeverMarket's "Auto-refresh" with every one of its triggers ticked (Settings > General, FRV-721), or off: what most tests
+-- ForeverFreeMarket's "Auto-refresh" with every one of its triggers ticked (Settings > General, FRV-721), or off: what most tests
 -- of a pass that follows the data start from. The defaults (all but two ticked) are triggers_test.lua's
 function H.AutoRefresh(FM, on)
     local s = FM.GetSettings()

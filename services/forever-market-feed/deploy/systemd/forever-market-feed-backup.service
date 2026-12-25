@@ -1,6 +1,6 @@
 # Installed for the fmf-deploy account by deploy/provision-server.sh.
 [Unit]
-Description=ForeverMarket feed: encrypted database backup
+Description=ForeverFreeMarket feed: encrypted database backup
 Documentation=https://github.com/matejkadlec/forever-addons/blob/master/services/forever-market-feed/README.md
 After=docker.service
 Wants=docker.service

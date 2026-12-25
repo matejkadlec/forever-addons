@@ -1,4 +1,4 @@
-# ForeverMarket feed server: PostgreSQL, the collector, the read API and the Cloudflare Tunnel connector.
+# ForeverFreeMarket feed server: PostgreSQL, the collector, the read API and the Cloudflare Tunnel connector.
 # README.md (section Server) is its documentation.
 #
 # No port is published on the host. The tunnel is the only way in and reaches the API as http://api:8080;

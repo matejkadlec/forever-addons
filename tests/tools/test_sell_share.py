@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The report of your batches in `fm_analyze.py listings` (FRV-445, addons/ForeverMarket/tools/fm_analyze.py): the port
+"""The report of your batches in `fm_analyze.py listings` (FRV-445, addons/ForeverFreeMarket/tools/fm_analyze.py): the port
 of Picks' share that sells (sell_share, FM.SellShare of trade/Calc.lua) against the shared cases of
-tests/fixtures/sell_share_cases.txt, which tests/forevermarket/sellshare_test.lua holds the Lua function to; the port of
+tests/fixtures/sell_share_cases.txt, which tests/foreverfreemarket/sellshare_test.lua holds the Lua function to; the port of
 FM.UsualPrice (usual_price); the batches (share_batches), each of posts of one length, 8h or 2h (FRV-829), and the tables
 with the share's error and the 2h factor (share_tables) on a small fixture of listing rows. Standard library only; run from the repository root (tests/run.sh).
 """
@@ -17,7 +17,7 @@ FIXTURE = os.path.join(ROOT, "tests", "fixtures", "sell_share_cases.txt")
 
 
 def load_tool():
-    path = os.path.join(ROOT, "addons", "ForeverMarket", "tools", "fm_analyze.py")
+    path = os.path.join(ROOT, "addons", "ForeverFreeMarket", "tools", "fm_analyze.py")
     spec = importlib.util.spec_from_file_location("fm_analyze", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -88,7 +88,7 @@ class UsualPriceTest(unittest.TestCase):
         self.assertEqual(fa.usual_price(recs, [], self.T), 250)
 
     def test_a_day_keeps_its_price_while_its_scans_are_folded(self):
-        # FRV-886, the case of tests/forevermarket/prices_test.lua: 7 Dec at 1s, then 3s (2s on average, once per scan);
+        # FRV-886, the case of tests/foreverfreemarket/prices_test.lua: 7 Dec at 1s, then 3s (2s on average, once per scan);
         # 8 Dec 5s, 9 Dec 1s
         noon = [dict(x, kind="r", scans=s) for x, s in zip(self.recs((7, [100, 100, 300, 300])), (1, 1, 1, 1))]
         rest = self.recs((8, [500, 500]), (9, [100, 900, 100]))
@@ -117,7 +117,7 @@ class UsualPriceTest(unittest.TestCase):
         self.assertIsNone(fa.whole_rolls([{"day": day, "nMin": None, "sumMin": None}], [mine])[0]["avgMin"])
 
     def test_an_even_number_of_days_takes_the_lower_middle(self):
-        # FRV-781, the Gloves of the Greatfather (tests/forevermarket/week_test.lua's case): 4 days
+        # FRV-781, the Gloves of the Greatfather (tests/foreverfreemarket/week_test.lua's case): 4 days
         recs = self.recs((6, [106449]), (7, [50000]), (8, [46998]), (9, [72800]))
         self.assertEqual(fa.usual_price(recs, [], self.T), 50000)
 
@@ -129,7 +129,7 @@ class UsualPriceTest(unittest.TestCase):
         self.assertEqual(fa.usual_price(recs, [], self.T), 200)
 
     def test_the_8th_day_back_is_left_out(self):
-        # FRV-487, the days of tests/forevermarket/flips_test.lua's case: 2 December (8 days back) 3s, 3 to 6 December
+        # FRV-487, the days of tests/foreverfreemarket/flips_test.lua's case: 2 December (8 days back) 3s, 3 to 6 December
         # 1s, 7 to 9 December 3s: the 7 days give 1s (with 2 December the upper middle of 8 was 3s)
         recs = self.recs((2, [300]), (3, [100]), (4, [100]), (5, [100]), (6, [100]), (7, [300]), (8, [300]), (9, [300]))
         self.assertEqual(fa.usual_price(recs, [], self.T), 100)
@@ -139,7 +139,7 @@ class UsualPriceTest(unittest.TestCase):
 
     def test_the_window_is_trade_calc_luas(self):
         # the port reads the days FM.UsualPrice and FM.FlipSignals read
-        with open(os.path.join(ROOT, "addons", "ForeverMarket", "trade", "Calc.lua"), encoding="utf-8") as fh:
+        with open(os.path.join(ROOT, "addons", "ForeverFreeMarket", "trade", "Calc.lua"), encoding="utf-8") as fh:
             got = re.search(r"^local USUAL_DAYS, USUAL_MIN_DAYS = (\d+), (\d+)$", fh.read(), re.M)
         self.assertIsNotNone(got)
         self.assertEqual((fa.USUAL_DAYS, fa.USUAL_MIN_DAYS), (int(got.group(1)), int(got.group(2))))
@@ -229,7 +229,7 @@ class LengthTest(unittest.TestCase):
         self.assertAlmostEqual(fa.length_share(0.4, 2, "c"), 0.3)
 
     def test_the_factors_are_trade_calc_luas(self):
-        with open(os.path.join(ROOT, "addons", "ForeverMarket", "trade", "Calc.lua"), encoding="utf-8") as fh:
+        with open(os.path.join(ROOT, "addons", "ForeverFreeMarket", "trade", "Calc.lua"), encoding="utf-8") as fh:
             block = re.search(r"^FM\.SELL_2H = \{(.*?)^\}", fh.read(), re.M | re.S)
         self.assertIsNotNone(block)
         got = {k: float(v) for k, v in re.findall(r"^\s*(ITEM|COMMODITY) = ([\d.]+)", block.group(1), re.M)}

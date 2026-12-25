@@ -7,7 +7,7 @@ local L = ns.L
 -- it waits for a key press) and Clear queue with its confirmation, the status of the run or the next step, and above it
 -- a line when your bags lack room for the queue's products (ns.Space, FRV-653). Docked to the right of the profession
 -- window (past its side tabs) while that option is on and the window is open, else a free window you can drag. Built on
--- first use with Blizzard's scroll list (as ForeverMarket's sniper).
+-- first use with Blizzard's scroll list (as ForeverFreeMarket's sniper).
 
 local ipairs = ipairs
 local type = type

@@ -4,7 +4,7 @@ keeps what it makes (and how many: Bronze makes 2), its materials, its spell foc
 trainer's skill of the hand-written list; a camp feature's recipe is marked; Mining's gathering spell (it makes nothing)
 and another skill line's spells are left out; a spell of the trainer list that is no Mining recipe stops it. The ore
 veins (FRV-538) take the Mining skill of their lock, the objects of one name the first one as their kind; a lock that is
-no Mining lock, or an object named twice, stops it. The file it writes is Lua that ForeverMarket loads. Standard library only; run from the repository root (tests/run.sh).
+no Mining lock, or an object named twice, stops it. The file it writes is Lua that ForeverFreeMarket loads. Standard library only; run from the repository root (tests/run.sh).
 """
 import importlib.util
 import os
@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ADDON = os.path.join(ROOT, "addons", "ForeverMarket")
+ADDON = os.path.join(ROOT, "addons", "ForeverFreeMarket")
 
 
 def load_tool():

@@ -6,8 +6,8 @@ A crafting station is a camp feature a player places (Sewing Machine, Iron Oven,
 tables say which recipe needs which (SpellCastingRequirements RequiresSpellFocus, and the camp feature of that focus'
 name), what a station asks for to be placed (ItemSparse RequiredSkill and RequiredSkillRank of the station's item, its
 "Requires Leatherworking (300)" line) and which spell places each camp feature (ItemEffect SpellID, spell category 97:
-one cooldown for all). How they are read is ForeverMarket's generator, tools/build_requirements.py, used here from the
-repository; Enchanting, which ForeverMarket does not read, is added for the Arcane Forge. Anvils, forges and cooking
+one cooldown for all). How they are read is ForeverFreeMarket's generator, tools/build_requirements.py, used here from the
+repository; Enchanting, which ForeverFreeMarket does not read, is added for the Arcane Forge. Anvils, forges and cooking
 fires are no stations: the world provides them. wago.tools serves the client's tables as CSV, its builds as product
 "wowf". Standard library only, Python 3.8+.
 
@@ -31,8 +31,8 @@ ENCHANTING = 333
 
 
 def load_requirements():
-    """ForeverMarket's generator as a module (its folder is no package)."""
-    path = os.path.join(HERE, "..", "..", "ForeverMarket", "tools", "build_requirements.py")
+    """ForeverFreeMarket's generator as a module (its folder is no package)."""
+    path = os.path.join(HERE, "..", "..", "ForeverFreeMarket", "tools", "build_requirements.py")
     spec = importlib.util.spec_from_file_location("build_requirements", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

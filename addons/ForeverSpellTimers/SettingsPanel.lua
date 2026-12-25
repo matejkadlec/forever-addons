@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> Spell Timers. Built like Forever Marketplace's
+-- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> Spell Timers. Built like Forever Free Market's
 -- page (FRV-834): the header of the shared settings code (JimsForeverSettings.lua, FRV-575), the tab General and one
 -- per class with bars or reminders, and on each tab titled cards whose settings explain themselves in their tooltips. The page
 -- shows and changes the set picked in "Settings for"; what each setting is stands in SettingsList.lua. A class's tab

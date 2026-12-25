@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""ForeverMarket feed: WoW: Forever auction house snapshots from the Battle.net API, turned into
-ForeverMarket deep scan records, for the times you are not standing at the AH.
+"""ForeverFreeMarket feed: WoW: Forever auction house snapshots from the Battle.net API, turned into
+ForeverFreeMarket deep scan records, for the times you are not standing at the AH.
 
 Every run (Windows task every 30 minutes, see README.md):
   1. asks the API whether the auction house snapshot changed (Blizzard updates it about once an hour)
-  2. turns a new snapshot into ForeverMarket fingerprints ("?:count:buyout:band" per auction, base36)
-  3. compares it with the previous snapshot exactly like ForeverMarket's deep scan does (scan/Diff.lua,
+  2. turns a new snapshot into ForeverFreeMarket fingerprints ("?:count:buyout:band" per auction, base36)
+  3. compares it with the previous snapshot exactly like ForeverFreeMarket's deep scan does (scan/Diff.lua,
      scan/Snapshot.lua): what was bought, reposted, newly listed; per item one record line
-  4. writes the load-on-demand AddOn ForeverMarket_Feed: the records of the last 72 hours that the game has
-     not imported yet and the latest market state; ForeverMarket imports them at login or /reload
+  4. writes the load-on-demand AddOn ForeverFreeMarket_DataFeed: the records of the last 72 hours that the game has
+     not imported yet and the latest market state; ForeverFreeMarket imports them at login or /reload
 
 Records of an item are written when something happened or the market changed, else once every
 FEED_RECORD_HOURS as an "unchanged" record, so the game imports far fewer lines than one per hour and item.
@@ -45,12 +45,12 @@ STATE_DIR = os.path.join(HERE, "state")
 LOG_PATH = os.path.join(HERE, "feed.log")
 ENV_PATH = os.path.join(REPO_ROOT, ".env.market-feed")
 
-FEED_ADDON = "ForeverMarket_Feed"
+FEED_ADDON = "ForeverFreeMarket_DataFeed"
 FEED_VERSION = 1
 TOKEN_URL = "https://oauth.battle.net/token"
 DEFAULT_WOW_DIR = r"C:\Program Files (x86)\World of Warcraft\_forever_"
 
-# ForeverMarket constants (core/Core.lua)
+# ForeverFreeMarket constants (core/Core.lua)
 FM_EPOCH = 1767225600                                  # FM.EPOCH: 2026-01-01 00:00 UTC
 BAND_MIN_SECONDS = {0: 0, 1: 1800, 2: 7200, 3: 28800}  # FM.BAND_MIN_SECONDS
 DIFF_MAX_GAP_SECONDS = 48 * 3600                       # FM.LIMITS.diffMaxGapHours
@@ -60,7 +60,7 @@ TIME_LEFT_BAND = {"SHORT": 0, "MEDIUM": 1, "LONG": 2, "VERY_LONG": 3}
 
 log = logging.getLogger("feed")
 
-# ---------------------------------------------------------------- ForeverMarket codec (core/Codec.lua)
+# ---------------------------------------------------------------- ForeverFreeMarket codec (core/Codec.lua)
 
 B36 = "0123456789abcdefghijklmnopqrstuvwxyz"
 
@@ -105,7 +105,7 @@ def fm_minutes(seconds):
     return int(math.floor((seconds - FM_EPOCH) / 60))
 
 
-# ---------------------------------------------------------------- ForeverMarket diff (scan/Diff.lua)
+# ---------------------------------------------------------------- ForeverFreeMarket diff (scan/Diff.lua)
 
 def split_fingerprint(fp):
     """"o:c:b:t" -> id "o:c:b", band number"""
@@ -238,7 +238,7 @@ def diff_fingerprints(prev_str, cur_fps, gap_seconds):
     return stats
 
 
-# ---------------------------------------------------------------- ForeverMarket records (scan/Snapshot.lua)
+# ---------------------------------------------------------------- ForeverFreeMarket records (scan/Snapshot.lua)
 
 class Agg:
     """Snapshot.lua per item aggregate (FM.SnapshotAdd), every seller unknown ("?")"""
@@ -442,7 +442,7 @@ def aggregate(auction_lists):
             else:
                 buyout = a.get("buyout") or 0
             if not item_id or count <= 0 or buyout <= 0:
-                skipped += 1  # bid only auctions: ForeverMarket skips them too
+                skipped += 1  # bid only auctions: ForeverFreeMarket skips them too
                 continue
             key = str(item_id)
             agg = aggs.get(key)
@@ -609,9 +609,9 @@ def name_of(entry):
 
 def last_deep_scan_minimums(wow_dir, faction):
     """Realm bucket ("Realm-Faction") with the biggest last in-game deep scan and its cheapest unit price per
-    item (r.last.fp in ForeverMarket's SavedVariables), to tell which auction house is yours"""
+    item (r.last.fp in ForeverFreeMarket's SavedVariables), to tell which auction house is yours"""
     best, best_bucket = {}, None
-    for path in glob.glob(os.path.join(wow_dir, "WTF", "Account", "*", "SavedVariables", "ForeverMarket.lua")):
+    for path in glob.glob(os.path.join(wow_dir, "WTF", "Account", "*", "SavedVariables", "ForeverFreeMarket.lua")):
         with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read()
         # WoW writes SavedVariables without indentation here: match the bucket line anywhere
@@ -700,21 +700,21 @@ def discover_house(api, cfg, wow_dir):
 
 # ---------------------------------------------------------------- the AddOn the game imports
 
-# Titled like Core ("Forever Marketplace [Core]"), [Data Feed] in a lighter blue than Core's; "## Group" puts it under
+# Titled like Core ("Forever Free Market [Core]"), [Data Feed] in a lighter blue than Core's; "## Group" puts it under
 # Core's row in the AddOn list (Blizzard_AddOnList nests an AddOn under the one its group names). The list reads
 # "## Category" only for the parent of a group, so the feed's has no effect while it is nested under Core, and without
 # Core the list shows the feed at the top level, outside any category. Core's LoadFeed (scan/Feed.lua) loads it by
 # FEED_ADDON and quotes the title.
 FEED_TOC = """## Interface: {interface}
-## Title: |cFFFF8000Forever|r Marketplace |cFF69CCF0[Data Feed]|r
-## Notes: Auction house snapshots from the Battle.net API for Forever Marketplace, loaded by Forever Marketplace on demand. Written by forever-addons/services/forever-market-feed.
+## Title: |cFFFF8000Forever|r Free Market |cFF69CCF0[Data Feed]|r
+## Notes: Auction house snapshots from the Battle.net API for Forever Free Market, loaded by Forever Free Market on demand. Written by forever-addons/services/forever-market-feed.
 ## Category: Jim's Forever AddOns
-## Group: ForeverMarket
+## Group: ForeverFreeMarket
 ## IconTexture: Interface\\Icons\\INV_Misc_Coin_02
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.1.0
+## Version: 1.2.0
 ## X-Repository: https://github.com/matejkadlec/forever-addons
-## Dependencies: ForeverMarket
+## Dependencies: ForeverFreeMarket
 ## LoadOnDemand: 1
 
 Feed.lua
@@ -724,7 +724,7 @@ Feed.lua
 def imported_until(wow_dir, bucket):
     """Newest snapshot the game imported into this realm bucket (ForeverMarketDB.feedImported, saved at logout)"""
     newest = 0
-    for path in glob.glob(os.path.join(wow_dir, "WTF", "Account", "*", "SavedVariables", "ForeverMarket.lua")):
+    for path in glob.glob(os.path.join(wow_dir, "WTF", "Account", "*", "SavedVariables", "ForeverFreeMarket.lua")):
         with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read()
         start = text.find('["feedImported"] = {')
@@ -738,9 +738,9 @@ def imported_until(wow_dir, bucket):
 
 
 def interface_version(wow_dir):
-    """## Interface of the installed ForeverMarket: the feed AddOn must never be out of date next to it"""
+    """## Interface of the installed ForeverFreeMarket: the feed AddOn must never be out of date next to it"""
     try:
-        with open(os.path.join(wow_dir, "Interface", "AddOns", "ForeverMarket", "ForeverMarket.toc"), encoding="utf-8-sig") as f:
+        with open(os.path.join(wow_dir, "Interface", "AddOns", "ForeverFreeMarket", "ForeverFreeMarket.toc"), encoding="utf-8-sig") as f:
             m = re.search(r"^## Interface:\s*(\S+)", f.read(), re.M)
             if m:
                 return m.group(1)
@@ -848,7 +848,7 @@ def process_snapshot(state, item_auctions, commodities, t_items, snap_t, record_
 
 
 def record_hours_of(cfg):
-    # past 8 hours ForeverMarket's demand estimate drops an interval (Picks CLEAN_GAP)
+    # past 8 hours ForeverFreeMarket's demand estimate drops an interval (Picks CLEAN_GAP)
     return min(7.0, max(0.0, float(cfg.get("FEED_RECORD_HOURS", "4"))))
 
 

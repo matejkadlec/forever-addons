@@ -32,7 +32,7 @@ local MAX_REFUSED = 5
 -- Seconds between two looks at the inbox while a run waits for the next list (a MAIL_INBOX_UPDATE looks at once)
 local WAIT_POLL = 1
 -- The automatic collection (FRV-603, FRV-661): seconds after the mailbox opened, or a list came, until it looks at the
--- inbox (the game fills in an AH mail's invoice a moment after it lists the mail, and ForeverMarket logs it from there),
+-- inbox (the game fills in an AH mail's invoice a moment after it lists the mail, and ForeverFreeMarket logs it from there),
 -- seconds between two looks while it cannot start yet, and seconds it stays ready after the wait the game puts before
 -- the next list (a mailbox opened again within a minute shows the list of before until then)
 local AUTO_SETTLE, AUTO_POLL, AUTO_LIMIT = 1, 0.2, 30
@@ -495,7 +495,7 @@ local function Take(step, snapshot, targets)
     S.run.signals = {}
     S.run.nextAt = GetTime() + STEP_DELAY
     S.run.steps = S.run.steps + 1
-    -- the globals by name at the time of the call, so hooks made after this file ran (ForeverMarket's) see it
+    -- the globals by name at the time of the call, so hooks made after this file ran (ForeverFreeMarket's) see it
     local ok, err
     if step.action == "money" then
         ok, err = pcall(_G.TakeInboxMoney, step.index)

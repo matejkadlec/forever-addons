@@ -1,4 +1,4 @@
--- Random markets of ForeverMarket and what happens on them, by a seed: a fresh plan of the real planner, and a session of
+-- Random markets of ForeverFreeMarket and what happens on them, by a seed: a fresh plan of the real planner, and a session of
 -- random steps on a plan (freeze, accept, amounts, purchases, crafts, hidden picks, new and automatic plans). Shared by the
 -- test of what must always hold (random_plans_test.lua, FRV-930) and the text dump that a refactor compares
 -- (tests/tools/plan_dump.lua, FRV-1068). Every seed is the same run on every machine.
@@ -56,7 +56,7 @@ end
 
 -- The AddOn on a market w = { ladders, owned, buyers, gold, settings }
 local function Start(w)
-    local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
     FM.InitializeSavedData()
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return w.gold end

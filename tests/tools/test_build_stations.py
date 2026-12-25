@@ -3,7 +3,7 @@
 spell focus (the same name, the Alchemy Lab's alias), Enchanting's Arcane Forge included, never what the world provides
 (an Anvil) nor a recipe of another skill line; each station's profession and the skill it asks for from its item; the
 spell that places every camp feature; the checks that stop it; and the Lua it writes. How the tables are read is
-ForeverMarket's build_requirements.py (test_build_requirements.py). Standard library only; run from the repository root
+ForeverFreeMarket's build_requirements.py (test_build_requirements.py). Standard library only; run from the repository root
 (tests/run.sh).
 """
 import importlib.util

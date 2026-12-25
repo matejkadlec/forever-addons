@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ADDON = os.path.join(ROOT, "addons", "ForeverMarket")
+ADDON = os.path.join(ROOT, "addons", "ForeverFreeMarket")
 
 
 def load_tool():

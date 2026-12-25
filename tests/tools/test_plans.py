@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The readers of ForeverMarket's plan log (R.plans) in addons/ForeverMarket/tools/fm_analyze.py against the lines of
+"""The readers of ForeverFreeMarket's plan log (R.plans) in addons/ForeverFreeMarket/tools/fm_analyze.py against the lines of
 every format: since 1.103 (FRV-368) a line names the plan's Picks formula as its 12th field (the 11th, a flip's
 strategy, left empty for any other pick); a line before it has 10 or 11 fields and was ordered by score per gold
 (Maximize PPG, "ppg"); since 1.220 (FRV-830) a pick listed for 2h has a 13th field, "2". The plans report (_plans) and the flips report's reader (_plan_flips) read both. Standard library
@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 
 def load_tool():
-    path = os.path.join(ROOT, "addons", "ForeverMarket", "tools", "fm_analyze.py")
+    path = os.path.join(ROOT, "addons", "ForeverFreeMarket", "tools", "fm_analyze.py")
     spec = importlib.util.spec_from_file_location("fm_analyze", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

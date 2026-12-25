@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Provisions the ForeverMarket feed tenant on the shared production host. Run as root, from a copy of this
+# Provisions the ForeverFreeMarket feed tenant on the shared production host. Run as root, from a copy of this
 # directory, with the public half of the GitHub Actions deploy key:
 #
 #   sudo ./provision-server.sh ./deploy-key.pub

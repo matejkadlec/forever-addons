@@ -195,7 +195,7 @@ end
 --------------------------------------------------------------------------------
 
 -- A subject format of the client ("Auction expired: %s") as a pattern that matches the subjects it makes, or nil
--- (the way ForeverMarket's mail log reads the AH subjects)
+-- (the way ForeverFreeMarket's mail log reads the AH subjects)
 function ns.PatternFromFormat(format)
     if type(format) ~= "string" then
         return nil

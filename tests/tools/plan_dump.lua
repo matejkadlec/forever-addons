@@ -1,4 +1,4 @@
--- ForeverMarket's rows and plans as text (FRV-1068), to compare before and after a change that must not change them: the
+-- ForeverFreeMarket's rows and plans as text (FRV-1068), to compare before and after a change that must not change them: the
 -- fixed market of tests/lib/passmarket.lua, then for each seed the fresh plan and the session of tests/lib/randomplans.lua,
 -- the rows and the plan after every step. No test: tests/run.sh does not run it (tests/README.md, Proving a refactor).
 -- Usage from the repository root: lua5.1 tests/tools/plan_dump.lua [first seed] [runs] > plans.txt     (1 and 40 by default)

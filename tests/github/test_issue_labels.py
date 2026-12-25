@@ -83,7 +83,7 @@ def dropdown_options(form_text, field_id):
 
 class LabelChangesTest(unittest.TestCase):
     def test_new_bug_gets_bug_and_its_addon(self):
-        self.assertEqual(il.label_changes(bug("ForeverMarket"), None, []), (["bug", "forever-marketplace"], []))
+        self.assertEqual(il.label_changes(bug("ForeverFreeMarket"), None, []), (["bug", "forever-marketplace"], []))
 
     def test_new_feature_gets_enhancement_and_its_addon(self):
         self.assertEqual(il.label_changes(feature("Skada"), None, []), (["enhancement", "skada"], []))
@@ -96,7 +96,7 @@ class LabelChangesTest(unittest.TestCase):
         self.assertEqual(il.label_changes(bug("Quartz"), None, ["bug", "quartz"]), ([], []))
 
     def test_edit_that_changes_the_addon_swaps_its_label(self):
-        self.assertEqual(il.label_changes(bug("ForeverMarket"), bug("Skada"), ["bug", "skada"]),
+        self.assertEqual(il.label_changes(bug("ForeverFreeMarket"), bug("Skada"), ["bug", "skada"]),
                          (["forever-marketplace"], ["skada"]))
 
     def test_edit_from_a_new_addon_idea_adds_the_addon(self):

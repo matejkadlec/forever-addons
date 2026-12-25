@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 
 def load_tool():
-    path = os.path.join(ROOT, "addons", "ForeverMarket", "tools", "fm_analyze.py")
+    path = os.path.join(ROOT, "addons", "ForeverFreeMarket", "tools", "fm_analyze.py")
     spec = importlib.util.spec_from_file_location("fm_analyze", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -79,7 +79,7 @@ class CopiesTest(unittest.TestCase):
             return "d%s,1,1,%s,%s,5,0,0,0,0" % (b36(d), b36(price), b36(price))
 
         def save(folder, mtime, recs, days, track):
-            path = os.path.join(folder, "ForeverMarket.lua")
+            path = os.path.join(folder, "ForeverFreeMarket.lua")
             quoted = ", ".join('"%s"' % line for line in track)
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write('ForeverMarketDB = { ["realms"] = { ["Realm"] = { ["scans"] = { "r1" }, ["items"] = { ["1"] = { '
@@ -118,7 +118,7 @@ class CopiesTest(unittest.TestCase):
         def bucket(minute):
             return '{ ["scans"] = { "r%s" }, ["items"] = {} }' % b36(minute)
         with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "ForeverMarket.lua")
+            path = os.path.join(folder, "ForeverFreeMarket.lua")
             with open(path, "w", encoding="utf-8") as fh:   # scanned last at the neutral Auction House (FRV-896)
                 fh.write('ForeverMarketDB = { ["realms"] = { ["Realm-Neutral"] = %s, ["Realm-Alliance"] = %s } }\n'
                          % (bucket(900), bucket(60)))
@@ -135,7 +135,7 @@ class CopiesTest(unittest.TestCase):
         local = fa._day_index(fa.EPOCH + day * 86400 + 43200)
 
         def save(folder, mtime, recs, roll):
-            path = os.path.join(folder, "ForeverMarket.lua")
+            path = os.path.join(folder, "ForeverFreeMarket.lua")
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write('ForeverMarketDB = { ["realms"] = { ["Realm"] = { ["scans"] = { "r1" }, ["items"] = { ["1"] = { '
                          '["d"] = "%s", ["r"] = "%s" } } } } }\n' % (";".join(recs), roll))

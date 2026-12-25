@@ -1,6 +1,6 @@
 # Gear variants of the latest snapshot (FRV-200, FRV-201): the variant of each auction and the gear map the snapshot
 # keeps (r.last.gear of a deep scan in the game, last.gear of the Battle.net feed). Shared by
-# tests/forevermarket/gearfeed_test.lua (FM.GearVariant on the item link the game shows for the auction,
+# tests/foreverfreemarket/gearfeed_test.lua (FM.GearVariant on the item link the game shows for the auction,
 # FM.SnapshotAdd and FM.FinalizeSnapshot) and tests/feed/test_feed.py (gear_variant on the API's item, aggregate):
 # both sides must give byte for byte the same strings.
 #
