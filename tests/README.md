@@ -140,10 +140,13 @@ ForeverGamepadRebind (FRV-227):
 
 ### `foreverfreemarket/`
 
-ForeverFreeMarket. A failure of a random test names its seed and step. `RANDOM_FIRST=<seed> RANDOM_RUNS=<n> lua5.1 tests/run.lua <file>` runs just those seeds, also the ones an open bug leaves out (`FOUND` in each file: the bug's fix sets its seeds to `true`, from then on they always run).
+ForeverFreeMarket. A failure of a random test names its seed and step. For the two `random_*` tests, `RANDOM_FIRST=<seed> RANDOM_RUNS=<n> lua5.1 tests/run.lua <file>` runs just those seeds, also the ones an open bug leaves out (`FOUND` in each file: the bug's fix sets its seeds to `true`, from then on they always run). The other random tests read variables of their own, named in their files (`SHARES_RUNS` in the pick shares test, `SEED` and `RUNS` in the bids test).
 
 - `actionkey_test.lua`: one key for Buy, Post and Cancel undercut at the AH (FRV-505): when the binding is there, one press one click of the shown page's button, a blocked call turning the key off until a `/reload`, the buttons' tooltips naming it
 - `addpick_test.lua`
+  - the "Add item to Picks..." dialog (FRV-381): its Amount, max prices and live line, the set pick Confirm adds and its place in the plan, recipes to learn and flips
+  - the "Snipe materials..." dialog (FRV-382): the missing units at their max price, the sniper's budget left today
+  - the row menu's groups (FRV-383)
   - an item clicked anywhere (FRV-711 to FRV-713): the item's craft against the row menu's
   - FRV-405: "Add plan to sniper" always that label, white, greyed with why when the sniper is off, nothing is left or at the AH to buy, or it is in the sniper already
   - Freeze this plan (FRV-404): the menu entries
@@ -339,7 +342,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. `RANDOM_F
   - FRV-769: each of the four rules for a new plan, a purchase for a pick that never makes room, gold that changes alone, random sessions in which a held plan keeps every number and fits the budget
 - `lightsession_test.lua`: an evening of play with the default triggers by counts (FRV-772: no row computed, no candidate judged but the picks and what moved, few new plans)
 - `lineowner_test.lua`: whose a purchase line without a character is (FRV-230, `FM.LineOwner` / `FM.BuyOwner`: the character whose own line is nearest in time, the only one known then, older than every line, a tie to the earlier line, a craft line counting, the answers following the logs' oldest lines, a new character's Profit tab without the first one's old purchases and All characters counting each once, the first character keeping them with the craft log's lots, `FM.BoughtSince`, `FM.BoughtUnit` and `FM.ItemActivity`, an own-gear mark still finding its purchase)
-- `listing_outcomes_test.lua`: FRV-638: an AH notice counting as a sale at once
+- `listing_outcomes_test.lua`: your own listings and what each sold (`FM.ListingsRecord`) on the shared cases of `fixtures/listings_cases.txt` (FRV-125), an AH notice counting as a sale at once (FRV-638)
 - `listinglength_test.lua`: how long a listing runs, 2h or 8h, and Min. price's deposit of that length (FRV-828)
 - `listings_test.lua`: your listings on all characters (`FM.OwnListings`; FRV-109: the running rest of an auction sold in parts, whichever of its rows comes first, also in `FM.BuildOwnPool`)
 - `mailheld_test.lua`: what waits in your mail is yours to a Picks plan (FRV-309): the mailbox as last seen, AH purchases after the look, a mail taken out, each unit once
@@ -719,14 +722,14 @@ ForeverFreeMarket. A failure of a random test names its seed and step. `RANDOM_F
 
 ### `foreverpvpgearing/`
 
-ForeverPvPGearing (FRV-675):
+ForeverPvPGearing (FRV-675); the client of every test here is `lib/pvp_client.lua`:
 
 - `addon_test.lua`: the AddOn on a faked client:
   - the settings' defaults and cleanup, a character's table created once and kept (none while the client does not name the character), `/fpg` with its errors, `/fpg debug` with hidden values, no answers and missing functions, the settings page's checkbox
   - the shipped `Data/Items.lua` (FRV-676): the Alliance hunter's blue and epic pairs, every class and faction with a pair in each armor slot, sets and items in step
 - `characters_test.lua`: (FRV-692) the page of all characters: the rows from saved states with their warnings and "Log in to refresh", the plan of a character that is not logged in against the one it sees itself, its weights, settings, week and pace, forgetting only one, and on a faked client the tab, its menu and the read-only plan
 - `core_test.lua`: (FRV-678) the owned rewards, a purchase and a seal from two readings, the Rank Points a week, and `Character.lua` on a faked client with hidden, missing and late answers
-- `enchantcost_test.lua`: (FRV-685) what an enchant's materials cost with, with some and without prices, who of the saved characters can make it, a worn piece's status, the recipes read from a profession window, and on a faked client the Enchants tab, the plan's section, its switches and Shift+click. Their client is `lib/pvp_client.lua`
+- `enchantcost_test.lua`: (FRV-685) what an enchant's materials cost with, with some and without prices, who of the saved characters can make it, a worn piece's status, the recipes read from a profession window, and on a faked client the Enchants tab, the plan's section, its switches and Shift+click
 - `enchants_test.lua`: (FRV-684) the shipped enchants, a hunter's best per slot, the enchant of a link and `/fpg enchants`
 - `fresh_install_test.lua`: (FRV-689) a fresh install of all nine classes on both sides, with empty saved data: the plan has an aim whose steps are of the class, have a price and a vendor of its own side, every tab, the settings page and the listing commands open without an error, a second login keeps the aim, and a client that tells nothing but class and faction gives no error
 - `games_test.lua`: (FRV-679) a battleground's record from the readings before and after it, late marks, caps, the result, hidden scoreboard fields, the newest 500, the rates, and `Battlegrounds.lua` on a faked client (a game to its end, one left, a `/reload` inside, the queue)
@@ -912,7 +915,7 @@ The scripts of `scripts/`, the scripts in the AddOns' `tools/` folders, and the 
 
 A change that only moves code (a file split into modules) shows that it changed nothing, beyond green tests (FRV-1068):
 
-- **The functions:** `scripts/same-code.py <before rev> <after rev> <path>...` compiles every function of the `.lua` files under the paths in both revisions and compares their code without line numbers and places. A function that only moved, with the locals it reads handed over under the same names, is the same. It prints how many are the same and how many of those moved, then each function that exists only before or only after: that list is what a reviewer has to read. The code outside any function is not compared. Exit code 0: every function the same; 1: one differs; 2: it could not run
+- **The functions:** `scripts/same-code.py <before rev> <after rev> <path>...` compiles every function of the `.lua` files under the paths in both revisions and compares their code without line numbers and places. A function that only moved, with the locals it reads handed over under the same names, is the same. It prints how many are the same and how many of those moved, then each function that exists only before or only after: that list is what a reviewer has to read. The code outside any function is not compared, nor which nested function a function creates where: two nested functions whose bodies change places (`a.x = function() return 1 end; a.y = function() return 2 end` with the 1 and the 2 swapped) count as the same. Exit code 0: every function the same; 1: one differs; 2: it could not run
 
   ```bash
   scripts/same-code.py origin/master HEAD addons/ForeverFreeMarket/trade

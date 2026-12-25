@@ -12,6 +12,9 @@ what a reviewer has to read: a function that exists only before (removed or chan
 
 The code of a file outside any function (its main chunk) is not compared: there the hand-over lines are the change.
 Numbers are compared as luac prints them, with 14 digits.
+Which nested function a function creates where is not compared either, only that each one exists on both sides: two
+nested functions whose bodies change places (`a.x = function() return 1 end; a.y = function() return 2 end` with the 1
+and the 2 swapped) are "the same".
 
 Exit code: 0 when every function is the same, 1 when one differs, 2 when the comparison could not run.
 """
