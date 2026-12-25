@@ -119,7 +119,7 @@ What ForeverSpellTimers' totem bars and reminder (`TotemReads.lua`, 2.25.0) rely
 - Blizzard's totem buttons take a `haveTotem` with a duration of 0 for an empty slot
 - `PLAYER_TOTEM_UPDATE(totemSlot)` says that something about a slot changed, not what; its slot has no secret flag. ForeverSpellTimers takes one within half a second of the player's cast for that slot as that cast, and any other one, while the read is hidden, as "the totem is gone"
 - `Constants.lua` also has the spells that concern all four slots: Totemic Recall (36936) and Call of the Elements, of the Ancestors and of the Spirits (66842 to 66844), which place up to four totems. Whether each of those comes as a cast of its own is not known
-- How long the totems stand (client tables of 1.60.1.71619): Searing 30 to 55 s by its rank, Magma 20, Earthbind 45, Stoneclaw 15, Mana Tide 13, Grounding 45, every other one 300
+- How long the totems stand (client tables of 1.60.1.71619): Searing 30 to 55 s by its rank, Magma 20, Earthbind 45, Stoneclaw 15, Mana Tide 13, Grounding 45, every other one 300. One talent changes one of them: Trial by Fire (16086, Elemental Combat, 2 ranks) lets every rank of Magma Totem stand 10 s longer per point (its third effect, a flat change of the duration; trait definition 134225, curve 126023). ForeverSpellTimers adds it to a cast in a fight from the rank in the talent trees and shows nothing while that rank is not known (FRV-1107)
 
 ### Combo points and Slice and Dice (FRV-989)
 

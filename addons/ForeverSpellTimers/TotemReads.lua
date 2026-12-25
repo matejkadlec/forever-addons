@@ -6,6 +6,7 @@ local _, ns = ...
 local CreateFrame = CreateFrame
 local GetTime = GetTime
 local ipairs = ipairs
+local pairs = pairs
 local pcall = pcall
 local select = select
 local string_format = string.format
@@ -106,13 +107,16 @@ function ns.WatchTotems(reminders)
     for _, entry in ipairs(reminders) do
         isWanted = isWanted or entry.totems ~= nil
     end
+    for spellID in pairs(ns.TOTEM_TALENTS) do
+        ns.WatchTalentRank(spellID, isWanted)
+    end
     if not isWanted then
         frame:UnregisterAllEvents()
         totems = nil
         return
     end
     if not totems then
-        totems = ns.NewTotems()
+        totems = ns.NewTotems(ns.state.durations)
         for _, event in ipairs(EVENTS) do
             frame:RegisterEvent(event)
         end
@@ -133,6 +137,7 @@ end
 
 local SOURCES = { read = "read from the client", cast = "from your cast", ["end"] = "its time ran out",
     event = "the game told of a change and no cast explains it", recall = "Totemic Recall", call = "a Call placed some",
+    rank = "from your cast, the rank of its talent is not known,",
     death = "you died", loading = "a loading screen" }
 local EVENT_TEXTS = { read = "read", cast = "a cast explains it", gone = "no cast explains it", open = "waits for a cast" }
 
@@ -164,6 +169,10 @@ function ns.DescribeTotems()
     ns.SettleTotems(totems, now)
     for index, slot in ipairs(totems.slots) do
         list[#list + 1] = { ELEMENTS[index] .. " totem:", DescribeSlot(index, slot, now) }
+    end
+    for spellID in pairs(ns.TOTEM_TALENTS) do
+        list[#list + 1] = { (ns.GetSpellName(spellID) or "Talent " .. spellID) .. ":",
+            "rank " .. (ns.GetTalentRank(spellID) or "unknown") }
     end
     for _, event in ipairs(totems.events) do
         list[#list + 1] = { "PLAYER_TOTEM_UPDATE:", string_format("%s, %.1f s ago, %s", ELEMENTS[event.slot], now - event.at,

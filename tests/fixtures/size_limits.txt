@@ -1,0 +1,60 @@
+# The exceptions of the size rule (AGENTS.md, Coding Rules, File size; FRV-1067), read by tests/tools/test_size_limits.py.
+#
+# Limits: 1,200 lines a file, 160 locals at a file's top level, 50 upvalues and 400 lines a function.
+# Below stands what was over them on the day of the rule (2026-12-25), one line each:
+#
+#   <path> lines <ceiling>                  the file may not grow above its ceiling, its size on that day
+#   <path> locals <ceiling>                 the same for the locals at its top level
+#   <path> upvalues <function> <ceiling>    the same for one function
+#   <path> function <function> <ceiling>    the same for one function's lines
+#   <path> ... until FRV-<n>                in place of a ceiling: that ticket takes it, no ceiling until then
+#   generated <path> <generator>            a generated data file, not counted; its head names the generator
+#
+# A line leaves when its file or function is under the limit, and none is ever added for new code. A split or a rename
+# only moves lines: a function (or a file that holds little else) still over a limit is listed under its new path, with
+# its size then as its ceiling.
+
+addons/ForeverCraftQueue/ForeverCraftQueue.lua lines until FRV-1078
+addons/ForeverFreeMarket/core/Core.lua lines until FRV-1072
+addons/ForeverFreeMarket/core/Store.lua lines 1503
+addons/ForeverFreeMarket/scan/Ledger.lua lines 1939
+addons/ForeverFreeMarket/scan/SearchQueue.lua lines 1308
+addons/ForeverFreeMarket/scan/Sniper.lua lines until FRV-1071
+addons/ForeverFreeMarket/scan/Sniper.lua locals until FRV-1071
+addons/ForeverFreeMarket/scan/Worth.lua lines 1865
+addons/ForeverFreeMarket/trade/Calc.lua lines until FRV-1070
+addons/ForeverFreeMarket/trade/Calc.lua locals until FRV-1070
+addons/ForeverFreeMarket/trade/Calc.lua upvalues FM.StartTrade until FRV-1075
+addons/ForeverFreeMarket/trade/Calc.lua function FM.StartTrade until FRV-1070
+addons/ForeverFreeMarket/trade/Farm.lua lines 1949
+addons/ForeverFreeMarket/trade/Farm.lua function FM.ComputeFarm 980
+addons/ForeverFreeMarket/trade/Performance.lua lines 1252
+addons/ForeverFreeMarket/trade/PickLinks.lua lines 1351
+addons/ForeverFreeMarket/trade/PickLinks.lua function FM.PickLinks 687
+addons/ForeverFreeMarket/trade/Picks.lua lines until FRV-1069
+addons/ForeverFreeMarket/trade/Picks.lua locals until FRV-1069
+addons/ForeverFreeMarket/trade/Picks.lua upvalues EvaluateCraft until FRV-1075
+addons/ForeverFreeMarket/trade/Picks.lua upvalues Finished until FRV-1075
+addons/ForeverFreeMarket/trade/Picks.lua function EvaluateCraft until FRV-1069
+addons/ForeverFreeMarket/trade/Picks.lua function FM.PlanPass until FRV-1069
+addons/ForeverFreeMarket/trade/Sources.lua lines until FRV-1070
+addons/ForeverFreeMarket/trade/Sources.lua locals until FRV-1070
+addons/ForeverFreeMarket/trade/Upgrades.lua lines 1357
+addons/ForeverFreeMarket/ui/Buy.lua lines until FRV-1073
+addons/ForeverFreeMarket/ui/RowTips.lua lines 1311
+addons/ForeverFreeMarket/ui/Sell.lua lines 1580
+addons/ForeverFreeMarket/ui/SettingsPanel.lua lines until FRV-1073
+addons/ForeverFreeMarket/ui/SettingsPanel.lua locals until FRV-1073
+addons/ForeverFreeMarket/ui/SniperPanel.lua lines until FRV-1071
+addons/ForeverFreeMarket/ui/Upgrades.lua lines 1641
+addons/ForeverFreeMarket/ui/table/Frame.lua function CreateTable 619
+addons/ForeverFreeMarket/ui/table/Tooltips.lua lines 1652
+
+generated addons/ForeverCraftQueue/StationData.lua addons/ForeverCraftQueue/tools/build_stations.py
+generated addons/ForeverFreeMarket/trade/CooldownData.lua addons/ForeverFreeMarket/tools/build_cooldowns.py
+generated addons/ForeverFreeMarket/trade/ItemSetData.lua addons/ForeverFreeMarket/tools/build_itemsets.py
+generated addons/ForeverFreeMarket/trade/PatternData.lua addons/ForeverFreeMarket/tools/build_patterns.py
+generated addons/ForeverFreeMarket/trade/RequirementData.lua addons/ForeverFreeMarket/tools/build_requirements.py
+generated addons/ForeverFreeMarket/trade/SkillUpData.lua addons/ForeverFreeMarket/tools/build_skillup.py
+generated addons/ForeverPvPGearing/Data/Enchants.lua addons/ForeverPvPGearing/tools/build_enchants.py
+generated addons/ForeverPvPGearing/Data/Items.lua addons/ForeverPvPGearing/tools/build_data.py

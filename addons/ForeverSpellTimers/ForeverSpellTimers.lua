@@ -22,6 +22,7 @@ local table_concat = table.concat
 local table_sort = table.sort
 local CreateFrame = CreateFrame
 local GetTime = GetTime
+local next = next
 local UnitClass = UnitClass
 
 -- Define color codes
@@ -602,12 +603,15 @@ end
 
 FST:RegisterEvent("ADDON_LOADED")
 FST:RegisterEvent("PLAYER_LOGIN")
+FST:RegisterEvent("PLAYER_LOGOUT")
 
 -- Main event handler
 FST:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         if ... == addonName then
             ForeverSpellTimersSettings = ns.CleanSettings(ForeverSpellTimersSettings)
+            state.durations = ns.CleanDurations(type(ForeverSpellTimersCharacter) == "table"
+                and ForeverSpellTimersCharacter.durations)
             self:UnregisterEvent("ADDON_LOADED")
         end
         return
@@ -621,6 +625,17 @@ FST:SetScript("OnEvent", function(self, event, ...)
         RefreshActivation()
         if ns.BuildSettingsPanel then
             ns.BuildSettingsPanel()
+        end
+        return
+    end
+
+    if event == "PLAYER_LOGOUT" then
+        -- also before a /reload; without a learned time nothing is written
+        local durations = next(state.durations) and state.durations or nil
+        if type(ForeverSpellTimersCharacter) == "table" then
+            ForeverSpellTimersCharacter.durations = durations
+        elseif durations then
+            ForeverSpellTimersCharacter = { durations = durations }
         end
         return
     end
