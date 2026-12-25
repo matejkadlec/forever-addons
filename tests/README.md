@@ -140,7 +140,7 @@ ForeverGamepadRebind (FRV-227):
 
 ### `foreverfreemarket/`
 
-ForeverFreeMarket. A failure of a random test names its seed and step. For the two `random_*` tests, `RANDOM_FIRST=<seed> RANDOM_RUNS=<n> lua5.1 tests/run.lua <file>` runs just those seeds, also the ones an open bug leaves out (`FOUND` in each file: the bug's fix sets its seeds to `true`, from then on they always run). The other random tests read variables of their own, named in their files (`SHARES_RUNS` in the pick shares test, `SEED` and `RUNS` in the bids test).
+ForeverFreeMarket. A failure of a random test names its seed and step. For the two `random_*` tests, `RANDOM_FIRST=<seed> RANDOM_RUNS=<n> lua5.1 tests/run.lua <file>` runs just those seeds, also the ones an open bug leaves out (`FOUND` in each file: the bug's fix sets its seeds to `true`, from then on they always run). Some other random tests read variables of their own, named in their files (`SHARES_RUNS` in the pick shares test, `SEED` and `RUNS` in the bids test).
 
 - `actionkey_test.lua`: one key for Buy, Post and Cancel undercut at the AH (FRV-505): when the binding is there, one press one click of the shown page's button, a blocked call turning the key off until a `/reload`, the buttons' tooltips naming it
 - `addpick_test.lua`
