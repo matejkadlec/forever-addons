@@ -4371,7 +4371,7 @@ H.test("a Mage's gem: a denied spell counts until the second look, a loss that l
     H.same(Look(), NO_CITRINE, "it has one of its own")
 end)
 
-H.test("the Mage's tab: bars, reminders, Armor I want, the gem greyed without a spell for it, the samples (FRV-979, FRV-980)", function()
+H.test("the Mage's tab: bars, reminders, Armor I want, the gem without a spell for it, the samples (FRV-979, FRV-980)", function()
     local ns, env = LoadMage(nil, INTELLECT)
     H.eq(Control(env, "mageIceBarrier").checked, true, "Ice Barrier's bar")
     for _, key in ipairs({ "mageArcanePower", "mageIceBlock" }) do H.eq(Control(env, key).checked, false, key .. " is off") end
@@ -4380,17 +4380,41 @@ H.test("the Mage's tab: bars, reminders, Armor I want, the gem greyed without a 
     end
     H.eq(ns.GetDB().reminders.options.mageArmor, "any", "Armor I want")
     H.eq(Control(env, "ReminderOptionmageArmor") ~= nil, true, "its row")
-    H.eq(Control(env, "RemindermageManaGem").isOn, false, "greyed")
-    H.eq(Tip(env, "RemindermageManaGem")[4], UNLEARNED_GEM, "why")
-    H.eq(Control(env, "RemindermageIceBarrier").isOn, true, "the others are not")
+    H.eq(Control(env, "RemindermageManaGem").isOn, true, "not greyed")
+    H.eq(Tip(env, "RemindermageManaGem")[4], UNLEARNED_GEM, "what it needs")
     env.known[759] = true
-    ns.RefreshSettingsPanel()
-    H.eq(Control(env, "RemindermageManaGem").isOn, true, "with Conjure Mana Agate")
+    H.eq(Tip(env, "RemindermageManaGem")[4], nil, "with Conjure Mana Agate")
     env.SlashCmdList.FST("test")
     H.same(LinesNow(env), { NO_INTELLECT, "Refresh your Ice Armor before it expires" }, "/fst test: nothing about another class")
 
     env = select(2, Load("PALADIN"))
-    H.eq(Control(env, "RemindermageManaGem").isOn, true, "on another class nobody knows")
+    H.eq(Tip(env, "RemindermageManaGem")[4], nil, "on another class nobody knows")
+end)
+
+H.test("a reminder says when the character has not learned its spell yet, and its checkbox stays active (FRV-1044)", function()
+    -- the reminders' lines on the page of a character of this class who knows no spell at all
+    local function LoadUnlearned(class)
+        return LoadReminders(nil, function(env) env.known = {} end, class)
+    end
+    local function None() return false end
+    for _, class in ipairs({ "PALADIN", "HUNTER", "PRIEST", "MAGE", "WARLOCK", "ROGUE", "SHAMAN", "WARRIOR", "DRUID" }) do
+        local ns, env, texts = LoadUnlearned(class)
+        for _, entry in ipairs(ns.RemindersOfClass(class)) do
+            local name = "Reminder" .. entry.key
+            local line, whyUnused = ns.DescribeUnlearnedReminder(entry, None), ns.WhyReminderUnused(entry, ns.GetDB().reminders.options)
+            H.eq(line == nil or texts[line], true, entry.key .. ": beside its checkbox")
+            H.eq(Control(env, name).isOn, whyUnused == nil, entry.key .. ": greyed by its options only")
+            H.eq(Tip(env, name)[4], whyUnused or line, entry.key .. ": in its tooltip")
+        end
+    end
+
+    local ns, env, texts = LoadUnlearned("PALADIN")
+    local BLESSING, INTELLECT_LINE = "Your character has not learned a Blessing yet.", "Your character has not learned Arcane Intellect yet."
+    H.same({ texts[BLESSING], texts[INTELLECT_LINE] }, { true }, "nothing about another class")
+    Click(env, "ReminderpaladinBlessing", false)
+    H.eq(ns.GetDB().reminders.show.paladinBlessing, false, "it can be set before the spell is learned")
+    env.known[MIGHT] = true
+    H.eq(Tip(env, "ReminderpaladinBlessing")[4], nil, "one of its spells is enough")
 end)
 
 --------------------------------------------------------------------------------
@@ -4602,7 +4626,7 @@ H.test("/fst debug reminders prints the Warlock's reads as the client gives them
     H.eq(DebugReminders(env):find("Its GUID: secret; so it is imp", 1, true) ~= nil, true, "in a fight")
 end)
 
-H.test("the Warlock's tab: bars, reminders, options, what is greyed without its spell, the samples (FRV-981, FRV-982)", function()
+H.test("the Warlock's tab: bars, reminders, options, what is not learned, the samples (FRV-981, FRV-982)", function()
     local ns, env = LoadWarlock(function(env) env.bags = { [SHARD] = 5 } end, SUMMON_IMP, DRAIN_SOUL)
     for _, key in ipairs({ "warlockBanish", "warlockSubjugateDemon" }) do H.eq(Control(env, key).checked, true, key) end
     for _, entry in ipairs(ns.RemindersOfClass("WARLOCK")) do
@@ -4611,11 +4635,11 @@ H.test("the Warlock's tab: bars, reminders, options, what is greyed without its 
     H.same({ Control(env, "ReminderOptionwarlockDemon").choice, Control(env, "ReminderOptionwarlockStone").choice,
         Control(env, "ReminderOptionwarlockCombatDelayInput").shownText,
         Control(env, "ReminderOptionwarlockSoulShardLimitInput").shownText }, { "Any", "Any", "3", "3" }, "the defaults")
-    for key, isOn in pairs({ warlockHealthstone = false, warlockSoulstone = false, warlockWeaponStone = false,
-        warlockSoulShards = true, warlockDemon = true }) do
-        H.eq(Control(env, "Reminder" .. key).isOn, isOn, key .. ": greyed or not")
+    for key, noun in pairs({ warlockHealthstone = "Create Healthstone", warlockSoulstone = "Create Soulstone",
+        warlockWeaponStone = "Create Spellstone or Create Firestone", warlockSoulShards = false, warlockDemon = false }) do
+        H.eq(Control(env, "Reminder" .. key).isOn, true, key .. ": not greyed")
+        H.eq(Tip(env, "Reminder" .. key)[4], noun and "Your character has not learned " .. noun .. " yet." or nil, key)
     end
-    H.eq(Tip(env, "ReminderwarlockSoulstone")[4], "Your character has not learned Create Soulstone yet.", "why")
     Click(env, "ReminderwarlockDemonPassive", false)
     H.eq(Tip(env, "ReminderOptionwarlockCombatDelayInput")[4], "Needs \"Demon on Passive\".", "the only one that goes by it")
     env.SlashCmdList.FST("test")
@@ -4699,7 +4723,7 @@ H.test("a Shaman's imbue and shield: before Water Shield is learned and after, i
     H.same(LinesNow(env), { NO_WATER }, "used up, with the option")
 end)
 
-H.test("the Rogue's and the Shaman's tab: reminders, options, what is greyed, the samples (FRV-988, FRV-991)", function()
+H.test("the Rogue's and the Shaman's tab: reminders, options, what is not learned, the samples (FRV-988, FRV-991)", function()
     local ns, env = LoadArmed("SHAMAN", nil, LIGHTNING_SHIELD)
     for _, key in ipairs({ "roguePoison", "shamanImbue", "shamanShield" }) do
         H.eq(Control(env, "Reminder" .. key).checked, true, key .. " is on")
@@ -4709,8 +4733,9 @@ H.test("the Rogue's and the Shaman's tab: reminders, options, what is greyed, th
         Control(env, "ReminderOptionshamanShieldChargesInput").shownText,
         Control(env, "ReminderOptionshamanShieldWithoutWater").checked, Control(env, "ReminderOptionshamanShieldInFight").checked },
         { "Any", "Any", "10", "Any", "2", false, false }, "the defaults")
-    H.eq(Tip(env, "RemindershamanImbue")[4], "Your character has not learned a weapon imbue yet.", "greyed without a spell")
-    H.same({ Control(env, "RemindershamanShield").isOn, Control(env, "ReminderroguePoison").isOn }, { true, true }, "the others are not")
+    H.eq(Tip(env, "RemindershamanImbue")[4], "Your character has not learned a weapon imbue yet.", "without a spell")
+    H.same({ Control(env, "RemindershamanImbue").isOn, Tip(env, "RemindershamanShield")[4], Tip(env, "ReminderroguePoison")[4] },
+        { true }, "not greyed, and nothing about the others")
     H.eq(Control(env, "Test").isOn, true, "Test")
     env.printed = {}
     env.SlashCmdList.FST("test")
@@ -5000,7 +5025,7 @@ end)
 H.test("the totems are read for a bar or the reminder only; the Shaman's tab (FRV-992)", function()
     local ns, env = LoadArmed("SHAMAN")
     H.eq(Control(env, "ShortTotems").checked and Control(env, "ShortTotems").isOn, true, "Only totems that last under a minute")
-    H.eq(Tip(env, "RemindershamanTotems")[4], "Your character has not learned a totem yet.", "greyed without a totem")
+    H.eq(Tip(env, "RemindershamanTotems")[4], "Your character has not learned a totem yet.", "without a totem")
     H.same({ Control(env, "ReminderOptionshamanTotemsDelayInput").shownText, Control(env, "ReminderOptionshamanTotemsInGroup").checked },
         { "5", true }, "the options")
     for _, key in ipairs({ "Fire", "Earth", "Water", "Air" }) do

@@ -102,8 +102,8 @@ local _, ns = ...
 --   options    settings of its own under its checkbox (reminders.options.<key>): { key, kind, name, note, default } each,
 --              for a "choice" choices, for a "number" min, max and unit; WhyUnused(options): why it does not count now.
 --              One that several reminders go by stands in ns.REMINDER_CLASS_OPTIONS instead
---   noun       what "Your character has not learned ... yet" calls its spells: with it the checkbox is greyed for a character
---              that knows none of them (nil: it never is)
+--   noun       what "Your character has not learned ... yet" beside its checkbox calls its spells, for a character that knows
+--              none of them (nil: the name)
 --   enabled    on by default
 
 -- Seconds from a cast to the end, the same for every rank (build 1.60.1.71427)
@@ -391,6 +391,7 @@ ns.REMINDERS = {
             { ids = { 25898 }, choice = "kings", duration = BLESSING_SECONDS, onOthers = true, isGreater = true }
         },
         choice = { option = "paladinBlessing", missing = "You don't have an active {buff}" },
+        noun = "a Blessing",
         texts = {
             missing = "You don't have an active Blessing",
             expiring = "Refresh your {buff} before it expires"
@@ -423,6 +424,7 @@ ns.REMINDERS = {
             { ids = { 19891, 19899, 19900 } } -- Fire Resistance Aura
         },
         own = true,
+        noun = "an Aura",
         texts = { missing = "You don't have an active Aura" },
         enabled = true
     },
@@ -435,6 +437,7 @@ ns.REMINDERS = {
         check = "seal",
         spells = TrackedSpells("paladinSeals"),
         tracks = "paladinSeals",
+        noun = "a seal",
         texts = { missing = "You don't have an active Seal" },
         -- a seal that ran out or was used up is cast again within one global cooldown
         after = 1.5,
@@ -485,6 +488,7 @@ ns.REMINDERS = {
         check = "buff",
         spells = ASPECTS,
         own = true,
+        noun = "an Aspect",
         texts = { missing = "You don't have an active Aspect" },
         enabled = true
     },
@@ -502,6 +506,7 @@ ns.REMINDERS = {
             melee = { ASPECT_OF_THE_BEAST, ASPECT_OF_THE_MONKEY } },
         combatDelay = "hunterCombatDelay",
         yieldsTo = "hunterStuckInMelee",
+        noun = "an Aspect",
         texts = { wrong = "Switch to {buff}" },
         enabled = true
     },
@@ -523,6 +528,7 @@ ns.REMINDERS = {
         switchTo = { ASPECT_OF_THE_MONKEY },
         combatDelay = "hunterCombatDelay",
         sign = "stuckInMelee",
+        noun = "Aspect of the Monkey",
         texts = { wrong = "Switch to {buff}" },
         enabled = true
     },
@@ -542,6 +548,7 @@ ns.REMINDERS = {
         switchTo = { ASPECT_OF_THE_HAWK },
         combatDelay = "hunterCombatDelay",
         sign = "shooting",
+        noun = "Aspect of the Hawk",
         texts = { wrong = "Switch to {buff}" },
         enabled = true
     },
@@ -561,6 +568,7 @@ ns.REMINDERS = {
         switchTo = { ASPECT_OF_THE_BEAST, ASPECT_OF_THE_MONKEY },
         combatDelay = "hunterCombatDelay",
         sign = "inMelee",
+        noun = "Aspect of the Monkey or of the Beast",
         texts = { wrong = "Switch to {buff}" },
         enabled = true
     },
@@ -588,6 +596,7 @@ ns.REMINDERS = {
         needs = ns.TRACKING_SPELLS,
         reads = { "tracking" },
         yieldsTo = "hunterTrackHumanoids",
+        noun = "a tracking spell",
         texts = { missing = "You don't have an active Tracking" },
         enabled = true
     },
@@ -600,6 +609,7 @@ ns.REMINDERS = {
         needs = { TRACK_HUMANOIDS },
         reads = { "tracking" },
         trackingSpell = TRACK_HUMANOIDS,
+        noun = "Track Humanoids",
         texts = { wrong = "Switch to {buff}" },
         enabled = true
     },
@@ -614,6 +624,7 @@ ns.REMINDERS = {
         reads = { "pet" },
         petOption = "hunterExpectPet",
         noPetTalent = LONE_WOLF,
+        noun = "Call Pet",
         texts = { missing = "You don't have an active Pet", wrong = "Dismiss your pet (Lone Wolf)" },
         moreTexts = { dead = { text = "Your pet is dead", spellID = REVIVE_PET } },
         -- the pet needs a moment to come back after the mount or a loading screen
@@ -632,6 +643,7 @@ ns.REMINDERS = {
         noPetTalent = LONE_WOLF,
         contentOption = "hunterPetContent",
         icon = FEED_PET,
+        noun = "Call Pet",
         texts = { wrong = "Your pet is unhappy" },
         moreTexts = { content = { text = "Your pet is not happy", spellID = FEED_PET } },
         options = {
@@ -653,6 +665,7 @@ ns.REMINDERS = {
         petOption = "hunterExpectPet",
         noPetTalent = LONE_WOLF,
         combatDelay = "hunterCombatDelay",
+        noun = "Call Pet",
         texts = { wrong = "Your pet is on Passive" },
         enabled = true
     },
@@ -689,6 +702,7 @@ ns.REMINDERS = {
             -- Prayer of Fortitude
             { ids = { 21562, 21564 }, duration = PRIEST_BUFF_SECONDS, onOthers = true, isGreater = true }
         },
+        noun = "Power Word: Fortitude",
         texts = {
             missing = "You don't have an active {buff}",
             expiring = "Refresh your {buff} before it expires"
@@ -785,6 +799,7 @@ ns.REMINDERS = {
         check = "buff",
         spells = { { ids = { 18137, 19308, 19309, 19310, 19311, 19312 }, duration = PRIEST_SHORT_SECONDS } },
         charges = { full = 3, hits = {} },
+        noun = "Shadowguard",
         texts = {
             missing = "You don't have an active {buff}",
             expiring = "Refresh your {buff} before it expires"
@@ -799,6 +814,7 @@ ns.REMINDERS = {
             .. "hit you take uses it up; in a fight that is seen only after it.",
         check = "buff",
         spells = { { ids = { 2652, 19261, 19262, 19264, 19265, 19266 }, duration = PRIEST_SHORT_SECONDS } },
+        noun = "Touch of Weakness",
         texts = {
             missing = "You don't have an active {buff}",
             expiring = "Refresh your {buff} before it expires"
@@ -837,6 +853,7 @@ ns.REMINDERS = {
             { ids = { 6117, 22782, 22783 }, choice = "mage", duration = MAGE_ARMOR_SECONDS } -- Mage Armor
         },
         choice = { option = "mageArmor", missing = "You don't have an active {buff}" },
+        noun = "an armor spell",
         texts = {
             missing = "You don't have an active Armor",
             expiring = "Refresh your {buff} before it expires"
@@ -900,6 +917,7 @@ ns.REMINDERS = {
             { ids = { 687, 696 }, duration = WARLOCK_ARMOR_SECONDS } -- Demon Skin
         },
         namesBest = true,
+        noun = "Demon Skin",
         texts = {
             missing = "You don't have an active {buff}",
             expiring = "Refresh your {buff} before it expires"
@@ -917,6 +935,7 @@ ns.REMINDERS = {
         reads = { "pet" },
         spells = SACRIFICE_BUFFS,
         demonOption = "warlockDemon",
+        noun = "to summon a demon",
         texts = { missing = "You don't have an active Demon", wrong = "Summon your {buff}" },
         -- the demon needs a moment to come back after the mount or a loading screen
         after = 2,
@@ -975,6 +994,7 @@ ns.REMINDERS = {
         needs = SUMMONS,
         reads = { "pet" },
         combatDelay = "warlockCombatDelay",
+        noun = "to summon a demon",
         texts = { wrong = "Your demon is on Passive" },
         enabled = true
     },
