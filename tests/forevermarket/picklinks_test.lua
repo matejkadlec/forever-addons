@@ -1852,20 +1852,26 @@ H.test("links: a raised amount uses what was bought for a frozen pick that needs
     end
 end)
 
-H.test("links: a raised amount keeps its own purchases bought beside a frozen pick that needs fewer since (FRV-1033, review round 6 of PR 401)", function()
-    -- 30 bought: 20 for 4 frozen hides, 10 for the leggings. The hides then are 2, so 10 are free: 3 leggings use these and
-    -- 5 of the units bought for them, at their price
-    local w = FiveEach(0, { { HIDE, 4 }, { LEGS, 2 } }, { HIDE, LEGS })
+H.test("links: a raised amount uses what a frozen pick that needs fewer since leaves, beside one whose new target took units you gathered (FRV-1033, review round 7 of PR 401)", function()
+    -- 20 bought for 4 frozen hides, 15 more gathered, which 3 frozen salts take. The hides then are 2, so 10 are free: 3
+    -- leggings use these and buy 5
+    local w = FiveEach(0, { { HIDE, 4 }, { SALT, 2 }, { LEGS, 2 } }, { HIDE, SALT, LEGS })
     local FM, env = w.FM, w.env
     local function Tick() env.FlushTimers() env.clock = env.clock + 60 end
     FM.FreezePick(HIDE)
     Tick()
-    w.Buy(MAT, 30)
+    FM.FreezePick(SALT)
     Tick()
-    H.eq((FM.SetFrozenAmount(HIDE, 2)), true, "2 of them")
+    w.Buy(MAT, 20)
+    Tick()
+    w.bags[MAT] = w.bags[MAT] + 15
+    Tick()
+    H.eq((FM.SetFrozenAmount(SALT, 3)), true, "3 salts")
+    Tick()
+    H.eq((FM.SetFrozenAmount(HIDE, 2)), true, "2 hides")
     Tick()
     H.same(SetTo(w, LEGS, 3, MAT), { 10, 5 * PRICE[MAT], 0 }, "3 leggings")
-    H.eq(w.Left(LEGS, MAT), 0, "nothing left to buy")
+    H.eq(w.Left(LEGS, MAT), 5, "5 still to buy")
 end)
 
 H.test("links: units bought beyond the plan stay bought when you change an amount (FRV-1033)", function()

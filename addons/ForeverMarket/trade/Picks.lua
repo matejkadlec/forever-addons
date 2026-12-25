@@ -9754,8 +9754,7 @@ function FM.EditedAgain(p, list)
             for _, l in ipairs(mine and links.list or EMPTY) do -- (units of no pick the table gives it now)
                 if l.to == p and not l.from and l.key == key then free = free + l.free end
             end
-            -- (of what was bought before a new target, only what the picks with one use no more)
-            if mine then most = most + math_max(0, a.bought - (e.moved[sk] or 0)) end
+            if mine then most = most + a.bought end
             local now, late = FM.SparesLeft(e.leaves, sk, links, free >= 0)
             -- (its crafts used some it had no claim on: they were there as of the plan, and are not to buy again)
             local _, need, made, others
