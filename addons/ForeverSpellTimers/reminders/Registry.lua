@@ -32,6 +32,8 @@ local _, ns = ...
 --              "tracking", "pet", "ammo", "weapon" (what is on the weapons), "items" (what is in the bags), "soulstone" (its
 --              cooldown), "shield" (whether one is in the off hand)
 --   own        true: only a buff the player cast counts (nil: anybody's)
+--   replacedBy   { spell ID, ... }: spells that count for nothing here, but cast by the player on himself take the place of
+--              his own buff of this entry (nil: none)
 --   tracks     the key of the entry of Spells.lua whose tracking says how its spells stand, for the checks "tracked" (a
 --              line in a fight with a living enemy as the target while none of the player's own runs) and "seal" (nil: the
 --              engine follows their buffs itself)
@@ -125,20 +127,22 @@ ns.EXPECT = {
 --   enchants   the enchant ID of each rank, from the client's SpellItemEnchantment and the spells that apply them (build
 --              1.60.1.71619)
 --   charges    the charges of each rank when fresh, for /fst debug reminders only; nil: it has none
+--   minLevel   the level its first rank can be used at, for one that no spell tells (the required level of the poison's
+--              item): a wish for it counts as any below that (nil: from the first)
 local POISON_SECONDS = 1800
 local IMBUE_SECONDS = 3600
 local WARLOCK_STONE_SECONDS = 7200
 ns.COATINGS = {
     { key = "instantPoison", name = "Instant Poison", spellID = 8679, duration = POISON_SECONDS,
-        enchants = { 323, 324, 325, 623, 624, 625 }, charges = { 60, 85, 105, 130, 150, 250 } },
+        enchants = { 323, 324, 325, 623, 624, 625 }, charges = { 60, 85, 105, 130, 150, 250 }, minLevel = 20 },
     { key = "deadlyPoison", name = "Deadly Poison", spellID = 2823, duration = POISON_SECONDS,
-        enchants = { 7, 8, 626, 627, 2630 }, charges = { 90, 115, 135, 240, 240 } },
+        enchants = { 7, 8, 626, 627, 2630 }, charges = { 90, 115, 135, 240, 240 }, minLevel = 30 },
     { key = "woundPoison", name = "Wound Poison", spellID = 13219, duration = POISON_SECONDS,
-        enchants = { 703, 704, 705, 706 }, charges = { 90, 115, 135, 240 } },
+        enchants = { 703, 704, 705, 706 }, charges = { 90, 115, 135, 240 }, minLevel = 32 },
     { key = "mindNumbingPoison", name = "Mind-numbing Poison", spellID = 5761, duration = POISON_SECONDS,
-        enchants = { 35, 23, 643 }, charges = { 75, 115, 225 } },
+        enchants = { 35, 23, 643 }, charges = { 75, 115, 225 }, minLevel = 24 },
     { key = "cripplingPoison", name = "Crippling Poison", spellID = 3408, duration = POISON_SECONDS,
-        enchants = { 22, 603 } },
+        enchants = { 22, 603 }, minLevel = 20 },
     { key = "rockbiterWeapon", name = "Rockbiter Weapon", spellID = 8017, duration = IMBUE_SECONDS,
         enchants = { 29, 6, 1, 503, 1663, 683, 1664 } },
     { key = "flametongueWeapon", name = "Flametongue Weapon", spellID = 8024, duration = IMBUE_SECONDS,

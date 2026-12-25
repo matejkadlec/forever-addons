@@ -120,10 +120,11 @@ end
 --             "cast", "hits"); spells: spell ID -> its spell of the entry, wanted: the choice that alone counts (nil: every
 --             spell), charges: the entry's, full: spell -> the charges of a fresh buff as read (SetRead), hitAt: when a hit took
 --             the last charge; since: when its status or spell last changed; shown: [spell ID] = true for one whose buff the
---             client has shown. For the check "form" also right: [spell ID] = true for the right forms, lastRight: the one
+--             client has shown; other: somebody else's buff last seen beside or in place of the player's own, for an entry
+--             with replacedBy. For the check "form" also right: [spell ID] = true for the right forms, lastRight: the one
 --             that was on last, offSince: when it went off, or when it was first known that none is on (nil: one is on, or
 --             unknown)
---   byID      spell ID -> a list of { group, spell }
+--   byID      spell ID -> a list of { group, spell, isReplacing (true: one of the entry's replacedBy) }
 --   heldKind, heldSince   [entry] = the kind of line its state asks for and since when
 function ns.NewReminderState()
     return { entries = {}, learned = {}, knows = {}, lastKnows = {}, groups = {}, byID = {}, heldKind = {}, heldSince = {} }
@@ -187,6 +188,9 @@ local function Counts(group, spell)
     return group.wanted == nil or spell.choice == group.wanted
 end
 
+-- What a spell of an entry's replacedBy is for the engine: its cast counts only on the player himself
+local REPLACING = { onOthers = true }
+
 -- Set which reminders are on, with the settings' reminders.options; those that stay keep what is known about them
 function ns.SetReminders(state, entries, options)
     local groups, byID = {}, {}
@@ -199,7 +203,7 @@ function ns.SetReminders(state, entries, options)
                 -- what was known was about other spells: only one that is up and counts now too, or that none at all was
                 -- up, still holds
                 local isNone = group.status == "absent" and group.wanted == nil
-                group.wanted = wanted
+                group.wanted, group.other = wanted, nil
                 if not isNone and not (group.status == "present" and Counts(group, group.spells[group.spellID])) then
                     group.status = "unknown"
                 end
@@ -218,6 +222,10 @@ function ns.SetReminders(state, entries, options)
                     byID[spellID] = byID[spellID] or {}
                     byID[spellID][#byID[spellID] + 1] = { group = group, spell = spell }
                 end
+            end
+            for _, spellID in ipairs(entry.replacedBy or {}) do
+                byID[spellID] = byID[spellID] or {}
+                byID[spellID][#byID[spellID] + 1] = { group = group, spell = REPLACING, isReplacing = true }
             end
         end
     end
@@ -324,10 +332,13 @@ end
 function ns.OnReminderBuffs(state, list, now)
     local isUntouched = not list.sinceCombat or list.sinceCombat > FRESH_SECONDS
     for entry, group in pairs(state.groups) do
-        local longest, isProven = nil, true
+        local longest, other, isProven = nil, nil, true
         for _, aura in ipairs(list.auras) do
             local spell = group.spells[aura.spellID]
             if spell and Counts(group, spell) then
+                if entry.replacedBy and aura.isOwn == false and LastsLonger(aura, other) then
+                    other = aura
+                end
                 if entry.own and not aura.isOwn then
                     -- somebody else's; with a hidden owner it could be the player's
                     isProven = isProven and aura.isOwn == false
@@ -335,6 +346,9 @@ function ns.OnReminderBuffs(state, list, now)
                     longest = aura
                 end
             end
+        end
+        if other or list.isComplete then
+            group.other = other
         end
         if longest then
             SetRead(group, longest, now, isUntouched)
@@ -385,6 +399,17 @@ function ns.OnFormChange(state, now)
     end
 end
 
+-- The player's own buff of a group gave way to another spell of his: somebody else's that was seen beside it still stands
+local function SetReplaced(group, now)
+    local other = group.other
+    if other and not (other.expires and other.expires <= now) then
+        SetGroup(group, "present", other.spellID, other.expires, "read", now, false)
+        group.duration = other.duration
+    else
+        SetGroup(group, "absent", group.spellID, nil, "cast", now)
+    end
+end
+
 -- The player cast a spell; target: "self", "other", nil when the client does not tell. Returns whether it is followed
 function ns.OnReminderCast(state, spellID, target, now)
     local uses = state.byID[spellID]
@@ -396,7 +421,7 @@ function ns.OnReminderCast(state, spellID, target, now)
         local isOnPlayer = not spell.onOthers or target == "self"
         -- one with a hidden target may have landed on the player or not
         if isOnPlayer or target ~= "other" or spell.isGreater then
-            if Counts(group, spell) then
+            if not use.isReplacing and Counts(group, spell) then
                 -- it also takes the place of another spell of its group
                 if isOnPlayer then
                     SetGroup(group, "present", spellID, spell.duration and now + spell.duration or nil, "cast", now, true)
@@ -409,8 +434,11 @@ function ns.OnReminderCast(state, spellID, target, now)
                 end
             elseif group.status == "present" and group.isOwn ~= false then
                 -- one the player does not want takes the place of the own one that counts, never of somebody else's
-                local isReplaced = isOnPlayer and group.isOwn
-                SetGroup(group, isReplaced and "absent" or "unknown", group.spellID, nil, isReplaced and "cast" or nil, now)
+                if isOnPlayer and group.isOwn then
+                    SetReplaced(group, now)
+                else
+                    SetGroup(group, "unknown", group.spellID, nil, nil, now)
+                end
             end
         end
     end
@@ -421,6 +449,7 @@ end
 function ns.OnReminderDeath(state, now)
     for _, group in pairs(state.groups) do
         SetGroup(group, "absent", group.spellID, nil, "death", now)
+        group.other = nil
     end
 end
 

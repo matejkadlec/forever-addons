@@ -10,6 +10,10 @@ local POISON_CHOICES = {
     { value = "mindNumbingPoison", name = "Mind-numbing Poison" }, { value = "cripplingPoison", name = "Crippling Poison" }
 }
 
+-- What the note of both choices ends with: the levels of ns.COATINGS
+local POISON_LEVELS = " A poison counts from the level you can use it at: Instant and Crippling Poison from 20, Mind-numbing "
+    .. "Poison from 24, Deadly Poison from 30, Wound Poison from 32. Until then every poison counts."
+
 local REMINDERS = {
     -- the Rogue's: his poisons are items, so there is no spell to know (client tables of 1.60.1.71619)
     {
@@ -37,12 +41,14 @@ local REMINDERS = {
         options = {
             {
                 key = "roguePoisonMain", kind = "choice", name = "Main hand poison I want", default = "any",
-                note = "Any: every poison counts. With one chosen a line also shows while another poison is on your main hand.",
+                note = "Any: every poison counts. With one chosen a line also shows while another poison is on your main hand."
+                    .. POISON_LEVELS,
                 choices = POISON_CHOICES
             },
             {
                 key = "roguePoisonOff", kind = "choice", name = "Off hand poison I want", default = "any",
-                note = "Any: every poison counts. With one chosen a line also shows while another poison is on your off hand.",
+                note = "Any: every poison counts. With one chosen a line also shows while another poison is on your off hand."
+                    .. POISON_LEVELS,
                 choices = POISON_CHOICES
             },
             {

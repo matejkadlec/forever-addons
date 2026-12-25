@@ -551,6 +551,10 @@ local function CheckHand(state, entry, key, facts)
         return nil
     end
     local wanted = entry.weapon.wants and familyByKey[options[entry.weapon.wants[key]]]
+    if wanted and wanted.minLevel and facts.level and facts.level < wanted.minLevel then
+        -- one the character cannot use yet: until then every family counts
+        wanted = nil
+    end
     if wanted and not CanMake(state, entry, wanted) then
         return nil
     end
