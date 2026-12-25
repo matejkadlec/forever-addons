@@ -20,7 +20,8 @@ Every AddOn is standalone, take only the ones you want; only ForeverMarket needs
 - **CurseForge:** the CurseForge app installs these AddOns and keeps them up to date for you ([all of them on one page](https://www.curseforge.com/members/jim_morioriarty/projects)):
   - [Forever Camp Features](https://www.curseforge.com/wow/addons/forever-camp-features)
   - [Forever Craft Queue](https://www.curseforge.com/wow/addons/forever-craft-queue)
-- **GitHub Releases:** coming soon, a zip of each new AddOn version on this repository's Releases page
+  - **Want new versions first?** Each one is out as a Beta for some days before everyone gets it. In the CurseForge app, set the AddOn's release type to Beta; on the website, the Betas are on the AddOn's Files tab
+- **GitHub Releases:** a zip of each new version of these AddOns on this repository's [Releases page](https://github.com/matejkadlec/forever-addons/releases) (Betas are marked "Pre-release")
 - **From this repository, today:** `Code` -> `Download ZIP` at the top of this page (or `git clone https://github.com/matejkadlec/forever-addons.git`), then copy the AddOn folders as [Installation](#️-installation) shows. This is the newest code of every AddOn
 
 Found a bug or have an idea? See [Feedback](#-feedback).
@@ -723,7 +724,7 @@ This repository is developed with AI agents (Claude Code): the maintainer plans 
 - [`CLAUDE.md`](CLAUDE.md) and `.claude/`: what Claude Code needs on top of them (its settings, hooks, delivery skills and the reviewer agent); [`SKILLS.md`](SKILLS.md) lists the workflows
 - [`docs/`](docs/README.md): the documents behind them, among them [`docs/forever-api-notes.md`](docs/forever-api-notes.md), what was verified about Forever's AddOn API (useful to anyone writing AddOns for Forever)
 - `tests/` holds the tests of the logic that runs without the game client, `services/forever-market-feed/` the server part of ForeverMarket's price feed
-- Releases: a pushed tag `<AddOnFolder>-v<version>` (for example `ForeverCampFeatures-v1.1.3`) has the `Release` workflow check that AddOn, zip its folder, attach the zip to a GitHub release and upload it to the AddOn's CurseForge project; [`docs/releasing.md`](docs/releasing.md) is the maintainer's guide, with the CurseForge API token (created in the CurseForge authors console, kept in the repository secret `CURSEFORGE_API_TOKEN`) and the project ID in the `.toc`
+- Releases: once a day the `Due releases` workflow sends what is new on `master` to CurseForge as a Beta, and a Beta of 3 days becomes the Release (FRV-1086). For each version the `Release` workflow checks the AddOn, zips its folder, attaches the zip to a GitHub release and uploads it to the AddOn's CurseForge project; a pushed tag `<AddOnFolder>-v<version>` (for example `ForeverCampFeatures-v1.1.3`) does the same by hand; [`docs/releasing.md`](docs/releasing.md) is the maintainer's guide, with the CurseForge API token (created in the CurseForge authors console, kept in the repository secret `CURSEFORGE_API_TOKEN`) and the project ID in the `.toc`
 
 ## 📜 Licenses
 

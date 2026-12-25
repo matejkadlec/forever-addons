@@ -1,16 +1,25 @@
 #!/usr/bin/env python3
 """Packages one AddOn of addons/ and releases it: the "Release" workflow (.github/workflows/release.yml)
-runs it on a tag <AddOnFolder>-v<version> (for example ForeverCampFeatures-v1.1.3), and as a dry run
-from the Actions tab. The maintainer's guide is docs/releasing.md.
+runs it on a tag <AddOnFolder>-v<version> (for example ForeverCampFeatures-v1.1.3), for the AddOns the
+"Due releases" workflow found due (release_due.py, FRV-1086), and as a dry run from the Actions tab. The
+maintainer's guide is docs/releasing.md.
 
-Subcommands, run by the workflow in this order from the repository root:
+Subcommands, run by the workflow in this order; RELEASE_ROOT names the checkout of the code that is released (a Release
+is built from the commit of its Beta, with the scripts of master):
   prepare      checks RELEASE_TAG against addons/<AddOn>/<AddOn>.toc, writes dist/release.json
+               (then release_due.py state adds the versions already released, and says whether to go on)
   check        luac5.1 -p on every Lua file of the AddOn, then its Lua tests in tests/<addon>/
   build        the changelog (every CHANGELOG.md section since the AddOn's previous release: FRV-667; none
                stops a tag run: FRV-431), then dist/<AddOn>-<version>.zip with only <AddOn>/ at its top
                (without what ## X-Release-Exclude names: FRV-429) and the notes
   cf-metadata  looks up the CurseForge game version IDs, writes dist/curseforge.json
-  cf-upload    uploads the zip with that metadata to the AddOn's CurseForge project
+  mark         gives a GitHub release somebody else made its mark, before the zip goes onto it
+  cf-upload    uploads the zip with that metadata to the AddOn's CurseForge project, once; a Beta that becomes
+               the Release is no new file: its type and name change there
+
+A version is released when its GitHub release says so: its text ends in a hidden line (MARK_RE), "pending" from its
+creation, "started" right before the upload, "uploaded" with the file's ID after it (FRV-1086). So a run that fails
+half way never counts as a release, and an upload whose answer got lost is never sent a second time unasked.
 
 Nothing is uploaded before cf-upload, and each step stops the run with a clear "::error::" line.
 Everything per AddOn comes from its tag and its .toc (## X-Curse-Project-ID for CurseForge, and the
@@ -20,20 +29,29 @@ so the workflow names no AddOn. The API token comes from CURSEFORGE_API_TOKEN an
 Standard library only; tested by tests/github/test_release_addon.py (tests/run.sh).
 """
 
+import base64
+import datetime
+import http.client
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 import uuid
 import zipfile
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.abspath(os.environ.get("RELEASE_ROOT")
+                       or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 DIST = "dist"
 
 CF_API = "https://wow.curseforge.com/api"
+# A project's approved files, newest first (20 a page). Not documented: only read, and nothing fails when it is gone
+CF_PUBLIC_FILES = "https://www.curseforge.com/api/v1/mods/%s/files"
+GITHUB_API = "https://api.github.com"
 # CurseForge's game version type of WoW: Forever (the one the BigWigs packager uploads Forever files to)
 FOREVER_VERSION_TYPE = 88568
 
@@ -46,9 +64,11 @@ TOC_LINE_RE = re.compile(r"^##\s*([^:]+?)\s*:\s*(.*?)\s*$")
 TITLE_CODES_RE = re.compile(r"\|c[0-9A-Fa-f]{8}|\|r|\|T[^|]*\|t|\|A[^|]*\|a")
 # Interface numbers of WoW: Forever (16001 = client 1.60.1), as the packager tells them apart
 FOREVER_INTERFACE_RE = re.compile(r"^16[0-9]{3}$")
-# The heading of a CHANGELOG.md section: "## 1.4.2", or "## 1.4.1 (released 2026-12-16)" for a version that was
-# released without a tag (uploaded to CurseForge by hand)
-SECTION_RE = re.compile(r"^## +" + VERSION + r"(?P<mark> +\(released [0-9]{4}-[0-9]{2}-[0-9]{2}\))? *$")
+# The heading of a CHANGELOG.md section: "## 1.4.2", "## 1.4.1 (released 2026-12-16)" for a version that was released
+# without a tag (uploaded to CurseForge by hand), or "## 1.9.4 (replaces 1.9.3)" for one that fixes what 1.9.3 broke:
+# no version from 1.9.3 up to it becomes a Release by itself (FRV-1086)
+SECTION_RE = re.compile(r"^## +" + VERSION + r"(?: +\(released (?P<released>[0-9]{4}-[0-9]{2}-[0-9]{2})\))?"
+                        r"(?: +\(replaces (?P<replaces>[0-9]+(?:\.[0-9]+)*)\))? *$")
 # The CurseForge relations a .toc declares (FRV-175): its field, the relation type of the upload API; the values are
 # comma separated project slugs (the end of the project's URL, curseforge.com/wow/addons/<slug>), as the BigWigs
 # packager's required-dependencies / optional-dependencies of .pkgmeta
@@ -57,6 +77,12 @@ RELATION_FIELDS = (
     ("X-Curse-Optional-Dependencies", "optionalDependency"),
 )
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+# How far a version got on its way to CurseForge: a hidden line of its GitHub release's text. "none": an AddOn without
+# a CurseForge project, released on GitHub only
+MARK_RE = re.compile(r"<!-- curseforge: (?P<state>pending|started|uploaded|none)(?: (?P<detail>[^<>]*?))? -->")
+# The answers of the "Due releases" button for an upload that got no clear answer
+ANSWER_THERE = "it is on CurseForge"
+ANSWER_NOT_THERE = "it is not on CurseForge"
 # Agent guide files at an AddOn's top level are not AddOn files (AGENTS.md): never shipped
 AGENT_FILES = ("AGENTS.md", "CLAUDE.md")
 # What an AddOn's zip leaves out (FRV-429): its folders and files relative to the AddOn's folder, comma separated,
@@ -71,6 +97,10 @@ FOLDER_ATTR = (0o40755 << 16) | 0x10
 
 class ReleaseError(Exception):
     """A reason to stop the release; printed as an ::error:: line."""
+
+
+class NotUploaded(ReleaseError):
+    """CurseForge certainly did not take the file (it refused it, or was never reached): it may be sent again."""
 
 
 def annotate(kind, message, file=None):
@@ -341,19 +371,65 @@ def version_key(version):
     return tuple(numbers), rank, int(match.group("number") or 0)
 
 
-def tagged_versions(root, addon):
-    """The versions of the AddOn's release tags (<AddOn>-v*) in this clone; the workflow fetches them before."""
-    prefix = "refs/tags/%s-v" % addon
-    output = subprocess.run(
-        ["git", "for-each-ref", "--format=%(refname)", prefix + "*"],
-        cwd=root, check=True, stdout=subprocess.PIPE,
-    ).stdout.decode("utf-8")
-    versions = [ref[len(prefix):] for ref in output.splitlines()]
-    return [version for version in versions if VERSION_RE.match(version)]
+def base_key(version):
+    """The order of the versions themselves: a Beta of 1.2.0 (1.2.0-beta) and the Release 1.2.0 are the same."""
+    return version_key(VERSION_RE.match(version).group("base"))
+
+
+def replaced_by(version, sections):
+    """The version whose CHANGELOG.md section takes this one back ("replaces" it, or an older one before it), or None."""
+    key = base_key(version)
+    for section in sections:
+        if section["replaces"] and version_key(section["replaces"]) <= key < base_key(section["version"]):
+            return section["version"]
+    return None
+
+
+def mark(state, detail=""):
+    """The hidden line of a GitHub release's text that says how far the version got."""
+    return "<!-- curseforge: %s%s -->" % (state, " " + detail if detail else "")
+
+
+def with_mark(body, state, detail=""):
+    """A GitHub release's text with its mark set to this state."""
+    text = MARK_RE.sub("", body or "").rstrip()
+    return "%s\n\n%s\n" % (text, mark(state, detail)) if text else mark(state, detail) + "\n"
+
+
+def release_state(release, zip_name):
+    """(state, detail) of a GitHub release. One without a mark is from before the marks (FRV-1086) when it carries the
+    release zip: all of those reached CurseForge. Without the zip, somebody made it by hand and its run is not done."""
+    found = list(MARK_RE.finditer(release.get("body") or ""))
+    if found:
+        return found[-1].group("state"), found[-1].group("detail") or ""
+    if any(asset.get("name") == zip_name for asset in release.get("assets") or []):
+        return "uploaded", ""
+    return "pending", ""
+
+
+def addon_releases(releases, addon):
+    """The AddOn's GitHub releases as [{"version", "state", "detail", "published"}]; drafts and other tags stay out."""
+    entries = []
+    for release in releases:
+        match = TAG_RE.match(release.get("tag_name") or "")
+        if not match or match.group("addon") != addon or release.get("draft"):
+            continue
+        version = match.group("version")
+        state, detail = release_state(release, "%s-%s.zip" % (addon, version))
+        entries.append({"version": version, "state": state, "detail": detail, "published": release.get("published_at") or ""})
+    return entries
+
+
+def released_versions(entries, project_id):
+    """The versions among addon_releases() that count as released: on CurseForge, or on GitHub for an AddOn without a
+    CurseForge project. A release whose upload failed or is unclear is none (FRV-1086)."""
+    done = ("uploaded",) if project_id else ("uploaded", "none")
+    return [entry["version"] for entry in entries if entry["state"] in done]
 
 
 def changelog_sections(text, where):
-    """The sections of a CHANGELOG.md in its order: [{"version", "marked", "body"}]. Every "## " heading is one, so a
+    """The sections of a CHANGELOG.md in its order: [{"version", "marked" (its release date or
+    ""), "replaces" (a version or ""), "body"}]. Every "## " heading is one, so a
     heading that is none (a typo in its version or its mark) stops the release instead of losing its text."""
     sections = []
     for line in text.replace("\r\n", "\n").split("\n"):
@@ -361,10 +437,14 @@ def changelog_sections(text, where):
             match = SECTION_RE.match(line)
             if not match:
                 raise ReleaseError(
-                    "%s: the heading %r is no version: write \"## 1.4.2\", or \"## 1.4.1 (released 2026-12-16)\" for a "
-                    "version that was uploaded by hand" % (where, line)
+                    "%s: the heading %r is no version: write \"## 1.4.2\", \"## 1.4.1 (released 2026-12-16)\" for a "
+                    "version that was uploaded by hand, or \"## 1.4.3 (replaces 1.4.2)\" for one that fixes what 1.4.2 "
+                    "broke" % (where, line)
                 )
-            sections.append({"version": match.group("version"), "marked": bool(match.group("mark")), "body": []})
+            version, replaces = match.group("version"), match.group("replaces")
+            if replaces and version_key(replaces) >= version_key(version):
+                raise ReleaseError("%s: the heading %r replaces a version that is not older than its own" % (where, line))
+            sections.append({"version": version, "marked": match.group("released") or "", "replaces": replaces or "", "body": []})
         elif sections:
             sections[-1]["body"].append(line)
     for section in sections:
@@ -373,8 +453,8 @@ def changelog_sections(text, where):
 
 
 def previous_release(version, sections, tagged):
-    """The AddOn's newest release before this version: a release tag, or a section marked as released; None without
-    one. Alphas and betas do not count: the next release still tells what changed since the last full one."""
+    """The AddOn's newest release before this version: a released one (released_versions), or a section marked as
+    released; None without one. Alphas and betas do not count: the next release still tells what changed since the last full one."""
     released = list(tagged) + [section["version"] for section in sections if section["marked"]]
     earlier = [other for other in released
                if not VERSION_RE.match(other).group("pre") and version_key(other) < version_key(version)]
@@ -396,8 +476,8 @@ def release_sections(info, sections, tagged):
 
 
 def build_changelog(folder, info, message, dry_run=False, tagged=()):
-    """Return (changelog, source): the AddOn's CHANGELOG.md sections since its previous release (tagged: the versions
-    of its release tags), newest first, each under its version when there are several; without the file the tag's message.
+    """Return (changelog, source): the AddOn's CHANGELOG.md sections since its previous release (tagged: its
+    released versions), newest first, each under its version when there are several; without the file the tag's message.
     With neither a tag run stops (CurseForge wants a change log with every file, FRV-431); a dry run warns and
     goes on with the display name."""
     changelog_path = os.path.join(folder, "CHANGELOG.md")
@@ -442,7 +522,7 @@ def build(root, info, message, dry_run=False):
     addon = info["addon"]
     folder = os.path.join(root, "addons", addon)
     # The changelog first: a tag run without one stops before anything is built or uploaded
-    changelog, source = build_changelog(folder, info, message, dry_run, tagged_versions(root, addon))
+    changelog, source = build_changelog(folder, info, message, dry_run, info.get("released") or ())
     exclude = info.get("exclude") or []
     files = addon_files(root, addon, exclude)
     if not files:
@@ -483,7 +563,8 @@ def build(root, info, message, dry_run=False):
     with open(os.path.join(root, DIST, "release-notes.md"), "w", encoding="utf-8") as handle:
         handle.write(
             "%s\n\n---\n\nInstall: copy the `%s` folder of `%s` into `World of Warcraft/_forever_/Interface/AddOns` "
-            "and restart the game.\n" % (changelog, addon, os.path.basename(info["zip"]))
+            "and restart the game.\n\n%s\n" % (changelog, addon, os.path.basename(info["zip"]),
+                                              mark("pending" if info["project_id"] else "none"))
         )
     print("Built %s (%d entries):" % (info["zip"], len(entries)))
     for name in entries:
@@ -515,9 +596,121 @@ def api_request(url, token, data=None, content_type=None, opener=urllib.request.
         with opener(request, timeout=timeout) as response:
             return response.status, response.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as error:
-        return error.code, error.read().decode("utf-8", "replace")
+        with error:
+            return error.code, error.read().decode("utf-8", "replace")
     except urllib.error.URLError as error:
-        raise ReleaseError("CurseForge could not be reached (%s): %s" % (url, error.reason))
+        # No connection at all: nothing was sent. Any other break may have come after the request arrived
+        never_sent = isinstance(error.reason, (ConnectionRefusedError, socket.gaierror))
+        raise (NotUploaded if never_sent else ReleaseError)("CurseForge could not be reached (%s): %s" % (url, error.reason))
+    except (OSError, http.client.HTTPException) as error:
+        raise ReleaseError("the connection to CurseForge broke (%s): %s" % (url, error or type(error).__name__))
+
+
+class GitHub:
+    """The few calls of GitHub's API the release needs; a read or a text change is tried again when it fails."""
+
+    def __init__(self, repo, token, opener=None, sleep=time.sleep):
+        self.repo, self.token, self.sleep = repo, token, sleep
+        self.opener = opener or urllib.request.urlopen
+
+    def call(self, path, method="GET", data=None):
+        """Return (status, decoded JSON) of repos/<repo>/<path>."""
+        url = "%s/repos/%s/%s" % (GITHUB_API, self.repo, path)
+        error = ""
+        for attempt in range(4):
+            if attempt:
+                self.sleep(2 ** attempt)
+            request = urllib.request.Request(url, method=method, data=None if data is None else json.dumps(data).encode("utf-8"))
+            request.add_header("Accept", "application/vnd.github+json")
+            request.add_header("X-GitHub-Api-Version", "2022-11-28")
+            request.add_header("User-Agent", "forever-addons-release")
+            if self.token:
+                request.add_header("Authorization", "Bearer " + self.token)
+            try:
+                with self.opener(request, timeout=30) as response:
+                    return response.status, json.loads(response.read().decode("utf-8"))
+            except urllib.error.HTTPError as failure:
+                failure.close()
+                error = "HTTP %d" % failure.code
+                if failure.code < 500:
+                    return failure.code, None
+            except (OSError, http.client.HTTPException, ValueError) as failure:
+                error = str(failure) or type(failure).__name__
+        raise ReleaseError("GitHub did not answer %s %s: %s" % (method, path, error))
+
+    def read(self, path):
+        status, answer = self.call(path)
+        if status != 200:
+            raise ReleaseError("GitHub answered %s with HTTP %d" % (path, status))
+        return answer
+
+    def releases(self):
+        """Every release of the repository."""
+        releases, page = [], 1
+        while True:
+            part = self.read("releases?per_page=100&page=%d" % page)
+            releases += part
+            if len(part) < 100:
+                return releases
+            page += 1
+
+    def release(self, tag):
+        """The published release of a tag, or None."""
+        status, release = self.call("releases/tags/" + tag)
+        if status == 404:
+            return None
+        if status != 200:
+            raise ReleaseError("GitHub answered the release of %s with HTTP %d" % (tag, status))
+        return release
+
+    def set_mark(self, release, state, detail=""):
+        """Write the state into the release's text; its other text stays."""
+        body = with_mark(release.get("body"), state, detail)
+        status, _ = self.call("releases/%d" % release["id"], "PATCH", {"body": body})
+        if status != 200:
+            raise ReleaseError("GitHub refused to change the release %s (HTTP %d)" % (release.get("tag_name"), status))
+        release["body"] = body
+
+    def tag_commit(self, tag):
+        """The commit a tag points at, or None without the tag."""
+        status, ref = self.call("git/ref/tags/" + tag)
+        if status == 404:
+            return None
+        if status != 200:
+            raise ReleaseError("GitHub answered the tag %s with HTTP %d" % (tag, status))
+        target = ref["object"]
+        while target["type"] == "tag":
+            target = self.read("git/tags/" + target["sha"])["object"]
+        return target["sha"]
+
+    def text(self, path, ref):
+        """A text file of the repository as it is on a branch now; "" without the file."""
+        status, answer = self.call("contents/%s?ref=%s" % (path, ref))
+        if status == 404:
+            return ""
+        if status != 200:
+            raise ReleaseError("GitHub answered %s with HTTP %d" % (path, status))
+        return base64.b64decode(answer["content"]).decode("utf-8-sig")
+
+    def workflow_runs(self, workflow, sha):
+        """The runs of a workflow on exactly this commit, newest first."""
+        return self.read("actions/workflows/%s/runs?head_sha=%s&per_page=100" % (workflow, sha))["workflow_runs"]
+
+
+def public_files(project_id, opener=None):
+    """{zip name: (file ID, release type)} of the project's newest approved files; ReleaseError when the list cannot
+    be read."""
+    request = urllib.request.Request(CF_PUBLIC_FILES % project_id)
+    request.add_header("Accept", "application/json")
+    request.add_header("User-Agent", "forever-addons-release")
+    try:
+        with (opener or urllib.request.urlopen)(request, timeout=30) as response:
+            files = json.loads(response.read().decode("utf-8"))["data"]
+        kinds = {1: "release", 2: "beta", 3: "alpha"}
+        return {entry["fileName"]: (entry["id"], kinds.get(entry.get("releaseType"), "")) for entry in files}
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as error:
+        raise ReleaseError("CurseForge's public file list of project %s could not be read: %s"
+                           % (project_id, error or type(error).__name__))
 
 
 def resolve_game_versions(versions, names):
@@ -563,18 +756,21 @@ def curseforge_metadata(info, changelog, token, opener=urllib.request.urlopen):
     return metadata
 
 
-def multipart(metadata, zip_name, zip_bytes):
-    """Return (body, content type) of the upload: the fields 'metadata' (JSON) and 'file' (the zip)."""
+def multipart(metadata, zip_name=None, zip_bytes=None):
+    """Return (body, content type) of a call: the field 'metadata' (JSON), and 'file' (the zip) for an upload."""
     boundary = "----forever-addons-" + uuid.uuid4().hex
     parts = [
         # a plain form field, as the packager's curl -F "metadata=<-" sends it
         ("--%s\r\nContent-Disposition: form-data; name=\"metadata\"\r\n\r\n" % boundary).encode("utf-8"),
         json.dumps(metadata).encode("utf-8"),
-        ("\r\n--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"%s\"\r\n"
-         "Content-Type: application/zip\r\n\r\n" % (boundary, zip_name)).encode("utf-8"),
-        zip_bytes,
-        ("\r\n--%s--\r\n" % boundary).encode("utf-8"),
     ]
+    if zip_name is not None:
+        parts += [
+            ("\r\n--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"%s\"\r\n"
+             "Content-Type: application/zip\r\n\r\n" % (boundary, zip_name)).encode("utf-8"),
+            zip_bytes,
+        ]
+    parts.append(("\r\n--%s--\r\n" % boundary).encode("utf-8"))
     return b"".join(parts), "multipart/form-data; boundary=" + boundary
 
 
@@ -584,17 +780,19 @@ def curseforge_upload(info, metadata, zip_bytes, token, opener=no_redirect_open)
     url = "%s/projects/%s/upload-file" % (CF_API, info["project_id"])
     status, response = api_request(url, token, data=body, content_type=content_type, opener=opener, timeout=300)
     if status == 404:
-        raise ReleaseError(
+        raise NotUploaded(
             "CurseForge has no project %s (## X-Curse-Project-ID of addons/%s): check the ID on the project's page"
             % (info["project_id"], info["addon"])
         )
     if status in (401, 403):
-        raise ReleaseError(
+        raise NotUploaded(
             "CurseForge refused the token (HTTP %d): check the CURSEFORGE_API_TOKEN secret and that its account "
             "may upload to project %s" % (status, info["project_id"])
         )
     if status != 200:
-        raise ReleaseError("the CurseForge upload failed (HTTP %d): %s" % (status, response[:500]))
+        # A refusal (3xx, 4xx) took no file; after a server error (5xx) the file may be there all the same
+        raise (NotUploaded if 300 <= status < 500 else ReleaseError)(
+            "the CurseForge upload failed (HTTP %d): %s" % (status, response[:500]))
     try:
         file_id = json.loads(response).get("id")
     except (ValueError, AttributeError):
@@ -604,6 +802,89 @@ def curseforge_upload(info, metadata, zip_bytes, token, opener=no_redirect_open)
         raise ReleaseError("CurseForge answered the upload without a file ID, so it may not have arrived: %s"
                            % response[:300])
     return file_id
+
+
+def utc_now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def upload_once(github, info, metadata, zip_bytes, token, answer="", opener=no_redirect_open, public_opener=None):
+    """Upload the version unless CurseForge has it already; return the file's ID ("" when only he said it is there).
+    The release's mark says "started" before the file leaves, so whatever breaks after that is never sent again
+    before the public list or the maintainer's answer settles whether it arrived."""
+    release = github.release(info["tag"])
+    if release is None:
+        raise ReleaseError("there is no GitHub release %s to record the upload on: nothing was uploaded" % info["tag"])
+    zip_name = os.path.basename(info["zip"])
+    state, detail = release_state(release, zip_name)
+    # A release without a mark is no proof here: this run put the zip onto it a step ago
+    if state == "uploaded" and MARK_RE.search(release.get("body") or ""):
+        print("%s is on CurseForge already (%s): nothing to upload" % (zip_name, detail or "recorded"))
+        return detail.split(" ")[0]
+    if state != "started":
+        answer = ""
+        if info.get("promotes") and beta_becomes_release(info, metadata, token, opener):
+            github.set_mark(release, "uploaded", "%s %s" % (info["promotes"], utc_now()))
+            print("The Beta's file %s of CurseForge project %s is the Release %s now" % (
+                info["promotes"], info["project_id"], info["version"]))
+            return str(info["promotes"])
+    if answer == ANSWER_THERE:
+        github.set_mark(release, "uploaded", "by-hand " + utc_now())
+        notice("%s: recorded as on CurseForge, as you said; nothing was uploaded" % zip_name)
+        return ""
+    try:
+        listed = public_files(info["project_id"], public_opener).get(zip_name)
+    except ReleaseError as error:
+        notice("%s. The upload goes by the GitHub release alone" % error)
+        listed = None
+    if listed is not None:
+        github.set_mark(release, "uploaded", "%s %s" % (listed[0], utc_now()))
+        notice("%s is in CurseForge's public list already (file %s): nothing was uploaded" % (zip_name, listed[0]))
+        return str(listed[0])
+    if state == "started" and answer != ANSWER_NOT_THERE:
+        raise ReleaseError(
+            "an earlier run sent %s to CurseForge and got no clear answer, so it may be there. Look at the Files tab of "
+            "project %s in the authors console, then run Actions -> Due releases -> Run workflow for %s with the answer "
+            "\"%s\" or \"%s\"" % (zip_name, info["project_id"], info["addon"], ANSWER_THERE, ANSWER_NOT_THERE)
+        )
+    github.set_mark(release, "started", utc_now())
+    try:
+        file_id = curseforge_upload(info, metadata, zip_bytes, token, opener=opener)
+    except NotUploaded as refusal:
+        try:
+            github.set_mark(release, "pending")
+        except ReleaseError as error:
+            raise ReleaseError("%s. The release also still says that the upload started (%s): answer the next run with "
+                               "\"%s\"" % (refusal, error, ANSWER_NOT_THERE))
+        raise
+    except ReleaseError as error:
+        raise ReleaseError("%s. It is unclear whether CurseForge has %s: docs/releasing.md, When a run fails" % (error, zip_name))
+    print("Uploaded %s to CurseForge project %s as file %s" % (zip_name, info["project_id"], file_id))
+    github.set_mark(release, "uploaded", "%d %s" % (file_id, utc_now()))
+    return str(file_id)
+
+
+def beta_becomes_release(info, metadata, token, opener=no_redirect_open):
+    """Give the Beta's file on CurseForge (info["promotes"], its ID) the type Release and the Release's name and
+    changelog, through the upload API's update-file. Doing it twice changes nothing, so a lost answer is simply tried
+    again by the next run. Return False when CurseForge refuses the change of this file."""
+    change = {"fileID": int(info["promotes"]), "changelog": metadata["changelog"], "changelogType": metadata["changelogType"],
+              "displayName": metadata["displayName"], "releaseType": metadata["releaseType"]}
+    body, content_type = multipart(change)
+    status, response = api_request("%s/projects/%s/update-file" % (CF_API, info["project_id"]), token, data=body,
+                                   content_type=content_type, opener=opener)
+    if status == 200:
+        try:
+            if isinstance(json.loads(response).get("id"), int):
+                return True
+        except (ValueError, AttributeError):
+            pass
+        raise ReleaseError("CurseForge answered the change of file %s without a file ID: %s" % (info["promotes"], response[:300]))
+    if status in (401, 403, 429) or status >= 500:
+        raise ReleaseError("CurseForge did not change the type of file %s (HTTP %d): %s" % (info["promotes"], status, response[:300]))
+    warning("CurseForge refused to make the Beta's file %s the Release (HTTP %d: %s): the same code is uploaded as a "
+            "Release instead" % (info["promotes"], status, response[:300]))
+    return False
 
 
 def write_outputs(info, path):
@@ -621,18 +902,23 @@ def load_info(root):
         return json.load(handle)
 
 
-def main(argv=None, root=ROOT, env=None, opener=None):
+def save_info(root, info):
+    os.makedirs(os.path.join(root, DIST), exist_ok=True)
+    with open(os.path.join(root, DIST, "release.json"), "w", encoding="utf-8") as handle:
+        json.dump(info, handle, indent=2)
+
+
+def main(argv=None, root=ROOT, env=None, opener=None, github=None, public_opener=None):
     argv = sys.argv[1:] if argv is None else argv
     env = os.environ if env is None else env
     command = argv[0] if argv else ""
     dry_run = env.get("DRY_RUN", "").lower() == "true"
     token = env.get("CURSEFORGE_API_TOKEN", "")
+    github = github or GitHub(env.get("GITHUB_REPOSITORY", ""), env.get("GH_TOKEN", ""))
     try:
         if command == "prepare":
             info = prepare(root, env.get("RELEASE_TAG", ""))
-            os.makedirs(os.path.join(root, DIST), exist_ok=True)
-            with open(os.path.join(root, DIST, "release.json"), "w", encoding="utf-8") as handle:
-                json.dump(info, handle, indent=2)
+            save_info(root, info)
             write_outputs(info, env.get("GITHUB_OUTPUT"))
             print("Release %s %s (%s) of addons/%s/, WoW: Forever %s%s" % (
                 info["addon"], info["version"], info["release_type"], info["addon"],
@@ -648,6 +934,8 @@ def main(argv=None, root=ROOT, env=None, opener=None):
             return 0
         if command == "build":
             info = load_info(root)
+            if "released" not in info:
+                raise ReleaseError("dist/release.json has no released versions: run release_due.py state before build")
             build(root, info, tag_message(root, info["tag"]), dry_run=dry_run)
             return 0
         if command == "cf-metadata":
@@ -671,6 +959,14 @@ def main(argv=None, root=ROOT, env=None, opener=None):
                 info["project_id"], os.path.basename(info["zip"]), " (dry run: not uploaded)" if dry_run else ""))
             print(json.dumps(metadata, indent=2))
             return 0
+        if command == "mark":
+            info = load_info(root)
+            release = github.release(info["tag"])
+            if release is None:
+                raise ReleaseError("there is no GitHub release %s" % info["tag"])
+            if not MARK_RE.search(release.get("body") or ""):
+                github.set_mark(release, "pending" if info["project_id"] else "none")
+            return 0
         if command == "cf-upload":
             info = load_info(root)
             if dry_run:
@@ -686,11 +982,10 @@ def main(argv=None, root=ROOT, env=None, opener=None):
                 raise ReleaseError("dist/curseforge.json has no game version IDs: run cf-metadata with the token first")
             with open(os.path.join(root, info["zip"]), "rb") as handle:
                 zip_bytes = handle.read()
-            file_id = curseforge_upload(info, metadata, zip_bytes, token, opener=opener or no_redirect_open)
-            print("Uploaded %s to CurseForge project %s as file %s" % (
-                os.path.basename(info["zip"]), info["project_id"], file_id))
+            upload_once(github, info, metadata, zip_bytes, token, answer=env.get("ANSWER", ""),
+                        opener=opener or no_redirect_open, public_opener=public_opener)
             return 0
-        raise ReleaseError("usage: release_addon.py prepare|check|build|cf-metadata|cf-upload")
+        raise ReleaseError("usage: release_addon.py prepare|check|build|cf-metadata|mark|cf-upload")
     except ReleaseError as error:
         annotate("error", error)
         return 1
