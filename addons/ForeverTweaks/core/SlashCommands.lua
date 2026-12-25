@@ -27,11 +27,13 @@ local function PrintHelp()
     PrintHelpLine("zone <8-24|hide|default>", "Minimap zone text font size, hide it, or Blizzard default")
     PrintHelpLine("chat <8-24|auto|default>", "Chat input font size, match the chat window, or Blizzard default")
     PrintHelpLine("history <on|off>", "Browse sent messages with Up / Down, without Alt (not in combat)")
+    PrintHelpLine("copy", "Open a window with every line of the chat window as text to copy")
+    PrintHelpLine("copy <on|off>", "Copying from the chat, also by a click on a channel's name")
     PrintHelpLine("arrow map <0.3-2|default>", "World map player arrow scale")
     PrintHelpLine("arrow minimap <1-3|default>", "Bigger minimap player arrow (it cannot be made smaller)")
     PrintHelpLine("anon [on|off]", "Anonymous mode for screenshots: hide player, pet and guild names, player tooltips and the chat")
     PrintHelpLine("options", "Open the settings")
-    PrintHelpLine("debug", "Show the state of the chat history, the player arrows and the anonymous mode")
+    PrintHelpLine("debug", "Show the state of the chat history, chat copy, the player arrows and the anonymous mode")
     PrintHelpLine("help", "Show this help")
 end
 
@@ -113,6 +115,28 @@ local function HandleHistory(args)
         return false
     else
         PrintInvalidValue("history", args[1], "on or off")
+        return false
+    end
+end
+
+local function PrintCopyStatus()
+    local settings = FTW.GetSettings()
+    local isReady, seen, clicked = FTW.GetChatCopyStatus()
+    FTW.Print(string_format("Chat copy: %s, click on a channel's name: %s, ready: %s, names under the mouse: %d, clicked: %d",
+        settings.chatCopy and "on" or "off", settings.chatCopyClick and "on" or "off", tostring(isReady), seen, clicked))
+end
+
+-- /ftw copy opens the window, /ftw copy <on|off> switches all copying from the chat
+local function HandleCopy(args)
+    local value = args[1] and string_lower(args[1])
+    if value == nil then
+        FTW.OpenChatCopy()
+        return false
+    elseif value == "on" or value == "off" then
+        FTW.SetOption("chatCopy", value == "on")
+        FTW.Print("Chat copy:", value)
+    else
+        PrintInvalidValue("copy", args[1], "on or off")
         return false
     end
 end
@@ -213,6 +237,7 @@ end
 -- /ftw debug
 local function PrintDebug()
     PrintHistoryStatus()
+    PrintCopyStatus()
     PrintArrowStatus()
     PrintAnonStatus()
 end
@@ -241,6 +266,7 @@ local SUBCOMMANDS = {
     ["zone"] = { handler = WithDisabledNotice(HandleZone), args = 1 },
     ["chat"] = { handler = WithDisabledNotice(HandleChat), args = 1 },
     ["history"] = { handler = WithDisabledNotice(HandleHistory), args = 1 },
+    ["copy"] = { handler = WithDisabledNotice(HandleCopy), minArgs = 0, maxArgs = 1 },
     ["arrow"] = { handler = WithDisabledNotice(HandleArrow), minArgs = 1, maxArgs = 2 },
     ["anon"] = { handler = WithDisabledNotice(HandleAnon), minArgs = 0, maxArgs = 1 }
 }

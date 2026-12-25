@@ -81,6 +81,11 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - Chat input font size: matches the chat window font size, custom size (8 - 24), or Blizzard default
 - Chat history on plain `Up`/`Down` while typing, like on older clients (Blizzard only supports `Alt + Up/Down`)
   - Works through temporary key bindings while the chat input has focus; not available when chat is opened in combat
+- Copy text from the chat: a small window shows chat lines as plain text, selected and ready for `Ctrl+C`
+  - A click on a channel's name (`[2. Trade]`) puts that line into the window, a click on another one adds it below; `Clear` empties the window, `Esc` closes it. Player names, items and other links work as before, and so do right-click and `Shift`+click on the channel's name; a plain click on it no longer opens the chat input on that channel
+  - `/ftw copy`, or a key you bind to `Copy text from the chat` in `Options -> Keybindings -> Jim's Forever AddOns`, opens the window with every line the selected chat window still holds, also system messages, loot and what AddOns printed
+  - `Copy text from the chat` in the settings (or `/ftw copy off`) turns all of it off, the click, the command and the key; `Click on a channel's name copies its line` turns off only the click
+  - A line the game hides from AddOns (in some fights) stands there as `(hidden by the game)`; while the anonymous mode hides the chat, nothing can be copied from it
 - World map player arrow scale (0.3 - 2)
 - Bigger minimap player arrow (1 - 3)
   - Both arrows keep their size in the settings while they are switched off
@@ -97,10 +102,11 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/ftw zone <8-24|hide|default>`
   - `/ftw chat <8-24|auto|default>`
   - `/ftw history <on|off>`
+  - `/ftw copy` opens the window with every line of the chat window, `/ftw copy <on|off>` turns copying from the chat on or off
   - `/ftw arrow map <0.3-2|default>`, `/ftw arrow minimap <1-3|default>`
   - `/ftw anon` turns the anonymous mode on or off, `/ftw anon on|off` sets it
   - `/ftw options` opens the settings
-  - `/ftw debug` prints the state of the chat history, the player arrows and the anonymous mode
+  - `/ftw debug` prints the state of the chat history, chat copy, the player arrows and the anonymous mode
   - `/ftw help` shows help
   - Values are rounded to the settings panel steps (font sizes to whole numbers, map arrow to 0.05, minimap arrow to 0.1)
 - Settings panel: `Jim's Forever AddOns -> Tweaks` with every option above, a tooltip on each, for all characters or [per character](#shared-by-all-minimap-button-and-jfa), with `Defaults`, `Import` and `Export`

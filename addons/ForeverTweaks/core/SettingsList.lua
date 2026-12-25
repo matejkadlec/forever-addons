@@ -35,6 +35,12 @@ local LIST = {
     { path = "chatHistoryArrows", kind = "boolean", default = true, group = "Chat history", tweak = "ChatHistory",
         label = "Browse sent messages with Up / Down, without Alt (not in combat)" },
 
+    -- the first one switches all of it: the click, /ftw copy and the key
+    { path = "chatCopy", kind = "boolean", default = true, group = "Chat copy", tweak = "ChatCopy",
+        label = "Copy text from the chat" },
+    { path = "chatCopyClick", kind = "boolean", default = true, group = "Chat copy", tweak = "ChatCopy",
+        label = "Click on a channel's name copies its line" },
+
     -- a scale is kept while its switch is off
     { path = "mapArrow", kind = "boolean", default = true, label = "Custom world map arrow size", group = "Player arrows",
         tweak = "MapArrow" },
@@ -51,7 +57,7 @@ FTW.settings = JimsForeverAddOns:NewSettings({
     name = "Tweaks",
     title = FTW.ADDON_FULL_NAME,
     prefix = FTW.ADDON_PREFIX,
-    description = "Minimap zone text, chat input and history, player arrows, anonymous mode",
+    description = "Minimap zone text, chat input, history and copying, player arrows, anonymous mode",
     list = LIST,
     hasTransfer = true,
     -- another set or many new values at once: at login this can come before the world is entered, which applies all of it

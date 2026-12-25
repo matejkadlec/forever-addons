@@ -51,6 +51,7 @@ local function Login(db, name)
         return frame
     end
     env.MinimalSliderWithSteppersMixin = { Event = { OnValueChanged = "OnValueChanged" } }
+    env.EventRegistry = { RegisterCallback = function() end }
     env.GameTooltip = env.CreateFrame()
     function env.GameTooltip:SetText(text) env.tip = { text } end
     function env.GameTooltip:AddLine(text) table.insert(env.tip, text) end
@@ -111,6 +112,7 @@ end
 
 local DEFAULTS = {
     enabled = true, zoneMode = "size", zoneSize = 14, chatMode = "auto", chatSize = 14, chatHistoryArrows = true,
+    chatCopy = true, chatCopyClick = true,
     mapArrow = true, arrowScale = 0.9, minimapArrow = false, minimapArrowScale = 1.5
 }
 
@@ -251,12 +253,16 @@ H.test("a control that does not count is greyed and says why", function()
     end
     Grey("zoneSize", nil)
     Grey("chatSize", 'Needs "Custom font size".')
+    Grey("chatCopyClick", nil)
+    ns.SetOption("chatCopy", false)
+    Grey("chatCopyClick", 'Needs "Copy text from the chat".')
+    ns.SetOption("chatCopy", true)
     Grey("minimapArrowScale", 'Needs "Bigger minimap arrow (drawn over the default one)".')
     Grey("anonHideChat", 'Needs "Anonymous mode (for screenshots)".')
     ns.SetAnonymousMode(true)
     Grey("anonHideChat", nil)
     ns.SetOption("enabled", false)
-    for _, name in ipairs({ "zoneModehide", "zoneSize", "chatHistoryArrows", "mapArrow", "arrowScale" }) do
+    for _, name in ipairs({ "zoneModehide", "zoneSize", "chatHistoryArrows", "chatCopy", "chatCopyClick", "mapArrow", "arrowScale" }) do
         Grey(name, 'Needs "Enable Forever Tweaks".')
     end
     Grey("anonMode", "Forever Tweaks is disabled for the character you play.")
@@ -278,7 +284,8 @@ H.test("/ftw options, debug and the older status commands; the help lists no sta
     Has(history, "Chat history: on, lines: 0, bindings active: false, in combat: false")
     Has(arrow, "World map arrow: 0.9, minimap arrow: default")
     Has(anon, "Anonymous mode: off, active: false")
-    H.eq(Lines("debug"), table.concat({ history, arrow, anon }, "\n"), "debug prints all three")
+    local copy = "[FTW] Chat copy: on, click on a channel's name: on, ready: true, names under the mouse: 0, clicked: 0"
+    H.eq(Lines("debug"), table.concat({ history, copy, arrow, anon }, "\n"), "debug prints all four")
     local help = Lines("help")
     H.eq(help:find("status", 1, true), nil, "no status in the help")
     Has(help, "/ftw options - ")
