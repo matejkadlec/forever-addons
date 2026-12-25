@@ -14,7 +14,12 @@ local function Bars() ns.RefreshBars() end
 local function Helper() ns.UpdateSealHelper() end
 local function Text() ns.RestyleSealHelper() end
 local function Conditions() ns.RefreshConditions() end
-local function Meter() ns.RefreshSealMeter() end
+local function SealPair() ns.RefreshSealPair() end
+local function Mana() ns.RefreshSealMana() end
+local function Meter()
+    ns.RefreshSealMeter()
+    ns.RefreshSealPair()
+end
 local function Place()
     ns.LayoutSealHelper()
     ns.RefreshEditMode()
@@ -59,6 +64,9 @@ local function ListSettings()
     local function Seconds(limit)
         return { min = limit.min, max = limit.max, unit = " s" }
     end
+    local function Percent(limit)
+        return { min = limit.min, max = limit.max, unit = "%" }
+    end
     -- the look of each kind of text under a path; groupPrefix: before the kind's name in the import's preview
     local function AddLooks(prefix, kinds, looks, Apply, groupPrefix)
         for _, kind in ipairs(kinds) do
@@ -80,18 +88,31 @@ local function ListSettings()
     Add("width", "number", defaults.width, "Width", Bars, Pixels(ns.LIMITS.width))
     Add("height", "number", defaults.height, "Height", Bars, Pixels(ns.LIMITS.height))
     Add("showIcon", "boolean", defaults.showIcon, "Show the spell's icon", Bars)
+    local warnUnder = Seconds(ns.LIMITS.warnUnder)
+    warnUnder.Format = function(value) return value == 0 and "off" or value .. " s" end
+    Add("warnUnder", "number", defaults.warnUnder, "Warning color under", Bars, warnUnder)
+    Add("warnColor", "color", defaults.warnColor, "Warning color", Bars)
+    Add("warnOpacity", "number", defaults.warnOpacity, "Warning color, opacity", Bars, Percent(ns.LIMITS.opacity))
     for _, spell in ipairs(ns.SPELLS) do
         local path = "spells." .. spell.key
         group = spell.name
         Add(path .. ".enabled", "boolean", spell.enabled, spell.max > 1 and "Show the bars" or "Show the bar", Activation)
         Add(path .. ".color", "color", spell.color, "Color", Bars)
+        Add(path .. ".opacity", "number", 100, "Opacity", Bars, Percent(ns.LIMITS.opacity))
     end
+    group = "Totems"
+    Add("shortTotems", "boolean", defaults.shortTotems, "Only totems that last under a minute", Activation)
 
     group = "Unsealed Wrath"
     local helper = ns.DefaultSealHelper()
     Add("unsealedWrath", "boolean", defaults.unsealedWrath, "Enable Unsealed Wrath swing timer", Activation)
+    Add("wrathHelper.dynamic", "boolean", helper.dynamic, "Enable dynamic seal switching", SealPair)
     Add("wrathHelper.switchAt", "choice", helper.switchAt, "Switch seals at", Helper, { choices = ns.SWITCH_STACKS })
     Add("wrathHelper.wrongSeal", "choice", helper.wrongSeal, "With the wrong seal up", Helper, { choices = ns.WRONG_SEAL })
+    Add("wrathHelper.wisdom", "boolean", helper.wisdom, "Prefer Seal of Wisdom when out of mana", Mana)
+    Add("wrathHelper.wisdomUnder", "number", helper.wisdomUnder, "Below this much mana", Mana, Percent(ns.MANA_UNDER))
+    Add("wrathHelper.wisdomBack", "number", helper.wisdomBack, "Back to the damage seals from", Mana,
+        Percent(ns.MANA_BACK))
     for _, key in ipairs({ "always", "inCombat", "afterCombat", "stacksLeft", "inGroup", "inDungeon", "inBattleground",
         "enemyTargeted", "hideMounted", "hideResting" }) do
         Add("wrathHelper.conditions." .. key, "boolean", helper.conditions[key], ns.CONDITION_NAMES[key], Conditions)

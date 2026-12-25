@@ -659,6 +659,8 @@ H.test("a cast of a recipe that is not queued changes nothing", function()
     H.eq(ns.OnCrafted(queue, run, 12345), nil, "no row")
     H.eq(queue[1].count, 2, "count")
     H.eq(run.crafts, 0, "crafts")
+    H.eq(ns.OnCrafted(queue, run, 12345, true), nil, "no row either for a cast of the run's own batch (FRV-1001)")
+    H.same({ run.crafts, run.recipes[12345], #queue }, { 1, true, 1 }, "but it counts")
 end)
 
 H.test("the summaries use the singular for one", function()

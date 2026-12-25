@@ -687,6 +687,32 @@ H.test("amount: a pick added with your max prices keeps them when its accepted a
     H.same(FM.SetPickEntry("201").prices, { [MAT] = 1200 }, "still saved")
 end)
 
+H.test("completed: unfrozen it counts in the plan's number of picks again at once, its gold with the next plan (FRV-1018)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    local function Rows()
+        local n = 0
+        for _, p in ipairs(FM.trade.picks) do if not p.extra and not FM.PickDone(p) then n = n + 1 end end
+        return n
+    end
+    local picks = FM.trade.pickPlan
+    w.Craft("201", 2)
+    env.clock = env.clock + 60
+    H.same({ FM.SetPickAmount("201", 2) }, { true }, "its total: the 2 that are made")
+    env.FlushTimers()
+    H.same({ FM.PickDone(w.Pick("201")), FM.trade.pickPlan, Rows() }, { true, picks - 1, picks - 1 }, "completed: none of the plan's picks")
+    local need, expected = FM.trade.pickNeed, FM.trade.pickExpected
+    FM.trade.pickSlots = picks - 1
+    H.same({ FM.UnfreezePick("201") }, { true }, "unfrozen")
+    H.same({ FM.trade.pickPlan, Rows(), FM.trade.pickSlots }, { picks, picks, picks }, "a pick again, with a place")
+    H.same({ FM.trade.pickNeed, FM.trade.pickExpected }, { need, expected }, "the gold and Expected wait")
+    -- one that is not completed counted before
+    w = World()
+    FM = w.FM
+    w.Craft("201", 1)
+    H.same({ FM.UnfreezePick("201"), FM.trade.pickPlan }, { true, picks }, "half made: the same number")
+end)
+
 H.test("completed: a recipe learned out of scope, a target lowered to what is done take nothing more (FRV-626, review round 1 of PR 233)", function()
     local w = World()
     local FM, env = w.FM, w.env

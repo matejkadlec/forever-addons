@@ -847,7 +847,7 @@ end
 
 -- A pick's notes under a material line: why the plan buys one it could craft (FRV-78, FRV-69), or how much dearer
 -- buying what it crafts would have been. extended: Extended Materials tooltip (FRV-546); off, only the notes that
--- explain the dearer way (no units left to craft it, the recipe, its cooldown, no price)
+-- explain the dearer way (no units left to craft it, the recipe, its cooldown, its crafting station, no price)
 local function PlanNotes(m, e, notes, extended, gone)
     if gone and gone.lost > 0 then
         notes[#notes + 1] = { string_format("%s of yours %s gone (used, sold or another pick has %s): bought again", Count(gone.lost),
@@ -877,6 +877,9 @@ local function PlanNotes(m, e, notes, extended, gone)
     elseif type(why) == "table" and type(why.cooldown) == "string" then
         -- its recipe's cooldown (FRV-520): ready later, or the plan's one cast is another pick's or run's
         notes[#notes + 1] = { "bought: " .. why.cooldown }
+    elseif type(why) == "table" and type(why.station) == "string" then
+        -- the crafting station its recipe needs (FRV-1003): none its character can place now, or no time left there
+        notes[#notes + 1] = { "bought: " .. why.station }
     elseif e.noCraft == "recipe not learned" then
         notes[#notes + 1] = { "bought: recipe not learned" }
     elseif type(e.noCraft) == "table" and e.noCraft.missing then

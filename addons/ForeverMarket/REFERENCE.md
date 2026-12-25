@@ -1060,6 +1060,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * Craft, Learn and Level up, where no plan buys one, have the line for a station you hold, placed or can craft ("you
     have none: craft one or buy one on the AH (from 4g 69s 0c)"). A recipe without a station has none of this. A pick
     frozen before 1.203 keeps its old texts. Not yet verified in game
+  * **For a material** (1.226.21, FRV-1003): a material the plan crafts itself (leather to cure, say) can need a station too.
+    The pick then has it like its own, with the material named: "buy a Tanning Rack up to 2g 10s 0c and use it for Cured
+    Rugged Hide", "Station: Tanning Rack, buy one on the AH up to 2g 10s 0c (for Cured Rugged Hide)" ("for its materials"
+    for more than one). Its price comes out of Expected and goes into Invest, and it is one of the plan's purchases. A
+    station the pick's own recipe needs anyway serves both. Once the pick has crafted all of that material, the step goes
+    and the line says "needed no more": a new plan keeps no gold for another one. When the plan crafts a material at a station and when it buys it: One crafting
+    station a plan below
 * **One station for several picks** (1.112, FRV-407; `Groups` in trade/Picks.lua `FM.ComputePicks`,
   `FM.PickOnlyWithText`): picks that need the same station you do not have share it, and the plan buys it once. In
   each look the planner also judges, for each such station on the AH, the candidates that need it as if it were
@@ -1068,8 +1075,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   you already hold of a recipe (a Stock pick) need no station and join no group. Each of them pays out of its
   Expected the part of the price that its own profit is of the group's ("Station  -2g 50s  its share, out of
   Expected"), so none of them shows a loss, and the station
-  is in the buy list of one of them: the first that pays for it alone, else the best. The group's rate is that of its
-  whole profit, gold and time, in every Picks formula (Optimized profit, Maximize PPG, Maximize PPH), and it takes
+  is in the buy list of one of them: the first that pays for it alone, with all its crafts there, else the first of the
+  group. The group's rate is that of its
+  whole profit, gold and time, in every Picks formula (Optimized profit, Maximize PPG, Maximize PPH). The 15 minutes a
+  camp feature stands are shared too (1.226.21, FRV-1004): the group holds as many as its time has room for, the last one
+  with the crafts that still fit. When not all fit, a recipe that earns little for its time there makes room for the
+  others, also one that would pay for the station alone, and one whose crafts left there do not pay is left out while the
+  others go on without it. The group takes
   its places when that rate beats the best single pick, all of them or none: in the plan only while there are
   places for all of them, and in "Also good, but out of scope" (judged on its own, as a group) only all of them, so
   a group that does not fit the plan goes there whole; the dynamic count (FRV-268) counts its picks too. A pick of
@@ -1158,9 +1170,33 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     note below. A number of yours that brings another station into the plan shown lets Refresh wait: the next plan goes by
     it. Taken back, the pick leaves with the reason above
   * A plan that is held (FRV-768) ends in a new one when a pick of its own needs a station that no longer stands while the
-    cooldown runs
-  * Not covered: a station that only a material needs which the plan crafts itself, and whether all crafts at one station
-    fit into its 15 minutes. That the cooldown is each character's own is what the saved data shows
+    cooldown runs, also for a material it still has to craft (FRV-1003)
+  * **Materials crafted at a station** (1.226.21, FRV-1003; `FM.CampMats` in trade/Picks.lua) count the same: a material is
+    crafted there only when its station is the one the pick's own recipe uses, the plan's one, or one of yours that still
+    stands. Else the plan buys the material, and its line on the pick says why: "bought: needs a Tanning Rack, the plan
+    uses a Sewing Machine (1 hour shared cooldown)" (or "this pick uses ...", or the cooldown with its minutes). The pick is
+    left out only when nobody sells the material ("Cured Rugged Hide needs a Tanning Rack: your camp features are on
+    cooldown for 37 min") or when it earns too little with the material bought
+    * A station that costs more than crafting the material saves is not bought: "bought: a Tanning Rack (2g 10s 0c) would
+      cost more than it saves". Each pick is judged both ways and the better one stays
+    * When the plan chooses its station, a pick that needs one for a material only counts with what crafting the material
+      earns more than buying it
+    * Your own pick crafts a material nobody sells at a second station all the same: both are in its steps, with the note
+      below
+  * **The 15 minutes** (1.226.21, FRV-1004; `FM.StationSeconds` in trade/Stations.lua): all crafts of the plan at one station,
+    its materials' included, fit into the 15 minutes it stands, less 1 minute for the way there, its window and the next
+    recipe. A craft counts with its cast time and the gap after it (13 seconds while the client does not tell the cast time).
+    A station of yours that stands already has only the whole minutes left of it, less the same minute; of another
+    character's nothing is known, so it counts as a new one
+    * The picks take the time in the plan's order. One that would run past the end gets fewer units: "Stops there: the
+      Tanning Rack stands 15 minutes: no more crafts fit." ("... stands only 4 more minutes: ..."). One with no time left is out
+      of scope: "Not in the plan: the Tanning Rack stands 15 minutes: the plan's other crafts there leave no time for it."
+    * A material crafted there takes its time too. When the pick then makes fewer units, it is also judged buying the
+      material, and the better one stays
+    * **Your own picks** (accepted, frozen, added or with your number) come first and are never made smaller; an accepted one
+      counts with the crafts it has left. When they alone take longer, each of them says so: "Your own picks craft 20 min at
+      the Tanning Rack: the Tanning Rack stands 15 minutes. Craft the rest at another one an hour later."
+  * That the cooldown is each character's own is what the saved data shows
     ([forever-api-notes](../../docs/forever-api-notes.md)). Not yet verified in game
 * **One camp feature at a time** (1.144, FRV-523; `FM.CampNotes`, `FM.AddCampNotes` in trade/Sources.lua): since 1.226.4
   only your own picks (accepted, frozen, added or with your number) can need different stations of one character. The
@@ -1170,7 +1206,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Tanning Rack, or wait." (the minutes as of the plan; "Bankalt's camp features ..." for another character's). A note only:
   amounts, order and confidence stay, since someone else's station nearby is common. A station you
   placed that still stands needs none (1.203, FRV-740). Only the
-  plan's picks that craft get it (not a Stock pick, a flip, a resell or a pick out of scope). Not yet verified in game
+  plan's picks that craft get it (not a Stock pick, a flip, a resell or a pick out of scope), and since 1.226.21 (FRV-1006)
+  a completed one that is still shown counts as no station of the plan. A cooldown that began before the computer was last
+  started is told with its real minutes (1.226.21, FRV-1006). Not yet verified in game
 * Skill-up colors (1.80, FRV-291, `trade/SkillUp.lua`): a recipe's color at your skill now, as the profession window
   colors it: **Orange** (every craft a skill-up) below its yellow point, **Yellow** (usually) from it, **Green**
   (sometimes) from halfway to gray, **Gray** (never) from its gray point; a recipe still to learn that every known way
@@ -2762,8 +2800,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         a held plan's does.
       * **Unfreeze this plan** gives it back to the plan: it stays as shown until the next one (1.175, FRV-673; until
         1.174 Auto-refresh on made one at once), which chooses it as any other (one Auto-refresh makes keeps a craft's
-        target and what you crafted of it). Ignore ends it too. The sniper follows a frozen pick in a new plan with what it still has to buy, never
-        its plan's units again. The plan log marks it "e" (set by you) and the picks around it "r".
+        target and what you crafted of it). A completed pick you unfreeze counts among the plan's picks again at once, its
+        gold and Expected with the next plan (1.226.11, FRV-1018). Ignore ends it too. The sniper follows a frozen pick in
+        a new plan with what it still has to buy, never its plan's units again. The plan log marks it "e" (set by you) and
+        the picks around it "r".
     * **Linked picks** (1.187, FRV-722; `trade/PickLinks.lua`): when one pick of the plan makes an item another pick buys
       at the AH as a material (Refined Deeprock Salt, pick #1, for Devilsaur Leggings, pick #2), the two stay two picks,
       but the second takes the first one's units before it buys any. Until 1.186 the salt went on the AH while the
@@ -2799,8 +2839,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         Expected counts them at that price instead of their sale, and its deposit is only of what it lists. So the
         summary's Invest, the budget and Expected count each unit once, and a new plan spends the gold saved on further
         picks. What a frozen or accepted pick buys again (its crafts took units another pick needs) comes off the budget and
-        the cheap listings before the plan's own picks take theirs (1.226.6, FRV-958). Their place in the plan does not
-        change: each pick is still judged as if it bought and listed everything.
+        the cheap listings before the plan's own picks take theirs (1.226.6, FRV-958), also where the plan chooses its number
+        of picks beside your set picks (1.226.11, FRV-1019). Their place in the plan does not change: each pick is still
+        judged as if it bought and listed everything.
       * **A frozen pick** stays as you froze it (its plan, its prices, its saved copy); only where the units come from
         changes, so it never costs more than when it was frozen. When the maker is hidden or its unit posted, it buys them
         as before.
@@ -2826,8 +2867,25 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         item's own pick when that one is out of scope, or when it is frozen or accepted and the item's own is not; else the
         item's own pick comes first, up to its target. Decided when the batch is logged (`craftsFor` in Data format);
         batches of before 1.188 count as they did.
-      * **A new plan** and a changed amount leave the units a frozen pick set aside, bought or crafted for itself and
-        still needs out of what the other picks use or list.
+      * **A new plan** leaves the units a frozen pick set aside, bought or crafted for itself and still needs out of what
+        the other picks use or list. Until 1.226.6 too few of them once its crafts had used units that were not its own:
+        another pick used those and bought them again (FRV-1017). It keeps the units bought for another frozen pick beyond
+        that one's need, too. The other picks buy after its listings, but only those it buys: the listings of the units it
+        buys no more and the ones dearer than its "up to" price are theirs (FRV-1030, until 1.226.21 they were priced past
+        the dearer ones).
+      * **An amount you change later**, up or down, is made as of the plan, whatever you bought, crafted or sold since
+        (FRV-1028, FRV-1033): every frozen pick, wherever it stands and also once it is completed or unfrozen or was hidden
+        for a while, has the units and the listings the plan gave it, and the pick you change keeps the units of yours it
+        was planned with that no frozen pick needs. A pick you added has them before the plan's own picks after it, also
+        before a Stock pick that lists them. Of the units the plan left over it gets no more than are there now for no pick:
+        what a craft or a frozen pick's new target used, or what you sold, it buys. What you bought for a frozen pick
+        before its new target counts with them when that pick needs it no more (not with "Exclude stock for crafting" on,
+        and not when the new target is no more than what is done already: that completes the pick, and what is left of its
+        units waits for the next plan).
+        A spare unit that a pick's own crafts leave over (a recipe that makes two) counts once: until it is crafted for the
+        picks after that one, then as one of those in your bags. Until 1.226.21 a lowered amount used the units of a frozen
+        pick further down the plan, and materials used since the plan could count as yours until the next one. Not yet
+        verified in game
       * **A purchase two picks share** (FRV-736) goes to what each still has to buy after the units it takes from other
         picks. What was bought for a pick beyond what its crafts still need (they took a unit that was another's) is there
         for the next pick that buys the item. Not yet verified in game
@@ -5082,7 +5140,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   | An auction without a buyout (`bid`) | "LMB: bid on this auction (it has no buyout)" and the other three | The same; its bid box shows beside Buy while it is the only one selected, and Buy is off for it |
   | A live price of a stackable item (`level`) | "LMB: buy down to this price" | Units = all of others down to it, at most the row's Need (Shift held: all), Up to = this price. A right-click on a green one, also with Shift: Units and Up to down to the price above it. Neither while a purchase is on its way |
   | Yours (`own`) | "Your own auction." | - |
-  | Gone, dim (`gone`) | "Gone: bought or no longer there." | - |
+  | One whose purchase has no clear answer yet, dim (`unsure`, 1.226.16, FRV-1034): "no answer", "not found" or "refused" | What the AH said to your click, and that a new list tells | - (Buy is off meanwhile) |
+  | One you clicked without buying it, still listed (`buy` or `bid`): "failed" | "Your last click did not buy it, and the AH still lists it." | As any other |
   | A snapshot's price, dim (`old`) | "A snapshot's price. Refresh checks it live." | - |
 
   A row of one "of the ..." variant lists that variant's auctions only, with one last line "+ 12 auctions of other
@@ -5096,7 +5155,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     units you type are shared out over the selected lines (one each, the rest to the cheapest); with none selected
     they are the cheapest ones again; with a price typed
     the selected ones above it are not bought, until the price allows them again. One that the AH's answer does not list any
-    more leaves the selection, and Buy takes no click for half a second; a newer snapshot takes none away, and the first
+    more leaves the selection, and Buy takes no click for half a second; one whose purchase failed stays while it is listed;
+    a newer snapshot takes none away, and the first
     part of a long list only those under the price it reached. While no selected one can be bought for such a reason Units
     is locked.
     The selection ends when its last auction is bought (then the cheapest is next again, after half a second) or another
@@ -5110,7 +5170,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   never after a purchase or with another search's answer, where a dearer listing needs one of those, a click on its line
   or a typed price; empty: any price), **Total** (what the units cost from the cheapest listings of
   others up to Up to and your gold, with the average each, `FM.BuyTake`) and **Buy** (next point; "Open in the AH" until
-  1.180). The line under them says what the last purchase did, what the next click buys or why Buy is off (its price is being checked, combat, another purchase on its way, nothing at or under Up to, not enough gold);
+  1.180). The line under them says what the last purchase did (until the next click, since 1.226.16), what the next click buys or why Buy is off (its price is being checked, combat, another purchase on its way, nothing at or under Up to, not enough gold);
   "Only 12 at or under Up to" when the listings run out ("12 at or under Up to in the part the AH sent" while a first batch
   does not reach above Up to: more may be listed, FRV-899).
   You can type into every box of Buying and Selling while the game's stack split window is open (Shift+click on a stack in
@@ -5131,10 +5191,29 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     Up to, or those you selected in the listings panel, cheapest first (Selecting, above). After the answer the next one is
     chosen, until Need is 0 or nothing is left under Up to, with a selection until all of it is bought. An auction without a buyout is never bought
     (Bidding, below): with only such selected Buy is off and buys no other one instead
-  * **"Item not found":** the AH goes on listing auctions its server no longer has (the sniper measured it for
-    commodities, FRV-610). An auction refused so is greyed as "gone" for the session, also while a later search lists it,
-    the next one is chosen and the item is checked again. So is one whose purchase got no answer in 10 s ("check your
-    mail before you buy it again")
+  * **No clear answer** (1.226.16, FRV-1034; until 1.226.11 such an auction stayed greyed as "gone" until `/reload`, also
+    while every later search listed it). No answer in 10 s is not "gone", and the AH's errors name no auction ("Item not
+    found" may answer something else you did). So the auction is undecided (`FM.PurchaseUndecided`): its line is dim, and
+    **nothing else of the item is bought**, here or in the Upgrades buy window, or a Need of 1 could buy two. The item is
+    checked at once, and every 10 s while its row is selected. What decides:
+    * the AH's own answer for that auction, however late: bought. So does your gold being less by exactly its price, at the
+      AH and within a minute of the click, when no other purchase can have cost that: none of the same price without an
+      answer, none whose gold is still to leave, none you asked for elsewhere since or in the 10 s before
+    * an answer to a search sent after the wait ended (an error: at least 1 s after the click) that still lists it: not
+      bought. Buy is on for the same auction, its line reads "failed", the bar "Not bought: no answer came. It is still
+      listed: Buy tries it again."
+    * such an answer without it: "it is not listed any more, and your gold is still there", and the next one is chosen
+      (while your gold cannot tell, because something else may have cost it, the bar sends you to your mail). A first
+      batch that ends before its price tells nothing; when the next one does too, your gold decides
+    * an answer to an older search decides nothing: its list was made before the purchase; nor does the answer of another
+      "of the ..." variant
+    * **Not found twice** and still listed: the AH goes on listing auctions its server no longer has (measured for
+      commodities, FRV-610). It counts in no price, Buy goes on to the next one, and a click on its line tries it again
+    * The mark "failed" ends with the visit, and with a list without the auction: the bar then says "it is not listed any
+      more", and Buy takes no click for half a second
+  * **The AH never got the click** (1.226.16, FRV-1034): the client drops the call ("The AH dropped it, click again.") or
+    takes it and does nothing, which shows in the same frame ("The AH did not take the click: click again."). Buy is on
+    again at once for the same auction, without a mark
   * **Afterwards** the list stays: Need, Cheapest and Listed follow at once (`FM.PurchaseView` takes what you bought off
     the listings shown until the next check), the item is checked again, and at Need 0 the next row with something to buy
     is selected. The button does not move, so you can go through the list with clicks in one place; after a stackable
@@ -5157,8 +5236,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     someone outbids you (it comes back by mail) or the auction ends. An auction won is booked from its "Auction won" mail
     as any other purchase (`FM.PoolMail`), so its cost counts from the moment you open the mailbox; the plan's Need learns
     of it when the item is in your bags
-  * After a bid the item is checked once. Until that answer the line already reads "your bid"; a bid without an answer in
-    10 s reads so only when the AH lists it, and Bid waits for that check
+  * After a bid the item is checked once. Until that answer the line already reads "your bid"; one without a clear answer
+    is undecided as a purchase is (above): Bid and Buy wait until the list shows it as yours or not, or your gold is less by the bid
   * Auctions without a buyout are in no price: not in Cheapest, Listed, the plan, List at, watches, flips or Undercut
     (`FM.live[key].bids`, apart from `list` and `ladder`; not saved). An item with nothing else reads "only bids"
 * **Clicks:** a click selects the row (its listings, the bar), Shift+click links the item, Ctrl+Alt+click keeps its tooltip
@@ -5919,10 +5998,11 @@ auction of the row's suffix with a buyout that is not yours:
   when it, or a row whose suffix the deep scan could not read while the AH lists other suffixes, leaves the row's listing
   unclear, the window says so and offers "Show on Buying tab" (1.181, FRV-503; the row is not greyed)
 * **Buy** buys that one auction with its buyout, on your click only (`C_AuctionHouse.PlaceBid`), one click one auction;
-  it stays off until the Auction House answers ("Bought. It arrives by mail.", the row turns grey) or 10 s pass ("No
-  answer from the Auction House: check your mail before buying again."). Since 1.181 (FRV-496) the purchase itself is the
-  Buy tab's (`FM.PurchaseAuction`, `trade/Purchase.lua`): one the AH no longer has ("Item not found") is never offered
-  again this session, and the window says to look the item up again for the next one
+  it stays off until the Auction House answers ("Bought. It arrives by mail.", the row turns grey). Since 1.181 (FRV-496)
+  the purchase itself is the Buy tab's (`FM.PurchaseAuction`, `trade/Purchase.lua`) with its rules for a click without a clear
+  answer (1.226.16, FRV-1034): the window looks the listing up again by itself, says what happened, and Buy is on again for
+  the same listing while it is still listed, else for the next one; after a click the AH never got, at once. It waits the
+  same way while such a click was on another "of the ..." variant of the item, and asks for that variant first
 * If the game does not let the AddOn buy, Buy stays off until `/reload` and a "Show on Buying tab" button shows the item
   there, whose button opens it at the Auction House. Cancel, Esc and closing the AH close the window
 * The purchase needs no log of its own: the "Auction won" mail books it like any won auction, and equipping it marks it
@@ -7820,7 +7900,9 @@ Picks skip).
   `Enum.AuctionHouseError` of a refusal), a bid (1.194, FRV-735)
   `t,b,key,auctionID,bid,lowestBid,buyout,result,error,ms` (`buyout` empty without one, `placed` = taken), the results as `trade/Purchase.lua` lists them (`bought`, `dearer`, `gone`, ...), and
   the item's next search answer after an auction's purchase ended `t,l,key,auctionID:buyout:auctions/...` (the 12 cheapest of
-  others: whether a refused auction stays listed, and which ID the rest of a row gets)
+  others: whether a refused auction stays listed, and which ID the rest of a row gets). Since 1.226.16 (FRV-1034) an auction
+  or bid that ended `gone`, `refused` or `noanswer` gets a second line once it is decided: `bought`, `placed`, `again` (still
+  listed) or `lost` (not listed any more), its `ms` from the click until then; `dropped` and `nottaken` are clicks the AH never got
 * `searchLog` (1.182.2, FRV-726, optional, per realm and faction; `scan/SearchQueue.lua`): the last 100 searches the Buy
   tab, the Sell tab, Undercut scan, (since 1.186) the live check of flips and (since 1.201) the Upgrades buy window asked for, (since 1.206.1) the first check of a watched item by its variants per AH visit, and since 1.199 (FRV-762) the one a click sends to
   Blizzard's own window (`FM.SearchAH`, `ui/AHButton.lua`), oldest first, a line each when its answer was read or its time was up;

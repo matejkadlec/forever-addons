@@ -1,7 +1,7 @@
 local addonName, FTW = ...
 
--- Anonymous mode for screenshots (/ftw anon, FRV-224): hides the names of players and their pets everywhere and the
--- chat windows; turning it off puts back exactly what was there before. NPC names stay, they identify no one.
+-- Anonymous mode for screenshots (/ftw anon, FRV-224): hides the names of players and their pets everywhere and, unless
+-- "Also hide the chat windows" is off, the chat windows. One switch for all characters (FRV-580). Turning it off puts back exactly what was there before. NPC names stay, they identify no one.
 --   * Floating names and friendly player nameplates are CVars the client saves. Each one is read before it is set
 --     to 0 and its value is kept in ForeverTweaksDB.anonCVars (per character for the CVars the game keeps per
 --     character, else for the account), so a /reload, relog or crash with the mode on still restores the values
@@ -77,10 +77,14 @@ eventFrame:RegisterEvent("VARIABLES_LOADED")
 
 -- Whether the mode is on right now (it is off while ForeverTweaks is disabled)
 function FTW.IsAnonymousModeActive()
-    local db = FTW.GetDB()
-    return (db.enabled and db.anonMode) and true or false
+    return (FTW.IsAddonEnabled() and FTW.GetSaved().anonMode) and true or false
 end
 local IsActive = FTW.IsAnonymousModeActive
+
+-- Whether it hides the chat windows right now ("Also hide the chat windows", FRV-590)
+local function IsChatHidden()
+    return IsActive() and FTW.GetSaved().anonHideChat
+end
 
 --------------------------------------------------------------------------------
 -- CVars: saved before they are changed, restored to exactly that value
@@ -106,7 +110,7 @@ end
 
 -- The table of saved values a CVar belongs to (this character's or the account's), created when asked for
 local function GetBucket(perCharacter, create)
-    local db = FTW.GetDB()
+    local db = FTW.GetSaved()
     if not db.anonCVars then
         if not create then
             return nil
@@ -133,7 +137,7 @@ end
 
 -- Drop empty tables, and the whole store once nothing is saved
 local function PruneStore()
-    local db = FTW.GetDB()
+    local db = FTW.GetSaved()
     local store = db.anonCVars
     if not store then
         return
@@ -361,8 +365,8 @@ end
 --------------------------------------------------------------------------------
 
 -- An undocked window's tab fades by itself (UIFrameFade), so it is hidden; docked tabs sit in the dock
-local function UpdateTab(tab, chatFrame, active)
-    if active then
+local function UpdateTab(tab, chatFrame, hide)
+    if hide then
         local shown = tab:IsShown()
         if not chatFrame.isDocked and not issecretvalue(shown) and shown then
             hiddenTabs[tab] = true
@@ -374,32 +378,32 @@ local function UpdateTab(tab, chatFrame, active)
     end
 end
 
--- Blizzard shows tabs again when it lays out the chat: an undocked one is hidden again while the mode is on
+-- Blizzard shows tabs again when it lays out the chat: an undocked one is hidden again while the chat is hidden
 local function HookTab(tab, chatFrame)
     if hookedTabs[tab] then
         return
     end
     hookedTabs[tab] = true
     tab:HookScript("OnShow", function(self)
-        if IsActive() and not chatFrame.isDocked then
+        if IsChatHidden() and not chatFrame.isDocked then
             hiddenTabs[self] = true
             self:Hide()
         end
     end)
 end
 
-local function UpdateChat(active)
+local function UpdateChat(hide)
     if type(CHAT_FRAMES) == "table" then
         for _, frameName in ipairs(CHAT_FRAMES) do
             local chatFrame = _G[frameName]
             if type(chatFrame) == "table" and chatFrame.SetAlpha then
-                SetRegionHidden(chatFrame, active)
+                SetRegionHidden(chatFrame, hide)
                 local tab = _G[frameName .. "Tab"]
                 if type(tab) == "table" and tab.Hide then
-                    if active then
+                    if hide then
                         HookTab(tab, chatFrame)
                     end
-                    UpdateTab(tab, chatFrame, active)
+                    UpdateTab(tab, chatFrame, hide)
                 end
             end
         end
@@ -407,7 +411,7 @@ local function UpdateChat(active)
     for _, frameName in ipairs(CHAT_EXTRA_FRAMES) do
         local frame = _G[frameName]
         if type(frame) == "table" and frame.SetAlpha then
-            SetRegionHidden(frame, active)
+            SetRegionHidden(frame, hide)
         end
     end
 end
@@ -508,7 +512,7 @@ local function InstallHooks()
     -- whisper windows that open while the mode is on
     if type(FCF_OpenTemporaryWindow) == "function" then
         hooksecurefunc("FCF_OpenTemporaryWindow", function()
-            if IsActive() then
+            if IsChatHidden() then
                 UpdateChat(true)
             end
         end)
@@ -557,7 +561,7 @@ local function ApplyAnonymousMode()
     end
     UpdateUnitFrames()
     UpdateAllPlates()
-    UpdateChat(active)
+    UpdateChat(IsChatHidden())
     if not active then
         for tooltip in pairs(hiddenTooltips) do
             SetTooltipHidden(tooltip, false)
@@ -583,7 +587,7 @@ function FTW.IsAnonymousModePending()
     return cvarsPending
 end
 
--- For /ftw anon status: whether it is on right now, the saved CVars of the account and this character, pending
+-- For /ftw debug: whether it is on right now, the saved CVars of the account and this character, pending
 function FTW.GetAnonymousModeStatus()
     local saved = 0
     for _, perCharacter in ipairs({ false, true }) do
@@ -604,8 +608,9 @@ local JFA = _G.JimsForeverAddOns
 if type(JFA) == "table" and JFA.RegisterLoginLine then
     JFA:RegisterLoginLine(addonName, function()
         if IsActive() then
-            return string_format("%sForever Tweaks: anonymous mode is on (names, chat and player tooltips hidden), %s anon off turns it off|r",
-                FTW.COLOR.ORANGE, FTW.SLASH_COMMAND)
+            return string_format("%sForever Tweaks: anonymous mode is on (%s hidden), %s anon off turns it off|r",
+                FTW.COLOR.ORANGE, IsChatHidden() and "names, chat and player tooltips" or "names and player tooltips",
+                FTW.SLASH_COMMAND)
         end
         return nil
     end)

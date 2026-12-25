@@ -5,8 +5,8 @@ local H = require("harness")
 -- then the alert (TomTom waypoint or chat line), the sharing route, expiry, zones and the slash commands.
 -- The client's answers are faked here; whether the live client gives them like this is the in-game test's job.
 
-local FILES = { "Locale.lua", "Data.lua", "Core.lua", "ForeverCampFeatures.lua", "Alert.lua", "Detect.lua",
-    "Share.lua", "SettingsPanel.lua" }
+local FILES = { "JimsForeverSettings.lua", "Locale.lua", "Data.lua", "Core.lua", "SettingsList.lua",
+    "ForeverCampFeatures.lua", "Alert.lua", "Detect.lua", "Share.lua", "SettingsPanel.lua" }
 local IRONFORGE, DUN_MOROGH, STORMWIND = 1455, 1426, 1453
 local IRON_OVEN_PLACE = 1300001 -- a placement spell ID made up for the test
 local LOBSTER_STEW = 18245
@@ -22,11 +22,28 @@ local function Load(options)
     env.ForeverCampFeaturesSettings = options.saved
     env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
     env.C_Timer.NewTicker = function(_, fn) env.tick = fn return { Cancel = function() env.tick = nil end } end
+    -- options.timed: the timers keep their delays and nothing has run when Load returns; env.Advance(seconds) lets the
+    -- time pass, 4 checks a second, each after the timers that are due (the seconds before the channel is joined)
+    if options.timed then
+        local queue = {}
+        env.C_Timer.After = function(delay, callback) queue[#queue + 1] = { at = env.clock + delay, callback = callback } end
+        env.Advance = function(seconds)
+            for _ = 1, seconds * 4 do
+                env.clock = env.clock + 0.25
+                local waiting = queue
+                queue = {}
+                for _, timer in ipairs(waiting) do
+                    if timer.at <= env.clock then timer.callback() else queue[#queue + 1] = timer end
+                end
+                if env.tick then env.tick() end
+            end
+        end
+    end
     env.Enum = {
         UIMapType = { Zone = 3, Dungeon = 4, Micro = 5 },
         RecipeRequirementType = { SpellFocus = 0, Totem = 1, Area = 2 },
         TooltipDataType = { Unit = 2, Object = 4 },
-        SendAddonMessageResult = { Success = 0, NotInGuild = 10 },
+        SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, NotInGuild = 10 },
         RegisterAddonMessagePrefixResult = { Success = 0 },
         AddOnRestrictionType = { Chat = 5 }
     }
@@ -130,7 +147,12 @@ local function Load(options)
     env.restricted = false
     env.C_ChatInfo = {
         RegisterAddonMessagePrefix = function() return 0 end,
+        -- env.refusal: the result of a message the game does not take
         SendAddonMessage = function(prefix, text, distribution, target)
+            if env.refusal then
+                seen.refused = (seen.refused or 0) + 1
+                return env.refusal
+            end
             seen.sent[#seen.sent + 1] = { prefix = prefix, text = text, distribution = distribution, target = target }
             return 0
         end,
@@ -202,6 +224,13 @@ local function Load(options)
             end
         }
         seen.Drop = Forget
+        -- the titles of the waypoints TomTom holds now, A-Z
+        seen.Held = function()
+            local titles = {}
+            for _, waypoint in pairs(held) do titles[#titles + 1] = waypoint.title end
+            table.sort(titles)
+            return titles
+        end
     end
     env.FireEvent("ADDON_LOADED", "ForeverCampFeatures")
     env.FireEvent("PLAYER_LOGIN")
@@ -453,6 +482,332 @@ H.test("hover: a find that is later in range takes its waypoint to the exact pla
     H.eq(#seen.waypoints, 1, "not set again without an alert")
 end)
 
+H.test("hover: a player or a pet named like a camp feature is none, a creature or an object is (FRV-1008)", function()
+    local ns, env, seen = Load()
+    local function Point(cursor)
+        env.cursor = cursor
+        env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+        env.tick()
+    end
+    Point({ type = 2, guid = "Player-6842-00AAAAAA", lines = { { leftText = "Iron Oven" } } })
+    Point({ type = 2, guid = "Pet-0-3299-0-12-1201-0A00B1C2D3", lines = { { leftText = "Loom" } } })
+    Point({ type = 2, lines = { { leftText = "Loom" } } })
+    -- a type or a GUID the client hides
+    local secret = {}
+    env.issecretvalue = function(value) return value == secret end
+    Point({ type = secret, guid = "Creature-0-3299-0-12-1300050-0000A1B2C3", lines = { { leftText = "Loom" } } })
+    Point({ type = 2, guid = secret, lines = { { leftText = "Loom" } } })
+    H.eq(#ns.Known(), 0, "nothing found")
+    H.eq(#seen.sounds, 0, "no alert")
+    H.eq(#seen.waypoints, 0, "no waypoint")
+    Point({ type = 2, guid = "Creature-0-3299-0-12-1300050-0000A1B2C3", lines = { { leftText = "Repair Bot" } } })
+    H.eq(#ns.Known(), 1, "a creature with a feature's name")
+    -- the player "Iron Oven" steps aside and the oven behind comes under the cursor without an event
+    Point({ type = 2, guid = "Player-6842-00AAAAAA", lines = { { leftText = "Iron Oven" } } })
+    H.eq(#ns.Known(), 1, "the player again")
+    env.cursor = { type = 4, lines = { { leftText = "Iron Oven" } } }
+    env.tick()
+    H.eq(#ns.Known(), 2, "the oven")
+end)
+
+-- The texts sent on a route
+local function SentOn(seen, distribution)
+    local texts = {}
+    for _, message in ipairs(seen.sent) do
+        if message.distribution == distribution then texts[#texts + 1] = message.text end
+    end
+    return texts
+end
+
+-- The world for two maps side by side, 1000 x 500 yards each: Dun Morogh's x = 1 is Ironforge's x = 0; Stormwind has
+-- no world position
+local function FakeWorld(env)
+    env.CreateVector2D = function(x, y) return { GetXY = function() return x, y end } end
+    env.C_Map.GetWorldPosFromMapPos = function(map, position)
+        local x, y = position:GetXY()
+        local left = ({ [DUN_MOROGH] = 0, [IRONFORGE] = 1000 })[map]
+        if left then
+            return 0, env.CreateVector2D(left + x * 1000, y * 500)
+        end
+    end
+end
+
+-- Step to a place of another map, as the next check sees it
+local function Step(env, map, x)
+    Later(env)
+    env.playerMap, env.px = map, x
+    env.tick()
+end
+
+H.test("two maps: an oven you point at from outside the gate and walk up to inside is one oven (FRV-1009)", function()
+    local ns, env, seen = Load()
+    FakeWorld(env)
+    Step(env, DUN_MOROGH, 0.97)
+    env.cursor = { type = 4, lines = { { leftText = "Iron Oven" } } }
+    env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+    H.same(seen.waypoints[1], { DUN_MOROGH, 0.97, 0.736, title = "Iron Oven (seen from here)" }, "seen from outside")
+    env.cursor = nil
+    OvenInRange(env, true)
+    Step(env, IRONFORGE, 0.02) -- 50 yards on
+    H.eq(#ns.Known(), 1, "one oven")
+    H.eq(#seen.sounds, 1, "one alert")
+    H.eq(seen.removed[1], seen.waypoints[1], "the waypoint outside is gone")
+    H.same(seen.waypoints[2], { IRONFORGE, 0.02, 0.736, title = "Iron Oven" }, "the exact place")
+    env.printed = {}
+    env.SlashCmdList.FCF("")
+    H.eq(#Printed(env, "Iron Oven"), 1, "one line in the list")
+    -- back out of the gate, still in range: still one, on the map you are on, its waypoint too
+    Step(env, DUN_MOROGH, 0.995)
+    H.eq(#seen.sounds, 1, "still one alert")
+    H.eq(ns.Known()[1].map, DUN_MOROGH, "in the zone you are in")
+    H.same(seen.waypoints[3], { DUN_MOROGH, 0.995, 0.736, title = "Iron Oven" }, "moved along")
+    H.eq(#seen.removed, 2, "one waypoint left")
+end)
+
+H.test("two maps: a move to the same coordinates of the other map moves the waypoint too (FRV-1009)", function()
+    local _, env, seen = Load()
+    FakeWorld(env)
+    -- the two maps lie on top of each other
+    env.C_Map.GetWorldPosFromMapPos = function(_, position) return 0, position end
+    OvenInRange(env, true)
+    Step(env, DUN_MOROGH, 0.5)
+    Step(env, IRONFORGE, 0.5)
+    H.same(seen.waypoints[2], { IRONFORGE, 0.5, 0.736, title = "Iron Oven" }, "the new map")
+    H.eq(#seen.sounds, 1, "one alert")
+end)
+
+H.test("two maps: another player's report and your own find are one oven, in either order (FRV-1009)", function()
+    -- reported inside, not alerted yet since you are outside; in range from outside
+    local ns, env, seen = Load()
+    FakeWorld(env)
+    Step(env, DUN_MOROGH, 0.99)
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,10,736,s,5", "CHANNEL", "Other")
+    H.eq(#seen.sounds, 0, "the report is of the other zone")
+    OvenInRange(env, true)
+    env.tick()
+    H.eq(#ns.Known(), 1, "one oven")
+    H.eq(#seen.sounds, 1, "your find alerts it")
+    H.eq(#seen.waypoints, 1, "one waypoint")
+    Step(env, IRONFORGE, 0.01)
+    H.eq(#seen.sounds, 1, "not again inside")
+    -- found first, reported from the other side later
+    ns, env, seen = Load()
+    FakeWorld(env)
+    OvenInRange(env, true)
+    Step(env, DUN_MOROGH, 0.99)
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,10,736,s,0", "CHANNEL", "Other")
+    OvenInRange(env, false)
+    Step(env, IRONFORGE, 0.05)
+    H.eq(#ns.Known(), 1, "one oven")
+    H.eq(#seen.sounds, 1, "one alert")
+end)
+
+H.test("two maps: an oven in range from both sides is told to the players of both, once each in 5 minutes (FRV-1009)", function()
+    local ns, env, seen = Load()
+    FakeWorld(env)
+    OvenInRange(env, true)
+    Step(env, DUN_MOROGH, 0.99)
+    H.eq(#seen.sent, 1, "outside")
+    H.eq(seen.sent[1].text, "1,ironoven,1426,990,736,s,0", "with the map outside")
+    Step(env, IRONFORGE, 0.01)
+    H.eq(#seen.sent, 2, "inside")
+    H.eq(seen.sent[2].text, "1,ironoven,1455,10,736,s,0", "with the map inside")
+    Step(env, DUN_MOROGH, 0.99)
+    Step(env, IRONFORGE, 0.01)
+    H.eq(#seen.sent, 2, "nothing for walking back and forth")
+    env.clock = env.clock + 300
+    env.tick()
+    H.eq(#seen.sent, 3, "again after 5 minutes at it")
+    H.eq(#ns.Known(), 1, "one oven")
+    -- the chat lockdown holds the second map's report until it is over
+    ns, env, seen = Load()
+    FakeWorld(env)
+    OvenInRange(env, true)
+    Step(env, DUN_MOROGH, 0.99)
+    env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+    Step(env, IRONFORGE, 0.01)
+    H.eq(#seen.sent, 1, "held back")
+    OvenInRange(env, false)
+    env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+    env.tick()
+    H.eq(#seen.sent, 2, "sent afterwards, also when you left it")
+end)
+
+H.test("two maps: an oven reported over the border alerts when you see it from here or it is reported here (FRV-1009)", function()
+    local ns, env, seen = Load()
+    FakeWorld(env)
+    Step(env, DUN_MOROGH, 0.95)
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,10,736,p,5", "CHANNEL", "Other")
+    env.cursor = { type = 4, lines = { { leftText = "Iron Oven" } } }
+    env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+    H.eq(#ns.Known(), 1, "one oven")
+    H.eq(#seen.sounds, 1, "seen: it alerts now")
+    H.same(seen.waypoints[1], { IRONFORGE, 0.01, 0.736, title = "Iron Oven" }, "at its exact place, not where you stand")
+    H.eq(seen.arrow[1] and seen.arrow[1].uid, seen.waypoints[1], "the arrow points there")
+    -- a find of a lower priority on your side does not take the arrow from it
+    Later(env)
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,basiccampfire,1426,900,736,p,5", "CHANNEL", "Third")
+    H.eq(#ns.Known(), 2, "a campfire on your side")
+    H.eq(#seen.arrow, 1, "the arrow stays on the oven")
+    Step(env, IRONFORGE, 0.2)
+    H.eq(#seen.sounds, 2, "the oven and the campfire, the oven not again inside")
+    -- a second report, now of the map you are on
+    ns, env, seen = Load()
+    FakeWorld(env)
+    Step(env, DUN_MOROGH, 0.8)
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,10,736,s,5", "CHANNEL", "Other")
+    H.eq(#seen.sounds, 0, "the other zone's")
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1426,995,736,s,0", "CHANNEL", "Another")
+    H.eq(#ns.Known(), 1, "one oven")
+    H.eq(#seen.sounds, 1, "it stands at your zone's edge: it alerts")
+end)
+
+H.test("two maps: an oven over the border that you stand at is reached, and the arrow moves on (FRV-1032)", function()
+    local function OvenAndCampfire(x)
+        local _, env, seen = Load()
+        FakeWorld(env)
+        Step(env, DUN_MOROGH, x)
+        env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,5,736,p,5", "CHANNEL", "Other")
+        env.cursor = { type = 4, lines = { { leftText = "Iron Oven" } } }
+        env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+        env.cursor = nil
+        H.same(seen.waypoints[1], { IRONFORGE, 0.005, 0.736, title = "Iron Oven" }, "the oven alerts")
+        Later(env)
+        env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,basiccampfire,1426,900,736,p,5", "CHANNEL", "Third")
+        H.eq(#seen.waypoints, 2, "a campfire on your side, of a lower priority")
+        return env, seen
+    end
+    -- 7 yards from it when it alerts: it never takes the arrow
+    local _, seen = OvenAndCampfire(0.998)
+    H.eq(#seen.arrow, 1, "at the oven: the arrow is set once")
+    H.eq(seen.arrow[1].uid, seen.waypoints[2], "on the campfire")
+    -- 55 yards from it: the arrow leads you there, and moves on once you are at it, still on your side
+    local env
+    env, seen = OvenAndCampfire(0.95)
+    H.eq(#seen.arrow, 1, "on the way: the arrow stays")
+    H.eq(seen.arrow[1].uid, seen.waypoints[1], "on the oven")
+    Step(env, DUN_MOROGH, 0.985)
+    H.eq(#seen.arrow, 1, "20 yards are outside TomTom's arrival distance")
+    Step(env, DUN_MOROGH, 0.998)
+    H.eq(#seen.arrow, 2, "arrived")
+    H.eq(seen.arrow[2].uid, seen.waypoints[2], "on to the campfire")
+end)
+
+H.test("two maps: what could not be sent on the first map goes out for both once it can (FRV-1032)", function()
+    local OUTSIDE, INSIDE = "1,ironoven,1426,990,736,s,", "1,ironoven,1455,10,736,s,"
+    for _, reason in ipairs({ "lockdown", "refusal" }) do
+        local ns, env, seen = Load()
+        FakeWorld(env)
+        if reason == "lockdown" then
+            env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+        else
+            env.refusal = 3
+        end
+        OvenInRange(env, true)
+        Step(env, DUN_MOROGH, 0.99)
+        Step(env, IRONFORGE, 0.01)
+        H.eq(#seen.sent, 0, reason .. ": nothing out yet")
+        H.eq(#ns.Known(), 1, reason .. ": one oven")
+        env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+        env.refusal = nil
+        env.clock = env.clock + 15
+        env.tick()
+        local texts = SentOn(seen, "CHANNEL")
+        table.sort(texts)
+        H.same(texts, { OUTSIDE .. "0", INSIDE .. "0" }, reason .. ": both maps")
+        for _ = 1, 240 do
+            env.clock = env.clock + 1
+            env.tick()
+        end
+        H.eq(#seen.sent, 2, reason .. ": once each")
+    end
+    -- before the channel is joined, and you are gone from the oven when it is
+    local _, env, seen = Load({ timed = true })
+    FakeWorld(env)
+    OvenInRange(env, true)
+    env.playerMap, env.px = DUN_MOROGH, 0.99
+    env.Advance(3)
+    env.playerMap, env.px = IRONFORGE, 0.01
+    env.Advance(3)
+    OvenInRange(env, false)
+    env.px = 0.5
+    H.eq(env.channel, 0, "the channel is not joined yet")
+    env.Advance(60)
+    local texts = SentOn(seen, "CHANNEL")
+    table.sort(texts)
+    H.eq(#texts, 2, "both maps after the join")
+    H.eq(texts[1]:sub(1, #OUTSIDE), OUTSIDE, "outside, with its own coordinates")
+    H.eq(texts[2]:sub(1, #INSIDE), INSIDE, "inside, with its own coordinates")
+end)
+
+H.test("two maps: your placement held back goes out for both maps, a newer one drops the earlier's reports (FRV-1032)", function()
+    local ns, env, seen = Load()
+    FakeWorld(env)
+    env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+    env.playerMap, env.px = DUN_MOROGH, 0.99
+    env.tick()
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", IRON_OVEN_PLACE)
+    OvenInRange(env, true)
+    Step(env, IRONFORGE, 0.01)
+    H.eq(ns.Known()[1].toSend, true, "waits")
+    env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+    env.tick()
+    local texts = SentOn(seen, "CHANNEL")
+    table.sort(texts)
+    H.same(texts, { "1,ironoven,1426,990,736,p,2", "1,ironoven,1455,10,736,p,2" }, "both maps")
+    H.eq(ns.Known()[1].toSend, nil, "nothing waits any more")
+    -- held back on both maps, then placed again a few yards on, with sharing on or off then: the earlier place is told
+    -- to nobody
+    for _, share in ipairs({ true, false }) do
+        ns, env, seen = Load()
+        FakeWorld(env)
+        env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+        env.playerMap, env.px = DUN_MOROGH, 0.99
+        env.tick()
+        env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", IRON_OVEN_PLACE)
+        OvenInRange(env, true)
+        Step(env, IRONFORGE, 0.01)
+        OvenInRange(env, false)
+        Later(env)
+        ns.SetOption("share", share)
+        env.px = 0.015
+        env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", IRON_OVEN_PLACE)
+        ns.SetOption("share", true)
+        env.FlushTimers()
+        env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+        env.tick()
+        H.same(SentOn(seen, "CHANNEL"), { "1,ironoven,1455,15,736,p,0" }, "only the new place, sharing " .. tostring(share))
+    end
+end)
+
+H.test("two maps: your own oven stays quiet from the other side; no or a secret world position compares as before (FRV-1009)", function()
+    local ns, env, seen = Load()
+    FakeWorld(env)
+    Step(env, DUN_MOROGH, 0.99)
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", IRON_OVEN_PLACE)
+    OvenInRange(env, true)
+    Step(env, IRONFORGE, 0.01)
+    H.eq(#ns.Known(), 1, "your oven")
+    H.eq(#seen.sounds, 0, "quiet")
+    local secret = {}
+    local answers = {
+        none = function() end,
+        secret = function() return secret, secret end,
+        ["a secret place"] = function() return 0, { GetXY = function() return secret, secret end } end,
+        ["an error"] = function() error("no such map") end
+    }
+    for name, answer in pairs(answers) do
+        ns, env, seen = Load()
+        FakeWorld(env)
+        env.issecretvalue = function(value) return value == secret end
+        env.C_Map.GetWorldPosFromMapPos = answer
+        OvenInRange(env, true)
+        Step(env, DUN_MOROGH, 0.99)
+        Step(env, IRONFORGE, 0.01)
+        H.eq(#ns.Known(), 2, name .. ": two finds, as before")
+    end
+end)
+
 H.test("hover: other tooltips, a secret name, an object switched off and an anvil are ignored", function()
     local ns, env = Load()
     env.cursor = { type = 2, lines = { { leftText = "Ironforge Guard" } } }
@@ -533,7 +888,6 @@ end)
 H.test("placed: your own stays quiet when you come back to its zone and after a reload (FRV-654)", function()
     local ns, env, seen = Load()
     ns.SetOption("alertOnce", false)
-    ns.SetOption("alertOnceReset", true)
     PlaceOven(env)
     OvenInRange(env, true)
     env.tick()
@@ -636,7 +990,7 @@ H.test("placed: with \"Alert for camp features I place\" on, your own Iron Oven 
     HoverRack(env)
     H.eq(#seen.sounds, 2, "hovering your own rack")
     H.eq(#ns.Known(), 2, "one oven, one rack")
-    ns.ResetToDefaults()
+    ns.settings:ResetSet("*")
     H.eq(env.ForeverCampFeaturesSettings.alertOwn, false, "Defaults switches it off")
 end)
 
@@ -1000,10 +1354,290 @@ H.test("expiry: an object is gone 15 minutes after its placement, its waypoint t
     H.eq(#Printed(env, "No known camp objects in Ironforge."), 1, "the list is empty")
 end)
 
+-- Someone's report of the Iron Oven where you stand: placed or seen this many seconds ago
+local function OvenReport(env, kind, age)
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", string.format("1,ironoven,1455,385,736,%s,%d", kind, age),
+        "CHANNEL", "Someone")
+end
+
+H.test("expiry: another player's camp feature you stand at ends quietly, one met after the minute of grace is new (FRV-1011)", function()
+    for _, noTomTom in ipairs({ false, true }) do
+        local ns, env, seen = Load({ noTomTom = noTomTom })
+        OvenReport(env, "p", 0)
+        Later(env)
+        H.eq(#seen.sounds, 1, "alerts once")
+        ns.HideAlerts()
+        env.printed = {}
+        OvenInRange(env, true)
+        local start = env.clock - 2
+        for age = 2, 899 do
+            env.clock = start + age
+            env.tick()
+        end
+        env.SlashCmdList.FCF("")
+        H.eq(#Printed(env, "Iron Oven"), 1, "listed to its last second")
+        H.eq(#seen.removed, 0, "with its waypoint")
+        -- its 15 minutes are over, the game still answers for it at this check and the next one
+        env.printed = {}
+        env.clock = start + 900
+        env.tick()
+        env.clock = start + 900.25
+        env.tick()
+        env.FlushTimers()
+        H.eq(#seen.sounds, 1, "no second alert")
+        H.same(ns.ShownAlertTexts(), {}, "no text")
+        H.eq(#env.printed, 0, "no chat line")
+        H.eq(#seen.waypoints, noTomTom and 0 or 1, "no new waypoint")
+        H.eq(#seen.removed, noTomTom and 0 or 1, "the old one is gone")
+        env.SlashCmdList.FCF("")
+        H.eq(#Printed(env, "No known camp objects in Ironforge."), 1, "and its line in the list")
+        H.same(SentOn(seen, "CHANNEL"), { "1,ironoven,1455,385,736,p,2", "1,ironoven,1455,385,736,p,302",
+            "1,ironoven,1455,385,736,p,602" }, "passed on with its placement time, never as seen just now")
+        -- the game took it away; a minute later nothing of it is left, and a requirement met then is a new oven
+        OvenInRange(env, false)
+        env.clock = start + 961
+        env.tick()
+        H.eq(#env.ForeverCampFeaturesSettings.known, 0, "forgotten")
+        OvenInRange(env, true)
+        env.tick()
+        H.eq(#seen.sounds, 2, "a new find")
+        H.eq(seen.sent[#seen.sent].text, "1,ironoven,1455,385,736,s,0", "shared as one")
+    end
+end)
+
+H.test("expiry: standing at your own camp feature to its end, its last message is the one at 10 minutes (FRV-1011)", function()
+    local _, env, seen = Load()
+    local start = env.clock
+    PlaceOven(env)
+    OvenInRange(env, true)
+    for age = 0, 901 do
+        env.clock = start + age
+        env.tick()
+    end
+    H.same(SentOn(seen, "CHANNEL"), { "1,ironoven,1455,385,736,p,0", "1,ironoven,1455,385,736,p,300",
+        "1,ironoven,1455,385,736,p,600" }, "at its placement, after 5 and after 10 minutes")
+    H.eq(#seen.sounds, 0, "and no alert")
+end)
+
+H.test("expiry: who was told of a camp feature at its start is not alerted at its end; a report with no time left is none (FRV-1011)", function()
+    local ns, env, seen = Load()
+    env.px = 0.9
+    local start = env.clock
+    for _, age in ipairs({ 0, 300, 600 }) do
+        env.clock = start + age
+        env.tick()
+        OvenReport(env, "p", age)
+    end
+    H.eq(#seen.sounds, 1, "told once")
+    -- an older version at the oven sends both in its last second: its age, and the oven as seen just now
+    env.clock = start + 900
+    env.tick()
+    OvenReport(env, "p", 900)
+    OvenReport(env, "s", 0)
+    env.tick()
+    H.same({ #seen.sounds, #seen.waypoints, #ns.Known() }, { 1, 1, 0 }, "nothing at its end")
+    -- a client that never heard of it
+    ns, env, seen = Load()
+    env.px = 0.9
+    OvenReport(env, "p", 900)
+    H.same({ #seen.sounds, #seen.waypoints, #env.ForeverCampFeaturesSettings.known }, { 0, 0, 0 }, "no entry, no alert")
+    -- a find that reached its end on the way from the message to the list
+    local entry = ns.ReportFind({ key = "ironoven", map = IRONFORGE, x = 0.385, y = 0.736, time = env.clock - 900,
+        kind = "p", source = "shared" })
+    H.same({ entry == nil, #seen.sounds, #ns.Known() }, { true, 0, 0 }, "also refused by the list itself")
+end)
+
+H.test("expiry: a finished camp feature alerts nowhere in its minute of grace: its zone entered, a reload, the options (FRV-1011)", function()
+    local ns, env, seen = Load()
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1453,500,500,p,0", "CHANNEL", "Someone")
+    ns.SetOption("showShared", false)
+    OvenReport(env, "p", 0)
+    ns.SetOption("alertOnce", false)
+    env.clock = env.clock + 905
+    env.tick()
+    ns.SetOption("showShared", true)
+    env.playerMap = STORMWIND
+    env.FireEvent("ZONE_CHANGED_NEW_AREA")
+    env.tick()
+    H.same(AlertTraces(ns, env, seen), { 0, 0, 0, 0 }, "its zone entered after its end")
+    -- a /reload next to it, 5 s after its end (Load starts the clock at the same moment)
+    local saved = { known = { { key = "ironoven", map = IRONFORGE, x = 0.385, y = 0.736, time = 1795400000 - 905,
+        expires = 1795400000 - 5, kind = "p", source = "shared", alerted = true } } }
+    ns, env, seen = Load({ saved = saved })
+    OvenInRange(env, true)
+    env.tick()
+    H.same(AlertTraces(ns, env, seen), { 0, 0, 0, 0 }, "after a reload")
+    H.eq(#seen.sent, 0, "and nothing is sent")
+end)
+
+H.test("expiry: a camp feature placed where one just ended alerts at once and is shared with its own time (FRV-1011)", function()
+    local ns, env, seen = Load()
+    OvenReport(env, "p", 0)
+    OvenInRange(env, true)
+    env.clock = env.clock + 910
+    env.tick()
+    H.eq(#seen.sounds, 1, "the first one ended quietly")
+    OvenReport(env, "p", 0)
+    H.same({ #seen.sounds, #seen.waypoints, #ns.Known() }, { 2, 2, 1 }, "the next one alerts with its waypoint")
+    env.clock = env.clock + 5
+    env.tick()
+    H.eq(seen.sent[#seen.sent].text, "1,ironoven,1455,385,736,p,5", "in range of it: passed on")
+    -- your own one placed a moment after your last one ended: with the option on it alerts once found, as any
+    ns, env, seen = Load()
+    ns.SetOption("alertOwn", true)
+    PlaceOven(env)
+    OvenInRange(env, true)
+    env.tick()
+    env.clock = env.clock + 910
+    env.tick()
+    H.eq(#seen.sounds, 1, "your first one")
+    PlaceOven(env)
+    env.tick()
+    H.same({ #seen.sounds, #seen.waypoints }, { 2, 2 }, "your next one")
+end)
+
+H.test("sharing: what is in range before the channel is joined goes out to it after the join (FRV-1013)", function()
+    for _, inGuild in ipairs({ false, true }) do
+        local _, env, seen = Load({ timed = true })
+        env.inGuild = inGuild
+        OvenInRange(env, true)
+        env.Advance(9)
+        H.eq(env.channel, 0, "the channel is not joined yet")
+        H.same(SentOn(seen, "GUILD"), inGuild and { "1,ironoven,1455,385,736,s,0" } or {}, "the guild has it")
+        env.printed = {}
+        env.SlashCmdList.FCF("debug")
+        H.eq(#Printed(env, inGuild and "0 without channel, guild or group" or "1 without channel, guild or group"), 1,
+            "the entry counts once in /fcf debug")
+        env.Advance(60)
+        H.eq(env.channel, 5, "joined")
+        H.same(SentOn(seen, "CHANNEL"), { "1,ironoven,1455,385,736,s,0" }, "the channel within a minute")
+        env.Advance(230)
+        H.eq(#seen.sent, inGuild and 2 or 1, "no route gets it twice within 5 minutes")
+        env.Advance(30)
+        H.same({ #SentOn(seen, "CHANNEL"), #SentOn(seen, "GUILD") }, { 2, inGuild and 1 or 0 }, "then the channel again")
+    end
+end)
+
+H.test("sharing: a placement made before the channel is joined goes out to it once, with its age (FRV-1013)", function()
+    for _, inGuild in ipairs({ false, true }) do
+        local _, env, seen = Load({ timed = true })
+        env.inGuild = inGuild
+        env.Advance(3)
+        PlaceRack(env)
+        H.eq(#seen.sent, inGuild and 1 or 0, "at once only where there is a route")
+        env.Advance(900)
+        local texts = SentOn(seen, "CHANNEL")
+        H.eq(#texts, 1, "once in its 15 minutes")
+        local age = tonumber(texts[1]:match("^1,tanningrack,1455,385,736,p,(%d+)$"))
+        H.eq(age ~= nil and age >= 7 and age <= 15, true, "with its age: " .. texts[1])
+        H.same(SentOn(seen, "GUILD"), inGuild and { "1,tanningrack,1455,385,736,p,0" } or {}, "the guild once")
+    end
+    -- without the channel for good, the guild gets it once
+    local _, env, seen = Load({ noChannel = true })
+    env.inGuild = true
+    PlaceRack(env)
+    for _ = 1, 899 do
+        env.clock = env.clock + 1
+        env.tick()
+    end
+    H.eq(#seen.sent, 1, "no route gets it again")
+end)
+
+H.test("sharing: a placement made in the chat lockdown goes out after it, never once its time is over (FRV-1013)", function()
+    for _, seconds in ipairs({ 100, 900 }) do
+        local _, env, seen = Load()
+        env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+        PlaceRack(env)
+        for _ = 1, seconds do
+            env.clock = env.clock + 1
+            env.tick()
+        end
+        H.eq(#seen.sent, 0, "held back")
+        env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+        for _ = 1, 400 do
+            env.tick()
+            env.clock = env.clock + 1
+        end
+        H.same(SentOn(seen, "CHANNEL"), seconds == 100 and { "1,tanningrack,1455,385,736,p,100" } or {},
+            seconds .. " s of lockdown")
+    end
+end)
+
+H.test("sharing: a message the game refuses is tried again, not at every check, and does not count as sent (FRV-1013)", function()
+    local _, env, seen = Load()
+    env.refusal = 3
+    OvenInRange(env, true)
+    PlaceRack(env)
+    for _ = 1, 40 do
+        env.tick()
+        env.clock = env.clock + 0.25
+    end
+    H.eq(seen.refused, 2, "one try each in the first 10 s")
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "Sent: CHANNEL 0 (AddonMessageThrottle)"), 1, "none sent in /fcf debug, with the game's answer")
+    env.refusal = nil
+    for _ = 1, 240 do
+        env.tick()
+        env.clock = env.clock + 0.25
+    end
+    local texts = SentOn(seen, "CHANNEL")
+    table.sort(texts)
+    H.same(texts, { "1,ironoven,1455,385,736,s,0", "1,tanningrack,1455,385,736,p,15" }, "both within the next minute, once")
+end)
+
+H.test("sharing: a waiting placement goes out after a reload, only from its own character and only with sharing on (FRV-1013)", function()
+    -- the placement waits in the lockdown when the game is left; returns the saved settings
+    local function Waiting(share)
+        local ns, env, seen = Load()
+        ns.SetOption("share", share)
+        env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+        PlaceRack(env)
+        env.tick()
+        H.eq(#seen.sent, 0, "held back")
+        return env.ForeverCampFeaturesSettings
+    end
+    local _, env, seen = Load({ saved = Waiting(true) })
+    env.tick()
+    H.same(SentOn(seen, "CHANNEL"), { "1,tanningrack,1455,385,736,p,0" }, "the same character")
+    _, env, seen = Load({ saved = Waiting(true) })
+    env.UnitGUID = function() return "Player-6842-0B9E49AD" end
+    env.tick()
+    H.eq(#seen.sent, 0, "another character of the account")
+    -- placed with sharing off: nothing waits, also when it is switched on later
+    local ns
+    ns, env, seen = Load({ saved = Waiting(false) })
+    env.tick()
+    ns.SetOption("share", true)
+    env.tick()
+    H.eq(#seen.sent, 0, "placed with sharing off")
+    -- switched off while it waits
+    ns, env, seen = Load({ saved = Waiting(true) })
+    ns.SetOption("share", false)
+    env.tick()
+    H.eq(#seen.sent, 0, "sharing switched off")
+    -- its object switched off while it waits
+    ns, env, seen = Load({ saved = Waiting(true) })
+    env.ForeverCampFeaturesSettings.objects.tanningrack = false
+    env.tick()
+    H.eq(#seen.sent, 0, "its object switched off")
+    -- the guild has it, the channel was never joined before the game was left
+    _, env, seen = Load({ timed = true })
+    env.inGuild = true
+    env.Advance(3)
+    PlaceRack(env)
+    H.eq(#SentOn(seen, "GUILD"), 1, "told to the guild")
+    _, env, seen = Load({ saved = env.ForeverCampFeaturesSettings })
+    env.tick()
+    H.eq(#SentOn(seen, "CHANNEL"), 1, "the channel still gets it")
+    -- placed again within 5 minutes: a new object, told at once
+    env.clock = env.clock + 60
+    PlaceRack(env)
+    H.same({ #seen.sent, seen.sent[#seen.sent].text }, { 2, "1,tanningrack,1455,385,736,p,0" }, "the next one")
+end)
+
 H.test("once: an object that alerted stays quiet when you come back to its zone, one of another zone waits for you (FRV-182)", function()
     local ns, env, seen = Load()
     H.eq(env.ForeverCampFeaturesSettings.alertOnce, true, "on by default")
-    H.eq(env.ForeverCampFeaturesSettings.alertOnceReset, false, "Reset on reload off by default")
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1455,485,736,p,0", "CHANNEL", "Someone")
     H.eq(#seen.sounds, 1, "first alert")
     env.FireEvent("ZONE_CHANGED_NEW_AREA")
@@ -1058,40 +1692,35 @@ local function SavedLoom(env_clock, settings)
     return settings
 end
 
-H.test("once: a /reload keeps what alerted, \"Reset on reload\" lets each known object alert once more (FRV-182)", function()
+H.test("once: a /reload keeps what alerted, also with the dropped \"Reset on reload\" saved as on (FRV-182, FRV-581)", function()
+    local clock = 1795400000
+    for _, settings in ipairs({ {}, { alertOnceReset = true }, { alertOnce = false, alertOnceReset = true } }) do
+        local ns, env, seen = Load({ saved = SavedLoom(clock, settings) })
+        H.eq(#ns.Known(), 1, "the loom is still known")
+        H.eq(#seen.sounds, 0, "quiet after the reload")
+        H.eq(ns.Known()[1].alerted, true, "its mark is kept")
+        H.eq(env.ForeverCampFeaturesSettings.alertOnceReset, nil, "the dropped option is gone")
+        env.tick()
+        H.eq(#seen.sounds, 0, "and quiet a second later")
+    end
+end)
+
+H.test("once: /fcf debug reset lets every known object alert once more, your own placement stays quiet (FRV-581)", function()
     local clock = 1795400000
     local ns, env, seen = Load({ saved = SavedLoom(clock, {}) })
-    H.eq(#ns.Known(), 1, "the loom is still known")
-    H.eq(#seen.sounds, 0, "default: quiet after the reload")
-    H.eq(ns.Known()[1].alerted, true, "its mark is kept")
-    env.tick()
-    H.eq(#seen.sounds, 0, "and quiet a second later")
-    -- "Reset on reload" on: it alerts once after the reload, and only once
-    ns, env, seen = Load({ saved = SavedLoom(clock, { alertOnceReset = true }) })
-    H.eq(#seen.sounds, 1, "alerts after the reload")
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1453,500,500,p,0", "CHANNEL", "Someone")
+    PlaceRack(env)
+    env.SlashCmdList.FCF("debug reset")
+    local line = Printed(env, "Known camp objects that may alert once more:")[1]
+    H.eq(line:gsub("|c%x%x%x%x%x%x%x%x", ""):match("more: (%d+)"), "2", "the two that are not yours")
+    H.eq(#seen.sounds, 1, "the loom of your zone alerts")
     H.eq(#seen.waypoints, 1, "with its waypoint")
     H.eq(ns.Known()[1].alerted, true, "marked again")
+    H.eq(ns.Known()[2].alerted, false, "Stormwind's loom waits for you there")
+    H.eq(ns.Known()[3].placedByYou, true, "your rack")
     env.tick()
     LeaveAndReturn(env, IRONFORGE)
     H.eq(#seen.sounds, 1, "once")
-    H.eq(#seen.waypoints, 1, "one waypoint")
-    -- the reset belongs to "Alert me only once per feature": with that off it does nothing
-    ns, env, seen = Load({ saved = SavedLoom(clock, { alertOnce = false, alertOnceReset = true }) })
-    H.eq(#seen.sounds, 0, "the parent option is off")
-    H.eq(ns.Known()[1].alerted, true, "mark kept")
-end)
-
-H.test("once: \"Reset on reload\" leaves your own placement quiet, as when you placed it (FRV-182)", function()
-    local clock = 1795400000
-    local saved = SavedLoom(clock, { alertOnceReset = true })
-    saved.known[1].source = "placed"
-    saved.known[1].placedByYou = true
-    local ns, env, seen = Load({ saved = saved })
-    H.eq(#seen.sounds, 0, "your own loom does not alert after the reload")
-    H.eq(#seen.waypoints, 0, "and gets no waypoint")
-    H.eq(ns.Known()[1].alerted, true, "its mark is kept")
-    env.tick()
-    H.eq(#seen.sounds, 0, "quiet a second later")
 end)
 
 H.test("waypoints: a repeated alert keeps the waypoint TomTom holds and sets one TomTom removed again, never the chat line (FRV-183)", function()
@@ -1263,7 +1892,7 @@ H.test("hover: a thing whose name comes later alerts when its data arrives; timi
     H.eq(#Printed(env, "Timing: Fish Bowl alerted 1.00 s after the first notice (world cursor +0.00, name arrived +1.00)"),
         1, "the timing line")
     local record = env.ForeverCampFeaturesSettings.timings[1]
-    H.same({ record.key, record.delay, record.source }, { "fishbowl", 1, "hover" }, "saved for the test's numbers")
+    H.same({ record.key, record.delay, record.source }, { "fishbowl", 1, "hover" }, "saved while timing is on")
     env.printed = {}
     env.SlashCmdList.FCF("debug")
     H.eq(#Printed(env, "Timing of the last alerts (/fcf debug timing: on):"), 1, "the timing section")
@@ -1272,6 +1901,21 @@ H.test("hover: a thing whose name comes later alerts when its data arrives; timi
     H.eq(#Printed(env, "without a name at first: 1, named later: 1"), 1, "the hover counts")
     env.SlashCmdList.FCF("debug timing")
     H.eq(#Printed(env, "Timing is off"), 1, "off again")
+    H.eq(env.ForeverCampFeaturesSettings.timings, nil, "nothing saved any more")
+end)
+
+H.test("timing: measured for the session, saved only while /fcf debug timing is on (FRV-581)", function()
+    local _, env = Load({ saved = { timings = { { key = "loom", delay = 1, at = 1795399000, source = "hover", notices = {} } } } })
+    H.eq(env.ForeverCampFeaturesSettings.timings, nil, "what an earlier version saved with timing off goes")
+    env.cursor = { type = 4, lines = { { leftText = "Fish Bowl" } } }
+    env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+    H.eq(env.ForeverCampFeaturesSettings.timings, nil, "an alert with timing off is not saved")
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "Fish Bowl 0 s ago: alert 0.00 s after the first notice"), 1, "but shown in this session")
+    env.SlashCmdList.FCF("debug timing")
+    H.eq(env.ForeverCampFeaturesSettings.timings[1].key, "fishbowl", "switched on: saved")
+    _, env = Load({ saved = env.ForeverCampFeaturesSettings })
+    H.eq(env.ForeverCampFeaturesSettings.timings[1].key, "fishbowl", "and kept over a reload")
 end)
 
 H.test("hover: a thing that comes under a cursor that does not move is found by the next check (FRV-262)", function()
@@ -1332,6 +1976,73 @@ H.test("soft target: the object the game offers to interact with alerts in range
     H.eq(#Printed(env, "Soft targets: 3, camp objects: 2, without a name at first: 1, hidden by the client: 1"), 1,
         "the counts")
     H.eq(#Printed(env, "GameObject 482999 \"secret\""), 1, "the last target with its object ID")
+end)
+
+-- The Fish Bowl becomes the soft target: the game tells it once
+local function FishBowlSoftTarget(env)
+    env.softGUID = "GameObject-0-3299-0-12-482901-0000A1B2C3"
+    env.softName = "Fish Bowl"
+    env.FireEvent("PLAYER_SOFT_INTERACT_CHANGED", "", env.softGUID)
+end
+
+H.test("sharing: a find that is not reported again goes out after the join, once (FRV-1013)", function()
+    for _, way in ipairs({ "soft target", "left again" }) do
+        for _, inGuild in ipairs({ false, true }) do
+            local _, env, seen = Load({ timed = true })
+            FakeUnits(env)
+            env.inGuild = inGuild
+            local text = "^1,fishbowl,1455,385,736,s,(%d+)$"
+            if way == "soft target" then
+                -- you stay at it, with no recipe that needs it
+                FishBowlSoftTarget(env)
+                env.Advance(9)
+            else
+                -- a recipe's requirement met for 3 seconds, then you walk away
+                text = "^1,ironoven,1455,385,736,s,(%d+)$"
+                OvenInRange(env, true)
+                env.Advance(3)
+                OvenInRange(env, false)
+                env.px = 0.9
+                env.Advance(6)
+            end
+            H.eq(env.channel, 0, way .. ": the channel is not joined yet")
+            H.eq(#SentOn(seen, "GUILD"), inGuild and 1 or 0, way .. ": the guild has it")
+            env.Advance(60)
+            local texts = SentOn(seen, "CHANNEL")
+            H.eq(#texts, 1, way .. ": the channel within a minute")
+            local age = tonumber(texts[1]:match(text))
+            H.eq(age ~= nil and age >= 5 and age <= 15, true, way .. ": with its age: " .. texts[1])
+            env.Advance(840)
+            H.eq(#seen.sent, inGuild and 2 or 1, way .. ": no route gets it again")
+        end
+    end
+end)
+
+H.test("sharing: a soft target held back or refused goes out later, not with sharing off (FRV-1013)", function()
+    for _, reason in ipairs({ "lockdown", "refusal", "off" }) do
+        local ns, env, seen = Load()
+        FakeUnits(env)
+        if reason == "refusal" then
+            env.refusal = 3
+        else
+            env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+        end
+        FishBowlSoftTarget(env)
+        for _ = 1, 40 do
+            env.tick()
+            env.clock = env.clock + 0.25
+        end
+        H.same({ #seen.sent, seen.refused }, { 0, reason == "refusal" and 1 or nil }, reason .. ": nothing in 10 s")
+        env.refusal = nil
+        env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+        if reason == "off" then ns.SetOption("share", false) end
+        for _ = 1, 240 do
+            env.tick()
+            env.clock = env.clock + 0.25
+        end
+        local expected = { lockdown = { "1,fishbowl,1455,385,736,s,10" }, refusal = { "1,fishbowl,1455,385,736,s,15" }, off = {} }
+        H.same(SentOn(seen, "CHANNEL"), expected[reason], reason .. ": within the next minute, once")
+    end
 end)
 
 H.test("nameplates: a nameplate that names a camp feature alerts in sight (FRV-262)", function()
@@ -1527,6 +2238,152 @@ H.test("off: no checks, no alerts, the channel is left; on brings them back", fu
     H.eq(#seen.sounds, 0, "no alert while off")
 end)
 
+-- The title on TomTom's arrow as the AddOn set it last
+local function ArrowTitle(seen)
+    return seen.arrow[#seen.arrow] and seen.arrow[#seen.arrow].title
+end
+
+H.test("off: /fcf off takes the AddOn's waypoints away, never your own; on brings back those of what still stands (FRV-1012)", function()
+    local _, env, seen = Load()
+    env.TomTom:AddWaypoint(IRONFORGE, 0.1, 0.1, { title = "My own" })
+    Report(env, "ironoven", 600, 600)
+    Report(env, "tanningrack", 800)
+    Report(env, "loom", 200)
+    env.tick()
+    H.same(seen.Held(), { "Iron Oven", "Loom", "My own", "Tanning Rack" }, "three finds and your own")
+    -- you remove the loom's waypoint yourself: it does not come back
+    for _, waypoint in ipairs(seen.waypoints) do
+        if waypoint.title == "Loom" then seen.Drop(waypoint) end
+    end
+    env.SlashCmdList.FCF("off")
+    H.same(seen.Held(), { "My own" }, "off: only your own is left")
+    env.SlashCmdList.FCF("on")
+    H.same(seen.Held(), { "Iron Oven", "My own", "Tanning Rack" }, "on: the finds have theirs again")
+    local count = #seen.arrow
+    env.tick()
+    H.eq(#seen.arrow, count + 1, "the arrow is set again")
+    H.eq(ArrowTitle(seen), "Iron Oven", "on the highest priority")
+    H.eq(#seen.sounds, 1, "without an alert")
+    -- off for 6 minutes: the oven's 15 minutes are over, the rack still stands
+    env.SlashCmdList.FCF("off")
+    env.clock = env.clock + 360
+    env.SlashCmdList.FCF("on")
+    env.tick()
+    H.same(seen.Held(), { "My own", "Tanning Rack" }, "the expired one stays gone")
+    H.eq(ArrowTitle(seen), "Tanning Rack", "the arrow on what is left")
+end)
+
+H.test("off: a find you had been to does not take the arrow after off and on (FRV-1012)", function()
+    local _, env, seen = Load()
+    Report(env, "loom", 390)
+    Report(env, "tanningrack", 800)
+    env.tick()
+    H.eq(ArrowTitle(seen), "Tanning Rack", "the loom is where you stand")
+    env.px = 0.6
+    env.SlashCmdList.FCF("off")
+    env.SlashCmdList.FCF("on")
+    env.tick()
+    H.same(seen.Held(), { "Loom", "Tanning Rack" }, "both are back")
+    H.eq(ArrowTitle(seen), "Tanning Rack", "the loom stays reached")
+end)
+
+H.test("settings: what you switch off loses its waypoint and the arrow moves on; switched on it comes back (FRV-1012)", function()
+    local ns, env, seen = Load()
+    Report(env, "ironoven", 600)
+    Report(env, "tanningrack", 800)
+    env.tick()
+    H.eq(ArrowTitle(seen), "Iron Oven", "the higher priority")
+    ns.SetObjectEnabled("ironoven", false)
+    H.same(seen.Held(), { "Tanning Rack" }, "one feature off")
+    env.tick()
+    H.eq(ArrowTitle(seen), "Tanning Rack", "the arrow moved to the next find")
+    ns.SetObjectEnabled("ironoven", true)
+    H.same(seen.Held(), { "Iron Oven", "Tanning Rack" }, "on again")
+    env.tick()
+    H.eq(ArrowTitle(seen), "Iron Oven", "the arrow by the same rule")
+    ns.ToggleProfession("COOKING")
+    H.same(seen.Held(), { "Tanning Rack" }, "its profession off")
+    ns.ToggleProfession("COOKING")
+    H.eq(#seen.Held(), 2, "its profession on")
+    ns.SetAllObjects(false)
+    H.same(seen.Held(), {}, "all off")
+    ns.SetAllObjects(true)
+    H.eq(#seen.Held(), 2, "all on")
+    -- the campfire you see yourself stays when the others' finds are hidden
+    Later(env)
+    env.cursor = { type = 4, lines = { { leftText = "Basic Campfire" } } }
+    env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+    H.eq(#seen.Held(), 3, "a campfire you hover")
+    ns.SetOption("showShared", false)
+    H.same(seen.Held(), { "Basic Campfire (seen from here)" }, "others' finds hidden: your own find keeps its waypoint")
+    -- while the AddOn is off nothing comes back, Defaults switches every feature on
+    env.SlashCmdList.FCF("off")
+    ns.SetOption("showShared", true)
+    H.same(seen.Held(), {}, "nothing while off")
+    ns.SetAllObjects(false)
+    env.SlashCmdList.FCF("on")
+    H.same(seen.Held(), {}, "every feature is off")
+    ns.settings:ResetSet("*")
+    H.eq(#seen.Held(), 3, "Defaults brings them back")
+    -- with the waypoint option off none is set
+    env.SlashCmdList.FCF("off")
+    ns.SetOption("waypoint", false)
+    env.SlashCmdList.FCF("on")
+    H.same(seen.Held(), {}, "the waypoint option is off")
+end)
+
+H.test("off: a waypoint of your own object does not come back with its option off meanwhile (FRV-1012)", function()
+    local ns, env, seen = Load()
+    ns.SetOption("alertOwn", true)
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", IRON_OVEN_PLACE)
+    OvenInRange(env, true)
+    env.tick()
+    H.same(seen.Held(), { "Iron Oven" }, "your oven alerted")
+    OvenInRange(env, false)
+    env.SlashCmdList.FCF("off")
+    ns.SetOption("alertOwn", false)
+    env.SlashCmdList.FCF("on")
+    env.tick()
+    H.same(seen.Held(), {}, "it stays quiet now")
+end)
+
+H.test("settings: what was off during a /reload gets its waypoint when it is switched on again (FRV-1047)", function()
+    local clock = 1795400000
+    local saved = SavedLoom(clock, { objects = { loom = false } })
+    -- your own oven that never alerted had no waypoint, it gets none either
+    saved.objects.ironoven = false
+    saved.known[2] = { key = "ironoven", map = IRONFORGE, x = 0.2, y = 0.2, time = clock - 60, expires = clock + 840,
+        kind = "p", source = "placed", alerted = true, placedByYou = true }
+    local ns, env, seen = Load({ saved = saved })
+    env.tick()
+    H.same(seen.Held(), {}, "nothing while they are off")
+    ns.SetObjectEnabled("loom", true)
+    ns.SetObjectEnabled("ironoven", true)
+    H.same(seen.Held(), { "Loom" }, "the loom's is back")
+    env.tick()
+    H.eq(ArrowTitle(seen), "Loom", "the arrow by the same rule as without the reload")
+    H.eq(#seen.sounds, 0, "without an alert")
+    ns.SetObjectEnabled("loom", false)
+    ns.SetObjectEnabled("loom", true)
+    H.eq(#seen.waypoints, 2, "off and on again after that: set once more")
+    -- the others' finds hidden during the reload
+    ns, env, seen = Load({ saved = SavedLoom(clock, { showShared = false }) })
+    env.tick()
+    H.same(seen.Held(), {}, "others' finds are hidden")
+    -- the AddOn off and on meanwhile changes nothing
+    env.SlashCmdList.FCF("off")
+    env.SlashCmdList.FCF("on")
+    H.same(seen.Held(), {}, "still hidden")
+    ns.SetOption("showShared", true)
+    H.same(seen.Held(), { "Loom" }, "shown again")
+    -- its time over before it is switched on
+    ns, env, seen = Load({ saved = SavedLoom(clock, { objects = { loom = false } }) })
+    env.tick()
+    env.clock = env.clock + 900
+    ns.SetObjectEnabled("loom", true)
+    H.same(seen.Held(), {}, "none for one that is gone")
+end)
+
 H.test("slash commands: the list, help, debug, test and errors", function()
     local ns, env = Load()
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1455,485,736,p,60", "CHANNEL", "Someone")
@@ -1549,14 +2406,15 @@ H.test("slash commands: the list, help, debug, test and errors", function()
     env.SlashCmdList.FCF("debug objects")
     H.eq(#Printed(env, "placement spell 1300001 \"Iron Oven\": Places an Iron Oven for 15 min."), 1, "objects")
     env.SlashCmdList.FCF("test")
-    H.eq(#Printed(env, "Iron Oven at 50.0, 50.0, Ironforge"), 1, "test alert")
+    H.eq(ns.ShownAlertTexts()[1]:find("^Iron Oven at 50.0, 50.0, Ironforge.*%(test%)$") ~= nil, true, "test alert")
+    H.eq(#Printed(env, "Iron Oven at 50.0, 50.0, Ironforge"), 0, "TomTom would hold its waypoint: no chat line")
     env.SlashCmdList.FCF("bogus")
     H.eq(#Printed(env, "Failed to find subcommand 'bogus'"), 1, "unknown command")
     -- the list is the bare command, as the help says
     env.SlashCmdList.FCF("list")
     H.eq(#Printed(env, "Failed to find subcommand 'list'"), 1, "no hidden list subcommand")
     env.SlashCmdList.FCF("debug things")
-    H.eq(#Printed(env, "Invalid value 'things' for 'debug' (expected objects, timing)"), 1, "bad value")
+    H.eq(#Printed(env, "Invalid value 'things' for 'debug' (expected objects, reset, timing)"), 1, "bad value")
     env.SlashCmdList.FCF("on now")
     H.eq(#Printed(env, "Wrong number of arguments for 'on' (expected 0)"), 1, "argument count")
     env.SlashCmdList.FCF("debug objects now")
@@ -1586,7 +2444,7 @@ H.test("slash commands: the bare command prints the list and nothing else, also 
     env.printed = {}
     env.SlashCmdList.FCF("")
     H.eq(#env.printed, 1, "one line while disabled")
-    H.eq(#Printed(env, "ForeverCampFeatures is disabled. Use /fcf on to enable it."), 1, "the hint")
+    H.eq(#Printed(env, "Forever Camp Features is disabled. Use /fcf on to enable it."), 1, "the hint")
 end)
 
 H.test("sound: Raid Warning by default, the sound picked in the settings on the next alert, none while off (FRV-121)", function()
@@ -1594,14 +2452,14 @@ H.test("sound: Raid Warning by default, the sound picked in the settings on the 
     H.eq(env.ForeverCampFeaturesSettings.alertSoundKit, "RAID_WARNING", "default")
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1455,485,736,p,0", "CHANNEL", "Someone")
     H.eq(seen.sounds[1], 8959, "Raid Warning")
-    ns.SetStyle("alertSoundKit", "READY_CHECK")
+    ns.SetOption("alertSoundKit", "READY_CHECK")
     ns.PreviewSound("READY_CHECK")
     H.eq(seen.sounds[2], 8960, "the preview of the picked sound")
     Later(env)
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,200,200,p,0", "CHANNEL", "Someone")
     H.eq(seen.sounds[3], 8960, "the next alert plays it")
-    ns.SetStyle("alertSoundKit", "NO_SUCH_SOUND")
-    H.eq(env.ForeverCampFeaturesSettings.alertSoundKit, "RAID_WARNING", "a sound the client lacks is the default")
+    ns.SetOption("alertSoundKit", "NO_SUCH_SOUND")
+    H.eq(env.ForeverCampFeaturesSettings.alertSoundKit, "READY_CHECK", "a sound the client lacks changes nothing")
     ns.SetOption("alertSound", false)
     Later(env)
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,tanningrack,1455,300,300,p,0", "CHANNEL", "Someone")
@@ -1622,10 +2480,11 @@ H.test("look: the alert's settings are checked at load; a sound the client no lo
     env.FireEvent("ADDON_LOADED", "ForeverCampFeatures")
     local db = env.ForeverCampFeaturesSettings
     H.eq(db.alertSoundKit, "RAID_WARNING", "sound")
-    H.eq(db.alertFont, "", "font: the game's own")
+    H.eq(db.alertFont, "default", "font: the game's own")
     H.eq(db.alertFontSize, 40, "size clamped")
     H.same(db.alertTextColor, { r = 1, g = 0.82, b = 0 }, "text color: the default")
-    H.same(db.alertBackground, { r = 0.5, g = 0.5, b = 0.5, a = 1 }, "background: opacity clamped")
+    H.same(db.alertBackground, { r = 0.5, g = 0.5, b = 0.5 }, "background: its color")
+    H.eq(db.alertBackgroundOpacity, 100, "its opacity, a part of the color before 1.9.0, clamped")
     H.eq(db.alertPosition, nil, "position: the default place")
     -- what was set before a /reload is kept as it is
     _, env = H.LoadAddon("addons/ForeverCampFeatures", FILES)
@@ -1635,7 +2494,8 @@ H.test("look: the alert's settings are checked at load; a sound the client no lo
         alertFont = "Fonts\\MORPHEUS.TTF",
         alertFontSize = 30,
         alertTextColor = { r = 0.5, g = 1, b = 0.25 },
-        alertBackground = { r = 0, g = 0, b = 0, a = 0 },
+        alertBackground = { r = 0, g = 0, b = 0 },
+        alertBackgroundOpacity = 0,
         alertPosition = { x = -100, y = 250 }
     }
     env.ForeverCampFeaturesSettings = {}
@@ -1646,29 +2506,43 @@ H.test("look: the alert's settings are checked at load; a sound the client no lo
     for key, value in pairs(saved) do
         H.same(env.ForeverCampFeaturesSettings[key], value, key .. " kept")
     end
+    -- as a version before 1.9.0 saved them: the game's own font, and the opacity in the color
+    _, env = Load({ saved = { alertFont = "", alertBackground = { r = 0.1, g = 0.2, b = 0.3, a = 0.35 } } })
+    db = env.ForeverCampFeaturesSettings
+    H.same({ db.alertFont, db.alertBackground, db.alertBackgroundOpacity },
+        { "default", { r = 0.1, g = 0.2, b = 0.3 }, 35 }, "the same look")
 end)
 
-H.test("look: a fresh install uses the new defaults, Defaults restores them and the place (FRV-122)", function()
+H.test("look: Defaults restores the look and leaves the alerts' place (FRV-122, FRV-581)", function()
     local ns, env = Load()
     local db = env.ForeverCampFeaturesSettings
-    H.same({ db.alertSoundKit, db.alertFont, db.alertFontSize, db.alertPosition }, { "RAID_WARNING", "", 20, nil },
-        "fresh install")
-    H.same(db.alertBackground, { r = 0.2, g = 0.2, b = 0.2, a = 0.5 }, "grey at half opacity")
-    ns.SetStyle("alertSoundKit", "READY_CHECK")
-    ns.SetStyle("alertFont", "Fonts\\ARIALN.TTF")
-    ns.SetStyle("alertFontSize", 33)
-    ns.SetStyle("alertTextColor", { r = 1, g = 1, b = 1 })
-    ns.SetStyle("alertBackground", { r = 0, g = 0, b = 0, a = 0 })
-    ns.SetStyle("alertPosition", { x = 40, y = -60 })
+    ns.SetOption("alertSoundKit", "READY_CHECK")
+    ns.SetOption("alertFont", "Fonts\\ARIALN.TTF")
+    ns.SetOption("alertFontSize", 33)
+    ns.SetOption("alertTextColor", { r = 1, g = 1, b = 1 })
+    ns.SetOption("alertBackgroundOpacity", 0)
+    ns.SetAlertPosition({ x = 40, y = -60 })
     H.same({ db.alertSoundKit, db.alertFont, db.alertFontSize }, { "READY_CHECK", "Fonts\\ARIALN.TTF", 33 }, "changed")
     H.same(db.alertPosition, { x = 40, y = -60 }, "moved")
-    ns.ResetToDefaults()
-    H.same({ db.alertSoundKit, db.alertFont, db.alertFontSize, db.alertPosition }, { "RAID_WARNING", "", 20, nil },
-        "defaults")
+    ns.settings:ResetSet("*")
+    H.same({ db.alertSoundKit, db.alertFont, db.alertFontSize, db.alertBackgroundOpacity },
+        { "RAID_WARNING", "default", 20, 50 }, "defaults")
     H.same(db.alertTextColor, { r = 1, g = 0.82, b = 0 }, "text color")
-    -- the saved colors are copies: changing one never changes the defaults
-    db.alertBackground.a = 0.9
-    H.eq(ns.STYLE_DEFAULTS.alertBackground.a, 0.5, "default untouched")
+    H.same(db.alertPosition, { x = 40, y = -60 }, "the place is no setting: Reset position moves them back")
+end)
+
+H.test("look: the text stays as long as the settings say, then fades (FRV-591)", function()
+    local ns, env = Load()
+    local function ShownAfter(seconds)
+        env.clock = env.clock + seconds
+        env.ForeverCampFeaturesAlertFrame.scripts.OnUpdate()
+        return #ns.ShownAlertTexts()
+    end
+    env.SlashCmdList.FCF("test")
+    H.same({ ShownAfter(7), ShownAfter(1) }, { 1, 0 }, "6 seconds and the fading by default")
+    ns.SetOption("alertSeconds", 15)
+    env.SlashCmdList.FCF("test")
+    H.same({ ShownAfter(16), ShownAfter(1) }, { 1, 0 }, "15 seconds")
 end)
 
 H.test("look: the newest alert sits a quarter of the screen above the center, or where it was moved (FRV-122)", function()
@@ -1681,9 +2555,9 @@ H.test("look: the newest alert sits a quarter of the screen above the center, or
     env.UIParent.GetHeight = function() return 768 end
     env.SlashCmdList.FCF("test")
     H.same(anchors[#anchors], { "CENTER", true, "CENTER", 0, 192 }, "a quarter of 768 above the center")
-    ns.SetStyle("alertPosition", { x = -300, y = 50 })
+    ns.SetAlertPosition({ x = -300, y = 50 })
     H.same(anchors[#anchors], { "CENTER", true, "CENTER", -300, 50 }, "the moved place")
-    ns.SetStyle("alertPosition", nil)
+    ns.SetAlertPosition(nil)
     H.same(anchors[#anchors], { "CENTER", true, "CENTER", 0, 192 }, "Reset position")
 end)
 
@@ -1745,7 +2619,7 @@ H.test("look: the font list is the game's fonts and LibSharedMedia's others, nam
     local choices = ns.FontChoices()
     H.eq(#choices, 8, "two more; Friz Quadrata is there already")
     H.same(choices[7], { name = "Accidental Presidency", path = "Interface\\AddOns\\Media\\AP.ttf", shared = true }, "A-Z")
-    H.eq(ns.FontName(""), "Game default", "the client's own")
+    H.eq(ns.FontName("default"), "Game default", "the client's own")
     H.eq(ns.FontName("Interface\\AddOns\\Media\\Expressway.ttf"), "Expressway", "a shared font")
     H.eq(ns.FontName("Interface\\AddOns\\Gone\\Font.ttf"), "Font.ttf", "a font no longer listed")
 end)
@@ -1767,7 +2641,7 @@ H.test("saved data: broken and expired entries are dropped at load, live ones ke
     env.FireEvent("ADDON_LOADED", "ForeverCampFeatures")
     local db = env.ForeverCampFeaturesSettings
     H.eq(db.enabled, true, "enabled reset to its default")
-    H.same(db.objects, { loom = false }, "objects")
+    H.same({ db.objects.loom, db.objects.stove, db.objects.ironoven }, { false, nil, true }, "objects")
     H.eq(#db.known, 1, "known")
     H.eq(db.known[1].alerted, false, "alerts again after a reload")
     H.eq(db.chars.b, nil, "broken character data")
@@ -1790,207 +2664,214 @@ H.test("settings: a profession's features switch together, on unless all of them
     for _, key in ipairs(COOKING) do
         H.eq(ns.IsObjectEnabled(key), true, key .. " on")
     end
-    H.same(env.ForeverCampFeaturesSettings.objects, {}, "on is saved as no entry, like a single click")
     H.eq(ns.ToggleProfession("JEWELCRAFTING"), nil, "a profession without features")
 end)
 
--- Build the settings page (the tests load it without Blizzard's Settings, so it is not built) on widgets that take
--- every call and keep their scripts, text, alpha, checked and enabled state; returns the named widgets
-local function BuildPanel(ns, env)
-    local named = {}
-    local function Widget()
-        local widget = { scripts = {}, hooks = {} }
-        function widget:SetScript(name, fn) self.scripts[name] = fn end
-        function widget:HookScript(name, fn) self.hooks[name] = fn end
-        function widget:SetText(text) self.text = text end
-        function widget:GetText() return self.text end
-        function widget:SetAlpha(alpha) self.alpha = alpha end
-        function widget:SetEnabled(on) self.enabled = on end
-        function widget:SetChecked(on) self.checked = on end
-        function widget:GetChecked() return self.checked end
-        function widget:SetShown(on) self.shown = on end
-        function widget:Show() self.shown = true end
-        function widget:Hide() self.shown = false end
-        function widget:SetPoint(...) self.point = { ... } end
-        -- a named text is kept like a named frame
-        function widget:CreateFontString(name)
-            local text = Widget()
-            if name then named[name] = text end
-            return text
+-- The settings of FRV-591 -------------------------------------------------------------------------------------------
+
+H.test("/fcf test shows what an alert would: no text, sound or chat line that is switched off (FRV-581, FRV-591)", function()
+    local ns, env, seen = Load()
+    ns.SetOption("alertText", false)
+    env.SlashCmdList.FCF("test")
+    H.eq(#ns.ShownAlertTexts(), 0, "no text")
+    H.eq(#Printed(env, "\"Text on the screen\" is switched off in the settings, so alerts show no text."), 1, "it says why")
+    H.eq(#seen.sounds, 1, "the sound")
+    ns.SetOption("alertText", true)
+    ns.SetOption("alertSound", false)
+    ns.SetOption("chatLine", "always")
+    env.printed = {}
+    env.SlashCmdList.FCF("test")
+    H.eq(#ns.ShownAlertTexts(), 1, "the text")
+    H.eq(#seen.sounds, 1, "no sound")
+    H.eq(#Printed(env, "Iron Oven at 50.0, 50.0, Ironforge"), 1, "the chat line")
+end)
+
+H.test("chat line: without a waypoint by default, always or never (FRV-591)", function()
+    for _, case in ipairs({ { nil, 0, 1 }, { "noWaypoint", 0, 1 }, { "always", 1, 1 }, { "never", 0, 0 } }) do
+        for index, noTomTom in ipairs({ false, true }) do
+            local ns, env = Load({ noTomTom = noTomTom })
+            if case[1] then ns.SetOption("chatLine", case[1]) end
+            Report(env, "loom", 485)
+            env.FlushTimers()
+            H.eq(#Printed(env, "Loom at 48.5, 73.6"), case[index + 1],
+                (case[1] or "default") .. (noTomTom and " without TomTom" or " with TomTom"))
         end
-        -- anything else is another widget: a child (checkbox.Text) or, when called, a method that returns one
-        return setmetatable(widget, {
-            __index = function(self, key)
-                local child = Widget()
-                rawset(self, key, child)
-                return child
-            end,
-            __call = function() return Widget() end
-        })
     end
-    env.CreateFrame = function(_, name)
-        local widget = Widget()
-        if name then named[name] = widget end
-        return widget
-    end
-    env.Settings = {
-        RegisterCanvasLayoutCategory = function() return {} end,
-        RegisterCanvasLayoutSubcategory = function() return {} end,
-        RegisterAddOnCategory = function() end
-    }
-    local chunk = assert(loadfile("addons/ForeverCampFeatures/SettingsPanel.lua"))
-    setfenv(chunk, env)
-    chunk("ForeverCampFeatures", ns)
-    ns.RefreshSettingsPanel()
-    return named
+end)
+
+-- A fight that lasts until the test ends it
+local function StartFight(env)
+    local fighting = true
+    env.InCombatLockdown = function() return fighting end
+    return function() fighting = false end
 end
 
-H.test("settings: the search fades the features it does not match, changes no setting and is empty again after leaving the page (FRV-158)", function()
-    local ns, env = Load()
-    local named = BuildPanel(ns, env)
-    local search = named.ForeverCampFeaturesSettingsSearch
-    local function Box(key) return named["ForeverCampFeaturesSettingsObject_" .. key] end
-    local function Profession(name) return named["ForeverCampFeaturesSettingsProfession_" .. name] end
-    local function Type(text)
-        search.text = text
-        search.hooks.OnTextChanged(search)
-    end
-    H.eq(Box("anvil").alpha, 1, "no search: every feature shows")
-    H.eq(Profession("COOKING").text, "Cooking", "the profession's name")
-    H.eq(Profession("COOKING").enabled, true, "its button works while the AddOn is enabled")
-    -- a part of a name: both forges, nothing else
-    Type("forge")
-    H.eq(Box("masterforge").alpha, 1, "Master Forge")
-    H.eq(Box("arcaneforge").alpha, 1, "Arcane Forge")
-    H.eq(Box("anvil").alpha < 1, true, "the Anvil fades")
-    H.eq(Profession("BLACKSMITHING").alpha, 1, "a profession with a match")
-    H.eq(Profession("COOKING").alpha < 1, true, "a profession without one fades")
-    -- a profession's name: its whole group
-    Type("COOK")
-    for _, key in ipairs(COOKING) do
-        H.eq(Box(key).alpha, 1, key)
-    end
-    H.eq(Box("loom").alpha < 1, true, "the Loom fades")
-    H.same(env.ForeverCampFeaturesSettings.objects, {}, "the search switched nothing")
-    -- a faded checkbox still works, and the refresh after its click keeps the search
-    Box("loom").checked = false
-    Box("loom").scripts.OnClick(Box("loom"))
-    H.eq(ns.IsObjectEnabled("loom"), false, "the Loom switched off")
-    H.eq(Box("loom").alpha < 1, true, "still faded")
-    H.eq(Box("ironoven").alpha, 1, "the oven still shows")
-    -- a click on a profession's name switches its group
-    Profession("TAILORING").scripts.OnClick(Profession("TAILORING"))
-    H.eq(ns.IsObjectEnabled("loom"), true, "Tailoring on again")
-    H.eq(Box("loom").checked, true, "its checkbox follows")
-    -- nothing matches: everything fades
-    Type("zzz")
-    H.eq(Box("ironoven").alpha < 1, true, "no match at all")
-    -- leaving the page empties the search
-    named.ForeverCampFeaturesSettingsPanel.hooks.OnHide()
-    H.eq(search.text, "", "the box is empty")
-    H.eq(Box("anvil").alpha, 1, "every feature shows again")
-    H.eq(Profession("COOKING").alpha, 1, "and every profession")
-    -- the AddOn disabled: the professions' buttons are off with the checkboxes
-    ns.SetAddonEnabled(false)
-    H.eq(Profession("COOKING").enabled, false, "greyed while the AddOn is disabled")
-    H.eq(Box("anvil").enabled, false, "like the checkboxes")
+H.test("hold: an alert found in a fight comes when it ends, its waypoint and chat line at once (FRV-591)", function()
+    local ns, env, seen = Load()
+    H.eq(ns.GetDB().holdAlerts, false, "off by default")
+    ns.SetOption("holdAlerts", true)
+    ns.SetOption("chatLine", "always")
+    Report(env, "camptent", 410)
+    H.same({ #ns.ShownAlertTexts(), #seen.sounds }, { 1, 1 }, "outside a fight nothing waits")
+    Later(env)
+    env.clock = env.clock + 10
+    env.ForeverCampFeaturesAlertFrame.scripts.OnUpdate()
+    local EndFight = StartFight(env)
+    Report(env, "loom", 485)
+    Report(env, "ironoven", 600)
+    env.tick()
+    Later(env)
+    H.same({ #ns.ShownAlertTexts(), #seen.sounds }, { 0, 1 }, "no text, no sound in the fight")
+    H.eq(#seen.waypoints, 3, "the waypoints are set")
+    H.eq(#Printed(env, "Loom at 48.5"), 1, "and the chat has its line")
+    EndFight()
+    env.tick()
+    H.eq(#ns.ShownAlertTexts(), 2, "both texts after it")
+    H.eq(ns.ShownAlertTexts()[1]:find("^Iron Oven at") ~= nil, true, "by priority")
+    H.eq(#seen.sounds, 2, "one sound for both")
+    env.tick()
+    Later(env)
+    env.tick()
+    H.eq(#seen.sounds, 2, "only once")
+    H.eq(#Printed(env, "Loom at 48.5"), 1, "no second chat line")
 end)
 
-H.test("settings: the arrow, once and reset options are on, on and off by default, and Defaults restores them (FRV-182, FRV-184)", function()
-    local ns, env = Load()
-    local db = env.ForeverCampFeaturesSettings
-    H.same({ db.waypointArrow, db.alertOnce, db.alertOnceReset }, { true, true, false }, "fresh install")
-    ns.SetOption("waypointArrow", false)
-    ns.SetOption("alertOnce", false)
-    ns.SetOption("alertOnceReset", true)
-    H.same({ db.waypointArrow, db.alertOnce, db.alertOnceReset }, { false, false, true }, "changed")
-    ns.ResetToDefaults()
-    H.same({ db.waypointArrow, db.alertOnce, db.alertOnceReset }, { true, true, false }, "Defaults")
-    -- what a /reload finds is kept, anything that is no switch becomes the default
-    ns, env = Load({ saved = { waypointArrow = false, alertOnce = false, alertOnceReset = true } })
-    db = env.ForeverCampFeaturesSettings
-    H.same({ db.waypointArrow, db.alertOnce, db.alertOnceReset }, { false, false, true }, "saved switches kept")
-    ns, env = Load({ saved = { waypointArrow = 0, alertOnce = "yes", alertOnceReset = "no" } })
-    db = env.ForeverCampFeaturesSettings
-    H.same({ db.waypointArrow, db.alertOnce, db.alertOnceReset }, { true, true, false }, "broken values")
+H.test("hold: one that expired in the fight or was hidden never comes, off alerts in the fight (FRV-591)", function()
+    local ns, env, seen = Load()
+    ns.SetOption("holdAlerts", true)
+    local EndFight = StartFight(env)
+    -- placed 14 minutes ago: gone when the fight ends
+    Report(env, "loom", 485, 840)
+    Report(env, "ironoven", 600)
+    Report(env, "tanningrack", 390)
+    ns.SetObjectEnabled("tanningrack", false)
+    env.clock = env.clock + 90
+    EndFight()
+    env.tick()
+    local texts = ns.ShownAlertTexts()
+    H.eq(#texts, 1, "one of three")
+    H.eq(texts[1]:find("^Iron Oven at") ~= nil, true, "the one that still stands")
+    -- the option switched off in the fight: what it held comes at the next check
+    env.clock = env.clock + 2
+    StartFight(env)
+    Report(env, "camptent", 410)
+    local before = #seen.sounds
+    ns.SetOption("holdAlerts", false)
+    env.tick()
+    H.eq(#seen.sounds, before + 1, "released")
+    env.clock = env.clock + 2
+    Report(env, "campchair", 420)
+    H.eq(#seen.sounds, before + 2, "and in a fight at once")
 end)
 
-H.test("settings: the Alerts rows stand in the asked order, an indented option is greyed out with the one above it (FRV-182, FRV-184)", function()
-    local ns, env = Load()
-    local named = BuildPanel(ns, env)
-    local function Option(key) return named["ForeverCampFeaturesSettings_" .. key] end
-    -- top to bottom (y falls): the waypoint option, its arrows, once, its reset, your own ones, then the sharing options
-    local order = { "waypoint", "waypointArrow", "alertOnce", "alertOnceReset", "alertOwn", "share", "showShared" }
-    for index = 2, #order do
-        H.eq(Option(order[index]).point[5] < Option(order[index - 1]).point[5], true,
-            order[index] .. " stands below " .. order[index - 1])
-    end
-    H.eq(Option("waypointArrow").point[4] > Option("waypoint").point[4], true, "the arrows option is indented")
-    H.eq(Option("alertOnce").point[4], Option("waypoint").point[4], "once is not")
-    H.eq(Option("alertOnceReset").point[4], Option("waypointArrow").point[4], "the reset is indented alike")
-    H.eq(Option("waypointArrow").Text.text, "TomTom waypoint arrows", "label")
-    H.eq(Option("alertOnce").Text.text, "Alert me only once per feature", "label")
-    H.eq(Option("alertOnceReset").Text.text, "Reset on reload", "label")
-    H.same({ Option("waypointArrow").checked, Option("alertOnce").checked, Option("alertOnceReset").checked },
-        { true, true, false }, "the defaults show")
-    H.same({ Option("waypointArrow").enabled, Option("alertOnceReset").enabled }, { true, true }, "both usable")
-    -- a click sets the option; the indented option follows the one above it
-    local function Click(key, checked)
-        Option(key).checked = checked
-        Option(key).scripts.OnClick(Option(key))
-    end
-    Click("waypoint", false)
-    H.eq(env.ForeverCampFeaturesSettings.waypoint, false, "the waypoint option off")
-    H.eq(Option("waypointArrow").enabled, false, "its arrows option is greyed out")
-    H.eq(Option("alertOnceReset").enabled, true, "the reset is not")
-    Click("waypoint", true)
-    H.eq(Option("waypointArrow").enabled, true, "usable again")
-    Click("alertOnce", false)
-    H.eq(env.ForeverCampFeaturesSettings.alertOnce, false, "once off")
-    H.eq(Option("alertOnceReset").enabled, false, "its reset is greyed out")
-    Click("alertOnce", true)
-    Click("alertOnceReset", true)
-    H.eq(env.ForeverCampFeaturesSettings.alertOnceReset, true, "the reset set by its checkbox")
-    Click("waypointArrow", false)
-    H.eq(env.ForeverCampFeaturesSettings.waypointArrow, false, "the arrows option set by its checkbox")
-    -- the AddOn disabled: all five are greyed out
-    ns.SetAddonEnabled(false)
-    for _, key in ipairs({ "waypoint", "waypointArrow", "alertOnce", "alertOnceReset", "alertOwn" }) do
-        H.eq(Option(key).enabled, false, key .. " greyed while the AddOn is disabled")
-    end
+H.test("hold: a /reload in the fight does not lose the alert, /fcf off does (FRV-591)", function()
+    local ns, env, seen = Load()
+    ns.SetOption("holdAlerts", true)
+    StartFight(env)
+    Report(env, "loom", 485)
+    H.eq(ns.Known()[1].held, true, "held")
+    ns, env, seen = Load({ saved = env.ForeverCampFeaturesSettings })
+    H.eq(#seen.sounds, 1, "the loom alerts after the reload")
+    H.eq(ns.Known()[1].held, nil, "nothing is held any more")
+    StartFight(env)
+    Report(env, "ironoven", 600)
+    env.SlashCmdList.FCF("off")
+    H.eq(ns.Known()[2].held, nil, "switched off: dropped")
 end)
 
-H.test("settings: \"You have TomTom arrows disabled\" shows next to the arrows option only while it applies (FRV-184)", function()
-    local ns, env = Load()
-    local named = BuildPanel(ns, env)
-    local warning = named.ForeverCampFeaturesSettingsArrowWarning
-    local arrows = named.ForeverCampFeaturesSettings_waypointArrow
-    local page = named.ForeverCampFeaturesSettingsPanel
-    H.eq(warning.text:find("You have TomTom arrows disabled", 1, true) ~= nil, true, "its text")
-    H.eq(warning.text:find("|TInterface\\DialogFrame\\UI-Dialog-Icon-AlertNew", 1, true), 1, "the warning sign first")
-    H.same({ warning.point[1], warning.point[2] == arrows.Text, warning.point[3] }, { "LEFT", true, "RIGHT" },
-        "right next to the option's label")
-    H.eq(warning.shown, false, "TomTom's arrow is on: no warning")
-    -- the arrow switched off in TomTom while the page was closed: opening it shows the warning
-    env.TomTom.profile.arrow.enable = false
-    page.scripts.OnShow(page)
-    H.eq(warning.shown, true, "TomTom's arrow is off")
-    ns.SetOption("waypointArrow", false)
-    H.eq(warning.shown, false, "the arrows option unchecked")
-    ns.SetOption("waypointArrow", true)
-    H.eq(warning.shown, true, "checked again")
-    ns.SetOption("waypoint", false)
-    H.eq(warning.shown, false, "no waypoints at all")
-    ns.SetOption("waypoint", true)
-    ns.SetAddonEnabled(false)
-    H.eq(warning.shown, false, "the AddOn disabled")
-    ns.SetAddonEnabled(true)
-    H.eq(warning.shown, true, "enabled again")
-    env.TomTom.profile.arrow.enable = true
-    page.scripts.OnShow(page)
-    H.eq(warning.shown, false, "TomTom's arrow switched on again")
-    -- without TomTom there is nothing to warn about
-    env.TomTom = nil
-    page.scripts.OnShow(page)
-    H.eq(warning.shown, false, "no TomTom")
+H.test("distance: a shared camp feature farther away than the limit alerts when you come closer (FRV-591)", function()
+    local ns, env, seen = Load()
+    H.eq(ns.GetDB().sharedDistance, 0, "no limit by default")
+    Report(env, "camptent", 900)
+    H.eq(#seen.sounds, 1, "the whole zone")
+    Later(env)
+    ns.SetOption("sharedDistance", 100)
+    -- you stand at 38.5; the zone is 1000 yards wide
+    Report(env, "loom", 685)
+    Report(env, "ironoven", 480)
+    H.eq(#seen.sounds, 1 + 1, "the oven at 95 yards alerts")
+    H.eq(#seen.waypoints, 2, "the loom at 300 yards does not")
+    H.eq(ns.Known()[2].alerted, false, "but it is known")
+    env.printed = {}
+    env.SlashCmdList.FCF("")
+    H.eq(#Printed(env, "68.5, 73.6"), 1, "and listed")
+    Later(env)
+    env.tick()
+    H.eq(#seen.sounds, 2, "still too far")
+    env.px = 0.6
+    env.tick()
+    H.eq(#seen.sounds, 3, "85 yards away now")
+    -- a limit switched off lets what it kept back alert
+    Later(env)
+    Report(env, "tanningrack", 100)
+    H.eq(#seen.sounds, 3, "500 yards away")
+    env.tick()
+    ns.SetOption("sharedDistance", 0)
+    env.tick()
+    H.eq(#seen.sounds, 4, "no limit any more")
+end)
+
+H.test("distance: your own find always alerts, and without a position there is no limit (FRV-591)", function()
+    local ns, env, seen = Load()
+    ns.SetOption("sharedDistance", 50)
+    -- a rack reported 75 yards away; you see it yourself, from here
+    Report(env, "tanningrack", 460)
+    H.eq(#seen.sounds, 0, "too far")
+    HoverRack(env)
+    H.eq(#ns.Known(), 1, "the same rack")
+    H.eq(#seen.sounds, 1, "seen")
+    -- the client gives no position
+    Later(env)
+    env.px = nil
+    Report(env, "loom", 900)
+    H.eq(#seen.sounds, 2, "no position: no limit")
+    -- nor the map's size
+    ns, env, seen = Load()
+    env.C_Map.GetMapWorldSize = function() return 0, 0 end
+    ns.SetOption("sharedDistance", 50)
+    Report(env, "ironoven", 900)
+    H.eq(#seen.sounds, 1, "no size: no limit")
+end)
+
+H.test("share with guild and group: the channel is left, reports go to and come from them alone (FRV-591)", function()
+    local ns, env, seen = Load()
+    env.inGuild = true
+    env.IsInGroup = function() return true end
+    H.eq(env.channel, 5, "in the channel by default")
+    ns.SetOption("shareWith", "guildAndGroup")
+    H.eq(env.channel, 0, "left at once")
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "Share with: My guild and group only"), 1, "/fcf debug says so")
+    PlaceOven(env)
+    H.eq(#SentOn(seen, "CHANNEL"), 0, "nothing on the channel")
+    H.same({ #SentOn(seen, "GUILD"), #SentOn(seen, "PARTY") }, { 1, 1 }, "the guild and the party")
+    H.eq(ns.Known()[1].toSend, nil, "it arrived")
+    for _ = 1, 8 do env.tick() end
+    H.eq(#seen.sent, 2, "once each")
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1455,485,736,p,0", "CHANNEL", "Someone")
+    H.eq(#ns.Known(), 1, "a report on the channel is not read")
+    for index, distribution in ipairs({ "GUILD", "PARTY", "RAID", "INSTANCE_CHAT" }) do
+        env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1455," .. index * 150 .. ",100,p,0", distribution, "Friend" .. index)
+    end
+    H.eq(#ns.Known(), 5, "those of the guild and the group are")
+    ns.SetOption("shareWith", "everyone")
+    H.eq(env.channel, 5, "joined again at once")
+end)
+
+H.test("share with guild and group: while a fight keeps the channel, nothing goes out on it (FRV-591)", function()
+    local ns, env, seen = Load()
+    local EndFight = StartFight(env)
+    ns.SetOption("shareWith", "guildAndGroup")
+    H.eq(env.channel, 5, "still joined in the fight")
+    PlaceOven(env)
+    env.tick()
+    H.eq(#seen.sent, 0, "no guild, no group: told to nobody")
+    H.eq(ns.Known()[1].toSend, true, "it waits")
+    env.inGuild = true
+    env.tick()
+    H.same({ #seen.sent, #SentOn(seen, "GUILD") }, { 1, 1 }, "the guild, once there is one")
+    EndFight()
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    env.FlushTimers()
+    H.eq(env.channel, 0, "left after the fight")
 end)

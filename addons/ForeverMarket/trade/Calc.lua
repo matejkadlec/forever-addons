@@ -555,9 +555,10 @@ local function MaterialUnit(key, need, view, depth, crafts)
             -- secs: one craft's seconds (cast time + the gap), nil while not known (FRV-69's allowance needs it)
             local secs = FM.CraftSeconds and FM.CraftSeconds(craft) or nil
             -- sure: what one craft makes for sure, the units a Picks plan crafts it for (FRV-477)
-            -- spell and char: its recipe's cooldown for the plan (FRV-520, FM.CraftCooldown)
+            -- spell and char: its recipe's cooldown for the plan (FRV-520, FM.CraftCooldown); stations, other: where it is
+            -- crafted, for the plan's one camp station (FRV-1003, FM.CampPart in trade/Picks.lua)
             alt = { unit = unit, src = "craft", parts = parts, recipe = craft.recipe, makes = makes, sure = craft.makes or 1,
-                approx = approx, secs = secs, spell = craft.spell, char = craft.char }
+                approx = approx, secs = secs, spell = craft.spell, char = craft.char, stations = craft.stations, other = craft.other }
             if not best or best.short or FM.CraftBeatsBuying(unit, best.unit, secs and secs / makes) then
                 alt.buy = best
                 best, alt = alt, nil
@@ -2852,12 +2853,13 @@ end
 -- dynamic count's minimum score is counted over when more than its picks, pickLeft: the picks of the plan before that
 -- this one dropped and why, FRV-282; pickFormula: the Picks formula it was made with, FRV-368; pickMoved: the last change
 -- of the data it read, FM.DataUnread, FRV-721; pickLinked: the links between its picks its totals count, FRV-722;
--- pickSoldBack: its crafts from held materials alone, whose finished units the next plans still list, FRV-792)
+-- pickSoldBack: its crafts from held materials alone, whose finished units the next plans still list, FRV-792;
+-- pickFrozenTook: what its frozen picks took of your units and the listings, for a pick made again after an edit, FRV-1033)
 local PICK_FIELDS = { "picks", "pickLevels", "pickBudget", "pickSlots", "pickWhy", "pickRank", "pickExtra", "pickPlan",
     "pickNeed", "pickDeposits", "pickExpected", "pickGold", "pickFunds", "pickProfit", "pickShort", "pickAt", "pickT", "pickListings",
     "pickStock", "pickRecipes", "pickEdit", "pickOwned", "pickFrozenNeed", "pickNow", "pickCarry", "pickRemoved", "pickSetDropped", "pickListed",
     "pickSpent", "pickPlaces", "pickShare", "pickDynamic", "pickCountWhy", "pickWide", "pickMinSlots", "pickLeft", "pickFormula",
-    "pickSettings", "pickInputs", "pickWait", "pickMoved", "pickLinked", "pickSoldBack" }
+    "pickSettings", "pickInputs", "pickWait", "pickMoved", "pickLinked", "pickSoldBack", "pickFrozenTook" }
 FM.PICK_FIELDS = PICK_FIELDS
 
 -- The craft numbers "Past 3 days" averages stay the latest scan's alone (FRV-196): a row a material's reference
@@ -4101,6 +4103,7 @@ local function ReplanContext(trade, r, view)
         carry = next(carry) and carry or nil, set = FM.SetPickList and FM.SetPickList() or nil, owned = trade.pickOwned,
         frozen = FM.FrozenPickList and FM.FrozenPickList() or nil, -- your frozen picks keep their places (FRV-404)
         asOf = asOf, funds = trade.pickFunds, removed = trade.pickRemoved, listed = trade.pickListed, soldBack = trade.pickSoldBack,
+        frozenTook = trade.pickFrozenTook, -- what its frozen picks took of your units and the listings (FRV-1033)
         -- an edit keeps the plan's count, like its budget and moment (FRV-268): only a new plan chooses it anew
         dynamic = trade.pickDynamic == true, slots = trade.pickSlots,
         countWhy = trade.pickDynamic == true and trade.pickCountWhy or nil,
@@ -4268,7 +4271,8 @@ do
     -- What it makes anew of trade.PICK_FIELDS; the others are the held plan's: what it was made from and with, why it has
     -- so many picks (and pickLevels: no recipe to level for is judged)
     local NEW = { "picks", "pickNow", "pickOwned", "pickListed", "pickFunds", "pickBudget", "pickGold", "pickProfit", "pickNeed",
-        "pickDeposits", "pickExpected", "pickFrozenNeed", "pickLinked", "pickPlan", "pickRank", "pickExtra" }
+        "pickDeposits", "pickExpected", "pickFrozenNeed", "pickLinked", "pickFrozenTook", "pickPlan", "pickRank",
+        "pickExtra" }
     -- The one that runs: { cause, timing, dones, starts = how often it started since the last trigger, token = its work that
     -- counts }, nil: none
     local light

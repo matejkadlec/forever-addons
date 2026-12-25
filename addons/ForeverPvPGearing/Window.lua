@@ -4,7 +4,8 @@ local _, ns = ...
 -- aim, the steps after it, the picks not bought with Honor, the rewards owned, those left out) and the selected reward
 -- on the right. Opened by /fpg, the key binding and the Jim's Forever AddOns menu. It only draws what Planner.lua and
 -- Advice.lua say and holds nothing protected, so it may open in a fight. Tabs: one entry of TABS each; the
--- Battlegrounds tab is StatsTab.lua, the Enchants tab and the enchants of the selected reward's slot EnchantsTab.lua.
+-- Battlegrounds tab is StatsTab.lua, the Characters tab CharactersTab.lua, the Enchants tab and the enchants of the
+-- selected reward's slot EnchantsTab.lua. The Plan tab also shows the plan of another character, read only (FRV-692).
 
 local L = ns.L
 
@@ -33,7 +34,10 @@ local Text, CreateBar, SetBar, SetTip, SetItemIcon = ns.CreateText, ns.CreateBar
 local frame
 -- The reward the player clicked, nil: the aim
 local selected
--- What the window shows now: { plan, info, char, held, level }, or { note } in place of a plan
+-- The key of the other character whose plan the Plan tab shows, nil: the one that is played
+local viewed
+-- What the window shows now: { plan, info, char, held, level, other = the name of a character that is not played }, or
+-- { note } in place of a plan
 local shown = {}
 
 local Refresh
@@ -156,6 +160,16 @@ local function ListLines()
         Add({ text = string_format(L.WINDOW_UNCONFIRMED, vendor and vendor.name or L.WINDOW_QUARTERMASTER),
             color = ORANGE })
     end
+    -- the ways are for the character that is played
+    local function AddTask(text, color, way, tip)
+        if shown.other then
+            way = nil
+            if tip[#tip] == L.CLICK_WAY then
+                tip[#tip] = nil
+            end
+        end
+        Add({ text = text, color = color, way = way, tip = tip })
+    end
     local week = shown.info.week
     -- while items load the plan does not know yet which marks it needs
     local spare = shown.info.loading == 0 and ns.SpareMarks(plan, shown.status) or {}
@@ -163,12 +177,11 @@ local function ListLines()
         Add({ header = L.WINDOW_TASKS })
         local rewards = ns.GetStore().rewards
         if week then
-            Add({ text = L.WEEKLY_NAME .. " " .. ns.WeekText(week), way = ns.WEEKLY_GIVER,
-                tip = ns.WeekTip(week, rewards) })
+            AddTask(L.WEEKLY_NAME .. " " .. ns.WeekText(week), nil, ns.WEEKLY_GIVER, ns.WeekTip(week, rewards))
         end
         for _, entry in ipairs(spare) do
-            Add({ text = ns.SpareText(entry), color = entry.full and ORANGE or nil,
-                way = ns.TURN_IN_GIVERS[char.faction], tip = ns.SpareTip(entry, char, rewards) })
+            AddTask(ns.SpareText(entry), entry.full and ORANGE or nil, ns.TURN_IN_GIVERS[char.faction],
+                ns.SpareTip(entry, char, rewards))
         end
     end
     -- the first step is the aim unless something is bought before it
@@ -264,7 +277,7 @@ end
 
 local function OpenRowMenu(row)
     local line = row.line
-    if line.owned or not (MenuUtil and MenuUtil.CreateContextMenu) then
+    if line.owned or shown.other or not (MenuUtil and MenuUtil.CreateContextMenu) then
         return
     end
     local id = line.id
@@ -382,7 +395,7 @@ local function SetRow(row, line)
     for _, part in ipairs({ row.icon, row.name, row.note }) do
         part:SetShown(item)
     end
-    row:EnableMouse(item or line.way ~= nil)
+    row:EnableMouse(item or line.way ~= nil or line.tip ~= nil)
     row.mark:SetShown(item and line.id == selected)
     row.number:SetText(line.first and line.number and line.number .. "." or "")
     row.header:SetText(line.header or "")
@@ -470,7 +483,7 @@ local function PickLines(pick)
         Add(L.WINDOW_OWNED)
         return lines
     elseif pick.state == "skipped" then
-        Add(L.WINDOW_IS_SKIPPED)
+        Add(shown.other and L.WINDOW_OTHER_SKIPPED or L.WINDOW_IS_SKIPPED)
     elseif pick.state == "get" then
         Add(string_format(L.WINDOW_GAIN, Points(pick.gain), WeightsText(shown.info.weights)))
         for _, beaten in ipairs(shown.plan.beaten) do
@@ -503,10 +516,12 @@ local function DetailLines(id, step, before)
         local skip = type(shown.char.skip) == "table" and shown.char.skip[id]
         local _, better = PickOf(id)
         if better then
-            Add(string_format(L.WINDOW_BEATEN, ns.BetterText(better, ns.ItemName)))
+            Add(string_format(shown.other and L.WINDOW_OTHER_BEATEN or L.WINDOW_BEATEN,
+                ns.BetterText(better, ns.ItemName)))
             return lines
         end
-        Add(shown.held[id] and L.WINDOW_OWNED or skip and L.WINDOW_IS_SKIPPED or "")
+        Add(shown.held[id] and L.WINDOW_OWNED
+            or skip and (shown.other and L.WINDOW_OTHER_SKIPPED or L.WINDOW_IS_SKIPPED) or "")
         return lines
     end
     for _, bonus in ipairs(step.bonuses) do
@@ -561,7 +576,6 @@ local MAX_NEEDS = 6
 
 local function CreateDetail(tab)
     local scroll, detail = ns.CreateScroll(tab, FRAME_NAME .. "Detail", DETAIL_W)
-    scroll:SetPoint("TOPLEFT", tab, "TOPLEFT", LIST_W + 18, -4)
     scroll:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", LIST_W + 18, 6)
     detail.scroll = scroll
     detail.icon = detail:CreateTexture(nil, "ARTWORK")
@@ -644,19 +658,22 @@ local function RefreshDetail(tab)
         vendor, npc = ns.VendorOf("real", shown.char.faction)
     end
     detail.vendor:SetShown(vendor ~= nil)
-    detail.way:SetShown(vendor ~= nil)
+    detail.way:SetShown(vendor ~= nil and not shown.other)
     if vendor then
         y = y + 8
         detail.vendor:SetText(L.WINDOW_VENDOR .. " " .. ns.VendorPlace(vendor))
         detail.vendor:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -y)
         y = y + detail.vendor:GetStringHeight() + 8
-        detail.way:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -y)
-        detail.way.npc = npc
-        y = y + 22
+        if not shown.other then
+            detail.way:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -y)
+            detail.way.npc = npc
+            y = y + 22
+        end
     end
     local slot = ns.SlotOf(id)
     local takes, kind = ns.TakesEnchant(id, slot)
-    if ns.GetDB().enchantAdvice and takes then
+    -- the enchants are valued for the character that is played
+    if ns.GetDB().enchantAdvice and takes and not shown.other then
         y = y + 14
         detail.enchants:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -y)
         y = y + ns.RefreshEnchants(detail.enchants, slot, kind, ns.SealInPlan(shown.plan, id))
@@ -674,11 +691,33 @@ end
 -- The tabs
 --------------------------------------------------------------------------------
 
+-- Above the list and the detail while they are another character's
+local OTHER_H = 28
+local function CreateOtherBar(tab)
+    local bar = CreateFrame("Frame", nil, tab)
+    bar:SetPoint("TOPLEFT", tab, "TOPLEFT", 14, 2)
+    bar:SetSize(W - 28, OTHER_H - 4)
+    local back = bar:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints()
+    back:SetColorTexture(ORANGE[1], ORANGE[2], ORANGE[3], 0.25)
+    bar.text = Text(bar, "GameFontNormal", W - 200)
+    bar.text:SetPoint("LEFT", bar, "LEFT", 8, 0)
+    bar.text:SetWordWrap(false)
+    bar.back = CreateFrame("Button", FRAME_NAME .. "Back", bar, "UIPanelButtonTemplate")
+    bar.back:SetSize(140, 20)
+    bar.back:SetPoint("RIGHT", bar, "RIGHT", -4, 0)
+    bar.back:SetText(L.WINDOW_OTHER_BACK)
+    bar.back:SetScript("OnClick", function()
+        ns.ViewCharacter(nil)
+    end)
+    return bar
+end
+
 local function CreatePlanTab(tab)
     local scroll = CreateFrame("ScrollFrame", FRAME_NAME .. "Scroll", tab, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", tab, "TOPLEFT", 14, 0)
     scroll:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 14, 20)
     scroll:SetWidth(LIST_W - 26)
+    tab.scroll = scroll
     tab.content = CreateFrame("Frame", nil, scroll)
     tab.content:SetSize(LIST_W - 28, 1)
     scroll:SetScrollChild(tab.content)
@@ -686,10 +725,28 @@ local function CreatePlanTab(tab)
     tab.detail = CreateDetail(tab)
     tab.hint = Text(tab, "GameFontDisableSmall", W - 40)
     tab.hint:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 16, 2)
-    tab.hint:SetText(L.WINDOW_HINT)
+    tab.other = CreateOtherBar(tab)
+end
+
+-- The bar of another character and the room it takes
+local function RefreshOtherBar(tab)
+    local top = shown.other and -OTHER_H or 0
+    tab.other:SetShown(shown.other ~= nil)
+    if shown.other then
+        tab.other.text:SetText(string_format(L.WINDOW_OTHER, shown.other, ns.SeenText(shown.char.time, ns.Now())))
+    end
+    tab.scroll:SetPoint("TOPLEFT", tab, "TOPLEFT", 14, top)
+    tab.detail.scroll:SetPoint("TOPLEFT", tab, "TOPLEFT", LIST_W + 18, top - 4)
+    tab.hint:SetText(shown.other and L.WINDOW_OTHER_HINT or L.WINDOW_HINT)
+    -- from the top on when it is another list
+    if tab.viewed ~= viewed then
+        tab.viewed = viewed
+        tab.scroll:SetVerticalScroll(0)
+    end
 end
 
 local function RefreshPlanTab(tab)
+    RefreshOtherBar(tab)
     if selected then
         local pick, better = PickOf(selected)
         local skipped = type(shown.char.skip) == "table" and shown.char.skip[selected]
@@ -714,6 +771,7 @@ local TABS = {
     { name = L.TAB_BATTLEGROUNDS, create = ns.CreateStatsTab, refresh = function(tab)
         ns.RefreshStatsTab(tab, shown)
     end },
+    { name = L.TAB_CHARACTERS, create = ns.CreateCharactersTab, refresh = ns.RefreshCharactersTab },
     { name = L.TAB_ENCHANTS, create = ns.CreateEnchantsTab, refresh = function(tab)
         ns.RefreshEnchantsTab(tab, shown)
     end, option = "enchantAdvice" }
@@ -770,6 +828,17 @@ local function AnyConfirmed(char)
     return false
 end
 
+-- Put the other character in place of the one that is played; back to that one when there is no plan of it (forgotten)
+local function ShowOther()
+    local plan, info = ns.PlanOf(viewed)
+    if not plan then
+        viewed, selected = nil, nil
+        return
+    end
+    local _, name = ns.KeyParts(viewed)
+    shown = { char = ns.GetStore().characters[viewed], plan = plan, info = info, other = name }
+end
+
 Refresh = function()
     if not (frame and frame:IsShown()) then
         return
@@ -782,29 +851,43 @@ Refresh = function()
     elseif not plan then
         shown.note = L.WINDOW_NO_PLAN
     end
-    frame.status:SetShown(char ~= nil)
-    if char then
-        shown.status, shown.held = ns.StatusOf(char, ns.GetDB()), ns.HeldItems(char)
-        shown.level = char.rank and char.rank.level or 0
-        RefreshStatus(frame.status, shown.status)
-    end
-    frame.note:SetText(shown.note or "")
-    local color = shown.note == L.WINDOW_NO_PLAN and RED or ORANGE
-    frame.note:SetTextColor(color[1], color[2], color[3])
     for i, entry in ipairs(TABS) do
         local there = not entry.option or ns.GetDB()[entry.option]
         frame.Tabs[i]:SetShown(there)
         current = (there or current ~= i) and current or 1
     end
+    -- only the Plan tab is another character's, with its numbers in the status bar
+    if viewed and current == 1 and not shown.note then
+        ShowOther()
+        char = shown.char
+    end
+    frame.status:SetShown(char ~= nil)
+    if char then
+        shown.status = ns.StatusOf(char, ns.GetDBOf(shown.other, not shown.other))
+        shown.held, shown.level = ns.HeldItems(char), char.rank and char.rank.level or 0
+        RefreshStatus(frame.status, shown.status)
+    end
+    frame.note:SetText(shown.note or "")
+    local color = shown.note == L.WINDOW_NO_PLAN and RED or ORANGE
+    frame.note:SetTextColor(color[1], color[2], color[3])
     SelectTab(current)
     if not shown.note then
-        shown.confirmed = AnyConfirmed(char)
+        -- which prices the player has confirmed is a matter of the class it plays
+        shown.confirmed = shown.other ~= nil or AnyConfirmed(char)
         TABS[current].refresh(frame.pages[current])
     end
 end
 
 -- Draw the window again, if it is open
 function ns.RefreshWindow()
+    Refresh()
+end
+
+-- Show the plan of a saved character on the Plan tab, read only until the player goes back or closes the window; key nil
+-- or that of the one that is played: its own plan
+function ns.ViewCharacter(key)
+    local char = key and ns.GetStore().characters[key]
+    viewed, selected, current = char ~= ns.GetCharacter() and key or nil, nil, 1
     Refresh()
 end
 
@@ -861,7 +944,7 @@ local function CreateWindow()
         Refresh()
     end)
     f:SetScript("OnHide", function()
-        selected = nil
+        selected, viewed = nil, nil
         GameTooltip:Hide()
     end)
     -- Escape closes it

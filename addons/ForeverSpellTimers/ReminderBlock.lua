@@ -27,6 +27,7 @@ local LINE_GAP = 2      -- between two lines
 local BLOCK_HEIGHT = 22
 -- How long /fst test shows its sample lines
 local TEST_SECONDS = 15
+local PHYSICAL = Enum and Enum.Damageclass and Enum.Damageclass.MaskPhysical or 1
 
 local block = CreateFrame("Frame", "ForeverSpellTimersReminders", UIParent)
 block:SetFrameStrata("MEDIUM")
@@ -46,6 +47,8 @@ local testEnds = 0
 local lines = {}           -- [line id] = its frame: a line that stays keeps its effect, whatever comes or goes around it
 local linesHeight = 0
 local scanQueued = false
+local lossCount = 0         -- how often a known spell was found denied
+local isFormChanged = false -- the client told so since the last look at the buffs and the stance bar
 -- The last spell the player sent and whom it names: "self", "other" or nil when the client does not tell
 local sentSpell, sentTarget = nil, nil
 -- Filled again for each look at the reminders
@@ -106,6 +109,11 @@ function ns.GetReminderProblem()
         ns.ListTrackedClasses(ns.REMINDERS, LOCALIZED_CLASS_NAMES_MALE))
 end
 
+-- Why a reminder of the player's class is greyed: its spells are not learned yet (the entry's noun); nil otherwise
+function ns.GetUnlearnedReminder(entry)
+    return entry.class == GetClass() and ns.DescribeUnlearnedReminder(entry, ns.IsKnown) or nil
+end
+
 --------------------------------------------------------------------------------
 -- The lines
 --------------------------------------------------------------------------------
@@ -128,22 +136,23 @@ local function ShowLine(info, y)
     local line = GetLine(info.id)
     local iconSize = reminders.showIcon and ns.ReminderIconSize(style.size) or nil
     local height = (iconSize or style.size) + 4
-    local text = ns.DescribeReminder(info, ns.GetSpellName)
+    local text = ns.DescribeReminder(info, ns.GetSpellName, ns.GetItemName)
     if line.kind ~= info.kind then
-        line.styled:Show(text, style, iconSize and { texture = ns.GetSpellIcon(info.spellID), size = iconSize } or nil)
+        line.styled:Show(text, style, iconSize and { texture = info.icon or ns.GetSpellIcon(info.spellID), size = iconSize }
+            or nil)
     else
         if line.words ~= text then
             line.styled:SetText(text)
         end
-        if line.spellID ~= info.spellID then
-            line.styled.icon:SetTexture(ns.GetSpellIcon(info.spellID))
+        if line.spellID ~= info.spellID or line.texture ~= info.icon then
+            line.styled.icon:SetTexture(info.icon or ns.GetSpellIcon(info.spellID))
         end
     end
     if line.kind ~= info.kind or line.words ~= text then
         -- as wide as the icon and the text, so the two stand in the middle under the bars
         line:SetSize((iconSize and iconSize + 8 or 0) + 4 + line.styled.line:GetStringWidth(), height)
     end
-    line.kind, line.words, line.spellID, line.isListed = info.kind, text, info.spellID, true
+    line.kind, line.words, line.spellID, line.texture, line.isListed = info.kind, text, info.spellID, info.icon, true
     if line.y ~= y then
         line.y = y
         line:ClearAllPoints()
@@ -186,22 +195,35 @@ local mover = ns.CreateMover(block, "ForeverSpellTimersRemindersOverlay", "Remin
     ns.LayoutReminders()
 end)
 
--- What the checks go by now
+-- How the tracking of an entry of Spells.lua stands at the time of the facts
+function facts.GetTracked(key)
+    return ns.GetStatus(ns.state, key, facts.now)
+end
+
+-- The player's level, nil when the client does not tell
+local function ReadLevel()
+    local level = UnitLevel("player")
+    return not IsSecret(level) and type(level) == "number" and level or nil
+end
+
+-- What the checks go by now; returns when to read it again by time alone, nil for never
 local function ReadFacts(now)
     local db = ns.GetDB()
     ns.GetConditionState(conditionState)
     facts.now = now
     facts.warnBefore = db.reminders.warnBefore
     facts.options = db.reminders.options
+    facts.level = ReadLevel()
     facts.spec = ns.GetSpec()
     facts.inCombat = conditionState.inCombat
     facts.combatStartedAt = conditionState.combatStartedAt
     facts.isGrouped = conditionState.groupSeconds ~= nil
     facts.hasEnemy = conditionState.hasEnemy
     facts.isMounted = conditionState.isMounted
-    facts.seal, facts.sealEnds = ns.GetStatus(ns.state, ns.SEALS_KEY, now)
+    facts.instanceType = conditionState.instanceType
     facts.hasSealHelper = ns.IsSealHelperAvailable()
-    ns.AddReads(facts)
+    facts.totems = ns.GetTotems()
+    return ns.AddReads(facts)
 end
 
 -- Bring the lines in step with what is known now
@@ -213,9 +235,12 @@ function ns.UpdateReminders()
     local list = {}
     changesAt = nil
     if #state.entries > 0 then
-        ReadFacts(now)
+        local readsAgainAt = ReadFacts(now)
         local asked
         asked, changesAt = ns.ListReminderLines(state, facts)
+        if readsAgainAt then
+            changesAt = math_min(changesAt or readsAgainAt, readsAgainAt)
+        end
         if ns.FindCondition(db.reminders.conditions, conditionState) then
             list = asked
         end
@@ -298,9 +323,11 @@ end
 -- What the client tells
 --------------------------------------------------------------------------------
 
--- When a buff ends, nil for one that never does
-local function GetEnd(expires, duration)
-    return duration > 0 and expires > 0 and expires or nil
+-- A buff in the form ns.OnReminderBuffs takes: the client says 0 for the end of one that never ends and for no charges
+local function NewBuff(spellID, expires, duration, isOwn, count)
+    local hasEnd = duration > 0 and expires > 0
+    return { spellID = spellID, expires = hasEnd and expires or nil, duration = hasEnd and duration or nil, isOwn = isOwn,
+        count = count and count > 0 and count or nil }
 end
 
 -- True if the client says that it does not hide a spell's buff now
@@ -327,9 +354,9 @@ local function ReadBuffsBySpell(list)
         if IsBuffReadable(spellID) then
             local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, spellID)
             local isThere = IsSecret(aura) or type(aura) ~= "nil"
-            local _, expires, duration, isOwn = ns.ReadAuraData(ok and isThere and aura or nil)
+            local _, expires, duration, isOwn, count = ns.ReadAuraData(ok and isThere and aura or nil)
             if expires then
-                list.auras[#list.auras + 1] = { spellID = spellID, expires = GetEnd(expires, duration), isOwn = isOwn }
+                list.auras[#list.auras + 1] = NewBuff(spellID, expires, duration, isOwn, count)
             end
             -- somebody else's buff can stand before the player's own of the same spell
             list.readable[spellID] = ok and (not isThere or expires ~= nil and isOwn == true) or nil
@@ -342,16 +369,18 @@ local function ReadBuffs()
     local ids = ns.ReadAuraIDs("HELPFUL")
     local list = { auras = {}, isComplete = ids ~= nil and not AreBuffsHidden(), readable = {} }
     for _, id in ipairs(ids or {}) do
-        local spellID, expires, duration, isOwn = ns.ReadAura(id)
+        local spellID, expires, duration, isOwn, count = ns.ReadAura(id)
         if not spellID then
             list.isComplete = false
         elseif state.byID[spellID] then
-            list.auras[#list.auras + 1] = { spellID = spellID, expires = GetEnd(expires, duration), isOwn = isOwn }
+            list.auras[#list.auras + 1] = NewBuff(spellID, expires, duration, isOwn, count)
         end
     end
     if not list.isComplete then
         ReadBuffsBySpell(list)
     end
+    ns.GetConditionState(conditionState)
+    list.sinceCombat = conditionState.inCombat and 0 or conditionState.sinceCombat
     return list, ids
 end
 
@@ -384,6 +413,10 @@ local function Scan()
     local now = GetTime()
     ns.OnReminderBuffs(state, ReadBuffs(), now)
     ns.OnStanceBar(state, ReadForms(), now)
+    if isFormChanged then
+        isFormChanged = false
+        ns.OnFormChange(state, now)
+    end
     ns.UpdateReminders()
 end
 
@@ -399,6 +432,13 @@ local function QueueScan()
     end)
 end
 
+-- The pet is gone or is another one: what goes with it is off, but for what the client still shows
+function ns.OnPetChange()
+    if ns.OnReminderPetChange(state, GetTime()) then
+        QueueScan()
+    end
+end
+
 -- Whom a sent spell names: the player by first name or full name (Camelot's UnitName gives the surname second), somebody
 -- else, or nil when the client hides it or names nobody
 local function ReadSpellTarget(target)
@@ -411,13 +451,45 @@ local function ReadSpellTarget(target)
     return isSelf and "self" or "other"
 end
 
-local function CheckLearned()
-    local isLess = ns.ReadLearned(state, ns.IsKnown)
-    ns.UpdateReminders()
-    if isLess then
-        -- the client can deny a known spell for a moment (docs/forever-api-notes.md)
+-- A cast of the player: a buff of a reminder, or what the reads go by
+local function OnCast(spellID)
+    local now, demon = GetTime(), ns.FindSummonedDemon(spellID)
+    if demon then
+        ns.OnReminderSummon(state, demon, ns.HasTalent(ns.DEMONIC_PACT), now)
+        ns.OnReminderPetChange(state, now)
+    end
+    local isNews = ns.NoteCast(spellID)
+    if ns.OnReminderCast(state, spellID, sentSpell == spellID and sentTarget or nil, now) then
+        isNews = true
+        -- by then the buff of the cast must be there, for a client that shows it
+        C_Timer.After(ns.AURA_AFTER_CAST + 0.1, Scan)
+    end
+    if isNews or demon then
+        ns.UpdateReminders()
+    end
+end
+
+-- UNIT_COMBAT of the player: what hit them. Its amount can be secret and is never touched
+local function OnCombatText(event, flagText, schoolMask)
+    if IsSecret(event) or IsSecret(flagText) or not ns.IsHitTaken(event, flagText) then
+        return
+    end
+    -- a hidden school is not known to be physical
+    local isPhysical = not IsSecret(schoolMask) and schoolMask == PHYSICAL
+    if ns.OnReminderHit(state, ns.GetDB().reminders.options, isPhysical, IsBuffReadable, GetTime()) then
+        ns.UpdateReminders()
+    end
+end
+
+-- Read which spells the character knows, and once more a while after the last loss: the client can deny a known spell for a
+-- moment (docs/forever-api-notes.md)
+local function ReadLearned(isSecondLook)
+    if ns.ReadLearned(state, ns.IsKnown, isSecondLook) then
+        lossCount = lossCount + 1
+        local loss = lossCount
         C_Timer.After(ns.SPELLS_AGAIN, function()
-            ns.ReadLearned(state, ns.IsKnown)
+            -- a later loss has a second look of its own
+            ReadLearned(loss == lossCount)
             ns.UpdateReminders()
         end)
     end
@@ -425,7 +497,7 @@ end
 
 local EVENTS = { "PLAYER_ENTERING_WORLD", "ADDON_RESTRICTION_STATE_CHANGED", "UPDATE_SHAPESHIFT_FORM",
     "UPDATE_SHAPESHIFT_FORMS", "PLAYER_DEAD", "SPELLS_CHANGED" }
-local UNIT_EVENTS = { "UNIT_AURA", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED" }
+local UNIT_EVENTS = { "UNIT_AURA", "UNIT_LEVEL", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED" }
 
 listener:SetScript("OnEvent", function(_, event, ...)
     if event == "UNIT_SPELLCAST_SENT" then
@@ -436,22 +508,22 @@ listener:SetScript("OnEvent", function(_, event, ...)
         end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         local spellID = select(3, ...)
-        if IsSecret(spellID) then
-            return
+        if not IsSecret(spellID) then
+            OnCast(spellID)
         end
-        if ns.OnReminderCast(state, spellID, sentSpell == spellID and sentTarget or nil, GetTime()) then
-            ns.UpdateReminders()
-            -- by then the buff of the cast must be there, for a client that shows it
-            C_Timer.After(ns.AURA_AFTER_CAST + 0.1, Scan)
-        end
+    elseif event == "UNIT_COMBAT" then
+        local _, action, flagText, _, schoolMask = ...
+        OnCombatText(action, flagText, schoolMask)
     elseif event == "PLAYER_DEAD" then
         ns.OnReminderDeath(state, GetTime())
         ns.UpdateReminders()
     elseif event == "SPELLS_CHANGED" then
-        CheckLearned()
+        ReadLearned()
+        ns.UpdateReminders()
     else
-        -- the buffs (a payload can be secret and is not read) or the stance bar changed, or the client hides or shows
-        -- buffs from now on
+        -- the buffs (a payload can be secret and is not read), the stance bar or the player's level changed, or the client
+        -- hides or shows buffs from now on
+        isFormChanged = isFormChanged or event == "UPDATE_SHAPESHIFT_FORM"
         QueueScan()
     end
 end)
@@ -472,7 +544,7 @@ function ns.RefreshReminders()
         end
     end
     ns.SetReminders(state, entries, db.reminders.options)
-    ns.ReadLearned(state, ns.IsKnown)
+    ReadLearned()
     listener:UnregisterAllEvents()
     if #entries > 0 then
         for _, event in ipairs(EVENTS) do
@@ -481,9 +553,15 @@ function ns.RefreshReminders()
         for _, event in ipairs(UNIT_EVENTS) do
             listener:RegisterUnitEvent(event, "player")
         end
+        for _, entry in ipairs(entries) do
+            if ns.CountsHits(entry, db.reminders.options) then
+                listener:RegisterUnitEvent("UNIT_COMBAT", "player")
+            end
+        end
         QueueScan()
     end
     ns.WatchReads(entries)
+    ns.WatchTotems(entries)
     ns.WatchConditions(conditionConsumer, #entries > 0)
     ns.WatchSpec(#entries > 0 and GetClass() or nil)
     isReady = true
@@ -495,7 +573,8 @@ end
 --------------------------------------------------------------------------------
 
 local SOURCES = { read = "read from the buffs", bar = "the stance bar", cast = "remembered from a cast",
-    death = "gone with your death", ["end"] = "its time ran out" }
+    death = "gone with your death", pet = "gone with your pet", ["end"] = "its time ran out", hits = "used up by hits" }
+local COUNT_SOURCES = { read = "read from the buff", cast = "a full set from your cast", hits = "counted down by hits" }
 
 local function Print(label, value)
     print(ns.FormatMessage(ns.ADDON_PREFIX, label, value))
@@ -503,44 +582,76 @@ end
 
 local Say = ns.SayValue
 
--- The name of an enum's value: "ContextuallySecret"
-local function NameOf(enum, value)
-    if not IsSecret(value) then
-        for name, number in pairs(enum or {}) do
-            if number == value then
-                return name
-            end
-        end
+-- How many charges a buff has left and where that comes from, nothing for a buff without any
+local function DescribeCount(entry, group)
+    if group.status == "present" and group.count then
+        return string_format(", charges %d (%s)", group.count, COUNT_SOURCES[group.countSource])
     end
-    return Say(value)
+    return group.status == "present" and entry.charges and ", charges unknown" or ""
+end
+
+-- Which form is on, since when and where that comes from, for the check "form"
+local function DescribeForm(group, now)
+    if group.status == "unknown" then
+        return group.since and string_format("unknown which form is on for %.0f s", now - group.since)
+            or "unknown, the client has not shown it yet"
+    end
+    local form = group.status == "present" and string_format("%s %d is on", ns.GetSpellName(group.spellID) or "?", group.spellID)
+        or "no form is on"
+    return string_format("%s for %.0f s, %s %.0f s ago%s", form, now - group.since, SOURCES[group.source], now - group.at,
+        group.offSince and string_format("; no right one for %.0f s", now - group.offSince) or "")
+end
+
+-- How a reminder's buff, or the tracking of its bar, stands and where that comes from
+local function DescribeBuff(entry, now)
+    local status, ends, source, spellID
+    local count = ""
+    if entry.tracks then
+        status, ends = ns.GetStatus(ns.state, entry.tracks, now)
+        source = entry.tracks == ns.SEALS_KEY and "the seal tracking" or "the tracking of its bar"
+    else
+        local group = ns.GetReminderBuff(state, entry, now)
+        status, ends, spellID = group.status, group.expires, group.status == "present" and group.spellID
+        source = group.source and string_format("%s %.0f s ago", SOURCES[group.source], now - group.at)
+        count = DescribeCount(entry, group)
+    end
+    if status == "unknown" then
+        return "unknown, the client has not shown it yet"
+    end
+    return string_format("%s%s, %s%s%s", status, spellID and string_format(" (%s %d)", ns.GetSpellName(spellID) or "?", spellID)
+        or "", source, ends and string_format(", ends in %.0f s", ends - now) or "", count)
 end
 
 -- How a reminder stands and where that comes from
 local function DescribeState(entry, now)
     if not state.learned[entry] then
         return "off, you know none of its spells"
+    elseif select(2, ns.GetWantedSpell(state, entry)) then
+        return "off, you have not learned the one you want"
+    elseif entry.needsTalent and not ns.HasTalent(entry.needsTalent) then
+        return string_format(ns.HasTalent(entry.needsTalent) == false and "off, you do not have the talent %s"
+            or "off, nobody knows whether you have the talent %s", ns.GetSpellName(entry.needsTalent) or entry.needsTalent)
     end
-    local whyUnused = ns.WhyReminderUnused(entry, ns.GetDB().reminders.options)
+    local options = ns.GetDB().reminders.options
+    local whyNot = ns.WhyNotForCharacter(state, entry, options, ReadLevel())
+    if whyNot == "level" then
+        return string_format("off, it counts from level %d", entry.minLevel)
+    elseif whyNot == "spell" then
+        return string_format("off, you have not learned %s", ns.GetSpellName(entry.onlyWith.spellID) or entry.onlyWith.spellID)
+    end
+    local whyUnused = ns.WhyReminderUnused(entry, options)
+    local asks = state.heldKind[entry] and "asks for its line (" .. state.heldKind[entry] .. ")" or "asks for no line"
     if whyUnused then
         return "off. " .. whyUnused
-    elseif not entry.spells then
+    elseif not entry.tracks and not state.groups[entry] then
         -- what it goes by is printed below
-        return state.heldKind[entry] and "asks for its line (" .. state.heldKind[entry] .. ")" or "asks for no line"
+        return asks
+    elseif entry.form then
+        return DescribeForm(ns.GetReminderBuff(state, entry, now), now)
+    elseif entry.demonOption then
+        return asks .. "; the buff of Demonic Sacrifice: " .. DescribeBuff(entry, now)
     end
-    local status, ends, source, spellID
-    if entry.tracks then
-        status, ends = ns.GetStatus(ns.state, entry.tracks, now)
-        source = "the seal tracking"
-    else
-        local group = ns.GetReminderBuff(state, entry, now)
-        status, ends, spellID = group.status, group.expires, group.status == "present" and group.spellID
-        source = group.source and string_format("%s %.0f s ago", SOURCES[group.source], now - group.at)
-    end
-    if status == "unknown" then
-        return "unknown, the client has not shown it yet"
-    end
-    return string_format("%s%s, %s%s", status, spellID and string_format(" (%s %d)", ns.GetSpellName(spellID) or "?", spellID) or "",
-        source, ends and string_format(", ends in %.0f s", ends - now) or "")
+    return DescribeBuff(entry, now)
 end
 
 -- What C_Secrets says about the buffs of the spells in a group
@@ -550,7 +661,8 @@ local function PrintSecrecy(entry, group)
     end
     local parts = {}
     for spellID in pairs(group.spells) do
-        parts[#parts + 1] = string_format("%d %s", spellID, NameOf(Enum and Enum.SecrecyLevel, C_Secrets.GetSpellAuraSecrecy(spellID)))
+        parts[#parts + 1] = string_format("%d %s", spellID, ns.NameOfValue(Enum and Enum.SecrecyLevel,
+            C_Secrets.GetSpellAuraSecrecy(spellID)))
     end
     table_sort(parts)
     Print(entry.name .. ", secrecy of its buffs:", table_concat(parts, ", "))
@@ -588,11 +700,31 @@ local function DescribeForms()
     return count > 0 and table_concat(parts, "; ") or "no forms"
 end
 
+-- What the client says about the items of the class's reminders (FRV-976) and about the weapons, the latter for every
+-- class: which reminders go by them or not (FRV-983)
+local function PrintItemsAndWeapons()
+    for _, line in ipairs(ns.DescribeItems(GetClassReminders(), state.lastKnows)) do
+        Print(line[1], line[2])
+    end
+    for _, line in ipairs(ns.DescribeWeapons()) do
+        Print(line[1], line[2])
+    end
+end
+
+-- What stands in the totem slots, also for the bars alone (FRV-992)
+local function PrintTotems()
+    for _, line in ipairs(ns.DescribeTotems()) do
+        Print(line[1], line[2])
+    end
+end
+
 -- Print how every reminder stands and what the client lets the AddOn read right now
 function ns.PrintReminderDebug()
     local db = ns.GetDB()
     if #state.entries == 0 then
         Print(ns.GetReminderProblem() or "No reminder is on.")
+        PrintTotems()
+        PrintItemsAndWeapons()
         return
     end
     Scan()
@@ -617,4 +749,6 @@ function ns.PrintReminderDebug()
     for _, line in ipairs(ns.DescribeReads()) do
         Print(line[1], line[2])
     end
+    PrintTotems()
+    PrintItemsAndWeapons()
 end

@@ -121,6 +121,14 @@ function ns.CharacterKey(guid, name)
     return realm .. "-" .. name
 end
 
+-- The server's number and the name in a character's key, nil for anything else
+function ns.KeyParts(key)
+    if type(key) ~= "string" then
+        return nil
+    end
+    return key:match("^(%d+)%-(.+)$")
+end
+
 -- A character's table in the saved data, created once
 function ns.CharacterTable(store, key)
     if not key then

@@ -12,7 +12,8 @@ local _, FM = ...
 -- for an answer and never makes the AH count as busy.
 -- The sniper reads more of them (FRV-611, its timing log): the throttle events and the requests between two marks
 -- (FM.AHTrafficMark, FM.AHTrafficEvents, FM.AHTrafficRequests), the last request (FM.AHTrafficLast); and it hears of
--- every request as it goes out (FM.OnAHRequest), to know another caller's purchase from its own (FRV-612).
+-- every request as it goes out (FM.OnAHRequest), to know another caller's purchase from its own (FRV-612). A click on Buy
+-- reads from them whether the client took its call at all (trade/Purchase.lua, FRV-1034).
 -- Every function and event here is documented on the forever branch (AuctionHouseDocumentation.lua). Seen in game
 -- (docs/forever-api-notes.md): the hooks on PostItem / PostCommodity and on StartCommoditiesPurchase /
 -- ConfirmCommoditiesPurchase; those on the other request functions are not yet verified in game.

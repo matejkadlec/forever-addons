@@ -13,6 +13,8 @@ local _, ns = ...
 --   since   = time() of the last login or reset of the client's damage meter: the IDs of its sessions may start over
 --             there, so only a fight that ended later can hold the session of a new one; nil until one was seen
 --   fights  = the records, the newest last, at most 200
+--   choices = [weapon] = "righteousness" or "command": the seal that the helper's dynamic mode stacks with it
+--             (FRV-843); nil until it chose one
 -- A record:
 --   at, dur         time() when the fight began; its length in seconds, from an opening swing or cast just before it
 --   level, weapon   the player's level, the item ID of the main hand
@@ -52,9 +54,21 @@ local AVERAGED_FIGHTS = 100
 local SESSION_TOLERANCE = 5
 -- Fewer chances than this say too little about a seal
 ns.MIN_SEAL_CHANCES = 30
+-- The dynamic mode leaves the seal it stacks only for one with more than this many times its damage per chance
+local CHOICE_LEAD = 1.1
 -- The spell ID of the white hits
 local ATTACK = 6603
 local NO_SEAL = "none"
+-- What a Paladin casts between the swings (client tables, build 1.60.1.71619): Judgement has one spell for the cast and
+-- others for the damage, one per seal and rank; Holy Strike does its damage under the spell of the cast, one per rank,
+-- the highest first
+ns.JUDGEMENT = 20271
+ns.HOLY_STRIKES = { 10333, 10332, 5569, 2495, 680, 1866, 678, 679 }
+local JUDGEMENT_DAMAGE = {
+    20187, 20280, 20281, 20282, 20283, 20284, 20285, 20286, -- of Righteousness
+    20467, 20963, 20964, 20965, 20966, -- of Command
+    1311650, 1311655, 20183, 20411, 20412, 20413, 20414 -- of Fury
+}
 
 --------------------------------------------------------------------------------
 -- A fight's record
@@ -201,7 +215,7 @@ local function IsRecord(record)
     return type(record) == "table" and type(record.at) == "number" and type(record.dur) == "number"
         and IsNumberOrNil(record.weapon) and IsNumberOrNil(record.session) and IsNumberOrNil(record.sessionDur)
         and IsTableOf(record.swings, "number", "string") and IsTableOf(record.landed, "string", "number")
-        and IsTableOf(record.released, "string", "number")
+        and IsTableOf(record.released, "string", "number") and IsTableOf(record.casts, "number", "number")
         and (record.damage == nil or IsTableOf(record.damage, "number", "number"))
 end
 
@@ -210,6 +224,19 @@ local function Trim(fights)
     while #fights > MAX_FIGHTS do
         table_remove(fights, 1)
     end
+end
+
+-- The saved choices checked: only a seal that the dynamic mode can choose, by a weapon's item ID. One stays when its
+-- fights have left the log
+local function CleanChoices(saved)
+    local choices = nil
+    for weapon, seal in pairs(type(saved) == "table" and saved or {}) do
+        if type(weapon) == "number" and (seal == "righteousness" or seal == "command") then
+            choices = choices or {}
+            choices[weapon] = seal
+        end
+    end
+    return choices
 end
 
 -- The saved log checked: another shape or version becomes an empty log, a broken record is left out
@@ -226,6 +253,7 @@ function ns.CleanSealLog(saved)
     Trim(fights)
     saved.fights = fights
     saved.since = type(saved.since) == "number" and saved.since or nil
+    saved.choices = CleanChoices(saved.choices)
     return saved
 end
 
@@ -321,6 +349,39 @@ local function AddReleases(byKind, record)
     end
 end
 
+-- [spell ID] = true for each of a list
+local function SetOf(spellIDs)
+    local set = {}
+    for _, spellID in ipairs(spellIDs) do
+        set[spellID] = true
+    end
+    return set
+end
+
+-- The spells whose damage per cast the averages tell: what they are cast as and what does their damage
+local CAST_SPELLS = {
+    judgement = { casts = SetOf({ ns.JUDGEMENT }), damage = SetOf(JUDGEMENT_DAMAGE) },
+    holyStrike = { casts = SetOf(ns.HOLY_STRIKES), damage = SetOf(ns.HOLY_STRIKES) }
+}
+
+-- The sum of a record's values ([spell ID] = number) for the spells of a set
+local function SumOf(values, spells)
+    local sum = 0
+    for spellID, value in pairs(values) do
+        sum = sum + (spells[spellID] and value or 0)
+    end
+    return sum
+end
+
+-- Add a fight's casts and damage of Judgement and Holy Strike
+local function AddCasts(sums, record)
+    for key, spells in pairs(CAST_SPELLS) do
+        local sum = sums[key] or { total = 0, casts = 0 }
+        sum.total, sum.casts = sum.total + SumOf(record.damage, spells.damage), sum.casts + SumOf(record.casts, spells.casts)
+        sums[key] = sum
+    end
+end
+
 -- The values of a table as a list in the order of isBefore
 local function SortedValues(map, isBefore)
     local list = {}
@@ -338,6 +399,8 @@ end
 --   white              the damage of the white hits per landed swing, nil without a landed swing
 --   seals              [key of CYCLE_SEALS] = { total, chances, perChance } of each seal with a chance
 --   releases           { seal, copies, count, hits } each, by seal and copies
+--   judgement, holyStrike   { total, casts, perCast }: the damage per cast of the player's, a cast that missed
+--                      included; nil without a cast
 --   others             { spellID, total } each, the biggest first: every spell that is neither Attack nor a seal
 function ns.SealAverages(fights, weapon, GetName)
     local result = { fights = 0, landed = 0, leftOut = { group = 0, noTotals = 0, length = 0 }, seals = {} }
@@ -346,7 +409,7 @@ function ns.SealAverages(fights, weapon, GetName)
         result.seals[key] = { total = 0, chances = 0 }
         sealOfName[GetName(seal.spellIDs[1]) or seal.name] = key
     end
-    local white, others, releases, seen = 0, {}, {}, 0
+    local white, others, releases, casts, seen = 0, {}, {}, {}, 0
     -- the damage of a seal's hits and copies comes under spells of the seal's own name, another ID per rank
     local function AddDamage(spellID, total)
         local key = sealOfName[GetName(spellID) or false]
@@ -370,6 +433,7 @@ function ns.SealAverages(fights, weapon, GetName)
                 result.fights = result.fights + 1
                 AddChances(result, record)
                 AddReleases(releases, record)
+                AddCasts(casts, record)
                 for spellID, total in pairs(record.damage) do
                     AddDamage(spellID, total)
                 end
@@ -382,6 +446,12 @@ function ns.SealAverages(fights, weapon, GetName)
             seal.perChance = seal.total / seal.chances
         else
             result.seals[key] = nil
+        end
+    end
+    for key, sum in pairs(casts) do
+        if sum.casts > 0 then
+            sum.perCast = sum.total / sum.casts
+            result[key] = sum
         end
     end
     result.releases = SortedValues(releases, function(a, b)
@@ -397,6 +467,27 @@ function ns.SealAverages(fights, weapon, GetName)
         return a.spellID < b.spellID
     end)
     return result
+end
+
+-- True if a seal has chances enough to tell what it does; without any damage its spells were not found
+local function IsMeasured(seal)
+    return seal ~= nil and seal.chances >= ns.MIN_SEAL_CHANCES and seal.perChance > 0
+end
+
+-- The seal the dynamic mode stacks (FRV-843): the one of Seal of Righteousness and Seal of Command with more damage per
+-- chance, nil until both are measured. current: the one it stacks now, nil for none yet; it is left only when the other
+-- one leads by more than CHOICE_LEAD, so it also stays when fights that do not count (in a group) have pushed the
+-- measured ones out of the averages
+function ns.PickMeasuredSeal(averages, current)
+    local righteousness, command = averages.seals.righteousness, averages.seals.command
+    if not (IsMeasured(righteousness) and IsMeasured(command)) then
+        return current
+    elseif current == "righteousness" then
+        return command.perChance > righteousness.perChance * CHOICE_LEAD and "command" or current
+    elseif current == "command" then
+        return righteousness.perChance > command.perChance * CHOICE_LEAD and "righteousness" or current
+    end
+    return command.perChance > righteousness.perChance and "command" or "righteousness"
 end
 
 -- The seal damage per swing of "stack this many times, then release" (count: "Switch seals at"): count + 1 swings, in

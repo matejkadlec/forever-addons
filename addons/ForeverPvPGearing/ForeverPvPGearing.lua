@@ -10,7 +10,7 @@ local addonName, ns = ...
 -- up; Tooltip.lua tells on a PvP item's tooltip where it is sold and its place in the plan; Stats.lua and StatsTab.lua
 -- are the window's Battlegrounds tab, Tracker.lua the small frame on the screen; EnchantAdvice.lua, Recipes.lua and
 -- EnchantsTab.lua are the enchants with their materials, cost and makers; Weekly.lua and TurnIns.lua are the weekly Field
--- of Honor quests and the marks to hand in.
+-- of Honor quests and the marks to hand in; Characters.lua and CharactersTab.lua are the window's Characters tab.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -126,6 +126,14 @@ local store
 -- ADDON_LOADED, so early calls never fail)
 function ns.GetDB()
     return ns.settings and ns.settings:Used() or ns.DEFAULTS
+end
+
+-- The settings of another character by its name (own: the one that is played): its own set, else All characters'
+function ns.GetDBOf(name, own)
+    if own or not ns.settings then
+        return ns.GetDB()
+    end
+    return ns.settings:GetSet(name) or ns.settings:GetSet("*")
 end
 
 -- The saved data (ForeverPvPGearingDB), nil before ADDON_LOADED

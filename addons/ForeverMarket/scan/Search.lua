@@ -330,8 +330,9 @@ local function Watched(key, ...)
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end
 
--- upTo: the price up to which a partial answer shows every listing, where the caller knows it (nil: read from the rows)
-local function Live(key, rows, full, kind, bids, upTo)
+-- upTo: the price up to which a partial answer shows every listing, where the caller knows it (nil: read from the rows);
+-- sent: when the answer's search went out (GetTime; nil: not known), which tells whether it is newer than a click (FRV-1034)
+local function Live(key, rows, full, kind, bids, upTo, sent)
     local entry = EntryOf(ListOf(rows), kind, FM.Now(), bids)
     if not full then
         -- the first batch of a longer answer: sorted by price it holds the cheapest listings, which the Sell tab prices
@@ -340,7 +341,7 @@ local function Live(key, rows, full, kind, bids, upTo)
         FM.livePartial[key] = entry
         if entry.upTo then FlipsFollow(key) end
         if FM.SellSearched then FM.SellSearched(key) end
-        if FM.BuySearched then FM.BuySearched(key) end -- the Buy tab's row and listings (FRV-97, ui/Buy.lua)
+        if FM.BuySearched then FM.BuySearched(key, nil, sent) end -- the Buy tab's row and listings (FRV-97, ui/Buy.lua)
         if FM.AuctionsChanged then FM.AuctionsChanged(key) end -- its cheapest listings for your auctions of it (FRV-51)
         return
     end
@@ -352,7 +353,7 @@ local function Live(key, rows, full, kind, bids, upTo)
     -- the Flip tab's row of the item is judged on it at once, as Picks judges it (FRV-390, trade/Calc.lua)
     FlipsFollow(key)
     if FM.SellSearched then FM.SellSearched(key) end -- the Sell tab prices the item from it (FRV-50, ui/Sell.lua)
-    if FM.BuySearched then FM.BuySearched(key) end -- the Buy tab's row and listings (FRV-97, ui/Buy.lua)
+    if FM.BuySearched then FM.BuySearched(key, nil, sent) end -- the Buy tab's row and listings (FRV-97, ui/Buy.lua)
     if FM.AuctionsChanged then FM.AuctionsChanged(key) end -- Undercut and Ahead of your auctions of it (FRV-136)
 end
 FM.SearchLive = Live -- for the tests
@@ -411,7 +412,7 @@ end
 -- rows: the answer's, {} for none listed; bids: those without a buyout. Returns whether the answer is kept: nothing
 -- changes while it is not known which variant the key names. The search queue knows it of its own searches (FM.SearchWants,
 -- FRV-759): a row of that key whose link tells nothing is the variant it asked for
-local function LiveVariant(itemKey, rows, full, bids)
+local function LiveVariant(itemKey, rows, full, bids, sent)
     local key = FM.KeyFromItemKey(itemKey)
     bids = bids or {}
     local bonus, several = ToldBonus(rows, bids)
@@ -451,7 +452,7 @@ local function LiveVariant(itemKey, rows, full, bids)
         FM.liveVariant[key] = entry
         if FM.SellSearched then FM.SellSearched(key) end
     end
-    if FM.BuySearched then FM.BuySearched(key, bonus) end
+    if FM.BuySearched then FM.BuySearched(key, bonus, sent) end
     if FM.AuctionsChanged then FM.AuctionsChanged(key) end
     return true
 end
@@ -459,8 +460,9 @@ end
 -- What the search queue put together from the answers of an item's variants (FRV-759): rows and bids of them all. upTo nil:
 -- every variant listed was read, so it is the item's whole list; else every listing up to that price is in it. No record
 -- is saved: the answers came one after another. The item's price watch reads such a part too (FRV-778): its cheapest
--- listings are there. Returns how many of the rows tell a price (0 with upTo: nothing is kept)
-function FM.SearchUnion(key, rows, bids, upTo)
+-- listings are there. sent: when the first of its searches went out. Returns how many of the rows tell a price (0 with upTo:
+-- nothing is kept)
+function FM.SearchUnion(key, rows, bids, upTo, sent)
     if upTo then
         local kept = {}
         for _, row in ipairs(rows) do
@@ -469,20 +471,20 @@ function FM.SearchUnion(key, rows, bids, upTo)
         rows = kept
         if not rows[1] then return 0 end
     end
-    Live(key, rows, upTo == nil, "i", bids, upTo)
+    Live(key, rows, upTo == nil, "i", bids, upTo, sent)
     if upTo then Watched(key, FM.livePartial[key].ladder, nil, true) end
     return #rows
 end
 
--- A complete browse answer of the item's name did not list this variant: none of it is listed (FRV-759)
-function FM.SearchVariantAbsent(key, bonus)
+-- A complete browse answer of the item's name (its search sent at sent) did not list this variant: none of it is listed (FRV-759)
+function FM.SearchVariantAbsent(key, bonus, sent)
     local into = type(FM.live[key]) == "table" and FM.live[key].kind == "i" and FM.live or FM.liveVariant
     local was = into[key]
     local entry = WithVariant(was or {}, {}, bonus, into == FM.live and was.t or FM.Now(), {})
     entry.only = into == FM.liveVariant or nil
     into[key] = entry
     if FM.SellSearched then FM.SellSearched(key) end
-    if FM.BuySearched then FM.BuySearched(key, bonus) end
+    if FM.BuySearched then FM.BuySearched(key, bonus, sent) end
     if FM.AuctionsChanged then FM.AuctionsChanged(key) end
 end
 
@@ -509,6 +511,31 @@ end
 
 local function KeySig(itemKey)
     return tostring(itemKey.itemID) .. ":" .. tostring(itemKey.itemLevel or 0) .. ":" .. tostring(itemKey.itemSuffix or 0)
+end
+
+-- When an item answer's search went out (FRV-1034): the answers come in the order of their searches, and none names its own.
+-- asks[itemID] = the searches without an answer yet, oldest first, each { at = GetTime(), sig = its key }; answerOf[KeySig] =
+-- when the search of that key's newest answer went out
+local asks, answerOf = {}, {}
+
+local function Asked(itemKey)
+    local list = asks[itemKey.itemID] or {}
+    asks[itemKey.itemID] = list
+    list[#list + 1] = { at = GetTime(), sig = KeySig(itemKey) }
+    while #list > 20 do table.remove(list, 1) end
+end
+
+-- An item answer came in: the oldest search of its key that still waits (else of the item: the AH may name another item
+-- level) was its search. One that waits longer than ASKED_WAIT got none, unless it is the only one. An answer nobody asked
+-- for (Blizzard's list changed by itself) is as old as the one before it
+local function AnswerCame(itemKey)
+    local list, sig = asks[itemKey.itemID] or {}, KeySig(itemKey)
+    while #list > 1 and GetTime() - list[1].at >= ASKED_WAIT do table.remove(list, 1) end
+    local at = list[1] and 1 or nil
+    for i = #list, 1, -1 do
+        if list[i].sig == sig then at = i end
+    end
+    if at then answerOf[sig] = table.remove(list, at).at end
 end
 
 -- An item key the AH showed itself (the search queue searches it, FRV-744): its search finds the item, as a browse row's
@@ -538,13 +565,13 @@ local function EmptyItemAnswer(itemKey, found, bids)
         stored = found or verdict == "both" or (asked and now - asked < ASKED_WAIT) or byKey and true or false
     end
     if not whole then
-        stored = stored and LiveVariant(itemKey, {}, true, bids)
+        stored = stored and LiveVariant(itemKey, {}, true, bids, answerOf[KeySig(itemKey)])
         if FM.SearchRead then FM.SearchRead(itemKey, 0, full, stored, {}, bids) end
         return
     end
     -- (the key without a suffix of an item with variants: one part of the queue's check, not the item)
     local part = FM.SearchPart and FM.SearchPart(id)
-    if stored and not part then Live(tostring(id), {}, true, "i", bids) end
+    if stored and not part then Live(tostring(id), {}, true, "i", bids, nil, answerOf[KeySig(itemKey)]) end
     if FM.SearchRead then FM.SearchRead(id, 0, full, stored, {}, bids) end
 end
 FM.SearchEmptyItem = EmptyItemAnswer -- for the tests
@@ -556,7 +583,7 @@ FM.SearchEmptyItem = EmptyItemAnswer -- for the tests
 -- complete (HasFullBrowseResults): a flip of the Flip tab or the plan whose item has that name and is not among its
 -- rows has nothing listed, an empty live entry. A level range, a category, a filter other than the qualities (or
 -- qualities without the item's) or a part of a name prove nothing
-local browse = { query = nil, seen = {}, judged = true }
+local browse = { query = nil, seen = {}, judged = true, at = nil } -- at: when the query went out (GetTime)
 
 -- The item quality each quality filter of Enum.AuctionHouseFilter keeps
 local QUALITY_OF
@@ -658,7 +685,7 @@ end
 local function OnBrowse(rows)
     local keys = BrowseRows(rows)
     for _, key in ipairs(BrowseAbsent()) do
-        Live(key, {}, true, FM.SearchKind and FM.SearchKind(key) or "i")
+        Live(key, {}, true, FM.SearchKind and FM.SearchKind(key) or "i", nil, nil, browse.at)
     end
     if FM.SearchBrowsed then FM.SearchBrowsed() end -- the search queue's own query (FRV-759)
     if not keys[1] then return end
@@ -692,7 +719,9 @@ local function HookSearches()
     if ah.SendSellSearchQuery then
         hooksecurefunc(ah, "SendSellSearchQuery", function(itemKey)
             local id = type(itemKey) == "table" and itemKey.itemID
-            if Number(id) then sellAsked[FM.WholeItemKey(itemKey) and id or KeySig(itemKey)] = GetTime() end
+            if not Number(id) then return end
+            sellAsked[FM.WholeItemKey(itemKey) and id or KeySig(itemKey)] = GetTime()
+            Asked(itemKey)
         end)
     end
     -- an item search of a key, and whether it asked for a level range (min or max above 0; a value not read counts as one)
@@ -709,12 +738,13 @@ local function HookSearches()
                 if type(itemKey) ~= "table" or not Number(itemKey.itemID) then return end
                 local args = { ... }
                 keyAsked[KeySig(itemKey)] = { at = GetTime(), levels = Levels(args[levelsAt - 1], args[levelsAt]) }
+                Asked(itemKey)
             end)
         end
     end
     if ah.SendBrowseQuery then
         hooksecurefunc(ah, "SendBrowseQuery", function(query)
-            browse.query, browse.seen, browse.judged = ExactQuery(query), {}, false
+            browse.query, browse.seen, browse.judged, browse.at = ExactQuery(query), {}, false, GetTime()
             FM.VariantBrowse()
         end)
     end
@@ -868,7 +898,7 @@ local function CaptureItem(itemKey)
     if not whole then
         local key = FM.KeyFromItemKey(itemKey)
         local rows = byKey[key]
-        local stored = rows and LiveVariant(itemKey, rows, full == true, bids[key]) or false
+        local stored = rows and LiveVariant(itemKey, rows, full == true, bids[key], answerOf[KeySig(itemKey)]) or false
         if FM.SearchRead then FM.SearchRead(itemKey, rows and #rows or 0, full == true, stored, rows or {}, bids[key]) end
         return
     end
@@ -885,7 +915,7 @@ local function CaptureItem(itemKey)
             if FM.FlipCheckSaved then FM.FlipCheckSaved(key) end
             if FM.SnipeCaptured then FM.SnipeCaptured(key) end
         end
-        Live(key, rows, full, "i", bids[key])
+        Live(key, rows, full, "i", bids[key], nil, answerOf[KeySig(itemKey)])
     end
     -- the search queue's request of the item is answered (FRV-726)
     local rows = own and byKey[own]
@@ -910,6 +940,7 @@ end)
 
 FM.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
     if type(itemKey) == "table" and itemKey.itemID then
+        if Number(itemKey.itemID) then AnswerCame(itemKey) end
         Debounced("i" .. (FM.KeyFromItemKey(itemKey) or itemKey.itemID) .. ":" .. tostring(itemKey.itemLevel or 0)
             .. ":" .. tostring(itemKey.itemSuffix or 0), CaptureItem, itemKey)
     end
@@ -1045,7 +1076,8 @@ local function HookBids()
     end)
 end
 
-FM.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
+-- The auction of a buyout is yours: its own answer came, or your gold paid for it (trade/Purchase.lua, FRV-1034). Once each
+function FM.BookBuyout(auctionID)
     local b = type(auctionID) == "number" and not FM.IsSecret(auctionID) and bids[auctionID]
     if not b then return end
     bids[auctionID] = nil
@@ -1060,7 +1092,8 @@ FM.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
     if FM.MendDipWaits then FM.MendDipWaits(dips) end -- entries of 1.76.0 to 1.76.3 (trade/Picks.lua)
     local e = type(dips) == "table" and dips[b.key .. "@" .. FM.PlayerName()]
     if type(e) == "table" and type(e.t) == "number" and FM.Now() >= e.t then e.b = true end
-end)
+end
+FM.On("AUCTION_HOUSE_PURCHASE_COMPLETED", FM.BookBuyout)
 
 -- Units of an item you bought out per auction this session since a time
 function FM.ItemBoughtSince(key, since)

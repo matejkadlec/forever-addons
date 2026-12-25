@@ -42,9 +42,10 @@ ns.MERGE_RADIUS = 30
 ns.HOVER_MERGE_RADIUS = 100
 -- Maps without a known size count as this many yards across
 ns.FALLBACK_MAP_YARDS = 1000
--- Your own placement is remembered this much longer than its lifetime (seconds): the game takes the object away a
--- moment after the AddOn counts it as expired, and a sighting in between would alert as someone else's (FRV-654)
-ns.OWN_GRACE = 60
+-- A placement is remembered this much longer than its lifetime (seconds), as a finished one: the game takes the object
+-- away a moment after the AddOn counts it as expired, and a sighting in between would alert as a new object, yours
+-- (FRV-654) or another player's, and go out to everyone as seen just now (FRV-1011)
+ns.FINISHED_GRACE = 60
 -- A placement reported this much earlier or later than yours in the same spot is another player's (seconds); a
 -- smaller difference is your own report, back from the channel or passed on by a player at your object
 ns.SAME_PLACEMENT = 30
@@ -110,8 +111,8 @@ function ns.DecodeReport(text, objectsByKey)
     if kind ~= "p" and kind ~= "s" then
         return nil, "kind"
     end
-    -- an object older than its lifetime is gone already
-    if not IsIntegerIn(age, 0, object.duration) then
+    -- an object as old as its lifetime is gone already
+    if not IsIntegerIn(age, 0, object.duration - 1) then
         return nil, "age"
     end
     return { key = object.key, map = map, x = x / 1000, y = y / 1000, kind = kind, age = age }
@@ -170,6 +171,12 @@ function ns.Distance(x1, y1, x2, y2, width, height)
     return math_sqrt(dx * dx + dy * dy)
 end
 
+-- True when a distance in yards is over the limit of "Shared camp features only within"; a distance the client does not
+-- give is not
+function ns.IsBeyond(distance, limit)
+    return distance ~= nil and distance > limit
+end
+
 -- "38.5, 73.6" (as the map and /way show it)
 function ns.FormatCoords(x, y)
     return string_format("%.1f, %.1f", x * 100, y * 100)
@@ -198,12 +205,28 @@ end
 --------------------------------------------------------------------------------
 
 -- An entry: { key, map, x, y, time (placed or last seen), kind ("p"/"s"), expires, source, alerted, owner (the
--- character who placed it, only for your account's own placements) }
+-- character who placed it, only for your account's own placements), toSend (your placement still has to go out to the
+-- channel, Share.lua) }
 
--- True when a find may belong to this entry (same object and map). Your own placement has an entry of its own, never
--- one with someone else's object (FRV-654): it joins only your earlier one, and a placement others report joins yours
--- only at the same time (your own report coming back)
-local function MayMerge(entry, find)
+-- True for a placement whose lifetime is over: it stays in the list for FINISHED_GRACE only to take what is still seen
+-- or reported of it, and counts as gone for everything else (the list, alerts, waypoints, sharing)
+function ns.IsFinished(entry, now)
+    return entry.kind == "p" and entry.expires <= now
+end
+
+-- True when an entry can leave the list: a placement FINISHED_GRACE after its lifetime, a sighting at its end
+function ns.IsForgotten(entry, now)
+    return entry.expires + (entry.kind == "p" and ns.FINISHED_GRACE or 0) <= now
+end
+
+-- True when a find of the same object may belong to this entry, once it is close enough (FindEntry). Your own placement
+-- has an entry of its own, never one with someone else's object (FRV-654): it joins only your earlier one, and a
+-- placement others report joins yours only at the same time (your own report coming back). A finished one takes no
+-- other placement: that is a new object
+local function MayMerge(entry, find, now)
+    if find.kind == "p" and ns.IsFinished(entry, now) then
+        return math_abs(find.time - entry.time) <= ns.SAME_PLACEMENT
+    end
     if find.owner then
         return entry.owner == find.owner
     end
@@ -213,37 +236,74 @@ local function MayMerge(entry, find)
     return true
 end
 
--- The entry of the same object close enough to this find, or nil; sizeOf(map) returns the map's size in yards. One
--- of your own placements goes first (the nearest of them), so your object seen again is never taken for another one
-function ns.FindEntry(list, find, sizeOf)
+-- Yards between two places ({ map, x, y }) of different maps, nil where the client gives no world position for one of
+-- them or they are on different continents; worldOf(map, x, y) returns the continent and the place on it in yards
+function ns.WorldDistance(a, b, worldOf)
+    if not worldOf then
+        return nil
+    end
+    local continentA, ax, ay = worldOf(a.map, a.x, a.y)
+    if not continentA then
+        return nil
+    end
+    local continentB, bx, by = worldOf(b.map, b.x, b.y)
+    if continentA ~= continentB then
+        return nil
+    end
+    return math_sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay))
+end
+
+-- The entry of the same object close enough to this find, or nil; sizeOf(map) returns the map's size in yards. The
+-- map under your feet changes within a few steps at a border or a city's gate, so an entry on another map is compared
+-- in the world (ns.WorldDistance, FRV-1009); one on the find's own map goes before it. One of your own placements goes
+-- first (the nearest of them), so your object seen again is never taken for another one.
+-- A finished one (at now) goes after the placements that stand, whose place and time no sighting changes, and before
+-- an object only seen, which its last sighting would move and keep alive
+function ns.FindEntry(list, find, sizeOf, now, worldOf)
     local width, height
     if sizeOf then
         width, height = sizeOf(find.map)
     end
-    local other, own, ownDistance
+    local other, own, ownDistance, finished
     for _, entry in ipairs(list) do
-        if entry.key == find.key and entry.map == find.map and MayMerge(entry, find) then
+        if entry.key == find.key and MayMerge(entry, find, now) then
             local hover = entry.source == ns.SOURCE_HOVER or find.source == ns.SOURCE_HOVER
             local limit = hover and ns.HOVER_MERGE_RADIUS or ns.MERGE_RADIUS
-            local distance = ns.Distance(entry.x, entry.y, find.x, find.y, width, height)
+            local sameMap = entry.map == find.map
+            local distance
+            if sameMap then
+                distance = ns.Distance(entry.x, entry.y, find.x, find.y, width, height)
+            else
+                distance = ns.WorldDistance(entry, find, worldOf)
+            end
             if distance and distance <= limit then
-                if not entry.owner then
-                    other = other or entry
+                if ns.IsFinished(entry, now) then
+                    finished = finished or entry
+                elseif not entry.owner then
+                    if not other or (sameMap and other.map ~= find.map) then
+                        other = entry
+                    end
                 elseif not own or distance < ownDistance then
                     own, ownDistance = entry, distance
                 end
             end
         end
     end
+    if finished and not own and not (other and other.kind == "p") then
+        return finished
+    end
     return own or other
 end
 
 -- Add a find (key, map, x, y, time, kind, source, and owner for your own placement) to the list or merge it into
--- the entry of the same object; returns the entry, true when it is a new one, and true when the find's placement time became the entry's (a
--- new object in a known spot). A placement time is exact, a sighting only says the object stood there then, so
--- it lasts at most its lifetime from the latest sighting.
-function ns.AddFind(list, find, duration, sizeOf)
-    local entry = ns.FindEntry(list, find, sizeOf)
+-- the entry of the same object; returns the entry, true when it is a new one, and true when the find's placement time
+-- became the entry's (a new object in a known spot). A placement time is exact, a sighting only says the object stood
+-- there then, so it lasts at most its lifetime from the latest sighting. now is the time of the call (the find's own
+-- when nil, as for a sighting); a find of a finished placement changes nothing. worldOf compares finds of different
+-- maps (ns.FindEntry; without it they never meet)
+function ns.AddFind(list, find, duration, sizeOf, now, worldOf)
+    now = now or find.time
+    local entry = ns.FindEntry(list, find, sizeOf, now, worldOf)
     if not entry then
         entry = {
             key = find.key,
@@ -252,7 +312,7 @@ function ns.AddFind(list, find, duration, sizeOf)
             y = find.y,
             time = find.time,
             kind = find.kind,
-            expires = find.time + duration + (find.owner and ns.OWN_GRACE or 0),
+            expires = find.time + duration,
             source = find.source,
             owner = find.owner,
             alerted = false
@@ -260,13 +320,16 @@ function ns.AddFind(list, find, duration, sizeOf)
         list[#list + 1] = entry
         return entry, true, find.kind == "p"
     end
+    if ns.IsFinished(entry, now) then
+        return entry, false, false
+    end
     local placed = false
     if find.kind == "p" then
         if find.owner then
             -- you placed it again: the new one's place and time
-            entry.x, entry.y = find.x, find.y
+            entry.map, entry.x, entry.y = find.map, find.x, find.y
             entry.time = find.time
-            entry.expires = find.time + duration + ns.OWN_GRACE
+            entry.expires = find.time + duration
             placed = true
         elseif not entry.owner and (entry.kind ~= "p" or find.time > entry.time) then
             -- a later placement is a new object in the same spot (your own one's time is exact already)
@@ -279,21 +342,24 @@ function ns.AddFind(list, find, duration, sizeOf)
         entry.time = find.time
         entry.expires = find.time + duration
     end
-    -- an exact place replaces where you stood when you saw it
     if entry.source == ns.SOURCE_HOVER and find.source ~= ns.SOURCE_HOVER then
-        entry.x, entry.y = find.x, find.y
+        -- an exact place replaces where you stood when you saw it
+        entry.map, entry.x, entry.y = find.map, find.x, find.y
         entry.source = find.source
+    elseif entry.map ~= find.map and find.source == ns.SOURCE_RANGE then
+        -- you are at it, on the other map: it belongs to the zone you are in (its list, the arrow)
+        entry.map, entry.x, entry.y = find.map, find.x, find.y
     end
     return entry, false, placed
 end
 
--- Remove the expired entries; returns them
+-- Remove the entries whose time is over (a placement stays FINISHED_GRACE longer); returns them
 function ns.Prune(list, now)
     local removed = {}
     local index = 1
     while index <= #list do
         local entry = list[index]
-        if entry.expires <= now then
+        if ns.IsForgotten(entry, now) then
             removed[#removed + 1] = table.remove(list, index)
         else
             index = index + 1
@@ -303,11 +369,12 @@ function ns.Prune(list, now)
 end
 
 -- The entries of one map that have not alerted yet, marked as alerted; isShown(entry), when given, leaves out
--- the entries the settings hide now (they stay unmarked and alert once they are shown again)
-function ns.TakeAlerts(list, map, isShown)
+-- the entries the settings hide now (they stay unmarked and alert once they are shown again). across, when given, is
+-- an entry just over the border of this map, which alerts too
+function ns.TakeAlerts(list, map, isShown, across)
     local due = {}
     for _, entry in ipairs(list) do
-        if entry.map == map and not entry.alerted and (not isShown or isShown(entry)) then
+        if (entry.map == map or entry == across) and not entry.alerted and (not isShown or isShown(entry)) then
             entry.alerted = true
             due[#due + 1] = entry
         end
@@ -338,11 +405,6 @@ end
 --------------------------------------------------------------------------------
 -- The alert's sound and look (the settings)
 --------------------------------------------------------------------------------
-
--- The alert text's size limits and default (the settings slider)
-ns.FONT_SIZE_MIN = 10
-ns.FONT_SIZE_MAX = 40
-ns.FONT_SIZE_DEFAULT = 20
 
 -- True when the search text is part of one of the names given after it (any case, as plain text, spaces around it
 -- ignored); an empty search matches everything. The settings' feature search asks it with a feature's name and
@@ -404,34 +466,6 @@ end
 -- True for a number that is not NaN or infinite
 local function IsFinite(value)
     return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
-end
-
--- One color channel: a number clamped to 0-1, or nil
-local function Channel(value)
-    if not IsFinite(value) then
-        return nil
-    end
-    return math_max(0, math_min(1, value))
-end
-
--- A saved color as a new table { r, g, b } (and a with alpha), every channel 0-1; anything else gives a copy of
--- the default
-function ns.CleanColor(value, default, hasAlpha)
-    if type(value) == "table" then
-        local r, g, b, a = Channel(value.r), Channel(value.g), Channel(value.b), Channel(value.a)
-        if r and g and b and (a or not hasAlpha) then
-            return { r = r, g = g, b = b, a = hasAlpha and a or nil }
-        end
-    end
-    return { r = default.r, g = default.g, b = default.b, a = hasAlpha and default.a or nil }
-end
-
--- A saved font size: a whole number within FONT_SIZE_MIN and FONT_SIZE_MAX, else the default
-function ns.CleanFontSize(value)
-    if not IsFinite(value) then
-        return ns.FONT_SIZE_DEFAULT
-    end
-    return math_max(ns.FONT_SIZE_MIN, math_min(ns.FONT_SIZE_MAX, math_floor(value + 0.5)))
 end
 
 -- A saved position: a new table { x, y } of offsets from the screen center, or nil (the default place)

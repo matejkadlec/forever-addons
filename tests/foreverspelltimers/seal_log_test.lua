@@ -1,7 +1,7 @@
 local H = require("harness")
 
 -- The seal meter's log without the client (FRV-848): what a fight's swings add up to, the saved log's limit and check,
--- and the averages and cycle values that /fst seals prints.
+-- the averages and cycle values that /fst seals prints, and the seal the dynamic mode chooses from them (FRV-843).
 
 local NAMES = { [21084] = "Siegel der Rechtschaffenheit", [25737] = "Siegel der Rechtschaffenheit",
     [20375] = "Siegel des Befehls", [20424] = "Siegel des Befehls", [20283] = "Richturteil" }
@@ -111,7 +111,7 @@ H.test("the log: at most 200 fights, another shape or version is an empty one", 
         H.same(ns.CleanSealLog(broken), { version = 1, fights = {} }, "not a log")
     end
     local mixed = { version = 1, since = "x", fights = { Record(), "text", { at = 1 }, Record({ damage = { [6603] = "x" } }),
-        Record({ swings = { 3 } }), Record({ at = 7 }) } }
+        Record({ swings = { 3 } }), Record({ casts = 1 }), Record({ at = 7 }) } }
     H.eq(#ns.CleanSealLog(mixed).fights, 2, "broken fights are left out")
     H.eq(mixed.since, nil, "a broken time too")
     for _ = 1, 250 do mixed.fights[#mixed.fights + 1] = Record() end
@@ -208,4 +208,94 @@ H.test("the cycles: (2N x a + 2b) / (N + 1) with N stacks, nothing below 30 chan
     end
     H.eq(ns.CycleValue(Averages(29), "command", "righteousness", 3), nil, "too few chances")
     H.eq(ns.CycleValue(Averages(30), "command", "fury", 3), nil, "a seal without data")
+end)
+
+H.test("the averages: Judgement and Holy Strike per cast, whatever seal or rank did the damage (FRV-843)", function()
+    local ns = Load()
+    local fights = {
+        -- judged with Righteousness, Command (rank 2 and 3) and Fury, one of them missed; Holy Strike in two ranks
+        Record({ casts = { [20271] = 5, [2495] = 2, [20424] = 9 }, damage = { [20283] = 100, [20963] = 60, [20964] = 70,
+            [1311650] = 20, [2495] = 300 } }),
+        Record({ casts = { [20271] = 1, [5569] = 1 }, damage = { [20283] = 50, [5569] = 60, [7] = 1000 } }),
+        Record({ group = true, casts = { [20271] = 50 }, damage = { [20283] = 1 } }),
+        Record({ weapon = 1, casts = { [2495] = 50 }, damage = { [2495] = 1 } })
+    }
+    local averages = ns.SealAverages(fights, WEAPON, GetName)
+    H.same(averages.judgement, { total = 300, casts = 6, perCast = 50 }, "Judgement")
+    H.same(averages.holyStrike, { total = 360, casts = 3, perCast = 120 }, "Holy Strike")
+    averages = ns.SealAverages({ Record({ casts = { [20271] = 2 } }) }, WEAPON, GetName)
+    H.same({ averages.judgement, averages.holyStrike }, { { total = 0, casts = 2, perCast = 0 } }, "missed twice, never cast")
+end)
+
+H.test("the dynamic mode's seal: the higher damage per chance, 30 chances of both, left only by more than 10% (FRV-843)", function()
+    local ns = Load()
+    -- righteousness: 20 damage per chance; command: this much
+    local function Pick(command, current, righteousnessChances, commandChances)
+        return ns.PickMeasuredSeal({ seals = { righteousness = { perChance = 20, chances = righteousnessChances or 30 },
+            command = { perChance = command, chances = commandChances or 30 } } }, current)
+    end
+    for _, case in ipairs({
+        -- command's damage per chance, the seal it stacks now, the choice
+        { 20.1, nil, "command" }, { 19.9, nil, "righteousness" }, { 20, nil, "righteousness" },
+        { 21.9, "righteousness", "righteousness" }, { 22, "righteousness", "righteousness" },
+        { 22.1, "righteousness", "command" }, { 18.2, "command", "command" }, { 18.1, "command", "righteousness" },
+        { 40, "command", "command" }, { 5, "righteousness", "righteousness" }
+    }) do
+        H.eq(Pick(case[1], case[2]), case[3], case[1] .. " against 20, now " .. tostring(case[2]))
+    end
+    -- not both measured: no choice yet, or the one it has
+    for _, current in ipairs({ false, "righteousness", "command" }) do
+        H.eq(Pick(40, current or nil, 29), current or nil, "too few chances of Righteousness, now " .. tostring(current))
+        H.eq(Pick(40, current or nil, 30, 29), current or nil, "too few of Command, now " .. tostring(current))
+        H.eq(Pick(0, current or nil), current or nil, "no damage of Command was found, now " .. tostring(current))
+    end
+    H.eq(ns.PickMeasuredSeal(ns.SealAverages({}, WEAPON, GetName)), nil, "an empty log")
+end)
+
+H.test("the log keeps the dynamic mode's choice per weapon, also without its fights; a broken one is dropped (FRV-843)", function()
+    local ns = Load()
+    local log = ns.NewSealLog()
+    ns.AddFight(log, Record({ weapon = 1 }))
+    log.choices = { [1] = "command", [2] = "righteousness", [3] = "fury", [4] = 7, x = "command" }
+    H.same(ns.CleanSealLog(log).choices, { [1] = "command", [2] = "righteousness" }, "choices")
+    log.choices = "command"
+    H.eq(ns.CleanSealLog(log).choices, nil, "no table")
+    H.eq(#log.fights, 1, "the fights stay")
+end)
+
+H.test("swings with Seal of Wisdom are another seal's: they change no choice between the damage seals (FRV-1066)", function()
+    local ns = Load()
+    local function Averages(hasWisdom)
+        local fights = {}
+        for i = 1, 20 do
+            local swings, at = {}, 100
+            local function Add(seal, count, holy)
+                for _ = 1, count do
+                    swings[#swings + 1] = { at, seal, true, holy = holy }
+                    at = at + 3
+                end
+            end
+            Add("righteousness", 3, 1)
+            -- the hit that releases the 3 copies
+            swings[#swings + 1] = { at, "command", true, holy = 4 }
+            at = at + 3
+            -- low mana: Seal of Wisdom, whose first hit releases Command's one copy
+            swings[#swings + 1] = { at, hasWisdom and ns.SealKey(20166) or nil, true, holy = 1 }
+            at = at + 3
+            if hasWisdom then Add(ns.SealKey(20357), 4, 0) end
+            local record = ns.TallyFight(Fight(ns, swings, at + 1), { damage = { [25737] = 300, [20424] = 200, [6603] = 500 } })
+            record.session, record.sessionDur = i, record.dur
+            fights[i] = record
+        end
+        return ns.SealAverages(fights, WEAPON, GetName)
+    end
+    local with, without = Averages(true), Averages(false)
+    H.eq(with.fights, 20, "the fights count")
+    H.eq(with.seals.command.chances, 40, "enough of both seals to choose")
+    H.same(with.seals, without.seals, "each damage seal's chances and damage")
+    H.eq(with.seals.other, nil, "no value of its own")
+    for _, current in ipairs({ "righteousness", "command" }) do
+        H.eq(ns.PickMeasuredSeal(with, current), "command", "the choice after " .. current)
+        H.eq(ns.PickMeasuredSeal(without, current), "command", "the same without them")
+    end
 end)

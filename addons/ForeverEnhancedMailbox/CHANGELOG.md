@@ -1,5 +1,45 @@
 # Changelog: Forever Enhanced Mailbox
 
+## 1.6.0
+
+- Settings per character: the settings page has "Settings for" at the top, where a character can get settings of its own, for example another "Keep free bag slots" for your bank character. Without them everything stays as it was, for all characters
+- Defaults asks first, leaves the Enable switch alone and can be undone; Import and Export copy settings to another character or as text; every tooltip names the default, and a greyed setting says why it does not count now
+- New: "Right-click the arrow" starts Collect gold, Collect items or Collect gold and items at once, without the menu. Nothing by default, as before
+- New: "Play a sound when a collection ends", also for the one that starts by itself when the mailbox opens. Off by default
+- New: "Show the selection boxes on the mail rows" can be switched off: the boxes and Collect selected are gone then
+- Clearer names: "Wait for the next mails when the inbox holds more than it shows" (was "Go on after the inbox refreshes") and "Show the click hints in mail tooltips" (was "Show the Shift+click hint in mail tooltips")
+- `/fem help` lists what does something first, then the commands that set an option, and says which mails a collection takes
+
+## 1.5.28
+
+- Fixed: with several identical mails and one of them ticked, Collect gold, Collect items or Collect gold and items could move the tick to a mail you had not ticked when you stopped it, and the next Collect selected took that one. The ticks of mails with the same sender and subject as what the collection took now go when it ends; the ticks of all other mails stay where you set them
+
+## 1.5.27
+
+- Fixed: Collect selected could in rare cases take an identical mail you had not ticked when you ticked the same mails again before the server's late answer showed. While that answer may still come and another mail looks like one you ticked, Collect selected now asks you to try again a little later (a minute at most), and the ticks go when the late mail leaves
+- Fixed: after Collect selected took the only mail shown, a mail that looks the same in the next inbox list could show up ticked
+- Fixed: after you stopped a collection, a tick could move to an identical mail above it while the inbox still showed the mail taken last
+- The chat line and `/fem debug` no longer say "taking had no effect" for identical mails that were left alone: they say that these were not tried, and why
+
+## 1.5.23
+
+- Fixed: with several identical mails, Collect selected could in rare cases take one you had not ticked, when the server answered an earlier one very late. When a mail does not empty after four tries, the mails identical to it now stay in the inbox and lose their tick, so your next click takes none by mistake: tick them again once the inbox has caught up. The same goes for the mail a collection was at when you stopped it before the inbox showed the answer
+- Fixed: when your bags reached the free slots limit while the inbox still showed the last item, the chat line left that item out and named it as left. The collection now waits some seconds for it, and says so when the server never answered
+- Fixed: the chat line could leave out gold you had received, or count gold or an item that stayed in the mail, when new mails pushed that mail out of a full inbox
+- Fixed: Collect selected could name gold or an item you had received as not taken when the inbox went on listing it for a long time
+
+## 1.5.15
+
+- Fixed: the recipient list on Send Mail showed a name the way you had typed it when it starts with a letter such as ö, é or a Cyrillic one, or when you typed it in capitals. It is now written as the game writes names
+- Fixed: a character of yours that never logged in with the AddOn could be missing from the recipient list when its name starts with ß or Ÿ
+- Fixed: a Lua error at login when the saved recipient list was damaged
+
+## 1.5.14
+
+- Fixed: when the inbox got its next list while a collection was running, the chat line could count too few mails or leave out gold or an item you had received
+- Fixed: Collect selected could take from a mail you had not ticked when new mails came in above it. If it cannot tell new mails from the ticked ones, or a ticked one is no longer in the list, it now stops and says so
+- Fixed: a collection stopped right after a take could name that item as left although you had it
+
 ## 1.5.11
 
 - Internal: preparation for moving settings between characters, nothing changes in the game

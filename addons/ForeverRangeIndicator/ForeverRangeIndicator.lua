@@ -24,9 +24,10 @@ local COLOR = {
     RED = "|cFFFF0000"
 }
 
-local ADDON_PREFIX = "FRI"
-local ADDON_FULL_NAME = "ForeverRangeIndicator"
+local ADDON_PREFIX = ns.ADDON_PREFIX
+local ADDON_FULL_NAME = ns.ADDON_FULL_NAME
 local SLASH_COMMAND = "/fri"
+local settings = ns.settings
 
 -- Auto Shot decides whether the target is in ranged attack range (8 - 35 yards, more with Hawk Eye)
 local AUTO_SHOT_SPELL_ID = 75
@@ -46,55 +47,15 @@ local UPDATE_INTERVAL = 0.1
 
 local MEDIA_PATH = "Interface\\AddOns\\" .. addonName .. "\\Media\\"
 
--- Selectable marker shapes in display order
-local SHAPES = {
-    { key = "circle", label = "Circle", file = "Circle" },
-    { key = "ring", label = "Ring", file = "Ring" },
-    { key = "square", label = "Square", file = "Square" },
-    { key = "diamond", label = "Diamond", file = "Diamond" },
-    { key = "triangle", label = "Triangle", file = "Triangle" }
-}
 local SHAPE_BY_KEY = {}
-for _, shape in ipairs(SHAPES) do
-    SHAPE_BY_KEY[shape.key] = shape
+for _, shape in ipairs(ns.SHAPES) do
+    SHAPE_BY_KEY[shape.value] = shape
 end
 
--- Range states with their settings panel labels, in display order
-local STATES = {
-    { key = "inRange", label = "In range" },
-    { key = "nearEdge", label = "In range, close to the minimum or maximum range" },
-    { key = "tooClose", label = "Too close (below the minimum range)" },
-    { key = "tooFar", label = "Too far (beyond the maximum range)" }
-}
-
-local DEFAULTS = {
-    enabled = true,
-    shape = "circle",
-    outline = true,
-    size = 12,
-    offsetX = 0,
-    offsetY = 1,
-    colors = {
-        inRange = { r = 0.2, g = 0.55, b = 1 },
-        nearEdge = { r = 1, g = 0.82, b = 0 },
-        tooClose = { r = 1, g = 0.15, b = 0.1 },
-        tooFar = { r = 0.55, g = 0.55, b = 0.55 }
-    }
-}
-
--- Value limits of the numeric settings (also used by the settings panel sliders)
-local LIMITS = {
-    size = { min = 6, max = 32, step = 1 },
-    offsetX = { min = -30, max = 30, step = 1 },
-    offsetY = { min = -30, max = 30, step = 1 }
-}
-
--- Shared with SettingsPanel.lua
-ns.ADDON_PREFIX = ADDON_PREFIX
-ns.SHAPES = SHAPES
-ns.STATES = STATES
-ns.DEFAULTS = DEFAULTS
-ns.LIMITS = LIMITS
+local POSITION_BY_KEY = {}
+for _, position in ipairs(ns.POSITIONS) do
+    POSITION_BY_KEY[position.value] = position
+end
 
 -- Format general messages with prefix and optional value
 local function FormatMessage(prefix, msg, value)
@@ -114,7 +75,6 @@ local function FormatErrorMessage(prefix, msg)
         COLOR.ORANGE, prefix, COLOR.RED, msg)
 end
 
-ns.FormatMessage = FormatMessage
 ns.FormatErrorMessage = FormatErrorMessage
 
 -- True if the client hides this value from addons (WoW: Forever secret values)
@@ -122,102 +82,9 @@ local function IsSecret(value)
     return issecretvalue ~= nil and issecretvalue(value) == true
 end
 
--- Read the AddOn version from the .toc file
-local function GetVersion()
-    local getMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-    return (getMetadata and getMetadata(addonName, "Version")) or "?"
-end
-ns.GetVersion = GetVersion
-
---------------------------------------------------------------------------------
--- Saved settings
---------------------------------------------------------------------------------
-
--- Round a numeric setting to its step and clamp it, nil if it is not a number
-local function NormalizeNumber(key, value)
-    local limit = LIMITS[key]
-    value = tonumber(value)
-    if not limit or not value or value ~= value then
-        return nil
-    end
-    value = math_floor(value / limit.step + 0.5) * limit.step
-    if value < limit.min then
-        value = limit.min
-    elseif value > limit.max then
-        value = limit.max
-    end
-    return value
-end
-ns.NormalizeNumber = NormalizeNumber
-
--- True for a color table with r, g, b numbers between 0 and 1
-local function IsValidColor(color)
-    if type(color) ~= "table" then
-        return false
-    end
-    for _, channel in ipairs({ "r", "g", "b" }) do
-        local value = color[channel]
-        -- value ~= value catches NaN
-        if type(value) ~= "number" or value ~= value or value < 0 or value > 1 then
-            return false
-        end
-    end
-    return true
-end
-
--- Clamp a color channel to 0..1, nil if it is not a number
-local function ClampChannel(value)
-    value = tonumber(value)
-    if not value or value ~= value then
-        return nil
-    end
-    return value < 0 and 0 or value > 1 and 1 or value
-end
-
--- Create the saved settings table and populate validated defaults
-local function InitializeSavedData()
-    if type(ForeverRangeIndicatorSettings) ~= "table" then
-        ForeverRangeIndicatorSettings = {}
-    end
-    local db = ForeverRangeIndicatorSettings
-
-    if type(db.enabled) ~= "boolean" then
-        db.enabled = DEFAULTS.enabled
-    end
-    if not SHAPE_BY_KEY[db.shape] then
-        db.shape = DEFAULTS.shape
-    end
-    if type(db.outline) ~= "boolean" then
-        db.outline = DEFAULTS.outline
-    end
-    for key in pairs(LIMITS) do
-        db[key] = NormalizeNumber(key, db[key]) or DEFAULTS[key]
-    end
-    if type(db.colors) ~= "table" then
-        db.colors = {}
-    end
-    for _, state in ipairs(STATES) do
-        local color = db.colors[state.key]
-        if not IsValidColor(color) then
-            local default = DEFAULTS.colors[state.key]
-            db.colors[state.key] = { r = default.r, g = default.g, b = default.b }
-        end
-    end
-    return db
-end
-
--- Return the validated saved settings
-local function GetDB()
-    if type(ForeverRangeIndicatorSettings) ~= "table" or type(ForeverRangeIndicatorSettings.colors) ~= "table" then
-        return InitializeSavedData()
-    end
-    return ForeverRangeIndicatorSettings
-end
-ns.GetDB = GetDB
-
 -- Texture path of a shape, with or without the dark outline
 local function GetShapeTexture(shapeKey, outline)
-    local shape = SHAPE_BY_KEY[shapeKey] or SHAPE_BY_KEY[DEFAULTS.shape]
+    local shape = SHAPE_BY_KEY[shapeKey]
     return MEDIA_PATH .. shape.file .. (outline and "Outline" or "")
 end
 ns.GetShapeTexture = GetShapeTexture
@@ -326,7 +193,7 @@ local function GetRangeState()
 end
 
 --------------------------------------------------------------------------------
--- Marker above the target's nameplate
+-- Marker at the target's nameplate
 --------------------------------------------------------------------------------
 
 local marker = CreateFrame("Frame", "ForeverRangeIndicatorMarker", UIParent)
@@ -375,15 +242,16 @@ end
 
 -- Apply shape, outline, size and position from the settings
 local function ApplyLayout()
-    local db = GetDB()
+    local db = settings:Used()
     local texture = GetShapeTexture(db.shape, db.outline)
     markerTexture:SetTexture(texture, "CLAMP", "CLAMP", "TRILINEAR")
     secretTexture:SetTexture(texture, "CLAMP", "CLAMP", "TRILINEAR")
     marker:SetSize(db.size, db.size)
     if currentAnchor then
         marker:ClearAllPoints()
-        -- above the top left corner of the health bar, mirroring Plater's level text on the right
-        marker:SetPoint("BOTTOMLEFT", currentAnchor, "TOPLEFT", db.offsetX, db.offsetY)
+        -- the default is above the top left corner of the health bar, mirroring Plater's level text on the right
+        local position = POSITION_BY_KEY[db.position]
+        marker:SetPoint(position.point, currentAnchor, position.anchorPoint, db.offsetX, db.offsetY)
     end
     layoutDirty = false
 end
@@ -410,21 +278,22 @@ local function AttachToPlate(plate)
     return true
 end
 
--- Color the marker for a range state
+-- Color the marker for a range state; a state with opacity 0 shows nothing
 local function ShowState(state, secretInRange)
-    local colors = GetDB().colors
+    local db = settings:Used()
+    local colors, opacity = db.colors, db.opacity
     if state == "secret" then
         -- the client hides the result: show the in range color or the too far color from the secret boolean
         local inRangeColor, tooFarColor = colors.inRange, colors.tooFar
         markerTexture:SetVertexColor(inRangeColor.r, inRangeColor.g, inRangeColor.b)
-        markerTexture:SetAlphaFromBoolean(secretInRange, 1, 0)
+        markerTexture:SetAlphaFromBoolean(secretInRange, opacity.inRange / 100, 0)
         secretTexture:SetVertexColor(tooFarColor.r, tooFarColor.g, tooFarColor.b)
-        secretTexture:SetAlphaFromBoolean(secretInRange, 0, 1)
+        secretTexture:SetAlphaFromBoolean(secretInRange, 0, opacity.tooFar / 100)
         secretTexture:Show()
     elseif state ~= currentState then
         local color = colors[state]
         markerTexture:SetVertexColor(color.r, color.g, color.b)
-        markerTexture:SetAlpha(1)
+        markerTexture:SetAlpha(opacity[state] / 100)
         secretTexture:Hide()
     end
     currentState = state
@@ -517,25 +386,22 @@ local function Deactivate()
     HideMarker()
 end
 
--- Apply activation state based on class and saved settings
-local function RefreshActivation()
-    if playerClass == "HUNTER" and GetDB().enabled then
+-- Apply activation state based on class and the settings in use
+function ns.RefreshActivation()
+    if playerClass == "HUNTER" and settings:Used().enabled then
         Activate()
     else
         Deactivate()
     end
 end
 
--- Re-apply the settings to the marker (called by the settings panel)
-local function ApplySettings()
+-- Re-apply the settings in use to the marker
+function ns.ApplySettings()
     layoutDirty = true
     currentState = nil
     ApplyLayout()
     if active then
         UpdateMarker()
-    end
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
     end
 end
 
@@ -546,7 +412,11 @@ FRI:RegisterEvent("PLAYER_LOGIN")
 FRI:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         if ... == addonName then
-            InitializeSavedData()
+            if type(ForeverRangeIndicatorSettings) ~= "table" then
+                ForeverRangeIndicatorSettings = {}
+            end
+            settings:Load(ForeverRangeIndicatorSettings)
+            ns.RegisterSettingsPanel()
             ApplyLayout()
             self:UnregisterEvent("ADDON_LOADED")
         end
@@ -555,11 +425,7 @@ FRI:SetScript("OnEvent", function(self, event, ...)
 
     if event == "PLAYER_LOGIN" then
         playerClass = select(2, UnitClass("player"))
-        if playerClass ~= "HUNTER" then
-            Deactivate()
-            return
-        end
-        RefreshActivation()
+        ns.RefreshActivation()
         return
     end
 
@@ -587,86 +453,29 @@ FRI:SetScript("OnEvent", function(self, event, ...)
 end)
 
 --------------------------------------------------------------------------------
--- Settings setters (slash commands and settings panel)
+-- Setting changes shared by slash commands and the settings panel
 --------------------------------------------------------------------------------
 
--- Enable or disable the marker without reloading the UI
--- quietIfUnchanged: no "already enabled" message
-local function SetAddonEnabled(enabled, quietIfUnchanged)
-    local db = GetDB()
-    if db.enabled == enabled then
-        if not quietIfUnchanged then
-            print(FormatMessage(ADDON_PREFIX, string_format("%s is already %s.", ADDON_FULL_NAME, enabled and "enabled" or "disabled")))
+-- Change a declared setting: of the set in use, or of the one the settings page shows (key)
+function ns.SetOption(path, value, key)
+    if settings:Change(key or settings:GetUsedKey(), path, value) then
+        if settings:GetEntry(path).isSwitch then
+            ns.RefreshActivation()
+            print(FormatMessage(ADDON_PREFIX, string_format("%s %s.", ADDON_FULL_NAME, value and "enabled" or "disabled")))
+        else
+            ns.ApplySettings()
         end
-        if ns.RefreshSettingsPanel then
-            ns.RefreshSettingsPanel()
-        end
+    end
+    settings:Refresh()
+end
+
+-- /fri on and off: enable or disable the marker without reloading the UI
+local function SetAddonEnabled(enabled)
+    if settings:Used().enabled == enabled then
+        print(FormatMessage(ADDON_PREFIX, string_format("%s is already %s.", ADDON_FULL_NAME, enabled and "enabled" or "disabled")))
         return
     end
-
-    db.enabled = enabled and true or false
-    RefreshActivation()
-    print(FormatMessage(ADDON_PREFIX, string_format("%s %s.", ADDON_FULL_NAME, enabled and "enabled" or "disabled")))
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
-    end
-end
-ns.SetAddonEnabled = SetAddonEnabled
-
--- Select the marker shape
-function ns.SetShape(shapeKey)
-    if not SHAPE_BY_KEY[shapeKey] then
-        return
-    end
-    GetDB().shape = shapeKey
-    ApplySettings()
-end
-
--- Toggle the dark outline around the marker
-function ns.SetOutline(outline)
-    GetDB().outline = outline and true or false
-    ApplySettings()
-end
-
--- Set a numeric layout setting (size, offsetX, offsetY)
-function ns.SetNumber(key, value)
-    value = NormalizeNumber(key, value)
-    if not value then
-        return
-    end
-    GetDB()[key] = value
-    ApplySettings()
-end
-
--- Set the marker color of a range state
-function ns.SetColor(stateKey, r, g, b)
-    local color = { r = ClampChannel(r), g = ClampChannel(g), b = ClampChannel(b) }
-    if not DEFAULTS.colors[stateKey] or not IsValidColor(color) then
-        return
-    end
-    GetDB().colors[stateKey] = color
-    ApplySettings()
-end
-
--- Restore every setting to its default value
-function ns.ResetToDefaults()
-    local db = GetDB()
-    local wasEnabled = db.enabled
-    db.shape = DEFAULTS.shape
-    db.outline = DEFAULTS.outline
-    for key in pairs(LIMITS) do
-        db[key] = DEFAULTS[key]
-    end
-    for _, state in ipairs(STATES) do
-        local default = DEFAULTS.colors[state.key]
-        db.colors[state.key] = { r = default.r, g = default.g, b = default.b }
-    end
-    db.enabled = DEFAULTS.enabled
-    if wasEnabled ~= db.enabled then
-        RefreshActivation()
-    end
-    ApplySettings()
-    print(FormatMessage(ADDON_PREFIX, "Settings reset to defaults."))
+    ns.SetOption("enabled", enabled)
 end
 
 --------------------------------------------------------------------------------
@@ -679,6 +488,7 @@ local function PrintHelp()
     print("  |cFFFF8000/fri |cFFFFFF00- Show this help|r")
     print("  |cFFFF8000/fri on |cFFFFFF00- Enable the range indicator|r")
     print("  |cFFFF8000/fri off |cFFFFFF00- Disable the range indicator|r")
+    print("  |cFFFF8000/fri options |cFFFFFF00- Open the settings|r")
     print("  |cFFFF8000/fri debug |cFFFFFF00- Print the raw range readings of your target|r")
     print("  |cFFFF8000/fri help |cFFFFFF00- Show this help|r")
 end
@@ -694,7 +504,7 @@ end
 -- Print the raw readings the marker is based on (for checking it in game)
 local function PrintDebug()
     if playerClass ~= "HUNTER" then
-        print(FormatMessage(ADDON_PREFIX, "The range indicator is only active on Hunter characters."))
+        print(FormatMessage(ADDON_PREFIX, ADDON_FULL_NAME .. " is only active on Hunter characters."))
         return
     end
     if not UnitExists("target") then
@@ -706,7 +516,7 @@ local function PrintDebug()
     local bracketMin, bracketMax = GetRangeBracket("target")
     local plate = C_NamePlate.GetNamePlateForUnit("target")
     local anchorKind = plate and select(3, FindAnchor(plate)) or "none (nameplate not shown)"
-    print(FormatMessage(ADDON_PREFIX, "Enabled:", tostring(GetDB().enabled)))
+    print(FormatMessage(ADDON_PREFIX, "Enabled:", tostring(settings:Used().enabled)))
     print(FormatMessage(ADDON_PREFIX, "Attackable target:", tostring(HasAttackableTarget())))
     print(FormatMessage(ADDON_PREFIX, "Auto Shot in range:", DescribeValue(C_Spell.IsSpellInRange(AUTO_SHOT_SPELL_ID, "target"))))
     print(FormatMessage(ADDON_PREFIX, "Auto Shot range (client):", string_format("%s - %s yd", tostring(autoShotMin), tostring(autoShotMax))))
@@ -728,9 +538,14 @@ local function DisableAddon()
     SetAddonEnabled(false)
 end
 
+local function OpenOptions()
+    ns.OpenSettings()
+end
+
 local SUBCOMMANDS = {
     ["on"] = { handler = EnableAddon, args = 0 },
     ["off"] = { handler = DisableAddon, args = 0 },
+    ["options"] = { handler = OpenOptions, args = 0 },
     ["debug"] = { handler = PrintDebug, args = 0 },
     ["help"] = { handler = PrintHelp, args = 0 }
 }

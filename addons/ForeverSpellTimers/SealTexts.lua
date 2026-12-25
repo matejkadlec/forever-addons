@@ -59,6 +59,8 @@ ns.SWITCH_STACKS = {
     { value = 2, name = "2 stacks" },
     { value = 3, name = "3 stacks" }
 }
+-- What "Enable dynamic seal switching" counts to in its place
+local DYNAMIC_STACKS = 3
 -- "With the wrong seal up": from how many stacks on they are released; the last one never releases a mistake (FRV-878)
 local STACK_AGAIN = 3
 ns.WRONG_SEAL = {
@@ -66,6 +68,9 @@ ns.WRONG_SEAL = {
     { value = 2, name = "Release from 2 stacks" },
     { value = STACK_AGAIN, name = "Cast the stacking seal again" }
 }
+-- "Below this much mana" and "Back to the damage seals from", in percent (FRV-1066)
+ns.MANA_UNDER = { min = 5, max = 50 }
+ns.MANA_BACK = { min = 6, max = 100 }
 -- factor: how long an effect takes next to Medium
 ns.TEXT_SPEEDS = {
     { value = "veryFast", name = "Very fast", factor = 0.5 },
@@ -91,7 +96,8 @@ function ns.WrongSealChoices(switchAt)
 end
 
 -- The choice of "With the wrong seal up" that counts: a saved number that "Switch seals at" has reached stacks again.
--- With "Switch seals at" on 1 the setting is not used, every landed hit is a release there
+-- With "Switch seals at" on 1 the setting is not used, every landed hit is a release there. The dynamic mode does not
+-- use it either: the page shows it greyed
 function ns.WrongSealChoice(settings)
     if settings.switchAt <= 1 then
         return 1
@@ -99,10 +105,24 @@ function ns.WrongSealChoice(settings)
     return settings.wrongSeal < settings.switchAt and settings.wrongSeal or STACK_AGAIN
 end
 
--- The same for ns.NextSealStep: the stacks from which a mistake is released, more than there can be for stacking again
+-- How many stacks to collect: "Switch seals at", or all of them in the dynamic mode (FRV-843)
+function ns.SwitchAt(settings)
+    return settings.dynamic and DYNAMIC_STACKS or settings.switchAt
+end
+
+-- The same for ns.NextSealStep: the stacks from which a mistake is released, more than there can be for stacking again;
+-- in the dynamic mode every mistake is
 function ns.ReleaseFrom(settings)
+    if settings.dynamic then
+        return 1
+    end
     local choice = ns.WrongSealChoice(settings)
     return choice == STACK_AGAIN and math_huge or choice
+end
+
+-- The percent of "Back to the damage seals from" that counts: always above "Below this much mana"
+function ns.ManaBack(settings)
+    return math_max(settings.wisdomBack, settings.wisdomUnder + 1)
 end
 
 -- The default look of a text: calm and a little bigger than the text on a bar; colorName: one of ns.TEXT_COLORS
@@ -122,13 +142,15 @@ end
 -- The number of the one-time move of preCast and keepStacks into the conditions (FRV-875), saved with settings that had it
 local CONDITIONS_MOVE = 1
 
--- The helper's default settings, its on / off (unsealedWrath) apart: switchAt ("Switch seals at"), wrongSeal ("With the
--- wrong seal up"), conditions ("Enable conditions", Conditions.lua) with the mark of their move, showIcon ("Enable seal
--- icon"), withBar ("Move with the seal bar"), meter ("Seal meter") and the look of each kind of text; x and y, its own
--- place as an offset from the screen center, are only there once it stood apart from the bar
+-- The helper's default settings, its on / off (unsealedWrath) apart: dynamic ("Enable dynamic seal switching"; checked,
+-- switchAt and wrongSeal are kept and not used), switchAt ("Switch seals at"), wrongSeal ("With the wrong seal up"),
+-- wisdom ("Prefer Seal of Wisdom when out of mana") with wisdomUnder and wisdomBack, its two limits in percent,
+-- conditions ("Enable conditions", Conditions.lua) with the mark of their move, showIcon ("Enable seal icon"), withBar
+-- ("Move with the seal bar"), meter ("Seal meter") and the look of each kind of text; x and y, its own place as an
+-- offset from the screen center, are only there once it stood apart from the bar
 function ns.DefaultSealHelper()
-    local helper = { switchAt = 3, wrongSeal = 1, conditions = ns.DefaultConditions(), conditionsMove = CONDITIONS_MOVE,
-        showIcon = true, withBar = true, meter = true }
+    local helper = { dynamic = true, switchAt = 3, wrongSeal = 1, wisdom = true, wisdomUnder = 10, wisdomBack = 20,
+        conditions = ns.DefaultConditions(), conditionsMove = CONDITIONS_MOVE, showIcon = true, withBar = true, meter = true }
     for _, kind in ipairs(ns.TEXT_KINDS) do
         helper[kind.key] = ns.DefaultTextStyle("White")
     end
@@ -208,6 +230,8 @@ end
 function ns.DescribeSealStep(step, sealName, inFight)
     if step.action == "start" or step.action == "switch" then
         return (inFight and "Cast " or "Pre-cast ") .. sealName, "cast", ""
+    elseif step.action == "mana" then
+        return "Keep hitting for mana", "swing", ""
     end
     local timeLeft = ns.DescribeTimeLeft(step.secondsLeft)
     if step.action == "release" then

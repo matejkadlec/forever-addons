@@ -63,13 +63,13 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `Show minimap button` on the overview page hides or shows it (on by default, one setting for all the AddOns)
   - Settings cannot be opened in combat: a chat message says so instead
 - **One login line** in place of a "loaded" line per AddOn: `[JFA] Jim's Forever AddOns: 5 loaded [versions]`, or with a single AddOn its name and version (`[JFA] Jim's Forever AddOns: ForeverTweaks v1.8.0 loaded`); click `[versions]` to list every AddOn with its version. ForeverMarket adds one line of its own right under it: `[FM] Forever Marketplace: press U to open the marketplace, Y to open the sniper window`, with the keys you bound
-- **Settings per character**, so far in Forever Spell Timers and Forever PvP Gearing, the other AddOns follow: `Settings for` at the top of the settings page picks whose settings you see and change
+- **Settings per character**, so far in Forever Spell Timers, Forever PvP Gearing, Forever Craft Queue, Forever Tweaks, Forever Tracking Aid, Forever Range Indicator, Forever Gamepad Rebind, Forever Camp Features and Forever Enhanced Mailbox, the other AddOns follow: `Settings for` at the top of the settings page picks whose settings you see and change
   - At first every character uses the settings of `All characters`. Pick a character to give it its own, which start as a copy; `Remove ...'s settings` in the same list takes them away again
   - An orange line says so while you edit other settings than the ones your character uses
   - `Defaults` asks first, resets only the settings shown and never switches the AddOn on or off; `[Undo]` in the chat brings back the last reset until the next `/reload`
-  - **To another character:** `Import` and `Export` at the top of the page copy all settings from or to another of your characters
-  - **To another account or player:** `Export` -> `To a string...`, Ctrl+C, and on the other side `Import` -> `From a string...`, Ctrl+V. You see what would change, old and new, before you click `Import`; `Undo last import` takes it back. The readable text (JSON) is the one to keep in a file
-  - `Export all` and `Import...` on the `Jim's Forever AddOns` overview page do it for every AddOn at once. An export holds settings only, no positions and no saved data
+  - **To another character**, on the pages with many settings (all of these but Forever Craft Queue and Forever Tracking Aid): `Import` and `Export` at the top of the page copy all settings from or to another of your characters
+  - **To another account or player**, on the same pages: `Export` -> `To a string...`, Ctrl+C, and on the other side `Import` -> `From a string...`, Ctrl+V. You see what would change, old and new, before you click `Import`; `Undo last import` takes it back. The readable text (JSON) is the one to keep in a file
+  - `Export all` and `Import...` on the `Jim's Forever AddOns` overview page do it for all of these AddOns at once, also for the two whose pages have no such buttons. An export holds settings only, no positions and no saved data
 - **`/jfa`** lists the loaded Jim's Forever AddOns with their versions (handy for a bug report), `/jfa help` shows the commands
 
 ### ForeverTweaks
@@ -82,9 +82,12 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - Works through temporary key bindings while the chat input has focus; not available when chat is opened in combat
 - World map player arrow scale (0.3 - 2)
 - Bigger minimap player arrow (1 - 3)
+  - Both arrows keep their size in the settings while they are switched off
   - Forever has no API to resize the built-in arrow, so a bigger arrow is drawn on top of it; it cannot be made smaller
-- Anonymous mode for screenshots (`/ftw anon` or the `Anonymous mode (for screenshots)` checkbox): hides the names of players and their pets everywhere and the chat windows, so nobody can be recognized on a screenshot; NPC names stay
+- Anonymous mode for screenshots (`/ftw anon`, the `Anonymous mode (for screenshots)` checkbox, or a key you bind to `Toggle anonymous mode` in `Options -> Keybindings -> Jim's Forever AddOns`): hides the names of players and their pets everywhere and the chat windows, so nobody can be recognized on a screenshot; NPC names stay
   - Hides the names above players and pets (yours too, with guild names), friendly player nameplates and the names on enemy player nameplates (Blizzard's and Plater's), the names in the player, pet, target, target-of-target, focus and party frames, tooltips of players, their pets and corpses, and the chat windows with their tabs and input
+  - `Also hide the chat windows` (on by default): switch it off and the chat stays while the names are hidden, for playing or recording; the names in the chat can be read then
+  - One switch for all your characters, also when they have settings of their own; `Defaults` leaves it alone
   - Turning it off puts back your own name settings exactly as they were (for example "My name" on), also after a `/reload`, a relog or a crash with the mode on; settings that WoW keeps per character are restored for each character
   - While it is on, the login line reminds you in orange; in combat the name settings change only when the fight ends (the chat says so), everything else changes at once
 - Slash commands (`/ftw`):
@@ -92,12 +95,14 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/ftw on` and `/ftw off` enable/disable all tweaks without reloading the UI (`off` restores Blizzard defaults)
   - `/ftw zone <8-24|hide|default>`
   - `/ftw chat <8-24|auto|default>`
-  - `/ftw history <on|off|status>`
-  - `/ftw arrow map <0.3-2|default>`, `/ftw arrow minimap <1-3|default>`, `/ftw arrow status`
-  - `/ftw anon` turns the anonymous mode on or off, `/ftw anon on|off` sets it, `/ftw anon status` shows it
+  - `/ftw history <on|off>`
+  - `/ftw arrow map <0.3-2|default>`, `/ftw arrow minimap <1-3|default>`
+  - `/ftw anon` turns the anonymous mode on or off, `/ftw anon on|off` sets it
+  - `/ftw options` opens the settings
+  - `/ftw debug` prints the state of the chat history, the player arrows and the anonymous mode
   - `/ftw help` shows help
   - Values are rounded to the settings panel steps (font sizes to whole numbers, map arrow to 0.05, minimap arrow to 0.1)
-- Settings panel: `Jim's Forever AddOns -> Tweaks` with every option above and a `Defaults` button
+- Settings panel: `Jim's Forever AddOns -> Tweaks` with every option above, a tooltip on each, for all characters or [per character](#shared-by-all-minimap-button-and-jfa), with `Defaults`, `Import` and `Export`
 
 ### ForeverTrackingAid
 
@@ -105,11 +110,15 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 - Smart tracking switching for Hunters (Beasts, Demons, Dragonkin, Elementals, Giants, Humanoids, Undead)
 - Triggers only for neutral/hostile targets and only for tracking you have learned
-- GCD-aware to prevent false switching
+- GCD-aware to prevent false switching: a target you pick within 1.5 seconds of the last switch gets its tracking when that time is over, if it is still your target
 - Implemented to work with manual tracking switching as well
-- Outside AddOn restrictions (normally whenever you are out of combat) it works on every neutral/hostile target; while restrictions are active (for example in combat) WoW: Forever can hide the creature type of NPC targets, tracking is not switched then and a one-time notice is printed
+- Settings:
+  - `Keep Find Herbs, Find Minerals and other tracking` (off by default): while such a tracking is on, no target changes it
+  - `Switch for`: a box per creature type, all on by default; a type that is off leaves your tracking alone
+  - `Chat line for each tracking switch` (on by default): off, it switches without a word
+- Outside AddOn restrictions (normally whenever you are out of combat) it works on every neutral/hostile target of these types; while restrictions are active (for example in combat) WoW: Forever can hide the creature type of NPC targets, tracking is not switched then and a one-time notice is printed
 - Slash commands `/fta on` and `/fta off` enable/disable tracking switching without reloading the UI
-- Settings panel: `Jim's Forever AddOns -> Tracking Aid`
+- `/fta options` opens the settings panel: `Jim's Forever AddOns -> Tracking Aid`, a tooltip on each option, for all characters or [per character](#shared-by-all-minimap-button-and-jfa), with `Defaults`
 - Type `/fta help` for a list of available commands
 - Renamed from **ForeverTracking** (`/ftr`) in 2.0.0: when updating, delete the old `ForeverTracking` folder from your AddOns folder (its setting is not carried over: if you had disabled it, run `/fta off` again)
 
@@ -117,12 +126,12 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 ### ForeverRangeIndicator
 
-🔵 Shows a small colored marker above your target's nameplate, so you always know whether you can shoot.
+🔵 Shows a small colored marker at your target's nameplate, so you always know whether you can shoot.
 
-- The marker sits above the top left corner of the target's nameplate (opposite Plater's level text), works with Plater and the default nameplates
-- Colors (all configurable):
+- The marker sits above the top left corner of the target's nameplate (opposite Plater's level text), or where `Marker position` puts it: `Top left`, `Top`, `Top right`, `Left` or `Right`. It works with Plater and the default nameplates
+- Colors (all configurable, each with its opacity in the color picker; at 0% the marker is hidden in that state, for example to see it only near the range's edges):
   - 🔵 Blue: in Auto Shot range (8 - 35 yards, more with Hawk Eye)
-  - 🟡 Yellow: still in range, but close to the minimum range (about 8 - 10 yards) or the maximum range (the last ~5 yards)
+  - 🟡 Yellow: still in range, but close to the minimum range (about 8 - 10 yards) or the maximum range (the last 5 yards, 6 to 9 with Hawk Eye)
   - 🔴 Red: too close, below the minimum range (dead zone and melee)
   - ⚪ Grey: too far, beyond the maximum range
   - Yellow only shows while the target is in range, out of range it is always red or grey
@@ -131,15 +140,16 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - Slash commands:
   - `/fri` shows help
   - `/fri on` and `/fri off` enable/disable the marker without reloading the UI
+  - `/fri options` opens the settings panel
   - `/fri debug` prints the raw range readings of your target
   - `/fri help` shows help
-- Settings panel: `Jim's Forever AddOns -> Range Indicator` with every option above and a `Defaults` button
+- Settings panel: `Jim's Forever AddOns -> Range Indicator` with every option above, a tooltip on each, for all characters or [per character](#shared-by-all-minimap-button-and-jfa), with `Defaults`, `Import` and `Export`
 
 > ℹ️ This AddOn only activates if logged in as a Hunter. Enemy nameplates must be shown, the marker appears as far as your target's nameplate is visible.
 
 ### ForeverSpellTimers
 
-⏳ Shows countdown bars for timed spells of your class, so you see when one runs out without looking for it among your buffs. It has timers for the **Paladin** and the **Hunter**; other classes have none yet. Only the spells of the class you play are tracked:
+⏳ Shows countdown bars for timed spells of your class, so you see when one runs out without looking for it among your buffs. It has timers for every class, and reminders for all but the **Warrior** and the **Druid**, who have none yet. Only the spells of the class you play are tracked:
 
 - **Paladin: seals.** One bar for your active seal with its icon, its name and the time left
   - Every seal and every rank counts; the bar leaves when the seal ends, a new seal replaces it, and casting the same seal again starts the time over
@@ -151,6 +161,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - While you have stacks, these two end with how long the stacks last: `Keep hitting 1/3 (12 seconds left)`. Every hit that adds a stack starts the 15 seconds again
   - When the stacks would run out before you have them all, it tells you to cast the other seal while a swing can still release them
   - Out of a fight it tells the same next step, with `Pre-cast` in place of `Cast`
+  - In a fight with little mana left it names Seal of Wisdom in place of the next damage seal: `Cast Seal of Wisdom`, and while that is up `Keep hitting for mana`. A seal you have already cast is finished first, and stacks that are left are released by your first hit (`Hit to release 2`)
   - `Enable conditions` in the settings say when the text shows; one that holds is enough, and the two `Hide` ones at the end take it away again out of a fight. You never see it while you are dead, a ghost or on a flight path
 
     | Condition | Default | The text shows |
@@ -167,7 +178,13 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     | `Hide in cities and inns` | on | not while you rest in a city or an inn; in a fight and with `Always` it does nothing |
 
   - Changed in 2.9.0: in dungeons, raids and battlegrounds the text now also shows out of a fight; switch `In a dungeon or raid` and `In a battleground` off to have it as before. `Show cast text out of combat` is gone: if you had it on, `Always` is on now, and the text also shows while a seal is up. `Keep showing stacks out of combat` is called `While stacks are left` and keeps your choice
-  - The two seals follow the base speed of your main-hand weapon (the item's own speed, without haste):
+  - `Enable dynamic seal switching` (on by default) decides which of Seal of Righteousness and Seal of Command you stack and which one releases
+    - Checked: you stack the one that did more damage per chance with the weapon in your main hand, always to 3 stacks, and release with the other. The numbers are the seal meter's (below), so `Seal meter` has to be on. Each weapon has its own
+      - It needs 30 chances of each seal with the weapon (landed swings with the seal, or released copies of it), from fights alone. Until then, and while `Seal meter` is off, the weapon's speed picks the seals (the table below), also with 3 stacks. With a weapon of 2.5 or faster that is Seal of Fury in place of Seal of Command, so there it compares the two only once you have fought with Seal of Command yourself
+      - It changes its choice only when the other seal leads by more than 10%, and then tells you in the chat, with both averages and their chances. Fights in a group, which are not measured, change nothing
+      - With stacks left and another seal than the stacked one up, it says `Hit to release`. `Switch seals at` and `With the wrong seal up` are greyed and keep their values
+    - Unchecked: the weapon's speed always picks the seals, and `Switch seals at` and `With the wrong seal up` count. Nothing the seal meter measured is used
+  - The two seals by the base speed of your main-hand weapon (the item's own speed, without haste):
 
     | Weapon speed | Stack with | Release with |
     | ------------ | ---------- | ------------ |
@@ -175,22 +192,25 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     | 2.6 to 3.2 | Seal of Righteousness | Seal of Command |
     | 2.5 or faster | Seal of Righteousness | Seal of Fury |
 
-    It uses only seals you have learned: without Seal of Command it is Seal of Righteousness, then Seal of Fury with every weapon; without Seal of Fury a fast weapon gets the two seals of 2.6 to 3.2. With neither there is no text, and the settings say why
+    The helper uses only seals you have learned: without Seal of Command it is Seal of Righteousness, then Seal of Fury with every weapon; without Seal of Fury a fast weapon gets the two seals of 2.6 to 3.2. With neither there is no text, and the settings say why
 
-  - `Switch seals at` sets how many stacks you collect before it tells you to cast the other seal: `1 stack`, `2 stacks` or `3 stacks` (default), the same for every weapon. A change counts at once, also in a fight
-  - `With the wrong seal up` sets what it says when you have stacks and another seal than the one you stack is up, for example after a wrong key: `Release from 1 stack` (default) and `Release from 2 stacks` say `Hit to release`, `Cast the stacking seal again` sends you back to stacking (the stacks are kept only if that cast comes before your next hit). When the text itself told you to cast the other seal, it always goes on with the release. With `Switch seals at` on 2 there is no `Release from 2 stacks`, on 1 the setting is not used
+  - `Switch seals at` (without dynamic seal switching) sets how many stacks you collect before it tells you to cast the other seal: `1 stack`, `2 stacks` or `3 stacks` (default), the same for every weapon. A change counts at once, also in a fight
+  - `With the wrong seal up` (without dynamic seal switching) sets what it says when you have stacks and another seal than the one you stack is up, for example after a wrong key: `Release from 1 stack` (default) and `Release from 2 stacks` say `Hit to release`, `Cast the stacking seal again` sends you back to stacking (the stacks are kept only if that cast comes before your next hit). When the text itself told you to cast the other seal, it always goes on with the release. With `Switch seals at` on 2 there is no `Release from 2 stacks`, on 1 the setting is not used
+  - `Prefer Seal of Wisdom when out of mana` (on by default, greyed until you have learned Seal of Wisdom) is for the little mana above, with two limits: `Below this much mana` (10%, 5 to 50) and `Back to the damage seals from` (20%, always above the first one), so the text does not jump back and forth. Between them it stays with what it said
+    - The first limit is never less than what one more damage seal and Seal of Wisdom cost together: after that seal you could not cast Seal of Wisdom any more. Without enough mana for Seal of Wisdom the text goes on as usual
+    - Where the game hides your mana in a fight, the text goes by which of your spells you still have the mana for: the two whose costs are closest to your limits. The tooltips of the two settings say what counts on your character
   - Small white texts by default; `Enable seal icon` shows or hides the icon
   - The cast text, the swing text and the last swing's text each have their own font, size (8 - 80), color (9 to click or any from the color picker) and effect: pulse, fade, blink, glow, bounce, shake or zoom in, on and on, once or 1 to 99 times, at five speeds. The settings show each text as it looks in a fight, `Reset to default` resets only these settings, after you confirm it
   - It moves with the seal bar in Edit Mode as one object. Switch `Move with the seal bar` off to give it a highlight and a place of its own; switched on again, it goes back above the bar. `Reset Position` under it puts a text that stands apart back above the bar, after you confirm it
   - It comes and goes with the talent (respec, dual spec), follows a weapon change and works with the seal bar switched off too
   - **Seal meter** (`Seal meter`, on by default): records each of your fights, so you can see what each seal does with your weapon
     - Forever lets no AddOn read the damage of a single hit in a fight. So the meter counts your swings with each seal and the copies they release, and after the fight takes the total damage of each spell from the game's own damage meter
-    - `/fst seals` prints, for the weapon in your main hand, the last 100 fights: the white damage per swing that landed, each seal's damage per chance (a chance is a landed swing with the seal, or a released copy of it; the swing that kills the target gives none to a seal that had nothing left to hit), how many Holy hits a release brings, both ways to run the cycle with Seal of Righteousness and Seal of Command, with the number of stacks chosen in `Switch seals at`, and which one leads (from 30 chances of each seal on; with 1 stack both are worth the same), and the damage of every other spell
+    - `/fst seals` prints, for the weapon in your main hand, the last 100 fights: the white damage per swing that landed, each seal's damage per chance (a chance is a landed swing with the seal, or a released copy of it; the swing that kills the target gives none to a seal that had nothing left to hit), how many Holy hits a release brings, both ways to run the cycle with Seal of Righteousness and Seal of Command, with the number of stacks you collect (3, or the number of `Switch seals at` without dynamic seal switching), and which one leads (from 30 chances of each seal on; with 1 stack both are worth the same), and the damage of every other spell
     - Only fights alone count there, with a total that belongs to that fight; the first line says how many were left out and why
     - The last 200 fights are saved for each character with a `/reload` or when you log out; `/fst seals reset` deletes them
   - In combat the game hides the Echo buff from AddOns, so there the helper counts your own swings that land. A swing that lands changes the buff, and the game tells AddOns that your buffs changed (not which) on the same frame as the swing, so the text changes together with the buff. A miss, dodge or parry adds and releases nothing, also when you cast a spell right after it. If one of your buffs changes for another reason within a quarter of a second after a dodged swing, that swing can count as a hit; after the fight the buff itself is read again
-- **Reminders** (Paladin and Hunter). Under the bars a line for each buff, and for a Hunter also for his tracking, pet and ammo, that is missing (red), wrong (orange) or about to run out (yellow), with the spell's icon. What is fine, and what the game does not tell, shows nothing
-  - Paladin, `You don't have an active Blessing`: no Blessing of Might, Wisdom or Kings is on you, from any Paladin, Greater Blessings included. `Refresh your Blessing of Might before it expires` comes a minute before the end (`Warn before a buff runs out`: 10 to 600 seconds)
+- **Reminders** (every class). Under the bars a line for each buff, for a Hunter also for his tracking, pet and ammo, for a Mage for the mana gem, for a Warlock for his demon and stones, for a Rogue and a Shaman for what is on their weapons, for a Shaman for his totems, for a Warrior for his stance and shield, and for a Druid for his form, that is missing (red), wrong (orange) or about to run out (yellow), with the spell's icon. What is fine, and what the game does not tell, shows nothing
+  - Paladin, `You don't have an active Blessing`: no Blessing of Might, Wisdom or Kings is on you, from any Paladin, Greater Blessings included. `Refresh your Blessing of Might before it expires` comes a minute before the end (`Warn before a buff runs out`: 10 to 600 seconds). No buff warns earlier than a tenth of its length before its end, so with 600 seconds one of 30 minutes warns 3 minutes before
     - `Blessing I want`: `Any` (default), `Might`, `Wisdom` or `Kings`. With one chosen only that one and its Greater Blessing count: `You don't have an active Blessing of Might` shows also while another Blessing is on you
   - Paladin, `You don't have an active Aura`: none of your own Auras is on; another Paladin's does not count
   - Paladin, `You don't have an active Seal`: in a fight, with a living enemy as your target, once no seal has been up for 1.5 seconds. It stays silent while the Unsealed Wrath text tells you which seal to cast
@@ -211,17 +231,77 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     - `Your pet is on Passive`, in a fight that has lasted `Warn after seconds in combat`
     - `Expect a pet`: `By talents` (default) expects one unless you have Lone Wolf; with Lone Wolf the line is `Dismiss your pet (Lone Wolf)` while a pet is out. `Always` expects one whatever your talents are, `Never` shows no line about a pet at all
   - Hunter, `You have no ammo` and `You are low on ammo (150 left)`: under `Warn under this much ammo`, 200 by default, 50 to 1000. A weapon that needs no ammo gives no line
+  - Priest, `You don't have an active Power Word: Fortitude` and the same for Divine Spirit: from any Priest, Prayers included. A Prayer you cast on anybody in a fight ends the line, since it lands on your group. `Refresh your ... before it expires` comes a minute before the end
+  - Priest, Inner Fire: missing, about to run out, or low on charges: `Refresh your Inner Fire (4 charges left)` under `Warn under this many charges`, 5 by default, 1 to 20. In a fight the game hides the charges, so there each melee or ranged hit you take counts as one used up, and a new cast fills them. A hit that a shield absorbs whole is not counted
+  - Priest, `You don't have an active Shadowform`: only with the talent, in a fight and with a living enemy as your target, once you have been out of the form for 8 seconds (`Warn after seconds out of Shadowform`: 3 to 30), so a heal and back stays quiet
+  - Priest, off by default: Shadow Protection, Shadowguard (Trolls; its 3 charges are counted by the hits you take, spells included) and Touch of Weakness (Undead; that a hit used it up in a fight is seen after it)
+  - Mage, `You don't have an active Arcane Intellect`: from any Mage, Arcane Brilliance included. `Refresh your ... before it expires` comes a minute before the end
+  - Mage, `You don't have an active Armor`: no Frost Armor, Ice Armor or Mage Armor is on you; `Refresh your Ice Armor before it expires` before it runs out
+    - `Armor I want`: `Any` (default), `Frost or Ice Armor` or `Mage Armor`. With one chosen only that one counts: `You don't have an active Mage Armor` shows also while Ice Armor is on you. An armor you have not learned yet gives no line
+  - Mage, `You don't have an active Ice Barrier`: only with the talent, in a fight and with a living enemy as your target, once none of yours has run for 1.5 seconds. In a fight it cannot see the shield break, so there it goes by the 60 seconds from your cast
+  - Mage, `You have no Mana Ruby`: the best mana gem you can conjure is not in your bags (Agate from level 28, Jade, Citrine, Ruby); a lesser one does not count. One you use in a fight is missed only after it. Until you know one of the Conjure Mana spells its checkbox is greyed
+  - Warlock, your demon:
+    - `You don't have an active Demon`: it is dead, dismissed or not summoned, and you are not mounted. A subjugated demon and an Infernal count as one. None while the buff of Demonic Sacrifice is on you
+    - `Demon I want`: `Any` (default), `Imp`, `Voidwalker`, `Succubus or Incubus` or `Felhunter`. With one chosen, `Summon your Voidwalker` shows while another of these demons is out. Which one is out is never guessed: where the game does not tell, after a `/reload` in a fight for example, there is no line
+    - `You don't have an active Soul Link`: only with the talent, while one of these demons is out. It goes with the demon, so it is asked for again after each new one, also in a fight
+    - `Your demon is on Passive`, in a fight that has lasted 3 seconds (`Warn after seconds in combat`: 1 to 10)
+  - Warlock, `You don't have an active Demon Armor`: no Demon Skin, Demon Armor or Fel Armor is on you; the line names the best one you know. `Refresh your ... before it expires` before it runs out
+  - Warlock, `You don't have an active Demonic Sacrifice` and `Refresh your Demonic Sacrifice before it expires`: only with the talent Demonic Pact, with which the buff stays while you have another demon out
+  - Warlock, your preparation. Until you know a spell that makes the stone (Drain Soul for the shards), its checkbox is greyed:
+    - `You have no Healthstone`: any Healthstone counts. One you use in a fight is missed only after it
+    - `You have no Soul Shards` and `You are low on Soul Shards (2 left)`: under `Warn under this many Soul Shards`, 3 by default, 1 to 10; also in a fight
+    - `You don't have an active Soulstone`: only in a dungeon, raid or battleground, while none of yours is in use. One counts as in use for the 30 minutes after you used it, as long as its cooldown runs, whoever has it and whether or not it was used up. Another Warlock's does not count
+    - `Your weapon has no Spellstone or Firestone` and `Refresh your Spellstone before it expires`: for the weapon in your main hand. `Stone I want`: `Any` (default), `Spellstone` or `Firestone`; with one chosen only that one counts and the line names it. One you cannot make yet gives no line
+  - Rogue, `You don't have a poison on your main hand`, `off hand` or, for both, `weapons`: from level 20, the level of the first poison. A hand without a weapon and a fishing pole give no line. The line leaves as soon as the poison is on, also in a fight
+    - `Refresh the poison on your main hand before it expires` a minute before the end, and `Refresh the poison on your main hand (9 charges left)` under `Warn under this many charges`, 10 by default, 1 to 50. Crippling Poison has no charges
+    - `Main hand poison I want` and `Off hand poison I want`: `Any` (default), `Instant Poison`, `Deadly Poison`, `Wound Poison`, `Mind-numbing Poison` or `Crippling Poison`, whatever its rank. With one chosen the lines name it, and `Apply Deadly Poison to your main hand` shows while another one is on that hand
+  - Shaman, `You don't have a weapon imbue on your main hand`: no Rockbiter, Flametongue, Frostbrand or Windfury Weapon is on it, the off hand too when it holds a weapon. `Refresh your Windfury Weapon before it expires` comes a minute before the end
+    - `Imbue I want`: `Any` (default) or one of the four, for both hands. With one chosen `Switch to Windfury Weapon on your main hand` shows while another one is on it. One you have not learned yet gives no line
+  - Shaman, `You don't have an active Water Shield`: neither Water Shield nor Lightning Shield is on you; either one counts. Only for a Shaman who has learned Water Shield, a talent. `Refresh your Water Shield before it expires` comes a minute before the end, `Refresh your Water Shield (1 charge left)` under `Warn under this many charges`, 2 by default, 1 to 3
+    - `Also without Water Shield` (off by default) has the lines about Lightning Shield before you have learned Water Shield. Three hits use it up, so you would see one at almost every pull
+    - `Also when it is used up in a fight` (off by default): the game hides the charges in a fight, so there the lines go by your cast and its 10 minutes. With this on each hit you take counts as one charge used, at most one in 3.5 seconds, and a line shows once the shield is low or used up. A critical result of one of your own spells also uses up a charge of Water Shield; that is not counted
+  - Shaman, `You don't have an active Totem`: in a fight with a living enemy as your target, once none of your totems has stood for 5 seconds (`Warn after seconds without a totem`, 1 to 20). Only in a party or raid, unless you switch `Only in a group` off. While the game leaves open whether a totem stands, there is no line
+  - Warrior, `You don't have an active Battle Shout`: from any Warrior. `Refresh your Battle Shout before it expires` comes 18 seconds before the end at the earliest
+  - Warrior, your stance and shield in a fight. `Fight as a tank` says which lines you get: `By talents` (default) takes you for a tank with most of your points in Protection, and says nothing with as many points in two trees as the lead, or with none spent; `Always` and `Never` do not look at your talents, so set `Never` to quest with a two-hander as Protection
+    - A tank, `Switch to Defensive Stance`: once you have been out of it for 5 seconds (`Warn after seconds in the wrong stance`: 1 to 20), so a short change and back stays quiet. The seconds before the fight count too
+    - A tank, `You don't have a shield equipped`: no shield is in your off hand
+    - Everybody else, `Switch to Berserker Stance` or `Battle Stance`: you have been in Defensive Stance without a shield for those seconds. The line names the stance you were in before. With a shield on, Defensive Stance is taken as meant
+    - Before you have learned Defensive Stance (level 10) there is no line about a stance
+  - Druid, `You don't have an active Mark of the Wild` and `Refresh your ... before it expires`: from any Druid, Gift of the Wild included
+  - Druid, `You don't have an active Thorns`, and a line before it runs out: from any Druid. `Expect Thorns`: `By talents` (default) expects it with most of your points in Feral Combat; `Always` and `Never` do not look at your talents
+  - Druid, your form in a fight, with a living enemy as your target, once you have been out of it for 8 seconds (`Warn after seconds out of form`: 3 to 30), so you have time to heal and go back. `You are not in Cat Form` in no form, `Switch to Cat Form` in another one
+    - Cat or Bear Form: either one is right, and the line names the one you were in last. `Expect Cat or Bear Form` goes by your talents like `Expect Thorns`, or is `Always` or `Never`
+    - Moonkin Form: for every Druid who has learned it
   - They show in a fight, in dungeons, raids and battlegrounds. `Enable conditions` on their settings card changes that, apart from the Unsealed Wrath text's: `Always`, `In combat`, `Keep showing after combat`, `In a dungeon or raid`, `In a battleground`
-  - A reminder counts only for a character that knows one of its spells. Each one has a switch on the tab of its class, with its own settings under it; `Enable reminders` or `/fst reminders` switches all of them
+  - A reminder counts only for a character that knows one of its spells, a Rogue's poison from level 20. Each one has a switch on the tab of its class, with its own settings under it; `Enable reminders` or `/fst reminders` switches all of them
   - `Missing`, `Wrong` and `Expiring` each have their own font, size, color and effect, as the Unsealed Wrath texts have
   - They move with the bars in Edit Mode as one object, which shows a sample line of each kind. Switch `Move with the timer bars` off to give them a highlight and a place of their own
   - In a fight the game hides your buffs from AddOns. There the reminders go by what was up before the fight, your own casts, your death and your stance bar. A Blessing that somebody else casts on you, or takes from you, in a fight is seen only after it; after a `/reload` in a fight they say nothing until your buffs can be read again. A buff that you click off in a fight, Righteous Fury for example, counts as up until the fight ends
 - **Hunter: Summon Hawk** (Beast Mastery talent). Up to 2 bars (only 2 hawks can be active at once), 18 seconds each
   - A third cast replaces the bar of the oldest hawk; the bars are cleared when you die
   - The bars follow your casts, not the hawks themselves, so a hawk that leaves early keeps its bar until the time runs out
+- **Priest: four bars**, each from your cast
+  - Weakened Soul: 15 seconds from your last Power Word: Shield, whoever got it, until that target can be shielded again. It cannot see Weakened Soul end early (a heal with Renewed Hope, Divine Grace)
+  - Vampiric Embrace: 30 seconds, how long it stays on the target and also its cooldown
+  - Off by default: Power Infusion on you (15 seconds; in a fight also one you cast on somebody else, the game hides who has it) and Fade (10 seconds)
+- **Mage: Ice Barrier.** 60 seconds, as long as its bonus to your Frost damage lasts. In a fight the bar cannot see the shield break and goes on, as that bonus does
+  - Off by default: Arcane Power (15 seconds) and Ice Block (10 seconds)
+- **Warlock: two bars**, each from your cast
+  - Banish: 20 seconds with rank 1, 30 with rank 2. It cannot see that the target resisted it
+  - Subjugate Demon: 5 minutes, the longest it holds. It cannot see the demon break free earlier
+- **Warrior: four bars**: Death Wish (30 seconds), Recklessness (15), Shield Wall (12) and Last Stand (20, from your cast)
+  - Off by default: Retaliation (15 seconds), Sweeping Strikes (20), Shield Block (7) and your own Battle Shout (3 minutes). The first three end earlier once their attacks are used up; in a fight the game hides that, so there their bars show the longest they can last
+- **Rogue: Slice and Dice**, 9 to 21 seconds by the combo points of your cast, and 15% longer with each point in Improved Slice and Dice. In a fight that needs the game to let the AddOn read your combo points: when it hides them, a cast in a fight has no bar, and the bar shows only once the buff itself can be read
+  - Blade Flurry, Adrenaline Rush and Evasion, 15 seconds each. Off by default: Sprint (15 seconds)
+- **Druid: four bars**: Barkskin (15 seconds), Innervate (20, from your cast, whoever got it), Tiger's Fury (6) and Frenzied Regeneration (10)
+  - Off by default: Nature's Grasp (45 seconds; it ends earlier with the first hit that sets it off, which a fight hides) and Dash (15 seconds)
+- **Shaman: a bar per element for your totems**, fire, earth, water and air, with the name and the icon of the totem that stands there. A new totem of the element replaces it
+  - `Only totems that last under a minute` (on by default) leaves the bars to Searing Totem (30 to 55 seconds by its rank), Magma (20), Earthbind (45), Stoneclaw (15), Mana Tide (13) and Grounding (45). Off, every totem has one
+  - In a fight the game may hide your totems. There the bars follow your own casts, Totemic Recall and what the game tells without a name, that something about one element changed: without a cast of yours that means its totem is gone. After a Call of the Elements, Ancestors or Spirits in a fight nobody tells which totems it placed, so these have no bar until the fight ends or you cast one yourself
+  - Also Rage of the Farseer (25 seconds) and Lightning Mastery (15 seconds)
 - The bars drain like a channeled cast bar, the one that ends first is on top
 - Placed below the center of the screen by default; move them in Edit Mode (`Esc -> Edit Mode`): the bars get Blizzard's blue Edit Mode highlight (yellow while dragged) and sample bars, drag them anywhere, the position is saved right away
-  - A Paladin and a Hunter see sample lines of the reminders there too, a Paladin with the talent Unsealed Wrath also a sample of that helper's text; they are part of the bars' highlight, or have their own when they move apart
+  - Every class sees sample lines of the reminders there too, a Paladin with the talent Unsealed Wrath also a sample of that helper's text; they are part of the bars' highlight, or have their own when they move apart
   - `Reset Position` in the settings puts the bars back, after you confirm it
   - With Edit Mode's `Snap to Elements` on, what you drag snaps to the horizontal center of the screen when dropped close to it (Blizzard's own snap distance); a red guide line shows when it will snap
 - Adjustable width (60 - 400) and height (6 - 40) with sliders or by typing the number, optional spell icon; each spell can be switched off and has its own bar color
@@ -229,23 +309,23 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fst` shows help
   - `/fst on` and `/fst off` enable/disable the bars without reloading the UI
   - `/fst options` opens the settings panel (not in combat)
-  - `/fst test` shows sample bars of your class's spells (not while real bars run, a real cast ends them), and for 15 seconds a sample line of each kind of reminder
+  - `/fst test` shows sample bars of your class's spells (not while real bars run, a real cast ends them), and for 15 seconds a sample line of each kind of reminder your class has
   - `/fst reminders` switches the reminders on or off, `/fst reminders on` and `/fst reminders off` do only that
   - `/fst seals` prints what the seal meter measured with the weapon in your main hand, `/fst seals reset` empties its record (Paladin with Unsealed Wrath)
-  - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, the seals you know, which condition shows the text, stacks, which of your last swings landed and how soon the game told it) and what the game lets it read right now, `plain` or `secret` for each: your target's health and maximum health, your stats, whether Judgement and Holy Strike are ready
+  - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Rogue your combo points, whether the game hides them, and the points, talent rank and length of your last Slice and Dice casts; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, the seals you know, how it chose the seal to stack, which condition shows the text, stacks, which of your last swings landed and how soon the game told it) and what the game lets it read right now, `plain` or `secret` for each: your target's health and maximum health, your stats, whether Judgement and Holy Strike are ready, and your mana, with what the two limits for Seal of Wisdom are and what they go by
   - `/fst debug help` lists the other forms of `/fst debug`:
     - `/fst debug timing` records, to the millisecond, when the game tells what in a fight and when the Unsealed Wrath helper's text follows; again to stop, a `/reload` saves the record and stops it too
-    - `/fst debug reminders` prints how each reminder stands and where that comes from (your buffs, the stance bar, a cast you made), what the game says about hiding those buffs, which restrictions are active and what the stance bar shows, and the points in your three talent trees with the spec they give; for a Hunter also your last shot and the last sign of melee with their age, whether the target is in range of Wing Clip, what the minimap can track, your pet, its happiness and its stance, and your ammo
+    - `/fst debug reminders` prints how each reminder stands and where that comes from (your buffs, the stance bar, a cast you made), what the game says about hiding those buffs, which restrictions are active and what the stance bar shows, and the points in your three talent trees with the spec they give; for a Hunter also your last shot and the last sign of melee with their age, whether the target is in range of Wing Clip, what the minimap can track, your pet, its happiness and its stance, and your ammo; for a Warlock your demon, its stance, whether you have Demonic Pact, your Healthstones and Soul Shards and the cooldown of your Soulstone; for a Shaman what stands in each totem slot, where that comes from, whether the game hides it, and the last totem events; for a Warrior whether a shield is in your off hand; and for every class what is on your weapons (poisons, imbues, stones and enchants with their time and charges)
     - `/fst debug health 400` shows a test text above the bars that the game itself switches at that health of your target, `under 400` or `over 400`, made in two ways on two lines; it leaves with the fight, without a target or with `/fst debug health off`
   - `/fst help` shows help
-- Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, `Reset position`, `Test`, the reminders) and one per class (`Hunter`, `Paladin`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent or without two seals for the cycle. `Defaults` resets every setting shown, but not the switch of the AddOn or a position
+- Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, warning color, `Reset position`, `Test`, the reminders) and one per class (`Hunter`, `Paladin`, `Priest`, `Mage`, `Warlock`, `Warrior`, `Rogue`, `Druid`, `Shaman`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent or without two seals for the cycle. `Defaults` resets every setting shown, but not the switch of the AddOn or a position
+  - `Warning color under` (off by default) gives every bar with less time left than that, 1 to 30 seconds, a color of its own
+  - The color picker of each spell's bar and of the warning color also sets the opacity
   - `Settings for` gives a character settings of its own; the place of the bars and of the text is one for all characters
 
 **Coming from ForeverHawkTimer** (`/fht`, until 1.3.4): this AddOn replaces it. Delete the old `ForeverHawkTimer` folder from your AddOns folder, or you get two sets of hawk bars (a chat line at login reminds you). Its settings are not carried over: the bars start at their default place and color once.
 
-> ℹ️ On a class without tracked spells the AddOn shows no bars. The settings page, `/fst` and the tooltip of `Test Bars` say so and name the classes that have timers.
-
-**Adding a spell** (for developers): one new entry in [`Spells.lua`](addons/ForeverSpellTimers/Spells.lua), nothing else. Its fields are explained at the top of the file: the class, the spell IDs of every rank, `track = "aura"` for a buff on yourself or `"cast"` for a spell without one (a fixed time from the cast), the duration, how many can run at once, the default color and the texts of its card on the class's settings tab. A new reminder for a buff is one new entry in [`Reminders.lua`](addons/ForeverSpellTimers/Reminders.lua) the same way: the class, the spell IDs, how long a cast lasts, whether it can land on others, whether only your own counts, its texts and settings of its own. One that goes by something else than a buff (the tracking, the pet, ...) also names what it reads and its check, a function in [`ReminderChecks.lua`](addons/ForeverSpellTimers/ReminderChecks.lua).
+**Adding a spell** (for developers): one new entry in [`Spells.lua`](addons/ForeverSpellTimers/Spells.lua), nothing else. Its fields are explained at the top of the file: the class, the spell IDs of every rank, `track = "aura"` for a buff on yourself or `"cast"` for a spell without one (a fixed time from the cast), the duration (or, for a finishing move, how it goes by the combo points), how many can run at once, the default color and the texts of its card on the class's settings tab. A new reminder for a buff is one new entry in [`Reminders.lua`](addons/ForeverSpellTimers/Reminders.lua) the same way: the class, the spell IDs, how long a cast lasts, whether it can land on others, whether only your own counts, its texts and settings of its own. One that goes by something else than a buff (the tracking, the pet, ...) also names what it reads and its check, a function in [`ReminderChecks.lua`](addons/ForeverSpellTimers/ReminderChecks.lua).
 
 ### ForeverMarket
 
@@ -358,17 +438,18 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - Nameplates: a nameplate that names a camp feature (a feature that is a unit, such as the Engineering bots may be) counts as in sight
   - Shared: the objects other players running the AddOn placed or found in range, through a hidden chat channel the AddOn joins by itself, or your guild and group when the channel cannot be joined. The channel takes the first number after your own channels (General stays 1), shows in no chat window and is left by the game at logout; the first login with 1.6.0 or later moves the channel of earlier versions, which took number 1, behind yours once per character
 - Every camp feature has a fixed priority from 1 (highest) to 3: the Iron Oven, the forges and the other skill 300 features are 1, the skill 140 ones, the Expert Campfire and Cookie's Feast 2, the skill 20 ones and the Basic and Journeyman Campfire 3
-- The alert, for an object in your zone: a text on a grey rounded background a quarter of the screen above its center ("Iron Oven at 38.5, 73.6, Ironforge", with the distance and the age for a shared one) and a sound, then a TomTom waypoint (a hover find's waypoint is where you stood; without TomTom the coordinates in the chat); at most 3 lines show, the highest priority on top, then the newest, with a smaller "... and 2 more Camp Features" line under them while more are active; a burst of finds plays the sound once, and its chat lines (without TomTom) are the 3 highest and one line for the rest; unless "TomTom waypoint arrows" is off, TomTom's arrow points to the highest-priority find of your zone, then the nearest, then the newest, and moves to the next one when you reach it (TomTom's arrival distance; a find where you stand is reached at once) or it expires; once per object for as long as it is known, also when you leave its zone and come back ("Alert me only once per feature", on by default; off: again every time you come back to its zone), again after it moved; a `/reload` keeps what alerted unless "Reset on reload" is checked, and the known objects get their waypoints back after it without an alert
+- The alert, for an object in your zone: a text on a grey rounded background a quarter of the screen above its center ("Iron Oven at 38.5, 73.6, Ironforge", with the distance and the age for a shared one) and a sound, then a TomTom waypoint (a hover find's waypoint is where you stood; without TomTom the coordinates in the chat, or always or never by "Chat line"); at most 3 lines show, the highest priority on top, then the newest, with a smaller "... and 2 more Camp Features" line under them while more are active; a burst of finds plays the sound once, and its chat lines (without TomTom) are the 3 highest and one line for the rest; unless "Point TomTom's arrow at it" is off, TomTom's arrow points to the highest-priority find of your zone, then the nearest, then the newest, and moves to the next one when you reach it (TomTom's arrival distance; a find where you stand is reached at once) or it expires; once per object for as long as it is known, also when you leave its zone and come back ("Alert me only once per feature", on by default; off: again every time you come back to its zone), again after it moved; a `/reload` keeps what alerted (`/fcf debug reset` lets every known object alert once more), and the known objects get their waypoints back after it without an alert
 - An object you placed on this character causes no alert of any kind (no text, sound, waypoint or chat line); `/fcf` still lists it and it is still shared. "Alert for camp features I place" (off by default) lets it alert like any other
+- "Hold alerts until the fight is over" (off by default) keeps the text and the sound of a find in a fight until its end, if the object still stands then; "Shared camp features only within" (the whole zone by default) keeps another player's report from farther away quiet until you come that close
 - Placed objects expire after 15 minutes (the camping wiki's number; `/fcf debug objects` prints each placement spell's own text)
-- Privacy: with "Share the camp features I place or find" on (default), placing an object or finding one in range (again every 5 minutes while you stay at it) sends which object, the map, its coordinates and when it was placed or seen; nothing else. While either sharing option is on, your character is in the AddOn's chat channel, whose member list anyone who joins it can see; `/fcf off` or both options off leave it at once (after a fight when in one), and a disabled AddOn's channel is gone at the next login
+- Privacy: with "Share the camp features I place or find" on (default), placing an object or finding one in range (again every 5 minutes while you stay at it) sends which object, the map, its coordinates and when it was placed or seen; nothing else. What cannot go out at once (before the channel is joined after a login, or while the game holds back AddOn messages) goes out later, while the object stands. While either sharing option is on, your character is in the AddOn's chat channel, whose member list anyone who joins it can see; `/fcf off`, both options off or "Share with: My guild and group only" (reports then go to and come from your guild, party and raid alone) leave it at once (after a fight when in one), and a disabled AddOn's channel is gone at the next login
 - Slash commands:
   - `/fcf` (or `/campfeatures`) lists the known objects of your zone with coordinates, distance and age
-  - `/fcf on` and `/fcf off` enable/disable it without reloading the UI
-  - `/fcf test` shows a test alert, `/fcf options` opens the settings
-  - `/fcf debug` prints what each way of finding objects sees right now (the recipes asked and their answers, the last world tooltip, the last placement, the channel and what was sent and received, the soft target and the nameplates, TomTom, the arrow's find and what became of the last waypoint, the timing of the last alerts); `/fcf debug objects` prints every object with its item and placement spell; `/fcf debug timing` switches a line per alert on or off that says how fast it came and which way noticed the object when (the last 20 are kept in the saved settings)
+  - `/fcf on` and `/fcf off` enable/disable it without reloading the UI; off also removes its TomTom waypoints (as switching a feature or the shared finds off removes theirs), on brings back those of the objects that still stand
+  - `/fcf test` shows a test alert as a real one would come with your settings, `/fcf options` opens the settings
+  - `/fcf debug` prints what each way of finding objects sees right now (the recipes asked and their answers, the last world tooltip, the last placement, the channel and what was sent and received, the soft target and the nameplates, TomTom, the arrow's find and what became of the last waypoint, the timing of the last alerts); `/fcf debug objects` prints every object with its item and placement spell; `/fcf debug timing` switches a line per alert on or off that says how fast it came and which way noticed the object when (the last 20 are saved while it is on); `/fcf debug reset` lets every known object alert once more
   - `/fcf help` shows help
-- Settings panel: `Jim's Forever AddOns -> Camp Features` (the page scrolls): the alert text, sound and waypoint, "TomTom waypoint arrows" under the waypoint option (with a red note next to it while TomTom's own arrow is disabled) and "Alert me only once per feature" with "Reset on reload" under it, "Alert for camp features I place"; the sound picked from every game sound A-Z (Raid Warning by default, a preview on pick and hover, a ▶ play button); the text's font (the game's, plus LibSharedMedia's when loaded), size, text and background color with opacity, Move (drag a preview anywhere), Reset position and Test; sharing and showing shared camp features, with a note on what is sent; the features in one group per profession with a line between the groups, each on or off, All on and All off, a click on a profession's name for its whole group, and a search that greys out every feature that does not match
+- Settings panel: `Jim's Forever AddOns -> Camp Features`, for all characters or per character (the camp feature switches included; the alerts' place is one for all), with Defaults, Import and Export and a tooltip on every control that also says why a greyed one does not count: the text on the screen with how long it stays, its font (the game's, plus LibSharedMedia's when loaded), size, text and background color with opacity, Move (drag a preview anywhere), Reset position and Test; the sound picked from every game sound A-Z (Raid Warning by default, a preview on pick and hover, a ▶ play button); the TomTom waypoint and arrow (with a red note next to it while TomTom's own arrow is disabled) and the chat line; "Alert me only once per feature", "Alert for camp features I place" and "Hold alerts until the fight is over"; sharing, showing shared camp features, whom to share with and how far away, with a note on what is sent; the features in one group per profession with a line between the groups, each on or off, All on and All off, a click on a profession's name for its whole group, and a search that greys out every feature that does not match
 - Standalone, TomTom optional; written for CurseForge, with a player README: [`addons/ForeverCampFeatures/README.md`](addons/ForeverCampFeatures/README.md)
 
 ### ForeverCraftQueue
@@ -382,11 +463,16 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - **Add to Queue** (the lower row, level with the Track Recipe checkbox) queues it with the number in the box next to Create All ("< 13 >" queues 13: what Create would make)
   - Both start at Create All's left edge, one width for both; a recipe already in the queue is set to their count, not added on top. With materials for none both are off, and their tooltips say why, unless the rows in the queue make what is missing: then Add All to Queue takes the count they cover
   - **Open Queue**, at the right end of the upper row above the Track Recipe checkbox, opens the queue panel
-- **The queue panel** opens when you ask for it: Open Queue, `/fcq` or a key binding; with "Open queue window automatically" on (off by default) it also opens with the profession window and when you add a recipe. While the profession window is open it docks to its right (past its side tabs) and closes with it; without the window it is a free window you drag by its title
+- **The queue panel** opens when you ask for it: Open Queue, `/fcq` or a key binding; with "Open the queue panel with the profession window and when you add a recipe" on (off by default) it also opens by itself. While the profession window is open it docks to its right (past its side tabs) and closes with it; without the window it is a free window you drag anywhere
   - One list across every profession (10x Dusky Boots, 10x Hillman's Cloak, 60x Smoked Bear Meat, ...): icon, name, profession, the count (type a new one and press Enter), up / down and remove
   - Each row counts the materials it will have when its turn comes: what your bags hold, without what the rows above it use, plus what they make. Its tooltip lists each material with what there is and what all of the row's crafts need, and where it comes from: "8 in your bags + 2 from Cured Thick Hide (row 1)"
     - Red: materials are missing, and the row says for how many crafts they last
     - Orange: you can craft what is missing from your bags. The tooltip says with what ("2 more can be crafted: Thick Hide, Deeprock Salt in your bags"), and a click on the row queues it right above, after which the row lacks nothing. When a row above would take what you craft, the row stays red and the click offers what you can make. The queue knows the recipes of a profession once you have opened its window with this version
+  - **Crafting station:** a row whose materials are there names the station its recipe needs, one that players place (Sewing Machine, Iron Oven, Alchemy Laboratory, Arcane Forge, ...): "Leatherworking: requires Sewing Machine". Next to the station the row shows only its profession, as a recipe without one
+    - Yellow: you can place one, and it is in your bags
+    - Orange: you can place one, but have none in your bags
+    - Red: you cannot place one now, because your skill is too low or camp features are on cooldown (all of them share one)
+    - The tooltip always names the station, also while materials are missing: "near you", "in your bags", "none in your bags (1 in your bank)", "needs Leatherworking 300 to place (you have 285)" and "Camp features on cooldown: 34 min"
   - **Bag space:** a line under the list tells you when your bags lack room for what the queue makes. The queue is played through craft by craft, the slots that used up materials free included, so a queue that fits shows nothing
     - Orange: you can make the room yourself, and the line says how: "Not enough bag space: stack Wool Cloth to make room.", "Not enough bag space: move 2 stacks of Silk Cloth to the Reagent Bag.", or both. It names as few items as it takes; hover it for the whole list
     - Red: that is not enough, with the number of slots missing
@@ -398,21 +484,26 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - When a row needs another profession, a press opens its window and the next press crafts the row
   - While it runs the button reads **Stop**: a press lets the current batch finish and stops after it (a second press takes that back); Process queue later goes on from where it stopped
   - The status line says what happens: "Crafting 31 Cured Light Hide (row 1 of 2), next: 10 Dusky Boots", at the end "Queue done: 2 recipes, 41 crafts" (also in the chat, with a sound)
+  - You can change the queue while it runs. When you lower the count of the row being crafted, remove it or clear the queue, the game still finishes the batch it was given: the status line and the chat say so and how many crafts that is ("The game finishes its batch: 7 more Dusky Boots"), Escape or a step stops it, and "Queue done" comes when it has ended
   - It stops by itself, says why in the status line and the chat ("Stopped: missing 3 Salt for Cured Light Hide") and plays a sound, and the rest stays queued: no row with materials, a fight, moving or another cast when the next row would start, a batch that ended early (an interrupt, full bags), the profession window closed, a recipe on cooldown or one that needs a fire, an anvil or a forge you are not at
-  - Where the game starts a craft or opens a profession only on a key press or click, the queue waits there: the button reads **Continue**, a sound calls you, and the button, the Process queue key or one step of the mouse wheel anywhere goes on. The AddOn finds this out by itself (it tries without a press first), tells you in the chat and remembers it, also over game updates once the game refused it, so the wait is ready the moment a batch ends; its settings page shows what the game allowed and has "Try again"
+  - Where the game starts a craft or opens a profession only on a key press or click, the queue waits there: the button reads **Continue**, a sound calls you, and the button, the Process queue key or one step of the mouse wheel anywhere goes on. The AddOn finds this out by itself (it tries without a press first), tells you in the chat and remembers it, also over game updates once the game refused it, so the wait is ready the moment a batch ends; `/fcq debug` shows what the game allowed, and `/fcq debug retry` lets it try again
   - A recipe on cooldown (transmutes, Mooncloth, ...) is passed over until it is ready; its row shows the time left. Queued several times it is crafted once each time it is ready, and the queue goes on with the next row
   - Crafted units leave the queue as each cast succeeds, also when you craft a queued recipe with the game's own Create; a batch started that way never locks the queue (a press during it goes on when it ends)
   - In combat the button is off and says so
 - Forever Marketplace adds its craft picks with Ctrl+click on its Picks tab: the crafts the plan has left, their crafted materials first (each AddOn also works without the other)
 - The queue is saved per character and kept over a relog
-- Key bindings: `Esc -> Options -> Keybindings -> Jim's Forever AddOns`: "Forever Craft Queue: process queue" and "show or hide the queue" (no keys by default)
+- Key bindings: `Esc -> Options -> Keybindings -> Jim's Forever AddOns`: "Forever Craft Queue: process queue" and "show or hide the queue panel" (no keys by default)
 - Slash commands:
   - `/fcq` shows or hides the queue panel
   - `/fcq on` and `/fcq off` enable/disable it without reloading the UI (the queue stays saved)
   - `/fcq clear` empties the queue (asks first while that option is on), `/fcq options` opens the settings
-  - `/fcq debug` prints the profession window's state, the free bag slots, the run, what the game allowed without a key press, the next step, the last call to the game, the last casts and the end of the run's trace (for testing)
+  - `/fcq debug` prints the profession window's state, each row with its crafting station, the free bag slots, the run, what the game allowed without a key press, the next step, the last call to the game, the last casts and the end of the run's trace (for testing)
+    - `/fcq debug retry` forgets what the game allowed without a key press, so the next run tries again
+    - `/fcq debug trace` saves the trace of the runs from then on, or stops it (off by default)
   - `/fcq help` shows help
-- Settings panel: `Jim's Forever AddOns -> Craft Queue`: enable, dock the panel to the profession window, open the queue window automatically (off by default), ask before Clear queue, the sound when the queue is done, stops or waits for a key press, the mouse wheel continuing a queue that waits for one (on by default), Show queue, Reset position, what the game allowed without a key press with "Try again", and a `Defaults` button
+- Settings panel: `Jim's Forever AddOns -> Craft Queue`: for all characters or, with "Settings for" at the top, for one of them; every setting has a tooltip, and `Defaults` asks first
+  - Queue panel: dock it to the profession window, open it with that window and when you add a recipe (off by default), ask before Clear queue, the buttons "Open the queue panel" (above the settings window) and "Reset position"
+  - While the queue is crafted: the mouse wheel continues a waiting queue, a sound when the queue is done and another one when it stops or waits for you, a chat line for each step of a run (off: only that it is done, or why it stopped), and the game's taskbar icon flashing when the queue is done, stops or waits (off by default)
 - Standalone; the idea of the queue comes from the 3.3.5 AddOn Advanced Trade Skill Window, the code is written from scratch for Forever
 
 ### ForeverEnhancedMailbox
@@ -431,17 +522,21 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - **Collect selected (4)** takes everything in the mails you ticked (below), and **Clear selection** unticks them all; both are greyed while no mail is ticked
   - **Mail types** switches the types the first three take from: **AH sold**, **AH won**, **AH expired**, **AH cancelled**, **AH outbid** and **Other mail** (all on by default). Only Collect items from AH expired, for example, brings back what did not sell and leaves the gold of your sales in the mail; Shift+click and Open All still take any mail
   - Each entry shows what waits in the mail types you switched on and is greyed when nothing does; **Settings** opens the settings page
+  - "Right-click the arrow" in the settings lets a right-click start Collect gold, Collect items or Collect gold and items at once, without the menu (nothing by default); while a collection runs, it stops it
 - **Tick the mails you want:** a small checkbox in the bottom right corner of each mail's row in the inbox selects that mail for Collect selected
   - The selection stays with the mail when you turn the page, when the list moves up after you take a mail by hand, and when the inbox refreshes; a mail that is gone or whose money or items changed drops out of it, and closing the mailbox clears it
-  - Collect selected takes each ticked mail's money, then its items, from the top of the list down, with "Keep free bag slots" and topped-up stacks as in Collect gold and items (at the limit it still takes the money); the mail types do not matter here. A mail leaves the selection once it is empty
+  - Collect gold, Collect items and Collect gold and items take mails whether they are ticked or not: when such a collection ends, the mails left with the same sender and subject as one it took from lose their tick (nothing tells identical mails apart then); the ticks of all other mails stay
+  - Collect selected takes each ticked mail's money, then its items, from the top of the list down, with "Keep free bag slots" and topped-up stacks as in Collect gold and items (at the limit it still takes the money); the mail types do not matter here. A mail leaves the selection once it is empty; one that does not empty after four tries, or whose answer had not shown yet when you stopped the collection, loses its tick at the end together with every mail of the same sender and subject, so the next click takes no wrong one: tick them again once the inbox has caught up. Ticked again before that, Collect selected asks you to wait (a minute at most) while another mail looks like one you ticked
   - The checkbox of a COD mail, a mail from a GM or an empty mail is greyed, and its tooltip says why; the checkboxes hide while a collection runs
+  - "Show the selection boxes on the mail rows" off takes the checkboxes away and Collect selected with them (on by default)
 - **Stacks topped up:** at the free slots limit Collect items, Collect gold and items and Collect selected still take an item that fits whole into a stack you already carry (10 Linen Cloth onto a stack of 5, never split across two stacks), so full bags do not stop a run while a stack has room. "Top up stacks past the free slots limit" switches it off
-- **More mail than the inbox shows:** the inbox shows up to 100 mails, the server sends the rest in later lists. When a run (not Collect selected, which takes only the mails you ticked) has taken what the list shows, it waits for the next list with a line such as `[FEM] 40 more mails on the server: waiting 27 s for the inbox to refresh (stop with the arrow or /fem stop).`, then goes on; it asks for the list itself once the game allows it, and stops when no new list came 15 s after the wait. "Go on after the inbox refreshes" switches it off
+- **More mail than the inbox shows:** the inbox shows up to 100 mails, the server sends the rest in later lists. When a run (not Collect selected, which takes only the mails you ticked) has taken what the list shows, it waits for the next list with a line such as `[FEM] 40 more mails on the server: waiting 27 s for the inbox to refresh (stop with the arrow or /fem stop).`, then goes on; it asks for the list itself once the game allows it, and stops when no new list came 15 s after the wait. "Wait for the next mails when the inbox holds more than it shows" switches it off
 - They all leave **COD mail** (it would cost you its price) and **mail from a GM** alone, never delete or return a mail, and leave a letter in your inbox with its text
 - One mail at a time, a step about every 0.3 s, as fast as the server answers (Blizzard's Open All works the same way); while a collection runs or waits, the arrow is a **stop sign**: click it to stop
 - **One chat line** when it is done, also across several inbox lists: `[FEM] Collected 12g 34s 56c from 9 mails.`, `[FEM] Collected 18 items from 7 mails, 2 COD mails skipped.`, `[FEM] Collected 85g from 120 mails in 2 inbox lists.`, `[FEM] Collected 12g 34s 56c and 18 items from 9 mails.`, `[FEM] Collected 3g and 6 items from 4 selected mails.`, or why it stopped and what is left: `[FEM] Collected 11 items (2 into stacks you carry) from 4 mails, stopped with 4 bag slots free: 9 items in 3 mails are left, none of them fits into a stack you carry.`
-  - It stops when nothing is left, when your bags reach the free slots you keep and no item left fits into a stack you carry, when you close the mailbox or switch to Send Mail, when Open All starts, after 10 seconds without an answer from the server, and when the inbox did not refresh
+  - It stops when nothing is left, when your bags reach the free slots you keep and no item left fits into a stack you carry, when you close the mailbox or switch to Send Mail, when Open All starts, after 10 seconds without an answer from the server, and when the inbox did not refresh; Collect selected also stops when a new inbox list brings mails it cannot tell from the ones you ticked, and says so when a ticked one is no longer in that list
   - What the game refuses, or does not hand over at once, is tried again after the other mails, up to three more times a few seconds apart, so a hiccup of the server leaves nothing behind. What still stays (a unique item you already carry) is counted in the line with the reason: `1 item could not be taken: the server refused (for example a unique item you already carry).`
+  - "Play a sound when a collection ends" also plays the sound of a completed quest, for the collection that starts by itself too, but not when you stop it, leave the inbox or close the mailbox (off by default)
   - The line counts the mails of types you switched off that are left ("5 mails of mail types you switched off left"), and when the mailbox holds more mail than it shows, how many more wait on the server
 - **Rows colored by the days left:** each mail in the inbox gets a dark background: **green** with 3 days or more left, **orange** with less than 3 days, **red** with less than 1 day
   - "Expiration warning threshold" sets the 3 days (1 to 29), "Only use for expiring mails" leaves the green ones in Blizzard's look (off by default), and "Use custom background colors" switches the colors off
@@ -455,7 +550,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - **Gold without typing a subject:** enter any amount of gold on Send Mail with nothing attached and no subject, and the subject becomes "gold", so you can send the mail at once
   - A subject you typed is never changed. The automatic one goes again when you take the gold back out, and an item you attach replaces it with its name, as usual; a COD price does not count
   - "Fill the subject of a gold-only mail" switches it off (on by default)
-- **Shift+click on a mail takes all of it**: that is part of the default inbox already, and a line in the mail's tooltip now says so ("Shift+click: take everything in this mail"; on a COD mail: "COD: open the mail to pay"). The line names the key you set for it in the game's modified clicks
+- **Shift+click on a mail takes all of it**: that is part of the default inbox already, and a line in the mail's tooltip now says so ("Shift+click: take everything in this mail"; on a COD mail: "COD: open the mail to pay"). The line names the key you set for it in the game's modified clicks; "Show the click hints in mail tooltips" switches both lines off
 - Works next to ForeverMarket, which still logs every Auction House mail you take; neither needs the other
 - Slash commands:
   - `/fem` shows help
@@ -464,12 +559,12 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fem clear` clears the selection
   - `/fem keep <n>` sets Keep free bag slots (0 to 20), `/fem options` opens the settings
   - `/fem types` lists the mail types, `/fem type <type> <on|off>` switches one (`sold`, `won`, `expired`, `cancelled`, `outbid`, `other`)
-  - `/fem stacks <on|off>` and `/fem refresh <on|off>` switch topping up stacks and going on after the inbox refreshes
-  - `/fem debug` prints the inbox as the collection sees it (each mail's type, the room of your stacks, the mails shown and on the server), your bags and which of them count, the selection (each ticked mail and the mail it matches now), the characters the game lists as yours, its last step and, for each mail still there, why the last collection left it (for testing)
+  - `/fem stacks <on|off>` and `/fem refresh <on|off>` switch topping up stacks and waiting for the next mails
+  - `/fem debug` prints the inbox as the collection sees it (each mail's type, the room of your stacks, the mails shown and on the server), your bags and which of them count, the selection (each ticked mail and the mail it matches now), the characters the game lists as yours, its last step and, for each mail still there, why the last collection left it (for a bug report)
   - `/fem help` shows help
-- Settings panel: `Jim's Forever AddOns -> Enhanced Mailbox`, with a `Defaults` button and three tabs (every setting explains itself in its tooltip):
-  - **General:** enable; Collecting: Keep free bag slots (0 to 20), Top up stacks past the free slots limit, Go on after the inbox refreshes, Automatically collect items when the mailbox opens, Automatically collect gold when the mailbox opens; Mail types: the six switches
-  - **Inbox:** Row colors: Use custom background colors, Only use for expiring mails, Expiration warning threshold; Tooltips: Show the Shift+click hint in mail tooltips
+- Settings panel: `Jim's Forever AddOns -> Enhanced Mailbox`, for all characters or [per character](#shared-by-all-minimap-button-and-jfa), with `Defaults`, `Import` and `Export` and three tabs (every setting explains itself in its tooltip, which also says why a greyed one does not count):
+  - **General:** enable; Collecting: Keep free bag slots (0 to 20), Top up stacks past the free slots limit, Wait for the next mails when the inbox holds more than it shows, Automatically collect items when the mailbox opens, Automatically collect gold when the mailbox opens, Right-click the arrow (Nothing, Collect gold, Collect items, Collect gold and items), Play a sound when a collection ends; Mail types: the six switches
+  - **Inbox:** Selection: Show the selection boxes on the mail rows; Row colors: Use custom background colors, Only use for expiring mails, Expiration warning threshold; Tooltips: Show the click hints in mail tooltips
   - **Send Mail:** Recipients: Show recipients dropdown, Always include alts, Number of last recipients shown; Subject: Fill the subject of a gold-only mail
 - Standalone; the idea of the menu comes from mail AddOns such as Postal and Parcel, the code is written from scratch for Forever
 
@@ -479,12 +574,16 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 - **A table** in its own window, opened with `/fgr`, from the Jim's Forever AddOns menu (minimap button, right-click) or with a key you bind (Options > Keybindings > Jim's Forever AddOns). It is a normal window, not the settings, so you keep moving and playing while it is open
   - One row per keyboard key: the key, the action it runs now (with its icon on the action bars), the gamepad button and the status
-  - **Set a button:** click the gamepad cell and press it on the pad; hold LT or RT first for a chord (LT + X, RT + D-pad Up, ...). Or right-click the cell and pick it from a list. The X clears the row
-  - **Save** writes the table into your keybindings (the account's, or the character's with "Character Specific Keybindings"): Options > Keybindings shows each one as the second keybinding. **Revert** drops your unsaved edits, **Reset to default layout** puts the default table back
+  - **Set a button:** click the gamepad cell and press it on the pad; hold LT or RT first for a chord (LT + X, RT + D-pad Up, ...). Or right-click the cell and pick it from a list (alone, with LT, with RT, with LT + RT). The X clears the row's button
+  - **Add a row** for any other key: click it, then press the key (with Alt, Ctrl or Shift if you like); its row appears under the others and takes a gamepad button like them. A key that has a row already selects that row. For a mouse button, click `Add a row` with it while it waits. Up to 40 rows besides the default ones
+  - **Remove a row** with the minus at its end; the keybinding this AddOn wrote for it goes with the next Save
+  - **Save** writes the table into your keybindings (the account's, or the character's with "Character Specific Keybindings"): Options > Keybindings shows each one as the second keybinding. **Revert** drops your unsaved edits, **Reset to default layout** puts the default table back (its 29 rows, without the added ones)
+- **Button names:** the settings name the gamepad's buttons as on an Xbox pad (as here), a PlayStation pad (Square, L2, ...) or by numbers (Generic). Names only: buttons and keybindings stay as they are
 - **Default layout:** 1-4 on X, A, B, Y; Alt-1-4 on the D-pad (Left, Down, Right, Up); Shift-1-4 on RT + X, A, B, Y; Ctrl-1-4 on RT + the D-pad; the right mouse button on LT + X; Tab, `;`, G on LT + A, B, Y; R, F, X, Y on LT + the D-pad; F1 on LB, F2 on RB, Alt-F1 on RT + LB, B on LT + RB, I on View
 - **Nothing is ever overwritten:** a row whose button already runs something else, whose action has two keybindings already, or whose key has nothing bound is not written; it turns **red** and says why. A button you bound yourself in Options shows **orange**: the AddOn leaves it alone
-- **Removes only its own:** clearing a row, or `/fgr off`, takes out only the keybindings this AddOn wrote, and only while they still run what it wrote. Your keyboard keys always stay the first keybinding
-- **Gamepad UI:** the Gamepad UI normally keeps the pad's buttons for itself (that is why a second keybinding on X did nothing). While no gamepad menu is open, the table's buttons win over the Gamepad UI's own ones, and LT and RT no longer switch its action sets while a chord uses them. When a window the Gamepad UI navigates is open (bags, a vendor), the pad works that window as usual. Both are options in the settings
+- **Removes only its own:** clearing or removing a row, or `/fgr off`, takes out only the keybindings this AddOn wrote, and only while they still run what it wrote. Your keyboard keys always stay the first keybinding
+- **Gamepad UI:** the Gamepad UI normally keeps the pad's buttons for itself (that is why a second keybinding on X did nothing). While no gamepad menu is open, the table's buttons win over the Gamepad UI's own ones, and LT and RT no longer switch its action sets while a chord uses them. When a window the Gamepad UI navigates is open (bags, a vendor), the pad works that window as usual. `Take priority over the Gamepad UI` in the settings turns this off
+- **A table per character:** `Settings for` on the settings page gives a character a table of its own. Your characters share the account keybindings, so its table is not written there by itself: one chat line says that it differs, with a clickable **[Apply]** (also the window's button), and your other characters' buttons stay as they are until you click it. Turned off for that character, **Apply** takes out the keybindings this AddOn wrote. With "Character Specific Keybindings" Save writes at once
 - **The right mouse button's row** (LT + X) runs **Interact With Mouseover**: it talks to, loots or attacks what is under the cursor (or your soft target) in the world. A keybinding cannot click a mouse button, so it does not right-click the interface (an item in your bags)
 - Keybindings cannot change in combat: you can edit and Save during a fight, the table is kept at once and the keybindings change when the fight ends; the window says "applies after combat"
 - It changes no game setting (CVar)
@@ -494,7 +593,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fgr options` opens the settings
   - `/fgr debug` prints every gamepad button and chord you press and what it runs (for testing), `/fgr debug` again stops it
   - `/fgr help` shows help
-- Settings panel: `Jim's Forever AddOns -> Gamepad Rebind`: enable, let the table's buttons win over the Gamepad UI's own ones, stop LT and RT's action set switching, a button that opens the table, and a `Defaults` button
+- Settings panel: `Jim's Forever AddOns -> Gamepad Rebind`: `Settings for` (all characters or this one), `Import` and `Export` (the table included), `Defaults` (asks first and leaves the table), enable, a button that opens the table, `Button names`, and under Troubleshooting `Take priority over the Gamepad UI`
 - Standalone; written from scratch for Forever
 
 ### ForeverPvPGearing
@@ -505,6 +604,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - **The window** (`/fpg`, a key binding or the Jim's Forever AddOns menu) shows your Honor, rank and marks, your next PvP reward with one line that says what to do for it, the purchases after it and what you own already. Click an item for what it adds, what you have of its price and who sells it; right-click pins it as your aim or skips it, Shift+click links it, Ctrl+click opens the Dressing Room
 - **How it chooses:** it weighs what a reward adds to your gear (Pawn's value by your own scale, else built-in weights; set bonuses counted) against the time until you can pay it and your rank allows it. The PvP trinket comes first, as an option ([how it chooses](addons/ForeverPvPGearing/README.md#how-the-plan-chooses))
 - **The Battlegrounds tab** says what to queue for ("Queue Arathi Basin: you need 6 of its marks (about 4 games)", else the battleground that pays you the most Honor an hour), how far this week's Rank Points are from the cap and when the next rank comes at your pace, and shows your win rate, Honor, Rank Points and marks for each battleground this week, in the last 7 days or in all time, with your last 20 games below ([what the numbers mean](addons/ForeverPvPGearing/README.md#the-battlegrounds-tab))
+- **The Characters tab** lists all your characters with their Honor, marks and rank as last seen, the next reward of each and what is missing for it, orange where something was nearly full. Click one to see its plan, right-click it to forget it ([more](addons/ForeverPvPGearing/README.md#the-characters-tab))
 - **Field of Honor and spare marks:** the window names the weekly quest that is open to you ("week 4 is open (3 Arathi Basin battles)") and the marks your plan does not need ("7 Alterac Valley marks are spare: 2 turn-ins"); a click shows the way to who takes them, and what such a quest pays is measured when you hand it in at level 60 ([more](addons/ForeverPvPGearing/README.md#field-of-honor-and-spare-marks))
 - **Also worth getting:** gear that Honor does not buy, for Tarnished Undermine Reals, from quests and for reputation, with what is left for each. One that beats the Honor reward of its slot takes that out of the plan, unless you say "I will not get this" ([more](addons/ForeverPvPGearing/README.md#also-worth-getting))
 - **The best enchants** for each slot by the values your gear is judged by, with their materials and cost: beside the selected item, and in the Enchants tab for everything you wear. The prices come from the Auctionator AddOn (without it: "price unknown"). Open a profession window once on each of your characters and it also says who can make an enchant ([more](addons/ForeverPvPGearing/README.md#the-enchants))

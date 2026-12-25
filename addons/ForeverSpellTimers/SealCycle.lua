@@ -7,8 +7,10 @@ local _, ns = ...
 -- seal active uses up all its stacks. The client hides the Echo buffs in combat, so there the stacks are counted from
 -- the player's swings and the change of the player's buffs that each landed swing brings; a buff that can be read always
 -- wins over the count.
+-- At low mana Seal of Wisdom takes the place of the next seal to cast (FRV-1066); when the mana is low is decided here too.
 
 local ipairs = ipairs
+local math_abs = math.abs
 local math_ceil = math.ceil
 local math_floor = math.floor
 local math_max = math.max
@@ -60,13 +62,28 @@ ns.CYCLE_SEALS = {
     }
 }
 
+-- The seal for low mana (FRV-1066), which is none of the cycle: a swing with it up releases the cycle's stacks
+ns.SEAL_OF_WISDOM = { name = "Seal of Wisdom", spellIDs = { 20166, 20356, 20357 } }
+
+-- The spells whose costs tell the mana where the client hides it: "not enough mana" for one means less than its cost.
+-- Only spells that nothing but the mana should keep from being cast (no target's state, reagent, shield or fight), and
+-- none that is always cheaper than Seal of Wisdom; the cycle's seals are added below
+ns.MANA_PROBES = {
+    1026, 1042, 3472, 10328, 10329, 25292, -- Holy Light
+    26573, 20116, 20922, 20923, 20924, -- Consecration
+    20473, 20929, 20930, -- Holy Shock
+    25780, 20164 -- Righteous Fury, Seal of Justice
+}
+
 -- The pair for a weapon's base speed, the slowest first: stack with one seal, release with the other. How many stacks is
--- the setting "Switch seals at", the same for every speed (FRV-856)
+-- the setting "Switch seals at", the same for every speed (FRV-856), or 3 in the dynamic mode (ns.SwitchAt)
 local SEAL_PAIRS = {
     { minSpeed = 3.3, stack = "command", release = "righteousness" },
     { minSpeed = 2.6, stack = "righteousness", release = "command" },
     { minSpeed = 0, stack = "righteousness", release = "fury" }
 }
+-- The two seals that the dynamic mode measures (FRV-843), by the one it stacks; the other one releases
+local MEASURED_PAIRS = { command = SEAL_PAIRS[1], righteousness = SEAL_PAIRS[2] }
 
 --------------------------------------------------------------------------------
 -- The weapon and the seals
@@ -117,6 +134,16 @@ function ns.PickKnownPair(speed, known)
     return nil
 end
 
+-- True if the character knows both seals that the dynamic mode chooses from
+function ns.IsMeasurable(known)
+    return IsKnownPair(MEASURED_PAIRS.command, known) == true
+end
+
+-- The pair that stacks this seal, "righteousness" or "command", and releases with the other one
+function ns.PickMeasuredPair(sealKey)
+    return MEASURED_PAIRS[sealKey]
+end
+
 -- True if the character knows the seals of at least one pair, whatever the weapon
 function ns.HasKnownPair(known)
     return ns.PickKnownPair(0, known) ~= nil
@@ -126,12 +153,28 @@ local sealKeys = {}
 for key, seal in pairs(ns.CYCLE_SEALS) do
     for _, spellID in ipairs(seal.spellIDs) do
         sealKeys[spellID] = key
+        ns.MANA_PROBES[#ns.MANA_PROBES + 1] = spellID
     end
 end
 
 -- The seal a spell ID belongs to: a key of CYCLE_SEALS, "other" for every other seal, nil without a seal
 function ns.SealKey(spellID)
     return spellID and (sealKeys[spellID] or "other")
+end
+
+-- The seal that a step of the cycle names (step.seal)
+function ns.GetStepSeal(key)
+    return key == "wisdom" and ns.SEAL_OF_WISDOM or ns.CYCLE_SEALS[key]
+end
+
+-- True for a rank of Seal of Wisdom
+function ns.IsSealOfWisdom(spellID)
+    for _, rank in ipairs(ns.SEAL_OF_WISDOM.spellIDs) do
+        if rank == spellID then
+            return true
+        end
+    end
+    return false
 end
 
 --------------------------------------------------------------------------------
@@ -334,6 +377,81 @@ function ns.NextSealStep(cycle, pair, target, activeSeal, now, weaponSpeed, rele
         step.action, step.seal = "stack", pair.stack
     else
         step.action, step.seal = "start", pair.stack
+    end
+    return step
+end
+
+--------------------------------------------------------------------------------
+-- Low mana (FRV-1066)
+--------------------------------------------------------------------------------
+
+-- The two limits are kept at least this far apart, in percent, when the first one had to be raised
+local MANA_GAP = 5
+
+-- The limits in mana: low mana begins under the first one and ends from the second one on.
+-- maximum: the player's maximum mana; wisdomCost, sealCost: what Seal of Wisdom and the dearer seal of the pair cost.
+-- The first limit is never below both together: after one more damage seal Seal of Wisdom would be out of reach
+function ns.ManaLimits(settings, maximum, wisdomCost, sealCost)
+    local under, back = settings.wisdomUnder, ns.ManaBack(settings)
+    local low = math_max(under * maximum / 100, (wisdomCost or 0) + (sealCost or 0))
+    local high = math_max(back * maximum / 100, low + math_min(back - under, MANA_GAP) * maximum / 100)
+    return low, math_min(high, maximum)
+end
+
+-- The entry whose cost is closest to a limit, of those that cost more than `above` and less than `below` (nil: any)
+local function ClosestCost(costs, limit, above, below)
+    local best = nil
+    for _, entry in ipairs(costs) do
+        if entry.cost > above and (not below or entry.cost < below)
+            and (not best or math_abs(entry.cost - limit) < math_abs(best.cost - limit)) then
+            best = entry
+        end
+    end
+    return best
+end
+
+-- The spells whose costs stand for the two limits, two different costs above Seal of Wisdom's; nil without two such.
+-- costs: { spellID, cost } of each learned spell of ns.MANA_PROBES
+function ns.PickManaProbes(costs, low, high, wisdomCost)
+    wisdomCost = wisdomCost or 0
+    local cheapest = ClosestCost(costs, wisdomCost, wisdomCost)
+    local back = cheapest and ClosestCost(costs, high, cheapest.cost)
+    if not back then
+        return nil
+    end
+    return ClosestCost(costs, low, wisdomCost, back.cost), back
+end
+
+-- Whether the mana is low now: under the first limit it is, from the second one on it is not, between them, or while
+-- nobody can tell (nil), it stays what it was
+function ns.IsManaLow(wasLow, isUnderLow, isUnderHigh)
+    if isUnderLow then
+        return true
+    elseif isUnderHigh == false then
+        return false
+    end
+    return wasLow
+end
+
+-- Change the next step (ns.NextSealStep) for low mana: Seal of Wisdom in place of the next seal to cast, and while it is
+-- up the hits, first the one that releases the cycle's stacks. A seal that was paid for is finished
+--   "release"  Seal of Wisdom is up and there are stacks
+--   "mana"     it is up without any
+-- canCast: there is enough mana for Seal of Wisdom, else the step stays as it is
+function ns.PreferWisdom(cycle, step, isWisdomUp, canCast, now)
+    if isWisdomUp then
+        local stacked, stacks = nil, 0
+        for key in pairs(ns.CYCLE_SEALS) do
+            local count = ns.GetEchoStacks(cycle, key, now)
+            if count > stacks then
+                stacked, stacks = key, count
+            end
+        end
+        step.action, step.seal = stacked and "release" or "mana", "wisdom"
+        step.stacks, step.swings = stacks, 1
+        step.secondsLeft = stacked and ns.GetEchoSecondsLeft(cycle, stacked, now) or nil
+    elseif canCast and (step.action == "start" or step.action == "switch") then
+        step.action, step.seal = "start", "wisdom"
     end
     return step
 end

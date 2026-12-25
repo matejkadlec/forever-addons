@@ -9,9 +9,9 @@ local addonName, ns = ...
 -- mail, and (but a selected one) waits for the next inbox list when the server holds more. Items and gold are also
 -- collected without a click once per visit to the mailbox (FRV-661, FRV-603). Around it: inbox rows colored by the
 -- days the mail has left (RowColors.lua, FRV-657) and a recipient list on Send Mail (Recipients.lua, FRV-658).
--- This file holds the messages, the saved settings, the inbox as the collection reads it, the collection itself (one
--- take per step from OnUpdate, like Blizzard's Open All), its automatic start, the events and the slash commands.
--- Core.lua holds the pure logic it uses.
+-- This file holds the messages, the inbox as the collection reads it, the collection itself (one take per step from
+-- OnUpdate, like Blizzard's Open All), its automatic start, the changes of settings, the events and the slash commands.
+-- Core.lua holds the pure logic it uses, SettingsList.lua what each setting is.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -19,6 +19,7 @@ local COLOR = ns.COLOR
 local print = print
 local ipairs = ipairs
 local pairs = pairs
+local next = next
 local pcall = pcall
 local type = type
 local tostring = tostring
@@ -28,7 +29,6 @@ local string_lower = string.lower
 local string_upper = string.upper
 local table_concat = table.concat
 local table_sort = table.sort
-local table_remove = table.remove
 local math_max = math.max
 local math_min = math.min
 local strsplit = strsplit
@@ -36,7 +36,6 @@ local strtrim = strtrim
 local CreateFrame = CreateFrame
 
 local ADDON_PREFIX = "FEM"
-local ADDON_FULL_NAME = "ForeverEnhancedMailbox"
 local ADDON_DISPLAY_NAME = "Forever Enhanced Mailbox"
 local SLASH_COMMAND = "/fem"
 -- Seconds at least between two takes (twice Open All's 0.15 s); then the step waits until no command is pending
@@ -56,9 +55,12 @@ local WAIT_POLL = 1
 -- seconds between two looks while it cannot start yet, and seconds it stays ready after the wait the game puts before
 -- the next list (a mailbox opened again within a minute shows the list of before until then)
 local AUTO_SETTLE, AUTO_POLL, AUTO_LIMIT = 1, 0.2, 30
+-- The sound at the end of a run (a SOUNDKIT key: a completed quest; FRV-593), and the ends that are the player's own
+-- doing, which stay silent
+local END_SOUND = "IG_QUEST_LIST_COMPLETE"
+local SILENT_ENDS = { stopped = true, closed = true, inbox = true, off = true, openAll = true, world = true }
 
 ns.ADDON_PREFIX = ADDON_PREFIX
-ns.ADDON_FULL_NAME = ADDON_FULL_NAME
 ns.ADDON_DISPLAY_NAME = ADDON_DISPLAY_NAME
 ns.SLASH_COMMAND = SLASH_COMMAND
 
@@ -136,78 +138,18 @@ ns.GetVersion = GetVersion
 -- Saved settings
 --------------------------------------------------------------------------------
 
--- Account-wide settings (ForeverEnhancedMailboxSettings)
-local DEFAULTS = {
-    enabled = true,
-    -- Collect items stops while this many bag slots are free (0: until the bags are full)
-    keepFree = 5,
-    -- at that limit, still take an attachment that fits whole into one stack the bags hold (FRV-349)
-    stacks = true,
-    -- when the server holds more mail than the inbox shows, wait for the next list and go on (FRV-350)
-    refresh = true,
-    -- the items (FRV-661) and the gold (FRV-603) are collected without a click when the mailbox opens
-    autoItems = true,
-    autoGold = true,
-    -- the Shift+click line in an inbox row's tooltip
-    hint = true,
-    -- inbox rows colored by the days the mail has left, only the expiring ones, and the days under which a mail is
-    -- expiring (FRV-657; Core.lua: ns.RowBand)
-    rowColors = true,
-    rowColorsExpiring = false,
-    expireDays = 3,
-    -- the recipient list on Send Mail, every alt in it, and how many of the last recipients who are no alts (FRV-658)
-    recipients = true,
-    recipientsAlts = true,
-    recentCount = 5,
-    -- "gold" as the subject of a mail that sends only gold (FRV-672)
-    goldSubject = true,
-    -- the mail types a collection takes from (FRV-348; Core.lua: ns.KINDS), all on
-    kinds = ns.CleanKinds(nil)
-}
-ns.DEFAULTS = DEFAULTS
+-- What each setting is stands in SettingsList.lua; ns.settings (JimsForeverSettings.lua) holds the sets once the saved
+-- table is loaded
 
--- The boolean settings
-local BOOLEANS = { "enabled", "stacks", "refresh", "autoItems", "autoGold", "hint", "rowColors", "rowColorsExpiring",
-    "recipients", "recipientsAlts", "goldSubject" }
--- The numbers whose value outside the range becomes the nearest end
-local NUMBERS = {
-    expireDays = { ns.EXPIRE_MIN, ns.EXPIRE_MAX },
-    recentCount = { ns.RECIPIENTS_MIN, ns.RECIPIENTS_MAX }
-}
-
-local db
-
--- Fill in and clean up the saved settings (they can hold anything after an edit)
-local function InitializeSavedData()
-    if type(ForeverEnhancedMailboxSettings) ~= "table" then
-        ForeverEnhancedMailboxSettings = {}
-    end
-    db = ForeverEnhancedMailboxSettings
-    for _, key in ipairs(BOOLEANS) do
-        if type(db[key]) ~= "boolean" then
-            db[key] = DEFAULTS[key]
-        end
-    end
-    db.keepFree = ns.CleanKeep(db.keepFree) or DEFAULTS.keepFree
-    -- 1.3 saved the number of recipients as recipientsCount, 3 unless it was changed: only a changed one stays
-    if db.recentCount == nil and db.recipientsCount ~= 3 then
-        db.recentCount = db.recipientsCount
-    end
-    db.recipientsCount = nil
-    for key, range in pairs(NUMBERS) do
-        db[key] = ns.ClampNumber(db[key], range[1], range[2]) or DEFAULTS[key]
-    end
-    db.kinds = ns.CleanKinds(db.kinds)
-end
-
--- The saved settings (defaults before ADDON_LOADED, so early calls never fail)
+-- The settings the playing character uses: its own set or the one of all characters (which one can change in the
+-- middle of a session, so nothing keeps the table)
 function ns.GetDB()
-    return db or DEFAULTS
+    return ns.settings:Used()
 end
 
 -- True while the AddOn is on (and its settings are loaded)
 function ns.IsEnabled()
-    return db ~= nil and db.enabled
+    return ns.settings ~= nil and ns.GetDB().enabled
 end
 
 --------------------------------------------------------------------------------
@@ -444,6 +386,8 @@ local run
 local auto
 -- What the automatic runs of this session could not take, per key (Core.lua: ns.LeftCounts): it starts no other one
 local refused = {}
+-- The takes of the last runs that may still show in the inbox (Core.lua: ns.KeepOpenTakes, FRV-1048)
+local openTakes = {}
 -- The last step and what it did, and the chat line of the last run (/fem debug)
 local lastStep
 local lastLine
@@ -462,7 +406,8 @@ local STOP_TEXTS = {
     blocked = L.STOP_BLOCKED,
     error = L.STOP_ERROR,
     changed = L.STOP_CHANGED,
-    refresh = L.STOP_REFRESH
+    refresh = L.STOP_REFRESH,
+    list = L.STOP_LIST
 }
 
 -- True while a collection runs; its mode ("gold", "items", "all" or "selected")
@@ -489,6 +434,32 @@ local function RoomAtLimit(current, snapshot, free)
     return ns.StackRoom(InboxItemIDs(snapshot))
 end
 
+-- While no run goes: match the selection to the inbox, once what a late take did to it is told from the rest. Not on a list
+-- in transit
+function ns.MatchInbox(selection, snapshot)
+    if ns.InTransit(snapshot) then
+        return
+    end
+    ns.WatchOpenTakes(openTakes, selection, snapshot.mails, GetTime())
+    ns.PruneSelection(selection, snapshot.mails)
+end
+
+-- A run of another mode does not follow the ticks: note once, before its first take, which mails are ticked (Core.lua:
+-- ns.NoteTicks; its end finds them again, ns.FollowTicks). On a list in transit it waits for the first list that shows mails
+local function NoteTicks(current)
+    local selection = ns.GetSelection and ns.GetSelection()
+    if current.mode == "selected" or current.ticks or not selection or #selection == 0 then
+        return
+    end
+    -- (a reading of its own: the run's mails stay without the selection's entries)
+    local snapshot = ns.ReadInbox(true)
+    if ns.InTransit(snapshot) then
+        return
+    end
+    ns.MatchInbox(selection, snapshot)
+    current.ticks = ns.NoteTicks(snapshot.mails)
+end
+
 -- A selected run: its entries follow the mail of a take that worked (Core.lua: ns.FollowSelected, which also moves
 -- the other entries' places up when the take emptied its mail), be it the last one or the held one whose effect showed late
 -- (gone: ns.CountLate; never both), and the snapshot's mails are matched to the selection (mail.selected) before the
@@ -506,10 +477,31 @@ local function FollowSelection(current, snapshot, last, outcome, gone)
         return
     end
     local take = outcome == "success" and last or gone[1]
+    local kept = true
     if take and take.entry then
-        ns.FollowSelected(selection, take, snapshot)
+        kept = ns.FollowSelected(selection, take, snapshot) or take.empties
     end
+    local count = #selection
     ns.PruneSelection(selection, snapshot.mails)
+    -- (a selected mail that is not found again after a new list: the line says so)
+    if current.newList and not (kept and #selection == count) then
+        current.lost = true
+    end
+    -- (a new list while an earlier run's take may still show: its mail may have left in the same moment, so the mails like it
+    -- and those a new one looks like are not known any more)
+    if current.unsure then
+        current.unsure = nil
+        local like = ns.Lookalikes(selection, snapshot.mails)
+        for key in pairs(openTakes) do
+            like[key] = true
+        end
+        count = #selection
+        ns.DropTicks(selection, snapshot.mails, like)
+        if #selection < count then
+            current.unclear, current.lost = true, true
+        end
+    end
+    current.newList = nil
 end
 
 local OnUpdate
@@ -534,36 +526,81 @@ local function Emptied(current, snapshot)
     return math_max(0, (current.fullBefore or #snapshot.full) - #snapshot.full)
 end
 
+-- The takes that were counted late and topped up a stack
+local function CountStacked(current, takes)
+    for _, late in ipairs(takes) do
+        if late.topUp then
+            current.stacked = current.stacked + 1
+        end
+    end
+end
+
 -- Count what came of the takes that had no effect in time (Core.lua: ns.CountLate). lastEmptied: the last take emptied
 -- its mail in this look
 local function CountLate(current, snapshot, targets, now, lastEmptied)
     local gone = ns.CountLate(current, targets, snapshot, Emptied(current, snapshot) - (lastEmptied and 1 or 0))
     for _, late in ipairs(gone) do
         current.answers.slowest = math_max(current.answers.slowest, now - late.at)
-        if late.topUp then
-            current.stacked = current.stacked + 1
-        end
     end
+    CountStacked(current, gone)
     return gone
 end
 
--- A take the game confirmed is no longer in a reading of the inbox that still lists it
-local function DropTaken(snapshot, last)
-    local mail = snapshot.mails[last.index]
-    if not mail or mail.sender ~= last.sender or mail.subject ~= last.subject then
+-- A new inbox list may have come since the run's last reading: what the run remembers moves over to it (Core.lua:
+-- ns.NewList), and the mails it brought count as the run's. signals: what the game said of the open take. Returns true
+-- when one brought new mails
+local function FollowList(current, snapshot, signals)
+    if ns.InTransit(snapshot) then
         return
     end
-    if last.kind == "money" then
-        mail.money = 0
+    local before, last = current.list, current.last
+    current.list = snapshot
+    if not before then
+        NoteTicks(current)
+    end
+    -- (FollowSelection: a mail that came can hide one that left, so what ns.NewList says is not enough)
+    if before and ns.OpenSeconds(openTakes, GetTime()) and ns.Brought(before, snapshot) then
+        current.unsure = true
+    end
+    local new = before and ns.NewList(current, before, snapshot,
+        current.mode == "selected" and ns.GetSelection and ns.GetSelection() or nil,
+        last ~= nil and ns.Confirmed(last, signals))
+    if not new then
         return
     end
-    for i, item in ipairs(mail.items) do
-        if item.slot == last.slot then
-            table_remove(mail.items, i)
-            mail.slots[item.slot] = nil
-            mail.itemCount = math_max(0, mail.itemCount - 1)
-            return
-        end
+    if current.mode == "selected" then
+        -- (its mails were all in the list before)
+        current.newList, current.lost = true, current.lost or new.lost
+        current.unclear = current.unclear or new.unclear
+        return true
+    end
+    local waiting = ns.Waiting({ mails = new.fresh or snapshot.mails }, current.mode, nil, current.kinds).mails
+    if new.fresh then
+        -- (those pushed out wait on the server again)
+        current.startMails = current.startMails + waiting
+            - ns.Waiting({ mails = new.out }, current.mode, nil, current.kinds).mails
+    else
+        current.startMails = math_max(current.startMails, current.mails + waiting)
+    end
+    -- a run that waits counts the list it waited for itself (WaitStep), and one that brought nothing for it is none
+    if not current.waiting and waiting > 0 then
+        current.lists = current.lists + 1
+    end
+    return true
+end
+
+-- Whether a take that worked emptied its mail (it held nothing else, so of the emptied mails one is its own; after a new
+-- list that cannot be compared with the one before they are not known)
+local function EmptiedIts(current, last, snapshot)
+    return last.empties and (last.arrived or Emptied(current, snapshot) > 0)
+end
+
+-- Keep how many mails hold something for the next look (nothing can be told from a list in transit)
+local function KeepFull(current, snapshot, lastEmptied)
+    if not ns.InTransit(snapshot) then
+        current.fullBefore = #snapshot.full
+    elseif current.fullBefore and lastEmptied then
+        current.fullBefore = current.fullBefore - 1
     end
 end
 
@@ -587,6 +624,14 @@ local function KeepReasons(current, snapshot, reason)
         answers.failed, answers.noeffect, answers.late, answers.slowest, answers.passes) }
 end
 
+-- The sound at the end of a run (off by default), also of one that started by itself
+local function PlayEndSound(reason)
+    local kit = type(SOUNDKIT) == "table" and SOUNDKIT[END_SOUND]
+    if ns.GetDB().endSound and not SILENT_ENDS[reason or ""] and type(kit) == "number" and PlaySound then
+        PlaySound(kit)
+    end
+end
+
 -- End the run with its chat line: reason nil (nothing left), "bags" or a key of STOP_TEXTS
 local function Finish(reason)
     local current = run
@@ -605,24 +650,36 @@ local function Finish(reason)
     -- a take made before the stop: count its answer when there is one (else the line says it is missing)
     local last = current.last
     local unanswered = false
-    local outcome, lastEmptied
-    local targets = open and ns.ListTargets(snapshot) or nil
+    local outcome, lastEmptied, unshown
+    local signals = current.signals or {}
     if last then
-        local signals = current.signals or {}
         signals.moneyDelta = Money() - last.moneyBefore
-        if open and not ns.CommandPending() then
+    end
+    if open then
+        FollowList(current, snapshot, signals)
+    end
+    local targets = open and ns.ListTargets(snapshot) or nil
+    ns.OwnedLeft(current, targets, snapshot, ns.GetSelection and ns.GetSelection())
+    if last then
+        local confirmed = ns.Confirmed(last, signals)
+        if open and (confirmed or not ns.CommandPending()) then
+            last.moved = ns.OthersLeft(current, targets, last.key)
             outcome = ns.Outcome(last, targets, snapshot, signals)
-        elseif signals.success or signals.moneyDelta > 0 then
+        elseif confirmed then
             outcome = "late"
         end
+        -- (its mail may still leave after the run)
+        if outcome == "late" or outcome == "noeffect" or not outcome then
+            unshown = last
+            ns.LinkTries(current, last)
+        end
         if outcome == "late" then
-            DropTaken(snapshot, last)
-            ns.AddPlaces(snapshot)
+            ns.DropTaken(snapshot, last)
             targets = open and ns.ListTargets(snapshot) or nil
             outcome = "success"
         end
         if outcome == "success" then
-            lastEmptied = last.empties and Emptied(current, snapshot) > 0
+            lastEmptied = EmptiedIts(current, last, snapshot)
             ns.RecordOutcome(current, last, outcome, lastEmptied)
         elseif not outcome then
             -- (a run stopped for want of an answer says so already)
@@ -634,7 +691,35 @@ local function Finish(reason)
     if open then
         FollowSelection(current, snapshot, last, outcome, CountLate(current, snapshot, targets, GetTime(), lastEmptied))
     end
-    ns.GiveUp(current)
+    -- what the game confirmed counts, also when the inbox still lists it
+    local counted = ns.CountConfirmed(current, snapshot)
+    CountStacked(current, counted)
+    ns.GiveUp(current, true)
+    counted[#counted + 1] = unshown
+    -- (the reading of now: snapshot has lost what the game confirmed)
+    local listed = open and ns.ReadInbox(true) or snapshot
+    local transit = ns.InTransit(listed)
+    listed = transit and current.list or listed
+    if current.mode ~= "selected" and ns.GetSelection then
+        ns.FollowTicks(ns.GetSelection(), current.ticks or {}, listed.mails, current.took)
+    end
+    -- (one of an earlier run may have shown during this one)
+    ns.WatchOpenTakes(openTakes, current.mode ~= "selected" and ns.GetSelection and ns.GetSelection() or nil, listed.mails,
+        GetTime(), current.took)
+    ns.KeepOpenTakes(openTakes, { current.owned, current.open, counted }, listed.mails)
+    if current.mode == "selected" and ns.GetSelection then
+        -- (the selection did not follow a take after which no mail is shown until the next list, FRV-1048)
+        counted[#counted + 1] = transit and (last or current.list and current.list.took) or nil
+        ns.DropGivenUp(current, ns.GetSelection(), counted)
+        -- (the places as the inbox lists the mails, with those the game confirmed: they leave only later)
+        for _, mail in ipairs(open and not transit and snapshot.mails or {}) do
+            if mail.selected then
+                mail.selected.place = listed.mails[mail.index].place
+            end
+        end
+    end
+    -- (at the bag limit nothing else says that a take is still without an answer)
+    unanswered = unanswered or reason == "bags" and ns.Unanswered(current)
     if current.auto then
         local left = ns.LeftCounts(snapshot, current)
         -- a run that ended early did not try everything again: what the runs before could not take still counts, as far
@@ -669,7 +754,8 @@ local function Finish(reason)
         stacked = current.stacked,
         stacks = current.stacks,
         netted = current.netted,
-        lists = current.lists
+        lists = current.lists,
+        lost = current.lost and reason ~= "list"
     })
     lastLine = line
     ns.Print(line)
@@ -677,6 +763,9 @@ local function Finish(reason)
     -- the automatic run is at the bag limit while the server holds more mail: gold needs no slot, so it goes on for it
     if reason == "bags" and current.auto and current.mode == "all" and ns.ShouldWait(snapshot, current.refresh) then
         ns.Start("gold")
+    end
+    if not run then
+        PlayEndSound(reason)
     end
 end
 
@@ -791,8 +880,6 @@ local function StartWait(snapshot, now)
     local wait = ns.WaitSeconds(canCheck, seconds)
     run.waiting = { start = now, seconds = wait, shown = snapshot.shown, checked = false, nextLook = now + WAIT_POLL }
     run.pendingSince = nil
-    -- a new list moves the mails to other places: the next success counts as a new mail
-    run.gave = {}
     lastStep = string_format("waiting %d s for the next inbox list (%d of %d mails shown)", wait, snapshot.shown,
         snapshot.total)
     ns.Print(ns.WaitLine(snapshot.total - snapshot.shown, wait, SLASH_COMMAND))
@@ -810,8 +897,9 @@ local function WaitStep(now)
     wait.nextLook = now + WAIT_POLL
     local snapshot = ns.ReadInbox()
     run.snapshot = snapshot
+    local came = FollowList(run, snapshot)
     CountLate(run, snapshot, ns.ListTargets(snapshot), now, false)
-    run.fullBefore = #snapshot.full
+    KeepFull(run, snapshot)
     local free
     if run.mode ~= "gold" then
         free = ns.FreeSlots()
@@ -820,7 +908,7 @@ local function WaitStep(now)
     local step = ns.NextStep(snapshot, run.mode, run, free, run.keep, RoomAtLimit(run, snapshot, free))
     local canCheck = CanCheckInbox()
     local action = ns.WaitNext(wait, now, snapshot, step, canCheck)
-    local newList = snapshot.shown > wait.shown
+    local newList = came or snapshot.shown > wait.shown
     if newList then
         -- what the new list brings gets all its passes
         run.pass = 0
@@ -860,6 +948,7 @@ end
 
 -- Whether something is collected without a click
 local function AutoOn()
+    local db = ns.GetDB()
     return db.enabled and (db.autoGold or db.autoItems)
 end
 
@@ -886,6 +975,7 @@ end
 -- bag limit, and what an automatic run was refused before, are nothing to take), and whether the list holds
 -- attachments the game has not loaded yet
 local function AutoMode(snapshot)
+    local db = ns.GetDB()
     local mode = db.autoGold and (db.autoItems and "all" or "gold") or "items"
     local look = ns.NewRun(mode)
     look.kinds, look.stacks, look.keep = db.kinds, db.stacks, db.keepFree
@@ -916,7 +1006,7 @@ local function AutoStep(now)
         return
     end
     -- (for the gold alone the headers are enough) no mail shown: the list has not come yet
-    local snapshot = ns.ReadInbox(not db.autoItems)
+    local snapshot = ns.ReadInbox(not ns.GetDB().autoItems)
     if snapshot.shown == 0 then
         return
     end
@@ -966,10 +1056,14 @@ OnUpdate = function()
     run.pendingSince = nil
     local snapshot = ns.ReadInbox()
     run.snapshot = snapshot
-    local targets = ns.ListTargets(snapshot)
-    local outcome, lastEmptied
     if last then
         run.signals.moneyDelta = Money() - last.moneyBefore
+    end
+    FollowList(run, snapshot, run.signals)
+    local targets = ns.ListTargets(snapshot)
+    ns.OwnedLeft(run, targets, snapshot, ns.GetSelection and ns.GetSelection())
+    local outcome, lastEmptied
+    if last then
         last.moved = ns.OthersLeft(run, targets, last.key)
         outcome = ns.Outcome(last, targets, snapshot, run.signals)
         -- answered, but the inbox still lists it: it gets a moment to show it, taking it twice would be refused
@@ -980,10 +1074,12 @@ OnUpdate = function()
                 return
             end
         end
-        -- (it held nothing else, so of the emptied mails one is its own)
-        lastEmptied = outcome == "success" and last.empties and Emptied(run, snapshot) > 0
+        lastEmptied = outcome == "success" and EmptiedIts(run, last, snapshot)
         ns.RecordOutcome(run, last, outcome, lastEmptied)
         if outcome == "success" then
+            if run.list and ns.InTransit(snapshot) then
+                run.list.took = last
+            end
             run.answers.slowest = math_max(run.answers.slowest, now - last.at)
             if last.topUp then
                 run.stacked = run.stacked + 1
@@ -1004,7 +1100,7 @@ OnUpdate = function()
     end
     -- a selected run: which mails are still selected (a mail that changed before the call drops out here)
     FollowSelection(run, snapshot, last, outcome, gone)
-    run.fullBefore = #snapshot.full
+    KeepFull(run, snapshot, lastEmptied)
     -- the stack rule's safety net: a take at the limit that used a slot after all (the free slots fell below what
     -- they were at the first top-up) turns the rule off for the rest of the run
     if run.limitFree and free and free < run.limitFree then
@@ -1020,11 +1116,16 @@ OnUpdate = function()
         end
         if step.action == "bags" or again == "bags" then
             Finish("bags")
+        elseif run.lost then
+            Finish("list")
         elseif not run.lastList and ns.ShouldWait(snapshot, run.refresh) then
             StartWait(snapshot, now)
         else
             Finish(nil)
         end
+    elseif run.unclear then
+        -- (which of the mails were ticked is not known for sure any more)
+        Finish("list")
     else
         if step.topUp then
             run.limitFree = run.limitFree or free
@@ -1037,15 +1138,20 @@ end
 
 -- Start a collection ("gold", "items", "all" or "selected") from the menu or /fem gold, items, all, selected
 function ns.Start(mode)
-    if not db then
+    if not ns.settings then
         return
     end
+    local db = ns.GetDB()
     if not db.enabled then
         ns.PrintError(string_format(L.ERROR_START_DISABLED, ADDON_DISPLAY_NAME, SLASH_COMMAND))
         return
     end
     if run then
         ns.PrintError(string_format(L.ERROR_START_RUNNING, SLASH_COMMAND))
+        return
+    end
+    if mode == "selected" and not db.selectBoxes then
+        ns.PrintError(string_format(L.ERROR_START_NO_BOXES, L.SETTINGS_BOXES, SLASH_COMMAND))
         return
     end
     if not ns.InboxOpen() then
@@ -1065,11 +1171,17 @@ function ns.Start(mode)
     -- transit, where the run then finds nothing to take and the selection stays)
     if mode == "selected" then
         local selection = ns.GetSelection and ns.GetSelection()
-        if selection and not ns.InTransit(snapshot) then
-            ns.PruneSelection(selection, snapshot.mails)
+        if selection then
+            ns.MatchInbox(selection, snapshot)
         end
         if not selection or #selection == 0 then
             ns.PrintError(L.ERROR_START_NONE_SELECTED)
+            return
+        end
+        -- an earlier take may still show: then nothing tells which mail left, so no mail may look like a ticked one
+        local seconds = ns.OpenSeconds(openTakes, GetTime())
+        if seconds and (ns.InTransit(snapshot) or next(ns.Lookalikes(selection, snapshot.mails))) then
+            ns.PrintError(string_format(L.ERROR_START_OPEN_TAKE, seconds))
             return
         end
     end
@@ -1082,6 +1194,9 @@ function ns.Start(mode)
     run.stacks = mode ~= "gold" and db.stacks
     run.refresh = db.refresh and mode ~= "selected"
     run.snapshot = snapshot
+    -- the last reading that was not in transit, to tell a new list by (FollowList)
+    run.list = not ns.InTransit(snapshot) and snapshot or nil
+    NoteTicks(run)
     run.startMails = ns.Waiting(snapshot, mode, run).mails
     run.keep = db.keepFree
     run.moneyStart = Money()
@@ -1094,8 +1209,12 @@ end
 -- Settings
 --------------------------------------------------------------------------------
 
--- Apply the settings to every part (the arrow, the row colors, the recipient arrow, the settings page)
+-- Apply the settings in use to every part (the arrow and the selection's boxes, the row colors, the recipient arrow);
+-- a running collection stops when the AddOn is off now, else it keeps the settings it started with
 function ns.ApplySettings()
+    if not ns.IsEnabled() then
+        ns.Stop("off")
+    end
     RefreshButton()
     if ns.RefreshRowColors then
         ns.RefreshRowColors()
@@ -1103,46 +1222,42 @@ function ns.ApplySettings()
     if ns.RefreshRecipients then
         ns.RefreshRecipients()
     end
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
+end
+
+-- The set in use changed as a whole: another one, Defaults, Undo, an import
+function ns.OnSetReplaced()
+    ns.ApplySettings()
+end
+
+-- Change one setting (SettingsList.lua) of a set: the one the page shows, or, without key, the one in use. A value that
+-- is not valid changes nothing; a set that is not in use is only saved
+function ns.SetOption(path, value, key)
+    local settings = ns.settings
+    if settings:Change(key or settings:GetUsedKey(), path, value) then
+        ns.ApplySettings()
+        if path == "enabled" then
+            ns.Print(string_format(ns.IsEnabled() and L.ENABLED or L.DISABLED, ADDON_DISPLAY_NAME))
+        end
     end
+    settings:Refresh()
 end
 
 -- Turn the AddOn on or off without a reload (off: no arrow, no hint, a running collection stops)
 function ns.SetAddonEnabled(enabled)
-    if db.enabled == enabled then
+    if ns.IsEnabled() == enabled then
         ns.Print(string_format(enabled and L.ALREADY_ENABLED or L.ALREADY_DISABLED, ADDON_DISPLAY_NAME))
         return
     end
-    db.enabled = enabled
-    if not enabled then
-        ns.Stop("off")
-    end
-    ns.ApplySettings()
-    ns.Print(string_format(enabled and L.ENABLED or L.DISABLED, ADDON_DISPLAY_NAME))
+    ns.SetOption("enabled", enabled)
 end
 
--- Set "Keep free bag slots" (a whole number from 0 to 20); false for any other value
+-- Set "Keep free bag slots" (/fem keep: a whole number from 0 to 20); false for any other value
 function ns.SetKeep(value)
     local keep = ns.CleanKeep(value)
     if not keep then
         return false
     end
-    db.keepFree = keep
-    ns.ApplySettings()
-    return true
-end
-
--- Set a number setting ("expireDays", "recentCount"): a value outside its range becomes the nearest end; false
--- for no whole number
-function ns.SetNumber(key, value)
-    local range = NUMBERS[key]
-    local number = range and ns.ClampNumber(value, range[1], range[2])
-    if not number then
-        return false
-    end
-    db[key] = number
-    ns.ApplySettings()
+    ns.SetOption("keepFree", keep)
     return true
 end
 
@@ -1151,40 +1266,14 @@ function ns.KindLabel(kind)
     return L["TYPE_" .. string_upper(tostring(kind))] or tostring(kind)
 end
 
--- A mail type switched on (the saved settings; defaults before they load)
+-- A mail type switched on in the settings in use
 function ns.IsKindOn(kind)
-    local kinds = ns.GetDB().kinds
-    return type(kinds) ~= "table" or kinds[kind] ~= false
+    return ns.GetDB().kinds[kind] ~= false
 end
 
--- Switch a mail type on or off (Core.lua: ns.KINDS); false for an unknown one
+-- Switch a mail type on or off (Core.lua: ns.KINDS)
 function ns.SetKind(kind, on)
-    if not db or type(db.kinds) ~= "table" or type(db.kinds[kind]) ~= "boolean" then
-        return false
-    end
-    db.kinds[kind] = on and true or false
-    ns.ApplySettings()
-    return true
-end
-
--- Change a boolean setting other than enabled ("hint", "stacks", "refresh", "autoItems", "rowColors", ...)
-function ns.SetOption(key, value)
-    if type(DEFAULTS[key]) ~= "boolean" or key == "enabled" then
-        return
-    end
-    db[key] = value and true or false
-    ns.ApplySettings()
-end
-
--- Restore the default settings
-function ns.ResetToDefaults()
-    for key, value in pairs(DEFAULTS) do
-        db[key] = value
-    end
-    -- the mail types get a table of their own (a switch must never change DEFAULTS)
-    db.kinds = ns.CleanKinds(nil)
-    ns.ApplySettings()
-    ns.Print(L.DEFAULTS_RESTORED)
+    ns.SetOption("kinds." .. kind, on and true or false)
 end
 
 --------------------------------------------------------------------------------
@@ -1212,21 +1301,24 @@ engine:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         local loaded = ...
         if loaded == addonName then
-            InitializeSavedData()
+            ForeverEnhancedMailboxSettings = ns.LoadSettings(ForeverEnhancedMailboxSettings)
             if ns.InitRecipients then
                 ns.InitRecipients()
             end
-        elseif loaded == "Blizzard_MailFrame" and db then
+        elseif loaded == "Blizzard_MailFrame" and ns.settings then
             HookMailFrame()
         end
         return
     end
-    if not db then
+    if not ns.settings then
         return
     end
     if event == "PLAYER_LOGIN" then
         -- the mail frame loads with the game, before or after this AddOn
         HookMailFrame()
+        if ns.BuildSettingsPanel then
+            ns.BuildSettingsPanel()
+        end
     elseif event == "MAIL_SHOW" then
         HookMailFrame()
         ArmAuto()
@@ -1267,7 +1359,7 @@ end)
 -- Slash commands
 --------------------------------------------------------------------------------
 
--- Print the help text (also the bare command)
+-- Print the help text (also the bare command): what does something first, then the commands that set an option
 local function PrintHelp()
     ns.Print(L.HELP_HEADER)
     local lines = {
@@ -1280,12 +1372,12 @@ local function PrintHelp()
         { " selected", L.HELP_SELECTED },
         { " clear", L.HELP_CLEAR },
         { " stop", L.HELP_STOP },
+        { " options", L.HELP_OPTIONS },
         { " keep <n>", L.HELP_KEEP },
         { " stacks <on|off>", L.HELP_STACKS },
         { " refresh <on|off>", L.HELP_REFRESH },
         { " types", L.HELP_TYPES },
         { " type <type> <on|off>", L.HELP_TYPE },
-        { " options", L.HELP_OPTIONS },
         { " debug", L.HELP_DEBUG },
         { " help", L.HELP_HELP }
     }
@@ -1387,9 +1479,14 @@ local function BagsText()
     return table_concat(parts, "; ")
 end
 
--- Print the state, the inbox as the collection sees it and the last step (for the in-game test)
+local function OnOffText(on)
+    return on and L.ON or L.OFF
+end
+
+-- Print the state, the inbox as the collection sees it and the last step (for a bug report)
 local function PrintDebug()
-    ns.Print(string_format(L.DEBUG_HEADER, ADDON_FULL_NAME, GetVersion()), db.enabled and L.ON or L.OFF)
+    local db = ns.GetDB()
+    ns.Print(string_format(L.DEBUG_HEADER, ADDON_DISPLAY_NAME, GetVersion()), OnOffText(db.enabled))
     local api = C_Mail or {}
     local pending = api.IsCommandPending and ShowValue(api.IsCommandPending()) or "missing"
     local lines = {
@@ -1397,10 +1494,11 @@ local function PrintDebug()
             .. "collecting %s, hint %s, modifier %s", tostring(ns.InboxOpen()), tostring(ns.OpenAllRunning()),
             pending, ns.FreeSlots(), db.keepFree, run and run.mode or "nothing", tostring(db.hint),
             ShowValue(GetModifiedClick and GetModifiedClick("MAILAUTOLOOTTOGGLE"))),
-        string_format("options: top up stacks %s, go on after the inbox refreshes %s; when the mailbox opens: items %s, "
-            .. "gold %s",
-            db.stacks and L.ON or L.OFF, db.refresh and L.ON or L.OFF, db.autoItems and L.ON or L.OFF,
-            db.autoGold and L.ON or L.OFF),
+        string_format("options (%s): top up stacks %s, wait for the next mails %s; when the mailbox opens: items %s, "
+            .. "gold %s; selection boxes %s, right-click %s, end sound %s",
+            db == ns.settings.saved and "All characters" or "the character's own", OnOffText(db.stacks),
+            OnOffText(db.refresh), OnOffText(db.autoItems), OnOffText(db.autoGold), OnOffText(db.selectBoxes),
+            db.rightClick, OnOffText(db.endSound)),
         "bags: " .. BagsText(),
         ns.RecipientDebug and ns.RecipientDebug() or "recipients: missing",
         "mail types: " .. KindsText(),
@@ -1495,7 +1593,7 @@ local function KeepCommand(value)
         ns.PrintError(string_format(L.ERROR_INVALID_VALUE, value, "keep", L.ERROR_KEEP_RANGE))
         return
     end
-    ns.Print(L.KEEP_SET, tostring(db.keepFree))
+    ns.Print(L.KEEP_SET, tostring(ns.GetDB().keepFree))
 end
 
 -- "on" -> true, "off" -> false, anything else nil
@@ -1580,7 +1678,7 @@ local SUBCOMMANDS = {
 -- /fem: without a subcommand it shows the help
 SLASH_FEM1 = SLASH_COMMAND
 SlashCmdList["FEM"] = function(msg)
-    if not db then
+    if not ns.settings then
         return
     end
     local normalizedMsg = string_lower(strtrim(msg or ""))

@@ -16,12 +16,15 @@ local pairs = pairs
 local pcall = pcall
 local tostring = tostring
 local type = type
+local math_ceil = math.ceil
+local math_max = math.max
 local string_format = string.format
 local CreateFrame = CreateFrame
 local C_Timer = C_Timer
 
 -- The worn slots: head to ranged, without the shirt
 local FIRST_WORN, LAST_WORN, SHIRT = 1, 18, 4
+local WEEK = 7 * 24 * 3600
 
 -- What this session has read of the gear; before both, a reading may still be the last session's
 local readBags, readWorn = false, false
@@ -317,6 +320,11 @@ function ns.ReadCharacter()
     end
     local class, faction = ns.ClassAndFaction()
     char.class, char.faction = class or char.class, faction or char.faction
+    -- for its plan while another character is played (FRV-692)
+    local dual = ns.Ask(CanDualWield)
+    if dual ~= nil then
+        char.dual = dual == true
+    end
     char.honor = ReadCurrency(ns.CURRENCIES.honor, char.honor)
     char.real = ReadCurrency(ns.CURRENCIES.real, char.real)
     local rank, weekEnd = ReadRank(), WeekEnd()
@@ -335,7 +343,7 @@ function ns.ReadCharacter()
     Notice(char)
     ns.NoteGame(char)
     if IsNew(char) then
-        ns.PlanChanged()
+        ns.PlanChanged(true)
     end
     -- half a purchase: look again when its wait is over, even if nothing happens until then
     if watch and watch.since then
@@ -345,13 +353,15 @@ end
 
 ns.WeekEnd = WeekEnd
 
--- The Rank Points a week the saved weeks show (ns.RankPace)
-function ns.CharacterPace(char)
+-- The Rank Points a week the saved weeks show (ns.RankPace). at: when the character was read last, for one that is not
+-- played: the weeks since then say nothing about its pace
+function ns.CharacterPace(char, at)
     local weekEnd = WeekEnd()
     if not weekEnd then
         return nil
     end
-    return ns.RankPace(char.weeks, weekEnd)
+    local over = at and math_max(0, math_ceil((weekEnd - at) / WEEK) - 1) or 0
+    return ns.RankPace(char.weeks, weekEnd - over * WEEK)
 end
 
 -- Read after a moment: the events of one change come together

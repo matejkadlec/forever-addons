@@ -6,9 +6,10 @@
 --     the row's, or the rest of a longer answer is not known
 --   * found dearer than at the scan: both prices, Buy on; above your gold: red, your gold, Buy off
 --   * Buy calls PlaceBid exactly once with that auction's ID and its buyout; a second click before the answer does
---     nothing; AUCTION_HOUSE_PURCHASE_COMPLETED for it: "Bought", the row gone; no answer in 10 s says to check the mail
---   * ItemNotFound: the window says the AH no longer has it, and that auction is never offered again, also while the AH
---     still lists it (FRV-496)
+--     nothing; AUCTION_HOUSE_PURCHASE_COMPLETED for it: "Bought", the row gone
+--   * ItemNotFound, another error or no answer in 10 s (FRV-1034): Buy off and the row looked up again by itself; still
+--     listed, Buy tries it again and the window says that the last click did not buy it; not listed, the next one. One the
+--     AH does not find twice is left out. A click the client dropped or did not take: Buy on at once
 --   * the game blocking PlaceBid turns Buy off for the session and offers the item on the Buy tab (FRV-503)
 --   * no answer to the search says so; the window closed, its request is dropped; closing the AH closes the window
 --   * the item's own tooltip on hover keeps Pawn's lines when the item's data arrives while it shows (FRV-961)
@@ -55,9 +56,11 @@ local function Load()
     local ah = { sent = {}, results = {}, bids = {} }
     -- the search queue (scan/SearchQueue.lua); what its answer leaves for FM.LiveAnswer (core/Store.lua): Answer below
     FM.live, FM.livePartial, FM.liveVariant = {}, {}, {}
+    FM.ListingBonus = function(e) return e.bonus end -- (scan/Search.lua)
     FM.SearchKind = function() return "i", true end
     FM.SearchRequest = function(key, kind, who, asked, told, anew, bonus)
         ah.sent[#ah.sent + 1] = { key = key, kind = kind, who = who, asked = asked, told = told, anew = anew, bonus = bonus }
+        ah.at = env.clock
         ah.waits, ah.ended = true, nil
         return true
     end
@@ -88,12 +91,13 @@ local function Plain(text)
     return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
 
--- The request ends: how (nil: "answered"), its listings ah.results, part: the cheapest ones of a longer answer
-local function Answer(FM, env, ah, how, part)
+-- The request ends: how (nil: "answered"), its listings ah.results, part: the cheapest ones of a longer answer; variant: it
+-- told of the variant asked for alone, the other rows are from before
+local function Answer(FM, env, ah, how, part, variant)
     local last = ah.sent[#ah.sent]
     ah.waits, ah.ended = nil, { how = how or "answered", t = env.clock }
     if how ~= "silent" and how ~= "refused" then
-        local entry = { t = env.clock, list = ah.results, partial = part, bonus = {} }
+        local entry = { t = env.clock, kind = "i", list = ah.results, partial = part, bonus = {} }
         for _, e in ipairs(ah.results) do
             if e.bonus then
                 entry.bonus[e.bonus] = entry.bonus[e.bonus] or {}
@@ -101,6 +105,9 @@ local function Answer(FM, env, ah, how, part)
             end
         end
         FM.live[last.key], FM.livePartial[last.key] = not part and entry or nil, part and entry or nil
+    end
+    if how ~= "silent" and how ~= "refused" then
+        FM.PurchaseSearched(last.key, variant and last.bonus or nil, last.at) -- (as ui/Buy.lua does)
     end
     FM.UpgradeCheckEnded(last.key, last.bonus)
 end
@@ -245,25 +252,141 @@ H.test("upgrade buy: Buy calls PlaceBid once with the auction's ID and buyout, t
     H.eq(Plain(FM.UpgradeBuyState().line1), "Bought. It arrives by mail.", "bought")
     H.eq(FM.UpgradeGone(row), true, "the row marked gone")
     H.eq(FM.UpgradeBuyState().buy, false, "Buy stays off")
-    -- the AH no longer has it: its list may go on showing it
+end)
+
+H.test("upgrade buy: an error or no answer looks the row up again by itself; what the list then shows decides (FRV-1034)", function()
+    local FM, env, ah = Load()
+    local row = Row(FM)
+    local function Pass(seconds)
+        for _ = 1, seconds * 10 do
+            env.clock = env.clock + 0.1
+            env.Run()
+        end
+    end
+    local function State()
+        local state = FM.UpgradeBuyState()
+        return { state.state, state.buy, state.found and state.found.auctionID }
+    end
     FM.UpgradeBuyOpen(row)
     ah.results = { Auction(5, "12733", 8700), Auction(3, "12733", 8800) }
     Answer(FM, env, ah)
     FM.UpgradeBuyClick()
-    H.eq(ah.bids[2][1], 5, "the cheapest")
+    H.eq(ah.bids[1][1], 5, "the cheapest")
     env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
-    H.eq(Plain(FM.UpgradeBuyState().line1), "Not bought: the Auction House no longer has this listing. Look it up again for the next one.", "refused")
-    FM.UpgradeBuyOpen(row)
+    local state = FM.UpgradeBuyState()
+    H.same({ state.state, state.buy, Plain(state.line1), Plain(state.line2) }, { "unsure", false,
+        "The last click has no clear answer yet: the listing is looked up again first.", "The Auction House did not find this listing." }, "not found")
+    H.same({ FM.UpgradeBuyClick(), #ah.bids, #ah.sent }, { false, 1, 1 }, "nothing is bought meanwhile")
+    Pass(1.2)
+    H.same({ #ah.sent, FM.UpgradeBuyState().state }, { 2, "searching" }, "looked up again by itself")
     Answer(FM, env, ah)
-    H.eq(FM.UpgradeBuyState().found.auctionID, 3, "looked up again: not the refused one")
-    -- no answer in 10 s
+    state = FM.UpgradeBuyState()
+    H.same(State(), { "found", true, 5 }, "still listed: Buy is on for it again")
+    H.eq(Plain(state.line2):find("The last click did not buy it, and it is still listed: Buy tries it again", 1, true) ~= nil, true, Plain(state.line2))
+    -- the second time: the AH lists what it does not find
+    FM.UpgradeBuyClick()
+    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
+    Pass(1.2)
+    Answer(FM, env, ah)
+    H.same(State(), { "found", true, 3 }, "not found twice: the next one")
+    H.eq(Plain(FM.UpgradeBuyState().line2):find("lists the last one but does not find it", 1, true) ~= nil, true, "it says why")
+    -- no answer in 10 s, still listed
+    FM.UpgradeBuyClick()
+    H.eq(ah.bids[3][1], 3, "the next one")
+    Pass(10.1)
+    H.same({ FM.UpgradeBuyState().buy, #ah.sent }, { false, 4 }, "no answer: looked up again")
+    Answer(FM, env, ah)
+    H.same(State(), { "found", true, 3 }, "still listed: again")
+    -- no answer, and it is not listed any more: bought by someone else, or by you
+    FM.UpgradeBuyClick()
+    Pass(10.1)
+    ah.results = { Auction(7, "12733", 8900) }
+    Answer(FM, env, ah)
+    state = FM.UpgradeBuyState()
+    H.same(State(), { "found", true, 7 }, "gone from the list: the next one")
+    H.eq(Plain(state.line2):find("that listing is gone", 1, true) ~= nil, true, Plain(state.line2))
+    -- no answer, then its own late one
+    FM.UpgradeBuyClick()
+    Pass(10.1)
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 7)
+    H.same({ FM.UpgradeBuyState().state, FM.UpgradeGone(row), ah.waits }, { "bought", true, nil }, "its late answer: bought, the lookup dropped")
+    Answer(FM, env, ah)
+    H.eq(FM.UpgradeBuyState().state, "bought", "the lookup that was on its way changes nothing")
+end)
+
+H.test("upgrade buy: an unclear click on another variant of the item: that variant is asked for first, then the row's (FRV-1034)", function()
+    local POWER, OTHER = "12733", "12724"
+    for _, case in ipairs({ "opened after it", "open meanwhile", "from the Buying tab" }) do
+        local FM, env, ah = Load()
+        local row, other = Row(FM), Row(FM)
+        other.id, other.bonus, other.name = "7542:" .. OTHER, OTHER, "Champion's Greaves of the Bear"
+        local function Pass(seconds)
+            for _ = 1, seconds * 10 do
+                env.clock = env.clock + 0.1
+                env.Run()
+                local window = env.ForeverMarketUpgradeBuy
+                if window and window:IsShown() then window.scripts.OnUpdate(window, 0.1) end
+            end
+        end
+        local function Asked() return ah.sent[#ah.sent].bonus end
+        ah.results = { Auction(3, POWER, 8800), Auction(6, OTHER, 8900) }
+        if case == "from the Buying tab" then
+            FM.PurchaseAuction({ key = "7542", auctionID = 3, buyout = 8800, listed = 1, variant = POWER, owner = "buy", on = function() end })
+        else
+            FM.UpgradeBuyOpen(row)
+            Answer(FM, env, ah, nil, nil, true)
+            FM.UpgradeBuyClick()
+        end
+        if case ~= "opened after it" then
+            FM.UpgradeBuyOpen(other)
+            Answer(FM, env, ah, nil, nil, true)
+            H.same({ FM.UpgradeBuyState().state, FM.UpgradeBuyState().buy }, { "found", false }, case .. ": another purchase is on its way")
+        end
+        env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 1)
+        if case == "opened after it" then
+            Pass(1)
+            FM.UpgradeBuyOpen(other)
+        else
+            Pass(0.6)
+            H.eq(FM.UpgradeBuyState().state, "unsure", case .. ": the window says why Buy is off")
+            Pass(1)
+        end
+        H.eq(Asked(), POWER, case .. ": the variant of the click goes first")
+        -- no answer to that: once more
+        Answer(FM, env, ah, "silent")
+        H.eq(FM.UpgradeBuyState().state, "unsure", case .. ": still not clear")
+        local sent = #ah.sent
+        Pass(10.2)
+        H.same({ #ah.sent, Asked() }, { sent + 1, POWER }, case .. ": asked again")
+        Answer(FM, env, ah, nil, nil, true)
+        H.eq(FM.PurchaseUndecided("7542"), nil, case .. ": its own answer tells")
+        Pass(0.1)
+        H.same({ #ah.sent, Asked(), FM.UpgradeBuyState().buy }, { sent + 2, OTHER, false }, case .. ": then the row's own listing")
+        Answer(FM, env, ah, nil, nil, true)
+        local state = FM.UpgradeBuyState()
+        H.same({ state.state, state.buy, state.found.auctionID }, { "found", true, 6 }, case .. ": Buy is on")
+        FM.UpgradeBuyClick()
+        H.same(ah.bids[#ah.bids], { 6, 8900 }, case .. ": the row's own variant is bought")
+    end
+end)
+
+H.test("upgrade buy: a click the client dropped or did not take: Buy is on again at once, the window says so (FRV-1034)", function()
+    local FM, env, ah = Load()
+    local row = Row(FM)
+    FM.AHTrafficMark = function() return { events = 1 } end
+    FM.AHTrafficRequests = function() return "buy:1" end
+    ah.results = { Auction(3, "12733", 8800) }
     FM.UpgradeBuyOpen(row)
     Answer(FM, env, ah)
     FM.UpgradeBuyClick()
-    env.clock = env.clock + 10
     env.Run()
-    H.eq(Plain(FM.UpgradeBuyState().line1), "No answer from the Auction House: check your mail before buying again.", "no answer")
-    H.eq(FM.UpgradeBuyState().buy, false, "Buy off for that listing")
+    local state = FM.UpgradeBuyState()
+    H.same({ state.state, state.buy, (Plain(state.line2):match("^[^:]+: click again")) }, { "found", true, "The AH did not take the click: click again" }, "not taken")
+    FM.UpgradeBuyClick()
+    env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+    state = FM.UpgradeBuyState()
+    H.same({ state.state, state.buy, (Plain(state.line2):match("^[^,]+, click again")) }, { "found", true, "The AH dropped it, click again" }, "dropped")
+    H.eq(#ah.bids, 2, "one call per click")
 end)
 
 H.test("upgrade buy: a blocked PlaceBid turns Buy off for the session and offers the Buy tab", function()

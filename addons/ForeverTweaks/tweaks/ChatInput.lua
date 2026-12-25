@@ -46,7 +46,7 @@ local function GetEffectiveMode()
     if not FTW.IsAddonEnabled() then
         return "default"
     end
-    return FTW.GetDB().chatMode
+    return FTW.GetSettings().chatMode
 end
 
 local function ApplyChatInput()
@@ -54,7 +54,7 @@ local function ApplyChatInput()
     FTW.ForEachEditBox(function(editBox, chatFrame)
         local size
         if mode == "size" then
-            size = FTW.GetDB().chatSize
+            size = FTW.GetSettings().chatSize
         elseif mode == "auto" and chatFrame then
             local _, chatSize = chatFrame:GetFont()
             size = chatSize

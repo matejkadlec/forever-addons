@@ -808,7 +808,7 @@ function FM.SellStanding(row, lines, from, price)
     for _, line in ipairs(lines) do
         if line.state == "own" then
             mine = mine or line.unit < price
-        elseif line.state ~= "gone" and line.state ~= "others" and line.unit <= price then
+        elseif not line.ghost and line.state ~= "others" and line.unit <= price then
             if line.qty < 1 then counted = false end -- (a variant's snapshot prices come without a count)
             local n = math_max(1, line.qty)
             if line.unit < price then cheaper = cheaper + n else same = same + n end
@@ -844,7 +844,7 @@ local function UpdatePanel(row, form)
     for _, line in ipairs(lines) do
         if type(line.link) == "string" then item = true end
         if line.state == "own" then yours = yours + line.qty end
-        if line.state ~= "gone" and line.state ~= "others" then listed = listed + line.qty end
+        if not line.ghost and line.state ~= "others" then listed = listed + line.qty end
     end
     local info, empty
     if from.at then
@@ -1049,7 +1049,7 @@ end
 -- What a click on a line of the panel does, or why it does nothing; short: without what a click does (Shift is not held)
 function FM.SellLineTip(line, short)
     local row = RowOf(S.selected)
-    if line.state == "gone" then return "Gone: bought or no longer there." end
+    if line.ghost then return "The AH lists it but did not find it at your clicks on Buying: no price goes by it." end
     local price = row and PriceUnder(row, line)
     if not price then return "Other \"of the ...\" variants of this item: not what this row sells." end
     if short then return nil end

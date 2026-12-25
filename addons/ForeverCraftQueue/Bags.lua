@@ -141,8 +141,9 @@ local function RecipeLook(recipeID)
     return name, Num(icon)
 end
 
--- The skill lines of the professions you have now as a set, nil when the client does not tell (a profession you gave
--- up keeps its saved recipes, but they are not offered)
+-- The skill lines of the professions you have now, each with your skill (what raises it included; true when the client
+-- hides it), nil when the client does not tell (a profession you gave up keeps its saved recipes, but they are not
+-- offered)
 local function YourSkillLines()
     if not (GetProfessions and GetProfessionInfo) then
         return nil
@@ -151,13 +152,29 @@ local function YourSkillLines()
     local indexes = { GetProfessions() }
     for position = 1, 10 do
         local index = Num(indexes[position])
-        local skillLine = index and Num((select(7, GetProfessionInfo(index))))
-        if skillLine then
-            lines = lines or {}
-            lines[skillLine] = true
+        if index then
+            local _, _, rank, _, _, _, skillLine, modifier = GetProfessionInfo(index)
+            skillLine, rank = Num(skillLine), Num(rank)
+            if skillLine then
+                lines = lines or {}
+                lines[skillLine] = rank and rank + (Num(modifier) or 0) or true
+            end
         end
     end
     return lines
+end
+
+-- Your skill in a profession, false when you do not have it, nil when the client does not tell
+function ns.SkillOf(skillLine)
+    local lines = YourSkillLines()
+    if not lines then
+        return nil
+    end
+    local rank = lines[skillLine]
+    if rank == true then
+        return nil
+    end
+    return rank or false
 end
 
 -- The recipes you know that make an item, with their materials (Core.lua's makersOf); one whose materials the client

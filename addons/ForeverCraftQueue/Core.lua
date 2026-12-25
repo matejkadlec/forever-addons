@@ -609,10 +609,15 @@ function ns.NewRun()
 end
 
 -- A successful cast of a recipe: one craft of its row is made. Returns the row (nil when the recipe is not queued),
--- true when the row is finished and left the queue, and true when that emptied the queue.
-function ns.OnCrafted(queue, run, spellID)
+-- true when the row is finished and left the queue, and true when that emptied the queue. ofBatch: the cast is one of
+-- the run's own batch (ns.RunnerCast), so it counts also when its row has left the queue (FRV-1001).
+function ns.OnCrafted(queue, run, spellID, ofBatch)
     local index = ns.FindRow(queue, spellID)
     if not index then
+        if ofBatch then
+            run.crafts = run.crafts + 1
+            run.recipes[spellID] = true
+        end
         return nil
     end
     local row = queue[index]
@@ -663,7 +668,8 @@ end
 --   { kind = "stopping" } / { kind = "resume" }   Stop was pressed / taken back
 -- What it is told about the world (w): now, hardware (this call is a press), combat, crafting (a craft of yours
 -- runs: a cast, or casts left of a batch), casting (a craft's cast shows right now), moving, busy (another cast of
--- yours runs), openSkillLine, step() (ns.NextStep of now), onCooldown(row) (a recipe's own cooldown runs now).
+-- yours runs), openSkillLine, step() (ns.NextStep of now), onCooldown(row) (a recipe's own cooldown runs now),
+-- queued(recipeID) (the recipe still has a row).
 -- runner: active, stopping, phase ("craft": a batch runs, "open": a profession opens, "press": waiting for a
 -- press), batch, opening, press, contrast, error, auto
 
@@ -679,7 +685,7 @@ ns.AUTO_STRIKES = 2
 -- refused), nil (not tried yet); craftStrikes / openStrikes count the refused tries that a press then did;
 -- blocked: the game's last blocked call; build: the client build it was last seen on. Another build checks again
 -- what worked, but a refusal stays, with its blocked call (FRV-238: the game blocks a craft without a press, and a
--- try after every client update only brought its "Interface action failed" line back); Try again forgets it.
+-- try after every client update only brought its "Interface action failed" line back); /fcq debug retry forgets it.
 function ns.CleanAuto(saved, build)
     local auto = { craftStrikes = 0, openStrikes = 0, build = build }
     if type(saved) ~= "table" then
@@ -884,9 +890,11 @@ function ns.RunnerStep(runner, w)
             return nil
         end
         -- the batch is over: fewer crafts than asked for is an early end (an interrupt, full bags, moving), unless the
-        -- crafts it made put the recipe on cooldown: then it made what it could (FRV-1002)
+        -- crafts it made put the recipe on cooldown: then it made what it could (FRV-1002), or its row has left the
+        -- queue: then the queue wants none of the crafts it did not make (FRV-1001)
         if batch.own and batch.made < batch.asked
-            and not (batch.made >= 1 and w.onCooldown and w.onCooldown(batch.row)) then
+            and not (batch.made >= 1 and w.onCooldown and w.onCooldown(batch.row))
+            and not (w.queued and not w.queued(batch.recipeID)) then
             return Halt(runner, "early", { row = batch.row, made = batch.made, asked = batch.asked,
                 text = ErrorSince(runner, batch.time) })
         end
@@ -910,11 +918,25 @@ function ns.RunnerStep(runner, w)
     return nil
 end
 
--- A cast of yours started (kind "start") or succeeded ("success"): the run's own batch counts its recipe's casts
+-- The casts the run's own batch has left when they are more than its row still wants, else nil: the count was lowered
+-- or the row left the queue after the game was asked for the batch, and the AddOn has no call that shortens it
+-- (FRV-1001)
+function ns.CastsBeyond(runner, queue)
+    local batch = runner.active and runner.phase == "craft" and runner.batch
+    if not (batch and batch.own) then
+        return nil
+    end
+    local left = batch.asked - batch.made
+    local index = ns.FindRow(queue, batch.recipeID)
+    return left > (index and queue[index].count or 0) and left or nil
+end
+
+-- A cast of yours started (kind "start") or succeeded ("success"): the run's own batch counts its recipe's casts.
+-- Returns true when the cast is one of that batch.
 function ns.RunnerCast(runner, kind, spellID, now)
     local batch = runner.active and runner.phase == "craft" and runner.batch
     if not (batch and batch.own and spellID == batch.recipeID) then
-        return
+        return false
     end
     batch.last = now
     if not batch.started then
@@ -924,6 +946,7 @@ function ns.RunnerCast(runner, kind, spellID, now)
     if kind == "success" then
         batch.made = batch.made + 1
     end
+    return true
 end
 
 -- An error text of the game's own while the run goes (the reason of a refused start or an early end)

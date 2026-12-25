@@ -3,9 +3,11 @@ local _, ns = ...
 -- 3. Shared between players: an object you placed or found in range goes out as a short AddOn message (Core.lua's
 -- format: object, map, coordinates, placed or seen, age) to the other players who run the AddOn.
 -- Route: a custom chat channel the AddOn joins by itself, C_ChatInfo.SendAddonMessage with the CHANNEL distribution;
--- while the channel is not joined, the guild and your party or raid instead. Received reports are validated
+-- while the channel is not joined, or with "Share with: My guild and group only" (FRV-591), which leaves the channel, the
+-- guild and your party or raid instead. Received reports are validated
 -- (Core.lua), rate-limited per sender and merged with what is known. The chat lockdown is checked before every send;
--- SendAddonMessage's own result tells whether the game took a message.
+-- SendAddonMessage's own result tells whether the game took a message: only a message it took counts as sent, each
+-- route for itself, so what could not go out (no channel yet, the lockdown, a refusal) goes out later (FRV-1013).
 -- C_ChatInfo.AreOutgoingAddonChatMessagesRestricted() is only shown in /fcf debug: Blizzard reads it to load a
 -- tournament realm feature (CooldownBroadcaster, sent through C_Commentator), so it is expected to be true on normal
 -- realms and says nothing about C_ChatInfo.SendAddonMessage.
@@ -50,8 +52,10 @@ local VERIFY = 2
 -- and again after each change of the settings by the player
 local JOIN_RETRY = 60
 local MAX_JOIN_TRIES = 5
--- One entry is sent at most this often (seconds): an object you stay in range of goes out again after it
+-- One entry is sent at most this often on one route (seconds): an object you stay in range of goes out again after it
 local RESEND_INTERVAL = 300
+-- A message the game refused is tried again after this long (seconds), not at each of the 4 checks a second
+local REFUSED_RETRY = 15
 -- The highest chat channel number
 local MAX_CHANNELS = Constants and Constants.ChatFrameConstants and Constants.ChatFrameConstants.MaxChatChannels or 20
 -- Version of the one-time repair of an earlier version's permanent channel, saved per character. 2: the mark waits
@@ -71,15 +75,19 @@ local stats = {
     received = {},   -- distribution -> count
     invalid = 0,
     limited = 0,
-    ignored = 0,     -- "Show objects others found" off, or the object switched off
+    ignored = 0,     -- "Show objects others found" off, the object switched off, or not from the guild or the group
     lockdown = 0,    -- chat lockdown
-    noRoute = 0,     -- no channel, no guild, no group
+    noRoute = 0,     -- no channel, no guild, no group (an entry counts once per RESEND_INTERVAL)
     joinTries = 0,
     leaveTries = 0
 }
 local senders = {}
--- When each entry was last sent (weak keys: expired entries leave it with the list)
-local lastSent = setmetatable({}, { __mode = "k" })
+-- What each entry was told as on each map, and the last try on each route: entry -> { [map] = { x, y, routes =
+-- { [route] = { at (time()), took } } } }, for every entry shared since the login or /reload (weak keys: expired entries
+-- leave it with the list); the route "NONE" is a try without any. A report names one map, so an object at a border you
+-- are in range of from both sides goes out once for each (FRV-1009), also when you have changed the map before the
+-- first one could be sent (FRV-1032)
+local tries = setmetatable({}, { __mode = "k" })
 local prefixResult
 local lastInvalid
 local joinScheduled = false
@@ -202,10 +210,15 @@ local function ChatFilter(_, _, _, _, _, channelString, _, _, _, _, channelName)
 end
 ns.ShareChatFilter = ChatFilter
 
+-- True when the settings share with every player who runs the AddOn, false with your guild and group only
+local function ToEveryone()
+    return ns.GetDB().shareWith ~= ns.SHARE_GUILD_AND_GROUP
+end
+
 -- True when the AddOn should be in the channel
 local function WantsChannel()
     local db = ns.GetDB()
-    return db.enabled and (db.share or db.showShared)
+    return db.enabled and (db.share or db.showShared) and ToEveryone()
 end
 
 -- The name of an enum value (SendAddonMessage's result) for the debug lines
@@ -417,53 +430,165 @@ function ns.ScheduleChannel(delay)
     end)
 end
 
--- Send one message on one distribution and count the result
+-- Send one message on one distribution and count the result; returns true when the game took it. Only an answer that
+-- says otherwise is a refusal: one the client hides or does not give counts as taken, so nothing goes out twice
 local function Send(text, distribution, target)
+    local results = Enum and Enum.SendAddonMessageResult
     local ok, result = pcall(C_ChatInfo.SendAddonMessage, PREFIX, text, distribution, target)
-    stats.sent[distribution] = (stats.sent[distribution] or 0) + 1
-    stats.results[distribution] = ok and EnumName(Enum and Enum.SendAddonMessageResult, result) or "error"
+    local took = ok and (IsSecret(result) or result == nil or not results or result == results.Success)
+    stats.sent[distribution] = (stats.sent[distribution] or 0) + (took and 1 or 0)
+    stats.results[distribution] = ok and EnumName(results, result) or "error"
+    return took
 end
 
--- Share one entry you placed or found in range: at most once per RESEND_INTERVAL per entry, except with
--- force (your new placement goes out at once)
-function ns.ShareEntry(entry, force)
+-- An entry's report on the map it is on now (tries), a new one when it has none there, with the entry's place
+local function ReportOf(entry)
+    tries[entry] = tries[entry] or {}
+    local report = tries[entry][entry.map] or { routes = {} }
+    report.x, report.y = entry.x, entry.y
+    tries[entry][entry.map] = report
+    return report
+end
+
+-- True when a report may go out on a route now: not tried on it yet, or refused there REFUSED_RETRY ago
+local function IsDue(report, route, now)
+    local last = report.routes[route]
+    return not last or (not last.took and now - last.at >= REFUSED_RETRY)
+end
+
+-- True when a report has not reached the channel
+local function IsWaiting(report)
+    return not (report.routes.CHANNEL and report.routes.CHANNEL.took)
+end
+
+-- True when every report of the entry, on any map, reached all it is for: the channel, or with your guild and group only
+-- each of the routes open now
+local function HasArrived(entry, routes)
+    for _, report in pairs(tries[entry]) do
+        if ToEveryone() then
+            if IsWaiting(report) then
+                return false
+            end
+        else
+            for _, route in ipairs(routes) do
+                local last = report.routes[route.name]
+                if not (last and last.took) then
+                    return false
+                end
+            end
+        end
+    end
+    return true
+end
+
+-- The routes open now: the channel, or without it the guild and your party or raid. With your guild and group only the
+-- channel is none, also while the AddOn is still in it (it is left after a fight)
+local function Routes()
+    local id = ToEveryone() and ChannelID() or 0
+    if id > 0 then
+        return { { name = "CHANNEL", target = tostring(id) } }
+    end
+    local routes = {}
+    if IsInGuild and IsInGuild() then
+        routes[#routes + 1] = { name = "GUILD" }
+    end
+    if IsInRaid and IsInRaid() then
+        routes[#routes + 1] = { name = "RAID" }
+    elseif IsInGroup and IsInGroup() then
+        routes[#routes + 1] = { name = "PARTY" }
+    end
+    return routes
+end
+
+-- True while the AddOn may send: it and "Share the camp features I place or find" are on
+local function MaySend()
     local db = ns.GetDB()
-    if not (db.enabled and db.share) or not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then
+    return db.enabled and db.share and C_ChatInfo ~= nil and C_ChatInfo.SendAddonMessage ~= nil
+end
+
+-- Send an entry's report on a map on every open route it is due on (IsDue), never once the entry's lifetime is over
+local function SendReport(entry, map, report)
+    local now = time()
+    local age = now - entry.time
+    if age >= ns.OBJECT_BY_KEY[entry.key].duration then
+        return
+    end
+    local routes = Routes()
+    if #routes == 0 then
+        -- noted only for the count: a route that opens later is tried at once
+        if IsDue(report, "NONE", now) then
+            report.routes.NONE = { at = now, took = true }
+            stats.noRoute = stats.noRoute + 1
+        end
+        return
+    end
+    local text
+    for _, route in ipairs(routes) do
+        if IsDue(report, route.name, now) then
+            if InLockdown() then
+                stats.lockdown = stats.lockdown + 1
+                return
+            end
+            text = text or ns.EncodeReport({ key = entry.key, map = map, x = report.x, y = report.y,
+                kind = entry.kind, age = age })
+            local took = Send(text, route.name, route.target)
+            report.routes[route.name] = { at = now, took = took }
+            if took and HasArrived(entry, routes) then
+                entry.toSend = nil
+            end
+        end
+    end
+end
+
+-- Share one entry you placed or found in range: at most once per RESEND_INTERVAL on each route and map, and until the channel
+-- took it SharePending tries again (without the channel: on every route it has not reached yet). isPlacement: your new
+-- placement goes out at once, also in the entry of your earlier one
+function ns.ShareEntry(entry, isPlacement)
+    if isPlacement then
+        -- a new object: nothing of the earlier one goes out any more
+        tries[entry] = nil
+    end
+    if not MaySend() then
         return
     end
     local now = time()
-    if not force and lastSent[entry] and now - lastSent[entry] < RESEND_INTERVAL then
+    local report = ReportOf(entry)
+    for name, try in pairs(report.routes) do
+        if try.took and now - try.at >= RESEND_INTERVAL then
+            -- you are still at it: the route is told again
+            report.routes[name] = nil
+        end
+    end
+    if isPlacement then
+        entry.toSend = true
+    end
+    SendReport(entry, entry.map, report)
+end
+
+-- At every check: what the channel has not taken yet (it was not joined, the chat lockdown, a refusal), for each map it
+-- was found on, also when you have left it since. A placement and a soft target are reported only once, so they have no
+-- other way out. Each route gets a map's report once; a placement saved before a /reload goes out only from the
+-- character who placed it (another one of the account can be on another realm), as on the map it was on last
+function ns.SharePending(entries)
+    if not MaySend() then
         return
     end
-    if InLockdown() then
-        stats.lockdown = stats.lockdown + 1
-        return
-    end
-    lastSent[entry] = now
-    local text = ns.EncodeReport({ key = entry.key, map = entry.map, x = entry.x, y = entry.y, kind = entry.kind,
-        age = now - entry.time })
-    local id = ChannelID()
-    if id > 0 then
-        Send(text, "CHANNEL", tostring(id))
-        return
-    end
-    -- no channel: the guild and the group
-    local sent = false
-    if IsInGuild and IsInGuild() then
-        Send(text, "GUILD")
-        sent = true
-    end
-    if IsInRaid and IsInRaid() then
-        Send(text, "RAID")
-        sent = true
-    elseif IsInGroup and IsInGroup() then
-        Send(text, "PARTY")
-        sent = true
-    end
-    if not sent then
-        stats.noRoute = stats.noRoute + 1
+    for _, entry in ipairs(entries) do
+        if ns.IsObjectEnabled(entry.key) then
+            if not tries[entry] and entry.toSend and entry.owner == ns.CharKey() then
+                ReportOf(entry)
+            end
+            for map, report in pairs(tries[entry] or {}) do
+                if IsWaiting(report) then
+                    SendReport(entry, map, report)
+                end
+            end
+        end
     end
 end
+
+-- Where the messages of your guild and group come from
+local CLOSE = { GUILD = true, RAID = true, PARTY = true, INSTANCE_CHAT = true }
 
 -- A message of another player who runs the AddOn
 local function OnAddonMessage(prefix, text, distribution, sender)
@@ -473,7 +598,7 @@ local function OnAddonMessage(prefix, text, distribution, sender)
     text, distribution, sender = PlainString(text), PlainString(distribution) or "?", PlainString(sender)
     stats.received[distribution] = (stats.received[distribution] or 0) + 1
     local db = ns.GetDB()
-    if not (db.enabled and db.showShared) then
+    if not (db.enabled and db.showShared) or not (ToEveryone() or CLOSE[distribution]) then
         stats.ignored = stats.ignored + 1
         return
     end
@@ -532,6 +657,7 @@ function ns.DebugShareLines()
         chatRestriction = Show(C_RestrictedActions.IsAddOnRestrictionActive(Enum.AddOnRestrictionType.Chat))
     end
     lines[#lines + 1] = string_format(L.DEBUG_SEND_STATE, restricted, lockdown, chatRestriction, prefixResult or "?")
+    lines[#lines + 1] = string_format(L.DEBUG_SHARE_WITH, ns.settings:Describe("shareWith", ns.GetDB().shareWith))
     lines[#lines + 1] = string_format(L.DEBUG_ROUTES, Show(IsInGuild and IsInGuild()), Show(IsInGroup and IsInGroup()),
         Show(IsInRaid and IsInRaid()))
     lines[#lines + 1] = string_format(L.DEBUG_SENT, CountsText(stats.sent, stats.results), stats.lockdown,
@@ -556,7 +682,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         -- the game names the AddOn and the function; if joining the channel is protected, the guild and the
         -- group stay the route and the AddOn does not try again
         local addon, call = ...
-        if PlainString(addon) == ns.ADDON_FULL_NAME then
+        if PlainString(addon) == ns.ADDON_NAME then
             blockedCall = PlainString(call) or "?"
         end
     elseif event == "CHANNEL_UI_UPDATE" or event == "CHAT_MSG_CHANNEL_NOTICE" then

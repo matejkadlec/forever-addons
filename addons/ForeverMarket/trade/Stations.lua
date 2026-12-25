@@ -10,7 +10,7 @@ local _, FM = ...
 -- with crafts left needs another: what was bought before counts no more.
 --
 -- pick.stations = the stations of a pick, in the recipe's order, as its plan saw them: { key, name, how, price, from,
--- shared, ah, learn, short, gap } each. how:
+-- shared, ah, learn, short, gap, mat, mats, crafts, secs, done } each. how:
 --   held       one in your bags, bank or mail
 --   placed     you placed one that still stands
 --   buy        none of yours: one from the AH at `price`, in the sniper's list (FM.PickBuysLeft) and the Buy tab's
@@ -20,18 +20,24 @@ local _, FM = ...
 --   make       its recipe learned, no price known for it or its materials
 --   none       none of yours and none to be had now
 --   short      you hold one but your skill cannot place it (`short`: the text that says so, gap: the points missing)
--- shared: the number of picks its price is shared by (FRV-407). Plain data: a frozen pick is saved with it. A pick frozen
--- before 1.203 has none: its station is among the tools of its buy step.
+-- shared: the number of picks its price is shared by (FRV-407). mat: the material that needs it when the pick's own recipe
+-- does not (FRV-1003: the plan crafts that material itself; mats: more than one does); done: the pick has crafted them all.
+-- secs, crafts = { [material] = seconds }: the crafting there, the pick's own crafts and each material's (FRV-1004), camp
+-- features only. Plain data: a frozen pick is saved with it. A pick frozen before 1.203 has none: its station is among the
+-- tools of its buy step.
 
 local type = type
 local ipairs = ipairs
 local tonumber = tonumber
 local tostring = tostring
 local math_max = math.max
+local math_floor = math.floor
+local math_ceil = math.ceil
 local string_format = string.format
 
 local EMPTY = {}
 local STANDS = 15 * 60 -- seconds a placed station stands (the use spells' duration in the client's tables)
+local MARGIN = 60 -- seconds of them no craft is planned for: the way to the station, its window, the next recipe (FRV-1004)
 local RED, ORANGE = "|cFFFF5555", "|cFFFF9933"
 
 local function M(copper) return FM.FormatMoney(copper) end
@@ -57,6 +63,55 @@ function FM.StationPlaced(key)
     local at = tonumber(Placed()[key])
     if not at or at + STANDS <= FM.Now() then return nil end
     return at + STANDS
+end
+
+-- The seconds of crafting that fit at a camp station of a pick (FRV-1004): its 15 minutes, for one of yours that stands
+-- already the whole minutes left of them, less the margin. other: another character's, whose placed one is not seen
+function FM.StationSeconds(s, other)
+    local till = not other and s.key and FM.StationPlaced(s.key) or nil
+    return math_max(0, (till and math_floor((till - FM.Now()) / 60) * 60 or STANDS) - MARGIN)
+end
+
+-- "the Tanning Rack stands 15 minutes", "the Tanning Rack stands only 4 more minutes"
+function FM.StationStandsText(s, other)
+    local till = not other and s.key and FM.StationPlaced(s.key) or nil
+    if not till then return string_format("the %s stands %d minutes", s.name, STANDS / 60) end
+    local left = math_max(1, math_floor((till - FM.Now()) / 60))
+    return string_format("the %s stands only %d more minute%s", s.name, left, left == 1 and "" or "s")
+end
+
+-- Your own picks are never made smaller (FRV-1004): when those you accepted, froze, added or set a number for alone take
+-- longer at one station than it stands, each of them says so; a frozen one counts what it has left now, no more than its
+-- plan knew. picks: the plan's; the notes are marked camp, as FM.AddCampNotes', which takes the earlier ones off first
+-- (FM.CampRemark)
+function FM.StationTimeNotes(picks)
+    local all, of = {}, {}
+    local function Each(fn)
+        for _, p in ipairs(picks) do
+            if (p.frozen or p.amountSet) and not p.extra and not p.done and type(p.campSecs) == "table" then
+                local now = p.frozen and (FM.CampShown(p) or EMPTY)
+                for id, secs in pairs(p.campSecs) do
+                    secs = now and math.min(secs, now[id] or 0) or secs
+                    if secs > 0 then fn(p, id, secs) end
+                end
+            end
+        end
+    end
+    Each(function(p, id, secs)
+        all[id] = (all[id] or 0) + secs
+        for _, s in ipairs(type(p.stations) == "table" and p.stations or EMPTY) do
+            if id:sub(-#s.name - 1) == "@" .. s.name then of[id] = { s = s, other = p.char ~= nil } end
+        end
+    end)
+    Each(function(p, id)
+        local e = of[id]
+        if e and all[id] > FM.StationSeconds(e.s, e.other) + 0.5 then
+            p.reasons = type(p.reasons) == "table" and p.reasons or {}
+            local text = string_format("Your own picks craft %d min at the %s: %s. Craft the rest at another one an hour later.",
+                math_ceil(all[id] / 60), e.s.name, FM.StationStandsText(e.s, e.other))
+            p.reasons[#p.reasons + 1] = { "n", text, ORANGE, camp = true }
+        end
+    end)
 end
 
 -- When a character (nil: yours) placed its last camp feature, epoch seconds; nil when none is known (FM.CampCooldownLeft)
@@ -139,11 +194,30 @@ local function Units(pick, key)
     return n
 end
 
+-- Whether a pick still needs a station: one only its materials are crafted at (FRV-1003) not once it has crafted them all
+local function Needed(pick, s)
+    if not s.mat then return true end
+    if s.done then return false end
+    for key in pairs(type(s.crafts) == "table" and s.crafts or EMPTY) do
+        if not FM.CraftsLeft or FM.CraftsLeft(pick, key) > 0 then return true end
+    end
+    return s.crafts == nil
+end
+
+-- Whether a pick has crafted all the materials a station was for (FRV-1003): it needs it no more
+function FM.StationDone(pick, s) return s.mat ~= nil and not Needed(pick, s) end
+
+-- The materials a station is for when the pick's own recipe does not need it (FRV-1003): " for Cured Rugged Hide"
+local function ForMaterial(s)
+    return s.mat and " for " .. (s.mats and "its materials" or tostring(FM.GetName(s.mat))) or ""
+end
+
 -- Whether a pick still has to buy a station of its plan at the AH: 1 or 0. Not once one was bought for it, is yours or
--- stands already; again when that one is used up and the pick is not completed (FM.PickBuysLeft asks FM.PickDone). logged,
--- upTo: as FM.PickBuysLeft's (the purchase log alone)
+-- stands already, nor once it needs none any more; again when that one is used up and the pick is not completed
+-- (FM.PickBuysLeft asks FM.PickDone). logged, upTo: as FM.PickBuysLeft's (the purchase log alone)
 function FM.StationToBuy(pick, s, logged, upTo)
     if s.how ~= "buy" or Bought(pick, s.key, upTo) > 0 then return 0 end
+    if not Needed(pick, s) then return 0 end
     if logged or upTo then return 1 end
     if FM.SnipeInFlight and FM.SnipeInFlight(s.key) > 0 then return 0 end
     return Units(pick, s.key) <= 0 and (pick.char or not FM.StationPlaced(s.key)) and 1 or 0
@@ -155,8 +229,8 @@ local function ShownPicks()
 end
 
 -- Whether a pick gets a station (s) by itself: it buys one or crafts one. Not one whose own is used up, that has none to
--- be had, that uses another pick's, or that needs none now (a Stock pick only lists what you hold). One frozen before
--- 1.203 has no stations: the names its plan bought or crafted
+-- be had, that uses another pick's, or that needs none now (a Stock pick only lists what you hold) or no more (FRV-1003).
+-- One frozen before 1.203 has no stations: the names its plan bought or crafted
 local function Gets(of, s)
     if type(of.stations) ~= "table" then
         for _, list in ipairs({ of.toolsToBuy or EMPTY, of.stationsMade or EMPTY }) do
@@ -166,6 +240,7 @@ local function Gets(of, s)
     end
     for _, o in ipairs(of.stations) do
         if o.key == s.key then
+            if not Needed(of, o) then return false end
             if o.how == "buy" then return Bought(of, o.key) <= 0 or (FM.SnipeInFlight and FM.SnipeInFlight(o.key) or 0) > 0 end
             return o.how == "craft" or o.how == "blueprint" or o.how == "make"
         end
@@ -229,10 +304,14 @@ function FM.StationSnipedText(paused)
 end
 
 -- The tools a pick gets that a later pick of the plan can use, of the names in tools (its took.tools): without a station
--- it has not, as nobody gets one (none, short), another pick gets it (ride, left), or its own is used up (gone)
+-- it has not, as nobody gets one (none, short), another pick gets it (ride, left), its own is used up (gone), or it needs
+-- none any more and never got one (FRV-1003)
 function FM.PickBrings(pick, tools)
     local how, out = {}, {}
-    for _, s in ipairs(type(pick.stations) == "table" and pick.stations or EMPTY) do how[s.name] = Now(pick, s) end
+    for _, s in ipairs(type(pick.stations) == "table" and pick.stations or EMPTY) do
+        local now = Now(pick, s)
+        how[s.name] = (now == "held" or now == "placed" or now == "bought" or now == "gone" or Needed(pick, s)) and now or "none"
+    end
     local known = not FM.StockKnown or FM.StockKnown() -- (bags that read empty after a login are no station gone)
     for _, name in ipairs(type(tools) == "table" and tools or EMPTY) do
         local h = how[name]
@@ -250,6 +329,8 @@ function FM.StationsPaid(pick, upTo)
         local now = Now(pick, s)
         local have = not upTo and (now == "held" or now == "placed")
         if s.how == "buy" and (have or FM.StationToBuy(pick, s, true, upTo) == 0) then
+            gold = gold + (tonumber(s.price) or 0)
+        elseif s.how == "craft" and not Needed(pick, s) then
             gold = gold + (tonumber(s.price) or 0)
         elseif (s.how == "craft" or s.how == "blueprint") and (now == "held" or now == "placed")
             and not (upTo and FM.CraftedSince and (FM.CraftedSince(s.key, upTo, nil, nil, pick.char) or 0) > 0) then
@@ -290,7 +371,8 @@ end
 function FM.PickStationStep(pick, planned)
     local parts = {}
     for _, s in ipairs(type(pick) == "table" and type(pick.stations) == "table" and pick.stations or EMPTY) do
-        parts[#parts + 1] = StepOf(pick, s, planned and s.how or Now(pick, s), planned)
+        local step = (planned or Needed(pick, s)) and StepOf(pick, s, planned and s.how or Now(pick, s), planned)
+        parts[#parts + 1] = step and step .. ForMaterial(s) or nil
     end
     return parts[1] and table.concat(parts, ", ") or nil
 end
@@ -353,6 +435,8 @@ function FM.PickStationText(pick, s)
     if shared and (how == "buy" or how == "craft" or how == "ride") then
         text = text .. string_format(", its price shared by the %d picks that need it", shared)
     end
+    if not Needed(pick, s) then text, color = "needed no more", nil end
+    text = text .. (s.mat and string_format(" (%s)", ForMaterial(s):sub(2)) or "")
     if s.short then text, color = text .. "." .. s.short, RED end
     return s.name .. ", " .. text, color, text
 end

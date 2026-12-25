@@ -1,6 +1,7 @@
 local _, ns = ...
 
--- Small parts of the AddOn's own frames, shared by the window (Window.lua, StatsTab.lua) and the tracker (Tracker.lua)
+-- Small parts of the AddOn's own frames, shared by the window (Window.lua, StatsTab.lua, CharactersTab.lua) and the
+-- tracker (Tracker.lua)
 
 local math_max = math.max
 local math_min = math.min
@@ -60,6 +61,29 @@ function ns.SetTip(owner, text)
     owner:SetScript("OnLeave", function()
         GameTooltip:Hide()
     end)
+end
+
+-- A question in orange with its two buttons, in place of a tab's controls until it is answered (FRV-686): Answered(yes)
+-- runs at a click. The tab sets text and places it
+function ns.CreateConfirm(parent, width, no, yes, Answered)
+    local confirm, orange = CreateFrame("Frame", nil, parent), ns.TEXT_COLORS.ORANGE
+    confirm:SetSize(width, 24)
+    confirm.text = ns.CreateText(confirm, "GameFontHighlightSmall", width - 218)
+    confirm.text:SetPoint("LEFT", confirm, "LEFT", 4, 0)
+    confirm.text:SetTextColor(orange[1], orange[2], orange[3])
+    local function Button(text, x, answer)
+        local button = CreateFrame("Button", nil, confirm, "UIPanelButtonTemplate")
+        button:SetSize(100, 22)
+        button:SetPoint("RIGHT", confirm, "RIGHT", x, 0)
+        button:SetText(text)
+        button:SetScript("OnClick", function()
+            Answered(answer)
+        end)
+        return button
+    end
+    confirm.keep = Button(no, 0, false)
+    confirm.delete = Button(yes, -106, true)
+    return confirm
 end
 
 -- A scroll frame of this width with the frame it scrolls; its bar, right of it, is there only when it is needed

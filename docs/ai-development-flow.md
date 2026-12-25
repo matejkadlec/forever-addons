@@ -23,7 +23,7 @@ They are entry points into this document, not a second source of truth: every ru
 ### Project facts
 
 - Project `FRV` on `envelopment.atlassian.net`; statuses To Do -> In Progress -> In Review -> Done ([AGENTS.md, Issue Tracking](../AGENTS.md#issue-tracking-jira)). There are no other statuses: do not look for or create any
-- The tools attach a few minutes after a session starts: wait and retry each minute, as that section says
+- The tools may attach only a few minutes after a session starts: while they are missing, wait and retry each minute, as that section says
 - Move a ticket by the transition whose target is the wanted status, and read the returned status: it must be the target
 - Priority: the Jira field Priority (Highest, High, Medium, Low, Lowest) is set on every ticket. It comes first in the order of the To Do candidates, the board order only within one priority (_Intake and batch selection_, step 3)
 - Labels ([AGENTS.md, Issue Tracking](../AGENTS.md#issue-tracking-jira)): the AddOn's label (the table in [AGENTS.md, AddOn Labels](../AGENTS.md#addon-labels), `tooling` for the repository itself, `all-addons` for every first-party AddOn at once), `fable-5.2` (only that model may do it), `in-game-qa` (its pull request waits for the maintainer's test), `decision` (waits for his decision)

@@ -7,7 +7,9 @@ local _, ns = ...
 -- ReminderChecks.lua.
 
 local ipairs = ipairs
+local math_abs = math.abs
 local math_max = math.max
+local math_min = math.min
 local pairs = pairs
 local tostring = tostring
 
@@ -20,8 +22,14 @@ ns.REMINDER_KINDS = {
 -- The kinds from the top line down
 local LINE_ORDER = { "missing", "wrong", "expiring" }
 
--- "Warn before a buff runs out"
+-- "Warn before a buff runs out", and for a short buff never earlier than this part of its length: a tenth
 ns.WARN_BEFORE = { min = 10, max = 600 }
+local WARN_PART = 10
+
+-- A buff read at most this many seconds after it began still has all its charges
+local FRESH_SECONDS = 2
+-- Two ends of the same spell's buff this close to each other are one and the same buff
+local SAME_END_SECONDS = 2
 
 -- The options that several reminders of a class go by, above them on its tab
 function ns.ClassReminderOptions(class)
@@ -33,6 +41,8 @@ function ns.UsesReminderOption(entry, key)
     return entry.combatDelay == key or entry.petOption == key
         or entry.needsOption ~= nil and entry.needsOption.option == key
         or entry.switchTo ~= nil and entry.switchTo.option == key
+        or entry.expected ~= nil and entry.expected.option == key
+        or entry.form ~= nil and entry.form.delay == key
 end
 
 -- True if a reminder counts with these options (its needsOption)
@@ -102,25 +112,37 @@ end
 --   learned   [entry] = a spell the character knows of those it needs, true when it needs none, nil: it does not count
 --             (ns.REMINDERS, spells and needs)
 --   knows     [spell ID] = whether the character knows it, for every spell of the entries
+--   lastKnows the same, but a spell the client denies now counts as known until a second look has confirmed the loss
 --   groups    [entry] = how its buffs stand, for every entry whose buffs the engine follows itself: status ("present",
 --             "absent" or "unknown"), spellID (the last one that was up), expires (nil: never), source ("read", "bar", "cast",
---             "death", "end") and at, when that was, isOwn (the player's own, nil: not known); spells: spell ID -> its
---             spell of the entry, wanted: the choice that alone counts (nil: every spell)
+--             "death", "end", "hits", "pet") and at, when that was, isOwn (the player's own, nil: not known); duration: the
+--             buff's whole length, count: its charges (nil: not known) and countSource, where they are known from ("read",
+--             "cast", "hits"); spells: spell ID -> its spell of the entry, wanted: the choice that alone counts (nil: every
+--             spell), charges: the entry's, full: spell -> the charges of a fresh buff as read (SetRead), hitAt: when a hit took
+--             the last charge; since: when its status or spell last changed; shown: [spell ID] = true for one whose buff the
+--             client has shown. For the check "form" also right: [spell ID] = true for the right forms, lastRight: the one
+--             that was on last, offSince: when it went off, or when it was first known that none is on (nil: one is on, or
+--             unknown)
 --   byID      spell ID -> a list of { group, spell }
 --   heldKind, heldSince   [entry] = the kind of line its state asks for and since when
 function ns.NewReminderState()
-    return { entries = {}, learned = {}, knows = {}, groups = {}, byID = {}, heldKind = {}, heldSince = {} }
+    return { entries = {}, learned = {}, knows = {}, lastKnows = {}, groups = {}, byID = {}, heldKind = {}, heldSince = {} }
 end
 
--- Find out which reminders count for the character; IsKnown(spellID): the client's answer. Returns whether one that
--- counted does not any more
-function ns.ReadLearned(state, IsKnown)
-    local wasLearned, isLess = state.learned, false
-    local learned, knows = {}, {}
+-- Find out which reminders count for the character; IsKnown(spellID): the client's answer; isSecondLook: true when it was
+-- asked again after a loss, which confirms every loss seen before this look. Returns whether a spell that was known is not
+-- any more: what a line says can go by each of them
+function ns.ReadLearned(state, IsKnown, isSecondLook)
+    local wasLearned, didKnow, didLastKnow, isLess = state.learned, state.knows, state.lastKnows, false
+    local learned, knows, lastKnows = {}, {}, {}
     local function FindKnown(ids, found)
         for _, spellID in ipairs(ids) do
             if knows[spellID] == nil then
                 knows[spellID] = IsKnown(spellID)
+                isLess = isLess or didKnow[spellID] == true and not knows[spellID]
+                -- one lost only in this look has had no second look yet
+                lastKnows[spellID] = knows[spellID]
+                    or didLastKnow[spellID] == true and (not isSecondLook or didKnow[spellID] == true)
             end
             found = found or knows[spellID] and spellID or nil
         end
@@ -133,14 +155,31 @@ function ns.ReadLearned(state, IsKnown)
         end
         if entry.needs then
             found = FindKnown(entry.needs, nil)
+        elseif entry.form then
+            found = nil
+            for _, spell in ipairs(entry.form.right) do
+                found = FindKnown(spell.ids, found)
+            end
         elseif not entry.spells then
             found = true
         end
         learned[entry] = found
         isLess = isLess or wasLearned[entry] ~= nil and found == nil
     end
-    state.learned, state.knows = learned, knows
+    state.learned, state.knows, state.lastKnows = learned, knows, lastKnows
     return isLess
+end
+
+-- Why a reminder that is known does not count for the character: "level" (under its minLevel, or a level nobody knows),
+-- "spell" (without the one of its onlyWith); nil when it counts
+function ns.WhyNotForCharacter(state, entry, options, level)
+    local with = entry.onlyWith
+    if entry.minLevel and not (level and level >= entry.minLevel) then
+        return "level"
+    elseif with and not (state.knows[with.spellID] or options[with.unless]) then
+        return "spell"
+    end
+    return nil
 end
 
 -- True if a spell of a group is one the player wants
@@ -152,7 +191,7 @@ end
 function ns.SetReminders(state, entries, options)
     local groups, byID = {}, {}
     for _, entry in ipairs(entries) do
-        if entry.spells and not entry.tracks then
+        if entry.spells and not (entry.tracks or entry.items) then
             local group = state.groups[entry] or { status = "unknown" }
             local wanted = entry.choice and options[entry.choice.option]
             wanted = wanted ~= "any" and wanted or nil
@@ -165,7 +204,13 @@ function ns.SetReminders(state, entries, options)
                     group.status = "unknown"
                 end
             end
-            group.spells = {}
+            group.spells, group.charges, group.full, group.shown = {}, entry.charges, group.full or {}, group.shown or {}
+            group.right = entry.form and {} or nil
+            for _, spell in ipairs(entry.form and entry.form.right or {}) do
+                for _, spellID in ipairs(spell.ids) do
+                    group.right[spellID] = true
+                end
+            end
             groups[entry] = group
             for _, spell in ipairs(entry.spells) do
                 for _, spellID in ipairs(spell.ids) do
@@ -179,10 +224,64 @@ function ns.SetReminders(state, entries, options)
     state.entries, state.groups, state.byID = entries, groups, byID
 end
 
--- Note how a group stands now
+-- Follow since when no right form is on. What was unknown in between starts anew: a right one can have been on
+local function NoteRightForm(group, now)
+    if group.status == "present" and group.right[group.spellID] then
+        group.lastRight, group.offSince = group.spellID, nil
+    elseif group.status == "unknown" then
+        group.offSince = nil
+    else
+        group.offSince = group.offSince or now
+    end
+end
+
+-- Note how a group stands now; the length of its buff and its charges are not known until they are set
 local function SetGroup(group, status, spellID, expires, source, now, isOwn)
+    if group.status ~= status or group.spellID ~= spellID then
+        group.since = now
+    end
     group.status, group.spellID, group.expires, group.source, group.at = status, spellID, expires, source, now
     group.isOwn = isOwn
+    group.duration, group.count, group.countSource = nil, nil, nil
+    if group.right then
+        NoteRightForm(group, now)
+    end
+end
+
+-- True if a buff that was read is the one a group already knows
+local function IsSameBuff(group, aura)
+    if group.status ~= "present" or group.spellID ~= aura.spellID then
+        return false
+    elseif group.expires and aura.expires then
+        return math_abs(group.expires - aura.expires) <= SAME_END_SECONDS
+    end
+    return group.expires == aura.expires
+end
+
+-- Take over a buff that the client shows. One that does not tell its charges keeps those known of the same buff. A fresh one
+-- tells how many a full set has. In a fight it can have lost some before the first look, so fewer than known counts only
+-- when no fight touched it (isUntouched) and no hit was counted
+local function SetRead(group, aura, now, isUntouched)
+    local count, countSource = aura.count, "read"
+    local isSame = IsSameBuff(group, aura)
+    -- a second look at a fresh buff can come after its first hit
+    local isFirstLook = not (isSame and group.countSource == "read")
+    local isWhole = isUntouched and not (isSame and group.countSource == "hits")
+    if not count and isSame then
+        count, countSource = group.count, group.countSource
+    end
+    local spell = group.spells[aura.spellID]
+    SetGroup(group, "present", aura.spellID, aura.expires, "read", now, aura.isOwn)
+    group.duration = aura.duration or spell.duration
+    group.count, group.countSource = count, count and countSource
+    group.shown[aura.spellID] = true
+    if isFirstLook and aura.count and aura.expires and aura.duration
+        and aura.expires - now >= aura.duration - FRESH_SECONDS then
+        local known = group.full[spell] or group.charges and group.charges.full
+        if isWhole or not known or aura.count > known then
+            group.full[spell] = aura.count
+        end
+    end
 end
 
 -- True for a buff that ends later than another one (nil: there is none yet); without an end it lasts longest
@@ -200,12 +299,30 @@ local function IsAllReadable(group, readable)
     return true
 end
 
+-- True if a buff that is not there says that its spell is off. A form may have no buff at all (a Warrior's stances), so
+-- only one whose buff was seen can be missed among them. Once every form of the group has shown one (Shadowform, the only
+-- one of its group), none of them is on, also after one was left in a fight unseen
+local function IsMissedAsBuff(group)
+    if not group.right or group.status == "present" and group.shown[group.spellID] then
+        return true
+    end
+    for spellID in pairs(group.spells) do
+        if not group.shown[spellID] then
+            return false
+        end
+    end
+    return true
+end
+
 -- What the client shows of the player's buffs:
---   auras       { spellID, expires (nil: never), isOwn (nil: hidden) } of each readable buff of a followed spell
+--   auras       { spellID, expires (nil: never), duration (its whole length), isOwn (nil: hidden), count (its charges, nil:
+--               hidden or none) } of each readable buff of a followed spell
 --   isComplete  no buff of the player was hidden: what is not in auras is not there
 --   readable    [spell ID] = true: this spell's buff is not hidden now, whatever the others are
+--   sinceCombat   seconds since the last fight, 0 in one, nil: there was none
 -- A group that this says nothing about keeps what was known
 function ns.OnReminderBuffs(state, list, now)
+    local isUntouched = not list.sinceCombat or list.sinceCombat > FRESH_SECONDS
     for entry, group in pairs(state.groups) do
         local longest, isProven = nil, true
         for _, aura in ipairs(list.auras) do
@@ -220,8 +337,8 @@ function ns.OnReminderBuffs(state, list, now)
             end
         end
         if longest then
-            SetGroup(group, "present", longest.spellID, longest.expires, "read", now, longest.isOwn)
-        elseif isProven and (list.isComplete or IsAllReadable(group, list.readable)) then
+            SetRead(group, longest, now, isUntouched)
+        elseif isProven and (list.isComplete or IsAllReadable(group, list.readable)) and IsMissedAsBuff(group) then
             SetGroup(group, "absent", group.spellID, nil, "read", now)
         end
     end
@@ -255,6 +372,19 @@ function ns.OnStanceBar(state, forms, now)
     end
 end
 
+-- A form that changes comes at most this many seconds after what changes it: the player's cast or death
+local EXPLAINS_FORM = { cast = 1, death = 1 }
+
+-- The client told that the player's form changed, after its buffs and the stance bar were looked at. Leaving a form is no
+-- cast: a group of the check "form" that neither of them told about at this moment, and no cast just before, is unknown now
+function ns.OnFormChange(state, now)
+    for _, group in pairs(state.groups) do
+        if group.right and group.status ~= "unknown" and now - group.at > (EXPLAINS_FORM[group.source] or 0) then
+            SetGroup(group, "unknown", group.spellID, nil, nil, now)
+        end
+    end
+end
+
 -- The player cast a spell; target: "self", "other", nil when the client does not tell. Returns whether it is followed
 function ns.OnReminderCast(state, spellID, target, now)
     local uses = state.byID[spellID]
@@ -270,6 +400,10 @@ function ns.OnReminderCast(state, spellID, target, now)
                 -- it also takes the place of another spell of its group
                 if isOnPlayer then
                     SetGroup(group, "present", spellID, spell.duration and now + spell.duration or nil, "cast", now, true)
+                    group.duration = spell.duration
+                    if group.charges then
+                        group.count, group.countSource = group.full[spell] or group.charges.full, "cast"
+                    end
                 else
                     SetGroup(group, "unknown", group.spellID, nil, nil, now)
                 end
@@ -290,6 +424,34 @@ function ns.OnReminderDeath(state, now)
     end
 end
 
+-- The player's pet is gone, or another one is out: a buff that goes with it is off, until the client shows it again or the
+-- player casts it. Returns whether there is one
+function ns.OnReminderPetChange(state, now)
+    local isFollowed = false
+    for entry, group in pairs(state.groups) do
+        if entry.endsWithPet then
+            SetGroup(group, "absent", group.spellID, nil, "pet", now)
+            isFollowed = true
+        end
+    end
+    return isFollowed
+end
+
+-- The player summoned a demon of ns.DEMONS: the buff of Demonic Sacrifice ends, with Demonic Pact only that of the same demon.
+-- hasPact: whether the player has that talent, nil: not known. Where nobody can tell, the buff is unknown now
+function ns.OnReminderSummon(state, demon, hasPact, now)
+    for _, group in pairs(state.groups) do
+        local spellID = group.spellID
+        if group.status == "present" and group.spells[demon.effect] then
+            if hasPact == false or spellID == demon.effect then
+                SetGroup(group, "absent", spellID, nil, "cast", now)
+            elseif hasPact == nil or spellID == ns.DEMONIC_SACRIFICE then
+                SetGroup(group, "unknown", spellID, nil, nil, now)
+            end
+        end
+    end
+end
+
 -- How the buffs of a reminder stand now; one whose end has passed is gone
 function ns.GetReminderBuff(state, entry, now)
     local group = state.groups[entry]
@@ -299,53 +461,117 @@ function ns.GetReminderBuff(state, entry, now)
     return group
 end
 
+-- What UNIT_COMBAT calls a hit without damage (Blizzard's CombatFeedback.lua). Whether an absorbed one takes a charge is
+-- not known: it takes none here, for a count that stays too high only shows its line late
+local NO_DAMAGE = { ABSORB = true, BLOCK = true, RESIST = true }
+
+-- True if a UNIT_COMBAT of the player is a hit taken: its event and flagText, both plain
+function ns.IsHitTaken(event, flagText)
+    return event == "WOUND" and not NO_DAMAGE[flagText]
+end
+
+-- True if a reminder counts the hits taken in a fight with these options
+function ns.CountsHits(entry, options)
+    local hits = entry.charges and entry.charges.hits
+    return hits ~= nil and (not hits.option or options[hits.option] == true)
+end
+
+-- The player took a hit: it uses up one charge of each buff whose entry counts such hits, while the client hides the buff
+-- (IsReadable(spellID) false: else its charges are read). Without a charge left the buff is gone. Returns whether a count
+-- changed
+function ns.OnReminderHit(state, options, isPhysical, IsReadable, now)
+    local isNews = false
+    for entry in pairs(state.groups) do
+        if ns.CountsHits(entry, options) and (isPhysical or not entry.charges.hits.isPhysical) then
+            local group, recovery = ns.GetReminderBuff(state, entry, now), entry.charges.hits.recovery or 0
+            if group.status == "present" and group.count and not (group.hitAt and now < group.hitAt + recovery)
+                and not IsReadable(group.spellID) then
+                isNews, group.hitAt = true, now
+                group.count, group.countSource = group.count - 1, "hits"
+                if group.count <= 0 then
+                    SetGroup(group, "absent", group.spellID, nil, "hits", now)
+                end
+            end
+        end
+    end
+    return isNews
+end
+
 --------------------------------------------------------------------------------
 -- The lines
 --------------------------------------------------------------------------------
 
 -- How a reminder stands, by its entry's check: (state, entry, facts) -> the kind of line it asks for (nil: none), when
--- that changes by time alone (nil: never), the spell it is about (nil: any of the entry's) and which of the entry's
--- moreTexts says it (nil: the text of the kind). facts:
+-- that changes by time alone (nil: never), the spell it is about (nil: any of the entry's), which of the entry's
+-- moreTexts says it (nil: the text of the kind), and a table with what else its line says (nil: nothing): count, hand, icon
+-- (a texture instead of the spell's), name (for a spell whose name the client does not tell), buff (a name instead of the
+-- spell's), item (the item ID behind {item}). facts:
 --   now            the time
 --   warnBefore     "Warn before a buff runs out"
 --   options        the settings' reminders.options
 --   inCombat, combatStartedAt, hasEnemy   as in Conditions.lua
 --   isGrouped      in a party or raid of the player's own
---   isMounted, isBattleground   where the player is
+--   isMounted, isBattleground, instanceType   where the player is
+--   level          the player's level, nil: not known
 --   spec           the skill line of the player's spec (Spec.lua), nil without one
---   seal, sealEnds       how the seal tracking stands ("present", "absent", "unknown") and when the seal ends
+--   GetTracked(key)   how the tracking of an entry of Spells.lua stands ("present", "absent", "unknown") and when that ends
 --   hasSealHelper  the Unsealed Wrath text looks after the seals
 --   HasTalent(spellID)   whether the player has a talent of ns.REMINDER_TALENTS, nil: not known (Spec.lua)
---   signs, tracking, pet, ammo   what the entries' reads name (ReminderReads.lua), in the form ReminderChecks.lua takes
+--   signs, tracking, pet, ammo, weapons, items, itemsAtStart, soulstone, shield   what the entries' reads name
+--                  (ReminderReads.lua), in the form ReminderChecks.lua takes
+--   totems         what is known of the Shaman's totems (Totems.lua), nil while nobody follows them
 ns.REMINDER_CHECKS = {}
+
+-- True if the charges are known and under the number of the entry's option for them
+function ns.AreChargesLow(entry, count, options)
+    local limit = entry.charges and options[entry.charges.option]
+    return limit ~= nil and count ~= nil and count > 0 and count < limit
+end
+
+-- When the warning for a group's buff begins, one with an end
+local function GetWarnAt(group, warnBefore)
+    return group.expires - (group.duration and math_min(warnBefore, group.duration / WARN_PART) or warnBefore)
+end
+
+-- The spell the line for a missing buff is about: the one that was up last. A Greater Blessing or a Prayer, which the
+-- character may not know, gives way to the first spell of the entry that he does know (nil)
+local function GetMissingSpell(group)
+    local spell = group.spells[group.spellID]
+    return not (spell and spell.isGreater) and group.spellID or nil
+end
 
 function ns.REMINDER_CHECKS.buff(state, entry, facts)
     local group = ns.GetReminderBuff(state, entry, facts.now)
     if group.status == "absent" then
-        return "missing", nil, group.spellID
-    elseif group.status == "present" and group.expires then
-        local warnAt = group.expires - facts.warnBefore
-        if facts.now >= warnAt then
+        return "missing", nil, not entry.namesBest and GetMissingSpell(group) or nil
+    elseif group.status == "present" then
+        local warnAt = group.expires and GetWarnAt(group, facts.warnBefore)
+        if warnAt and facts.now >= warnAt then
             return "expiring", group.expires, group.spellID
+        elseif ns.AreChargesLow(entry, group.count, facts.options) then
+            return "expiring", warnAt, group.spellID, "charges", { count = group.count }
         end
         return nil, warnAt
     end
     return nil
 end
 
--- Whether a buff should be there, for an entry's expected: true, false, or nil when only the spec could tell and there is
--- none
-local function IsExpected(expected, facts)
+-- Whether a buff, form or shield should be there, for an entry's expected: true, false, or nil when only the spec could
+-- tell and there is none
+function ns.IsExpected(expected, facts)
     local mode = facts.options[expected.option]
     if mode == "talents" then
-        return facts.spec and facts.spec == expected.spec
+        if not facts.spec then
+            return nil
+        end
+        return facts.spec == expected.spec
     end
     return mode == "always"
 end
 
 -- A buff that only some should have: for them as every buff, for the others wrong while it is up
 function ns.REMINDER_CHECKS.expected(state, entry, facts)
-    local isExpected = IsExpected(entry.expected, facts)
+    local isExpected = ns.IsExpected(entry.expected, facts)
     if isExpected then
         return ns.REMINDER_CHECKS.buff(state, entry, facts)
     end
@@ -390,25 +616,95 @@ function ns.REMINDER_CHECKS.wrongSpell(state, entry, facts)
     return nil, changesAt
 end
 
--- A seal lasts half a minute: only worth a line in a fight, with an enemy to hit
-function ns.REMINDER_CHECKS.seal(_, _, facts)
-    if facts.hasSealHelper or not (facts.inCombat and facts.hasEnemy) then
-        return nil
-    elseif facts.seal == "absent" then
-        return "missing"
+-- The right form a line is about: the one that was on last while the character still knows it, else the first known one;
+-- nil when none is known
+local function GetRightForm(state, entry, group)
+    if group.lastRight and state.knows[group.lastRight] then
+        return group.lastRight
     end
-    return nil, facts.sealEnds
-end
-
--- The first rank of the spell the player chose for an entry, nil without a choice
-local function GetWantedSpell(state, entry)
-    local wanted = state.groups[entry] and state.groups[entry].wanted
-    for _, spell in ipairs(wanted and entry.spells or {}) do
-        if spell.choice == wanted then
-            return spell.ids[1]
+    for _, spell in ipairs(entry.form.right) do
+        for _, spellID in ipairs(spell.ids) do
+            if state.knows[spellID] then
+                return spellID
+            end
         end
     end
     return nil
+end
+
+-- Since when no right form is on, and no shield either where the entry asks for that; nil while one is or nobody knows
+local function GetOffSince(form, group, shield)
+    if not form.noShield then
+        return group.offSince
+    elseif group.offSince and shield and shield.isWorn == false then
+        return math_max(group.offSince, shield.since)
+    end
+    return nil
+end
+
+-- No right form has been on for a while in a fight: another one of the set is, or none
+function ns.REMINDER_CHECKS.form(state, entry, facts)
+    local form, group = entry.form, ns.GetReminderBuff(state, entry, facts.now)
+    local offSince = GetOffSince(form, group, facts.shield)
+    if not offSince or not facts.inCombat or form.needsEnemy and not facts.hasEnemy
+        or entry.expected and ns.IsExpected(entry.expected, facts) ~= not entry.expected.isNot then
+        return nil
+    end
+    local spellID = GetRightForm(state, entry, group)
+    if not spellID then
+        return nil
+    end
+    local showsAt = offSince + facts.options[form.delay]
+    if facts.now < showsAt then
+        return nil, showsAt
+    end
+    return group.status == "present" and "wrong" or "missing", nil, spellID
+end
+
+-- What lasts a minute at most (a seal, Ice Barrier) is only worth a line in a fight, with an enemy to hit
+function ns.REMINDER_CHECKS.tracked(_, entry, facts)
+    if not (facts.inCombat and facts.hasEnemy) then
+        return nil
+    end
+    local status, ends = facts.GetTracked(entry.tracks)
+    if status == "absent" then
+        return "missing"
+    end
+    return nil, ends
+end
+
+-- The same for the seals, silent while the Unsealed Wrath text looks after them
+function ns.REMINDER_CHECKS.seal(state, entry, facts)
+    if facts.hasSealHelper then
+        return nil
+    end
+    return ns.REMINDER_CHECKS.tracked(state, entry, facts)
+end
+
+-- True if the character knows a rank of a spell
+local function KnowsSpell(state, spell)
+    for _, spellID in ipairs(spell.ids) do
+        if state.knows[spellID] then
+            return true
+        end
+    end
+    return false
+end
+
+-- The first rank of the spell the player chose for an entry, nil without a choice: of several spells of that choice the
+-- first one the character knows. Second return: true when none is known and nobody else can cast it on the player
+function ns.GetWantedSpell(state, entry)
+    local wanted = state.groups[entry] and state.groups[entry].wanted
+    local first = nil
+    for _, spell in ipairs(wanted and entry.spells or {}) do
+        if spell.choice == wanted then
+            if KnowsSpell(state, spell) then
+                return spell.ids[1], false
+            end
+            first = first or spell
+        end
+    end
+    return first and first.ids[1], first ~= nil and not first.onOthers
 end
 
 -- When a reminder may show from: now, or once the fight has lasted as long as its entry asks for; nil out of one
@@ -419,8 +715,8 @@ local function ShowsFrom(entry, facts)
     return facts.combatStartedAt and facts.combatStartedAt + facts.options[entry.combatDelay]
 end
 
--- The lines the reminders ask for now, from the top: { id, entry, kind, text, spellID, count } each. Second return: when
--- that changes by time alone, nil for never
+-- The lines the reminders ask for now, from the top: { id, entry, kind, text, spellID } each, with what else their check
+-- told (count, hand, icon, name, buff, item). Second return: when that changes by time alone, nil for never
 function ns.ListReminderLines(state, facts)
     local now = facts.now
     local asked, isAsked, changesAt = {}, {}, nil
@@ -430,11 +726,14 @@ function ns.ListReminderLines(state, facts)
         end
     end
     for _, entry in ipairs(state.entries) do
-        local kind, at, spellID, more = nil, nil, nil, nil
-        local isUsed = state.learned[entry] and IsUsed(entry, facts.options)
+        local kind, at, spellID, more, about = nil, nil, nil, nil, nil
+        local wanted, isOutOfReach = ns.GetWantedSpell(state, entry)
+        local isUsed = state.learned[entry] and not isOutOfReach and IsUsed(entry, facts.options)
+            and (not entry.needsTalent or facts.HasTalent(entry.needsTalent))
+            and not ns.WhyNotForCharacter(state, entry, facts.options, facts.level)
         local from = isUsed and ShowsFrom(entry, facts) or nil
         if from and from <= now then
-            kind, at, spellID, more = ns.REMINDER_CHECKS[entry.check](state, entry, facts)
+            kind, at, spellID, more, about = ns.REMINDER_CHECKS[entry.check](state, entry, facts)
             kind = kind and entry.texts[kind] and kind or nil
         else
             at = from
@@ -446,15 +745,17 @@ function ns.ListReminderLines(state, facts)
         if kind then
             local showsAt = state.heldSince[entry] + (entry.after or 0)
             if now >= showsAt then
-                local text, wanted = entry.texts[kind], GetWantedSpell(state, entry)
+                local text = entry.texts[kind]
                 if more then
-                    text, spellID = entry.moreTexts[more].text, entry.moreTexts[more].spellID
+                    text, spellID = entry.moreTexts[more].text, entry.moreTexts[more].spellID or spellID
                 elseif kind == "missing" and wanted then
                     text, spellID = entry.choice.missing, wanted
                 end
                 isAsked[entry.key] = true
-                asked[#asked + 1] = { id = entry.key, entry = entry, kind = kind, text = text,
-                    spellID = spellID or entry.icon or state.learned[entry], count = facts.ammo }
+                local line = about or {}
+                line.id, line.entry, line.kind, line.text = entry.key, entry, kind, text
+                line.spellID = spellID or entry.icon or state.learned[entry]
+                asked[#asked + 1] = line
             else
                 ChangesAt(showsAt)
             end
@@ -471,15 +772,16 @@ function ns.ListReminderLines(state, facts)
     return lines, changesAt
 end
 
--- The sample line of a kind for a class, a Paladin's for one without reminders
+-- The sample line of a kind for a class, a Paladin's for one without reminders or without one of this kind
 function ns.GetSampleLine(class, kind)
-    local sample = (ns.REMINDER_SAMPLES[class] or ns.REMINDER_SAMPLES.PALADIN)[kind]
+    local samples = ns.REMINDER_SAMPLES
+    local sample = samples[class] and samples[class][kind] or samples.PALADIN[kind]
     return { id = "sample " .. kind, kind = kind, text = sample.text, spellID = sample.spellID, name = sample.name }
 end
 
--- The lines with a class's sample of every kind that has none, in the same order (Edit Mode, /fst test)
+-- The lines with a class's sample of every kind of its reminders that has none, in the same order (Edit Mode, /fst test)
 function ns.AddSampleLines(lines, class)
-    local list = {}
+    local list, samples = {}, ns.REMINDER_SAMPLES[class] or ns.REMINDER_SAMPLES.PALADIN
     for _, kind in ipairs(LINE_ORDER) do
         local count = #list
         for _, line in ipairs(lines) do
@@ -487,17 +789,42 @@ function ns.AddSampleLines(lines, class)
                 list[#list + 1] = line
             end
         end
-        if #list == count then
+        if #list == count and samples[kind] then
             list[count + 1] = ns.GetSampleLine(class, kind)
         end
     end
     return list
 end
 
--- What a line says; GetName(spellID): a spell's name in the client's language, nil when it does not tell
-function ns.DescribeReminder(line, GetName)
-    local text = line.text:gsub("{buff}", function()
-        return GetName(line.spellID) or line.name or line.entry.name
+-- Why a reminder's checkbox is greyed for a character that knows none of its spells, nil when it is not (its noun);
+-- IsKnown(spellID): the client's answer
+function ns.DescribeUnlearnedReminder(entry, IsKnown)
+    if not entry.noun then
+        return nil
+    end
+    for _, spell in ipairs(entry.needs and { { ids = entry.needs } } or entry.spells) do
+        for _, spellID in ipairs(spell.ids) do
+            if IsKnown(spellID) then
+                return nil
+            end
+        end
+    end
+    return "Your character has not learned " .. entry.noun .. " yet."
+end
+
+-- What a line says; GetName(spellID), GetItemName(itemID): a name in the client's language, nil when it does not tell. The
+-- second is needed only for a line about an item
+function ns.DescribeReminder(line, GetName, GetItemName)
+    local text = line.text
+    if line.count == 1 then
+        text = text:gsub("{count} charges", "1 charge")
+    end
+    text = text:gsub("{buff}", function()
+        return line.buff or GetName(line.spellID) or line.name or line.entry.name
     end)
+    text = text:gsub("{item}", function()
+        return line.item and GetItemName(line.item) or line.entry.itemName
+    end)
+    text = text:gsub("{hand}", line.hand or "")
     return (text:gsub("{count}", tostring(line.count)))
 end

@@ -35,12 +35,11 @@ local COLOR = {
 }
 
 local ADDON_PREFIX = "FCQ"
-local ADDON_FULL_NAME = "ForeverCraftQueue"
 local ADDON_DISPLAY_NAME = "Forever Craft Queue"
 local SLASH_COMMAND = "/fcq"
 -- Successful casts kept for /fcq debug
 local DEBUG_CASTS = 5
--- Lines of the run's trace kept in the saved data, and how many /fcq debug prints
+-- Lines of the runs' trace that are kept, and how many /fcq debug prints
 local TRACE_LINES = 80
 local DEBUG_TRACE = 12
 -- Seconds between two looks of a going run at the game
@@ -53,7 +52,6 @@ local RECAST_GRACE = 3
 local CLOSE_GRACE = 3
 
 ns.ADDON_PREFIX = ADDON_PREFIX
-ns.ADDON_FULL_NAME = ADDON_FULL_NAME
 ns.ADDON_DISPLAY_NAME = ADDON_DISPLAY_NAME
 ns.SLASH_COMMAND = SLASH_COMMAND
 ns.COLOR = COLOR
@@ -116,23 +114,13 @@ ns.GetVersion = GetVersion
 -- Saved data
 --------------------------------------------------------------------------------
 
--- Account-wide settings (ForeverCraftQueueSettings); the panel's free position (panelPos) has no default
-local DEFAULTS = {
-    enabled = true,
-    dock = true,
-    -- the panel opens with the profession window and on Add to Queue / Add All to Queue (off: only when asked for)
-    autoOpen = false,
-    confirmClear = true,
-    doneSound = true,
-    -- while a run waits for a key press, a mouse wheel step anywhere is that press
-    wheel = true
-}
-ns.DEFAULTS = DEFAULTS
-
-local db
+-- The account's saved table (ForeverCraftQueueSettings) once it is loaded. The settings in it are read through ns.GetDB
+-- (SettingsList.lua); what stays one for the account is read here: panelPos, auto and debugTrace
+local saved
 -- This character's queue (ForeverCraftQueueDB.queue)
 local queue = {}
--- The crafts made since the queue was last empty (the "done" line)
+-- The crafts made since the queue was last empty (the "done" line); done: the last row was crafted, the line only waits
+-- for the end of a batch that goes on beyond it (FRV-1001)
 local run = ns.NewRun()
 -- The run of the queue (Core.lua); its auto record is the saved one after ADDON_LOADED
 local runner = ns.NewRunner()
@@ -140,6 +128,8 @@ local runner = ns.NewRunner()
 local note
 -- What the game allowed without a key press when it was last looked at (a change is said in the chat)
 local autoSeen = {}
+-- What the last runs did and saw: for the session, with debugTrace also saved (ForeverCraftQueueDB.trace)
+local trace = {}
 
 -- A saved panel position { point, relPoint, x, y }, or nil
 local function CleanPosition(value)
@@ -163,25 +153,21 @@ local function ClientBuild()
 end
 
 -- The saved trace of the last runs: its newest TRACE_LINES lines of text
-local function CleanTrace(saved)
-    local trace = {}
-    if type(saved) == "table" then
-        for index = math_max(1, #saved - TRACE_LINES + 1), #saved do
-            if type(saved[index]) == "string" then
-                trace[#trace + 1] = saved[index]
+local function CleanTrace(lines)
+    local kept = {}
+    if type(lines) == "table" then
+        for index = math_max(1, #lines - TRACE_LINES + 1), #lines do
+            if type(lines[index]) == "string" then
+                kept[#kept + 1] = lines[index]
             end
         end
     end
-    return trace
+    return kept
 end
 
--- Note what a run did or saw, with the time (ForeverCraftQueueDB.trace, per character: /fcq debug prints its end,
--- and the saved file tells after a test what the game answered)
+-- Note what a run did or saw, with the time: /fcq debug prints the end, and the file saved with debugTrace on tells
+-- after a test what the game answered
 local function Trace(text)
-    local trace = type(ForeverCraftQueueDB) == "table" and ForeverCraftQueueDB.trace
-    if type(trace) ~= "table" then
-        return
-    end
     trace[#trace + 1] = string_format("%s %.1f %s", date("%H:%M:%S"), GetTime(), text)
     while #trace > TRACE_LINES do
         table_remove(trace, 1)
@@ -193,17 +179,14 @@ local function InitializeSavedData()
     if type(ForeverCraftQueueSettings) ~= "table" then
         ForeverCraftQueueSettings = {}
     end
-    db = ForeverCraftQueueSettings
-    for key, value in pairs(DEFAULTS) do
-        if type(db[key]) ~= "boolean" then
-            db[key] = value
-        end
-    end
-    db.panelPos = CleanPosition(db.panelPos)
+    saved = ForeverCraftQueueSettings
+    ns.LoadSettings(saved)
+    saved.panelPos = CleanPosition(saved.panelPos)
     -- what the game allowed without a key press, as seen on this client build
-    db.auto = ns.CleanAuto(db.auto, ClientBuild())
-    runner = ns.NewRunner(db.auto)
-    autoSeen = { craft = db.auto.craft, open = db.auto.open }
+    saved.auto = ns.CleanAuto(saved.auto, ClientBuild())
+    saved.debugTrace = saved.debugTrace == true or nil
+    runner = ns.NewRunner(saved.auto)
+    autoSeen = { craft = saved.auto.craft, open = saved.auto.open }
     if type(ForeverCraftQueueDB) ~= "table" then
         ForeverCraftQueueDB = {}
     end
@@ -211,12 +194,21 @@ local function InitializeSavedData()
     ForeverCraftQueueDB.queue = queue
     ForeverCraftQueueDB.known = ns.CleanKnown(ForeverCraftQueueDB.known)
     ForeverCraftQueueDB.cooldowns = ns.CleanRecipeSet(ForeverCraftQueueDB.cooldowns)
-    ForeverCraftQueueDB.trace = CleanTrace(ForeverCraftQueueDB.trace)
+    ForeverCraftQueueDB.placed = ns.CleanPlaced(ForeverCraftQueueDB.placed, time())
+    -- until 1.7.9 the trace was saved for everyone
+    trace = saved.debugTrace and CleanTrace(ForeverCraftQueueDB.trace) or {}
+    ForeverCraftQueueDB.trace = saved.debugTrace and trace or nil
 end
 
--- The saved settings (defaults before ADDON_LOADED, so early calls never fail)
+-- The settings this character uses: its own set, else All characters' (the defaults before ADDON_LOADED, so early
+-- calls never fail)
 function ns.GetDB()
-    return db or DEFAULTS
+    return saved and ns.settings:Used() or ns.DEFAULTS
+end
+
+-- The free panel's saved place, nil: the middle of the screen
+function ns.PanelPosition()
+    return saved and saved.panelPos
 end
 
 -- This character's queue (empty before ADDON_LOADED)
@@ -231,7 +223,7 @@ end
 
 -- True while the AddOn is on (and its saved data is loaded)
 function ns.IsEnabled()
-    return db ~= nil and db.enabled
+    return saved ~= nil and ns.GetDB().enabled
 end
 
 --------------------------------------------------------------------------------
@@ -448,19 +440,32 @@ local function IsOnOwnCooldown(row)
     return CooldownOf(row.recipeID, row.skillLine) ~= nil and ns.CastsOf(row.recipeID) ~= nil
 end
 
+-- The crafts the game still makes of the run's own batch although its row wants fewer of them, or nil (Core.lua:
+-- ns.CastsBeyond, while the batch runs). Nothing starts until they are made, so neither a fight nor a closed window
+-- ends the run before: it would lose count of them.
+local function CraftsBeyond()
+    local beyond = ns.CastsBeyond(runner, queue)
+    return beyond and (not runner.batch.started or ns.IsCrafting()) and beyond or nil
+end
+
+local function IsQueued(recipeID)
+    return ns.FindRow(queue, recipeID) ~= nil
+end
+
 -- What the run is told about the game right now (Core.lua: ns.RunnerStep); hardware: asked from a press
 local function World(hardware)
     return {
         now = GetTime(),
         hardware = hardware == true,
-        combat = InCombatLockdown() and true or false,
+        combat = InCombatLockdown() and not CraftsBeyond(),
         crafting = ns.IsCrafting(),
         casting = select(6, UnitCastingInfo("player")) == true,
         moving = IsPlayerMoving ~= nil and IsPlayerMoving() == true,
         busy = IsBusy(),
         openSkillLine = ns.OpenSkillLine(),
         step = ns.Step,
-        onCooldown = IsOnOwnCooldown
+        onCooldown = IsOnOwnCooldown,
+        queued = IsQueued
     }
 end
 
@@ -506,7 +511,7 @@ local function CraftingStatus()
         return L.RUN_OUTSIDE
     end
     local left = batch.asked - batch.made
-    if left < 1 then
+    if left < 1 or #queue == 0 then
         return string_format(L.RUN_FINISHING, batch.name)
     end
     -- rows finished in this run count before the ones still queued; until a cast shows the batch only starts
@@ -529,7 +534,8 @@ end
 
 -- The status line of a run that waits for a key press: what the press does
 local function PressStatus()
-    local how = db.wheel and L.RUN_PRESS_WHEEL or L.RUN_PRESS_KEY
+    -- a closed profession window has given the wheel back (UpdateCatcher)
+    local how = ns.GetDB().wheel and not closedAt and L.RUN_PRESS_WHEEL or L.RUN_PRESS_KEY
     local step = ns.Step()
     if step and step.action == "craft" then
         return string_format(L.RUN_PRESS_CRAFT, how, step.casts, step.row.name)
@@ -547,6 +553,13 @@ function ns.ProcessState()
     if runner.active then
         if runner.phase == "press" then
             return L.CONTINUE, PressStatus(), true
+        end
+        local beyond = CraftsBeyond()
+        if beyond or #queue == 0 then
+            -- with an empty queue there is nothing to stop or to go on with, and a press does nothing in a fight
+            return (runner.stopping or #queue == 0) and L.PROCESS or L.STOP,
+                beyond and string_format(L.RUN_BEYOND, beyond, runner.batch.name) or CraftingStatus(),
+                #queue > 0 and not InCombatLockdown()
         end
         if runner.stopping then
             return L.PROCESS, L.RUN_STOPPING, true
@@ -590,6 +603,30 @@ end
 -- The queue
 --------------------------------------------------------------------------------
 
+-- Say in the chat that the game goes on with crafts an edit has just taken out of the queue (recipeID: the edited row's,
+-- nil: the whole queue), and how many (FRV-1001). Returns true when it does.
+local function TellBeyond(recipeID)
+    local beyond = CraftsBeyond()
+    if not beyond or (recipeID and recipeID ~= runner.batch.recipeID) then
+        return false
+    end
+    local crafts = string_format(L.CHAT_BEYOND_CRAFTS, beyond, runner.batch.name)
+    Trace("the queue wants fewer, the game's batch goes on: " .. crafts)
+    ns.Print(L.CHAT_BEYOND, crafts)
+    return true
+end
+
+-- You emptied the queue: the run ends without a word, at once or, while the game goes on with its batch, after it
+local function QueueEmptied()
+    if TellBeyond() then
+        runner.stopping = true
+        ns.Refresh()
+        return
+    end
+    run = ns.NewRun()
+    ns.EndRun()
+end
+
 -- Queue count crafts of a recipe without a chat line (the add buttons and Api.lua); beforeID: its row goes right before
 -- that recipe's. Returns the row and its count before (nil for a new row); nil when the data or the count is not valid
 function ns.PutRecipe(info, count, beforeID)
@@ -598,15 +635,17 @@ function ns.PutRecipe(info, count, beforeID)
     if not row then
         return nil
     end
-    if wasEmpty then
+    if wasEmpty and not runner.active then
         -- a new run of the queue starts
         run = ns.NewRun()
     end
+    -- a run that still finishes its batch counts on, the new row is part of its done line
+    run.done = nil
     if beforeID then
         ns.PlaceBefore(queue, row.recipeID, beforeID)
     end
     note = nil
-    if db.autoOpen and ns.ShowPanel then
+    if ns.GetDB().autoOpen and ns.ShowPanel then
         ns.ShowPanel()
     end
     ns.Refresh()
@@ -631,6 +670,9 @@ function ns.AddRecipe(info, count, beforeID)
     else
         ns.Print(L.ADDED, queued)
     end
+    if before and row.count < before then
+        TellBeyond(row.recipeID)
+    end
 end
 
 -- A click on a row: queue what it lacks and you can craft from your bags, right above it (nothing when there is none)
@@ -651,21 +693,27 @@ end
 
 -- Remove one row
 function ns.RemoveQueueRow(index)
+    local row = queue[index]
     if ns.RemoveRow(queue, index) then
         note = nil
         if #queue == 0 then
-            run = ns.NewRun()
-            ns.EndRun()
+            QueueEmptied()
             return
         end
+        TellBeyond(row.recipeID)
     end
     ns.Refresh()
 end
 
 -- Set a row's count; an invalid number keeps the old one (the panel shows it again)
 function ns.SetQueueCount(index, value)
+    local row = queue[index]
+    local before = row and row.count
     if ns.SetCount(queue, index, value) then
         note = nil
+        if row.count < before then
+            TellBeyond(row.recipeID)
+        end
     end
     ns.Refresh()
 end
@@ -676,7 +724,7 @@ function ns.ClearQueue(confirmed)
         ns.Print(L.QUEUE_EMPTY)
         return
     end
-    if db.confirmClear and not confirmed and ns.AskClear then
+    if ns.GetDB().confirmClear and not confirmed and ns.AskClear then
         ns.AskClear()
         return
     end
@@ -684,29 +732,57 @@ function ns.ClearQueue(confirmed)
     for index = #queue, 1, -1 do
         queue[index] = nil
     end
-    run = ns.NewRun()
     note = nil
     ns.Print(L.CLEARED, removed)
-    ns.EndRun()
+    QueueEmptied()
 end
 
--- Play the "queue done" sound (quest complete; the ready check where the client lacks it)
-local function PlayDoneSound()
-    local kit = type(SOUNDKIT) == "table" and (SOUNDKIT.IG_QUEST_LIST_COMPLETE or SOUNDKIT.READY_CHECK)
-    if type(kit) == "number" and PlaySound then
+-- Call you: the option's sound (a SOUNDKIT key) and, with that option on, the taskbar icon, which the client flashes only
+-- while the game is not the window in front
+local function CallPlayer(option, sound)
+    local db = ns.GetDB()
+    local kit = type(SOUNDKIT) == "table" and SOUNDKIT[sound]
+    if db[option] and type(kit) == "number" and PlaySound then
         PlaySound(kit)
+    end
+    if db.flash and FlashClientIcon then
+        pcall(FlashClientIcon)
     end
 end
 
--- Play the "the queue needs you" sound (the ready check): a run stopped by itself or waits for a key press
-local function PlayAlertSound()
-    local kit = type(SOUNDKIT) == "table" and SOUNDKIT.READY_CHECK
-    if db.doneSound and type(kit) == "number" and PlaySound then
-        PlaySound(kit)
+-- The queue is done: the sound of a completed quest
+local function CallDone()
+    CallPlayer("doneSound", "IG_QUEST_LIST_COMPLETE")
+end
+
+-- The queue needs you, since the run stopped by itself or waits for a key press: a minimap ping, short and not the ready
+-- check, which in a group sounded like a real one after every row (FRV-582)
+local function CallAlert()
+    CallPlayer("alertSound", "MAP_PING")
+end
+
+-- A chat line on the way of a run; its end, errors and answers to what you change in the queue are printed anyway
+local function PrintStep(msg, value)
+    if ns.GetDB().stepChat then
+        ns.Print(msg, value)
     end
 end
 
--- A successful cast of yours: a queued recipe's craft leaves the queue; the last one ends the run
+-- Nothing is queued and no batch goes on: say what was made when the queue was worked off (not when you emptied it)
+local function FinishRun()
+    local made = run.done and ns.RunText(run)
+    run = ns.NewRun()
+    if not made then
+        return
+    end
+    ns.Print(L.DONE, made)
+    CallDone()
+    Trace("queue done: " .. made)
+    note = string_format(L.STATUS_DONE, made)
+end
+
+-- A successful cast of yours: a queued recipe's craft leaves the queue; the last one ends the run, or the last one of a
+-- batch that goes on beyond the queue
 local function OnSpellSucceeded(spellID)
     if IsSecret(spellID) or type(spellID) ~= "number" then
         return
@@ -716,22 +792,25 @@ local function OnSpellSucceeded(spellID)
         table_remove(recentCasts, 1)
     end
     -- the run's own batch counts its casts (a batch that makes fewer than asked for ended early)
-    ns.RunnerCast(runner, "success", spellID, GetTime())
-    local row, _, done = ns.OnCrafted(queue, run, spellID)
-    if not row then
+    local ofBatch = ns.RunnerCast(runner, "success", spellID, GetTime())
+    local row, _, done = ns.OnCrafted(queue, run, spellID, ofBatch)
+    if not row and not ofBatch then
         return
     end
-    ns.SpaceCrafted()
+    if row then
+        ns.SpaceCrafted()
+    end
     if done then
-        local made = ns.RunText(run)
-        ns.Print(L.DONE, made)
-        if db.doneSound then
-            PlayDoneSound()
+        run.done = true
+    end
+    if #queue == 0 then
+        if ns.CastsBeyond(runner, queue) then
+            -- the game goes on with the batch: the run ends after it
+            runner.stopping = true
+        else
+            FinishRun()
+            ns.EndRun()
         end
-        run = ns.NewRun()
-        Trace("queue done: " .. made)
-        ns.EndRun()
-        note = string_format(L.STATUS_DONE, made)
     end
     ns.RequestRefresh()
 end
@@ -827,7 +906,11 @@ local function OnHalt(action)
     local reason = action.reason
     Trace("run ended: " .. reason .. (action.text and (" (" .. action.text .. ")") or "")
         .. (reason == "early" and (", casts left " .. CastsLeft()) or ""))
-    if reason == "empty" or reason == "off" then
+    if reason == "off" then
+        return
+    end
+    if #queue == 0 then
+        FinishRun()
         return
     end
     if reason == "stopped" then
@@ -838,7 +921,7 @@ local function OnHalt(action)
     local why = HaltText(action)
     note = string_format(L.STATUS_STOPPED, why)
     ns.Print(L.CHAT_STOPPED_WHY, why)
-    PlayAlertSound()
+    CallAlert()
 end
 
 -- A run waits for a key press: the chat says what the press does (the next step of now), a sound calls you
@@ -853,8 +936,8 @@ local function OnWait(action)
         what = L.CHAT_WAIT_ON
     end
     Trace("waits for a press: " .. action.what .. (action.known and " (known)" or " (the try was not taken)"))
-    ns.Print(L.CHAT_WAIT, what)
-    PlayAlertSound()
+    PrintStep(L.CHAT_WAIT, what)
+    CallAlert()
 end
 
 -- Say in the chat (once per change) what the game turned out to allow without a key press
@@ -866,17 +949,18 @@ local function TellAuto()
             if now ~= nil then
                 local text = L[string.upper("AUTO_" .. what .. "_" .. (now and "yes" or "no"))]
                 Trace("without a press, " .. what .. ": " .. (now and "works" or "not taken"))
-                ns.Print(text)
+                PrintStep(text)
             end
         end
     end
 end
 
--- Show the mouse wheel catcher only while a run waits for a key press and the option is on. A plain frame above
--- everything that takes the wheel and nothing else (clicks and hover pass through), as ForeverMarket's sniper
--- uses: a wheel step on it is a key press for the game.
+-- Show the mouse wheel catcher only while a run waits for a key press, its profession window was not closed under it
+-- (FRV-1000) and the option is on. A plain frame above everything that takes the wheel and nothing else (clicks and
+-- hover pass through), as ForeverMarket's sniper uses: a wheel step on it is a key press for the game.
 local function UpdateCatcher()
-    local want = runner.active and runner.phase == "press" and db.wheel and not InCombatLockdown()
+    local want = runner.active and runner.phase == "press" and not closedAt and ns.GetDB().wheel
+        and not InCombatLockdown()
     if want and not catcher then
         catcher = CreateFrame("Frame", "ForeverCraftQueueWheelCatcher", UIParent)
         catcher:SetAllPoints(UIParent)
@@ -937,13 +1021,13 @@ local function Perform(action, hardware)
             OnHalt(action)
         elseif kind == "join" then
             Trace("press during a craft: the run goes on when it ends")
-            ns.Print(L.CHAT_JOIN)
+            PrintStep(L.CHAT_JOIN)
         elseif kind == "stopping" then
             Trace("stop asked for")
-            ns.Print(L.CHAT_STOPPING)
+            PrintStep(L.CHAT_STOPPING)
         elseif kind == "resume" then
             Trace("stop taken back")
-            ns.Print(L.CHAT_RESUME)
+            PrintStep(L.CHAT_RESUME)
         end
         action = following
     end
@@ -958,8 +1042,8 @@ function ns.Tick()
     local phase = runner.phase
     -- you closed the window under a batch or a waiting run: nothing starts while it is closed (it is not opened
     -- again under you), and a window that stays closed ends the run. While the run itself opens another profession,
-    -- a closing is its own.
-    if closedAt and phase ~= "open" then
+    -- a closing is its own; while the game goes on with crafts the queue no longer wants, the run counts them first.
+    if closedAt and phase ~= "open" and not CraftsBeyond() then
         if GetTime() - closedAt >= CLOSE_GRACE then
             closedAt = nil
             Perform(ns.RunnerHalt(runner, "closed"), false)
@@ -988,10 +1072,14 @@ end
 -- wheel step while a run waits; the trace names it): starts the run, does what a waiting run waits for, or asks a
 -- going run to stop after its batch
 function ns.Process(source)
-    if not db then
+    if not saved then
         return
     end
-    if not db.enabled then
+    if source == "wheel" and closedAt then
+        -- the window was closed under the waiting run: a wheel step does not open it again (FRV-1000)
+        return
+    end
+    if not ns.IsEnabled() then
         ns.PrintError(string_format(L.ERROR_PROCESS_DISABLED, ADDON_DISPLAY_NAME, SLASH_COMMAND))
         return
     end
@@ -1032,38 +1120,39 @@ local function OnBlocked(event, blockedAddon, functionName)
     if not what then
         return
     end
-    db.auto.blocked = string_format("%s: %s", event, name)
+    saved.auto.blocked = string_format("%s: %s", event, name)
     ns.RunnerBlocked(runner, what)
 end
 
--- Forget what the game allowed without a key press: the next run tries again (the settings panel's button)
+-- Forget what the game allowed without a key press: the next run tries again (/fcq debug retry)
 function ns.ResetAuto()
-    for key in pairs(db.auto) do
+    local auto = saved.auto
+    for key in pairs(auto) do
         if key ~= "build" then
-            db.auto[key] = nil
+            auto[key] = nil
         end
     end
-    db.auto.craftStrikes, db.auto.openStrikes = 0, 0
+    auto.craftStrikes, auto.openStrikes = 0, 0
     autoSeen = {}
     Trace("what the game allowed was forgotten")
     ns.Print(L.AUTO_RESET)
-    ns.ApplySettings()
-end
-
--- What the game allowed without a key press so far: craft and open as true, false or nil (not tried), and its
--- last blocked call
-function ns.AutoState()
-    local auto = runner.auto
-    return auto.craft, auto.open, auto.blocked
 end
 
 --------------------------------------------------------------------------------
 -- Settings
 --------------------------------------------------------------------------------
 
--- Apply the settings to every part (the Add button, the mouse wheel of a waiting run, the panel and its place,
--- the settings page)
+-- Bring every part in step with the settings in use: a run ends while the AddOn is off, the Add button, the mouse
+-- wheel of a waiting run, the panel and its place
 function ns.ApplySettings()
+    if not ns.IsEnabled() then
+        note = nil
+        local action = ns.RunnerHalt(runner, "off")
+        if action then
+            OnHalt(action)
+            UpdateRun()
+        end
+    end
     if ns.UpdateAddButton then
         ns.UpdateAddButton()
     end
@@ -1071,56 +1160,33 @@ function ns.ApplySettings()
     if ns.ApplyPanelSettings then
         ns.ApplyPanelSettings()
     end
-    if ns.RefreshSettingsPanel then
-        ns.RefreshSettingsPanel()
+end
+
+-- Change a setting (SettingsList.lua): of the set in use, or of the one the settings page shows (set)
+function ns.SetOption(key, value, set)
+    local settings = ns.settings
+    if settings:Change(set or settings:GetUsedKey(), key, value) then
+        ns.ApplySettings()
+        if key == "enabled" then
+            ns.Print(string_format(value and L.ENABLED or L.DISABLED, ADDON_DISPLAY_NAME))
+        end
     end
+    settings:Refresh()
 end
 
 -- Turn the AddOn on or off without a reload (off: no Add button, no panel, Process queue and crafts ignored; the
 -- queue stays saved)
 function ns.SetAddonEnabled(enabled)
-    if db.enabled == enabled then
+    if ns.GetDB().enabled == enabled then
         ns.Print(string_format(enabled and L.ALREADY_ENABLED or L.ALREADY_DISABLED, ADDON_DISPLAY_NAME))
         return
     end
-    db.enabled = enabled
-    if not enabled then
-        note = nil
-        local action = ns.RunnerHalt(runner, "off")
-        if action then
-            OnHalt(action)
-        end
-        UpdateRun()
-        if ns.HidePanel then
-            ns.HidePanel()
-        end
-    end
-    ns.ApplySettings()
-    ns.Print(string_format(enabled and L.ENABLED or L.DISABLED, ADDON_DISPLAY_NAME))
-end
-
--- Change one of the boolean settings (DEFAULTS keys)
-function ns.SetOption(key, value)
-    if DEFAULTS[key] == nil or key == "enabled" then
-        return
-    end
-    db[key] = value and true or false
-    ns.ApplySettings()
+    ns.SetOption("enabled", enabled)
 end
 
 -- Save the panel's free position (nil: the default place)
 function ns.SetPanelPosition(position)
-    db.panelPos = CleanPosition(position)
-end
-
--- Restore the default settings and the panel's default place (the queue stays)
-function ns.ResetToDefaults()
-    for key, value in pairs(DEFAULTS) do
-        db[key] = value
-    end
-    db.panelPos = nil
-    ns.ApplySettings()
-    ns.Print(L.DEFAULTS_RESTORED)
+    saved.panelPos = CleanPosition(position)
 end
 
 --------------------------------------------------------------------------------
@@ -1135,6 +1201,7 @@ FCQ:RegisterEvent("TRADE_SKILL_DATA_SOURCE_CHANGED")
 FCQ:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
 FCQ:RegisterEvent("UPDATE_TRADESKILL_CAST_STOPPED")
 FCQ:RegisterEvent("BAG_UPDATE_DELAYED")
+FCQ:RegisterEvent("SKILL_LINES_CHANGED")
 FCQ:RegisterEvent("ITEM_DATA_LOAD_RESULT")
 FCQ:RegisterEvent("PLAYER_REGEN_DISABLED")
 FCQ:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -1161,15 +1228,18 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
         local loaded = ...
         if loaded == addonName then
             InitializeSavedData()
-        elseif loaded == "Blizzard_Professions" and db and ns.HookProfessions then
+        elseif loaded == "Blizzard_Professions" and saved and ns.HookProfessions then
             ns.HookProfessions()
         end
         return
     end
-    if not db then
+    if not saved then
         return
     end
     if event == "PLAYER_LOGIN" then
+        if ns.BuildSettingsPanel then
+            ns.BuildSettingsPanel()
+        end
         -- the profession window may have loaded before this AddOn
         local isLoaded = C_AddOns and C_AddOns.IsAddOnLoaded
         if isLoaded and isLoaded("Blizzard_Professions") and ns.HookProfessions then
@@ -1178,6 +1248,7 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
     elseif event == "TRADE_SKILL_SHOW" then
         tradeSkillOpen = true
         closedAt = nil
+        UpdateCatcher()
         ns.WindowRecipesSoon()
         if runner.active then
             Trace("TRADE_SKILL_SHOW")
@@ -1187,13 +1258,17 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
         tradeSkillOpen = false
         -- a going run ends when the window stays closed (ns.Tick)
         closedAt = GetTime()
+        -- and gives the mouse wheel back at once
+        UpdateCatcher()
         if runner.active then
             Trace("TRADE_SKILL_CLOSE")
         end
         ns.RequestRefresh()
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         castAt = GetTime()
-        if db.enabled then
+        -- also while the AddOn is off: the cooldown runs on
+        ns.StationCast((select(3, ...)))
+        if ns.IsEnabled() then
             OnSpellSucceeded(select(3, ...))
         end
     elseif event == "UNIT_SPELLCAST_START" then
@@ -1232,9 +1307,11 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
     elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         OnBlocked(event, ...)
     elseif event == "PLAYER_REGEN_DISABLED" then
-        -- a fight ends a run at once; the combat lockdown itself begins only after this event, so the button's
-        -- "In combat" comes with the delayed redraw
-        Perform(ns.RunnerHalt(runner, "combat"), false)
+        -- a fight ends a run at once (after the crafts the game still makes beyond the queue); the combat lockdown
+        -- itself begins only after this event, so the button's "In combat" comes with the delayed redraw
+        if not CraftsBeyond() then
+            Perform(ns.RunnerHalt(runner, "combat"), false)
+        end
         ns.RequestRefresh()
     else
         if event == "UNIT_SPELLCAST_STOP" then
@@ -1244,7 +1321,7 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
         elseif event == "TRADE_SKILL_LIST_UPDATE" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
             ns.WindowRecipesSoon()
         end
-        -- the recipe list, your bags, a fight or a cast changed what the next step is
+        -- the recipe list, your bags, your skill, a fight or a cast changed what the next step or a row's line is
         ns.RequestRefresh()
     end
 end)
@@ -1274,7 +1351,7 @@ end
 
 -- Show or hide the queue panel (the bare command)
 local function TogglePanel()
-    if not db.enabled then
+    if not ns.IsEnabled() then
         ns.Print(string_format(L.DISABLED_HINT, ADDON_DISPLAY_NAME, SLASH_COMMAND))
         return
     end
@@ -1311,7 +1388,7 @@ end
 -- Print the profession window's state, the run, the next step, the queue and the end of the trace (for the
 -- in-game test)
 local function PrintDebug()
-    ns.Print(string_format(L.DEBUG_HEADER, ADDON_FULL_NAME, GetVersion()), db.enabled and L.ON or L.OFF)
+    ns.Print(string_format(L.DEBUG_HEADER, ADDON_DISPLAY_NAME, GetVersion()), ns.IsEnabled() and L.ON or L.OFF)
     local api = C_TradeSkillUI or {}
     local info = api.GetBaseProfessionInfo and api.GetBaseProfessionInfo()
     local function Call(name)
@@ -1338,7 +1415,8 @@ local function PrintDebug()
         string_format("without a key press: craft %s (%d refused), open %s (%d refused), build %s%s",
             ShowAuto(runner.auto.craft), runner.auto.craftStrikes or 0, ShowAuto(runner.auto.open),
             runner.auto.openStrikes or 0, tostring(runner.auto.build),
-            runner.auto.blocked and (", blocked " .. runner.auto.blocked) or "")
+            runner.auto.blocked and (", blocked " .. runner.auto.blocked) or ""),
+        string_format(L.DEBUG_RETRY, SLASH_COMMAND)
     }
     local step = #queue > 0 and ns.Step()
     if step then
@@ -1346,20 +1424,47 @@ local function PrintDebug()
             step.casts and (" x" .. step.casts) or "")
     end
     local materials = ns.Materials(true)
+    local stations = ns.Stations()
     for index, row in ipairs(queue) do
         local cooldown = CooldownOf(row.recipeID, row.skillLine)
         local material = materials.rows[row.recipeID]
         lines[#lines + 1] = string_format("%d. %s x%d (recipe %d, %s %d), materials for %d (%s)%s", index, row.name,
             row.count, row.recipeID, row.profession, row.skillLine, material.craftable, material.status,
             cooldown and (", cooldown " .. ns.FormatDuration(cooldown)) or "")
+        local station = stations.rows[row.recipeID]
+        if station then
+            lines[#lines + 1] = string_format("   station %s: %s (near %s, skill %s of %d, bags %d, bank %d, cooldown %s)",
+                station.name, station.state, tostring(station.near), tostring(station.rank), station.skill, station.bags,
+                station.bank, station.cooldown and ns.FormatDuration(station.cooldown) or "none")
+        end
     end
-    -- the end of the run's trace (the whole of it is in the saved file)
-    local trace = ForeverCraftQueueDB.trace
+    -- the end of the runs' trace (while it is saved, the whole of it is in the saved file)
+    lines[#lines + 1] = string_format(L.DEBUG_TRACE, SLASH_COMMAND, saved.debugTrace and L.ON or L.OFF)
     for index = math_max(1, #trace - DEBUG_TRACE + 1), #trace do
         lines[#lines + 1] = "trace: " .. trace[index]
     end
     for _, line in ipairs(lines) do
         print("  " .. COLOR.YELLOW .. line .. "|r")
+    end
+end
+
+-- Save the runs' trace from now on, with what the session has of it, or end that and drop it from the saved data
+local function ToggleTrace()
+    saved.debugTrace = not saved.debugTrace or nil
+    ForeverCraftQueueDB.trace = saved.debugTrace and trace or nil
+    ns.Print(saved.debugTrace and string_format(L.TRACE_ON, SLASH_COMMAND) or L.TRACE_OFF)
+end
+
+-- /fcq debug and its forms, which its own lines name
+local function DebugCommand(form)
+    if form == "retry" then
+        ns.ResetAuto()
+    elseif form == "trace" then
+        ToggleTrace()
+    elseif form == "" then
+        PrintDebug()
+    else
+        ns.PrintError(string_format(L.ERROR_ARGUMENT_VALUE, form, "debug", "retry or trace"))
     end
 end
 
@@ -1372,12 +1477,12 @@ local function DisableAddon()
 end
 
 local function ClearCommand()
-    if not db.enabled then
+    if not ns.IsEnabled() then
         ns.Print(string_format(L.DISABLED_HINT, ADDON_DISPLAY_NAME, SLASH_COMMAND))
         return
     end
     -- the confirmation lives in the panel
-    if db.confirmClear and #queue > 0 and ns.ShowPanel then
+    if ns.GetDB().confirmClear and #queue > 0 and ns.ShowPanel then
         ns.ShowPanel()
     end
     ns.ClearQueue(false)
@@ -1394,14 +1499,14 @@ local SUBCOMMANDS = {
     ["off"] = { handler = DisableAddon, args = 0 },
     ["clear"] = { handler = ClearCommand, args = 0 },
     ["options"] = { handler = OpenOptions, args = 0 },
-    ["debug"] = { handler = PrintDebug, args = 0 },
+    ["debug"] = { handler = DebugCommand, args = 0, maxArgs = 1 },
     ["help"] = { handler = PrintHelp, args = 0 }
 }
 
 -- /fcq: without a subcommand it shows or hides the queue panel (FRV-131)
 SLASH_FCQ1 = SLASH_COMMAND
 SlashCmdList["FCQ"] = function(msg)
-    if not db then
+    if not saved then
         return
     end
     local normalizedMsg = string_lower(strtrim(msg or ""))
@@ -1420,10 +1525,12 @@ SlashCmdList["FCQ"] = function(msg)
     end
 
     local argCount = rawArgs == "" and 0 or select("#", strsplit(" ", rawArgs))
-    if argCount ~= command.args then
-        ns.PrintError(string_format(L.ERROR_ARGUMENT_COUNT, subcommand, tostring(command.args)))
+    local maxArgs = command.maxArgs or command.args
+    if argCount < command.args or argCount > maxArgs then
+        ns.PrintError(string_format(L.ERROR_ARGUMENT_COUNT, subcommand,
+            maxArgs > command.args and command.args .. " to " .. maxArgs or tostring(command.args)))
         return
     end
 
-    command.handler()
+    command.handler(rawArgs)
 end

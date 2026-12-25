@@ -39,6 +39,8 @@ local PlainString = ns.PlainString
 local Show = ns.ShowValue
 
 local SPELL_FOCUS = (Enum and Enum.RecipeRequirementType and Enum.RecipeRequirementType.SpellFocus) or 0
+-- The type of a unit's tooltip (a player, a pet, a creature)
+local UNIT_TOOLTIP = (Enum and Enum.TooltipDataType and Enum.TooltipDataType.Unit) or 2
 -- Read the recipe list this long after the last profession window event (the list event fires in bursts)
 local SCAN_DELAY = 0.5
 -- The list event also fires after every craft: read the list again after it only this often (seconds)
@@ -275,8 +277,8 @@ end
 -- count: world tooltips read, matched: camp objects among them, hidden: secret, polled: reads of the timer that
 -- found something new, unnamed: things without a name yet, late: of those, named later
 local hover = { count = 0, matched = 0, hidden = 0, polled = 0, unnamed = 0, late = 0 }
--- What the last read of the world cursor saw: its first line's text, "secret", false (a thing without a name yet)
--- or nil (nothing); the timer and a data update act only on something new
+-- What the last read of the world cursor saw: its first line's text (marked for a thing that can be no camp feature),
+-- "secret", false (a thing without a name yet) or nil (nothing); the timer and a data update act only on something new
 local lastCursorText
 -- A thing under the cursor without a name yet: { at, way, id (its tooltip data's instance) }
 local pendingCursor
@@ -292,6 +294,18 @@ local function TooltipTypeName(dataType)
         end
     end
     return tostring(dataType)
+end
+
+-- True when the thing of a world tooltip can be a camp feature: an object, or a unit whose GUID is a creature's; never
+-- a player or a pet, which can be named like a camp feature, nor a thing whose type or GUID the client hides
+local function CanBeFeature(data)
+    if IsSecret(data.type) then
+        return false
+    end
+    if data.type ~= UNIT_TOOLTIP then
+        return true
+    end
+    return not IsSecret(data.guid) and ns.GUIDInfo(data.guid) ~= nil
 end
 
 -- Read the thing under the cursor in the world: does its tooltip name a tracked object? way: "cursor" (the client
@@ -313,10 +327,13 @@ local function ReadWorldCursor(way)
     local hidden = IsSecret(lines) or IsSecret(first) or IsSecret(text)
     local plain = not hidden and PlainString(text)
     local seen = (hidden and "secret") or (plain and plain ~= "" and plain) or false
-    if way ~= "cursor" and seen == lastCursorText then
+    local canBeFeature = CanBeFeature(data)
+    -- a player and the object of the same name behind them are two things
+    local mark = (seen and not canBeFeature) and "no feature: " .. seen or seen
+    if way ~= "cursor" and mark == lastCursorText then
         return
     end
-    lastCursorText = seen
+    lastCursorText = mark
     local now = GetTime()
     hover.count = hover.count + 1
     if way == "poll" then
@@ -348,7 +365,7 @@ local function ReadWorldCursor(way)
         hover.late = hover.late + 1
     end
     hover.lastText = seen
-    local object = ns.MatchName(seen)
+    local object = canBeFeature and ns.MatchName(seen) or nil
     hover.lastKey = object and object.key
     -- a city anvil has the camp Anvil's name: such objects are not found by hovering either
     if object and not object.worldTwin and ns.IsObjectEnabled(object.key) then

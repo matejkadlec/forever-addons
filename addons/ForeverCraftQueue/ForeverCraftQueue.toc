@@ -4,21 +4,25 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_Note_01
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.7.8
+## Version: 1.9.0
 ## X-License: All Rights Reserved
 ## X-Collaboration: Matej Kadlec (https://github.com/matejkadlec)
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Project-ID: 1876679
+## X-Release-Exclude: tools
 ## SavedVariables: ForeverCraftQueueSettings, JimsForeverAddOnsDB
 ## SavedVariablesPerCharacter: ForeverCraftQueueDB
 
 JimsForeverAddOns.lua
 JimsForeverSettings.lua
 Locale.lua
+SettingsList.lua
 Core.lua
 Space.lua
 ForeverCraftQueue.lua
 Bags.lua
+StationData.lua
+Stations.lua
 Api.lua
 ProfessionButton.lua
 Panel.lua

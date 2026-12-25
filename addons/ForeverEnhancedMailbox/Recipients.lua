@@ -30,9 +30,10 @@ local BUTTON_SIZE = 20
 local MENU_HEIGHT = 400
 -- Seconds in which the game's "no such recipient" belongs to the last mail sent
 local ANSWER_SECONDS = 15
--- How many of your characters the game may list at once, and the letters a name can start with (Listed)
+-- How many of your characters the game may list at once, and the letters a name can start with (Listed); ß has no
+-- capital, a name starts with it as it is
 local LISTED_MAX = 100
-local FIRST_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØŒÙÚÛÜÝÞŠŽ"
+local FIRST_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØŒÙÚÛÜÝÞŠŽŸß"
     .. "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
 
 -- ForeverEnhancedMailboxDB (from ADDON_LOADED on)
@@ -154,7 +155,8 @@ function ns.InitRecipients()
                 clean[#clean + 1] = recent
             end
         end
-        store.recents[group] = clean
+        -- (a key that is no text names no realm and faction: nothing could ever show its list)
+        store.recents[group] = type(group) == "string" and clean or nil
     end
     for key, saved in pairs(store.known) do
         if type(saved) ~= "table" or type(saved.seen) ~= "number" then
