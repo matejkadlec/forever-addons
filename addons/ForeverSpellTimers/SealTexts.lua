@@ -68,6 +68,9 @@ ns.WRONG_SEAL = {
     { value = 2, name = "Release from 2 stacks" },
     { value = STACK_AGAIN, name = "Cast the stacking seal again" }
 }
+-- "Below this much mana" and "Back to the damage seals from", in percent (FRV-1066)
+ns.MANA_UNDER = { min = 5, max = 50 }
+ns.MANA_BACK = { min = 6, max = 100 }
 -- factor: how long an effect takes next to Medium
 ns.TEXT_SPEEDS = {
     { value = "veryFast", name = "Very fast", factor = 0.5 },
@@ -117,6 +120,11 @@ function ns.ReleaseFrom(settings)
     return choice == STACK_AGAIN and math_huge or choice
 end
 
+-- The percent of "Back to the damage seals from" that counts: always above "Below this much mana"
+function ns.ManaBack(settings)
+    return math_max(settings.wisdomBack, settings.wisdomUnder + 1)
+end
+
 -- The default look of a text: calm and a little bigger than the text on a bar; colorName: one of ns.TEXT_COLORS
 function ns.DefaultTextStyle(colorName)
     local color = nil
@@ -136,12 +144,13 @@ local CONDITIONS_MOVE = 1
 
 -- The helper's default settings, its on / off (unsealedWrath) apart: dynamic ("Enable dynamic seal switching"; checked,
 -- switchAt and wrongSeal are kept and not used), switchAt ("Switch seals at"), wrongSeal ("With the wrong seal up"),
+-- wisdom ("Prefer Seal of Wisdom when out of mana") with wisdomUnder and wisdomBack, its two limits in percent,
 -- conditions ("Enable conditions", Conditions.lua) with the mark of their move, showIcon ("Enable seal icon"), withBar
 -- ("Move with the seal bar"), meter ("Seal meter") and the look of each kind of text; x and y, its own place as an
 -- offset from the screen center, are only there once it stood apart from the bar
 function ns.DefaultSealHelper()
-    local helper = { dynamic = true, switchAt = 3, wrongSeal = 1, conditions = ns.DefaultConditions(),
-        conditionsMove = CONDITIONS_MOVE, showIcon = true, withBar = true, meter = true }
+    local helper = { dynamic = true, switchAt = 3, wrongSeal = 1, wisdom = true, wisdomUnder = 10, wisdomBack = 20,
+        conditions = ns.DefaultConditions(), conditionsMove = CONDITIONS_MOVE, showIcon = true, withBar = true, meter = true }
     for _, kind in ipairs(ns.TEXT_KINDS) do
         helper[kind.key] = ns.DefaultTextStyle("White")
     end
@@ -221,6 +230,8 @@ end
 function ns.DescribeSealStep(step, sealName, inFight)
     if step.action == "start" or step.action == "switch" then
         return (inFight and "Cast " or "Pre-cast ") .. sealName, "cast", ""
+    elseif step.action == "mana" then
+        return "Keep hitting for mana", "swing", ""
     end
     local timeLeft = ns.DescribeTimeLeft(step.secondsLeft)
     if step.action == "release" then

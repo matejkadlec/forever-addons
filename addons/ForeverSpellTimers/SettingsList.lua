@@ -15,6 +15,7 @@ local function Helper() ns.UpdateSealHelper() end
 local function Text() ns.RestyleSealHelper() end
 local function Conditions() ns.RefreshConditions() end
 local function SealPair() ns.RefreshSealPair() end
+local function Mana() ns.RefreshSealMana() end
 local function Meter()
     ns.RefreshSealMeter()
     ns.RefreshSealPair()
@@ -108,6 +109,10 @@ local function ListSettings()
     Add("wrathHelper.dynamic", "boolean", helper.dynamic, "Enable dynamic seal switching", SealPair)
     Add("wrathHelper.switchAt", "choice", helper.switchAt, "Switch seals at", Helper, { choices = ns.SWITCH_STACKS })
     Add("wrathHelper.wrongSeal", "choice", helper.wrongSeal, "With the wrong seal up", Helper, { choices = ns.WRONG_SEAL })
+    Add("wrathHelper.wisdom", "boolean", helper.wisdom, "Prefer Seal of Wisdom when out of mana", Mana)
+    Add("wrathHelper.wisdomUnder", "number", helper.wisdomUnder, "Below this much mana", Mana, Percent(ns.MANA_UNDER))
+    Add("wrathHelper.wisdomBack", "number", helper.wisdomBack, "Back to the damage seals from", Mana,
+        Percent(ns.MANA_BACK))
     for _, key in ipairs({ "always", "inCombat", "afterCombat", "stacksLeft", "inGroup", "inDungeon", "inBattleground",
         "enemyTargeted", "hideMounted", "hideResting" }) do
         Add("wrathHelper.conditions." .. key, "boolean", helper.conditions[key], ns.CONDITION_NAMES[key], Conditions)

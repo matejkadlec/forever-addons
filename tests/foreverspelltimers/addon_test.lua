@@ -3,7 +3,7 @@ local H = require("harness")
 -- ForeverSpellTimers loaded whole on stubs (FRV-644): what the bars show for a Hunter's casts and a Paladin's seal,
 -- out of combat and with buffs the client hides, buff lists it refuses, on / off, the settings page with a tab per
 -- class and the slash command, the Unsealed Wrath helper (FRV-833, FRV-834, FRV-846, FRV-847) with its conditions
--- (FRV-875 to FRV-877), its seal meter (FRV-848) and the dynamic seal switching from it (FRV-843), and the reminders under the bars (FRV-857) with the spec from the
+-- (FRV-875 to FRV-877) and Seal of Wisdom at low mana (FRV-1066), its seal meter (FRV-848) and the dynamic seal switching from it (FRV-843), and the reminders under the bars (FRV-857) with the spec from the
 -- talent trees (FRV-862) and the Hunter's (FRV-863), with the hints from his shots and the signs of melee (FRV-864), his
 -- tracking, pet and ammo (FRV-865), a form that should be on (FRV-985), items in the bags (FRV-976), and the Warlock's
 -- (FRV-981, FRV-982). The client's answers are faked here; whether the live client gives them like this is the
@@ -106,8 +106,28 @@ local function Load(class, saved, prepare)
             IsSpellInRange = function()
                 env.rangeReads = (env.rangeReads or 0) + 1
                 return env.range
+            end,
+            -- env.costs: [spell ID] = its mana; env.usable: "refused", "secret" or "silent" (neither answer) in place of what
+            -- env.mana is enough for
+            GetSpellPowerCost = function(id)
+                local cost = env.costs and env.costs[id]
+                return cost and { { type = 1, cost = 5 }, { type = 0, cost = cost } } or nil
+            end,
+            IsSpellUsable = function(id)
+                if env.usable == "refused" then error("no access") end
+                if env.usable == "secret" then return SECRET, SECRET end
+                if env.usable == "silent" then return false, false end
+                local isShort = (env.mana or 0) < (env.costs and env.costs[id] or 0)
+                return not isShort, isShort
             end
         }
+        -- env.mana, env.maxMana: the player's; env.hidesMana: hidden in a fight, env.hidesMaximum: always
+        env.UnitPower = function(unit, kind)
+            H.same({ unit, kind }, { "player", 0 }, "the player's mana")
+            if env.hidesMana and env.fighting then return SECRET end
+            return env.mana or 0
+        end
+        env.UnitPowerMax = function() return env.hidesMaximum and SECRET or env.maxMana or 0 end
         env.C_UnitAuras = {
             GetUnitAuraInstanceIDs = function()
                 if env.refuse then error("no access") end
@@ -192,7 +212,10 @@ local function Load(class, saved, prepare)
         -- env.isSilent: a client that does not call the buff hidden and yet shows none
         env.C_Secrets = { ShouldSpellAuraBeSecret = function() return env.fighting == true and not env.isSilent end,
             ShouldTotemSlotBeSecret = function() return env.fighting == true end,
-            GetPowerTypeSecrecy = function() return env.hidesPoints and 2 or 0 end }
+            GetPowerTypeSecrecy = function(kind)
+                if kind == 0 then return env.hidesMana and 2 or 0 end
+                return env.hidesPoints and 2 or 0
+            end }
         -- env.totems: [slot] = { spellID, start, duration }, hidden in a fight
         env.GetTotemInfo = function(slot)
             if env.fighting then return SECRET, SECRET, SECRET, SECRET, SECRET, SECRET, SECRET end
@@ -1454,7 +1477,7 @@ H.test("Reset to default asks first and resets only the Unsealed Wrath card; Def
     Change()
     Control(env, "ResetUnsealedWrath").scripts.OnClick()
     H.eq(ns.GetDB().wrathHelper.conditions.always, true, "nothing happens before the answer")
-    H.eq(env.popup.text, "Reset the Unsealed Wrath settings of All characters?\n\n4 of 40 differ from the defaults.",
+    H.eq(env.popup.text, "Reset the Unsealed Wrath settings of All characters?\n\n4 of 43 differ from the defaults.",
         "the question")
     env.popup.callback()
     local db = ns.GetDB()
@@ -4983,4 +5006,269 @@ H.test("the totems are read for a bar or the reminder only; the Shaman's tab (FR
     Cast(env, SEARING)
     H.same(Bars(env), {}, "no bar")
     H.eq(Load("PALADIN").GetTotems(), nil, "and nobody of another class")
+end)
+
+-- The maintainer's Paladin of the ticket (FRV-1066): level 44 with 2495 mana and these costs, a talent included. Holy Light
+-- 1026 and 1042 and Consecration 20116 stand for the limits where the mana is hidden: 235 and 275
+local WISDOM_COSTS = { [WISDOM] = 122, [RIGHTEOUSNESS] = 108, [COMMAND] = 126, [FURY] = 108, [26573] = 135, [20116] = 235,
+    [1026] = 190, [1042] = 275 }
+local function LoadLowMana(prepare)
+    local ns, env = Load("PALADIN", nil, function(env)
+        env.weapon, env.mana, env.maxMana, env.costs = "Speed 2.80", 2000, 2495, WISDOM_COSTS
+        for spellID in pairs(WISDOM_COSTS) do env.known[spellID] = true end
+        env.known[TALENT] = true
+        if prepare then prepare(env) end
+    end)
+    -- the mana changes, and the client says so
+    local function Mana(amount)
+        env.mana = amount
+        env.FireEvent("UNIT_POWER_UPDATE", "player", "MANA")
+    end
+    return ns, env, Mana
+end
+
+-- /fst debug as one text
+local function DebugText(env)
+    env.printed = {}
+    env.C_Secrets.ShouldAurasBeSecret = nil
+    env.SlashCmdList.FST("debug")
+    return table.concat(env.printed, "\n")
+end
+
+H.test("low mana: Seal of Wisdom from the first limit on, the damage seals again from the second, plain or by spell costs (FRV-1066)", function()
+    for _, isHidden in ipairs({ false, true }) do
+        local way = isHidden and "by costs" or "plain"
+        local _, env, Mana = LoadLowMana(function(env) env.hidesMana = isHidden end)
+        local R, W = "Cast Seal of Righteousness", "Cast Seal of Wisdom"
+        Fight(env, true)
+        H.eq(Now(env), R, way .. ": plenty of mana")
+        -- plain: 250 and 499; by costs: 235 and 275
+        local low, high = isHidden and 235 or 250, isHidden and 275 or 499
+        Mana(low)
+        H.eq(Now(env), R, way .. ": at the limit")
+        for _ = 1, 3 do
+            Mana(low - 1)
+            H.eq(Now(env), W, way .. ": under it")
+            Mana(low + 10)
+            H.eq(Now(env), W, way .. ": around it nothing changes")
+        end
+        H.eq(env.ForeverSpellTimersSealHelper.icon.texture, "icon" .. WISDOM, way .. ": its icon")
+        Mana(high - 1)
+        H.eq(Now(env), W, way .. ": not yet")
+        Mana(high)
+        H.eq(Now(env), R, way .. ": the damage seals again")
+        Mana(low)
+        H.eq(Now(env), R, way .. ": until it is under the first limit again")
+        Mana(121)
+        H.eq(Now(env), R, way .. ": not enough for Seal of Wisdom")
+        Mana(122)
+        H.eq(Now(env), W, way .. ": just enough")
+        Fight(env, false)
+        H.eq(Helper(env), nil, way .. ": out of the fight")
+    end
+end)
+
+H.test("low mana: the seal that is up is finished, its stacks are released with Seal of Wisdom, then hits for mana (FRV-1066)", function()
+    for _, isHidden in ipairs({ false, true }) do
+        for _, wrongSeal in ipairs({ 1, 3 }) do
+            local ns, env, Mana = LoadLowMana(function(env) env.hidesMana = isHidden end)
+            ns.SetOption("wrathHelper.dynamic", false)
+            ns.SetOption("wrathHelper.wrongSeal", wrongSeal)
+            Fight(env, true)
+            CastSeal(env, RIGHTEOUSNESS)
+            Swing(env, "WOUND")
+            Swing(env, "WOUND")
+            Mana(200)
+            H.eq(Now(env), "Keep hitting 2/3", "hits cost nothing")
+            Swing(env, "WOUND")
+            H.eq(Now(env), "Cast Seal of Wisdom", "in place of Seal of Command")
+            CastSeal(env, WISDOM)
+            Mana(78)
+            H.eq(Now(env), "Hit to release 3", "the stacks are not lost")
+            Swing(env, "DODGE")
+            H.eq(Now(env), "Hit to release 3", "a dodge keeps them")
+            Swing(env, "WOUND")
+            H.eq(Now(env), "Keep hitting for mana", "released")
+            H.eq(FullHelper(env), "Keep hitting for mana", "without a time")
+            Swing(env, "WOUND")
+            Mana(230)
+            H.eq(Now(env), "Keep hitting for mana", "still low")
+            env.buffs = {}
+            env.clock = env.clock + 40
+            env.FireEvent("UNIT_AURA", "player", SECRET)
+            H.eq(Now(env), "Cast Seal of Wisdom", "it ran out")
+            CastSeal(env, WISDOM)
+            Mana(600)
+            H.eq(Now(env), "Cast Seal of Righteousness", "enough mana, the cycle goes on by itself")
+        end
+    end
+end)
+
+H.test("low mana: with the setting off, without the seal and out of a fight every text is as before (FRV-1066)", function()
+    -- the texts of a whole cycle at 9% mana
+    local function Texts(isOn, prepare)
+        local ns, env, Mana = LoadLowMana(prepare)
+        ns.SetOption("wrathHelper.wisdom", isOn)
+        local list = {}
+        local function Add() list[#list + 1] = tostring(Now(env)) end
+        Fight(env, true)
+        Mana(231)
+        Add()
+        CastSeal(env, RIGHTEOUSNESS)
+        for _ = 1, 3 do Swing(env, "WOUND") Add() end
+        CastSeal(env, WISDOM)
+        Add()
+        Swing(env, "WOUND")
+        Add()
+        return list
+    end
+    local before = { "Cast Seal of Righteousness", "Keep hitting 1/3", "Keep hitting 2/3", "Cast Seal of Command",
+        "Hit to release 3", "Cast Seal of Righteousness" }
+    H.same(Texts(false), before, "off")
+    H.same(Texts(true, function(env) env.known[WISDOM] = nil end), before, "not learned")
+    H.same(Texts(true), { "Cast Seal of Wisdom", "Keep hitting 1/3", "Keep hitting 2/3", "Cast Seal of Wisdom",
+        "Hit to release 3", "Keep hitting for mana" }, "on")
+
+    local ns, env, Mana = LoadLowMana()
+    ns.SetOption("wrathHelper.conditions.always", true)
+    Mana(231)
+    H.eq(Now(env), "Pre-cast Seal of Righteousness", "out of a fight")
+    Fight(env, true)
+    H.eq(Now(env), "Cast Seal of Wisdom", "a fight begins")
+    ns.SetOption("wrathHelper.wisdom", false)
+    H.eq(Now(env), "Cast Seal of Righteousness", "switched off in it")
+    ns.SetOption("wrathHelper.wisdom", true)
+    H.eq(Now(env), "Cast Seal of Wisdom", "and on")
+    Fight(env, false)
+    H.eq(Now(env), "Pre-cast Seal of Righteousness", "it ends")
+end)
+
+H.test("low mana: nothing that tells the mana, or refuses to, is no Lua error and no advice (FRV-1066)", function()
+    for _, usable in ipairs({ "refused", "secret", "silent" }) do
+        local _, env, Mana = LoadLowMana(function(env) env.hidesMana, env.usable = true, usable end)
+        Fight(env, true)
+        Mana(100)
+        H.eq(Now(env), "Cast Seal of Righteousness", usable)
+        H.eq(DebugText(env):find("by spell costs, the mana is hidden", 1, true) ~= nil, true, usable .. ": /fst debug")
+    end
+    for name, prepare in pairs({
+        ["no two spells"] = function(env) env.costs = { [WISDOM] = 122, [COMMAND] = 126, [RIGHTEOUSNESS] = 108 } end,
+        ["no costs"] = function(env) env.costs = nil end,
+        ["a hidden maximum"] = function(env) env.hidesMaximum = true end
+    }) do
+        local _, env, Mana = LoadLowMana(function(env) env.hidesMana = true prepare(env) end)
+        Fight(env, true)
+        Mana(130)
+        H.eq(Now(env), "Cast Seal of Righteousness", name)
+        H.eq(DebugText(env):find("nothing tells the mana", 1, true) ~= nil, true, name .. ": /fst debug")
+    end
+    local _, env, Mana = LoadLowMana()
+    env.UnitPower, env.UnitPowerMax, env.C_Spell.IsSpellUsable, env.C_Spell.GetSpellPowerCost = nil, nil, nil, nil
+    env.FireEvent("SPELLS_CHANGED")
+    Fight(env, true)
+    Mana(100)
+    H.eq(Now(env), "Cast Seal of Righteousness", "a client without the calls")
+    H.eq(DebugText(env):find("Mana: refused", 1, true) ~= nil or DebugText(env):find("refused, maximum refused", 1, true) ~= nil,
+        true, "/fst debug there")
+end)
+
+H.test("low mana: another limit, maximum or learned spell counts at once, also after the client denied one (FRV-1066)", function()
+    local R, W = "Cast Seal of Righteousness", "Cast Seal of Wisdom"
+    local ns, env, Mana = LoadLowMana()
+    Fight(env, true)
+    Mana(260)
+    H.eq(Now(env), R, "10.4%")
+    ns.SetOption("wrathHelper.wisdomUnder", 11)
+    H.eq(Now(env), W, "under 11%")
+    ns.SetOption("wrathHelper.wisdomUnder", 5)
+    H.eq(Now(env), W, "between the limits")
+    ns.SetOption("wrathHelper.wisdomBack", 6)
+    Mana(380)
+    H.eq(Now(env), R, "back from 6%, moved up with the first limit")
+    env.maxMana = 4000
+    env.FireEvent("UNIT_MAXPOWER", "player", "MANA")
+    ns.SetOption("wrathHelper.wisdomUnder", 10)
+    H.eq(Now(env), W, "under 10% of a bigger maximum")
+
+    ns, env, Mana = LoadLowMana(function(env)
+        env.hidesMana = true
+        env.costs = {}
+        for spellID, cost in pairs(WISDOM_COSTS) do env.costs[spellID] = cost end
+        env.costs[25780] = 245
+    end)
+    Fight(env, true)
+    Mana(240)
+    H.eq(Now(env), R, "over Consecration's 235")
+    env.known[25780] = true
+    env.FireEvent("SPELLS_CHANGED")
+    H.eq(Now(env), W, "Righteous Fury's 245 is closer to 10%")
+    Mana(300)
+    H.eq(Now(env), R, "enough again")
+    -- denied for a moment, and back without another event
+    env.known[25780] = nil
+    env.FireEvent("SPELLS_CHANGED")
+    Mana(240)
+    H.eq(Now(env), R, "denied")
+    env.known[25780] = true
+    H.eq(Helper(env), W, "found by the second look")
+end)
+
+H.test("low mana on the settings page: greyed with the reason, the second limit above the first, what counts here (FRV-1066)", function()
+    -- the last line of a control's tooltip
+    local function Reason(env, name)
+        local last = nil
+        env.GameTooltip = { SetOwner = function() end, Show = function() end, Hide = function() end,
+            SetText = function() end, AddLine = function(_, text) last = text end }
+        Control(env, name).scripts.OnEnter(Control(env, name))
+        return last
+    end
+    local function On(env)
+        return { Control(env, "Wisdom").isOn, Control(env, "WisdomUnderInput").isOn, Control(env, "WisdomBackInput").isOn }
+    end
+    local ns, env = LoadLowMana()
+    H.same(On(env), { true, true, true }, "learned")
+    H.eq(Control(env, "Wisdom").checked, true, "on by default")
+    H.eq(Reason(env, "WisdomUnderInput"), "On this character it counts under 250 mana (10%).", "plain mana")
+    H.eq(Reason(env, "WisdomBackInput"), "On this character it counts from 499 mana (20%).", "the second limit")
+    ns.SetOption("wrathHelper.wisdomUnder", 5)
+    H.eq(Reason(env, "WisdomUnderInput"), "On this character it counts under 248 mana (10%).", "raised to what the seals cost")
+    ns.SetOption("wrathHelper.wisdomUnder", 30)
+    H.eq(Control(env, "WisdomBackInput").shownText, "31", "always above the first one")
+    H.eq(ns.GetDB().wrathHelper.wisdomBack, 20, "the saved number is kept")
+    ns.SetOption("wrathHelper.wisdom", false)
+    H.same(On(env), { true, false, false }, "switched off")
+    H.eq(Reason(env, "WisdomBackInput"), "Needs \"Prefer Seal of Wisdom when out of mana\".", "why")
+    ResetCard(env)
+    H.same({ ns.GetDB().wrathHelper.wisdom, ns.GetDB().wrathHelper.wisdomUnder }, { true, 10 }, "Reset to default")
+
+    ns, env = LoadLowMana(function(other) other.hidesMana = true end)
+    H.eq(Reason(env, "WisdomUnderInput"), "On this character it counts under 250 mana (10%). While the game hides your mana it "
+        .. "counts under 235 mana (9%), what a spell you know costs: 20116.", "hidden mana")
+
+    ns, env = LoadLowMana(function(other) other.known[WISDOM] = nil end)
+    H.same(On(env), { false, false, false }, "not learned")
+    for _, name in ipairs({ "Wisdom", "WisdomUnderInput", "WisdomBackInput" }) do
+        H.eq(Reason(env, name), "Your character has not learned Seal of Wisdom yet. A Paladin can from level 38 on.", name)
+    end
+    env.known[WISDOM] = true
+    env.FireEvent("SPELLS_CHANGED")
+    H.same(On(env), { true, true, true }, "learned, without a /reload")
+end)
+
+H.test("low mana in /fst debug: the way, both limits with their spells and what counts now (FRV-1066)", function()
+    local _, env, Mana = LoadLowMana(function(other) other.hidesMana = true end)
+    Mana(231)
+    local text = DebugText(env)
+    for _, part in ipairs({ "plain (231), maximum plain (2495)", "by the mana itself",
+        "under 250 mana (10%), back from 499 mana (20%); Seal of Wisdom costs 122",
+        "20116, 235 mana (9%); back from", "1042, 275 mana (11%)", "low, enough for Seal of Wisdom" }) do
+        H.eq(text:find(part, 1, true) ~= nil, true, part .. " in " .. text)
+    end
+    Fight(env, true)
+    text = DebugText(env)
+    for _, part in ipairs({ "secret, maximum plain (2495)", "by spell costs, the mana is hidden", "next: Cast Seal of Wisdom" }) do
+        H.eq(text:find(part, 1, true) ~= nil, true, "in a fight: " .. part .. " in " .. text)
+    end
+    _, env = LoadLowMana(function(other) other.known[WISDOM] = nil end)
+    H.eq(DebugText(env):find("not used. Your character has not learned Seal of Wisdom", 1, true) ~= nil, true, "not learned")
 end)
