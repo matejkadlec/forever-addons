@@ -1,0 +1,111 @@
+name: Due releases
+
+# Once a day, what is new on master goes to CurseForge as a Beta, and what was a Beta for 3 days becomes the
+# Release (FRV-1086; the maintainer's guide is docs/releasing.md). .github/scripts/release_due.py decides, tested by
+# tests/run.sh; each due version then goes through the "Release" workflow (release.yml). The button (Run workflow)
+# does the same right now, for all AddOns or one, or only shows it. The repository variable RELEASE_HOLD holds
+# AddOns back. A merge to master is what brings a change to players; agents only ever start this run with "Only show".
+
+on:
+  schedule:
+    # 5:23 in the Czech Republic in winter, 6:23 in summer
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+    inputs:
+      addon:
+        description: 'AddOn folder, or all (with an answer below: also the tag it is about)'
+        default: all
+        type: string
+      mode:
+        description: 'What goes out. Release now: the version on master goes to everyone at once (a hotfix)'
+        default: what is due
+        type: choice
+        options:
+          - what is due
+          - Beta now
+          - Release now
+      show_only:
+        description: 'Only show what would go out, and why the others are not due'
+        default: false
+        type: boolean
+      answer:
+        description: 'Only after a run that says so: is the file on the Files tab of the CurseForge project?'
+        default: no question open
+        type: choice
+        options:
+          - no question open
+          - it is on CurseForge
+          - it is not on CurseForge
+
+permissions: {}
+
+env:
+  ADDON: ${{ inputs.addon }}
+  MODE: ${{ inputs.mode }}
+  SHOW_ONLY: ${{ inputs.show_only == true }}
+  ANSWER: ${{ inputs.answer }}
+  RELEASE_HOLD: ${{ vars.RELEASE_HOLD }}
+
+jobs:
+  plan:
+    name: What is due
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # the runs of Tests on a commit
+      actions: read
+    outputs:
+      items: ${{ steps.plan.outputs.items }}
+      rows: ${{ steps.plan.outputs.rows }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Decide what is due
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release_due.py plan
+
+  release:
+    name: ${{ matrix.item.tag }}
+    needs: plan
+    if: needs.plan.outputs.items != '[]'
+    strategy:
+      # One AddOn that fails does not stop the others; one after the other, a Release before the Beta after it
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        item: ${{ fromJSON(needs.plan.outputs.items) }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ matrix.item.tag }}
+      sha: ${{ matrix.item.sha }}
+      release: true
+      mode: ${{ inputs.mode }}
+      answer: ${{ inputs.answer }}
+    secrets:
+      CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
+
+  report:
+    name: Summary
+    needs: [plan, release]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Write the table
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROWS: ${{ needs.plan.outputs.rows }}
+        run: python3 .github/scripts/release_due.py report

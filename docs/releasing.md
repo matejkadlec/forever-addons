@@ -1,21 +1,70 @@
 # Releasing an AddOn
 
-> **Authority:** how an AddOn of `addons/` gets released: the `Release` workflow ([`.github/workflows/release.yml`](../.github/workflows/release.yml), which runs [`.github/scripts/release_addon.py`](../.github/scripts/release_addon.py)), its one-time setup, a release step by step, and what to check afterwards.
+> **Authority:** how an AddOn of `addons/` gets released: the daily `Due releases` workflow ([`.github/workflows/release-due.yml`](../.github/workflows/release-due.yml), which runs [`.github/scripts/release_due.py`](../.github/scripts/release_due.py)), the `Release` workflow it starts for each version ([`.github/workflows/release.yml`](../.github/workflows/release.yml) with [`.github/scripts/release_addon.py`](../.github/scripts/release_addon.py)), the one-time setup, a release by hand, and what to check afterwards.
 >
-> **Maintenance:** update this guide with the workflow and the script; their tests are [`tests/github/test_release_addon.py`](../tests/github/test_release_addon.py) (in `tests/run.sh`).
+> **Maintenance:** update this guide with the workflows and the scripts; their tests are [`tests/github/test_release_due.py`](../tests/github/test_release_due.py) and [`tests/github/test_release_addon.py`](../tests/github/test_release_addon.py) (in `tests/run.sh`).
 
-Releasing is the maintainer's step: agents never push a release tag unless he asks for it ([AGENTS.md, Releases](../AGENTS.md#releases)).
+Releases run by themselves (FRV-1086): what is merged into `master` goes to CurseForge as a Beta within a day and becomes the Release some days later. Agents never push a release tag and never start a real release ([AGENTS.md, Releases](../AGENTS.md#releases)).
+
+## The daily run
+
+Every morning (04:23 UTC: 5:23 Czech time in winter, 6:23 in summer; GitHub may start it some minutes late) the workflow looks at every AddOn. One takes part when its `.toc` has a `## X-Curse-Project-ID:`, it was released before, and it is not [on hold](#holding-an-addon).
+
+- **A Beta goes out** (tag `<AddOnFolder>-v<version>-beta`) when the version on `master` is newer than everything that is out, its `CHANGELOG.md` sections since then hold at least one line for players, and the `Tests` workflow is green on exactly that commit. Sections with only `Internal:` lines wait and go out with the next real news
+- **A Beta becomes the Release** (tag `<AddOnFolder>-v<version>`) when it was out for 3 days, the last Release is 3 days old too, and no later version [replaces](#a-bad-beta) it. Of several such Betas the newest counts. It is the code of that Beta, built from its commit
+  - No second file is uploaded: the Beta's file on CurseForge gets the type Release, the name without `-beta` and the changelog (`update-file` of the upload API). Its file name keeps `-beta.zip`. When CurseForge refuses the change, the same code is uploaded as a Release, with a warning in the run
+  - Its tag is made together with the Beta's, on the same commit, because GitHub does not let the workflow's token tag an older commit once a workflow file has changed on `master`. So a tag without `-beta` alone is no Release yet: the Releases page and the run's summary say what is out
+  - The 3 days are `DAYS` in `release_due.py`; 3 hours are forgiven, since the daily run does not start on the minute
+
+What the types mean for players: the CurseForge app gives everyone the Releases, and the Betas only to players who chose to receive Beta files.
+
+**The summary** of each run (Actions -> Due releases -> the run) is a table: every AddOn with its version on `master`, its last Beta and Release, and what went out now, is not due and why, is on hold, or failed. The run also warns when a version that went out more than 3 days ago is still not in CurseForge's public file list: then its review hangs, so look at the project's Files tab. That list is not documented; when it cannot be read, nothing fails.
+
+**What still needs you:** a new project and its ID ([Adding an AddOn to CurseForge](#adding-an-addon-to-curseforge)) and the first Release of an AddOn, by a tag ([Releasing a version by hand](#releasing-a-version-by-hand)). After a first Beta by hand, Betas follow by themselves, but the first Release is still your tag. A failed run ([When a run fails](#when-a-run-fails)) mails you: GitHub mails the last person who changed the schedule. GitHub also switches off the schedule of a repository without any activity for 60 days; Actions -> Due releases -> Enable workflow brings it back.
+
+### Right now: the button
+
+Actions -> Due releases -> Run workflow, branch `master`:
+
+- **AddOn folder, or all**
+- **What goes out:**
+  - `what is due`: what the daily run would do
+  - `Beta now`: only Betas, no Release
+  - `Release now`: the version on `master` becomes the Release at once
+- **Only show:** the table, and nothing goes out. The type counts here too
+
+**A hotfix that everyone needs at once:** merge it, wait until `Tests` is green on `master`, then run it with the AddOn's folder and `Release now`. It skips the days as a Beta and the days since the last Release, but no check: the `Tests` run, the hold and the line for players still count.
+
+### Holding an AddOn
+
+Set the repository variable `RELEASE_HOLD` (Settings -> Secrets and variables -> Actions -> Variables) to AddOn folder names separated by commas, or to `all`. With the GitHub CLI:
+
+```bash
+gh variable set RELEASE_HOLD --repo matejkadlec/forever-addons --body "ForeverCraftQueue"
+```
+
+It counts for the daily run and the button, for Betas and Releases alike; delete the variable to go on. A name that is no AddOn folder stops the whole run, so a typo releases nothing. A tag you push by hand is not held.
+
+### A bad Beta
+
+A version that fixes something an earlier version broke, one that is no Release yet, says so in its heading: `## 1.9.4 (replaces 1.9.3)`. Then no version from 1.9.3 up to the one before 1.9.4 becomes a Release by itself. The agent that makes the fix sets it, since it knows from which version on the bug is there. The Beta stays on CurseForge, and players with Betas get 1.9.4 with the next run.
+
+### Every version once
+
+The GitHub release of each tag records how far the version got, in a hidden last line of its text (`<!-- curseforge: ... -->`, seen when you edit the release): `pending` until the upload, `started` right before it, `uploaded` with the file's ID after it. Only `uploaded` counts as out, so a run that failed half way is finished by the next one, and its changes stay in the next changelog. Two runs of one tag wait for each other, and the second finds the version there.
+
+When CurseForge gives no clear answer to an upload (`started` stays), nothing is sent again by itself: see [When a run fails](#when-a-run-fails).
 
 ## What a release does
 
-When you push a tag `<AddOnFolder>-v<version>`, for example `ForeverCampFeatures-v1.1.3`, the workflow runs these steps in order. It stops at the first failure, and nothing is uploaded before every check has passed:
+The daily run and the button start these steps for each version that is due. They also run when you push a tag `<AddOnFolder>-v<version>` yourself, for example `ForeverCampFeatures-v1.1.3`. The workflow stops at the first failure, and nothing is uploaded before every check has passed:
 
 1. **The tag against the `.toc`:** `addons/<AddOnFolder>/<AddOnFolder>.toc` must exist (the folder name exactly as it is spelled), and its `## Version:` must be the tag's version. Backports (`backports/`) are not released this way
 2. **The checks:** `luac5.1 -p` on every Lua file of the AddOn, then its Lua tests in `tests/<addonfolder>/` (lower case, for example `tests/forevercampfeatures/`) when it has any
 3. **The changelog and the zip:** first the changelog text ([The changelog](#the-changelog)): a tag with neither a `CHANGELOG.md` section nor a message stops the run here. Then `<AddOnFolder>-<version>.zip`, with only `<AddOnFolder>/` at its top: the AddOn's files as Git tracks them, its `LICENSE` (or the repository's All Rights Reserved `LICENSE` when its folder has none), its `README.md` and its `CHANGELOG.md`. Nothing else of the repository, not the agent guide files (`AGENTS.md`, `CLAUDE.md`) at the AddOn's top level, and not the developer files its `.toc` names ([What the zip leaves out](#what-the-zip-leaves-out))
 4. **The CurseForge game version:** the WoW: Forever game version of the `.toc`'s `## Interface:` (`16001` = `1.60.1`), looked up through the CurseForge API. When CurseForge has no such version, or the token is missing, the run stops here
-5. **The GitHub release** of the tag, with the zip and the changelog. When the job runs again, the zip on it is replaced
-6. **The CurseForge upload** to the project in the `.toc`'s `## X-Curse-Project-ID:`. An AddOn without that line gets only the GitHub release, with a notice in the run
+5. **The GitHub release** of the tag, with the zip and the changelog; for a version that was due, it also makes the tag. When the job runs again, the zip on it is replaced
+6. **The CurseForge upload**, once per version ([Every version once](#every-version-once)), to the project in the `.toc`'s `## X-Curse-Project-ID:`. An AddOn without that line gets only the GitHub release, with a notice in the run
 
 The CurseForge file has:
 
@@ -51,10 +100,10 @@ First release on CurseForge.
 
 - **What a release publishes** (FRV-667): every section newer than the AddOn's previous release, newest first, on CurseForge and on the GitHub release. The tag `ForeverEnhancedMailbox-v1.4.3` publishes 1.4.3 and 1.4.2 from the example, since 1.4.1 is the release before it. Several sections keep their version as a heading; a single one is its text alone
 - **The previous release** is the newest of these below the tagged version; without any, the release publishes the whole file up to its own section:
-  - the AddOn's release tags (`<AddOnFolder>-v*`). A tag counts even when its run failed, so delete the tag of a failed release ([A wrong tag](#when-a-run-fails)), or its changes are missing from the next changelog
+  - the AddOn's GitHub releases whose upload is recorded ([Every version once](#every-version-once)). A tag whose run failed does not count, so its changes are in the next changelog
   - the sections marked as released, for a version you uploaded by hand, which has no tag: `(released <YYYY-MM-DD>)` after the version in the heading. A tagged release needs no mark
   - A pre-release (`-alpha`, `-beta`) does not count: the next release still lists everything since the last full one
-- **The headings:** every `## ` heading is a version, with or without the mark, and nothing else. Any other one (a typo in the mark too) stops the run, since its text would be lost or old sections would go out again
+- **The headings:** every `## ` heading is a version, with or without a mark (`(released <date>)`, or `(replaces <version>)` for [a bad Beta](#a-bad-beta)), and nothing else. Any other one (a typo in the mark too) stops the run, since its text would be lost or old sections would go out again
 - The tagged version must have its section with some text, otherwise the run stops. `tests/run.sh` finds that earlier: it fails when the top section of an AddOn on CurseForge is not its `.toc` version
 
 ### What the zip leaves out
@@ -92,12 +141,14 @@ The token can upload to every project of the account. Keep it only in that secre
 3. **Put it into the AddOn's `.toc`** next to `## X-Repository:`, as `## X-Curse-Project-ID: 123456`. This changes an AddOn file, so it comes with a version bump, through a pull request like any change (an agent may make it when you give it the ID). The same change creates the AddOn's `CHANGELOG.md`, whose section says "First release on CurseForge" with a few lines on what the AddOn does (ForeverPvPGearing has its one already: rename that section to the new version). An AddOn that needs another CurseForge project declares it there too (Relations above; ForeverMarket already does), and after the first upload the project's Relations tab shows it
 4. **The first file:** the workflow can upload it once the project exists. If you would rather put the first file up by hand, run a dry run (below) and download its artifact, `<AddOn>-<version>-dry-run.zip`. GitHub wraps every artifact in a zip of its own: extract it once and upload the `<AddOn>-<version>.zip` inside it, the same zip the workflow would send (never the wrapper itself, whose top holds a zip instead of the AddOn's folder). A file you upload by hand leaves no tag, so mark its version in the `CHANGELOG.md` ([The changelog](#the-changelog)): `## 1.4.1 (released 2026-12-16)`
 
-## Releasing a version
+## Releasing a version by hand
+
+Needed only for the first release of an AddOn, and for an Alpha (a tag ending in `-alpha`): everything else goes out by itself, and the [button](#right-now-the-button) is the way to release at once. A version that went out as a Beta by itself has its Release's tag already, so pushing that tag starts nothing: use the button.
 
 1. **Bump `## Version:`** of the AddOn's `.toc`. Every change does this already ([AGENTS.md, Coding Rules](../AGENTS.md#coding-rules)), so the version on `master` is the one to release. An AddOn on CurseForge gets its `CHANGELOG.md` section for that version in the same change. Read the sections since the last release once more: they are what players will see
 2. **Merge** the pull request into `master`
 3. **Optional dry run:** Actions -> Release -> Run workflow, branch `master`, tag `ForeverCampFeatures-v1.1.3`. It runs the same checks, builds the zip, prints the zip's files, the changelog (with the sections it took and the release before them) and the metadata it would send to CurseForge (with the game version ID when the token is set), and keeps the zip as the run's artifact `<AddOn>-<version>-dry-run` for 7 days (it downloads as a zip that holds the release zip). Nothing is released
-4. **Tag `master` and push the tag** (run one command at a time). With a `CHANGELOG.md` the tag needs no message; for an AddOn without one the message is the changelog, so tag it with `git tag -a <tag> -m "<the changes>"` instead:
+4. **Tag `master` and push the tag**, `-beta` or `-alpha` at its end for a pre-release (run one command at a time). With a `CHANGELOG.md` the tag needs no message; for an AddOn without one the message is the changelog, so tag it with `git tag -a <tag> -m "<the changes>"` instead:
 
    ```bash
    git switch master && git pull --ff-only
@@ -118,30 +169,46 @@ The token can upload to every project of the account. Keep it only in that secre
 - **Files:** the project's Files tab lists the new file with its display name, the game version `1.60.1` (WoW: Forever) and its release type. a new file can wait for CurseForge's review before it can be downloaded: wait until it shows as approved
 - **The zip:** download it once. It must hold one folder, `ForeverCampFeatures/`, with the `.toc`, the Lua files, `LICENSE`, `README.md` and `CHANGELOG.md`, and nothing of what its `## X-Release-Exclude:` names
 - **The project page:** the description and the license (All Rights Reserved) are right, and the source link points to this repository
-- **GitHub:** the release of the tag (this repository's Releases page) carries the same zip
+- **GitHub:** the release of the tag (this repository's Releases page) carries the same zip (for a Release that was a Beta, the same files in a zip without `-beta` in its name)
 - **The README, once the project's page is public** (FRV-670): its CurseForge link goes into the root `README.md`, into Get the AddOns and near the top of the AddOn's own section. The page is public when `https://www.curseforge.com/api/v1/mods/<project ID>/files` lists a file; with an empty `data` no file of it is approved yet, and the link waits
-- **After the first GitHub release:** in `README.md`, Get the AddOns, replace the "coming soon" of GitHub Releases with the link to the Releases page
 
 ## When a run fails
 
+**A red `Due releases` run:** its summary names the AddOn that failed, and the AddOn's job says why. The others went out. Most failures need nothing from you: the next daily run finishes what is not out yet, and **Re-run failed jobs** or the [button](#right-now-the-button) does it now. A cause that stays (the table below) is fixed first.
+
+**"got no clear answer":** the connection broke during the upload, so the file may or may not be on CurseForge, and nothing is sent again until that is clear. The daily run stays red until CurseForge's public list shows the file, or until you answer. Nothing is left to answer, and the old file is not sent, once
+
+- an unclear Beta was followed by any newer version, or an unclear Release by a newer Release: its changes are in that one's changelog. An unclear Release with only a newer Beta after it still needs your answer, and no later Release goes out before it
+- a later version [replaces](#a-bad-beta) an unclear Release: it can then only be recorded as there
+
+To answer:
+
+1. Look at the project's Files tab in the authors console: is the version there, in any state?
+2. Actions -> Due releases -> Run workflow with the AddOn's folder and the answer `it is on CurseForge` (it is recorded, nothing is uploaded) or `it is not on CurseForge` (it is uploaded). When a Beta and a Release of the AddOn both wait, the run asks for the tag the answer is about: give it in place of the folder
+
 | The run says | Do |
 | --- | --- |
+| `RELEASE_HOLD names ..., which is no AddOn folder` | Correct the repository variable ([Holding an AddOn](#holding-an-addon)): until then nothing goes out |
+| `the tag of the Beta ... is gone` | The Beta's tag was deleted, so its code is unknown. The next Beta takes over, or `Release now` releases `master`'s version |
+| `CurseForge did not change the type of file ...` | The Beta could not become the Release now. The next run tries again; when it stays, look at the token and at the file on the Files tab, where you can also change its type by hand |
+| `GitHub did not answer` | Run it again |
+| `GitHub refused to make the tag ...` | A workflow file changed on `master` after that commit. For a Beta, run it again: it takes the newest commit, unless its Release's tag was already made on the old one (delete that tag then). For the Release of a Beta that you tagged by hand, push the tag yourself: `git push origin "<AddOn>-v<version>-beta^{commit}:refs/tags/<AddOn>-v<version>"` |
 | `... is not a release tag` | The tag is not `<AddOnFolder>-v<version>`. Delete it (below) and tag again |
 | `there is no AddOn addons/...` | The folder name in the tag is spelled differently (case counts), or it is a backport. Delete the tag and tag again |
 | `the tag's version ... is not the .toc's ## Version: ...` | You tagged another version than `master` holds. Delete the tag, then tag the right version or bump the `.toc` first |
-| `check(s) failed` | `luac5.1` or a test failed (the annotations name the file). Fix it through a pull request, delete the tag and tag the fixed version |
+| `check(s) failed` | `luac5.1` or a test failed (the annotations name the file). Fix it through a pull request, delete the tag and tag the fixed version (a version sent by the daily run: only the fix) |
 | `## X-Release-Exclude: ...` (`names no folder or file`, `is no path inside`, `which the game loads`) | The `.toc`'s list of left-out files is wrong ([What the zip leaves out](#what-the-zip-leaves-out)). Fix it through a pull request with a version bump, delete the tag and tag the fixed version |
 | `no changelog text for ...` | The AddOn has no `CHANGELOG.md` and the tag no message. Delete the tag (below), then tag again with `git tag -a <tag> -m "..."`, or add a `CHANGELOG.md` section for the version through a pull request first |
 | `CHANGELOG.md has no section for ...` | The AddOn's `CHANGELOG.md` lacks the version's section, or it is empty. Add it through a pull request, delete the tag and tag again |
 | `CHANGELOG.md: the heading ... is no version` | A `## ` heading there is not `## 1.4.2` or `## 1.4.1 (released 2026-12-16)`. Fix it through a pull request, delete the tag and tag again |
 | `CURSEFORGE_API_TOKEN is missing` | Add the secret (One-time setup), then **Re-run jobs** |
 | `CurseForge has no WoW: Forever game version ...` | CurseForge does not list the client's version yet (a new patch). Re-run the job once it does |
-| `CurseForge has no project ...` | The `## X-Curse-Project-ID:` is wrong: fix it through a pull request with a version bump, delete the tag and its GitHub release (below), since a tag left from a failed run cuts the next changelog short, and release the new version |
+| `CurseForge has no project ...` | The `## X-Curse-Project-ID:` is wrong: fix it through a pull request with a version bump, delete the tag and its GitHub release (below), and release the new version |
 | `CurseForge refused the token` | The token is wrong, deleted, or its account may not upload to that project: set a new token, then re-run |
 
-**Re-running** the job replaces the zip on the GitHub release and uploads to CurseForge again. Re-run only when the CurseForge upload itself failed; otherwise CurseForge gets the file twice (delete the extra one on its Files tab).
+**Re-running** a job is safe: it finishes what is missing and never uploads a version that is on CurseForge already. Only a run from before FRV-1086 (merged on 2026-12-25) uploads again: it runs the workflow of its time.
 
-**A wrong tag** is deleted on both sides, together with the GitHub release it made:
+**A wrong tag** is deleted on both sides, together with the GitHub release it made. The record that the version is out goes with it, so the daily run sends the version again while it is the newest on `master`: put the AddOn on [hold](#holding-an-addon) first when it should not go out:
 
 ```bash
 gh release delete ForeverCampFeatures-v1.1.3 --repo matejkadlec/forever-addons --yes
@@ -151,4 +218,4 @@ gh release delete ForeverCampFeatures-v1.1.3 --repo matejkadlec/forever-addons -
 git push origin :refs/tags/ForeverCampFeatures-v1.1.3 && git tag -d ForeverCampFeatures-v1.1.3
 ```
 
-A file that already reached CurseForge is deleted on the project's Files tab.
+A Beta that went out by itself has two tags, with and without `-beta`: delete both. A file that already reached CurseForge is deleted on the project's Files tab.

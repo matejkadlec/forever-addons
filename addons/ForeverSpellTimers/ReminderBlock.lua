@@ -109,7 +109,7 @@ function ns.GetReminderProblem()
         ns.ListTrackedClasses(ns.REMINDERS, LOCALIZED_CLASS_NAMES_MALE))
 end
 
--- Why a reminder of the player's class is greyed: its spells are not learned yet (the entry's noun); nil otherwise
+-- What the settings page says beside a reminder of the player's class whose spells are not learned yet; nil otherwise
 function ns.GetUnlearnedReminder(entry)
     return entry.class == GetClass() and ns.DescribeUnlearnedReminder(entry, ns.IsKnown) or nil
 end
