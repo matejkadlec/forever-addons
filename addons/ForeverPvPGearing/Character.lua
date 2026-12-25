@@ -25,6 +25,8 @@ local C_Timer = C_Timer
 -- The worn slots: head to ranged, without the shirt
 local FIRST_WORN, LAST_WORN, SHIRT = 1, 18, 4
 local WEEK = 7 * 24 * 3600
+-- Seconds: between two looks for the first finished quest, from it until "not done" counts, and until it counts without one
+local QUEST_LOOK, QUEST_WAIT, QUEST_GIVE_UP = 0.5, 5, 30
 
 -- What this session has read of the gear; before both, a reading may still be the last session's
 local readBags, readWorn = false, false
@@ -34,6 +36,10 @@ local bankOpen = false
 -- The watch for purchases while a merchant is open (ns.StartWatch), and for a moment after
 local merchantOpen, watch = false, nil
 local closings = 0
+-- When this session entered the world and whether by a login (else a /reload), how many seconds later the client told the
+-- first finished quest, and whether its "not done" counts by now
+local entered, byLogin, firstFinished
+local questsKnown = false
 
 --------------------------------------------------------------------------------
 -- Reading the game
@@ -163,16 +169,49 @@ local function ReadWorn(char)
     end
 end
 
--- A quest's state into char.quests: "done", "on" (in the quest log) or "off"; returns it
+-- Whether the client tells the character's first finished quest: it is listed, and asked for by itself it is finished
+-- too. nil: there is no list to ask
+local function TellsFinished()
+    local api = C_QuestLog or {}
+    local list = ns.Ask(api.GetAllCompletedQuestIDs)
+    if type(list) ~= "table" then
+        return nil
+    end
+    return list[1] ~= nil and ns.Ask(api.IsQuestFlaggedCompleted, list[1]) == true
+end
+
+-- From entering the world on (FRV-1118): right after a login the client can answer "not done" for finished quests, so that
+-- counts only a moment after it told the first finished one. A character without any gets there by waiting longer
+local function WatchQuests()
+    local tells, waited = TellsFinished(), GetTime() - entered
+    if tells then
+        firstFinished = waited
+    elseif tells == false and waited < QUEST_GIVE_UP then
+        C_Timer.After(QUEST_LOOK, WatchQuests)
+        return
+    end
+    C_Timer.After(QUEST_WAIT, function()
+        questsKnown = true
+        ns.ReadCharacter()
+    end)
+end
+
+-- Whether a quest that is saved as not done is known to be so in this session
+function ns.QuestsKnown()
+    return questsKnown
+end
+
+-- A quest's state into char.quests: "done", "on" (in the quest log) or "off"; returns it. All quests read here can be
+-- done only once, so "done" stays; "off" waits for ns.QuestsKnown
 local function ReadQuest(char, quest)
     local api = C_QuestLog or {}
     char.quests = type(char.quests) == "table" and char.quests or {}
     local done = ns.Ask(api.IsQuestFlaggedCompleted, quest)
-    if done then
+    if done or char.quests[quest] == "done" then
         char.quests[quest] = "done"
     elseif done == false then
         local on = ns.Ask(api.IsOnQuest, quest)
-        if on ~= nil then
+        if on or on == false and questsKnown then
             char.quests[quest] = on and "on" or "off"
         end
     end
@@ -301,6 +340,8 @@ local function IsNew(char)
         parts[#parts + 1] = faction .. "~" .. standing
     end
     table.sort(parts)
+    -- the open week is told only once the quests are known, also when they are as they were saved
+    parts[#parts + 1] = tostring(questsKnown)
     for _, value in ipairs({ char.class or "", char.faction or "", char.level or "", char.honor and char.honor.amount or "",
         char.honor and char.honor.cap or "", rank.total or "", rank.weekCap or "",
         char.real and char.real.amount or "", char.real and char.real.cap or "" }) do
@@ -394,7 +435,13 @@ end
 
 local HANDLERS = {
     -- the bags and the gear load in the first moments; their events ask for a reading too
-    PLAYER_ENTERING_WORLD = function() Queue(3) end,
+    PLAYER_ENTERING_WORLD = function(isLogin)
+        Queue(3)
+        if not entered then
+            entered, byLogin = GetTime(), isLogin == true
+            WatchQuests()
+        end
+    end,
     BANKFRAME_OPENED = function()
         bankOpen = true
         ReadOpenBank(false)
@@ -442,8 +489,8 @@ events:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
 -- a quest's objective went on: a Field of Honor week may be ready to hand in
 HANDLERS.UNIT_QUEST_LOG_CHANGED = function() Queue(SOON) end
 events:RegisterUnitEvent("UNIT_QUEST_LOG_CHANGED", "player")
-events:SetScript("OnEvent", function(_, event)
-    HANDLERS[event]()
+events:SetScript("OnEvent", function(_, event, ...)
+    HANDLERS[event](...)
 end)
 
 --------------------------------------------------------------------------------
@@ -498,5 +545,8 @@ function ns.CharacterDebugLines()
     end
     table.sort(needs)
     Add("read for the picks and Field of Honor: %s", #needs > 0 and table.concat(needs, ", ") or "nothing")
+    Add("first finished quest told: %s; \"not done\" counts: %s", firstFinished
+        and string_format("%.1f s after the %s", firstFinished, byLogin and "login" or "/reload") or "not yet, or never",
+        questsKnown and "yes" or "not yet")
     return lines
 end

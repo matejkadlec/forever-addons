@@ -149,10 +149,11 @@ end
 H.test("what a login saves of the character", function()
     local _, env = Load({ alertAim = false }, nil, Client)
     env.FireEvent("PLAYER_ENTERING_WORLD")
-    env.Advance(5)
+    -- told only once the quests of the picks are known (FRV-1118)
+    env.Advance(8)
     local char = Saved(env)
     H.same(char, {
-        class = "HUNTER", faction = "Alliance", time = 1797500003,
+        class = "HUNTER", faction = "Alliance", time = 1797500005,
         honor = { amount = 9000, cap = 25000 }, real = { amount = 34, cap = 165 },
         quests = {}, standings = {},
         rank = { level = 4, points = 300, needed = 1200, total = 4300, weekLevel = 5, weekCap = 5000 },

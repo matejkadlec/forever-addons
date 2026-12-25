@@ -167,7 +167,12 @@ ns.OnPlanChanged(function(plan, info, loading)
         return
     end
     char.told = type(char.told) == "table" and char.told or {}
-    for _, due in ipairs(ns.DueAlerts(ns.StatusOf(char, ns.GetDB()), plan, ns.GetDB(), char.told, session)) do
+    local status = ns.StatusOf(char, ns.GetDB())
+    -- right after a login a finished week can still look open (Character.lua)
+    if not ns.QuestsKnown() then
+        status.week = nil
+    end
+    for _, due in ipairs(ns.DueAlerts(status, plan, ns.GetDB(), char.told, session)) do
         TELL[due.kind](due, plan, info.state)
     end
     AnnounceWaiting(plan)

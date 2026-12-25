@@ -218,16 +218,27 @@ end)
 --------------------------------------------------------------------------------
 
 -- A hunter of level 60 at Rank 5; env.done = the weeks done, env.log = { [quest] = "on" or "ready" }, env.total = the
--- Rank Points, env.bags = { { item, count }, ... }
+-- Rank Points, env.bags = { { item, count }, ... }. env.other = a finished quest beside the weeks (false: none),
+-- env.listed and env.flagged = the clock from which on the client lists finished quests and answers for one
 local function Client(env)
     env.honor, env.total, env.done, env.log, env.instance = 1000, 5300, 3, {}, 0
     env.bags = { { 6948, 1 }, { ALTERAC, 7 } }
+    env.other, env.listed, env.flagged = 5261, 0, 0
     env.UnitFactionGroup = function() return "Alliance" end
     env.UnitLevel = function() return 60 end
     env.GetInstanceInfo = function() return "", "", 0, "", 0, 0, false, env.instance end
     env.GetInventoryItemID = function() return nil end
     env.C_QuestLog = {
-        IsQuestFlaggedCompleted = function(id) return id >= Quest(1) and id <= Quest(env.done) end,
+        IsQuestFlaggedCompleted = function(id)
+            return env.clock >= env.flagged and (id == env.other or id >= Quest(1) and id <= Quest(env.done))
+        end,
+        GetAllCompletedQuestIDs = function()
+            local list = {}
+            if env.clock < env.listed then return list end
+            list[1] = env.other or nil
+            for number = 1, env.done do list[#list + 1] = Quest(number) end
+            return list
+        end,
         IsOnQuest = function(id) return env.log[id] ~= nil end,
         ReadyForTurnIn = function(id) return env.log[id] == "ready" or nil end
     }
@@ -380,6 +391,121 @@ H.test("the reminder at login: once, only while a week is open, with its switch"
     H.eq(Told(nil, function(new) new.done = 10 end), false, "all done")
     H.eq(Told(nil, function(new) new.done = 8 end), false, "one that may not be offered yet")
     H.eq(Told(nil, function(new) new.UnitLevel = function() return 40 end end), false, "level 40")
+end)
+
+-- A login on a client that tells the finished quests only listed and flagged seconds later (FRV-1118). Runs 60 seconds
+-- in small steps with an event of the bags in each of the first ones, Look(ns, env) at every step; returns the
+-- namespace, the environment and { { seconds, line }, ... } of the Field of Honor lines
+local function LateLogin(done, listed, flagged, data, Look, before)
+    local ns, env = Load(nil, data, function(new)
+        Client(new)
+        new.done, new.listed, new.flagged = done, new.clock + listed, new.clock + flagged
+        if before then before(new) end
+    end)
+    env.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+    local told = {}
+    for step = 1, 240 do
+        if step <= 80 then env.FireEvent("BAG_UPDATE_DELAYED") end
+        env.printed = {}
+        env.Advance(0.25)
+        for _, line in ipairs(env.printed) do
+            if line:find("Field of Honor", 1, true) then told[#told + 1] = { step / 4, line } end
+        end
+        if Look then Look(ns, env) end
+    end
+    return ns, env, told
+end
+
+-- What a session saves of a character with these weeks done
+local function SavedWith(done)
+    local ns, env = LateLogin(done, 0, 0)
+    H.eq(ns.GetCharacter().quests[Quest(1)], done > 0 and "done" or "off", "read")
+    return env.ForeverPvPGearingDB
+end
+
+-- When the client tells the finished quests: at once, the list and the answers together, and the answers after the list
+local LATE = { { 0, 0 }, { 2, 2 }, { 12, 12 }, { 1, 9 } }
+
+H.test("a client that answers \"not done\" at first: weeks saved as done stay done, no line about week 1", function()
+    for _, late in ipairs(LATE) do
+        local _, _, told = LateLogin(8, late[1], late[2], SavedWith(8), function(ns)
+            local char = ns.GetCharacter()
+            for number = 1, 8 do H.eq(char.quests[Quest(number)], "done", "week " .. number) end
+            H.eq(Open(ns, char), "9 off maybe", "at every moment")
+        end)
+        H.eq(#told, 0, "nothing to tell")
+    end
+end)
+
+H.test("the same with nothing saved: the right week is told, once, after the quests are known", function()
+    for _, late in ipairs(LATE) do
+        local _, _, told = LateLogin(3, late[1], late[2], nil, function(ns)
+            local open = Open(ns, ns.GetCharacter())
+            H.eq(open == nil or open == "4 off", true, tostring(open))
+        end)
+        H.eq(#told, 1, "once")
+        Has(told[1][2], "week 4 is open")
+        H.eq(told[1][1] >= late[2] + 5 and told[1][1] <= late[2] + 8, true, "a moment after them: " .. told[1][1])
+    end
+end)
+
+H.test("a week done while the AddOn was off is not told as open from what was saved", function()
+    local ns, _, told = LateLogin(5, 6, 6, SavedWith(3))
+    H.eq(#told, 1)
+    Has(told[1][2], "week 6 is open")
+    H.eq(ns.GetCharacter().quests[Quest(4)], "done")
+end)
+
+H.test("a character that has done no week is told week 1, also one that has finished no quest at all", function()
+    local _, _, told = LateLogin(0, 0, 0)
+    H.eq(#told, 1)
+    Has(told[1][2], "week 1 is open")
+    H.eq(told[1][1] <= 8, true, "some seconds after the login: " .. told[1][1])
+    _, _, told = LateLogin(0, 0, 0, nil, nil, function(new) new.other = false end)
+    H.eq(#told, 1)
+    Has(told[1][2], "week 1 is open")
+    H.eq(told[1][1] >= 30 and told[1][1] <= 40, true, "after a longer wait: " .. told[1][1])
+end)
+
+H.test("a quest in the log counts at once, one given up only once the quests are known", function()
+    local ns, env = Load(nil, SavedWith(3), function(new)
+        Client(new)
+        new.log[Quest(4)] = "on"
+    end)
+    env.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+    env.Advance(3)
+    H.eq(Open(ns, ns.GetCharacter()), "4 on", "taken")
+    env.log[Quest(4)] = nil
+    env.FireEvent("QUEST_REMOVED", Quest(4))
+    env.Advance(1)
+    H.eq(Open(ns, ns.GetCharacter()), "4 on", "not believed yet")
+    env.Advance(2)
+    H.eq(Open(ns, ns.GetCharacter()), "4 off", "believed")
+    env.log[Quest(4)] = "on"
+    env.FireEvent("QUEST_ACCEPTED", Quest(4))
+    env.Advance(1)
+    env.log[Quest(4)] = nil
+    env.FireEvent("QUEST_REMOVED", Quest(4))
+    env.Advance(1)
+    H.eq(Open(ns, ns.GetCharacter()), "4 off", "at once from then on")
+end)
+
+H.test("/fpg debug tells when the first finished quest was told", function()
+    local function Debug(env)
+        env.printed = {}
+        env.SlashCmdList.FPG("debug")
+        return P.Plain(env)
+    end
+    local _, env = LateLogin(3, 2, 4)
+    Has(Debug(env), "first finished quest told: 4.0 s after the login; \"not done\" counts: yes")
+    env.FireEvent("PLAYER_ENTERING_WORLD", false, false)
+    env.Advance(10)
+    Has(Debug(env), "told: 4.0 s after the login", "another zone is no login")
+    _, env = Load(nil, nil, Client)
+    env.FireEvent("PLAYER_ENTERING_WORLD", false, true)
+    Has(Debug(env), "told: 0.0 s after the /reload; \"not done\" counts: not yet")
+    _, env = LateLogin(0, 0, 0, nil, nil, function(new) new.other = false end)
+    Has(Debug(env), "told: not yet, or never; \"not done\" counts: yes")
 end)
 
 H.test("the way ends when the player talks to the quest giver", function()

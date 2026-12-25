@@ -741,7 +741,7 @@ ForeverPvPGearing (FRV-675); the client of every test here is `lib/pvp_client.lu
 - `stats_test.lua`: (FRV-686) the battleground statistics: the rows of a period, "?" under three games, capped games, the queue, the order by a column, each form of the advice and of the Rank Points' line, the reset, and the window's tab on a faked client
 - `tooltip_test.lua`: (FRV-775) the "Sold by" block: its lines, short for every item, on a client that builds item tooltips with their pre- and post-calls, the faked ForeverArtisan's line away for PvP items only, without ForeverArtisan, the setting off, the plan's line below it
 - `tracker_test.lua`: (FRV-687) the tracker on a faked client: when it shows, its place at any scale, the lock, the menu, `/fpg tracker`, `tooltip` and `queue`, its settings
-- `weekly_test.lua`: (FRV-690) the open Field of Honor week from the quests' states, its line and what the advice adds, the marks above the plan's needs, what a turn-in gave and its Rank Points in the pace but not in the rates, and on a faked client the window's rows with the way, a turn-in also right after a battleground, the reminder at login
+- `weekly_test.lua`: (FRV-690) the open Field of Honor week from the quests' states, its line and what the advice adds, the marks above the plan's needs, what a turn-in gave and its Rank Points in the pace but not in the rates, and on a faked client the window's rows with the way, a turn-in also right after a battleground, the reminder at login, and a login whose client tells the finished quests late (FRV-1118)
 - `window_test.lua`: (FRV-681) the window's status bar, list, selected reward, row menu, modified clicks and notes
 
 ### `foreverrangeindicator/`

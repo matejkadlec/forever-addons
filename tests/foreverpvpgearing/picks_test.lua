@@ -343,6 +343,31 @@ H.test("read from the game, listed by /fpg plan, left out by /fpg skip, switched
     H.eq(Plan():find("Also worth getting", 1, true), nil)
 end)
 
+H.test("a finished quest is at no moment a pick to get, while the client does not tell it yet", function()
+    local seen = {}
+    for _, state in ipairs({ "done", "off" }) do
+        local ns, env = Load(nil, nil, function(new)
+            Client(new)
+            new.quest = state
+            local Done, from = new.C_QuestLog.IsQuestFlaggedCompleted, new.clock + 6
+            new.C_QuestLog.IsQuestFlaggedCompleted = function(id) return new.clock >= from and (id == 1 or Done(id)) end
+            new.C_QuestLog.GetAllCompletedQuestIDs = function() return new.clock >= from and { 1 } or {} end
+        end)
+        env.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+        seen[state] = {}
+        for _ = 1, 40 do
+            env.Advance(0.5)
+            local plan = ns.GetPlan(true)
+            local entry = plan and Entry(plan, BEADS)
+            local list = seen[state]
+            local now = entry and entry.state or "none"
+            if list[#list] ~= now then list[#list + 1] = now end
+        end
+    end
+    H.same(seen.done, { "none", "done" }, "a finished one")
+    H.same(seen.off, { "none", "get" }, "an open one, once that is known")
+end)
+
 H.test("a standing or Reals gained make the plan again", function()
     local ns, env = Load(nil, nil, Client)
     env.FireEvent("PLAYER_ENTERING_WORLD")
