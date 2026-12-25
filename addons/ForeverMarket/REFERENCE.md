@@ -2447,11 +2447,15 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       listed, at least 2 hours of them (`PACE_COVER`, as for a market's rate).
   * The batch (1.40, FRV-103): what one 8h listing of the pick has (one for 2h takes the same), what you hold included. Proven x 1.25 when your
     units ran out, x 0.75 when units were left ("Proven: 25 sold within 8h (11/21 15:29), your units ran out: one
-    listing 31 (x 1.25)"); without a record of yours a first batch: an item half the buyers of 8h, at least 10
-    ("No sales of your own yet: a first batch, half of the 152 buyers of 8h = 76"), but that 10 never above the
-    item's buyers of a day (3 times those of 8h) and at least 1 unit (1.130, FRV-443: FRV-371 measured 23% sold for
-    batches of 8 or more units of items with fewer than 6 buyers in 8h, 58% for single units): "a first batch is 6
-    (the buyers of a day; 10 would be more than they buy)" for 2 buyers of 8h. A commodity 6% of them and at
+    listing 31 (x 1.25)"); an item (no commodity) that ran out while it is still far under its buyers grows faster
+    (1.228, FRV-956): twice what sold, at most half the buyers of 8h, when that is more than x 1.25 ("one listing 20
+    (x 2: still under half of the 182 buyers of 8h)", "one listing 15 (half of the 30 buyers of 8h)"), so 10 -> 20 -> 40
+    -> 80 -> 100 at 182 buyers of 8h; without a record of yours a first batch: an item its buyers of 8h, at most
+    10 units and at least 1 (1.228, FRV-956; "No sales of your own yet: at most 10 for a first batch (182 buyers of
+    8h); more once it ran out", "a first batch is 6 (the buyers of 8h)"). FRV-951 measured his first batches: up to 1 unit
+    per buyer of 8h they earned 7.1% of their gold, above that they lost 4 to 5%. Until 1.227 half the buyers of
+    8h, at least 10 but never above the buyers of a day (FRV-443). The units of a flip you hold (a Dip's that wait) are no
+    such test: without sales of yours they list by the flip rule's one listing, half the buyers of 8h, when that is over 10. A commodity 6% of them and at
     most the settings panel's first batch share of C/24h (FRV-71). Half when the margin (the price after the cut,
     less the cost of one unit) is under the deposit of one unit for the length the batch goes up for (since 1.220, FRV-830; the 8h
     deposit until then: a margin between the two halves nothing when the length rule gives the whole batch 2h) ("Margin 1s 28c under the deposit 2s 05c: half,
@@ -2477,7 +2481,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     FRV-371 measured it on 755 batches of your item listings and 305 of commodities; a flat 75% of an item's and 40% of
     a commodity's until then): its load is the listing's units and yours of the item already listed against the item's
     buyers of 8h (a day's / 3). An item sells 0.90 / (1 + load / 2.5) of it, times (usual price / list price)^2 at most
-    1.25, at most 95%: a first batch of half the buyers of 8h at the usual price 75%, a batch of twice the buyers 50%,
+    1.25, at most 95%: a batch of half the buyers of 8h at the usual price 75%, of all of them 64%, of twice the buyers 50%,
     a list price 20% over the usual price 31% less (in a risen market the half way list price, not the lower price a
     unit counts at, 1.209, FRV-783); no usual price, no price factor; buyers not known 50%. A commodity
     sells 90% of a small lot (a load up to 0.05), 40% of a larger one or when its buyers are not known; its price
@@ -2592,7 +2596,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (assumed), and 240 s per plan in the count (the way to the AH and the mailbox, the windows, the scan: assumed
     middle of the fits' 87 to 290 s). Stock and Stock, wait: the listing fixed, the mails grow; a flip and a vendor
     resell: the buy and the listing fixed, the mails grow; Craft and sell, Craft and wait: the AH materials, 95 s and the
-    listing fixed, the casts and the mails grow; Learn: as its craft, + 60 s. Confidence (1.40): buyers estimated from older records behind a first batch x 0.6, little price history
+    listing fixed, the casts and the mails grow; Learn: as its craft, + 60 s. Confidence (1.40): an item's first batch x 0.9 ("not sold by you yet", 1.228, FRV-956: 51% of one sold in its first
+    8h, 56% of a proven one; not for a vendor resell or a flip), buyers estimated from older records behind a first batch x 0.6, little price history
     x 0.7, listings at 125%+ of usual ("maybe cornered, counted at ...") x 0.6, estimated prices x 0.8, a tool that cannot be
     checked x 0.8, stock listed by others over 4 days of buyers x 0.85 (over 7 no pick), a material of the plan with
     under 10 units within 5% of its cheapest price x 0.9 ("few Heavy Leather at this price"), a craft in a risen market at
@@ -7969,7 +7974,7 @@ hold, the analysis behind its constants (FRV-111, FRV-115; the Confluence page
   copy saved days ago), and the output says which days the backtest covers. Then the cost of a unit
   (the craft log's material basis, a material over 2.5 times its usual basis set to it; else your purchases, the
   vendor price, the recipe at the cheaper of vendor and AH), the 8h deposit and the age curve of a listing
-- the gold table: the 1.40 batch (your settings' share of C/24h and first batch share) against what you listed,
+- the gold table: Picks' batch (its rule of 1.228, FRV-956; your settings' share of C/24h and first batch share) against what you listed,
   under four views of the demand a sold-out episode had (cut only, nothing more, middle, speed), the difference
   with the 90% range of resamples of the items, and the share of the listed units that sells (against Expected's share,
   FRV-441)

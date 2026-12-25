@@ -734,7 +734,13 @@ H.test("flip picks: units bought for a Dip pick wait at its target after the ite
     local why
     pick, why = Pass({})
     H.eq(pick ~= nil, true, "a pick, not " .. tostring(why.pickWhy and why.pickWhy["810"]))
+    -- all 13: the rule's one listing (18, half the buyers of 8h) sized the buy, a first batch's 10 does not cut it (FRV-956)
     H.same({ FM.PickKind(pick), pick.listAt, pick.invest, pick.held }, { "swait", 9500, 0, 13 }, "Stock, wait at the Dip's 95s")
+    local size
+    for _, r in ipairs(pick.reasons) do
+        if r[1] == "n" and r[2]:find("^No sales of your own yet") then size = r[2] end
+    end
+    H.eq(size, "No sales of your own yet: one listing of a flip, half of the 36 buyers of 8h = 18", "what sized it")
     H.eq(pick.steps[1]:find("^wait until the price is ") ~= nil, true, "its wait step: " .. pick.steps[1])
     local note
     for _, r in ipairs(pick.reasons) do

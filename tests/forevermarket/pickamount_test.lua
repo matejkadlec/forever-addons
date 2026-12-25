@@ -89,6 +89,7 @@ local function Setup(buyers, settings, gold, extraFiles)
         for _, f in ipairs(extraFiles) do files[#files + 1] = f end
     end
     local FM, env = H.LoadAddon("addons/ForeverMarket", files)
+    H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     FM.InitializeSavedData()
     H.AutoRefresh(FM, true) -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)

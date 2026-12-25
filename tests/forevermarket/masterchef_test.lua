@@ -178,6 +178,7 @@ local function Plan(rank, opts)
     local FM, env = opts.FM, opts.env
     if not FM then
         FM, env = H.LoadAddon("addons/ForeverMarket", PICK_FILES)
+        H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
         FM.InitializeSavedData()
         FM.GetSettings().tablePicksDynamic = false
         FM.GetSettings().tablePicksFormula = "ppg"

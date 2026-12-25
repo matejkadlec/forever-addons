@@ -1099,7 +1099,7 @@ local FLIP = {
     THIN_TOP = 0.40,   -- the band from 40 to 50% of usual earned 12% on the ladders and lost by the lower bound
     THIN_GOLD = 50000, -- without a cap the dear thin items lost it all (-28% on 229g)
     THIN_SELLS = 0.60, -- in place of SELLS.item for its Expected and the Sells cell
-    BATCH = { item = 0.5, commodity = 0.06 },     -- one listing: this share of the buyers of 8h (Picks' first batch)
+    BATCH = { item = 0.5, commodity = 0.06 },     -- one listing: this share of the buyers of 8h (a commodity's: Picks' first batch)
     -- the share of a flip's listing that sells: Buy-out, Vendor, a Buy-out or Dip pick (Picks' own flat share until
     -- 1.123; its other picks count FM.SellShare since, FRV-441)
     SELLS = { item = 0.75, commodity = 0.40 },

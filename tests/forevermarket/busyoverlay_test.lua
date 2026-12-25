@@ -29,6 +29,7 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.
 -- The add-on with an empty market at the clock's time; timers run one at a time with env.Step (all: env.FlushTimers)
 local function Load()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     FM.TableTip = function() end -- (ui/Filters.lua)
     FM.InitializeSavedData()
     H.AutoRefresh(FM, true) -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)

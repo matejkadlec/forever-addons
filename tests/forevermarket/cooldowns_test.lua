@@ -53,6 +53,7 @@ end
 -- gold: what you hold (100g by default; the plan's minimum expected profit grows with it)
 local function Setup(gold)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false
     FM.GetSettings().tablePicksFormula = "ppg"

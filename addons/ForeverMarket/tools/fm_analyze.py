@@ -3586,9 +3586,12 @@ class MarketAt:
         return bought / cover * 1440, intervals >= 3 and auctions >= 5
 
 
-# the Picks batch of 1.40 (trade/Picks.lua Batch): items, commodities
-LST_RULE = {'i': dict(first=0.5, floor=10, grow=1.25, hold=0.75, lo=0.5, hi=1.0, hi_at=4.0, units=100),
-            'c': dict(first=0.06, floor=0, grow=1.25, hold=0.75, lo=0.5, hi=2.0, hi_at=4.0, units=200)}
+# the Picks batch (trade/Picks.lua Batch): items, commodities. An item since 1.228 (FRV-956): a first batch of its buyers
+# of 8h (first), at most `most` and at least 1; one that ran out grows by `twice` while that is at most `half` of the
+# buyers of 8h, else by `grow`
+LST_RULE = {'i': dict(first=1.0, most=10, twice=2, half=0.5, grow=1.25, hold=0.75, lo=0.5, hi=1.0, hi_at=4.0, units=100),
+            'c': dict(first=0.06, most=None, twice=None, half=None, grow=1.25, hold=0.75, lo=0.5, hi=2.0, hi_at=4.0,
+                      units=200)}
 LST_VIEWS = ('cut', 'none', 'mid', 'curve')
 LST_AGE_EDGES = [0, 0.25, 0.5, 1, 2, 4, 8]
 
@@ -3843,8 +3846,12 @@ def _rule(params, room, first_share, profit):
         first = False
         if x['depth'] > 0:
             base = (k['grow'] if x['depth_out'] else k['hold']) * x['depth']
+            if x['depth_out'] and b8 and k['twice']:
+                base = max(base, min(k['twice'] * x['depth'], k['half'] * b8))
         elif b8:
-            base = max(k['first'] * b8, k['floor'])
+            base = k['first'] * b8
+            if k['most']:
+                base = max(1.0, min(base, k['most']))
             first = True
         else:
             return 0.0
@@ -4255,7 +4262,7 @@ def cmd_listings(m, args):
     else:
         formula = _rule(None, room, first_share, profit)
         rules = (('as listed', _as_listed), ('the formula', formula))
-        print('\nThe gold table (the 1.40 batch against what you listed; a rule lists its limit less what you list, of the '
+        print('\nThe gold table (Picks\' batch against what you listed; a rule lists its limit less what you list, of the '
               'demand it sells what it can, every unsold unit pays its 8h deposit):')
         for v, title in (('cut', 'cut only (a rule may only shorten what you listed)'),
                          ('none', 'nothing more (a sold-out episode had no further demand)'),
@@ -4281,7 +4288,7 @@ def cmd_listings(m, args):
             print('  %-5s %12s  (%s .. %s; above 0 in %.0f%%)' % (v, money(_gold(priced, formula, v)['net'] - _gold(priced, _as_listed, v)['net']),
                                                                money(diffs[int(0.05 * n)]), money(diffs[int(0.95 * n)]), 100 * sum(1 for x in diffs if x > 0) / n))
         print('\nThe share of the listed units that sells under the formula (Expected counts FM.SellShare\'s since 1.124, FRV-441: '
-              'an item\'s by its load and its price against usual, 75% of a first batch at usual; a commodity\'s small lot 90%, '
+              'an item\'s by its load and its price against usual, 75% of a batch of half its buyers of 8h at usual; a commodity\'s small lot 90%, '
               'else 40%):')
         for kind in ('i', 'c'):
             for v in LST_VIEWS:
@@ -4291,7 +4298,8 @@ def cmd_listings(m, args):
                     print('  %s %-5s %.0f%%  (%.0f%% .. %.0f%%)' % (kind, v, 100 * t['S'] / t['L'], 100 * qs[int(0.05 * len(qs))], 100 * qs[int(0.95 * len(qs))]))
         # ---- the batch constants: the value that earns the most per resample
         print('\nThe batch constants: the value that earns the most per resample (share of resamples), views none and mid:')
-        grids = [('i', 'first', (0.25, 0.5, 1.0, 2.0)), ('i', 'floor', (0, 5, 10, 15, 20, 30)), ('i', 'grow', (1.0, 1.25, 1.5, 2.0)),
+        grids = [('i', 'first', (0.25, 0.5, 1.0, 2.0)), ('i', 'most', (5, 10, 15, 20, 30, None)),
+                 ('i', 'twice', (None, 1.5, 2, 3)), ('i', 'half', (0.25, 0.5, 1.0)), ('i', 'grow', (1.0, 1.25, 1.5, 2.0)),
                  ('i', 'hold', (0.5, 0.75, 1.0, 1.25)), ('i', 'lo', (0.25, 0.5, 0.75, 1.0)),
                  ('c', 'first', (0.03, 0.06, 0.09, 0.12)), ('c', 'grow', (1.0, 1.25, 1.5, 2.0)), ('c', 'hold', (0.5, 0.75, 1.0, 1.25)),
                  ('c', 'lo', (0.25, 0.5, 0.75, 1.0)), ('c', 'hi', (1.0, 1.5, 2.0, 3.0)), ('c', 'units', (100, 200, 400, None))]

@@ -53,6 +53,7 @@ local function World(amounts, opt)
     opt = opt or {}
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     local s = FM.GetSettings()
     s.tablePicksDynamic, s.tablePicksFormula = false, "ppg"
     s.tableInvestManual, s.tableInvestPctOn, s.tableInvestAmount, s.tableInvestPicks = true, false, opt.budget or 100 * G, 5

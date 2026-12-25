@@ -336,6 +336,7 @@ end
 local loaded -- the namespace of the last SetupPicks, for StationLine
 local function SetupPicks()
     local FM, env = H.LoadAddon("addons/ForeverMarket", PICK_FILES)
+    H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     loaded = FM
     FM.InitializeSavedData()
     local held = Stub(FM, env)

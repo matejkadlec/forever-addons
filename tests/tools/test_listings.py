@@ -127,6 +127,33 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(fa.character_settings(self.ACCOUNT, older)[1], "Ada")
 
 
+class BatchRuleTest(unittest.TestCase):
+    """The port of Picks' batch (LST_RULE, _rule; trade/Picks.lua Batch), on the numbers of the Lua tests in
+    tests/forevermarket/picks_test.lua"""
+
+    def limit(self, b8, depth=0, out=False, kind="i", margin=1000, dep=10):
+        first = {"kind": kind, "buyers": 3 * b8, "trusted": True, "depth": depth, "depth_out": out, "c24": 4000}
+        e = {"first": first, "unit": 10000, "margin": margin, "dep": dep, "listed0": 0}
+        return fa._rule(None, 0.25, 0.02, {"pct": None, "amount": None, "logic": None})(e)
+
+    def test_first_batch_of_an_item(self):
+        # FRV-956: its buyers of 8h, at most 10 and at least 1
+        for b8, n in ((182, 10), (164, 10), (30, 10), (12, 10), (4, 4), (0.5, 1)):
+            self.assertEqual(self.limit(b8), n, "%s buyers of 8h" % b8)
+        self.assertEqual(self.limit(182, margin=5), 5, "half under the deposit")
+
+    def test_growth_of_an_item(self):
+        # ran out: the larger of x 1.25 and the smaller of x 2 and half the buyers of 8h
+        for b8, sold, n in ((182, 10, 20), (182, 20, 40), (182, 40, 80), (182, 80, 100), (182, 60, 91), (30, 10, 15),
+                            (12, 10, 12.5)):
+            self.assertEqual(self.limit(b8, sold, True), n, "%s sold, %s buyers of 8h" % (sold, b8))
+        self.assertEqual(self.limit(182, 12, False), 9, "units were left: x 0.75")
+
+    def test_a_commodity_stays(self):
+        self.assertAlmostEqual(self.limit(500, kind="c", margin=20), 30, msg="6% of the buyers of 8h")
+        self.assertEqual(self.limit(500, 40, True, kind="c", margin=20), 50, "ran out: x 1.25")
+
+
 class ListingsTest(unittest.TestCase):
     def test_cases(self):
         all_cases = cases()
