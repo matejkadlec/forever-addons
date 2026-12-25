@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.229.3
+## Version: 1.229.4
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Required-Dependencies: foreverartisan
@@ -47,7 +47,16 @@ scan\SearchQueue.lua
 scan\SniperQuote.lua
 scan\Sniper.lua
 trade\Legacy.lua
-trade\Sources.lua
+trade\sources\Patterns.lua
+trade\sources\Specs.lua
+trade\sources\Reputation.lua
+trade\sources\Vendors.lua
+trade\sources\CraftStations.lua
+trade\sources\Merchant.lua
+trade\sources\Build.lua
+trade\sources\Changes.lua
+trade\sources\Items.lua
+trade\sources\Owned.lua
 trade\SkillUpData.lua
 trade\PatternData.lua
 trade\RequirementData.lua
@@ -63,7 +72,18 @@ trade\UpgradePairs.lua
 trade\QuestieVendors.lua
 trade\Places.lua
 trade\Week.lua
-trade\Calc.lua
+trade\calc\Prices.lua
+trade\calc\CraftRows.lua
+trade\calc\Usual.lua
+trade\calc\FlipRule.lua
+trade\calc\Reading.lua
+trade\calc\SellShare.lua
+trade\calc\Steps.lua
+trade\calc\Learn.lua
+trade\calc\FlipTab.lua
+trade\calc\Triggers.lua
+trade\calc\Pass.lua
+trade\calc\Light.lua
 trade\Variants.lua
 trade\Crafters.lua
 trade\Leveling.lua
