@@ -9,6 +9,7 @@ local print = print
 local select = select
 local type = type
 local ipairs = ipairs
+local next = next
 local pairs = pairs
 local pcall = pcall
 local tostring = tostring
@@ -63,7 +64,9 @@ local wisdomID = nil -- the highest rank of Seal of Wisdom that the character kn
 local mana = { costs = {}, isLow = false, canCast = false }
 local echoSource = "not read yet" -- for /fst debug: where the stacks come from
 local sentFrame = nil -- GetTime() of the frame on which the player last sent a spell
-local castFrame = nil -- GetTime() of the frame on which a spell the player sent there succeeded
+-- The spells the player sent that succeeded on their frame: at (its GetTime()), changesBuffs (one of them changes the
+-- player's buffs by itself), seal (the key of the seal that was cast)
+local cast = {}
 -- Asked every frame: these tables are filled again, never made anew (FRV-945)
 local conditionState = {}
 local nextStep = {}
@@ -280,6 +283,64 @@ local function DescribeAuraPayload(info)
         end
     end
     return #parts > 0 and table_concat(parts, ", ") or "payload empty"
+end
+
+-- True if a UNIT_AURA event has this one of its lists: a hidden one, or one with something in it
+local function HasEntries(list)
+    if IsSecret(list) then
+        return true
+    end
+    return type(list) == "table" and (not IsReadableTable(list) or next(list) ~= nil)
+end
+
+-- The kinds of change a UNIT_AURA event carries: { added, updated, removed }. In a fight what its lists hold is secret,
+-- but not which of them there are (FRV-1112); nil when the client tells none
+local function ReadChangeKinds(info)
+    if not IsReadableTable(info) then
+        return nil
+    end
+    local added, updated = HasEntries(info.addedAuras), HasEntries(info.updatedAuraInstanceIDs)
+    local removed = HasEntries(info.removedAuraInstanceIDs)
+    return (added or updated or removed) and { added = added, updated = updated, removed = removed } or nil
+end
+
+-- True for Holy Strike and Judgement: of 15 in the maintainer's log none changed the player's buffs by itself, only two
+-- critical hits came with a new buff (FRV-1112). Any other spell, and a hidden one, may change them
+local function IsQuietCast(spellID)
+    if spellID == ns.JUDGEMENT then
+        return true
+    end
+    for _, rank in ipairs(ns.HOLY_STRIKES) do
+        if rank == spellID then
+            return true
+        end
+    end
+    return false
+end
+
+-- Note a spell that the player sent and that succeeded on the same frame
+local function NoteCast(now, spellID)
+    if cast.at ~= now then
+        cast.at, cast.changesBuffs, cast.seal = now, false, nil
+    end
+    if IsSecret(spellID) or not IsQuietCast(spellID) then
+        cast.changesBuffs = true
+        local entry = not IsSecret(spellID) and ns.state.byID[spellID]
+        if entry and entry.key == SEALS_KEY then
+            cast.seal = ns.SealKey(spellID)
+        end
+    end
+end
+
+-- Count the swing whose change of the buffs this UNIT_AURA tells; returns true if there was one
+local function CountAuraChange(now, info)
+    local isCastFrame = cast.at == now
+    local kinds = isCastFrame and ReadChangeKinds(info) or nil
+    if isCastFrame and not kinds and not cast.changesBuffs then
+        -- nothing tells the kinds, and the cast is no reason for a change
+        isCastFrame = false
+    end
+    return ns.OnAuraChange(cycle, now, isCastFrame, ns.ChangeBeyondCast(cycle, cast, kinds))
 end
 
 -- The Echo stacks as the client shows them right now: "righteousness 2", "none" or "hidden"
@@ -835,18 +896,18 @@ helper:SetScript("OnEvent", function(_, event, ...)
     elseif event == "UNIT_SPELLCAST_SENT" then
         sentFrame = GetTime()
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-        -- only when, no payload: an instant the player sent tells SENT and SUCCEEDED on one frame, and its change of the
-        -- buffs comes after them there; it is not a swing's. A proc (Seal of Command's hit, 20424) or a spell with a cast
-        -- time tells no SENT on its frame: the change there can be its swing's, told one server tick late
+        -- an instant the player sent tells SENT and SUCCEEDED on one frame, and its change of the buffs comes after them
+        -- there. A proc (Seal of Command's hit, 20424) or a spell with a cast time tells no SENT on its frame: the change
+        -- there can be its swing's, told one server tick late
         local now = GetTime()
         if sentFrame == now then
-            castFrame = now
+            NoteCast(now, (select(3, ...)))
         end
     elseif event == "UNIT_AURA" then
         -- on the event itself (FRV-846): the buffs where the client shows them, else the swing that waited for this
         -- change. What the client tells of the hit (UNIT_COMBAT) comes half a second later and can be another attack's
         local now = GetTime()
-        if not TakeEchoes(now) and ns.OnAuraChange(cycle, now, castFrame == now) then
+        if not TakeEchoes(now) and CountAuraChange(now, (select(2, ...))) then
             LogCount()
         end
         ns.UpdateSealHelper()

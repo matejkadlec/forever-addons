@@ -298,13 +298,45 @@ function ns.OnSwing(cycle, sealKey, now, speed)
     return false
 end
 
+-- What a UNIT_AURA on a cast's frame tells beyond the cast's own change of the buffs (FRV-1112).
+-- kinds: { added, updated, removed }, true for each kind of change the event carries; nil when the client hides that
+-- cast: { changesBuffs, seal }: whether the cast changes the player's buffs by itself, and the seal it put up. A new
+-- seal or blessing is added and takes the old one away, so only "updated" is not its own; a seal cast again while it
+-- is up can be updated too. A cast that changes none (Holy Strike, Judgement) leaves every kind to something else
+function ns.ChangeBeyondCast(cycle, cast, kinds)
+    if not kinds or not cast.changesBuffs then
+        return kinds
+    end
+    local pending = cycle.pending
+    return { updated = kinds.updated and not (cast.seal and pending and pending.seal == cast.seal) }
+end
+
+-- True if a change holds what this swing does to the Echo buffs when it lands: it takes another seal's stacks away,
+-- else it adds to its own Echo that is up, else it puts that up
+local function IsSwingsChange(cycle, swing, change, now)
+    for key in pairs(cycle.echoes) do
+        if key ~= swing.seal and ns.GetEchoStacks(cycle, key, now) > 0 then
+            return change.removed
+        end
+    end
+    if not swing.seal then
+        return false
+    elseif ns.GetEchoStacks(cycle, swing.seal, now) > 0 then
+        return change.updated
+    end
+    return change.added
+end
+
 -- The client told a change of the player's buffs (UNIT_AURA) while it hides them. Returns true if it was the change of
 -- the swing that waited for it, which is counted at once; a change after AURA_WINDOW is something else's.
--- isCastFrame: an instant the player sent succeeded on this frame. Its change comes on that frame, after it, so it
--- counts only a swing of that frame; a swing of an earlier frame goes on waiting for its own change
-function ns.OnAuraChange(cycle, now, isCastFrame)
+-- isCastFrame: an instant the player sent succeeded on this frame. Its change comes on that frame, after it, so the
+-- event counts a swing of that frame. The client tells one server batch as one event, so the late change of a swing of
+-- an earlier frame can be in it too: that swing counts when `change` (ns.ChangeBeyondCast) holds what it does to the
+-- Echo buffs, else it goes on waiting for its own change
+function ns.OnAuraChange(cycle, now, isCastFrame, change)
     local pending = cycle.pending
-    if isCastFrame and not (pending and pending.at == now) then
+    if isCastFrame and not (pending and (pending.at == now or change and now - pending.at <= AURA_WINDOW
+        and IsSwingsChange(cycle, pending, change, now))) then
         return false
     end
     cycle.pending = nil
