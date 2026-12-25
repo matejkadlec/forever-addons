@@ -20,7 +20,7 @@ L.NOT_RUNNING = "Nothing is being collected"
 L.SELECTION_CLEARED = "Selection cleared (%d %s)"
 L.NOTHING_SELECTED = "No mail is selected"
 
--- The chat line of a run (Core.lua: ns.SummaryLine); the %s are values in orange
+-- The chat line of a run (CoreInbox.lua: ns.SummaryLine); the %s are values in orange
 L.COLLECTED = "Collected %s from %s"
 L.COLLECTED_OF = "Collected %s from %s of %s"
 L.NOTHING_TO_COLLECT = "Nothing to collect"
@@ -74,7 +74,7 @@ L.UNANSWERED = "The server had not answered for the last mail yet."
 L.LOST = "A new inbox list came in which not every selected mail could be told for sure."
 L.SERVER_MORE = "%s more %s wait on the server."
 L.SERVER_MORE_ONE = "%s more %s waits on the server."
--- A run that waits for the next inbox list (Core.lua: ns.WaitLine)
+-- A run that waits for the next inbox list (CoreSelection.lua: ns.WaitLine)
 L.WAITING = "%s more %s on the server: waiting %s s for the inbox to refresh (stop with the arrow or %s stop)."
 
 -- Why a run stopped (after "stopped: ")

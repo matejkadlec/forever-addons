@@ -4,9 +4,9 @@ local _, ns = ...
 -- The checkboxes are AddOn frames of their own, children of a layer of the AddOn's over the inbox and anchored to the
 -- rows: nothing is written onto a Blizzard frame and no Blizzard script is replaced. They are painted again after
 -- every inbox update and page turn (hooksecurefunc on InboxFrame's Update, which Blizzard's MailFrame calls at
--- MAIL_INBOX_UPDATE and at each page turn). The selection follows a mail by its identity (Core.lua: ns.Identity,
+-- MAIL_INBOX_UPDATE and at each page turn). The selection follows a mail by its identity (CoreSelection.lua: ns.Identity,
 -- ns.PruneSelection), not by its index, and is cleared when the mailbox closes. Collect selected
--- (ForeverEnhancedMailbox.lua, mode "selected") takes everything in those mails. "Show the selection boxes on the mail
+-- (Collect.lua, mode "selected") takes everything in those mails. "Show the selection boxes on the mail
 -- rows" off hides the boxes and empties the selection (FRV-593).
 
 local L = ns.L
@@ -24,7 +24,7 @@ local ROWS = 7
 local BOX_SIZE = 22
 local BOX_PREFIX = "ForeverEnhancedMailboxSelect"
 
--- Why a checkbox cannot be ticked (Core.lua: ns.SelectBlock)
+-- Why a checkbox cannot be ticked (CoreSelection.lua: ns.SelectBlock)
 local BLOCK_TEXTS = {
     cod = L.SELECT_COD,
     gm = L.SELECT_GM,
@@ -32,7 +32,7 @@ local BLOCK_TEXTS = {
     empty = L.SELECT_EMPTY
 }
 
--- The selected mails in the order they were ticked: identities (Core.lua: ns.Identity)
+-- The selected mails in the order they were ticked: identities (CoreSelection.lua: ns.Identity)
 local selection = {}
 -- The checkboxes, one per row
 local boxes = {}

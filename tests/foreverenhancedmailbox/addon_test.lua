@@ -15,8 +15,9 @@ local H = require("harness")
 -- are faked here; whether the live client answers like this is the in-game test's job.
 
 local FOLDER = "addons/ForeverEnhancedMailbox"
-local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "Locale.lua", "Core.lua", "RecipientList.lua",
-    "SettingsList.lua", "ForeverEnhancedMailbox.lua", "MailButton.lua",
+local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "Locale.lua", "Core.lua",
+    "CoreSelection.lua", "CoreRun.lua", "CoreInbox.lua", "RecipientList.lua", "SettingsList.lua",
+    "ForeverEnhancedMailbox.lua", "Inbox.lua", "Collect.lua", "Commands.lua", "MailButton.lua",
     "Selection.lua", "RowColors.lua", "Recipients.lua", "GoldSubject.lua", "SettingsPanel.lua" }
 
 -- A value the fake client hides (issecretvalue is true only for it)

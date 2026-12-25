@@ -179,8 +179,9 @@ local CLASSES = { HUNTER = "Hunter", PRIEST = "Priest", PALADIN = "Paladin", MAG
 -- Log in as a character of the account: { name, surname, guid, level, class, faction }; saved = the AddOn's saved
 -- tables of the session before ({ settings, db })
 local function Login(me, saved, before)
-    local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "Locale.lua", "Core.lua", "RecipientList.lua",
-        "SettingsList.lua", "ForeverEnhancedMailbox.lua", "MailButton.lua",
+    local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "Locale.lua", "Core.lua",
+        "CoreSelection.lua", "CoreRun.lua", "CoreInbox.lua", "RecipientList.lua", "SettingsList.lua",
+        "ForeverEnhancedMailbox.lua", "Inbox.lua", "Collect.lua", "Commands.lua", "MailButton.lua",
         "Selection.lua", "RowColors.lua", "Recipients.lua", "GoldSubject.lua", "SettingsPanel.lua" }
     local addon, env = H.LoadAddon(FOLDER, FILES, before)
     env.clock = saved and saved.clock or 1000
