@@ -1,7 +1,7 @@
 local H = require("harness")
 
--- ForeverEnhancedMailbox's pure logic (Core.lua and the Core files after it, FRV-178): which mail and slot the next step takes (top down, slot
--- 16 to 1, COD, GM and secret mail left alone, the free bag slots rule), what a step's answer means, a target that
+-- ForeverEnhancedMailbox's pure logic (Core.lua and the Core files after it, FRV-178): which mail and slot the
+-- next step takes (top down, slot 16 to 1, COD, GM and secret mail left alone, the free bag slots rule), what a step's answer means, a target that
 -- was not taken, what waits in the inbox, and the texts (money, the chat line of a run, the Shift+click
 -- hint). The expected lines are the ticket's own examples. Since 1.1: the type of a mail and the types switched on
 -- (FRV-348), stacks topped up at the free slots limit (FRV-349), waiting for the next inbox list (FRV-350).
