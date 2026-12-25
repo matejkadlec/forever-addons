@@ -1,0 +1,207 @@
+--------------------------------------------------------------------------------
+-- Settings
+--------------------------------------------------------------------------------
+
+-- Bring every part in step with the settings in use: a run ends while the AddOn is off, the Add button, the mouse
+-- wheel of a waiting run, the panel and its place
+function ns.ApplySettings()
+    if not ns.IsEnabled() then
+        note = nil
+        local action = ns.RunnerHalt(runner, "off")
+        if action then
+            OnHalt(action)
+            UpdateRun()
+        end
+    end
+    if ns.UpdateAddButton then
+        ns.UpdateAddButton()
+    end
+    UpdateCatcher()
+    if ns.ApplyPanelSettings then
+        ns.ApplyPanelSettings()
+    end
+end
+
+-- Change a setting (SettingsList.lua): of the set in use, or of the one the settings page shows (set)
+function ns.SetOption(key, value, set)
+    local settings = ns.settings
+    if settings:Change(set or settings:GetUsedKey(), key, value) then
+        ns.ApplySettings()
+        if key == "enabled" then
+            ns.Print(string_format(value and L.ENABLED or L.DISABLED, ADDON_DISPLAY_NAME))
+        end
+    end
+    settings:Refresh()
+end
+
+-- Turn the AddOn on or off without a reload (off: no Add button, no panel, Process queue and crafts ignored; the
+-- queue stays saved)
+function ns.SetAddonEnabled(enabled)
+    if ns.GetDB().enabled == enabled then
+        ns.Print(string_format(enabled and L.ALREADY_ENABLED or L.ALREADY_DISABLED, ADDON_DISPLAY_NAME))
+        return
+    end
+    ns.SetOption("enabled", enabled)
+end
+
+-- Save the panel's free position (nil: the default place)
+function ns.SetPanelPosition(position)
+    saved.panelPos = CleanPosition(position)
+end
+
+--------------------------------------------------------------------------------
+-- Events
+--------------------------------------------------------------------------------
+
+FCQ:RegisterEvent("ADDON_LOADED")
+FCQ:RegisterEvent("PLAYER_LOGIN")
+FCQ:RegisterEvent("TRADE_SKILL_SHOW")
+FCQ:RegisterEvent("TRADE_SKILL_CLOSE")
+FCQ:RegisterEvent("TRADE_SKILL_DATA_SOURCE_CHANGED")
+FCQ:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
+FCQ:RegisterEvent("UPDATE_TRADESKILL_CAST_STOPPED")
+FCQ:RegisterEvent("BAG_UPDATE_DELAYED")
+FCQ:RegisterEvent("SKILL_LINES_CHANGED")
+FCQ:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+FCQ:RegisterEvent("PLAYER_REGEN_DISABLED")
+FCQ:RegisterEvent("PLAYER_REGEN_ENABLED")
+FCQ:RegisterEvent("UI_ERROR_MESSAGE")
+FCQ:RegisterEvent("ADDON_ACTION_BLOCKED")
+FCQ:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+FCQ:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+FCQ:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
+FCQ:RegisterUnitEvent("UNIT_SPELLCAST_STOP", "player")
+FCQ:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player")
+FCQ:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player")
+
+-- A cast event's spell ID as a plain number, or nil (secret or missing)
+local function CastSpell(...)
+    local spellID = select(3, ...)
+    if IsSecret(spellID) or type(spellID) ~= "number" then
+        return nil
+    end
+    return spellID
+end
+
+FCQ:SetScript("OnEvent", function(self, event, ...)
+    if event == "ADDON_LOADED" then
+        local loaded = ...
+        if loaded == addonName then
+            InitializeSavedData()
+        elseif loaded == "Blizzard_Professions" and saved and ns.HookProfessions then
+            ns.HookProfessions()
+        end
+        return
+    end
+    if not saved then
+        return
+    end
+    if event == "PLAYER_LOGIN" then
+        if ns.BuildSettingsPanel then
+            ns.BuildSettingsPanel()
+        end
+        -- the profession window may have loaded before this AddOn
+        local isLoaded = C_AddOns and C_AddOns.IsAddOnLoaded
+        if isLoaded and isLoaded("Blizzard_Professions") and ns.HookProfessions then
+            ns.HookProfessions()
+        end
+    elseif event == "TRADE_SKILL_SHOW" then
+        tradeSkillOpen = true
+        closedAt = nil
+        UpdateCatcher()
+        ns.WindowRecipesSoon()
+        if runner.active then
+            Trace("TRADE_SKILL_SHOW")
+        end
+        ns.RequestRefresh()
+    elseif event == "TRADE_SKILL_CLOSE" then
+        tradeSkillOpen = false
+        -- a going run ends when the window stays closed (ns.Tick)
+        closedAt = GetTime()
+        -- and gives the mouse wheel back at once
+        UpdateCatcher()
+        if runner.active then
+            Trace("TRADE_SKILL_CLOSE")
+        end
+        ns.RequestRefresh()
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        castAt = GetTime()
+        -- also while the AddOn is off: the cooldown runs on
+        ns.StationCast((select(3, ...)))
+        if ns.IsEnabled() then
+            OnSpellSucceeded(select(3, ...))
+        end
+    elseif event == "UNIT_SPELLCAST_START" then
+        castAt = GetTime()
+        local spellID = CastSpell(...)
+        if spellID then
+            ns.RunnerCast(runner, "start", spellID, castAt)
+        end
+        ns.RequestRefresh()
+    elseif event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_FAILED" then
+        -- only noted: a batch that makes fewer crafts than asked for is what ends a run early
+        local batch = runner.active and runner.batch
+        if batch and batch.own and CastSpell(...) == batch.recipeID then
+            Trace(string_format("%s of %s after %d of %d", event, batch.name, batch.made, batch.asked))
+        end
+        ns.RequestRefresh()
+    elseif event == "UPDATE_TRADESKILL_CAST_STOPPED" then
+        -- only noted for the trace: a saved log of the game shows it when a batch ends, also early
+        -- (docs/forever-api-notes.md); the run tells a batch's end from the casts themselves
+        if runner.active then
+            Trace("UPDATE_TRADESKILL_CAST_STOPPED, casts left " .. CastsLeft())
+        end
+        ns.RequestRefresh()
+    elseif event == "UI_ERROR_MESSAGE" then
+        -- the game's own words while a run goes: why a start was refused or a batch ended early
+        local _, message = ...
+        if runner.active and type(message) == "string" and not IsSecret(message) then
+            ns.RunnerError(runner, message, GetTime())
+            Trace("game error: " .. message)
+        end
+    elseif event == "ITEM_DATA_LOAD_RESULT" then
+        -- many come for other AddOns' items: only one the bag space check waits for redraws the panel
+        if ns.SpaceItemLoaded(...) then
+            ns.RequestRefresh()
+        end
+    elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
+        OnBlocked(event, ...)
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        -- a fight ends a run at once (after the crafts the game still makes beyond the queue); the combat lockdown
+        -- itself begins only after this event, so the button's "In combat" comes with the delayed redraw
+        if not CraftsBeyond() then
+            Perform(ns.RunnerHalt(runner, "combat"), false)
+        end
+        ns.RequestRefresh()
+    else
+        if event == "UNIT_SPELLCAST_STOP" then
+            castAt = GetTime()
+        elseif event == "BAG_UPDATE_DELAYED" then
+            ns.SpaceBagsChanged()
+        elseif event == "TRADE_SKILL_LIST_UPDATE" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
+            ns.WindowRecipesSoon()
+        end
+        -- the recipe list, your bags, your skill, a fight or a cast changed what the next step or a row's line is
+        ns.RequestRefresh()
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- Key bindings (Bindings.xml)
+--------------------------------------------------------------------------------
+
+BINDING_NAME_FOREVERCRAFTQUEUE_PROCESS = L.BINDING_PROCESS
+BINDING_NAME_FOREVERCRAFTQUEUE_TOGGLE = L.BINDING_TOGGLE
+
+-- The Process queue key: starts the run, continues a waiting one, stops a going one after its batch
+function ForeverCraftQueue_Process()
+    ns.Process("key")
+end
+
+-- The show/hide key of the queue panel
+function ForeverCraftQueue_TogglePanel()
+    if ns.TogglePanel then
+        ns.TogglePanel()
+    end
+end
+
