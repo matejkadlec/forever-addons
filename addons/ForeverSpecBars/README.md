@@ -29,7 +29,7 @@ It learns what a spec knows while you play that spec, and from the talents you b
 | Command | What it does |
 | --- | --- |
 | `/fsb` or `/fsb help` | Shows the commands |
-| `/fsb on`, `/fsb off` | Switches the AddOn on or off, without a reload. Off puts back every macro it holds |
+| `/fsb on`, `/fsb off` | Switches the AddOn on or off, without a reload. Off puts back every macro it holds for this character, and for your others at their next login |
 | `/fsb status` | Lists the macros it holds for each talent spec |
 | `/fsb run` | Checks your action bars now |
 | `/fsb undo` | Puts back what the last run took off |
@@ -42,7 +42,7 @@ It learns what a spec knows while you play that spec, and from the talents you b
 
 ## Good to know
 
-- **Before you uninstall it,** type `/fsb off`, so every macro it holds is back on your bars
+- **Before you uninstall it,** type `/fsb off`, then log in once with each of your other characters that has two talent specs. It holds macros for each character apart, and a character gets its own back at its login
 - **Use one AddOn for this at a time.** An AddOn that saves and restores whole bars for each spec (Spec Keeper, Barkeep, Myslot) would undo these changes, and this one theirs
 - When several macros share a name, one of them leaves the bar only when all of them would. Give your macros names of their own
 - On a character without a second talent spec it does nothing
