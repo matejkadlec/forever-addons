@@ -60,8 +60,8 @@ H.test("a hunter's best enchants", function()
         .. "Enchant Boots - Agility")
     H.eq(Names(ns, "feet", 3, nil, "Enchant"),
         "Enchant Boots - Speed, Enchant Boots - Greater Agility, Enchant Boots - Agility")
-    H.eq(Names(ns, "hands", 3), "Enchant Gloves - Superior Agility, Enchant Gloves - Greater Agility, "
-        .. "Enchant Gloves - Agility")
+    H.eq(Names(ns, "hands", 2), "Enchant Gloves - Greater Agility, Enchant Gloves - Agility")
+    H.eq(Names(ns, "neck", 1), "Enchant Necklace - Agility")
     H.eq(Names(ns, "wrist", 1), "Enchant Bracer - Superior Agility")
     H.eq(Names(ns, "chest", 2, nil, "Stats"), "Enchant Chest - Greater Stats, Enchant Chest - Stats")
 end)
@@ -115,6 +115,65 @@ H.test("the enchant an item's link carries, and whether there is a better one", 
     H.eq(ns.BetterEnchant(Link(999999), "feet", HUNTER), nil, "nobody knows that one")
 end)
 
+--------------------------------------------------------------------------------
+-- Content that is not open (FRV-1148)
+--------------------------------------------------------------------------------
+
+local FALCON, SCOURGE_MIGHT, SIGNET_MIGHT, ARCANUM_HEALTH = 24162, 29483, 24422, 15389
+
+H.test("every enchant that waits for content is one of the data, with the content's name", function()
+    local ns = Load()
+    for spell, content in pairs(ns.ENCHANTS_NOT_OPEN) do
+        H.eq(ns.ENCHANTS[spell] ~= nil, true, "enchant " .. spell)
+        H.eq(type(content) == "string" and content ~= "", true, "its content, " .. spell)
+    end
+end)
+
+H.test("what is not open is offered to no class in no slot", function()
+    local ns = Load()
+    for class, profile in pairs(ns.CLASS_WEIGHTS) do
+        local by = { class = class, profile = profile }
+        for _, slot in ipairs(ns.ENCHANT_SLOTS) do
+            for _, entry in ipairs(ns.RankEnchants(slot, by)) do
+                H.eq(ns.ENCHANTS_NOT_OPEN[entry.spell], nil, class .. ", " .. slot .. ": " .. entry.spell)
+            end
+        end
+        for _, slot in ipairs({ "head", "legs", "neck" }) do
+            H.eq(#ns.TopEnchants(slot, by) > 0, true, class .. " has one that can be had, " .. slot)
+        end
+    end
+end)
+
+H.test("a hunter's head, legs and shoulders; a line less in the list brings an enchant back", function()
+    local ns = Load()
+    H.eq(ns.RankEnchants("head", HUNTER)[1].spell, ARCANUM_HEALTH)
+    H.eq(ns.RankEnchants("legs", HUNTER)[1].spell, ARCANUM_HEALTH)
+    H.eq(#ns.TopEnchants("shoulder", HUNTER), 0)
+    H.eq(ns.NothingOpen("shoulder", HUNTER), true)
+    H.eq(ns.NothingOpen("head", HUNTER), false, "the Arcanum can be had")
+    H.eq(ns.NothingOpen("trinket", HUNTER), false, "no enchant at all")
+    H.eq(ns.NoEnchantText("shoulder", HUNTER, nil, true), ns.L.ENCHANTS_NOT_OPEN, "no other character could make one")
+    H.eq(ns.NoEnchantText("trinket", HUNTER), ns.L.ENCHANTS_NONE)
+    H.eq(ns.NoEnchantText("shoulder", nil, nil, true), ns.L.ENCHANTS_NONE_MINE, "the class is not told")
+    ns.ENCHANTS_NOT_OPEN[FALCON], ns.ENCHANTS_NOT_OPEN[SIGNET_MIGHT] = nil, nil
+    H.eq(ns.RankEnchants("head", HUNTER)[1].spell, FALCON)
+    H.eq(ns.RankEnchants("shoulder", HUNTER)[1].spell, SIGNET_MIGHT)
+    H.eq(ns.NothingOpen("shoulder", HUNTER), false)
+end)
+
+H.test("a worn piece: what is not open makes it neither improvable nor worth less", function()
+    local ns = Load()
+    local function Status(spell, slot)
+        local status, best = ns.EnchantStatus(Link(spell and ns.ENCHANTS[spell].enchant or 0), slot, HUNTER)
+        return status, best and best.spell
+    end
+    H.same({ Status(ARCANUM_HEALTH, "head") }, { "done", ARCANUM_HEALTH })
+    H.same({ Status(FALCON, "head") }, { "done", ARCANUM_HEALTH }, "worth more than what can be had")
+    H.same({ Status(SCOURGE_MIGHT, "shoulder") }, { "done" }, "nothing else to compare it with")
+    H.same({ Status(24420, "shoulder") }, { "unknown" }, "a healer's, worth nothing to a hunter")
+    H.same({ Status(nil, "shoulder") }, { "none" })
+end)
+
 H.test("/fpg enchants lists the best three of a slot", function()
     local ns, env = Load(nil, nil, function(env) env.UnitFactionGroup = function() return "Alliance" end end)
     env.FireEvent("PLAYER_ENTERING_WORLD")
@@ -130,6 +189,13 @@ H.test("/fpg enchants lists the best three of a slot", function()
     H.eq(text:find("Enchant Boots - Agility", 1, true), nil, "only three")
     Has(Say("enchants Boots"), "shoulder")
     Has(Say("enchants"), ns.ENCHANT_SLOTS[1])
+    text = Say("enchants head")
+    H.eq(text:find("Falcon's Call", 1, true), nil, "its raid is not open")
+    Has(text, "Lesser Arcanum of Constitution: HP +150")
+    Has(text, "Lesser Arcanum of Voracity: Agility +8")
+    Has(Say("enchants shoulder"), "Nothing better can be had yet")
+    ns.ENCHANTS_NOT_OPEN[FALCON] = nil
+    Has(Say("enchants head"), "1. Falcon's Call")
 end)
 
 --------------------------------------------------------------------------------
@@ -175,6 +241,7 @@ local function WithPawn(class, weights)
             return scale == "Mine" and total or nil
         end
     end)
+    ns.ENCHANTS_NOT_OPEN = {}  -- the raids' enchants are the ones with spell chances
     env.FireEvent("PLAYER_ENTERING_WORLD")
     env.Advance(4)
     local by, used = ns.EnchantBasis()

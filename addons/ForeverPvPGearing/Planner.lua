@@ -979,7 +979,7 @@ function ns.PrintEnchants(text)
         end
     end
     if shown == 0 then
-        Line(ns.GetDB().onlyMyEnchants and L.ENCHANTS_NONE_MINE or L.ENCHANTS_NONE)
+        Line(ns.NoEnchantText(slot, by, nil, ns.GetDB().onlyMyEnchants))
     end
     if #unknown > 0 then
         Line(L.ENCHANTS_UNKNOWN, table_concat(unknown, ", "))
