@@ -157,7 +157,7 @@ local function FollowLater(trade)
     local ok, err = pcall(FollowRows, trade, keys)
     if not ok and geterrorhandler then geterrorhandler()(err) end
     for _, key in ipairs(FM.FlipSearched and keys or {}) do
-        local done, why = pcall(FM.FlipSearched, key)
+        local done, why = pcall(FM.FlipSearched, key, true) -- (FM.FlipsJudged comes after the sniper followed, FRV-1124)
         if not done and geterrorhandler then geterrorhandler()(why) end
     end
 end

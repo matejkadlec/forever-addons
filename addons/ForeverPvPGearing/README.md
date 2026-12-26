@@ -17,6 +17,7 @@ One line says it for your aim, in the window and with `/fpg plan`:
 | --- | --- |
 | Marks | "Premier Chainmail Pauldrons: 3,350 Honor and 6 Arathi Basin marks to go, about 4 Arathi Basin games (about 1 h 10 min at your rates)" |
 | Only Honor | "Insignia of the Alliance: 2,100 Honor to go: Warsong Gulch pays you best (about 1,530 an hour), about 1 h 20 min". While you have played only one battleground: "about 1,050 Honor an hour in Arathi Basin, the only one I know yet" |
+| Gold | "Insignia of the Alliance: 50s to go", when that is all you lack for a reward that costs gold too |
 | A rank | "Premier Emboldened Feet Seal for your Premier Chainmail Boots needs Rank 9. You are Rank 7 with 2,850 Rank Points to go; this week's cap allows Rank 8: about 2 weeks" |
 | Nothing | That you can buy it now, from whom and where they stand |
 
@@ -41,7 +42,7 @@ One line says it for your aim, in the window and with `/fpg plan`:
 3. **What it takes.** The hours of battlegrounds until you can pay it, or until your rank allows it, whichever is longer. Only what you still miss counts: the Honor and marks you have already make a reward come sooner. What a game pays comes from your own games in that battleground, queues counted. Until there are three of them, your average of all battlegrounds fills them up to three, so one lucky game moves the plan but does not decide it alone. Before your first game it is an average game, the same in every battleground
 4. **The aim** is what adds the most for its time. Up to three pieces of a set are also weighed together, because two pieces and their bonus can beat each one alone, and so is a blue piece with its seal. While that seal waits for its rank, the blue piece is bought first and your aim is the epic one: the window, the tracker and the alerts tell you what to do for the blue piece until you have it. A weapon and a shield, an off-hand item or a second weapon are weighed together too when both add more than each by itself, as they do against a two-hander. Pieces that cost more Honor together than you can hold are never one aim
 5. **The PvP trinket comes first,** because no stats show what it is worth. With that setting off the plan leaves the trinket out, unless you pin it. A reward you pinned goes before it, but while that one waits for its rank the trinket comes first when it does not delay it
-6. **While the aim waits for a rank,** something else goes first if it is worth more than the delay it causes. When your Honor is nearly full and would be lost, the best thing you can buy now goes first. For a reward you pinned that is only what leaves its whole price, Honor and marks; the same goes for an aim whose rank is out of sight at your pace
+6. **While the aim waits for a rank,** something else goes first if it is worth more than the delay it causes. When your Honor is nearly full and would be lost, the best thing you can buy now goes first. For a reward you pinned that is only what takes none of the Honor and marks it needs, also while you still lack some of its marks; the same goes for an aim whose rank is out of sight at your pace
 
 You have the last word: pin a reward and it stays your aim until you buy it, skip one and the plan leaves it out. Both are kept for each character.
 
@@ -49,7 +50,7 @@ You have the last word: pin a reward and it stays your aim until you buy it, ski
 
 The second tab of the window, made of the battlegrounds the AddOn has recorded for this character (the last 500).
 
-- **What to queue for.** While your aim lacks marks, the battleground that gives them: "Queue Arathi Basin: you need 6 of its marks (about 4 games)". Else the one that pays you the most Honor an hour, the queue counted: "Warsong Gulch pays you best: 1,530 Honor an hour over your last 9 games". Until you have played a second battleground it says "About 1,050 Honor an hour in Arathi Basin, the only one I know yet", since it cannot compare. "An estimate" stands where you have not played that battleground three times yet. When you have reached this week's cap of Rank Points it says that more games give Honor and marks only. A battleground that your open [Field of Honor week](#field-of-honor-and-spare-marks) asks for is named too: "... and it counts for Field of Honor week 4"
+- **What to queue for.** While your aim lacks marks, the battleground that gives them: "Queue Arathi Basin: you need 6 of its marks (about 4 games)". Else the one that pays you the most Honor an hour, the queue counted: "Warsong Gulch pays you best: 1,530 Honor an hour over your last 9 games". Until you have played a second battleground it says "About 1,050 Honor an hour in Arathi Basin, the only one I know yet", since it cannot compare. "An estimate" stands where you have not played that battleground to its end three times yet. When you have reached this week's cap of Rank Points it says that more games give Honor and marks only. A battleground that your open [Field of Honor week](#field-of-honor-and-spare-marks) asks for is named too: "... and it counts for Field of Honor week 4"
 - **Your Rank Points this week** against what the week's cap leaves room for, and when the next rank comes at your pace: the next one your plan waits for, else the one after yours. In your first week with the AddOn, and in the first one after weeks without it, it says "or more", since it did not see how the week began
 - **The table** has a row for each battleground and one for all of them, for **This week** (the PvP week, from one weekly reset to the next), the **Last 7 days** or **All time**
   - A `?` stands where fewer than 3 games tell the number
@@ -98,6 +99,8 @@ Some of the best gear is not sold for Honor. The list shows what would improve y
 - **Reputation:** "Honored with the Stormpike Guard, 2,150 reputation to go"
 
 When one of them is better than everything Honor buys for its slot, that reward leaves the plan, and **Left out** says why: "Howler's Furs is better: 43 Reals to go". You do not want to farm it? Right-click it and choose `I will not get this`: the Honor reward comes back. `I may get this` takes that back.
+
+An item that would make your gear worse now, because wearing it breaks a set bonus you have, is not listed and takes nothing out of the plan.
 
 `Include picks not bought with Honor` in the settings, or `/fpg picks`, turns it off.
 

@@ -134,6 +134,23 @@ H.test("the last games: the newest 20, what was not told is empty", function()
     H.eq(last[1].honor .. "," .. tostring(last[20].honor), "438,nil", "the other way round too")
 end)
 
+H.test("FRV-1149: a wait in the queue is told in seconds under two minutes, sorted by its length", function()
+    local ns = Load()
+    local queue
+    for i, column in ipairs(ns.GAME_COLUMNS) do
+        if column.key == "queue" then queue = i end
+    end
+    local function Cell(wait) return ns.CellText(ns.GAME_COLUMNS[queue], { queue = wait }, "") end
+    for wait, text in pairs({ [0] = "0 s", [0.5] = "0 s", [20] = "20 s", [34] = "34 s", [119] = "119 s", [119.7] = "2 min",
+        [120] = "2 min", [600] = "10 min" }) do
+        H.eq(Cell(wait), text, wait .. " seconds")
+    end
+    H.eq(Cell(nil), "", "not read")
+    local games = { { queue = 120 }, { queue = 34 }, {}, { queue = 119 } }
+    ns.SortBy(games, ns.GAME_COLUMNS[queue], false)
+    H.eq(games[1].queue .. " " .. games[2].queue .. " " .. games[3].queue, "34 119 120", "not by the text")
+end)
+
 -- An aim that lacks these marks
 local function Aim(marks) return { missing = { honor = 100, marks = marks or {} } } end
 
@@ -185,6 +202,9 @@ H.test("the advice from the first game on: the only battleground known, then the
     H.eq(Advice(), only .. ", an estimate", "one game")
     list[2], list[3] = { AB, "loss", 8, 20, 400, 1 }, { AB, "loss", 7, 20, 400, 1 }
     H.eq(Advice(), only, "three")
+    list[3][2] = "left"
+    H.eq(Advice(), only .. ", an estimate", "three, one of them left early (FRV-1140)")
+    list[3][2] = "loss"
     -- the plan counts it with 1,200 Honor a game, the text says what the game gave
     list[4] = { WSG, "win", 6, 20, 2000, 3 }
     H.eq(Advice(), "Warsong Gulch pays you best: 6,000 Honor an hour in one game, an estimate", "another, one game")

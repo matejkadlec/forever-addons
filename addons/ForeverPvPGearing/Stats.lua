@@ -93,8 +93,16 @@ function ns.LastGames(games, count)
     return last
 end
 
-local function Minutes(seconds)
+-- A game's length as text: "12 min"
+function ns.LengthText(seconds)
     return string_format(ns.L.MINUTES, math_floor(seconds / 60 + 0.5))
+end
+
+-- A wait in the queue as text: "34 s", from two minutes on "2 min" (FRV-1149)
+function ns.WaitText(seconds)
+    -- half a second is none yet
+    local whole = math_ceil(seconds - 0.5)
+    return whole < 120 and string_format(ns.L.SECONDS, whole) or ns.LengthText(seconds)
 end
 
 -- A game's result in its color, a name of ns.TEXT_COLORS; the other results have none
@@ -107,8 +115,8 @@ ns.GAME_COLUMNS = {
     { key = "battleground", text = true, value = function(game) return ns.L.BATTLEGROUNDS[game.battleground] or "?" end },
     { key = "result", text = true, value = function(game) return ns.L.RESULTS_SHORT[game.result] end,
         color = function(game) return ns.TEXT_COLORS[ns.RESULT_COLORS[game.result] or "WHITE"] end },
-    { key = "minutes", value = function(game) return game.left - game.entered end, show = Minutes },
-    { key = "queue", value = function(game) return game.queue end, show = Minutes },
+    { key = "minutes", value = function(game) return game.left - game.entered end, show = ns.LengthText },
+    { key = "queue", value = function(game) return game.queue end, show = ns.WaitText },
     { key = "honor", value = function(game) return game.honor end, show = ns.Thousands },
     { key = "marks", value = function(game)
         local marks = 0
@@ -179,13 +187,15 @@ end
 
 -- What the plan's best battleground pays: "Arathi Basin pays you best: ..." when others are known too, else that it is the
 -- only one known. The Honor an hour is what its own games gave, not the plan's number, which fills up fewer than three
--- games with the average of all; an estimate while fewer than three tell it (those at the Honor cap do not)
+-- games with the average of all; an estimate while fewer than three tell it (those at the Honor cap do not), and while the
+-- plan has fewer than three played to their end (one left early is no such game, FRV-1140)
 local function BestText(play, rates)
     local L, honor = ns.L, rates[play.best].honor
     local name, pays = L.BATTLEGROUNDS[play.best], ns.Thousands(honor.queued)
     local text = play.own > 1 and string_format(honor.count == 1 and L.ADVICE_BEST_ONE or L.ADVICE_BEST, name, pays,
         honor.count) or string_format(L.ADVICE_ONLY, pays, name)
-    return honor.count < ns.RATE_KNOWN and text .. L.ADVICE_ESTIMATE or text
+    local estimate = play[play.best].estimate or honor.count < ns.RATE_KNOWN
+    return estimate and text .. L.ADVICE_ESTIMATE or text
 end
 
 -- The line above the table: "Queue Arathi Basin: you need 6 of its marks (about 4 games)" while the aim (nil: none) lacks

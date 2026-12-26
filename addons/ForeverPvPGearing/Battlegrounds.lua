@@ -379,10 +379,6 @@ end)
 -- /fpg games, /fpg rates
 --------------------------------------------------------------------------------
 
-local function Minutes(seconds)
-    return string_format(L.MINUTES, math_floor(seconds / 60 + 0.5))
-end
-
 -- The fields of the scoreboard that were readable: "5 killing blows, 1 death"
 local function ScoreText(game)
     local parts = {}
@@ -412,9 +408,9 @@ function ns.PrintGames()
     ns.Print(L.GAMES_HEADER, string_format(L.GAMES_SHOWN, shown, #games))
     for i = #games, #games - shown + 1, -1 do
         local game = games[i]
-        local parts = { GainsText(game), Minutes(game.left - game.entered) }
+        local parts = { GainsText(game), ns.LengthText(game.left - game.entered) }
         if game.queue then
-            parts[2] = parts[2] .. string_format(L.GAME_QUEUE, Minutes(game.queue))
+            parts[2] = parts[2] .. string_format(L.GAME_QUEUE, ns.WaitText(game.queue))
         end
         if (game.group or 1) > 1 then
             parts[#parts + 1] = string_format(L.GAME_GROUP, game.group)

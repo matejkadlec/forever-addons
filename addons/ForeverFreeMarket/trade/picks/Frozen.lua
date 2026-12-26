@@ -571,6 +571,7 @@ function FM.FrozenPassPick(e, candidates)
     if type(p) ~= "table" or p.key ~= e.key then return nil end
     p.frozen, p.frozenPos, p.took = true, e.pos, FM.TookOf(p)
     p.rank, p.extra, p.gone, p.liveState, p.hiddenNow, p.row, p.frozenShort = nil, nil, nil, nil, nil, nil, nil
+    p.more, p.noFlip = nil, nil -- (judged again on the plan shown, FM.FlipsJudged)
     p.done = FM.PickDone(p) or nil -- completed (FRV-626): it takes nothing of the plan
     for _, c in ipairs(candidates or EMPTY) do
         if c.row and c.row.key == p.key and (not p.row or c.kind == p.from) then p.row = c.row end
@@ -763,10 +764,12 @@ function FM.KeepTaken(p, rank, take)
     FM.CampAdd(FM.CampShown(p))
 end
 
--- The units of an item listed at or under a price (nil: at any) that the picks so far leave
-function FM.FrozenListed(key, top)
-    local listed = 0
-    for _, level in ipairs(Ladder(key)) do
+-- The units of an item listed at or under a price (nil: at any) that the picks so far leave; for a frozen flip (p) of the item
+-- those of the newest AH search since the snapshot, which its number can come from (FRV-1124)
+function FM.FrozenListed(key, top, p)
+    local listed, ladder = 0, Ladder(key)
+    if p and p.kind == "flip" and p.key == key then ladder = FM.FlipLadder(key, PP.P.view.t, ladder) end
+    for _, level in ipairs(ladder) do
         if top and level[1] > top then break end
         listed = listed + level[2]
     end
@@ -794,7 +797,7 @@ function FM.FrozenTake(p, was, stock)
         local left = math_max(0, math_floor(tonumber(b.ah) or 0))
         local now = math_max(0, math_floor(tonumber(b.now) or left))
         if (b.keep or 0) > 0 then apply.stock[b.key] = (apply.stock[b.key] or 0) + b.keep end
-        local listed = FM.FrozenListed(b.key, b.top) -- after what the frozen picks before it buy
+        local listed = FM.FrozenListed(b.key, b.top, p) -- after what the frozen picks before it buy
         if listed < now then
             short = short or {}
             short[#short + 1] = { key = b.key, left = now, listed = listed, top = b.top }
@@ -857,7 +860,7 @@ function FM.ReserveLinks(links, list)
     for _, p in ipairs(list) do
         local took = PP.P.frozenTook[p.key]
         for _, b in ipairs(took.wants) do
-            local n = math_min(math_max(0, b.n + FM.BuysAgain(p, b.key, links)), FM.FrozenListed(b.key, b.top))
+            local n = math_min(math_max(0, b.n + FM.BuysAgain(p, b.key, links)), FM.FrozenListed(b.key, b.top, p))
             took.used[b.key] = (took.used[b.key] or 0) + n
             PP.P.used[b.key] = (PP.P.used[b.key] or 0) + n
         end

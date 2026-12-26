@@ -506,6 +506,46 @@ H.test("what is missing: marks of one battleground only", function()
     H.eq(step.hours .. " " .. tostring(step.now), "0 true", "now")
 end)
 
+H.test("FRV-1106: gold that a price asks for is missing while the player does not have it", function()
+    local ns = Load()
+    local function Aim(over)
+        over.honor = over.honor or 6000
+        return ns.MakePlan(Hunter(ns, over)).aim
+    end
+    -- the trinket: 5,250 Honor and 1 gold 50 silver
+    local aim = Aim({ money = 14000 })
+    H.eq(aim.items[1], TRINKET, "still the aim")
+    H.same(aim.missing, { honor = 0, marks = {}, gold = 1000 }, "10 silver to go")
+    H.eq(tostring(aim.now) .. " " .. aim.hours, "false 0", "not to buy now, but no battleground brings it")
+    H.same(Aim({ money = 0, honor = 5000 }).missing, { honor = 250, marks = {}, gold = 15000 }, "both")
+    for name, money in pairs({ exact = 15000, more = 9999999 }) do
+        aim = Aim({ money = money })
+        H.same(aim.missing, { honor = 0, marks = {} }, name)
+        H.eq(aim.now, true, name)
+    end
+    H.eq(Aim({}).now, true, "never read: enough")
+    -- the Honor nearly full: it is not lost for a trinket that waits for its gold
+    local full = ns.MakePlan(Hunter(ns, { honor = 24000, marks = FULL, money = 0 }))
+    H.eq(full.steps[1].why .. " " .. tostring(full.steps[1].now), "cap true", "something else goes first")
+    H.eq(full.aim.items[1], TRINKET, "the aim stays")
+    -- the gold of a purchase is gone for the next one
+    local prices = { [B_HANDS] = { honor = 100, gold = 8000 }, [CLOAK] = { honor = 100, gold = 8000 } }
+    local plan = ns.MakePlan(Hunter(ns, { trinketFirst = false, bonus = {}, honor = 25000, marks = FULL, money = 10000,
+        prices = prices, values = { [B_HANDS] = 60, [CLOAK] = 40 } }))
+    H.eq(tostring(plan.steps[1].missing.gold) .. " " .. plan.steps[2].missing.gold, "nil 6000", "the second lacks it")
+end)
+
+H.test("FRV-1106: the blue piece before its epic one with the money known", function()
+    local ns = Load()
+    local state = Hunter(ns, { trinketFirst = false, pin = E_FEET, honor = 25000, marks = FULL, money = 0 })
+    local with = ns.MakePlan(state)
+    state.money = nil
+    local without = ns.MakePlan(state)
+    H.same(with.steps[1].items, { B_FEET }, "the blue boots first")
+    H.same(with.aim.items, without.aim.items, "the same aim")
+    H.eq(#with.steps, #without.steps, "no price here asks for gold")
+end)
+
 H.test("before the first game: hours by the built-in pace, the Honor from no battleground in particular", function()
     local ns = Load()
     local plan = ns.MakePlan(Hunter(ns, { play = false, trinketFirst = false, honor = 8000, marks = { [WARSONG] = 10 },
@@ -578,6 +618,37 @@ H.test("FRV-1099: a pinned aim that waits does not let the Honor run into its ca
     H.same(First({ prices = prices }), { B_LEGS }, "15 of 30 marks are left")
     prices[BOW].marks[WARSONG] = 16
     H.same(First({ prices = prices }), { BOW }, "a mark too few would be left")
+end)
+
+H.test("FRV-1140: a pinned aim that lacks marks holds back only what takes the Honor or marks it needs", function()
+    local ns = Load()
+    -- the boots take 7,500 Honor and 10 Darkspear Islands marks and need no rank, the legs 9,000 and 15 of Warsong Gulch
+    local function First(over)
+        local state = { pin = B_FEET, honor = 24000, marks = { [WARSONG] = 30 }, trinketFirst = false,
+            values = { [B_FEET] = VALUES[B_FEET], [B_LEGS] = VALUES[B_LEGS] } }
+        for key, value in pairs(over or {}) do state[key] = value end
+        local plan = ns.MakePlan(Hunter(ns, state))
+        H.same(plan.aim.items, { B_FEET }, "the boots stay the aim")
+        return plan.steps[1]
+    end
+    local first = First()
+    H.same(first.items, { B_LEGS }, "the legs take none of the marks the boots lack")
+    H.eq(tostring(first.now) .. " " .. first.why, "true cap", "why")
+    H.same(First({ marks = { [WARSONG] = 30, [DARKSPEAR] = 9 } }).items, { B_LEGS }, "some of them held")
+    H.same(First({ honor = 22499 }).items, { B_FEET }, "below 90% of the cap the boots are played for")
+    -- what the boots need is never spent
+    local function Priced(legs, feet, marks)
+        return First({ marks = marks, prices = { [B_LEGS] = { honor = legs[1], marks = legs[2] },
+            [B_FEET] = { honor = feet[1], marks = feet[2] } } }).items
+    end
+    local lacking = { [WARSONG] = 30 }
+    H.same(Priced({ 16500, { [WARSONG] = 15 } }, { 7500, { [DARKSPEAR] = 10 } }, lacking), { B_LEGS }, "their Honor is left")
+    H.same(Priced({ 16501, { [WARSONG] = 15 } }, { 7500, { [DARKSPEAR] = 10 } }, lacking), { B_FEET }, "one Honor too few")
+    local both = { [DARKSPEAR] = 10, [WARSONG] = 15 }
+    H.same(Priced({ 9000, { [WARSONG] = 15 } }, { 7500, both }, lacking), { B_LEGS }, "15 Warsong Gulch marks are left")
+    H.same(Priced({ 9000, { [WARSONG] = 16 } }, { 7500, both }, lacking), { B_FEET }, "a Warsong Gulch mark too few")
+    H.same(Priced({ 9000, { [DARKSPEAR] = 5 } }, { 7500, { [DARKSPEAR] = 10 } }, { [DARKSPEAR] = 9 }), { B_FEET },
+        "it would take marks the boots lack")
 end)
 
 H.test("FRV-1099: while the game does not tell the rank, what needs none is not held back", function()
@@ -1040,6 +1111,31 @@ H.test("the plan is made again only after a change or a minute", function()
     H.eq(ns.GetPlan(), new, "no change")
     env.Advance(31)
     H.eq(ns.GetPlan() ~= new, true, "the waits get shorter")
+end)
+
+H.test("FRV-1106: gold looted makes a new plan only while a price may lack it", function()
+    local _, env, Type
+    local ns
+    ns, env, Type = Started(function(env)
+        env.money = 14000
+        env.GetMoney = function() return env.money end
+    end)
+    local told = 0
+    ns.OnPlanChanged(function() told = told + 1 end)
+    local function Money(money)
+        env.money = money
+        env.FireEvent("PLAYER_MONEY")
+        env.Advance(2)
+        return told
+    end
+    Has(Type("plan"), "10s to go")
+    H.eq(ns.GetPlan().aim.now, false, "too little for the trinket")
+    H.eq(Money(15000), 1, "enough now")
+    H.eq(ns.GetPlan().aim.now, true, "it can be bought")
+    H.eq(Money(16000), 1, "more changes nothing")
+    H.eq(Char(env).money, 16000, "saved all the same")
+    H.eq(Money(100), 2, "spent")
+    H.eq(ns.GetPlan().aim.missing.gold, 14900, "missing again")
 end)
 
 H.test("an item the game does not have is asked for three times, then it no longer counts as loading", function()

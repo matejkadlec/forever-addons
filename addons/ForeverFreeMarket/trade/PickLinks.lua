@@ -1068,7 +1068,7 @@ end
 
 -- A pick's Invest: less what the units it takes from your other picks would have cost it, and what it buys again (FRV-739)
 function FM.PickInvest(pick, links)
-    local invest = tonumber(pick.invest)
+    local invest = FM.FlipCounts(pick, "invest")
     if not invest then return nil end
     for _, l in ipairs((Of(pick, links))) do
         if not l.stock then invest = invest - l.n * l.price end
@@ -1090,7 +1090,7 @@ end
 -- The gold a pick of the plan still needs, for the plan's totals: a frozen one what it still buys (FM.FrozenNeeds)
 local function Need(pick, links)
     if not (pick.frozen and pick.frozenNeed) then return FM.PickInvest(pick, links) or 0 end
-    local need, seen = pick.frozenNeed, {}
+    local need, seen = pick.noFlip and 0 or pick.frozenNeed, {} -- (a flip that is none any more buys nothing, FRV-1124)
     for _, l in ipairs((Of(pick, links))) do
         if not seen[l.key] then
             seen[l.key] = true
@@ -1114,7 +1114,7 @@ end
 -- A pick's Expected: the units it keeps for other picks count at what those would have paid for them, less what they cost
 -- (no listing, so no share that sells and no confidence); the rest as one listing
 function FM.PickExpected(pick, links)
-    local expected = tonumber(pick.expected)
+    local expected = FM.FlipCounts(pick, "expected")
     if not expected then return nil end
     local _, out = Of(pick, links)
     if not out[1] then return expected end
@@ -1340,7 +1340,7 @@ end
 -- What a frozen pick can no longer buy (pick.frozenShort, as of its last plan) less the units it takes from your other
 -- picks: nil when the AH has the rest
 function FM.FrozenShortNow(pick)
-    local short = type(pick) == "table" and pick.frozenShort
+    local short = type(pick) == "table" and pick.liveState ~= "confirmed" and pick.frozenShort
     if type(short) ~= "table" or type(short[1]) ~= "table" then return nil end
     local list = {}
     for _, s in ipairs(short) do

@@ -595,6 +595,15 @@ H.test("/fpg games and /fpg rates", function()
     H.eq(text:find("Honor cap reached") < text:find("Won Warsong Gulch"), true, "the newest first")
     Has(P.Marked(env.printed[4]), "<green>Won Warsong Gulch<white>: +600 Honor Points, ")
     Has(P.Marked(env.printed[3]), "<red>Lost Warsong Gulch<white>: +300 Honor Points, +1 Warsong Gulch Mark, ")
+    -- a wait under two minutes in seconds, the length still in minutes; one that was not read is not named (FRV-1149)
+    local games = Char(env).games
+    for wait, said in pairs({ [20] = "20 s", [34] = "34 s", [119] = "119 s", [120] = "2 min", [600] = "10 min" }) do
+        games[1].queue = wait
+        Has(Type("games"), "15 min (queue " .. said .. "); group of 2")
+    end
+    games[1].queue = nil
+    Has(Type("games"), "15 min; group of 2")
+    games[1].queue = 300
     text = Type("rates")
     Has(text, "Warsong Gulch: games 3 (won 1, lost 2, draws 0, left early 0), win rate 33%, 20 min a game and "
         .. "5 min in the queue")

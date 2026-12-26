@@ -307,8 +307,8 @@ local function Take(owned, items)
     end
 end
 
--- What these rewards cost together and when they can be bought, from what the player has then (have: honor, marks,
--- owned, seals, at). nil for a reward without a price
+-- What these rewards cost together and when they can be bought, from what the player has then (have: honor, marks, money,
+-- owned, seals, at). Missing money costs no hours: battlegrounds do not bring it. nil for a reward without a price
 local function CostOf(plan, have, items)
     local price, rank = { honor = 0, gold = 0, marks = {} }, 0
     local function Pay(cost)
@@ -339,6 +339,9 @@ local function CostOf(plan, have, items)
         if lack > 0.0001 then
             missing.marks[mark], option.now = math_ceil(lack - 0.0001), false
         end
+    end
+    if price.gold > have.money then
+        missing.gold, option.now = price.gold - have.money, false
     end
     local reached = rank == 0 and 0 or plan.rankHours[rank]
     option.wait = reached and math_max(0, reached - have.at)
@@ -380,7 +383,8 @@ end
 
 -- What the player has after an option: the time until it is bought, what it brought, and the price paid
 local function After(plan, have, option)
-    local after = { at = have.at + (option.hours or 0), honor = have.honor, marks = {}, owned = {}, seals = {} }
+    local after = { at = have.at + (option.hours or 0), honor = have.honor, marks = {}, owned = {}, seals = {},
+        money = math_max(0, have.money - option.price.gold) }
     for id in pairs(have.owned) do
         after.owned[id] = true
     end
@@ -514,13 +518,14 @@ local function Overlap(a, b)
     return false
 end
 
--- Whether a purchase leaves this whole price, Honor and marks
+-- Whether a purchase takes nothing this price needs: its Honor is left, and of the marks the purchase takes as many as it
+-- asks for. Marks the purchase does not take do not count, whether or not the player has enough of them (FRV-1140)
 local function Leaves(have, option, price)
     if have.honor - option.price.honor < price.honor then
         return false
     end
-    for mark, count in pairs(price.marks) do
-        if (have.marks[mark] or 0) - (option.price.marks[mark] or 0) < count - 0.0001 then
+    for mark, count in pairs(option.price.marks) do
+        if count > 0 and (have.marks[mark] or 0) - count < (price.marks[mark] or 0) - 0.0001 then
             return false
         end
     end
@@ -541,7 +546,8 @@ local function BlueFirst(plan, have, options, aim)
                 return nil
             end
             local owned = setmetatable({ [blue] = true }, { __index = have.owned })
-            local after = { at = have.at, honor = have.honor, marks = have.marks, owned = owned, seals = have.seals }
+            local after = { at = have.at, honor = have.honor, marks = have.marks, money = have.money, owned = owned,
+                seals = have.seals }
             return option, Option(plan, after, { epic }, GearOf(plan, owned))
         end
     end
@@ -588,10 +594,11 @@ local function Pick(plan, have)
             return blue, epic, "before"
         end
     end
-    -- The cap rule: with the Honor nearly full, what can be bought now goes first when waiting for the aim loses Honor.
+    -- The cap rule: with the Honor nearly full, what can be bought now goes first when waiting for the aim loses Honor;
+    -- so may an aim that lacks gold, since nobody knows how long that takes.
     -- It never spends the Honor of a pinned aim (the next rule)
     if full and why ~= "pinned"
-        and (not aim.hours or have.honor + aim.hours / best.hours * best.honor > plan.cap) then
+        and (not aim.hours or aim.missing.gold or have.honor + aim.hours / best.hours * best.honor > plan.cap) then
         for _, option in ipairs(options) do
             if option.now then
                 return option, aim, "cap"
@@ -599,7 +606,7 @@ local function Pick(plan, have)
         end
     end
     -- An aim whose rank is not in sight or not told, and a pinned one while the Honor is nearly full: what can be bought
-    -- now goes first when it leaves the aim's whole price, so it costs the aim nothing
+    -- now goes first when it takes none of the Honor and marks the aim needs, so it costs the aim nothing
     if not aim.hours or (full and why == "pinned") then
         for _, option in ipairs(options) do
             if option.now and Leaves(have, option, aim.price) then
@@ -780,7 +787,8 @@ end
 
 -- Let the picks compete with the rewards for their slots. One that is better than all that Honor can buy for its slot
 -- counts as worn from now on, so what it beats is no gain any more and leaves the plan; not in the slot of the pinned
--- reward. Returns the list for ns.MakePlan's picks, and beaten = { { id = a reward, pick = the entry that beats it } }
+-- reward, and not one that makes the gear there is now worse, since it breaks a set's bonus (FRV-1105). Returns the list
+-- for ns.MakePlan's picks, and beaten = { { id = a reward, pick = the entry that beats it } }
 local function AddPicks(plan, state)
     local entries, beaten, unique, worn = {}, {}, {}, {}
     if not state.picks then
@@ -811,9 +819,10 @@ local function AddPicks(plan, state)
             plan.only[entry.unique] = entry.value
         end
     end)
-    local now = GearValue(plan, state.owned)
+    local now, loses = GearValue(plan, state.owned), {}
     for _, entry in ipairs(entries) do
-        entry.gain = entry.state == "get" and PickGain(plan, state.owned, entry, now) or 0
+        local gain = entry.state == "get" and PickGain(plan, state.owned, entry, now) or 0
+        loses[entry], entry.gain = gain <= -LEAST_GAIN, math_max(0, gain)
     end
     local all = {}
     for _, id in ipairs(plan.rewards) do
@@ -823,7 +832,8 @@ local function AddPicks(plan, state)
     local pinned = plan.pin and ns.ITEMS[plan.pin] and ns.ITEMS[plan.pin].slot
     pinned = HANDS[pinned] and HELD or pinned
     TakePicks(plan, all, entries, function(entry)
-        return entry.state == "get" and not (entry.unique and unique[entry.unique]) and (HANDS[entry.slot] and HELD or entry.slot) ~= pinned
+        return entry.state == "get" and not loses[entry] and not (entry.unique and unique[entry.unique])
+            and (HANDS[entry.slot] and HELD or entry.slot) ~= pinned
     end, function(entry, gear)
         if entry.unique then
             unique[entry.unique] = true
@@ -891,6 +901,7 @@ end
 --   class, faction; values = { [reward] = its worth, nil while not known }; bonus = { [spell] = a set bonus's worth }
 --   worn = { { slot (as Data/Items.lua names it, "finger" for a ring), item, value }, ... }; owned = { [reward] = true }
 --   seals = { [slot] = true } for a seal held; honor, honorCap, marks = { [mark item] = count }
+--   money = in copper, nil while not known: enough for every price
 --   rank = { level, total, weekLevel }, rankTotals, weekLeft, pace, weekHours (ns.RankHours); play (ns.PlayRates)
 --   noEpics = the epic pieces made with a seal are no aim, but for one that is pinned;
 --   prices; trinketFirst, trinketValue, pin = a reward, skip = { [reward or pick] = true }, dual = two weapons can be held
@@ -901,14 +912,15 @@ end
 -- wanted = it is better than the rewards of its slot, after = the pick that the Reals are saved for before it }, ... }
 -- (ListPicks), beaten = { { id = a reward that left the plan, pick = the entry that is better }, ... }. The steps are in the order
 -- to buy them. A step (the aim is one too): items = the rewards in the order to buy them (an epic one: its seal), gain,
--- price and missing = { honor, marks }, rank = the one needed (0: none), wait = hours until it, hours = until it is
+-- price and missing = { honor, marks, gold = in copper (missing: nil for none) }, rank = the one needed (0: none), wait
+-- = hours until it, hours = until it is
 -- bought from the step before (both nil: not in sight), earn = until it can be paid and games = { [battleground, or "any"]
 -- = the games that takes }, at = from now, now = it can be bought then at once, aim = it is the aim, and why it
 -- stands there: why = "pinned", "trinket", "cap", "before" (the aim waits) or nil, bonuses = { { set, pieces }, ... }
 function ns.MakePlan(state)
     local plan = Prepare(state)
     local picks, beaten = AddPicks(plan, state)
-    local have = { at = 0, honor = state.honor or 0, marks = {}, owned = {}, seals = {} }
+    local have = { at = 0, honor = state.honor or 0, marks = {}, money = state.money or math_huge, owned = {}, seals = {} }
     for mark, count in pairs(state.marks or {}) do
         have.marks[mark] = count
     end

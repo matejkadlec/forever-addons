@@ -965,7 +965,7 @@ end
 -- the units it buys again because they are gone from your bags }, FRV-739; shared = { { key, paused }, ... }, the
 -- crafting stations left out because the sniper has one, FRV-740; nil for none),
 -- and "left" when a pick sends less than its plan's units; nil where there is nothing to snipe, with
--- the row and "bought" for a pick whose AH purchases were all bought since the plan ("linked": your other picks make
+-- the row and "bought" for a pick whose AH purchases were all bought since the plan ("noflip": pick.noFlip, "linked": your other picks make
 -- them all, FRV-722; "shared": all that is left is a crafting station the sniper has already, FRV-740, the fifth value
 -- true when it is paused there), with the row and "auction" when
 -- all it would snipe is sold per auction (FRV-192: the sniper takes stackable items only, so such an item is never
@@ -1032,7 +1032,7 @@ local function SnipeTargets(row, mode, shown)
             if perAuction and not list[1] then return nil, row, nil, "auction" end
             if shared[1] and not list[1] then return nil, row, nil, "shared", shared[1].paused end
             if keys[1] and not list[1] then
-                return nil, row, nil, not done[1] and FM.LinkedUnits and FM.LinkedUnits(row, keys[1], true) > 0 and "linked" or "bought"
+                return nil, row, nil, row.noFlip and "noflip" or not done[1] and FM.LinkedUnits and FM.LinkedUnits(row, keys[1], true) > 0 and "linked" or "bought"
             end
         else
             add(row.mainKey, row.mainTop)
@@ -1090,7 +1090,7 @@ local function PickSnipeLines(pick)
     Sec("sniped")
     Header("Sniped for this pick")
     for _, l in ipairs(lines) do
-        local left = l[2] > 0 and (FM.FormatCount(l[2]) .. " still to buy") or l[5] > 0 and "" or "all bought"
+        local left = l[2] > 0 and (FM.FormatCount(l[2]) .. " still to buy") or l[5] > 0 and "" or pick.noFlip and "no flip now" or "all bought"
         if l[5] > 0 then left = left .. (left ~= "" and GREY .. "  " or GREY) .. FM.FormatCount(l[5]) .. " not added yet|r" end
         Line(Name(l[1]), left .. (l[3] and (GREY .. "  for an older plan|r") or "")
             .. (l[4] and (GREY .. "  sent by " .. l[4] .. "|r") or ""))
@@ -1365,9 +1365,9 @@ local function TabHints(tab, row)
     -- a pick's plan goes to the sniper as its row menu's "Add plan to sniper" (FRV-383)
     local verb = tab.picks and "add plan to sniper" or "snipe"
     local snipeId = tab.picks and "pick.snipe" or "row.snipe"
-    if status == "bought" then
-        FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "add plan to sniper, nothing left to buy at the AH, adds nothing" .. FM.StationVendorText(row)),
-            HINT_R, HINT_G, HINT_B)
+    if status == "bought" or status == "noflip" then
+        FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "add plan to sniper, " .. (status == "noflip" and "no flip now" or "nothing left to buy at the AH")
+            .. ", adds nothing" .. FM.StationVendorText(row)), HINT_R, HINT_G, HINT_B)
     elseif status == "linked" then
         FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "add plan to sniper, your other picks make what it needs, adds nothing"),
             HINT_R, HINT_G, HINT_B)
