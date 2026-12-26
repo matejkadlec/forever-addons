@@ -341,7 +341,9 @@ FM.On("MODIFIER_STATE_CHANGED", function(key)
     local owner, show = tipOwner, tipShow
     if not owner or tipKind == "hover" or tipKind == "shift" and TipsOnHover() then return end
     -- the element went away under the mouse (its window closed): nothing to show
-    if (owner.IsVisible and not owner:IsVisible()) or (owner.IsMouseOver and not owner:IsMouseOver()) then
+    -- (or lies under the guided tour's cover, FRV-1169)
+    if (owner.IsVisible and not owner:IsVisible()) or (owner.IsMouseOver and not owner:IsMouseOver())
+        or (FM.TourCovers and FM.TourCovers(owner)) then
         tipOwner, tipShow, tipKind = nil, nil, nil
         return
     end

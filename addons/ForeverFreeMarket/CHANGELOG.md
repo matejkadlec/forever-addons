@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.236.2
+## 1.237.0
 
 First release on CurseForge. It needs ForeverArtisan, which the CurseForge app installs with it.
 

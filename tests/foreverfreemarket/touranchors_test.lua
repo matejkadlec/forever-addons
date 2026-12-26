@@ -17,7 +17,7 @@
 --   * the texts that depend on a setting follow it as FM.TourWorld reads it: rows (Enable row tooltips), sniper-add
 --     (Every sniped item needs max units)
 --   * a step without an anchor is one of the steps that have none on purpose (NO_ANCHOR), so a step that lost its
---     anchor fails; every anchor the built windows register is one a step points at (anchor, fallback or window)
+--     anchor fails; every anchor the built windows register is one a step points at (anchor, fallback or window) or covers
 --   * one walk through the whole tour, the world read by FM.TourWorld from these windows and the player doing what each
 --     step asks (Next, OK, opening the AH, the scan saved, a click on FFM: table and FFM: snipe): every step shows in the
 --     order of FM.TOUR_STEPS at its anchor, none is skipped, the tour ends done; only buy-go stays unseen, it waits for
@@ -221,15 +221,15 @@ end
 local function Check(FM, env, step, where)
     NoErrors(env, step.id .. " (" .. where .. ")")
     local w = FM.TourWorld()
-    for _, field in ipairs({ "anchor", "fallback", "around" }) do
-        local id = step[field]
-        if id then
-            local what = string.format("%s (%s): its %s %s", step.id, where, field, id)
-            local region = FM.TourRegion(id)
-            H.eq(region ~= nil, true, what .. " is registered by now")
-            H.eq(region:IsVisible(), true, what .. " is visible")
-            H.eq(w.anchors[id], true, what .. " is on screen")
-        end
+    local ids = { anchor = step.anchor, fallback = step.fallback, around = step.around }
+    for i, id in ipairs(step.cover or {}) do ids["cover " .. i] = id end
+    ids["cover's window"] = step.cover and step.cover.front
+    for field, id in pairs(ids) do
+        local what = string.format("%s (%s): its %s %s", step.id, where, field, id)
+        local region = FM.TourRegion(id)
+        H.eq(region ~= nil, true, what .. " is registered by now")
+        H.eq(region:IsVisible(), true, what .. " is visible")
+        H.eq(w.anchors[id], true, what .. " is on screen")
     end
     local view = FM.TourView({ state = "active", step = step.id, seen = {}, ack = {} }, w)
     H.same({ view and view.step, view and view.show, view and view.anchor }, { step.id, true, step.anchor },
@@ -253,6 +253,9 @@ H.test("tour anchors: a step without an anchor is one that has none on purpose, 
         for _, field in ipairs({ "anchor", "fallback", "around" }) do
             if step[field] then pointed[step[field]] = true end
         end
+        -- or one it covers (FRV-1169)
+        for _, id in ipairs(step.cover or {}) do pointed[id] = true end
+        if step.cover then pointed[step.cover.front] = true end
     end
     for id in pairs(NO_ANCHOR) do
         if not named[id] then problems[#problems + 1] = id .. " is no step of the tour" end
@@ -340,7 +343,8 @@ H.test("tour anchors: rows floats on Picks with the plan without a pick, and poi
     H.same({ #FM.trade.picks, FM.TourWorld().picks }, { 0, 0 }, "the plan without a pick")
     H.eq(FM.TourRegion("table.firstRow"), nil, "no first row")
     local view = ViewAt(FM, "rows")
-    H.same({ view.step, view.show, view.anchor }, { "rows", true, nil }, "rows floats on the empty list")
+    H.same({ view.step, view.show, view.anchor, view.example }, { "rows", true, nil, true },
+        "rows has no row to point at: the example row (tourcover_test.lua)")
     view = ViewAt(FM, "picks-plan")
     H.same({ view.anchor, view.text:find("It is empty for now", 1, true) ~= nil }, { "table.summary", true },
         "picks-plan at the summary, saying why the plan is empty")

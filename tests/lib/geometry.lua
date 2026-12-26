@@ -173,6 +173,10 @@ function Geometry.Install(env)
             local left, right = Rect(self)
             return left and right - left or self.width or 0
         end
+        function f:GetHeight()
+            local _, _, bottom, top = Rect(self)
+            return bottom and top - bottom or self.height or 0
+        end
         function f:GetLeft() return (Rect(self)) end
         function f:GetRight() return (select(2, Rect(self))) end
         function f:GetBottom() return (select(3, Rect(self))) end
