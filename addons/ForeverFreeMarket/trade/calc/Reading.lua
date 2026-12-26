@@ -305,4 +305,4 @@ end
 
 -- Handed on to the files after this one
 TC.Reading, TC.UsualNow, TC.JudgedBy, TC.FlipRow, TC.FlipRowNow = Reading, UsualNow, JudgedBy, FlipRow, FlipRowNow
-TC.AddDeposit = AddDeposit
+TC.AddDeposit, TC.FlipSignalsOf = AddDeposit, FlipSignalsOf

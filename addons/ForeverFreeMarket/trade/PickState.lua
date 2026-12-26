@@ -147,7 +147,8 @@ local function CutFlip(shown, have, need)
                 b.ah = math_max(0, (b.ah or 0) - cut)
             end
         end
-        if planned > 0 then p.invest = (tonumber(p.invest) or 0) * math_max(0, planned - cut) / planned end
+        local off = planned > 0 and (tonumber(p.invest) or 0) * math_min(cut, planned) / planned or 0
+        p.invest, p.frozenNeed = (tonumber(p.invest) or 0) - off, p.frozenNeed and math_max(0, p.frozenNeed - off)
         p.amount, p.listUnits, p.batch = target, math_max(0, was - cut), math_max(0, (tonumber(p.batch) or was) - cut)
         if p.amountSet then p.amountWant, p.amountNote, p.amountWhy = target, nil, nil end
         for _, field in ipairs({ "expected", "deposit", "worst", "score" }) do
@@ -163,7 +164,7 @@ local function CutFlip(shown, have, need)
                 p.steps[i] = Renumber(step, p.listUnits)
             end
         end
-        p.gone, p.liveState = nil, "confirmed"
+        p.gone, p.liveState, p.grown = nil, "confirmed", (p.grown or 0) > cut and p.grown - cut or nil
         if type(p.reasons) == "table" then
             table.insert(p.reasons, 1, { "n", string_format("Cut to %s: an AH search showed the rest of its cheap listings gone.",
                 FM.FormatCount(target)), FM.COLOR.ORANGE })
@@ -171,6 +172,7 @@ local function CutFlip(shown, have, need)
     end
     local set = FM.SetPickEntry(shown.key)
     if set then set.n = target end
+    FM.FlipFollowed(shown.key) -- its gold and the units the sniper buys for it (FRV-1124)
     return true
 end
 
@@ -210,7 +212,7 @@ local function Settle()
         -- that pick alone; a number you set on it ends with its listings
         local shown = Shown(key) -- nil: it left the plan meanwhile (an item you ignored)
         local extra = shown and shown.extra
-        if shown and not FM.ReplanPicks(key, nil, extra) and FM.SetPickEntry(key) then
+        if shown and not FM.FlipLower(shown) and FM.SetPickEntry(key) then
             FM.SaveSetPick(key, nil)
             FM.ReplanPicks(key, nil, extra)
         end
@@ -685,15 +687,15 @@ end)
 -- total back, the one it had before your number (pick.planAmount; a pick the plan never had a number for, one you added:
 -- the number the plan gives it now, on top of what it did). The pick is made again as of now for what is left
 -- (FM.RemakeFrozen), the other picks stay; a target it reached already just completes it. Your number is kept as the set
--- pick's too, so Unfreeze gives the pick back with it. Returns true, or false and why
-function FM.SetFrozenAmount(key, amount)
+-- pick's too, so Unfreeze gives the pick back with it. own: a flip's new total (FRV-1124, amount nil). Returns true, or false and why
+function FM.SetFrozenAmount(key, amount, own)
     if Busy() then return false, FM.BusyText() end
     local trade, pick, entry = FM.trade, Shown(key), FM.FrozenPickEntry(key)
     if not (pick and entry) then return false, "it is not in the plan shown" end
     if not (pick.amountEdit and pick.from) then return false, "its amount cannot be set" end
     local set = FM.SetPickEntry(key)
     local reset = amount == nil
-    if reset and not (pick.amountSet or set) then return false, "it has the plan's number" end
+    if reset and not (own or pick.amountSet or set) then return false, "it has the plan's number" end
     -- the plan's own total, before your number
     local plan
     if pick.amountSet then
@@ -712,7 +714,7 @@ function FM.SetFrozenAmount(key, amount)
     local now = FM.Now()
     local copy, again
     if reset then
-        amount = plan
+        amount = own or plan
     elseif amount < done then
         amount = done
         FM.Print(string_format("%s: %s are done already, so that is its total.", Name(key), FM.FormatCount(done)))
@@ -728,7 +730,7 @@ function FM.SetFrozenAmount(key, amount)
         if not ctx then return false, why end
         ctx.frozen = FM.FrozenPickList()
         local made, target = FM.RemakeFrozen(trade, ctx, pick, done, amount, not reset and prices or nil, reset)
-        if not made then return false, target end
+        if not made or own and (tonumber(made.amount) or 0) <= (plan or 0) then return false, target end
         -- fewer than the plan's total can be made or bought now: said, the pick goes by what it reaches
         if reset and plan and (tonumber(made.amount) or plan) < plan then
             FM.Print(string_format("%s: the plan's %s cannot be reached now, its total is %s.", Name(key), FM.FormatCount(plan),

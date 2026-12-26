@@ -238,6 +238,14 @@ H.test("the plan: an overrun is a problem, also by what is bought again, one of 
         plan.picks[1].frozen, plan.picks[1].frozenNeed = true, 4000
         plan.pickLinked, plan.pickNeed, plan.pickFrozenNeed, plan.pickDeposits = "1000:1002-3", 10000, 7000, 90
     end)), PLAN .. ": new 1", "wrong deposits beside units bought again")
+    -- a flip a search shows to be none any more buys nothing, only the units it has count (FRV-1124)
+    local function None(need) return (After(function(r)
+        local plan = r.savedPlans.Ann.plan
+        plan.picks[2].noFlip = { t = At(N), all = 3, pays = 1, invest = 0, expected = 0 }
+        plan.pickNeed, plan.pickExpected = need, 500
+    end)) end
+    H.eq(None(4000), "", "the other pick's gold alone")
+    H.eq(None(7000), PLAN .. ": new 1", "its gold still in the total")
     -- unfrozen after some of it was bought: the totals still have what it needed then
     local text, notes = After(function(r)
         local plan = r.savedPlans.Ann.plan

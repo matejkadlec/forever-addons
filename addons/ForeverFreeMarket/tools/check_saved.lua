@@ -667,12 +667,16 @@ function Check.Plan(char, plan, out)
     for _, p in ipairs(plan.picks) do
         if not p.extra and not p.done then
             local invest = p.frozen and tonumber(p.frozenNeed) or tonumber(p.invest) or 0
+            -- a flip that is none any more buys nothing, only the units it has count (FM.FlipCounts)
+            local none = type(p.noFlip) == "table" and p.noFlip
+            if none then invest = p.frozen and p.frozenNeed and 0 or invest * (tonumber(none.invest) or 0) end
             -- a frozen pick also buys again what its crafts took from another pick's units (FM.FrozenNeeds)
             for _, b in ipairs(p.frozen and p.frozenNeed and List(p.buys) or {}) do
                 invest = invest + (tonumber(List(p.frozenSpent)[b.key]) or 0) * (tonumber(b.top) or 0)
             end
             count, need = count + 1, need + invest
-            deposits, expected = deposits + (tonumber(p.deposit) or 0), expected + (tonumber(p.expected) or 0)
+            deposits = deposits + (tonumber(p.deposit) or 0)
+            expected = expected + (tonumber(p.expected) or 0) * (none and tonumber(none.expected) or 1)
             -- the plan's own: also one frozen or accepted since the plan was made
             if not p.amountSet and not (p.frozen and p.frozenNeed) then own = own + invest end
             if p.frozen and p.frozenNeed then frozen = frozen + invest end
