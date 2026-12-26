@@ -617,13 +617,24 @@ function FM.StationMatLines(pick, s)
 end
 
 -- What the sniper's entry of an item has in a pick's place for the materials "Snipe materials..." sent for a station (FRV-1064,
--- FM.SnipeFromPlan): no item key, so it is no pick of the station itself. char: another character's pick
-function FM.StationTrace(key, char) return "camp:" .. key .. (char and "@" .. char or "") end
+-- FM.SnipeFromPlan): "camp:<station>@<character>#<pick>", no item key, so it is no pick of the station itself. The character:
+-- another one's pick; the pick: the one of the plan shown it was sent for, none when that crafts no station now (a Craft row)
+function FM.StationTrace(key, pick)
+    local of = ""
+    for _, p in ipairs(ShownPicks() or EMPTY) do
+        local same = p.key == pick.key and p.char == pick.char and not p.hiddenNow
+        for _, s in ipairs(same and type(p.stations) == "table" and p.stations or EMPTY) do
+            if s.key == key and FM.StationMats(p, s) then of = p.key end
+        end
+    end
+    return "camp:" .. key .. "@" .. (pick.char or "") .. "#" .. of
+end
 
+-- Its station, character and pick (nil: your own, none); nil for a pick's key
 local function OfTrace(id)
     if type(id) ~= "string" then return nil end
-    local key, char = id:match("^camp:([^@]+)@?(.*)$")
-    return key, char ~= "" and char or nil
+    local key, char, of = id:match("^camp:([^@]+)@([^#]*)#(.*)$")
+    return key, char ~= "" and char or nil, of ~= "" and of or nil
 end
 
 -- Its name for the sniper's tooltip, "a Tanning Rack to craft"; nil for a pick's key
@@ -632,10 +643,15 @@ function FM.StationTraceName(id)
     return key and FM.StationName(tostring(FM.GetName(key))) .. " to craft" .. (char and " (" .. char .. ")" or "") or nil
 end
 
--- Whether that station is there now: the sniper buys no more for it (FM.SnipeFollowPlan)
-function FM.StationTraceDone(id)
-    local key, char = OfTrace(id)
-    return key ~= nil and (Units({ char = char }, key) > 0 or not char and FM.StationPlaced(key) ~= nil)
+-- The most the sniper still buys of an item for such an entry (FM.SnipeFollowPlan): 0 once the station is there, what its pick
+-- is missing (mats[pick][station][item], as for one sent by a click: nothing once it is completed or left the list); nil: as
+-- it is
+function FM.StationTraceLeft(id, item, mats)
+    local key, char, of = OfTrace(id)
+    if not key then return nil end
+    if Units({ char = char }, key) > 0 or not char and FM.StationPlaced(key) ~= nil then return 0 end
+    local missing = of and mats[of]
+    return missing and (missing[key] and missing[key][item] or 0) or nil
 end
 
 -- Whether the sniper gets a station (its item) for this character without this pick: it buys one for another pick (or your
@@ -653,7 +669,10 @@ function FM.StationElsewhere(pick, key, mats, own)
         return mine < 1, mine < 1 and paused
     end
     if FM.SnipeTraced then
-        sniped, paused = FM.SnipeTraced(FM.StationTrace(key, pick.char))
+        sniped, paused = FM.SnipeTraced(function(id)
+            local station, char = OfTrace(id)
+            return station == key and char == pick.char
+        end)
         if sniped then return true, paused, true end
     end
     for _, p in ipairs(FM.SnipeTrace and FM.IsSniped and FM.PickBuysLeft and ShownPicks() or EMPTY) do

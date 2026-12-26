@@ -2197,9 +2197,11 @@ H.test("station materials: Snipe materials... sends those of one station once, a
     -- 2 of them there: what is left of them still counts
     held[LEATHER] = 2
     H.eq(#(Dialog(a)).buys, 0, "the sniper buys the rest")
-    -- a plan you make meanwhile leaves them
+    -- a new plan: they follow what their pick is missing, as a click's do
     FM.SnipeFollowPlan(FM.trade.picks, env.clock + 60)
-    H.eq(State(), 7, "a new plan changes nothing of them")
+    H.eq(State(), 5, "3 of them and your 2")
+    FM.SnipeFollowPlan({ b }, env.clock + 120)
+    H.eq(State(), 5, "a plan without the pick changes nothing of them")
     held[SEWING] = 1
     FM.SnipeFollowStock()
     H.eq(State(), 2, "the station is there: they leave, your 2 stay")
@@ -2217,6 +2219,47 @@ H.test("station materials: Snipe materials... sends those of one station once, a
     Click(a)
     H.eq(State(), 5, "the click's")
     H.eq(#(Dialog(a)).buys, 0, "the dialog of the same pick")
+end)
+
+H.test("station materials: those Snipe materials... sent leave with their pick, a Craft row's stay (FRV-1064, review round 2)", function()
+    local FM, env, _, Pick, Click, State, a, b = WithSniper()
+    local done = {}
+    FM.PickDone = function(pick) return done[pick.key] == true end
+    local function Dialog(pick)
+        local needs = FM.SnipeNeeds(FM.AddPickLines({ pick = pick, row = {} }), function() return 0 end)
+        if needs.buys[1] then FM.SnipeFromPlan("Bracers", needs.buys, needs.buys[1].key, "add", nil) end
+    end
+    -- all its crafts made at a station another player placed, as by a click
+    for how, Send in pairs({ dialog = Dialog, click = Click }) do
+        Send(a)
+        H.eq(State(), 5, how .. ": sent")
+        done["812"] = true
+        FM.SnipeFollowStock()
+        H.eq(State(), 5, how .. ": another pick completed changes nothing")
+        done["811"], done["812"] = true, nil
+        FM.SnipeFollowStock()
+        H.eq(State(), nil, how .. ": completed, they leave")
+        done["811"] = nil
+    end
+    -- taken out of the list (Mark as completed, Remove from Picks)
+    Dialog(a)
+    FM.SnipeFollowPlan({ { key = "811", buys = {} } }, env.clock, "811")
+    H.eq(State(), nil, "out of the list: they leave")
+    -- from a Craft row: the item is no pick, or its pick is completed already; no completed pick takes them away
+    done["811"], done["812"] = true, true
+    for _, key in ipairs({ "813", "811" }) do
+        local preview = Pick(key, 9)
+        FM.PickDone = function(pick) return pick ~= preview and done[pick.key] == true end
+        Dialog(preview)
+        FM.SnipeFollowStock()
+        H.eq(State(), 5, key .. ": they stay")
+        FM.SnipeFollowPlan({ a, b }, env.clock + 60)
+        H.eq(State(), 5, key .. ": in a new plan too")
+        FM.R().stationPlaced = { [FM.PlayerName()] = { [SEWING] = env.clock } }
+        FM.SnipeFollowStock()
+        H.eq(State(), nil, key .. ": until one is placed")
+        FM.R().stationPlaced = nil
+    end
 end)
 
 H.test("station materials: units there count for one pick or station only (FRV-1064, review round 1)", function()

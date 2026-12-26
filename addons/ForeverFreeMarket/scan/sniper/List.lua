@@ -562,16 +562,16 @@ end
 -- again on top of what you clicked for, and no more once they are back (Retrace): FM.SnipeFollowStock, after your bags changed.
 -- The materials of a crafting station (b.mat, FRV-1064) only get fewer: a pick's units beyond its own purchases, no more than
 -- are missing; a station used up has them bought again only by the next click. Those "Snipe materials..." sent have an entry
--- of their own (FM.StationTrace), which ends once the station is there.
+-- of their own (FM.StationTrace), which follows the pick they were sent for the same way and ends once the station is there.
 -- reread = true: the plan shown was read again from what you hold (a light pass, FRV-768): units bought again are among a
 -- pick's purchases from then on and no longer named lost, which does not mean that they are back
 function FM.SnipeFollowPlan(picks, at, changed, reread, free)
     local s = Data()
     if not s or type(at) ~= "number" then return end
-    local plan, lostOf, matsOf = {}, {}, {}
+    local plan, lostOf, matsOf, campsOf = {}, {}, {}, {}
     for _, p in ipairs(type(picks) == "table" and picks or {}) do
         if type(p) == "table" and type(p.key) == "string" then
-            local units, lost, mats = {}, {}, {}
+            local units, lost, mats, camps = {}, {}, {}, {}
             -- a pick of the plan knows when it was planned; the lists of an edit (trade/calc/Light.lua ShownBuysLeft) hold
             -- what is still to buy already
             local planned = p.frozen or type(p.planAt) == "number" or type(p.buysAt) == "number"
@@ -579,9 +579,13 @@ function FM.SnipeFollowPlan(picks, at, changed, reread, free)
             for _, b in ipairs(type(buys) == "table" and buys or {}) do
                 local of = b.mat and mats or units
                 if type(b.key) == "string" and IsNumber(b.ah) and b.ah > 0 then of[b.key] = (of[b.key] or 0) + b.ah end
+                if b.mat and type(b.key) == "string" and IsNumber(b.ah) then
+                    camps[b.mat] = camps[b.mat] or {}
+                    camps[b.mat][b.key] = (camps[b.mat][b.key] or 0) + b.ah
+                end
                 if type(b.key) == "string" and IsNumber(b.lost) then lost[b.key] = (lost[b.key] or 0) + b.lost end
             end
-            plan[p.key], lostOf[p.key], matsOf[p.key] = units, lost, mats
+            plan[p.key], lostOf[p.key], matsOf[p.key], campsOf[p.key] = units, lost, mats, camps
         end
     end
     local keys = {}
@@ -601,8 +605,9 @@ function FM.SnipeFollowPlan(picks, at, changed, reread, free)
                 shares[t.id] = own + math_min(matsOf[t.pick][key] or 0, math_max(0, t.left - own))
                 lost[t.id] = lostOf[t.pick][key]
                 if within then keep[t.id] = true end
-            elseif (t.char == nil or t.char == me) and FM.StationTraceDone and FM.StationTraceDone(t.pick) then
-                follow, shares[t.id] = true, 0
+            elseif (t.char == nil or t.char == me) and FM.StationTraceLeft then
+                local most = FM.StationTraceLeft(t.pick, key, campsOf)
+                if most then follow, shares[t.id] = true, math_min(most, t.left) end
             end
         end
         if follow then

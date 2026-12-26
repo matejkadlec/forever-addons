@@ -105,12 +105,12 @@ function FM.AddPickLines(preview)
             if own then
                 own.more, own.moreOf = (own.more or 0) + (sniped and 0 or left), (own.moreOf or 0) + m.need
                 own.moreFor, own.camps = s.name, own.camps or {}
-                own.camps[#own.camps + 1] = { camp = FM.StationTrace(s.key, pick.char), units = sniped and 0 or left, top = m.top }
+                own.camps[#own.camps + 1] = { camp = FM.StationTrace(s.key, pick), units = sniped and 0 or left, top = m.top }
             else
                 local note, tint = FM.StationMatText(m)
                 seen[m.key] = { key = m.key, depth = m.depth, need = m.need, held = m.have, ah = left, top = m.top, vendor = 0, station = true,
                     mat = true, missing = left, sniped = left > 0 and sniped or nil, paused = paused or nil, text = note, color = tint,
-                    camp = FM.StationTrace(s.key, pick.char) }
+                    camp = FM.StationTrace(s.key, pick) }
                 lines[#lines + 1] = seen[m.key]
             end
         end
