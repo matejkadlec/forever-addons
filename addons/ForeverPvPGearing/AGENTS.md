@@ -4,7 +4,7 @@
 >
 > **Maintenance:** update this guide when a file, the reward data or its generator, the saved data, a slash command or the game facts it rests on change; the user-facing description lives in the root [`README.md`](../../README.md) and in this folder's [`README.md`](README.md), whose Commands table lists every command of `PrintHelp`. Every version has its section in [`CHANGELOG.md`](CHANGELOG.md) ([Release](#release)).
 
-An AddOn that picks the next PvP reward to aim for and says what is missing for it (designed in FRV-663; label `forever-pvp-gearing`, shortname FPG, `/fpg`). It holds the groundwork (FRV-675), the reward data (FRV-676), the prices, a vendor's before the shipped ones (FRV-677), the readings of what a character has (FRV-678), the battleground log (FRV-679), the plan (FRV-680), its window (FRV-681), the line that says what to do, the way to the vendor and the alerts (FRV-682), the picks not bought with Honor (FRV-683), the enchants (FRV-684) with their materials, cost and makers in the window (FRV-685), the statistics of the battlegrounds (FRV-686), the tracker with the plan's line on tooltips (FRV-687), the settings page with settings per character (FRV-688), the Field of Honor weeks with the marks to hand in (FRV-690) and the page of all characters (FRV-692). It is prepared for CurseForge (FRV-689), not released yet. The game facts it rests on are in [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md#pvp-honor-ranks-marks-and-battlegrounds).
+An AddOn that picks the next PvP reward to aim for and says what is missing for it (designed in FRV-663; label `forever-pvp-gearing`, shortname FPG, `/fpg`). It holds the groundwork (FRV-675), the reward data (FRV-676), the prices, a vendor's before the shipped ones (FRV-677), the readings of what a character has (FRV-678), the battleground log (FRV-679), the plan (FRV-680), its window (FRV-681), the line that says what to do, the way to the vendor and the alerts (FRV-682), the picks not bought with Honor (FRV-683), the enchants (FRV-684) with their materials, cost and makers in the window (FRV-685), the statistics of the battlegrounds (FRV-686), the tracker with the plan's line on tooltips (FRV-687), the settings page with settings per character (FRV-688), the Field of Honor weeks with the marks to hand in (FRV-690) and the page of all characters (FRV-692). Its CurseForge project is 1903902 (FRV-689, FRV-1120); what is out: [Release](#release). The game facts it rests on are in [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md#pvp-honor-ranks-marks-and-battlegrounds).
 
 ## Safety rules
 
@@ -139,7 +139,7 @@ FRV-690. The quests, what was checked where and what is not known are in [`docs/
 
 ## Chat lines
 
-- **Colors** (FRV-1116, the maintainer's own rule for this AddOn, an exception to [`addons/AGENTS.md`](../AGENTS.md#wow-chat-message-rules)): `[FPG]` orange and nothing else orange; what the line is about yellow; the rest white; what is still to do or missing light blue (`ns.ToDo`); an item in its link's color; "Won" green and "Lost" red; errors red
+- **Colors** (FRV-1116, the maintainer's own rule for this AddOn, an exception to [`addons/AGENTS.md`](../AGENTS.md#wow-chat-message-rules)): `[FPG]` orange and nothing else orange, except the shared settings code's `[Undo]` link (`JimsForeverSettings.lua`, the same in every AddOn); what the line is about yellow; the rest white; what is still to do or missing light blue (`ns.ToDo`); an item in its link's color; "Won" green and "Lost" red; errors red
 - An item's link ends with `|r`, which takes the line's color away: put `COLOR.WHITE` behind every link that text follows
 - The texts shared with the window, the tracker and the tooltips get their light blue only for the chat, by an argument (`context.todo`, `todo`): without it they have no color codes
 - After a battleground and after a turn-in the chat writes "Honor Points" and "Arathi Basin Marks" out (`ns.ChatParts`); the other texts keep the short words
@@ -227,6 +227,6 @@ Prints what the client answers now: rank and Rank Points (`C_MajorFactions.GetMa
 
 ## Release
 
-- **State:** prepared for CurseForge, not released. The project and its ID are the maintainer's step; `## X-Curse-Project-ID:` is added only with the ID he gives ([`docs/releasing.md`](../../docs/releasing.md#adding-an-addon-to-curseforge))
+- **State:** the CurseForge project is 1903902 (`## X-Curse-Project-ID:`, FRV-1120). The first release is the maintainer's tag ([`docs/releasing.md`](../../docs/releasing.md#releasing-a-version-by-hand)); after it the daily Betas and Releases follow by themselves. The repository's [Releases page](https://github.com/matejkadlec/forever-addons/releases) says whether it is out
 - **Until the first release** the changelog holds one section, "First release on CurseForge": a change before it renames that section to its version and adds what the player should know to its list, since nobody had an earlier version. After the first release every version has its own section, as on every AddOn on CurseForge
 - `CURSEFORGE.md` is the short text, `README.md` the long one. A change that makes either wrong corrects it

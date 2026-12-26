@@ -1,67 +1,64 @@
 # CurseForge page: Forever PvP Gearing
 
-For the maintainer: what to enter when you create the project ([`docs/releasing.md`](../../docs/releasing.md#adding-an-addon-to-curseforge)). This file is not in the release zip (`## X-Release-Exclude:`).
+For the maintainer: the texts of the project's page ([`docs/releasing.md`](../../docs/releasing.md#adding-an-addon-to-curseforge)). A change here reaches the page only when you paste it there. This file is not in the release zip (`## X-Release-Exclude:`).
 
-- **Name:** Forever PvP Gearing
+- **Project:** Forever PvP Gearing, ID 1903902
 - **Summary:** Picks your next PvP reward in WoW: Forever and tells you what is missing for it: Honor, marks, rank, and how many battlegrounds that takes.
+- **Categories:** main PvP; additional Battleground, HUDs, Tooltip
 - **License:** All Rights Reserved
 - **Relations:** nothing to enter. Pawn, TomTom and Auctionator are named in the `.toc` (`## X-Curse-Optional-Dependencies:`) and go with each upload
 - **Source and issues:** https://github.com/matejkadlec/forever-addons and https://github.com/matejkadlec/forever-addons/issues
 
 ## Description
 
-Paste everything between the two lines as Markdown.
+Everything inside the block, pasted as Markdown:
 
----
-
-**Forever PvP Gearing** picks the next PvP reward worth buying for your character in **WoW: Forever** and tells you what is missing for it: the Honor, the marks, the rank, and about how many battlegrounds that takes. It weighs what each reward of your class adds to the gear you wear against the time it costs you, and plans the purchases after it too.
+```markdown
+**Forever PvP Gearing picks the next PvP reward worth buying for your character and tells you what is missing for it:** the Honor, the marks, the rank, and about how many battlegrounds that takes. It weighs what each reward adds to the gear you wear against the time it costs you, and plans the purchases after it too.
 
 It only reads the game: it never buys, queues or uses an item for you.
 
-### What you get
+## Features
 
-- **One line that says what to do:** "Premier Chainmail Pauldrons: 3,350 Honor and 6 Arathi Basin marks to go, about 4 Arathi Basin games (about 1 h 10 min at your rates)"
-- **A plan** of your next purchases, with set bonuses, ranks and the Honor cap counted. Pin a reward as your aim, or skip one you do not want
-- **What to queue for,** and what each battleground gives you: win rate, Honor an hour, Rank Points and marks, from the games you played
-- **Gear that Honor does not buy:** for Tarnished Undermine Reals, from quests and for reputation, when it beats the Honor reward of its slot
-- **The weekly Field of Honor quest** that is open to you, and the marks your plan does not need, with who takes them
-- **The three best enchants** for each slot, with their materials and cost, and which of your characters can make them
-- **All your characters** on one tab: the Honor, marks and rank of each as last seen, what is nearly full, and its next reward. Click one to see its plan
-- **A small tracker** on the screen with your Honor and marks for the next reward
-- **Alerts** when you can buy it, after each battleground, and when your Honor, your marks or the week's Rank Points are nearly full or at their cap. Each has its own switch
-- **The way to the vendor,** your next reward highlighted in the vendor's window, and "Sold by" with the place and price on the tooltip of every PvP item
+* **One line that says what to do:** "Premier Chainmail Pauldrons: 3,350 Honor and 6 Arathi Basin marks to go, about 4 Arathi Basin games"
+* **A plan** of your next purchases, with set bonuses, ranks and the Honor cap counted. Pin a reward as your aim, or skip one
+* **What to queue for,** and what each battleground gives you: win rate, Honor an hour, Rank Points and marks, from your own games
+* **Gear that Honor does not buy:** for Tarnished Undermine Reals, from quests and for reputation
+* **Field of Honor:** the weekly quest open to you, and who takes the marks you do not need
+* **The three best enchants** for each slot, with materials, cost and which of your characters can make them
+* **All your characters** on one tab with their Honor, marks, rank and next reward
+* **A small tracker** on the screen, and alerts when you can buy your reward or your Honor or marks are nearly full
+* **The way to the vendor,** your next reward highlighted there, and "Sold by" on the tooltip of every PvP item
 
 It works for every class, Alliance and Horde.
 
-### First steps
+## First steps
 
 1. Type `/fpg` to open the window
-2. Open your bank once, so that marks you keep there count
+2. Open your bank once, so marks you keep there count
 3. Play battlegrounds to the end. From the first one on it learns how long each reward takes you; until then it goes by an average game
 
-### Optional AddOns
+## Optional AddOns
 
-It needs none of them.
+* **Pawn:** your items are judged by your own scale. Recommended for every class but Hunters
+* **TomTom:** the way to the vendor as a waypoint instead of a pin on the map
+* **Auctionator:** what an enchant's materials cost
 
-- [Pawn](https://www.curseforge.com/wow/addons/pawn): your items are judged by your own scale. Recommended for every class but hunters, whose built-in weights are the only ones that come from a player
-- [TomTom](https://www.curseforge.com/wow/addons/tomtom): the way to the vendor as a waypoint, else it is a pin on the map
-- [Auctionator](https://www.curseforge.com/wow/addons/auctionator): what an enchant's materials cost
+## Good to know
 
-### Good to know
+* The rewards in the plan are for level 55 to 60
+* Without Pawn the values of your items are built-in estimates; only the Hunter's come from a player
+* A price you see at your vendor always wins over the one that comes with the AddOn
+* The AddOn's texts are in English
 
-- The prices that come with the AddOn were seen in the game at the Alliance's quartermasters on a hunter. For other classes and the Horde they come from other players, and so do the places of the Horde's quartermasters. A price you see at your vendor always wins
-- Without Pawn the values of your items are simple built-in weights, an estimate for every class but hunters
-- The AddOn's texts are in English
+## Commands
 
-### Commands and settings
+* `/fpg`: open the window
+* `/fpg options`: open the settings
+* `/fpg help`: list all commands
 
-`/fpg` opens the window, `/fpg options` the settings, `/fpg help` lists all commands. The `README.md` in the download explains everything in detail.
-
-### Bugs and ideas
-
-Please report them on GitHub, not in the comments, so nothing gets lost: [bug report](https://github.com/matejkadlec/forever-addons/issues/new?template=bug_report.yml), [idea](https://github.com/matejkadlec/forever-addons/issues/new?template=feature_request.yml).
-
----
+Bugs and ideas: https://github.com/matejkadlec/forever-addons/issues
+```
 
 ## Screenshots worth taking
 
