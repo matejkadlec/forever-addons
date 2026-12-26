@@ -3,7 +3,8 @@ local _, FM = ...
 -- Small buttons on the Auction House title bar, right to left: "FFM: snipe" opens the snipe window (sniping runs
 -- while it is open), "FFM: scan" starts a deep scan (FRV-84; disabled while one runs or the server's 15 minutes are
 -- not over, the tooltip says why), "FFM: table" opens the market table. A part that is off has no button, and
--- "Show the FFM: buttons on the Auction House window" off hides all three (FRV-596, FM.AHButtonShown).
+-- "Show the FFM: buttons on the Auction House window" off hides all three (FRV-596, FM.AHButtonShown). On our own pages
+-- the window's title stands left of them (FRV-1145, FM.AHTitlePlace).
 -- The marketplace's search in Blizzard's own Auction House window (FM.SearchAtAH), where a click on a row goes while the
 -- Buying tab is hidden (FRV-738; the search of every click until FRV-503): the query Enter in its search box sends (FRV-762).
 
@@ -261,6 +262,24 @@ local function UpdateScanButton()
     scanButton:SetEnabled(FM.DeepScanRefusal() == nil)
 end
 
+-- The window's title (FRV-1145): on a page of ours, whose name is long, centered between the portrait and the leftmost of
+-- the buttons, which cover the window's middle; on every other page, and with no button shown, where Blizzard has it.
+-- Blizzard's own SetTitleOffsets (PortraitFrame.lua; nil: its default) moves the title's two anchors and writes no field.
+-- Called when a page of ours shows or hides (ui/ah/Host.lua) and when the buttons change
+local TITLE_GAP = 6
+local leftmost  -- the leftmost button that shows
+local titleAt   -- the right offset set here, nil: Blizzard's
+function FM.AHTitlePlace()
+    local frame = _G.AuctionHouseFrame
+    if not (frame and frame.SetTitleOffsets) then return end
+    local edge, right
+    if leftmost and FM.AHPageShown() then edge, right = leftmost:GetLeft(), frame:GetRight() end
+    local at = edge and right and edge - right - TITLE_GAP or nil
+    if at == titleAt then return end
+    titleAt = at
+    frame:SetTitleOffsets(nil, at)
+end
+
 -- The buttons that show (FM.AHButtonShown), side by side from the AH's X to the left without a gap for a hidden one;
 -- laid out again only when that changed (the scan's progress calls FM.UpdateAHButton every frame)
 local laidOut
@@ -287,6 +306,8 @@ local function LayoutButtons()
             last = b[2]
         end
     end
+    leftmost = last
+    FM.AHTitlePlace()
 end
 
 function FM.UpdateAHButton()

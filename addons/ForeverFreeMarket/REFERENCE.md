@@ -594,7 +594,9 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   made it: a deep scan, Auctionator's full scan, another AddOn's full scan or the Battle.net feed), "FFM: table". Since
   1.173 (FRV-596) a part that is off has no button, and "Show the FFM: buttons on the Auction House window" off
   (Settings > General > At the Auction House, `ahButtons`) hides all three; the others move up, no gap stays
-  (`FM.AHButtonShown`)
+  (`FM.AHButtonShown`). On Buying, Selling and Cancelling the window's title is centered between the portrait and the
+  leftmost button that shows (1.231, FRV-1145, `FM.AHTitlePlace`; in the window's middle until then, its end behind
+  "FFM: table"); on Blizzard's own tabs and Auctionator's it stays where Blizzard has it
 * What happens by itself when the AH opens (Settings > General > At the Auction House; 1.173, FRV-596): the deep scan
   (below), the Undercut scan (Auctions, below) and, off by default, "Open the marketplace when the AH opens"
   (`openWithAH`): once per visit, on the tab used last, so closed during the visit it stays closed until the next one;
@@ -717,7 +719,7 @@ The Legacy system's Professions tree has four perks that change what ForeverFree
 * **Master Chef** (5 ranks, a 10% chance per rank of one extra result when you cook) is counted in every Cooking
   recipe (1.128, FRV-412): the recipe makes its count plus 0.1 per rank on average (`craft.yield` beside the sure
   `craft.makes`; 1.3 for one unit at 3/5, 1.5 at 5/5), and every value per unit takes that average: the cost and
-  profit per unit, PPH, PPG, the material price of a Cooking intermediate, Craft one today. A plan's Cooking pick
+  profit per unit, PPD, PPG, the material price of a Cooking intermediate, Craft one today. A plan's Cooking pick
   (1.135, FRV-477, the maintainer's rule) counts its amount at the sure yield: your number, the automatic batch and a
   carried target are what its crafts make for sure, and the crafts, the materials, the buy step and what the sniper,
   "Add plan to sniper", "Add item to Picks..." and "Snipe materials..." buy follow from them (an amount of 200 at 2
@@ -794,8 +796,8 @@ never lists a tab, click or command the AddOn does not have:
     now, "not bound" when you cleared one
   * **Sniper:** the seven lines of the sniper's `?`
   * **Commands:** every `/ffm` word, the ones to start with first, then the rest, what is stored and why last
-  * **Words:** the terms that stand in several places (Latest snapshot, Deep scan, C/8h, C/24h, Conf., PPG, PPH,
-    Expected, List at, Usual, On AH, Min. price, Max mat buy, Sold per auction, Undercut, Ahead, Held from the AH and
+  * **Words:** the terms that stand in several places (Latest snapshot, Deep scan, C/8h, C/24h, Conf., PPG, PPD,
+    PPH (the Picks formula's), Expected, List at, Usual, On AH, Min. price, Max mat buy, Sold per auction, Undercut, Ahead, Held from the AH and
     the four Flip strategies), each with the sentence of the tooltip that defines it; those tooltips read the same
     sentence from the help source
 
@@ -1501,7 +1503,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Not yet verified in game
 * Tab tooltips (1.98, FRV-27, `TabTip` in ui/table/Tabs.lua, on hover): every tab button says what the tab is and how
   its numbers are worked out, the sentences the footer had until 1.97 (Picks' "# = a day's profit, Expected = one
-  listing of all of it", Craft's materials and PPH, Flip's three strategies and the Vendor flips' rules, Farm's pace;
+  listing of all of it", Craft's materials and PPD, Flip's three strategies and the Vendor flips' rules, Farm's pace;
   since 1.117 Craft's vendor materials priced from the vendors you opened and Learn's recipes after a visit, FRV-424,
   and Flip's data a flip needs first from `FM.FLIP`, FRV-419);
   Items' (`FM.DatabaseTabTip`) adds the list shown, Auctions' is its own (`FM.AuctionsTabTip`). The footer says only
@@ -1541,12 +1543,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   (again = flip that level); with 2+ levels each sorted header shows its number. Saved per tab in
   `settings.tableSort[tab] = { list = { { col, desc }, ... }, sig = column titles }` (1.10's `{ col, desc }` is
   converted; a saved sort whose column titles no longer match goes back to the tab's default).
-* Column names (1.14): **PPG** = profit per 1g invested, **PPH** = profit per hour of crafting, **Min. price** (was
+* Column names (1.14): **PPG** = profit per 1g invested, **PPD** = profit per day (1.231, FRV-1144, Craft below;
+  PPH, profit per hour of crafting, until 1.230), **Min. price** (was
   "Min item sell"), **On AH** (was "On AH now"); every short header explains itself on hover. The price you list
   at is **List at** in every header and tooltip (1.18; before also "Sell now" on Favorites and "Sell at" in row
   tooltips).
 * **Craft** columns: Item, **Character** (1.99, FRV-12, below; right of Item since 1.164, the last one until then),
-  **PPH** (1.12), PPG, Max mat buy, Min. price, On AH, C/8h, C/24h. A recipe still to learn
+  **PPD** (1.231, FRV-1144; PPH since 1.12), PPG, Max mat buy, Min. price, On AH, C/8h, C/24h. A recipe still to learn
   shows its name grey, a blue "learn" and what learning it costs next to it (1.18; 1.13 to 1.17 a "Recipe cost"
   column, empty for every learned recipe); sorting by that cost is on the Learn tab.
   Recipes still to learn follow the tab's filters (Filters below): "Include not learned recipes", "Over skill level",
@@ -1555,16 +1558,25 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   every recipe, learned ones too: one that needs a crafting station you do not have is not listed (Crafting stations
   above). **Profitable** (1.80, FRV-291, "Is profitable" until 1.173; first in its filters, checked by default): only the
   crafts that earn, at least the settings page's minimum profit per item (until 1.80 that minimum alone made Craft list
-  only what earns); unchecked, every craft, losing ones and those without a known profit too, their negative PPH and
-  PPG in red (the minus and the numbers; the coin letters keep their colors), so sorted by PPH or PPG the smallest loss
+  only what earns); unchecked, every craft, losing ones and those without a known profit too, their negative PPD and
+  PPG in red (the minus and the numbers; the coin letters keep their colors), so sorted by PPD or PPG the smallest loss
   comes right after the crafts that earn, and the footer says "losing crafts too". **Skill up** (last in its filters):
   only the recipes of at least that skill-up color (Skill-up colors above), the footer says "skill up Yellow and up".
-  PPH = profit per craft / seconds per craft x 3600 (= PPG / time per 1g; Picks weighs your gold against your time by
-  its Picks formula, below), seconds = the recipe spell's cast time
+  **PPD** (`FM.ProfitPerDay`, trade/calc/Learn.lua) = the profit of what you sell of the item in a day / (1 + the hours of
+  crafting that takes). What you sell in a day = its buyers a day (`row.buyersDay`, `FM.Buyers`) x `FM.PAYBACK_PACE`
+  (0.375) x your own pace (`row.ownPace`, Learn below; 1 while it is not known), the pieces of Learn's "Adds per day". So
+  a quick craft is worth what its buyers pay, an hour of crafting halves it, and a craft of many hours falls towards its
+  profit per hour: at a pace of 23%, 5g a piece with 50 buyers a day is 21g 47s at 3.5 s a craft and 12g 55s at 10 minutes.
+  A losing craft shows its loss a day without the time (a slow loss is no better than a quick one), nobody buying 0, and
+  a price, buyers or craft time not known a grey "?", sorted last both ways. The row tooltip says what it is made of
+  ("4 a day, 43 min of crafting") or why it is not known. PPH, until 1.230 the profit of an hour full of crafts, put
+  items on top that nobody buys that often (506,678g for boots that sell once in five days); a sort saved by it sorts by
+  PPD (the column's `was`, `SortState`). The only PPH left is the Picks formula Maximize PPH. Seconds = the recipe
+  spell's cast time
   (`C_Spell.GetSpellInfo(recipeID).castTime`, the recipe ID is its spell ID, `craft.spell` from ForeverArtisan's
   `r.id`) + 0.5 s between crafts; "?" when the spell isn't known (sorted last). Since 1.33 (FRV-69,
   `FM.CraftRowSeconds`) the seconds also count crafting the materials the row crafts (their cast time per unit, as
-  far as it is known), none for a bought one. Default sort: PPH. The craft tooltip shows the craft time (with the
+  far as it is known), none for a bought one. Default sort: PPD. The craft tooltip shows the craft time (with the
   materials' part) and the time per 1g of materials.
 * **Your other characters' professions** (1.99, FRV-12, `FM.CraftCharacters` in scan/Characters.lua,
   `FM.BuildSources` in trade/sources/Build.lua): while "Count my other characters" is on (Settings > Marketplace >
@@ -1620,17 +1632,16 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   on the AH now; with a reputation route the route plus the recipe, below; a vendor paid in items their price on the
   AH, or "30 Merchant's Favor" when they have none, 1.157, FRV-533, below), **Pays back** (crafts until the recipe has
   paid for itself at the profit per craft of its weighted week, below, and after it in grey the days that takes, "(4 d)",
-  `row.paybackDays`, below; "never" without a profit, grey when from a last seen price), **PPH** (1.99.6, FRV-361: Craft's profit
-  per hour of crafting, the same column function: the profit of one craft, the week's too, x the crafts that fit in
-  an hour, each its cast time + 0.5s plus the time to craft the materials it makes itself; grey "?" without a profit
-  or a craft time), PPG of the week (PPG 7d, the PPG over the last 7 days `row.p1g7`, until 1.99.5, still computed
+  `row.paybackDays`, below; "never" without a profit, grey when from a last seen price), **PPD** (1.231, FRV-1144; PPH since
+  1.99.6, FRV-361: Craft's column, of the week's profit a craft; grey "?" without a profit, buyers known or a craft
+  time), PPG of the week (PPG 7d, the PPG over the last 7 days `row.p1g7`, until 1.99.5, still computed
   for the row tooltip), Where to get (a way with a price now beats one without, then a trainer or vendor beats a pattern on the AH, then the
   cheapest; a pattern shows "Pattern on the AH", its price is Cost; a pattern that only drops what drops it, 1.157,
   FRV-535, below), then **Profession**, only while the dropdown says "All professions", and
   **Character** last (1.99, FRV-12, below); Where to get takes the width of the hidden ones. A green arrow marks the recipes the picks would take once you have the
   skill (`FM.trade.pickLevels`, up to 3, the "Level for" rows of Picks until 1.17); its tooltip says why. Default
-  sort: PPH, the most first, then the lowest skill (1.99.6, FRV-361; `sortVersion = 1` drops a sort saved before once;
-  PPG now until 1.99.5); a row without PPH sorts last both ways.
+  sort: PPD, the most first, then the lowest skill (1.231, FRV-1144; PPH since 1.99.6, FRV-361, whose `sortVersion = 1`
+  drops a sort saved before it once; PPG now until 1.99.5); a row without PPD sorts last both ways.
   Its filters (Filters below): **Profitable** first (1.80, FRV-290; unchecked by default, the list until then;
   checked, only the recipes whose craft earns, `FM.LearnPays`: a PPG of at least 1c by the numbers shown and, with a
   week, a profit on 80% of its weighted days; unchecked, the footer says
@@ -1706,12 +1717,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (`FM.PAYBACK_PACE`, FRV-494, measured on the maintainer's sales); none without buyers. In the tooltip's Cheapest
     line too, "pays back after 4 crafts (about 8 days)". Times your own pace where it is known (below)
   **The week, not the hour** (FRV-749): learning a recipe pays over days, so a row with a weighted week
-  (`row.week`, `FM.RecipeWeek`) takes Pays back, PPH, PPG, "Adds per day" and Profitable from the week's profit a piece
+  (`row.week`, `FM.RecipeWeek`) takes Pays back, PPD, PPG, "Adds per day" and Profitable from the week's profit a piece
   (`FM.LearnProfit`, x `FM.CraftYield` per craft), and the sorts follow; one without a week (under 3 days of prices)
   from the price now. Craft (its tooltip of the same recipe too), Picks and Level up keep the price now: `row.profit`,
   `row.p1g` and `row.payback` stay it.
-  * The tooltip's Result per craft has both: "Profit: 10g 07s (last 7 days) · now -5g 05s", so do PPG and PPH with
-    Extended Result tooltip
+  * The tooltip's Result per craft has both: "Profit: 10g 07s (last 7 days) · now -5g 05s", so does PPD, and PPG
+    with Extended Result tooltip
   * The price now 5% or more under the week's sale price (`FM.LEARN_PRICE`), in green: "Price now is 19% under its week:
     make now, list later"; more than 30% under, in orange: "...: it may have fallen for good" (FRV-724: such a price came
     back within 5 days in 34% of the cases, one at 70 to 95% in 72 to 79%)
@@ -4733,8 +4744,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Profit per item for a wait, Worst case per item, Stops there; Gold needed and Expected profit until 1.150, FRV-547;
   **Why wait** for a wait), **Materials per craft** (Craft: priced for 5 crafts; Picks: for the plan's crafts),
   **Result per craft** (Cost, After the 5% AH cut, Profit, on Picks each with the plan's total, the value times its
-  crafts: "Cost:  66s 15c  (4g 63s total)", 1.151, FRV-547; then PPG, Craft time (on Picks "1m 14s  (8m 35s total)"),
-  PPH, Max <main material>, Min. price), **Sell** (List at and how it was worked out, a wait's target; Last 3 days,
+  crafts: "Cost:  66s 15c  (4g 63s total)", 1.151, FRV-547; then PPG, PPD, Craft time (on Picks "1m 14s  (8m 35s total)"),
+  Max <main material>, Min. price), **Sell** (List at and how it was worked out, a wait's target; Last 3 days,
   with its scans until 1.150, "what a unit counted at" behind it in a risen market, 1.209, FRV-783), **Market** (On AH with yours, C/8h, C/24h, C/24h over 3 days, Buyers, Your sales; on
   Picks then "Sells: 58% of one listing (22 units for 30 buyers in 8h, listed 12% over its usual price)"); then Picks'
   Room on the AH and Confidence ("85% of the expected 69s 85c = 59s 37c", then the notes that lower it; left out at
@@ -4790,8 +4801,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   it "Extended Materials" (`rowTipMaterialNotes`, on; off drops the grey notes under the material lines (and all but the nearest of a pick's vendors, FRV-650) but keeps the
   red ones and those that say why the dearer way was taken: too few listed, "crafted: too few on the AH for a batch",
   no units left to craft it, recipe not learned, a cooldown, no price), "Extended Result" (`rowTipResultMore`, off:
-  Result per craft shows Cost, After the 5% AH cut and Profit, with the estimates' note; on adds PPG, Craft time,
-  PPH, Max <main material>, Min. price and Break-even today), "Click hints" (`rowTipHints`, on) and, not under the
+  Result per craft shows Cost, After the 5% AH cut, Profit and PPD (1.231, FRV-1144), with the estimates' note; on adds
+  PPG, Craft time, Max <main material>, Min. price and Break-even today), "Click hints" (`rowTipHints`, on) and, not under the
   master, "Show full tooltip while holding Shift" (`rowTipShiftFull`, on, account-wide; 1.152, FRV-553): while Shift is
   held over a row its tooltip is the full one (`FM.RowTipView(tab, true)`: every section, both Extended parts and the
   hints), also with "Enable row tooltips" off or every section of the tab off; a `MODIFIER_STATE_CHANGED` handler of

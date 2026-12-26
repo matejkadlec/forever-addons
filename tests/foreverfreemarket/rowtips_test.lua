@@ -471,7 +471,7 @@ end)
 
 -- FRV-547: a pick's Result per craft carries the plan's total after Cost, After the 5% AH cut and Profit: the value per
 -- craft times the plan's crafts (pick.matRuns), also for a recipe that makes 2 and for a pick partly crafted; the Make
--- line shows once some are crafted; Craft has no plan and no totals, and no ratio (PPG, PPH) has one
+-- line shows once some are crafted; Craft has no plan and no totals, and no ratio (PPG, PPD) has one
 H.test("row tooltips: a pick's Result per craft carries the plan's totals, Craft none; Make once crafted (FRV-547)", function()
     local FM = Load()
     local row = CraftRow()
@@ -487,7 +487,8 @@ H.test("row tooltips: a pick's Result per craft carries the plan's totals, Craft
     local want = { "Result per craft",
         "Cost:  " .. Uncolored(FM.MoneyShort(4000)) .. Total(FM.MoneyShort(4000 * 7)),
         "After the 5% AH cut:  " .. Uncolored(FM.MoneyShort(47500)) .. Total(FM.MoneyShort(47500 * 7)),
-        "Profit:  " .. Uncolored(FM.P1gText(43500)) .. Total(FM.P1gText(43500 * 7)) }
+        "Profit:  " .. Uncolored(FM.P1gText(43500)) .. Total(FM.P1gText(43500 * 7)),
+        "PPD:  ? (its buyers are not known yet)" }
     local function Plain(lines)
         local out = {}
         for i, text in ipairs(lines) do out[i] = Uncolored(text) end
@@ -504,11 +505,11 @@ H.test("row tooltips: a pick's Result per craft carries the plan's totals, Craft
     -- Craft: the same lines, no totals
     local craft = Plain(Section(FM.StickyContent("latest", "800"), "Result per craft"))
     for i = 2, 4 do H.eq(craft[i]:find("total", 1, true), nil, "Craft has no total: " .. craft[i]) end
-    -- Extended Result on: the craft time with the plan's, no total on PPG or PPH
+    -- Extended Result on: the craft time with the plan's, no total on PPG or PPD
     FM.GetSettings().rowTipResultMore = true
     row.p1g = 10.9
     FM.CraftRowSeconds = function() return 74, 0 end
-    FM.CraftProfitPerHour = function() return 300000 end
+    row.buyersDay = 32 -- 12 sold a day, 6 crafts of 2: 7m 24s
     local more = Plain(Section(FM.StickyContent("picks", "800"), "Result per craft"))
     local seen = {}
     for _, text in ipairs(more) do
@@ -517,8 +518,9 @@ H.test("row tooltips: a pick's Result per craft carries the plan's totals, Craft
     end
     H.eq(seen["Craft time"], "Craft time:  1m 14s  (8m 38s total)", "the time and the plan's")
     H.eq(seen["PPG"] and seen["PPG"]:find("total", 1, true), nil, "no total on PPG")
-    H.eq(seen["PPH"] and seen["PPH"]:find("total", 1, true), nil, "no total on PPH")
-    H.eq(seen["PPH"] ~= nil and seen["PPG"] ~= nil, true, "both shown")
+    H.eq(seen["PPD"], "PPD:  " .. Uncolored(FM.P1gText(43500 * 6 / (1 + 6 * 74 / 3600))) .. "  12 a day, 7 min of crafting",
+        "PPD with what it is made of, no total (FRV-1144)")
+    H.eq(seen["PPG"] ~= nil and seen["PPH"] == nil, true, "PPG shown, PPH no more")
 end)
 
 -- FRV-547: the recipe under the name only when it says more than the item's name; FRV-622: who crafts or learns it

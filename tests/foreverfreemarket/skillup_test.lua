@@ -15,8 +15,8 @@
 --     marks an estimate with a grey "*", a known skill beats an estimate of the same
 --   * no point above 300, the profession's highest skill (FRV-380): the line's first point past it reads "never <color>:
 --     max skill 300" and the later ones are left out; at 300 every recipe is gray and the line says the skill is maxed
---   * Learn's PPH (FRV-361): Craft's profit per hour, right before PPG, PPG 7d gone; sorted by it, the most first, a
---     sort saved before dropped once; a row without PPH ("?") sorts last both ways
+--   * Learn's PPD (FRV-1144, PPH until then, FRV-361): right before PPG, PPG 7d gone; sorted by it, the most first, a
+--     sort saved before 1.99.6 dropped once; a row without PPD ("?") sorts last both ways (profitperday_test.lua: its rule)
 -- Whether the colors match the client's profession window is the in-game test's.
 
 local H = require("harness")
@@ -401,51 +401,52 @@ H.test("learn skill: the Skill column shows the lowest skill, a known one before
     H.eq(Plain(skill.text(rows["2500"])), "295", "the pattern's own skill: no \"*\"")
 end)
 
----------------------------------------------------------------- Learn's PPH (FRV-361)
+---------------------------------------------------------------- Learn's PPD (FRV-361, FRV-1144)
 
-H.test("learn: PPH right before PPG and no PPG 7d; sorted by PPH, the most first, a row without PPH last both ways", function()
+H.test("learn: PPD right before PPG and no PPG 7d; sorted by PPD, the most first, a row without PPD last both ways", function()
     local FM, _, Craft = LoadTable()
     local titles = {}
     for i, col in ipairs(FM.TableUI.TAB_BY_ID.learn.columns) do titles[i] = col.title end
-    H.eq(table.concat(titles, ","), "Recipe,Character,Skill,Cost,Pays back,PPH,PPG,Where to get,Profession", "the columns")
+    H.eq(table.concat(titles, ","), "Recipe,Character,Skill,Cost,Pays back,PPD,PPG,Where to get,Profession", "the columns")
     -- seconds a craft takes, by its spell: 10s, 2s, none known
     local secs = { [1] = 10, [2] = 2 }
     FM.CraftSeconds = function(c) return secs[c.spell] end
-    local function Recipe(key, profit, spell, minSkill)
+    local function Recipe(key, profit, spell, minSkill, buyers)
         local row = Craft(key, profit, 100)
         row.learned, row.craft.learned, row.craft.spell, row.minSkill = false, false, spell, minSkill
+        row.buyersDay = buyers or 8 -- 3 sold a day
         return row
     end
-    FM.trade = { learn = { Recipe("710", 500, 1, 100), Recipe("711", 300, 2, 100), Recipe("712", 400, 3, 100),
+    FM.trade = { learn = { Recipe("710", 500, 1, 100), Recipe("711", 300, 2, 100, 16), Recipe("712", 400, 3, 100),
         Recipe("713", nil, 1, 200), Recipe("714", -200, 1, 100) } }
     local function Order()
         local keys = {}
         for _, r in ipairs(FM.TableRowsOf("learn", "")) do keys[#keys + 1] = r.key end
         return table.concat(keys, ",")
     end
-    H.eq(Order(), "711,710,714,712,713", "the most per hour first (540g, 180g, -72g), the two without PPH last by Skill")
-    local pph = FM.TableUI.TAB_BY_ID.learn.columns[6]
-    H.eq(Plain(pph.text(FM.trade.learn[2])), "+54g 00s", "5s every 2s: 54g an hour, in green")
-    H.eq(Plain(pph.text(FM.trade.learn[5])):sub(1, 1), "-", "a loss: with its minus")
-    H.eq(Plain(pph.text(FM.trade.learn[3])), "?", "no craft time: \"?\"")
-    H.eq(Plain(pph.text(FM.trade.learn[4])), "?", "no profit: \"?\"")
-    -- a click on PPH: the most first again; a second click: the least first, the rows without PPH still last
+    H.eq(Order(), "711,710,714,712,713", "the most per day first (18s, 15s, -6s), the two without PPD last by Skill")
+    local ppd = FM.TableUI.TAB_BY_ID.learn.columns[6]
+    H.eq(Plain(ppd.text(FM.trade.learn[2])), Plain(FM.P1gText(1800 / (1 + 12 / 3600))), "6 a day at 3s, 12s of crafting")
+    H.eq(Plain(ppd.text(FM.trade.learn[5])):sub(1, 1), "-", "a loss: with its minus")
+    H.eq(Plain(ppd.text(FM.trade.learn[3])), "?", "no craft time: \"?\"")
+    H.eq(Plain(ppd.text(FM.trade.learn[4])), "?", "no profit: \"?\"")
+    -- a click on PPD: the most first again; a second click: the least first, the rows without PPD still last
     FM.TableUI.view.tab = "learn"
     FM.TableSortClick(6, false)
-    H.eq(Order():sub(1, 11), "711,710,714", "PPH, the most first")
+    H.eq(Order():sub(1, 11), "711,710,714", "PPD, the most first")
     FM.TableSortClick(6, false)
     local order = Order()
     H.eq(order:sub(1, 11), "714,710,711", "the least first")
-    H.eq(order:sub(13), "712,713", "the rows without PPH last: " .. order)
+    H.eq(order:sub(13), "712,713", "the rows without PPD last: " .. order)
 end)
 
-H.test("learn: a sort saved before 1.99.6 is dropped once for PPH, a sort chosen after it is kept", function()
+H.test("learn: a sort saved before 1.99.6 is dropped once for PPD, a sort chosen after it is kept", function()
     local FM = LoadTable()
     local s = FM.GetSettings()
     s.tableSort = { learn = { list = { { col = 6, desc = true } }, sig = "Recipe|Skill|Cost|Pays back|PPG|PPG 7d|Where to get|Profession|Character" } }
     local state = FM.TableSortOf("learn")
     H.same({ state.list[1].col, state.list[1].desc, state.list[2].col, state.list[2].desc }, { 6, true, 3, false },
-        "the old sort dropped: PPH, the most first, then Skill")
+        "the old sort dropped: PPD, the most first, then Skill")
     state.list = { { col = 4, desc = false } } -- Cost chosen after it
     H.eq(FM.TableSortOf("learn").list[1].col, 4, "kept")
 end)
