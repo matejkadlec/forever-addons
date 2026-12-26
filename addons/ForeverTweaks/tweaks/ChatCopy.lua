@@ -305,7 +305,7 @@ local function FindLine(chatFrame, x, y)
         local isVisible = region:IsVisible()
         if not issecretvalue(isVisible) and isVisible then
             local left, bottom, width, height = region:GetRect()
-            if left and not IsAnySecret(left, bottom, width, height)
+            if not IsAnySecret(left, bottom, width, height) and left
                 and x >= left and x < left + width and y >= bottom and y < bottom + height then
                 return region, left, bottom, width, height
             end
@@ -323,7 +323,11 @@ local function Measure(region, text, width, height)
         return measured
     end
     measured.region, measured.text, measured.width, measured.height = region, text, width, height
-    measured.rows = region:CalculateScreenAreaFromCharacterSpan(1, #text + 1)
+    local rows = region:CalculateScreenAreaFromCharacterSpan(1, #text + 1)
+    if issecretvalue(rows) then
+        rows = nil
+    end
+    measured.rows = rows
     wipe(measured.links)
     -- "||" is a "|" the chat shows and starts no code
     local codes = text:gsub("||", "  ")
@@ -331,7 +335,7 @@ local function Measure(region, text, width, height)
     while first do
         if not link:find("^channel:") then
             local areas = region:CalculateScreenAreaFromCharacterSpan(first, last + 1)
-            if not areas or issecretvalue(areas) then
+            if issecretvalue(areas) or not areas then
                 -- a link that cannot be placed could be anywhere in the line
                 measured.rows = nil
                 break
@@ -353,7 +357,7 @@ end
 -- the point is on a link or beside the text
 local function FindStretch(places, x, y)
     local rows = places.rows
-    if not rows or issecretvalue(rows) then
+    if not rows then
         return nil, "a line without a place"
     end
     for i = 1, #rows do
@@ -393,7 +397,7 @@ local function Look()
         return
     end
     local scale, chatTop = chatFrame:GetEffectiveScale(), chatFrame:GetTop()
-    if not chatTop or IsAnySecret(scale, chatTop) then
+    if IsAnySecret(scale, chatTop) or not chatTop then
         lastLook = "a chat window without a place"
         return
     end

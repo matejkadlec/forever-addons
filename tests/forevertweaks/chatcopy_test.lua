@@ -384,12 +384,17 @@ H.test("a line or a place the client hides is left alone", function()
     H.eq(select(4, ns.GetChatCopyStatus()), "a line hidden by the game")
     local line = Line(env, "above a secret line")
     env.Show(line):Point(0)
-    line.bottom = SECRET
+    local GetRect = line.GetRect
+    line.GetRect = function() return SECRET, SECRET, SECRET, SECRET end
     H.eq(env.IsOurs(), false, "a secret place")
-    line.bottom = 100
+    line.GetRect = function() end
+    H.eq(env.IsOurs(), false, "no place")
+    line.GetRect = GetRect
     local Calculate = line.CalculateScreenAreaFromCharacterSpan
     line.CalculateScreenAreaFromCharacterSpan = function() end
     H.eq(env.IsOurs(), false, "a line the client does not measure")
+    line.CalculateScreenAreaFromCharacterSpan = function() return SECRET end
+    H.eq(env.IsOurs(), false, "a line whose measures are hidden")
     line.CalculateScreenAreaFromCharacterSpan = Calculate
     H.eq(env.IsOurs(), true, "until it does")
 end)
