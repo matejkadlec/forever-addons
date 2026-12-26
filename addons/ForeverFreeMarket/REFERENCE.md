@@ -251,7 +251,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       2 looted or gathered                   no cost
     Sell at least (your cost + AH cut)       35s 32c each
     ```
-    * **You have N**: what is yours now, with where the units outside your bags and bank are (1.234.1, FRV-1010): "You have 14
+    * **You have N**: what is yours now, with where the units outside your bags and bank are (1.234.2, FRV-1010): "You have 14
       (13 on the AH)", "You have 5 (1 on the AH, 2 in the mail)" (`FM.UnitsOut`, `trade/Units.lua`; this character's auctions,
       at your faction's houses and the neutral ones)
       * **on the AH**: in an auction that runs now, by the last list of your auctions, your posts since and what the AH said
@@ -286,7 +286,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       at an AH price of 4s 44c, red at 4s 42c); 12 Rugged Leather looted, a vendor pays 5s: 5s 27c; 16 Deep Fried
       Plantains from a vendor at 7s 20c: 7s 58c, red against the AH's 2s 88c; 8 crafted at 7s 53c and 2 looted, a
       vendor pays 10s: the vendor's 10s 53c, not the cost floor's 7s 93c
-    * **Sold in the last 30 days** "9 of 12 (75%)" (1.234.1, FRV-1010; also on the Selling tab's row): 9 = the units this
+    * **Sold in the last 30 days** "9 of 12 (75%)" (1.234.2, FRV-1010; also on the Selling tab's row): 9 = the units this
       character sold on the AH in that time, 12 = those and the units it still has. Every unit counts once, however often it
       was listed, and a sale counts at once, with its mail unread. Units you used, wear or mailed to another character are in
       neither number. No line for an item neither sold nor posted in that time. It took the place of "Your last 6 listings:
@@ -5462,7 +5462,7 @@ them).
 * **Row tooltip:** the bank's units ("+40 in the bank"; the bags' are the Units column's, 1.152, FRV-551), the price levels of others now, the usual price, your cheapest auction,
   the units of others at or under your price, where the prices come from (a search n ago, or the latest snapshot),
   List at and why, Length and why, the deposit for 2h, 8h and 24h, how long the units take to sell at the measured rate ("about 6h at 40
-  per 12h"), how many of your units sold ("Sold in the last 30 days: 9 of 12 (75%)", 1.234.1, FRV-1010, as in
+  per 12h"), how many of your units sold ("Sold in the last 30 days: 9 of 12 (75%)", 1.234.2, FRV-1010, as in
   the item tooltip) and Profit (You get is the column's since 1.152). Click: select it for the post bar; Shift+click: link to chat; Ctrl+Alt+click: sticky;
   right-click: the menu (Watch item price..., Add to Favorites, Ignore, Show price history; no Snipe)
 * **The listings panel** (1.193, FRV-734; the Buy tab's, `ui/Listings.lua`): the selected item's icon and name, Refresh
@@ -7546,7 +7546,7 @@ Picks skip).
   Every reader takes the fields by their place from the start (`tools/fm_analyze.py` too)
 * `batches[key]` (1.124, FRV-442) `"t,n,s,q;..."`, `"t,n,s,q,h"` for a batch of 2h posts (h = 2, 1.220, FRV-829; every line
   without it is of 8h posts): your last closed batches of the item, oldest first, at most 10 per
-  item (FM.Enc numbers; Picks learns its share that sells from them, FRV-444; no tooltip shows them since 1.234.1). A batch is your posts of the item for one length, 8h or 2h, on all
+  item (FM.Enc numbers; Picks learns its share that sells from them, FRV-444; no tooltip shows them since 1.234.2). A batch is your posts of the item for one length, 8h or 2h, on all
   characters within 60 minutes of the first of them: t = the minute of its first post, n = the units listed, s = the
   units sold, q = the share of an 8h listing like it Picks counted then in percent (FRV-441, also for a 2h batch; empty for a batch of the
   one-time fill or one recorded over a day after t). A post cancelled within 2 hours of its post is left out. An
