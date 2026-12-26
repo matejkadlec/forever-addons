@@ -601,11 +601,12 @@ function ns.StepReason(step, level, todo)
     return #parts > 0 and table_concat(parts, ", ") or nil
 end
 
--- The aim: its worth and price, then what to do for it
-local function PrintAim(aim, info, level)
+-- The aim: its worth and price, then what to do for it now
+local function PrintAim(plan, info, level)
+    local aim = plan.aim
     ns.Print(L.PLAN_AIM, ns.ItemsText(aim, Item))
     Line(L.PLAN_WORTH, Points(aim.gain), AmountText(aim.price))
-    Line("%s", ns.StepLine(aim, ns.LineContext(info, Item, ns.ToDo)))
+    Line("%s", ns.StepLine(ns.StepToDo(plan), ns.LineContext(info, Item, ns.ToDo)))
     local reason = ns.StepReason(aim, level, ns.ToDo)
     if reason then
         Line(L.PLAN_REASON, reason)
@@ -666,7 +667,7 @@ function ns.PrintPlan()
             PrintBasis(info)
             return
         end
-        PrintAim(now.aim, info, level)
+        PrintAim(now, info, level)
         local first = now.steps[1].aim and 2 or 1
         local last = math_min(#now.steps, first + SHOWN_STEPS - 1)
         if last >= first then

@@ -205,7 +205,7 @@ local function AimOffers()
     local char = settings.enabled and settings.highlightAim and ns.GetCharacter()
     local plan = char and ns.GetPlan()
     if plan and plan.aim then
-        for _, id in ipairs(ns.OffersOf(plan.aim, ns.HeldItems(char, not settings.countBank))) do
+        for _, id in ipairs(ns.OffersOf(ns.StepToDo(plan), ns.HeldItems(char, not settings.countBank))) do
             offers[id] = true
         end
     end
@@ -344,7 +344,7 @@ function ns.ShowAimWay()
     local plan, info = ns.GetPlan()
     local npc
     if plan and plan.aim then
-        npc = select(2, ns.StepVendor(plan.aim, info.state.faction))
+        npc = select(2, ns.StepVendor(ns.StepToDo(plan), info.state.faction))
     end
     if npc then
         ns.ShowWay(npc)

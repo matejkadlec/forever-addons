@@ -15,6 +15,7 @@ local math_ceil = math.ceil
 local math_huge = math.huge
 local math_max = math.max
 local math_min = math.min
+local table_insert = table.insert
 local table_remove = table.remove
 local table_sort = table.sort
 
@@ -498,6 +499,27 @@ local function Leaves(have, option, price)
     return true
 end
 
+-- An epic piece with its blue one as the aim, waiting for the seal's rank: the blue piece needs no rank and is a part of
+-- the aim, so paying it early costs the aim nothing. Returns the option of the blue piece alone, when it is a gain that
+-- can be paid before that rank, and the epic piece alone as it stands with the blue one owned; nil for any other aim
+local function BlueFirst(plan, have, options, aim)
+    local blue, epic = aim.items[1], aim.items[2]
+    if not epic or ns.BLUE_OF[epic] ~= blue or aim.wait == 0 then
+        return nil
+    end
+    for _, option in ipairs(options) do
+        if #option.items == 1 and option.items[1] == blue then
+            if not option.hours or (aim.wait and option.hours >= aim.wait) then
+                return nil
+            end
+            local owned = setmetatable({ [blue] = true }, { __index = have.owned })
+            local after = { at = have.at, honor = have.honor, marks = have.marks, owned = owned, seals = have.seals }
+            return option, Option(plan, after, { epic }, GearOf(plan, owned))
+        end
+    end
+    return nil
+end
+
 -- The next purchase and the aim, most often the same. Returns option, aim and why the option goes before the aim
 -- ("cap" or "before"); nil when nothing is left to gain
 local function Pick(plan, have)
@@ -520,14 +542,31 @@ local function Pick(plan, have)
     if aim.now then
         return aim, aim
     end
+    if why == "pinned" and trinket then
+        -- it is no reward of the options: ahead of them, so it goes before a pinned aim when it costs that nothing
+        local option = Option(plan, have, trinket, gear)
+        if option then
+            table_insert(options, 1, option)
+        end
+    end
     local best, full = plan.play[plan.play.best], have.honor >= ns.CAP_WARNING * plan.cap
+    -- The aim's own blue piece goes before all others. Only with the Honor nearly full while that piece lacks marks may the
+    -- rules below find something else first. goal: the aim as it is told, the epic piece alone then
+    local blue, goal = BlueFirst(plan, have, options, aim)
+    if blue then
+        goal.why = why
+        if blue.now or not full then
+            return blue, goal, "before"
+        end
+    end
+    goal = goal or aim
     -- The cap rule: with the Honor nearly full, what can be bought now goes first when waiting for the aim loses Honor.
     -- It never spends the Honor of a pinned aim (the next rule)
     if full and why ~= "pinned"
         and (not aim.hours or have.honor + aim.hours / best.hours * best.honor > plan.cap) then
         for _, option in ipairs(options) do
             if option.now then
-                return option, aim, "cap"
+                return option, goal, "cap"
             end
         end
     end
@@ -536,7 +575,7 @@ local function Pick(plan, have)
     if not aim.hours or (full and why == "pinned") then
         for _, option in ipairs(options) do
             if option.now and Leaves(have, option, aim.price) then
-                return option, aim, full and "cap" or "before"
+                return option, goal, full and "cap" or "before"
             end
         end
     end
@@ -550,12 +589,12 @@ local function Pick(plan, have)
                 local delay = math_max(0, option.hours + later.hours - aim.hours)
                 if delay < 0.001 or (why ~= "pinned"
                     and option.gain * (aim.hours - option.hours) > aim.gain * delay) then
-                    return option, aim, "before"
+                    return option, goal, "before"
                 end
             end
         end
     end
-    return aim, aim
+    return blue or aim, goal, blue and "before"
 end
 
 --------------------------------------------------------------------------------

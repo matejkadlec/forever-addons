@@ -274,7 +274,7 @@ H.test("a pinned item is the aim, a skipped one left out", function()
     H.same(plan.aim.items, { CLOAK }, "before the trinket too")
     H.eq(plan.aim.why, "pinned", "why")
     H.same(Steps(plan)[2], Set({ TRINKET }), "then as ever")
-    plan = ns.MakePlan(Hunter(ns, { pin = E_HANDS }))
+    plan = ns.MakePlan(Hunter(ns, { pin = E_HANDS, week = 10 }))
     H.same(plan.aim.items, { B_HANDS, E_HANDS }, "an epic piece brings its blue one")
     plan = ns.MakePlan(Hunter(ns, { pin = B_WRIST }))
     H.same(plan.aim.items, { B_WRIST }, "even one that is no gain")
@@ -284,6 +284,114 @@ H.test("a pinned item is the aim, a skipped one left out", function()
     H.eq(Find(plan, E_HANDS), nil, "and what is made of them")
     plan = ns.MakePlan(Hunter(ns, { week = 10, skip = Set({ B_HANDS }), owned = Set({ B_HANDS }) }))
     H.eq(Find(plan, E_HANDS) ~= nil, true, "unless they are owned already")
+end)
+
+H.test("FRV-1100: the PvP trinket goes before a pinned reward that waits for its rank, never at its cost", function()
+    local ns = Load()
+    -- season week 1 (Rank 3 held, the trinket needs Rank 2), the bow needs Rank 14
+    local function Pinned(over)
+        local state = { pin = BOW, honor = 6000, marks = FULL }
+        for key, value in pairs(over or {}) do state[key] = value end
+        local plan = ns.MakePlan(Hunter(ns, state))
+        H.same(plan.aim.items, { over and over.pin or BOW }, "the pinned one stays the aim")
+        H.eq(plan.aim.why, "pinned", "why")
+        return plan
+    end
+    local plan = Pinned()
+    H.same(plan.steps[1].items, { TRINKET }, "the trinket first")
+    H.eq(plan.steps[1].why .. " " .. tostring(plan.steps[1].now), "before true", "why")
+    local _, bow = Find(plan, BOW)
+    H.eq(bow.at, plan.aim.hours, "the bow comes no later")
+    -- six hours before Rank 14 with the bow's Honor nearly earned: 5,250 more take over four of them
+    local only = { values = { [BOW] = VALUES[BOW] }, week = 9 }
+    local function First(honor, over)
+        local state = { honor = honor, weekLeft = 0.6, values = only.values, week = only.week }
+        for key, value in pairs(over or {}) do state[key] = value end
+        return Pinned(state).steps[1].items
+    end
+    -- 12,000 + 5,250 less six hours at 1,200 an hour
+    H.same(First(10050), { TRINKET }, "both can be paid by then")
+    H.same(First(10000), { BOW }, "it would delay the bow")
+    H.same(First(20000, { trinketFirst = false }), { BOW }, "trinket first off")
+    H.same(First(20000, { skip = Set({ TRINKET }) }), { BOW }, "skipped")
+    H.same(First(20000, { owned = Set({ TRINKET }) }), { BOW }, "owned")
+    H.eq(Find(Pinned({ trinketFirst = false }), TRINKET), nil, "off: not in the plan")
+    -- a rank out of sight: only when the bow's whole price is left
+    local never = { rank = { level = 3, total = 2800, weekLevel = 14 }, pace = 300 }
+    H.same(First(17250, never), { TRINKET }, "out of sight: the bow's Honor is left")
+    H.same(First(17249, never), { BOW }, "one Honor too few would be left")
+end)
+
+H.test("FRV-1101: the blue piece of an epic aim that waits for its seal's rank is bought first", function()
+    local ns = Load()
+    -- exactly the blue helm's price at hand, its seal needs Rank 13: weeks away in season week 1
+    local state = { pin = E_HEAD, honor = 9000, marks = { [ALTERAC] = 15 }, trinketFirst = false }
+    local function Plan(over)
+        local all = {}
+        for key, value in pairs(state) do all[key] = value end
+        for key, value in pairs(over or {}) do all[key] = value end
+        return ns.MakePlan(Hunter(ns, all))
+    end
+    local plan = Plan()
+    H.same(plan.steps[1].items, { B_HEAD }, "the blue helm alone")
+    H.eq(plan.steps[1].at .. " " .. tostring(plan.steps[1].now) .. " " .. plan.steps[1].why, "0 true before", "now")
+    H.same(plan.aim.items, { E_HEAD }, "the aim is the seal")
+    H.eq(plan.aim.why .. " " .. plan.aim.rank, "pinned 13", "why, and its rank")
+    H.same(plan.aim.price, { honor = 2650, gold = 0, marks = {} }, "the seal's price alone")
+    H.eq(string.format("%.2f", plan.aim.gain), string.format("%.2f", VALUES[E_HEAD] - VALUES[B_HEAD]), "over the blue one")
+    local _, seal = Find(plan, E_HEAD)
+    H.eq(tostring(seal.aim) .. " " .. seal.at, "true " .. plan.aim.wait, "bought when its rank is reached")
+    -- not at hand yet, but in time
+    plan = Plan({ honor = 6000 })
+    H.same(plan.steps[1].items, { B_HEAD }, "2.5 hours later")
+    H.eq(plan.steps[1].at, 2.5, "its hours")
+    -- with the trinket first on it follows the blue piece: that one is the pinned aim's own
+    H.same({ Steps(Plan({ trinketFirst = true }))[1], Steps(Plan({ trinketFirst = true }))[2] },
+        { Set({ B_HEAD }), Set({ TRINKET }) }, "then the trinket")
+    -- three hours to Rank 13 (3,600 Honor)
+    local near = { week = 8, weekLeft = 0.3, values = { [B_HEAD] = VALUES[B_HEAD], [E_HEAD] = VALUES[E_HEAD] } }
+    near.honor = 5401
+    plan = Plan(near)
+    H.same(Steps(plan), { Set({ B_HEAD }), Set({ E_HEAD }) }, "just before the rank")
+    near.honor = 5400
+    plan = Plan(near)
+    H.same(Steps(plan), { Set({ B_HEAD, E_HEAD }) }, "not before the rank: one purchase")
+    H.same(plan.aim.items, { B_HEAD, E_HEAD }, "one aim")
+    -- the rank held, a seal in the bags: nothing to wait for
+    H.same(Steps(Plan({ week = 10, values = near.values })), { Set({ B_HEAD, E_HEAD }) }, "the rank is held")
+    H.same(Steps(Plan({ seals = { head = true }, values = near.values })), { Set({ B_HEAD, E_HEAD }) }, "the seal is held")
+    -- a blue piece that is worse than what is worn is no purchase of its own
+    H.same(Steps(Plan({ values = { [B_HEAD] = 20, [E_HEAD] = 200 } })), { Set({ B_HEAD, E_HEAD }) }, "no gain by itself")
+    -- the rank out of sight, or not told
+    local values = near.values
+    plan = Plan({ values = values, rank = { level = 3, total = 2800, weekLevel = 14 }, pace = 300 })
+    H.same(Steps(plan), { Set({ B_HEAD }), Set({ E_HEAD }) }, "out of sight")
+    H.eq(plan.aim.wait, nil, "the seal waits")
+    H.same(Steps(Plan({ values = values, rank = false })), { Set({ B_HEAD }), Set({ E_HEAD }) }, "not told")
+end)
+
+H.test("FRV-1101: the blue piece goes first without a pin too, and the full Honor before it", function()
+    local ns = Load()
+    -- the pair is the best for its time: 100 points in 10 hours, the blue one alone adds 5
+    local state = { week = 8, trinketFirst = false, bonus = {}, honor = 3000, marks = { [ALTERAC] = 15 },
+        values = { [B_HEAD] = WORN.head + 5, [E_HEAD] = WORN.head + 100 } }
+    local plan = ns.MakePlan(Hunter(ns, state))
+    H.same(Steps(plan), { Set({ B_HEAD }), Set({ E_HEAD }) }, "the blue helm, then its seal")
+    H.same(plan.aim.items, { E_HEAD }, "the aim")
+    H.eq(tostring(plan.aim.why), "nil", "no pin")
+    -- the Honor nearly full and the helm's marks missing: the legs first, as they cost the aim nothing
+    state.values[B_LEGS], state.marks, state.honor = VALUES[B_LEGS], { [WARSONG] = 15 }, 24000
+    for _, pin in ipairs({ false, E_HEAD }) do
+        state.pin = pin
+        plan = ns.MakePlan(Hunter(ns, state))
+        H.same(Steps(plan), { Set({ B_LEGS }), Set({ B_HEAD }), Set({ E_HEAD }) }, "the legs before the Honor is lost")
+        H.eq(plan.steps[1].now, true, "bought now")
+        H.same(plan.aim.items, { E_HEAD }, "the aim stays the helm")
+    end
+    state.honor = 22000
+    H.same(Steps(ns.MakePlan(Hunter(ns, state)))[1], Set({ B_HEAD }), "far enough from the cap")
+    state.honor, state.marks[ALTERAC] = 24000, 15
+    H.same(Steps(ns.MakePlan(Hunter(ns, state)))[1], Set({ B_HEAD }), "its marks held: it uses the Honor itself")
 end)
 
 H.test("what is missing: marks of one battleground only", function()

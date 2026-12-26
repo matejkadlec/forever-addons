@@ -191,6 +191,23 @@ H.test("the tracker's view: the aim with its bars, green when it can be bought, 
     H.eq(ns.TrackerView({ aim = aim }, status, Context()), nil, "no rank told")
 end)
 
+H.test("FRV-1101: the step to work for is the aim's own blue piece while that is bought first", function()
+    local ns = Load()
+    local seal = Step({ FEET_EPIC }, 0, nil, { rank = 9, wait = 21 })
+    local blue, other = Step({ FEET }, 0, nil, { now = true }), Step({ SHOULDER }, 0, nil, { now = true })
+    H.eq(ns.StepToDo({ aim = seal, steps = { blue, seal } }), blue, "the boots before their seal")
+    H.eq(ns.StepToDo({ aim = seal, steps = { other, blue, seal } }), seal, "something else before both")
+    H.eq(ns.StepToDo({ aim = seal, steps = { seal } }), seal, "the boots are owned")
+    H.eq(ns.StepToDo({ aim = other, steps = { blue, other } }), other, "another aim")
+    H.eq(ns.StepToDo({ steps = {} }), nil, "no aim")
+    -- what is told goes by it: the tracker, and the alert once it can be bought
+    local plan = { aim = seal, steps = { blue, seal } }
+    local view = ns.TrackerView(plan, { honor = 7500, rank = { level = 7 }, marks = {} }, Context())
+    H.eq(view.name .. ": " .. view.line .. ", " .. view.state, "Premier Chainmail Boots: you can buy it now, now", "tracker")
+    local due = ns.DueAlerts({ marks = {} }, plan, ns.DEFAULTS, {}, {})
+    H.eq(#due .. " " .. due[1].kind .. " " .. ns.StepKey(due[1].step), "1 aim " .. FEET, "alert")
+end)
+
 H.test("an item's place in the plan on its tooltip", function()
     local ns = Load()
     local char = { rank = { level = 7 }, bags = {}, worn = {} }
