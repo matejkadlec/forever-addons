@@ -14,6 +14,8 @@
 --   * the window opens on the page of "Open the Auction House on" at every visit, on Blizzard's Buy when its tab does not show
 --     (FRV-809)
 --   * what another AddOn sends to Auctionator's search shows on Buying while Auctionator's tabs are hidden (FRV-812)
+--   * the window's title on our pages is centered between the portrait and the leftmost "FFM:" button that shows, on every
+--     other page where Blizzard has it (FRV-1145)
 -- Whether the client selects a hidden button's page without a flash and stays free of taint is in-game QA.
 
 local H = require("harness")
@@ -24,10 +26,10 @@ local ADDON = "addons/ForeverFreeMarket"
 local THEIRS = { "Shopping", "Selling", "Cancelling", "Auctionator" }
 
 -- The AddOn logged in with a scan saved, away from the Auction House. w.Auctionator(): Auctionator's four tabs, as it makes them
--- at its Auction House (with the shared library)
-local function World()
+-- at its Auction House (with the shared library). options: UI.Install's
+local function World(options)
     local FM, env = H.LoadAddon(ADDON, {})
-    UI.Install(env)
+    UI.Install(env, options)
     local w, queue = { FM = FM, env = env, theirs = {} }, {}
     env.C_Timer.After = function(delay, fn) queue[#queue + 1] = { at = env.clock + (tonumber(delay) or 0), fn = fn } end
     function w.Settle()
@@ -527,4 +529,89 @@ H.test("AH tabs: a search sent to Auctionator is its own with its tabs in use, B
         other.Open()
         H.same({ other.Page(), #other.Errors() }, { "blizzard", 0 }, "no API")
     end
+end)
+
+---------------------------------------------------------------- the window's title (FRV-1145)
+
+-- The title's middle and right end, px from the window's left edge, with the edge of the leftmost button that shows (nil: none)
+local function TitlePlace(env)
+    local left, right = AH.Title(env)
+    local edge
+    for _, name in ipairs({ "ForeverMarketAHButton", "ForeverMarketAHScanButton", "ForeverMarketAHTableButton" }) do
+        local button = env[name]
+        if button:IsShown() then edge = math.min(edge or 9999, button:GetLeft() - env.AuctionHouseFrame:GetLeft()) end
+    end
+    return (left + right) / 2, right, edge
+end
+
+local BLIZZARD_MIDDLE = (58 + 800 - 24) / 2 -- PortraitFrameTemplate's title in a window of 800
+
+H.test("AH title: on our pages centered between the portrait and the leftmost button, for every set of buttons shown (FRV-1145)", function()
+    local w = World({ geometry = true })
+    local FM, env = w.FM, w.env
+    w.Open()
+    local middle, _, edge = TitlePlace(env)
+    H.same({ middle, env.AuctionHouseFrame.TitleContainer.moves }, { BLIZZARD_MIDDLE, 1 }, "Blizzard's Buy page: never touched")
+    for _, page in ipairs({ "Buy", "Sell", "Auctions" }) do
+        w.Click("ForeverMarket_" .. page)
+        local all = {}
+        -- the sniper's button goes with the sniper, the table's with the marketplace (whose pages stay until another tab is
+        -- clicked), all three with "Show the FFM: buttons on the Auction House window"
+        for _, sniper in ipairs({ true, false }) do
+            for _, market in ipairs({ true, false }) do
+                for _, buttons in ipairs({ true, false }) do
+                    FM.SniperEnabled = function() return sniper end
+                    FM.MarketEnabled = function() return market end
+                    FM.GetSettings().ahButtons = buttons
+                    FM.UpdateAHButton()
+                    local what = page .. (sniper and " snipe" or "") .. (market and " table" or "") .. (buttons and "" or " all off")
+                    local right
+                    middle, right, edge = TitlePlace(env)
+                    if buttons then
+                        H.eq(right < edge, true, what .. ": ends left of the buttons")
+                        H.eq(math.abs(middle - (58 + edge - 6) / 2) < 0.01, true, what .. ": centered up to them")
+                        all[edge] = true
+                    else
+                        H.same({ edge, middle }, { nil, BLIZZARD_MIDDLE }, what .. ": Blizzard's place")
+                    end
+                end
+            end
+        end
+        local places = 0
+        for _ in pairs(all) do places = places + 1 end
+        H.eq(places, 4, page .. ": four sets of buttons, four edges")
+        FM.SniperEnabled, FM.MarketEnabled = function() return true end, function() return true end
+        FM.GetSettings().ahButtons = true
+        FM.UpdateAHButton()
+    end
+end)
+
+H.test("AH title: Blizzard's place on its own tabs and Auctionator's, ours again on ours, also at the next visit (FRV-1145)", function()
+    local w = World({ geometry = true })
+    local FM, env = w.FM, w.env
+    w.Open(true)
+    w.Click("ForeverMarket_Buy")
+    local ours = TitlePlace(env)
+    H.eq(ours < BLIZZARD_MIDDLE, true, "our page: left of the buttons")
+    local moves = env.AuctionHouseFrame.TitleContainer.moves
+    FM.UpdateAHButton()
+    H.eq(env.AuctionHouseFrame.TitleContainer.moves, moves, "nothing changed: not moved again")
+    for _, mode in ipairs({ "Buy", "ItemSell", "Auctions" }) do
+        env.AuctionHouseFrame:SetDisplayMode(env.AuctionHouseFrameDisplayMode[mode])
+        H.same({ (TitlePlace(env)), env.AuctionHouseFrame.title }, { BLIZZARD_MIDDLE, "Auction House" }, "Blizzard's " .. mode)
+        w.Click("ForeverMarket_Auctions")
+        H.eq((TitlePlace(env)), ours, "back on ours")
+        w.Click("ForeverMarket_Sell")
+        H.eq((TitlePlace(env)), ours, "from one of ours to another")
+    end
+    -- the window closed on our page and opened again on Blizzard's, then ours
+    AH.Reopen(env)
+    w.Settle()
+    H.eq((TitlePlace(env)), BLIZZARD_MIDDLE, "the next visit: Blizzard's page")
+    w.Click("ForeverMarket_Buy")
+    H.eq((TitlePlace(env)), ours, "and ours")
+    -- Auctionator's pages have Blizzard's place too
+    w.Set("useAuctionatorTabs", true)
+    H.same({ w.Page(), (TitlePlace(env)) }, { "Shopping", BLIZZARD_MIDDLE }, "Auctionator's page")
+    H.eq(#w.Errors(), 0, "no error")
 end)

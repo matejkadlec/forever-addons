@@ -72,11 +72,15 @@ local function SortState(tab)
     if type(state) == "table" and tab.sortVersion and state.v ~= tab.sortVersion then state = nil end
     local sig = ColumnSig(tab)
     -- the same columns in another order (Picks' Conf. moved last, FRV-100) or with new ones between them (Picks' Amount,
-    -- FRV-154): the saved sort follows its columns, as long as every column it was saved with is still there
+    -- FRV-154): the saved sort follows its columns, as long as every column it was saved with is still there, one with a
+    -- new title by the title it had (col.was: PPH, now PPD, FRV-1144)
     if type(state) == "table" and type(state.list) == "table" and type(state.sig) == "string" and state.sig ~= sig then
         local old, at, same = {}, {}, true
         for title in string.gmatch(state.sig, "[^|]+") do old[#old + 1] = title end
-        for i, col in ipairs(tab.columns) do at[col.tipTitle or col.title] = i end
+        for i, col in ipairs(tab.columns) do
+            if col.was then at[col.was] = i end
+            at[col.tipTitle or col.title] = i
+        end
         for _, title in ipairs(old) do
             if not at[title] then same = false end
         end

@@ -128,7 +128,7 @@ Each can be turned off in the settings or with `/fpg alerts <name>`; `/fpg alert
 
 | Name | When |
 | --- | --- |
-| `aim` | Your aim can be bought: one chat line with the vendor, a text on the screen (`text`) and a sound (`sound`), once for each aim |
+| `aim` | Your aim can be bought, or you hold the seal for it: one chat line with the vendor (none for a seal you hold), a text on the screen (`text`) and a sound (`sound`), once for each aim |
 | `game` | After each battleground: what it gave and what is left for your aim, such as "Lost Arathi Basin: +189 Honor Points, +1 Arathi Basin Mark, +25 Rank Points: 843 Honor Points and 10 Arathi Basin Marks to go for" and the item. "Won" is green and "Lost" red |
 | `honor` | Your Honor reaches 90% of its cap (50 to 100% in the settings): what to buy now, or that nothing can be bought yet. Also when your Tarnished Undermine Reals reach the same share of theirs and something is worth buying for them |
 | `marks` | You have 28 or more of a mark (10 to 30 in the settings; you can carry 30), those in the bank included: how many are spare and who takes them |

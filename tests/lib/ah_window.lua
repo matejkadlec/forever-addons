@@ -5,6 +5,8 @@
 --   AH.Reopen(env)  closes it and opens it again as the client does: on Blizzard's Buy page
 --   ah.Give         what SetPostItem does with the item once Blizzard's Sell page shows
 --   AH.Leave(env)   a click on Blizzard's own Buy tab: our page hides
+--   AH.Title(env)   the left and right end of the title's text and the window's left edge (real ones with
+--                   UI.Install(env, { geometry = true }), tests/lib/geometry.lua)
 --   AH.Row(env)     the labels of the library's tabs that show, left to right by their anchors
 -- What the real window draws and whether the client stays free of taint is in-game QA.
 
@@ -40,10 +42,27 @@ function AH.Frame(env)
     ah.title = "Auction House"
     function ah:SetDisplayMode(mode)
         self.displayMode = mode
-        if #mode > 0 then self.title = "Auction House" end
+        if #mode > 0 then self:SetTitle("Auction House") end
     end
     function ah:GetDisplayMode() return self.displayMode end
-    function ah:SetTitle(text) self.title = text end
+    -- the title as PortraitFrameTemplate has it (Blizzard_SharedXML: SharedUIPanelTemplates.xml, PortraitFrame.lua): a
+    -- container between the portrait and the X, its text centered in it
+    ah.TitleContainer = env.CreateFrame("Frame", nil, ah)
+    ah.TitleContainer:SetHeight(20)
+    ah.TitleContainer.TitleText = ah.TitleContainer:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    ah.TitleContainer.TitleText:SetPoint("TOP", ah.TitleContainer, "TOP", 0, -5)
+    ah.TitleContainer.TitleText:SetText(ah.title)
+    ah.TitleContainer.moves = 0 -- how often its place was set
+    function ah:SetTitleOffsets(left, right)
+        self.TitleContainer.moves = self.TitleContainer.moves + 1
+        self.TitleContainer:SetPoint("TOPLEFT", self, "TOPLEFT", left or 58, -1)
+        self.TitleContainer:SetPoint("TOPRIGHT", self, "TOPRIGHT", right or -24, -1)
+    end
+    ah:SetTitleOffsets()
+    function ah:SetTitle(text)
+        self.title = text
+        self.TitleContainer.TitleText:SetText(text)
+    end
     -- a right-click on a bag item: Blizzard's Sell page first, then the item into its slot and its search (Give: the test's)
     function ah:SetPostItem(location)
         self:SetDisplayMode(modes.ItemSell)
@@ -63,6 +82,12 @@ end
 
 function AH.Leave(env)
     env.AuctionHouseFrame:SetDisplayMode(env.AuctionHouseFrameDisplayMode.Buy)
+end
+
+function AH.Title(env)
+    local ah = env.AuctionHouseFrame
+    local text, from = ah.TitleContainer.TitleText, ah:GetLeft()
+    return text:GetLeft() - from, text:GetRight() - from
 end
 
 -- "Buying,Shopping": each shown tab must be anchored at the root frame or at the shown tab before it, 3 px from it; the first

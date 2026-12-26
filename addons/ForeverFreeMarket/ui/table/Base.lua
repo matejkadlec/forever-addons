@@ -134,7 +134,7 @@ end
 
 -- the columns' tooltips that are a word of the help page start with its sentence (core/Guide.lua, FM.GUIDE.words, FRV-449)
 local PPG_TIP = FM.GuideWordTip("ppg")
-local PPH_TIP = FM.GuideWordTip("pph", "Picks weighs your gold against your time by its Picks formula (the dropdown on the Picks tab): Maximize PPG does not count time, Optimized profit and Maximize PPH do.")
+local PPD_TIP = FM.GuideWordTip("ppd", "\"?\": not known yet (no price, no buyers or no craft time); such rows always sort last.")
 local MIN_TIP = FM.GuideWordTip("minPrice")
 local ON_AH_TIP = FM.GuideWordTip("onAH")
 -- Picks: the row tooltip's "you list" (Room on the AH) also counts your posts since the snapshot (FRV-67)
@@ -231,6 +231,6 @@ T.FRAME_NAME, T.W, T.ROW_H, T.ROWS, T.TOP, T.FILTER_Y, T.LINE_Y = FRAME_NAME, W,
 T.SUMMARY_Y, T.MAX_COLUMNS, T.H, T.FLIP_STALE, T.GREY, T.GREEN = SUMMARY_Y, MAX_COLUMNS, H, FLIP_STALE, GREY, GREEN
 T.RED, T.YELLOW, T.BLUE, T.ORANGE, T.LEVEL_ICON, T.LEVEL_MARK = RED, YELLOW, BLUE, ORANGE, LEVEL_ICON, LEVEL_MARK
 T.INFO_COLOR, T.WHITE, T.view, T.Money, T.P1g, T.Count, T.PPG_TIP = INFO_COLOR, WHITE, view, Money, P1g, Count, PPG_TIP
-T.PPH_TIP, T.MIN_TIP, T.ON_AH_TIP, T.PICK_ON_AH_TIP, T.C8_TIP = PPH_TIP, MIN_TIP, ON_AH_TIP, PICK_ON_AH_TIP, C8_TIP
+T.PPD_TIP, T.MIN_TIP, T.ON_AH_TIP, T.PICK_ON_AH_TIP, T.C8_TIP = PPD_TIP, MIN_TIP, ON_AH_TIP, PICK_ON_AH_TIP, C8_TIP
 T.C24_TIP, T.LIST_TIP, T.Sold, T.Icon, T.IconText = C24_TIP, LIST_TIP, Sold, Icon, IconText
 T.QualityColor, T.ItemLink, T.Name, T.NewView = QualityColor, ItemLink, Name, NewView

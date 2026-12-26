@@ -12,7 +12,7 @@ local math_max = math.max
 local string_format = string.format
 
 local GREY, GREEN, RED, YELLOW, BLUE, LEVEL_MARK, ORANGE = T.GREY, T.GREEN, T.RED, T.YELLOW, T.BLUE, T.LEVEL_MARK, T.ORANGE
-local WHITE, Money, P1g, Count, PPG_TIP, PPH_TIP = T.WHITE, T.Money, T.P1g, T.Count, T.PPG_TIP, T.PPH_TIP
+local WHITE, Money, P1g, Count, PPG_TIP, PPD_TIP = T.WHITE, T.Money, T.P1g, T.Count, T.PPG_TIP, T.PPD_TIP
 local MIN_TIP, ON_AH_TIP, PICK_ON_AH_TIP, C8_TIP = T.MIN_TIP, T.ON_AH_TIP, T.PICK_ON_AH_TIP, T.C8_TIP
 local C24_TIP, LIST_TIP, Sold, IconText, QualityColor = T.C24_TIP, T.LIST_TIP, T.Sold, T.IconText, T.QualityColor
 local Name = T.Name
@@ -133,23 +133,33 @@ local function OnAH(row)
 end
 FM.TableOnAH = OnAH -- the Watchlist's On AH column (ui/Watch.lua)
 
--- Profit of an hour of crafting = profit per 1g / time per 1g (1g per 1g in 30 min = 2g/h, 50s per 1g in
--- 10 min = 3g/h), a column of its own (Picks weighs gold against time by its Picks formula, FRV-368). A material it
--- crafts adds its crafting time, a bought one none (FRV-69)
--- profit: the profit per craft to take in place of the row's price now (Learn's week, FRV-749)
-local function ProfitPerHour(r, profit)
-    local seconds = FM.CraftRowSeconds(r)
-    profit = type(profit) == "number" and profit or r.profit
-    if not (seconds and seconds > 0 and profit) then return nil end
-    return profit / seconds * 3600
+-- The PPD column of Craft and Learn (FM.ProfitPerDay, trade/calc/Learn.lua; FRV-1144, PPH until 1.230; Learn's by the
+-- week): "?" while it is not known, which sorts last both ways (BuildRows: empty values last). was: the title a sort was
+-- saved with before (SortState, ui/table/Rows.lua)
+local function PerDayColumn(tip, width, learn)
+    return { title = "PPD", was = "PPH", tip = tip, width = width,
+        text = function(r)
+            local v = FM.ProfitPerDay(r, learn)
+            return v and P1g(v, r.approx or (r.avg and r.avg.est > 0)) or (GREY .. "?|r")
+        end,
+        sort = function(r) return (FM.ProfitPerDay(r, learn)) end }
 end
-FM.CraftProfitPerHour = ProfitPerHour -- the row tooltip's Result per craft (ui/RowTips.lua)
 
--- The PPH cell of Craft and Learn (FRV-361: Learn's rows are the same craft rows; v: Learn's own number): "?" while it
--- is not known (no profit or no craft time), which sorts last both ways (BuildRows: empty values last)
-local function PPHCell(r, v)
-    v = v or ProfitPerHour(r)
-    return v and P1g(v, r.approx or (r.avg and r.avg.est > 0)) or (GREY .. "?|r")
+-- What a PPD is made of, for the row tooltip (ui/RowTips.lua): "  4 a day, 43 min of crafting" (FM.ProfitPerDay's pieces
+-- and seconds); under one piece a day "0.2 a day"
+function FM.PerDayText(pieces, seconds)
+    if pieces <= 0 then return GREY .. "  nobody buys it now|r" end
+    local sold = pieces < 0.05 and "under 0.1" or pieces < 0.95 and string_format("%.1f", pieces)
+        or Count(math_max(1, pieces))
+    local time
+    if seconds < 59.5 then
+        time = string_format("%d s", math_max(1, math_floor(seconds + 0.5)))
+    elseif seconds < 59.5 * 60 then
+        time = string_format("%d min", math_floor(seconds / 60 + 0.5))
+    else
+        time = string_format("%.1f", seconds / 3600):gsub("%.0$", "") .. " h"
+    end
+    return GREY .. string_format("  %s a day, %s of crafting|r", sold, time)
 end
 
 -- "5m", "1h", "1h 25m"
@@ -181,7 +191,7 @@ end
 local CRAFT_COLUMNS = {
     { title = "Item", width = 218, align = "LEFT", text = NameCell, sort = function(r) return Name(r.key) end },
     CharColumn("latest", 112),
-    { title = "PPH", tip = PPH_TIP, width = 100, text = PPHCell, sort = ProfitPerHour },
+    PerDayColumn(PPD_TIP, 100, false),
     { title = "PPG", tip = PPG_TIP, width = 96, text = function(r) return P1g(r.p1g, r.approx or (r.avg and r.avg.est > 0)) end,
         sort = function(r) return r.p1g end },
     -- a recipe still to learn shows its cost in the name cell (NameCell); sorting by it is on the Learn tab
@@ -483,13 +493,10 @@ local function Payback(r)
     return cost / profit
 end
 
--- Learn's PPG and PPH, of the same profit
+-- Learn's PPG, of the same profit
 local function LearnPPG(r)
     local _, p1g = FM.LearnProfit(r)
     return p1g
-end
-local function LearnPPH(r)
-    return ProfitPerHour(r, (FM.LearnProfit(r)))
 end
 
 -- "(8 d)" after the crafts (FRV-510): the days n crafts take to sell (FM.PaybackDays), rounded up, "(99+ d)" above 99;
@@ -514,13 +521,13 @@ local function PaybackCell(r)
 end
 FM.TablePaybackCell = PaybackCell -- for the tests
 
--- PPH before PPG and no PPG 7d (FRV-361, 1.99.6: the usual-price PPG stays in the row tooltip); the default sort by PPH
+-- PPD before PPG and no PPG 7d (FRV-361, 1.99.6: the usual-price PPG stays in the row tooltip); the default sort by PPD
 -- (Tabs.lua). Profession and Character last: shown only while the dropdown says "All professions" (ShownCount;
 -- Character also only while more than one of your characters has professions, FRV-12), so the other columns and a
 -- saved sort keep their places; Where to get takes their width then (fill). Pays back is as wide as its longest text
 -- with the days, "1,234 crafts (99+ d)" (FRV-510: 32 px more, from Where to get), Cost as wide as "30 Merchant's Favor"
 -- (FRV-533: 28 px more, from Recipe)
-local LEARN_PPH_TIP = "PPH: profit per hour of crafting, once you know the recipe: the profit of one craft on average over the last 7 days (the last 3 count double; with fewer than 3 days of prices: at the prices now), times the crafts that fit in an hour (each takes its cast time + 0.5s, plus the time to craft the materials it makes itself). \"?\": not known yet (no price or no craft time); such rows always sort last."
+local WEEK_TIP = " Over the last 7 days, or at the prices now with fewer than 3 days of prices; the tooltip has both."
 local LEARN_COLUMNS = {
     { title = "Recipe", width = 186, align = "LEFT", text = LearnNameCell, sort = function(r) return Name(r.key) end },
     CharColumn("learn", 108),
@@ -530,8 +537,8 @@ local LEARN_COLUMNS = {
         width = 114, text = LearnCostCell, sort = function(r) return (LearnCost(r, true)) end, asc = true },
     { title = "Pays back", tip = "Pays back: crafts until the recipe (and the turn-ins of a reputation it needs) has paid for itself, at its profit per craft over the last 7 days, or at the prices now with fewer than 3 days of prices (\"never\" without a profit; grey: from a last seen price), and the days its sales take at the pace you sold your crafted gear in the last 14 days (while that is not known: if always listed, about 3 of every 8 units the market buys; 99+ d above 99 days; no days when the buyers are not known).",
         width = 116, text = PaybackCell, sort = Payback, asc = true },
-    { title = "PPH", tip = LEARN_PPH_TIP, width = 94, text = function(r) return PPHCell(r, LearnPPH(r)) end, sort = LearnPPH },
-    { title = "PPG", tip = PPG_TIP .. " Over the last 7 days, or at the prices now with fewer than 3 days of prices; the tooltip has both.", width = 94,
+    PerDayColumn(PPD_TIP .. WEEK_TIP, 94, true),
+    { title = "PPG", tip = PPG_TIP .. WEEK_TIP, width = 94,
         text = function(r) return P1g(LearnPPG(r)) end, sort = LearnPPG },
     { title = "Where to get", width = 70, align = "LEFT", text = WhereCell, fill = true,
         sort = function(r) return r.route and (WhereText(r.route) or r.route.kind) or "" end },

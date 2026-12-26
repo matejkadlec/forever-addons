@@ -86,7 +86,7 @@ end
 -- tab without sections follows only "Enable row tooltips" (note: what Settings > Tooltips says of it). The Watchlist,
 -- Favorites and Ignored lists show a row as the tab of its best use does (ui/table/Tooltips.lua RowViews)
 local TIP_MATERIALS = "Each material per craft with its price and source, and what the plan does with it: your units, what it buys, what it crafts."
-local TIP_RESULT = "One craft's cost, what it brings after the AH's 5% cut and its profit; Extended Result tooltip adds the rest."
+local TIP_RESULT = "One craft's cost, what it brings after the AH's 5% cut, its profit and its PPD; Extended Result tooltip adds the rest."
 local TIP_SELL = "The price to list at, how it was worked out, and its range in the last 3 days."
 local TIP_MARKET = "What is listed (yours in it), what circulates in 8h and 24h, the buyers a day and your sales."
 local TIP_LEARN = "A recipe you have not learned: every way to learn it, the cheapest, when it pays back and, on Learn, what it adds a day."
@@ -1081,9 +1081,9 @@ end
 
 -- Result per craft of a Craft row: its cost, what it brings after the cut, the profit, the time, what its main
 -- material may cost, the lowest price that pays. Extended Result tooltip off (FRV-546, the default): the cost, after the
--- cut, the profit and the estimates' note only. pick: a pick's, whose Cost, After the cut, Profit and Craft time carry
+-- cut, the profit, the PPD and the estimates' note only. pick: a pick's, whose Cost, After the cut, Profit and Craft time carry
 -- the plan's total, the value times its crafts (FRV-547: pick.matRuns, the "for 7 crafts" of Materials); a Craft or
--- Learn row has no plan and no totals. learn: a Learn row's, whose Profit, PPG and PPH are its week's with the price now
+-- Learn row has no plan and no totals. learn: a Learn row's, whose Profit, PPG and PPD are its week's with the price now
 -- beside them, and what the price now means against the week (FRV-749)
 function FM.TipResult(tt, row, pick, learn)
     local view = FM.TipView(tt)
@@ -1112,6 +1112,10 @@ function FM.TipResult(tt, row, pick, learn)
         Line(tt, "Profit", Both(profit, row.profit) .. Total(row.profit, P1g))
         if more then Line(tt, "PPG", Both(p1g, row.p1g, row.approx)) end
     end
+    -- as the PPD column (FRV-1144), with what it is made of or why it is not known
+    local perDay, pieces, crafting, why = FM.ProfitPerDay(row, learn)
+    Line(tt, "PPD", perDay and Both(perDay, FM.ProfitPerDay(row), row.approx) .. FM.PerDayText(pieces, crafting)
+        or GREY .. "? (" .. why .. ")|r")
     if week then
         local under = FM.LearnPriceUnder(row)
         if under then
@@ -1131,8 +1135,6 @@ function FM.TipResult(tt, row, pick, learn)
     if seconds and runs then
         -- a pick: the time and the plan's (FRV-547), "Craft time: 1m 14s (8m 35s total)"
         Line(tt, "Craft time", Duration(seconds) .. GREY .. "  (|r" .. Duration(seconds * runs) .. GREY .. " total)|r")
-        local perHour = FM.CraftProfitPerHour and FM.CraftProfitPerHour(row)
-        if perHour then Line(tt, "PPH", P1g(perHour, row.approx) .. GREY .. "  of crafting|r") end
     elseif seconds then
         local per1g = TimePer1g(row)
         -- the materials it crafts add their crafting time, bought ones none (FRV-69)
@@ -1140,11 +1142,6 @@ function FM.TipResult(tt, row, pick, learn)
             or "  incl. 0.5s between crafts"
         Line(tt, "Craft time", string_format("%.1fs", seconds) .. GREY .. incl .. "|r"
             .. (per1g and (GREY .. "  ·  |r" .. Duration(per1g) .. GREY .. " per 1g of materials|r") or ""))
-        local perHour = FM.CraftProfitPerHour and FM.CraftProfitPerHour(row)
-        local weekHour = week and FM.CraftProfitPerHour and FM.CraftProfitPerHour(row, profit)
-        if perHour or weekHour then Line(tt, "PPH", Both(weekHour, perHour, row.approx) .. GREY .. "  of crafting|r") end
-    else
-        Line(tt, "PPH", GREY .. "? (craft time unknown until the recipe is read in the profession window)|r")
     end
     if row.mainKey and row.maxMat then
         Line(tt, "Max " .. Name(row.mainKey), (row.maxMat > 0 and Money(row.maxMat) or (RED .. "none|r")) .. GREY .. "  keeps 10% profit|r")

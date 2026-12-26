@@ -336,7 +336,7 @@ H.test("vendor prices: the merchant is read when it opens and when its list chan
     H.eq(next(r.vendorSeen), nil, "nothing read after the close")
 end)
 
--- FRV-69: the crafting time of a Craft row (PPH, time per 1g) counts the materials it crafts, none it buys
+-- FRV-69: the crafting time of a Craft row (PPD, time per 1g) counts the materials it crafts, none it buys
 H.test("craft seconds: a row's own cast time plus its crafted materials' per unit, bought ones and unknown casts 0", function()
     local FM = Load()
     FM.CraftSeconds = function(craft) return craft.testSecs end -- the cast time plus the gap, as the spell gives it

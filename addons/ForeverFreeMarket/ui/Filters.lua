@@ -77,7 +77,7 @@ local OPTIONS = {
     -- Craft (FRV-291) and Learn (FRV-290): the same words, Craft's checked by default (its list until 1.80), Learn's not
     { key = "profitable", label = "Profitable",
         tip = string_format(PROFITABLE_TIP, "crafts that earn, at least 1c per item and the settings page's Min. Craft profit (Marketplace tab, Rows: a % of what one item costs and / or an amount) (default on).",
-            "", "every craft, losing ones too, their PPH and PPG in red: sorted by PPH or PPG the smallest loss comes right after the crafts that earn.") },
+            "", "every craft, losing ones too, their PPD and PPG in red: sorted by PPD or PPG the smallest loss comes right after the crafts that earn.") },
     { key = "learnProfitable", label = "Profitable",
         tip = string_format(PROFITABLE_TIP, "recipes whose craft earns: a PPG above 0 over the last 7 days, and a profit on 80% of those days (the last 3 count double); with fewer than 3 days of prices, a PPG above 0 at the prices now (default off).",
             " (default)", "every recipe you can still learn, losing ones too.") },
