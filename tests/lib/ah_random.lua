@@ -289,6 +289,17 @@ function Random.Run(profile, seed, steps)
             if all then Finding("denied", "the chat says a cancel was not done, and then it goes through") end
         end
     end
+    -- Whether a single auction of the item was bought more than 10 s after the last PlaceBid for it: the AddOn waits that long
+    local function AnsweredLate(id)
+        for _, b in ipairs(S.bought) do
+            local asked
+            for _, call in ipairs(w.calls) do
+                if b.item == id and call.name == "PlaceBid" and call.args[1] == b.id and call.at <= b.at then asked = call.at end
+            end
+            if asked and b.at - asked > 10 then return true end
+        end
+        return false
+    end
     local outsideSeen = 0
     local function Check()
         if #w.errors > 0 then
@@ -304,7 +315,8 @@ function Random.Run(profile, seed, steps)
         for id, wanted in pairs(need) do
             local got = Sc.Bought(w, id)
             if got > wanted then
-                Finding("overbuy", (AH.ITEMS[id].stack > 1 and "a stackable good" or "an item sold per auction") .. ": more units bought than the row's Need")
+                Finding("overbuy", (AH.ITEMS[id].stack > 1 and "a stackable good" or "an item sold per auction") .. ": more units bought than the row's Need"
+                    .. (AnsweredLate(id) and ", one of them more than 10 s after its click" or ""))
             end
         end
         for i = outsideSeen + 1, #w.outside do Finding("outside", w.outside[i].name .. " was called outside a click") end

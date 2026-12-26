@@ -71,8 +71,8 @@ local KNOWN = {
     { kind = "denied", text = "the chat says a cancel was not done, and then it goes through", ticket = "FRV-1039", profile = "evening", seeds = { 21 } },
     { kind = "stuck", text = "purchases are held after 45 quiet seconds", ticket = "FRV-1041", profile = "drops", seeds = { 16, 24, 31 } },
     { kind = "stuck", text = "the AH counts as busy after 45 quiet seconds: posting several auctions", ticket = "FRV-1041", story = PostingSeveral },
-    -- (what is left of FRV-1034's: only when an answer takes more than 10 s, which nobody has seen)
-    { kind = "overbuy", text = "an item sold per auction: more units bought than the row's Need", ticket = "FRV-1178", story = TwoBought },
+    -- (what is left of FRV-1034's: only when an answer takes more than 10 s, which nobody has seen. Any other one is new)
+    { kind = "overbuy", text = "an item sold per auction: more units bought than the row's Need, one of them more than 10 s after its click", ticket = "FRV-1178", story = TwoBought },
 }
 
 local function Known(finding)
