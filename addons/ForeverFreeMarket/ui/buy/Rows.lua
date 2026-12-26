@@ -5,6 +5,10 @@ local _, FM = ...
 -- of its own (U.page, ui/ah/BuyPage.lua makes it). Nothing of Auctionator's code is used. Its columns, rows, row tooltip, texts, filter-row controls, the listings
 -- panel and the bar are FM fields here (the marketplace's files in ui/table/ have only the branches that call them); the
 -- lists and the numbers are trade/Buy.lua's. Loaded before ui/table/.
+-- The files of ui/buy/ (FRV-1073; one ui/Buy.lua until 1.229.12), in the .toc's order: Rows.lua (this one: the prices and
+-- rows of the list, the selection), Bar.lua (the columns, the bar's numbers, the listings' lines, the row tooltip),
+-- Queue.lua (the price checks), Buying.lua (what a click on Buy or Bid does), Frames.lua (the frames and the events). A
+-- file takes from FM.BuyParts what it needs at its top and hands on what the files after it use at its end
 --   * Layout: the filter row (the search box right of the window's portrait), under it the search's line (FRV-732), then left the list (BUY_LIST_W wide), right the
 --     selected item's listings with Refresh, under both the bar:
 --     Units, Up to, Total (avg each) and Buy (FRV-496)
@@ -58,9 +62,10 @@ local tostring = tostring
 local tonumber = tonumber
 local math_floor = math.floor
 local math_max = math.max
-local math_min = math.min
-local string_format = string.format
 local table_sort = table.sort
+
+FM.BuyParts = {} -- the files of ui/buy/ share their top-level locals here
+local BP = FM.BuyParts
 
 local GREY = "|cFF9D9D9D"
 local ORANGE = "|cFFFF9933"
@@ -145,7 +150,8 @@ local function SetSearchText(text)
     if U.page then U.page.search.buy = text end
 end
 
-local UpdateBar = function() end -- set below (the panel and the bar update together)
+BP.DrawBar = function() end -- set in ui/buy/Frames.lua (the panel and the bar update together)
+local UpdateBar = function() BP.DrawBar() end
 
 local function Shown()
     return U.page ~= nil and U.page.frame:IsVisible() == true
@@ -510,3 +516,12 @@ function FM.BuyTabRows(levels, columns, lookup)
     return out
 end
 
+-- Handed on to the files after this one
+BP.GREY, BP.ORANGE, BP.GREEN, BP.LABEL, BP.HEAD, BP.QUEUE_KEEP = GREY, ORANGE, GREEN, LABEL, HEAD, QUEUE_KEEP
+BP.BOUGHT_AGAIN, BP.SAID_KEEP, BP.RECHECK, BP.UPTO_NAME = BOUGHT_AGAIN, SAID_KEEP, RECHECK, UPTO_NAME
+BP.BID_NAME, BP.U, BP.IsNumber, BP.Money, BP.Count, BP.Name = BID_NAME, U, IsNumber, Money, Count, Name
+BP.QualityName, BP.Settings, BP.ListId, BP.SearchText = QualityName, Settings, ListId, SearchText
+BP.SetSearchText, BP.UpdateBar, BP.Shown, BP.Refresh, BP.AskId = SetSearchText, UpdateBar, Shown, Refresh, AskId
+BP.Searched, BP.PriceOf, BP.FailedText, BP.CheckText, BP.Ladder = Searched, PriceOf, FailedText, CheckText, Ladder
+BP.MoreListed, BP.WholeShown, BP.PauseClicks, BP.ClicksPaused = MoreListed, WholeShown, PauseClicks, ClicksPaused
+BP.Select = Select

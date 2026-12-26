@@ -1,3 +1,22 @@
+local _, FM = ...
+
+-- The Buying tab's columns, the numbers of its bar (the form: units and Up to), the listings' lines, the row tooltip and the
+-- texts of an empty list and the footer
+-- (what the files of ui/buy/ share: its first one, Rows.lua)
+
+local string_format = string.format
+local math_min = math.min
+local table_sort = table.sort
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+
+local BP = FM.BuyParts
+local GREY, ORANGE, GREEN, LABEL, HEAD, U = BP.GREY, BP.ORANGE, BP.GREEN, BP.LABEL, BP.HEAD, BP.U
+local IsNumber, Money, Count, Name, QualityName = BP.IsNumber, BP.Money, BP.Count, BP.Name, BP.QualityName
+local Settings, ListId, SearchText, PriceOf, Ladder = BP.Settings, BP.ListId, BP.SearchText, BP.PriceOf, BP.Ladder
+local MoreListed, WholeShown, PauseClicks = BP.MoreListed, BP.WholeShown, BP.PauseClicks
+
 ---------------------------------------------------------------- columns
 
 local function CheapestText(r)
@@ -318,3 +337,6 @@ function FM.BuyFooterNote()
     return string_format("  ·  %d of %d checked live", live, #U.rows) .. (U.all and U.all.waits and "  ·  " .. U.all.waits or "")
 end
 
+-- Handed on to the files after this one
+BP.InCombat, BP.FirstCheck, BP.Form, BP.FollowAnswer, BP.UpTo = InCombat, FirstCheck, Form, FollowAnswer, UpTo
+BP.Share, BP.BidLines, BP.SelectedRow = Share, BidLines, SelectedRow

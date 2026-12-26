@@ -23,7 +23,7 @@ local ADDON = "addons/ForeverFreeMarket"
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/sources/",
     "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/SkillUpData.lua",
     "trade/SkillUp.lua", "trade/Watch.lua", "trade/Buy.lua", "ui/Layers.lua", "ui/Watch.lua", "ui/Database.lua", "ui/Upgrades.lua",
-    "trade/Variants.lua", "ui/Buy.lua", "ui/Sell.lua", "ui/Auctions.lua", H.MARKET_TABLE, "ui/Help.lua" }
+    "trade/Variants.lua", "ui/buy/", "ui/Sell.lua", "ui/Auctions.lua", H.MARKET_TABLE, "ui/Help.lua" }
 
 -- The page loaded, with no key bound and the saved data of a fresh install
 local function Page()
@@ -230,7 +230,7 @@ H.test("help: the window opens and closes from the ?, the sniper's ?, /ffm help 
     H.eq(H.MarketTableSource():find('help:SetScript("OnClick", function() FM.HelpToggle() end)', 1, true) ~= nil, true,
         "the title bar's ?")
     H.eq(source("ui/sniper/Frame.lua"):find('FM.HelpToggle("sniper")', 1, true) ~= nil, true, "the sniper's ?")
-    H.eq(source("ui/SettingsPanel.lua"):find('Button(g, "Open help", 130, function() if FM.HelpFromSettings then FM.HelpFromSettings() end end', 1, true) ~= nil,
+    H.eq(source("ui/settings/Tabs.lua"):find('Button(g, "Open help", 130, function() if FM.HelpFromSettings then FM.HelpFromSettings() end end', 1, true) ~= nil,
         true, "the About tab")
     local S, senv = H.LoadAddon(ADDON, { "core/Core.lua", "core/SlashCommands.lua" })
     local toggled = 0

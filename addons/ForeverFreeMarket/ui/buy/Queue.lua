@@ -1,3 +1,20 @@
+local _, FM = ...
+
+-- The Buying tab's price checks: what is asked for in the search queue and when (Drive), and what another tab shows here
+-- (what the files of ui/buy/ share: its first one, Rows.lua)
+
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tostring = tostring
+
+local BP = FM.BuyParts
+local QUEUE_KEEP, RECHECK, U, Settings, ListId = BP.QUEUE_KEEP, BP.RECHECK, BP.U, BP.Settings, BP.ListId
+local SearchText, SetSearchText, UpdateBar, Shown = BP.SearchText, BP.SetSearchText, BP.UpdateBar, BP.Shown
+local Refresh, AskId, Searched, PriceOf, WholeShown = BP.Refresh, BP.AskId, BP.Searched, BP.PriceOf, BP.WholeShown
+local Select = BP.Select
+local SelectedRow = BP.SelectedRow
+
 ---------------------------------------------------------------- the queue
 
 -- Asks the search queue for an item for the tab (selected: the selected row, which somebody waits for; else in the
@@ -246,3 +263,6 @@ function FM.BuyShowList(id, checkAll)
     return true
 end
 
+-- Handed on to the files after this one
+BP.Ask, BP.Drive, BP.SetList, BP.KeepWithList, BP.CannotShow = Ask, Drive, SetList, KeepWithList, CannotShow
+BP.ShowOn = ShowOn

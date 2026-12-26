@@ -30,11 +30,8 @@ addons/ForeverFreeMarket/trade/picks/Craft.lua function EvaluateCraft 548
 addons/ForeverFreeMarket/trade/picks/Plan.lua lines 1895
 addons/ForeverFreeMarket/trade/picks/Plan.lua upvalues Finished until FRV-1075
 addons/ForeverFreeMarket/trade/picks/Plan.lua function FM.PlanPass 1858
-addons/ForeverFreeMarket/ui/Buy.lua lines until FRV-1073
 addons/ForeverFreeMarket/ui/RowTips.lua lines 1311
 addons/ForeverFreeMarket/ui/Sell.lua lines 1580
-addons/ForeverFreeMarket/ui/SettingsPanel.lua lines until FRV-1073
-addons/ForeverFreeMarket/ui/SettingsPanel.lua locals until FRV-1073
 addons/ForeverFreeMarket/ui/Upgrades.lua lines 1641
 addons/ForeverFreeMarket/ui/table/Frame.lua function CreateTable 619
 addons/ForeverFreeMarket/ui/table/Tooltips.lua lines 1652

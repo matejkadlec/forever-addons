@@ -1,3 +1,24 @@
+local _, FM = ...
+
+-- Buying and bidding on the Buying tab: what a click on Buy or Bid does (the steps in trade/Purchase.lua), what the bar says
+-- of the last purchase and its status line
+-- (what the files of ui/buy/ share: its first one, Rows.lua)
+
+local math_max = math.max
+local math_min = math.min
+local table_sort = table.sort
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local pcall = pcall
+
+local BP = FM.BuyParts
+local GREY, ORANGE, GREEN, BOUGHT_AGAIN, SAID_KEEP = BP.GREY, BP.ORANGE, BP.GREEN, BP.BOUGHT_AGAIN, BP.SAID_KEEP
+local U, IsNumber, Money, Count, Name, UpdateBar = BP.U, BP.IsNumber, BP.Money, BP.Count, BP.Name, BP.UpdateBar
+local Shown, Refresh, AskId, FailedText, CheckText = BP.Shown, BP.Refresh, BP.AskId, BP.FailedText, BP.CheckText
+local Ladder, MoreListed, PauseClicks, ClicksPaused = BP.Ladder, BP.MoreListed, BP.PauseClicks, BP.ClicksPaused
+local InCombat, FirstCheck, UpTo, SelectedRow = BP.InCombat, BP.FirstCheck, BP.UpTo, BP.SelectedRow
+
 ---------------------------------------------------------------- buying (FRV-496, trade/Purchase.lua)
 
 -- Why nothing can be bought or bid on now with prices of time at (nil: no live ones), nil when it can
@@ -413,3 +434,7 @@ local function StatusText(offer, why, at, bidWhy, waits)
     return table.concat(parts, GREY .. "  ·  |r")
 end
 
+-- Handed on to the files after this one
+BP.Picked, BP.Chosen, BP.FollowPicked, BP.PickedWait = Picked, Chosen, FollowPicked, PickedWait
+BP.PickedTake, BP.Offer, BP.BidForm, BP.BidOffer, BP.BID_TEXT = PickedTake, Offer, BidForm, BidOffer, BID_TEXT
+BP.AUCTION_TEXT, BP.Seen, BP.StatusText = AUCTION_TEXT, Seen, StatusText

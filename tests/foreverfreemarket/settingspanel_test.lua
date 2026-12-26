@@ -1,4 +1,4 @@
--- ForeverFreeMarket ui/SettingsPanel.lua: the settings page (FRV-255: tabs General, Marketplace, Picks, Sniper, Watchlist,
+-- ForeverFreeMarket ui/settings/: the settings page (FRV-255: tabs General, Marketplace, Picks, Sniper, Watchlist,
 -- Tabs since FRV-330, Tooltips since FRV-546 and About, in this order since FRV-587; groups in bordered boxes; short labels with the details in tooltips; sliders for
 -- percentages and hours).
 -- Rules:
@@ -138,9 +138,11 @@ local function Load(saved, withTable, withTour, setup)
         RegisterAddOnCategory = function() end,
         RegisterCanvasLayoutSubcategory = function() return {} end,
     }
-    local chunk = assert(loadfile("addons/ForeverFreeMarket/ui/SettingsPanel.lua"))
-    setfenv(chunk, env)
-    chunk("ForeverFreeMarket", FM)
+    for _, file in ipairs(H.FolderFiles("addons/ForeverFreeMarket", "ui/settings/")) do
+        local chunk = assert(loadfile("addons/ForeverFreeMarket/" .. file))
+        setfenv(chunk, env)
+        chunk("ForeverFreeMarket", FM)
+    end
     local plans = 0
     FM.trade = {}
     FM.RequestPass = function() plans = plans + 1 end

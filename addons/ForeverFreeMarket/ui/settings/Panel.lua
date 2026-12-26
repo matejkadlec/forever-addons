@@ -1,9 +1,29 @@
+local _, FM = ...
+
+-- The settings page itself: its place in the game's options, the header, the tab row and the scroll frames, and the gear that
+-- opens it (FM.SettingsGear)
+-- (what the files of ui/settings/ share: its first one, Texts.lua)
+
+local CreateFrame = CreateFrame
+local math_floor = math.floor
+local type = type
+local ipairs = ipairs
+
+local SP = FM.SettingsParts
+local CONTENT_W, CONTENT_TOP, LINE_ABOVE, FIRST_HEAD_Y = SP.CONTENT_W, SP.CONTENT_TOP, SP.LINE_ABOVE, SP.FIRST_HEAD_Y
+local inputs, dropdowns, pageKeys, SCOPE_CHOICES = SP.inputs, SP.dropdowns, SP.pageKeys, SP.SCOPE_CHOICES
+local SCOPE_TIP, SCOPE_KEPT = SP.SCOPE_TIP, SP.SCOPE_KEPT
+local Refresh, RefreshInputsLater, ShowTip, HideTip = SP.Refresh, SP.RefreshInputsLater, SP.ShowTip, SP.HideTip
+local HookTip = SP.HookTip
+local TAB_NAMES, BUILD = SP.TAB_NAMES, SP.BUILD
+
 local PARENT_CATEGORY_NAME = "Jim's Forever AddOns"
 local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 local CHILD_CATEGORY_NAME = "Free Market"
 local CHILD_DESCRIPTION = "Auction House logger, marketplace and sniper"
 local tabs = {} -- per tab: { name, button, scroll, content, y }
 local current = 1 -- the tab shown: the one used last, for the session (FRV-255)
+
 local function GetCategoryID(category)
     if not category then return nil end
     return (category.GetID and category:GetID()) or category.ID
@@ -68,7 +88,7 @@ local function ShowTab(index)
     if not tabs[index] then index = 1 end
     current = index
     for i, tab in ipairs(tabs) do tab.scroll:SetShown(i == index) end
-    if PanelTemplates_SetTab then PanelTemplates_SetTab(page, index) end
+    if PanelTemplates_SetTab then PanelTemplates_SetTab(SP.page, index) end
     RefreshInputsLater()
 end
 FM.SettingsShowTab = ShowTab -- for the tests
@@ -92,15 +112,15 @@ function FM.SettingsInputOf(settingKey)
 end
 
 function FM.SettingsPage()
-    return page
+    return SP.page
 end
 
 -- "Settings scope [All characters]" at the header's top right, in place of the grey note of FRV-228 (FRV-254)
 local function ScopeDropdown()
-    local dd = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    local dd = CreateFrame("DropdownButton", nil, SP.page, "WowStyle1DropdownTemplate")
     dd:SetWidth(130)
-    dd:SetPoint("TOPRIGHT", page, "TOPRIGHT", -16, -12)
-    local label = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    dd:SetPoint("TOPRIGHT", SP.page, "TOPRIGHT", -16, -12)
+    local label = SP.page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     label:SetPoint("RIGHT", dd, "LEFT", -10, 0)
     label:SetText("Settings scope")
     if dd.SetupMenu then
@@ -126,25 +146,25 @@ function FM.RegisterSettingsPanel()
         return
     end
 
-    page = CreateFrame("Frame", "ForeverMarketSettingsPanel")
+    SP.page = CreateFrame("Frame", "ForeverMarketSettingsPanel")
 
     -- the header of every tab: the title with the version, the description, Defaults and Settings scope at the right
-    local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
+    local title = SP.page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", SP.page, "TOPLEFT", 16, -16)
     title:SetText("|cFFFF8000Forever|r Free Market |cFF0070DD[Core]|r")
-    local version = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    local version = SP.page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     version:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1)
     version:SetText("v" .. (FM.GetVersion and FM.GetVersion() or "?"))
-    local description = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    description:SetPoint("TOPLEFT", page, "TOPLEFT", 18, -40)
+    local description = SP.page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    description:SetPoint("TOPLEFT", SP.page, "TOPLEFT", 18, -40)
     description:SetText(CHILD_DESCRIPTION)
     local scopeLabel = ScopeDropdown()
     -- canvas pages get no Blizzard "Defaults" button, so the page has its own (addons/AGENTS.md)
-    local defaults = CreateFrame("Button", "ForeverMarketSettingsDefaults", page, "UIPanelButtonTemplate")
+    local defaults = CreateFrame("Button", "ForeverMarketSettingsDefaults", SP.page, "UIPanelButtonTemplate")
     defaults:SetSize(90, 22)
     defaults:SetPoint("RIGHT", scopeLabel, "LEFT", -16, 0)
     defaults:SetText("Defaults")
-    defaults:SetScript("OnClick", function() FM.AskSettingsDefaults(page, FM.SettingsTab()) end) -- ui/SettingsDefaults.lua
+    defaults:SetScript("OnClick", function() FM.AskSettingsDefaults(SP.page, FM.SettingsTab()) end) -- ui/SettingsDefaults.lua
     defaults:SetScript("OnEnter", function(self)
         ShowTip(self, nil, "Defaults", "Asks what goes back to its default: the settings of this tab or of every tab, and if you like what is set in the windows. Enable marketplace, Enable sniper and the Settings scope stay; a chat line offers Undo.")
     end)
@@ -153,9 +173,9 @@ function FM.RegisterSettingsPanel()
     -- Blizzard's top tabs (PanelTopTabButtonTemplate, the macro window's) under the header, 3 px apart
     -- (PanelTemplates_AnchorTabs); the template puts each into page.Tabs (parentArray "Tabs")
     for i, name in ipairs(TAB_NAMES) do
-        local button = CreateFrame("Button", "ForeverMarketSettingsTab" .. i, page, "PanelTopTabButtonTemplate")
-        if type(page.Tabs) ~= "table" then page.Tabs = {} end
-        if page.Tabs[#page.Tabs] ~= button then page.Tabs[#page.Tabs + 1] = button end -- a client without the parentArray
+        local button = CreateFrame("Button", "ForeverMarketSettingsTab" .. i, SP.page, "PanelTopTabButtonTemplate")
+        if type(SP.page.Tabs) ~= "table" then SP.page.Tabs = {} end
+        if SP.page.Tabs[#SP.page.Tabs] ~= button then SP.page.Tabs[#SP.page.Tabs + 1] = button end -- a client without the parentArray
         button:SetID(i)
         button:SetText(name)
         button.tabIndex = i
@@ -163,11 +183,11 @@ function FM.RegisterSettingsPanel()
             if PlaySound and SOUNDKIT then PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB) end
             ShowTab(self.tabIndex)
         end)
-        if i == 1 then button:SetPoint("TOPLEFT", page, "TOPLEFT", 14, -58) end
+        if i == 1 then button:SetPoint("TOPLEFT", SP.page, "TOPLEFT", 14, -58) end
         -- each tab scrolls on its own (FRV-145: the page outgrew the settings area of about 600 px; FRV-255 one per tab)
-        local scroll = CreateFrame("ScrollFrame", "ForeverMarketSettingsScroll" .. i, page, "ScrollFrameTemplate")
-        scroll:SetPoint("TOPLEFT", page, "TOPLEFT", 0, CONTENT_TOP)
-        scroll:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -16, 4)
+        local scroll = CreateFrame("ScrollFrame", "ForeverMarketSettingsScroll" .. i, SP.page, "ScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT", SP.page, "TOPLEFT", 0, CONTENT_TOP)
+        scroll:SetPoint("BOTTOMRIGHT", SP.page, "BOTTOMRIGHT", -16, 4)
         local bar = scroll.ScrollBar
         if type(bar) == "table" and bar.SetHideIfUnscrollable then bar:SetHideIfUnscrollable(true) end
         local content = CreateFrame("Frame", "ForeverMarketSettingsContent" .. i, scroll)
@@ -178,13 +198,13 @@ function FM.RegisterSettingsPanel()
         end)
         tabs[i] = { name = name, button = button, scroll = scroll, content = content, y = FIRST_HEAD_Y }
     end
-    if PanelTemplates_SetNumTabs then PanelTemplates_SetNumTabs(page, #TAB_NAMES) end
+    if PanelTemplates_SetNumTabs then PanelTemplates_SetNumTabs(SP.page, #TAB_NAMES) end
     -- a thin line under the tabs, where the selected one joins the page
-    local line = page:CreateTexture(nil, "ARTWORK")
+    local line = SP.page:CreateTexture(nil, "ARTWORK")
     line:SetColorTexture(0.4, 0.4, 0.4, 0.8)
     line:SetHeight(1)
-    line:SetPoint("TOPLEFT", page, "TOPLEFT", 12, CONTENT_TOP + LINE_ABOVE + 1)
-    line:SetPoint("TOPRIGHT", page, "TOPRIGHT", -12, CONTENT_TOP + LINE_ABOVE + 1)
+    line:SetPoint("TOPLEFT", SP.page, "TOPLEFT", 12, CONTENT_TOP + LINE_ABOVE + 1)
+    line:SetPoint("TOPRIGHT", SP.page, "TOPRIGHT", -12, CONTENT_TOP + LINE_ABOVE + 1)
 
     for _, tab in ipairs(tabs) do
         BUILD[tab.name](tab)
@@ -192,17 +212,17 @@ function FM.RegisterSettingsPanel()
     end
     ShowTab(current)
 
-    page:SetScript("OnShow", function()
+    SP.page:SetScript("OnShow", function()
         Refresh()
         RefreshInputsLater()
     end)
     -- Settings' own callbacks: its "Restore All Defaults" (asked there already: every tab, nothing of the windows, with
     -- the same Undo, FRV-601) and a refresh when the page is shown
-    page.OnDefault = function() FM.ResetSettings(nil, false) end
-    page.OnRefresh = Refresh
+    SP.page.OnDefault = function() FM.ResetSettings(nil, false) end
+    SP.page.OnRefresh = Refresh
 
     local parentPanel = EnsureForeverAddOnsCategory()
-    FM.settingsCategory = Settings.RegisterCanvasLayoutSubcategory(parentPanel.foreverCategory, page, CHILD_CATEGORY_NAME)
+    FM.settingsCategory = Settings.RegisterCanvasLayoutSubcategory(parentPanel.foreverCategory, SP.page, CHILD_CATEGORY_NAME)
     AddOverviewEntry(parentPanel, FM.settingsCategory)
     Refresh()
 end

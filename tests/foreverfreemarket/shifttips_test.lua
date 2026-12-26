@@ -367,7 +367,8 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186 and FRV-
     local files = {}
     for _, file in ipairs(H.MARKET_TABLE) do files[#files + 1] = file:sub(#"ui/" + 1) end -- "table/Base.lua", ...
     for _, file in ipairs({ "Filters.lua", "Performance.lua", "Upgrades.lua", "Watch.lua", "Database.lua", "Listings.lua",
-        "Buy.lua", "Sell.lua", "AuctionsCancel.lua", "AddPick.lua", "ah/Host.lua" }) do
+        "buy/Rows.lua", "buy/Bar.lua", "buy/Queue.lua", "buy/Buying.lua", "buy/Frames.lua", "Sell.lua", "AuctionsCancel.lua",
+        "AddPick.lua", "ah/Host.lua" }) do
         files[#files + 1] = file
     end
     for _, file in ipairs(files) do
@@ -417,17 +418,18 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186 and FRV-
         "Listings.lua frame \"both\"",                 -- a listing right of Buying's and Selling's list: what a click does and
                                                        -- the worn item with Shift (FRV-938)
         "Listings.lua refresh \"shift\"",              -- its Refresh
-        "Buy.lua widget kind",                         -- Buying's search row and bar (Tip): all "shift", its buttons too
-        "Buy.lua category \"shift\"",
-        "Buy.lua bid \"shift\"",
-        "Buy.lua buy \"shift\"",
+        "buy/Frames.lua widget kind",                  -- Buying's search row and bar (Tip): all "shift", its buttons too
+        "buy/Frames.lua category \"shift\"",
+        "buy/Frames.lua bid \"shift\"",
+        "buy/Frames.lua buy \"shift\"",
         "Sell.lua widget kind",                        -- the post bar (Tip): all "shift", Max and Post too
         "AuctionsCancel.lua widget \"shift\"",         -- the ban icon, Undercut scan, Cancel undercut
         "AddPick.lua frame kind or \"shift\"",
         "ah/Host.lua page.button \"shift\"",           -- the tabs in the Auction House window
     }, "every helper call and its kind")
     -- no button of these files says "hover" (FRV-937): the kinds given through the helpers above
-    for _, file in ipairs({ "Buy.lua", "Sell.lua", "AuctionsCancel.lua", "AddPick.lua", "Watch.lua", "Listings.lua", "ah/Host.lua" }) do
+    for _, file in ipairs({ "buy/Rows.lua", "buy/Bar.lua", "buy/Queue.lua", "buy/Buying.lua", "buy/Frames.lua", "Sell.lua",
+        "AuctionsCancel.lua", "AddPick.lua", "Watch.lua", "Listings.lua", "ah/Host.lua" }) do
         local text = assert(io.open(base .. file, "r")):read("*a")
         H.eq(text:find('"hover"', 1, true), nil, file .. ": nothing on plain hover")
     end

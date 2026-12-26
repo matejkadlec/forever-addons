@@ -1,3 +1,32 @@
+local _, FM = ...
+
+-- The eight tabs of the settings page: what each one holds (BUILD.<name>, in the order of TAB_NAMES)
+-- (what the files of ui/settings/ share: its first one, Texts.lua)
+
+local CreateFrame = CreateFrame
+local string_format = string.format
+local math_floor = math.floor
+local ipairs = ipairs
+
+local SP = FM.SettingsParts
+local REPORT_URL, AUTHOR_LINE, CONTENT_W, GROUP_X = SP.REPORT_URL, SP.AUTHOR_LINE, SP.CONTENT_W, SP.GROUP_X
+local CHECK_ROW, CHILD_INDENT, COL2_X, CONTROL_X = SP.CHECK_ROW, SP.CHILD_INDENT, SP.COL2_X, SP.CONTROL_X
+local keyTexts, dependents, pageKeys, sectionChecks = SP.keyTexts, SP.dependents, SP.pageKeys, SP.sectionChecks
+local PART_TIPS, AuctionatorTip, DropTablesTip = SP.PART_TIPS, SP.AuctionatorTip, SP.DropTablesTip
+local AutoScanTip, AutoChatTip, PRIORITY_NOTE = SP.AutoScanTip, SP.AutoChatTip, SP.PRIORITY_NOTE
+local RESET_PLACES_TIP, SELL_LENGTH_CHOICES = SP.RESET_PLACES_TIP, SP.SELL_LENGTH_CHOICES
+local SELL_LENGTH_TIP, SELL_BID_TIP, AH_OPEN_CHOICES = SP.SELL_LENGTH_TIP, SP.SELL_BID_TIP, SP.AH_OPEN_CHOICES
+local AHOpenBlocked, AHOpenTip, DATE_CHOICES, DATE_TIP = SP.AHOpenBlocked, SP.AHOpenTip, SP.DATE_CHOICES, SP.DATE_TIP
+local REQUIRE_UNITS_TIP, NO_PLAN_NOTE = SP.REQUIRE_UNITS_TIP, SP.NO_PLAN_NOTE
+local WATCH_CHANNELS_NOTE, AuctionatorTabsTip = SP.WATCH_CHANNELS_NOTE, SP.AuctionatorTabsTip
+local TAB_SIZE_TIP, TAB_FONT_TIP = SP.TAB_SIZE_TIP, SP.TAB_FONT_TIP
+local Refresh, CheckTip, Group, EndGroup, Check = SP.Refresh, SP.CheckTip, SP.Group, SP.EndGroup, SP.Check
+local TabCheck, BoxRow, ScaleBox, SliderRow = SP.TabCheck, SP.BoxRow, SP.ScaleBox, SP.SliderRow
+local DropdownRow, TabSizeRow, NoPlanRow, Button = SP.DropdownRow, SP.TabSizeRow, SP.NoPlanRow, SP.Button
+local Text, SoundPicker, SniperSoundRows = SP.Text, SP.SoundPicker, SP.SniperSoundRows
+local MinProfitRows, ThresholdRows = SP.MinProfitRows, SP.ThresholdRows
+local Keybinds, AHKeyRow = SP.Keybinds, SP.AHKeyRow
+
 ---------------------------------------------------------------- the tabs
 
 -- Every tab with its groups: first what the AddOn does, then how it looks (Tabs, Tooltips), About last (FRV-587; the
@@ -392,7 +421,7 @@ end
 function BUILD.About(tab)
     local g = Group(tab, "Forever Free Market [Core]")
     -- four lines (the author first, FRV-331), Refresh fills them
-    infoText = Text(g, AUTHOR_LINE .. "\nVersion ?\nRealm: ?\nItems tracked: ?", "GameFontHighlight")
+    SP.infoText = Text(g, AUTHOR_LINE .. "\nVersion ?\nRealm: ?\nItems tracked: ?", "GameFontHighlight")
     EndGroup(g)
 
     -- the help page (FRV-449, ui/Help.lua): with either part off too, so the button belongs to neither
@@ -401,7 +430,7 @@ function BUILD.About(tab)
     Button(g, "Open help", 130, function() if FM.HelpFromSettings then FM.HelpFromSettings() end end, nil, nil,
         "Opens the help page above these settings, or closes it.")
     -- the guided tour (FRV-161, ui/Tour.lua): "Stop the tour" while it runs, Refresh keeps the label
-    tourButton = Button(g, FM.TourButtonLabel and FM.TourButtonLabel() or "Start the tour", 130, function()
+    SP.tourButton = Button(g, FM.TourButtonLabel and FM.TourButtonLabel() or "Start the tour", 130, function()
         if FM.TourSettingsClick then FM.TourSettingsClick() end
     end, 152, nil, "Starts the guided tour from its beginning: bubbles that point at the parts of the marketplace and the sniper, a few minutes, closed at any time. While it runs, stops it. Also " .. FM.SLASH_COMMAND .. " tour.")
     g.y = g.y - 30
@@ -437,3 +466,6 @@ function BUILD.About(tab)
     g.y = g.y - 30
     EndGroup(g)
 end
+
+-- Handed on to the files after this one
+SP.TAB_NAMES, SP.BUILD = TAB_NAMES, BUILD

@@ -11,15 +11,26 @@ local _, FM = ...
 -- that depends on another is indented under it and greyed while it is off, a part that is off (FRV-253) greys its
 -- controls. Percentages and hours are sliders with a value box, money is gold, silver and copper boxes; every control
 -- shows its value. A tab taller than the page scrolls (each tab its own ScrollFrameTemplate).
+--
+-- The files of ui/settings/ (FRV-1073; one ui/SettingsPanel.lua until 1.229.12), in the .toc's order: Texts.lua (this one:
+-- the page's geometry, the lists of its controls, its texts and tooltips), Widgets.lua (values, tooltips, groups and
+-- rows), Keybinds.lua (the Keybinds group, the action key's row), Tabs.lua (what each tab holds), Panel.lua (the page, its
+-- place in the game's options, the gear). A file takes from FM.SettingsParts what it needs at its top and hands on what
+-- the files after it use at its end. What a function sets and another file reads is a field, never a local:
+--   * SP.page: the canvas Settings shows (the header, the tab row and a scroll frame per tab), nil until it is registered
+--   * SP.infoText: the About card's lines; SP.tourButton: "Start the tour" / "Stop the tour" (FRV-161), its label follows
+--     the tour's state
+--   * SP.listening: the binding button that listens for its new click (a row of bindRows below)
 
 local CreateFrame = CreateFrame
-local string_format = string.format
-local math_floor = math.floor
 local tostring = tostring
 local tonumber = tonumber
 local ipairs = ipairs
 local pairs = pairs
 local type = type
+
+FM.SettingsParts = {} -- the files of ui/settings/ share their top-level locals here
+local SP = FM.SettingsParts
 
 local REPORT_URL = "https://github.com/matejkadlec/forever-addons/issues"
 local AUTHOR_LINE = "Author: Matej Kadlec (Jim Morioriarty)" -- the About card's first line (FRV-331)
@@ -56,13 +67,10 @@ local GROUP_BACKDROP = {
     insets = { left = 4, right = 4, top = 4, bottom = 4 },
 }
 
-local page -- the canvas Settings shows: the header, the tab row and a scroll frame per tab
 local checkboxes = {}
 local inputs = {}
 local dropdowns = {}
-local infoText
 local keyTexts = {} -- "key: U" right of Open marketplace and Open sniper (FRV-587): { text, binding }
-local tourButton -- "Start the tour" / "Stop the tour" (FRV-161): its label follows the tour's state
 -- the sound pickers (FRV-147: a met price watch's; FRV-560: the sniper's offer and purchase): { dd, key, default }
 -- each, their text set by Refresh, not by the menu
 local soundPickers = {}
@@ -73,10 +81,8 @@ local dependents = {}
 local pageKeys = {}
 -- the checkboxes of the Tabs tab (FRV-330): { checkbox, tab = a tab's id } or { checkbox, group = a group's id }
 local tabChecks = {}
--- the binding buttons of the Keybinds group (FRV-710): { button, id = an action of core/Clicks.lua }, the one that
--- listens for its new click, the group's message line and the frame that catches Esc while one listens
+-- the binding buttons of the Keybinds group (FRV-710): { button, id = an action of core/Clicks.lua }
 local bindRows = {}
-local listening
 local ahKey = {} -- the row "Action key at the AH" (FRV-505): { button, note, catch = the frame that takes its key, listening }
 -- the section checkboxes of the Tooltips tab (FRV-546): each with tipTab and tipSection (ui/RowTips.lua FM.ROW_TIP_TABS)
 local sectionChecks = {}
@@ -302,3 +308,29 @@ local TAB_FONT_TIP = "How large the labels of the tab buttons are (default Mediu
 local SOUND_MENU_HEIGHT = 400 -- the sound list scrolls (the game has about 900 sounds)
 local HOVER_PREVIEW_DELAY = 0.35 -- resting the mouse on a sound plays it after this long
 
+-- Handed on to the files after this one
+SP.REPORT_URL, SP.AUTHOR_LINE, SP.CONTENT_W, SP.CONTENT_TOP = REPORT_URL, AUTHOR_LINE, CONTENT_W, CONTENT_TOP
+SP.LINE_ABOVE, SP.GROUP_X, SP.GROUP_HEAD, SP.FIRST_HEAD_Y = LINE_ABOVE, GROUP_X, GROUP_HEAD, FIRST_HEAD_Y
+SP.GROUP_GAP, SP.PAD, SP.CHECK_ROW, SP.VALUE_ROW, SP.CHILD_INDENT = GROUP_GAP, PAD, CHECK_ROW, VALUE_ROW, CHILD_INDENT
+SP.COL2_X, SP.CONTROL_X, SP.SLIDER_W, SP.SLIDER_SAVE_DELAY = COL2_X, CONTROL_X, SLIDER_W, SLIDER_SAVE_DELAY
+SP.GROUP_BACKDROP, SP.checkboxes, SP.inputs, SP.dropdowns = GROUP_BACKDROP, checkboxes, inputs, dropdowns
+SP.keyTexts, SP.soundPickers, SP.dependents, SP.pageKeys = keyTexts, soundPickers, dependents, pageKeys
+SP.tabChecks, SP.bindRows, SP.ahKey, SP.sectionChecks = tabChecks, bindRows, ahKey, sectionChecks
+SP.PART_TIPS, SP.AuctionatorTip, SP.DropTablesTip = PART_TIPS, AuctionatorTip, DropTablesTip
+SP.AutoScanTip, SP.AutoChatTip, SP.SCOPE_CHOICES, SP.SCOPE_TIP = AutoScanTip, AutoChatTip, SCOPE_CHOICES, SCOPE_TIP
+SP.SCOPE_KEPT, SP.COIN, SP.COIN_COPPER, SP.INPUT_TIPS = SCOPE_KEPT, COIN, COIN_COPPER, INPUT_TIPS
+SP.LOGIC_CHOICES, SP.PairChoices, SP.MIN_TIP, SP.THR_TIP = LOGIC_CHOICES, PairChoices, MIN_TIP, THR_TIP
+SP.THR_GLOBAL_TIP, SP.THR_DYNAMIC_TIP, SP.THR_PCT_TIP = THR_GLOBAL_TIP, THR_DYNAMIC_TIP, THR_PCT_TIP
+SP.THR_AMOUNT_TIP, SP.THR_NAMES, SP.CHANNEL_TIP, SP.LOGIC_TIPS = THR_AMOUNT_TIP, THR_NAMES, CHANNEL_TIP, LOGIC_TIPS
+SP.PRIORITY_TIPS, SP.PRIORITY_CHOICES_TIP, SP.PRIORITY_NOTE = PRIORITY_TIPS, PRIORITY_CHOICES_TIP, PRIORITY_NOTE
+SP.RESET_PLACES_TIP, SP.SELL_LENGTH_CHOICES = RESET_PLACES_TIP, SELL_LENGTH_CHOICES
+SP.SELL_LENGTH_TIP, SP.SELL_BID_TIP, SP.AH_OPEN_CHOICES = SELL_LENGTH_TIP, SELL_BID_TIP, AH_OPEN_CHOICES
+SP.AHOpenBlocked, SP.AHOpenTip, SP.DATE_CHOICES, SP.DATE_TIP = AHOpenBlocked, AHOpenTip, DATE_CHOICES, DATE_TIP
+SP.REQUIRE_UNITS_TIP, SP.NO_PLAN_CHOICES, SP.NO_PLAN_TIP = REQUIRE_UNITS_TIP, NO_PLAN_CHOICES, NO_PLAN_TIP
+SP.NO_PLAN_LOCKED, SP.NO_PLAN_KEPT, SP.NoPlanKept = NO_PLAN_LOCKED, NO_PLAN_KEPT, NoPlanKept
+SP.NO_PLAN_NOTE, SP.WATCH_KEY, SP.WATCH_CHANNELS_NOTE = NO_PLAN_NOTE, WATCH_KEY, WATCH_CHANNELS_NOTE
+SP.ListFilterChanged, SP.TAB_PAGE_NOTE, SP.GROUP_PAGE_NOTE = ListFilterChanged, TAB_PAGE_NOTE, GROUP_PAGE_NOTE
+SP.TAB_AUCTIONATOR_NOTE, SP.AuctionatorTabsTip = TAB_AUCTIONATOR_NOTE, AuctionatorTabsTip
+SP.TAB_LAST_NOTE, SP.GROUP_LAST_NOTE, SP.TAB_COL_W = TAB_LAST_NOTE, GROUP_LAST_NOTE, TAB_COL_W
+SP.TAB_SIZE_TIP, SP.TAB_FONT_TIP, SP.SOUND_MENU_HEIGHT = TAB_SIZE_TIP, TAB_FONT_TIP, SOUND_MENU_HEIGHT
+SP.HOVER_PREVIEW_DELAY = HOVER_PREVIEW_DELAY

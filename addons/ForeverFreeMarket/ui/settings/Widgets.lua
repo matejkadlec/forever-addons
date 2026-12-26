@@ -1,3 +1,38 @@
+local _, FM = ...
+
+-- What the settings page's tabs are built from: a setting's value read, saved and shown again (Refresh), the tooltips,
+-- the groups and the rows of each kind
+-- (what the files of ui/settings/ share: its first one, Texts.lua)
+
+local CreateFrame = CreateFrame
+local string_format = string.format
+local math_floor = math.floor
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tostring = tostring
+local tonumber = tonumber
+
+local SP = FM.SettingsParts
+local AUTHOR_LINE, CONTENT_W, GROUP_X, GROUP_HEAD = SP.AUTHOR_LINE, SP.CONTENT_W, SP.GROUP_X, SP.GROUP_HEAD
+local GROUP_GAP, PAD, CHECK_ROW, VALUE_ROW = SP.GROUP_GAP, SP.PAD, SP.CHECK_ROW, SP.VALUE_ROW
+local CHILD_INDENT, COL2_X, CONTROL_X, SLIDER_W = SP.CHILD_INDENT, SP.COL2_X, SP.CONTROL_X, SP.SLIDER_W
+local SLIDER_SAVE_DELAY, GROUP_BACKDROP, checkboxes = SP.SLIDER_SAVE_DELAY, SP.GROUP_BACKDROP, SP.checkboxes
+local inputs, dropdowns, keyTexts, soundPickers = SP.inputs, SP.dropdowns, SP.keyTexts, SP.soundPickers
+local dependents, pageKeys, tabChecks, bindRows = SP.dependents, SP.pageKeys, SP.tabChecks, SP.bindRows
+local ahKey, sectionChecks, COIN, COIN_COPPER = SP.ahKey, SP.sectionChecks, SP.COIN, SP.COIN_COPPER
+local INPUT_TIPS, LOGIC_CHOICES, PairChoices, MIN_TIP = SP.INPUT_TIPS, SP.LOGIC_CHOICES, SP.PairChoices, SP.MIN_TIP
+local THR_TIP, THR_GLOBAL_TIP, THR_DYNAMIC_TIP = SP.THR_TIP, SP.THR_GLOBAL_TIP, SP.THR_DYNAMIC_TIP
+local THR_PCT_TIP, THR_AMOUNT_TIP, THR_NAMES = SP.THR_PCT_TIP, SP.THR_AMOUNT_TIP, SP.THR_NAMES
+local CHANNEL_TIP, LOGIC_TIPS, PRIORITY_TIPS = SP.CHANNEL_TIP, SP.LOGIC_TIPS, SP.PRIORITY_TIPS
+local PRIORITY_CHOICES_TIP, PRIORITY_NOTE = SP.PRIORITY_CHOICES_TIP, SP.PRIORITY_NOTE
+local NO_PLAN_CHOICES, NO_PLAN_TIP, NO_PLAN_LOCKED = SP.NO_PLAN_CHOICES, SP.NO_PLAN_TIP, SP.NO_PLAN_LOCKED
+local NO_PLAN_KEPT, NoPlanKept, WATCH_KEY = SP.NO_PLAN_KEPT, SP.NoPlanKept, SP.WATCH_KEY
+local ListFilterChanged, TAB_PAGE_NOTE, GROUP_PAGE_NOTE = SP.ListFilterChanged, SP.TAB_PAGE_NOTE, SP.GROUP_PAGE_NOTE
+local TAB_AUCTIONATOR_NOTE, TAB_LAST_NOTE = SP.TAB_AUCTIONATOR_NOTE, SP.TAB_LAST_NOTE
+local GROUP_LAST_NOTE, TAB_COL_W, SOUND_MENU_HEIGHT = SP.GROUP_LAST_NOTE, SP.TAB_COL_W, SP.SOUND_MENU_HEIGHT
+local HOVER_PREVIEW_DELAY = SP.HOVER_PREVIEW_DELAY
+
 ---------------------------------------------------------------- values
 
 -- A box's text with its cursor at the start (FRV-251): a box filled while its page has no size yet (the first refresh
@@ -86,7 +121,7 @@ end
 -- The clicks in use on the Keybinds group's buttons; the one that listens asks for its click
 local function ShowBindings()
     for _, row in ipairs(bindRows) do
-        row.button:SetText(row == listening and "Click now..." or FM.ClickText(row.id))
+        row.button:SetText(row == SP.listening and "Click now..." or FM.ClickText(row.id))
         if row.note then
             -- what else the click does on an item (FRV-711), as the game and your AddOns have it now
             local notes = FM.ItemClickNotes and FM.ItemClickNotes(row.id) or {}
@@ -96,7 +131,7 @@ local function ShowBindings()
 end
 
 local function Refresh()
-    if not page then return end
+    if not SP.page then return end
     if ahKey.Show then ahKey.Show() end
     local settings = FM.GetSettings()
     for _, checkbox in ipairs(checkboxes) do
@@ -126,13 +161,13 @@ local function Refresh()
         local key = FM.BoundKey(k.binding)
         k.text:SetText(key and ("key: " .. FM.COLOR.ORANGE .. key .. "|r") or "no key")
     end
-    if tourButton and FM.TourButtonLabel then tourButton:SetText(FM.TourButtonLabel()) end
-    if infoText and FM.realm then
+    if SP.tourButton and FM.TourButtonLabel then SP.tourButton:SetText(FM.TourButtonLabel()) end
+    if SP.infoText and FM.realm then
         local r = FM.realm
         local items = 0
         for _ in pairs(r.items) do items = items + 1 end
         local last = r.last and r.last.t and (FM.FormatAge(FM.Now() - r.last.t) .. " ago") or "never"
-        infoText:SetText(string_format("%s\nVersion %s\nRealm: %s\nItems tracked: %s  ·  Last deep scan: %s", AUTHOR_LINE,
+        SP.infoText:SetText(string_format("%s\nVersion %s\nRealm: %s\nItems tracked: %s  ·  Last deep scan: %s", AUTHOR_LINE,
             FM.GetVersion and FM.GetVersion() or "?", FM.RealmLabel(), FM.FormatCount(items), last))
     end
 end
@@ -140,7 +175,7 @@ FM.RefreshSettingsPanel = Refresh
 
 -- The tour's button label after the tour started or stopped (ui/Tour.lua)
 function FM.RefreshTourButton()
-    if tourButton and FM.TourButtonLabel then tourButton:SetText(FM.TourButtonLabel()) end
+    if SP.tourButton and FM.TourButtonLabel then SP.tourButton:SetText(FM.TourButtonLabel()) end
 end
 
 -- The inputs once more a frame after the page or a tab is shown, now that it has its size (FRV-251: the fallback of
@@ -148,7 +183,7 @@ end
 local function RefreshInputsLater()
     if not (C_Timer and C_Timer.After) then return end
     C_Timer.After(0, function()
-        if page and page:IsVisible() then ShowInputs() end
+        if SP.page and SP.page:IsVisible() then ShowInputs() end
     end)
 end
 
@@ -822,3 +857,10 @@ local function ThresholdRows(g, section)
         title = title .. "both checked", indent = CHILD_INDENT, part = "sniper", needs = Live("logic"), tip = THR_TIP })
 end
 
+-- Handed on to the files after this one
+SP.ShowBindings, SP.Refresh, SP.RefreshInputsLater, SP.ShowTip = ShowBindings, Refresh, RefreshInputsLater, ShowTip
+SP.HideTip, SP.HookTip, SP.CheckTip, SP.Group, SP.EndGroup = HideTip, HookTip, CheckTip, Group, EndGroup
+SP.Keep, SP.Check, SP.TabCheck, SP.BoxRow, SP.ScaleBox = Keep, Check, TabCheck, BoxRow, ScaleBox
+SP.SliderRow, SP.DropdownRow, SP.TabSizeRow, SP.NoPlanRow = SliderRow, DropdownRow, TabSizeRow, NoPlanRow
+SP.Button, SP.Text, SP.SoundPicker, SP.SniperSoundRows = Button, Text, SoundPicker, SniperSoundRows
+SP.MinProfitRows, SP.ThresholdRows = MinProfitRows, ThresholdRows

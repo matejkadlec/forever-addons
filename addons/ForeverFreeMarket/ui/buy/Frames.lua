@@ -1,3 +1,33 @@
+local _, FM = ...
+
+-- The Buying tab's frames: the filter row's controls, the search's line, the listings panel and the bar, how they are drawn
+-- (UpdateBar), and the events that draw them again
+-- (what the files of ui/buy/ share: its first one, Rows.lua)
+
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local pcall = pcall
+local tostring = tostring
+local tonumber = tonumber
+
+local BP = FM.BuyParts
+local GREY, ORANGE, LABEL, UPTO_NAME, BID_NAME, U = BP.GREY, BP.ORANGE, BP.LABEL, BP.UPTO_NAME, BP.BID_NAME, BP.U
+local IsNumber, Money, Count, QualityName, Settings = BP.IsNumber, BP.Money, BP.Count, BP.QualityName, BP.Settings
+local ListId, SetSearchText, UpdateBar, Shown = BP.ListId, BP.SetSearchText, BP.UpdateBar, BP.Shown
+local Refresh, PriceOf, Ladder, WholeShown = BP.Refresh, BP.PriceOf, BP.Ladder, BP.WholeShown
+local PauseClicks, ClicksPaused, Select = BP.PauseClicks, BP.ClicksPaused, BP.Select
+local Form, FollowAnswer, UpTo, Share, BidLines = BP.Form, BP.FollowAnswer, BP.UpTo, BP.Share, BP.BidLines
+local SelectedRow = BP.SelectedRow
+local Ask, Drive, SetList, KeepWithList, CannotShow = BP.Ask, BP.Drive, BP.SetList, BP.KeepWithList, BP.CannotShow
+local ShowOn = BP.ShowOn
+local Picked, Chosen, FollowPicked, PickedWait = BP.Picked, BP.Chosen, BP.FollowPicked, BP.PickedWait
+local PickedTake, Offer, BidForm, BidOffer, BID_TEXT = BP.PickedTake, BP.Offer, BP.BidForm, BP.BidOffer, BP.BID_TEXT
+local AUCTION_TEXT, Seen, StatusText = BP.AUCTION_TEXT, BP.Seen, BP.StatusText
+
 ---------------------------------------------------------------- the frames
 
 local function Text(parent, font)
@@ -616,7 +646,7 @@ local function CreateBar(f, geo)
 end
 
 -- The panel and the bar of the selected row, from the prices now
-UpdateBar = function()
+BP.DrawBar = function()
     local f = U.frame
     local bar, panel = f and f.buyBar, f and f.buyPanel
     if not (bar and bar:IsShown()) then return end

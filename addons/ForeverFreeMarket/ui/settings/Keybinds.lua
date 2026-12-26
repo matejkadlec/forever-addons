@@ -1,5 +1,21 @@
+local _, FM = ...
+
+-- The Keybinds group of the settings page (which click does what, core/Clicks.lua) and the row "Action key at the AH"
+-- (what the files of ui/settings/ share: its first one, Texts.lua)
+
+local CreateFrame = CreateFrame
+local ipairs = ipairs
+
+local SP = FM.SettingsParts
+local CONTENT_W, GROUP_X, CHECK_ROW, CHILD_INDENT = SP.CONTENT_W, SP.GROUP_X, SP.CHECK_ROW, SP.CHILD_INDENT
+local COL2_X, dependents, pageKeys, bindRows, ahKey = SP.COL2_X, SP.dependents, SP.pageKeys, SP.bindRows, SP.ahKey
+local ShowBindings, Refresh, ShowTip, HideTip, Group = SP.ShowBindings, SP.Refresh, SP.ShowTip, SP.HideTip, SP.Group
+local EndGroup, Keep, Check = SP.EndGroup, SP.Keep, SP.Check
+
+-- The Keybinds group's message line and the frame that catches Esc while a button listens (SP.listening)
 local bindMessage
 local bindKeys
+
 -- Keybinds (FRV-710): which click does what on a row of the marketplace and on an item anywhere (core/Clicks.lua). A button shows its action's
 -- click; clicked, it listens, and the next mouse click on it, with the modifiers held, is the new one. One listens at a
 -- time; Esc, a click elsewhere or leaving the page keeps what it was. A right-click on a button that does not listen
@@ -12,9 +28,9 @@ local BIND_HOW = "Click, then click here again with the mouse button and the mod
 
 -- The button stops listening. Its other mouse buttons are no clicks then, as on any button
 local function StopListening()
-    local row = listening
+    local row = SP.listening
     if not row then return end
-    listening = nil
+    SP.listening = nil
     row.button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     if row.button.UnlockHighlight then row.button:UnlockHighlight() end
     bindKeys:Hide()
@@ -23,7 +39,7 @@ end
 
 local function StartListening(row)
     StopListening()
-    listening = row
+    SP.listening = row
     bindMessage:SetText("")
     row.button:RegisterForClicks("AnyUp")
     if row.button.LockHighlight then row.button:LockHighlight() end
@@ -85,7 +101,7 @@ local function BindRow(g, action, col, nameW, part)
     button.bindId = action.id -- (the tests find it by this)
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:SetScript("OnClick", function(_, mouseButton)
-        if listening == row then
+        if SP.listening == row then
             local binding = FM.ClickOf(mouseButton, IsAltKeyDown(), IsControlKeyDown(), IsShiftKeyDown()) -- guide: settings.bind
             StopListening()
             if binding then Bind(row, binding) end
@@ -154,7 +170,7 @@ end
 
 -- The button that listens now, its action's id (the tests)
 function FM.SettingsBindListening()
-    return listening and listening.id or nil
+    return SP.listening and SP.listening.id or nil
 end
 
 local function Keybinds(tab)
@@ -186,7 +202,7 @@ local function Keybinds(tab)
     g.box:SetScript("OnHide", StopListening)
     bindKeys:RegisterEvent("GLOBAL_MOUSE_DOWN")
     bindKeys:SetScript("OnEvent", function()
-        if listening and not listening.button:IsMouseOver() then StopListening() end
+        if SP.listening and not SP.listening.button:IsMouseOver() then StopListening() end
     end)
 end
 
@@ -273,3 +289,5 @@ local function AHKeyRow(g)
     Keep(g, "ahKey")
 end
 
+-- Handed on to the files after this one
+SP.Keybinds, SP.AHKeyRow = Keybinds, AHKeyRow
