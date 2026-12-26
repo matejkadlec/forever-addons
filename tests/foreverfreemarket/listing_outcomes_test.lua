@@ -44,6 +44,7 @@ for _, case in ipairs(Cases()) do
         for _, w in ipairs(case.lines) do
             local kind = w[1]
             if kind == "post" then
+                r.names[w[3]] = "item:" .. w[3]
                 r.posts[#r.posts + 1] = table.concat({ Ago(w[2]), "Tester", w[3], B(tonumber(w[4])), B(tonumber(w[5])),
                     DURATION[w[6]], w[7], w[8] or "" }, ",")
             elseif kind == "event" then
@@ -56,12 +57,17 @@ for _, case in ipairs(Cases()) do
             elseif kind == "mail" then
                 r.invoices[#r.invoices + 1] = table.concat({ Ago(w[3]), "Tester", "seller", "item:" .. w[2], "", B(1),
                     B(tonumber(w[4])), B(1), "0", "0", Ago(w[3]) }, ",")
+            elseif kind == "mails" then
+                r.invoices[#r.invoices + 1] = table.concat({ Ago(w[3]), "Tester", "seller", "item:" .. w[2], "", B(tonumber(w[4])),
+                    B(tonumber(w[5])), B(1), "0", "0", Ago(w[3]) }, ",")
             elseif kind == "expiry" then
                 r.events[#r.events + 1] = table.concat({ Ago(w[3]), "Tester", "mexpired",
                     "item:" .. w[2] .. (w[4] and (" (" .. w[4] .. ")") or "") }, ",")
             elseif kind == "notice" then
                 r.events[#r.events + 1] = table.concat({ Ago(w[2]), "Tester", w[4] == "expired" and "nexpired" or "nsold",
                     "the item", w[3], B(0) }, ",")
+            elseif kind == "look" then
+                r.mailboxFull = { Tester = FM.EPOCH + (NOW - tonumber(w[2])) * 60 }
             elseif kind == "list" then
                 local rows = {}
                 for i = 3, #w do rows[#rows + 1] = w[i] end
