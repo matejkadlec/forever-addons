@@ -48,7 +48,7 @@ local UI = require("ui_stubs")
 -- core/Tour.lua: the window registers the guided tour's anchors (FRV-167); core/Guide.lua comes before it, as in the .toc
 -- (this file loads its list itself, so it names the files that came out of core/Core.lua, FRV-1072)
 local FILES = { "core/Core.lua", "core/Defaults.lua", "core/TabFilters.lua", "core/CharSettings.lua", "core/SavedData.lua",
-    "core/Enable.lua", "core/Realm.lua", "core/Player.lua", "core/CraftCharacter.lua", "core/Guide.lua", "core/Tour.lua", "core/FitText.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/SniperQuote.lua", "scan/sniper/", "ui/Layers.lua", "ui/settings/", "ui/Filters.lua", "ui/sniper/" }
+    "core/Enable.lua", "core/Realm.lua", "core/Player.lua", "core/CraftCharacter.lua", "core/Guide.lua", "core/Clicks.lua", "core/Tour.lua", "core/FitText.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/SniperQuote.lua", "scan/sniper/", "ui/Layers.lua", "ui/settings/", "ui/Filters.lua", "ui/sniper/" }
 local LEATHER, HIDE, SWORD = 2318, 4235, 2488 -- two commodities and an item sold per auction
 local GOLD = 1000000
 
@@ -125,6 +125,17 @@ H.test("sniper window: opening it refreshes the budget from your gold while the 
     FM.ShowSnipe()
     H.eq(FM.SnipeBudgetInfo().base, GOLD - 200000, "option off: the budget stays")
     H.eq(f.autoCheck:GetChecked(), false, "and its checkbox shows it")
+end)
+
+H.test("sniper window: the empty list names the click that snipes a row, as it is bound now (FRV-902)", function()
+    local FM, env = Load()
+    local f = Open(FM, env)
+    local text = "No items yet. Add one above, or send a row of the marketplace here (its right-click menu%s)."
+    H.eq(f.empty:GetText(), text:format(", or " .. FM.ClickText("row.snipe")), "the default click")
+    f:Hide()
+    FM.SetClickBinding("row.snipe", FM.CLICK_NONE)
+    FM.ShowSnipe()
+    H.eq(f.empty:GetText(), text:format(""), "not bound: only the menu")
 end)
 
 H.test("sniper window: a name, Down, Enter, the price and Enter add an item, the focus is back in the item box", function()
