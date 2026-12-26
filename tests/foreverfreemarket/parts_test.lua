@@ -1,4 +1,4 @@
--- ForeverFreeMarket: "Enable marketplace" and "Enable sniper" (FRV-253): core/Core.lua, ui/table/*.lua, trade/calc/,
+-- ForeverFreeMarket: "Enable marketplace" and "Enable sniper" (FRV-253): core/Enable.lua, ui/table/*.lua, trade/calc/,
 -- scan/sniper/, ui/sniper/, core/SlashCommands.lua, ForeverFreeMarket.lua.
 -- Rules:
 --   * both on by default, account-wide settings; each switches its part off and on at once, no reload

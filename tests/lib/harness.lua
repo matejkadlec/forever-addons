@@ -49,8 +49,9 @@ function H.same(actual, expected, what)
 end
 
 -- A file that always comes right after another in an AddOn's .toc and that the files after it read: loaded with it
--- unless the list names it itself, and the one that follows it in turn. ForeverFreeMarket's help source (core/Guide.lua,
--- FRV-448: tables only) follows core/Core.lua, and /ffm, the settings page, the sniper's ? and the hint lines read it;
+-- unless the list names it itself, and the one that follows it in turn. ForeverFreeMarket's core/Core.lua brings the files
+-- that came out of it (core/Defaults.lua to core/CraftCharacter.lua, FRV-1072); its help source (core/Guide.lua,
+-- FRV-448: tables only) follows those, and /ffm, the settings page, the sniper's ? and the hint lines read it;
 -- the row clicks (core/Clicks.lua, FRV-709) follow it, whose names of the clicks they give; the guided tour's tables (core/Tour.lua, FRV-159) follow them, and the UI files register the tour's anchors with it;
 -- the row tooltips' shared sections and their switches (ui/RowTips.lua, FRV-546) follow the marketplace window's last
 -- file, and its row tooltips read them; the sniper's price thresholds (trade/SnipePrice.lua, FRV-558) follow the Picks
@@ -61,7 +62,16 @@ end
 -- follow it, and every window reads them; which Auction House is open (core/House.lua, FRV-896) follows those, and FM.R
 -- and everything that reads or writes at the AH ask it; the keys of gear's variants (scan/VariantKeys.lua, FRV-759) follow
 -- the store, and the AH searches' files read them
-local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Guide.lua", ["core/Guide.lua"] = "core/Clicks.lua",
+local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Defaults.lua",
+    ["core/Defaults.lua"] = "core/TabFilters.lua",
+    ["core/TabFilters.lua"] = "core/CharSettings.lua",
+    ["core/CharSettings.lua"] = "core/SavedData.lua",
+    ["core/SavedData.lua"] = "core/Enable.lua",
+    ["core/Enable.lua"] = "core/Realm.lua",
+    ["core/Realm.lua"] = "core/Player.lua",
+    ["core/Player.lua"] = "core/CraftCharacter.lua",
+    ["core/CraftCharacter.lua"] = "core/Guide.lua",
+    ["core/Guide.lua"] = "core/Clicks.lua",
     ["core/Clicks.lua"] = "core/Tour.lua",
     ["core/Tour.lua"] = "core/Timing.lua",
     ["core/Timing.lua"] = "core/FitText.lua",

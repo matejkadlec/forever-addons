@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- Your characters on this realm and faction (FRV-35): who they are, what each one holds where, and one reader for
--- the stock of the others. Every reading is per character key (FM.PlayerName, core/Core.lua) in the realm bucket:
+-- the stock of the others. Every reading is per character key (FM.PlayerName, core/Player.lua) in the realm bucket:
 --   * R.charInfo[key] = { guid, full = "First Surname", class, seen } (the key's character, since 1.23); level since
 --     1.99 (FRV-12) and specs (the spells of its specializations, { 9787, 17039 }, {} for none) since 1.161 (FRV-536):
 --     what its recipes are read with while another character is logged in. Until 1.161 lwSpec (Leatherworking's alone,

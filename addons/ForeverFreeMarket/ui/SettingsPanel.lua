@@ -210,7 +210,7 @@ local SCOPE_TIP = "All characters (default): this character uses the values ever
 local SCOPE_KEPT = "The other scope's values are kept: switching back brings them back."
 
 -- The long explanations of the inputs and sliders (their labels are short, FRV-255); the ranges are FM.SETTING_RANGE in
--- core/Core.lua
+-- core/Defaults.lua
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
 local COIN_COPPER = { 10000, 100, 1 }
 local INPUT_TIPS = {

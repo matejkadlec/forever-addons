@@ -1895,7 +1895,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     a recipe has only Ctrl+Alt+click
   * With no profession chosen (All professions), or one the character chosen does not have, the list says so; at Target
     skill already it says so too
-* **Filters** (1.29, FRV-89; `ui/Filters.lua`, the values in `core/Core.lua`): Picks, Craft, Flip (1.74, FRV-259),
+* **Filters** (1.29, FRV-89; `ui/Filters.lua`, the values in `core/TabFilters.lua`): Picks, Craft, Flip (1.74, FRV-259),
   Learn and Farm (1.86, FRV-298) each have their own set (`settings.tableFilters.picks` / `.latest` / `.flips` /
   `.learn` / `.farm`); Picks, Craft, Learn and Farm have a **Filters** button (Flip none since 1.89). Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and
   Picks, "Above current skill" by Craft and Learn).
@@ -1931,7 +1931,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Craft, Flip (and Vendor until 1.88) and since 1.80 Learn (FRV-290) have the Upgrades tab's dropdown (one helper, `FM.RaritiesDropdown` in `ui/Upgrades.lua`):
     a checkbox per quality, Poor to Legendary, each in its quality's color, selection text "Rarities"; **every quality
     checked by default**, each tab its own selection (`settings.tableRarities[tab][quality] = false` for an unchecked
-    one, `FM.TableRarityOn` / `FM.SetTableRarity` in `core/Core.lua`), each character's own like the tabs' other
+    one, `FM.TableRarityOn` / `FM.SetTableRarity` in `core/TabFilters.lua`), each character's own like the tabs' other
     filters. It filters the item a row is about, never its materials: the crafted item (Craft, the recipe's product on
     Learn; on Picks Craft and sell, Craft and wait, the recipes to learn and Level for), the item bought to resell (Flip's
     Vendor flips and AH flips, the vendor and AH flip picks and the Dip units you hold), the item listed (Stock picks); an item whose quality the client has not
@@ -1944,7 +1944,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * **Each character its own filters** (1.175, FRV-674, the maintainer: skill-ups only in an alt's Picks, not in those
     of a main whose professions are at 300): what the tabs list or plan belongs to the logged-in character, whatever
     the Settings scope; until 1.174 the scope decided, so on All characters a filter set on one was set on all. They are
-    the keys of `FM.CHAR_FILTERS` (`core/Core.lua`):
+    the keys of `FM.CHAR_FILTERS` (`core/CharSettings.lua`):
     * every set of a Filters dialog and of the filter rows (`tableFilters`: Picks, Craft, Flip, Learn, Farm), the
       boxes of the thresholds of "Exclude already listed items" and Keep edits
     * the profession and the character dropdown, the Rarities of Picks, Craft, Flip, Learn and Items, Level up's
@@ -1986,7 +1986,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       them goes, nothing is lost). A character met later starts on All characters with the shared values.
     * `ForeverMarketDB.realms[...].settings[char]` holds a character's own values and `settingsScope[char]` its scope
       (`{ s = "all" | "char", m = 1 }`: `m` when the update chose it), by the character's key (`FM.PlayerName`); the
-      shared values are in `ForeverMarketDB.settings`. `FM.GetSettings()` (`core/Core.lua`) returns a view that reads
+      shared values are in `ForeverMarketDB.settings`. `FM.GetSettings()` (`core/CharSettings.lua`) returns a view that reads
       and writes a key of `FM.CHAR_SETTINGS` where the character's scope says and every other key in
       `ForeverMarketDB.settings`, so no other file knows where a setting is saved. Until the character's key is known
       (its GUID and the realm, at login) the shared values are read, and what is set in that time is kept for the
@@ -2089,7 +2089,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       Flip tab's only dialog option from 1.74 to 1.88
     * With all three of them checked in Picks' set, Picks shows no rows and no sections, only "You've excluded
       all kinds of profits. Include them again in filter settings to see picks." where the rows would be, also while a
-      pass runs (no "Computing...") (`FM.PicksAllExcluded` in core/Core.lua)
+      pass runs (no "Computing...") (`FM.PicksAllExcluded` in core/TabFilters.lua)
     * **Exclude already listed items** [ ] (Picks): an item is no pick once your listings of it (all characters, as
       the room on the AH counts them) reach **every ticked threshold** (1.107, FRV-389; until 1.106 both the count and
       the value). Under it the line "once your auctions of it reach every ticked threshold:" and four thresholds, each
@@ -2114,7 +2114,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         50% of its C/8h (Exclude already listed items: from 15% of C/8h)", "you list 3 already (Exclude already listed
         items)" with only the count of 1, "its C/8h is 0" for an item that sells nothing
       * The settings of a character saved before 1.107 are set once (`db.listedThresholds` = 1, `FM.MigrateListedThresholds`
-        in core/Core.lua): the count stays in use, the value only where its stored threshold is above 1c, the share of C/8h
+        in core/SavedData.lua): the count stays in use, the value only where its stored threshold is above 1c, the share of C/8h
         only where "Exclude already listed items" was unchecked (a checked filter keeps excluding what it excluded before),
         the share of C/24h never
     * **Stock of all characters** [ ] (Picks, 1.164, FRV-622, `allStock`): checked, a craft may use what any of your
@@ -2962,7 +2962,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     function there, "hover" while dynamic, else "shift"). `tableInvestPicks` is never written while dynamic: off,
     the input is yours again with the last number you set. The two checkboxes of Invest and of Profit (1.42, FRV-126; one
     choice of the two until 1.41): one or both checked, a click on the last checked one of a pair is refused (it stays
-    checked, `FM.PicksToggle` in core/Core.lua), an unchecked one's boxes greyed out and disabled
+    checked, `FM.PicksToggle` in core/Defaults.lua), an unchecked one's boxes greyed out and disabled
     (`tableInvestPctOn` / `tableInvestManual`, `tableProfitPctOn` / `tableProfitManual`; a saved choice of 1.41 stays,
     the % or the amount alone). Invest: **%** (default) = the budget is X % of your gold (`tableInvestPct`, default 90,
     1 to 100 since 1.75, FRV-250, 1 to 90 before; 999 with "Allow a budget over your gold"; a number typed above
@@ -3151,7 +3151,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       1.183 its first view in a session did, with Auto-refresh off too): it says "No plan yet. Press Refresh to make
       one.", after an update of the AddOn also why
     * **Checked, the ticked triggers make one too** (Settings > General > "Auto-refresh triggers", one set for all tabs,
-      greyed while it is off; `FM.AUTO_TRIGGERS` in core/Core.lua, each a setting of its own that follows the Settings
+      greyed while it is off; `FM.AUTO_TRIGGERS` in core/Enable.lua, each a setting of its own that follows the Settings
       scope; those in bold are ticked by default: the first eight since 1.213, FRV-771 (what you hold only has the plan read
       again since 1.210), the last two since 1.226, FRV-950 (until then what they stand for ran with Auto-refresh on in any
       case). Until 1.212 four were (the scan, the feed, the filters, the recipes; FRV-765), until 1.198 the deep scan
@@ -4453,7 +4453,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   profit per item (Craft, Flip)", `tableMinProfit`, retired without migration: "Market table: ..." until 1.41, "Craft,
   Vendor and Flip tabs: minimum profit per item" until 1.84, "(Craft, Vendor, Flip)" until 1.88) hide the rows of
   their tab that earn less per item: `FM.TableMinProfit` (ui/table/Rows.lua) makes the pair a rule (`FM.SettingRule`,
-  core/Core.lua: the % of what one item costs and / or the amount, with both the higher, the lower or their sum,
+  core/Defaults.lua: the % of what one item costs and / or the amount, with both the higher, the lower or their sum,
   `FM.PicksMinUnit`) against what one item costs (a craft's cost over what one craft makes, `FM.CraftYield`; a flip's
   over its units) and the profit per item (on Flip the expected profit per unit bought, a Vendor flip's too); default
   10%, the amount unchecked; neither box checked: no minimum. On Craft it counts only while its filter Profitable
@@ -4528,7 +4528,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   25; the first batch 1 to 10, default 2, the bounds of its dropdown), the rate "[N]% more per second ..." (0 to 20,
   default 2). Whole numbers only; Enter or a click elsewhere applies (out of range is clamped, nothing typed keeps the
   saved value) and plans the picks again as the dropdowns did, Esc shows the saved value again. The ranges are
-  `FM.SETTING_RANGE` in core/Core.lua; at load a saved dropdown step stays, the old "Any" (no value saved) becomes
+  `FM.SETTING_RANGE` in core/Defaults.lua; at load a saved dropdown step stays, the old "Any" (no value saved) becomes
   the default 1c, a broken value its default.
 * Click a row at the open AH to buy only what you would buy there: it opens the [Buy tab](#buy-tab-1148-frv-97-tradebuylua-uibuylua-scansearchqueuelua)
   (since 1.181, FRV-503; `OpenOnBuy`, ui/table/Actions.lua); away from the AH the chat says that the click opens it there
@@ -6820,7 +6820,7 @@ per purchase.
 * Price thresholds (1.155, FRV-558, `trade/SnipePrice.lua`, Settings > Sniper > Price thresholds): a snipe from the
   market table (Shift+click, Shift+right-click, the row menu's Snipe and Add plan to sniper) goes in over the table's
   price, so an offer the price moved by a few copper since the scan is still bought
-  * One section per tab the click comes from (`FM.SNIPE_THR_SECTIONS`, core/Core.lua; `FM.SnipeThrSection` by the tab's
+  * One section per tab the click comes from (`FM.SNIPE_THR_SECTIONS`, core/Defaults.lua; `FM.SnipeThrSection` by the tab's
     id): Global, Picks, Craft, Learn (Level up too), Flip, Items (All items, Watchlist, Favorites, Ignored; a row
     stands for its best use's numbers but the section is the list it was clicked in). Each: "[ ] Add [1] % to snipes"
     (`snipeThr<S>PctOn`, `snipeThr<S>Pct`, 0.1 to 999, one decimal: `FM.SETTING_RANGE`'s third value), "[ ] Add [g]

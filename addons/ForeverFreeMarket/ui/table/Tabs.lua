@@ -124,7 +124,7 @@ end
 -- settings.tableTabs[id] = false hides a tab: every tab is on by default, the Settings scope covers it (FM.CHAR_SETTINGS).
 -- At least one tab outside the Auction House group stays on: its last one cannot be turned off, and saved data with none
 -- of them on (an older build, an edit by hand) reads Picks as on, Craft when Picks is not there. The AH group's tabs
--- are those of the Auction House window (FM.AHTabOn, core/Core.lua).
+-- are those of the Auction House window (FM.AHTabOn, core/Enable.lua).
 
 -- The saved choices, a table (never nil)
 function TAB_STRIP.Saved()

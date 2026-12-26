@@ -46,7 +46,9 @@ local H = require("harness")
 local UI = require("ui_stubs")
 
 -- core/Tour.lua: the window registers the guided tour's anchors (FRV-167); core/Guide.lua comes before it, as in the .toc
-local FILES = { "core/Core.lua", "core/Guide.lua", "core/Tour.lua", "core/FitText.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/SniperQuote.lua", "scan/sniper/", "ui/Layers.lua", "ui/SettingsPanel.lua", "ui/Filters.lua", "ui/sniper/" }
+-- (this file loads its list itself, so it names the files that came out of core/Core.lua, FRV-1072)
+local FILES = { "core/Core.lua", "core/Defaults.lua", "core/TabFilters.lua", "core/CharSettings.lua", "core/SavedData.lua",
+    "core/Enable.lua", "core/Realm.lua", "core/Player.lua", "core/CraftCharacter.lua", "core/Guide.lua", "core/Tour.lua", "core/FitText.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/SniperQuote.lua", "scan/sniper/", "ui/Layers.lua", "ui/SettingsPanel.lua", "ui/Filters.lua", "ui/sniper/" }
 local LEATHER, HIDE, SWORD = 2318, 4235, 2488 -- two commodities and an item sold per auction
 local GOLD = 1000000
 

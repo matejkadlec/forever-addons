@@ -246,7 +246,7 @@ end)
 ---------------------------------------------------------------- the repair of the log (FRV-102)
 -- Once per realm bucket (r.buysRepair): the log as it was until 1.36 (see the top of this file) is mended from your AH
 -- mail. Every commodity purchase sends a "buyer" mail with its units and the real total, several for more than 16
--- stacks (R.invoices, scan/Ledger.lua; core/Core.lua runs FM.RepairMailLog first, so a mail logged twice until 1.37
+-- stacks (R.invoices, scan/Ledger.lua; core/Realm.lua runs FM.RepairMailLog first, so a mail logged twice until 1.37
 -- counts once):
 --   1. a line gets the total of its purchase's mail: the same character, item, units, sent within 15 minutes of the
 --      line (the nearest one not taken yet); a line no such mail takes gets the mails of a purchase that came as

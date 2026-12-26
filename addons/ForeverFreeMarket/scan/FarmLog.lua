@@ -143,7 +143,7 @@ local function Remember(list, guid)
 end
 
 -- The skinning skill from ForeverArtisan: the highest of the character's entries (FM.ArtisanEntries in
--- core/Core.lua; since FRV-92 it can have two), the skill only grows
+-- core/Player.lua; since FRV-92 it can have two), the skill only grows
 local function SkinningSkill()
     local skill = 0
     for _, data in ipairs(FM.ArtisanEntries and FM.ArtisanEntries(_G.ForeverArtisanSkinningDB) or {}) do
@@ -438,7 +438,7 @@ function FM.FarmKills(mob)
     return math.max(mob.l or 0, mob.k or 0, mob.s or 0)
 end
 
--- Once per realm bucket (R.farm.skinRepair, FRV-295; FM.R in core/Core.lua): until 1.85.7 every later loot window
+-- Once per realm bucket (R.farm.skinRepair, FRV-295; FM.R in core/Realm.lua): until 1.85.7 every later loot window
 -- of a known corpse was booked as a skin, so a corpse opened again (loot left in it) or a second LOOT_READY counted
 -- one more skin with its items (54% of the maintainer's skins on 2026-12-02). Those cannot be told from real
 -- skins, so every mob's skins go (s = 0, sk = {}); ForeverArtisan's skinning log, which the Farm pass reads

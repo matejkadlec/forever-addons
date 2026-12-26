@@ -539,7 +539,7 @@ local function Paused(key)
 end
 FM.SnipePaused = Paused
 
--- "Every sniped item needs max units" (FRV-506, Settings > Sniper, on by default; core/Core.lua)
+-- "Every sniped item needs max units" (FRV-506, Settings > Sniper, on by default; core/Enable.lua)
 local function UnitsRequired()
     return FM.SnipeUnitsRequired()
 end
