@@ -8,7 +8,9 @@
 --     mailbox is not yours
 --   * sold = the units of the sale mails sent in the last 30 days plus the sold ones whose mail was not read yet, each unit
 --     once however often it was listed; of = those plus the units you have
---   * an auction gone from a list too early to have run out is a sale only until the mailbox was read without its mail
+--   * an auction gone from a list too early to have run out is a sale only until the mailbox shows its unit, or was read without
+--     its mail when that had to be there
+--   * a sale mail nothing else tells of (sold while offline, a stack's part) takes its units off the running auctions
 --   * the logged-in character's auctions only
 
 local H = require("harness")
@@ -64,13 +66,15 @@ local function Session(out, bags)
         r.invoices[#r.invoices + 1] = table.concat({ At(ago), char or "Ada", "seller", NAME, "Bob", FM.Enc(n or 1),
             FM.Enc((n or 1) * PRICE), "0", "0", "0", At(0) }, ",")
     end
-    -- a list of the running auctions: { { aid, minutes left, units, sold }, ... }
-    function s.List(ago, rows)
+    -- a list of the running auctions: { { aid, minutes left, units, sold }, ... }; more = { q = asked for minutes before now,
+    -- full = 0 for an incomplete one }
+    function s.List(ago, rows, more)
         local list = {}
         for i, row in ipairs(rows) do
             list[i] = table.concat({ row[1], KEY, FM.Enc(row[3] or 1), FM.Enc(PRICE), row[4] and "s" or "a", FM.Enc(row[2] * 60) }, ":")
         end
-        r.owned.Ada = { t = env.clock - ago * 60, list = table.concat(list, ","), v = 2, full = true }
+        r.owned.Ada = { t = env.clock - ago * 60, list = table.concat(list, ","), v = 2, full = more and more.full or 1,
+            q = more and more.q and env.clock - more.q * 60 or nil }
         Moved()
     end
     -- a complete look into the mailbox, which holds n units
@@ -211,6 +215,108 @@ H.test("units: gone from the list while the AddOn was off: sold until the mailbo
     Shows(s, nil, "1 of 1 (100%)", "gone before it could run out")
     s.Look(5, 1)
     Shows(s, "You have 1 (1 in the mail)", "0 of 1 (0%)", "it was cancelled")
+end)
+
+H.test("units: sold while you were offline, the mailbox opened before the AH: the mails take the units off the old list", function()
+    local s = Session(3)
+    for i = 1, 3 do s.Post(300, "a" .. i) end
+    s.List(290, { { "a1", 470 }, { "a2", 470 }, { "a3", 470 } })
+    s.Mail(200)
+    s.Mail(100)
+    s.Out(1)
+    Shows(s, "You have 1 (1 on the AH)", "2 of 3 (67%)", "2 of 3 sold")
+    s.Mail(50)
+    s.Out(0)
+    Shows(s, nil, "3 of 3 (100%)", "all sold")
+    -- a mail read beside a sale whose own mail is still unread
+    s = Session(3)
+    for i = 1, 3 do s.Post(300, "a" .. i) end
+    s.List(290, { { "a1", 470 }, { "a2", 470 }, { "a3", 470 } })
+    s.Mail(200)
+    s.Out(2)
+    s.Word(5, "nsold", "a3")
+    Shows(s, "You have 1 (1 on the AH)", "2 of 3 (67%)", "one by its mail, one by the AH's word")
+end)
+
+H.test("units: a mail goes to the sale the AH told before one only guessed from a list", function()
+    local s = Session(2)
+    s.Post(400, "a1")
+    s.Line(150, "osold", "a1", 399)
+    s.Post(140, "b1")
+    s.List(130, { { "b1", 470 } })
+    s.Word(120, "nsold", "b1")
+    s.Mail(120)
+    s.Out(1)
+    s.Look(5)
+    Shows(s, nil, "1 of 1 (100%)", "b1's mail is b1's, a1 was no sale")
+end)
+
+H.test("units: a part of a stack sold away from the AH leaves with its mail", function()
+    local s = Session(20)
+    s.Post(300, "c1", 20, "2", "c")
+    s.List(290, { { "c1", 470, 20 } })
+    s.Word(100, "nsold", "c1")
+    s.Mail(100, 5)
+    s.Out(15)
+    Shows(s, "You have 15 (15 on the AH)", "5 of 20 (25%)", "5 of 20")
+end)
+
+H.test("units: the rest of a stack that ran out while you were offline is not sold by the word on its first part", function()
+    local s = Session(20)
+    s.Look(800)
+    s.Post(700, "c1", 20, "2", "c")
+    s.Word(650, "nsold", "c1")
+    s.Line(649, "osold", "c1", 699, 5, 590)
+    s.Line(30, "ogone", "c1", 649, 15)
+    s.List(30, {})
+    Shows(s, "You have 15 (15 sold or in the mail)", "5 of 20 (25%)", "the rest ran out")
+    s.Look(10, 15)
+    s.Mail(650, 5)
+    s.Out(15)
+    Shows(s, "You have 15 (15 in the mail)", "5 of 20 (25%)", "seen in the mailbox")
+    -- listed again and cancelled
+    s.Look(9, 0)
+    s.Post(8, "c2", 15, "2", "c")
+    s.List(5, { { "c2", 475, 15 } })
+    s.Line(2, "ocancel", "c2", 5, 15)
+    s.List(5, {})
+    Shows(s, "You have 15 (15 in the mail)", "5 of 20 (25%)", "no phantom sale")
+end)
+
+H.test("units: the last unit of a stack stays on the AH when the rest sold in the minute of the list", function()
+    local s = Session(5)
+    s.Look(60)
+    s.Post(30, "c1", 5, "2", "c")
+    s.Word(10, "nsold", "c1")
+    s.Line(10, "osold", "c1", 29, 4, -50)
+    s.List(10, { { "c1", 460, 1 }, { "c1", 60, 4, true } })
+    Shows(s, "You have 1 (1 on the AH)", "4 of 5 (80%)", "4 of 5 sold")
+end)
+
+H.test("units: a list tells of the posts it was asked for after, an incomplete one of none", function()
+    local s = Session(2)
+    s.Look(100)
+    s.Post(60, "a1")
+    s.Post(20, "b1")
+    s.List(10, { { "a1", 430 } }, { q = 50 })
+    Shows(s, "You have 2 (2 on the AH)", "0 of 2 (0%)", "posted after the list was asked for")
+    s.List(10, { { "a1", 430 } }, { q = 10 })
+    Shows(s, "You have 1 (1 on the AH)", "0 of 1 (0%)", "asked for after it: gone")
+    -- 5 auctions of one post run, the list came with 2 of them
+    s = Session(5)
+    s.Look(100)
+    s.Post(60, "a1", 5)
+    s.List(10, { { "a1", 430 }, { "a2", 430 } }, { full = 0 })
+    for i = 3, 5 do s.Line(10, "osold", "a" .. i, 50) end
+    Shows(s, "You have 5 (5 on the AH)", "0 of 5 (0%)", "the 3 missing ones still run")
+end)
+
+H.test("units: an auction without a buyout is one unit of its post, as one with it", function()
+    local s = Session(4)
+    s.Post(30, "b1", 4, "2", "b")
+    s.Word(20, "nsold", "b2")
+    s.Word(10, "nexpired", "b1")
+    Shows(s, "You have 3 (2 on the AH, 1 in the mail)", "1 of 4 (25%)", "one sold, one expired")
 end)
 
 H.test("units: what the out book holds and nothing explains is not yours after a complete look", function()

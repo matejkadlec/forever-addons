@@ -5,18 +5,16 @@ local _, FM = ...
 -- (trade/Pool.lua, FM.PoolPosted) holds them until the mail of a sale is read or they are back in the bags, so by itself it
 -- calls a unit "on the AH" that was sold hours ago. Here its units are told apart, for the logged-in character:
 --   * ah: in an auction that runs now. The last list of your auctions and the posts since, without what the AH said
---     sold or expired (R.events nsold / nexpired), what you cancelled and what ran out. A post without its auction ID may
---     be one the AH refused: it counts only as far as the out book holds its units
+--     sold or expired (R.events nsold / nexpired), what you cancelled, what ran out and what a sale's mail tells
 --   * sold: the AH said so (nsold, or a sold row of a list) and its mail was not read yet, so the unit is yours no more
---     from that moment on. An auction merely gone from a list before it could run out counts as sold until your mailbox was
---     read completely after it: without a sale mail there it was none (cancelled while Forever Free Market did not run: 3
---     units of the maintainer's on 2026-12-25). Of a stack the AH's word tells no amount: the next list or the mail does
+--     from that moment on. An auction merely gone from a list before it could run out counts as sold until its
+--     units are seen in the mailbox, or a complete look finds no sale mail when that had to be there (cancelled while Forever
+--     Free Market did not run: 3 units of the maintainer's on 2026-12-25). Of a stack the AH's word tells no amount: the next list or the mail does
 --   * mail: on its way back or in the mailbox: cancelled or expired since the last complete look into the mailbox, or in it
 --     at that look
 --   * ended: its time ran out, and nothing tells yet whether it sold: your next look into the mailbox does
 -- What is left of the out book after a complete look into the mailbox is none of these: it is not shown as yours.
--- The sum never goes over the out book, but for auctions known to run whose units it never held (posted before the pool
--- started).
+-- The sum never goes over the out book.
 --
 -- Sold in the last 30 days: the units of the sale mails (R.invoices) sent in that time plus the sold units above. A unit
 -- counts once, however often it was listed. A sale's mail carries the minute of the sale or comes up to 2 hours after it
@@ -40,6 +38,7 @@ local DAYS = 30
 local MONTH = DAYS * 86400
 local HOURS = { ["1"] = 2, ["2"] = 8, ["3"] = 24 } -- Blizzard's duration menu on Forever (scan/Ledger.lua)
 local MINUTE = 60            -- the logs' stamps are minutes: a line of the same minute as a reading may be after it
+local POST_IN_LIST = 120     -- a list holds a post when it was asked for this long after the post's minute (FRV-470)
 local SLACK = 15 * 60        -- the clocks of mail stamps and list reads against each other
 local MAIL_LATE = 130 * 60   -- a sale's mail is sent at most this long after the sale
 local ROW_LIFE = 60 * 60     -- a sold row stays listed until its mail goes out, at most an hour
@@ -172,80 +171,91 @@ end
 ---------------------------------------------------------------- one item's units
 
 local NONE = { lines = {}, words = {} }
-local NO_ROWS = { byKey = {}, running = {}, listed = {} }
+local NO_ROWS = { byKey = {}, listed = {}, running = {} }
 
--- Adds what one ledger (your faction's Auction House or a neutral one) tells of an item to sum: ah, sure (of those the
--- ones an auction ID or a list proves), back and open (came back, ended without a word, both since the last complete look
--- into the mailbox, looked), sales = { { n, from, to = when its mail can have been sent, t, weak }, ... }
+-- Whether an auction is a stack: one auction of several units, of which the AH's word "sold" tells no amount
+local function IsStack(post)
+    return post ~= nil and post.kind == "c" and post.n > 1
+end
+
+-- How many units of each of an item's posts the logs tell of by an auction ID (FRV-471's rule, scan/Worth.lua): a post of n
+-- item auctions holds the first one's ID alone, the others go to the newest post whose first ID is not above theirs, made
+-- before they were seen; without a fit by ID to the newest that has room. auctions = { [ID] = when it was seen }
+local function TakenOf(posts, auctions, byAid)
+    local taken, rest = {}, {}
+    for aid, seen in pairs(auctions) do
+        local post = byAid[aid]
+        if post then taken[post] = (taken[post] or 0) + 1 else rest[#rest + 1] = { id = Dec(aid) or 0, seen = seen } end
+    end
+    table_sort(rest, function(a, b) return a.id < b.id end)
+    for _, a in ipairs(rest) do
+        local pick, newest
+        for _, p in ipairs(posts) do -- newest first
+            if p.t <= a.seen + MINUTE and (taken[p] or 0) < (p.kind == "c" and 1 or p.n) then
+                newest = newest or p
+                if p.aid and (Dec(p.aid) or 0) <= a.id then
+                    pick = p
+                    break
+                end
+            end
+        end
+        pick = pick or newest
+        if pick then taken[pick] = (taken[pick] or 0) + 1 end
+    end
+    return taken
+end
+
+-- Adds what one ledger (your faction's Auction House or a neutral one) tells of an item to sum:
+--   out    the auctions that run or ran out without a word: { { n, t = when they were known to run, ends }, ... }
+--   back   the units cancelled or expired since the last complete look into the mailbox (looked)
+--   sales  { { n, from, to = when its mail can have been sent, t, weak = only gone from a list }, ... }
 local function Collect(ledger, i, key, char, now, looked, sum)
     local posts = Index("posts" .. i, type(ledger.posts) == "table" and ledger.posts or {}, char, ReadPosts)
     local events = Index("events" .. i, type(ledger.events) == "table" and ledger.events or {}, char, EventReader(posts))[key] or NONE
     local snap = type(ledger.owned) == "table" and ledger.owned[char]
     local readT = type(snap) == "table" and type(snap.t) == "number" and snap.t or nil
     local rows = readT and FM.KeptOf("unitRows" .. i, char, type(snap.list) == "string" and snap.list or "", ReadRows) or NO_ROWS
-    local words = events.words
+    -- the list tells of the posts it was asked for after (FRV-470); one taken incomplete tells of none
+    local partial = readT and snap.full == 0
+    local asked = readT and (partial and 0 or type(snap.q) == "number" and snap.q or readT)
+    local slack = readT and type(snap.q) == "number" and POST_IN_LIST or MINUTE
+    local words, byAid = events.words, posts.byAid
+    local auctions = {} -- every auction of the item that something tells of -> when it was seen
+    local function Seen(aid, t)
+        if aid then auctions[aid] = math_max(auctions[aid] or 0, t) end
+    end
     local function Since(t) return not looked or t + MINUTE > looked end
-    local function Ended(n, t)
-        if n > 0 and Since(t) then sum.open = sum.open + n end
+    local function Out(n, t, ends)
+        if n > 0 then sum.out[#sum.out + 1] = { n = n, t = t, ends = ends } end
+    end
+    local function Sale(n, from, to, t, weak)
+        sum.sales[#sum.sales + 1] = { n = n, from = from, to = to, t = t, weak = weak or false }
+    end
+    -- the AH's word on an auction of n units, as far as it tells all of them: that it expired, or that a single unit sold
+    local function Word(aid, n)
+        local word = aid and words[aid]
+        if word and (word.kind == "nexpired" or n == 1 and not IsStack(byAid[aid])) then return word end
     end
 
     -- the last list's running rows
     for _, row in ipairs(rows.byKey[key] or {}) do
-        local word, post = words[row.aid], posts.byAid[row.aid]
-        local ends = FM.OwnedRowEnds(readT, row.left, post and post.t, post and post.hours)
-        -- (the AH's word of the list's own minute counts too; of a stack that sold it tells no amount)
-        if word and word.t >= readT - MINUTE and (word.kind == "nexpired" or row.n == 1) then
+        local post = byAid[row.aid]
+        Seen(row.aid, readT)
+        local word = Word(row.aid, row.n)
+        if word then
             word.n = row.n
-        elseif ends <= now then
-            Ended(row.n, ends)
         else
-            sum.ah, sum.sure = sum.ah + row.n, sum.sure + row.n
+            Out(row.n, readT, FM.OwnedRowEnds(readT, row.left, post and post.t, post and post.hours))
         end
     end
 
-    -- what a list held once: its line says so, and the auctions posted with it were in that list too
-    local cancelled, seen = {}, {}
-    for _, e in ipairs(events.lines) do
-        if e.aid then seen[e.aid] = true end
-        if e.kind == "ocancel" and e.aid then cancelled[e.aid] = true end
-    end
-    -- single auctions of a post of several have IDs of their own, which its line does not hold: the words on such ones
-    local others = {}
-    for aid, word in pairs(words) do
-        if not rows.listed[aid] and not posts.byAid[aid] then others[#others + 1] = word end
-    end
-    -- the posts no list holds yet, the oldest last (a post of the list's own minute is told apart by its auction ID)
-    for _, p in ipairs(posts.byKey[key] or {}) do
-        local word = p.aid and words[p.aid]
-        if word and p.kind ~= "i" then word.n = word.n or p.n end
-        if (not readT or p.t >= readT - MINUTE) and not (p.aid and (rows.listed[p.aid] or seen[p.aid])) then
-            local left, single = p.n, p.kind == "i"
-            if word and (word.kind == "nexpired" or single or p.n == 1) then
-                left = single and left - 1 or 0
-            end
-            local sure = p.aid and (single and left - (p.n - 1) or left) or 0
-            for _, other in ipairs(others) do
-                if single and left > sure and not other.taken and other.t >= p.t - MINUTE then
-                    other.taken, left = true, left - 1
-                end
-            end
-            if p.ends <= now then
-                Ended(left, p.ends)
-            else
-                sum.ah, sum.sure = sum.ah + left, sum.sure + math_min(sure, left)
-            end
-        end
-    end
-    for _, word in ipairs(others) do word.taken = nil end
-
-    -- the events: sales, and what came back
-    local function Sale(n, from, to, t, weak)
-        sum.sales[#sum.sales + 1] = { n = n, from = from, to = to, t = t, weak = weak }
-    end
+    -- what the lists saw change, and your cancels
     local told, logged = {}, {}
     for _, e in ipairs(events.lines) do
-        local word = e.aid and words[e.aid]
+        Seen(e.aid, e.shown and e.t or e.prev)
+        local word = Word(e.aid, e.n)
         if e.kind == "ocancel" then
+            if e.aid then told[e.aid] = true end
             if Since(e.t) then sum.back = sum.back + e.n end
         elseif e.kind == "osold" and e.shown then
             -- a row logged twice counts once (a list that lacked it came in between)
@@ -262,24 +272,47 @@ local function Collect(ledger, i, key, char, now, looked, sum)
                 table_insert(logged[id], e)
                 Sale(e.n, e.prev - SLACK, (e.mail or e.t + ROW_LIFE) + SLACK, e.t)
             end
-            if e.aid then told[e.aid] = true end
-        elseif not (e.aid and rows.running[e.aid]) or e.kind == "opart" then
-            -- gone from a list, or a part of a stack whose sold row no list showed
-            if e.kind == "osold" or e.kind == "opart" or word and word.kind == "nsold" then
-                Sale(e.n, e.prev - SLACK, e.t + SLACK, e.t, not (word and word.kind == "nsold"))
-                if e.aid then told[e.aid] = true end
-            elseif not word then
-                Ended(e.n, e.t)
+            if word and e.aid then told[e.aid] = true end
+        elseif e.kind == "opart" then
+            Sale(e.n, e.prev - SLACK, e.t + SLACK, e.t, true)
+        elseif not (e.aid and rows.running[e.aid]) then
+            -- gone from a list
+            local post = e.aid and byAid[e.aid]
+            if word then
+                word.n = e.n
+                if word.kind == "nsold" then
+                    Sale(e.n, e.prev - SLACK, e.t + MAIL_LATE, e.t)
+                    told[e.aid] = true
+                end
+            elseif e.kind == "osold" and not (partial and math_abs(readT - e.t) <= MINUTE) then
+                Sale(e.n, e.prev - SLACK, e.t + MAIL_LATE, e.t, true)
+            else
+                -- it may have run out; one an incomplete list lacks runs on
+                Out(e.n, e.prev, e.kind == "osold" and (post and post.ends or e.prev + 86400) or e.t)
             end
         end
     end
+
+    -- the AH's words nothing else told
     for aid, word in pairs(words) do
-        local post = posts.byAid[aid]
+        local post = byAid[aid]
         if word.kind == "nexpired" then
-            if Since(word.t) then sum.back = sum.back + (word.n or 1) end
-        elseif not told[aid] and not cancelled[aid] and (word.n or 1) == 1 and not (rows.running[aid] and rows.running[aid].n > 1)
-            and not (post and post.kind == "c" and post.n > 1) then
-            Sale(1, word.t - SLACK, word.t + MAIL_LATE, word.t)
+            Seen(aid, word.t)
+            if Since(word.t) then sum.back = sum.back + (word.n or IsStack(post) and post.n or 1) end
+        elseif not IsStack(post) and not (rows.running[aid] and rows.running[aid].n > 1) then
+            Seen(aid, word.t)
+            if not told[aid] then Sale(1, word.t - SLACK, word.t + MAIL_LATE, word.t) end
+        end
+    end
+
+    -- the posts the list does not tell of: their auctions that nothing above told of
+    local mine = posts.byKey[key] or {}
+    local taken = TakenOf(mine, auctions, byAid)
+    for _, p in ipairs(mine) do
+        sum.posted = true
+        if not asked or p.t + slack >= asked then
+            local got = taken[p] or 0
+            Out(p.kind == "c" and (got > 0 and 0 or p.n) or math_max(0, p.n - got), p.t, p.ends)
         end
     end
 end
@@ -291,44 +324,61 @@ function FM.UnitsOut(key)
     local r, char, now = FM.R(), FM.PlayerName(), FM.Now()
     local looked, held
     if FM.PoolMailed then looked, held = FM.PoolMailed(key) end
-    local sum = { ah = 0, sure = 0, back = held or 0, open = 0, sales = {} }
-    local posted = false
-    for i, ledger in ipairs(FM.Ledgers(r)) do
-        Collect(ledger, i, key, char, now, looked, sum)
-        for _, p in ipairs(Index("posts" .. i, type(ledger.posts) == "table" and ledger.posts or {}, char, ReadPosts).byKey[key] or {}) do
-            posted = posted or p.t >= now - MONTH
-        end
-    end
+    local sum = { out = {}, back = held or 0, sales = {}, posted = false }
+    for i, ledger in ipairs(FM.Ledgers(r)) do Collect(ledger, i, key, char, now, looked, sum) end
 
-    -- each mail takes the units of the sales it can be of, the oldest first; the units left are sold with their mail to come
-    local mails = Index("sales", type(r.invoices) == "table" and r.invoices or {}, char, ReadSales)[key] or {}
-    table_sort(sum.sales, function(a, b) return a.from < b.from end)
+    -- each mail takes the units of the sales it can be of, the sure ones first and of them the one whose mail is due first;
+    -- then those of an auction nothing told a sale of (it sold while you were offline, or it is a stack's part), the one that
+    -- ended first first
+    table_sort(sum.sales, function(a, b)
+        if a.weak ~= b.weak then return not a.weak end
+        if a.to ~= b.to then return a.to < b.to end
+        return a.from < b.from
+    end)
+    table_sort(sum.out, function(a, b)
+        if a.ends ~= b.ends then return a.ends < b.ends end
+        return a.t < b.t
+    end)
     local sales = 0
-    for _, mail in ipairs(mails) do
+    for _, mail in ipairs(Index("sales", type(r.invoices) == "table" and r.invoices or {}, char, ReadSales)[key] or {}) do
         local left = mail.n
         if mail.t >= now - MONTH then sales = sales + left end
-        for _, s in ipairs(sum.sales) do
-            if left <= 0 or s.from > mail.t then break end
-            if s.n > 0 and mail.t <= s.to then
-                local take = math_min(left, s.n)
-                s.n, left = s.n - take, left - take
+        local function Take(from, to, of)
+            if from <= mail.t and mail.t <= to then
+                local take = math_min(left, of.n)
+                of.n, left = of.n - take, left - take
             end
         end
-    end
-    local sold = 0
-    for _, s in ipairs(sum.sales) do
-        if s.t >= now - MONTH and not (s.weak and looked and looked >= s.t + MINUTE) then sold = sold + s.n end
+        for _, s in ipairs(sum.sales) do Take(s.from, s.to, s) end
+        for _, o in ipairs(sum.out) do Take(o.t - MINUTE, o.ends + MAIL_LATE, o) end
     end
 
+    -- the units left, within the out book: running, sold by a word or a sold row, back, gone from a list, ended
+    local running, open, surely, maybe = 0, 0, 0, 0
+    for _, o in ipairs(sum.out) do
+        if o.ends > now then
+            running = running + o.n
+        elseif not looked or o.ends + MINUTE > looked then
+            open = open + o.n
+        end
+    end
+    for _, s in ipairs(sum.sales) do
+        if not s.weak then
+            if s.t >= now - MONTH then surely = surely + s.n end
+        elseif not looked or looked < s.t + MAIL_LATE then
+            maybe = maybe + s.n
+        end
+    end
     local book = FM.PoolPosted and FM.PoolPosted(key)
-    local out = book and math_floor(book.n + 0.5) or 0
-    local ah = math_min(sum.ah, math_max(out, sum.sure))
-    sold = math_min(sold, math_max(0, out - ah))
-    local rest = math_max(0, out - ah - sold)
-    local mail = math_min(rest, sum.back)
-    rest = rest - mail
-    return { ah = ah, mail = mail, ended = looked and math_min(rest, sum.open) or rest, sold = sold, sales = sales + sold,
-        posted = posted }
+    local rest = book and math_floor(book.n + 0.5) or 0
+    local function Of(n)
+        n = math_min(rest, n)
+        rest = rest - n
+        return n
+    end
+    local ah, sold, mail = Of(running), Of(surely), Of(sum.back)
+    sold = sold + Of(maybe)
+    return { ah = ah, mail = mail, ended = looked and Of(open) or rest, sold = sold, sales = sales + sold, posted = sum.posted }
 end
 
 -- "Sold in the last 30 days", "9 of 12 (75%)": the units the logged-in character sold, of those and the ones it still has

@@ -1,5 +1,5 @@
 -- ForeverFreeMarket trade/Listings.lua: your batches per item (FRV-442, R.batches), read by FM.OwnBatches for
--- what Picks learns from them (FM.OwnShareCorrection). Until 1.233.1 the tooltips showed their sums, "Your last 6 listings".
+-- what Picks learns from them (FM.OwnShareCorrection). Until 1.234.0 the tooltips showed their sums, "Your last 6 listings".
 -- Rules:
 --   * a batch = your posts of one item of one length, 8h or 2h (FRV-829), all characters, within 60 minutes of the first
 --     of them; an hour with posts of both gives two batches; 24h posts are left out; a post cancelled within 2 hours of
