@@ -190,6 +190,16 @@ H.test("a row's texts: Honor against its cap, the marks, the rank and when it wa
     H.eq(ns.CharacterCells(rows[1], NOW, Name).points, "24,750")
 end)
 
+H.test("FRV-1101: a row's next reward is the aim's own blue piece while that is bought first", function()
+    local ns = Load()
+    local row = ns.CharacterRows({ [DUSTY] = Dusty() }, nil, Defaults(ns), NoPlan)[1]
+    local blue = { items = { 272713 }, rank = 0, wait = 0, missing = { honor = 7500, marks = { [ARATHI] = 10 } } }
+    local seal = { items = { 272771 }, rank = 9, wait = 21, missing = { honor = 1500, marks = {} } }
+    row.plan, row.info = { aim = seal, steps = { blue, seal } }, { weights = {}, loading = 0 }
+    local cells = ns.CharacterCells(row, NOW, Name)
+    H.eq(cells.aim .. ": " .. cells.left, Name(272713) .. ": 7,500 Honor and 10 Arathi Basin marks to go")
+end)
+
 H.test("when it was seen", function()
     local ns = Load()
     H.eq(ns.SeenText(NOW - 600, NOW), "under 1 h ago")

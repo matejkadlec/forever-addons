@@ -105,7 +105,7 @@ local function AnnounceWaiting(plan)
     if not waiting or IsBusy() then
         return
     end
-    local aim, key = plan and plan.aim, waiting
+    local aim, key = plan and ns.StepToDo(plan), waiting
     waiting = nil
     if aim and aim.now and ns.StepKey(aim) == key and ns.GetDB().enabled and ns.GetDB().alertAim then
         Announce(string_format(L.ALERT_AIM_SCREEN, ns.ItemsText(aim, ns.ItemName)), ns.GetDB(), PlayKit)
@@ -193,5 +193,5 @@ function ns.AimLeftText()
     if not (plan and plan.aim) or info.loading > 0 then
         return nil
     end
-    return ns.ToGoText(plan.aim, ns.LineContext(info, Item))
+    return ns.ToGoText(ns.StepToDo(plan), ns.LineContext(info, Item))
 end

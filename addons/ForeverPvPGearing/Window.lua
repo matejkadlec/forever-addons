@@ -143,7 +143,7 @@ local function ListLines()
     if plan.aim then
         Add({ header = char.pin and plan.aim.why == "pinned" and L.WINDOW_AIM_PINNED or L.WINDOW_AIM })
         AddStep(plan.aim)
-        Add({ text = ns.StepLine(plan.aim, ns.LineContext(shown.info, ns.ItemName)) })
+        Add({ text = ns.StepLine(ns.StepToDo(plan), ns.LineContext(shown.info, ns.ItemName)) })
     else
         Add({ header = L.WINDOW_AIM })
         Add({ text = L.WINDOW_ALL_OWNED })
