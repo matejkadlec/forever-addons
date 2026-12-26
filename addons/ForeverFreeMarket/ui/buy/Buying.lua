@@ -135,6 +135,21 @@ local function PickedTake(buys)
     return FM.BuyTake(ladder, units, nil, FM.PlayerGold())
 end
 
+-- What the bar's units cost, in the order Buy takes them: an auction whose late answer can still come goes before cheaper ones
+-- (FM.PurchaseNext)
+local function BarTake(p, bonus, ladder, units, upTo)
+    local first = p and p.kind == "i" and FM.PurchaseNext(p, upTo, bonus)
+    if first and ladder and FM.PurchaseAgain(first.auctionID) then
+        local order = { { first.unit, 1 } }
+        for _, level in ipairs(ladder) do
+            local left = level[2] - (level[1] == first.unit and 1 or 0)
+            if left > 0 then order[#order + 1] = { level[1], left } end
+        end
+        ladder = order
+    end
+    return FM.BuyTake(ladder, units, upTo, FM.PlayerGold())
+end
+
 -- A purchase of an auction ended: one unit less of it to buy, none of one that is not listed any more or that the server
 -- does not find. Nothing left of the selection: the cheapest is next again, and not by a click meant for the selection. One
 -- that can still be bought stays selected, also one not found before whose click the AH never got
@@ -164,7 +179,11 @@ local function Offer(row, form, p, at, raw)
     if buys then
         local first, n = nil, 0
         for _, b in ipairs(buys) do
-            if b.n > 0 then first, n = first or b.e, n + b.n end
+            if b.n > 0 then
+                n = n + b.n
+                -- (one whose late answer can still come goes first: FM.PurchaseAgain)
+                if not first or FM.PurchaseAgain(b.e.auctionID) and not FM.PurchaseAgain(first.auctionID) then first = b.e end
+            end
         end
         if not first then
             return nil, bids[2] and "No buyout: select one of these auctions to bid on it."
@@ -294,7 +313,7 @@ local RESULT_TEXT = {
     stray = function() return "Nothing bought: the price that came was not this purchase's." end,
     unavailable = function() return "Nothing bought: the AH no longer sells these units." end,
     expired = function(p) return "Nothing bought: the price of " .. Money(p.quote) .. " ran out before the second click." end,
-    failed = function() return "Nothing bought: the AH refused it, someone was faster." end,
+    failed = function() return "Nothing bought: the AH refused it." end,
     other = function() return "Nothing bought: another window started a purchase." end,
     left = function(p) return "Nothing bought: the AH asked " .. Each(p.quote, p.units) .. ", more than the total shown." end,
     -- (a commodity's confirm: an auction's own texts below)
@@ -470,5 +489,5 @@ end
 
 -- Handed on to the files after this one
 BP.Picked, BP.Chosen, BP.FollowPicked, BP.PickedWait = Picked, Chosen, FollowPicked, PickedWait
-BP.PickedTake, BP.Offer, BP.BidForm, BP.BidOffer, BP.BID_TEXT = PickedTake, Offer, BidForm, BidOffer, BID_TEXT
+BP.PickedTake, BP.BarTake, BP.Offer, BP.BidForm, BP.BidOffer, BP.BID_TEXT = PickedTake, BarTake, Offer, BidForm, BidOffer, BID_TEXT
 BP.AUCTION_TEXT, BP.Seen, BP.StatusText, BP.OpensAH = AUCTION_TEXT, Seen, StatusText, OpensAH

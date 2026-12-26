@@ -61,7 +61,8 @@ local _, FM = ...
 --            (timeLeftSeconds is nilable): FM.OwnedRowEnds says how long such a row runs. bids (1.210.5, FRV-755) =
 --            "aid,..." the running auctions without a buyout, whose row holds the bid: no price of yours to list at
 --            (FM.OwnCheapest); missing when there are none. starts (1.219, FRV-810) = "aid=bid,..." the starting bid of
---            each running auction that has a buyout too and no bidder yet; missing when there are none
+--            each running auction that has a buyout too and no bidder yet; missing when there are none. open (1.240,
+--            FRV-1039) = { [aid] = seconds } your cancels without an outcome yet (scan/OpenCancels.lua); nil without any
 -- R.mailVisit[char] (1.88.1, FRV-51) = when the character last opened a mailbox: AH mail that came before is taken
 
 local Enc, Dec = FM.Enc, FM.Dec
@@ -572,7 +573,7 @@ local function SnapshotOwned(full)
     end
 
     local previous = r.owned[char]
-    local soldNow = {} -- aid -> the units of its new sold rows
+    local soldNow, kinds = {}, {} -- aid -> the units of its new sold rows; aid -> the word logged for one that left
     -- whether the read tells anything new (a sale, an end; the first one of all its auctions); a post and a cancel are
     -- told when you make them, and a read of the same auctions is no change (FRV-673)
     local moved = not (type(previous) == "table" and previous.t) and entries[1] ~= nil
@@ -628,23 +629,8 @@ local function SnapshotOwned(full)
                 local rest = units - (soldNow[aid] or 0)
                 if rest > 0 then
                     words = words or WordsSince(r.events, char, previous.t)
-                    local word = words[aid]
-                    local kind
-                    if word and word.nexpired then
-                        kind = "ogone" -- the AH said it ran out (FRV-826)
-                    elseif word and word.nsold and (units == 1 or watching) then
-                        kind = "osold" -- the AH said it sold; of a stack that ended while you were away, only a part may have
-                    elseif watching and not (old.run.left > 0 and old.run.left <= gap + 120) then
-                        -- you were at the AH the whole time and it could not have run out: you cancelled it
-                        kind = "ocancel"
-                    elseif watching then
-                        kind = "ogone" -- it could have run out between the two lists of this visit (FRV-57 asks twice)
-                    elseif old.run.left > gap + 120 then
-                        kind = "osold" -- gone while you were away, but it could not have run out yet
-                    else
-                        kind = "ogone"
-                    end
-                    log(kind, aid, old.run, Enc(rest))
+                    kinds[aid] = FM.EndedKind(previous, aid, words[aid], units, old.run.left, gap, watching, full)
+                    log(kinds[aid], aid, old.run, Enc(rest))
                 end
             end
         end
@@ -673,6 +659,7 @@ local function SnapshotOwned(full)
     r.owned[char] = { t = now, list = table_concat(entries, ","), v = 2, full = full, bonus = table_concat(bonus, ","),
         q = math.min(asked, now), bids = bids[1] and table_concat(bids, ",") or nil,
         starts = starts[1] and table_concat(starts, ",") or nil }
+    FM.CancelsRead(previous, r.owned[char], current, kinds)
     FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- your listings changed (an input of the picks)
     if moved and FM.DataMoved then FM.DataMoved("sale") end
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- and the Auctions tab shows the read (FRV-136)
@@ -745,6 +732,9 @@ local function QueryOwned(forVisit)
     local ok, err = pcall(ah.QueryOwnedAuctions, sorts)
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end
+
+-- Your auctions are read again: a cancel got no answer (ui/AuctionsCancel.lua, FRV-1039)
+function FM.AskOwned() QueryOwned(visit) end
 
 FM.On("AUCTION_HOUSE_SHOW", function()
     FM.ahOpenedAt = FM.Now()
@@ -825,7 +815,8 @@ local function UndoCancel(r, char, c, kind)
 end
 
 -- Cancelling hears what the event was (ui/AuctionsCancel.lua, FRV-1007): your cancel, or a sale or an expiry
-local function CancelAnswer(aid, cancel)
+local function CancelAnswer(r, aid, cancel)
+    FM.CancelHeard(r, aid, cancel)
     if FM.AuctionsCancelAnswer then FM.AuctionsCancelAnswer(aid, cancel) end
 end
 
@@ -835,7 +826,7 @@ FM.On("AUCTION_CANCELED", function(auctionID)
     local aid = Enc(auctionID)
     local r = BucketOf(FM.HouseOfAuction(aid))
     local now = FM.Now()
-    if TakeNear(lastWords, aid, now) then return CancelAnswer(aid, false) end -- it sold or ran out: logged as nsold / nexpired
+    if TakeNear(lastWords, aid, now) then return CancelAnswer(r, aid, false) end -- it sold or ran out: logged as nsold / nexpired
     local stamp = FM.Stamp(now)
     local line
     local snap = r.owned[char]
@@ -870,7 +861,7 @@ FM.On("AUCTION_CANCELED", function(auctionID)
             end
         end
     end
-    if not line then return CancelAnswer(aid, true) end
+    if not line then return CancelAnswer(r, aid, true) end
     event.line = line
     local text = table_concat(line, ",")
     LogEvent(r, text)
@@ -887,7 +878,7 @@ FM.On("AUCTION_CANCELED", function(auctionID)
             if mine == cancelSettle then QueryOwned(thisVisit) end
         end)
     end
-    CancelAnswer(aid, true)
+    CancelAnswer(r, aid, true)
 end)
 
 -- The AH's word that one of your auctions sold or expired (FRV-51): AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION(
@@ -937,7 +928,7 @@ FM.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function(notification, text, 
             QueryOwned(thisVisit)
         end)
     end
-    if event then CancelAnswer(aid, false) end
+    if event then CancelAnswer(event.r, aid, false) end
 end)
 
 -- Hours of Blizzard's duration menu (index 1 to 3) on Forever, seen in game

@@ -326,6 +326,26 @@ H.test("upgrade buy: an error or no answer looks the row up again by itself; wha
     H.eq(FM.UpgradeBuyState().state, "bought", "the lookup that was on its way changes nothing")
 end)
 
+H.test("upgrade buy: no clear answer and a cheaper one listed meanwhile: the same listing first, for a minute from its click (FRV-1178)", function()
+    local FM, env, ah = Load()
+    FM.UpgradeBuyOpen(Row(FM))
+    ah.results = { Auction(5, "12733", 8700) }
+    Answer(FM, env, ah)
+    FM.UpgradeBuyClick()
+    for _ = 1, 101 do
+        env.clock = env.clock + 0.1
+        env.Run()
+    end
+    ah.results = { Auction(6, "12733", 8600), Auction(5, "12733", 8700) }
+    Answer(FM, env, ah)
+    local state = FM.UpgradeBuyState()
+    H.same({ state.state, state.found.auctionID }, { "found", 5 }, "the one its late answer can still buy")
+    env.clock = env.clock + 60
+    FM.UpgradeBuyOpen(Row(FM))
+    Answer(FM, env, ah)
+    H.eq(FM.UpgradeBuyState().found.auctionID, 6, "later the cheapest")
+end)
+
 H.test("upgrade buy: an unclear click on another variant of the item: that variant is asked for first, then the row's (FRV-1034)", function()
     local POWER, OTHER = "12733", "12724"
     for _, case in ipairs({ "opened after it", "open meanwhile", "from the Buying tab" }) do

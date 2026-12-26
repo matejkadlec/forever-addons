@@ -34,9 +34,8 @@ local _, FM = ...
 --   * Post calls C_AuctionHouse.PostCommodity / PostItem (HasRestrictions) from the button's click only, never from a
 --     timer or an event and never in combat. needsConfirmation: the button reads "Confirm" and its next click calls
 --     ConfirmPostCommodity / ConfirmPostItem with the same arguments; Blizzard's own AUCTION_HOUSE_POST_WARNING popup
---     (its Accept confirms only Blizzard's own pending post) is hidden at once. AUCTION_HOUSE_AUCTION_CREATED (several
---     single items: AUCTION_MULTISELL_UPDATE until all are created) ends the post and selects the next row; an error
---     event or no answer in POST_WAIT seconds keeps the row and says why
+--     (its Accept confirms only Blizzard's own pending post) is hidden at once. Once the call went out nothing waits for
+--     its answer (FRV-1039): the next row is the bar's at once, and your bags tell what became of it (ui/sell/Sent.lua)
 --   * Guards, each stops the post and says why: a single item under 1s, a price that nets less than a vendor pays, a
 --     price under half the fresh cheapest listing (a second click on "Post at <price>?"), not enough gold for the
 --     deposit, the AH's throttle not ready. The post is logged by scan/Ledger.lua's hooks like one of Blizzard's window
@@ -64,7 +63,7 @@ local LABEL = "|cFFB0B0B0"
 local HEAD = "|cFFFFD100"
 
 local CUT = 0.05          -- the AH's cut of a sale (FM.TRADE.AH_CUT)
-local POST_WAIT = 15      -- seconds a post waits for its answer
+local SENT_WAIT = 0.5     -- seconds Post takes no click after one that posted
 local ARM_WAIT = 10       -- seconds "Post at <price>?" waits for its second click
 local LOW_SHARE = 0.5     -- a typed price under this share of the fresh cheapest listing needs a second click
 local MARKET_LOW = 0.8    -- List at in orange: the cheapest listing under this share of the usual price
@@ -89,12 +88,12 @@ end
 -- priceSet = the price was typed, estimate = why the price is an estimate, fixed = price and length no longer follow the row, at = the check they come from }); check =
 -- the price check of the selected row that has no answer yet ({ id, key, bonus, at = GetTime(), t = FM.Now() of its start, old,
 -- oldAt = the answer before it, page = Blizzard's Sell page asks, late = that gave no answer while another page showed, over
--- = Post waits no longer }); post = the post on its way; confirm = a post the server wants confirmed; armed =
--- a "Post at <price>?" waiting for its second click; note = the bar's message ({ text, color, at }); bar = its frames;
+-- = Post waits no longer }); sentAt = the last post's click; confirm = a post the server wants confirmed; armed =
+-- a "Post at <price>?" waiting for its second click; note = the bar's message (FM.SellNote); bar = its frames;
 -- asked = this tab's last search ({ key, t, page = it is Blizzard's Sell page's }); await = a bag item selected, whose price
 -- that page is asking for ({ id }); shown = what the bar last offered to post ({ id, price, duration }); movedAt = an
 -- answer changed that price or that length (moved: which); panel = the listings panel
-local S = { selected = nil, form = nil, post = nil, confirm = nil, armed = nil, note = nil, bar = nil, holdings = nil }
+local S = { selected = nil, form = nil, sentAt = nil, confirm = nil, armed = nil, note = nil, bar = nil, holdings = nil }
 FM.sellState = S -- for the tests
 
 local function IsNumber(v)
@@ -207,10 +206,20 @@ local function Held(id)
     return id and Holdings()[id] or nil
 end
 
--- The item location of the first stack of a row, nil when your bags have none
+-- The first stack of a row a post can take: those before it are on their way (ui/sell/Sent.lua)
+local function Stack(h)
+    local sent = FM.SellOnWay(h.id)
+    for _, s in ipairs(h.slots) do
+        if s.count > sent then return s end
+        sent = sent - s.count
+    end
+    return h.slots[1]
+end
+
+-- The item location of that stack, nil when your bags have none
 local function Location(id)
     local h = Held(id)
-    local s = h and h.slots[1]
+    local s = h and Stack(h)
     if not (s and ItemLocation and ItemLocation.CreateFromBagAndSlot) then return nil end
     local ok, loc = pcall(ItemLocation.CreateFromBagAndSlot, ItemLocation, s.bag, s.slot)
     return ok and loc or nil
@@ -561,7 +570,8 @@ local function Holds(loc, key, units, link, bag, slot)
     return true
 end
 
--- The units the post may take: the AH's count for the item at the AH (GetAvailablePostCount), else your bags'
+-- The units the post may take: the AH's count for the item at the AH (GetAvailablePostCount), else your bags', less those
+-- of a post on its way
 local function MaxUnits(id, loc)
     local h = Held(id)
     local n = h and h.units or 0
@@ -570,7 +580,7 @@ local function MaxUnits(id, loc)
         local ok, count = pcall(ah.GetAvailablePostCount, loc)
         if ok and IsNumber(count) and count > 0 then n = count end
     end
-    return n
+    return math_max(0, n - FM.SellOnWay(id))
 end
 
 -- Whether the bar has a Bid box for an item of this kind ("i": sold per auction; FRV-810, Settings > Marketplace)
@@ -606,6 +616,13 @@ local function StartCheck(id, key, bonus, page)
     if S.form and S.form.id == id then S.form.fixed = nil end
 end
 
+-- The units of a row Post takes by default, at most `most`: all but those on their way (all of them on their way: Post is
+-- off, and the box keeps the row's)
+local function FreeUnits(row, most)
+    local free = most and row.units - FM.SellOnWay(row.id) or math_min(row.units, MaxUnits(row.id, Location(row.id)))
+    return free > 0 and free or row.units
+end
+
 -- The form of the selected row: all units, List at, its length; a price typed (priceSet), a length chosen (lengthSet) and a
 -- starting bid typed (bid, nil: none) keep until another row. The price and the length follow the row until its check is
 -- answered, then they stay (FRV-933)
@@ -614,7 +631,7 @@ local function FillForm(row)
     local length = FM.GetSettings().tableSellLength
     if not (form and form.id == row.id) then
         -- all units by default, at the AH as many as the first stack's post can take
-        form = { id = row.id, key = row.key, units = math_min(row.units, MaxUnits(row.id, Location(row.id))), duration = row.duration }
+        form = { id = row.id, key = row.key, units = FreeUnits(row), duration = row.duration }
         S.form = form
     elseif form.length ~= length then
         form.duration, form.lengthSet, S.armed = row.duration, nil, nil -- "Selling tab length" changed since (FRV-599): the new one
@@ -623,22 +640,22 @@ local function FillForm(row)
         form.duration, S.armed = row.duration, nil -- the row's moved, with its price (FRV-828)
     end
     form.length = length
-    -- a post waiting for its Confirm or the AH's answer: the bar shows exactly that post (review round 2 of PR 100: a
-    -- new price or a change of the bags must not move it)
-    local pending = S.confirm or S.post
+    -- a post waiting for its Confirm: the bar shows exactly that post (review round 2 of PR 100: a new price or a change of
+    -- the bags must not move it)
+    local pending = S.confirm
     if pending and pending.id == row.id then
         form.units, form.price, form.duration, form.bid = pending.units, pending.price, pending.duration, pending.bid
         return form
     end
     -- a variant whose name is not loaded: the price belongs to the stack it was typed for; another one first (bags sorted,
     -- the stack posted) starts the form again (review round 6 of PR 100)
-    local first = row.variants and row.slots[1] or nil
+    local first = row.variants and Stack(row) or nil
     if first and not (form.link and SameVariant(first.link, form.link)) then
         form.link, form.price, form.priceSet, form.bid, form.fixed = first.link, nil, nil, nil, nil
-        form.units = math_min(row.units, MaxUnits(row.id, Location(row.id)))
+        form.units = FreeUnits(row)
         S.armed = nil
     end
-    form.units = math_min(form.units or row.units, row.units)
+    form.units = math_min(form.units or row.units, FreeUnits(row, row.units))
     if not form.fixed then
         if not form.priceSet then form.price = row.listAt end
         form.estimate = row.estimate and EstimateWhy(row) or nil -- (of this price, whatever the row's becomes)
@@ -657,9 +674,7 @@ local function PriceAge(form)
     return age < 60 and string_format("%ds", math_floor(age)) or FM.FormatAge(age)
 end
 
-local function Note(text, color)
-    S.note = text and { text = text, color = color or WHITE, at = GetTime() } or nil
-end
+local Note = FM.SellNote -- (the bar's message: ui/sell/Sent.lua)
 
 -- A Confirm whose stack is no longer where it was is dropped; the bar says so and Post starts over
 local function ConfirmStillHolds()
@@ -678,10 +693,10 @@ local function PostState()
     local row = RowOf(id)
     if not row then return "off", "Post", "Select a row to post it." end
     local key = row.key
-    if S.post then return "off", "Posting...", "Posting " .. (row.name or Name(key)) .. "..." end
     if not FM.ahOpen then return "off", "Post", "Open the Auction House to post." end
     local fighting = InCombatLockdown and InCombatLockdown()
     if not fighting and S.confirm and S.confirm.id == id then return "confirm", "Confirm", "The AH asks to confirm this post: click Confirm." end
+    if S.sentAt and GetTime() - S.sentAt < SENT_WAIT then return "off", "Post", "Sent. The next post in a moment." end
     local form = FillForm(row)
     local check = OpenCheck()
     -- a late answer changed the price or the length the button offered: a click meant for the old one posts nothing
@@ -708,6 +723,7 @@ local function PostState()
     local kind = Kind(key, loc)
     if not kind then return "off", "Post", "The item's data is not loaded yet: a moment." end
     local max = MaxUnits(id, loc)
+    if max < 1 and FM.SellOnWay(id) > 0 then return "off", "Post", "Its units are on their way to the AH." end
     if units < 1 or units > max then return "off", "Post", string_format("Units: 1 to %s.", FM.FormatCount(max)) end
     if price < 1 then
         return "off", "Post", check and "The AH did not answer: type a price." or "Type a price."
@@ -900,9 +916,9 @@ local function UpdateBar()
     bar.deposit:SetText(Money(deposit))
     bar.get:SetText(Money(get))
     bar.profit:SetText(Money(profit, profit and (profit < 0 and RED or GREEN) or nil))
-    -- locked while a post is on its way or waits for its Confirm: Confirm posts exactly what was shown (review round 1).
-    -- A locked box has no cursor and is grey: it looks locked (FRV-963)
-    local open = form ~= nil and not S.post and not S.confirm
+    -- locked while a post waits for its Confirm: Confirm posts exactly what was shown (review round 1). A locked box has no
+    -- cursor and is grey: it looks locked (FRV-963)
+    local open = form ~= nil and not S.confirm
     if not open then
         bar.units:ClearFocus()
         for _, money in ipairs({ bar.price, bar.bid }) do
@@ -922,13 +938,11 @@ local function UpdateBar()
     UpdatePanel(row, form)
     bar.post:SetText(label)
     bar.post:SetEnabled(kind ~= "off")
-    -- a message of the last post or check stays 8 seconds, else why the button is as it is; with the boxes locked by a post
-    -- that one, never what became of the post before it
-    local note = S.note
-    if note and GetTime() - note.at < 8 and not S.post and not S.confirm then
+    -- what a post did, else why the button is as it is; with the boxes locked by a Confirm that one
+    local note = FM.SellNoteShown(S.confirm ~= nil)
+    if note then
         bar.line:SetText(note.color .. note.text .. "|r")
     else
-        S.note = nil
         local old = form and not why and PriceAge(form)
         why = why or old and (form.at and "Price checked " or "Price of the last scan, ") .. old .. " ago."
         bar.line:SetText((color or GREY) .. (why or "") .. "|r")
@@ -960,17 +974,16 @@ local function Check(id, anew)
 end
 
 -- Another row is the bar's: its form, and what waited for the old one, start again
-local function Choose(id)
+local function Choose(id, keepNote)
     if S.selected == id then return end
     S.selected = id
     S.form, S.armed, S.confirm, S.await, S.shown, S.movedAt, S.check = nil, nil, nil, nil, nil, nil, nil
-    Note(nil)
+    if not keepNote then Note(nil) end
 end
 
 -- A row was clicked (its id): it is the post bar's row; at the AH its price is checked (a search) unless it is fresh. With
 -- Refresh and the next row after a post the only ways a check of the tab starts (FRV-729)
 function FM.SellSelect(id)
-    if S.post then return end
     Choose(id)
     if not FreshAge(id) then Check(id) end
     if FM.RefreshTable then FM.RefreshTable(Page()) else UpdateBar() end
@@ -992,10 +1005,6 @@ end
 function FM.SellSelectLink(link, back)
     local key = FM.KeyFromLink(link)
     if not key or not (FM.MarketEnabled() and FM.TableRowsOf) then return false end
-    if S.post then -- a post waits for its answer: its row stays the selected one, in front of you
-        if back then FM.AHTabSelect("sell") end
-        return false
-    end
     local id = IdOf(key, link)
     if not Listed(id) then
         -- the search typed on Selling hides it: the item asked for wins over it
@@ -1032,11 +1041,10 @@ function FM.SellSelectLink(link, back)
     return true
 end
 
--- A click on a line of the listings panel: the bar's price, as if typed. Not while a post is on its way or waits for its
--- Confirm
+-- A click on a line of the listings panel: the bar's price, as if typed. Not while a post waits for its Confirm
 function FM.SellLineClick(line)
     local form, row = S.form, RowOf(S.selected)
-    if not (line and form and row and form.id == row.id) or S.post or S.confirm then return false end
+    if not (line and form and row and form.id == row.id) or S.confirm then return false end
     local price = PriceUnder(row, line)
     if not price then return false end
     form.price, form.priceSet, S.armed = price, true, nil
@@ -1061,51 +1069,31 @@ function FM.SellIsSelected(row)
     return row ~= nil and row.id ~= nil and row.id == S.selected
 end
 
--- The ids of the rows after and before one in the list as shown (its search and sort), read when its post is sent:
--- the posted units may have left the bags by the time the AH answers (review round 1 of PR 100)
-local function Neighbours(id)
+-- The row after a post's: the next one in the list as shown (its search and sort) that has units to post, else the one before
+-- it, else its own when some of it is left, else the first of the list; it is searched at once
+local function SelectNext(id)
     local list = FM.TableRowsOf and FM.TableRowsOf("sell", nil, Page()) or {}
+    local at = 0
     for i, row in ipairs(list) do
-        if row.id == id then return list[i + 1] and list[i + 1].id, list[i - 1] and list[i - 1].id end
+        if row.id == id then at = i end
     end
-    return nil, nil
-end
-
--- After a post: the row after the posted one, else the one before, else the posted item when some is left, else the
--- first row; it is searched at once
-local function SelectNext(p)
-    local held = Holdings()
     local nextID
-    for _, id in ipairs({ p.after or false, p.before or false, p.id }) do
-        if id and held[id] then
-            nextID = id
+    for _, row in ipairs({ list[at + 1] or false, list[at - 1] or false, list[at] or false, unpack(list) }) do
+        if row and row.units > FM.SellOnWay(row.id) then
+            nextID = row.id
             break
         end
-    end
-    if not nextID then
-        local list = FM.TableRowsOf and FM.TableRowsOf("sell", nil, Page()) or {}
-        nextID = list[1] and list[1].id or nil
     end
     S.selected, S.form, S.armed, S.await, S.shown, S.movedAt, S.check = nextID, nil, nil, nil, nil, nil, nil
     if S.selected and not FreshAge(S.selected) then Check(S.selected) end
 end
 
--- The post ended: done (created) or failed (why)
-local function PostEnded(ok, why)
-    local p = S.post
-    S.post, S.confirm = nil, nil
-    if not p then return end
-    -- List at never goes under what was just posted, also before the AH tells of it (FRV-755); a post of several items may
-    -- have failed after its first ones
-    if ok or (p.created or 0) > 0 then FM.OwnPosted(p.key, p.bonus, p.price) end
-    if ok then
-        Note(string_format("Posted %s %s at %s%s for %s.", FM.FormatCount(p.units), p.name, FM.FormatMoney(p.price),
-            p.bid and (", bids from " .. FM.FormatMoney(p.bid)) or "", Hours(p.duration)), GREEN)
-        S.holdings = nil
-        SelectNext(p)
-    else
-        Note("Failed to post " .. p.name .. ": " .. tostring(why), RED)
-    end
+-- The call of a post went out: the bar goes on to the next row at once, your bags tell what becomes of it
+local function Sent(post)
+    S.sentAt, S.confirm = GetTime(), nil
+    FM.SellSent(post)
+    SelectNext(post.id)
+    if C_Timer and C_Timer.After then C_Timer.After(SENT_WAIT, function() FM.SellUpdateBar() end) end
     if FM.RefreshTable then FM.RefreshTable() end
     UpdateBar()
 end
@@ -1149,11 +1137,8 @@ local function PostClicked()
             UpdateBar()
             return
         end
-        S.post = c
-        S.post.at = GetTime()
-        S.confirm = nil
         HideBlizzardWarning()
-        UpdateBar()
+        Sent(c)
         return
     end
     if kind ~= "post" then return end
@@ -1172,7 +1157,7 @@ local function PostClicked()
         return
     end
     -- the slot read before the bags last changed may hold another item now (review round 4)
-    local stack = held.slots[1]
+    local stack = Stack(held)
     local variantLink = held.variants and form.link or nil
     if not (stack and Holds(loc, key, nil, variantLink, stack.bag, stack.slot)) then
         S.holdings = nil
@@ -1198,16 +1183,12 @@ local function PostClicked()
         UpdateBar()
         return
     end
-    local after, before = Neighbours(id)
-    local post = { id = id, key = key, bonus = held.variants and held.bonus or nil, name = name, after = after, before = before, link = variantLink, bag = stack.bag, slot = stack.slot,
-        kind = itemKind, args = args, n = n, units = units, price = form.price, duration = form.duration, bid = bid,
-        at = GetTime(), created = 0, total = itemKind == "i" and units or 1 }
-    if needs then
-        S.confirm = post -- the next click confirms it; Blizzard's popup for it is hidden when it comes
-        HideBlizzardWarning()
-    else
-        S.post = post
-    end
+    local post = { id = id, key = key, bonus = held.variants and held.bonus or nil, name = name, link = variantLink,
+        bag = stack.bag, slot = stack.slot, kind = itemKind, args = args, n = n, units = units, price = form.price,
+        duration = form.duration, hours = Hours(form.duration), bid = bid }
+    if not needs then return Sent(post) end
+    S.confirm = post -- the next click confirms it; Blizzard's popup for it is hidden when it comes
+    HideBlizzardWarning()
     UpdateBar()
 end
 FM.SellPostClicked = PostClicked -- for the tests
@@ -1217,9 +1198,14 @@ function FM.SellPostButton()
     return S.bar and S.bar.post
 end
 
--- The game blocked the call of the post on its way: no answer comes, Post works again at once
+-- The game blocked the call of the post that just went: nothing of it did, and its row is the bar's again
 function FM.SellPostBlocked()
-    if S.post then PostEnded(false, "the game blocked the call.") end
+    local p = FM.SellNotSent()
+    if not p then return end
+    S.sentAt = nil
+    Choose(p.id, true)
+    if FM.RefreshTable then FM.RefreshTable() end
+    UpdateBar()
 end
 
 ---------------------------------------------------------------- the bar's frames
@@ -1272,8 +1258,9 @@ function FM.SellCreateBar(f, geo)
     max:SetText("Max")
     max:SetScript("OnClick", function()
         local form = S.form
-        if not form or S.post or S.confirm then return end
-        form.units = MaxUnits(form.id, Location(form.id))
+        local n = form and not S.confirm and MaxUnits(form.id, Location(form.id)) or 0
+        if n < 1 then return end
+        form.units = n
         S.armed = nil
         units:ClearFocus()
         UpdateBar()
@@ -1443,7 +1430,7 @@ end
 -- The answer of a search of an item you hold (scan/Search.lua): its row is priced from it
 function FM.SellSearched(key)
     -- (the answer may have told that the item has variants: the rows are made again)
-    if not S.post then S.holdings = nil end
+    S.holdings = nil
     if not Shows() then return end
     for _, h in pairs(Holdings()) do
         if h.key == key then
@@ -1455,7 +1442,7 @@ end
 
 -- A read of your auctions came in (scan/Ledger.lua): List at follows it
 function FM.SellOwnedRead()
-    if not S.post and Shows() and FM.RefreshTable then FM.RefreshTable(Page()) end
+    if Shows() and FM.RefreshTable then FM.RefreshTable(Page()) end
 end
 
 local function Refresh()
@@ -1464,57 +1451,17 @@ end
 
 FM.On("BAG_UPDATE_DELAYED", function()
     S.holdings = nil
+    FM.SellBagsChanged()
     ConfirmStillHolds() -- a Confirm whose stack moved or shrank is dropped (review round 4)
-    if not S.post then Refresh() end
+    Refresh()
 end)
 
 FM.On("AUCTION_HOUSE_POST_WARNING", function()
     -- the warning of our own post: the button confirms it, Blizzard's popup goes (it shows after this handler: also on
     -- the next frame)
-    if not (S.confirm or S.post or S.posting) then return end
+    if not (S.confirm or S.posting or FM.SellSending()) then return end
     HideBlizzardWarning()
     if C_Timer and C_Timer.After then C_Timer.After(0, HideBlizzardWarning) end
-end)
-
-FM.On("AUCTION_HOUSE_AUCTION_CREATED", function()
-    local p = S.post
-    if not p then return end
-    p.at = GetTime() -- the 15 s count time without progress (review round 1: a post of many items takes longer)
-    -- once the multisell count came, it alone counts (review round 2: both events for one auction counted it twice)
-    if p.multi then return end
-    p.created = p.created + 1
-    if p.created >= p.total then PostEnded(true) end
-end)
-
-FM.On("AUCTION_MULTISELL_UPDATE", function(created, total)
-    local p = S.post
-    if not (p and IsNumber(created) and IsNumber(total)) then return end
-    p.at = GetTime()
-    p.multi = true
-    p.created, p.total = created, total
-    if created >= total then PostEnded(true) end
-end)
-
-FM.On("AUCTION_MULTISELL_FAILURE", function()
-    local p = S.post
-    if p then PostEnded(false, string_format("the AH stopped after %d of %d auctions.", p.created, p.total)) end
-end)
-
-FM.On("AUCTION_HOUSE_POST_ERROR", function()
-    if S.post or S.confirm then
-        if not S.post then S.post = S.confirm end
-        PostEnded(false, "the AH refused it.")
-    end
-end)
-
-FM.On("AUCTION_HOUSE_SHOW_ERROR", function(err)
-    if not S.post then return end
-    local text
-    if AuctionHouseUtil and AuctionHouseUtil.GetErrorText then
-        local ok, value = pcall(AuctionHouseUtil.GetErrorText, err)
-        if ok and type(value) == "string" and not FM.IsSecret(value) then text = value end
-    end
-    PostEnded(false, text or "the AH said no.")
 end)
 
 -- Each visit starts without a selected row, as Blizzard's Sell page starts empty: its price would be the last visit's, and
@@ -1524,21 +1471,21 @@ local function Unselect()
     UpdateBar()
 end
 
-FM.On("AUCTION_HOUSE_CLOSED", function()
-    if S.post then PostEnded(false, "the Auction House closed before it answered.") end
+FM.On("AUCTION_HOUSE_CLOSED", Unselect) -- (a post on its way goes on: the bags tell)
+
+FM.On("AUCTION_HOUSE_SHOW", function()
+    FM.SellNoteVisit()
     Unselect()
 end)
-
-FM.On("AUCTION_HOUSE_SHOW", Unselect)
 
 for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", "PLAYER_MONEY" }) do
     FM.On(event, UpdateBar)
 end
 
--- No answer in POST_WAIT seconds ends a post; the bar follows a check that gets none and the age of its price (once a second
--- while it shows)
+-- A post whose units stay in the bags is said once; the bar follows a check without an answer and the age of its price (once
+-- a second while it shows)
 local function Tick()
-    if S.post and GetTime() - S.post.at > POST_WAIT then PostEnded(false, "no answer from the AH in 15 seconds.") end
+    FM.SellSentTick()
     if S.bar and S.bar:IsVisible() then UpdateBar() end
 end
 FM.SellTick = Tick -- for the tests

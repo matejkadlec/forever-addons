@@ -62,7 +62,8 @@ end
 -- follow it, and every window reads them; which Auction House is open (core/House.lua, FRV-896) follows those, and FM.R
 -- and everything that reads or writes at the AH ask it; the keys of gear's variants (scan/VariantKeys.lua, FRV-759) follow
 -- the store, and the AH searches' files read them; what became of the units you posted (trade/Units.lua, FRV-1010) follows
--- your pools, and the item tooltip's cost section reads it
+-- your pools, and the item tooltip's cost section reads it; the cancels without an outcome (scan/OpenCancels.lua, FRV-1039)
+-- follow the ledger, which reads and tells them
 local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Defaults.lua",
     ["core/Defaults.lua"] = "core/TabFilters.lua",
     ["core/TabFilters.lua"] = "core/CharSettings.lua",
@@ -79,6 +80,7 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Def
     ["core/FitText.lua"] = "core/House.lua",
     ["core/Store.lua"] = "scan/VariantKeys.lua",
     ["scan/SearchQueue.lua"] = "scan/SniperQuote.lua",
+    ["scan/Ledger.lua"] = "scan/OpenCancels.lua",
     ["trade/Pool.lua"] = "trade/Units.lua",
     ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/picks/Remake.lua"] = "trade/PickLinks.lua",
     ["trade/PickLinks.lua"] = "trade/PickState.lua",

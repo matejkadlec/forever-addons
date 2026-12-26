@@ -4,6 +4,9 @@
 -- Scenes:
 --   * FRV-1034, Buying: the answer to a purchase after 12 s, another request's error meanwhile, a dropped call, a call the
 --     client does nothing with
+--   * FRV-1178, Buying: an answer after 14 s and a cheaper auction meanwhile: Need 1 buys one
+--   * FRV-1039, Selling and Cancelling: an answer after 20 s, another request's error or another auction's "created" meanwhile,
+--     the AH closed right after the click: no verdict nobody knows, no second post or cancel of the same units
 --   * FRV-1016, FRV-1007, FRV-1005, Cancelling: no "No" from a list read before the auction existed, clicks on the ban icon
 --     while the AH is busy, the others at exactly your price that the AH sells first
 --   * a commodity's quote dearer than its list: under Up to only a second click takes it, above it nothing is bought
@@ -90,6 +93,69 @@ Sc.Scene("FRV-1034 D: the client takes the purchase's call and does nothing", fu
     w.Run(1.5)
     r.Rule(State() == "buy", "after a newer answer the auction can be bought", State())
 end)
+
+-- A purchase the AH handles after 14 s: a newer list shows the auction still there, and a cheaper one came meanwhile
+Sc.Scene("FRV-1178: an answer after 14 s and a cheaper auction meanwhile: Need 1 buys one", function(r)
+    local w = r.World(AH.New({ seed = 42 }))
+    local first = w.OtherPosts(SACK, 58000, 1, "Seller1")
+    w.Open("buy")
+    w.FM.BuyShowSelection("One", { { key = tostring(SACK), need = 1, upTo = 60000 } })
+    r.Rule(w.Until(function() return Sc.Buy(w).enabled and Sc.Buy(w).text == "Buy 1" end, 15), "the row is priced and Buy is on", Sc.Buy(w).line)
+    w.nextLate.bid = 14
+    Sc.PressBuy(w)
+    w.Run(3)
+    w.OtherPosts(SACK, 57000, 1, "Seller2")
+    w.Run(7.5)
+    w.Click(Sc.Buy(w).refresh, "Refresh")
+    w.Run(1.5)
+    local at = w.Now()
+    r.Rule(Sc.Buy(w).enabled, "still listed: Buy can be clicked again", Sc.Buy(w).line)
+    local total = w.Plain(Sc.Buy(w).bar.total:GetText())
+    r.Rule(total:find(w.Plain(w.FM.FormatMoney(58000)), 1, true) ~= nil, "Total is what that click costs", total)
+    Sc.PressBuy(w, "Buy (what the tab offers next)")
+    local again = w.Calls("PlaceBid")
+    r.Rule(#again == 2 and again[2].args[1] == first.id, "for the same auction, not the cheaper one", #again .. " calls")
+    w.Run(12)
+    r.Rule(Sc.Bought(w, SACK) == 1, "one is bought", string.format("%d bought, the second click at %.1f s", Sc.Bought(w, SACK), at))
+end)
+
+---------------------------------------------------------------- Selling: a post without a word (FRV-1039)
+
+for _, case in ipairs({
+    { "an answer after 20 s", function() end },
+    { "another request's error", function(w) w.ForeignError(AH.ERR.NotFound) end },
+    { "another auction's \"created\"", function(w) w.Fire("AUCTION_HOUSE_AUCTION_CREATED", 999999) end },
+}) do
+    local name, meanwhile = case[1], case[2]
+    Sc.Scene("FRV-1039: a post with " .. name .. ": the bags tell, no unit is posted twice", function(r)
+        local w = r.World(AH.New({ seed = 34, settings = { undercutOnOpen = false } }))
+        w.Give(HERB, 20)
+        w.Give(CLOTH, 20)
+        w.OtherPosts(HERB, 300, 50, "Seller1")
+        w.OtherPosts(CLOTH, 90, 50, "Seller1")
+        w.Open("sell")
+        w.Run(3)
+        w.FM.SellSelect(tostring(HERB))
+        r.Rule(w.Until(function() return Sc.Sell(w).enabled and Sc.Sell(w).text == "Post" end, 15), "Post is on", Sc.Sell(w).note)
+        w.nextLate.post = 20
+        w.Click(Sc.Sell(w).post, "Post")
+        w.Run(0.3)
+        r.Rule(Sc.Sell(w).note:find("^Sent: ") ~= nil, "the bar says what it knows", Sc.Sell(w).note)
+        w.FM.SellSelect(tostring(CLOTH))
+        r.Rule(w.FM.sellState.selected == tostring(CLOTH), "another row can be selected meanwhile", tostring(w.FM.sellState.selected))
+        meanwhile(w)
+        w.Run(2)
+        r.Rule(not Sc.Sell(w).note:find("Posted", 1, true) and not Sc.Sell(w).note:find("Failed", 1, true), "no outcome before the bags show one",
+            Sc.Sell(w).note)
+        w.Run(4)
+        r.Rule(Sc.Sell(w).note:find("still in your bags", 1, true) ~= nil, "after 5 s: what the bags show", Sc.Sell(w).note)
+        w.Run(14.5)
+        r.Rule(Sc.Sell(w).note:find("^Posted ") ~= nil, "after 20 s the units left: posted", Sc.Sell(w).note)
+        local units = 0
+        for _, post in ipairs(w.server.posted) do units = units + post.qty end
+        r.Rule(units + w.env.C_Item.GetItemCount(HERB) == 20 and #w.Calls("PostCommodity") == 1, "posted once", units .. " posted")
+    end)
+end
 
 ---------------------------------------------------------------- Cancelling
 

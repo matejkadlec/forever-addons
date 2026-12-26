@@ -394,7 +394,7 @@ H.test("sell listings: the first part of a long list never says more than it kno
     H.eq(w.FM.SellStanding(row, {}, { seen = {} }, 500), "", "a variant never seen")
 end)
 
-H.test("sell listings: no click while a post waits for Confirm or its answer", function()
+H.test("sell listings: no click while a post waits for Confirm", function()
     local w = World()
     w.OpenAH()
     w.Open()
@@ -406,8 +406,7 @@ H.test("sell listings: no click while a post waits for Confirm or its answer", f
     w.Click(2)
     H.eq(w.FM.sellState.form.price, 99, "the price it was posted at")
     w.Post()
-    w.Click(2)
-    H.same({ w.Button(), w.FM.sellState.form.price }, { "Posting... (off)", 99 }, "on its way")
+    H.same({ w.Button() ~= "Confirm", w.Selected() ~= C }, { true, true }, "sent: the next row's turn")
 end)
 
 H.test("sell listings: Refresh checks a fresh price again, Post waits for its answer; a typed price stays", function()
@@ -669,12 +668,6 @@ H.test("bag click: from any of our tabs Selling comes back with the item's row, 
         H.eq(w.Page(), "sell", "and it stays")
     end
     H.eq(FM.sellState.form.units, 20, "ready to post from it")
-    -- a post on its way: Selling comes back, its row stays selected
-    FM.sellState.post = { at = w.env.clock }
-    w.Give(2)
-    H.same({ w.Page(), w.Selected() }, { "sell", C }, "while a post waits for its answer")
-    FM.sellState.post = nil
-    w.Wait(0.1)
     -- its own search hides the item: the item asked for wins over what was typed
     local page = FM.AHPageView("sell")
     FM.TableRowsOf("sell", "leather", page)

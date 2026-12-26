@@ -20,8 +20,8 @@ local SEEDS = {
     mute = { 4, 9, 30 }, errors = { 3, 4, 10 }, ghosts = { 1, 2 }, evening = { 2, 20, 25 },
 }
 
--- Two findings are rare (1 of 320 runs each), so any change could move them out of the seeds. Each has a story of its own that
--- says whether it is still there
+-- One finding is rare (1 of 320 runs), so any change could move it out of the seeds. It has a story of its own that says
+-- whether it is still there
 -- A post of two single auctions whose second message the server never answers: the AH counts as busy after 45 quiet seconds
 local function PostingSeveral()
     local w = AH.New({ seed = 41, settings = { undercutOnOpen = false } })
@@ -37,26 +37,6 @@ local function PostingSeveral()
     w.Run(45)
     return #w.server.posted == 1 and w.FM.AHBusyReason() ~= nil
 end
--- A purchase the AH handles after 14 s: a newer list shows the auction still there, the tab takes it for not bought and offers
--- a cheaper one that came meanwhile
-local function TwoBought()
-    local w = AH.New({ seed = 42 })
-    w.OtherPosts(SACK, 58000, 1, "Seller1")
-    w.Open("buy")
-    w.FM.BuyShowSelection("One", { { key = tostring(SACK), need = 1, upTo = 60000 } })
-    assert(w.Until(function() return Sc.Buy(w).enabled and Sc.Buy(w).text == "Buy 1" end, 15), "Buy is on: " .. Sc.Buy(w).line)
-    w.nextLate.bid = 14
-    Sc.PressBuy(w)
-    w.Run(3)
-    w.OtherPosts(SACK, 57000, 1, "Seller2")
-    w.Run(7.5)
-    w.Click(Sc.Buy(w).refresh, "Refresh")
-    w.Run(1.5)
-    if Sc.Buy(w).enabled then Sc.PressBuy(w) end
-    w.Run(10)
-    assert(Sc.Bought(w, SACK) >= 1, "the late purchase goes through")
-    return Sc.Bought(w, SACK) == 2
-end
 
 -- The open findings of FRV-1035 (its result, part 4), each with the ticket that fixes it: kind and text as the run says them
 -- (a part of the text is enough), and where else it was seen (profile, seeds), tried when the seeds above do not show it: a
@@ -66,13 +46,8 @@ local KNOWN = {
     { kind = "silent", text = "Post: the click did nothing and nothing was said", ticket = "FRV-1041", profile = "measured", seeds = { 6, 17, 18 } },
     { kind = "busy", text = "Post: the button went grey between the look and the click", ticket = "FRV-1041", profile = "evening", seeds = { 1, 11, 14 } },
     { kind = "busy", text = "Post: the click did nothing:  The AH is busy", ticket = "FRV-1041", profile = "errors", seeds = { 9, 16, 24 } },
-    -- (the cancel takes the place of a purchase, a search or a post that waits: that all kinds share the client's one waiting
-    -- place is assumed, AH.BUSY)
-    { kind = "denied", text = "the chat says a cancel was not done, and then it goes through", ticket = "FRV-1039", profile = "evening", seeds = { 21 } },
     { kind = "stuck", text = "purchases are held after 45 quiet seconds", ticket = "FRV-1041", profile = "drops", seeds = { 16, 24, 31 } },
     { kind = "stuck", text = "the AH counts as busy after 45 quiet seconds: posting several auctions", ticket = "FRV-1041", story = PostingSeveral },
-    -- (what is left of FRV-1034's: only when an answer takes more than 10 s, which nobody has seen. Any other one is new)
-    { kind = "overbuy", text = "an item sold per auction: more units bought than the row's Need, one of them more than 10 s after its click", ticket = "FRV-1178", story = TwoBought },
 }
 
 local function Known(finding)
