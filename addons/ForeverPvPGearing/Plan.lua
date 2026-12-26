@@ -163,10 +163,10 @@ end
 -- Arathi Basin (384 and 419 Honor in 19 and 22 minutes)
 local BUILT_IN_HOURS, BUILT_IN_HONOR = 20 / 60, 400
 
--- An average game of these rates: its hours with the queue, and its Honor. all: the rates of all battlegrounds, whose wait
--- stands in for one never read
-local function AverageGame(rates, all)
-    local hours = (rates.minutes + (rates.wait or all.wait or 0)) / 60
+-- An average game of these rates: its hours with the queue (ns.GameRates: the average wait of all where none was read),
+-- and its Honor
+local function AverageGame(rates)
+    local hours = (rates.minutes + (rates.wait or 0)) / 60
     return hours, rates.honor.queued * hours
 end
 
@@ -187,7 +187,7 @@ function ns.PlayRates(rates)
     local all = rates.all
     local hours, honor = BUILT_IN_HOURS, BUILT_IN_HONOR
     if all.games > all.left and all.honor and all.honor.queued > 0 then
-        hours, honor = AverageGame(all, all)
+        hours, honor = AverageGame(all)
     end
     local play, most = { best = "any", own = 0, any = { hours = hours, honor = honor, estimate = true } }, 0
     for _, mark in ipairs(ns.MARKS) do
@@ -197,7 +197,7 @@ function ns.PlayRates(rates)
         local own = count > 0 and one.honor ~= nil
         local entry = { hours = hours, honor = honor, marks = one.estimate, estimate = not (own and one.known) or nil }
         if own then
-            local ownHours, ownHonor = AverageGame(one, all)
+            local ownHours, ownHonor = AverageGame(one)
             entry.hours, entry.honor = Mix(ownHours, hours, count), Mix(ownHonor, honor, count)
             play.own = play.own + 1
             if entry.honor / entry.hours > most then

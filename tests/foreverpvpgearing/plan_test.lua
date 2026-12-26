@@ -853,6 +853,23 @@ H.test("what the battlegrounds pay: an own rate, or the average and the estimate
         "0.333 400 2 true", "the average of all, the marks by the share of wins")
 end)
 
+H.test("FRV-1162: a battleground whose queue was never read has the average wait, and the Honor its games gave", function()
+    local ns = Load()
+    local games = {}
+    for i = 1, 6 do
+        local read = i > 3
+        games[i] = { battleground = read and 2 or 3, result = "loss", entered = i * 7200, left = i * 7200 + 1200,
+            queue = read and 600 or nil, honor = read and 400 or 300 }
+    end
+    local rates = ns.AllRates(games)
+    local play = ns.PlayRates(rates)
+    H.eq(Entry(play[3]), "30.0 300.0 1.00 nil", "20 minutes and the 10 of the others, 300 Honor")
+    H.eq(Entry(play[2]), "30.0 400.0 1.00 nil", "its own wait")
+    -- 900 Honor an hour inside, more than the other's 800 with its queue
+    H.eq(play.best, 2, "the best with both waits counted")
+    H.eq(string.format("%.0f %.0f", play[3].honor / play[3].hours, rates[3].honor.queued), "600 600", "the table's number")
+end)
+
 H.test("the built-in weights: every class has a profile, every profile a name, ratings per percent", function()
     local ns = Load()
     for class in pairs(ns.CLASS_BITS) do
