@@ -628,6 +628,20 @@ function FM.PicksBudget(gold, s)
     return b
 end
 
+-- The budget a plan made now has: FM.PicksBudget of the gold it counts, with the characters counted (chars) and whether
+-- those are all of yours (all). As of `now`, as your stock is (OwnedOf): what you paid at the AH since is gold of that plan,
+-- whose picks buy those units (FRV-608: they cost their gold twice). Second value: the gold. The Craft rows are priced for
+-- the crafts it pays for (FRV-1143, trade/calc/CraftRows.lua)
+function FM.PlanFunds(now, s)
+    local all = FM.TableFilters("picks").allGold
+    local gold, chars = FM.PicksGold(all)
+    local spent = FM.SpentSince and FM.SpentSince(now) or 0
+    gold, chars[1].copper = gold + spent, chars[1].copper + spent
+    local funds = FM.PicksBudget(gold, s)
+    funds.chars, funds.all = chars, all and true or false
+    return funds, gold
+end
+
 -- Handed on to the files after this one
 PP.Rate, PP.LogPlan, PP.Apply, PP.Commit, PP.Finish, PP.Totals = Rate, LogPlan, Apply, Commit, Finish, Totals
 PP.OutsideNote, PP.ShortReason = OutsideNote, ShortReason

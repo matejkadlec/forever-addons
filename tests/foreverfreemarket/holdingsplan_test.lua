@@ -154,7 +154,7 @@ H.test("plan after the last craft of a pick from held materials: its finished un
         end
     end
     -- a minimum the item misses at the AH's prices and reaches at what its materials bring sold back
-    FM.GetSettings().tableProfitPct = 720
+    FM.GetSettings().tableProfitPct = 990
     for _, g in ipairs(FM.Sources().byKey[KEY].reagents) do W.Loot(w, g.key, g.n * 9) end
     Refresh()
     local pick = Pick()

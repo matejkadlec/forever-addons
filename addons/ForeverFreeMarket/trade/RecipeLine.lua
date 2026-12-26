@@ -12,24 +12,27 @@ local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
 
--- The Craft tab's row of a recipe (its spell, the ID the profession window names it by) as this character makes it; nil
--- when Forever Free Market does not know the recipe or has no numbers yet
+-- The Craft tab's row of a recipe (its spell, the ID the profession window names it by) as this character makes it, and the
+-- tab's ID; the Learn tab's for one not learned yet (FRV-939: the window lists those too). nil when Forever Free Market does
+-- not know the recipe or has no numbers yet
 function FM.RecipeRow(spell)
     local trade = FM.trade
-    if type(spell) ~= "number" or type(trade) ~= "table" or type(trade.crafts) ~= "table" then return nil end
-    for _, row in ipairs(trade.crafts) do
-        for _, v in ipairs(type(row.variants) == "table" and row.variants or { row }) do
-            local craft = v.craft
-            if type(craft) == "table" and craft.spell == spell and not FM.CraftOtherChar(craft) then return v end
+    if type(spell) ~= "number" or type(trade) ~= "table" then return nil end
+    for _, tab in ipairs({ "latest", "learn" }) do
+        for _, row in ipairs(trade[tab == "latest" and "crafts" or tab] or {}) do
+            for _, v in ipairs(type(row.variants) == "table" and row.variants or { row }) do
+                local craft = v.craft
+                if type(craft) == "table" and craft.spell == spell and not FM.CraftOtherChar(craft) then return v, tab end
+            end
         end
     end
     return nil
 end
 
--- A row's three numbers: what one craft's materials cost, what to list a unit at, one craft's profit after the AH's cut;
--- nil for one that has no price yet
+-- A row's two numbers: what one craft's materials cost and one craft's profit after the AH's cut; nil for one that has no
+-- price yet
 function FM.RecipeNumbers(row)
-    return row.cost, row.listAt or row.sell, row.profit
+    return row.cost, row.profit
 end
 
 -- The AH materials still to buy for a number of crafts: { { key, need }, ... } in the recipe's order, each item once. A

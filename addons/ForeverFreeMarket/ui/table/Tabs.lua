@@ -638,7 +638,7 @@ local TAB_TIPS = {
     end,
     latest = function()
         return { "Every recipe of your professions (read from ForeverArtisan) with what its craft earns.",
-            string_format("Materials priced for %d crafts, 5%% AH cut; Max mat buy keeps 10%% profit. Sorted by PPD: the profit of what you sell of it in a day, less the longer that takes to craft.", FM.TRADE and FM.TRADE.BATCH or 5),
+            string_format("Materials priced for as many crafts as the Picks budget pays for, at most %d; 5%% AH cut; Max mat buy keeps 10%% profit. Sorted by PPD: the profit of what you sell of it in a day, less the longer that takes to craft.", FM.TRADE and FM.TRADE.BATCH or 5),
             -- FRV-559: the minimum Profitable keeps
             "Profitable lists the crafts that earn at least 1c per item and Min. Craft profit (Settings > Marketplace, Rows: a % of what one item costs and / or an amount).",
             -- FRV-424: a new player has no vendor seen yet

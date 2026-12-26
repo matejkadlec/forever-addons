@@ -31,8 +31,34 @@ local Pct, WaitStep, WaitLater, WaitLines = PP.Pct, PP.WaitStep, PP.WaitLater, P
 ---------------------------------------------------------------- picks
 
 -- The reasons of a pick that does not reach the minimum score or whose Expected is not above 0
-local function TooSmall(score, conf, hours)
-    return string_format("expected profit too small (%s for one %dh listing at %d%% confidence)", M(score), hours, Pct(conf))
+-- (FRV-1143: with what a pick needs; until 1.232 "expected profit too small (1s 12c for one 8h listing at 60% confidence)"):
+-- "one 8h listing would bring about 1g 03s (1 craft, 60% sells, 90% confidence), a pick needs 1g 62s". brings: what one
+-- listing earns, at the share that sells (L.q) and the confidence; of: what is listed; less: what the pick's score takes off
+-- it besides
+local function TooSmall(brings, L, conf, of, less)
+    return string_format("one %dh listing would bring %s (%s, %d%% sells, %d%% confidence)%s, a pick needs %s", L.hours,
+        brings >= 1 and "about " .. M(brings) or "next to nothing", of, Pct(L.q), Pct(conf), less or "", M(PP.P.minScore))
+end
+
+-- What a wait of some hours makes of a listing's worth (score), for TooSmall
+local function LessForWait(hours, score)
+    return string_format(", counted as %s for the wait of about %dh", M(math_max(0, score)), math_ceil(hours))
+end
+
+-- TooSmall of a craft: the last link of its tooltip's chain of numbers (FRV-1143), so a unit earns at most what the row's
+-- Profit says, also where the plan's own materials are cheaper or your units cost you less. p: runs, items (with the held
+-- ones), held, m (the plan's profit per item), gain (what the held ones earn over a new one), expected, score, learnCost,
+-- wait (then the target price's worth, which the Profit now does not say)
+local function CraftTooSmall(c, L, conf, p)
+    local row, brings = c.row, p.expected
+    if not p.wait then
+        local unit = math_min(p.m, (row.profit or p.m) / FM.CraftYield(row.craft))
+        brings = (ListingExpected(p.items, unit, L.dep, L.q)) + L.q * math_min(0, p.gain)
+    end
+    local less = c.kind == "learn" and p.learnCost > 0 and string_format(" less %s, a third of the recipe's price", M(p.learnCost / LEARN_DAYS)) or ""
+    if p.wait then less = string_format(" once it sells at %s again", M(p.wait.T)) .. less .. LessForWait(p.wait.hours, p.score) end
+    return TooSmall(brings * conf, L, conf, Count(p.runs) .. (p.runs == 1 and " craft" or " crafts")
+        .. (p.held > 0 and string_format(" and the %s you hold", Count(p.held)) or ""), less)
 end
 
 -- q = the share of its listing that sells (Share)
@@ -230,7 +256,9 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         return nil, DepositsEat(q)
     end
     local score = expected * conf * (w and LISTING_HOURS / (LISTING_HOURS + w.hours) or 1)
-    if score < PP.P.minScore then return nil, TooSmall(score, conf, L.hours) end
+    if score < PP.P.minScore then
+        return nil, TooSmall(expected * conf, L, conf, "the " .. Count(n) .. " you hold", w and LessForWait(w.hours, score))
+    end
     -- unitCost and sellShare: what one unit costs and the share of a listing that sells, for its status (FM.PickStatus)
     local pick = { key = row.key, kind = "stock", wait = w, score = score, conf = conf, listAt = listAt, invest = 0,
         unitProfit = m, unitCost = paidUnit, profitUnits = units, profitAll = m * units,
@@ -603,7 +631,7 @@ local function EvaluateCraft(c)
             if bp then return nil, BlueprintOff() end
             return nil, string_format("the %s (%s) does not pay off with this recipe, alone or with other picks", st.name, M(st.price))
         end
-        return nil, TooSmall(own, conf, L.hours)
+        return nil, CraftTooSmall(c, L, conf, { runs = plan.runs, items = items, held = held, m = m, gain = heldGain, expected = expected, score = own, learnCost = learnCost, wait = waiting })
     end
 
     -- a recipe to learn that waits stays kind learn (FRV-748): its goal is the recipe (FM.PickGoal), learned it is planned
@@ -918,7 +946,9 @@ local function EvaluateVendor(c)
     local notes = {}
     local conf = TradeConfidence(d, b, saturation, notes)
     local score = expected * conf
-    if score < PP.P.minScore and not want then return nil, TooSmall(score, conf, L.hours) end
+    if score < PP.P.minScore and not want then
+        return nil, TooSmall(score, L, conf, Count(items) .. (items == 1 and " unit" or " units"))
+    end
     -- offer: the vendor whose price the pick counts (its own for a limited stock)
     local pick = { key = row.key, kind = "vendor", score = score, conf = conf, listAt = row.sell, invest = n * unit,
         unitProfit = m, unitCost = unit, profitUnits = items, profitAll = all, profitNew = m * n, sellShare = q, cand = c, trial = NewTrial(), held = held, listUnits = items,
@@ -993,7 +1023,7 @@ function FM.LadderAsOf(ladder, key, at, seen)
 end
 
 -- Handed on to the files after this one
-PP.TooSmall, PP.HeldUnit, PP.HeldLine, PP.SellAtLeastNote = TooSmall, HeldUnit, HeldLine, SellAtLeastNote
+PP.TooSmall, PP.LessForWait, PP.HeldUnit, PP.HeldLine, PP.SellAtLeastNote = TooSmall, LessForWait, HeldUnit, HeldLine, SellAtLeastNote
 PP.NoExpected, PP.StockPick, PP.EvaluateCraft = NoExpected, StockPick, EvaluateCraft
 PP.TradeConfidence, PP.HeldWait, PP.EvaluateVendor = TradeConfidence, HeldWait, EvaluateVendor
 PP.LadderAfter = LadderAfter

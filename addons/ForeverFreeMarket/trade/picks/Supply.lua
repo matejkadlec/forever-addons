@@ -34,9 +34,10 @@ local function NewTrial(parent)
     -- cd: the recipe cooldowns it casts (FRV-520, FM.PicksCooldownWhy)
     -- ahCost: what its units of used were counted at, in sum by key (Buy: a unit at least at the material's reference
     -- price, FRV-196), for the sniper's dynamic price (FRV-558, FM.PickAHCounted)
+    -- raised: the part of ahCost the units of the crafts before count more, by key (FRV-1143, Buy)
     -- secs: the seconds of crafting at each camp station, by its name (FRV-1004)
     return { parent = parent, used = {}, stock = {}, made = {}, madeAt = {}, fromMade = {}, vendor = {}, top = {},
-        crafted = {}, buyWhy = {}, craftWhy = {}, short = {}, cd = {}, ahCost = {}, secs = {} }
+        crafted = {}, buyWhy = {}, craftWhy = {}, short = {}, cd = {}, ahCost = {}, raised = {}, secs = {} }
 end
 
 local function Sum(trial, field, key)
@@ -49,7 +50,7 @@ local function Sum(trial, field, key)
 end
 
 local function Merge(dst, src)
-    for _, field in ipairs({ "used", "stock", "made", "fromMade", "vendor", "crafted", "short", "ahCost", "secs" }) do
+    for _, field in ipairs({ "used", "stock", "made", "fromMade", "vendor", "crafted", "short", "ahCost", "raised", "secs" }) do
         for key, n in pairs(src[field]) do dst[field][key] = (dst[field][key] or 0) + n end
     end
     for key, u in pairs(src.top) do
@@ -133,9 +134,14 @@ local function StockValue(key, buyUnit)
 end
 
 -- Buy n units of a material: the AH ladder unit by unit while it is cheaper than the vendor, the rest at the
--- vendor. A unit under the material's reference price counts at the reference (FRV-196, FM.MaterialRef), at most at
+-- vendor. A unit under the material's reference price counts at the reference (FRV-196, FM.BatchRef), at most at
 -- the vendor's price (the vendor is there when the cheap units are gone): the plan buys one scan's cheap units but
 -- does not count on them; top keeps what the ladder asks (the buy step's "up to").
+-- The reference is that of all this pick buys of the material so far (FRV-1143), in all that is listed, as its Craft row is
+-- priced: the picks before it take the cheap units, which this one's ladder price tells, not their share of the 3 batches (a
+-- pick would count at another price after each edit of another). A plan adds craft after craft, so a bigger batch can raise
+-- what the units before count at: that goes into trial.ahCost and trial.raised, not into the cost returned, which is of
+-- these n units (PlanCraft adds it to the plan)
 -- A pick you added with your max prices (FRV-381, P.caps by material): no unit over its max price; what the AH does not
 -- hold at or under it now counts at it (short: bought as it comes, the sniper's target) unless a vendor sells the
 -- material, and the buy step's "up to" is your max price.
@@ -145,31 +151,40 @@ local function Buy(key, n, trial)
     if PP.P.heldOnly then return nil end
     local cost = 0
     local vendorUnit = FM.VendorUnit(key, false)
-    local ref = FM.MaterialRef and FM.MaterialRef(key, PP.P.view.t)
     local cap = PP.P.caps and PP.P.caps[key]
     -- never buy what you are selling yourself
     local ladder = Yours(key) > 0 and EMPTY or Ladder(key)
-    local skip = (PP.P.used[key] or 0) + Sum(trial, "used", key)
-    local bought = 0
+    -- the units of the picks before it, then those of this pick's crafts before
+    local skip, short = PP.P.used[key] or 0, Sum(trial, "short", key)
+    local before = Sum(trial, "used", key) - short
+    local counted0 = Sum(trial, "ahCost", key) - short * (cap or 0)
+    local ref = FM.BatchRef and FM.BatchRef(key, PP.P.view.t, ladder, before + n)
+    local bought, again = 0, 0 -- again: what the crafts before count at in this batch
     for _, level in ipairs(ladder) do
         if n <= 0 or (cap and level[1] > cap) then break end
-        local q = level[2]
-        if skip >= q then
-            skip = skip - q
-        else
-            q = q - skip
-            skip = 0
+        local over = math_min(skip, level[2])
+        local q = level[2] - over
+        skip = skip - over
+        if q > 0 then
             if vendorUnit and vendorUnit <= level[1] then break end
             local counted = (ref and ref > level[1]) and ref or level[1]
             if vendorUnit and counted > vendorUnit then counted = vendorUnit end
+            local old = math_min(before, q)
+            before, q, again = before - old, q - old, again + old * counted
             local take = math_min(q, n)
-            cost = cost + take * counted
-            trial.used[key] = (trial.used[key] or 0) + take
-            trial.ahCost[key] = (trial.ahCost[key] or 0) + take * counted
-            if not trial.top[key] or level[1] > trial.top[key] then trial.top[key] = level[1] end
-            n = n - take
-            bought = bought + take
+            if take > 0 then
+                cost = cost + take * counted
+                trial.used[key] = (trial.used[key] or 0) + take
+                trial.ahCost[key] = (trial.ahCost[key] or 0) + take * counted
+                if not trial.top[key] or level[1] > trial.top[key] then trial.top[key] = level[1] end
+                n = n - take
+                bought = bought + take
+            end
         end
+    end
+    if again > counted0 + 1e-6 then
+        trial.ahCost[key] = (trial.ahCost[key] or 0) + again - counted0
+        trial.raised[key] = (trial.raised[key] or 0) + again - counted0
     end
     if n > 0 and cap and not vendorUnit then
         cost = cost + n * cap
@@ -360,16 +375,20 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra, camp
             plan.tried = run -- the run that no longer earns it: what its materials would cost (FRV-133)
             break
         end
-        if plan.capital + capital > cap then
+        -- what the crafts before it count more for in the bigger batch (Buy). It never turns this craft down: at that price
+        -- it earns, so they do
+        local raised = 0
+        for _, more in pairs(run.raised) do raised = raised + more end
+        if plan.capital + capital + raised > cap then
             plan.stop = "gold"
             break
         end
         run.parent = nil
         Merge(trial, run)
         plan.runs = plan.runs + 1
-        plan.value = plan.value + value
-        plan.capital = plan.capital + capital
-        plan.profit = plan.profit + runProfit
+        plan.value = plan.value + value + raised
+        plan.capital = plan.capital + capital + raised
+        plan.profit = plan.profit + runProfit - raised
     end
     plan.items = plan.runs * sure
     plan.bonus = math_max(0, math_floor(plan.runs * (makes - sure) + 1e-9))

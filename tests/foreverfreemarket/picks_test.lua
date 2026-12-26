@@ -1121,7 +1121,20 @@ H.test("picks: a pick must earn 1% of its share, not of the whole plan", functio
     local picks = Run(10)
     H.eq(HasStep(picks["401"], "make 20"), true, "across 10: a pick")
     local _, out = Run(1)
-    H.eq(out.pickWhy["401"]:find("^expected profit too small") ~= nil, true, "across 1: " .. tostring(out.pickWhy["401"]))
+    local why = Uncolored(out.pickWhy["401"])
+    H.eq(why:find("^one 8h listing would bring about 17s %d+c %(20 crafts, ") ~= nil and why:find(", a pick needs 90s 0c$") ~= nil, true,
+        "across 1: " .. why)
+end)
+
+H.test("picks: why a craft is too small a pick is at most its Profit times the crafts (FRV-1143)", function()
+    -- the row counts its material at 30s, a Profit of 5s; the plan's own ladder has it at 10s, which would earn 85s a craft
+    local FM, env = Setup({ ["402"] = 600 }, { tableInvestPicks = 1 })
+    local row = Craft("402", 4)
+    row.cost, row.profit, row.parts[1].unit = 3000, 500, 3000
+    local out = { crafts = { row } }
+    H.eq(Compute(FM, env, out)["402"], nil, "no pick")
+    H.eq(Uncolored(out.pickWhy["402"]), "one 8h listing would bring about 3s 15c (1 craft, 90% sells, 70% confidence), a pick needs 90s 0c",
+        "of its 5s, not of 85s")
 end)
 
 -- Items that stack (commodities, FRV-71: FM.ItemStacks)
@@ -1904,7 +1917,7 @@ H.test("risen market: a pick at the first of the plan's batch, 3 units and 1 tha
     H.eq(LineOf(pick, "Price risen"), "counted at 14s 20c for 1 unit (cheapest now 27s 0c, its week 11s 0c, 5 buyers in 8 hours)", "the tooltip")
     -- 2 buyers: 1 unit counts at 12s 60c, too small a pick at 60%; 1 buyer: nothing of the rise counts
     pick, why = RisenPlan(2)
-    H.same({ pick, why }, { nil, "expected profit too small (1s 12c for one 8h listing at 60% confidence)" }, "2 buyers")
+    H.same({ pick, why }, { nil, "one 8h listing would bring about 1s 12c (1 craft, 95% sells, 60% confidence), a pick needs 2s 0c" }, "2 buyers")
     pick, why = RisenPlan(1)
     H.same({ pick, why }, { nil, "under your minimum profit per item, 10% = 1s 0c" }, "1 buyer: the usual reason")
 end)
@@ -2188,7 +2201,8 @@ H.test("wait: units bought for a commodity's shallow Dip pick keep its pair afte
     out = { flips = {} }
     pick = Compute(FM, env, out, after)["107"]
     H.eq(pick, nil, "no pick")
-    H.eq(tostring(out.pickWhy["107"]):find("^expected profit too small") ~= nil, true, tostring(out.pickWhy["107"]))
+    H.eq(Uncolored(tostring(out.pickWhy["107"])), "one 8h listing would bring about 2s 40c (the 1 you hold, 90% sells, 100% "
+        .. "confidence), counted as 1s 60c for the wait of about 4h, a pick needs 3s 0c", "why")
 end)
 
 H.test("wait: a craft's Stock, wait (no Dip) still counts the share of a listing that sells (FRV-344)", function()

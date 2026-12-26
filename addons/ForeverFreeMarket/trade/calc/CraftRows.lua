@@ -9,7 +9,9 @@ local Dec = FM.Dec
 local type = type
 local pairs = pairs
 local ipairs = ipairs
+local math_floor = math.floor
 local math_max = math.max
+local math_min = math.min
 local string_sub = string.sub
 local string_byte = string.byte
 local string_gmatch = string.gmatch
@@ -41,24 +43,19 @@ local function RoutePrice(route, view)
     return sum
 end
 
-local function CraftRow(craft, view)
-    local row = { key = craft.key, craft = craft, learned = craft.learned }
-    local sell, sellSrc, p, atFloor = SellPrice(craft.key, view)
-    row.atFloor = atFloor
-    row.floor = FM.MinListPrice(craft.key, p)
-    row.qty = p and p.qty or 0
-    row.own = p and p.own or 0
-    row.sell, row.sellSrc = sell, sellSrc
-    local cost = 0
-    local parts = {}
+-- The materials of a number of crafts on a row, per craft: parts, cost, approx, refUsed. False when one has no price
+-- (row.missing; parts: the ones before it)
+local function PriceParts(row, view, crafts)
+    local craft = row.craft
+    local cost, parts = 0, {}
+    row.parts, row.cost, row.approx, row.refUsed, row.missing = parts, nil, nil, nil, nil
     -- another character's craft crafts its materials from that character's own recipes (FRV-12)
     local own = craft.other and (TC.passByChar[craft.char] or {}) or nil
     for i, g in ipairs(craft.reagents) do
-        local m = MaterialUnit(g.key, g.n * BATCH, view, nil, own)
+        local m = MaterialUnit(g.key, g.n * crafts, view, nil, own)
         if not m then
             row.missing = g.key
-            row.parts = parts
-            return row
+            return false
         end
         m.key, m.n = g.key, g.n
         parts[i] = m
@@ -66,8 +63,52 @@ local function CraftRow(craft, view)
         if m.approx or m.short then row.approx = true end
         if m.refUsed then row.refUsed = true end
     end
-    row.parts = parts
     row.cost = cost
+    return true
+end
+
+-- A row's materials for as many crafts as the budget pays for, at least 1 and at most BATCH (FRV-1143): with 100g to spend
+-- you make one craft of 90g, so the dearer units five of them would reach do not count. row.batch = those crafts,
+-- row.batchCost = what they cost, row.batchMore = what one more would (nil at BATCH): what BatchStands asks. No budget: BATCH
+-- crafts, as the lines of the history are priced ("Past 3 days"), which compare scans, not budgets
+local function PriceBatch(row, view, budget)
+    row.batch, row.batchCost, row.batchMore = nil, nil, nil
+    if not PriceParts(row, view, BATCH) then return false end
+    local n, cost, more = BATCH, BATCH * row.cost, nil
+    if budget and cost > budget then
+        -- fewer cost no more each, so what the budget pays for at this price it pays for; then one more at a time
+        n, more = math_max(1, math_min(BATCH - 1, math_floor(budget / row.cost))), cost
+        while n + 1 < BATCH do
+            PriceParts(row, view, n + 1)
+            if (n + 1) * row.cost > budget then
+                more = (n + 1) * row.cost
+                break
+            end
+            n = n + 1
+        end
+        PriceParts(row, view, n)
+        cost = n * row.cost
+    end
+    row.batch, row.batchCost, row.batchMore = n, cost, more
+    return true
+end
+
+-- Whether a budget pays for the crafts a row is priced for and for no more
+local function BatchStands(row, budget)
+    if not row.batch then return true end -- a material without a price: no budget changes that
+    return (row.batch == 1 or row.batchCost <= budget) and not (row.batchMore and row.batchMore <= budget)
+end
+
+-- budget: FM.PlanFunds' (nil: priced for BATCH crafts)
+local function CraftRow(craft, view, budget)
+    local row = { key = craft.key, craft = craft, learned = craft.learned }
+    local sell, sellSrc, p, atFloor = SellPrice(craft.key, view)
+    row.atFloor = atFloor
+    row.floor = FM.MinListPrice(craft.key, p)
+    row.qty = p and p.qty or 0
+    row.own = p and p.own or 0
+    row.sell, row.sellSrc = sell, sellSrc
+    if not PriceBatch(row, view, budget) then return row end
     -- recipe still to learn: the cheapest way (trainer, vendor or the pattern on the AH)
     if not craft.learned then
         -- the routes open at your skill now; for a recipe above it, every route
@@ -132,6 +173,49 @@ function FM.DeriveCraft(row)
     -- recipe still to learn: after how many crafts it pays back
     if row.learnCost and row.profit > 0 then row.payback = row.learnCost / row.profit end
     return row
+end
+
+-- What DeriveCraft works out from a row's cost and sell price, and the deposit counted on it
+local DERIVED = { "net", "profit", "p1g", "minSell", "mainKey", "maxMat", "breakEven", "payback", "depUnit", "depHours", "depWhy" }
+
+-- The rows of a pass (out.crafts, out.learn and each row's variants) priced for a budget (FRV-1143): a plan alone keeps the
+-- rows of the pass before (FM.RowsStand), and what you have to spend is none of what those stand on. One whose crafts it
+-- changes is made anew, with all rows of its product (they share row.variants), as a whole pass would make it: the old
+-- ones stay as they were for the numbers still shown and your frozen picks. Nothing changed: the lists stay the same tables
+local function RefitRows(out, view, budget)
+    local fresh, any = {}, false
+    local function Fit(row, stands)
+        local new = {}
+        for k, v in pairs(row) do new[k] = v end
+        if stands then return new end
+        for _, field in ipairs(DERIVED) do new[field] = nil end
+        PriceBatch(new, view, budget)
+        FM.DeriveCraft(new)
+        if new.learned == false and FM.LearnRoute then FM.LearnRoute(new, view) end -- the days until it is paid back
+        return new
+    end
+    local function Group(row)
+        if fresh[row] then return end
+        local group = row.variants or { row }
+        local stand = true
+        for _, r in ipairs(group) do stand = stand and BatchStands(r, budget) end
+        local all = {}
+        for i, r in ipairs(group) do
+            all[i] = stand and r or Fit(r, BatchStands(r, budget))
+            fresh[r] = all[i]
+            if not stand and r.variants then all[i].variants = all end
+        end
+        any = any or not stand
+    end
+    for _, name in ipairs({ "crafts", "learn" }) do
+        for _, row in ipairs(out[name] or {}) do Group(row) end
+    end
+    if not any then return end
+    for _, name in ipairs({ "crafts", "learn" }) do
+        local rows = {}
+        for i, row in ipairs(out[name] or {}) do rows[i] = fresh[row] or row end
+        out[name] = out[name] and rows
+    end
 end
 
 local function EncodeRows(rows)
@@ -306,5 +390,6 @@ end
 
 -- Handed on to the files after this one
 TC.CraftRow, TC.AddLostDeposit, TC.Track, TC.EntryMinutes = CraftRow, AddLostDeposit, Track, EntryMinutes
+TC.RefitRows = RefitRows
 TC.PruneHistory, TC.AddHistory, TC.Averages, TC.SoldPer12h = PruneHistory, AddHistory, Averages, SoldPer12h
 TC.SoldLatest = SoldLatest
