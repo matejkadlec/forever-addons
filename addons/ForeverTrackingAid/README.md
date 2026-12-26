@@ -29,7 +29,7 @@ An AddOn for Hunters in **WoW: Forever**. Pick a target, and your tracking switc
 ## Good to know
 
 - It does nothing on a character that is not a Hunter
-- **In a fight** the game can hide the creature type of a target from AddOns. Your tracking then stays as it is, and the chat says so once per session. Out of combat it works on every target of these types
+- **In a fight** the game can hide the creature type of a target from AddOns. Your tracking then stays as it is, and the chat says so once per session. Out of combat it normally works on every target of these types
 - The AddOn shares a small piece of code with the other Jim's Forever AddOns: one minimap button "Jim's Forever AddOns" (an orange J; click: their overview page, right-click: a menu of their settings), one line at login, and `/jfa`, the list of them with their versions. `Show minimap button` on the overview page hides the button
 
 ## Bugs and ideas

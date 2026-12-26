@@ -1,6 +1,6 @@
 # Changelog: Forever Tracking Aid
 
-## 2.2.3
+## 2.2.4
 
 First release on CurseForge.
 
