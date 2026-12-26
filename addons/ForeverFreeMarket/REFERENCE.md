@@ -8165,7 +8165,9 @@ at the caps above stays below that (the maintainer's file of 2026-12-26: 98,503,
   says so once a session
 * An item's per-scan records are one string, so dropping only its oldest ones would free nothing: folding all of them does
 * Data a newer build saved is counted, nothing of it goes
-* **The logout** right after a saved scan has no time for a count. `FM.SavedLogout`, the last handler of `PLAYER_LOGOUT`, adds
+* After making room the values are counted again. Above the limit still (a scan was saved meanwhile) room is made again, until
+  nothing is left that may go; a scan, an import or a wipe during a run starts its count over
+* **The logout** right after a saved scan or a feed import has no time for a count. `FM.SavedLogout`, the last handler of `PLAYER_LOGOUT`, adds
   the most that scan can have written to the last count; above 260,000 the other realms' snapshots and gear days go whole,
   then your realm's older gear days
 * **The warning** from 183,000 values (70%): one chat line at login, at most once a week, with the two realms that take the

@@ -383,22 +383,27 @@ FM.SAVED_STEPS = {
     end },
 }
 
--- Drops step after step until the tally is at the goal or nothing is left to drop, or Stop() says so; onDone(err)
+-- Drops step after step until the tally is at the goal, nothing is left to drop or Stop() says so; onDone(err, emptied),
+-- emptied: nothing was left
 local function MakeRoom(tally, Stop, onDone)
     local here, others = Buckets()
+    local emptied = false
     local step, list, i = 0, {}, 0
     Sliced(function()
         if tally.total <= LIMITS.goal or Stop() then return true end
         i = i + 1
         while not list[i] do
             step = step + 1
-            if not FM.SAVED_STEPS[step] then return true end
+            if not FM.SAVED_STEPS[step] then
+                emptied = true
+                return true
+            end
             list, i = FM.SAVED_STEPS[step].entries(here, others), 1
         end
         local entry = list[i]
         DROP[entry.what](tally, entry.bucket, entry.key)
         return false, entry.what == "item" and 10 or LOOK_EVERY -- (folding an item's records can take a millisecond)
-    end, onDone)
+    end, function(err) onDone(err, emptied) end)
 end
 
 ---------------------------------------------------------------- the texts
@@ -516,6 +521,7 @@ end
 
 local running, pending = false, false
 local changed = false -- asked for while one runs (a wipe, a scan): it counts again, and makes room again when it has to
+local grew = false    -- a scan or an import was saved that no count has seen yet: the logout reckons with it
 
 -- Counts, makes room above the limit, counts again and says what there is to say; onDone(size) once it is through
 function FM.CheckSaved(onDone)
@@ -523,14 +529,14 @@ function FM.CheckSaved(onDone)
     if running or not (FM.db and type(FM.db.realms) == "table" and C_Timer and C_Timer.After) then return end
     running = true
     local dropped
-    local through -- room was made and nothing came after it: the next count is the last
+    local through -- everything that may go is gone: the next count is the last, whatever it says
     local Count
     local function Failed(err)
         running, changed = false, false
         if geterrorhandler then geterrorhandler()(err) end
     end
     local function Done(tally, started)
-        running = false
+        running, grew = false, false
         local size = Size() or {}
         FM.db.savedSize = size
         size.n, size.t = tally.total, started
@@ -553,10 +559,10 @@ function FM.CheckSaved(onDone)
                 return Done(tally, started)
             end
             local before = tally.total
-            MakeRoom(tally, function() return changed end, function(failed)
+            MakeRoom(tally, function() return changed end, function(failed, emptied)
                 if failed then return Failed(failed) end
                 if tally.total < before then dropped = (dropped or 0) + before - tally.total end
-                through, changed = not changed, false
+                through, changed = emptied and not changed, false
                 FM.dataVersion = (FM.dataVersion or 0) + 1 -- the rows and caches read the data again
                 if FM.ResetSignatures then FM.ResetSignatures() end -- no "unchanged" record without one before it
                 Count()
@@ -566,8 +572,14 @@ function FM.CheckSaved(onDone)
     Count()
 end
 
--- After a saved scan and a feed import: a count a moment later, only where the limit is near enough
+-- After a saved scan and a feed import: a run under way counts it too, else a count a moment later, only where the limit
+-- is near enough
 function FM.SavedDataGrew()
+    grew = true
+    if running then
+        changed = true
+        return
+    end
     local size = Size()
     if pending or not size or size.n < LIMITS.countFrom or not (C_Timer and C_Timer.After) then return end
     pending = true
@@ -595,7 +607,7 @@ local function LogoutRoom(size)
     local added = 0
     for _, bucket in ipairs(here) do
         local last = type(bucket.r.last) == "table" and bucket.r.last or {}
-        if (tonumber(last.t) or 0) > (tonumber(size.t) or 0) then
+        if grew or (tonumber(last.t) or 0) > (tonumber(size.t) or 0) then -- (an import has the time of its scan)
             added = added + 4 * CountKeys(bucket.r.items) + 2 * CountKeys(last.gear)
         end
     end
