@@ -22,7 +22,7 @@ It only reads the game: it never buys, queues or uses an item for you.
 
 * **One line that says what to do:** "Premier Chainmail Pauldrons: 3,350 Honor and 6 Arathi Basin marks to go, about 4 Arathi Basin games"
 * **A plan** of your next purchases, with set bonuses, ranks and the Honor cap counted. Pin a reward as your aim, or skip one
-* **What to queue for,** and what each battleground gives you: win rate, Honor an hour, Rank Points and marks, from your own games
+* **What to queue for,** and what each battleground gives you: win rate, Honor an hour, Rank Points and marks, from your own games. This week's Call to Arms battleground is named too
 * **Gear that Honor does not buy:** for Tarnished Undermine Reals, from quests and for reputation
 * **Field of Honor:** the weekly quest open to you, and who takes the marks you do not need
 * **The three best enchants** for each slot, with materials, cost and which of your characters can make them

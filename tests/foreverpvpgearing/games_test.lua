@@ -648,3 +648,126 @@ H.test("/fpg debug names what the client answers about the match", function()
     Has(text, "battlefield 3: status none told, waited ? s")
     Has(text, "queue popped, not yet a game's: 91 s")
 end)
+
+--------------------------------------------------------------------------------
+-- FRV-1163: the place in the own team
+--------------------------------------------------------------------------------
+
+local ME = "Player-6842-0B57A1"
+
+-- 10 rows of the Alliance, the player's first, and 10 of the Horde, each of these with more of both
+local function Scoreboard(damage, healing)
+    local rows = {}
+    for i = 1, 10 do
+        rows[i] = { guid = i == 1 and ME or "Player-1-" .. i, faction = 1, killingBlows = 1, honorableKills = 1, deaths = 1,
+            damageDone = i == 1 and damage or i * 1000, healingDone = i == 1 and healing or i * 100 }
+        rows[10 + i] = { guid = "Player-2-" .. i, faction = 0, damageDone = 90000 + i, healingDone = 80000 + i }
+    end
+    return rows
+end
+
+H.test("the place counts the own team only, equal numbers share the better one, nothing healed has none", function()
+    local ns = Load()
+    local function Hidden(value) return value == SECRET end
+    local function Places(rows)
+        local game = {}
+        return ns.KeepPlaces(game, rows, rows[1], Hidden), game
+    end
+    local told, game = Places(Scoreboard(8500, 450))
+    H.eq(told, true, "told")
+    H.same(game, { team = 10, damagePlace = 3, healingPlace = 7 }, "the Horde's more changes nothing")
+    _, game = Places(Scoreboard(9000, 0))
+    H.same(game, { team = 10, damagePlace = 2 }, "a tie with the second, no healing")
+    _, game = Places(Scoreboard(10001, 1001))
+    H.same(game, { team = 10, damagePlace = 1, healingPlace = 1 }, "the most")
+    local rows = Scoreboard(8500, 450)
+    rows[4].healingDone = SECRET
+    told, game = Places(rows)
+    H.eq(told, false, "one of the team is hidden")
+    H.same(game, {}, "no place among some of them")
+    rows = Scoreboard(8500, 450)
+    rows[14].damageDone = SECRET
+    H.eq(Places(rows), true, "one of the other side is hidden")
+    -- the side played on counts, whatever the character's own faction is
+    rows[1].faction = 0
+    _, game = Places(rows)
+    H.eq(game.damagePlace, nil, "with the Horde, one of whom is hidden")
+    rows[14].damageDone = 5
+    _, game = Places(rows)
+    H.same(game, { team = 11, damagePlace = 10, healingPlace = 11 }, "with the Horde")
+end)
+
+-- The client's list of the scoreboard: env.rows, filtered to env.side (-1: all) as its tabs do
+local function List(env)
+    env.side, env.filters = -1, {}
+    local function Listed()
+        local list = {}
+        for _, row in ipairs(env.rows or {}) do
+            if env.side == -1 or row.faction == env.side then list[#list + 1] = row end
+        end
+        return list
+    end
+    env.GetNumBattlefieldScores = function() return #Listed() end
+    env.C_PvP.GetScoreInfo = function(index) return Listed()[index] end
+    env.SetBattlefieldScoreFaction = function(side)
+        env.side = side
+        env.filters[#env.filters + 1] = side
+        -- as the client may: the event at once
+        env.FireEvent("UPDATE_BATTLEFIELD_SCORE")
+    end
+end
+
+-- A game played to its end with these rows; change(env) runs right after the end
+local function Played(rows, change, side)
+    local _, env = Started()
+    List(env)
+    Enter(env)
+    env.Advance(800)
+    env.rows, env.row, env.winner, env.state, env.side = rows, rows[1], 1, 5, side or -1
+    env.FireEvent("PVP_MATCH_COMPLETE", 1, 803)
+    if change then change(env) end
+    env.Advance(20)
+    Leave(env)
+    env.Advance(10)
+    return Char(env).games[1], env
+end
+
+H.test("the place is saved at the end, once every row of the team can be read", function()
+    local game = Played(Scoreboard(8500, 450))
+    H.eq(game.damagePlace .. " " .. game.healingPlace .. " " .. game.team, "3 7 10", "at once")
+    local rows = Scoreboard(8500, 450)
+    rows[4].damageDone = SECRET
+    game = Played(rows, function(env)
+        H.eq(Char(env).game.damagePlace, nil, "not among nine")
+        rows[4].damageDone = 20000
+    end)
+    H.eq(game.damagePlace, 4, "read a moment later")
+    rows[4].damageDone = SECRET
+    game = Played(rows)
+    H.eq(game.damagePlace, nil, "never told")
+    H.eq(game.damage, 8500, "the own number is kept")
+    H.eq(game.scored, nil, "nothing of the reading is saved")
+end)
+
+H.test("a scoreboard filtered to the other side is read whole, and its filter put back", function()
+    local game, env = Played(Scoreboard(8500, 450), nil, 0)
+    H.eq(game.damagePlace, 3, "the place")
+    H.eq(table.concat(env.filters, " "), "-1 0", "all, then the player's filter")
+    game, env = Played(Scoreboard(8500, 450), nil, 1)
+    H.eq(game.damagePlace, 3, "filtered to the own side")
+    H.eq(#env.filters, 0, "left alone")
+end)
+
+H.test("a game left before its end has no place", function()
+    local _, env = Started()
+    List(env)
+    Enter(env)
+    env.rows = Scoreboard(8500, 450)
+    env.row = env.rows[1]
+    env.FireEvent("UPDATE_BATTLEFIELD_SCORE")
+    env.Advance(100)
+    Leave(env)
+    env.Advance(10)
+    H.eq(Char(env).games[1].result, "left", "left")
+    H.eq(Char(env).games[1].damagePlace, nil, "no place")
+end)

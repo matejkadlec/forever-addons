@@ -179,16 +179,51 @@ local function SideAnswers(row)
         faction == "Alliance" and 1 or faction == "Horde" and 0 }
 end
 
--- Read the player's row once the match is over. It may be hidden a moment longer, so it is read again until all is told
+-- The scoreboard's rows as the client lists them now, and whether the player's own is among them; nil while one cannot
+-- be read
+local function ScoreRows()
+    local guid, rows, mine = ns.Ask(UnitGUID, "player"), {}, false
+    for index = 1, ns.Number(ns.Ask(GetNumBattlefieldScores)) or 0 do
+        local row = ns.Ask(C_PvP and C_PvP.GetScoreInfo, index)
+        if type(row) ~= "table" then
+            return nil
+        end
+        rows[index] = row
+        mine = mine or (not IsSecret(row.guid) and row.guid == guid)
+    end
+    return rows, mine
+end
+
+-- The rows with the player's own team among them. The scoreboard's tabs filter what the client lists: with the other side
+-- picked there, all are asked for (-1, as its tab "All" does) and the player's filter is put back. nil without the team
+local function TeamRows(own)
+    local rows, mine = ScoreRows()
+    if rows and #rows > 0 and not mine and SetBattlefieldScoreFaction and ns.Number(own.faction) then
+        ns.Ask(SetBattlefieldScoreFaction, -1)
+        rows, mine = ScoreRows()
+        ns.Ask(SetBattlefieldScoreFaction, 1 - own.faction)
+    end
+    return mine and rows or nil
+end
+
+-- Whether the scoreboard is being read: a change of its filter may tell its event at once
+local reading = false
+
+-- Read the player's row and place once the match is over. They may be hidden a moment longer, so they are read again
+-- until all is told
 local function ReadScore()
     local game = RunningGame()
-    if not game or not game.result or game.scored then
+    if not game or not game.result or game.scored or reading then
         return
     end
+    reading = true
     local row = OwnRow()
-    if row and ns.KeepScore(game, row, IsSecret) then
+    local whole = row and ns.KeepScore(game, row, IsSecret)
+    local rows = whole and TeamRows(row)
+    if rows and ns.KeepPlaces(game, rows, row, IsSecret) then
         game.scored = true
     end
+    reading = false
 end
 
 -- The match is over: keep the result and its length (winner and duration as the event gives them, if it was one). The

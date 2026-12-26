@@ -65,7 +65,8 @@ function ns.IsHourEstimate(row, queue)
 end
 
 -- The table's columns, left to right: value(row, queue) = its number (or text) to sort by, nil for "?", show(value) =
--- the number as text, estimate(row, queue) = whether it is one; queue: the hours count the queues' wait
+-- the number as text, estimate(row, queue) = whether it is one, tip(entry) = the cell's tooltip; queue: the hours count
+-- the queues' wait
 ns.STAT_COLUMNS = {
     { key = "battleground", text = true, value = function(row)
         return ns.L.BATTLEGROUNDS[row.battleground] or ns.L.STATS_TOTAL
@@ -110,6 +111,12 @@ function ns.WaitText(seconds)
     return whole < 120 and string_format(ns.L.SECONDS, whole) or ns.LengthText(seconds)
 end
 
+-- 1 as "1st", 12 as "12th"
+function ns.Ordinal(number)
+    local teen = math_floor(number / 10) % 10 == 1
+    return string_format(not teen and ns.L.ORDINALS[number % 10] or ns.L.ORDINAL, number)
+end
+
 -- A game's result in its color, a name of ns.TEXT_COLORS; the other results have none
 ns.RESULT_COLORS = { win = "GREEN", loss = "RED" }
 
@@ -136,6 +143,16 @@ ns.GAME_COLUMNS = {
 for _, field in ipairs({ "kills", "honorable", "deaths", "damage", "healing" }) do
     ns.GAME_COLUMNS[#ns.GAME_COLUMNS + 1] = { key = field, value = function(game) return game[field] end,
         show = ns.Thousands }
+    if field == "damage" or field == "healing" then
+        -- the place in the own team by it (ns.KeepPlaces). ascending: the first click sorts from 1 on
+        local place = field .. "Place"
+        ns.GAME_COLUMNS[#ns.GAME_COLUMNS + 1] = { key = place, ascending = true,
+            value = function(game) return game[place] end,
+            tip = function(game)
+                return game[place] and game.team and string_format(ns.L.PLACE_TIPS[field], ns.Ordinal(game[place]),
+                    game.team) or nil
+            end }
+    end
 end
 
 -- What a cell says: its value as text, "~750" for an estimate, unknown without one
@@ -207,11 +224,25 @@ local function BestText(play, rates)
     return estimate and text .. L.ADVICE_ESTIMATE or text
 end
 
+-- What the advice adds of this week's Call to Arms (ns.CallToArms, nil: not told), for the battleground it names: ", and it
+-- is this week's Call to Arms", else which one is. weekText: what it added of the Field of Honor week before, capped: no
+-- more Rank Points can come this week
+local function CallAdvice(call, battleground, weekText, capped)
+    local L = ns.L
+    if not call then
+        return ""
+    elseif call.battleground ~= battleground then
+        return string_format(capped and L.ADVICE_CALL_CAPPED or L.ADVICE_CALL, L.BATTLEGROUNDS[call.battleground])
+    end
+    return weekText == "" and L.ADVICE_CALL_IT or string_format(L.ADVICE_CALL_THIS, L.BATTLEGROUNDS[call.battleground])
+end
+
 -- The line above the table: "Queue Arathi Basin: you need 6 of its marks (about 4 games)" while the aim (nil: none) lacks
 -- marks, else the battleground that pays the most Honor an hour, else that none is known yet; and at the week's cap of
 -- Rank Points, that more games give none. The open Field of Honor week (ns.OpenWeek, nil: none) is named with its
--- battleground. rates: ns.AllRates, rank: the character's, nil when it is not told
-function ns.QueueAdvice(aim, rates, rank, week)
+-- battleground, and so is this week's Call to Arms (call: ns.CallToArms), which does not change the advice. rates:
+-- ns.AllRates, rank: the character's, nil when it is not told
+function ns.QueueAdvice(aim, rates, rank, week, call)
     local L, text = ns.L, nil
     local play = ns.PlayRates(rates)
     local lacked = LackedMarks(aim, rates, play)
@@ -222,8 +253,11 @@ function ns.QueueAdvice(aim, rates, rank, week)
     else
         text = play.best == "any" and L.ADVICE_UNKNOWN or BestText(play, rates)
     end
-    text = text .. ns.WeekAdvice(week, lacked and lacked.battleground or play.best)
-    if rank and (rank.weekCap or 0) > 0 and rank.total >= rank.weekCap then
+    local advised = lacked and lacked.battleground or play.best
+    local weekText = ns.WeekAdvice(week, advised)
+    local capped = rank and (rank.weekCap or 0) > 0 and rank.total >= rank.weekCap
+    text = text .. weekText .. CallAdvice(call, advised, weekText, capped)
+    if capped then
         text = text .. ". " .. L.ADVICE_CAP
     end
     return text
