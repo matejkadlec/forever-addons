@@ -1,4 +1,4 @@
--- ForeverFreeMarket core/Core.lua: the marketplace's plan settings and their scope per character (FRV-228, FRV-254), and
+-- ForeverFreeMarket core/CharSettings.lua: the marketplace's plan settings and their scope per character (FRV-228, FRV-254), and
 -- its filters, always the character's own (FRV-674).
 -- Rules:
 --   * the settings that decide what a character's plan and rows show (FM.CHAR_SETTINGS: the Picks row, the tabs shown and

@@ -39,7 +39,7 @@ local math_min = math.min
 
 local STRATA = { standard = "MEDIUM", vanilla = "HIGH", anything = "DIALOG" }
 local HEIGHT = { MEDIUM = 1, HIGH = 2, DIALOG = 3 } -- which of the three layers is above which
-local RANK = FM.WINDOW_PRIORITY -- standard 1, vanilla 2, anything 3 (core/Core.lua checks the saved values with it)
+local RANK = FM.WINDOW_PRIORITY -- standard 1, vanilla 2, anything 3 (core/SavedData.lua checks the saved values with it)
 local KEY = { market = "windowMarket", sniper = "windowSniper" }
 local SCALE_KEY = { market = "scaleMarket", sniper = "scaleSniper" }
 local OTHER = { market = "sniper", sniper = "market" }

@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/calc/ (FM.RequestPass, FM.DataMoved, FM.EnsureTrade, FM.FollowInputs), core/Core.lua
+-- ForeverFreeMarket trade/calc/ (FM.RequestPass, FM.DataMoved, FM.EnsureTrade, FM.FollowInputs), core/Enable.lua
 -- (FM.AUTO_TRIGGERS), core/Timing.lua: what starts a new Picks plan (FRV-721). Rules:
 --   * Auto-refresh off: Refresh alone. No scan, import, AH visit, mail, purchase, craft, auction, bag change, recipe,
 --     skill, setting, Picks input, login, /reload, view of a tab or timer; Picks never shows that it computes

@@ -3,7 +3,7 @@ local _, FM = ...
 -- The sniper's price thresholds (FRV-558): a snipe sent from the marketplace's table goes in a little over the table's
 -- price, so the offers the price has moved by a few copper since are still bought.
 --   * Settings > Sniper > Price thresholds has one section per tab the click comes from (FM.SNIPE_THR_SECTIONS in
---     core/Core.lua): Global, Picks, Craft, Learn (its Level up list too), Flip, Items (All items, Watchlist,
+--     core/Defaults.lua): Global, Picks, Craft, Learn (its Level up list too), Flip, Items (All items, Watchlist,
 --     Favorites, Ignored). A section is a % of the price and / or an amount, both checked combined by its dropdown (the
 --     higher, the lower or their sum: FM.PicksMinUnit); neither checked adds nothing. "Use global threshold settings"
 --     uses the Global section instead

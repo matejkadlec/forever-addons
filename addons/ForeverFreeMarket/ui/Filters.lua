@@ -9,7 +9,7 @@ local _, FM = ...
 -- take it with their next one (Refresh, which glows until then, or a ticked trigger of Auto-refresh: "Filters changed"). Opaque, movable, an X;
 -- Esc closes it (UISpecialFrames, like the table). It opens where it was last closed
 -- (tableFiltersPos, the screen position of its top left corner), the first time beside the table. A child option is
--- greyed out while its parent is unchecked. The values live in core/Core.lua (FM.FilterSet, FM.FilterClamp), always the
+-- greyed out while its parent is unchecked. The values live in core/TabFilters.lua (FM.FilterSet, FM.FilterClamp), always the
 -- character's own (FRV-674: FM.CHAR_FILTERS; the line at the dialog's bottom says so), while the dialog's place stays one
 -- for the account. Since 1.80 (FRV-291, FRV-290):
 -- "Profitable" ("Is profitable" until 1.173, FRV-621) first on Craft (checked by default) and Learn (unchecked), "Skill
@@ -804,7 +804,7 @@ function FM.FilterRowPresent(tabId, key)
 end
 
 -- Restore defaults (FRV-385): every filter of a tab's set that its dialog holds (FM.FilterRowPresent) or its filter row
--- shows (FM.FILTER_ROW: Craft's Profitable and Skill up) back to its default (FM.FILTER_DEFAULTS, core/Core.lua), and
+-- shows (FM.FILTER_ROW: Craft's Profitable and Skill up) back to its default (FM.FILTER_DEFAULTS, core/TabFilters.lua), and
 -- the checkboxes of its rows that are settings (opt.use: the thresholds of "Exclude already listed items", FRV-587;
 -- FM.DEFAULTS) or are one (opt.setting: Keep edits, FRV-621). The other tabs' sets, the other settings and the Settings
 -- scope stay. One change: FM.TableFiltersChanged once, not at all when every value was its default already; Keep edits

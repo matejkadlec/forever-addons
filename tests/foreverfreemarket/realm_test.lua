@@ -1,4 +1,4 @@
--- ForeverFreeMarket core/Core.lua: which saved bucket is this realm's (FM.RealmName, FM.RealmKey, FM.R) and
+-- ForeverFreeMarket core/Realm.lua: which saved bucket is this realm's (FM.RealmName, FM.RealmKey, FM.R) and
 -- ForeverArtisan's entries of the character (FM.ArtisanEntries; trade/sources/, scan/FarmLog.lua). FRV-92.
 -- Rules:
 --   * the saved data's key is "Realm-Faction"; the realm is the saved one whose characters hold this character's GUID

@@ -1,4 +1,4 @@
--- ForeverFreeMarket scan/Characters.lua and the character key (FM.PlayerName, core/Core.lua): your characters on one
+-- ForeverFreeMarket scan/Characters.lua and the character key (FM.PlayerName, core/Player.lua): your characters on one
 -- realm and faction (FRV-35).
 -- Rules:
 --   * the key of every per-character record is the first name; a character whose first name another character
@@ -493,7 +493,7 @@ H.test("characters: the same first name with different surnames stays two charac
 end)
 
 -- Not changed by FRV-236, pinned here because it is the other way a made-again character gets its key (FRV-35's rule,
--- core/Core.lua): a deleted character whose key was its full name (another character holds the first name) has that
+-- core/Player.lua): a deleted character whose key was its full name (another character holds the first name) has that
 -- key pinned to the new GUID. One key, so the name was never listed twice and nothing is forgotten; what the deleted
 -- one left under the key stays until it is read again (whether to keep that is FRV-237)
 H.test("characters: a made-again character whose deleted namesake had a full-name key keeps that key", function()

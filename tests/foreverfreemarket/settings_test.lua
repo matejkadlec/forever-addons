@@ -1,4 +1,4 @@
--- ForeverFreeMarket core/Core.lua: FM.InitializeSavedData fills in the defaults and drops what removed features left behind
+-- ForeverFreeMarket core/SavedData.lua: FM.InitializeSavedData fills in the defaults and drops what removed features left behind
 
 local H = require("harness")
 

@@ -126,7 +126,7 @@ local function RecipeCount(data)
     return n
 end
 
--- The character's entry of a ForeverArtisan profession DB: of its entries (FM.ArtisanEntries, core/Core.lua) the
+-- The character's entry of a ForeverArtisan profession DB: of its entries (FM.ArtisanEntries, core/Player.lua) the
 -- recipes of the one read last (scanned; then the one with more recipes), the highest skill and skill cap of any
 -- (they only grow). who: another character of yours (FRV-12, FM.CraftCharacters), nil for the logged-in one
 local function CharData(db, who)

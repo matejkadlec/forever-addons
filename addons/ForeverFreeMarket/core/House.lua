@@ -43,7 +43,7 @@ local LIVE = { "live", "livePartial", "liveVariant", "liveMin" }
 
 local views = setmetatable({}, { __mode = "k" }) -- your faction's bucket -> its view of the neutral house
 
--- The key of the neutral bucket, nil while the realm is not known (FM.realm, core/Core.lua)
+-- The key of the neutral bucket, nil while the realm is not known (FM.realm, core/Realm.lua)
 function FM.NeutralKey()
     local realm = FM.realm and type(FM.realmKey) == "string" and FM.realmKey:match("^(.*)%-[^%-]*$")
     return realm and (realm .. "-" .. NEUTRAL) or nil

@@ -1,5 +1,5 @@
 -- ForeverFreeMarket: the professions of your other characters (FRV-12; scan/Characters.lua FM.CraftCharacters,
--- trade/sources/Build.lua FM.BuildSources, the craft helpers in core/Core.lua) and the character choice of Picks, Craft and
+-- trade/sources/Build.lua FM.BuildSources, the craft helpers in core/CraftCharacter.lua) and the character choice of Picks, Craft and
 -- Learn (FRV-622; trade/Crafters.lua).
 -- Rules:
 --   * the characters read: the logged-in one first, then, while "Count my other characters" is on, every other one of

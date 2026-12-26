@@ -1,5 +1,5 @@
 -- ForeverFreeMarket: the Legacy perk Master Chef in what a Cooking craft makes (FRV-412; trade/Legacy.lua, trade/sources/
--- FM.BuildSources, core/Core.lua FM.CraftYield, trade/calc/, trade/picks/, ui/RowTips.lua).
+-- FM.BuildSources, core/CraftCharacter.lua FM.CraftYield, trade/calc/, trade/picks/, ui/RowTips.lua).
 -- Rules:
 --   * a Cooking craft makes makes + 0.10 x rank on average (an extra result counts as one more unit): craft.yield, with
 --     the rank of the recipe's character (the logged-in one's now, another character's newest saved rank, 0 for one

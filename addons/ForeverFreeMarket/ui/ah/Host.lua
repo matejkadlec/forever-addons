@@ -6,7 +6,7 @@ local _, FM = ...
 -- Blizzard's.
 --   * Nothing here writes a field onto AuctionHouseFrame or its children, adds to its Tabs or calls its SetDisplayMode: a tab
 --     is selected by the library alone (SetSelected). What the tabs are is kept in this file (pages)
---   * A tab shows while FM.AHTabOn says so (core/Core.lua): the marketplace on, the tab checked in Settings > Tabs and
+--   * A tab shows while FM.AHTabOn says so (core/Enable.lua): the marketplace on, the tab checked in Settings > Tabs and
 --     "Use Auctionator tabs on the auction house" off. FM.AHTabsApply shows and hides them at every AUCTION_HOUSE_SHOW, and
 --     FM.AHTabsFollow (every redraw of the table) once a setting changed, the window open or closed
 --   * With one of ours in the row Auctionator's four are hidden, else shown (only those hidden here). Its pages stay: a

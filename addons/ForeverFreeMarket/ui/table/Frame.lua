@@ -199,7 +199,7 @@ local function CreateTable()
 
     -- Auto-refresh (FRV-673): right above Refresh on every tab that computes (FM.TableComputes), its text first as
     -- every checkbox of the window. One switch for the whole marketplace; until 1.174 Picks' own, at the right end of
-    -- its budget row (FRV-63, FRV-221). The saved setting is still tablePicksLock (FM.AutoRefresh, core/Core.lua). What
+    -- its budget row (FRV-63, FRV-221). The saved setting is still tablePicksLock (FM.AutoRefresh, core/Enable.lua). What
     -- makes a new plan while it is on: Settings > General > Auto-refresh triggers (FRV-721, FRV-765)
     f.autoRefresh = FM.TextCheck(f, "Auto-refresh", "GameFontHighlightSmall")
     f.autoRefresh:SetSize(20, 20)

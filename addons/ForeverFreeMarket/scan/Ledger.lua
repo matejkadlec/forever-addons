@@ -1306,10 +1306,10 @@ end
 -- again
 local MAIL_REPAIR = 3
 local TWIN_MINUTES = 1
-FM.MAIL_REPAIR = MAIL_REPAIR -- core/Core.lua: a stray bucket folded into a mended log (FRV-114)
+FM.MAIL_REPAIR = MAIL_REPAIR -- core/Realm.lua: a stray bucket folded into a mended log (FRV-114)
 
 -- The pairing of the repair on one log (R.invoices, changed in place): returns the lines dropped and the money of the
--- sales among them. core/Core.lua runs it on a stray bucket's own log before it joins a realm's log that was mended
+-- sales among them. core/Realm.lua runs it on a stray bucket's own log before it joins a realm's log that was mended
 -- already (FRV-114); never twice on one log, a second pass would pair mails of their own
 local function PairMailTwins(invoices)
     local blanks, named = {}, {} -- base -> its lines without a name, in log order; the lines with one
@@ -1390,7 +1390,7 @@ end
 -- a cancel and stays. r.cancelsRepaired = { t, sold, gone, dropped, kept }; a chat line too
 local CANCELS_REPAIR = 1
 local WORD_MINUTES = 1 -- the event and its word came within seconds: at most the next minute
-FM.CANCELS_REPAIR = CANCELS_REPAIR -- core/Core.lua: a stray bucket folded into a mended log
+FM.CANCELS_REPAIR = CANCELS_REPAIR -- core/Realm.lua: a stray bucket folded into a mended log
 
 -- The repair on one log of events, changed in place; returns the lines made sales, made ends, dropped and kept
 local function MendCancels(events)

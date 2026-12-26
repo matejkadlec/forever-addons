@@ -66,7 +66,7 @@ local function Dungeon()
 end
 
 -- The logged-in character's part of the log, nil before its first run: no empty table is saved, a bucket of a realm the
--- client had not named yet would count as holding data (core/Core.lua STRAY_MARKET)
+-- client had not named yet would count as holding data (core/Realm.lua STRAY_MARKET)
 local function Mine()
     local r = FM.R()
     local mine = r and type(r.runs) == "table" and r.runs[FM.PlayerName()]
