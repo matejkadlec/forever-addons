@@ -1,5 +1,11 @@
 # Changelog: Forever PvP Gearing
 
+## 1.4.13
+
+- With `With queue time` on, a battleground whose queue was never read no longer looks better than the others: its Honor an hour counts the average wait of your other battlegrounds. Such a number is marked, "~750", and the row's tooltip says why. The line that says what to queue for and `/fpg rates` count the same way
+- The plan does too: it counted too much Honor for a game in such a battleground, so its hours can be longer now
+- When no queue was read in the games shown, the tooltip of `With queue time` says so
+
 ## 1.4.12
 
 - "Bought together" is gone from the window: when your aim is two or three pieces, each one shows its own price and rank, and the heading says why there are several, "Your aim (both for the set bonus)". The same goes for the purchases under Next

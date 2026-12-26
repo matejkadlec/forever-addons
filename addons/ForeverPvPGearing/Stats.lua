@@ -41,15 +41,15 @@ function ns.PeriodStart(period, now, weekEnd)
 end
 
 -- The table's rows: one per battleground in the order of ns.MARKS and one of all (total = true), each as ns.GameRates
--- gives it for the games entered from since on (withCapped: as there)
+-- gives it for the games entered from since on (withCapped: as there), the average wait being that of the period
 function ns.StatRows(games, since, withCapped)
-    local rows = {}
+    local rows, total = {}, ns.GameRates(games, nil, since, withCapped)
     for i, mark in ipairs(ns.MARKS) do
-        rows[i] = ns.GameRates(games, mark.battleground, since, withCapped)
+        rows[i] = ns.GameRates(games, mark.battleground, since, withCapped, total.wait)
         rows[i].battleground = mark.battleground
     end
-    rows[#rows + 1] = ns.GameRates(games, nil, since, withCapped)
-    rows[#rows].total = true
+    total.total = true
+    rows[#rows + 1] = total
     return rows
 end
 
@@ -59,8 +59,13 @@ local function Average(row, rate, kind)
     return known and known.count >= ns.RATE_KNOWN and known[kind] or nil
 end
 
+-- Whether a row's Honor an hour is an estimate: it counts the average wait of all battlegrounds (FRV-1162)
+function ns.IsHourEstimate(row, queue)
+    return queue and row.waitEstimate and Average(row, "honor", "queued") ~= nil or false
+end
+
 -- The table's columns, left to right: value(row, queue) = its number (or text) to sort by, nil for "?", show(value) =
--- the number as text; queue: the hours count the queues' wait
+-- the number as text, estimate(row, queue) = whether it is one; queue: the hours count the queues' wait
 ns.STAT_COLUMNS = {
     { key = "battleground", text = true, value = function(row)
         return ns.L.BATTLEGROUNDS[row.battleground] or ns.L.STATS_TOTAL
@@ -75,7 +80,7 @@ ns.STAT_COLUMNS = {
         show = function(value) return string_format(ns.L.MINUTES, math_floor(value + 0.5)) end },
     { key = "honor", value = function(row) return Average(row, "honor", "game") end, show = ns.Thousands },
     { key = "hour", value = function(row, queue) return Average(row, "honor", queue and "queued" or "hour") end,
-        show = ns.Thousands },
+        show = ns.Thousands, estimate = ns.IsHourEstimate },
     { key = "rank", value = function(row) return Average(row, "rank", "game") end, show = ns.Thousands },
     { key = "marks", value = function(row) return Average(row, "marks", "game") end, show = ns.ShortNumber }
 }
@@ -133,13 +138,14 @@ for _, field in ipairs({ "kills", "honorable", "deaths", "damage", "healing" }) 
         show = ns.Thousands }
 end
 
--- What a cell says: its value as text, unknown without one
+-- What a cell says: its value as text, "~750" for an estimate, unknown without one
 function ns.CellText(column, entry, unknown, queue)
     local value = column.value(entry, queue)
     if value == nil then
         return unknown
     end
-    return column.show and column.show(value) or value
+    local text = column.show and column.show(value) or value
+    return column.estimate and column.estimate(entry, queue) and string_format(ns.L.ESTIMATED, text) or text
 end
 
 -- A list put in the order of a column's values; one without a value is last either way, equal ones stay as they were
@@ -188,12 +194,15 @@ end
 -- What the plan's best battleground pays: "Arathi Basin pays you best: ..." when others are known too, else that it is the
 -- only one known. The Honor an hour is what its own games gave, not the plan's number, which fills up fewer than three
 -- games with the average of all; an estimate while fewer than three tell it (those at the Honor cap do not), and while the
--- plan has fewer than three played to their end (one left early is no such game, FRV-1140)
+-- plan has fewer than three played to their end (one left early is no such game, FRV-1140). "~750" as in the table when
+-- its queue was never read; of the only one the text says "about" anyway
 local function BestText(play, rates)
-    local L, honor = ns.L, rates[play.best].honor
-    local name, pays = L.BATTLEGROUNDS[play.best], ns.Thousands(honor.queued)
-    local text = play.own > 1 and string_format(honor.count == 1 and L.ADVICE_BEST_ONE or L.ADVICE_BEST, name, pays,
-        honor.count) or string_format(L.ADVICE_ONLY, pays, name)
+    local L, best = ns.L, rates[play.best]
+    local honor, name = best.honor, L.BATTLEGROUNDS[play.best]
+    local pays = ns.Thousands(honor.queued)
+    local text = play.own > 1 and string_format(honor.count == 1 and L.ADVICE_BEST_ONE or L.ADVICE_BEST, name,
+        best.waitEstimate and string_format(L.ESTIMATED, pays) or pays, honor.count)
+        or string_format(L.ADVICE_ONLY, pays, name)
     local estimate = play[play.best].estimate or honor.count < ns.RATE_KNOWN
     return estimate and text .. L.ADVICE_ESTIMATE or text
 end

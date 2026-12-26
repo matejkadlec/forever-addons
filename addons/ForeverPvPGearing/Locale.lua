@@ -160,6 +160,9 @@ L.RATES_OF = "up to %d"
 L.RATE_GAMES = "games %d (won %d, lost %d, draws %d, left early %d), win rate %s"
 L.RATE_LENGTH = "%s min a game"
 L.RATE_WAIT = " and %s min in the queue"
+L.RATE_WAIT_AVERAGE = " and ~%s min in the queue (not read yet: the average of your other battlegrounds)"
+-- a number that counts such an average wait
+L.ESTIMATED = "~%s"
 L.RATE_KINDS = {
     game = "a game",
     hour = "an hour",
@@ -472,7 +475,8 @@ L.PERIODS = {
     all = "All time"
 }
 L.STATS_QUEUE = "With queue time"
-L.STATS_QUEUE_TIP = "Honor an hour counts the time you waited in the queue, where it was read"
+L.STATS_QUEUE_TIP = "Honor an hour counts the time you waited in the queue. ~ marks a number that counts the average wait of your other battlegrounds"
+L.STATS_QUEUE_NONE = "No queue was read in these games yet, so the numbers have none"
 L.STATS_TOTAL = "All battlegrounds"
 L.STATS_COLUMNS = {
     battleground = "Battleground",
@@ -499,6 +503,7 @@ L.STATS_TIPS = {
     marks = "Average marks of a game. Games that filled your marks are left out"
 }
 L.STATS_ROW_TIP = "Draws: %d, left early: %d. The Honor comes from %d of %d games"
+L.STATS_WAIT_TIP = "Its queue was not read yet, so the average wait of your other battlegrounds counts (%s)"
 L.STATS_LAST = "Your last %d games"
 L.GAMES_COLUMNS = {
     entered = "Time",
