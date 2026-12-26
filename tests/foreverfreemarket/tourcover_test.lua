@@ -50,6 +50,13 @@ local function Load(saved)
     local FM, env = H.LoadAddon(ADDON, {})
     UI.Install(env, { geometry = true })
     Timers(env)
+    env.made = {} -- every frame the AddOn makes
+    local create = env.CreateFrame
+    env.CreateFrame = function(...)
+        local frame = create(...)
+        env.made[#env.made + 1] = frame
+        return frame
+    end
     env.ForeverMarketDB = saved
     env.GetMoney = function() return 1000000 end
     env.GetCurrentKeyBoardFocus = function()
@@ -301,6 +308,38 @@ H.test("tour cover: no tooltip of our parts in Blizzard's windows either; Blizza
     local blizzards = env.CreateFrame("Button", nil, env.AuctionHouseFrame)
     owner = blizzards
     H.eq(Left() == blizzards, true, "a tooltip of Blizzard's own part stays")
+end)
+
+-- Every frame of the AddOn that answers the mouse with a tooltip has to be known as ours, wherever it lies: a new window or
+-- a new part in one of Blizzard's that is not would lay its tooltips over the bubble
+H.test("tour cover: every frame with a hover script lies in a window or a part known as ours", function()
+    local FM, env = Load()
+    FM.R().last = { t = env.clock, fp = {}, source = "fm" }
+    OpenAH(env)
+    FM.OpenTable("picks")
+    for id, tab in pairs(FM.TableUI.TAB_BY_ID) do
+        if tab.ahPage then FM.AHTabSelect(id) elseif FM.TableTabVisible(id) then FM.OpenTable(id) end
+        env.Settle()
+    end
+    FM.ShowSnipe()
+    env.Settle()
+    local checked, strange = 0, {}
+    for _, frame in ipairs(env.made) do
+        if frame.scripts and (frame.scripts.OnEnter or #(frame.hooks and frame.hooks.OnEnter or {}) > 0) then
+            local at, ours = frame, false
+            while type(at) == "table" and at.GetParent and not ours do
+                ours = FM.LayerOurs(at) or at == env.ForeverMarketTour
+                at = at:GetParent()
+            end
+            checked = checked + 1
+            if not ours then
+                strange[#strange + 1] = (frame:GetName() or "?") .. " in "
+                    .. (frame:GetParent() and frame:GetParent():GetName() or "?")
+            end
+        end
+    end
+    H.eq(checked > 50, true, "(the frames, " .. checked .. ")")
+    H.same(strange, {}, "each is ours (FM.LayerRegister or FM.LayerGuest, ui/Layers.lua)")
 end)
 
 ---------------------------------------------------------------- in front

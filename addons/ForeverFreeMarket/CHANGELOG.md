@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.237.2
+## 1.237.3
 
 - The guided tour (`/ffm tour`) is easier to follow: the window a step explains comes to the front and goes grey but for the part explained, and no tooltip covers the text any more
 - The sniper is paused while the tour explains it, so the mouse wheel buys nothing meanwhile. It goes on by itself afterwards
