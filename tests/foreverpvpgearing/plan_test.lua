@@ -224,6 +224,66 @@ H.test("the hands: a two-hander against a weapon and what the other hand holds",
     H.same(Gains(), { [sword] = 25 }, "in place of the weaker of two")
 end)
 
+-- A character at Rank 14 with full Honor and marks, by what it holds in its hands and what the rewards are worth
+local function Hands(ns, class, worn, values, dual)
+    return Hunter(ns, { class = class, week = 10, trinketFirst = false, worn = worn, values = values, dual = dual,
+        honor = 25000, marks = FULL, bonus = {} })
+end
+
+-- A class's Alliance rewards of a slot, by their ID
+local function Rewards(ns, class, slot)
+    local list = {}
+    for id, item in pairs(ns.ITEMS) do
+        if item.slot == slot and not item.essential and ns.IsForClass(id, class, "Alliance") then list[#list + 1] = id end
+    end
+    table.sort(list)
+    return list
+end
+
+H.test("FRV-1098: a weapon and what the other hand holds are one purchase when only both beat the two-hander", function()
+    local ns = Load()
+    -- a priest's staff worth 100; the PvP staff is less, the weapon and the item held 120 together
+    local main, held = Rewards(ns, "PRIEST", "mainhand")[1], Rewards(ns, "PRIEST", "held")[1]
+    local staff = Rewards(ns, "PRIEST", "twohand")[1]
+    local plan = ns.MakePlan(Hands(ns, "PRIEST", { { slot = "twohand", item = 1, value = 100 } },
+        { [main] = 70, [held] = 50, [staff] = 95 }))
+    H.same(Steps(plan), { Set({ main, held }) }, "a priest: both at once")
+    H.eq(plan.steps[1].gain .. " " .. plan.steps[1].price.honor, "20 22500", "over the staff worn, for both prices")
+    -- a hunter's polearm worth 50, the PvP one 60, two weapons 35 each
+    local one, two = Rewards(ns, "HUNTER", "onehand"), Rewards(ns, "HUNTER", "twohand")[1]
+    local worn, values = { { slot = "twohand", item = 1, value = 50 } }, { [one[1]] = 35, [one[2]] = 35, [two] = 60 }
+    plan = ns.MakePlan(Hands(ns, "HUNTER", worn, values, true))
+    H.same(Steps(plan), { Set({ one[1], one[2] }) }, "a hunter: the two weapons, not the two-hander")
+    H.eq(plan.total.gain, 20, "their gain")
+    H.same(Steps(ns.MakePlan(Hands(ns, "HUNTER", worn, values, false))), { Set({ two }) }, "one who can hold only one")
+    -- a shaman's two-hander worth 80
+    local mace, shield = Rewards(ns, "SHAMAN", "onehand")[1], Rewards(ns, "SHAMAN", "shield")[1]
+    worn, values = { { slot = "twohand", item = 1, value = 80 } }, { [mace] = 55, [shield] = 45 }
+    plan = ns.MakePlan(Hands(ns, "SHAMAN", worn, values))
+    H.same(Steps(plan), { Set({ mace, shield }) }, "a shaman: weapon and shield")
+    H.eq(plan.total.gain, 20, "their gain")
+    -- the weapon is owned: the shield is a purchase of its own
+    local state = Hands(ns, "SHAMAN", worn, values)
+    state.owned = Set({ mace })
+    H.same(Steps(ns.MakePlan(state)), { Set({ shield }) }, "the other half alone")
+    -- a skipped half takes the pair along
+    state.owned, state.skip = {}, Set({ shield })
+    H.eq(#ns.MakePlan(state).steps, 0, "the shield skipped")
+end)
+
+H.test("FRV-1098: a weapon and what the other hand holds stay two purchases when each is a gain by itself", function()
+    local ns = Load()
+    local mace, shield = Rewards(ns, "SHAMAN", "onehand")[1], Rewards(ns, "SHAMAN", "shield")[1]
+    local plan = ns.MakePlan(Hands(ns, "SHAMAN", { { slot = "onehand", item = 1, value = 40 },
+        { slot = "shield", item = 2, value = 30 } }, { [mace] = 55, [shield] = 45 }))
+    H.eq(#plan.steps, 2, "one after the other")
+    H.eq(plan.total.gain, 30, "the same gain")
+    -- the weapon alone beats the two-hander by a little, both by much
+    plan = ns.MakePlan(Hands(ns, "SHAMAN", { { slot = "twohand", item = 1, value = 50 } }, { [mace] = 55, [shield] = 45 }))
+    H.same(Steps(plan), { Set({ mace, shield }) }, "together, for what they add together")
+    H.eq(plan.total.gain, 50, "55 and 45 for 50")
+end)
+
 H.test("the saving rule: what comes before an aim that waits for its rank", function()
     local ns = Load()
     -- the bow waits 20 hours for Rank 14 and needs 12,000 Honor of them
@@ -266,6 +326,41 @@ H.test("the cap rule: at 23,000 of 25,000 Honor the best purchase that can be ma
     -- it never spends the Honor of a pinned aim
     state.honor, state.pin = 23000, axe
     H.eq(ns.MakePlan(state).steps[1].why, "pinned", "pinned")
+end)
+
+H.test("FRV-1102: no purchase costs more Honor than the cap lets the player hold", function()
+    local ns = Load()
+    -- the gauntlets are owned; helmet, chest and legs add 10 each, and the fourth piece brings a bonus worth 40
+    local bonus = {}
+    for _, entry in ipairs(ns.SETS[ns.ITEMS[B_HEAD].set].bonuses) do
+        bonus[entry.spell] = entry.pieces == 4 and 40 or 0
+    end
+    local state = Hunter(ns, { trinketFirst = false, bonus = bonus, owned = Set({ B_HANDS }), honor = 22000,
+        values = { [B_HANDS] = 30, [B_HEAD] = 40, [B_CHEST] = 40, [B_LEGS] = 40 },
+        worn = { { slot = "hands", item = B_HANDS, value = 30 }, { slot = "head", item = 1, value = 30 },
+            { slot = "chest", item = 2, value = 30 }, { slot = "legs", item = 3, value = 30 } } })
+    local plan = ns.MakePlan(state)
+    H.eq(plan.aim.price.honor <= 25000, true, "all three cost 27,350: they are no aim")
+    for i, step in ipairs(plan.steps) do H.eq(step.price.honor <= 25000, true, "step " .. i) end
+    H.eq(plan.total.gain, 70, "all three are bought, and the bonus is reached")
+    -- a cap the game did not tell is the usual one, not one that nothing fits under
+    local steps = Steps(plan)
+    state.honorCap = 0
+    H.same(Steps(ns.MakePlan(state)), steps, "a cap of 0")
+end)
+
+H.test("FRV-1103: Honor earned above the cap is not counted on for the next purchase", function()
+    local ns = Load()
+    -- 24,000 Honor: the helmet's 9 games for its marks bring 2,880 more, of which the cap keeps 1,000. 9,000 are paid
+    local axe = 272849
+    local plan = ns.MakePlan(Hunter(ns, { week = 10, trinketFirst = false, honor = 24000, bonus = {},
+        values = { [B_HEAD] = 120, [axe] = 100 } }))
+    H.same(Steps(plan), { Set({ B_HEAD }), Set({ axe }) }, "the helmet, then the two-hander")
+    H.eq(plan.steps[2].missing.honor, 6500, "22,500 less the 16,000 left")
+    -- below the cap all of it counts
+    plan = ns.MakePlan(Hunter(ns, { week = 10, trinketFirst = false, honor = 20000, bonus = {},
+        values = { [B_HEAD] = 120, [axe] = 100 } }))
+    H.eq(plan.steps[2].missing.honor, 8620, "22,500 less 20,000 + 2,880 - 9,000")
 end)
 
 H.test("a pinned item is the aim, a skipped one left out", function()
@@ -516,6 +611,7 @@ H.test("every class and faction gets a plan that ends", function()
                 dual = class == "ROGUE" }))
             for _, step in ipairs(plan.steps) do
                 count = count + #step.items
+                H.eq(step.price.honor <= 25000, true, class .. " " .. faction .. ": no step costs more than the cap")
                 for _, id in ipairs(step.items) do
                     H.eq(ns.IsForClass(id, class, faction), true, class .. " " .. faction .. " " .. id)
                 end
