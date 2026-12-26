@@ -473,7 +473,6 @@ H.test("/fpg plan: the aim, what comes after and what it rests on", function()
     Has(text, "[FPG] Your next PvP reward: |Hitem:274445")
     Has(text, "Worth 60.0 points more than your gear, costs 5,250 Honor + 1g 50s")
     Has(text, "|h[274445]|h: you can buy it now: Master Sergeant Biggins, Champion's Hall, Stormwind (75.2, 67.3)")
-    Has(text, "This price is not confirmed at the vendor yet")
     Has(text, "Why now: the PvP trinket comes first")
     Has(text, "After it:")
     Has(text, "2. |Hitem:272713::::::|h[Premier Chainmail Boots]|h + |Hitem:272715::::::|h[Premier Chainmail Gauntlets]|h: "

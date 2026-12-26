@@ -98,12 +98,16 @@ local function Minutes(seconds)
     return string_format(ns.L.MINUTES, math_floor(seconds / 60 + 0.5))
 end
 
--- The columns of the last games: as ns.STAT_COLUMNS, nil is an empty cell
+-- A game's result in its color, a name of ns.TEXT_COLORS; the other results have none
+ns.RESULT_COLORS = { win = "GREEN", loss = "RED" }
+
+-- The columns of the last games: as ns.STAT_COLUMNS, nil is an empty cell. color: that of a cell's text, white without
 ns.GAME_COLUMNS = {
     { key = "entered", value = function(game) return game.entered end,
         show = function(value) return date(ns.L.GAME_DATE, value) end },
     { key = "battleground", text = true, value = function(game) return ns.L.BATTLEGROUNDS[game.battleground] or "?" end },
-    { key = "result", text = true, value = function(game) return ns.L.RESULTS_SHORT[game.result] end },
+    { key = "result", text = true, value = function(game) return ns.L.RESULTS_SHORT[game.result] end,
+        color = function(game) return ns.TEXT_COLORS[ns.RESULT_COLORS[game.result] or "WHITE"] end },
     { key = "minutes", value = function(game) return game.left - game.entered end, show = Minutes },
     { key = "queue", value = function(game) return game.queue end, show = Minutes },
     { key = "honor", value = function(game) return game.honor end, show = ns.Thousands },

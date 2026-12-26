@@ -19,11 +19,9 @@ local function Name(id)
 end
 
 -- The line's context, over: what differs. Warsong Gulch pays 1,530 Honor an hour, a game of Arathi Basin takes 17.5
--- minutes; every price seen at the vendor
+-- minutes
 local function Context(over)
-    local prices = {}
-    for id in pairs(NAMES) do prices[id] = { honor = 1 } end
-    local context = { name = Name, faction = "Alliance", prices = prices, weekHours = 10, weekLeft = 0.5,
+    local context = { name = Name, faction = "Alliance", weekHours = 10, weekLeft = 0.5,
         rank = { level = 7, total = 5000, weekLevel = 8 }, rankTotals = { [8] = 5600, [9] = 6240 },
         play = { best = 2, [1] = { hours = 0.5, honor = 400, marks = 2, estimate = true },
             [2] = { hours = 0.25, honor = 382.5, marks = 1.8 }, [3] = { hours = 17.5 / 60, honor = 300, marks = 1.5 },
@@ -85,7 +83,7 @@ H.test("a rank missing: the Rank Points to it, this week's cap, the weeks", func
     local function Line(wait, over, step)
         step = step or Step({ FEET_EPIC }, 0, nil, { price = { honor = 1500, gold = 0, marks = {} } })
         step.rank, step.wait = 9, wait
-        return (ns.StepLine(step, Context(over)))
+        return ns.StepLine(step, Context(over))
     end
     local start = "Premier Emboldened Feet Seal for your Premier Chainmail Boots needs Rank 9. You are Rank 7 with 1,240 "
         .. "Rank Points to go; this week's cap allows Rank 8: "
@@ -201,28 +199,45 @@ H.test("a seal: bought and used, or only used", function()
         .. "Chainmail Boots: Captain Dirgehammer, Champion's Hall, Stormwind (75.9, 66.9)", "to buy")
     step.price.honor = 0
     H.eq(ns.StepLine(step, Context()), "Use your Premier Emboldened Feet Seal on your Premier Chainmail Boots", "held")
-    H.eq(select(2, ns.StepLine(step, Context({ prices = {} }))), nil, "no price to confirm")
     H.same(ns.OffersOf(step, {}), { FEET_SEAL }, "what the vendor sells for it")
     H.same(ns.OffersOf(step, { [FEET_SEAL] = 1 }), {}, "nothing")
     H.same(ns.OffersOf(Step({ FEET, FEET_EPIC, HANDS }, 0), {}), { FEET, FEET_SEAL, HANDS }, "with the blue piece")
 end)
 
-H.test("a price no vendor has shown is said", function()
+H.test("in the chat what is missing is light blue, the words stay", function()
     local ns = Load()
-    local step = Step({ FEET, HANDS }, 0, nil, { now = true })
-    local _, warning = ns.StepLine(step, Context({ prices = { [FEET] = { honor = 1 } } }))
-    H.eq(warning, "This price is not confirmed at the vendor yet", "one of two")
-    H.eq(select(2, ns.StepLine(step, Context())), nil, "both seen")
+    local function Line(step, over)
+        over = over or {}
+        over.todo = ns.ToDo
+        return P.Marked(ns.StepLine(step, Context(over)))
+    end
+    H.eq(Line(Step({ SHOULDER }, 3350, { [ARATHI] = 6 }), { play = false }), "Premier Chainmail Pauldrons: <blue>3,350 Honor "
+        .. "and 6 Arathi Basin marks<white> to go; play 3 games in a battleground and I can estimate the time", "the price")
+    local rank = Step({ BOW }, 0, nil, { rank = 9, wait = 21 })
+    H.eq(Line(rank), "Premier Marshal's Bullseye needs <blue>Rank 9<white>. You are Rank 7 with <blue>1,240 Rank Points"
+        .. "<white> to go; this week's cap allows Rank 8: about 2 weeks", "a rank")
+    H.eq(Line(rank, { rank = false }), "Premier Marshal's Bullseye needs <blue>Rank 9<white>. The game does not tell your "
+        .. "rank now", "no rank told")
 end)
 
-H.test("what is left after a battleground", function()
+H.test("what is left after a battleground: the chat's words, what is missing in light blue", function()
     local ns = Load()
-    H.eq(ns.ToGoText(Step({ SHOULDER }, 2912), Context()), "2,912 Honor to go for Premier Chainmail Pauldrons", "Honor")
-    H.eq(ns.ToGoText(Step({ SHOULDER }, 0, nil, { now = true }), Context()), "you can buy Premier Chainmail Pauldrons now")
-    H.eq(ns.ToGoText(Step({ BOW }, 0, nil, { rank = 9, wait = 5 }), Context()),
-        "1,240 Rank Points to go for Premier Marshal's Bullseye", "a rank")
-    H.eq(ns.ToGoText(Step({ BOW }, 0, nil, { rank = 9 }), Context({ rank = false })),
-        "Rank 9 to go for Premier Marshal's Bullseye", "no rank told")
+    local function ToGo(step, over) return P.Marked(ns.ToGoText(step, Context(over))) end
+    H.eq(ToGo(Step({ SHOULDER }, 2911.2)), "<blue>2,912 Honor Points<white> to go for Premier Chainmail Pauldrons", "Honor")
+    H.eq(ToGo(Step({ SHOULDER }, 0, { [ARATHI] = 1 })), "<blue>1 Arathi Basin Mark<white> to go for Premier Chainmail "
+        .. "Pauldrons", "one mark")
+    H.eq(ToGo(Step({ SHOULDER }, 843, { [ARATHI] = 10 })), "<blue>843 Honor Points<white> and <blue>10 Arathi Basin Marks"
+        .. "<white> to go for Premier Chainmail Pauldrons", "both")
+    H.eq(ToGo(Step({ FEET, HANDS }, 843, { [WARSONG] = 2, [DARKSPEAR] = 10 })), "<blue>843 Honor Points<white>, <blue>2 "
+        .. "Warsong Gulch Marks<white> and <blue>10 Darkspear Islands Marks<white> to go for Premier Chainmail Boots + "
+        .. "Premier Chainmail Gauntlets", "marks of two kinds, several items")
+    H.eq(ToGo(Step({ SHOULDER }, 0, nil, { now = true })), "you can buy Premier Chainmail Pauldrons now", "nothing")
+    H.eq(ToGo(Step({ FEET, HANDS }, 0, nil, { now = true })), "you can buy Premier Chainmail Boots + Premier Chainmail "
+        .. "Gauntlets now", "nothing, several items")
+    H.eq(ToGo(Step({ BOW }, 0, nil, { rank = 9, wait = 5 })), "<blue>1,240 Rank Points<white> to go for Premier Marshal's "
+        .. "Bullseye", "a rank")
+    H.eq(ToGo(Step({ BOW }, 0, nil, { rank = 9 }), { rank = false }), "<blue>Rank 9<white> to go for Premier Marshal's "
+        .. "Bullseye", "no rank told")
 end)
 
 --------------------------------------------------------------------------------

@@ -57,8 +57,9 @@ function ns.OpenWeek(char, rank)
         battleground = week.battleground, maybe = state == "off" and not week.kind or nil }
 end
 
--- "week 4 is open (3 Arathi Basin battles): Wizzik Dustfizz, Gadgetzan, Tanaris (about 51.9, 27.2)"
-function ns.WeekText(week)
+-- "week 4 is open (3 Arathi Basin battles): Wizzik Dustfizz, Gadgetzan, Tanaris (about 51.9, 27.2)". todo
+-- colors the objective (ns.ToDo in the chat, nil in the window)
+function ns.WeekText(week, todo)
     local L, place = ns.L, ns.VendorPlace(ns.QUEST_GIVERS[ns.WEEKLY_GIVER])
     if week.maybe then
         return string_format(L.WEEKLY_MAYBE, week.number, place)
@@ -68,7 +69,8 @@ function ns.WeekText(week)
         return string_format(L.WEEKLY_ON_LOG, week.number, place)
     end
     local objective = string_format(L.WEEKLY_OBJECTIVES[week.kind], week.count, L.BATTLEGROUNDS[week.battleground])
-    return string_format(week.state == "on" and L.WEEKLY_ON or L.WEEKLY_OPEN, week.number, objective, place)
+    return string_format(week.state == "on" and L.WEEKLY_ON or L.WEEKLY_OPEN, week.number, (todo or ns.Plain)(objective),
+        place)
 end
 
 -- What a quest pays as it was measured, by the quests to look for in rewards (ns.EndTurnIn): "300 Honor, 750 Rank

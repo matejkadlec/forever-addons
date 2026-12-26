@@ -8,9 +8,6 @@ local math_min = math.min
 local type = type
 local CreateFrame = CreateFrame
 
--- { r, g, b }: orange is a warning, green what can be done now
-ns.TEXT_COLORS = { ORANGE = { 1, 0.5, 0 }, RED = { 1, 0.1, 0.1 }, GREY = { 0.6, 0.6, 0.6 }, GREEN = { 0.1, 1, 0.1 },
-    WHITE = { 1, 1, 1 } }
 -- A bar's color by what it counts (ns.StepNeeds)
 ns.BAR_COLORS = { honor = { 0.65, 0.1, 0.1 }, rank = { 0.15, 0.35, 0.7 }, mark = { 0.2, 0.5, 0.25 } }
 

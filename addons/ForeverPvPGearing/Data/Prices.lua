@@ -2,8 +2,8 @@ local _, ns = ...
 
 -- What the PvP vendors ask (FRV-677), written by hand: the client's tables do not tell which reward has which price.
 -- One price per kind and slot, the same for every class and both factions. Seen in game at the Alliance vendors on a
--- hunter (2026-12-15); that the other classes and the Horde pay the same is from other players' records. So each is
--- "not confirmed" until this player's vendor showed it (Vendor.lua), and a price seen there counts in its place.
+-- hunter (2026-12-15); that the other classes and the Horde pay the same is from other players' records. They count
+-- as they are; another price seen at this player's vendor counts in their place (Vendor.lua).
 -- honor, marks = { [mark item] = how many }, gold in copper. An epic armor piece has no price of its own: it is the
 -- blue piece and its seal
 

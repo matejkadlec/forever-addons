@@ -9,7 +9,6 @@ local _, ns = ...
 local ipairs = ipairs
 local next = next
 local pairs = pairs
-local select = select
 local type = type
 local math_ceil = math.ceil
 local math_floor = math.floor
@@ -99,7 +98,8 @@ end
 --------------------------------------------------------------------------------
 
 -- The line's context (Planner.lua, ns.LineContext): play (ns.PlayRates), rank, rankTotals, weekHours, weekLeft, pace,
--- paceEstimate, prices, faction, week (ns.OpenWeek), and name = a function that gives an item's name or link
+-- paceEstimate, faction, week (ns.OpenWeek), name = a function that gives an item's name or link, and todo = one that
+-- colors what is still missing (ns.ToDo in the chat, nil in the frames)
 
 -- "a", "a and b", "a, b and c"
 local function Join(parts)
@@ -123,6 +123,26 @@ function ns.MissingText(missing)
         end
     end
     return #parts > 0 and Join(parts) or nil
+end
+
+-- The chat's words for Honor, marks ({ [item] = how many }) and Rank Points, those above 0, each a part of its own: "843
+-- Honor Points", "10 Arathi Basin Marks", "25 Rank Points". The frames have the shorter ones of ns.MissingText
+function ns.ChatParts(honor, marks, rank)
+    local L, parts = ns.L, {}
+    if (honor or 0) > 0 then
+        parts[1] = string_format(L.CHAT_HONOR, ns.Thousands(honor))
+    end
+    for _, mark in ipairs(ns.MARKS) do
+        local count = marks and marks[mark.item] or 0
+        if count > 0 then
+            parts[#parts + 1] = string_format(count == 1 and L.CHAT_MARK or L.CHAT_MARKS, count,
+                L.BATTLEGROUNDS[mark.battleground])
+        end
+    end
+    if (rank or 0) > 0 then
+        parts[#parts + 1] = string_format(L.TO_GO_POINTS, ns.Thousands(rank))
+    end
+    return parts
 end
 
 -- "25 min", "1 h 10 min", "12 h": to five minutes, from ten hours on to the hour
@@ -154,7 +174,9 @@ local function PayText(step, context)
     local L, missing, play = ns.L, ns.MissingText(step.missing), context.play
     if not missing then
         return nil
-    elseif not play then
+    end
+    missing = (context.todo or ns.Plain)(missing)
+    if not play then
         return string_format(L.LINE_NO_RATES, missing, ns.RATE_KNOWN)
     end
     if not next(step.missing.marks) then
@@ -191,15 +213,18 @@ end
 
 -- "needs Rank 9. You are Rank 7 with 1,240 Rank Points to go; ...", nil while the rank does not keep the step waiting
 local function RankText(step, context)
-    local L, rank = ns.L, context.rank
+    local L, rank, todo = ns.L, context.rank, context.todo or ns.Plain
     if step.rank == 0 or step.wait == 0 then
         return nil
-    elseif not rank then
-        return string_format(L.LINE_RANK_UNKNOWN, step.rank)
+    end
+    local needed = todo(string_format(L.TO_GO_RANK, step.rank))
+    if not rank then
+        return string_format(L.LINE_RANK_UNKNOWN, needed)
     end
     local points = math_max(0, (context.rankTotals[step.rank] or rank.total) - rank.total)
     local cap = rank.weekLevel and string_format(L.LINE_RANK_CAP, rank.weekLevel) or ""
-    return string_format(L.LINE_RANK, step.rank, rank.level, ns.Thousands(points), cap, WeeksText(step, context))
+    return string_format(L.LINE_RANK, needed, rank.level, todo(string_format(L.TO_GO_POINTS, ns.Thousands(points))), cap,
+        WeeksText(step, context))
 end
 
 -- The epic piece a step makes of a blue one the player already has, nil for any other step
@@ -246,34 +271,19 @@ end
 
 -- Where a PvP item is sold and for what, as the lines of its tooltip: "Sold by: Captain Dirgehammer", "Champion's Hall,
 -- Stormwind", "10 WSG Marks + 7,500 Honor". nil for an item no vendor sells for Honor or marks, an epic armor piece (the
--- blue one and its seal) among them. faction: the player's, for a seal; a reward has the vendor of its own faction. The
--- price is "not confirmed" until a vendor showed it, and with a vendor not seen in game until that one did
+-- blue one and its seal) among them. faction: the player's, for a seal; a reward has the vendor of its own faction
 function ns.SoldByLines(id, faction, prices)
     local L, item = ns.L, ns.ITEMS[id]
     local kind = ns.KindOf(id)
     if not kind then
         return nil
     end
-    local vendor, npc = ns.VendorOf(kind, item and item.faction or faction)
+    local vendor = ns.VendorOf(kind, item and item.faction or faction)
     if not vendor then
         return nil
     end
-    local price, seen = ns.PriceOf(prices, id)
-    local cost = ns.ShortPriceText(price)
-    if not seen or (vendor.unverified and price.vendor ~= npc) then
-        cost = string_format("%s %s(%s)|r", cost, ns.COLOR.GREY, L.NOT_CONFIRMED)
-    end
-    return { string_format(L.TIP_SOLD_BY, vendor.name), L.PLACES[vendor.map] or "?", cost }
-end
-
--- Whether a vendor has shown every price of a step
-function ns.IsConfirmed(step, prices)
-    for _, id in ipairs(ns.OffersOf(step, {})) do
-        if not select(2, ns.PriceOf(prices, id)) then
-            return false
-        end
-    end
-    return true
+    return { string_format(L.TIP_SOLD_BY, vendor.name), L.PLACES[vendor.map] or "?",
+        ns.ShortPriceText(ns.PriceOf(prices, id)) }
 end
 
 -- Whether nothing has to be paid for a step: its seal is held already
@@ -281,35 +291,34 @@ local function IsFree(step)
     return step.price.honor == 0 and not next(step.price.marks) and step.price.gold == 0
 end
 
--- What to do for a step, one line, and a second text when one of its prices is not confirmed
+-- What to do for a step, one line
 function ns.StepLine(step, context)
     local L, name = ns.L, context.name
     local vendor = ns.StepVendor(step, context.faction)
     local place = vendor and ": " .. ns.VendorPlace(vendor) or ""
     local free = IsFree(step)
-    local warning = not free and not ns.IsConfirmed(step, context.prices) and L.LINE_UNCONFIRMED or nil
     local made, subject = SealStep(step), nil
     if made then
         local seal, blue = name(ns.SEALS[ns.ITEMS[made].slot].item), name(ns.BLUE_OF[made])
         if free then
             return string_format(L.LINE_SEAL_USE, seal, blue)
         elseif step.now then
-            return string_format(L.LINE_SEAL_BUY, seal, ns.PriceText(step.price), blue) .. place, warning
+            return string_format(L.LINE_SEAL_BUY, seal, ns.PriceText(step.price), blue) .. place
         end
         subject = string_format(L.LINE_SEAL_FOR, seal, blue)
     else
         subject = ns.ItemsText(step, name)
         if step.now then
-            return string_format(#step.items > 1 and L.LINE_NOW_SEVERAL or L.LINE_NOW, subject) .. place, warning
+            return string_format(#step.items > 1 and L.LINE_NOW_SEVERAL or L.LINE_NOW, subject) .. place
         end
     end
     local pay, rank = PayText(step, context), RankText(step, context)
     if pay and rank then
-        return string_format(L.LINE_BOTH, subject, pay, rank), warning
+        return string_format(L.LINE_BOTH, subject, pay, rank)
     elseif pay then
-        return string_format(L.LINE_PAY, subject, pay), warning
+        return string_format(L.LINE_PAY, subject, pay)
     end
-    return string_format(L.LINE_ONLY_RANK, subject, rank or ""), warning
+    return string_format(L.LINE_ONLY_RANK, subject, rank or "")
 end
 
 -- A step that waits for nothing: "you can buy it now"
@@ -402,19 +411,22 @@ function ns.PlanTipLine(id, plan, char, settings)
     return string_format(L.TIP_PLAN, table_concat(parts, ", "))
 end
 
--- What is left for a step after a battleground: "2,912 Honor to go for Premier Chainmail Pauldrons"
+-- What is left for a step after a battleground, for the chat: "2,912 Honor Points to go for Premier Chainmail Pauldrons",
+-- what is missing in its color (ns.ToDo). A rank counts once nothing else is missing
 function ns.ToGoText(step, context)
-    local L, subject = ns.L, ns.ItemsText(step, context.name)
-    local missing, rank = ns.MissingText(step.missing), context.rank
+    local L, subject, rank = ns.L, ns.ItemsText(step, context.name), context.rank
     if step.now then
         return string_format(L.TO_GO_NOW, subject)
-    elseif missing then
-        return string_format(L.TO_GO, missing, subject)
-    elseif not rank then
-        return string_format(L.TO_GO_RANK, step.rank, subject)
     end
-    local points = math_max(0, (context.rankTotals[step.rank] or rank.total) - rank.total)
-    return string_format(L.TO_GO, string_format(L.TO_GO_POINTS, ns.Thousands(points)), subject)
+    local parts = ns.ChatParts(math_ceil(step.missing.honor), step.missing.marks)
+    if #parts == 0 then
+        parts[1] = rank and string_format(L.TO_GO_POINTS, ns.Thousands(math_max(0, (context.rankTotals[step.rank]
+            or rank.total) - rank.total))) or string_format(L.TO_GO_RANK, step.rank)
+    end
+    for i, part in ipairs(parts) do
+        parts[i] = ns.ToDo(part)
+    end
+    return string_format(L.TO_GO, Join(parts), subject)
 end
 
 --------------------------------------------------------------------------------

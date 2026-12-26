@@ -8,7 +8,6 @@ local P = require("pvp_client")
 
 local ARATHI = 20559
 local HANDS, HANDS_EPIC, TRINKET, BOW, HANDS_SEAL = 272715, 272772, 274445, 272841, 275239
-local DIRGEHAMMER, PALANSEER = 12777, 12792
 local LINEN = 2589
 -- A line of the block no longer than this many characters: an item's own "Equip:" and set lines are longer
 local LONGEST = 45
@@ -69,32 +68,26 @@ local function Client(artisan, late)
     end
 end
 
-local BLOCK = { "Sold by: Captain Dirgehammer", "Champion's Hall, Stormwind", "10 WSG Marks + 7,500 Honor (not confirmed)" }
+local BLOCK = { "Sold by: Captain Dirgehammer", "Champion's Hall, Stormwind", "10 WSG Marks + 7,500 Honor" }
 
-H.test("the block's lines: vendor, place and price, not confirmed until that vendor showed it", function()
+H.test("the block's lines: vendor, place and price, the shipped one until a vendor showed another", function()
     local ns = P.Load()
-    H.same(PlainLines(ns.SoldByLines(HANDS, "Alliance", {})), BLOCK, "the shipped price")
-    local seen = { [HANDS] = { honor = 7500, marks = { [20558] = 10 }, vendor = DIRGEHAMMER } }
-    H.eq(ns.SoldByLines(HANDS, "Alliance", seen)[3], "10 WSG Marks + 7,500 Honor", "seen at the vendor")
-    seen[HANDS] = { honor = 100, marks = { [ARATHI] = 1 }, gold = 12345, vendor = DIRGEHAMMER }
+    H.same(ns.SoldByLines(HANDS, "Alliance", {}), BLOCK, "the shipped price")
+    local seen = { [HANDS] = { honor = 100, marks = { [ARATHI] = 1 }, gold = 12345 } }
     H.eq(ns.SoldByLines(HANDS, "Alliance", seen)[3], "1 AB Mark + 100 Honor + 1g 23s 45c", "another price there")
-    H.eq(PlainLines(ns.SoldByLines(TRINKET, "Alliance", nil))[3], "5,250 Honor + 1g 50s (not confirmed)", "with gold")
-    H.eq(PlainLines(ns.SoldByLines(BOW, "Alliance", {}))[3], "10 DI Marks + 12,000 Honor (not confirmed)", "a weapon")
+    H.eq(ns.SoldByLines(TRINKET, "Alliance", nil)[3], "5,250 Honor + 1g 50s", "with gold")
+    H.eq(ns.SoldByLines(BOW, "Alliance", {})[3], "10 DI Marks + 12,000 Honor", "a weapon")
     H.eq(ns.SoldByLines(BOW, "Alliance", {})[1], "Sold by: Captain O'Neal", "its vendor")
 end)
 
 H.test("a seal has the vendor of the player's faction, a reward that of its own", function()
     local ns = P.Load()
-    H.same(PlainLines(ns.SoldByLines(HANDS_SEAL, "Alliance", {})),
-        { BLOCK[1], BLOCK[2], "2,250 Honor (not confirmed)" }, "Alliance")
-    -- the Horde's vendors are from the web: a price seen at the Alliance's does not confirm them
-    local seen = { [HANDS_SEAL] = { honor = 2250, vendor = DIRGEHAMMER } }
-    H.same(PlainLines(ns.SoldByLines(HANDS_SEAL, "Horde", seen)),
-        { "Sold by: Lady Palanseer", "Hall of Legends, Orgrimmar", "2,250 Honor (not confirmed)" }, "Horde")
-    seen[HANDS_SEAL].vendor = PALANSEER
-    H.eq(ns.SoldByLines(HANDS_SEAL, "Horde", seen)[3], "2,250 Honor", "seen at her")
+    H.same(ns.SoldByLines(HANDS_SEAL, "Alliance", {}), { BLOCK[1], BLOCK[2], "2,250 Honor" }, "Alliance")
+    -- the Horde's vendors are from the web, and the block says nothing of it
+    H.same(ns.SoldByLines(HANDS_SEAL, "Horde", {}),
+        { "Sold by: Lady Palanseer", "Hall of Legends, Orgrimmar", "2,250 Honor" }, "Horde")
     H.eq(ns.SoldByLines(HANDS_SEAL, nil, {}), nil, "the faction not known")
-    H.same(PlainLines(ns.SoldByLines(HANDS, "Horde", {})), BLOCK, "an Alliance reward seen by the Horde")
+    H.same(ns.SoldByLines(HANDS, "Horde", {}), BLOCK, "an Alliance reward seen by the Horde")
     -- no vendor sells these
     H.eq(ns.SoldByLines(HANDS_EPIC, "Alliance", {}), nil, "an epic armor piece")
     H.eq(ns.SoldByLines(LINEN, "Alliance", {}), nil, "a normal item")
@@ -103,7 +96,7 @@ end)
 H.test("every PvP item sold for Honor or marks has three short lines", function()
     local ns = P.Load()
     local function Check(id, faction)
-        local lines = PlainLines(ns.SoldByLines(id, faction, {}))
+        local lines = ns.SoldByLines(id, faction, {})
         H.eq(#lines, 3, "lines of " .. id)
         for _, line in ipairs(lines) do
             if #line > LONGEST then error(string.format("%d: %q has %d characters", id, line, #line)) end

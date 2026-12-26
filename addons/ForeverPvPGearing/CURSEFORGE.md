@@ -36,9 +36,8 @@ It works for every class, Alliance and Horde.
 ### First steps
 
 1. Type `/fpg` to open the window
-2. Visit your PvP quartermasters once (Champion's Hall in Stormwind, Hall of Legends in Orgrimmar) and open their windows, so that their prices are confirmed
-3. Open your bank once, so that marks you keep there count
-4. Play three battlegrounds to the end. From then on it can tell you how long each reward takes
+2. Open your bank once, so that marks you keep there count
+3. Play three battlegrounds to the end. From then on it can tell you how long each reward takes
 
 ### Optional AddOns
 

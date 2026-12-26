@@ -722,16 +722,17 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
 
 ### `foreverpvpgearing/`
 
-ForeverPvPGearing (FRV-675); the client of every test here is `lib/pvp_client.lua`:
+ForeverPvPGearing (FRV-675); the client of every test here is `lib/pvp_client.lua`, which also checks the colors of every chat line a test prints (FRV-1116):
 
 - `addon_test.lua`: the AddOn on a faked client:
   - the settings' defaults and cleanup, a character's table created once and kept (none while the client does not name the character), `/fpg` with its errors, `/fpg debug` with hidden values, no answers and missing functions, the settings page's checkbox
   - the shipped `Data/Items.lua` (FRV-676): the Alliance hunter's blue and epic pairs, every class and faction with a pair in each armor slot, sets and items in step
 - `characters_test.lua`: (FRV-692) the page of all characters: the rows from saved states with their warnings and "Log in to refresh", the plan of a character that is not logged in against the one it sees itself, its weights, settings, week and pace, forgetting only one, and on a faked client the tab, its menu and the read-only plan
+- `chat_test.lua`: (FRV-1116) the colors of the chat lines: every command run with items in their link's color, a line of each kind held word for word (after a battleground, a purchase, a seal, the plan, the lists)
 - `core_test.lua`: (FRV-678) the owned rewards, a purchase and a seal from two readings, the Rank Points a week, and `Character.lua` on a faked client with hidden, missing and late answers
 - `enchantcost_test.lua`: (FRV-685) what an enchant's materials cost with, with some and without prices, who of the saved characters can make it, a worn piece's status, the recipes read from a profession window, and on a faked client the Enchants tab, the plan's section, its switches and Shift+click
 - `enchants_test.lua`: (FRV-684) the shipped enchants, a hunter's best per slot, the enchant of a link and `/fpg enchants`
-- `fresh_install_test.lua`: (FRV-689) a fresh install of all nine classes on both sides, with empty saved data: the plan has an aim whose steps are of the class, have a price and a vendor of its own side, every tab, the settings page and the listing commands open without an error, a second login keeps the aim, and a client that tells nothing but class and faction gives no error
+- `fresh_install_test.lua`: (FRV-689) a fresh install of all nine classes on both sides, with empty saved data: the plan has an aim whose steps are of the class, have a price and a vendor of its own side, every tab, the settings page and the listing commands open without an error, no text calls a price unconfirmed (FRV-1115), a second login keeps the aim, and a client that tells nothing but class and faction gives no error
 - `games_test.lua`: (FRV-679) a battleground's record from the readings before and after it, late marks, caps, the result, hidden scoreboard fields, the newest 500, the rates, and `Battlegrounds.lua` on a faked client (a game to its end, one left, a `/reload` inside, the queue)
 - `line_test.lua`: (FRV-682) the "what to do" line word for word in each state, its short form, the tracker's view and an item's place in the plan (FRV-687), which alerts are due and that none comes twice, and on a faked client the alerts in and after a fight, the way with TomTom, the map's pin or neither, the highlight in the merchant window
 - `picks_test.lua`: (FRV-683) the picks not bought with Honor: every entry of `Data/Picks.lua`, how one competes with the Honor reward of its slot (better, weaker, left out, pinned, rings, weapons, set bonuses), the lines from their numbers, and on a faked client the readings, `/fpg plan`, `skip` and `picks`, the window and the alert

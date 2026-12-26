@@ -81,6 +81,14 @@ H.test("the week's line and tooltip", function()
     H.eq(Text(3, { [4] = "ready" }), "week 4 is finished. Hand it in to " .. WIZZIK)
     H.eq(Text(8), "week 9 may be open, what it asks for is not known: " .. WIZZIK)
     H.eq(Text(8, { [9] = "on" }), "week 9 is in your quest log. Hand it in to " .. WIZZIK)
+    -- in the chat the objective is light blue, and nothing else
+    local function Chat(...) return P.Marked(ns.WeekText(ns.OpenWeek(Char(...)), ns.ToDo)) end
+    H.eq(Chat(0), "week 1 is open (<blue>win 10 duels<white>): " .. WIZZIK)
+    H.eq(Chat(3, { [4] = "on" }), "week 4 is in your quest log (<blue>3 Arathi Basin battles<white>). Hand it in to "
+        .. WIZZIK)
+    H.eq(Chat(3, { [4] = "ready" }), "week 4 is finished. Hand it in to " .. WIZZIK)
+    H.eq(Chat(8), "week 9 may be open, what it asks for is not known: " .. WIZZIK)
+    H.eq(Chat(8, { [9] = "on" }), "week 9 is in your quest log. Hand it in to " .. WIZZIK)
     local week = ns.OpenWeek(Char(3))
     H.same(ns.WeekTip(week, nil), { "Field of Honor week 4", "Reward: not known yet, it is measured when you hand it in",
         "Take the quest first: only what you do after that counts", "Click: show the way" }, "not measured")
@@ -109,7 +117,7 @@ H.test("the advice names the week a battleground serves", function()
 
     -- the line of a step
     local play = { best = AB, [WSG] = { hours = 0.25, honor = 300, marks = 2 }, [AB] = { hours = 0.5, honor = 300, marks = 2 } }
-    local context = { name = function() return "Boots" end, faction = "Alliance", prices = {}, weekHours = 10, weekLeft = 1,
+    local context = { name = function() return "Boots" end, faction = "Alliance", weekHours = 10, weekLeft = 1,
         rank = { level = 9, total = 1 }, rankTotals = {}, play = play, week = on }
     local step = { items = { 272713 }, price = { honor = 1, gold = 0, marks = {} }, rank = 0, wait = 0, now = false,
         missing = { honor = 600, marks = {} }, earn = 1, games = { [AB] = 2 }, bonuses = {} }
@@ -335,7 +343,7 @@ H.test("a week handed in: told and measured once, gone from the window, the next
     env.printed = {}
     HandIn(env, Quest(4), 300, 750)
     env.Advance(12)
-    H.eq(P.Plain(env), "[FPG] Field of Honor week 4 handed in: +300 Honor, +750 Rank Points", "one line")
+    H.eq(P.Plain(env), "[FPG] Field of Honor week 4 handed in: +300 Honor Points, +750 Rank Points", "one line")
     Has(Tasks(env)[1].text:GetText(), "week 5 is open (25 enemy players killed in Arathi Basin)")
     local char = ns.GetCharacter()
     H.eq(char.quests[Quest(4)], "done")
