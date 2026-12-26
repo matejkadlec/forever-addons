@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Buy.lua and ui/Buy.lua: the Buy tab (FRV-97).
+-- ForeverFreeMarket trade/Buy.lua and ui/buy/: the Buy tab (FRV-97).
 -- Rules:
 --   * Plan: one group per pick of the plan (not the picks out of its scope), its AH purchases with what is still to buy
 --     (FM.PickBuysLeft: bought units go to the plan's picks in their order) and the plan's max price as Up to; a
@@ -29,7 +29,7 @@ local H = require("harness")
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Search.lua",
     "scan/SearchQueue.lua", "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua",
     "trade/picks/", "trade/Watch.lua", "trade/Buy.lua", "trade/BuyAll.lua", "trade/BuyLists.lua", "trade/Purchase.lua",
-    "ui/Filters.lua", "ui/Buy.lua" }
+    "ui/Filters.lua", "ui/buy/" }
 
 local NAMES = { ["2318"] = "Light Leather", ["2319"] = "Medium Leather", ["4234"] = "Heavy Leather",
     ["2589"] = "Linen Cloth", ["2592"] = "Wool Cloth", ["818"] = "Tigerseye", ["5500"] = "Iridescent Pearl",

@@ -31,7 +31,7 @@ end
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/sources/",
     "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/SkillUpData.lua",
     "trade/SkillUp.lua", "trade/Watch.lua", "trade/Buy.lua", "ui/Watch.lua", "ui/Database.lua", "ui/Upgrades.lua",
-    "trade/Variants.lua", "ui/Buy.lua", "ui/Sell.lua", "ui/Auctions.lua", "trade/Leveling.lua", "ui/LevelUp.lua", H.MARKET_TABLE }
+    "trade/Variants.lua", "ui/buy/", "ui/Sell.lua", "ui/Auctions.lua", "trade/Leveling.lua", "ui/LevelUp.lua", H.MARKET_TABLE }
 
 local function Sorted(set)
     local list = {}
@@ -393,8 +393,10 @@ end)
 H.test("guide: Settings > Tabs, the sniper's ? and the default keys read the source", function()
     local source = function(file) return assert(io.open(ADDON .. "/" .. file, "r")):read("*a") end
     -- no copies of their own left: the settings' TAB_TIPS and the sniper's local HELP are gone
-    H.eq(source("ui/SettingsPanel.lua"):find("TAB_TIPS", 1, true), nil, "Settings > Tabs: no TAB_TIPS")
-    H.eq(source("ui/SettingsPanel.lua"):find("FM.GUIDE.tabs[t.id].text", 1, true) ~= nil, true, "its tooltips from the source")
+    for _, file in ipairs(H.FolderFiles(ADDON, "ui/settings/")) do
+        H.eq(source(file):find("TAB_TIPS", 1, true), nil, "Settings > Tabs: no TAB_TIPS in " .. file)
+    end
+    H.eq(source("ui/settings/Tabs.lua"):find("FM.GUIDE.tabs[t.id].text", 1, true) ~= nil, true, "its tooltips from the source")
     for _, file in ipairs(H.FolderFiles(ADDON, "ui/sniper/")) do
         H.eq(source(file):find("local HELP", 1, true), nil, "the sniper: no local HELP in " .. file)
     end

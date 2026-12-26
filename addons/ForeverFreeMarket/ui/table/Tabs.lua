@@ -31,7 +31,7 @@ end
 TABS[#TABS + 1] = { id = "latest", label = "Craft", columns = CRAFT_COLUMNS, data = "crafts", crafts = true, group = "market",
     defaultSort = { { 3, true } } } -- profit per hour of crafting
 TABS[#TABS + 1] = { id = "flips", label = "Flip", columns = FLIP_COLUMNS, data = "flips", group = "market" }
--- lists and searches with live prices that stay while you buy (FRV-97, ui/Buy.lua; the listings panel right of its
+-- lists and searches with live prices that stay while you buy (FRV-97, ui/buy/; the listings panel right of its
 -- list, the bar under both); its rows sort within their groups. No tab of this window: ahPage, the page "Buying" of the
 -- Auction House window (FRV-806, ui/ah/)
 TABS[#TABS + 1] = { id = "buy", label = "Buying", columns = FM.BUY_COLUMNS, buy = true, group = "ah", ahPage = true,

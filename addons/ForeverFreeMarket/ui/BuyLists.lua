@@ -3,7 +3,7 @@ local _, FM = ...
 -- The named lists of the Buy tab on the screen (FRV-500; trade/BuyLists.lua holds them):
 --   * "Add to list" of every item row's menu (FM.BuyListAddMenu, ui/table/Actions.lua): your lists, then "New list..."; and
 --     "Remove from list" on a row of the list shown
---   * the List dropdown's entries under the tab's own lists (FM.BuyListMenu, ui/Buy.lua): your lists by name, "New
+--   * the List dropdown's entries under the tab's own lists (FM.BuyListMenu, ui/buy/Frames.lua): your lists by name, "New
 --     list...", "Import list...", with Auctionator loaded "Import from Auctionator..." (FRV-811) and, for the one shown,
 --     "Rename list...", "Export list..." and "Delete list", which asks once
 --   * one dialog for a name, an export and the two imports (FM.BuyListDialog), Esc closes it

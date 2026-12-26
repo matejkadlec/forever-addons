@@ -1,4 +1,4 @@
--- ForeverFreeMarket's live check of a Buy row, end to end (FRV-726): the tab's loop (ui/Buy.lua), the search queue
+-- ForeverFreeMarket's live check of a Buy row, end to end (FRV-726): the tab's loop (ui/buy/Queue.lua), the search queue
 -- (scan/SearchQueue.lua), the search call, the client's answer event, the capture (scan/Search.lua), the row, the bar.
 -- The whole AddOn loaded as the client loads it, on a clock the test steps, with a stubbed AH that answers as the client
 -- does: the item search (SendSellSearchQuery of the bare item ID) lists every auction of an item sold per auction, the

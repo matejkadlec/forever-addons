@@ -3,7 +3,7 @@ local _, FM = ...
 -- The listings panel of the Buy and the Sell tab (FRV-734; until 1.192 the Buy tab's own, FRV-97, FRV-730): the selected
 -- row's icon and name with Refresh, a line that says where its listings are from, and the listings, cheapest first, whose
 -- lines react to a click or tell in their tooltip why they do not. What a line is and what its click does is each tab's
--- (ui/Buy.lua: FM.BuyListingLines, FM.BuyLineClick; ui/Sell.lua: FM.SellLineClick). Loaded before both.
+-- (ui/buy/Bar.lua: FM.BuyListingLines; ui/buy/Frames.lua: FM.BuyLineClick; ui/Sell.lua: FM.SellLineClick). Loaded before both.
 
 local type = type
 local ipairs = ipairs

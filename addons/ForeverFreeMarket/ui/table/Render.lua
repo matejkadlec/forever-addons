@@ -95,7 +95,7 @@ local function ShowControls(v, tab)
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(f, tab.database and true or false) end
     -- Learn: its list dropdown; Level up: the route's mode, Target skill and Vendor only (FRV-539, FRV-629, ui/LevelUp.lua)
     if FM.LevelUpShow then FM.LevelUpShow(f, tab) end
-    -- Buy: its filter-row controls, the listings panel and the bar (FRV-97, ui/Buy.lua)
+    -- Buy: its filter-row controls, the listings panel and the bar (FRV-97, ui/buy/Frames.lua)
     if FM.BuyShow then FM.BuyShow(f, tab.buy) end
     -- Favorites and Ignored: the Marketplace / Gear dropdown left of Refresh (FRV-207)
     if FM.TableViewShow then FM.TableViewShow(f, tab) end

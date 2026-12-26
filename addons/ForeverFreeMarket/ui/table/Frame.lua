@@ -163,7 +163,7 @@ local function CreateTable()
     local version = Text(f, "GameFontDisableSmall", "TOPLEFT", 12, -9)
     FM.FitText(version, "v" .. FM.GetVersion(), 120)
 
-    -- title bar, right: the gear left of the X (FRV-249) opens the Free Market settings (ui/SettingsPanel.lua)
+    -- title bar, right: the gear left of the X (FRV-249) opens the Free Market settings (ui/settings/Panel.lua)
     local gear = FM.SettingsGear(f, "market")
     FM.TableTip(gear, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")

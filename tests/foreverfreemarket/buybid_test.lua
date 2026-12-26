@@ -1,5 +1,5 @@
 -- ForeverFreeMarket's bids on the Buy tab (FRV-735), end to end: the capture of auctions without a buyout (scan/Search.lua), the
--- listings panel and the bar's Bid (ui/Buy.lua, ui/Listings.lua), the bid's step (trade/Purchase.lua). The whole AddOn loaded
+-- listings panel and the bar's Bid (ui/buy/, ui/Listings.lua), the bid's step (trade/Purchase.lua). The whole AddOn loaded
 -- as the client loads it, on a clock the test steps, with an AH that keeps auctions, answers a search 0.4 s later and takes
 -- or refuses a bid as the server does, and money boxes that tell of a change after the write.
 -- Rules:

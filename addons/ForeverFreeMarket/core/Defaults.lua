@@ -163,7 +163,7 @@ FM.DEFAULTS = {
     -- gear with the Upgrades tab's columns), the dropdown left of Refresh
     favoritesView = "market",
     ignoredView = "market",
-    -- the Buy tab (FRV-97, ui/Buy.lua), for the account: the list it shows ("plan", "flips", "favs", "watch", "selection"
+    -- the Buy tab (FRV-97, ui/buy/), for the account: the list it shows ("plan", "flips", "favs", "watch", "selection"
     -- or "search"), "Only what is left to buy", the search texts of Recent (the newest first, at most 30)
     buyList = "plan",
     buyLeftOnly = true,

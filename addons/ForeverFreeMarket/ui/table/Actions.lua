@@ -240,7 +240,7 @@ local function AddTrack(root, add, key, own)
     return false
 end
 
--- Show on Buying tab (FRV-97, ui/Buy.lua): what a click on the row lists there, always as the Buy tab's Selection list; a
+-- Show on Buying tab (FRV-97, ui/buy/Queue.lua): what a click on the row lists there, always as the Buy tab's Selection list; a
 -- pick's (pick) with what is still to buy and its max prices, and it accepts the pick (FRV-626)
 local function AddShowOnBuy(add, title, keys, pick)
     local show = add("Show on Buying tab", function()

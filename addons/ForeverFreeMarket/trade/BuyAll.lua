@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- What "All items" of the Buying tab lists while its search box is empty (FRV-936): every item of the latest snapshot of the
--- Auction House with its cheapest price and units of others. ui/Buy.lua makes the rows.
+-- Auction House with its cheapest price and units of others. ui/buy/Rows.lua makes the rows.
 --   * A snapshot has thousands of items with a string of their auctions each (R.last.fp, scan/Diff.lua): they are read a
 --     few per frame, once per snapshot, and only while that list is asked for. Until a new snapshot is read the last one's
 --     items stay

@@ -11,7 +11,7 @@ local _, FM = ...
 --     Forever Free Market", feedAuctionator; the maintainer's decision on FRV-434, which the setting's
 --     tooltip and the READMEs tell the player), off with that setting or /ffm auctionator off
 --   * a search another AddOn sends to its public API (Auctionator.API.v1.MultiSearch, MultiSearchExact and
---     MultiSearchAdvanced) shows on Buying while its own tabs are hidden (FRV-812, FM.BuyShowSent in ui/Buy.lua)
+--     MultiSearchAdvanced) shows on Buying while its own tabs are hidden (FRV-812, FM.BuyShowSent in ui/buy/Frames.lua)
 -- If Auctionator is missing or its internals change, this module just stays silent.
 
 local type = type

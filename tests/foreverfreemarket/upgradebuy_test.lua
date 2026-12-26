@@ -107,7 +107,7 @@ local function Answer(FM, env, ah, how, part, variant)
         FM.live[last.key], FM.livePartial[last.key] = not part and entry or nil, part and entry or nil
     end
     if how ~= "silent" and how ~= "refused" then
-        FM.PurchaseSearched(last.key, variant and last.bonus or nil, last.at) -- (as ui/Buy.lua does)
+        FM.PurchaseSearched(last.key, variant and last.bonus or nil, last.at) -- (as ui/buy/Frames.lua does)
     end
     FM.UpgradeCheckEnded(last.key, last.bonus)
 end
