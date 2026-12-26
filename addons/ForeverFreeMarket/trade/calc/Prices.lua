@@ -34,6 +34,7 @@ local TC = FM.TradeCalc
 local Dec = FM.Dec
 local type = type
 local ipairs = ipairs
+local math_ceil = math.ceil
 local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
@@ -44,7 +45,7 @@ local table_sort = table.sort
 
 local AH_CUT = 0.05
 local MARGIN = 1.10      -- max mat buy still leaves 10% profit
-local BATCH = 5          -- material costs are priced for this many crafts
+local BATCH = 5          -- material costs are priced for this many crafts, a row's for as many of them as the budget pays (CraftRows.lua)
 local HISTORY_MIN = 72 * 60
 local WINDOW_12H = 12 * 60
 local CLEAN_GAP = 480    -- only scan intervals up to 8h tell sales apart from expiries
@@ -252,6 +253,15 @@ local function UnitsUnder(ladder, price, n)
     return math_min(units, n)
 end
 
+-- The price of the nth cheapest unit of a ladder; nil when it holds fewer
+local function UnitAt(ladder, n)
+    for _, level in ipairs(ladder) do
+        n = n - level[2]
+        if n <= 0 then return level[1] end
+    end
+    return nil
+end
+
 ---------------------------------------------------------------- the reference price of a material (FRV-196)
 
 local REF_MIN_PRICES = 3      -- prices of others the window needs, else it reaches further back
@@ -325,8 +335,8 @@ end
 
 -- A material's reference price (FRV-196): the time-weighted average of its cheapest price of others over the last
 -- tableMatRefHours hours of records before endT (the latest snapshot's time), one far dearer price held (RefOf); second
--- value the hours it covers. nil when the setting is 0 or the records are too few. A material bought on the AH costs at
--- least this much (MaterialUnit, Picks' Buy). Cached until the data, the setting or the snapshot changes
+-- value the hours it covers. nil when the setting is 0 or the records are too few. What a batch counts at is FM.BatchRef's
+-- to say. Cached until the data, the setting or the snapshot changes
 local refCache, refSig = {}, nil
 function FM.MaterialRef(key, endT)
     local hours = tonumber(FM.GetSettings().tableMatRefHours) or 0
@@ -346,6 +356,29 @@ function FM.MaterialRef(key, endT)
     end
     if not c then return nil end
     return c[1], c[2]
+end
+
+-- The least a unit of a material counts at when n of it are bought on the AH together (FRV-1143): its reference price, but
+-- never more than the unit at REF_BATCHES times the batch costs in the listings now (ladder). The average is there for a few
+-- cheap units with dear ones behind them; where that many are listed for less, the price has fallen and that price counts.
+-- With fewer listed the reference price stands. Second value: the hours of the average; third: the place of the unit whose
+-- price it is, nil for the average itself. nil as FM.MaterialRef. All that prices a material goes by it: MaterialUnit,
+-- Picks' Buy (trade/picks/Supply.lua) and FM.PickRebuy (trade/PickLinks.lua)
+local REF_BATCHES = 3
+function FM.BatchRef(key, endT, ladder, n)
+    local ref, hours = FM.MaterialRef(key, endT)
+    if not ref then return nil end
+    local place = REF_BATCHES * math_max(1, n)
+    local there = UnitAt(ladder, place)
+    if there and there < ref then return there, hours, math_ceil(place) end
+    return ref, hours
+end
+
+-- The listings of an item in the latest snapshot, cheapest first (none: an empty list)
+function FM.LadderNow(key)
+    local last = FM.R().last
+    local p = type(last) == "table" and PlanView(last).Get(key)
+    return p and p.ladder or {}
 end
 
 -- The cheapest price of one record or rollup: others' when it knows them, else its minimum (only yours, or a record
@@ -496,6 +529,8 @@ end
 -- or crafting it yourself from its own materials (learned recipes, up to 2 levels deep).
 -- One a vendor sells is bought on the AH only as far as that is cheaper, the rest of the batch at the vendor (FRV-887):
 -- src "ah" with atVendor = the units of the batch from the vendor, of = the batch, vendorUnit = their price; never short
+-- One bought on the AH counts at least at FM.BatchRef: now = what the ladder asks then, refHours = the average's hours,
+-- refAt = the place of the unit whose price it is (nil: the average itself)
 -- A material priced as bought keeps its craft as craftAlt (the plan crafts the units the AH sells dearer), or
 -- noCraft = why it cannot be crafted ("recipe not learned", { missing = key }) for the pick's tooltip.
 -- crafts: the recipes by product (this pass's when nil); the item tooltip passes its own (trade/Cost.lua)
@@ -512,12 +547,12 @@ local function MaterialUnit(key, need, view, depth, crafts)
         local ahUnit, short = nil, nil
         if onAH > 0 then ahUnit, short = BatchUnit(p.ladder, onAH) end
         if ahUnit then
-            -- never under its reference price (FRV-196): one scan's cheap units do not price the batch. The latest
-            -- scan only (an older scan's view is estimated); now = what the ladder asks, refHours = the window
-            local unit, now, ref, refHours = ahUnit, nil, nil, nil
+            -- one scan's few cheap units do not price the batch (FRV-196). The latest scan only (an older scan's view is
+            -- estimated)
+            local unit, now, ref, refHours, refAt = ahUnit, nil, nil, nil, nil
             if not view.estimated and not view.noRef then
                 local last = FM.R().last
-                ref, refHours = FM.MaterialRef(key, view.t or (last and last.t))
+                ref, refHours, refAt = FM.BatchRef(key, view.t or (last and last.t), p.ladder, need)
             end
             if ref and ref > ahUnit then
                 unit, now, refUsed = ref, ahUnit, true
@@ -529,7 +564,7 @@ local function MaterialUnit(key, need, view, depth, crafts)
                     now = now and (onAH * now + rest * vendorUnit) / need
                 end
                 best = { unit = unit, src = "ah", short = short, approx = p.approx, listed = p.qty - (p.own or 0),
-                    now = now, refHours = now and refHours or nil, atVendor = rest > 0 and rest or nil,
+                    now = now, refHours = now and refHours or nil, refAt = now and refAt or nil, atVendor = rest > 0 and rest or nil,
                     of = rest > 0 and need or nil, vendorUnit = rest > 0 and vendorUnit or nil }
             end
         end

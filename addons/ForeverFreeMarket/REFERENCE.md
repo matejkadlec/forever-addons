@@ -309,8 +309,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     listing that does not sell costs ("a listing that does not sell costs its deposit: 2s 0c each for 8h, 6s 0c for
     24h"; left out while the deposit is not known)
   * **Today's prices of the materials** (Craft one today): priced the way the marketplace prices them
-      (`FM.MaterialUnit`: the vendor or the AH ladder for that many crafts, never under the material's 8 hour
-      reference price (1.50, FRV-196, see Marketplace, Material prices), whichever is cheaper, or both where the AH has
+      (`FM.MaterialUnit`: the vendor or the AH ladder for that many crafts, at least at the material's 8 hour
+      average unless 3 times as many are listed for less (`FM.BatchRef`, see Marketplace, Material prices), whichever is cheaper, or both where the AH has
       too few under the vendor's price (FRV-887), an intermediate you
       can make yourself up to 2 levels deep unless buying it costs at most the allowance of the crafting time it
       saves, FRV-69, see Picks), here on the freshest ladders (below);
@@ -1300,8 +1300,14 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   rewritten; a visit writes it again in the new form. Bartering (Legacy perks below) multiplies in the same way.
   Trainer prices are not converted. What a purchase from a vendor cost you is what the vendor log recorded (Vendors
   below), never a converted price
-* **Material prices** (1.50, FRV-196, `FM.MaterialRef` in trade/calc/Prices.lua): a material bought on the AH costs the
-  higher of what the latest scan's ladder asks for a batch of 5 crafts and its reference price, the average of its
+* **Material prices** (1.50, FRV-196; the rule 1.233, FRV-1143, `FM.BatchRef` in trade/calc/Prices.lua): a material bought
+  on the AH costs what the latest scan's ladder asks for the batch (the crafts the budget pays for, at most 5: see Craft
+  below), or its average when that is higher, **but never more than the unit at 3 times the batch costs in the
+  listings now**. Few cheap units with dear ones behind them: the average counts. Plenty of units at the lower price: the
+  price has fallen, and that price counts (his Cured Rugged Hide of 2026-12-26: 1 at 4g 21s, 181 more under 4g 98s, the
+  average still 6g 03s: 20 hides count at 4g 97s each). Fewer than 3 times the batch listed: the average, as before. On
+  his saved scans that prices a batch 8% off what it costs in the next scan, the average alone 10%, and while a price
+  falls 6% in place of 12%. The average (`FM.MaterialRef`) is that of its
   cheapest price of others over the last 8 hours of scans, feed snapshots and Auctionator's browse records (the
   settings' "Material price: average of the last [8] hours" (Marketplace tab), 1 to 24, 0 = the latest scan
   alone as until 1.49). Each price counts for the time until the next record, at most 4 hours, so an hour of
@@ -1313,9 +1319,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   hourly prices of 1s with one of 10g among them give 1s 6c, not 1g 26s. A price that rose for good is the middle one
   after half of the window. A dip needs no such bound: the average only raises what the ladder asks. Why the reference: a few cheap units at the bottom of one scan priced the whole batch, and snipers
   take them within minutes (the maintainer's Light Hide at 78c in a scan, 1s 11c cheapest when he came to buy). A
-  price that rose counts at what the AH asks now. Craft, Learn, the item tooltip's material cost, the buy or craft
-  choice and the costs Picks plans with all follow it; the row tooltip says it under the material line: "8h average;
-  now 78c" (of the cheapest price; "8h average of the cheapest; now 78c" from 1.94 to 1.150, FRV-547; until 1.93 in the line: "Light Hide 1s 10c AH (8h average of the cheapest; now 78c)"). Picks counts every AH unit under the reference at the reference (at most at
+  price that rose counts at what the AH asks now. One function for all of it: Craft, Learn, the item tooltip's material cost, the buy or craft
+  choice and the costs Picks plans with (each pick for all it buys of the material) follow it; the row tooltip says it under the material line: "8h average;
+  now 78c", or "60 listed at or under this, so not its 8h average; now 4g 92s" (of the cheapest price; "8h average of the cheapest; now 78c" from 1.94 to 1.150, FRV-547; until 1.93 in the line: "Light Hide 1s 10c AH (8h average of the cheapest; now 78c)"). Picks counts every AH unit under the reference at the reference (at most at
   a vendor's price, and AH units under the vendor's price are still bought from the AH), while its
   buy steps still name what the AH asks ("buy 240 Medium Leather up to 1s 25c"): cheap units still there are bought,
   the plan only does not count on them. "Craft and wait" crafts now only while its materials, at these prices, cost at
@@ -1323,7 +1329,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   longer makes them look cheap. "Past 3 days"
   stays the average of each scan's own numbers, and the sniper keeps its prices (a craft row's Shift+click snipes its
   main material at its max price, which that material's own reference does not move). Units a pick has to buy again
-  (FRV-739) are bought up to the last price, at most 3 times the reference (FRV-885), and never under the reference.
+  (FRV-739) are bought up to the last price, at most 3 times what they count at by this rule (FRV-885), and never under it.
   **A material a vendor sells without limit** costs the vendor's price, or the AH's where that is lower. When the AH
   lists fewer units under the vendor's price than the batch needs, those count at the AH's price and the rest at the
   vendor's (FRV-887; until 1.225.12 the whole batch at the few units' price, with "too few listed"): of 25 with 3 on the AH
@@ -3431,7 +3437,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     allows 6%); rate 0 or a cast time not known yet (the recipe not read in the profession window) = the cheaper
     route. So the plan buys up the AH ladder while the premium stays within the allowance and crafts the rest. 1.27
     to 1.32 crafting had to beat buying by a fixed 3%. Before 1.27 the plan kept the route
-    the table chose for a batch of 5 crafts, so a bigger pick bought the cheap units and then the dear ones up the
+    the table chose for its batch of 5 crafts, so a bigger pick bought the cheap units and then the dear ones up the
     ladder (Barbaric Bracers: 30 Cured Heavy Hide up to 17s 66c next to a craft price of 14s 77c), or crafted every
     unit while its materials got dearer. The table keeps the craft of a material it prices as bought
     (`craftAlt`, with its seconds per craft `secs`) or why there is none (`noCraft`). The pick's material line shows
@@ -3448,6 +3454,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     listed, estimates) scales the score; a pick needs at least max(2s, 1% of one pick's share of the plan's gold) expected (1.20; 1% of the plan's gold before, which a
     share of a third or a tenth of it could hardly earn).
   * Every row of Craft / Vendor / Flip says in its tooltip why it is or isn't a pick
+    * One whose listing earns too little (1.233, FRV-1143): "Not in the picks: one 8h listing would bring about 1g 03s (1
+      craft, 60% sells, 90% confidence), a pick needs 1g 62s". The number goes on from the tooltip's Profit: that times
+      the crafts it names, less the deposit of what does not sell, times the confidence, so it is never higher than
+      Profit times the crafts (a plan whose own materials cost less says the row's). What else the rule takes off follows:
+      "less 50s, a third of the recipe's price" for one to learn, "counted as 40s for the wait of about 6h"; a wait's
+      number is at its target price ("once it sells at 2g again") and can be above today's profit. Until 1.232
+      "expected profit too small (1g 03s for one 8h listing at 90% confidence)"
     (`FM.trade.pickRank`, `FM.trade.pickWhy`, `FM.trade.pickExtra`). Vendor picks also take buyers estimated
     from older records (confidence 50%).
   * Learn picks need a known price and an exact skill requirement (trainer, vendor, pattern tooltip), the
@@ -3600,7 +3613,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   rows at that floor say so (no undercut possible, you queue behind the others).
 * Crafts: sell = cheapest listing of others - 1c, judged against the item's last days (**The judged price**, below);
   none listed by others: your own price; none listed at all: the last price (below). Material cost = cheapest of vendor (unlimited stock), the AH
-  ladder for 5 crafts, or crafting it yourself (learned recipes, 2 levels deep; bought instead within the
+  ladder for as many crafts as the Picks budget pays for, at least 1 and at most 5 (1.233, FRV-1143, `FM.PlanFunds`; 5
+  until then: with 100g to spend you make one craft of 90g, not the five whose last units are the dearer ones; a changed
+  budget prices the rows again with the next plan), or crafting it yourself (learned recipes, 2 levels deep; bought instead within the
   allowance of the crafting time it saves, FRV-69, see Picks); none of these: the last price. PPG = profit / cost,
   max mat buy = main AH material price that still leaves 10% profit, min. price = the price that still
   breaks even after the 5% cut when you bought that material at max mat buy (= sell / 1.1; the two work as a
@@ -4408,7 +4423,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     item tooltips", `tooltip`, there until 1.150)
   * **Marketplace**: *Table* "Hide outlier rows (Craft, Flip)" (`tableNoOutliers`; "Tooltips only while Shift is held",
     `tableShiftTips`, here until 1.150; "Ctrl+Alt+click an item: find it in the Items tab", `databaseClick`, until 1.197: now an
-    Inventory action of General > Keybinds), ""Selling tab length" (`tableSellLength`, Automatic, 2, 8 or 24 hours, 1.180, FRV-599, see Sell tab), "Starting bid on the Selling tab" (`tableSellBid`, off, 1.219, FRV-810, see Sell tab), "Show cost and profit in the profession window" (`recipeLine`, on, 1.221, FRV-499, see The profession window's line), "Action key at the AH" (`ahKey`, "SPACE", "NONE" = off, 1.222, FRV-505, see The action key); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
+    Inventory action of General > Keybinds), ""Selling tab length" (`tableSellLength`, Automatic, 2, 8 or 24 hours, 1.180, FRV-599, see Sell tab), "Starting bid on the Selling tab" (`tableSellBid`, off, 1.219, FRV-810, see Sell tab), "Show cost and profit in the profession window" (`recipeLine`, on, 1.221, FRV-499, see The profession window's lines), "Action key at the AH" (`ahKey`, "SPACE", "NONE" = off, 1.222, FRV-505, see The action key); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
     when "Profitable" is checked' and "Min. Flip profit", each "[x] [10] % of what one item costs"
     (`tableMinCraftPctOn`, `tableMinCraftPct` / `tableMinFlip...`, 0 to 999), "[ ] [g] [s] [c] per item"
     (`...AmountOn`, `...Amount`) and "When both are checked:" Min. higher value / Min. lower value / Min. sum of values
@@ -4712,20 +4727,23 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * Nothing, with one line why: a completed pick, a flip or Stock pick, another character's pick, a recipe not learned
     (a Learn pick works once it is), one made with an item (the Salt Shaker; as a material it is named and left out)
   * No profession window opens for it: the row is made of the recipe's data here, so several clicks in a row work
-* **The profession window's line** (1.221, FRV-499; `trade/RecipeLine.lua`, `ui/RecipeLine.lua`): for the recipe selected
-  in your own profession window (not a linked, a guild's or an NPC's), above Create All: "Materials 1g 12s · List at
-  1g 60s" and "Profit +40s per craft", the numbers of the recipe's row on the Craft tab as this character makes it,
-  its tooltip on hover. A part without a price reads "no price yet"; a recipe without a row shows nothing; before the
-  session's first numbers (the marketplace computes, nothing else does) a grey line says to open the marketplace once
-  * **Shop materials**: at the AH the Selection list of Buying with the recipe's AH materials for the number of crafts
-    in the box beside it, less what is in your bags, bank and mail; a material the row crafts itself counts by its own
+* **The profession window's lines** (1.221, FRV-499; as Auctionator's since 1.233, FRV-939; `trade/RecipeLine.lua`,
+  `ui/RecipeLine.lua`): for the recipe selected in your own profession window (not a linked, a guild's or an NPC's), under
+  its reagents: "To Craft: 1g 12s" and "Profit: 40s", the numbers of the recipe's row on the Craft tab as this character
+  makes it (the Learn tab's for one not learned yet), its tooltip on hover, with List at. A loss is red with a minus. A
+  part without a price and a recipe without a row read "no price yet"; before the session's first numbers (the marketplace
+  computes, nothing else does) a grey line says to open the marketplace once; nothing for a recipe without reagents
+  * They stand where Auctionator writes its two, in its font and with its coins, and Auctionator's are hidden: only their
+    text (`Total` of `AuctionatorCraftingInfoProfessionsFrame`), so its Search button, its files and its settings stay as
+    they are, and other lines its options add to that text go with it. Without Auctionator, or with its lines switched off
+    there, ours stand at the same place. Until 1.233 the two AddOns showed two profits
+  * **Shop materials**, the cart under the favorite star: at the AH the Selection list of Buying with what 1 craft of the
+    recipe needs from there, less what is in your bags, bank and mail; a material the row crafts itself counts by its own
     materials for the crafts still missing; no vendor materials (of one the AH has a few units of under the vendor's
     price just those, FRV-887) and no crafting station. Without Buying it searches as a
-    click on a row does. The box is ForeverFreeMarket's own: Blizzard's count box never goes above what your bags hold the
-    materials for, so nothing would ever be missing for its number
-  * With ForeverCraftQueue it stands on that AddOn's upper row, without it above Blizzard's Track Recipe checkbox. The
-    page is only read and hooked, nothing is written onto Blizzard's frames
-  * "Show cost and profit in the profession window" (Settings > Marketplace, on) switches it off, "Enable marketplace" too
+    click on a row does. Until 1.233 a button with a box for the number of crafts. No star (a recipe not learned): no cart
+  * The page is only read and hooked, nothing is written onto Blizzard's frames
+  * "Show cost and profit in the profession window" (Settings > Marketplace, on) switches lines and cart off, "Enable marketplace" too: Auctionator's lines are back then
 * Ctrl+click on a craft row of the other tabs (1.44, FRV-132, `ui/OpenRecipe.lua`; not the Salt Shaker's, which says why), until 1.171 also on Picks: a craft pick ("Craft and sell", "Craft and wait"), a
   Craft row, a favorite or ignored item whose best use is a craft, or a Learn row of a recipe you already know opens
   that recipe's profession window (`C_TradeSkillUI.OpenTradeSkill` with the profession's base skill line, the call
@@ -4769,7 +4787,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   when the recipe's name differs from the item's or it makes more than one, then since 1.164, FRV-622, who can craft or learn it), **Learn it** (a recipe still to learn: Craft lists every way, a pick the way its plan takes), on Picks the
   plan (**One listing**: Make once some are crafted, You hold, Deposit "77s 49c  for 8h", Sells "about 58% in 8h" (a 2h pick's "for 2h" and "in 2h", with why under it),
   Profit per item for a wait, Worst case per item, Stops there; Gold needed and Expected profit until 1.150, FRV-547;
-  **Why wait** for a wait), **Materials per craft** (Craft: priced for 5 crafts; Picks: for the plan's crafts),
+  **Why wait** for a wait), **Materials per craft** (Craft: "priced for N crafts", as many as the budget pays for, at most 5, FRV-1143; Picks: for the plan's crafts),
   **Result per craft** (Cost, After the 5% AH cut, Profit, on Picks each with the plan's total, the value times its
   crafts: "Cost:  66s 15c  (4g 63s total)", 1.151, FRV-547; then PPG, PPD, Craft time (on Picks "1m 14s  (8m 35s total)"),
   Max <main material>, Min. price), **Sell** (List at and how it was worked out, a wait's target; Last 3 days,

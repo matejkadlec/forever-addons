@@ -18,7 +18,7 @@ local ListingNote, Deposit8, Demand, Batch = PP.ListingNote, PP.Deposit8, PP.Dem
 local BuyersPerDay, HeldOf, StockWhere = PP.BuyersPerDay, PP.HeldOf, PP.StockWhere
 local NewTrial = PP.NewTrial
 local AHBuys, NoGold, Pct, WhenText = PP.AHBuys, PP.NoGold, PP.Pct, PP.WhenText
-local TooSmall, HeldUnit, HeldLine, SellAtLeastNote = PP.TooSmall, PP.HeldUnit, PP.HeldLine, PP.SellAtLeastNote
+local TooSmall, LessForWait, HeldUnit, HeldLine, SellAtLeastNote = PP.TooSmall, PP.LessForWait, PP.HeldUnit, PP.HeldLine, PP.SellAtLeastNote
 local NoExpected, StockPick, TradeConfidence, HeldWait = PP.NoExpected, PP.StockPick, PP.TradeConfidence, PP.HeldWait
 local LadderAfter = PP.LadderAfter
 
@@ -556,7 +556,10 @@ local function EvaluateFlip(c)
         return nil, ExpectedUnderProfit(perItem, unitCost, items, expected) .. FM.PickShareNote(market ~= nil)
     end
     local score = expected * conf * LISTING_HOURS / (LISTING_HOURS + hours)
-    if score < PP.P.minScore and not want then return nil, TooSmall(score, conf, LISTING_HOURS) end
+    if score < PP.P.minScore and not want then
+        return nil, TooSmall(expected * conf, { hours = LISTING_HOURS, q = q }, conf, Count(items) .. (items == 1 and " unit" or " units"),
+            hours > 0 and LessForWait(hours, score))
+    end
     -- unitProfit: the expected profit per item, what the status checks against your minimum (FM.PickStatus)
     local pick = { key = row.key, kind = "flip", flipKind = f.kind, score = score, conf = conf, listAt = sell, invest = cost,
         unitProfit = perItem, unitCost = unitCost, profitUnits = items, profitAll = expected, profitNew = perItem * n,

@@ -394,7 +394,7 @@ local function PartsOf(pick, s)
     if type(craft) == "table" and type(craft.reagents) == "table" and FM.PickRebuy then
         local list = {}
         for i, g in ipairs(craft.reagents) do
-            local price = FM.PickRebuy(pick, g.key)
+            local price = FM.PickRebuy(pick, g.key, g.n)
             list[i] = { key = g.key, n = g.n, unit = price.unit, src = price.vendor and "vendor" or "ah" }
         end
         parts = FM.StationParts({ parts = list }, s.ah)

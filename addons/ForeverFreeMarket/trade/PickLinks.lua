@@ -823,7 +823,7 @@ function FM.PickLinks(picks, noStock, allStock)
             local want
             for _, w in ipairs(m.lost > 0 and wants or EMPTY) do want = w.p == o.p and w.key == key and w or want end
             if m.lost > 0 and not want and key ~= o.p.key then
-                want = NewWant(o.p, key, me, FM.PickRebuy(o.p, key).unit or 0)
+                want = NewWant(o.p, key, me, FM.PickRebuy(o.p, key, m.lost).unit or 0)
                 There(want.pool, key, want.giver, me)
                 wants[#wants + 1] = want
             end
@@ -1024,10 +1024,10 @@ end
 
 -- Where a pick buys such units: { vendor = true: at a vendor, top = its "up to" price at the AH, unit = what one counts at }:
 -- as its plan buys the item; one it buys none of from a vendor that sells it, else at the AH up to what it costs there (the
--- last price seen, at least its average of the last hours, FM.MaterialRef, and at most REBUY_MOST times that: one odd
--- listing is no price to pay up to, FRV-885); top and unit nil when nothing tells one
+-- last price seen, at least what n units count at, FM.BatchRef, and at most REBUY_MOST times that: one odd listing is no
+-- price to pay up to, FRV-885); top and unit nil when nothing tells one
 local REBUY_MOST = 3
-function FM.PickRebuy(pick, key)
+function FM.PickRebuy(pick, key, n)
     local vendor = FM.VendorUnit and FM.VendorUnit(key, false) or nil
     for _, e in ipairs(type(pick.purchases) == "table" and pick.purchases or EMPTY) do
         if e.key == key and Int(e.ah) > 0 then return { top = e.top, unit = UnitPrice(e) } end
@@ -1035,7 +1035,7 @@ function FM.PickRebuy(pick, key)
     end
     if vendor then return { vendor = true, unit = vendor } end
     local last = FM.LastPrice and FM.LastPrice(key) or nil
-    local ref = last and FM.MaterialRef and type(FM.trade) == "table" and FM.MaterialRef(key, FM.trade.pickT) or nil
+    local ref = last and FM.BatchRef and type(FM.trade) == "table" and FM.BatchRef(key, FM.trade.pickT, FM.LadderNow(key), n or 1) or nil
     local top = last and math_floor(ref and math_max(ref, math_min(last, REBUY_MOST * ref)) or last) or nil
     return { top = top, unit = top }
 end
@@ -1048,7 +1048,7 @@ function FM.PickLost(pick, links)
     for key in pairs(pick.extra and Materials(pick) or links.missing[pick] or EMPTY) do
         local n = FM.LostUnits(pick, key, links)
         if n > 0 then
-            local e = FM.PickRebuy(pick, key)
+            local e = FM.PickRebuy(pick, key, n)
             e.key, e.n = key, n
             list[#list + 1] = e
         end

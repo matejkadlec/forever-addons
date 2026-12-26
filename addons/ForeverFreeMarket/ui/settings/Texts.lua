@@ -172,7 +172,7 @@ local INPUT_TIPS = {
     -- Picks: a commodity without sales of yours plans a first batch of at most this share of its C/24h (FRV-71)
     tableFirstPct = "A stackable item you have no sales of starts small: its first pick makes at most this share of the units that leave the AH in 24 hours (C/24h). 1 to 10 (default 2).",
     -- Craft materials: one bought on the AH costs at least its average cheapest price of these hours (FRV-196)
-    tableMatRefHours = "A material bought on the AH costs at least the average of its cheapest price over these hours, so the few cheap units of one scan do not make a craft look good. 0: the latest scan alone. 0 to 24 (default 8).",
+    tableMatRefHours = "A material bought on the AH costs at least the average of its cheapest price over these hours, so the few cheap units of one scan do not make a craft look good. When 3 times the units you need are listed for less, the price has fallen: it then costs what the last of those units costs. 0: the latest scan alone. 0 to 24 (default 8).",
     -- Craft materials: buying a material you can craft saves its crafting time, so it may cost a little more (FRV-69)
     tableTimePct = "How much dearer buying a material you could craft may be, for each second of crafting that buying saves. At 2, a craft of 3 seconds allows 6%. 0: always the cheaper way. 0 to 20 (default 2).",
     -- the Watchlist tab (FRV-145, trade/Watch.lua)
