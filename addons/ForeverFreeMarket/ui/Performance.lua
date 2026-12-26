@@ -208,7 +208,7 @@ local function Character(key)
     return nil
 end
 
--- "Elfiehu Ntress" in its class color; the key itself for a character nobody knows any more
+-- "First Surname" in its class color; the key itself for a character nobody knows any more
 local function CharacterName(key)
     local c = Character(key)
     return c and FM.CharacterLabel(c) or tostring(key)

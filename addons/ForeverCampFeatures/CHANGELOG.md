@@ -1,5 +1,9 @@
 # Changelog: Forever Camp Features
 
+## 1.9.4
+
+- Internal: a comment in the settings code the AddOns share
+
 ## 1.9.3
 
 - Sharing with everyone now also works when there is a free number between your chat channels (for example 1, 3 and 4): before, the AddOn left its own channel a few seconds after joining it, so only your guild and group heard of your finds and you heard only of theirs. Your channels keep their numbers

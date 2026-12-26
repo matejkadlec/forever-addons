@@ -2,7 +2,8 @@
 -- (FM.AUTO_TRIGGERS), core/Timing.lua: what starts a new Picks plan (FRV-721). Rules:
 --   * Auto-refresh off: Refresh alone. No scan, import, AH visit, mail, purchase, craft, auction, bag change, recipe,
 --     skill, setting, Picks input, login, /reload, view of a tab or timer; Picks never shows that it computes
---   * Auto-refresh on: also the causes whose trigger is ticked, by default all but the login and your auctions (FRV-771).
+--   * Auto-refresh on: also the causes whose trigger is ticked, by default new AH data, a changed filter, your
+--     recipes and data loaded late (FRV-1080).
 --     Each trigger answers its own causes only. What changes only what you hold (mail,
 --     bags, a purchase, a craft) reads the plan shown again and makes no new one (FRV-768, lightplan_test.lua)
 --   * "Filters changed" is the gate of what you change on every tab, not only on Picks (FRV-765): Farm, Upgrades and Level
@@ -107,8 +108,7 @@ local function NewSnapshot(FM, env)
 end
 
 -- The triggers ticked by default
-local DEFAULT = { scan = true, feed = true, mail = true, inputs = true, buy = true, craft = true, stock = true, recipes = true,
-    character = true, late = true }
+local DEFAULT = { scan = true, feed = true, inputs = true, recipes = true, late = true }
 
 -- What happens in the game as the AddOn's own code tells it: { cause, its trigger, how }
 local EVENTS = {
@@ -335,24 +335,22 @@ H.test("triggers: Auto-refresh on, each trigger makes one plan, or reads it agai
     end
 end)
 
-H.test("triggers: switched on as it comes, new AH data, a changed filter and the recipes make a plan, what you hold has it read again (FRV-771)", function()
+H.test("triggers: switched on as it comes, new AH data, a changed filter and the recipes make a plan by default, what you hold waits for it (FRV-1080)", function()
     local FM, env, w = Load(nil)
-    FM.GetSettings().tablePicksLock = false
+    FM.GetSettings().tablePicksLock = FM.DEFAULTS.tablePicksLock
     for _, trigger in ipairs(FM.AUTO_TRIGGERS) do FM.GetSettings()[trigger.key] = FM.DEFAULTS[trigger.key] end
-    local plans, light = 0, 0
+    FM.FeedInstalled = function() return true end
+    H.eq(FM.AutoTriggersText(), "Deep scan, Data feed import, Filters changed, Recipes, skills and characters", "the title bar's tooltip")
+    H.eq(FM.AutoTriggersText(true), "Deep scan, Data feed import, Filters changed, Data loaded late", "and for Farm and Upgrades")
+    local plans = 0
     for i = #EVENTS, 1, -1 do
         local cause = EVENTS[i][1]
         EVENTS[i][3](FM, env)
         Settle(FM, env, w)
-        -- (your mail comes after the login here, whose numbers are no longer of the newest snapshot: no plan can be held)
-        if HOLDINGS[cause] and cause ~= "mail" then
-            light = light + 1
-        elseif DEFAULT[EVENTS[i][2]] and not ROWS[cause] then
-            plans = plans + 1
-        end
-        H.same({ w.plans, w.light }, { plans, light }, cause)
+        if DEFAULT[EVENTS[i][2]] and not ROWS[cause] then plans = plans + 1 end
+        H.same({ w.plans, w.light }, { plans, 0 }, cause)
     end
-    H.eq(light, 3, "a purchase, a craft and your bags")
+    H.eq(plans, 9, "the recipes' six, a filter, the feed and the scan")
     H.eq(FM.PlanWaits(), nil, "the last plan has all of it")
     w.plans = 1
     -- a scan with the marketplace closed computes in the background, as before

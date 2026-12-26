@@ -142,13 +142,13 @@ FM.TOUR_STEPS = {
     { id = "picks-budget", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",
         anchor = "table.budget", sides = { "bottom", "top" }, align = "start",
         variants = { { when = "noDynamicPicks",
-            text = "Invest: how much of your gold the plan may use, as a share or an amount. Profit: the least a pick must earn, as a share on each item or an amount for the whole pick. Picks: how many picks the plan may have. Change a value and press Enter, then click Refresh for the new plan." } },
+            text = "Invest: how much of your gold the plan may use, as a share or an amount. Profit: the least a pick must earn, as a share on each item or an amount for the whole pick. Picks: how many picks the plan may have. Change a value and press Enter: with Auto-refresh the new plan comes by itself, else click Refresh." } },
         title = "The budget row",
-        text = "Invest: how much of your gold the plan may use, as a share or an amount. Profit: the least a pick must earn, as a share on each item or an amount for the whole pick. The number of picks is chosen for you. Change a value and press Enter, then click Refresh for the new plan." },
+        text = "Invest: how much of your gold the plan may use, as a share or an amount. Profit: the least a pick must earn, as a share on each item or an amount for the whole pick. The number of picks is chosen for you. Change a value and press Enter: with Auto-refresh the new plan comes by itself, else click Refresh." },
     { id = "picks-refresh", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",
         anchor = "table.refresh", sides = { "bottom", "left" }, align = "end",
-        title = "The plan waits for you",
-        text = "A plan stays as it is until you click Refresh. With Auto-refresh, the checkbox above it, new Auction House data, a changed filter and a new recipe make a new one by themselves; your mail, purchases, crafts and bags keep it and update its steps, unless your gold or items call for a new one. Settings > General has each of them. Everything else waits: Refresh glows until then." },
+        title = "When a new plan comes",
+        text = "Refresh makes a new plan. With Auto-refresh, the checkbox above it, new Auction House data, a changed filter and a new recipe make one by themselves. What you buy, craft or collect from the mail shows in the steps with the next plan, so click Refresh after it. Settings > General has each of them, also to have your mail, purchases, crafts and bags update the steps by themselves." },
 
     -- Buy (FRV-495, FRV-806): a tab of the Auction House window, so away from it the first step waits there with a Skip,
     -- which passes the chapter (at the Auction House that step is passed unseen); the marketplace is not needed. The tour

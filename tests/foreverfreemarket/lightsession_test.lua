@@ -14,12 +14,12 @@ local W = require("holdings")
 
 local NEW_PLANS = 2
 
--- The market with its first plan, the triggers ticked as in a new install
+-- The market with its first plan, every trigger ticked but the login and your auctions (the defaults of 1.213 to 1.235)
 local function Load()
     local w = W.Load()
     local settings = w.FM.GetSettings()
     H.eq(w.FM.AutoRefresh(), true, "Auto-refresh on")
-    for _, trigger in ipairs(w.FM.AUTO_TRIGGERS) do settings[trigger.key] = w.FM.DEFAULTS[trigger.key] end
+    for _, trigger in ipairs(w.FM.AUTO_TRIGGERS) do settings[trigger.key] = trigger.id ~= "login" and trigger.id ~= "auctions" end
     return w
 end
 

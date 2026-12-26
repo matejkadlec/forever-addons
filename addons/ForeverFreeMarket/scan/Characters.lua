@@ -772,7 +772,7 @@ function FM.ForgetCharacter(key)
     return true
 end
 
--- "Elfiehu Ntress" in its class color (the plain name without one)
+-- "First Surname" in its class color (the plain name without one)
 function FM.CharacterLabel(c)
     local color = c.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[c.class]
     if color and color.WrapTextInColorCode then return color:WrapTextInColorCode(c.name) end

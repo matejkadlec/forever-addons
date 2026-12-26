@@ -87,7 +87,7 @@ end
 FM.VendorVisitFactor = VisitFactor -- for the tests
 
 -- The grey lines a tooltip shows under a vendor price (an offer of FM.VendorUnit, FM.Sources().vendors or a route to
--- learn): the reputation's when it changed the price (FRV-409: "seen by Elfiehu at Honored: 10% more for you"), and
+-- learn): the reputation's when it changed the price (FRV-409: "seen by Bankalt at Honored: 10% more for you"), and
 -- your Bartering's when it lowered it (FRV-411: "With your Legacy perk Bartering (2/2): 10% off vendor prices"); nil
 -- for each that does not apply
 function FM.VendorPriceNotes(offer)

@@ -1,5 +1,9 @@
 # Changelog: Forever Enhanced Mailbox
 
+## 1.6.4
+
+- Internal: a comment in the settings code the AddOns share
+
 ## 1.6.3
 
 - Internal: one of my other AddOns has a new name in the shared code and the license file, nothing changes in the game

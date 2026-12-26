@@ -45,7 +45,7 @@
 local addonName = ...
 
 -- Raise on every change of this file: the newest copy present runs
-local VERSION = 2
+local VERSION = 3
 
 local JFA = _G.JimsForeverAddOns
 if type(JFA) ~= "table" then
@@ -910,7 +910,7 @@ end
 -- Import and export: the text (FRV-576)
 --------------------------------------------------------------------------------
 
--- What an export holds: { format, from = "Elfiehu Ntress", date = "2026-12-23", addons = { [folder] = { version,
+-- What an export holds: { format, from = "First Surname", date = "2026-12-23", addons = { [folder] = { version,
 -- settings = { [path] = value } } } }. Compact: "!JFA<format>!<folder, or * for several>!" and the table as CBOR,
 -- Deflate, Base64, the way Blizzard's Cooldown Viewer writes its layouts; readable: the same table as JSON
 

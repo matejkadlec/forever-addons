@@ -22,10 +22,9 @@ local USUAL_DAYS, USUAL_MIN_DAYS, DayOf, RollupDay = TC.USUAL_DAYS, TC.USUAL_MIN
 local FoldDay, ScanDay = TC.FoldDay, TC.ScanDay
 
 ---------------------------------------------------------------- the flip rule (FRV-135)
--- Three strategies, measured on the saved data and backtested in FRV-137 and FRV-274: Confluence "ForeverFreeMarket Flip:
--- the strategies and the rule (Underpriced, Buy-out, Dip), with the backtest",
--- https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538 (every constant
--- with its reason). tools/fm_analyze.py flips measures them again on later data (FRV-139); its port of FM.FlipRule is
+-- Three strategies, measured on the saved data and backtested in FRV-137 and FRV-274: the page "ForeverFreeMarket Flip: the
+-- strategies and the rule (Underpriced, Buy-out, Dip), with the backtest" (internal; every constant with its reason).
+-- tools/fm_analyze.py flips measures them again on later data (FRV-139); its port of FM.FlipRule is
 -- held to this one by tests/fixtures/flip_cases.txt.
 --   Underpriced  cheap units of others under a wall (the first price above them where 3 units or 10% of the listed wait,
 --                at least 85% of the usual price): buy them, the k cheapest price levels in full, when they fit one

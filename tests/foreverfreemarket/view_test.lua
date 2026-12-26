@@ -87,7 +87,7 @@ H.test("trade: with Auto-refresh off a pass keeps the plan, a plan you ask for r
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
-    H.eq(FM.GetSettings().tablePicksLock, true, "on by default")
+    H.AutoRefresh(FM, false)
     env.clock = FM.EPOCH + 1000 * 60
     local gold = 100000
     env.GetMoney = function() return gold end

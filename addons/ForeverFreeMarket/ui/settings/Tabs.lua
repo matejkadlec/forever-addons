@@ -81,7 +81,7 @@ function BUILD.General(tab)
     local SETTLE_TIP = string_format("\nComputing starts about %d seconds after the last change of any kind, at the latest 2 minutes after the first: after a visit to the Auction House or the mailbox it can start when you have just left.", FM.SETTLE_SECONDS)
     g = Group(tab, "Auto-refresh triggers")
     Check(g, { key = "tablePicksLock", inverted = true, part = "market", label = "Auto-refresh",
-        tip = "The checkbox above Refresh in the marketplace, for all of its tabs. Off (the default): only the Refresh button makes a new Picks plan and computes the tabs, nothing else does. On: what you tick below does it too; everything else waits for Refresh, which glows." })
+        tip = "The checkbox above Refresh in the marketplace, for all of its tabs. On (the default): what you tick below makes a new Picks plan and computes the tabs, as the Refresh button does; everything else waits for Refresh. Off: only the Refresh button does it, nothing else." })
     for i, trigger in ipairs(FM.ShownAutoTriggers()) do
         Check(g, { key = trigger.key, part = "market", needs = FM.AutoRefresh, indent = CHILD_INDENT, label = trigger.label,
             tip = trigger.tip .. (trigger.settles and SETTLE_TIP or "") .. (trigger.holds and HOLDS_TIP or "") .. (FM.DEFAULTS[trigger.key] and "\nTicked by default." or "") },

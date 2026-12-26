@@ -451,6 +451,7 @@ H.test("empty states: Picks without a plan names what makes one, a plan without 
     local planned = 0
     FM.RequestPass = function() planned = planned + 1 end
     FM.trade = { t = 2000 }
+    FM.GetSettings().tablePicksLock = true
     H.eq(FM.TableEmptyText("picks"), "No plan yet. Press Refresh to make one.", "Auto-refresh off")
     FM.GetSettings().tablePicksLock = false
     H.eq(FM.TableEmptyText("picks"), "No plan yet. Press Refresh to make one, or wait for an Auto-refresh trigger.", "on, the default triggers")

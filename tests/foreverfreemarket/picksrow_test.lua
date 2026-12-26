@@ -64,7 +64,7 @@ H.test("picks row: no text of the AddOn names the options by their old names", f
     H.eq(Code(ADDON .. "/ui/Filters.lua"):find('label = "Keep edits"', 1, true) ~= nil, true, "but in the Filters dialog")
 end)
 
-H.test("picks row: the plan is held by default, and a saved choice keeps its behaviour", function()
+H.test("picks row: Auto-refresh is on by default, and a saved choice keeps its behaviour", function()
     local function Session(saved)
         local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/calc/", "trade/Crafters.lua" })
         env.ForeverMarketDB = saved
@@ -72,7 +72,7 @@ H.test("picks row: the plan is held by default, and a saved choice keeps its beh
         return FM
     end
     local fresh = Session(nil)
-    H.eq(fresh.AutoRefresh(), false, "a new install: the plan is held (Auto-refresh unchecked)")
+    H.eq(fresh.AutoRefresh(), true, "a new install: Auto-refresh checked (FRV-1080)")
     H.eq(fresh.PicksLockManual(), true, "and Keep edits is on")
     -- "Lock plan after refresh" switched off before the update: the plan still refreshes by itself (Auto-refresh checked)
     H.eq(Session({ settings = { tablePicksLock = false } }).AutoRefresh(), true, "a saved lock off stays: Auto-refresh on")
@@ -87,6 +87,7 @@ H.test("picks row: the summary line names no time, and has a short budget for a 
     local function Plain(text)
         return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
     end
+    H.AutoRefresh(FM, false)
     -- a held plan of 14:12: 90% of 7g 73s
     FM.trade = { picks = {}, pickGold = 77300, pickPlan = 3, pickNeed = 14200, pickExpected = 2100, pickAt = 1795100000,
         pickBudget = 69570, pickFunds = { mode = "pct", pct = 90, budget = 69570, gold = 77300 } }

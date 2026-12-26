@@ -165,7 +165,7 @@ H.test("flip check: the plan shows the answer in place, held or with Auto-refres
     local planned, asked = 0, 0
     FM.RequestPass = function() planned = planned + 1 end
     FM.RequestPass = function() asked = asked + 1 end
-    H.eq(FM.AutoRefresh(), false, "Auto-refresh is off by default")
+    H.AutoRefresh(FM, false)
     env.clock = env.clock + 10
     Search(FM, { { 10000, 55 } })
     H.eq(pick.gone, env.clock, "gone, with the search's time")

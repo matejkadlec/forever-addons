@@ -176,8 +176,8 @@ local function NoCoords(where)
     return ((where or "?"):gsub("%s*%([%d%.]+, [%d%.]+%)$", ""))
 end
 
--- The characters that make or learn a row (FRV-622, trade/Crafters.lua), by name in their class colors: "Shapri",
--- "Shapri, Elfiehu", "Shapri and 2 more"; right after the name (Picks: after Type)
+-- The characters that make or learn a row (FRV-622, trade/Crafters.lua), by name in their class colors: "Bankalt",
+-- "Bankalt, Miner", "Bankalt and 2 more"; right after the name (Picks: after Type)
 local CHAR_TIP = "Character: who makes it, or learns it. With several the first one is the one it is planned with: the character you play, then one in a capital city (for a recipe to learn: near its vendor or trainer), then the higher skill. The tooltip lists them all."
 local function CharColumn(tabId, width)
     return { title = "Character", tip = CHAR_TIP, width = width, align = "LEFT",

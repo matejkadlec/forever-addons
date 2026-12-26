@@ -1,9 +1,8 @@
 local _, FM = ...
 
 -- Picks: what to do after a deep scan, ranked, with the reasons. Built on the market table's rows
--- (trade/calc/). The formula (1.40, FRV-103, measured in FRV-111 and FRV-115) is on the Confluence page
--- "ForeverFreeMarket Picks: the formula":
--- https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24182786
+-- (trade/calc/). The formula (1.40, FRV-103, measured in FRV-111 and FRV-115) is on the page "ForeverFreeMarket
+-- Picks: the formula" (internal; the AddOn's AGENTS.md links it).
 -- Change that page together with the formula (its constants, the batch, Expected, the wait table):
 --   * the batch: what one 8h listing sells (Batch). Your own record first: "proven" = the most of your units sold
 --     within 8h of a post of yours in the last 72h (trade/Listings.lua reads your posts, auctions and mail), x 1.25

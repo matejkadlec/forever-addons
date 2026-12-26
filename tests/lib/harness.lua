@@ -189,7 +189,7 @@ function H.SoldBefore(FM)
 end
 
 -- ForeverFreeMarket's "Auto-refresh" with every one of its triggers ticked (Settings > General, FRV-721), or off: what most tests
--- of a pass that follows the data start from. The defaults (all but two ticked) are triggers_test.lua's
+-- of a pass that follows the data start from. The defaults (five of them ticked) are triggers_test.lua's
 function H.AutoRefresh(FM, on)
     local s = FM.GetSettings()
     s.tablePicksLock = not on
