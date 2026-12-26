@@ -84,7 +84,7 @@ FM.DEFAULTS = {
     tableFirstPct = 2, -- picks: a commodity without sales of yours plans a first batch of at most this share of C/24h, in percent
     tableTimePct = 2, -- craft materials: buying one you can craft may cost this many % more per second of crafting it saves (FRV-69)
     tableMatRefHours = 8, -- craft materials: one bought on the AH costs at least the average cheapest price of others of
-                          -- the last 8 hours (FRV-196, FM.MaterialRef; 0 = the latest scan alone)
+                          -- the last 8 hours (FRV-196, FM.BatchRef; 0 = the latest scan alone)
     tablePicksLock = true, -- "Auto-refresh" off, on every tab that computes (FRV-673): only Refresh computes
                            -- (FM.AutoRefresh; Picks' own "Lock plan after refresh" until 1.58): the key and its values
                            -- stay, so a saved choice keeps its behaviour
@@ -110,7 +110,7 @@ FM.DEFAULTS = {
                               -- the rule of FM.ListingLength; FM.SellLength), "2", "8" or "24" hours
     tableSellBid = false, -- "Starting bid on the Selling tab" (FRV-810): the post bar has a Bid box for an item sold per auction
     ahKey = "SPACE", -- "Action key at the AH" (FRV-505, ui/ah/ActionKey.lua): a key as the bindings name it, "NONE" = off
-    recipeLine = true, -- "Show cost and profit in the profession window" (FRV-499, ui/RecipeLine.lua)
+    recipeLine = true, -- "Show cost and profit in the profession window" (FRV-499, FRV-939, ui/RecipeLine.lua)
     -- Settings > Tooltips (FRV-546): the marketplace's row tooltips, account-wide (ui/RowTips.lua FM.RowTipView)
     rowTips = true, -- "Enable row tooltips": off, no row tooltip on any tab (a sticky window still opens)
     rowTipSections = {}, -- [tabId][sectionId] = true / false: only the switches you changed; a missing one reads the

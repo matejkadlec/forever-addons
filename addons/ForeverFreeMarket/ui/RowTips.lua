@@ -347,11 +347,12 @@ FM.TipPad = Pad -- for the tests
 
 ---------------------------------------------------------------- texts shared with Flip's tooltip
 
--- A material priced at its reference (FRV-196): " (8h average; now 78c)" (of the cheapest price, "8h average of the
--- cheapest" until 1.150), else ""
+-- A material at its average price (FRV-196): " (8h average; now 78c)", or, with enough listed for less (FM.BatchRef,
+-- FRV-1143), " (60 listed at or under this, so not its 8h average; now 4g 92s)"; else ""
 function FM.RefNote(m)
     if not (m and m.now and m.refHours) then return "" end
-    return string_format(" (%dh average; now %s%s)", math_ceil(m.refHours - 0.01), Money(m.now), GREY)
+    return string_format(" (%s%dh average; now %s%s)", m.refAt and Count(m.refAt) .. " listed at or under this, so not its " or "",
+        math_ceil(m.refHours - 0.01), Money(m.now), GREY)
 end
 
 -- The price a row's item is listed at and how it was worked out
@@ -985,7 +986,7 @@ local function Columns(tt, lines)
     end
 end
 
--- Materials per craft: one line each, and under one that is crafted (on Craft: its route for 5 crafts; on Picks: the
+-- Materials per craft: one line each, and under one that is crafted (on Craft: its route for the row's crafts; on Picks: the
 -- plan crafts some) its own materials, counted for all units of the line above, priced per unit like every line.
 -- pick: a craft pick, whose plan column says what its plan does (pick.mats) for pick.matRuns crafts.
 -- barterShown: the tooltip's Learn section above already wrote the Bartering line, so this one leaves it out (FRV-452).
@@ -998,12 +999,9 @@ function FM.TipMaterials(tt, row, pick, barterShown)
     local view = FM.TipView(tt)
     local extended = not view or view.materialNotes
     FM.TipSection(tt, "materials")
-    if plan then
-        local runs = pick.matRuns or 0
-        Header(tt, string_format("Materials per craft (for %s %s)", Count(runs), runs == 1 and "craft" or "crafts"))
-    else
-        Header(tt, string_format("Materials per craft (priced for %d crafts)", FM.TRADE.BATCH))
-    end
+    -- row.batch: as many as the budget pays for (FRV-1143)
+    local runs = plan and (pick.matRuns or 0) or row.batch or FM.TRADE.BATCH
+    Header(tt, string_format("Materials per craft (%sfor %s %s)", plan and "" or "priced ", Count(runs), runs == 1 and "craft" or "crafts"))
     local lines = {}
     local left = {} -- by key, what is bought and still to buy
     for _, p in ipairs(pick and FM.PickPurchases and FM.PickPurchases(pick) or {}) do left[p.key] = p end

@@ -109,6 +109,7 @@ The **Enchants tab** has a row for each piece you wear that takes an enchant: th
 
 - **The cost** is the sum of the materials at the prices of the [Auctionator](https://www.curseforge.com/wow/addons/auctionator) AddOn: what a vendor sells without limit at the vendor's price, the rest at the Auction House's. "At least" means that a material has no price yet, and names it. Without Auctionator it says "price unknown"
 - **Who can make it:** open the profession window once on each character who crafts. From then on their name stands beside what they can make, else what the recipe needs, for example "needs Enchanting 280, from a formula". Only your characters of the same realm and faction count, and a search or filter in the profession window hides recipes from the AddOn too. A profession you give up is not forgotten
+- **Raids that are not open yet:** enchants from them are left out, since nobody can have them. Where only those would help you, as on the shoulders now, it says "nothing better can be had yet"
 - **"Enchant after the seal"** stands beside a blue piece whose seal is in your plan: it is not known yet whether the seal keeps the enchant
 - Point at a material for its tooltip. **Shift+click** an enchant puts its materials into the open chat box
 - In the settings: `Show enchant advice` (`/fpg enchants advice`), and `Only enchants my characters can make` (`/fpg enchants mine`, off at first), which also counts for `/fpg enchants <slot>`
@@ -217,6 +218,7 @@ It needs none of them.
 - **Times are estimates** from your own last games. A battleground you have not played three times to its end counts partly with your average of all battlegrounds and an estimate of its marks, one you never played only with those. Before your first game the plan counts 400 Honor in 20 minutes everywhere
 - **Not counted in the plan:** gear in your bags other than PvP rewards and what "Also worth getting" knows, the set bonuses of other gear you wear, and limits such as the most hit that is useful
 - **"Also worth getting" is most complete for hunters.** Other classes have the items for Reals and the reputation rewards of the battlegrounds. Drops from dungeons and raids are not in it
+- **Enchants from raids that are not open on Forever yet** (Zul'Gurub, Molten Core, Ahn'Qiraj, Naxxramas) are left out. When one opens, its enchants come with an update of the AddOn. For four new enchants (Critical Strike and Excellent Stamina on shields, Superior Intellect and Excellent Spirit on off-hands) nobody has told yet where the formula comes from: they are listed
 - The game hides some numbers from AddOns, the scoreboard's above all. What it does not tell stays empty
 - The AddOn's texts are in English. The names of items come from your game, in its language
 

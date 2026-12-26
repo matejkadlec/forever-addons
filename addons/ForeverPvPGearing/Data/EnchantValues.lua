@@ -24,6 +24,51 @@ ns.ENCHANT_VALUES = {
     [910] = { agility = 4 }
 }
 
+-- [spell of ns.ENCHANTS] = the content it waits for: nobody can have it on Forever yet, so it is never offered (FRV-1148).
+-- The client's tables hold these enchants all the same. Delete a raid's lines when it opens. Not open on 26 Dec 2026:
+-- all raids but Barrow Deeps, Hyjal Summit and Onyxia's Lair
+ns.ENCHANTS_NOT_OPEN = {
+    -- Head and legs, one for each class: Zandalar Tribe, with a Punctured Voodoo Doll
+    [24149] = "Zul'Gurub",
+    [24160] = "Zul'Gurub",
+    [24161] = "Zul'Gurub",
+    [24162] = "Zul'Gurub",
+    [24163] = "Zul'Gurub",
+    [24164] = "Zul'Gurub",
+    [24165] = "Zul'Gurub",
+    [24167] = "Zul'Gurub",
+    [24168] = "Zul'Gurub",
+    -- Shoulders: the Signets of the Zandalar
+    [24420] = "Zul'Gurub",
+    [24421] = "Zul'Gurub",
+    [24422] = "Zul'Gurub",
+    -- Savage Guard, from Zanza the Restless
+    [28161] = "Zul'Gurub",
+    -- Shoulders, from Sapphiron
+    [29467] = "Naxxramas",
+    [29475] = "Naxxramas",
+    [29480] = "Naxxramas",
+    [29483] = "Naxxramas",
+    -- Core Armor Kit, Weapon - Spell Power and Healing Power, Biznicks 247x128 Accurascope
+    [22725] = "Molten Core",
+    [22749] = "Molten Core",
+    [22750] = "Molten Core",
+    [22779] = "Molten Core",
+    -- Gloves: Threat, Shadow, Frost, Fire and Healing Power, Superior Agility
+    [25072] = "Ahn'Qiraj",
+    [25073] = "Ahn'Qiraj",
+    [25074] = "Ahn'Qiraj",
+    [25078] = "Ahn'Qiraj",
+    [25079] = "Ahn'Qiraj",
+    [25080] = "Ahn'Qiraj",
+    -- Cloak: Stealth, Subtlety, Dodge
+    [25083] = "Ahn'Qiraj",
+    [25084] = "Ahn'Qiraj",
+    [25086] = "Ahn'Qiraj",
+    -- Wolfshead Trophy: a leftover of another game, sold only by vendors Forever does not have
+    [432190] = "Season of Discovery"
+}
+
 -- The schools a class hurts with, for an enchant of one school ("Frost Damage +20")
 ns.CLASS_SCHOOLS = {
     MAGE = { FROST = true, FIRE = true, ARCANE = true },

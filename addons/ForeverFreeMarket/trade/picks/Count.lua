@@ -210,7 +210,6 @@ local function StartPass(ctx)
     if listed then listings, listInfo = listed.listings, listed.info end
     -- the Picks filters (and its Rarities, FRV-278) are inputs of the plan: the next one uses a change (FM.PlanWaits)
     local filters = FM.TableFilters("picks")
-    local gold, chars = FM.PicksGold(filters.allGold)
     PP.P = { view = ctx.view, sources = ctx.sources, now = ctx.now, nowMinutes = ctx.nowMinutes, today = DayOf(ctx.now),
         demand = {}, owned = {}, stockLeft = {}, taken = {}, used = {}, toolsBought = {}, listings = listings,
         counted = type(ctx.counted) == "table" and ctx.counted or {}, -- the tools you hold (ItemCount)
@@ -259,19 +258,13 @@ local function StartPass(ctx)
             PP.P.carry[key] = { target = c.target, since = c.since, held = c.held or 0, done = done, units = units, keep = c.keep, char = c.char }
         end
     end
-    -- the budget (FM.PicksBudget) over Y = the picks the plan has at most; Step gives each pick its share of what
-    -- is left
-    local funds
-    if type(ctx.funds) == "table" and type(ctx.funds.budget) == "number" then
-        funds = ctx.funds
-        gold = tonumber(funds.gold) or gold
+    -- the budget (FM.PlanFunds as of the pass's start, or the one its first look had) over Y = the picks the plan has at
+    -- most; Step gives each pick its share of what is left
+    local funds, gold = ctx.funds, nil
+    if type(funds) == "table" and type(funds.budget) == "number" then
+        gold = tonumber(funds.gold) or (FM.PicksGold(filters.allGold))
     else
-        -- as of the pass's start, as your stock is (OwnedOf): what you paid at the AH since is gold of this plan, whose
-        -- picks buy those units (FRV-608: they cost their gold twice)
-        local spent = FM.SpentSince and FM.SpentSince(PP.P.now) or 0
-        gold, chars[1].copper = gold + spent, chars[1].copper + spent
-        funds = FM.PicksBudget(gold, s)
-        funds.chars, funds.all = chars, filters.allGold and true or false
+        funds, gold = FM.PlanFunds(PP.P.now, s)
     end
     PP.P.budget = funds.budget
     PP.P.budgetLeft = PP.P.budget

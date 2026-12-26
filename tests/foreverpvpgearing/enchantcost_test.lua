@@ -235,6 +235,22 @@ H.test("the Enchants tab: what is worn with its enchant and the best one, the wa
     Has(section.note:GetText(), "Auctionator")
 end)
 
+H.test("a slot whose enchants are all of raids that are not open says so (FRV-1148)", function()
+    local SIGNET_MIGHT = 24422
+    local ns, env = Started(nil, nil, function(new) new.worn = { [3] = Link(HEAD, 0) } end)
+    OpenTab(env, 4)
+    H.same(Rows(env), { "Item " .. HEAD .. " | no enchant | nothing better can be had yet | " })
+    local section, texts = Section(env, 2)
+    H.eq(#texts, 0)
+    Has(section.note:GetText(), "Nothing better can be had yet")
+    -- its raid opens: a line less in the list
+    ns.ENCHANTS_NOT_OPEN[SIGNET_MIGHT] = nil
+    ns.RefreshWindow()
+    Has(Rows(env)[1], "Zandalar Signet of Might (+30 Attack Power)")
+    _, texts = Section(env, 2)
+    Has(texts[1], "1. Zandalar Signet of Might")
+end)
+
 H.test("the selected reward's section on the plan's tab, and the switches", function()
     local ns, env = Started(nil, { version = 1, prices = {}, characters = {
         [OTHER] = { faction = "Alliance", recipes = { [GREATER_AGILITY] = true } } } })

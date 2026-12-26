@@ -1,38 +1,42 @@
 local _, FM = ...
 
--- Cost, profit and "Shop materials" in Blizzard's profession window (FRV-499; the numbers: trade/RecipeLine.lua), for the
--- recipe selected in your own window (not a linked, a guild's or an NPC's one):
---   Materials 1g 12s  ·  List at 1g 60s
---   Profit +40s per craft            [ 20 ] [Shop materials]
--- They are the numbers of the recipe's row on the Craft tab, its tooltip on hover. The button shows the AH materials still
--- to buy for the number in the box on the Buying tab, as a click on that row does. The box is our own: Blizzard's count box
--- never goes above what your bags hold the materials for (SetupMultipleInputBox), so nothing would be missing for it.
--- Before the session's first numbers one grey line says how to get them (only the marketplace computes, FRV-721).
+-- Cost and profit in Blizzard's profession window (FRV-499, FRV-939; the numbers: trade/RecipeLine.lua), for the recipe
+-- selected in your own window (not a linked, a guild's or an NPC's one):
+--   To Craft: 1g 12s
+--   Profit: 40s                          and a cart under the favorite star: what one craft needs from the AH
+-- Until 1.232 they were two lines of our own above Create All, beside Auctionator's "To Craft" and "Profit" with its own
+-- numbers. Now the two stand where Auctionator writes them, as it writes them, with the numbers of the recipe's row on the
+-- Craft tab (its tooltip on hover). Before the session's first numbers a grey line says how to get them (only the
+-- marketplace computes, FRV-721).
+--
+-- Auctionator (Source_Mainline/CraftingInfo) draws both lines, and others its options add, in one font string, Total, of
+-- its frame AuctionatorCraftingInfoProfessionsFrame. While ours show that string is hidden and ours stands at its place;
+-- its frame, its Search button and its settings are left alone, and with ours off the string is back. Without Auctionator
+-- ours stand at the same place, under the reagents.
 --
 -- The rules of that window (addons/ForeverCraftQueue/AGENTS.md): the page is only read and hooked (hooksecurefunc on
--- ValidateControls, which runs on every selection and bag change; HookScript); no field is written onto Blizzard's
--- frames, nothing protected is called. Our frame hangs above Forever Craft Queue's upper row while its Open Queue shows,
--- else above Blizzard's Track Recipe checkbox; neither AddOn needs the other.
+-- ValidateControls, which runs after every selection and bag change; HookScript); no field is written onto Blizzard's
+-- frames, nothing protected is called.
 
 local type = type
 local ipairs = ipairs
 local pcall = pcall
 local tonumber = tonumber
-local tostring = tostring
-local string_format = string.format
+local math_abs = math.abs
 local math_floor = math.floor
+local math_max = math.max
 
--- From the page's bottom right corner (Camelot's page: Create All starts at -362, the Track Recipe checkbox ends 75 above
--- the bottom: Blizzard_ProfessionsCrafting.lua, OverrideArt and SetControlAnchors)
-local LEFT, BOTTOM, WIDTH, HEIGHT = -358, 80, 338, 40
-local QUEUE_GAP = 5
-local TEXT_W = 176 -- the lower line, left of the number box and the button
-local GREY, WHITE, GREEN, RED = "|cFF9D9D9D", FM.COLOR.WHITE, "|cFF40FF40", "|cFFFF5555"
-local NO_PRICE = GREY .. "no price yet|r"
+local UNDER_REAGENTS = 5 -- as Auctionator's frame
+local LINE_SPACING = 1.5 -- as its Total
+local CART = 20
+local CART_ATLAS = "perks-shoppingcart" -- the Trading Post's cart
+local GREY, WHITE, RED = "|cFF9D9D9D", FM.COLOR.WHITE, "|cFFFF2020" -- (red: the client's RED_FONT_COLOR)
 
-local line           -- our frame on the page
-local shownRow       -- the Craft row it shows
-local queueHooked = false
+local line           -- our two lines on the recipe's form
+local cart           -- the button under the star
+local shownRow       -- the row they show
+local shownTab       -- the tab it is on
+local hidden = false -- Auctionator's lines are hidden by us
 
 local function Page()
     local frame = _G.ProfessionsFrame
@@ -44,6 +48,10 @@ local function Answer(fn, ...)
     local ok, value = pcall(fn, ...)
     if ok and not FM.IsSecret(value) then return value end
     return nil
+end
+
+local function Shown(frame)
+    return type(frame) == "table" and Answer(frame.IsShown, frame) and true or false
 end
 
 -- The recipe ID selected in your own profession window, nil for none
@@ -62,29 +70,19 @@ local function Held(key)
     return (tonumber((FM.Owned(key))) or 0) + (tonumber((FM.InMail(key))) or 0)
 end
 
-local function Crafts()
-    local n = tonumber(line.count:GetText())
-    return n and n >= 1 and math_floor(n) or 1
-end
-
-local function CraftsText(n)
-    return FM.FormatCount(n) .. (n == 1 and " craft" or " crafts")
-end
-
----------------------------------------------------------------- the button
+---------------------------------------------------------------- the cart
 
 local function Shop()
     local row = shownRow
     if not row then return end
-    line.count:ClearFocus()
     if not FM.ahOpen then
-        FM.Print("Open the Auction House: Shop materials then lists what this recipe still needs.")
+        FM.Print("Open the Auction House: the cart then lists what one craft of this recipe still needs.")
         return
     end
-    local n, name = Crafts(), FM.GetName(row.key)
-    local needs = FM.RecipeNeeds(row, n, Held)
+    local name = FM.GetName(row.key)
+    local needs = FM.RecipeNeeds(row, 1, Held)
     if not needs[1] then
-        FM.Print(string_format("Nothing to buy on the AH for %s of %s: you hold it, or a vendor sells it.", CraftsText(n), name))
+        FM.Print("Nothing to buy on the AH for 1 craft of " .. name .. ": you hold it, or a vendor sells it.")
         return
     end
     if FM.BuyTabOn() then
@@ -95,133 +93,141 @@ local function Shop()
 end
 
 local function ShopTip(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText("Shop materials", 1, 1, 1)
-    GameTooltip:AddLine("Lists what you still have to buy on the Auction House for the number of crafts in the box, less what is in your bags, bank and mail.",
-        nil, nil, nil, true)
+    GameTooltip:AddLine("Lists what 1 craft still needs from the Auction House, less what is in your bags, bank and mail.", nil, nil, nil, true)
     if not FM.ahOpen then GameTooltip:AddLine("Open the Auction House first.", 1, 0.33, 0.33, true) end
     GameTooltip:Show()
 end
 
----------------------------------------------------------------- the line
+-- Under the star. The star has a fixed place at the right of the name (225 px of it), but the "Requires" line under the name
+-- may be 250 wide: where a text reaches into the cart's place, the cart stands past its end
+local function PlaceCart(form, star)
+    local x = 0
+    local left, bottom = Answer(star.GetLeft, star), Answer(star.GetBottom, star)
+    for _, text in ipairs({ form.OutputText, form.RequiredTools }) do
+        local from, top, low = Answer(text.GetLeft, text), Answer(text.GetTop, text), Answer(text.GetBottom, text)
+        local width = Answer(text.GetWrappedWidth, text)
+        if left and bottom and from and top and low and width and Shown(text) and top > bottom - CART and low < bottom then
+            x = math_max(x, from + width + 3 - left)
+        end
+    end
+    cart:ClearAllPoints()
+    cart:SetPoint("TOPLEFT", star, "BOTTOMLEFT", x, 0)
+end
+
+---------------------------------------------------------------- the lines
 
 local function RowTip(self)
     local row = shownRow
     if not row then return end
     GameTooltip:SetOwner(self, "ANCHOR_TOPRIGHT")
     GameTooltip:SetText(FM.GetName(row.key), 1, 1, 1)
-    FM.TipCraft(FM.RowTipWriter(GameTooltip, FM.RowTipView("latest")), row, "latest")
+    FM.TipCraft(FM.RowTipWriter(GameTooltip, FM.RowTipView(shownTab)), row, shownTab)
     GameTooltip:Show()
 end
 
 local function HideTip() GameTooltip:Hide() end
 
--- Above Forever Craft Queue's rows while they show (its two global button names), else above Track Recipe
-local function Place()
-    local open, top = _G.ForeverCraftQueueOpenButton, _G.ForeverCraftQueueAddAllButton
-    local queue = type(open) == "table" and type(top) == "table" and open.IsShown ~= nil
-    if queue and not queueHooked then
-        queueHooked = true
-        open:HookScript("OnShow", Place)
-        open:HookScript("OnHide", Place)
-    end
-    local above = queue and open:IsShown() and "queue" or "page"
-    if line.above == above then return end
-    line.above = above
+-- Auctionator's frame on the form, nil without it (it makes it when the window first opens)
+local function Auctionator(form)
+    local frame = _G.AuctionatorCraftingInfoProfessionsFrame
+    if type(frame) == "table" and type(frame.Total) == "table" and Answer(frame.GetParent, frame) == form then return frame end
+    return nil
+end
+
+-- At Auctionator's lines, else where it would put them: under the reagents, or the slots below them
+local function PlaceLine(form, other)
     line:ClearAllPoints()
-    if above == "queue" then
-        line:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 4, QUEUE_GAP)
-    else
-        line:SetPoint("BOTTOMLEFT", Page(), "BOTTOMRIGHT", LEFT, BOTTOM)
+    if other and Shown(other) then
+        line:SetPoint("TOPLEFT", other, "TOPLEFT", 0, 0)
+        return
     end
+    local lowest = form.Reagents
+    local function Look(frame)
+        if not Shown(frame) then return end
+        local mine, low = Answer(frame.GetBottom, frame), Answer(lowest.GetBottom, lowest)
+        if mine and low and mine < low then lowest = frame end
+    end
+    Look(form.OptionalReagents)
+    for _, frame in ipairs(type(form.extraSlotFrames) == "table" and form.extraSlotFrames or {}) do Look(frame) end
+    local x = (Answer(form.Reagents.GetLeft, form.Reagents) or 0) - (Answer(lowest.GetLeft, lowest) or 0)
+    line:SetPoint("TOPLEFT", lowest, "BOTTOMLEFT", x, -UNDER_REAGENTS)
 end
 
+-- An amount as Auctionator writes it: the coin icons, white, a loss red with a minus
 local function Money(copper)
-    return type(copper) == "number" and WHITE .. FM.FormatMoney(copper) .. "|r" or NO_PRICE
+    if type(copper) ~= "number" then return GREY .. "no price yet|r" end
+    local whole = math_floor(math_abs(copper) + 0.5)
+    local text = type(GetMoneyString) == "function" and GetMoneyString(whole, true) or FM.FormatMoney(whole)
+    return (copper < 0 and whole > 0 and RED .. "-" or WHITE) .. text .. "|r"
 end
 
-local function Profit(copper)
-    if type(copper) ~= "number" then return NO_PRICE end
-    local color = copper > 0 and GREEN .. "+" or copper < 0 and RED or WHITE
-    return color .. FM.FormatMoney(copper) .. "|r per craft"
-end
-
--- The line follows the recipe selected, the numbers and the setting
+-- The lines and the cart follow the recipe selected, the numbers and the setting
 function FM.RecipeLineUpdate()
     if not line then return end
-    local on = FM.GetSettings().recipeLine ~= false and FM.MarketEnabled()
+    local form = Page().SchematicForm
+    -- (a recipe without reagents has no cost: Auctionator writes nothing there either)
+    local on = FM.GetSettings().recipeLine ~= false and FM.MarketEnabled() and Shown(form.Reagents)
     local spell = on and Selected() or nil
     local trade = FM.trade
     local computed = type(trade) == "table" and not trade.empty and not trade.rowless
-    shownRow = spell and FM.RecipeRow(spell) or nil
-    local row = shownRow
-    line:SetShown(row ~= nil or spell ~= nil and not computed)
-    if not line:IsShown() then return end
-    Place()
-    line.count:SetShown(row ~= nil)
-    line.bottom:SetWidth(row and TEXT_W or WIDTH) -- the profit ends left of the box
-    line.shop:SetShown(row ~= nil)
-    line.hover:SetShown(row ~= nil)
-    if not row then
-        line.top:SetText("")
-        line.bottom:SetText(GREY .. "Open the marketplace once for this recipe's cost and profit.|r")
-        return
+    shownRow, shownTab = nil, nil
+    if spell then shownRow, shownTab = FM.RecipeRow(spell) end
+    local other = Auctionator(form)
+    if other and (spell or hidden) then
+        hidden = spell ~= nil
+        other.Total:SetShown(not hidden)
     end
-    local cost, listAt, profit = FM.RecipeNumbers(row)
-    line.top:SetText("Materials " .. Money(cost) .. "  ·  List at " .. Money(listAt))
-    line.bottom:SetText("Profit " .. Profit(profit))
+    line:SetShown(spell ~= nil)
+    local star = form.FavoriteButton
+    cart:SetShown(shownRow ~= nil and Shown(star)) -- (no star: a recipe you have not learned)
+    if cart:IsShown() then PlaceCart(form, star) end
+    if not spell then return end
+    if shownRow or computed then
+        -- a recipe without a row has no price of ours, and never shows Auctionator's in its place
+        local cost, profit
+        if shownRow then cost, profit = FM.RecipeNumbers(shownRow) end
+        line.text:SetText((_G.AUCTIONATOR_L_TO_CRAFT_COLON or "To Craft:") .. " " .. Money(cost) .. "\n"
+            .. (_G.AUCTIONATOR_L_PROFIT_COLON or "Profit:") .. " " .. Money(profit))
+    else
+        line.text:SetText(GREY .. "Open the marketplace once\nfor cost and profit.|r") -- (as narrow as the two lines: Auctionator's Search stands right of them)
+    end
+    line:EnableMouse(shownRow ~= nil)
+    line:SetSize(math_max(1, line.text:GetStringWidth()), math_max(1, line.text:GetStringHeight()))
+    PlaceLine(form, other)
 end
 
-local function Create(page)
-    line = CreateFrame("Frame", "ForeverMarketRecipeLine", page)
-    line:SetSize(WIDTH, HEIGHT)
-    -- over the schematic form's art, as Forever Craft Queue's buttons
-    line:SetFrameLevel((page.SchematicForm and page.SchematicForm:GetFrameLevel() or page:GetFrameLevel()) + 2)
-    line.top = line:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    line.top:SetPoint("TOPLEFT", line, "TOPLEFT", 0, 0)
-    line.bottom = line:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    line.bottom:SetPoint("LEFT", line, "BOTTOMLEFT", 0, 11)
-    line.top:SetWidth(WIDTH)
-    for _, text in ipairs({ line.top, line.bottom }) do
-        text:SetJustifyH("LEFT")
-        text:SetWordWrap(false)
+local function Create(form)
+    line = CreateFrame("Frame", "ForeverMarketRecipeLine", form)
+    line:SetFrameLevel(form:GetFrameLevel() + 2) -- over the form's art
+    line.text = line:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    line.text:SetPoint("TOPLEFT", line, "TOPLEFT", 0, 0)
+    line.text:SetJustifyH("LEFT")
+    line.text:SetSpacing(LINE_SPACING)
+    line:SetScript("OnEnter", RowTip)
+    line:SetScript("OnLeave", HideTip)
+
+    cart = CreateFrame("Button", "ForeverMarketRecipeCart", form)
+    cart:SetSize(CART, CART)
+    cart:SetFrameLevel(form:GetFrameLevel() + 3)
+    local known = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(CART_ATLAS)
+    for _, layer in ipairs({ "ARTWORK", "HIGHLIGHT" }) do
+        local icon = cart:CreateTexture(nil, layer)
+        icon:SetAllPoints()
+        if known then icon:SetAtlas(CART_ATLAS) else icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_08") end
+        if layer == "HIGHLIGHT" then icon:SetBlendMode("ADD") end
     end
-
-    line.shop = CreateFrame("Button", nil, line, "UIPanelButtonTemplate")
-    line.shop:SetSize(112, 22)
-    line.shop:SetPoint("BOTTOMRIGHT", line, "BOTTOMRIGHT", 0, 0)
-    line.shop:SetText("Shop materials")
-    line.shop:SetScript("OnClick", Shop) -- guide: recipe.shop
-    line.shop:SetScript("OnEnter", ShopTip)
-    line.shop:SetScript("OnLeave", HideTip)
-
-    line.count = CreateFrame("EditBox", nil, line, "InputBoxTemplate")
-    line.count:SetSize(34, 20)
-    line.count:SetPoint("RIGHT", line.shop, "LEFT", -6, 0)
-    line.count:SetAutoFocus(false)
-    line.count:SetNumeric(true)
-    line.count:SetMaxLetters(4)
-    line.count:SetJustifyH("CENTER")
-    line.count:SetText("1")
-    line.count:SetScript("OnEnterPressed", Shop)
-    line.count:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    line.count:SetScript("OnEditFocusLost", function(self) self:SetText(tostring(Crafts())) end)
-    line.count:SetScript("OnEnter", ShopTip)
-    line.count:SetScript("OnLeave", HideTip)
-
-    -- the numbers' tooltip, over the texts only
-    line.hover = CreateFrame("Frame", nil, line)
-    line.hover:SetPoint("TOPLEFT", line, "TOPLEFT", 0, 0)
-    line.hover:SetPoint("BOTTOMRIGHT", line.count, "BOTTOMLEFT", -8, 0)
-    line.hover:EnableMouse(true)
-    line.hover:SetScript("OnEnter", RowTip)
-    line.hover:SetScript("OnLeave", HideTip)
+    cart:SetScript("OnClick", Shop) -- guide: recipe.shop
+    cart:SetScript("OnEnter", ShopTip)
+    cart:SetScript("OnLeave", HideTip)
 end
 
 local function Hook()
     local page = not line and Page()
-    if not (page and page.SchematicForm and page.HookScript) then return end
-    Create(page)
+    local form = page and page.SchematicForm
+    if not (form and form.Reagents and page.HookScript) then return end
+    Create(form)
     if page.ValidateControls then hooksecurefunc(page, "ValidateControls", FM.RecipeLineUpdate) end
     page:HookScript("OnShow", FM.RecipeLineUpdate)
     FM.RecipeLineUpdate()

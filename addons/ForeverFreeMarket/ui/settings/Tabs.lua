@@ -129,7 +129,7 @@ function BUILD.Marketplace(tab)
         part = "market" })
     Check(g, { key = "tableSellBid", part = "market", label = "Starting bid on the Selling tab", tip = SELL_BID_TIP })
     Check(g, { key = "recipeLine", part = "market", label = "Show cost and profit in the profession window",
-        tip = "On (the default): for the recipe selected in your profession window, what its materials cost, what to list it at and its profit per craft, as on the Craft tab, with a Shop materials button for the Auction House." })
+        tip = "On (the default): for the recipe selected in your profession window, To Craft and Profit under its reagents, the numbers of its row on the Craft tab (hover them for its tooltip), in place of Auctionator's two lines, and a cart under the favorite star that lists at the Auction House what one craft still needs. Off: neither, and Auctionator's lines are back." })
     AHKeyRow(g)
     EndGroup(g)
 

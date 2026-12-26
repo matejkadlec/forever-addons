@@ -10,8 +10,11 @@
 --   * a material bought on the AH costs the higher of the ladder's batch price and the reference (FM.MaterialUnit):
 --     m.now keeps what the ladder asks and m.refHours the window, for the row tooltip; a price that rose counts at the
 --     ladder; the setting at 0, an older scan's (estimated) view and a view without references are the ladder alone
+--   * the reference guards against a few cheap units only (FRV-1143, FM.BatchRef): it is never more than the price of the
+--     unit at 3 times the batch in the listings now (m.refAt: its place); fewer than that listed: the average as before
 --   * Picks' Buy counts a unit under the reference at the reference, at most at a vendor's price; AH units under the
---     vendor's price are still bought on the AH; its "up to" (top) stays the ladder's price
+--     vendor's price are still bought on the AH; its "up to" (top) stays the ladder's price. Its batch is all the pick
+--     buys of the material, so the price a pick counts does not depend on the crafts it was planned in
 --   * "Past 3 days" stays the latest scan's own numbers: the history line of a row a reference raised holds its
 --     ladder cost
 -- The market: Light Hide ("783") at 1s 10c in the scans of the last 8 hours, 78c in the latest one (10 units, then 40
@@ -120,15 +123,48 @@ H.test("material reference: 0 is the latest scan alone, 4 is a 4 hour window", f
     Scans(list, 240, 15, 110)
     list[#list + 1] = Record(0, 78)
     r.items[HIDE] = { d = table.concat(list, ";") }
-    H.eq(Round(FM.MaterialUnit(HIDE, 10, View(env.clock), 0, {}).unit), 155, "8 hours: half at 2s, half at 1s 10c")
+    local few = { { 78, 10 }, { 300, 40 } } -- nothing between: the average alone
+    H.eq(Round(FM.MaterialUnit(HIDE, 10, View(env.clock, few), 0, {}).unit), 155, "8 hours: half at 2s, half at 1s 10c")
     FM.GetSettings().tableMatRefHours = 4
-    local m = FM.MaterialUnit(HIDE, 10, View(env.clock), 0, {})
+    local m = FM.MaterialUnit(HIDE, 10, View(env.clock, few), 0, {})
     H.eq(Round(m.unit), 110, "4 hours: 1s 10c")
     H.eq(m.refHours, 4, "the window")
     FM.GetSettings().tableMatRefHours = 0
     m = FM.MaterialUnit(HIDE, 10, View(env.clock), 0, {})
     H.eq(m.unit, 78, "0: what the ladder asks, as in 1.49.0")
     H.eq(m.now, nil, "no reference")
+end)
+
+-- The Black Dragonscale Helm's hide (FRV-1143, 26 December 2026): 6g 03s on average over 8 hours, by now 1 listed at 4g 21s,
+-- 181 between 4g 96s and 4g 98s, 789 in all
+local function Fallen(r)
+    local list = Scans({}, 480, 15, 60300)
+    list[#list + 1] = Record(0, 42100)
+    r.items[HIDE] = { d = table.concat(list, ";") }
+    return { { 42100, 1 }, { 49600, 60 }, { 49700, 61 }, { 49800, 60 }, { 53000, 300 }, { 61000, 307 } }
+end
+
+H.test("material reference: a price that has fallen counts at the listings, a few cheap units at the average (FRV-1143)", function()
+    local FM, env, r = Load()
+    local ladder = Fallen(r)
+    H.eq(Round(FM.MaterialRef(HIDE, env.clock)), 60300, "6g 03s, the average")
+    local m = FM.MaterialUnit(HIDE, 20, View(env.clock, ladder), 0, {})
+    H.eq(m.unit, 49600, "20 hides: the 60th listed, 4g 96s, not 6g 03s")
+    H.eq(m.now, (42100 + 19 * 49600) / 20, "what the 20 cheapest cost")
+    H.same({ m.refAt, m.refHours, m.refUsed }, { 60, 8, true }, "the tooltip's note; the history has the ladder's price")
+    m = FM.MaterialUnit(HIDE, 40, View(env.clock, ladder), 0, {})
+    H.same({ m.unit, m.refAt }, { 49700, 120 }, "40 hides: the 120th")
+    -- 3 times the batch: 600 are listed at 53 or less... the next level is dearer than the average
+    m = FM.MaterialUnit(HIDE, 170, View(env.clock, ladder), 0, {})
+    H.same({ Round(m.unit), m.refAt }, { 60300, nil }, "170: the 510th costs more than the average, which stands")
+    H.eq(Round(FM.MaterialUnit(HIDE, 264, View(env.clock, ladder), 0, {}).unit), 60300, "264: only 789 listed, as before")
+    -- the few cheap Light Hides of FRV-196: 3 times the 10 lies in the dearer ones
+    Dip(r)
+    FM.dataVersion = FM.dataVersion + 1
+    m = FM.MaterialUnit(HIDE, 10, View(env.clock), 0, {})
+    H.same({ Round(m.unit), m.now, m.refAt }, { 110, 78, nil }, "10 at 78c, the rest at 1s 11c: the average")
+    m = FM.MaterialUnit(HIDE, 3, View(env.clock), 0, {})
+    H.same({ m.unit, m.now }, { 78, nil }, "3 of them: 9 more like them are listed, the price it is")
 end)
 
 H.test("material reference: weighted by time, a record stands at most 4 hours, a record that cannot tell is left out", function()
@@ -174,7 +210,7 @@ H.test("material reference: one far dearer snapshot does not lift it many times 
         H.eq(math.abs(FM.MaterialRef(HIDE, env.clock) - want) < 1e-6, true, dear .. " hours ago: its hour counts at 1s 50c")
     end
     Hours(3)
-    local m = FM.MaterialUnit(HIDE, 50, View(env.clock, { { 100, 400 } }), 0, {})
+    local m = FM.MaterialUnit(HIDE, 50, View(env.clock, { { 100, 100 } }), 0, {})
     H.eq(m.unit < 110, true, "a batch of 50 near the AH's 1s: " .. m.unit)
     H.eq(m.now, 100, "what the ladder asks")
 end)
@@ -219,6 +255,15 @@ H.test("material reference: units a pick buys again are bought at most up to 3 t
     H.eq(Top(250), 250, "a price that rose: the last one")
     H.eq(Top(100000), 300, "one listing left at 10g: 3 times the average")
     H.eq(Top(100000, {}), 100000, "one price only: no average, the last one")
+    -- the hide whose price has fallen (FRV-1143): the last scan's listings tell it, by how many are bought again
+    local ladder, fp = Fallen(r), {}
+    for i, level in ipairs(ladder) do
+        fp[i] = F.Fingerprint({ owner = "x" .. i, count = level[2], buyout = level[1] * level[2], band = 3 })
+    end
+    r.last = { t = env.clock, fp = { [HIDE] = table.concat(fp, ",") } }
+    FM.dataVersion = FM.dataVersion + 1
+    H.eq(FM.PickRebuy({ purchases = {} }, HIDE, 20).unit, 49600, "20 again: 4g 96s, as the plan counts them")
+    H.eq(Round(FM.PickRebuy({ purchases = {} }, HIDE, 170).unit), 60300, "170: the average")
 end)
 
 H.test("material reference: the latest snapshot's time when the view has none, nothing for an older scan's view", function()
@@ -278,8 +323,8 @@ H.test("material reference: the history line of \"Past 3 days\" keeps the latest
     H.eq(line:match("|2300:([^:]*):"), FM.Enc(1044), "the history holds the ladder's 10s 44c")
 end)
 
--- Picks: Hillman's Cloak ("801") sells at 1g and needs one Medium Leather ("900") per craft; the AH lists plenty at
--- 10s, the scans of 8 hours saw 15s
+-- Picks: Hillman's Cloak ("801") sells at 1g and needs one Medium Leather ("900") per craft; the AH lists 20 at 10s and
+-- the others at 20s, the scans of 8 hours saw 15s
 H.test("material reference: Picks counts the AH units at the reference, its buy step says what the AH asks", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
         "scan/Ledger.lua", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/Cost.lua",
@@ -308,8 +353,9 @@ H.test("material reference: Picks counts the AH units at the reference, its buy 
     end
     r.items["801"] = { d = table.concat(cloak, ";") }
     r.items["900"] = { d = table.concat(Scans({}, 480, 0, 1500), ";") }
+    local leather = { { 1000, 20 }, { 2000, 100000 } }
     local view = { t = env.clock, Get = function(key)
-        if key == "900" then return { ladder = { { 1000, 100000 } }, qty = 100000, own = 0 } end
+        if key == "900" then return { ladder = leather, qty = 100000, own = 0 } end
         return { ladder = { { 10000, 50 } }, qty = 50, own = 0 }
     end }
     local function Plan()
@@ -340,4 +386,13 @@ H.test("material reference: Picks counts the AH units at the reference, its buy 
     H.eq(Round(pick.invest / (pick.made or pick.amount)), 1200, "the reference, at most the vendor's 12s")
     local steps = table.concat(pick.steps, " > ")
     H.eq(steps:find("up to " .. FM.FormatMoney(1000), 1, true) ~= nil, true, "bought on the AH at 10s: " .. steps)
+    -- the price has fallen (FRV-1143): 3 times the pick's leather are listed at 10s; one unit fewer, and none of them counts
+    -- at it, also those of the crafts planned before the last one
+    FM.VendorUnit = function() return nil end
+    leather = { { 1000, 3 * made }, { 2000, 100000 } }
+    pick = Plan()
+    H.same({ pick.made or pick.amount, Round(pick.invest) }, { made, 1000 * made }, "at the AH's 10s")
+    leather = { { 1000, 3 * made - 1 }, { 2000, 100000 } }
+    pick = Plan()
+    H.same({ pick.made or pick.amount, Round(pick.invest) }, { made, 1500 * made }, "all of them at the average again")
 end)

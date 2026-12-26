@@ -156,11 +156,6 @@ function ns.CreateEnchants(parent, width)
     return section
 end
 
--- Why a slot has no enchant to show
-local function NoneText()
-    return ns.GetDB().onlyMyEnchants and L.ENCHANTS_NONE_MINE or L.ENCHANTS_NONE
-end
-
 -- Fill a section with a slot's best enchants; returns its height. kind: the weapon's subclass, seal: whether to say that
 -- the enchant should wait for the seal
 function ns.RefreshEnchants(section, slot, kind, seal)
@@ -185,7 +180,10 @@ function ns.RefreshEnchants(section, slot, kind, seal)
         section.blocks[i].spell = nil
         section.blocks[i]:Hide()
     end
-    local note = #top == 0 and NoneText() or not ns.HasPrices() and L.ENCHANTS_NO_PRICES or nil
+    local note = not ns.HasPrices() and L.ENCHANTS_NO_PRICES or nil
+    if #top == 0 then
+        note = ns.NoEnchantText(slot, by, kind, ns.GetDB().onlyMyEnchants)
+    end
     section.note:SetShown(note ~= nil)
     if note then
         section.note:SetText(note)
@@ -282,7 +280,7 @@ local function BestText(piece)
     if piece.status == "done" then
         return L.ENCHANT_DONE, COLORS.GREEN, ""
     elseif not piece.best then
-        return L.ENCHANT_NOTHING, COLORS.GREY, ""
+        return piece.notOpen and L.ENCHANT_NOT_OPEN or L.ENCHANT_NOTHING, COLORS.GREY, ""
     end
     local spell = piece.best.spell
     local cost = ns.EnchantCost(spell, ns.MaterialPrice)
@@ -313,6 +311,7 @@ function ns.RefreshEnchantsTab(tab, shown)
     local piece, first
     for _, worn in ipairs(gear) do
         worn.status, worn.best = ns.EnchantStatus(worn.link, worn.slot, by, worn.kind, allowed)
+        worn.notOpen = not worn.best and ns.NothingOpen(worn.slot, by, worn.kind)
         piece = worn.place == chosen and worn or piece
         first = first or (worn.status ~= "done" and worn.best and worn) or nil
     end

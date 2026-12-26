@@ -14,7 +14,7 @@ local math_min = math.min
 local AH_CUT, MARGIN, HISTORY_MIN, WINDOW_12H = TC.AH_CUT, TC.MARGIN, TC.HISTORY_MIN, TC.WINDOW_12H
 local VENDOR_MIN_PROFIT, FLIP_SLICE, Minutes, FpView = TC.VENDOR_MIN_PROFIT, TC.FLIP_SLICE, TC.Minutes, TC.FpView
 local CraftRow, Track, PruneHistory, AddHistory = TC.CraftRow, TC.Track, TC.PruneHistory, TC.AddHistory
-local Averages = TC.Averages
+local Averages, RefitRows = TC.Averages, TC.RefitRows
 local FlipItem = TC.FlipItem
 local Reading, UsualNow, FlipRow, FlipRowNow = TC.Reading, TC.UsualNow, TC.FlipRow, TC.FlipRowNow
 local AddDeposit = TC.AddDeposit
@@ -68,12 +68,13 @@ local function CraftedKeys(sources)
 end
 
 -- The craft numbers "Past 3 days" averages stay the latest scan's alone (FRV-196): a row a material's reference
--- price raised is priced again without references for the history line (its sell price judged the same way)
+-- price raised, or one the budget prices for fewer crafts than the others (FRV-1143), is priced again without either for the
+-- history line (its sell price judged the same way)
 local function LadderRows(rows, view)
     local ladderView
     local out = {}
     for i, row in ipairs(rows) do
-        if row.refUsed and row.craft then
+        if (row.refUsed or row.batchMore) and row.craft then
             ladderView = ladderView or setmetatable({ noRef = true }, { __index = view })
             local again = CraftRow(row.craft, ladderView)
             JudgeSell(again)
@@ -259,6 +260,8 @@ function FM.StartTrade(planOnly)
     local plan -- whether it makes a new plan, decided by the plan step
     -- the moment of a plan it makes, also of one asked for while it runs: what it counts is read from now on
     pass.plan = now
+    local function Budget() return FM.PlanFunds and FM.PlanFunds(now).budget or nil end
+    local budget = Budget() -- what the rows are priced for (CraftRow)
     local nowMinutes = Minutes(now)
     local latestMinutes = Minutes(r.last.t)
     local view = FpView(r.last)
@@ -334,6 +337,7 @@ function FM.StartTrade(planOnly)
             end
         end
         out.setRows = rows
+        if budget then RefitRows(out, view, Budget()) end -- (the rows kept, or your gold and Invest since they were made)
     end
 
     -- Min item sell includes one lost deposit for a stack, of the length the listing runs (AddDeposit); measured or
@@ -363,11 +367,8 @@ function FM.StartTrade(planOnly)
             end), done)
         end,
         function(done)
-            local rows = {}
-            for _, craft in ipairs(sources.crafts) do
-                rows[#rows + 1] = CraftRow(craft, view)
-            end
-            out.crafts = rows
+            out.crafts = {}
+            for _, craft in ipairs(sources.crafts) do out.crafts[#out.crafts + 1] = CraftRow(craft, view, budget) end
             done()
         end,
         function(done)
@@ -447,7 +448,7 @@ function FM.StartTrade(planOnly)
                 if row.learned == false then rows[#rows + 1] = row end
             end
             for _, craft in ipairs(sources.later or {}) do
-                local row = CraftRow(craft, view)
+                local row = CraftRow(craft, view, budget)
                 JudgeSell(row)
                 rows[#rows + 1] = row
             end
@@ -488,7 +489,7 @@ function FM.StartTrade(planOnly)
                 end
             end
             Sliced(jobs, 20, Safe(function(job)
-                local row, base = CraftRow(job.craft, view), job.base
+                local row, base = CraftRow(job.craft, view, budget), job.base
                 JudgeSell(row)
                 for _, field in ipairs({ "sellMin", "sellMax", "avgN", "rawMin", "rawMax", "avgQty", "sold12", "soldWide", "sold3d",
                     "buyersDay", "ownPace" }) do

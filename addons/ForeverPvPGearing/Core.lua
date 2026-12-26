@@ -1021,12 +1021,14 @@ local SAME_VALUE = 0.001
 
 -- The enchants of a slot for a class, the best first: { { spell, value }, ... }; of the same worth the lower skill
 -- comes first, one from a quest or a drop last. Those whose amount is not known follow without a value, those worth
--- nothing are left out. kind: the weapon's subclass (nil: any); allowed(spell): whether one may be listed (nil: all)
-function ns.RankEnchants(slot, by, kind, allowed)
+-- nothing are left out, and so are those of content that is not open (ns.ENCHANTS_NOT_OPEN); notOpen: only these.
+-- kind: the weapon's subclass (nil: any); allowed(spell): whether one may be listed (nil: all)
+function ns.RankEnchants(slot, by, kind, allowed, notOpen)
     slot = ns.EnchantSlot(slot)
     local list, bit = {}, ns.CLASS_BITS[by.class]
     for spell, enchant in pairs(ns.ENCHANTS) do
         local fits = HasClass(enchant.classes, bit or 1) and (not (enchant.kinds and kind) or enchant.kinds[kind])
+            and (ns.ENCHANTS_NOT_OPEN[spell] ~= nil) == (notOpen == true)
         for _, place in ipairs(fits and enchant.slots or {}) do
             if place == slot and (not allowed or allowed(spell)) then
                 local value = ns.EnchantValue(spell, slot, by)
@@ -1058,7 +1060,8 @@ function ns.LinkEnchant(link)
     return enchant and enchant > 0 and enchant or nil
 end
 
--- How a worn piece stands: "none" (no enchant on it), "better" (there is a better one), "done" (it has the best one), or
+-- How a worn piece stands: "none" (no enchant on it), "better" (there is a better one), "done" (it has the best one, or
+-- one of content that is not open where nothing else is worth anything), or
 -- "unknown" (nobody knows what the one on it is worth, or there is none to compare it with). Also the slot's best
 -- enchant ({ spell, value }), nil for none
 function ns.EnchantStatus(link, slot, by, kind, allowed)
@@ -1072,6 +1075,10 @@ function ns.EnchantStatus(link, slot, by, kind, allowed)
     end
     local spell = ns.ENCHANT_SPELL[enchant]
     local value = spell and ns.EnchantValue(spell, ns.EnchantSlot(slot), by)
+    if value and value > SAME_VALUE and not best and ns.ENCHANTS_NOT_OPEN[spell] then
+        -- from content that is not open: what can be had now has nothing for this slot
+        return "done"
+    end
     if not (value and best) then
         return "unknown", best
     end
