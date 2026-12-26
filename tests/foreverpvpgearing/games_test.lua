@@ -611,6 +611,17 @@ H.test("/fpg games and /fpg rates", function()
     Has(text, "an hour: 1,800 Honor, 5 marks, 300 Rank Points")
     Has(text, "an hour with the queue: 1,350 Honor, 4 marks, 240 Rank Points")
     Has(text, "Alterac Valley: not known yet (0 of 3 games played to the end), estimate: 1.7 marks a game")
+    -- a queue never read: the average wait of all (FRV-1162)
+    H.eq(text:find("~", 1, true), nil, "no estimate")
+    for i = 1, 3 do
+        games[3 + i] = { battleground = AB, result = "loss", entered = START + i * 86400, left = START + i * 86400 + 900,
+            honor = 200, rank = 100, marks = { [ARATHI] = 1 } }
+    end
+    text = Type("rates")
+    Has(text, "Arathi Basin: games 3 (won 0, lost 3, draws 0, left early 0), win rate 0%, 15 min a game and ~5 min in the "
+        .. "queue (not read yet: the average of your other battlegrounds)")
+    Has(text, "an hour: 800 Honor, 4 marks, 400 Rank Points")
+    Has(text, "an hour with the queue: ~600 Honor, ~3 marks, ~300 Rank Points")
 end)
 
 H.test("/fpg debug names what the client answers about the match", function()

@@ -161,6 +161,7 @@ FRV-690. The quests, what was checked where and what is not known are in [`docs/
 - **The result** comes when the match is complete; left before that it is "left". `GetBattlefieldWinner` counts only from `Engaged` on: while the gates are closed it can still be the last match's
 - **The scoreboard row** is read at the end and again 1 and 3 s later: every field of it can be hidden, each is kept only when `issecretvalue` lets it
 - **Rates** are made of the newest 20 games of a battleground and `known` from 3 played to their end (the plan fills fewer up, `ns.PlayRates`); games at a cap are left out of that average (`capped`, `rankCapped`, `marksFull`). An hour is an hour inside, "with the queue" adds the wait, of which only the part after the game before counts
+- **A queue never read** (FRV-1162): `ns.GameRates` takes the average wait of all battlegrounds (`averageWait`, the table's from its period) and sets `waitEstimate`; the table, the advice, `/fpg rates` and the plan all go by that `wait` and `queued`, and the first three mark the number with "~". With some of its games read a battleground keeps its own average
 
 ## The plan
 

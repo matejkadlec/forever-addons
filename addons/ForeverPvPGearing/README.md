@@ -55,7 +55,7 @@ The second tab of the window, made of the battlegrounds the AddOn has recorded f
 - **The table** has a row for each battleground and one for all of them, for **This week** (the PvP week, from one weekly reset to the next), the **Last 7 days** or **All time**
   - A `?` stands where fewer than 3 games tell the number
   - `Length` is the time from entering to leaving. `Honor`, `Rank Pts` and `Marks` are what one game gives on average, games you left early included
-  - `Honor/h` is Honor an hour. `With queue time` counts your waiting too, where the game told it; without it only the time inside counts
+  - `Honor/h` is Honor an hour. `With queue time` counts your waiting too; without it only the time inside counts. A battleground whose queue was never read counts with the average wait of your other battlegrounds: its number is marked, "~750", and the row's tooltip says so. Where no queue was read at all, the numbers have none, and the tooltip of `With queue time` tells you
   - Games that ended at the Honor cap are left out of both Honor numbers, those that ended at the week's cap of Rank Points or with full marks out of those: they would make a battleground look worse than it is. `Leave games at the Honor cap out of the averages` in the settings, when off, counts the first kind
   - Point at a row for its draws, the games you left early and how many games the Honor comes from
 - **Your last 20 games:** when, where, the result, the length, the wait in the queue, what it gave, and your killing blows (KB), honorable kills (HK), deaths, damage and healing. The last five are empty where the game did not tell them

@@ -20,9 +20,16 @@ The AddOn's folder is `ForeverFreeMarket` and its command is `/ffm` (also `/fore
 
 ## Shared market data
 
-Forever Free Market has a hidden channel for all its players on your realm and faction, over which their copies share market data. What goes over it are hidden data messages between the copies, which nobody sees in the chat. This is always on and there is no setting for it (turning the marketplace off with `/ffm off` leaves the channel). If you do not want it, do not use the AddOn.
+Forever Free Market has a hidden channel for its players on your realm and faction, over which their copies share market data. What goes over it are hidden data messages between the copies, which nobody sees in the chat.
 
-**What your game sends to other players' copies**
+**It is your choice, and it works both ways:** share your data and get everyone's, or neither. A dialog asks you once, some seconds after your first login (once the tour is over, if you take it):
+
+- **Share and receive:** your copy joins the channel, sends what is listed below and receives the same from the others
+- **No, thanks**, or no answer yet: your copy does not join the channel, sends nothing and receives nothing. Everything else in the AddOn works the same
+
+You can change your answer at any time, without a `/reload`: "Share market data" in the settings (`/ffm options`, General). Close the dialog with Esc and it asks again at your next login. A version that would send anything beyond this list asks you again. Turning the marketplace off with `/ffm off` leaves the channel too.
+
+**What your game sends to other players' copies when you share**
 
 - Now: the version number of your copy, nothing else
 - With later versions, each named in the changelog:
@@ -40,12 +47,12 @@ Forever Free Market has a hidden channel for all its players on your realm and f
 
 **What cannot be hidden**
 
-- The game puts your character's name on every one of these messages and lists your character in the channel while you are online. Forever Free Market neither shows nor saves these names, but another player's AddOn could read them
+- The game puts your character's name on every one of these messages and lists your character in the channel while you are online and share. Forever Free Market neither shows nor saves these names, but another player's AddOn could read them
 - So other players can find out that your character uses Forever Free Market and, once later versions send them, when it scanned the Auction House and how its listings of a day ended
 
 **What your game receives:** the same from the other players, now their version numbers. Forever Free Market buys and posts only at prices your own game has read at the Auction House at that moment.
 
-`/ffm share` shows whether the channel is joined and what was sent and received. The channel is in no chat window and takes a number behind your own channels, so `/1`, `/2` and the others stay as they are.
+`/ffm share` shows whether sharing is on, whether the channel is joined and what was sent and received. The channel is in no chat window and takes a number behind your own channels, so `/1`, `/2` and the others stay as they are.
 
 ## Install
 
@@ -211,7 +218,7 @@ Right-click a row > Watch item price..., or `/ffm watch <item>`: get told when a
 | `/ffm wipe confirm` | Deletes all data of this realm and faction: the market data, your own logs, the Profit history, your picks and the sniper's list |
 | `/ffm help` | The commands, and the help page |
 | `/ffm status`, `/ffm scanlog`, `/ffm held` | What is stored, the last scans and what the Profit tab holds (for bug reports) |
-| `/ffm share`, `/ffm share probe` | The shared channel: whether it is joined, what was sent and received, how many players were heard (no names); `probe` tests how many messages the game lets through (about 40 seconds) |
+| `/ffm share`, `/ffm share probe` | Shared market data: whether sharing is on and the channel joined, what was sent and received, how many players were heard (no names); `probe` tests how many messages the game lets through (about 40 seconds) |
 | `/ffm perf`, `/ffm perf <on\|off>` | How long the marketplace's last computing and the last gear scoring took, step by step, and what the last ones took by kind and by what started them (for reports of a slow window); `on`: a chat line after each one (also Settings > General > Chat > "Chat line after each computing") |
 | `/ffm debug layout` | Lists every text that reaches past the edge of a window you have open (for a report of a text outside its window) |
 

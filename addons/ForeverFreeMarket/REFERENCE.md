@@ -808,10 +808,24 @@ never lists a tab, click or command the AddOn does not have:
 
 ## Shared channel (1.235, FRV-819: share/)
 
-The copies of the AddOn on one realm and faction talk over one hidden chat channel, `ForeverFreeMarket`. Always on, without
-a setting (the maintainer's decision, FRV-813); left while the marketplace is off. The design and the reasons are in
+The copies of the AddOn on one realm and faction talk over one hidden chat channel, `ForeverFreeMarket`: those of the players
+who said yes (below; always on until 1.236), and only while the marketplace is on. The design and the reasons are in
 FRV-804's comments. This version sends only the hello; the records follow with FRV-820, FRV-822 and FRV-824.
 
+* **The answer** (1.237, FRV-1171, `share/Consent.lua`): one for both directions, so nobody only takes. Saved for the
+  account as `ForeverMarketDB.shareAnswer` = `{ answer = "yes" | "no", terms }`, nil = not asked (saved data of an
+  always-on version too). Only a yes joins the channel; without one no placeholder is joined either, nothing is sent, the
+  hello included, and what arrives anyway is dropped. `terms` is the number of the text the yes was given to
+  (`FM.SHARE_TERMS`): a version that sends anything beyond the text raises it, and a yes to a lower one counts as not
+  asked; a no stays a no
+* **The dialog** (`ui/ShareAsk.lua`, the text `FM.GUIDE.shareAsk`): a window of the AddOn's own (not `StaticPopup`, whose
+  shared frames AddOns taint), 8 seconds after the first loading screen, "Share and receive" and "No, thanks" in the same
+  size. It waits for the end of a fight and of the tour (a new install's welcome and a tour that waits for a window
+  included) and while the marketplace is off, and goes away until then when one of them starts while it is up. Esc closes
+  it without an answer: it comes again at the next login or `/reload`
+* **Changing it:** "Share market data" in Settings > General, with the dialog's text as its tooltip. Off leaves the
+  channel (in a fight: after it) and drops what the others sent; on joins it and says hello again. The page's Defaults
+  leave it alone. The text never says that a changed copy is noticed: no AddOn can tell (FRV-804)
 * **A message** is printable text of at most 255 bytes under the prefix `ForeverFreeMkt` and stands on its own:
   `1h6842A:1.235.0?` = the protocol version (`1`, one character: 0-9, A-Z, a-z), the kind of record (`h`), the auction
   house (the realm number of the sender's GUID and `A` or `H`), `:` and the record. Dropped and counted, never an error:
@@ -837,9 +851,9 @@ FRV-804's comments. This version sends only the hello; the records follow with F
   whichever was there first
 * **Where it is told:** this AddOn's `README.md` (Shared market data), the help page's Shared data and the `CHANGELOG.md`,
   which names what a version starts to send. Nothing about the channel is written into the chat by itself (the
-  maintainer's decision, FRV-1168; 1.235 and 1.236 up to 1.236.1 printed one line per account, whose mark
+  maintainer's decision, FRV-1168; the dialog and the checkbox are the only places on the screen; 1.235 and 1.236 up to 1.236.1 printed one line per account, whose mark
   `ForeverMarketDB.shareTold` is removed at load)
-* **`/ffm share`** prints the channel's state, what was sent and received by kind, the game's last answer, what was dropped
+* **`/ffm share`** prints whether sharing is on and where to change it (off: only that and the channel), the channel's state, what was sent and received by kind, the game's last answer, what was dropped
   and why, how many players were heard with their versions (never a name; kept in memory only) and the channel's messages of
   the last 10 minutes. **`/ffm share probe`** sends up to 20 test messages at once until the game refuses one, then after 15
   seconds every byte value but 0 in eight messages, and prints what was taken and what came back. It uses the prefix
@@ -4511,7 +4525,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     window you clicked last is on top." and "Reset window positions" (1.180, FRV-597, see Window scale and places);
     *Display* "Date format" (`dateFormat`, 1.180, FRV-600, see Dates); *Chat* "Chat lines for automatic scans" (`chatSummary`, on) and "Chat line at
     login with the keys" (`chatLogin`, on, 1.173, FRV-595) and "Chat line after each computing" (`timingChat`, off, 1.205.2,
-    FRV-637: what `/ffm perf on` sets); *Integrations* (*Other AddOns* until 1.198) "Feed Auctionator from Forever Free Market"
+    FRV-637: what `/ffm perf on` sets); *Shared market data* "Share market data" (1.237, FRV-1171; no setting but the
+    account's `shareAnswer`, see Shared channel; Defaults leave it alone); *Integrations* (*Other AddOns* until 1.198) "Feed Auctionator from Forever Free Market"
     (`feedAuctionator`; with Chat one group *Integration and display* until 1.172; "Show Forever Free Market's lines on
     item tooltips", `tooltip`, there until 1.150)
   * **Marketplace**: *Table* "Hide outlier rows (Craft, Flip)" (`tableNoOutliers`; "Tooltips only while Shift is held",

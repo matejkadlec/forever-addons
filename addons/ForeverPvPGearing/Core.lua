@@ -801,11 +801,12 @@ end
 
 -- What the newest games of a battleground (nil: of all) gave, or with since (epoch seconds) every one entered from then
 -- on: { games, wins, losses, draws, left, known, winRate (nil without a result), minutes = in a game, wait = minutes in
--- its queue (nil when never read), honor, rank, marks }, the last three { game = a game's average, hour, queued = an hour
--- with the queue's wait, count = the games it is made of }, nil when no game tells it. Games at the Honor cap do not
--- count for Honor (withCapped: they do), those at the week's Rank Point cap not for Rank Points, and those that filled
--- the marks not for marks
-function ns.GameRates(games, battleground, since, withCapped)
+-- its queue, honor, rank, marks }, the last three { game = a game's average, hour, queued = an hour with the queue's
+-- wait, count = the games it is made of }, nil when no game tells it. Games at the Honor cap do not count for Honor
+-- (withCapped: they do), those at the week's Rank Point cap not for Rank Points, and those that filled the marks not for
+-- marks. When none of the games has its wait read, averageWait (minutes, that of all battlegrounds) stands in for it and
+-- waitEstimate is true (FRV-1162); without one either wait is nil and queued is the same as hour
+function ns.GameRates(games, battleground, since, withCapped, averageWait)
     local rates = { games = 0, wins = 0, losses = 0, draws = 0, left = 0 }
     local sums = { honor = { 0, 0, 0 }, rank = { 0, 0, 0 }, marks = { 0, 0, 0 } }
     local hours, wait, waits = 0, 0, 0
@@ -849,27 +850,30 @@ function ns.GameRates(games, battleground, since, withCapped)
     if rates.games > 0 then
         rates.minutes = hours * 60 / rates.games
     end
-    local waitHours = waits > 0 and wait / waits or nil
-    rates.wait = waitHours and waitHours * 60
+    if waits > 0 then
+        rates.wait = wait / waits * 60
+    elseif rates.games > 0 and averageWait then
+        rates.wait, rates.waitEstimate = averageWait, true
+    end
     for name, sum in pairs(sums) do
         local amount, time, count = sum[1], sum[2], sum[3]
         if count > 0 and time > 0 then
             rates[name] = { game = amount / count, hour = amount / time,
-                queued = amount / (time + count * (waitHours or 0)), count = count }
+                queued = amount / (time + count * (rates.wait or 0) / 60), count = count }
         end
     end
     return rates
 end
 
 -- The rates of every battleground and of all together: { [battleground] = ns.GameRates, all = ... }. Each battleground
--- has estimate = the marks of a game by the built-in estimate and the player's share of wins, for as long as its own
--- games do not tell them. withCapped: as ns.GameRates
+-- counts the average wait of all while its own was never read, and has estimate = the marks of a game by the built-in
+-- estimate and the player's share of wins, for as long as its own games do not tell them. withCapped: as ns.GameRates
 function ns.AllRates(games, withCapped)
     local all = ns.GameRates(games, nil, nil, withCapped)
     local rates = { all = all }
     local share = all.known and all.winRate or WIN_SHARE
     for _, mark in ipairs(ns.MARKS) do
-        local one = ns.GameRates(games, mark.battleground, nil, withCapped)
+        local one = ns.GameRates(games, mark.battleground, nil, withCapped, all.wait)
         one.estimate = MARKS_WIN * share + MARKS_LOSS * (1 - share)
         rates[mark.battleground] = one
     end

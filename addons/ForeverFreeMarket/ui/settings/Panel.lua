@@ -167,7 +167,7 @@ function FM.RegisterSettingsPanel()
     defaults:SetText("Defaults")
     defaults:SetScript("OnClick", function() FM.AskSettingsDefaults(SP.page, FM.SettingsTab()) end) -- ui/SettingsDefaults.lua
     defaults:SetScript("OnEnter", function(self)
-        ShowTip(self, nil, "Defaults", "Asks what goes back to its default: the settings of this tab or of every tab, and if you like what is set in the windows. Enable marketplace, Enable sniper and the Settings scope stay; a chat line offers Undo.")
+        ShowTip(self, nil, "Defaults", "Asks what goes back to its default: the settings of this tab or of every tab, and if you like what is set in the windows. Enable marketplace, Enable sniper, Share market data and the Settings scope stay; a chat line offers Undo.")
     end)
     defaults:SetScript("OnLeave", HideTip)
 

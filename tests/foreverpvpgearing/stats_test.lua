@@ -66,6 +66,39 @@ H.test("one row per battleground and one of all, a ? under three games", functio
     H.eq(Cells(ns, rows[#rows]), "All battlegrounds | 5 | 1 | 3 | 25% | 24 min | 270 | 675 | 100 | 1", "all")
 end)
 
+-- The maintainer's games of FRV-1162: nine in Arathi Basin before the queue was recorded, three in Warsong Gulch with it
+local function UnreadQueue()
+    local list = {}
+    for i = 1, 9 do list[i] = { AB, "loss", 40 - i, 8319 / 9 / 60, 275 } end
+    for i = 1, 3 do list[9 + i] = { WSG, "win", 10 - i, 791 / 3 / 60, 440, 0, { queue = 402 } } end
+    return list
+end
+
+local HOUR_COLUMN = 8
+
+H.test("FRV-1162: a queue never read counts with the average wait of all battlegrounds, as an estimate", function()
+    local ns = Load()
+    local column = ns.STAT_COLUMNS[HOUR_COLUMN]
+    H.eq(column.key, "hour", "the column")
+    local function Hours(list, queue)
+        local cells = {}
+        for i, row in ipairs(ns.StatRows(Games(list), 0)) do cells[i] = ns.CellText(column, row, "?", queue) end
+        return table.concat(cells, " ")
+    end
+    local list = UnreadQueue()
+    -- in the order of ns.MARKS, then all: 2,475 Honor in 8,319 s inside and nine waits of 402 s
+    H.eq(Hours(list, true), "2,380 ~746 ? ? 980", "the total lies between the two")
+    H.eq(Hours(list, false), "6,008 1,071 ? ? 1,500", "without the queue nothing is an estimate")
+    local rows = ns.StatRows(Games(list), 0)
+    ns.SortBy(rows, column, false, true)
+    H.eq(rows[1].battleground, AB, "sorted by the number shown")
+    -- one read: its own average, 60 s, and that of all is 316.5 s
+    list[1][7] = { queue = 60 }
+    H.eq(Hours(list, true), "2,380 1,006 ? ? 1,058", "its own average from the first one read")
+    for _, game in ipairs(list) do game[7] = nil end
+    H.eq(Hours(list, true), Hours(list, false), "none read anywhere: no wait, no estimate")
+end)
+
 H.test("all time is not cut at the newest 20 games, and the queue still counts from the game before", function()
     local ns = Load()
     local list = {}
@@ -192,6 +225,20 @@ H.test("the advice: else the battleground that pays best, else what is not known
     H.eq(ns.QueueAdvice(Aim(), ns.AllRates({})), unknown, "no game")
     H.eq(ns.QueueAdvice(Aim(), ns.AllRates(Games({ { AB, "left", 7, 10, 300 } }))), unknown, "one left early")
     H.eq(ns.QueueAdvice(Aim(), ns.AllRates(Games({ { AB, "win", 7, 10, 5, 0, { capped = true } } }))), unknown, "at the cap")
+end)
+
+H.test("FRV-1162: the advice calls the battleground best that has the highest Honor/h in the table", function()
+    local ns = Load()
+    local list = UnreadQueue()
+    H.eq(ns.QueueAdvice(Aim(), ns.AllRates(Games(list))),
+        "Warsong Gulch pays you best: 2,380 Honor an hour over your last 3 games", "its queue was read")
+    -- 900 Honor an hour with the queue: below Arathi Basin's 1,071 without one, above its 746
+    for i = 10, 12 do list[i][5] = 166.4 end
+    H.eq(ns.QueueAdvice(Aim(), ns.AllRates(Games(list))),
+        "Warsong Gulch pays you best: 900 Honor an hour over your last 3 games", "Arathi Basin's wait counts")
+    for i = 10, 12 do list[i][5] = 100 end
+    H.eq(ns.QueueAdvice(Aim(), ns.AllRates(Games(list))),
+        "Arathi Basin pays you best: ~746 Honor an hour over your last 9 games", "the best is the estimate")
 end)
 
 H.test("the advice from the first game on: the only battleground known, then the best by what its own games gave", function()
@@ -365,6 +412,32 @@ H.test("the tab: the period, the queue's switch, the order, the last games", fun
     for _, row in ipairs(tab.rows) do
         for _, cell in ipairs(row.cells) do H.eq(cell.color, nil, "no color in the table") end
     end
+end)
+
+H.test("FRV-1162: the tab marks the estimate, and the tooltips say what stands in for the wait", function()
+    local _, env = Opened(Games(UnreadQueue()))
+    local tab = env.tab
+    local function Tip(frame)
+        env.tip = {}
+        frame.scripts.OnEnter(frame)
+        return table.concat(env.tip, "\n")
+    end
+    local plain = "Draws: 0, left early: 0. The Honor comes from 9 of 9 games"
+    local counts = "Honor an hour counts the time you waited in the queue. ~ marks a number that counts the average wait of "
+        .. "your other battlegrounds"
+    Has(Row(tab.rows[2]), "Arathi Basin | 9 | 0 | 9 | 0% | 15 min | 275 | ~746 |")
+    H.eq(Tip(tab.rows[2]), plain .. ". Its queue was not read yet, so the average wait of your other battlegrounds counts "
+        .. "(7 min)", "the row")
+    H.eq(Tip(tab.rows[1]), "Draws: 0, left early: 0. The Honor comes from 3 of 3 games", "one with its queue")
+    H.eq(Tip(tab.controls.queue), counts, "the switch")
+    tab.controls.queue.checked = false
+    Click(tab.controls.queue)
+    Has(Row(tab.rows[2]), "| 275 | 1,071 |")
+    H.eq(Tip(tab.rows[2]), plain, "no wait counts, none is told")
+    local list = UnreadQueue()
+    for _, game in ipairs(list) do game[7] = nil end
+    _, env = Opened(Games(list))
+    H.eq(Tip(env.tab.controls.queue), counts .. ". No queue was read in these games yet, so the numbers have none", "none read")
 end)
 
 H.test("Reset statistics asks in the window, and deletes only on Delete", function()

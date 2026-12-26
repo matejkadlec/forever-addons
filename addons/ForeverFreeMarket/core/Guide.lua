@@ -352,7 +352,7 @@ GUIDE.commands = {
     { word = "scanlog", args = "[n]", text = "The last deep scan attempts (10 without n): what the AH was busy with and what came back", level = "debug" },
     { word = "perf", args = "[on|off]", text = "What started the last computings of the marketplace, with Auto-refresh on or off and whether each made a new Picks plan; how long the last one and the last gear scoring took, step by step, and the last ones by kind and by what started them; on: a chat line after each one", level = "debug" },
     { word = "debug", args = "layout", text = "Lists every text that reaches past the edge of a window you have open", level = "debug" },
-    { word = "share", args = "[probe]", text = "The shared channel: whether it is joined, what was sent and received and how many players were heard; probe tests how many messages the game lets through", level = "debug" },
+    { word = "share", args = "[probe]", text = "Shared market data: whether sharing is on and the channel joined, what was sent and received and how many players were heard; probe tests how many messages the game lets through", level = "debug" },
     { word = "exclude", usage = "exclude / include", args = "<item links or IDs>",
         text = "Ignore items in the marketplace and its picks (or right-click a row > Ignore this item)", level = "more" },
     { word = "include", alias = "exclude" },
@@ -401,13 +401,41 @@ GUIDE.helpWheel = "Sniping runs: the mouse wheel buys, also over this page. Scro
 -- line in the chat (FRV-1168). README.md says the same in more words and CHANGELOG.md names what a version starts to
 -- send: change them together, and never let them say less than what is sent
 GUIDE.shared = {
-    { name = "Always on", text = "Your copy and those of the other players on your realm and faction exchange hidden data messages over a channel of their own; nobody sees them in the chat. There is no setting for it; it is left while the marketplace is off (/ffm off). If you do not want it, do not use the AddOn." },
+    { name = "Your choice", text = "Share and receive, or neither. With your yes, your copy and those of the other players on your realm and faction exchange hidden data messages over a channel of their own; nobody sees them in the chat. Without it your copy does not join the channel, sends nothing and receives nothing; everything else in the AddOn works the same. The AddOn asks once; \"Share market data\" in Settings > General changes it at any time. The channel is also left while the marketplace is off (/ffm off)." },
     { name = "Sent now", text = "The version number of your copy, nothing else." },
-    { name = "Sent by later versions", text = "The prices your full scans see, how your own listings ended (once a day: item, price, units, how many sold) and the vendor prices you saw. The changelog names the version that starts with it." },
+    { name = "Sent by later versions", text = "With the same yes: the prices your full scans see, how your own listings ended (once a day: item, price, units, how many sold) and the vendor prices you saw. The changelog names the version that starts with it. A version that sends anything beyond this asks you again." },
     { name = "Never sent", text = "Your purchases, what anything cost you, your profit and gold, the names of buyers and sellers, your bags, bank, recipes and professions, and what you search for, watch or snipe." },
     { name = "What cannot be hidden", text = "The game puts your character's name on every message and lists your character in the channel while you are online, so other players can see that you use the AddOn. Forever Free Market neither shows nor saves these names." },
-    { name = "/ffm share", text = "Shows what was sent and received." },
+    { name = "/ffm share", text = "Shows whether sharing is on, and what was sent and received." },
 }
+
+-- The question of the first login (FRV-1171, ui/ShareAsk.lua) and, with the same text, the tooltip of the settings'
+-- checkbox. It names every kind of data that is planned (FRV-820, FRV-822, FRV-824), so nobody is asked once per
+-- version: what a version sends beyond it needs a new text and a higher FM.SHARE_TERMS (share/Consent.lua). It never says
+-- that a changed copy is noticed or shut out: no AddOn can (FRV-804)
+GUIDE.shareAsk = {
+    title = "Share market data?",
+    yes = "Share and receive",
+    no = "No, thanks",
+    setting = "Share market data", -- the checkbox's label
+    { text = "Forever Free Market can share the prices your Auction House scans see, and give you those of everyone else on your realm and faction." },
+    { { name = "Now:", text = "only the version number of your copy is sent. The first prices come with a later update." },
+        { name = "Then you send:", text = "prices from your full scans, vendor prices you saw, and how your own listings ended." },
+        { name = "Never sent:", text = "your purchases, costs, profit or gold." } },
+    { text = "The game puts your character's name on the data. None of it appears in your chat." },
+    { text = "It works both ways: if you do not share, you get nothing from the others. Everything else in the AddOn works the same. You can change this in the settings at any time." },
+}
+
+-- That text in one string: its paragraphs with an empty line between them, the names in orange
+function FM.ShareAskText()
+    local paragraphs = {}
+    for i, paragraph in ipairs(GUIDE.shareAsk) do
+        local lines = {}
+        for j, line in ipairs(paragraph) do lines[j] = FM.COLOR.ORANGE .. line.name .. "|r " .. line.text end
+        paragraphs[i] = paragraph.text or table.concat(lines, "\n")
+    end
+    return table.concat(paragraphs, "\n\n")
+end
 
 ---------------------------------------------------------------- first steps
 

@@ -422,11 +422,14 @@ function ns.PrintGames()
     end
 end
 
--- "382 Honor, 2.3 marks, 110 Rank Points" of one kind of the rates (game, hour or queued), "?" for what is not known
+-- "382 Honor, 2.3 marks, 110 Rank Points" of one kind of the rates (game, hour or queued), "?" for what is not known,
+-- "~382 Honor" with a queue that was never read
 local function RateText(rates, kind)
-    local parts = {}
+    local parts, estimate = {}, kind == "queued" and rates.waitEstimate
     for _, name in ipairs({ "honor", "marks", "rank" }) do
-        parts[#parts + 1] = string_format(L.RATE[name], rates[name] and Short(rates[name][kind]) or "?")
+        local number = rates[name] and Short(rates[name][kind])
+        parts[#parts + 1] = string_format(L.RATE[name], number and estimate and string_format(L.ESTIMATED, number)
+            or number or "?")
     end
     return table_concat(parts, ", ")
 end
@@ -441,7 +444,7 @@ function ns.PrintRates()
         if one.known then
             local length = string_format(L.RATE_LENGTH, Short(one.minutes))
             if one.wait then
-                length = length .. string_format(L.RATE_WAIT, Short(one.wait))
+                length = length .. string_format(one.waitEstimate and L.RATE_WAIT_AVERAGE or L.RATE_WAIT, Short(one.wait))
             end
             ns.PrintLine(string_format("%s: %s, %s", name, string_format(L.RATE_GAMES, one.games, one.wins, one.losses,
                 one.draws, one.left, one.winRate and math_floor(one.winRate * 100 + 0.5) .. "%" or "?"), length))

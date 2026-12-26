@@ -285,7 +285,7 @@ Every click, modified click and mouse gesture the AddOn reads, with the hint the
 | `/ffm status`, `/ffm scanlog [n]`, `/ffm held` | What is stored; the last scan attempts; what "Held from the AH" is made of | Diagnosis |
 | `/ffm perf [on\|off]` | How long the last computing took, step by step, and the last ones by kind and by what started them | Diagnosis |
 | `/ffm debug layout` | Every text that reaches past the edge of an open window | Diagnosis |
-| `/ffm share`, `/ffm share probe` | The shared channel: its state, what was sent and received; a test of how many messages the game lets through | Diagnosis |
+| `/ffm share`, `/ffm share probe` | Shared market data: whether sharing is on, the channel's state, what was sent and received; a test of how many messages the game lets through | Diagnosis |
 | `/ffm wipe confirm` | Deletes all market data of this realm and faction | Dangerous; its help line is one of FRV-427's texts |
 
 `/jfa` (the shared file) lists the loaded first-party AddOns with their versions.
@@ -347,7 +347,7 @@ FRV-408 measured the first-run path and listed what a stranger does not understa
 
 | Moment | What he has to know then | Carried by |
 | ------ | ------------------------ | ---------- |
-| First login | The two keys; that the AddOn knows nothing before a scan; where the help is | The login line (exists), the tour's welcome, the help page's First steps |
+| First login | The two keys; that the AddOn knows nothing before a scan; where the help is; whether to share market data | The login line (exists), the tour's welcome, the help page's First steps, the dialog about shared market data once the tour is over (FRV-1171) |
 | On the way to the Auction House | Open each profession window once: recipes are read only then (seven professions are read; FRV-420). Trainers and recipe vendors likewise (FRV-424) | The tour's first waiting step, First steps, the empty-state texts |
 | First Auction House visit | The three buttons; the scan starts by itself, takes seconds and is allowed once per 15 minutes; closing the Auction House stops it | The tour's Auction House chapter, FRV-416's chat lines |
 | First open of the marketplace | What the window is and how old its data is; the four tab groups; a row is a button (click, right-click, hover); Shift for the inputs' tips; where the help is | The tour's Marketplace chapter, the footer, the `?` |

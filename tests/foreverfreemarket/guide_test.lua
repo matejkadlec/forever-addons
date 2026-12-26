@@ -329,7 +329,7 @@ local HELP_BEFORE = {
     { "scanlog [n]", "The last deep scan attempts (10 without n): what the AH was busy with and what came back" },
     { "perf [on|off]", "What started the last computings of the marketplace, with Auto-refresh on or off and whether each made a new Picks plan; how long the last one and the last gear scoring took, step by step, and the last ones by kind and by what started them; on: a chat line after each one" },
     { "debug layout", "Lists every text that reaches past the edge of a window you have open" },
-    { "share [probe]", "The shared channel: whether it is joined, what was sent and received and how many players were heard; probe tests how many messages the game lets through" },
+    { "share [probe]", "Shared market data: whether sharing is on and the channel joined, what was sent and received and how many players were heard; probe tests how many messages the game lets through" },
     { "exclude / include <item links or IDs>", "Ignore items in the marketplace and its picks (or right-click a row > Ignore this item)" },
     { "excluded", "List ignored items" },
     { "chars", "Your characters on this realm and faction: gold, last seen, saved bags, bank and mailbox" },

@@ -139,7 +139,7 @@ local function CreateControls(tab)
     controls.queue.Text:SetFontObject("GameFontHighlightSmall")
     controls.queue.Text:SetText(L.STATS_QUEUE)
     ns.SetTip(controls.queue, function()
-        return L.STATS_QUEUE_TIP
+        return tab.waitUnknown and L.STATS_QUEUE_TIP .. ". " .. L.STATS_QUEUE_NONE or L.STATS_QUEUE_TIP
     end)
     controls.queue:SetScript("OnClick", function(self)
         ns.SetOption("queueTime", self:GetChecked() and true or false)
@@ -188,8 +188,12 @@ function ns.CreateStatsTab(tab)
             if not entry or entry.games == 0 then
                 return nil
             end
-            return string_format(L.STATS_ROW_TIP, entry.draws, entry.left, entry.honor and entry.honor.count or 0,
+            local text = string_format(L.STATS_ROW_TIP, entry.draws, entry.left, entry.honor and entry.honor.count or 0,
                 entry.games)
+            if ns.IsHourEstimate(entry, ns.GetDB().queueTime) then
+                text = text .. ". " .. string_format(L.STATS_WAIT_TIP, ns.WaitText(entry.wait * 60))
+            end
+            return text
         end)
         tab.rows[i] = row
     end
@@ -221,6 +225,7 @@ local function RefreshTable(tab, games)
         not ns.GetDB().leaveCapped)
     -- the row of all stays the last
     local total = table_remove(rows)
+    tab.waitUnknown = total.games > 0 and not total.wait
     if sort.index then
         ns.SortBy(rows, ns.STAT_COLUMNS[sort.index], sort.descending, queue)
     end

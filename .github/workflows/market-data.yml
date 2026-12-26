@@ -1,0 +1,89 @@
+name: Market Data
+
+# Builds the data AddOn "Forever Free Market [Market Data]" from the feed server's Market Data packs and uploads it to
+# its CurseForge project (.github/scripts/release_market_data.py, FRV-818, tested by tests/run.sh; the maintainer's
+# guide is docs/releasing.md, Market Data). Without "Upload" ticked it is a dry run: the same packs, checks and zip, the
+# zip as the run's artifact, nothing uploaded. Any step that fails ends the run before the upload, so the last good file
+# stays on CurseForge. Agents only ever start the dry run.
+#
+# No schedule yet: the marketplace does not read the data before FRV-817, and switching it on is the maintainer's step.
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: 'Upload it to CurseForge (unticked: a dry run, the zip is the run''s artifact)'
+        default: false
+        type: boolean
+      type:
+        description: 'What it is on CurseForge. alpha: the CurseForge app gives it to nobody'
+        default: alpha
+        type: choice
+        options:
+          - alpha
+          - beta
+          - release
+
+permissions: {}
+
+jobs:
+  market-data:
+    name: Market Data
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # One at a time: two uploads of the same hour help nobody
+    concurrency:
+      group: market-data
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      UPLOAD: ${{ inputs.upload == true }}
+      RELEASE_TYPE: ${{ inputs.type }}
+    steps:
+      # The upload runs the reviewed code of master alone
+      - name: Only master uploads
+        if: env.UPLOAD == 'true' && github.ref != 'refs/heads/master'
+        run: |
+          echo "::error::Run the upload from the branch master"
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Lua 5.1
+        run: |
+          # Lua comes from Ubuntu's archive: the runner's Microsoft source is dropped, so its outage stops no release
+          grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
+          sudo apt-get update -q
+          sudo apt-get install -y -q lua5.1
+
+      - name: Fetch the packs and build the zip
+        id: build
+        env:
+          FEED_PACKS_TOKEN: ${{ secrets.FEED_PACKS_TOKEN }}
+        run: python3 .github/scripts/release_market_data.py build
+
+      - name: Load the AddOn in Lua 5.1 and check every pack
+        run: python3 .github/scripts/release_market_data.py check
+
+      - name: Look up the CurseForge game version
+        env:
+          CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
+        run: python3 .github/scripts/release_market_data.py metadata
+
+      - name: Keep the zip
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # GitHub serves it as <name>.zip holding the AddOn's zip: the suffix keeps the two apart
+          name: ${{ steps.build.outputs.name }}-artifact
+          path: ${{ steps.build.outputs.zip }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload to CurseForge
+        if: env.UPLOAD == 'true'
+        env:
+          CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
+        run: python3 .github/scripts/release_market_data.py upload

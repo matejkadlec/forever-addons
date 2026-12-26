@@ -13,6 +13,7 @@ as on the PC. Settings come from the environment:
   DATABASE_URL                                 postgresql://user:password@db:5432/feed (or the PG* variables)
   BLIZZARD_CLIENT_ID, BLIZZARD_CLIENT_SECRET   collect
   FEED_API_TOKEN                               serve: the bearer token the PC sends (long random string)
+  FEED_PACKS_TOKEN                             serve, optional: a second token that reads the packs and nothing else
   FEED_REGION (eu), FEED_RULESET (1 = PvP), FEED_HOUSE (110), FEED_FACTION (Alliance),
   FEED_BUCKET (realm bucket "Realm-Faction" that imports it, e.g. "CAMWOW EU4 Realm 2 PvP-Alliance")
   FEED_RECORD_HOURS (4), FEED_INTERVAL (1800 s), FEED_KEEP_DAYS (90, snapshots of that house kept), FEED_PORT (8080)
@@ -579,12 +580,15 @@ def health():
 
 
 FEED_SLOTS = threading.BoundedSemaphore(2)  # a 72 h download needs ~160 MB while it is built
+TOKEN_MIN = 24  # characters
+PACK_PATHS = ("/v1/packs", "/v1/pack")  # what FEED_PACKS_TOKEN opens (FRV-818: the workflow that releases the packs)
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "forever-market-feed"
     timeout = 30  # slow or stuck clients
     token = ""
+    packs_token = ""
 
     def log_message(self, fmt, *args):  # one line per request into the container log: no query, no headers
         path = (getattr(self, "path", "") or "").split("?")[0][:80]
@@ -604,10 +608,11 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def authorized(self):
+    def authorized(self, path):
         header = self.headers.get("Authorization") or ""
         given = header[7:] if header.startswith("Bearer ") else ""
-        return bool(self.token) and hmac.compare_digest(given.encode(), self.token.encode())
+        tokens = (self.token, self.packs_token) if path in PACK_PATHS else (self.token,)
+        return any([bool(token) and hmac.compare_digest(given.encode(), token.encode()) for token in tokens])
 
     def do_GET(self):
         url = urllib.parse.urlsplit(self.path)
@@ -615,7 +620,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/healthz":
                 self.send_json(*health())
                 return
-            if not self.authorized():
+            if not self.authorized(url.path):
                 self.send_json(401, {"error": "unauthorized"})
                 return
             if url.path == "/v1/status":
@@ -654,10 +659,16 @@ class Handler(BaseHTTPRequestHandler):
 
 def serve():
     token = env("FEED_API_TOKEN", "")
-    if len(token) < 24:
-        log.error("FEED_API_TOKEN missing or shorter than 24 characters")
+    if len(token) < TOKEN_MIN:
+        log.error("FEED_API_TOKEN missing or shorter than %d characters", TOKEN_MIN)
         return 1
     Handler.token = token
+    packs_token = env("FEED_PACKS_TOKEN", "")
+    if packs_token and len(packs_token) < TOKEN_MIN:
+        # the PC's feed does not stop for it: the packs just stay behind the first token
+        log.error("FEED_PACKS_TOKEN is shorter than %d characters: it is not accepted", TOKEN_MIN)
+        packs_token = ""
+    Handler.packs_token = packs_token
     server = ThreadingHTTPServer(("0.0.0.0", int(env("FEED_PORT", "8080"))), Handler)
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown, daemon=True).start())
     log.info("serving on port %s", server.server_address[1])
