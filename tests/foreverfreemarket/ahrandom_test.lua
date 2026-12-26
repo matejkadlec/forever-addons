@@ -66,7 +66,8 @@ local KNOWN = {
     { kind = "silent", text = "Post: the click did nothing and nothing was said", ticket = "FRV-1041", profile = "measured", seeds = { 6, 17, 18 } },
     { kind = "busy", text = "Post: the button went grey between the look and the click", ticket = "FRV-1041", profile = "evening", seeds = { 1, 11, 14 } },
     { kind = "busy", text = "Post: the click did nothing:  The AH is busy", ticket = "FRV-1041", profile = "errors", seeds = { 9, 16, 24 } },
-    -- (needs a post and a cancel to share the client's one waiting place: assumed, AH.BUSY.post)
+    -- (the cancel takes the place of a purchase, a search or a post that waits: that all kinds share the client's one waiting
+    -- place is assumed, AH.BUSY)
     { kind = "denied", text = "the chat says a cancel was not done, and then it goes through", ticket = "FRV-1039", profile = "evening", seeds = { 21 } },
     { kind = "stuck", text = "purchases are held after 45 quiet seconds", ticket = "FRV-1041", profile = "drops", seeds = { 16, 24, 31 } },
     { kind = "stuck", text = "the AH counts as busy after 45 quiet seconds: posting several auctions", ticket = "FRV-1041", story = PostingSeveral },
