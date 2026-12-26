@@ -386,7 +386,7 @@ function FM.RowsSignature(now)
 end
 
 -- Of your auctions the rows read how fast your pieces sell (FM.OwnPaceNow, once per step) and how many units a vendor flip
--- still has room for (FM.VendorFlipSizer): numbers Learn and Flip show and no plan reads. So for a plan after your mail,
+-- still has room for (FM.VendorFlipSizer): numbers Craft, Learn and Flip show and no plan reads. So for a plan after your mail,
 -- bags, a purchase or a craft they do not count (FRV-767), unless "Your auctions" is ticked: its changes compute everything
 local YOURS = { listings = true, posts = true, sales = true }
 local function YoursCount(why)

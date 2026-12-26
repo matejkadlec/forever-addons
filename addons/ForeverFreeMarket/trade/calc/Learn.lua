@@ -1,6 +1,7 @@
 local _, FM = ...
 
--- The Learn tab's numbers: which recipes fit its limits, what learning one costs, the days until it is paid back
+-- The Learn tab's numbers: which recipes fit its limits, what learning one costs, the days until it is paid back; what a
+-- craft earns a day (PPD, Craft's too)
 local TC = FM.TradeCalc
 
 local type = type
@@ -91,7 +92,7 @@ FM.PAYBACK_PACE = 0.375
 
 ---------------------------------------------------------------- Learn: the week's numbers and your own pace
 -- A recipe pays over days, so a Learn row shows its weighted week (row.week, FM.RecipeWeek, FRV-749) where it has one:
--- Profit, PPG, PPH, Pays back and "Adds per day"; a row without a week the price now. The row is the same table as
+-- Profit, PPG, PPD, Pays back and "Adds per day"; a row without a week the price now. The row is the same table as
 -- Craft's and Picks' (row.profit, row.p1g and row.payback stay the price now), so Learn asks these functions. hour =
 -- true: the price now whatever the week says (Craft's tooltip)
 -- UNDER: the price now this far under the week's sale price is named in the tooltip; FELL: this far, it may have
@@ -215,6 +216,28 @@ function FM.LearnPerDay(row, hour)
     if type(profit) ~= "number" or profit <= 0 or type(row.buyersDay) ~= "number" then return 0, 0 end
     local always = profit * FM.PAYBACK_PACE * row.buyersDay / FM.CraftYield(row.craft)
     return always * (row.ownPace or 1), always
+end
+
+-- PPD, profit per day (FRV-1144, in place of a profit per hour of crafting, which counted hours full of crafts nobody buys:
+-- +506678g for boots that sell once in five days): the profit of what you sell of a row's item in a day, divided by
+-- (1 + the hours of crafting that takes). So a quick craft is worth what its buyers pay, one hour of crafting halves it
+-- and a slow craft falls towards its profit per hour. The pieces a day are those of FM.LearnPerDay: the buyers a day
+-- (row.buyersDay) x FM.PAYBACK_PACE x your own pace. A losing craft's loss a day counts without the time, else a slow
+-- loss would look better than a quick one. learn: at the row's week (FM.LearnProfit), else at the price now
+-- Returns the PPD, the pieces a day and the seconds of crafting they take; nil, nil, nil and why while a part of it is
+-- not known
+function FM.ProfitPerDay(row, learn)
+    local profit = row.profit
+    if learn then profit = FM.LearnProfit(row) end
+    if type(profit) ~= "number" then return nil, nil, nil, "no price yet" end
+    if type(row.buyersDay) ~= "number" then return nil, nil, nil, "its buyers are not known yet" end
+    local each = FM.CraftRowSeconds(row)
+    if not each then return nil, nil, nil, "craft time unknown until the recipe is read in the profession window" end
+    local pieces = row.buyersDay * FM.PAYBACK_PACE * (row.ownPace or 1)
+    local crafts = pieces / FM.CraftYield(row.craft)
+    local gold, seconds = crafts > 0 and profit * crafts or 0, crafts * each
+    if gold > 0 then gold = gold / (1 + seconds / 3600) end
+    return gold, pieces, seconds
 end
 
 -- A Learn row's route and days (in the pass, after LearnInfo): row.repRoute, row.routeCost and row.routeRecipe (the

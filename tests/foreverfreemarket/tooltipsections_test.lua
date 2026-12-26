@@ -329,7 +329,7 @@ H.test("tooltip sections: Learn's Last 7 days shows the weighted week, or that t
     H.same({ block[4]:match("^PPG:"), block[5], #block }, { "PPG:", "In profit on 6 of 7 days (weighted 90%)", 5 }, "PPG and the days")
 end)
 
-H.test("tooltip sections: Extended Result off shows Cost, After the 5% AH cut and Profit; on as before", function()
+H.test("tooltip sections: Extended Result off shows Cost, After the 5% AH cut, Profit and PPD; on the rest too", function()
     local FM = Load()
     local row = CraftRow()
     local function Labels(resultMore)
@@ -345,8 +345,8 @@ H.test("tooltip sections: Extended Result off shows Cost, After the 5% AH cut an
         end
         return out
     end
-    H.same(Labels(false), { "Cost", "After the 5% AH cut", "Profit" }, "off (the default)")
-    H.same(Labels(true), { "Cost", "After the 5% AH cut", "Profit", "PPG", "PPH", "Max Cured Thick Hide", "Min. price" },
+    H.same(Labels(false), { "Cost", "After the 5% AH cut", "Profit", "PPD" }, "off (the default); PPD in both (FRV-1144)")
+    H.same(Labels(true), { "Cost", "After the 5% AH cut", "Profit", "PPG", "PPD", "Max Cured Thick Hide", "Min. price" },
         "on: the lines of before")
     -- a tip that is no writer (the item tooltip, a test's recorder): everything, as before
     local rec = { lines = {} }

@@ -2,7 +2,7 @@
 -- readers, FM.OwnPace (trade/calc/Learn.lua), Learn's columns (ui/table/Columns.lua), Profitable (ui/table/Rows.lua) and the
 -- row tooltip (ui/RowTips.lua).
 -- Rules:
---   * a Learn row with a week (row.week, FM.RecipeWeek) shows its profit in Pays back, PPH, PPG, "Adds per day" and the
+--   * a Learn row with a week (row.week, FM.RecipeWeek) shows its profit in Pays back, PPD, PPG, "Adds per day" and the
 --     tooltip; one without a week the price now. row.profit, row.p1g and row.payback stay the price now (Craft, Picks)
 --   * the tooltip has the price now beside the week, and says when it is 5% or more under the week's sale price: up to
 --     30% "make now, list later", beyond "it may have fallen for good"; Craft's tooltip of the same row stays as it was
@@ -94,8 +94,11 @@ H.test("learn week: the helm pays back with its first craft on its week, never a
     local p1g = weekProfit / 910500 * 10000
     H.same({ Column(FM, "PPG").sort(row), Column(FM, "PPG").sort(hour) }, { p1g, -582 }, "PPG sorts by what it shows")
     H.eq(Plain(Column(FM, "PPG").text(row)), Plain(FM.P1gText(p1g)), "PPG")
-    H.same({ Column(FM, "PPH").sort(row), Column(FM, "PPH").sort(hour) }, { weekProfit * 100, -5049500 }, "PPH too")
-    H.eq(Plain(Column(FM, "PPH").text(row)), Plain(FM.P1gText(weekProfit * 100)), "PPH's cell")
+    -- 4 buyers a day: 1.5 crafts of 36 s; the loss of the one without a week counts without the time (FRV-1144)
+    hour.buyersDay = 4
+    local perDay = weekProfit * 1.5 / (1 + 1.5 * 36 / 3600)
+    H.same({ Column(FM, "PPD").sort(row), Column(FM, "PPD").sort(hour) }, { perDay, -50495 * 1.5 }, "PPD too")
+    H.eq(Plain(Column(FM, "PPD").text(row)), Plain(FM.P1gText(perDay)), "PPD's cell")
     H.same({ Column(FM, "Pays back").sort(row), Column(FM, "Pays back").sort(hour) }, { 70100 / weekProfit, nil }, "Pays back too")
     -- two units a craft: the week is per piece, the payback per craft
     row.craft.makes = 2
@@ -133,6 +136,11 @@ H.test("learn week: the tooltip has the week and the price now; Craft's stays at
     local tt = Tip(FM, row, "learn")
     H.eq(tt:Find("Profit:"), "Profit:  " .. M(1064500 * 0.95 - 910500) .. " (last 7 days) · now " .. M(-50495), "both profits")
     H.eq(tt:Find("Price now is"), "Price now is 19% under its week: make now, list later", "a low hour")
+    H.eq(tt:Find("PPD:"), "PPD:  ? (its buyers are not known yet)", "PPD with why it is not known (FRV-1144)")
+    row.buyersDay, FM.CraftRowSeconds = 4, function() return 36 end
+    tt = Tip(FM, row, "learn")
+    H.eq(tt:Find("PPD:"), "PPD:  " .. M((1064500 * 0.95 - 910500) * 1.5 / 1.015) .. " (last 7 days) · now " .. M(-50495 * 1.5)
+        .. "  2 a day, 54 s of crafting", "the week's PPD as the column's, the one now beside it")
     H.eq(tt:Find("Cheapest:"):find("pays back after 1 crafts", 1, true) ~= nil, true, "the week's payback")
     tt = Tip(FM, row, "latest")
     H.eq(tt:Find("Profit:"), "Profit:  " .. M(-50495), "Craft: the price now alone")
