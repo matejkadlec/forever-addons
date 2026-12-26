@@ -226,21 +226,21 @@ local function Collect(ledger, i, key, char, now, looked, sum)
     local function Sale(n, from, to, t, weak)
         sum.sales[#sum.sales + 1] = { n = n, from = from, to = to, t = t, weak = weak or false }
     end
-    -- an auction ends once: of its lines "gone" only the newest tells it (one before it was an incomplete list's), and none
-    -- when it was cancelled or a sold row shows its one unit
-    local many, gone, ended = {}, {}, {}
+    -- an auction ends once: of its lines "gone" and "cancelled" only the newest tells it (one before it was an incomplete
+    -- list's), and none when a later list still had the auction (a sale between two lists after the line) or a sold row shows
+    -- its one unit
+    local many, ending, sold = {}, {}, {}
     local function Many(aid, n)
         if aid and n > 1 then many[aid] = math_max(many[aid] or 0, n) end
     end
     for _, row in ipairs(rows.byKey[key] or {}) do Many(row.aid, row.n) end
     for _, e in ipairs(events.lines) do
         Many(e.aid, e.n)
-        if e.aid and e.kind == "ocancel" then
-            ended[e.aid] = "cancel"
-        elseif e.aid and e.shown then
-            ended[e.aid] = ended[e.aid] or "sold"
-        elseif e.aid and e.kind ~= "opart" then
-            gone[e.aid] = e
+        if e.aid and (e.shown or e.kind == "opart") then
+            sold[e.aid] = sold[e.aid] or e.shown
+            if ending[e.aid] and e.prev > ending[e.aid].t then ending[e.aid] = nil end
+        elseif e.aid then
+            ending[e.aid] = e
         end
     end
     -- the units of a stack (one auction of several units, of which the AH's word "sold" tells no amount), nil for a single
@@ -257,6 +257,9 @@ local function Collect(ledger, i, key, char, now, looked, sum)
     local function Word(aid, n)
         local word = aid and words[aid]
         if word and (word.kind == "nexpired" or n == 1 and not StackOf(aid, word.t)) then return word end
+    end
+    local function Ended(e)
+        return not e.aid or ending[e.aid] == e and not rows.running[e.aid] and not (sold[e.aid] and not StackOf(e.aid, e.t))
     end
 
     -- the last list's running rows
@@ -277,8 +280,8 @@ local function Collect(ledger, i, key, char, now, looked, sum)
         Seen(e.aid, e.shown and e.t or e.prev)
         local word = Word(e.aid, e.n)
         if e.kind == "ocancel" then
-            if e.aid then told[e.aid] = true end
-            if Since(e.t) then sum.back = sum.back + e.n end
+            -- (the AH says no word on a cancelled auction: one it says sold or expired was none, an incomplete list lacked it)
+            if word then word.n = e.n elseif Ended(e) and Since(e.t) then sum.back = sum.back + e.n end
         elseif e.kind == "osold" and e.shown then
             -- a row logged twice counts once (a list that lacked it came in between)
             local id = table_concat({ e.aid or "", e.n, e.price or "", e.nth or "" }, ":")
@@ -297,16 +300,11 @@ local function Collect(ledger, i, key, char, now, looked, sum)
             if word and e.aid then told[e.aid] = true end
         elseif e.kind == "opart" then
             Sale(e.n, e.prev - SLACK, e.t + SLACK, e.t, true)
-        elseif not e.aid or gone[e.aid] == e and not rows.running[e.aid] and ended[e.aid] ~= "cancel"
-            and not (ended[e.aid] == "sold" and not StackOf(e.aid, e.t)) then
-            -- gone from a list
+        elseif Ended(e) then
+            -- gone from a list; the AH's word tells it below, by its own time (the line can be an older, incomplete list's)
             local post = e.aid and byAid[e.aid]
             if word then
                 word.n = e.n
-                if word.kind == "nsold" then
-                    Sale(e.n, e.prev - SLACK, e.t + MAIL_LATE, e.t)
-                    told[e.aid] = true
-                end
             elseif e.kind == "osold" and not (partial and math_abs(readT - e.t) <= MINUTE) then
                 Sale(e.n, e.prev - SLACK, e.t + MAIL_LATE, e.t, true)
             else
