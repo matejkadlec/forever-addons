@@ -1,0 +1,633 @@
+local _, FM = ...
+
+-- The game's limit for a saved file (FRV-1174): the client reads it as one Lua chunk, which holds at most 262,143
+-- different strings and numbers. One more and it loads nothing of the file, without a word (seen in game, FRV-880), and
+-- the next logout writes over it. So the values are counted here, the least useful ones go before the limit, the player
+-- is warned in time, and a load that failed anyway is noticed and said. Rules and order: REFERENCE.md, Data format,
+-- The game's limit for the saved file. Tests: savedlimit_test.lua
+
+local type, pairs, ipairs, next = type, pairs, ipairs, next
+local tonumber, tostring = tonumber, tostring
+local pcall, error = pcall, error
+local math_floor, math_max = math.floor, math.max
+local string_format = string.format
+local table_sort, table_concat = table.sort, table.concat
+
+FM.SAVED_LIMITS = {
+    loads = 262143,     -- the values the client loads from one file
+    warn = 183000,      -- from here on (70%) the player is told
+    max = 235000,       -- above this (90%) the least useful data goes ...
+    goal = 225000,      -- ... until this is left, so not every scan has something to drop
+    countFrom = 150000, -- from here on a count follows every saved scan; below, the one after login is enough
+    logout = 260000,    -- the most a logout may leave behind when a scan was saved since the last count
+}
+local LIMITS = FM.SAVED_LIMITS
+
+local LOGIN_DELAY = 60      -- the first count of a session: after the sweep (core/Store.lua, 20 s after login)
+local SAVE_DELAY = 5        -- a count after a saved scan or a feed import
+local BUSY_WAIT = 5         -- the next look while a scan is saved or a pass runs
+local LOOK_EVERY = 500      -- entries between two looks at the frame's clock
+local PER_FRAME = 4000      -- entries a frame without the client's clock
+local SAY_EVERY = 7 * 86400 -- the login line comes at most this often
+local GEAR_DAYS_KEPT = 3    -- days before today: what a variant's usual price needs (trade/Variants.lua)
+local PLANS_KEPT = 500      -- the newest lines of the plan log
+local UNSEEN_MINUTES = 1440 -- an item not at the AH for a day
+
+-- What of a realm's data is the market's; everything else there is yours (the texts tell the two apart)
+local MARKET = { items = true, last = true, gearDays = true, scans = true, scanLog = true, names = true, quality = true,
+    depth = true }
+
+---------------------------------------------------------------- counting
+
+-- A tally: total = the different values, refs[value] = how often each stands in the file, so a dropped entry frees
+-- exactly the values nothing else holds. part.n: the values first met in that part
+local function AddValue(tally, value, part)
+    local kind = type(value)
+    if (kind ~= "string" and kind ~= "number") or value ~= value then return end
+    local refs = tally.refs
+    local n = refs[value]
+    if n then
+        refs[value] = n + 1
+        return
+    end
+    refs[value] = 1
+    tally.total = tally.total + 1
+    if part then part.n = part.n + 1 end
+end
+
+local function DropValue(tally, value)
+    local n = tally.refs[value]
+    if not n then return end
+    if n > 1 then
+        tally.refs[value] = n - 1
+    else
+        tally.refs[value] = nil
+        tally.total = tally.total - 1
+    end
+end
+
+-- fn on every key and value of one table; its tables go to Deeper. A list's positions are not written into the file.
+-- Returns the number of its entries
+local function Visit(tally, t, fn, part, Deeper)
+    local n, seen = #t, 0
+    for key, value in pairs(t) do
+        seen = seen + 1
+        if not (type(key) == "number" and key >= 1 and key <= n and key % 1 == 0) then fn(tally, key, part) end
+        if type(value) == "table" then Deeper(value, part) else fn(tally, value, part) end
+    end
+    return seen
+end
+
+-- fn on everything in a value at once (one entry that is dropped or changed)
+local function Walk(tally, value, fn)
+    if type(value) ~= "table" then
+        fn(tally, value)
+        return
+    end
+    local function Deeper(t) Visit(tally, t, fn, nil, Deeper) end
+    Deeper(value)
+end
+
+-- The keys of your realm's buckets: the faction's and the neutral Auction House's
+local function HereKeys()
+    local here = {}
+    if FM.realm and FM.realmKey then
+        here[FM.realmKey] = true
+        local neutral = FM.NeutralKey and FM.NeutralKey()
+        if neutral then here[neutral] = true end
+    end
+    return here
+end
+
+-- When a bucket's market was last read
+local function ReadAt(r)
+    return math_max(type(r.last) == "table" and tonumber(r.last.t) or 0, tonumber(r.lastReplicateT) or 0)
+end
+
+-- { key, r, t } of your realm's buckets, and of every other one, the one unused for the longest first
+local function Buckets()
+    local keys, here, others = HereKeys(), {}, {}
+    for key, r in pairs(FM.db.realms) do
+        if type(r) == "table" then
+            local list = keys[key] and here or others
+            list[#list + 1] = { key = key, r = r, t = ReadAt(r) }
+        end
+    end
+    local function Older(a, b)
+        if a.t ~= b.t then return a.t < b.t end
+        return tostring(a.key) < tostring(b.key)
+    end
+    table_sort(here, Older)
+    table_sort(others, Older)
+    return here, others
+end
+
+-- Whether this frame's work goes on: by the client's clock, else by the entries done
+local function GoOn(done)
+    local left = FM.FrameTimeLeft and FM.FrameTimeLeft()
+    if left == nil then return done < PER_FRAME end
+    return left
+end
+
+-- Calls step() in slices until it returns true, never while a scan is saved or a pass runs; then onDone(). An error ends
+-- it: onDone(err)
+local function Sliced(step, onDone)
+    local Run
+    local function Go()
+        if FM.DataBusy() then
+            C_Timer.After(BUSY_WAIT, Run)
+            return
+        end
+        local done, sinceLook = 0, 0
+        while true do
+            local over, n = step()
+            if over then
+                onDone()
+                return
+            end
+            done, sinceLook = done + n, sinceLook + n
+            if sinceLook >= LOOK_EVERY then
+                sinceLook = 0
+                if not GoOn(done) then break end
+            end
+        end
+        C_Timer.After(0, Run)
+    end
+    function Run()
+        local ok, err = pcall(Go)
+        if not ok then onDone(err) end
+    end
+    Run()
+end
+
+-- Counts the values of the saved file (this AddOn's account variables), a few ms a frame; onDone(tally, err).
+-- tally.parts: { key, own, n } per realm and side of it, key nil for what belongs to no realm
+function FM.CountSaved(onDone)
+    local tally = { total = 0, refs = {}, parts = {} }
+    local stack, owners, top = {}, {}, 0
+    local function Push(t, part)
+        top = top + 1
+        stack[top], owners[top] = t, part
+    end
+    local function Part(key, own)
+        local part = { key = key, own = own, n = 0 }
+        tally.parts[#tally.parts + 1] = part
+        return part
+    end
+    local function Add(value, part)
+        if type(value) == "table" then Push(value, part) else AddValue(tally, value, part) end
+    end
+    local account = Part(nil, true)
+    AddValue(tally, "ForeverMarketDB", account)
+    AddValue(tally, "JimsForeverAddOnsDB", account)
+    -- (the last one pushed is read first: a value several realms hold counts as your realm's)
+    local here, others = Buckets()
+    for _, list in ipairs({ others, here }) do
+        for _, bucket in ipairs(list) do
+            AddValue(tally, bucket.key, account)
+            local market, own = Part(bucket.key, false), Part(bucket.key, true)
+            for name, value in pairs(bucket.r) do
+                AddValue(tally, name, account)
+                Add(value, MARKET[name] and market or own)
+            end
+        end
+    end
+    for name, value in pairs(FM.db) do
+        AddValue(tally, name, account)
+        if name ~= "realms" then Add(value, account) end
+    end
+    if type(JimsForeverAddOnsDB) == "table" then Push(JimsForeverAddOnsDB, account) end
+    Sliced(function()
+        if top == 0 then return true end
+        local t, part = stack[top], owners[top]
+        stack[top], owners[top] = nil, nil
+        top = top - 1
+        return false, Visit(tally, t, AddValue, part, Push) + 1
+    end, function(err) onDone(tally, err) end)
+end
+
+---------------------------------------------------------------- what goes, in this order
+
+-- holder[key] changed by fn (nil: it goes): the tally follows
+local function Change(tally, holder, key, fn)
+    if type(holder) ~= "table" or holder[key] == nil then return end
+    Walk(tally, holder[key], DropValue)
+    if fn then fn(holder[key]) else holder[key] = nil end
+    if holder[key] == nil then DropValue(tally, key) else Walk(tally, holder[key], AddValue) end
+end
+
+-- fn(...) with FM.R() as a bucket's stand-in: folding an item's records asks that realm's posts and scans, not yours
+local function As(bucket, fn, ...)
+    if not bucket.stand then
+        local r = bucket.r
+        bucket.stand = { items = r.items, depth = {}, posts = type(r.posts) == "table" and r.posts or {},
+            scans = type(r.scans) == "table" and r.scans or {} }
+    end
+    local realm, house = FM.realm, FM.houseScope
+    FM.realm, FM.houseScope = bucket.stand, nil
+    local ok, err = pcall(fn, ...)
+    FM.realm, FM.houseScope = realm, house
+    if not ok then error(err, 0) end
+end
+
+local function Minutes() return math_floor((FM.Now() - FM.EPOCH) / 60) end
+
+-- The last entry of a ";" list (the greedy ".*" finds the last ";" from the end: these strings hold thousands of characters)
+local function LastOf(list)
+    if type(list) ~= "string" or list == "" then return nil end
+    return list:match("^.*;(.*)$") or list
+end
+
+-- The minutes of an item's newest per-scan record, nil without one
+local function NewestRecord(item)
+    local record = type(item) == "table" and LastOf(item.d)
+    return record and FM.RecordMinutes(record) or nil
+end
+
+-- The day an item was last at the AH, by its records, else its day and month lines
+local function LastDay(item)
+    if type(item) ~= "table" then return 0 end
+    local minutes = NewestRecord(item)
+    if minutes then return math_floor(minutes / 1440) end
+    local day = FM.Dec((LastOf(item.r) or ""):match("^D(%w+)"))
+    if day then return day end
+    local month = FM.Dec((LastOf(item.m) or ""):match("^M(%w+)"))
+    return month and month * 30 or 0
+end
+
+-- All per-scan records of an item into its day lines, whatever their age. (By a clock 72 hours ahead: day lines go into
+-- their month three days early with it)
+local function FoldAll(bucket, key, item)
+    As(bucket, FM.PruneDetail, item, Minutes() + FM.LIMITS.detailHours * 60, key)
+end
+
+local function Entry(list, bucket, what, key, order)
+    list[#list + 1] = { bucket = bucket, what = what, key = key, order = order or 0 }
+end
+
+-- Entries with the smallest order first, buckets in their own order
+local function Sorted(list)
+    for i, entry in ipairs(list) do entry.i = i end
+    table_sort(list, function(a, b)
+        if a.order ~= b.order then return a.order < b.order end
+        return a.i < b.i
+    end)
+    return list
+end
+
+local function GearDays(list, bucket, before)
+    local days = {}
+    for day in pairs(type(bucket.r.gearDays) == "table" and bucket.r.gearDays or {}) do
+        if (tonumber(day) or 0) < before then days[#days + 1] = day end
+    end
+    table_sort(days, function(a, b) return (tonumber(a) or 0) < (tonumber(b) or 0) end)
+    for _, day in ipairs(days) do Entry(list, bucket, "gearDay", day) end
+end
+
+local function Items(bucket) return type(bucket.r.items) == "table" and bucket.r.items or {} end
+
+-- The logs only an analysis outside the game reads: the sniper's timing log, the plan log's older lines
+local function Diagnostics(list, bucket)
+    Entry(list, bucket, "times")
+    Entry(list, bucket, "plans")
+end
+
+-- How each kind of entry goes
+local DROP = {
+    last = function(tally, bucket) Change(tally, bucket.r, "last") end,
+    gearDay = function(tally, bucket, day) Change(tally, bucket.r.gearDays, day) end,
+    times = function(tally, bucket) Change(tally, bucket.r.snipe, "times") end,
+    plans = function(tally, bucket)
+        local plans = bucket.r.plans
+        if type(plans) ~= "table" or #plans <= PLANS_KEPT then return end
+        Change(tally, bucket.r, "plans", function() FM.CapList(plans, PLANS_KEPT) end)
+    end,
+    -- what this realm's own sweep would do at the next login there (FM.SweepItems)
+    sweep = function(tally, bucket, key)
+        local now = Minutes()
+        Change(tally, bucket.r.items, key, function()
+            As(bucket, function() FM.SweepKey(FM.realm, key, now, now - FM.LIMITS.searchDays * 1440, {}) end)
+        end)
+    end,
+    fold = function(tally, bucket, key)
+        Change(tally, bucket.r.items, key, function(item) FoldAll(bucket, key, item) end)
+    end,
+    records = function(tally, bucket, key)
+        Change(tally, bucket.r.items, key, function(item)
+            FoldAll(bucket, key, item)
+            item.s, item.a = nil, nil
+            if next(item) == nil then bucket.r.items[key] = nil end
+        end)
+    end,
+    item = function(tally, bucket, key) Change(tally, bucket.r.items, key) end,
+}
+
+-- The steps in their order; each lists its entries once the ones before were not enough. They name market data and
+-- diagnostic logs only: what is yours (posts, sales, purchases, crafts, gold, Profit, settings, lists) is in none
+FM.SAVED_STEPS = {
+    -- the other realms and factions: snapshots too old for the next diff and gear days no usual price reads, then what
+    -- their next visit would fold or drop (the slow part: it reads every record)
+    { id = "expired", entries = function(_, others)
+        local list, now = {}, FM.Now()
+        for _, bucket in ipairs(others) do
+            local last = bucket.r.last
+            if type(last) == "table" and now - (tonumber(last.t) or 0) > FM.LIMITS.diffMaxGapHours * 3600 then
+                Entry(list, bucket, "last")
+            end
+            GearDays(list, bucket, FM.UsualDay(now) - (FM.FLIP and FM.FLIP.USUAL_DAYS or 7))
+        end
+        for _, bucket in ipairs(others) do
+            for key in pairs(Items(bucket)) do Entry(list, bucket, "sweep", key) end
+        end
+        return list
+    end },
+    -- your realm: the oldest details, first what no window shows
+    { id = "details", entries = function(here)
+        local list, cutoff = {}, Minutes() - UNSEEN_MINUTES
+        for _, bucket in ipairs(here) do Diagnostics(list, bucket) end
+        for _, bucket in ipairs(here) do GearDays(list, bucket, FM.UsualDay(FM.Now()) - GEAR_DAYS_KEPT) end
+        local folds = {}
+        for _, bucket in ipairs(here) do
+            for key, item in pairs(Items(bucket)) do
+                local minutes = NewestRecord(item)
+                if minutes and minutes < cutoff then Entry(folds, bucket, "fold", key, minutes) end
+            end
+        end
+        for _, entry in ipairs(Sorted(folds)) do list[#list + 1] = entry end
+        return list
+    end },
+    -- the other realms: the rest of their market data but the price history
+    { id = "others", entries = function(_, others)
+        local list = {}
+        for _, bucket in ipairs(others) do
+            Diagnostics(list, bucket)
+            Entry(list, bucket, "last")
+            GearDays(list, bucket, math.huge)
+        end
+        for _, bucket in ipairs(others) do
+            for key in pairs(Items(bucket)) do Entry(list, bucket, "records", key) end
+        end
+        return list
+    end },
+    -- the price history: whole items, the one not at the AH for the longest first; the other realms', then yours
+    { id = "history", entries = function(here, others)
+        local list = {}
+        for _, buckets in ipairs({ others, here }) do
+            local items = {}
+            for _, bucket in ipairs(buckets) do
+                for key, item in pairs(Items(bucket)) do Entry(items, bucket, "item", key, LastDay(item)) end
+            end
+            for _, entry in ipairs(Sorted(items)) do list[#list + 1] = entry end
+        end
+        return list
+    end },
+}
+
+-- Drops step after step until the tally is at the goal or nothing is left to drop; onDone(err)
+local function MakeRoom(tally, onDone)
+    local here, others = Buckets()
+    local step, list, i = 0, {}, 0
+    Sliced(function()
+        if tally.total <= LIMITS.goal then return true end
+        i = i + 1
+        while not list[i] do
+            step = step + 1
+            if not FM.SAVED_STEPS[step] then return true end
+            list, i = FM.SAVED_STEPS[step].entries(here, others), 1
+        end
+        local entry = list[i]
+        DROP[entry.what](tally, entry.bucket, entry.key)
+        return false, entry.what == "item" and 10 or LOOK_EVERY -- (folding an item's records can take a millisecond)
+    end, onDone)
+end
+
+---------------------------------------------------------------- the texts
+
+-- The size as last counted: ForeverMarketDB.savedSize = { n = values, t = when, said = the last login line, dropped =
+-- values dropped last, droppedAt = when }; nil before the first count
+local function Size()
+    local size = FM.db and FM.db.savedSize
+    return type(size) == "table" and type(size.n) == "number" and size or nil
+end
+
+local mostText -- which realms hold the most, by this session's last count
+
+-- "Realm-Alliance 82,000 (market 60,000, yours 22,000), ..." of the two biggest
+local function MostText(parts)
+    local by, list = {}, {}
+    for _, part in ipairs(parts) do
+        if part.key then
+            local entry = by[part.key]
+            if not entry then
+                entry = { key = part.key, market = 0, own = 0 }
+                by[part.key] = entry
+                list[#list + 1] = entry
+            end
+            local side = part.own and "own" or "market"
+            entry[side] = entry[side] + part.n
+        end
+    end
+    table_sort(list, function(a, b)
+        local na, nb = a.market + a.own, b.market + b.own
+        if na ~= nb then return na > nb end
+        return a.key < b.key
+    end)
+    local out = {}
+    for i = 1, math.min(#list, 2) do
+        local e = list[i]
+        out[i] = string_format("%s %s (market data %s, your own logs %s)", FM.RealmLabel(e.key),
+            FM.FormatCount(e.market + e.own), FM.FormatCount(e.market), FM.FormatCount(e.own))
+    end
+    return out[1] and table_concat(out, ", ") or nil
+end
+
+-- What goes by itself, for Settings > About and the end of what helps
+function FM.SavedRoomText()
+    return "Above " .. FM.FormatCount(LIMITS.max) .. " values the oldest market data goes by itself, never your own "
+        .. "posts, sales, purchases and settings"
+end
+
+-- What /ffm status, Settings > About and the login line say: the size, what takes the most (nil before this session's
+-- count), what helps (nil below the warning)
+function FM.SavedSizeTexts()
+    local size = Size()
+    if not size then return "not counted yet (a minute after login)" end
+    local text = string_format("%s of the %s values the game can load (%d%%)", FM.FormatCount(size.n),
+        FM.FormatCount(LIMITS.loads), math_floor(size.n / LIMITS.loads * 100 + 0.5))
+    local most = mostText and ("Most of it: " .. mostText) or nil
+    if size.n < LIMITS.warn then return text, most end
+    return text, most, "To make room, log in on a realm you no longer play and type " .. FM.SLASH_COMMAND
+        .. " wipe confirm"
+end
+
+-- When data last went to make room, nil when it never did
+function FM.SavedDroppedText()
+    local size = Size()
+    if not (size and type(size.dropped) == "number" and type(size.droppedAt) == "number") then return nil end
+    return string_format("%s values of the oldest market data, %s ago", FM.FormatCount(size.dropped),
+        FM.FormatAge(FM.Now() - size.droppedAt))
+end
+
+local tooMuchSaid = false
+
+-- The login line, at most once a week; what cannot be made to fit is said once a session
+local function Say(size)
+    if size.n > LIMITS.max and not tooMuchSaid and not FM.SavedDataNewer() then
+        tooMuchSaid = true
+        FM.PrintError(string_format("Failed to make room in the saved data: it holds %s, and your own logs are not "
+            .. "deleted for you. Above %s the game loads nothing of it. Log in on a realm you no longer play and type "
+            .. "%s wipe confirm.", (FM.SavedSizeTexts()), FM.FormatCount(LIMITS.loads), FM.SLASH_COMMAND))
+        return
+    end
+    local now = FM.Now()
+    if size.n < LIMITS.warn or now - (tonumber(size.said) or 0) < SAY_EVERY then return end
+    size.said = now
+    local text, most, help = FM.SavedSizeTexts()
+    FM.Print("Saved data: " .. text .. ". " .. (most and most .. ". " or "") .. help .. ". "
+        .. FM.SavedRoomText() .. ".")
+end
+
+---------------------------------------------------------------- when it runs
+
+local running, pending = false, false
+
+-- Counts, makes room above the limit, counts again and says what there is to say; onDone(size) once it is through
+function FM.CheckSaved(onDone)
+    if running or not (FM.db and type(FM.db.realms) == "table" and C_Timer and C_Timer.After) then return end
+    running = true
+    local dropped
+    local Count
+    local function Failed(err)
+        running = false
+        if geterrorhandler then geterrorhandler()(err) end
+    end
+    local function Done(tally, started)
+        running = false
+        local size = Size() or {}
+        FM.db.savedSize = size
+        size.n, size.t = tally.total, started
+        if dropped then size.dropped, size.droppedAt = dropped, FM.Now() end
+        mostText = MostText(tally.parts)
+        Say(size)
+        if FM.RefreshSettingsPanel then FM.RefreshSettingsPanel() end
+        if onDone then onDone(size) end
+    end
+    function Count()
+        local started = FM.Now()
+        FM.CountSaved(function(tally, err)
+            if err then return Failed(err) end
+            -- nothing goes while the realm is not known (which data is yours?) nor from a newer build's data (FRV-437)
+            if dropped or tally.total <= LIMITS.max or not FM.realm or FM.SavedDataNewer() then
+                return Done(tally, started)
+            end
+            local before = tally.total
+            MakeRoom(tally, function(failed)
+                if failed then return Failed(failed) end
+                dropped = before - tally.total
+                FM.dataVersion = (FM.dataVersion or 0) + 1 -- the rows and caches read the data again
+                Count()
+            end)
+        end)
+    end
+    Count()
+end
+
+-- After a saved scan and a feed import: a count a moment later, only where the limit is near enough
+function FM.SavedDataGrew()
+    local size = Size()
+    if pending or not size or size.n < LIMITS.countFrom or not (C_Timer and C_Timer.After) then return end
+    pending = true
+    C_Timer.After(SAVE_DELAY, function()
+        pending = false
+        FM.CheckSaved()
+    end)
+end
+
+FM.On("PLAYER_LOGIN", function()
+    if C_Timer and C_Timer.After then C_Timer.After(LOGIN_DELAY, function() FM.CheckSaved() end) end
+end)
+
+local function CountKeys(t)
+    local n = 0
+    for _ in pairs(type(t) == "table" and t or {}) do n = n + 1 end
+    return n
+end
+
+-- A logout right after a saved scan has no time for a count: with the most that scan can have added (each item's key,
+-- name, record and snapshot, each gear item's variants) above what may be left, the other realms' snapshots and gear
+-- days go whole, then your realm's older gear days
+local function LogoutRoom(size)
+    local here, others = Buckets()
+    local added = 0
+    for _, bucket in ipairs(here) do
+        local last = type(bucket.r.last) == "table" and bucket.r.last or {}
+        if (tonumber(last.t) or 0) > (tonumber(size.t) or 0) then
+            added = added + 4 * CountKeys(bucket.r.items) + 2 * CountKeys(last.gear)
+        end
+    end
+    -- (some of a dropped table's values stand elsewhere too: twice as many entries go as are needed)
+    local over = added > 0 and 2 * (size.n + added - LIMITS.logout) or 0
+    local dropped = 0
+    local function Drop(holder, key, entries)
+        holder[key] = nil
+        over, dropped = over - entries, dropped + entries
+    end
+    for _, bucket in ipairs(others) do
+        local r = bucket.r
+        if over > 0 and type(r.last) == "table" then Drop(r, "last", CountKeys(r.last.fp) + CountKeys(r.last.gear)) end
+        local days = {}
+        GearDays(days, bucket, math.huge)
+        for _, entry in ipairs(days) do
+            if over > 0 then Drop(r.gearDays, entry.key, CountKeys(r.gearDays[entry.key])) end
+        end
+    end
+    for _, bucket in ipairs(here) do
+        local days = {}
+        GearDays(days, bucket, FM.UsualDay(FM.Now()))
+        for _, entry in ipairs(days) do
+            if over > 0 then Drop(bucket.r.gearDays, entry.key, CountKeys(bucket.r.gearDays[entry.key])) end
+        end
+    end
+    if dropped > 0 then size.dropped, size.droppedAt = dropped, FM.Now() end
+end
+
+-- The last of the AddOn's handlers of PLAYER_LOGOUT (ForeverFreeMarket.lua): what is saved is complete then
+function FM.SavedLogout()
+    if type(ForeverMarketDB) ~= "table" then return end
+    local size = Size()
+    if size and FM.realm and not FM.SavedDataNewer() then
+        local ok, err = pcall(LogoutRoom, size)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
+    ForeverMarketMark = { t = FM.Now(), n = size and size.n or nil }
+end
+
+---------------------------------------------------------------- a load that failed
+
+-- ForeverMarketMark, saved per character and so in another file than the data: { t = when this character last saved, n =
+-- the values then }. A mark without any account data: the game did not load the file, or it is gone
+
+local FILE = "ForeverFreeMarket.lua"
+
+local function SayFailed()
+    local failed = FM.loadFailed
+    local ORANGE, RED = FM.COLOR.ORANGE, FM.COLOR.RED
+    FM.PrintError(string_format("Failed to load the saved data: the game gave none, but this character saved it on %s%s. "
+        .. "Everything starts empty now.", FM.FormatDate(failed.t), failed.n and (" (" .. FM.FormatCount(failed.n)
+        .. " values, the game loads at most " .. FM.FormatCount(LIMITS.loads) .. ")") or ""))
+    FM.PrintError("Before you log out or /reload, copy " .. ORANGE .. FILE .. RED .. " and " .. ORANGE .. FILE .. ".bak"
+        .. RED .. " out of World of Warcraft\\_forever_\\WTF\\Account\\<your account>\\SavedVariables. The next logout or "
+        .. "/reload writes the empty data over the first and the first over the second.")
+    FM.PrintError("Then close the game and put your copy of the .bak file back as " .. ORANGE .. FILE .. RED
+        .. ": it is the save before the last one. If you deleted the file yourself, there is nothing to do.")
+end
+FM.SayLoadFailed = SayFailed
+
+-- Called by FM.InitializeSavedData when there is no account data: whether it was there before (FM.loadFailed)
+function FM.NoteFailedLoad()
+    local mark = ForeverMarketMark
+    if type(mark) ~= "table" or type(mark.t) ~= "number" then return false end
+    FM.loadFailed = { t = mark.t, n = type(mark.n) == "number" and mark.n or nil }
+    if C_Timer and C_Timer.After then C_Timer.After(5, SayFailed) else SayFailed() end
+    return true
+end

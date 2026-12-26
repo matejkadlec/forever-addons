@@ -18,8 +18,8 @@ local _, FM = ...
 -- place in the game's options, the gear). A file takes from FM.SettingsParts what it needs at its top and hands on what
 -- the files after it use at its end. What a function sets and another file reads is a field, never a local:
 --   * SP.page: the canvas Settings shows (the header, the tab row and a scroll frame per tab), nil until it is registered
---   * SP.infoText: the About card's lines; SP.tourButton: "Start the tour" / "Stop the tour" (FRV-161), its label follows
---     the tour's state
+--   * SP.infoText: the About card's lines; SP.sizeText: those of the Saved data card below it (FRV-1174)
+--   * SP.tourButton: "Start the tour" / "Stop the tour" (FRV-161), its label follows the tour's state
 --   * SP.listening: the binding button that listens for its new click (a row of bindRows below)
 
 local CreateFrame = CreateFrame

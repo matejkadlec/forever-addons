@@ -494,6 +494,7 @@ function FM.FinalizeSnapshot(snap, onDone)
         r.last = { t = now, fp = newFp, source = snap.source, gear = snap.gear and newGear or nil }
         -- each "of the ..." variant's price of the day (FRV-744); at logout the next snapshot has it
         if FM.RecordVariantDay and not leaving then FM.RecordVariantDay(r.last) end
+        if FM.SavedDataGrew and not leaving then FM.SavedDataGrew() end -- the game's limit (FRV-1174)
         local ms = debugprofilestop and (debugprofilestop() - started) or 0
         local gold = GetMoney and GetMoney() or 0
         -- at logout GetMoney() answers 0 (FRV-106): the gold last recorded then

@@ -8137,6 +8137,49 @@ Picks skip).
   (several, or one without a known name, by item ID; `key` is the first one), its `end` also `dropped` (the AH's throttle
   refused it); two lines with one key in a row are the search and its one repeat
 
+### The game's limit for the saved file (1.239, FRV-1174, core/SavedLimit.lua)
+
+The client loads a saved file of at most 262,143 different strings and numbers and nothing at all of one with more, without
+a word; the next logout then writes over it ([`docs/forever-api-notes.md`](../../docs/forever-api-notes.md), FRV-880). One realm
+at the caps above stays below that (the maintainer's file of 2026-12-26: 98,503, 38%); each more realm like his adds about
+81,000. The numbers are in `FM.SAVED_LIMITS`.
+
+* **The count** (`FM.CountSaved`): every different string and number of `ForeverMarketDB` and `JimsForeverAddOnsDB`, keys
+  included, a list's positions left out. It walks the tables a few ms a frame, waits while a scan is saved or a pass runs
+  (`FM.DataBusy`, core/Store.lua) and never runs at a logout. On the maintainer's file it gives 98,503, `luac5.1 -l` 98,505
+  constants. It runs a minute after login, and from 150,000 values on also after each saved deep scan and feed import
+* **Making room** (`FM.CheckSaved`): above 235,000 values (90%) data goes until 225,000 are left, only as far as that needs, in
+  this order (`FM.SAVED_STEPS`), the realm and faction unused for the longest first in each step:
+  1. `expired`, the realms and factions you are not logged in on: snapshots (`last`) older than 48 hours, which no scan is
+     compared with any more, and gear days older than the 7 a usual price reads; then the sweep's work there: per-scan
+     records older than 72 hours folded into day lines, searches older than 14 days
+  2. `details`, your realm and its neutral Auction House: the sniper's timing log (`snipe.times`), the plan log but for its
+     newest 500 lines (`plans`; both are read only outside the game), gear days older than 3 days, then the per-scan
+     records of items not at the AH for a day folded into day lines, the longest unseen first
+  3. `others`, the rest of the other realms' market data: the same two logs, all snapshots and gear days, then all per-scan records
+     folded and all searches
+  4. `history`: whole items with their day and month lines, the one not at the AH for the longest first; the other realms',
+     then yours
+* Your realm's snapshot and everything that is yours (posts, AH mail, purchases, vendor sales, crafts, gold, events, Profit,
+  characters, pools, lists, price watches, settings) is in no step, on no realm. When that alone is above the limit, the chat
+  says so once a session
+* An item's per-scan records are one string, so dropping only its oldest ones would free nothing: folding all of them does
+* Data a newer build saved is counted, nothing of it goes
+* **The logout** right after a saved scan has no time for a count. `FM.SavedLogout`, the last handler of `PLAYER_LOGOUT`, adds
+  the most that scan can have written to the last count; above 260,000 the other realms' snapshots and gear days go whole,
+  then your realm's older gear days
+* **The warning** from 183,000 values (70%): one chat line at login, at most once a week, with the two realms that take the
+  most and what helps (`/ffm wipe confirm` on a realm you no longer play). `/ffm status` and the Saved data card of Settings >
+  About show the size always
+* `ForeverMarketDB.savedSize` `{ n, t, said, dropped, droppedAt }`: the values and time of the last count, when the login line
+  came last, how many values went to make room last and when. No migration: a file without it is counted at the next login
+* `ForeverMarketMark` `{ t, n }` (`## SavedVariablesPerCharacter`, so in the character's own file): when this character last saved,
+  and the values of the last count then. **A login with the mark but without `ForeverMarketDB`** is a load that failed (or a
+  file somebody deleted): the chat says when it was saved, to copy `ForeverFreeMarket.lua` and its `.bak` before the next logout
+  or `/reload`, what that writes over, and that the `.bak` put back is the save before the last one; `/ffm status` says it again.
+  Without a mark it is a first install; a character that never logged out with 1.239 or later has none and cannot tell.
+  `/ffm wipe confirm` keeps `ForeverMarketDB` and so never looks like one
+
 ## Analysis outside the game
 
 `tools/fm_analyze.py` (Python 3.8+, standard library only) reads the saved variables and prints tables; it writes

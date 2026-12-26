@@ -439,6 +439,12 @@ function BUILD.About(tab)
     SP.infoText = Text(g, AUTHOR_LINE .. "\nVersion ?\nRealm: ?\nItems tracked: ?", "GameFontHighlight")
     EndGroup(g)
 
+    -- how near the saved file is to what the game can load (FRV-1174, core/SavedLimit.lua); Refresh fills it, six lines of
+    -- room for the warning's
+    g = Group(tab, "Saved data")
+    SP.sizeText = Text(g, "?\n?\n?\n?\n?\n?")
+    EndGroup(g)
+
     -- the help page (FRV-449, ui/Help.lua): with either part off too, so the button belongs to neither
     g = Group(tab, "Help")
     Text(g, "The help page: the first steps, every tab, click, key and command, the sniper's rules and the words. Also the ? in the marketplace's title bar and " .. FM.SLASH_COMMAND .. " help.")

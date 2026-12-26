@@ -1,5 +1,11 @@
 # Changelog: Forever Free Market
 
+## 1.239.0
+
+- Your saved data stays small enough for the game to load. The game loads nothing at all of a file with too many values, which players with several big realms could reach. From 90% of that limit on the AddOn now drops the oldest market data by itself, first that of realms you are not logged in on. Your own posts, sales, purchases, Profit history, lists and settings are never dropped
+- `/ffm status` and Settings > About show how full the file is. From 70% on a chat line at login says so, at most once a week
+- Should the game ever not load your saved data, the AddOn says so at login and names the two files to copy before you log out
+
 ## 1.238.0
 
 First release on CurseForge. It needs ForeverArtisan, which the CurseForge app installs with it.

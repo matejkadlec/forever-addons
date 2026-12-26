@@ -876,7 +876,7 @@ local function DepthKept(r, cutoff)
 end
 
 -- One key of the sweep; true when it changed something
-local function SweepKey(r, key, nowMinutes, cutoff, keep)
+function FM.SweepKey(r, key, nowMinutes, cutoff, keep)
     local changed = false
     local item = r.items[key]
     if type(item) == "table" then
@@ -901,7 +901,7 @@ local function SweepKey(r, key, nowMinutes, cutoff, keep)
 end
 
 -- Something writes or reads the records right now: the sweep waits
-local function SweepBusy()
+function FM.DataBusy()
     if FM.feedImporting or FM.aucScanRunning or FM.aucReplicateRunning then return true end
     local state = FM.deep and FM.deep.state
     if state == "walking" or state == "saving" then return true end
@@ -933,7 +933,7 @@ function FM.SweepItems(onDone)
     local Step
     local again = FM.KeepHouse(function() Step() end) -- (the neutral house's bucket: every step there)
     function Step()
-        if SweepBusy() then
+        if FM.DataBusy() then
             C_Timer.After(SWEEP_WAIT, again)
             return
         end
@@ -942,7 +942,7 @@ function FM.SweepItems(onDone)
         keep = keep or DepthKept(r, cutoff)
         local stop = math_min(#keys, index + SWEEP_PER_FRAME - 1)
         for i = index, stop do
-            if SweepKey(r, keys[i], nowMinutes, cutoff, keep) then changed = changed + 1 end
+            if FM.SweepKey(r, keys[i], nowMinutes, cutoff, keep) then changed = changed + 1 end
         end
         index = stop + 1
         if index <= #keys then
