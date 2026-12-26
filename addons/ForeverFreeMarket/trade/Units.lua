@@ -173,11 +173,6 @@ end
 local NONE = { lines = {}, words = {} }
 local NO_ROWS = { byKey = {}, listed = {}, running = {} }
 
--- Whether an auction is a stack: one auction of several units, of which the AH's word "sold" tells no amount
-local function IsStack(post)
-    return post ~= nil and post.kind == "c" and post.n > 1
-end
-
 -- How many units of each of an item's posts the logs tell of by an auction ID (FRV-471's rule, scan/Worth.lua): a post of n
 -- item auctions holds the first one's ID alone, the others go to the newest post whose first ID is not above theirs, made
 -- before they were seen; without a fit by ID to the newest that has room. auctions = { [ID] = when it was seen }
@@ -219,7 +214,7 @@ local function Collect(ledger, i, key, char, now, looked, sum)
     local partial = readT and snap.full == 0
     local asked = readT and (partial and 0 or type(snap.q) == "number" and snap.q or readT)
     local slack = readT and type(snap.q) == "number" and POST_IN_LIST or MINUTE
-    local words, byAid = events.words, posts.byAid
+    local words, byAid, mine = events.words, posts.byAid, posts.byKey[key] or {}
     local auctions = {} -- every auction of the item that something tells of -> when it was seen
     local function Seen(aid, t)
         if aid then auctions[aid] = math_max(auctions[aid] or 0, t) end
@@ -231,10 +226,37 @@ local function Collect(ledger, i, key, char, now, looked, sum)
     local function Sale(n, from, to, t, weak)
         sum.sales[#sum.sales + 1] = { n = n, from = from, to = to, t = t, weak = weak or false }
     end
+    -- an auction ends once: of its lines "gone" only the newest tells it (one before it was an incomplete list's), and none
+    -- when it was cancelled or a sold row shows its one unit
+    local many, gone, ended = {}, {}, {}
+    local function Many(aid, n)
+        if aid and n > 1 then many[aid] = math_max(many[aid] or 0, n) end
+    end
+    for _, row in ipairs(rows.byKey[key] or {}) do Many(row.aid, row.n) end
+    for _, e in ipairs(events.lines) do
+        Many(e.aid, e.n)
+        if e.aid and e.kind == "ocancel" then
+            ended[e.aid] = "cancel"
+        elseif e.aid and e.shown then
+            ended[e.aid] = ended[e.aid] or "sold"
+        elseif e.aid and e.kind ~= "opart" then
+            gone[e.aid] = e
+        end
+    end
+    -- the units of a stack (one auction of several units, of which the AH's word "sold" tells no amount), nil for a single
+    -- one. A stack posted as the AH closed has no auction ID in its line: a word at time t no other post explains is its
+    local function StackOf(aid, t)
+        local post = byAid[aid]
+        if post then return post.kind == "c" and post.n > 1 and post.n or nil end
+        if many[aid] then return many[aid] end
+        for _, p in ipairs(mine) do
+            if p.kind == "c" and not p.aid and p.n > 1 and p.t <= t + MINUTE and t <= p.ends + MINUTE then return p.n end
+        end
+    end
     -- the AH's word on an auction of n units, as far as it tells all of them: that it expired, or that a single unit sold
     local function Word(aid, n)
         local word = aid and words[aid]
-        if word and (word.kind == "nexpired" or n == 1 and not IsStack(byAid[aid])) then return word end
+        if word and (word.kind == "nexpired" or n == 1 and not StackOf(aid, word.t)) then return word end
     end
 
     -- the last list's running rows
@@ -275,7 +297,8 @@ local function Collect(ledger, i, key, char, now, looked, sum)
             if word and e.aid then told[e.aid] = true end
         elseif e.kind == "opart" then
             Sale(e.n, e.prev - SLACK, e.t + SLACK, e.t, true)
-        elseif not (e.aid and rows.running[e.aid]) then
+        elseif not e.aid or gone[e.aid] == e and not rows.running[e.aid] and ended[e.aid] ~= "cancel"
+            and not (ended[e.aid] == "sold" and not StackOf(e.aid, e.t)) then
             -- gone from a list
             local post = e.aid and byAid[e.aid]
             if word then
@@ -295,25 +318,24 @@ local function Collect(ledger, i, key, char, now, looked, sum)
 
     -- the AH's words nothing else told
     for aid, word in pairs(words) do
-        local post = byAid[aid]
+        local stack = StackOf(aid, word.t)
         if word.kind == "nexpired" then
             Seen(aid, word.t)
-            if Since(word.t) then sum.back = sum.back + (word.n or IsStack(post) and post.n or 1) end
-        elseif not IsStack(post) and not (rows.running[aid] and rows.running[aid].n > 1) then
+            if Since(word.t) then sum.back = sum.back + (word.n or stack or 1) end
+        elseif not stack then
             Seen(aid, word.t)
             if not told[aid] then Sale(1, word.t - SLACK, word.t + MAIL_LATE, word.t) end
         end
     end
 
-    -- the posts the list does not tell of: their auctions that nothing above told of
-    local mine = posts.byKey[key] or {}
+    -- the posts' auctions that nothing above told of: they run while the list does not tell of the post, else they were over
+    -- when it was asked for (no list ever held them: posted as the AH closed)
     local taken = TakenOf(mine, auctions, byAid)
     for _, p in ipairs(mine) do
         sum.posted = true
-        if not asked or p.t + slack >= asked then
-            local got = taken[p] or 0
-            Out(p.kind == "c" and (got > 0 and 0 or p.n) or math_max(0, p.n - got), p.t, p.ends)
-        end
+        local got = taken[p] or 0
+        local ends = (not asked or p.t + slack >= asked) and p.ends or math_min(p.ends, asked)
+        Out(p.kind == "c" and (got > 0 and 0 or p.n) or math_max(0, p.n - got), p.t, ends)
     end
 end
 
