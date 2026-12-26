@@ -10,7 +10,10 @@
 --     click buys; never yours, none above Up to, only the row's variant
 --   * no answer or an error (FRV-1034): nothing else of the item is bought until its own answer, your gold or an answer to a
 --     search sent after it tells; still listed there, a click buys it again; not found twice, the others are offered first;
---     no mark lasts; a call the client drops or does not take frees Buy at once
+--     no mark lasts; a call the client drops frees Buy at once
+--   * a call the client does not take (FRV-1123) was not asked: any answer to a search sent since frees the auction when it
+--     lists it, one sent a second after the click also tells that it is gone; two in a row for an item: PurchaseDeaf, until
+--     one is taken or the item is asked for again
 --   * one purchase at a time: none while the sniper's or Blizzard's waits or the answer to an earlier one is late, and the
 --     sniper starts none and searches nothing while the tab's waits; the tab's answer is never taken for the sniper's
 --   * a blocked call ends buying until /reload and does not stop the sniper
@@ -600,7 +603,7 @@ H.test("purchase: an error of another action marks no auction; the own answer co
     H.eq((FM.AuctionTried(12)), nil, "no mark outlives the visit")
 end)
 
-H.test("purchase: a call the client drops or never takes frees Buy at once, one it queues is waited for", function()
+H.test("purchase: a call the client drops frees Buy at once, one it does not take needs a new list, one it queues is waited for", function()
     local w = Load()
     local FM, env, ah = w.FM, w.env, w.ah
     local key = tostring(SWORD)
@@ -622,36 +625,50 @@ H.test("purchase: a call the client drops or never takes frees Buy at once, one 
     -- the client takes the call and does nothing
     w.Auction(11, 500)
     env.Wait(0.1)
-    H.same({ w.ended[2], FM.PurchasePending(), FM.PurchaseUndecided(key), (FM.AuctionTried(11)) }, { "nottaken", nil, nil, nil }, "said in the next frame, no mark")
-    H.eq(w.Auction(11, 500), true, "the same auction again at once")
+    H.same({ w.ended[2], FM.PurchasePending(), FM.PurchaseUndecided(key), (FM.AuctionTried(11)) }, { "nottaken", nil, FM.purchase.tried[11], "nottaken" }, "said in the next frame, undecided")
+    H.same({ w.Auction(11, 500), w.Auction(12, 520), FM.PurchaseDeaf(key) }, { false, false, false }, "nothing of the item before a new list")
+    FM.PurchaseSearched(key, nil, env.clock - 1)
+    H.eq(#w.ended, 2, "an older search tells nothing")
+    Listed(w, 0, B)
+    H.eq(#w.ended, 2, "not listed in one sent at once: its answer may be on its way")
+    Listed(w, 0, A, B)
+    H.same({ w.ended[3], w.p.first, (FM.AuctionTried(11)) }, { "again", "nottaken", "again" }, "listed: it can be clicked again")
+    w.Auction(11, 500)
     env.Wait(0.1)
+    H.same({ w.ended[4], FM.PurchaseDeaf(key), FM.PurchaseDeaf("1") }, { "nottaken", true, false }, "the second in a row")
+    FM.PurchaseHear(key)
+    H.eq(FM.PurchaseDeaf(key), false, "asked for again")
+    env.Wait(1)
+    Listed(w, 0, B)
+    H.eq(w.ended[5], "lost", "a second later its absence counts")
+    Listed(w, 0, A, B)
     -- dropped during the call
     during = { "DROPPED" }
     w.Auction(11, 500)
-    H.same({ w.ended[4], FM.PurchasePending(), (FM.AuctionTried(11)) }, { "dropped", nil, nil }, "dropped: free at once")
+    H.same({ w.ended[6], FM.PurchasePending(), (FM.AuctionTried(11)) }, { "dropped", nil, nil }, "dropped: free at once")
     -- an older request makes room for it: its own QUEUED follows, then it is sent and answered
     during = { "DROPPED", "QUEUED" }
     w.Auction(11, 500)
     env.Wait(1)
-    H.eq(#w.ended, 4, "queued: it waits")
+    H.eq(#w.ended, 6, "queued: it waits")
     env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_SENT")
     env.Wait(1)
     env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
-    H.eq(w.ended[5], "bought", "queued, sent, bought")
+    H.eq(w.ended[7], "bought", "queued, sent, bought")
     -- queued, then dropped
     during = { "QUEUED" }
     w.Auction(12, 520)
     env.Wait(1)
     env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
-    H.same({ w.ended[6], FM.PurchaseUndecided(key) }, { "dropped", nil }, "dropped later")
+    H.same({ w.ended[8], FM.PurchaseUndecided(key) }, { "dropped", nil }, "dropped later")
     -- sent, and another request asked since is dropped: not this one's
     during = { "SENT" }
     w.Auction(12, 520)
     ah.StartCommoditiesPurchase(1, 1)
     env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
-    H.eq(#w.ended, 6, "the other one's")
+    H.eq(#w.ended, 8, "the other one's")
     env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 12)
-    H.eq(w.ended[7], "bought", "its answer")
+    H.eq(w.ended[9], "bought", "its answer")
 end)
 
 H.test("purchase: the log has each attempt, what decided it, and the IDs the next answer lists", function()

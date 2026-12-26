@@ -403,6 +403,40 @@ local function ToldBonus(rows, bids)
     return bonus, false
 end
 
+-- The listings of one variant (bonus; "" those without a suffix) in the item's live entry, or without one in FM.liveVariant
+local function KeepVariant(key, itemKey, list, bonus, bids, sent)
+    local live = FM.live[key]
+    if type(live) == "table" and live.kind == "i" then
+        local entry = WithVariant(live, list, bonus, live.t, bids)
+        FM.live[key] = entry
+        -- the other variants are as old as the entry: a later snapshot tells the item's cheapest better
+        local last = FM.HouseR().last
+        -- (one part of a check of the whole item tells the watch nothing by itself, FM.SearchUnion does at its end)
+        local part = FM.SearchPartOfItem and FM.SearchPartOfItem(itemKey)
+        if not part and not (last and last.t and last.t > live.t) then Watched(key, entry.ladder) end
+        FlipsFollow(key)
+    else
+        local entry = WithVariant(FM.liveVariant[key] or {}, list, bonus, FM.Now(), bids)
+        entry.only = true
+        FM.liveVariant[key] = entry
+    end
+    if FM.SellSearched then FM.SellSearched(key) end
+    if FM.BuySearched then FM.BuySearched(key, bonus, sent) end
+    if FM.AuctionsChanged then FM.AuctionsChanged(key) end
+end
+
+-- The rows ({}: none listed) of the item's key without a suffix, searched by itself beside its variants (FRV-1123)
+local function PlainAlone(itemKey, rows, bids, sent)
+    if FM.SearchPartOfItem and FM.SearchPartOfItem(itemKey) then return end
+    local list = ListOf(rows)
+    for _, of in ipairs({ list, bids or {} }) do
+        for _, e in ipairs(of) do
+            if not e.own then e.bonus = e.bonus or "" end
+        end
+    end
+    KeepVariant(tostring(itemKey.itemID), itemKey, list, "", bids or {}, sent)
+end
+
 -- One variant's answer (FRV-727): a search of "Gladius of the Boar" by its own key, the search queue's or Blizzard's Buy
 -- page's, says nothing of "of the Gorilla". Its rows take the place of the variant's in the item's live entry, whose own
 -- time stays (entry.bonusAt[bonus]: when a variant was searched after it). Without such an entry the variant goes into
@@ -435,25 +469,7 @@ local function LiveVariant(itemKey, rows, full, bids, sent)
             if not e.own and (standIn or not e.bonus) then e.bonus = bonus end
         end
     end
-    local live = FM.live[key]
-    if type(live) == "table" and live.kind == "i" then
-        local entry = WithVariant(live, list, bonus, live.t, bids)
-        FM.live[key] = entry
-        -- the other variants are as old as the entry: a later snapshot tells the item's cheapest better
-        local last = FM.HouseR().last
-        -- (one part of a check of the whole item tells the watch nothing by itself, FM.SearchUnion does at its end)
-        local part = FM.SearchPartOfItem and FM.SearchPartOfItem(itemKey)
-        if not part and not (last and last.t and last.t > live.t) then Watched(key, entry.ladder) end
-        FlipsFollow(key)
-        if FM.SellSearched then FM.SellSearched(key) end
-    else
-        local entry = WithVariant(FM.liveVariant[key] or {}, list, bonus, FM.Now(), bids)
-        entry.only = true
-        FM.liveVariant[key] = entry
-        if FM.SellSearched then FM.SellSearched(key) end
-    end
-    if FM.BuySearched then FM.BuySearched(key, bonus, sent) end
-    if FM.AuctionsChanged then FM.AuctionsChanged(key) end
+    KeepVariant(key, itemKey, list, bonus, bids, sent)
     return true
 end
 
@@ -572,6 +588,7 @@ local function EmptyItemAnswer(itemKey, found, bids)
     -- (the key without a suffix of an item with variants: one part of the queue's check, not the item)
     local part = FM.SearchPart and FM.SearchPart(id)
     if stored and not part then Live(tostring(id), {}, true, "i", bids, nil, answerOf[KeySig(itemKey)]) end
+    if stored and part then PlainAlone(itemKey, {}, bids, answerOf[KeySig(itemKey)]) end
     if FM.SearchRead then FM.SearchRead(id, 0, full, stored, {}, bids) end
 end
 FM.SearchEmptyItem = EmptyItemAnswer -- for the tests
@@ -904,6 +921,7 @@ local function CaptureItem(itemKey)
     end
     local own = Number(itemKey.itemID) and tostring(itemKey.itemID)
     if own and byKey[own] and FM.SearchPart and FM.SearchPart(itemKey.itemID) then
+        if full == true then PlainAlone(itemKey, byKey[own], bids[own], answerOf[KeySig(itemKey)]) end
         FM.SearchRead(itemKey.itemID, #byKey[own], full == true, full == true, byKey[own], bids[own])
         return
     end

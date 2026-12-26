@@ -18,6 +18,7 @@ local U, IsNumber, Money, Count, Name, UpdateBar = BP.U, BP.IsNumber, BP.Money, 
 local Shown, Refresh, AskId, FailedText, CheckText = BP.Shown, BP.Refresh, BP.AskId, BP.FailedText, BP.CheckText
 local Ladder, MoreListed, PauseClicks, ClicksPaused = BP.Ladder, BP.MoreListed, BP.PauseClicks, BP.ClicksPaused
 local InCombat, FirstCheck, UpTo, SelectedRow = BP.InCombat, BP.FirstCheck, BP.UpTo, BP.SelectedRow
+local Touch, Recheck, KeepList = BP.Touch, BP.Recheck, BP.KeepList
 
 ---------------------------------------------------------------- buying (FRV-496, trade/Purchase.lua)
 
@@ -31,12 +32,23 @@ local function NotNow(row, at)
     if InCombat() then return "Not in combat: buy once the fight is over." end
     local held = FM.PurchaseHeld()
     if held then return "Buy waits: " .. held .. "." end
+    if FM.PurchaseDeaf(row.key) then
+        return "The AH did not take two clicks in a row for this item: \"Open in the AH\" lists it on the Auction House's own Buy page. Refresh tries it here again."
+    end
     if FM.PurchaseUndecided(row.key) then
         return FailedText(row.key, row.bonus) or "Buy waits: the list is checked for what the last click did."
     end
     if FirstCheck(row, at) then return CheckText(row.key, row.bonus) or "Checking the price at the AH..." end
     if not at then return CheckText(row.key, row.bonus) or "Not checked live yet: Refresh checks the price." end
     return nil
+end
+
+-- Why the auction cannot be bought or bid on although it is listed: the client's list is another item's now, and it sells
+-- only from its last item search (FRV-1123, scan/ItemList.lua); nil when it is this item's
+local function NotListed(row, auction)
+    if FM.ListShows(row.key, auction.bonus) then return nil end
+    if FM.ListHeldBy() ~= "buy" then return "Another item was searched at the AH since: Check looks this one up again, then Buy is on." end
+    return CheckText(row.key, row.bonus) or FailedText(row.key, row.bonus) or "Checking the listing at the AH..."
 end
 
 -- The auctions selected by hand, from the prices shown: those to buy, cheapest first, each { e (its listing), n (units to
@@ -143,7 +155,7 @@ end
 
 -- What a click on Buy buys of the selected row, from the prices the bar shows (p: the price info, at: its time, raw: the
 -- answer as it came): { kind "c", units, shown (their total), take } or { kind "i", auction (its listing), units (how many
--- clicks are left) }; nil and why when it buys nothing
+-- clicks are left) }; nil and why when it buys nothing; third the auction it would buy with the client's list (NotListed)
 local function Offer(row, form, p, at, raw)
     local no = NotNow(row, at)
     if no then return nil, no end
@@ -162,6 +174,8 @@ local function Offer(row, form, p, at, raw)
                 or "Nothing selected: click an auction on the right."
         end
         if gold and first.unit > gold then return nil, "Your gold does not pay this auction." end
+        no = NotListed(row, first)
+        if no then return nil, no, first end
         return { kind = "i", id = row.id, key = row.key, bonus = row.bonus, auction = first, units = n }
     end
     if units < 1 then
@@ -181,6 +195,8 @@ local function Offer(row, form, p, at, raw)
             return nil, none
         end
         if gold and auction.unit > gold then return nil, "Your gold does not pay this auction." end
+        no = NotListed(row, auction)
+        if no then return nil, no, auction end
         return { kind = "i", id = row.id, key = row.key, bonus = row.bonus, auction = auction, units = units }
     end
     local ladder = Ladder(p, row.bonus)
@@ -205,7 +221,7 @@ local function BidForm(auction)
     return U.bid
 end
 
--- What a click on Bid does: { id, key, auction, bid, at }; nil and why not
+-- What a click on Bid does: { id, key, auction, bid, at }; nil and why not, third as Offer's
 local function BidOffer(row, auction, at)
     local form = U.bid
     if not (row and auction and form) or NotNow(row, at) then return nil end -- (Buy's line says the rest)
@@ -214,6 +230,8 @@ local function BidOffer(row, auction, at)
     if auction.unit and form.copper >= auction.unit then return nil, "Use Buy: the bid reaches the buyout." end
     local gold = FM.PlayerGold()
     if gold and form.copper > gold then return nil, "Your gold does not pay this bid." end
+    local no = NotListed(row, auction)
+    if no then return nil, no, auction end
     return { id = row.id, key = row.key, bonus = row.bonus, auction = auction, bid = form.copper, at = at }
 end
 
@@ -246,8 +264,9 @@ local function Undecided(was, retry)
             if ghost then
                 return was .. ": the AH lists it but does not find it. " .. retry .. " leaves it out until you click it on the right."
             end
+            if p.first == "nottaken" and not p.unseen then return "Checked again: click " .. retry .. "." end
             local why = p.first == "gone" and "the AH did not find it" or p.first == "refused" and (ErrorText(p) or "the AH refused it")
-                or "no answer came"
+                or p.first == "nottaken" and "the AH did not take the click" or "no answer came"
             if p.unseen then return was .. ": " .. why .. ", and your gold is still there." end
             return was .. ": " .. why .. ". It is still listed: " .. retry .. " tries it again."
         end,
@@ -257,7 +276,7 @@ local function Undecided(was, retry)
             return "The AH gave no answer and shows it no more: your mail tells whether you got it."
         end,
         dropped = function() return "The AH dropped it, click again." end,
-        nottaken = function() return "The AH did not take the click: click again." end,
+        nottaken = function() return "The AH did not take the click. Checking the listing..." end,
     }
 end
 
@@ -294,6 +313,8 @@ local AUCTION_TEXT = Undecided("Not bought", "Buy")
 for result, text in pairs(Undecided("No bid placed", "Bid")) do BID_TEXT[result] = text end
 
 local function ResultText(p)
+    -- (after DEAF such clicks the bar's own line says what to do, NotNow)
+    if (p.result == "nottaken" or p.result == "again" and p.first == "nottaken") and FM.PurchaseDeaf(p.key) then return nil end
     return p.bid and BID_TEXT[p.result] or p.kind == "i" and AUCTION_TEXT[p.result] or not p.bid and RESULT_TEXT[p.result] or nil
 end
 
@@ -329,7 +350,7 @@ local function OnPurchase(p)
     if undecided and undecided.p == p then -- (a late "bought" of another auction counts at once)
         -- the list tells what happened, from the moment its search can: at once on the row you see, else once
         U.recheckAt = nil
-        if not Seen(p) then CheckAgain(p, math_max(0, undecided.at - GetTime())) end
+        if Seen(p) then Recheck() else CheckAgain(p, math_max(0, undecided.at - GetTime())) end
     elseif p.result == "bought" then
         FM.BuyBought(p.key, p.units, p.bonus, type(p.id_row) == "string" and p.id_row:match("^[^|]+") or nil)
         local form = U.form
@@ -357,11 +378,18 @@ end
 -- the server asks is checked against it). true when a purchase call went out
 function FM.BuyClick()
     local pending = FM.PurchasePending()
+    Touch()
     if pending then
         if pending.owner ~= "buy" or not Seen(pending) then return false end
         return FM.PurchaseConfirm() -- only at stage "click", once the new total could be read
     end
     local offer = U.offer
+    if U.lost or offer and offer.kind == "i" and not FM.ListShows(offer.key, offer.auction.bonus) then
+        UpdateBar() -- (another item was searched a moment ago, or the button reads "Check")
+        KeepList()
+        UpdateBar()
+        return false
+    end
     if ClicksPaused() or not (offer and offer.id == U.selected) then return false end
     U.said, U.first = nil, nil
     if U.form then U.form.follow = nil end -- an answer after this purchase is no reason to pay more
@@ -382,11 +410,12 @@ end
 -- A click on Bid: one bid on the auction you clicked, exactly as it was drawn. true when the call went out
 function FM.BuyBidClick()
     local offer, form = U.bidOffer, U.bid
+    Touch()
     if not (offer and form) or FM.PurchasePending() or ClicksPaused() then return false end
     local money, bar = FM.MoneyInput, U.frame.buyBar
     -- another row or auction meanwhile, or an amount typed that the bar does not know yet
     if offer.id ~= U.selected or not (U.picked and U.picked[offer.auction.auctionID])
-        or form.copper ~= offer.bid or money.Read(bar.bidBox) ~= offer.bid then
+        or form.copper ~= offer.bid or money.Read(bar.bidBox) ~= offer.bid or not FM.ListShows(offer.key, offer.auction.bonus) then
         UpdateBar()
         return false
     end
@@ -415,7 +444,7 @@ local function StatusText(offer, why, at, bidWhy, waits)
         if not alone then parts[#parts + 1] = GREY .. bidWhy .. "|r" end -- why Bid is off, for the auction you clicked
     elseif why then
         -- what the last purchase did says more than that the next price is being checked
-        if not (alone and FM.ahOpen) or FM.PurchaseBlocked() or waits then parts[#parts + 1] = GREY .. why .. "|r" end
+        if not (alone and FM.ahOpen) or FM.PurchaseBlocked() or U.lost or waits then parts[#parts + 1] = GREY .. why .. "|r" end
     elseif FailedText(offer.key, offer.bonus) then
         parts[#parts + 1] = ORANGE .. "The AH did not answer: these prices are " .. FM.FormatAge(FM.Now() - at) .. " old.|r"
     elseif offer.kind == "i" then
@@ -434,7 +463,12 @@ local function StatusText(offer, why, at, bidWhy, waits)
     return table.concat(parts, GREY .. "  ·  |r")
 end
 
+-- The button opens the item in the AH's own window: a call was blocked, or the client takes no click for it (FRV-1123)
+local function OpensAH(key)
+    return FM.PurchaseBlocked() or key ~= nil and FM.PurchaseDeaf(key)
+end
+
 -- Handed on to the files after this one
 BP.Picked, BP.Chosen, BP.FollowPicked, BP.PickedWait = Picked, Chosen, FollowPicked, PickedWait
 BP.PickedTake, BP.Offer, BP.BidForm, BP.BidOffer, BP.BID_TEXT = PickedTake, Offer, BidForm, BidOffer, BID_TEXT
-BP.AUCTION_TEXT, BP.Seen, BP.StatusText = AUCTION_TEXT, Seen, StatusText
+BP.AUCTION_TEXT, BP.Seen, BP.StatusText, BP.OpensAH = AUCTION_TEXT, Seen, StatusText, OpensAH

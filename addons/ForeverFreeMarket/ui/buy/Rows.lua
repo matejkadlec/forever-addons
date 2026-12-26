@@ -21,6 +21,12 @@ local _, FM = ...
 --     grey, nothing else of the item is bought and the item is checked, again and again while it is selected (Recheck),
 --     until the AH's list or your gold tells what happened. Still listed: a click tries it again. The bar's line says what
 --     happened until your next click
+--   * The client sells an auction only from its last item search (FRV-1123, scan/ItemList.lua). While an item sold per
+--     auction is selected the tab keeps that list: no background search goes out and the sniper rests until a minute after
+--     your last click here (Check all lets go: you asked for it). Another item searched since, by whomever: Buy and Bid wait
+--     while the row is searched again at once (KeepList); after that minute the button reads "Check" and your click starts
+--     it. A click the client did not take is checked the same way, and after two in a row the button opens the item in the
+--     AH's own window until you ask for the row again (FM.PurchaseDeaf)
 --   * One price check per selected row (FRV-934): Buy is grey until its answer comes, at most FM.CHECK_WAIT seconds when the
 --     item has an older price (FirstCheck). From then on it stays on, however old the listings get: the server names the
 --     price of a commodity and a dearer one asks for a second click, an auction is bought by its ID at its own buyout.
@@ -98,7 +104,8 @@ local BID_NAME = "ForeverMarketBuyBid"
 -- answer; again[ask] = { key, bonus, at }: when an item is checked again after a purchase; said = { text, t } of the last purchase; advance = { pos, t } of a purchase of the selected
 -- row; pausedAt = since when Buy takes no click (CLICK_PAUSE); want = the group whose first row a click on another tab
 -- asked for; sent = the selected row is to be checked (Drive); all = Check all on its way ({ keys, at, t, list, waits }),
--- allSent = another tab's button asked for it
+-- allSent = another tab's button asked for it; lost = { key, bonus } of the auction Buy or Bid is for while the client's list
+-- is another item's, listAt = when the tab searched for that reason last
 local U = { selected = nil, selKey = nil, form = nil, askedT = {}, rows = {}, keys = {}, asks = {}, shown = false,
     again = {} }
 FM.buyState = U -- for the tests
@@ -412,10 +419,17 @@ local function ClicksPaused()
     return U.pausedAt ~= nil and GetTime() - U.pausedAt < CLICK_PAUSE
 end
 
+-- You clicked something on the tab: the client's list is kept for the selected item (scan/ItemList.lua)
+local function Touch()
+    FM.ListTouch("buy")
+end
+
 -- Another row (nil: none) is the bar's and the panel's: a price that waits for your second click was the last one's
 local function Select(row)
     if row and row.id == U.selected then return end
     FM.PurchaseStop()
+    FM.PurchaseHear()
+    U.lost, U.listAt = nil, nil
     U.selected, U.selKey, U.selBonus = row and row.id or nil, row and row.key or nil, row and row.bonus or nil
     U.form, U.picked, U.pickedTo, U.advance, U.first = nil, nil, nil, nil, nil
 end
@@ -524,4 +538,4 @@ BP.QualityName, BP.Settings, BP.ListId, BP.SearchText = QualityName, Settings, L
 BP.SetSearchText, BP.UpdateBar, BP.Shown, BP.Refresh, BP.AskId = SetSearchText, UpdateBar, Shown, Refresh, AskId
 BP.Searched, BP.PriceOf, BP.FailedText, BP.CheckText, BP.Ladder = Searched, PriceOf, FailedText, CheckText, Ladder
 BP.MoreListed, BP.WholeShown, BP.PauseClicks, BP.ClicksPaused = MoreListed, WholeShown, PauseClicks, ClicksPaused
-BP.Select = Select
+BP.Select, BP.Touch = Select, Touch
