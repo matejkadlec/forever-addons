@@ -187,8 +187,11 @@ H.test("the advice from the first game on: the only battleground known, then the
     H.eq(Advice(), only, "three")
     -- the plan counts it with 1,200 Honor a game, the text says what the game gave
     list[4] = { WSG, "win", 6, 20, 2000, 3 }
-    H.eq(Advice(), "Warsong Gulch pays you best: 6,000 Honor an hour in your last game, an estimate", "another, one game")
-    list[5] = { WSG, "win", 5, 20, 1000, 3 }
+    H.eq(Advice(), "Warsong Gulch pays you best: 6,000 Honor an hour in one game, an estimate", "another, one game")
+    list[5], list[6] = { WSG, "win", 5, 20, 5, 3, { capped = true } }, { WSG, "win", 4, 20, 5, 3, { capped = true } }
+    H.eq(Advice(), "Warsong Gulch pays you best: 6,000 Honor an hour in one game, an estimate",
+        "three, but two at the Honor cap do not tell")
+    list[5], list[6] = { WSG, "win", 5, 20, 1000, 3 }, nil
     H.eq(Advice(), "Warsong Gulch pays you best: 4,500 Honor an hour over your last 2 games, an estimate", "two")
     -- the marks of a game as the plan counts them: one won game's 3 and two of the estimate, 2
     H.eq(ns.QueueAdvice(Aim({ [WARSONG] = 7 }), ns.AllRates(Games({ { WSG, "win", 9, 20, 400, 3 } }))),

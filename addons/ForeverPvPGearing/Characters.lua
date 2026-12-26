@@ -168,7 +168,7 @@ function ns.CharacterCells(row, now, name)
     local aim = row.plan and row.plan.aim
     if aim then
         cells.aim = ns.ItemsText(aim, name)
-        -- without the rates it is what is missing, not the games that takes
+        -- without context.play it is what is missing, not the games that takes
         cells.left = ns.ShortLine(aim, {})
     elseif row.plan then
         cells.left = row.info.loading > 0 and L.CHARACTERS_LOADING or L.CHARACTERS_NO_AIM

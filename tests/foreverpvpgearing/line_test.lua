@@ -156,6 +156,7 @@ H.test("the short form in each state", function()
     H.eq(Short(Step({ TRINKET }, 2100, nil, { earn = 1, games = { [2] = 5.5 } })), "about 6 Warsong Gulch games", "Honor")
     local none = Step({ SHOULDER }, 3350, { [ARATHI] = 6 }, { earn = 1, games = { [3] = 3, any = 5.4 } })
     H.eq(Short(none, { play = false }), "about 3 Arathi Basin and 6 other games", "no game recorded")
+    H.eq(ns.ShortLine(none, {}), "3,350 Honor and 6 Arathi Basin marks to go", "for the Characters tab: what is missing")
     none.games = { any = 0.4 }
     H.eq(Short(none, { play = false }), "about 1 game", "one of any battleground")
     local rank = Step({ BOW }, 0, nil, { rank = 9, wait = 21 })

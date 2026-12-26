@@ -1,6 +1,6 @@
 # Changelog: Forever PvP Gearing
 
-## 1.4.0
+## 1.4.1
 
 First release on CurseForge.
 

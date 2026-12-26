@@ -342,14 +342,16 @@ local function NowText(step)
 end
 
 -- The line's short form, for the tracker: "you can buy it now", "about 4 Arathi Basin games", "needs Rank 9", or the
--- games and the rank
+-- games and the rank. Without context.play (the Characters tab) it is what is missing, not the games that takes
 function ns.ShortLine(step, context)
     local L, parts = ns.L, {}
     if step.now then
         return NowText(step)
     end
-    if ns.MissingText(step.missing) then
-        parts[1] = string_format(L.SHORT_GAMES, GamesText(step.games))
+    local missing = ns.MissingText(step.missing)
+    if missing then
+        parts[1] = context.play and string_format(L.SHORT_GAMES, GamesText(step.games))
+            or string_format(L.SHORT_TO_GO, missing)
     end
     if step.rank > 0 and step.wait ~= 0 then
         parts[#parts + 1] = string_format(L.SHORT_RANK, step.rank)
