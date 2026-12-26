@@ -141,6 +141,7 @@ local function Refresh()
             checkbox:SetChecked(on and true or false)
         end
         if checkbox.part then checkbox:SetChecked(FM.PartEnabled(checkbox.part)) end
+        if checkbox.answer then checkbox:SetChecked(checkbox.answer.Get()) end
     end
     ShowInputs()
     -- the dropdowns show the saved choice's text
@@ -253,11 +254,12 @@ end
 
 -- A checkbox on the group's next row, or (col 2) right of the one before it. def: key (a setting) or part (a part's
 -- switch, FRV-253), label, tip (a text, or a function that returns it when it shows); part / part2: greyed while that
--- part is off; parent: indented under that checkbox and greyed while it is off; needs: greyed while it returns false
+-- part is off; answer (with name): a switch that is no setting, { Get, Set }: saved elsewhere, Defaults leaves it alone;
+-- parent: indented under that checkbox and greyed while it is off; needs: greyed while it returns false
 -- (another AddOn the option works with is not there, FRV-432); replan: an input of the picks plan; indent: its x
 -- under the box's edge (else CHILD_INDENT under a parent); title: its tooltip's title when the label is not one
 local function Check(g, def, col)
-    local checkbox = CreateFrame("CheckButton", "ForeverMarketSettings_" .. (def.key or def.part), g.box, "UICheckButtonTemplate")
+    local checkbox = CreateFrame("CheckButton", "ForeverMarketSettings_" .. (def.key or def.part or def.name), g.box, "UICheckButtonTemplate")
     checkbox:SetSize(26, 26)
     if col == 2 then
         checkbox:SetPoint("TOPLEFT", g.box, "TOPLEFT", COL2_X, g.lastY)
@@ -268,7 +270,13 @@ local function Check(g, def, col)
     end
     checkbox.Text:SetFontObject("GameFontHighlight")
     checkbox.Text:SetText(def.label)
-    if def.part and not def.key then
+    if def.answer then
+        checkbox.answer = def.answer
+        checkbox:SetScript("OnClick", function(self)
+            self.answer.Set(self:GetChecked() and true or false)
+            Refresh()
+        end)
+    elseif def.part and not def.key then
         -- a part's switch (FRV-253): on or off at once, the page follows
         checkbox.part = def.part
         checkbox:SetScript("OnClick", function(self)

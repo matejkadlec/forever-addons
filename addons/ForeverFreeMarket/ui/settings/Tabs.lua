@@ -114,6 +114,14 @@ function BUILD.General(tab)
         tip = "One line with how long the marketplace's computing took after each pass, and one after each gear scoring of Upgrades: for reports of a slow window (default off; the same as " .. FM.SLASH_COMMAND .. " perf on). " .. FM.SLASH_COMMAND .. " perf prints the last ones step by step." })
     EndGroup(g)
 
+    -- the answer to the question of the first login (FRV-1171, share/Consent.lua), with its text
+    g = Group(tab, "Shared market data")
+    Check(g, { name = "share", label = FM.GUIDE.shareAsk.setting, tip = FM.ShareAskText, answer = {
+        Get = function() return FM.ShareAnswer ~= nil and FM.ShareAnswer() == "yes" end,
+        Set = function(on) FM.SetShareAnswer(on) end,
+    } })
+    EndGroup(g)
+
     g = Group(tab, "Integrations")
     -- the label of FRV-251; the old one is the tooltip
     Check(g, { key = "feedAuctionator", label = "Feed Auctionator from Forever Free Market", tip = AuctionatorTip,

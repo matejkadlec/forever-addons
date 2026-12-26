@@ -7,6 +7,10 @@
 --   * the channel is joined late, behind the player's channels, whose numbers stay; in no chat window; with 20 channels or
 --     a join that fails it is not tried in a loop; left while the marketplace is off
 --   * with ForeverCampFeatures loaded too, in either order, both end joined and nothing moves any more
+--   * FRV-1171: only after a yes (ForeverMarketDB.shareAnswer). Not asked, no, and the saved data of an always-on version: no
+--     channel is joined, not even a placeholder, nothing is sent, what arrives anyway is dropped, /ffm share says that it is
+--     off and where to turn it on. The answer can change at any time, without a /reload. A yes to an older text counts as
+--     not asked, a no stays a no. The dialog itself: shareask_test.lua
 --   * two copies exchange the hello; nothing about the channel is written into the chat by itself (FRV-1168)
 -- The client's answers are faked here as they were seen in the game with ForeverCampFeatures; the rest is the in-game test
 
@@ -158,14 +162,15 @@ local function Client(world, options)
     return client
 end
 
--- ForeverFreeMarket in a client, logged in; the namespace
-local function Market(client, saved)
+-- ForeverFreeMarket in a client, logged in; the namespace. The player has said yes, unless asIs: the saved data as given
+local function Market(client, saved, asIs)
     local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "share/", "core/SlashCommands.lua" }, function(env)
         client.Install(env, OURS)
     end)
     FM.ViewChanged = function() end
     env.ForeverMarketDB = saved
     FM.InitializeSavedData()
+    if not asIs then FM.db.shareAnswer = { answer = "yes", terms = FM.SHARE_TERMS } end
     FM.RegisterSlashCommands()
     env.printed = {}
     env.FireEvent("PLAYER_LOGIN")
@@ -446,6 +451,118 @@ H.test("share: a login with the marketplace off joins and says nothing", functio
     H.same({ #client.joins, #client.sent, #env.printed }, { 0, 0, 0 }, "nothing")
 end)
 
+---------------------------------------------------------------- the answer (FRV-1171)
+
+for name, case in pairs({
+    ["not asked yet"] = { asked = false },
+    ["an account from an always-on version"] = { saved = { version = 1, settings = {}, realms = {}, shareTold = 1 }, asked = false },
+    ["a no"] = { saved = { shareAnswer = { answer = "no", terms = 1 } }, asked = true },
+    ["a no to an older text"] = { saved = { shareAnswer = { answer = "no", terms = 0 } }, asked = true },
+    ["a yes to an older text"] = { saved = { shareAnswer = { answer = "yes", terms = 0 } }, asked = false },
+    ["a yes without its text"] = { saved = { shareAnswer = { answer = "yes" } }, asked = false },
+    ["a broken answer"] = { saved = { shareAnswer = true }, asked = false },
+}) do
+    H.test("share: " .. name .. ": nothing is joined, sent or read, /ffm share says off", function()
+        local world = World()
+        local client = Client(world, { channels = { "General", [4] = "Friends" } }) -- a gap, which would need placeholders
+        local FM, env = Market(client, case.saved, true)
+        H.eq(FM.ShareAnswer(), case.asked and "no" or nil, "the answer")
+        world.Advance(600)
+        client.Join("Later")
+        env.FireEvent("ADDON_RESTRICTION_STATE_CHANGED", 5, 0)
+        env.FireEvent("CHAT_MSG_ADDON", "ForeverFreeMkt", "1h6842A:1.235.0?", "CHANNEL", "Ann", "", 0, 4, OURS, 0)
+        H.eq(FM.ShareSend("h", "1.235.0"), false, "a record is not queued")
+        world.Advance(600)
+        H.same({ #client.joins, #client.sent, #env.printed }, { 0, 0, 0 }, "no join, no message, nothing in the chat")
+        local S = FM.ShareState
+        H.same({ S.received, S.dropped, S.senders.count, #S.queue.waiting }, { {}, {}, 0, 0 }, "the message is not read")
+        H.same(FM.ShareLines(), {
+            { "Sharing market data:", "off" .. (case.asked and "" or " (you have not answered yet)")
+                .. ": nothing is sent or received. Turn it on with \"Share market data\" in /ffm options, General" },
+            { "Shared channel:", "not joined: sharing is off" },
+        }, "/ffm share")
+        env.SlashCmdList.FOREVERFREEMARKET("share probe")
+        world.Advance(60)
+        H.eq(#client.sent, 0, "no test either")
+        H.eq(env.printed[1]:find("sharing is off", 1, true) ~= nil, true, env.printed[1])
+    end)
+end
+
+H.test("share: a yes to a newer text than this version's stays a yes", function()
+    local world = World()
+    local client = Client(world)
+    Market(client, { shareAnswer = { answer = "yes", terms = 9 } }, true)
+    world.Advance(60)
+    H.eq(client.NumberOf(OURS), 4, "joined")
+end)
+
+H.test("share: yes joins at once, no leaves and drops what the others sent, yes again starts anew; no /reload", function()
+    local world = World()
+    local client = Client(world)
+    local FM, env = Market(client, nil, true)
+    world.Advance(120)
+    H.eq(#client.joins, 0, "not asked")
+    FM.SetShareAnswer(true)
+    H.same(env.ForeverMarketDB.shareAnswer, { answer = "yes", terms = FM.SHARE_TERMS }, "saved")
+    world.Advance(20)
+    H.same({ client.NumberOf(OURS), #client.sent }, { 4, 1 }, "joined, the hello said")
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverFreeMkt", "1h6842A:1.230.0", "CHANNEL", "Ann", "", 0, 4, OURS, 0)
+    H.eq(FM.ShareState.senders.count, 1, "one player heard")
+    FM.ShareSend("h", "1.235.0")
+    FM.SetShareAnswer(false)
+    H.same({ client.leaves[#client.leaves], FM.ShareChannel.Ready() }, { OURS, nil }, "left at once")
+    H.same({ FM.ShareState.senders.count, #FM.ShareState.queue.waiting }, { 0, 0 }, "nothing of the others kept, nothing waits")
+    H.eq(env.ForeverMarketDB.shareAnswer.answer, "no", "saved")
+    local sent, joins = #client.sent, #client.joins
+    world.Advance(600)
+    H.same({ client.NumberOf(OURS), #client.sent, #client.joins }, { 0, sent, joins }, "it stays away")
+    FM.SetShareAnswer(true)
+    world.Advance(20)
+    H.same({ client.NumberOf(OURS), #client.sent }, { 4, sent + 1 }, "joined again with a new hello")
+end)
+
+H.test("share: a no in a fight sends nothing any more and leaves the channel after it", function()
+    local world = World()
+    local client = Client(world)
+    local FM = Market(client)
+    world.Advance(60)
+    client.fighting = true
+    local sent = #client.sent
+    FM.SetShareAnswer(false)
+    H.eq(FM.ShareSend("h", "1.235.0"), false, "nothing is queued")
+    world.Advance(120)
+    client.fighting = false
+    world.Advance(120)
+    H.same({ client.NumberOf(OURS), #client.sent }, { 0, sent }, "left, nothing sent")
+end)
+
+H.test("share: a no while a hello waits to be answered or the test runs sends nothing more", function()
+    local world = World()
+    local client = Client(world)
+    local FM, env = Market(client)
+    world.Advance(60)
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverFreeMkt", "1h6842A:1.230.0?", "CHANNEL", "Ann", "", 0, 4, OURS, 0)
+    H.eq(FM.ShareState.answering, true, "an answer is due")
+    env.SlashCmdList.FOREVERFREEMARKET("share probe")
+    FM.SetShareAnswer(false)
+    local sent = #client.sent
+    world.Advance(120)
+    H.eq(#client.sent, sent, "none")
+end)
+
+H.test("share: a yes while the marketplace is off joins once it is on", function()
+    local world = World()
+    local client = Client(world)
+    local FM = Market(client, { settings = { marketEnabled = false } }, true)
+    FM.SetShareAnswer(true)
+    world.Advance(120)
+    H.eq(#client.joins, 0, "not while it is off")
+    H.eq(ShareLine(FM, "Shared channel:"), "not joined: the marketplace is disabled", "/ffm share")
+    FM.SetPartEnabled("market", true)
+    world.Advance(60)
+    H.eq(client.NumberOf(OURS), 4, "joined")
+end)
+
 ---------------------------------------------------------------- with ForeverCampFeatures
 
 for _, order in ipairs({ "market first", "camp first", "camp there long before", "market there long before" }) do
@@ -616,7 +733,8 @@ H.test("share: /ffm share prints its lines without a name, a wrong word is an er
     env.FireEvent("CHAT_MSG_ADDON", "ForeverFreeMkt", "1h6842A:1.230.0", "CHANNEL", "Zaphod", "", 0, 4, OURS, 0)
     env.printed = {}
     env.SlashCmdList.FOREVERFREEMARKET("share")
-    H.eq(#env.printed, 8, "eight lines")
+    H.eq(#env.printed, 9, "nine lines")
+    H.eq(env.printed[1]:find("on. Turn it off with \"Share market data\" in /ffm options, General", 1, true) ~= nil, true, env.printed[1])
     H.eq(table.concat(env.printed):find("Zaphod", 1, true), nil, "no name")
     env.printed = {}
     env.SlashCmdList.FOREVERFREEMARKET("share now")
