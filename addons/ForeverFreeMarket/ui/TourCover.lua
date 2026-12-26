@@ -6,8 +6,8 @@ local _, FM = ...
 --   * the cover takes the mouse and its wheel over the whole window, the bright part included: nothing there is clicked,
 --     scrolled or hovered. No key is taken: Esc, the key bindings and the bubble's buttons work, the player is never
 --     locked in
---   * no tooltip of any window of ours stays open meanwhile, also not of one beside or behind the bubble: it would lie
---     over the bubble (CloseTips, every frame)
+--   * no tooltip of any window of ours, or of a part of ours in one of Blizzard's (FM.LayerGuest), stays open meanwhile, also
+--     not of one beside or behind the bubble: it would lie over the bubble (CloseTips, every frame)
 --   * which parts a step covers is its field cover (core/Tour.lua): anchor ids, of the Auction House window only our page's
 --     own parts. A step that waits for a click of the player has none
 --   * it is placed with the bubble, 5 times a second (FM.TourCover.Follow), so it goes with a window that moves or scales
@@ -43,20 +43,11 @@ local function Parent(frame)
     return parent
 end
 
--- A window of ours: a registered one (ui/Layers.lua) or a page of ours in the Auction House window
-local function IsOurs(frame)
-    if FM.LayerOurs and FM.LayerOurs(frame) then return true end
-    for _, v in ipairs(FM.TableUI and FM.TableUI.views or {}) do
-        if v.frame == frame then return true end
-    end
-    return false
-end
-
--- Whether frame is window or lies in it; without window: in any window of ours
+-- Whether frame is window or lies in it; without window: in any window of ours or a part of ours in Blizzard's
 local function Inside(frame, window)
     if FM.IsSecret(frame) or type(frame) ~= "table" then return false end
     for _ = 1, 20 do
-        if window and frame == window or not window and IsOurs(frame) then return true end
+        if window and frame == window or not window and FM.LayerOurs and FM.LayerOurs(frame) then return true end
         frame = Parent(frame)
         if not frame then return false end
     end

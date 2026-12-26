@@ -186,6 +186,7 @@ local function MakePage(lib, page, ah)
     local ok, err = pcall(function()
         local view = page.Make(ah)
         lib:CreateTab(page.tabId, view.frame, page.text, page.title)
+        if FM.LayerGuest then FM.LayerGuest(view.frame) end
         view.frame:HookScript("OnHide", function(self)
             if FM.ahOpen and not self:IsShown() then left.id, left.at = page.id, GetTime() end
             FM.AHKeyApply() -- the action key is ours only while a page shows (FRV-505, ui/ah/ActionKey.lua)

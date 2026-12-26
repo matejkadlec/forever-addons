@@ -404,6 +404,9 @@ local function CreateButton()
     FM.TourAnchor("ah.scan", scanButton)
     FM.TourAnchor("ah.snipe", button)
     FM.TourAnchor("ah.window", frame)
+    if FM.LayerGuest then
+        for _, b in ipairs({ button, scanButton, tableButton }) do FM.LayerGuest(b) end
+    end
     FM.UpdateAHButton()
 end
 

@@ -739,6 +739,10 @@ H.test("settings page: the About tab's tour button starts and stops the tour, it
     H.same({ FM.Tour().state, FM.Tour().how, button.text }, { "closed", "settings", "Start the tour" }, "stopped")
     FM.TourCommand("")
     H.eq(button.text, "Stop the tour", "/ffm tour changes it too")
+    -- the page's tooltips count as ours: they close while the tour covers a window (FRV-1169, tourcover_test.lua)
+    local ours = false
+    for _, frame in ipairs(made.frames) do ours = ours or FM.LayerOurs(frame) end
+    H.eq(ours, true, "the page is known as a part of ours")
 end)
 
 H.test("settings page: the About tab lists the version, the commands of /ffm help and where to report", function()

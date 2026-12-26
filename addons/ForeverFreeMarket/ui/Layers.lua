@@ -384,9 +384,16 @@ function FM.LayerRelease(frame)
     end
 end
 
--- Whether frame is one of the windows registered here
+-- A frame of ours in one of Blizzard's windows (our pages, buttons and the item tooltips' owner in the Auction House window, the
+-- settings page, the recipe line): no window here, but its tooltips are ours (FRV-1169)
+local guests = {}
+function FM.LayerGuest(frame)
+    guests[frame] = true
+end
+
+-- Whether frame is one of the windows registered here or such a guest
 function FM.LayerOurs(frame)
-    return group[frame] ~= nil
+    return group[frame] ~= nil or guests[frame] == true
 end
 
 -- Whether the tour holds a window in front now

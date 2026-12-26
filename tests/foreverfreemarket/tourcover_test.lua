@@ -271,6 +271,38 @@ H.test("tour cover: no tooltip of the other window either while a step shows, an
     end
 end)
 
+-- Our parts in Blizzard's windows: an item's tooltip on a page of the Auction House window belongs to a frame at that window's
+-- edge, not to the row, and our buttons stand in its title bar
+H.test("tour cover: no tooltip of our parts in Blizzard's windows either; Blizzard's own stay", function()
+    local FM, env = At("sniper-add", { ah = true, page = "buy", snipe = true })
+    local owner
+    env.GetBindingKey = env.GetBindingKey or function() end
+    env.GameTooltip = setmetatable({ GetOwner = function() return owner end, Hide = function() owner = nil end,
+        SetOwner = function(_, frame) owner = frame end, IsOwned = function(_, frame) return owner == frame end },
+        { __index = function() return function() end end })
+    local function Left()
+        UI.Fire(FM.TourCover.watch, "OnUpdate", 0.01)
+        return owner
+    end
+    H.eq(FM.TourCover.watch:IsVisible(), true, "(covered)")
+    local page = FM.TourRegion("table.buyPage")
+    local row = env.CreateFrame("Button", nil, page)
+    row:SetPoint("TOPLEFT", page, "TOPLEFT", 10, -100)
+    row:SetSize(200, 20)
+    FM.AHItemTooltip(row, "item:14047", function() end)
+    H.same({ owner ~= nil and owner ~= row, owner and owner:GetParent() == env.AuctionHouseFrame }, { true, true },
+        "(it belongs to the frame at the window's edge)")
+    H.eq(Left(), nil, "an item on the Buying page")
+    for _, id in ipairs({ "ah.table", "ah.scan", "ah.snipe" }) do
+        UI.Fire(FM.TourRegion(id), "OnEnter")
+        H.eq(owner, FM.TourRegion(id), "(" .. id .. " shows one)")
+        H.eq(Left(), nil, id)
+    end
+    local blizzards = env.CreateFrame("Button", nil, env.AuctionHouseFrame)
+    owner = blizzards
+    H.eq(Left() == blizzards, true, "a tooltip of Blizzard's own part stays")
+end)
+
 ---------------------------------------------------------------- in front
 
 H.test("tour cover: the step's window is in front at each priority, whichever was clicked last, then in its own layer again", function()

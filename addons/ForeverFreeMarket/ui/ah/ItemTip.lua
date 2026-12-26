@@ -34,6 +34,7 @@ local function OwnAtEdge(row)
     if not edge then
         edge = CreateFrame("Frame", nil, window)
         edge:SetSize(1, 1)
+        if FM.LayerGuest then FM.LayerGuest(edge) end
     end
     local scale = row:GetEffectiveScale() / window:GetEffectiveScale()
     edge:ClearAllPoints()
