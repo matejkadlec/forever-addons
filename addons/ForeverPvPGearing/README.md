@@ -17,6 +17,7 @@ One line says it for your aim, in the window and with `/fpg plan`:
 | --- | --- |
 | Marks | "Premier Chainmail Pauldrons: 3,350 Honor and 6 Arathi Basin marks to go, about 4 Arathi Basin games (about 1 h 10 min at your rates)" |
 | Only Honor | "Insignia of the Alliance: 2,100 Honor to go: Warsong Gulch pays you best (about 1,530 an hour), about 1 h 20 min". While you have played only one battleground: "about 1,050 Honor an hour in Arathi Basin, the only one I know yet" |
+| Gold | "Insignia of the Alliance: 50s to go", when that is all you lack for a reward that costs gold too |
 | A rank | "Premier Emboldened Feet Seal for your Premier Chainmail Boots needs Rank 9. You are Rank 7 with 2,850 Rank Points to go; this week's cap allows Rank 8: about 2 weeks" |
 | Nothing | That you can buy it now, from whom and where they stand |
 
@@ -98,6 +99,8 @@ Some of the best gear is not sold for Honor. The list shows what would improve y
 - **Reputation:** "Honored with the Stormpike Guard, 2,150 reputation to go"
 
 When one of them is better than everything Honor buys for its slot, that reward leaves the plan, and **Left out** says why: "Howler's Furs is better: 43 Reals to go". You do not want to farm it? Right-click it and choose `I will not get this`: the Honor reward comes back. `I may get this` takes that back.
+
+An item that would make your gear worse now, because wearing it breaks a set bonus you have, is not listed and takes nothing out of the plan.
 
 `Include picks not bought with Honor` in the settings, or `/fpg picks`, turns it off.
 

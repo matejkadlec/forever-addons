@@ -1,5 +1,11 @@
 # Changelog: Forever PvP Gearing
 
+## 1.4.9
+
+- A wait in the queue under two minutes is shown in seconds, "34 s" instead of "1 min" or "0 min": in "Your last 20 games" and in `/fpg games`
+- A reward that also costs gold, as the PvP trinket does, is no longer called ready to buy while you do not have that gold: the plan, the tracker and the chat name what is left ("50s to go"), and the alert waits for it
+- "Also worth getting" no longer lists an item that would make your gear worse now because it breaks a set bonus you have (it read "+-5.0"), and such an item takes no reward out of your plan
+
 ## 1.4.8
 
 - Enchants that nobody can have on Forever yet are no longer called the best: those from Zul'Gurub, Molten Core, Ahn'Qiraj and Naxxramas (Falcon's Call, Might of the Scourge, Superior Agility on gloves and others). The Enchants tab, the enchants beside a selected reward and `/fpg enchants` name the best one you can get now

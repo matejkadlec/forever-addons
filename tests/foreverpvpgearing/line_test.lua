@@ -148,6 +148,25 @@ H.test("a rank missing: the Rank Points to it, this week's cap, the weeks", func
         "Premier Marshal's Bullseye needs Rank 9. The game does not tell your rank now", "no rank told")
 end)
 
+H.test("FRV-1106: gold missing is named in every line, and no battleground is played for it", function()
+    local ns = Load()
+    local function Gold(honor, games)
+        local step = Step({ TRINKET }, honor, nil, { earn = honor / 1530, games = games or {} })
+        step.missing.gold = 5000
+        return step
+    end
+    local only, both = Gold(0), Gold(2100, { [2] = 5.5 })
+    H.eq(ns.StepLine(only, Context()), "Insignia of the Alliance: 50s to go", "only gold")
+    H.eq(ns.StepLine(both, Context()), "Insignia of the Alliance: 2,100 Honor and 50s to go: Warsong Gulch pays you best "
+        .. "(about 1,530 an hour), about 1 h 20 min", "Honor too")
+    H.eq(ns.ShortLine(only, Context()), "50s to go", "the short line")
+    H.eq(ns.ShortLine(both, Context()), "about 6 Warsong Gulch games, 50s to go", "beside the games")
+    H.eq(ns.ShortLine(both, {}), "2,100 Honor and 50s to go", "the Characters tab")
+    H.eq(P.Marked(ns.ToGoText(only, Context())), "<blue>50s<white> to go for Insignia of the Alliance", "after a game")
+    H.eq(ns.PlanTipLine(TRINKET, { aim = only, steps = { only } }, {}), "PvP Gearing: your aim, 50s to go", "the tooltip")
+    H.eq(#ns.DueAlerts({ marks = {} }, { aim = only, steps = { only } }, ns.DEFAULTS, {}, {}), 0, "no alert")
+end)
+
 H.test("the short form in each state", function()
     local ns = Load()
     local function Short(step, over) return ns.ShortLine(step, Context(over)) end

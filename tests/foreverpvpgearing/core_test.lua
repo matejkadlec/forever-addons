@@ -186,6 +186,8 @@ local function Client(env)
         GetTotalReputationForRenownLevel = function(_, level) return level * 1000 end
     }
     env.C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return 1797600000 - env.clock end }
+    env.money = 25000
+    env.GetMoney = function() return env.money end
     env.C_Item = { GetItemInfo = function(id) return "Item " .. id, Link(id) end }
 end
 
@@ -202,7 +204,7 @@ H.test("what a login saves of the character", function()
     H.same(char, {
         guid = "Player-6842-0B57A1", class = "HUNTER", faction = "Alliance", time = 1797500005,
         honor = { amount = 9000, cap = 25000 }, real = { amount = 34, cap = 165 },
-        quests = {}, standings = {},
+        quests = {}, standings = {}, money = 25000,
         rank = { level = 4, points = 300, needed = 1200, total = 4300, weekLevel = 5, weekCap = 5000 },
         weeks = { [1797600000] = { start = 4300, last = 4300, partial = true } },
         worn = { [1] = Link(6948, 904), [10] = Link(HANDS, 904) }, bags = { [MARK] = 12 },
@@ -244,13 +246,13 @@ H.test("a hidden, missing or failing answer leaves the last reading in place", f
         env.Advance(5)
         H.eq(char.honor.amount .. "," .. char.rank.total .. "," .. char.bags[MARK], "9000,4300,12", what)
         H.eq(char.worn[10], Link(HANDS, 904), what .. ": gear")
-        H.eq(char.class, "HUNTER", what .. ": class")
+        H.eq(char.class .. " " .. char.money, "HUNTER 25000", what .. ": class and money")
     end
-    env.honor, env.rank = SECRET, { renownLevel = SECRET, renownReputationEarned = 5 }
+    env.honor, env.rank, env.money = SECRET, { renownLevel = SECRET, renownReputationEarned = 5 }, SECRET
     env.bags[1], env.worn[10] = { SECRET, 1 }, SECRET
     env.UnitClass = function() return SECRET, SECRET end
     Same("hidden")
-    env.honor, env.rank, env.bags[1] = nil, nil, { MARK, SECRET }
+    env.honor, env.rank, env.bags[1], env.money = nil, nil, { MARK, SECRET }, nil
     Same("no answer, a hidden count")
     env.C_MajorFactions.GetTotalReputationForRenownLevel = function() return 0 end
     env.rank = { renownLevel = 4, renownReputationEarned = 0 }
@@ -258,7 +260,7 @@ H.test("a hidden, missing or failing answer leaves the last reading in place", f
     env.rank, env.bags = SECRET, {}
     Same("a hidden rank, bags gone")
     for _, name in ipairs({ "C_Container", "C_CurrencyInfo", "C_MajorFactions", "C_DateAndTime", "GetInventoryItemID",
-        "GetInventoryItemLink", "UnitClass" }) do
+        "GetInventoryItemLink", "UnitClass", "GetMoney" }) do
         env[name] = nil
     end
     Same("missing functions")
@@ -369,6 +371,7 @@ H.test("/fpg debug shows what is saved", function()
     env.SlashCmdList.FPG("debug")
     local text = P.Plain(env)
     Has(text, "Tarnished Undermine Reals: 34 of 165")
+    Has(text, "money: 2g 50s")
     Has(text, "Rank Points in total: 4,800, this week's cap 5,000")
     Has(text, "Rank Points a week: 500 (so far, no whole week yet)")
     Has(text, "marks saved (bags + bank, which was not open yet): Warsong Gulch 12 + 0, ")
