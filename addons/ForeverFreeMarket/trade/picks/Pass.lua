@@ -826,9 +826,10 @@ end
 
 -- One candidate judged in the plan's state now. The minimum profit is the Picks row's Profit (FRV-126,
 -- Earns in each evaluator); the settings panel's "Market table: minimum profit per item" no longer applies here.
--- P.tried: what a craft or a flip would buy, kept for a candidate that drops out (FRV-133)
+-- P.tried: what a craft or a flip would buy, kept for a candidate that drops out (FRV-133). P.underMin: the smallest score
+-- refused it, or one of its ways to be a pick (FRV-1141)
 local function Evaluate(c)
-    PP.P.tried = nil
+    PP.P.tried, PP.P.underMin = nil, nil
     FM.TimingCount(PP.P.timing, "evals")
     -- your max prices of a pick you added (FRV-381): Buy and EvaluateFlip read them for this candidate only
     PP.P.caps = c.set and type(c.set.prices) == "table" and c.set.prices or nil

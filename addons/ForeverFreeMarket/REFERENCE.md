@@ -2343,10 +2343,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     steps).
   * A live line: "Gold needed 42g · profit 3g 10s per item (12%)", red at 0 or less; "only 2 of 5: ..." in orange
     when a flip finds fewer units listed at or under your price.
-  * **Confirm** adds it as a set pick (see Picks, Amount): its number in light blue, red when it does not fit the
-    budget (the Amount column's tooltip says so); its steps carry your max prices ("buy 14 up to 60s 00c"), a unit not
+  * **Confirm** adds it as a set pick (see Picks, Amount): its number in light blue, red while your own picks
+    alone need more than the budget (the Amount column's tooltip says so); its steps carry your max prices ("buy 14 up to 60s 00c"), a unit not
     listed at or under its max price now counts at it; it takes the first place and stays in whatever a filter (Profit
-    %, skill, circulation) would say; the plan's other picks stay until the next plan is made around it. With no plan
+    %, skill, circulation) would say; the plan's last picks make room for it (Picks, Amount), the others stay until the
+    next plan is made around it. With no plan
     shown yet it needs "Keep edits" on (a new plan would drop it). The set pick keeps `added = true` and `prices` (copper by
     material key) in `r.setPicks`; on Picks its row menu offers **Edit pick...**, the same dialog with its values.
     Of several added picks the one confirmed last comes first, also when its Confirm was an Edit pick... of an older
@@ -2443,9 +2444,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   a plan has)", or FRV-133's reasons when the plan itself found fewer than the count it chose (`pickCountWhy`); its
   tooltip says "N picks, chosen dynamically: ..." and why; hovering it shows the budget, whose gold, the minimum profit, the gold the plan needs and its Expected (the line can run past the window's width with both boxes of a pair checked) and that reason in full. The header and the list sit two rows lower on this tab (one until 1.34). Two sections (1.17, they replace the orange "beyond your gold now" and
   the footer sentence): **Plan, fitting parameters** ("Plan, over your budget" since 1.188, FRV-739, while the plan needs
-  more than its budget, as the summary's "over budget" says: your numbers, or picks you accepted, froze or pulled in), then **Also good, but out of scope** (1.20; "Plan: fits your gold" and
+  more than its budget, as the summary's "over budget" says: since 1.240 only when your own picks alone do, FRV-1146), then **Also good, but out of scope** (1.20; "Plan: fits your gold" and
   "Also good, beyond your gold" before, which read as if the second could not be afforded. Each of its picks is
-  judged on its own with one pick's share of the plan's gold, as if the plan did not exist, so it can take the place
+  judged on its own with one pick's share of the plan's gold, as if the plan did not exist, and needs the least that any
+  plan asks for (1.240, FRV-1141, A pick needs at least below), so it can take the place
   of a plan pick, not be added to it; up to 20 picks together; `pick.extra`; the heading's tooltip says so since 1.151,
   `FM.PICK_OUT_TIP`, FRV-547: until 1.150 each of its picks' tooltips did, "Out of scope: judged on its own ..."). The plan is greedy: each next pick is
   judged after the picks before it took their materials (your stock left, the AH units they buy) and it ends when no
@@ -2457,7 +2459,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   would buy Turtle Scale up to 7s 10c. Judged again then: under your minimum profit per item, 10% = 25s 12c.");
   one that stayed a pick to the end "Not in the plan: its 5 picks earn more per gold put in." (1.103, FRV-368: in the
   words of the plan's Picks formula, "more for the gold and the time put in" with Optimized profit, "more per hour"
-  with Maximize PPH; a pick that left the plan "out of scope now: other picks earn ..." the same way); its use step marks
+  with Maximize PPH; a pick that left the plan "out of scope now: other picks earn ..." the same way); one that is no pick
+  of the plan by the plan's own minimum alone "Not in the plan: the plan earns more per time without it." (1.240,
+  FRV-1141); one that made room for a pick of yours "Not in the plan: made room for your 10 Turtle Scale Helm." (1.240,
+  FRV-1146, Amount below); its use step marks
   your units the plan's picks take ("use 72 Turtle Scale from your bags (used by pick #2)"). The maintainer's case
   (Turtle Scale Helm after Turtle Scale Bracers, 2026-11-24) was this, no bug: his plan log of that morning has the
   helm out of scope next to bracers that bought Turtle Scale on the AH and in the plan next to bracers made from his
@@ -2793,8 +2798,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     its steps line) and what a vendor resell or a flip buys. Click the number, type yours and press Enter (a click
     elsewhere applies too, Escape puts the old number back; whole numbers from 1, anything else changes nothing): the
     pick becomes a **set pick** (1.57, FRV-188). Its row alone is made again (`FM.SetPickAmount` and `FM.ReplanPicks` in
-    `trade/calc/Light.lua`, `FM.RemakePick` in `trade/picks/Remake.lua`); the plan's other picks stay until the next plan, which is
-    made around it (1.175, FRV-673; until 1.174 at once with Auto-refresh on). The maintainer's example for that plan:
+    `trade/calc/Light.lua`, `FM.RemakePick` in `trade/picks/Remake.lua`); the plan's other picks keep their numbers until the next plan, which is
+    made around it (1.175, FRV-673; until 1.174 at once with Auto-refresh on), and the last ones make room when it needs
+    more than the budget (1.240, FRV-1146, below). The maintainer's example for that plan:
     budget 70g, Picks 3, the plan 2x X (20g), 2x Y (20g), 3x Z (30g); X set to 5 gives 5x X (50g), 1x Y, 1x Z, within
     the 70g, X still first.
     * The set pick takes your number by the plan's own rules (the materials up the AH ladder, buy or craft, what you
@@ -2822,6 +2828,23 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       already have crafted with them), your number takes what it leaves, the picks after it get the rest. Picks that no
       longer fit go to "Also good, but out of scope"; set picks together over the budget are allowed, and the summary
       line says "over budget" in orange right after the budget (and in its tooltip).
+    * **The plan shown keeps to its budget** (1.240, FRV-1146, "the plan keeps to its budget" in `trade/calc/Light.lua`; until
+      1.239 the number got red and the whole plan was over the budget until the next one). After an amount you set, a pick
+      you added or pulled in or a new target of a frozen one, the plan's last own pick that needs gold goes to the head of
+      "Also good, but out of scope", then the one before it, until the rest fits. Yours stay: frozen, accepted and completed picks
+      and those with your number. The maintainer's case: budget 98g 41s, three frozen picks, the Turtle Scale Helm set to
+      10; the Cured Rugged Hide (#9, 40g 26s) had to go.
+      * A pick that made room keeps its amount, steps and Expected; it takes none of the plan's gold (needs, Expected and the
+        number of picks follow at once, the summary says "(2 made room for yours)") and the sniper buys nothing for it,
+        unless you send it yourself. What it was planned with (your units, the cheap listings) stays its own until the next plan
+      * Lower or reset the amount, remove, hide or complete a pick, and those that fit come back to their places as they were, the
+        upper one first. The gold still free then waits for the next plan ("the gold of a pick that made room is free")
+      * A number of yours is **red for the budget** only while your own picks alone need more than it, counted from the first
+        one, the frozen ones before the others. It is read from the plan shown (`FM.AmountShown`), never saved with the
+        pick, so it is light blue again once they fit
+      * What an AH search changes by itself (a flip that buys more units now, below) moves no pick: the plan waits with "a
+        flip buys more units now", and the next one evens it out
+      * Tests `planroom_test.lua`, and `random_plans_test.lua` after every random step
     * The pick is made again **as of the plan's own moment** (review round 3 of PR 69): with the latest scan's prices, but
       with your bags and bank as the plan read them (`pickOwned`), its budget and gold (`pickFunds`), what it carried
       over (`pickCarry`) and its time (`pickNow`: every pick's `planAt` and a new craft's `since`, `pickAt` stays). So
@@ -2836,7 +2859,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       more for it. Units that reached your bags outside the plan are not seen (a new plan has them).
     * A number set on a pick **out of scope** keeps it there with your number: that pick alone is made again (on its
       own, as the plan judged it), the plan is not, so it takes none of the plan's gold and does not change the plan,
-      also when the scan moved since (its tooltip's first line says so). Emptied, it is out of scope by its own numbers
+      also when the scan moved since (its tooltip's first line says so); one that made room (above) then stays out with it. Emptied, it is out of scope by its own numbers
       again; Remove from Picks takes it out of the list.
     * Set picks are saved per character (`setPicks` in Data format): an alt's plan neither keeps nor changes them.
       **Keep edits** (since 1.174, FRV-621, the last row of the left column of Picks' Filters dialog; from 1.59, FRV-221,
@@ -2912,9 +2935,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       when nothing is left of either (1.167, FRV-625, see A search shows a flip gone; until then it stayed, with
       "Unfreeze its plan to plan without it"); a confirmation does not change its confidence or Expected.
       * **On a pick out of scope** (1.167, FRV-627; greyed out until then) it pulls the pick into the plan, as its last:
-        no other pick leaves or changes (since 1.175, FRV-673). When the gold does not pay for all, the plan waits with
-        "the picks need more than the budget", and the next one plans your own picks around it. Where your frozen picks
-        and those with your number alone need more than the budget it joins all the same, and the plan's section ends with
+        when the gold does not pay for all, the plan's last own picks make room for it (1.240, FRV-1146, Amount above;
+        until 1.239 all stayed until the next plan). Where your frozen picks
+        and those with your number alone need more than the budget it joins all the same, the plan waits with "the picks
+        need more than the budget", and the plan's section ends with
         "You don't have enough gold for this plan!" in red, above "Also good, but out of scope" (`FM.PlanOverGold`). The
         units of yours it uses are held back from the other picks of the next plans like those of a pick of the plan
         (1.225.8, FRV-888; also when an action accepted it there).
@@ -3142,7 +3166,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     and the table says "computing" until the last. A plan that fills its places is the plan of before. Your set
     amounts keep their numbers and places; the order keeps its floor of a quarter of one share of Picks, and a pick
     still needs 1% of one share of Picks; the summary keeps "3 of 5 picks" with the first pass's reason; the picks
-    out of scope are judged with the share of the last pass (`pickShare`, also when one is made again on its own).
+    out of scope are judged with the share of the last pass (`pickShare`, also when one is made again on its own), but need
+    no more than 1% of the smallest share any plan has (1.240, FRV-1141, A pick needs at least below).
     A pass that finds no pick at all stays as it is. A candidate that wants more than one share (1.76, FRV-243): when no
     candidate is a pick with one share while places are empty and gold is left, one refused for its share (one craft
     or the whole price levels a flip must buy cost more, "one pick's share (...) does not pay for it", "N cheaper
@@ -3191,8 +3216,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     most places any count fills ("all") and the minimum score is that of the fewest places that fill them
     (`FM.PicksCount`'s third value, `pickMinSlots`, kept by the plan's later passes and edits). The maintainer's plan
     with Auto-refresh was empty after five of its flips were bought: the two small flips left (15s and 9s of score on
-    41g 20s) filled no count's places, the count fell back to 1 place, and its minimum score of 41s refused both, also
-    out of scope. The plan is
+    41g 20s) filled no count's places, the count fell back to 1 place, and its minimum score of 41s refused both, until
+    1.239 also out of scope. The plan is
     then made with that count; the readings come a frame before the first look. While the count is dynamic gold also
     flows back when every place is filled: a plan whose own picks include one that could not use more and one that
     could is planned again with FRV-240's pass (3 places, 30g, two crafts held at 1g and one that can use 30g: the big
@@ -3379,7 +3404,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       own (`FM.TabWaits`, `FM.PlanWaits` in trade/PickState.lua): the settings a plan made now would read against
       those of the plan shown (`trade.pickSettings`), so a setting put back waits for nothing. Other reasons of Picks
       (`trade.pickWait`): "an item you ignored left", "the gold of a pick that left is free", "a hidden pick is back",
-      "the picks need more than the budget"; of Upgrades "filters changed", "your gear changed", "your level changed",
+      "the gold of a pick that made room is free", "the picks need more than the budget" (your own alone) and "a flip buys
+      more units now" (1.240, FRV-1146; each goes by itself once it no longer holds); of Upgrades "filters changed", "your gear changed", "your level changed",
       "Pawn's scales changed"; without the trigger also "newer AH data", "your recipes changed" (Picks, Craft, Learn:
       they would show nothing of a recipe you learned else), "your specialization changed", "a character is gone"; "no
       plan yet"; on Farm "settings changed" (Use Forever Drop Tables Data, 1.195), without their trigger "your level changed", "new gathers logged", "new kills logged", "item data that came late" (on Upgrades too) and
@@ -3392,7 +3418,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       `FM.RemakePick`, `FM.PlaceFrozen`): a lower amount frees gold for nobody, a higher one is judged with the gold,
       materials and stations all the others leave (more than that is your choice, the status icon says so), a hidden,
       completed, removed or ignored one leaves and the rest is numbered again, a frozen one from out of scope joins at
-      the plan's end and nobody leaves for it, "Add item to Picks..." puts its row first. What you did while a pass ran
+      the plan's end, "Add item to Picks..." puts its row first; when the plan then needs more than its budget, its last own
+      picks make room (1.240, FRV-1146, Amount above). What you did while a pass ran
       is done at its end. The pick (also an accepted one's new target and the "Add item to Picks..." dialog) is judged
       with the settings its plan was made with (`trade.pickInputs`, `FM.WithPlanInputs`), never with a change that
       waits, and "Reset amount" gives it the gold the plan gave it (`pick.planInvest`), also more than one pick's share
@@ -3536,7 +3563,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     deposits lost on relists (share from your invoices, else 12%), must stay positive. Confidence
     (demand evidence, 3 day swing of uncapped prices, falling price today, cornered market, days of stock
     listed, estimates) scales the score; a pick needs at least max(2s, 1% of one pick's share of the plan's gold) expected (1.20; 1% of the plan's gold before, which a
-    share of a third or a tenth of it could hardly earn).
+    share of a third or a tenth of it could hardly earn). A row of "Also good, but out of scope" needs max(2s, 1% of the budget / 12),
+    the least any plan asks for (12 is the most picks a plan chooses), however few picks the plan has (1.240, FRV-1141,
+    `FM.PicksAlone` in trade/picks/Kept.lua, tests `outofscope_test.lua`): with one big pick (Might of the Timbermaw,
+    +8g 93s) the plan's minimum was 1g 62s, and 14 of 17 rows were missing. The plan's own picks need what they needed.
   * Every row of Craft / Vendor / Flip says in its tooltip why it is or isn't a pick
     * One whose listing earns too little (1.233, FRV-1143): "Not in the picks: one 8h listing would bring about 1g 03s (1
       craft, 60% sells, 90% confidence), a pick needs 1g 62s". The number goes on from the tooltip's Profit: that times

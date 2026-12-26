@@ -1,5 +1,11 @@
 # Changelog: Forever Free Market
 
+## 1.240.0
+
+- Picks: when an amount you set takes the plan over its budget, the plan's last picks now make room for it: they go to "Also good, but out of scope" until the rest fits, with a note that says for what. Your frozen and accepted picks and those with your own amount stay. Lower or reset the amount, and the picks that fit come back. The same happens for a pick you add, freeze from out of scope or give a new target
+- Picks: an amount is red for the budget only while your own picks alone need more than it, and light blue again as soon as they fit. Until now it could stay red although the plan fitted
+- Picks: "Also good, but out of scope" lists good picks however few picks the plan has. One big pick in the plan no longer makes most of them disappear
+
 ## 1.239.3
 
 - Your saved data stays small enough for the game to load. The game loads nothing at all of a file with too many values, which players with several big realms could reach. From 90% of that limit on the AddOn now drops the oldest market data by itself, first that of realms you are not logged in on. Your own posts, sales, purchases, Profit history, lists and settings are never dropped

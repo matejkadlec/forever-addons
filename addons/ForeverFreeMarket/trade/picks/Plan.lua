@@ -650,8 +650,8 @@ function FM.PlanPass(out, ctx)
             end
             table_sort(levels, function(a, b) return a.score > b.score end)
             for i = #levels, MAX_LEVEL + 1, -1 do levels[i] = nil end
-            -- picks that share a crafting station (FRV-407), judged on their own as one group: out of scope together
-            firstGroups = Groups(MAX_SHOWN, true)
+            -- out of scope too: picks that share a crafting station (FRV-407), those under the plan's minimum (FRV-1141)
+            firstGroups = FM.PicksOutLook(candidates, first, Groups, KeptOut, Break)
         end
         -- the best group that fits the places still open and beats the best single pick (FRV-407)
         group = nil
@@ -1106,8 +1106,6 @@ function FM.PlanPass(out, ctx)
         local lost = pick and c.set.pin and FM.CampLost(pick, c.set.was)
         if lost then pick, reason = nil, lost end
         if pick then
-            -- over what is left of the budget in its place (FRV-381): its Amount is red
-            if (pick.invest or 0) > PP.P.budgetLeft + 0.5 then pick.overBudget = true end
             Commit(pick, ShownRank(#chosen + 1))
             -- its kept place (FRV-364): taken when it crafts the item new, given back when it does not
             if NewCraft(pick) then TakePlace(pick) else FreeSetPlace(pick.key) end
@@ -1734,9 +1732,8 @@ function FM.PlanPass(out, ctx)
             end
         end
         PP.P.perPick, PP.P.tried, PP.P.budgetLeft, PP.P.goldLeft = share, triedWas, left, goldLeft
-        for key, reason in pairs(real) do
-            if reason then why[key] = reason end
-        end
+        for key, reason in pairs(real) do why[key] = reason or why[key] end
+        FM.PicksUnderWhy(candidates, why, shown)
         local levelTop = {}
         for _, p in ipairs(levels) do levelTop[p.key] = true end
         for _, c in ipairs(candidates) do

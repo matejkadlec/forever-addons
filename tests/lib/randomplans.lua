@@ -233,12 +233,15 @@ local function Amount(w, Bad)
     if not p then return nil end
     local n = Rand(3) ~= 1 and math.max(1, math.floor((p.amount or 1) * OneOf({ 0.3, 0.5, 1, 2, 4 }))) or nil
     local before = {}
-    for _, q in ipairs(w.out.picks) do before[q.key] = { q.amount, q.invest or 0, q.extra } end
+    for _, q in ipairs(w.out.picks) do before[q.key] = { q.amount, q.invest or 0, q.extra, q.madeRoom } end
     local ok = w.FM.SetPickAmount(p.key, n)
     w.env.FlushTimers()
     for _, q in ipairs(w.out.picks) do
         local b = before[q.key]
-        if q.key ~= p.key and b and (b[1] ~= q.amount or math.abs(b[2] - (q.invest or 0)) > 0.5 or b[3] ~= q.extra) then
+        -- (one that made room for yours or comes back keeps its numbers, FRV-1146)
+        local moved = b and b[3] ~= q.extra
+        if q.key ~= p.key and b and (b[1] ~= q.amount or math.abs(b[2] - (q.invest or 0)) > 0.5
+            or moved and (q.frozen or q.amountSet or not (q.extra and q.madeRoom or b[4]))) then
             Bad(string.format("the amount of %s changed the pick %s: %s -> %s", p.key, q.key, tostring(b[1]), tostring(q.amount)))
         end
         if q.key == p.key and ok then

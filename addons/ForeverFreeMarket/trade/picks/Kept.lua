@@ -34,7 +34,9 @@ local ShareRefused, Evaluate = PP.ShareRefused, PP.Evaluate
 -- clock), a pick with an amount of yours or carried by its plan. New code that judges a pick and reads something of yours
 -- notes the item (P.asked), and what else it reads belongs into Rest or State: else an old reading comes back
 do
-    local LOOKS = 4 -- of one candidate: on its own and after the plan's picks, both again from what you hold alone
+    -- of one candidate: on its own and after the plan's picks, both again from what you hold alone, and on its own with the
+    -- smallest score out of scope (FRV-1141)
+    local LOOKS = 5
 
     local function Copy(t)
         if type(t) ~= "table" then return t end
@@ -224,22 +226,29 @@ do
         return pick
     end
 
-    -- A candidate judged in the plan's state now (Evaluate), or what that gave before in the same state
+    -- A candidate judged in the plan's state now (Evaluate), or what that gave before in the same state. c.underMin: it is no
+    -- pick, and the smallest score refused it (P.underMin)
     function FM.PicksJudge(c)
         local e, key = c.kept, c.row.key
-        if not e or c.set or PP.P.stationGroup or PP.P.want[key] or PP.P.carry and PP.P.carry[key] then return Evaluate(c) end
+        c.underMin = nil
+        if not e or c.set or PP.P.stationGroup or PP.P.want[key] or PP.P.carry and PP.P.carry[key] then
+            local pick, why = Evaluate(c)
+            c.underMin = not pick and PP.P.underMin or nil
+            return pick, why
+        end
         local state = State(c)
         for _, look in ipairs(e.looks) do
             if look.state == state and SameAnswers(look.asked) then
-                PP.P.tried, c.heldWhy = look.tried, look.heldWhy
+                PP.P.tried, c.heldWhy, c.underMin = look.tried, look.heldWhy, look.underMin
                 if not look.pick then return nil, look.why end
                 return Again(look, c), look.why
             end
         end
         local pick, why, asked = Noted(Evaluate, c, { c.row, c.orStock and c.orStock.row })
+        c.underMin = not pick and PP.P.underMin or nil
         if asked and not (pick and pick.wait) then
             local look = { state = state, asked = asked, why = why, tried = PP.P.tried, heldWhy = c.heldWhy, now = PP.P.asOf or PP.P.now,
-                pick = pick, stock = pick and pick.cand ~= c }
+                underMin = c.underMin, pick = pick, stock = pick and pick.cand ~= c }
             table.insert(e.looks, 1, look)
             e.looks[LOOKS + 1] = nil
             if pick then pick = Again(look, c) end
@@ -485,6 +494,106 @@ function FM.NumberPicks(out)
     if type(out.pickSlots) == "number" then out.pickSlots = math_max(out.pickSlots, out.pickPlan) end
 end
 
+---------------------------------------------------------------- the smallest score out of scope (FRV-1141)
+-- What a pick of the plan must bring (P.minScore: 1% of one pick's share) is more the fewer picks the plan has. A row "Also
+-- good, but out of scope" needs only the least that any plan asks for, 1% of a share of the most picks (at least 2s), so one
+-- big pick in the plan hides none of them. The plan's own picks are judged as before: what follows only fills that list
+FM.PICK_UNDER_PLAN = "the plan earns more per time without it"
+
+local function LeastScore() return math_min(PP.P.minScore, math_max(PP.MIN_SCORE, 0.01 * PP.P.budget / PP.MAX_PICKS)) end
+
+-- A candidate judged (fn) with that minimum in place of the plan's; an error is the caller's
+local function WithLeast(fn, c)
+    local was = PP.P.minScore
+    PP.P.minScore = LeastScore()
+    local ok, pick, why = pcall(fn, c)
+    PP.P.minScore = was
+    if not ok then error(pick, 0) end
+    return pick, why
+end
+
+-- A candidate judged on its own, not for the plan (a pick out of scope made again, the number "Add item to Picks..." starts
+-- with, a frozen pick's own number): as the plan judges it, and with the smaller minimum where only the plan's refused it
+function FM.PicksAlone(c)
+    local pick, why = Evaluate(c)
+    if pick or not PP.P.underMin then return pick, why end
+    return WithLeast(Evaluate, c)
+end
+
+-- The first look's picks out of scope that only the plan's own minimum refused: they join first (its picks by candidate),
+-- c.under = true, their note in c.drop; one that is none with the smaller minimum either keeps why (c.underWhy). Not an item
+-- that has a pick already, nor a second recipe of a cooldown (FRV-521: the plan's own pick has it, else the best).
+-- Groups(places, alone): the groups that buy a crafting station together, those of the plan's minimum first; KeptOut(pick):
+-- why a pick is kept out of the plan, else nil. Returns the groups out of scope
+function FM.PicksOutLook(candidates, first, Groups, KeptOut, Break)
+    local groups, has, owners = Groups(PP.MAX_SHOWN, true), {}, {}
+    for i, c in ipairs(candidates) do
+        if first[i] and c.kind ~= "level" then
+            has[c.row.key] = true
+            local owner = c.kind == "craft" and first[i].kind ~= "stock" and FM.CooldownOwner and FM.CooldownOwner(c.row.craft)
+            if owner then owners[owner] = true end
+        end
+    end
+    for _, g in ipairs(groups) do
+        for _, p in ipairs(g.picks) do has[p.key] = true end
+    end
+    local picks, lost, keptOut, any = {}, {}, {}, false
+    local tried = PP.P.tried
+    for i, c in ipairs(candidates) do
+        if c.underMin and not first[i] and c.kind ~= "level" and not has[c.row.key] then
+            Break()
+            local ok, pick, why = pcall(WithLeast, FM.PicksJudge, c)
+            if not ok then
+                if geterrorhandler then geterrorhandler()(pick) end
+                pick, why = nil, nil
+            end
+            local owner = pick and c.kind == "craft" and pick.kind ~= "stock" and FM.CooldownOwner and FM.CooldownOwner(c.row.craft)
+            if not (owner and owners[owner]) then
+                picks[i], c.underWhy, keptOut[i], any = pick, why, KeptOut(pick) or nil, true
+            end
+        end
+    end
+    PP.P.tried = tried
+    if not any then return groups end
+    FM.PicksCooldownChoice(candidates, picks, lost, keptOut)
+    for i, c in ipairs(candidates) do
+        local pick = picks[i]
+        if pick then
+            pick.rate = Rate(pick)
+            first[i], c.under = pick, true
+            c.drop = { why = keptOut[i] or FM.PICK_UNDER_PLAN, after = 0, gold = false }
+        end
+        c.underWhy = not pick and (lost[i] or c.underWhy) or nil
+    end
+    local was = PP.P.minScore
+    PP.P.minScore = LeastScore() -- (no pcall: Groups waits for the next frame between two of its candidates)
+    local more = Groups(PP.MAX_SHOWN, true)
+    PP.P.minScore = was
+    for _, g in ipairs(more) do
+        local new = true
+        for _, p in ipairs(g.picks) do new = new and not has[p.key] end
+        for _, p in ipairs(new and g.picks or EMPTY) do
+            local c = p.cand.of or p.cand
+            c.under, c.drop = true, c.drop or { why = KeptOut(p) or FM.PICK_UNDER_PLAN, after = 0, gold = false }
+        end
+        if new then groups[#groups + 1] = g end
+    end
+    return groups
+end
+
+-- Why such an item is not shown (its tooltip on Craft, Vendor and Flip), as the list has it: one that is a pick there found
+-- no row free, any other names the smaller minimum. One refused for its share of the gold keeps that reason
+function FM.PicksUnderWhy(candidates, why, shown)
+    for _, c in ipairs(candidates) do
+        local key = c.row.key
+        if c.under and not shown[key] then
+            why[key] = c.keptOut or "a good candidate, but others earn more"
+        elseif c.underWhy and not shown[key] and not ShareRefused(why[key]) then
+            why[key] = c.underWhy
+        end
+    end
+end
+
 ---------------------------------------------------------------- why a pick is out of scope (FRV-133)
 -- A set pick out of scope (FRV-188), its note under the name (FRV-547: one line)
 FM.PICK_AMOUNT_OUT = "Your amount: outside the plan's gold."
@@ -525,12 +634,12 @@ end
 -- Why the plan has fewer picks than "Picks [Y]" (FRV-133): "budget" (its gold is used up, or every good candidate
 -- left wants more than the share it would get), "diversity" (Crafting diversity kept a good candidate out, FRV-364),
 -- "station" (each one left needs a crafting station its character cannot place now, FRV-952),
--- "earn" (the good candidates left are no pick after these), "none" (no other good candidate). nil when the plan fills
--- its slots. why: the first reading's reasons by item, for a plan with no pick at all
+-- "earn" (the good candidates left are no pick after these, or earn less than a pick of the plan must, FRV-1141), "none"
+-- (no other good candidate). nil when the plan fills its slots. why: the first reading's reasons by item, for a plan with no pick at all
 local function ShortReason(candidates, taken, chosen, why)
     if #chosen >= PP.P.slots then return nil end
     if PP.P.budgetLeft <= 0 or PP.P.goldLeft <= 0 then return "budget" end
-    local left, gold, kept, camp, refused = 0, 0, 0, 0, false
+    local left, gold, kept, camp, refused, under = 0, 0, 0, 0, false, false
     for i, c in ipairs(candidates) do
         if not taken[i] and c.kind ~= "level" then
             if c.valid then
@@ -541,14 +650,15 @@ local function ShortReason(candidates, taken, chosen, why)
                     if c.drop and c.drop.gold then gold = gold + 1 end
                     if c.keptOut then kept = kept + 1 end
                 end
-            elseif #chosen == 0 and why and ShareRefused(why[c.row.key]) then
-                refused = true
+            else
+                under = under or c.under
+                refused = refused or #chosen == 0 and why and ShareRefused(why[c.row.key])
             end
         end
     end
     -- no good candidate: a plan with no pick whose candidates were refused for their share of the gold names the
     -- budget (FRV-417: a few copper leave every candidate unread, so none is good)
-    if left == 0 then return refused and "budget" or "none" end
+    if left == 0 then return refused and "budget" or under and "earn" or "none" end
     if kept > 0 then return "diversity" end
     if camp == left then return "station" end
     return gold == left - camp and "budget" or "earn"

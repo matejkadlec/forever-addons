@@ -624,10 +624,7 @@ local function CreateTable()
             if (FM.trade.pickDeposits or 0) > 0 then
                 GameTooltip:AddDoubleLine("Deposits", Money(FM.trade.pickDeposits), 1, 0.82, 0, 1, 1, 1)
             end
-            -- over budget with your set picks (FRV-188)
-            if FM.PlanOverBudget(FM.trade) then
-                GameTooltip:AddLine("Over budget: the amounts you set need more than the budget (your choice).", 1, 0.6, 0.2, true)
-            end
+            FM.PlanBudgetTip(GameTooltip, FM.trade)
             GameTooltip:AddDoubleLine("Expected", P1g(FM.trade.pickExpected), 1, 0.82, 0, 1, 1, 1)
         end
         -- fewer picks than "Picks [Y]" (FRV-133): why; a dynamic count (FRV-268): why it chose that many
