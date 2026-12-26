@@ -327,7 +327,7 @@ local function BuildCards(column)
         name = "anonMode", label = ANONYMOUS, Why = WhyNotAnonymous,
         tip = "Hides player, pet and guild names, friendly players' nameplates, player tooltips and the chat windows. Off: your "
             .. "name settings are back as they were. One switch for all characters; Defaults leaves it alone. Also /ftw anon "
-            .. "or a key (Options > Keybindings).",
+            .. "or a key (Options > Keybindings). Names still hidden with it off: /ftw anon reset.",
         Get = function() return FTW.GetSaved().anonMode end,
         Set = FTW.SetAnonymousMode
     })

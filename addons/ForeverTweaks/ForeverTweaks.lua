@@ -17,6 +17,7 @@ eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+eventFrame:RegisterEvent("PLAYER_LOGOUT")
 
 eventFrame:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
@@ -40,5 +41,8 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         FTW.OnCombatEndedChatHistory()
         FTW.OnCombatEndedAnonymousMode()
         FTW.OnCombatEndedChatCopy()
+    elseif event == "PLAYER_LOGOUT" then
+        -- also at a /reload; what is written into the saved data here is still saved
+        FTW.OnLogoutAnonymousMode()
     end
 end)

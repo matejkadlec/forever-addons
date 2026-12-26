@@ -95,6 +95,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `Also hide the chat windows` (on by default): switch it off and the chat stays while the names are hidden, for playing or recording; the names in the chat can be read then
   - One switch for all your characters, also when they have settings of their own; `Defaults` leaves it alone
   - Turning it off puts back your own name settings exactly as they were (for example "My name" on), also after a `/reload`, a relog or a crash with the mode on; settings that WoW keeps per character are restored for each character
+  - When the game ended without saving and left the names hidden with the mode off, they come back by themselves at the next login, and the chat says so. `/ftw anon reset` shows them in any state: it turns the mode off and puts back your own name settings, or the game's defaults when yours are not known
   - While it is on, the login line reminds you in orange; in combat the name settings change only when the fight ends (the chat says so), everything else changes at once
 - Slash commands (`/ftw`):
   - `/ftw` shows help
@@ -104,7 +105,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/ftw history <on|off>`
   - `/ftw copy` opens the window with every line of the chat window, `/ftw copy <on|off>` turns copying from the chat on or off
   - `/ftw arrow map <0.3-2|default>`, `/ftw arrow minimap <1-3|default>`
-  - `/ftw anon` turns the anonymous mode on or off, `/ftw anon on|off` sets it
+  - `/ftw anon` turns the anonymous mode on or off, `/ftw anon on|off` sets it, `/ftw anon reset` turns it off and brings back names that stayed hidden
   - `/ftw options` opens the settings
   - `/ftw debug` prints the state of the chat history, chat copy, the player arrows and the anonymous mode
   - `/ftw help` shows help

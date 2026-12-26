@@ -60,6 +60,23 @@ local function CleanSavedCVars(saved)
     return saved
 end
 
+-- A store of name CVars, { account = { [cvar] = value }, chars = { [player GUID] = { [cvar] = value } } }, checked in
+-- place (nil when it is no table)
+local function CleanCVarStore(store)
+    if type(store) ~= "table" then
+        return nil
+    end
+    store.account = CleanSavedCVars(store.account)
+    if type(store.chars) == "table" then
+        for key, saved in pairs(store.chars) do
+            store.chars[key] = type(key) == "string" and CleanSavedCVars(saved) or nil
+        end
+    else
+        store.chars = nil
+    end
+    return store
+end
+
 -- Before format 1 an arrow that was switched off had no scale: nil for the minimap's, nil with arrowDefault for the world
 -- map's (nil alone was its default)
 local function MigrateArrows(db)
@@ -100,22 +117,13 @@ function FTW.InitializeSavedData()
         or type(place.x) ~= "number" or type(place.y) ~= "number" then
         db.chatCopyWindow = nil
     end
-    -- the name CVars the anonymous mode changed, with their values from before:
-    -- { account = { [cvar] = value }, chars = { [player GUID] = { [cvar] = value } } }
-    if db.anonCVars ~= nil then
-        if type(db.anonCVars) ~= "table" then
-            db.anonCVars = nil
-        else
-            db.anonCVars.account = CleanSavedCVars(db.anonCVars.account)
-            local chars = db.anonCVars.chars
-            if type(chars) == "table" then
-                for key, saved in pairs(chars) do
-                    chars[key] = type(key) == "string" and CleanSavedCVars(saved) or nil
-                end
-            else
-                db.anonCVars.chars = nil
-            end
-        end
+    -- the name CVars the anonymous mode changed, with their values from before
+    db.anonCVars = CleanCVarStore(db.anonCVars)
+    -- the normal values of all of them, noted at each logout with the mode off (FRV-1129); checked: the characters
+    -- looked at since names a lost session left hidden were put back
+    db.anonNormal = CleanCVarStore(db.anonNormal)
+    if db.anonNormal and type(db.anonNormal.checked) ~= "table" then
+        db.anonNormal.checked = nil
     end
 end
 
@@ -205,6 +213,10 @@ function FTW.SetAnonymousMode(enabled)
         return
     end
 
+    if enabled then
+        -- the values right before the mode are the newest normal ones
+        FTW.NoteNormalNames()
+    end
     db.anonMode = enabled
     FTW.ApplyTweak("AnonymousMode")
     FTW.ApplyTweak("ChatCopy")
@@ -214,11 +226,36 @@ function FTW.SetAnonymousMode(enabled)
         FTW.Print(db.anonHideChat and "Anonymous mode on: player and pet names, the chat and player tooltips are hidden."
             or "Anonymous mode on: player and pet names and player tooltips are hidden, the chat windows stay.")
     else
-        FTW.Print(string_format("Anonymous mode off: %s are back, your name settings are restored.",
-            db.anonHideChat and "names, chat and tooltips" or "names and tooltips"))
+        local restored, stillHidden = FTW.GetNameRestore()
+        local isPending = FTW.IsAnonymousModePending()
+        if stillHidden and not isPending then
+            FTW.Print(string_format("Anonymous mode off. Your names are still hidden. %s anon reset shows them.",
+                FTW.SLASH_COMMAND))
+        else
+            FTW.Print(string_format("Anonymous mode off: %s are back%s.",
+                db.anonHideChat and "names, chat and tooltips" or "names and tooltips",
+                restored > 0 and not isPending and ", your name settings are restored" or ""))
+        end
     end
     if FTW.IsAnonymousModePending() then
         FTW.Print("The name settings change when combat ends.")
+    end
+    FTW.settings:Refresh()
+end
+
+-- /ftw anon reset: the mode off and the name settings back in any state, also when nothing says what they were
+function FTW.ResetAnonymousMode()
+    FTW.GetSaved().anonMode = false
+    FTW.RequestNameReset()
+    FTW.ApplyTweak("AnonymousMode")
+    FTW.ApplyTweak("ChatCopy")
+    local restored, _, hasFailed = FTW.GetNameRestore()
+    if FTW.IsAnonymousModePending() then
+        FTW.Print("Anonymous mode off. The name settings change when combat ends.")
+    elseif restored > 0 then
+        FTW.Print("Anonymous mode off, your name settings are back.")
+    elseif not hasFailed then
+        FTW.Print("Anonymous mode off, your name settings needed no change.")
     end
     FTW.settings:Refresh()
 end
