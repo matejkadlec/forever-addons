@@ -835,9 +835,10 @@ FRV-804's comments. This version sends only the hello; the records follow with F
 * **With ForeverCampFeatures:** its channel wants the same place, and it counts every other channel as yours. This AddOn
   does not count ForeverCampFeatures' channel and placeholders, so that one moves behind this one once and both stay,
   whichever was there first
-* **What you are told:** one chat line per account before the first join (`ForeverMarketDB.shareTold`, the number of the
-  disclosure; a version that shares something new raises it and the line comes again), this AddOn's `README.md` and the
-  help page's Shared data
+* **Where it is told:** this AddOn's `README.md` (Shared market data), the help page's Shared data and the `CHANGELOG.md`,
+  which names what a version starts to send. Nothing about the channel is written into the chat by itself (the
+  maintainer's decision, FRV-1168; 1.235 and 1.236 up to 1.236.1 printed one line per account, whose mark
+  `ForeverMarketDB.shareTold` is removed at load)
 * **`/ffm share`** prints the channel's state, what was sent and received by kind, the game's last answer, what was dropped
   and why, how many players were heard with their versions (never a name; kept in memory only) and the channel's messages of
   the last 10 minutes. **`/ffm share probe`** sends up to 20 test messages at once until the game refuses one, then after 15
