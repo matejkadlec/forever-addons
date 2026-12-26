@@ -281,7 +281,6 @@ function C.Update(changedNow, unsettled)
         if number == 0 and not S.failed then S.problem = "waiting" end
         return SETTLE
     end
-    if FM.ShareTell then FM.ShareTell() end -- the player reads what is shared before the first join
     if number == 0 then
         S.ready = nil
         return JoinStep(held)
