@@ -122,7 +122,8 @@ ns.QUEST_BATTLEGROUNDS = { 1, 3, 1157 }
 
 -- One row: quests = { { quest, level, to }, ... } the same quest for each bracket of levels, of which a character can do
 -- one. battleground, name, todo = what to do, giver, taker = who takes it when it is another one, again = it can be done
--- again and again, after = the quest that has to be done before, standing = { a key of ns.REPUTATIONS, the reputation
+-- again and again, after = the quest that has to be done before (of one with brackets the ID that is known to count;
+-- done in another bracket, the row says that it may need this one), standing = { a key of ns.REPUTATIONS, the reputation
 -- needed }. reward = { honor (true: it pays some, how much is not known), reputation = { { a key of ns.REPUTATIONS,
 -- amount }, ... }, items = those it gives, choice = those of which it gives one }
 local function Row(battleground, quest, level, name, todo, giver, reward, more)
@@ -188,6 +189,8 @@ local ALLIANCE = {
     Row(3, { { quest = 8168, level = 20, to = 29 }, { quest = 8167, level = 30, to = 39 },
         { quest = 8166, level = 40, to = 49 }, { quest = 8105, level = 50 } }, nil, "The Battle for Arathi Basin!",
         "Assault the mine, the lumber mill, the blacksmith and the farm", 14983, { reputation = { { "basin", 200 } } }),
+    -- Questie names only the level 50 quest before it, and none before the Horde's: whether the server takes the lower
+    -- brackets' too is not known. By Questie who did one of them cannot do 8105 any more
     Row(3, 8114, 60, "Control Four Bases", "Hold 4 bases at once", 14983, { reputation = { { "basin", 200 } } },
         { after = 8105, standing = { "basin", 3000 } }),
     Row(3, 8115, 60, "Control Five Bases", "Hold all 5 bases at once", 14983,

@@ -218,6 +218,22 @@ H.test("the battlegrounds' quests: brackets, standings, those that follow anothe
         true) ~= nil, true)
     H.eq(Row(ns, "Alterac Valley", "The Eye of Command", { states = { [7171] = "done" }, standing = 42500 }).state,
         "needs all of Exalted")
+    -- the one before it done in a lower bracket: there, and it says what is not known (FRV-1179)
+    local four = "Control Four Bases"
+    H.eq(Row(ns, "Arathi Basin", four, { standing = 5000 }), nil, "none of the brackets done")
+    for _, quest in ipairs({ 8166, 8167, 8168 }) do
+        row = Row(ns, "Arathi Basin", four, { states = { [quest] = "done" }, standing = 5000 })
+        H.eq(row.kind .. ": " .. row.state, "unknown: may need the level 50 quest")
+        H.eq(row.note, 'It follows "The Battle for Arathi Basin!" of level 50. You did that quest at another level, and '
+            .. "whether that counts is not known: ask the quest giver")
+    end
+    H.eq(Row(ns, "Arathi Basin", four, { states = { [8167] = "done" }, standing = 100 }).state, "needs Friendly")
+    H.eq(Row(ns, "Arathi Basin", four, { states = { [8167] = "done" }, level = 45 }).state, "from level 60")
+    H.eq(Row(ns, "Arathi Basin", four, { states = { [8167] = "done", [8114] = "on" } }).state, "in your quest log")
+    row = Row(ns, "Arathi Basin", four, { states = { [8105] = "done" }, standing = 5000 })
+    H.eq(row.state, "to take")
+    H.eq(row.note, nil)
+    H.eq(Row(ns, "Arathi Basin", "Take Four Bases", { faction = "Horde", standing = 5000 }).state, "to take", "none before it")
     -- one taken names who takes it
     row = Row(ns, "Alterac Valley", "The Sovereign Imperative", { states = { [7261] = "on" } })
     Has(row.line, "Talk to Lieutenant Haggerdin outside of Alterac Valley. Lieutenant Haggerdin, Alterac Mountains")
@@ -333,6 +349,15 @@ H.test("the tab: rows to read, a click for the way or the link, lines that open"
     line = Shown(tab, "+ Done (1)")
     line.scripts.OnClick(line)
     H.eq(Shown(tab, "Alterac Valley Graveyards").state:GetText(), "done")
+    -- another tab leaves them open, closing the window does not (FRV-1179)
+    env.ForeverPvPGearingFrameTab1.scripts.OnClick()
+    env.ForeverPvPGearingFrameTab3.scripts.OnClick()
+    H.eq(Shown(tab, "- Done (1)") ~= nil, true, "back from another tab")
+    env.SlashCmdList.FPG("")
+    H.eq(env.ForeverPvPGearingFrame:IsShown(), false)
+    env.SlashCmdList.FPG("")
+    H.eq(Shown(tab, "+ Done (1)") ~= nil, true, "closed with the window")
+    H.eq(Shown(tab, "Alterac Valley Graveyards"), nil)
 end)
 
 H.test("a quest taken, counted, finished, given up and handed in changes its row at once", function()

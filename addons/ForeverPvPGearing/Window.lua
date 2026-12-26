@@ -965,6 +965,7 @@ local function CreateWindow()
     end)
     f:SetScript("OnHide", function()
         selected, viewed = nil, nil
+        ns.CloseQuestLines()
         GameTooltip:Hide()
     end)
     -- Escape closes it

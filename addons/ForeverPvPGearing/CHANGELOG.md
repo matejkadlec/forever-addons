@@ -1,5 +1,11 @@
 # Changelog: Forever PvP Gearing
 
+## 1.6.1 (replaces 1.6.0)
+
+- The Quests tab no longer leaves out "Control Four Bases" when you did "The Battle for Arathi Basin!" below level 50: it stands there with "may need the level 50 quest", since it is not known whether yours counts
+- The tooltip of marks to exchange tells what the first turn-in pays and what each one after it does. It gave the first one's reputation for all of them
+- The lines you opened on the Quests tab are closed again when you open the window anew
+
 ## 1.6.0
 
 - New tab "Quests": every PvP quest your character can take, with what to do, who has it and where, what it pays and how it stands. Field of Honor with all ten weeks, the quests that take marks for Honor, those of Alterac Valley, Arathi Basin and Darkspear Islands, and what you have done. Click one for the way, Shift+click links it

@@ -73,7 +73,7 @@ The third tab of the window has every PvP quest your character can take, for its
 
 - **Field of Honor** are the ten weekly quests for level 60 of Wizzik Dustfizz in Gadgetzan. Each needs the one before it and opens with its week of the season; one you missed can still be done. Those you have done are one line, a click opens it. What weeks 9 and 10 ask for is not known yet. Take the quest before you play for it: only what you do after that counts
 - **Marks for Honor** are the quests that take 3 marks of a battleground, or 3 of each, with how often your marks are enough
-- **The battlegrounds' own quests** of Alterac Valley, Arathi Basin and Darkspear Islands. One that follows another shows up when that one is done, and one that needs a standing says which
+- **The battlegrounds' own quests** of Alterac Valley, Arathi Basin and Darkspear Islands. One that follows another shows up when that one is done ("may need the level 50 quest" when you did that one at a lower level: whether it counts is not known), and one that needs a standing says which
 - **Done** at the bottom holds what you have finished. Click it to open it
 - **Click a quest** for the way to who has it. Shift+click links it in the chat
 - **What it pays** comes with the AddOn; "not known yet" stands where I found no source. When you hand in a quest that pays Honor, what it really gave counts from then on, and for a week of Field of Honor the chat tells you: "Field of Honor week 4 handed in: +300 Honor Points, +750 Rank Points"
@@ -99,7 +99,7 @@ Marks your plan does not need can be handed in for Honor, 3 at a time, to the Al
 
 - **Where you see it:** under **Also to do** on the plan, on the Battlegrounds tab while your aim lacks Honor, and in the chat when a mark is nearly full. All of them say the same. Click a line for the way
 - **What is offered:** only marks that no purchase of your plan needs, and not more than your Honor has room for. The quest that takes 3 marks of each battleground comes first, it pays the most
-- **Point at a line** for the quest's name, how many turn-ins it takes, what one pays and about how much time in battlegrounds it saves you
+- **Point at a line** for the quest's name, how many turn-ins it takes, what they pay (the first one of a kind gives more reputation than those after it) and about how much time in battlegrounds it saves you
 
 ## Also worth getting
 
