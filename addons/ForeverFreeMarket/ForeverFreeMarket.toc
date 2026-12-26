@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.229.9
+## Version: 1.229.10
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Required-Dependencies: foreverartisan
@@ -19,6 +19,14 @@ JimsForeverSettings.lua
 Libs\LibStub\LibStub.lua
 Libs\LibAHTab-1-0\LibAHTab-1-0.lua
 core\Core.lua
+core\Defaults.lua
+core\TabFilters.lua
+core\CharSettings.lua
+core\SavedData.lua
+core\Enable.lua
+core\Realm.lua
+core\Player.lua
+core\CraftCharacter.lua
 core\Guide.lua
 core\Clicks.lua
 core\Tour.lua
