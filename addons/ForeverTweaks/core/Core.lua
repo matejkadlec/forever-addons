@@ -256,6 +256,7 @@ function FTW.ResetAnonymousMode()
         FTW.Print("Anonymous mode off, your name settings are back.")
     elseif not hasFailed then
         FTW.Print("Anonymous mode off, your name settings needed no change.")
+        FTW.PrintNameOffer()
     end
     FTW.settings:Refresh()
 end

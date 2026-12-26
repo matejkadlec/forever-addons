@@ -95,7 +95,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `Also hide the chat windows` (on by default): switch it off and the chat stays while the names are hidden, for playing or recording; the names in the chat can be read then
   - One switch for all your characters, also when they have settings of their own; `Defaults` leaves it alone
   - Turning it off puts back your own name settings exactly as they were (for example "My name" on), also after a `/reload`, a relog or a crash with the mode on; settings that WoW keeps per character are restored for each character
-  - When the game ended without saving and left the names hidden with the mode off, they come back by themselves at the next login, and the chat says so. `/ftw anon reset` shows them in any state: it turns the mode off and puts back your own name settings, or the game's defaults when yours are not known
+  - When the game ended without saving and left the names hidden with the mode off, they come back by themselves at the next login, and the chat says so. `/ftw anon reset` shows them in any state: it turns the mode off and puts back your own name settings, or the game's defaults when yours are not known. When it finds nothing to change but names that the game shows by default are off, the chat says how many, and `/ftw anon reset` typed again turns them on
   - While it is on, the login line reminds you in orange; in combat the name settings change only when the fight ends (the chat says so), everything else changes at once
 - Slash commands (`/ftw`):
   - `/ftw` shows help

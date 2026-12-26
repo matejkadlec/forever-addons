@@ -602,6 +602,59 @@ H.test("/ftw anon reset shows the names with the mode on, off and in the broken 
     H.eq(#Printed(env3, "the change applies after"), 0, "no notice that it waits")
 end)
 
+H.test("a second /ftw anon reset turns on the names a partly hidden copy holds as off (FRV-1133)", function()
+    local OFFER = "4 name setting(s) that the game has on by default are off. Type /ftw anon reset again to turn them on."
+    local NO_CHANGE = "Anonymous mode off, your name settings needed no change."
+    -- a lost session left every name at 0, the player switched one on, and the next logout noted that state
+    local partly = HiddenCVars()
+    partly.UnitNameOwn, partly.UnitNameEnemyPlayerName = "1", "1"
+    local shown = DefaultCVars()
+    shown.UnitNameOwn = "1"
+    local db = FinishedSession({ cvars = Copy(partly), defaults = DEFAULTS })
+    H.eq(db.anonNormal.account.UnitNamePlayerGuild, "0", "noted as the normal state")
+
+    -- with the mode on a reset puts back exactly the values from before it, also after an offer
+    local ns, env = Load({ cvars = Copy(partly), db = Copy(db), defaults = DEFAULTS })
+    local ftw = env.SlashCmdList.FTW
+    ns.ApplyAll()
+    ftw("anon reset")
+    H.same(env.cvars, partly, "the first reset changes nothing")
+    H.eq(#Printed(env, NO_CHANGE), 1, "it says so")
+    H.eq(#Printed(env, OFFER), 1, "and how to get the names back")
+    ns.SetAnonymousMode(true)
+    ftw("anon reset")
+    H.same(env.cvars, partly, "exactly the values from before the mode")
+    H.eq(#Printed(env, OFFER), 1, "no offer after a reset that changed something")
+
+    -- with the mode off the second one turns them on and leaves what is on alone ("My name", off by default)
+    ftw("anon reset")
+    H.eq(#Printed(env, OFFER), 2, "offered again")
+    ftw("anon reset")
+    H.same(env.cvars, shown, "the names are back")
+    H.eq(#Printed(env, "Anonymous mode off, your name settings are back."), 2, "chat line")
+    ftw("anon reset")
+    H.same(env.cvars, shown, "a third one does not hide them again")
+    H.eq(#Printed(env, OFFER), 2, "nothing left to offer")
+    env.FireEvent("PLAYER_LOGOUT")
+    H.eq(env.ForeverTweaksDB.anonNormal.account.UnitNamePlayerGuild, "1", "noted as normal from now on")
+
+    -- in a fight both wait for its end, the offer is said then
+    local ns2, env2 = Load({ cvars = Copy(partly), db = Copy(db), defaults = DEFAULTS })
+    ns2.ApplyAll()
+    env2.combat = true
+    env2.SlashCmdList.FTW("anon reset")
+    H.eq(#Printed(env2, OFFER), 0, "nothing offered in the fight")
+    env2.combat = false
+    ns2.OnCombatEndedAnonymousMode()
+    H.eq(#Printed(env2, OFFER), 1, "offered after it")
+    env2.combat = true
+    env2.SlashCmdList.FTW("anon reset")
+    H.same(env2.cvars, partly, "untouched in a fight")
+    env2.combat = false
+    ns2.OnCombatEndedAnonymousMode()
+    H.same(env2.cvars, shown, "the names are back after the fight")
+end)
+
 H.test("in a fight the reset and the repair wait for its end", function()
     local db = FinishedSession()
     local ns, env = Load({ cvars = HiddenCVars(), db = Copy(db) })

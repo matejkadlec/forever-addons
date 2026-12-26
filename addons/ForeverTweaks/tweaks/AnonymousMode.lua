@@ -77,6 +77,7 @@ local cvarsPending = false -- a CVar change waits for the end of combat
 local repairChecked = false -- this session has looked for names a lost session left hidden
 local repairFailed = false -- the game refused to show some of them: what it holds now is not the player's choice
 local resetPending = false -- /ftw anon reset was asked for and has not run yet
+local offeredCount = 0 -- how many names the last reset left off that are on by default: the next one turns them on
 local restoredCount = 0 -- how many CVars the last UpdateCVars put back (0 when one of them failed)
 local worldEntered = false -- the first apply ran (PLAYER_ENTERING_WORLD)
 local cvarsLoaded = false -- the client has loaded the saved CVars (VARIABLES_LOADED)
@@ -334,9 +335,11 @@ local function RepairCVars(dryRun)
 end
 
 -- /ftw anon reset: every name CVar gets the value from before the mode, else the noted one, else the game's default; all
--- defaults when that would leave every name hidden
+-- defaults when that would leave every name hidden. The noted values can be a partly hidden state (FRV-1133): a reset
+-- that finds nothing to change offers the names that are off but on by default, and the next one turns those on.
 local function ResetCVars()
     local wanted, defaults, anyOn = {}, {}, false
+    local isUnchanged, offNames, offCount = true, {}, 0
     for _, name in ipairs(NAME_CVARS) do
         local value, perCharacter, default = GetCVarState(name)
         if value then
@@ -346,10 +349,19 @@ local function ResetCVars()
             wanted[name] = bucket and bucket[name] or normal and normal[name] or bucket and "0" or default
             defaults[name] = default
             anyOn = anyOn or wanted[name] ~= "0"
+            isUnchanged = isUnchanged and value == wanted[name]
+            if value == "0" and default ~= "0" then
+                offNames[name] = default
+                offCount = offCount + 1
+            end
         end
     end
+    local canOffer = anyOn and isUnchanged and offCount > 0
+    local takesOffer = canOffer and offeredCount > 0
+    offeredCount = canOffer and not takesOffer and offCount or 0
+    local targets = takesOffer and offNames or anyOn and wanted or defaults
     local changes, failed = 0, 0
-    for name, target in pairs(anyOn and wanted or defaults) do
+    for name, target in pairs(targets) do
         local value, perCharacter = GetCVarState(name)
         local isSet = value == target
         if not isSet then
@@ -362,6 +374,11 @@ local function ResetCVars()
         local bucket = GetBucket(perCharacter, false)
         if isSet and bucket then
             bucket[name] = nil
+        end
+        local normal = GetValues("anonNormal", perCharacter, false)
+        if isSet and takesOffer and normal then
+            -- the noted 0 was not the player's choice: a later reset must not hide the name again
+            normal[name] = target
         end
     end
     PruneStore()
@@ -398,6 +415,7 @@ local function UpdateCVars()
     local active = IsActive()
     if active then
         resetPending = false
+        offeredCount = 0
     end
     if InCombatLockdown() then
         if active then
@@ -444,6 +462,14 @@ end
 -- What the last change of the name CVars put back, whether every name is hidden now, and whether the game refused some
 function FTW.GetNameRestore()
     return restoredCount, AreNamesHidden(), repairFailed
+end
+
+-- Say that names are off which the game shows by default and how to turn them on, after a reset that changed nothing
+function FTW.PrintNameOffer()
+    if offeredCount > 0 then
+        FTW.Print(string_format("%d name setting(s) that the game has on by default are off. Type %s anon reset again to turn them on.",
+            offeredCount, FTW.SLASH_COMMAND))
+    end
 end
 
 -- At a logout or /reload: with the mode off its normal values are noted. With it on they are put back for the time the
@@ -796,6 +822,8 @@ function FTW.OnCombatEndedAnonymousMode()
             FTW.Print("Anonymous mode: name settings hidden now that combat has ended.")
         elseif restoredCount > 0 then
             FTW.Print("Anonymous mode: name settings restored now that combat has ended.")
+        else
+            FTW.PrintNameOffer()
         end
     end
 end
