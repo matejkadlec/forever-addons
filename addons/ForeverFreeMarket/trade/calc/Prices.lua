@@ -478,7 +478,7 @@ local function MaterialSeconds(m)
     return total / (m.makes or 1)
 end
 
--- Seconds one craft of a row takes (PPH, time per 1g): its own cast time plus crafting the materials it crafts
+-- Seconds one craft of a row takes (PPD, time per 1g): its own cast time plus crafting the materials it crafts
 -- (FRV-69: none for a bought material); nil while its own cast time is not known, or ownDefault in its place when given
 -- (a pick's time, FRV-368). Second value: the materials' part
 function FM.CraftRowSeconds(row, ownDefault)

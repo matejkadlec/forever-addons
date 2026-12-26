@@ -53,6 +53,20 @@ local PICK_FIELDS = { "picks", "pickLevels", "pickBudget", "pickSlots", "pickWhy
     "pickSettings", "pickInputs", "pickWait", "pickMoved", "pickLinked", "pickSoldBack", "pickFrozenTook" }
 FM.PICK_FIELDS = PICK_FIELDS
 
+-- The items any of your characters has a learned recipe of, [key] = true (FM.OwnPaceNow)
+local function CraftedKeys(sources)
+    local crafted = {}
+    for _, craft in ipairs(sources.crafts) do
+        if craft.learned then crafted[craft.key] = true end
+    end
+    for key, crafts in pairs(sources.variants or {}) do
+        for _, craft in ipairs(crafts) do
+            if craft.learned then crafted[key] = true end
+        end
+    end
+    return crafted
+end
+
 -- The craft numbers "Past 3 days" averages stay the latest scan's alone (FRV-196): a row a material's reference
 -- price raised is priced again without references for the history line (its sell price judged the same way)
 local function LadderRows(rows, view)
@@ -419,7 +433,7 @@ function FM.StartTrade(planOnly)
         function(done)
             for _, row in ipairs(out.crafts) do
                 row.sold12, row.soldWide = Sold(row.key, WINDOW_12H)
-                row.sold3d = Sold(row.key, HISTORY_MIN)
+                row.sold3d, row.buyersDay = Sold(row.key, HISTORY_MIN), Reading(row.key).demand.buyers.perDay
             end
             for _, row in ipairs(out.past) do
                 row.sold12 = Sold(row.key, HISTORY_MIN)
@@ -437,17 +451,9 @@ function FM.StartTrade(planOnly)
                 JudgeSell(row)
                 rows[#rows + 1] = row
             end
-            -- your own pace on the gear any of your characters crafts (FRV-752)
-            local crafted = {}
-            for _, craft in ipairs(sources.crafts) do
-                if craft.learned then crafted[craft.key] = true end
-            end
-            for key, crafts in pairs(sources.variants or {}) do
-                for _, craft in ipairs(crafts) do
-                    if craft.learned then crafted[key] = true end
-                end
-            end
-            out.ownPace, out.ownPaceOf = FM.OwnPaceNow(crafted, nowMinutes)
+            -- your own pace on the gear any of your characters crafts (FRV-752), which PPD counts on Craft too (FRV-1144)
+            out.ownPace, out.ownPaceOf = FM.OwnPaceNow(CraftedKeys(sources), nowMinutes)
+            for _, row in ipairs(out.crafts) do row.ownPace = out.ownPace end
             Sliced(rows, 20, Safe(function(row)
                 LearnInfo(row)
                 row.ownPace = out.ownPace
@@ -484,12 +490,12 @@ function FM.StartTrade(planOnly)
             Sliced(jobs, 20, Safe(function(job)
                 local row, base = CraftRow(job.craft, view), job.base
                 JudgeSell(row)
-                for _, field in ipairs({ "sellMin", "sellMax", "avgN", "rawMin", "rawMax", "avgQty", "sold12", "soldWide", "sold3d" }) do
+                for _, field in ipairs({ "sellMin", "sellMax", "avgN", "rawMin", "rawMax", "avgQty", "sold12", "soldWide", "sold3d",
+                    "buyersDay", "ownPace" }) do
                     row[field] = base[field]
                 end
                 if row.learned == false then
                     LearnInfo(row)
-                    row.ownPace = out.ownPace
                     FM.LearnRoute(row, view, nowMinutes)
                 end
                 job.slots[job.i] = row

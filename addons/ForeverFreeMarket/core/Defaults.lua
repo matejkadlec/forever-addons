@@ -118,7 +118,7 @@ FM.DEFAULTS = {
     clicks = {}, -- [action id] = binding ("CTRL-BUTTON1", "NONE"): the clicks you changed (Settings > General >
                  -- Keybinds, FRV-709); a missing one reads its default in core/Clicks.lua FM.CLICK_ACTIONS
     rowTipMaterialNotes = true, -- "Extended Materials tooltip": the grey notes under the material lines
-    rowTipResultMore = false, -- "Extended Result tooltip": PPG, craft time, PPH, the max and min. prices in Result per craft
+    rowTipResultMore = false, -- "Extended Result tooltip": PPG, craft time, the max and min. prices in Result per craft
     rowTipHints = true, -- "Click hints" at the bottom of a row tooltip
     rowTipShiftFull = true, -- "Show full tooltip while holding Shift" (FRV-553): Shift held on a row, its full tooltip
     clickFindGear = true, -- "Also apply for gear items" (FRV-711): Open item in Forever Free Market on the Dressing Room's click

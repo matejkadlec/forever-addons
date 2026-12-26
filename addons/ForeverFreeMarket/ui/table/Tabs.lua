@@ -29,7 +29,7 @@ if FM.PICKS_READY then
         inlineIcon = true, defaultSort = { { 1, false } } }
 end
 TABS[#TABS + 1] = { id = "latest", label = "Craft", columns = CRAFT_COLUMNS, data = "crafts", crafts = true, group = "market",
-    defaultSort = { { 3, true } } } -- profit per hour of crafting
+    defaultSort = { { 3, true } } } -- PPD, profit per day (FRV-1144)
 TABS[#TABS + 1] = { id = "flips", label = "Flip", columns = FLIP_COLUMNS, data = "flips", group = "market" }
 -- lists and searches with live prices that stay while you buy (FRV-97, ui/buy/; the listings panel right of its
 -- list, the bar under both); its rows sort within their groups. No tab of this window: ahPage, the page "Buying" of the
@@ -42,8 +42,8 @@ TABS[#TABS + 1] = { id = "sell", label = "Selling", columns = FM.SELL_COLUMNS, s
 -- your auctions of this character: running, sold and ended ones with Undercut and Ahead (FRV-136, ui/Auctions.lua)
 TABS[#TABS + 1] = { id = "auctions", label = "Cancelling", columns = FM.AUCTIONS_COLUMNS, auctions = true, group = "ah",
     ahPage = true, defaultSort = { { 2, true } }, sortVersion = 2 } -- Time left: running ones first, the longest first, then the ended ones
--- sorted by PPH, the most profit per hour first, then the lowest skill (FRV-361; PPG until 1.99.5, sortVersion 1 drops a
--- sort saved before once)
+-- sorted by PPD, the most profit per day first, then the lowest skill (FRV-1144; PPH until 1.230, FRV-361; PPG until 1.99.5,
+-- sortVersion 1 drops a sort saved before once)
 TABS[#TABS + 1] = { id = "learn", label = "Learn", columns = LEARN_COLUMNS, data = "learn", learn = true, group = "character",
     defaultSort = { { 6, true }, { 3, false } }, sortVersion = 1 }
 TABS[#TABS + 1] = { id = "farm", label = "Farm", columns = FARM_COLUMNS, farm = true, group = "character" }
@@ -638,7 +638,7 @@ local TAB_TIPS = {
     end,
     latest = function()
         return { "Every recipe of your professions (read from ForeverArtisan) with what its craft earns.",
-            string_format("Materials priced for %d crafts, 5%% AH cut; Max mat buy keeps 10%% profit; PPH = profit per craft / (cast time + 0.5s).", FM.TRADE and FM.TRADE.BATCH or 5),
+            string_format("Materials priced for %d crafts, 5%% AH cut; Max mat buy keeps 10%% profit. Sorted by PPD: the profit of what you sell of it in a day, less the longer that takes to craft.", FM.TRADE and FM.TRADE.BATCH or 5),
             -- FRV-559: the minimum Profitable keeps
             "Profitable lists the crafts that earn at least 1c per item and Min. Craft profit (Settings > Marketplace, Rows: a % of what one item costs and / or an amount).",
             -- FRV-424: a new player has no vendor seen yet
@@ -668,8 +668,8 @@ local TAB_TIPS = {
     end,
     learn = function()
         local lines = { "Every recipe you can still learn, with what it costs, after how many crafts it pays back and where to get it; a green arrow marks those the picks would take once you can learn them.",
-            "Sorted by PPH, the most profit per hour of crafting first. Profitable lists only the recipes whose craft earns.",
-            "Pays back, PPH and PPG count the average of the last 7 days (the last 3 count double), not this hour's price; the row's tooltip has both.",
+            "Sorted by PPD, the most profit per day first: what you would sell of it in a day, less the longer that takes to craft. Profitable lists only the recipes whose craft earns.",
+            "Pays back, PPD and PPG count the average of the last 7 days (the last 3 count double), not this hour's price; the row's tooltip has both.",
             -- FRV-539: the dropdown right of the search box
             "The dropdown right of the search box shows Level up instead: a route from your skill in the profession chosen to Target skill, stretch by stretch, as profitable, cheap, balanced or fast as its dropdown says.",
             -- FRV-424: what a new player has not seen yet; FRV-534: a trainer's recipes are listed before, without a price

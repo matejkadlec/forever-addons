@@ -75,11 +75,11 @@ Paths are relative to `addons/ForeverFreeMarket/` unless they start with `tests/
 | Group | Tab (id) | For | Needs | Columns | Its own controls |
 | ----- | -------- | --- | ----- | ------- | ---------------- |
 | Market (gold) | Picks (`picks`) | The plan: what to buy, craft and list now with your gold | Scans over about two hours for sales rates; recipes read | #, Pick, Type, Amount, Invest, Expected, a status icon, On AH, C/8h, C/24h, Conf. | The budget row, the summary line, the Picks formula, "Keep edits", "Auto-refresh", an Amount box per pick (below) |
-| | Craft (`latest`) | Every recipe of your professions with what its craft earns | Recipes read | Item, PPH, PPG, Max mat buy, Min. price, On AH, C/8h, C/24h, Character | "Is profitable", "Skill up" |
+| | Craft (`latest`) | Every recipe of your professions with what its craft earns | Recipes read | Item, PPD, PPG, Max mat buy, Min. price, On AH, C/8h, C/24h, Character | "Is profitable", "Skill up" |
 | | Flip (`flips`) | Items to buy and list again: Underpriced, Buy-out, Dip, and the Vendor flip rows | About a day of prices; vendors seen | Item, Strategy, Buy, List at, Sells, Profit, Worst, Gold | "Exclude dip flips", "Exclude vendor flips", "Exclude AH flips"; no Filters dialog |
 | Auction House (blue) | Sell (`sell`) | What your bags hold that can be posted, posted from the table | The Auction House open | Item, Units, List at, Length, Deposit, You get, Profit | The post bar under the list: Units, Price, Length, Post |
 | | Auctions (`auctions`) | Your auctions: running, sold (green), expired (red); cancelled from here | The Auction House open; the mailbox for sold and expired ones | Item, Time left, Price, Units, Total, Undercut, Ahead, Lowest, Profit, Cancel | "Undercut scan", "Cancel undercut", a ban icon per row |
-| Character (green) | Learn (`learn`) | Recipes you can still learn, their cost and payback | Recipes read; trainers and vendors seen | Recipe, Skill, Cost, Pays back, PPH, PPG, Where to get, Profession, Character | "Is profitable" |
+| Character (green) | Learn (`learn`) | Recipes you can still learn, their cost and payback | Recipes read; trainers and vendors seen | Recipe, Skill, Cost, Pays back, PPD, PPG, Where to get, Profession, Character | "Is profitable" |
 | | Farm (`farm`) | Farming areas ranked by gold per hour | Questie (TomTom for the arrow) | Area, Mobs, Lvl, Per kill, Kills/h, Gold/h, Luck, Spots, Conf. | Its Filters dialog: Mob level, Elites, Dungeons, Nodes, Session; in the row Zone, By zone |
 | | Upgrades (`upgrades`) | Gear on the Auction House that beats what you wear | Pawn | Item, Slot, Lvl, Price, Upgrade, Cost-Benefit | Level, Rarities, Slots, Spec, "Upgrade", "BIS", "BCS", "Set" |
 | Overview (purple) | Profit (`perf`) | A graph of your Auction House result | Sales and purchases through the AddOn's logs | none (a graph) | Daily, Weekly, Monthly; the character dropdown |
@@ -390,7 +390,7 @@ A window of its own, read from the help source (section 5). No text is written i
 | Clicks and keys | The table of section 1 in the player's words, grouped: anywhere in the game, the marketplace, its rows (with the tabs that differ), the sniper, item tooltips and chat. The keys as they are bound now | `FM.GUIDE.clicks`, `FM.GUIDE.keys`, `GetBindingKey` |
 | Sniper | The lines of the sniper's `?` (five then, seven since FRV-560), moved into the source so both show the same | `FM.GUIDE.sniper` |
 | Commands | The beginner's commands first, then the rest; the diagnosis ones last | `FM.GUIDE.commands` |
-| Words | Snapshot and deep scan, C/8h and C/24h, Conf., PPG, PPH, Expected, List at, the usual price, On AH and "yours", Min. price, Max mat buy, "sold per auction", Undercut and Ahead, Held from the AH, the four Flip strategies. Each line is the first sentence of the header tooltip that defines the word today (`ui/table/Columns.lua`), not new wording | `FM.GUIDE.words` |
+| Words | Snapshot and deep scan, C/8h and C/24h, Conf., PPG, PPD, PPH (the Picks formula's), Expected, List at, the usual price, On AH and "yours", Min. price, Max mat buy, "sold per auction", Undercut and Ahead, Held from the AH, the four Flip strategies. Each line is the first sentence of the header tooltip that defines the word today (`ui/table/Columns.lua`), not new wording | `FM.GUIDE.words` |
 
 ---
 

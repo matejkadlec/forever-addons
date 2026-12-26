@@ -278,8 +278,22 @@ function ns.OffersOf(step, held)
     return offers
 end
 
--- The vendor that sells a step, and its NPC ID (one step's items are all one vendor's)
+-- Whether nothing is left to buy for a step: epic pieces whose blue ones and seals are held already
+local function IsFree(step)
+    for _, id in ipairs(step.items) do
+        if not ns.BLUE_OF[id] then
+            return false
+        end
+    end
+    return step.price.honor == 0 and not next(step.price.marks) and step.price.gold == 0
+end
+
+-- The vendor that sells a step, and its NPC ID (one step's items are all one vendor's); nil when nothing of it is left to
+-- buy
 function ns.StepVendor(step, faction)
+    if IsFree(step) then
+        return nil
+    end
     local id = step.items[1]
     return ns.VendorOf(ns.BLUE_OF[id] and "seal" or ns.KindOf(id), faction)
 end
@@ -308,23 +322,32 @@ function ns.SoldByLines(id, faction, prices)
         ns.ShortPriceText(ns.PriceOf(prices, id)) }
 end
 
--- Whether nothing has to be paid for a step: its seal is held already
-local function IsFree(step)
-    return step.price.honor == 0 and not next(step.price.marks) and step.price.gold == 0
+-- "Use your [seal] on your [boots]" for each piece of a step of which nothing is left to buy, nil for any other step; name
+-- gives an item's name or link
+function ns.UseSealText(step, name)
+    if not IsFree(step) then
+        return nil
+    end
+    local parts = {}
+    for i, id in ipairs(step.items) do
+        parts[i] = string_format(ns.L.LINE_SEAL_USE, name(ns.SEALS[ns.ITEMS[id].slot].item), name(ns.BLUE_OF[id]))
+    end
+    return table_concat(parts, ". ")
 end
 
 -- What to do for a step, one line
 function ns.StepLine(step, context)
     local L, name = ns.L, context.name
+    local use = ns.UseSealText(step, name)
+    if use then
+        return use
+    end
     local vendor = ns.StepVendor(step, context.faction)
     local place = vendor and ": " .. ns.VendorPlace(vendor) or ""
-    local free = IsFree(step)
     local made, subject = SealStep(step), nil
     if made then
         local seal, blue = name(ns.SEALS[ns.ITEMS[made].slot].item), name(ns.BLUE_OF[made])
-        if free then
-            return string_format(L.LINE_SEAL_USE, seal, blue)
-        elseif step.now then
+        if step.now then
             return string_format(L.LINE_SEAL_BUY, seal, ns.PriceText(step.price), blue) .. place
         end
         subject = string_format(L.LINE_SEAL_FOR, seal, blue)
@@ -346,8 +369,8 @@ end
 -- A step that waits for nothing: "you can buy it now"
 local function NowText(step)
     local L = ns.L
-    if SealStep(step) and IsFree(step) then
-        return L.SHORT_SEAL
+    if IsFree(step) then
+        return #step.items > 1 and L.SHORT_SEALS or L.SHORT_SEAL
     end
     return #step.items > 1 and L.SHORT_NOW_SEVERAL or L.SHORT_NOW
 end
@@ -438,7 +461,7 @@ end
 function ns.ToGoText(step, context)
     local L, subject, rank = ns.L, ns.ItemsText(step, context.name), context.rank
     if step.now then
-        return string_format(L.TO_GO_NOW, subject)
+        return ns.UseSealText(step, context.name) or string_format(L.TO_GO_NOW, subject)
     end
     local parts = ns.ChatParts(math_ceil(step.missing.honor), step.missing.marks)
     if #parts == 0 then

@@ -235,7 +235,7 @@ function BUILD.Tooltips(tab)
     Check(g, { key = "rowTipMaterialNotes", part = "market", parent = "rowTips", label = "Extended Materials tooltip",
         tip = "On (the default): the grey notes under a material line (its 8h average price, how much dearer the other way is, a vendor's price, on Picks the three nearest vendors). Off: only the red notes, the ones that explain why the dearer way is taken and the nearest vendor." })
     Check(g, { key = "rowTipResultMore", part = "market", parent = "rowTips", label = "Extended Result tooltip",
-        tip = "Off (the default): Result per craft shows the cost, what it brings after the AH's 5% cut and the profit. On: also the PPG, the craft time, the PPH, the Max mat buy, the Min. price and today's break-even." }, 2)
+        tip = "Off (the default): Result per craft shows the cost, what it brings after the AH's 5% cut, the profit and the PPD. On: also the PPG, the craft time, the Max mat buy, the Min. price and today's break-even." }, 2)
     Check(g, { key = "rowTipHints", part = "market", parent = "rowTips", label = "Click hints",
         tip = "On (the default): the blue lines at the bottom of a row tooltip that name what each click does. Off: none." })
     -- FRV-553: not under the master (with it off, Shift is the only way to a row tooltip); clickable only while a switch
