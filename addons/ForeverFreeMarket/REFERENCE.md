@@ -996,7 +996,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   none on the AH now, and its Blueprint (43g) with one's materials (21s) does not pay off with this recipe"); with one
   on the AH the plan takes the cheaper of the two for the pick, the Blueprint counted as its price over 3 days plus
   one station's materials. The pick pays that out of its profit, its steps start "buy Blueprint: Sewing Machine on
-  the AH (3g), learn it, buy its materials (21s) and craft a Sewing Machine", its line says "Sewing Machine, learn its
+  the AH (3g) and learn it" and craft the station after the purchases, "craft a Sewing Machine (materials 21s) and use it"
+  (1.230, FRV-1064; one step at the start until 1.229), its line says "Sewing Machine, learn its
   Blueprint (3g) and craft one (materials 21s)", and a later pick that needs the station rides on it. When the
   Blueprint was taken over one on the AH and does not pay off or your gold is short for it, the pick is judged again
   buying the one on the AH (when neither route crafts and your gold was short for at least one of them, the units of
@@ -1047,7 +1048,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * **The materials of one it crafts** (1.230, FRV-1064; also one from its Blueprint, FRV-454): what is missing of them is to
       buy like the pick's own, by Shift+click, Add plan to sniper, Snipe materials..., Show on Buying tab and the Buying
       tab's Plan list; until 1.229 they were only in its shopping list. For one station, while the pick has none and is not
-      completed. Your units count, not those the pick's own crafts or another pick of the plan need; an item both take is one
+      completed. Your units count, not those the pick's own crafts, another pick of the plan or another station crafted
+      before this one need; an item both take is one
       entry with the sum. A material the station's recipe crafts itself is bought as the plan counts it: itself, or what it
       is made of. Their prices together are never over the station's own at the AH, whatever the Picks price threshold
       * What a vendor sells is named, never sniped: the chat line ends with "from a vendor: 3 Fine Thread, 2 Simple Wood"
@@ -1056,12 +1058,14 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         number, price, what you have and what is left
       * One station is enough here too: nothing is added while the sniper buys a finished one or its materials for another
         pick ("Tanning Rack not added: its materials are in the sniper already"), nor a finished one beside them
+      * Those Snipe materials... sent count the same, from whatever row it was opened: the sniper keeps them apart from your
+        own number of the item, in its row tooltip "Sniped for a Tanning Rack to craft", until the station is there
       * They leave the sniper once you hold the station, placed one or completed the pick; when it is used up with crafts
         left, the next click adds them again
       * A pick of another character counts that character's units, and what was bought for it since. A pick frozen before
         1.230 reads them from the station's recipe
-      * The gold an accepted pick still needs goes down with the materials that are there; its Invest and Expected hold the
-        station's price once, as before
+      * The gold an accepted pick still needs goes down with the materials that are there, and a new plan gives them to no
+        other pick; its Invest and Expected hold the station's price once, as before
   * **Another pick's** (One station for several picks below): "use the Sewing Machine of pick #1"; "pick #1 gets one", also
     when the two picks are of different characters: once placed it stands for whoever is near. A tool that is no station
     stays in the bags of the character it was bought for, so a pick of another character buys its own (1.225.8, FRV-892)
@@ -2262,7 +2266,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   mail; units on your other characters count as missing; a flip all the units it buys) and the max price (the same
   prefill as Add item to Picks); last the crafting station the plan buys (1.203, FRV-740; in Add item to Picks a line
   without price boxes: the plan's price), or the materials of the one it crafts (1.230, FRV-1064; one the item's crafts
-  take too stays one line, "5 more for the Tanning Rack"); a material sold per auction reads "sold per auction: not sniped". A line "Needs 42g ·
+  take too stays one line, "5 more for the Tanning Rack"; what of them a vendor sells follows in a chat line of its own,
+  "... also needs from a vendor: 3 Fine Thread, 2 Simple Wood."); a material sold per auction reads "sold per auction: not sniped". A line "Needs 42g ·
   sniper budget left today 120g" (the budget's remaining, or before today's budget started what it would start with).
   **Confirm** sends each material to the sniper with its price and "buy at most N units" added to what it holds of it
   (`FM.SnipeFromPlan`, mode "add"); sniping starts at once where the sniper runs, else the items wait. Confirm is

@@ -454,7 +454,8 @@ end
 -- sums up, also after a restart); one chat line names each item once, the window opens with mainKey loaded (the AH
 -- open). trace = { pick = the pick's item key, at = its plan's time, bought } (FRV-143): the picks each item is sniped
 -- for are remembered; a pick sent again adds what it is short of (AddFromTable, FRV-608), and when that is nothing for
--- every item its chat line says so. bought: the purchases the line names as bought since the plan (BoughtText)
+-- every item its chat line says so. bought: the purchases the line names as bought since the plan (BoughtText). Without a
+-- trace a purchase for a crafting station (its camp, FM.StationTrace, FRV-1064) is remembered as that station's
 function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
     -- the sniper off (FRV-253): a pick of several materials is refused too, nothing is added (review round 1 of PR 108)
     if FM.SniperEnabled and not FM.SniperEnabled() then
@@ -481,12 +482,12 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
     end
     if type(buys) ~= "table" or #buys <= 1 then
         local b = type(buys) == "table" and buys[1]
-        return b and FM.SnipeFromTable(b.key, b.price, b.units, mode, trace) or false
+        return b and FM.SnipeFromTable(b.key, b.price, b.units, mode, trace or b.camp and { pick = b.camp, name = name }) or false
     end
     local order, addedOf, before, skipped, first, restarted, hows, bare = {}, {}, {}, {}, nil, {}, {}, {}
     for _, b in ipairs(buys) do
         if before[b.key] == nil then before[b.key] = FM.IsSniped(b.key) end
-        local ok, why, more, how = AddFromTable(b.key, b.price, b.units, mode, restarted, trace)
+        local ok, why, more, how = AddFromTable(b.key, b.price, b.units, mode, restarted, trace or b.camp and { pick = b.camp })
         if ok then
             if addedOf[b.key] == nil then order[#order + 1] = b.key end
             addedOf[b.key] = (addedOf[b.key] or 0) + (more or 0)
@@ -560,7 +561,8 @@ end
 -- Units of a pick's that are gone from your bags (sold, used by another craft; FRV-739: b.lost of its purchases) are bought
 -- again on top of what you clicked for, and no more once they are back (Retrace): FM.SnipeFollowStock, after your bags changed.
 -- The materials of a crafting station (b.mat, FRV-1064) only get fewer: a pick's units beyond its own purchases, no more than
--- are missing; a station used up has them bought again only by the next click.
+-- are missing; a station used up has them bought again only by the next click. Those "Snipe materials..." sent have an entry
+-- of their own (FM.StationTrace), which ends once the station is there.
 -- reread = true: the plan shown was read again from what you hold (a light pass, FRV-768): units bought again are among a
 -- pick's purchases from then on and no longer named lost, which does not mean that they are back
 function FM.SnipeFollowPlan(picks, at, changed, reread, free)
@@ -599,6 +601,8 @@ function FM.SnipeFollowPlan(picks, at, changed, reread, free)
                 shares[t.id] = own + math_min(matsOf[t.pick][key] or 0, math_max(0, t.left - own))
                 lost[t.id] = lostOf[t.pick][key]
                 if within then keep[t.id] = true end
+            elseif (t.char == nil or t.char == me) and FM.StationTraceDone and FM.StationTraceDone(t.pick) then
+                follow, shares[t.id] = true, 0
             end
         end
         if follow then

@@ -599,7 +599,7 @@ end
 -- units it crafted for itself too (review round 1 of PR 164: its units used up by its crafts were held back
 -- from the other picks, which bought them again). frozenLeft = per AH purchase { key, ah = units still to buy, now = the
 -- same as of now (its red note), top, keep = your units it holds back }, frozenKeep = your units it holds back of
--- materials it buys none of at the AH, frozenNeed = its Invest less the purchases it needs no more (bought for it, or
+-- materials it buys none of at the AH and of its station's (FRV-1064), frozenNeed = its Invest less the purchases it needs no more (bought for it, or
 -- for crafts made) at their prices, its crafting station too (FRV-740), those at a vendor too (FRV-634: what a vendor sold you for it is bought and held back),
 -- frozenSpent = { [item] = units of its AH purchases not bought for it that its crafts need no more } (FRV-722: they used
 -- what your other picks made, trade/PickLinks.lua; those another pick needs it buys again, their gold with the links too,
@@ -718,6 +718,12 @@ function FM.FrozenNeeds(list)
         for k in pairs(stock) do Keep(k) end
         for k, m in pairs(type(p.mats) == "table" and p.mats or EMPTY) do -- what it crafts of one for itself (FRV-737)
             if type(m) == "table" and (tonumber(m.craft) or 0) > 0 then Keep(k) end
+        end
+        -- what is there of the materials of the station it crafts (FRV-1064): paid as FM.StationsPaid has it, so no other pick's
+        for _, s in ipairs(type(p.stations) == "table" and p.stations or EMPTY) do
+            for _, m in ipairs(FM.StationMats(p, s, false, boughtTo) or EMPTY) do
+                if m.have > 0 then keep[m.key] = (keep[m.key] or 0) + m.have end
+            end
         end
         -- the units it buys again at the AH
         for _, e in ipairs(not asOf and not p.done and FM.PickLost(p, links) or EMPTY) do

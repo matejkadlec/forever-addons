@@ -654,16 +654,15 @@ local function EvaluateCraft(c)
     -- what to do, in order (Evaluate adds the listing): learn > use > take > mail > buy > make > wait
     local steps = {}
     if c.kind == "learn" then steps[#steps + 1] = LearnStep(c) end
-    -- the station from its Blueprint (FRV-454): "buy Blueprint: Sewing Machine on the AH (43g), learn it, buy its
-    -- materials (2g 10s) and craft a Sewing Machine"; a later pick that needs it rides on it (Commit: P.stationBuyer)
+    -- the station from its Blueprint (FRV-454): "buy Blueprint: Sewing Machine on the AH (43g) and learn it", its station's
+    -- step below crafts it (FRV-1064); a later pick that needs it rides on it (Commit: P.stationBuyer)
     if bp then
         local l = bp.learn
         -- (at a vendor with your Bartering: "(43g, -5%)", FRV-477)
-        steps[#steps + 1] = string_format("%s (%s%s), learn it, buy its materials (%s) and craft %s", l.ah
+        steps[#steps + 1] = string_format("%s (%s%s) and learn it", l.ah
             and string_format("buy %s on the AH", Name(l.pattern)) or string_format("buy Blueprint: %s at %s", bp.name,
             ShortWhere(l.where)), M(bp.price), l.paidIn and (", " .. l.paidIn) or not l.ah and FM.BarterSuffix
-            and FM.BarterSuffix(l) or "", M(bp.mats),
-            FM.StationName(bp.name))
+            and FM.BarterSuffix(l) or "")
     end
     if st.made[1] then pick.stationsMade = st.made end -- (from its Blueprint, or by its learned recipe, FRV-740)
     local use = c.kind ~= "level" and UseStep(plan.trial, nil, nil, pick.char) or nil

@@ -358,6 +358,8 @@ local function Confirm(w)
         local buys = w.needs and w.needs.buys or {}
         if buys[1] and FM.SnipeFromPlan(Name(w.key), buys, buys[1].key, "add", nil) then
             w:Hide()
+            local vendor = FM.StationVendorText(preview.pick):match("vendor: (.+)$") -- (for its crafting station, FRV-1064)
+            if vendor then FM.Print(Name(w.key) .. " also needs from a vendor: " .. vendor .. ".") end
             if FM.AcceptPick then FM.AcceptPick(w.key) end -- its pick of the plan, when it is one, is accepted (FRV-626)
         end
         return
