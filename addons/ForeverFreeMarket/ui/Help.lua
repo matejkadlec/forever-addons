@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- The help page (FRV-449; the analysis FRV-307, docs/foreverfreemarket-introduction.md, section 3): one window with First
--- steps, Tabs, Clicks and keys, Sniper, Commands, Words and Settings, every line read from the help source (core/Guide.lua,
+-- steps, Tabs, Clicks and keys, Sniper, Commands, Words, Settings and Shared data, every line read from the help source (core/Guide.lua,
 -- FM.GUIDE). This file holds only the headings and the button labels: FM.HelpLines builds a section's lines as plain
 -- data (tests/foreverfreemarket/help_test.lua), the window only draws them.
 -- Ways in: the ? left of the gear in the marketplace's title bar (ui/table/Frame.lua), a click on the sniper window's
@@ -40,6 +40,7 @@ local SECTIONS = {
     { id = "commands", name = "Commands" },
     { id = "words", name = "Words" },
     { id = "settings", name = "Settings" },
+    { id = "shared", name = "Shared data" },
 }
 FM.HELP_SECTIONS = SECTIONS
 
@@ -210,6 +211,11 @@ function BUILD.settings(lines)
     for _, entry in ipairs(FM.GUIDE.settings) do Line(lines, entry.name, entry.text) end
 end
 
+-- What the AddOn sends to its other players and what never (FRV-819)
+function BUILD.shared(lines)
+    for _, entry in ipairs(FM.GUIDE.shared) do Line(lines, entry.name, entry.text) end
+end
+
 -- A section's lines as plain data (see Head, Line, Note); an unknown section has none
 function FM.HelpLines(section)
     local lines = {}
@@ -365,8 +371,8 @@ local function CreateWindow()
     return f
 end
 
--- The page open on a section ("steps", "tabs", "clicks", "sniper", "commands", "words", "settings"; the one shown last, or First
--- steps, without one)
+-- The page open on a section ("steps", "tabs", "clicks", "sniper", "commands", "words", "settings", "shared"; the one shown
+-- last, or First steps, without one)
 function FM.HelpOpen(section)
     if not window then
         local ok, f = pcall(CreateWindow)

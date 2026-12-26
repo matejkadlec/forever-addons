@@ -194,6 +194,7 @@ function FM.SetPartEnabled(part, on)
     if FM.UpdateAHButton then FM.UpdateAHButton() end -- its button on the AH window comes or goes (FRV-596)
     if FM.AHTabsFollow then FM.AHTabsFollow() end -- and its tabs there (FRV-806)
     if FM.RecipeLineUpdate then FM.RecipeLineUpdate() end -- and its lines in the profession window (FRV-499)
+    if part == "market" and FM.ShareFollow then FM.ShareFollow() end -- the shared channel is left or joined (FRV-819)
     if FM.RefreshSettingsPanel then FM.RefreshSettingsPanel() end
     return true
 end

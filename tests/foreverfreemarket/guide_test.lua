@@ -292,7 +292,7 @@ end)
 H.test("guide: every /ffm word has its handler and its entry, on and off after the bare entry, help last", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/SlashCommands.lua" })
     H.same(CommandProblems(FM.SLASH_SUBCOMMANDS, FM.GUIDE.commands), {}, "the commands")
-    H.eq(#FM.GUIDE.commands, 31, "31 words, table, config and include among them (tour since FRV-161, debug since FRV-793)")
+    H.eq(#FM.GUIDE.commands, 32, "32 words, table, config and include among them (tour since FRV-161, debug since FRV-793, share since FRV-819)")
     -- a word with a handler and no entry fails, and so does an entry without a handler
     local handlers = Copy(FM.SLASH_SUBCOMMANDS)
     handlers.frobnicate = { handler = function() end }
@@ -313,11 +313,11 @@ end)
 
 -- The help list before FRV-448 (FM.HELP_LINES, FRV-255), written out: the source keeps every line as it was, help's
 -- with the help page since FRV-449, market's ("the marketplace" for "the market table") and wipe's (it deletes your own
--- logs too) since FRV-427, tour's since FRV-161, perf's since FRV-564 and debug's since FRV-793
+-- logs too) since FRV-427, tour's since FRV-161, perf's since FRV-564, debug's since FRV-793, share's since FRV-819 (and off's names the shared channel)
 local HELP_BEFORE = {
     { "", "Open or close the marketplace" },
     { "on", "Turn the marketplace and the sniper on" },
-    { "off", "Turn the marketplace and the sniper off (the scans, logs and tooltips go on)" },
+    { "off", "Turn the marketplace and the sniper off (the scans, logs and tooltips go on, the shared channel is left)" },
     { "market <on|off>", "Turn the marketplace on or off: its window and its plan" },
     { "sniper <on|off>", "Turn the sniper on or off: its window and its searches" },
     { "snipe", "Open or close the sniper window (sniping runs while it is open at the AH)" },
@@ -329,6 +329,7 @@ local HELP_BEFORE = {
     { "scanlog [n]", "The last deep scan attempts (10 without n): what the AH was busy with and what came back" },
     { "perf [on|off]", "What started the last computings of the marketplace, with Auto-refresh on or off and whether each made a new Picks plan; how long the last one and the last gear scoring took, step by step, and the last ones by kind and by what started them; on: a chat line after each one" },
     { "debug layout", "Lists every text that reaches past the edge of a window you have open" },
+    { "share [probe]", "The shared channel: whether it is joined, what was sent and received and how many players were heard; probe tests how many messages the game lets through" },
     { "exclude / include <item links or IDs>", "Ignore items in the marketplace and its picks (or right-click a row > Ignore this item)" },
     { "excluded", "List ignored items" },
     { "chars", "Your characters on this realm and faction: gold, last seen, saved bags, bank and mailbox" },
@@ -345,7 +346,7 @@ local HELP_BEFORE = {
     { "help", "This list, and the help page" },
 }
 
-H.test("guide: /ffm help lists the same 28 lines as before, built from the entries; table and config still work", function()
+H.test("guide: /ffm help lists the same 29 lines as before, built from the entries; table and config still work", function()
     local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/SlashCommands.lua" })
     H.same(FM.HELP_LINES, HELP_BEFORE, "the help list")
     local opened, settings = 0, 0
@@ -361,7 +362,7 @@ H.test("guide: /ffm help lists the same 28 lines as before, built from the entri
     local printed = #env.printed
     slash("help")
     H.eq(env.printed[printed + 1]:find("Available commands", 1, true) ~= nil, true, "help: the list")
-    H.eq(#env.printed - printed, 29, "the heading and its 28 lines")
+    H.eq(#env.printed - printed, 30, "the heading and its 29 lines")
     -- an unknown word: the error of addons/AGENTS.md since FRV-427 (the help until then)
     printed = #env.printed
     slash("nosuchword")
