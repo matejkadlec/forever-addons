@@ -8,26 +8,70 @@
 --   * the same profile and seed give the same trace
 
 local H = require("harness")
+local AH = require("test_ah")
+local Sc = require("ah_scene")
 local Random = require("ah_random")
 
 local STEPS = 150
+local SACK = 4499 -- Huge Brown Sack, sold one per auction
 -- The seeds of each profile; more of them by hand: tests/ahrandom.sh
 local SEEDS = {
-    measured = { 2, 4, 9 }, slow = { 1, 2, 9 }, lossy = { 3, 9, 14 }, drops = { 1, 2, 8 },
-    mute = { 3, 6, 9 }, errors = { 1, 4, 10 }, ghosts = { 1, 2, 9 }, evening = { 2, 7, 16 },
+    measured = { 2, 9, 13 }, slow = { 2, 9 }, lossy = { 1, 15 }, drops = { 1, 2, 7 },
+    mute = { 4, 9, 30 }, errors = { 3, 4, 10 }, ghosts = { 1, 2 }, evening = { 2, 20, 25 },
 }
+
+-- Two findings are rare (1 of 320 runs each), so any change could move them out of the seeds. Each has a story of its own that
+-- says whether it is still there
+-- A post of two single auctions whose second message the server never answers: the AH counts as busy after 45 quiet seconds
+local function PostingSeveral()
+    local w = AH.New({ seed = 41, settings = { undercutOnOpen = false } })
+    w.Give(SACK, 2)
+    w.OtherPosts(SACK, 80000, 1, "Seller1")
+    w.Open("sell")
+    w.Run(4)
+    w.FM.SellSelect(tostring(SACK))
+    assert(w.Until(function() return Sc.Sell(w).enabled end, 15), "Post is on: " .. Sc.Sell(w).note)
+    w.Click(Sc.Sell(w).post, "Post")
+    assert(w.Until(function() return #w.server.posted == 1 end, 5), "the first of the two is posted")
+    w.nextLost.post = true
+    w.Run(45)
+    return #w.server.posted == 1 and w.FM.AHBusyReason() ~= nil
+end
+-- A purchase the AH handles after 14 s: a newer list shows the auction still there, the tab takes it for not bought and offers
+-- a cheaper one that came meanwhile
+local function TwoBought()
+    local w = AH.New({ seed = 42 })
+    w.OtherPosts(SACK, 58000, 1, "Seller1")
+    w.Open("buy")
+    w.FM.BuyShowSelection("One", { { key = tostring(SACK), need = 1, upTo = 60000 } })
+    assert(w.Until(function() return Sc.Buy(w).enabled and Sc.Buy(w).text == "Buy 1" end, 15), "Buy is on: " .. Sc.Buy(w).line)
+    w.nextLate.bid = 14
+    Sc.PressBuy(w)
+    w.Run(3)
+    w.OtherPosts(SACK, 57000, 1, "Seller2")
+    w.Run(7.5)
+    w.Click(Sc.Buy(w).refresh, "Refresh")
+    w.Run(1.5)
+    if Sc.Buy(w).enabled then Sc.PressBuy(w) end
+    w.Run(10)
+    assert(Sc.Bought(w, SACK) >= 1, "the late purchase goes through")
+    return Sc.Bought(w, SACK) == 2
+end
 
 -- The open findings of FRV-1035 (its result, part 4), each with the ticket that fixes it: kind and text as the run says them
 -- (a part of the text is enough), and where else it was seen (profile, seeds), tried when the seeds above do not show it: a
--- change of anything in a run moves its later steps, so a finding can wander to other seeds without being fixed
+-- change of anything in a run moves its later steps, so a finding can wander to other seeds without being fixed. story = the
+-- function above that decides for a rare one
 local KNOWN = {
-    { kind = "silent", text = "Post: the click did nothing and nothing was said", ticket = "FRV-1041", profile = "measured", seeds = { 11, 18, 20 } },
-    { kind = "busy", text = "Post: the button went grey between the look and the click", ticket = "FRV-1041", profile = "measured", seeds = { 34 } },
+    { kind = "silent", text = "Post: the click did nothing and nothing was said", ticket = "FRV-1041", profile = "measured", seeds = { 6, 17, 18 } },
+    { kind = "busy", text = "Post: the button went grey between the look and the click", ticket = "FRV-1041", profile = "evening", seeds = { 1, 11, 14 } },
     { kind = "busy", text = "Post: the click did nothing:  The AH is busy", ticket = "FRV-1041", profile = "errors", seeds = { 9, 16, 24 } },
     -- (needs a post and a cancel to share the client's one waiting place: assumed, AH.BUSY.post)
     { kind = "denied", text = "the chat says a cancel was not done, and then it goes through", ticket = "FRV-1039", profile = "evening", seeds = { 21 } },
-    { kind = "stuck", text = "purchases are held after 45 quiet seconds", ticket = "FRV-1041", profile = "drops", seeds = { 17, 26, 36 } },
-    { kind = "stuck", text = "the AH counts as busy after 45 quiet seconds: posting several auctions", ticket = "FRV-1041", profile = "lossy", seeds = {} },
+    { kind = "stuck", text = "purchases are held after 45 quiet seconds", ticket = "FRV-1041", profile = "drops", seeds = { 16, 24, 31 } },
+    { kind = "stuck", text = "the AH counts as busy after 45 quiet seconds: posting several auctions", ticket = "FRV-1041", story = PostingSeveral },
+    -- (what is left of FRV-1034's: only when an answer takes more than 10 s, which nobody has seen)
+    { kind = "overbuy", text = "an item sold per auction: more units bought than the row's Need", ticket = "FRV-1178", story = TwoBought },
 }
 
 local function Known(finding)
@@ -65,7 +109,8 @@ end
 H.test("random runs at the AH: every known finding still appears", function()
     local gone = {}
     for _, known in ipairs(KNOWN) do
-        for _, seed in ipairs(known.seeds) do
+        if not seen[known] and known.story then seen[known] = known.story() end
+        for _, seed in ipairs(known.seeds or {}) do
             if seen[known] then break end
             Unknown(known.profile, seed) -- (only for the known one: these seeds are extra)
         end

@@ -154,7 +154,7 @@ T.Link = LinkOf
 T.RESTRICTED = { PlaceBid = true, StartCommoditiesPurchase = true, PostItem = true, PostCommodity = true, CancelAuction = true,
     ConfirmPostItem = true, ConfirmPostCommodity = true }
 
-local ERR = { NotFound = 4, IsBusy = 7, Database = 10, NotEnoughMoney = 2, HigherBid = 5 }
+local ERR = { NotEnoughMoney = 0, HigherBid = 1, NotFound = 4, IsBusy = 7, Database = 10 } -- Enum.AuctionHouseError
 T.ERR = ERR
 
 ---------------------------------------------------------------- the world
@@ -434,7 +434,17 @@ function T.New(options)
         qty = math.min(qty or a.qty, a.qty)
         if a.owner == "me" then
             S.sales[#S.sales + 1] = { id = a.id, item = a.item, unit = a.unit, qty = qty, at = env.clock }
-            if o.saleFiresCanceled and qty == a.qty and w.open then At(env.clock + 0.05, function() Fire("AUCTION_CANCELED", a.id) end, "sale") end
+            -- the AH's word and, with it, the event of a cancel: also for a part of a stack, the event first in 90 of 832
+            -- (measured, FRV-826)
+            if w.open then
+                local eventFirst = rng.chance(90 / 832)
+                At(env.clock + 0.05, function()
+                    local function Event() if o.saleFiresCanceled then Fire("AUCTION_CANCELED", a.id) end end
+                    if eventFirst then Event() end
+                    Fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", env.Enum.AuctionHouseNotification.AuctionSold, T.ITEMS[a.item].name, a.id)
+                    if not eventFirst then Event() end
+                end, "sale")
+            end
         end
         if qty == a.qty then Kill(a, "sold") else a.qty = a.qty - qty end
         return true
@@ -464,11 +474,13 @@ function T.New(options)
         local v = (u - 0.5) * 2
         return d[2] + (d[3] - d[2]) * v * v * v
     end
+    -- The message that waits goes out first: no READY fires, and the throttle never reads as ready, while one waits (measured,
+    -- FRV-617)
     local function Free()
+        local nextUp = table.remove(C.queue, 1)
+        if nextUp then return nextUp.go() end
         C.ready = true
         Fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
-        local nextUp = table.remove(C.queue, 1)
-        if nextUp then nextUp.go() end
     end
     -- One message to the server: `answer` runs when its answer arrives (with the time the server handled it), `refused`
     -- after the error of one the server refused, `sent` when it leaves. Whether the client took the call: it is sent or waits
@@ -486,7 +498,8 @@ function T.New(options)
                 return
             end
             local delay, how = Delay(kind)
-            local handled = env.clock + math.min(delay, 0.05) -- the server handles it at once; the answer travels
+            -- the server handles it at once and the answer travels; a late one is handled only at its end
+            local handled = env.clock + (how and delay or math.min(delay, 0.05))
             if how then Trace("  (the answer to this " .. call .. " takes " .. string.format("%.1f", delay) .. " s)") end
             -- a late answer does not hold the throttle for all its time (assumed: it frees itself as after a silent one)
             local freed = false
@@ -542,7 +555,9 @@ function T.New(options)
     env.C_AuctionHouse = api
     env.Enum = env.Enum or {}
     env.Enum.AuctionHouseSortOrder = env.Enum.AuctionHouseSortOrder or { Price = 0, Name = 1, Level = 2, Bid = 3, Buyout = 4, TimeRemaining = 5 }
-    env.Enum.AuctionHouseError = env.Enum.AuctionHouseError or { NotEnoughMoney = 2, ItemNotFound = 4, HigherBid = 5, IsBusy = 7, DatabaseError = 10 }
+    env.Enum.AuctionHouseError = env.Enum.AuctionHouseError or { NotEnoughMoney = 0, HigherBid = 1, ItemNotFound = 4, IsBusy = 7, DatabaseError = 10 }
+    env.Enum.AuctionHouseNotification = env.Enum.AuctionHouseNotification or { BidPlaced = 0, AuctionRemoved = 1, AuctionWon = 2,
+        AuctionOutbid = 3, AuctionSold = 4, AuctionExpired = 5 }
     env.Enum.AuctionStatus = env.Enum.AuctionStatus or { Active = 0, Sold = 1 }
     env.Enum.ItemCommodityStatus = env.Enum.ItemCommodityStatus or { Unknown = 0, Item = 1, Commodity = 2 }
     local function Called(name, ...)
@@ -913,9 +928,9 @@ function T.New(options)
     end
     api.ConfirmCommoditiesPurchase = function(id, qty)
         Called("ConfirmCommoditiesPurchase", id, qty)
-        Message("confirm", "ConfirmCommoditiesPurchase", function(handled)
+        Message("confirm", "ConfirmCommoditiesPurchase", function()
             local q = C.quote
-            local total = Cost(id, qty, handled)
+            local total = Cost(id, qty, env.clock) -- (only what is still there when the units change hands)
             -- the server sells at the quote's total or under it, never above
             if not (q and q.id == id and q.qty == qty and total and total <= q.total and w.money >= total) then
                 C.quote = nil
@@ -923,7 +938,7 @@ function T.New(options)
                 return
             end
             local left = qty
-            for _, a in ipairs(ListAt(id, handled, false)) do
+            for _, a in ipairs(ListAt(id, env.clock, false)) do
                 if a.owner ~= "me" and left > 0 then
                     local take = math.min(left, a.qty)
                     left = left - take

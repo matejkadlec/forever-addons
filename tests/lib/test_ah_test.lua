@@ -2,6 +2,10 @@
 -- Rules:
 --   * the clock: a timer, a ticker and a visible frame's OnUpdate run at their time; a hidden frame's does not
 --   * an answer comes after its delay; the throttle is busy from the call until a while after the answer, and says so
+--   * no READY fires, and the throttle does not read as ready, while a message waits (FRV-617)
+--   * a late message is handled late: a late search lists what is there then, a late confirm never sells units that are gone
+--   * a sale of yours: the AH's word and AUCTION_CANCELED, also for a part of a stack; the AddOn books no cancel (FRV-826)
+--   * the error codes are the client's
 --   * AH.BUSY: a call on a busy throttle waits, a newer one drops the one that waits; options.busy: dropped, or lost without
 --     an event; each kind has its source written down
 --   * w.nextLate, w.nextLost, w.nextMute, w.nextRefuse, w.nextDrop count once
@@ -92,6 +96,90 @@ H.test("test AH: of five cancels in one frame one is sent and the newest waits (
     local gone = {}
     for i, id in ipairs(ids) do gone[i] = w.server.auctions[id].why or "listed" end
     H.same(gone, { "cancel", "listed", "listed", "listed", "cancel" }, "auctions")
+end)
+
+H.test("test AH: the throttle is never ready while a message waits", function()
+    local w = World({ seed = 12 })
+    local ids = Five(w)
+    w.api.CancelAuction(ids[1])
+    w.api.CancelAuction(ids[2])
+    local early = 0
+    w.env.CreateFrame("Frame"):SetScript("OnUpdate", function()
+        if w.api.IsThrottledMessageSystemReady() and w.server.auctions[ids[2]].died == nil then early = early + 1 end
+    end)
+    H.eq(Count(w, "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function()
+        w.Until(function() return w.server.auctions[ids[2]].died ~= nil end, 10)
+    end), 0, "READY before the second cancel's answer")
+    H.eq(early, 0, "frames in which it read as ready")
+    H.eq(Count(w, "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() w.Run(1) end), 1, "READY after it")
+end)
+
+H.test("test AH: a late message is handled late", function()
+    local w = World({ seed = 13 })
+    local key = w.api.MakeItemKey(SACK)
+    local gone = w.OtherPosts(SACK, 9000, 1)
+    w.nextLate.search = 4
+    w.api.SendSearchQuery(key)
+    w.Run(2)
+    w.OtherBuys(gone.id)
+    local new = w.OtherPosts(SACK, 9500, 1)
+    w.Run(3)
+    H.eq(w.api.GetNumItemSearchResults(key), 1, "auctions listed")
+    H.eq(w.api.GetItemSearchResultInfo(key, 1).auctionID, new.id, "the one of the end")
+    -- a confirm on its way while somebody else buys the units
+    local units = w.OtherPosts(HERB, 100, 10)
+    w.Run(1)
+    w.api.StartCommoditiesPurchase(HERB, 10)
+    w.Run(2)
+    w.nextLate.confirm = 3
+    w.api.ConfirmCommoditiesPurchase(HERB, 10)
+    w.Run(1)
+    w.OtherBuys(units.id)
+    local gold = w.money
+    H.eq(Count(w, "COMMODITY_PURCHASE_FAILED", function() w.Run(3) end), 1, "failed")
+    H.same({ #w.server.bought, w.money == gold, w.server.auctions[units.id].why }, { 0, true, "sold" }, "bought, gold untouched, whose they are")
+end)
+
+H.test("test AH: a sale of yours brings the AH's word with AUCTION_CANCELED, and the AddOn books no cancel", function()
+    local w = World({ seed = 14 })
+    local a = w.MyAuction(HERB, 100, 20)
+    w.api.QueryOwnedAuctions()
+    w.Run(2)
+    local words, cancels = 0, 0
+    local function Sell(qty)
+        cancels = cancels + Count(w, "AUCTION_CANCELED", function()
+            words = words + Count(w, "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function()
+                w.OtherBuys(a.id, qty)
+                w.Run(4)
+            end)
+        end)
+    end
+    Sell(5)
+    Sell()
+    H.same({ words, cancels }, { 2, 2 }, "words, events")
+    local logged = { ocancel = 0, nsold = 0 }
+    for _, line in ipairs(w.FM.R().events) do
+        local kind = w.FM.Split(line, ",")[3]
+        if logged[kind] then logged[kind] = logged[kind] + 1 end
+    end
+    H.same(logged, { ocancel = 0, nsold = 2 }, "what the AddOn logged")
+end)
+
+H.test("test AH: the error codes are the client's", function()
+    H.same(AH.ERR, { NotEnoughMoney = 0, HigherBid = 1, NotFound = 4, IsBusy = 7, Database = 10 }, "Enum.AuctionHouseError")
+    local w = World({ seed = 15 })
+    local sack, codes = w.OtherPosts(SACK, 9000, 1), {}
+    w.api.SendSearchQuery(w.api.MakeItemKey(SACK))
+    w.Run(2)
+    local frame = w.env.CreateFrame("Frame")
+    frame:RegisterEvent("AUCTION_HOUSE_SHOW_ERROR")
+    frame:SetScript("OnEvent", function(_, _, code) codes[#codes + 1] = code end)
+    w.api.PlaceBid(sack.id, 8000)
+    w.Run(2)
+    w.money = 100
+    w.api.PlaceBid(sack.id, 9000)
+    w.Run(2)
+    H.same(codes, { 1, 0 }, "a bid under the price, a bid without the gold")
 end)
 
 H.test("test AH: options.busy says what a call of a kind does on a busy throttle", function()

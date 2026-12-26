@@ -209,7 +209,12 @@ function Random.Run(profile, seed, steps)
         { 14, function()
             Go("auctions")
             local list = Sc.Icons(w)
-            if list[1] then LookAndClick(rng.pick(list), "cancel icon") end
+            if not list[1] then return end
+            local icon = rng.pick(list)
+            local auction = S.auctions[FM.Dec(icon.row.aid) or -1]
+            LookAndClick(icon, "cancel icon", 1, function()
+                return auction and auction.died and "It is sold or gone." or nil -- (nothing left to cancel)
+            end)
         end },
         { 4, function()
             Go("auctions")

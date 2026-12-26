@@ -984,7 +984,7 @@ The defaults (`AH.DEFAULTS`) are the measured AH on a good hour, without a fault
 | `ghostFor` | ... for how many seconds | 20 to 120 | seen for minutes (FRV-610) |
 | `bidNeedsList` | A `PlaceBid` for an auction of another item than the one searched last does nothing | on | measured (FRV-1123) |
 | `quoteDearer`, `w.nextDearer` | A commodity's quote is that much dearer a unit than its list | 0 | measured: 14 of 208 quotes were dearer (FRV-1035); by how much: assumed |
-| `saleFiresCanceled` | `AUCTION_CANCELED` fires for a sale of yours too | on | measured (FRV-826) |
+| `saleFiresCanceled` | `AUCTION_CANCELED` fires for a sale of yours too, also of a part of a stack, next to the AH's word on it (`AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION`, which always fires) | on | measured: 832 of 983, the word first in 742 (FRV-826) |
 | `sellSearchOfGear` | `SendSellSearchQuery` of a bare gear ID is answered | off | measured: 1 of 190 (FRV-1035) |
 | `multisell` | A post of several single auctions: `"messages"` (one after another through the client's queue) or `"server"` (one message) | `"messages"` | assumed, as are its events: `AUCTION_MULTISELL_*` and one `AUCTION_HOUSE_AUCTION_CREATED` per auction |
 | `w.postNeedsConfirm` | The AH asks to confirm a post (`AUCTION_HOUSE_POST_WARNING`) | off | source; how often: nobody knows |
@@ -996,7 +996,7 @@ A post takes its units out of the bags when the server took it; a refused one, o
 `lib/ah_random.lua` plays a player who clicks through the three tabs for 150 steps while others trade, then 45 quiet seconds, then every tab must buy, post and cancel again. Its head lists the rules. The random test runs a few seeds of each profile and holds the list of known findings, each with the ticket that will fix it:
 
 - A finding that is not in the list fails the test, with its profile, its seed and the last 35 lines of the trace
-- A listed finding that does not appear any more fails it too: the ticket that fixed it takes its entry out. When another change only moved it to other seeds, the test finds it in a few more seeds by itself, and a sweep tells where it is
+- A listed finding that does not appear any more fails it too: the ticket that fixed it takes its entry out. A rare one has a short story of its own that decides. When another change only moved it to other seeds, the test finds it in a few more seeds by itself, and a sweep tells where it is
 
 ```bash
 tests/ahrandom.sh slow 1 40              # a profile, the first and the last seed: under a minute
