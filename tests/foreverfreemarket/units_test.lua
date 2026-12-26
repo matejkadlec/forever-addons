@@ -394,6 +394,19 @@ H.test("units: a real cancel stays one, also when a part of the stack had sold b
     s.Line(29, "osold", "c1", 90, 5, -20)
     s.List(29, { { "c1", 50, 5, true } })
     Shows(s, "You have 15 (15 in the mail)", "5 of 20 (25%)", "15 cancelled, 5 sold")
+    -- an incomplete list lacked the sold row, the next one logs it again
+    s.Line(10, "osold", "c1", 20, 5, -20)
+    s.List(10, { { "c1", 30, 5, true } })
+    Shows(s, "You have 15 (15 in the mail)", "5 of 20 (25%)", "the sold row logged twice")
+    -- the same with a rest that ran out while you were away
+    s = Session(20)
+    s.Look(800)
+    s.Post(520, "c1", 20, "2", "c")
+    s.Line(30, "ogone", "c1", 60, 15)
+    s.Line(30, "osold", "c1", 60, 5, -15)
+    s.Line(10, "osold", "c1", 20, 5, -15)
+    s.List(10, { { "c1", 25, 5, true } })
+    Shows(s, "You have 15 (15 sold or in the mail)", "5 of 20 (25%)", "the rest ran out, the sold row logged twice")
 end)
 
 H.test("units: a post no list ever held is over when a later list lacks it, sold or in the mail until you look", function()

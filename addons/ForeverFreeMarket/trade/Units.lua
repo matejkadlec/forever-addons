@@ -227,7 +227,7 @@ local function Collect(ledger, i, key, char, now, looked, sum)
         sum.sales[#sum.sales + 1] = { n = n, from = from, to = to, t = t, weak = weak or false }
     end
     -- an auction ends once: of its lines "gone" and "cancelled" only the newest tells it (one before it was an incomplete
-    -- list's), and none when a later list still had the auction (a sale between two lists after the line) or a sold row shows
+    -- list's), and none when a part of it sold after the line (the auction ran on) or a sold row shows
     -- its one unit
     local many, ending, sold = {}, {}, {}
     local function Many(aid, n)
@@ -238,7 +238,11 @@ local function Collect(ledger, i, key, char, now, looked, sum)
         Many(e.aid, e.n)
         if e.aid and (e.shown or e.kind == "opart") then
             sold[e.aid] = sold[e.aid] or e.shown
-            if ending[e.aid] and e.prev > ending[e.aid].t then ending[e.aid] = nil end
+            -- a sold row can be logged again long after its sale: its mail, due an hour after the sale, tells when that was
+            local over = ending[e.aid]
+            if over and e.prev > over.t and (not e.shown or e.mail and e.mail - ROW_LIFE > over.t + SAME_MAIL) then
+                ending[e.aid] = nil
+            end
         elseif e.aid then
             ending[e.aid] = e
         end
