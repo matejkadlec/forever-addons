@@ -1502,7 +1502,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   character (what Craft says, `FM.RECIPES_MISSING_TEXT`; since 1.124, FRV-447, only while no character's recipes are
   read and Exclude crafting is off: Picks plans every character's crafts and flips, so an alt without professions
   gets the reasons below), too few scans for sales rates ("Too few scans yet: 2 scans
-  over 40 minutes; sales rates need scans over about 2 hours. Picks fill in as more scans come in.", `FM.ScanCover` in
+  over 40 minutes; sales rates need scans over about 2 hours, each at most 8 hours after the one before. Picks fill in as
+  more scans come in.", `FM.ScanCover` in
   trade/calc/CraftRows.lua: the deep scans and feed imports of the last 3 days and their intervals up to 8 hours, as an item's
   sales rate counts them), the budget ("The budget is too small for any pick. Budget: 90% of your gold = 45c; your
   gold: 50c. Raise Invest in the row above, or come back with more gold."), Crafting diversity ("No pick fits these
@@ -1533,7 +1534,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   the route's search ("the tab opened", the new pass's cause, or "a changed filter" for another mode). Sell, Auctions and
   Profit are drawn at once from data no pass computes, so nothing covers them; nor Items' list of every item (1.138,
   FRV-485: its prices pass runs in the background, its rows show at once and the rows on screen are worked out when
-  drawn; until 1.137 the loader said "Working out prices... 2,000 / 7,674" over it). The chat's "the table is computing,
+  drawn; until 1.137 the loader said "Working out prices... 2,000 / 7,674" over it). The chat's "the marketplace is computing,
   try again in a moment" stays for an edit that still gets through (an Amount typed in before the loader came up).
   Not yet verified in game
 * Tab tooltips (1.98, FRV-27, `TabTip` in ui/table/Tabs.lua, on hover): every tab button says what the tab is and how
@@ -2295,7 +2296,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   **Confirm** sends each material to the sniper with its price and "buy at most N units" added to what it holds of it
   (`FM.SnipeFromPlan`, mode "add"); sniping starts at once where the sniper runs, else the items wait. Confirm is
   greyed out, its tooltip saying why, when the need is over the budget left today or nothing is left to buy.
-  Shift-click a row keeps the quick snipe of the table's prices.
+  Shift-click a row keeps the quick snipe of the row's prices.
 * **Items' lists** (1.89, FRV-328): Favorites, Watchlist and Ignored were tabs of their own until 1.88; they are
   lists of the Items tab now, chosen in the dropdown right of its search box ("All items", "Watchlist (5)" or
   "Watchlist (5, 2 met)", "Favorites (12)", "Ignored (3)"; `FM.ItemsListLabel`, `settings.tableItemsList`, account-wide
@@ -3200,7 +3201,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       1.183 its first view in a session did, with Auto-refresh off too): it says "No plan yet. Press Refresh to make
       one.", after an update of the AddOn also why
     * **Checked, the ticked triggers make one too** (Settings > General > "Auto-refresh triggers", one set for all tabs,
-      greyed while it is off; `FM.AUTO_TRIGGERS` in core/Enable.lua, each a setting of its own that follows the Settings
+      greyed while it is off; `FM.AUTO_TRIGGERS` in core/Enable.lua, of which `FM.ShownAutoTriggers` lists, names and
+      counts the data feed's only while the feed's AddOn is installed (1.234.2, FRV-901), each a setting of its own that follows the Settings
       scope; those in bold are ticked by default: the first eight since 1.213, FRV-771 (what you hold only has the plan read
       again since 1.210), the last two since 1.226, FRV-950 (until then what they stand for ran with Auto-refresh on in any
       case). Until 1.212 four were (the scan, the feed, the filters, the recipes; FRV-765), until 1.198 the deep scan
@@ -4740,7 +4742,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 * **A craft pick's clicks** (1.172, FRV-647): with the AH closed a click opens its recipe in the profession window (what
   Ctrl+click did until 1.171, next entry), with the AH open it searches as on every row. **Ctrl+click** adds it to
   Forever Craft Queue (`ui/CraftQueue.lua`, its `ForeverCraftQueueAPI`; an optional AddOn: without it the click only says
-  "Forever Craft Queue is not installed", or "is not enabled in the AddOns list", "is too old, update it", and since 1.178,
+  "Forever Craft Queue is not installed, get it on CurseForge", or "is not enabled in the AddOns list", "is too old, update it", and since 1.178,
   FRV-651, neither the tooltip's hint nor the menu's entry is there); so does **Add plan to queue** in its row menu:
   * The crafts the plan has left of it (`FM.PickRunsLeft`: 3 of 10 made, 7); a recipe queued already gets that count,
     never more on top. "[FFM] Added to the craft queue: Tough Scorpid Breastplate x4 (plan 4)", "Craft queue updated: ...
@@ -5417,7 +5419,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
 
 ## Sell tab (1.72, FRV-50: ui/Sell.lua, ui/Listings.lua, scan/SearchQueue.lua, trade/Variants.lua)
 
-What you hold in your bags with a price to list at, posted from the table: since 1.218 (FRV-808) the tab "Selling" of
+What you hold in your bags with a price to list at, and the button that posts it: since 1.218 (FRV-808) the tab "Selling" of
 the Auction House window (`ui/ah/SellPage.lua`), until 1.217 a tab of the marketplace; below still "the Sell tab". `ui/Sell.lua` holds the tab's columns, rows, row tooltip, texts and the
 post bar as `FM` fields (loaded before the marketplace's files in `ui/table/`, which have only the branches that call
 them).
@@ -5716,7 +5718,7 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
 
 One key presses the main button of the tab of ours shown in the Auction House window: Buy on Buying, Post on Selling, Cancel undercut on Cancelling.
 
-- **The key** is the setting `ahKey` (Settings > Marketplace > Table, "Action key at the AH", for every character), a key as the bindings name it: "SPACE" by default, "NONE" without one, a broken value reads as the default. Its button takes the next key pressed with Alt, Ctrl and Shift as held; a modifier alone goes on to the game; Esc, a click elsewhere, a fight and leaving the page keep the old one; a right-click leaves none. In combat it does not listen (`SetPropagateKeyboardInput` is restricted there)
+- **The key** is the setting `ahKey` (Settings > Marketplace > Marketplace and Auction House ("Table" until 1.234.1), "Action key at the AH", for every character), a key as the bindings name it: "SPACE" by default, "NONE" without one, a broken value reads as the default. Its button takes the next key pressed with Alt, Ctrl and Shift as held; a modifier alone goes on to the game; Esc, a click elsewhere, a fight and leaving the page keep the old one; a right-click leaves none. In combat it does not listen (`SetPropagateKeyboardInput` is restricted there)
 - **When it is ours:** a priority override binding (`SetOverrideBindingClick`) on a hidden button, only while one of the three pages shows at the open AH, out of combat. Blizzard's pages, Auctionator's, a closed or hidden window and a fight clear it (`PLAYER_REGEN_DISABLED` comes just before the lockdown), so the key keeps its own action there; `PLAYER_REGEN_ENABLED` sets it again when a page still shows. A changed setting works at once
 - **A press** runs the shown button's own `OnClick`, so every check, and a second press where a click asks for one, is the click's. The press acts, not the release, and a key held down counts once (a press within 1 second of the last one without a release between them is the same press). A greyed button does nothing, nor does a press while a text box has the keyboard
 - **A blocked call:** `ADDON_ACTION_BLOCKED` / `ADDON_ACTION_FORBIDDEN` naming ForeverFreeMarket during a press, or naming one of the calls a press makes within half a second after it, switches the key off until `/reload`; the chat says so once. The buttons go on working: `trade/Purchase.lua` does not end buying for it (it does for a click's), and a post or a cancel on its way ends at once instead of waiting 15 seconds for an answer

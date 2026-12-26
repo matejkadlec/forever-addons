@@ -755,7 +755,7 @@ FM.TradeBusy = function() return TC.running end
 
 -- Why an edit of the plan is refused while a pass runs
 function FM.BusyText()
-    return FM.PlanPending() and "the table is computing, try again in a moment"
+    return FM.PlanPending() and "the marketplace is computing, try again in a moment"
         or "the prices of this session are still being read, try again in a few seconds"
 end
 

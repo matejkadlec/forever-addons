@@ -8,7 +8,7 @@
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Required-Dependencies: foreverartisan
-## X-Curse-Optional-Dependencies: pawn, auctionator, questie, tomtom
+## X-Curse-Optional-Dependencies: pawn, auctionator, questie, tomtom, forever-craft-queue
 ## X-Release-Exclude: tools, REFERENCE.md
 ## SavedVariables: ForeverMarketDB, JimsForeverAddOnsDB
 ## Dependencies: ForeverArtisan_Core

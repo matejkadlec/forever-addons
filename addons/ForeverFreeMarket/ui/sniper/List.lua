@@ -298,6 +298,11 @@ local function RefreshList()
     else
         SW.frame.scrollBox:ForEachFrame(function(row) FillRow(row) end)
     end
+    if #keys == 0 then
+        local click = FM.GuideKeys("row.snipe") -- the click in use now, none when it is unbound
+        SW.frame.empty:SetText("No items yet. Add one above, or send a row of the marketplace here (its right-click menu"
+            .. (click and (", or " .. click) or "") .. ").")
+    end
     SW.frame.empty:SetShown(#keys == 0)
     UpdateListWheel()
 end

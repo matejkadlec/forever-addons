@@ -270,10 +270,10 @@ end
 local SETTINGS = "settings changed"
 
 -- What makes the next plan and computes the tabs, in a text: "Refresh"; with Auto-refresh on "a deep scan or Refresh", its
--- ticked triggers (FM.AUTO_TRIGGERS) by name, more than two as one
+-- ticked triggers (FM.ShownAutoTriggers) by name, more than two as one
 function FM.NextPlanText()
     local names = {}
-    for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
+    for _, trigger in ipairs(FM.ShownAutoTriggers()) do
         if trigger.next and FM.AutoTrigger(trigger.why[1]) then names[#names + 1] = trigger.next end -- (none: it makes no plan)
     end
     if #names > 2 then return "an Auto-refresh trigger or Refresh" end

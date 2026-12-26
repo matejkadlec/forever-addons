@@ -822,7 +822,7 @@ end)
 H.test("picks: the tooltip says when your auctions were never read, or how old the list is", function()
     local FM, env, r = Setup({ ["100"] = 27 })
     local picks = Compute(FM, env, { crafts = { Craft("100", 43) } })
-    local never = Reason(picks["100"], "Your auctions were never read: open the Auctions tab at the AH once. Until then only what "
+    local never = Reason(picks["100"], "Your auctions were never read: open the Auction House once. Until then only what "
         .. "you posted in the last 24h counts.")
     H.eq(never ~= nil, true, "never read")
     H.eq(never[3], ORANGE, "never read is orange")
@@ -834,7 +834,7 @@ H.test("picks: the tooltip says when your auctions were never read, or how old t
 
     r.owned.Tester = { t = env.clock - 3 * 86400, list = "" }
     picks = Compute(FM, env, { crafts = { Craft("100", 43) } })
-    local old = Reason(picks["100"], "Your auctions were last read 3d ago (the Auctions tab at the AH reads them): only what you "
+    local old = Reason(picks["100"], "Your auctions were last read 3d ago (opening the Auction House reads them): only what you "
         .. "posted since counts.")
     H.eq(old ~= nil, true, "a list older than the longest auction")
     H.eq(old[3], ORANGE, "an old list is orange")

@@ -583,7 +583,7 @@ function FM.PickPreview(key, from, n, prices, view)
     if TC.running then return nil, FM.BusyText() end
     local trade = FM.trade
     if not (type(trade) == "table" and not trade.empty and FM.PreviewPick) then
-        return nil, "the table has no numbers yet"
+        return nil, "the marketplace has no numbers yet"
     end
     local ctx, why = FM.PicksNow(trade, view)
     if not ctx then return nil, why end

@@ -237,8 +237,8 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         undercutOnOpen = "General > At the Auction House", flipCheck = "General > At the Auction House", -- FRV-729
         ahButtons = "General > At the Auction House",
         openWithAH = "General > At the Auction House", closeWithAH = "General > At the Auction House",
-        ahOpensOn = "General > At the Auction House", tableSellBid = "Marketplace > Table", -- FRV-809, FRV-810
-        recipeLine = "Marketplace > Table", ahKey = "Marketplace > Table", -- FRV-499, FRV-505
+        ahOpensOn = "General > At the Auction House", tableSellBid = "Marketplace > Marketplace and Auction House", -- FRV-809, FRV-810
+        recipeLine = "Marketplace > Marketplace and Auction House", ahKey = "Marketplace > Marketplace and Auction House", -- FRV-499, FRV-505
         clicks = "General > Keybinds", -- FRV-710
         feedAuctionator = "General > Integrations", chatSummary = "General > Chat", chatLogin = "General > Chat",
         timingChat = "General > Chat", -- FRV-637
@@ -249,8 +249,8 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         rowTipShiftFull = "Tooltips > Row tooltips", -- FRV-553
         windowMarket = "General > Windows", windowSniper = "General > Windows",
         scaleMarket = "General > Windows", scaleSniper = "General > Windows", -- FRV-597
-        dateFormat = "General > Display", tableSellLength = "Marketplace > Table", -- FRV-600, FRV-599
-        tableNoOutliers = "Marketplace > Table",
+        dateFormat = "General > Display", tableSellLength = "Marketplace > Marketplace and Auction House", -- FRV-600, FRV-599
+        tableNoOutliers = "Marketplace > Marketplace and Auction House",
         clickFindGear = "General > Keybinds", clickSnipeMaterials = "General > Keybinds", clickSnipeCraftable = "General > Keybinds", -- FRV-711, FRV-712
         tableMatRefHours = "Marketplace > Advanced", tableTimePct = "Marketplace > Advanced",
         tablePicksOverGold = "Picks > Budget", tableInvestLogic = "Picks > Budget", tableProfitLogic = "Picks > Budget",
@@ -276,6 +276,7 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         if key:find("^snipeThr") then PLACES[key] = "Sniper > Price thresholds" end
         if key:find("^tableAuto") then PLACES[key] = "General > Auto-refresh triggers" end -- FRV-721, with the checkbox in the window
     end
+    PLACES.tableAutoFeed = nil -- not without the feed's AddOn (FRV-901)
     PLACES.tablePicksLock = "General > Auto-refresh triggers"
     for key, place in pairs(PLACES) do H.eq(keys[key], place, key) end
     for key in pairs(keys) do H.eq(PLACES[key] ~= nil, true, "no setting the list does not know: " .. key) end
@@ -289,13 +290,13 @@ H.test("settings page: Auto-refresh and its triggers: greyed while it is off, ea
     H.eq(master:GetChecked(), false, "off by default")
     local function State()
         local out = {}
-        for i, trigger in ipairs(FM.AUTO_TRIGGERS) do
+        for i, trigger in ipairs(FM.ShownAutoTriggers()) do
             local check = CheckOf(made, trigger.key)
             out[i] = (check:GetChecked() and "x" or "-") .. (check.enabled and "" or " grey")
         end
         return table.concat(out, ",")
     end
-    local defaults = "x,x,x,-,x,x,x,-,x,x,x,x" -- all but the login and your auctions (FRV-771)
+    local defaults = "x,x,-,x,x,x,-,x,x,x,x" -- without the feed's AddOn, all but the login and your auctions (FRV-771)
     local greyed = defaults:gsub("[x-]", "%0 grey")
     H.eq(State(), greyed, "the defaults ticked, all greyed")
     local function Click(check, on)
@@ -305,7 +306,7 @@ H.test("settings page: Auto-refresh and its triggers: greyed while it is off, ea
     Click(master, true)
     H.same({ s.tablePicksLock, FM.AutoRefresh() }, { false, true }, "ticked: Auto-refresh on")
     H.eq(State(), defaults, "the triggers can be ticked")
-    for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
+    for _, trigger in ipairs(FM.ShownAutoTriggers()) do
         local check = CheckOf(made, trigger.key)
         local was = s[trigger.key]
         Click(check, not was)
@@ -317,6 +318,27 @@ H.test("settings page: Auto-refresh and its triggers: greyed while it is off, ea
     H.same({ s.tablePicksLock, FM.AutoTrigger("scan") }, { true, false }, "unticked: off, no trigger counts")
     H.eq(State(), greyed, "greyed again, its choice kept")
     H.eq(plans(), 0, "nothing computed by any of it")
+end)
+
+-- FRV-901: "Data feed import" is the maintainer's own feed's: listed only with its AddOn, the two columns without a gap
+H.test("settings page: the trigger Data feed import is listed only while the feed's AddOn is installed (FRV-901)", function()
+    local function Columns(installed)
+        local FM, made = Load(nil, nil, nil, function(FM) FM.FeedInstalled = function() return installed end end)
+        local out = {}
+        for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
+            local check = CheckOf(made, trigger.key)
+            if check then out[#out + 1] = { trigger.id, check.point[4], check.point[5] } end
+        end
+        return out, FM
+    end
+    local without, FM = Columns(false)
+    local with = Columns(true)
+    H.same({ #without, #with }, { #FM.AUTO_TRIGGERS - 1, #FM.AUTO_TRIGGERS }, "one fewer without it")
+    H.same({ without[1][1], without[2][1], with[2][1] }, { "scan", "mail", "feed" }, "the feed's second, or gone")
+    for i, entry in ipairs(without) do
+        H.same({ entry[2], entry[3] }, { with[i][2], with[i][3] }, entry[1] .. ": at the place " .. i)
+    end
+    H.eq(FM.GetSettings().tableAutoFeed, true, "the saved choice stays")
 end)
 
 H.test("settings page: the tab used last comes back", function()
@@ -511,7 +533,7 @@ H.test("settings page: General's switches in their order, with their defaults an
         if place and place:find("^General") then order[#order + 1] = key .. (f.checked and "" or " off") end
     end
     H.same(order, { "market", "sniper", "autoDeepScan", "rescanWhileOpen", "undercutOnOpen", "flipCheck", "ahButtons",
-        "openWithAH off", "closeWithAH off", "tablePicksLock off", "tableAutoScan", "tableAutoFeed", "tableAutoMail",
+        "openWithAH off", "closeWithAH off", "tablePicksLock off", "tableAutoScan", "tableAutoMail",
         "tableAutoLogin off", "tableAutoInputs", "tableAutoBuy", "tableAutoCraft", "tableAutoAuctions off",
         "tableAutoStock", "tableAutoRecipes", "tableAutoCharacter", "tableAutoLate", "clickFindGear", "clickSnipeMaterials", "clickSnipeCraftable", "chatSummary", "chatLogin", "timingChat off",
         "feedAuctionator" }, "top to bottom")
@@ -1639,7 +1661,7 @@ H.test("settings page: Keybinds: the Inventory actions, their options and notes 
         { false, false, true, false }, "both parts off: only the price history, which opens all the same")
 end)
 
--- FRV-505: Marketplace > Table, "Action key at the AH": a click on its button, then a key with its modifiers; Esc, a click
+-- FRV-505: Marketplace > Marketplace and Auction House, "Action key at the AH": a click on its button, then a key with its modifiers; Esc, a click
 -- elsewhere and a fight keep the old one, a right-click leaves none; in combat it does not listen
 H.test("settings page: Action key at the AH takes the next key pressed (FRV-505)", function()
     local FM, made, plans, env = Load(nil)

@@ -370,7 +370,7 @@ local function Candidates(out, why, Break, only)
             return nil, UnderProfit((row.profit or 0) / makes, row.cost / makes)
         elseif not FM.CraftInProf(row.craft, PP.P.prof) then
             -- the profession dropdown limits crafts and recipes only, vendor resells and flips stay
-            return nil, "another profession is chosen in the table"
+            return nil, "another profession is chosen in the marketplace"
         elseif foreign then
             -- the character dropdown (FRV-622)
             if holder then return { kind = "craft", row = row, stockOnly = true, stockOf = holder, stockWhy = OUT_OF_SCOPE } end

@@ -13,28 +13,43 @@ local _, FM = ...
 local GUIDE = {}
 FM.GUIDE = GUIDE
 
+-- The help page's text of Auto-refresh (table.autoRefresh below) before and after the data feed's place in it
+local AUTO_REFRESH_BEFORE = "Unchecked (the default), only Refresh makes a new Picks plan: no scan, Auction House visit, mail, login, /reload, filter or setting does. Checked, what you tick in Settings > General > Auto-refresh triggers makes one too, on every tab: by default a finished deep scan, "
+local AUTO_REFRESH_AFTER = "a changed filter (of any tab: the Picks row, a level range, a dropdown), your recipes, your mail, purchases, crafts and your bags and gold, your level, gear and farming (Farm and Upgrades alone) and item data the game loaded late, and if you like a login and your auctions (your mail, bags, gold, purchases and crafts keep the plan and read its steps again; a new one comes when a pick no longer works out, the gold has room for one more, or something new is worth selling or making). Everything else waits and Refresh glows; a filter that hides and shows rows applies at once either way. A purchase, a craft, a post, mail or a change of your bags is computed about 10 seconds after the last one, so it can start just after you closed the Auction House; the loader says what started it. /ffm perf lists what started the last plans."
+
 ---------------------------------------------------------------- tabs and groups
 
 -- One entry per tab id of FM.TableTabs (ui/table/Tabs.lua) and per list of a tab (TAB_BY_ID's listOf entries: Items'
 -- lists, Learn's Level up; the Gear views of Favorites and Ignored are views of those lists, not lists of their own).
 -- text: what it is for, one sentence (Settings > Tabs shows it as the checkbox's tooltip); needs: what it shows nothing
--- without (optional)
+-- without (optional; the tooltip and the help page add it); more: the details, { name, text } each, which only the help
+-- page shows, a line each under the tab's (optional, FRV-902)
 GUIDE.tabs = {
     picks = { text = "The plan: what to craft, flip, buy from vendors or list from your bags with your budget.",
-        needs = "scans over about two hours for sales rates, and your recipes read" },
+        needs = "scans over about two hours for sales rates, each at most 8 hours after the one before, and your recipes read" },
     latest = { text = "Every recipe the character chosen left of Refresh knows (and those to learn while Include not learned recipes is checked) with what a craft earns.",
         needs = "your recipes read" },
     flips = { text = "Items to buy and list again: AH flips (Underpriced, Buy-out, Dip) and Vendor flips, items vendors sell for less than the AH pays.",
-        needs = "about a day of prices, and for Vendor flips the vendors you opened once" },
+        needs = "24 scans of an item within 72 hours (6 hours at the Auction House), and for Vendor flips prices on 3 of the 7 days before today and the vendors you opened once" },
     buy = { text = "A tab of the Auction House window: what to buy (the plan's AH purchases, flips, your favorites, watches and own lists, a search) with live prices that stay while you buy.",
         needs = "the Auction House open" },
-    sell = { text = "A tab of the Auction House window: what you hold with a price to list at, posted from the table.",
+    sell = { text = "A tab of the Auction House window: what you hold with a price to list at, and the button that posts it.",
         needs = "the Auction House open" },
     auctions = { text = "A tab of the Auction House window: your auctions on this character: running, sold and ended ones, with Undercut and Ahead.",
         needs = "the Auction House open, and your mailbox for sold and expired ones" },
     learn = { text = "Every recipe the character chosen left of Refresh can still learn, with what it costs and how it pays back; a recipe behind a reputation with the turn-ins that buy the standing. Its dropdown shows Level up instead.",
         needs = "your recipes read, and the trainers and vendors you opened once" },
-    farm = { text = "Farm lists farming areas, the best first. Gold/h is an ordinary hour. Luck is what rare drops add on average. Conf. says whose numbers they are. An area is a circle of 150 yards with 8 or more spawns of mobs in your level range, from Questie's map; the row names the mobs worth killing there, its tooltip also those to skip. Areas of a zone with the same mobs are one row with the number of spots. Kills/h is your own pace in the area after 30 minutes of kills there, until then your pace at that level, slower where the mobs stand far apart, at most 12 for each spawn point, and only for the mobs that stand clear of hostile elites (an orange ! after the place). With Elites on, an elite with a few spawn points over the whole zone, as Un'Goro's devilsaurs, has a Route row of its own: at most the kills those points give back. With Dungeons on, a dungeon you ran alone twice or more shows the gold of an ordinary run and your runs per hour. Zone lists one zone, By zone one line per zone, first the one whose second-best spot brings the most. Drop rates: Questie, or other players' counts with the AddOn Forever Drop Tables Data, replaced by your own after 20 kills. Until then other loot is your average of mobs like it at that level: a beast (skinned, or with a drop only beasts have) gets that of beasts, not the coins, cloth and gear of humanoids, and a mob nothing tells about that of all mobs; a beast known for its leather counts your skins of all such beasts once they are 50. A rare drop (one your average saw fewer than 3 times, a single one worth a quarter or more of all a mob gave you, one that falls less than once an hour by Questie's rate) is the row's Luck, listed in its tooltip. Herb nodes and ore veins come from your own gathers: their items (a vein with all its hits), an item fewer than 1 in 10 gave at its rate over all you gathered of that node in every zone, a herb seed at its best use. Prices: the cheapest listing of the last deep scan or the usual price of the last 7 days, the lower one; an AH good counts at its price for a quarter of its buyers a day, the rest of what one session brings (2 hours, or what Filters > Session says) at the vendor's price.",
+    farm = { text = "Places to farm, the best first: areas where many mobs worth killing stand together, with the gold an ordinary hour brings, your herb nodes and ore veins, and the dungeons you run alone.",
+        more = {
+            { name = "Columns", text = "Gold/h is an ordinary hour. Luck is what rare drops add on average. Conf. says whose numbers they are." },
+            { name = "Areas", text = "An area is a circle of 150 yards with 8 or more spawns of mobs in your level range, from Questie's map; the row names the mobs worth killing there, its tooltip also those to skip. Areas of a zone with the same mobs are one row with the number of spots. Zone lists one zone, By zone one line per zone, first the one whose second-best spot brings the most." },
+            { name = "Kills/h", text = "Your own pace in the area after 30 minutes of kills there, until then your pace at that level, slower where the mobs stand far apart, at most 12 for each spawn point, and only for the mobs that stand clear of hostile elites (an orange ! after the place)." },
+            { name = "Elites and Dungeons", text = "With Elites on, an elite with a few spawn points over the whole zone, as Un'Goro's devilsaurs, has a Route row of its own: at most the kills those points give back. With Dungeons on, a dungeon you ran alone twice or more shows the gold of an ordinary run and your runs per hour." },
+            { name = "Drops", text = "Drop rates: Questie, or other players' counts with the AddOn Forever Drop Tables Data, replaced by your own after 20 kills. Until then other loot is your average of mobs like it at that level: a beast (skinned, or with a drop only beasts have) gets that of beasts, not the coins, cloth and gear of humanoids, and a mob nothing tells about that of all mobs; a beast known for its leather counts your skins of all such beasts once they are 50." },
+            { name = "Rare drops", text = "One your average saw fewer than 3 times, a single one worth a quarter or more of all a mob gave you, or one that falls less than once an hour by Questie's rate is the row's Luck, listed in its tooltip." },
+            { name = "Herb nodes and ore veins", text = "They come from your own gathers: their items (a vein with all its hits), an item fewer than 1 in 10 gave at its rate over all you gathered of that node in every zone, a herb seed at its best use." },
+            { name = "Prices", text = "The cheapest listing of the last deep scan or the usual price of the last 7 days, the lower one; an AH good counts at its price for a quarter of its buyers a day, the rest of what one session brings (2 hours, or what Filters > Session says) at the vendor's price." },
+        },
         needs = "Questie (TomTom for the arrow)" },
     upgrades = { text = "Gear on the AH that beats what you wear, scored by Pawn.",
         needs = "Pawn" },
@@ -158,7 +173,7 @@ GUIDE.clicks = {
     { id = "table.refresh", section = "market", where = "The marketplace, right of its filters", keys = "Refresh",
         text = "Computes the tab shown again from the data, your filters and settings now: Picks (a new plan), Craft, Flip and Learn together, Farm, Upgrades and Items each on its own. It glows while something waits for it; its tooltip says what." },
     { id = "table.autoRefresh", section = "market", where = "The marketplace's title bar", keys = "Auto-refresh",
-        text = "Unchecked (the default), only Refresh makes a new Picks plan: no scan, Auction House visit, mail, login, /reload, filter or setting does. Checked, what you tick in Settings > General > Auto-refresh triggers makes one too, on every tab: by default a finished deep scan, a data feed import, a changed filter (of any tab: the Picks row, a level range, a dropdown), your recipes, your mail, purchases, crafts and your bags and gold, your level, gear and farming (Farm and Upgrades alone) and item data the game loaded late, and if you like a login and your auctions (your mail, bags, gold, purchases and crafts keep the plan and read its steps again; a new one comes when a pick no longer works out, the gold has room for one more, or something new is worth selling or making). Everything else waits and Refresh glows; a filter that hides and shows rows applies at once either way. A purchase, a craft, a post, mail or a change of your bags is computed about 10 seconds after the last one, so it can start just after you closed the Auction House; the loader says what started it. /ffm perf lists what started the last plans." },
+        text = AUTO_REFRESH_BEFORE .. AUTO_REFRESH_AFTER, feed = AUTO_REFRESH_BEFORE .. "a data feed import, " .. AUTO_REFRESH_AFTER },
     { id = "hidden.show", section = "market", where = "\"N hidden\" in Picks' footer", keys = "LMB",
         hint = "show them all again", text = "Ends the time of the picks you hid: the next plan looks at them again, a frozen one or one with your own amount is back at once." },
     { id = "pick.amount", section = "market", where = "A pick's Amount on Picks", keys = "LMB, type, Enter",
@@ -220,11 +235,11 @@ GUIDE.clicks = {
         text = "Adds the crafts the plan has left to Forever Craft Queue's queue, the bars, cured leather and other materials its steps craft before it. A recipe queued already gets the plan's number, never more on top. The row menu's \"Add plan to queue\" does the same. Needs the AddOn Forever Craft Queue." },
     { id = "row.snipe", section = "rows", where = "A row", action = "row.snipe",
         hint = "snipe", tabs = { "latest", "flips", "learn", "levelup", "database", "watch", "favs", "ignored" },
-        text = "Snipes what the row buys at the Auction House, open or not: a Craft, Learn or Level up row its main material. The price sent is the table's plus its tab's price threshold (Settings > Sniper > Price thresholds)." },
+        text = "Snipes what the row buys at the Auction House, open or not: a Craft, Learn or Level up row its main material. The price sent is the row's plus its tab's price threshold (Settings > Sniper > Price thresholds)." },
     -- a pick's, with the Auction House open or not (FRV-626); pick.done is the same click on a completed one
     { id = "pick.snipe", section = "rows", where = "A pick on Picks", action = "pick.snipe", hint = "add plan to sniper",
         tabs = { "picks" },
-        text = "Sends every AH purchase of its plan, also the crafting station it buys or the materials of the one it crafts, to the sniper (clicked again, only what the sniper is short of) and accepts the pick: its plan freezes and Amount shows your progress, \"3/10\". The price sent is the table's plus the Picks price threshold (Settings > Sniper > Price thresholds)." },
+        text = "Sends every AH purchase of its plan, also the crafting station it buys or the materials of the one it crafts, to the sniper (clicked again, only what the sniper is short of) and accepts the pick: its plan freezes and Amount shows your progress, \"3/10\". The price sent is the plan's plus the Picks price threshold (Settings > Sniper > Price thresholds)." },
     { id = "pick.done", section = "rows", where = "A completed pick (green) on Picks", action = "pick.snipe", hint = "hide it",
         tabs = { "picks" }, text = "Hides the completed pick; so does Mark as completed in its menu, and the next new plan (Settings > Picks: Hide completed plans automatically)." },
     { id = "row.snipeRestart", section = "rows", where = "A row", action = "row.snipeRestart",
@@ -328,7 +343,7 @@ GUIDE.commands = {
     { word = "off", text = "Turn the marketplace and the sniper off (the scans, logs and tooltips go on)", level = "first" },
     { word = "market", args = "<on|off>", text = "Turn the marketplace on or off: its window and its plan", level = "first" },
     { word = "sniper", args = "<on|off>", text = "Turn the sniper on or off: its window and its searches", level = "first" },
-    { word = "snipe", text = "Open or close the snipe window (sniping runs while it is open at the AH)", level = "first" },
+    { word = "snipe", text = "Open or close the sniper window (sniping runs while it is open at the AH)", level = "first" },
     { word = "upgrades", text = "Open the marketplace on Upgrades: gear on the AH that beats what you wear (needs Pawn)", level = "more" },
     { word = "watch", args = "<item link or ID>", text = "Watch an item's price: its price watch (or right-click a row > Watch item price...)", level = "more" },
     { word = "watchlist", text = "Open the marketplace on the Watchlist: your price watches", level = "more" },
@@ -371,7 +386,7 @@ GUIDE.sniper = {
     "Scroll the mouse wheel anywhere to buy the newest offer at or under your price, or click Buy in its row. Hold Shift to scroll a window instead: Shift + wheel never buys.",
     "Never pays more than your price or the budget: the server's price is checked before any gold leaves.",
     "Only stackable items; your own auctions are never bought.",
-    "Marketplace: Shift+LMB on a row (Settings > General > Keybinds can change the click), or in its right-click menu Snipe materials... (Add plan to sniper on Picks). It goes in a little over the table's price: Settings > Sniper > Price thresholds.",
+    "Marketplace: Shift+LMB on a row (Settings > General > Keybinds can change the click), or in its right-click menu Snipe materials... (Add plan to sniper on Picks). It goes in a little over the row's price: Settings > Sniper > Price thresholds.",
     "Sounds for a new offer and for a purchase: Settings > Sniper > Purchases (off by default).",
     "Every item needs its max units (Settings > Sniper: Every sniped item needs max units): one without them buys nothing and its row says set max units; an item without a plan asks for them in the Amount dialog.",
 }
@@ -390,9 +405,9 @@ GUIDE.steps = {
     { text = "Go to an Auction House and keep it open for a few seconds: the first scan runs by itself.", mark = "snapshot" },
     { text = "{key:FOREVERMARKET_TABLE}: the marketplace. Items works at once." },
     { text = "Visit your trainers and recipe vendors, open your mailbox and your bank once and log in your other characters: Learn, the Vendor flips and what you hold come from them." },
-    { text = "Come back after about two hours of scans, one per 15 minutes while the Auction House is open, and press Refresh on Picks: the sales columns and the first plan need them.",
+    { text = "Come back after about two hours of scans, one per 15 minutes while the Auction House is open, and press Refresh on Picks: the sales columns and the first plan need them. A scan counts only when it comes at most 8 hours after the one before.",
         mark = "plan" },
-    { text = "Flip fills after about a day of prices, its Vendor flips from the fourth day." },
+    { text = "Flip fills once an item has 24 scans within 72 hours (6 hours at the Auction House), its Vendor flips once there are prices on 3 of the 7 days before today." },
     { text = "Before you use the sniper, read its section: the mouse wheel buys." },
     { text = "/ffm tour shows you around." },
 }
@@ -424,7 +439,7 @@ GUIDE.words = {
     { id = "pph", word = "PPH",
         text = "profit per hour, what the Picks formula Maximize PPH goes by: a pick's expected profit for the time it takes, buying, crafting, listing and the mail." },
     { id = "expected", word = "Expected",
-        text = "the profit of one listing of the pick's units, for the hours behind it (2h or 8h, the one that earns more; a flip 8h), at its confidence: the share that sells falls as its units and yours already listed grow against the item's buyers and as its price rises over the usual price (about 75% of a batch of half its buyers of 8 hours at the usual price, moved by how your last listings of the item sold; a commodity's small lot 90%, a larger one 40%; a flip's its own, an Underpriced flip's 55% of an item's, 80% of a commodity's; in 2h 4 of 5 of an 8h listing's sales come, 3 of 4 of a commodity's), what doesn't sell loses its deposit, a quarter as much for 2h." },
+        text = "the profit of one listing of the pick's units, for the hours behind it (2h or 8h, the one that earns more; a flip 8h), at its confidence: the share that sells falls as its units and yours already listed grow against the item's buyers and as its price rises over the usual price (measured on the author's realm: about 75% of a batch of half its buyers of 8 hours at the usual price, moved by how your last listings of the item sold; a commodity's small lot 90%, a larger one 40%; a flip's its own, an Underpriced flip's 55% of an item's, 80% of a commodity's; in 2h 4 of 5 of an 8h listing's sales come, 3 of 4 of a commodity's), what doesn't sell loses its deposit, a quarter as much for 2h." },
     { id = "listAt", word = "List at", text = "the price per unit to list at now. When the cheapest listing is over the item's average of the last 7 days: half way between the two, at most 150% of that average. What a unit counts at in a craft's or a pick's profit can be less: the fewer were bought in the last 8 hours, the closer to that average." },
     { id = "usual", word = "Usual",
         text = "the usual price, the median of the daily low prices of the last 7 days (at least 3 of them; the tooltips say from how many when it is not all 7). Only with all 7 does Picks wait for a price under it to come back." },
@@ -575,7 +590,7 @@ function FM.RowStickyHint(row, tab)
     return FM.GuideHint("row.sticky", nil, row, tab)
 end
 
--- A word's sentence: with the feed while its AddOn is installed (FRV-432), else the one without it
+-- A word's or a click's sentence: with the feed while its AddOn is installed (FRV-432, FRV-901), else the one without it
 function FM.GuideWordText(entry)
     if entry.feed and FM.FeedInstalled and FM.FeedInstalled() then return entry.feed end
     return entry.text

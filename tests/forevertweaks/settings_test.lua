@@ -52,6 +52,7 @@ local function Login(db, name)
     end
     env.MinimalSliderWithSteppersMixin = { Event = { OnValueChanged = "OnValueChanged" } }
     env.EventRegistry = { RegisterCallback = function() end }
+    env.C_Timer.NewTicker = function() return { Cancel = function() end } end
     env.GameTooltip = env.CreateFrame()
     function env.GameTooltip:SetText(text) env.tip = { text } end
     function env.GameTooltip:AddLine(text) table.insert(env.tip, text) end
@@ -284,7 +285,7 @@ H.test("/ftw options, debug and the older status commands; the help lists no sta
     Has(history, "Chat history: on, lines: 0, bindings active: false, in combat: false")
     Has(arrow, "World map arrow: 0.9, minimap arrow: default")
     Has(anon, "Anonymous mode: off, active: false")
-    local copy = "[FTW] Chat copy: on, click on a channel's name: on, ready: true, names under the mouse: 0, clicked: 0"
+    local copy = "[FTW] Chat copy: on, click on a line: on, ready: true, lines under the mouse: 0, clicked: 0, last look: none"
     H.eq(Lines("debug"), table.concat({ history, copy, arrow, anon }, "\n"), "debug prints all four")
     local help = Lines("help")
     H.eq(help:find("status", 1, true), nil, "no status in the help")
