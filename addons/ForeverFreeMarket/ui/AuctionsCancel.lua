@@ -219,7 +219,7 @@ local function NextUndercut()
     local list = FM.TableRowsOf and FM.TableRowsOf("auctions", nil, FM.AHPageView and FM.AHPageView("auctions")) or nil
     if not list then list = (FM.AuctionsRows()) end
     local first
-    local n, old, pending, unknown, refused = 0, 0, 0, 0, 0
+    local n, old, pending, unknown, untold, refused = 0, 0, 0, 0, 0, 0
     for _, row in ipairs(list) do
         if FM.AuctionsUndercut(row) then
             if S.pending[row.aid] then
@@ -233,7 +233,11 @@ local function NextUndercut()
             end
         elseif row.state == "run" and row.read then
             if row.undercut and row.old then old = old + 1 end
-            if row.undercut == nil then unknown = unknown + 1 end
+            if row.untold then
+                untold = untold + 1 -- (no scan tells more, FRV-1142)
+            elseif row.undercut == nil then
+                unknown = unknown + 1
+            end
         end
     end
     if first then return first, nil, n end
@@ -246,6 +250,9 @@ local function NextUndercut()
     elseif unknown > 0 then
         return nil, string_format("Nothing to cancel: none%s is known to be undercut, Undercut of %d is \"?\" (Undercut scan first).",
             shown, unknown), 0
+    elseif untold > 0 then
+        return nil, string_format("Nothing to cancel: none%s is known to be undercut; of %d the AH does not tell whether others at the same price sell first.",
+            shown, untold), 0
     end
     return nil, "Nothing to cancel: none" .. shown .. " is undercut (by the views of the AH you have).", 0
 end

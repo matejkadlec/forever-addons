@@ -15,7 +15,8 @@
 --     orange; Cancel undercut counts as that click while the auction is its next)
 --   * Cancel undercut cancels one auction per click: the first row as shown that is undercut by a view younger than an
 --     hour, has no cancel on its way and the AH lets go; each click the next, until none is left; its number counts
---     exactly these of the rows shown; chat says why nothing was cancelled
+--     exactly these of the rows shown; chat says why nothing was cancelled. Others at the same price who may sell first are
+--     no undercut it takes: where no scan can tell, chat sends you to none (FRV-1142)
 --   * away from the AH and in combat nothing is cancelled, the icons are grey and Cancel undercut is disabled; chat says why
 --     when clicked
 --   * while a cancel is on its way and a moment after a click here background searches wait (FM.AuctionsCancelling; the
@@ -841,6 +842,24 @@ H.test("cancel: the opening's grey ends when its scan is stopped, has nothing to
     ReadNow()
     Tick()
     H.eq(look(), "red", "switched off meanwhile")
+end)
+
+H.test("cancel undercut: others at your price whose order is not told are left alone; chat names the scan only where it tells (FRV-1142)", function()
+    local FM, env, r = Load()
+    r.last.t = env.clock - 60
+    Post(r, 60, LEATHER, 10, 50, "3", "c", 701)
+    Post(r, 60, SWORD, 1, 1500, "3", "i", 702)
+    Read(env, r, 30, { { 701, LEATHER, 10, 50, "a", 80000 }, { 702, SWORD, 1, 1500, "a", 80000 } })
+    Snapshot(r, LEATHER, { { 50, 14 } })
+    Snapshot(r, SWORD, { { 1500, 2 } })
+    FM.AuctionsNextClicked()
+    H.eq(Said(env), "Nothing to cancel: none of your running auctions is known to be undercut, Undercut of 1 is \"?\" (Undercut scan first).",
+        "the sword's order a scan tells")
+    Snapshot(r, SWORD, { { 1600, 2 } })
+    FM.AuctionsNextClicked()
+    H.eq(Said(env), "Nothing to cancel: none of your running auctions is known to be undercut; of 1 the AH does not tell whether others at the same price sell first.",
+        "the leather's none does")
+    H.eq(#env.cancels, 0, "nothing cancelled")
 end)
 
 H.test("sells in: Ahead and your units at the rate, against the time left; the tooltip says it and what a cancel costs", function()
