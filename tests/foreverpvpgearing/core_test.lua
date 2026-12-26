@@ -49,6 +49,27 @@ H.test("a purchase whose two halves are told one after the other", function()
     end
 end)
 
+H.test("two rewards bought quickly: the second's Honor is gone before its item is there", function()
+    local ns = Load()
+    -- the gauntlets cost 7,500 Honor, the wrist seal 1,200
+    local watch = ns.StartWatch({ honor = 9000, held = {} })
+    H.same(ns.StepWatch(watch, { honor = 1500, held = {} }, 10), {}, "the first one's Honor")
+    H.same(ns.StepWatch(watch, { honor = 300, held = { [HANDS] = 1 } }, 10.5), { { item = HANDS, count = 1 } }, "the first")
+    local both = { honor = 300, held = { [HANDS] = 1, [SEAL] = 1 } }
+    H.same(ns.StepWatch(watch, both, 11), { { item = SEAL, count = 1 } }, "the second")
+    H.same(ns.StepWatch(watch, both, 12), {}, "each once")
+    -- the second half that never comes is forgotten: what is bought back for gold later is no purchase
+    watch = ns.StartWatch({ honor = 9000, held = {} })
+    ns.StepWatch(watch, { honor = 300, held = { [HANDS] = 1 } }, 10)
+    H.eq(watch.since, 10, "it waits from then on")
+    H.same(ns.StepWatch(watch, { honor = 300, held = { [HANDS] = 1 } }, 15), {}, "nothing came")
+    H.same(ns.StepWatch(watch, both, 16), {}, "forgotten")
+    -- a price seen at a vendor counts, not the shipped one
+    watch = ns.StartWatch({ honor = 9000, held = {} })
+    ns.StepWatch(watch, { honor = 1000, held = { [HANDS] = 1 } }, 10, { [HANDS] = { honor = 8000 } })
+    H.eq(watch.since, nil, "all of it explained")
+end)
+
 H.test("no purchase without the Honor gone or the item, and an old half is forgotten", function()
     local ns = Load()
     local watch = ns.StartWatch({ honor = 9000, held = {} })
@@ -95,14 +116,14 @@ H.test("the Rank Points a week", function()
     ns.NoteWeek(weeks, reset + 3 * WEEK, 3800)
     H.same({ ns.RankPace(weeks, reset + 4 * WEEK) }, { 800, 3 }, "1500, 0 and 900")
     H.same({ ns.RankPace(weeks, reset + 6 * WEEK) }, { 225, 4 }, "the last four weeks only")
-    -- a new season starts from nothing
+    -- a new season starts from nothing, here after two weeks without a reading
     ns.NoteWeek(weeks, reset + 6 * WEEK, 200)
     ns.NoteWeek(weeks, reset + 6 * WEEK, 700)
-    H.same(weeks[reset + 6 * WEEK], { start = 200, last = 700 }, "never below zero")
+    H.same(weeks[reset + 6 * WEEK], { start = 200, last = 700, partial = true }, "never below zero")
     -- one low reading between good ones is none
     ns.NoteWeek(weeks, reset + 6 * WEEK, 0)
     ns.NoteWeek(weeks, reset + 6 * WEEK, 800)
-    H.same(weeks[reset + 6 * WEEK], { start = 200, last = 800 }, "a reading not loaded")
+    H.same(weeks[reset + 6 * WEEK], { start = 200, last = 800, partial = true }, "a reading not loaded")
     -- a week whose only reading is a low one has gained nothing, in it and after it
     weeks = { [reset] = { start = 4000, last = 4300 } }
     ns.NoteWeek(weeks, reset + WEEK, 0)
@@ -110,6 +131,32 @@ H.test("the Rank Points a week", function()
     H.same({ ns.RankPace(weeks, reset + 2 * WEEK) }, { 150, 2 }, "and over")
     weeks[reset + WEEK] = { start = 4300, drop = 0 }
     H.same({ ns.RankPace(weeks, reset + 2 * WEEK) }, { 150, 2 }, "as 0.2.1 saved it")
+end)
+
+H.test("a week after weeks without a reading does not claim what came in between", function()
+    local ns = Load()
+    local reset = 1797600000
+    local function Weeks(...)
+        local weeks = {}
+        ns.NoteWeek(weeks, reset, 1000)
+        ns.NoteWeek(weeks, reset + WEEK, 1500)
+        for _, total in ipairs({ ... }) do ns.NoteWeek(weeks, reset + 4 * WEEK, total) end
+        return weeks, weeks[reset + 4 * WEEK]
+    end
+    local weeks, week = Weeks(4000, 4100)
+    H.same(week, { start = 4000, last = 4100, partial = true, missed = 2500 }, "it starts at its first reading")
+    H.same({ ns.RankPace(weeks, reset + 5 * WEEK) }, { 775, 4 }, "the average keeps the 2,500: 500, 0, 0 and 2,600")
+    -- a first reading the client had not loaded
+    weeks, week = Weeks(0, 4000, 4100)
+    H.same(week, { start = 4000, last = 4100, partial = true, missed = 2500 }, "the low one is none")
+    -- only such a reading: the week after it does not know its beginning either
+    weeks, week = Weeks(0)
+    H.eq(week.last, nil, "never read")
+    ns.NoteWeek(weeks, reset + 5 * WEEK, 4000)
+    H.same(weeks[reset + 5 * WEEK], { start = 4000, last = 4000, partial = true, missed = 2500 }, "and the next")
+    -- right after the week before, the clocks changed in between
+    ns.NoteWeek(weeks, reset + 6 * WEEK + 3600, 4300)
+    H.same(weeks[reset + 6 * WEEK + 3600], { start = 4000, last = 4300 }, "as ever")
 end)
 
 -- A client with this gear: env.worn, env.bags and env.bank = { [slot] = item or { item, count } }, env.honor and
