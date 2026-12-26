@@ -50,15 +50,21 @@ local sentSpells = {}
 -- The log
 --------------------------------------------------------------------------------
 
-local isLogClean = false
+-- The log in use, nil until it is asked for
+local meterLog = nil
 
--- The checked log; it is only created on a character that uses the meter
+-- The checked log; it is only created on a character that uses the meter. One that a newer version saved stays as it
+-- is, and the meter keeps the fights of this session in a log of its own that is not saved
 local function GetLog()
-    if not isLogClean then
-        ForeverSpellTimersSealLog = ns.CleanSealLog(ForeverSpellTimersSealLog)
-        isLogClean = true
+    if not meterLog then
+        if ns.IsNewerSealLog(ForeverSpellTimersSealLog) then
+            meterLog = ns.NewSealLog()
+        else
+            meterLog = ns.CleanSealLog(ForeverSpellTimersSealLog)
+            ForeverSpellTimersSealLog = meterLog
+        end
     end
-    return ForeverSpellTimersSealLog
+    return meterLog
 end
 
 local function HasLog()
@@ -568,12 +574,13 @@ local function PrintSeals()
     end
 end
 
--- Empty the log; a fight that runs is still recorded
+-- Empty the log, also one that a newer version saved; a fight that runs is still recorded
 local function ResetLog()
     if HasLog() then
         local since = GetLog().since
-        ForeverSpellTimersSealLog = ns.NewSealLog()
-        ForeverSpellTimersSealLog.since = since
+        meterLog = ns.NewSealLog()
+        meterLog.since = since
+        ForeverSpellTimersSealLog = meterLog
     end
     lastFight, lastRecord = nil, nil
     OnLogChanged()

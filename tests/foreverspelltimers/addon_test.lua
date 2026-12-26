@@ -2057,6 +2057,32 @@ H.test("the seal meter: a saved log is taken over, its session IDs start over wi
     end
 end)
 
+H.test("the seal meter: a log that a newer version saved stays as it is until /fst seals reset (FRV-944)", function()
+    local saved = { version = 2, fights = { { "another shape" } }, choices = { [1] = "fury" }, since = 7 }
+    local _, env = LoadMeter(saved)
+    local function Seals(argument)
+        env.printed = {}
+        env.SlashCmdList.FST("seals" .. argument)
+        return table.concat(env.printed, "\n")
+    end
+    env.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+    H.eq(Seals(""):find("has no fights yet", 1, true) ~= nil, true, "its fights are not read")
+    Fight(env, true)
+    Round(env)
+    Fight(env, false)
+    env.FlushTimers()
+    env.FireEvent("DAMAGE_METER_RESET")
+    H.eq(Seals(""):find("Seal meter, this weapon:", 1, true) ~= nil, true, "the session's own fight is told")
+    H.eq(env.ForeverSpellTimersSealLog, saved, "the same table")
+    H.same(saved, { version = 2, fights = { { "another shape" } }, choices = { [1] = "fury" }, since = 7 }, "untouched")
+    Seals(" reset")
+    H.eq(env.ForeverSpellTimersSealLog.version .. " " .. #env.ForeverSpellTimersSealLog.fights, "1 0", "emptied by the player")
+    Fight(env, true)
+    Hit(env, 1)
+    Fight(env, false)
+    H.eq(#env.ForeverSpellTimersSealLog.fights, 1, "and saved again from there")
+end)
+
 H.test("/fst seals: what the log says about the weapon, and reset (FRV-848)", function()
     local ns, env = LoadMeter()
     local function Seals(argument)

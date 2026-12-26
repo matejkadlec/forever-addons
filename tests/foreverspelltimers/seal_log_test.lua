@@ -110,6 +110,10 @@ H.test("the log: at most 200 fights, another shape or version is an empty one", 
     for _, broken in ipairs({ "text", {}, { version = 2, fights = { Record() } }, { version = 1, fights = 3 } }) do
         H.same(ns.CleanSealLog(broken), { version = 1, fights = {} }, "not a log")
     end
+    H.eq(ns.IsNewerSealLog({ version = 2 }), true, "a newer version's log, whatever it holds")
+    for _, saved in ipairs({ log, "text", {}, { version = "2" }, { version = 0 } }) do
+        H.eq(ns.IsNewerSealLog(saved), false, "no newer log")
+    end
     local mixed = { version = 1, since = "x", fights = { Record(), "text", { at = 1 }, Record({ damage = { [6603] = "x" } }),
         Record({ swings = { 3 } }), Record({ casts = 1 }), Record({ at = 7 }) } }
     H.eq(#ns.CleanSealLog(mixed).fights, 2, "broken fights are left out")

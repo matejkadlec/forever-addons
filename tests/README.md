@@ -787,7 +787,7 @@ ForeverSpellTimers (FRV-644):
   - the totems' bars, reminder, options and debug lines with hidden, failing and plain answers (FRV-992)
   - Magma Totem's time by the rank of Trial by Fire (a respec, a `/reload` in a fight), and a buff's unusual time saved per character (FRV-1107)
   - the text for each choice of `With the wrong seal up` (FRV-878)
-  - the seal meter through whole fights (what is saved, late and missing totals, a group, on / off, session IDs that start over) and `/fst seals` (FRV-848)
+  - the seal meter through whole fights (what is saved, late and missing totals, a group, on / off, session IDs that start over, a newer version's log that stays untouched, FRV-944) and `/fst seals` (FRV-848)
 - `conditions_test.lua`: the conditions for a text (FRV-875): each alone and together, their defaults, the seconds after a fight, the wait in a group (FRV-876), the two that hide (FRV-877), dead and on a flight path, the check of saved ones
 - `core_test.lua`: the spell registry's entries (complete, keys and IDs unique), the saved settings' checks with the move of ForeverHawkTimer's color, which casts count (a seal's hit of the same name does not), Summon Hawk's two timers and duplicate events, a seal followed through readable and hidden buff lists (cast again, replaced, gone early, two buffs of one moment, a loading screen), test and sample bars, an entry tracked without bars, the color of a bar by its time left (FRV-589)
 - `reminders_test.lua`: the reminders (FRV-857):
