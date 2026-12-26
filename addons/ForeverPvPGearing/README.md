@@ -29,8 +29,8 @@ One line says it for your aim, in the window and with `/fpg plan`:
 
 - **At the top** are your Honor against its cap, your rank with the Rank Points in it, and your marks. They turn orange when they are nearly full (Honor from 90% of its cap, marks from 28 of 30)
 - **Also to do**, below your aim, names the open [Field of Honor week and marks to hand in](#field-of-honor-and-spare-marks) while there are any
-- **Your aim** is the reward to get next. **Next** are the purchases after it in their order, each with its rank and price. **Also worth getting** is what Honor does not buy. **Done** is what you own already, **Left out** what you skipped
-- Point at an item for its tooltip and why it stands there. **Click** it to see it on the right: what it adds to your gear, the set bonus it completes, what you have of its price and rank, who sells it, and the best enchants for its slot
+- **Your aim** is the reward to get next. When it is more than one piece, the heading says why, "Your aim (both for the set bonus)": each row has the price of its own piece, and you can buy them one at a time. **Next** are the purchases after it in their order, each with its rank and price. **Also worth getting** is what Honor does not buy. **Done** is what you own already, **Left out** what you skipped
+- Point at an item for its tooltip and why it stands there. **Click** it to see it on the right: what it adds to your gear, the set bonus it completes, what you have of its price and rank (for pieces that belong together: of all of them), who sells it, and the best enchants for its slot
 - **Right-click** an item: `Pin as my next aim`, `Skip this item`, and `Remove pin` or `Remove skip` to take it back. **Shift+click** puts its link in the chat, **Ctrl+click** shows it in the Dressing Room
 - `Show the way` sets a TomTom waypoint when you have TomTom, else a pin on the game's map, else it writes the place in the chat. It never replaces or removes a pin or waypoint of yours, and takes its own away when you open that vendor or talk to that quest giver
 - The gear at the top opens the settings. Drag the window where you want it, Escape closes it

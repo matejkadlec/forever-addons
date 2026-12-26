@@ -102,6 +102,9 @@ local function Detail(env)
             for _, line in ipairs(frame.lines) do
                 if line:IsShown() then parts[#parts + 1] = line:GetText() end
             end
+            for _, text in ipairs({ frame.group, frame.oneByOne }) do
+                if text:IsShown() then parts[#parts + 1] = text:GetText() end
+            end
             for _, need in ipairs(frame.needs) do
                 if need:IsShown() then parts[#parts + 1] = need.name:GetText() .. " " .. need.bar.text:GetText() end
             end
@@ -258,4 +261,113 @@ H.test("notes in place of a plan: off, no class told, everything owned", functio
     _, env = Started(nil, function(new) new.UnitClass = function() return nil end end)
     env.SlashCmdList.FPG("")
     H.eq(env.ForeverPvPGearingFrame.note:GetText(), "The game does not tell your class and faction now")
+end)
+
+-- FRV-1160: a step of several pieces
+local CHEST, LEGS, FEET_EPIC, HANDS_SEAL = 272734, 272735, 272771, 275239
+
+-- The window with only these items in the plan: { [item] = its Agility and Intellect }, over(env): what else differs
+local function Worth(worth, over)
+    local ns, env = Started({ trinketFirst = false }, function(env)
+        env.C_Item.GetItemStats = function(link)
+            local amount = worth[tonumber(link:match("item:(%d+)"))] or 0
+            return { ITEM_MOD_AGILITY_SHORT = amount, ITEM_MOD_INTELLECT_SHORT = amount }
+        end
+        over(env)
+    end)
+    local char = ns.GetCharacter()
+    char.skip = {}
+    for id in pairs(ns.ITEMS) do char.skip[id] = not worth[id] or nil end
+    ns.PlanChanged()
+    env.Advance(1)
+    env.SlashCmdList.FPG("")
+    return ns, env
+end
+
+H.test("FRV-1160: two pieces for a set bonus: the heading says why, each row has its own price", function()
+    local worth = { [HANDS] = 30, [FEET] = 30, [CHEST] = 14, [LEGS] = 14 }
+    local function Two(env)
+        env.honor, env.bags = 1554, { { HANDS, 1 }, { FEET, 1 }, { ARATHI, 3 } }
+    end
+    local _, env = Worth(worth, Two)
+    local rows = Rows(env)
+    H.same({ rows[1], rows[2], rows[3] }, { "# Your aim (both for the set bonus)",
+        "Item 272734 | Chest, 9,350 Honor + 15 Arathi Basin marks", "Item 272735 | Legs, 9,000 Honor + 15 Warsong Gulch marks" })
+    Has(rows[4], "Item 272734 + Item 272735: 16,796 Honor, 15 Warsong Gulch marks and 12 Arathi Basin marks to go")
+    for _, id in ipairs({ CHEST, LEGS }) do
+        Click(env, id)
+        local text = Detail(env)
+        Has(text, "\nBoth pieces together add ")
+        Has(text, "\nFor both pieces\nYou can buy them one at a time.\nHonor 1,554 of 18,350\n"
+            .. "Warsong Gulch marks 0 of 15\nArathi Basin marks 3 of 15\nSold by")
+    end
+    -- the chest is bought: the leggings are a single piece
+    _, env = Worth(worth, function(env)
+        Two(env)
+        env.bags[4] = { CHEST, 1 }
+    end)
+    rows = Rows(env)
+    H.same({ rows[1], rows[2] }, { "# Your aim", "Item 272735 | Legs, 9,000 Honor + 15 Warsong Gulch marks" }, "one left")
+    local text = Detail(env)
+    Has(text, "\nAdds ")
+    H.eq(text:find("together", 1, true) or text:find("one at a time", 1, true), nil, "no words of a pair")
+end)
+
+H.test("FRV-1160: a blue piece with its seal, and two seals of which one is held", function()
+    local _, env = Worth({ [HANDS] = 1, [HANDS_EPIC] = 60 }, function(env) env.level, env.bags = 12, {} end)
+    local rows = Rows(env)
+    H.same({ rows[1], rows[2], rows[3] }, { "# Your aim", "Premier Chainmail Gauntlets | Hands, 7,500 Honor + 10 Warsong Gulch marks",
+        "Item 272772 | Hands with its seal, Rank 10, 2,250 Honor" }, "one item in the end")
+    Has(Detail(env), "\nThe piece and its seal together add ")
+    Has(Detail(env), "\nFor the piece and its seal\nYou can buy them one at a time.\nHonor 5,300 of 9,750\n")
+    _, env = Worth({ [HANDS] = 30, [FEET] = 30, [HANDS_EPIC] = 60, [FEET_EPIC] = 60 }, function(env)
+        env.level, env.bags = 12, { { HANDS, 1 }, { FEET, 1 }, { HANDS_SEAL, 1 } }
+    end)
+    rows = table.concat(Rows(env), "\n")
+    Has(rows, "# Your aim (both for the set bonus)")
+    Has(rows, "Item 272771 | Feet with its seal, Rank 9, 1,500 Honor")
+    Has(rows, "Item 272772 | Hands with its seal, you hold its seal")
+    Has(Detail(env), "\nFor both pieces\nHonor 5,300 of 1,500\n")
+end)
+
+H.test("FRV-1160: the rows and headings fit, a weapon's price in its short form", function()
+    -- px per letter, a little wider than the client's (tests/lib/geometry.lua)
+    local SMALL, NORMAL = 5.6, 6.6
+    local ns, main, held
+    ns = Load()
+    for id, item in pairs(ns.ITEMS) do
+        if ns.IsForClass(id, "PRIEST", "Alliance") then
+            main = item.slot == "mainhand" and id or main
+            held = item.slot == "held" and id or held
+        end
+    end
+    local env
+    ns, env = Worth({ [main] = 70, [held] = 50 }, function(env)
+        env.UnitClass = function() return "Priest", "PRIEST", 5 end
+        env.level, env.bags = 14, {}
+        local create = env.CreateFrame
+        env.CreateFrame = function(...)
+            local frame = create(...)
+            local make = frame.CreateFontString
+            function frame:CreateFontString(...)
+                local text = make(self, ...)
+                function text:GetUnboundedStringWidth() return #(self:GetText() or "") * SMALL end
+                return text
+            end
+            return frame
+        end
+    end)
+    local rows = table.concat(Rows(env), "\n")
+    Has(rows, "Main hand, Rank 14, 10 DI Marks + 12,000 Honor")
+    Has(rows, "Held in off-hand, Rank 14, 10 DI Marks + 10,500 Honor")
+    for _, frame in ipairs(env.made) do
+        if frame.line and frame.line.id then
+            H.eq(#frame.note:GetText() * SMALL <= 308, true, frame.note:GetText())
+        end
+    end
+    local L = ns.L
+    for _, text in ipairs({ L.WINDOW_AIM_BONUS.pair, L.WINDOW_AIM_BONUS.three, L.WINDOW_AIM_BETTER }) do
+        H.eq(#text * NORMAL <= 368, true, text)
+    end
+    H.eq(#"Feet, 7,500 Honor + 10 Darkspear Islands marks" * SMALL <= 308, true, "armor with the longest name needs no short form")
 end)

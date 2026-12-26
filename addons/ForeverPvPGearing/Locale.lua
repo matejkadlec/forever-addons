@@ -295,6 +295,7 @@ L.TIP_SOLD_BY = "Sold by: %s"
 L.TIP_PLAN = "PvP Gearing: %s"
 L.TIP_AIM = "your aim"
 L.TIP_STEP = "step %d of your plan"
+L.TIP_FOR = "%s for %s"
 
 -- The way to the vendor or quest giver
 L.WAY_TOMTOM = "TomTom shows the way to"
@@ -387,6 +388,20 @@ L.WINDOW_HONOR_FULL = "Your Honor is nearly full: what you earn above the cap is
 L.WINDOW_MARKS_FULL = "Nearly full: you cannot carry more than %d"
 L.WINDOW_AIM = "Your aim"
 L.WINDOW_AIM_PINNED = "Your aim (pinned)"
+-- An aim of several pieces: all of them are needed for the next set bonus, or not
+L.WINDOW_AIM_BONUS = {
+    pair = "Your aim (both for the set bonus)",
+    three = "Your aim (all 3 for the set bonus)"
+}
+L.WINDOW_AIM_BETTER = "Your aim (better together)"
+-- The pieces of one step (ns.GroupOf)
+L.GROUPS = {
+    pair = "both pieces",
+    three = "all 3 pieces",
+    seal = "the piece and its seal"
+}
+L.WINDOW_FOR = "For %s"
+L.WINDOW_ONE_AT_A_TIME = "You can buy them one at a time."
 L.WINDOW_NEXT = "Next"
 L.WINDOW_TASKS = "Also to do"
 L.WINDOW_DONE = "Done"
@@ -410,14 +425,17 @@ L.WINDOW_LOADING = "The game is still loading %d items, the plan may change in a
 L.WINDOW_ALL_OWNED = "No PvP reward left that would improve your gear"
 L.WINDOW_ROW_RANK = "Rank %d"
 L.WINDOW_ROW_SEAL = "with its seal"
-L.WINDOW_ROW_WITH = "bought together"
 L.WINDOW_ROW_FREE = "you hold its seal"
 L.WINDOW_PIECE = "Piece %d of %d of %s"
 L.WINDOW_PIECE_SET = "its set"
 L.WINDOW_BONUS = "Completes the bonus for %d pieces"
 L.WINDOW_BONUS_TEXT = "Completes the bonus for %d pieces: %s"
 L.WINDOW_GAIN = "Adds %s points to your gear (%s)"
-L.WINDOW_GAIN_GROUP = "Adds %s points to your gear with what is bought with it (%s)"
+L.WINDOW_GAIN_GROUP = {
+    pair = "Both pieces together add %s points to your gear (%s)",
+    three = "All 3 pieces together add %s points to your gear (%s)",
+    seal = "The piece and its seal together add %s points to your gear (%s)"
+}
 L.WINDOW_WEIGHTS_PAWN = "Pawn's scale %s"
 L.WINDOW_WEIGHTS_BUILT_IN = "built-in weights %s"
 L.WINDOW_NEEDS_HONOR = "Honor"

@@ -1,5 +1,11 @@
 # Changelog: Forever PvP Gearing
 
+## 1.4.12
+
+- "Bought together" is gone from the window: when your aim is two or three pieces, each one shows its own price and rank, and the heading says why there are several, "Your aim (both for the set bonus)". The same goes for the purchases under Next
+- The details of such a piece say that the bars count for both pieces, and that you can buy them one at a time. So does the plan's line on an item's tooltip: "... to go for both pieces"
+- A weapon's price no longer runs out of its row: it is shortened when it is too long ("10 DI Marks + 12,000 Honor")
+
 ## 1.4.11
 
 - Internal: a comment in the settings code the AddOns share
