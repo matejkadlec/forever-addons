@@ -24,6 +24,9 @@ Nothing here is synced into the game: the sync script copies only the AddOn fold
 | `lib/settings_page.lua` | A small AddOn logged in with every file of its `.toc` and its page on the shared settings code (`P.Login`, FRV-579): checkboxes, radio buttons, sliders, the color picker, the tooltip (`P.Tip`), Blizzard's question (`env.Accept`) and the chat (`P.Printed`); for ForeverRangeIndicator, ForeverTrackingAid, ForeverGamepadRebind and ForeverCampFeatures |
 | `lib/geometry.lua` | Real places for those frames (`UI.Install(env, { geometry = true })`, FRV-793): anchors, sizes and texts make rectangles, a font string without a width grows with its text, `IsTruncated`, `GetRegions` and `GetChildren` answer; `Geometry.Bounded(fs)` says whether a font string can grow, `fs.madeAt` which lines made it |
 | `lib/ah_window.lua` | Blizzard's Auction House window on those frames (FRV-806): its three tabs, display mode and title, for the embedded LibAHTab, which the tests load from the AddOn (`AH.FILES`: every file of ForeverFreeMarket's `.toc`); `AH.Reopen`, `AH.Leave` and `AH.Row` (the tabs that show, a gap named) |
+| `lib/test_ah.lua` | One Auction House that answers like the real one, late, never or wrong, by a clock that runs (`AH.New(options)`, FRV-1038): the whole AddOn loaded, a server with other players, the client's message throttle, faults as knobs, clicks and a trace ([The test Auction House](#the-test-auction-house)) |
+| `lib/ah_scene.lua` | What Buying, Selling and Cancelling show on it, read as a player sees it (`Sc.Buy`, `Sc.Sell`, `Sc.Running`, `Sc.Cells`, `Sc.Icons`), and a scene's report (`Sc.Scene`) |
+| `lib/ah_random.lua` | A player who clicks through the three tabs at random on it, in eight profiles, and the rules that must always hold (`Random.Run(profile, seed, steps)`) |
 | `lib/item_tooltip.lua` | `GameTooltip` as the client fills an item's tooltip and builds it anew when the item's data arrives, with Pawn's lines by its hooks (`ItemTip.Install(env, w)`: `w.tip` what shows, `env.GameTooltip:RefreshData()` the data's arrival; FRV-961) |
 | `lib/fixtures.lua` | Readers of the shared fixtures |
 | `lib/passmarket.lua` | A small market for a whole pass of ForeverFreeMarket (`M.Load(files, before)`, `M.Settle`, `M.Text`: the rows and the plan as text): recipes known and to learn, a vendor resell, a flip, an item with too few buyers, each with five days of records |
@@ -32,6 +35,7 @@ Nothing here is synced into the game: the sync script copies only the AddOn fold
 | `lib/frames.lua` | A client with frames (`Frames(env, tick)`: `env.Frame()` the next one, `env.AllFrames()` until no timer is left, `env.ms` the profiling clock the tested work moves on), for how much work a frame gets and what comes while a pass runs |
 | `fixtures/` | Shared fixtures: deep scan diffs (`diff_cases.txt`) and whole scans with the records they must write (`market_snapshots.txt`); your listings with their outcomes (`listings_cases.txt`, FRV-125: `trade/Listings.lua` and `tools/fm_analyze.py`); Picks' share that sells (`sell_share_cases.txt`, FRV-441, FRV-445: `FM.SellShare` in `trade/calc/SellShare.lua` and `sell_share` in `tools/fm_analyze.py`, FRV-441's values and the lines of the rule around them); the flip rule's cases (`flip_cases.txt`, FRV-135, FRV-139: `FM.FlipRule` in `trade/calc/FlipRule.lua` and `flip_rule` in `tools/fm_analyze.py`, FRV-137's 14 cases from the saved data, the rule's lines, the cases of a dear item's Dip, FRV-310, FRV-311, of a commodity's shallow Dip, FRV-319, and of a thin market's Buy-out, FRV-336, and a Dip's Expected by `FLIP.BACK` in every Dip case that states one, FRV-341, its pairs measured again in FRV-357, FRV-375); for the Lua tests alone `held_cases.lua` (FRV-106: sold auction rows, sale mails logged twice, a buy, craft and sell chain and an unrecorded craft, cut from the maintainer's saved variables of 2026-11-22 without names, each with the value its rule gives); the Market Data pack with the snapshots it is built from and what a reader gets out of it (`pack_cases.txt`, FRV-816); the exceptions of the size rule and the generated files it does not count (`size_limits.txt`, FRV-1067) |
 | `tools/plan_dump.lua` | No test, `run.sh` does not run it: ForeverFreeMarket's rows and plans as text, for [Proving a refactor](#proving-a-refactor) |
+| `ahrandom.sh`, `tools/ahrandom.lua` | No test, `run.sh` does not run it: a sweep of random runs at the test Auction House ([The test Auction House](#the-test-auction-house)) |
 
 ## Test files
 
@@ -151,6 +155,8 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
   - FRV-405: "Add plan to sniper" always that label, white, greyed with why when the sniper is off, nothing is left or at the AH to buy, or it is in the sniper already
   - Freeze this plan (FRV-404): the menu entries
 - `ahopen_test.lua`: what opens and closes with the AH and which "FFM:" buttons its window shows (FRV-596): each switch, once per visit, a window you opened yourself staying, nothing written onto Blizzard's frame
+- `ahrandom_test.lua`: random runs through Buying, Selling and Cancelling at the test Auction House (FRV-1038): a few seeds of each profile, the list of known findings with their tickets, the same seed the same trace ([The test Auction House](#the-test-auction-house))
+- `ahscenes_test.lua`: Buying, Selling and Cancelling at the test Auction House, a story each (FRV-1038): a purchase whose answer is late, dropped, swallowed or mixed up with another request's error (FRV-1034), Undercut and Ahead from an old list (FRV-1016, FRV-1005), clicks on the ban icon while the AH is busy (FRV-1007), a quote dearer than the list, a post that needs its confirm
 - `ahsearch_test.lua`: a click's search in Blizzard's window (FRV-762: the query's fields, a busy throttle, one repeat, another's search)
 - `ahtabs_test.lua`: Buying, Selling and Cancelling in the AH window with the embedded LibAHTab (FRV-806, FRV-807): their order, when one shows, Auctionator's tabs hidden or used instead, each page's own parts (FRV-808), the page the window opens on (FRV-809), another AddOn's search shown on Buying (FRV-812), the window's title left of the "FFM:" buttons on our pages and in Blizzard's place on every other (FRV-1145)
 - `auctions_test.lua`
@@ -885,6 +891,7 @@ The shared files `JimsForeverAddOns.lua` (FRV-120, FRV-180) and `JimsForeverSett
 The test harness itself:
 
 - `harness_test.lua`: the harness's folder entry (FRV-1068): the `.toc`'s files of that folder in its order, a folder without files an error, `ui/table/` the same as `H.MARKET_TABLE`
+- `test_ah_test.lua`: the test Auction House itself (FRV-1038): its clock, the throttle and what waits in it, each fault, the bags and the gold of a post, a `PlaceBid` for another item than the one searched last, a list behind the server, clicks; every knob has its line in this file
 
 ### `tools/`
 
@@ -927,6 +934,77 @@ The scripts of `scripts/`, the scripts in the AddOns' `tools/` folders, and the 
 - `test_size_limits.py`: the size rule ([`AGENTS.md`, Coding Rules](../AGENTS.md#coding-rules), File size; FRV-1067) over every hand-written `.lua` file under `addons/`: lines per file, locals active at once at its top level, upvalues and lines per function (from `luac5.1 -l -l`), against `fixtures/size_limits.txt`; then its own cases on small made-up files: each limit, each kind of entry, each failure
 - `test_waits.py`: `tools/fm_analyze.py waits` (FRV-127), the price dips behind Picks' Craft and wait: `WAIT_TABLE` and the wait constants read from `trade/picks/Base.lua` (six cells per kind in `WaitInfo`'s order, `TARGET` and `FLOOD` equal to the report's own, a table of fewer cells or no file read as none), the dips of made-up series (the usual price from 3+ daily lows of the 7 days before, one dip at a time, back at 95% of usual, a dip not back censored where its records end, the units against the records before), a dip's cell, the Kaplan-Meier chance and median with ties and censoring, resamples that keep an item's dips together, a material's price at a moment (the vendor's when cheaper, the usual price when fewer than 5 crafts' units sit near the cheapest, none from a record over 6h old), a product's cost, the dips its materials table keeps and the three ways a dip earned
 - `test_weeks.py`: `tools/fm_analyze.py weeks` (FRV-753), a recipe's weighted week against today's price: `FM.WEEK` read from `trade/Week.lua` (a missing constant or file read as none), the weights, a missing day, too few days, the cheapest source of a material (one level down), the two verdicts with their arguments and what a recipe-day earned, a fall that counts and those that do not (no stand at 95% before it, records missing after it), your pace with the time listed
+
+## The test Auction House
+
+`lib/test_ah.lua` (FRV-1038) is an Auction House for the tests of Buying, Selling and Cancelling that behaves like the real one: the one FRV-1035 measured in the maintainer's saved data. Most other AH tests answer each call at once and right, which is why bugs of late, missing and mixed up answers passed them. One world per test:
+
+```lua
+local AH = require("test_ah")
+local Sc = require("ah_scene")
+
+Sc.Scene("a late answer to a purchase", function(r)
+    local w = r.World(AH.New({ seed = 1 }))         -- the whole AddOn, logged in; the same seed is the same run
+    w.OtherPosts(2488, 52999, 1, "Seller1")         -- item, price of a unit, units, seller (AH.ITEMS: the items there are)
+    w.Open("buy")
+    w.FM.BuyShowSelection("A list", { { key = "2488", need = 1, upTo = 60000 } })
+    w.Until(function() return Sc.Buy(w).enabled end, 15)
+    w.nextLate.bid = 12                             -- the next purchase is handled after 12 s
+    Sc.PressBuy(w)
+    w.Run(15)
+    r.Rule(Sc.Bought(w, 2488) == 1, "one is bought", Sc.Bought(w, 2488) .. " bought")
+end)
+```
+
+- **The rules are the player's:** compare what the tab says (`lib/ah_scene.lua`) with the truth (`w.server`), not the AddOn's own fields. A scene states every rule before it fails, and prints them all with the trace. A fix proves itself when its scene fails on the commit before it: copy the three `lib/` files and the scene into a worktree of that commit
+- **The clock** moves only with `w.Run(seconds)` and `w.Until(fn, seconds)`: timers, tickers and each visible frame's `OnUpdate` run at their time
+- **Clicks** go through `w.Click(button, what)`: a hidden or disabled button gets none. A restricted call made outside a click is in `w.outside`; the real client blocks it
+- **Kinds of calls** (`kind` below): `search`, `browse`, `owned`, `quote`, `confirm`, `bid`, `post`, `cancel`
+
+### Its knobs and their sources
+
+The defaults (`AH.DEFAULTS`) are the measured AH on a good hour, without a fault. "Measured" is the maintainer's saved data ([`docs/forever-api-notes.md`](../docs/forever-api-notes.md) or the result of FRV-1035 in Jira), "source" is Blizzard's code, and nobody has seen what is "assumed": no rule of a test rests on such a knob alone. A measurement that changes one changes its default, its comment and its line here.
+
+| Knob | What it does | Default | Source |
+| --- | --- | --- | --- |
+| `seed` | The random numbers of the run | 1 | |
+| `frame` | Seconds per frame | 0.05 | assumed (20 frames a second) |
+| `money` | The player's gold in copper | 5000g | |
+| `delay` | `[kind]` = shortest, median and longest seconds to an answer | `search` 0.09 / 0.15 / 0.68, `quote` 0.10 / 0.15 / 0.60, `confirm` 0.11 / 0.20 / 0.77, `bid` 0.20 / 0.46 / 1.20 | measured (FRV-617; `bid`: FRV-1035) |
+| | | `browse`, `post`, `cancel` 0.15 / 0.30 / 1.00, `owned` 0.10 / 0.25 / 0.90 | assumed |
+| `throttleWait` | Seconds from an answer until the next message may go | 0.32 to 0.52 | measured (FRV-617) |
+| `silentFree` | Seconds until the throttle frees itself after a message nobody answered | 5 | assumed |
+| `busy` | `[kind]` = what a call on a busy throttle does: `"waits"`, `"dropped"` (with its event) or `"lost"` (no event) | `"waits"`, one message at most: a newer call drops the one that waits (`AH.BUSY`) | that it waits: measured for `quote`, `confirm`, `bid` and `cancel` (FRV-617, FRV-1035). That only one does: measured for `cancel` alone (five in a second, four dropped, 2026-12-20). `search`, `browse`, `owned`, `post`: assumed; Blizzard's page and Auctionator never send a post then |
+| `dropChance`, `w.nextDrop` | A call on a busy throttle is dropped | 0 | measured: never in 595 events of purchases (FRV-617); seen for cancels |
+| `mute`, `w.nextMute[kind]` | The client takes a call and does nothing: no event, nothing sent | 0 | measured: 61 of 513 searches, 4 of 18 buyouts (FRV-1035). Other kinds: assumed |
+| `lost`, `w.nextLost[kind]` | A message that went out is never answered, and nothing happens | 0 | measured: 12 of 513 searches (FRV-1035). Other kinds: assumed |
+| `late`, `w.nextLate[kind]` | The server handles the message only after that many seconds | 0 | assumed: no answer later than 1.2 s was seen |
+| `lateFor` | From how many to how many seconds, for `late` | 4 to 40 | assumed |
+| `w.nextRefuse[kind]` | The server answers with that error and does nothing | | source (`AUCTION_HOUSE_SHOW_ERROR` names no request) |
+| `foreignError`, `w.ForeignError(code)` | Errors a second that belong to nothing the AddOn did | 0 | measured: 119 in 13 days (FRV-1035) |
+| `lag` | Seconds a search's list is behind the server | 0 | seen, not timed (FRV-482) |
+| `ghost` | Chance that an auction that left stays in the searches' lists | 0 | seen (FRV-482, FRV-610); how often: assumed |
+| `ghostFor` | ... for how many seconds | 20 to 120 | seen for minutes (FRV-610) |
+| `bidNeedsList` | A `PlaceBid` for an auction of another item than the one searched last does nothing | on | measured (FRV-1123) |
+| `quoteDearer`, `w.nextDearer` | A commodity's quote is that much dearer a unit than its list | 0 | measured: 14 of 208 quotes were dearer (FRV-1035); by how much: assumed |
+| `saleFiresCanceled` | `AUCTION_CANCELED` fires for a sale of yours too, also of a part of a stack, next to the AH's word on it (`AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION`, which always fires) | on | measured: 832 of 983, the word first in 742 (FRV-826) |
+| `sellSearchOfGear` | `SendSellSearchQuery` of a bare gear ID is answered | off | measured: 1 of 190 (FRV-1035) |
+| `multisell` | A post of several single auctions: `"messages"` (one after another through the client's queue) or `"server"` (one message) | `"messages"` | assumed, as are its events: `AUCTION_MULTISELL_*` and one `AUCTION_HOUSE_AUCTION_CREATED` per auction |
+| `w.postNeedsConfirm` | The AH asks to confirm a post (`AUCTION_HOUSE_POST_WARNING`) | off | source; how often: nobody knows |
+
+A post takes its units out of the bags when the server took it; a refused one, or one that never arrived, leaves them.
+
+### Random runs
+
+`lib/ah_random.lua` plays a player who clicks through the three tabs for 150 steps while others trade, then 45 quiet seconds, then every tab must buy, post and cancel again. Its head lists the rules. The random test runs a few seeds of each profile and holds the list of known findings, each with the ticket that will fix it:
+
+- A finding that is not in the list fails the test, with its profile, its seed and the last 35 lines of the trace
+- A listed finding that does not appear any more fails it too: the ticket that fixed it takes its entry out. A rare one has a short story of its own that decides. When another change only moved it to other seeds, the test finds it in a few more seeds by itself, and a sweep tells where it is
+
+```bash
+tests/ahrandom.sh slow 1 40              # a profile, the first and the last seed: under a minute
+tests/ahrandom.sh all 1 40 /tmp/traces   # every profile, with a trace of each kind of finding in a folder
+```
 
 ## Proving a refactor
 

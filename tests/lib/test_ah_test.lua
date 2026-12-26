@@ -1,0 +1,333 @@
+-- The test Auction House itself (tests/lib/test_ah.lua, FRV-1038), without a tab: the calls go straight to its C_AuctionHouse.
+-- Rules:
+--   * the clock: a timer, a ticker and a visible frame's OnUpdate run at their time; a hidden frame's does not
+--   * an answer comes after its delay; the throttle is busy from the call until a while after the answer, and says so
+--   * no READY fires, and the throttle does not read as ready, while a message waits (FRV-617)
+--   * a late message is handled late: a late search lists what is there then, a late confirm never sells units that are gone
+--   * a sale of yours: the AH's word and AUCTION_CANCELED, also for a part of a stack; the AddOn books no cancel (FRV-826)
+--   * the error codes are the client's
+--   * AH.BUSY: a call on a busy throttle waits, a newer one drops the one that waits; options.busy: dropped, or lost without
+--     an event; each kind has its source written down
+--   * w.nextLate, w.nextLost, w.nextMute, w.nextRefuse, w.nextDrop count once
+--   * a post takes its units out of the bags and its deposit when the server took it; a refused one, or one that never
+--     arrived, leaves both; several single auctions leave them one by one, in both models of such a post
+--   * a PlaceBid for an auction of an item that was not searched last does nothing (FRV-1123)
+--   * lag and ghost: a search's list is behind the server
+--   * w.Click gives a hidden or disabled button no OnClick; a restricted call outside a click is recorded
+
+local H = require("harness")
+local AH = require("test_ah")
+
+local GLADIUS, SACK, HERB = 2488, 4499, 9001
+
+local function World(options)
+    local w = AH.New(options)
+    w.Open()
+    w.Run(4) -- (what the AddOn asks by itself when the AH opens)
+    w.api = w.env.C_AuctionHouse
+    assert(w.Until(function() return w.client.ready end, 10), "the AH gets quiet")
+    return w
+end
+
+-- How often an event fired while fn ran
+local function Count(w, event, fn)
+    local before = w.fired[event] or 0
+    fn()
+    return (w.fired[event] or 0) - before
+end
+
+-- Your auctions 9101 to 9105, one of each, and their IDs
+local function Five(w)
+    local ids = {}
+    for i = 1, 5 do ids[i] = w.MyAuction(9100 + i, 5000, 1).id end
+    return ids
+end
+
+local function InBags(w, id) return w.env.C_Item.GetItemCount(id) end
+local function Post(w, call, slot, units, price)
+    local loc = w.env.ItemLocation:CreateFromBagAndSlot(0, slot)
+    if call == "PostItem" then return w.api.PostItem(loc, 2, units, nil, price) end
+    return w.api.PostCommodity(loc, 2, units, price)
+end
+
+H.test("test AH: timers, tickers and OnUpdate run by the clock", function()
+    local w = AH.New({ seed = 1 })
+    local env, log = w.env, {}
+    env.C_Timer.After(1, function() log[#log + 1] = "after" end)
+    local timer = env.C_Timer.NewTimer(0.5, function() log[#log + 1] = "cancelled" end)
+    timer:Cancel()
+    local ticks = 0
+    env.C_Timer.NewTicker(0.5, function() ticks = ticks + 1 end, 3)
+    local shown, hidden, seconds = env.CreateFrame("Frame"), env.CreateFrame("Frame"), 0
+    shown:SetScript("OnUpdate", function(_, dt) seconds = seconds + dt end)
+    hidden:SetScript("OnUpdate", function() log[#log + 1] = "hidden" end)
+    hidden:Hide()
+    w.Run(0.9)
+    H.same(log, {}, "before its time")
+    H.eq(ticks, 1, "ticks after 0.9 s")
+    w.Run(2)
+    H.same(log, { "after" }, "after its time")
+    H.eq(ticks, 3, "ticks of a ticker of three")
+    H.eq(math.floor(seconds * 100 + 0.5), 290, "hundredths of a second in OnUpdate")
+end)
+
+H.test("test AH: an answer comes after its delay and the throttle is busy until after it", function()
+    local w = World({ seed = 2 })
+    w.OtherPosts(GLADIUS, 5000, 1)
+    local key = w.api.MakeItemKey(GLADIUS, 22)
+    w.nextLate.search = 1
+    H.eq(Count(w, "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", function() w.api.SendSearchQuery(key) end), 1, "sent in the frame of the call")
+    H.eq(w.api.IsThrottledMessageSystemReady(), false, "ready while it waits")
+    w.Run(0.9)
+    H.eq(w.api.GetNumItemSearchResults(key), 0, "results before the answer")
+    H.eq(Count(w, "ITEM_SEARCH_RESULTS_UPDATED", function() w.Run(0.2) end), 1, "answers")
+    H.eq(w.api.GetNumItemSearchResults(key), 1, "results after it")
+    H.eq(w.api.IsThrottledMessageSystemReady(), false, "ready right after the answer")
+    H.eq(Count(w, "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() w.Run(0.6) end), 1, "ready events")
+end)
+
+H.test("test AH: of five cancels in one frame one is sent and the newest waits (measured)", function()
+    local w = World({ seed = 3 })
+    local ids = Five(w)
+    H.eq(Count(w, "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
+        for _, id in ipairs(ids) do w.api.CancelAuction(id) end
+    end), 3, "dropped")
+    w.Run(5)
+    local gone = {}
+    for i, id in ipairs(ids) do gone[i] = w.server.auctions[id].why or "listed" end
+    H.same(gone, { "cancel", "listed", "listed", "listed", "cancel" }, "auctions")
+end)
+
+H.test("test AH: the throttle is never ready while a message waits", function()
+    local w = World({ seed = 12 })
+    local ids = Five(w)
+    w.api.CancelAuction(ids[1])
+    w.api.CancelAuction(ids[2])
+    local early = 0
+    w.env.CreateFrame("Frame"):SetScript("OnUpdate", function()
+        if w.api.IsThrottledMessageSystemReady() and w.server.auctions[ids[2]].died == nil then early = early + 1 end
+    end)
+    H.eq(Count(w, "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function()
+        w.Until(function() return w.server.auctions[ids[2]].died ~= nil end, 10)
+    end), 0, "READY before the second cancel's answer")
+    H.eq(early, 0, "frames in which it read as ready")
+    H.eq(Count(w, "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() w.Run(1) end), 1, "READY after it")
+end)
+
+H.test("test AH: a late message is handled late", function()
+    local w = World({ seed = 13 })
+    local key = w.api.MakeItemKey(SACK)
+    local gone = w.OtherPosts(SACK, 9000, 1)
+    w.nextLate.search = 4
+    w.api.SendSearchQuery(key)
+    w.Run(2)
+    w.OtherBuys(gone.id)
+    local new = w.OtherPosts(SACK, 9500, 1)
+    w.Run(3)
+    H.eq(w.api.GetNumItemSearchResults(key), 1, "auctions listed")
+    H.eq(w.api.GetItemSearchResultInfo(key, 1).auctionID, new.id, "the one of the end")
+    -- a confirm on its way while somebody else buys the units
+    local units = w.OtherPosts(HERB, 100, 10)
+    w.Run(1)
+    w.api.StartCommoditiesPurchase(HERB, 10)
+    w.Run(2)
+    w.nextLate.confirm = 3
+    w.api.ConfirmCommoditiesPurchase(HERB, 10)
+    w.Run(1)
+    w.OtherBuys(units.id)
+    local gold = w.money
+    H.eq(Count(w, "COMMODITY_PURCHASE_FAILED", function() w.Run(3) end), 1, "failed")
+    H.same({ #w.server.bought, w.money == gold, w.server.auctions[units.id].why }, { 0, true, "sold" }, "bought, gold untouched, whose they are")
+end)
+
+H.test("test AH: a sale of yours brings the AH's word with AUCTION_CANCELED, and the AddOn books no cancel", function()
+    local w = World({ seed = 14 })
+    local a = w.MyAuction(HERB, 100, 20)
+    w.api.QueryOwnedAuctions()
+    w.Run(2)
+    local words, cancels = 0, 0
+    local function Sell(qty)
+        cancels = cancels + Count(w, "AUCTION_CANCELED", function()
+            words = words + Count(w, "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function()
+                w.OtherBuys(a.id, qty)
+                w.Run(4)
+            end)
+        end)
+    end
+    Sell(5)
+    Sell()
+    H.same({ words, cancels }, { 2, 2 }, "words, events")
+    local logged = { ocancel = 0, nsold = 0 }
+    for _, line in ipairs(w.FM.R().events) do
+        local kind = w.FM.Split(line, ",")[3]
+        if logged[kind] then logged[kind] = logged[kind] + 1 end
+    end
+    H.same(logged, { ocancel = 0, nsold = 2 }, "what the AddOn logged")
+end)
+
+H.test("test AH: the error codes are the client's", function()
+    H.same(AH.ERR, { NotEnoughMoney = 0, HigherBid = 1, NotFound = 4, IsBusy = 7, Database = 10 }, "Enum.AuctionHouseError")
+    local w = World({ seed = 15 })
+    local sack, codes = w.OtherPosts(SACK, 9000, 1), {}
+    w.api.SendSearchQuery(w.api.MakeItemKey(SACK))
+    w.Run(2)
+    local frame = w.env.CreateFrame("Frame")
+    frame:RegisterEvent("AUCTION_HOUSE_SHOW_ERROR")
+    frame:SetScript("OnEvent", function(_, _, code) codes[#codes + 1] = code end)
+    w.api.PlaceBid(sack.id, 8000)
+    w.Run(2)
+    w.money = 100
+    w.api.PlaceBid(sack.id, 9000)
+    w.Run(2)
+    H.same(codes, { 1, 0 }, "a bid under the price, a bid without the gold")
+end)
+
+H.test("test AH: options.busy says what a call of a kind does on a busy throttle", function()
+    for _, case in ipairs({ { "waits", 1, 0, 1 }, { "dropped", 0, 1, 0 }, { "lost", 0, 0, 0 } }) do
+        local w = World({ seed = 4, busy = { post = case[1] } })
+        w.Give(HERB, 5)
+        w.api.QueryOwnedAuctions()
+        local dropped
+        local queued = Count(w, "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED", function()
+            dropped = Count(w, "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function() Post(w, "PostCommodity", 1, 5, 100) end)
+        end)
+        w.Run(4)
+        H.same({ queued, dropped, #w.server.posted }, { case[2], case[3], case[4] }, case[1] .. ": queued, dropped, posted")
+        H.eq(InBags(w, HERB), 5 - 5 * case[4], case[1] .. ": units in the bags")
+    end
+end)
+
+H.test("test AH: every kind of call has its rule and its source, and every knob a line in the README", function()
+    for kind in pairs(AH.DEFAULTS.delay) do
+        local rule = AH.BUSY[kind]
+        H.eq(rule ~= nil and (rule.source:find("measured", 1, true) or rule.source:find("assumed", 1, true)) ~= nil, true, kind)
+    end
+    local file = assert(io.open("tests/README.md", "r"))
+    local text = file:read("*a")
+    file:close()
+    for knob in pairs(AH.DEFAULTS) do
+        H.eq(text:find("| `" .. knob .. "`", 1, true) ~= nil, true, "tests/README.md, The test Auction House: a line for " .. knob)
+    end
+end)
+
+H.test("test AH: a one-shot fault counts once", function()
+    local w = World({ seed = 5 })
+    local ids = Five(w)
+    local function Cancel(i)
+        w.api.CancelAuction(ids[i])
+        w.Run(7)
+        return w.server.auctions[ids[i]].why == "cancel"
+    end
+    w.nextLost.cancel = true
+    H.eq(Cancel(1), false, "a lost message does nothing")
+    H.eq(Cancel(1), true, "the next one goes through")
+    w.nextMute.cancel = true
+    H.eq(Count(w, "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", function() H.eq(Cancel(2), false, "a call the client does nothing with") end), 0, "sent")
+    H.eq(Cancel(2), true, "the next one goes through")
+    w.nextRefuse.cancel = AH.ERR.Database
+    H.eq(Count(w, "AUCTION_HOUSE_SHOW_ERROR", function() H.eq(Cancel(3), false, "a refused message") end), 1, "errors")
+    H.eq(Cancel(3), true, "the next one goes through")
+    w.nextLate.cancel = 4
+    w.api.CancelAuction(ids[4])
+    w.Run(3.9)
+    H.eq(w.server.auctions[ids[4]].why, nil, "a late one before its time")
+    w.Run(0.2)
+    H.eq(w.server.auctions[ids[4]].why, "cancel", "and after it")
+    w.Run(1)
+    w.api.QueryOwnedAuctions()
+    w.nextDrop = true
+    H.eq(Cancel(5), false, "a dropped call")
+    H.eq(Cancel(5), true, "the next one goes through")
+end)
+
+H.test("test AH: a post takes its units and its deposit when the server took it, a refused one leaves both", function()
+    local w = World({ seed = 6 })
+    w.Give(HERB, 20)
+    local gold = w.money
+    w.nextLate.post = 2
+    Post(w, "PostCommodity", 1, 8, 100)
+    w.Run(1.9)
+    H.same({ InBags(w, HERB), w.money == gold }, { 20, true }, "on its way: units, gold untouched")
+    w.Run(1)
+    H.same({ InBags(w, HERB), w.money < gold, #w.server.posted }, { 12, true, 1 }, "taken: units, deposit paid, posts")
+    gold = w.money
+    w.nextRefuse.post = AH.ERR.IsBusy
+    Post(w, "PostCommodity", 1, 8, 100)
+    w.Run(2)
+    w.nextLost.post = true
+    Post(w, "PostCommodity", 1, 8, 100)
+    w.Run(7)
+    H.same({ InBags(w, HERB), w.money == gold, #w.server.posted }, { 12, true, 1 }, "refused or lost: units, gold untouched, posts")
+end)
+
+H.test("test AH: a post of several single auctions leaves the bags one by one", function()
+    for _, model in ipairs({ "messages", "server" }) do
+        local w = World({ seed = 7, multisell = model })
+        w.Give(SACK, 3)
+        Post(w, "PostItem", 1, 3, 9000)
+        w.Until(function() return #w.server.posted == 1 end, 5)
+        H.eq(InBags(w, SACK), 2, model .. ": units after the first")
+        H.eq(Count(w, "AUCTION_MULTISELL_UPDATE", function() w.Run(6) end), 2, model .. ": the others")
+        H.same({ InBags(w, SACK), #w.server.posted }, { 0, 3 }, model .. ": units, auctions")
+    end
+    local w = World({ seed = 8 })
+    w.Give(SACK, 2)
+    w.nextRefuse.post = AH.ERR.IsBusy
+    H.eq(Count(w, "AUCTION_MULTISELL_FAILURE", function()
+        Post(w, "PostItem", 1, 2, 9000)
+        w.Run(4)
+    end), 1, "a refused one fails")
+    H.same({ InBags(w, SACK), #w.server.posted }, { 2, 0 }, "refused: units, auctions")
+end)
+
+H.test("test AH: a PlaceBid counts only for the item searched last", function()
+    local w = World({ seed = 9 })
+    local sword, sack = w.OtherPosts(GLADIUS, 5000, 1), w.OtherPosts(SACK, 9000, 1)
+    local function Search(id, level)
+        w.api.SendSearchQuery(w.api.MakeItemKey(id, level))
+        w.Run(2)
+    end
+    Search(GLADIUS, 22)
+    Search(SACK)
+    H.eq(Count(w, "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", function() w.api.PlaceBid(sword.id, 5000) end), 0, "sent for the other item")
+    w.Run(2)
+    H.eq(#w.server.bought, 0, "bought")
+    w.api.PlaceBid(sack.id, 9000)
+    w.Run(2)
+    H.eq(#w.server.bought, 1, "bought of the item searched last")
+end)
+
+H.test("test AH: a list can be behind the server and show auctions that left", function()
+    local w = World({ seed = 10, lag = 3 })
+    local key = w.api.MakeItemKey(SACK)
+    local function Listed()
+        w.api.SendSearchQuery(key)
+        w.Run(1.5)
+        return w.api.GetNumItemSearchResults(key)
+    end
+    local a = w.OtherPosts(SACK, 9000, 1)
+    H.eq(Listed(), 0, "posted a moment ago")
+    w.Run(3)
+    H.eq(Listed(), 1, "three seconds later")
+    w.o.lag, w.o.ghost = 0, 1
+    w.OtherBuys(a.id)
+    H.same({ Listed(), #w.server.Truth(SACK) }, { 1, 0 }, "a ghost: listed, on the server")
+end)
+
+H.test("test AH: a hidden or disabled button gets no click, and a restricted call outside one is recorded", function()
+    local w = World({ seed = 11 })
+    local ids = Five(w)
+    local button = w.env.CreateFrame("Button", nil, w.env.UIParent)
+    button:SetScript("OnClick", function() w.api.CancelAuction(ids[1]) end)
+    button:SetEnabled(false)
+    H.eq((w.Click(button, "off")), "disabled", "disabled")
+    button:SetEnabled(true)
+    button:Hide()
+    H.eq((w.Click(button, "hidden")), "hidden", "hidden")
+    button:Show()
+    H.eq(#w.Calls("CancelAuction"), 0, "calls so far")
+    local how, click = w.Click(button, "on")
+    H.same({ how, click.sent, #w.outside }, { "clicked", 1, 0 }, "clicked, calls sent, calls outside a click")
+    w.api.CancelAuction(ids[2])
+    H.eq(#w.outside, 1, "calls outside a click")
+end)
