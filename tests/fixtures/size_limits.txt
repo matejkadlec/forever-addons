@@ -14,7 +14,6 @@
 # only moves lines: a function (or a file that holds little else) still over a limit is listed under its new path, with
 # its size then as its ceiling.
 
-addons/ForeverFreeMarket/core/Core.lua lines until FRV-1072
 addons/ForeverFreeMarket/core/Store.lua lines 1503
 addons/ForeverFreeMarket/scan/Ledger.lua lines 1939
 addons/ForeverFreeMarket/scan/SearchQueue.lua lines 1308

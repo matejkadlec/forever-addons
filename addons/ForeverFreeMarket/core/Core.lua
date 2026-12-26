@@ -1,13 +1,15 @@
 local addonName, FM = ...
 
--- Namespace, constants, printing helpers and the saved variables root.
+-- The namespace, the constants the saved formats share, the chat lines, the formats of money, age, date and count, and
+-- the AddOn's one event frame. What else stood in this file until 1.229.9 is in the files after it in the .toc (FRV-1072):
+-- core/Defaults.lua (the settings, their defaults and rules), core/TabFilters.lua (the tabs' filters and Rarities),
+-- core/CharSettings.lua (FM.GetSettings, the settings per character), core/SavedData.lua (the saved data at load and its
+-- migrations), core/Enable.lua (the parts and options on or off), core/Realm.lua (FM.R), core/Player.lua (the character's
+-- names and key) and core/CraftCharacter.lua (the character of a craft)
 
 local print = print
 local type = type
-local pairs = pairs
-local ipairs = ipairs
 local tostring = tostring
-local tonumber = tonumber
 local math_floor = math.floor
 local string_format = string.format
 
@@ -220,4 +222,3 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         end
     end
 end)
-

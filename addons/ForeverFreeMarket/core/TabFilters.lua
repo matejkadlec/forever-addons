@@ -1,3 +1,17 @@
+local _, FM = ...
+
+-- What a tab lists: the filter set of each tab (its options, their defaults and ranges) and its Rarities
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tostring = tostring
+local tonumber = tonumber
+local math_floor = math.floor
+local string_format = string.format
+
+local CP = FM.CoreParts
+
 ---------------------------------------------------------------- filters of the Picks, Craft, Flip, Learn and Farm tabs (FRV-89)
 -- Each of the five tabs has its own set (tableFilters.picks / .latest / .flips / .learn / .farm; Flip since 1.74, FRV-259,
 -- Farm since 1.86, FRV-298) and reads only the options it has (FM.FILTER_TABS). Until 1.78 a tab could use one shared set instead (tableFilters.global,
@@ -90,7 +104,7 @@ function FM.FilterClamp(key, value)
 end
 
 -- A set filled in: missing or broken values get their default, numbers their range
-FillFilterSet = function(set)
+local function FillFilterSet(set)
     if type(set) ~= "table" then set = {} end
     for key, default in pairs(FM.FILTER_DEFAULTS) do
         local value = set[key]
@@ -100,12 +114,14 @@ FillFilterSet = function(set)
     return set
 end
 
+-- The four thresholds of "Exclude already listed items" (FRV-389): the filter's key and the setting that says it is in use
 FM.LISTED_THRESHOLDS = {
     { key = "listedCount", setting = "tableListedCountOn" },
     { key = "listedValue", setting = "tableListedValueOn" },
     { key = "listedShare8", setting = "tableListedShare8On" },
     { key = "listedShare24", setting = "tableListedShare24On" },
 }
+
 -- Whether a threshold of "Exclude already listed items" is in use (its box in the Picks Filters dialog, FRV-389); key = the
 -- filter's key (listedCount, listedValue, listedShare8, listedShare24). nil for any other key
 function FM.ListedThresholdOn(key, settings)
@@ -223,3 +239,4 @@ function FM.TableRaritiesNote(tab)
     return string_format("  ·  %d rarities hidden", off)
 end
 
+CP.FillFilterSet = FillFilterSet

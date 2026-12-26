@@ -1,3 +1,16 @@
+local _, FM = ...
+
+-- The saved variables root at load (FM.InitializeSavedData) and the one-time migrations of the settings in it
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tonumber = tonumber
+
+local CP = FM.CoreParts
+local REMOVED_SETTINGS, FillFilterSet = CP.REMOVED_SETTINGS, CP.FillFilterSet
+local CopyValue, SameValue = CP.CopyValue, CP.SameValue
+
 -- The saved format's version (ForeverMarketDB.version, FRV-437): raised whenever a build changes the saved format in a
 -- way an older build must not touch. A build that loads a higher version than its own (a player who went back to an
 -- older release: CurseForge offers every file) runs no one-time repair, migration or cleanup of old data
@@ -300,4 +313,3 @@ function FM.MigrateAutoTriggers(db)
     end
     db.autoTriggers = AUTO_TRIGGERS_MARK
 end
-

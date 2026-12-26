@@ -1,3 +1,13 @@
+local _, FM = ...
+
+-- The saved data of this realm and faction (FM.R): the realm's name and key, and the stray buckets folded into its own
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tostring = tostring
+local tonumber = tonumber
+
 -- The player's faction ("Alliance"), "?" while it cannot be read
 local function Faction()
     local faction = UnitFactionGroup and UnitFactionGroup("player")
@@ -352,4 +362,3 @@ function FM.R()
     if FM.houseScope and r then return FM.HouseView(r) end
     return r
 end
-

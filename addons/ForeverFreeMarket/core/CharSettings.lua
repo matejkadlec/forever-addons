@@ -1,3 +1,15 @@
+local _, FM = ...
+
+-- Where a setting is read and written: FM.GetSettings, the settings per character with their scope and the filters each
+-- character has of its own
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+
+local CP = FM.CoreParts
+local REMOVED_SETTINGS, FillFilterSet = CP.REMOVED_SETTINGS, CP.FillFilterSet
+
 ---------------------------------------------------------------- settings per character (FRV-228), their scope (FRV-254)
 -- The settings that decide what a character's plan and rows show (FM.CHAR_SETTINGS) have a scope each
 -- character picks on the settings page ("Settings scope"): "All characters" (the default) reads and writes the
@@ -129,8 +141,6 @@ local function SameValue(a, b)
     end
     return true
 end
-
-local FillFilterSet -- below (the filters section)
 
 -- A character's saved settings or filters as the rest of the code expects them, like the account's at load: numbers
 -- within their ranges, the Picks pairs as booleans with one box checked, a logic of the two choices, tables as tables with
@@ -454,3 +464,5 @@ FM.On("PLAYER_LOGIN", function()
     loggedIn = true
     FM.SettingsScope()
 end)
+
+CP.CopyValue, CP.SameValue = CopyValue, SameValue

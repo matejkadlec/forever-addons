@@ -1,3 +1,10 @@
+local _, FM = ...
+
+-- What the tabs ask of a craft: its profession, whose recipe it is and what it makes on average
+
+local type = type
+local ipairs = ipairs
+
 ---------------------------------------------------------------- the character of a craft (FRV-12, trade/sources/Build.lua)
 
 -- Whether a craft is of a profession (its short name, "LW"; nil: all professions). Whose it is decides the character
@@ -62,4 +69,3 @@ function FM.CraftCharLabel(craft)
     if not name then return nil end
     return FM.CharacterLabel and FM.CharacterLabel({ name = name, class = craft.charClass }) or name
 end
-

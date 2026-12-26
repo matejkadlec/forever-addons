@@ -1,3 +1,10 @@
+local _, FM = ...
+
+-- The logged-in character: its names, level and GUID, its key in the saved data and its entries in ForeverArtisan
+
+local type = type
+local pairs = pairs
+
 -- Character names (short and Name-Realm) of the player's own characters on this realm, and their full names:
 -- Forever's full scan names the seller of your own auctions "First Surname" (FRV-70, FRV-35)
 function FM.IsOwnChar(ownerName)
@@ -129,4 +136,3 @@ function FM.PlayerFullName()
     local separator = consts and consts.CHARACTERNAME_SURNAME_SEPARATOR or " "
     return name .. separator .. surname
 end
-

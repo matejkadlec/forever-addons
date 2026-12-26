@@ -1,3 +1,10 @@
+local _, FM = ...
+
+-- What is on: the marketplace and the sniper, Auto-refresh with its triggers, the buttons and tabs at the Auction House
+
+local type = type
+local ipairs = ipairs
+
 ---------------------------------------------------------------- the marketplace and the sniper on or off (FRV-253)
 -- Two parts that work without each other: "market" (the market table and what it plans: Picks, Upgrades, the Profit
 -- tab) and "sniper" (the sniper window and its searches). A part that is off never opens and none of its work runs;
@@ -180,4 +187,3 @@ function FM.SetPartEnabled(part, on)
     if FM.RefreshSettingsPanel then FM.RefreshSettingsPanel() end
     return true
 end
-

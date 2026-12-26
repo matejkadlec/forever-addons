@@ -1,3 +1,15 @@
+local _, FM = ...
+
+-- The settings: every one's default (FM.DEFAULTS: a new setting starts here), their ranges and choices, the pairs of a %
+-- and an amount with their rules, and the settings that are gone
+
+local ipairs = ipairs
+local tonumber = tonumber
+local math_floor = math.floor
+
+FM.CoreParts = {} -- the files that came out of core/Core.lua share their top-level locals here (FRV-1072)
+local CP = FM.CoreParts
+
 FM.DEFAULTS = {
     marketEnabled = true, -- "Enable marketplace" (FRV-253): the market table opens and plans; off, it never opens and
                           -- nothing of it runs (the scans, the logs, the tooltips and Auctionator's prices go on)
@@ -365,3 +377,4 @@ end
 local REMOVED_SETTINGS = { "adviceLine", "reloadPopup", "alerts", "upgradeBestPerSlot", "upgradeOwned", "tableMinProfit",
     "snipeSound", "tablePlace", "databaseClick" }
 
+CP.REMOVED_SETTINGS = REMOVED_SETTINGS

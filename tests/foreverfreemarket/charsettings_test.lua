@@ -514,15 +514,17 @@ H.test("scope: no file reads the account-wide settings table itself", function()
     handle:close()
     H.eq(#files > 30, true, "the AddOn's files are found")
     local found = {}
+    -- the settings' own files (one core/Core.lua until 1.229.9, FRV-1072)
+    local own = { ["core/CharSettings.lua"] = true, ["core/SavedData.lua"] = true }
     for _, path in ipairs(files) do
-        if not path:find("core/Core.lua", 1, true) then
+        if not own[path:match("core/[^/]+$")] then
             local file = assert(io.open(path, "r"))
             local text = file:read("*a")
             file:close()
             if text:find("db%.settings") or text:find("ForeverMarketDB%.settings") then found[#found + 1] = path end
         end
     end
-    H.same(found, {}, "only core/Core.lua knows where the settings are saved: every other file asks FM.GetSettings()")
+    H.same(found, {}, "only the settings' own files know where the settings are saved: every other file asks FM.GetSettings()")
 end)
 
 H.test("scope: every key of FM.DEFAULTS is the scope's, a character's filter or the account's, by its name", function()
