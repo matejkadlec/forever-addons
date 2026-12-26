@@ -147,6 +147,7 @@ function FM.RegisterSettingsPanel()
     end
 
     SP.page = CreateFrame("Frame", "ForeverMarketSettingsPanel")
+    if FM.LayerGuest then FM.LayerGuest(SP.page) end
 
     -- the header of every tab: the title with the version, the description, Defaults and Settings scope at the right
     local title = SP.page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")

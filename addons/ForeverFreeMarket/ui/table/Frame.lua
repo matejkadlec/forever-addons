@@ -784,6 +784,7 @@ function FM.OpenTable(tab)
             FM.PrintError("Failed to create the marketplace window: " .. tostring(err))
             return
         end
+        FM.TourAnchor("table.window", view.frame) -- what the tour's steps cover and bring to the front (ui/TourCover.lua)
     end
     if id then view.tab = id end
     -- a list of Items, or Learn's Level up (FRV-539)

@@ -209,6 +209,10 @@ local function Create(form)
     line:SetScript("OnLeave", HideTip)
 
     cart = CreateFrame("Button", "ForeverMarketRecipeCart", form)
+    if FM.LayerGuest then
+        FM.LayerGuest(line)
+        FM.LayerGuest(cart)
+    end
     cart:SetSize(CART, CART)
     cart:SetFrameLevel(form:GetFrameLevel() + 3)
     local known = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(CART_ATLAS)

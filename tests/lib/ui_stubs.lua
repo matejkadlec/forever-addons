@@ -171,7 +171,7 @@ local function Frames(env, place)
         end
         function f:CreateAnimationGroup()
             return { CreateAnimation = function() return Make() end, Play = function() end, Stop = function() end,
-                SetLooping = function() end }
+                IsPlaying = function() return false end, SetLooping = function() end }
         end
         if place then place(f, parent) end -- real places (tests/lib/geometry.lua)
         if kind == "EditBox" then env.focusable[#env.focusable + 1] = f end

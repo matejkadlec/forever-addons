@@ -18,6 +18,8 @@ local _, FM = ...
 -- window) follow the Marketplace window's layer and are raised after it, so they stay above it.
 -- One exception (FRV-459): the help page opened from the settings page's Open help is lifted above Blizzard's settings
 -- panel (FM.LayerLift) until it closes.
+-- Another (FRV-1169): the window a step of the guided tour covers is held above every other window, whatever its
+-- priority (FM.LayerHold: the FULLSCREEN strata, right under the tour's bubble), until the step ends.
 --
 -- The scale and the places of the same windows are here too (FRV-597): "Scale" beside each priority (scaleMarket,
 -- scaleSniper) and "Reset window positions"; see The windows' scale and places below.
@@ -38,7 +40,8 @@ local math_max = math.max
 local math_min = math.min
 
 local STRATA = { standard = "MEDIUM", vanilla = "HIGH", anything = "DIALOG" }
-local HEIGHT = { MEDIUM = 1, HIGH = 2, DIALOG = 3 } -- which of the three layers is above which
+local HELD = "FULLSCREEN" -- the layer of the window a tour step holds in front, under menus and the bubble
+local HEIGHT = { MEDIUM = 1, HIGH = 2, DIALOG = 3, [HELD] = 4 } -- which of the layers is above which
 local RANK = FM.WINDOW_PRIORITY -- standard 1, vanilla 2, anything 3 (core/SavedData.lua checks the saved values with it)
 local KEY = { market = "windowMarket", sniper = "windowSniper" }
 local SCALE_KEY = { market = "scaleMarket", sniper = "scaleSniper" }
@@ -58,6 +61,7 @@ local stack = {} -- the Marketplace's other windows, the one raised last at the 
 local front -- the group clicked last, nil after a click on another window
 local pending = false -- a change that waits for the end of combat (a protected frame)
 local lifted = {} -- frame -> true: shown above Blizzard's settings panel until it is hidden (FM.LayerLift)
+local held = {} -- frame -> true: held above every other window by the guided tour (FM.LayerHold)
 
 -- An opaque ground for a window in the game's tooltip look (FRV-628): TooltipBackdropTemplate and GameTooltipTemplate
 -- are see-through at any backdrop color, the texture of their center (Tooltip-NineSlice-Center, file 4185455) has an
@@ -238,7 +242,7 @@ end
 local function Apply()
     local fell = {}
     for frame, which in pairs(group) do
-        local strata = lifted[frame] and STRATA.anything or Strata(which)
+        local strata = held[frame] and HELD or lifted[frame] and STRATA.anything or Strata(which)
         local now = frame:GetFrameStrata()
         local known = not IsSecret(now)
         if not known or now ~= strata then
@@ -322,7 +326,7 @@ end
 function FM.LayerHidden(frame)
     local which = group[frame]
     if not which then return end
-    lifted[frame] = nil -- a lift lasts until the window closes
+    lifted[frame], held[frame] = nil, nil -- a lift and a hold last until the window closes
     local raise = front == "market"
     if frame == main[which] and front == which then front = nil end
     Apply()
@@ -341,6 +345,60 @@ end
 -- Whether a window is lifted now
 function FM.LayerLifted(frame)
     return lifted[frame] == true
+end
+
+-- A frame of ours that is no registered window (our page in the Auction House window) in the held layer, or back in the
+-- one of its parent
+local function HoldPart(frame)
+    local strata = HELD
+    if not held[frame] then
+        local parent = frame.GetParent and frame:GetParent()
+        strata = type(parent) == "table" and parent.GetFrameStrata and parent:GetFrameStrata() or nil
+        if strata == nil or IsSecret(strata) then strata = STRATA.standard end
+    end
+    if Free(frame) then
+        frame:SetFrameStrata(strata)
+        return true
+    end
+    return false
+end
+local parts = {} -- such a frame -> true while its layer waits for the end of combat
+
+-- The window a step of the guided tour explains (FRV-1169), above every other window whatever its priority and theirs,
+-- until FM.LayerRelease or until it closes; then it is in its own layer again. frame: a registered window, or our page in
+-- the Auction House window
+function FM.LayerHold(frame)
+    if held[frame] or not Shown(frame) then return end
+    held[frame] = true
+    if group[frame] then Apply() elseif not HoldPart(frame) then parts[frame], pending = true, true end
+end
+
+function FM.LayerRelease(frame)
+    if not held[frame] then return end
+    held[frame] = nil
+    if group[frame] then
+        Apply()
+        if group[frame] == "market" then RaiseStack() end -- its other windows above it again
+    elseif not HoldPart(frame) then
+        parts[frame], pending = true, true
+    end
+end
+
+-- A frame of ours in one of Blizzard's windows (our pages, buttons and the item tooltips' owner in the Auction House window, the
+-- settings page, the recipe line): no window here, but its tooltips are ours (FRV-1169)
+local guests = {}
+function FM.LayerGuest(frame)
+    guests[frame] = true
+end
+
+-- Whether frame is one of the windows registered here or such a guest
+function FM.LayerOurs(frame)
+    return group[frame] ~= nil or guests[frame] == true
+end
+
+-- Whether the tour holds a window in front now
+function FM.LayerHeld(frame)
+    return held[frame] == true
 end
 
 -- Register a window: which = "market" or "sniper", isMain = the Marketplace or the Sniper window itself (else one
@@ -427,5 +485,9 @@ FM.On("DISPLAY_SIZE_CHANGED", FM.LayersApply)
 FM.On("PLAYER_REGEN_ENABLED", function()
     if not pending then return end
     pending = false
+    for frame in pairs(parts) do
+        parts[frame] = nil
+        HoldPart(frame)
+    end
     FM.LayersApply()
 end)

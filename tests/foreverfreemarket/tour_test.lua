@@ -6,7 +6,7 @@
 --   * every step and variant: a unique id, a known chapter, known predicates and needs, a title of at most 40
 --     characters and a text of at most 400 after its placeholders, every placeholder resolved, none of the words
 --     "Claude", "Anthropic" or a stand-alone "AI"
---   * every anchor a step names (its anchor, fallback, window and the window it keeps off) is registered by exactly one
+--   * every anchor a step names (its anchor, fallback, window, the window it keeps off, what it covers) is registered by exactly one
 --     FM.TourAnchor("<id>" line of the Lua files the .toc lists
 --   * the rules of FM.TourView, FM.TourNext, FM.TourOk, FM.TourStart and FM.TourStop on a step list of this test's own;
 --     FRV-464: a step on a tab of the Auction House group waits for the Auction House and says so, Skip on the AH
@@ -47,7 +47,8 @@ end
 -- With the bubble and the driver: saved = ForeverMarketDB before the load (nil: a new install); setup(FM) runs before
 -- the saved data is read
 local function WithUI(saved, setup)
-    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Tour.lua", "core/SlashCommands.lua", "ui/Tour.lua" })
+    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Tour.lua", "core/SlashCommands.lua", "ui/TourCover.lua",
+        "ui/Tour.lua" })
     if setup then setup(FM) end
     env.ForeverMarketDB = saved
     FM.InitializeSavedData()
@@ -105,6 +106,10 @@ H.test("tour: every step and variant has a known chapter, predicates and needs, 
         H.eq(step.unless == nil or FM.TOUR_WHEN[step.unless] ~= nil, true, id .. ": a known unless")
         H.eq((step.fallback == nil and step.around == nil and step.avoid == nil) or step.anchor ~= nil, true,
             id .. ": fallback, around and avoid with an anchor")
+        -- FRV-1169: a step that waits for a click of the player leaves every window usable
+        H.eq(step.cover == nil or (step.advance == "next" and step.cover.front ~= nil and #step.cover > 0), true,
+            id .. ": a cover only on a step with Next, with the window to hold in front")
+        H.eq(step.example == nil or step.missing == "float", true, id .. ": an example row where the step may float")
         H.eq(step.status == nil or type(step.status) == "function", true, id .. ": status")
         Text(id .. " title", step.title, 40)
         Text(id .. " text", step.text, 400)
@@ -131,19 +136,19 @@ H.test("tour: every anchor a step names is registered once in the files of the .
     H.eq(source:find("ui\\Tour.lua", 1, true), nil, "(the source, not the .toc)")
     local named = 0
     for _, step in ipairs(FM.TOUR_STEPS) do
-        for _, field in ipairs({ "anchor", "fallback", "around", "avoid" }) do
-            local id = step[field]
-            if id then
-                named = named + 1
-                local needle = 'FM.TourAnchor("' .. id .. '"'
-                local count, at = 0, 1
-                while true do
-                    local found = source:find(needle, at, true)
-                    if not found then break end
-                    count, at = count + 1, found + 1
-                end
-                H.eq(count, 1, step.id .. ": its " .. field .. " " .. id .. " registered once")
+        local ids = { anchor = step.anchor, fallback = step.fallback, around = step.around, avoid = step.avoid }
+        for i, id in ipairs(step.cover or {}) do ids["cover " .. i] = id end
+        ids["cover's window"] = step.cover and step.cover.front
+        for field, id in pairs(ids) do
+            named = named + 1
+            local needle = 'FM.TourAnchor("' .. id .. '"'
+            local count, at = 0, 1
+            while true do
+                local found = source:find(needle, at, true)
+                if not found then break end
+                count, at = count + 1, found + 1
             end
+            H.eq(count, 1, step.id .. ": its " .. field .. " " .. id .. " registered once")
         end
     end
     H.eq(named >= 20, true, "(the chapters' anchors are all looked at)")

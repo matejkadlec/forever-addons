@@ -11,9 +11,13 @@ local _, FM = ...
 --     popup is up
 --   * /ffm tour [stop | reset | check | show <step>] and the settings page's Start / Stop the tour
 -- The bubble never takes the mouse wheel or a key: the sniper's wheel catcher (TOOLTIP strata) stays above it, Esc
--- and the key bindings work as without it. It calls nothing protected: shown and hidden in combat too. The tour only
--- points: it never opens the sniper window, scans, searches, buys, posts or cancels; the one thing it does by itself
--- is selecting a tab of the marketplace.
+-- and the key bindings work as without it. It calls nothing protected: shown and hidden in combat too. The tour never
+-- opens the sniper window, scans, searches, buys, posts or cancels. What it does by itself: it selects a tab of the
+-- marketplace, and while a step explains a window of ours (FRV-1169)
+--   * that window is covered but for the part explained and stands in front (ui/TourCover.lua)
+--   * the sniper is paused during the sniper's steps (FM.TourPausesSniper, scan/sniper/Control.lua)
+--   * a marketplace without a row shows an example one (ui/table/Example.lua)
+-- All three follow from the tour's state at every look, and go with the bubble; an error in the tour ends it.
 
 local ipairs = ipairs
 local type = type
@@ -71,6 +75,7 @@ FM.TourBubble = Bubble
 
 local f, highlight
 local current -- { view, handlers } of the bubble shown
+local Guard -- below: runs a step of the tour, an error in it ends the tour
 
 -- The arrow per side of the bubble (where it sits next to its widget): its rotation as HelpTip's (0 down, 90 left,
 -- 180 up, 270 right), the bubble's corner it is set from and its glow's offset (HelpTip.ArrowGlowOffsets turned)
@@ -100,7 +105,7 @@ local function Click(which)
     local c = current
     if not c then return end
     local handler = c.handlers[which]
-    if handler then handler(c.view) end
+    if handler then Guard(handler, c.view) end
 end
 
 local function CreateArrow(parent)
@@ -227,7 +232,7 @@ local function CreateBubble()
         wait = wait + (elapsed or 0)
         if wait < TICK then return end
         wait = 0
-        Place()
+        Guard(Place)
     end)
     frame:SetScript("OnHide", function()
         if highlight then highlight:Hide() end
@@ -344,16 +349,19 @@ end
 
 -- The bubble next to its widget (one SetPoint on UIParent), beside the step's window when it has one (around), off
 -- the window it avoids while that is shown (avoid, FRV-465), the arrow and the outline around the widget; without an
--- anchor at the top center. A widget that is gone for a moment leaves the bubble where it was
+-- anchor at the top center. A widget that is gone for a moment leaves the bubble where it was. The step's cover goes with it
 Place = function()
     local c = current
     if not (f and c) then return end
     local anchor = c.view.anchor
-    if not anchor then
+    local region = anchor and FM.TourRegion(anchor) or nil
+    if c.view.example and FM.TableExample then region = FM.TableExample(true) end
+    local target = FM.TourRegionRect(region)
+    FM.TourCover.Follow(c.view, target)
+    if not region and not anchor then
         Float()
         return
     end
-    local target = FM.TourRegionRect(FM.TourRegion(anchor))
     local screen = ScreenRect()
     if not (target and screen) then
         if not f.placed then Float() end
@@ -395,8 +403,11 @@ function Bubble.Show(view, handlers)
     end
 end
 
-function Bubble.Hide()
+-- keep: another step follows right away, its window stays covered until then (FM.TourCover.Wait)
+function Bubble.Hide(keep)
     current = nil
+    if keep then FM.TourCover.Wait() else FM.TourCover.Hide() end
+    if FM.TableExample then FM.TableExample(false) end
     if f then f:Hide() end
     if highlight then highlight:Hide() end
 end
@@ -512,9 +523,24 @@ local pendingKey, pendingSince -- the one whose conditions hold, not yet SHOW_DE
 local tabAsked             -- the step whose tab was selected once
 local lastAsk              -- when /ffm tour said what the tour waits for
 
-local function HideBubble()
-    Bubble.Hide()
+local function HideBubble(keep)
+    Bubble.Hide(keep)
     shownKey, pendingKey = nil, nil
+end
+
+-- Whether the sniper has to wait: a step of the sniper's chapter is explained, or waits for its window to open
+function FM.TourPausesSniper()
+    if debugShown then
+        local view = Bubble.Current()
+        return view ~= nil and view.chapter == "sniper"
+    end
+    local tour = FM.Tour()
+    local step = tour and tour.state == "active" and FM.TourStep(tour.step) or nil
+    return step ~= nil and step.chapter == "sniper"
+end
+
+local function FollowSniper()
+    if FM.SnipeFollowTour then FM.SnipeFollowTour() end
 end
 
 local function RunDriver()
@@ -526,16 +552,32 @@ local function RunDriver()
         driver:Hide()
         if not debugShown then HideBubble() end
     end
+    FollowSniper()
 end
 
 -- After a button or a command changed the state: the bubble goes (a /ffm tour show bubble too, so the driver shows
--- bubbles again), the driver follows the state, the settings button its label
-local function Changed()
+-- bubbles again), the driver follows the state, the settings button its label. keep: a Next, see Bubble.Hide
+local function Changed(keep)
     debugShown = false
-    HideBubble()
+    HideBubble(keep)
+    FM.TourCover.Reset()
     tabAsked = nil
     RunDriver()
     if FM.RefreshTourButton then FM.RefreshTourButton() end
+end
+
+-- An error in the tour ends it: nothing of it may stay on screen (a cover, a window held in front, a paused sniper)
+Guard = function(run, ...)
+    local ok, err = pcall(run, ...)
+    if ok then return end
+    debugShown, welcomeDue = false, false
+    local tour = FM.Tour()
+    if tour then FM.TourStop(tour, "error") end
+    driver:Hide()
+    pcall(HideBubble)
+    pcall(FollowSniper)
+    if FM.RefreshTourButton then pcall(FM.RefreshTourButton) end
+    FM.PrintError("The tour ended because of an error: " .. tostring(err))
 end
 
 local handlers = {}
@@ -546,7 +588,7 @@ function handlers.next()
     if tour.state == "new" then FM.TourStart(tour) end
     welcomeDue = false
     FM.TourNext(tour, FM.TourWorld())
-    Changed()
+    Changed(tour.state == "active")
 end
 handlers.skip = handlers.next -- FM.TourNext knows a Skip from a Next
 function handlers.ok()
@@ -560,9 +602,11 @@ function handlers.close()
     Changed()
     FM.Print(CLOSED_LINE)
 end
--- the second button runs its action and leaves the step up
+-- the second button runs its action and leaves the step up, without its cover: what it opened has to be seen
 function handlers.extra(view)
-    if view and view.extra and type(view.extra.action) == "function" then view.extra.action() end
+    if not (view and view.extra and type(view.extra.action) == "function") then return end
+    FM.TourCover.Off(view.step)
+    view.extra.action()
 end
 
 -- The bubble of a view once its conditions held SHOW_DELAY long; nothing to show hides it
@@ -570,14 +614,18 @@ local function Present(view)
     if not (view and view.show) then
         pendingKey = nil
         if shownKey then HideBubble() end
+        -- the tour waits for the player: no cover left of the step before. A step that only waits for its window to
+        -- finish computing keeps it for its second
+        if not (view and view.idle) then FM.TourCover.Hide() end
         return
     end
+    if not view.cover then FM.TourCover.Hide() end
     local key = view.step .. "|" .. (view.anchor or "")
     if shownKey == key and Bubble.Shown() then
         Bubble.Show(view, handlers) -- the same bubble, its texts again
         return
     end
-    if shownKey then HideBubble() end
+    if shownKey then HideBubble(view.cover ~= nil) end
     local now = GetTime()
     if pendingKey ~= key then
         pendingKey, pendingSince = key, now
@@ -596,6 +644,7 @@ local function Tick()
         RunDriver()
         return
     end
+    FollowSniper()
     local w = FM.TourWorld()
     local view
     if tour.state == "active" then
@@ -617,14 +666,14 @@ local function Tick()
     end
     Present(view)
 end
-FM.TourTick = Tick -- for the tests
+FM.TourTick = function() Guard(Tick) end
 
 local elapsedTotal = 0
 driver:SetScript("OnUpdate", function(_, elapsed)
     elapsedTotal = elapsedTotal + (elapsed or 0)
     if elapsedTotal < TICK then return end
     elapsedTotal = 0
-    Tick()
+    FM.TourTick()
 end)
 
 ---------------------------------------------------------------- what the tour waits for
@@ -685,7 +734,9 @@ local combatToken = 0
 FM.On("PLAYER_REGEN_DISABLED", function()
     combatHold = true
     combatToken = combatToken + 1
-    if not debugShown then HideBubble() end
+    debugShown = false -- a /ffm tour show bubble goes for good
+    HideBubble()
+    FollowSniper()
 end)
 FM.On("PLAYER_REGEN_ENABLED", function()
     combatToken = combatToken + 1
@@ -749,8 +800,10 @@ local function ShowStep(id)
     end
     local w = FM.TourWorld()
     HideBubble()
+    FM.TourCover.Reset()
     debugShown = true
-    Bubble.Show(FM.TourStepView(step, w, FM.TourAnchorOn(step, w)), debugHandlers)
+    Guard(Bubble.Show, FM.TourStepView(step, w, FM.TourAnchorOn(step, w)), debugHandlers)
+    FollowSniper()
 end
 
 -- /ffm tour check: one line per step with its anchor, its fallback, its window and the window it keeps off, each with
@@ -767,6 +820,7 @@ local function Check()
         if step.fallback then where = where .. ", else " .. State(step.fallback) end
         if step.around then where = where .. ", beside " .. State(step.around) end
         if step.avoid then where = where .. ", off " .. State(step.avoid) end
+        if step.cover then where = where .. ", covers " .. State(step.cover[1]) end
         print(string.format("  %s%s %s%s, %s|r", C.ORANGE, step.id, C.YELLOW, step.chapter, where))
     end
 end

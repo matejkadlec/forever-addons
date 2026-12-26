@@ -96,6 +96,7 @@ local function Press()
     if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then return end -- you are typing
     local button = PAGES[page].Button()
     if not (button and button:IsVisible() and button:IsEnabled()) then return end
+    if FM.TourCovers and FM.TourCovers(button) then return end -- the guided tour explains the page (FRV-1169)
     local click = button:GetScript("OnClick")
     if not click then return end
     pressing, pressedAt, pressedPage = page, GetTime(), page

@@ -55,6 +55,10 @@ FM.TOUR_CHAPTERS = {
 --   missing   the needs met but no anchor on screen: "skip" (the default) or "float" (shown without an arrow)
 --   extra     optional second button { label, action }: action runs and the step stays up
 --   status    optional function(w) returning a line under the text and its color { r, g, b }
+--   cover     optional (FRV-1169): what is greyed and takes no mouse while the step shows, all but the part it points at: a
+--             list of anchor ids, and front, the anchor id of the window brought above every other one meanwhile
+--             (ui/TourCover.lua). None on a step that waits for a click of the player
+--   example   true: without its anchor on screen the marketplace draws an example row to point at (ui/table/Example.lua)
 
 -- The Auction House chapter's bubbles sit above the AH window, else right of it, else below it (FRV-162), and keep off
 -- an open sniper window, which opens at the AH's right edge (avoid, FRV-465). The sniper's wheel and add steps sit
@@ -63,6 +67,12 @@ FM.TOUR_CHAPTERS = {
 local AH_SIDES = { "top", "right", "bottom" }
 local SNIPE_SIDES = { "right", "left" }
 local SNIPE_BUDGET_SIDES = { "right", "bottom", "left" }
+
+-- What the steps cover (FRV-1169): the marketplace with the tabs that hang under it; of the Auction House window only the
+-- parts of our Buying page, never Blizzard's own (its X, title, gold and tabs stay free); the sniper window
+local TABLE_COVER = { front = "table.window", "table.window", "table.tabs" }
+local BUY_COVER = { front = "table.buyPage", "table.buyGround", "table.buySearch", "table.buyFooter" }
+local SNIPE_COVER = { front = "snipe.window", "snipe.window" }
 
 -- The first scan's status line, 5 times a second (FRV-162): why a scan cannot start now (FM.DeepScanRefusal: running
 -- with its percent, waiting, the 15 minutes with the time left) in orange, else that the automatic one is about to
@@ -110,10 +120,12 @@ FM.TOUR_STEPS = {
 
     -- Marketplace (FRV-163): the window shown
     { id = "table-intro", chapter = "table", needs = { "table" }, advance = "next",
+        cover = TABLE_COVER,
         anchor = "table.status", sides = { "bottom", "top" }, align = "end",
         title = "The marketplace",
         text = "Everything Forever Free Market worked out from its scans. Up here: how old the prices are, yellow from 2 hours, red from 8. Refresh brings the numbers up to date with the newest scan; with Auto-refresh, above it, they follow each deep scan by themselves." },
     { id = "tabs", chapter = "table", needs = { "table" }, advance = "next",
+        cover = TABLE_COVER,
         anchor = "table.tabs", sides = { "bottom", "top" }, align = "center",
         variants = { { when = "groupsHiddenShift", title = "Groups of tabs", text = "{groups}\nHold Shift over a tab for what it shows." },
             { when = "groupsHidden", title = "Groups of tabs" },
@@ -122,6 +134,7 @@ FM.TOUR_STEPS = {
         text = "{groups}\nHover a tab for what it shows." },
     -- with "Enable row tooltips" off a hover shows nothing (FRV-546); the sticky click still opens the row's tooltip as a window
     { id = "rows", chapter = "table", needs = { "table", "idle" }, advance = "next",
+        cover = TABLE_COVER, example = true,
         anchor = "table.firstRow", missing = "float", sides = { "bottom", "top" }, align = "start",
         variants = { { when = "noRowTipsShift",
             text = "{click:row.search} on a row at the Auction House to search what it needs. {click:row.menu} on it for everything else: watch its price, make it a favorite, ignore it, see its price history. {click:row.sticky} on it for how its numbers were worked out; buttons, boxes and dropdowns show their tips while you hold Shift." },
@@ -134,18 +147,21 @@ FM.TOUR_STEPS = {
 
     -- Picks (FRV-163): the tour selects the tab when the chapter begins
     { id = "picks-plan", chapter = "picks", needs = { "table", "tab:picks", "idle" }, advance = "next",
+        cover = TABLE_COVER,
         anchor = "table.summary", missing = "float", sides = { "top", "bottom" }, align = "start",
         variants = { { when = "noPicks",
             text = "Picks is the plan: the best ways to turn your gold into more. It is empty for now, and the text in the list says why: Refresh makes it, and mostly it needs scans over about two hours, each 15 minutes to 8 hours after the one before (a longer gap does not count), to see what really sells." } },
         title = "Picks: your plan",
         text = "Picks is the plan: the best ways to turn your gold into more, crafts, vendor goods and flips together. This line sums it up: what it needs and what it should earn. Each pick has its steps on a second line: what to buy, make and list." },
     { id = "picks-budget", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",
+        cover = TABLE_COVER,
         anchor = "table.budget", sides = { "bottom", "top" }, align = "start",
         variants = { { when = "noDynamicPicks",
             text = "Invest: how much of your gold the plan may use, as a share or an amount. Profit: the least a pick must earn, as a share on each item or an amount for the whole pick. Picks: how many picks the plan may have. Change a value and press Enter: with Auto-refresh the new plan comes by itself, else click Refresh." } },
         title = "The budget row",
         text = "Invest: how much of your gold the plan may use, as a share or an amount. Profit: the least a pick must earn, as a share on each item or an amount for the whole pick. The number of picks is chosen for you. Change a value and press Enter: with Auto-refresh the new plan comes by itself, else click Refresh." },
     { id = "picks-refresh", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",
+        cover = TABLE_COVER,
         anchor = "table.refresh", sides = { "bottom", "left" }, align = "end",
         title = "When a new plan comes",
         text = "Refresh makes a new plan. With Auto-refresh, the checkbox above it, new Auction House data, a changed filter and a new recipe make one by themselves. What you buy, craft or collect from the mail shows in the steps with the next plan, so click Refresh after it. Settings > General has each of them, also to have your mail, purchases, crafts and bags update the steps by themselves." },
@@ -158,12 +174,14 @@ FM.TOUR_STEPS = {
         title = "Buy, at the Auction House",
         text = "{tab:buy} is a tab of the Auction House window: your shopping list, with prices checked live. Open the Auction House: the tour goes on by itself. Skip goes on to the sniper." },
     { id = "buy-list", chapter = "buy", needs = { "page:buy", "idle" }, advance = "next",
+        cover = BUY_COVER,
         anchor = "table.buyList", sides = { "bottom", "top" }, align = "start",
         variants = { { when = "noPicks",
             text = "What to buy now. The first list is the plan's: what its picks need, empty until Picks has one. Until then type an item's name in the search box and press Enter: the list shows what it finds. Select a row to check its price live, or check all of them with Check all; the list stays while you buy." } },
         title = "Buy: your shopping list",
         text = "What to buy now: at first what the plan's picks need, each with the units still to buy and the most to pay. Choose another list here (Flips, Favorites, Watchlist, lists of your own), or type an item's name in the search box. Select a row to check its price live, or check all of them with Check all; the list stays while you buy." },
     { id = "buy-listings", chapter = "buy", needs = { "page:buy" }, advance = "next",
+        cover = BUY_COVER,
         anchor = "table.buyPanel", sides = { "right", "left", "bottom" }, align = "start",
         variants = { { when = "noPicks",
             text = "{click:buy.select} on a row once the list has one, for example from a search: its listings show here, the cheapest first. In the bar below, set how many units you want and the most to pay for one: the listings they come from are marked, and the bar shows the total. {click:buy.buy} buys them: stackable goods all at once, gear one auction per click." } },
@@ -180,10 +198,12 @@ FM.TOUR_STEPS = {
         title = "The sniper",
         text = "The sniper watches stackable goods you name (cloth, leather, herbs, ore) and lets you buy them the moment they are listed at or under your price. It spends gold, so read the next step before you scroll. Open it: click FFM: snipe, or {press:FOREVERMARKET_SNIPE}." },
     { id = "sniper-wheel", chapter = "sniper", needs = { "snipe" }, advance = "next",
+        cover = SNIPE_COVER,
         anchor = "snipe.light", fallback = "snipe.banner", around = "snipe.window", sides = SNIPE_SIDES, align = "center",
         title = "The mouse wheel buys",
-        text = "While this window is open at the Auction House, every step of your mouse wheel, anywhere on the screen, buys the newest offer at or under your price. This light says when. Hold Shift to scroll or zoom: Shift + wheel never buys. Close the window and the wheel is yours again." },
+        text = "While this window is open at the Auction House, every step of your mouse wheel, anywhere on the screen, buys the newest offer at or under your price. This light says when. Hold Shift to scroll or zoom: Shift + wheel never buys. Close the window and the wheel is yours again. During these steps the sniper is paused and buys nothing." },
     { id = "sniper-add", chapter = "sniper", needs = { "snipe" }, advance = "next",
+        cover = SNIPE_COVER,
         anchor = "snipe.addRow", around = "snipe.window", sides = SNIPE_SIDES, align = "center",
         variants = { { when = "noRequireUnits",
             text = "Type an item's name or drag it here from your bags. Set the most you pay for one and, if you like, how many at most, then click Add. The sniper never pays more than your price. In the marketplace, {click:row.snipe} on a row of {tab:picks}, {tab:latest} or {tab:flips} adds what it buys." } },
@@ -192,11 +212,13 @@ FM.TOUR_STEPS = {
     -- the budget as scan/sniper/Budget.lua has it: snipeUniversalPct (50) % of your gold when it was last refreshed, refreshed
     -- at every opening of the window while "Automatically refresh budget" (snipeAutoRefresh) is on, else at the daily reset
     { id = "sniper-budget", chapter = "sniper", needs = { "snipe" }, advance = "next",
+        cover = SNIPE_COVER,
         anchor = "snipe.budget", around = "snipe.window", sides = SNIPE_BUDGET_SIDES, align = "center",
         title = "The budget",
         text = "Budget is the most the sniper may spend before it stops: half of the gold you have when this window opens, unless you set another share or an amount here. It starts again each time you open the window; uncheck \"Automatically refresh budget\" to make it one budget for the day." },
 
     { id = "done", chapter = "finish", advance = "next", button = "Done",
+        cover = TABLE_COVER,
         anchor = "table.help", sides = { "bottom", "left" }, align = "end", missing = "float",
         extra = { label = "Open help", action = function() if FM.HelpOpen then FM.HelpOpen() end end },
         variants = { { when = "noItemClicks",
@@ -424,7 +446,7 @@ end
 -- A step's view as the bubble shows it: its variant and placeholders applied. anchored: the anchor id the view points
 -- at (FM.TourAnchorOn), or true for the step's anchor; nil or false: it floats. Fields: show, step, chapter,
 -- chapterTitle, chapterIndex, chapters, title, text, button, ok, skippable, extra, anchor, around, avoid, sides, align,
--- status, statusColor
+-- status, statusColor, cover, example (it floats and has an example row to point at instead)
 function FM.TourStepView(step, w, anchored)
     w = w or {}
     local title, text, button = step.title, step.text, step.button
@@ -446,7 +468,7 @@ function FM.TourStepView(step, w, anchored)
         title = (FM.TourText(title, w)), text = (FM.TourText(text, w)), button = button, ok = step.ok == true,
         -- a step that ends by itself can be skipped; one with OK cannot (it waits for its window, OK hides it)
         skippable = step.advance ~= "next" and not step.ok,
-        extra = step.extra, sides = step.sides, align = step.align,
+        extra = step.extra, sides = step.sides, align = step.align, cover = step.cover,
     }
     if type(anchored) == "string" then
         view.anchor = anchored
@@ -454,6 +476,7 @@ function FM.TourStepView(step, w, anchored)
         view.anchor = step.anchor
     end
     if view.anchor then view.around, view.avoid = step.around, step.avoid end
+    if not view.anchor and step.example then view.example = true end
     if type(step.status) == "function" then view.status, view.statusColor = step.status(w) end
     return view
 end

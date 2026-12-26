@@ -42,6 +42,7 @@ end
 
 local function CreateAmount()
     local f = CreateFrame("Frame", AMOUNT_NAME, UIParent, "BasicFrameTemplateWithInset")
+    if FM.LayerGuest then FM.LayerGuest(f) end
     f:SetSize(220, 72)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 160)
     f:SetFrameStrata("FULLSCREEN_DIALOG") -- above both windows, also at "Above all windows" (DIALOG, ui/Layers.lua)

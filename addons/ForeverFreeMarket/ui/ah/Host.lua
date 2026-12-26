@@ -61,10 +61,12 @@ end
 
 -- The view a page starts with: tab id's list on a frame in the window ah, with its search box, its footer and the dark ground
 -- of the marketplace's window under the list and the bar. line: the list has a line above its header. Second value: where the
--- page's own parts go (lineY = that line's center, top = the header's top, barY = the top of a bar in the last two rows, w)
+-- page's own parts go (lineY = that line's center, top = the header's top, barY = the top of a bar in the last two rows, w;
+-- pageW, pageH = the page's size)
 function T.CreatePage(ah, id, line)
     local top, row = -83, T.ROW_H
-    local geo = { lineY = -68, top = top + 24 - (line and row or 0), barY = top - (ROWS - 2) * row - 2, w = PAGE_W - 28 }
+    local geo = { lineY = -68, top = top + 24 - (line and row or 0), barY = top - (ROWS - 2) * row - 2, w = PAGE_W - 28,
+        pageW = PAGE_W, pageH = PAGE_H }
     local v = T.CreateView(ah, id, { w = PAGE_W, rows = ROWS, top = top, lineY = geo.lineY, footerX = MONEY })
     local f = v.frame
     f:SetSize(PAGE_W, PAGE_H)
@@ -194,6 +196,10 @@ local function MakePage(lib, page, ah)
             FM.AHTitlePlace()
         end)
         page.view, page.button = view, lib:GetButton(page.tabId)
+        if FM.LayerGuest then
+            FM.LayerGuest(view.frame)
+            FM.LayerGuest(page.button)
+        end
     end)
     making = false
     if not ok then

@@ -878,7 +878,9 @@ outline around what they point at. Everything they say is also on the help page.
   "Open the marketplace"
 * **Marketplace:** the status line (how old the prices are), the groups of tabs with their lines from the help page
   (a group whose tabs are all hidden in Settings > Tabs is left out), the first row (what a click and a right-click
-  do; without a row in the list the bubble sits at the top of the screen)
+  do; without a row in the list, as on a new install, an example row stands in its place, marked "Example": a picture
+  only, in no list, plan or count, gone with the step; 1.237, FRV-1169. On Profit, which has a graph and no list, the bubble
+  sits at the top of the screen)
 * **Picks:** the tour selects the Picks tab and waits while it computes: the plan's summary line (or why it is empty
   for now), the budget row (Invest, Profit, Picks as "Let the plan choose the number of picks" has it) and Refresh. With Picks hidden in
   Settings > Tabs the chapter is passed. The tour selects the tab once per step: when you click another tab, its bubble
@@ -892,7 +894,9 @@ outline around what they point at. Everything they say is also on the help page.
   wheel's light (it buys while the window is open at the Auction House), the add row and the budget, each bubble beside
   the window: the light's and the add row's right of it, else left of it, level with what they point at (1.133,
   FRV-465: never below the window, far from the light); the budget's right of it, else below it, else left of it.
-  **Skip** on "The sniper" passes the chapter
+  **Skip** on "The sniper" passes the chapter. During the chapter the sniper is paused (1.237, FRV-1169): it searches
+  nothing, the wheel buys nothing and its banner says "Paused during the tour."; it goes on by itself when the chapter
+  or the tour ends, a sniper that had stopped by itself stays stopped
 
 The last step, "That's the tour", points at the help page's `?` while the marketplace is open (else it sits at the
 top of the screen) and has **Open help** next to **Done**. A step whose text depends on a setting says it the way the
@@ -915,11 +919,21 @@ bound.
   goes on at the same step and says once in the chat what it waits for
 * **It hides** at once when a fight starts (back a second after it), while the sniper shows an offer or buys, while a
   purchase waits for its confirm, while the Upgrades buy window, the Auction House's buy dialog or a popup is up
-* **It only points:** it never opens the sniper window, scans, searches, buys, posts or cancels; the one thing it does
-  by itself is selecting a tab of the marketplace. The mouse wheel over a bubble still reaches the sniper, Esc and the
+* **The window it explains is covered and in front** (1.237, FRV-1169, `ui/TourCover.lua`): while a step explains the
+  marketplace, the Buying page or the sniper window, that window is grey but for the part the bubble points at, and stands
+  above every other window, whatever the two window priorities say, right under the bubble. Nothing in it can be
+  clicked, scrolled, typed into or hovered, the bright part included. The AddOn's other windows, and its parts in
+  Blizzard's (the Auction House's pages and buttons, the settings page, the recipe line), stay usable, but none of their
+  tooltips shows meanwhile, so none covers the bubble. Of the Auction House window only our page is covered: its X, gold and tabs work. A step that waits
+  for your click (the three buttons, the scan, opening a window) covers nothing. The bubble's buttons, Esc and your keys
+  work all the time (only the Auction House's action key rests on a covered page). The cover goes with the bubble: at the
+  tour's end, in a fight, while the tour waits, when the window closes, and for the rest of the last step once you clicked
+  Open help. Between two steps it stays until the next bubble, at most a second. An error in the tour ends the tour
+* **It never acts for you:** it never opens the sniper window, scans, searches, buys, posts or cancels; by itself it
+  selects a tab of the marketplace and does what the points above say (cover, front, pause). The mouse wheel over a bubble still reaches the sniper, Esc and the
   keys of the marketplace and the sniper work as without it, and the bubble hides with the UI (Alt+Z)
 * **For testing:** `/ffm tour reset` (after a `/reload` the account is a new install for the tour), `/ffm tour check`
-  (each step with its anchor, its fallback and the window it sits beside, each with whether it is on screen now) and
+  (each step with its anchor, its fallback, the window it sits beside and the one it covers, each with whether it is on screen now) and
   `/ffm tour show <step>` (that step's bubble now; its buttons just close it)
 * The state is saved for the account in `ForeverMarketDB.tour`; the settings' Defaults and `/ffm wipe confirm` leave it
 

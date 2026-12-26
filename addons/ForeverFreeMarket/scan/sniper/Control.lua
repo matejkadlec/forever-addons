@@ -49,8 +49,21 @@ local function NameWaitingForUnits()
         one and "it" or "them", table_concat(names, ", ")))
 end
 
+-- The guided tour explains the sniper window (FRV-1169, ui/Tour.lua): nothing is searched and the wheel buys nothing
+-- meanwhile. Read from the tour's own state each time, so no end of the tour can leave the sniper paused
+local function TourPauses()
+    return FM.TourPausesSniper ~= nil and FM.TourPausesSniper()
+end
+
 -- Sniping runs while the snipe window is open at the Auction House
 function FM.SnipeStart()
+    S.tourPaused = TourPauses()
+    if S.tourPaused then
+        if S.active then FM.SnipeStop() end
+        S.halted = nil -- opening the window is a new start, as below
+        Refresh()
+        return
+    end
     -- the sniper off (FRV-253): no searches, nothing on the mouse wheel
     if S.active or not FM.ahOpen or not FM.snipeWindowShown or (FM.SniperEnabled and not FM.SniperEnabled()) then
         Refresh()
@@ -96,6 +109,21 @@ function FM.SnipeStop()
     Refresh()
 end
 
+-- The tour came to its sniper steps or left them (ui/Tour.lua, at every look): sniping stops, or goes on by itself while
+-- the window is open. A stop of its own (S.halted) stays one
+function FM.SnipeFollowTour()
+    local pauses = TourPauses()
+    if pauses == (S.tourPaused or false) then return end
+    S.tourPaused = pauses
+    if pauses then
+        FM.SnipeStop()
+    elseif S.halted then
+        Refresh()
+    else
+        FM.SnipeStart()
+    end
+end
+
 FM.On("AUCTION_HOUSE_SHOW", function()
     if FM.snipeWindowShown then FM.SnipeStart() end
 end)
@@ -132,6 +160,7 @@ function FM.SnipeStatus()
     -- away from the AH a stop does not matter: opening the window there starts sniping again (FM.SnipeStart)
     if not FM.ahOpen then return "Open the Auction House to snipe items.", "idle" end
     if S.halted then return "Stopped: " .. S.halted .. ".", "stopped" end
+    if S.tourPaused and not S.buy and not InCombatLockdown() then return "Paused during the tour.", "paused" end
     -- the watched items the round checks (FRV-151): with them an empty list still searches
     local watching = S.active and CountWatches(Budget(false)) or 0
     if #list == 0 and watching == 0 then return "Add an item to start sniping.", "idle" end

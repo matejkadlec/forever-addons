@@ -15,7 +15,7 @@ local ADDON = "addons/ForeverFreeMarket"
 
 -- An account logged in: saved = its ForeverMarketDB (nil: a new install). Pass(seconds) runs the timers
 local function Login(saved)
-    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "ui/Tour.lua", "ui/ShareAsk.lua", "share/", "core/SlashCommands.lua" },
+    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "ui/TourCover.lua", "ui/Tour.lua", "ui/ShareAsk.lua", "share/", "core/SlashCommands.lua" },
         function(env)
             env.timers = {}
             env.C_Timer = { After = function(delay, callback) env.timers[#env.timers + 1] = { at = env.clock + delay, callback = callback } end }
