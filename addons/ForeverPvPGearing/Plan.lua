@@ -5,7 +5,9 @@ local _, ns = ...
 -- tests/foreverpvpgearing/plan_test.lua runs it. The rule was designed and simulated in FRV-663:
 --   * a purchase is worth what it adds to the gear: its value against the best item of its slot, and the set bonuses
 --   * it costs the hours until it can be paid and its rank is reached; the best is the most worth an hour
---   * pieces of one set (up to three) are also weighed together, and a blue piece with the seal that makes it epic
+--   * pieces of one set (up to three) are also weighed together, a blue piece with the seal that makes it epic, and a
+--     weapon with what the other hand holds
+--   * nothing that costs more Honor than the cap lets the player hold is one purchase
 -- The hours are hours of battlegrounds with their queues, at the player's own rates.
 
 local ipairs = ipairs
@@ -31,6 +33,9 @@ local MAX_STEPS = 40
 -- Slots that hold two items: a new one takes the place of the weaker
 local TWO_OF = { finger = true, trinket = true }
 local HANDS = { onehand = true, mainhand = true, offhand = true, twohand = true, shield = true, held = true }
+-- What is held with a weapon for one hand: by everyone, and by those who can hold two weapons
+local ONE_HAND = { onehand = true, mainhand = true }
+local OTHER_HAND, SECOND_WEAPON = { shield = true, held = true }, { onehand = true, offhand = true }
 
 --------------------------------------------------------------------------------
 -- What an item is worth
@@ -387,15 +392,14 @@ local function After(plan, have, option)
         after.seals[slot] = true
     end
     if option.hours then
-        local idle, best = option.hours - option.earn, plan.play[plan.play.best]
-        after.honor = after.honor + option.earned
-        if idle > 0 then
-            -- waiting for the rank: Honor above the cap is lost
-            after.honor = math_min(math_max(plan.cap, option.price.honor), after.honor + idle / best.hours * best.honor)
-        end
+        -- idle: the games while it waits for its rank
+        local idle, best = math_max(0, option.hours - option.earn), plan.play[plan.play.best]
+        -- Honor above the cap is lost, whichever games bring it
+        after.honor = math_min(math_max(plan.cap, option.price.honor),
+            after.honor + option.earned + idle / best.hours * best.honor)
         local mark = ns.BATTLEGROUND_MARK[plan.play.best]
         if mark then
-            after.marks[mark] = (after.marks[mark] or 0) + math_max(0, idle) / best.hours * best.marks
+            after.marks[mark] = (after.marks[mark] or 0) + idle / best.hours * best.marks
         end
         for item, count in pairs(option.marks) do
             after.marks[item] = (after.marks[item] or 0) + count
@@ -430,23 +434,47 @@ local function PiecesOf(plan, have, id)
     return nil
 end
 
--- Every option that is a gain, the best first
+-- Whether a reward of the slot one is held in the main hand while the other hand holds one of the slot other
+local function HeldWith(plan, one, other)
+    return ONE_HAND[one] and (OTHER_HAND[other] or (plan.dual and SECOND_WEAPON[other])) or false
+end
+
+-- Every option that is a gain and that the Honor cap lets the player pay at once, the best first
 local function Options(plan, have)
-    local gear, options, bySet = GearOf(plan, have.owned), {}, {}
+    local gear, options, bySet, hands = GearOf(plan, have.owned), {}, {}, {}
+    -- Returns the gain of an option that was taken, else 0
     local function Try(items)
         local option = Option(plan, have, items, gear)
-        if option and option.gain >= LEAST_GAIN then
+        if option and option.gain >= LEAST_GAIN and option.price.honor <= plan.cap then
             options[#options + 1] = option
+            return option.gain
         end
+        return 0
     end
     for _, id in ipairs(plan.rewards) do
         local items = not plan.skip[id] and PiecesOf(plan, have, id)
         if items then
-            Try(items)
-            local set = ns.ITEMS[id].set
-            if set and #items == 1 then
-                bySet[set] = bySet[set] or {}
-                bySet[set][#bySet[set] + 1] = id
+            local gain, item = Try(items), ns.ITEMS[id]
+            if item.set and #items == 1 then
+                bySet[item.set] = bySet[item.set] or {}
+                bySet[item.set][#bySet[item.set] + 1] = id
+            elseif HANDS[item.slot] then
+                hands[#hands + 1] = { id = id, slot = item.slot, gain = gain }
+            end
+        end
+    end
+    -- A weapon with what the other hand holds: against a two-hander each alone is less than both are. No weapon is of a
+    -- set, so both gain their worth less that of the hands now. Where that is no more than what each gains by itself, the
+    -- single ones do
+    for i, one in ipairs(hands) do
+        for j = i + 1, #hands do
+            local other = hands[j]
+            if plan.values[one.id] + plan.values[other.id] - gear.parts[HELD] - one.gain - other.gain >= LEAST_GAIN then
+                if HeldWith(plan, one.slot, other.slot) then
+                    Try({ one.id, other.id })
+                elseif HeldWith(plan, other.slot, one.slot) then
+                    Try({ other.id, one.id })
+                end
             end
         end
     end
@@ -614,7 +642,9 @@ end
 -- What ns.MakePlan works with, from its state
 local function Prepare(state)
     local plan = { values = state.values, bonus = state.bonus, prices = state.prices, play = state.play,
-        cap = state.honorCap or HONOR_CAP, pin = state.pin, skip = state.skip or {}, dual = state.dual,
+        -- a cap of 0 is one the game did not tell
+        cap = (state.honorCap or 0) > 0 and state.honorCap or HONOR_CAP,
+        pin = state.pin, skip = state.skip or {}, dual = state.dual,
         trinketFirst = state.trinketFirst, trinketValue = state.trinketValue or ns.TRINKET_VALUE,
         rewards = {}, slots = {}, base = {}, slotList = { HELD }, isSlot = {}, sets = {} }
     for id, item in pairs(ns.ITEMS) do
