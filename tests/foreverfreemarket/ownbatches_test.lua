@@ -1,5 +1,5 @@
--- ForeverFreeMarket trade/Listings.lua: your batches per item (FRV-442, R.batches), read by FM.OwnBatches and shown in the
--- item tooltip and the Sell tab's row ("Your last 6 listings: 41 of 60 sold (68%)").
+-- ForeverFreeMarket trade/Listings.lua: your batches per item (FRV-442, R.batches), read by FM.OwnBatches for
+-- what Picks learns from them (FM.OwnShareCorrection). Until 1.233.1 the tooltips showed their sums, "Your last 6 listings".
 -- Rules:
 --   * a batch = your posts of one item of one length, 8h or 2h (FRV-829), all characters, within 60 minutes of the first
 --     of them; an hour with posts of both gives two batches; 24h posts are left out; a post cancelled within 2 hours of
@@ -251,13 +251,6 @@ H.test("own batches: one length's batches push out the other's oldest, which is 
     H.same(Lengths(FM, "850"), got, "built again: it does not come back")
 end)
 
-H.test("own batches: the tooltip line counts both lengths together (FRV-829)", function()
-    local FM, r = Load()
-    r.batches["850"] = table.concat({ B(NOW_MINUTES - 900) .. "," .. B(10) .. "," .. B(3) .. "," .. B(75),
-        B(NOW_MINUTES - 700) .. "," .. B(6) .. "," .. B(5) .. "," .. B(75) .. ",2" }, ";")
-    H.same({ FM.OwnBatchesLine("850") }, { "Your last 2 listings", "8 of 16 sold (50%)" }, "an 8h and a 2h batch")
-end)
-
 H.test("own batches: the 11th batch drops the oldest; a record goes 60 days after its newest batch", function()
     local FM, r = Load()
     -- 11 batches 2 hours apart, the oldest 30 hours ago
@@ -317,18 +310,27 @@ H.test("own batches: the fill reads the logs once from the oldest event on, with
     H.eq(r.batches["850"], nil, "a second run reads nothing")
 end)
 
-H.test("own batches: the tooltip line for one and for several batches", function()
+H.test("own batches: the sums and the counted shares of an item's batches", function()
     local FM, r = Load()
-    H.eq(FM.OwnBatchesLine("850"), nil, "no batch: no line")
-    r.batches["850"] = B(NOW_MINUTES - 900) .. "," .. B(10) .. "," .. B(3) .. ","
-    H.same({ FM.OwnBatchesLine("850") }, { "Your last listing", "3 of 10 sold (30%)" }, "one batch")
+    H.same({ FM.OwnBatches("850") }, { {}, { batches = 0, listed = 0, sold = 0 } }, "no batch")
     local lines = {}
     for i, b in ipairs({ { 10, 8 }, { 10, 10 }, { 10, 6 }, { 10, 7 }, { 10, 5 }, { 10, 5 } }) do
         lines[i] = B(NOW_MINUTES - 2000 + i * 100) .. "," .. B(b[1]) .. "," .. B(b[2]) .. "," .. B(75)
     end
     r.batches["851"] = table.concat(lines, ";")
-    H.same({ FM.OwnBatchesLine("851") }, { "Your last 6 listings", "41 of 60 sold (68%)" }, "six batches")
     local list, sums = FM.OwnBatches("851")
     H.same({ list[1].n, list[1].sold, list[1].q }, { 10, 8, 0.75 }, "a batch with its counted share")
     H.same(sums, { batches = 6, listed = 60, sold = 41 }, "the sums")
+end)
+
+-- FRV-1010: the tooltips count units (trade/Units.lua); Picks still learns from the listings, each of them
+H.test("own batches: a unit listed again counts in every listing, as Picks reads them", function()
+    local FM, r = Load()
+    Post(r, "850", 2600, 1, 1000)
+    Post(r, "850", 1900, 1, 1000)
+    SaleMail(FM, r, "850", 1800, 1000)
+    ListRead(FM, r, 0)
+    Build(FM)
+    local _, sums = FM.OwnBatches("850")
+    H.same(sums, { batches = 2, listed = 2, sold = 1 }, "one unit, two listings, one sale")
 end)

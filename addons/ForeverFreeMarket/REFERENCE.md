@@ -233,7 +233,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   asynchronous and only finishes late while the item is uncached, so we stay out of that case instead of
   risking a second line, and the next hover is right. Then after a blank line the **cost section** (1.105, FRV-396,
   `FM.CostLines` in ui/Tooltip.lua from `FM.CostInfo` in trade/Cost.lua): what you have and what it cost, the least to
-  sell one for, what making one costs today, in that order. Gold labels with their values right-aligned, the origins
+  sell one for, what making one costs now, in that order. Gold labels with their values right-aligned, the origins
   indented under "You have"; every money value names one unit ("each", or a label that names one), totals only with
   Shift, in grey wrapped notes; cached per item and Shift state for 10 seconds. The item's AH price is the `Auction`
   line above and is not repeated. Until 1.104 it was "Material cost (n pcs)" (for any item you can make, crafted by
@@ -251,8 +251,16 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       2 looted or gathered                   no cost
     Sell at least (your cost + AH cut)       35s 32c each
     ```
-    * **You have N**, with "(M on the AH)" when some are posted: "You have 14 (13 on the AH)", also "You have 13 (13
-      on the AH)" with none in the bags
+    * **You have N**: what is yours now, with where the units outside your bags and bank are (1.233.2, FRV-1010): "You have 14
+      (13 on the AH)", "You have 5 (1 on the AH, 2 in the mail)" (`FM.UnitsOut`, `trade/Units.lua`; this character's auctions,
+      at your faction's houses and the neutral ones)
+      * **on the AH**: in an auction that runs now, by the last list of your auctions, your posts since and what the AH said
+        since. A sold unit is yours no more from the moment the AH says so, not from the moment you read its mail, so it
+        leaves this number, the origins' counts and the costs at once. Of a stack the AH's word tells no amount: its sold
+        units leave with the next list of your auctions or with their mail
+      * **in the mail**: cancelled or expired, not back in your bags yet
+      * **sold or in the mail**: the auction ran out while you were away and nothing tells yet which it was; your next look
+        into the mailbox does
     * **One row per origin** of your pool (below), in this order: **N bought** (on the AH), **N crafted
       (materials)** (at what their materials cost you at the craft), **N from a vendor**, **N from earlier** (units
       your pool kept before 1.105 without their origin), **N held before Forever Free Market** ("cost not known":
@@ -278,17 +286,13 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       at an AH price of 4s 44c, red at 4s 42c); 12 Rugged Leather looted, a vendor pays 5s: 5s 27c; 16 Deep Fried
       Plantains from a vendor at 7s 20c: 7s 58c, red against the AH's 2s 88c; 8 crafted at 7s 53c and 2 looted, a
       vendor pays 10s: the vendor's 10s 53c, not the cost floor's 7s 93c
-    * **Your last 6 listings** "41 of 60 sold (68%)" (1.124, FRV-442; with one, **Your last listing** "3 of 10 sold
-      (30%)"), while the item has a closed listing: what your last listings of it (up to 10) sold. A listing here is
-      what the measurement of FRV-371 / FRV-399 calls a batch: your posts of the item for one length, 8h or 2h (2h since
-      1.220, FRV-829; an hour with both is two), within an hour of the first
-      of them, all characters; a post cancelled within 2 hours of its post is left out (it was listed again, mostly
-      cheaper: no "did not sell"), one cancelled later counts what it sold till then; 24h posts are left out.
-      It counts once every post of it is over and its character's auction list was read after its end. Your listings
-      of the last 10 days or so are read in once from the logs when the build first loads; older ones are not in the
-      logs any more. Also for an item you do not have (after You last bought it at), and on the Sell tab's row. With
-      Shift a grey note says what a listing is
-    * **Craft one today (materials)**: the materials of one craft at today's prices, per unit made, when the units
+    * **Sold in the last 30 days** "9 of 12 (75%)" (1.233.2, FRV-1010; also on the Selling tab's row): 9 = the units this
+      character sold on the AH in that time, 12 = those and the units it still has. Every unit counts once, however often it
+      was listed, and a sale counts at once, with its mail unread. Units you used, wear or mailed to another character are in
+      neither number. No line for an item neither sold nor posted in that time. It took the place of "Your last 6 listings:
+      41 of 60 sold (68%)" (1.124, FRV-442), which counted a unit again each time it was listed; the listings are still kept,
+      for Picks (`batches` in Data format)
+    * **Crafting one now costs (materials)**: the materials of one craft at today's prices, per unit made, when the units
       you have include crafted ones (with Shift for every item with a recipe); for a Cooking recipe with your Legacy
       perk Master Chef, per unit of its average result, with a grey line under it, "With your Legacy perk Master Chef
       (3/5): 1.3 per craft on average" (1.128, FRV-412: Legacy perks below)
@@ -300,15 +304,15 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       have
   * **An item you do not have** (nothing in bags, bank or on the AH): only the rows that apply, each one line:
     **You last bought it at** "4s 89c each" (the newest purchase of this character in the last 30 days,
-    `FM.LastBought`; with Shift how many and when, "10 bought 3d ago"), **Your last 2 listings** "13 of 20 sold
-    (65%)", **A vendor sells it for** "7s 20c each",
-    **Craft one today (materials)**. None of them: no section; an item that can never go to the AH
+    `FM.LastBought`; with Shift how many and when, "10 bought 3d ago"), **Sold in the last 30 days** "20 of 20
+    (100%)", **A vendor sells it for** "7s 20c each",
+    **Crafting one now costs (materials)**. None of them: no section; an item that can never go to the AH
     (`FM.NeverSellable`) has none either
   * **Hold Shift** for grey notes under their rows: the total of an origin that cost gold ("3g 1s 95c in total"),
     what the floor is ("33s 55c cost, after the 5% AH cut", "5s 0c a vendor pays, after the 5% AH cut") and what a
     listing that does not sell costs ("a listing that does not sell costs its deposit: 2s 0c each for 8h, 6s 0c for
     24h"; left out while the deposit is not known)
-  * **Today's prices of the materials** (Craft one today): priced the way the marketplace prices them
+  * **Today's prices of the materials** (Crafting one now costs): priced the way the marketplace prices them
       (`FM.MaterialUnit`: the vendor or the AH ladder for that many crafts, at least at the material's 8 hour
       average unless 3 times as many are listed for less (`FM.BatchRef`, see Marketplace, Material prices), whichever is cheaper, or both where the AH has
       too few under the vendor's price (FRV-887), an intermediate you
@@ -719,7 +723,7 @@ The Legacy system's Professions tree has four perks that change what ForeverFree
 * **Master Chef** (5 ranks, a 10% chance per rank of one extra result when you cook) is counted in every Cooking
   recipe (1.128, FRV-412): the recipe makes its count plus 0.1 per rank on average (`craft.yield` beside the sure
   `craft.makes`; 1.3 for one unit at 3/5, 1.5 at 5/5), and every value per unit takes that average: the cost and
-  profit per unit, PPD, PPG, the material price of a Cooking intermediate, Craft one today. A plan's Cooking pick
+  profit per unit, PPD, PPG, the material price of a Cooking intermediate, Crafting one now costs. A plan's Cooking pick
   (1.135, FRV-477, the maintainer's rule) counts its amount at the sure yield: your number, the automatic batch and a
   carried target are what its crafts make for sure, and the crafts, the materials, the buy step and what the sniper,
   "Add plan to sniper", "Add item to Picks..." and "Snipe materials..." buy follow from them (an amount of 200 at 2
@@ -733,7 +737,7 @@ The Legacy system's Professions tree has four perks that change what ForeverFree
   hold are listed with it; its Ctrl+click count is the crafts left. A pick frozen before 1.135 keeps the old count
   and its "(about 24 crafts)". Where a count must be sure (room in the bags, a batch's short materials) it keeps
   `craft.makes`. A grey line names it in a Cooking
-  row's tooltip (Picks, Craft, Learn) and under the item tooltip's Craft one today: "With your Legacy perk Master
+  row's tooltip (Picks, Craft, Learn) and under the item tooltip's Crafting one now costs: "With your Legacy perk Master
   Chef (3/5): 1.3 per craft on average"; a recipe of another character takes that character's rank ("With
   Bankalt's Legacy perk ..."). What a craft log or a history already holds (the extra units you got) is not raised
   again
@@ -2532,7 +2536,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     sells 90% of a small lot (a load up to 0.05), 40% of a larger one or when its buyers are not known; its price
     adds nothing. An item's own listings correct it (1.125, FRV-444, as FRV-399 measured it: 2.5% less error over
     all batches, 6% for items with 6 or more): over its last 10 closed listings that carry the share counted at their
-    post (the item tooltip's "Your last 6 listings"), what each sold less what was counted, summed and divided by
+    post (`batches` in Data format), what each sold less what was counted, summed and divided by
     their number + 8, so a few listings move it little (2 that sold out against a counted 60%: +8 points; 10 that
     sold nothing: -33), within 3% and 95% (a rule's share under 3% stays); a commodity's is not corrected. The
     tooltip says where it comes from ("Sells: 58% of one listing (22 units for 30 buyers in 8h, listed 12% over its
@@ -5434,7 +5438,7 @@ them).
 * **Row tooltip:** the bank's units ("+40 in the bank"; the bags' are the Units column's, 1.152, FRV-551), the price levels of others now, the usual price, your cheapest auction,
   the units of others at or under your price, where the prices come from (a search n ago, or the latest snapshot),
   List at and why, Length and why, the deposit for 2h, 8h and 24h, how long the units take to sell at the measured rate ("about 6h at 40
-  per 12h"), what your last listings of it sold ("Your last 6 listings: 41 of 60 sold (68%)", 1.124, FRV-442, as in
+  per 12h"), how many of your units sold ("Sold in the last 30 days: 9 of 12 (75%)", 1.233.2, FRV-1010, as in
   the item tooltip) and Profit (You get is the column's since 1.152). Click: select it for the post bar; Shift+click: link to chat; Ctrl+Alt+click: sticky;
   right-click: the menu (Watch item price..., Add to Favorites, Ignore, Show price history; no Snipe)
 * **The listings panel** (1.193, FRV-734; the Buy tab's, `ui/Listings.lua`): the selected item's icon and name, Refresh
@@ -7514,7 +7518,7 @@ Picks skip).
   Every reader takes the fields by their place from the start (`tools/fm_analyze.py` too)
 * `batches[key]` (1.124, FRV-442) `"t,n,s,q;..."`, `"t,n,s,q,h"` for a batch of 2h posts (h = 2, 1.220, FRV-829; every line
   without it is of 8h posts): your last closed batches of the item, oldest first, at most 10 per
-  item (FM.Enc numbers; the item tooltip's "Your last 6 listings"). A batch is your posts of the item for one length, 8h or 2h, on all
+  item (FM.Enc numbers; Picks learns its share that sells from them, FRV-444; no tooltip shows them since 1.233.2). A batch is your posts of the item for one length, 8h or 2h, on all
   characters within 60 minutes of the first of them: t = the minute of its first post, n = the units listed, s = the
   units sold, q = the share of an 8h listing like it Picks counted then in percent (FRV-441, also for a 2h batch; empty for a batch of the
   one-time fill or one recorded over a day after t). A post cancelled within 2 hours of its post is left out. An
