@@ -1,5 +1,11 @@
 # Changelog: Forever PvP Gearing
 
+## 1.5.0
+
+- The Battlegrounds tab names this week's Call to Arms, the battleground that gives more Honor and Rank Points: in the line that says what to queue for, and by a mark in the table whose tooltip tells until when. What it advises does not change by it: the marks you lack first, then the Honor an hour your own games gave
+- "Your last 20 games" shows your place in your own team, in a column "#" after Damage and one after Healing: 1 is the most. Point at a place to see of how many. Games from before this version have none, since only your own numbers were kept
+- The window is a little wider, so the column "Deaths" is no longer cut off. A long line above the battlegrounds' table moves the table down instead of running into it
+
 ## 1.4.13
 
 - With `With queue time` on, a battleground whose queue was never read no longer looks better than the others: its Honor an hour counts the average wait of your other battlegrounds. Such a number is marked, "~750", and the row's tooltip says why. The line that says what to queue for and `/fpg rates` count the same way

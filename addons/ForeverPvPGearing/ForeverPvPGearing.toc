@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Jewelry_TrinketPVP_01
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.4.13
+## Version: 1.5.0
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Project-ID: 1903902
@@ -40,6 +40,7 @@ Character.lua
 Vendor.lua
 Battlegrounds.lua
 TurnIns.lua
+CallToArms.lua
 Planner.lua
 Recipes.lua
 Alerts.lua

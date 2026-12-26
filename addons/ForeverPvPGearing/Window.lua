@@ -20,7 +20,7 @@ local table_sort = table.sort
 local CreateFrame = CreateFrame
 
 local FRAME_NAME = "ForeverPvPGearingFrame"
-local W, H = 780, 560
+local W, H = 820, 560
 -- The content of a tab, below the status bar
 local TOP, BOTTOM = -98, 12
 local LIST_W = 400

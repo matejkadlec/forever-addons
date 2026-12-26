@@ -335,7 +335,7 @@ local function PrintDebug()
     for _, line in ipairs(ns.CharacterDebugLines()) do
         lines[#lines + 1] = line
     end
-    for _, read in ipairs({ ns.GamesDebugLines, ns.TurnInDebugLines, ns.PlanDebugLines }) do
+    for _, read in ipairs({ ns.GamesDebugLines, ns.CallToArmsDebugLines, ns.TurnInDebugLines, ns.PlanDebugLines }) do
         for _, line in ipairs(read()) do
             lines[#lines + 1] = line
         end

@@ -14,12 +14,12 @@ local string_upper = string.upper
 local table_concat = table.concat
 local CreateFrame = CreateFrame
 
-local LEFT, WIDTH, CONTENT_W = 16, 748, 722
+local LEFT, WIDTH, CONTENT_W = 16, 788, 762
 local HEADER_TOP, HEADER_H, ROW_H, LINE_H = -30, 17, 48, 14
 local MARK_W = 30
 -- The columns: where each begins and how wide it is; the marks follow each other
 local NAME_X, NAME_W, HONOR_X, HONOR_W, MARKS_X = 4, 150, 158, 58, 220
-local RANK_X, RANK_W, AIM_X, AIM_W, SEEN_X, SEEN_W = 350, 84, 442, 206, 652, 70
+local RANK_X, RANK_W, AIM_X, AIM_W, SEEN_X, SEEN_W = 350, 84, 442, 246, 692, 70
 
 local COLORS = ns.TEXT_COLORS
 

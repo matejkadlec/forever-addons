@@ -518,7 +518,9 @@ L.GAMES_COLUMNS = {
     honorable = "HK",
     deaths = "Deaths",
     damage = "Damage",
-    healing = "Healing"
+    damagePlace = "#",
+    healing = "Healing",
+    healingPlace = "#"
 }
 L.GAMES_TIPS = {
     entered = "When you entered. Click a column to sort by it",
@@ -533,8 +535,18 @@ L.GAMES_TIPS = {
     honorable = "Your honorable kills. Empty where the game did not tell them",
     deaths = "Your deaths. Empty where the game did not tell them",
     damage = "Your damage. Empty where the game did not tell it",
-    healing = "Your healing. Empty where the game did not tell it"
+    damagePlace = "Your place in your team by damage. Empty where the game did not tell it",
+    healing = "Your healing. Empty where the game did not tell it",
+    healingPlace = "Your place in your team by healing. Empty where the game did not tell it"
 }
+-- A place's tooltip: the place, of how many
+L.PLACE_TIPS = {
+    damage = "%s of %d in your team by damage",
+    healing = "%s of %d in your team by healing"
+}
+-- A number as a place, by its last digit; the others and 11 to 13 are L.ORDINAL
+L.ORDINALS = { "%dst", "%dnd", "%drd" }
+L.ORDINAL = "%dth"
 L.STATS_RESET = "Reset statistics"
 L.STATS_CONFIRM = "Delete the %d battlegrounds recorded for this character? This cannot be undone"
 L.STATS_DELETE = "Delete"
@@ -548,6 +560,12 @@ L.ADVICE_BEST = "%s pays you best: %s Honor an hour over your last %d games"
 L.ADVICE_BEST_ONE = "%s pays you best: %s Honor an hour in one game"
 L.ADVICE_ONLY = "About %s Honor an hour in %s, the only one I know yet"
 L.ADVICE_UNKNOWN = "Which battleground pays you best is not known yet: play one to the end, below the Honor cap"
+L.ADVICE_CALL_IT = ", and it is this week's Call to Arms"
+L.ADVICE_CALL_THIS = ". %s is also this week's Call to Arms"
+L.ADVICE_CALL = ". This week's Call to Arms: %s (more Honor and Rank Points)"
+L.ADVICE_CALL_CAPPED = ". This week's Call to Arms: %s (more Honor)"
+L.CALL_TIP = "Call to Arms until %s: more Honor and Rank Points. No quest is needed"
+L.CALL_DATE = "!%d %b"
 L.ADVICE_CAP = "You reached this week's cap of Rank Points: more games give Honor and marks only"
 L.PACE_WEEK = "Rank Points this week: %s"
 L.PACE_OF = "%s of %s (cap: Rank %d)"

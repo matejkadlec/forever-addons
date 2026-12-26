@@ -755,6 +755,41 @@ function ns.KeepScore(game, row, isHidden)
     return all
 end
 
+-- [field] = the name under which the player's place by it is kept
+local PLACES = { damageDone = "damagePlace", healingDone = "healingPlace" }
+
+-- Keep the player's place in the own team by damage and healing (FRV-1163): 1 = the most, equal numbers share the better
+-- place, and team = of how many. Nothing dealt or healed has no place. own: the player's row, rows: the scoreboard's.
+-- Returns false, nothing kept, while a number of the own team is hidden: a place among only some of them would be wrong
+function ns.KeepPlaces(game, rows, own, isHidden)
+    if isHidden(own.faction) or own.faction == nil then
+        return false
+    end
+    local team, better = 0, {}
+    for _, row in ipairs(rows) do
+        if isHidden(row.faction) then
+            return false
+        elseif row.faction == own.faction then
+            team = team + 1
+            for field in pairs(PLACES) do
+                local value, mine = row[field], own[field]
+                if isHidden(value) or isHidden(mine) or type(value) ~= "number" or type(mine) ~= "number" then
+                    return false
+                end
+                better[field] = (better[field] or 0) + (value > mine and 1 or 0)
+            end
+        end
+    end
+    if team == 0 then
+        return false
+    end
+    game.team = team
+    for field, name in pairs(PLACES) do
+        game[name] = own[field] > 0 and better[field] + 1 or nil
+    end
+    return true
+end
+
 -- A game that is over, put at the end of games (the oldest above MAX_GAMES go). left: when the player left it. Returns
 -- the saved game and what its late readings are compared with ({ before, last })
 function ns.EndGame(games, game, left)

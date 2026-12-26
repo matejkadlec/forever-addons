@@ -7,17 +7,22 @@ local L = ns.L
 
 local ipairs = ipairs
 local pairs = pairs
+local math_max = math.max
 local string_format = string.format
 local table_remove = table.remove
 local CreateFrame = CreateFrame
 
-local LEFT, WIDTH = 16, 748
+local LEFT, WIDTH = 16, 788
 local ROW_H = 17
--- Where the table and the last games begin; above the table is room for an advice of three lines, its longest
-local TABLE_TOP, GAMES_TOP = -100, -230
+-- Where the advice begins, the least room it has with the Rank Points' line, and what stays free below them for the
+-- arrow of the sorted column; the table begins below that, the last games below the table
+local ADVICE_TOP, ADVICE_ROOM, ADVICE_GAP = -31, 57, 12
+local GAMES_TOP = -130
 -- The widths of the columns, in the order of ns.STAT_COLUMNS and ns.GAME_COLUMNS
-local STAT_WIDTHS = { 160, 54, 54, 54, 70, 70, 74, 78, 76, 58 }
-local GAME_WIDTHS = { 88, 122, 42, 48, 48, 50, 42, 46, 36, 36, 42, 62, 60 }
+local STAT_WIDTHS = { 200, 54, 54, 54, 70, 70, 74, 78, 76, 58 }
+local GAME_WIDTHS = { 84, 114, 42, 48, 48, 46, 42, 46, 36, 36, 50, 58, 28, 56, 28 }
+-- The mark of the Call to Arms battleground in the table, right of the longest name
+local CALL_ICON, CALL_X, CALL_SIZE = "Interface\\Icons\\Ability_Warrior_BattleShout", 130, 13
 
 -- The period shown, kept until the next login; the queue's switch is a saved option (queueTime)
 local period = "week"
@@ -42,6 +47,15 @@ local function CreateRow(parent, columns, widths, index, font)
     row.cells = {}
     for i, column in ipairs(columns) do
         row.cells[i] = CreateCell(row, column, widths[i], x, font)
+        if column.tip then
+            local hover = CreateFrame("Frame", nil, row)
+            hover:SetPoint("LEFT", row, "LEFT", x, 0)
+            hover:SetSize(widths[i], ROW_H)
+            ns.SetTip(hover, function()
+                return row.entry and column.tip(row.entry)
+            end)
+            row.cells[i].hover = hover
+        end
         x = x + widths[i]
     end
     row:SetSize(x, ROW_H)
@@ -54,6 +68,7 @@ local function CreateRow(parent, columns, widths, index, font)
 end
 
 local function SetRow(row, columns, entry, unknown, queue)
+    row.entry = entry
     for i, column in ipairs(columns) do
         row.cells[i]:SetText(ns.CellText(column, entry, unknown, queue))
         -- a row is used again for another game: its color is set each time
@@ -86,8 +101,8 @@ local function CreateHeader(parent, columns, widths, names, tips, sort)
             if sort.index == i then
                 sort.descending = not sort.descending
             else
-                -- numbers from the highest on, names from A
-                sort.index, sort.descending = i, not column.text
+                -- numbers from the highest on, names from A, places from 1
+                sort.index, sort.descending = i, not (column.text or column.ascending)
             end
             ns.RefreshWindow()
         end)
@@ -155,6 +170,20 @@ local function CreateControls(tab)
     return controls
 end
 
+-- The mark of the Call to Arms battleground in a row of the table, with its tooltip
+local function CreateCallMark(tab, row)
+    local mark = CreateFrame("Frame", nil, row)
+    mark:SetSize(CALL_SIZE, CALL_SIZE)
+    mark:SetPoint("LEFT", row, "LEFT", CALL_X, 0)
+    local icon = mark:CreateTexture(nil, "ARTWORK")
+    icon:SetAllPoints()
+    icon:SetTexture(CALL_ICON)
+    ns.SetTip(mark, function()
+        return tab.call and ns.CallToArmsTip(tab.call)
+    end)
+    return mark
+end
+
 -- The question before the reset was answered
 local function Answered(yes)
     confirming = false
@@ -170,19 +199,24 @@ function ns.CreateStatsTab(tab)
     tab.confirm = ns.CreateConfirm(tab, WIDTH, L.STATS_KEEP, L.STATS_DELETE, Answered)
     tab.confirm:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT, 0)
     tab.advice = ns.CreateText(tab, "GameFontHighlight", WIDTH - 4)
-    tab.advice:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT + 4, -31)
+    tab.advice:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT + 4, ADVICE_TOP)
     tab.pace = ns.CreateText(tab, "GameFontHighlightSmall", WIDTH - 4)
     -- below the advice, however many lines that takes
     tab.pace:SetPoint("TOPLEFT", tab.advice, "BOTTOMLEFT", 0, -6)
 
-    tab.header = CreateHeader(tab, ns.STAT_COLUMNS, STAT_WIDTHS, L.STATS_COLUMNS, L.STATS_TIPS, {})
-    tab.header:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT, TABLE_TOP)
+    -- the table and the last games, moved down when the lines above need more room (PlaceBody)
+    local body = CreateFrame("Frame", nil, tab)
+    body:SetPoint("BOTTOMRIGHT")
+    tab.body = body
+    tab.header = CreateHeader(body, ns.STAT_COLUMNS, STAT_WIDTHS, L.STATS_COLUMNS, L.STATS_TIPS, {})
+    tab.header:SetPoint("TOPLEFT", body, "TOPLEFT", LEFT, 0)
     tab.rows = {}
     for i = 1, #ns.MARKS + 1 do
         -- the last one is the row of all battlegrounds
-        local row = CreateRow(tab, ns.STAT_COLUMNS, STAT_WIDTHS, i,
+        local row = CreateRow(body, ns.STAT_COLUMNS, STAT_WIDTHS, i,
             i > #ns.MARKS and "GameFontNormalSmall" or "GameFontHighlightSmall")
-        row:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT, TABLE_TOP - i * ROW_H)
+        row:SetPoint("TOPLEFT", body, "TOPLEFT", LEFT, -i * ROW_H)
+        row.call = CreateCallMark(tab, row)
         ns.SetTip(row, function()
             local entry = row.entry
             if not entry or entry.games == 0 then
@@ -198,21 +232,21 @@ function ns.CreateStatsTab(tab)
         tab.rows[i] = row
     end
 
-    local title = ns.CreateText(tab, "GameFontNormal")
-    title:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT + 4, GAMES_TOP + 22)
+    local title = ns.CreateText(body, "GameFontNormal")
+    title:SetPoint("TOPLEFT", body, "TOPLEFT", LEFT + 4, GAMES_TOP + 22)
     title:SetText(string_format(L.STATS_LAST, ns.LAST_GAMES))
-    tab.gamesHeader = CreateHeader(tab, ns.GAME_COLUMNS, GAME_WIDTHS, L.GAMES_COLUMNS, L.GAMES_TIPS,
+    tab.gamesHeader = CreateHeader(body, ns.GAME_COLUMNS, GAME_WIDTHS, L.GAMES_COLUMNS, L.GAMES_TIPS,
         { index = 1, descending = true })
-    tab.gamesHeader:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT, GAMES_TOP)
-    local scroll = CreateFrame("ScrollFrame", "ForeverPvPGearingFrameGames", tab, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT, GAMES_TOP - ROW_H)
-    scroll:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -36, 6)
+    tab.gamesHeader:SetPoint("TOPLEFT", body, "TOPLEFT", LEFT, GAMES_TOP)
+    local scroll = CreateFrame("ScrollFrame", "ForeverPvPGearingFrameGames", body, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", body, "TOPLEFT", LEFT, GAMES_TOP - ROW_H)
+    scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -36, 6)
     tab.content = CreateFrame("Frame", nil, scroll)
-    tab.content:SetSize(722, 1)
+    tab.content:SetSize(762, 1)
     scroll:SetScrollChild(tab.content)
     tab.games = {}
-    tab.empty = ns.CreateText(tab, "GameFontDisable")
-    tab.empty:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT + 4, GAMES_TOP - ROW_H - 6)
+    tab.empty = ns.CreateText(body, "GameFontDisable")
+    tab.empty:SetPoint("TOPLEFT", body, "TOPLEFT", LEFT + 4, GAMES_TOP - ROW_H - 6)
     tab.empty:SetText(L.GAMES_NONE)
     tab:SetScript("OnHide", function()
         confirming = false
@@ -232,8 +266,8 @@ local function RefreshTable(tab, games)
     rows[#rows + 1] = total
     RefreshHeader(tab.header)
     for i, row in ipairs(tab.rows) do
-        row.entry = rows[i]
         SetRow(row, ns.STAT_COLUMNS, rows[i], "?", queue)
+        row.call:SetShown(tab.call ~= nil and rows[i].battleground == tab.call.battleground)
     end
 end
 
@@ -258,6 +292,12 @@ local function RefreshGames(tab, games)
     tab.empty:SetShown(#last == 0)
 end
 
+-- Put the table below the lines above it, however many they are
+local function PlaceBody(tab)
+    local lines = (tab.advice:GetStringHeight() or 0) + 6 + (tab.pace:GetStringHeight() or 0)
+    tab.body:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, ADVICE_TOP - math_max(ADVICE_ROOM, lines) - ADVICE_GAP)
+end
+
 -- shown: what the window shows now (Window.lua)
 function ns.RefreshStatsTab(tab, shown)
     local games = ns.Games()
@@ -269,8 +309,11 @@ function ns.RefreshStatsTab(tab, shown)
     end
     tab.controls.queue:SetChecked(ns.GetDB().queueTime)
     tab.controls.reset:SetEnabled(#games > 0)
-    tab.advice:SetText(ns.QueueAdvice(ns.StepToDo(shown.plan), shown.info.rates, shown.char.rank, shown.info.week))
+    tab.call = ns.CallToArms()
+    tab.advice:SetText(ns.QueueAdvice(ns.StepToDo(shown.plan), shown.info.rates, shown.char.rank, shown.info.week,
+        tab.call))
     tab.pace:SetText(ns.PaceLine(shown.plan, shown.char.weeks, ns.WeekEnd(), ns.LineContext(shown.info, ns.ItemName)))
+    PlaceBody(tab)
     RefreshTable(tab, games)
     RefreshGames(tab, games)
 end

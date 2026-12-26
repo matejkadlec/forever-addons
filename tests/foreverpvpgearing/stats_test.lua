@@ -159,8 +159,8 @@ H.test("the last games: the newest 20, what was not told is empty", function()
         end
         return table.concat(cells, "|")
     end
-    H.eq(Line(last[1]), "Arathi Basin|Won|25 min|2 min|438|3|100|5|||12,345|", "a game")
-    H.eq(Line(last[2]), "Warsong Gulch|?|10 min|||0|100|||||", "little told")
+    H.eq(Line(last[1]), "Arathi Basin|Won|25 min|2 min|438|3|100|5|||12,345|||", "a game")
+    H.eq(Line(last[2]), "Warsong Gulch|?|10 min|||0|100|||||||", "little told")
     ns.SortBy(last, ns.GAME_COLUMNS[6], false)
     H.eq(last[1].honor .. "," .. tostring(last[20].honor), "6,nil", "one without Honor is last")
     ns.SortBy(last, ns.GAME_COLUMNS[6], true)
@@ -380,7 +380,7 @@ H.test("the tab: the period, the queue's switch, the order, the last games", fun
     Click(tab.header.buttons[2])
     Has(Row(tab.rows[4]), "Warsong Gulch | 3")
     Has(Row(tab.rows[5]), "All battlegrounds | 4")
-    Has(Row(tab.games[1]), "Arathi Basin | Won | 30 min |  | 100 | 0 | 100 |  |  |  |  | ")
+    Has(Row(tab.games[1]), "Arathi Basin | Won | 30 min |  | 100 | 0 | 100 |  |  |  |  |  |  | ")
     Click(tab.gamesHeader.buttons[1])
     Has(Row(tab.games[1]), "Warsong Gulch | Won | 15 min | 5 min | 600 | 3")
     H.eq(tab.empty:IsShown(), false, "not empty")
@@ -464,4 +464,34 @@ H.test("Reset statistics asks in the window, and deletes only on Delete", functi
     H.eq(tab.empty:IsShown(), true, "no game left")
     Has(tab.advice:GetText(), "Which battleground pays you best is not known yet")
     H.eq(#ns.Games(), 0, "and /fpg games has none")
+end)
+
+H.test("FRV-1163: the places have their columns after Damage and Healing, sorted from 1 on, with a tooltip", function()
+    local games = Games({ { WSG, "win", 5, 15, 600, 3, { damage = 900, damagePlace = 3, healing = 5, healingPlace = 12, team = 15 } },
+        { WSG, "win", 4, 15, 600, 3 }, { WSG, "win", 3, 15, 600, 3, { damage = 950, damagePlace = 1, healing = 0, team = 10 } } })
+    local ns, env = Opened(games)
+    local tab, names = env.tab, {}
+    for i, column in ipairs(ns.GAME_COLUMNS) do names[i] = ns.L.GAMES_COLUMNS[column.key] end
+    H.eq(table.concat(names, " | ", 11), "Deaths | Damage | # | Healing | #", "the headers")
+    local function Places()
+        local list = {}
+        for i = 1, 3 do list[i] = tab.games[i].cells[13]:GetText() .. "/" .. tab.games[i].cells[15]:GetText() end
+        return table.concat(list, " ")
+    end
+    H.eq(Places(), "1/ / 3/12", "the newest first, one without places empty")
+    Click(tab.gamesHeader.buttons[13])
+    H.eq(Places(), "1/ 3/12 /", "from the best on, none last")
+    Click(tab.gamesHeader.buttons[13])
+    H.eq(Places(), "3/12 1/ /", "the other way round, none last")
+    local function Tip(cell)
+        env.tip = {}
+        cell.hover.scripts.OnEnter(cell.hover)
+        return table.concat(env.tip)
+    end
+    H.eq(Tip(tab.games[1].cells[13]), "3rd of 15 in your team by damage", "damage")
+    H.eq(Tip(tab.games[1].cells[15]), "12th of 15 in your team by healing", "healing")
+    H.eq(Tip(tab.games[3].cells[13]), "", "no place, no tooltip")
+    local places = {}
+    for i, number in ipairs({ 1, 2, 3, 4, 10, 11, 12, 13, 21, 40 }) do places[i] = ns.Ordinal(number) end
+    H.eq(table.concat(places, " "), "1st 2nd 3rd 4th 10th 11th 12th 13th 21st 40th", "the places as words")
 end)

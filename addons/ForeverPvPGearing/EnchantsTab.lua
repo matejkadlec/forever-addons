@@ -15,7 +15,7 @@ local LEFT, LIST_W = 16, 424
 local ROW_H, ICON = 34, 26
 -- The columns of a row: what is worn, and the best enchant
 local WORN_X, WORN_W, BEST_X, BEST_W = 36, 186, 228, 192
-local SIDE_X, SIDE_W = LEFT + LIST_W + 14, 288
+local SIDE_X, SIDE_W = LEFT + LIST_W + 14, 328
 
 local COLORS = ns.TEXT_COLORS
 
