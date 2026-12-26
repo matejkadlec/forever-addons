@@ -60,6 +60,7 @@ def realm_of(case):
     checks = []
     for w in case["lines"]:
         if w[0] == "post":
+            r["names"][w[2]] = "item:" + w[2]
             r["posts"].append(",".join([ago(w[1]), "Tester", w[2], base36(w[3]), base36(w[4]), DURATION[w[5]], w[6],
                                         w[7] if len(w) > 7 else ""]))
         elif w[0] == "event":
@@ -70,12 +71,17 @@ def realm_of(case):
         elif w[0] == "mail":
             r["invoices"].append(",".join([ago(w[2]), "Tester", "seller", "item:" + w[1], "", "1", base36(w[3]), "1", "0",
                                            "0", ago(w[2])]))
+        elif w[0] == "mails":
+            r["invoices"].append(",".join([ago(w[2]), "Tester", "seller", "item:" + w[1], "", base36(w[3]), base36(w[4]),
+                                           "1", "0", "0", ago(w[2])]))
         elif w[0] == "expiry":
             r["events"].append(",".join([ago(w[2]), "Tester", "mexpired",
                                          "item:" + w[1] + (" (%s)" % w[3] if len(w) > 3 else "")]))
         elif w[0] == "notice":
             r["events"].append(",".join([ago(w[1]), "Tester", "nexpired" if w[3:] == ["expired"] else "nsold", "the item",
                                          w[2], "0"]))
+        elif w[0] == "look":
+            r["mailboxFull"] = {"Tester": fa.EPOCH + (NOW - int(w[1])) * 60}
         elif w[0] == "list":
             r["owned"]["Tester"] = {"t": fa.EPOCH + (NOW - int(w[1])) * 60, "list": ",".join(w[2:]), "v": 2}
         else:

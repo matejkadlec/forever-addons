@@ -12,6 +12,10 @@
 --     of an 8h listing for both lengths, only for a batch recorded within a day of its post), and 2 for a 2h batch (none
 --     for an 8h one, as in every older line); 10 batches per item, both lengths together, an item's record goes after 60
 --     days without a new batch
+--   * an auction merely gone from your list before it could run out sold when its sale mail came; without one after a
+--     complete look into the mailbox (R.mailboxFull) 130 minutes later it came back, cancelled while the AddOn was off;
+--     while that look has not come it counts as sold and its batch waits, at most a day after its first post: then it is
+--     recorded without a counted share (FRV-1157)
 --   * filled once from the logs (R.batchesFill): the record from the oldest line of R.events on, without a counted
 --     share; it changes no other table
 
@@ -37,9 +41,16 @@ local function Post(r, key, ago, n, unit, hours, kind, aid, char)
         kind or "i", aid or "" }, ",")
 end
 
--- An event of your auctions `ago` minutes before now
-local function Event(r, kind, key, ago, qty, buyout, aid)
-    r.events[#r.events + 1] = table.concat({ B(NOW_MINUTES - ago), "Tester", kind, key, B(qty), B(buyout), aid or "", "" }, ",")
+-- An event of your auctions `ago` minutes before now; before = when the list before it was read
+local function Event(r, kind, key, ago, qty, buyout, aid, before, char)
+    r.events[#r.events + 1] = table.concat({ B(NOW_MINUTES - ago), char or "Tester", kind, key, B(qty), B(buyout), aid or "",
+        before and B(NOW_MINUTES - before) or "" }, ",")
+end
+
+-- A complete look into a character's mailbox `ago` minutes before now
+local function Look(FM, r, ago, char)
+    r.mailboxFull = r.mailboxFull or {}
+    r.mailboxFull[char or "Tester"] = FM.EPOCH + (NOW_MINUTES - ago) * 60
 end
 
 -- A sale mail of one unit for total, sent `ago` minutes before now
@@ -333,4 +344,180 @@ H.test("own batches: a unit listed again counts in every listing, as Picks reads
     Build(FM)
     local _, sums = FM.OwnBatches("850")
     H.same(sums, { batches = 2, listed = 2, sold = 1 }, "one unit, two listings, one sale")
+end)
+
+---------------------------------------------------------------- gone early: sold, or cancelled while the AddOn was off (FRV-1157)
+
+-- As on 25 December: 3 posted 500 minutes ago, all in the list a minute later, none in the next one 60 minutes ago
+local function GoneEarly(FM, r, mails)
+    r.names["850"] = "Might of the Timbermaw"
+    Post(r, "850", 500, 3, 1000, 8, "i", "a1")
+    for i = 1, 3 do Event(r, "osold", "850", 60, 1, 1000, "a" .. i, 499) end
+    for i = 1, mails or 0 do SaleMail(FM, r, "850", 400 - i, 1000) end
+    ListRead(FM, r, 60)
+end
+
+-- The record at a minute after now
+local function Later(FM, env, minutes)
+    env.clock = FM.EPOCH + (NOW_MINUTES + minutes) * 60
+    return FM.ListingsRecord(NOW_MINUTES + minutes)
+end
+
+H.test("own batches: gone early with the sale mails: sold (FRV-1157)", function()
+    local FM, r = Load()
+    GoneEarly(FM, r, 3)
+    ListRead(FM, r, 0)
+    Build(FM)
+    H.same(Record(FM, "850"), { { 500, 3, 3, 0.5 } }, "3 of 3, no look into the mailbox needed")
+end)
+
+H.test("own batches: gone early, no sale mail after a complete look: not sold (FRV-1157)", function()
+    local FM, r, env = Load()
+    GoneEarly(FM, r)
+    ListRead(FM, r, -80)
+    Look(FM, r, -80) -- 140 minutes after the list that lacked them
+    local L = Later(FM, env, 80).byKey["850"][1]
+    H.same({ L.sold, L.cancelled, L.finish }, { 0, 3, NOW_MINUTES - 279.5 }, "all came back, between the two lists")
+    H.same(Record(FM, "850"), { { 500, 3, 0, 0.5 } }, "0 of 3")
+    H.eq(math.floor(FM.OwnShareCorrection("850") * 1000 + 0.5), -56, "Picks learns that it did not sell: (0 - 0.5) / 9")
+    -- one of them with its mail
+    FM, r, env = Load()
+    GoneEarly(FM, r, 1)
+    ListRead(FM, r, -80)
+    Look(FM, r, -80)
+    Later(FM, env, 80)
+    H.same(Record(FM, "850"), { { 500, 3, 1, 0.5 } }, "1 of 3")
+end)
+
+H.test("own batches: gone early while the mail can still come: nothing recorded, at most a day (FRV-1157)", function()
+    local FM, r, env = Load()
+    GoneEarly(FM, r)
+    ListRead(FM, r, 0)
+    Look(FM, r, 0) -- 60 minutes after the list that lacked them: a mail can come for 70 more
+    local book = Build(FM)
+    local L = book.byKey["850"][1]
+    H.same({ L.sold, L.waits }, { 3, true }, "sold for now, the mail not there yet")
+    H.same(Record(FM, "850"), {}, "the batch waits")
+    -- the kept record goes by the look too: one of the same minute that shows every mail
+    H.eq(Build(FM), book, "the same record again")
+    Look(FM, r, -1)
+    H.eq(Build(FM) ~= book, true, "another look: made again")
+    -- the mails come
+    for i = 1, 3 do SaleMail(FM, r, "850", 60 - i, 1000) end
+    Build(FM)
+    H.same(Record(FM, "850"), { { 500, 3, 3, 0.5 } }, "with the mails: 3 of 3")
+    -- no look: a day after its post the batch is recorded as sold, and teaches Picks nothing
+    FM, r, env = Load()
+    GoneEarly(FM, r)
+    ListRead(FM, r, 0)
+    Later(FM, env, 940)
+    H.same(Record(FM, "850"), {}, "24 hours after the post: it waits")
+    Later(FM, env, 941)
+    H.same(Record(FM, "850"), { { 500, 3, 3, nil } }, "then recorded without a share")
+    H.eq(FM.OwnShareCorrection("850"), nil, "nothing learned from it")
+end)
+
+H.test("own batches: gone early: another character's look or mail, or a name not known, decides nothing (FRV-1157)", function()
+    local FM, r, env = Load()
+    GoneEarly(FM, r)
+    ListRead(FM, r, -80)
+    Look(FM, r, -80, "Alt")
+    Later(FM, env, 80)
+    H.same(Record(FM, "850"), {}, "the Alt's look tells nothing of Tester's mail")
+    Look(FM, r, -80)
+    r.names["850"] = nil -- no mail can be found for it
+    Later(FM, env, 80)
+    H.same(Record(FM, "850"), {}, "an item whose name is not known")
+    -- the list that lacked them came incomplete, and no other one was read since
+    FM, r, env = Load()
+    GoneEarly(FM, r)
+    r.owned.Tester.full = 0
+    Look(FM, r, -80)
+    H.eq(Later(FM, env, 80).byKey["850"][1].waits, true, "an incomplete list")
+end)
+
+H.test("own batches: gone early within 2 hours of the post, no mail: left out as any early cancel (FRV-1157)", function()
+    local FM, r = Load()
+    Post(r, "850", 500, 3, 1000, 8, "i", "a1")
+    r.names["850"] = "item:850"
+    for i = 1, 3 do Event(r, "osold", "850", 300, 1, 1000, "a" .. i, 499) end -- in the middle: 100 minutes after the post
+    Post(r, "850", 295, 3, 900, 2, "i", "b1")
+    Post(r, "853", 500, 40, 200, 8, "c", "p1")
+    Event(r, "osold", "853", 200, 40, 200, "p1", 499)
+    r.names["853"] = "item:853"
+    ListRead(FM, r, 0)
+    Look(FM, r, 0)
+    Build(FM)
+    H.same(Lengths(FM, "850"), { { 295, 3, 0, 0.5, 2 } }, "the relisting alone")
+    H.same(Record(FM, "853"), { { 500, 40, 0, 0.4 } }, "a commodity's, 150 minutes after its post: 0 of 40")
+end)
+
+H.test("own batches: the mend: batches recorded with a cancel as sold are read once more, their shares kept (FRV-1157)", function()
+    local FM, r, env = Load()
+    local old = table.concat({ B(NOW_MINUTES - 20 * 1440), B(5), B(5), B(60) }, ",") -- older than the logs
+    Event(r, "ogone", "999", 9 * 1440, 1, 1, "z1")
+    r.names["850"], r.names["851"] = "item:850", "item:851"
+    -- 850: none has a mail; 851: gone early an hour ago, the mail can still come
+    Post(r, "850", 2 * 1440, 3, 1000, 8, "i", "a1")
+    for i = 1, 3 do Event(r, "osold", "850", 2 * 1440 - 420, 1, 1000, "a" .. i, 2 * 1440 - 1) end
+    Post(r, "851", 500, 2, 1000, 8, "i", "b1")
+    for i = 1, 2 do Event(r, "osold", "851", 60, 1, 1000, "b" .. i, 499) end
+    Post(r, "850", 3 * 1440, 6, 1000, 2) -- a 2h batch never recorded: it stays out, it has no share to teach by
+    ListRead(FM, r, 0)
+    Look(FM, r, 0)
+    r.batches["850"] = old .. ";" .. table.concat({ B(NOW_MINUTES - 2 * 1440), B(3), B(3), B(43) }, ",")
+    r.batches["851"] = table.concat({ B(NOW_MINUTES - 500), B(2), B(2), B(70) }, ",")
+    r.batchesFill = 2
+    FM.FillOwnBatches(r)
+    local mended = { { 20 * 1440, 5, 5, 0.6 }, { 2 * 1440, 3, 0, 0.43 } }
+    H.same(Record(FM, "850"), mended, "0 of 3, the older one as it was")
+    H.same(Record(FM, "851"), { { 500, 2, 2, 0.7 } }, "cannot be told yet: as recorded")
+    H.same({ r.batchesFill, r.batchesFrom }, { 2, NOW_MINUTES - 500 }, "it waits")
+    -- the next login, after a look that tells
+    env.clock = FM.EPOCH + (NOW_MINUTES + 90) * 60
+    ListRead(FM, r, -90)
+    Look(FM, r, -90)
+    FM.FillOwnBatches(r)
+    H.same(Record(FM, "851"), { { 500, 2, 0, 0.7 } }, "0 of 2, with its share")
+    H.same(Record(FM, "850"), mended, "the other one stays")
+    H.same({ r.batchesFill, r.batchesFrom }, { FM.BATCHES_FILL }, "done")
+    H.same(Lengths(FM, "850"), { { 20 * 1440, 5, 5, 0.6, 8 }, { 2 * 1440, 3, 0, 0.43, 8 } }, "the 2h one stays out here too")
+    -- a bucket that still waited for the reading before (mark 1) is read from the front
+    r.batches["850"] = table.concat({ B(NOW_MINUTES - 2 * 1440), B(3), B(3), B(43) }, ",")
+    r.batchesFill, r.batchesFrom = 1, NOW_MINUTES - 500
+    FM.FillOwnBatches(r)
+    H.same(Record(FM, "850"), { { 3 * 1440, 6, 0, nil }, { 2 * 1440, 3, 0, 0.43 } },
+        "read again, not only from where it waited, with the 2h one it never recorded")
+    H.same({ r.batchesFill, r.batchesFrom }, { FM.BATCHES_FILL }, "marked")
+end)
+
+H.test("own batches: the mend: a batch days old waits for the look into the mailbox, it is never written back as sold (FRV-1157)", function()
+    local FM, r, env = Load()
+    Event(r, "ogone", "999", 9 * 1440, 1, 1, "z1")
+    r.names["850"], r.names["852"] = "item:850", "item:852"
+    Post(r, "850", 3 * 1440, 3, 1000, 8, "i", "a1")
+    for i = 1, 3 do Event(r, "osold", "850", 3 * 1440 - 420, 1, 1000, "a" .. i, 3 * 1440 - 1) end
+    Post(r, "852", 2 * 1440, 2, 1000, 2) -- a 2h batch never recorded, after the one that waits, before a newer one
+    r.batches["850"] = table.concat({ B(NOW_MINUTES - 3 * 1440), B(3), B(3), B(43) }, ",")
+    r.batches["852"] = table.concat({ B(NOW_MINUTES - 1440), B(1), B(0), "", B(2) }, ",")
+    ListRead(FM, r, 0)
+    -- the last look came before the mails had to be there, then none at all: as recorded, and it waits
+    for _, look in ipairs({ 3 * 1440 - 430, false }) do
+        r.batchesFill, r.batchesFrom, r.mailboxFull = 2, nil, {}
+        if look then Look(FM, r, look) end
+        FM.FillOwnBatches(r)
+        H.same(Record(FM, "850"), { { 3 * 1440, 3, 3, 0.43 } }, "as recorded")
+        H.same({ r.batchesFill, r.batchesFrom }, { 2, NOW_MINUTES - 3 * 1440 }, "it waits")
+    end
+    -- the next login still without a look, a day later
+    env.clock = FM.EPOCH + (NOW_MINUTES + 1440) * 60
+    FM.FillOwnBatches(r)
+    H.same({ r.batchesFill, r.batchesFrom }, { 2, NOW_MINUTES - 3 * 1440 }, "it still waits")
+    H.same(Record(FM, "852"), { { 1440, 1, 0, nil } }, "no batch is added while it waits")
+    -- and one after the look
+    Look(FM, r, -1440)
+    FM.FillOwnBatches(r)
+    H.same(Record(FM, "850"), { { 3 * 1440, 3, 0, 0.43 } }, "0 of 3, with its share")
+    H.same({ r.batchesFill, r.batchesFrom }, { FM.BATCHES_FILL }, "done")
+    H.same(Record(FM, "852"), { { 1440, 1, 0, nil } }, "and none is added then")
 end)
