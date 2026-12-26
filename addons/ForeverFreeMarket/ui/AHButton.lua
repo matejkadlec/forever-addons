@@ -321,7 +321,7 @@ local function ShowTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:AddLine(FM.COLOR.ORANGE .. "Forever|r Free Market Sniper")
     local key = GetBindingKey("FOREVERMARKET_SNIPE")
-    GameTooltip:AddLine("Opens the snipe window. While it is open here, your sniped items are searched and every mouse wheel step anywhere on screen buys the newest offer at or under their price; hold Shift to scroll a window instead (Shift + wheel never buys). Also /ffm snipe"
+    GameTooltip:AddLine("Opens the sniper window. While it is open here, your sniped items are searched and every mouse wheel step anywhere on screen buys the newest offer at or under their price; hold Shift to scroll a window instead (Shift + wheel never buys). Also /ffm snipe"
         .. (key and (" or the key " .. GetBindingText(key)) or "") .. ".", 1, 1, 1, true)
     GameTooltip:Show()
 end
@@ -389,12 +389,12 @@ local function CreateButton()
         GameTooltip:AddLine(FM.COLOR.ORANGE .. "Forever|r Free Market")
         local key = GetBindingKey("FOREVERMARKET_TABLE")
         -- its tabs as they are since 1.88 (FRV-427: Materials, Favorites and Vendor are no tabs any more)
-        GameTooltip:AddLine("The plan, crafts and flips; what to sell and your auctions; recipes to learn, mobs to farm and gear upgrades; your profit and every item's prices. Also /ffm"
+        GameTooltip:AddLine("The plan, crafts and flips; recipes to learn, mobs to farm and gear upgrades; your profit and every item's prices. Also /ffm"
             .. (key and (" or the key " .. GetBindingText(key)) or "") .. ".", 1, 1, 1, true)
         GameTooltip:AddLine(FM.BuyTabOn() and "Click a row (AH open): what it buys at the AH opens on the Buying tab of this window, with live prices and a Buy button."
             or FM.UseAuctionatorTabs() and "Click a row (AH open): what it buys is searched on Auctionator's Shopping tab."
             or "Click a row (AH open): what it buys is searched here, in the Auction House's own window.", 0.6, 0.8, 1, true)
-        GameTooltip:AddLine((FM.GuideKeys("row.snipe") and (FM.GuideKeys("row.snipe") .. " on a row: snipe") or "Snipe") .. " what it buys at the AH at the table's prices (a pick: what is still to buy of every AH purchase of its plan). Its right-click menu: Snipe materials... (how many items, what is still missing) or, on Picks, Add plan to sniper.", 0.6, 0.8, 1, true)
+        GameTooltip:AddLine((FM.GuideKeys("row.snipe") and (FM.GuideKeys("row.snipe") .. " on a row: snipe") or "Snipe") .. " what it buys at the AH at the row's prices (a pick: what is still to buy of every AH purchase of its plan). Its right-click menu: Snipe materials... (how many items, what is still missing) or, on Picks, Add plan to sniper.", 0.6, 0.8, 1, true)
         GameTooltip:Show()
     end)
     tableButton:SetScript("OnLeave", function() GameTooltip:Hide() end)

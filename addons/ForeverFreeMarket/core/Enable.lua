@@ -65,6 +65,16 @@ FM.AUTO_TRIGGERS = {
         tip = "Data the numbers need was there only after they were made, mostly in the first minutes after a login: they are computed once more with it. The Picks plan stays.\n- Every tab: an item's data from the game (its vendor price, level or rarity)\n- Farm: Questie's mobs and drops" },
 }
 
+-- The triggers this player can have, in their order: the data feed's only while its AddOn is installed (FRV-901,
+-- FM.FeedInstalled). What lists, names or counts them for the player reads this one; the saved choice stays either way
+function FM.ShownAutoTriggers()
+    local list = {}
+    for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
+        if trigger.id ~= "feed" or FM.FeedInstalled() then list[#list + 1] = trigger end
+    end
+    return list
+end
+
 -- Whether a cause (FM.AUTO_TRIGGERS) makes a new plan now: Auto-refresh is on and its trigger ticked
 function FM.AutoTrigger(why)
     if not FM.AutoRefresh() then return false end
@@ -92,7 +102,7 @@ end
 -- compute Farm and Upgrades
 function FM.AutoTriggersText(tabs)
     local names = {}
-    for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
+    for _, trigger in ipairs(FM.ShownAutoTriggers()) do
         local meant = not trigger.noPlan
         if tabs then meant = trigger.tabs == true end
         if meant and FM.GetSettings()[trigger.key] == true then names[#names + 1] = trigger.label end

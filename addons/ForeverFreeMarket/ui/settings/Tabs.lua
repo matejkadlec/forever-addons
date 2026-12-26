@@ -75,14 +75,14 @@ function BUILD.General(tab)
     EndGroup(g)
 
     -- what computes by itself (FRV-721; on the Picks tab until 1.198, FRV-765): Auto-refresh, the title bar's checkbox once
-    -- more, and its triggers for every tab, greyed while it is off (FM.AUTO_TRIGGERS)
+    -- more, and its triggers for every tab, greyed while it is off (FM.ShownAutoTriggers)
     local HOLDS_TIP = "\nThe plan shown on Picks stays; its steps, its gold and what it brings are read again from what you have now. A new plan comes when a pick can't keep its number, the gold no longer fits or has room for another pick, or something new is worth selling or making."
     -- why it can look as if closing the Auction House computed (FRV-950)
     local SETTLE_TIP = string_format("\nComputing starts about %d seconds after the last change of any kind, at the latest 2 minutes after the first: after a visit to the Auction House or the mailbox it can start when you have just left.", FM.SETTLE_SECONDS)
     g = Group(tab, "Auto-refresh triggers")
     Check(g, { key = "tablePicksLock", inverted = true, part = "market", label = "Auto-refresh",
         tip = "The checkbox above Refresh in the marketplace, for all of its tabs. Off (the default): only the Refresh button makes a new Picks plan and computes the tabs, nothing else does. On: what you tick below does it too; everything else waits for Refresh, which glows." })
-    for i, trigger in ipairs(FM.AUTO_TRIGGERS) do
+    for i, trigger in ipairs(FM.ShownAutoTriggers()) do
         Check(g, { key = trigger.key, part = "market", needs = FM.AutoRefresh, indent = CHILD_INDENT, label = trigger.label,
             tip = trigger.tip .. (trigger.settles and SETTLE_TIP or "") .. (trigger.holds and HOLDS_TIP or "") .. (FM.DEFAULTS[trigger.key] and "\nTicked by default." or "") },
             i % 2 == 0 and 2 or nil)
@@ -122,7 +122,7 @@ function BUILD.General(tab)
 end
 
 function BUILD.Marketplace(tab)
-    local g = Group(tab, "Table")
+    local g = Group(tab, "Marketplace and Auction House")
     Check(g, { key = "tableNoOutliers", part = "market", label = "Hide outlier rows (Craft, Flip)",
         tip = "Hides rows whose PPG (profit per 1g invested) is far off the rest of their tab, and vendor items listed at 10 times their price or more (default on)." })
     DropdownRow(g, { key = "tableSellLength", choices = SELL_LENGTH_CHOICES, label = "Selling tab length", tip = SELL_LENGTH_TIP,
@@ -159,6 +159,13 @@ function BUILD.Marketplace(tab)
     EndGroup(g)
 end
 
+-- A tab's tooltip: what it is for and, where it shows nothing without something, what it needs (Farm: Questie, Upgrades: Pawn)
+local function TabTip(t)
+    if not FM.GUIDE.tabs[t.id] then return "The " .. t.label .. " tab." end
+    local needs = FM.GUIDE.tabs[t.id].needs
+    return FM.GUIDE.tabs[t.id].text .. (needs and ("\nNeeds " .. needs .. ".") or "")
+end
+
 -- One group per group of tabs (ui/table/Tabs.lua, FRV-329; Auction House: the tabs of its window), its header in the group's color: a checkbox
 -- for the whole group, its tabs side by side under it; every tab on by default. The saved table is tableTabs (the
 -- Settings scope covers it); Defaults turns every tab on again. Under them Tab buttons: the tabs' size and font
@@ -178,7 +185,7 @@ function BUILD.Tabs(tab)
         TabCheck(g, { group = group.id, label = "All " .. group.name .. " tabs", ah = ah,
             tip = "Shows or hides every tab of the " .. group.name .. " group: " .. table.concat(names, ", ") .. "." })
         for i, t in ipairs(list) do
-            TabCheck(g, { tab = t.id, label = t.label, tip = FM.GUIDE.tabs[t.id] and FM.GUIDE.tabs[t.id].text or ("The " .. t.label .. " tab."), ah = t.ahPage }, i)
+            TabCheck(g, { tab = t.id, label = t.label, tip = TabTip(t), ah = t.ahPage }, i)
         end
         g.y = g.y - CHECK_ROW
         -- Auctionator's tabs in the Auction House window in place of this group's (FRV-807)
@@ -373,9 +380,9 @@ function BUILD.Sniper(tab)
     dependents[#dependents + 1] = { controls = {}, texts = { note }, part = "sniper" }
     EndGroup(g)
 
-    -- FRV-558 (trade/SnipePrice.lua): what a snipe from the marketplace's table adds to the table's price, per tab
+    -- FRV-558 (trade/SnipePrice.lua): what a snipe from the marketplace adds to the row's price, per tab
     g = Group(tab, "Price thresholds")
-    local intro = Text(g, "Added to the table's price when you snipe from a tab of the marketplace (a click, the row menu). Prices you type yourself are sent as they are: a price watch's Snipe at, the menu's dialogs, the sniper window.")
+    local intro = Text(g, "Added to the row's price when you snipe from a tab of the marketplace (a click, the row menu). Prices you type yourself are sent as they are: a price watch's Snipe at, the menu's dialogs, the sniper window.")
     dependents[#dependents + 1] = { controls = {}, texts = { intro }, part = "sniper" }
     for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do ThresholdRows(g, section) end
     EndGroup(g)

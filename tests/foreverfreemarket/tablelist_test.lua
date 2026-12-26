@@ -416,10 +416,10 @@ H.test("empty states: a plan without picks says why: no recipes, too few scans, 
     env.ForeverArtisanLeatherworkingDB.chars["Tester-TestRealm-1"] = { skill = 100, recipes = { ["Recipe 700"] = {} } }
     -- 2. one scan saved: sales rates need more, with how many there are and over what time
     H.eq(FM.TableEmptyText("picks"),
-        "Too few scans yet: 1 scan so far; sales rates need scans over about 2 hours. Picks fill in as more scans come in.", "one scan")
+        "Too few scans yet: 1 scan so far; sales rates need scans over about 2 hours, each at most 8 hours after the one before. Picks fill in as more scans come in.", "one scan")
     Scans({ { "r", 40 }, { "r", 0 } })
     H.eq(FM.TableEmptyText("picks"),
-        "Too few scans yet: 2 scans over 40 minutes; sales rates need scans over about 2 hours. Picks fill in as more scans come in.",
+        "Too few scans yet: 2 scans over 40 minutes; sales rates need scans over about 2 hours, each at most 8 hours after the one before. Picks fill in as more scans come in.",
         "two scans 40 minutes apart")
     -- a feed import counts, Auctionator's scans do not; an interval over 8 hours does not count, nor a scan of 4 days ago
     Scans({ { "r", 4 * 1440 }, { "r", 700 }, { "r", 100, "api" }, { "b", 50 }, { "r", 30 }, { "r", 0 } })

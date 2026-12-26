@@ -124,7 +124,7 @@ function BUILD.steps(lines)
     end
 end
 
--- The groups of tabs in their colors (the Auction House window's too), one line per tab in their order with what it needs, then the lists of Items
+-- The groups of tabs in their colors (the Auction House window's too), one line per tab in their order with what it needs, its details under it, then the lists of Items
 function BUILD.tabs(lines)
     local tabs = FM.GUIDE.tabs
     for _, group in ipairs(FM.TableTabGroups and FM.TableTabGroups(true) or {}) do
@@ -137,6 +137,8 @@ function BUILD.tabs(lines)
             if entry.needs then text = text .. " Needs " .. Sentence(entry.needs) end
             if FM.TableTabChecked and not FM.TableTabChecked(tab.id) then text = text .. " (hidden in the settings)" end
             Line(lines, tab.label, text)
+            -- its details (Farm's), a line each: "Farm: Kills/h"
+            for _, more in ipairs(entry.more or {}) do Line(lines, tab.label .. ": " .. more.name, more.text) end
             -- the tab's own lists (Learn's Level up, FRV-539): "Learn > Level up"
             local byId = FM.TableUI and FM.TableUI.TAB_BY_ID or {}
             for _, id in ipairs(FM.GUIDE.tabLists and FM.GUIDE.tabLists[tab.id] or {}) do
@@ -173,7 +175,7 @@ function BUILD.clicks(lines)
             if click.section == section.id then
                 local keys = FM.GuideKeys(click) or "not bound"
                 if click.binding then keys = BoundKey(click.binding) or "not bound" end
-                local text = GREY .. click.where .. ":|r " .. click.text
+                local text = GREY .. click.where .. ":|r " .. FM.GuideWordText(click)
                 if click.tabs then text = text .. " " .. GREY .. TabNames(click.tabs) .. "|r" end
                 Line(lines, keys, text)
             end

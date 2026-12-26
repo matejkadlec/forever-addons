@@ -426,7 +426,7 @@ function FM.SnipeFromTable(key, price, units, mode, trace, resume)
         elseif why == "units" then
             FM.PrintError("Failed to snipe " .. Name(key) .. ": it has no max units (Settings > Sniper: Every sniped item needs max units).")
         else
-            FM.PrintError("Failed to snipe: the table has no buy price for it.")
+            FM.PrintError("Failed to snipe: the marketplace has no buy price for it.")
         end
         return false
     end

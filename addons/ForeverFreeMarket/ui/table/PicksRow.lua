@@ -180,7 +180,7 @@ function FM.PICKS_COUNT_UI.Empty(trade)
     if n and cover < need then
         local scans = ScansText(n, cover)
         return { code = "scans", short = "too few scans yet",
-            text = string_format("Too few scans yet: %s; sales rates need scans over about %s. Picks fill in as more scans come in.",
+            text = string_format("Too few scans yet: %s; sales rates need scans over about %s, each at most 8 hours after the one before. Picks fill in as more scans come in.",
                 scans, MinutesText(need)),
             head = "No pick: too few scans yet",
             tip = string_format("Picks are planned from sales rates. An item's sales rate needs scans over about %s of the last 3 days, each at most 8 hours after the one before. Yours: %s.",

@@ -191,12 +191,12 @@ local function ListingNote(key, listed)
             FM.FormatAge(PP.P.now - e.t)), GREY
     end
     if info.lists == 0 then
-        return "Your auctions were never read: open the Auctions tab at the AH once. Until then only what you posted "
+        return "Your auctions were never read: open the Auction House once. Until then only what you posted "
             .. "in the last 24h counts.", ORANGE
     end
     local age = PP.P.now - info.newest
     if age > LONGEST_LISTING then
-        return string_format("Your auctions were last read %s ago (the Auctions tab at the AH reads them): only what you "
+        return string_format("Your auctions were last read %s ago (opening the Auction House reads them): only what you "
             .. "posted since counts.", FM.FormatAge(age)), ORANGE
     end
     return string_format("Your listings: none known (auctions last read %s ago, posts since counted).", FM.FormatAge(age)), GREY

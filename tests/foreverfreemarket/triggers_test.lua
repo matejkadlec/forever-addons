@@ -755,6 +755,15 @@ H.test("triggers: the tooltips name the ticked triggers, those of a plan and tho
     H.eq(FM.AutoTriggersText(true), "nothing", "none of theirs")
     Tick(FM, { "late", "character" })
     H.same({ FM.AutoTriggersText(), FM.NextPlanText() }, { "nothing", "Refresh" }, "neither makes a plan to wait for")
+    -- FRV-901: the data feed's is named and counted only while its AddOn is installed; its saved tick stays
+    Tick(FM, { "scan", "feed", "buy" })
+    FM.FeedInstalled = function() return false end
+    H.same({ FM.AutoTriggersText(), FM.AutoTriggersText(true), FM.NextPlanText() },
+        { "Deep scan, Purchases", "Deep scan", "a deep scan or a purchase or Refresh" }, "without the feed")
+    H.eq(FM.GetSettings().tableAutoFeed, true, "still saved as ticked")
+    FM.FeedInstalled = function() return true end
+    H.same({ FM.AutoTriggersText(), FM.AutoTriggersText(true), FM.NextPlanText() }, { "Deep scan, Data feed import, Purchases",
+        "Deep scan, Data feed import", "an Auto-refresh trigger or Refresh" }, "with it")
     H.eq(FM.CauseText("buy+mail"), FM.TIMING_WHY.buy .. " and " .. FM.TIMING_WHY.mail, "a pass of two causes")
 end)
 

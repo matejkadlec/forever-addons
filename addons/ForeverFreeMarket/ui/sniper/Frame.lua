@@ -299,7 +299,6 @@ local function CreateList(f)
 
     f.empty = Text(f, "GameFontDisable", "CENTER", 0, 0, box, "CENTER")
     f.empty:SetWidth(LIST_W - 40)
-    f.empty:SetText("No items yet. Add one above, or send a row of the marketplace here (its right-click menu, or Shift+LMB).")
 end
 
 -- The budget at the bottom (FRV-94): "Automatically refresh budget", the budget row, "Set budget manually"
@@ -310,7 +309,7 @@ local function CreateBudget(f)
         Settings().snipeAutoRefresh = self:GetChecked() and true or false
     end)
     auto:SetScript("OnEnter", function(self)
-        Tooltip(self, "ANCHOR_TOP", "Automatically refresh budget", "Refresh budget when you reopen the snipe window.")
+        Tooltip(self, "ANCHOR_TOP", "Automatically refresh budget", "Refresh budget when you reopen the sniper window.")
     end)
     auto:SetScript("OnLeave", HideTooltip)
     f.autoCheck = auto

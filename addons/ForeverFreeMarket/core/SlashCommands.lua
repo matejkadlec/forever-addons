@@ -214,7 +214,7 @@ end
 local function Exclude(command, rest)
     local keys = FM.KeysFromText(rest)
     if #keys == 0 then
-        FM.PrintError("Give item links (shift click) or item IDs. Or right-click the row in the table.")
+        FM.PrintError("Give item links (shift click) or item IDs. Or right-click its row in the marketplace.")
         return
     end
     for _, key in ipairs(keys) do FM.SetExcluded(key, command == "exclude") end

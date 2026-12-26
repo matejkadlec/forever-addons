@@ -481,6 +481,7 @@ function FM.TourWorld()
     w.rowTips = s.rowTips ~= false
     w.dynamicPicks = s.tablePicksDynamic and true or false
     w.requireUnits = s.snipeRequireUnits ~= false
+    w.itemClicks = FM.GuideKeys("item.find") ~= nil and FM.GuideKeys("item.history") ~= nil
     w.table = FM.TableShown and FM.TableShown() or false
     w.tab = FM.TableTabShown and FM.TableTabShown() or nil
     w.tabs, w.ahTabs = ShownTabs()

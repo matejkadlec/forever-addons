@@ -111,6 +111,8 @@ H.test("help: Tabs lists the groups and every tab in the strip's order with what
     local labels = {}
     for _, tab in ipairs(FM.TableTabs) do
         labels[#labels + 1] = tab.label
+        -- Farm's details under it (FRV-902)
+        for _, more in ipairs(FM.GUIDE.tabs[tab.id].more or {}) do labels[#labels + 1] = tab.label .. ": " .. more.name end
         -- Learn's Level up under Learn (FRV-539)
         if tab.id == "learn" then labels[#labels + 1] = "Learn > Level up" end
     end
@@ -174,6 +176,21 @@ H.test("help: Clicks and keys lists every click under its section, the keys as t
     H.eq(TermOf(key), "CTRL-F", "another one")
     FM.SetAHKey(nil)
     H.eq(TermOf(key), "not bound", "off")
+end)
+
+-- FRV-901: Auto-refresh's entry names the data feed only while the feed's AddOn is installed
+H.test("help: no click names the data feed without its AddOn", function()
+    local FM = Page()
+    local installed = false
+    FM.FeedInstalled = function() return installed end
+    local function Feeds()
+        local n = 0
+        for _, line in ipairs(FM.HelpLines("clicks")) do if line.text:find("%f[%w]feed%f[%W]") then n = n + 1 end end
+        return n
+    end
+    H.eq(Feeds(), 0, "without it")
+    installed = true
+    H.eq(Feeds(), 1, "with it: Auto-refresh")
 end)
 
 H.test("help: Sniper, Commands by level, Words with their sentences", function()

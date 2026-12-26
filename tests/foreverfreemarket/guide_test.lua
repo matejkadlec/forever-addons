@@ -320,7 +320,7 @@ local HELP_BEFORE = {
     { "off", "Turn the marketplace and the sniper off (the scans, logs and tooltips go on)" },
     { "market <on|off>", "Turn the marketplace on or off: its window and its plan" },
     { "sniper <on|off>", "Turn the sniper on or off: its window and its searches" },
-    { "snipe", "Open or close the snipe window (sniping runs while it is open at the AH)" },
+    { "snipe", "Open or close the sniper window (sniping runs while it is open at the AH)" },
     { "upgrades", "Open the marketplace on Upgrades: gear on the AH that beats what you wear (needs Pawn)" },
     { "watch <item link or ID>", "Watch an item's price: its price watch (or right-click a row > Watch item price...)" },
     { "watchlist", "Open the marketplace on the Watchlist: your price watches" },
