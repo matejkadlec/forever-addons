@@ -58,6 +58,7 @@ local PROBLEMS = {
     noplace = "it could not get behind your chat channels; it tries again after your next login",
     nocall = "this game client has no temporary channels",
     off = "the marketplace is disabled",
+    unshared = "sharing is off",
 }
 
 -- The state of the way to its place. ready = the number a check found it on behind the player's channels: nothing is sent
@@ -75,6 +76,12 @@ local listChanges = 0
 local function Plain(value)
     if FM.IsSecret(value) or type(value) ~= "string" then return nil end
     return value
+end
+
+-- Why the channel is not wanted: no yes to sharing (share/Consent.lua), or the marketplace is off; nil while it is wanted
+local function WhyOff()
+    if FM.ShareOn() then return nil end
+    return FM.ShareAnswer() == "yes" and "off" or "unshared"
 end
 
 -- The number of a channel by its name, 0 while not joined
@@ -242,7 +249,7 @@ local function PlaceStep(number, held)
 end
 
 -- Join, leave or place the channel; returns the seconds until the next check, nil when none is needed. In a fight nothing
--- is tried. changedNow: the player just switched the marketplace on or off, so the tries start over. unsettled: the
+-- is tried. changedNow: the player just switched the marketplace or sharing on or off, so the tries start over. unsettled: the
 -- channel list changed since the check was scheduled, so a join waits for it to be quiet (leaving never waits, nor do the
 -- steps under way: they change the list themselves, and each reads it anew)
 function C.Update(changedNow, unsettled)
@@ -253,8 +260,9 @@ function C.Update(changedNow, unsettled)
     if changedNow then
         S.joins, S.moves, S.holds, S.holdLeaves, S.leaves, S.failed = 0, 0, 0, 0, 0, false
     end
-    local wanted = FM.MarketEnabled()
-    if not wanted then S.ready, S.problem = nil, "off" end
+    local off = WhyOff()
+    local wanted = off == nil
+    if not wanted then S.ready, S.problem = nil, off end
     local held = Held()
     if InCombatLockdown() then
         S.placing, S.holds = false, 0
@@ -304,7 +312,7 @@ function C.Schedule(delay, instead)
     end)
 end
 
--- The marketplace was switched on or off (FM.SetPartEnabled): the channel follows at once
+-- The marketplace or sharing was switched on or off (FM.ShareFollow): the channel follows at once
 function C.Follow()
     if not C.started then return end
     local again = C.Update(true)
@@ -329,7 +337,7 @@ end
 function C.Describe()
     local number = C.Ready()
     if number then return string_format("joined as number %d, behind your chat channels", number) end
-    local why = PROBLEMS[S.problem or "waiting"]
+    local why = PROBLEMS[WhyOff() or S.problem or "waiting"]
     number = NumberOf(C.NAME)
     if number > 0 then return string_format("joined as number %d, not used yet: %s", number, why) end
     return "not joined: " .. why

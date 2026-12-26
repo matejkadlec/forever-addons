@@ -1,10 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.236.3
-
-- An auction you cancelled while Forever Free Market was off no longer counts as sold. Your next visit to the mailbox decides: without its sale mail, Picks takes it as not sold. Batches of the last days that were counted wrong are corrected too
-
-## 1.236.2
+## 1.237.0
 
 First release on CurseForge. It needs ForeverArtisan, which the CurseForge app installs with it.
 
@@ -17,7 +13,7 @@ First release on CurseForge. It needs ForeverArtisan, which the CurseForge app i
 - **Buying, Selling and Cancelling** in the Auction House window: buy with live prices, post what you hold, and see and cancel the auctions somebody undercut
 - **The sniper** (`Y`) searches your items over and over. While its window is open at the Auction House, one step of the mouse wheel buys an offer at or under your price, never above it and never more than its budget. Read its section in the README before you use it
 - **Item tooltips** say what your units cost you, the least to sell one for, how many of them sold and what crafting one costs now. Price watches tell you when an item drops to a price or rises to one
-- **Shared market data:** the copies of all players on your realm and faction talk over a hidden channel. This is always on and has no setting. This version sends only its version number; a later one that sends more says so in its changelog. Your character's name is on every message. What is sent and what never is: "Shared market data" in the README
+- **Shared market data:** a dialog after your first login offers a deal: share the prices your scans see and get those of all players on your realm and faction, or neither. Nothing is sent or received before you say yes, and "Share market data" in the settings changes your answer at any time. This version sends only its version number; a later one that sends more says so in its changelog. Your character's name is on every message. What is sent and what never is: "Shared market data" in the README
 - The first plan needs about two hours of scans. `/ffm tour` shows you around, `/ffm help` explains everything
 - Optional: Auctionator, Pawn (for Upgrades), Questie (for Farm), TomTom and Forever Craft Queue
 - Settings: `/ffm options`

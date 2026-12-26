@@ -6,7 +6,7 @@ local _, FM = ...
 --     row, every tab's filters and the sniper's budget (WINDOW_KEYS and FM.CHAR_FILTERS), whichever choice; how many of
 --     the settings to reset all characters share; Reset and Cancel
 --   * FM.ResetSettings(tabName, windows): those settings back to FM.DEFAULTS, only the ones that differ. Never "Enable
---     marketplace" and "Enable sniper" (FM.PART_KEYS), saved data or the place of a window
+--     marketplace" and "Enable sniper" (FM.PART_KEYS), "Share market data" (share/Consent.lua), saved data or the place of a window
 --   * the game's own Defaults (the page's OnDefault): every tab, nothing of the windows, no question
 --   * what a reset changed is kept as it was until the next /reload (resets); its chat line's "[Undo]" brings it back,
 --     each value where it came from: the account's table, the character's own or its filters (FM.SettingHome)
@@ -279,7 +279,7 @@ local function Create(page)
     note:SetPoint("TOPLEFT", box, "TOPLEFT", 20, -152)
     note:SetWidth(BOX_W - 40)
     note:SetJustifyH("LEFT")
-    note:SetText("Enable marketplace and Enable sniper stay as they are. A chat line offers Undo until the next /reload.")
+    note:SetText("Enable marketplace, Enable sniper and Share market data stay as they are. A chat line offers Undo until the next /reload.")
     f.reset = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
     f.reset:SetSize(100, 22)
     f.reset:SetPoint("BOTTOMRIGHT", box, "BOTTOM", -6, 14)

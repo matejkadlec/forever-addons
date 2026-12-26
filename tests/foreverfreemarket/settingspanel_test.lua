@@ -36,6 +36,8 @@
 --     sniper" with three choices, the Amount dialog selected, "Add it without max units" greyed with why while the
 --     requirement is on and pickable once it is off (on again, the dialog is the choice shown); the footnote under it;
 --     each switch and Defaults tell the sniper (FM.SnipeUnitsRuleChanged); the sniper off greys all three
+--   * FRV-1171: General's "Share market data" shows and changes the account's answer, its tooltip is the dialog's text
+--     and no Defaults changes it
 -- How the page looks (nothing overlapping, nothing past the canvas) is the in-game test's job.
 
 local H = require("harness")
@@ -551,6 +553,43 @@ H.test("settings page: General's switches in their order, with their defaults an
     H.same({ close.enabled, close.checked, FM.GetSettings().closeWithAH }, { false, true, true }, "greyed again, its value kept")
     H.same({ CheckOf(made, "snipeChat").checked, CheckOf(made, "snipeReopen").checked }, { true, true }, "Sniper's two, on")
     H.eq(plans(), 0, "none is an input of the plan")
+end)
+
+-- FRV-1171: "Share market data" is the answer to the dialog's question, no setting: it shows and gives it, with the
+-- dialog's text as its tooltip, and no Defaults changes it
+H.test("settings page: Share market data shows and changes the account's answer, Defaults leave it alone", function()
+    local FM, made, plans, env = Load(nil, false, false, function(FM)
+        FM.SHARE_TERMS = 1
+        FM.ShareAnswer = function() return FM.db.shareAnswer and FM.db.shareAnswer.answer end
+        FM.SetShareAnswer = function(yes) FM.db.shareAnswer = { answer = yes and "yes" or "no", terms = 1 } end
+    end)
+    local box
+    for _, f in ipairs(made.checks) do
+        if f.answer then
+            H.eq(box, nil, "one such checkbox")
+            box = f
+        end
+    end
+    H.same({ box.Text:GetText(), box.checked }, { "Share market data", false }, "off while there is no answer")
+    local tip = {}
+    env.GameTooltip = { SetOwner = function() end, Show = function() end, Hide = function() end,
+        AddLine = function(_, text) tip[#tip + 1] = text end }
+    env.GameTooltip_SetTitle = function(_, text) tip[#tip + 1] = text end
+    box.scripts.OnEnter(box)
+    H.eq(table.concat(tip, "\n"):find(FM.ShareAskText(), 1, true) ~= nil, true, "the dialog's text is its tooltip")
+    box.checked = true
+    box.scripts.OnClick(box)
+    H.same({ FM.db.shareAnswer.answer, box.checked }, { "yes", true }, "ticked: yes")
+    Defaults(made, false)
+    FM.SettingsPage().OnDefault()
+    H.same({ FM.db.shareAnswer.answer, box.checked }, { "yes", true }, "Defaults and the game's own leave it")
+    box.checked = false
+    box.scripts.OnClick(box)
+    H.same({ FM.db.shareAnswer.answer, box.checked }, { "no", false }, "unticked: no")
+    FM.db.shareAnswer = { answer = "yes", terms = 1 }
+    FM.RefreshSettingsPanel()
+    H.eq(box.checked, true, "answered in the dialog: the open page follows")
+    H.eq(plans(), 0, "no input of the plan")
 end)
 
 -- FRV-637: "Chat line after each computing" is /ffm perf on and off; Defaults switches it off
@@ -1239,7 +1278,9 @@ H.test("settings page: the offer and purchase sounds, off by default, their rows
     local FM, made, plans = Load(nil)
     local s = FM.GetSettings()
     local at = {}
-    for i, f in ipairs(made.checks) do at[f.settingKey or f.part] = i end
+    for i, f in ipairs(made.checks) do
+        if f.settingKey or f.part then at[f.settingKey or f.part] = i end
+    end
     H.eq(at.snipeOfferSound < at.snipePurchaseSound and at.snipePurchaseSound < at.snipeConfirmClick, true,
         "offer, purchase, then Confirm every purchase")
     for _, kind in ipairs({ "Offer", "Purchase" }) do

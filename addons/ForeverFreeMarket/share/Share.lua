@@ -4,7 +4,8 @@ local _, FM = ...
 -- channel, reads what others send, says hello, and /ffm share.
 -- Nothing about the channel is written into the chat by itself (the maintainer's decision, FRV-1168): only /ffm share prints.
 -- share/Protocol.lua holds the format, the queue and its budgets, share/Channel.lua how the channel is joined.
--- Always on (the maintainer's decision, FRV-813): no setting; it stops while the marketplace is switched off.
+-- Only after the player said yes (share/Consent.lua, FRV-1171; always on until 1.236): without that yes, and while the
+-- marketplace is switched off, nothing is sent and nothing that arrives is read.
 -- Now only the hello is sent: the AddOn's version. A copy says it once after joining and asks for the others' ("?"); one of
 -- them answers, after a random moment and only when no other did, so a login costs two messages however many copies
 -- there are. The records of FRV-820, FRV-822 and FRV-824 go through FM.ShareSend and an entry of TAKE.
@@ -94,7 +95,7 @@ end
 -- Send the next message when it may go out. Without the channel, while a test runs or while the queue is held nothing is
 -- waited for: C.OnReady, the test's end or the end of the lockdown looks again
 Pump = function()
-    if S.probe or not FM.MarketEnabled() then return end
+    if S.probe or not FM.ShareOn() then return end
     local number = C.Ready()
     if not number then return end
     local queue, now = S.queue, GetTime()
@@ -112,9 +113,9 @@ Pump = function()
 end
 
 -- Queue a record of a kind (P.KINDS) for your auction house; a key replaces one that still waits under it. False when it
--- cannot be sent (the marketplace off, not printable, too long, no auction house read yet, too many waiting)
+-- cannot be sent (sharing or the marketplace off, not printable, too long, no auction house read yet, too many waiting)
 function FM.ShareSend(kind, body, key)
-    if not FM.MarketEnabled() then return false end
+    if not FM.ShareOn() then return false end
     if not S.queue:Push(kind, P.Write(kind, HouseTag(), body), key) then return false end
     Pump()
     return true
@@ -131,9 +132,14 @@ function C.OnReady()
     Pump()
 end
 
--- The marketplace was switched on or off (FM.SetPartEnabled)
+-- The marketplace was switched on or off (FM.SetPartEnabled) or sharing was (FM.SetShareAnswer)
 function FM.ShareFollow()
-    if not FM.MarketEnabled() then
+    if FM.ShareAnswer() ~= "yes" then
+        -- what the others sent goes; turned on again, it starts as after a login and asks for it with a new hello
+        S.queue:Clear()
+        S.senders = P.NewSenders()
+        S.greeted = false
+    elseif not FM.MarketEnabled() then
         S.queue:Clear()
         -- a hello that never went out is said after the next join
         if not S.queue.sent.h then S.greeted = false end
@@ -179,7 +185,7 @@ FM.On("CHAT_MSG_ADDON", function(prefix, text, distribution, sender, _, _, numbe
         OnProbeMessage(Plain(text))
         return
     end
-    if prefix ~= PREFIX or not FM.MarketEnabled() then return end
+    if prefix ~= PREFIX or not FM.ShareOn() then return end
     -- only the channel, never a whisper, which could aim made-up records at one player
     if Plain(distribution) ~= "CHANNEL" or not C.IsOurs(number, name) then
         Add(S.dropped, "elsewhere")
@@ -271,8 +277,20 @@ local function Versions()
     return parts[1] and table_concat(parts, ", ") or "none"
 end
 
--- The lines of /ffm share: { label, value }
+-- The first line of /ffm share by the answer; nil = not asked yet
+local SHARING = "Sharing market data:"
+local WHERE = " \"" .. FM.GUIDE.shareAsk.setting .. "\" in " .. FM.SLASH_COMMAND .. " options, General"
+
+-- The lines of /ffm share: { label, value }; without a yes only that it is off, where to turn it on and the channel
 function FM.ShareLines()
+    local answer = FM.ShareAnswer()
+    if answer ~= "yes" then
+        return {
+            { SHARING, "off" .. (answer == nil and " (you have not answered yet)" or "")
+                .. ": nothing is sent or received. Turn it on with" .. WHERE },
+            { "Shared channel:", C.Describe() },
+        }
+    end
     local queue, now = S.queue, GetTime()
     local _, _, why = queue:Next(now)
     if #queue.waiting > 0 and not S.probe then
@@ -284,6 +302,7 @@ function FM.ShareLines()
     end
     if queue.lost > 0 then dropped[#dropped + 1] = queue.lost .. " of your own, never sent" end
     return {
+        { SHARING, "on. Turn it off with" .. WHERE },
         { "Shared channel:", C.Describe() },
         { "Sent:", string_format("%s; the game's last answer: %s; waiting: %d%s", Kinds(queue.sent), queue.last or "none yet",
             #queue.waiting, #queue.waiting > 0 and WAITS[why] and (" (" .. WAITS[why] .. ")") or "") },
