@@ -487,6 +487,8 @@ H.test("/fpg games and /fpg rates", function()
     end
     Has(Type("games"), "No battleground recorded yet")
     Has(Type("rates"), "Warsong Gulch: not known yet (0 of 3 games played to the end), estimate: 2 marks a game")
+    Char(env).games = Games({ { WSG, "win", 15, 600, 3 } })
+    Has(Type("rates"), "Warsong Gulch: not known yet (1 of 3 games played to the end), estimate: 2.3 marks a game")
     env.date = os.date
     Char(env).games = Games({ { WSG, "win", 15, 600, 3, { queue = 300, group = 2, kills = 4, deaths = 1 } },
         { WSG, "loss", 15, 300, 1, { queue = 300 } }, { WSG, "loss", 30, 300, 1, { queue = 300, capped = true } } })
