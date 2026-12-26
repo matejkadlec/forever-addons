@@ -793,6 +793,13 @@ H.test("auctions: others at your price: gear by its variant, rows of several auc
     -- one at its price whose variant is not known
     FM.live[SWORD].unread = { { P, 1 } }
     H.eq(Shown(FM, 105), "Yes 1+ (1+)", "may be an Owl")
+    -- one under its price whose variant is not known: the Owl listed after yours sells first either way (review round 1 of PR 455)
+    FM.live[SWORD].unread = { { 900, 1 } }
+    H.eq(Shown(FM, 105), "Yes 1+ (1+)", "the Owl before it is known")
+    H.eq(FM.AuctionsUndercut(ByAid(FM)[B(105)]), true, "Cancel undercut takes it")
+    Search(FM, env, SWORD, "i", 60, { { P, 105, true, 1, OWL }, { P, 103, nil, 1, OWL } })
+    FM.live[SWORD].unread = { { 900, 1 } }
+    H.eq(Shown(FM, 105), "? ?", "with only an older Owl at the price it is not told")
     -- a Bear alone before it
     Search(FM, env, SWORD, "i", 60, { { P, 109, nil, 1, BEAR }, { P, 105, true, 1, OWL }, { P, 103, nil, 1, OWL } })
     H.eq(Shown(FM, 105), "No 0", "another variant at its price is no undercut")

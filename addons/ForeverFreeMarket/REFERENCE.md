@@ -5563,7 +5563,7 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
     sells first (1.227, FRV-1005; in brackets their auctions, where the view tells them: a snapshot, or an item sold per auction; "+" when there may be
     more). Lowest = the cheapest unit of others. Your own auctions never count, and each of several at one price has its own
     Ahead. Nothing on an ended row
-  * **Undercut** (1.232.2, FRV-1142) = **Yes** when at least one unit of somebody else is known to sell before yours: a lower
+  * **Undercut** (1.232.3, FRV-1142) = **Yes** when at least one unit of somebody else is known to sell before yours: a lower
     price, or exactly your price and listed after yours. **No** only when nobody sells before yours. **"?"** when nobody is
     known to, but others are at your price and the view does not tell the order (below), or the first part of a long answer
     ends before your auction; Ahead ("0+") and Lowest stay shown then. Cancel undercut, its number, the footer, the sort and
@@ -5584,7 +5584,7 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
     variant only, read from your auctions at the AH: a search tells each variant's listings, a snapshot the cheapest of
     each variant and how many there are ("1+" when more of it may lie under your price). "?" until the read told your
     auction's variant (an auction posted since: the read after it), and while listings whose variant is not known yet
-    lie under your price and none of yours does (the Undercut scan tells). The Battle.net feed's snapshot counts your own
+    lie under your price and none of your variant is known to sell before yours (the Undercut scan tells). The Battle.net feed's snapshot counts your own
     auctions too (every character's); they are taken out by the last reads of your auctions (1.225.3, FRV-911,
     `FM.OwnInFeed`). When your own is the variant's cheapest and the count says that others list it, a dearer one of yours
     reads "?", never undercut: the snapshot does not tell their price. So it does while the cheapest has the price of an

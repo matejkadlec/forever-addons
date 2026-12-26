@@ -383,8 +383,8 @@ local function Market(row, view, now, running)
         if level[1] == row.unit then unknown = unknown + level[2] end -- may be of its variant
     end
     if view.unread and view.unread[1] and view.unread[1][1] < row.unit then
-        -- listings whose variant is not known are under your price: none of yours under it cannot be told
-        if cheaper == 0 then
+        -- listings whose variant is not known are under your price: whether one of its variant sells first cannot be told
+        if cheaper + before == 0 then
             row.unknownUnder = view.unread[1][1]
             return
         end
@@ -893,7 +893,7 @@ FM.AUCTIONS_COLUMNS = {
         sort = function(r) return r.unit end },
     { title = "Units", tip = "Units: of this auction (a running one: what is left of it). All your running units of the item are in the row tooltip.", width = 45,
         text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
-    { title = "Undercut", tip = FM.GuideWordTip("undercut", "An item with \"of the ...\" variants is judged on your auction's variant only; \"?\" also while listings whose variant is not known are under your price, or the Battle.net feed names only your own cheaper auction (or one at the price of yours that ended since) and others may be behind it. A grey Yes: the view is over an hour old (the row's tooltip says how old)."), -- Undercut and Ahead start with their words of the help page (core/Guide.lua, FRV-449)
+    { title = "Undercut", tip = FM.GuideWordTip("undercut", "An item with \"of the ...\" variants is judged on your auction's variant only; \"?\" also while the only ones that may sell before yours are listings under your price whose variant is not known, or the Battle.net feed names only your own cheaper auction (or one at the price of yours that ended since) and others may be behind it. A grey Yes: the view is over an hour old (the row's tooltip says how old)."), -- Undercut and Ahead start with their words of the help page (core/Guide.lua, FRV-449)
         width = 65, text = function(r)
             return MarketText(r, r.undercut, r.undercut and (RED .. "Yes|r") or (GREEN .. "No|r"))
         end, sort = function(r)
