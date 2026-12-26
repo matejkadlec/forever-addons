@@ -108,7 +108,8 @@ local function AnnounceWaiting(plan)
     local aim, key = plan and ns.StepToDo(plan), waiting
     waiting = nil
     if aim and aim.now and ns.StepKey(aim) == key and ns.GetDB().enabled and ns.GetDB().alertAim then
-        Announce(string_format(L.ALERT_AIM_SCREEN, ns.ItemsText(aim, ns.ItemName)), ns.GetDB(), PlayKit)
+        Announce(ns.UseSealText(aim, ns.ItemName) or string_format(L.ALERT_AIM_SCREEN, ns.ItemsText(aim, ns.ItemName)),
+            ns.GetDB(), PlayKit)
     end
 end
 
@@ -129,14 +130,16 @@ end
 
 local TELL = {
     aim = function(due, plan, state)
-        ns.Print(L.ALERT_AIM, WhatAndWhere(due.step, state.faction))
+        local use = ns.UseSealText(due.step, Item)
+        ns.Print(use and L.ALERT_SEAL or L.ALERT_AIM, use or WhatAndWhere(due.step, state.faction))
         waiting = ns.StepKey(due.step)
         AnnounceWaiting(plan)
     end,
     honor = function(due, plan, state)
         local text = L.ALERT_HONOR_NOTHING
         if due.step then
-            text = string_format(L.ALERT_HONOR_BUY, WhatAndWhere(due.step, state.faction))
+            text = ns.UseSealText(due.step, Item)
+                or string_format(L.ALERT_HONOR_BUY, WhatAndWhere(due.step, state.faction))
         elseif plan.aim then
             text = string_format(L.ALERT_HONOR_SAVE, ns.ItemsText(plan.aim, Item))
         end

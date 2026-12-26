@@ -949,7 +949,7 @@ ns.ENCHANT_SLOTS = { "head", "neck", "shoulder", "back", "chest", "wrist", "hand
     "twohand", "ranged", "shield", "held" }
 
 -- How a profile fights: "ranged", "magic" or "melee"
-local function FighterOf(profile)
+function ns.FighterOf(profile)
     local weights = ns.WEIGHTS[profile].stats
     return weights.RANGED_DPS and "ranged" or weights.SPELL_POWER and "magic" or "melee"
 end
@@ -968,15 +968,19 @@ local PERCENTS = {
 }
 
 -- An enchant's stats as ns.StatsValue knows them, for a profile and class: a percent as its rating, weapon damage as
--- damage per second, health and mana as the stat that gives them, a school only for who uses it
-function ns.EnchantStats(spell, slot, profile, class)
-    local stats, fighter = {}, FighterOf(profile)
+-- damage per second, health and mana as the stat that gives them, a school only for who uses it. own: only for a Pawn
+-- scale, { [a spell chance] = true } for those it weighs apart from the other attacks' (they keep their name, as every
+-- school does: the scale says what it is worth)
+function ns.EnchantStats(spell, slot, profile, class, own)
+    local stats, fighter = {}, ns.FighterOf(profile)
     local function Add(stat, amount)
         stats[stat] = (stats[stat] or 0) + amount
     end
     for stat, amount in pairs(ns.ENCHANTS[spell].stats) do
         local percent, school = PERCENTS[stat], stat:match("^(%u+)_DAMAGE$")
-        if percent then
+        if own and (school or own[stat]) then
+            Add(stat, amount)
+        elseif percent then
             if percent[fighter] then
                 Add(percent[1], amount * ns.RATINGS[percent[1]])
             end
@@ -995,16 +999,16 @@ function ns.EnchantStats(spell, slot, profile, class)
     return stats
 end
 
--- What an enchant is worth in a slot, nil while its amount is not known. by: { profile = the built-in one, class,
--- worth = a function giving stats their points (nil: the profile's), factor = how those points compare with the
--- profile's (nil: 1) }
+-- What an enchant is worth in a slot, nil while its amount is not known. by: { profile = the built-in one (for a Pawn
+-- scale the one that fights as the scale does), class, worth = a function giving stats their points (nil: the
+-- profile's), own = as ns.EnchantStats takes it, factor = how those points compare with the profile's (nil: 1) }
 function ns.EnchantValue(spell, slot, by)
     local enchant = ns.ENCHANTS[spell]
     local flat = ns.ENCHANT_VALUES[enchant.enchant]
     if enchant.unknown and not flat then
         return nil
     end
-    local stats = ns.EnchantStats(spell, slot, by.profile, by.class)
+    local stats = ns.EnchantStats(spell, slot, by.profile, by.class, by.own)
     local value = by.worth and by.worth(stats) or ns.StatsValue(stats, ns.WEIGHTS[by.profile].stats)
     if type(flat) == "table" then
         flat = flat[by.profile]

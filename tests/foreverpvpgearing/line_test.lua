@@ -271,6 +271,25 @@ H.test("a seal: bought and used, or only used", function()
     H.same(ns.OffersOf(Step({ FEET, FEET_EPIC, HANDS }, 0), {}), { FEET, FEET_SEAL, HANDS }, "with the blue piece")
 end)
 
+H.test("a step whose seals are all held has no vendor, one with a piece to buy keeps it", function()
+    local ns = Load()
+    local hands = ns.ITEMS[HANDS].epic
+    local free = { now = true, price = { honor = 0, gold = 0, marks = {} } }
+    local one, two = Step({ FEET_EPIC }, 0, nil, free), Step({ FEET_EPIC, hands }, 0, nil, free)
+    H.eq(ns.StepVendor(one, "Alliance"), nil, "one seal")
+    H.eq(ns.StepVendor(two, "Alliance"), nil, "two")
+    H.eq(ns.StepLine(two, Context()), "Use your Premier Emboldened Feet Seal on your Premier Chainmail Boots. Use your "
+        .. Name(ns.SEALS.hands.item) .. " on your Premier Chainmail Gauntlets", "the line for two")
+    H.eq(ns.ShortLine(one, Context()), "use the seal you have", "the short line")
+    H.eq(ns.ShortLine(two, Context()), "use the seals you have", "for two")
+    H.eq(ns.ToGoText(one, Context()), "Use your Premier Emboldened Feet Seal on your Premier Chainmail Boots",
+        "after a battleground")
+    -- the epic boots' seal is held, the gauntlets have to be bought
+    local bundle = Step({ FEET_EPIC, HANDS }, 0, nil, { now = true })
+    H.eq(ns.StepVendor(bundle, "Alliance").name, "Captain Dirgehammer", "a piece to buy")
+    Has(ns.StepLine(bundle, Context()), "you can buy them now: Captain Dirgehammer")
+end)
+
 H.test("in the chat what is missing is light blue, the words stay", function()
     local ns = Load()
     local function Line(step, over)
@@ -641,4 +660,36 @@ H.test("the way without TomTom: the map's pin, never over the player's own, else
     env.pin = nil
     ns.ShowWay(12792)
     Has(Chat(), "[FPG] Your vendor: Lady Palanseer, Hall of Legends, Orgrimmar (about 37.2, 64.6)")
+end)
+
+-- A hunter of rank 9 who wears the blue boots and holds their seal: the epic ones are the aim, the only upgrade there is
+local function HoldsSeal(env)
+    env.honor, env.bags = 0, { { FEET_SEAL, 1 } }
+    env.UnitFactionGroup = function() return "Alliance" end
+    env.GetInventoryItemID = function(_, slot) return slot == 8 and FEET or nil end
+    env.GetInventoryItemLink = function(_, slot) return slot == 8 and "|Hitem:" .. FEET .. "::::|h[Boots]|h" or nil end
+    env.C_MajorFactions.GetMajorFactionProgressionInfo = function()
+        return { renownLevel = 9, renownReputationEarned = 300, renownLevelThreshold = 1500, currentWeekProgressiveMaxLevel = 12 }
+    end
+    env.C_Item.GetItemStats = function(link)
+        return { ITEM_MOD_AGILITY_SHORT = tonumber(link:match("item:(%d+)")) == FEET_EPIC and 500 or 1 }
+    end
+end
+
+H.test("an aim whose seal is held: no way to a vendor, and the alert says to use it", function()
+    local ns, env, Chat = Started({ trinketFirst = false }, nil, function(new)
+        HoldsSeal(new)
+        TomTom(new)
+    end)
+    H.eq(ns.GetPlan().aim.items[1], FEET_EPIC, "the aim")
+    local use = "Use your |Hitem:" .. FEET_SEAL .. "::::|h[Premier Emboldened Feet Seal]|h on your |Hitem:" .. FEET
+        .. "::::|h[Premier Chainmail Boots]|h"
+    H.eq(Chat(), "[FPG] You have the seal for your PvP reward: " .. use, "the chat")
+    H.eq(env.ForeverPvPGearingAlert.text:GetText(), "Use your Premier Emboldened Feet Seal on your Premier Chainmail Boots",
+        "the screen")
+    env.SlashCmdList.FPG("way")
+    H.eq(Count(env.ways), 0, "no waypoint")
+    H.eq(Chat(), "[FPG] No PvP reward to buy, so there is no vendor to go to", "/fpg way")
+    ns.ShowWindow()
+    H.eq(env.ForeverPvPGearingFrameWay:IsShown(), false, "no button in the window")
 end)

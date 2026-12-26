@@ -61,7 +61,13 @@ local PAWN_STATS = { ITEM_MOD_AGILITY_SHORT = "Agility", ITEM_MOD_STAMINA_SHORT 
     RANGED_DPS = "RangedDps", MELEE_DPS = "MeleeDps", CRIT_RATING = "CritRating", HIT_RATING = "HitRating",
     HASTE_RATING = "HasteRating", DODGE_RATING = "DodgeRating", FIRE_RESISTANCE = "FireResist",
     FROST_RESISTANCE = "FrostResist", NATURE_RESISTANCE = "NatureResist", SHADOW_RESISTANCE = "ShadowResist",
-    ARCANE_RESISTANCE = "ArcaneResist" }
+    ARCANE_RESISTANCE = "ArcaneResist", FIRE_DAMAGE = "FireSpellDamage", FROST_DAMAGE = "FrostSpellDamage",
+    ARCANE_DAMAGE = "ArcaneSpellDamage", SHADOW_DAMAGE = "ShadowSpellDamage", NATURE_DAMAGE = "NatureSpellDamage",
+    HOLY_DAMAGE = "HolySpellDamage", SPELL_CRIT_PERCENT = "SpellCritRating", SPELL_HIT_PERCENT = "SpellHitRating",
+    SPELL_HASTE_PERCENT = "SpellHasteRating" }
+-- The stats of a Pawn scale that tell how its owner fights. Attack power and plain weapon damage are two kinds'
+local LEANINGS = { melee = { "Strength", "MeleeDps", "FeralAp", "Ap", "Dps" }, ranged = { "RangedDps", "Rap", "Ap", "Dps" },
+    magic = { "SpellDamage", "Healing", "SpellPower" } }
 
 --------------------------------------------------------------------------------
 -- What values the items: a Pawn scale or a built-in profile
@@ -200,6 +206,11 @@ local function ValueOf(item, weights, ranged)
     return value
 end
 
+-- What a list of stats by Pawn's names is worth by one of its scales
+local function ScaleWorth(list, scale)
+    return tonumber((Pawn("PawnGetItemValue", list, nil, nil, scale, false, false, true))) or 0
+end
+
 -- What stats are worth, for the set bonuses and the enchants
 local function StatsWorth(stats, weights)
     if weights.profile then
@@ -220,17 +231,56 @@ local function StatsWorth(stats, weights)
             end
         end
     end
-    local function Worth(list)
-        return tonumber((Pawn("PawnGetItemValue", list, nil, nil, weights.scale, false, false, true))) or 0
+    return math_max(ScaleWorth(named, weights.scale), ScaleWorth(split, weights.scale))
+end
+
+-- The built-in profile that fights as a Pawn scale does, by the highest of its weights for each kind of attack: the
+-- class's own when that is its kind too, or when the scale says nothing
+local function ScaleProfile(scale, class)
+    local function Weight(stat)
+        return ScaleWorth({ [stat] = 1 }, scale)
     end
-    return math_max(Worth(named), Worth(split))
+    local function Leaning(kind)
+        local most = 0
+        for _, stat in ipairs(LEANINGS[kind]) do
+            most = math_max(most, Weight(stat))
+        end
+        return most
+    end
+    local usual = ns.CLASS_WEIGHTS[class]
+    local kind = ns.FighterOf(usual)
+    local most = Leaning(kind)
+    for _, other in ipairs({ "melee", "ranged", "magic" }) do
+        local weight = Leaning(other)
+        if weight > most then
+            kind, most = other, weight
+        end
+    end
+    if kind == ns.FighterOf(usual) then
+        return usual
+    elseif kind == "melee" then
+        return Weight("Agility") > Weight("Strength") and "agility" or "strength"
+    elseif kind == "magic" then
+        return Weight("Healing") > Weight("SpellDamage") and "healer" or "caster"
+    end
+    return "ranged"
+end
+
+-- { [a spell chance of ns.ENCHANTS] = true } for those a Pawn scale weighs by themselves. On Forever Pawn keeps the higher
+-- of the two weights under the plain name (PawnCorrectScaleErrors): then there is none here
+local function OwnSpellChances(scale)
+    local own = {}
+    for _, stat in ipairs({ "SPELL_CRIT_PERCENT", "SPELL_HIT_PERCENT", "SPELL_HASTE_PERCENT" }) do
+        own[stat] = ScaleWorth({ [PAWN_STATS[stat]] = 1 }, scale) ~= 0 or nil
+    end
+    return own
 end
 
 -- The set bonuses' worth ({ [spell] = worth }) for a class, and how the points of these weights compare with those of
--- the class's built-in profile (Pawn's can be on any scale), for what has a flat worth
-local function BonusWorth(weights, class, faction)
+-- a built-in profile (Pawn's can be on any scale; nil: the class's), for what has a flat worth
+local function BonusWorth(weights, class, faction, builtIn)
     local worth, ours, theirs, flat = {}, 0, 0, {}
-    local profile = { profile = weights.profile or ns.CLASS_WEIGHTS[class] }
+    local profile = { profile = weights.profile or builtIn or ns.CLASS_WEIGHTS[class] }
     for _, set in pairs(ns.SETS) do
         if ns.IsForClass(set.pieces[1], class, faction) then
             for _, bonus in ipairs(set.bonuses) do
@@ -258,9 +308,16 @@ function ns.EnchantBasis()
         return nil
     end
     local weights = Weights(char)
-    local _, factor = BonusWorth(weights, char.class, char.faction)
-    return { class = char.class, profile = weights.profile or ns.CLASS_WEIGHTS[char.class], factor = factor,
-        worth = weights.scale and function(stats) return StatsWorth(stats, weights) end or nil }, weights
+    local by = { class = char.class, profile = weights.profile }
+    if weights.scale then
+        by.profile, by.own = ScaleProfile(weights.scale, char.class), OwnSpellChances(weights.scale)
+        by.worth = function(stats)
+            return StatsWorth(stats, weights)
+        end
+    end
+    local _, factor = BonusWorth(weights, char.class, char.faction, by.profile)
+    by.factor = factor
+    return by, weights
 end
 
 --------------------------------------------------------------------------------

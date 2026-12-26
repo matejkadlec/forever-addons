@@ -131,3 +131,108 @@ H.test("/fpg enchants lists the best three of a slot", function()
     Has(Say("enchants Boots"), "shoulder")
     Has(Say("enchants"), ns.ENCHANT_SLOTS[1])
 end)
+
+--------------------------------------------------------------------------------
+-- With a Pawn scale (FRV-1092)
+--------------------------------------------------------------------------------
+
+local SCOURGE_POWER, MOJO, SIGHT = 29467, 24421, 24164  -- 15 Spell Power and 1% spell crit, 18, 18 and 1% spell hit
+local COUNTERWEIGHT, CRUSADER, SHIELD_CRIT, SPIKE = 7218, 20034, 1220623, 7216
+local FIRE, FROST, SHADOW = 25078, 25074, 25073         -- the gloves' 20 damage of one school
+
+-- Weights as Pawn 2.14.12's own scales have them (ClassicHawsJon.lua): a rating's is per 1%
+local ARCANE = { SpellDamage = 1, ArcaneSpellDamage = 0.95, FireSpellDamage = 0.1, FrostSpellDamage = 0.1, Intellect = 0.6,
+    Agility = 0.05, SpellHitRating = 6.96, SpellCritRating = 4.8, SpellHasteRating = 4.74 }
+local FERAL = { Strength = 1.3, Agility = 1, MeleeDps = 6, Ap = 0.4, FeralAp = 0.4, Healing = 0.025, CritRating = 5.1,
+    HitRating = 5.72, HasteRating = 3.45 }
+local TANK = { Strength = 0.33, Agility = 0.59, MeleeDps = 3.13, Ap = 0.06, Stamina = 1, CritRating = 2.4 }
+local HOLY = { Healing = 0.54, Intellect = 1, Agility = 0.05, SpellCritRating = 3.68, SpellHasteRating = 3.13 }
+local SURVIVAL = { Strength = 0.3, Agility = 1, MeleeDps = 6, RangedDps = 6, Ap = 0.55, Rap = 0.55, CritRating = 5.5,
+    HitRating = 9.4, HasteRating = 3.2 }
+
+-- What Pawn makes of a scale on Forever at login (PawnCombineStats): the higher weight under the plain name
+local function Merged(weights)
+    local merged = {}
+    for stat, weight in pairs(weights) do merged[stat] = weight end
+    for _, rating in ipairs({ "HitRating", "CritRating", "HasteRating" }) do
+        merged[rating] = math.max(merged[rating] or 0, merged["Spell" .. rating] or 0)
+        merged["Spell" .. rating] = nil
+    end
+    return merged
+end
+
+-- What the enchants of a slot are worth to a class with Pawn and this one scale: Worth(spell, slot), "not listed" for one
+-- that is worth nothing
+local function WithPawn(class, weights)
+    local ns, env = Load(nil, nil, function(new)
+        new.UnitFactionGroup = function() return "Alliance" end
+        new.UnitClass = function() return class, class, 1 end
+        new.PawnIsReady = function() return true end
+        new.PawnGetAllScalesEx = function() return { { Name = "Mine", IsVisible = true } } end
+        new.PawnGetItemValue = function(stats, _, _, scale)
+            local total = 0
+            for stat, amount in pairs(stats) do total = total + (weights[stat] or 0) * amount end
+            return scale == "Mine" and total or nil
+        end
+    end)
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.Advance(4)
+    local by, used = ns.EnchantBasis()
+    H.eq(used.scale, "Mine", "valued by the scale")
+    return function(spell, slot)
+        for _, entry in ipairs(ns.RankEnchants(slot, by)) do
+            if entry.spell == spell then return entry.value end
+        end
+        return "not listed"
+    end, ns, by
+end
+
+local function Near(value, expected, what)
+    H.eq(type(value), "number", what)
+    H.eq(math.abs(value - expected) < 0.0001, true, what .. ": " .. value .. ", expected " .. expected)
+end
+
+H.test("Pawn, a mage: a spell chance counts by the scale's weight, merged by Pawn or not", function()
+    for name, weights in pairs({ apart = ARCANE, merged = Merged(ARCANE) }) do
+        local Worth, ns, by = WithPawn("MAGE", weights)
+        Near(Worth(MOJO, "shoulder"), 18, name .. ", 18 Spell Power")
+        Near(Worth(SCOURGE_POWER, "shoulder"), 19.8, name .. ", 15 Spell Power and 1% spell crit")
+        Near(Worth(SIGHT, "head"), 24.96, name .. ", 18 Spell Power and 1% spell hit")
+        H.eq(ns.EnchantStatus(Link(ns.ENCHANTS[SCOURGE_POWER].enchant), "shoulder", by), "done", name .. ", the best is worn")
+        H.eq(Worth(COUNTERWEIGHT, "twohand"), "not listed", name .. ", melee haste is nothing to a mage")
+        H.eq(Worth(CRUSADER, "twohand"), "not listed", name .. ", nor is Crusader")
+    end
+end)
+
+H.test("Pawn: a school's damage counts by the scale's weight for that school", function()
+    local Worth = WithPawn("MAGE", Merged(ARCANE))
+    Near(Worth(1213626, "hands"), 19, "Arcane")
+    Near(Worth(FIRE, "hands"), 2, "Fire")
+    Near(Worth(FROST, "hands"), 2, "Frost")
+    H.eq(Worth(SHADOW, "hands"), "not listed", "Shadow")
+end)
+
+H.test("Pawn, a class whose built-in profile casts: a melee scale's enchants are a fighter's", function()
+    local Worth = WithPawn("DRUID", Merged(FERAL))
+    Near(Worth(COUNTERWEIGHT, "twohand"), 3 * 3.45, "3% melee haste")
+    H.eq(type(Worth(CRUSADER, "twohand")), "number", "Crusader")
+    Near(select(1, WithPawn("SHAMAN", Merged(FERAL)))(SHIELD_CRIT, "shield"), 5.1, "crit for every attack counts once")
+end)
+
+H.test("Pawn, the profile behind a scale: the class's own while it fights that way, else the scale's", function()
+    local function Profile(class, weights)
+        local _, _, by = WithPawn(class, Merged(weights))
+        return by.profile
+    end
+    H.eq(Profile("DRUID", FERAL), "strength", "a feral druid")
+    H.eq(Profile("DRUID", HOLY), "healer", "a restoration druid")
+    H.eq(Profile("PALADIN", HOLY), "healer", "a holy paladin")
+    H.eq(Profile("PALADIN", ARCANE), "caster", "one who hurts with spells")
+    H.eq(Profile("WARRIOR", TANK), "strength", "a tank keeps the class's")
+    H.eq(Profile("SHAMAN", TANK), "agility", "a shaman whose Agility is worth more")
+    H.eq(Profile("HUNTER", SURVIVAL), "ranged", "a hunter with as much for melee")
+    H.eq(Profile("MAGE", {}), "caster", "a scale that says nothing")
+    H.eq(type(select(1, WithPawn("WARRIOR", Merged(TANK)))(SPIKE, "shield")), "number", "a tank's Shield Spike")
+    H.eq(select(1, WithPawn("PALADIN", Merged(HOLY)))(CRUSADER, "twohand"), "not listed", "no Crusader for a healer")
+    H.eq(select(1, WithPawn("HUNTER", Merged(SURVIVAL)))(COUNTERWEIGHT, "twohand"), "not listed", "melee haste for a hunter")
+end)
