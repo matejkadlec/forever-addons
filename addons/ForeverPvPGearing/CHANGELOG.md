@@ -1,5 +1,13 @@
 # Changelog: Forever PvP Gearing
 
+## 1.6.0
+
+- New tab "Quests": every PvP quest your character can take, with what to do, who has it and where, what it pays and how it stands. Field of Honor with all ten weeks, the quests that take marks for Honor, those of Alterac Valley, Arathi Basin and Darkspear Islands, and what you have done. Click one for the way, Shift+click links it
+- The plan keeps one line for the Field of Honor week, and only while there is really one to do: "Field of Honor: week 8 is open (Quests tab)"
+- Fixed: in Europe a Field of Honor week was named a week too early
+- The Battlegrounds tab says what to do with marks your plan does not need while your reward still lacks Honor: "Exchange 6 Arathi Basin marks for 200 Honor Points at Alliance Brigadier General (Stormwind)". Its tooltip tells how much time that saves you. The plan, the marks' tooltip and the alert at 28 marks now say the same
+- `/fpg debug` no longer says that the calendar names no Call to Arms when it has not asked for its events yet
+
 ## 1.5.0
 
 - The Battlegrounds tab names this week's Call to Arms, the battleground that gives more Honor and Rank Points: in the line that says what to queue for, and by a mark in the table whose tooltip tells until when. What it advises does not change by it: the marks you lack first, then the Honor an hour your own games gave

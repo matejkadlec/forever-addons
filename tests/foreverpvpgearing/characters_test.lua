@@ -388,11 +388,16 @@ H.test("the open Field of Honor week goes by the running week too", function()
     local ns = Load()
     local quests = {}
     for number, week in ipairs(ns.WEEKLY_QUESTS) do quests[week.quest] = number <= 4 and "done" or "off" end
+    local function Quest(from, number) return from.WEEKLY_QUESTS[number].quest end
     local char = Dusty({ time = NOW - 6 * DAY, quests = quests })
-    H.eq(ns.OpenWeek(char), nil, "week 5 was not open when it was seen")
+    H.eq(ns.OpenWeek(char, 4), nil, "not before its week")
     ns = Login(Data({ [DUSTY] = char, [GRUM] = Dusty({ quests = quests }) }))
     H.eq(select(2, ns.PlanOf(DUSTY)).week.number, 5, "since the reset it is")
-    H.eq(select(2, ns.PlanOf(GRUM)).week, nil, "seen this week: as the game told it then")
+    H.eq(select(2, ns.PlanOf(GRUM)).week.number, 5, "whatever its saved cap says")
+    H.eq(ns.SeasonWeek(ns.WeekEnd()), 6, "the week the game is in")
+    for number = 5, 6 do quests[Quest(ns, number)] = "done" end
+    ns = Login(Data({ [DUSTY] = char }))
+    H.eq(select(2, ns.PlanOf(DUSTY)).week, nil, "week 7 not before its week")
 end)
 
 H.test("the running week's cap counts for a character seen before the last weekly reset", function()
@@ -615,7 +620,7 @@ end
 -- The tab's rows that are shown
 local function CharacterRows(env)
     local rows = {}
-    for _, row in ipairs(env.ForeverPvPGearingFrame.pages[3].rows) do
+    for _, row in ipairs(env.ForeverPvPGearingFrame.pages[4].rows) do
         if row:IsShown() then rows[#rows + 1] = row end
     end
     return rows
@@ -642,14 +647,14 @@ end
 local function Opened(characters, before, settings)
     local ns, env = Login(Data(characters), nil, before, settings)
     env.SlashCmdList.FPG("")
-    OpenTab(env, 3)
+    OpenTab(env, 4)
     return ns, env
 end
 
 H.test("the tab: a row per character, its tooltip with the warnings", function()
     local ns, env = Opened({ [DUSTY] = Dusty(), [GRUM] = Dusty({ faction = "Horde", time = NOW - 9 * DAY }), [OLD] = { time = "a text" } })
-    H.eq(env.ForeverPvPGearingFrameTab3:GetText(), "Characters")
-    H.eq(env.ForeverPvPGearingFrame.selectedTab, 3)
+    H.eq(env.ForeverPvPGearingFrameTab4:GetText(), "Characters")
+    H.eq(env.ForeverPvPGearingFrame.selectedTab, 4)
     H.eq(#CharacterRows(env), 4)
     local mine, row = CharacterRows(env)[1], RowOf(env, "Dusty Glim")
     H.eq(mine.name:GetText(), "Elfiehu Ntress")
@@ -688,7 +693,7 @@ H.test("a click shows its plan read only, the button goes back", function()
     local frame, before = env.ForeverPvPGearingFrame, Copy(ns.GetStore().characters[DUSTY])
     local stale = RowOf(env, "Old Timer")
     stale.scripts.OnClick(stale, "LeftButton")
-    H.eq(frame.selectedTab, 3, "there is no plan of it")
+    H.eq(frame.selectedTab, 4, "there is no plan of it")
     local row = RowOf(env, "Dusty Glim")
     row.scripts.OnClick(row, "LeftButton")
     H.eq(frame.selectedTab, 1, "on the Plan tab")
@@ -732,7 +737,7 @@ H.test("a click shows its plan read only, the button goes back", function()
     env.SlashCmdList.FPG("")
     H.eq(page.other:IsShown(), false)
     -- a click on the played one is its own plan
-    OpenTab(env, 3)
+    OpenTab(env, 4)
     row = RowOf(env, "Elfiehu Ntress")
     row.scripts.OnClick(row, "LeftButton")
     H.eq(frame.selectedTab, 1)
@@ -755,7 +760,7 @@ end)
 
 H.test("the row's menu forgets a character after a question", function()
     local ns, env = Opened({ [DUSTY] = Dusty(), [GRUM] = Dusty() })
-    local page, characters = env.ForeverPvPGearingFrame.pages[3], ns.GetStore().characters
+    local page, characters = env.ForeverPvPGearingFrame.pages[4], ns.GetStore().characters
     local function Ask(name)
         local row = RowOf(env, name)
         env.menu = nil
@@ -776,7 +781,7 @@ H.test("the row's menu forgets a character after a question", function()
     H.eq(characters[DUSTY] ~= nil, true, "kept")
     Ask("Dusty Glim")
     OpenTab(env, 1)
-    OpenTab(env, 3)
+    OpenTab(env, 4)
     H.eq(page.confirm:IsShown(), false, "another tab ends the question")
     Ask("Dusty Glim")
     page.confirm.delete.scripts.OnClick()

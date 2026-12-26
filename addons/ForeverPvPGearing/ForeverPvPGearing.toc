@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Jewelry_TrinketPVP_01
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.5.0
+## Version: 1.6.0
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Project-ID: 1903902
@@ -25,11 +25,14 @@ Data\Enchants.lua
 Data\EnchantValues.lua
 Data\Picks.lua
 Data\Weekly.lua
+Data\Quests.lua
 Core.lua
 EnchantAdvice.lua
 Picks.lua
 Plan.lua
 Weekly.lua
+Marks.lua
+Quests.lua
 Advice.lua
 Stats.lua
 Characters.lua
@@ -37,6 +40,7 @@ SettingsList.lua
 ForeverPvPGearing.lua
 Widgets.lua
 Character.lua
+QuestLog.lua
 Vendor.lua
 Battlegrounds.lua
 TurnIns.lua
@@ -47,6 +51,7 @@ Alerts.lua
 Tooltip.lua
 Tracker.lua
 StatsTab.lua
+QuestsTab.lua
 CharactersTab.lua
 EnchantsTab.lua
 Window.lua

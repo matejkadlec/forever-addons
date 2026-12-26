@@ -51,6 +51,7 @@ ns.REPUTATIONS = {
     basin = { Alliance = { id = 509, name = "the League of Arathor" }, Horde = { id = 510, name = "the Defilers" } },
     islands = { Alliance = { id = 2799, name = "the Theramore Expeditionary Force" },
         Horde = { id = 2798, name = "the Darkspear Raiders" } },
+    city = { Alliance = { id = 47, name = "Ironforge" }, Horde = { id = 76, name = "Orgrimmar" } },
     watchers = { Alliance = { id = 2819, name = "the Watchers" }, Horde = { id = 2819, name = "the Watchers" } },
     barkskin = { Alliance = { id = 2747, name = "Barkskin Burrow" }, Horde = { id = 2747, name = "Barkskin Burrow" } }
 }

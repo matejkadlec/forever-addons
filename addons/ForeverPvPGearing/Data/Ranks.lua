@@ -7,5 +7,7 @@ local _, ns = ...
 -- (C_MajorFactions.GetTotalReputationForRenownLevel)
 ns.RANK_TOTALS = { 750, 1650, 2700, 3900, 5250, 6750, 8400, 10200, 12150, 14250, 16600, 19100, 21750, 24750 }
 
--- [season week] = the rank that week's Rank Point cap reaches. The game tells only the running week's
+-- [season week] = the rank that week's Rank Point cap reaches. The game tells only the running week's.
+-- As in the Americas: in Europe the cap is one rank ahead in the same week (seen: Rank 13 in the season's eighth), so
+-- never read the season's week from it (ns.SeasonWeek). ns.RankHours counts on from the cap the game tells
 ns.RANK_WEEKS = { 3, 5, 6, 7, 8, 9, 11, 12, 13, 14 }

@@ -59,8 +59,8 @@ H.test("what the advice says of it", function()
 end)
 
 -- The window on its Battlegrounds tab, on 26 Dec 2026, 13:00 realm time. env.month = the month the calendar shows,
--- env.days = { [day of December] = events }, env.filter = whether the calendar shows battlegrounds
-local function Opened(days, filter, month)
+-- env.days = { [day of December] = events }, env.filter = whether the calendar shows battlegrounds. closed: the window is not opened
+local function Opened(days, filter, month, closed)
     local ns, env = Load(nil, nil, function(env)
         env.days, env.filter, env.month, env.pages = days, filter, month or At(2026, 12, 1), {}
         local start = env.clock
@@ -92,6 +92,7 @@ local function Opened(days, filter, month)
     end)
     env.FireEvent("PLAYER_ENTERING_WORLD", true, false)
     env.Advance(12)
+    if closed then return ns, env end
     ns.ShowWindow()
     env.ForeverPvPGearingFrameTab2.scripts.OnClick()
     for _, frame in ipairs(env.pages) do
@@ -150,6 +151,19 @@ H.test("the events come later, and stay while they are hidden in a battleground"
     env.days = { [29] = { P.SECRET } }
     ns.RefreshWindow()
     H.eq(Marked(env), "", "not after its end")
+end)
+
+H.test("/fpg debug asks for the events itself, and says so the first time (FRV-1177)", function()
+    -- a session that has not opened the window: the client has no events until they are asked for
+    local ns, env = Opened({}, true, nil, true)
+    H.eq(ns.CallToArmsDebugLines()[1], "Call to Arms: calendar not asked for before, run it again, its filter hides "
+        .. "battlegrounds: no, by the turn 2", "the first time")
+    env.days = { [26] = { WARSONG } }
+    H.eq(ns.CallToArmsDebugLines()[1], "Call to Arms: calendar 2, its filter hides battlegrounds: no, by the turn 2",
+        "the next one")
+    H.eq(env.opened, 1, "asked once")
+    env.days = { [26] = { WINTER } }
+    Has(ns.CallToArmsDebugLines()[1], "calendar names none")
 end)
 
 H.test("the change of the week while the window is open", function()
