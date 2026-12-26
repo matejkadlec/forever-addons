@@ -2,7 +2,7 @@ local _, FM = ...
 
 -- Item tooltip lines: after a blank line, the cost section (FRV-396, FM.CostLines below from trade/Cost.lua's
 -- FM.CostInfo). It answers three questions in this order: what do I have and what did it cost (by origin), what is the
--- least I should sell it for, what does making one cost today. Every money value names one unit ("each", or a label
+-- least I should sell it for, what does making one cost now. Every money value names one unit ("each", or a label
 -- that names one); totals only with Shift, in grey notes. A herb seed then gets what it is worth sold, planted or
 -- combined (FRV-528, FM.SeedLines in trade/Seeds.lua). Lines are added synchronously with AddLine / AddDoubleLine,
 -- so they never fight with other tooltip AddOns.
@@ -19,7 +19,7 @@ local type = type
 local pcall = pcall
 local ipairs = ipairs
 
-local cacheVersion = -1
+local cacheVersion
 
 local WHITE = { 1, 1, 1 }
 local RED = { 1, 0.2, 0.2 }
@@ -97,7 +97,7 @@ end
 
 -- The cost section's lines (FRV-396), or false for none. A line is { kind, text, value, color }: kind "head" a gold
 -- header ("You have 11"), "row" an indented origin with its value, "top" a gold label with its value ("Sell at
--- least", "Your last 6 listings", "Craft one today"), "note" a grey wrapped line under its row (only while Shift is held)
+-- least", "Sold in the last 30 days", "Crafting one now costs"), "note" a grey wrapped line under its row (only while Shift is held)
 function FM.CostLines(key, shift)
     local info = FM.CostInfo and FM.CostInfo(key)
     if not info then return false end
@@ -112,7 +112,13 @@ function FM.CostLines(key, shift)
     if info.owned then
         -- what you have and what it cost, by where it came from
         local head = "You have " .. FM.FormatCount(info.n)
-        if info.posted > 0 then head = head .. string_format(" (%s on the AH)", FM.FormatCount(info.posted)) end
+        -- of them on the AH now, on their way back or in the mailbox, ended without a word whether they sold (FRV-1010)
+        local places = {}
+        for _, place in ipairs({ { "ah", "on the AH" }, { "mail", "in the mail" }, { "ended", "sold or in the mail" } }) do
+            local units = info.out and info.out[place[1]] or 0
+            if units > 0 then places[#places + 1] = FM.FormatCount(units) .. " " .. place[2] end
+        end
+        if places[1] then head = head .. " (" .. table.concat(places, ", ") .. ")" end
         Add("head", head)
         for _, o in ipairs(info.origins) do
             local label = INDENT .. FM.FormatCount(o.n) .. " " .. ORIGIN_LABEL[o.kind]
@@ -145,13 +151,10 @@ function FM.CostLines(key, shift)
         Add("top", "You last bought it at", Money(info.last.unit) .. " each")
         Note(string_format("%s bought %s ago", FM.FormatCount(info.last.qty), FM.FormatAge(FM.Now() - info.last.t)))
     end
-    -- what your last listings of it sold (FRV-442): "Your last 6 listings: 41 of 60 sold (68%)"
-    local batchesLabel, batchesValue
-    if FM.OwnBatchesLine then batchesLabel, batchesValue = FM.OwnBatchesLine(key) end
-    if batchesLabel then
-        Add("top", batchesLabel, batchesValue)
-        Note("a listing: your posts of it for 2h, or for 8h, within an hour, all characters; one cancelled within 2 hours is left out")
-    end
+    -- how many of your units sold, each once (FRV-1010): "Sold in the last 30 days: 9 of 12 (75%)"
+    local soldLabel, soldValue
+    if FM.SoldLine then soldLabel, soldValue = FM.SoldLine(key, info) end
+    if soldLabel then Add("top", soldLabel, soldValue) end
     if info.vendor and not hasVendor then
         Add("top", "A vendor sells it for", Money(info.vendor) .. " each")
         -- a price another character saw at another standing (FRV-409: with Shift), your Bartering (FRV-411: always)
@@ -160,9 +163,9 @@ function FM.CostLines(key, shift)
         if rep then Note(rep) end
         if barter then Add("note", INDENT .. INDENT .. barter) end
     end
-    -- the materials of one craft today: for crafted units you have, an item you do not have, or with Shift
+    -- the materials of one craft at today's prices: for crafted units you have, an item you do not have, or with Shift
     if info.craft and (not info.owned or hasCrafted or shift) then
-        Add("top", "Craft one today (materials)", Money(info.craft))
+        Add("top", "Crafting one now costs (materials)", Money(info.craft))
         -- a Cooking craft with Master Chef (FRV-412): the average it is priced at, always (as Bartering's line)
         if info.chef then Add("note", INDENT .. INDENT .. info.chef) end
     end
@@ -180,11 +183,15 @@ local function CostLines(key)
     return lines
 end
 
--- New data (a scan, a setting) empties the cost cache
+-- New data (a scan, a setting) empties the cost cache, and so does what moves your units (FRV-1010): a post, a sale, a
+-- cancel, a look into the mailbox, your bags or bank
 local function CheckCache()
-    if cacheVersion ~= FM.dataVersion then
+    local invoices = FM.realm and FM.realm.invoices
+    local version = string_format("%s:%s:%s:%s:%s:%s", tostring(FM.dataVersion), tostring(FM.listingsVersion), tostring(FM.postsVersion),
+        tostring(FM.stockVersion), tostring(FM.mailboxReadAt), type(invoices) == "table" and #invoices or 0)
+    if cacheVersion ~= version then
         costCache = {}
-        cacheVersion = FM.dataVersion
+        cacheVersion = version
     end
 end
 

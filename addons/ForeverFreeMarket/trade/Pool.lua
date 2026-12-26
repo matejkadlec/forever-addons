@@ -530,6 +530,20 @@ local function KeyOfName(r, name)
     return FM.MailKey(nameKeys, name)
 end
 
+-- The second of the logged-in character's last complete mailbox reading and the units of an item it held that no purchase
+-- or mail of your characters explains: units back from the AH (trade/Units.lua, FRV-1010). nil without such a reading
+function FM.PoolMailed(key)
+    local r, char = FM.R(), FM.PlayerName()
+    local book, reading = Book(r, char, false), FullReading(r, char)
+    if not reading then return nil end
+    local n = reading.held[tostring(FM.ItemIDFromKey(key))] or 0
+    for _, line in ipairs(book and book.wait or {}) do
+        local w = ReadWait(line)
+        if w and w.key == key and w.t <= reading.t then n = n - w.n end
+    end
+    return reading.t, math_max(0, math_floor(n + 0.5))
+end
+
 ---------------------------------------------------------------- purchases and AH mail
 
 -- A purchase whose units are on their way: kind "c" a commodity purchase (FM.LogPurchase), "w" a won auction

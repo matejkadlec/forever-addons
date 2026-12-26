@@ -134,6 +134,7 @@ trade\Cooldowns.lua
 trade\Cost.lua
 trade\Basis.lua
 trade\Pool.lua
+trade\Units.lua
 trade\Performance.lua
 trade\Expected.lua
 trade\PriceHistory.lua

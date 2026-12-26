@@ -760,13 +760,3 @@ function FM.OwnShareCorrection(key)
     if count == 0 then return nil end
     return sum / (count + FM.SELL_SHARE.OWN_PRIOR), count
 end
-
--- The tooltip line of your batches of an item (the item tooltip's cost section, the Sell tab's row): "Your last 6
--- listings", "41 of 60 sold (68%)"; "Your last listing", "3 of 10 sold (30%)"; nil without a closed batch
-function FM.OwnBatchesLine(key)
-    local _, sums = FM.OwnBatches(key)
-    if sums.batches == 0 then return nil end
-    local label = sums.batches == 1 and "Your last listing" or string.format("Your last %d listings", sums.batches)
-    return label, string.format("%s of %s sold (%d%%)", FM.FormatCount(sums.sold), FM.FormatCount(sums.listed),
-        math_floor(100 * sums.sold / sums.listed + 0.5))
-end

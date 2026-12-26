@@ -319,7 +319,7 @@ On every item tooltip of `GameTooltip` and of clicked chat links (`ui/Tooltip.lu
 - "Auction" with the price (only where Auctionator left no line of its own)
 - "You have N" with one line per origin: "bought", "crafted (materials)", "from a vendor", each with its price; "looted or gathered" at "no cost"; "held before Forever Free Market" at "cost not known" (FRV-423)
 - "Sell at least (your cost + AH cut)", red when the Auction House price is under it
-- "You last bought it at", "A vendor sells it for", "Craft one today (materials)", "Also on" (your other characters)
+- "You last bought it at", "A vendor sells it for", "Sold in the last 30 days", "Crafting one now costs (materials)", "Also on" (your other characters)
 - **Shift held** adds the grey detail lines: the total, the cost after the 5% cut, what a listing that does not sell costs in deposit (`CostLines`, `ui/Tooltip.lua:153`)
 
 ### What explains the AddOn today
