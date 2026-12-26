@@ -26,7 +26,8 @@ local Ask, Drive, SetList, KeepWithList, CannotShow = BP.Ask, BP.Drive, BP.SetLi
 local ShowOn = BP.ShowOn
 local Picked, Chosen, FollowPicked, PickedWait = BP.Picked, BP.Chosen, BP.FollowPicked, BP.PickedWait
 local PickedTake, Offer, BidForm, BidOffer, BID_TEXT = BP.PickedTake, BP.Offer, BP.BidForm, BP.BidOffer, BP.BID_TEXT
-local AUCTION_TEXT, Seen, StatusText = BP.AUCTION_TEXT, BP.Seen, BP.StatusText
+local AUCTION_TEXT, Seen, StatusText, OpensAH = BP.AUCTION_TEXT, BP.Seen, BP.StatusText, BP.OpensAH
+local Touch = BP.Touch
 
 ---------------------------------------------------------------- the frames
 
@@ -459,6 +460,7 @@ end
 -- A price level of a stackable item: down to it, or no longer (ChooseLevel, DropLevel)
 function FM.BuyLineClick(line, button)
     if not line then return false end
+    Touch()
     local right = button == "RightButton" -- guide: buy.unselect, buy.unselectAll
     if line.state == "level" then
         if right then return DropLevel(line) end
@@ -488,6 +490,8 @@ local function CreatePanel(f, geo)
         Click = FM.BuyLineClick, rightClick = true, Tip = FM.BuyLineTip, Item = function() return FM.AHRowItem(SelectedRow()) end, refreshTip = "Checks the selected item's listings at the Auction House again now.",
         Refresh = function()
             if not U.selKey then return end
+            Touch()
+            FM.PurchaseHear(U.selKey)
             Ask(U.selKey, true, not FM.SearchRequestState(U.selKey, "buy", U.selBonus), U.selBonus) -- a new search, also when the price is fresh
             FollowAnswer()
             UpdateBar() -- what the check waits for shows at once
@@ -569,7 +573,7 @@ local function CreateBar(f, geo)
     buy:SetText("Buy")
     buy:SetPoint("RIGHT", bar, "TOPRIGHT", -2, -22)
     buy:SetScript("OnClick", function() -- guide: buy.buy
-        if not FM.PurchaseBlocked() then
+        if not OpensAH(U.selKey) then
             FM.BuyClick()
         elseif U.selKey then
             if FM.BuyOpenInAH(U.selKey) then
@@ -629,9 +633,12 @@ local function CreateBar(f, geo)
     end, "shift")
     FM.TableTipHook(buy, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        if FM.PurchaseBlocked() then
+        if OpensAH(U.selKey) then
             GameTooltip:AddLine("Open in the AH")
             GameTooltip:AddLine("Searches the item at the Auction House: its own Buy tab lists it, where you buy it.", 1, 1, 1, true)
+        elseif U.lost then
+            GameTooltip:AddLine("Check")
+            GameTooltip:AddLine("Looks this item up at the Auction House again, then Buy is on. The Auction House sells an auction only from the list it was asked for last, and another item was searched since.", 1, 1, 1, true)
         else
             GameTooltip:AddLine("Buy")
             GameTooltip:AddLine("Stackable items: one click buys the units at the total shown. When the Auction House asks more, the button names the new total and a second click confirms it.", 1, 1, 1, true)
@@ -676,12 +683,15 @@ BP.DrawBar = function()
     local pending = FM.PurchasePending()
     if pending and pending.owner ~= "buy" then pending = nil end
     local offer, why
-    if not pending then offer, why = Offer(row, form, p, at, raw) end
+    local lost, bidLost -- (the auction a click is for while the client's list is another item's)
+    if not pending then offer, why, lost = Offer(row, form, p, at, raw) end
     if offer then offer.at = at end
     local bidForm, bidWhy = pending and pending.bid and U.bid or BidForm(chosen), nil
     U.bidOffer = nil
-    if not pending then U.bidOffer, bidWhy = BidOffer(row, chosen, at) end
+    if not pending then U.bidOffer, bidWhy, bidLost = BidOffer(row, chosen, at) end
     U.offer = offer
+    lost = lost or bidLost
+    U.lost = lost and { key = key, bonus = lost.bonus ~= "" and lost.bonus or nil } or nil
     -- the bar
     if form then
         if not bar.units:HasFocus() then bar.units:SetText(tostring(units or "")) end
@@ -721,9 +731,12 @@ BP.DrawBar = function()
         bar.total:SetText(LABEL .. "Total|r  " .. Money(nil))
     end
     local confirm = pending and pending.stage == "click" and Seen(pending)
-    if FM.PurchaseBlocked() then
+    if OpensAH(key) then
         bar.buy:SetText("Open in the AH")
         bar.buy:SetEnabled(key ~= nil and FM.ahOpen == true)
+    elseif U.lost and FM.ListHeldBy() ~= "buy" then
+        bar.buy:SetText("Check") -- (your last click here is a while ago: other searches go on until this one)
+        bar.buy:SetEnabled(true)
     else
         bar.buy:SetText(confirm and ("Confirm " .. FM.FormatMoney(pending.quote)) or pending and (pending.bid and "Bidding..." or "Buying...")
             or offer and ("Buy " .. Count(offer.kind == "i" and 1 or offer.units)) or "Buy")
@@ -880,6 +893,7 @@ end
 local function NewVisit()
     Select(nil)
     U.shown, U.sent, U.again, U.all, U.allSent, U.resume, U.said, U.recheckAt = false, nil, {}, nil, nil, nil, nil, nil
+    U.lost, U.listAt = nil, nil
 end
 FM.On("AUCTION_HOUSE_SHOW", NewVisit)
 FM.On("AUCTION_HOUSE_CLOSED", NewVisit)

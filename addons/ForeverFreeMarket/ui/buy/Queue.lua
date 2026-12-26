@@ -12,8 +12,10 @@ local BP = FM.BuyParts
 local QUEUE_KEEP, RECHECK, U, Settings, ListId = BP.QUEUE_KEEP, BP.RECHECK, BP.U, BP.Settings, BP.ListId
 local SearchText, SetSearchText, UpdateBar, Shown = BP.SearchText, BP.SetSearchText, BP.UpdateBar, BP.Shown
 local Refresh, AskId, Searched, PriceOf, WholeShown = BP.Refresh, BP.AskId, BP.Searched, BP.PriceOf, BP.WholeShown
-local Select = BP.Select
+local Select, Touch = BP.Select, BP.Touch
 local SelectedRow = BP.SelectedRow
+
+local LIST_AGAIN = 2 -- seconds between two searches of the selected item that only bring its list back
 
 ---------------------------------------------------------------- the queue
 
@@ -42,16 +44,17 @@ local function DropRequests(background)
 end
 
 -- The selected row is checked, unless its live price is younger than a minute; always while it is not clear what the last
--- purchase of the item did (Recheck goes on then)
-local function CheckSelected()
+-- purchase of the item did (Recheck goes on then), while the client's list is another item's, or anew
+local function CheckSelected(anew)
     local row = SelectedRow()
     if not row then return end
-    local _, at = PriceOf(row.key, row.bonus)
+    local p, at = PriceOf(row.key, row.bonus)
     U.tried, U.first = { id = row.id, of = FM.HouseR().last }, nil
     local undecided = FM.PurchaseUndecided(row.key) ~= nil
-    if at and FM.Now() - at < FM.PRICE_FRESH and not undecided then return end
+    local lost = at ~= nil and p.kind == "i" and not FM.ListShows(row.key, row.bonus) -- (the client's list is another item's)
+    if at and FM.Now() - at < FM.PRICE_FRESH and not (undecided or lost or anew) then return end
     U.recheckAt = undecided and GetTime() + RECHECK or nil
-    if Ask(row.key, true, undecided or nil, row.bonus) then U.first = { id = row.id, at = at, since = GetTime() } end
+    if Ask(row.key, true, undecided or lost or anew, row.bonus) then U.first = { id = row.id, at = at, since = GetTime() } end
 end
 
 -- Whether the selected row lost its live price since its check: a newer snapshot came (a deep scan, the feed), so it is
@@ -95,15 +98,37 @@ local function DriveAll()
     if left == 0 or all.waits ~= waited then Refresh() end
 end
 
+-- Whether a check of the selected item somebody waits for is not over (one in the background may wait for the tab itself)
+local function Waits(bonus)
+    local state = FM.SearchRequestState(U.selKey, "buy", bonus)
+    return state ~= nil and (state == "sent" or state == "reading" or FM.SearchRequestAsked(U.selKey, "buy", bonus))
+end
+
 -- The selected row's item is checked until it is clear what its last purchase did (FM.PurchaseUndecided): from the moment a
--- list can tell, every RECHECK seconds. The variant that was clicked is asked for when the row is of another one
+-- list can tell, every RECHECK seconds (sooner after a click the client did not take: nothing was asked). The variant that
+-- was clicked is asked for when the row is of another one
 local function Recheck()
     local m = U.selKey and FM.PurchaseUndecided(U.selKey)
     local now = GetTime()
     if not m or now < m.at or (U.recheckAt and now < U.recheckAt) then return end
-    local bonus = U.selBonus and m.bonus or nil
-    if FM.SearchRequestState(U.selKey, "buy", bonus) then return end
-    if Ask(U.selKey, true, true, bonus) then U.recheckAt = now + RECHECK end
+    local untaken = m.how == "nottaken"
+    local bonus = (U.selBonus or untaken) and m.bonus or nil
+    if Waits(bonus) then return end
+    if Ask(U.selKey, true, true, bonus) then U.recheckAt = now + (untaken and LIST_AGAIN or RECHECK) end
+end
+
+-- The client's list is another item's while Buy or Bid is for an auction (U.lost, DrawBar): the row is searched again at once,
+-- while the tab keeps the list (FM.ListHeldBy). Up to stays: nobody asked for a new price
+local function KeepList()
+    local lost, now = U.lost, GetTime()
+    if not lost or lost.key ~= U.selKey or U.sent or FM.ListHeldBy() ~= "buy" then return end
+    if FM.PurchasePending() or FM.PurchaseUndecided(lost.key) or Waits(U.selBonus) or Waits(lost.bonus) then return end
+    if U.listAt and now - U.listAt < (FM.SearchRequestFailed(lost.key, "buy", lost.bonus) and RECHECK or LIST_AGAIN) then return end
+    local _, at = PriceOf(U.selKey, U.selBonus)
+    if Ask(lost.key, true, true, lost.bonus) then
+        U.listAt = now
+        U.first = { id = U.selected, at = at, since = now, ask = lost.bonus, quiet = true }
+    end
 end
 
 -- Every half second while the tab shows at the AH: what you asked for goes into the search queue (the row another tab
@@ -120,6 +145,7 @@ local function Drive()
         U.shown, U.sent, U.first, U.again = false, nil, nil, {}
         return
     end
+    if not (U.shown or U.all) then Touch() end
     U.shown = true
     if U.resume or PriceLost() then U.resume, U.sent = nil, true end
     if U.sent then
@@ -135,6 +161,7 @@ local function Drive()
         end
     end
     Recheck()
+    KeepList()
     if U.allSent then FM.BuyCheckAll() end
     if U.all then DriveAll() end
     -- a search's answer on All items is scrolled to its end, and the AH has more
@@ -160,6 +187,7 @@ function FM.BuyCheckAll()
             end
         end
         if not (keys[1] and FM.ahOpen) then return end
+        FM.ListRelease("buy") -- (your own click: these searches go first)
         U.all = { keys = keys, asks = seen, at = GetTime(), t = FM.Now(), list = ListId() }
         DriveAll()
     end
@@ -195,13 +223,16 @@ end
 -- A row was clicked: it is the bar's and the panel's row; at the AH it is checked unless it was within a minute
 function FM.BuySelect(row)
     if not (row and row.key) then return end
+    Touch()
     Select(row)
     local form, pending = U.form, FM.PurchasePending()
     if form and not form.upToSet and not (pending and pending.id_row == row.id) then
         form.held, form.upTo = nil, nil -- clicked again: the cheapest price now (not in the middle of its purchase)
     end
     U.said, U.pausedAt, U.sent = nil, nil, nil
-    CheckSelected()
+    local deaf = FM.PurchaseDeaf(row.key)
+    FM.PurchaseHear(row.key)
+    CheckSelected(deaf)
     Refresh()
 end
 
@@ -218,6 +249,7 @@ end
 
 -- The tab opened on one of its lists from its first row, the search box empty
 local function ShowOn(listId)
+    Touch()
     Settings().buyList = listId
     SetSearchText(nil)
     Select(nil)
@@ -263,6 +295,20 @@ function FM.BuyShowList(id, checkAll)
     return true
 end
 
+-- The tab keeps the client's list while it shows an item sold per auction that a click can buy
+FM.ListHolder("buy", function()
+    local key = U.selKey
+    return key ~= nil and Shown() and not (FM.PurchaseBlocked() or FM.PurchaseDeaf(key))
+        and (U.selBonus ~= nil or FM.SearchKind(key) == "i")
+end)
+
+-- Another item was searched: Buy goes off, and the row is searched again while the tab keeps the list
+FM.OnListTaken(function()
+    if not (U.selKey and Shown()) then return end
+    UpdateBar()
+    KeepList()
+end)
+
 -- Handed on to the files after this one
 BP.Ask, BP.Drive, BP.SetList, BP.KeepWithList, BP.CannotShow = Ask, Drive, SetList, KeepWithList, CannotShow
-BP.ShowOn = ShowOn
+BP.ShowOn, BP.Recheck, BP.KeepList = ShowOn, Recheck, KeepList

@@ -1253,7 +1253,7 @@ local REASON_TEXT = {
     throttle = "The AH is busy: a moment.",
     combat = "In combat: the check waits.",
     cancel = "A cancel is on its way: the check follows it.", -- (background work only)
-    page = "The Auction House shows an item's own page or Selling: the check waits until you leave it.", -- (background work only)
+    page = "The Auction House shows an item's own page or Selling, or you buy an auction: the check waits until you leave it.", -- (background work only)
     sniper = "The sniper has the AH: the check goes out in its turn.",
 }
 

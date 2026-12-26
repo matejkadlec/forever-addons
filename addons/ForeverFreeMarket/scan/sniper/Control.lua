@@ -159,6 +159,8 @@ function FM.SnipeStatus()
     local page = BlizzardPageInTheWay()
     if page == "selling" then
         return "Paused while Selling shows, so that Post stays ready. Another tab goes on.", "paused"
+    elseif page == "buying" then
+        return "Paused while you buy an item sold per auction, until a minute after your last click there.", "paused"
     elseif page == "sell" then
         return "Paused while the AH shows a Sell page. Go back to the item list.", "paused"
     elseif page == "buy" then

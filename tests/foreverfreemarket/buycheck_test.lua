@@ -749,7 +749,8 @@ H.test("a variant's own answer without one of the item: that variant's row is li
     gorilla.upTo = 5200
     w.Send(gorilla)
     w.Wait(0.5)
-    H.same({ w.Row().live, w.Row().cheapest, w.Row().listed, w.Button(), w.Info():match("%d+ listed") }, { true, 5200, 2, "Buy 1", "2 listed" }, "its row")
+    H.same({ w.Row().live, w.Row().cheapest, w.Row().listed, w.Button(), w.Info():match("%d+ listed") }, { true, 5200, 2, "Buy (off)", "2 listed" },
+        "its row; Buy waits, the client's list is the other variant's (FRV-1123)")
     local boar = Gear(w, BOAR)
     boar.price = 5150
     w.Send(boar)
@@ -860,7 +861,8 @@ H.test("the item as a whole: its variants' answers together; the cheapest three 
     local key = tostring(SWORD)
     w.Send(Gear(w))
     w.Wait(6)
-    H.eq(w.Sent(), "browse Gladius, plain 2488:61, plain 2488:60", "each key, the cheapest first")
+    H.eq(w.Sent(), "browse Gladius, plain 2488:61, plain 2488:60, plain 2488:61",
+        "each key, the cheapest first; then the one Buy takes again, as the client sells from its last list only (FRV-1123)")
     H.same({ w.Row().live, w.Row().cheapest, w.Row().listed }, { true, 5100, 3 }, "all of them")
     H.same(w.FM.live[key].ladder, { { 5100, 1 }, { 5200, 1 }, { 5300, 1 } }, "a full answer")
     H.eq(w.FM.R().items[key] and w.FM.R().items[key].s, nil, "no search record of answers put together")
@@ -869,7 +871,7 @@ H.test("the item as a whole: its variants' answers together; the cheapest three 
     list[4], list[5], list[6] = w.Auction(104, 5250, WHALE), w.Auction(105, 5280, POWER), w.Auction(106, 5290, BOAR)
     w.Send(Gear(w))
     w.Wait(8)
-    H.eq(w.Sent(), "browse Gladius, plain 2488:61, plain 2488:60, plain 2488:62", "three keys")
+    H.eq(w.Sent(), "browse Gladius, plain 2488:61, plain 2488:60, plain 2488:62, plain 2488:61", "three keys, then the cheapest one's")
     H.eq(w.FM.live[key], nil, "not the item's whole list")
     local part = w.FM.livePartial[key]
     H.same({ part.ladder, part.partial, part.upTo }, { { { 5100, 1 }, { 5200, 1 }, { 5250, 1 } }, true, 5279 }, "every listing under Power's")
