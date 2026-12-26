@@ -239,7 +239,14 @@ local function CleanChoices(saved)
     return choices
 end
 
--- The saved log checked: another shape or version becomes an empty log, a broken record is left out
+-- True for a log that a newer version of the AddOn saved. What it holds is unknown here, so it is neither checked nor
+-- written: a player who goes back to this version keeps it for the newer one (FRV-944)
+function ns.IsNewerSealLog(saved)
+    return type(saved) == "table" and type(saved.version) == "number" and saved.version > LOG_VERSION
+end
+
+-- The saved log checked: another shape or version becomes an empty log, a broken record is left out. A newer one is not
+-- given to it (IsNewerSealLog)
 function ns.CleanSealLog(saved)
     if type(saved) ~= "table" or saved.version ~= LOG_VERSION or type(saved.fights) ~= "table" then
         return ns.NewSealLog()
