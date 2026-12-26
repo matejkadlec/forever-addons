@@ -267,12 +267,12 @@ end
 
 ---------------------------------------------------------------- their names
 
--- "Shapri" in the character's class color
+-- "Bankalt" in the character's class color
 local function Label(e)
     return FM.CharacterLabel and FM.CharacterLabel(e) or e.name
 end
 
--- The Character column: "Shapri", "Shapri, Elfiehu", "Shapri and 2 more"; nil without one
+-- The Character column: "Bankalt", "Bankalt, Miner", "Bankalt and 2 more"; nil without one
 function FM.CraftersText(list)
     if type(list) ~= "table" or not list[1] then return nil end
     if #list == 1 then return Label(list[1]) end
@@ -303,7 +303,7 @@ local function About(e)
 end
 
 -- The tooltip's section (FRV-622): a heading ("Can be crafted by" / "Can be learned by") and one line per character,
--- "Elfiehu · level 60 Hunter · Cooking 300"; one character alone on the heading's line, "Can be crafted by Elfiehu
+-- "Bankalt · level 60 Hunter · Cooking 300"; one character alone on the heading's line, "Can be crafted by Bankalt
 -- (level 60 Hunter, Cooking 300)". Returns the lines, the first one the heading; nil without characters
 function FM.CraftersLines(list)
     if type(list) ~= "table" or not list[1] then return nil end

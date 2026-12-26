@@ -582,8 +582,8 @@ end
 -- crafter: another character's recipe (FRV-12, its key): that character's own units come first (FRV-354: it holds
 -- 50, so a pick that needs 30 takes none of yours, and a later pick of yours uses your own), and the units are named
 -- from its side, as its steps are done on it: its own units are "your bags" (its places as last read) and the rest,
--- the logged-in character's by its name too, are the pickup ("your bags and Elfiehu", "take 20 Wool Cloth from
--- Elfiehu"). yours: the crafter's units still first, named from the logged-in character's side (its tooltip)
+-- the logged-in character's by its name too, are the pickup ("your bags and Miner", "take 20 Wool Cloth from
+-- Miner"). yours: the crafter's units still first, named from the logged-in character's side (its tooltip)
 local function StockWhere(n, key, sellable, after, crafter, yours)
     local o = OwnedOf(key)
     local all = (sellable and o[2] or o[1]) or 0
@@ -710,8 +710,8 @@ end
 -- mailbox" (the tooltip's material lines name each). mode true: the pickup step instead (FRV-309), of the materials whose
 -- units wait only in your mail (in the mailbox, or bought on the AH and on their way): "take 90 Warbear Leather from the
 -- mailbox (+1 more)", where the plan would otherwise buy them again. mode "mail": the units your other characters hold
--- (FRV-11, with "Stock of all characters"), who mails them to whom (FRV-622): "mail 30 Thick Leather from Retribae to
--- Shapri". A plan pick's units come after those the picks before it use (FRV-337).
+-- (FRV-11, with "Stock of all characters"), who mails them to whom (FRV-622): "mail 30 Thick Leather from Bankalt to
+-- Miner". A plan pick's units come after those the picks before it use (FRV-337).
 -- crafter: another character's recipe, named from its side (FRV-12, StockWhere).
 -- marked: a pick out of scope, judged before the plan took your units (FRV-133): " (used by pick #2)" when the plan's
 -- picks leave fewer of them than it uses

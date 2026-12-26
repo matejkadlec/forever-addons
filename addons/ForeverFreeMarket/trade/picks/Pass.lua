@@ -901,7 +901,7 @@ local function Evaluate(c)
     if pick.listAt then
         local held = pick.held or 0
         -- units of it on your other characters (FRV-11) are mailed before they are listed: "mail 20 Hillman's Cloak from
-        -- Bankalt to Elfiehu"; another character's recipe (FRV-12) gets those not on it, yours too
+        -- Bankalt to Miner"; another character's recipe (FRV-12) gets those not on it, yours too
         if held > 0 then
             local _, _, _, onChars, chars = StockWhere(held, pick.key, true, nil, pick.char)
             if onChars > 0 then

@@ -3,8 +3,8 @@ local _, FM = ...
 -- Your own listings and what each of them sold (FRV-103): the record the Picks batch takes "proven" from
 -- (trade/picks/). One listing = one line of R.posts (kind i: n single auctions at one buyout; kind c: one auction
 -- of n units), its outcome from your sale mails (R.invoices), your auctions' events (osold / opart / ocancel / ogone,
--- FRV-109) and the expiry mails (mexpired). The rules are the analysis' behind the formula (FRV-111, FRV-115: the
--- reference untracked/frv-111/listings.py; the Confluence page of the formula, linked in trade/picks/Base.lua):
+-- FRV-109) and the expiry mails (mexpired). The rules are the analysis' behind the formula (FRV-111, FRV-115: what
+-- each post sold, measured on the saved data; the formula's page, named in trade/picks/Base.lua):
 --   * item post: sold = the larger of its sale mails (1 unit at the post's unit price, sent within 15 minutes of
 --     its life, each mail once, posts in time order) and the distinct auctions with an osold of the item at that
 --     buyout whose (prev, t] overlaps its life. A sale's moment is its mail's, else the middle of (prev, t]. An ogone
@@ -519,7 +519,7 @@ end
 -- character's auction list read after its end. Written when the listings record is built (Picks' pass), each batch once:
 -- the end of the newest recorded batch's hour is the mark of an item's length, and its batches are recorded in time order
 -- up to the first one not closed yet. An item's record goes after 60 days without a new batch. The measurement and its reference:
--- FRV-371, FRV-399 (untracked/frv-371-399/sessions.py of the main checkout)
+-- FRV-371, FRV-399 (what each batch of posts sold, by the hours it was listed, on the saved data)
 local BATCH_GAP = 60            -- the posts of a batch: within this many minutes of its first
 local BATCH_HOURS = { 8, 2 }    -- the lengths of a batch's posts, each on its own; a line without its length is 8h
 local EARLY_CANCEL = 120        -- a post cancelled this soon after its post is left out

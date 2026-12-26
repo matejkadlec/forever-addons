@@ -1239,7 +1239,7 @@ local function StockNow(pick, key, links)
 end
 
 -- The steps of a pick that name your units, as those are there now (FRV-739): { use = "use 1 Rugged Hide from your bags",
--- take = "take 2 ... from the mailbox", mail = "mail 3 ... from Bankalt to Elfiehu" }, each nil when there is none of it;
+-- take = "take 2 ... from the mailbox", mail = "mail 3 ... from Bankalt to Miner" }, each nil when there is none of it;
 -- nil when they are where the plan had them, and once its crafts are made: the steps as planned
 function FM.PickStockSteps(pick)
     if type(pick) ~= "table" or not TAKES[pick.kind] or type(pick.mats) ~= "table" then return nil end

@@ -1,5 +1,9 @@
 # Changelog: Forever PvP Gearing
 
+## 1.4.11
+
+- Internal: a comment in the settings code the AddOns share
+
 ## 1.4.10
 
 - A reward you pinned no longer holds back a purchase that takes nothing from it: with your Honor nearly full, what you can buy goes first when the pinned reward's Honor is left and it uses none of the marks that one needs, also while you still lack some of those marks. Until now your Honor could run into its cap

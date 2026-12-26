@@ -1,5 +1,9 @@
 # Changelog: Forever Craft Queue
 
+## 1.9.4
+
+- Internal: a comment in the settings code the AddOns share
+
 ## 1.9.3
 
 - Internal: the AddOn's largest file is now five smaller ones, nothing changes in the game
