@@ -42,10 +42,16 @@ local ENGAGED, COMPLETE = 3, 5
 local inside = false
 -- The game just left, while late readings still count: { game, rest = what ns.ReadGameLate compares with, stop }
 local late
--- The queues by their index: { since = when it began, wait = seconds, once it popped }
+-- Seconds the wait of a queue that popped is kept for the game it leads into
+local WAIT_KEPT = 180
+-- The queues by their index: { since = when it began, and once it popped: wait = seconds, popped = when,
+-- active = the client has said that the player goes in from it }
 local queues = {}
--- The wait of the queue the player enters a battleground from
-local entering
+-- The queue that popped last, until a game has its wait. Kept apart from the indexes: the client can name another status
+-- or another index before it says "active", or say it late
+local popped
+-- Whether the running game's wait is of the queue told as its own ("active"), not only of the one that popped last
+local settled = false
 
 -- This character's table while its battlegrounds are recorded
 local function Character()
@@ -74,8 +80,38 @@ end
 -- The queue's wait
 --------------------------------------------------------------------------------
 
+local function Pop(queue, wait, now)
+    queue.wait, queue.popped, popped = math_floor(wait + 0.5), now, queue
+end
+
+-- The player goes in from a queue: told right before the battleground is entered or some time after
+local function GoIn(queue, now)
+    local game = RunningGame()
+    if queue.wait then
+        if game and not settled and game.entered >= queue.popped then
+            game.queue, settled = queue.wait, true
+            if popped == queue then
+                popped = nil
+            end
+        else
+            queue.popped, queue.active, popped = now, true, queue
+        end
+    elseif popped then
+        -- another queue moved to this index: the one that popped is the one gone in from
+        return
+    elseif game and not game.queue and queue.since <= game.entered and now - game.entered < WAIT_KEPT then
+        game.queue, settled = math_floor(game.entered - queue.since + 0.5), true
+    else
+        Pop(queue, now - queue.since, now)
+        queue.active = true
+    end
+end
+
 local function ReadQueues()
     local now = ns.Now()
+    if popped and now - popped.popped > WAIT_KEPT then
+        popped = nil
+    end
     for index = 1, ns.Number(ns.Ask(GetMaxBattlefieldID)) or 0 do
         local status, queue = ns.Ask(GetBattlefieldStatus, index), queues[index]
         local waited = (ns.Number(ns.Ask(GetBattlefieldTimeWaited, index)) or 0) / 1000
@@ -87,20 +123,23 @@ local function ReadQueues()
             if waited > 0 then
                 queue.since = now - waited
             end
-        elseif status == "confirm" then
-            queue = queue or { since = now - waited }
-            queue.wait = queue.wait or (waited > 0 and waited or now - queue.since)
-            queues[index] = queue
-        elseif status == "active" and queue then
-            -- the player goes in: told right before or right after the battleground is entered
-            local wait, game = math_floor((queue.wait or now - queue.since) + 0.5), RunningGame()
-            queues[index] = nil
-            if game and not game.queue and now - game.entered < LATE then
-                game.queue = wait
-            else
-                entering = wait
+            -- a queue that began after the last one popped: that one was not gone in from
+            if popped and queue.since > popped.popped then
+                popped = nil
             end
-        elseif status ~= "active" then
+        elseif status == "confirm" then
+            -- first seen at its invitation: only the client can tell its wait
+            if not queue and waited > 0 then
+                queue = { since = now - waited }
+                queues[index] = queue
+            end
+            if queue and not queue.wait then
+                Pop(queue, waited > 0 and waited or now - queue.since, now)
+            end
+        elseif status == "active" and queue then
+            queues[index] = nil
+            GoIn(queue, now)
+        elseif status ~= "locked" then
             queues[index] = nil
         end
     end
@@ -223,7 +262,8 @@ local function Start(char, battleground)
         before.rank = math_max(before.rank, rank)
     end
     char.game = ns.StartGame(battleground, ns.Now(), before)
-    char.game.queue, entering = entering, nil
+    char.game.queue, settled = popped and popped.wait, popped ~= nil and popped.active == true
+    popped = nil
     char.game.group = math_max(1, ns.Number(ns.Ask(GetNumGroupMembers, LE_PARTY_CATEGORY_HOME or 1)) or 1)
     inside = true
 end
@@ -277,7 +317,7 @@ function ns.StopGame()
     if char then
         char.game = nil
     end
-    inside, late, entering, queues = false, nil, nil, {}
+    inside, late, popped, settled, queues = false, nil, nil, false, {}
 end
 
 -- Forget this character's recorded games (asked before: the window's Battlegrounds tab, the settings page)
@@ -452,5 +492,11 @@ function ns.GamesDebugLines()
             tostring(running.honor), tostring(running.rank), tostring(running.queue), tostring(running.group),
             tostring(running.result))
     end
+    for index = 1, ns.Number(ns.Ask(GetMaxBattlefieldID)) or 0 do
+        local waited = ns.Number(ns.Ask(GetBattlefieldTimeWaited, index))
+        lines[#lines + 1] = string_format("battlefield %d: status %s, waited %s s", index,
+            tostring(ns.Ask(GetBattlefieldStatus, index) or "none told"), waited and math_floor(waited / 1000) or "?")
+    end
+    lines[#lines + 1] = "queue popped, not yet a game's: " .. (popped and popped.wait .. " s" or "none")
     return lines
 end

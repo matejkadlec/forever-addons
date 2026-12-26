@@ -307,7 +307,7 @@ local function Notice(char)
         watch = merchantOpen and ns.StartWatch(reading) or nil
         return
     end
-    for _, bought in ipairs(ns.StepWatch(watch, reading, ns.Now())) do
+    for _, bought in ipairs(ns.StepWatch(watch, reading, ns.Now(), ns.GetStore().prices)) do
         local price = ns.PriceOf(ns.GetStore().prices, bought.item)
         AddHistory(char, { item = bought.item, count = bought.count, honor = price.honor, marks = price.marks,
             gold = price.gold })
