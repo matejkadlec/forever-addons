@@ -397,18 +397,17 @@ GUIDE.helpWheel = "Sniping runs: the mouse wheel buys, also over this page. Scro
 
 ---------------------------------------------------------------- shared data
 
--- What the AddOn shares with its other players (FRV-819; the texts of FRV-804): the help page's Shared data, and the chat
--- line at the first login with a version that shares (share/Share.lua, whose DISCLOSURE goes up when a version shares
--- something new). README.md says the same in more words: change them together, and never let them say less than what is sent
+-- What the AddOn shares with its other players (FRV-819; the texts of FRV-804): the help page's Shared data. Never a
+-- line in the chat (FRV-1168). README.md says the same in more words and CHANGELOG.md names what a version starts to
+-- send: change them together, and never let them say less than what is sent
 GUIDE.shared = {
-    { name = "Always on", text = "Your copy and those of the other players on your realm and faction talk over a hidden AddOn channel. There is no setting for it; it is left while the marketplace is off (/ffm off). If you do not want it, do not use the AddOn." },
+    { name = "Always on", text = "Your copy and those of the other players on your realm and faction exchange hidden data messages over a channel of their own; nobody sees them in the chat. There is no setting for it; it is left while the marketplace is off (/ffm off). If you do not want it, do not use the AddOn." },
     { name = "Sent now", text = "The version number of your copy, nothing else." },
-    { name = "Sent by later versions", text = "The prices your full scans see, how your own listings ended (once a day: item, price, units, how many sold) and the vendor prices you saw. A chat line tells you when a version starts with it." },
+    { name = "Sent by later versions", text = "The prices your full scans see, how your own listings ended (once a day: item, price, units, how many sold) and the vendor prices you saw. The changelog names the version that starts with it." },
     { name = "Never sent", text = "Your purchases, what anything cost you, your profit and gold, the names of buyers and sellers, your bags, bank, recipes and professions, and what you search for, watch or snipe." },
     { name = "What cannot be hidden", text = "The game puts your character's name on every message and lists your character in the channel while you are online, so other players can see that you use the AddOn. Forever Free Market neither shows nor saves these names." },
     { name = "/ffm share", text = "Shows what was sent and received." },
 }
-GUIDE.sharedLine = "Forever Free Market now has a shared channel with the other players of the AddOn on your realm. It is always on. This version sends only its version number; later ones share Auction House prices and how your listings ended, never purchases, gold or names. Your character's name is on the messages. More under Shared data on the help page (/ffm help)."
 
 ---------------------------------------------------------------- first steps
 

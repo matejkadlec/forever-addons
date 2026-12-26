@@ -20,12 +20,12 @@ The AddOn's folder is `ForeverFreeMarket` and its command is `/ffm` (also `/fore
 
 ## Shared market data
 
-Forever Free Market has a hidden channel for all its players on your realm and faction, over which their copies share market data. This is always on and there is no setting for it (turning the marketplace off with `/ffm off` leaves the channel). If you do not want it, do not use the AddOn.
+Forever Free Market has a hidden channel for all its players on your realm and faction, over which their copies share market data. What goes over it are hidden data messages between the copies, which nobody sees in the chat. This is always on and there is no setting for it (turning the marketplace off with `/ffm off` leaves the channel). If you do not want it, do not use the AddOn.
 
-**What your game sends to other players' copies** (over a hidden AddOn channel)
+**What your game sends to other players' copies**
 
 - Now: the version number of your copy, nothing else
-- With later versions, each announced by a line in your chat:
+- With later versions, each named in the changelog:
   - **Auction House prices** from your full scans: the item, its cheapest price and how many units are listed near that price. A full scan shows no sellers, so nothing of you is in it
   - **How your own listings ended**, once a day: the item, the unit price, the units, the duration, whether you crafted or bought them, how many sold, whether the rest expired or was cancelled, roughly how long the sale took, and the day
   - **Vendor prices** you saw: the item, the price and the vendor
@@ -40,7 +40,7 @@ Forever Free Market has a hidden channel for all its players on your realm and f
 
 **What cannot be hidden**
 
-- The game puts your character's name on every AddOn message and lists your character in the channel while you are online. Forever Free Market neither shows nor saves these names, but another player's AddOn could read them
+- The game puts your character's name on every one of these messages and lists your character in the channel while you are online. Forever Free Market neither shows nor saves these names, but another player's AddOn could read them
 - So other players can find out that your character uses Forever Free Market and, once later versions send them, when it scanned the Auction House and how its listings of a day ended
 
 **What your game receives:** the same from the other players, now their version numbers. Forever Free Market buys and posts only at prices your own game has read at the Auction House at that moment.

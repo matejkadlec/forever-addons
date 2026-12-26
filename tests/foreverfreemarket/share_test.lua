@@ -7,7 +7,7 @@
 --   * the channel is joined late, behind the player's channels, whose numbers stay; in no chat window; with 20 channels or
 --     a join that fails it is not tried in a loop; left while the marketplace is off
 --   * with ForeverCampFeatures loaded too, in either order, both end joined and nothing moves any more
---   * two copies exchange the hello; the player reads once what is shared, before the first join
+--   * two copies exchange the hello; nothing about the channel is written into the chat by itself (FRV-1168)
 -- The client's answers are faked here as they were seen in the game with ForeverCampFeatures; the rest is the in-game test
 
 local H = require("harness")
@@ -441,10 +441,9 @@ end)
 H.test("share: a login with the marketplace off joins and says nothing", function()
     local world = World()
     local client = Client(world)
-    local FM, env = Market(client, { settings = { marketEnabled = false } })
+    local _, env = Market(client, { settings = { marketEnabled = false } })
     world.Advance(300)
     H.same({ #client.joins, #client.sent, #env.printed }, { 0, 0, 0 }, "nothing")
-    H.eq(FM.db.shareTold, nil, "the line waits for the switch")
 end)
 
 ---------------------------------------------------------------- with ForeverCampFeatures
@@ -587,27 +586,25 @@ H.test("share: a throttled hello is tried again later, an account that may not s
         "/ffm share")
 end)
 
----------------------------------------------------------------- what the player is told
+---------------------------------------------------------------- nothing in the chat
 
-H.test("share: the player reads once what is shared, before the first join", function()
-    local world = World()
-    local client = Client(world)
-    local FM, env = Market(client)
-    world.Advance(60)
-    H.eq(#env.printed, 1, "one line")
-    H.eq(env.printed[1]:find("always on", 1, true) ~= nil and env.printed[1]:find("/ffm help", 1, true) ~= nil, true, "the disclosure")
-    H.eq(FM.db.shareTold, 1, "told")
-    world.Advance(600)
-    H.eq(#env.printed, 1, "once")
-    local again = Client(World())
-    local _, later = Market(again, { shareTold = 1 })
-    world.Advance(60)
-    H.eq(#later.printed, 0, "not at the next login")
-    local newer = World()
-    local N, nenv = Market(Client(newer), { shareTold = 7 })
-    newer.Advance(60)
-    H.same({ #nenv.printed, N.db.shareTold }, { 0, 7 }, "a newer version's number stays")
-end)
+for name, saved in pairs({
+    ["a first login"] = {},
+    ["a login that read the line of 1.235"] = { shareTold = 1 },
+    ["a login after an update"] = { shareTold = 0 },
+    ["a login after a version with a higher number"] = { shareTold = 7 },
+}) do
+    H.test("share: " .. name .. " writes nothing into the chat, the old mark goes", function()
+        local world = World()
+        local client = Client(world)
+        local FM, env = Market(client, next(saved) and saved or nil)
+        H.eq(FM.db.shareTold, nil, "the mark")
+        world.Advance(600)
+        H.same({ #client.joins > 0, #client.sent }, { true, 1 }, "joined and said hello")
+        H.same(env.printed, {}, "the chat")
+        H.eq(FM.db.shareTold, nil, "no mark made")
+    end)
+end
 
 ---------------------------------------------------------------- /ffm share
 

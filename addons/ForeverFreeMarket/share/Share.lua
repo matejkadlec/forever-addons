@@ -1,7 +1,8 @@
 local _, FM = ...
 
 -- Shared data between the players of the AddOn (FRV-819, designed in FRV-804): sends what waits in the queue on the shared
--- channel, reads what others send, says hello, tells the player once what is shared, and /ffm share.
+-- channel, reads what others send, says hello, and /ffm share.
+-- Nothing about the channel is written into the chat by itself (the maintainer's decision, FRV-1168): only /ffm share prints.
 -- share/Protocol.lua holds the format, the queue and its budgets, share/Channel.lua how the channel is joined.
 -- Always on (the maintainer's decision, FRV-813): no setting; it stops while the marketplace is switched off.
 -- Now only the hello is sent: the AddOn's version. A copy says it once after joining and asks for the others' ("?"); one of
@@ -21,8 +22,6 @@ local P = FM.ShareProtocol
 local C = FM.ShareChannel
 
 local PREFIX = "ForeverFreeMkt" -- at most 16 characters
--- The disclosure's number: a version that shares something new raises it, and the player gets the line again
-local DISCLOSURE = 1
 -- A hello is answered after a random time between these (seconds), and by one copy at most once in ANSWER_GAP
 local ANSWER_MIN, ANSWER_MAX = 2, 20
 local ANSWER_GAP = 60
@@ -207,17 +206,6 @@ FM.On("CHAT_MSG_ADDON", function(prefix, text, distribution, sender, _, _, numbe
     Add(own and S.own or S.received, message.kind)
     if not own and TAKE[message.kind] then TAKE[message.kind](message.record, entry, now) end
 end)
-
----------------------------------------------------------------- what the player is told
-
--- Once per account before the first join of a version that shares (or shares something new): what is sent and where to
--- read more. A higher number (a newer version ran) is left alone
-function FM.ShareTell()
-    local told = FM.db.shareTold
-    if type(told) == "number" and told >= DISCLOSURE then return end
-    FM.db.shareTold = DISCLOSURE
-    FM.Print(FM.GUIDE.sharedLine)
-end
 
 ---------------------------------------------------------------- the lockdown's end and a blocked call
 

@@ -835,9 +835,10 @@ FRV-804's comments. This version sends only the hello; the records follow with F
 * **With ForeverCampFeatures:** its channel wants the same place, and it counts every other channel as yours. This AddOn
   does not count ForeverCampFeatures' channel and placeholders, so that one moves behind this one once and both stay,
   whichever was there first
-* **What you are told:** one chat line per account before the first join (`ForeverMarketDB.shareTold`, the number of the
-  disclosure; a version that shares something new raises it and the line comes again), this AddOn's `README.md` and the
-  help page's Shared data
+* **Where it is told:** this AddOn's `README.md` (Shared market data), the help page's Shared data and the `CHANGELOG.md`,
+  which names what a version starts to send. Nothing about the channel is written into the chat by itself (the
+  maintainer's decision, FRV-1168; 1.235 and 1.236 up to 1.236.1 printed one line per account, whose mark
+  `ForeverMarketDB.shareTold` is removed at load)
 * **`/ffm share`** prints the channel's state, what was sent and received by kind, the game's last answer, what was dropped
   and why, how many players were heard with their versions (never a name; kept in memory only) and the channel's messages of
   the last 10 minutes. **`/ffm share probe`** sends up to 20 test messages at once until the game refuses one, then after 15
@@ -2527,7 +2528,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     is an auction that sold, or that you cancelled while Forever Free Market was off, and its sale mail decides
     (1.236.3, FRV-1157): each sale takes a mail of its character, item and price, sent up to 130 minutes after it. With
     one it sold. Without one after a complete look into that character's mailbox 130 minutes later or more, it came back:
-    a cancel in the middle between the two list reads. Until then it counts as sold. Until 1.236.1 it always did.
+    a cancel in the middle between the two list reads. Until then it counts as sold. Until 1.236.2 it always did.
     **Proven** = the most of your units of the item
     sold within 8h of a post of yours of the last 72h (all your listings of it count); **your units ran out** when
     nothing of yours was listed at the end of that time or nothing for 15+ minutes inside it. The tooltip's "Your
