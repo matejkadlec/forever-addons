@@ -1,0 +1,248 @@
+---------------------------------------------------------------- the queue
+
+-- Asks the search queue for an item for the tab (selected: the selected row, which somebody waits for; else in the
+-- background). anew: the last answer does not count as the check; bonus: of a row of one variant
+local function Ask(key, selected, anew, bonus)
+    if not (type(key) == "string" and FM.ahOpen and FM.SearchRequest) then return false end
+    if not selected and FM.SearchRequestState(key, "buy", bonus) then return false end
+    local kind, told = FM.SearchKind(key, nil, bonus ~= nil)
+    if not FM.SearchRequest(key, kind, "buy", selected, told, anew, bonus) then return false end
+    U.askedT[AskId(key, bonus)] = FM.Now()
+    return true
+end
+
+-- The tab's requests leave the search queue (background: Check all's only); their items count as never asked, unless an
+-- answer came since
+local function DropRequests(background)
+    U.all, U.allSent = nil, nil
+    if FM.SearchRequestDrop then FM.SearchRequestDrop("buy", background) end
+    for id, t in pairs(U.askedT) do
+        local key, bonus = id:match("^([^|]+)|?(.*)$")
+        bonus = bonus ~= "" and bonus or nil
+        local _, at = Searched(key, bonus)
+        if not (at and at >= t) and not FM.SearchRequestState(key, "buy", bonus) then U.askedT[id] = nil end
+    end
+end
+
+-- The selected row is checked, unless its live price is younger than a minute; always while it is not clear what the last
+-- purchase of the item did (Recheck goes on then)
+local function CheckSelected()
+    local row = SelectedRow()
+    if not row then return end
+    local _, at = PriceOf(row.key, row.bonus)
+    U.tried, U.first = { id = row.id, of = FM.HouseR().last }, nil
+    local undecided = FM.PurchaseUndecided(row.key) ~= nil
+    if at and FM.Now() - at < FM.PRICE_FRESH and not undecided then return end
+    U.recheckAt = undecided and GetTime() + RECHECK or nil
+    if Ask(row.key, true, undecided or nil, row.bonus) then U.first = { id = row.id, at = at, since = GetTime() } end
+end
+
+-- Whether the selected row lost its live price since its check: a newer snapshot came (a deep scan, the feed), so it is
+-- checked once more. Never twice for one snapshot, also when the AH does not answer
+local function PriceLost()
+    local tried, last = U.tried, FM.HouseR().last
+    if not tried or tried.id ~= U.selected or tried.of == last then return false end
+    local row = SelectedRow()
+    if not row then return false end
+    tried.of = last
+    local _, at = PriceOf(row.key, row.bonus)
+    return at == nil
+end
+
+-- Where an item is in Check all (FM.BuyCheckAllNext): its check ended, or any search answered it, since the click; one that
+-- waits tells what for
+local function AllState(id)
+    local all = U.all
+    local key, bonus = all.asks[id].key, all.asks[id].bonus
+    local state, why = FM.SearchRequestState(key, "buy", bonus)
+    if state then
+        if state == "queued" and why ~= "answer" and why ~= "throttle" then all.waits = all.waits or FM.SearchRequestText(key, "buy", bonus) end
+        return "running"
+    end
+    local ended = FM.SearchRequestEnded(key, "buy", bonus)
+    if ended and ended.at >= all.at then return "done" end
+    local _, liveT = Searched(key, bonus)
+    return liveT and liveT >= all.t and "done" or nil
+end
+
+-- Check all goes on: its next items into the search queue; over once every one had its check, or with another list
+local function DriveAll()
+    local all = U.all
+    if all.list ~= ListId() then return DropRequests(true) end
+    local waited = all.waits
+    all.waits = nil
+    local free = QUEUE_KEEP - FM.SearchRequestCount("buy")
+    local ids, left = FM.BuyCheckAllNext(all.keys, U.asks, AllState, free)
+    for _, id in ipairs(ids) do Ask(all.asks[id].key, false, nil, all.asks[id].bonus) end
+    if left == 0 then U.all = nil end
+    if left == 0 or all.waits ~= waited then Refresh() end
+end
+
+-- The selected row's item is checked until it is clear what its last purchase did (FM.PurchaseUndecided): from the moment a
+-- list can tell, every RECHECK seconds. The variant that was clicked is asked for when the row is of another one
+local function Recheck()
+    local m = U.selKey and FM.PurchaseUndecided(U.selKey)
+    local now = GetTime()
+    if not m or now < m.at or (U.recheckAt and now < U.recheckAt) then return end
+    local bonus = U.selBonus and m.bonus or nil
+    if FM.SearchRequestState(U.selKey, "buy", bonus) then return end
+    if Ask(U.selKey, true, true, bonus) then U.recheckAt = now + RECHECK end
+end
+
+-- Every half second while the tab shows at the AH: what you asked for goes into the search queue (the row another tab
+-- sent, Check all) and the item of a purchase; hidden, its requests that have not gone out leave the queue, and a price
+-- that waits for your second click is given up. Nothing starts by time (FRV-729)
+local function Drive()
+    local shown = FM.ahOpen and Shown()
+    if not shown then
+        if U.shown then
+            U.resume = U.sent or U.first ~= nil
+            DropRequests()
+            FM.PurchaseStop()
+        end
+        U.shown, U.sent, U.first, U.again = false, nil, nil, {}
+        return
+    end
+    U.shown = true
+    if U.resume or PriceLost() then U.resume, U.sent = nil, true end
+    if U.sent then
+        U.sent = nil
+        CheckSelected()
+        UpdateBar()
+    end
+    for id, again in pairs(U.again) do
+        -- (the answer the tab has does not count: it lists what was bought or could not be)
+        if GetTime() >= again.at and not FM.SearchRequestState(again.key, "buy", again.bonus) then
+            U.again[id] = nil
+            Ask(again.key, again.key == U.selKey and again.bonus == U.selBonus, true, again.bonus)
+        end
+    end
+    Recheck()
+    if U.allSent then FM.BuyCheckAll() end
+    if U.all then DriveAll() end
+    -- a search's answer on All items is scrolled to its end, and the AH has more
+    local T = FM.TableUI
+    if ListId() == "search" and not WholeShown() and FM.BuyBrowseState(SearchText()) == "more" and T.ListAtEnd and T.ListAtEnd({ id = "buy" }, U.page) then
+        FM.BuyBrowseMore()
+    end
+end
+FM.BuyDrive = Drive -- for the tests
+
+-- Check all (its button; Favorites' "Search all at the AH"): every row of the list shown once; while it runs: stops it
+function FM.BuyCheckAll()
+    U.allSent = nil
+    if U.all then
+        DropRequests(true)
+    elseif not WholeShown() then -- (thousands of searches)
+        local keys, seen = {}, {}
+        for _, row in ipairs(U.rows) do
+            local id = AskId(row.key, row.bonus)
+            if not seen[id] then
+                seen[id] = { key = row.key, bonus = row.bonus }
+                keys[#keys + 1] = id
+            end
+        end
+        if not (keys[1] and FM.ahOpen) then return end
+        U.all = { keys = keys, asks = seen, at = GetTime(), t = FM.Now(), list = ListId() }
+        DriveAll()
+    end
+    UpdateBar()
+    Refresh()
+end
+
+-- A list chosen, a search or a selection sent: the tab's waiting requests go, it starts from its first row
+local function ListChanged()
+    DropRequests()
+    Select(nil)
+    if FM.TableFromTop then FM.TableFromTop("buy") end
+    Refresh()
+end
+
+local function SetList(id)
+    if not FM.BuyListName(id) then return end
+    Settings().buyList = id
+    -- another list than All items: the search box empties (its text would show All items again)
+    if id ~= "search" then SetSearchText(nil) end
+    ListChanged()
+end
+FM.BuySetList = SetList
+
+-- What you type on the bar for a row of a named list is kept with the list (FRV-500): field "need" or "upTo"
+local function KeepWithList(field, value)
+    local row = SelectedRow()
+    if not (row and row.saved) then return end
+    FM.BuyListSet(row.saved, field, value)
+    Refresh()
+end
+
+-- A row was clicked: it is the bar's and the panel's row; at the AH it is checked unless it was within a minute
+function FM.BuySelect(row)
+    if not (row and row.key) then return end
+    Select(row)
+    local form, pending = U.form, FM.PurchasePending()
+    if form and not form.upToSet and not (pending and pending.id_row == row.id) then
+        form.held, form.upTo = nil, nil -- clicked again: the cheapest price now (not in the middle of its purchase)
+    end
+    U.said, U.pausedAt, U.sent = nil, nil, nil
+    CheckSelected()
+    Refresh()
+end
+
+function FM.BuyIsSelected(row)
+    return row ~= nil and row.id ~= nil and row.id == U.selected
+end
+
+-- Why the tab cannot show now: "hidden" (FM.BuyTabOn: Settings > Tabs) or "closed" (the AH), nil when it can
+local function CannotShow()
+    if not FM.BuyTabOn() then return "hidden" end
+    if not FM.ahOpen then return "closed" end
+    return nil
+end
+
+-- The tab opened on one of its lists from its first row, the search box empty
+local function ShowOn(listId)
+    Settings().buyList = listId
+    SetSearchText(nil)
+    Select(nil)
+    U.said = nil
+    DropRequests()
+    if FM.TableFromTop then FM.TableFromTop("buy") end
+    FM.OpenTable("buy") -- selects its tab in the Auction House window
+end
+
+-- A row's shopping list as the Selection list, the tab shown (a click on the row, its menu's "Show on Buying tab"). Returns
+-- false and why ("hidden", "closed") when it cannot show
+function FM.BuyShowSelection(title, keys, pick)
+    local why = CannotShow()
+    if why then return false, why end
+    FM.BuySetSelection(title, keys, pick)
+    U.want = "selection"
+    ShowOn("selection")
+    return true
+end
+
+-- A pick's group of the Plan list, its first row with something to buy selected (a click on the pick, FRV-503). Returns
+-- false and why ("hidden", "closed", "none": the plan shown has no AH purchase of it, as one out of its scope)
+function FM.BuyShowPlan(key)
+    local why = CannotShow()
+    if why then return false, why end
+    local id = "pick:" .. tostring(key)
+    for _, group in ipairs(FM.BuyGroups("plan")) do
+        if group.id == id then
+            U.want = id
+            ShowOn("plan")
+            return true
+        end
+    end
+    return false, "none"
+end
+
+-- One of the tab's lists as it is; checkAll: with Check all (Favorites' "Search all at the AH")
+function FM.BuyShowList(id, checkAll)
+    local why = CannotShow()
+    if why then return false, why end
+    ShowOn(id)
+    U.allSent = checkAll
+    return true
+end
+

@@ -1,0 +1,415 @@
+---------------------------------------------------------------- buying (FRV-496, trade/Purchase.lua)
+
+-- Why nothing can be bought or bid on now with prices of time at (nil: no live ones), nil when it can
+local function NotNow(row, at)
+    if not row then return "Select a row: its listings show on the right." end
+    if not FM.ahOpen then return "Open the Auction House: the prices then update live." end
+    if FM.PurchaseBlocked() then
+        return "The game did not let the AddOn buy. Buy works again after /reload; until then \"Open in the AH\" lists the item on the Auction House's own Buy page."
+    end
+    if InCombat() then return "Not in combat: buy once the fight is over." end
+    local held = FM.PurchaseHeld()
+    if held then return "Buy waits: " .. held .. "." end
+    if FM.PurchaseUndecided(row.key) then
+        return FailedText(row.key, row.bonus) or "Buy waits: the list is checked for what the last click did."
+    end
+    if FirstCheck(row, at) then return CheckText(row.key, row.bonus) or "Checking the price at the AH..." end
+    if not at then return CheckText(row.key, row.bonus) or "Not checked live yet: Refresh checks the price." end
+    return nil
+end
+
+-- The auctions selected by hand, from the prices shown: those to buy, cheapest first, each { e (its listing), n (units to
+-- buy), left, over (above the price you typed: n is 0), pick },
+-- and those without a buyout; nil without a selection. One that is not there any more is in neither
+local function Picked(p, bonus)
+    if not U.picked then return nil end
+    local buys, bids = {}, {}
+    for i, e in ipairs(FM.PurchaseAuctions(p, bonus)) do
+        local pick = U.picked[e.auctionID]
+        if pick then
+            local left = FM.AuctionLeft(e)
+            local over = U.pickedTo ~= nil and e.unit > U.pickedTo
+            buys[#buys + 1] = { e = e, n = over and 0 or math_min(pick.n, left), left = left, over = over, pick = pick, pos = i }
+        end
+    end
+    table_sort(buys, function(a, b)
+        if a.e.unit ~= b.e.unit then return a.e.unit < b.e.unit end
+        return a.pos < b.pos
+    end)
+    for _, b in ipairs(FM.PurchaseBids(p, bonus)) do
+        if U.picked[b.auctionID] then bids[#bids + 1] = b end
+    end
+    return buys, bids
+end
+
+-- The one auction selected, a listing that can be bought or, without a buyout, bid on: the bid box is its; nil with none
+-- or several
+local function Chosen(buys, bids)
+    local one
+    for _, b in ipairs(buys or {}) do
+        if b.n > 0 then
+            if one then return nil end
+            one = b.e
+        end
+    end
+    if bids and bids[1] then return not (one or bids[2]) and bids[1] or nil end
+    return one
+end
+
+-- The selection follows the AH's answers: an auction that is not listed any more leaves it, one with fewer units left
+-- counts those. With the last one gone the cheapest is next again, and a click on its way to one of them buys nothing.
+-- live: p is a search's answer; a snapshot lists no auctions, so it takes none away. The first part of a longer list
+-- (p.partial) tells only of the auctions under the price it reached (p.upTo, nil when it is not sorted by price)
+local function FollowPicked(p, bonus, live)
+    local buys, bids = Picked(p, bonus)
+    if not (buys and live and next(U.picked)) then return buys, bids end
+    local there, lost = {}, false
+    for _, b in ipairs(buys) do
+        there[b.e.auctionID] = true
+        b.pick.n = math_min(b.pick.n, b.left)
+    end
+    for _, b in ipairs(bids) do there[b.auctionID] = true end
+    for id, pick in pairs(U.picked) do
+        local told = not p.partial or pick.unit and p.upTo and pick.unit < p.upTo
+        if not there[id] and told then U.picked[id], lost = nil, true end
+    end
+    if lost then PauseClicks() end
+    if not next(U.picked) then
+        U.picked, U.pickedTo = nil, nil
+        return nil
+    end
+    return buys, bids
+end
+
+-- Whether auctions you selected wait and none of them can be bought now: a newer snapshot or the first part of a long list
+-- does not tell of them, or all are above the price you typed
+local function PickedWait(buys)
+    for _, b in ipairs(buys or {}) do
+        if not b.over then return false end
+    end
+    for _, pick in pairs(buys and U.picked or {}) do
+        if pick.unit then return true end
+    end
+    return false
+end
+
+-- What the selected auctions cost, as FM.BuyTake tells it: every one at its own price, whatever Up to says
+local function PickedTake(buys)
+    local ladder, units = {}, 0
+    for _, b in ipairs(buys) do
+        if b.n > 0 then ladder[#ladder + 1], units = { b.e.unit, b.n }, units + b.n end
+    end
+    return FM.BuyTake(ladder, units, nil, FM.PlayerGold())
+end
+
+-- A purchase of an auction ended: one unit less of it to buy, none of one that is not listed any more or that the server
+-- does not find. Nothing left of the selection: the cheapest is next again, and not by a click meant for the selection. One
+-- that can still be bought stays selected, also one not found before whose click the AH never got
+local function PickedDone(p)
+    local ghost = p.result == "again" and select(2, FM.AuctionTried(p.auctionID))
+    if p.result == "lost" or ghost then PauseClicks() end -- (Buy goes on to another one)
+    local pick = U.picked and U.picked[p.auctionID]
+    if not pick or not (p.result == "bought" or p.result == "lost" or ghost) then return end
+    if p.result == "bought" then pick.n = pick.n - 1 end
+    if p.result == "lost" or ghost then pick.n = 0 end
+    if pick.n < 1 or FM.AuctionLeft({ auctionID = p.auctionID, qty = p.listed }) < 1 then U.picked[p.auctionID] = nil end
+    for _, other in pairs(U.picked) do
+        if other.n > 0 and not (U.pickedTo and other.unit and other.unit > U.pickedTo) then return end
+    end
+    U.picked, U.pickedTo = nil, nil
+    PauseClicks()
+end
+
+-- What a click on Buy buys of the selected row, from the prices the bar shows (p: the price info, at: its time, raw: the
+-- answer as it came): { kind "c", units, shown (their total), take } or { kind "i", auction (its listing), units (how many
+-- clicks are left) }; nil and why when it buys nothing
+local function Offer(row, form, p, at, raw)
+    local no = NotNow(row, at)
+    if no then return nil, no end
+    local units, upTo, gold = form.units or 0, UpTo(form), FM.PlayerGold()
+    local buys, bids = Picked(p, row.bonus)
+    if buys then
+        local first, n = nil, 0
+        for _, b in ipairs(buys) do
+            if b.n > 0 then first, n = first or b.e, n + b.n end
+        end
+        if not first then
+            return nil, bids[2] and "No buyout: select one of these auctions to bid on it."
+                or bids[1] and "No buyout: this auction only takes bids."
+                or buys[1] and (buys[1].over and "Nothing you selected is at or under Up to." or "Type how many units to buy.")
+                or next(U.picked) and "The auctions you selected are not in the listings shown yet."
+                or "Nothing selected: click an auction on the right."
+        end
+        if gold and first.unit > gold then return nil, "Your gold does not pay this auction." end
+        return { kind = "i", id = row.id, key = row.key, bonus = row.bonus, auction = first, units = n }
+    end
+    if units < 1 then
+        return nil, form.cleared and "Nothing selected: click a price on the right or type how many units to buy."
+            or IsNumber(row.need) and row.need <= 0 and "Nothing left to buy of it." or "Type how many units to buy."
+    end
+    local none = upTo and "Nothing of others at or under Up to." or "Nothing of others listed."
+    if row.bidOnly and row.bidOnly > 0 and not IsNumber(row.cheapest) then
+        none = "Only auctions without a buyout: click one on the right to bid on it."
+    end
+    if p.kind == "i" then
+        local auction = FM.PurchaseNext(p, upTo, row.bonus)
+        if not auction then
+            if FM.PurchaseAuctions(p, row.bonus, upTo)[1] then
+                none = "The AH lists these auctions but does not find them: click one on the right to try it again."
+            end
+            return nil, none
+        end
+        if gold and auction.unit > gold then return nil, "Your gold does not pay this auction." end
+        return { kind = "i", id = row.id, key = row.key, bonus = row.bonus, auction = auction, units = units }
+    end
+    local ladder = Ladder(p, row.bonus)
+    local take = FM.BuyTake(ladder, units, upTo, gold)
+    if take.units < 1 then return nil, take.poor and "Your gold does not pay one unit." or none end
+    return { kind = "c", id = row.id, key = row.key, units = take.units, shown = take.total, upTo = upTo, take = take,
+        cap = FM.PurchaseCap(ladder, take.units, upTo), info = raw, more = MoreListed(p, upTo) }
+end
+FM.BuyOffer = Offer -- for the tests
+
+-- The bid box of the auction you clicked: its lowest bid until you type one. One that rises with a new answer takes no
+-- click for a moment: that one was meant for the bid shown before. A bid of yours taken shows until the answer that lists it
+local function BidForm(auction)
+    if not (auction and IsNumber(auction.minBid)) then
+        U.bid = nil
+    elseif not (U.bid and U.bid.id == auction.auctionID) then
+        U.bid = { id = auction.auctionID, copper = auction.minBid }
+    elseif not U.bid.typed and U.bid.copper ~= auction.minBid and not FM.BidState(auction.auctionID) then
+        U.bid.copper = auction.minBid
+        PauseClicks()
+    end
+    return U.bid
+end
+
+-- What a click on Bid does: { id, key, auction, bid, at }; nil and why not
+local function BidOffer(row, auction, at)
+    local form = U.bid
+    if not (row and auction and form) or NotNow(row, at) then return nil end -- (Buy's line says the rest)
+    if FM.BidState(auction.auctionID) or auction.myBid then return nil, "Your bid is the highest on this auction." end
+    if form.copper < auction.minBid then return nil, "The lowest bid on this auction is " .. FM.FormatMoney(auction.minBid) .. "." end
+    if auction.unit and form.copper >= auction.unit then return nil, "Use Buy: the bid reaches the buyout." end
+    local gold = FM.PlayerGold()
+    if gold and form.copper > gold then return nil, "Your gold does not pay this bid." end
+    return { id = row.id, key = row.key, bonus = row.bonus, auction = auction, bid = form.copper, at = at }
+end
+
+-- "20 Linen Cloth", an auction's link
+local function What(p)
+    return p.kind == "i" and (p.link or Name(p.key)) or (Count(p.units) .. " " .. Name(p.key))
+end
+
+local function Each(total, units)
+    return Money(total) .. " (" .. Money(total / units) .. " each)"
+end
+
+-- The AH's own words for an error (p.detail: its number)
+local function ErrorText(p)
+    local util = _G.AuctionHouseUtil
+    local ok, text = pcall(function() return util.GetErrorText(p.detail) end)
+    return ok and type(text) == "string" and text ~= "" and (text:gsub("%.$", "")) or nil
+end
+
+-- A PlaceBid that ended without a clear answer (trade/Purchase.lua UNDECIDED), and what became of it. was = "Not bought" or
+-- "No bid placed", retry = the button that tries it again
+local CHECKED = ". The list is checked before anything else is bought."
+local function Undecided(was, retry)
+    return {
+        noanswer = function() return "No answer from the AH yet" .. CHECKED end,
+        gone = function() return "The AH did not find that auction" .. CHECKED end,
+        refused = function(p) return "The AH says: " .. (ErrorText(p) or "refused") .. CHECKED end,
+        again = function(p)
+            local _, ghost = FM.AuctionTried(p.auctionID)
+            if ghost then
+                return was .. ": the AH lists it but does not find it. " .. retry .. " leaves it out until you click it on the right."
+            end
+            local why = p.first == "gone" and "the AH did not find it" or p.first == "refused" and (ErrorText(p) or "the AH refused it")
+                or "no answer came"
+            if p.unseen then return was .. ": " .. why .. ", and your gold is still there." end
+            return was .. ": " .. why .. ". It is still listed: " .. retry .. " tries it again."
+        end,
+        over = function() return was .. ": it is not listed any more." end, -- (no result: "again", and a later list without it)
+        lost = function(p)
+            if p.sure then return was .. ": it is not listed any more, and your gold is still there." end
+            return "The AH gave no answer and shows it no more: your mail tells whether you got it."
+        end,
+        dropped = function() return "The AH dropped it, click again." end,
+        nottaken = function() return "The AH did not take the click: click again." end,
+    }
+end
+
+-- The bar's words for a purchase that ended, nil when it has none (you chose something else, the AH closed)
+local RESULT_TEXT = {
+    bought = function(p)
+        return GREEN .. "Bought " .. What(p) .. " for|r " .. Money(p.kind == "i" and p.buyout or p.quote or p.shown) .. GREEN .. ".|r"
+    end,
+    dearer = function(p)
+        return "Nothing bought: the AH asks " .. Each(p.quote, p.units)
+            .. (p.quote > p.upTo * p.units and ", above your Up to." or ", some of it maybe above your Up to.")
+    end,
+    gold = function(p) return "Nothing bought: the AH asks " .. Each(p.quote, p.units) .. ", more than your gold." end,
+    noquote = function() return "Nothing bought: the AH sent no price." end,
+    stray = function() return "Nothing bought: the price that came was not this purchase's." end,
+    unavailable = function() return "Nothing bought: the AH no longer sells these units." end,
+    expired = function(p) return "Nothing bought: the price of " .. Money(p.quote) .. " ran out before the second click." end,
+    failed = function() return "Nothing bought: the AH refused it, someone was faster." end,
+    other = function() return "Nothing bought: another window started a purchase." end,
+    left = function(p) return "Nothing bought: the AH asked " .. Each(p.quote, p.units) .. ", more than the total shown." end,
+    -- (a commodity's confirm: an auction's own texts below)
+    noanswer = function() return "No answer from the AH: check your mail before you buy it again." end,
+    combat = function() return "Nothing bought: a fight started." end,
+    error = function() return "Nothing bought: the client refused the call." end,
+}
+-- The same for a bid
+local BID_TEXT = {
+    placed = function(p)
+        return GREEN .. "Bid|r " .. Money(p.bid) .. GREEN .. " on " .. What(p) .. GREEN .. ": bound until you are outbid or win.|r"
+    end,
+    error = function() return "No bid placed: the client refused the call." end,
+}
+local AUCTION_TEXT = Undecided("Not bought", "Buy")
+for result, text in pairs(Undecided("No bid placed", "Bid")) do BID_TEXT[result] = text end
+
+local function ResultText(p)
+    return p.bid and BID_TEXT[p.result] or p.kind == "i" and AUCTION_TEXT[p.result] or not p.bid and RESULT_TEXT[p.result] or nil
+end
+
+-- after these the listings shown are not the AH's any more: the item is checked again at once
+local CHECK_AGAIN = { dearer = true, gold = true, noquote = true, stray = true, unavailable = true, expired = true,
+    left = true, failed = true, noanswer = true, error = true }
+
+-- Whether the purchase's row is the one the bar shows: selected and still in the list (KeepSelected keeps the selection a
+-- moment longer than the row)
+local function Seen(p)
+    local row = SelectedRow()
+    return row ~= nil and row.id == p.id_row
+end
+
+-- The item of a purchase is checked again in so many seconds
+local function CheckAgain(p, wait)
+    U.again[AskId(p.key, p.bonus)] = { key = p.key, bonus = p.bonus, at = GetTime() + wait }
+end
+
+-- A purchase of the tab moved on (p.result nil: its stage) or ended
+local function OnPurchase(p)
+    if not p.result then
+        -- a dearer total asks for a click on the row you see: another one chosen, the row gone from the list (a search typed)
+        -- or the tab hidden meanwhile, it is given up
+        if p.stage == "click" and not (Seen(p) and FM.ahOpen and Shown()) then return FM.PurchaseStop("left") end
+        return UpdateBar()
+    end
+    if p.result == "stopped" then return end -- you chose something else: the tab is being drawn for that
+    local text = ResultText(p)
+    local of = p.result ~= "bought" and p.result ~= "placed" and not Seen(p) and (What(p) .. ": ") or "" -- not the row you see
+    U.said = text and { text = of .. text(p), t = GetTime(), stays = true, again = p.result == "again" and p or nil, of = of } or nil
+    local undecided = p.kind == "i" and FM.PurchaseUndecided(p.key)
+    if undecided and undecided.p == p then -- (a late "bought" of another auction counts at once)
+        -- the list tells what happened, from the moment its search can: at once on the row you see, else once
+        U.recheckAt = nil
+        if not Seen(p) then CheckAgain(p, math_max(0, undecided.at - GetTime())) end
+    elseif p.result == "bought" then
+        FM.BuyBought(p.key, p.units, p.bonus, type(p.id_row) == "string" and p.id_row:match("^[^|]+") or nil)
+        local form = U.form
+        if form and form.id == p.id_row and form.unitsSet then
+            form.units = (form.units or 0) - p.units
+            if form.units < 1 then form.unitsSet = nil end -- bought what you typed: Need again
+        end
+        if p.kind == "c" then PauseClicks() end -- auctions are bought one per click, as fast as you click
+        if p.kind == "i" then PickedDone(p) end
+        -- (not to the next row while auctions you selected wait)
+        if U.selected == p.id_row and not U.picked then U.advance = { pos = p.pos, t = GetTime() } end
+        CheckAgain(p, BOUGHT_AGAIN)
+    elseif p.result == "placed" then
+        if U.bid and U.bid.id == p.auctionID then U.bid.typed = nil end
+        CheckAgain(p, BOUGHT_AGAIN)
+    elseif CHECK_AGAIN[p.result] then
+        CheckAgain(p, 0)
+    end
+    if p.kind == "i" and not p.bid and p.result ~= "bought" then PickedDone(p) end
+    if Shown() then Refresh() end
+    UpdateBar()
+end
+
+-- A click on Buy: the second click of a price that waits for it, else what the bar offers, exactly as it was drawn (what
+-- the server asks is checked against it). true when a purchase call went out
+function FM.BuyClick()
+    local pending = FM.PurchasePending()
+    if pending then
+        if pending.owner ~= "buy" or not Seen(pending) then return false end
+        return FM.PurchaseConfirm() -- only at stage "click", once the new total could be read
+    end
+    local offer = U.offer
+    if ClicksPaused() or not (offer and offer.id == U.selected) then return false end
+    U.said, U.first = nil, nil
+    if U.form then U.form.follow = nil end -- an answer after this purchase is no reason to pay more
+    local p = { owner = "buy", on = OnPurchase, key = offer.key, bonus = offer.bonus, id_row = offer.id, pos = 1 }
+    for i, row in ipairs(U.rows) do
+        if row.id == offer.id then p.pos = i end -- its place, for the row after it
+    end
+    if offer.kind == "i" then
+        local a = offer.auction
+        p.units, p.auctionID, p.buyout, p.listed, p.link, p.variant = 1, a.auctionID, a.unit, a.listed or a.qty, a.link, a.bonus
+        return FM.PurchaseAuction(p)
+    end
+    p.itemID = FM.ItemIDFromKey(offer.key)
+    p.units, p.shown, p.cap, p.upTo, p.info = offer.units, offer.shown, offer.cap, offer.upTo, offer.info
+    return FM.PurchaseCommodity(p)
+end
+
+-- A click on Bid: one bid on the auction you clicked, exactly as it was drawn. true when the call went out
+function FM.BuyBidClick()
+    local offer, form = U.bidOffer, U.bid
+    if not (offer and form) or FM.PurchasePending() or ClicksPaused() then return false end
+    local money, bar = FM.MoneyInput, U.frame.buyBar
+    -- another row or auction meanwhile, or an amount typed that the bar does not know yet
+    if offer.id ~= U.selected or not (U.picked and U.picked[offer.auction.auctionID])
+        or form.copper ~= offer.bid or money.Read(bar.bidBox) ~= offer.bid then
+        UpdateBar()
+        return false
+    end
+    U.said = nil
+    local a = offer.auction
+    return FM.PurchaseBid({ owner = "buy", on = OnPurchase, key = offer.key, id_row = offer.id, bonus = offer.bonus, units = 1, auctionID = a.auctionID,
+        bid = offer.bid, minBid = a.minBid, buyout = a.unit, link = a.link, variant = a.bonus })
+end
+
+-- The bar's second line: the purchase on its way, what the last one did (until your next click), what the next click buys or
+-- why there is none
+-- waits: Units is locked for the auctions you selected (PickedWait)
+local function StatusText(offer, why, at, bidWhy, waits)
+    local pending = FM.PurchasePending()
+    if pending and pending.owner == "buy" then
+        if pending.stage == "click" then
+            return ORANGE .. "The AH asks " .. "|r" .. Each(pending.quote, pending.units) .. ORANGE .. " now, not|r "
+                .. Money(pending.shown) .. ORANGE .. ": Confirm buys at it.|r"
+        end
+        return GREY .. (pending.bid and "Bidding on " or "Buying ") .. What(pending) .. GREY .. "...|r"
+    end
+    local parts = {}
+    local alone = U.said ~= nil and GetTime() - U.said.t < SAID_KEEP
+    if U.said and (alone or U.said.stays) then parts[1] = U.said.text end
+    if bidWhy then
+        if not alone then parts[#parts + 1] = GREY .. bidWhy .. "|r" end -- why Bid is off, for the auction you clicked
+    elseif why then
+        -- what the last purchase did says more than that the next price is being checked
+        if not (alone and FM.ahOpen) or FM.PurchaseBlocked() or waits then parts[#parts + 1] = GREY .. why .. "|r" end
+    elseif FailedText(offer.key, offer.bonus) then
+        parts[#parts + 1] = ORANGE .. "The AH did not answer: these prices are " .. FM.FormatAge(FM.Now() - at) .. " old.|r"
+    elseif offer.kind == "i" then
+        parts[#parts + 1] = GREY .. "Next: |r" .. (offer.auction.link or Name(offer.key)) .. GREY .. " for |r" .. Money(offer.auction.unit)
+            .. (offer.units > 1 and (GREY .. ", one per click, " .. Count(offer.units) .. " to go|r") or "")
+    else
+        local take = offer.take
+        if take.short > 0 then
+            local more = offer.more and not take.poor -- a first batch: no word of "only"
+            parts[#parts + 1] = ORANGE .. (take.poor and "Your gold pays " or more and "" or "Only ") .. Count(take.units)
+                .. (take.poor and "" or (offer.upTo and " at or under Up to" or " listed"))
+                .. (more and " in the part the AH sent" or "") .. "|r"
+        end
+        parts[#parts + 1] = GREY .. "Checked " .. FM.FormatAge(FM.Now() - at) .. " ago|r"
+    end
+    return table.concat(parts, GREY .. "  ·  |r")
+end
+
