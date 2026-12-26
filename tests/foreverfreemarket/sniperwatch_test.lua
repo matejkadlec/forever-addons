@@ -17,7 +17,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/Sniper.lua", "trade/Watch.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/sniper/", "trade/Watch.lua" }
 local LEATHER, THICK, SWORD = 2318, 4304, 2488 -- two commodities and an item sold per auction
 local W1, W2, W3 = 2589, 2592, 4306 -- watched commodities (keys sort as "2589" < "2592" < "4306")
 

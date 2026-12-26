@@ -1,4 +1,39 @@
+local addonName, FM = ...
+
+-- A purchase from the click to the server's answer: the hit it takes, the check of the quote, the confirm, failures and the
+-- logs, the calls the game blocks; and the mouse wheel, whose steps are the clicks
+local SN = FM.SniperScan
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tostring = tostring
+local math_floor = math.floor
+local math_min = math.min
+local string_format = string.format
+local string_find = string.find
+local table_concat = table.concat
+local table_remove = table.remove
+
+local BOUGHT_SHOW, QUOTE_TIMEOUT, QUOTE_HOLD = SN.BOUGHT_SHOW, SN.QUOTE_TIMEOUT, SN.QUOTE_HOLD
+local CLICK_QUOTE_TIMEOUT, CONFIRM_TIMEOUT = SN.CLICK_QUOTE_TIMEOUT, SN.CONFIRM_TIMEOUT
+local MAX_UNANSWERED, MAX_NO_QUOTE, PAIR_GAP = SN.MAX_UNANSWERED, SN.MAX_NO_QUOTE, SN.PAIR_GAP
+local TIMES_MAX, SINCE_MAX, BETWEEN_MAX, BUTTON_NAME = SN.TIMES_MAX, SN.SINCE_MAX, SN.BETWEEN_MAX, SN.BUTTON_NAME
+local WHY, RESULT, REFUSED, IS_BUSY, S, Refresh = SN.WHY, SN.RESULT, SN.REFUSED, SN.IS_BUSY, SN.S, SN.Refresh
+local Name, ChatLine, SniperSound, IsNumber, AddLine = SN.Name, SN.ChatLine, SN.SniperSound, SN.IsNumber, SN.AddLine
+local LogLine, LogNumber, Left, Paused, NeedsUnits = SN.LogLine, SN.LogNumber, SN.Left, SN.Paused, SN.NeedsUnits
+local WatchFollows = SN.WatchFollows
+local Priced = SN.Priced
+local Budget, Room, Reserve, Release, CountUnits = SN.Budget, SN.Room, SN.Reserve, SN.Release, SN.CountUnits
+local UncountUnits = SN.UncountUnits
+local BlizzardBuying, HoldReason, AHObjects, Fresh = SN.BlizzardBuying, SN.HoldReason, SN.AHObjects, SN.Fresh
+local RowsText, SizeHit, NoteBought, Offered = SN.RowsText, SN.SizeHit, SN.NoteBought, SN.Offered
+local ReadyHit = SN.ReadyHit
+
 ---------------------------------------------------------------- buying
+
+local CatcherBlocked -- defined below
+local ButtonBlocked -- defined below
 
 -- The newest hit that is still fresh (not of an item that waits for its max units, FRV-506)
 local function NewestHit()
@@ -187,7 +222,7 @@ end)
 
 -- reason: why, for the chat (once per item, reason and offer) and the log (Failed); nil cancels quietly (a change of
 -- yours, sniping stopped; result then names it in the timing log, "stopped" when nil)
-CancelBuy = function(reason, result)
+local function CancelBuy(reason, result)
     local buy = S.buy
     if not buy or buy.stage == "confirm" then return end -- once confirmed, only the server's answer ends it
     S.buy = nil
@@ -682,7 +717,7 @@ end
 
 -- Shift pressed or released while sniping (FRV-374): the catcher follows, and the sniper window's list takes the wheel
 -- while Shift is held. On MODIFIER_STATE_CHANGED and on every tick, which heals a release the client did not report
-FollowShift = function()
+local function FollowShift()
     if not S.active then return end
     ShowCatcher(true)
     local shift = ShiftHeld()
@@ -738,3 +773,7 @@ ButtonBlocked = function(which)
     FM.PrintError("Failed to buy with the Buy button: the game does not allow it. Until /reload the mouse wheel buys.")
     Refresh()
 end
+
+-- Handed on to the files after this one
+SN.NewestHit, SN.FreshHit, SN.CancelBuy, SN.SetBindings = NewestHit, FreshHit, CancelBuy, SetBindings
+SN.ShowCatcher, SN.FollowShift = ShowCatcher, FollowShift

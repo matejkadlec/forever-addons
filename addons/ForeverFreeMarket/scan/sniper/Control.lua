@@ -1,3 +1,29 @@
+local _, FM = ...
+
+-- Sniping starts and stops with the window and the AH, and what the window shows of it: the banner's text and each item's
+-- state
+local SN = FM.SniperScan
+
+local ipairs = ipairs
+local tostring = tostring
+local tonumber = tonumber
+local math_floor = math.floor
+local math_max = math.max
+local string_format = string.format
+local table_concat = table.concat
+
+local TICK, BOUGHT_SHOW, WHY, S, Refresh, Name = SN.TICK, SN.BOUGHT_SHOW, SN.WHY, SN.S, SN.Refresh, SN.Name
+local ItemPrice, Left, Paused, UnitsRequired = SN.ItemPrice, SN.Left, SN.Paused, SN.UnitsRequired
+local NeedsUnits = SN.NeedsUnits
+local Budget, Allowance = SN.Budget, SN.Allowance
+local Kind = SN.Kind
+local BuyPageItem, BlizzardPageInTheWay, HoldReason = SN.BuyPageItem, SN.BlizzardPageInTheWay, SN.HoldReason
+local DeepScanBusy, Searchable, WritePace = SN.DeepScanBusy, SN.Searchable, SN.WritePace
+local CountSearchable, CountWatches, WatchPageShown = SN.CountSearchable, SN.CountWatches, SN.WatchPageShown
+local WatchedText, SafeTick = SN.WatchedText, SN.SafeTick
+local NewestHit, FreshHit, CancelBuy, SetBindings = SN.NewestHit, SN.FreshHit, SN.CancelBuy, SN.SetBindings
+local ShowCatcher = SN.ShowCatcher
+
 ---------------------------------------------------------------- start / stop
 
 local ticker

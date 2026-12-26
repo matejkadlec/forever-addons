@@ -1,3 +1,20 @@
+local _, FM = ...
+
+-- The sniper's gold: this character's budget of the day, what it still allows, and the gold and units a confirmed purchase
+-- counts (given back when the server refuses it)
+local SN = FM.SniperScan
+
+local type = type
+local ipairs = ipairs
+local tonumber = tonumber
+local math_floor = math.floor
+local math_min = math.min
+local math_max = math.max
+
+local ORPHAN_KEEP, S, Refresh, IsNumber, Data = SN.ORPHAN_KEEP, SN.S, SN.Refresh, SN.IsNumber, SN.Data
+local ClampPct = SN.ClampPct
+local TracedNow, GiveBack = SN.TracedNow, SN.GiveBack
+
 ---------------------------------------------------------------- gold
 
 local function Money()
@@ -193,3 +210,7 @@ function FM.SnipeInFlight(key)
     end
     return n
 end
+
+-- Handed on to the files after this one
+SN.Budget, SN.Allowance, SN.Room, SN.Reserve, SN.Release = Budget, Allowance, Room, Reserve, Release
+SN.CountUnits, SN.UncountUnits = CountUnits, UncountUnits

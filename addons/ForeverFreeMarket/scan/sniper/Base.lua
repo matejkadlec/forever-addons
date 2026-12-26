@@ -1,4 +1,4 @@
-local addonName, FM = ...
+local _, FM = ...
 
 -- Sniper (/ffm snipe, the "FFM: snipe" button at the Auction House, Shift-click or the row menu in the market table).
 --
@@ -221,19 +221,28 @@ local addonName, FM = ...
 --            before it (empty for none) and the milliseconds since
 -- }
 
+-- Split by responsibility into scan/sniper/*.lua (FRV-1071; one scan/Sniper.lua until 1.229.6), loaded in the .toc's order:
+-- Base (this file: this overview, constants, the state S, the saved list and an item's price, units and pause), Targets
+-- (the picks an item is sniped for, what a unit may cost), Budget (gold and counted units), List (what changes the list),
+-- Search (what is searched next, and when), Hits (what an answer offers), Buying (from the click to the server's answer,
+-- the mouse wheel), Control (start and stop, what the window shows). The files share their top-level locals as fields of
+-- FM.SniperScan (SN): each file takes what it needs from the files before it at its top and hands on what the files after
+-- it use at its end. What changes while the sniper runs is in S, one table for all of them. Three functions are called by an
+-- earlier file than the one that makes them, through a local function of the same name there: CancelBuy and Evaluate
+-- (List.lua), FollowShift (Search.lua)
+
+FM.SniperScan = {} -- the files of scan/sniper/ share their top-level locals here
+local SN = FM.SniperScan
+
 local type = type
 local pairs = pairs
 local ipairs = ipairs
 local tostring = tostring
 local tonumber = tonumber
 local math_floor = math.floor
-local math_min = math.min
 local math_max = math.max
-local string_find = string.find
 local string_format = string.format
-local table_concat = table.concat
 local table_remove = table.remove
-local table_sort = table.sort
 
 local DEFAULT_PCT = 50
 local MAX_UNITS = 99999        -- the largest "buy at most" (the window's box takes 5 digits)
@@ -564,3 +573,19 @@ end
 local function WatchFollows(key)
     if FM.WatchChanged and FM.Watched and FM.Watched(key) then FM.WatchChanged() end
 end
+
+-- Handed on to the files after this one
+SN.MAX_UNITS, SN.TICK, SN.SEARCH_GAP, SN.SLOW_GAP = MAX_UNITS, TICK, SEARCH_GAP, SLOW_GAP
+SN.PACE_SEARCHES, SN.PAGE_SEARCH_GAP, SN.RESULT_TIMEOUT = PACE_SEARCHES, PAGE_SEARCH_GAP, RESULT_TIMEOUT
+SN.HIT_MAX_AGE, SN.BOUGHT_SHOW, SN.QUOTE_TIMEOUT = HIT_MAX_AGE, BOUGHT_SHOW, QUOTE_TIMEOUT
+SN.QUOTE_HOLD, SN.CLICK_QUOTE_TIMEOUT, SN.CONFIRM_TIMEOUT = QUOTE_HOLD, CLICK_QUOTE_TIMEOUT, CONFIRM_TIMEOUT
+SN.ORPHAN_HOLD, SN.ORPHAN_KEEP, SN.MAX_UNANSWERED = ORPHAN_HOLD, ORPHAN_KEEP, MAX_UNANSWERED
+SN.MAX_NO_QUOTE, SN.SAVE_GAP, SN.PAIR_GAP, SN.WATCH_IDLE_GAP = MAX_NO_QUOTE, SAVE_GAP, PAIR_GAP, WATCH_IDLE_GAP
+SN.SHADOW_KEEP, SN.READY_KEEP, SN.HIT_YIELD, SN.WHEEL_RECENT = SHADOW_KEEP, READY_KEEP, HIT_YIELD, WHEEL_RECENT
+SN.HOT_KEEP, SN.HOT_HOLD, SN.LOG_SEARCH_ROWS, SN.TIMES_MAX = HOT_KEEP, HOT_HOLD, LOG_SEARCH_ROWS, TIMES_MAX
+SN.SINCE_MAX, SN.BETWEEN_MAX, SN.BUTTON_NAME, SN.WHY = SINCE_MAX, BETWEEN_MAX, BUTTON_NAME, WHY
+SN.RESULT, SN.REFUSED, SN.IS_BUSY, SN.NewPace, SN.S, SN.Refresh = RESULT, REFUSED, IS_BUSY, NewPace, S, Refresh
+SN.Name, SN.ChatLine, SN.OfferFlash, SN.SniperSound = Name, ChatLine, OfferFlash, SniperSound
+SN.IsNumber, SN.Data, SN.AddLine, SN.LogLine, SN.LogNumber = IsNumber, Data, AddLine, LogLine, LogNumber
+SN.ClampPct, SN.IndexOf, SN.Copper, SN.ItemPrice, SN.Left = ClampPct, IndexOf, Copper, ItemPrice, Left
+SN.Paused, SN.UnitsRequired, SN.NeedsUnits, SN.WatchFollows = Paused, UnitsRequired, NeedsUnits, WatchFollows

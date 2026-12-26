@@ -1,3 +1,28 @@
+local _, FM = ...
+
+-- What an item's search answer offers: its picture, the hit made from it, sized to the budget and the units left and with the
+-- most its quote may cost (FRV-612), and the AH's answers as they come
+local SN = FM.SniperScan
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tostring = tostring
+local math_floor = math.floor
+local math_min = math.min
+local math_max = math.max
+local table_concat = table.concat
+local table_sort = table.sort
+
+local SAVE_GAP, SHADOW_KEEP, READY_KEEP = SN.SAVE_GAP, SN.SHADOW_KEEP, SN.READY_KEEP
+local LOG_SEARCH_ROWS, TIMES_MAX, SINCE_MAX, S = SN.LOG_SEARCH_ROWS, SN.TIMES_MAX, SN.SINCE_MAX, SN.S
+local Refresh, Name, OfferFlash, SniperSound = SN.Refresh, SN.Name, SN.OfferFlash, SN.SniperSound
+local IsNumber, AddLine, LogNumber, Paused = SN.IsNumber, SN.AddLine, SN.LogNumber, SN.Paused
+local NeedsUnits = SN.NeedsUnits
+local Priced = SN.Priced
+local Budget, Room = SN.Budget, SN.Room
+local PaceAnswered, AHObjects, AskedAsWatch, SafeTick = SN.PaceAnswered, SN.AHObjects, SN.AskedAsWatch, SN.SafeTick
+
 -- Rows ({ unit, qty }, cheapest first) as the log keeps them, "49:38/50:2", at most max of them (FRV-373)
 local function RowsText(rows, max)
     local parts = {}
@@ -185,7 +210,7 @@ local function ReadyHit(key)
 end
 
 -- A search answer, or the results the client holds looked at again: the item's picture, and its hit from it (MakeHit)
-Evaluate = function(itemID)
+local function Evaluate(itemID)
     local key = tostring(itemID)
     if not FM.IsSniped(key) then return end
     local limit = FM.SnipePrice(key)
@@ -322,3 +347,7 @@ end)
 FM.On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
     AHObjects("dropped")
 end)
+
+-- Handed on to the files after this one
+SN.RowsText, SN.SizeHit, SN.NoteBought, SN.Offered = RowsText, SizeHit, NoteBought, Offered
+SN.ReadyHit, SN.Evaluate = ReadyHit, Evaluate

@@ -424,7 +424,7 @@ end)
 
 H.test("snipe materials: the sniper's budget left today, also before it started", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "scan/SearchQueue.lua", "scan/Sniper.lua" })
+        "scan/SearchQueue.lua", "scan/sniper/" })
     FM.InitializeSavedData()
     H.AutoRefresh(FM, true) -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
     env.clock = 1795100000

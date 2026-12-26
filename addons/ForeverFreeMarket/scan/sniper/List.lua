@@ -1,3 +1,28 @@
+local addonName, FM = ... -- (not "local _": AddFromTable sets the global _, as before the split, FRV-1071)
+
+-- What changes the sniped items: added, updated, paused and removed in the window, sent from the marketplace's table or as a
+-- pick's whole plan, and following a new plan
+local SN = FM.SniperScan
+
+local type = type
+local ipairs = ipairs
+local tostring = tostring
+local tonumber = tonumber
+local math_floor = math.floor
+local math_min = math.min
+local math_max = math.max
+local string_format = string.format
+local table_concat = table.concat
+local table_remove = table.remove
+
+local MAX_UNITS, S, Refresh, Name, ChatLine = SN.MAX_UNITS, SN.S, SN.Refresh, SN.Name, SN.ChatLine
+local IsNumber, Data, IndexOf, Copper, ItemPrice = SN.IsNumber, SN.Data, SN.IndexOf, SN.Copper, SN.ItemPrice
+local Left, Paused, UnitsRequired, NeedsUnits = SN.Left, SN.Paused, SN.UnitsRequired, SN.NeedsUnits
+local WatchFollows = SN.WatchFollows
+local TraceId, TraceEntry, TraceList, MyTrace, Priced = SN.TraceId, SN.TraceEntry, SN.TraceList, SN.MyTrace, SN.Priced
+local TracedNow, ClearTrace, NewTraceId, Retrace = SN.TracedNow, SN.ClearTrace, SN.NewTraceId, SN.Retrace
+local Topped = SN.Topped
+
 ---------------------------------------------------------------- list
 
 -- "item" = sold per auction (cannot be sniped), "commodity", or "unknown" until the client knows the item
@@ -16,11 +41,9 @@ local function Kind(key)
 end
 FM.SnipeKind = Kind
 
-local CancelBuy -- defined below
-local Evaluate -- defined below
-local CatcherBlocked -- defined below
-local ButtonBlocked -- defined below
-local FollowShift -- defined below
+-- Two functions of later files (Buying.lua, Hits.lua), under their own names
+local function CancelBuy(reason, result) return SN.CancelBuy(reason, result) end
+local function Evaluate(itemID) return SN.Evaluate(itemID) end
 
 -- Results of an item the client already holds (Blizzard's Buy page, an earlier search): evaluated right away.
 -- An old result is safe: the server's quote is checked against it before any gold leaves.
@@ -598,3 +621,6 @@ function FM.SnipeFollowPlan(picks, at, changed, reread, free)
         Refresh()
     end
 end
+
+-- Handed on to the files after this one
+SN.Kind = Kind

@@ -1,3 +1,22 @@
+local _, FM = ...
+
+-- The picks an item of the sniper is sniped for (their trace: how many units each still gets, FRV-143), and what a unit may
+-- cost for each of them (FRV-927); scan/sniper/Base.lua's overview has the rules
+local SN = FM.SniperScan
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tostring = tostring
+local tonumber = tonumber
+local math_floor = math.floor
+local math_min = math.min
+local math_max = math.max
+local table_concat = table.concat
+local table_sort = table.sort
+
+local MAX_UNITS, Data, Copper, ItemPrice, Left = SN.MAX_UNITS, SN.Data, SN.Copper, SN.ItemPrice, SN.Left
+
 ---------------------------------------------------------------- the picks an item is sniped for (FRV-143)
 
 -- The id of a traced pick in saved.picks (FRV-169): the pick's key and the character that sent it (item keys start
@@ -477,3 +496,8 @@ local function Topped(saved, id, units, at, lost, price)
     Priced.Write(saved, picks, math_max(sum + more, ceil + math_max(0, more)), rights)
     return math_min(MAX_UNITS, got + own + sum + more), more
 end
+
+-- Handed on to the files after this one
+SN.TraceId, SN.TraceEntry, SN.TraceList, SN.MyTrace, SN.Priced = TraceId, TraceEntry, TraceList, MyTrace, Priced
+SN.TracedNow, SN.ClearTrace, SN.NewTraceId, SN.GiveBack = TracedNow, ClearTrace, NewTraceId, GiveBack
+SN.Retrace, SN.Topped = Retrace, Topped

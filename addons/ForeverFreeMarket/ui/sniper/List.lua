@@ -1,3 +1,21 @@
+local _, FM = ...
+
+-- The sniped items in the sniper window: a row's parts, texts, tooltip and menu, and the list they stand in
+local SW = FM.SniperWindow
+
+local ipairs = ipairs
+local math_floor = math.floor
+local math_max = math.max
+local string_format = string.format
+local table_concat = table.concat
+
+local ROW_H, COL, PAUSE_TEXTURE, RESUME_TEXTURE, GREY = SW.ROW_H, SW.COL, SW.PAUSE_TEXTURE, SW.RESUME_TEXTURE, SW.GREY
+local WHITE, GREEN, ORANGE, Name, Tooltip = SW.WHITE, SW.GREEN, SW.ORANGE, SW.Name, SW.Tooltip
+local HideTooltip, ItemIcon, QualityName, Message = SW.HideTooltip, SW.ItemIcon, SW.QualityName, SW.Message
+local Select, UpdateAddButton, TakeCursorItem = SW.Select, SW.UpdateAddButton, SW.TakeCursorItem
+
+local listSig         -- the sniped keys the list shows, to rebuild its data only when they change
+
 ---------------------------------------------------------------- list
 
 local function RowTooltip(self)
@@ -223,7 +241,7 @@ local function BuildRow(row)
         local key = row.key
         if not key then return end
         FM.SnipeRemove(key)
-        if selected == key then UpdateAddButton() end
+        if SW.selected == key then UpdateAddButton() end
         Message("Stopped sniping " .. Name(key) .. ".", WHITE)
         GameTooltip:Hide()
     end)
@@ -261,10 +279,10 @@ end
 -- While sniping no list takes the wheel: a wheel step buys (it scrolls by its bar then); with Shift held, or away from
 -- the AH, it scrolls (FRV-374: scan/Sniper.lua calls it when Shift changes while sniping)
 local function UpdateListWheel()
-    if not frame then return end
+    if not SW.frame then return end
     local wheel = not FM.SnipeWheelBuys()
-    frame.scrollBox:EnableMouseWheel(wheel)
-    frame.scrollBar:EnableMouseWheel(wheel)
+    SW.frame.scrollBox:EnableMouseWheel(wheel)
+    SW.frame.scrollBar:EnableMouseWheel(wheel)
 end
 FM.SnipeWheelChanged = UpdateListWheel
 
@@ -275,10 +293,13 @@ local function RefreshList()
         listSig = sig
         local data = {}
         for i, key in ipairs(keys) do data[i] = { key = key } end
-        frame.scrollBox:SetDataProvider(CreateDataProvider(data), ScrollBoxConstants.RetainScrollPosition)
+        SW.frame.scrollBox:SetDataProvider(CreateDataProvider(data), ScrollBoxConstants.RetainScrollPosition)
     else
-        frame.scrollBox:ForEachFrame(function(row) FillRow(row) end)
+        SW.frame.scrollBox:ForEachFrame(function(row) FillRow(row) end)
     end
-    frame.empty:SetShown(#keys == 0)
+    SW.frame.empty:SetShown(#keys == 0)
     UpdateListWheel()
 end
+
+-- Handed on to the files after this one
+SW.InitRow, SW.RefreshList = InitRow, RefreshList

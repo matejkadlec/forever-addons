@@ -32,6 +32,19 @@ local _, FM = ...
 -- It opens next to the AH (until it is dragged), hides when the AH closes and comes back with it unless it was closed
 -- by hand; away from the AH it is a window for editing the list. The ? shows the help source's sniper lines.
 
+-- Split by responsibility into ui/sniper/*.lua (FRV-1071; one ui/SniperPanel.lua until 1.229.6), loaded in the .toc's
+-- order: Base (this file: this overview, constants, small helpers, the price boxes, the line under the add row), AddRow (the
+-- item box with its suggestions, Add and Update, the ?), List (the rows), Status (the banner, the wheel light, the budget,
+-- the Clear buttons, the refresh of all of it), Frame (the window itself), Amount (the Amount dialog). The files share their
+-- top-level locals as fields of FM.SniperWindow (SW): each file takes what it needs from the files before it at its top and
+-- hands on what the files after it use at its end. What a function sets and another file reads is a field, never a local:
+--   * SW.frame: the window, nil until it is first opened
+--   * SW.selected, SW.selectedText, SW.settingText, SW.marked, SW.searchLostAt: the add row (below)
+--   * SW.messageText: the add row's message; SW.clearUntil: Clear all waits for its second click
+
+FM.SniperWindow = {} -- the files of ui/sniper/ share their top-level locals here
+local SW = FM.SniperWindow
+
 local type = type
 local ipairs = ipairs
 local pairs = pairs
@@ -39,27 +52,17 @@ local tostring = tostring
 local tonumber = tonumber
 local pcall = pcall
 local math_floor = math.floor
-local math_min = math.min
-local math_max = math.max
-local math_ceil = math.ceil
-local string_format = string.format
-local string_lower = string.lower
-local string_find = string.find
-local string_sub = string.sub
-local table_sort = table.sort
 local table_concat = table.concat
 
 local FRAME_NAME = "ForeverMarketSnipe"
 local PRICE_NAME = "ForeverMarketSnipePrice"   -- MoneyInputFrameTemplate names its boxes after its frame
 local MANUAL_NAME = "ForeverMarketSnipeManual"
 local MIN_W, H = 620, 428
-local W = MIN_W           -- the window's width: at least MIN_W, wider when the columns need it (Layout, FRV-128)
 local ROW_H, ROWS = 22, 8
 local LIST_LEFT, LIST_TOP = 14, -142
 local LIST_RIGHT = 16     -- the list's right end without its scroll bar: the end of the header line
 local LIST_RIGHT_BAR = 34 -- with the scroll bar (more than 8 items), which sits in the room between
 local SCROLL_BAR_X = 26   -- the scroll bar's left edge, from the frame's right
-local LIST_W = W - LIST_LEFT - LIST_RIGHT_BAR -- the narrower list, with its scroll bar (Layout sets it again)
 local HINT_ROWS, HINT_H, HINT_W = 8, 20, 340
 local MESSAGE_SECONDS = 5
 local CLEAR_CONFIRM = 3 -- seconds Clear all waits as "Confirm" for its second click (FRV-171)
@@ -125,20 +128,16 @@ local BANNER = {
     idle = { bg = { 0.12, 0.12, 0.12 }, text = { 1, 0.82, 0 } },
 }
 
-local frame
-local selected        -- key loaded into the add row
-local selectedText = "" -- what Select wrote into the item box (a never seen item shows "item:<id>" until its name loads)
-local settingText = false -- the item box is being written by this file, not typed in
-local clearUntil      -- GetTime() until which a second click on Clear stops sniping every item (FRV-171)
+-- SW.frame: the window, made when it is first opened (Frame.lua)
+SW.selected = nil       -- key loaded into the add row
+SW.selectedText = ""    -- what Select wrote into the item box (a never seen item shows "item:<id>" until its name loads)
+SW.settingText = false  -- the item box is being written by these files, not typed in
+SW.clearUntil = nil     -- GetTime() until which a second click on Clear stops sniping every item (FRV-171)
 local hintKeys = {}
-local marked = 0      -- the suggestion Up / Down marked (0: none, Enter takes the first)
-local messageText, messageUntil = nil, 0
-local searchLostAt    -- GetTime() when the item box lost the focus (a chat box can take it during a Shift+click)
-local listSig         -- the sniped keys the list shows, to rebuild its data only when they change
-local lastHitText     -- the banner's hit, to pulse once per new offer
-local manualRestore = false -- Esc in the manual budget: show the saved amount again
-local reopenWithAH = false  -- the window hid because the AH closed: it comes back when the AH opens again
-local hidingForAH = false
+SW.marked = 0           -- the suggestion Up / Down marked (0: none, Enter takes the first)
+SW.messageText = nil
+local messageUntil = 0
+SW.searchLostAt = nil   -- GetTime() when the item box lost the focus (a chat box can take it during a Shift+click)
 
 local function Settings()
     return FM.GetSettings()
@@ -275,32 +274,32 @@ FM.MoneyInput = { Boxes = MoneyBoxes, Read = ReadMoney, Write = WriteMoney, Empt
 -- The form's message for 5 seconds, else the picked item's prices: "Cheapest now 2s 10c  ·  usual price 2s 80c",
 -- orange "a vendor sells it for 50c" when the typed price is not under an unlimited vendor offer (FRV-41)
 local function UpdateNote()
-    if not frame then return end
-    if messageText and GetTime() < messageUntil then
-        frame.note:SetText(messageText)
+    if not SW.frame then return end
+    if SW.messageText and GetTime() < messageUntil then
+        SW.frame.note:SetText(SW.messageText)
         return
     end
-    messageText = nil
-    if not selected then
-        frame.note:SetText("")
+    SW.messageText = nil
+    if not SW.selected then
+        SW.frame.note:SetText("")
         return
     end
     local parts = {}
-    local fresh = Try(FM.FreshUnitPrice, selected)
-    local fair = Try(FM.FairPrice, selected)
+    local fresh = Try(FM.FreshUnitPrice, SW.selected)
+    local fair = Try(FM.FairPrice, SW.selected)
     if IsNumber(fresh) then parts[#parts + 1] = "Cheapest now " .. FM.FormatMoney(fresh) end
     if IsNumber(fair) then parts[#parts + 1] = "usual price " .. FM.FormatMoney(fair) end
     local text = GREY .. (#parts > 0 and table_concat(parts, "  ·  ") or "no AH data yet") .. "|r"
-    local vendor = Try(FM.VendorUnit, selected, false)
-    local typed = ReadMoney(frame.price)
+    local vendor = Try(FM.VendorUnit, SW.selected, false)
+    local typed = ReadMoney(SW.frame.price)
     if IsNumber(vendor) and typed > 0 and typed >= vendor then
         text = text .. GREY .. "  ·  |r" .. ORANGE .. "a vendor sells it for " .. FM.FormatMoney(vendor) .. "|r"
     end
-    frame.note:SetText(text)
+    SW.frame.note:SetText(text)
 end
 
 local function Message(text, color)
-    messageText = (color or WHITE) .. (text or "") .. "|r"
+    SW.messageText = (color or WHITE) .. (text or "") .. "|r"
     messageUntil = GetTime() + MESSAGE_SECONDS
     C_Timer.After(MESSAGE_SECONDS + 0.1, UpdateNote)
     UpdateNote()
@@ -308,8 +307,24 @@ end
 
 -- The next input clears the message
 local function ClearMessage()
-    if messageText then
-        messageText = nil
+    if SW.messageText then
+        SW.messageText = nil
         UpdateNote()
     end
 end
+
+-- Handed on to the files after this one
+SW.FRAME_NAME, SW.PRICE_NAME, SW.MANUAL_NAME, SW.MIN_W, SW.H = FRAME_NAME, PRICE_NAME, MANUAL_NAME, MIN_W, H
+SW.ROW_H, SW.ROWS, SW.LIST_LEFT, SW.LIST_TOP, SW.LIST_RIGHT = ROW_H, ROWS, LIST_LEFT, LIST_TOP, LIST_RIGHT
+SW.LIST_RIGHT_BAR, SW.SCROLL_BAR_X, SW.HINT_ROWS, SW.HINT_H = LIST_RIGHT_BAR, SCROLL_BAR_X, HINT_ROWS, HINT_H
+SW.HINT_W, SW.CLEAR_CONFIRM, SW.CLEAR_W, SW.CLEAR_GAP = HINT_W, CLEAR_CONFIRM, CLEAR_W, CLEAR_GAP
+SW.CLEAR_WHAT, SW.SEARCH_X, SW.SEARCH_W, SW.UNITS_W, SW.ADD_W = CLEAR_WHAT, SEARCH_X, SEARCH_W, UNITS_W, ADD_W
+SW.ADD_GAP, SW.ADD_RIGHT, SW.ADD_ROW_W, SW.BAR_WARN = ADD_GAP, ADD_RIGHT, ADD_ROW_W, BAR_WARN
+SW.WHEEL_LIGHT, SW.COL, SW.NAME_X, SW.NAME_W, SW.COL_GAP = WHEEL_LIGHT, COL, NAME_X, NAME_W, COL_GAP
+SW.ROW_TAIL, SW.COLUMNS, SW.PAUSE_TEXTURE, SW.RESUME_TEXTURE = ROW_TAIL, COLUMNS, PAUSE_TEXTURE, RESUME_TEXTURE
+SW.GREY, SW.WHITE, SW.GREEN, SW.RED, SW.ORANGE, SW.BANNER = GREY, WHITE, GREEN, RED, ORANGE, BANNER
+SW.hintKeys, SW.Settings, SW.Name, SW.IsNumber, SW.Try, SW.Text = hintKeys, Settings, Name, IsNumber, Try, Text
+SW.Button, SW.Panel, SW.Tooltip, SW.HideTooltip, SW.ItemIcon = Button, Panel, Tooltip, HideTooltip, ItemIcon
+SW.QualityName, SW.RequestItem, SW.MoneyBoxes, SW.ReadMoney = QualityName, RequestItem, MoneyBoxes, ReadMoney
+SW.MoneyEmpty, SW.WriteMoney, SW.MoneyFocused = MoneyEmpty, WriteMoney, MoneyFocused
+SW.MoneyEnabled, SW.UpdateNote, SW.Message, SW.ClearMessage = MoneyEnabled, UpdateNote, Message, ClearMessage

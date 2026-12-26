@@ -19,7 +19,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/AHTraffic.lua", "scan/SearchQueue.lua",
-    "scan/SniperQuote.lua", "scan/Sniper.lua" }
+    "scan/SniperQuote.lua", "scan/sniper/" }
 local A, B = 2318, 4304 -- two commodities
 local DROPPED, READY = "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY"
 

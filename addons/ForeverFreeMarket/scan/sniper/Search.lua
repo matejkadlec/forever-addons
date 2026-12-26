@@ -1,3 +1,29 @@
+local _, FM = ...
+
+-- What the sniper searches next, and when: Blizzard's AH pages it keeps out of the way of, the round over the sniped items,
+-- the hot ones first (FRV-615), the pace (FRV-715), the watched items (FRV-151) and the tick that sends the search
+local SN = FM.SniperScan
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tostring = tostring
+local math_floor = math.floor
+local string_format = string.format
+local table_concat = table.concat
+local table_remove = table.remove
+local table_sort = table.sort
+
+local SEARCH_GAP, SLOW_GAP, PACE_SEARCHES = SN.SEARCH_GAP, SN.SLOW_GAP, SN.PACE_SEARCHES
+local PAGE_SEARCH_GAP, RESULT_TIMEOUT, HIT_MAX_AGE = SN.PAGE_SEARCH_GAP, SN.RESULT_TIMEOUT, SN.HIT_MAX_AGE
+local QUOTE_TIMEOUT, ORPHAN_HOLD, ORPHAN_KEEP = SN.QUOTE_TIMEOUT, SN.ORPHAN_HOLD, SN.ORPHAN_KEEP
+local WATCH_IDLE_GAP, HIT_YIELD, WHEEL_RECENT = SN.WATCH_IDLE_GAP, SN.HIT_YIELD, SN.WHEEL_RECENT
+local HOT_KEEP, HOT_HOLD, TIMES_MAX, NewPace, S = SN.HOT_KEEP, SN.HOT_HOLD, SN.TIMES_MAX, SN.NewPace, SN.S
+local Refresh, IsNumber, AddLine, LogNumber = SN.Refresh, SN.IsNumber, SN.AddLine, SN.LogNumber
+local ItemPrice, Left, Paused, NeedsUnits = SN.ItemPrice, SN.Left, SN.Paused, SN.NeedsUnits
+local Budget, Room = SN.Budget, SN.Room
+local Kind = SN.Kind
+
 ---------------------------------------------------------------- Blizzard's AH window
 
 local function Shown(frame)
@@ -358,6 +384,9 @@ local function Yields()
     return false
 end
 
+-- A function of a later file (Buying.lua, the mouse wheel), under its own name
+local function FollowShift() return SN.FollowShift() end
+
 local function Tick()
     if not S.active then return end
     if not FM.ahOpen then
@@ -424,3 +453,10 @@ local function SafeTick()
     local ok, err = pcall(Tick)
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end
+
+-- Handed on to the files after this one
+SN.BlizzardBuying, SN.BuyPageItem, SN.BlizzardPageInTheWay = BlizzardBuying, BuyPageItem, BlizzardPageInTheWay
+SN.HoldReason, SN.DeepScanBusy, SN.Searchable, SN.WritePace = HoldReason, DeepScanBusy, Searchable, WritePace
+SN.PaceAnswered, SN.AHObjects, SN.CountSearchable = PaceAnswered, AHObjects, CountSearchable
+SN.CountWatches, SN.WatchPageShown, SN.AskedAsWatch = CountWatches, WatchPageShown, AskedAsWatch
+SN.WatchedText, SN.Fresh, SN.SafeTick = WatchedText, Fresh, SafeTick

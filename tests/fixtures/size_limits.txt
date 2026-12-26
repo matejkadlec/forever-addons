@@ -18,8 +18,6 @@ addons/ForeverFreeMarket/core/Core.lua lines until FRV-1072
 addons/ForeverFreeMarket/core/Store.lua lines 1503
 addons/ForeverFreeMarket/scan/Ledger.lua lines 1939
 addons/ForeverFreeMarket/scan/SearchQueue.lua lines 1308
-addons/ForeverFreeMarket/scan/Sniper.lua lines until FRV-1071
-addons/ForeverFreeMarket/scan/Sniper.lua locals until FRV-1071
 addons/ForeverFreeMarket/scan/Worth.lua lines 1865
 addons/ForeverFreeMarket/trade/calc/Pass.lua function FM.StartTrade 479
 addons/ForeverFreeMarket/trade/Farm.lua lines 1949
@@ -38,7 +36,6 @@ addons/ForeverFreeMarket/ui/RowTips.lua lines 1311
 addons/ForeverFreeMarket/ui/Sell.lua lines 1580
 addons/ForeverFreeMarket/ui/SettingsPanel.lua lines until FRV-1073
 addons/ForeverFreeMarket/ui/SettingsPanel.lua locals until FRV-1073
-addons/ForeverFreeMarket/ui/SniperPanel.lua lines until FRV-1071
 addons/ForeverFreeMarket/ui/Upgrades.lua lines 1641
 addons/ForeverFreeMarket/ui/table/Frame.lua function CreateTable 619
 addons/ForeverFreeMarket/ui/table/Tooltips.lua lines 1652

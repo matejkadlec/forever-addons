@@ -27,7 +27,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Cost.lua", "trade/Places.lua",
-    "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE, "scan/SearchQueue.lua", "scan/Sniper.lua" }
+    "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE, "scan/SearchQueue.lua", "scan/sniper/" }
 local THREAD, HIDE = "14341", "15407" -- Rune Thread, Cured Rugged Hide: materials
 local PANTS, BREAST, HARNESS = "15087", "15066", "15064" -- the picks
 

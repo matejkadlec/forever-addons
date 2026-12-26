@@ -1,10 +1,48 @@
+local _, FM = ...
+
+-- The sniper window itself: where it opens, its parts made and laid out, opening and closing it, also with the AH
+local SW = FM.SniperWindow
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local tostring = tostring
+local pcall = pcall
+local math_max = math.max
+local math_ceil = math.ceil
+local string_lower = string.lower
+
+local FRAME_NAME, PRICE_NAME, MANUAL_NAME, MIN_W, H = SW.FRAME_NAME, SW.PRICE_NAME, SW.MANUAL_NAME, SW.MIN_W, SW.H
+local ROW_H, ROWS, LIST_LEFT, LIST_TOP, LIST_RIGHT = SW.ROW_H, SW.ROWS, SW.LIST_LEFT, SW.LIST_TOP, SW.LIST_RIGHT
+local LIST_RIGHT_BAR, SCROLL_BAR_X, HINT_ROWS, HINT_H = SW.LIST_RIGHT_BAR, SW.SCROLL_BAR_X, SW.HINT_ROWS, SW.HINT_H
+local HINT_W, CLEAR_W, CLEAR_GAP, CLEAR_WHAT = SW.HINT_W, SW.CLEAR_W, SW.CLEAR_GAP, SW.CLEAR_WHAT
+local SEARCH_X, SEARCH_W, UNITS_W, ADD_W, ADD_GAP = SW.SEARCH_X, SW.SEARCH_W, SW.UNITS_W, SW.ADD_W, SW.ADD_GAP
+local ADD_RIGHT, ADD_ROW_W, COL, NAME_X, NAME_W = SW.ADD_RIGHT, SW.ADD_ROW_W, SW.COL, SW.NAME_X, SW.NAME_W
+local COL_GAP, ROW_TAIL, COLUMNS, GREY, hintKeys = SW.COL_GAP, SW.ROW_TAIL, SW.COLUMNS, SW.GREY, SW.hintKeys
+local Settings, Name, IsNumber, Text, Button, Panel = SW.Settings, SW.Name, SW.IsNumber, SW.Text, SW.Button, SW.Panel
+local Tooltip, HideTooltip, MoneyBoxes, UpdateNote = SW.Tooltip, SW.HideTooltip, SW.MoneyBoxes, SW.UpdateNote
+local ClearMessage = SW.ClearMessage
+local ExactKey, HideHints, MarkHint, Select = SW.ExactKey, SW.HideHints, SW.MarkHint, SW.Select
+local ShowHints, UpdateAddButton, TakeCursorItem = SW.ShowHints, SW.UpdateAddButton, SW.TakeCursorItem
+local OnInsertLink, SubmitSnipe, ShowHelp = SW.OnInsertLink, SW.SubmitSnipe, SW.ShowHelp
+local InitRow = SW.InitRow
+local SaveBudgetPct, ShowManual, SaveManual = SW.SaveBudgetPct, SW.ShowManual, SW.SaveManual
+local BudgetTooltip, ClearClicked, ClearSomeClicked = SW.BudgetTooltip, SW.ClearClicked, SW.ClearSomeClicked
+local ClearTooltip = SW.ClearTooltip
+
+local W = MIN_W           -- the window's width: at least MIN_W, wider when the columns need it (Layout, FRV-128)
+local LIST_W = W - LIST_LEFT - LIST_RIGHT_BAR -- the narrower list, with its scroll bar (Layout sets it again)
+local manualRestore = false -- Esc in the manual budget: show the saved amount again
+local reopenWithAH = false  -- the window hid because the AH closed: it comes back when the AH opens again
+local hidingForAH = false
+
 ---------------------------------------------------------------- frame
 
 -- Where it opens: a dragged position, else at the AH's right edge while the AH is open, else the screen's center
 local function Place()
     local pos = Settings().snipePos
     if type(pos) == "table" and pos[1] then
-        FM.WindowRestore(frame, pos)
+        FM.WindowRestore(SW.frame, pos)
         return
     end
     local ah = _G.AuctionHouseFrame
@@ -12,11 +50,11 @@ local function Place()
         local right, top = ah:GetRight(), ah:GetTop()
         local scale = ah:GetEffectiveScale() / UIParent:GetEffectiveScale()
         if IsNumber(right) and IsNumber(top) and IsNumber(scale) then
-            FM.WindowPlace(frame, "TOPLEFT", "BOTTOMLEFT", right * scale + 4, top * scale)
+            FM.WindowPlace(SW.frame, "TOPLEFT", "BOTTOMLEFT", right * scale + 4, top * scale)
             return
         end
     end
-    FM.WindowPlace(frame, "CENTER", "CENTER", 0, 40)
+    FM.WindowPlace(SW.frame, "CENTER", "CENTER", 0, 40)
 end
 
 -- The item box, the price, "max units" and Add in one row; Tab runs item > gold > silver > copper > units > item
@@ -28,11 +66,11 @@ local function CreateAddRow(f)
     search.Instructions:SetText("Add an item")
     search:SetAltArrowKeyMode(false) -- the arrow keys reach OnArrowPressed (Blizzard's AutoComplete does the same)
     search:HookScript("OnTextChanged", function(self, userInput)
-        if settingText then return end
+        if SW.settingText then return end
         if userInput then
             ClearMessage()
-            if selected and self:GetText() ~= selectedText and string_lower(Name(selected)) ~= string_lower(self:GetText() or "") then
-                selected = nil
+            if SW.selected and self:GetText() ~= SW.selectedText and string_lower(Name(SW.selected)) ~= string_lower(self:GetText() or "") then
+                SW.selected = nil
             end
             ShowHints(self:GetText())
         elseif (self:GetText() or "") == "" then
@@ -42,31 +80,31 @@ local function CreateAddRow(f)
         UpdateNote()
     end)
     search:HookScript("OnEditFocusGained", function(self)
-        if not selected then ShowHints(self:GetText()) end
+        if not SW.selected then ShowHints(self:GetText()) end
     end)
     search:HookScript("OnEditFocusLost", function()
-        searchLostAt = GetTime()
+        SW.searchLostAt = GetTime()
         C_Timer.After(0.2, function() -- let a click on a suggestion land first
-            if frame and not frame.search:HasFocus() then HideHints() end
+            if SW.frame and not SW.frame.search:HasFocus() then HideHints() end
         end)
     end)
     search:HookScript("OnEscapePressed", HideHints)
     -- Enter: the marked suggestion (or the first), the focus goes to the price
     search:SetScript("OnEnterPressed", function(self)
-        if frame.hints:IsShown() and hintKeys[1] then
-            Select(hintKeys[marked > 0 and marked or 1], true)
+        if SW.frame.hints:IsShown() and hintKeys[1] then
+            Select(hintKeys[SW.marked > 0 and SW.marked or 1], true)
             return
         end
-        local key = selected or ExactKey(self:GetText())
+        local key = SW.selected or ExactKey(self:GetText())
         if key then Select(key, true) else self:ClearFocus() end
     end)
     search:SetScript("OnArrowPressed", function(_, arrow)
         local n = #hintKeys
-        if not frame.hints:IsShown() or n == 0 then return end
+        if not SW.frame.hints:IsShown() or n == 0 then return end
         if arrow == "DOWN" then
-            MarkHint(marked >= n and 1 or marked + 1)
+            MarkHint(SW.marked >= n and 1 or SW.marked + 1)
         elseif arrow == "UP" then
-            MarkHint(marked <= 1 and n or marked - 1)
+            MarkHint(SW.marked <= 1 and n or SW.marked - 1)
         end
     end)
     search:SetScript("OnReceiveDrag", TakeCursorItem) -- guide: snipe.drop
@@ -385,7 +423,7 @@ local function CreateWindow()
         close:SetPoint("TOPRIGHT", 2, 2)
         f.CloseButton = close
     end
-    frame = f
+    SW.frame = f
     Layout(f)
     f:SetSize(W, H)
     -- the guided tour's sniper steps keep their bubbles beside this window (core/Tour.lua, FRV-167)
@@ -500,7 +538,7 @@ local function CreateWindow()
     f:SetScript("OnHide", function()
         FM.snipeWindowShown = false
         if not hidingForAH then reopenWithAH = false end -- closed by hand (x, Esc, the key): it stays closed
-        clearUntil = nil -- a Clear all waiting for its second click is forgotten
+        SW.clearUntil = nil -- a Clear all waiting for its second click is forgotten
         HideHints()
         FM.SnipeStop()
     end)
@@ -517,16 +555,16 @@ function FM.ShowSnipe(key, focus)
         FM.PrintPartOff("sniper")
         return
     end
-    if not frame then CreateWindow() end
-    if not frame:IsShown() then frame:Show() end
+    if not SW.frame then CreateWindow() end
+    if not SW.frame:IsShown() then SW.frame:Show() end
     if key then Select(key, focus == "price") end
-    if key and focus == "units" then frame.units:SetFocus() end
+    if key and focus == "units" then SW.frame.units:SetFocus() end
     FM.RefreshSnipe()
 end
 
 function FM.ToggleSnipe()
-    if frame and frame:IsShown() then
-        frame:Hide()
+    if SW.frame and SW.frame:IsShown() then
+        SW.frame:Hide()
     else
         FM.ShowSnipe()
     end
@@ -534,13 +572,13 @@ end
 
 -- Whether the sniper window is shown (the tour, ui/Tour.lua)
 function FM.SnipeShown()
-    return frame ~= nil and frame:IsShown() and true or false
+    return SW.frame ~= nil and SW.frame:IsShown() and true or false
 end
 
 -- The sniper turned off (FRV-253): its window closes as if by hand (it does not come back with the AH), sniping stops
 function FM.HideSnipe()
     reopenWithAH = false
-    if frame and frame:IsShown() then frame:Hide() end
+    if SW.frame and SW.frame:IsShown() then SW.frame:Hide() end
 end
 
 
@@ -549,16 +587,16 @@ end
 -- frame later: Esc closes the AH before the special frames (CloseWindows, then CloseSpecialWindows), so an Esc that closes both hides it by hand first and it stays closed
 FM.On("AUCTION_HOUSE_CLOSED", function()
     C_Timer.After(0, function()
-        if FM.ahOpen or not (frame and frame:IsShown()) then return end
+        if FM.ahOpen or not (SW.frame and SW.frame:IsShown()) then return end
         hidingForAH = true
-        frame:Hide()
+        SW.frame:Hide()
         hidingForAH = false
         reopenWithAH = true
     end)
 end)
 
 FM.On("AUCTION_HOUSE_SHOW", function()
-    if not reopenWithAH or (frame and frame:IsShown()) then return end
+    if not reopenWithAH or (SW.frame and SW.frame:IsShown()) then return end
     -- the sniper off, or "Reopen it with the Auction House" (FRV-596): it stays closed
     if (FM.SniperEnabled and not FM.SniperEnabled()) or not FM.GetSettings().snipeReopen then
         reopenWithAH = false
@@ -567,21 +605,21 @@ FM.On("AUCTION_HOUSE_SHOW", function()
     reopenWithAH = false
     -- a moment later, once Blizzard has shown the AH frame it opens next to
     C_Timer.After(0, function()
-        if FM.ahOpen and not (frame and frame:IsShown()) then FM.ShowSnipe() end
+        if FM.ahOpen and not (SW.frame and SW.frame:IsShown()) then FM.ShowSnipe() end
     end)
 end)
 
 -- A never seen item's name arrived: the item box and the list show it
 FM.On("GET_ITEM_INFO_RECEIVED", function(itemID)
-    if not (frame and frame:IsShown()) or not IsNumber(itemID) then return end
+    if not (SW.frame and SW.frame:IsShown()) or not IsNumber(itemID) then return end
     local key = tostring(itemID)
-    if selected == key and frame.search:GetText() == selectedText then
-        selectedText = Name(key)
-        settingText = true
-        frame.search:SetText(selectedText)
-        settingText = false
-        frame.search:SetCursorPosition(0)
+    if SW.selected == key and SW.frame.search:GetText() == SW.selectedText then
+        SW.selectedText = Name(key)
+        SW.settingText = true
+        SW.frame.search:SetText(SW.selectedText)
+        SW.settingText = false
+        SW.frame.search:SetCursorPosition(0)
         UpdateNote()
     end
-    if selected == key or FM.IsSniped(key) then FM.RefreshSnipe() end
+    if SW.selected == key or FM.IsSniped(key) then FM.RefreshSnipe() end
 end)

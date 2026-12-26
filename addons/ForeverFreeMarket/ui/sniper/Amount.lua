@@ -1,3 +1,14 @@
+local _, FM = ...
+
+-- The Amount dialog, which asks for the max units of an item sent to the sniper without a plan (FRV-506)
+local SW = FM.SniperWindow
+
+local type = type
+local tonumber = tonumber
+local math_floor = math.floor
+
+local Name, Text, QualityName = SW.Name, SW.Text, SW.QualityName
+
 ---------------------------------------------------------------- the Amount dialog (FRV-506)
 
 -- An item without a plan sent to the sniper (the marketplace's Shift+click and Snipe entry of a row that sends no units,

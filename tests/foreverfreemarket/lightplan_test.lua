@@ -500,7 +500,7 @@ H.test("light pass: a vendor, a trainer, reputation, turn-ins, a skill-up, late 
 end)
 
 H.test("light pass: the sniper keeps what it buys again for units that are gone, and no more once they are back", function()
-    local w = Load(nil, { "scan/SearchQueue.lua", "scan/Sniper.lua" })
+    local w = Load(nil, { "scan/SearchQueue.lua", "scan/sniper/" })
     local FM = w.FM
     FM.ahOpen = true
     local leather
