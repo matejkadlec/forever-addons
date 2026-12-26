@@ -287,6 +287,13 @@ L.PLACES = {
     [1454] = "Hall of Legends, Orgrimmar",
     [1434] = "Booty Bay, Stranglethorn Vale",
     [1446] = "Gadgetzan, Tanaris",
+    [1416] = "Alterac Mountains",
+    [1455] = "Ironforge",
+    [1459] = "inside Alterac Valley",
+    refuge = "Refuge Pointe, Arathi Highlands",
+    hammerfall = "Hammerfall, Arathi Highlands",
+    northwatch = "Northwatch Hold, The Barrens",
+    merchant = "The Merchant Coast, The Barrens",
     stormwind = "Stormwind",
     orgrimmar = "Orgrimmar"
 }
@@ -346,7 +353,13 @@ L.WEEKLY_OPEN = "week %d is open (%s): %s"
 L.WEEKLY_ON = "week %d is in your quest log (%s). Hand it in to %s"
 L.WEEKLY_ON_LOG = "week %d is in your quest log. Hand it in to %s"
 L.WEEKLY_READY = "week %d is finished. Hand it in to %s"
-L.WEEKLY_MAYBE = "week %d may be open, what it asks for is not known: %s"
+L.WEEKLY_OPEN_ONLY = "week %d is open: %s"
+-- The Plan tab's line, by the quest's state
+L.WEEKLY_TASKS = {
+    off = "week %d is open (Quests tab)",
+    on = "week %d is in your quest log (Quests tab)",
+    ready = "week %d is finished, hand it in (Quests tab)"
+}
 L.WEEKLY_TITLE = "Field of Honor week %d"
 L.WEEKLY_TAKE = "Take the quest first: only what you do after that counts"
 L.WEEKLY_AND = ", and %s"
@@ -355,29 +368,83 @@ L.WEEKLY_COUNTS = "%s counts for Field of Honor week %d"
 L.WEEKLY_COUNTS_TAKE = "%s counts for Field of Honor week %d once you have its quest"
 L.TURN_IN = "Field of Honor week %d handed in:"
 L.TURN_IN_UNKNOWN = "the game did not tell what it gave"
-L.REWARD = "Reward: %s"
-L.REWARD_UNKNOWN = "Reward: not known yet, it is measured when you hand it in"
--- Below level 60, where nothing is measured
-L.REWARD_NOT_KNOWN = "Reward: not known"
-L.REWARD_PART = "%s not known"
 L.HONOR = "Honor"
-L.RANK_POINTS = "Rank Points"
 L.CLICK_WAY = "Click: show the way"
+L.CLICK_QUESTS = "Click: open the Quests tab"
 
--- Marks to hand in
-L.MARKS_SPARE = "%d %s marks are spare: %d turn-ins"
-L.MARKS_SPARE_ONE = "%d %s marks are spare: %d turn-in"
-L.MARKS_BEFORE_LOST = ". Hand them in before more are lost"
-L.MARKS_NEEDED = "Your %s marks are nearly full (%d of %d) and the plan needs them: buy with them, or hand in %d before more are lost"
-L.TURN_IN_TITLE = "A turn-in takes %d %s marks"
-L.TURN_IN_SPARE = "%d are spare: %d turn-ins (%d marks each) at %s"
-L.TURN_IN_SPARE_ONE = "%d are spare: %d turn-in (%d marks) at %s"
-L.TURN_IN_NEEDED = "The plan needs them: buy with them, or hand in %d to %s before more are lost"
+-- What a quest pays (Quests.lua)
+L.REWARD = "Reward: %s"
+L.REWARD_NOT_YET = "not known yet"
+L.REWARD_HONOR_UNKNOWN = "Honor (how much is not known yet)"
+L.REWARD_MORE = "the rest is not known yet"
+L.REWARD_LEGACY = "%d Legacy Point"
+L.REWARD_CHOICE = "one of these: %s"
+L.REWARD_REPUTATION = "%d reputation with %s"
+L.REWARD_REPUTATION_ALSO = "%d with %s"
+L.REWARD_COMMA = ", "
+L.REWARD_AND = " and "
+
+-- Marks to hand in (Marks.lua): the marks, their Honor, who takes them
+L.OFFER = "Exchange %s for %s at %s"
+L.OFFER_MARKS = "%d %s marks"
+L.OFFER_ALL = "%d marks of each battleground"
+L.OFFER_TAKER = "%s (%s)"
+L.OFFER_TURN_INS = "%d turn-ins, %s each"
+L.OFFER_TURN_IN = "%d turn-in, %s"
+L.OFFER_EACH = "%d marks"
+L.OFFER_EACH_ALL = "%d marks of each battleground"
+L.OFFER_REWARD = "Each pays: %s"
+L.OFFER_SAVES = "Saves about %s of battlegrounds, by your own Honor an hour"
+L.OFFER_BANK = "Some of these marks are in your bank"
+L.OFFER_ALSO = "Also: %s"
+L.MARKS_BEFORE_LOST = ". Do it before more are lost"
+L.MARKS_FULL = "Your %s marks are nearly full (%d of %d). %s"
+L.MARKS_NEEDED = "The plan needs them: buy with them, or hand in %d at %s before more are lost"
+L.MARKS_LEVEL = "They can be handed in from level %d on"
+L.MARKS_NO_ROOM = "Your Honor has no room for what they pay: spend Honor first"
+
+-- The Quests tab (Quests.lua). A row's second line: what to do, who has it and where
+L.QUESTS_HINT = "Click a quest for the way to who has it. Shift+click: link it in the chat"
+L.QUEST_TIP = "Click: show the way. Shift+click: link in chat"
+L.QUEST_GROUPS = {
+    weekly = "Field of Honor",
+    marks = "Marks for Honor",
+    done = "Done (%d)"
+}
+L.QUEST_LINE = "%s. %s"
+L.QUEST_HAND_IN = "Hand it in"
+L.QUEST_TODO_UNKNOWN = "What it asks for is not known yet"
+L.QUEST_TODO_MARKS = "Bring %d %s marks"
+L.QUEST_TODO_MARKS_ALL = "Bring %d marks of each battleground"
+L.QUEST_WEEK_DONE = "Week %d done"
+L.QUEST_WEEKS_DONE = "Weeks 1 to %d done"
+-- How a quest stands
+L.QUEST_TAKE = "to take"
+L.QUEST_ON = "in your quest log"
+L.QUEST_ON_COUNT = "in your quest log: %d of %d"
+L.QUEST_ON_GOALS = "in your quest log: %d of %d goals"
+L.QUEST_READY = "to hand in"
+L.QUEST_DONE = "done"
+L.QUEST_UNKNOWN = "not read yet"
+L.QUEST_OPENS = "opens on %s"
+L.QUEST_DATE = "%a %d %b"
+L.QUEST_AFTER_WEEK = "after week %d"
+L.QUEST_NOT_OPEN = "not known if it is open"
+L.QUEST_LEVEL = "from level %d"
+L.QUEST_STANDING = "needs %s"
+L.QUEST_STANDING_NOTE = "Needs %s with %s"
+L.STANDING_END = "all of Exalted"
+L.QUEST_MARKS_ENOUGH = "enough for %d turn-ins"
+L.QUEST_MARKS_ONCE = "enough for 1 turn-in"
+L.QUEST_MARKS_FEW = "you have %d of %d"
+L.QUEST_MARKS_FEW_ALL = "not enough marks yet"
+L.QUEST_MARKS_PLAN = "Your plan needs some of these marks"
 
 -- The window
 L.WINDOW_TITLE = "Forever PvP Gearing"
 L.TAB_PLAN = "Plan"
 L.TAB_BATTLEGROUNDS = "Battlegrounds"
+L.TAB_QUESTS = "Quests"
 L.TAB_CHARACTERS = "Characters"
 L.TAB_ENCHANTS = "Enchants"
 L.WINDOW_HONOR = "Honor %s of %s"

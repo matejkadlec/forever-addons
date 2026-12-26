@@ -4,8 +4,8 @@ local _, ns = ...
 -- aim, the steps after it, the picks not bought with Honor, the rewards owned, those left out) and the selected reward
 -- on the right. Opened by /fpg, the key binding and the Jim's Forever AddOns menu. It only draws what Planner.lua and
 -- Advice.lua say and holds nothing protected, so it may open in a fight. Tabs: one entry of TABS each; the
--- Battlegrounds tab is StatsTab.lua, the Characters tab CharactersTab.lua, the Enchants tab and the enchants of the
--- selected reward's slot EnchantsTab.lua. The Plan tab also shows the plan of another character, read only (FRV-692).
+-- Battlegrounds tab is StatsTab.lua, the Quests tab QuestsTab.lua, the Characters tab CharactersTab.lua, the Enchants tab
+-- and the enchants of the selected reward's slot EnchantsTab.lua. The Plan tab also shows the plan of another character, read only (FRV-692).
 
 local L = ns.L
 
@@ -38,8 +38,8 @@ local frame
 local selected
 -- The key of the other character whose plan the Plan tab shows, nil: the one that is played
 local viewed
--- What the window shows now: { plan, info, char, held, level, other = the name of a character that is not played }, or
--- { note } in place of a plan
+-- What the window shows now: { plan, info, char, status, offers = ns.MarkOffers, held, level, other = the name of a
+-- character that is not played }, or { note } in place of a plan
 local shown = {}
 
 local Refresh
@@ -86,7 +86,7 @@ local function CreateStatus(f)
             local full = shown.status and shown.status.marks[i].full
             local text = full and string_format(L.WINDOW_MARKS_FULL, ns.MAX_MARKS)
             if full and shown.plan and shown.info.loading == 0 then
-                return text .. ". " .. ns.TurnInText(ns.SpareMark(shown.plan, shown.status.marks[i]), shown.char.faction)
+                return text .. ". " .. ns.FullMarkText(shown.plan, shown.status.marks[i], shown.offers, shown.char)
             end
             return text
         end)
@@ -128,8 +128,9 @@ end
 -- The list
 --------------------------------------------------------------------------------
 
--- The lines of the list, top to bottom: { header }, { text, color, way = the NPC a click shows the way to, tip = the
--- lines of its tooltip } or an item's row { id, step (nil: not in the plan), part = its own price and rank in the step,
+-- The lines of the list, top to bottom: { header }, { text, color, way = the NPC a click shows the way to, quests = a
+-- click opens the Quests tab, tip = the lines of its tooltip } or an item's row { id, step (nil: not in the plan),
+-- part = its own price and rank in the step,
 -- first = the step's first row, number = its place in the plan, pinned, owned, skipped, pick = the entry of a pick not
 -- bought with Honor, beaten = the entry of the pick that is better than this reward }
 local function ListLines()
@@ -153,28 +154,36 @@ local function ListLines()
     if shown.info.loading > 0 then
         Add({ text = string_format(L.WINDOW_LOADING, shown.info.loading), color = GREY })
     end
-    -- the ways are for the character that is played
-    local function AddTask(text, color, way, tip)
+    -- the ways and the Quests tab are for the character that is played; the last line of tip says what a click does
+    local function AddTask(line, tip)
         if shown.other then
-            way = nil
-            if tip[#tip] == L.CLICK_WAY then
-                tip[#tip] = nil
-            end
+            line.way, line.quests = nil, nil
+            tip[#tip] = nil
         end
-        Add({ text = text, color = color, way = way, tip = tip })
+        line.tip = tip
+        Add(line)
     end
     local week = shown.info.week
+    local marks = ns.MarkTasks(plan, shown.status, shown.offers, char)
     -- while items load the plan does not know yet which marks it needs
-    local spare = shown.info.loading == 0 and ns.SpareMarks(plan, shown.status) or {}
-    if week or #spare > 0 then
+    if shown.info.loading > 0 then
+        marks = {}
+    end
+    if week or #marks > 0 then
         Add({ header = L.WINDOW_TASKS })
-        local rewards = ns.GetStore().rewards
         if week then
-            AddTask(L.WEEKLY_NAME .. " " .. ns.WeekText(week), nil, ns.WEEKLY_GIVER, ns.WeekTip(week, rewards))
+            AddTask({ text = ns.WeekTask(week), quests = true }, ns.WeekTip(week, ns.GetStore().rewards, char.faction,
+                ns.ItemName))
         end
-        for _, entry in ipairs(spare) do
-            AddTask(ns.SpareText(entry), entry.full and ORANGE or nil, ns.TURN_IN_GIVERS[char.faction],
-                ns.SpareTip(entry, char, rewards))
+        for _, task in ipairs(marks) do
+            local line = { text = task.text, color = task.full and ORANGE or nil }
+            if task.offer then
+                line.way = ns.TURN_IN_GIVERS[char.faction]
+                AddTask(line, ns.OfferTip(task.offer, char, shown.info.state.play, ns.ItemName,
+                    ns.QuestTitle(task.offer.quest)))
+            else
+                Add(line)
+            end
         end
     end
     -- the first step is the aim unless something is bought before it
@@ -301,6 +310,9 @@ end
 local function OnRowClick(row, button)
     if row.line and row.line.way and button == "LeftButton" then
         ns.ShowWay(row.line.way)
+        return
+    elseif row.line and row.line.quests and button == "LeftButton" then
+        ns.ShowQuestsTab()
         return
     elseif not row.line or not row.line.id then
         return
@@ -778,12 +790,17 @@ local TABS = {
     { name = L.TAB_BATTLEGROUNDS, create = ns.CreateStatsTab, refresh = function(tab)
         ns.RefreshStatsTab(tab, shown)
     end },
+    { name = L.TAB_QUESTS, create = ns.CreateQuestsTab, refresh = function(tab)
+        ns.RefreshQuestsTab(tab, shown)
+    end },
     { name = L.TAB_CHARACTERS, create = ns.CreateCharactersTab, refresh = ns.RefreshCharactersTab },
     { name = L.TAB_ENCHANTS, create = ns.CreateEnchantsTab, refresh = function(tab)
         ns.RefreshEnchantsTab(tab, shown)
     end, option = "enchantAdvice" }
 }
 local current = 1
+-- The Quests tab's place among them
+local QUESTS = 3
 
 local function SelectTab(index)
     current = index
@@ -862,6 +879,9 @@ Refresh = function()
     if char then
         shown.status = ns.StatusOf(char, ns.GetDBOf(shown.other, not shown.other))
         shown.held, shown.level = ns.HeldItems(char), char.rank and char.rank.level or 0
+        -- which of its quests are done is known only for the character that is played
+        shown.offers = shown.plan and ns.MarkOffers(shown.plan, shown.status, char, ns.GetStore().rewards,
+            not shown.other and ns.IsQuestDone or nil) or {}
         RefreshStatus(frame.status, shown.status)
     end
     frame.note:SetText(shown.note or "")
@@ -883,6 +903,11 @@ end
 function ns.ViewCharacter(key)
     local char = key and ns.GetStore().characters[key]
     viewed, selected, current = char ~= ns.GetCharacter() and key or nil, nil, 1
+    Refresh()
+end
+
+function ns.ShowQuestsTab()
+    current = QUESTS
     Refresh()
 end
 

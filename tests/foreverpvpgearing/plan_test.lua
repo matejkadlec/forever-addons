@@ -760,6 +760,9 @@ H.test("when a rank is reached: the weekly cap, the pace, the rest of this week"
     H.eq(string.format("%.1f", hours[6]), "6.1", "610 Rank Points")
     H.eq(hours[5], 0, "held")
     -- a new week just began: what its cap allows is not there before it is earned
+    -- the same week in Europe, whose cap is a rank ahead: it goes on from the cap the game tells (FRV-1166)
+    H.eq(ns.RankHours({ level = 12, total = totals[12], weekLevel = 12 }, totals, nil, 10, 0.5)[14], 15, "the Americas")
+    H.eq(ns.RankHours({ level = 12, total = totals[12], weekLevel = 13 }, totals, nil, 10, 0.5)[14], 5, "Europe")
     hours = ns.RankHours({ level = 12, total = totals[12], weekLevel = 13 }, totals, nil, 10, 1)
     H.eq(hours[12] .. " " .. tostring(hours[13] > 0), "0 true", "Rank 13 in a new week")
 end)

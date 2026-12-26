@@ -1,13 +1,13 @@
 local H = require("harness")
 local P = require("pvp_client")
 
--- ForeverPvPGearing's Field of Honor weeks and spare marks (FRV-690): the open week from the quests' states, its line and
--- what the advice adds of it, the marks above the plan's needs, what a turn-in gave and its place in the Rank Point pace
--- (Weekly.lua); then TurnIns.lua, the window and the reminder on a faked client.
+-- ForeverPvPGearing's Field of Honor weeks (FRV-690): the season's week, the open one from the quests' states, its line
+-- and what the advice adds of it, what a turn-in gave and its place in the Rank Point pace (Weekly.lua); then TurnIns.lua,
+-- the window and the reminder on a faked client.
 
 local Load, Has = P.Load, P.Has
-local WARSONG, ARATHI, ALTERAC, DARKSPEAR = 20558, 20559, 20560, 274895
-local WSG, AB, AV = 2, 3, 1
+local WARSONG, ARATHI, ALTERAC = 20558, 20559, 20560
+local WSG, AB = 2, 3
 local WIZZIK = "Wizzik Dustfizz, Gadgetzan, Tanaris (about 51.9, 27.2)"
 local GENERAL = "Alliance Brigadier General, Stormwind (about 81.2, 38.3)"
 local WEEK, NOW = 7 * 24 * 3600, 1797500000
@@ -24,9 +24,10 @@ local function Char(done, states, over)
     return char
 end
 
-local function Open(ns, char)
-    local week = ns.OpenWeek(char)
-    return week and week.number .. " " .. week.state .. (week.maybe and " maybe" or "")
+-- season: the season's week, the last one when left out
+local function Open(ns, char, season)
+    local week = ns.OpenWeek(char, season or 10)
+    return week and week.number .. " " .. week.state
 end
 
 H.test("the shipped weeks: ten quests, their battlegrounds and people known to the AddOn", function()
@@ -38,12 +39,6 @@ H.test("the shipped weeks: ten quests, their battlegrounds and people known to t
         if week.kind then
             H.eq(type(ns.L.WEEKLY_OBJECTIVES[week.kind]), "string", week.kind)
             H.eq(week.battleground ~= nil, week.kind == "battles" or week.kind == "kills", "a battleground")
-        end
-    end
-    for _, mark in ipairs(ns.MARKS) do
-        for faction, npc in pairs(ns.TURN_IN_GIVERS) do
-            H.eq(#ns.MARK_TURN_INS[mark.item][faction], 2, "the first and the later turn-ins")
-            Has(ns.VendorPlace(ns.QUEST_GIVERS[npc]), faction == "Horde" and "Orgrimmar (about" or "Stormwind (about")
         end
     end
     H.eq(ns.VendorPlace(ns.QUEST_GIVERS[ns.WEEKLY_GIVER]), WIZZIK)
@@ -60,55 +55,85 @@ H.test("the open week: one in the quest log, else the first that is not done", f
     H.eq(Open(ns, Char(3, nil, { level = 59 })), nil, "too low")
     H.eq(Open(ns, { quests = {} }), nil, "level not told")
     H.eq(Open(ns, Char(3, nil, { quests = {} })), nil, "quests not told")
-    -- the week of the season: Rank 7 is what the fourth week's cap reaches
-    H.eq(Open(ns, Char(3, nil, { rank = { weekLevel = 7 } })), "4 off", "this week's")
-    H.eq(Open(ns, Char(4, nil, { rank = { weekLevel = 7 } })), nil, "not before its week")
-    H.eq(Open(ns, Char(4, { [5] = "on" }, { rank = { weekLevel = 7 } })), "5 on", "but one the player has")
-    H.eq(Open(ns, Char(4, nil, { rank = false })), "5 off", "the rank not told")
-    -- what weeks 9 and 10 ask for is not known, nor that they are offered
-    H.eq(Open(ns, Char(8)), "9 off maybe")
-    H.eq(Open(ns, Char(8, { [9] = "on" })), "9 on", "in the quest log it is there")
+    -- the week of the season
+    H.eq(Open(ns, Char(3), 4), "4 off", "this week's")
+    H.eq(Open(ns, Char(3), 6), "4 off", "one left over")
+    H.eq(Open(ns, Char(4), 4), nil, "not before its week")
+    H.eq(Open(ns, Char(4, { [5] = "on" }), 4), "5 on", "but one the player has")
+    H.eq(ns.OpenWeek(Char(4), nil), nil, "the week not told")
+    H.eq(Open(ns, Char(8), 8), nil, "week 9 before its reset")
+    H.eq(Open(ns, Char(8), 9), "9 off", "and after it")
+end)
+
+H.test("the season's week goes by the region's reset, not by the Rank Point cap (FRV-1166)", function()
+    local ns = Load()
+    -- the reset of week 9: 29 Dec 15:00 UTC in the Americas, 30 Dec 04:00 UTC in Europe
+    local HOUR = 3600
+    for region, reset in pairs({ Americas = 1798556400, Europe = 1798603200 }) do
+        local char = Char(8, nil, { rank = { weekLevel = region == "Europe" and 13 or 12 } })
+        H.eq(ns.SeasonWeek(reset), 8, region .. " before it")
+        H.eq(Open(ns, char, ns.SeasonWeek(reset)), nil, region .. ": week 9 is not open")
+        H.eq(ns.WeekOpens(9, reset), reset, region .. ": it opens with the reset")
+        H.eq(ns.WeekOpens(10, reset), reset + WEEK, region .. ": the one after it")
+        H.eq(ns.SeasonWeek(reset + WEEK), 9, region .. " after it")
+        H.eq(Open(ns, char, ns.SeasonWeek(reset + WEEK)), "9 off", region .. ": open")
+        -- the client counts seconds: the end it tells moves by one
+        H.eq(ns.SeasonWeek(reset - 1) .. ns.SeasonWeek(reset + 1), "88", region)
+        H.eq(ns.SeasonWeek(reset - 7 * WEEK), 1, region .. ": the first week")
+        H.eq(ns.SeasonWeek(reset + HOUR), 8, region .. ": an hour later in summer time")
+    end
+    H.eq(ns.SeasonWeek(nil), nil)
 end)
 
 H.test("the week's line and tooltip", function()
     local ns = Load()
-    local function Text(...) return ns.WeekText(ns.OpenWeek(Char(...))) end
+    local function Text(...) return ns.WeekText(ns.OpenWeek(Char(...), 10)) end
     H.eq(Text(3), "week 4 is open (3 Arathi Basin battles): " .. WIZZIK)
     H.eq(Text(0), "week 1 is open (win 10 duels): " .. WIZZIK)
     H.eq(Text(2), "week 3 is open (25 enemy players killed in Warsong Gulch): " .. WIZZIK)
     H.eq(Text(7), "week 8 is open (25 players killed in the Battle Ring at Gurubashi Arena): " .. WIZZIK)
     H.eq(Text(3, { [4] = "on" }), "week 4 is in your quest log (3 Arathi Basin battles). Hand it in to " .. WIZZIK)
     H.eq(Text(3, { [4] = "ready" }), "week 4 is finished. Hand it in to " .. WIZZIK)
-    H.eq(Text(8), "week 9 may be open, what it asks for is not known: " .. WIZZIK)
+    H.eq(Text(8), "week 9 is open: " .. WIZZIK)
     H.eq(Text(8, { [9] = "on" }), "week 9 is in your quest log. Hand it in to " .. WIZZIK)
     -- in the chat the objective is light blue, and nothing else
-    local function Chat(...) return P.Marked(ns.WeekText(ns.OpenWeek(Char(...)), ns.ToDo)) end
+    local function Chat(...) return P.Marked(ns.WeekText(ns.OpenWeek(Char(...), 10), ns.ToDo)) end
     H.eq(Chat(0), "week 1 is open (<blue>win 10 duels<white>): " .. WIZZIK)
     H.eq(Chat(3, { [4] = "on" }), "week 4 is in your quest log (<blue>3 Arathi Basin battles<white>). Hand it in to "
         .. WIZZIK)
     H.eq(Chat(3, { [4] = "ready" }), "week 4 is finished. Hand it in to " .. WIZZIK)
-    H.eq(Chat(8), "week 9 may be open, what it asks for is not known: " .. WIZZIK)
+    H.eq(Chat(8), "week 9 is open: " .. WIZZIK)
     H.eq(Chat(8, { [9] = "on" }), "week 9 is in your quest log. Hand it in to " .. WIZZIK)
-    local week = ns.OpenWeek(Char(3))
-    H.same(ns.WeekTip(week, nil), { "Field of Honor week 4", "Reward: not known yet, it is measured when you hand it in",
-        "Take the quest first: only what you do after that counts", "Click: show the way" }, "not measured")
-    week = ns.OpenWeek(Char(3, { [4] = "on" }))
-    H.same(ns.WeekTip(week, { [Quest(4)] = { honor = 300, rank = 1750 } }), { "Field of Honor week 4",
-        "Reward: 300 Honor, 1,750 Rank Points", "Click: show the way" }, "measured")
-    H.eq(ns.WeekTip(week, { [Quest(4)] = { rank = 750 } })[2], "Reward: Honor not known, 750 Rank Points", "a part")
+    -- the Plan tab's line and its tooltip
+    local function Task(...) return ns.WeekTask(ns.OpenWeek(Char(...), 10)) end
+    H.eq(Task(7), "Field of Honor: week 8 is open (Quests tab)")
+    H.eq(Task(7, { [8] = "on" }), "Field of Honor: week 8 is in your quest log (Quests tab)")
+    H.eq(Task(7, { [8] = "ready" }), "Field of Honor: week 8 is finished, hand it in (Quests tab)")
+    H.eq(Task(8), "Field of Honor: week 9 is open (Quests tab)", "one of which nothing is known")
+    local week = ns.OpenWeek(Char(3), 10)
+    H.same(ns.WeekTip(week, nil), { "Field of Honor week 4", "Reward: 300 Honor, 750 Rank Points, 1 Legacy Point",
+        "3 Arathi Basin battles", "Take the quest first: only what you do after that counts",
+        "Click: open the Quests tab" }, "as shipped")
+    week = ns.OpenWeek(Char(3, { [4] = "on" }), 10)
+    H.same(ns.WeekTip(week, { [Quest(4)] = { honor = 330, rank = 1750 } }), { "Field of Honor week 4",
+        "Reward: 330 Honor, 1,750 Rank Points, 1 Legacy Point", "3 Arathi Basin battles", "Click: open the Quests tab" },
+        "measured")
+    H.eq(ns.WeekTip(week, { [Quest(4)] = { rank = 800 } })[2], "Reward: 300 Honor, 800 Rank Points, 1 Legacy Point",
+        "a part measured")
+    H.eq(ns.WeekTip(ns.OpenWeek(Char(8), 10), {})[2], "Reward: not known yet", "week 9")
 end)
 
 H.test("the advice names the week a battleground serves", function()
     local ns = Load()
-    local on, off = ns.OpenWeek(Char(3, { [4] = "on" })), ns.OpenWeek(Char(3))
+    local on, off = ns.OpenWeek(Char(3, { [4] = "on" }), 10), ns.OpenWeek(Char(3), 10)
     local aim = { missing = { honor = 0, marks = { [ARATHI] = 6 } } }
     local rates = ns.AllRates({})
     local advice = "Queue Arathi Basin: you need 6 of its marks (about 3 games, an estimate)"
     H.eq(ns.QueueAdvice(aim, rates, nil, on), advice .. ", and it counts for Field of Honor week 4", "in the quest log")
     H.eq(ns.QueueAdvice(aim, rates, nil, off), advice .. ", and it counts for Field of Honor week 4 once you have its quest",
         "not taken yet")
-    H.eq(ns.QueueAdvice(aim, rates, nil, ns.OpenWeek(Char(3, { [4] = "ready" }))), advice, "finished")
-    H.eq(ns.QueueAdvice(aim, rates, nil, ns.OpenWeek(Char(0, { [1] = "on" }))), advice, "duels")
+    H.eq(ns.QueueAdvice(aim, rates, nil, ns.OpenWeek(Char(3, { [4] = "ready" }), 10)), advice, "finished")
+    H.eq(ns.QueueAdvice(aim, rates, nil, ns.OpenWeek(Char(0, { [1] = "on" }), 10)), advice, "duels")
     H.eq(ns.QueueAdvice(aim, rates, { total = 5, weekCap = 5 }, on), advice .. ", and it counts for Field of Honor week 4. "
         .. ns.L.ADVICE_CAP, "at the cap")
     aim.missing.marks = { [WARSONG] = 6 }
@@ -128,37 +153,6 @@ H.test("the advice names the week a battleground serves", function()
         .. "and 1 Arathi Basin games (about 1 h at your rates), and Arathi Basin counts for Field of Honor week 4", "marks")
     step.missing.marks[ARATHI], step.games[AB] = nil, nil
     H.eq((ns.StepLine(step, context)):find("Field of Honor", 1, true), nil, "none of its battlegrounds")
-end)
-
-H.test("spare marks: what is there above the plan's needs, three for a turn-in", function()
-    local ns = Load()
-    local plan = { total = { marks = { [WARSONG] = 10, [ARATHI] = 30, [DARKSPEAR] = 4 } } }
-    local status = { marks = { { item = WARSONG, battleground = WSG, held = 12, full = false },
-        { item = ARATHI, battleground = AB, held = 28, full = true }, { item = ALTERAC, battleground = AV, held = 7 },
-        { item = DARKSPEAR, battleground = 1157, held = 29, full = true } } }
-    local texts = {}
-    for i, entry in ipairs(ns.SpareMarks(plan, status)) do texts[i] = ns.SpareText(entry) end
-    H.same(texts, { "Your Arathi Basin marks are nearly full (28 of 30) and the plan needs them: buy with them, or hand in 3 "
-        .. "before more are lost", "7 Alterac Valley marks are spare: 2 turn-ins",
-        "25 Darkspear Islands marks are spare: 8 turn-ins. Hand them in before more are lost" }, "two Warsong Gulch are too few")
-    plan.total.marks[ALTERAC] = 4
-    local alterac = ns.SpareMark(plan, status.marks[3])
-    H.eq(ns.SpareText(alterac), "3 Alterac Valley marks are spare: 1 turn-in", "one")
-    H.eq(ns.TurnInText(alterac, "Alliance"), "3 are spare: 1 turn-in (3 marks) at " .. GENERAL)
-    H.eq(ns.TurnInText(ns.SpareMark(plan, status.marks[4]), "Horde"), "25 are spare: 8 turn-ins (3 marks each) at "
-        .. "Horde Warbringer, Orgrimmar (about 80.7, 30.5)")
-    local char = { level = 60, faction = "Alliance" }
-    H.same(ns.SpareTip(alterac, char, nil), { "A turn-in takes 3 Alterac Valley marks", GENERAL,
-        "Reward: not known yet, it is measured when you hand it in", "Click: show the way" })
-    H.eq(ns.SpareTip(alterac, char, { [8375] = { honor = 100 } })[3], "Reward: 100 Honor", "the first time's")
-    local rewards = { [8375] = { honor = 100 }, [8383] = { honor = 75 } }
-    H.eq(ns.SpareTip(alterac, char, rewards)[3], "Reward: 75 Honor", "what the next one pays")
-    -- nothing is measured below level 60, and what is measured at 60 is no promise there
-    char.level = 59
-    H.same(ns.SpareTip(alterac, char, rewards), { "A turn-in takes 3 Alterac Valley marks", GENERAL, "Reward: not known",
-        "Click: show the way" }, "level 59")
-    char.level = nil
-    H.eq(ns.SpareTip(alterac, char, nil)[3], "Reward: not known", "level not told")
 end)
 
 local function Reading(honor, rank) return { honor = honor, honorCap = 25000, rank = rank, rankCap = 19100 } end
@@ -200,6 +194,16 @@ H.test("what a turn-in gave, and when it is no measure of what the quest pays", 
             Reading(100, 5000), NOW)
         H.eq(rewards[8375] ~= nil, kept, "level " .. level)
     end
+    -- the quest of a lower bracket pays the same to each character that can take it (FRV-1166)
+    rewards = {}
+    ns.EndTurnIn({ level = 35 }, rewards, ns.StartTurnIn(nil, 8400, Reading(0, 5000)), { honor = 30 }, Reading(30, 5000),
+        NOW)
+    H.eq(rewards[8400].honor, 30, "level 35")
+    -- the quest that takes marks of each battleground, a battleground's quest that pays Honor, and one that pays none
+    for quest, watched in pairs({ [8371] = true, [8385] = true, [98905] = true, [98917] = true, [98908] = true,
+        [8105] = false, [7081] = false }) do
+        H.eq(ns.StartTurnIn(nil, quest, Reading(0, 0)) ~= nil, watched, "quest " .. quest)
+    end
 end)
 
 H.test("the Rank Points of the turn-ins are a source of their own in the pace", function()
@@ -234,6 +238,9 @@ local function Client(env)
     env.other, env.listed, env.flagged = 5261, 0, 0
     env.UnitFactionGroup = function() return "Alliance" end
     env.UnitLevel = function() return 60 end
+    -- the season's seventh week in Europe
+    env.reset = 1797998400
+    env.C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return env.reset - env.clock end }
     env.GetInstanceInfo = function() return "", "", 0, "", 0, 0, false, env.instance end
     env.GetInventoryItemID = function() return nil end
     env.C_QuestLog = {
@@ -305,32 +312,32 @@ local function HandIn(env, quest, honor, rank, first)
     if not first then Pay() end
 end
 
--- The window's rows that show a text and lead somewhere
+-- The Plan tab's rows that show a text and lead somewhere
 local function Tasks(env)
     local rows = {}
     for _, frame in ipairs(env.made) do
-        if frame.line and frame.line.way and frame:IsShown() then rows[#rows + 1] = frame end
+        if type(frame.line) == "table" and (frame.line.way or frame.line.quests) and frame:IsShown() then rows[#rows + 1] = frame end
     end
     return rows
 end
 
-H.test("the window names the open week and the spare marks, and a click shows the way", function()
+H.test("the window names the open week and the spare marks; a click opens the Quests tab or shows the way", function()
     local ns, env = Started()
     env.SlashCmdList.FPG("")
     local rows = Tasks(env)
-    H.eq(rows[1].text:GetText(), "Field of Honor: week 4 is open (3 Arathi Basin battles): " .. WIZZIK)
+    H.eq(rows[1].text:GetText(), "Field of Honor: week 4 is open (Quests tab)")
     H.eq(rows[2] and rows[2].text:GetText(), nil, "the plan needs the Alterac Valley marks, or they are too few")
     rows[1].scripts.OnEnter(rows[1])
-    H.same(env.tip, ns.WeekTip(ns.OpenWeek(ns.GetCharacter()), nil), "its tooltip")
-    env.printed = {}
+    H.same(env.tip, ns.WeekTip(ns.OpenWeek(ns.GetCharacter(), 7), nil), "its tooltip")
     rows[1].scripts.OnClick(rows[1], "LeftButton")
-    H.eq(P.Plain(env), "[FPG] Your quest giver: " .. WIZZIK, "the way")
+    H.eq(env.ForeverPvPGearingFrame.selectedTab, 3, "the Quests tab")
+    env.ForeverPvPGearingFrameTab1.scripts.OnClick()
     -- every reward left out: no purchase needs a mark any more
     for id in pairs(ns.ITEMS) do ns.GetCharacter().skip = ns.GetCharacter().skip or {}; ns.GetCharacter().skip[id] = true end
     ns.PlanChanged()
     env.Advance(3)
     rows = Tasks(env)
-    H.eq(rows[2].text:GetText(), "7 Alterac Valley marks are spare: 2 turn-ins")
+    H.eq(rows[2].text:GetText(), "Exchange 6 Alterac Valley marks for 150 Honor Points at Alliance Brigadier General (Stormwind)")
     env.printed = {}
     rows[2].scripts.OnClick(rows[2], "LeftButton")
     H.eq(P.Plain(env), "[FPG] Your quest giver: " .. GENERAL)
@@ -344,7 +351,7 @@ H.test("a week handed in: told and measured once, gone from the window, the next
     HandIn(env, Quest(4), 300, 750)
     env.Advance(12)
     H.eq(P.Plain(env), "[FPG] Field of Honor week 4 handed in: +300 Honor Points, +750 Rank Points", "one line")
-    Has(Tasks(env)[1].text:GetText(), "week 5 is open (25 enemy players killed in Arathi Basin)")
+    Has(Tasks(env)[1].text:GetText(), "week 5 is open")
     local char = ns.GetCharacter()
     H.eq(char.quests[Quest(4)], "done")
     H.eq(char.turnIns[Quest(4)].rank, 750)
@@ -357,7 +364,7 @@ H.test("a week handed in: told and measured once, gone from the window, the next
     H.eq(env.ForeverPvPGearingDB.rewards[8375].honor, 100)
     H.eq(env.ForeverPvPGearingDB.rewards[8375].rank, nil)
     env.SlashCmdList.FPG("debug")
-    Has(P.Plain(env), "Field of Honor: level 60, week 5 (quest 96916) off")
+    Has(P.Plain(env), "Field of Honor: level 60, the season's week 7, week 5 (quest 96916) off")
     Has(P.Plain(env), "quest 96915: Honor 300, Rank Points 750")
 end)
 
@@ -397,7 +404,7 @@ H.test("the reminder at login: once, only while a week is open, with its switch"
     local function Told(...) return (select(3, Started(...))):find("Field of Honor", 1, true) ~= nil end
     H.eq(Told({ alertWeekly = false }), false, "switched off")
     H.eq(Told(nil, function(new) new.done = 10 end), false, "all done")
-    H.eq(Told(nil, function(new) new.done = 8 end), false, "one that may not be offered yet")
+    H.eq(Told(nil, function(new) new.done = 7 end), false, "week 8 is not open yet")
     H.eq(Told(nil, function(new) new.UnitLevel = function() return 40 end end), false, "level 40")
 end)
 
@@ -439,7 +446,7 @@ H.test("a client that answers \"not done\" at first: weeks saved as done stay do
         local _, _, told = LateLogin(8, late[1], late[2], SavedWith(8), function(ns)
             local char = ns.GetCharacter()
             for number = 1, 8 do H.eq(char.quests[Quest(number)], "done", "week " .. number) end
-            H.eq(Open(ns, char), "9 off maybe", "at every moment")
+            H.eq(Open(ns, char, 8), nil, "at every moment")
         end)
         H.eq(#told, 0, "nothing to tell")
     end

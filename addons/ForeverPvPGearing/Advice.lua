@@ -24,14 +24,13 @@ local table_concat = table.concat
 -- What the status bar shows of a character: { honor, honorCap, honorFull = nearly at the cap (the setting
 -- honorWarning), marks = { { item, battleground, count, held = with the bank, full = nearly at the most one can carry
 -- (marksWarning) }, ... }, real = { amount, cap, full } of the Tarnished Undermine Reals (nil: not read yet), rank (as
--- saved; nil: the game does not tell), week = ns.OpenWeek }. count leaves the bank out while the setting countBank is
--- off; settings: nil for the defaults
+-- saved; nil: the game does not tell) }. count leaves the bank out while the setting countBank is off; settings: nil for
+-- the defaults
 function ns.StatusOf(char, settings)
     settings = settings or ns.DEFAULTS
     local all, reading = ns.GameReading(char), ns.GameReading(char, not settings.countBank)
     local warning = settings.honorWarning / 100
-    local status = { honor = reading.honor, honorCap = reading.honorCap, marks = {}, rank = char.rank,
-        week = ns.OpenWeek(char) }
+    local status = { honor = reading.honor, honorCap = reading.honorCap, marks = {}, rank = char.rank }
     local real = char.real
     if real and real.amount then
         status.real = { amount = real.amount, cap = real.cap,
@@ -550,8 +549,8 @@ end
 
 -- The alerts due now, in the order to tell them: { { kind = "aim", "honor", "real", "marks", "rank" or "weekly", step
 -- (aim: the aim, or its blue piece bought first, ns.StepToDo; honor: what to buy now, nil for nothing), pick (real: what to buy for them), mark (marks: an entry of
--- status.marks), week (weekly: ns.OpenWeek) }, ... }. status: ns.StatusOf, plan: ns.MakePlan, settings: an alert that is
--- off is not due and not taken as told. told is saved per character ({ aims = { [step] = true }, weekCap = the week's
+-- status.marks), week (weekly: ns.OpenWeek) }, ... }. status: ns.StatusOf with week = ns.OpenWeek, plan: ns.MakePlan,
+-- settings: an alert that is off is not due and not taken as told. told is saved per character ({ aims = { [step] = true }, weekCap = the week's
 -- Rank Point cap told }), session is this login's: { honor = { [step] = true }, marks = { [mark] = true }, real = the
 -- pick told for the Reals, week = an open week was told }. What is returned is told from then on
 function ns.DueAlerts(status, plan, settings, told, session)
@@ -590,8 +589,8 @@ function ns.DueAlerts(status, plan, settings, told, session)
         due[#due + 1] = { kind = "rank" }
     end
     local week = settings.alertWeekly and status.week
-    -- once a login, and not one that may not be offered yet
-    if week and not week.maybe and not session.week then
+    -- once a login
+    if week and not session.week then
         session.week = true
         due[#due + 1] = { kind = "weekly", week = week }
     end

@@ -140,17 +140,24 @@ local function WaitForEnd(call, now)
     end)
 end
 
+-- Ask the calendar for its events, once a session; returns whether this was the first time. They may come only after it:
+-- CALENDAR_UPDATE_EVENT_LIST then draws the window again
+local function AskForEvents()
+    if asked then
+        return false
+    end
+    asked = true
+    ns.Ask(C_Calendar and C_Calendar.OpenCalendar)
+    return true
+end
+
 -- The Call to Arms now: { battleground, ends = minutes as ns.CalendarMinutes }, nil when the game does not tell
 function ns.CallToArms()
     local now, today = Minutes(ns.Ask(C_DateAndTime and C_DateAndTime.GetCurrentCalendarTime))
     if not now then
         return nil
     end
-    if not asked then
-        -- the events may come only after they were asked for; CALENDAR_UPDATE_EVENT_LIST then draws the window again
-        asked = true
-        ns.Ask(C_Calendar and C_Calendar.OpenCalendar)
-    end
+    AskForEvents()
     local events = TodaysEvents(today)
     if events then
         known = ns.RunningCallToArms(events, now)
@@ -177,13 +184,15 @@ events:SetScript("OnEvent", function(self)
     end
 end)
 
--- For /fpg debug, as lines of plain text
+-- For /fpg debug, as lines of plain text. It asks for the calendar's events too: before they were asked for it names none
 function ns.CallToArmsDebugLines()
+    local first = AskForEvents()
     local now, today = Minutes(ns.Ask(C_DateAndTime and C_DateAndTime.GetCurrentCalendarTime))
     local told = now and TodaysEvents(today)
     local running = told and ns.RunningCallToArms(told, now)
     local turn = now and ns.CallToArmsByTurn(now)
     return { string_format("Call to Arms: calendar %s, its filter hides battlegrounds: %s, by the turn %s",
-        not told and "not readable" or running and running.battleground or "names none", IsFiltered() and "yes" or "no",
+        not told and "not readable" or running and running.battleground
+        or first and "not asked for before, run it again" or "names none", IsFiltered() and "yes" or "no",
         turn and turn.battleground or "none") }
 end

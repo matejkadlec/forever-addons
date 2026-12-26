@@ -406,7 +406,7 @@ local function State(char, other)
         weekHours = (ns.WeekHours(games, seen)) }
     local pace, weeks = ns.CharacterPace(char, seen)
     info.pace, info.paceEstimate = ns.PlanPace(rates, rank, info.weekHours, pace, weeks, ns.TurnInPace(char, seen))
-    info.week = ns.OpenWeek(char, rank)
+    info.week = ns.OpenWeek(char, ns.SeasonWeek(weekEnd))
     -- what lies in the bank is owned either way, but pays for the plan only while it counts
     local owned, held = ns.OwnedRewards(char), ns.HeldItems(char)
     local pays, reading = ns.HeldItems(char, not db.countBank), ns.GameReading(char, not db.countBank)

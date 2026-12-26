@@ -1,8 +1,8 @@
 local _, ns = ...
 
 -- The quests that pay Honor and Rank Points beside the battlegrounds (FRV-690): when the player hands in a Field of Honor
--- week or marks, what it gave is read from the Honor and Rank Points before and after it, saved as what the quest pays,
--- and told in the chat for a week. It only watches: the player hands them in. The way to a quest giver ends here too.
+-- week, marks or a battleground's quest that pays Honor, what it gave is read from the Honor and Rank Points before and
+-- after it, saved as what the quest pays, and told in the chat for a week. It only watches: the player hands them in. The way to a quest giver ends here too.
 -- What counts is decided in Weekly.lua; the events are in docs/forever-api-notes.md, PvP.
 
 local L = ns.L
@@ -90,15 +90,16 @@ function ns.TurnInDebugLines()
     if not char then
         return {}
     end
-    local week, rewards = ns.OpenWeek(char), {}
+    local season = ns.SeasonWeek(ns.WeekEnd())
+    local week, rewards = ns.OpenWeek(char, season), {}
     for quest, reward in pairs(type(ns.GetStore().rewards) == "table" and ns.GetStore().rewards or {}) do
         rewards[#rewards + 1] = string_format("quest %s: Honor %s, Rank Points %s", quest, reward.honor or "?",
             reward.rank or "?")
     end
     table.sort(rewards)
     return {
-        string_format("Field of Honor: level %s, %s", char.level or "?", week and string_format("week %d (quest %d) %s",
-            week.number, week.quest, week.state) or "no week open or not known"),
+        string_format("Field of Honor: level %s, the season's week %s, %s", char.level or "?", season or "?",
+            week and string_format("week %d (quest %d) %s", week.number, week.quest, week.state) or "no week open or not known"),
         string_format("Rank Points a week from turn-ins: %s", ns.Thousands(ns.TurnInPace(char, ns.Now()))),
         "turn-ins measured: " .. (#rewards > 0 and table.concat(rewards, "; ") or "none")
     }

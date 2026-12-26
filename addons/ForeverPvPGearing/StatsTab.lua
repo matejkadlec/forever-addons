@@ -18,6 +18,8 @@ local ROW_H = 17
 -- arrow of the sorted column; the table begins below that, the last games below the table
 local ADVICE_TOP, ADVICE_ROOM, ADVICE_GAP = -31, 57, 12
 local GAMES_TOP = -130
+-- What stays free between those lines, and how many there are about marks, with the height of one
+local LINE_GAP, OFFER_LINES, OFFER_H = 6, 2, 12
 -- The widths of the columns, in the order of ns.STAT_COLUMNS and ns.GAME_COLUMNS
 local STAT_WIDTHS = { 200, 54, 54, 54, 70, 70, 74, 78, 76, 58 }
 local GAME_WIDTHS = { 84, 114, 42, 48, 48, 46, 42, 46, 36, 36, 50, 58, 28, 56, 28 }
@@ -184,6 +186,38 @@ local function CreateCallMark(tab, row)
     return mark
 end
 
+-- A line about marks to hand in, below the one above it: its tooltip says more, a click shows the way (RefreshOffers)
+local function CreateOffer(tab, above)
+    local row, blue = CreateFrame("Button", nil, tab), ns.TEXT_COLORS.BLUE
+    row:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -LINE_GAP)
+    row:SetSize(WIDTH - 4, OFFER_H)
+    row.text = ns.CreateText(row, "GameFontHighlightSmall", WIDTH - 4)
+    row.text:SetPoint("TOPLEFT")
+    row.text:SetTextColor(blue[1], blue[2], blue[3])
+    local over = row:CreateTexture(nil, "HIGHLIGHT")
+    over:SetAllPoints()
+    over:SetColorTexture(1, 1, 1, 0.08)
+    row:SetScript("OnClick", function(self)
+        ns.ShowWay(ns.TURN_IN_GIVERS[self.context.char.faction])
+    end)
+    row:SetScript("OnEnter", function(self)
+        local offer, shown = self.offer, self.context
+        if not offer then
+            return
+        end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        for i, text in ipairs(ns.OfferTip(offer, shown.char, shown.info.state.play, ns.ItemName,
+            ns.QuestTitle(offer.quest), self.others)) do
+            GameTooltip:AddLine(text, 1, i == 1 and 0.82 or 1, i == 1 and 0 or 1, true)
+        end
+        GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+    return row
+end
+
 -- The question before the reset was answered
 local function Answered(yes)
     confirming = false
@@ -200,9 +234,11 @@ function ns.CreateStatsTab(tab)
     tab.confirm:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT, 0)
     tab.advice = ns.CreateText(tab, "GameFontHighlight", WIDTH - 4)
     tab.advice:SetPoint("TOPLEFT", tab, "TOPLEFT", LEFT + 4, ADVICE_TOP)
+    tab.offers = {}
+    for i = 1, OFFER_LINES do
+        tab.offers[i] = CreateOffer(tab, tab.offers[i - 1] or tab.advice)
+    end
     tab.pace = ns.CreateText(tab, "GameFontHighlightSmall", WIDTH - 4)
-    -- below the advice, however many lines that takes
-    tab.pace:SetPoint("TOPLEFT", tab.advice, "BOTTOMLEFT", 0, -6)
 
     -- the table and the last games, moved down when the lines above need more room (PlaceBody)
     local body = CreateFrame("Frame", nil, tab)
@@ -292,9 +328,38 @@ local function RefreshGames(tab, games)
     tab.empty:SetShown(#last == 0)
 end
 
+-- The marks the plan does not need, while the aim still lacks Honor (FRV-1167): at most two lines below the advice, the
+-- rest in the last one's tooltip; the Rank Points' line follows them
+local function RefreshOffers(tab, shown)
+    local aim = ns.StepToDo(shown.plan)
+    -- while items load the plan does not know yet which marks it needs
+    local wanted = aim and (aim.missing.honor or 0) > 0 and shown.info.loading == 0
+    local above = tab.advice
+    for i, row in ipairs(tab.offers) do
+        local offer = wanted and shown.offers[i] or nil
+        row.offer, row.others = offer, nil
+        row:SetShown(offer ~= nil)
+        if offer then
+            if i == #tab.offers then
+                row.others = { unpack(shown.offers, i + 1) }
+            end
+            row.context = shown
+            row.text:SetText(ns.OfferText(offer, shown.char.faction))
+            row:SetHeight(math_max(OFFER_H, row.text:GetStringHeight() or 0))
+            above = row
+        end
+    end
+    tab.pace:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -LINE_GAP)
+end
+
 -- Put the table below the lines above it, however many they are
 local function PlaceBody(tab)
-    local lines = (tab.advice:GetStringHeight() or 0) + 6 + (tab.pace:GetStringHeight() or 0)
+    local lines = (tab.advice:GetStringHeight() or 0) + LINE_GAP + (tab.pace:GetStringHeight() or 0)
+    for _, row in ipairs(tab.offers) do
+        if row:IsShown() then
+            lines = lines + LINE_GAP + math_max(OFFER_H, row.text:GetStringHeight() or 0)
+        end
+    end
     tab.body:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, ADVICE_TOP - math_max(ADVICE_ROOM, lines) - ADVICE_GAP)
 end
 
@@ -313,6 +378,7 @@ function ns.RefreshStatsTab(tab, shown)
     tab.advice:SetText(ns.QueueAdvice(ns.StepToDo(shown.plan), shown.info.rates, shown.char.rank, shown.info.week,
         tab.call))
     tab.pace:SetText(ns.PaceLine(shown.plan, shown.char.weeks, ns.WeekEnd(), ns.LineContext(shown.info, ns.ItemName)))
+    RefreshOffers(tab, shown)
     PlaceBody(tab)
     RefreshTable(tab, games)
     RefreshGames(tab, games)

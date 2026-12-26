@@ -92,7 +92,7 @@ local function UseAll(ns, env)
     local frame = env.ForeverPvPGearingFrame
     H.eq(frame:IsShown(), true, "the window")
     local text = Shown(env)
-    H.eq(#frame.Tabs, 4, "tabs")
+    H.eq(#frame.Tabs, 5, "tabs")
     for i, tab in ipairs(frame.Tabs) do
         tab.scripts.OnClick(tab)
         H.eq(frame.selectedTab, i, "tab " .. i)

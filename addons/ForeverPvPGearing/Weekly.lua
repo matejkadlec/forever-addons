@@ -1,9 +1,9 @@
 local _, ns = ...
 
--- Field of Honor and the marks to hand in (FRV-690), pure logic without game calls (tested in
--- tests/foreverpvpgearing/weekly_test.lua): which week is open, its line, its tooltip and what the advice adds of it,
--- the marks the plan does not need and what they can be handed in for, what a turn-in gave, and the Rank Points a week
--- the turn-ins bring. The quests are in Data/Weekly.lua; Character.lua reads their states, TurnIns.lua the turn-ins.
+-- Field of Honor (FRV-690), pure logic without game calls (tested in tests/foreverpvpgearing/weekly_test.lua): the
+-- season's week, which quest is open, its line, its tooltip and what the advice adds of it, what a turn-in gave, and the
+-- Rank Points a week the turn-ins bring. The quests are in Data/Weekly.lua; Character.lua reads their states, TurnIns.lua
+-- the turn-ins.
 
 local ipairs = ipairs
 local pairs = pairs
@@ -18,23 +18,27 @@ local table_concat = table.concat
 -- The open week
 --------------------------------------------------------------------------------
 
--- The season's week by the rank its Rank Point cap reaches, the last one while the game does not tell it. No later week
--- of the quests is taken for open
-local function SeasonWeek(rank)
-    for week, level in ipairs(ns.RANK_WEEKS) do
-        if rank and rank.weekLevel and level >= rank.weekLevel then
-            return week
-        end
-    end
-    return #ns.WEEKLY_QUESTS
+local WEEK = 7 * 24 * 3600
+-- Midnight UTC before the season's first week began: on 3 November 2026 in the Americas, some hours to two days later in
+-- the other regions
+local SEASON_START = 1793664000
+
+-- The season's week that ends at weekEnd, the region's weekly reset (ns.WeekEnd); nil while the client does not tell it.
+-- Not by the week's Rank Point cap: that one is a rank higher in Europe than in the Americas in the same week
+function ns.SeasonWeek(weekEnd)
+    return weekEnd and math_floor((weekEnd - SEASON_START) / WEEK) or nil
+end
+
+-- When a week of the season begins, by the end of the running one
+function ns.WeekOpens(number, weekEnd)
+    return weekEnd + (number - ns.SeasonWeek(weekEnd) - 1) * WEEK
 end
 
 -- The Field of Honor week the player can do now: { number, quest, state = "on" (in the quest log), "ready" (to be handed
--- in) or "off" (not taken yet), kind, count, battleground (Data/Weekly.lua), maybe = it may not be offered yet }. One in
--- the quest log, else the first that is not done, since each needs the one before it. nil: none, or the player is too low
--- for them, or the game did not tell. rank: its rank with the running week's cap where the saved one is older
--- (ns.RankNow)
-function ns.OpenWeek(char, rank)
+-- in) or "off" (not taken yet), kind, count, battleground, reward (Data/Weekly.lua) }. One in the quest log, else the
+-- first that is not done, since each needs the one before it. nil: none, or the player is too low for them, or its week of
+-- the season has not begun or is not known (season: ns.SeasonWeek), or the game did not tell the quests
+function ns.OpenWeek(char, season)
     if (char.level or 0) < ns.WEEKLY_LEVEL then
         return nil
     end
@@ -50,56 +54,48 @@ function ns.OpenWeek(char, rank)
     end
     local week = ns.WEEKLY_QUESTS[open or 0]
     local state = week and quests[week.quest]
-    if not state or (state == "off" and open > SeasonWeek(rank or char.rank)) then
+    if not state or (state == "off" and open > (season or 0)) then
         return nil
     end
     return { number = open, quest = week.quest, state = state, kind = week.kind, count = week.count,
-        battleground = week.battleground, maybe = state == "off" and not week.kind or nil }
+        battleground = week.battleground, reward = week.reward }
 end
 
--- "week 4 is open (3 Arathi Basin battles): Wizzik Dustfizz, Gadgetzan, Tanaris (about 51.9, 27.2)". todo
--- colors the objective (ns.ToDo in the chat, nil in the window)
+-- "3 Arathi Basin battles"
+function ns.WeekObjective(week)
+    return string_format(ns.L.WEEKLY_OBJECTIVES[week.kind], week.count, ns.L.BATTLEGROUNDS[week.battleground])
+end
+
+-- For the chat: "week 4 is open (3 Arathi Basin battles): Wizzik Dustfizz, Gadgetzan, Tanaris (about 51.9, 27.2)". todo
+-- colors the objective (ns.ToDo)
 function ns.WeekText(week, todo)
     local L, place = ns.L, ns.VendorPlace(ns.QUEST_GIVERS[ns.WEEKLY_GIVER])
-    if week.maybe then
-        return string_format(L.WEEKLY_MAYBE, week.number, place)
-    elseif week.state == "ready" then
+    if week.state == "ready" then
         return string_format(L.WEEKLY_READY, week.number, place)
     elseif not week.kind then
-        return string_format(L.WEEKLY_ON_LOG, week.number, place)
+        return string_format(week.state == "on" and L.WEEKLY_ON_LOG or L.WEEKLY_OPEN_ONLY, week.number, place)
     end
-    local objective = string_format(L.WEEKLY_OBJECTIVES[week.kind], week.count, L.BATTLEGROUNDS[week.battleground])
-    return string_format(week.state == "on" and L.WEEKLY_ON or L.WEEKLY_OPEN, week.number, (todo or ns.Plain)(objective),
-        place)
+    return string_format(week.state == "on" and L.WEEKLY_ON or L.WEEKLY_OPEN, week.number,
+        (todo or ns.Plain)(ns.WeekObjective(week)), place)
 end
 
--- What a quest pays as it was measured, by the quests to look for in rewards (ns.EndTurnIn): "300 Honor, 750 Rank
--- Points". What was not measured is "not known yet"
-local function RewardText(rewards, quests, withRank)
-    local L = ns.L
-    for _, quest in ipairs(quests) do
-        local reward = rewards and rewards[quest]
-        if type(reward) == "table" and (reward.honor or reward.rank) then
-            local parts = { reward.honor and string_format(L.PRICE_HONOR, ns.Thousands(reward.honor))
-                or string_format(L.REWARD_PART, L.HONOR) }
-            if withRank then
-                parts[2] = reward.rank and string_format(L.TO_GO_POINTS, ns.Thousands(reward.rank))
-                    or string_format(L.REWARD_PART, L.RANK_POINTS)
-            end
-            return string_format(L.REWARD, table_concat(parts, ", "))
-        end
-    end
-    return L.REWARD_UNKNOWN
+-- For the Plan tab: "Field of Honor: week 8 is open (Quests tab)"
+function ns.WeekTask(week)
+    return ns.L.WEEKLY_NAME .. " " .. string_format(ns.L.WEEKLY_TASKS[week.state], week.number)
 end
 
--- The lines of the week's tooltip. rewards: ForeverPvPGearingDB.rewards
-function ns.WeekTip(week, rewards)
+-- The lines of the week's tooltip on the Plan tab. rewards: ForeverPvPGearingDB.rewards
+function ns.WeekTip(week, rewards, faction, name)
     local L = ns.L
-    local lines = { string_format(L.WEEKLY_TITLE, week.number), RewardText(rewards, { week.quest }, true) }
+    local lines = { string_format(L.WEEKLY_TITLE, week.number), string_format(L.REWARD, ns.RewardText(
+        ns.QuestReward(week.reward, rewards and rewards[week.quest]), faction, name)) }
+    if week.kind then
+        lines[#lines + 1] = ns.WeekObjective(week)
+    end
     if week.state == "off" then
         lines[#lines + 1] = L.WEEKLY_TAKE
     end
-    lines[#lines + 1] = L.CLICK_WAY
+    lines[#lines + 1] = L.CLICK_QUESTS
     return lines
 end
 
@@ -132,76 +128,31 @@ function ns.WeekAdvice(week, battleground)
 end
 
 --------------------------------------------------------------------------------
--- Marks to hand in
---------------------------------------------------------------------------------
-
--- What there is of a mark (an entry of ns.StatusOf's marks) above what the plan's purchases take: { item, battleground,
--- held, full, spare, turnIns = how many times they can be handed in }
-function ns.SpareMark(plan, mark)
-    local spare = math_max(0, mark.held - (plan.total.marks[mark.item] or 0))
-    return { item = mark.item, battleground = mark.battleground, held = mark.held, full = mark.full, spare = spare,
-        turnIns = math_floor(spare / ns.TURN_IN_MARKS) }
-end
-
--- The marks worth a line, in the order of ns.MARKS: enough to spare for a turn-in, or nearly full
-function ns.SpareMarks(plan, status)
-    local list = {}
-    for _, mark in ipairs(status.marks) do
-        local entry = ns.SpareMark(plan, mark)
-        if entry.turnIns > 0 or entry.full then
-            list[#list + 1] = entry
-        end
-    end
-    return list
-end
-
--- "7 Alterac Valley marks are spare: 2 turn-ins"; nearly full and all needed: what to do before more are lost
-function ns.SpareText(entry)
-    local L, name = ns.L, ns.L.BATTLEGROUNDS[entry.battleground]
-    if entry.turnIns == 0 then
-        return string_format(L.MARKS_NEEDED, name, entry.held, ns.MAX_MARKS, ns.TURN_IN_MARKS)
-    end
-    local text = string_format(entry.turnIns == 1 and L.MARKS_SPARE_ONE or L.MARKS_SPARE, entry.spare, name,
-        entry.turnIns)
-    return entry.full and text .. L.MARKS_BEFORE_LOST or text
-end
-
--- The same after "28 of 30", for the alert and the status bar's tooltip, with who takes them
-function ns.TurnInText(entry, faction)
-    local L, giver = ns.L, ns.QUEST_GIVERS[ns.TURN_IN_GIVERS[faction]]
-    local place = giver and ns.VendorPlace(giver) or "?"
-    if entry.turnIns == 0 then
-        return string_format(L.TURN_IN_NEEDED, ns.TURN_IN_MARKS, place)
-    end
-    return string_format(entry.turnIns == 1 and L.TURN_IN_SPARE_ONE or L.TURN_IN_SPARE, entry.spare, entry.turnIns,
-        ns.TURN_IN_MARKS, place)
-end
-
--- The lines of a spare mark's tooltip for a character. What a turn-in pays is measured at level 60 only (ns.EndTurnIn):
--- below it nothing is promised, and what the quests of level 60 pay is not shown
-function ns.SpareTip(entry, char, rewards)
-    local L, faction = ns.L, char.faction
-    local quests = ns.MARK_TURN_INS[entry.item][faction] or {}
-    -- the one that can be handed in again and again pays from the second time on
-    local reward = (char.level or 0) >= ns.WEEKLY_LEVEL and RewardText(rewards, { quests[2], quests[1] })
-        or L.REWARD_NOT_KNOWN
-    return { string_format(L.TURN_IN_TITLE, ns.TURN_IN_MARKS, L.BATTLEGROUNDS[entry.battleground]),
-        ns.VendorPlace(ns.QUEST_GIVERS[ns.TURN_IN_GIVERS[faction]]), reward, L.CLICK_WAY }
-end
-
---------------------------------------------------------------------------------
 -- What a turn-in gave
 --------------------------------------------------------------------------------
 
--- [quest] = the number of its Field of Honor week, or 0 for one that takes marks
+-- [quest] = the number of its Field of Honor week, or 0 for another quest that pays Honor outside of the battlegrounds:
+-- one that takes marks, or a battleground's
 local TRACKED = {}
+-- [quest] = true for one that is offered to one bracket of levels only, so that what it pays is the same for each
+-- character that can take it
+local BRACKET = {}
 for number, week in ipairs(ns.WEEKLY_QUESTS) do
     TRACKED[week.quest] = number
 end
-for _, sides in pairs(ns.MARK_TURN_INS) do
-    for _, quests in pairs(sides) do
-        for _, quest in ipairs(quests) do
-            TRACKED[quest] = 0
+for _, entry in pairs(ns.MARK_QUESTS) do
+    for _, faction in ipairs({ "Alliance", "Horde" }) do
+        for _, list in ipairs({ entry[faction].first, entry[faction].again }) do
+            for i, quest in ipairs(list) do
+                TRACKED[quest], BRACKET[quest] = 0, entry.brackets[i].to ~= nil or nil
+            end
+        end
+    end
+end
+for _, rows in pairs(ns.BATTLE_QUESTS) do
+    for _, row in ipairs(rows) do
+        for _, one in ipairs(row.reward.honor and row.quests or {}) do
+            TRACKED[one.quest], BRACKET[one.quest] = 0, one.to ~= nil or nil
         end
     end
 end
@@ -238,12 +189,12 @@ end
 
 -- Keep what a turn-in gave: in rewards (of all characters, { [quest] = { honor, rank, time } }) as what the quest pays,
 -- unless it was mixed with another one, cut by a cap or below level 60 (the Alterac Valley quests can be handed in from
--- level 51 on, whether they pay the same there is not known), and in char.turnIns ({ [quest] = { time, rank } }) for the
--- pace
+-- level 51 on, whether they pay the same there is not known; a lower bracket's own quest counts), and in char.turnIns
+-- ({ [quest] = { time, rank } }) for the pace
 function ns.EndTurnIn(char, rewards, watch, gain, reading, now)
     local honor = not gain.capped and gain.honor or nil
     local rank = not (reading.rankCap and reading.rank and reading.rank >= reading.rankCap) and gain.rank or nil
-    if not watch.mixed and (honor or rank) and (char.level or 0) >= ns.WEEKLY_LEVEL then
+    if not watch.mixed and (honor or rank) and (BRACKET[watch.quest] or (char.level or 0) >= ns.WEEKLY_LEVEL) then
         local known = type(rewards[watch.quest]) == "table" and rewards[watch.quest] or {}
         rewards[watch.quest] = { honor = honor or known.honor, rank = rank or known.rank, time = now }
     end
@@ -257,7 +208,6 @@ end
 -- The Rank Points the turn-ins bring
 --------------------------------------------------------------------------------
 
-local WEEK = 7 * 24 * 3600
 -- Turn-ins older than this many weeks do not count, as the weeks of ns.RankPace
 local PACE_WEEKS = 4
 

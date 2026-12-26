@@ -149,10 +149,10 @@ local TELL = {
         local real = ns.StatusOf(ns.GetCharacter(), ns.GetDB()).real
         ns.Print(string_format(L.ALERT_REAL, real.amount, real.cap), ns.PickLine(due.pick, Item, ns.ToDo))
     end,
-    marks = function(due, plan, state)
+    marks = function(due, plan, _, offers)
         ns.Print(string_format(L.ALERT_MARKS, L.BATTLEGROUNDS[due.mark.battleground]),
             string_format(L.ALERT_MARKS_VALUE, due.mark.held, ns.MAX_MARKS,
-                ns.TurnInText(ns.SpareMark(plan, due.mark), state.faction)))
+                ns.FullMarkText(plan, due.mark, offers, ns.GetCharacter())))
     end,
     rank = function(_, _, state)
         ns.Print(L.ALERT_RANK, string_format(L.ALERT_RANK_VALUE, state.rank.level))
@@ -172,11 +172,10 @@ ns.OnPlanChanged(function(plan, info, loading)
     char.told = type(char.told) == "table" and char.told or {}
     local status = ns.StatusOf(char, ns.GetDB())
     -- right after a login a finished week can still look open (Character.lua)
-    if not ns.QuestsKnown() then
-        status.week = nil
-    end
+    status.week = ns.QuestsKnown() and info.week or nil
+    local offers = ns.MarkOffers(plan, status, char, ns.GetStore().rewards, ns.IsQuestDone)
     for _, due in ipairs(ns.DueAlerts(status, plan, ns.GetDB(), char.told, session)) do
-        TELL[due.kind](due, plan, info.state)
+        TELL[due.kind](due, plan, info.state, offers)
     end
     AnnounceWaiting(plan)
 end)

@@ -24,7 +24,8 @@ It only reads the game: it never buys, queues or uses an item for you.
 * **A plan** of your next purchases, with set bonuses, ranks and the Honor cap counted. Pin a reward as your aim, or skip one
 * **What to queue for,** and what each battleground gives you: win rate, Honor an hour, Rank Points and marks, from your own games. This week's Call to Arms battleground is named too
 * **Gear that Honor does not buy:** for Tarnished Undermine Reals, from quests and for reputation
-* **Field of Honor:** the weekly quest open to you, and who takes the marks you do not need
+* **Every PvP quest on one tab:** Field of Honor, marks for Honor and the battlegrounds' own quests, with what to do, where, what they pay and how far you are
+* **Marks you do not need:** how much Honor they give and who takes them
 * **The three best enchants** for each slot, with materials, cost and which of your characters can make them
 * **All your characters** on one tab with their Honor, marks, rank and next reward
 * **A small tracker** on the screen, and alerts when you can buy your reward or your Honor or marks are nearly full
@@ -66,8 +67,9 @@ Hide names first with `/ftw anon` (ForeverTweaks).
 
 1. **The window with a plan:** `/fpg`, your aim with its line, a few purchases under Next, and a reward selected so that the right side shows what it adds and its enchants. The best one for the project's first picture
 2. **The Battlegrounds tab:** after a week with a few games in each battleground, so that the table has numbers and no `?`
-3. **The Characters tab:** with a few characters of different classes, one of them with something orange
-4. **The Enchants tab:** with Auctionator, so that the costs show, and a row selected
-5. **The tracker:** in the game world with a bar partly full, or green when you can buy your aim
-6. **The alert:** the text on the screen, `Test` in the settings' Alerts tab
-7. **At the vendor:** the highlighted reward in the vendor's window, with the "Sold by" lines on its tooltip
+3. **The Quests tab:** with a quest in the quest log, so that a row shows its progress
+4. **The Characters tab:** with a few characters of different classes, one of them with something orange
+5. **The Enchants tab:** with Auctionator, so that the costs show, and a row selected
+6. **The tracker:** in the game world with a bar partly full, or green when you can buy your aim
+7. **The alert:** the text on the screen, `Test` in the settings' Alerts tab
+8. **At the vendor:** the highlighted reward in the vendor's window, with the "Sold by" lines on its tooltip
