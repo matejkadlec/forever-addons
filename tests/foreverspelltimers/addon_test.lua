@@ -4360,6 +4360,29 @@ H.test("a Mage's bars: Ice Barrier from the buff and the cast, the two that are 
     H.same(Bars(env), { "Ice Block 10.0", "Arcane Power 15.0", "Ice Barrier 60.0" }, "all three")
 end)
 
+H.test("/fst test for a Mage whose Ice Barrier runs without its bar; a real bar still refuses it (FRV-1108)", function()
+    local ns, env = LoadMage(nil, ICE_BARRIER, ARCANE_POWER)
+    ns.SetOption("spells.mageIceBarrier.enabled", false)
+    ns.SetOption("spells.mageArcanePower.enabled", true)
+    -- What /fst test prints
+    local function Test()
+        env.printed = {}
+        env.SlashCmdList.FST("test")
+        return table.concat(env.printed, "\n")
+    end
+    env.buffs = { { 1, ICE_BARRIER, env.clock + 50, 60 } }
+    env.FireEvent("UNIT_AURA", "player")
+    H.same(Bars(env), {}, "Ice Barrier runs and shows no bar")
+    local text = Test()
+    H.eq(text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("Test bars shown: 1", 1, true) ~= nil, true, "one test bar: " .. text)
+    H.same(Bars(env), { "Arcane Power 15.0" }, "the test bar")
+    Cast(env, ICE_BARRIER)
+    H.same(Bars(env), { "Arcane Power 15.0" }, "a cast without a bar leaves it")
+    Cast(env, ARCANE_POWER)
+    text = Test()
+    H.eq(text:find("Real bars are running right now", 1, true) ~= nil, true, "a real bar: " .. text)
+end)
+
 H.test("a Mage's reminders in a fight: Ice Barrier with an enemy, also without its bar; the armor wanted (FRV-979)", function()
     local ns, env = LoadMage(nil, INTELLECT, FROST_ARMOR, MAGE_ARMOR, ICE_BARRIER)
     ns.SetOption("spells.mageIceBarrier.enabled", false)

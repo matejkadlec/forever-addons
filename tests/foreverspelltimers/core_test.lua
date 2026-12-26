@@ -373,12 +373,12 @@ H.test("buffs that do not end, spells switched off, test and sample bars", funct
 
     ns.AddTestTimers(state, 100)
     H.eq(Timers(state), "21084@130", "a seal's test bar")
-    H.eq(ns.HasRealTimers(state), false, "test bars are no real ones")
+    H.eq(ns.HasRealBars(state), false, "test bars are no real ones")
     ns.OnAuras(state, Buffs({ 1, "other" }), 101)
     H.eq(Timers(state), "21084@130", "a buff list leaves the test bar")
     ns.OnCast(state, seals, COMMAND, 102)
     H.eq(Timers(state), "20375@132", "a real seal ends it")
-    H.eq(ns.HasRealTimers(state), true, "a real one")
+    H.eq(ns.HasRealBars(state), true, "a real one")
     ns.SetEntries(state, {})
     H.eq(Timers(state), "", "switched off")
 
@@ -405,10 +405,57 @@ H.test("an entry tracked without bars: its timer runs, but no bar, sample or tes
     ns.OnAuras(state, Buffs({ 2, COMMAND, 110 }), 90)
     H.eq(Timers(state), "20375@110", "the seal is followed")
     H.eq(#ns.ListBars(state, 90, true), 0, "not shown, nor a sample in Edit Mode")
+    H.eq(ns.HasRealBars(state), false, "it is no real bar")
     ns.AddTestTimers(state, 90)
-    H.eq(#state.timers, 0, "no test bar")
+    H.eq(Timers(state), "20375@110", "no test bar, and the seal is still followed")
     ns.SetEntries(state, state.entries)
     H.eq(#ns.ListBars(state, 90, true), 1, "with its bar again")
+    H.eq(ns.HasRealBars(state), true, "a real bar now")
+end)
+
+H.test("test bars beside a spell followed without its bar (FRV-1108)", function()
+    local ns = Load()
+    local state = NewState(ns, "MAGE")
+    local entries = {}
+    for _, entry in ipairs(state.entries) do entries[entry.key] = entry end
+    local barrier, power = entries.mageIceBarrier, entries.mageArcanePower
+    local BARRIER = barrier.spellIDs[1]
+    -- What the bars show, as "key remaining" texts
+    local function Shown(now)
+        local list = {}
+        for i, bar in ipairs(ns.ListBars(state, now, false)) do list[i] = bar.entry.key .. " " .. bar.remaining end
+        return list
+    end
+    ns.SetEntries(state, { barrier, power }, { [barrier] = true })
+    ns.OnCast(state, barrier, BARRIER, 100)
+    H.eq(ns.HasRealBars(state), false, "Ice Barrier runs without a bar")
+    ns.AddTestTimers(state, 101)
+    H.same(Shown(101), { "mageArcanePower 15" }, "the test bar")
+    H.same({ ns.GetStatus(state, "mageIceBarrier", 101) }, { "present", 160 }, "Ice Barrier still counts")
+    ns.AddTestTimers(state, 102)
+    H.same(Shown(102), { "mageArcanePower 15" }, "asked again: one test bar, from the start")
+    ns.OnCast(state, barrier, BARRIER, 103)
+    H.same(Shown(103), { "mageArcanePower 14" }, "Ice Barrier cast again leaves it")
+    ns.OnAuras(state, Buffs(), 105)
+    H.same({ Shown(105), ns.GetStatus(state, "mageIceBarrier", 105) }, { { "mageArcanePower 12" }, "absent" }, "nor does its end")
+    ns.OnAuras(state, Buffs({ 3, BARRIER, 166, 60 }), 106)
+    H.same({ Shown(106), ns.GetStatus(state, "mageIceBarrier", 106) }, { { "mageArcanePower 11" }, "present", 166 }, "nor its buff")
+    ns.SetEntries(state, { barrier, power })
+    H.same(Shown(107), { "mageIceBarrier 59" }, "its bar switched on: a real bar ends the test bars")
+
+    ns.SetEntries(state, { barrier, power }, { [barrier] = true })
+    ns.AddTestTimers(state, 108)
+    ns.OnCast(state, power, power.spellIDs[1], 109)
+    H.same(Shown(109), { "mageArcanePower 15" }, "a real bar ends the test bar")
+    H.eq(ns.HasRealBars(state), true, "and refuses the next ones")
+    H.same({ ns.GetStatus(state, "mageIceBarrier", 109) }, { "present", 166 }, "Ice Barrier counts all the time")
+
+    ns.ClearTimers(state)
+    ns.SetEntries(state, { barrier, power })
+    ns.AddTestTimers(state, 200)
+    H.eq(#state.timers, 2, "both have a bar")
+    ns.SetEntries(state, { barrier, power }, { [barrier] = true })
+    H.eq(Timers(state), power.spellIDs[1] .. "@215", "a bar switched off takes its test bar along")
 end)
 
 H.test("a list of bars is filled again when it is given, with no bar of the time before (FRV-945)", function()

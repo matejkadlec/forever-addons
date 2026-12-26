@@ -4,8 +4,9 @@ local _, ns = ...
 -- reminder for a buff is one new entry in its class's file, reminders/<Class>.lua (its texts included), and nothing else:
 -- the engine (ReminderCore.lua), the lines (ReminderBlock.lua), the settings and /fst debug reminders all read the table
 -- ns.REMINDERS. This file holds what the classes share and says what an entry can hold; the class files follow it in the
--- .toc (FRV-1077; one Reminders.lua until 2.28.0), and their order there and that of the entries in each is the order of
--- the lines on the screen.
+-- .toc (FRV-1077; one Reminders.lua until 2.28.0). The order of the entries in a class's file is the order of its lines of
+-- the same kind on the screen (the kinds: LINE_ORDER in ReminderCore.lua); the order of the class files is only the order
+-- in which the classes are listed (ns.TrackedClasses, ns.ListTrackedClasses).
 --
 --   key        its name in the saved settings (reminders.show.<key>), never changed once released
 --   class      the class token whose characters get it (UnitClass: "PALADIN", ...)
