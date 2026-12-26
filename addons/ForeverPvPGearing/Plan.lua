@@ -518,13 +518,14 @@ local function Overlap(a, b)
     return false
 end
 
--- Whether a purchase leaves this whole price, Honor and marks
+-- Whether a purchase takes nothing this price needs: its Honor is left, and of the marks the purchase takes as many as it
+-- asks for. Marks the purchase does not take do not count, whether or not the player has enough of them (FRV-1140)
 local function Leaves(have, option, price)
     if have.honor - option.price.honor < price.honor then
         return false
     end
-    for mark, count in pairs(price.marks) do
-        if (have.marks[mark] or 0) - (option.price.marks[mark] or 0) < count - 0.0001 then
+    for mark, count in pairs(option.price.marks) do
+        if count > 0 and (have.marks[mark] or 0) - count < (price.marks[mark] or 0) - 0.0001 then
             return false
         end
     end
@@ -605,7 +606,7 @@ local function Pick(plan, have)
         end
     end
     -- An aim whose rank is not in sight or not told, and a pinned one while the Honor is nearly full: what can be bought
-    -- now goes first when it leaves the aim's whole price, so it costs the aim nothing
+    -- now goes first when it takes none of the Honor and marks the aim needs, so it costs the aim nothing
     if not aim.hours or (full and why == "pinned") then
         for _, option in ipairs(options) do
             if option.now and Leaves(have, option, aim.price) then

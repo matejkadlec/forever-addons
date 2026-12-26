@@ -202,6 +202,9 @@ H.test("the advice from the first game on: the only battleground known, then the
     H.eq(Advice(), only .. ", an estimate", "one game")
     list[2], list[3] = { AB, "loss", 8, 20, 400, 1 }, { AB, "loss", 7, 20, 400, 1 }
     H.eq(Advice(), only, "three")
+    list[3][2] = "left"
+    H.eq(Advice(), only .. ", an estimate", "three, one of them left early (FRV-1140)")
+    list[3][2] = "loss"
     -- the plan counts it with 1,200 Honor a game, the text says what the game gave
     list[4] = { WSG, "win", 6, 20, 2000, 3 }
     H.eq(Advice(), "Warsong Gulch pays you best: 6,000 Honor an hour in one game, an estimate", "another, one game")
