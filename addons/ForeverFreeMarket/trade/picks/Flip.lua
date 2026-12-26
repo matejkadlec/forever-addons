@@ -281,7 +281,8 @@ end
 -- accepted picks still buy; over the budget is fine, the next plan evens it out.
 --   * the rule buys more than the pick has left: the pick is made again with that number, its "up to" and its list price
 --     (pick.grown: the units it got since its plan), also an accepted one and one completed: 1/1 becomes 1/3
---   * a number you typed and a plan you froze from the menu stay, their buy step names the units (pick.more)
+--   * a number you typed and a plan you froze from the menu (pick.menuFrozen: acted on since) stay, their buy step names the
+--     units (pick.more)
 --   * no flip any more, with your gold or for the market: the pick says so and buys nothing (pick.noFlip), never a part of
 --     them; it is a pick again once a search shows another picture
 -- Only the units beyond its own start it, so nothing moves while the AH does not. A Dip buys one listing's worth already
@@ -353,7 +354,7 @@ local function MoreOf(pick, strict)
     local left = OwnBuys(pick)
     local e = { live = live, left = left, more = math_max(0, under - left), same = cheap == under }
     if e.more < 1 then return e end
-    e.fixed = pick.amountSet or FM.SetPickEntry(key) ~= nil or pick.frozen and not pick.accepted
+    e.fixed = pick.amountSet or FM.SetPickEntry(key) ~= nil or pick.frozen and (pick.menuFrozen or not pick.accepted)
     if e.fixed then return e end
     -- the signals of the item, as its row on the Flip tab has them
     local st = p and TC.FlipSignalsOf(key, r.last.t, p)
@@ -460,14 +461,12 @@ local function JudgeMore(pick, strict)
     local moved = not Same(pick.noFlip, none, { "all", "pays", "more", "invest", "expected" })
     local changed = moved or not Same(pick.more, more, { "n", "same" })
     pick.more, pick.noFlip = more, none
-    if moved then
-        for i, line in ipairs(pick.reasons or EMPTY) do
-            if line.live then
-                pick.reasons[i] = none and { "n", FM.FlipNoneText(pick), ORANGE, live = true } or LiveNote(pick, "confirmed", e.live)
-            end
+    for i, line in ipairs((moved or none) and pick.reasons or EMPTY) do
+        if line.live then
+            pick.reasons[i] = none and { "n", FM.FlipNoneText(pick), ORANGE, live = true } or LiveNote(pick, "confirmed", e.live)
         end
-        FM.FlipFollowed(key)
     end
+    if moved then FM.FlipFollowed(key) end
     return changed
 end
 

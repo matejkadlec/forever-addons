@@ -13,8 +13,8 @@ local _, FM = ...
 -- A frozen pick's own fields: frozen, frozenAt, frozenNo (FM.NextFrozenNo), frozenT (the scan it shows),
 -- frozenBought (units bought for it before boughtAt, until 1.166 before frozenAt, by item; boughtIn: in which times;
 -- FM.KeepShares, FM.SyncPauses), boughtOut (the auctions among them, { key, t, n } each: an item sold per auction is
--- in no purchase log), accepted, doneAt (when it was first seen completed), goalBase (an AH flip's and a vendor
--- flip's units done before what its buys now count), goalStart (when a flip's count began: your number's `at`)
+-- in no purchase log), accepted, menuFrozen (accepted after you froze it from the menu: a flip's amount stays, FRV-1124),
+-- doneAt (first seen completed), goalBase (a flip's units done before what its buys now count), goalStart (when its count began)
 
 local type = type
 local pairs = pairs
@@ -164,10 +164,9 @@ local function CutFlip(shown, have, need)
                 p.steps[i] = Renumber(step, p.listUnits)
             end
         end
-        p.gone, p.liveState, p.grown = nil, "confirmed", (p.grown or 0) > cut and p.grown - cut or nil
+        p.gone, p.liveState, p.more, p.noFlip, p.grown = nil, "confirmed", nil, nil, (p.grown or 0) > cut and p.grown - cut or nil
         if type(p.reasons) == "table" then
-            table.insert(p.reasons, 1, { "n", string_format("Cut to %s: an AH search showed the rest of its cheap listings gone.",
-                FM.FormatCount(target)), FM.COLOR.ORANGE })
+            table.insert(p.reasons, 1, { "n", "Cut to " .. FM.FormatCount(target) .. ": an AH search showed the rest of its cheap listings gone.", FM.COLOR.ORANGE })
         end
     end
     local set = FM.SetPickEntry(shown.key)
@@ -217,6 +216,7 @@ local function Settle()
             FM.ReplanPicks(key, nil, extra)
         end
     end
+    if next(gone) ~= nil then FM.FlipsJudged() end -- (what is listed then can still be more than it buys, FRV-1124)
 end
 
 -- The plan shown follows what waits for it: at a pass's end (atEnd, trade/calc/; what waits for its second waits
@@ -370,7 +370,7 @@ end
 ---------------------------------------------------------------- freezing and accepting (FRV-404, FRV-626, FRV-627)
 
 -- The fields freezing sets on a pick
-local FROZEN_FIELDS = { "frozen", "frozenAt", "frozenNo", "frozenT", "frozenBought", "boughtAt", "boughtIn", "boughtOut", "accepted", "goalBase", "goalStart", "doneAt" }
+local FROZEN_FIELDS = { "frozen", "frozenAt", "frozenNo", "frozenT", "frozenBought", "boughtAt", "boughtIn", "boughtOut", "accepted", "menuFrozen", "goalBase", "goalStart", "doneAt" }
 
 -- The saved copy of a pick that is frozen now
 local function FrozenOf(trade, pick, now, accept)
@@ -387,7 +387,7 @@ local function FrozenOf(trade, pick, now, accept)
     local copy = FM.FrozenCopy(pick)
     -- when, and from which scan (the status icon reads a newer one's price, like a held plan's)
     copy.frozen, copy.frozenAt, copy.frozenT, copy.frozenBought = true, now, trade.pickT, FM.FrozenCopy(bought)
-    copy.accepted, copy.boughtAt, copy.boughtIn, copy.doneAt = accept and now or nil, now, FM.FrozenCopy(spans), nil
+    copy.accepted, copy.menuFrozen, copy.boughtAt, copy.boughtIn, copy.doneAt = accept and now or nil, nil, now, FM.FrozenCopy(spans), nil
     copy.frozenNo = FM.NextFrozenNo()
     if pick.kind == "flip" then
         copy.goalBase = math_max(0, (tonumber(pick.amount) or 0) - own)
@@ -515,8 +515,8 @@ function FM.AcceptPick(key)
         return (FM.FreezePick(key, true))
     end
     if not entry.pick.accepted then
-        entry.pick.accepted = FM.Now()
-        pick.accepted = entry.pick.accepted
+        entry.pick.accepted, entry.pick.menuFrozen = FM.Now(), true -- (it was frozen from the menu, its amount stays, FRV-1124)
+        pick.accepted, pick.menuFrozen = entry.pick.accepted, true
         Refresh()
     end
     NoteDone(key)
@@ -743,7 +743,7 @@ function FM.SetFrozenAmount(key, amount, own)
         if copy.kind == "vendor" then copy.frozenBought[FM.VendorKey(key)] = 0 end
         -- (one of this very second is in `done` already, or in what it had)
         copy.boughtAt, copy.boughtIn, copy.frozenNo = now, { skip = FM.ShareSkip(copy, now) }, FM.NextFrozenNo()
-        copy.accepted, copy.goalStart = entry.pick.accepted, entry.pick.goalStart
+        copy.accepted, copy.menuFrozen, copy.goalStart = entry.pick.accepted, entry.pick.menuFrozen, entry.pick.goalStart
     end
     copy.planAmount = not reset and plan or nil
     -- a target it reached already: completed now

@@ -3597,13 +3597,15 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       your gold pays less what your other frozen and accepted picks still need. It may go over Invest %: the other picks
       stay and the next plan evens it out. An accepted pick takes them too, saved over a new plan and a `/reload`
     * **A number you typed and a plan you froze from the menu** keep their amount and name what they leave: "(2 more at this
-      price, confirmed 21:46)", "(1 more under your list price, ...)" where one of them costs more than the pick's "up to"
+      price, confirmed 21:46)", "(1 more under your list price, ...)" where one of them costs more than the pick's "up to".
+      A plan you froze from the menu stays so when you act on it later (`menuFrozen`)
     * **No flip any more**: it never buys only a part of what is under its price. When your gold does not pay for all of
       them the steps line says "No flip now: your gold pays for 1 of the 3 listed under its price of 4g 40s (AH search at
       21:46)." in orange, when there are more than one listing sells "No flip now: 7 more listed under its price of 4g 40s
       ...". The pick stays with Need 0 and no Invest and Expected but for the units you have, a sniped one nothing was bought
-      of leaves the sniper, and the first search or plan that finds it a flip again brings the buy back
-    * Units that disappear lower it again (above). Units you or the sniper buy at that moment wait for the next answer, and
+      of leaves the sniper (its click and its menu entry say why they add nothing), and the first search or plan that finds
+      it a flip again brings the buy back
+    * Units that disappear lower it again (above), and what is listed then is judged at once. Units you or the sniper buy at that moment wait for the next answer, and
       an answer in parts counts only when it reaches the pick's list price. A Dip buys one listing's worth from the start
     * Until 1.233 a search only ever lowered a flip: a plan made while one Sword of Corruption was listed said "buy 1
       (confirmed 21:44)" while three were there at the same price, two of which would have stayed under his own at 4g 40s

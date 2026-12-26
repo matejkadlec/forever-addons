@@ -173,6 +173,8 @@ local function PickToSniper(pick, mode, tab)
         SnipeRow(targets, of, mode, trace, tab)
     elseif status == "bought" then
         NothingLeft(of) -- everything bought since the plan (FRV-185)
+    elseif status == "noflip" then
+        FM.Print("Nothing to snipe for " .. Name(of.key) .. ". " .. FM.FlipNoneText(of)) -- (FRV-1124)
     elseif status == "linked" then
         FM.Print("Nothing to snipe for " .. Name(pick.key) .. ": your other picks make what it needs (its steps name them).")
     elseif status == "shared" then
@@ -347,6 +349,8 @@ local function ShowPickMenu(button, row, tab)
         elseif status == "bought" then
             -- every AH purchase bought since the plan (FRV-185): nothing to send
             Disable(snipe, "Nothing left to buy", "Its plan's AH purchases were all bought since the plan.")
+        elseif status == "noflip" then
+            Disable(snipe, "Nothing to buy now", FM.FlipNoneText(pick)) -- (FRV-1124)
         elseif status == "linked" then
             Disable(snipe, "Nothing to buy at the AH", "Your other picks make what it needs: its steps name them.")
         elseif status == "shared" then

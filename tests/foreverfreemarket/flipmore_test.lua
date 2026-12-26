@@ -326,6 +326,38 @@ H.test("flip more: a number you typed and a plan frozen from the menu keep their
     Has(w.Steps(), "(1 more under your list price, confirmed ", "a dearer one under 4g 40s")
 end)
 
+H.test("flip more: a plan frozen from the menu keeps its amount when you act on it later, until you unfreeze it (FRV-1124)", function()
+    local w = World()
+    w.FM.FreezePick(KEY)
+    H.eq(w.FM.AcceptPick(KEY), true, "a click on its row at the AH")
+    w.Search(THREE)
+    H.same({ w.Amount(), (w.Need()) }, { "0/1", 1 }, "still the 1 you froze")
+    Has(w.Steps(), "(2 more at this price, confirmed ", "it names the others")
+    w.Plan()
+    w.Search(THREE)
+    H.eq(w.Amount(), "0/1", "after a new plan")
+    -- another number of yours, then the plan's own again
+    w.Search(PLANNED)
+    H.same({ w.FM.SetPickAmount(KEY, 1), w.Pick().amountSet }, { true, true }, "your number")
+    H.same({ w.FM.SetPickAmount(KEY, nil), w.Pick().amountSet }, { true, nil }, "the plan's again")
+    w.Search(THREE)
+    H.eq(w.Amount(), "0/1", "still frozen from the menu")
+    w = w.Reload(THREE)
+    w.Search(THREE)
+    H.eq(w.Amount(), "0/1", "after a /reload")
+    w.Buy(1)
+    w.Search({ { A, 1 }, { C, 1 }, { WALL, 6 } })
+    H.eq(w.Amount(), "1/1", "and once it is bought")
+    -- unfrozen and acted on: accepted as any pick
+    w = World()
+    w.FM.FreezePick(KEY)
+    w.FM.AcceptPick(KEY)
+    H.same({ w.FM.UnfreezePick(KEY) }, { true }, "unfrozen")
+    w.FM.AcceptPick(KEY)
+    w.Search(THREE)
+    H.eq(w.Amount(), "0/3", "it takes the others")
+end)
+
 H.test("flip more: with gold for one it is no flip and buys nothing; with the gold for all it is one again (FRV-1124)", function()
     for _, accept in ipairs({ false, true }) do
         local what = accept and "accepted" or "in the plan"
@@ -382,6 +414,37 @@ H.test("flip more: units that disappear again lower it, in the plan and accepted
         Has(w.Steps(), "1 more since the plan", what .. ": one more than planned")
         w.Search({ { WALL, 6 } })
         H.eq(w.Pick(), nil, what .. ": none left, it leaves")
+    end
+end)
+
+H.test("flip more: a pick cut to the units left says and does what fits those (FRV-1124)", function()
+    -- frozen from the menu, five there, then two: none is left to name
+    local w = World({ planned = { { D, 3 }, { WALL, 6 } } })
+    w.FM.FreezePick(KEY)
+    w.Search({ { D, 5 }, { WALL, 6 } })
+    Has(w.Steps(), "buy 3 up to 3g 26s (2 more at this price, confirmed ", "two more than it buys")
+    w.Search({ { D, 2 }, { WALL, 6 } })
+    H.eq(w.Amount(), "0/2", "cut to two")
+    Has(w.Steps(), "buy 2 up to 3g 26s (confirmed ", "and nothing else at this price")
+    -- no flip, then one alone: a flip again
+    w = World({ gold = 100000, alone = true })
+    w.FM.AcceptPick(KEY)
+    w.Search({ { A, 1 }, { C, 1 }, { WALL, 6 } })
+    H.eq(w.Amount(), "0/2", "two")
+    w.gold = 50000
+    w.Search(THREE)
+    H.same({ w.Amount(), (w.Need()) }, { "0/2", 0 }, "gold for one of three: no flip")
+    w.Search({ { A, 1 }, { WALL, 6 } })
+    H.same({ w.Amount(), (w.Need()), w.Pick().invest }, { "0/1", 1, (A + C) / 2 }, "one left, and the gold for it")
+    HasNot(w.Steps(), "No flip now", "it buys that one")
+    H.eq(w.FM.PickExpected(w.Pick()) > 0, true, "with its Expected")
+    -- one left at its price and two a little dearer: judged at once, not at the next search
+    for _, accept in ipairs({ false, true }) do
+        w = World()
+        if accept then w.FM.AcceptPick(KEY) end
+        w.Search(THREE)
+        w.Search({ { A, 1 }, { 33000, 2 }, { WALL, 6 } })
+        H.same({ w.Amount(), w.Pick().mainTop, w.Pick().invest }, { "0/3", 33000, A + 66000 }, "all three, up to 3g 30s")
     end
 end)
 
@@ -443,6 +506,19 @@ H.test("flip more: a purchase of the answer's own second waits a second, then it
     env.clock = env.clock + 1
     env.FlushTimers()
     H.same({ w.Amount(), (w.Need()) }, { "1/3", 2 }, "a second later")
+end)
+
+H.test("flip more: the sniper click says of a pick that is no flip now why it adds nothing (FRV-1124)", function()
+    local w = World({ gold = 50000, alone = true, sniper = true })
+    local FM = w.FM
+    local function Status() return select(4, FM.TableSnipeTargets(w.Pick())) end
+    H.eq(FM.TableSnipeTargets(w.Pick())[1].units, 1, "as planned: one to snipe")
+    w.Search(THREE)
+    H.same({ FM.TableSnipeTargets(w.Pick()), Status() }, { nil, "noflip" }, "nothing to snipe, and why: not that it was bought")
+    w.gold = 490000
+    w.Search(THREE)
+    w.Buy(3)
+    H.eq(Status(), "bought", "all bought")
 end)
 
 H.test("flip more: the sniper buys the new units of a pick you sniped too, at the price you sniped it at (FRV-1124)", function()
