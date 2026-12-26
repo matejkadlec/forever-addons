@@ -50,7 +50,9 @@ end
 -- short = those not listed at or under your max price now, vendor = units at a vendor, vendorUnit, craft = units it
 -- crafts, own = all you hold of it, flip = true for a flip's item }. Last its crafting stations (FRV-740, trade/Stations.lua):
 -- station = true, text = its line without the name, color; one it buys has ah = 1 and its price as top, sniped = true while
--- the sniper has one to buy already, paused = true when it is paused there
+-- the sniper has one to buy already, paused = true when it is paused there. Under one it crafts its materials (FRV-1064,
+-- FM.StationMats): station and mat = true, missing = the units to buy; one the item's crafts take too is no line of its own,
+-- its own line has more = the units missing for the station, moreOf = all of them it takes, moreTop, moreFor = its name
 function FM.AddPickLines(preview)
     local lines = {}
     local pick = type(preview) == "table" and preview.pick
@@ -72,12 +74,12 @@ function FM.AddPickLines(preview)
     local seen = {}
     local function add(key, depth)
         if type(key) ~= "string" or seen[key] then return end
-        seen[key] = true
         local e = mats[key] or {}
         local held = (tonumber(e.stock) or 0) + (tonumber(e.mail) or 0) + (tonumber(e.chars) or 0)
         local ah, vendor = tonumber(e.ah) or 0, tonumber(e.vendor) or 0
-        lines[#lines + 1] = { key = key, depth = depth, need = held + ah + vendor, held = held, ah = ah, top = e.top,
+        seen[key] = { key = key, depth = depth, need = held + ah + vendor, held = held, ah = ah, top = e.top,
             short = e.short, vendor = vendor, vendorUnit = e.vendorUnit, craft = e.craft, own = e.own }
+        lines[#lines + 1] = seen[key]
     end
     for _, part in ipairs(type(row.parts) == "table" and row.parts or {}) do
         add(part.key, 0)
@@ -91,9 +93,24 @@ function FM.AddPickLines(preview)
         local _, color, text = FM.PickStationText(pick, s)
         local buys = s.how == "buy" and FM.StationToBuy(pick, s) or 0
         local sniped, paused = false, false
-        if buys > 0 then sniped, paused = FM.StationSniped(s.key) end
+        if buys > 0 then sniped, paused = FM.StationElsewhere(pick, s.key, true) end
         lines[#lines + 1] = { key = s.key, depth = 0, need = 1, held = 0, ah = buys, top = buys > 0 and s.price or nil, vendor = 0,
             station = true, sniped = sniped or nil, paused = paused or nil, text = text, color = color }
+        local made = FM.StationMats(pick, s)
+        if made then sniped, paused = FM.StationElsewhere(pick, s.key, true) end
+        for _, m in ipairs(made or {}) do
+            local left = (m.craft or m.vendor) and 0 or m.left
+            local own = seen[m.key]
+            if own then
+                own.more, own.moreOf = (own.more or 0) + (sniped and 0 or left), (own.moreOf or 0) + m.need
+                own.moreTop, own.moreFor = m.top, s.name
+            else
+                local note, tint = FM.StationMatText(m)
+                seen[m.key] = { key = m.key, depth = m.depth, need = m.need, held = m.have, ah = left, top = m.top, vendor = 0, station = true,
+                    mat = true, missing = left, sniped = left > 0 and sniped or nil, paused = paused or nil, text = note, color = tint }
+                lines[#lines + 1] = seen[m.key]
+            end
+        end
     end
     return lines
 end
@@ -117,14 +134,17 @@ end
 function FM.SnipeNeeds(lines, heldOf, auctioned)
     local out = { list = {}, buys = {}, gold = 0 }
     for _, l in ipairs(type(lines) == "table" and lines or {}) do
-        if (tonumber(l.ah) or 0) > 0 and type(l.top) == "number" and l.top >= 1 then
+        local more = l.more or 0 -- for the crafting station (FRV-1064)
+        local top = math_max(tonumber(l.top) or 0, more > 0 and l.moreTop or 0)
+        if (tonumber(l.ah) or 0) + more > 0 and top >= 1 then
             local need = math_max(0, math_floor(tonumber(l.need) or 0))
-            local have = l.flip and 0 or math_max(0, math_floor(tonumber(heldOf and heldOf(l.key)) or 0))
-            local missing = l.flip and math_floor(l.ah) or l.sniped and 0 or math_max(0, need - have)
-            local price = math_floor(l.top)
+            local have = l.mat and l.held or l.flip and 0 or math_max(0, math_floor(tonumber(heldOf and heldOf(l.key)) or 0))
+            local missing = l.flip and math_floor(l.ah) or l.sniped and 0 or (l.missing or math_max(0, need - have)) + more
+            local price = math_floor(top)
+            need = need + (more > 0 and l.moreOf or 0)
             local auction = auctioned and auctioned(l.key) and true or nil
             out.list[#out.list + 1] = { key = l.key, depth = l.depth or 0, need = need, have = have, missing = missing,
-                price = price, auction = auction, flip = l.flip, sniped = l.sniped, paused = l.paused }
+                price = price, auction = auction, flip = l.flip, sniped = l.sniped, paused = l.paused, mat = l.mat }
             if l.sniped then out.sniped, out.paused = true, l.paused end
             if auction then
                 out.auction = true

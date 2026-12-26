@@ -171,7 +171,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
 - `buycheck_test.lua`: FRV-726: a live check of a Buy row from the tab's loop through the queue, the search call, the answer's event and the capture to the row and the bar: gear, an item of unknown kind, nothing listed, no answer, a refused call, the tab hidden, FRV-759: gear with variants searched by each variant's own key (a browse search for the keys, a part of one, an answer of one variant never the item's, the whole item put together from its cheapest variants) and the Upgrades buy window through the same queue, FRV-732: a search of a category from its menu to the rows of its variants, their live check, the next batch at the list's end and Recent
 - `buyclick_test.lua`: FRV-496, FRV-503: the whole tab on `lib/ui_stubs.lua` (the list a click on each kind of row opens, the button's purchases and the row selected after them), and no Lua file but `ui/AHButton.lua` naming Auctionator's search or `SetDisplayMode`
 - `buylists_test.lua`: the Buying tab's named lists (FRV-500): names and IDs, an item once per variant (FRV-900), saved for the account, export and import, a list from Auctionator (FRV-811)
-- `campstation_test.lua`: a plan uses at most one crafting station its crafter has to place (FRV-952): which one, what is left out and why, the shared cooldown, your own picks never left out, a material crafted at a station (FRV-1003), the station's 15 minutes (FRV-1004)
+- `campstation_test.lua`: a plan uses at most one crafting station its crafter has to place (FRV-952): which one, what is left out and why, the shared cooldown, your own picks never left out, a material crafted at a station (FRV-1003), the station's 15 minutes (FRV-1004, FRV-1049)
 - `cancelwords_test.lua`: a sale and an expiry told from a cancel (FRV-826: the AH's word before and after the event, a part of a stack, a cancel right after one, the read after them, the one-time repair of the older lines and the batches recorded again)
 - `characters_test.lua`
   - your characters:
@@ -639,7 +639,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
   - a vendor pattern's line and an AH pattern's tooltip naming it before the client data's table
   - learning one, and no other spell change, planning again
 - `splits_test.lua`: FRV-566: no item's records split twice in a pass, its numbers those each function gives on its own
-- `stations_test.lua`: recipes that need a crafting station you do not have (FRV-362): what is a station (FRV-895) and when you have one, the filters, Picks' rule and shared stations (FRV-407), Blueprints (FRV-454, FRV-463), a station used up in the plan (FRV-740, FRV-779), those of your other characters (FRV-892)
+- `stations_test.lua`: recipes that need a crafting station you do not have (FRV-362): what is a station (FRV-895) and when you have one, the filters, Picks' rule and shared stations (FRV-407), Blueprints (FRV-454, FRV-463), a station used up in the plan (FRV-740, FRV-779), those of your other characters (FRV-892), the materials of one a pick crafts (FRV-1064), with the real sniper
 - `sticky_test.lua`
   - when a sticky row tooltip takes new content (`ui/StickyTooltip.lua`, FRV-80: the plan locked or not, a running pass, a row gone, one window per item)
   - a sticky window following an edit (FRV-154)

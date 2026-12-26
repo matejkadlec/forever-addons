@@ -58,6 +58,19 @@ end
 -- The seconds of one craft: its cast and the gap after it, the usual cast where the client does not tell it
 function FM.CampCast(craft) return FM.CraftSeconds and FM.CraftSeconds(craft) or COUNT.TIME.CAST end
 
+-- Of picks that share a station with too little time for all: the one to leave out next (FRV-1049). Of a few the one
+-- without which the others make the best group (First, Without: Groups' in trade/picks/Plan.lua), else, and with no group
+-- left of them, the one that earns least a second there (slow): with many each try costs too much time
+local FEW = 8
+function FM.CampWorst(list, slow, First, Without)
+    local worst, best = slow, nil
+    for _, m in ipairs(#list <= FEW and list or EMPTY) do
+        local group = First(Without(list, m))
+        if group and (not best or group.rate > best) then worst, best = m, group.rate end
+    end
+    return worst
+end
+
 function FM.CampCostText(name, price)
     return string_format("%s (%s) would cost more than it saves", FM.StationName(name), M(price))
 end

@@ -556,6 +556,8 @@ local function LeftOf(p, key, links)
     for _, s in ipairs(type(p.stations) == "table" and p.kind ~= "level" and p.stations or EMPTY) do -- its station (FRV-740)
         if s.how == "buy" and s.key == key then n = (n or 0) + (FM.PickDone(p) and 0 or FM.StationToBuy(p, s, true)) end
     end
+    local mats = FM.StationMatLeft(p, key) -- what the station it crafts still needs (FRV-1064)
+    if mats > 0 then n = (n or 0) + mats end
     local lost = p.kind ~= "flip" and not FM.PickDone(p) and FM.LostUnits(p, key, links) or 0
     return lost > 0 and not FM.PickRebuy(p, key).vendor and (n or 0) + lost or n
 end

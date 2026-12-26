@@ -716,12 +716,13 @@ local function EvaluateCraft(c)
         pick.buys = AHBuys(plan.trial)
         pick.snipeDyn.spend = FM.PickAHSpend(pick.buys)
     end
-    -- the station it buys goes to the sniper with them (FRV-740): not in pick.buys, the materials its crafts use up, but
-    -- added by FM.PickBuysLeft; it is the purchase of a pick that buys nothing else
+    -- the station it buys, or the materials of the one it crafts (FRV-1064), go to the sniper with them (FRV-740): not in
+    -- pick.buys, what its crafts use up, but added by FM.PickBuysLeft; the purchase of a pick that buys nothing else
     for _, s in ipairs(c.kind ~= "level" and st.list or EMPTY) do
-        if s.how == "buy" then
+        local key, top = FM.StationMain(s)
+        if key then
             pick.buys = pick.buys or {}
-            if not pick.mainKey then pick.mainKey, pick.mainTop = s.key, s.price end
+            if not pick.mainKey then pick.mainKey, pick.mainTop = key, top end
         end
     end
 
@@ -816,18 +817,12 @@ local function EvaluateCraft(c)
         -- its crafting stations (FRV-740): the one it buys, the materials of the one it crafts
         for _, s in ipairs(st.list) do
             if s.how == "buy" then shopping[#shopping + 1] = s.key end
-            local made = s.how == "craft" and FM.PicksCampRow(s, row.craft)
-            for _, part in ipairs(made and made.parts or EMPTY) do
-                if part.src ~= "vendor" then shopping[#shopping + 1] = part.key end
-            end
+            for _, key in ipairs(FM.StationKeys(s, true)) do shopping[#shopping + 1] = key end
         end
-        -- the station's Blueprint on the AH and its materials there (FRV-454)
+        -- the station's Blueprint on the AH (FRV-454)
         if bp then
             if bp.learn.ah and bp.learn.pattern then shopping[#shopping + 1] = bp.learn.pattern end
             for _, cost in ipairs(bp.learn.costs or EMPTY) do shopping[#shopping + 1] = cost.key end
-            for _, part in ipairs(bp.row.parts or EMPTY) do
-                if part.src ~= "vendor" then shopping[#shopping + 1] = part.key end
-            end
         end
         pick.shopping = shopping
     end
