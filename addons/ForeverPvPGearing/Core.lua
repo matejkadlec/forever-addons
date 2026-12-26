@@ -161,6 +161,72 @@ function ns.CharacterTable(store, key)
     return store.characters[key]
 end
 
+-- Whether nothing but the GUID is saved of a character
+local function IsEmpty(char)
+    for field in pairs(char) do
+        if field ~= "guid" then
+            return false
+        end
+    end
+    return true
+end
+
+-- Take the saved table of the character with this GUID out of where it was kept: under a name it had before, or in
+-- store.replaced. One saved before tables had a GUID is known by its former names (a list). Of several the one read last
+local function TakeFormer(store, key, guid, former)
+    local from, at, newest
+    local function Consider(tables, index)
+        local time = tonumber(tables[index].time) or 0
+        if not from or time > newest then
+            from, at, newest = tables, index, time
+        end
+    end
+    for other, char in pairs(store.characters) do
+        if other ~= key and type(char) == "table" and char.guid == guid then
+            Consider(store.characters, other)
+        end
+    end
+    if type(store.replaced) == "table" and type(store.replaced[guid]) == "table" then
+        Consider(store.replaced, guid)
+    end
+    if not from then
+        for _, name in ipairs(former) do
+            local other = ns.CharacterKey(guid, name)
+            local char = store.characters[other]
+            if other ~= key and type(char) == "table" and char.guid == nil then
+                Consider(store.characters, other)
+            end
+        end
+    end
+    if not from then
+        return nil
+    end
+    local char = from[at]
+    from[at] = nil
+    return char
+end
+
+-- The table of the character that logs in (FRV-1089), found by its GUID: a renamed character's moves to its new key, and
+-- another character's under this key (deleted, or renamed and not seen since) makes way into store.replaced, by its
+-- GUID. One saved without a GUID is taken for this character's
+function ns.ClaimCharacter(store, key, guid, former)
+    local characters = store.characters
+    local char = characters[key]
+    if type(char) == "table" and type(char.guid) == "string" and char.guid ~= guid then
+        if not IsEmpty(char) then
+            store.replaced = type(store.replaced) == "table" and store.replaced or {}
+            store.replaced[char.guid] = char
+        end
+        characters[key], char = nil, nil
+    end
+    if type(char) ~= "table" or IsEmpty(char) then
+        characters[key] = TakeFormer(store, key, guid, former) or char
+    end
+    char = ns.CharacterTable(store, key)
+    char.guid = guid
+    return char
+end
+
 --------------------------------------------------------------------------------
 -- The rewards
 --------------------------------------------------------------------------------

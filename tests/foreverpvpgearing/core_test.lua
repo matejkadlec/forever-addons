@@ -153,7 +153,7 @@ H.test("what a login saves of the character", function()
     env.Advance(8)
     local char = Saved(env)
     H.same(char, {
-        class = "HUNTER", faction = "Alliance", time = 1797500005,
+        guid = "Player-6842-0B57A1", class = "HUNTER", faction = "Alliance", time = 1797500005,
         honor = { amount = 9000, cap = 25000 }, real = { amount = 34, cap = 165 },
         quests = {}, standings = {},
         rank = { level = 4, points = 300, needed = 1200, total = 4300, weekLevel = 5, weekCap = 5000 },
@@ -301,7 +301,7 @@ H.test("off: nothing is read or noticed, and switching on starts anew", function
     env.FireEvent("PLAYER_ENTERING_WORLD")
     env.FireEvent("MERCHANT_SHOW")
     env.Advance(5)
-    H.same(Saved(env), {}, "nothing saved")
+    H.same(Saved(env), { guid = "Player-6842-0B57A1" }, "nothing saved but whose table it is")
     env.SlashCmdList.FPG("on")
     env.Advance(5)
     H.eq(Saved(env).honor.amount, 9000, "read after /fpg on")

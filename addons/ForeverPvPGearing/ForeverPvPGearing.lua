@@ -167,12 +167,33 @@ local function PlayerName()
     return name .. (separators and separators.CHARACTERNAME_SURNAME_SEPARATOR or " ") .. surname
 end
 
+-- The names this character had before, as the shared settings code knows them by its GUID; not one another character has now
+local function FormerNames(name)
+    local known = JimsForeverAddOns and JimsForeverAddOns.characters or {}
+    local info, names = known[name], {}
+    for old in pairs(info and type(info.former) == "table" and info.former or {}) do
+        if not known[old] then
+            names[#names + 1] = old
+        end
+    end
+    return names
+end
+
+-- The key whose table was tied to this character's GUID
+local claimed
+
 -- This character's saved table, nil while the game does not tell who it is
 function ns.GetCharacter()
     if not store then
         return nil
     end
-    return ns.CharacterTable(store, ns.CharacterKey(Text(UnitGUID and UnitGUID("player")), PlayerName()))
+    local guid, name = Text(UnitGUID and UnitGUID("player")), PlayerName()
+    local key = ns.CharacterKey(guid, name)
+    if key and key ~= claimed then
+        claimed = key
+        return ns.ClaimCharacter(store, key, guid, FormerNames(name))
+    end
+    return ns.CharacterTable(store, key)
 end
 
 -- Change a setting (SettingsList.lua): of the set in use, or of the one the settings page shows (set)
@@ -225,7 +246,8 @@ events:SetScript("OnEvent", function(_, event, ...)
             store = ForeverPvPGearingDB
         end
     elseif event == "PLAYER_LOGIN" then
-        -- the character's table exists from its first login on
+        -- the character's table exists from its first login on; looked for anew, the former names are known only now
+        claimed = nil
         ns.GetCharacter()
         -- not at ADDON_LOADED: the game may name the character later, and with it which settings count
         ns.ApplySwitches()

@@ -334,7 +334,8 @@ local function State(char, other)
         return nil
     end
     HookPawn()
-    local weights = other and ns.SavedWeights(char) or Weights(char)
+    local weights = other and ns.SavedWeights(char, type(_G.PawnIsReady) == "function")
+        or Weights(char)
     local games, now, weekEnd = ns.Games(char), ns.Now(), ns.WeekEnd()
     -- its hours and Rank Points a week are those it had when it was played last
     local seen = other and char.time or now
@@ -352,8 +353,10 @@ local function State(char, other)
     -- what lies in the bank is owned either way, but pays for the plan only while it counts
     local owned, held = ns.OwnedRewards(char), ns.HeldItems(char)
     local pays, reading = ns.HeldItems(char, not db.countBank), ns.GameReading(char, not db.countBank)
+    -- a pin counts until it is bought, and only while this class and faction can have it: a character can change its faction
     local pin = char.pin
-    if pin and owned[pin] then
+    if pin and (owned[pin] or not (ns.IsForClass(pin, char.class, char.faction)
+        or ns.IsPickFor(pin, char.class, char.faction))) then
         pin = nil
         if not other then
             char.pin = nil
