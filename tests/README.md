@@ -566,6 +566,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
   - the price watch's settings section (FRV-145)
   - FRV-255: the tabbed settings page, every setting of the page before it on a tab with its key, the tab used last, sliders and boxes in step, Defaults and Restore All Defaults resetting every one of them, the About tab's commands
   - the About tab's Start / Stop the tour (FRV-161)
+- `share_test.lua`: the shared channel (FRV-819): the envelope and what is dropped, the queue with both budgets and the game's answers, a sender's pace; a client model with channels, in which it is joined behind the player's, with ForeverCampFeatures loaded in either order, two copies that exchange the hello, `/ffm share` and its test
 - `sharedprice_test.lua`: a material that picks of several prices share in the sniper (FRV-927): each pick's units up to its own price, never mixed in one purchase, a refusal, an item added again, your own part, the chat line
 - `shifttips_test.lua`: the market table's tooltips on hover or only while Shift is held (FRV-155, FRV-186):
   - every helper call naming its kind, none an error, `ui/Upgrades.lua`'s filter widgets "shift" too (FRV-203)

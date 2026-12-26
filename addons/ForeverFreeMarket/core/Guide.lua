@@ -340,7 +340,7 @@ GUIDE.commands = {
     { word = "", text = "Open or close the marketplace", level = "first" },
     { word = "table", alias = "" },
     { word = "on", text = "Turn the marketplace and the sniper on", level = "first" },
-    { word = "off", text = "Turn the marketplace and the sniper off (the scans, logs and tooltips go on)", level = "first" },
+    { word = "off", text = "Turn the marketplace and the sniper off (the scans, logs and tooltips go on, the shared channel is left)", level = "first" },
     { word = "market", args = "<on|off>", text = "Turn the marketplace on or off: its window and its plan", level = "first" },
     { word = "sniper", args = "<on|off>", text = "Turn the sniper on or off: its window and its searches", level = "first" },
     { word = "snipe", text = "Open or close the sniper window (sniping runs while it is open at the AH)", level = "first" },
@@ -352,6 +352,7 @@ GUIDE.commands = {
     { word = "scanlog", args = "[n]", text = "The last deep scan attempts (10 without n): what the AH was busy with and what came back", level = "debug" },
     { word = "perf", args = "[on|off]", text = "What started the last computings of the marketplace, with Auto-refresh on or off and whether each made a new Picks plan; how long the last one and the last gear scoring took, step by step, and the last ones by kind and by what started them; on: a chat line after each one", level = "debug" },
     { word = "debug", args = "layout", text = "Lists every text that reaches past the edge of a window you have open", level = "debug" },
+    { word = "share", args = "[probe]", text = "The shared channel: whether it is joined, what was sent and received and how many players were heard; probe tests how many messages the game lets through", level = "debug" },
     { word = "exclude", usage = "exclude / include", args = "<item links or IDs>",
         text = "Ignore items in the marketplace and its picks (or right-click a row > Ignore this item)", level = "more" },
     { word = "include", alias = "exclude" },
@@ -393,6 +394,21 @@ GUIDE.sniper = {
 
 -- The help page's first line while sniping runs (FRV-459): the sniper's wheel buys over every window, the page too
 GUIDE.helpWheel = "Sniping runs: the mouse wheel buys, also over this page. Scroll it with Shift + mouse wheel or its scroll bar."
+
+---------------------------------------------------------------- shared data
+
+-- What the AddOn shares with its other players (FRV-819; the texts of FRV-804): the help page's Shared data, and the chat
+-- line at the first login with a version that shares (share/Share.lua, whose DISCLOSURE goes up when a version shares
+-- something new). README.md says the same in more words: change them together, and never let them say less than what is sent
+GUIDE.shared = {
+    { name = "Always on", text = "Your copy and those of the other players on your realm and faction talk over a hidden AddOn channel. There is no setting for it; it is left while the marketplace is off (/ffm off). If you do not want it, do not use the AddOn." },
+    { name = "Sent now", text = "The version number of your copy, nothing else." },
+    { name = "Sent by later versions", text = "The prices your full scans see, how your own listings ended (once a day: item, price, units, how many sold) and the vendor prices you saw. A chat line tells you when a version starts with it." },
+    { name = "Never sent", text = "Your purchases, what anything cost you, your profit and gold, the names of buyers and sellers, your bags, bank, recipes and professions, and what you search for, watch or snipe." },
+    { name = "What cannot be hidden", text = "The game puts your character's name on every message and lists your character in the channel while you are online, so other players can see that you use the AddOn. Forever Free Market neither shows nor saves these names." },
+    { name = "/ffm share", text = "Shows what was sent and received." },
+}
+GUIDE.sharedLine = "Forever Free Market now has a shared channel with the other players of the AddOn on your realm. It is always on. This version sends only its version number; later ones share Auction House prices and how your listings ended, never purchases, gold or names. Your character's name is on the messages. More under Shared data on the help page (/ffm help)."
 
 ---------------------------------------------------------------- first steps
 

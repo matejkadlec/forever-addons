@@ -18,6 +18,35 @@ The AddOn's folder is `ForeverFreeMarket` and its command is `/ffm` (also `/fore
 | [TomTom](https://www.curseforge.com/wow/addons/tomtom) | Arrows to farm spots, dungeon entrances and vendors or trainers ("Track" in a row's menu) |
 | [Forever Craft Queue](https://www.curseforge.com/wow/addons/forever-craft-queue) | Ctrl+click a craft pick on Picks (or "Add plan to queue" in its menu) and its crafts go into the crafting queue, the materials its steps craft first |
 
+## Shared market data
+
+Forever Free Market has a hidden channel for all its players on your realm and faction, over which their copies share market data. This is always on and there is no setting for it (turning the marketplace off with `/ffm off` leaves the channel). If you do not want it, do not use the AddOn.
+
+**What your game sends to other players' copies** (over a hidden AddOn channel)
+
+- Now: the version number of your copy, nothing else
+- With later versions, each announced by a line in your chat:
+  - **Auction House prices** from your full scans: the item, its cheapest price and how many units are listed near that price. A full scan shows no sellers, so nothing of you is in it
+  - **How your own listings ended**, once a day: the item, the unit price, the units, the duration, whether you crafted or bought them, how many sold, whether the rest expired or was cancelled, roughly how long the sale took, and the day
+  - **Vendor prices** you saw: the item, the price and the vendor
+
+**What is never sent**
+
+- Anything about a purchase, whether you bought to sell again or for yourself
+- What anything cost you, your profit, your gold
+- The names of buyers and sellers
+- Your bags, bank, recipes, professions and characters
+- Which items you search for, watch or snipe
+
+**What cannot be hidden**
+
+- The game puts your character's name on every AddOn message and lists your character in the channel while you are online. Forever Free Market neither shows nor saves these names, but another player's AddOn could read them
+- So other players can find out that your character uses Forever Free Market and, once later versions send them, when it scanned the Auction House and how its listings of a day ended
+
+**What your game receives:** the same from the other players, now their version numbers. Forever Free Market buys and posts only at prices your own game has read at the Auction House at that moment.
+
+`/ffm share` shows whether the channel is joined and what was sent and received. The channel is in no chat window and takes a number behind your own channels, so `/1`, `/2` and the others stay as they are.
+
 ## Install
 
 The CurseForge app installs and updates it for you. From a zip: copy the `ForeverFreeMarket` folder (the zip's only folder) into `World of Warcraft/_forever_/Interface/AddOns`, next to ForeverArtisan's folders, keep its name as it is, and restart the game if it was running.
@@ -167,7 +196,7 @@ Right-click a row > Watch item price..., or `/ffm watch <item>`: get told when a
 | Command | What it does |
 | --- | --- |
 | `/ffm` | Opens or closes the marketplace |
-| `/ffm on`, `/ffm off` | Turns the marketplace and the sniper on or off (the scans, the logs and the tooltips go on) |
+| `/ffm on`, `/ffm off` | Turns the marketplace and the sniper on or off (the scans, the logs and the tooltips go on, the shared channel is left) |
 | `/ffm market <on\|off>`, `/ffm sniper <on\|off>` | Turns one of the two on or off |
 | `/ffm snipe` | Opens or closes the sniper window |
 | `/ffm upgrades` | The Upgrades tab (needs Pawn) |
@@ -182,10 +211,11 @@ Right-click a row > Watch item price..., or `/ffm watch <item>`: get told when a
 | `/ffm wipe confirm` | Deletes all data of this realm and faction: the market data, your own logs, the Profit history, your picks and the sniper's list |
 | `/ffm help` | The commands, and the help page |
 | `/ffm status`, `/ffm scanlog`, `/ffm held` | What is stored, the last scans and what the Profit tab holds (for bug reports) |
+| `/ffm share`, `/ffm share probe` | The shared channel: whether it is joined, what was sent and received, how many players were heard (no names); `probe` tests how many messages the game lets through (about 40 seconds) |
 | `/ffm perf`, `/ffm perf <on\|off>` | How long the marketplace's last computing and the last gear scoring took, step by step, and what the last ones took by kind and by what started them (for reports of a slow window); `on`: a chat line after each one (also Settings > General > Chat > "Chat line after each computing") |
 | `/ffm debug layout` | Lists every text that reaches past the edge of a window you have open (for a report of a text outside its window) |
 
-**The help page** (the `?` in the marketplace's title bar, or `/ffm help`) lists the first steps, every tab with what it needs, every click and key, the sniper's rules, every command and the words the AddOn uses.
+**The help page** (the `?` in the marketplace's title bar, or `/ffm help`) lists the first steps, every tab with what it needs, every click and key, the sniper's rules, every command, the words the AddOn uses and what is shared with other players.
 
 ## Settings
 

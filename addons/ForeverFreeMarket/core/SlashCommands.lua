@@ -289,6 +289,8 @@ local SUBCOMMANDS = {
     scanlog = { handler = function(_, arg) FM.PrintScanLog(tonumber(arg)) end },
     perf = { handler = function(_, arg) Perf(arg) end },
     debug = { handler = function(_, arg) Debug(arg) end },
+    -- the shared channel's state, and the test of what the game lets through (FRV-819, share/Share.lua)
+    share = { handler = function(_, arg) FM.ShareCommand(arg) end },
     exclude = { handler = function(command, _, rest) Exclude(command, rest) end },
     include = { handler = function(command, _, rest) Exclude(command, rest) end },
     excluded = { handler = function()

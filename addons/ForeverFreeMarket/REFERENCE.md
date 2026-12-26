@@ -800,6 +800,45 @@ never lists a tab, click or command the AddOn does not have:
     PPH (the Picks formula's), Expected, List at, Usual, On AH, Min. price, Max mat buy, Sold per auction, Undercut, Ahead, Held from the AH and
     the four Flip strategies), each with the sentence of the tooltip that defines it; those tooltips read the same
     sentence from the help source
+  * **Shared data** (1.235, FRV-819): what is sent to the AddOn's other players, what never and what cannot be hidden
+
+## Shared channel (1.235, FRV-819: share/)
+
+The copies of the AddOn on one realm and faction talk over one hidden chat channel, `ForeverFreeMarket`. Always on, without
+a setting (the maintainer's decision, FRV-813); left while the marketplace is off. The design and the reasons are in
+FRV-804's comments. This version sends only the hello; the records follow with FRV-820, FRV-822 and FRV-824.
+
+* **A message** is printable text of at most 255 bytes under the prefix `ForeverFreeMkt` and stands on its own:
+  `1h6842A:1.235.0?` = the protocol version (`1`, one character: 0-9, A-Z, a-z), the kind of record (`h`), the auction
+  house (the realm number of the sender's GUID and `A` or `H`), `:` and the record. Dropped and counted, never an error:
+  another protocol version than `P.LOWEST` to `P.VERSION`, an unknown kind, another auction house, a malformed one, one
+  that did not come through the channel (a whisper) and one of a sender over its pace (10 at once, then one in 2 seconds)
+* **The hello** (`h`): the AddOn's version, said once after the first join, with `?` = "and yours?". One of the copies that
+  hear it answers after 2 to 20 random seconds with its own version, only when no other did and while under half of the
+  house's budget is used, each at most once a minute: a login costs two messages, however many copies are online
+* **The queue** (`share/Protocol.lua`): at most one message in 2 seconds (`P.OWN_GAP`), and none while 42 messages
+  (`P.HOUSE_BUDGET`, 6,000 a day) were heard on the channel in the last 10 minutes, whoever sent them. An answer that is no
+  success waits 30 seconds, then twice as long each time up to 10 minutes. In a chat lockdown nothing is sent: the queue
+  goes on when the client says that it is over or after the next loading screen. Five refusals in a row that are no
+  throttle (an account that may not send, no such channel) hold it until the channel is joined again
+* **The channel** (`share/Channel.lua`): a temporary one, joined once the channel list was quiet for a while after a
+  loading screen and never in a fight. A join takes the first free number, so while there are free numbers between your
+  channels, placeholders (`ForeverFreeMarketHold1`, ...) take them for a few seconds, the channel is joined behind them all
+  and the placeholders are left: your channels keep their numbers. In front of one of your channels (you joined one later)
+  it is left and joined again the same way. Nothing is sent before a check found it in its place. A join that does not take
+  is tried 5 times, a minute apart; with all 20 channels in use it waits until the list changes. A chat filter and the chat
+  windows' saved channels keep it out of every chat window
+* **With ForeverCampFeatures:** its channel wants the same place, and it counts every other channel as yours. This AddOn
+  does not count ForeverCampFeatures' channel and placeholders, so that one moves behind this one once and both stay,
+  whichever was there first
+* **What you are told:** one chat line per account before the first join (`ForeverMarketDB.shareTold`, the number of the
+  disclosure; a version that shares something new raises it and the line comes again), this AddOn's `README.md` and the
+  help page's Shared data
+* **`/ffm share`** prints the channel's state, what was sent and received by kind, the game's last answer, what was dropped
+  and why, how many players were heard with their versions (never a name; kept in memory only) and the channel's messages of
+  the last 10 minutes. **`/ffm share probe`** sends up to 20 test messages at once until the game refuses one, then after 15
+  seconds every byte value but 0 in eight messages, and prints what was taken and what came back. It uses the prefix
+  `ForeverFreeMkTst`, which no other copy reads, at most once in 5 minutes
 
 ## Guided tour (1.127, FRV-159 to FRV-161; its chapters since 1.129, FRV-162, FRV-163, FRV-167, Buy since 1.156, FRV-495: core/Tour.lua, ui/Tour.lua)
 

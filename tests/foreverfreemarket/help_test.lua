@@ -59,14 +59,14 @@ local function Texts(lines, kind)
     return list
 end
 
-H.test("help: seven sections in their order, each with lines; an unknown one has none", function()
+H.test("help: eight sections in their order, each with lines; an unknown one has none", function()
     local FM = Page()
     local ids = {}
     for _, section in ipairs(FM.HELP_SECTIONS) do
         ids[#ids + 1] = section.id
         H.eq(#FM.HelpLines(section.id) > 0, true, section.id .. " has lines")
     end
-    H.same(ids, { "steps", "tabs", "clicks", "sniper", "commands", "words", "settings" }, "the sections")
+    H.same(ids, { "steps", "tabs", "clicks", "sniper", "commands", "words", "settings", "shared" }, "the sections")
     H.same(FM.HelpLines("nosuch"), {}, "an unknown section")
 end)
 
@@ -213,7 +213,7 @@ H.test("help: Sniper, Commands by level, Words with their sentences", function()
         H.eq(at ~= nil and at >= last, true, line.term .. ": ordered by level")
         last = at or last
     end
-    H.eq(count, 28, "every command, no alias")
+    H.eq(count, 29, "every command, no alias")
     H.eq(Terms(commands)[1], "/ffm", "the bare command first")
 
     local words = FM.HelpLines("words")
@@ -256,7 +256,7 @@ H.test("help: the window opens and closes from the ?, the sniper's ?, /ffm help 
     local printed = #senv.printed
     senv.SlashCmdList.FOREVERFREEMARKET("help")
     H.eq(toggled, 1, "/ffm help opens it")
-    H.eq(#senv.printed - printed, 29, "and prints its list")
+    H.eq(#senv.printed - printed, 30, "and prints its list")
 end)
 
 -- The page with the window layers (ui/Layers.lua) and the saved settings, Marketplace window priority as given
@@ -333,7 +333,7 @@ H.test("help: ui/Help.lua names no tab, click or command of its own", function()
     local FM = Page()
     local text = assert(io.open(ADDON .. "/ui/Help.lua", "r")):read("*a")
     -- its own ids: the sections and the levels of Commands
-    local own = { steps = true, tabs = true, clicks = true, sniper = true, commands = true, words = true, settings = true, first = true,
+    local own = { steps = true, tabs = true, clicks = true, sniper = true, commands = true, words = true, settings = true, shared = true, first = true,
         more = true, debug = true, table = true, string = true, number = true, -- and Lua's type names
         market = true } -- the Marketplace window's layer (FM.LayerRegister)
     local names = {}
