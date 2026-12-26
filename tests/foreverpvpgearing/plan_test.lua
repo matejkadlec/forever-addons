@@ -386,7 +386,10 @@ H.test("FRV-1101: the blue piece goes first without a pin too, and the full Hono
         plan = ns.MakePlan(Hunter(ns, state))
         H.same(Steps(plan), { Set({ B_LEGS }), Set({ B_HEAD }), Set({ E_HEAD }) }, "the legs before the Honor is lost")
         H.eq(plan.steps[1].now, true, "bought now")
-        H.same(plan.aim.items, { E_HEAD }, "the aim stays the helm")
+        -- the helm is not the first step: the aim still says what it lacks
+        H.same(plan.aim.items, { B_HEAD, E_HEAD }, "the aim stays the pair")
+        H.same(plan.aim.missing.marks, { [ALTERAC] = 15 }, "with the blue one's marks")
+        H.eq(ns.StepToDo(plan), plan.aim, "that is what to do next")
     end
     state.honor = 22000
     H.same(Steps(ns.MakePlan(Hunter(ns, state)))[1], Set({ B_HEAD }), "far enough from the cap")

@@ -550,23 +550,23 @@ local function Pick(plan, have)
         end
     end
     local best, full = plan.play[plan.play.best], have.honor >= ns.CAP_WARNING * plan.cap
-    -- The aim's own blue piece goes before all others. Only with the Honor nearly full while that piece lacks marks may the
-    -- rules below find something else first. goal: the aim as it is told, the epic piece alone then
-    local blue, goal = BlueFirst(plan, have, options, aim)
+    -- The aim's own blue piece goes before all others, and the epic piece alone is the aim then. Only with the Honor nearly
+    -- full while the blue piece lacks marks may the rules below find something else first: the aim stays the pair, so that
+    -- what the blue piece lacks is told
+    local blue, epic = BlueFirst(plan, have, options, aim)
     if blue then
-        goal.why = why
+        epic.why = why
         if blue.now or not full then
-            return blue, goal, "before"
+            return blue, epic, "before"
         end
     end
-    goal = goal or aim
     -- The cap rule: with the Honor nearly full, what can be bought now goes first when waiting for the aim loses Honor.
     -- It never spends the Honor of a pinned aim (the next rule)
     if full and why ~= "pinned"
         and (not aim.hours or have.honor + aim.hours / best.hours * best.honor > plan.cap) then
         for _, option in ipairs(options) do
             if option.now then
-                return option, goal, "cap"
+                return option, aim, "cap"
             end
         end
     end
@@ -575,7 +575,7 @@ local function Pick(plan, have)
     if not aim.hours or (full and why == "pinned") then
         for _, option in ipairs(options) do
             if option.now and Leaves(have, option, aim.price) then
-                return option, goal, full and "cap" or "before"
+                return option, aim, full and "cap" or "before"
             end
         end
     end
@@ -589,12 +589,15 @@ local function Pick(plan, have)
                 local delay = math_max(0, option.hours + later.hours - aim.hours)
                 if delay < 0.001 or (why ~= "pinned"
                     and option.gain * (aim.hours - option.hours) > aim.gain * delay) then
-                    return option, goal, "before"
+                    return option, aim, "before"
                 end
             end
         end
     end
-    return blue or aim, goal, blue and "before"
+    if blue then
+        return blue, epic, "before"
+    end
+    return aim, aim
 end
 
 --------------------------------------------------------------------------------
