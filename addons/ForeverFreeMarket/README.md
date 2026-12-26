@@ -232,6 +232,12 @@ Right-click a row > Watch item price..., or `/ffm watch <item>`: get told when a
 
 Everything is saved in `WTF/Account/<account>/SavedVariables/ForeverFreeMarket.lua`, one part per realm and faction, shared by your characters there. It grows with your scans: detailed records are kept for 72 hours (scans less than half an hour apart share one record, so an item keeps usually at most two an hour however often you scan; a price drop of a quarter or more keeps its own), daily prices for 60 days, monthly ones for a year and your item searches for 14 days. Shortly after each login, whatever has passed these limits is cleared, also for items that are no longer on the Auction House. The author's file, with the market read every half hour around the clock, is about 30 MB after four weeks. `/ffm wipe confirm` deletes the data of the realm and faction you play.
 
+The game loads a saved file only up to 262,143 different values, and nothing of it above that. One realm stays far below; with several big realms the AddOn takes care of it:
+
+- `/ffm status` and Settings > About show how full the file is. From 70% on a chat line at login says so, at most once a week
+- Above 90% it drops the oldest market data by itself, first that of realms and factions you are not logged in on. Your own posts, sales, purchases, Profit history, lists and settings are never dropped
+- Should the game not load the data anyway, the AddOn says so at login and names the two files to copy before you log out
+
 ## Good to know
 
 - The AddOn's texts are in English. Recipes and patterns are matched by their item IDs, so it works on a game client in any language

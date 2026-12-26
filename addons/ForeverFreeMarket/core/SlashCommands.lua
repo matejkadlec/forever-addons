@@ -69,6 +69,7 @@ local function Status()
             if kind == "r" then deep24 = deep24 + 1 else browse24 = browse24 + 1 end
         end
     end
+    if FM.loadFailed and FM.SayLoadFailed then FM.SayLoadFailed() end
     FM.Print("Realm:", FM.RealmLabel())
     -- which Auction House was opened last and what the client said of it (FRV-896)
     if FM.HouseStatus() then FM.Print("Auction House:", FM.HouseStatus()) end
@@ -76,6 +77,14 @@ local function Status()
     if neutral then
         local last = type(neutral.last) == "table" and neutral.last.t
         FM.Print("Neutral Auction House:", "last deep scan " .. (last and (FM.FormatAge(now - last) .. " ago") or "never"))
+    end
+    -- how near the saved file is to the game's limit (FRV-1174, core/SavedLimit.lua)
+    if FM.SavedSizeTexts then
+        local text, most, help = FM.SavedSizeTexts()
+        FM.Print("Saved data:", text)
+        if help and most then FM.Print(most .. ".") end
+        if help then FM.Print(help .. ". " .. FM.SavedRoomText() .. ".") end
+        if FM.SavedDroppedText() then FM.Print("Dropped to make room:", FM.SavedDroppedText()) end
     end
     FM.Print("Items tracked:", FM.FormatCount(items) .. " (" .. FM.FormatCount(deep) .. " with full depth)")
     -- Auctionator's scans only where there are any (FRV-427: a player may not have Auctionator)
@@ -205,6 +214,7 @@ local function Wipe(arg)
         FM.ResetSignatures()
         FM.dataVersion = FM.dataVersion + 1
         FM.Print("All data of " .. FM.RealmLabel(key) .. " deleted.")
+        if FM.CheckSaved then FM.CheckSaved() end -- how full the saved file is now (FRV-1174)
     else
         FM.PrintError(WIPE_TEXT .. " Type " .. CMD .. " wipe confirm to do it.")
     end

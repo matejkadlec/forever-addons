@@ -153,6 +153,7 @@ local function Import(data)
         FM.ResetSignatures()
         FM.dataVersion = FM.dataVersion + 1
         FM.feedImporting = nil
+        if FM.SavedDataGrew then FM.SavedDataGrew() end -- the game's limit for the saved file (FRV-1174)
         -- the feed is a refresh of our data like a deep scan: Auctionator's prices follow it.
         -- A frame later, so writing Auctionator's prices stays out of our own PLAYER_LOGIN handler, which a small
         -- import still runs inside (Auctionator builds its database on its own ADDON_LOADED, before any PLAYER_LOGIN).

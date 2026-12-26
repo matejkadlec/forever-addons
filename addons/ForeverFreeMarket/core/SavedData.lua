@@ -33,7 +33,9 @@ local NEWER_DATA = "Failed to check the saved data: it was saved by a newer vers
 function FM.InitializeSavedData()
     -- whether the account had saved data before this load: the tour offers itself to a new install only (FRV-159)
     local existed = type(ForeverMarketDB) == "table"
+    local lost = false -- the game did not load it, though this character saved it before (FRV-1174, core/SavedLimit.lua)
     if not existed then
+        lost = FM.NoteFailedLoad ~= nil and FM.NoteFailedLoad()
         ForeverMarketDB = {}
     end
     local db = ForeverMarketDB
@@ -139,7 +141,7 @@ function FM.InitializeSavedData()
         end
     end
     -- the tour's state at the root of the saved data (core/Tour.lua, FRV-159): made once, mended where broken
-    if FM.TourInit then FM.TourInit(db, existed) end
+    if FM.TourInit then FM.TourInit(db, existed or lost) end
     -- the mark of the chat line about the shared channel, which 1.235 and 1.236 printed once (FRV-1168)
     if convert then db.shareTold = nil end
     -- the gear's required levels and rarities (core/Store.lua, FRV-571): of this client build and of stored items only

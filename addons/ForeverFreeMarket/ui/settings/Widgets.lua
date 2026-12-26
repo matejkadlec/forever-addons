@@ -163,6 +163,14 @@ local function Refresh()
         k.text:SetText(key and ("key: " .. FM.COLOR.ORANGE .. key .. "|r") or "no key")
     end
     if SP.tourButton and FM.TourButtonLabel then SP.tourButton:SetText(FM.TourButtonLabel()) end
+    if SP.sizeText and FM.SavedSizeTexts then
+        local text, most, help = FM.SavedSizeTexts()
+        local lines = { help and (FM.COLOR.ORANGE .. text .. "|r") or text }
+        for _, line in ipairs({ most or "", help or "", FM.SavedRoomText() }) do
+            if line ~= "" then lines[#lines + 1] = line .. "." end
+        end
+        SP.sizeText:SetText(table.concat(lines, "\n"))
+    end
     if SP.infoText and FM.realm then
         local r = FM.realm
         local items = 0
