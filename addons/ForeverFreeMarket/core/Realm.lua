@@ -344,8 +344,9 @@ local function HomeR()
         if FM.RepairVendorSales then FM.RepairVendorSales(r) end -- sales to a vendor logged twice go (FRV-508, scan/Vendor.lua)
         -- sales and expiries logged as cancels, before what is read from those lines (FRV-826, scan/Ledger.lua)
         if FM.RepairCancels then FM.RepairCancels(r) end
-        -- your batches per item filled once from the logs, after the repairs of the AH mail and the cancels, and once
-        -- more from the mended cancels (FRV-442, FRV-826, trade/Listings.lua)
+        -- your batches per item filled once from the logs, after the repairs of the AH mail and the cancels, once more
+        -- from the mended cancels, and once more without the sales no mail came of (FRV-442, FRV-826, FRV-1157,
+        -- trade/Listings.lua)
         if FM.FillOwnBatches then FM.FillOwnBatches(r) end
         -- the Profit tab's readings left out because a fall with a sale's mail in it could not heal, judged again after
         -- the log repairs (FRV-468, scan/Worth.lua)

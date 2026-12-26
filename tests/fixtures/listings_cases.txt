@@ -7,8 +7,10 @@
 #   post <ago> <key> <units> <unit price> <hours 2|8|24> <kind i|c> [auction ID]
 #   event <osold|opart|ocancel|ogone> <key> <ago> <units> <buyout> <auction ID|-> <ago of the list before|-> [s [nth [mail ago]]]
 #   mail <key> <ago> <total>                       a sale mail of one unit
+#   mails <key> <ago> <units> <total>              a sale mail of several units
 #   expiry <key> <ago> [count]                     an expiry mail ("item:<key> (count)")
 #   list <ago> [aid:key:units:buyout:status:secondsLeft ...]   your auction list, read then
+#   look <ago>                                     your last complete look into the mailbox (FRV-1157)
 #   expect <key> <n> sold <units> expired <units> cancelled <units> open <0|1>   the n-th post of the key, in log order
 #   notice <ago> <auction ID> [expired]            the AH's word that an auction sold, or ran out (FRV-638, FRV-826)
 #   mend <sold> <gone> <dropped> <kept>            the one-time repair of the cancel lines runs first (FM.RepairCancels,
@@ -38,6 +40,107 @@ batches 890 1000:7:0:8 990:7:1:2 929:1:0:2
 batches 891
 batches 892 400:2:0:2
 batches 893 1000:40:10:2
+
+case gone-early-with-and-without-its-mail
+# FRV-1157: gone from the list 300 minutes ago, before it could run out; a mail comes up to 130 minutes after the sale, so
+# the look 100 minutes ago is late enough. 860: 3 of 4 have their mail (one sent 128 minutes after the list), the 4th was
+# cancelled. 861: none has: all came back in the middle of (450, 300], nothing expired. 862: the AH said the second one
+# sold: no mail read yet, sold all the same; the first came back. 863: one cancelled, one sold, two still listed to the end
+post 480 860 4 1000 8 i a1
+event osold 860 300 1 1000 a1 450
+event osold 860 300 1 1000 a2 450
+event osold 860 300 1 1000 a3 450
+event osold 860 300 1 1000 a4 450
+mail 860 440 1000
+mail 860 310 1000
+mail 860 172 1000
+post 480 861 3 1000 8 i b1
+event osold 861 300 1 1000 b1 450
+event osold 861 300 1 1000 b2 450
+event osold 861 300 1 1000 b3 450
+mail 861 310 900
+post 480 862 2 1000 8 i c1
+event osold 862 300 1 1000 c1 450
+event osold 862 300 1 1000 c2 450
+notice 350 c2
+post 490 863 4 1000 8 i d1
+event osold 863 300 1 1000 d1 450
+event osold 863 300 1 1000 d2 450
+mail 863 400 1000
+look 100
+list 5
+expect 860 1 sold 3 expired 0 cancelled 1 open 0
+expect 861 1 sold 0 expired 0 cancelled 3 open 0
+expect 862 1 sold 1 expired 0 cancelled 1 open 0
+expect 863 1 sold 1 expired 2 cancelled 1 open 0
+
+case gone-early-its-mail-can-still-come
+# the look 171 minutes ago came 129 minutes after the list that lacked them: a mail can still come, so they count as sold
+post 480 864 3 1000 8 i a1
+event osold 864 300 1 1000 a1 450
+event osold 864 300 1 1000 a2 450
+event osold 864 300 1 1000 a3 450
+mail 864 440 1000
+post 480 865 20 500 8 c b1
+event osold 865 300 20 500 b1 450
+look 171
+list 0
+expect 864 1 sold 3 expired 0 cancelled 0 open 0
+expect 865 1 sold 20 expired 0 cancelled 0 open 0
+
+case gone-early-in-the-list-again
+# the lists of 300 minutes ago came incomplete: the newest one has both, they run on
+post 400 866 1 1000 8 i a1
+event osold 866 300 1 1000 a1 380
+post 400 867 20 500 8 c b1
+event osold 867 300 8 500 b1 380
+look 100
+list 5 a1:866:1:rs:r:1000 b1:867:8:dw:r:1000
+expect 866 1 sold 0 expired 0 cancelled 0 open 1
+expect 867 1 sold 0 expired 0 cancelled 0 open 1
+
+case gone-early-mails-go-to-the-sure-sales-first
+# two like posts. A row the list shows as sold (its mail due 330 minutes ago) and one gone early, with a mail each: the
+# row's can only be the older one, the later one fits both. Then the same with the row's mail alone: the other came back
+post 600 868 2 1000 8 i a1
+event osold 868 370 1 1000 a1 390 s 1 330
+event osold 868 370 1 1000 a2 600
+mail 868 340 1000
+mail 868 380 1000
+post 600 869 2 1000 8 i b1
+event osold 869 370 1 1000 b1 390 s 1 330
+event osold 869 370 1 1000 b2 390
+mail 869 380 1000
+look 100
+list 5
+expect 868 1 sold 2 expired 0 cancelled 0 open 0
+expect 869 1 sold 1 expired 0 cancelled 1 open 0
+
+case commodity-gone-early
+# FRV-1157: 870: a sold row of 10 with its mail; the 30 left went from the list and a mail tells 12 of them: 18 came
+# back. 871: its mail tells all. 872: none came, all came back; the expiry mail near its end is the later post's. 873: an
+# ogone is no such line
+post 480 870 40 500 8 c a1
+event osold 870 460 10 500 a1 470 s 1 400
+mails 870 405 10 5000
+event osold 870 300 30 500 a1 450
+mails 870 310 12 6000
+post 480 871 9 289 8 c b1
+event osold 871 300 9 289 b1 450
+mails 871 299 9 2601
+post 480 872 25 300 8 c c1
+event osold 872 300 25 300 c1 450
+post 478 872 25 310 8 c c2
+expiry 872 0 25
+post 480 873 25 300 8 c d1
+event ogone 873 1 25 300 d1 450
+look 100
+list 0
+expect 870 1 sold 22 expired 0 cancelled 18 open 0
+expect 871 1 sold 9 expired 0 cancelled 0 open 0
+expect 872 1 sold 0 expired 0 cancelled 25 open 0
+expect 872 2 sold 0 expired 25 cancelled 0 open 0
+expect 873 1 sold 0 expired 25 cancelled 0 open 0
 
 case commodity-false-sold-lines
 # 155 at 5s: opart 1, 24 and 54, osold 130 at the unit price twice (the list's mark), the expiry mail of 23, ogone 23

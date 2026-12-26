@@ -1131,11 +1131,17 @@ def match_sales(m, days):
     events = [f for f in (e.split(',') for e in as_list(m.r.get('events')))
               if len(f) >= 3 and stamp_to_epoch(f[0]) >= since]
     events.sort(key=lambda f: stamp_to_epoch(f[0]))
-    # sold auctions seen at the AH whose mail was not read yet (beyond what the invoices cover)
+    # sold auctions seen at the AH whose mail was not read yet (beyond what the invoices cover), without those that came
+    # back: gone early, and no sale mail came (FRV-1157)
+    came_back = ListingsBook(m.r, minutes_of(m.saved_at), since=minutes_of(since)).came_back
     seen_sold = {}
     for f in events:
         if f[2] in ('osold', 'opart') and len(f) >= 5:
-            seen_sold.setdefault(f[3], []).append((stamp_to_epoch(f[0]), b36(f[4]) or 1))
+            q, e = b36(f[4]) or 1, came_back.get(f[6]) if f[2] == 'osold' and len(f) > 6 and f[8:9] != ['s'] else None
+            if e:
+                q = q - e['back'] if b36(f[0]) == e['t'] else 0
+            if q > 0:
+                seen_sold.setdefault(f[3], []).append((stamp_to_epoch(f[0]), q))
     for key, sales in seen_sold.items():
         extra = sum(q for _, q in sales) - invoiced.get(key, 0)
         for t, q in sales:
@@ -1151,6 +1157,9 @@ def match_sales(m, days):
             q = b36(f[4]) or 1
             cancelled[f[3]] = cancelled.get(f[3], 0) + q
             allocate(f[3], q, stamp_to_epoch(f[0]), 'can')
+    for e in came_back.values():
+        cancelled[e['key']] = cancelled.get(e['key'], 0) + e['back']
+        allocate(e['key'], e['back'], epoch_of(e['t']), 'can')
     for f in events:
         if f[2] not in ('mexpired', 'mcancelled') or len(f) < 4:
             continue
@@ -3194,6 +3203,7 @@ LST_PROVEN = 8 * 60        # "proven": what your listings sold within 8 hours of
 LST_GAP = 15               # nothing of yours listed for this long inside that time: your units ran out
 LST_SAME_MAIL = 2          # a sold row's line written again: its mail goes out this close to the first one's
 LST_ROW_LIFE = 60          # without its mail time: a sold row stays listed this long at most
+LST_MAIL_LATE = 130        # a sale's mail is sent at most this long after the sale (FRV-1010)
 LST_PACE_COVER = 120       # your own pace counts at least these listed minutes (FRV-638)
 # commodity posts before it were logged by older versions (no auction ID): the report leaves them out
 LST_COMMODITY_FROM = time.mktime((2026, 11, 19, 12, 0, 0, 0, 0, -1))
@@ -3209,10 +3219,109 @@ def _by_time(x):
     return (x['t'], x['i'])
 
 
+def _row_again(rows, e):
+    """whether a sold row's line tells of a sale an earlier line of its auction told already (RowAgain)"""
+    same = rows.setdefault((e['qty'], e['buyout'], e['nth']), [])
+    for was in same:
+        if was['mail'] is not None and e['mail'] is not None:
+            if abs(was['mail'] - e['mail']) <= LST_SAME_MAIL:
+                return True
+        elif e['t'] <= was['t'] + LST_ROW_LIFE:
+            return True
+    same.append(e)
+    return False
+
+
+def _give_mails(sales, mails):
+    """each sale its mails, as many units as can be with one, the first sales first (GiveMails); sales = [{from, to,
+    left}], mails = [{t, left}], both changed in place"""
+    def find(sale, units, tried):
+        for m in mails:
+            if id(m) in tried or not sale['from'] <= m['t'] <= sale['to']:
+                continue
+            tried.add(id(m))
+            got = min(units, m['left'])
+            if got > 0:
+                m['left'] -= got
+            else:
+                for had in m['given']:
+                    got = find(had['sale'], min(units, had['units']), tried) if had['units'] > 0 else 0
+                    if got > 0:
+                        had['units'] -= got
+                        break
+            if got > 0:
+                m['given'].append({'sale': sale, 'units': got})
+                return got
+        return 0
+
+    for m in mails:
+        m['given'] = []
+    for sale in sales:
+        while sale['left'] > 0:
+            got = find(sale, sale['left'], set())
+            if not got:
+                break
+            sale['left'] -= got
+
+
+def _gone_early(by_aid, sales, post_of, words, up, looked, short, named):
+    """The auctions merely gone from a list before they could run out, judged by their sale mails (GoneEarly, FRV-1157):
+    their last line gets back = the units without a mail once a complete look into the mailbox (looked) came late enough,
+    waits = True while it did not"""
+    groups = {}
+
+    def sale(e, units, start, to, weak=False):
+        look = looked.get(e['char'])
+        groups.setdefault((e['char'], e['key'], e['buyout']), []).append(
+            {'e': e, 'i': e['i'], 'left': units, 'from': start - LST_SLACK, 'to': to, 'weak': weak,
+             'due': look is not None and look >= to})
+
+    for aid, lst in by_aid.items():
+        post, word, rows, last = post_of.get(aid), words.get(aid), {}, None
+        stack = post is not None and post['n'] > 1 and post['kind'] == 'c'
+        for e in lst:
+            t, prev = e['t'], e['prev'] if e['prev'] is not None else e['t'] - LST_MAIL_LATE
+            if e['kind'] == 'opart':
+                last = None
+                sale(e, e['qty'], prev, t + LST_MAIL_LATE)
+            elif e['shown']:
+                last = None
+                if not _row_again(rows, e):
+                    mail = e['mail']
+                    sale(e, e['qty'], prev if mail is None else max(prev, mail - LST_ROW_LIFE),
+                         (t + LST_ROW_LIFE if mail is None else mail) + LST_SLACK)
+            elif e['kind'] != 'osold':
+                last = None  # cancelled or ended after all
+            elif stack and e['qty'] > 1 and e['buyout'] != post['unit']:
+                sale(e, e['qty'], prev, t + LST_MAIL_LATE)  # a purchase's entry
+            else:
+                last = e
+        if last is not None and aid not in up:
+            if word is not None and not stack and last['qty'] == 1:
+                sale(last, 1, word, word + LST_MAIL_LATE)
+            else:
+                prev = last['prev'] if last['prev'] is not None else last['t'] - LST_MAIL_LATE
+                sale(last, last['qty'], prev, last['t'] + LST_MAIL_LATE, True)
+    for (char, key, unit), group in groups.items():
+        mails = [{'t': x['t'], 'left': x['qty']} for x in sales.get(key, [])
+                 if x['char'] == char and abs(x['total'] - x['qty'] * unit) <= 0.5]
+        group.sort(key=lambda x: (not x['due'], x['weak'], x['to'], x['i']))
+        _give_mails(group, mails)
+        for x in group:
+            if x['weak'] and x['left'] > 0:
+                cut = short.get(char)
+                if x['due'] and key in named and not (cut is not None and abs(cut - x['e']['t']) <= 1):
+                    x['e']['back'] = x['left']
+                else:
+                    x['e']['waits'] = True
+
+
 class ListingsBook:
     """Your listings and what each sold, at minute `now` (minutes since EPOCH): trade/Listings.lua. `since` = the
     first minute of the posts read (None: the AddOn's 72h window and the 24h before it). Each listing: i, t, finish,
-    key, n, unit, hours, kind, aid, char, sold, times [(minute, units)], cancelled, expired, open"""
+    key, n, unit, hours, kind, aid, char, sold, times [(minute, units)], cancelled, expired, open, waits (units of it
+    count as sold only while their mail can still come). came_back: the auctions gone early that no mail tells a sale of,
+    {auction ID: their last line, back = the units}"""
 
     def __init__(self, r, now, since=None, name_of=None):
         self.now = now
@@ -3228,7 +3337,7 @@ class ListingsBook:
                 hours = POST_HOURS.get(f[5] if len(f) > 5 else '', 24)
                 L = {'i': i, 't': t, 'char': f[1], 'key': f[2], 'n': b36(f[3]) or 1, 'unit': b36(f[4]) or 0,
                      'hours': hours, 'kind': kind, 'aid': f[7] if len(f) > 7 and f[7] else None, 'finish': t + hours * 60,
-                     'sold': 0, 'times': [], 'cancelled': 0, 'expired': 0, 'open': False}
+                     'sold': 0, 'times': [], 'cancelled': 0, 'expired': 0, 'open': False, 'waits': False}
                 posts.append(L)
                 by_key.setdefault(L['key'], []).append(L)
                 names.setdefault(L['key'], name_of(L['key']))
@@ -3253,28 +3362,35 @@ class ListingsBook:
             if len(f) > 2 and f[2] == 'seller' and t is not None and t > since - LST_SLACK:
                 key = key_of_name(f[3] if len(f) > 3 else None)
                 if key:
-                    sales.setdefault(key, []).append({'i': i, 't': t, 'qty': (b36(f[5]) if len(f) > 5 else None) or 1,
+                    sales.setdefault(key, []).append({'i': i, 't': t, 'char': f[1],
+                                                      'qty': (b36(f[5]) if len(f) > 5 else None) or 1,
                                                       'total': (b36(f[6]) if len(f) > 6 else None) or 0})
         for lst in sales.values():
             lst.sort(key=_by_time)
         # the units of each auction in its character's newest list, and the units each auction was posted with
-        # (running: the one unit auctions a list shows as still up, for the AH's word that one sold, FRV-638)
-        in_list, posted, looked, running = {}, {}, {}, {}
+        # (running: the one unit auctions a list shows as still up, for the AH's word that one sold, FRV-638; up: all of
+        # them; short: the minute of a list that came incomplete)
+        in_list, posted, looked, running, up, short = {}, {}, {}, {}, set(), {}
         for char, snap in (r.get('owned') or {}).items():
             if isinstance(snap, dict) and isinstance(snap.get('list'), str):
                 read = (snap['t'] - EPOCH) // 60 if isinstance(snap.get('t'), (int, float)) else 0
+                if snap.get('full') == 0:
+                    short[char] = read
                 for entry in [x for x in snap['list'].split(',') if x]:
                     f = entry.split(':')
                     if len(f) >= 6:
                         qty = b36(f[-4]) or 1
+                        if f[-2] != 's':
+                            up.add(f[0])
                         in_list[f[0]] = in_list.get(f[0], 0) + qty
                         if qty == 1 and f[-2] != 's':
                             running[f[0]] = {'key': ':'.join(f[1:-4]), 'buyout': b36(f[-3]) or 0, 'read': read}
             if isinstance(snap, dict) and isinstance(snap.get('t'), (int, float)):
                 looked[char] = (snap['t'] - EPOCH) / 60
+        post_of = {}
         for L in posts:
             if L['aid']:
-                posted[L['aid']] = L['n']
+                posted[L['aid']], post_of[L['aid']] = L['n'], L
                 if L['kind'] == 'i' and L['aid'] not in in_list:
                     running[L['aid']] = {'key': L['key'], 'buyout': L['unit'], 'read': L['t']}
         events, by_aid, expiries, notices = {}, {}, {}, []
@@ -3285,7 +3401,7 @@ class ListingsBook:
             if t is None or t <= since:
                 continue
             if kind in ('osold', 'opart', 'ocancel', 'ogone', 'oexpire'):
-                e = {'i': i, 't': t, 'kind': kind, 'key': f[3] if len(f) > 3 else None,
+                e = {'i': i, 't': t, 'char': f[1], 'kind': kind, 'key': f[3] if len(f) > 3 else None,
                      'qty': (b36(f[4]) if len(f) > 4 else None) or 1, 'buyout': (b36(f[5]) if len(f) > 5 else None) or 0,
                      'aid': f[6] if len(f) > 6 and f[6] else None, 'prev': b36(f[7]) if len(f) > 7 else None,
                      'shown': kind == 'osold' and len(f) > 8 and f[8] == 's', 'nth': f[9] if len(f) > 9 else '',
@@ -3304,17 +3420,26 @@ class ListingsBook:
                 if key:
                     expiries.setdefault(key, []).append({'t': t, 'qty': count or 1})
             elif kind == 'nsold' and len(f) > 4 and f[4]:
-                notices.append({'i': i, 't': t, 'aid': f[4]})
+                notices.append({'i': i, 't': t, 'char': f[1], 'aid': f[4]})
         # an auction the AH said sold that no line of a list read tells about yet: sold at that minute (FRV-638)
+        words = {}
         for notice in notices:
             row = running.get(notice['aid'])
+            words[notice['aid']] = notice['t']
             if row and row['key'] in by_key and notice['aid'] not in by_aid and notice['t'] >= row['read']:
-                e = {'i': notice['i'], 't': notice['t'], 'kind': 'osold', 'key': row['key'], 'qty': 1,
-                     'buyout': row['buyout'], 'aid': notice['aid'], 'prev': notice['t'], 'shown': False}
+                e = {'i': notice['i'], 't': notice['t'], 'char': notice['char'], 'kind': 'osold', 'key': row['key'],
+                     'qty': 1, 'buyout': row['buyout'], 'aid': notice['aid'], 'prev': notice['t'], 'shown': False,
+                     'nth': '', 'mail': None}
                 events.setdefault(row['key'], []).append(e)
                 by_aid[notice['aid']] = [e]
         for lst in list(events.values()) + list(by_aid.values()):
             lst.sort(key=_by_time)
+        # each character's last complete look into the mailbox (R.mailboxFull, seconds)
+        mail_read = {char: (t - EPOCH) / 60 for char, t in (r.get('mailboxFull') or {}).items()
+                     if isinstance(t, (int, float))}
+        named = {key for key, name in names.items() if name != 'item:%s' % key or raw_names.get(key)}
+        _gone_early(by_aid, sales, post_of, words, up, mail_read, short, named)
+        self.came_back = {aid: e for aid, lst in by_aid.items() for e in lst if e.get('back')}
         self._items(posts, sales, events, now)
         self._commodities(posts, by_aid, expiries, looked)
         for L in posts:
@@ -3340,6 +3465,7 @@ class ListingsBook:
                     L['sold'] += 1
                     L['times'].append((s['t'], 1))
         aid_used = set()
+        waiting = {e['aid'] for lst in events.values() for e in lst if e.get('waits')}
         for L in posts:
             if L['kind'] != 'i':
                 continue
@@ -3348,11 +3474,12 @@ class ListingsBook:
                 prev = e['prev'] if e['prev'] is not None else e['t']
                 if e['aid'] and e['aid'] not in aid_used and e['buyout'] == L['unit'] and e['t'] >= L['t'] - LST_SLACK \
                         and prev <= L['finish'] + LST_SLACK:
-                    if e['kind'] == 'osold' and e['aid'] not in seen and len(sold_list) < L['n']:
+                    if e['kind'] == 'ocancel' or e.get('back'):
+                        cancels.append(e)
+                    elif e['kind'] == 'osold' and e['aid'] not in self.came_back and e['aid'] not in seen \
+                            and len(sold_list) < L['n']:
                         seen.add(e['aid'])
                         sold_list.append(e)
-                    elif e['kind'] == 'ocancel':
-                        cancels.append(e)
             for e in sold_list:
                 aid_used.add(e['aid'])
             extra = len(sold_list) - L['sold']
@@ -3360,36 +3487,29 @@ class ListingsBook:
                 for e in sold_list[len(sold_list) - extra:]:
                     L['times'].append((self._mid(e), 1))
                 L['sold'] += extra
+                L['waits'] = any(e['aid'] in waiting for e in sold_list)
             rest = L['n'] - L['sold']
-            cancel_aids, last = set(), None
+            cancel_aids, last, came = set(), None, None
             for e in cancels:
                 if e['aid'] not in cancel_aids and rest > 0:
                     cancel_aids.add(e['aid'])
                     aid_used.add(e['aid'])
                     L['cancelled'] += 1
                     rest -= 1
-                    if last is None or e['t'] > last:
+                    if e.get('back'):
+                        came = max(came or 0, self._mid(e))
+                    elif last is None or e['t'] > last:
                         last = e['t']
             if last is not None:
                 L['finish'] = min(L['finish'], last)
+            elif came is not None and rest <= 0:
+                # the last unit came back or was sold then; with units left the post ran on
+                L['finish'] = min(L['finish'], max([came] + [t for t, _ in L['times']]))
             if rest > 0:
                 if now < L['finish']:
                     L['open'] = True
                 else:
                     L['expired'] = rest
-
-    @staticmethod
-    def _row_again(rows, e):
-        """whether a sold row's line tells of a sale an earlier line of its auction told already (RowAgain)"""
-        same = rows.setdefault((e['qty'], e['buyout'], e['nth']), [])
-        for was in same:
-            if was['mail'] is not None and e['mail'] is not None:
-                if abs(was['mail'] - e['mail']) <= LST_SAME_MAIL:
-                    return True
-            elif e['t'] <= was['t'] + LST_ROW_LIFE:
-                return True
-        same.append(e)
-        return False
 
     def _commodities(self, posts, by_aid, expiries, looked):
         used = set()
@@ -3399,9 +3519,11 @@ class ListingsBook:
             evs = by_aid.get(L['aid'], []) if L['aid'] else []
             # parts: what the lists saw sell (opart and the sold rows, each once)
             parts, buys, rows, part_sum, buy_sum = [], [], {}, 0, 0
-            cancel = gone = None
+            cancel = gone = back = None
             for e in evs:
-                if e['kind'] == 'opart' or (e['shown'] and not self._row_again(rows, e)):
+                if e.get('back'):
+                    back = e
+                elif e['kind'] == 'opart' or (e['shown'] and not _row_again(rows, e)):
                     parts.append(e)
                     part_sum += e['qty']
                 elif e['kind'] == 'osold' and not e['shown'] and (e['qty'] == 1 or e['buyout'] != L['unit']):
@@ -3409,6 +3531,8 @@ class ListingsBook:
                     buy_sum += e['qty']
                 elif e['kind'] == 'ocancel' and cancel is None:
                     cancel = e
+                if e.get('waits'):
+                    L['waits'] = True
                 if e['kind'] in ('ogone', 'oexpire'):
                     gone = e
             returned = None
@@ -3416,6 +3540,10 @@ class ListingsBook:
                 returned = min(L['n'], cancel['qty'])
                 L['cancelled'] = returned
                 L['finish'] = cancel['t']
+            elif back:
+                returned = min(L['n'], back['back'])
+                L['cancelled'] = returned
+                L['finish'] = min(L['finish'], self._mid(back))
             else:
                 best, gap = None, None
                 for mail in expiries.get(L['key'], []):

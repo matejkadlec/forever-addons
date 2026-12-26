@@ -315,7 +315,7 @@ H.test("the repair: a batch with a post still running waits for the look after i
     local older = { 2 * 1440, 7, 7, 60 }
     local run = Refill({ { 2 * 1440, 7 }, { 300, 20 } }, { { 2 * 1440, 7, 0, 60 }, { 300, 20, 0, 45 } }, { Tester = 10 })
     H.same(run.first, { older, { 300, 20, 0, 45 } }, "kept as recorded, the older one read")
-    H.same({ run.r.batchesFill, run.r.batchesFrom }, { 1, NOW - 300 }, "the fill is not done")
+    H.same({ run.r.batchesFill, run.r.batchesFrom }, { 2, NOW - 300 }, "the fill is not done")
     H.same(run.Login(60), run.first, "a login an hour later: still running")
     H.same(run.Login(600), run.first, "over, not looked at yet")
     H.same(run.Login(10, { Tester = 5 }), { older, { 300, 20, 20, 45 } }, "looked at: 20 of 20 sold, with its share")
@@ -345,7 +345,7 @@ H.test("the repair: posts of a kept batch start no other one, and none recorded 
         local batches = { { at, 11, 2, 40 }, { at - 75, 7, 0, 50 } }
         local run = Refill(posts, batches, { Tester = 60, Alt = 7 * 1440 })
         H.same(run.first, batches, days .. " days ago: both as recorded, the alt has not looked")
-        H.same({ run.r.batchesFill, run.r.batchesFrom }, { 1, NOW - at - 30 }, "the first one waits, from the alt's post on")
+        H.same({ run.r.batchesFill, run.r.batchesFrom }, { 2, NOW - at - 30 }, "the first one waits, from the alt's post on")
         H.same(run.Pass(), batches, "a pass counts none of their posts again")
         H.same(run.Login(60, { Alt = 5 }), { { at + 30, 9, 9 }, { at - 45, 13, 13 } }, "looked at: both read, other units and no share")
         Done(run)
@@ -379,7 +379,7 @@ H.test("the repair: the log's start: a batch that may lack its earlier posts tak
     -- a second reading leaves the log's first day alone: here the alt's batch, which nobody will look at
     run = Refill({ { 8 * 1440 + 60, 4, "Alt" }, { 3 * 1440, 6 } }, { { 8 * 1440 + 60, 4, 1, 40 }, { 3 * 1440, 6, 0, 50 } },
         { Tester = 60, Alt = 10 * 1440 })
-    H.eq(run.r.batchesFill, 1, "waits")
+    H.eq(run.r.batchesFill, 2, "waits")
     H.same(run.Login(60, { Alt = 5 }), { { 8 * 1440 + 60, 4, 1, 40 }, { 3 * 1440, 6, 6, 50 } }, "too old to be read again")
     Done(run)
 end)
@@ -396,7 +396,7 @@ H.test("the repair: a batch whose posts were really cancelled within 2 hours is 
     run = Refill({ { at, 5, nil, 40 }, { at - 20, 4, "Alt" }, { 4 * 1440, 6 } }, { { at, 9, 2, 40 }, { 4 * 1440, 6, 0, 50 } },
         { Tester = 60, Alt = 7 * 1440 })
     H.same(run.first, { { at, 9, 2, 40 }, { 4 * 1440, 6, 6, 50 } }, "kept, it waits")
-    H.same({ run.r.batchesFill, run.r.batchesFrom }, { 1, NOW - at }, "from its first post on")
+    H.same({ run.r.batchesFill, run.r.batchesFrom }, { 2, NOW - at }, "from its first post on")
     H.same(run.Login(60, { Alt = 5 }), { { at - 20, 4, 4 }, { 4 * 1440, 6, 6, 50 } }, "looked at: the alt's post alone")
     Done(run)
 end)
