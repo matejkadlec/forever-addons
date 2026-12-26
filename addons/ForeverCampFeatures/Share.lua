@@ -3,12 +3,13 @@ local _, ns = ...
 -- 3. Shared between players: an object you placed or found in range goes out as a short AddOn message (Core.lua's
 -- format: object, map, coordinates, placed or seen, age) to the other players who run the AddOn.
 -- Route: a custom chat channel the AddOn joins by itself, C_ChatInfo.SendAddonMessage with the CHANNEL distribution;
--- while the channel is not joined, or with "Share with: My guild and group only" (FRV-591), which leaves the channel, the
--- guild and your party or raid instead. Reports are taken only from these routes, never from a whisper, and validated
+-- while the channel is not in its place, or with "Share with: My guild and group only" (FRV-591), which leaves the
+-- channel, the guild and your party or raid instead. Reports are taken only from these routes, never from a whisper, and validated
 -- (Core.lua), rate-limited per sender, held to a number of known objects per sender and merged with what is known.
 -- The chat lockdown is checked before every send;
 -- SendAddonMessage's own result tells whether the game took a message: only a message it took counts as sent, each
--- route for itself, so what could not go out (no channel yet, the lockdown, a refusal) goes out later (FRV-1013).
+-- route for itself, so what could not go out (no channel yet, the lockdown, a refusal) goes out later (FRV-1013). A
+-- report the channel answers with InvalidChannel goes to the guild and the group too (FRV-1150).
 -- C_ChatInfo.AreOutgoingAddonChatMessagesRestricted() is only shown in /fcf debug: Blizzard reads it to load a
 -- tournament realm feature (CooldownBroadcaster, sent through C_Commentator), so it is expected to be true on normal
 -- realms and says nothing about C_ChatInfo.SendAddonMessage.
@@ -17,11 +18,14 @@ local _, ns = ...
 --   next login before General, as it did with the permanent channel of the versions before 1.6.0
 -- - it is joined only once the channel list was quiet for a while after entering the world, so the game's channels
 --   and the player's own are in first, and the first free number after them is taken
--- - when it is in front of one of his channels anyway, it changes places with the free number after his last one
---   (C_ChatInfo.SwapChatChannelsByChannelIndex, the call of the chat settings' channel reorder), so none of his
---   channels changes its number; a move that does not take is tried at most 5 times, then the channel is left
--- - it is in no chat window: joined without one, taken out of a window that lists it, and every message and notice
---   of it dropped by a chat filter
+-- - a join takes the first free number, and the game does not move a channel to a free number (seen in game, FRV-1150:
+--   C_ChatInfo.SwapChatChannelsByChannelIndex does nothing there). So while there are free numbers between his
+--   channels, placeholder channels of the AddOn take them for a few seconds, the channel is joined behind them all,
+--   then the placeholders are left. His channels keep their numbers all the time
+-- - when it is in front of one of his channels anyway (one joined later), it is left and joined again the same way,
+--   at most 5 times in a row
+-- - it is in no chat window, and neither are the placeholders: joined without one, taken out of a window that lists
+--   them, and every message and notice of them dropped by a chat filter
 -- Once per character, the permanent channel of an earlier version is moved behind his channels and left.
 
 local L = ns.L
@@ -43,6 +47,9 @@ local Show = ns.ShowValue
 local PREFIX = "ForeverCampFeat"
 local CHANNEL_NAME = "ForeverCampFeatures"
 local CHANNEL_LOWER = CHANNEL_NAME:lower()
+-- A placeholder's name: this and its number from 1 (one for each free number between the player's channels)
+local HOLD_NAME = CHANNEL_NAME .. "Hold"
+local HOLD_PATTERN = "^" .. HOLD_NAME:lower() .. "%d+$"
 -- The first check this long after entering the world (seconds), so the game's channels and the player's own are in
 local JOIN_DELAY = 10
 -- Join, move or repair only after the channel list was quiet this long (seconds); a change starts the wait over
@@ -92,7 +99,9 @@ local senders = {}
 local tries = setmetatable({}, { __mode = "k" })
 local prefixResult
 local lastInvalid
-local joinScheduled = false
+-- The delay of the check that is waited for (seconds), nil while there is none, and the number of the newest one
+local scheduledDelay
+local scheduledCheck = 0
 local joinResult
 -- The game blocked one of the AddOn's calls (ADDON_ACTION_BLOCKED / FORBIDDEN): the function's name; joining stops
 local blockedCall
@@ -100,11 +109,20 @@ local blockedCall
 local channelChanges = 0
 -- The last join has not been seen yet: when it still is not there at the next check, the next try waits
 local freshJoin = false
--- Moves of the channel behind the player's channels tried since it was last behind them (or his own change)
+-- The number the channel was last seen on behind the player's channels, nil while it is in no such place: nothing is
+-- sent on it before a check found it there
+local readyID
+-- The steps to its place are under way: placeholders are only good for the next step. After a fight, a /reload or a
+-- join that did not take they are left first, and the steps start over
+local placing = false
+-- Times the channel had to be joined again since it was last behind the player's channels (or his own change)
 local placeTries = 0
+-- Tries to take the free numbers with placeholders, and to leave the placeholders, that have not taken yet
+local holdTries = 0
+local holdLeaveTries = 0
 -- Why the channel is not joined or had to be left (a key of L), nil while nothing stands in the way
 local channelProblem
--- The channel could not stay behind the player's channels: no join again until the player changes the settings
+-- The channel could not get behind the player's channels: no join again until the player changes the settings
 local placeFailed = false
 -- A scheduled check found the channel list quiet once since login: before it, nothing is joined, moved or repaired
 local settledOnce = false
@@ -112,29 +130,50 @@ local settledOnce = false
 local repairTries = 0
 local repairTold = false
 
--- The channel's number, 0 while not joined
-local function ChannelID()
+-- The number of a channel by its name, 0 while not joined
+local function NumberOf(name)
     if not GetChannelName then
         return 0
     end
-    local id = GetChannelName(CHANNEL_NAME)
+    local id = GetChannelName(name)
     if IsSecret(id) or type(id) ~= "number" then
         return 0
     end
     return id
 end
 
--- The numbers of the other chat channels and the highest of them. GetChannelList gives number, name and disabled
--- for each channel; a zone channel the game keeps a number for counts while it is disabled
+-- The channel's number, 0 while not joined
+local function ChannelID()
+    return NumberOf(CHANNEL_NAME)
+end
+
+-- The placeholders joined now: a list of their names, and a set of their numbers
+local function HeldChannels()
+    local names, numbers = {}, {}
+    for i = 1, MAX_CHANNELS do
+        local name = HOLD_NAME .. i
+        local number = NumberOf(name)
+        if number > 0 then
+            names[#names + 1] = name
+            numbers[number] = true
+        end
+    end
+    return names, numbers
+end
+
+-- The numbers of the player's chat channels (neither the AddOn's nor a placeholder) and the highest of them.
+-- GetChannelList gives number, name and disabled for each channel; a zone channel the game keeps a number for counts
+-- while it is disabled
 local function OtherChannels(ours)
     local numbers, last = {}, 0
     if not GetChannelList then
         return numbers, last
     end
+    local _, held = HeldChannels()
     local list = { GetChannelList() }
     for i = 1, #list, 3 do
         local number = list[i]
-        if not IsSecret(number) and type(number) == "number" and number > 0 and number ~= ours then
+        if not IsSecret(number) and type(number) == "number" and number > 0 and number ~= ours and not held[number] then
             numbers[number] = true
             if number > last then
                 last = number
@@ -142,6 +181,18 @@ local function OtherChannels(ours)
         end
     end
     return numbers, last
+end
+
+-- How many numbers are free in front of the player's last channel
+local function FreeNumbers(numbers, last)
+    local _, held = HeldChannels()
+    local free = 0
+    for number = 1, last - 1 do
+        if not numbers[number] and not held[number] then
+            free = free + 1
+        end
+    end
+    return free
 end
 
 -- General's number, nil when the client does not say
@@ -180,8 +231,14 @@ local function IsOurName(name)
     return plain ~= nil and plain:lower() == CHANNEL_LOWER
 end
 
--- Take the channel out of every chat window that lists it (the window's saved channels; the chat filter below
--- drops whatever reaches a window anyway). Nothing is written to the chat frames themselves
+-- True for the name of the AddOn's channel or of one of its placeholders (any case)
+local function IsHiddenName(name)
+    local plain = PlainString(name)
+    return plain ~= nil and (IsOurName(plain) or plain:lower():match(HOLD_PATTERN) ~= nil)
+end
+
+-- Take the channel and its placeholders out of every chat window that lists them (the window's saved channels; the
+-- chat filter below drops whatever reaches a window anyway). Nothing is written to the chat frames themselves
 local function RemoveFromChatWindows()
     if not (GetChatWindowChannels and RemoveChatWindowChannel) then
         return
@@ -190,25 +247,21 @@ local function RemoveFromChatWindows()
         -- name, zone channel ID for each channel of the window
         local list = { GetChatWindowChannels(window) }
         for i = 1, #list, 2 do
-            if IsOurName(list[i]) then
-                pcall(RemoveChatWindowChannel, window, CHANNEL_NAME)
-                break
+            if IsHiddenName(list[i]) then
+                pcall(RemoveChatWindowChannel, window, IsOurName(list[i]) and CHANNEL_NAME or list[i])
             end
         end
     end
 end
 
--- Chat filter: a message or notice of the AddOn's channel never prints ("5. ForeverCampFeatures" in channelString,
--- the name alone in channelName). The chat frame skips a filter while an argument is secret
+-- Chat filter: a message or notice of the AddOn's channel or a placeholder never prints ("5. ForeverCampFeatures" in
+-- channelString, the name alone in channelName). The chat frame skips a filter while an argument is secret
 local function ChatFilter(_, _, _, _, _, channelString, _, _, _, _, channelName)
-    if IsOurName(channelName) then
+    if IsHiddenName(channelName) then
         return true
     end
     local plain = PlainString(channelString)
-    if plain and plain:lower():match("^%d+%. (.+)$") == CHANNEL_LOWER then
-        return true
-    end
-    return false
+    return plain ~= nil and IsHiddenName(plain:match("^%d+%. (.+)$"))
 end
 ns.ShareChatFilter = ChatFilter
 
@@ -297,33 +350,136 @@ local function RepairOldChannel()
     return nil
 end
 
--- Keep the channel behind the player's last channel. In front of one (a free number between his channels on
--- joining, or a channel the game joined later behind it) it changes places with the free number after his last
--- channel in one swap, so none of his channels changes its number. Returns false with the reason when the channel
--- cannot stay behind them (no reordering, no number left after them, or moves that do not take)
-local function PlaceChannel(id)
-    local _, last = OtherChannels(id)
-    if id > last then
-        -- behind them: the last move took, only moves that fail one after another count toward the limit
-        placeTries = 0
-        return true
+-- Leave the placeholders; returns the seconds until the check that they are gone, nil when there are none (or they
+-- would not go after MAX_JOIN_TRIES tries: the game leaves them at logout)
+local function LeaveHeld(held)
+    placing = false
+    if #held == 0 then
+        holdLeaveTries = 0
+        return nil
     end
-    if not CanSwap() or placeTries >= MAX_JOIN_TRIES then
-        return false, "DEBUG_CHANNEL_NO_MOVE"
+    if holdLeaveTries >= MAX_JOIN_TRIES then
+        return nil
     end
-    if last >= MAX_CHANNELS then
-        return false, "DEBUG_CHANNEL_FULL"
+    holdLeaveTries = holdLeaveTries + 1
+    for _, name in ipairs(held) do
+        pcall(LeaveChannelByName, name)
     end
-    placeTries = placeTries + 1
-    Swap(id, last + 1)
-    return true, nil, true
+    return VERIFY
 end
 
--- Join, leave, repair or move the channel to match the settings; returns the seconds until the next check, or nil
+-- Give up the way behind the player's channels until he changes the settings: the guild and the group share instead
+local function GiveUpPlace(problem, held)
+    channelProblem = problem
+    placeFailed = true
+    return LeaveHeld(held)
+end
+
+-- Take the free numbers in front of the player's last channel, each join the first free one, with the placeholders
+-- that are not joined yet
+local function HoldNumbers(free)
+    for i = 1, MAX_CHANNELS do
+        if free == 0 then
+            return
+        end
+        local name = HOLD_NAME .. i
+        if NumberOf(name) == 0 then
+            pcall(JoinTemporaryChannel, name)
+            free = free - 1
+        end
+    end
+end
+
+-- The channel is not joined: the next step to it, the placeholders while there are free numbers in front of the
+-- player's last channel, then the channel itself. Returns the seconds until the next check, nil when there is none
+local function JoinStep(held)
+    if freshJoin then
+        -- the join did not take: the next try waits, and no placeholder waits with it
+        freshJoin = false
+        channelProblem = "DEBUG_CHANNEL_NO_JOIN"
+        LeaveHeld(held)
+        return JOIN_RETRY
+    end
+    if placeFailed then
+        return LeaveHeld(held)
+    end
+    if blockedCall or stats.joinTries >= MAX_JOIN_TRIES then
+        channelProblem = channelProblem == "DEBUG_CHANNEL_HOLDING" and "DEBUG_CHANNEL_NO_HOLD" or "DEBUG_CHANNEL_NO_JOIN"
+        return LeaveHeld(held)
+    end
+    -- never JoinPermanentChannel (nor JoinChannelByName, its name before 8.0): the game would join it again at
+    -- the next login before General
+    if not JoinTemporaryChannel then
+        channelProblem = "DEBUG_CHANNEL_NO_TEMPORARY"
+        return LeaveHeld(held)
+    end
+    local numbers, last = OtherChannels(0)
+    if last >= MAX_CHANNELS then
+        channelProblem = "DEBUG_CHANNEL_FULL"
+        return LeaveHeld(held)
+    end
+    local free = FreeNumbers(numbers, last)
+    if free > 0 then
+        if holdTries >= MAX_JOIN_TRIES then
+            return GiveUpPlace("DEBUG_CHANNEL_NO_HOLD", held)
+        end
+        holdTries = holdTries + 1
+        placing = true
+        channelProblem = "DEBUG_CHANNEL_HOLDING"
+        HoldNumbers(free)
+        return VERIFY
+    end
+    holdTries = 0
+    stats.joinTries = stats.joinTries + 1
+    channelProblem = nil
+    freshJoin = true
+    -- the name alone, no chat window: the channel and its notices show nowhere
+    local ok, result = pcall(JoinTemporaryChannel, CHANNEL_NAME)
+    joinResult = ok and Show(result) or "error"
+    return VERIFY
+end
+
+-- The channel is joined: behind the player's last channel it is ready and the placeholders are left. In front of one
+-- (his channel joined later, or a number that got free in the middle) it is left, to be joined again behind them.
+-- Returns the seconds until the next check, nil when there is none
+local function PlaceStep(id, held)
+    freshJoin = false
+    local _, last = OtherChannels(id)
+    if id > last then
+        -- only tries that fail one after another count toward the limits
+        placeTries = 0
+        holdTries = 0
+        channelProblem = nil
+        readyID = id
+        return LeaveHeld(held)
+    end
+    readyID = nil
+    pcall(LeaveChannelByName, CHANNEL_NAME)
+    if placeFailed then
+        return LeaveHeld(held)
+    end
+    if last >= MAX_CHANNELS then
+        return GiveUpPlace("DEBUG_CHANNEL_FULL", held)
+    end
+    if placeTries >= MAX_JOIN_TRIES then
+        return GiveUpPlace("DEBUG_CHANNEL_NO_PLACE", held)
+    end
+    placeTries = placeTries + 1
+    -- its join took, so it is none of the tries that count toward the limit
+    if stats.joinTries > 0 then
+        stats.joinTries = stats.joinTries - 1
+    end
+    placing = true
+    channelProblem = "DEBUG_CHANNEL_HOLDING"
+    return VERIFY
+end
+
+-- Join, leave, repair or place the channel to match the settings; returns the seconds until the next check, or nil
 -- when none is needed. In combat nothing is tried. changedNow: the player just changed the settings, so the tries
 -- start over (the limit stops retries of a join or a leave that does not take, never the player's own clicks; a
 -- call the game blocked stays stopped). unsettled: the channel list changed since the check was scheduled, so a
--- join, a move or the repair waits for it to be quiet (leaving never waits)
+-- join or the repair waits for it to be quiet (leaving never waits, nor do the steps to its place once they are under
+-- way: they change the list themselves, and each reads it anew)
 function ns.UpdateChannel(changedNow, unsettled)
     if not (GetChannelName and LeaveChannelByName) then
         return nil
@@ -333,29 +489,44 @@ function ns.UpdateChannel(changedNow, unsettled)
         stats.leaveTries = 0
         placeFailed = false
         placeTries = 0
+        holdTries = 0
+        holdLeaveTries = 0
     end
+    local held = HeldChannels()
     if InCombatLockdown() then
-        return JOIN_RETRY
+        -- placeholders are left soon after the fight
+        placing = false
+        holdTries = 0
+        return #held > 0 and SETTLE or JOIN_RETRY
     end
     local id = ChannelID()
     local repaired = ChannelRepaired()
     if repaired and not WantsChannel() then
         channelProblem = nil
         freshJoin = false
+        readyID = nil
+        local again = LeaveHeld(held)
         if id > 0 and stats.leaveTries < MAX_JOIN_TRIES then
             stats.leaveTries = stats.leaveTries + 1
             pcall(LeaveChannelByName, CHANNEL_NAME)
             return VERIFY
         end
-        return nil
+        return again
     end
-    -- a join, a move or the repair waits until a scheduled check found the list quiet once since login, also when
+    if not placing then
+        -- left over from a fight or a /reload in the middle of the steps, or not gone yet
+        local again = LeaveHeld(held)
+        if again then
+            return again
+        end
+    end
+    -- a join or the repair waits until a scheduled check found the list quiet once since login, also when
     -- the player changes a setting in the first seconds, so his channels are in first
     if unsettled == false then
         settledOnce = true
     end
-    if unsettled or not settledOnce then
-        if id == 0 then
+    if (unsettled and not placing) or not settledOnce then
+        if id == 0 and not placeFailed then
             channelProblem = "DEBUG_CHANNEL_SETTLING"
         end
         return SETTLE
@@ -372,59 +543,28 @@ function ns.UpdateChannel(changedNow, unsettled)
         return nil
     end
     if id == 0 then
-        if freshJoin then
-            -- the join did not take: the next try waits
-            freshJoin = false
-            return JOIN_RETRY
-        end
-        if placeFailed or blockedCall or stats.joinTries >= MAX_JOIN_TRIES then
-            return nil
-        end
-        -- never JoinPermanentChannel (nor JoinChannelByName, its name before 8.0): the game would join it again at
-        -- the next login before General
-        local join = JoinTemporaryChannel
-        if not join then
-            channelProblem = "DEBUG_CHANNEL_NO_TEMPORARY"
-            return nil
-        end
-        local _, last = OtherChannels(0)
-        if last >= MAX_CHANNELS then
-            channelProblem = "DEBUG_CHANNEL_FULL"
-            return nil
-        end
-        stats.joinTries = stats.joinTries + 1
-        channelProblem = nil
-        freshJoin = true
-        -- the name alone, no chat window: the channel and its notices show nowhere
-        local ok, result = pcall(join, CHANNEL_NAME)
-        joinResult = ok and Show(result) or "error"
-        return VERIFY
+        readyID = nil
+        return JoinStep(held)
     end
     RemoveFromChatWindows()
-    freshJoin = false
-    local ok, problem, moved = PlaceChannel(id)
-    if not ok then
-        -- in front of the player's channels it would push them up a number: the guild and the group instead
-        channelProblem = problem
-        placeFailed = true
-        pcall(LeaveChannelByName, CHANNEL_NAME)
-        return nil
-    end
-    channelProblem = nil
-    return moved and VERIFY or nil
+    return PlaceStep(id, held)
 end
 
 -- Check the channel a while after entering the world, a change of the settings or of the channel list (delay, else
 -- JOIN_DELAY), and again for as long as a check asks for it (after combat, while a join or a leave has not taken,
--- while the channel list keeps changing)
-function ns.ScheduleChannel(delay)
-    if joinScheduled then
+-- while the channel list keeps changing). instead: this check replaces the one that is waited for
+function ns.ScheduleChannel(delay, instead)
+    if scheduledDelay and not instead then
         return
     end
-    joinScheduled = true
-    local changesBefore = channelChanges
-    C_Timer.After(delay or JOIN_DELAY, function()
-        joinScheduled = false
+    scheduledDelay = delay or JOIN_DELAY
+    scheduledCheck = scheduledCheck + 1
+    local check, changesBefore = scheduledCheck, channelChanges
+    C_Timer.After(scheduledDelay, function()
+        if check ~= scheduledCheck then
+            return
+        end
+        scheduledDelay = nil
         local again = ns.UpdateChannel(false, channelChanges ~= changesBefore)
         if again then
             ns.ScheduleChannel(again)
@@ -432,15 +572,16 @@ function ns.ScheduleChannel(delay)
     end)
 end
 
--- Send one message on one distribution and count the result; returns true when the game took it. Only an answer that
--- says otherwise is a refusal: one the client hides or does not give counts as taken, so nothing goes out twice
+-- Send one message on one distribution and count the result; returns true when the game took it, and true when it
+-- knows no such channel. Only an answer that says otherwise is a refusal: one the client hides or does not give counts
+-- as taken, so nothing goes out twice
 local function Send(text, distribution, target)
     local results = Enum and Enum.SendAddonMessageResult
     local ok, result = pcall(C_ChatInfo.SendAddonMessage, PREFIX, text, distribution, target)
     local took = ok and (IsSecret(result) or result == nil or not results or result == results.Success)
     stats.sent[distribution] = (stats.sent[distribution] or 0) + (took and 1 or 0)
     stats.results[distribution] = ok and EnumName(results, result) or "error"
-    return took
+    return took, not took and ok and result == results.InvalidChannel
 end
 
 -- An entry's report on the map it is on now (tries), a new one when it has none there, with the entry's place
@@ -483,13 +624,8 @@ local function HasArrived(entry, routes)
     return true
 end
 
--- The routes open now: the channel, or without it the guild and your party or raid. With your guild and group only the
--- channel is none, also while the AddOn is still in it (it is left after a fight)
-local function Routes()
-    local id = ToEveryone() and ChannelID() or 0
-    if id > 0 then
-        return { { name = "CHANNEL", target = tostring(id) } }
-    end
+-- The guild and your party or raid, as far as you are in one
+local function CloseRoutes()
     local routes = {}
     if IsInGuild and IsInGuild() then
         routes[#routes + 1] = { name = "GUILD" }
@@ -500,6 +636,17 @@ local function Routes()
         routes[#routes + 1] = { name = "PARTY" }
     end
     return routes
+end
+
+-- The routes open now: the channel once a check found it in its place (FRV-1150), or without it the guild and your
+-- party or raid. With your guild and group only the channel is none, also while the AddOn is still in it (it is left
+-- after a fight)
+local function Routes()
+    local id = ToEveryone() and ChannelID() or 0
+    if id > 0 and id == readyID then
+        return { { name = "CHANNEL", target = tostring(id) } }
+    end
+    return CloseRoutes()
 end
 
 -- True while the AddOn may send: it and "Share the camp features I place or find" are on
@@ -525,7 +672,10 @@ local function SendReport(entry, map, report)
         return
     end
     local text
-    for _, route in ipairs(routes) do
+    local index = 1
+    while routes[index] do
+        local route = routes[index]
+        index = index + 1
         if IsDue(report, route.name, now) then
             if InLockdown() then
                 stats.lockdown = stats.lockdown + 1
@@ -533,10 +683,16 @@ local function SendReport(entry, map, report)
             end
             text = text or ns.EncodeReport({ key = entry.key, map = map, x = report.x, y = report.y,
                 kind = entry.kind, age = age })
-            local took = Send(text, route.name, route.target)
+            local took, noChannel = Send(text, route.name, route.target)
             report.routes[route.name] = { at = now, took = took }
             if took and HasArrived(entry, routes) then
                 entry.toSend = nil
+            end
+            if noChannel and route.name == "CHANNEL" then
+                -- the guild and the group hear of it now, the channel is tried again
+                for _, close in ipairs(CloseRoutes()) do
+                    routes[#routes + 1] = close
+                end
             end
         end
     end
@@ -715,10 +871,11 @@ frame:SetScript("OnEvent", function(_, event, ...)
     elseif event == "CHANNEL_UI_UPDATE" or event == "CHAT_MSG_CHANNEL_NOTICE" then
         -- the channel list changed (login, a zone change, a channel joined late): check again once it is quiet
         channelChanges = channelChanges + 1
-        ns.ScheduleChannel(SETTLE)
+        -- a join that shows only while the next try is waited for does not wait as long
+        ns.ScheduleChannel(SETTLE, scheduledDelay == JOIN_RETRY and ChannelID() > 0)
     elseif event == "UPDATE_CHAT_WINDOWS" then
-        -- a chat window added or changed must not list the channel either
-        if ChannelID() > 0 then
+        -- a chat window added or changed must not list the channel or a placeholder either
+        if ChannelID() > 0 or #HeldChannels() > 0 then
             RemoveFromChatWindows()
         end
     end

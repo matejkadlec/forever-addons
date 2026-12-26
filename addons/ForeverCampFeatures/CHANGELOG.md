@@ -1,5 +1,11 @@
 # Changelog: Forever Camp Features
 
+## 1.9.3
+
+- Sharing with everyone now also works when there is a free number between your chat channels (for example 1, 3 and 4): before, the AddOn left its own channel a few seconds after joining it, so only your guild and group heard of your finds and you heard only of theirs. Your channels keep their numbers
+- When the AddOn's channel cannot take a message, your guild and group hear of the camp feature at once, and the channel is tried again
+- `/fcf debug` says why the AddOn's channel is not joined in more cases
+
 ## 1.9.2
 
 - Internal: one of my other AddOns has a new name in the shared code and the license file, nothing changes in the game
