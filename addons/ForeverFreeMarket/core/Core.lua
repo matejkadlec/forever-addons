@@ -204,7 +204,7 @@ FM.DEFAULTS = {
     buyHistory = {},
     buyLists = {}, -- the named lists (FRV-500, trade/BuyLists.lua), shown by buyList "list:<id>"
     snipeUniversalPct = 50, -- sniper: the budget, % of your gold when it was last refreshed that all items may spend together
-    snipeReopen = true, -- sniper: "Reopen it with the Auction House" (FRV-596, ui/SniperPanel.lua)
+    snipeReopen = true, -- sniper: "Reopen it with the Auction House" (FRV-596, ui/sniper/Frame.lua)
     snipeChat = true, -- sniper: "Chat lines for purchases and plan changes" (FRV-595); errors and stops always print
     snipeConfirmClick = false, -- sniper: confirm purchases with a second wheel step (settings panel; the game may switch it on)
     -- sniper: Settings > Sniper > Purchases (FRV-560; one switch for both, snipeSound, until 1.154): the sound of a new

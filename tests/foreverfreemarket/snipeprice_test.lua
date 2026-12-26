@@ -16,7 +16,7 @@ local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Upgrades.lua", "ui/Upgrades.lua",
-    "ui/Chart.lua", H.MARKET_TABLE, "scan/SearchQueue.lua", "scan/Sniper.lua" }
+    "ui/Chart.lua", H.MARKET_TABLE, "scan/SearchQueue.lua", "scan/sniper/" }
 
 local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)

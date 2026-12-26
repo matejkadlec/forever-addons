@@ -2,7 +2,7 @@ local _, FM = ...
 
 -- What things cost you, for the item tooltip (ui/Tooltip.lua):
 --   * your AH purchases of commodities, from any window (Blizzard's, Auctionator, the sniper), each with its own price
---     (FRV-102): the sniper logs its purchases itself with the quote it confirmed (FM.LogPurchase from scan/Sniper.lua);
+--     (FRV-102): the sniper logs its purchases itself with the quote it confirmed (FM.LogPurchase from scan/sniper/Buying.lua);
 --     for every other window the start and the confirm calls are hooked, a quote belongs to the purchase started last
 --     and prices a confirm of that item and units only, also when it comes after the confirm (an AddOn that confirms
 --     in its own handler of the quote event); COMMODITY_PURCHASE_SUCCEEDED makes it real. Until 1.36 the confirm took
@@ -230,7 +230,7 @@ end
 
 FM.On("COMMODITY_PURCHASE_SUCCEEDED", function()
     local p = NextPending()
-    if not (p and p.total) or p.sniper then return end -- a sniper purchase: scan/Sniper.lua logs it
+    if not (p and p.total) or p.sniper then return end -- a sniper purchase: scan/sniper/Buying.lua logs it
     FM.LogPurchase(p.key, p.qty, p.total)
     -- bought by hand: the sniper's traced picks of the plan shown follow it at once (FRV-189, trade/calc/Light.lua)
     if FM.SnipeFollowShown then

@@ -29,7 +29,7 @@ local _, FM = ...
 --     naming its source and its age), the text on the screen, a sound and the taskbar flash (FRV-147, each a setting,
 --     ui/WatchAlert.lua); held back in combat and for a few seconds after a loading screen, then one text, one sound
 --     and one flash for all that waited; never a popup
---   * the sniper (FRV-149, scan/Sniper.lua FM.SnipeHold): while it snipes the item (in its list, not paused, not done)
+--   * the sniper (FRV-149, scan/sniper/Base.lua FM.SnipeHold): while it snipes the item (in its list, not paused, not done)
 --     Drops to is silent and the state says "sniped", its banner and ping being the signal; once the snipe bought its
 --     max. units, Drops to stays off ("done: the sniper bought 144") until Save in the dialog switches it on again
 --     (so); a paused or removed snipe leaves the watch live. Rises to and Changes by are never held
@@ -117,7 +117,7 @@ function FM.WatchMark(key)
     return FM.Watched(key) and " |A:socialqueuing-icon-eye:13:13|a" or ""
 end
 
--- How the sniper holds an item (FRV-149, scan/Sniper.lua): "sniped", "done" (and the units it bought), "paused" or nil
+-- How the sniper holds an item (FRV-149, scan/sniper/Base.lua): "sniped", "done" (and the units it bought), "paused" or nil
 -- (not in its list, or the sniper not loaded)
 local function SnipeHold(key)
     if not FM.SnipeHold then return nil end

@@ -395,8 +395,10 @@ H.test("guide: Settings > Tabs, the sniper's ? and the default keys read the sou
     -- no copies of their own left: the settings' TAB_TIPS and the sniper's local HELP are gone
     H.eq(source("ui/SettingsPanel.lua"):find("TAB_TIPS", 1, true), nil, "Settings > Tabs: no TAB_TIPS")
     H.eq(source("ui/SettingsPanel.lua"):find("FM.GUIDE.tabs[t.id].text", 1, true) ~= nil, true, "its tooltips from the source")
-    H.eq(source("ui/SniperPanel.lua"):find("local HELP", 1, true), nil, "the sniper: no local HELP")
-    H.eq(source("ui/SniperPanel.lua"):find("ipairs(FM.GUIDE.sniper)", 1, true) ~= nil, true, "its ? from the source")
+    for _, file in ipairs(H.FolderFiles(ADDON, "ui/sniper/")) do
+        H.eq(source(file):find("local HELP", 1, true), nil, "the sniper: no local HELP in " .. file)
+    end
+    H.eq(source("ui/sniper/AddRow.lua"):find("ipairs(FM.GUIDE.sniper)", 1, true) ~= nil, true, "its ? from the source")
     H.eq(source("ForeverFreeMarket.lua"):find('key = "U"', 1, true), nil, "the default keys: no letter of their own")
 end)
 

@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Cost.lua and scan/Sniper.lua: every AH purchase is logged with its own price (FRV-102), and the
+-- ForeverFreeMarket trade/Cost.lua and scan/sniper/: every AH purchase is logged with its own price (FRV-102), and the
 -- log saved before 1.36.3 is mended once from your AH mail.
 -- Rules:
 --   * a sniper purchase is logged with the quote the sniper confirmed, also when it rejected a dearer quote just before
@@ -24,7 +24,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local B = F.Base36
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/Sniper.lua", "trade/Crafts.lua", "trade/Cost.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/sniper/", "trade/Crafts.lua", "trade/Cost.lua" }
 local LEATHER, THICK = 2319, 4304
 local GOLD = 1000000
 

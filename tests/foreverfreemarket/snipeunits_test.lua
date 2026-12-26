@@ -1,4 +1,4 @@
--- ForeverFreeMarket scan/Sniper.lua: Every sniped item needs max units (FRV-506).
+-- ForeverFreeMarket scan/sniper/: Every sniped item needs max units (FRV-506).
 -- Rules:
 --   * "Every sniped item needs max units" is on by default: no way of adding an item leaves it without max units (Buy at
 --     most). An item sent without a plan (no units, no number of its own) goes by "After adding an item without a plan
@@ -20,7 +20,7 @@
 --     are its number as before
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/Sniper.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/sniper/" }
 local LEATHER, THICK, MEDIUM = 2318, 4304, 2319
 local GOLD = 1000000
 
@@ -270,7 +270,7 @@ end)
 
 H.test("max units: a watch's Snipe at for an item without max units asks; its number resumes a pause", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
-        "scan/SearchQueue.lua", "scan/Search.lua", "scan/Sniper.lua", "trade/calc/", "trade/Crafters.lua", "trade/Watch.lua" })
+        "scan/SearchQueue.lua", "scan/Search.lua", "scan/sniper/", "trade/calc/", "trade/Crafters.lua", "trade/Watch.lua" })
     FM.InitializeSavedData()
     env.clock = FM.EPOCH + 400000 * 60
     env.C_Item = { GetItemMaxStackSizeByID = function() return 20 end }

@@ -1,4 +1,4 @@
--- ForeverFreeMarket scan/Sniper.lua: which picks an item is sniped for, and the sniper following a new plan (FRV-143).
+-- ForeverFreeMarket scan/sniper/: which picks an item is sniped for, and the sniper following a new plan (FRV-143).
 -- Rules:
 --   * a pick sent from the market table (Shift+click, the row menu's Snipe) is remembered per sniped item with its
 --     units and its plan's time; the item's limit is the picks' units plus your own part, as before (FRV-128)
@@ -42,7 +42,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/Sniper.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/sniper/" }
 local LEATHER, THICK = 4234, 4304 -- Heavy Leather, Thick Leather: commodities
 local BELT, CLOAK = "6468", "3719" -- the picks: Deviate Scale Belt, Hillman's Cloak
 

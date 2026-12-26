@@ -187,7 +187,7 @@ FM.TOUR_STEPS = {
             text = "Type an item's name or drag it here from your bags. Set the most you pay for one and, if you like, how many at most, then click Add. The sniper never pays more than your price. In the marketplace, {click:row.snipe} on a row of {tab:picks}, {tab:latest} or {tab:flips} adds what it buys." } },
         title = "Add an item",
         text = "Type an item's name or drag it here from your bags. Set the most you pay for one and how many at most (an item without that number buys nothing), then click Add. The sniper never pays more than your price. In the marketplace, {click:row.snipe} on a row of {tab:picks}, {tab:latest} or {tab:flips} adds what it buys." },
-    -- the budget as scan/Sniper.lua has it: snipeUniversalPct (50) % of your gold when it was last refreshed, refreshed
+    -- the budget as scan/sniper/Budget.lua has it: snipeUniversalPct (50) % of your gold when it was last refreshed, refreshed
     -- at every opening of the window while "Automatically refresh budget" (snipeAutoRefresh) is on, else at the daily reset
     { id = "sniper-budget", chapter = "sniper", needs = { "snipe" }, advance = "next",
         anchor = "snipe.budget", around = "snipe.window", sides = SNIPE_BUDGET_SIDES, align = "center",

@@ -1,4 +1,4 @@
--- ForeverFreeMarket ui/SniperPanel.lua: the sniper window (FRV-39, FRV-40, FRV-41, FRV-94) built on stubbed Blizzard
+-- ForeverFreeMarket ui/sniper/: the sniper window (FRV-39, FRV-40, FRV-41, FRV-94) built on stubbed Blizzard
 -- templates (SearchBoxTemplate, MoneyInputFrameTemplate, the ScrollBox), to prove its flow without the client.
 -- Rules:
 --   * opening the window refreshes the budget from your gold while "Automatically refresh budget" is on, and only then
@@ -46,7 +46,7 @@ local H = require("harness")
 local UI = require("ui_stubs")
 
 -- core/Tour.lua: the window registers the guided tour's anchors (FRV-167); core/Guide.lua comes before it, as in the .toc
-local FILES = { "core/Core.lua", "core/Guide.lua", "core/Tour.lua", "core/FitText.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/SniperQuote.lua", "scan/Sniper.lua", "ui/Layers.lua", "ui/SettingsPanel.lua", "ui/Filters.lua", "ui/SniperPanel.lua" }
+local FILES = { "core/Core.lua", "core/Guide.lua", "core/Tour.lua", "core/FitText.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/SniperQuote.lua", "scan/sniper/", "ui/Layers.lua", "ui/SettingsPanel.lua", "ui/Filters.lua", "ui/sniper/" }
 local LEATHER, HIDE, SWORD = 2318, 4235, 2488 -- two commodities and an item sold per auction
 local GOLD = 1000000
 
@@ -78,10 +78,13 @@ local function Load()
     env.ClearCursor = function() env.cleared = env.cleared + 1 end
     env.CursorHasItem = function() return false end
     env.IsShiftKeyDown = function() return false end
-    for _, file in ipairs(FILES) do
-        local chunk = assert(loadfile("addons/ForeverFreeMarket/" .. file))
-        setfenv(chunk, env)
-        chunk("ForeverFreeMarket", FM)
+    for _, entry in ipairs(FILES) do
+        -- a folder: its files in the .toc's order
+        for _, file in ipairs(entry:sub(-1) == "/" and H.FolderFiles("addons/ForeverFreeMarket", entry) or { entry }) do
+            local chunk = assert(loadfile("addons/ForeverFreeMarket/" .. file))
+            setfenv(chunk, env)
+            chunk("ForeverFreeMarket", FM)
+        end
     end
     FM.InitializeSavedData()
     -- the rules before FRV-506 (an item without a number buys what the budget allows) hold with Require max units in

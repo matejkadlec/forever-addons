@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/AddPick.lua, trade/picks/, trade/calc/, scan/Sniper.lua, ui/table/*.lua: the row menu's
+-- ForeverFreeMarket trade/AddPick.lua, trade/picks/, trade/calc/, scan/sniper/, ui/table/*.lua: the row menu's
 -- "Add item to Picks..." (FRV-381), "Snipe materials..." (FRV-382) and its groups (FRV-383).
 -- Rules (the maintainer's, 2026-12-07):
 --   * the dialog's Amount starts at what Picks would plan for the item as a pick, at least 1; each AH material's max
@@ -424,7 +424,7 @@ end)
 
 H.test("snipe materials: the sniper's budget left today, also before it started", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "scan/SearchQueue.lua", "scan/Sniper.lua" })
+        "scan/SearchQueue.lua", "scan/sniper/" })
     FM.InitializeSavedData()
     H.AutoRefresh(FM, true) -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
     env.clock = 1795100000

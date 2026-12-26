@@ -20,7 +20,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/AHTraffic.lua", "scan/Search.lua",
-    "scan/SearchQueue.lua", "scan/Sniper.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Purchase.lua" }
+    "scan/SearchQueue.lua", "scan/sniper/", "trade/Crafts.lua", "trade/Cost.lua", "trade/Purchase.lua" }
 local LEATHER, SWORD = 2318, 2488 -- a commodity and an item sold per auction
 
 local function Load()

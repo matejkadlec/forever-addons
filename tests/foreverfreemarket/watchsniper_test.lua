@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Watch.lua with scan/Sniper.lua: the price watch and the sniper (FRV-149).
+-- ForeverFreeMarket trade/Watch.lua with scan/sniper/: the price watch and the sniper (FRV-149).
 -- Rules:
 --   * while an item is sniped (in the sniper's list, not paused, not done) its watch's Drops to is silent (no chat line,
 --     text or sound: the sniper's banner and ping are the signal) and its state says "sniped"; Rises to and Changes by
@@ -18,7 +18,7 @@ local F = require("fixtures")
 local B = F.Base36
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/SearchQueue.lua", "scan/Search.lua",
-    "scan/Sniper.lua", "trade/calc/", "trade/Crafters.lua", "trade/Watch.lua" }
+    "scan/sniper/", "trade/calc/", "trade/Crafters.lua", "trade/Watch.lua" }
 local LEATHER, CLOTH, SWORD = "2318", "2592", "2488" -- two commodities and an item sold per auction
 
 local function Load()

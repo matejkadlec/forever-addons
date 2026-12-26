@@ -1,5 +1,5 @@
 -- ForeverFreeMarket: "Enable marketplace" and "Enable sniper" (FRV-253): core/Core.lua, ui/table/*.lua, trade/calc/,
--- scan/Sniper.lua, ui/SniperPanel.lua, core/SlashCommands.lua, ForeverFreeMarket.lua.
+-- scan/sniper/, ui/sniper/, core/SlashCommands.lua, ForeverFreeMarket.lua.
 -- Rules:
 --   * both on by default, account-wide settings; each switches its part off and on at once, no reload
 --   * the marketplace off: every way into the market table (U, /ffm, /ffm upgrades, the settings page's
@@ -62,7 +62,7 @@ end)
 
 H.test("parts: the sniper off: its window does not open, the table's Shift+click does not snipe", function()
     local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua",
-        "scan/Sniper.lua", "ui/Filters.lua", "ui/SniperPanel.lua" })
+        "scan/sniper/", "ui/Filters.lua", "ui/sniper/" })
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)

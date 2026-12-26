@@ -229,7 +229,7 @@ H.test("help: the window opens and closes from the ?, the sniper's ?, /ffm help 
     local source = function(file) return assert(io.open(ADDON .. "/" .. file, "r")):read("*a") end
     H.eq(H.MarketTableSource():find('help:SetScript("OnClick", function() FM.HelpToggle() end)', 1, true) ~= nil, true,
         "the title bar's ?")
-    H.eq(source("ui/SniperPanel.lua"):find('FM.HelpToggle("sniper")', 1, true) ~= nil, true, "the sniper's ?")
+    H.eq(source("ui/sniper/Frame.lua"):find('FM.HelpToggle("sniper")', 1, true) ~= nil, true, "the sniper's ?")
     H.eq(source("ui/SettingsPanel.lua"):find('Button(g, "Open help", 130, function() if FM.HelpFromSettings then FM.HelpFromSettings() end end', 1, true) ~= nil,
         true, "the About tab")
     local S, senv = H.LoadAddon(ADDON, { "core/Core.lua", "core/SlashCommands.lua" })

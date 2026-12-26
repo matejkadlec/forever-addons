@@ -1604,7 +1604,7 @@ end)
 
 H.test("stations in the plan: the chat line of a click names the station it left out (FRV-740)", function()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/sources/",
-        "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/picks/", "scan/SniperQuote.lua", "scan/Sniper.lua" })
+        "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/picks/", "scan/SniperQuote.lua", "scan/sniper/" })
     env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
     FM.InitializeSavedData()
     Stub(FM, env)

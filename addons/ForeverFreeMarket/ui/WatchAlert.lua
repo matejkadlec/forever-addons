@@ -14,7 +14,7 @@ local _, FM = ...
 --   * The flash: FlashClientIcon() (docs/forever-api-notes.md), the taskbar icon flashes while the game is in the
 --     background (a deep scan at the AH can trip a watch then)
 -- Each is a setting of the settings page's Watchlist tab (watchText, watchSound, watchFlash), read when it shows.
--- The sound helpers are shared (FRV-560): the sniper's offer and purchase sounds (scan/Sniper.lua) and the settings
+-- The sound helpers are shared (FRV-560): the sniper's offer and purchase sounds (scan/sniper/Base.lua) and the settings
 -- page's sound pickers use them with their own default and sound channel.
 
 local type = type

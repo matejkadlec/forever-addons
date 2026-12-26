@@ -365,7 +365,7 @@ end
 
 ---------------------------------------------------------------- the sniper's help
 
--- The lines of the sniper window's ? (ui/SniperPanel.lua), in their order
+-- The lines of the sniper window's ? (ui/sniper/AddRow.lua), in their order
 GUIDE.sniper = {
     "Runs while this window is open at the Auction House; pauses in combat and during a deep scan.",
     "Scroll the mouse wheel anywhere to buy the newest offer at or under your price, or click Buy in its row. Hold Shift to scroll a window instead: Shift + wheel never buys.",
@@ -403,7 +403,7 @@ GUIDE.steps = {
 -- sentence of the tooltip that defines it today, after "<word>: " (no new wording). The tooltips that are that
 -- sentence read it from here (FM.GuideWordTip, FM.GuideWord): the columns of ui/table/Base.lua and Columns.lua,
 -- Items' Usual and On AH (ui/Database.lua), the Watchlist's On AH (ui/Watch.lua), Undercut and Ahead
--- (ui/Auctions.lua), the sniper row's "Sold per auction" (ui/SniperPanel.lua), Profit's "Held from the AH"
+-- (ui/Auctions.lua), the sniper row's "Sold per auction" (ui/sniper/List.lua), Profit's "Held from the AH"
 -- (ui/Performance.lua), the marketplace's status (ui/table/Frame.lua), the deep scan button (ui/AHButton.lua).
 -- feed: the sentence while the Battle.net feed's AddOn is installed, text the one without it (FRV-432: a player from
 -- CurseForge has no feed); FM.GuideWordText picks one

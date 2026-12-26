@@ -683,7 +683,7 @@ function FM.StartTrade(planOnly)
         FM.trade = out
         FollowLater(out) -- the AH searches that came while it ran (FRV-390)
         if out.picks and not err and FM.DropSavedPlan then FM.DropSavedPlan() end -- the session has its plan (FRV-633)
-        -- a new plan: the sniped items traced for its picks follow it (FRV-143, scan/Sniper.lua)
+        -- a new plan: the sniped items traced for its picks follow it (FRV-143, scan/sniper/List.lua)
         if plan and not err and out.pickAt and FM.SnipeFollowPlan then
             -- (a completed pick that left buys nothing more, unless the plan chose its item again)
             local list = {}

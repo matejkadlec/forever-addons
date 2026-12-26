@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- A purchase at the AH by your own click (FRV-496): the Buy tab's commodities and single auctions (ui/Buy.lua) and the
--- auctions of the Upgrades tab's buy window (ui/UpgradeBuy.lua). The sniper keeps its own steps (scan/Sniper.lua); the
+-- auctions of the Upgrades tab's buy window (ui/UpgradeBuy.lua). The sniper keeps its own steps (scan/sniper/Buying.lua); the
 -- two tell each other when a purchase waits, so only one is on its way at a time.
 --   * A commodity (FM.PurchaseCommodity): StartCommoditiesPurchase(itemID, units) from the click, then the quote
 --     (COMMODITY_PRICE_UPDATED) is judged (FM.PurchaseJudge): at or under the total you were shown it is confirmed at
@@ -199,7 +199,7 @@ function FM.PurchasePending()
 end
 
 -- A purchase of the Buy tab waits for the server (not for your second click): the search queue and the sniper hold their
--- next search back, which would take the confirm's turn at the AH (scan/SearchQueue.lua, scan/Sniper.lua). The Upgrades
+-- next search back, which would take the confirm's turn at the AH (scan/SearchQueue.lua, scan/sniper/Search.lua). The Upgrades
 -- buy window's holds neither, as before
 function FM.PurchaseWaits()
     local p = P.pending

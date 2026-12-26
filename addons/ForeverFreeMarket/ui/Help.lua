@@ -5,7 +5,7 @@ local _, FM = ...
 -- FM.GUIDE). This file holds only the headings and the button labels: FM.HelpLines builds a section's lines as plain
 -- data (tests/foreverfreemarket/help_test.lua), the window only draws them.
 -- Ways in: the ? left of the gear in the marketplace's title bar (ui/table/Frame.lua), a click on the sniper window's
--- ? (ui/SniperPanel.lua), /ffm help (core/SlashCommands.lua), Open help on the settings page's About tab
+-- ? (ui/sniper/Frame.lua), /ffm help (core/SlashCommands.lua), Open help on the settings page's About tab
 -- (FM.HelpFromSettings), and FM.HelpToggle / FM.HelpOpen for the tour's last step (FRV-161).
 -- It calls nothing protected and reads no secret value: it opens in combat and with either part switched off. Moved
 -- by its title bar (not in combat, like the AddOn's other windows), its place saved in helpPos, Esc closes it
