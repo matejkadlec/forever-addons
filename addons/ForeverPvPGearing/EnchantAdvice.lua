@@ -56,6 +56,24 @@ function ns.TopEnchants(slot, by, kind, allowed)
     return top
 end
 
+-- Whether a slot has nothing to offer now only because what is worth something there is from content that is not open
+function ns.NothingOpen(slot, by, kind)
+    if #ns.TopEnchants(slot, by, kind) > 0 then
+        return false
+    end
+    local first = ns.RankEnchants(slot, by, kind, nil, true)[1]
+    return first ~= nil and first.value ~= nil
+end
+
+-- Why a slot has no enchant to show. by: nil while the game does not tell the class; mine: only those the player's
+-- characters can make were asked for
+function ns.NoEnchantText(slot, by, kind, mine)
+    if by and ns.NothingOpen(slot, by, kind) then
+        return L.ENCHANTS_NOT_OPEN
+    end
+    return mine and L.ENCHANTS_NONE_MINE or L.ENCHANTS_NONE
+end
+
 -- Whether a blue piece's seal is in the plan: its epic piece is the aim or a step
 function ns.SealInPlan(plan, id)
     local epic = ns.ITEMS[id] and ns.ITEMS[id].epic

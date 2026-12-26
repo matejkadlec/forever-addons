@@ -628,6 +628,7 @@ L.ENCHANT_TAUGHT = {
     Engineering = "from a schematic"
 }
 L.ENCHANTS_NONE = "No enchant for this slot is worth anything to you"
+L.ENCHANTS_NOT_OPEN = "Nothing better can be had yet: what would help you here comes from raids that are not open on Forever"
 L.ENCHANTS_UNKNOWN = "Not ranked, what they give is not known as a number: %s"
 L.ENCHANTS_NONE_MINE = "None of your characters can make an enchant for this slot that is worth anything to you. /fpg enchants mine shows the others too"
 
@@ -651,6 +652,7 @@ L.ENCHANT_NO = "no enchant"
 L.ENCHANT_NOT_KNOWN = "an enchant this AddOn does not know"
 L.ENCHANT_DONE = "done"
 L.ENCHANT_NOTHING = "none to recommend"
+L.ENCHANT_NOT_OPEN = "nothing better can be had yet"
 L.ENCHANT_BEST = "%s (%s)"
 L.ENCHANT_NOW = "%s: %s"
 L.ENCHANTS_HINT = "Click a piece for its best enchants. Shift+click an enchant: its materials into the open chat box"

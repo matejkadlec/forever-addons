@@ -1,5 +1,10 @@
 # Changelog: Forever PvP Gearing
 
+## 1.4.8
+
+- Enchants that nobody can have on Forever yet are no longer called the best: those from Zul'Gurub, Molten Core, Ahn'Qiraj and Naxxramas (Falcon's Call, Might of the Scourge, Superior Agility on gloves and others). The Enchants tab, the enchants beside a selected reward and `/fpg enchants` name the best one you can get now
+- A slot where only such enchants would help you says "nothing better can be had yet". They come back when their raid opens
+
 ## 1.4.7
 
 First release on CurseForge.
