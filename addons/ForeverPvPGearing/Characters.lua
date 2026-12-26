@@ -45,15 +45,17 @@ function ns.NeedsLogin(char)
         and type(char.time) == "number" and char.honor and type(char.honor.amount) == "number")
 end
 
--- What values its items: the built-in profile it chose, else its class's (default = true). A Pawn scale it uses is not
--- known here: Pawn tells the scales of the character that is played
-function ns.SavedWeights(char)
+-- What values its items: the built-in profile it chose, else its class's. A Pawn scale it uses is not known here: Pawn
+-- tells the scales of the character that is played. mayUsePawn = true: it may use one, since Pawn is loaded (pawn) or it
+-- chose a scale
+function ns.SavedWeights(char, pawn)
     local chosen = char.weights and char.weights.profile
     if ns.WEIGHTS[chosen or ""] then
         return { profile = chosen, text = L.PROFILES[chosen] }
     end
     local profile = ns.CLASS_WEIGHTS[char.class]
-    return { profile = profile, text = L.PROFILES[profile], default = true }
+    return { profile = profile, text = L.PROFILES[profile],
+        mayUsePawn = pawn or (char.weights and char.weights.scale) ~= nil }
 end
 
 -- Its rank with the running PvP week's cap. One read before the last weekly reset has an older cap; the season's week is
@@ -81,12 +83,14 @@ end
 
 -- A row for each saved character, the one that is played (own) first, then by when each was seen last: { key, name,
 -- server = its server's number, char, own, time, stale = it has to log in first, status = ns.StatusOf, plan and info =
--- its plan (nil without one) }. SettingsOf(name, own) gives the settings a character uses, PlanOf(key) its plan and info
+-- its plan (nil without one) }. Another character that was never read has no row: the AddOn was off at each of its logins,
+-- so the next one need not change that (FRV-1090). SettingsOf(name, own) gives the settings a character uses, PlanOf(key)
+-- its plan and info
 function ns.CharacterRows(characters, own, SettingsOf, PlanOf)
     local rows = {}
     for key, char in pairs(characters) do
         local server, name = ns.KeyParts(key)
-        if server and type(char) == "table" then
+        if server and type(char) == "table" and (char == own or char.time ~= nil) then
             local row = { key = key, server = server, name = name, char = char, own = char == own,
                 time = type(char.time) == "number" and char.time or 0 }
             row.stale = not row.own and ns.NeedsLogin(char)
@@ -139,7 +143,7 @@ function ns.CharacterWarnings(status)
 end
 
 -- The texts of a row: { seen, honor, honorOf, honorFull, marks = { { text, full }, ... }, rank, points, aim, left = what
--- is missing for the aim, values = the weights, for a plan made by others than the character's own choice }. A part that
+-- is missing for the aim, values = the weights, for one that may use a Pawn scale }. A part that
 -- is not known is nil. name gives an item's name
 function ns.CharacterCells(row, now, name)
     local cells = { seen = row.own and L.SEEN_PLAYED or ns.SeenText(row.time, now), marks = {} }
@@ -169,7 +173,7 @@ function ns.CharacterCells(row, now, name)
     elseif row.plan then
         cells.left = row.info.loading > 0 and L.CHARACTERS_LOADING or L.CHARACTERS_NO_AIM
     end
-    if row.plan and not row.own and row.info.weights.default then
+    if row.plan and not row.own and row.info.weights.mayUsePawn then
         cells.values = string_format(L.CHARACTERS_WEIGHTS, row.info.weights.text)
     end
     return cells

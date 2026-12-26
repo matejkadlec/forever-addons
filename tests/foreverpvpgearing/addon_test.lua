@@ -19,7 +19,7 @@ H.test("a first login: the defaults, the version and the character's table", fun
     local ns, env = Load()
     H.same(env.ForeverPvPGearingSettings, P.Settings(ns), "settings")
     for _, alert in ipairs(ns.ALERTS) do H.eq(ns.DEFAULTS[alert.key], true, alert.name .. " is on") end
-    H.same(env.ForeverPvPGearingDB, { version = 1, characters = { ["6842-Elfiehu Ntress"] = {} },
+    H.same(env.ForeverPvPGearingDB, { version = 1, characters = { ["6842-Elfiehu Ntress"] = { guid = "Player-6842-0B57A1" } },
         prices = {} }, "data")
     H.eq(#env.printed, 0, "no loaded line of its own")
     H.eq(env.SLASH_FPG1, "/fpg", "slash command")
@@ -43,6 +43,8 @@ H.test("the saved data: a character's table is created once and kept, a newer bu
     local ns, env = Load(nil, { version = 7, characters = { ["6842-Elfiehu Ntress"] = mine, ["1-Bank"] = other },
         later = true })
     H.eq(ns.GetCharacter(), mine, "kept")
+    H.same(mine, { note = 1, guid = "Player-6842-0B57A1" }, "tied to the character")
+    H.same(other, { note = 2 }, "another character's is left alone")
     H.same(env.ForeverPvPGearingDB, { version = 7, characters = { ["6842-Elfiehu Ntress"] = mine, ["1-Bank"] = other },
         prices = {}, later = true }, "nothing lost")
 end)

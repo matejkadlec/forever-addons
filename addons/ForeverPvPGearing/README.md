@@ -70,8 +70,10 @@ The third tab of the window lists every character of your account that you have 
 - **Each row** shows the character's Honor against its cap, its marks of each battleground (the bank counted as in the settings), its rank with the Rank Points in it, the next reward its plan would get and what is missing for that, and when it was last seen. The numbers are those of its last login
 - **Orange** is what was nearly full then: Honor from 90% of its cap, marks from 28 of 30. Point at the row to read it
 - **Click a row** to see that character's whole plan on the first tab. A bar at the top says whose plan it is, and `Back to my plan` returns to yours, as closing the window does. It is for looking only: pin and skip items on the character itself
-- **The values of its items** come from the weights you chose for that character, else from its class's built-in ones, and then the row says so. Pawn tells its scales only for the character you play, so a character that uses Pawn may see another plan when you log in on it
+- **The values of its items** come from the weights you chose for that character, else from its class's built-in ones. Pawn tells its scales only for the character you play, so a character that uses Pawn may see another plan when you log in on it: the row names the built-in weights when that can be
 - **Right-click a row** for `Forget this character`. After you confirm it, everything saved of that character is deleted, its recorded battlegrounds and known recipes too; only settings of its own stay (`Settings for` removes those). It comes back with the next login on it. The character you play cannot be forgotten
+- **A renamed character** keeps everything saved of it: it moves to the new name at the next login. A character made again under the name of a deleted one starts empty
+- A character on which the AddOn was always off is not listed
 - `Log in to refresh` stands where what is saved is not enough for a plan, or comes from an older version of the AddOn
 - The game tells AddOns the server only as a number, so that is what stands below the name
 

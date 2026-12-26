@@ -3,7 +3,7 @@ local P = require("pvp_client")
 
 -- ForeverPvPGearing's Characters tab (FRV-692): the rows from the saved states of several characters with their
 -- warnings (Characters.lua), the plan of a character that is not logged in, made from its saved state alone (ns.PlanOf),
--- forgetting one character, then the tab and the read-only plan in the window on a faked client.
+-- whose table it is after a rename (FRV-1089), forgetting one character, then the tab and the read-only plan in the window on a faked client.
 
 local Load, Has = P.Load, P.Has
 local WARSONG, ARATHI, ALTERAC = 20558, 20559, 20560
@@ -91,12 +91,13 @@ local function Client(env)
     end
 end
 
--- The login of a character: { first name, surname, class, faction, server }, the hunter Elfiehu Ntress without one
+-- The login of a character: { first name, surname, class, faction, server, the end of its GUID (one of its own without
+-- it) }, the hunter Elfiehu Ntress without one
 local function Login(data, who, before, settings)
     local ns, env = Load(settings, data, function(env)
         Client(env)
         if who then
-            env.UnitGUID = function(unit) return unit == "player" and "Player-" .. who[5] .. "-0B57A1" or nil end
+            env.UnitGUID = function(unit) return unit == "player" and "Player-" .. who[5] .. "-" .. (who[6] or who[1]) or nil end
             env.UnitNameUnmodified = function() return who[1], who[2] end
             env.UnitClass = function() return who[3], who[3], 1 end
             env.UnitFactionGroup = function() return who[4] end
@@ -139,14 +140,31 @@ H.test("the rows of several characters: the played one first, then by when they 
     local ns = Load()
     local own = Dusty({ class = "HUNTER", time = NOW - 9 * DAY })
     local characters = { [ME] = own, [DUSTY] = Dusty(), [GRUM] = Dusty({ faction = "Horde", time = NOW - 3 * HOUR }),
-        [OLD] = {}, broken = {}, ["6842-Text"] = "text" }
+        [OLD] = { time = "a text" }, ["6842-Bankie Mule"] = {}, ["6842-Pinned Mule"] = { pin = 272736, guid = "x" }, broken = {}, ["6842-Text"] = "text" }
     local rows = ns.CharacterRows(characters, own, Defaults(ns), NoPlan)
     local names = {}
     for i, row in ipairs(rows) do names[i] = row.name .. " " .. row.server end
     H.same(names, { "Elfiehu Ntress 6842", "Grum Ashfist 6901", "Dusty Glim 6842", "Old Timer 6842" })
     H.eq(rows[1].own, true)
     H.eq(rows[2].own, false)
-    H.eq(rows[4].stale, true, "nothing saved yet")
+    H.eq(rows[4].stale, true, "a reading of another format")
+    -- the one that is played has its row before the first reading too
+    H.eq(#ns.CharacterRows({ [ME] = characters[OLD], [OLD] = {} }, characters[OLD], Defaults(ns), NoPlan), 1)
+    local empty = {}
+    H.eq(#ns.CharacterRows({ [ME] = empty }, empty, Defaults(ns), NoPlan), 1)
+end)
+
+H.test("a character with the AddOn off leaves no row for the others", function()
+    local settings = P.Settings(Load())
+    settings.characters = { ["Bankie Mule"] = P.Settings(Load(), { enabled = false }) }
+    local ns, env = Login(nil, { "Bankie", "Mule", "WARRIOR", "Alliance", "6842" }, nil, settings)
+    H.eq(ns.GetDB().enabled, false)
+    H.eq(ns.GetStore().characters["6842-Bankie Mule"] ~= nil, true, "its table is there for /fpg pin")
+    ns = Login(env.ForeverPvPGearingDB, nil, nil, env.ForeverPvPGearingSettings)
+    H.eq(ns.GetDB().enabled, true)
+    local rows = ns.CharacterRows(ns.GetStore().characters, ns.GetCharacter(), ns.GetDBOf, ns.PlanOf)
+    H.eq(#rows, 1)
+    H.eq(rows[1].own, true)
 end)
 
 H.test("a row's texts: Honor against its cap, the marks, the rank and when it was seen", function()
@@ -293,6 +311,24 @@ H.test("its weights: the profile it chose, else its class's, never a Pawn scale"
     -- the hunter's values are still Pawn's
     H.eq(select(2, ns.GetPlan(true)).weights.scale, "Mine")
     for _, value in pairs(select(2, ns.GetPlan()).state.values) do H.eq(value, 777) end
+    -- Pawn loaded: also one that chose nothing may use a scale. Without Pawn only one that chose a scale (FRV-1091)
+    local function Cells(char, before)
+        local own = Login(Data({ [DUSTY] = char }), nil, before)
+        for _, row in ipairs(own.CharacterRows(own.GetStore().characters, own.GetCharacter(), own.GetDBOf, own.PlanOf)) do
+            if row.key == DUSTY then
+                local cells = own.CharacterCells(row, NOW, Name)
+                local tip = {}
+                for i, line in ipairs(own.CharacterTip(row, cells, "Warrior")) do tip[i] = line.text end
+                H.eq(table.concat(tip, "\n"):find("Pawn's scales are known only", 1, true) ~= nil, cells.values ~= nil,
+                    "the tooltip says the same")
+                return cells.values
+            end
+        end
+    end
+    H.eq(Cells(Dusty(), Pawn), "by built-in weights Melee Strength", "with Pawn")
+    H.eq(Cells(Dusty({ weights = { scale = "Its own" } })), "by built-in weights Melee Strength", "a scale chosen")
+    H.eq(Cells(Dusty()), nil, "no Pawn")
+    H.eq(Cells(Dusty({ weights = { profile = "agility" } }), Pawn), nil, "a profile chosen")
 end)
 
 H.test("its settings: its own set, else All characters'", function()
@@ -416,6 +452,133 @@ H.test("a plan is kept until something of it changes; the played one's readings 
 end)
 
 --------------------------------------------------------------------------------
+-- Whose table it is (FRV-1089)
+--------------------------------------------------------------------------------
+
+local GUID, OTHER_GUID, NEW = "Player-6842-0B57A1", "Player-6842-0AAAAA", "6842-Elfie Renamed"
+local HUNTER_SHOULDERS = 272736 -- Premier Chainmail Pauldrons: Alliance, hunters only
+
+-- What a hunter has saved that no login brings back
+local function Hunter(over)
+    local char = Dusty({ class = "HUNTER", pin = HUNTER_SHOULDERS, weights = { profile = "melee" }, skip = { [272842] = true },
+        recipes = { [10487] = true }, turnIns = { [96919] = { time = NOW - DAY, rank = 100 } } })
+    for key, value in pairs(over or {}) do char[key] = value end
+    return char
+end
+
+local function Names(ns)
+    local names = {}
+    for i, row in ipairs(ns.CharacterRows(ns.GetStore().characters, ns.GetCharacter(), ns.GetDBOf, ns.PlanOf)) do
+        names[i] = row.name
+    end
+    return names
+end
+
+H.test("a renamed character keeps everything saved of it, under its new name", function()
+    local renamed = { "Elfie", "Renamed", "HUNTER", "Alliance", "6842", "0B57A1" }
+    -- by the GUID in its table, and for one saved before by the name the shared settings code knew it by
+    for case, guid in pairs({ ["by its GUID"] = GUID, ["by its former name"] = false }) do
+        local mine, dusty = Hunter({ guid = guid or nil }), Dusty()
+        local ns = Login(Data({ [ME] = mine, [DUSTY] = dusty }), renamed, function(env)
+            if not guid then
+                env.JimsForeverAddOnsDB = { characters = { ["Elfiehu Ntress"] = { guid = GUID, class = "HUNTER", seen = 1 } } }
+            end
+        end)
+        local char, characters = ns.GetCharacter(), ns.GetStore().characters
+        H.eq(char, mine, case .. ": the same table")
+        H.eq(characters[NEW], mine, case .. ": under the new key")
+        H.eq(characters[ME], nil, case .. ": the old key is gone")
+        H.eq(char.guid, GUID, case)
+        H.eq(#char.games, 4, case .. ": its battlegrounds")
+        H.eq(char.pin, HUNTER_SHOULDERS, case .. ": its pin")
+        H.same(char.weights, { profile = "melee" }, case)
+        H.eq(char.recipes[10487], true, case)
+        H.eq(char.turnIns[96919].rank, 100, case)
+        H.eq(characters[DUSTY], dusty, case .. ": another one stays")
+        H.eq(dusty.guid, nil, case)
+        H.same(Names(ns), { "Elfie Renamed", "Dusty Glim" }, case .. ": one row of it")
+    end
+end)
+
+H.test("a table that may be another character's is not moved", function()
+    local renamed = { "Elfie", "Renamed", "HUNTER", "Alliance", "6842", "0B57A1" }
+    -- no GUID saved and no former name known
+    local mine = Hunter()
+    local ns = Login(Data({ [ME] = mine }), renamed)
+    H.eq(ns.GetStore().characters[ME], mine, "nothing says whose it is")
+    H.eq(ns.GetCharacter().games, nil)
+    -- a former name another character has now
+    ns = Login(Data({ [ME] = mine }), renamed, function(env)
+        env.JimsForeverAddOnsDB = { characters = { ["Elfie Renamed"] = { guid = GUID, seen = 1, former = { ["Elfiehu Ntress"] = true } },
+            ["Elfiehu Ntress"] = { guid = OTHER_GUID, seen = 2 } } }
+    end)
+    H.eq(ns.GetStore().characters[ME], mine, "the one that has the name now")
+    -- a former name whose table is tied to another GUID
+    mine.guid = OTHER_GUID
+    ns = Login(Data({ [ME] = mine }), renamed, function(env)
+        env.JimsForeverAddOnsDB = { characters = { ["Elfiehu Ntress"] = { guid = GUID, seen = 1 } } }
+    end)
+    H.eq(ns.GetStore().characters[ME], mine, "tied to another one")
+    -- what is saved under the new name already is not replaced
+    local now = Hunter({ pin = 7 })
+    local store = Data({ [ME] = Hunter({ guid = GUID }), [NEW] = now })
+    H.eq(ns.ClaimCharacter(store, NEW, GUID, {}), now)
+    H.eq(store.characters[ME] ~= nil, true)
+end)
+
+H.test("made again under a deleted one's name: it starts empty", function()
+    local old = Hunter({ guid = OTHER_GUID, weights = { profile = "ranged" } })
+    local ns = Login(Data({ [ME] = old }), { "Elfiehu", "Ntress", "MAGE", "Alliance", "6842", "0B57A1" })
+    local char, plan = ns.GetCharacter(), ns.GetPlan(true)
+    H.eq(char ~= old, true)
+    H.eq(char.class, "MAGE")
+    H.eq(char.guid, GUID)
+    H.eq(ns.IsForClass(plan.aim.items[1], "MAGE", "Alliance"), true, "an aim a mage can use")
+    H.eq(ns.CurrentWeights().profile, ns.CLASS_WEIGHTS.MAGE)
+    H.eq(#(char.games or {}), 0)
+    H.eq(next(char.recipes or {}), nil)
+    H.same(Names(ns), { "Elfiehu Ntress" }, "no row of the old one")
+end)
+
+H.test("a name taken over from a character that was renamed: it gets its own back at its next login", function()
+    local old = Hunter({ guid = OTHER_GUID })
+    local ns, env = Login(Data({ [ME] = old }))
+    H.eq(ns.GetStore().replaced[OTHER_GUID], old, "kept aside")
+    local mine = ns.GetCharacter()
+    ns = Login(env.ForeverPvPGearingDB, { "Elfie", "Renamed", "HUNTER", "Alliance", "6842", "0AAAAA" })
+    H.eq(ns.GetCharacter(), old, "its own")
+    H.eq(ns.GetStore().characters[ME], mine, "the other one's stays")
+    H.eq(ns.GetStore().replaced[OTHER_GUID], nil)
+    -- two that swapped their names
+    local a, b = Hunter({ guid = GUID }), Hunter({ guid = OTHER_GUID })
+    local store = Data({ [ME] = a, [NEW] = b })
+    H.eq(ns.ClaimCharacter(store, NEW, GUID, {}), a)
+    H.eq(ns.ClaimCharacter(store, ME, OTHER_GUID, {}), b)
+    H.same(store.characters, { [NEW] = a, [ME] = b })
+    -- one with nothing saved is not kept
+    store = Data({ [ME] = { guid = OTHER_GUID } })
+    H.same(ns.ClaimCharacter(store, ME, GUID, {}), { guid = GUID })
+    H.eq(store.replaced, nil)
+end)
+
+H.test("a pinned reward of the other faction or of another class is no aim", function()
+    local ns = Login(Data({ [ME] = Hunter({ guid = GUID }) }), { "Elfiehu", "Ntress", "HUNTER", "Horde", "6842", "0B57A1" })
+    local char, plan = ns.GetCharacter(), ns.GetPlan(true)
+    H.eq(char.faction, "Horde")
+    H.eq(ns.IsForClass(plan.aim.items[1], "HUNTER", "Horde"), true)
+    H.eq(plan.aim.why ~= "pinned", true)
+    H.eq(char.pin, nil, "cleared")
+    -- in the plan of another character: no aim either, but only read
+    ns = Login(Data({ [DUSTY] = Dusty({ pin = HUNTER_SHOULDERS }) }))
+    H.eq(ns.PlanOf(DUSTY).aim.why ~= "pinned", true)
+    H.eq(ns.GetStore().characters[DUSTY].pin, HUNTER_SHOULDERS)
+    -- its own class and faction: it stays
+    ns = Login(Data({ [ME] = Hunter({ guid = GUID }) }))
+    H.eq(ns.GetPlan(true).aim.why, "pinned")
+    H.eq(ns.GetCharacter().pin, HUNTER_SHOULDERS)
+end)
+
+--------------------------------------------------------------------------------
 -- Forgetting one
 --------------------------------------------------------------------------------
 
@@ -474,7 +637,7 @@ local function Opened(characters, before, settings)
 end
 
 H.test("the tab: a row per character, its tooltip with the warnings", function()
-    local ns, env = Opened({ [DUSTY] = Dusty(), [GRUM] = Dusty({ faction = "Horde", time = NOW - 9 * DAY }), [OLD] = {} })
+    local ns, env = Opened({ [DUSTY] = Dusty(), [GRUM] = Dusty({ faction = "Horde", time = NOW - 9 * DAY }), [OLD] = { time = "a text" } })
     H.eq(env.ForeverPvPGearingFrameTab3:GetText(), "Characters")
     H.eq(env.ForeverPvPGearingFrame.selectedTab, 3)
     H.eq(#CharacterRows(env), 4)
@@ -490,12 +653,12 @@ H.test("the tab: a row per character, its tooltip with the warnings", function()
     local plan = ns.PlanOf(DUSTY)
     H.eq(row.aim:GetText(), ns.ItemsText(plan.aim, ns.ItemName))
     H.eq(row.left:GetText(), ns.ShortLine(plan.aim, {}))
-    H.eq(row.values:GetText(), "by built-in weights Melee Strength")
+    H.eq(row.values:GetText(), "", "its own plan is the same without Pawn")
     row.scripts.OnEnter(row)
     local tip = table.concat(env.tip, "\n")
     Has(tip, "Dusty Glim\nLevel 60 Warrior, Alliance\nLast seen: 2 days ago\nHonor nearly full: 22,500 of 25,000\n"
         .. "Arathi Basin marks nearly full: 28 of 30\n")
-    Has(tip, "Pawn's scales are known only for the character you play")
+    H.eq(tip:find("Pawn", 1, true), nil)
     H.eq(RowOf(env, "Old Timer").left:GetText(), "Log in to refresh")
     H.eq(RowOf(env, "Old Timer").honor:GetText(), "")
     -- the status bar is the played one's
@@ -503,7 +666,7 @@ H.test("the tab: a row per character, its tooltip with the warnings", function()
 end)
 
 H.test("a click shows its plan read only, the button goes back", function()
-    local ns, env = Opened({ [DUSTY] = Dusty(), [OLD] = {} })
+    local ns, env = Opened({ [DUSTY] = Dusty(), [OLD] = { time = "a text" } })
     local frame, before = env.ForeverPvPGearingFrame, Copy(ns.GetStore().characters[DUSTY])
     local stale = RowOf(env, "Old Timer")
     stale.scripts.OnClick(stale, "LeftButton")
