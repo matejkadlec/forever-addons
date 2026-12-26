@@ -705,7 +705,7 @@ function FM.StartTrade(planOnly)
         RunDones(dones)
         FM.TimingDone(timing, (kept and "k" or "") .. (plan and "p" or "") .. (err and "e" or ""))
         RunQueued()
-        if FM.PicksSettle then FM.PicksSettle(true) end -- what came for the plan while it ran (FRV-625, FRV-626)
+        if FM.PicksSettle then FM.PicksSettle(true) FM.FlipsJudged() end -- what came for the plan while it ran (FRV-625, FRV-626, FRV-1124)
         FM.DataAfterPass()
     end, kept and PLAN_STEP or 1)
 end

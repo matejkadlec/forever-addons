@@ -102,17 +102,22 @@ function FM.FlipLiveState(pick)
 end
 
 -- What the buy step of a flip pick adds (ui/table/PicksRow.lua's steps line): "(not confirmed yet)" until a search confirms it,
--- "(confirmed 18:52)", "" for any other pick
+-- "(confirmed 18:52)", "" for any other pick. Before it the units that search shows beyond the plan's (FRV-1124, FM.FlipsJudged):
+-- "(2 more since the plan, confirmed 18:52)" the pick buys them too, "(2 more at this price, ...)" your number leaves them
 function FM.FlipBuyNote(pick)
     if type(pick) ~= "table" or pick.kind ~= "flip" or FM.PickDone(pick) then return "" end
     local state, live = FM.FlipLiveState(pick)
+    local more = (pick.grown or 0) > 0 and Count(pick.grown) .. " more since the plan, " or ""
     if state == "confirmed" then
+        if pick.more then
+            more = Count(pick.more.n) .. (pick.more.same and " more at this price, " or " more under your list price, ")
+        end
         -- an old confirmation says when it was (review round 2): away from the AH nothing confirms it again
-        if Fresh(live) then return " (confirmed " .. Clock(live.t) .. ")" end
-        return " (not confirmed since " .. Clock(live.t) .. ")"
+        if Fresh(live) then return " (" .. more .. "confirmed " .. Clock(live.t) .. ")" end
+        return " (" .. more .. "not confirmed since " .. Clock(live.t) .. ")"
     end
     if state == "gone" then return "" end
-    return " (not confirmed yet)"
+    return " (" .. more .. "not confirmed yet)"
 end
 
 -- The tooltip note of a flip pick's live state: one line of pick.reasons, marked live (review round 2: an out of scope
@@ -223,8 +228,9 @@ end
 -- no new AH data, FRV-455): confirmed (its confidence back from the unconfirmed cut) or gone (grey; it leaves a second
 -- later, or stays with what is left of it, FRV-625: FM.PickGone in trade/PickState.lua). A frozen pick (FRV-404) shows
 -- confirmed or gone too. Every answer that confirms a Dip counts the units of others under its price again
--- (FM.FlipRecount, FRV-831), a frozen one's too, also in its saved copy: the answers are gone after a /reload
-function FM.FlipSearched(key)
+-- (FM.FlipRecount, FRV-831), a frozen one's too, also in its saved copy: the answers are gone after a /reload. Last the
+-- item's picks are judged upwards (FM.FlipsJudged, FRV-1124); later: the pass that is just done does that for all of them
+function FM.FlipSearched(key, later)
     local trade = FM.trade
     if not (trade and trade.picks) then return end
     local changed = false
@@ -265,6 +271,250 @@ function FM.FlipSearched(key)
         end
     end
     if changed and FM.RefreshTable then FM.RefreshTable() end
+    if not later then FM.FlipsJudged(key) end
+end
+
+---------------------------------------------------------------- more units than a flip pick buys (FRV-1124)
+-- An AH search judges a flip pick upwards too: units of others under its list price that it does not buy stay under your own
+-- listing. While there are more of them than it still buys, the flip rule runs again on the listings found, for one
+-- listing's worth at most (a Buy-out two) with what you bought of it, and with your gold less what your other frozen and
+-- accepted picks still buy; over the budget is fine, the next plan evens it out.
+--   * the rule buys more than the pick has left: the pick is made again with that number, its "up to" and its list price
+--     (pick.grown: the units it got since its plan), also an accepted one and one completed: 1/1 becomes 1/3
+--   * a number you typed and a plan you froze from the menu (pick.menuFrozen: acted on since) stay, their buy step names the
+--     units (pick.more)
+--   * no flip any more, with your gold or for the market: the pick says so and buys nothing (pick.noFlip), never a part of
+--     them; it is a pick again once a search shows another picture
+-- Only the units beyond its own start it, so nothing moves while the AH does not. A Dip buys one listing's worth already
+
+-- The gold there is for a flip pick of an item
+local function GoldFor(key)
+    local gold = FM.PicksGold(FM.TableFilters("picks").allGold)
+    local funds = FM.PicksBudget(gold)
+    if funds.over then gold = math_max(gold, funds.budget) end -- ("Allow a budget over your gold")
+    local hidden, list = FM.HiddenPicks and FM.HiddenPicks() or EMPTY, {}
+    for _, e in ipairs(FM.FrozenPickList()) do
+        local p = not hidden[e.key] and FM.FrozenPassPick(e, nil)
+        if p and not p.done then list[#list + 1] = p end
+    end
+    FM.FrozenNeeds(list) -- with its own: they share the purchases
+    for _, p in ipairs(list) do
+        if p.key ~= key then gold = gold - (p.frozenNeed or 0) end
+    end
+    return math_max(0, gold)
+end
+
+-- What the other picks of the plan shown still buy of an item: the cheapest of its listings are theirs
+local function OthersBuy(key)
+    local n = 0
+    for _, p in ipairs(FM.trade.picks) do
+        if p.key ~= key and not (p.extra or p.hiddenNow) then
+            for _, b in ipairs(FM.PickBuysLeft(p, true)) do
+                if b.key == key then n = n + b.ah end
+            end
+        end
+    end
+    return n
+end
+
+-- The units a flip pick still buys and those its plan buys in all
+local function OwnBuys(pick)
+    local left, planned = 0, 0
+    for _, b in ipairs(FM.PickBuysLeft(pick, true)) do
+        if b.key == pick.key then left = left + b.ah end
+    end
+    for _, b in ipairs(type(pick.buys) == "table" and pick.buys or EMPTY) do
+        if b.key == pick.key then planned = planned + (b.ah or 0) end
+    end
+    return left, planned
+end
+
+-- What the newest AH search of a flip pick's item says of the units under its list price: { live, left (it still buys), more
+-- (units of others beyond those), same (all of them at its "up to" price), and with more of them one of: fixed (its number
+-- stays), units (what the rule buys now, more than it has left), none (no flip any more: { all, pays }, pays nil: the
+-- market is none) }. nil when nothing can be said: no such search, a purchase on its way or since it, or a partial
+-- answer that ends under the list price. strict: also a purchase in the search's own second (which of the two came
+-- first is not known; right after an answer it holds that purchase already)
+local function MoreOf(pick, strict)
+    local r, TC, key = FM.R(), FM.TradeCalc, pick.key
+    if not (pick.flipKind == "under" or pick.flipKind == "buyout") or pick.hiddenNow or type(pick.listAt) ~= "number"
+        or not (r.last and type(r.last.t) == "number") or FM.FlipLiveState(pick) ~= "confirmed" then return nil end
+    local since = math_max(pick.seenAt or 0, r.last.t)
+    local p = type(r.last.fp) == "table" and TC.FpView(r.last).Get(key) or nil
+    local ladder, live = FM.FlipLadder(key, since, p and p.ladder or EMPTY)
+    if not live or live.partial and live.upTo < pick.listAt or FM.FlipBrowseGone(key, since, pick.mainTop)
+        or FM.SnipeInFlight and FM.SnipeInFlight(key) > 0 or BoughtSince(key, live.t + (strict and 0 or 1)) > 0 then return nil end
+    ladder = LadderAfter(ladder, OthersBuy(key))
+    local under, cheap = 0, 0
+    for _, level in ipairs(ladder) do
+        if level[1] >= pick.listAt then break end
+        under = under + level[2]
+        if level[1] <= pick.mainTop then cheap = cheap + level[2] end
+    end
+    local left = OwnBuys(pick)
+    local e = { live = live, left = left, more = math_max(0, under - left), same = cheap == under }
+    if e.more < 1 then return e end
+    e.fixed = pick.amountSet or FM.SetPickEntry(key) ~= nil or pick.frozen and (pick.menuFrozen or not pick.accepted)
+    if e.fixed then return e end
+    -- the signals of the item, as its row on the Flip tab has them
+    local st = p and TC.FlipSignalsOf(key, r.last.t, p)
+    for _, row in ipairs(not st and type(FM.trade.flips) == "table" and FM.trade.flips or EMPTY) do
+        if row.key == key then st = row.st end
+    end
+    st = st or pick.row and pick.row.st
+    if not st then return nil end
+    st.floor = FM.MinListPrice and FM.MinListPrice(key, p) or 1
+    local whole, sold = FM.FlipOf(key, ladder, st)
+    if sold or not whole and live.partial then return nil end -- (what a partial answer does not show can be the wall)
+    if whole and whole.kind == "dip" then return e end
+    if whole then
+        local gold = GoldFor(key)
+        local limit = (whole.kind == "buyout" and FM.FLIP.BUYOUT or 1) * whole.batch - (FM.PickGoal(pick) or 0)
+        local f = limit >= 1 and FM.FlipOf(key, ladder, st, { maxUnits = limit, maxCost = gold })
+        if f and f.kind ~= "dip" and f.units > left then e.units = f.units end
+        -- (one that only its limit of units stops goes on as it is)
+        if f or FM.FlipOf(key, ladder, st, { maxCost = gold }) then return e end
+        local pays, cost = 0, 0
+        for _, level in ipairs(ladder) do
+            if level[1] >= pick.listAt then break end
+            local n = math_min(level[2], math_floor((gold - cost) / level[1]))
+            pays, cost = pays + n, cost + n * level[1]
+            if n < level[2] then break end
+        end
+        e.none = { all = under, pays = pays }
+    else
+        e.none = { all = under }
+    end
+    if left < 1 then e.none = nil end -- (completed: it buys nothing anyway)
+    return e
+end
+
+-- A flip pick of the plan's own number made again with n units (FM.ReplanPicks), its count from now on: one of
+-- FM.PlanPin's, no number of yours
+local function PinOf(pick, n)
+    local now = FM.Now()
+    local pin = FM.PlanPin(pick, pick.rank or 1, now)
+    pin.n, pin.at, pin.grow = n, now, n - pick.amount
+    return pin
+end
+
+-- The pick takes the units the rule buys now. Returns whether it has them
+local function Raise(pick, e)
+    local key, was, frozen, grown = pick.key, pick.amount, pick.frozen, pick.grown or 0
+    local done = FM.PickGoal(pick) or 0
+    if frozen then
+        if not FM.SetFrozenAmount(key, nil, done + e.units) then return false end
+    else
+        -- (one you unfroze keeps what was bought for it until the next plan)
+        if done > 0 then return false end
+        if not FM.ReplanPicks(key, nil, pick.extra, nil, PinOf(pick, was + e.units - e.left)) then return false end
+    end
+    for _, p in ipairs(FM.trade.picks) do
+        if p.key == key then
+            if frozen then
+                p.grown = grown + p.amount - was
+                FM.FrozenPickEntry(key).pick.grown = p.grown -- (kept over a new plan and a /reload)
+            end
+            if FM.SnipeGrow then FM.SnipeGrow(key, p.amount - was, (OwnBuys(p))) end
+        end
+    end
+    return true
+end
+
+-- A flip pick of the plan shown buys another number in place (none any more, or cut: trade/PickState.lua CutFlip): the
+-- plan's totals, the sniper and the table follow
+function FM.FlipFollowed(key)
+    FM.PlanTotals(FM.trade)
+    if FM.SnipeFollowShown then FM.SnipeFollowShown(key) end
+    if FM.RefreshTable then FM.RefreshTable() end
+end
+
+-- One flip pick of the plan shown judged on the newest search of its item. Returns whether the table changed
+local function JudgeMore(pick, strict)
+    local e = MoreOf(pick, strict)
+    if not e then return false end
+    local key = pick.key
+    if e.units then
+        if BoughtSince(key, FM.Now()) > 0 then -- a purchase of this very second: a second later (its count starts anew)
+            if FM.PickGone then FM.PickGone(key) end
+            return false
+        end
+        if Raise(pick, e) then return true end
+    end
+    local more = (e.fixed or e.units) and e.more > 0 and { n = e.more, same = e.same } or nil
+    local none = e.none
+    if none then
+        local left, planned = OwnBuys(pick)
+        local units = math_max(1, tonumber(pick.listUnits) or 1)
+        -- the share of its Invest and its Expected that still counts: of the units you have
+        none.t, none.more = e.live.t, e.more
+        none.invest = planned > 0 and (planned - left) / planned or 0
+        none.expected = math_max(0, units - left) / units
+    end
+    local function Same(a, b, fields)
+        if not (a and b) then return a == b end
+        for _, field in ipairs(fields) do
+            if a[field] ~= b[field] then return false end
+        end
+        return true
+    end
+    local moved = not Same(pick.noFlip, none, { "all", "pays", "more", "invest", "expected" })
+    local changed = moved or not Same(pick.more, more, { "n", "same" })
+    pick.more, pick.noFlip = more, none
+    for i, line in ipairs((moved or none) and pick.reasons or EMPTY) do
+        if line.live then
+            pick.reasons[i] = none and { "n", FM.FlipNoneText(pick), ORANGE, live = true } or LiveNote(pick, "confirmed", e.live)
+        end
+    end
+    if moved then FM.FlipFollowed(key) end
+    return changed
+end
+
+-- The flip picks of the plan shown judged upwards: those of an item after its search (FM.FlipSearched), or all of them once
+-- a plan is made or read again (trade/calc/Pass.lua, Light.lua). Not while a pass runs: its end asks again
+function FM.FlipsJudged(key)
+    local trade = FM.trade
+    if not (type(trade) == "table" and type(trade.picks) == "table") or FM.TradeBusy and FM.TradeBusy() then return end
+    local list, changed = {}, false
+    for _, pick in ipairs(trade.picks) do
+        if pick.kind == "flip" and (not key or pick.key == key) then list[#list + 1] = pick end
+    end
+    for _, pick in ipairs(list) do -- (a raise puts another pick in its place)
+        local ok, res = pcall(JudgeMore, pick, not key)
+        if ok then
+            changed = res or changed
+        elseif geterrorhandler then
+            geterrorhandler()(res)
+        end
+    end
+    if changed and FM.RefreshTable then FM.RefreshTable() end
+end
+
+-- The steps line of a flip pick that is none any more: "No flip now: your gold pays for 1 of the 3 listed under its price of
+-- 4g 40s (AH search at 21:46)."
+function FM.FlipNoneText(pick)
+    local none = pick.noFlip
+    return string_format("No flip now: %s listed under its price of %s (AH search at %s).",
+        none.pays and string_format("your gold pays for %s of the %s", Count(none.pays), Count(none.all)) or Count(none.more) .. " more",
+        M(pick.listAt), Clock(none.t))
+end
+
+-- A pick's Invest or Expected (field) as it counts now: of a flip that is none any more only the units you have
+function FM.FlipCounts(pick, field)
+    local n, none = tonumber(pick[field]), pick.noFlip
+    return n and none and n * none[field] or n
+end
+
+-- A flip pick of the plan's own number with fewer units left at its price than it buys (trade/PickState.lua Settle), made
+-- again: one that got units since its plan with those that are left, its share of the plan's gold would not pay for them;
+-- else, or when they are no flip, by its own numbers. As FM.ReplanPicks returns
+function FM.FlipLower(pick)
+    if (pick.grown or 0) > 0 and not (pick.amountSet or FM.SetPickEntry(pick.key)) then
+        local _, _, have, need = FM.FlipLiveState(pick)
+        local n = pick.amount - math_max(0, (need or 0) - (have or 0))
+        if n >= 1 and FM.ReplanPicks(pick.key, nil, pick.extra, nil, PinOf(pick, n)) then return true end
+    end
+    return FM.ReplanPicks(pick.key, nil, pick.extra)
 end
 
 -- Whether a flip's price falls today (FRV-239): judged on what stays after the flip's buy, never on the cheap listings
@@ -620,7 +870,7 @@ local function EvaluateFlip(c)
         { "l", "Today", d.todayMedian and M(d.todayMedian) or "?" },
         { "l", "Buyers", d.perDay and string_format("%s per day", Count(d.perDay)) or "?" },
     }) do pick.reasons[#pick.reasons + 1] = line end
-    SizeLines(pick.reasons, row, f, st, n, b, not (c.set and c.set.pin) and want)
+    SizeLines(pick.reasons, row, f, st, n, b, not (c.set and (c.set.pin or c.set.own)) and want)
     -- its own section (FRV-546), so Market off does not hide the confidence and the notes on it
     pick.reasons[#pick.reasons + 1] = { "h", "Confidence", "conf" }
     pick.reasons[#pick.reasons + 1] = { "c", expected } -- "85% of the expected X = Y" (FRV-547, PickTooltip)

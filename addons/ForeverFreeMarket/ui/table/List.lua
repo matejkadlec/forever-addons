@@ -220,8 +220,10 @@ local function BuildRow(b, v)
         end
         if pick.frozen then
             -- frozen or accepted (FRV-626): a new target, the progress stays
-            GameTooltip:AddLine("Its plan is frozen: this target stays while the other picks update. Click the number to change it; "
-                .. "what is done already counts on."
+            local grows = pick.accepted and not (pick.menuFrozen or pick.amountSet) and (pick.flipKind == "under" or pick.flipKind == "buyout") -- (FRV-1124)
+            GameTooltip:AddLine("Its plan is frozen: this target stays while the other picks update"
+                .. (grows and "; only an AH search that shows more units under its list price raises it" or "")
+                .. ". Click the number to change it; what is done already counts on."
                 .. (pick.amountSet and " Right-click > " .. (done and "Reset total amount" or "Reset amount")
                     .. " gives the plan's own number back." or ""), 0.4, 0.75, 1, true)
         elseif how == "set" or how == "over" or (pick.amountSet and pick.amountNote) then

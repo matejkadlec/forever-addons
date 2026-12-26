@@ -279,6 +279,8 @@ end
 --     it the pick has the gold the plan gave it (planInvest), also more than one pick's share; where the plan never had a
 --     number of its own for it, one share, or all that is left when a share does not pay for it
 --   * an item that is not shown joins the plan with your number ("Add item to Picks..."): at ctx.place, else its saved place
+--   * e of FM.PlanPin (e.grow, FRV-1124): the units an AH search gives or leaves a flip, judged as your number is, but not
+--     shown as one; what it buys is the gold it has from then on. More units that turn out to be none change nothing
 -- ctx as FM.ComputePicks takes it for a plan made again (FM.ReplanPicks builds it). Returns the new pick (already in
 -- out.picks), or nil and why
 function FM.RemakePick(out, ctx, key, e)
@@ -383,7 +385,12 @@ function FM.RemakePick(out, ctx, key, e)
             if e and (p.invest or 0) > PP.P.budgetLeft - after + 0.5 then p.overBudget = true end
             Commit(p, at)
         end
-        if e then
+        if e and e.pin then
+            ShowSet(p, c)
+            FM.PinShown(p, e)
+            p.planInvest = nil
+            if e.grow > 0 and p.amount <= old.amount then return nil, "no more of it can be bought now" end
+        elseif e then
             ShowSet(p, c)
             local logged, err = pcall(LogPlan, { p }, true) -- one line of it: the plan's own lines stay
             if not logged and geterrorhandler then geterrorhandler()(err) end
@@ -404,7 +411,7 @@ function FM.RemakePick(out, ctx, key, e)
             for i = 1, old.outNotes do own[i] = old.reasons[i] end
         end
         pick.reasons = pick.reasons or {}
-        if e then
+        if e and not e.pin then
             table.insert(pick.reasons, 1, { "n", FM.PICK_AMOUNT_OUT, GREY })
             pick.outNotes, pick.ownNotes = 1, own
         else
@@ -516,7 +523,7 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
         end
         PP.P.perPick = tonumber(out.pickShare) or PP.P.budget / math_max(1, PP.P.slots)
         local e = { key = old.key, from = old.from, n = 1, since = tonumber(old.since) or PP.P.now, at = PP.P.now, held = tonumber(old.heldOwn) or 0,
-            prices = n ~= nil and prices or nil, crafter = FM.PickMaker(old) or PP.P.me }
+            prices = n ~= nil and prices or nil, crafter = FM.PickMaker(old) or PP.P.me, own = own }
         local c = SetCandidate(out, e)
         if not c then return nil, "the numbers now have no such pick of it" end
         local yours = n ~= nil and not own
@@ -649,6 +656,7 @@ end
 function FM.PickBuysLeft(pick, logged, upTo)
     local list = {}
     local done = type(pick) == "table" and FM.PickDone(pick) -- a completed pick buys nothing more (FRV-626)
+        or type(pick) == "table" and pick.noFlip ~= nil and not (logged or upTo) -- nor a flip that is none any more (FRV-1124)
     local lost = {}
     for _, e in ipairs(not (logged or upTo) and type(pick) == "table" and FM.PickLost(pick) or EMPTY) do
         if not e.vendor then lost[#lost + 1], lost[e.key] = e, e end

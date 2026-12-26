@@ -160,8 +160,14 @@ H.test("light pass: no pick shows as edited, no new plan is logged, /ffm perf na
     local plans, wide = #FM.R().plans, Text(FM.R().plans)
     local before = {}
     for _, p in ipairs(FM.trade.picks) do before[p.key] = Text({ p.amount, p.target, p.kind, p.from, p.listPos, p.status, p.extra, p.why }) end
+    local judged, Judge = {}, FM.FlipsJudged
+    FM.FlipsJudged = function(key)
+        judged[#judged + 1] = key or (FM.TradeBusy() and "too early" or "all")
+        return Judge(key)
+    end
     W.Loot(w, M.CURED, 1)
     H.eq(Flag(w, "l"), true, "(a light pass)")
+    H.same(judged, { "all" }, "its flips are judged upwards once it is done (FRV-1124)")
     for _, p in ipairs(FM.trade.picks) do
         H.same({ p.amountSet, p.amountNote, p.amountWhy, p.frozen }, {}, p.key .. ": not yours")
         H.eq(FM.PickStatus(p), nil, p.key .. ": no status icon")
