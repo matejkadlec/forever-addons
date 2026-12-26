@@ -309,6 +309,7 @@ local function PickTooltip(pick)
             if station then
                 local text, color = FM.PickStationText(pick, station)
                 Line("Station", (color or WHITE) .. text .. "|r")
+                for _, l in ipairs(FM.StationMatLines(pick, station)) do Line(l[1], l[2]) end -- (FRV-1064)
             end
         elseif r[1] == "s" then
             FM.TipPickSection(TT, r[2], pick)
@@ -878,39 +879,6 @@ local function RowSource(row, tab)
     return tab, row
 end
 
--- What a pick of the plan shown still has to buy of one item (FM.PickBuysLeft; a material listed twice summed up, at its
--- dearer price), what its plan buys of it in all (buysOff: what a set flip had bought already, trade/picks/Progress.lua ShowSet;
--- without what your other picks make for it, FRV-722; with what it buys again, FRV-739), the price, the units it buys
--- again because they are gone from your bags, and whether it is its crafting station (FRV-740)
-local function BuysOf(pick, key)
-    local need, planned, top, lost, station = 0, 0, nil, 0, false
-    for _, b in ipairs(FM.PickBuysLeft and FM.PickBuysLeft(pick) or pick.buys or {}) do
-        if b.key == key then
-            need, lost = need + (b.ah or 0), lost + (b.lost or 0)
-            if b.station then planned, station = planned + 1, true end
-            if type(b.top) == "number" and (not top or b.top > top) then top = b.top end
-        end
-    end
-    for _, b in ipairs(pick.buys or {}) do
-        if b.key == key then planned = planned + (b.ah or 0) end
-    end
-    if key == pick.key then planned = planned + (tonumber(pick.buysOff) or 0) end
-    if FM.LinkedUnits then planned = planned - FM.LinkedUnits(pick, key) end
-    return need, math_max(need, planned + lost), top, lost, station
-end
-
--- The items a pick buys at the AH, each once: those of its plan, then those it buys only because units of yours it was to
--- use are gone (FRV-739, FM.PickBuysLeft)
-local function BuyKeys(pick)
-    local keys, seen = {}, {}
-    for _, list in ipairs({ pick.buys or {}, FM.PickBuysLeft and FM.PickBuysLeft(pick) or {} }) do
-        for _, b in ipairs(list) do
-            if not seen[b.key] then seen[b.key], keys[#keys + 1] = true, b.key end
-        end
-    end
-    return keys
-end
-
 -- The units a Shift+click on a pick gives the sniper of one item (FRV-608; it replaced FRV-185's TracedBought and "the
 -- same plan adds nothing"): afterwards the sniper still buys, for the picks of the plan shown it buys the item for, what
 -- those picks still have to buy by the plan. Returns a table: units it shall still buy for this pick, add = how many of
@@ -933,23 +901,18 @@ end
 -- move (FRV-927): the units of this pick's that the sniper buys for a pick with a lower price, at that price (what it paid
 -- for this one, the plan gave the other): the click adds none, but has them bought at this pick's price (SnipeRow)
 -- A crafting station (FRV-740): one serves every pick that needs it, so while the sniper still buys one that was not sent
--- for this pick, the click adds none (shared = true, paused = true for a paused entry)
+-- for this pick, the click adds none, nor the materials of one this pick crafts; nor either while it buys the materials
+-- another pick crafts one from (FRV-1064, FM.StationElsewhere: shared = the station's item, paused = true for a paused entry)
 local function ClickUnits(pick, key, at)
-    local need, planned, top, lost, station = BuysOf(pick, key)
-    local click = { units = need, add = need, need = need, planned = planned, top = top, lost = lost, traced = false, over = false }
+    local need, planned, top, lost, station, part, cap = FM.PickBuysOf(pick, key)
+    local shared, paused = false, false
+    local mats
+    if station and part >= 1 then shared, paused, mats = FM.StationElsewhere(pick, station, station ~= key) end
+    if shared then need, planned = need - part, planned - part end
+    local click = { units = need, add = need, need = need, planned = planned, top = top, lost = lost, traced = false, over = false,
+        shared = shared and station or nil, sharedMats = mats, paused = paused, mat = not shared and part > 0 and station ~= key or nil, cap = cap }
     local trace = at and FM.SnipeTrace and FM.IsSniped and FM.IsSniped(key) and FM.SnipeTrace(key) or nil
-    local sniped, paused = false, false
-    if station and need >= 1 then sniped, paused = FM.StationSniped(key) end
-    if sniped then
-        local mine = 0
-        for _, e in ipairs(trace or {}) do
-            if e.mine and e.pick == pick.key then mine = mine + (tonumber(e.left) or 0) end
-        end
-        if mine < 1 then
-            click.units, click.add, click.shared, click.paused = 0, 0, true, paused
-            return click
-        end
-    end
+    if shared and need < 1 then return click end
     if not trace then return click end
     local byKey = {}
     for _, p in ipairs(FM.trade and FM.trade.picks or {}) do
@@ -965,7 +928,7 @@ local function ClickUnits(pick, key, at)
                 click.traced, price = true, e.price
             end
         elseif e.mine and byKey[e.pick] then
-            local ofNeed, ofPlanned = BuysOf(byKey[e.pick], key)
+            local ofNeed, ofPlanned = FM.PickBuysOf(byKey[e.pick], key)
             local ofLeft = tonumber(e.left) or 0
             local ofBought = e.at == at and math_max(0, (tonumber(e.sent) or ofLeft) - ofLeft) or 0
             others, lent = others + ofNeed - ofLeft, lent + math_max(0, ofBought - (ofPlanned - ofNeed))
@@ -1034,23 +997,24 @@ local function SnipeTargets(row, mode, shown)
         list[#list + 1] = { key = key, price = math_floor(price), units = type(units) == "number" and units >= 1 and units or nil }
     end
     if tab.picks then
-        if row.buys then
+        if row.buys or row.stations then
             local at = FM.trade and FM.trade.pickAt
-            local keys = BuyKeys(row)
+            local keys, named = FM.PickBuyKeys(row), {} -- named: the stations in shared
             for _, key in ipairs(keys) do -- (a material listed twice: once, summed up)
                 local click
                 if mode == "restart" then
-                    local need, planned, top, of = BuysOf(row, key)
-                    click = { units = need, add = need, need = need, planned = planned, top = top, lost = of }
+                    local need, planned, top, of, _, _, cap = FM.PickBuysOf(row, key)
+                    click = { units = need, add = need, need = need, planned = planned, top = top, lost = of, cap = cap }
                 else
                     click = ClickUnits(row, key, at)
+                end
+                if click.shared and not named[click.shared] then
+                    shared[#shared + 1], named[click.shared], status = { key = click.shared, paused = click.paused, mats = click.sharedMats }, true, "left"
                 end
                 if auctioned(key) then
                     -- never sent (FRV-192): it counts neither as still to buy nor as bought
                     if click.units >= 1 then perAuction = true end
-                elseif click.shared then
-                    shared[#shared + 1], status = { key = key, paused = click.paused }, "left"
-                else
+                elseif not click.shared or click.need >= 1 then
                     if click.units < click.planned then status = "left" end
                     if click.lost > 0 then lost[key] = click.lost end
                     -- never a purchase with nothing left to buy or add: it was bought since the plan. One still to
@@ -1058,7 +1022,7 @@ local function SnipeTargets(row, mode, shown)
                     if click.add >= 1 or click.need >= 1 then
                         if type(click.top) == "number" and click.top >= 1 then
                             list[#list + 1] = { key = key, price = math_floor(click.top), units = click.units,
-                                add = click.add, traced = click.traced, over = click.over, move = click.move }
+                                add = click.add, traced = click.traced, over = click.over, move = click.move, cap = click.cap, mat = click.mat }
                         end
                     elseif click.planned >= 1 then
                         done[#done + 1] = { key = key, units = click.planned }
@@ -1085,7 +1049,7 @@ local function SnipeTargets(row, mode, shown)
     end
     if FM.SnipeThrTargets then FM.SnipeThrTargets(list, clicked and clicked.id, tab.picks and row or nil) end
     local trace = tab.picks and FM.trade and FM.trade.pickAt and { pick = row.key, at = FM.trade.pickAt, bought = done[1] and done,
-        lost = next(lost) and lost, shared = shared[1] and shared } or nil
+        lost = next(lost) and lost, shared = shared[1] and shared, vendor = FM.StationVendorText(row) } or nil
     return list, row, trace, status
 end
 
@@ -1110,10 +1074,10 @@ end
 -- is short of the plan (FRV-608: a Shift+click adds it); the same pick sent by another character is its own line with
 -- that character's name (FRV-169)
 local function PickSnipeLines(pick)
-    if not (FM.SnipeTrace and pick.buys) then return end
+    if not (FM.SnipeTrace and (pick.buys or pick.stations)) then return end
     local at = FM.trade and FM.trade.pickAt
     local lines = {}
-    for _, key in ipairs(BuyKeys(pick)) do
+    for _, key in ipairs(FM.PickBuyKeys(pick)) do
         for _, e in ipairs(FM.IsSniped(key) and FM.SnipeTrace(key) or {}) do
             if e.pick == pick.key then
                 local short = 0
@@ -1159,7 +1123,7 @@ end
 
 -- A pick whose AH purchases were all bought since the plan (FRV-185): the click adds nothing and says so
 local function NothingLeft(row)
-    FM.Print("Nothing left to buy at the AH for " .. Name(row.key) .. ": its plan's AH purchases were bought since the plan, nothing added.")
+    FM.Print("Nothing left to buy at the AH for " .. Name(row.key) .. ": its plan's AH purchases were bought since the plan, nothing added" .. FM.StationVendorText(row) .. ".")
 end
 FM.TableSnipeTargets, FM.TableSnipeLabel = SnipeTargets, SnipeLabel -- for the tests
 
@@ -1397,12 +1361,12 @@ local function TabHints(tab, row)
     local sniped, repriced
     if targets then sniped, repriced = SnipedForPlan(targets, trace) end
     local partly = false -- the sniper has some of a pick's purchases for this plan (FRV-608)
-    for _, t in ipairs(not sniped and targets or {}) do partly = partly or t.traced == true end
+    for _, t in ipairs(not sniped and targets or {}) do partly = partly or t.traced == true or t.mat == true end
     -- a pick's plan goes to the sniper as its row menu's "Add plan to sniper" (FRV-383)
     local verb = tab.picks and "add plan to sniper" or "snipe"
     local snipeId = tab.picks and "pick.snipe" or "row.snipe"
     if status == "bought" then
-        FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "add plan to sniper, nothing left to buy at the AH, adds nothing"),
+        FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "add plan to sniper, nothing left to buy at the AH, adds nothing" .. FM.StationVendorText(row)),
             HINT_R, HINT_G, HINT_B)
     elseif status == "linked" then
         FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "add plan to sniper, your other picks make what it needs, adds nothing"),
@@ -1432,7 +1396,7 @@ local function TabHints(tab, row)
             .. " (adds to what it already snipes)", nil, tab), HINT_R, HINT_G, HINT_B)
         FM.HintLine(GameTooltip, FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0", nil, tab), HINT_R, HINT_G, HINT_B)
     elseif tab.picks then
-        FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "accept its plan (it buys nothing at the AH)"), HINT_R, HINT_G, HINT_B)
+        FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "accept its plan (it buys nothing at the AH" .. FM.StationVendorText(row) .. ")"), HINT_R, HINT_G, HINT_B)
     end
     -- the game's click for a chat link: where no action has it on this row
     FM.HintLine(GameTooltip, FM.GuideHint("row.link", nil, row, tab), HINT_R, HINT_G, HINT_B)

@@ -644,7 +644,8 @@ end
 -- for what is saved; upTo: as of that moment, without the purchases of the log since (FrozenOf in trade/PickState.lua).
 -- What it takes from your other picks it does not buy (FRV-722), and the units of its own that are not there any more it
 -- buys again (FRV-739: lost, part of ah; also an item its plan buys none of), but in those two. Last the crafting station
--- its plan buys (FRV-740: station = true, 1 unit or 0)
+-- its plan buys (FRV-740: station = true, 1 unit or 0), or what is missing of the materials of the one it crafts (FRV-1064:
+-- mat = the station's item, cap = what a price threshold may raise top to); these not by the log (logged, upTo)
 function FM.PickBuysLeft(pick, logged, upTo)
     local list = {}
     local done = type(pick) == "table" and FM.PickDone(pick) -- a completed pick buys nothing more (FRV-626)
@@ -670,8 +671,48 @@ function FM.PickBuysLeft(pick, logged, upTo)
         if s.how == "buy" then
             list[#list + 1] = { key = s.key, top = s.price, station = true, ah = done and 0 or FM.StationToBuy(pick, s, logged, upTo) }
         end
+        for _, m in ipairs(not (done or logged or upTo) and FM.StationMats(pick, s) or EMPTY) do
+            if m.left > 0 and not m.craft and not m.vendor then
+                list[#list + 1] = { key = m.key, top = m.top, cap = m.cap, mat = s.key, ah = m.left }
+            end
+        end
     end
     return list
+end
+
+-- What a pick of the plan shown still has to buy of one item (FM.PickBuysLeft; a material listed twice summed up, at its
+-- dearer price), what its plan buys of it in all (buysOff: what a set flip had bought already, trade/picks/Progress.lua ShowSet;
+-- without what your other picks make for it, FRV-722; with what it buys again, FRV-739), the price, the units it buys
+-- again because they are gone from your bags, and for its crafting station (FRV-740) or a material of the one it crafts
+-- (FRV-1064) that station's item, the units for it and, for one bought for the station alone, its cap
+function FM.PickBuysOf(pick, key)
+    local need, planned, top, lost, station, part, cap = 0, 0, nil, 0, nil, 0, nil
+    for _, b in ipairs(FM.PickBuysLeft and FM.PickBuysLeft(pick) or pick.buys or EMPTY) do
+        if b.key == key then
+            need, lost = need + (b.ah or 0), lost + (b.lost or 0)
+            if b.station then planned, station, part = planned + 1, key, part + (b.ah or 0) end
+            if b.mat then planned, station, part, cap = planned + b.ah, b.mat, part + b.ah, b.cap end
+            if type(b.top) == "number" and (not top or b.top > top) then top = b.top end
+        end
+    end
+    for _, b in ipairs(pick.buys or EMPTY) do
+        if b.key == key then planned = planned + (b.ah or 0) end
+    end
+    if key == pick.key then planned = planned + (tonumber(pick.buysOff) or 0) end
+    if FM.LinkedUnits then planned = planned - FM.LinkedUnits(pick, key) end
+    return need, math_max(need, planned + lost), top, lost, station, part, need == part and cap or nil
+end
+
+-- The items a pick buys at the AH, each once: those of its plan, then those it buys only because units of yours it was to
+-- use are gone (FRV-739) and those for its crafting station (FM.PickBuysLeft)
+function FM.PickBuyKeys(pick)
+    local keys, seen = {}, {}
+    for _, list in ipairs({ pick.buys or EMPTY, FM.PickBuysLeft and FM.PickBuysLeft(pick) or EMPTY }) do
+        for _, b in ipairs(list) do
+            if not seen[b.key] then seen[b.key], keys[#keys + 1] = true, b.key end
+        end
+    end
+    return keys
 end
 
 -- What was bought of an item for a pick's AH purchase of it (FM.PickBuysLeft)

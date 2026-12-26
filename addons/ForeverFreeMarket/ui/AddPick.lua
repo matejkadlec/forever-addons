@@ -174,16 +174,17 @@ end
 -- A material line of "Add item to Picks...": an AH material with its max price boxes and what it buys, the others read
 -- only. Returns whether it has boxes
 local function PickLine(w, line, l)
-    if l.station then -- a crafting station (FRV-740): the plan's price, no max price of yours
+    if l.station then -- a crafting station (FRV-740) or a material of it (FRV-1064): the plan's price, no max price of yours
         line.note:SetText((l.color or HINT) .. l.text .. "|r")
         return false
     end
     local bits = {}
+    local more = (l.more or 0) > 0 and string_format(", %s more for the %s", Count(l.more), l.moreFor) or "" -- (FRV-1064)
     if l.ah > 0 then
         bits[#bits + 1] = string_format("buys %s", Count(l.ah))
         if l.held > 0 then bits[#bits + 1] = string_format("%s yours", Count(l.held)) end
         if (l.vendor or 0) > 0 then bits[#bits + 1] = string_format("%s at a vendor", Count(l.vendor)) end
-        line.note:SetText(HINT .. table.concat(bits, ", ") .. "|r"
+        line.note:SetText(HINT .. table.concat(bits, ", ") .. more .. "|r"
             .. ((l.short or 0) > 0 and (ORANGE .. string_format(", %s not listed at it now", Count(l.short)) .. "|r") or ""))
         return true
     end
@@ -197,7 +198,7 @@ local function PickLine(w, line, l)
         bits[#bits + 1] = own > l.held and string_format("you have %s, uses %s", Count(own), Count(l.held))
             or string_format("you have %s", Count(l.held))
     end
-    line.note:SetText(HINT .. (bits[1] and table.concat(bits, ", ") or "nothing needed") .. "|r")
+    line.note:SetText(HINT .. (bits[1] and table.concat(bits, ", ") or "nothing needed") .. more .. "|r")
     return false
 end
 
@@ -208,7 +209,7 @@ local function SnipeLine(line, e)
     elseif e.flip then
         line.note:SetText(WHITE .. string_format("buys %s", Count(e.missing)) .. "|r" .. HINT .. ", max. price " .. Money(e.price) .. "|r")
     elseif e.sniped then -- (a crafting station, FRV-740)
-        line.note:SetText(HINT .. (e.paused and "in the sniper already, paused|r" or "the sniper already buys one|r"))
+        line.note:SetText(HINT .. (e.paused and "in the sniper already, paused|r" or e.mat and "the sniper already buys the station or its materials|r" or "the sniper already buys one|r"))
     elseif e.missing <= 0 then
         line.note:SetText(HINT .. string_format("you hold all %s", Count(e.need)) .. "|r")
     else
@@ -357,6 +358,8 @@ local function Confirm(w)
         local buys = w.needs and w.needs.buys or {}
         if buys[1] and FM.SnipeFromPlan(Name(w.key), buys, buys[1].key, "add", nil) then
             w:Hide()
+            local vendor = FM.StationVendorText(preview.pick):match("vendor: (.+)$") -- (for its crafting station, FRV-1064)
+            if vendor then FM.Print(Name(w.key) .. " also needs from a vendor: " .. vendor .. ".") end
             if FM.AcceptPick then FM.AcceptPick(w.key) end -- its pick of the plan, when it is one, is accepted (FRV-626)
         end
         return

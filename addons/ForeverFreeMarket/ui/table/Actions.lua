@@ -182,7 +182,8 @@ local function PickToSniper(pick, mode, tab)
         FM.Print("Nothing to snipe for " .. Name(pick.key) .. ": what it buys at the AH is sold per auction, only stackable"
             .. " items (commodities) can be sniped. Nothing added.")
     else
-        FM.Print("Nothing to snipe for " .. Name(pick.key) .. ": what it needs comes from a vendor or your bags.")
+        FM.Print("Nothing to snipe for " .. Name(pick.key) .. ": what it needs comes from a vendor or your bags"
+            .. FM.StationVendorText(pick) .. ".")
     end
     if FM.AcceptPick and FM.AcceptPick(pick.key) then FM.RefreshTable() end
 end

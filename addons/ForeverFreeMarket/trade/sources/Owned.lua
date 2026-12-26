@@ -579,7 +579,10 @@ local function StockReads()
             reads[row.key or ""] = true
             for _, g in ipairs(type(row.craft) == "table" and row.craft.reagents or {}) do reads[g.key] = true end
             for _, b in ipairs(type(row.buys) == "table" and row.buys or {}) do reads[b.key or ""] = true end
-            for _, s in ipairs(type(row.stations) == "table" and row.stations or {}) do reads[s.key or ""] = true end -- FRV-740
+            for _, s in ipairs(type(row.stations) == "table" and row.stations or {}) do -- FRV-740, FRV-1064
+                reads[s.key or ""] = true
+                for _, key in ipairs(FM.StationKeys and FM.StationKeys(s, false, row) or {}) do reads[key] = true end
+            end
         end
     end
     return reads

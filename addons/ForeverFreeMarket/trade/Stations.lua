@@ -10,12 +10,13 @@ local _, FM = ...
 -- with crafts left needs another: what was bought before counts no more.
 --
 -- pick.stations = the stations of a pick, in the recipe's order, as its plan saw them: { key, name, how, price, from,
--- shared, ah, learn, short, gap, mat, mats, crafts, secs, done } each. how:
+-- shared, ah, learn, short, gap, mat, mats, crafts, secs, done, parts } each. how:
 --   held       one in your bags, bank or mail
 --   placed     you placed one that still stands
 --   buy        none of yours: one from the AH at `price`, in the sniper's list (FM.PickBuysLeft) and the Buy tab's
---   craft      none of yours, its recipe learned and its materials (`price`) cheaper than one on the AH (`ah`, nil: none)
---   blueprint  its Blueprint (`learn`) learned and one crafted (`price`: its materials), FRV-454
+--   craft      none of yours, its recipe learned and its materials (`price`; each in `parts`, FM.StationParts) cheaper than
+--              one on the AH (`ah`, nil: none); those missing go to the sniper as one it buys does (FRV-1064)
+--   blueprint  its Blueprint (`learn`) learned and one crafted (`price`: its materials, `parts` too), FRV-454
 --   ride       another pick of the plan gets it (`from`: that pick's item)
 --   make       its recipe learned, no price known for it or its materials
 --   none       none of yours and none to be had now
@@ -31,6 +32,7 @@ local ipairs = ipairs
 local tonumber = tonumber
 local tostring = tostring
 local math_max = math.max
+local math_min = math.min
 local math_floor = math.floor
 local math_ceil = math.ceil
 local string_format = string.format
@@ -130,6 +132,7 @@ function FM.StationCast(spell)
     if not item then return false end
     local mine = Placed(nil, true)
     if mine ~= EMPTY then mine[tostring(item)] = FM.Now() end
+    if FM.SnipeFollowStock then FM.SnipeFollowStock() end -- (one stands: the sniper buys nothing more for it, FRV-1064)
     if FM.trade and FM.TableAnyShown() and FM.RefreshTable then FM.RefreshTable() end
     return true
 end
@@ -297,7 +300,7 @@ function FM.StationSniped(key)
     return left >= 1, left >= 1 and paused
 end
 
--- Why a click sends no station of a pick whose station the sniper has (FM.StationSniped)
+-- Why a click sends no station of a pick, nor its materials, while the sniper gets one already (FM.StationElsewhere)
 function FM.StationSnipedText(paused)
     return paused and "the sniper has the crafting station it needs, paused: resume it there"
         or "the sniper already buys the crafting station it needs, one is enough"
@@ -321,8 +324,402 @@ function FM.PickBrings(pick, tools)
     return out
 end
 
+---------------------------------------------------------------- the materials of a station a pick crafts (FRV-1064)
+
+-- What one station is crafted from as the plan prices its recipe, for its entry (s.parts, plain data): { { key, n = units
+-- per craft, unit = what one counts at, vendor = true for one a vendor sells, top = the most a unit may cost at the AH,
+-- cap = what a price threshold may raise that to, makes, parts = of one the plan crafts itself, its own } }. All at their
+-- top prices are never more than the finished station at the AH (ah, nil: none there). row: the Camping recipe's;
+-- ladder(key): the AH's levels of an item
+function FM.StationParts(row, ah, ladder)
+    if type(row) ~= "table" or type(row.parts) ~= "table" then return nil end
+    local bought = {}
+    local function Read(list, crafts)
+        local out = {}
+        for i, m in ipairs(list) do
+            local e = { key = m.key, n = tonumber(m.n) or 1, unit = tonumber(m.unit) }
+            local units = math_ceil(e.n * crafts - 0.001)
+            if m.src == "craft" and type(m.parts) == "table" and m.parts[1] then
+                e.makes = math_max(1, tonumber(m.sure) or tonumber(m.makes) or 1)
+                e.parts = Read(m.parts, math_ceil(units / e.makes - 0.001))
+            elseif m.src == "vendor" or m.atVendor then
+                e.vendor, e.unit = true, tonumber(m.vendorUnit) or e.unit
+            elseif e.unit then
+                local left, top = units, e.unit
+                for _, level in ipairs(ladder and ladder(e.key) or EMPTY) do
+                    if left <= 0 then break end
+                    top, left = math_max(top, level[1]), left - level[2]
+                end
+                e.top = math_max(1, math_floor(top))
+            end
+            if not e.parts then bought[#bought + 1] = { e = e, n = units } end
+            out[i] = e
+        end
+        return out
+    end
+    local parts = Read(row.parts, 1)
+    local gold, vendor = 0, 0
+    for _, b in ipairs(bought) do
+        if b.e.vendor then vendor = vendor + b.n * (b.e.unit or 0) else gold = gold + b.n * (b.e.top or 0) end
+    end
+    for _, b in ipairs(ah and gold > 0 and bought or EMPTY) do
+        if b.e.top then
+            b.e.cap = math_max(1, math_floor(b.e.top * (ah - vendor) / gold))
+            b.e.top = math_min(b.e.top, b.e.cap)
+        end
+    end
+    return parts
+end
+
+-- The materials of a pick's station: its entry's, for a pick frozen before they were saved with it read again from the
+-- recipe: its row of the crafts shown, else what the recipe lists, priced as units a pick buys again (FM.PickRebuy)
+local reread = setmetatable({}, { __mode = "k" })
+local function PartsOf(pick, s)
+    if type(s.parts) == "table" then return s.parts end
+    if s.how ~= "craft" and s.how ~= "blueprint" then return nil end
+    local crafts = type(FM.trade) == "table" and FM.trade.crafts or EMPTY
+    local known = reread[s]
+    if known and known.crafts == crafts and known.sources == FM.sources then return known.parts end
+    local parts
+    if FM.EachCrafterRow then
+        FM.EachCrafterRow(crafts, function(row)
+            if parts or row.key ~= s.key or not row.craft.camping or row.missing then return end
+            if (FM.CraftOtherChar and FM.CraftOtherChar(row.craft) or nil) == pick.char then parts = FM.StationParts(row, s.ah) end
+        end)
+    end
+    local sources = FM.sources
+    local own = not parts and type(sources) == "table" and (type(sources.byChar) == "table" and sources.byChar[pick.char or sources.me]
+        or not pick.char and sources.byKey)
+    local craft = own and own[s.key]
+    if type(craft) == "table" and type(craft.reagents) == "table" and FM.PickRebuy then
+        local list = {}
+        for i, g in ipairs(craft.reagents) do
+            local price = FM.PickRebuy(pick, g.key)
+            list[i] = { key = g.key, n = g.n, unit = price.unit, src = price.vendor and "vendor" or "ah" }
+        end
+        parts = FM.StationParts({ parts = list }, s.ah)
+    end
+    reread[s] = { crafts = crafts, sources = sources, parts = parts }
+    return parts
+end
+
+-- The units a pick's own AH purchases of an item got since its plan (0 for one it does not buy)
+local function GotFor(pick, key)
+    local n = 0
+    for _, b in ipairs(type(pick.buys) == "table" and FM.UnitsBought and pick.buys or EMPTY) do
+        if b.key == key then n = n + (tonumber(b.ah) or 0) end
+    end
+    return n > 0 and math_min(n, FM.UnitsBought(pick, key, true)) or 0
+end
+
+-- The units of yours a pick has a claim on for its own crafts: those its plan set aside and those bought for it, for the
+-- crafts it has left
+local function Claim(pick, key)
+    if not FM.PickNeeds or (FM.PickDone and FM.PickDone(pick)) then return 0 end
+    local n = FM.PickNeeds(pick, key) + GotFor(pick, key)
+    local _, target, left
+    if FM.PickProgress then _, target, left = FM.PickProgress(pick) end
+    return target and target > 0 and math_ceil(n * left / target - 0.001) or n
+end
+
+-- The units of an item left for a pick's station: yours (another character's pick: that character's as last read, and what
+-- was bought since for no pick's crafts, which waits with you to be sent) without those its own crafts or another pick of
+-- the plan shown need. logged: without a purchase that waits for the server's answer
+local function Spare(pick, s, key, logged)
+    local flight = not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
+    local mine = not pick.char or AllStock()
+    local links = mine and FM.PlanLinks and FM.PlanLinks() or nil
+    local free = links and links.Free and links.Free(key) or nil
+    local shown
+    for _, p in ipairs(ShownPicks() or EMPTY) do
+        if p.key == pick.key and p.char == pick.char and not p.extra and not p.hiddenNow then shown = p end
+    end
+    if free then
+        -- (the links know the plan shown: a pick out of scope or one of a dialog has its claim on top, a flip's units too)
+        if logged and FM.SnipeInFlight then free = free - FM.SnipeInFlight(key) end
+        for _, p in ipairs(ShownPicks() or EMPTY) do
+            if p.kind == "flip" and not p.extra and not p.hiddenNow then free = free - Claim(p, key) end
+        end
+        if not shown or shown.planAt ~= pick.planAt then free = free + (shown and Claim(shown, key) or 0) - Claim(pick, key) end
+        return math_max(0, free)
+    end
+    local claims = Claim(pick, key)
+    for _, p in ipairs(ShownPicks() or EMPTY) do
+        if not p.extra and not p.hiddenNow and p.key ~= pick.key and (mine or p.char == pick.char) then claims = claims + Claim(p, key) end
+    end
+    if mine then
+        local all, _, mail = Yours(key)
+        return math_max(0, all + mail + flight - claims)
+    end
+    local there, sent = 0, 0
+    for _, c in ipairs(FM.OtherCharsStock and FM.OtherCharsStock(key) or EMPTY) do
+        if c.char == pick.char then there = there + (tonumber(c.all) or 0) end
+    end
+    if FM.BoughtSince and type(pick.planAt) == "number" then
+        local at = tonumber(Placed(pick.char)[s.key]) -- (what went into one it placed is used up)
+        sent = (FM.BoughtSince(key, math_max(pick.planAt, at or 0)) or 0) + flight
+        for _, p in ipairs(ShownPicks() or EMPTY) do
+            if not p.hiddenNow then sent = sent - GotFor(p, key) end
+        end
+    end
+    return math_max(0, there - claims) + math_max(0, sent)
+end
+
+-- The units of an item there that are for another station crafted before this one: the pick's own before it, and those of the
+-- picks of the plan shown before it; the same station once, one is enough for all
+local function Ahead(pick, s, key, logged, upTo)
+    local n, seen = 0, { [s.key] = true }
+    local function Add(p, stop)
+        for _, o in ipairs(type(p.stations) == "table" and p.stations or EMPTY) do
+            if o == stop then return end
+            local takes = false
+            for _, k in ipairs(not seen[o.key] and FM.StationKeys(o, false, p) or EMPTY) do takes = takes or k == key end
+            for _, m in ipairs(takes and FM.StationMats(p, o, logged, upTo) or EMPTY) do
+                if m.key == key then n, seen[o.key] = n + m.have, true end
+            end
+        end
+    end
+    for _, p in ipairs(ShownPicks() or EMPTY) do
+        if p.key == pick.key and p.char == pick.char then break end
+        if not p.extra and not p.hiddenNow and (p.char == pick.char or AllStock()) then Add(p) end
+    end
+    Add(pick, s)
+    return n
+end
+
+-- The materials one station of a pick takes while the pick is to craft it: { { key, need, have, left, unit, vendor, top,
+-- cap, craft = true for one crafted itself, whose own materials follow, depth }, ... }, each item once; what is missing at
+-- what it counts at, and the same for all of them. nil when it crafts none now (it has one, needs none, is completed) or
+-- nothing tells what it takes. have: units of yours no pick needs for its crafts. logged, upTo: as FM.PickBuysLeft's
+function FM.StationMats(pick, s, logged, upTo)
+    if (s.how ~= "craft" and s.how ~= "blueprint") or pick.kind == "level" or (FM.PickDone and FM.PickDone(pick)) then return nil end
+    if not Needed(pick, s) or Now(pick, s) ~= s.how then return nil end
+    local parts = PartsOf(pick, s)
+    if not parts or not parts[1] then return nil end
+    local list, at, spare, missing, whole = {}, {}, {}, 0, 0
+    local function Walk(from, crafts, all, depth)
+        for _, e in ipairs(from) do
+            local need, full = math_ceil(e.n * crafts - 0.001), math_ceil(e.n * all - 0.001)
+            if not spare[e.key] then
+                local later = upTo and FM.BoughtSince and FM.BoughtSince(e.key, upTo) or 0
+                spare[e.key] = math_max(0, Spare(pick, s, e.key, logged or upTo) - Ahead(pick, s, e.key, logged, upTo) - later)
+            end
+            local have = math_min(need, spare[e.key])
+            spare[e.key] = spare[e.key] - have
+            local line = at[e.key]
+            if not line and need > 0 then
+                line = { key = e.key, need = 0, have = 0, left = 0, unit = e.unit, vendor = e.vendor, top = e.top, cap = e.cap,
+                    craft = e.parts ~= nil or nil, depth = depth }
+                at[e.key], list[#list + 1] = line, line
+            end
+            if line then
+                line.need, line.have, line.left = line.need + need, line.have + have, line.left + need - have
+                if e.top and (not line.top or e.top > line.top) then line.top, line.cap = e.top, e.cap end
+            end
+            if e.parts then
+                Walk(e.parts, math_ceil((need - have) / e.makes - 0.001), math_ceil(full / e.makes - 0.001), depth + 1)
+            else
+                missing, whole = missing + (need - have) * (e.unit or 0), whole + full * (e.unit or 0)
+            end
+        end
+    end
+    Walk(parts, 1, 1, 1)
+    return list, missing, whole
+end
+
+-- The units of an item a pick still buys at the AH for the station it crafts, by what is saved (trade/PickState.lua: a
+-- purchase of them accepts it); 0 for none
+function FM.StationMatLeft(pick, key)
+    local n = 0
+    for _, s in ipairs(type(pick.stations) == "table" and pick.stations or EMPTY) do
+        for _, m in ipairs(FM.StationMats(pick, s, true) or EMPTY) do
+            if m.key == key and not m.craft and not m.vendor then n = n + m.left end
+        end
+    end
+    return n
+end
+
+-- Every item a station is crafted from, for what looks whether their units moved and for the shopping list. bought: only
+-- those bought at the AH. pick: whose station it is, for one frozen before they were saved with it
+function FM.StationKeys(s, bought, pick)
+    local keys = {}
+    local function Add(parts)
+        for _, e in ipairs(type(parts) == "table" and parts or EMPTY) do
+            if not bought or not (e.vendor or e.parts) then keys[#keys + 1] = e.key end
+            Add(e.parts)
+        end
+    end
+    Add(pick and PartsOf(pick, s) or s.parts)
+    return keys
+end
+
+-- The purchase a station is for a pick that buys nothing else at the AH: the station, or the first material of one it
+-- crafts, and its price; nil for none
+function FM.StationMain(s)
+    if s.how == "buy" then return s.key, s.price end
+    local function First(parts)
+        for _, e in ipairs(type(parts) == "table" and parts or EMPTY) do
+            if e.top then return e.key, e.top end
+            local key, top = First(e.parts)
+            if key then return key, top end
+        end
+    end
+    return First(s.parts)
+end
+
+-- "5 Medium Leather, 2 Coarse Thread": the units missing of a station's materials (FM.StationMats), of those bought at the
+-- AH or (vendor) at a vendor; nil for none
+local function Missing(list, vendor)
+    local parts = {}
+    for _, m in ipairs(list or EMPTY) do
+        if not m.craft and m.left > 0 and (m.vendor or false) == vendor then
+            parts[#parts + 1] = FM.FormatCount(m.left) .. " " .. tostring(FM.GetName(m.key))
+        end
+    end
+    return parts[1] and table.concat(parts, ", ") or nil
+end
+
+-- What a pick still needs from a vendor for the station it crafts, which the sniper cannot buy: "; from a vendor: 3 Fine
+-- Thread, 2 Simple Wood" for the end of a line, "" for nothing
+function FM.StationVendorText(pick)
+    local parts = {}
+    for _, s in ipairs(type(pick) == "table" and type(pick.stations) == "table" and pick.stations or EMPTY) do
+        parts[#parts + 1] = Missing(FM.StationMats(pick, s), true)
+    end
+    return parts[1] and "; from a vendor: " .. table.concat(parts, ", ") or ""
+end
+
+-- The step before the one that crafts a station: "buy 5 Medium Leather for the Tanning Rack (from a vendor: 3 Fine
+-- Thread)"; nil when nothing is missing
+local function MatsStep(s, list)
+    local ah, vendor = Missing(list, false), Missing(list, true)
+    if ah then return string_format("buy %s for the %s", ah, s.name) .. (vendor and " (from a vendor: " .. vendor .. ")" or "") end
+    return vendor and string_format("buy %s from a vendor for the %s", vendor, s.name) or nil
+end
+
+-- A material of a station: "5 at the AH up to 1s 50c, you have 2, 3 to buy", and its color (nil: nothing missing)
+function FM.StationMatText(m)
+    local text = FM.FormatCount(m.need) .. (m.craft and " crafted" or m.vendor and " from a vendor" .. (m.unit and ", " .. M(m.unit) .. " each" or "")
+        or " at the AH" .. (m.top and " up to " .. M(m.top) or ""))
+    if m.left <= 0 then return text .. ", you have " .. (m.need == 1 and "it" or "them"), nil end
+    return text .. (m.have > 0 and ", you have " .. FM.FormatCount(m.have) or "") .. ", " .. FM.FormatCount(m.left)
+        .. (m.craft and " to craft" or " to buy"), ORANGE
+end
+
+-- The lines under a station's in a pick's tooltip: each material of one it crafts, { label, text }
+function FM.StationMatLines(pick, s)
+    local lines = {}
+    for i, m in ipairs(FM.StationMats(pick, s) or EMPTY) do
+        local text, color = FM.StationMatText(m)
+        lines[i] = { string.rep("  ", m.depth) .. tostring(FM.GetName(m.key)), (color or "|cFFFFFFFF") .. text .. "|r" }
+    end
+    return lines
+end
+
+-- A pick of the plan shown that still needs a station, and its entry of it; nil once it is completed, hidden or gone, or
+-- needs none (any more)
+local function Needing(key, char, station)
+    local hidden = FM.HiddenPicks and FM.HiddenPicks() or EMPTY
+    for _, p in ipairs(ShownPicks() or EMPTY) do
+        if p.key == key and p.char == char and not p.hiddenNow and not hidden[key] and not (FM.PickDone and FM.PickDone(p)) then
+            for _, s in ipairs(type(p.stations) == "table" and p.stations or EMPTY) do
+                if s.key == station and Needed(p, s) then return p, s end
+            end
+        end
+    end
+    return nil
+end
+
+-- What the sniper's entry of an item has in a pick's place for the materials "Snipe materials..." sent for a station (FRV-1064,
+-- FM.SnipeFromPlan): "camp:<station>@<character>#<pick>><other pick>", no item key, so it is no pick of the station itself. The
+-- character: another one's pick; the pick: the one of the plan shown it was sent for, none for an item that is no pick (a Craft
+-- row); the other pick: the one whose station that pick shares ("Snipe materials..." counts one of its own for it)
+function FM.StationTrace(key, pick)
+    local p, s = Needing(pick.key, pick.char, key)
+    local other = p and s.how == "ride" and Provider(p, s) or nil
+    return "camp:" .. key .. "@" .. (pick.char or "") .. "#" .. (p and p.key or "")
+        .. (other and other.char == pick.char and ">" .. other.key or "")
+end
+
+-- Its station, character and picks (nil: your own; none); nil for a pick's key
+local function OfTrace(id)
+    if type(id) ~= "string" then return nil end
+    local key, char, of, other = id:match("^camp:([^@]+)@([^#]*)#([^>]*)>?(.*)$")
+    local picks = {}
+    for _, p in ipairs({ of, other }) do if p ~= "" then picks[#picks + 1] = p end end
+    return key, char ~= "" and char or nil, picks
+end
+
+-- Its name for the sniper's tooltip, "a Tanning Rack to craft"; nil for a pick's key
+function FM.StationTraceName(id)
+    local key, char = OfTrace(id)
+    return key and FM.StationName(tostring(FM.GetName(key))) .. " to craft" .. (char and " (" .. char .. ")" or "") or nil
+end
+
+-- The most the sniper still buys of an item for such an entry (FM.SnipeFollowPlan): 0 once the station is there or none of its
+-- picks needs it any more (completed, hidden, removed), as for one sent by a click; what the one of them that crafts it is
+-- missing (mats[pick][station][item]); nil: as it is, while they need it and none crafts it, for no pick and for picks the list
+-- followed says nothing of (mats has every pick of that list, one that is gone without units)
+function FM.StationTraceLeft(id, item, mats)
+    local key, char, picks = OfTrace(id)
+    if not key then return nil end
+    if Units({ char = char }, key) > 0 or not char and FM.StationPlaced(key) ~= nil then return 0 end
+    local needed, over = false, false
+    for _, of in ipairs(picks) do
+        local p, s = Needing(of, char, key)
+        -- (one bought for another character's pick, waiting with you to be sent: only that pick knows since when)
+        if p and Units(p, key) > 0 then return 0 end
+        if p and FM.StationMats(p, s) then
+            return mats[of] and (mats[of][key] and mats[of][key][item] or 0) or nil
+        end
+        if p then needed = true elseif mats[of] then over = true end
+    end
+    return over and not needed and 0 or nil
+end
+
+-- Whether the sniper gets a station (its item) for this character without this pick: it buys one for another pick (or your
+-- own number), or the materials another pick of the plan shown crafts it from, or "Snipe materials..." sent: one is enough
+-- for all (FRV-740). mats: the pick crafts it, so one the sniper buys for the pick itself counts too; own: its materials
+-- for the pick itself too (that dialog, which adds to them). The second value: what it has is paused, the third: it has the
+-- materials
+function FM.StationElsewhere(pick, key, mats, own)
+    local sniped, paused = FM.StationSniped(key)
+    if sniped then
+        local mine = 0
+        for _, e in ipairs(not mats and FM.SnipeTrace and FM.SnipeTrace(key) or EMPTY) do
+            if e.mine and e.pick == pick.key then mine = mine + (tonumber(e.left) or 0) end
+        end
+        return mine < 1, mine < 1 and paused
+    end
+    if FM.SnipeTraced then
+        sniped, paused = FM.SnipeTraced(function(id)
+            local station, char = OfTrace(id)
+            return station == key and char == pick.char
+        end)
+        if sniped then return true, paused, true end
+    end
+    for _, p in ipairs(FM.SnipeTrace and FM.IsSniped and FM.PickBuysLeft and ShownPicks() or EMPTY) do
+        if (own or p.key ~= pick.key) and p.char == pick.char and Gets(p, { key = key }) then
+            local crafts, others = {}, {} -- what it still buys of an item for its crafts, and for the station
+            for _, b in ipairs(FM.PickBuysLeft(p)) do
+                local of = b.mat == key and others or crafts
+                of[b.key] = (of[b.key] or 0) + (b.ah or 0)
+            end
+            for item in pairs(others) do
+                for _, e in ipairs(FM.IsSniped(item) and FM.SnipeTrace(item) or EMPTY) do
+                    if e.mine and e.pick == p.key and (tonumber(e.left) or 0) > (crafts[item] or 0) then
+                        local saved = FM.SnipeSaved and FM.SnipeSaved(item)
+                        return true, saved ~= nil and saved.paused == true, true
+                    end
+                end
+            end
+        end
+    end
+    return false, false
+end
+
 -- The gold of a pick's Invest that its stations need no more: one bought (by the purchase log, as of upTo), one it has
--- (a crafted one: not when it was crafted after upTo)
+-- (a crafted one: not when it was crafted after upTo), of one to craft the part of its materials that is there (FRV-1064)
 function FM.StationsPaid(pick, upTo)
     local gold = 0
     for _, s in ipairs(type(pick.stations) == "table" and pick.kind ~= "level" and pick.stations or EMPTY) do
@@ -335,6 +732,9 @@ function FM.StationsPaid(pick, upTo)
         elseif (s.how == "craft" or s.how == "blueprint") and (now == "held" or now == "placed")
             and not (upTo and FM.CraftedSince and (FM.CraftedSince(s.key, upTo, nil, nil, pick.char) or 0) > 0) then
             gold = gold + (tonumber(s.price) or 0) + (tonumber(s.learn) or 0)
+        else
+            local list, missing, whole = FM.StationMats(pick, s, false, upTo)
+            if list and whole > 0 then gold = gold + math_floor((tonumber(s.price) or 0) * (1 - missing / whole) + 0.5) end
         end
     end
     return gold
@@ -351,10 +751,16 @@ end
 -- planned: as its plan saw it, for a text saved while the plan is made ("Add item to Picks..." shows it as it is)
 local function StepOf(pick, s, how, planned)
     local a = FM.StationName(s.name)
-    if how == "held" or how == "bought" or how == "blueprint" then return "use your " .. s.name end
+    local mats = not planned and (how == "craft" or how == "blueprint") and FM.StationMats(pick, s) or nil
+    if mats then
+        -- its materials first, while one is missing (FRV-1064)
+        local buy = MatsStep(s, mats)
+        return (buy and buy .. "|cFF999999  >  |r" or "") .. string_format("craft %s and use it", a)
+    end
+    if how == "held" or how == "bought" then return "use your " .. s.name end
     if how == "placed" then return string_format("use the %s you placed", s.name) end
     if how == "buy" then return string_format("buy %s up to %s and use it", a, M(s.price)) end
-    if how == "craft" then return string_format("craft %s (materials %s) and use it", a, M(s.price)) end
+    if how == "craft" or how == "blueprint" then return string_format("craft %s (materials %s) and use it", a, M(s.price)) end
     if how == "make" then return string_format("craft %s and use it", a) end
     if how == "ride" then
         local of = not planned and Provider(pick, s)

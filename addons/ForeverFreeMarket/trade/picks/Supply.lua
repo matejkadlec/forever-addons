@@ -450,6 +450,10 @@ local function Tools(craft, reasons, c, camp)
         st.list[#st.list + 1] = e
         reasons[#reasons + 1] = { "t", #st.list }
     end
+    -- what one the pick crafts takes (FRV-1064), nil for one it buys
+    local function Parts(s, how, of, ahPrice)
+        return how == "craft" and FM.StationParts(FM.PicksCampRow(s, of), ahPrice, Ladder) or nil
+    end
     local function UseBlueprint(s, bp, ahPrice)
         -- it beat one on the AH: when the pick fails with it, EvaluateKind judges it again buying that one
         if ahPrice then PP.P.blueprintOverAH = true end
@@ -457,7 +461,7 @@ local function Tools(craft, reasons, c, camp)
         st.cost = st.cost + bp.cost
         st.price, st.name, st.blueprint = bp.cost, bp.name, bp
         st.made[#st.made + 1] = bp.name
-        Station(s, "blueprint", { price = bp.mats, learn = bp.price, ah = ahPrice })
+        Station(s, "blueprint", { price = bp.mats, learn = bp.price, ah = ahPrice, parts = FM.StationParts(bp.row, ahPrice, Ladder) })
     end
     for _, name in ipairs(craft.tools or EMPTY) do
         local s = stations[name]
@@ -539,7 +543,7 @@ local function Tools(craft, reasons, c, camp)
                 st.cost = st.cost + (shared and part or price)
                 st.price, st.name = price, name
                 Station(s, how, { price = price, ah = how == "craft" and ahPrice or nil, shared = shared and group.n or nil,
-                    part = part or nil })
+                    part = part or nil, parts = Parts(s, how, craft, ahPrice) })
             elseif s.learned then
                 Station(s, "make")
             else
@@ -578,6 +582,7 @@ local function Tools(craft, reasons, c, camp)
                 st.try = st.try or {}
                 st.try[s.name] = FM.CampCostText(s.name, price)
                 e.price, e.ah, e.paid = price, how == "craft" and ahPrice or nil, true
+                e.parts = Parts(s, how, m.craft, ahPrice)
             end
             if not price and not s.learned then conf = conf * 0.8 end
             Station(s, price and how or s.learned and "make" or "none", e)

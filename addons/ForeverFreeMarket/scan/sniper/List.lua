@@ -364,16 +364,18 @@ end
 -- The end of a pick's chat line (FRV-608): its AH purchases the click left out, bought in full since the plan (trace.bought
 -- = { { key, units }, ... }, ui/table/Tooltips.lua SnipeTargets): "; bought since the plan: 64 Turtle Scale, 8 Heavy
 -- Silken Thread". Without it a click named only the rest, as if the bought ones had never been sent. Then the crafting
--- stations it left out because the sniper has one (trace.shared, FRV-740)
+-- stations it left out because the sniper has one (trace.shared, FRV-740), last what a station the pick crafts needs from a
+-- vendor (trace.vendor, FM.StationVendorText, FRV-1064)
 local function BoughtText(trace)
     local list = trace and type(trace.bought) == "table" and trace.bought or {}
     local parts, text = {}, ""
     for i, b in ipairs(list) do parts[i] = FM.FormatCount(b.units) .. " " .. Name(b.key) end
     if parts[1] then text = "; bought since the plan: " .. table_concat(parts, ", ") end
     for _, s in ipairs(trace and type(trace.shared) == "table" and trace.shared or {}) do
-        text = text .. "; " .. Name(s.key) .. " not added: " .. (s.paused and "in the sniper already, paused" or "the sniper already buys one")
+        text = text .. "; " .. Name(s.key) .. " not added: " .. (s.mats and "its materials are in the sniper already"
+            or s.paused and "in the sniper already, paused" or "the sniper already buys one")
     end
-    return text
+    return text .. (trace and trace.vendor or "")
 end
 
 -- An item sent without a plan (FRV-506): no units, no number of its own (an item that is not in the list has none, also
@@ -452,7 +454,8 @@ end
 -- sums up, also after a restart); one chat line names each item once, the window opens with mainKey loaded (the AH
 -- open). trace = { pick = the pick's item key, at = its plan's time, bought } (FRV-143): the picks each item is sniped
 -- for are remembered; a pick sent again adds what it is short of (AddFromTable, FRV-608), and when that is nothing for
--- every item its chat line says so. bought: the purchases the line names as bought since the plan (BoughtText)
+-- every item its chat line says so. bought: the purchases the line names as bought since the plan (BoughtText). Without a
+-- trace a purchase for a crafting station (its camp, FM.StationTrace, FRV-1064) is remembered as that station's
 function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
     -- the sniper off (FRV-253): a pick of several materials is refused too, nothing is added (review round 1 of PR 108)
     if FM.SniperEnabled and not FM.SniperEnabled() then
@@ -475,16 +478,16 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
         end
         buys = merged
         trace = { pick = trace.pick, at = trace.at, name = name, bought = trace.bought, lost = trace.lost,
-            shared = trace.shared }
+            shared = trace.shared, vendor = trace.vendor }
     end
     if type(buys) ~= "table" or #buys <= 1 then
         local b = type(buys) == "table" and buys[1]
-        return b and FM.SnipeFromTable(b.key, b.price, b.units, mode, trace) or false
+        return b and FM.SnipeFromTable(b.key, b.price, b.units, mode, trace or b.camp and { pick = b.camp, name = name }) or false
     end
     local order, addedOf, before, skipped, first, restarted, hows, bare = {}, {}, {}, {}, nil, {}, {}, {}
     for _, b in ipairs(buys) do
         if before[b.key] == nil then before[b.key] = FM.IsSniped(b.key) end
-        local ok, why, more, how = AddFromTable(b.key, b.price, b.units, mode, restarted, trace)
+        local ok, why, more, how = AddFromTable(b.key, b.price, b.units, mode, restarted, trace or b.camp and { pick = b.camp })
         if ok then
             if addedOf[b.key] == nil then order[#order + 1] = b.key end
             addedOf[b.key] = (addedOf[b.key] or 0) + (more or 0)
@@ -557,24 +560,33 @@ end
 -- buy (FM.PickBuysLeft), never its plan's units again.
 -- Units of a pick's that are gone from your bags (sold, used by another craft; FRV-739: b.lost of its purchases) are bought
 -- again on top of what you clicked for, and no more once they are back (Retrace): FM.SnipeFollowStock, after your bags changed.
+-- The materials of a crafting station (b.mat, FRV-1064) only get fewer: a pick's units beyond its own purchases, no more than
+-- are missing; a station used up has them bought again only by the next click. Those "Snipe materials..." sent have an entry
+-- of their own (FM.StationTrace), which follows the pick they were sent for, or the one whose station it shares, the same way
+-- and ends once the station is there.
 -- reread = true: the plan shown was read again from what you hold (a light pass, FRV-768): units bought again are among a
 -- pick's purchases from then on and no longer named lost, which does not mean that they are back
 function FM.SnipeFollowPlan(picks, at, changed, reread, free)
     local s = Data()
     if not s or type(at) ~= "number" then return end
-    local plan, lostOf = {}, {}
+    local plan, lostOf, matsOf, campsOf = {}, {}, {}, {}
     for _, p in ipairs(type(picks) == "table" and picks or {}) do
         if type(p) == "table" and type(p.key) == "string" then
-            local units, lost = {}, {}
+            local units, lost, mats, camps = {}, {}, {}, {}
             -- a pick of the plan knows when it was planned; the lists of an edit (trade/calc/Light.lua ShownBuysLeft) hold
             -- what is still to buy already
             local planned = p.frozen or type(p.planAt) == "number" or type(p.buysAt) == "number"
             local buys = planned and FM.PickBuysLeft and FM.PickBuysLeft(p) or p.buys
             for _, b in ipairs(type(buys) == "table" and buys or {}) do
-                if type(b.key) == "string" and IsNumber(b.ah) and b.ah > 0 then units[b.key] = (units[b.key] or 0) + b.ah end
+                local of = b.mat and mats or units
+                if type(b.key) == "string" and IsNumber(b.ah) and b.ah > 0 then of[b.key] = (of[b.key] or 0) + b.ah end
+                if b.mat and type(b.key) == "string" and IsNumber(b.ah) then
+                    camps[b.mat] = camps[b.mat] or {}
+                    camps[b.mat][b.key] = (camps[b.mat][b.key] or 0) + b.ah
+                end
                 if type(b.key) == "string" and IsNumber(b.lost) then lost[b.key] = (lost[b.key] or 0) + b.lost end
             end
-            plan[p.key], lostOf[p.key] = units, lost
+            plan[p.key], lostOf[p.key], matsOf[p.key], campsOf[p.key] = units, lost, mats, camps
         end
     end
     local keys = {}
@@ -584,14 +596,19 @@ function FM.SnipeFollowPlan(picks, at, changed, reread, free)
     for _, key in ipairs(keys) do
         local saved = s.saved[key]
         local shares, keep, lost, follow = {}, {}, {}, false
-        for _, t in ipairs(TraceList(saved)) do
+        for _, t in ipairs((TracedNow(saved))) do
             -- only a pick this plan has (review round 1: a filter or profession you only look at keeps the others),
             -- and only one this character sent (FRV-169)
             local within = changed == true or t.pick == changed
             if (t.char == nil or t.char == me) and (t.at ~= at or within) and plan[t.pick] then
                 follow = true
-                shares[t.id], lost[t.id] = plan[t.pick][key] or 0, lostOf[t.pick][key]
+                local own = plan[t.pick][key] or 0
+                shares[t.id] = own + math_min(matsOf[t.pick][key] or 0, math_max(0, t.left - own))
+                lost[t.id] = lostOf[t.pick][key]
                 if within then keep[t.id] = true end
+            elseif (t.char == nil or t.char == me) and FM.StationTraceLeft then
+                local most = FM.StationTraceLeft(t.pick, key, campsOf)
+                if most then follow, shares[t.id] = true, math_min(most, t.left) end
             end
         end
         if follow then

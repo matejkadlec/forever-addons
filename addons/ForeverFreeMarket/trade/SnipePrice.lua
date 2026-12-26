@@ -144,6 +144,10 @@ function FM.SnipeThrTargets(targets, tabId, pick)
         end
         return targets
     end
-    for _, t in ipairs(targets) do t.price = FM.SnipeThrPrice(t.price, rule) end
+    for _, t in ipairs(targets) do
+        t.price = FM.SnipeThrPrice(t.price, rule)
+        -- (the materials of a crafting station: together no more than one at the AH, FRV-1064)
+        if t.cap then t.price = math_min(t.price, t.cap) end
+    end
     return targets
 end

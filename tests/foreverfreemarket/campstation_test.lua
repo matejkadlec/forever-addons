@@ -604,6 +604,25 @@ H.test("station time: a slow recipe that pays for the station alone takes no tim
     end
 end)
 
+H.test("station time: with a pick that pays for the station with the crafts it got the others need only that one (FRV-1049)", function()
+    -- two of 15 crafts of 10.5 s, neither enough for the station, and 15 of 40 s of which 13 fit after them, enough alone
+    local _, _, _, keys, out = Shared({ { 4800, 10 }, { 6000, 39.5 }, { 4800, 10 } }, 30000)
+    H.eq(keys, "811 812 813", "the three")
+    local with, at = {}, {}
+    for _, p in ipairs(out.picks) do
+        at[p.key], with[p.key] = p, p.stationWith or {}
+        H.eq(p.score + p.stationCost >= 30000, p.key == "812", p.key .. " and the station's price: " .. p.score + p.stationCost)
+    end
+    H.eq(at["812"].runs < 15, true, "with fewer crafts than it would make")
+    H.same(with, { ["811"] = { "812" }, ["812"] = {}, ["813"] = { "812" } }, "the others name that one alone")
+    H.eq(at["811"].onlyWith, "Only do with Pick #" .. at["812"].rank .. ".", "in the steps line")
+end)
+
+H.test("station time: of a few recipes the group that earns the most, not the first that fits (FRV-1049)", function()
+    local _, sum, _, keys = Shared({ { 5102, 82 }, { 5434, 69 }, { 4507, 22 }, { 2767, 25 } }, 33460)
+    H.same({ keys, sum > 10000 }, { "812 813", true }, "the second and third, not the third and fourth: " .. sum)
+end)
+
 H.test("station time: over random recipes, two that pay for a station together are enough for picks there, none at a loss", function()
     local seed, paid, cut = 1004, 0, 0
     local function Rnd(n)

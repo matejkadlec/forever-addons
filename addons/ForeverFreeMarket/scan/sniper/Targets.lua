@@ -304,6 +304,18 @@ function FM.SnipeTrace(key)
     return out
 end
 
+-- Whether the sniper still buys an item for a pick of the logged-in character that is(its key or FM.StationTrace) names; the
+-- second value: that item is paused
+function FM.SnipeTraced(is)
+    local s, me = Data(), FM.PlayerName()
+    for _, key in ipairs(s and s.list or {}) do
+        for _, t in ipairs((TracedNow(s.saved[key]))) do
+            if t.left > 0 and is(t.pick) and (t.char == nil or t.char == me) then return true, s.saved[key].paused == true end
+        end
+    end
+    return false, false
+end
+
 -- Whether an item is sniped for a pick of the logged-in character
 function FM.SnipeTracing()
     local s, me = Data(), FM.PlayerName()

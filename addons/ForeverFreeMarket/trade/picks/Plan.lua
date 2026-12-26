@@ -375,7 +375,7 @@ function FM.PlanPass(out, ctx)
             end
             while price and #members >= 2 do
                 -- the best rate; with too little time for all also in the order of what they earn a second there and in all,
-                -- and each time without the ones that earn least a second
+                -- and each time without the ones that earn least a second (of a few: whose loss leaves the best, FM.CampWorst)
                 local best, short
                 for _, by in ipairs({ "rate", "perSec", "score" }) do
                     local list = Without(members, nil)
@@ -384,7 +384,7 @@ function FM.PlanPass(out, ctx)
                         local group, slow = First(list)
                         if group and (not best or group.rate > best.rate) then best = group end
                         if not slow then break end
-                        list, short = Without(list, slow), true
+                        list, short = Without(list, FM.CampWorst(list, slow, First, Without)), true
                     end
                     if not short then break end
                 end
@@ -452,16 +452,16 @@ function FM.PlanPass(out, ctx)
                 end
                 if picks and total >= PP.P.minScore then
                     local rate = Rate({ score = total, invest = invest, secs = time })
+                    -- (a cut one pays alone when the crafts it got do; the others need only the first that pays, FRV-1049)
+                    local alone, pays = {}, nil
                     for j, pick in ipairs(picks) do
-                        pick.rate, pick.stationWith = rate, nil
-                        -- (a cut one pays alone when the crafts it got do)
-                        if not order[j].alone and not (order[j].cut and pick.score + pick.stationCost - price >= PP.P.minScore) then
-                            local keys = {}
-                            for _, other in ipairs(order[1].alone and { picks[1] } or picks) do
-                                if other ~= pick then keys[#keys + 1] = other.key end
-                            end
-                            pick.stationWith = keys
-                        end
+                        alone[j] = order[j].alone or order[j].cut and pick.score + pick.stationCost - price >= PP.P.minScore
+                        pays = pays or alone[j] and pick or nil
+                    end
+                    for j, pick in ipairs(picks) do
+                        local keys = {}
+                        for _, other in ipairs(pays and { pays } or picks) do if other ~= pick then keys[#keys + 1] = other.key end end
+                        pick.rate, pick.stationWith = rate, not alone[j] and keys or nil
                     end
                     found[#found + 1] = { picks = picks, rate = rate }
                     break
