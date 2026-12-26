@@ -9,8 +9,8 @@
 # (build_cooldowns.py), the Mining recipes generator (build_mining.py) and the PvP reward and enchant data
 # generators of ForeverPvPGearing (build_data.py, build_enchants.py), the crafting stations generator of
 # ForeverCraftQueue (build_stations.py), the tests of the comparison of a refactor's functions (scripts/same-code.py),
-# of the list of test files in tests/README.md and of the size rule of the AddOns' Lua files, and the tests of the issue labeler, the release script
-# and the daily releases (python3).
+# of the list of test files in tests/README.md and of the size rule of the AddOns' Lua files, and the tests of the issue labeler, the release script,
+# the daily releases and the release of the Market Data AddOn (python3).
 # Every part always runs;
 # the exit code is non-zero when any fails.
 # Usage: tests/run.sh (from anywhere in the repository)
@@ -111,6 +111,9 @@ python3 -B tests/github/test_release_addon.py || status=1
 
 echo "== Due releases tests"
 python3 -B tests/github/test_release_due.py || status=1
+
+echo "== Market Data release tests"
+python3 -B tests/github/test_release_market_data.py || status=1
 
 if [ "$status" -ne 0 ]; then
     echo "Tests FAILED" >&2

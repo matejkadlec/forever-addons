@@ -274,8 +274,9 @@ class PackTest(HouseTest):
 class AnswerTest(unittest.TestCase):
     """What the API answers, without a socket"""
 
-    def ask(self, path, token="t" * 24):
+    def ask(self, path, token="t" * 24, packs_token=""):
         handler = server.Handler.__new__(server.Handler)
+        handler.packs_token = packs_token
         handler.path, handler.command, handler.token = path, "GET", "t" * 24
         handler.headers = {"Authorization": "Bearer " + token}
         handler.send_json = lambda code, payload: answers.append((code, payload))
@@ -293,6 +294,28 @@ class AnswerTest(unittest.TestCase):
                 self.assertEqual(self.ask("/v1/pack" + query)[0], 400, query)
             for path in ("/v1/packs", "/v1/pack?region=eu&house=110"):
                 self.assertEqual(self.ask(path, "wrong")[0], 401, path)
+
+    def test_the_packs_token_reads_the_packs_alone(self):
+        packs = "p" * 24
+        with mock.patch.object(server, "packs_data", lambda: {"packs": []}), \
+                mock.patch.object(server, "pack_data", lambda region, house: {"house": house}):
+            for path in ("/v1/packs", "/v1/pack?region=eu&house=110"):
+                self.assertEqual(self.ask(path, packs, packs)[0], 200, path)
+                self.assertEqual(self.ask(path, packs_token=packs)[0], 200, path)  # the PC's token still does
+                self.assertEqual(self.ask(path, packs)[0], 401, path)  # not set on the server
+                self.assertEqual(self.ask(path, "")[0], 401, path)  # no token never matches an unset one
+        for path in ("/v1/status", "/v1/feed?since=0", "/v1/packs/", "/v1/else"):
+            self.assertEqual(self.ask(path, packs, packs)[0], 401, path)
+
+    def test_a_short_packs_token_is_not_accepted_and_stops_nothing(self):
+        for given, accepted in (("", ""), ("p" * 23, ""), ("p" * 24, "p" * 24)):
+            stub = types.SimpleNamespace(server_address=("", 8080), serve_forever=lambda: None)
+            with mock.patch.dict(os.environ, {"FEED_API_TOKEN": "t" * 24, "FEED_PACKS_TOKEN": given}), \
+                    mock.patch.object(server, "ThreadingHTTPServer", lambda *_: stub), \
+                    mock.patch.object(server.signal, "signal"), \
+                    mock.patch.object(server.Handler, "token", ""), mock.patch.object(server.Handler, "packs_token", ""):
+                self.assertEqual(server.serve(), 0)
+                self.assertEqual((server.Handler.token, server.Handler.packs_token), ("t" * 24, accepted))
 
     def test_the_pcs_answers_read_the_configured_houses_tables_alone(self):
         asked = []
