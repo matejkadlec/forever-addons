@@ -667,6 +667,8 @@ function FM.StationTraceLeft(id, item, mats)
     local needed, over = false, false
     for _, of in ipairs(picks) do
         local p, s = Needing(of, char, key)
+        -- (one bought for another character's pick, waiting with you to be sent: only that pick knows since when)
+        if p and Units(p, key) > 0 then return 0 end
         if p and FM.StationMats(p, s) then
             return mats[of] and (mats[of][key] and mats[of][key][item] or 0) or nil
         end

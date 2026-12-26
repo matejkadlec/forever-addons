@@ -2336,6 +2336,34 @@ H.test("station materials: those of a pick that shares a station or buys one end
     H.eq(State(), nil, "which leave with it")
 end)
 
+H.test("station materials: another character's leave once a finished one was bought for its pick (FRV-1064, review round 4)", function()
+    local FM, env, held, Pick, _, State, a, b = WithSniper()
+    a.char, b.char = "Bankalt", "Bankalt"
+    FM.trade.picks = { a, b }
+    local kinds = { craft = Pick("812", 2).stations, buy = Pick("812", 2, "buy").stations,
+        ride = { { key = SEWING, name = "Sewing Machine", how = "ride", from = "811" } } }
+    for how, stations in pairs(kinds) do
+        b.stations = stations
+        local bought = 0
+        FM.BoughtSince = function(key) return key == SEWING and bought or 0 end
+        FM.LinksStale()
+        local preview = Pick("812", 9)
+        preview.char = "Bankalt"
+        local needs = FM.SnipeNeeds(FM.AddPickLines({ pick = preview, row = {} }), function() return 0 end)
+        FM.SnipeFromPlan("Belt", needs.buys, needs.buys[1].key, "add", nil)
+        H.eq(FM.SnipeTrace(LEATHER)[1].left, 5, how .. ": sent")
+        local function Follow() env.clock = env.clock + 60 FM.LinksStale() FM.SnipeFollowPlan(FM.trade.picks, env.clock) end
+        -- one you hold for yourself is none of that character's
+        held[SEWING] = 1
+        Follow()
+        H.eq(State(), 5, how .. ": your own one changes nothing")
+        bought = 1
+        Follow()
+        H.eq(State(), nil, how .. ": bought for it, waiting to be sent: they leave")
+        held[SEWING] = nil
+    end
+end)
+
 H.test("station materials: units there count for one pick or station only (FRV-1064, review round 1)", function()
     local FM, env, held, Pick, _, _, a, b = WithSniper()
     -- the second pick crafts another station that takes the same leather
