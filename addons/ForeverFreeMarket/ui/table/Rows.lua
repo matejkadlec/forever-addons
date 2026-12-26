@@ -293,7 +293,7 @@ local function BuildRows(tab, lookup, v)
         return FM.LevelUpTabRows and FM.LevelUpTabRows(typed ~= "" and string_lower(typed) or nil, SortState(tab).list,
             tab.columns, lookup) or {}
     end
-    -- Buy (FRV-97, ui/Buy.lua): its list's groups, each sorted on its own under its heading; its own search
+    -- Buy (FRV-97, ui/buy/Rows.lua): its list's groups, each sorted on its own under its heading; its own search
     if tab.buy then
         return FM.BuyTabRows and FM.BuyTabRows(SortState(tab).list, tab.columns, lookup) or {}
     end

@@ -373,7 +373,7 @@ local function End(r, how)
     EndFor(r, how)
     if Q.watch == r then Q.watch = nil end
     if how == "silent" and r.sig then Q.over[r.sig] = r end
-    if FM.BuyCheckEnded then FM.BuyCheckEnded(r.key, r.bonus) end -- the Buy tab's bar (ui/Buy.lua)
+    if FM.BuyCheckEnded then FM.BuyCheckEnded(r.key, r.bonus) end -- the Buy tab's bar (ui/buy/Frames.lua)
     if FM.UpgradeCheckEnded then FM.UpgradeCheckEnded(r.key, r.bonus) end -- the Upgrades buy window (ui/UpgradeBuy.lua)
 end
 

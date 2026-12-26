@@ -551,7 +551,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
   - FRV-144: `R.watch` moved to `R.depth` in every bucket (the stronger reason, a second load changes nothing)
   - the default triggers of earlier versions converted once (FRV-765, FRV-771: the account's and each character's, changed ones kept)
 - `settingspanel_test.lua`
-  - the settings panel's two window priority dropdowns (FRV-219: three choices each, Standard by default, a choice saved and applied at once without a new plan) and number inputs (`ui/SettingsPanel.lua`, FRV-86: gold, silver and copper as one value, clamping, nothing typed keeps the saved value, Esc, a change plans again)
+  - the settings panel's two window priority dropdowns (FRV-219: three choices each, Standard by default, a choice saved and applied at once without a new plan) and number inputs (`ui/settings/`, FRV-86: gold, silver and copper as one value, clamping, nothing typed keeps the saved value, Esc, a change plans again)
   - the rate input of the crafting time buying saves (FRV-69)
   - the Picks budget (FRV-250): the option for more than your gold turned off bringing 300% back to 100
   - the two logic dropdowns of Invest and of Picks' Profit (FRV-126) saving their choice and planning again

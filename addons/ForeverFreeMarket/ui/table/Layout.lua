@@ -412,7 +412,7 @@ local function FooterText(total, tab, v)
     elseif tab.sell then
         text = text .. (count == 1 and " item" or " items") -- "1-20 of 34 items" (FRV-50)
     elseif tab.buy then
-        -- "1-20 of 34 items  ·  12 of 34 checked live" (FRV-97, ui/Buy.lua)
+        -- "1-20 of 34 items  ·  12 of 34 checked live" (FRV-97, ui/buy/Bar.lua)
         -- a search of the AH (FRV-732): "120 items, more on scrolling", "All 342 items"
         text = FM.BuyFooterCount and FM.BuyFooterCount(count) or text .. (count == 1 and " item" or " items")
         text = text .. (FM.BuyFooterNote and FM.BuyFooterNote() or "")

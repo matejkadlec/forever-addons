@@ -1,4 +1,4 @@
--- ForeverFreeMarket ui/table/Actions.lua and ui/Buy.lua: a click on a row at the AH opens the Buy tab (FRV-503), and the
+-- ForeverFreeMarket ui/table/Actions.lua and ui/buy/: a click on a row at the AH opens the Buy tab (FRV-503), and the
 -- tab's Buy button buys (FRV-496): the whole AddOn loaded as the client loads it on the richer frames of
 -- tests/lib/ui_stubs.lua, with a stubbed C_AuctionHouse.
 -- Rules:

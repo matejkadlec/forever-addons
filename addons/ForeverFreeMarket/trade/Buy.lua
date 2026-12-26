@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- The Buy tab's logic (FRV-97; ui/Buy.lua draws it): its lists, the name search over Forever Free Market's own data and
+-- The Buy tab's logic (FRV-97; ui/buy/ draws it): its lists, the name search over Forever Free Market's own data and
 -- the AH's browse answer, the search history, what the bar's units take from the listings, and which items Check all
 -- asks the search queue for next. Nothing of Auctionator's code is used.
 --   * Lists (FM.BuyGroups), each a list of groups of items { key, need, upTo; an Upgrades row's also bonus (its "of the

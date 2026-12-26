@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- A purchase at the AH by your own click (FRV-496): the Buy tab's commodities and single auctions (ui/Buy.lua) and the
+-- A purchase at the AH by your own click (FRV-496): the Buy tab's commodities and single auctions (ui/buy/) and the
 -- auctions of the Upgrades tab's buy window (ui/UpgradeBuy.lua). The sniper keeps its own steps (scan/sniper/Buying.lua); the
 -- two tell each other when a purchase waits, so only one is on its way at a time.
 --   * A commodity (FM.PurchaseCommodity): StartCommoditiesPurchase(itemID, units) from the click, then the quote
@@ -783,7 +783,7 @@ local function Listing(answer, auctionID, bonus)
     return nil
 end
 
--- An answer of the item came in (ui/Buy.lua FM.BuySearched): bonus: of that variant only; sent: when its search went out
+-- An answer of the item came in (ui/buy/Frames.lua FM.BuySearched): bonus: of that variant only; sent: when its search went out
 -- (GetTime; nil: now). It decides the PlaceBids that ended before without telling: still listed there, the auction was not
 -- bought and can be clicked again; not listed, it is not to be had, and gold that is still there tells that you did not buy
 -- it. An answer to an older search says nothing: its list was made before the purchase. Nor does a first batch that ends

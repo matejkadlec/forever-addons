@@ -4530,7 +4530,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   saved value) and plans the picks again as the dropdowns did, Esc shows the saved value again. The ranges are
   `FM.SETTING_RANGE` in core/Defaults.lua; at load a saved dropdown step stays, the old "Any" (no value saved) becomes
   the default 1c, a broken value its default.
-* Click a row at the open AH to buy only what you would buy there: it opens the [Buy tab](#buy-tab-1148-frv-97-tradebuylua-uibuylua-scansearchqueuelua)
+* Click a row at the open AH to buy only what you would buy there: it opens the [Buy tab](#buy-tab-1148-frv-97-tradebuylua-uibuy-scansearchqueuelua)
   (since 1.181, FRV-503; `OpenOnBuy`, ui/table/Actions.lua); away from the AH the chat says that the click opens it there
   * A pick of the plan shown opens the Plan list with its own group in it, the group's first row with something to buy
     selected; every other row (Craft, Learn, Flip, Items and its lists, Upgrades, Auctions, a pick out of the plan's
@@ -4995,7 +4995,7 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   `debugprofilestop()`, wall time with `GetTime()`, twice per frame of work; without `debugprofilestop` nothing is timed.
   Nothing else reads the records (`timings`, below). Not yet verified in game
 
-## Buy tab (1.148, FRV-97: trade/Buy.lua, ui/Buy.lua, scan/SearchQueue.lua)
+## Buy tab (1.148, FRV-97: trade/Buy.lua, ui/buy/, scan/SearchQueue.lua)
 
 What to buy, with live prices that stay while you buy: since 1.217 (FRV-806) the tab "Buying" of the Auction House
 window (`ui/ah/BuyPage.lua`, a view of the marketplace's table), until 1.216 the first tab of the marketplace's Auction
@@ -5006,7 +5006,7 @@ here (`FM.BuyShowSent`): the terms that are an item's exact name on the Selectio
 quantity as its Need; a single term that is none is searched by its text, of several the bar says how many were left out.
 The design is the analysis FRV-493's (the maintainer uses only Auctionator's Shopping tab); nothing of
 Auctionator's code is used. `trade/Buy.lua` holds the lists, the name search, the browse query, the history, the bar's
-numbers and the order of Check all; `ui/Buy.lua` the tab's columns, rows, row tooltip, texts, filter-row controls, the
+numbers and the order of Check all; `ui/buy/` the tab's columns, rows, row tooltip, texts, filter-row controls, the
 listings panel and the bar as `FM` fields (loaded before the marketplace's files in `ui/table/`, which have only the
 branches that call them); the panel's frames are the Sell tab's too (`ui/Listings.lua`, FRV-734). No call into `AuctionHouseFrame`: only `C_AuctionHouse` functions and events.
 
@@ -5152,7 +5152,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
 
   A row of one "of the ..." variant lists that variant's auctions only, with one last line "+ 12 auctions of other
   variants" (`others`); before a live check the snapshot's prices of that variant (`FM.GearListings`), else the row's own
-  * **Selecting** (1.196, FRV-756; `FM.BuyLineClick(line, button)`, `U.picked` in `ui/Buy.lua`). A selected line is green.
+  * **Selecting** (1.196, FRV-756; `FM.BuyLineClick(line, button)`, `U.picked` in `ui/buy/Frames.lua`). A selected line is green.
     An item sold per auction: a click selects that auction alone, Shift+click it and every one above it, a right-click
     unselects a green one, Shift+right-click it and every green one below it. Until you click one, the green ones are the
     cheapest Buy would take (Need, Up to); a right-click on one of them keeps the others as your selection. Every one
@@ -5998,7 +5998,7 @@ them; unchecked it shows the rows and numbers of before.
 
 Shift+click on an Upgrades row at the Auction House (or its menu's Buy this listing) opens a small window with the
 item. It looks the listing up live as a check of the search queue somebody waits for (since 1.201, FRV-759: the variant by
-its own key, see [Buy tab](#buy-tab-1148-frv-97-tradebuylua-uibuylua-scansearchqueuelua); until 1.200 one search by the
+its own key, see [Buy tab](#buy-tab-1148-frv-97-tradebuylua-uibuy-scansearchqueuelua); until 1.200 one search by the
 bare item ID, which the AH answers no more), says what the check waits for, never starts in combat, and offers the cheapest
 auction of the row's suffix with a buyout that is not yours:
 

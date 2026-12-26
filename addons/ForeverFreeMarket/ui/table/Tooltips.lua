@@ -1234,7 +1234,7 @@ local function RowTooltipLines(tip, tab, row, view, watch, above)
         return
     end
     if tab.buy then
-        FM.BuyTooltipLines(TT, row, above) -- the Buy tab's own lines (FRV-97, ui/Buy.lua; no sections, FRV-546)
+        FM.BuyTooltipLines(TT, row, above) -- the Buy tab's own lines (FRV-97, ui/buy/Bar.lua; no sections, FRV-546)
         TT = GameTooltip
         return
     end

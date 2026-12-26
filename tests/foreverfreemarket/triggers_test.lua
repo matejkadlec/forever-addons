@@ -553,7 +553,7 @@ H.test("triggers: gold taken out of the mail is a change of the mail, gold that 
     H.eq(FM.PlanWaits(), nil, "and Refresh does not glow for gold")
 end)
 
--- FRV-921: click = what the checkbox's click does (ui/table/Frame.lua, ui/SettingsPanel.lua)
+-- FRV-921: click = what the checkbox's click does (ui/table/Frame.lua, ui/settings/Widgets.lua)
 H.test("triggers: Auto-refresh or a trigger switched off and on again computes nothing for a change from before, Refresh glows for it", function()
     local CASES = { { "craft", "craft", "a craft of yours" }, { "mail", "mail", "your mail changed" },
         { "sale", "auctions", "a sale or an ended auction of yours" }, { "reputation", "recipes", "your reputation changed" } }

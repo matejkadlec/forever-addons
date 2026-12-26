@@ -124,7 +124,7 @@ local function LayoutFilters(v, tab)
     if FM.UpgradesLayoutFilters then FM.UpgradesLayoutFilters(f) end
     -- Database: Level right of Rarities (FRV-77, ui/Database.lua)
     if FM.DatabaseLayoutFilters then FM.DatabaseLayoutFilters(f) end
-    -- Buy: Recent, List and Only what is left to buy right of the search box (FRV-97, ui/Buy.lua)
+    -- Buy: Recent, List and Only what is left to buy right of the search box (FRV-97, ui/buy/Frames.lua)
     if FM.BuyLayoutFilters then FM.BuyLayoutFilters(f) end
 end
 
