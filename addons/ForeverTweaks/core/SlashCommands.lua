@@ -32,6 +32,7 @@ local function PrintHelp()
     PrintHelpLine("arrow map <0.3-2|default>", "World map player arrow scale")
     PrintHelpLine("arrow minimap <1-3|default>", "Bigger minimap player arrow (it cannot be made smaller)")
     PrintHelpLine("anon [on|off]", "Anonymous mode for screenshots: hide player, pet and guild names, player tooltips and the chat")
+    PrintHelpLine("anon reset", "Anonymous mode off and your name settings back, when names stay hidden")
     PrintHelpLine("options", "Open the settings")
     PrintHelpLine("debug", "Show the state of the chat history, chat copy, the player arrows and the anonymous mode")
     PrintHelpLine("help", "Show this help")
@@ -218,18 +219,22 @@ local function PrintAnonStatus()
         FTW.GetSaved().anonMode and "on" or "off", tostring(active), saved, tostring(pending)))
 end
 
--- /ftw anon toggles, /ftw anon <on|off>
+-- /ftw anon toggles, /ftw anon <on|off>, /ftw anon reset
 local function HandleAnon(args)
     local value = args[1] and string_lower(args[1])
     if value == nil then
         FTW.SetAnonymousMode(not FTW.GetSaved().anonMode)
     elseif value == "on" or value == "off" then
         FTW.SetAnonymousMode(value == "on")
+    elseif value == "reset" then
+        -- counts at once, also while the AddOn is disabled
+        FTW.ResetAnonymousMode()
+        return false
     elseif value == "status" then
         PrintAnonStatus()
         return false
     else
-        PrintInvalidValue("anon", args[1], "on or off")
+        PrintInvalidValue("anon", args[1], "on, off or reset")
         return false
     end
 end

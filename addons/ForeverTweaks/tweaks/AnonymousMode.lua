@@ -7,6 +7,12 @@ local addonName, FTW = ...
 --     character, else for the account), so a /reload, relog or crash with the mode on still restores the values
 --     from before. CVars are read and changed only once the client has loaded them (VARIABLES_LOADED) and only out
 --     of combat; a change in combat waits for PLAYER_REGEN_ENABLED.
+--   * The client keeps the CVars by itself, but writes ForeverTweaksDB only at a logout or /reload it finishes. A game
+--     that ends without one right after the mode was switched on leaves the names at 0 and nothing that says why
+--     (FRV-1129). So the normal values are noted in ForeverTweaksDB.anonNormal at every logout with the mode off, and a
+--     login with the mode off that finds every name of that copy hidden puts them back (RepairCVars). At a logout with
+--     the mode on the CVars go back too and are hidden again at the next login, so names do not stay hidden when the
+--     AddOn is switched off meanwhile. /ftw anon reset is the way out in any state.
 --   * Names on unit frames and nameplates, the chat windows and player tooltips only get alpha 0 (and undocked chat
 --     tabs Hide, they have no scripts): no Blizzard script runs and nothing is written onto Blizzard frames, so
 --     nothing is tainted, also in combat. It is not saved by the client and is applied again at every load.
@@ -68,6 +74,10 @@ local hookedTabs = {} -- chat tabs with our OnShow hook
 local hiddenTooltips = {} -- tooltips this mode made invisible (alpha 0)
 local hooksInstalled = false
 local cvarsPending = false -- a CVar change waits for the end of combat
+local repairChecked = false -- this session has looked for names a lost session left hidden
+local repairFailed = false -- the game refused to show some of them: what it holds now is not the player's choice
+local resetPending = false -- /ftw anon reset was asked for and has not run yet
+local restoredCount = 0 -- how many CVars the last UpdateCVars put back (0 when one of them failed)
 local worldEntered = false -- the first apply ran (PLAYER_ENTERING_WORLD)
 local cvarsLoaded = false -- the client has loaded the saved CVars (VARIABLES_LOADED)
 local eventFrame = CreateFrame("Frame")
@@ -100,25 +110,26 @@ local function GetCharacterKey()
     return guid
 end
 
--- A CVar's value and whether the game keeps it per character; nil for a CVar that is missing or cannot be set
+-- A CVar's value, whether the game keeps it per character and its default; nil for one that is missing or cannot be set
 local function GetCVarState(name)
-    local ok, value, _, _, perCharacter, locked, secure, readOnly = pcall(C_CVar.GetCVarInfo, name)
+    local ok, value, default, _, perCharacter, locked, secure, readOnly = pcall(C_CVar.GetCVarInfo, name)
     if not ok or type(value) ~= "string" or locked or secure or readOnly then
         return nil
     end
-    return value, perCharacter and true or false
+    return value, perCharacter and true or false, type(default) == "string" and default or "0"
 end
 
--- The table of saved values a CVar belongs to (this character's or the account's), created when asked for
-local function GetBucket(perCharacter, create)
+-- The values of the account or of this character in one of the two stores of the saved data (field: anonCVars, what the
+-- mode hid, or anonNormal, the copy of the normal values), created when asked for
+local function GetValues(field, perCharacter, create)
     local db = FTW.GetSaved()
-    if not db.anonCVars then
+    if not db[field] then
         if not create then
             return nil
         end
-        db.anonCVars = {}
+        db[field] = {}
     end
-    local store = db.anonCVars
+    local store = db[field]
     if not perCharacter then
         if create and not store.account then
             store.account = {}
@@ -134,6 +145,11 @@ local function GetBucket(perCharacter, create)
         store.chars[key] = store.chars[key] or {}
     end
     return store.chars and store.chars[key]
+end
+
+-- The table of saved values a CVar the mode hid belongs to
+local function GetBucket(perCharacter, create)
+    return GetValues("anonCVars", perCharacter, create)
 end
 
 -- Drop empty tables, and the whole store once nothing is saved
@@ -178,10 +194,9 @@ local function HideCVars(dryRun)
             if not dryRun then
                 local bucket = GetBucket(perCharacter, true)
                 if SetCVarValue(name, "0") then
-                    -- the first value seen is the one to restore: after a /reload the CVar is 0 already
-                    if bucket[name] == nil then
-                        bucket[name] = value
-                    end
+                    -- a CVar that is on is the player's own value, also over an older saved one: the logout put it back
+                    -- and it may have been changed since; one still at 0 never gets here and keeps the saved value
+                    bucket[name] = value
                 else
                     failed = failed + 1
                 end
@@ -228,6 +243,144 @@ local function RestoreCVars(dryRun)
     return changes, failed
 end
 
+-- Note the normal values of every name CVar for a later login (anonNormal), only while the mode is off and nothing is
+-- still hidden by it; a CVar that cannot be read now keeps what was noted before
+local function NoteNormalCVars()
+    if IsActive() or not repairChecked or repairFailed or resetPending then
+        return
+    end
+    for _, name in ipairs(NAME_CVARS) do
+        local value, perCharacter = GetCVarState(name)
+        local normal = value and GetValues("anonNormal", perCharacter, true)
+        if normal then
+            -- one that still waits to be restored has its real value there
+            local bucket = GetBucket(perCharacter, false)
+            normal[name] = bucket and bucket[name] or value
+        end
+    end
+end
+FTW.NoteNormalNames = NoteNormalCVars
+
+-- How the account's or this character's CVars stand against the copy: { noted, on = how many are normally on,
+-- hidden = all of those are 0 now, values = [cvar] = normal value of those }. Without a copy the game's defaults are the
+-- normal values, and hidden asks for every CVar to be 0.
+local function CompareWithNormal(perCharacter)
+    local normal = GetValues("anonNormal", perCharacter, false)
+    local group = { noted = normal ~= nil, on = 0, hidden = true, values = {} }
+    if perCharacter and not GetCharacterKey() then
+        group.hidden = false
+        return group
+    end
+    for _, name in ipairs(NAME_CVARS) do
+        local value, isPerCharacter, default = GetCVarState(name)
+        if value and isPerCharacter == perCharacter then
+            local wanted = default
+            if normal then
+                wanted = normal[name] or "0"
+            end
+            if wanted ~= "0" then
+                group.on = group.on + 1
+                group.values[name] = wanted
+            end
+            if value ~= "0" and (wanted ~= "0" or not normal) then
+                group.hidden = false
+            end
+        end
+    end
+    return group
+end
+
+-- With the mode off: put back the names a session left hidden that ended without saving (FRV-1129). It takes every name
+-- that is normally on to be 0, so names the player switched off himself never set it off. The account's CVars decide;
+-- this character's own go with them, also when another character's login has repaired the account's already
+-- (anonNormal.checked: the characters looked at since then).
+local function RepairCVars(dryRun)
+    local db = FTW.GetSaved()
+    local account, character = CompareWithNormal(false), CompareWithNormal(true)
+    local accountLost = account.on > 0 and account.hidden
+    local characterHidden = character.on > 0 and character.hidden
+    local key = GetCharacterKey()
+    local checked = db.anonNormal and db.anonNormal.checked
+    local due = checked ~= nil and key ~= nil and not checked[key]
+    -- no name of the account is normally on: this character's own decide alone
+    local characterLost = characterHidden and account.on == 0 and account.hidden and character.noted == account.noted
+
+    local changes, failed = 0, 0
+    local function PutBack(values)
+        for name, value in pairs(values) do
+            changes = changes + 1
+            if not dryRun and not SetCVarValue(name, value) then
+                failed = failed + 1
+            end
+        end
+    end
+    if accountLost then
+        PutBack(account.values)
+    end
+    if characterHidden and (accountLost or characterLost or due) then
+        PutBack(character.values)
+    end
+    if not dryRun then
+        if accountLost then
+            db.anonNormal = db.anonNormal or {}
+            checked = {}
+            db.anonNormal.checked = checked
+        end
+        if checked and key then
+            checked[key] = true
+        end
+    end
+    return changes, failed
+end
+
+-- /ftw anon reset: every name CVar gets the value from before the mode, else the noted one, else the game's default; all
+-- defaults when that would leave every name hidden
+local function ResetCVars()
+    local wanted, defaults, anyOn = {}, {}, false
+    for _, name in ipairs(NAME_CVARS) do
+        local value, perCharacter, default = GetCVarState(name)
+        if value then
+            local bucket = GetBucket(perCharacter, false)
+            local normal = GetValues("anonNormal", perCharacter, false)
+            -- the mode saved what it hid here, so a CVar without a saved value was 0 before it
+            wanted[name] = bucket and bucket[name] or normal and normal[name] or bucket and "0" or default
+            defaults[name] = default
+            anyOn = anyOn or wanted[name] ~= "0"
+        end
+    end
+    local changes, failed = 0, 0
+    for name, target in pairs(anyOn and wanted or defaults) do
+        local value, perCharacter = GetCVarState(name)
+        local isSet = value == target
+        if not isSet then
+            changes = changes + 1
+            isSet = SetCVarValue(name, target)
+            if not isSet then
+                failed = failed + 1
+            end
+        end
+        local bucket = GetBucket(perCharacter, false)
+        if isSet and bucket then
+            bucket[name] = nil
+        end
+    end
+    PruneStore()
+    return changes, failed
+end
+
+-- Whether every name CVar is 0 now
+local function AreNamesHidden()
+    local found = false
+    for _, name in ipairs(NAME_CVARS) do
+        local value = GetCVarState(name)
+        if value and value ~= "0" then
+            return false
+        end
+        found = found or value ~= nil
+    end
+    return found
+end
+
 -- Whether the CVars can be read and set: in the world and loaded (VARIABLES_LOADED runs UpdateCVars when it comes)
 local function CVarsReady()
     if not cvarsLoaded and C_CVar.AreCVarsLoaded and C_CVar.AreCVarsLoaded() then
@@ -238,20 +391,81 @@ end
 
 -- Bring the CVars in step with the mode; in combat only notes that a change waits. True when it ran now.
 local function UpdateCVars()
+    restoredCount = 0
     if not CVarsReady() then
         return false
     end
-    local work = IsActive() and HideCVars or RestoreCVars
+    local active = IsActive()
+    if active then
+        resetPending = false
+    end
     if InCombatLockdown() then
-        cvarsPending = work(true) > 0
+        if active then
+            cvarsPending = HideCVars(true) > 0
+        else
+            cvarsPending = resetPending or RestoreCVars(true) > 0 or (not repairChecked and RepairCVars(true) > 0)
+        end
         return false
     end
     cvarsPending = false
-    local _, failed = work(false)
+    local changes, failed = 0, 0
+    if active then
+        changes, failed = HideCVars(false)
+    elseif resetPending then
+        resetPending = false
+        changes, failed = ResetCVars()
+        repairChecked, repairFailed = true, failed > 0
+        restoredCount = failed == 0 and changes or 0
+    else
+        changes, failed = RestoreCVars(false)
+        local repaired = 0
+        if not repairChecked then
+            local repairFailures
+            repaired, repairFailures = RepairCVars(false)
+            repairChecked, repairFailed = true, repairFailures > 0
+            failed = failed + repairFailures
+            if repaired > repairFailures then
+                FTW.Print("Anonymous mode was still hiding names from the last session. Your name settings are back.")
+            end
+        end
+        restoredCount = failed == 0 and changes + repaired or 0
+    end
     if failed > 0 then
         FTW.PrintError(string_format("change %d name setting(s) of the anonymous mode, they stay as they are", failed))
     end
     return true
+end
+
+-- The next apply resets the name CVars (/ftw anon reset, the mode is switched off with it)
+function FTW.RequestNameReset()
+    resetPending = true
+end
+
+-- What the last change of the name CVars put back, whether every name is hidden now, and whether the game refused some
+function FTW.GetNameRestore()
+    return restoredCount, AreNamesHidden(), repairFailed
+end
+
+-- At a logout or /reload: with the mode off its normal values are noted. With it on they are put back for the time the
+-- AddOn does not run and stay saved, so the next login hides them again whether or not the game kept them.
+function FTW.OnLogoutAnonymousMode()
+    if not CVarsReady() then
+        return
+    end
+    if not IsActive() then
+        NoteNormalCVars()
+        return
+    end
+    if InCombatLockdown() then
+        return
+    end
+    for _, perCharacter in ipairs({ false, true }) do
+        for name, saved in pairs(GetBucket(perCharacter, false) or {}) do
+            if GetCVarState(name) == "0" then
+                SetCVarValue(name, saved)
+            end
+        end
+    end
 end
 
 --------------------------------------------------------------------------------
@@ -578,8 +792,11 @@ end
 -- Called when combat ends: run a CVar change that had to wait
 function FTW.OnCombatEndedAnonymousMode()
     if cvarsPending and UpdateCVars() then
-        FTW.Print(IsActive() and "Anonymous mode: name settings hidden now that combat has ended."
-            or "Anonymous mode: name settings restored now that combat has ended.")
+        if IsActive() then
+            FTW.Print("Anonymous mode: name settings hidden now that combat has ended.")
+        elseif restoredCount > 0 then
+            FTW.Print("Anonymous mode: name settings restored now that combat has ended.")
+        end
     end
 end
 

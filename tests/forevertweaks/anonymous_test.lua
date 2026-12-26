@@ -5,7 +5,8 @@ local Stubs = require("wow_stubs")
 -- they are set to 0 and restored to exactly those values (after a /reload, per character for the CVars the game
 -- keeps per character, after combat, through Defaults and /ftw off), a CVar the game refuses, the saved data's
 -- cleanup, the names of unit frames and nameplates (Blizzard's and Plater's), player tooltips, the chat windows,
--- the login line and /ftw anon. Whether the live client draws and hides this the same way is the in-game test's job.
+-- the login line and /ftw anon; the names a session left hidden that ended without saving (FRV-1129): the copy noted at
+-- a logout, the repair at login, /ftw anon reset. Whether the live client draws and hides this the same way is the in-game test's job.
 
 local FOLDER = "addons/ForeverTweaks"
 local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "core/Core.lua", "core/SettingsList.lua",
@@ -77,7 +78,7 @@ local function Plate(env, unit)
 end
 
 -- The AddOn's files on a faked client. options: cvars, perCharacter (CVar names the game keeps per character),
--- refused (CVar names SetCVar refuses), guid (this character), db (ForeverTweaksDB from an earlier session)
+-- refused (CVar names SetCVar refuses), defaults (the game's own values, "0" for one not in it), guid (this character), db (ForeverTweaksDB from an earlier session)
 local function Load(options)
     options = options or {}
     local env = Stubs.NewEnvironment()
@@ -97,7 +98,7 @@ local function Load(options)
             local value = env.cvars[name]
             if value == nil then return nil end
             local perCharacter = env.perCharacter[name] == true
-            return value, "0", not perCharacter, perCharacter, env.locked[name] == true, false, false
+            return value, options.defaults and options.defaults[name] or "0", not perCharacter, perCharacter, env.locked[name] == true, false, false
         end,
         AreCVarsLoaded = function() return env.cvarsLoaded end,
         SetCVar = function(name, value)
@@ -381,6 +382,263 @@ H.test("saved CVar values of an unknown shape are cleaned at load", function()
 end)
 
 --------------------------------------------------------------------------------
+-- A session that ended without saving (FRV-1129)
+--------------------------------------------------------------------------------
+
+local REPAIRED = "Anonymous mode was still hiding names from the last session. Your name settings are back."
+local DEFAULTS = {
+    UnitNameFriendlyPlayerName = "1",
+    UnitNameFriendlyMinionName = "1",
+    UnitNameFriendlyPetName = "1",
+    UnitNameEnemyPlayerName = "1",
+    UnitNamePlayerGuild = "1"
+}
+
+-- The name CVars all at 0, as the mode leaves them in the client
+local function HiddenCVars()
+    local cvars = ClientCVars()
+    for name in pairs(cvars) do
+        if name ~= "UnitNameNPC" then cvars[name] = "0" end
+    end
+    return cvars
+end
+
+-- The game's defaults of the test's CVars, those without one at 0
+local function DefaultCVars()
+    local cvars = HiddenCVars()
+    for name, value in pairs(DEFAULTS) do cvars[name] = value end
+    return cvars
+end
+
+-- A finished session with the mode off: the saved data it leaves
+local function FinishedSession(options)
+    local ns, env = Load(options)
+    ns.ApplyAll()
+    env.FireEvent("PLAYER_LOGOUT")
+    return Copy(env.ForeverTweaksDB)
+end
+
+H.test("names a lost session left hidden come back at login with the values of the copy", function()
+    local db = FinishedSession()
+    H.eq(db.anonNormal.account.UnitNameOwn, "1", "the logout noted the normal values")
+    H.eq(db.anonNormal.account.UnitNameEnemyPlayerName, "0", "also one that is off")
+
+    -- the mode was switched on and the game ended without saving: the CVars are 0, the saved data is the older one
+    local ns, env = Load({ cvars = HiddenCVars(), db = Copy(db), defaults = DEFAULTS })
+    ns.ApplyAll()
+    H.same(env.cvars, ClientCVars(), "the player's own values, not the defaults")
+    H.eq(#Printed(env, REPAIRED), 1, "the chat says so")
+    ns.ApplyAll()
+    H.eq(#Printed(env, REPAIRED), 1, "once")
+    env.FireEvent("PLAYER_LOGOUT")
+    H.same(env.ForeverTweaksDB.anonNormal.account, db.anonNormal.account, "the copy stays")
+end)
+
+H.test("without a copy the game's defaults come back, only while every name is 0", function()
+    local ns, env = Load({ cvars = HiddenCVars(), defaults = DEFAULTS })
+    ns.ApplyAll()
+    H.same(env.cvars, DefaultCVars(), "the defaults")
+    H.eq(#Printed(env, REPAIRED), 1, "chat line")
+
+    local cvars = HiddenCVars()
+    cvars.UnitNameOwn = "1"
+    local ns2, env2 = Load({ cvars = Copy(cvars), defaults = DEFAULTS })
+    ns2.ApplyAll()
+    H.same(env2.cvars, cvars, "one name on: the player's own choice")
+    H.eq(#Printed(env2, REPAIRED), 0, "no chat line")
+end)
+
+H.test("names the player switched off himself never set off the repair", function()
+    -- three of them, in a session that ended without saving
+    local db = FinishedSession()
+    local cvars = ClientCVars()
+    cvars.UnitNameOwn, cvars.UnitNamePlayerGuild, cvars.UnitNameFriendlyPetName = "0", "0", "0"
+    local ns, env = Load({ cvars = Copy(cvars), db = Copy(db), defaults = DEFAULTS })
+    ns.ApplyAll()
+    H.same(env.cvars, cvars, "three off: nothing changed")
+    H.eq(#Printed(env, REPAIRED), 0, "no chat line")
+
+    -- all of them, in a finished session; the mode on and off in between changes nothing about it
+    db = FinishedSession({ cvars = HiddenCVars(), db = { anonNormal = { account = { UnitNameOwn = "0" } } },
+        defaults = DEFAULTS })
+    local ns2, env2 = Load({ cvars = HiddenCVars(), db = Copy(db), defaults = DEFAULTS })
+    ns2.ApplyAll()
+    ns2.SetAnonymousMode(true)
+    ns2.SetAnonymousMode(false)
+    H.same(env2.cvars, HiddenCVars(), "all off: nothing changed")
+    H.eq(#Printed(env2, REPAIRED), 0, "no chat line")
+    H.eq(#Printed(env2, "Anonymous mode off. Your names are still hidden. /ftw anon reset shows them."), 1,
+        "off promises nothing it did not do")
+    H.eq(#Printed(env2, "restored"), 0, "nothing was restored")
+end)
+
+H.test("a second character gets the account's names back, the first one its own later", function()
+    local perCharacter = { nameplateShowFriendlyPlayers = true }
+    local db = FinishedSession({ perCharacter = perCharacter })
+    db = FinishedSession({ perCharacter = perCharacter, guid = ALT_GUID, db = db })
+    H.eq(db.anonNormal.chars[PLAYER_GUID].nameplateShowFriendlyPlayers, "1", "noted per character")
+    H.eq(db.anonNormal.chars[ALT_GUID].nameplateShowFriendlyPlayers, "1", "for both")
+
+    -- the first character's session was lost; the alt's own CVar was never hidden
+    local cvars = HiddenCVars()
+    cvars.nameplateShowFriendlyPlayers = "1"
+    local ns, env = Load({ cvars = cvars, perCharacter = perCharacter, guid = ALT_GUID, db = db, defaults = DEFAULTS })
+    ns.ApplyAll()
+    H.same(env.cvars, ClientCVars(), "the account's names are back on the alt")
+    env.FireEvent("PLAYER_LOGOUT")
+
+    -- the first character: the account's names are fine already, its own CVar is still 0
+    cvars = ClientCVars()
+    cvars.nameplateShowFriendlyPlayers = "0"
+    local ns2, env2 = Load({ cvars = Copy(cvars), perCharacter = perCharacter, db = Copy(env.ForeverTweaksDB) })
+    ns2.ApplyAll()
+    H.eq(env2.cvars.nameplateShowFriendlyPlayers, "1", "its own CVar is back")
+    H.eq(#Printed(env2, REPAIRED), 1, "chat line")
+
+    -- from then on that one CVar at 0 is the player's own choice, also after another lost session
+    local ns3, env3 = Load({ cvars = Copy(cvars), perCharacter = perCharacter, db = Copy(env2.ForeverTweaksDB) })
+    ns3.ApplyAll()
+    H.eq(env3.cvars.nameplateShowFriendlyPlayers, "0", "left alone")
+end)
+
+H.test("without a copy a second character's own names come back as the game's defaults too", function()
+    local perCharacter = { nameplateShowFriendlyPlayers = true }
+    local defaults = Copy(DEFAULTS)
+    defaults.nameplateShowFriendlyPlayers = "1"
+    local cvars = HiddenCVars()
+    cvars.nameplateShowFriendlyPlayers = "1"
+    local ns, env = Load({ cvars = cvars, perCharacter = perCharacter, guid = ALT_GUID, defaults = defaults })
+    ns.ApplyAll()
+    H.eq(env.cvars.UnitNameFriendlyPlayerName, "1", "the account's defaults on the alt")
+    env.FireEvent("PLAYER_LOGOUT")
+    cvars = Copy(env.cvars)
+    cvars.nameplateShowFriendlyPlayers = "0"
+    local ns2, env2 = Load({ cvars = cvars, perCharacter = perCharacter, defaults = defaults,
+        db = Copy(env.ForeverTweaksDB) })
+    ns2.ApplyAll()
+    H.eq(env2.cvars.nameplateShowFriendlyPlayers, "1", "the first character's default at its login")
+end)
+
+H.test("a logout with the mode on puts the names back, the next login hides them again, off is exact", function()
+    -- whether the game keeps what is set at the logout is not known: both ways end the same
+    for _, isKept in ipairs({ true, false }) do
+        local ns, env = Load({ defaults = DEFAULTS })
+        ns.ApplyAll()
+        ns.SetAnonymousMode(true)
+        local hidden = Copy(env.cvars)
+        env.FireEvent("PLAYER_LOGOUT")
+        H.same(env.cvars, ClientCVars(), "back while the AddOn does not run")
+        H.eq(env.ForeverTweaksDB.anonCVars.account.UnitNameOwn, "1", "still saved")
+
+        local ns2, env2 = Load({ cvars = isKept and Copy(env.cvars) or hidden, db = Copy(env.ForeverTweaksDB),
+            defaults = DEFAULTS })
+        ns2.ApplyAll()
+        H.eq(ns2.IsAnonymousModeActive(), true, "still on")
+        H.same(env2.cvars, HiddenCVars(), "hidden again")
+        H.eq(#Printed(env2, REPAIRED), 0, "nothing to repair")
+        ns2.SetAnonymousMode(false)
+        H.same(env2.cvars, ClientCVars(), "exactly the values from before")
+        H.eq(#Printed(env2, "your name settings are restored"), 1, "and the chat says so")
+    end
+
+    -- in a fight the CVars cannot change: they stay hidden and saved
+    local ns, env = Load()
+    ns.ApplyAll()
+    ns.SetAnonymousMode(true)
+    env.combat = true
+    env.FireEvent("PLAYER_LOGOUT")
+    H.eq(env.cvars.UnitNameOwn, "0", "untouched in a fight")
+    H.eq(env.ForeverTweaksDB.anonCVars.account.UnitNameOwn, "1", "still saved")
+end)
+
+H.test("a setting changed while the AddOn did not run is the one that comes back", function()
+    local ns, env = Load()
+    ns.ApplyAll()
+    ns.SetAnonymousMode(true)
+    env.FireEvent("PLAYER_LOGOUT")
+    local cvars = Copy(env.cvars)
+    cvars.nameplateShowFriendlyPlayers = "2"
+    local ns2, env2 = Load({ cvars = cvars, db = Copy(env.ForeverTweaksDB) })
+    ns2.ApplyAll()
+    ns2.SetAnonymousMode(false)
+    H.eq(env2.cvars.nameplateShowFriendlyPlayers, "2", "the newer value")
+end)
+
+H.test("/ftw anon reset shows the names with the mode on, off and in the broken state", function()
+    -- on: the values from before the mode, without a copy too
+    local ns, env = Load({ defaults = DEFAULTS })
+    ns.SetAnonymousMode(true)
+    env.SlashCmdList.FTW("anon reset")
+    H.eq(env.ForeverTweaksDB.anonMode, false, "the mode is off")
+    H.same(env.cvars, ClientCVars(), "the values from before")
+    H.eq(env.ForeverTweaksDB.anonCVars, nil, "nothing left saved")
+    H.eq(#Printed(env, "Anonymous mode off, your name settings are back."), 1, "chat line")
+    env.SlashCmdList.FTW("anon reset")
+    H.eq(#Printed(env, "Anonymous mode off, your name settings are back."), 2, "off without a copy: the defaults")
+    H.same(env.cvars, DefaultCVars(), "the game's defaults")
+    env.SlashCmdList.FTW("anon reset")
+    H.eq(#Printed(env, "Anonymous mode off, your name settings needed no change."), 1, "nothing to change")
+
+    -- hidden within the session with nothing saved: the copy
+    local db = FinishedSession()
+    local ns2, env2 = Load({ db = Copy(db), defaults = DEFAULTS })
+    ns2.ApplyAll()
+    env2.cvars = HiddenCVars()
+    env2.SlashCmdList.FTW("anon reset")
+    H.same(env2.cvars, ClientCVars(), "the values of the copy")
+
+    -- a copy with every name off would leave them hidden: the defaults
+    for name in pairs(db.anonNormal.account) do db.anonNormal.account[name] = "0" end
+    local ns3, env3 = Load({ cvars = HiddenCVars(), db = db, defaults = DEFAULTS })
+    ns3.ApplyAll()
+    env3.SlashCmdList.FTW("anon reset")
+    H.same(env3.cvars, DefaultCVars(), "the game's defaults")
+
+    -- it counts while the AddOn is disabled
+    ns3.SetAddonEnabled(false)
+    env3.cvars = HiddenCVars()
+    env3.SlashCmdList.FTW("anon reset")
+    H.same(env3.cvars, DefaultCVars(), "also while Forever Tweaks is disabled")
+    H.eq(#Printed(env3, "the change applies after"), 0, "no notice that it waits")
+end)
+
+H.test("in a fight the reset and the repair wait for its end", function()
+    local db = FinishedSession()
+    local ns, env = Load({ cvars = HiddenCVars(), db = Copy(db) })
+    env.combat = true
+    ns.ApplyAll()
+    H.eq(env.cvars.UnitNameOwn, "0", "the repair waits")
+    env.FireEvent("PLAYER_LOGOUT")
+    H.same(env.ForeverTweaksDB.anonNormal, db.anonNormal, "hidden names are not noted as normal")
+    env.combat = false
+    ns.OnCombatEndedAnonymousMode()
+    H.same(env.cvars, ClientCVars(), "repaired after the fight")
+    H.eq(#Printed(env, REPAIRED), 1, "chat line")
+
+    ns.SetAnonymousMode(true)
+    env.combat = true
+    env.SlashCmdList.FTW("anon reset")
+    H.eq(env.cvars.UnitNameOwn, "0", "the reset waits")
+    H.eq(#Printed(env, "Anonymous mode off. The name settings change when combat ends."), 1, "and says so")
+    env.combat = false
+    ns.OnCombatEndedAnonymousMode()
+    H.same(env.cvars, ClientCVars(), "reset after the fight")
+end)
+
+H.test("names the game refuses to show are not noted as normal, a copy of an unknown shape is cleaned", function()
+    local db = FinishedSession()
+    local ns, env = Load({ cvars = HiddenCVars(), db = Copy(db), refused = { UnitNameOwn = true } })
+    ns.ApplyAll()
+    H.eq(#Printed(env, "Failed to change 1 name setting(s) of the anonymous mode"), 1, "error line")
+    env.FireEvent("PLAYER_LOGOUT")
+    H.eq(env.ForeverTweaksDB.anonNormal.account.UnitNameOwn, "1", "the copy keeps the player's value")
+
+    local _, env2 = Load({ db = { anonNormal = { account = { UnitNameOwn = 1, UnitNamePlayerGuild = "1" }, chars = 5,
+        checked = "x" } } })
+    H.same(env2.ForeverTweaksDB.anonNormal, { account = { UnitNamePlayerGuild = "1" } }, "only name -> value stays")
+end)
+
+--------------------------------------------------------------------------------
 -- Frames, tooltips, chat, login line, slash command
 --------------------------------------------------------------------------------
 
@@ -544,7 +802,7 @@ H.test("/ftw anon toggles, takes on, off and status, and rejects anything else",
     H.eq(#Printed(env, "Anonymous mode off: names, chat and tooltips are back, your name settings are restored."), 1,
         "off line")
     ftw("anon maybe")
-    H.eq(#Printed(env, "Failed to execute command. Invalid value 'maybe' for 'anon' (expected on or off)"), 1,
+    H.eq(#Printed(env, "Failed to execute command. Invalid value 'maybe' for 'anon' (expected on, off or reset)"), 1,
         "invalid value")
     ftw("anon on off")
     H.eq(#Printed(env, "Wrong number of arguments for 'anon' (expected 0-1)"), 1, "too many arguments")
