@@ -5579,25 +5579,30 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
     scan below; a long answer's first batch counts too when it is sorted by price: it holds the cheapest listings).
     Ahead = the units of others that sell before yours: those under your price and, at exactly your price, those the AH
     sells first (1.227, FRV-1005; in brackets their auctions, where the view tells them: a snapshot, or an item sold per auction; "+" when there may be
-    more). Undercut = Yes only when someone is under your price, at the same price it stays No; Lowest = the cheapest unit
-    of others. Your own auctions never count, and each of several at one price has its own Ahead. Nothing on an ended row
+    more). Lowest = the cheapest unit of others. Your own auctions never count, and each of several at one price has its own
+    Ahead. Nothing on an ended row
+  * **Undercut** (1.233.1, FRV-1142) = **Yes** when at least one unit of somebody else is known to sell before yours: a lower
+    price, or exactly your price and listed after yours. **No** only when nobody sells before yours. **"?"** when nobody is
+    known to, but others are at your price and the view does not tell the order (below), or the first part of a long answer
+    ends before your auction; Ahead ("0+") and Lowest stay shown then. Cancel undercut, its number, the footer, the sort and
+    the Undercut scan's result go by the same Yes
   * **At exactly your price** the AH sells the newest auction first, and a newer auction has a higher ID: a search of an item
     sold per auction tells which of the others stand before yours. A stackable good's answer (one row per price), a snapshot
     (no IDs) and a row of the AH that holds yours and others' do not tell it: Ahead then counts what is known with a "+"
-    ("0+", never a plain 0). The tooltip tells the three apart: "At your price: 2 sell before yours, 3 after yours, 4 whose
-    order is not known"
+    ("0+", never a plain 0). The tooltip tells the three apart: "At your price: 2 were listed after yours and sell first, 3
+    sell after yours, 4 whose order is not known", and whether the Undercut scan can tell it: of a stackable good it cannot
   * **"?"** (1.227, FRV-1016): no view tells of this auction. A search of an item sold per auction counts only when it lists
     the auction itself, by its ID: a search on its way while you post comes back without it. A view without IDs counts from
     the minute after the post on (posts are stamped with their minute), a stackable good's search in that minute when it
-    shows as many units of yours at the price as you have running there. And a view in which nobody was cheaper is good for
+    shows as many units of yours at the price as you have running there. And a view that knows nobody before yours is good for
     5 minutes, since others go on posting: then Undercut, Ahead, Lowest and Sells in say "?" and the tooltip what it was ("Not undercut
-    12 min ago"). A Yes stays, grey once its view is over an hour old. While an Undercut scan runs, each row turns from "?" to
+    12 min ago"). A Yes, also one at the same price, stays, grey once its view is over an hour old. While an Undercut scan runs, each row turns from "?" to
     its answer as soon as its item was searched; the tooltip says why a row says "?" and which view it has
   * An item whose "of the ..." variants share its listings (gear) is judged on the listings of your auction's own
     variant only, read from your auctions at the AH: a search tells each variant's listings, a snapshot the cheapest of
     each variant and how many there are ("1+" when more of it may lie under your price). "?" until the read told your
     auction's variant (an auction posted since: the read after it), and while listings whose variant is not known yet
-    lie under your price and none of yours does (the Undercut scan tells). The Battle.net feed's snapshot counts your own
+    lie under your price and none of your variant is known to sell before yours (the Undercut scan tells). The Battle.net feed's snapshot counts your own
     auctions too (every character's); they are taken out by the last reads of your auctions (1.225.3, FRV-911,
     `FM.OwnInFeed`). When your own is the variant's cheapest and the count says that others list it, a dearer one of yours
     reads "?", never undercut: the snapshot does not tell their price. So it does while the cheapest has the price of an
@@ -5645,7 +5650,7 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
 * **Cancel undercut** (above the list, right): each click cancels one auction, the first row of the list as you see it
   (your search and sort) that is undercut by a view of the AH younger than an hour, then the next, until none is left.
   The button counts exactly these: rows on their way, cancelled ones and those a search in the table hides are not in the
-  number (with a search on its tooltip says so); with none chat says why. A bid on it asks once more, as above. Sort by the
+  number (with a search on its tooltip says so), nor are those whose Undercut is "?"; with none chat says why. A bid on it asks once more, as above. Sort by the
   Cancel column to see them first
 * **When you open the AH** (1.227.2, FRV-1007) the ban icons and Cancel undercut stay grey while your auctions are read and
   the Undercut scan checks them, their tooltips say how far it is; when it is through they turn red, once, and stay red:
