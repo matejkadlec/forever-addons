@@ -377,7 +377,7 @@ H.test("saved limit: the login line comes from the warning on, at most once a we
     H.eq(Printed(env, "Saved data:"), 1, "at the warning: one line")
     local line = env.printed[#env.printed]
     for _, part in ipairs({ "of the 262,143 values the game can load", "Most of it: " .. OTHER, "market data", "your own logs",
-        "/ffm wipe confirm", "never your own posts, sales, purchases and settings" }) do
+        "/ffm wipe there", "never your own posts, sales, purchases and settings" }) do
         H.eq(line:find(part, 1, true) ~= nil, true, "the line says: " .. part)
     end
     env.clock = env.clock + 6 * 86400
@@ -386,6 +386,83 @@ H.test("saved limit: the login line comes from the warning on, at most once a we
     env.clock = env.clock + 86400
     Check(FM, env)
     H.eq(Printed(env, "Saved data:"), 2, "a week later: again")
+end)
+
+-- The client names no realm since 1.60.1.71037: every bucket saved since is "Server <id>-<faction>"
+H.test("saved limit: realms without a name are told apart by their characters, only yours is this realm", function()
+    local here = "Server 7001-Alliance"
+    local FM, env = Load(function(env)
+        env.GetRealmName = function() return "" end
+        env.UnitGUID = function() return "Player-7001-0000000A" end
+    end)
+    H.eq(FM.realmKey, here, "logged in on 7001")
+    local realms = FM.db.realms
+    realms[here] = Bucket(FM, 20, NOW - 60, 1)
+    realms["Server 6842-Alliance"] = Bucket(FM, 200, NOW - 60, 2)
+    realms["Server 6842-Alliance"].charInfo = { Old = { full = "Old Friend", seen = 5 }, Elf = { full = "Elfiehu", seen = 9 } }
+    realms["Server 5500-Horde"] = Bucket(FM, 100, NOW - 60, 3)
+    realms["Server 5500-Horde"].charInfo = {}
+    FM.realm = nil
+    FM.R()
+    Check(FM, env)
+    local _, most = FM.SavedSizeTexts()
+    H.eq(most:find("the realm of Elfiehu (Alliance, server 6842) ", 1, true) ~= nil, true, "its newest character: " .. most)
+    H.eq(most:find("a realm (Horde, server 5500) ", 1, true) ~= nil, true, "no character known: the server: " .. most)
+    H.eq(most:find("this realm", 1, true), nil, "neither is yours")
+    realms["Server 5500-Horde"], realms["Server 6842-Neutral"] = nil, Bucket(FM, 150, NOW - 60, 4)
+    realms["Server 6842-Neutral"].charInfo = nil
+    Check(FM, env)
+    _, most = FM.SavedSizeTexts()
+    H.eq(most:find("the realm of Elfiehu (Neutral, server 6842) ", 1, true) ~= nil, true, "its neutral house: " .. most)
+    realms["Server 6842-Neutral"], realms["Server 6842-Alliance"] = nil, nil
+    Check(FM, env)
+    _, most = FM.SavedSizeTexts()
+    H.eq(most:find("Most of it: this realm (Alliance) ", 1, true), 1, "yours")
+end)
+
+H.test("saved limit: after /ffm wipe confirm the size is counted again, also when a count was under way", function()
+    local FM, env = Load()
+    FM.db.realms[HERE] = Bucket(FM, 300, NOW - 60, 1)
+    FM.db.realms[OTHER] = Bucket(FM, 300, NOW - 60, 2)
+    FM.realm = nil
+    FM.R()
+    local all = Check(FM, env).n
+    env.SlashCmdList.FOREVERFREEMARKET("wipe confirm")
+    env.FlushTimers()
+    local wiped = FM.db.savedSize.n
+    H.eq(wiped < all, true, "less than before: " .. wiped .. " of " .. all)
+
+    -- what a count or the making of room still holds of the wiped data makes nothing of the other realm go
+    local function Under(way, Start)
+        FM.db.realms[HERE] = Bucket(FM, 300, NOW - 60, 1)
+        FM.realm = nil
+        FM.R()
+        Limits(FM, all - 1, 1)
+        local before = Copy(FM.db.realms[OTHER])
+        Start()
+        env.FlushTimers()
+        H.same(FM.db.realms[OTHER], before, way .. ": the other realm is untouched")
+        H.eq(FM.db.savedSize.n, wiped, way .. ": the size is the new one")
+    end
+    local function WipeNow() env.SlashCmdList.FOREVERFREEMARKET("wipe confirm") end
+    Under("a count that waits for a scan", function()
+        FM.deep = { state = "saving" }
+        FM.CheckSaved()
+        FM.deep = nil
+        WipeNow()
+    end)
+    Under("room being made", function()
+        local entries, wipe = FM.SAVED_STEPS[1].entries, true
+        FM.SAVED_STEPS[1].entries = function(...)
+            local list = entries(...)
+            if wipe then
+                wipe = false
+                WipeNow()
+            end
+            return list
+        end
+        FM.CheckSaved()
+    end)
 end)
 
 H.test("saved limit: a login counts a minute in; a saved scan only when the limit is near enough", function()

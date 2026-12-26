@@ -383,12 +383,12 @@ FM.SAVED_STEPS = {
     end },
 }
 
--- Drops step after step until the tally is at the goal or nothing is left to drop; onDone(err)
-local function MakeRoom(tally, onDone)
+-- Drops step after step until the tally is at the goal or nothing is left to drop, or Stop() says so; onDone(err)
+local function MakeRoom(tally, Stop, onDone)
     local here, others = Buckets()
     local step, list, i = 0, {}, 0
     Sliced(function()
-        if tally.total <= LIMITS.goal then return true end
+        if tally.total <= LIMITS.goal or Stop() then return true end
         i = i + 1
         while not list[i] do
             step = step + 1
@@ -411,6 +411,31 @@ local function Size()
 end
 
 local mostText -- which realms hold the most, by this session's last count
+
+-- The character of a bucket seen last, nil when it knows none
+local function LastCharacter(r)
+    local name, seen
+    for key, info in pairs(type(r) == "table" and type(r.charInfo) == "table" and r.charInfo or {}) do
+        local t = type(info) == "table" and tonumber(info.seen) or 0
+        if not name or t > seen or (t == seen and tostring(key) < name) then
+            name, seen = type(info) == "table" and type(info.full) == "string" and info.full or tostring(key), t
+        end
+    end
+    return name
+end
+
+-- A bucket as the texts name it, told apart from the others: the key of a realm with a name. The client gives none since
+-- 1.60.1.71037 (FRV-92), and FM.RealmLabel calls each "Server <id>" bucket "this realm", so another one is named by its
+-- character seen last: "the realm of Elfiehu (Alliance, server 6842)". A neutral bucket has no characters of its own
+local function BucketLabel(key)
+    local label = FM.RealmLabel(key)
+    if label == key or HereKeys()[key] then return label end
+    local server, faction = key:match("^Server (%d+)%-([^%-]*)$")
+    if not server then return key end
+    local realms, realm = FM.db.realms, "Server " .. server .. "-"
+    local name = LastCharacter(realms[key]) or LastCharacter(realms[realm .. "Alliance"]) or LastCharacter(realms[realm .. "Horde"])
+    return (name and ("the realm of " .. name) or "a realm") .. " (" .. faction .. ", server " .. server .. ")"
+end
 
 -- "Realm-Alliance 82,000 (market 60,000, yours 22,000), ..." of the two biggest
 local function MostText(parts)
@@ -435,7 +460,7 @@ local function MostText(parts)
     local out = {}
     for i = 1, math.min(#list, 2) do
         local e = list[i]
-        out[i] = string_format("%s %s (market data %s, your own logs %s)", FM.RealmLabel(e.key),
+        out[i] = string_format("%s %s (market data %s, your own logs %s)", BucketLabel(e.key),
             FM.FormatCount(e.market + e.own), FM.FormatCount(e.market), FM.FormatCount(e.own))
     end
     return out[1] and table_concat(out, ", ") or nil
@@ -457,7 +482,7 @@ function FM.SavedSizeTexts()
     local most = mostText and ("Most of it: " .. mostText) or nil
     if size.n < LIMITS.warn then return text, most end
     return text, most, "To make room, log in on a realm you no longer play and type " .. FM.SLASH_COMMAND
-        .. " wipe confirm"
+        .. " wipe there: it says what it deletes and asks first"
 end
 
 -- When data last went to make room, nil when it never did
@@ -476,7 +501,7 @@ local function Say(size)
         tooMuchSaid = true
         FM.PrintError(string_format("Failed to make room in the saved data: it holds %s, and your own logs are not "
             .. "deleted for you. Above %s the game loads nothing of it. Log in on a realm you no longer play and type "
-            .. "%s wipe confirm.", (FM.SavedSizeTexts()), FM.FormatCount(LIMITS.loads), FM.SLASH_COMMAND))
+            .. "%s wipe there: it says what it deletes and asks first.", (FM.SavedSizeTexts()), FM.FormatCount(LIMITS.loads), FM.SLASH_COMMAND))
         return
     end
     local now = FM.Now()
@@ -490,15 +515,17 @@ end
 ---------------------------------------------------------------- when it runs
 
 local running, pending = false, false
+local changed = false -- asked for while one runs (a wipe, a scan): it counts again before it drops anything more
 
 -- Counts, makes room above the limit, counts again and says what there is to say; onDone(size) once it is through
 function FM.CheckSaved(onDone)
+    if running then changed = true end
     if running or not (FM.db and type(FM.db.realms) == "table" and C_Timer and C_Timer.After) then return end
     running = true
-    local dropped
+    local dropped, through
     local Count
     local function Failed(err)
-        running = false
+        running, changed = false, false
         if geterrorhandler then geterrorhandler()(err) end
     end
     local function Done(tally, started)
@@ -516,15 +543,21 @@ function FM.CheckSaved(onDone)
         local started = FM.Now()
         FM.CountSaved(function(tally, err)
             if err then return Failed(err) end
+            if changed then
+                changed = false
+                return Count()
+            end
             -- nothing goes while the realm is not known (which data is yours?) nor from a newer build's data (FRV-437)
-            if dropped or tally.total <= LIMITS.max or not FM.realm or FM.SavedDataNewer() then
+            if through or tally.total <= LIMITS.max or not FM.realm or FM.SavedDataNewer() then
                 return Done(tally, started)
             end
             local before = tally.total
-            MakeRoom(tally, function(failed)
+            MakeRoom(tally, function() return changed end, function(failed)
                 if failed then return Failed(failed) end
-                dropped = before - tally.total
+                if tally.total < before then dropped = (dropped or 0) + before - tally.total end
+                through, changed = not changed, false
                 FM.dataVersion = (FM.dataVersion or 0) + 1 -- the rows and caches read the data again
+                if FM.ResetSignatures then FM.ResetSignatures() end -- no "unchanged" record without one before it
                 Count()
             end)
         end)

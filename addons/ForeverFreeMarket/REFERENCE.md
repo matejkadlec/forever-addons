@@ -8169,8 +8169,9 @@ at the caps above stays below that (the maintainer's file of 2026-12-26: 98,503,
   the most that scan can have written to the last count; above 260,000 the other realms' snapshots and gear days go whole,
   then your realm's older gear days
 * **The warning** from 183,000 values (70%): one chat line at login, at most once a week, with the two realms that take the
-  most and what helps (`/ffm wipe confirm` on a realm you no longer play). `/ffm status` and the Saved data card of Settings >
-  About show the size always
+  most and what helps (`/ffm wipe` on a realm you no longer play, which says what it deletes; after it the values are counted
+  again). A realm saved without a name ("Server <id>") is named by its character seen last, only the one you are on is "this
+  realm". `/ffm status` and the Saved data card of Settings > About show the size always
 * `ForeverMarketDB.savedSize` `{ n, t, said, dropped, droppedAt }`: the values and time of the last count, when the login line
   came last, how many values went to make room last and when. No migration: a file without it is counted at the next login
 * `ForeverMarketMark` `{ t, n }` (`## SavedVariablesPerCharacter`, so in the character's own file): when this character last saved,

@@ -214,6 +214,7 @@ local function Wipe(arg)
         FM.ResetSignatures()
         FM.dataVersion = FM.dataVersion + 1
         FM.Print("All data of " .. FM.RealmLabel(key) .. " deleted.")
+        if FM.CheckSaved then FM.CheckSaved() end -- how full the saved file is now (FRV-1174)
     else
         FM.PrintError(WIPE_TEXT .. " Type " .. CMD .. " wipe confirm to do it.")
     end
