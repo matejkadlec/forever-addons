@@ -44,11 +44,14 @@ local inside = false
 local late
 -- Seconds the wait of a queue that popped is kept for the game it leads into
 local WAIT_KEPT = 180
--- The queues by their index: { since = when it began, and once it popped: wait = seconds, popped = when }
+-- The queues by their index: { since = when it began, and once it popped: wait = seconds, popped = when,
+-- active = the client has said that the player goes in from it }
 local queues = {}
 -- The queue that popped last, until a game has its wait. Kept apart from the indexes: the client can name another status
 -- or another index before it says "active", or say it late
 local popped
+-- Whether the running game's wait is of the queue told as its own ("active"), not only of the one that popped last
+local settled = false
 
 -- This character's table while its battlegrounds are recorded
 local function Character()
@@ -85,21 +88,22 @@ end
 local function GoIn(queue, now)
     local game = RunningGame()
     if queue.wait then
-        if game and game.entered >= queue.popped then
-            game.queue = queue.wait
+        if game and not settled and game.entered >= queue.popped then
+            game.queue, settled = queue.wait, true
             if popped == queue then
                 popped = nil
             end
         else
-            queue.popped, popped = now, queue
+            queue.popped, queue.active, popped = now, true, queue
         end
     elseif popped then
         -- another queue moved to this index: the one that popped is the one gone in from
         return
     elseif game and not game.queue and queue.since <= game.entered and now - game.entered < WAIT_KEPT then
-        game.queue = math_floor(game.entered - queue.since + 0.5)
+        game.queue, settled = math_floor(game.entered - queue.since + 0.5), true
     else
         Pop(queue, now - queue.since, now)
+        queue.active = true
     end
 end
 
@@ -258,7 +262,8 @@ local function Start(char, battleground)
         before.rank = math_max(before.rank, rank)
     end
     char.game = ns.StartGame(battleground, ns.Now(), before)
-    char.game.queue, popped = popped and popped.wait, nil
+    char.game.queue, settled = popped and popped.wait, popped ~= nil and popped.active == true
+    popped = nil
     char.game.group = math_max(1, ns.Number(ns.Ask(GetNumGroupMembers, LE_PARTY_CATEGORY_HOME or 1)) or 1)
     inside = true
 end
@@ -312,7 +317,7 @@ function ns.StopGame()
     if char then
         char.game = nil
     end
-    inside, late, popped, queues = false, nil, nil, {}
+    inside, late, popped, settled, queues = false, nil, nil, false, {}
 end
 
 -- Forget this character's recorded games (asked before: the window's Battlegrounds tab, the settings page)

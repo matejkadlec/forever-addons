@@ -340,6 +340,20 @@ H.test("one game straight into the next: each has its own wait", function()
     H.eq(Char(env).games[1].queue .. " " .. Char(env).game.queue, "120 130", "both")
 end)
 
+H.test("two invitations at once, both accepted: the second does not take over the first game", function()
+    -- the second is entered before the loading screen tells of it, or with it; the first's "active" in time or late
+    for _, case in ipairs({ { late = false, before = true }, { late = false }, { late = true, before = true }, { late = true } }) do
+        local _, env = Started()
+        Tell(env, { { "confirm", 300000 }, { "confirm", 60000 } })
+        GoIn(env, not case.late and { { "active", 0 }, { "confirm", 60000 } } or nil)
+        env.Advance(20)
+        Tell(env, { { "active", 0 }, { "confirm", 60000 } }, 20)
+        if case.before then Tell(env, { { "active", 0 }, { "active", 0 } }, 5) end
+        GoIn(env, { { "active", 0 }, { "active", 0 } }, 529)
+        H.eq(tostring(Char(env).games[1].queue) .. " " .. tostring(Char(env).game.queue), "300 60", "each its own")
+    end
+end)
+
 H.test("a queue that was left, or an invitation let go, gives the next game none of its wait", function()
     local _, env = Started()
     Tell(env, { { "queued", 600000 } }, 10)
