@@ -562,7 +562,8 @@ end
 -- again on top of what you clicked for, and no more once they are back (Retrace): FM.SnipeFollowStock, after your bags changed.
 -- The materials of a crafting station (b.mat, FRV-1064) only get fewer: a pick's units beyond its own purchases, no more than
 -- are missing; a station used up has them bought again only by the next click. Those "Snipe materials..." sent have an entry
--- of their own (FM.StationTrace), which follows the pick they were sent for the same way and ends once the station is there.
+-- of their own (FM.StationTrace), which follows the pick they were sent for, or the one whose station it shares, the same way
+-- and ends once the station is there.
 -- reread = true: the plan shown was read again from what you hold (a light pass, FRV-768): units bought again are among a
 -- pick's purchases from then on and no longer named lost, which does not mean that they are back
 function FM.SnipeFollowPlan(picks, at, changed, reread, free)

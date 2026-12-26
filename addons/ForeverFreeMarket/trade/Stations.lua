@@ -616,25 +616,38 @@ function FM.StationMatLines(pick, s)
     return lines
 end
 
--- What the sniper's entry of an item has in a pick's place for the materials "Snipe materials..." sent for a station (FRV-1064,
--- FM.SnipeFromPlan): "camp:<station>@<character>#<pick>", no item key, so it is no pick of the station itself. The character:
--- another one's pick; the pick: the one of the plan shown it was sent for, none when that crafts no station now (a Craft row)
-function FM.StationTrace(key, pick)
-    local of = ""
+-- A pick of the plan shown that still needs a station, and its entry of it; nil once it is completed, hidden or gone, or
+-- needs none (any more)
+local function Needing(key, char, station)
+    local hidden = FM.HiddenPicks and FM.HiddenPicks() or EMPTY
     for _, p in ipairs(ShownPicks() or EMPTY) do
-        local same = p.key == pick.key and p.char == pick.char and not p.hiddenNow
-        for _, s in ipairs(same and type(p.stations) == "table" and p.stations or EMPTY) do
-            if s.key == key and FM.StationMats(p, s) then of = p.key end
+        if p.key == key and p.char == char and not p.hiddenNow and not hidden[key] and not (FM.PickDone and FM.PickDone(p)) then
+            for _, s in ipairs(type(p.stations) == "table" and p.stations or EMPTY) do
+                if s.key == station and Needed(p, s) then return p, s end
+            end
         end
     end
-    return "camp:" .. key .. "@" .. (pick.char or "") .. "#" .. of
+    return nil
 end
 
--- Its station, character and pick (nil: your own, none); nil for a pick's key
+-- What the sniper's entry of an item has in a pick's place for the materials "Snipe materials..." sent for a station (FRV-1064,
+-- FM.SnipeFromPlan): "camp:<station>@<character>#<pick>><other pick>", no item key, so it is no pick of the station itself. The
+-- character: another one's pick; the pick: the one of the plan shown it was sent for, none for an item that is no pick (a Craft
+-- row); the other pick: the one whose station that pick shares ("Snipe materials..." counts one of its own for it)
+function FM.StationTrace(key, pick)
+    local p, s = Needing(pick.key, pick.char, key)
+    local other = p and s.how == "ride" and Provider(p, s) or nil
+    return "camp:" .. key .. "@" .. (pick.char or "") .. "#" .. (p and p.key or "")
+        .. (other and other.char == pick.char and ">" .. other.key or "")
+end
+
+-- Its station, character and picks (nil: your own; none); nil for a pick's key
 local function OfTrace(id)
     if type(id) ~= "string" then return nil end
-    local key, char, of = id:match("^camp:([^@]+)@([^#]*)#(.*)$")
-    return key, char ~= "" and char or nil, of ~= "" and of or nil
+    local key, char, of, other = id:match("^camp:([^@]+)@([^#]*)#([^>]*)>?(.*)$")
+    local picks = {}
+    for _, p in ipairs({ of, other }) do if p ~= "" then picks[#picks + 1] = p end end
+    return key, char ~= "" and char or nil, picks
 end
 
 -- Its name for the sniper's tooltip, "a Tanning Rack to craft"; nil for a pick's key
@@ -643,15 +656,23 @@ function FM.StationTraceName(id)
     return key and FM.StationName(tostring(FM.GetName(key))) .. " to craft" .. (char and " (" .. char .. ")" or "") or nil
 end
 
--- The most the sniper still buys of an item for such an entry (FM.SnipeFollowPlan): 0 once the station is there, what its pick
--- is missing (mats[pick][station][item], as for one sent by a click: nothing once it is completed or left the list); nil: as
--- it is
+-- The most the sniper still buys of an item for such an entry (FM.SnipeFollowPlan): 0 once the station is there or none of its
+-- picks needs it any more (completed, hidden, removed), as for one sent by a click; what the one of them that crafts it is
+-- missing (mats[pick][station][item]); nil: as it is, while they need it and none crafts it, for no pick and for picks the list
+-- followed says nothing of (mats has every pick of that list, one that is gone without units)
 function FM.StationTraceLeft(id, item, mats)
-    local key, char, of = OfTrace(id)
+    local key, char, picks = OfTrace(id)
     if not key then return nil end
     if Units({ char = char }, key) > 0 or not char and FM.StationPlaced(key) ~= nil then return 0 end
-    local missing = of and mats[of]
-    return missing and (missing[key] and missing[key][item] or 0) or nil
+    local needed, over = false, false
+    for _, of in ipairs(picks) do
+        local p, s = Needing(of, char, key)
+        if p and FM.StationMats(p, s) then
+            return mats[of] and (mats[of][key] and mats[of][key][item] or 0) or nil
+        end
+        if p then needed = true elseif mats[of] then over = true end
+    end
+    return over and not needed and 0 or nil
 end
 
 -- Whether the sniper gets a station (its item) for this character without this pick: it buys one for another pick (or your

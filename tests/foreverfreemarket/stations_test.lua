@@ -2262,6 +2262,80 @@ H.test("station materials: those Snipe materials... sent leave with their pick, 
     end
 end)
 
+H.test("station materials: those of a pick that shares a station or buys one end with it too (FRV-1064, review round 3)", function()
+    local FM, env, held, Pick, Click, State, a, b = WithSniper()
+    local done = {}
+    FM.PickDone = function(pick) return done[pick.key] == true end
+    -- the dialog judges the item alone: one the plan's pick shares or buys is crafted there
+    local function Dialog(key)
+        local needs = FM.SnipeNeeds(FM.AddPickLines({ pick = Pick(key, 9), row = {} }), function() return 0 end)
+        if needs.buys[1] then FM.SnipeFromPlan("Belt", needs.buys, needs.buys[1].key, "add", nil) end
+    end
+    local function Follow() env.clock = env.clock + 60 FM.LinksStale() FM.SnipeFollowPlan(FM.trade.picks, env.clock) end
+    b.stations = { { key = SEWING, name = "Sewing Machine", how = "ride", from = "811" } }
+    -- sent for the pick that shares: what the crafting one is missing
+    Dialog("812")
+    H.eq(State(), 5, "sent")
+    Says(Click(a), "one is enough")
+    held[LEATHER] = 2
+    Follow()
+    H.eq(State(), 3, "it follows what the crafting pick is missing")
+    held[LEATHER] = nil
+    -- whichever is completed first, the other one still needs it
+    done["812"] = true
+    Follow()
+    H.eq(State(), 3, "the crafting pick is left")
+    done["811"] = true
+    Follow()
+    H.eq(State(), nil, "both completed: they leave")
+    done["811"], done["812"] = nil, nil
+    Dialog("812")
+    done["811"] = true
+    Follow()
+    H.eq(State(), 5, "the sharing pick is left, nothing gets it one")
+    done["812"] = true
+    FM.SnipeFollowStock()
+    H.eq(State(), nil, "both completed after a change in the bags too")
+    -- the completed ones leave the plan one after the other
+    done["811"], done["812"] = nil, nil
+    Dialog("812")
+    FM.trade.picks = { a }
+    FM.SnipeFollowPlan({ { key = "812", buys = {} }, a }, env.clock + 60)
+    H.eq(State(), 5, "the sharing one is gone")
+    FM.trade.picks = {}
+    FM.SnipeFollowPlan({ { key = "811", buys = {} } }, env.clock + 120)
+    H.eq(State(), nil, "then the crafting one")
+    -- a pick whose plan buys a finished one, or had one that is used up
+    for _, how in ipairs({ "buy", "held" }) do
+        b.stations = Pick("812", 2, how).stations
+        FM.trade.picks = { b }
+        Dialog("812")
+        Follow()
+        H.eq(State(), 5, how .. ": as sent while the pick needs it")
+        FM.SnipeFollowPlan({ a }, env.clock + 60)
+        H.eq(State(), 5, how .. ": a list without it changes nothing")
+        done["812"] = true
+        Follow()
+        H.eq(State(), nil, how .. ": completed, they leave")
+        done["812"] = nil
+        Dialog("812")
+        held[SEWING] = 1
+        Follow()
+        H.eq(State(), nil, how .. ": one is there")
+        held[SEWING] = nil
+    end
+    -- another character's pick shares nothing of this one's materials
+    a.char = "Bankalt"
+    b.stations = { { key = SEWING, name = "Sewing Machine", how = "ride", from = "811" } }
+    FM.trade.picks = { a, b }
+    Dialog("812")
+    Follow()
+    H.eq(State(), 5, "its own")
+    done["812"] = true
+    Follow()
+    H.eq(State(), nil, "which leave with it")
+end)
+
 H.test("station materials: units there count for one pick or station only (FRV-1064, review round 1)", function()
     local FM, env, held, Pick, _, _, a, b = WithSniper()
     -- the second pick crafts another station that takes the same leather

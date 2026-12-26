@@ -1061,8 +1061,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       * Those Snipe materials... sent count the same, from whatever row it was opened: the sniper keeps them apart from your
         own number of the item, in its row tooltip "Sniped for a Tanning Rack to craft"
       * They leave the sniper once you hold the station, placed one or completed the pick; when it is used up with crafts
-        left, the next click adds them again. Those Snipe materials... sent for an item that is no pick (a Craft row) have
-        no pick to follow: they leave once the station is there
+        left, the next click adds them again. Those Snipe materials... sent for a pick that shares another pick's station
+        leave once both are completed. Those sent for an item that is no pick (a Craft row) have no pick to follow: they
+        leave once the station is there
       * A pick of another character counts that character's units, and what was bought for it since. A pick frozen before
         1.230 reads them from the station's recipe
       * The gold an accepted pick still needs goes down with the materials that are there, and a new plan gives them to no
