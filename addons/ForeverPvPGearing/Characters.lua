@@ -142,8 +142,8 @@ function ns.CharacterWarnings(status)
     return list
 end
 
--- The texts of a row: { seen, honor, honorOf, honorFull, marks = { { text, full }, ... }, rank, points, aim, left = what
--- is missing for the aim, values = the weights, for one that may use a Pawn scale }. A part that
+-- The texts of a row: { seen, honor, honorOf, honorFull, marks = { { text, full }, ... }, rank, points, aim = what its
+-- plan would get next (ns.StepToDo), left = what is missing for that, values = the weights, for one that may use a Pawn scale }. A part that
 -- is not known is nil. name gives an item's name
 function ns.CharacterCells(row, now, name)
     local cells = { seen = row.own and L.SEEN_PLAYED or ns.SeenText(row.time, now), marks = {} }
@@ -165,7 +165,7 @@ function ns.CharacterCells(row, now, name)
     elseif rank then
         cells.points = ns.Thousands(rank.total)
     end
-    local aim = row.plan and row.plan.aim
+    local aim = row.plan and ns.StepToDo(row.plan)
     if aim then
         cells.aim = ns.ItemsText(aim, name)
         -- without context.play it is what is missing, not the games that takes
