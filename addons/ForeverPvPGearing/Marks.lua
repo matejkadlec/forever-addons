@@ -16,8 +16,9 @@ local string_format = string.format
 local table_sort = table.sort
 
 -- The quest that takes a mark (a key of ns.MARK_QUESTS, "all" = the one that takes each) from a character next: { quest,
--- name, reward = as ns.QuestReward gives it, low = the level it is offered from, when the character is below it }. Done:
--- whether a quest is done (nil: not known): the one that can be done once comes first
+-- name, reward = as ns.QuestReward gives it, after = the reputation of the turn-ins after it (nil: the same), low = the
+-- level it is offered from, when the character is below it }. Done: whether a quest is done (nil: not known): the one
+-- that can be done once comes first
 function ns.MarkTurnIn(mark, faction, level, rewards, Done)
     local entry = ns.MARK_QUESTS[mark]
     local side, index = entry[faction], 1
@@ -38,12 +39,17 @@ function ns.MarkTurnIn(mark, faction, level, rewards, Done)
         end
     end
     local bracket = entry.brackets[index]
-    local reputation = {}
-    for i, key in ipairs(entry.reputation) do
-        reputation[i] = { key, (first and entry.firstReputation or entry.againReputation)[i] }
+    local function Reputation(amounts)
+        local list = {}
+        for i, key in ipairs(entry.reputation) do
+            list[i] = { key, amounts[i] }
+        end
+        return list
     end
+    local reputation = Reputation(first and entry.firstReputation or entry.againReputation)
     local quest = (first and side.first or side.again)[index]
     return { quest = quest, name = side.name, low = (level or 0) < bracket.level and bracket.level or nil,
+        after = first and Reputation(entry.againReputation) or nil,
         reward = ns.QuestReward({ honor = bracket.honor, reputation = reputation }, rewards and rewards[quest]) }
 end
 
@@ -54,8 +60,9 @@ end
 
 -- What the character can hand in now of the marks no step of the plan needs, the most Honor first and the quest that
 -- takes marks of every battleground before the others: { { all = true or nil, item, battleground (of one kind), turnIns,
--- marks = how many of the kind, or of each, honor = what they pay together (nil: not known), quest, name, reward = of one
--- turn-in }, ... }. All of them together stay under the Honor cap. status: ns.StatusOf, rewards: what was measured
+-- marks = how many of the kind, or of each, honor = what they pay together (nil: not known), quest, name, reward = of the
+-- next turn-in, after = the reputation of those after it (nil: the same) }, ... }. All of them together stay under the
+-- Honor cap. status: ns.StatusOf, rewards: what was measured
 function ns.MarkOffers(plan, status, char, rewards, Done)
     local offers, spare, every = {}, {}, math_huge
     for _, mark in ipairs(status.marks) do
@@ -76,7 +83,7 @@ function ns.MarkOffers(plan, status, char, rewards, Done)
         room = room - (each or 0) * turnIns
         offers[#offers + 1] = { all = item == nil or nil, item = item, battleground = battleground, turnIns = turnIns,
             marks = turnIns * ns.TURN_IN_MARKS, honor = each and each * turnIns, quest = turnIn.quest,
-            name = turnIn.name, reward = turnIn.reward }
+            name = turnIn.name, reward = turnIn.reward, after = turnIn.after }
         return turnIns * ns.TURN_IN_MARKS
     end
     local both = every > 0 and every < math_huge and ns.MarkTurnIn("all", char.faction, char.level, rewards, Done)
@@ -138,14 +145,29 @@ local function SavedText(offer, play)
         or ns.TimeText(hours))
 end
 
--- The lines of an offer's tooltip: the quest, how often, what one turn-in pays, the time it saves, whether some of the
+-- What an offer's turn-ins pay, as lines: one for all of them, or the first one's and that of those after it
+local function RewardLines(offer, faction, name)
+    local L, reward = ns.L, offer.reward
+    local text = ns.RewardText(reward, faction, name)
+    if offer.turnIns == 1 then
+        return { string_format(L.REWARD, text) }
+    elseif not offer.after then
+        return { string_format(L.OFFER_REWARD, text) }
+    end
+    return { string_format(L.OFFER_REWARD_FIRST, text), string_format(L.OFFER_REWARD_AFTER,
+        ns.RewardText({ honor = reward.honor, rank = reward.rank, reputation = offer.after }, faction, name)) }
+end
+
+-- The lines of an offer's tooltip: the quest, how often, what the turn-ins pay, the time it saves, whether some of the
 -- marks are in the bank. title: the client's name of the quest, nil: ours. others: offers without a line of their own
 function ns.OfferTip(offer, char, play, name, title, others)
     local L = ns.L
     local lines = { title or offer.name,
         string_format(offer.turnIns == 1 and L.OFFER_TURN_IN or L.OFFER_TURN_INS, offer.turnIns, string_format(offer.all
-            and L.OFFER_EACH_ALL or L.OFFER_EACH, ns.TURN_IN_MARKS)),
-        string_format(offer.turnIns == 1 and L.REWARD or L.OFFER_REWARD, ns.RewardText(offer.reward, char.faction, name)) }
+            and L.OFFER_EACH_ALL or L.OFFER_EACH, ns.TURN_IN_MARKS)) }
+    for _, line in ipairs(RewardLines(offer, char.faction, name)) do
+        lines[#lines + 1] = line
+    end
     lines[#lines + 1] = SavedText(offer, play)
     for _, mark in ipairs(ns.MARKS) do
         if (offer.all or offer.item == mark.item) and ((char.bags or {})[mark.item] or 0) < offer.marks then

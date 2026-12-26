@@ -127,6 +127,32 @@ H.test("the tooltip: the quest, how often, what it pays, the time it saves, the 
     H.eq(ns.OfferTip(more[2], char, nil, ns.ItemName)[2], "1 turn-in, 3 marks")
 end)
 
+H.test("the tooltip: only the first turn-in of a kind gives its reputation (FRV-1179)", function()
+    local ns = Load()
+    local function Tip(held, done, rewards)
+        local offers, _, _, char = Case(ns, held, nil, { done = done, rewards = rewards })
+        return ns.OfferTip(offers[1], char, nil, ns.ItemName), offers[1]
+    end
+    local tip, offer = Tip({ [ARATHI] = 7 }, {})
+    H.same(tip, { "Claiming Arathi Basin", "2 turn-ins, 3 marks each",
+        "The first pays: 100 Honor, 150 reputation with the League of Arathor",
+        "Each after it pays: 100 Honor, 100 reputation with the League of Arathor", "Click: show the way" })
+    H.eq(offer.honor, 200)
+    H.eq(Tip({ [ARATHI] = 3 }, {})[3], "Reward: 100 Honor, 150 reputation with the League of Arathor", "only the first one")
+    tip = Tip({ [ARATHI] = 7 }, { [8393] = true })
+    H.eq(tip[3], "Each pays: 100 Honor, 100 reputation with the League of Arathor", "the first one is done")
+    H.eq(tip[4], "Click: show the way")
+    -- the lines add up to the offer's Honor, also when it was measured
+    tip, offer = Tip({ [ARATHI] = 7 }, {}, { [8396] = { honor = 110 } })
+    H.eq(tip[4], "Each after it pays: 110 Honor, 100 reputation with the League of Arathor")
+    H.eq(offer.honor, 220)
+    tip = Tip({ [WARSONG] = 6, [ARATHI] = 6, [ALTERAC] = 6, [DARKSPEAR] = 6 }, {})
+    H.eq(tip[3], "The first pays: 500 Honor, 200 reputation with the Stormpike Guard, 150 with the Silverwing Sentinels, "
+        .. "the League of Arathor and the Theramore Expeditionary Force")
+    H.eq(tip[4], "Each after it pays: 500 Honor, 150 reputation with the Stormpike Guard, 100 with the Silverwing "
+        .. "Sentinels, the League of Arathor and the Theramore Expeditionary Force")
+end)
+
 H.test("nearly full: the offer, or why there is none, the same in every place", function()
     local ns = Load()
     local function Full(...)

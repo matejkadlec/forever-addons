@@ -24,6 +24,11 @@ local KIND_COLORS = { ready = COLORS.GREEN, on = COLORS.YELLOW, take = COLORS.WH
 -- The closed lines the player opened: { [their key] = true }, until the window closes
 local opened = {}
 
+-- The window closes (Window.lua): the lines close with it
+function ns.CloseQuestLines()
+    opened = {}
+end
+
 local function OnRowClick(row)
     local entry = row.entry
     if entry and entry.closed then

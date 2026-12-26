@@ -218,6 +218,28 @@ local function Bracket(input, entry)
     return own, input.State(own.quest, entry.again)
 end
 
+-- Whether the quest that has to be done before another one is done. When it is only in another bracket of levels: true and
+-- { name, level } of the one asked for, since nothing tells whether the other bracket's counts
+local function DoneBefore(input, quest)
+    if input.Done(quest) then
+        return true
+    end
+    for _, entry in ipairs(ns.BATTLE_QUESTS[input.char.faction]) do
+        local asked, other = nil, false
+        for _, one in ipairs(entry.quests) do
+            if one.quest == quest then
+                asked = { name = entry.name, level = one.level }
+            else
+                other = other or input.Done(one.quest) == true
+            end
+        end
+        if asked then
+            return other, other and asked or nil
+        end
+    end
+    return false
+end
+
 -- The quests of one battleground; those done go into done
 local function BattleRows(input, battleground, done)
     local L, char, rows = ns.L, input.char, {}
@@ -225,8 +247,11 @@ local function BattleRows(input, battleground, done)
         local one, state = Bracket(input, entry)
         local taken = state == "on" or state == "ready"
         -- one that follows another quest is there once that one is done
-        if entry.battleground == battleground and (taken or state == "done" or not entry.after
-            or input.Done(entry.after)) then
+        local there, doubt = true, nil
+        if entry.after and not taken and state ~= "done" then
+            there, doubt = DoneBefore(input, entry.after)
+        end
+        if entry.battleground == battleground and there then
             local shipped = entry.reward
             if one.honor then
                 shipped = ns.QuestReward(shipped, { honor = one.honor })
@@ -243,6 +268,9 @@ local function BattleRows(input, battleground, done)
                 local name = StandingName(entry.standing[2])
                 row.kind, row.state = "later", string_format(L.QUEST_STANDING, name)
                 row.note = string_format(L.QUEST_STANDING_NOTE, name, people.name)
+            elseif waits and doubt then
+                row.kind, row.state = "unknown", string_format(L.QUEST_BRACKET, doubt.level)
+                row.note = string_format(L.QUEST_BRACKET_NOTE, doubt.name, doubt.level)
             end
             Line(row, entry.todo)
             local list = row.kind == "done" and done or rows
