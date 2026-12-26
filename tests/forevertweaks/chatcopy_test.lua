@@ -435,6 +435,15 @@ H.test("clicks with Shift, Ctrl or Alt and buttons held from elsewhere are the g
     H.eq(env.IsOurs(), true)
 end)
 
+H.test("a chat window made uninteractable lets every click through", function()
+    local _, env = Load()
+    env.Show(Line(env, ADDON_LINE, 60)):PointAt("order")
+    env.SELECTED_CHAT_FRAME.isUninteractable = true
+    H.eq(env.IsOurs(), false)
+    env.SELECTED_CHAT_FRAME.isUninteractable = false
+    H.eq(env.IsOurs(), true)
+end)
+
 H.test("a line that changes under the mouse", function()
     local _, env = Load()
     for what, change in pairs({

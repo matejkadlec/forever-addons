@@ -277,11 +277,11 @@ local function IsAnySecret(...)
     return false
 end
 
--- The chat window under the mouse
+-- The chat window under the mouse. One the player made uninteractable lets every click through
 local function FindChatFrame()
     for i = 1, #CHAT_FRAMES do
         local chatFrame = _G[CHAT_FRAMES[i]]
-        if chatFrame and chatFrame:IsVisible() then
+        if chatFrame and chatFrame:IsVisible() and not chatFrame.isUninteractable then
             local isOver = chatFrame:IsMouseOver()
             if not issecretvalue(isOver) and isOver then
                 return chatFrame
