@@ -19,10 +19,10 @@ local HOLDINGS = TC.HOLDINGS
 -- FM.RequestPass(cause) is the one way a pass starts (its engine, TC.ComputeTrade in trade/calc/Pass.lua, is for
 -- this file alone; a test reads every file for other ways), so each pass has a cause, which /ffm perf names with the
 -- time and Auto-refresh's state. "Auto-refresh", in the title bar above Refresh (FM.AutoRefresh in core/Enable.lua; Picks' own until 1.174, FRV-63, FRV-221), is one switch:
---   * off (the default): only Refresh makes a Picks plan. No scan, AH visit, mail, craft, purchase, setting, login,
+--   * off: only Refresh makes a Picks plan. No scan, AH visit, mail, craft, purchase, setting, login,
 --     /reload or timer does
---   * on: the causes ticked in Settings > General > "Auto-refresh triggers" (FM.AUTO_TRIGGERS; by default all but a login
---     and your auctions, FRV-771) make one too, which keeps what you crafted of the picks before, or, what changes only
+--   * on (the default since 1.236, FRV-1080): the causes ticked in Settings > General > "Auto-refresh triggers"
+--     (FM.AUTO_TRIGGERS, their defaults in FM.DEFAULTS) make one too, which keeps what you crafted of the picks before, or, what changes only
 --     what you hold, have the plan shown read again (FM.LightPass). "Filters changed" is the one gate of what you change on
 --     every tab: the plan's inputs (FM.FollowInputs), and those of the tab shown that its numbers do not have yet
 --     (FM.FollowTabInputs)

@@ -84,7 +84,7 @@ local function Timers(env)
 end
 
 -- The AddOn with one scan saved, the Auction House open; made: every frame in the order it was made
-local function Load()
+local function Load(auto)
     local FM, env = H.LoadAddon(ADDON, {})
     UI.Install(env)
     Timers(env)
@@ -103,6 +103,7 @@ local function Load()
     end
     env.clock = FM.EPOCH + 400000 * 60
     env.FireEvent("ADDON_LOADED", "ForeverFreeMarket")
+    if not auto then FM.GetSettings().tablePicksLock = true end
     env.FireEvent("PLAYER_LOGIN")
     env.Settle()
     FM.R().last = { t = env.clock, fp = {}, source = "fm" }
@@ -251,6 +252,15 @@ H.test("tab controls: what starts to wait while the tab is open shows on it, Aut
     FM.TabWaits = function(tab) draws = draws + 1 return names(tab) end
     window.scripts.OnUpdate(window, 15)
     H.eq(draws, 1, "the same still waits: looked at, not drawn again")
+end)
+
+-- FRV-1080: a new install has Auto-refresh on
+H.test("tab controls: a new install has its first plan after its first deep scan, without Refresh", function()
+    local FM, env = Load(true)
+    FM.OpenTable("picks")
+    env.Settle()
+    H.same({ type(FM.trade.picks), FM.PlanWaits(), FM.TableUI.view.frame.refresh.waitGlow:IsShown() }, { "table", nil, false }, "a plan, nothing waits")
+    H.eq(FM.TableUI.view.frame.autoRefresh:GetChecked(), true, "the checkbox in the title bar")
 end)
 
 H.test("tab controls: with Auto-refresh off Refresh glows on Picks while a changed setting waits (FRV-646)", function()

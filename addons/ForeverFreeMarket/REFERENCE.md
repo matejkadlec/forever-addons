@@ -3232,8 +3232,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     title bar above Refresh, shown with it on every tab that computes (`FM.TableComputes`: Picks, Craft, Flip, Learn
     with its Level up list, Farm, Upgrades, Items with its lists), and above its triggers in Settings > General
     (on Picks until 1.198, FRV-765).
-    **Unchecked by default**; the saved setting is still `tablePicksLock` (true or not set: off, `FM.AutoRefresh`), so a
-    choice of an earlier version stays.
+    **Checked by default** since 1.236 (FRV-1080, the maintainer's choice; unchecked before); the saved setting is still
+    `tablePicksLock` (true or not set: off, `FM.AutoRefresh`), so a choice of an earlier version stays. Saved data of an
+    earlier version in which it is not set gets true, off as before (`FM.MigrateAutoTriggers`): only a new install and the
+    Defaults button switch it on.
     * **Unchecked, only Refresh makes a plan.** No deep or normal scan, feed import, AH search, AH or mailbox visit,
       mail, purchase, craft, auction, bag change, recipe, skill, setting, Picks input, login, `/reload`, change of zone,
       view of a tab or timer does. What came since waits (below). Picks shown without a plan makes none either (until
@@ -3242,26 +3244,28 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * **Checked, the ticked triggers make one too** (Settings > General > "Auto-refresh triggers", one set for all tabs,
       greyed while it is off; `FM.AUTO_TRIGGERS` in core/Enable.lua, of which `FM.ShownAutoTriggers` lists, names and
       counts the data feed's only while the feed's AddOn is installed (1.234.2, FRV-901), each a setting of its own that follows the Settings
-      scope; those in bold are ticked by default: the first eight since 1.213, FRV-771 (what you hold only has the plan read
-      again since 1.210), the last two since 1.226, FRV-950 (until then what they stand for ran with Auto-refresh on in any
-      case). Until 1.212 four were (the scan, the feed, the filters, the recipes; FRV-765), until 1.198 the deep scan
-      alone. An install whose triggers were still the defaults of its version gets the eight, the account's and each
-      character's own, once, `db.autoTriggers` = 2 (1 = it had the four, none = the deep scan alone),
-      `FM.MigrateAutoTriggers`; changed ones stay):
+      scope; those in bold are ticked by default since 1.236, FRV-1080, the set the maintainer plays with. From 1.213 all but
+      the login and your auctions were (FRV-771; the last two came in 1.226, FRV-950, until then what they stand for ran
+      with Auto-refresh on in any case), from 1.199 four (the scan, the feed, the filters, the recipes; FRV-765), until
+      1.198 the deep scan alone. An install whose triggers were still the defaults of its version gets the new ones, the
+      account's and each character's own, once, `db.autoTriggers` = 3 (2 = it had those of 1.213, 1 = the four, none = the
+      deep scan alone), `FM.MigrateAutoTriggers`; changed ones stay, and one of 1.226's two that is missing beside them reads as ticked. With
+      these defaults a purchase, a craft, mail or a change of your bags shows in the plan's steps only with Refresh or the
+      next new plan; Refresh's tooltip says what came since the plan):
 
       | Trigger | Setting | What it is |
       | --- | --- | --- |
       | **Deep scan** | `tableAutoScan` | a deep scan is saved; at once |
       | **Data feed import** | `tableAutoFeed` | newer AH data came from the data feed; at once |
-      | **Mailbox opened or mail collected** (holds the plan) | `tableAutoMail` | the mailbox shows new AH mail, or items or gold were taken out of it |
+      | Mailbox opened or mail collected (holds the plan) | `tableAutoMail` | the mailbox shows new AH mail, or items or gold were taken out of it |
       | Game reload or login | `tableAutoLogin` | 5 s after login or `/reload`, in the background (What a pass computes); the plan saved at logout stays while nothing it reads changed |
       | **Filters changed** ("Picks inputs changed" until 1.198) | `tableAutoInputs` | what you set on a tab, 1.5 s after the last change: for Picks Invest, Profit, the count, the formula, profession, character, Rarities, its filters, an ignored item or a setting the plan is made with, on the rows shown (`FM.FollowInputs`); for the tab shown its own (`FM.FollowTabInputs`, below); what changed before it was ticked or before this session waits |
-      | **Purchases** (holds the plan) | `tableAutoBuy` | bought at the AH, by hand or with the sniper (what a vendor sold you counts as Bags and bank) |
-      | **Crafts** (holds the plan) | `tableAutoCraft` | a craft |
+      | Purchases (holds the plan) | `tableAutoBuy` | bought at the AH, by hand or with the sniper (what a vendor sold you counts as Bags and bank) |
+      | Crafts (holds the plan) | `tableAutoCraft` | a craft |
       | Your auctions | `tableAutoAuctions` | a post, a cancel, a sale or an ended auction; the AH's opening reads your auction list and can find one |
-      | **Bags and bank** (holds the plan) | `tableAutoStock` | units of an item the numbers read came or left, or your gold changed alone (1.211, FRV-769: a vendor sale, a repair, a quest reward, loot, a trade; not at the AH or the mailbox, those have their own). The gold a purchase, a bid, a post or a cancel takes is none of it, also when it leaves you after the AH window closed (1.226, FRV-950, `WaitForGold` in scan/Ledger.lua: each such request explains one fall of your gold within 30 s) |
+      | Bags and bank (holds the plan) | `tableAutoStock` | units of an item the numbers read came or left, or your gold changed alone (1.211, FRV-769: a vendor sale, a repair, a quest reward, loot, a trade; not at the AH or the mailbox, those have their own). The gold a purchase, a bid, a post or a cancel takes is none of it, also when it leaves you after the AH window closed (1.226, FRV-950, `WaitForGold` in scan/Ledger.lua: each such request explains one fall of your gold within 30 s) |
       | **Recipes, skills and characters** | `tableAutoRecipes` | a recipe, skill, reputation, specialization or Legacy perk, or a character forgotten; a layer change can make the game send your recipes again, which counts when they changed |
-      | **Level, gear and farming** (1.226, FRV-950) | `tableAutoCharacter` | Farm and Upgrades alone, no plan, while you look at them: Upgrades after a level-up, another piece of gear worn or gear that came or left; Farm after a level-up, a gather, a dungeon run, and your kills once its rows are 10 minutes old |
+      | Level, gear and farming (1.226, FRV-950) | `tableAutoCharacter` | Farm and Upgrades alone, no plan, while you look at them: Upgrades after a level-up, another piece of gear worn or gear that came or left; Farm after a level-up, a gather, a dungeon run, and your kills once its rows are 10 minutes old |
       | **Data loaded late** (1.226, FRV-950) | `tableAutoLate` | the client loaded an item's data after the numbers were made (mostly in the first minutes of a session): the rows once more, no plan; Farm's second pass for it (FRV-757) or once Questie has read its mobs and drops (FRV-701), and Upgrades' items given up without an answer. With Auto-refresh off Farm's and Upgrades' still come: they end what you asked for |
     * **Closing the Auction House or the mailbox computes nothing** (FRV-950). What computes just after a visit is a change
       made in it: a purchase, a craft, a post, mail and your bags wait 10 s for the next change, at most two minutes, and a
@@ -4900,7 +4904,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   while another open window sits there. Long content scrolls (Blizzard's `ScrollFrameTemplate`, from 520 px).
   Closing the marketplace leaves them, Esc closes them all at once (`UISpecialFrames`, which closes the table
   too). Their content follows the table's refreshes (`FM.StickyRefresh` from `FM.RefreshTable`): every pass updates
-  them (a Farm window the farm pass) and an edit of a pick; with "Auto-refresh" off (the default) a pass is Refresh, the
+  them (a Farm window the farm pass) and an edit of a pick; with "Auto-refresh" off a pass is Refresh, the
   table's or a window's. A window's refresh button is the table's (`FM.TableRefresh`), so all of them update. A row no longer in its
   tab after a refresh (no longer a pick, or filtered out: the tab's filters, not the name search; ignored, or no longer ignored on Ignored) keeps its last
   content with an orange note at the top. Clicking a window does nothing but raise it.

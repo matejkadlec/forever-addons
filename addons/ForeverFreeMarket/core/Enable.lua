@@ -23,14 +23,15 @@ function FM.SniperEnabled() return FM.PartEnabled("sniper") end
 
 -- "Auto-refresh" (FRV-673, the marketplace's title bar): whether anything but Refresh may start a computation, on every tab
 -- that computes (the rule: trade/calc/, "when the marketplace computes"). The saved key is still tablePicksLock ("Lock
--- plan after refresh" until 1.58: true or nil = off), so a saved choice and the default keep their meaning
+-- plan after refresh" until 1.58: true or nil = off), so a saved choice keeps its meaning. On by default since 1.236
+-- (FRV-1080); saved data of before in which it is not set stays off (FM.MigrateAutoTriggers)
 function FM.AutoRefresh()
     return FM.GetSettings().tablePicksLock == false
 end
 
 -- "Auto-refresh triggers" (FRV-721, Settings > General; on Picks until 1.198, FRV-765): what computes by itself while
 -- Auto-refresh is on, in the page's order.
--- key = its setting (FM.DEFAULTS: all but the login and your auctions are ticked, FRV-771), why = the causes it stands for,
+-- key = its setting (FM.DEFAULTS says which are ticked by default, FRV-1080), why = the causes it stands for,
 -- as FM.RequestPass and FM.DataMoved name them (FM.TIMING_WHY), holds = they change only what you hold, so the plan shown is
 -- held and read again (FM.LightPass in trade/calc/Light.lua, FRV-768), next = it in "Waiting for ... or Refresh"; settles = it
 -- computes FM.SETTLE_SECONDS after the last change, so often once you have left the Auction House (FRV-950); tabs = it

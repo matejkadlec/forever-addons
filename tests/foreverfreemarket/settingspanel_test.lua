@@ -287,7 +287,7 @@ H.test("settings page: Auto-refresh and its triggers: greyed while it is off, ea
     local FM, made, plans = Load(nil)
     local s = FM.GetSettings()
     local master = CheckOf(made, "tablePicksLock")
-    H.eq(master:GetChecked(), false, "off by default")
+    H.eq(master:GetChecked(), true, "on by default (FRV-1080)")
     local function State()
         local out = {}
         for i, trigger in ipairs(FM.ShownAutoTriggers()) do
@@ -296,13 +296,15 @@ H.test("settings page: Auto-refresh and its triggers: greyed while it is off, ea
         end
         return table.concat(out, ",")
     end
-    local defaults = "x,x,-,x,x,x,-,x,x,x,x" -- without the feed's AddOn, all but the login and your auctions (FRV-771)
+    local defaults = "x,-,-,x,-,-,-,-,x,-,x" -- without the feed's AddOn (FRV-1080)
     local greyed = defaults:gsub("[x-]", "%0 grey")
-    H.eq(State(), greyed, "the defaults ticked, all greyed")
+    H.eq(State(), defaults, "the defaults ticked, none greyed")
     local function Click(check, on)
         check:SetChecked(on)
         check.scripts.OnClick(check)
     end
+    Click(master, false)
+    H.eq(State(), greyed, "all greyed while it is off")
     Click(master, true)
     H.same({ s.tablePicksLock, FM.AutoRefresh() }, { false, true }, "ticked: Auto-refresh on")
     H.eq(State(), defaults, "the triggers can be ticked")
@@ -533,9 +535,9 @@ H.test("settings page: General's switches in their order, with their defaults an
         if place and place:find("^General") then order[#order + 1] = key .. (f.checked and "" or " off") end
     end
     H.same(order, { "market", "sniper", "autoDeepScan", "rescanWhileOpen", "undercutOnOpen", "flipCheck", "ahButtons",
-        "openWithAH off", "closeWithAH off", "tablePicksLock off", "tableAutoScan", "tableAutoMail",
-        "tableAutoLogin off", "tableAutoInputs", "tableAutoBuy", "tableAutoCraft", "tableAutoAuctions off",
-        "tableAutoStock", "tableAutoRecipes", "tableAutoCharacter", "tableAutoLate", "clickFindGear", "clickSnipeMaterials", "clickSnipeCraftable", "chatSummary", "chatLogin", "timingChat off",
+        "openWithAH off", "closeWithAH off", "tablePicksLock", "tableAutoScan", "tableAutoMail off",
+        "tableAutoLogin off", "tableAutoInputs", "tableAutoBuy off", "tableAutoCraft off", "tableAutoAuctions off",
+        "tableAutoStock off", "tableAutoRecipes", "tableAutoCharacter off", "tableAutoLate", "clickFindGear", "clickSnipeMaterials", "clickSnipeCraftable", "chatSummary", "chatLogin", "timingChat off",
         "feedAuctionator" }, "top to bottom")
     local open, close = CheckOf(made, "openWithAH"), CheckOf(made, "closeWithAH")
     H.same({ close.point[4], close.enabled }, { 10 + 20, false }, "Close it with the AH: indented, greyed while its parent is off")
@@ -1378,13 +1380,26 @@ local function WindowsAre(FM, default, what)
     H.same({ FM.DatabaseLevelRange() }, default and { 1, 60 } or { 20, 30 }, what .. ": Items' Level")
 end
 
+-- FRV-1080: Defaults on the page gives what a new install has, whatever was saved
+H.test("settings defaults: Defaults switches Auto-refresh on and ticks its five triggers", function()
+    local FM, made = Load(nil, nil, nil, function(FM) FM.FeedInstalled = function() return true end end)
+    local s = FM.GetSettings()
+    s.tablePicksLock = true
+    for _, trigger in ipairs(FM.AUTO_TRIGGERS) do s[trigger.key] = trigger.id == "buy" or trigger.id == "login" end
+    FM.SettingsShowTab(1)
+    Defaults(made, true)
+    local ticked = {}
+    for _, trigger in ipairs(FM.ShownAutoTriggers()) do if FM.AutoTrigger(trigger.why[1]) then ticked[#ticked + 1] = trigger.id end end
+    H.same({ FM.AutoRefresh(), table.concat(ticked, " ") }, { true, "scan feed inputs recipes late" }, "as in a new install")
+end)
+
 H.test("settings defaults: the box resets the Picks row, every tab's filters and the sniper's budget too, Undo brings all back", function()
     local FM, made, _, env = Character(nil, true)
     local s = FM.GetSettings()
     -- every filter of the tabs is in the list above
     for key in pairs(FM.CHAR_FILTERS) do H.eq(FILTERS[key] ~= nil or key == "tableFilters", true, key .. " is looked at") end
     ChangeWindows(FM)
-    s.tableCircPct, s.tablePicksLock, s.tableSort = 40, false, "kept"
+    s.tableCircPct, s.tablePicksLock, s.tableSort = 40, true, "kept"
     FM.SettingsShowTab(3)
     Defaults(made, true)
     WindowsAre(FM, false, "the box not ticked")
@@ -1393,7 +1408,7 @@ H.test("settings defaults: the box resets the Picks row, every tab's filters and
     Defaults(made, true, true)
     WindowsAre(FM, true, "the box ticked")
     H.same({ s.tableCircPct, s.watchQuietMin }, { 25, 5 }, "with this tab's settings, no other tab's")
-    H.same({ s.tablePicksLock, s.tableSort }, { false, "kept" }, "Auto-refresh is General's (FRV-765), what is no setting stays")
+    H.same({ s.tablePicksLock, s.tableSort }, { true, "kept" }, "Auto-refresh is General's (FRV-765), what is no setting stays")
     H.eq(next(FM.DEFAULTS.upgradeSlots), nil, "the defaults' own tables are not handed out")
     local link = UndoLink(env)
     H.eq(link ~= nil, true, "the chat line offers Undo: " .. env.printed[#env.printed])

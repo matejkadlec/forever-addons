@@ -204,7 +204,7 @@ end)
 H.test("stock: Auto-refresh off, a change of your bags or bank computes nothing, the plan keeps its version", function()
     local state = { bags = 5, bank = 0, api = 0 }
     local FM, env = Load(state)
-    H.eq(FM.AutoRefresh(), false, "off by default")
+    H.AutoRefresh(FM, false)
     FM.TableShown = function() return true end
     Moves(env, 1)
     local computes = { n = 0 }

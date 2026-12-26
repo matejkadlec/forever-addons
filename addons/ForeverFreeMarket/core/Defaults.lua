@@ -85,18 +85,17 @@ FM.DEFAULTS = {
     tableTimePct = 2, -- craft materials: buying one you can craft may cost this many % more per second of crafting it saves (FRV-69)
     tableMatRefHours = 8, -- craft materials: one bought on the AH costs at least the average cheapest price of others of
                           -- the last 8 hours (FRV-196, FM.BatchRef; 0 = the latest scan alone)
-    tablePicksLock = true, -- "Auto-refresh" off, on every tab that computes (FRV-673): only Refresh computes
-                           -- (FM.AutoRefresh; Picks' own "Lock plan after refresh" until 1.58): the key and its values
-                           -- stay, so a saved choice keeps its behaviour
+    tablePicksLock = false, -- "Auto-refresh" on, on every tab that computes (FRV-673; off by default until 1.235,
+                            -- FRV-1080). The key and its values are those of Picks' own "Lock plan after refresh" (until
+                            -- 1.58; true = off, FM.AutoRefresh), so a saved choice keeps its behaviour
     -- what computes by itself while "Auto-refresh" is on (Settings > General > "Auto-refresh triggers", FRV-721;
-    -- FM.AUTO_TRIGGERS): all but a login and your auctions, which compute everything again for little (FRV-771: what you
-    -- hold only has the plan shown read again; 1.199 to 1.212 without those four, FRV-765; a deep scan alone until 1.198;
-    -- FM.MigrateAutoTriggers)
-    tableAutoScan = true, tableAutoFeed = true, tableAutoMail = true, tableAutoLogin = false, tableAutoInputs = true,
-    tableAutoBuy = true, tableAutoCraft = true, tableAutoAuctions = false, tableAutoStock = true,
+    -- FM.AUTO_TRIGGERS): new AH data, a changed filter, your recipes and data loaded late (FRV-1080, the maintainer's own;
+    -- the defaults of earlier versions and their one-time change: FM.MigrateAutoTriggers)
+    tableAutoScan = true, tableAutoFeed = true, tableAutoMail = false, tableAutoLogin = false, tableAutoInputs = true,
+    tableAutoBuy = false, tableAutoCraft = false, tableAutoAuctions = false, tableAutoStock = false,
     tableAutoRecipes = true,
     -- what computes without a new plan (1.226, FRV-950; until then with Auto-refresh on in any case)
-    tableAutoCharacter = true, tableAutoLate = true,
+    tableAutoCharacter = false, tableAutoLate = true,
     tablePicksLockManual = true, -- picks: "Keep edits" ("Lock manual plan changes" until 1.58): a new plan keeps the
     -- amounts you set (FRV-188)
     tablePicksHideMinutes = 120, -- picks: "Hide plan for" (Settings > Picks, FRV-627): how long "Hide plan from Picks"
