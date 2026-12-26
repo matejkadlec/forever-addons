@@ -58,7 +58,7 @@ local function FirstCheck(row, at)
     if U.sent then return not (at and FM.Now() - at < FM.PRICE_FRESH) end -- (it goes out in a moment)
     local first = U.first
     if not (first and first.id == row.id) then return false end
-    if at ~= first.at or not FM.SearchRequestAsked(row.key, "buy", row.bonus) then
+    if at ~= first.at or not FM.SearchRequestAsked(row.key, "buy", first.ask or row.bonus) then
         U.first = nil
         return false
     end
@@ -88,7 +88,7 @@ local function Form(row)
         local ladder = at and Ladder(p, row.bonus)
         local cheapest = ladder and ladder[1] and ladder[1][1]
         local waits = FirstCheck(row, at)
-        if U.first and U.first.id == row.id then form.follow = U.first.at or 0 end -- its answer tells the price anew
+        if U.first and U.first.id == row.id and not U.first.quiet then form.follow = U.first.at or 0 end -- its answer tells the price anew
         if cheapest and not waits then
             if form.follow and at ~= form.follow then form.held, form.follow = nil, nil end
             form.held = math_min(form.held or cheapest, cheapest)

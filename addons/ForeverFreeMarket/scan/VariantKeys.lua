@@ -6,6 +6,7 @@ local _, FM = ...
 -- auctions, the bag item, an answer's rows) and tells which bonus each one is. A key is never made up here.
 --   * A key's bonus is told by a link beside it (an answer's row, your auction, the bag item), else by its name: the client
 --     names a key ("Gladius of the Boar") and an item string with bonus IDs the same way (FM.VariantName)
+--   * The item without a suffix, listed beside its variants, goes by the stand-in "s0" in a request of it alone (FRV-1123)
 --   * A key whose bonus nobody told yet goes by its stand-in "s<itemSuffix>" ("s61"), which stands wherever a bonus does
 -- The search queue picks the keys of a check from here (scan/SearchQueue.lua), the Buy tab its browse rows (trade/Buy.lua).
 
@@ -152,13 +153,13 @@ function FM.VariantBonus(itemKey)
     return "s" .. suffix
 end
 
--- The key of a variant: { suffix, itemKey, bonus }, nil when the AH showed none of it. Second value: the keys that may be
+-- The key of a variant ("s0": of the item without a suffix): { suffix, itemKey, bonus }, nil when the AH showed none of it. Second value: the keys that may be
 -- it, since neither a link nor a name told what they are, the cheapest of the newest browse answer first
 function FM.VariantKeyOf(itemID, bonus)
     local of = store[itemID]
     if not of or type(bonus) ~= "string" or bonus == "" then return nil, {} end
     local suffix = SuffixOf(bonus)
-    if suffix then return suffix ~= 0 and of[suffix] or nil, {} end
+    if suffix then return of[suffix], {} end
     for s, e in pairs(of) do
         if s ~= 0 and e.bonus == bonus then return e, {} end
     end

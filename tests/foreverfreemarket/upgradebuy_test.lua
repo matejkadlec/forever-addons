@@ -9,7 +9,10 @@
 --     nothing; AUCTION_HOUSE_PURCHASE_COMPLETED for it: "Bought", the row gone
 --   * ItemNotFound, another error or no answer in 10 s (FRV-1034): Buy off and the row looked up again by itself; still
 --     listed, Buy tries it again and the window says that the last click did not buy it; not listed, the next one. One the
---     AH does not find twice is left out. A click the client dropped or did not take: Buy on at once
+--     AH does not find twice is left out. A click the client dropped: Buy on at once
+--   * the client sells only from its last item search (FRV-1123): another item searched, the row is looked up again before
+--     Buy is on, by itself until a minute after the last click here, then by the button ("Check"); a click the client did not
+--     take is looked up again too, after two in a row the window opens the item in the AH's own window
 --   * the game blocking PlaceBid turns Buy off for the session and offers the item on the Buy tab (FRV-503)
 --   * no answer to the search says so; the window closed, its request is dropped; closing the AH closes the window
 --   * the item's own tooltip on hover keeps Pawn's lines when the item's data arrives while it shows (FRV-961)
@@ -18,7 +21,7 @@
 local H = require("harness")
 local ItemTip = require("item_tooltip")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Upgrades.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/ItemList.lua", "trade/Upgrades.lua",
     "trade/Purchase.lua", "ui/Layers.lua", "ui/Tooltip.lua", "ui/Upgrades.lua", "ui/UpgradeBuy.lua" }
 
 local function Timers(env)
@@ -58,6 +61,10 @@ local function Load()
     FM.live, FM.livePartial, FM.liveVariant = {}, {}, {}
     FM.ListingBonus = function(e) return e.bonus end -- (scan/Search.lua)
     FM.SearchKind = function() return "i", true end
+    FM.BuyOpenInAH = function(key)
+        ah.opened = key
+        return true
+    end
     FM.SearchRequest = function(key, kind, who, asked, told, anew, bonus)
         ah.sent[#ah.sent + 1] = { key = key, kind = kind, who = who, asked = asked, told = told, anew = anew, bonus = bonus }
         ah.at = env.clock
@@ -68,11 +75,13 @@ local function Load()
     FM.SearchRequestEnded = function() return ah.ended end
     FM.SearchRequestDrop = function(who) if who == "upgrade" then ah.waits = nil end end
     env.C_AuctionHouse = {
+        SendSearchQuery = function() end,
         PlaceBid = function(id, amount)
             ah.bids[#ah.bids + 1] = { id, amount }
             if ah.block then env.FireEvent("ADDON_ACTION_BLOCKED", "ForeverFreeMarket", "C_AuctionHouse.PlaceBid()") end
         end,
     }
+    env.FireEvent("PLAYER_LOGIN") -- (scan/ItemList.lua listens to the searches from here)
     return FM, env, ah
 end
 
@@ -107,6 +116,9 @@ local function Answer(FM, env, ah, how, part, variant)
         FM.live[last.key], FM.livePartial[last.key] = not part and entry or nil, part and entry or nil
     end
     if how ~= "silent" and how ~= "refused" then
+        -- (the client's list is the row's again)
+        env.C_AuctionHouse.SendSearchQuery({ itemID = 7542 })
+        env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 7542 })
         FM.PurchaseSearched(last.key, variant and last.bonus or nil, last.at) -- (as ui/buy/Frames.lua does)
     end
     FM.UpgradeCheckEnded(last.key, last.bonus)
@@ -370,7 +382,7 @@ H.test("upgrade buy: an unclear click on another variant of the item: that varia
     end
 end)
 
-H.test("upgrade buy: a click the client dropped or did not take: Buy is on again at once, the window says so (FRV-1034)", function()
+H.test("upgrade buy: a click the client did not take is looked up again, after two the AH's own window; one it dropped: Buy on at once (FRV-1034, FRV-1123)", function()
     local FM, env, ah = Load()
     local row = Row(FM)
     FM.AHTrafficMark = function() return { events = 1 } end
@@ -378,15 +390,64 @@ H.test("upgrade buy: a click the client dropped or did not take: Buy is on again
     ah.results = { Auction(3, "12733", 8800) }
     FM.UpgradeBuyOpen(row)
     Answer(FM, env, ah)
-    FM.UpgradeBuyClick()
-    env.Run()
-    local state = FM.UpgradeBuyState()
-    H.same({ state.state, state.buy, (Plain(state.line2):match("^[^:]+: click again")) }, { "found", true, "The AH did not take the click: click again" }, "not taken")
+    local state
+    local function NotTaken()
+        FM.UpgradeBuyClick()
+        env.clock = env.clock + 0.1
+        env.Run()
+        state = FM.UpgradeBuyState()
+    end
+    NotTaken()
+    H.same({ state.state, state.buy, #ah.sent, Plain(state.line2) }, { "searching", false, 2, "The AH did not take the click. Checking the listing..." }, "looked up again at once")
+    Answer(FM, env, ah)
+    state = FM.UpgradeBuyState()
+    H.same({ state.state, state.buy, (Plain(state.line2):match("^Checked again: click Buy")) }, { "found", true, "Checked again: click Buy" }, "then Buy")
+    NotTaken()
+    local window = env.ForeverMarketUpgradeBuy
+    H.same({ state.state, state.buy, #ah.sent, window.search:IsShown(), window.search:GetText() }, { "deaf", false, 2, true, "Open in the AH" }, "two in a row")
+    window.search.scripts.OnClick(window.search)
+    H.same({ ah.opened, window:IsShown() }, { "7542", false }, "the AH's own window")
+    FM.UpgradeBuyOpen(row)
+    H.eq(#ah.sent, 3, "opened again: looked up")
+    Answer(FM, env, ah)
     FM.UpgradeBuyClick()
     env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
     state = FM.UpgradeBuyState()
     H.same({ state.state, state.buy, (Plain(state.line2):match("^[^,]+, click again")) }, { "found", true, "The AH dropped it, click again" }, "dropped")
-    H.eq(#ah.bids, 2, "one call per click")
+    H.eq(#ah.bids, 3, "one call per click")
+end)
+
+H.test("upgrade buy: another item searched since: looked up again before Buy is on, a minute after the last click by \"Check\" (FRV-1123)", function()
+    local FM, env, ah = Load()
+    local row = Row(FM)
+    ah.results = { Auction(3, "12733", 8800) }
+    FM.UpgradeBuyOpen(row)
+    Answer(FM, env, ah)
+    local window = env.ForeverMarketUpgradeBuy
+    local function Pass(seconds)
+        for _ = 1, seconds * 10 do
+            env.clock = env.clock + 0.1
+            env.Run()
+            window.scripts.OnUpdate(window, 0.1)
+        end
+    end
+    H.same({ FM.UpgradeBuyState().buy, FM.ListHeldBy() }, { true, "upgrade" }, "(found, the list is kept)")
+    env.C_AuctionHouse.SendSearchQuery({ itemID = 99 })
+    H.eq(FM.UpgradeBuyClick(), false, "a click right after it buys nothing")
+    H.eq(#ah.bids, 0, "no call the client would not take")
+    Pass(3)
+    H.same({ #ah.sent, FM.UpgradeBuyState().state }, { 2, "searching" }, "looked up again, once")
+    Answer(FM, env, ah)
+    H.eq(FM.UpgradeBuyState().buy, true, "Buy is on")
+    Pass(60)
+    H.eq(FM.ListHeldBy(), nil, "a minute later the other searches go on")
+    env.C_AuctionHouse.SendSearchQuery({ itemID = 99 })
+    Pass(5)
+    H.same({ #ah.sent, window.buy:GetText(), FM.UpgradeBuyState().buy }, { 2, "Check", false }, "nothing by itself")
+    FM.UpgradeBuyClick()
+    H.same({ #ah.sent, #ah.bids }, { 3, 0 }, "the click looks it up")
+    Answer(FM, env, ah)
+    H.same({ window.buy:GetText(), FM.UpgradeBuyClick(), #ah.bids }, { "Buy", true, 1 }, "then Buy buys")
 end)
 
 H.test("upgrade buy: a blocked PlaceBid turns Buy off for the session and offers the Buy tab", function()

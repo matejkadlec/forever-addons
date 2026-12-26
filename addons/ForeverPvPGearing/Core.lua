@@ -526,8 +526,9 @@ end
 
 -- The next reading while the watch runs: { { item, count }, ... } bought since, none most of the time. A purchase is a
 -- reward or seal more and less Honor. The game tells the two one after the other, so the half that came first waits for
--- the other for PURCHASE_WAIT seconds (watch.since is set meanwhile); then it was none (an item bought back for gold)
-function ns.StepWatch(watch, reading, now)
+-- the other for PURCHASE_WAIT seconds (watch.since is set meanwhile); then it was none (an item bought back for gold).
+-- prices: the ones seen at vendors (ns.PriceOf). More Honor gone than the items cost is the first half of another purchase
+function ns.StepWatch(watch, reading, now, prices)
     -- more Honor or an item less (sold, a seal used, a purchase refunded) is where the next purchase starts from
     if reading.honor and (not watch.honor or reading.honor > watch.honor) then
         watch.honor = reading.honor
@@ -544,7 +545,14 @@ function ns.StepWatch(watch, reading, now)
     end
     local spent = reading.honor ~= nil and reading.honor < watch.honor
     if #bought > 0 and spent then
-        watch.honor, watch.held, watch.since = reading.honor, Copy(reading.held), nil
+        local left = watch.honor
+        for _, item in ipairs(bought) do
+            local price = ns.PriceOf(prices, item.item)
+            -- without its price the item explains all that is gone
+            left = price and price.honor and left - price.honor * item.count or reading.honor
+        end
+        watch.honor, watch.held = math_max(left, reading.honor), Copy(reading.held)
+        watch.since = watch.honor > reading.honor and now or nil
         table_sort(bought, function(a, b) return a.item < b.item end)
         return bought
     end
@@ -580,8 +588,9 @@ local WEEK = 7 * 24 * 3600
 -- The pace is the average of at most this many weeks before the running one
 local PACE_WEEKS = 4
 
--- Keep a reading of the total Rank Points in weeks: { [the week's end, epoch seconds] = { start, last, partial, drop } }.
--- A week starts where the week read before it ended; the first one read is partial, how it began is not known
+-- Keep a reading of the total Rank Points in weeks: { [the week's end, epoch seconds] = { start, last, partial, missed,
+-- drop } }. A week starts where the week before it ended. The first one read, and one after weeks without a reading, is
+-- partial: how it began is not known, so it starts at its first reading; missed = what came in since the last one before
 function ns.NoteWeek(weeks, weekEnd, total)
     local week, before
     for at, known in pairs(weeks) do
@@ -593,8 +602,12 @@ function ns.NoteWeek(weeks, weekEnd, total)
         end
     end
     if not week then
-        local start = before and weeks[before].last or total
-        week = { start = start, last = start, partial = not before or nil }
+        local last = before and weeks[before].last
+        if last and weekEnd - before < 1.5 * WEEK then
+            week = { start = last, last = last }
+        else
+            week = { start = last or before and weeks[before].start or total, partial = true }
+        end
         weeks[weekEnd] = week
     end
     -- a new season starts again from nothing; one low reading alone (drop) may be one the client had not loaded
@@ -604,21 +617,24 @@ function ns.NoteWeek(weeks, weekEnd, total)
             return
         end
         week.start = math_min(week.drop, total)
+    elseif week.partial and not week.last then
+        week.missed = total > week.start and total - week.start or nil
+        week.start = total
     end
     week.drop = nil
     week.last = total
 end
 
 -- The Rank Points gained per week, and over how many whole weeks: the average of the last weeks before the running one
--- (weekEnd), a week without a reading counted as 0. Before the first whole week it is the most one week has shown so
--- far and 0 weeks; nil when nothing is known
+-- (weekEnd), a week without a reading counted as 0 and what came in then with the week read next. Before the first whole
+-- week it is the most one week has shown so far and 0 weeks; nil when nothing is known
 function ns.RankPace(weeks, weekEnd)
     local gains, oldest, most = {}, nil, 0
     for at, week in pairs(weeks or {}) do
         local ago = math_floor((weekEnd - at) / WEEK + 0.5)
         -- 0.2.1 could save a week without its last reading
         local gain = (week.last or week.start) - week.start
-        gains[ago] = gain
+        gains[ago] = gain + (week.missed or 0)
         most = math_max(most, gain)
         if week.partial then
             ago = ago - 1

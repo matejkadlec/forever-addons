@@ -277,6 +277,102 @@ H.test("a game to its end: the record and one line in the chat", function()
     H.eq(P.Plain(env), "[FPG] Won Warsong Gulch: +588 Honor Points, +3 Warsong Gulch Marks, +150 Rank Points", "chat")
 end)
 
+-- Tell the client's answer for the battlefields (nil: "none") and let seconds pass
+local function Tell(env, queues, seconds)
+    env.queues = queues
+    env.FireEvent("UPDATE_BATTLEFIELD_STATUS", 1)
+    env.Advance(seconds or 0)
+end
+
+-- The loading screen into a battleground
+local function GoIn(env, queues, map)
+    env.map, env.state = map or 489, 2
+    if queues then env.queues = queues end
+    env.FireEvent("PLAYER_ENTERING_WORLD", false, false)
+end
+
+H.test("the queue's wait reaches the game whatever the client names before \"active\"", function()
+    for name, between in pairs({ locked = { { "locked", 0 } }, none = {}, ["another index"] = { nil, { "active", 0 } } }) do
+        local _, env = Started()
+        Tell(env, { { "queued", 20000 } }, 100)
+        Tell(env, { { "confirm", 120000 } }, 10)
+        Tell(env, between, 5)
+        GoIn(env, name ~= "another index" and { { "active", 0 } } or nil)
+        H.eq(Char(env).game.queue, 120, "confirm, " .. name .. ", active")
+    end
+end)
+
+H.test("\"active\" told long after the loading screen, with and without an invitation seen", function()
+    local _, env = Started()
+    Tell(env, { { "queued", 20000 } }, 100)
+    Tell(env, { { "confirm", 120000 } })
+    GoIn(env)
+    env.Advance(45)
+    Tell(env, { { "active", 0 } })
+    H.eq(Char(env).game.queue, 120, "with")
+    _, env = Started()
+    Tell(env, { { "queued", 20000 } }, 100)
+    GoIn(env, { { "queued", 120000 } })
+    env.Advance(45)
+    Tell(env, { { "active", 0 } })
+    H.eq(Char(env).game.queue, 120, "without: until the player was in")
+end)
+
+H.test("two invitations at once: the wait is that of the queue gone in from", function()
+    local _, env = Started()
+    Tell(env, { { "confirm", 300000 }, { "confirm", 60000 } })
+    GoIn(env)
+    env.Advance(45)
+    Tell(env, { { "active", 0 }, { "confirm", 60000 } })
+    H.eq(Char(env).game.queue, 300, "the first, though the second popped last")
+end)
+
+H.test("one game straight into the next: each has its own wait", function()
+    local _, env = Started()
+    Enter(env)
+    env.Advance(60)
+    Tell(env, { { "active", 0 }, { "queued", 30000 } }, 100)
+    Tell(env, { { "active", 0 }, { "confirm", 130000 } }, 10)
+    H.eq(Char(env).game.queue, 120, "the first keeps its own")
+    Tell(env, { { "active", 0 }, { "active", 0 } })
+    H.eq(Char(env).game.queue, 120, "also when the second is entered")
+    GoIn(env, nil, 529)
+    H.eq(Char(env).games[1].queue .. " " .. Char(env).game.queue, "120 130", "both")
+end)
+
+H.test("two invitations at once, both accepted: the second does not take over the first game", function()
+    -- the second is entered before the loading screen tells of it, or with it; the first's "active" in time or late
+    for _, case in ipairs({ { late = false, before = true }, { late = false }, { late = true, before = true }, { late = true } }) do
+        local _, env = Started()
+        Tell(env, { { "confirm", 300000 }, { "confirm", 60000 } })
+        GoIn(env, not case.late and { { "active", 0 }, { "confirm", 60000 } } or nil)
+        env.Advance(20)
+        Tell(env, { { "active", 0 }, { "confirm", 60000 } }, 20)
+        if case.before then Tell(env, { { "active", 0 }, { "active", 0 } }, 5) end
+        GoIn(env, { { "active", 0 }, { "active", 0 } }, 529)
+        H.eq(tostring(Char(env).games[1].queue) .. " " .. tostring(Char(env).game.queue), "300 60", "each its own")
+    end
+end)
+
+H.test("a queue that was left, or an invitation let go, gives the next game none of its wait", function()
+    local _, env = Started()
+    Tell(env, { { "queued", 600000 } }, 10)
+    Tell(env, {}, 10)
+    GoIn(env, { { "active", 0 } })
+    H.eq(Char(env).game.queue, nil, "left")
+    _, env = Started()
+    Tell(env, { { "confirm", 600000 } }, 90)
+    Tell(env, {}, 100)
+    GoIn(env, { { "active", 0 } })
+    H.eq(Char(env).game.queue, nil, "let go more than three minutes before")
+    _, env = Started()
+    Tell(env, { { "confirm", 600000 } }, 60)
+    Tell(env, {}, 10)
+    Tell(env, { { "queued", 0 } }, 20)
+    GoIn(env, { { "active", 0 } })
+    H.eq(Char(env).game.queue, 20, "queued anew since")
+end)
+
 H.test("a game left before its end", function()
     local _, env = Started()
     Enter(env)
@@ -520,4 +616,15 @@ H.test("/fpg debug names what the client answers about the match", function()
     Has(text, "your side (scoreboard row, GetBattlefieldArenaFaction, your faction): 1, 1, 1")
     Has(text, "damageDone secret")
     Has(text, "queue 120 s")
+    Has(text, "battlefield 1: status active, waited 0 s")
+    Has(text, "battlefield 3: status none, waited 0 s")
+    Has(text, "queue popped, not yet a game's: none")
+    -- while the invitation shows, with an answer that is hidden
+    Tell(env, { { "active", 0 }, { "confirm", 90500 }, { SECRET, SECRET } })
+    env.printed = {}
+    env.SlashCmdList.FPG("debug")
+    text = P.Plain(env)
+    Has(text, "battlefield 2: status confirm, waited 90 s")
+    Has(text, "battlefield 3: status none told, waited ? s")
+    Has(text, "queue popped, not yet a game's: 91 s")
 end)

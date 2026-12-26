@@ -56,9 +56,11 @@ end
 
 -- Blizzard shows a commodity's Sell page, or the Buy page of an item that is not sniped: its list reads the
 -- results of its own item and resets on every new result, so our searches would empty it ("sell" / "buy"). Our Selling page
--- shows ("selling", FRV-933): every search keeps the AH busy for about half a second, and Post would go grey each time
+-- shows ("selling", FRV-933): every search keeps the AH busy for about half a second, and Post would go grey each time. You
+-- are buying auctions of an item ("buying", FRV-1123, scan/ItemList.lua): the client sells only from its last item search
 local function BlizzardPageInTheWay()
     if FM.AHPageShown and FM.AHPageShown() == "sell" then return "selling" end
+    if FM.ListHeldBy and FM.ListHeldBy() then return "buying" end
     local ah = _G.AuctionHouseFrame
     if type(ah) ~= "table" then return nil end
     if Shown(ah.CommoditiesSellFrame) then return "sell" end

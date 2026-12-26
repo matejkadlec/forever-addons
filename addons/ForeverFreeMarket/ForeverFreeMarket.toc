@@ -41,6 +41,7 @@ scan\AHTraffic.lua
 scan\DeepScan.lua
 scan\Auctionator.lua
 scan\VariantKeys.lua
+scan\ItemList.lua
 scan\Search.lua
 scan\Ledger.lua
 scan\Worth.lua

@@ -252,6 +252,17 @@ function ns.ItemsText(step, name)
     return table_concat(parts, " + ")
 end
 
+-- The step to work for now: the aim, or its own blue piece while the plan buys that first (the aim is then the seal, which
+-- waits for its rank). nil without an aim
+function ns.StepToDo(plan)
+    local aim, first = plan.aim, plan.steps and plan.steps[1]
+    local made = aim and SealStep(aim)
+    if made and first and #first.items == 1 and first.items[1] == ns.BLUE_OF[made] then
+        return first
+    end
+    return aim
+end
+
 -- The items a vendor sells for a step: an epic armor piece is its slot's seal, none for a seal already held (held: as
 -- ns.HeldItems gives them)
 function ns.OffersOf(step, held)
@@ -359,10 +370,11 @@ function ns.ShortLine(step, context)
     return table_concat(parts, ", ")
 end
 
--- What the tracker shows: { item, name, needs = the bars of ns.StepNeeds but the rank's, line, state = "now" for an aim
--- that can be bought, "full" for Honor nearly at its cap }. nil without an aim, or while the game tells no rank
+-- What the tracker shows of the step to work for (ns.StepToDo): { item, name, needs = the bars of ns.StepNeeds but the
+-- rank's, line, state = "now" for one that can be bought, "full" for Honor nearly at its cap }. nil without an aim, or
+-- while the game tells no rank
 function ns.TrackerView(plan, status, context)
-    local aim = plan.aim
+    local aim = ns.StepToDo(plan)
     if not aim or not status.rank then
         return nil
     end
@@ -462,14 +474,14 @@ function ns.StepKey(step)
 end
 
 -- The alerts due now, in the order to tell them: { { kind = "aim", "honor", "real", "marks", "rank" or "weekly", step
--- (aim: the aim; honor: what to buy now, nil for nothing), pick (real: what to buy for them), mark (marks: an entry of
+-- (aim: the aim, or its blue piece bought first, ns.StepToDo; honor: what to buy now, nil for nothing), pick (real: what to buy for them), mark (marks: an entry of
 -- status.marks), week (weekly: ns.OpenWeek) }, ... }. status: ns.StatusOf, plan: ns.MakePlan, settings: an alert that is
 -- off is not due and not taken as told. told is saved per character ({ aims = { [step] = true }, weekCap = the week's
 -- Rank Point cap told }), session is this login's: { honor = { [step] = true }, marks = { [mark] = true }, real = the
 -- pick told for the Reals, week = an open week was told }. What is returned is told from then on
 function ns.DueAlerts(status, plan, settings, told, session)
     local due = {}
-    local aim, first = plan.aim, plan.steps[1]
+    local aim, first = ns.StepToDo(plan), plan.steps[1]
     session.honor, session.marks = session.honor or {}, session.marks or {}
     told.aims = type(told.aims) == "table" and told.aims or {}
     if settings.alertAim and aim and aim.now and not told.aims[ns.StepKey(aim)] then
