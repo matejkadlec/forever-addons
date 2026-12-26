@@ -2525,7 +2525,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     auction merely gone from a list) of an auction that is in its character's newest list after all, with more units
     than were posted, is no sale (FRV-109: a list that came back incomplete). Any other such line the AH said nothing of
     is an auction that sold, or that you cancelled while Forever Free Market was off, and its sale mail decides
-    (1.236.2, FRV-1157): each sale takes a mail of its character, item and price, sent up to 130 minutes after it. With
+    (1.236.3, FRV-1157): each sale takes a mail of its character, item and price, sent up to 130 minutes after it. With
     one it sold. Without one after a complete look into that character's mailbox 130 minutes later or more, it came back:
     a cancel in the middle between the two list reads. Until then it counts as sold. Until 1.236.1 it always did.
     **Proven** = the most of your units of the item
@@ -7600,15 +7600,16 @@ Picks skip).
   characters within 60 minutes of the first of them: t = the minute of its first post, n = the units listed, s = the
   units sold, q = the share of an 8h listing like it Picks counted then in percent (FRV-441, also for a 2h batch; empty for a batch of the
   one-time fill or one recorded over a day after t). A post cancelled within 2 hours of its post is left out. A batch
-  with an auction gone early whose sale mail can still come (1.236.2, FRV-1157) waits for the look into the mailbox that
+  with an auction gone early whose sale mail can still come (1.236.3, FRV-1157) waits for the look into the mailbox that
   tells, at most a day after t. An
   item's line is dropped 60 days after its newest batch. The one-time fill from the logs marks the bucket
   `batchesFill` = 1; 2 since 1.215.3 (FRV-826): the batches the logs still cover were recorded once more from the mended
   cancels (`cancelsRepair`), older ones and each counted share kept. One with a post still running, or whose character
-  has not looked at its auctions since, stays as recorded: the mark then stays one below, `batchesFrom` holds the minute
-  that batch starts, and the next login reads again from there on (never the log's first day), until none waits. 3 since
-  1.236.2 (FRV-1157): the batches recorded then are read once more the same way, for the auctions cancelled while Forever
-  Free Market was off, which had counted as sold; none is added
+  has not looked at its auctions since, stays as recorded: the mark then stays, `batchesFrom` holds the minute
+  that batch starts, and the next login reads again (never the log's first day), until none waits. 3 since
+  1.236.3 (FRV-1157): the batches recorded then are read once more the same way, for the auctions cancelled while Forever
+  Free Market was off, which had counted as sold; none is added, and one whose mail no look into the mailbox has told of
+  yet waits, however old it is
 * `heldRepair` (1.132, FRV-468) = 1: the one-time repair of the readings' marks (`worth`, `heldLog`) by the guard's
   rule of 1.132 has run
 * `vendorRepair` (1.143, FRV-508) = 1: the one-time repair of the vendor log's sales logged twice has run;

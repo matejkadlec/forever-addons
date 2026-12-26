@@ -1,8 +1,8 @@
 # Changelog: Forever Free Market
 
-## 1.236.2
+## 1.236.3
 
-- An auction you cancelled while Forever Free Market was off no longer counts as sold. Your next visit to the mailbox decides: without its sale mail, Picks takes it as not sold. Batches of the last days that were counted wrong are corrected at your first login
+- An auction you cancelled while Forever Free Market was off no longer counts as sold. Your next visit to the mailbox decides: without its sale mail, Picks takes it as not sold. Batches of the last days that were counted wrong are corrected too
 
 ## 1.236.1
 

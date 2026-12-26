@@ -481,6 +481,7 @@ H.test("own batches: the mend: batches recorded with a cancel as sold are read o
     H.same(Record(FM, "851"), { { 500, 2, 0, 0.7 } }, "0 of 2, with its share")
     H.same(Record(FM, "850"), mended, "the other one stays")
     H.same({ r.batchesFill, r.batchesFrom }, { FM.BATCHES_FILL }, "done")
+    H.same(Lengths(FM, "850"), { { 20 * 1440, 5, 5, 0.6, 8 }, { 2 * 1440, 3, 0, 0.43, 8 } }, "the 2h one stays out here too")
     -- a bucket that still waited for the reading before (mark 1) is read from the front
     r.batches["850"] = table.concat({ B(NOW_MINUTES - 2 * 1440), B(3), B(3), B(43) }, ",")
     r.batchesFill, r.batchesFrom = 1, NOW_MINUTES - 500
@@ -488,4 +489,35 @@ H.test("own batches: the mend: batches recorded with a cancel as sold are read o
     H.same(Record(FM, "850"), { { 3 * 1440, 6, 0, nil }, { 2 * 1440, 3, 0, 0.43 } },
         "read again, not only from where it waited, with the 2h one it never recorded")
     H.same({ r.batchesFill, r.batchesFrom }, { FM.BATCHES_FILL }, "marked")
+end)
+
+H.test("own batches: the mend: a batch days old waits for the look into the mailbox, it is never written back as sold (FRV-1157)", function()
+    local FM, r, env = Load()
+    Event(r, "ogone", "999", 9 * 1440, 1, 1, "z1")
+    r.names["850"], r.names["852"] = "item:850", "item:852"
+    Post(r, "850", 3 * 1440, 3, 1000, 8, "i", "a1")
+    for i = 1, 3 do Event(r, "osold", "850", 3 * 1440 - 420, 1, 1000, "a" .. i, 3 * 1440 - 1) end
+    Post(r, "852", 2 * 1440, 2, 1000, 2) -- a 2h batch never recorded, after the one that waits, before a newer one
+    r.batches["850"] = table.concat({ B(NOW_MINUTES - 3 * 1440), B(3), B(3), B(43) }, ",")
+    r.batches["852"] = table.concat({ B(NOW_MINUTES - 1440), B(1), B(0), "", B(2) }, ",")
+    ListRead(FM, r, 0)
+    -- the last look came before the mails had to be there, then none at all: as recorded, and it waits
+    for _, look in ipairs({ 3 * 1440 - 430, false }) do
+        r.batchesFill, r.batchesFrom, r.mailboxFull = 2, nil, {}
+        if look then Look(FM, r, look) end
+        FM.FillOwnBatches(r)
+        H.same(Record(FM, "850"), { { 3 * 1440, 3, 3, 0.43 } }, "as recorded")
+        H.same({ r.batchesFill, r.batchesFrom }, { 2, NOW_MINUTES - 3 * 1440 }, "it waits")
+    end
+    -- the next login still without a look, a day later
+    env.clock = FM.EPOCH + (NOW_MINUTES + 1440) * 60
+    FM.FillOwnBatches(r)
+    H.same({ r.batchesFill, r.batchesFrom }, { 2, NOW_MINUTES - 3 * 1440 }, "it still waits")
+    H.same(Record(FM, "852"), { { 1440, 1, 0, nil } }, "no batch is added while it waits")
+    -- and one after the look
+    Look(FM, r, -1440)
+    FM.FillOwnBatches(r)
+    H.same(Record(FM, "850"), { { 3 * 1440, 3, 0, 0.43 } }, "0 of 3, with its share")
+    H.same({ r.batchesFill, r.batchesFrom }, { FM.BATCHES_FILL }, "done")
+    H.same(Record(FM, "852"), { { 1440, 1, 0, nil } }, "and none is added then")
 end)

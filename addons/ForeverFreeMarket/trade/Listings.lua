@@ -712,7 +712,8 @@ local function BatchLine(id, sold, share, hours)
 end
 
 -- The batches of one item's posts of one length from its listings of the record (oldest first): { t, n, sold, value
--- (units x price), commodity, closed }
+-- (units x price), commodity, closed }. One that waits for a mail is closed all the same SHARE_AGE before now; without now
+-- it waits on
 local function KeyBatches(list, looked, hours, now)
     local posts = {}
     for _, L in ipairs(list) do
@@ -729,7 +730,8 @@ local function KeyBatches(list, looked, hours, now)
             out[#out + 1] = cur
         end
         cur.n, cur.sold, cur.value = cur.n + L.n, cur.sold + math_min(L.sold, L.n), cur.value + L.n * L.unit
-        if L.open or (looked[L.char] or -math.huge) < L.finish or L.waits and now - cur.t <= SHARE_AGE then cur.closed = false end
+        local waits = L.waits and not (now and now - cur.t > SHARE_AGE)
+        if L.open or waits or (looked[L.char] or -math.huge) < L.finish then cur.closed = false end
     end
     return out
 end
@@ -818,7 +820,8 @@ RecordBatches = function(book, r, fill)
     for key, list in pairs(book.byKey) do
         local lengths, changed, all = ByLength(saved[key]), fill and fill.again, {}
         for order, hours in ipairs(BATCH_HOURS) do
-            local lines, batches = lengths[hours], KeyBatches(list, book.looked, hours, book.now)
+            -- a recorded batch keeps its share, so one read again waits for its mail however old it is (FRV-1157)
+            local lines, batches = lengths[hours], KeyBatches(list, book.looked, hours, not (fill and fill.again) and book.now or nil)
             if fill and fill.again then
                 local waits
                 lines, waits = ReadAgain(lines, list, batches, fill.again, book.now, hours, fill.known)
@@ -861,12 +864,11 @@ end
 -- there; R.invoices and R.posts reach further back), its batches without a counted share. Changes no other table
 -- A bucket filled before (mark 1 before FRV-826, 2 before FRV-1157): its batches of the time the logs hold are read again
 -- (ReadAgain), the older ones stay. While a recorded one has to wait (its posts not over, its character has not looked since,
--- or the mail of one gone early can still come) the mark is one below and R.batchesFrom holds the minute its batch of now
--- starts: the next login reads again from there on. Only the first reading at mark 1 takes the log's first day too, whose
--- batches can lack what came before; so a wait ends once the log has moved on. A mark 1 that waited for FRV-826's reading
--- (R.batchesFrom) starts from the front again. At mark 2 the first reading only mends what is recorded. A mail's line
--- carries the time the mail was sent, which can be weeks before the oldest other line: it says nothing of how far back
--- the log reaches
+-- or no look into the mailbox tells of one gone early yet) the mark stays and R.batchesFrom holds the minute its batch of
+-- now starts: the next login reads again, at mark 2 from there on, at mark 1 (it may have waited for FRV-826's reading)
+-- from the front, but never again the log's first day, whose batches can lack what came before; so a wait ends once the
+-- log has moved on. At mark 2 only what is recorded is mended. A mail's line carries the time the mail was sent, which can
+-- be weeks before the oldest other line: it says nothing of how far back the log reaches
 function FM.FillOwnBatches(r)
     local mark = type(r) == "table" and type(r.batchesFill) == "number" and r.batchesFill or nil
     if type(r) ~= "table" or (mark and mark >= BATCHES_FILL) then return end
@@ -886,11 +888,11 @@ function FM.FillOwnBatches(r)
         if mark < BATCHES_FILL - 1 then
             fill.again = oldest + (waited and FIRST_DAY or BATCH_GAP)
         else
-            fill.again, fill.known = math_max(oldest + FIRST_DAY, (waited or 0) - 1), not waited
+            fill.again, fill.known = math_max(oldest + FIRST_DAY, (waited or 0) - 1), true
         end
     end
     FM.ListingsRecord(now, fill)
-    if fill.waits then r.batchesFill, r.batchesFrom = BATCHES_FILL - 1, fill.waits end
+    if fill.waits then r.batchesFill, r.batchesFrom = mark, fill.waits end
 end
 
 -- Your closed batches of an item (R.batches), oldest first, each { t, n, sold, hours (2 or 8), q (the share counted of an
