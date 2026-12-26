@@ -1,4 +1,4 @@
--- ForeverFreeMarket ui/table/Tooltips.lua (SnipeTargets, ClickUnits), trade/picks/ (FM.PickBuysLeft) and scan/Sniper.lua
+-- ForeverFreeMarket ui/table/Tooltips.lua (SnipeTargets, ClickUnits), trade/picks/ (FM.PickBuysLeft) and scan/sniper/
 -- together: what a Shift+click on a pick gives the sniper (FRV-608), with the real purchase log (trade/Cost.lua).
 -- Rules:
 --   * after a click on a pick the sniper still buys, for the picks of the plan it buys the item for, what those picks

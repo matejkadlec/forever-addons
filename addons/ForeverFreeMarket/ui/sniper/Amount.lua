@@ -12,7 +12,7 @@ local Name, Text, QualityName = SW.Name, SW.Text, SW.QualityName
 ---------------------------------------------------------------- the Amount dialog (FRV-506)
 
 -- An item without a plan sent to the sniper (the marketplace's Shift+click and Snipe entry of a row that sends no units,
--- a watch's "Snipe at", a pick without AH purchases; scan/Sniper.lua FM.SnipeFromTable) while "After adding an item
+-- a watch's "Snipe at", a pick without AH purchases; scan/sniper/List.lua FM.SnipeFromTable) while "After adding an item
 -- without a plan to the sniper" is "Show Amount dialog" (the default): a small window with the item's name as its title,
 -- "Amount" and a box of digits that has the focus, no buttons. Enter adds the item with that number as its max units, at
 -- the price its path gave (FM.SnipeFromTable again, with the number); empty or 0 closes it and adds nothing, so does

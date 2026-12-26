@@ -91,7 +91,7 @@ local _, FM = ...
 -- is neither removed nor paused, and one chat line names such items at the first start of sniping in a session. No path
 -- adds an item without one then: the window's Update with an empty max units refuses, and an item without a plan (the
 -- table's Shift+click and Snipe entry of a row that sends no units, a watch's "Snipe at", a pick without AH purchases)
--- goes by "After adding an item without a plan to the sniper" (snipeNoPlan): the Amount dialog (ui/SniperPanel.lua,
+-- goes by "After adding an item without a plan to the sniper" (snipeNoPlan): the Amount dialog (ui/sniper/Amount.lua,
 -- FM.SnipeAskAmount; Enter adds it with that number), added and the window opened with its max units focused, or, only
 -- with the requirement off, added without a number as before. A pick's purchases always carry their units.
 -- A purchase's total and units are counted the moment it is confirmed and only given back when the server
@@ -112,7 +112,7 @@ local _, FM = ...
 -- came). Two things change a traced pick's units (FRV-608):
 --   * a click on the pick (Shift+click, the menu's "Add plan to sniper") tops it up: the sniper then still buys for it
 --     what the plan shown still has to buy of the item for it (the market table sends that number,
---     ui/table/Tooltips.lua ClickUnits; Topped below). Its entry, its sent, tracedMax and the limit grow by what was
+--     ui/table/Tooltips.lua ClickUnits; Topped in Targets.lua). Its entry, its sent, tracedMax and the limit grow by what was
 --     short, and the chat says how many; nothing short = nothing added ("Already sniping"). Until 1.157 the plan's time
 --     alone decided that, so a pick the follow below had left short could not be filled by any click
 --   * a new plan, an amount you set or a purchase by hand (FM.SnipeFollowPlan): each traced pick that is in the plan

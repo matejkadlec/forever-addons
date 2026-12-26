@@ -68,7 +68,8 @@ local function MyTrace(list, pick, me)
     return legacy
 end
 
--- What the trace does with the prices of its picks (FRV-927), by name in one table: this file is at Lua's 200 locals
+-- What the trace does with the prices of its picks (FRV-927), by name in one table: the one file was at Lua 5.1's 200
+-- locals until FRV-1071
 local Priced = {}
 
 -- Units bought at `price` or less come off the picks that pay that much: the ones with the lowest such price first (what

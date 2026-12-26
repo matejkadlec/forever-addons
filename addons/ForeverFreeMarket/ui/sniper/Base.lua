@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- The snipe window (/ffm snipe, the key Y, "FFM: snipe" at the AH). Sniping itself lives in scan/Sniper.lua and runs
+-- The snipe window (/ffm snipe, the key Y, "FFM: snipe" at the AH). Sniping itself lives in scan/sniper/ and runs
 -- while this window is open at the Auction House. One frame (FRV-39), top to bottom:
 --   banner    what sniping does now, colored by its state (FRV-40): an offer to buy large and green with a pulse,
 --             buying blue, paused orange, stopped red (with "Try again" when sniping stopped itself), a purchase

@@ -161,7 +161,7 @@ H.test("snipe offer: the hint says it cannot snipe; Shift+click and Shift+right-
     H.eq(#sent, 1, "the commodity is sent")
 end)
 
--- FRV-506: the marketplace with the real sniper (scan/Sniper.lua), max units required by default
+-- FRV-506: the marketplace with the real sniper (scan/sniper/), max units required by default
 local function LoadWithSniper()
     local files = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/SearchQueue.lua",
         "scan/sniper/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }

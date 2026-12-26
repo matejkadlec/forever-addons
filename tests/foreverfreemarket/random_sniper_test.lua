@@ -1,5 +1,5 @@
 -- Random sniper sessions (FRV-930): plans, Shift+clicks on their picks, purchases confirmed, bought and refused, removals and
--- purchases by hand in any order, through the real click (ui/table/Tooltips.lua), purchase log and scan/Sniper.lua. After every
+-- purchases by hand in any order, through the real click (ui/table/Tooltips.lua), purchase log and scan/sniper/. After every
 -- step the sniper never has more of the material left to buy than the picks of the plan shown need, and exactly that much once
 -- every pick was clicked. Found FRV-928 in the bug hunt of FRV-859. Every seed is the same run on every machine; a failure
 -- names its seed and steps. More seeds: RANDOM_RUNS=400 RANDOM_FIRST=1 lua5.1 tests/run.lua tests/foreverfreemarket/random_sniper_test.lua

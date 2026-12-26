@@ -1,4 +1,4 @@
--- ForeverFreeMarket ui/SniperPanel.lua: the sniper window (FRV-39, FRV-40, FRV-41, FRV-94) built on stubbed Blizzard
+-- ForeverFreeMarket ui/sniper/: the sniper window (FRV-39, FRV-40, FRV-41, FRV-94) built on stubbed Blizzard
 -- templates (SearchBoxTemplate, MoneyInputFrameTemplate, the ScrollBox), to prove its flow without the client.
 -- Rules:
 --   * opening the window refreshes the budget from your gold while "Automatically refresh budget" is on, and only then

@@ -2238,7 +2238,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     one (1.110, FRV-386: `addedAt`, set on every Confirm; a flip's purchases still count from when it was first
     added). A number typed in its Amount column moves it nowhere.
 * **Snipe materials...** (1.104, FRV-382; **Snipe this item...** on a Flip row; the same dialog, `FM.SnipeNeeds` /
-  `FM.SnipeCheck` in trade/AddPick.lua, `FM.SnipeBudgetLeft` in scan/Sniper.lua): **Amount** = how many items to make
+  `FM.SnipeCheck` in trade/AddPick.lua, `FM.SnipeBudgetLeft` in scan/sniper/Budget.lua): **Amount** = how many items to make
   (or buy); per AH material, read only, the units still missing (the plan's need less what you hold in bags, bank and
   mail; units on your other characters count as missing; a flip all the units it buys) and the max price (the same
   prefill as Add item to Picks); last the crafting station the plan buys (1.203, FRV-740; in Add item to Picks a line
@@ -6626,7 +6626,7 @@ Watchlist is a list of the Items tab, in Marketplace above).
      Items with its Watchlist: `addon:ForeverFreeMarket:history:<key>` and `addon:ForeverFreeMarket:watchlist`, which Blizzard hands
      to `EventRegistry`'s "SetItemRef" callbacks (docs/forever-api-notes.md; not yet verified in game)
 * "Chat line when a watch is met" off: no line, the watch is met all the same (the tab shows it)
-* **Live checks at the AH** (FRV-151, `scan/Sniper.lua`; the setting "Check watched items while the sniper window is
+* **Live checks at the AH** (FRV-151, `scan/sniper/Search.lua`; the setting "Check watched items while the sniper window is
   open", `watchLiveCheck`, on, on the settings page's Watchlist tab): while the sniper window is open at the AH the
   watched items join its search round, so a watch at the AH is checked within about a minute instead of at the next
   deep scan; see Sniper, Watched items below
@@ -6670,7 +6670,7 @@ Watchlist is a list of the Items tab, in Marketplace above).
   `watchlist_test.lua`, the notification `watchalert_test.lua`, the sniper `watchsniper_test.lua`, the conditions
   without a price `watchconds_test.lua`, the live checks `sniperwatch_test.lua`)
 
-## Sniper (`/ffm snipe`, key `Y`, "FFM: snipe" at the AH, scan/Sniper.lua + ui/SniperPanel.lua)
+## Sniper (`/ffm snipe`, key `Y`, "FFM: snipe" at the AH, scan/sniper/ + ui/sniper/)
 
 Buys commodities the moment someone lists them at or under your price, one mouse wheel step (or a click on Buy)
 per purchase.
@@ -7881,7 +7881,7 @@ Picks skip).
   `t,a,key,qty,price,expected,cap,unit,total,result,from,searchMs,hitMs,quoteMs,confirmMs,answerMs,quoteEvents,answerEvents,requests,sinceBought,between`
   (`t` epoch seconds when it ended; `price` your price, `expected` what the hit's rows cost, `cap` the most a quote may
   cost unless all its units cost one price, `unit` and `total` the quote; `result` `bought`, a reason's key (`dearer`,
-  `gone`, `faster`, `noQuote`, `other`, ...: `WHY` in `scan/Sniper.lua`), `noAnswer`, `blocked`, `error` or `stopped`; `from` `s` = a search answer,
+  `gone`, `faster`, `noQuote`, `other`, ...: `WHY` in `scan/sniper/Base.lua`), `noAnswer`, `blocked`, `error` or `stopped`; `from` `s` = a search answer,
   `q` = the units a refused quote left (1.168, FRV-614), `p` = the units left after the last purchase (1.168, FRV-615);
   `searchMs` the sniper's own search until its answer (empty for `q` and `p`), `hitMs` that answer (for `q` and `p` the
   moment their hit was made) until the start, `quoteMs` start until quote,

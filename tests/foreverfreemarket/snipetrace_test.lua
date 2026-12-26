@@ -1,4 +1,4 @@
--- ForeverFreeMarket scan/Sniper.lua: which picks an item is sniped for, and the sniper following a new plan (FRV-143).
+-- ForeverFreeMarket scan/sniper/: which picks an item is sniped for, and the sniper following a new plan (FRV-143).
 -- Rules:
 --   * a pick sent from the market table (Shift+click, the row menu's Snipe) is remembered per sniped item with its
 --     units and its plan's time; the item's limit is the picks' units plus your own part, as before (FRV-128)

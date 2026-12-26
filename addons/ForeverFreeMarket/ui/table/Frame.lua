@@ -414,7 +414,7 @@ local function CreateTable()
     f.slotsCover:Hide()
     -- one pair: "Label [X] % [x] | [g] [s] [c] [ ]" right of `after` (the maintainer's layout, 2026-11-22: the % right
     -- after the label, the money boxes behind the one separator). The money boxes are the sniper's (MoneyInputFrameTemplate,
-    -- FM.MoneyInput in ui/SniperPanel.lua), narrower (the template's 70 / 48 / 48 px fit 7 digits of gold and leave
+    -- FM.MoneyInput in ui/sniper/Base.lua), narrower (the template's 70 / 48 / 48 px fit 7 digits of gold and leave
     -- silver and copper half empty): gold up to spec.goldDigits digits (FM.SETTING_RANGE; at most 4, 9999g, which its
     -- box is just wide enough for, FRV-221), silver and copper 2 each, every box with its coin icon
     local money = FM.MoneyInput

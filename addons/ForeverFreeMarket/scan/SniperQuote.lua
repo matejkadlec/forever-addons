@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- What a refused quote tells the sniper (FRV-614, scan/Sniper.lua). The AH's search can show units the server no longer
+-- What a refused quote tells the sniper (FRV-614, scan/sniper/). The AH's search can show units the server no longer
 -- sells: ones just bought, or held by another buyer's purchase (FRV-610: 49 quotes asked for 1,502 units, 215 were
 -- there). The quote is the truth: the server took units above your price only because it ran out at or under it, so its
 -- total says how many of the units asked are really there.

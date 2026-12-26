@@ -1,4 +1,4 @@
--- ForeverFreeMarket scan/Sniper.lua and scan/AHTraffic.lua: the pace of the sniper's searches (FRV-715) and what its timing
+-- ForeverFreeMarket scan/sniper/ and scan/AHTraffic.lua: the pace of the sniper's searches (FRV-715) and what its timing
 -- log R.snipe.times tells of the time between two purchase attempts (FRV-716).
 -- Rules:
 --   * FRV-715: the next search leaves as soon as the AH is ready again after the last answer, at the earliest 0.3 s after

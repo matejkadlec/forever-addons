@@ -1,4 +1,4 @@
--- ForeverFreeMarket scan/Sniper.lua: the budget and "buy at most N units" (FRV-42, FRV-43), and a pick's purchases
+-- ForeverFreeMarket scan/sniper/: the budget and "buy at most N units" (FRV-42, FRV-43), and a pick's purchases
 -- from the market table (FRV-44).
 -- Rules:
 --   * one budget for all items: snipeUniversalPct % of your gold when sniping first started today; an item's old

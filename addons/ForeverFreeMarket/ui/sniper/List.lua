@@ -277,7 +277,7 @@ local function InitRow(row, data)
 end
 
 -- While sniping no list takes the wheel: a wheel step buys (it scrolls by its bar then); with Shift held, or away from
--- the AH, it scrolls (FRV-374: scan/Sniper.lua calls it when Shift changes while sniping)
+-- the AH, it scrolls (FRV-374: scan/sniper/Buying.lua calls it when Shift changes while sniping)
 local function UpdateListWheel()
     if not SW.frame then return end
     local wheel = not FM.SnipeWheelBuys()

@@ -8,7 +8,7 @@ local _, FM = ...
 --     one shown; Esc closes it. Opened from the row menu of every tab ("Watch item price..." / "Edit price watch..."),
 --     the item history's button (FRV-148) and by /ffm watch <item>. "Snipe at 2s 50c" at its right end puts the Drops
 --     to price into the sniper (FRV-149, FM.WatchSnipe), as the row menu's entry of the same name does
---   * "Watch price instead" of a sniper row (FRV-149, ui/SniperPanel.lua): FM.WatchInsteadOfSnipe
+--   * "Watch price instead" of a sniper row (FRV-149, ui/sniper/List.lua): FM.WatchInsteadOfSnipe
 --   * the chat line's links (addon:ForeverFreeMarket:..., LinkTypes.AddOn: Blizzard hands their clicks to EventRegistry's
 --     "SetItemRef"): a price opens the item's history, "Watchlist" the marketplace on Items with its Watchlist
 --   * the Watchlist of the marketplace (a tab until 1.88, a list of Items since, FRV-328, ui/Database.lua and

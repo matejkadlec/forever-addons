@@ -169,7 +169,7 @@ local function TakeCursorItem()
 end
 
 -- Shift+click an item (bags, a chat link, a row of the AH) while the item box has the focus. With the classic chat
--- style Blizzard's function hands the focus to the chat box first, in the same frame (searchLostAt)
+-- style Blizzard's function hands the focus to the chat box first, in the same frame (SW.searchLostAt)
 local function OnInsertLink(text)
     if not (SW.frame and SW.frame:IsShown() and type(text) == "string") then return end
     if not (SW.frame.search:HasFocus() or SW.searchLostAt == GetTime()) then return end

@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- One search queue for the sniper, the Sell tab and the Buy tab (FRV-50, FRV-97; until 1.71 the sniper's own pacing in
--- scan/Sniper.lua). Every search of any of them goes out through FM.SearchSend: C_AuctionHouse.SendSearchQuery of one
+-- scan/sniper/). Every search of any of them goes out through FM.SearchSend: C_AuctionHouse.SendSearchQuery of one
 -- item (no HasRestrictions; an item sold per auction is searched as Blizzard's own pages search one, ItemForms below,
 -- FRV-744, FRV-758), one at a time (the next waits for the answer, at most RESULT_TIMEOUT), at least GAP seconds apart (the
 -- sniper's own follow each other at the pace of the AH's throttle, FRV-715), only while the AH's throttle is ready, never
@@ -20,7 +20,7 @@ local _, FM = ...
 --     (FM.AuctionsCancelling, FRV-1007)
 --   * Blizzard's pages: a background search waits while Blizzard shows a commodity's Sell page or Buy page, one of an
 --     item sold per auction also while it shows an item's: their lists follow every search result
---     (FM.SnipePageInTheWay, scan/Sniper.lua). An asked one goes out (FRV-728); is the item the page's own and its last
+--     (FM.SnipePageInTheWay, scan/sniper/Search.lua). An asked one goes out (FRV-728); is the item the page's own and its last
 --     answer under FM.PRICE_FRESH seconds old, that answer counts and nothing is sent
 --   * the list goes out from this file's tick while the sniper does not snipe or pauses for a page of Blizzard's, and
 --     while it snipes in the sniper's slot once the sniper has nothing to search or the request has waited REQUEST_WAIT

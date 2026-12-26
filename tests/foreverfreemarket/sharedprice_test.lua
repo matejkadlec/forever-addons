@@ -1,4 +1,4 @@
--- ForeverFreeMarket scan/Sniper.lua with ui/table/Tooltips.lua (the click) and trade/Cost.lua (the purchase log): a material
+-- ForeverFreeMarket scan/sniper/ with ui/table/Tooltips.lua (the click) and trade/Cost.lua (the purchase log): a material
 -- that picks of several prices share in the sniper (FRV-927).
 -- Rules:
 --   * each pick's units are bought up to the price the pick was sent with, whichever was clicked last: an offer above one

@@ -619,7 +619,7 @@ local function Reaches(total, sum, maybe)
     return sums[total] == true
 end
 
--- (one the server never answered counts too: scan/Sniper.lua keeps its gold in the budget until the reset)
+-- (one the server never answered counts too: scan/sniper/Buying.lua keeps its gold in the budget until the reset)
 Add("Sniper: a day's budget equals the purchases of the day", function(realm, out)
     local list = Attempts(realm)
     local one = #Keys(List(realm.r.snipe).budget) == 1

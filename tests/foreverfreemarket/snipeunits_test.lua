@@ -1,4 +1,4 @@
--- ForeverFreeMarket scan/Sniper.lua: Every sniped item needs max units (FRV-506).
+-- ForeverFreeMarket scan/sniper/: Every sniped item needs max units (FRV-506).
 -- Rules:
 --   * "Every sniped item needs max units" is on by default: no way of adding an item leaves it without max units (Buy at
 --     most). An item sent without a plan (no units, no number of its own) goes by "After adding an item without a plan

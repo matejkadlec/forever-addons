@@ -1,4 +1,4 @@
--- ForeverFreeMarket trade/Watch.lua with scan/Sniper.lua: the price watch and the sniper (FRV-149).
+-- ForeverFreeMarket trade/Watch.lua with scan/sniper/: the price watch and the sniper (FRV-149).
 -- Rules:
 --   * while an item is sniped (in the sniper's list, not paused, not done) its watch's Drops to is silent (no chat line,
 --     text or sound: the sniper's banner and ping are the signal) and its state says "sniped"; Rises to and Changes by

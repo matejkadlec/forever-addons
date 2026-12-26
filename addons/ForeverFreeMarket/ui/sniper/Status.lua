@@ -38,7 +38,7 @@ local function RefreshBanner()
 end
 
 -- The wheel light (FRV-128): "ON" in green for WHEEL_LIGHT seconds after a wheel step reached the sniper (its catcher
--- or its bindings, scan/Sniper.lua), "OFF" in red otherwise; while it is on, its OnUpdate turns it off in time
+-- or its bindings, scan/sniper/Buying.lua), "OFF" in red otherwise; while it is on, its OnUpdate turns it off in time
 local function WheelOn()
     local at = FM.SnipeLastWheel and FM.SnipeLastWheel()
     return FM.SnipeIsActive() and IsNumber(at) and GetTime() - at < WHEEL_LIGHT or false
@@ -56,7 +56,7 @@ local function UpdateLight()
     if GameTooltip:IsOwned(light) then light:GetScript("OnEnter")(light) end
 end
 
--- scan/Sniper.lua calls it on every wheel step that reaches the sniper
+-- scan/sniper/Buying.lua calls it on every wheel step that reaches the sniper
 function FM.SnipeWheelSeen()
     if SW.frame and SW.frame:IsShown() then UpdateLight() end
 end
