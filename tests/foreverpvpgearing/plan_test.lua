@@ -196,6 +196,56 @@ H.test("an epic piece counts from the blue one, which leaves its set", function(
     H.eq(plan.steps[1].price.honor .. " " .. plan.steps[1].rank, "0 0", "held")
 end)
 
+H.test("FRV-1160: each piece's own price and rank add up to its step's, seals counted", function()
+    local ns = Load()
+    local several, seals, free = 0, 0, 0
+    for _, over in ipairs({ {}, { week = 7, weekHours = 6 }, { week = 10, trinketFirst = false },
+        { week = 10, owned = Set({ B_HANDS, B_FEET, B_HEAD, B_CHEST }) },
+        { week = 10, owned = Set({ B_HANDS, B_FEET }), seals = { hands = true, feet = true, chest = true } },
+        { week = 4, honor = 24000, marks = FULL } }) do
+        for _, step in ipairs(ns.MakePlan(Hunter(ns, over)).steps) do
+            local honor, gold, marks, rank = 0, 0, {}, 0
+            for i, id in ipairs(step.items) do
+                local part = step.each[i]
+                honor, gold, rank = honor + (part.price.honor or 0), gold + (part.price.gold or 0), math.max(rank, part.rank)
+                for mark, count in pairs(part.price.marks or {}) do marks[mark] = (marks[mark] or 0) + count end
+                seals = seals + (ns.BLUE_OF[id] and 1 or 0)
+                free = free + (ns.PriceText(part.price) == "" and 1 or 0)
+            end
+            H.same({ honor = honor, gold = gold, marks = marks, rank = rank, count = #step.each },
+                { honor = step.price.honor, gold = step.price.gold, marks = step.price.marks, rank = step.rank,
+                    count = #step.items }, "step " .. table.concat(step.items, "+"))
+            several = several + (#step.items > 1 and 1 or 0)
+        end
+    end
+    H.same({ several > 5, seals > 5, free >= 2 }, { true, true, true }, "steps of several pieces, seals to buy and held")
+end)
+
+H.test("FRV-1160: the aim's heading: why there are several pieces", function()
+    local ns = Load()
+    local function Header(over)
+        over.trinketFirst = false
+        local plan = ns.MakePlan(Hunter(ns, over))
+        return ns.AimHeader(plan.aim) .. " " .. #plan.aim.items, plan.aim
+    end
+    -- no piece is better than what is worn: only the bonus for four is a gain
+    local worn, values, bonus = {}, { [B_HANDS] = 30, [B_FEET] = 30, [B_SHOULDER] = 30, [B_LEGS] = 30 }, {}
+    for _, slot in ipairs({ "feet", "shoulder", "legs" }) do worn[#worn + 1] = { slot = slot, item = 1, value = 30 } end
+    for _, step in ipairs(ns.SETS[ns.ITEMS[B_HANDS].set].bonuses) do
+        if step.pieces == 4 then bonus[step.spell] = 14 end
+    end
+    H.eq((Header({ values = values, worn = worn, bonus = bonus, owned = Set({ B_HANDS, B_FEET }) })),
+        "Your aim (both for the set bonus) 2")
+    local header, aim = Header({ values = values, worn = worn, bonus = bonus, owned = Set({ B_HANDS }) })
+    H.eq(header, "Your aim (all 3 for the set bonus) 3")
+    H.eq(ns.GroupTexts(aim), "For all 3 pieces", "over the bars")
+    H.eq((Header({ values = { [B_FEET] = 90 } })), "Your aim 1", "one piece")
+    H.eq((Header({ week = 10, values = { [B_FEET] = 1, [E_FEET] = 90 } })), "Your aim 2", "a piece with its seal")
+    -- both can be bought now, and one of them alone completes the bonus: not both are for it
+    H.eq((Header({ values = { [B_HANDS] = 30, [B_FEET] = 60, [B_SHOULDER] = 60 }, owned = Set({ B_HANDS }), honor = 25000,
+        marks = FULL })), "Your aim (better together) 2", "no reason by the bonus")
+end)
+
 H.test("two of a kind: a ring counts against the weaker of the two worn", function()
     local ns = Load()
     ns.ITEMS[1001] = { slot = "finger", quality = 3, faction = "Alliance" }
@@ -249,6 +299,7 @@ H.test("FRV-1098: a weapon and what the other hand holds are one purchase when o
         { [main] = 70, [held] = 50, [staff] = 95 }))
     H.same(Steps(plan), { Set({ main, held }) }, "a priest: both at once")
     H.eq(plan.steps[1].gain .. " " .. plan.steps[1].price.honor, "20 22500", "over the staff worn, for both prices")
+    H.eq(ns.AimHeader(plan.aim), "Your aim (better together)", "FRV-1160: no set bonus")
     -- a hunter's polearm worth 50, the PvP one 60, two weapons 35 each
     local one, two = Rewards(ns, "HUNTER", "onehand"), Rewards(ns, "HUNTER", "twohand")[1]
     local worn, values = { { slot = "twohand", item = 1, value = 50 } }, { [one[1]] = 35, [one[2]] = 35, [two] = 60 }

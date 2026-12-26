@@ -26,6 +26,8 @@ local TOP, BOTTOM = -98, 12
 local LIST_W = 400
 local ROW_H, HEADER_H, ICON = 36, 24, 28
 local BAR_H = 16
+-- The width of a row's name and note
+local NOTE_W = LIST_W - 92
 
 local ORANGE, RED, GREY = ns.TEXT_COLORS.ORANGE, ns.TEXT_COLORS.RED, ns.TEXT_COLORS.GREY
 -- The parts of Widgets.lua
@@ -127,7 +129,7 @@ end
 --------------------------------------------------------------------------------
 
 -- The lines of the list, top to bottom: { header }, { text, color, way = the NPC a click shows the way to, tip = the
--- lines of its tooltip } or an item's row { id, step (nil: not in the plan),
+-- lines of its tooltip } or an item's row { id, step (nil: not in the plan), part = its own price and rank in the step,
 -- first = the step's first row, number = its place in the plan, pinned, owned, skipped, pick = the entry of a pick not
 -- bought with Honor, beaten = the entry of the pick that is better than this reward }
 local function ListLines()
@@ -137,11 +139,11 @@ local function ListLines()
     end
     local function AddStep(step, number)
         for i, id in ipairs(step.items) do
-            Add({ id = id, step = step, first = i == 1, number = number })
+            Add({ id = id, step = step, part = step.each[i], first = i == 1, number = number })
         end
     end
     if plan.aim then
-        Add({ header = char.pin and plan.aim.why == "pinned" and L.WINDOW_AIM_PINNED or L.WINDOW_AIM })
+        Add({ header = char.pin and plan.aim.why == "pinned" and L.WINDOW_AIM_PINNED or ns.AimHeader(plan.aim) })
         AddStep(plan.aim)
         Add({ text = ns.StepLine(ns.StepToDo(plan), ns.LineContext(shown.info, ns.ItemName)) })
     else
@@ -240,8 +242,8 @@ local function ListLines()
     return lines
 end
 
--- The second line of a row: the slot, then the step's rank and price on its first row
-local function RowNote(line)
+-- The second line of a row: the slot, then the item's own rank and price; short: the price in its short form
+local function RowNote(line, short)
     local parts = { ns.SlotText(line.id) }
     if line.pick and line.pick.state == "get" then
         parts[2] = string_format(L.WINDOW_ROW_GAIN, Points(line.pick.gain))
@@ -251,14 +253,12 @@ local function RowNote(line)
     elseif line.beaten then
         parts[2] = ns.BetterText(line.beaten, ns.ItemName)
     end
-    if line.step and line.first then
-        if line.step.rank > 0 then
-            parts[#parts + 1] = string_format(L.WINDOW_ROW_RANK, line.step.rank)
+    if line.part then
+        if line.part.rank > 0 then
+            parts[#parts + 1] = string_format(L.WINDOW_ROW_RANK, line.part.rank)
         end
-        local price = ns.PriceText(line.step.price)
+        local price = (short and ns.ShortPriceText or ns.PriceText)(line.part.price)
         parts[#parts + 1] = price ~= "" and price or L.WINDOW_ROW_FREE
-    elseif line.step then
-        parts[#parts + 1] = L.WINDOW_ROW_WITH
     end
     if line.step and ns.BLUE_OF[line.id] then
         parts[1] = parts[1] .. " " .. L.WINDOW_ROW_SEAL
@@ -361,10 +361,10 @@ local function CreateRow(parent)
     row.icon:SetPoint("LEFT", row, "LEFT", 22, 0)
     row.number = Text(row, "GameFontDisableSmall", 20)
     row.number:SetPoint("LEFT", row, "LEFT", 2, 0)
-    row.name = Text(row, "GameFontHighlight", LIST_W - 92)
+    row.name = Text(row, "GameFontHighlight", NOTE_W)
     row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 6, 0)
     row.name:SetWordWrap(false)
-    row.note = Text(row, "GameFontDisableSmall", LIST_W - 92)
+    row.note = Text(row, "GameFontDisableSmall", NOTE_W)
     row.note:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 6, 0)
     row.note:SetWordWrap(false)
     row.header = Text(row, "GameFontNormal")
@@ -396,6 +396,10 @@ local function SetRow(row, line)
         row.icon:SetDesaturated(line.skipped == true)
         row.name:SetText(ns.ItemName(line.id))
         row.note:SetText(RowNote(line))
+        -- a weapon's rank and price can be too long
+        if line.part and row.note:GetUnboundedStringWidth() > NOTE_W then
+            row.note:SetText(RowNote(line, true))
+        end
         return ROW_H
     elseif line.header then
         return HEADER_H
@@ -528,7 +532,8 @@ local function DetailLines(id, step, before)
             Add(string_format(L.WINDOW_BONUS, bonus.pieces), { 0.1, 1, 0.1 })
         end
     end
-    Add(string_format(#step.items > 1 and L.WINDOW_GAIN_GROUP or L.WINDOW_GAIN, Points(step.gain),
+    local group = ns.GroupOf(step)
+    Add(string_format(group and L.WINDOW_GAIN_GROUP[group] or L.WINDOW_GAIN, Points(step.gain),
         WeightsText(shown.info.weights)))
     if step ~= shown.plan.aim and #before > 0 then
         Add(string_format(L.WINDOW_LATER, step.at and string_format(L.PLAN_FROM_NOW, ns.HoursText(step.at))
@@ -573,6 +578,9 @@ local function CreateDetail(tab)
     detail.slot = Text(detail, "GameFontHighlightSmall", DETAIL_W - 50)
     detail.slot:SetPoint("BOTTOMLEFT", detail.icon, "BOTTOMRIGHT", 8, 0)
     detail.needs, detail.lines = {}, {}
+    -- above the bars of a step of several pieces
+    detail.group = Text(detail, "GameFontNormalSmall", DETAIL_W)
+    detail.oneByOne = Text(detail, "GameFontHighlightSmall", DETAIL_W)
     for i = 1, MAX_NEEDS do
         local need = CreateFrame("Frame", nil, detail)
         need:SetSize(DETAIL_W, BAR_H)
@@ -626,6 +634,18 @@ local function RefreshDetail(tab)
     end
     local needs = pick and PickNeeds(pick) or step and ns.StepNeeds(step, shown.status) or {}
     y = y + 4
+    local group, oneByOne
+    if step and #needs > 0 then
+        group, oneByOne = ns.GroupTexts(step)
+    end
+    for _, line in ipairs({ { detail.group, group }, { detail.oneByOne, oneByOne } }) do
+        line[1]:SetShown(line[2] ~= nil)
+        if line[2] then
+            line[1]:SetText(line[2])
+            line[1]:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -y)
+            y = y + line[1]:GetStringHeight() + 5
+        end
+    end
     for i, row in ipairs(detail.needs) do
         local need = needs[i]
         row:SetShown(need ~= nil)

@@ -2,8 +2,8 @@ local _, ns = ...
 
 -- What the plan means for the player (FRV-681, FRV-682, FRV-687), pure logic without game calls (tested in
 -- tests/foreverpvpgearing/line_test.lua and core_test.lua): the status bar's numbers and warnings, a set's progress,
--- the line that says what to do for a step ("3,350 Honor and 6 Arathi Basin marks to go, ..."), where its offers are
--- sold, what an item's tooltip says of its vendor (FRV-775) and of its place in the plan, what the tracker shows, and
+-- what a step's several pieces are together, the line that says what to do for a step ("3,350 Honor and 6 Arathi Basin
+-- marks to go, ..."), where its offers are sold, what an item's tooltip says of its vendor (FRV-775) and of its place in the plan, what the tracker shows, and
 -- which alerts are due. Window.lua, Tracker.lua, Alerts.lua, Vendor.lua, Tooltip.lua and /fpg plan show them.
 
 local ipairs = ipairs
@@ -71,6 +71,38 @@ function ns.SetPiece(id, held, steps)
         count = count + (have[piece] and 1 or 0)
     end
     return count, #ns.SETS[set].pieces
+end
+
+-- What the items of a step are together, a key of ns.L.GROUPS: "seal" for a blue piece with the seal that makes it epic,
+-- "pair" or "three" for others; nil for a single one
+function ns.GroupOf(step)
+    local items = step.items
+    if #items < 2 then
+        return nil
+    end
+    return ns.BLUE_OF[items[2]] == items[1] and "seal" or #items == 2 and "pair" or "three"
+end
+
+-- The heading of the aim, with the reason for its several pieces: "Your aim (both for the set bonus)"
+function ns.AimHeader(step)
+    local L, group = ns.L, ns.GroupOf(step)
+    if not group or group == "seal" then
+        return L.WINDOW_AIM
+    end
+    return step.whole and L.WINDOW_AIM_BONUS[group] or L.WINDOW_AIM_BETTER
+end
+
+-- Whose numbers the bars of a step of several items are, "For both pieces", and that these need not be bought at once, nil
+-- when there is something to pay for only one of them. nil for a single item
+function ns.GroupTexts(step)
+    local L, group, paid = ns.L, ns.GroupOf(step), 0
+    if not group then
+        return nil
+    end
+    for _, part in ipairs(step.each) do
+        paid = paid + (ns.PriceText(part.price) ~= "" and 1 or 0)
+    end
+    return string_format(L.WINDOW_FOR, L.GROUPS[group]), paid > 1 and L.WINDOW_ONE_AT_A_TIME or nil
 end
 
 -- What a step needs against what is there now, for its bars: { { kind = "honor", "mark" or "rank" (ns.BAR_COLORS), name,
@@ -427,9 +459,9 @@ function ns.TrackerView(plan, status, context)
 end
 
 -- An item's place in the plan, the line of its tooltip: "PvP Gearing: step 3 of your plan, 3,350 Honor and 6 Arathi Basin
--- marks to go", or "your aim". A later step's numbers are what is to go once the steps before it are bought. nil for an
--- item that is held or not in the plan; a seal stands for the epic piece it makes. A reward in the bank is owned either
--- way, a seal there only while the setting countBank is on, as in the plan; settings: nil for the defaults
+-- marks to go", or "your aim"; "... to go for both pieces" when the step has several. A later step's numbers are what is
+-- to go once the steps before it are bought. nil for an item that is held or not in the plan; a seal stands for the epic
+-- piece it makes. A reward in the bank is owned either way, a seal there only while the setting countBank is on, as in the plan; settings: nil for the defaults
 function ns.PlanTipLine(id, plan, char, settings)
     settings = settings or ns.DEFAULTS
     local L, held = ns.L, ns.HeldItems(char, not settings.countBank)
@@ -463,7 +495,9 @@ function ns.PlanTipLine(id, plan, char, settings)
     if found.now and first then
         parts[2] = NowText(found)
     elseif missing then
+        local group = ns.GroupOf(found)
         parts[2] = string_format(L.SHORT_TO_GO, missing)
+        parts[2] = group and string_format(L.TIP_FOR, parts[2], L.GROUPS[group]) or parts[2]
     end
     if found.rank > (char.rank and char.rank.level or 0) then
         parts[#parts + 1] = string_format(L.SHORT_RANK, found.rank)

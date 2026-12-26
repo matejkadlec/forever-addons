@@ -310,8 +310,9 @@ end
 -- What these rewards cost together and when they can be bought, from what the player has then (have: honor, marks, money,
 -- owned, seals, at). Missing money costs no hours: battlegrounds do not bring it. nil for a reward without a price
 local function CostOf(plan, have, items)
-    local price, rank = { honor = 0, gold = 0, marks = {} }, 0
-    local function Pay(cost)
+    local price, rank, each = { honor = 0, gold = 0, marks = {} }, 0, {}
+    local function Pay(cost, needed)
+        each[#each + 1], rank = { price = cost, rank = needed }, math_max(rank, needed)
         price.honor, price.gold = price.honor + (cost.honor or 0), price.gold + (cost.gold or 0)
         for mark, count in pairs(cost.marks or {}) do
             price.marks[mark] = (price.marks[mark] or 0) + count
@@ -324,16 +325,16 @@ local function CostOf(plan, have, items)
             if not cost then
                 return nil
             end
-            rank = math_max(rank, ns.RANKS[slot] or 0)
-            Pay(cost)
-        elseif not have.seals[slot] then
-            rank = math_max(rank, ns.SEALS[slot].rank)
-            Pay(ns.PriceOf(plan.prices, ns.SEALS[slot].item))
+            Pay(cost, ns.RANKS[slot] or 0)
+        elseif have.seals[slot] then
+            Pay({}, 0)
+        else
+            Pay(ns.PriceOf(plan.prices, ns.SEALS[slot].item), ns.SEALS[slot].rank)
         end
     end
     -- what is missing now, and whether nothing is
     local missing = { honor = math_max(0, price.honor - have.honor), marks = {} }
-    local option = { items = items, price = price, rank = rank, missing = missing, now = missing.honor == 0 }
+    local option = { items = items, price = price, each = each, rank = rank, missing = missing, now = missing.honor == 0 }
     for mark, count in pairs(price.marks) do
         local lack = count - (have.marks[mark] or 0)
         if lack > 0.0001 then
@@ -879,9 +880,9 @@ local function ListPicks(entries)
     return list
 end
 
--- The bonus steps an option completes: { { set, pieces }, ... }
+-- The bonus steps an option completes: { { set, pieces }, ... }, and whether one of them takes every piece of the option
 local function NewBonuses(plan, have, option)
-    local owned, steps = {}, {}
+    local owned, steps, whole = {}, {}, nil
     for id in pairs(have.owned) do
         owned[id] = true
     end
@@ -891,10 +892,11 @@ local function NewBonuses(plan, have, option)
         for _, bonus in ipairs(ns.SETS[set].bonuses) do
             if (new[set] or 0) >= bonus.pieces and (old[set] or 0) < bonus.pieces then
                 steps[#steps + 1] = { set = set, pieces = bonus.pieces }
+                whole = whole or (new[set] == bonus.pieces and new[set] - (old[set] or 0) == #option.items) or nil
             end
         end
     end
-    return steps
+    return steps, whole
 end
 
 -- The plan from a state:
@@ -912,11 +914,13 @@ end
 -- wanted = it is better than the rewards of its slot, after = the pick that the Reals are saved for before it }, ... }
 -- (ListPicks), beaten = { { id = a reward that left the plan, pick = the entry that is better }, ... }. The steps are in the order
 -- to buy them. A step (the aim is one too): items = the rewards in the order to buy them (an epic one: its seal), gain,
--- price and missing = { honor, marks, gold = in copper (missing: nil for none) }, rank = the one needed (0: none), wait
+-- price and missing = { honor, marks, gold = in copper (missing: nil for none) }, each = { { price, rank }, ... } = what
+-- each item takes of them by itself (an epic one: its seal, an empty price for one held), rank = the one needed (0: none), wait
 -- = hours until it, hours = until it is
 -- bought from the step before (both nil: not in sight), earn = until it can be paid and games = { [battleground, or "any"]
 -- = the games that takes }, at = from now, now = it can be bought then at once, aim = it is the aim, and why it
--- stands there: why = "pinned", "trinket", "cap", "before" (the aim waits) or nil, bonuses = { { set, pieces }, ... }
+-- stands there: why = "pinned", "trinket", "cap", "before" (the aim waits) or nil, bonuses = { { set, pieces }, ... } that
+-- it completes, whole = one of them takes every item of the step
 function ns.MakePlan(state)
     local plan = Prepare(state)
     local picks, beaten = AddPicks(plan, state)
@@ -934,10 +938,11 @@ function ns.MakePlan(state)
         total = { hours = 0, honor = 0, gold = 0, marks = {}, gain = 0 } }
     local total = result.total
     local function Step(option)
-        return { items = option.items, gain = option.gain, price = option.price, missing = option.missing,
+        local bonuses, whole = NewBonuses(plan, have, option)
+        return { items = option.items, gain = option.gain, price = option.price, each = option.each, missing = option.missing,
             rank = option.rank, wait = option.wait, hours = option.hours, now = option.now, why = option.why,
             earn = option.earn, games = option.games,
-            at = option.hours and have.at + option.hours, bonuses = NewBonuses(plan, have, option) }
+            at = option.hours and have.at + option.hours, bonuses = bonuses, whole = whole }
     end
     while #result.steps < MAX_STEPS do
         local option, aim, before = Pick(plan, have)

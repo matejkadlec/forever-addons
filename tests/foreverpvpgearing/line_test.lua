@@ -241,6 +241,14 @@ H.test("an item's place in the plan on its tooltip", function()
     H.eq(ns.PlanTipLine(FEET_SEAL, plan, char), "PvP Gearing: step 3 of your plan, 1,500 Honor to go, needs Rank 9",
         "the seal it is bought with")
     H.eq(ns.PlanTipLine(BOW, plan, char), "PvP Gearing: step 4 of your plan", "paid from what is left: not yet to buy")
+    -- FRV-1160: the numbers of several pieces are not the item's own
+    aim.items = { SHOULDER, HANDS }
+    H.eq(ns.PlanTipLine(HANDS, plan, char),
+        "PvP Gearing: your aim, 3,350 Honor and 6 Arathi Basin marks to go for both pieces", "one of two")
+    aim.items = { FEET, FEET_EPIC }
+    H.eq(ns.PlanTipLine(FEET, plan, char),
+        "PvP Gearing: your aim, 3,350 Honor and 6 Arathi Basin marks to go for the piece and its seal", "with its seal")
+    aim.items = { SHOULDER }
     aim.now = true
     H.eq(ns.PlanTipLine(SHOULDER, plan, char), "PvP Gearing: your aim, you can buy it now", "the aim affordable")
     H.eq(ns.PlanTipLine(HANDS, plan, char), nil, "a reward outside the plan")
