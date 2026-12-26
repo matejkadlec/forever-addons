@@ -613,7 +613,7 @@ local function PrintAim(aim, info, level)
 end
 
 -- What the plan rests on: the weights, and what is not measured yet
-local function PrintBasis(info, known)
+local function PrintBasis(info)
     local weights = info.weights
     if weights.scale then
         Line(L.PLAN_PAWN, weights.text)
@@ -621,19 +621,15 @@ local function PrintBasis(info, known)
         local text = string_format(weights.default and L.PLAN_PROFILE_DEFAULT or L.PLAN_PROFILE, weights.text)
         Line("%s", ns.WEIGHTS[weights.profile].estimate and text .. L.PLAN_PROFILE_ESTIMATE or text)
     end
-    if not known then
-        Line(L.PLAN_NO_RATES, ns.RATE_KNOWN)
-    else
-        Line(L.PLAN_TIMES, (string_format("%.1f", info.weekHours):gsub("%.0$", "")))
-        local names = {}
-        for _, mark in ipairs(ns.MARKS) do
-            if not info.rates[mark.battleground].known then
-                names[#names + 1] = L.BATTLEGROUNDS[mark.battleground]
-            end
+    Line(L.PLAN_TIMES, (string_format("%.1f", info.weekHours):gsub("%.0$", "")))
+    local names = {}
+    for _, mark in ipairs(ns.MARKS) do
+        if info.state.play[mark.battleground].estimate then
+            names[#names + 1] = L.BATTLEGROUNDS[mark.battleground]
         end
-        if #names > 0 then
-            Line(L.PLAN_ESTIMATED, table_concat(names, ", "))
-        end
+    end
+    if #names > 0 then
+        Line(L.PLAN_ESTIMATED, ns.RATE_KNOWN, table_concat(names, ", "))
     end
     if info.paceEstimate then
         Line(L.PLAN_RANK_ESTIMATED)
@@ -667,7 +663,7 @@ function ns.PrintPlan()
         if not now.aim then
             ns.Print(L.PLAN_DONE)
             PrintPicks(now)
-            PrintBasis(info, now.known)
+            PrintBasis(info)
             return
         end
         PrintAim(now.aim, info, level)
@@ -685,7 +681,7 @@ function ns.PrintPlan()
         local total = now.total
         Line(L.PLAN_TOTAL, #now.steps, Points(total.gain), AmountText(total), ns.HoursText(total.hours))
         PrintPicks(now)
-        PrintBasis(info, now.known)
+        PrintBasis(info)
     end)
 end
 
@@ -948,8 +944,8 @@ function ns.PlanDebugLines()
         known = known + 1
     end
     local lines = {
-        string_format("plan: %d steps, hours %s, values by %s %s, %d items valued, %d still loading", #now.steps,
-            now.known and "known" or "not known", weights.scale and "Pawn's scale" or "the built-in profile",
+        string_format("plan: %d steps, battlegrounds with games of their own: %d, values by %s %s, %d items valued, %d "
+            .. "still loading", #now.steps, info.state.play.own, weights.scale and "Pawn's scale" or "the built-in profile",
             weights.text, known, info.loading),
         string_format("plan's pace: %s Rank Points a week%s, %.1f hours of battlegrounds a week",
             info.pace and ns.Thousands(info.pace) or "the cap's", info.paceEstimate and " (estimate)" or "",

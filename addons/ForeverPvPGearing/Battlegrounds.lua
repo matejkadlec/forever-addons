@@ -398,6 +398,7 @@ end
 -- Print what each battleground gives a game and an hour
 function ns.PrintRates()
     local rates = ns.AllRates(Games(), not ns.GetDB().leaveCapped)
+    local play = ns.PlayRates(rates)
     ns.Print(L.RATES_HEADER, string_format(L.RATES_OF, ns.RATE_GAMES))
     for _, mark in ipairs(ns.MARKS) do
         local one, name = rates[mark.battleground], L.BATTLEGROUNDS[mark.battleground]
@@ -413,7 +414,7 @@ function ns.PrintRates()
             end
         else
             ns.PrintLine(name .. ": " .. string_format(L.RATE_UNKNOWN, one.games - one.left, ns.RATE_KNOWN,
-                Short(one.estimate)))
+                Short(play[mark.battleground].marks)))
         end
     end
 end

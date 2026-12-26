@@ -129,7 +129,7 @@ H.test("a line of each list: its label yellow, the rest white, what is missing l
     local plan = Type("plan")
     Has(plan, START .. "Your next PvP reward: <white>" .. Marked(TRINKET))
     Has(plan, "\n  <white>Worth ")
-    Has(plan, "\n  <white>" .. Marked(TRINKET) .. ": <blue>5,250 Honor<white> to go; play 3 games in a battleground")
+    Has(plan, "\n  <white>" .. Marked(TRINKET) .. ": <blue>5,250 Honor<white> to go: about ")
     Has(plan, "\n  <yellow>Why now:<white> the PvP trinket comes first")
     Has(plan, "\n  <yellow>After it:<white>")
     H.eq(P.Marked(ns.StepReason({ rank = 9, bonuses = {} }, 7, ns.ToDo)), "waits for <blue>Rank 9<white>")

@@ -153,31 +153,55 @@ end
 -- What a purchase takes
 --------------------------------------------------------------------------------
 
+-- A game before the first one is recorded, the same in every battleground: the size of the maintainer's first two, lost in
+-- Arathi Basin (384 and 419 Honor in 19 and 22 minutes)
+local BUILT_IN_HOURS, BUILT_IN_HONOR = 20 / 60, 400
+
+-- An average game of these rates: its hours with the queue, and its Honor. all: the rates of all battlegrounds, whose wait
+-- stands in for one never read
+local function AverageGame(rates, all)
+    local hours = (rates.minutes + (rates.wait or all.wait or 0)) / 60
+    return hours, rates.honor.queued * hours
+end
+
+-- A battleground's own average after count games played to their end, filled up to three games (ns.RATE_KNOWN) with the
+-- average of all: one lucky game moves the plan and does not decide it alone. From three on it is its own alone
+local function Mix(own, average, count)
+    if count >= ns.RATE_KNOWN then
+        return own
+    end
+    return (count * own + (ns.RATE_KNOWN - count) * average) / ns.RATE_KNOWN
+end
+
 -- How the player's battlegrounds pay, queues counted, from ns.AllRates: { [battleground] = { hours, honor, marks = a
--- game's, estimate = true when its own games do not tell yet }, best = the one with the most Honor an hour }; nil while
--- no three games tell anything
+-- game's, estimate = true with fewer than three games of its own }, best = the one of those with games of their own that
+-- pays the most Honor an hour, own = how many of them there are }. Without any of its own best is "any", an entry with the
+-- average of all, or before the first game the built-in one: no battleground is favored then
 function ns.PlayRates(rates)
     local all = rates.all
-    if not (all.known and all.honor and all.honor.queued > 0) then
-        return nil
+    local hours, honor = BUILT_IN_HOURS, BUILT_IN_HONOR
+    if all.games > all.left and all.honor and all.honor.queued > 0 then
+        hours, honor = AverageGame(all, all)
     end
-    local play, most = {}, 0
+    local play, most = { best = "any", own = 0, any = { hours = hours, honor = honor, estimate = true } }, 0
     for _, mark in ipairs(ns.MARKS) do
         local one = rates[mark.battleground]
-        local own = one.known and one.honor ~= nil
-        local from = own and one or all
-        local hours = (from.minutes + (from.wait or all.wait or 0)) / 60
-        local entry = { hours = hours, honor = from.honor.queued * hours, marks = one.estimate }
-        if one.known and one.marks and one.marks.game > 0 then
-            entry.marks = one.marks.game
+        local count = one.games - one.left
+        -- games that all ended at the Honor cap tell nothing of it
+        local own = count > 0 and one.honor ~= nil
+        local entry = { hours = hours, honor = honor, marks = one.estimate, estimate = not (own and one.known) or nil }
+        if own then
+            local ownHours, ownHonor = AverageGame(one, all)
+            entry.hours, entry.honor = Mix(ownHours, hours, count), Mix(ownHonor, honor, count)
+            play.own = play.own + 1
+            if entry.honor / entry.hours > most then
+                most, play.best = entry.honor / entry.hours, mark.battleground
+            end
         end
-        entry.estimate = not own or nil
+        if count > 0 and one.marks and (one.marks.game > 0 or not one.known) then
+            entry.marks = Mix(one.marks.game, one.estimate, count)
+        end
         play[mark.battleground] = entry
-        -- one whose own games tell comes before one that only has the average
-        local pays = from.honor.queued + (own and 0.001 or 0)
-        if pays > most then
-            most, play.best = pays, mark.battleground
-        end
     end
     return play
 end
@@ -240,7 +264,8 @@ end
 
 -- The hours until a price can be paid from what the player has then (have: honor, marks), and what those hours bring:
 -- the games each missing mark needs, their Honor counted, and the rest of the Honor where it comes fastest. The last is
--- the games themselves, { [battleground] = how many }
+-- the games themselves, { [battleground] = how many }, any = those that may be of every battleground: whose marks they
+-- bring is not known, so none count
 local function Earn(plan, have, price)
     local hours, honor, marks, played = 0, 0, {}, {}
     for _, mark in ipairs(ns.MARKS) do
@@ -258,7 +283,9 @@ local function Earn(plan, have, price)
         local best = plan.play[plan.play.best]
         local games, mark = rest / best.honor, ns.BATTLEGROUND_MARK[plan.play.best]
         hours, honor = hours + games * best.hours, honor + rest
-        marks[mark] = (marks[mark] or 0) + games * best.marks
+        if mark then
+            marks[mark] = (marks[mark] or 0) + games * best.marks
+        end
         played[plan.play.best] = (played[plan.play.best] or 0) + games
     end
     return hours, honor, marks, played
@@ -310,10 +337,8 @@ local function CostOf(plan, have, items)
     local reached = rank == 0 and 0 or plan.rankHours[rank]
     option.wait = reached and math_max(0, reached - have.at)
     option.now = option.now and option.wait == 0
-    if plan.play then
-        option.earn, option.earned, option.marks, option.games = Earn(plan, have, price)
-        option.hours = option.wait and math_max(option.earn, option.wait)
-    end
+    option.earn, option.earned, option.marks, option.games = Earn(plan, have, price)
+    option.hours = option.wait and math_max(option.earn, option.wait)
     return option
 end
 
@@ -341,9 +366,8 @@ local function Option(plan, have, items, gear)
     if option.hours then
         option.score, option.tier = option.gain / math_max(option.hours, LEAST_HOURS), 0
     else
-        -- no rates: the most worth for its Honor, of the rewards whose rank is reached first
-        option.score = option.gain / math_max(option.price.honor, 1)
-        option.tier = option.wait == 0 and 0 or option.rank
+        -- its rank is not in sight, or the game does not tell the player's: after all others, the lowest rank first
+        option.score, option.tier = option.gain / math_max(option.price.honor, 1), option.rank
     end
     return option
 end
@@ -369,7 +393,9 @@ local function After(plan, have, option)
             after.honor = math_min(math_max(plan.cap, option.price.honor), after.honor + idle / best.hours * best.honor)
         end
         local mark = ns.BATTLEGROUND_MARK[plan.play.best]
-        after.marks[mark] = (after.marks[mark] or 0) + math_max(0, idle) / best.hours * best.marks
+        if mark then
+            after.marks[mark] = (after.marks[mark] or 0) + math_max(0, idle) / best.hours * best.marks
+        end
         for item, count in pairs(option.marks) do
             after.marks[item] = (after.marks[item] or 0) + count
         end
@@ -459,6 +485,19 @@ local function Overlap(a, b)
     return false
 end
 
+-- Whether a purchase leaves this whole price, Honor and marks
+local function Leaves(have, option, price)
+    if have.honor - option.price.honor < price.honor then
+        return false
+    end
+    for mark, count in pairs(price.marks) do
+        if (have.marks[mark] or 0) - (option.price.marks[mark] or 0) < count - 0.0001 then
+            return false
+        end
+    end
+    return true
+end
+
 -- The next purchase and the aim, most often the same. Returns option, aim and why the option goes before the aim
 -- ("cap" or "before"); nil when nothing is left to gain
 local function Pick(plan, have)
@@ -481,14 +520,23 @@ local function Pick(plan, have)
     if aim.now then
         return aim, aim
     end
-    local best = plan.play and plan.play[plan.play.best]
+    local best, full = plan.play[plan.play.best], have.honor >= ns.CAP_WARNING * plan.cap
     -- The cap rule: with the Honor nearly full, what can be bought now goes first when waiting for the aim loses Honor.
-    -- It never spends the Honor of a pinned aim
-    if have.honor >= ns.CAP_WARNING * plan.cap and why ~= "pinned"
-        and (not (best and aim.hours) or have.honor + aim.hours / best.hours * best.honor > plan.cap) then
+    -- It never spends the Honor of a pinned aim (the next rule)
+    if full and why ~= "pinned"
+        and (not aim.hours or have.honor + aim.hours / best.hours * best.honor > plan.cap) then
         for _, option in ipairs(options) do
             if option.now then
                 return option, aim, "cap"
+            end
+        end
+    end
+    -- An aim whose rank is not in sight or not told, and a pinned one while the Honor is nearly full: what can be bought
+    -- now goes first when it leaves the aim's whole price, so it costs the aim nothing
+    if not aim.hours or (full and why == "pinned") then
+        for _, option in ipairs(options) do
+            if option.now and Leaves(have, option, aim.price) then
+                return option, aim, full and "cap" or "before"
             end
         end
     end
@@ -771,19 +819,19 @@ end
 --   class, faction; values = { [reward] = its worth, nil while not known }; bonus = { [spell] = a set bonus's worth }
 --   worn = { { slot (as Data/Items.lua names it, "finger" for a ring), item, value }, ... }; owned = { [reward] = true }
 --   seals = { [slot] = true } for a seal held; honor, honorCap, marks = { [mark item] = count }
---   rank = { level, total, weekLevel }, rankTotals, weekLeft, pace, weekHours (ns.RankHours); play (ns.PlayRates or nil)
+--   rank = { level, total, weekLevel }, rankTotals, weekLeft, pace, weekHours (ns.RankHours); play (ns.PlayRates)
 --   noEpics = the epic pieces made with a seal are no aim, but for one that is pinned;
 --   prices; trinketFirst, trinketValue, pin = a reward, skip = { [reward or pick] = true }, dual = two weapons can be held
 --   picks = { { id, slot, value, owned, unique = only one of these can be had, progress (ns.PickProgress) }, ... } (nil:
 --   the plan goes without them)
--- Returns { aim, steps, total = { hours, honor, gold, marks, gain }, known = the hours are, picks, beaten }. picks = { {
+-- Returns { aim, steps, total = { hours, honor, gold, marks, gain }, picks, beaten }. picks = { {
 -- id, slot, progress, state = "get", "owned", "done" (its quest is) or "skipped", gain = over the gear there is now,
 -- wanted = it is better than the rewards of its slot, after = the pick that the Reals are saved for before it }, ... }
 -- (ListPicks), beaten = { { id = a reward that left the plan, pick = the entry that is better }, ... }. The steps are in the order
 -- to buy them. A step (the aim is one too): items = the rewards in the order to buy them (an epic one: its seal), gain,
 -- price and missing = { honor, marks }, rank = the one needed (0: none), wait = hours until it, hours = until it is
--- bought from the step before, earn = until it can be paid and games = { [battleground] = the games that takes } (with
--- rates only), at = from now, now = it can be bought then at once, aim = it is the aim, and why it
+-- bought from the step before (both nil: not in sight), earn = until it can be paid and games = { [battleground, or "any"]
+-- = the games that takes }, at = from now, now = it can be bought then at once, aim = it is the aim, and why it
 -- stands there: why = "pinned", "trinket", "cap", "before" (the aim waits) or nil, bonuses = { { set, pieces }, ... }
 function ns.MakePlan(state)
     local plan = Prepare(state)
@@ -798,7 +846,7 @@ function ns.MakePlan(state)
     for slot in pairs(state.seals or {}) do
         have.seals[slot] = true
     end
-    local result = { steps = {}, known = plan.play ~= nil, picks = ListPicks(picks), beaten = {},
+    local result = { steps = {}, picks = ListPicks(picks), beaten = {},
         total = { hours = 0, honor = 0, gold = 0, marks = {}, gain = 0 } }
     local total = result.total
     local function Step(option)

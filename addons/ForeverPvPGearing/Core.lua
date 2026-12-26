@@ -766,7 +766,7 @@ end
 -- What the games pay (FRV-679)
 --------------------------------------------------------------------------------
 
--- The newest games of a battleground the rates are made of, and how many of them must have been played to their end
+-- The newest games of a battleground the rates are made of, and from how many played to their end on they count alone
 ns.RATE_GAMES = 20
 ns.RATE_KNOWN = 3
 -- The built-in estimate until then: the marks for a win and for any other end (what other players report), and the share

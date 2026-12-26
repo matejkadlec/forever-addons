@@ -31,12 +31,13 @@ local function Pick(ns, id, value, char, over)
 end
 
 -- A hunter who wears a cloak and a neck and may buy the Honor ones
-local function Hunter(picks, over)
+local function Hunter(ns, picks, over)
     local state = { class = "HUNTER", faction = "Alliance", values = { [CLOAK] = 18.8, [NECK] = 20 }, bonus = {},
         worn = { { slot = "back", item = 1, value = 15 }, { slot = "neck", item = 2, value = 10 } }, owned = {},
         seals = {}, honor = 25000, honorCap = 25000, marks = { [20558] = 30, [20559] = 30, [20560] = 30,
         [274895] = 30 }, rank = { level = 14, total = 100000, weekLevel = 14 }, weekLeft = 1, weekHours = 10,
-        prices = {}, trinketFirst = false, skip = { [TRINKET] = true }, picks = picks }
+        prices = {}, trinketFirst = false, skip = { [TRINKET] = true }, picks = picks,
+        play = ns.PlayRates(ns.AllRates({})) }
     for key, value in pairs(over or {}) do state[key] = value end
     return state
 end
@@ -105,7 +106,7 @@ end)
 H.test("a pick that beats the Honor reward of its slot takes it out of the plan, with the reason", function()
     local ns = Load()
     local char = { real = { amount = 32, cap = 165 } }
-    local plan = ns.MakePlan(Hunter({ Pick(ns, FURS, 26.3, char) }))
+    local plan = ns.MakePlan(Hunter(ns, { Pick(ns, FURS, 26.3, char) }))
     H.eq(InPlan(plan, CLOAK), false, "the cloak has left")
     H.eq(InPlan(plan, NECK), true, "the neck stays")
     H.eq(#plan.beaten, 1)
@@ -117,7 +118,7 @@ end)
 
 H.test("\"I will not get this\" brings the Honor reward back", function()
     local ns = Load()
-    local plan = ns.MakePlan(Hunter({ Pick(ns, FURS, 26.3) }, { skip = { [TRINKET] = true, [FURS] = true } }))
+    local plan = ns.MakePlan(Hunter(ns, { Pick(ns, FURS, 26.3) }, { skip = { [TRINKET] = true, [FURS] = true } }))
     H.eq(InPlan(plan, CLOAK), true)
     H.eq(#plan.beaten, 0)
     H.eq(Entry(plan, FURS).state, "skipped")
@@ -125,7 +126,7 @@ end)
 
 H.test("a pinned reward is not beaten", function()
     local ns = Load()
-    local plan = ns.MakePlan(Hunter({ Pick(ns, FURS, 26.3) }, { pin = CLOAK }))
+    local plan = ns.MakePlan(Hunter(ns, { Pick(ns, FURS, 26.3) }, { pin = CLOAK }))
     H.eq(plan.aim.items[1], CLOAK)
     H.eq(#plan.beaten, 0)
     Truthy(Entry(plan, FURS), "the pick is still listed")
@@ -133,8 +134,8 @@ end)
 
 H.test("a weaker pick is listed and changes nothing, one that is no gain is not listed", function()
     local ns = Load()
-    local before = ns.MakePlan(Hunter(nil))
-    local plan = ns.MakePlan(Hunter({ Pick(ns, STALWART, 17), Pick(ns, PENDANT, 9) }))
+    local before = ns.MakePlan(Hunter(ns, nil))
+    local plan = ns.MakePlan(Hunter(ns, { Pick(ns, STALWART, 17), Pick(ns, PENDANT, 9) }))
     H.eq(#plan.steps, #before.steps)
     H.eq(plan.aim.items[1], before.aim.items[1])
     H.eq(plan.total.gain, before.total.gain)
@@ -145,7 +146,7 @@ end)
 
 H.test("without the picks the plan is as before", function()
     local ns = Load()
-    local plan = ns.MakePlan(Hunter(nil))
+    local plan = ns.MakePlan(Hunter(ns, nil))
     H.eq(InPlan(plan, CLOAK), true)
     H.eq(InPlan(plan, NECK), true)
     H.eq(#plan.picks, 0)
@@ -161,7 +162,7 @@ H.test("a set bonus a pick would break counts against it", function()
         if bonus.pieces == 2 then two = bonus.spell end
     end
     local function Plan(value)
-        return ns.MakePlan(Hunter({ Pick(ns, 271956, value) }, { values = { [shoulder] = 30, [feet] = 20 },
+        return ns.MakePlan(Hunter(ns, { Pick(ns, 271956, value) }, { values = { [shoulder] = 30, [feet] = 20 },
             owned = { [shoulder] = true, [feet] = true }, bonus = { [two] = 20 } }))
     end
     H.eq(Entry(Plan(45), 271956), nil, "15 more, 20 lost")
@@ -175,7 +176,7 @@ H.test("a weapon not bought with Honor takes the best weapon of its kind out of 
     for id, item in pairs(ns.ITEMS) do
         if item.slot == "twohand" and ns.IsForClass(id, "HUNTER", "Alliance") then twohand = math.min(twohand or id, id) end
     end
-    local plan = ns.MakePlan(Hunter({ Pick(ns, 274419, 90) }, { values = { [twohand] = 80 } }))
+    local plan = ns.MakePlan(Hunter(ns, { Pick(ns, 274419, 90) }, { values = { [twohand] = 80 } }))
     H.eq(InPlan(plan, twohand), false)
     H.eq(plan.beaten[1].id, twohand)
 end)
@@ -183,14 +184,14 @@ end)
 H.test("rings: both slots, one of those that exclude each other, the trinket's slot kept for the PvP trinket", function()
     local ns = Load()
     local rings = { { slot = "finger", item = 3, value = 10 }, { slot = "finger", item = 4, value = 12 } }
-    local plan = ns.MakePlan(Hunter({ Pick(ns, JULIO, 30), Pick(ns, 21563, 28), Pick(ns, SIGNET, 25) },
+    local plan = ns.MakePlan(Hunter(ns, { Pick(ns, JULIO, 30), Pick(ns, 21563, 28), Pick(ns, SIGNET, 25) },
         { worn = rings }))
     H.eq(Entry(plan, JULIO).wanted, true)
     H.eq(Entry(plan, SIGNET).wanted, true)
     H.eq(Entry(plan, 21563), nil, "the other Band of Don cannot be worn with it")
     H.eq(string.format("%.1f", Entry(plan, JULIO).gain), "20.0", "over the weaker ring")
     local worn = { { slot = "trinket", item = TRINKET, value = 0 }, { slot = "trinket", item = 5, value = 10 } }
-    plan = ns.MakePlan(Hunter({ Pick(ns, ASSISTANT, 15) }, { worn = worn, owned = { [TRINKET] = true } }))
+    plan = ns.MakePlan(Hunter(ns, { Pick(ns, ASSISTANT, 15) }, { worn = worn, owned = { [TRINKET] = true } }))
     H.eq(string.format("%.1f", Entry(plan, ASSISTANT).gain), "5.0", "over the other trinket")
 end)
 
@@ -200,7 +201,7 @@ H.test("a pick that cannot be worn with one that is held only replaces it", func
     local function Rings(julio, rodrigo, inBags)
         local rings = { { slot = "finger", item = 3, value = 10 },
             { slot = "finger", item = inBags and 4 or JULIO, value = inBags and 5 or julio } }
-        return ns.MakePlan(Hunter({ Pick(ns, JULIO, julio, nil, { owned = true }), Pick(ns, RODRIGO, rodrigo) },
+        return ns.MakePlan(Hunter(ns, { Pick(ns, JULIO, julio, nil, { owned = true }), Pick(ns, RODRIGO, rodrigo) },
             { worn = rings }))
     end
     H.eq(Entry(Rings(30, 28), RODRIGO), nil, "the weaker one is no gain over the other ring")
@@ -210,7 +211,7 @@ H.test("a pick that cannot be worn with one that is held only replaces it", func
     H.eq(better.wanted, true)
     -- the trinkets for Reals: with one worn no other is named as the purchase for Reals
     local worn = { { slot = "trinket", item = ASSISTANT, value = 15 }, { slot = "trinket", item = 5, value = 2 } }
-    local plan = ns.MakePlan(Hunter({ Pick(ns, ASSISTANT, 15, nil, { owned = true }), Pick(ns, OTHER, 12) },
+    local plan = ns.MakePlan(Hunter(ns, { Pick(ns, ASSISTANT, 15, nil, { owned = true }), Pick(ns, OTHER, 12) },
         { worn = worn }))
     H.eq(Entry(plan, OTHER), nil)
     H.eq(ns.RealPick(plan.picks), nil)
@@ -219,7 +220,7 @@ end)
 H.test("one purchase for Reals at a time", function()
     local ns = Load()
     local char = { real = { amount = 80, cap = 165 } }
-    local plan = ns.MakePlan(Hunter({ Pick(ns, SIGNET, 14, char), Pick(ns, FURS, 40, char) }))
+    local plan = ns.MakePlan(Hunter(ns, { Pick(ns, SIGNET, 14, char), Pick(ns, FURS, 40, char) }))
     H.eq(ns.RealPick(plan.picks).id, FURS)
     H.eq(Entry(plan, SIGNET).after, FURS)
     Has(ns.PickLine(Entry(plan, FURS), Name), "Howler's Furs: you can buy it now for 75 Tarnished Undermine Real (you have 80)")
@@ -251,7 +252,7 @@ end)
 H.test("a completed quest, a reached standing and an owned pick are shown as done", function()
     local ns = Load()
     local char = { quests = { [FALRIN] = "done" }, standings = { [STORMPIKE] = 9000 } }
-    local plan = ns.MakePlan(Hunter({ Pick(ns, BEADS, 30, char), Pick(ns, PENDANT, 25, char),
+    local plan = ns.MakePlan(Hunter(ns, { Pick(ns, BEADS, 30, char), Pick(ns, PENDANT, 25, char),
         Pick(ns, FURS, 26.3, char, { owned = true }) }))
     H.eq(Entry(plan, BEADS).state, "done")
     Has(ns.PickLine(Entry(plan, BEADS), Name), "quest Falrin's Vendetta in Dire Maul is done")
@@ -393,14 +394,14 @@ H.test("the Reals nearly full are told once, with what to buy", function()
     char.real.amount = 149
     status = ns.StatusOf(char)
     H.eq(status.real.full, true, "from 90% of the cap on")
-    local plan = ns.MakePlan(Hunter({ Pick(ns, FURS, 26.3, char) }))
+    local plan = ns.MakePlan(Hunter(ns, { Pick(ns, FURS, 26.3, char) }))
     local session = {}
     local due = ns.DueAlerts(status, plan, P.Settings(ns, { alertAim = false, alertRank = false }), {}, session)
     H.eq(#due, 1)
     H.eq(due[1].kind, "real")
     H.eq(due[1].pick.id, FURS)
     H.eq(#ns.DueAlerts(status, plan, P.Settings(ns, { alertAim = false }), {}, session), 0, "once")
-    H.eq(#ns.DueAlerts(status, ns.MakePlan(Hunter(nil)), P.Settings(ns, { alertAim = false }), {}, {}), 0,
+    H.eq(#ns.DueAlerts(status, ns.MakePlan(Hunter(ns, nil)), P.Settings(ns, { alertAim = false }), {}, {}), 0,
         "nothing to buy for them")
     H.eq(#ns.DueAlerts(status, plan, P.Settings(ns, { alertAim = false, alertHonor = false }), {}, {}), 0)
 end)

@@ -171,11 +171,33 @@ H.test("the advice: else the battleground that pays best, else what is not known
     H.eq(ns.QueueAdvice(Aim(), ns.AllRates(Games(list)), { total = 6749, weekCap = 6750 }), best, "just below it")
     H.eq(ns.QueueAdvice(Aim({ [ARATHI] = 6 }), ns.AllRates({}), { total = 1, weekCap = 1 }),
         "Queue Arathi Basin: you need 6 of its marks (about 3 games, an estimate)" .. cap, "marks at the week's cap")
-    local unknown = "Which battleground pays you best is not known yet: play 3 games of one to the end, below the Honor "
-        .. "cap (so far: %s)"
-    H.eq(ns.QueueAdvice(Aim(), ns.AllRates({})), unknown:format("none"), "no game")
-    H.eq(ns.QueueAdvice(Aim(), ns.AllRates(Games({ { WSG, "win", 9, 10, 1 }, { AB, "win", 8, 10, 1 },
-        { AB, "left", 7, 10, 1 }, { AB, "loss", 6, 10, 1 } }))), unknown:format("Warsong Gulch 1, Arathi Basin 2"), "too few")
+    local unknown = "Which battleground pays you best is not known yet: play one to the end, below the Honor cap"
+    H.eq(ns.QueueAdvice(Aim(), ns.AllRates({})), unknown, "no game")
+    H.eq(ns.QueueAdvice(Aim(), ns.AllRates(Games({ { AB, "left", 7, 10, 300 } }))), unknown, "one left early")
+    H.eq(ns.QueueAdvice(Aim(), ns.AllRates(Games({ { AB, "win", 7, 10, 5, 0, { capped = true } } }))), unknown, "at the cap")
+end)
+
+H.test("the advice from the first game on: the only battleground known, then the best by what its own games gave", function()
+    local ns = Load()
+    local list = { { AB, "loss", 9, 20, 400, 1 } }
+    local function Advice() return ns.QueueAdvice(Aim(), ns.AllRates(Games(list))) end
+    local only = "About 1,200 Honor an hour in Arathi Basin, the only one I know yet"
+    H.eq(Advice(), only .. ", an estimate", "one game")
+    list[2], list[3] = { AB, "loss", 8, 20, 400, 1 }, { AB, "loss", 7, 20, 400, 1 }
+    H.eq(Advice(), only, "three")
+    -- the plan counts it with 1,200 Honor a game, the text says what the game gave
+    list[4] = { WSG, "win", 6, 20, 2000, 3 }
+    H.eq(Advice(), "Warsong Gulch pays you best: 6,000 Honor an hour in one game, an estimate", "another, one game")
+    list[5], list[6] = { WSG, "win", 5, 20, 5, 3, { capped = true } }, { WSG, "win", 4, 20, 5, 3, { capped = true } }
+    H.eq(Advice(), "Warsong Gulch pays you best: 6,000 Honor an hour in one game, an estimate",
+        "three, but two at the Honor cap do not tell")
+    list[5], list[6] = { WSG, "win", 5, 20, 1000, 3 }, nil
+    H.eq(Advice(), "Warsong Gulch pays you best: 4,500 Honor an hour over your last 2 games, an estimate", "two")
+    -- the marks of a game as the plan counts them: one won game's 3 and two of the estimate, 2
+    H.eq(ns.QueueAdvice(Aim({ [WARSONG] = 7 }), ns.AllRates(Games({ { WSG, "win", 9, 20, 400, 3 } }))),
+        "Queue Warsong Gulch: you need 7 of its marks (about 3 games, an estimate)", "marks")
+    H.eq(ns.QueueAdvice(Aim({ [WARSONG] = 7 }), ns.AllRates(Games({ { WSG, "loss", 9, 20, 400, 1 } }))),
+        "Queue Warsong Gulch: you need 7 of its marks (about 5 games, an estimate)", "a lost one")
 end)
 
 H.test("the week's Rank Points against the cap, and the weeks to the next rank", function()

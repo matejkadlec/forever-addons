@@ -71,7 +71,7 @@ H.test("it shows the aim, its Honor and marks and the short line, and follows th
     H.eq(tracker:IsShown(), true, "shown")
     Has(tracker.name:GetText(), "Item " .. HANDS)
     H.eq(Bars(tracker), "Honor: 5,300 of 7,500\nWarsong Gulch marks: 4 of 10", "the bars")
-    H.eq(tracker.todo:GetText(), "2,200 Honor and 6 Warsong Gulch marks to go", "before any rate is known")
+    H.eq(tracker.todo:GetText(), "about 3 Warsong Gulch and 3 other games", "before the first game")
     env.honor, env.bags[2][2] = 7600, 10
     env.FireEvent("CURRENCY_DISPLAY_UPDATE")
     env.FireEvent("BAG_UPDATE_DELAYED")

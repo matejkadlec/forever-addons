@@ -1,11 +1,12 @@
 # Changelog: Forever PvP Gearing
 
-## 1.3.1
+## 1.4.1
 
 First release on CurseForge.
 
 - Picks the next PvP reward worth buying for your character and says what is missing for it: the Honor, the marks, the rank, and about how many battlegrounds that takes
-- Plans the purchases after it too, by what each reward adds to the gear you wear (your Pawn scale, else built-in weights; set bonuses counted) and the time you need for it. Pin a reward as your aim, or skip one
+- Plans the purchases after it too, by what each reward adds to the gear you wear (your Pawn scale, else built-in weights; set bonuses counted) and the time you need for it. Pin a reward as your aim, or skip one. While your aim waits for its rank, what you can buy without losing its price comes first, so your Honor does not run into its cap
+- Learns what a battleground pays you from your first game in it, and plans with an average game until then: a reward you have most of the Honor and marks for comes before one that only adds more
 - Shows what to queue for, and what each battleground gives you: win rate, Honor an hour, Rank Points and marks, from the games you played
 - Knows gear that Honor does not buy: for Tarnished Undermine Reals, from quests and for reputation
 - Names the open week of the Field of Honor quests with the battleground it asks for, and the marks your plan does not need with what they can be handed in for. What such a quest pays is measured when you hand it in at level 60
