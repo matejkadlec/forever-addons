@@ -318,7 +318,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fst` shows help
   - `/fst on` and `/fst off` enable/disable the bars without reloading the UI
   - `/fst options` opens the settings panel (not in combat)
-  - `/fst test` shows sample bars of your class's spells (not while real bars run, a real cast ends them), and for 15 seconds a sample line of each kind of reminder your class has
+  - `/fst test` shows sample bars of your class's spells (not while real bars run, a real bar ends them), and for 15 seconds a sample line of each kind of reminder your class has
   - `/fst reminders` switches the reminders on or off, `/fst reminders on` and `/fst reminders off` do only that
   - `/fst seals` prints what the seal meter measured with the weapon in your main hand, `/fst seals reset` empties its record (Paladin with Unsealed Wrath)
   - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Rogue your combo points, whether the game hides them, and the points, talent rank and length of your last Slice and Dice casts; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, the seals you know, how it chose the seal to stack, which condition shows the text, stacks, which of your last swings landed and how soon the game told it) and what the game lets it read right now, `plain` or `secret` for each: your target's health and maximum health, your stats, whether Judgement and Holy Strike are ready, and your mana, with what the two limits for Seal of Wisdom are and what they go by

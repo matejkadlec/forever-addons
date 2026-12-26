@@ -1,5 +1,9 @@
 # Changelog: Forever Spell Timers
 
+## 2.28.8
+
+- Test bars (`/fst test` and the Test button) also show while a spell runs whose bar you switched off, such as a Mage's Ice Barrier, and casting such a spell no longer ends them
+
 ## 2.28.7
 
 First release on CurseForge.

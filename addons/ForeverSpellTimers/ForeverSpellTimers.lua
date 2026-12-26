@@ -765,7 +765,7 @@ local function StartTest()
         or (ns.CountBars(state) == 0 and "Every bar of your class is switched off in the settings")
     if not reason then
         ns.DropFinished(state, now)
-        reason = ns.HasRealTimers(state) and "Real bars are running right now"
+        reason = ns.HasRealBars(state) and "Real bars are running right now"
     end
     local hasReminders = ns.StartReminderTest()
     if reason and hasReminders then
@@ -777,7 +777,7 @@ local function StartTest()
     end
     ns.AddTestTimers(state, now)
     UpdateBars()
-    print(FormatMessage(ADDON_PREFIX, "Test bars shown:", tostring(#state.timers)))
+    print(FormatMessage(ADDON_PREFIX, "Test bars shown:", tostring(ns.CountBars(state))))
 end
 ns.StartTest = StartTest
 

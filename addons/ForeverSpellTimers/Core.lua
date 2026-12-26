@@ -258,7 +258,8 @@ local function ForgetBuffs(state)
     state.hasList = false
 end
 
--- Set which entries are tracked, and which of them without bars ([entry] = true); bars of the others leave
+-- Set which entries are tracked, and which of them without bars ([entry] = true); bars of the others leave, and test bars
+-- of an entry without its bar now or beside a real bar that shows from now on
 function ns.SetEntries(state, entries, hidden)
     state.entries = entries
     state.hidden = hidden or {}
@@ -276,6 +277,10 @@ function ns.SetEntries(state, entries, hidden)
     state.known = known
     RemoveTimers(state, function(timer)
         return not tracked[timer.entry]
+    end)
+    local hasRealBars = ns.HasRealBars(state)
+    RemoveTimers(state, function(timer)
+        return timer.isTest and (hasRealBars or state.hidden[timer.entry])
     end)
 end
 
@@ -362,9 +367,10 @@ end
 
 -- Add a timer; one more than the entry's max replaces the entry's timer that ends first
 function ns.AddTimer(state, timer, now)
+    -- a real bar also ends every test bar; a spell followed without its bar leaves them (FRV-1108)
+    local endsTests = not timer.isTest and not state.hidden[timer.entry]
     RemoveTimers(state, function(other)
-        -- a real timer also ends every test bar
-        return other.expires <= now or (not timer.isTest and other.isTest)
+        return other.expires <= now or (endsTests and other.isTest)
     end)
     local count, first = 0, nil
     for index, other in ipairs(state.timers) do
@@ -400,19 +406,22 @@ function ns.SetTimer(state, entry, run, now)
     end)
 end
 
--- True if a real timer runs
-function ns.HasRealTimers(state)
+-- True if a real timer with a bar runs; one of an entry tracked without bars shows none
+function ns.HasRealBars(state)
     for _, timer in ipairs(state.timers) do
-        if not timer.isTest then
+        if not timer.isTest and not state.hidden[timer.entry] then
             return true
         end
     end
     return false
 end
 
--- Replace the timers by test bars of every entry (the newest full, the others older); only call it without real ones
+-- Replace the bars by test bars of every entry (the newest full, the others older); only call it without real ones. The
+-- timers of the entries tracked without bars stay: the reminders and the helper go by them
 function ns.AddTestTimers(state, now)
-    ns.ClearTimers(state)
+    RemoveTimers(state, function(timer)
+        return timer.isTest or not state.hidden[timer.entry]
+    end)
     for _, entry in ipairs(state.entries) do
         local duration = ns.DurationOf(entry, entry.spellIDs[1])
         for index = 1, state.hidden[entry] and 0 or entry.max do
