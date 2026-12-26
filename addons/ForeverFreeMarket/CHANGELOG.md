@@ -1,6 +1,16 @@
 # Changelog: Forever Free Market
 
+## 1.238.1
+
+- Internal: this changelog has a section for each version again, nothing changes in the game
+
 ## 1.238.0
+
+- The tour (`/ffm tour`): the window a step explains comes to the front and goes grey except for the part the step is about, so no tooltip covers the tour's text any more
+- The sniper pauses during its part of the tour and buys nothing. It goes on by itself afterwards
+- An empty list shows an example row while the tour explains the rows
+
+## 1.237.0
 
 First release on CurseForge. It needs ForeverArtisan, which the CurseForge app installs with it.
 
