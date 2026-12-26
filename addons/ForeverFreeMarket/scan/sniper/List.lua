@@ -639,5 +639,21 @@ function FM.SnipeFollowPlan(picks, at, changed, reread, free)
     end
 end
 
+-- An AH search gave a flip pick you sniped more units (FRV-1124, trade/picks/Flip.lua): the sniper buys those too, at the price you
+-- sniped the pick at. more = these units, left = all the pick still has to buy. An item that left the list stays out
+function FM.SnipeGrow(key, more, left)
+    local saved = FM.IsSniped(key) and FM.SnipeSaved(key)
+    local t = saved and MyTrace((TracedNow(saved)), key, FM.PlayerName())
+    local units = t and math_min(left, t.left + more) or 0
+    if not t or units <= t.left then return end
+    local before = Left(key)
+    saved.n = Topped(saved, t.id, units, t.at, t.lost, t.p)
+    S.hits[key] = nil -- it was sized for the old limit
+    EvaluateHeld(key)
+    ChatLine(string_format("The sniper follows the plan: %s %s left (was %s), an AH search shows more of it.", Name(key),
+        FM.FormatCount(Left(key) or 0), FM.FormatCount(before or 0)))
+    Refresh()
+end
+
 -- Handed on to the files after this one
 SN.Kind = Kind

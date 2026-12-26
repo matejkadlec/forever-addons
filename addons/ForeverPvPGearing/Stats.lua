@@ -187,13 +187,15 @@ end
 
 -- What the plan's best battleground pays: "Arathi Basin pays you best: ..." when others are known too, else that it is the
 -- only one known. The Honor an hour is what its own games gave, not the plan's number, which fills up fewer than three
--- games with the average of all; an estimate while fewer than three tell it (those at the Honor cap do not)
+-- games with the average of all; an estimate while fewer than three tell it (those at the Honor cap do not), and while the
+-- plan has fewer than three played to their end (one left early is no such game, FRV-1140)
 local function BestText(play, rates)
     local L, honor = ns.L, rates[play.best].honor
     local name, pays = L.BATTLEGROUNDS[play.best], ns.Thousands(honor.queued)
     local text = play.own > 1 and string_format(honor.count == 1 and L.ADVICE_BEST_ONE or L.ADVICE_BEST, name, pays,
         honor.count) or string_format(L.ADVICE_ONLY, pays, name)
-    return honor.count < ns.RATE_KNOWN and text .. L.ADVICE_ESTIMATE or text
+    local estimate = play[play.best].estimate or honor.count < ns.RATE_KNOWN
+    return estimate and text .. L.ADVICE_ESTIMATE or text
 end
 
 -- The line above the table: "Queue Arathi Basin: you need 6 of its marks (about 4 games)" while the aim (nil: none) lacks

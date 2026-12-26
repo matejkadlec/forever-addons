@@ -134,8 +134,8 @@ end
 -- now by its own numbers leaves the list. edited: its key; nil: only what came while a pass ran is put right
 -- (SyncHeld). view: the scan's (the latest, as for every pass; a test gives its own). extra: the pick is out of scope
 -- (review round 1 of PR 90): the sniper follows it only. place: the number it gets ("Add item to Picks...": the first).
--- Returns true, or false and why
-function FM.ReplanPicks(edited, view, extra, place)
+-- pin: one of FM.PlanPin's, a flip's new number that is not yours (FRV-1124). Returns true, or false and why
+function FM.ReplanPicks(edited, view, extra, place, pin)
     if TC.running then return false, FM.BusyText() end
     local trade = FM.trade
     if not (trade and trade.picks and FM.ComputePicks) then return false, "there is no plan" end
@@ -152,7 +152,7 @@ function FM.ReplanPicks(edited, view, extra, place)
         pick = FM.PlaceFrozen(trade, ctx, edited)
         if not pick then return false, "an error stopped it" end
     else
-        local entry = FM.SetPickEntry(edited)
+        local entry = pin or FM.SetPickEntry(edited)
         ctx.place = place
         -- your number taken back on a pick with crafts of its own: they stay, of the plan's own total (FRV-652)
         if not entry then
@@ -487,6 +487,7 @@ do
             Show(trade, out, ctx.light.only)
             RunDones(run.dones)
             FM.TimingDone(run.timing, "l")
+            FM.FlipsJudged() -- on the AH searches it was read again from (FRV-1124)
             FM.DataAfterPass()
         end)
         if not ok then

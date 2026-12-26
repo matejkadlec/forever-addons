@@ -620,6 +620,37 @@ H.test("FRV-1099: a pinned aim that waits does not let the Honor run into its ca
     H.same(First({ prices = prices }), { BOW }, "a mark too few would be left")
 end)
 
+H.test("FRV-1140: a pinned aim that lacks marks holds back only what takes the Honor or marks it needs", function()
+    local ns = Load()
+    -- the boots take 7,500 Honor and 10 Darkspear Islands marks and need no rank, the legs 9,000 and 15 of Warsong Gulch
+    local function First(over)
+        local state = { pin = B_FEET, honor = 24000, marks = { [WARSONG] = 30 }, trinketFirst = false,
+            values = { [B_FEET] = VALUES[B_FEET], [B_LEGS] = VALUES[B_LEGS] } }
+        for key, value in pairs(over or {}) do state[key] = value end
+        local plan = ns.MakePlan(Hunter(ns, state))
+        H.same(plan.aim.items, { B_FEET }, "the boots stay the aim")
+        return plan.steps[1]
+    end
+    local first = First()
+    H.same(first.items, { B_LEGS }, "the legs take none of the marks the boots lack")
+    H.eq(tostring(first.now) .. " " .. first.why, "true cap", "why")
+    H.same(First({ marks = { [WARSONG] = 30, [DARKSPEAR] = 9 } }).items, { B_LEGS }, "some of them held")
+    H.same(First({ honor = 22499 }).items, { B_FEET }, "below 90% of the cap the boots are played for")
+    -- what the boots need is never spent
+    local function Priced(legs, feet, marks)
+        return First({ marks = marks, prices = { [B_LEGS] = { honor = legs[1], marks = legs[2] },
+            [B_FEET] = { honor = feet[1], marks = feet[2] } } }).items
+    end
+    local lacking = { [WARSONG] = 30 }
+    H.same(Priced({ 16500, { [WARSONG] = 15 } }, { 7500, { [DARKSPEAR] = 10 } }, lacking), { B_LEGS }, "their Honor is left")
+    H.same(Priced({ 16501, { [WARSONG] = 15 } }, { 7500, { [DARKSPEAR] = 10 } }, lacking), { B_FEET }, "one Honor too few")
+    local both = { [DARKSPEAR] = 10, [WARSONG] = 15 }
+    H.same(Priced({ 9000, { [WARSONG] = 15 } }, { 7500, both }, lacking), { B_LEGS }, "15 Warsong Gulch marks are left")
+    H.same(Priced({ 9000, { [WARSONG] = 16 } }, { 7500, both }, lacking), { B_FEET }, "a Warsong Gulch mark too few")
+    H.same(Priced({ 9000, { [DARKSPEAR] = 5 } }, { 7500, { [DARKSPEAR] = 10 } }, { [DARKSPEAR] = 9 }), { B_FEET },
+        "it would take marks the boots lack")
+end)
+
 H.test("FRV-1099: while the game does not tell the rank, what needs none is not held back", function()
     local ns = Load()
     local plan = ns.MakePlan(Hunter(ns, { honor = 15000, marks = FULL, rank = false }))

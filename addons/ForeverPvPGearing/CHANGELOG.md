@@ -1,5 +1,10 @@
 # Changelog: Forever PvP Gearing
 
+## 1.4.10
+
+- A reward you pinned no longer holds back a purchase that takes nothing from it: with your Honor nearly full, what you can buy goes first when the pinned reward's Honor is left and it uses none of the marks that one needs, also while you still lack some of those marks. Until now your Honor could run into its cap
+- What to queue for says "an estimate" until you have played that battleground to its end three times: a game you left early no longer counts as one of the three
+
 ## 1.4.9
 
 - A wait in the queue under two minutes is shown in seconds, "34 s" instead of "1 min" or "0 min": in "Your last 20 games" and in `/fpg games`

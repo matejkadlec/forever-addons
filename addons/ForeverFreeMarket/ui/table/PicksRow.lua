@@ -417,6 +417,8 @@ local function StepsText(p)
     if p.gone and not completed then
         return frozen .. GREY .. "Gone: an AH search at " .. date("%H:%M", p.gone) .. " no longer shows its cheap listings.|r"
     end
+    -- one of whose units some would stay under its price (FRV-1124, FM.FlipsJudged): it buys none
+    if p.noFlip and not completed then return frozen .. ORANGE .. FM.FlipNoneText(p) .. "|r" end
     local steps = p.steps or {}
     local parts = {}
     local makeText, made, buyText, bought

@@ -119,7 +119,8 @@ local _, FM = ...
 --     gets the units its plan buys now, but the picks of an item together never more than tracedMax (Capped), so no
 --     gold is spent you did not click for. It may leave a pick short, also at 0 (a done row of an older plan whose pick
 --     the new plan buys for again): the pick stays traced and the next click fills it. Only units of a pick's that are
---     gone from your bags raise it (FRV-739, entry.lost: those it was raised by already). The cap was the guard for
+--     gone from your bags raise it (FRV-739, entry.lost: those it was raised by already), and those an AH search gives a
+--     flip pick (FRV-1124, FM.SnipeGrow in List.lua). The cap was the guard for
 --     purchases in your mail, which no plan counted before FRV-309 (review rounds 1 to 3)
 -- A pick in the plan that no longer buys the item needs none; one the plan does not show (another filter, a profession
 -- you look at) stays as it was. The limit is Bought now + your part + the picks' units, and a done row that gets units

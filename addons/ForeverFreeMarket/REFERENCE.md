@@ -2789,7 +2789,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       tab, a purchase of one of its materials (the sniper's or yours; the plan's sharing of purchases says whose it is,
       `FM.PickMark` before the log line and `FM.PickBought` after it), a craft of its product, its recipe learned, a flip's
       item bought at the AH or a vendor flip's from a vendor, a Stock pick's units posted. Accepted = frozen (below) with
-      `pick.accepted`: its target stays while the rest of the plan keeps updating, also over a `/reload`; one out of scope
+      `pick.accepted`: its target stays while the rest of the plan keeps updating, also over a `/reload` (a flip takes more units
+      of the same bargain, see A search shows more units than a flip buys); one out of scope
       joins the plan. Unfreeze this plan gives it back to the plan with its progress. While a pass runs the plan takes it in
       at its end (`FM.PicksSettle`).
       * **Its Amount** reads "3/10": the done part counts the step that is the pick's goal (`FM.PickGoal`): Craft and
@@ -3589,6 +3590,29 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     price is known (`FM.livePartial`). An item search that finds only auctions with a bid counts as none listed. Until 1.166 a
     search only turned the pick grey until a new plan, which since 1.126 (FRV-455) waited for a deep scan or Refresh; an
     answer in parts, one during a pass and one with fewer units did not judge it, and a frozen flip stayed
+  * **A search shows more units than a flip buys** (1.234, FRV-1124; `FM.FlipsJudged`): every search of an Underpriced or
+    Buy-out pick's item also judges it upwards, on the answers that come anyway (no search is sent for it). While units of
+    others are listed under its list price beyond those it still buys, they would stay under your own listing, so the flip
+    rule runs again on the listings found:
+    * **It buys more**: the pick takes the rule's number, its "up to" and its list price at once, "0/1" becomes "0/3", "1/1"
+      (the last one bought) "1/3", and its steps line says "buy 3 up to 3g 26s (2 more since the plan, confirmed 21:46)".
+      Invest, Expected, the summary, the Buying tab's Need and an item of it in the sniper follow, the sniper at the price
+      you sniped it at. At most the rule's own limit with what you bought (one listing's worth, a Buy-out two), and what
+      your gold pays less what your other frozen and accepted picks still need. It may go over Invest %: the other picks
+      stay and the next plan evens it out. An accepted pick takes them too, saved over a new plan and a `/reload`
+    * **A number you typed and a plan you froze from the menu** keep their amount and name what they leave: "(2 more at this
+      price, confirmed 21:46)", "(1 more under your list price, ...)" where one of them costs more than the pick's "up to".
+      A plan you froze from the menu stays so when you act on it later (`menuFrozen`)
+    * **No flip any more**: it never buys only a part of what is under its price. When your gold does not pay for all of
+      them the steps line says "No flip now: your gold pays for 1 of the 3 listed under its price of 4g 40s (AH search at
+      21:46)." in orange, when there are more than one listing sells "No flip now: 7 more listed under its price of 4g 40s
+      ...". The pick stays with Need 0 and no Invest and Expected but for the units you have, a sniped one nothing was bought
+      of leaves the sniper (its click and its menu entry say why they add nothing), and the first search or plan that finds
+      it a flip again brings the buy back
+    * Units that disappear lower it again (above), and what is listed then is judged at once. Units you or the sniper buy at that moment wait for the next answer, and
+      an answer in parts counts only when it reaches the pick's list price. A Dip buys one listing's worth from the start
+    * Until 1.233 a search only ever lowered a flip: a plan made while one Sword of Corruption was listed said "buy 1
+      (confirmed 21:44)" while three were there at the same price, two of which would have stayed under his own at 4g 40s
   * Searches that find nothing, browse searches (1.106, FRV-391): an AH search that shows an item has no listings
     makes its flip gone as well ("its listings are gone: the AH search at 18:52 shows none listed", or "only yours
     listed"): a full commodity search with none, a full item search with none when it is a sell search of the item
@@ -7334,8 +7358,12 @@ per purchase.
     purchase by hand). Not yet verified in game
   * Your bags, bank and mail are followed too (1.188, FRV-739): units of yours a traced pick of the plan shown had set
     aside that are gone (Picks: One unit, one pick) raise what the sniper buys for it by exactly that many, 1/1 becomes
-    1/3, the one time a follow within a plan goes above what you sent; back in your bags, they come off again. Only for
+    1/3, above what you sent (as only the next point does too); back in your bags, they come off again. Only for
     picks you sent, 2 seconds after the change (the look at your stock), never during combat. Not yet verified in game
+  * A sniped flip an AH search gives more units (1.234, FRV-1124, Picks: A search shows more units than a flip buys;
+    `FM.SnipeGrow`): the sniper buys those too, at the price you sniped the pick at, never more than the pick still
+    buys. "The sniper follows the plan: Light Leather 3 left (was 1), an AH search shows more of it." An item that left
+    the list stays out. Not yet verified in game
   * Shift+right-click starts again: each item's limit becomes what the pick still has to buy and Bought
     now starts at 0 ("count started again"). That fits a new plan, whose numbers already leave out what you hold: 100
     of 144 bought, Refresh, the plan asks for 44: Shift+right-click gives 0/44. It sends what is still to buy like
