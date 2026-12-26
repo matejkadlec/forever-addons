@@ -465,6 +465,32 @@ H.test("saved limit: after /ffm wipe confirm the size is counted again, also whe
     end)
 end)
 
+-- A scan of a new realm saved while the count after the making of room runs: room is made for it too
+H.test("saved limit: what is saved during the last count gets room as well, the chat does not say there was none", function()
+    local FM, env = Load()
+    FM.db.realms[HERE] = Bucket(FM, 300, NOW - 60, 1)
+    FM.db.realms[OTHER] = Bucket(FM, 300, NOW - 10 * 1440, 2)
+    FM.realm = nil
+    FM.R()
+    local all = Count(FM, env)
+    Limits(FM, all - 50, all - 100)
+    local CountSaved, counts = FM.CountSaved, 0
+    FM.CountSaved = function(onDone)
+        counts = counts + 1
+        if counts == 2 then
+            local market, r = Bucket(FM, 300, NOW - 10 * 1440, 3), { settings = {} }
+            for _, name in ipairs({ "items", "last", "gearDays", "scans" }) do r[name] = market[name] end
+            FM.db.realms[OLDER] = r
+            FM.CheckSaved()
+        end
+        return CountSaved(onDone)
+    end
+    local size = Check(FM, env)
+    H.eq(size.n <= all - 100, true, "room was made for it: " .. size.n .. " of " .. all)
+    H.eq(Printed(env, "Failed to make room"), 0, "and nothing says otherwise")
+    H.eq(counts, 4, "four counts: before, after, again for the new data, after")
+end)
+
 H.test("saved limit: a login counts a minute in; a saved scan only when the limit is near enough", function()
     local FM, env = Load()
     local runs = 0

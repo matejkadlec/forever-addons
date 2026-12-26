@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.239.1
+## 1.239.2
 
 - Your saved data stays small enough for the game to load. The game loads nothing at all of a file with too many values, which players with several big realms could reach. From 90% of that limit on the AddOn now drops the oldest market data by itself, first that of realms you are not logged in on. Your own posts, sales, purchases, Profit history, lists and settings are never dropped
 - `/ffm status` and Settings > About show how full the file is. From 70% on a chat line at login says so, at most once a week

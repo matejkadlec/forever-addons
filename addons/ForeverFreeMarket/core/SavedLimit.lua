@@ -515,14 +515,15 @@ end
 ---------------------------------------------------------------- when it runs
 
 local running, pending = false, false
-local changed = false -- asked for while one runs (a wipe, a scan): it counts again before it drops anything more
+local changed = false -- asked for while one runs (a wipe, a scan): it counts again, and makes room again when it has to
 
 -- Counts, makes room above the limit, counts again and says what there is to say; onDone(size) once it is through
 function FM.CheckSaved(onDone)
     if running then changed = true end
     if running or not (FM.db and type(FM.db.realms) == "table" and C_Timer and C_Timer.After) then return end
     running = true
-    local dropped, through
+    local dropped
+    local through -- room was made and nothing came after it: the next count is the last
     local Count
     local function Failed(err)
         running, changed = false, false
@@ -544,7 +545,7 @@ function FM.CheckSaved(onDone)
         FM.CountSaved(function(tally, err)
             if err then return Failed(err) end
             if changed then
-                changed = false
+                changed, through = false, false
                 return Count()
             end
             -- nothing goes while the realm is not known (which data is yours?) nor from a newer build's data (FRV-437)
