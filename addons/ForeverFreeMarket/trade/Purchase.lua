@@ -291,7 +291,7 @@ local function Ended(p, result, detail)
             if P.bids[p.auctionID] == p then P.bids[p.auctionID] = nil end
             if p.amount and not (p.paid or p.unclear) then P.owed[#P.owed + 1] = { amount = p.amount, at = GetTime() } end
         end
-        if result == "placed" then P.bidOn[p.auctionID] = { key = p.key, bonus = VariantOf(p), at = GetTime() } end
+        if result == "placed" then P.bidOn[p.auctionID] = { key = p.key, bonus = VariantOf(p), at = GetTime(), plain = p.variant == "" } end
         if result == "bought" then
             local bought, listed = P.bought[p.auctionID], p.listed or 1
             P.bought[p.auctionID] = { n = (bought and bought.listed == listed and bought.n or 0) + 1, listed = listed }
@@ -822,7 +822,7 @@ function FM.PurchaseSearched(key, bonus, sent)
     for id, m in pairs(P.tried) do
         if m.key == key and sent >= m.at then
             local e = Listing(answer, id, bonus)
-            local told = e or bonus == nil or m.bonus == bonus -- (one variant's answer says nothing of another's)
+            local told = e or bonus == nil or m.bonus == bonus or bonus == "" and m.p.variant == "" -- (one variant's answer says nothing of another's)
             if told and not e and not Covers(answer, m.p) then
                 told = UNDECIDED[m.how] and m.unseen
                 m.unseen = true
@@ -841,7 +841,7 @@ function FM.PurchaseSearched(key, bonus, sent)
         end
     end
     for id, on in pairs(P.bidOn) do
-        if on.key == key and sent >= on.at and (bonus == nil or on.bonus == bonus or Listing(answer, id, bonus)) then
+        if on.key == key and sent >= on.at and (bonus == nil or on.bonus == bonus or bonus == "" and on.plain or Listing(answer, id, bonus)) then
             P.bidOn[id] = nil
             P.version = P.version + 1
         end

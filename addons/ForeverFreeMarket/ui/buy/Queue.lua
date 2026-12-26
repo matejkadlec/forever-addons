@@ -112,7 +112,7 @@ local function Recheck()
     local now = GetTime()
     if not m or now < m.at or (U.recheckAt and now < U.recheckAt) then return end
     local untaken = m.how == "nottaken"
-    local bonus = (U.selBonus or untaken) and m.bonus or nil
+    local bonus = untaken and FM.ListBonus(m.key, m.p.variant) or U.selBonus and m.bonus or nil
     if Waits(bonus) then return end
     if Ask(U.selKey, true, true, bonus) then U.recheckAt = now + (untaken and LIST_AGAIN or RECHECK) end
 end

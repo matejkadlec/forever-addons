@@ -5217,7 +5217,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
       commodities, FRV-610). It counts in no price, Buy goes on to the next one, and a click on its line tries it again
     * The mark "failed" ends with the visit, and with a list without the auction: the bar then says "it is not listed any
       more", and Buy takes no click for half a second
-  * **The client sells only from its last item search** (1.229.16, FRV-1123; `scan/ItemList.lua`, measured in
+  * **The client sells only from its last item search** (1.229.17, FRV-1123; `scan/ItemList.lua`, measured in
     [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md)): once another item was searched, a click on Buy or Bid
     does nothing at all. So:
     * **The tab keeps the list.** While an item sold per auction is selected, Check all, Undercut scan and the check of flips
@@ -5227,6 +5227,9 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     * **Another item searched** all the same, by whomever: Buy and Bid go off ("Checking the listing at the AH...") and the
       row is searched again at once, without a click; Up to stays as it is. After the 60 s nothing is searched by itself:
       the button reads "Check", and a click on it searches the row, then Buy is on
+    * **Gear with "of the ..." variants** has a list per variant and one for the item without a suffix, and the check of the
+      whole item searches them one after another: Buy waits for the list of its own auction, which is searched once more
+      when another one came last (the queue's request of the item without a suffix alone: bonus "s0", `FM.ListBonus`)
   * **The client did not take the click** (it shows in the same frame; until 1.229.15 the bar only asked for the same click
     again): "The AH did not take the click. Checking the listing...", the item is searched again at once, then "Checked
     again: click Buy.". An auction gone from that list counts as gone only from a search sent 1 s after the click, and
@@ -5272,7 +5275,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     is it the page's own item, the page's answer of the last minute is taken and nothing is searched (Refresh
     searches all the same). Until 1.185 every
     check waited until you left the page, and the bar kept saying "Checking the price at the AH..."
-  * **Your purchase of single auctions** (1.229.16, FRV-1123): background work waits while Buying or the Upgrades buy window
+  * **Your purchase of single auctions** (1.229.17, FRV-1123): background work waits while Buying or the Upgrades buy window
     keeps the client's list for the item you are buying (Buying, above)
   * **Your cancels** (1.227, FRV-1007): background work also waits while a cancel is on its way and a moment after a click on
     Cancelling, since a search keeps the AH's throttle busy for it. Asked ones and the sniper go on
@@ -6031,7 +6034,7 @@ auction of the row's suffix with a buyout that is not yours:
   answer (1.226.16, FRV-1034): the window looks the listing up again by itself, says what happened, and Buy is on again for
   the same listing while it is still listed, else for the next one; after a click the AH dropped, at once. It waits the
   same way while such a click was on another "of the ..." variant of the item, and asks for that variant first
-* The client sells only from its last item search (1.229.16, FRV-1123; Buying, above): while the window shows a listing no
+* The client sells only from its last item search (1.229.17, FRV-1123; Buying, above): while the window shows a listing no
   background search goes out and the sniper rests, until 60 s after your last click there. Another item searched since: the
   listing is looked up again by itself, after the 60 s by the button, which reads "Check" then. After two clicks in a row the
   client did not take, Buy is off and "Open in the AH" lists the item on the Auction House's own Buy page
@@ -7933,9 +7936,9 @@ Picks skip).
   `t,b,key,auctionID,bid,lowestBid,buyout,result,error,ms` (`buyout` empty without one, `placed` = taken), the results as `trade/Purchase.lua` lists them (`bought`, `dearer`, `gone`, ...), and
   the item's next search answer after an auction's purchase ended `t,l,key,auctionID:buyout:auctions/...` (the 12 cheapest of
   others: whether a refused auction stays listed, and which ID the rest of a row gets). Since 1.226.16 (FRV-1034) an auction
-  or bid that ended `gone`, `refused`, `noanswer` or (since 1.229.16) `nottaken` gets a second line once it is decided: `bought`, `placed`, `again` (still
+  or bid that ended `gone`, `refused`, `noanswer` or (since 1.229.17) `nottaken` gets a second line once it is decided: `bought`, `placed`, `again` (still
   listed) or `lost` (not listed any more), its `ms` from the click until then; `dropped` and `nottaken` are clicks the AH never got.
-  Since 1.229.16 (FRV-1123) an `i` and a `b` line end with four more fields, `ownS,last,scanS,known`, all as they were at the
+  Since 1.229.17 (FRV-1123) an `i` and a `b` line end with four more fields, `ownS,last,scanS,known`, all as they were at the
   click: seconds since the item's own last search, the item searched last (`itemID`, or `itemID:suffix` of one variant),
   seconds since the last deep scan, and whether the client knew the auction (`C_AuctionHouse.GetAuctionInfoByID`: 1, else 0)
 * `searchLog` (1.182.2, FRV-726, optional, per realm and faction; `scan/SearchQueue.lua`): the last 100 searches the Buy

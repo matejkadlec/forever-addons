@@ -55,6 +55,8 @@ local GORILLA, BOAR = Link(SWORD, "Gladius of the Gorilla", 6660), Link(SWORD, "
 local SUFFIX = { [GORILLA] = 60, [BOAR] = 61 } -- their item keys' suffixes
 local OF = { [60] = "Gladius of the Gorilla", [61] = "Gladius of the Boar", [62] = "Gladius of the Whale", [63] = "Gladius of Power" }
 for suffix = 62, 63 do SUFFIX[Link(SWORD, OF[suffix], 6600 + suffix)] = suffix end
+local PLAIN = "|cff1eff00|Hitem:" .. SWORD .. "::::::::22:::::|h[Gladius]|h|r" -- the item without a suffix, beside its variants
+SUFFIX[PLAIN] = 0
 local WHALE, POWER = Link(SWORD, OF[62], 6662), Link(SWORD, OF[63], 6663)
 
 -- At the AH with the marketplace open. w.ah.stack[id] = the stack size the client tells (nil: it tells none),
@@ -115,6 +117,7 @@ local function World(browses)
             local id = itemKey.itemID
             local suffix = itemKey.itemSuffix or 0
             ah.sent[#ah.sent + 1] = call .. " " .. id .. (suffix ~= 0 and ":" .. suffix or "")
+            ah.last = id .. ":" .. suffix
             if ah.refuse then error("refused") end
             if ah.silent or ah.deaf and ah.deaf[suffix] or browses and call == "item" then return end
             env.C_Timer.After(ah.slow and ah.slow[suffix] and table.remove(ah.slow[suffix], 1) or 0.4, function()
@@ -130,6 +133,9 @@ local function World(browses)
                     env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", itemKey)
                 else
                     results[Sig(itemKey)] = (call == "item" or id ~= SWORD) and ah.auctions[id] or {}
+                    for _, a in ipairs(browses and ah.auctions[id] or {}) do -- (its key without a suffix: those without one)
+                        if id == SWORD and a.itemKey.itemSuffix == 0 then table.insert(results[Sig(itemKey)], a) end
+                    end
                     env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", itemKey)
                 end
             end)
@@ -1200,6 +1206,82 @@ H.test("Check all: two variants of one item are two checks, one browse search", 
     H.eq(w.Note(), "2 of 2 checked live", "both")
     H.eq(#w.ah.sent, 3, w.Sent())
     H.eq(w.Sent():find("browse.*browse"), nil, "one browse search")
+end)
+
+H.test("an item listed with and without a suffix: Buy only on the list of the auction's own key (FRV-1123)", function()
+    -- the client sells an auction only from the list of its own key, the last one searched
+    local function Client(prices)
+        local w = World(true)
+        w.ah.auctions[SWORD] = {}
+        for i, a in ipairs(prices) do w.ah.auctions[SWORD][i] = w.Auction(100 + i, a[1], a[2]) end
+        w.bids = {}
+        w.env.C_AuctionHouse.PlaceBid = function(id)
+            for i, a in ipairs(w.ah.auctions[SWORD]) do
+                if a.auctionID == id then
+                    local taken = w.ah.last == SWORD .. ":" .. a.itemKey.itemSuffix
+                    w.bids[#w.bids + 1] = id .. (taken and "" or " not taken")
+                    if not taken then return end
+                    table.remove(w.ah.auctions[SWORD], i)
+                    w.env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_SENT")
+                    w.env.C_Timer.After(0.3, function() w.env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", id) end)
+                    return
+                end
+            end
+        end
+        w.env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_SENT")
+        return w
+    end
+    for case, prices in pairs({
+        ["the one without a suffix the cheapest, a variant searched last"] = { { 5000, PLAIN }, { 5100, GORILLA }, { 5200, BOAR } },
+        ["a variant the cheapest, the one without a suffix searched last"] = { { 5000, BOAR }, { 5100, GORILLA }, { 5200, PLAIN } },
+        ["the one without a suffix in the middle"] = { { 5000, BOAR }, { 5100, PLAIN }, { 5200, GORILLA } },
+    }) do
+        local w = Client(prices)
+        local item = Gear(w)
+        item.need, item.upTo = 3, 6000
+        w.Send(item)
+        for n = 1, 3 do
+            w.Wait(8)
+            H.eq(w.Button(), "Buy 1", case .. ", click " .. n .. ": " .. w.Sent())
+            w.Press()
+            w.Wait(0.5)
+        end
+        H.eq(table.concat(w.bids, ", "), "101, 102, 103", case .. ": each with one click")
+        local n = #w.ah.sent
+        w.Wait(20)
+        H.eq(#w.ah.sent - n <= 4, true, case .. ": and no search without end")
+    end
+    -- one ignored click on the one without a suffix: its own key alone is searched again, then Buy
+    local w = Client({ { 5000, PLAIN }, { 5100, GORILLA }, { 5200, BOAR } })
+    w.Send(Gear(w))
+    w.Wait(8)
+    local place, sent = w.env.C_AuctionHouse.PlaceBid, #w.ah.sent
+    w.env.C_AuctionHouse.PlaceBid = function() end
+    w.Press()
+    w.env.C_AuctionHouse.PlaceBid = place
+    w.Wait(3)
+    H.same({ #w.ah.sent - sent, w.ah.sent[#w.ah.sent], w.Button() }, { 1, "plain 2488", "Buy 1" }, "one search: " .. w.Sent())
+    H.eq(w.Line():find("Checked again: click Buy.", 1, true), 1, w.Line())
+    -- it is gone from that list: the next one, and the other variants stay
+    w.ah.auctions[SWORD][1].buyoutAmount = 5000
+    w.env.C_AuctionHouse.PlaceBid = function() end
+    w.Press()
+    table.remove(w.ah.auctions[SWORD], 1)
+    w.Wait(8)
+    H.same({ w.Row().cheapest, w.Row().listed }, { 5100, 2 }, "the variants alone: " .. w.Sent())
+    -- the Upgrades buy window on the one without a suffix, while the check of the item ends with a variant's key
+    w = Client({ { 5000, PLAIN }, { 5100, GORILLA }, { 5200, BOAR } })
+    w.FM.UpgradeBuyOpen({ id = "x", key = tostring(SWORD), itemID = SWORD, bonus = "", name = "Gladius", price = 5000 })
+    w.FM.ListTouch("upgrade")
+    w.Wait(10)
+    local state = w.FM.UpgradeBuyState()
+    H.same({ state.state, state.buy, w.ah.last }, { "found", true, SWORD .. ":0" }, "its own list: " .. w.Sent())
+    local n = #w.ah.sent
+    w.Wait(10)
+    H.eq(#w.ah.sent, n, "and no search after it")
+    w.FM.UpgradeBuyClick()
+    w.Wait(1)
+    H.same({ table.concat(w.bids, ", "), w.FM.UpgradeBuyState().state }, { "101", "bought" }, "one click")
 end)
 
 H.test("the Upgrades buy window finds its listing by the variant's key (FRV-759)", function()

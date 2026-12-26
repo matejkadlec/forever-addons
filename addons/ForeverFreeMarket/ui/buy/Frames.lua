@@ -691,7 +691,7 @@ BP.DrawBar = function()
     if not pending then U.bidOffer, bidWhy, bidLost = BidOffer(row, chosen, at) end
     U.offer = offer
     lost = lost or bidLost
-    U.lost = lost and { key = key, bonus = lost.bonus ~= "" and lost.bonus or nil } or nil
+    U.lost = lost and { key = key, bonus = FM.ListBonus(key, lost.bonus) } or nil
     -- the bar
     if form then
         if not bar.units:HasFocus() then bar.units:SetText(tostring(units or "")) end

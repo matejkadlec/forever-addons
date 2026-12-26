@@ -94,7 +94,8 @@ end
 
 -- The listing found is of a list the client does not hold any more: another item was searched since
 local function Lost()
-    return B.state == "found" and B.found ~= nil and FM.ListShows ~= nil and not FM.ListShows(B.row.key, B.row.bonus)
+    if B.state ~= "found" or not B.found or not FM.ListShows then return false end
+    return not FM.ListShows(B.row.key, B.row.bonus or "")
 end
 
 -- Buy can be clicked: an auction found you can pay, no purchase on its way, not blocked, not in combat, at the AH
@@ -179,7 +180,7 @@ local function KeepList()
     if not Lost() then return end
     if FM.ListHeldBy() == "upgrade" and not (FM.PurchasePending() or InCombat())
         and not (B.lookAt and GetTime() - B.lookAt < LIST_AGAIN) then
-        return Search(B.row)
+        return Search(B.row, true)
     end
     Render()
 end
@@ -272,7 +273,12 @@ local function Build()
     f.search:SetScript("OnClick", function()
         local row = B.row
         if row and B.state == "deaf" then
-            if FM.BuyOpenInAH(row.key) then f:Hide() end
+            if FM.BuyOpenInAH(row.key) then
+                FM.Print("Searched it at the Auction House: its own Buy tab lists it.")
+                f:Hide()
+            else
+                FM.PrintError("Failed to search the Auction House.")
+            end
             return
         end
         if not (row and FM.BuyShowSelection) then return end
@@ -336,6 +342,7 @@ function FM.UpgradeCheckEnded(key, bonus)
     if not at or row.key ~= key or (B.asked or "") ~= (bonus or "") then return end
     local ended = FM.SearchRequestEnded(key, "upgrade", bonus)
     if not ended then return end
+    if bonus == "s0" then bonus = "" end -- (its listings without a suffix, FM.ListBonus)
     B.search = nil
     local undecided = FM.PurchaseUndecided(key) -- (no answer, or one to a search older than the click)
     if undecided or (bonus or "") ~= (row.bonus or "") then -- (or it told of another variant: now the row's own)
@@ -349,7 +356,15 @@ function FM.UpgradeCheckEnded(key, bonus)
     local found, unsure = Cheapest(live, row)
     if found then
         B.found = found
-        return SetState("found")
+        SetState("found")
+        -- (a check of all the item's variants ended with another one's list: now the listing's own)
+        local token = B.token
+        if Lost() then
+            C_Timer.After(0, function()
+                if B.token == token and window:IsShown() then KeepList() end
+            end)
+        end
+        return
     end
     if unsure then return SetState("unknown") end -- maybe still listed: not marked gone
     FM.UpgradeMarkGone(row)
@@ -357,11 +372,16 @@ function FM.UpgradeCheckEnded(key, bonus)
     if FM.RefreshTable then FM.RefreshTable() end -- the row turns grey
 end
 
--- The row is looked up; the variant of a purchase without a clear answer goes before it (none known: the whole item)
-Search = function(row)
+-- The row is looked up; the variant of a purchase without a clear answer goes before it (none known: the whole item).
+-- list: only the list its listing stands in, which the client has to hold (scan/ItemList.lua)
+Search = function(row, list)
     local undecided = FM.PurchaseUndecided(row.key)
     local bonus = row.bonus ~= "" and row.bonus or nil
-    if undecided then bonus = undecided.bonus end
+    if undecided then
+        bonus = undecided.bonus or undecided.how == "nottaken" and FM.ListBonus(row.key, undecided.p.variant) or nil
+    elseif list then
+        bonus = FM.ListBonus(row.key, row.bonus or "")
+    end
     local kind, told = FM.SearchKind(row.key, nil, bonus ~= nil)
     B.search, B.asked, B.lookAt = FM.Now(), bonus, GetTime()
     B.state = "searching"

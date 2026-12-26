@@ -419,7 +419,7 @@ H.test("the log: what the client's list was at the click", function()
     H.eq(tonumber(f[10]) >= 3 and tonumber(f[10]) < 6, true, "seconds since its own search: " .. line)
 end)
 
-H.test("the list by variant: another \"of the ...\" of the item is another list, a search of the whole item is every one's", function()
+H.test("the list by variant: another \"of the ...\" of the item is another list, so is the item without a suffix", function()
     local w = World()
     local FM, api = w.FM, w.env.C_AuctionHouse
     local function Key(suffix) return { itemID = SWORD, itemLevel = 24, itemSuffix = suffix } end
@@ -437,7 +437,17 @@ H.test("the list by variant: another \"of the ...\" of the item is another list,
     w.Wait(0.5)
     H.eq(FM.ListShows(tostring(SWORD), "6660"), true, "(answered)")
     api.SendSellSearchQuery(Key(0))
-    H.same({ FM.ListShows(tostring(SWORD), "6660"), FM.ListShows(tostring(SWORD), "6661") }, { true, false }, "the list stays until the new answer")
     w.Wait(0.5)
-    H.same({ FM.ListShows(tostring(SWORD), "6660"), FM.ListShows(tostring(SWORD), "6661") }, { true, true }, "the whole item")
+    H.same({ FM.ListShows(tostring(SWORD), "6660"), FM.ListShows(tostring(SWORD), "6661"), FM.ListShows(tostring(SWORD), "") }, { true, true, true },
+        "the Sell page's search of the bare item ID, answered: every one's")
+    api.SendSearchQuery(Key(0))
+    H.eq(FM.ListShows(tostring(SWORD), "6660"), false, "the key without a suffix")
+    w.Wait(0.5)
+    H.same({ FM.ListShows(tostring(SWORD), "6660"), FM.ListShows(tostring(SWORD), ""), FM.ListShows(tostring(SWORD), "6699") }, { false, true, true },
+        "its own auctions, and those nobody told a key of")
+    H.same({ FM.ListBonus(tostring(SWORD), ""), FM.ListBonus(tostring(SWORD), "6660") }, { nil, "6660" }, "no key of it shown: the item as a whole")
+    FM.VariantSeen(Key(0), 500, 1)
+    api.SendSearchQuery(Key(61))
+    w.Wait(0.5)
+    H.same({ FM.ListShows(tostring(SWORD), ""), FM.ListBonus(tostring(SWORD), "") }, { false, "s0" }, "shown: a request of it alone")
 end)
