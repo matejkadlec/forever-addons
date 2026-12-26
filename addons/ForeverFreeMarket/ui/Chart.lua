@@ -141,6 +141,13 @@ function FM.ChartTooltip(name)
     return tip
 end
 
+-- All of them closed: the guided tour's bubble has to be readable (ui/TourCover.lua)
+function FM.ChartTipsHide()
+    for _, tip in pairs(tooltips) do
+        if tip:IsShown() then tip:Hide() end
+    end
+end
+
 ---------------------------------------------------------------- Daily / Weekly / Monthly
 
 -- The mode buttons (FM.PERF_MODES), from x, y of the anchor's top left on: { [mode] = button }

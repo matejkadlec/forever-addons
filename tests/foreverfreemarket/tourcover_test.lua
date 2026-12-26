@@ -104,6 +104,10 @@ local function At(id, spec)
     tour.step = id
     if spec.snipe then FM.ShowSnipe() end
     Look(FM, env)
+    if id == "rows" and spec.scan == false then
+        env.exampleRow = FM.TableExample(true) -- the frame on screen, for Clean
+        H.eq(env.exampleRow:IsShown(), true, "(the example row)")
+    end
     if not spec.waits then
         H.eq(FM.TourBubble.Current() and FM.TourBubble.Current().step, id, "(the step shows)")
     end
@@ -112,8 +116,8 @@ end
 
 -- Nothing of a step left: no blocker, no window in front, no example row, the sniper not paused
 local function Clean(FM, env, what)
-    local row = false
-    for _, frame in ipairs({ FM.TableExample and FM.TableUI.view.example }) do row = frame ~= nil end
+    local row = env.exampleRow and env.exampleRow:IsShown() or false
+    if env.exampleRow then H.eq(env.ForeverMarketTable.empty.alpha, 1, what .. ": the empty tab's text is back") end
     H.same({ #FM.TourCover.Blockers(), FM.TourCover.Window(), row, FM.TourPausesSniper() }, { 0, nil, false, false }, what)
     for _, name in ipairs({ "ForeverMarketTable", "ForeverMarketSnipe" }) do
         local frame = env[name]
@@ -241,6 +245,32 @@ H.test("tour cover: an open tooltip of the window, a menu and the cursor in an i
     H.eq(hidden, 1, "a tooltip of another window stays")
 end)
 
+-- The marketplace and the sniper window over each other: the one the step is not about is not covered, and its tooltip
+-- would lie over the bubble as the first one's did
+H.test("tour cover: no tooltip of the other window either while a step shows, and they are back afterwards", function()
+    for _, spec in ipairs({ { "sniper-add", "ForeverMarketTable" }, { "picks-plan", "ForeverMarketSnipe" },
+        { "buy-list", "ForeverMarketSnipe", "buy" } }) do
+        local FM, env = At(spec[1], { ah = true, table = not spec[3] and "picks" or nil, page = spec[3], snipe = true })
+        local owner = env.CreateFrame("Button", nil, env.CreateFrame("Frame", nil, env[spec[2]]))
+        env.GameTooltip = setmetatable({ GetOwner = function() return owner end, Hide = function() owner = nil end },
+            { __index = function() return function() end end })
+        local chart = FM.ChartTooltip("ForeverMarketTestTip")
+        chart:Show()
+        -- (OnUpdate runs only while the frame is shown)
+        local function Frame() if FM.TourCover.watch:IsVisible() then UI.Fire(FM.TourCover.watch, "OnUpdate", 0.01) end end
+        Frame()
+        H.same({ owner, chart:IsShown() }, { nil, false }, spec[1] .. ": closed in the next frame")
+        owner = env.CreateFrame("Button", nil, env.UIParent)
+        local other = owner
+        Frame()
+        H.eq(owner == other, true, spec[1] .. ": a tooltip of no window of ours stays")
+        FM.TourCommand("stop")
+        owner = env.CreateFrame("Button", nil, env[spec[2]])
+        Frame()
+        H.eq(owner ~= nil, true, spec[1] .. ": they show again after the tour")
+    end
+end)
+
 ---------------------------------------------------------------- in front
 
 H.test("tour cover: the step's window is in front at each priority, whichever was clicked last, then in its own layer again", function()
@@ -295,8 +325,11 @@ H.test("tour cover: X, Stop, Skip, Done, a fight, the window or the AH closed an
         end,
     }
     for name, End in pairs(ends) do
-        for _, spec in ipairs({ { "picks-plan", "ForeverMarketTable" }, { "sniper-wheel", "ForeverMarketSnipe" } }) do
-            local FM, env = At(spec[1], { ah = true, table = "picks", snipe = true })
+        for _, spec in ipairs({ { "picks-plan", "ForeverMarketTable" }, { "sniper-wheel", "ForeverMarketSnipe" },
+            { "rows", "ForeverMarketTable", true } }) do
+            -- (rows: away from the AH and without a scan, so with the example row)
+            local FM, env = At(spec[1], spec[3] and { table = "picks", scan = false }
+                or { ah = true, table = "picks", snipe = true })
             H.same({ #FM.TourCover.Blockers() > 0, FM.TourCover.Window() == env[spec[2]] }, { true, true }, "(covered)")
             End(FM, env)
             Clean(FM, env, name .. " at " .. spec[1])
@@ -307,6 +340,14 @@ H.test("tour cover: X, Stop, Skip, Done, a fight, the window or the AH closed an
     UI.Fire(env.ForeverMarketTour.primary, "OnClick")
     H.eq(tour.state, "done", "(done)")
     Clean(FM, env, "Done")
+    -- Skip on "The sniper": the chapter is passed, and with it the pause
+    FM, env, tour = At("sniper-open", { ah = true })
+    H.eq(FM.TourPausesSniper(), true, "(waits for the sniper window, which would open paused)")
+    UI.Fire(env.ForeverMarketTour.skip, "OnClick")
+    H.eq(tour.step, "done", "(the chapter passed)")
+    FM.ShowSnipe()
+    Look(FM, env, 0.2)
+    H.same({ FM.TourPausesSniper(), FM.SnipeIsActive() }, { false, true }, "Skip: the sniper runs")
 end)
 
 H.test("tour cover: closing the window takes the cover at once, opening it again brings the step back", function()

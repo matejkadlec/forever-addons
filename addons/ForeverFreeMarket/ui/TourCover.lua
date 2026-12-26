@@ -4,8 +4,10 @@ local _, FM = ...
 -- Buying page or of the sniper window, that window is grey but for the part it points at, and stands above every other
 -- window (FM.LayerHold, ui/Layers.lua).
 --   * the cover takes the mouse and its wheel over the whole window, the bright part included: nothing there is clicked,
---     scrolled or hovered, so no tooltip of ours opens. No key is taken: Esc, the key bindings and the bubble's buttons
---     work, the player is never locked in
+--     scrolled or hovered. No key is taken: Esc, the key bindings and the bubble's buttons work, the player is never
+--     locked in
+--   * no tooltip of any window of ours stays open meanwhile, also not of one beside or behind the bubble: it would lie
+--     over the bubble (CloseTips, every frame)
 --   * which parts a step covers is its field cover (core/Tour.lua): anchor ids, of the Auction House window only our page's
 --     own parts. A step that waits for a click of the player has none
 --   * it is placed with the bubble, 5 times a second (FM.TourCover.Follow), so it goes with a window that moves or scales
@@ -41,11 +43,20 @@ local function Parent(frame)
     return parent
 end
 
--- Whether frame is window or lies in it
+-- A window of ours: a registered one (ui/Layers.lua) or a page of ours in the Auction House window
+local function IsOurs(frame)
+    if FM.LayerOurs and FM.LayerOurs(frame) then return true end
+    for _, v in ipairs(FM.TableUI and FM.TableUI.views or {}) do
+        if v.frame == frame then return true end
+    end
+    return false
+end
+
+-- Whether frame is window or lies in it; without window: in any window of ours
 local function Inside(frame, window)
     if FM.IsSecret(frame) or type(frame) ~= "table" then return false end
     for _ = 1, 20 do
-        if frame == window then return true end
+        if window and frame == window or not window and IsOurs(frame) then return true end
         frame = Parent(frame)
         if not frame then return false end
     end
@@ -100,9 +111,21 @@ local function PlaceBlocker(b, rect, hole)
     b:Show()
 end
 
--- What is open or has the cursor in the window as its step starts: our tooltip, a dropdown or context menu, an input
-local function Settle(window)
-    if GameTooltip and GameTooltip.GetOwner and Inside(GameTooltip:GetOwner(), window) then GameTooltip:Hide() end
+-- The tooltip of a window of ours, and the one of a chart, closed
+local function CloseTips()
+    if GameTooltip and GameTooltip.GetOwner and Inside(GameTooltip:GetOwner()) then GameTooltip:Hide() end
+    if FM.ChartTipsHide then FM.ChartTipsHide() end
+end
+
+-- Every frame while a window is covered
+local watch = CreateFrame("Frame")
+watch:Hide()
+watch:SetScript("OnUpdate", CloseTips)
+Cover.watch = watch -- for the tests
+
+-- What is open as a step starts: our tooltip, a dropdown or context menu
+local function Settle()
+    CloseTips()
     local manager = Menu and Menu.GetManager and Menu.GetManager()
     if manager and manager.CloseMenus then manager:CloseMenus() end
 end
@@ -117,6 +140,7 @@ function Cover.Hide()
     for _, b in ipairs(blockers) do b:Hide() end
     local window = front
     front = nil
+    watch:Hide()
     if window then FM.LayerRelease(window) end
 end
 
@@ -137,10 +161,11 @@ function Cover.Follow(view, hole)
             hooked[window] = true
             window:HookScript("OnHide", function(self) if front == self then Cover.Hide() end end)
         end
-        Settle(window)
+        Settle()
         ReleaseFocus(window) -- before the window changes its layer: an input goes back to its own first (FM.AHInput)
         front = window
         FM.LayerHold(window)
+        watch:Show()
     end
     ReleaseFocus(window)
     local first

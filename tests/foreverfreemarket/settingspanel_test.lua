@@ -115,6 +115,7 @@ local function Load(saved, withTable, withTour, setup)
     if withTour then
         files = { unpack(files) }
         files[#files + 1] = "core/Tour.lua"
+        files[#files + 1] = "ui/TourCover.lua"
         files[#files + 1] = "ui/Tour.lua"
     end
     -- chat links reach every "SetItemRef" callback of EventRegistry; env.Click(link) clicks one

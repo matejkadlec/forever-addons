@@ -908,8 +908,8 @@ bound.
 * **The window it explains is covered and in front** (1.237, FRV-1169, `ui/TourCover.lua`): while a step explains the
   marketplace, the Buying page or the sniper window, that window is grey but for the part the bubble points at, and stands
   above every other window, whatever the two window priorities say, right under the bubble. Nothing in it can be
-  clicked, scrolled, typed into or hovered, the bright part included, so no tooltip covers the bubble; an open one closes
-  as the step starts. Of the Auction House window only our page is covered: its X, gold and tabs work. A step that waits
+  clicked, scrolled, typed into or hovered, the bright part included. The AddOn's other windows stay usable, but no
+  tooltip of any of them shows meanwhile, so none covers the bubble. Of the Auction House window only our page is covered: its X, gold and tabs work. A step that waits
   for your click (the three buttons, the scan, opening a window) covers nothing. The bubble's buttons, Esc and your keys
   work all the time (only the Auction House's action key rests on a covered page). The cover goes with the bubble: at the
   tour's end, in a fight, while the tour waits, when the window closes, and for the rest of the last step once you clicked

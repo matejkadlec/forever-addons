@@ -282,7 +282,6 @@ local function CreateTable()
     -- outlines it (core/Tour.lua, FRV-163)
     f.tabZone = CreateFrame("Frame", nil, f)
     FM.TourAnchor("table.tabs", f.tabZone)
-    FM.TourAnchor("table.window", f) -- what the tour's steps cover and bring to the front (ui/TourCover.lua, FRV-1169)
     -- only the tabs Settings > Tabs and the AH leave shown (FRV-330), at the tab size and font in use (FRV-332); its
     -- layout also sets the window's clamp to the screen, which holds the tabs too (TAB_STRIP.Apply: hang at the scale)
     TAB_STRIP.Refresh(f)
@@ -785,6 +784,7 @@ function FM.OpenTable(tab)
             FM.PrintError("Failed to create the marketplace window: " .. tostring(err))
             return
         end
+        FM.TourAnchor("table.window", view.frame) -- what the tour's steps cover and bring to the front (ui/TourCover.lua)
     end
     if id then view.tab = id end
     -- a list of Items, or Learn's Level up (FRV-539)

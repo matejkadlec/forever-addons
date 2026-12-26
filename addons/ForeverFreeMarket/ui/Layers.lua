@@ -384,6 +384,11 @@ function FM.LayerRelease(frame)
     end
 end
 
+-- Whether frame is one of the windows registered here
+function FM.LayerOurs(frame)
+    return group[frame] ~= nil
+end
+
 -- Whether the tour holds a window in front now
 function FM.LayerHeld(frame)
     return held[frame] == true

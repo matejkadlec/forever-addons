@@ -3,7 +3,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Tour.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "core/SlashCommands.lua", "ui/Tour.lua" }
+    "core/SlashCommands.lua", "ui/TourCover.lua", "ui/Tour.lua" }
 
 local function Load()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
