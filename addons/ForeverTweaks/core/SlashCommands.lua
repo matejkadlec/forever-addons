@@ -28,7 +28,7 @@ local function PrintHelp()
     PrintHelpLine("chat <8-24|auto|default>", "Chat input font size, match the chat window, or Blizzard default")
     PrintHelpLine("history <on|off>", "Browse sent messages with Up / Down, without Alt (not in combat)")
     PrintHelpLine("copy", "Open a window with every line of the chat window as text to copy")
-    PrintHelpLine("copy <on|off>", "Copying from the chat, also by a click on a channel's name")
+    PrintHelpLine("copy <on|off>", "Copying from the chat, also by a click on a line")
     PrintHelpLine("arrow map <0.3-2|default>", "World map player arrow scale")
     PrintHelpLine("arrow minimap <1-3|default>", "Bigger minimap player arrow (it cannot be made smaller)")
     PrintHelpLine("anon [on|off]", "Anonymous mode for screenshots: hide player, pet and guild names, player tooltips and the chat")
@@ -122,9 +122,9 @@ end
 
 local function PrintCopyStatus()
     local settings = FTW.GetSettings()
-    local isReady, seen, clicked = FTW.GetChatCopyStatus()
-    FTW.Print(string_format("Chat copy: %s, click on a channel's name: %s, ready: %s, names under the mouse: %d, clicked: %d",
-        settings.chatCopy and "on" or "off", settings.chatCopyClick and "on" or "off", tostring(isReady), seen, clicked))
+    local isReady, seen, clicked, lastLook = FTW.GetChatCopyStatus()
+    FTW.Print(string_format("Chat copy: %s, click on a line: %s, ready: %s, lines under the mouse: %d, clicked: %d, last look: %s",
+        settings.chatCopy and "on" or "off", settings.chatCopyClick and "on" or "off", tostring(isReady), seen, clicked, lastLook))
 end
 
 -- /ftw copy opens the window, /ftw copy <on|off> switches all copying from the chat
