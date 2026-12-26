@@ -78,10 +78,13 @@ local function Load()
     env.ClearCursor = function() env.cleared = env.cleared + 1 end
     env.CursorHasItem = function() return false end
     env.IsShiftKeyDown = function() return false end
-    for _, file in ipairs(FILES) do
-        local chunk = assert(loadfile("addons/ForeverFreeMarket/" .. file))
-        setfenv(chunk, env)
-        chunk("ForeverFreeMarket", FM)
+    for _, entry in ipairs(FILES) do
+        -- a folder: its files in the .toc's order
+        for _, file in ipairs(entry:sub(-1) == "/" and H.FolderFiles("addons/ForeverFreeMarket", entry) or { entry }) do
+            local chunk = assert(loadfile("addons/ForeverFreeMarket/" .. file))
+            setfenv(chunk, env)
+            chunk("ForeverFreeMarket", FM)
+        end
     end
     FM.InitializeSavedData()
     -- the rules before FRV-506 (an item without a number buys what the budget allows) hold with Require max units in
