@@ -170,6 +170,46 @@ H.test("a set bonus a pick would break counts against it", function()
     H.eq(#Plan(55).beaten, 0, "an owned reward does not leave a plan")
 end)
 
+H.test("FRV-1105: a pick that breaks a set bonus for a loss is neither listed nor takes a reward out of the plan", function()
+    local ns = Load()
+    -- the blue shoulders (30) and boots (20) are owned with their bonus for two pieces (20); a pick of 45 beats the epic
+    -- shoulders (40), but leaves 5 less than there is now
+    local shoulder, epic, feet, pick = 272736, 272777, 272713, 271956
+    local two
+    for _, bonus in ipairs(ns.SETS[ns.ITEMS[shoulder].set].bonuses) do
+        if bonus.pieces == 2 then two = bonus.spell end
+    end
+    local function Plan(value)
+        return ns.MakePlan(Hunter(ns, { Pick(ns, pick, value) }, { values = { [shoulder] = 30, [feet] = 20, [epic] = 40 },
+            owned = { [shoulder] = true, [feet] = true }, bonus = { [two] = 20 } }))
+    end
+    H.eq(Entry(Plan(45), pick), nil, "a loss of 5")
+    H.eq(#Plan(45).beaten, 0, "and nothing is left out for it")
+    local entry = Entry(Plan(55), pick)
+    H.eq(string.format("%.1f %s", entry.gain, tostring(entry.wanted)), "5.0 true", "a real gain is listed as before")
+    H.eq(Plan(55).beaten[1].id, epic, "and beats the epic shoulders")
+end)
+
+H.test("FRV-1105: a weapon that pays only with what the other hand holds is no loss and still competes", function()
+    local ns = Load()
+    -- a two-hander is worn (100); the shield (50) goes with the one-hander of the plan (55) or with the pick (60)
+    local sword, shield
+    for id, item in pairs(ns.ITEMS) do
+        if ns.IsForClass(id, "PALADIN", "Alliance") then
+            if item.slot == "onehand" or item.slot == "mainhand" then sword = math.min(sword or id, id) end
+            if item.slot == "shield" then shield = math.min(shield or id, id) end
+        end
+    end
+    local pick = Pick(ns, FURS, 60)
+    pick.slot = ns.ITEMS[sword].slot
+    local plan = ns.MakePlan(Hunter(ns, { pick }, { class = "PALADIN", values = { [sword] = 55, [shield] = 50 },
+        worn = { { slot = "twohand", item = 1, value = 100 } } }))
+    H.eq(Entry(plan, FURS).gain, 0, "nothing by itself")
+    H.eq(plan.beaten[1].id, sword, "better than the one-hander")
+    H.eq(InPlan(plan, sword), false, "which costs no Honor")
+    H.eq(InPlan(plan, shield), true, "the shield is worth it")
+end)
+
 H.test("a weapon not bought with Honor takes the best weapon of its kind out of the plan", function()
     local ns = Load()
     local twohand

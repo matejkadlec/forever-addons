@@ -110,7 +110,7 @@ local function Join(parts)
     return string_format(ns.L.LINE_AND, table_concat(parts, ", ", 1, #parts - 1), parts[#parts])
 end
 
--- "3,350 Honor and 6 Arathi Basin marks", nil when nothing is missing
+-- "3,350 Honor and 6 Arathi Basin marks", "1g 50s", nil when nothing is missing
 function ns.MissingText(missing)
     local L, parts = ns.L, {}
     if missing.honor > 0 then
@@ -122,6 +122,9 @@ function ns.MissingText(missing)
             parts[#parts + 1] = string_format(count == 1 and L.LINE_MARK or L.PRICE_MARKS, count,
                 L.BATTLEGROUNDS[mark.battleground])
         end
+    end
+    if missing.gold then
+        parts[#parts + 1] = ns.PriceText({ gold = missing.gold })
     end
     return #parts > 0 and Join(parts) or nil
 end
@@ -176,6 +179,11 @@ local function GamesText(games)
     return string_format(total == 1 and L.LINE_GAME or L.LINE_GAMES, Join(parts))
 end
 
+-- Whether battlegrounds bring something a step still needs: its Honor or marks, not its gold
+local function NeedsGames(step)
+    return step.missing.honor > 0 or next(step.missing.marks) ~= nil
+end
+
 -- What is missing to pay for a step and how long that takes, nil when nothing is. "Pays you best" only when more than one
 -- battleground is known by its own games
 local function PayText(step, context)
@@ -184,6 +192,9 @@ local function PayText(step, context)
         return nil
     end
     missing = (context.todo or ns.Plain)(missing)
+    if not NeedsGames(step) then
+        return string_format(L.SHORT_TO_GO, missing)
+    end
     if not next(step.missing.marks) then
         local best, time = play[play.best], ns.TimeText(step.earn)
         if play.best == "any" then
@@ -376,16 +387,20 @@ local function NowText(step)
 end
 
 -- The line's short form, for the tracker: "you can buy it now", "about 4 Arathi Basin games", "needs Rank 9", or the
--- games and the rank. Without context.play (the Characters tab) it is what is missing, not the games that takes
+-- games and the rank; gold that is missing is named beside the games. Without context.play (the Characters tab) it is what
+-- is missing, not the games that takes
 function ns.ShortLine(step, context)
     local L, parts = ns.L, {}
     if step.now then
         return NowText(step)
     end
     local missing = ns.MissingText(step.missing)
+    if missing and context.play and NeedsGames(step) then
+        parts[1] = string_format(L.SHORT_GAMES, GamesText(step.games))
+        missing = step.missing.gold and ns.PriceText({ gold = step.missing.gold })
+    end
     if missing then
-        parts[1] = context.play and string_format(L.SHORT_GAMES, GamesText(step.games))
-            or string_format(L.SHORT_TO_GO, missing)
+        parts[#parts + 1] = string_format(L.SHORT_TO_GO, missing)
     end
     if step.rank > 0 and step.wait ~= 0 then
         parts[#parts + 1] = string_format(L.SHORT_RANK, step.rank)
@@ -464,6 +479,9 @@ function ns.ToGoText(step, context)
         return ns.UseSealText(step, context.name) or string_format(L.TO_GO_NOW, subject)
     end
     local parts = ns.ChatParts(math_ceil(step.missing.honor), step.missing.marks)
+    if step.missing.gold then
+        parts[#parts + 1] = ns.PriceText({ gold = step.missing.gold })
+    end
     if #parts == 0 then
         parts[1] = rank and string_format(L.TO_GO_POINTS, ns.Thousands(math_max(0, (context.rankTotals[step.rank]
             or rank.total) - rank.total))) or string_format(L.TO_GO_RANK, step.rank)

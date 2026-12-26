@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- What the character has (FRV-678): Honor, Tarnished Undermine Reals, rank and Rank Points, the rewards, seals and
+-- What the character has (FRV-678): Honor, Tarnished Undermine Reals, money, rank and Rank Points, the rewards, seals and
 -- marks worn, in the bags and in the bank, what the picks Honor does not buy need (quests, standings), and the level and
 -- the Field of Honor quests (FRV-690). Each is read from the game at login and on change, never counted by the AddOn,
 -- and saved per character (ns.GetCharacter()). From two readings it notices a purchase and a seal used. A value the
@@ -18,6 +18,7 @@ local tostring = tostring
 local type = type
 local math_ceil = math.ceil
 local math_max = math.max
+local math_min = math.min
 local string_format = string.format
 local CreateFrame = CreateFrame
 local C_Timer = C_Timer
@@ -324,6 +325,25 @@ local Queue
 -- What the plan is made of at the last reading, as one text
 local lastReading
 
+-- The money as far as the plan asks for it: no more than all the character's rewards and seals cost together, so that
+-- gold looted above that makes no new plan
+local function MoneyForPlan(char)
+    local prices, cost = ns.GetStore().prices, 0
+    local function Add(id)
+        local price = ns.PriceOf(prices, id)
+        cost = cost + (price and price.gold or 0)
+    end
+    for id in pairs(ns.ITEMS) do
+        if ns.IsForClass(id, char.class, char.faction) then
+            Add(id)
+        end
+    end
+    for _, seal in pairs(ns.SEALS) do
+        Add(seal.item)
+    end
+    return char.money and math_min(char.money, cost) or ""
+end
+
 -- Whether a reading differs from the last one in what the plan is made of
 local function IsNew(char)
     local rank, parts = char.rank or {}, {}
@@ -344,7 +364,7 @@ local function IsNew(char)
     parts[#parts + 1] = tostring(questsKnown)
     for _, value in ipairs({ char.class or "", char.faction or "", char.level or "", char.honor and char.honor.amount or "",
         char.honor and char.honor.cap or "", rank.total or "", rank.weekCap or "",
-        char.real and char.real.amount or "", char.real and char.real.cap or "" }) do
+        char.real and char.real.amount or "", char.real and char.real.cap or "", MoneyForPlan(char) }) do
         parts[#parts + 1] = tostring(value)
     end
     local reading = table.concat(parts, " ")
@@ -368,6 +388,7 @@ function ns.ReadCharacter()
     end
     char.honor = ReadCurrency(ns.CURRENCIES.honor, char.honor)
     char.real = ReadCurrency(ns.CURRENCIES.real, char.real)
+    char.money = ns.Number(ns.Ask(GetMoney)) or char.money
     local rank, weekEnd = ReadRank(), WeekEnd()
     if rank then
         char.rank = rank
@@ -475,7 +496,7 @@ local HANDLERS = {
     end
 }
 for _, event in ipairs({ "CURRENCY_DISPLAY_UPDATE", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED", "UPDATE_FACTION",
-    "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
+    "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_MONEY", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
     HANDLERS[event] = function() Queue(SOON) end
 end
 
@@ -510,6 +531,9 @@ function ns.CharacterDebugLines()
     end
     if char.real then
         Add("Tarnished Undermine Reals: %s of %s", char.real.amount, char.real.cap or "?")
+    end
+    if char.money then
+        Add("money: %s", char.money > 0 and ns.PriceText({ gold = char.money }) or "0")
     end
     local rank = char.rank
     if rank then

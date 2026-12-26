@@ -147,6 +147,7 @@ L.GAME_DATE = "%d %b %H:%M"
 L.GAME_QUEUE = " (queue %s)"
 L.GAME_GROUP = "group of %d"
 L.MINUTES = "%d min"
+L.SECONDS = "%d s"
 L.SCORE = {
     kills = "killing blows %s",
     honorable = "honorable kills %s",

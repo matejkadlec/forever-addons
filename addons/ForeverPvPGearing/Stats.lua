@@ -93,8 +93,16 @@ function ns.LastGames(games, count)
     return last
 end
 
-local function Minutes(seconds)
+-- A game's length as text: "12 min"
+function ns.LengthText(seconds)
     return string_format(ns.L.MINUTES, math_floor(seconds / 60 + 0.5))
+end
+
+-- A wait in the queue as text: "34 s", from two minutes on "2 min" (FRV-1149)
+function ns.WaitText(seconds)
+    -- half a second is none yet
+    local whole = math_ceil(seconds - 0.5)
+    return whole < 120 and string_format(ns.L.SECONDS, whole) or ns.LengthText(seconds)
 end
 
 -- A game's result in its color, a name of ns.TEXT_COLORS; the other results have none
@@ -107,8 +115,8 @@ ns.GAME_COLUMNS = {
     { key = "battleground", text = true, value = function(game) return ns.L.BATTLEGROUNDS[game.battleground] or "?" end },
     { key = "result", text = true, value = function(game) return ns.L.RESULTS_SHORT[game.result] end,
         color = function(game) return ns.TEXT_COLORS[ns.RESULT_COLORS[game.result] or "WHITE"] end },
-    { key = "minutes", value = function(game) return game.left - game.entered end, show = Minutes },
-    { key = "queue", value = function(game) return game.queue end, show = Minutes },
+    { key = "minutes", value = function(game) return game.left - game.entered end, show = ns.LengthText },
+    { key = "queue", value = function(game) return game.queue end, show = ns.WaitText },
     { key = "honor", value = function(game) return game.honor end, show = ns.Thousands },
     { key = "marks", value = function(game)
         local marks = 0

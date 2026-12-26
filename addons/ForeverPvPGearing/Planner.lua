@@ -420,7 +420,8 @@ local function State(char, other)
         end
     end
     local state = { class = char.class, faction = char.faction, values = {}, owned = owned, seals = {},
-        honor = reading.honor, honorCap = reading.honorCap, marks = reading.marks, pace = info.pace,
+        honor = reading.honor, honorCap = reading.honorCap, marks = reading.marks, money = ns.Number(char.money),
+        pace = info.pace,
         weekHours = info.weekHours, weekLeft = 1, play = ns.PlayRates(rates), prices = ns.GetStore().prices,
         trinketFirst = db.trinketFirst, noEpics = not db.aimEpics, pin = pin, skip = char.skip }
     if other then

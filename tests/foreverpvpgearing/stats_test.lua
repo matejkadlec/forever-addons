@@ -134,6 +134,23 @@ H.test("the last games: the newest 20, what was not told is empty", function()
     H.eq(last[1].honor .. "," .. tostring(last[20].honor), "438,nil", "the other way round too")
 end)
 
+H.test("FRV-1149: a wait in the queue is told in seconds under two minutes, sorted by its length", function()
+    local ns = Load()
+    local queue
+    for i, column in ipairs(ns.GAME_COLUMNS) do
+        if column.key == "queue" then queue = i end
+    end
+    local function Cell(wait) return ns.CellText(ns.GAME_COLUMNS[queue], { queue = wait }, "") end
+    for wait, text in pairs({ [0] = "0 s", [0.5] = "0 s", [20] = "20 s", [34] = "34 s", [119] = "119 s", [119.7] = "2 min",
+        [120] = "2 min", [600] = "10 min" }) do
+        H.eq(Cell(wait), text, wait .. " seconds")
+    end
+    H.eq(Cell(nil), "", "not read")
+    local games = { { queue = 120 }, { queue = 34 }, {}, { queue = 119 } }
+    ns.SortBy(games, ns.GAME_COLUMNS[queue], false)
+    H.eq(games[1].queue .. " " .. games[2].queue .. " " .. games[3].queue, "34 119 120", "not by the text")
+end)
+
 -- An aim that lacks these marks
 local function Aim(marks) return { missing = { honor = 100, marks = marks or {} } } end
 
