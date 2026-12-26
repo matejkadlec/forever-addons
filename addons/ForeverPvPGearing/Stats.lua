@@ -13,7 +13,6 @@ local math_ceil = math.ceil
 local math_floor = math.floor
 local math_max = math.max
 local string_format = string.format
-local table_concat = table.concat
 local table_sort = table.sort
 
 local WEEK = 7 * 24 * 3600
@@ -159,16 +158,17 @@ end
 -- What to queue for
 --------------------------------------------------------------------------------
 
--- The battleground whose marks the aim lacks: { battleground, count, games = in about how many they are won, estimate =
--- by the built-in estimate }; of several the one that takes the most games. nil when it lacks none
-local function LackedMarks(aim, rates)
+-- The battleground whose marks the aim lacks: { battleground, count, games = in about how many they are won as the plan
+-- counts them (play: ns.PlayRates), estimate = with fewer than three games of its own }; of several the one that takes the
+-- most games. nil when it lacks none
+local function LackedMarks(aim, rates, play)
     local lacked
     for _, mark in ipairs(ns.MARKS) do
         local count = aim and aim.missing.marks[mark.item]
         if count then
             local one = rates[mark.battleground]
             local own = one.known and one.marks and one.marks.game > 0
-            local games = math_ceil(count / (own and one.marks.game or one.estimate) - 0.0001)
+            local games = math_ceil(count / play[mark.battleground].marks - 0.0001)
             if not lacked or games > lacked.games then
                 lacked = { battleground = mark.battleground, count = count, games = games, estimate = not own }
             end
@@ -177,46 +177,33 @@ local function LackedMarks(aim, rates)
     return lacked
 end
 
--- The rates of the battleground that pays the most Honor an hour, queues counted, and its ID; nil while none is known
-local function BestPaid(rates)
-    local best, battleground
-    for _, mark in ipairs(ns.MARKS) do
-        local one = rates[mark.battleground]
-        local pays = one.known and Average(one, "honor", "queued")
-        if pays and (not best or pays > best.honor.queued) then
-            best, battleground = one, mark.battleground
-        end
-    end
-    return best, battleground
+-- What the plan's best battleground pays: "Arathi Basin pays you best: ..." when others are known too, else that it is the
+-- only one known. The Honor an hour is what its own games gave, not the plan's number, which fills up fewer than three
+-- games with the average of all
+local function BestText(play, rates)
+    local L, honor = ns.L, rates[play.best].honor
+    local name, pays = L.BATTLEGROUNDS[play.best], ns.Thousands(honor.queued)
+    local text = play.own > 1 and string_format(honor.count == 1 and L.ADVICE_BEST_ONE or L.ADVICE_BEST, name, pays,
+        honor.count) or string_format(L.ADVICE_ONLY, pays, name)
+    return play[play.best].estimate and text .. L.ADVICE_ESTIMATE or text
 end
 
 -- The line above the table: "Queue Arathi Basin: you need 6 of its marks (about 4 games)" while the aim (nil: none) lacks
--- marks, else the battleground that pays the most Honor an hour, else what is not known yet; and at the week's cap of
+-- marks, else the battleground that pays the most Honor an hour, else that none is known yet; and at the week's cap of
 -- Rank Points, that more games give none. The open Field of Honor week (ns.OpenWeek, nil: none) is named with its
 -- battleground. rates: ns.AllRates, rank: the character's, nil when it is not told
 function ns.QueueAdvice(aim, rates, rank, week)
     local L, text = ns.L, nil
-    local lacked = LackedMarks(aim, rates)
-    local best, battleground = BestPaid(rates)
+    local play = ns.PlayRates(rates)
+    local lacked = LackedMarks(aim, rates, play)
     if lacked then
         text = string_format(L.ADVICE_MARKS, L.BATTLEGROUNDS[lacked.battleground], lacked.count,
             string_format(lacked.games == 1 and L.ADVICE_GAME or L.ADVICE_GAMES, lacked.games)
                 .. (lacked.estimate and L.ADVICE_ESTIMATE or ""))
-    elseif best then
-        text = string_format(L.ADVICE_BEST, L.BATTLEGROUNDS[battleground], ns.Thousands(best.honor.queued),
-            best.honor.count)
     else
-        local played = {}
-        for _, mark in ipairs(ns.MARKS) do
-            local one = rates[mark.battleground]
-            if one.games > one.left then
-                played[#played + 1] = L.BATTLEGROUNDS[mark.battleground] .. " " .. one.games - one.left
-            end
-        end
-        text = string_format(L.ADVICE_UNKNOWN, ns.RATE_KNOWN,
-            #played > 0 and table_concat(played, ", ") or L.ADVICE_NONE)
+        text = play.best == "any" and L.ADVICE_UNKNOWN or BestText(play, rates)
     end
-    text = text .. ns.WeekAdvice(week, lacked and lacked.battleground or battleground)
+    text = text .. ns.WeekAdvice(week, lacked and lacked.battleground or play.best)
     if rank and (rank.weekCap or 0) > 0 and rank.total >= rank.weekCap then
         text = text .. ". " .. L.ADVICE_CAP
     end

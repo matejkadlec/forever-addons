@@ -37,7 +37,7 @@ It works for every class, Alliance and Horde.
 
 1. Type `/fpg` to open the window
 2. Open your bank once, so that marks you keep there count
-3. Play three battlegrounds to the end. From then on it can tell you how long each reward takes
+3. Play battlegrounds to the end. From the first one on it learns how long each reward takes you; until then it goes by an average game
 
 ### Optional AddOns
 

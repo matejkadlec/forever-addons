@@ -143,7 +143,8 @@ for _, class in ipairs(CLASSES) do
                 H.eq(answer:find("Failed to", 1, true), nil, "/fpg " .. command .. " works")
             end
             Has(answers.plan, "Your next PvP reward:")
-            Has(answers.plan, "Times: not known before 3 battlegrounds played to the end")
+            Has(answers.plan, "Still an estimate, with fewer than 3 games of your own: Warsong Gulch, ")
+            H.eq(plan.total.hours ~= nil, true, "the times are estimated from the start")
             Has(answers.prices, "Prices of your class's PvP rewards:")
             Has(answers.games, "No battleground recorded yet")
 

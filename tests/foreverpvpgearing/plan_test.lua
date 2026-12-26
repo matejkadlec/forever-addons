@@ -3,7 +3,7 @@ local P = require("pvp_client")
 
 -- ForeverPvPGearing's plan (FRV-680): the hunter of FRV-663 as the fixture (his gear's and the rewards' values by his
 -- own weights, 1,200 Honor an hour, 40% wins, 16 minutes a game with its queue, the rank at the weekly cap), the
--- rules one by one, when a rank is reached, what the games pay; and Planner.lua on a faked client: values from the
+-- rules one by one, when a rank is reached, what the games pay from the first one on; and Planner.lua on a faked client: values from the
 -- item's stats and from Pawn, /fpg plan, pin, skip, weights and trinket.
 
 local Load, Has, SECRET = P.Load, P.Has, P.SECRET
@@ -47,9 +47,25 @@ local function Set(list)
     return set
 end
 
--- The hunter in a season week, over: what differs. week, hours = of battlegrounds a week
+local FULL = { [WARSONG] = 30, [ARATHI] = 30, [ALTERAC] = 30, [DARKSPEAR] = 30 }
+
+-- Games from { battleground, result, minutes, honor, marks, more }, ten minutes apart, none with its queue read
+local function Games(list)
+    local games, at = {}, 1000000
+    for i, entry in ipairs(list) do
+        games[i] = { battleground = entry[1], result = entry[2], entered = at, left = at + entry[3] * 60,
+            honor = entry[4], marks = entry[5] and { [WARSONG] = entry[5] } }
+        for key, value in pairs(entry[6] or {}) do games[i][key] = value end
+        at = games[i].left + 600
+    end
+    return games
+end
+
+local function Play(ns, list) return ns.PlayRates(ns.AllRates(Games(list))) end
+
+-- The hunter in a season week, over: what differs. week, hours = of battlegrounds a week, play = false: no game recorded
 local function Hunter(ns, over)
-    local play = { best = 2 }
+    local play = { best = 2, own = 4 }
     for _, mark in ipairs(ns.MARKS) do play[mark.battleground] = { hours = 16 / 60, honor = 320, marks = 1.8 } end
     local level = ns.RANK_WEEKS[over.week or 1]
     local state = { class = "HUNTER", faction = "Alliance", values = VALUES, worn = {}, owned = {}, seals = {},
@@ -58,7 +74,7 @@ local function Hunter(ns, over)
         prices = {}, trinketFirst = true }
     for slot, value in pairs(WORN) do state.worn[#state.worn + 1] = { slot = slot, item = 1, value = value } end
     for key, value in pairs(over) do state[key] = value end
-    if over.play == false then state.play = nil end
+    if over.play == false then state.play = Play(ns, {}) end
     return state
 end
 
@@ -284,16 +300,86 @@ H.test("what is missing: marks of one battleground only", function()
     H.eq(step.hours .. " " .. tostring(step.now), "0 true", "now")
 end)
 
-H.test("no rates yet: hours not known, the order by gain for Honor, what its rank allows first", function()
+H.test("before the first game: hours by the built-in pace, the Honor from no battleground in particular", function()
     local ns = Load()
     local plan = ns.MakePlan(Hunter(ns, { play = false, trinketFirst = false, honor = 8000, marks = { [WARSONG] = 10 },
-        values = { [B_HANDS] = 60, [B_FEET] = 50, [BOW] = 400, [CLOAK] = 16 }, bonus = {} }))
-    H.eq(plan.known, false, "not known")
-    H.same(Steps(plan), { Set({ B_HANDS }), Set({ B_FEET }), Set({ CLOAK }), Set({ BOW }) }, "order")
-    H.eq(plan.steps[1].hours, nil, "no hours")
-    H.eq(plan.steps[1].now, true, "but what can be bought now is known")
-    H.same(plan.steps[2].missing, { honor = 7000, marks = { [DARKSPEAR] = 10 } }, "and what is missing for the next")
-    H.eq(plan.total.hours, nil, "no total")
+        values = { [B_HANDS] = 60, [B_FEET] = 50, [CLOAK] = 16 }, bonus = {} }))
+    H.same(Steps(plan), { Set({ B_HANDS }), Set({ B_FEET }), Set({ CLOAK }) }, "order")
+    H.eq(plan.steps[1].now, true, "the first can be bought now")
+    local step = plan.steps[2]
+    H.same(step.missing, { honor = 7000, marks = { [DARKSPEAR] = 10 } }, "what is missing for the next")
+    -- 10 marks at 2 a game are 5 games of 400 Honor, the other 5,000 Honor 12.5 games of any battleground
+    H.same(step.games, { [1157] = 5, any = 12.5 }, "its games")
+    H.eq(string.format("%.3f", step.hours), "5.833", "17.5 games of 20 minutes")
+    H.eq(plan.total.hours ~= nil, true, "a total")
+end)
+
+H.test("FRV-1117: what is still missing decides from the first game on, not the whole price", function()
+    local ns = Load()
+    -- 38.8 points for 9,350 Honor and 15 marks of which 12 are missing, 27 points for 7,500 Honor with every mark held
+    local state = { trinketFirst = false, bonus = {}, values = { [B_CHEST] = WORN.chest + 38.8, [B_FEET] = WORN.feet + 27 },
+        honor = 6061, marks = { [ARATHI] = 3, [DARKSPEAR] = 14 } }
+    local list = { { 3, "loss", 19.4, 384, 1 }, { 3, "loss", 21.9, 419, 1 } }
+    for count = 0, 2 do
+        state.play = Play(ns, { unpack(list, 1, count) })
+        H.same(ns.MakePlan(Hunter(ns, state)).aim.items, { B_FEET }, count .. " games: the boots")
+    end
+end)
+
+H.test("FRV-1099: before the first game something goes before the trinket that waits for its rank, as with rates", function()
+    local ns = Load()
+    local state = { honor = 15000, marks = FULL, rank = { level = 1, total = 800, weekLevel = 6 }, pace = 900 }
+    for _, play in ipairs({ "rates", false }) do
+        state.play = play == false and Play(ns, {}) or nil
+        local plan = ns.MakePlan(Hunter(ns, state))
+        H.eq(plan.steps[1].now, true, "the first step can be bought now")
+        H.same(Steps(plan)[1], Set({ B_FEET, B_HANDS }), "boots and gauntlets")
+        H.eq(plan.steps[1].why, "before", "why")
+        H.same(plan.aim.items, { TRINKET }, "the trinket stays the aim")
+    end
+end)
+
+H.test("FRV-1099: a pinned aim that waits does not let the Honor run into its cap, and keeps its price", function()
+    local ns = Load()
+    -- Rank 14 is never reached at 300 Rank Points a week
+    local function Pinned(over)
+        local state = { pin = BOW, honor = 24000, marks = FULL, rank = { level = 3, total = 2800, weekLevel = 14 }, pace = 300 }
+        for key, value in pairs(over or {}) do state[key] = value end
+        local plan = ns.MakePlan(Hunter(ns, state))
+        H.same(plan.aim.items, { BOW }, "the bow stays the aim")
+        return plan, plan.steps[1]
+    end
+    local plan, first = Pinned()
+    H.eq(plan.aim.wait, nil, "its rank is not in sight")
+    H.eq(tostring(first.now) .. " " .. first.why, "true cap", "something can be bought now")
+    H.eq(first.price.honor <= 12000, true, "and leaves the bow's Honor")
+    plan, first = Pinned({ play = false })
+    H.eq(plan.aim.wait, nil, "no game recorded, its rank not in sight")
+    H.eq(tostring(first.now) .. " " .. first.why, "true cap", "no game recorded")
+    plan, first = Pinned({ rank = { level = 13, total = ns.RANK_TOTALS[14] - 300, weekLevel = 14 } })
+    H.eq(plan.aim.wait > 0, true, "a week's Rank Points to go: its rank is in sight")
+    H.eq(tostring(first.now) .. " " .. first.why, "true cap", "in sight too, while the Honor is nearly full")
+    H.eq(first.price.honor <= 12000, true, "and leaves the bow's Honor")
+    -- the legs take 9,000 Honor and 15 Warsong Gulch marks
+    local only = { values = { [BOW] = VALUES[BOW], [B_LEGS] = VALUES[B_LEGS] }, trinketFirst = false }
+    local function First(over)
+        for key, value in pairs(only) do over[key] = value end
+        return select(2, Pinned(over)).items
+    end
+    H.same(First({ honor = 21000 }), { B_LEGS }, "below 90% too while its rank is not in sight")
+    H.same(First({ honor = 20999 }), { BOW }, "one Honor too few would be left")
+    local prices = { [BOW] = { honor = 12000, marks = { [WARSONG] = 15 } } }
+    H.same(First({ prices = prices }), { B_LEGS }, "15 of 30 marks are left")
+    prices[BOW].marks[WARSONG] = 16
+    H.same(First({ prices = prices }), { BOW }, "a mark too few would be left")
+end)
+
+H.test("FRV-1099: while the game does not tell the rank, what needs none is not held back", function()
+    local ns = Load()
+    local plan = ns.MakePlan(Hunter(ns, { honor = 15000, marks = FULL, rank = false }))
+    H.eq(tostring(plan.steps[1].now) .. " " .. plan.steps[1].why, "true before", "the first step can be bought now")
+    H.eq(plan.steps[1].price.honor <= 15000 - 5250, true, "and leaves the trinket's Honor")
+    H.same(plan.aim.items, { TRINKET }, "the trinket stays the aim")
 end)
 
 H.test("a faction's and a class's rewards only, prices seen at the vendor before the built-in ones", function()
@@ -370,9 +456,59 @@ H.test("a pinned reward the game has not loaded, in a slot that holds nothing", 
     H.eq(plan.aim.gain, 0, "its worth is not known")
 end)
 
+-- An entry of ns.PlayRates as text: minutes, Honor and marks a game, estimate
+local function Entry(entry)
+    return string.format("%.1f %.1f %.2f %s", entry.hours * 60, entry.honor, entry.marks or 0, tostring(entry.estimate))
+end
+
+H.test("what the battlegrounds pay before the first game: the same everywhere, none is the best", function()
+    local ns = Load()
+    -- one left early, one at the Honor cap: neither tells what a game pays
+    for _, list in ipairs({ {}, { { 2, "left", 4, 30, 0 } }, { { 2, "win", 20, 10, 3, { capped = true, marksFull = true } } } }) do
+        local play = Play(ns, list)
+        H.eq(play.best .. " " .. play.own, "any 0", "none known")
+        H.eq(Entry(play.any), "20.0 400.0 0.00 true", "the built-in game")
+        for _, mark in ipairs(ns.MARKS) do
+            H.eq(Entry(play[mark.battleground]), "20.0 400.0 2.00 true", "the same in each")
+        end
+    end
+end)
+
+H.test("a battleground's own games count from the first one, filled up to three with the average of all", function()
+    local ns = Load()
+    local list = { { 3, "loss", 20, 400, 1 }, { 3, "loss", 20, 400, 1 }, { 3, "loss", 20, 400, 1 } }
+    local play = Play(ns, list)
+    H.eq(play.best .. " " .. play.own, "3 1", "the only one known")
+    H.eq(Entry(play[3]), "20.0 400.0 1.00 nil", "three games: its own alone")
+    H.eq(Entry(play[2]), "20.0 400.0 1.00 true", "none: the average of all")
+    -- one won Warsong Gulch of 2,000 Honor in 10 minutes: the average of all is 800 in 17.5
+    list[4] = { 2, "win", 10, 2000, 3 }
+    play = Play(ns, list)
+    H.eq(play.best .. " " .. play.own, "2 2", "it pays the most at once")
+    H.eq(Entry(play[2]), "15.0 1200.0 2.00 true", "one of its own, two of the average")
+    H.eq(Entry(play[3]), "20.0 400.0 1.00 nil", "Arathi Basin as before")
+    H.eq(Entry(play[1]), "17.5 800.0 1.50 true", "one never played: the average alone, and not the best")
+    -- a second one, lost: its own average 1,100 in 10 minutes, of all 680 in 16
+    list[5] = { 2, "loss", 10, 200, 1 }
+    H.eq(Entry(Play(ns, list)[2]), "12.0 960.0 1.80 true", "two of its own, one of the average")
+    list[6] = { 2, "loss", 10, 200, 1 }
+    H.eq(Entry(Play(ns, list)[2]), "10.0 800.0 1.67 nil", "three: its own alone")
+end)
+
+H.test("a game left early and one at the Honor cap count as from three games on", function()
+    local ns = Load()
+    -- left early: in the averages, but no game of its own
+    local play = Play(ns, { { 3, "loss", 20, 400, 1 }, { 2, "left", 20, 800, 0 } })
+    H.eq(play.best .. " " .. play.own, "3 1", "only Arathi Basin is known, whatever the other gave")
+    H.eq(Entry(play[2]), "20.0 600.0 2.00 true", "the average of all")
+    -- at the cap: no Honor and no length of its own, but its marks
+    play = Play(ns, { { 3, "loss", 20, 400, 1 }, { 2, "win", 10, 5, 3, { capped = true } } })
+    H.eq(play.best .. " " .. play.own, "3 1", "its Honor is not known")
+    H.eq(Entry(play[2]), "15.0 300.0 2.33 true", "one win's marks, two of the estimate")
+end)
+
 H.test("what the battlegrounds pay: an own rate, or the average and the estimate of marks", function()
     local ns = Load()
-    H.eq(ns.PlayRates(ns.AllRates({})), nil, "no game")
     local games = {}
     for i = 1, 4 do
         games[i] = { battleground = i == 4 and 3 or 2, result = i < 3 and "win" or "loss", entered = i * 3600,
@@ -382,7 +518,9 @@ H.test("what the battlegrounds pay: an own rate, or the average and the estimate
     H.eq(play.best, 2, "the best Honor an hour")
     H.eq(string.format("%.3f %.0f %d %s", play[2].hours, play[2].honor, play[2].marks, tostring(play[2].estimate)),
         "0.333 500 3 nil", "its own")
-    H.eq(string.format("%.3f %.0f %d %s", play[3].hours, play[3].honor, play[3].marks, tostring(play[3].estimate)),
+    H.eq(string.format("%.3f %.0f %.2f %s", play[3].hours, play[3].honor, play[3].marks, tostring(play[3].estimate)),
+        "0.333 300 1.33 true", "one game of 100 Honor without a mark, filled up with the average and the estimate")
+    H.eq(string.format("%.3f %.0f %d %s", play[1].hours, play[1].honor, play[1].marks, tostring(play[1].estimate)),
         "0.333 400 2 true", "the average of all, the marks by the share of wins")
 end)
 
@@ -475,11 +613,15 @@ H.test("/fpg plan: the aim, what comes after and what it rests on", function()
     Has(text, "|h[274445]|h: you can buy it now: Master Sergeant Biggins, Champion's Hall, Stormwind (75.2, 67.3)")
     Has(text, "Why now: the PvP trinket comes first")
     Has(text, "After it:")
-    Has(text, "2. |Hitem:272713::::::|h[Premier Chainmail Boots]|h + |Hitem:272715::::::|h[Premier Chainmail Gauntlets]|h: "
-        .. "+55.0, costs 15,000 Honor + 10 Warsong Gulch marks + 10 Darkspear Islands marks, time not known yet; "
-        .. "completes a set's bonus for 2 pieces")
+    -- 9,000 Honor and the gauntlets' marks: they come sooner than both pieces together
+    Has(text, "2. |Hitem:272715::::::|h[Premier Chainmail Gauntlets]|h: +25.0, costs 7,500 Honor + 10 Warsong Gulch marks, "
+        .. "about 3.1 hours from now")
+    Has(text, "3. |Hitem:272713::::::|h[Premier Chainmail Boots]|h: +30.0, costs 7,500 Honor + 10 Darkspear Islands marks, "
+        .. "about 9.4 hours from now; completes a set's bonus for 2 pieces")
     Has(text, "Values: built-in weights Ranged physical, your class's starting choice (/fpg weights)")
-    Has(text, "Times: not known before 3 battlegrounds")
+    Has(text, "Times are hours in battlegrounds and their queues, at 10 a week")
+    Has(text, "Still an estimate, with fewer than 3 games of your own: Warsong Gulch, Arathi Basin, Alterac Valley, "
+        .. "Darkspear Islands")
     -- bought: the gauntlets next to each other
     env.bags[3] = { TRINKET, 1 }
     env.FireEvent("BAG_UPDATE_DELAYED")
@@ -498,10 +640,10 @@ H.test("/fpg plan with rates: the hours, the rank and what is missing", function
     env.honor = 1250
     local text = Type("plan")
     -- 1,200 Honor in an hour with the queue
-    Has(text, "4,000 Honor to go: Warsong Gulch pays you best (about 1,200 an hour), about 3 h 20 min")
+    Has(text, "4,000 Honor to go: about 1,200 Honor an hour in Warsong Gulch, the only one I know yet: about 3 h 20 min")
     Has(text, "from now; completes a set's bonus for 2 pieces")
     Has(text, "Times are hours in battlegrounds and their queues, at 10 a week")
-    Has(text, "Marks are still an estimate for: Arathi Basin, Alterac Valley, Darkspear Islands")
+    Has(text, "Still an estimate, with fewer than 3 games of your own: Arathi Basin, Alterac Valley, Darkspear Islands")
     H.eq(text:find("The time to a rank is still an estimate"), nil, "the pace is measured")
 end)
 
@@ -633,16 +775,17 @@ H.test("with Pawn: its PvP scale, without the enchants, flat worth on its points
     Has(text, "Values: Pawn's scale My PvP (/fpg weights)")
     -- 20 Agility and 20 Stamina are 34 by the built-in weights and 80 by this scale: the trinket's 60 becomes 141.2
     Has(text, "Worth 141.2 points")
-    -- 60 + 20 - 10 worn + the bonus' 40
-    Has(text, "+110.0, costs 15,000 Honor")
+    -- the gauntlets 60 - 10 worn, the boots 20 and the bonus' 40
+    Has(text, "+50.0, costs 7,500 Honor + 10 Warsong Gulch marks")
+    Has(text, "+60.0, costs 7,500 Honor + 10 Darkspear Islands marks")
     Has(Type("weights"), "3. Ranged physical (built-in)")
     Type("weights pve")
     H.same(Char(env).weights, { scale = "PvE" }, "chosen")
-    Has(Type("plan"), "+55.0, costs 15,000 Honor")
+    Has(Type("plan"), "+25.0, costs 7,500 Honor + 10 Warsong Gulch marks")
     -- the scale changes in Pawn
     env.factor.PvE = 3
     env.PawnResetTooltips()
-    Has(Type("plan"), "+165.0, costs 15,000 Honor")
+    Has(Type("plan"), "+75.0, costs 7,500 Honor + 10 Warsong Gulch marks")
     -- Pawn off at the next login: the class's profile
     env.PawnIsReady = nil
     Has(Type("plan"), "Values: built-in weights Ranged physical")

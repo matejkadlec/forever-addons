@@ -6,7 +6,7 @@ For **WoW: Forever**. It picks the next PvP reward worth buying for your charact
 
 1. **Type `/fpg`.** The window opens with your next reward at the top and one line that says what to do for it. The prices come with the AddOn
 2. **Open your bank once,** so that marks and PvP gear you keep there count too
-3. **Play three battlegrounds to the end.** From then on the plan knows what a game gives you and how long it takes. Until then it goes by what a reward adds for its Honor, without times
+3. **Play battlegrounds to the end.** Each one tells the plan what a game gives you and how long it takes, from the first one on. Until then it counts with an average game, the same in every battleground, and says that its times are an estimate
 4. **Not a hunter? Install [Pawn](https://www.curseforge.com/wow/addons/pawn)** if you can: with it your items are judged by your own scale. The AddOn's own values are only estimates for the other classes ([Limits](#limits))
 
 ## What to do next
@@ -16,7 +16,7 @@ One line says it for your aim, in the window and with `/fpg plan`:
 | What is missing | What it says, for example |
 | --- | --- |
 | Marks | "Premier Chainmail Pauldrons: 3,350 Honor and 6 Arathi Basin marks to go, about 4 Arathi Basin games (about 1 h 10 min at your rates)" |
-| Only Honor | "Insignia of the Alliance: 2,100 Honor to go: Warsong Gulch pays you best (about 1,530 an hour), about 1 h 20 min" |
+| Only Honor | "Insignia of the Alliance: 2,100 Honor to go: Warsong Gulch pays you best (about 1,530 an hour), about 1 h 20 min". While you have played only one battleground: "about 1,050 Honor an hour in Arathi Basin, the only one I know yet" |
 | A rank | "Premier Emboldened Feet Seal for your Premier Chainmail Boots needs Rank 9. You are Rank 7 with 2,850 Rank Points to go; this week's cap allows Rank 8: about 2 weeks" |
 | Nothing | That you can buy it now, from whom and where they stand |
 
@@ -38,10 +38,10 @@ One line says it for your aim, in the window and with `/fpg plan`:
 
 1. **What a reward is worth.** With Pawn it is Pawn's value by one of your scales: one with "PvP" in its name if you have one, else your first. Without Pawn it is the item's stats by built-in weights for your class. `/fpg weights` or the settings let you choose
 2. **What it adds.** Its worth less that of the item you wear in that slot. A set bonus it completes counts too, and one you lose by replacing a piece is taken off. An epic piece is the blue one and its seal
-3. **What it takes.** The hours of battlegrounds until you can pay it, from what your own games gave you, or until your rank allows it, whichever is longer. Queues count
+3. **What it takes.** The hours of battlegrounds until you can pay it, or until your rank allows it, whichever is longer. Only what you still miss counts: the Honor and marks you have already make a reward come sooner. What a game pays comes from your own games in that battleground, queues counted. Until there are three of them, your average of all battlegrounds fills them up to three, so one lucky game moves the plan but does not decide it alone. Before your first game it is an average game, the same in every battleground
 4. **The aim** is what adds the most for its time. Up to three pieces of a set are also weighed together, because two pieces and their bonus can beat each one alone, and so is a blue piece with its seal
 5. **The PvP trinket comes first,** because no stats show what it is worth. With that setting off the plan leaves the trinket out, unless you pin it
-6. **While the aim waits for a rank,** something else goes first if it is worth more than the delay it causes. When your Honor is nearly full and would be lost, the best thing you can buy now goes first
+6. **While the aim waits for a rank,** something else goes first if it is worth more than the delay it causes. When your Honor is nearly full and would be lost, the best thing you can buy now goes first. For a reward you pinned that is only what leaves its whole price, Honor and marks; the same goes for an aim whose rank is out of sight at your pace
 
 You have the last word: pin a reward and it stays your aim until you buy it, skip one and the plan leaves it out. Both are kept for each character.
 
@@ -49,7 +49,7 @@ You have the last word: pin a reward and it stays your aim until you buy it, ski
 
 The second tab of the window, made of the battlegrounds the AddOn has recorded for this character (the last 500).
 
-- **What to queue for.** While your aim lacks marks, the battleground that gives them: "Queue Arathi Basin: you need 6 of its marks (about 4 games)". Else the one that pays you the most Honor an hour, the queue counted: "Warsong Gulch pays you best: 1,530 Honor an hour over your last 9 games". "An estimate" stands where you have not played that battleground three times yet. When you have reached this week's cap of Rank Points it says that more games give Honor and marks only. A battleground that your open [Field of Honor week](#field-of-honor-and-spare-marks) asks for is named too: "... and it counts for Field of Honor week 4"
+- **What to queue for.** While your aim lacks marks, the battleground that gives them: "Queue Arathi Basin: you need 6 of its marks (about 4 games)". Else the one that pays you the most Honor an hour, the queue counted: "Warsong Gulch pays you best: 1,530 Honor an hour over your last 9 games". Until you have played a second battleground it says "About 1,050 Honor an hour in Arathi Basin, the only one I know yet", since it cannot compare. "An estimate" stands where you have not played that battleground three times yet. When you have reached this week's cap of Rank Points it says that more games give Honor and marks only. A battleground that your open [Field of Honor week](#field-of-honor-and-spare-marks) asks for is named too: "... and it counts for Field of Honor week 4"
 - **Your Rank Points this week** against what the week's cap leaves room for, and when the next rank comes at your pace: the next one your plan waits for, else the one after yours. In your first week with the AddOn it says "or more", since it did not see how the week began
 - **The table** has a row for each battleground and one for all of them, for **This week** (the PvP week, from one weekly reset to the next), the **Last 7 days** or **All time**
   - A `?` stands where fewer than 3 games tell the number
@@ -214,7 +214,7 @@ It needs none of them.
 - **The shipped prices were seen in the game at the Alliance's quartermasters on a hunter.** That the other classes and the Horde pay the same comes from other players, and the names and places of the Horde's quartermasters come from the web. If a vendor stands somewhere else, please [tell me](#bugs-and-ideas)
 - **The Field of Honor weeks and the places of their quest giver and of those who take marks** come from the game's files and from other players, not from my own game yet. That is why the places say "about"
 - **The AddOn reads a PvP vendor's prices while their window is open.** When one asks another price than the AddOn knew, theirs counts from then on, and the chat tells you once
-- **Times are estimates** from your own last games. A battleground you have not played three times to its end counts with the average of your others and an estimate of its marks
+- **Times are estimates** from your own last games. A battleground you have not played three times to its end counts partly with your average of all battlegrounds and an estimate of its marks, one you never played only with those. Before your first game the plan counts 400 Honor in 20 minutes everywhere
 - **Not counted in the plan:** gear in your bags other than PvP rewards and what "Also worth getting" knows, the set bonuses of other gear you wear, and limits such as the most hit that is useful
 - **"Also worth getting" is most complete for hunters.** Other classes have the items for Reals and the reputation rewards of the battlegrounds. Drops from dungeons and raids are not in it
 - The game hides some numbers from AddOns, the scoreboard's above all. What it does not tell stays empty

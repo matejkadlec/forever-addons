@@ -116,7 +116,7 @@ H.test("the advice names the week a battleground serves", function()
         .. "Arathi Basin counts for Field of Honor week 4", "another battleground")
 
     -- the line of a step
-    local play = { best = AB, [WSG] = { hours = 0.25, honor = 300, marks = 2 }, [AB] = { hours = 0.5, honor = 300, marks = 2 } }
+    local play = { best = AB, own = 2, [WSG] = { hours = 0.25, honor = 300, marks = 2 }, [AB] = { hours = 0.5, honor = 300, marks = 2 } }
     local context = { name = function() return "Boots" end, faction = "Alliance", weekHours = 10, weekLeft = 1,
         rank = { level = 9, total = 1 }, rankTotals = {}, play = play, week = on }
     local step = { items = { 272713 }, price = { honor = 1, gold = 0, marks = {} }, rank = 0, wait = 0, now = false,

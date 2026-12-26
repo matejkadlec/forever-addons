@@ -9,6 +9,7 @@ local _, ns = ...
 local ipairs = ipairs
 local next = next
 local pairs = pairs
+local tostring = tostring
 local type = type
 local math_ceil = math.ceil
 local math_floor = math.floor
@@ -156,7 +157,8 @@ function ns.TimeText(hours)
     return string_format(L.LINE_HOURS_MINUTES, math_floor(minutes / 60), minutes % 60)
 end
 
--- "4 Arathi Basin games", "4 Arathi Basin and 1 Warsong Gulch games": whole games, each begun one counted
+-- "4 Arathi Basin games", "4 Arathi Basin and 1 Warsong Gulch games": whole games, each begun one counted. Those of any
+-- battleground: "4 Arathi Basin and 9 other games", "9 games"
 local function GamesText(games)
     local L, parts, total = ns.L, {}, 0
     for _, mark in ipairs(ns.MARKS) do
@@ -166,23 +168,32 @@ local function GamesText(games)
             parts[#parts + 1] = string_format(L.LINE_GAMES_OF, count, L.BATTLEGROUNDS[mark.battleground])
         end
     end
+    local any = math_ceil((games.any or 0) - 0.0001)
+    if any > 0 then
+        total = total + any
+        parts[#parts + 1] = #parts > 0 and string_format(L.LINE_GAMES_OF, any, L.LINE_GAMES_OTHER) or tostring(any)
+    end
     return string_format(total == 1 and L.LINE_GAME or L.LINE_GAMES, Join(parts))
 end
 
--- What is missing to pay for a step and how long that takes, nil when nothing is
+-- What is missing to pay for a step and how long that takes, nil when nothing is. "Pays you best" only when more than one
+-- battleground is known by its own games
 local function PayText(step, context)
     local L, missing, play = ns.L, ns.MissingText(step.missing), context.play
     if not missing then
         return nil
     end
     missing = (context.todo or ns.Plain)(missing)
-    if not play then
-        return string_format(L.LINE_NO_RATES, missing, ns.RATE_KNOWN)
-    end
     if not next(step.missing.marks) then
-        local best = play[play.best]
-        return string_format(L.LINE_HONOR, missing, L.BATTLEGROUNDS[play.best], ns.Thousands(best.honor / best.hours),
-            ns.TimeText(step.earn)) .. ns.WeekSuffix(context.week, { [play.best] = true }, true)
+        local best, time = play[play.best], ns.TimeText(step.earn)
+        if play.best == "any" then
+            return string_format(L.LINE_HONOR_ANY, missing, time)
+        end
+        local name, pays = L.BATTLEGROUNDS[play.best], ns.Thousands(best.honor / best.hours)
+        local text = play.own > 1 and string_format(L.LINE_HONOR, missing, name, pays, time)
+            or string_format(L.LINE_HONOR_ONLY, missing, pays, name, time)
+        return text .. (best.estimate and L.LINE_ESTIMATE or "")
+            .. ns.WeekSuffix(context.week, { [play.best] = true }, true)
     end
     local estimate = false
     for battleground in pairs(step.games) do
@@ -331,17 +342,14 @@ local function NowText(step)
 end
 
 -- The line's short form, for the tracker: "you can buy it now", "about 4 Arathi Basin games", "needs Rank 9", or the
--- games and the rank. Before the games tell anything it is what is missing
+-- games and the rank
 function ns.ShortLine(step, context)
     local L, parts = ns.L, {}
     if step.now then
         return NowText(step)
     end
-    local missing = ns.MissingText(step.missing)
-    if missing and context.play then
+    if ns.MissingText(step.missing) then
         parts[1] = string_format(L.SHORT_GAMES, GamesText(step.games))
-    elseif missing then
-        parts[1] = string_format(L.SHORT_TO_GO, missing)
     end
     if step.rank > 0 and step.wait ~= 0 then
         parts[#parts + 1] = string_format(L.SHORT_RANK, step.rank)

@@ -116,7 +116,7 @@ end
 
 -- What a plan says, to compare two of them
 local function Told(plan)
-    return { steps = plan.steps, aim = plan.aim, total = plan.total, known = plan.known, beaten = #plan.beaten,
+    return { steps = plan.steps, aim = plan.aim, total = plan.total, beaten = #plan.beaten,
         picks = #plan.picks }
 end
 

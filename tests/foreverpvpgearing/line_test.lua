@@ -18,16 +18,22 @@ local function Name(id)
     return NAMES[id] or "Item " .. id
 end
 
--- The line's context, over: what differs. Warsong Gulch pays 1,530 Honor an hour, a game of Arathi Basin takes 17.5
+-- What battlegrounds pay before the first game (ns.PlayRates)
+local NO_GAME = { best = "any", own = 0, any = { hours = 1 / 3, honor = 400, estimate = true } }
+for _, battleground in ipairs({ 1, 2, 3, 1157 }) do
+    NO_GAME[battleground] = { hours = 1 / 3, honor = 400, marks = 2, estimate = true }
+end
+
+-- The line's context, over: what differs; play = false: no game recorded. Warsong Gulch pays 1,530 Honor an hour, a game of Arathi Basin takes 17.5
 -- minutes
 local function Context(over)
     local context = { name = Name, faction = "Alliance", weekHours = 10, weekLeft = 0.5,
         rank = { level = 7, total = 5000, weekLevel = 8 }, rankTotals = { [8] = 5600, [9] = 6240 },
-        play = { best = 2, [1] = { hours = 0.5, honor = 400, marks = 2, estimate = true },
+        play = { best = 2, own = 2, [1] = { hours = 0.5, honor = 400, marks = 2, estimate = true },
             [2] = { hours = 0.25, honor = 382.5, marks = 1.8 }, [3] = { hours = 17.5 / 60, honor = 300, marks = 1.5 },
             [1157] = { hours = 0.25, honor = 300, marks = 2, estimate = true } } }
     for key, value in pairs(over or {}) do context[key] = value end
-    if over and over.play == false then context.play = nil end
+    if over and over.play == false then context.play = NO_GAME end
     if over and over.rank == false then context.rank = nil end
     return context
 end
@@ -64,6 +70,24 @@ H.test("only Honor missing: the battleground that pays best", function()
         "Insignia of the Alliance: 2,100 Honor to go: Warsong Gulch pays you best (about 1,530 an hour), about 1 h 20 min")
 end)
 
+H.test("only Honor missing: one battleground known, fewer than three games of it, none", function()
+    local ns = Load()
+    local step = Step({ TRINKET }, 2100, nil, { earn = 2100 / 1530, games = { [2] = 5.5 } })
+    local context = Context()
+    context.play[2].estimate = true
+    H.eq(ns.StepLine(step, context), "Insignia of the Alliance: 2,100 Honor to go: Warsong Gulch pays you best (about "
+        .. "1,530 an hour), about 1 h 20 min (an estimate)", "the best by fewer than three games")
+    context.play.own = 1
+    local only = "Insignia of the Alliance: 2,100 Honor to go: about 1,530 Honor an hour in Warsong Gulch, the only one I "
+        .. "know yet: about 1 h 20 min"
+    H.eq(ns.StepLine(step, context), only .. " (an estimate)", "the only one, one game")
+    context.play[2].estimate = nil
+    H.eq(ns.StepLine(step, context), only, "the only one, three games")
+    step.earn, step.games = 1.75, { any = 5.25 }
+    H.eq(ns.StepLine(step, Context({ play = false })), "Insignia of the Alliance: 2,100 Honor to go: about 1 h 45 min (an "
+        .. "estimate, I know none of your battlegrounds yet)", "none")
+end)
+
 H.test("the time: five minutes at least, whole hours from ten on", function()
     local ns = Load()
     for hours, text in pairs({ [0.01] = "5 min", [0.7] = "40 min", [0.99] = "1 h", [1.99] = "2 h", [9.5] = "9 h 30 min",
@@ -72,10 +96,31 @@ H.test("the time: five minutes at least, whole hours from ten on", function()
     end
 end)
 
-H.test("no rates yet: how to get them", function()
+H.test("before the first game: the games of the marks, the others of any battleground", function()
     local ns = Load()
-    H.eq(ns.StepLine(Step({ SHOULDER }, 3350, { [ARATHI] = 6 }), Context({ play = false })), "Premier Chainmail Pauldrons: "
-        .. "3,350 Honor and 6 Arathi Basin marks to go; play 3 games in a battleground and I can estimate the time")
+    local step = Step({ SHOULDER }, 3350, { [ARATHI] = 6 }, { earn = 8.375 / 3, games = { [3] = 3, any = 5.375 } })
+    H.eq(ns.StepLine(step, Context({ play = false })), "Premier Chainmail Pauldrons: 3,350 Honor and 6 Arathi Basin marks to "
+        .. "go, about 3 Arathi Basin and 6 other games (about 2 h 50 min, partly an estimate)")
+end)
+
+H.test("Honor nearly full with a pinned aim that waits: the alert names what leaves its price (FRV-1099)", function()
+    local ns = Load()
+    local legs = 272735
+    local function Alert(honor)
+        local state = { class = "HUNTER", faction = "Alliance", values = { [BOW] = 100, [legs] = 50 }, worn = {}, owned = {},
+            seals = {}, bonus = {}, honor = honor, honorCap = 25000, marks = { [WARSONG] = 30, [DARKSPEAR] = 30 },
+            rank = { level = 3, total = 2800, weekLevel = 14 }, pace = 300, weekLeft = 1, weekHours = 10, prices = {},
+            play = ns.PlayRates(ns.AllRates({})), pin = BOW }
+        local plan = ns.MakePlan(state)
+        H.same(plan.aim.items, { BOW }, "the bow stays the aim")
+        local due = ns.DueAlerts({ honor = honor, honorCap = 25000, honorFull = true, marks = {} }, plan,
+            P.Settings(ns, { alertAim = false }), {}, {})
+        H.eq(#due .. " " .. due[1].kind, "1 honor", "one alert")
+        return due[1].step and due[1].step.items or "nothing"
+    end
+    H.same(Alert(24000), { legs }, "the legs leave 15,000 for the bow's 12,000")
+    ns.PRICES.weapon.ranged.honor = 15001
+    H.eq(Alert(24000), "nothing", "they would leave less")
 end)
 
 H.test("a rank missing: the Rank Points to it, this week's cap, the weeks", function()
@@ -109,7 +154,10 @@ H.test("the short form in each state", function()
     local marks = Step({ SHOULDER }, 3350, { [ARATHI] = 6 }, { earn = 1, games = { [3] = 4 } })
     H.eq(Short(marks), "about 4 Arathi Basin games", "marks to go")
     H.eq(Short(Step({ TRINKET }, 2100, nil, { earn = 1, games = { [2] = 5.5 } })), "about 6 Warsong Gulch games", "Honor")
-    H.eq(Short(marks, { play = false }), "3,350 Honor and 6 Arathi Basin marks to go", "no rates yet")
+    local none = Step({ SHOULDER }, 3350, { [ARATHI] = 6 }, { earn = 1, games = { [3] = 3, any = 5.4 } })
+    H.eq(Short(none, { play = false }), "about 3 Arathi Basin and 6 other games", "no game recorded")
+    none.games = { any = 0.4 }
+    H.eq(Short(none, { play = false }), "about 1 game", "one of any battleground")
     local rank = Step({ BOW }, 0, nil, { rank = 9, wait = 21 })
     H.eq(Short(rank), "needs Rank 9", "a rank")
     rank.wait = nil
@@ -211,8 +259,9 @@ H.test("in the chat what is missing is light blue, the words stay", function()
         over.todo = ns.ToDo
         return P.Marked(ns.StepLine(step, Context(over)))
     end
-    H.eq(Line(Step({ SHOULDER }, 3350, { [ARATHI] = 6 }), { play = false }), "Premier Chainmail Pauldrons: <blue>3,350 Honor "
-        .. "and 6 Arathi Basin marks<white> to go; play 3 games in a battleground and I can estimate the time", "the price")
+    H.eq(Line(Step({ SHOULDER }, 3350, { [ARATHI] = 6 }, { earn = 1, games = { [3] = 4 } })), "Premier Chainmail Pauldrons: "
+        .. "<blue>3,350 Honor and 6 Arathi Basin marks<white> to go, about 4 Arathi Basin games (about 1 h at your rates)",
+        "the price")
     local rank = Step({ BOW }, 0, nil, { rank = 9, wait = 21 })
     H.eq(Line(rank), "Premier Marshal's Bullseye needs <blue>Rank 9<white>. You are Rank 7 with <blue>1,240 Rank Points"
         .. "<white> to go; this week's cap allows Rank 8: about 2 weeks", "a rank")
