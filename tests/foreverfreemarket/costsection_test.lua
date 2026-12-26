@@ -1,7 +1,7 @@
 -- ForeverFreeMarket ui/Tooltip.lua FM.CostLines over trade/Cost.lua FM.CostInfo: the item tooltip's cost section (FRV-396).
 -- Rules:
 --   * it answers three questions in this order: what you have and what it cost, the least to sell one for, what
---     making one costs today. Every money value names one unit ("each", or a label that names one); totals only with
+--     making one costs now. Every money value names one unit ("each", or a label that names one); totals only with
 --     Shift, in notes
 --   * an item you have (bags and bank, plus your units on the AH): "You have N" ("(M on the AH)" when some are
 --     posted), one row per origin of your pool (trade/Pool.lua: bought, crafted, from a vendor, from earlier, held
@@ -10,9 +10,9 @@
 --   * "Sell at least" is the bare floor, no deposit and the same for any listing length: what the units that cost gold
 --     cost / 0.95, or what a vendor pays / 0.95 when that is more; rounded up, red when the AH price is under it; no
 --     row when neither exists. With Shift the notes say what it is and what a listing that does not sell costs
---   * "Craft one today (materials)": for crafted units you have, an item you do not have, or with Shift
+--   * "Crafting one now costs (materials)": for crafted units you have, an item you do not have, or with Shift
 --   * an item you do not have: only "You last bought it at" (this character, 30 days), "A vendor sells it for" and
---     "Craft one today"; none of them, or an item that can never be sold: no section
+--     "Crafting one now costs"; none of them, or an item that can never be sold: no section
 --   * until the character's pool has started, every item is one you do not have
 -- Until 1.104 the section was "Material cost" or "Cost" for "N pcs" with "today's prices", "you paid" and an 8h and 24h
 -- "Sell at least" that held one lost deposit (and an AH price for looted units).
@@ -105,7 +105,7 @@ H.test("cost section: bought units (case 1): what they cost each, the floor from
         "Sell at least (your cost + AH cut) | 4s 43c each (red)",
         "> 4s 20c cost, after the 5% AH cut",
         "> a listing that does not sell costs its deposit: 30c each for 8h, 90c for 24h",
-        "Craft one today (materials) | 10s 23c",
+        "Crafting one now costs (materials) | 10s 23c",
     }, "with Shift: the total, what the floor is, the deposits, the recipe")
 end)
 
@@ -163,7 +163,7 @@ H.test("cost section: crafted units (case 3): their materials each, the floor, o
         "You have 3",
         "3 crafted (materials) | 91s 96c each",
         "Sell at least (your cost + AH cut) | 96s 80c each",
-        "Craft one today (materials) | 95s 8c",
+        "Crafting one now costs (materials) | 95s 8c",
     }, "case 3")
 end)
 
@@ -203,11 +203,13 @@ H.test("cost section: units on the AH (case 6) are yours: You have N (M on the A
     local FM, _, state, r = Session()
     Holds(r, state, "6006", 1, "1|9196|c:" .. NOW .. ":1:9196")
     r.pool.Ada.out["6006"] = "13|119548|" .. NOW .. "|c:" .. NOW .. ":13:119548"
+    r.posts[1] = table.concat({ FM.Stamp(NOW - 60), "Ada", "6006", "d", FM.Enc(12000), "2", "i", "a1" }, ",")
     state.Pays("6006", 3477, 1)
     local expected = {
         "You have 14 (13 on the AH)",
         "14 crafted (materials) | 91s 96c each",
         "Sell at least (your cost + AH cut) | 96s 80c each",
+        "Sold in the last 30 days | 0 of 14 (0%)",
     }
     H.same(Lines(FM, "6006"), expected, "1 in the bags and 13 posted")
     Holds(r, state, "6006", 0, nil)
@@ -215,6 +217,7 @@ H.test("cost section: units on the AH (case 6) are yours: You have N (M on the A
         "You have 13 (13 on the AH)",
         "13 crafted (materials) | 91s 96c each",
         "Sell at least (your cost + AH cut) | 96s 80c each",
+        "Sold in the last 30 days | 0 of 13 (0%)",
     }, "none in the bags")
     -- an out line of before 1.105 holds units from earlier
     r.pool.Ada.out["6006"] = "13|119548.4|" .. NOW
@@ -225,7 +228,7 @@ H.test("cost section: an item you do not have (case 7): only the rows that apply
     local FM, _, state, r = Session()
     state.recipes["7001"] = { key = "7001", makes = 1, reagents = { { key = "9001", n = 2 } } }
     state.mat["9001"] = 4754
-    H.same(Lines(FM, "7001"), { "Craft one today (materials) | 95s 8c" }, "a recipe")
+    H.same(Lines(FM, "7001"), { "Crafting one now costs (materials) | 95s 8c" }, "a recipe")
     r.buys = { (NOW - 3 * 86400) .. ",7002,10,4890,Ada", (NOW - 86400) .. ",7002,5,9999,Bee" }
     H.same(Lines(FM, "7002"), { "You last bought it at | 4s 89c each" }, "bought 3 days ago, not another character's")
     H.same(Lines(FM, "7002", true), { "You last bought it at | 4s 89c each", "> 10 bought 3d ago" }, "with Shift")
@@ -268,7 +271,7 @@ H.test("cost section: until the pool has started every item is one you do not ha
     state.recipes["3003"] = { key = "3003", makes = 1, reagents = { { key = "9001", n = 2 } } }
     state.mat["9001"] = 4754
     H.eq(FM.PoolActive(), false, "not started")
-    H.same(Lines(FM, "3003"), { "Craft one today (materials) | 95s 8c" }, "no You have")
+    H.same(Lines(FM, "3003"), { "Crafting one now costs (materials) | 95s 8c" }, "no You have")
 end)
 
 H.test("cost section: no line says you paid, today's prices or pcs; every value names one unit", function()
@@ -287,7 +290,7 @@ H.test("cost section: no line says you paid, today's prices or pcs; every value 
                     "no old wording: " .. line)
                 local value = line:match(" | (.+)$")
                 if value and value ~= "no cost" then
-                    H.eq(value:find(" each", 1, true) ~= nil or line:find("^Craft one today") ~= nil, true,
+                    H.eq(value:find(" each", 1, true) ~= nil or line:find("^Crafting one now costs") ~= nil, true,
                         "a value names one unit: " .. line)
                 end
             end
@@ -295,26 +298,28 @@ H.test("cost section: no line says you paid, today's prices or pcs; every value 
     end
 end)
 
--- FRV-442: what your last listings of the item sold, one line after what you have (or what you last bought), while the
--- item has a closed batch; with Shift a note says what a listing is
-H.test("cost section: your last listings of the item and what they sold, after what you have", function()
+-- FRV-1010: how many of your units sold, one line after what you have (or what you last bought); your last listings, which it
+-- replaced (FRV-442), are no line any more, also with Shift
+H.test("cost section: how many of your units sold in the last 30 days, after what you have", function()
     local FM, _, state, r = Session()
     Holds(r, state, "1001", 120, "120|50400|b:" .. NOW .. ":120:50400")
     state.Pays("1001", 150, 200)
     state.ah["1001"] = 444
+    r.names["1001"], r.names["1002"] = "Heavy Leather", "Light Leather"
     r.batches["1001"] = FM.Stamp(NOW - 6000) .. ",a,3,"
-    H.same(Lines(FM, "1001"), {
+    r.invoices = { table.concat({ FM.Stamp(NOW - 6000), "Ada", "seller", "Heavy Leather", "Bob", FM.Enc(360), "1", "0", "0", "0", "" }, ","),
+        table.concat({ FM.Stamp(NOW - 6000), "Ada", "seller", "Light Leather", "Bob", FM.Enc(20), "1", "0", "0", "0", "" }, ",") }
+    local expected = {
         "You have 120",
         "120 bought | 4s 20c each",
         "Sell at least (your cost + AH cut) | 4s 43c each",
-        "Your last listing | 3 of 10 sold (30%)",
-    }, "one batch")
+        "Sold in the last 30 days | 360 of 480 (75%)",
+    }
+    H.same(Lines(FM, "1001"), expected, "360 sold, 120 left")
     local lines = Lines(FM, "1001", true)
-    H.eq(lines[#lines], "> a listing: your posts of it for 2h, or for 8h, within an hour, all characters; one cancelled within 2 hours is "
-        .. "left out", "with Shift: what a listing is")
+    H.eq(lines[#lines], expected[4], "with Shift: no note under it")
     -- an item you do not have: after what you last bought
-    r.batches["1002"] = FM.Stamp(NOW - 6000) .. ",a,3,;" .. FM.Stamp(NOW - 3000) .. ",a,a,"
     state.vendor["1002"] = 500
-    H.same(Lines(FM, "1002"), { "Your last 2 listings | 13 of 20 sold (65%)", "A vendor sells it for | 5s 0c each" },
-        "two batches, before the vendor's price")
+    H.same(Lines(FM, "1002"), { "Sold in the last 30 days | 20 of 20 (100%)", "A vendor sells it for | 5s 0c each" },
+        "all sold, before the vendor's price")
 end)

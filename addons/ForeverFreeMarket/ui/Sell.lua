@@ -490,10 +490,10 @@ function FM.SellTooltipLines(tip, row, above)
     end
     Line(tip, "Sells in", (SellTime(row.units, row.rate) or (GREY .. "not measured yet|r"))
         .. (row.variants and row.rate and (GREY .. " (all variants)|r") or ""))
-    -- what your last listings of it sold (FRV-442): "Your last 6 listings: 41 of 60 sold (68%)"
-    local batchesLabel, batchesValue
-    if FM.OwnBatchesLine then batchesLabel, batchesValue = FM.OwnBatchesLine(row.key) end
-    if batchesLabel then Line(tip, batchesLabel, batchesValue) end
+    -- how many of your units sold (FRV-1010): "Sold in the last 30 days: 9 of 12 (75%)"
+    local soldLabel, soldValue
+    if FM.SoldLine then soldLabel, soldValue = FM.SoldLine(row.key) end
+    if soldLabel then Line(tip, soldLabel, soldValue) end
     if row.profit then
         local of = row.knownN < row.units - 0.0005 and (GREY .. string_format("  for the %s of %s units with a known cost (%s)",
             FM.FormatCount(math_floor(row.knownN + 0.5)), FM.FormatCount(row.units), FM.FormatMoney(row.paid)) .. "|r")

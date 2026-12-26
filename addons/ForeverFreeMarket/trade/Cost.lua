@@ -1102,12 +1102,12 @@ end
 
 -- The item tooltip's cost section of an item (FRV-396; ui/Tooltip.lua's FM.CostLines draws it), nil for an item that
 -- can never go to the AH (FM.NeverSellable):
---   held, posted  your sellable units in bags and bank, your units on the AH (trade/Pool.lua's out book, FM.PoolPosted)
---   n      units you have: held + posted (0: none); owned = n > 0 and your pool has started (until then the section is
---          that of an item you do not have)
+--   held, away  your sellable units in bags and bank; those out for the AH and still yours: out.ah + out.mail + out.ended
+--   out    what became of the units you posted and what you sold (FM.UnitsOut, trade/Units.lua, FRV-1010: a sold unit is
+--          yours no more); n = held + away; owned = n > 0 and your pool has started (until then: an item you do not have)
 --   origins  { { kind, n, units, cost, unit } }: where they came from in the order b bought, c crafted, v from a
 --          vendor, o from earlier, h held before the pool started (FRV-423), l looted; the pool's parts scaled to the
---          held units plus the posted ones, n whole (largest remainder, adding up to the units the pool knows), unit =
+--          held units plus the ones away, n whole (largest remainder, adding up to the units the pool knows), unit =
 --          cost / units each; origins without a whole unit left out
 --   goldN, gold  the units that cost gold (every origin but h and l) and their copper; basisN = goldN (Picks)
 --   costUnit   gold / goldN; vendorPays  what a vendor pays for one unit (FM.VendorPays, nil for nothing)
@@ -1121,13 +1121,13 @@ end
 function FM.CostInfo(key)
     if not FM.ItemIDFromKey(key) then return nil end
     if FM.NeverSellable and FM.NeverSellable(key) then return nil end
-    local info = { held = 0, posted = 0, n = 0, owned = false, origins = {}, goldN = 0, gold = 0, basisN = 0 }
+    local info = { held = 0, away = 0, n = 0, owned = false, origins = {}, goldN = 0, gold = 0, basisN = 0 }
     if FM.PoolActive and FM.PoolActive() then
         local _, sellable = FM.Owned(key)
         info.held = (IsNumber(sellable) and sellable > 0) and sellable or 0
-        local posted = FM.PoolPosted and FM.PoolPosted(key)
-        info.posted = posted and math_floor(posted.n + 0.5) or 0
-        info.n = info.held + info.posted
+        info.out = FM.UnitsOut and FM.UnitsOut(key)
+        info.away = info.out and info.out.ah + info.out.mail + info.out.ended or 0
+        info.n = info.held + info.away
         info.owned = info.n > 0
     end
     if info.owned then
@@ -1142,8 +1142,8 @@ function FM.CostInfo(key)
         end
         local p = info.held > 0 and FM.PoolOf and FM.PoolOf(key)
         if p then Add(p.parts, info.held / p.n) end
-        local posted = info.posted > 0 and FM.PoolPosted(key)
-        if posted then Add(posted.parts, info.posted / posted.n) end
+        local posted = info.away > 0 and FM.PoolPosted(key)
+        if posted then Add(posted.parts, info.away / posted.n) end
         local list, known = {}, 0
         for _, kind in ipairs(ORIGINS) do
             local s = sums[kind]

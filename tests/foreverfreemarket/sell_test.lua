@@ -228,8 +228,8 @@ H.test("sell tab: Profit is You get less the gold the units cost, looted units a
     H.eq(linen.profit < 0, true, "a loss")
 end)
 
--- FRV-442: the row's tooltip says what your last listings of the item sold, while it has a closed batch
-H.test("sell tab: the row tooltip names your last listings of the item and what they sold", function()
+-- FRV-1010: the row's tooltip says how many of your units sold, the item tooltip's line (FM.SoldLine)
+H.test("sell tab: the row tooltip says how many of your units sold in the last 30 days", function()
     local FM = Load({ { id = LEATHER, n = 25 } })
     Snapshot(FM, LEATHER, { { 205, 100 } })
     local function Tip(row)
@@ -239,9 +239,10 @@ H.test("sell tab: the row tooltip names your last listings of the item and what 
         return table.concat(lines, "\n")
     end
     local leather = RowsByKey(FM)[tostring(LEATHER)]
-    H.eq(Tip(leather):find("Your last", 1, true), nil, "no batch: no line")
-    FM.R().batches[tostring(LEATHER)] = FM.Enc(NOW_MINUTES - 900) .. ",a,3,;" .. FM.Enc(NOW_MINUTES - 600) .. ",a,8,"
-    H.eq(Tip(leather):find("Your last 2 listings:%s+11 of 20 sold %(55%%%)") ~= nil, true, Tip(leather))
+    FM.SoldLine = function() end
+    H.eq(Tip(leather):find("Sold in the last", 1, true), nil, "neither sold nor posted: no line")
+    FM.SoldLine = function(key) if key == tostring(LEATHER) then return "Sold in the last 30 days", "9 of 12 (75%)" end end
+    H.eq(Tip(leather):find("Sold in the last 30 days:%s+9 of 12 %(75%%%)") ~= nil, true, Tip(leather))
 end)
 
 H.test("sell tab: never under your own cheapest auction, at least 1s for an item, a newer search wins", function()

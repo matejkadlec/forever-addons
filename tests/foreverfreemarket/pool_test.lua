@@ -1474,3 +1474,16 @@ H.test("pool: without a complete look into the mailbox the repair takes nothing 
         H.eq(OutUnits(r, HELMET) .. " " .. OutUnits(r, CLOAK), "2 3", name .. ": all stay")
     end
 end)
+
+H.test("pool: what the last complete look into the mailbox held of an item back from the AH (FRV-1010)", function()
+    local FM, env, _, r = Started()
+    H.eq(FM.PoolMailed(PEARL), nil, "no complete look")
+    -- 5 bought before the look and still in the mail beside 3 back from the AH
+    FM.LogPurchase(PEARL, 5, 5 * 2 * S)
+    env.clock = NOW + 600
+    Reading(FM, r, env.clock, { [PEARL] = 8 })
+    H.same({ FM.PoolMailed(PEARL) }, { env.clock, 3 }, "the purchase's units are not back from the AH")
+    H.same({ FM.PoolMailed(LEATHER) }, { env.clock, 0 }, "none of another item")
+    Reading(FM, r, env.clock, { [PEARL] = 8 }, nil, true)
+    H.eq(FM.PoolMailed(PEARL), nil, "a look that did not show every mail tells nothing")
+end)
