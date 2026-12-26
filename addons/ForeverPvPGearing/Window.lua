@@ -143,22 +143,13 @@ local function ListLines()
     if plan.aim then
         Add({ header = char.pin and plan.aim.why == "pinned" and L.WINDOW_AIM_PINNED or L.WINDOW_AIM })
         AddStep(plan.aim)
-        local text, warning = ns.StepLine(plan.aim, ns.LineContext(shown.info, ns.ItemName))
-        Add({ text = text })
-        if warning then
-            Add({ text = warning, color = ORANGE })
-        end
+        Add({ text = ns.StepLine(plan.aim, ns.LineContext(shown.info, ns.ItemName)) })
     else
         Add({ header = L.WINDOW_AIM })
         Add({ text = L.WINDOW_ALL_OWNED })
     end
     if shown.info.loading > 0 then
         Add({ text = string_format(L.WINDOW_LOADING, shown.info.loading), color = GREY })
-    end
-    if plan.aim and not shown.confirmed then
-        local vendor = ns.VendorOf("armor", char.faction)
-        Add({ text = string_format(L.WINDOW_UNCONFIRMED, vendor and vendor.name or L.WINDOW_QUARTERMASTER),
-            color = ORANGE })
     end
     -- the ways are for the character that is played
     local function AddTask(text, color, way, tip)
@@ -543,11 +534,7 @@ local function DetailLines(id, step, before)
         Add(string_format(L.WINDOW_LATER, step.at and string_format(L.PLAN_FROM_NOW, ns.HoursText(step.at))
             or L.PLAN_HOURS_UNKNOWN), GREY)
     else
-        local text, warning = ns.StepLine(step, ns.LineContext(shown.info, ns.ItemName))
-        Add(text)
-        if warning then
-            Add(warning, ORANGE)
-        end
+        Add(ns.StepLine(step, ns.LineContext(shown.info, ns.ItemName)))
     end
     if step.price.gold > 0 then
         Add(string_format(L.WINDOW_GOLD, ns.PriceText({ gold = step.price.gold })))
@@ -818,16 +805,6 @@ end
 -- The window
 --------------------------------------------------------------------------------
 
--- Whether a vendor has shown any price of this class yet
-local function AnyConfirmed(char)
-    for _, line in ipairs(ns.PriceList(ns.GetStore().prices, char.class, char.faction)) do
-        if line.confirmed > 0 then
-            return true
-        end
-    end
-    return false
-end
-
 -- Put the other character in place of the one that is played; back to that one when there is no plan of it (forgotten)
 local function ShowOther()
     local plan, info = ns.PlanOf(viewed)
@@ -872,8 +849,6 @@ Refresh = function()
     frame.note:SetTextColor(color[1], color[2], color[3])
     SelectTab(current)
     if not shown.note then
-        -- which prices the player has confirmed is a matter of the class it plays
-        shown.confirmed = shown.other ~= nil or AnyConfirmed(char)
         TABS[current].refresh(frame.pages[current])
     end
 end

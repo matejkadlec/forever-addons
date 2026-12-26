@@ -83,14 +83,16 @@ local function AboutGold(copper)
 end
 
 -- What is left for a pick of the plan (an entry of ns.MakePlan's picks), short: "43 Reals to go", "14 Ogre Warbeads to
--- go", "2,150 reputation to go". name gives an item's name
-function ns.PickLeft(entry, name)
+-- go", "2,150 reputation to go". name gives an item's name; todo colors what is missing (ns.ToDo in the chat, else nil)
+function ns.PickLeft(entry, name, todo)
     local L, progress = ns.L, entry.progress
+    todo = todo or ns.Plain
     if progress.source == "real" then
         if entry.after then
-            return string_format(L.PICK_REALS_AFTER, progress.need, name(entry.after))
+            return string_format(L.PICK_REALS_AFTER, todo(string_format(L.PICK_REALS, progress.need)), name(entry.after))
         end
-        return progress.ready and L.PICK_REALS_READY or string_format(L.PICK_REALS_LEFT, progress.left)
+        return progress.ready and L.PICK_REALS_READY
+            or string_format(L.SHORT_TO_GO, todo(string_format(L.PICK_REALS, progress.left)))
     elseif progress.source == "quest" then
         if progress.done then
             return L.PICK_QUEST_DONE
@@ -99,27 +101,29 @@ function ns.PickLeft(entry, name)
         elseif progress.ready then
             return string_format(L.PICK_QUEST_READY, progress.quest.name)
         end
-        return string_format(L.PICK_ITEMS_LEFT, progress.left, progress.quest.itemName)
+        return string_format(L.SHORT_TO_GO, todo(string_format(L.PICK_ITEMS, progress.left, progress.quest.itemName)))
     elseif progress.ready then
         return string_format(L.PICK_BUY, AboutGold(progress.gold))
     end
-    return string_format(L.PICK_REPUTATION_LEFT, ns.Thousands(progress.left))
+    return string_format(L.SHORT_TO_GO, todo(string_format(L.PICK_REPUTATION, ns.Thousands(progress.left))))
 end
 
--- What to do for a pick of the plan, one line:
+-- What to do for a pick of the plan, one line (name and todo as for ns.PickLeft):
 --   "Howler's Furs: 43 Tarnished Undermine Real to go: 1 per boss in level 55+ dungeons, ...; Pix Xizzix, Booty Bay"
 --   "Beads of Ogre Might: quest Falrin's Vendetta in Dire Maul: 25 Ogre Warbeads, you have 11"
 --   "Stormpike Soldier's Pendant: Honored with the Stormpike Guard, 2,150 reputation to go"
-function ns.PickLine(entry, name)
+function ns.PickLine(entry, name, todo)
     local L, progress, text = ns.L, entry.progress, nil
+    todo = todo or ns.Plain
     if progress.source == "real" then
         local vendor = ns.VendorOf("real")
         if entry.after then
-            text = string_format(L.PICK_REAL_AFTER, progress.need, name(entry.after))
+            text = string_format(L.PICK_REAL_AFTER, todo(string_format(L.PICK_REAL_AMOUNT, progress.need)),
+                name(entry.after))
         elseif progress.ready then
             text = string_format(L.PICK_REAL_READY, progress.need, progress.have, vendor.name)
         else
-            text = string_format(L.PICK_REAL, progress.left, vendor.name)
+            text = string_format(L.PICK_REAL, todo(string_format(L.PICK_REAL_AMOUNT, progress.left)), vendor.name)
         end
     elseif progress.source == "quest" then
         local quest = progress.quest
@@ -128,7 +132,8 @@ function ns.PickLine(entry, name)
             text = string_format(L.PICK_QUEST_IS_DONE, text)
         else
             if quest.item then
-                text = string_format(L.PICK_QUEST_ITEMS, text, quest.count, quest.itemName, progress.have)
+                local items = string_format(L.PICK_ITEMS, quest.count, quest.itemName)
+                text = string_format(L.PICK_QUEST_ITEMS, text, progress.ready and items or todo(items), progress.have)
             end
             if progress.on == false then
                 text = text .. L.PICK_QUEST_NOT_TAKEN
@@ -139,15 +144,16 @@ function ns.PickLine(entry, name)
         if progress.ready then
             text = string_format(L.PICK_STANDING_REACHED, text, AboutGold(progress.gold))
         else
-            text = string_format(L.PICK_STANDING_LEFT, text, ns.Thousands(progress.left))
+            text = string_format(L.PICK_STANDING_LEFT, text,
+                todo(string_format(L.PICK_REPUTATION, ns.Thousands(progress.left))))
         end
     end
     return string_format(L.LINE_PAY, name(entry.id), text)
 end
 
 -- Why a reward left the plan: "Howler's Furs is better: 43 Reals to go"
-function ns.BetterText(entry, name)
-    return string_format(ns.L.PICK_BETTER, name(entry.id), ns.PickLeft(entry, name))
+function ns.BetterText(entry, name, todo)
+    return string_format(ns.L.PICK_BETTER, name(entry.id), ns.PickLeft(entry, name, todo))
 end
 
 -- The purchase for Reals that comes first (the cap on them does not let two be saved for), nil for none

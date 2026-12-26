@@ -274,7 +274,7 @@ H.test("a game to its end: the record and one line in the chat", function()
         group = 3, result = "win", honor = 588, rank = 150, marks = { [WARSONG] = 3 }, kills = 3, honorable = 20, deaths = 2,
         damage = 51000, healing = 0 } }, "games")
     H.eq(Char(env).game, nil, "no game runs")
-    H.eq(P.Plain(env), "[FPG] Won Warsong Gulch: +588 Honor, +3 marks, +150 Rank Points", "chat")
+    H.eq(P.Plain(env), "[FPG] Won Warsong Gulch: +588 Honor Points, +3 Warsong Gulch Marks, +150 Rank Points", "chat")
 end)
 
 H.test("a game left before its end", function()
@@ -439,6 +439,45 @@ H.test("what is bought after a game is not taken off it", function()
     H.eq(Char(env).games[1].honor, 7000, "the game's")
 end)
 
+H.test("the line after a game: its result in its color, the gains white with the battleground's name", function()
+    -- a game that gave this; won = the winner's side (the player's is 1), nil: left before the end
+    local function Line(winner, honor, rank, marks, before)
+        local _, env = Started()
+        if before then before(env) end
+        Enter(env)
+        if winner ~= nil then
+            env.winner = winner
+            env.FireEvent("PVP_MATCH_COMPLETE", winner, 803)
+        end
+        env.honor, env.rankPoints = env.honor + honor, env.rankPoints + rank
+        env.bags = marks or env.bags
+        Leave(env)
+        env.Advance(10)
+        -- at the Honor cap an alert comes too
+        local lines = {}
+        for _, line in ipairs(env.printed) do
+            if line:find("Warsong Gulch", 1, true) then lines[#lines + 1] = P.Marked(line) end
+        end
+        H.eq(#lines, 1, "one line")
+        return lines[1]
+    end
+    local start = "<orange>[FPG] <yellow>"
+    H.eq(Line(1, 588, 150, { { WARSONG, 7 } }), start .. "<green>Won Warsong Gulch<white>: <white>+588 Honor Points, "
+        .. "+3 Warsong Gulch Marks, +150 Rank Points", "a win")
+    H.eq(Line(0, 189, 25, { { WARSONG, 5 } }), start .. "<red>Lost Warsong Gulch<white>: <white>+189 Honor Points, "
+        .. "+1 Warsong Gulch Mark, +25 Rank Points", "a loss, one mark")
+    H.eq(Line(255, 0, 0, { { WARSONG, 5 }, { ALTERAC, 2 } }), start .. "<yellow>Draw in Warsong Gulch<white>: <white>"
+        .. "+1 Warsong Gulch Mark, +2 Alterac Valley Marks", "a draw, marks of two kinds")
+    H.eq(Line(nil, 0, 0), start .. "<yellow>Left Warsong Gulch early<white>: <white>nothing gained", "left early")
+    H.eq(Line(SECRET, 10, 0), start .. "<yellow>Played Warsong Gulch<white>: <white>+10 Honor Points", "not known")
+    H.eq(Line(1, 100, 0, nil, function(env)
+        env.honor = 24900
+        env.FireEvent("CURRENCY_DISPLAY_UPDATE", 1792)
+        env.Advance(5)
+        env.printed = {}
+    end), start .. "<green>Won Warsong Gulch<white>: <white>+100 Honor Points, Honor cap reached", "the cap")
+end)
+
 H.test("/fpg games and /fpg rates", function()
     local _, env = Started()
     local function Type(text)
@@ -453,9 +492,11 @@ H.test("/fpg games and /fpg rates", function()
         { WSG, "loss", 15, 300, 1, { queue = 300 } }, { WSG, "loss", 30, 300, 1, { queue = 300, capped = true } } })
     local text = Type("games")
     Has(text, "Your last battlegrounds: 3 of 3")
-    Has(text, "Won Warsong Gulch: +600 Honor, +3 marks, +100 Rank Points; 15 min (queue 5 min); group of 2; "
-        .. "killing blows 4, deaths 1")
+    Has(text, "Won Warsong Gulch: +600 Honor Points, +3 Warsong Gulch Marks, +100 Rank Points; 15 min (queue 5 min); "
+        .. "group of 2; killing blows 4, deaths 1")
     H.eq(text:find("Honor cap reached") < text:find("Won Warsong Gulch"), true, "the newest first")
+    Has(P.Marked(env.printed[4]), "<green>Won Warsong Gulch<white>: +600 Honor Points, ")
+    Has(P.Marked(env.printed[3]), "<red>Lost Warsong Gulch<white>: +300 Honor Points, +1 Warsong Gulch Mark, ")
     text = Type("rates")
     Has(text, "Warsong Gulch: games 3 (won 1, lost 2, draws 0, left early 0), win rate 33%, 20 min a game and "
         .. "5 min in the queue")

@@ -409,7 +409,7 @@ local function VendorText(vendor)
     return string_format(vendor.unverified and L.VENDOR_UNVERIFIED or L.VENDOR, vendor.name, map, vendor.x, vendor.y)
 end
 
--- Print what every reward of the player's class costs, by kind and slot, and whether a vendor has shown it
+-- Print what every reward of the player's class costs, by kind and slot, and who sells it
 function ns.PrintPrices()
     local store = ns.GetStore()
     local class, faction = ns.ClassAndFaction()
@@ -417,28 +417,16 @@ function ns.PrintPrices()
         ns.PrintError(L.ERROR_PRICES)
         return
     end
-    local lines = ns.PriceList(store.prices, class, faction)
-    local confirmed, total = 0, 0
-    for _, line in ipairs(lines) do
-        confirmed, total = confirmed + line.confirmed, total + line.total
-    end
-    ns.Print(L.PRICES_HEADER, string_format(L.PRICES_CONFIRMED, confirmed, total))
+    ns.Print(L.PRICES_HEADER)
     local kind
-    for _, line in ipairs(lines) do
+    for _, line in ipairs(ns.PriceList(store.prices, class, faction)) do
         if line.kind ~= kind then
             kind = line.kind
             local vendor = ns.VendorOf(kind, faction)
-            print(string_format("  %s%s%s%s|r", COLOR.ORANGE, L.KINDS[kind], COLOR.YELLOW,
+            print(string_format("  %s%s%s%s|r", COLOR.YELLOW, L.KINDS[kind], COLOR.WHITE,
                 vendor and " - " .. VendorText(vendor) or ""))
         end
-        local state = L.NOT_CONFIRMED
-        if line.confirmed == line.total then
-            state = L.CONFIRMED
-        elseif line.confirmed > 0 then
-            state = string_format(L.PARTLY_CONFIRMED, line.confirmed, line.total)
-        end
-        print(string_format("    %s%s: %s%s%s (%s)|r", COLOR.YELLOW, L.SLOTS[line.slot], COLOR.ORANGE,
-            ns.PriceText(line.price), COLOR.YELLOW, state))
+        ns.PrintLine(L.SLOTS[line.slot] .. ": " .. ns.PriceText(line.price), "    ")
     end
 end
 

@@ -24,12 +24,33 @@ local table_concat = table.concat
 local table_remove = table.remove
 local table_sort = table.sort
 
-ns.COLOR = {
-    ORANGE = "|cFFFF8000",
-    YELLOW = "|cFFFFFF00",
-    RED = "|cFFFF0000",
-    GREY = "|cFF999999"
+-- Every color of the texts, { r, g, b }: orange is a warning (in the chat only the prefix), green what can be done now or
+-- a battleground won, red one lost, blue what is still to do or missing in a chat line (paler than a rare item's link)
+ns.TEXT_COLORS = {
+    ORANGE = { 1, 0.5, 0 },
+    YELLOW = { 1, 1, 0 },
+    WHITE = { 1, 1, 1 },
+    BLUE = { 0.5, 0.85, 1 },
+    GREEN = { 0.1, 1, 0.1 },
+    RED = { 1, 0.1, 0.1 },
+    GREY = { 0.6, 0.6, 0.6 },
+    ERROR = { 1, 0, 0 }
 }
+-- The same colors as the codes of a chat line
+ns.COLOR = {}
+for name, color in pairs(ns.TEXT_COLORS) do
+    ns.COLOR[name] = string_format("|cFF%02X%02X%02X", math_floor(color[1] * 255 + 0.5), math_floor(color[2] * 255 + 0.5),
+        math_floor(color[3] * 255 + 0.5))
+end
+
+-- What is still to do or missing, inside the white part of a chat line. The texts shared with the frames take it as their
+-- todo; without one they stay plain
+function ns.ToDo(text)
+    return ns.COLOR.BLUE .. text .. ns.COLOR.WHITE
+end
+function ns.Plain(text)
+    return text
+end
 
 --------------------------------------------------------------------------------
 -- Saved data
@@ -245,14 +266,14 @@ function ns.PriceFromCost(gold, entries)
     return price
 end
 
--- What an item costs and whether a vendor showed that price (else it is the shipped one); nil for an item without one
+-- What an item costs: the price a vendor showed, else the shipped one; nil for an item without one
 function ns.PriceOf(prices, id)
     local seen = type(prices) == "table" and prices[id]
     if type(seen) == "table" and type(seen.honor) == "number" then
-        return seen, true
+        return seen
     end
     local kind, slot = ns.KindOf(id)
-    return kind and ns.PRICES[kind][slot], false
+    return kind and ns.PRICES[kind][slot]
 end
 
 -- Keep an offer read at a vendor in prices. Returns the price known until now when the vendor asks another one
@@ -335,9 +356,8 @@ function ns.IsForClass(id, class, faction)
     return item ~= nil and bit ~= nil and item.faction == faction and HasClass(item.classes, bit)
 end
 
--- The prices of everything a class of a faction can buy, in the order of the kinds and slots: { { kind, slot, price,
--- confirmed = how many of its items a vendor showed at it, total = how many there are }, ... }. Items of one slot at
--- one price are one line
+-- The prices of everything a class of a faction can buy, in the order of the kinds and slots: { { kind, slot, price },
+-- ... }. Items of one slot at one price are one line
 function ns.PriceList(prices, class, faction)
     local lines, byKey = {}, {}
     local function Add(id)
@@ -345,15 +365,11 @@ function ns.PriceList(prices, class, faction)
         if not kind then
             return
         end
-        local price, confirmed = ns.PriceOf(prices, id)
+        local price = ns.PriceOf(prices, id)
         local key = kind .. slot .. ns.PriceText(price)
-        local line = byKey[key]
-        if not line then
-            line = { kind = kind, slot = slot, price = price, confirmed = 0, total = 0 }
-            byKey[key], lines[#lines + 1] = line, line
+        if not byKey[key] then
+            byKey[key], lines[#lines + 1] = true, { kind = kind, slot = slot, price = price }
         end
-        line.total = line.total + 1
-        line.confirmed = line.confirmed + (confirmed and 1 or 0)
     end
     for id in pairs(ns.ITEMS) do
         if ns.IsForClass(id, class, faction) then

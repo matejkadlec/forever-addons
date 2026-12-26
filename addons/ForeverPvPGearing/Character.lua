@@ -298,7 +298,7 @@ local function Notice(char)
     local held = ns.HeldItems(char)
     for _, seal in ipairs(lastHeld and ns.SealsUsed(lastHeld, held) or {}) do
         AddHistory(char, { item = seal.item, from = seal.from })
-        ns.Print(L.SEAL_USED, string_format(L.SEAL_USED_VALUE, ns.ItemText(seal.from) .. COLOR.ORANGE,
+        ns.Print(L.SEAL_USED, string_format(L.SEAL_USED_VALUE, ns.ItemText(seal.from) .. COLOR.WHITE,
             ns.ItemText(seal.item)))
     end
     lastHeld = held
@@ -312,7 +312,7 @@ local function Notice(char)
         AddHistory(char, { item = bought.item, count = bought.count, honor = price.honor, marks = price.marks,
             gold = price.gold })
         ns.Print(L.BOUGHT, string_format(bought.count > 1 and L.BOUGHT_SEVERAL or L.BOUGHT_VALUE,
-            ns.ItemText(bought.item) .. COLOR.ORANGE, ns.PriceText(price), bought.count))
+            ns.ItemText(bought.item) .. COLOR.WHITE, ns.PriceText(price), bought.count))
     end
 end
 
@@ -530,7 +530,7 @@ function ns.CharacterDebugLines()
     local owned = {}
     for id in pairs(ns.HeldItems(char)) do
         if ns.ITEMS[id] or ns.SEAL_SLOT[id] then
-            owned[#owned + 1] = ns.ItemText(id) .. COLOR.YELLOW
+            owned[#owned + 1] = ns.ItemText(id) .. COLOR.WHITE
         end
     end
     table.sort(owned)

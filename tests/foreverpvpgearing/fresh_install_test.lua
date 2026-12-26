@@ -10,8 +10,6 @@ local Has = P.Has
 
 local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 local FACTIONS = { "Alliance", "Horde" }
--- The one the window sends a new player to, whose prices confirm the plan's
-local QUARTERMASTERS = { Alliance = "Captain Dirgehammer", Horde = "Lady Palanseer" }
 -- Every command that only prints or shows
 local COMMANDS = { "plan", "weights", "skip", "unpin", "enchants", "enchants feet", "alerts", "way", "games", "rates",
     "prices", "debug", "help" }
@@ -83,6 +81,11 @@ local function Shown(env)
     return table.concat(texts, "\n")
 end
 
+-- No text says that a price is not confirmed: the shipped ones count (FRV-1115)
+local function NothingToConfirm(text)
+    H.eq(text:lower():find("confirmed", 1, true), nil, "no price to confirm")
+end
+
 -- Open the window and each of its tabs, and run the commands; returns the Plan tab's texts and { [command] = its answer }
 local function UseAll(ns, env)
     env.SlashCmdList.FPG("")
@@ -93,6 +96,7 @@ local function UseAll(ns, env)
     for i, tab in ipairs(frame.Tabs) do
         tab.scripts.OnClick(tab)
         H.eq(frame.selectedTab, i, "tab " .. i)
+        NothingToConfirm(Shown(env))
     end
     local answers = {}
     for _, command in ipairs(COMMANDS) do
@@ -101,6 +105,7 @@ local function UseAll(ns, env)
         env.Advance(10)
         answers[command] = P.Plain(env)
         H.eq(answers[command] ~= "", true, "/fpg " .. command .. " answers")
+        NothingToConfirm(answers[command])
     end
     ns.OpenSettings()
     env.Advance(1)
@@ -128,14 +133,18 @@ for _, class in ipairs(CLASSES) do
             local text, answers = UseAll(ns, env)
             Has(text, "Honor 0 of 25,000")
             Has(text, "Rank 0: 0 of 750 Rank Points")
-            Has(text, "No price of your class is confirmed yet: the plan uses the ones that come with the AddOn. Visit "
-                .. QUARTERMASTERS[faction] .. " to confirm them")
+            NothingToConfirm(text)
+            for _, step in ipairs(plan.steps) do
+                for _, id in ipairs(step.items) do
+                    NothingToConfirm(table.concat(ns.SoldByLines(id, faction, {}) or {}, "\n"))
+                end
+            end
             for command, answer in pairs(answers) do
                 H.eq(answer:find("Failed to", 1, true), nil, "/fpg " .. command .. " works")
             end
             Has(answers.plan, "Your next PvP reward:")
             Has(answers.plan, "Times: not known before 3 battlegrounds played to the end")
-            Has(answers.prices, "0 of")
+            Has(answers.prices, "Prices of your class's PvP rewards:")
             Has(answers.games, "No battleground recorded yet")
 
             -- the next login: what was saved is read again and gives the same plan
@@ -145,6 +154,34 @@ for _, class in ipairs(CLASSES) do
         end)
     end
 end
+
+H.test("the tracker and the alerts of who can buy at once: no price to confirm", function()
+    for _, who in ipairs({ { "HUNTER", "Alliance" }, { "MAGE", "Alliance" }, { "WARRIOR", "Horde" } }) do
+        local honor = 0
+        local _, env = Login(who[1], who[2], function(env)
+            NewPlayer(env)
+            env.C_CurrencyInfo = { GetCurrencyInfo = function(id)
+                return id == 1792 and { quantity = honor, maxQuantity = 25000 } or nil
+            end }
+            -- the rank the trinket needs
+            env.C_MajorFactions.GetMajorFactionProgressionInfo = function()
+                return { renownLevel = 5, renownReputationEarned = 0, renownLevelThreshold = 1500,
+                    currentWeekProgressiveMaxLevel = 12 }
+            end
+        end)
+        env.printed = {}
+        honor = 24000
+        env.FireEvent("CURRENCY_DISPLAY_UPDATE", 1792)
+        env.Advance(10)
+        local chat, shown = P.Plain(env), Shown(env)
+        Has(chat, "You can buy your PvP reward now:")
+        H.eq(env.ForeverPvPGearingTracker:IsShown(), true, "the tracker")
+        Has(shown, "you can buy it now")
+        H.eq(env.ForeverPvPGearingAlert:IsShown(), true, "the text on the screen")
+        NothingToConfirm(chat)
+        NothingToConfirm(shown)
+    end
+end)
 
 H.test("a fresh install while the game tells nothing yet but the class and faction", function()
     for _, class in ipairs(CLASSES) do

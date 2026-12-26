@@ -116,9 +116,9 @@ end
 -- The alerts
 --------------------------------------------------------------------------------
 
--- An item's name inside a chat line's orange value
+-- An item's name inside a chat line's white value
 local function Item(id)
-    return ns.ItemText(id) .. COLOR.ORANGE
+    return ns.ItemText(id) .. COLOR.WHITE
 end
 
 -- "[Premier Chainmail Pauldrons], Captain Dirgehammer, Champion's Hall, Stormwind (75.9, 66.9)"
@@ -144,7 +144,7 @@ local TELL = {
     end,
     real = function(due)
         local real = ns.StatusOf(ns.GetCharacter(), ns.GetDB()).real
-        ns.Print(string_format(L.ALERT_REAL, real.amount, real.cap), ns.PickLine(due.pick, Item))
+        ns.Print(string_format(L.ALERT_REAL, real.amount, real.cap), ns.PickLine(due.pick, Item, ns.ToDo))
     end,
     marks = function(due, plan, state)
         ns.Print(string_format(L.ALERT_MARKS, L.BATTLEGROUNDS[due.mark.battleground]),
@@ -155,7 +155,7 @@ local TELL = {
         ns.Print(L.ALERT_RANK, string_format(L.ALERT_RANK_VALUE, state.rank.level))
     end,
     weekly = function(due)
-        ns.Print(L.WEEKLY_NAME, ns.WeekText(due.week))
+        ns.Print(L.WEEKLY_NAME, ns.WeekText(due.week, ns.ToDo))
     end
 }
 

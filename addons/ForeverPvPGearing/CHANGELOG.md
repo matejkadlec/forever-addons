@@ -1,6 +1,6 @@
 # Changelog: Forever PvP Gearing
 
-## 1.2.3
+## 1.3.0
 
 First release on CurseForge.
 
@@ -13,5 +13,7 @@ First release on CurseForge.
 - Shows all your characters on one tab: the Honor, marks and rank of each as last seen, what is nearly full, and its next reward. Click one to see its plan
 - A small tracker on the screen, and alerts when you can buy your next reward or your Honor or marks are nearly full
 - Shows the way to the vendor, highlights your next reward there, and says on the tooltip of every PvP item where to buy it
+- The prices of every PvP reward come with the AddOn. If a vendor asks another price, theirs counts from then on and the chat tells you once
+- After each battleground the chat says what it gave and what is left for your next reward, with the names written out: "Lost Arathi Basin: +189 Honor Points, +1 Arathi Basin Mark, +25 Rank Points: 843 Honor Points and 10 Arathi Basin Marks to go for ...". A win is green, a loss red, and what is still missing light blue
 - Works for every class, Alliance and Horde. It never buys, queues or uses an item for you
 - Settings: `/fpg options`

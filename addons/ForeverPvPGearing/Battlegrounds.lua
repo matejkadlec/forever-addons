@@ -191,17 +191,11 @@ end
 -- A game from entering to leaving
 --------------------------------------------------------------------------------
 
--- "+588 Honor, +3 marks, +150 Rank Points": what a game gave, or a turn-in (ns.TurnInGain)
+-- "+588 Honor Points, +3 Warsong Gulch Marks, +150 Rank Points": what a game gave, or a turn-in (ns.TurnInGain)
 local function GainsText(game)
-    local parts, marks = {}, 0
-    for _, count in pairs(game.marks or {}) do
-        marks = marks + count
-    end
-    for _, gain in ipairs({ { game.honor or 0, L.GAIN_HONOR }, { marks, marks == 1 and L.GAIN_MARK or L.GAIN_MARKS },
-        { game.rank or 0, L.GAIN_RANK } }) do
-        if gain[1] > 0 then
-            parts[#parts + 1] = string_format(gain[2], ns.Thousands(gain[1]))
-        end
+    local parts = ns.ChatParts(game.honor, game.marks, game.rank)
+    for i, part in ipairs(parts) do
+        parts[i] = "+" .. part
     end
     if #parts == 0 then
         parts[1] = L.GAIN_NOTHING
@@ -213,8 +207,10 @@ local function GainsText(game)
 end
 ns.GainsText = GainsText
 
+-- "Won Warsong Gulch" in green, "Lost ..." in red, any other result in yellow; white goes on behind it
 local function ResultText(game)
-    return string_format(L.RESULTS[game.result] or L.RESULTS.unknown, L.BATTLEGROUNDS[game.battleground] or "?")
+    return COLOR[ns.RESULT_COLORS[game.result] or "YELLOW"] .. string_format(L.RESULTS[game.result] or L.RESULTS.unknown,
+        L.BATTLEGROUNDS[game.battleground] or "?") .. COLOR.WHITE
 end
 
 local function Start(char, battleground)
@@ -385,8 +381,8 @@ function ns.PrintGames()
         end
         local score = ScoreText(game)
         parts[#parts + 1] = score ~= "" and score or nil
-        print(string_format("  %s%s %s%s: %s%s|r", COLOR.YELLOW, date(L.GAME_DATE, game.entered), COLOR.ORANGE,
-            ResultText(game), COLOR.YELLOW, table_concat(parts, "; ")))
+        print(string_format("  %s%s %s: %s|r", COLOR.WHITE, date(L.GAME_DATE, game.entered), ResultText(game),
+            table_concat(parts, "; ")))
     end
 end
 
@@ -410,15 +406,14 @@ function ns.PrintRates()
             if one.wait then
                 length = length .. string_format(L.RATE_WAIT, Short(one.wait))
             end
-            print(string_format("  %s%s: %s%s, %s|r", COLOR.ORANGE, name, COLOR.YELLOW,
-                string_format(L.RATE_GAMES, one.games, one.wins, one.losses, one.draws, one.left,
-                    one.winRate and math_floor(one.winRate * 100 + 0.5) .. "%" or "?"), length))
+            ns.PrintLine(string_format("%s: %s, %s", name, string_format(L.RATE_GAMES, one.games, one.wins, one.losses,
+                one.draws, one.left, one.winRate and math_floor(one.winRate * 100 + 0.5) .. "%" or "?"), length))
             for _, kind in ipairs({ "game", "hour", one.wait and "queued" or nil }) do
-                print(string_format("    %s%s: %s|r", COLOR.YELLOW, L.RATE_KINDS[kind], RateText(one, kind)))
+                ns.PrintLine(L.RATE_KINDS[kind] .. ": " .. RateText(one, kind), "    ")
             end
         else
-            print(string_format("  %s%s: %s%s|r", COLOR.ORANGE, name, COLOR.YELLOW, string_format(L.RATE_UNKNOWN,
-                one.games - one.left, ns.RATE_KNOWN, Short(one.estimate))))
+            ns.PrintLine(name .. ": " .. string_format(L.RATE_UNKNOWN, one.games - one.left, ns.RATE_KNOWN,
+                Short(one.estimate)))
         end
     end
 end

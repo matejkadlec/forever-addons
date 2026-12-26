@@ -15,7 +15,6 @@ local ipairs = ipairs
 local next = next
 local pairs = pairs
 local pcall = pcall
-local print = print
 local setmetatable = setmetatable
 local tonumber = tonumber
 local type = type
@@ -546,20 +545,21 @@ end)
 --------------------------------------------------------------------------------
 
 local function Line(text, ...)
-    print(string_format("  %s%s|r", COLOR.YELLOW, string_format(text, ...)))
+    ns.PrintLine(string_format(text, ...))
 end
 
--- An item's link inside a yellow line
+-- An item's link inside the white part of a line
 local function Item(id)
-    return ns.ItemText(id) .. COLOR.YELLOW
+    return ns.ItemText(id) .. COLOR.WHITE
 end
 
--- What ns.StepLine and the other texts of Advice.lua and Stats.lua need besides the step, from a plan's info; name gives an item's name
-function ns.LineContext(info, name)
+-- What ns.StepLine and the other texts of Advice.lua and Stats.lua need besides the step, from a plan's info; name gives an item's name,
+-- todo colors what is missing (ns.ToDo in the chat, nil in the frames)
+function ns.LineContext(info, name, todo)
     local state = info.state
     return { play = state.play, rank = state.rank, rankTotals = state.rankTotals or ns.RANK_TOTALS,
         weekHours = info.weekHours, weekLeft = state.weekLeft, pace = info.pace, paceEstimate = info.paceEstimate,
-        prices = state.prices, faction = state.faction, week = info.week, name = name }
+        faction = state.faction, week = info.week, name = name, todo = todo }
 end
 
 local function Points(gain)
@@ -582,8 +582,9 @@ local function AmountText(amount)
     return text ~= "" and text or L.PLAN_NOTHING
 end
 
--- Why a step stands where it does, nil when its worth an hour is all there is to it (level: the rank held)
-function ns.StepReason(step, level)
+-- Why a step stands where it does, nil when its worth an hour is all there is to it (level: the rank held; todo:
+-- as for ns.LineContext)
+function ns.StepReason(step, level, todo)
     local parts = {}
     if step.why then
         parts[1] = L.PLAN_WHY[step.why]
@@ -592,7 +593,7 @@ function ns.StepReason(step, level)
         parts[#parts + 1] = string_format(L.PLAN_BONUS, bonus.pieces)
     end
     if step.rank > level and step.wait ~= 0 then
-        parts[#parts + 1] = string_format(L.PLAN_WAITS, step.rank)
+        parts[#parts + 1] = string_format(L.PLAN_WAITS, (todo or ns.Plain)(string_format(L.TO_GO_RANK, step.rank)))
     end
     return #parts > 0 and table_concat(parts, ", ") or nil
 end
@@ -601,12 +602,8 @@ end
 local function PrintAim(aim, info, level)
     ns.Print(L.PLAN_AIM, ns.ItemsText(aim, Item))
     Line(L.PLAN_WORTH, Points(aim.gain), AmountText(aim.price))
-    local text, warning = ns.StepLine(aim, ns.LineContext(info, Item))
-    Line("%s", text)
-    if warning then
-        print(string_format("  %s%s|r", COLOR.ORANGE, warning))
-    end
-    local reason = ns.StepReason(aim, level)
+    Line("%s", ns.StepLine(aim, ns.LineContext(info, Item, ns.ToDo)))
+    local reason = ns.StepReason(aim, level, ns.ToDo)
     if reason then
         Line(L.PLAN_REASON, reason)
     end
@@ -652,11 +649,11 @@ local function PrintPicks(now)
                 Line("%s", L.PLAN_PICKS)
             end
             shown = shown + 1
-            Line(L.PLAN_PICK, Points(entry.gain), ns.PickLine(entry, Item))
+            Line(L.PLAN_PICK, Points(entry.gain), ns.PickLine(entry, Item, ns.ToDo))
         end
     end
     for _, beaten in ipairs(now.beaten) do
-        Line(L.PLAN_BEATEN, Item(beaten.id), ns.BetterText(beaten.pick, Item))
+        Line(L.PLAN_BEATEN, Item(beaten.id), ns.BetterText(beaten.pick, Item, ns.ToDo))
     end
 end
 
@@ -678,7 +675,7 @@ function ns.PrintPlan()
         end
         for i = first, last do
             local step = now.steps[i]
-            local reason = ns.StepReason(step, level)
+            local reason = ns.StepReason(step, level, ns.ToDo)
             Line("%d. %s", i, string_format(L.PLAN_STEP, ns.ItemsText(step, Item), Points(step.gain), AmountText(step.price),
                 step.at and string_format(L.PLAN_FROM_NOW, ns.HoursText(step.at)) or L.PLAN_HOURS_UNKNOWN) .. (reason and "; " .. reason or ""))
         end
@@ -798,7 +795,7 @@ end
 function ns.PinReward(text)
     WithReward(text, function(char, reward)
         if ns.OwnedRewards(char)[reward] then
-            ns.PrintError(string_format(L.ERROR_OWNED, ns.ItemText(reward) .. COLOR.RED))
+            ns.PrintError(string_format(L.ERROR_OWNED, ns.ItemText(reward) .. COLOR.ERROR))
             return
         end
         ns.SetPin(reward)

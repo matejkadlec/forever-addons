@@ -36,12 +36,13 @@ local SLASH_COMMAND = "/fpg"
 -- Messages
 --------------------------------------------------------------------------------
 
--- Format general messages with prefix and optional value
+-- Format general messages with prefix and optional value: what the line is about yellow, the rest white. What is still to
+-- do or missing is light blue inside the value (ns.ToDo), and only the prefix is orange (FRV-1116)
 local function FormatMessage(prefix, msg, value)
     if type(prefix) ~= "string" or type(msg) ~= "string" then return "" end
     local formattedPrefix = string_format("%s[%s]", COLOR.ORANGE, prefix)
     if value then
-        return string_format("%s %s%s %s%s|r", formattedPrefix, COLOR.YELLOW, msg, COLOR.ORANGE, value)
+        return string_format("%s %s%s %s%s|r", formattedPrefix, COLOR.YELLOW, msg, COLOR.WHITE, value)
     end
     return string_format("%s %s%s|r", formattedPrefix, COLOR.YELLOW, msg)
 end
@@ -49,12 +50,19 @@ end
 -- Format error messages with colored prefix and red body
 local function FormatErrorMessage(prefix, msg)
     if type(prefix) ~= "string" or type(msg) ~= "string" then return "" end
-    return string_format("%s[%s] %s%s %s|r", COLOR.ORANGE, prefix, COLOR.RED, L.FAILED_TO, msg)
+    return string_format("%s[%s] %s%s %s|r", COLOR.ORANGE, prefix, COLOR.ERROR, L.FAILED_TO, msg)
 end
 
 -- Print a message with the AddOn prefix
 function ns.Print(msg, value)
     print(FormatMessage(ADDON_PREFIX, msg, value))
+end
+
+-- Print a line of a list, without the prefix: what stands before its first colon yellow, the rest white. A line that
+-- names an item or a color before a colon is all white
+function ns.PrintLine(text, indent)
+    local label, rest = text:match("^([^:|]+:)(.*)$")
+    print(string_format("%s%s%s%s|r", indent or "  ", label and COLOR.YELLOW .. label or "", COLOR.WHITE, rest or text))
 end
 
 -- Print an error message with the AddOn prefix
@@ -313,7 +321,7 @@ local function PrintDebug()
     lines[#lines + 1] = ns.PricesDebugText()
     lines[#lines + 1] = "reward data: build " .. ns.DATA_BUILD
     for _, line in ipairs(lines) do
-        print("  " .. COLOR.YELLOW .. line .. "|r")
+        ns.PrintLine(line)
     end
 end
 
@@ -336,8 +344,8 @@ local function SwitchAlert(name)
     end
     ns.Print(L.ALERTS_HEADER)
     for _, alert in ipairs(ns.ALERTS) do
-        print(string_format("  %s%s %s- %s: %s%s|r", COLOR.ORANGE, alert.name, COLOR.YELLOW, L.ALERT_NAMES[alert.name],
-            COLOR.ORANGE, ns.GetDB()[alert.key] and L.ON or L.OFF))
+        print(string_format("  %s%s %s- %s: %s|r", COLOR.YELLOW, alert.name, COLOR.WHITE, L.ALERT_NAMES[alert.name],
+            ns.GetDB()[alert.key] and L.ON or L.OFF))
     end
 end
 
@@ -417,7 +425,7 @@ local function PrintHelp()
         { " debug", L.HELP_DEBUG },
         { " help", L.HELP_HELP }
     }) do
-        print(string_format("  %s%s%s %s- %s|r", COLOR.ORANGE, SLASH_COMMAND, line[1], COLOR.YELLOW, line[2]))
+        print(string_format("  %s%s%s %s- %s|r", COLOR.YELLOW, SLASH_COMMAND, line[1], COLOR.WHITE, line[2]))
     end
 end
 

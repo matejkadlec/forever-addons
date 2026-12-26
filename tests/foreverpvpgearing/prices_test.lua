@@ -71,9 +71,8 @@ H.test("the shipped prices by slot and quality are those seen in the Champion's 
     local ns = Load()
     local checked = 0
     for id, seen in pairs(SEEN) do
-        local price, confirmed = ns.PriceOf({}, id)
+        local price = ns.PriceOf({}, id)
         H.same({ honor = price.honor, marks = price.marks, gold = price.gold }, SeenPrice(seen), "price of " .. id)
-        H.eq(confirmed, false, "not confirmed")
         checked = checked + 1
     end
     H.eq(checked, 42, "every offer of the three quartermasters")
@@ -130,23 +129,26 @@ H.test("a visit saves each reward's price with its vendor, and nothing else", fu
         [272715] = { honor = 7500, marks = { [WARSONG] = 10 }, vendor = 12777, time = 1797500000, purchasable = true,
             rankLine = 0 }
     }, "prices")
-    H.eq(#env.printed, 0, "the shipped prices confirmed: nothing to tell")
+    H.eq(#env.printed, 0, "the prices known already: nothing to tell")
 end)
 
-H.test("a price seen wins over the shipped one and is told once", function()
+H.test("a price seen wins over the shipped one everywhere and is told once", function()
     local ns, env = Load()
     Merchant(env, { { id = 272830, cost = { { "honor", 5000 }, { WARSONG, 12 } } } })
     env.FireEvent("MERCHANT_SHOW")
     H.eq(P.Plain(env), "[FPG] The vendor asks another price now: Blue armor, Wrist: 5,000 Honor + 12 Warsong Gulch marks "
         .. "(was 4,500 Honor + 10 Warsong Gulch marks)", "told")
-    local price, confirmed = ns.PriceOf(env.ForeverPvPGearingDB.prices, 272830)
+    local prices = env.ForeverPvPGearingDB.prices
+    local price = ns.PriceOf(prices, 272830)
     H.eq(price.honor .. "," .. price.marks[WARSONG], "5000,12", "the vendor's price")
-    H.eq(confirmed, true, "confirmed")
+    H.eq(ns.SoldByLines(272830, "Alliance", prices)[3], "12 WSG Marks + 5,000 Honor", "on the tooltip")
     env.FireEvent("MERCHANT_UPDATE")
     env.Advance(1)
     env.FireEvent("MERCHANT_CLOSED")
     env.FireEvent("MERCHANT_SHOW")
     H.eq(#env.printed, 1, "once")
+    env.SlashCmdList.FPG("prices")
+    Has(P.Plain(env), "    Wrist: 5,000 Honor + 12 Warsong Gulch marks")
 end)
 
 H.test("an offer hidden, not loaded or not whole is left out and read again", function()
@@ -209,22 +211,23 @@ H.test("nothing is read while the AddOn is off or without the merchant's functio
     H.same(env.ForeverPvPGearingDB.prices, {}, "no functions")
 end)
 
-H.test("/fpg prices: the class's prices by kind and slot, the vendor, confirmed or not", function()
+H.test("/fpg prices: the class's prices by kind and slot, and the vendor", function()
     local _, env = Load(nil, { prices = { [272830] = { honor = 4500, marks = { [WARSONG] = 10 } },
         [272698] = { honor = 4500, marks = { [ARATHI] = 10 } } } }, function(env)
         env.maps[1453] = { name = "Stormwind City" }
     end)
     env.SlashCmdList.FPG("prices")
     local text = P.Plain(env)
-    Has(text, "[FPG] Prices of your class's PvP rewards: 2 of ")
+    Has(text, "[FPG] Prices of your class's PvP rewards:\n")
     Has(text, "Blue armor - Captain Dirgehammer, Stormwind City 75.9, 66.9")
-    Has(text, "    Wrist: 4,500 Honor + 10 Warsong Gulch marks (confirmed)")
-    Has(text, "    Head: 9,000 Honor + 15 Alterac Valley marks (not confirmed)")
-    Has(text, "    Back: 4,500 Honor + 10 Arathi Basin marks (1 of 2 confirmed)")
+    Has(text, "    Wrist: 4,500 Honor + 10 Warsong Gulch marks\n")
+    Has(text, "    Head: 9,000 Honor + 15 Alterac Valley marks\n")
+    Has(text, "    Back: 4,500 Honor + 10 Arathi Basin marks\n")
     Has(text, "Seals - Captain Dirgehammer")
-    Has(text, "    Trinket: 5,250 Honor + 1g 50s (not confirmed)")
+    Has(text, "    Trinket: 5,250 Honor + 1g 50s\n")
     Has(text, "Weapons - Captain O'Neal")
-    Has(text, "    Ranged: 12,000 Honor + 10 Darkspear Islands marks (not confirmed)")
+    Has(text, "    Ranged: 12,000 Honor + 10 Darkspear Islands marks")
+    H.eq(text:find("confirmed", 1, true), nil, "no word on where a price is from")
     H.eq(text:find("Shield"), nil, "no shield for a hunter")
     H.eq(text:find("Blue armor") < text:find("Seals") and text:find("Seals") < text:find("Accessories"), true, "order")
     -- the Horde's vendors are not verified

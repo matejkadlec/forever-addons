@@ -298,6 +298,31 @@ H.test("the tab: the period, the queue's switch, the order, the last games", fun
     H.eq(tab.pace:GetText(), "The game does not tell your rank now", "no rank")
     tab.rows[4].scripts.OnEnter(tab.rows[4])
     H.same(env.tip, { "Draws: 0, left early: 0. The Honor comes from 3 of 3 games" }, "a row's tooltip")
+    -- the results' colors, set again when a row is used for another game; the totals above have none
+    local function Watch(cell) function cell:SetTextColor(r, g, b) self.color = r .. " " .. g .. " " .. b end end
+    for i = 1, 4 do Watch(tab.games[i].cells[3]) end
+    for _, row in ipairs(tab.rows) do
+        for _, cell in ipairs(row.cells) do Watch(cell) end
+    end
+    local function Results()
+        local list = {}
+        for i = 1, 4 do list[i] = tab.games[i].cells[3]:GetText() .. " " .. tab.games[i].cells[3].color end
+        return table.concat(list, ", ")
+    end
+    local WON, LOST, OTHER = "Won 0.1 1 0.1", "Lost 1 0.1 0.1", " 1 1 1"
+    Click(tab.gamesHeader.buttons[1])
+    H.eq(Results(), table.concat({ WON, LOST, LOST, WON }, ", "), "the newest first")
+    Click(tab.gamesHeader.buttons[4])
+    Click(tab.gamesHeader.buttons[4])
+    H.eq(Results(), table.concat({ LOST, WON, WON, LOST }, ", "), "another order")
+    local saved = env.ForeverPvPGearingDB.characters[ME].games
+    saved[1].result, saved[2].result, saved[3].result = "draw", "left", "unknown"
+    Click(tab.gamesHeader.buttons[4])
+    local results = Results()
+    for _, text in ipairs({ "Draw" .. OTHER, "Left" .. OTHER, "?" .. OTHER, WON }) do Has(results, text) end
+    for _, row in ipairs(tab.rows) do
+        for _, cell in ipairs(row.cells) do H.eq(cell.color, nil, "no color in the table") end
+    end
 end)
 
 H.test("Reset statistics asks in the window, and deletes only on Delete", function()

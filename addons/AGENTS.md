@@ -77,6 +77,7 @@ When a file is split is the size rule's ([root guide, Coding Rules](../AGENTS.md
 - Regular message text: **yellow** (`|cFFFFFF00`)
 - Important values (names, creature types, numbers): **orange** (`|cFFFF8000`)
 - Error text: **red** (`|cFFFF0000`) with same orange prefix, body starts with `Failed to ...`
+- The exception is ForeverPvPGearing (FRV-1116, the maintainer's request): only its prefix is orange, what a line is about is yellow, the rest white and what is still to do or missing light blue, its help and lists included ([its guide](ForeverPvPGearing/AGENTS.md#chat-lines)). Do not turn it back, and do not carry it over to another AddOn without his word
 - Messages are built by a `FormatMessage(prefix, msg, value)` / `FormatErrorMessage(prefix, msg)` pair (ForeverTweaks wraps them with a fixed prefix as `FTW.FormatMessage(msg, value)` / `FTW.Print`)
 - No AddOn prints a loading message of its own: the shared file prints one line for all of them at every load (`[JFA] Jim's Forever AddOns: 5 loaded [versions]`, with one AddOn `[JFA] Jim's Forever AddOns: ForeverTweaks v1.8.0 loaded`; see [Shared file](#shared-file-jimsforeveraddonslua))
   - The versions are read from the `.toc` via `C_AddOns.GetAddOnMetadata`

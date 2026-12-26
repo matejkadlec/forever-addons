@@ -1,7 +1,8 @@
 -- ForeverPvPGearing loaded whole on a faked client for its tests: Load(settings, data, before) returns the namespace
 -- and its environment after the login (before(env) changes the client's answers first), SECRET is a hidden value,
--- Plain(env) the chat without color codes, Has(text, part) fails without the part. Timers run when the clock reaches
--- them: env.Advance(seconds)
+-- Plain(env) the chat without color codes, Marked(text) a text with its colors by name, Has(text, part) fails without the
+-- part. Timers run when the clock reaches them: env.Advance(seconds). Every line any test prints is checked for its
+-- colors (CheckLine)
 local H = require("harness")
 
 local P = { SECRET = { "secret" } }
@@ -14,9 +15,25 @@ for line in io.lines(FOLDER .. "/ForeverPvPGearing.toc") do
     if file and file ~= "JimsForeverAddOns.lua" then P.FILES[#P.FILES + 1] = (file:gsub("\\", "/")) end
 end
 
+-- The rule of every chat line (FRV-1116): orange is the prefix only (and the shared settings code's [Undo] link), and a
+-- color follows every link
+local function CheckLine(line)
+    local rest = line:gsub("^|cFFFF8000%[FPG%] ", ""):gsub("|cFFFF8000|Haddon:.-|h%[Undo%]|h", "")
+    if rest:upper():find("|CFFFF8000", 1, true) then
+        error("orange behind the prefix: " .. line, 3)
+    elseif rest:find("|r[^|]") then
+        error("no color behind a link: " .. line, 3)
+    end
+end
+
 function P.Load(settings, data, before)
     local ns, env = H.LoadAddon(FOLDER, P.FILES, function(env)
         env.ForeverPvPGearingSettings, env.ForeverPvPGearingDB = settings, data
+        local show = env.print
+        env.print = function(line)
+            CheckLine(line)
+            show(line)
+        end
         env.issecretvalue = function(value) return value == P.SECRET end
         env.UnitGUID = function(unit)
             if unit == "player" then return "Player-6842-0B57A1" end
@@ -115,6 +132,15 @@ end
 
 function P.Plain(env)
     return (table.concat(env.printed, "\n"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+-- A text with its color codes as names: "<orange>[FPG] <yellow>Field of Honor: <white>week 1 ..."
+local COLORS = { FF8000 = "orange", FFFF00 = "yellow", FFFFFF = "white", ["80D9FF"] = "blue", ["1AFF1A"] = "green",
+    FF1A1A = "red", FF0000 = "error", ["0070DD"] = "rare" }
+function P.Marked(text)
+    return (text:gsub("|c[fF][fF](%x%x%x%x%x%x)", function(code)
+        return "<" .. (COLORS[code:upper()] or code) .. ">"
+    end):gsub("|r", ""))
 end
 
 function P.Has(text, part)

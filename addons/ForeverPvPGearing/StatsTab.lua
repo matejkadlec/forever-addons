@@ -56,6 +56,11 @@ end
 local function SetRow(row, columns, entry, unknown, queue)
     for i, column in ipairs(columns) do
         row.cells[i]:SetText(ns.CellText(column, entry, unknown, queue))
+        -- a row is used again for another game: its color is set each time
+        if column.color then
+            local color = column.color(entry)
+            row.cells[i]:SetTextColor(color[1], color[2], color[3])
+        end
     end
 end
 
