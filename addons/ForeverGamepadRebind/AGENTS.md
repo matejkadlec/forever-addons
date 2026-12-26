@@ -2,7 +2,7 @@
 
 > **Scope:** the ForeverGamepadRebind AddOn. The root [`AGENTS.md`](../../AGENTS.md) and [`addons/AGENTS.md`](../AGENTS.md) apply here and are not repeated.
 >
-> **Maintenance:** update this guide when a file, the default layout, a rule of Save or Apply, the override keybindings, the saved settings, a slash command or the Gamepad UI facts it rests on change; the user-facing description lives in the root [`README.md`](../../README.md).
+> **Maintenance:** update this guide when a file, the default layout, a rule of Save or Apply, the override keybindings, the saved settings, a slash command or the Gamepad UI facts it rests on change; the user-facing description lives in the root [`README.md`](../../README.md) and, for the players on CurseForge, in this folder's [`README.md`](README.md).
 
 The keyboard layout on the gamepad (FRV-227; label `forever-gamepad-rebind`, shortname FGR, `/fgr`): each row of a table gives the action a keyboard key runs a pad button or chord as its **second** keybinding. The API facts it rests on are in [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md#gamepad-and-keybindings); none of them is verified in game yet.
 

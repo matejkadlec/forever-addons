@@ -129,6 +129,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - `/fta options` opens the settings panel: `Jim's Forever AddOns -> Tracking Aid`, a tooltip on each option, for all characters or [per character](#shared-by-all-minimap-button-and-jfa), with `Defaults`
 - Type `/fta help` for a list of available commands
 - Renamed from **ForeverTracking** (`/ftr`) in 2.0.0: when updating, delete the old `ForeverTracking` folder from your AddOns folder (its setting is not carried over: if you had disabled it, run `/fta off` again)
+- Its own guide for players: [`addons/ForeverTrackingAid/README.md`](addons/ForeverTrackingAid/README.md)
 
 > ℹ️ This AddOn only activates if logged in as a Hunter.
 
@@ -152,6 +153,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fri debug` prints the raw range readings of your target
   - `/fri help` shows help
 - Settings panel: `Jim's Forever AddOns -> Range Indicator` with every option above, a tooltip on each, for all characters or [per character](#shared-by-all-minimap-button-and-jfa), with `Defaults`, `Import` and `Export`
+- Its own guide for players: [`addons/ForeverRangeIndicator/README.md`](addons/ForeverRangeIndicator/README.md)
 
 > ℹ️ This AddOn only activates if logged in as a Hunter. Enemy nameplates must be shown, the marker appears as far as your target's nameplate is visible.
 
@@ -607,7 +609,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fgr debug` prints every gamepad button and chord you press and what it runs (for testing), `/fgr debug` again stops it
   - `/fgr help` shows help
 - Settings panel: `Jim's Forever AddOns -> Gamepad Rebind`: `Settings for` (all characters or this one), `Import` and `Export` (the table included), `Defaults` (asks first and leaves the table), enable, a button that opens the table, `Button names`, and under Troubleshooting `Take priority over the Gamepad UI`
-- Standalone; written from scratch for Forever
+- Standalone; written from scratch for Forever; its own guide for players: [`addons/ForeverGamepadRebind/README.md`](addons/ForeverGamepadRebind/README.md)
 
 ### ForeverPvPGearing
 
@@ -652,7 +654,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - One chat line per run that changed something: `[FSB] Took 1 macro off (Repent), put 2 back (Shock, Favor)`
 - `/fsb off` puts back every macro it holds, so your bars are as they would be without the AddOn; `/fsb undo` puts back what the last run took off
 - **One action bar manager at a time:** an AddOn that saves and restores whole bars per spec (Spec Keeper, Barkeep, Myslot) would undo these changes, and this one theirs
-- **Not yet tested in the game:** it is written against the game's interface code, and what the game itself does to the bars on a swap is still to be measured. `/fsb debug` writes down what happens around a swap; if it ever takes off a macro it should not, `/fsb undo` or `/fsb off` puts it back
+- **New, and hardly tried in the game yet:** it is written against the game's interface code, and what the game itself does to the bars on a swap is still to be measured. `/fsb debug` writes down what happens around a swap; if it ever takes off a macro it should not, `/fsb undo` or `/fsb off` puts it back
 - Slash commands:
   - `/fsb` shows help
   - `/fsb on` and `/fsb off` enable/disable the AddOn without reloading the UI (off: every macro it holds goes back)
@@ -663,7 +665,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fsb debug` starts a log of what the game does to your action bars (for testing), `/fsb debug` again stops it; `/reload` saves it
   - `/fsb help` shows help
 - Settings panel: `Jim's Forever AddOns -> Spec Bars`: enable, "Put macros back when the spec returns", "Chat messages" (Off, Changes, All), and a `Defaults` button
-- Standalone; written from scratch for Forever
+- Standalone; written from scratch for Forever; its own guide for players: [`addons/ForeverSpecBars/README.md`](addons/ForeverSpecBars/README.md)
 
 ## 🧩 Backported AddOns
 
@@ -744,7 +746,7 @@ This repository is developed with AI agents (Claude Code): the maintainer plans 
 - **My AddOns** (everything in `addons/`) and the rest of this repository (scripts, tests, tools, services, documentation): All Rights Reserved, Copyright (c) 2026 Matěj Kadlec, see [`LICENSE`](LICENSE)
   - You may download the released AddOns and use them in your own game client
   - Copying, changing, redistributing or republishing the code or the AddOns needs my written permission: ask in an issue or by email ([Feedback](#-feedback))
-  - ForeverCampFeatures, ForeverCraftQueue, ForeverEnhancedMailbox, ForeverFreeMarket, ForeverPvPGearing and ForeverSpellTimers carry the same notice in their own folders ([`addons/ForeverCampFeatures/LICENSE`](addons/ForeverCampFeatures/LICENSE), [`addons/ForeverCraftQueue/LICENSE`](addons/ForeverCraftQueue/LICENSE), [`addons/ForeverEnhancedMailbox/LICENSE`](addons/ForeverEnhancedMailbox/LICENSE), [`addons/ForeverFreeMarket/LICENSE`](addons/ForeverFreeMarket/LICENSE), [`addons/ForeverPvPGearing/LICENSE`](addons/ForeverPvPGearing/LICENSE), [`addons/ForeverSpellTimers/LICENSE`](addons/ForeverSpellTimers/LICENSE)), so it travels with their downloads
+  - Every AddOn on CurseForge carries the same notice in its own folder (for example [`addons/ForeverCampFeatures/LICENSE`](addons/ForeverCampFeatures/LICENSE)), so it travels with its download
 - **Third-party libraries embedded in my AddOns** keep the licenses of their authors:
   - ForeverFreeMarket: LibAHTab-1-0, MIT ([its `LICENSE`](addons/ForeverFreeMarket/Libs/LibAHTab-1-0/LICENSE)), and LibStub, public domain (its header)
   - ForeverRangeIndicator: LibRangeCheck-3.0, MIT ([its `LICENSE`](addons/ForeverRangeIndicator/Libs/LibRangeCheck-3.0/LICENSE)), and LibStub, public domain (its header)
