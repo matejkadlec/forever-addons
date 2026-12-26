@@ -39,7 +39,7 @@ local LIST = {
     { path = "chatCopy", kind = "boolean", default = true, group = "Chat copy", tweak = "ChatCopy",
         label = "Copy text from the chat" },
     { path = "chatCopyClick", kind = "boolean", default = true, group = "Chat copy", tweak = "ChatCopy",
-        label = "Click on a channel's name copies its line" },
+        label = "Click on a line copies it" },
 
     -- a scale is kept while its switch is off
     { path = "mapArrow", kind = "boolean", default = true, label = "Custom world map arrow size", group = "Player arrows",

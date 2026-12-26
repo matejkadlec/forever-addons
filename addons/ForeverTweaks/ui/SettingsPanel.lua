@@ -306,9 +306,10 @@ local function BuildCards(column)
     Check(copy, { path = "chatCopy", tip = "Lines of the chat as plain text in a small window, for Ctrl+C. /ftw copy or a key "
         .. "(Options > Keybindings) opens it with every line of the chat window, also what AddOns printed. Off: the click "
         .. "below, the command and the key do nothing." })
-    Check(copy, { path = "chatCopyClick", indent = INDENT, Why = WhyWithout("chatCopy"), tip = "A click on a channel's name, "
-        .. "such as [2. Trade], puts that line into the window, a click on another one adds it below. The click then no "
-        .. "longer opens the chat input on that channel; right-click and Shift+click do what they always did." })
+    Check(copy, { path = "chatCopyClick", indent = INDENT, Why = WhyWithout("chatCopy"), tip = "A click into the text "
+        .. "of a line puts it into the window, a click on another line adds it below. A click on a player's name, an item or "
+        .. "another link does what it always did; only a channel's name, such as [2. Trade], copies its line too and no longer "
+        .. "opens the chat input. Right-click and Shift+click stay the game's." })
     EndCard(copy)
 
     local arrows = Card(column, "Player arrows")

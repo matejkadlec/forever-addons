@@ -1,24 +1,29 @@
 local _, FTW = ...
 
--- Copy text from the chat (FRV-1113), after WarmaneChatCopy: a click on a channel's name puts that line into a small
--- window as plain text, /ftw copy and a key open it with every line the chat window holds.
--- The chat itself is only read. The game opens the chat input on a click on a channel's name, and closing that input
--- again from an AddOn would taint it (messages could no longer be sent while the chat is locked). So the click never
--- gets there: while the mouse is over a channel's name, an invisible button of ours lies on that name and takes the left
--- click. For the same reason the window never takes the cursor away from a chat input that has it.
+-- Copy text from the chat (FRV-1113, FRV-1156), after WarmaneChatCopy: a click into the text of a line puts that line
+-- into a small window as plain text, /ftw copy and a key open it with every line the chat window holds.
+-- The chat itself is only read, and it takes no mouse of its own: while the mouse is on a line's text, an invisible button
+-- of ours lies there and takes the left click. It covers one row between two links, never a player's name, an item or
+-- the empty part of the window, so all of those stay the game's. Only a channel's name is ours too: the game opens the
+-- chat input on a click on it, and closing that input again from an AddOn would taint it (messages could no longer be
+-- sent while the chat is locked). For the same reason the window never takes the cursor away from a chat input that has it.
 
 local type = type
 local tostring = tostring
 local string_format = string.format
 local table_concat = table.concat
+local math_abs, math_max, math_min = math.abs, math.max, math.min
 
 local WINDOW_NAME = "ForeverTweaksChatCopy"
 local WINDOW_WIDTH, WINDOW_HEIGHT = 560, 300
 local HIDDEN_LINE = "(hidden by the game)" -- in place of a line the client keeps secret
+local LOOK_INTERVAL = 0.1 -- seconds between two looks at what the mouse is on
+local DRAG_LIMIT = 5      -- a press that moves the cursor further than this is no click
 
 local window, box        -- the copy window and its edit box, made at the first use
-local catcher            -- the invisible button over a channel's name
-local namesSeen, namesClicked = 0, 0 -- for /ftw debug
+local catcher            -- the invisible button over a line's text
+local ticker             -- looks for the line under the mouse while clicks copy
+local linesSeen, linesClicked, lastLook = 0, 0, "none" -- for /ftw debug
 
 --------------------------------------------------------------------------------
 -- A chat line as plain text
@@ -256,7 +261,7 @@ function FTW.OpenChatCopy()
 end
 
 --------------------------------------------------------------------------------
--- The click on a channel's name
+-- The click on a line
 --------------------------------------------------------------------------------
 
 local function IsClickOn()
@@ -272,6 +277,162 @@ local function IsAnySecret(...)
     return false
 end
 
+-- The chat window under the mouse
+local function FindChatFrame()
+    for i = 1, #CHAT_FRAMES do
+        local chatFrame = _G[CHAT_FRAMES[i]]
+        if chatFrame and chatFrame:IsVisible() then
+            local isOver = chatFrame:IsMouseOver()
+            if not issecretvalue(isOver) and isOver then
+                return chatFrame
+            end
+        end
+    end
+    return nil
+end
+
+-- Whether the mouse is on a button that lies on the chat window's last lines: its corner to resize it, the arrow down
+local function IsOnChatButton(chatFrame)
+    local resize, down = chatFrame.ResizeButton, chatFrame.ScrollToBottomButton
+    return resize and resize:IsVisible() and resize:IsMouseOver() or down and down:IsVisible() and down:IsMouseOver() or false
+end
+
+-- The line (font string) at a point of the chat window, with its place. A line above a hidden one has a secret place
+local function FindLine(chatFrame, x, y)
+    local lines = chatFrame.visibleLines
+    for i = 1, type(lines) == "table" and #lines or 0 do
+        local region = lines[i]
+        local isVisible = region:IsVisible()
+        if not issecretvalue(isVisible) and isVisible then
+            local left, bottom, width, height = region:GetRect()
+            if left and not IsAnySecret(left, bottom, width, height)
+                and x >= left and x < left + width and y >= bottom and y < bottom + height then
+                return region, left, bottom, width, height
+            end
+        end
+    end
+    return nil
+end
+
+-- Where the text of the line looked at last lies: rows and links are places { left, bottom, width, height } measured from
+-- the line's bottom left corner. Read once per line, not at every look
+local measured = { links = {} }
+
+local function Measure(region, text, width, height)
+    if measured.region == region and measured.text == text and measured.width == width and measured.height == height then
+        return measured
+    end
+    measured.region, measured.text, measured.width, measured.height = region, text, width, height
+    measured.rows = region:CalculateScreenAreaFromCharacterSpan(1, #text + 1)
+    wipe(measured.links)
+    -- "||" is a "|" the chat shows and starts no code
+    local codes = text:gsub("||", "  ")
+    local first, last, link = codes:find("|H(.-)|h.-|h")
+    while first do
+        if not link:find("^channel:") then
+            local areas = region:CalculateScreenAreaFromCharacterSpan(first, last + 1)
+            if not areas or issecretvalue(areas) then
+                -- a link that cannot be placed could be anywhere in the line
+                measured.rows = nil
+                break
+            end
+            for i = 1, #areas do
+                tinsert(measured.links, areas[i])
+            end
+        end
+        first, last, link = codes:find("|H(.-)|h.-|h", last + 1)
+    end
+    if not measured.rows then
+        -- the client could not tell (yet): the next look asks again
+        measured.region = nil
+    end
+    return measured
+end
+
+-- The stretch of text around a point of a line, up to the links beside it: left, right, bottom, top. Nothing and why when
+-- the point is on a link or beside the text
+local function FindStretch(places, x, y)
+    local rows = places.rows
+    if not rows or issecretvalue(rows) then
+        return nil, "a line without a place"
+    end
+    for i = 1, #rows do
+        local row = rows[i]
+        local left, right, bottom, top = row.left, row.left + row.width, row.bottom, row.bottom + row.height
+        if x >= left and x < right and y >= bottom and y < top then
+            for j = 1, #places.links do
+                local link = places.links[j]
+                local middle = link.bottom + link.height / 2
+                if middle >= bottom and middle < top then
+                    if x >= link.left + link.width then
+                        left = math_max(left, link.left + link.width)
+                    elseif x < link.left then
+                        right = math_min(right, link.left)
+                    else
+                        return nil, "a link"
+                    end
+                end
+            end
+            return left, right, bottom, top
+        end
+    end
+    return nil, "beside the text"
+end
+
+-- Lay the button on the text under the mouse, when there is some to click on
+local function Look()
+    if not catcher or catcher:IsShown() or IsMouseButtonDown() or IsModifierKeyDown() then
+        -- a press under way and a click with Shift, Ctrl or Alt are the game's
+        return
+    end
+    local chatFrame = FindChatFrame()
+    if not chatFrame then
+        return
+    elseif IsOnChatButton(chatFrame) then
+        lastLook = "a button of the chat window"
+        return
+    end
+    local scale, chatTop = chatFrame:GetEffectiveScale(), chatFrame:GetTop()
+    if not chatTop or IsAnySecret(scale, chatTop) then
+        lastLook = "a chat window without a place"
+        return
+    end
+    local x, y = GetCursorPosition()
+    x, y = x / scale, y / scale
+    local region, regionLeft, regionBottom, width, height = FindLine(chatFrame, x, y)
+    if not region then
+        lastLook = "no line"
+        return
+    end
+    local text = region:GetText()
+    if issecretvalue(text) then
+        lastLook = "a line hidden by the game"
+        return
+    elseif not text or text == "" then
+        lastLook = "an empty line"
+        return
+    end
+    local left, right, bottom, top = FindStretch(Measure(region, text, width, height), x - regionLeft, y - regionBottom)
+    if not left then
+        lastLook = right
+        return
+    end
+    lastLook = "text"
+    if catcher.region ~= region or catcher.line ~= text then
+        linesSeen = linesSeen + 1
+    end
+    catcher.chatFrame, catcher.region, catcher.line, catcher.bottom = chatFrame, region, text, regionBottom
+    -- the window cuts off its top line
+    top = math_min(top, chatTop - regionBottom)
+    scale = scale / UIParent:GetEffectiveScale()
+    catcher:ClearAllPoints()
+    catcher:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", (regionLeft + left) * scale, (regionBottom + bottom) * scale)
+    catcher:SetSize((right - left) * scale, (top - bottom) * scale)
+    catcher:SetFrameStrata(chatFrame:GetFrameStrata())
+    catcher:SetFrameLevel(chatFrame:GetFrameLevel() + 20)
+    catcher:Show()
+end
+
 -- Whether the chat still shows the caught line where the button lies: a new message moves the lines
 local function IsLineInPlace()
     local region = catcher.region
@@ -279,20 +440,22 @@ local function IsLineInPlace()
     return not IsAnySecret(text, bottom, isVisible) and isVisible and text == catcher.line and bottom == catcher.bottom
 end
 
+-- Whether the cursor has left the place where the button was pressed
+local function IsDragged(self)
+    local x, y = GetCursorPosition()
+    return math_abs(x - self.pressX) > DRAG_LIMIT or math_abs(y - self.pressY) > DRAG_LIMIT
+end
+
 local function OnCatcherUpdate(self)
-    if IsMouseButtonDown("LeftButton") then
+    if self.pressX and IsMouseButtonDown("LeftButton") then
         -- a click under way keeps the line it began on
+        self.isDragged = self.isDragged or IsDragged(self)
         return
     end
-    if not self:IsMouseOver() or not IsLineInPlace() then
+    if IsModifierKeyDown() or not self:IsMouseOver() or not IsLineInPlace() or IsOnChatButton(self.chatFrame) then
         self:Hide()
-        return
-    end
-    -- a click with Shift, Ctrl or Alt held is the game's
-    local isTaking = not IsModifierKeyDown()
-    if isTaking ~= self.isTaking then
-        self.isTaking = isTaking
-        self:EnableMouse(isTaking)
+        -- at once: the next stretch of text can begin right beside this one
+        Look()
     end
 end
 
@@ -305,45 +468,40 @@ local function CreateCatcher()
     catcher:Hide()
     catcher:RegisterForClicks("LeftButtonUp")
     catcher:SetPassThroughButtons("RightButton", "MiddleButton", "Button4", "Button5")
-    catcher.isTaking = true
     catcher:SetScript("OnUpdate", OnCatcherUpdate)
+    catcher:SetScript("OnMouseDown", function(self)
+        self.pressX, self.pressY = GetCursorPosition()
+        self.isDragged = false
+    end)
     catcher:SetScript("OnClick", function(self)
-        namesClicked = namesClicked + 1
-        self:Hide()
-        CopyLine(self.line)
+        local isClick = self.pressX and not self.isDragged and not IsDragged(self)
+        self.pressX = nil
+        if isClick then
+            linesClicked = linesClicked + 1
+            CopyLine(self.line)
+        end
     end)
 end
 
--- The mouse came over a link in a chat window: left, bottom, width and height are the link's in its line (region)
-local function OnChatLinkEnter(_, chatFrame, link, _, region, left, bottom, width, height)
-    if not catcher or IsAnySecret(link, left, bottom, width, height) then
-        return
+-- The mouse came over a link: look at once, a quick click on a channel's name would open the chat input
+EventRegistry:RegisterCallback("ChatFrame.OnHyperlinkEnter", function()
+    if ticker then
+        Look()
     end
-    if type(link) ~= "string" or not link:find("^channel:") or not (region and region.GetText) or not IsClickOn() then
-        return
-    end
-    local line, regionLeft, regionBottom = region:GetText(), region:GetLeft(), region:GetBottom()
-    -- a hidden line below this one makes its place a secret too: that click stays the game's
-    if IsAnySecret(line, regionLeft, regionBottom) or not (line and regionLeft and regionBottom) then
-        return
-    end
-    namesSeen = namesSeen + 1
-    catcher.region, catcher.line, catcher.bottom = region, line, regionBottom
-    local scale = region:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    catcher:ClearAllPoints()
-    catcher:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", (regionLeft + left) * scale, (regionBottom + bottom) * scale)
-    catcher:SetSize(width * scale, height * scale)
-    catcher:SetFrameStrata(chatFrame:GetFrameStrata())
-    catcher:SetFrameLevel(chatFrame:GetFrameLevel() + 20)
-    catcher:Show()
-end
-
-EventRegistry:RegisterCallback("ChatFrame.OnHyperlinkEnter", OnChatLinkEnter, {})
+end, {})
 
 local function ApplyChatCopy()
     CreateCatcher()
-    if catcher and not IsClickOn() then
-        catcher:Hide()
+    if IsClickOn() then
+        ticker = ticker or C_Timer.NewTicker(LOOK_INTERVAL, Look)
+    else
+        if ticker then
+            ticker:Cancel()
+            ticker = nil
+        end
+        if catcher then
+            catcher:Hide()
+        end
     end
     if window and not CanCopy() then
         window:Hide()
@@ -353,9 +511,10 @@ end
 -- Called when combat ends: make the button if the UI was loaded in a fight
 FTW.OnCombatEndedChatCopy = CreateCatcher
 
--- For /ftw debug: whether the button is made, how many channel names the mouse was on and how many were clicked
+-- For /ftw debug: whether the button is made, on how many lines it lay, how many were clicked and what the last look at a
+-- chat window found under the mouse
 function FTW.GetChatCopyStatus()
-    return catcher ~= nil, namesSeen, namesClicked
+    return catcher ~= nil, linesSeen, linesClicked, lastLook
 end
 
 FTW.RegisterTweak("ChatCopy", ApplyChatCopy)
