@@ -5604,7 +5604,8 @@ them).
   at once (`StaticPopup_Hide`, `AuctionHouseFrame:SetDialogOverlayShown(false)`, also on the next frame)
 * **After the click** (1.240, FRV-1039; `ui/sell/Sent.lua`) nothing waits for the AH's answer, as on Blizzard's page: the next
   row of the list as shown is selected (and searched), every row, line and box can be used at once, and one click after
-  another lists your bags. No event of the AH names a post, so **only your bags tell what became of it**:
+  another lists your bags. Only while a post of several single auctions runs (the client makes them one by one) Post waits
+  for the last of them, as Blizzard's page does, or until 10 s passed without a step. No event of the AH names a post, so **only your bags tell what became of it**:
 
   | What is known | The bar says |
   | --- | --- |
@@ -5836,7 +5837,7 @@ One key presses the main button of the tab of ours shown in the Auction House wi
 - **The key** is the setting `ahKey` (Settings > Marketplace > Marketplace and Auction House ("Table" until 1.234.1), "Action key at the AH", for every character), a key as the bindings name it: "SPACE" by default, "NONE" without one, a broken value reads as the default. Its button takes the next key pressed with Alt, Ctrl and Shift as held; a modifier alone goes on to the game; Esc, a click elsewhere, a fight and leaving the page keep the old one; a right-click leaves none. In combat it does not listen (`SetPropagateKeyboardInput` is restricted there)
 - **When it is ours:** a priority override binding (`SetOverrideBindingClick`) on a hidden button, only while one of the three pages shows at the open AH, out of combat. Blizzard's pages, Auctionator's, a closed or hidden window and a fight clear it (`PLAYER_REGEN_DISABLED` comes just before the lockdown), so the key keeps its own action there; `PLAYER_REGEN_ENABLED` sets it again when a page still shows. A changed setting works at once
 - **A press** runs the shown button's own `OnClick`, so every check, and a second press where a click asks for one, is the click's. The press acts, not the release, and a key held down counts once (a press within 1 second of the last one without a release between them is the same press). A greyed button does nothing, nor does a press while a text box has the keyboard
-- **A blocked call:** `ADDON_ACTION_BLOCKED` / `ADDON_ACTION_FORBIDDEN` naming ForeverFreeMarket during a press, or naming one of the calls a press makes within half a second after it, switches the key off until `/reload`; the chat says so once. The buttons go on working: `trade/Purchase.lua` does not end buying for it (it does for a click's), and a post or a cancel on its way ends at once instead of waiting 15 seconds for an answer
+- **A blocked call:** `ADDON_ACTION_BLOCKED` / `ADDON_ACTION_FORBIDDEN` naming ForeverFreeMarket during a press, or naming one of the calls a press makes within half a second after it, switches the key off until `/reload`; the chat says so once. The buttons go on working: `trade/Purchase.lua` does not end buying for it (it does for a click's), and a post or a cancel whose call was blocked is said to have failed at once: that one is known
 - The tooltips of the three buttons name the key while there is one
 - Not verified in game yet: that the client takes `PostItem`, `PostCommodity`, `PlaceBid` and `CancelAuction` from such a binding (`docs/forever-api-notes.md`)
 

@@ -111,6 +111,40 @@ H.test("selling, sent posts: a click on another row while a post of several auct
     Clean(w)
 end)
 
+H.test("selling, sent posts: Post waits while several auctions are made one by one, as Blizzard's page (multisellInProgress)", function()
+    local w = World({ { SACK, 3 }, { LEATHER, 20 } }, { delay = { post = { 2, 2, 2 } } })
+    w.Post()
+    H.eq(w.Selected(), tostring(LEATHER), "the next row is the bar's")
+    local off = 0
+    while #w.server.posted < 3 do
+        w.Run(0.1)
+        if #w.server.posted < 3 then
+            H.eq(Sc.Sell(w).enabled, false, "Post is off after " .. #w.server.posted .. " of 3")
+            w.Post()
+            off = off + 1
+        end
+    end
+    H.eq(off > 20, true, "clicked all the while")
+    H.eq(#w.Calls("PostCommodity"), 0, "no post in the middle of the other")
+    H.eq(w.Until(function() return Sc.Sell(w).enabled end, 3), true, "on again after the last: " .. Sc.Sell(w).note)
+    w.Post()
+    w.Run(4)
+    H.eq(#w.server.posted, 4, "and it posts")
+    Clean(w)
+end)
+
+H.test("selling, sent posts: several auctions that fall silent do not keep Post off for good", function()
+    local w = World({ { SACK, 3 }, { LEATHER, 20 } })
+    w.Post()
+    H.eq(w.Until(function() return #w.server.posted == 1 end, 3), true, "the first")
+    w.nextLost.post = true
+    w.Run(4)
+    H.eq(Sc.Sell(w).enabled, false, "the others may still come")
+    w.Run(9)
+    H.eq(Sc.Sell(w).enabled, true, "10 s without a step: Post is on")
+    Clean(w)
+end)
+
 H.test("selling, sent posts: units on their way are not posted a second time, the rest can be, and after 5 s they can again", function()
     local w = World({ { LEATHER, 40 } })
     w.Units(30)

@@ -139,7 +139,8 @@ end
 -- (FM.PurchaseNext)
 local function BarTake(p, bonus, ladder, units, upTo)
     local first = p and p.kind == "i" and FM.PurchaseNext(p, upTo, bonus)
-    if first and ladder and FM.PurchaseAgain(first.auctionID) then
+    local again = first and ladder and FM.PurchaseAgain(first.auctionID)
+    if again then
         local order = { { first.unit, 1 } }
         for _, level in ipairs(ladder) do
             local left = level[2] - (level[1] == first.unit and 1 or 0)
@@ -147,7 +148,9 @@ local function BarTake(p, bonus, ladder, units, upTo)
         end
         ladder = order
     end
-    return FM.BuyTake(ladder, units, upTo, FM.PlayerGold())
+    local take = FM.BuyTake(ladder, units, upTo, FM.PlayerGold())
+    take.first = again and take.units > 0 and first.auctionID or nil -- (its line gets the first mark, FM.BuyListingLines)
+    return take
 end
 
 -- A purchase of an auction ended: one unit less of it to buy, none of one that is not listed any more or that the server

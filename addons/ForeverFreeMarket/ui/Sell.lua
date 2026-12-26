@@ -63,7 +63,6 @@ local LABEL = "|cFFB0B0B0"
 local HEAD = "|cFFFFD100"
 
 local CUT = 0.05          -- the AH's cut of a sale (FM.TRADE.AH_CUT)
-local SENT_WAIT = 0.5     -- seconds Post takes no click after one that posted
 local ARM_WAIT = 10       -- seconds "Post at <price>?" waits for its second click
 local LOW_SHARE = 0.5     -- a typed price under this share of the fresh cheapest listing needs a second click
 local MARKET_LOW = 0.8    -- List at in orange: the cheapest listing under this share of the usual price
@@ -696,7 +695,8 @@ local function PostState()
     if not FM.ahOpen then return "off", "Post", "Open the Auction House to post." end
     local fighting = InCombatLockdown and InCombatLockdown()
     if not fighting and S.confirm and S.confirm.id == id then return "confirm", "Confirm", "The AH asks to confirm this post: click Confirm." end
-    if S.sentAt and GetTime() - S.sentAt < SENT_WAIT then return "off", "Post", "Sent. The next post in a moment." end
+    local pause = FM.SellPostPause(S.sentAt)
+    if pause then return "off", "Post", pause end
     local form = FillForm(row)
     local check = OpenCheck()
     -- a late answer changed the price or the length the button offered: a click meant for the old one posts nothing
@@ -1093,7 +1093,7 @@ local function Sent(post)
     S.sentAt, S.confirm = GetTime(), nil
     FM.SellSent(post)
     SelectNext(post.id)
-    if C_Timer and C_Timer.After then C_Timer.After(SENT_WAIT, function() FM.SellUpdateBar() end) end
+    if C_Timer and C_Timer.After then C_Timer.After(FM.SELL_SENT_WAIT, function() FM.SellUpdateBar() end) end
     if FM.RefreshTable then FM.RefreshTable() end
     UpdateBar()
 end

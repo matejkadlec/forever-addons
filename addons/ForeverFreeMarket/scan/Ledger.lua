@@ -678,7 +678,7 @@ end
 local OWNED_DELAY = 1.5   -- seconds after the AH opens
 local POSTS_SETTLE = 3    -- seconds after the last auction created
 local SELLING_SETTLE = 10 -- the same while Selling shows: the request keeps the AH busy, and Post grey, for a moment (FRV-933)
-local OWNED_RETRY = 3     -- seconds between tries while the AH is busy (until it closes)
+local OWNED_RETRY, retryFor = 3 -- seconds between tries while the AH is busy (until it closes), the visit whose next try is set
 local visit = 0
 
 -- The sorts of Blizzard's Auctions tab (its saved g_auctionHouseSortsBySearchContext), copied; name and price
@@ -723,7 +723,7 @@ local function QueryOwned(forVisit)
     if tab and tab.IsShown and tab:IsShown() then return end
     if AHBusy(ah) then
         -- an Auctionator scan and the deep scan after it can keep the AH busy for minutes: ask again until it closes
-        C_Timer.After(OWNED_RETRY, function() QueryOwned(forVisit) end)
+        if retryFor ~= forVisit then C_Timer.After(OWNED_RETRY, function() retryFor = nil; QueryOwned(forVisit) end); retryFor = forVisit end
         return
     end
     local sorts = OwnedSorts()

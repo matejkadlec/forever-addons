@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.240.0
+## 1.240.1
 
 - **Selling** no longer waits for the Auction House after a click on Post: the next row is selected at once and every row can be clicked. The bar says "Sent", and "Posted" once the units have left your bags. It no longer says "Failed to post" of units that went up all the same, which made the next click post more of them
 - **Cancelling** no longer says "Failed to cancel" of a cancel that went through. A cancel without an answer keeps its dots, your auctions are read again, and the row then shows what is true, also when you closed the Auction House right after the click

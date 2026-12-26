@@ -112,6 +112,9 @@ Sc.Scene("FRV-1178: an answer after 14 s and a cheaper auction meanwhile: Need 1
     r.Rule(Sc.Buy(w).enabled, "still listed: Buy can be clicked again", Sc.Buy(w).line)
     local total = w.Plain(Sc.Buy(w).bar.total:GetText())
     r.Rule(total:find(w.Plain(w.FM.FormatMoney(58000)), 1, true) ~= nil, "Total is what that click costs", total)
+    for _, line in ipairs(w.FM.buyState.lines) do
+        r.Rule((line.mark or 0) == (line.auctionID == first.id and 1 or 0), "the panel marks that auction alone", line.unit .. ": " .. tostring(line.mark))
+    end
     Sc.PressBuy(w, "Buy (what the tab offers next)")
     local again = w.Calls("PlaceBid")
     r.Rule(#again == 2 and again[2].args[1] == first.id, "for the same auction, not the cheaper one", #again .. " calls")

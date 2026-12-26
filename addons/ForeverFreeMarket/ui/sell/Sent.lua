@@ -28,6 +28,8 @@ local table_remove = table.remove
 local STILL_WAIT = 5  -- seconds after its click a post's units may still be in the bags
 local LATE_WAIT = 60  -- seconds after its click a post is remembered
 local NOTE_SHOWN = 8  -- seconds a message of the bar stays
+local SEVERAL_WAIT = 10 -- seconds without a step after which a post of several auctions keeps Post off no longer
+FM.SELL_SENT_WAIT = 0.5 -- seconds Post takes no click after one that posted
 local RED = "|cFFFF5555"
 local ORANGE = "|cFFFF9933"
 local GREEN = "|cFF33FF66"
@@ -224,10 +226,21 @@ FM.On("AUCTION_MULTISELL_UPDATE", function()
     for _, p in ipairs(T.sent) do
         if p.kind == "i" and p.units > 1 and not p.still then
             p.at = GetTime()
-            return
+            break
         end
     end
+    FM.SellUpdateBar()
 end)
+FM.On("AUCTION_MULTISELL_START", function() FM.SellUpdateBar() end)
+FM.On("AUCTION_MULTISELL_FAILURE", function() FM.SellUpdateBar() end)
+
+-- Why Post takes no click for a moment, nil when it does. sentAt: when the last click posted. While several auctions are made
+-- one by one no other post goes out, as on Blizzard's page (multisellInProgress); the rows and boxes stay free
+function FM.SellPostPause(sentAt)
+    if sentAt and GetTime() - sentAt < FM.SELL_SENT_WAIT then return "Sent. The next post in a moment." end
+    if FM.PostingSeveral and FM.PostingSeveral(SEVERAL_WAIT) then return "Several auctions are being posted one by one: Post waits for the last." end
+    return nil
+end
 
 -- Once a second (ui/Sell.lua): a post whose units are still in the bags after its time
 function FM.SellSentTick()
