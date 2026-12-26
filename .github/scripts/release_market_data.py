@@ -6,6 +6,7 @@ docs/releasing.md, the packs' format and how the AddOn hands them over is in ser
 Subcommands, run by the workflow in this order; what they make lies in dist/market-data/:
   build     fetches every auction house's pack (FEED_PACKS_TOKEN), checks each with the format's own check and writes
             the zip; anything that is missing or wrong stops the run, so a zip always holds every house
+            the server collects
   check     luac5.1 -p on every Lua file of the zip, then loads them as the game does and compares what came out
   metadata  the changelog and the CurseForge game version of the upload; without CURSEFORGE_API_TOKEN a dry run goes on
   upload    sends the zip to the CurseForge project; refused in a dry run (UPLOAD is not "true")
@@ -132,26 +133,27 @@ def ask(path, token, get=feed.http_json, sleep=time.sleep):
 
 def houses_to_take(entries, now):
     """The (region, house) of every pack the AddOn gets, sorted, from GET /v1/packs; what is left out gets a line in the
-    run. ReleaseError when a pack that should be there is not: the last good file stays then"""
+    run. ReleaseError when a pack that should be there is not: the last good file stays then. The server makes a pack
+    right after a house's first snapshot, so a house that is still collected and has none has one that failed"""
     taken, regions = [], {}
     for entry in entries:
         region, house, pack = entry["region"], entry["house"], entry["pack"]
         if not (isinstance(region, str) and REGION_RE.fullmatch(region) and type(house) is int and house > 0):
             raise ra.ReleaseError("the feed server names an auction house %r-%r" % (region, house))
-        if pack is None:
-            ra.notice("%s-%d has no pack yet: left out" % (region, house))
-            continue
         regions.setdefault(region, 0)
-        if now - pack["t"] <= FRESH_SECONDS:
+        if pack and now - pack["t"] <= FRESH_SECONDS:
             regions[region] += 1
             taken.append((region, house))
         elif entry["latest"] is None or now - entry["latest"] <= FRESH_SECONDS:
             # its snapshots go on (the configured house, whose time is not listed, always counts as one that goes on)
-            raise ra.ReleaseError("the pack of %s-%d is from %s though the house is still collected: the server's log "
-                                  "says why it makes no new one" % (region, house, utc(pack["t"])))
+            raise ra.ReleaseError("%s-%d has %s though the house is still collected: the server's log says why it makes "
+                                  "no new one" % (region, house, "a pack from " + utc(pack["t"]) if pack else "no pack"))
         else:
             ra.warning("%s-%d has had no snapshot since %s, so the house is gone: left out"
                        % (region, house, utc(entry["latest"])))
+    if not any(entry["latest"] is None for entry in entries):
+        # the server lists its configured house only while it has a pack, and it alone without a time
+        raise ra.ReleaseError("the server's configured house has no pack: the server's log says why")
     for region, fresh in sorted(regions.items()):
         if not fresh:
             raise ra.ReleaseError("no house of the region %s has a new pack: the server does not collect it" % region)

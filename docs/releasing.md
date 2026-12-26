@@ -231,7 +231,7 @@ Blizzard's terms allow no data older than 30 days. A file's oldest day is 7 days
 | --- | --- |
 | `FEED_PACKS_TOKEN is missing`, `refused FEED_PACKS_TOKEN` | [Its token](#its-token-once): the secret and the server's `api.env` must hold the same one, and the API must have been started again |
 | `did not answer` | The server or its tunnel is down: look at the monitor ([the feed's README](../services/forever-market-feed/README.md#monitoring-and-logs)), then run it again |
-| `though the house is still collected`, `no house of the region ... has a new pack`, `packs of only ... auction houses` | The server has stopped making packs, or it has just begun again: its collector's log says why. Run it again once `GET /v1/packs` is complete |
+| `though the house is still collected`, `configured house has no pack`, `no house of the region ... has a new pack`, `packs of only ... auction houses` | The server makes no pack of that house, or it has just begun again: its collector's log says why (`no new pack: ...`). Run it again once `GET /v1/packs` is complete. A house whose log says `no usable snapshot`, or whose packs stay old though they are made, has no auctions any more: leave it out with `FEED_SKIP_HOUSES` ([the feed's README](../services/forever-market-feed/README.md#the-auction-houses)); a day later the runs go on without it |
 | `fails the format's check` | The pack is broken or older than 30 days: look at the server |
 | `over the ... one AddOn may have` | The packs have outgrown one AddOn. Decide: one AddOn per region, or fewer days (`FEED_PACK_DAYS`) |
 | `luac5.1 -p`, `does not load`, `does not come out of the AddOn`, `the index does not fit` | A mistake in the script: a ticket |

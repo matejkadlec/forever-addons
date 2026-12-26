@@ -198,14 +198,14 @@ class HousesTests(Case):
         self.assertEqual(self.step("build"), 0, self.output)
         return set(re.findall(r"/(\w\w-\d+)\.lua", "\n".join(self.zipped())))
 
-    def test_a_house_that_is_gone_or_new_is_left_out(self):
+    def test_a_house_that_is_gone_is_left_out(self):
         self.server.old(("us", 111), NEWEST - 3 * DAY, NEWEST - 3 * DAY)
-        self.server.listed[("us", 112)]["pack"] = None
+        self.server.listed[("us", 112)].update(latest=NEWEST - 3 * DAY, pack=None)
         taken = self.taken()
         self.assertEqual(len(taken), 22)
         self.assertFalse(taken & {"us-111", "us-112"})
         self.assertIn("::warning::us-111 has had no snapshot since", self.output)
-        self.assertIn("::notice::us-112 has no pack yet", self.output)
+        self.assertIn("::warning::us-112 has had no snapshot since", self.output)
         self.assertEqual(self.step("check"), 0, self.output)
 
     def test_a_short_outage_is_waited_out(self):
@@ -246,9 +246,24 @@ class StopTests(Case):
         self.server.old(("eu", 110), NEWEST - 3 * DAY, None)  # the configured house has no time in the list
         self.refused("build", "eu-110")
 
+    def test_a_house_that_goes_on_without_a_pack(self):
+        # the server makes one after the first snapshot: it failed, or its old one was deleted after its days
+        self.server.listed[("us", 113)]["pack"] = None
+        self.refused("build", "us-113 has no pack though")
+        self.server = Server()
+        for house in range(110, 116):
+            self.server.listed[("kr", house)]["pack"] = None
+        self.refused("build", "kr-110 has no pack though")
+        self.server = Server()
+        del self.server.listed[("eu", 110)]  # the configured house is listed only with a pack
+        self.refused("build", "configured house has no pack")
+
     def test_a_region_without_a_new_pack(self):
         for house in range(110, 116):
             self.server.old(("kr", house), NEWEST - 3 * DAY, NEWEST - 3 * DAY)
+        self.refused("build", "no house of the region kr")
+        for house in range(110, 116):
+            self.server.listed[("kr", house)]["pack"] = None
         self.refused("build", "no house of the region kr")
 
     def test_a_server_that_lost_houses(self):

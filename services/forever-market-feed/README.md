@@ -260,7 +260,8 @@ that grew, not a larger setting. What more days cost is decided before they are 
 
 [`.github/scripts/release_market_data.py`](../../.github/scripts/release_market_data.py) (the `Market Data` workflow,
 FRV-818) builds "Forever Free Market [Market Data]" from all packs; how it is released is in
-[`docs/releasing.md`](../../docs/releasing.md#market-data). It is another AddOn than the maintainer's own
+[`docs/releasing.md`](../../docs/releasing.md#market-data). Every house that is still collected must be in it, else
+nothing is released; only a house without a snapshot for a day is left out. It is another AddOn than the maintainer's own
 `ForeverFreeMarket_DataFeed`, with another global, so both can be installed. Its zip has a folder for the index and one
 per region, each an AddOn that loads on demand:
 
