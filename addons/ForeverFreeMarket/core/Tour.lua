@@ -86,8 +86,10 @@ FM.TOUR_STEPS = {
         text = "Forever Free Market knows nothing about your realm yet: it learns by scanning the Auction House. On your way, open each of your profession windows once, so their recipes are read. The tour goes on by itself when the Auction House opens." },
     { id = "ah-buttons", chapter = "ah", needs = { "ah" }, advance = "next",
         anchor = "ah.scan", around = "ah.window", avoid = "snipe.window", sides = AH_SIDES, align = "start",
+        variants = { { when = "ahTabHidden",
+            text = "Forever Free Market adds these to the Auction House. FFM: table opens the marketplace. FFM: scan reads every auction at once. FFM: snipe opens the sniper, your bargain hunter." } },
         title = "Three new buttons",
-        text = "Forever Free Market adds these to the Auction House. FFM: table opens the marketplace. FFM: scan reads every auction at once. FFM: snipe opens the sniper, your bargain hunter." },
+        text = "Forever Free Market adds these to the Auction House. FFM: table opens the marketplace. FFM: scan reads every auction at once. FFM: snipe opens the sniper, your bargain hunter. The Auction House window also has three new tabs: {tab:buy}, {tab:sell} and {tab:auctions}." },
     -- the tour never clicks FFM: scan: it waits for the automatic scan or the player's; without the button on screen (an
     -- AddOn that replaces the AH window) it floats, so the tour still waits for the scan
     { id = "first-scan", chapter = "ah", needs = { "ah" }, advance = "snapshot", status = ScanStatus, missing = "float",
@@ -134,7 +136,7 @@ FM.TOUR_STEPS = {
     { id = "picks-plan", chapter = "picks", needs = { "table", "tab:picks", "idle" }, advance = "next",
         anchor = "table.summary", missing = "float", sides = { "top", "bottom" }, align = "start",
         variants = { { when = "noPicks",
-            text = "Picks is the plan: the best ways to turn your gold into more. It is empty for now, and the text in the list says why: Refresh makes it, and mostly it needs a few scans at least 15 minutes apart, about two hours of them, to see what really sells." } },
+            text = "Picks is the plan: the best ways to turn your gold into more. It is empty for now, and the text in the list says why: Refresh makes it, and mostly it needs scans over about two hours, each 15 minutes to 8 hours after the one before (a longer gap does not count), to see what really sells." } },
         title = "Picks: your plan",
         text = "Picks is the plan: the best ways to turn your gold into more, crafts, vendor goods and flips together. This line sums it up: what it needs and what it should earn. Each pick has its steps on a second line: what to buy, make and list." },
     { id = "picks-budget", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",
@@ -197,8 +199,10 @@ FM.TOUR_STEPS = {
     { id = "done", chapter = "finish", advance = "next", button = "Done",
         anchor = "table.help", sides = { "bottom", "left" }, align = "end", missing = "float",
         extra = { label = "Open help", action = function() if FM.HelpOpen then FM.HelpOpen() end end },
+        variants = { { when = "noItemClicks",
+            text = "The help page lists every tab, every click and key, and every command: the ? in the marketplace's title bar, or /ffm help. The gear next to it opens the settings. /ffm tour starts this tour again. Good luck at the Auction House!" } },
         title = "That's the tour",
-        text = "The help page lists every tab, every click and key, and every command: the ? in the marketplace's title bar, or /ffm help. The gear next to it opens the settings. /ffm tour starts this tour again. Good luck at the Auction House!" },
+        text = "The help page (the ? in the marketplace's title bar, or /ffm help) lists every tab, click, key and command; the gear next to it opens the settings. On any item in the game, {click:item.find} opens it in the marketplace and {click:item.history} shows its price history: Settings > General > Keybinds changes both. /ffm tour starts this tour again. Good luck at the Auction House!" },
 }
 
 -- The named predicates of advance and variants, each a function of the world state w (below)
@@ -212,7 +216,12 @@ FM.TOUR_WHEN = {
     noPicks = function(w) return (w.picks or 0) == 0 end,
     -- the Buying tab hidden in Settings > Tabs or Auctionator's used in its place (w.ahTabs has those that can show)
     buyHidden = function(w) return type(w.ahTabs) == "table" and not w.ahTabs.buy end,
+    -- one of the Auction House window's three tabs hidden, or Auctionator's used in their place
+    ahTabHidden = function(w)
+        return type(w.ahTabs) == "table" and not (w.ahTabs.buy and w.ahTabs.sell and w.ahTabs.auctions)
+    end,
     -- the settings a text depends on, each with its default when w does not say
+    noItemClicks = function(w) return w.itemClicks == false end,     -- "Open item in ..." or "Show price history" on an item without a click
     noAutoScan = function(w) return w.autoScan == false end,         -- "Deep scan when the AH opens" off
     noButtons = function(w) return w.ahButtons == false end,         -- "Show the FFM: buttons on the Auction House window" off
     noAutoScanNoButtons = function(w) return w.autoScan == false and w.ahButtons == false end, -- both
@@ -238,7 +247,7 @@ local WINDOWS = { ah = true, table = true, snipe = true }
 --   in the strip or in its window, and are on in Settings > Tabs), busy (the marketplace
 --   computes), snipe, picks (picks in the plan, nil without a plan), combat, buying (the sniper holds an offer or buys,
 --   a buy window or a Blizzard popup is up), anchors (set of anchor ids on screen now), keys = { [binding] = key },
---   autoScan, ahButtons, shiftTips, rowTips, dynamicPicks, requireUnits (those settings), groupsHidden
+--   autoScan, ahButtons, shiftTips, rowTips, dynamicPicks, requireUnits (those settings), itemClicks (an item's two clicks are bound), groupsHidden
 
 ---------------------------------------------------------------- lookups
 

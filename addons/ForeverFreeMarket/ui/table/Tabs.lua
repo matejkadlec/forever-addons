@@ -678,7 +678,7 @@ local TAB_TIPS = {
     end,
     farm = function()
         return { "Farm lists farming areas, the best first. Gold/h is an ordinary hour. Luck is what rare drops add on average. Conf. says whose numbers they are.",
-            "An area is a place where many mobs worth killing stand together; a row's tooltip lists them, with those to skip. A click sets a TomTom arrow there. By zone shows one line per zone.",
+            "An area is a place where many mobs worth killing stand together; a row's tooltip lists them, with those to skip. A click sets a TomTom arrow there, or prints the place in the chat without TomTom. By zone shows one line per zone.",
             "Needs the Questie AddOn: it brings the map of where the mobs stand, their levels and drops.",
             "A herb node shows after 20 of your gathers of it in one zone, an ore vein after 20 veins, with your nodes per hour there." }
     end,

@@ -53,7 +53,7 @@ local function QueueMissing()
     if addons and addons.DoesAddOnExist and addons.DoesAddOnExist(QUEUE_ADDON) then
         return "Forever Craft Queue is not enabled in the AddOns list"
     end
-    return "Forever Craft Queue is not installed"
+    return "Forever Craft Queue is not installed, get it on CurseForge"
 end
 
 -- A recipe that can be queued: the craft of an item by this character's profession window, or nil and why

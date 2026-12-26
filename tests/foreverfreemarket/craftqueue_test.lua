@@ -288,11 +288,11 @@ H.test("craft queue: without Forever Craft Queue one line says so, no error, no 
         H.eq(entries["Add plan to queue"], nil, what .. ": no entry")
         H.eq(labels:find("Freeze this plan | Add plan to sniper", 1, true) ~= nil, true, what .. ": " .. labels)
     end
-    Without("not installed", "no AddOn")
+    Without("not installed, get it on CurseForge", "no AddOn")
     local there, on = false, false
     env.C_AddOns = { DoesAddOnExist = function(name) return there and name == "ForeverCraftQueue" end,
         IsAddOnLoaded = function(name) return on and name == "ForeverCraftQueue", on end }
-    Without("not installed", "none in the folder")
+    Without("not installed, get it on CurseForge", "none in the folder")
     there = true
     Without("not enabled in the AddOns list", "installed, not enabled")
     on = true
