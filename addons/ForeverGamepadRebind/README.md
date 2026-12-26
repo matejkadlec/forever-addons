@@ -2,7 +2,7 @@
 
 An AddOn for **WoW: Forever** that puts your keyboard layout on your gamepad. Each button, alone or with LT or RT held, becomes the **second keybinding** of what a keyboard key does. The key keeps working, and the pad does the same.
 
-**This is a Beta.** It writes into your keybindings, but never before you click `Save` in its table. `/fgr off` takes out everything it wrote.
+**This is a Beta.** It writes into your keybindings, but nothing when you install it or log in: that starts with `Save` in its table. `/fgr off` takes out only what it wrote.
 
 ## First steps
 
@@ -38,14 +38,14 @@ The Gamepad UI (`Options -> Gameplay -> Gamepad`) normally keeps the pad's butto
 | Command | What it does |
 | --- | --- |
 | `/fgr` | Shows or hides the table |
-| `/fgr on`, `/fgr off` | Switches the AddOn on or off, without a reload. Off removes the keybindings it wrote |
+| `/fgr on`, `/fgr off` | Switches the AddOn on or off, without a reload. On writes the saved table into your keybindings, off removes the keybindings it wrote |
 | `/fgr options` | Opens the settings |
 | `/fgr debug` | Prints each gamepad button you press and what it does, again to stop |
 | `/fgr help` | Shows the commands |
 
 ## Good to know
 
-- **Before you uninstall it,** type `/fgr off`, or the keybindings it wrote stay in your options
+- **Before you uninstall it,** type `/fgr off`, or the keybindings it wrote stay in your options. When the chat then shows `[Apply]`, click it: they go only with that click. A character with Character Specific Keybindings has a set of its own, so log in with each of them once, type `/fgr off` there too and click `[Apply]` when the chat shows it
 - The row of the right mouse button (LT + X) talks to, loots or attacks what is under your cursor in the world. It cannot right-click an item in your bags
 - Version 1.60.2 of the game changes how its Gamepad UI uses LT and RT. The buttons with LT or RT held have not been checked there yet. If they do nothing for you, please send a report
 - The AddOn shares a small piece of code with the other Jim's Forever AddOns: one minimap button "Jim's Forever AddOns" (an orange J; click: their overview page, right-click: a menu of their settings), one line at login, and `/jfa`, the list of them with their versions. `Show minimap button` on the overview page hides the button
