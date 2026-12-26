@@ -1,8 +1,8 @@
 # Releasing an AddOn
 
-> **Authority:** how an AddOn of `addons/` gets released: the daily `Due releases` workflow ([`.github/workflows/release-due.yml`](../.github/workflows/release-due.yml), which runs [`.github/scripts/release_due.py`](../.github/scripts/release_due.py)), the `Release` workflow it starts for each version ([`.github/workflows/release.yml`](../.github/workflows/release.yml) with [`.github/scripts/release_addon.py`](../.github/scripts/release_addon.py)), the one-time setup, a release by hand, and what to check afterwards.
+> **Authority:** how an AddOn of `addons/` gets released: the daily `Due releases` workflow ([`.github/workflows/release-due.yml`](../.github/workflows/release-due.yml), which runs [`.github/scripts/release_due.py`](../.github/scripts/release_due.py)), the `Release` workflow it starts for each version ([`.github/workflows/release.yml`](../.github/workflows/release.yml) with [`.github/scripts/release_addon.py`](../.github/scripts/release_addon.py)), the one-time setup, a release by hand, and what to check afterwards. Also the data AddOn [Market Data](#market-data), which is no folder of `addons/` and has a workflow of its own.
 >
-> **Maintenance:** update this guide with the workflows and the scripts; their tests are [`tests/github/test_release_due.py`](../tests/github/test_release_due.py) and [`tests/github/test_release_addon.py`](../tests/github/test_release_addon.py) (in `tests/run.sh`).
+> **Maintenance:** update this guide with the workflows and the scripts; their tests are [`tests/github/test_release_due.py`](../tests/github/test_release_due.py) and [`tests/github/test_release_addon.py`](../tests/github/test_release_addon.py) (in `tests/run.sh`), for Market Data [`tests/github/test_release_market_data.py`](../tests/github/test_release_market_data.py).
 
 Releases run by themselves (FRV-1086): what is merged into `master` goes to CurseForge as a Beta within a day and becomes the Release some days later. Agents never push a release tag and never start a real release ([AGENTS.md, Releases](../AGENTS.md#releases)).
 
@@ -171,6 +171,70 @@ Needed only for the first release of an AddOn, and for an Alpha (a tag ending in
 - **The project page:** the description and the license (All Rights Reserved) are right, and the source link points to this repository
 - **GitHub:** the release of the tag (this repository's Releases page) carries the same zip (for a Release that was a Beta, the same files in a zip without `-beta` in its name)
 - **The README, once the project's page is public** (FRV-670): its CurseForge link goes into the root `README.md`, into Get the AddOns and near the top of the AddOn's own section. The page is public when `https://www.curseforge.com/api/v1/mods/<project ID>/files` lists a file; with an empty `data` no file of it is approved yet, and the link waits
+
+## Market Data
+
+"Forever Free Market [Market Data]" (CurseForge project 1906897, FRV-818) carries the auction house prices the feed server collects to every player, so a new one has a week of prices on the first day. The `Market Data` workflow ([`.github/workflows/market-data.yml`](../.github/workflows/market-data.yml) with [`.github/scripts/release_market_data.py`](../.github/scripts/release_market_data.py)) fetches every house's pack from the server, checks each, builds the zip, loads it in Lua 5.1 and uploads it. No tag, no GitHub release and no `CHANGELOG.md` belong to it: its version is the time it was built (`2026.12.27.1005`, UTC), and `Due releases` and `RELEASE_HOLD` do not know it. What is in the zip: [the feed's README](../services/forever-market-feed/README.md#the-market-data-addon).
+
+It runs only when you start it. **There is no schedule yet:** no version of the marketplace reads the data before FRV-817, and 2 to 4 files a day are switched on with your go-ahead after it.
+
+### Its token, once
+
+The packs are behind the server's token. The workflow gets one of its own, `FEED_PACKS_TOKEN`, which opens the packs and nothing else.
+
+1. Make a token (in WSL) and copy it:
+
+   ```bash
+   openssl rand -hex 32
+   ```
+
+2. Give it to GitHub: paste it when it asks
+
+   ```bash
+   gh secret set FEED_PACKS_TOKEN --repo matejkadlec/forever-addons
+   ```
+
+3. On the feed's host, give it to the server: paste it at the silent prompt
+
+   ```bash
+   read -rsp 'FEED_PACKS_TOKEN: ' VALUE && echo && printf 'FEED_PACKS_TOKEN=%s\n' "$VALUE" | sudo -u fmf-deploy sh -c \
+     'umask 077 && cd /etc/forever-market-feed && { grep -v "^FEED_PACKS_TOKEN=" api.env; cat; } > api.env.new && mv api.env.new api.env' \
+     && unset VALUE
+   ```
+
+4. Still on the host, start the API again with it (a deployment of `master` by hand; the automatic one skips a commit that changes nothing)
+
+   ```bash
+   sudo -u fmf-deploy /usr/local/libexec/forever-market-feed-deploy deploy "$(git ls-remote https://github.com/matejkadlec/forever-addons.git refs/heads/master | cut -f1)"
+   ```
+
+The upload uses the same `CURSEFORGE_API_TOKEN` as every AddOn.
+
+### A file
+
+1. **Dry run:** Actions -> Market Data -> Run workflow, branch `master`, `Upload` unticked. Its summary shows the houses per region, the time of the newest prices, the size, and the day by which the file must be replaced. The zip is the run's artifact for 7 days (GitHub wraps it in a zip of its own)
+2. **Upload:** the same with `Upload` ticked and the type:
+   - `alpha`, the default: the file is on the website, and the CurseForge app gives it to nobody. That is the right type until the marketplace reads the data. CurseForge reviews a new project once it has a file
+   - `release`: together with the version of the marketplace that has FRV-817
+
+### 30 days
+
+Blizzard's terms allow no data older than 30 days. A file's oldest day is 7 days old when it is built, so it must be **replaced or archived about 3 weeks later**; the run's summary names the day. While there is no schedule nobody else does it: upload a new one, or archive the file on the project's Files tab.
+
+### Stopping it, and a bad file
+
+- **Stop:** nothing runs by itself today. Once there is a schedule: Actions -> Market Data -> the three dots -> Disable workflow. The last file stays on CurseForge, so mind its 30 days
+- **A bad file:** archive it on the project's Files tab, then upload a good one with a new run. The players' apps then take the newest file that is left
+- **A failed run** uploaded nothing, and the last good file stays: every step before the upload stops the run. Run it again. Only an upload `without a file ID`, with an `HTTP 5..` answer or a broken connection may have arrived all the same: look at the Files tab. A second file does no harm, the newer one counts
+
+| The run says | Do |
+| --- | --- |
+| `FEED_PACKS_TOKEN is missing`, `refused FEED_PACKS_TOKEN` | [Its token](#its-token-once): the secret and the server's `api.env` must hold the same one, and the API must have been started again |
+| `did not answer` | The server or its tunnel is down: look at the monitor ([the feed's README](../services/forever-market-feed/README.md#monitoring-and-logs)), then run it again |
+| `though the house is still collected`, `no house of the region ... has a new pack`, `packs of only ... auction houses` | The server has stopped making packs, or it has just begun again: its collector's log says why. Run it again once `GET /v1/packs` is complete |
+| `fails the format's check` | The pack is broken or older than 30 days: look at the server |
+| `over the ... one AddOn may have` | The packs have outgrown one AddOn. Decide: one AddOn per region, or fewer days (`FEED_PACK_DAYS`) |
+| `luac5.1 -p`, `does not load`, `does not come out of the AddOn`, `the index does not fit` | A mistake in the script: a ticket |
 
 ## When a run fails
 

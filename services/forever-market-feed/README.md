@@ -129,7 +129,8 @@ role. No service publishes a host port.
 | `api` | `python server.py serve`: port 8080, read-only database role `feed_api`, at most two `/v1/feed` builds at once (503 otherwise), `/healthz` cached for 30 s | `backend`, `frontend` (no route out) |
 | `cloudflared` | Tunnel connector, the only way in; runs once the token file exists | `frontend`, `egress` |
 
-API (bearer token `FEED_API_TOKEN`, gzip when asked):
+API (bearer token `FEED_API_TOKEN`, gzip when asked; the two pack routes also take `FEED_PACKS_TOKEN`, which opens
+nothing else, so the workflow that releases the packs never holds the PC's token):
 - `GET /healthz` without token: 200 when the newest snapshot is under 3 hours old, else 503
 - `GET /v1/status`: newest snapshot time and the house
 - `GET /v1/feed?since=<unix>`: snapshots newer than `since` (at most 72 hours back), the newest fingerprints and the
@@ -255,6 +256,54 @@ The budget of the days grows with `FEED_PACK_DAYS`, so the setting alone changes
 that grew, not a larger setting. What more days cost is decided before they are set: one day of a large house is about
 75 KB, 29 days made a pack of 2.4 MB.
 
+### The Market Data AddOn
+
+[`.github/scripts/release_market_data.py`](../../.github/scripts/release_market_data.py) (the `Market Data` workflow,
+FRV-818) builds "Forever Free Market [Market Data]" from all packs; how it is released is in
+[`docs/releasing.md`](../../docs/releasing.md#market-data). It is another AddOn than the maintainer's own
+`ForeverFreeMarket_DataFeed`, with another global, so both can be installed. Its zip has a folder for the index and one
+per region, each an AddOn that loads on demand:
+
+| Folder | Holds |
+| ------ | ----- |
+| `ForeverFreeMarket_MarketData` | `Index.lua`: which houses there are, and an empty table for the packs |
+| `ForeverFreeMarket_MarketData_EU`, `_US`, `_KR`, `_TW` | a file per house of the region, `eu-110.lua`, with its pack |
+
+**How it hands a pack over** (what the reader in ForeverFreeMarket builds on, FRV-817). The index makes the one global,
+and loading a region puts its packs into it:
+
+```lua
+ForeverFreeMarketMarketData = {
+    v = 1, generated = <unix>, source = "Blizzard Battle.net API",
+    houses = {
+        { region = "eu", house = 110, faction = "Alliance", name = "Alliance Auction House", t = <unix>, addon = "ForeverFreeMarket_MarketData_EU" },
+        ...
+    },
+    packs = {},    -- after loading ForeverFreeMarket_MarketData_EU: packs["eu-110"] = "<the pack's text>", ...
+}
+```
+
+1. `C_AddOns.LoadAddOn("ForeverFreeMarket_MarketData")`, then refuse any other `v`
+2. Load the `addon` of the houses whose `region` is the player's (`GetCurrentRegionName()` gives `"EU"`; that it does so
+   on Forever is documented, not yet verified in game). A region the index does not name has no data
+3. Take the packs that are needed out of `packs`, then set `ForeverFreeMarketMarketData` to nil: the texts of the other
+   houses go with it. A loaded AddOn does not load again before the next `/reload`
+4. Check each pack's own header before use, its version and its age: a player who has not updated has an old file, and
+   no data may be used past 30 days
+
+**Why a folder per region.** The game loads a folder whole. Measured in lua5.1 on 26 December 2026 with 36 made up packs
+of the estimated full week's size (18 MB of text), from a warm disk cache:
+
+| Loaded | Time | Memory |
+| ------ | ---- | ------ |
+| All 36 houses | 98 ms | 17.1 MB |
+| One region of 12 houses | 30 to 38 ms | 5.5 to 6.1 MB |
+| One large house | 5 ms | 0.8 MB |
+
+Everything at once would be noticeable at a login. A folder per house would be the least to load, but a player whose
+house is not known yet has it found by comparing prices with the houses of his region, which needs them all, and it
+would put more than 36 entries into his AddOn list.
+
 ### Private configuration
 
 `/etc/forever-market-feed/` is owned by `fmf-deploy` with mode 0700, each file 0600. Nothing in it enters Git,
@@ -266,7 +315,7 @@ GitHub, an image, a log or a chat.
 | `api-database.env` | `PGPASSWORD` of the read-only role `feed_api`; `init` sets it on the role | provisioning, generated |
 | `restic-password` | backup repository password | provisioning, generated |
 | `collector.env` | `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET` ([example](deploy/collector.env.example)) | the owner |
-| `api.env` | `FEED_API_TOKEN` ([example](deploy/api.env.example)) | the owner |
+| `api.env` | `FEED_API_TOKEN`, and optionally `FEED_PACKS_TOKEN` for the `Market Data` workflow ([example](deploy/api.env.example)) | the owner |
 | `cloudflared-token` | tunnel token | the owner |
 | `backup.env` | bucket and its credentials ([example](deploy/backup.env.example)) | the owner |
 
@@ -281,6 +330,16 @@ token; `collector.env` takes two lines, `backup.env` four):
 read -rsp 'FEED_API_TOKEN: ' VALUE && echo && printf 'FEED_API_TOKEN=%s\n' "$VALUE" | sudo -u fmf-deploy sh -c \
   'umask 077 && cat > /etc/forever-market-feed/api.env' && unset VALUE
 ```
+
+That replaces the file. This one adds `FEED_PACKS_TOKEN` to it, or changes it, and leaves the other lines alone:
+
+```bash
+read -rsp 'FEED_PACKS_TOKEN: ' VALUE && echo && printf 'FEED_PACKS_TOKEN=%s\n' "$VALUE" | sudo -u fmf-deploy sh -c \
+  'umask 077 && cd /etc/forever-market-feed && { grep -v "^FEED_PACKS_TOKEN=" api.env; cat; } > api.env.new && mv api.env.new api.env' \
+  && unset VALUE
+```
+
+The API reads a changed file when its container is made again: deploy the current `master` by hand (below).
 
 ### Deploying
 
