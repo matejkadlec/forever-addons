@@ -673,9 +673,10 @@ end
 -- records of then may be pruned), also for a 2h batch: what counts for it is that share times the 2h factor
 -- (FM.LengthShare), so the factor can be measured again; h = 2 for a 2h batch, no such field for an 8h one (as every
 -- line before 1.220). A post cancelled within 2 hours of its post is left out with what it had sold (FRV-399:
--- such posts were listed again, mostly cheaper: no "did not sell"); one cancelled later counts with what it had sold
--- till then; a batch whose every post is left out is no batch. Of a post whose other pieces ran on or sold after the
--- cancel (FRV-1170) only the pieces cancelled within those 2 hours are left out. Closed = every post of it over (not open) and its
+-- such posts were listed again, mostly cheaper: no "did not sell"), also when only one of its pieces was and whatever the
+-- others did (FRV-1170: left out only with the others sold, or only with them unsold, it would teach the other half);
+-- one cancelled later counts with what it sold, the others' sales after the cancel too; a batch whose every post is left
+-- out is no batch. Closed = every post of it over (not open) and its
 -- character's auction list read after its end; one with units that count as sold only while their mail can still come
 -- (FRV-1157) waits for the look into the mailbox that tells, at most SHARE_AGE: then it is recorded as sold, without a
 -- counted share, and teaches Picks nothing. Written when the listings record is built (Picks' pass), each batch once:
@@ -684,7 +685,7 @@ end
 -- FRV-371, FRV-399 (what each batch of posts sold, by the hours it was listed, on the saved data)
 local BATCH_GAP = 60            -- the posts of a batch: within this many minutes of its first
 local BATCH_HOURS = { 8, 2 }    -- the lengths of a batch's posts, each on its own; a line without its length is 8h
-local EARLY_CANCEL = 120        -- a post cancelled this soon after its post is left out
+local EARLY_CANCEL = 120        -- a post cancelled this soon after its post, or one piece of it, is left out
 local BATCHES_KEEP = 10         -- batches kept per item
 local BATCHES_AGE = 60 * 1440   -- an item's record goes this long after its newest batch
 local FIRST_DAY = 24 * 60        -- a second reading leaves the log's first day alone
@@ -719,14 +720,11 @@ local function BatchLine(id, sold, share, hours)
     return id .. "," .. FM.Enc(sold) .. "," .. share .. (hours ~= 8 and "," .. FM.Enc(hours) or "")
 end
 
--- Whether a cancel ended a post within EARLY_CANCEL of it. One whose other pieces ran on, ran out or sold after its last
--- cancel was not ended by it (FRV-1170), however soon it was over: a 2h post is over after those 2 hours anyway
+-- Whether a post, or one piece of it (L.cancels), was cancelled within EARLY_CANCEL of it. No sale is asked: its mail is
+-- sent up to MAIL_LATE after it, so which came first, the sale or the cancel, is often not known
 local function CancelledEarly(L)
-    if L.cancelled <= 0 or L.finish - L.t > EARLY_CANCEL then return false end
-    if not L.cancels then return true end
-    if L.open or L.expired > 0 then return false end
-    local sale = L.times[#L.times]
-    return not sale or math_max(unpack(L.cancels)) >= sale[1]
+    if L.cancels then return CancelledBefore(L, L.t + EARLY_CANCEL) > 0 end
+    return L.cancelled > 0 and L.finish - L.t <= EARLY_CANCEL
 end
 
 -- The batches of one item's posts of one length from its listings of the record (oldest first): { t, n, sold, value
@@ -747,8 +745,7 @@ local function KeyBatches(list, looked, hours, now)
             cur = { t = L.t, n = 0, sold = 0, value = 0, commodity = L.kind == "c", closed = true }
             out[#out + 1] = cur
         end
-        local n = L.n - CancelledBefore(L, L.t + EARLY_CANCEL)
-        cur.n, cur.sold, cur.value = cur.n + n, cur.sold + math_min(L.sold, n), cur.value + n * L.unit
+        cur.n, cur.sold, cur.value = cur.n + L.n, cur.sold + math_min(L.sold, L.n), cur.value + L.n * L.unit
         local waits = L.waits and not (now and now - cur.t > SHARE_AGE)
         if L.open or waits or (looked[L.char] or -math.huge) < L.finish then cur.closed = false end
     end
