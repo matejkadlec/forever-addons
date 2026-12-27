@@ -674,8 +674,8 @@ end
 -- (FM.LengthShare), so the factor can be measured again; h = 2 for a 2h batch, no such field for an 8h one (as every
 -- line before 1.220). A post cancelled within 2 hours of its post is left out with what it had sold (FRV-399:
 -- such posts were listed again, mostly cheaper: no "did not sell"); one cancelled later counts with what it had sold
--- till then; a batch whose every post is left out is no batch. Of a post whose other pieces ran on (FRV-1170) only the
--- pieces cancelled within those 2 hours are left out. Closed = every post of it over (not open) and its
+-- till then; a batch whose every post is left out is no batch. Of a post whose other pieces ran on or sold after the
+-- cancel (FRV-1170) only the pieces cancelled within those 2 hours are left out. Closed = every post of it over (not open) and its
 -- character's auction list read after its end; one with units that count as sold only while their mail can still come
 -- (FRV-1157) waits for the look into the mailbox that tells, at most SHARE_AGE: then it is recorded as sold, without a
 -- counted share, and teaches Picks nothing. Written when the listings record is built (Picks' pass), each batch once:
@@ -719,13 +719,23 @@ local function BatchLine(id, sold, share, hours)
     return id .. "," .. FM.Enc(sold) .. "," .. share .. (hours ~= 8 and "," .. FM.Enc(hours) or "")
 end
 
+-- Whether a cancel ended a post within EARLY_CANCEL of it. One whose other pieces ran on, ran out or sold after its last
+-- cancel was not ended by it (FRV-1170), however soon it was over: a 2h post is over after those 2 hours anyway
+local function CancelledEarly(L)
+    if L.cancelled <= 0 or L.finish - L.t > EARLY_CANCEL then return false end
+    if not L.cancels then return true end
+    if L.open or L.expired > 0 then return false end
+    local sale = L.times[#L.times]
+    return not sale or math_max(unpack(L.cancels)) >= sale[1]
+end
+
 -- The batches of one item's posts of one length from its listings of the record (oldest first): { t, n, sold, value
 -- (units x price), commodity, closed }. One that waits for a mail is closed all the same SHARE_AGE before now; without now
 -- it waits on
 local function KeyBatches(list, looked, hours, now)
     local posts = {}
     for _, L in ipairs(list) do
-        if L.hours == hours and not (L.cancelled > 0 and L.finish - L.t <= EARLY_CANCEL) then posts[#posts + 1] = L end
+        if L.hours == hours and not CancelledEarly(L) then posts[#posts + 1] = L end
     end
     table_sort(posts, function(a, b)
         if a.t ~= b.t then return a.t < b.t end

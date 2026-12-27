@@ -5,7 +5,7 @@
 --     of them; an hour with posts of both gives two batches; 24h posts are left out; a post cancelled within 2 hours of
 --     its post is left out with what it had sold, one cancelled later
 --     counts with what it had sold till then; a batch whose every post is left out is no batch; of a post whose other
---     pieces ran on only the pieces cancelled within those 2 hours are left out (FRV-1170)
+--     pieces ran on or sold after the cancel only the pieces cancelled within those 2 hours are left out (FRV-1170)
 --   * closed = every post of it over and its character's auction list read after its end; written when the listings
 --     record is built (FM.ListingsRecord), each batch once (an item's newest recorded batch of a length is its mark), in
 --     time order up to the first one of that length not closed yet
@@ -169,6 +169,31 @@ H.test("own batches: a post with a cancelled piece closes only when the others a
     FM.ListingsRecord(NOW_MINUTES + 90)
     H.same(Record(FM, "850"), { { 400, 4, 2, 0.5 } }, "the piece cancelled within 2 hours is left out: 2 of 4")
     H.same(Record(FM, "851"), { { 400, 4, 1, 0.5 } }, "the one cancelled later counts as listed: 1 of 4")
+end)
+
+H.test("own batches: a post is left out only when an early cancel ended it, however soon the others were over (FRV-1170)", function()
+    local FM, r = Load()
+    -- 850: one of 5 cancelled after 10 minutes, the other 4 sold within 2 hours of the post
+    Post(r, "850", 900, 5, 1000)
+    Event(r, "ocancel", "850", 890, 1, 1000, "a1", 895)
+    for _, ago in ipairs({ 860, 840, 820, 800 }) do SaleMail(FM, r, "850", ago, 1000) end
+    -- 851: the same, the other 4 not sold
+    Post(r, "851", 900, 5, 1000)
+    Event(r, "ocancel", "851", 890, 1, 1000, "b1", 895)
+    -- 852: 2h posts: one of 3 cancelled, one sold, one ran out with the post's 2 hours
+    Post(r, "852", 900, 3, 1000, 2)
+    Event(r, "ocancel", "852", 890, 1, 1000, "c1", 895)
+    SaleMail(FM, r, "852", 850, 1000)
+    -- 853: one of 3 sold, then the other 2 cancelled within 2 hours: the cancel ended it
+    Post(r, "853", 900, 3, 1000)
+    SaleMail(FM, r, "853", 890, 1000)
+    for i = 1, 2 do Event(r, "ocancel", "853", 850, 1, 1000, "d" .. i, 855) end
+    ListRead(FM, r, 0)
+    Build(FM)
+    H.same(Record(FM, "850"), { { 900, 4, 4, 0.5 } }, "4 of 4 sold")
+    H.same(Record(FM, "851"), { { 900, 4, 0, 0.5 } }, "0 of 4 sold")
+    H.same(Record(FM, "852"), { { 900, 2, 1, 0.5 } }, "2h: 1 of 2 sold")
+    H.same(Record(FM, "853"), {}, "ended by the cancel: left out")
 end)
 
 H.test("own batches: 24h posts are left out; a commodity post counts by its expiry mail", function()
