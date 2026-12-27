@@ -1,5 +1,6 @@
--- ForeverFreeMarket trade/Cost.lua and scan/sniper/: every AH purchase is logged with its own price (FRV-102), and the
--- log saved before 1.36.3 is mended once from your AH mail.
+-- ForeverFreeMarket trade/Cost.lua, trade/PurchaseMail.lua and scan/sniper/: every AH purchase is logged with its own price
+-- (FRV-102), the log saved before 1.36.3 is mended once from your AH mail, and a purchase the AH took less for than its
+-- quote gets the total its won mail names (FRV-914).
 -- Rules:
 --   * a sniper purchase is logged with the quote the sniper confirmed, also when it rejected a dearer quote just before
 --     (it confirms inside its own handler of the quote event, before the log's handler sees that quote)
@@ -18,6 +19,10 @@
 --     its new basis on; a material the old replay does not reproduce stays as it was
 --   * a bucket the first version (1.36.3) already mended: a line without a character takes its mail's total and the copy
 --     of it that version added (the mail's exact minute, character and total) goes; the craft log stays
+--   * FRV-914: once the inbox was read, a line is at what its won mail, or the sum of its several mails, says when that is
+--     less than the quote, and so is Bought on the Profit tab; a line whose mails add up to it stays, a line never goes
+--     up, and one whose mails are not sure (two purchases near each other without theirs, a part of the mails read)
+--     stays at its quote
 -- The AH is the shared test AH (lib/test_ah.lua); the in-game test checks a real purchase.
 
 local H = require("harness")
@@ -443,4 +448,124 @@ H.test("purchases: the AH mail is mended before the purchase log, a mail logged 
     local r = FM.R()
     H.eq(#r.invoices, 1, "the mail once")
     H.same(r.buys, { "1795269414,4234,18,4122,Tester" }, "the purchase once, at its mail's total")
+end)
+
+---------------------------------------------------------------- what the AH took (FRV-914)
+
+local PAID_AT = 1796597673 -- the maintainer's 96 Rugged Leather of 2026-12-06: quoted 13g 34s 40c, the mail says 11g 77s 80c
+local RUGGED, EYE = 8170, 730
+
+-- The files that read the inbox and add up Bought. Returns FM, R, Buy(id, qty, quote, after): a purchase logged `after` s
+-- past PAID_AT, and Read(mails): the mailbox opened a minute after the newest purchase, holding { name, qty, money, sent }
+local function Mailbox()
+    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
+        "scan/Ledger.lua", "scan/Worth.lua", "scan/Characters.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Basis.lua",
+        "trade/Performance.lua" })
+    env.clock = PAID_AT
+    FM.InitializeSavedData()
+    FM.FairPrice = function() return nil end
+    FM.Deposit = function() return 0 end
+    local r, inbox = FM.R(), {}
+    r.names[tostring(RUGGED)], r.names[tostring(EYE)] = "Rugged Leather", "Murloc Eye"
+    env.GetInboxNumItems = function() return #inbox, #inbox end
+    env.GetInboxHeaderInfo = function(i)
+        return nil, nil, nil, "Auction won: " .. inbox[i][1], 0, 0, 30 - (env.clock - PAID_AT - inbox[i][4]) / 86400, 1
+    end
+    env.GetInboxInvoiceInfo = function(i)
+        return "buyer", inbox[i][1], "", inbox[i][3], inbox[i][3], 0, 0, nil, nil, nil, inbox[i][2]
+    end
+    local function Buy(id, qty, quote, after)
+        env.clock = PAID_AT + (after or 0)
+        FM.LogPurchase(tostring(id), qty, quote)
+    end
+    local function Read(mails)
+        inbox = mails
+        env.clock = env.clock + 60
+        env.FireEvent("MAIL_SHOW")
+        env.FireEvent("MAIL_INBOX_UPDATE")
+        env.FlushTimers()
+        env.FireEvent("MAIL_CLOSED")
+        H.eq(#r.invoices >= #mails, true, "the mails are logged")
+    end
+    return FM, r, Buy, Read, env
+end
+
+local function Totals(r)
+    local out = {}
+    for i, line in ipairs(r.buys) do out[i] = tonumber(line:match("^%d+,[^,]+,%d+,(%d+),Tester$")) end
+    return out
+end
+
+H.test("purchases: a purchase the AH took less for than its quote is logged at its mail's total (FRV-914)", function()
+    local FM, r, Buy, Read, env = Mailbox()
+    Buy(RUGGED, 96, 133440)
+    H.same(r.buys, { PAID_AT .. ",8170,96,133440,Tester" }, "at the purchase: the quote")
+    local function Bought()
+        local qty, money = 0, 0
+        for _, p in ipairs(FM.PerfSeries("week", env.clock, "char").periods) do
+            for _, e in ipairs(p.bought) do qty, money = qty + e.qty, money + e.money end
+        end
+        return { qty, money }
+    end
+    H.same(Bought(), { 96, 133440 }, "Bought on the Profit tab before the mail")
+    Read({ { "Rugged Leather", 96, 117780, 0 } })
+    H.same(r.buys, { PAID_AT .. ",8170,96,117780,Tester" }, "its mail read: what the AH took, everything else as it was")
+    H.same(Bought(), { 96, 117780 }, "Bought too, the purchase once")
+    Read({ { "Rugged Leather", 96, 117780, 0 } })
+    H.same(Totals(r), { 117780 }, "the mail read again changes nothing")
+end)
+
+H.test("purchases: a purchase at its quote keeps its line, also over several mails that add up to it (FRV-914)", function()
+    local _, r, Buy, Read = Mailbox()
+    Buy(RUGGED, 96, 133440)
+    Buy(EYE, 407, 29819, 5)
+    local before = { r.buys[1], r.buys[2] }
+    Read({ { "Rugged Leather", 96, 133440, 0 }, { "Murloc Eye", 320, 23444, 5 }, { "Murloc Eye", 87, 6375, 5 } })
+    H.same(r.buys, before, "both lines as they were")
+end)
+
+H.test("purchases: a purchase next to one of several mails is still sure of its own mail (FRV-914)", function()
+    local _, r, Buy, Read = Mailbox()
+    Buy(EYE, 407, 29819)
+    Buy(EYE, 1, 160, 30)
+    Read({ { "Murloc Eye", 320, 23444, 0 }, { "Murloc Eye", 87, 6375, 0 }, { "Murloc Eye", 1, 88, 30 } })
+    H.same(Totals(r), { 29819, 88 }, "the two mails are the first one's, the third says what the second one cost")
+end)
+
+H.test("purchases: the several mails of a purchase are added up, once all of them were read (FRV-914)", function()
+    local _, r, Buy, Read = Mailbox()
+    Buy(EYE, 407, 29819)
+    Read({ { "Murloc Eye", 320, 22000, 0 } })
+    H.same(Totals(r), { 29819 }, "one of the two mails: the quote stays")
+    Read({ { "Murloc Eye", 320, 22000, 0 }, { "Murloc Eye", 87, 6375, 0 } })
+    H.same(Totals(r), { 28375 }, "both: their sum")
+end)
+
+H.test("purchases: a mail that could be either of two purchases' changes neither (FRV-914)", function()
+    local _, r, Buy, Read = Mailbox()
+    Buy(EYE, 1, 160)
+    Buy(EYE, 1, 150, 60)
+    Read({ { "Murloc Eye", 1, 88, 30 } })
+    H.same(Totals(r), { 160, 150 }, "two purchases without their mail, one mail: both quotes stay")
+    Read({ { "Murloc Eye", 1, 88, 30 }, { "Murloc Eye", 1, 150, 60 } })
+    H.same(Totals(r), { 88, 150 }, "the second one's own mail read: the other mail is the first one's")
+end)
+
+H.test("purchases: a mail dearer than the quote, or of other units, far off or of another item, changes no line (FRV-914)", function()
+    for what, mail in pairs({ dearer = { "Rugged Leather", 96, 133441, 0 }, units = { "Rugged Leather", 95, 100, 0 },
+        far = { "Rugged Leather", 96, 100, -600 }, item = { "Murloc Eye", 96, 100, 0 } }) do
+        local _, r, Buy, Read = Mailbox()
+        Buy(RUGGED, 96, 133440)
+        Read({ mail })
+        H.same(Totals(r), { 133440 }, what .. ": the quote stays")
+    end
+end)
+
+H.test("purchases: another character's purchase takes no mail of yours (FRV-914)", function()
+    for _, line in ipairs({ PAID_AT .. ",8170,96,133440,Bee", PAID_AT .. ",8170,96,133440" }) do
+        local _, r, _, Read = Mailbox()
+        r.buys = { line }
+        Read({ { "Rugged Leather", 96, 117780, 0 } })
+        H.same(r.buys, { line }, "a line of Bee's, and one without a character, stay")
+    end
 end)

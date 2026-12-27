@@ -335,7 +335,7 @@ local function HomeR()
         -- the one-time repairs, each once per bucket: the AH mail first, the purchase log is mended from it (FRV-113: a
         -- mail logged twice gave the purchase repair a copy), the craft log's material cost from the mended purchase log
         if FM.RepairMailLog then FM.RepairMailLog(r) end -- AH mails logged twice go once (FRV-106, scan/Ledger.lua)
-        if FM.RepairBuys then FM.RepairBuys(r) end -- the purchase log mended once from your AH mail (FRV-102, FRV-113, trade/Cost.lua)
+        if FM.RepairBuys then FM.RepairBuys(r) end -- the purchase log mended once from your AH mail (FRV-102, FRV-113, trade/PurchaseMail.lua)
         if FM.RepairCrafts then FM.RepairCrafts(r) end -- the craft log's material cost worked out again (FRV-112, trade/Crafts.lua)
         if FM.RepairPool then FM.RepairPool(r) end -- looted units in your pools cost nothing, sold ones leave the out book (FRV-395, FRV-929, trade/Pool.lua)
         if FM.RepairVariants then FM.RepairVariants(r) end -- the random suffix marks an empty name set go (FRV-138, core/Store.lua)

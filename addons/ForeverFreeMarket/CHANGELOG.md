@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.245.13
+
+- **What you paid:** a stackable item bought at the Auction House counts at the gold the game really took. When somebody lists cheaper units in the moment before your purchase goes through, the game takes less than the price you confirmed, and only the mail with the items says so. Now that mail sets the purchase: your average cost, Sell at least and Bought on Profit follow it. Until now they stayed at the price you confirmed. Purchases whose mail you had already read stay as they are
+
 ## 1.245.11
 
 - **Picks:** a pick whose amount you change after you bought its materials shows the right Invest beside a frozen pick you lowered or raised. Until now some of the units you had bought for the pick itself counted as units you already had, so its Invest was too low, down to 0. What is still to buy was right and stays the same

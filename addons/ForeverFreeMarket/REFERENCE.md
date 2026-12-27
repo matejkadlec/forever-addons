@@ -347,7 +347,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       followed, so splitting and merging
       stacks changes nothing.
     * **Units come in**: new average = (held x old average + new units x their cost) / all units.
-      * An AH purchase at its price. The price is recorded at the purchase (a won auction's when its mail is read),
+      * An AH purchase at its price. The price is recorded at the purchase (a won auction's when its mail is read; what
+        the mail of a commodity purchase says when the AH took less than the quote, 1.245.13, FRV-914),
         but the units enter the pool when they reach your bags, not at the purchase: units you use or sell before
         you collect the mail were not the bought ones. 20 in the bags at 4s, 20 bought at 2s and left in the mail,
         the bags' 20 used in a craft, the mail collected: 20 at 2s (counting at the purchase would say 3s). They
@@ -465,6 +466,11 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       inside its own handler of the quote, before the log saw it: its purchases were logged with the quote before (a
       rejected dearer one, another item's) or not at all; `FM.RepairBuys` mends the saved log once (Data format,
       `buys`), and 1.40.6 (FRV-113) removes the purchases that repair left in it twice.
+      The AH can take less than the quote: it fills a purchase with the cheapest units it has when the confirm arrives,
+      so units listed cheaper in between count. Only the won mail says so. Since 1.245.13 (FRV-914,
+      `trade/PurchaseMail.lua`) reading that mail sets the line, and the units still on their way into your pool, to
+      what the AH took, and with them your average cost, Sell at least and Bought on Profit. The rule is under Data
+      format, `buys`.
   * **Craft log** (`trade/Crafts.lua`, `R.crafts`): every craft you make with any profession, from the profession
     window's Create / Create All (`C_TradeSkillUI.CraftRecipe` hooked, so also crafts another AddOn starts through
     it), and since 1.160 (FRV-544) the use of the Salt Shaker, a batch of one from the start of its cast. The recipe's
@@ -8075,7 +8081,14 @@ Picks skip).
   reading (`mailboxFull`) keeps at most the units that reading held (`mailbox`), its parts and cost scaled to what stays,
   an empty line gone; every other line stays. A bucket marked 3 or higher is left alone
 * `buys` `t,key,qty,total,char` commodity purchases (epoch seconds, a year; no `char` before 1.15.5: such a line is
-  read as the line of the character whose own log line is nearest in time, `FM.BuyOwner`, FRV-230). Mended once per
+  read as the line of the character whose own log line is nearest in time, `FM.BuyOwner`, FRV-230). `total` is the
+  quote, or what the AH took when the purchase's won mail says less (1.245.13, FRV-914, `FM.BuysPaid`). Each read of the
+  inbox that logs a won mail looks at that item's purchases and mails of the character around it: a purchase with a mail
+  of its own units and total sent within 4 minutes, or with several mails that add up to them, has its mail and stays; of
+  the others a line gets the sum of the mails within 4 minutes that no purchase has when they hold exactly its units for
+  less, and when no other purchase without its mail lies within 8 minutes. Otherwise it stays at its quote until another
+  mail of the item is read, and a line never goes up. Lines whose mails were read before 1.245.13 stay as they are (on the
+  maintainer's saved variables of 2026-12-22 two of 1,548 lines, 1g 57s 32c together). Mended once per
   bucket (FRV-102, `buysRepair` = 2 since 1.36.5, the counts in `buysRepaired` = { t, fixed, added, capped, crafts },
   a chat line says them): every commodity purchase sends a buyer mail with its units and real total (`invoices`;
   several for more than 16 stacks, FRV-113), so a line takes the total of its purchase's mail (the same character,

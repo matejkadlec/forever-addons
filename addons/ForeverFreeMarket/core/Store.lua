@@ -1246,8 +1246,8 @@ end
 -- a commodity purchase of more units arrives as several "buyer" mails sent together, the first ones full, each with
 -- its part of the total (seen in the maintainer's mail of 2026-11-20 and 21: 480 Ruined Leather Scraps as 320 + 160,
 -- 403 Medium Leather as 320 + 83, 407 Light Leather as 320 + 87; 16 stacks of 20). The purchase log has one line for
--- such a purchase and no mail of its units. The Profit tab (trade/Performance.lua) and the purchase log's repair
--- (trade/Cost.lua) give a line those mails
+-- such a purchase and no mail of its units. The Profit tab (trade/Performance.lua) and what sets the purchase log by your
+-- mail (trade/PurchaseMail.lua) give a line those mails
 local SPLIT_WINDOW = 2 * 60 -- the mails of one purchase are sent within this of its line
 
 -- Of `candidates` ({ qty, sent }, the caller's mails not taken yet), the mails of a purchase of qty units logged at t
