@@ -1,5 +1,10 @@
 # Changelog: Forever Craft Queue
 
+## 1.10.0
+
+- Changed: "Open the queue panel with the profession window and when you add a recipe" is two settings now, one for the profession window and one for adding a recipe. If you use the AddOn already, both start with what you had set
+- Changed: on a new install the queue panel opens with the profession window, and adding a recipe does not open it. Defaults on the settings page sets the same
+
 ## 1.9.4
 
 - Internal: a comment in the settings code the AddOns share
