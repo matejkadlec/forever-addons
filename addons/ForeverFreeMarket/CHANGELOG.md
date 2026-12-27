@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.245.2
+
+- **Picks:** a pick to list items you hold keeps its count after a `/reload` or a new login. When you had posted its units within the same minute the plan was made, "20/20" fell back to "0/20", and the pick stayed in every new plan
+- **Picks:** an item's buyers are called "estimated from older records" only when they are. Until now an item nobody had touched for a while could be called that for a few hours, which lowered the confidence of its first batch
+
 ## 1.245.1
 
 - New: Forever Free Market reads the prices of a second AddOn, **Forever Free Market [Market Data]**, when you have it. It is not out yet. It brings the last week of prices for every Auction House, from Blizzard's Battle.net API, so a new player has prices, usual prices, Craft's week and picks at his first login and flips after his first scan, without days of scans
