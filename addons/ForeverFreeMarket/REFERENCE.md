@@ -3260,7 +3260,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     after that list and can still be running (2h / 8h / 24h). The client hands the auction list out only when
     Blizzard's Auctions tab (or another AddOn) asks for it, so until 1.23 a list was as old as the last look at that
     tab. Since 1.23 (FRV-57) ForeverFreeMarket asks for it itself (`C_AuctionHouse.QueryOwnedAuctions`, the sorts of
-    Blizzard's Auctions tab): 1.5 s after the AH opens and 3 s after the last of a row of posts, never while its
+    Blizzard's Auctions tab): 1.5 s after the AH opens and 3 s after the last of a row of posts (while Selling shows
+    only once you left it or did not click there for 30 s, 1.244, FRV-1041), never while its
     deep scan waits for a free AH (1.41, FRV-130: the automatic one is queued as the AH opens, so it goes first) or
     for the server, an Auctionator scan runs, the AH's message throttle is busy (then every 3 s
     until the AH closes) or Blizzard's Auctions tab is shown (it asks itself). An auction missing from the second
@@ -5288,6 +5289,9 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     next one (`FM.BuyBrowseMore`, `RequestMoreBrowseResults`; one at a time, again after 5 s without it, and not while the
     throttle is busy). The footer reads "120 items, more on scrolling", then "All 342 items". Once another browse query
     was sent (Blizzard's search bar, a check that looks for an item's variants) the rest cannot come any more
+  * **No answer** in 10 s, or the AH's word that the search failed (`AUCTION_HOUSE_BROWSE_FAILURE`; 1.244, FRV-1041): the empty
+    list, or the footer under the names Forever Free Market knows, says "The AH did not answer: press Search again." An answer
+    that comes later still counts
   * **Recent** keeps the category, the levels and the filters with the text, as "Armor > Plate: silver" or "Armor (level 20
     to 30, usable only, no Poor)": a table in `buyHistory` (`{ text, path, min, max, usable, off }`), a plain text a string
     as before
@@ -5460,9 +5464,18 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   * **One purchase at a time** for the Buy tab, the sniper and Blizzard's own buy window: while one waits for its
     answer, the Buy button says so and the sniper starts none (`FM.PurchaseHoldsSniper`, `FM.SnipeBusyReason`); neither the
     search queue nor the sniper sends a search until the Buy tab's purchase has its answer (`FM.PurchaseWaits`). A purchase another window starts lets ours go
-  * **A stackable item without an answer** in 15 s: nothing is said to be bought, and no purchase starts for 60 s more. The AH's
+  * **A click sends its call or the bar says why** (1.244, FRV-1041). Buy, Confirm and Bid send while the AH is busy too: the
+    game keeps the call and sends it in its turn. It keeps one, so while your last click still waits there (a cancel, for
+    one) the next sends nothing: "The AH is sending your last click: again in a moment." A click on a price level
+    while a purchase is on its way, or while a new price waits for Confirm, says that too
+  * **A stackable item without an answer** in 15 s: nothing is said to be bought, and no purchase starts for 30 s more (60 s until
+    1.243); the line counts them down, "the answer to an earlier purchase is late, at most 24 s more". It ends sooner when the
+    outcome shows (1.244, FRV-1041): the answer itself, your gold less by exactly the price (bought), or a check of the item sent
+    after the purchase with your gold still there ("No answer came, and your gold is still there: you can buy again."). One your
+    gold proves goes into the purchase log at once; after the others the next answer is the next purchase's. The AH's
     "bought" names no item: it counts for ours only in that time and while nobody else started a purchase since (1.240,
-    FRV-1039; until then one made ten minutes later in Blizzard's window did)
+    FRV-1039; until then one made ten minutes later in Blizzard's window did). A call the game dropped was never asked: nothing
+    waits for it
   * **Blocked by the game** (`ADDON_ACTION_BLOCKED`): Buy stays off until `/reload`, here and in the Upgrades buy window,
     and the button becomes "Open in the AH": one `SearchForItemKeys`, whose answer Blizzard's own Buy tab lists
   * The purchases are in the purchase log and on Profit as any other (a commodity by `trade/Cost.lua`, an auction by the
@@ -5498,6 +5511,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     keeps the client's list for the item you are buying (Buying, above)
   * **Your cancels** (1.227, FRV-1007): background work also waits while a cancel is on its way and a moment after a click on
     Cancelling, since a search keeps the AH's throttle busy for it. Asked ones and the sniper go on
+  * **At least half of the time is yours** (1.244, FRV-1041): after each background search the next one waits as long as that one
+    kept the AH busy, from its send to the throttle's "ready". Asked ones do not wait for it
   * While the sniper snipes, the list
   goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s since it was asked and
   since the last request went out: the sniper and the list take turns (since 1.168 each request waits up to 30 s while a
@@ -5550,10 +5565,10 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   on a dearer price and no refused auction. Not yet verified in game: `SendBrowseQuery` from AddOn code and the browse
   events (`docs/forever-api-notes.md`)
 
-## Sell tab (1.72, FRV-50: ui/Sell.lua, ui/Listings.lua, scan/SearchQueue.lua, trade/Variants.lua)
+## Sell tab (1.72, FRV-50: ui/sell/, ui/Listings.lua, scan/SearchQueue.lua, trade/Variants.lua)
 
 What you hold in your bags with a price to list at, and the button that posts it: since 1.218 (FRV-808) the tab "Selling" of
-the Auction House window (`ui/ah/SellPage.lua`), until 1.217 a tab of the marketplace; below still "the Sell tab". `ui/Sell.lua` holds the tab's columns, rows, row tooltip, texts and the
+the Auction House window (`ui/ah/SellPage.lua`), until 1.217 a tab of the marketplace; below still "the Sell tab". `ui/sell/` holds the tab's columns, rows, row tooltip, texts and the
 post bar as `FM` fields (loaded before the marketplace's files in `ui/table/`, which have only the branches that call
 them).
 
@@ -5636,10 +5651,15 @@ them).
   * **Why it was grey at random until 1.223:** the button read "Check price" once the price was a minute old, and it follows
     the AH's throttle, which every search keeps busy for about half a second. So while Selling shows the sniper pauses
     ("Paused while Selling shows, so that Post stays ready. Another tab goes on.") and Undercut scan and the check of flips
-    wait (`FM.SnipePageInTheWay`), the read of your own auctions after a post comes 10 s after the last one instead of 3
-    (`SELLING_SETTLE`, `scan/Ledger.lua`), and what the AH said once of a bag item's kind counts for the session (a stack
-    just split or moved is "not loaded" for a moment). Still grey: for half a second after a click that posted, since the
-    button means the next row by then
+    wait (`FM.SnipePageInTheWay`), the read of your own auctions waits until you leave Selling or have not clicked there for
+    30 s (1.244, FRV-1041; `SELLING_QUIET`, `scan/OwnedList.lua`), and what the AH said once of a bag item's kind counts for
+    the session (a stack just split or moved is "not loaded" for a moment)
+  * **Post is the one button that follows the AH's throttle** (1.244, FRV-1041). Every other call of a click the game keeps
+    while the AH is busy and sends in its turn; a post on a busy throttle may be lost without a word, and Blizzard's own page and
+    Auctionator never send one then. So Post is grey while the AH is busy, from the moment it gets busy ("The AH is busy (its
+    throttle): a moment."), and a click that still lands in that instant is told: "The AH was busy this instant: click again."
+  * **A button that changed its meaning takes no click for half a second**, so a double click never answers a question: "Post at
+    X?", Confirm (the AH's own warning is shown beside it) and the next row's Post after a post
   * Not yet verified in game
 * **The calls**, from the button's `OnClick` only, never from a timer or an event and never in combat:
   `C_AuctionHouse.PostCommodity(location, duration, units, unitPrice)` for a commodity, `PostItem(location, duration,
@@ -5655,12 +5675,14 @@ them).
 * **After the click** (1.240, FRV-1039; `ui/sell/Sent.lua`) nothing waits for the AH's answer, as on Blizzard's page: the next
   row of the list as shown is selected (and searched), every row, line and box can be used at once, and one click after
   another lists your bags. Only while a post of several single auctions runs (the client makes them one by one) Post waits
-  for the last of them, as Blizzard's page does, or until 10 s passed without a step. No event of the AH names a post, so **only your bags tell what became of it**:
+  for the last of them, as Blizzard's page does, or until 10 s passed without a step; the line counts them down, and it ends
+  as soon as your bags show the last one gone. No event of the AH names a post, so **only your bags tell what became of it**:
 
   | What is known | The bar says |
   | --- | --- |
   | the call went out | "Sent: 25 Light Leather at 2s 04c for 24h." |
   | an error of the AH came, of this post or of anything else | its words: "The AH says: ...". It decides nothing |
+  | the game did not take the call at all (none of the throttle's events came with it; 1.244, FRV-1041) | "The AH did not take the click: click again.", at once; its row stays selected |
   | the units left your bags, however late (the item is watched for 60 s) | "Posted 25 Light Leather at 2s 04c for 24h." in green, and List at counts the auction from then on |
   | the units are still in your bags 5 s after the click (after the last auction that was made, for several) | "Light Leather is still in your bags: the AH did not take it.", with the AH's last error; they can be posted again |
   | the game blocked the call | "Failed to post Light Leather: the game blocked the call.", and its row is selected again |
@@ -5813,8 +5835,8 @@ Cancelling your auctions works only at the Auction House and never in combat, on
 Cancel button does. A cancelled auction's deposit is not returned (an auction that expires loses it too) and its units
 come back by mail; a new listing pays a new deposit. Only the idea of Auctionator's Cancelling tab, none of its code.
 
-* **The ban icon** (the last column, in each running row): cancels that auction at once. A click always counts (1.227,
-  FRV-1007): it goes out also while the AH is busy (its message throttle), which until 1.226 greyed the icons, so with a
+* **The ban icon** (the last column, in each running row): cancels that auction at once, also while the AH is busy (its
+  message throttle; 1.227, FRV-1007), which until 1.226 greyed the icons, so with a
   search on its way most clicks did nothing. One look per state: **red** it can be cancelled, **orange** a bid's second click
   waits, **yellow dots** its cancel is on its way, the **whole row dimmed with "Cancelled"** once it is cancelled (until it
   leaves the list), **grey** it cannot be cancelled: away from the AH, in combat, until the Undercut scan that starts by
@@ -5837,10 +5859,14 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
 * **When you open the AH** (1.227.2, FRV-1007) the ban icons and Cancel undercut stay grey while your auctions are read and
   the Undercut scan checks them, their tooltips say how far it is; when it is through they turn red, once, and stay red:
   neither a later scan nor any other search greys them again. A click on Undercut scan stops it, and they are red at once.
-  When nothing comes for 30 seconds (the time a deep scan takes apart, ours or Auctionator's) they turn red too. With "Undercut scan when the AH
+  When nothing comes for 30 seconds (the time a deep scan takes apart, ours or Auctionator's) they turn red too; Auctionator's
+  scan counts for the first 3 minutes of the visit at most (1.244, FRV-1094: one that never gets an answer kept them grey until
+  you left). With "Undercut scan when the AH
   opens" off nothing is waited for
-* A cancel does not wait for the one before it, nor for the AH's message throttle: click as many as you like, the client
-  keeps their messages and sends them one after another. Cancel undercut's tooltip shows how long the last cancel took:
+* A cancel does not wait for the answer to the one before it, nor for the AH's message throttle: the game keeps its message
+  and sends it as soon as the AH takes one. It keeps only one: of five cancels in a second four were lost (seen in game on
+  20 Dec 2026). So while one waits there the next click sends nothing, and chat says "The AH is sending your last click: again in
+  a moment." (1.244, FRV-1041). Cancel undercut's tooltip shows how long the last cancel took:
   its wait for the busy AH, the AH's answer and the throttle ready again
 * **While a cancel's outcome is not known** (1.240, FRV-1039; `scan/OpenCancels.lua`) its row keeps the yellow dots, and a click
   on them sends nothing: "Already cancelling: its cancel is on its way." Only the AH's word on that auction, however late,
@@ -5856,6 +5882,7 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
   | a list that still has it | "Light Leather is still in your auctions: its cancel has not gone through. You can cancel it again.", the icon is red again |
   | the AH's window closes, `/reload`, a logout | nothing: the cancel stays open and the next visit's list tells |
   | the game blocked the call | "Failed to cancel Light Leather: the game blocked the call.", the icon is red again |
+  | the game did not take the call (none of the throttle's events came with it) | "Light Leather: The AH did not take the click: click again.", at once; the icon is red again |
 
   * An auction with an open cancel that left the list is **never logged as sold** without the AH's word (until 1.239 one
     cancelled just before the AH closed was): it is logged as cancelled, or, when it could have run out or an hour passed

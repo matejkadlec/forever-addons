@@ -36,7 +36,7 @@ TABS[#TABS + 1] = { id = "flips", label = "Flip", columns = FLIP_COLUMNS, data =
 -- Auction House window (FRV-806, ui/ah/)
 TABS[#TABS + 1] = { id = "buy", label = "Buying", columns = FM.BUY_COLUMNS, buy = true, group = "ah", ahPage = true,
     defaultSort = { { 1, false } } }
--- what you hold with a price to list at, posted from the table (FRV-50, ui/Sell.lua; the post bar under its list)
+-- what you hold with a price to list at, posted from the table (FRV-50, ui/sell/; the post bar under its list)
 TABS[#TABS + 1] = { id = "sell", label = "Selling", columns = FM.SELL_COLUMNS, sell = true, group = "ah", ahPage = true,
     defaultSort = { { 5, true } } } -- You get, largest first
 -- your auctions of this character: running, sold and ended ones with Undercut and Ahead (FRV-136, ui/Auctions.lua)

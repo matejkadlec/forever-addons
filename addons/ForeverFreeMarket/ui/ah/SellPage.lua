@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- "Selling" in the Auction House window (FRV-808; until 1.217 the marketplace's Sell tab): what your bags hold, the listings panel
--- and the post bar (ui/Sell.lua) on a page of its own. Its tab and what the pages share are ui/ah/Host.lua's.
+-- and the post bar (ui/sell/) on a page of its own. Its tab and what the pages share are ui/ah/Host.lua's.
 
 local T = FM.TableUI
 

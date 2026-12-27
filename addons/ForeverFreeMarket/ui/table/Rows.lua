@@ -335,7 +335,7 @@ local function BuildRows(tab, lookup, v)
         -- applied (ui/Upgrades.lua)
         source = FM.UpgradesTabRows and FM.UpgradesTabRows(needle) or {}
     elseif tab.sell then
-        -- what your bags hold that can go to the AH, with its price to list at (FRV-50, ui/Sell.lua)
+        -- what your bags hold that can go to the AH, with its price to list at (FRV-50, ui/sell/Rows.lua)
         source = FM.SellTabRows and FM.SellTabRows() or {}
     elseif tab.auctions then
         -- your auctions, one row each (FRV-136, ui/Auctions.lua)

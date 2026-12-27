@@ -1,5 +1,18 @@
 # Changelog: Forever Free Market
 
+## 1.244.1
+
+- **Buying, Selling and Cancelling:** a click on a button that looks enabled now always does something: it goes to the Auction House, or the tab tells you why not. Until now some clicks were lost without a word
+- **Selling:** Post turns grey the moment the Auction House is busy, and a click that lands just then says "The AH was busy this instant: click again."
+- **Selling:** a double click on Post no longer answers the button's own question. "Post at X?", Confirm and the next item's Post take a click only after half a second, and the game's warning is shown beside Confirm
+- **Selling:** your auctions are no longer read in the background while you are listing items, so Post stays ready
+- **Cancelling:** quick clicks on several auctions no longer cost each other. The game keeps one click while it is busy, so the next one asks you to click again in a moment
+- When the game does not take a click on Post or Cancel, the tab says so at once and you can click again
+- Waits show how many seconds they last at most, and end as soon as the outcome is known. After a purchase without an answer that is 30 seconds, no longer 60
+- **Buying:** a search the Auction House does not answer says "The AH did not answer: press Search again."
+- Background price checks leave the Auction House free for your clicks at least half of the time, so Undercut scan and Check all take a little longer
+- **Cancelling:** the buttons no longer stay grey for the whole visit when Auctionator's own scan never gets an answer
+
 ## 1.242.3
 
 - "Checked 2m ago" now counts from the moment the Auction House was asked, not from when its answer was read. A list from before your purchase, post or cancel is drawn pale and says so, and a new one is asked for at once

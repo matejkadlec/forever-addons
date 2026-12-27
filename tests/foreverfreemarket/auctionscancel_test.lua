@@ -5,7 +5,8 @@
 --     auctions (a post since the read waits for the next read); a second click on an auction whose cancel is on its
 --     way sends nothing; a click cancels only the auction its row had when the left button went down: after a redraw
 --     before the release (another auction under the icon) nothing goes and chat says so (FRV-315)
---   * a click always counts (FRV-1007): it calls CancelAuction whether the AH's message throttle is busy or not, and
+--   * a click calls CancelAuction whether the AH's message throttle is busy or not (FRV-1007; what the client does with such a
+--     call: ahclicks_test.lua), and
 --     cancels do not wait for each other's answer; the last answered one's timing (how long it waited for the throttle, the
 --     answer, the throttle ready again) is kept
 --   * a cancel ends by AUCTION_CANCELED of its auction or by a list of your auctions, by nothing else (FRV-1039): a dropped
@@ -27,7 +28,7 @@
 --     while it runs stops it. It starts by itself once per AH visit, after the visit's first read of your auctions,
 --     unless "Undercut scan when the AH opens" is off (FRV-596); the button starts it either way.
 --   * from the AH's opening until that scan is through (or stopped, or nothing came for 30 seconds, a deep scan's time
---     apart) the icons and Cancel undercut are grey and say why; then they turn red once and stay red, whatever searches
+--     apart, and Auctionator's for 3 minutes of the visit at most, FRV-1094) the icons and Cancel undercut are grey and say why; then they turn red once and stay red, whatever searches
 --     and scans follow (FRV-1007, the maintainer's feedback of 25 Dec 2026)
 --     Its result counts the items answered in full and names, for its tooltip, those whose answer was only a first
 --     batch with all of it under your price and those that got no answer (FRV-315)
@@ -42,7 +43,8 @@
 local H = require("harness")
 local F = require("fixtures")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "scan/SearchQueue.lua", "trade/Pool.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/AHTraffic.lua", "scan/AHClicks.lua",
+    "scan/Ledger.lua", "scan/SearchQueue.lua", "trade/Pool.lua",
     "trade/Variants.lua", "ui/Auctions.lua", "ui/AuctionsCancel.lua" }
 local B = F.Base36
 local NOW = 400000 -- minutes since FM.EPOCH
@@ -66,6 +68,7 @@ local function Load()
         GetCancelCost = function(id) return env.costs[id] or 0 end,
         IsThrottledMessageSystemReady = function() return env.ready end,
     }
+    FM.HookAHTraffic()
     FM.ahOpen = true
     FM.SellDuration = function(key) return 3, env.rates[key] end -- trade/calc/ is not loaded
     FM.TableTipHook = function() end -- ui/Filters.lua neither (the buttons' tooltips)
@@ -833,6 +836,14 @@ H.test("cancel: the opening's grey ends when its scan is stopped, has nothing to
         FM[flag] = false
         Tick(30)
         H.eq(look(), "red", flag .. ": 30 seconds after it")
+        -- one whose answer never comes leaves its flag set for the whole visit (FRV-1094)
+        FM, env, q, look, Tick = Opening()
+        env.FireEvent("AUCTION_HOUSE_SHOW")
+        FM[flag] = true
+        for _ = 1, 19 do Tick(10) end
+        H.eq(look(), "grey", flag .. " set for 190 seconds")
+        Tick(20)
+        H.eq(look():sub(1, 8), "red icon", flag .. " still set: not grey for good") -- (no view is from the last 5 minutes by now)
     end
     -- an answer never comes; a deep scan's time does not count
     FM, env, q, look, Tick, ReadNow = Opening()

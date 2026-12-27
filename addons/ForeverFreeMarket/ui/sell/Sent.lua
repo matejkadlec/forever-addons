@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- The posts Selling (ui/Sell.lua) has sent to the AH, and the bar's message (FRV-1039). A post is sent and nothing waits for
+-- The posts Selling (ui/sell/) has sent to the AH, and the bar's message (FRV-1039). A post is sent and nothing waits for
 -- its answer: the row moves on and the next post can go. What became of it is told by your bags alone, for no event of the AH
 -- names a post: its units leave them, then it is posted.
 --   * FM.SellSent(post) once the call went out: the bar says "Sent: 20 Light Leather at 2s 4c for 8h."
@@ -12,6 +12,10 @@ local _, FM = ...
 --     way (FM.SellOnWay) and no click posts them a second time
 --   * An error of the AH, a "created" of any post, the AH's window closing: they name no post, so none ends one. An error is
 --     shown as the AH's own words
+--   * FM.SellNotTaken(post): the client did not take the call at all (FRV-1041). The bar says so at once and its units can be
+--     posted again; the bags may still tell that it went
+--   * While several auctions are made one by one Post waits: at most until the client made none for 10 s, less once the bags
+--     tell that the last one went or that no more of them do (FM.PostingSeveralOver)
 --   * A post whose units stay is forgotten after LATE_WAIT seconds: what leaves the bags then is no sign of it any more
 -- The bar's message (sellState.note) stays NOTE_SHOWN seconds from when the bar first shows it, so what a post did while
 -- another page showed is there when you come back; "Sent" stays until the bags tell. One that a post did not go is shown its
@@ -21,6 +25,7 @@ local type = type
 local ipairs = ipairs
 local pairs = pairs
 local tostring = tostring
+local math_ceil = math.ceil
 local math_min = math.min
 local string_format = string.format
 local table_remove = table.remove
@@ -28,8 +33,7 @@ local table_remove = table.remove
 local STILL_WAIT = 5  -- seconds after its click a post's units may still be in the bags
 local LATE_WAIT = 60  -- seconds after its click a post is remembered
 local NOTE_SHOWN = 8  -- seconds a message of the bar stays
-local SEVERAL_WAIT = 10 -- seconds without a step after which a post of several auctions keeps Post off no longer
-FM.SELL_SENT_WAIT = 0.5 -- seconds Post takes no click after one that posted
+FM.SELL_SENT_WAIT = 0.5 -- seconds Post takes no click after one that posted, or changed what the button asks (ui/sell/Post.lua)
 local RED = "|cFFFF5555"
 local ORANGE = "|cFFFF9933"
 local GREEN = "|cFF33FF66"
@@ -37,7 +41,8 @@ local WHITE = "|cFFFFFFFF"
 
 -- sent = the posts the bags have not shown yet, oldest first: Selling's post table ({ id, key, bonus, name, kind, units, price,
 -- bid, hours, ... }) with left = its units still in the bags, at = its click or its last sign of life, clicked = its click,
--- error = the AH's last words since, still = the bar said that its units are still in the bags;
+-- error = the AH's last words since, still = the bar said that its units are still in the bags; unasked = the client did not
+-- take its call;
 -- had[key] = { n, of = { [bonus IDs] = units } }: the units of an item with such a post in the bags at the last look
 local T = { sent = {}, had = {} }
 FM.sellSent = T -- for the tests
@@ -124,7 +129,7 @@ end
 -- The call of a post went out
 function FM.SellSent(p)
     p.at, p.clicked, p.left = GetTime(), GetTime(), p.units
-    p.still, p.error, p.gone = nil, nil, nil
+    p.still, p.error, p.gone, p.unasked = nil, nil, nil, nil
     if not T.had[p.key] then
         local n, of = InBags(p.key)
         T.had[p.key] = { n = n, of = of }
@@ -135,6 +140,12 @@ function FM.SellSent(p)
     local was = S.note and (S.note.first or S.note)
     if was and was.bad and was.post.id == p.id then S.note.first, S.note.bad = nil, nil end
     FM.SellNote("Sent: " .. What(p, p.units) .. ".", nil, { open = p })
+end
+
+-- The client did not take the call of a post: nothing of it is on its way
+function FM.SellNotTaken(p)
+    p.still, p.unasked = true, true
+    FM.SellNote(FM.AH_NOT_TAKEN, ORANGE, { bad = true, post = p })
 end
 
 -- The units of a row (its id) that a post took and the bags have not lost yet
@@ -162,6 +173,7 @@ local function Took(p, n)
     p.left = p.left - n
     p.at = GetTime() -- (several auctions are made one after another)
     if p.left > 0 then return end
+    if p.kind == "i" and p.units > 1 then FM.PostingSeveralOver() end
     Forget(p)
     FM.SellNote("Posted " .. What(p, p.units) .. ".", GREEN, { post = p })
 end
@@ -177,9 +189,15 @@ function FM.SellBagsChanged()
         T.had[key] = { n = n, of = of }
         local lost = {} -- bonus IDs -> the units of that variant that left
         for bonus, count in pairs(was.of) do lost[bonus] = count - (of[bonus] or 0) end
+        local order = {} -- the oldest first, one the client did not take after all others
+        for _, unasked in ipairs({ false, true }) do
+            for _, p in ipairs(T.sent) do
+                if (p.unasked == true) == unasked then order[#order + 1] = p end
+            end
+        end
         local function Give(fits)
-            for _, p in ipairs({ unpack(T.sent) }) do
-                local most = gone > 0 and p.key == key and fits(p) or 0
+            for _, p in ipairs(order) do
+                local most = gone > 0 and not p.gone and p.key == key and fits(p) or 0
                 if most > 0 then
                     local take = math_min(most, gone, p.left)
                     gone = gone - take
@@ -239,8 +257,9 @@ FM.On("AUCTION_MULTISELL_FAILURE", function() FM.SellUpdateBar() end)
 -- one by one no other post goes out, as on Blizzard's page (multisellInProgress); the rows and boxes stay free
 function FM.SellPostPause(sentAt)
     if sentAt and GetTime() - sentAt < FM.SELL_SENT_WAIT then return "Sent. The next post in a moment." end
-    if FM.PostingSeveral and FM.PostingSeveral(SEVERAL_WAIT) then return "Several auctions are being posted one by one: Post waits for the last." end
-    return nil
+    local left = FM.PostingSeveral()
+    if not left then return nil end
+    return string_format("Several auctions are being posted one by one: Post waits for the last, at most %d s.", math_ceil(left))
 end
 
 -- The selected row's list is from before a post, a cancel or a purchase of the item (FRV-1040): a new one is asked for, a few
@@ -257,7 +276,7 @@ function FM.SellAskTouched()
     FM.SearchRequest(h.key, kind, "sell", true, told, true, bonus)
 end
 
--- Once a second (ui/Sell.lua): a post whose units are still in the bags after its time
+-- Once a second (Events.lua): a post whose units are still in the bags after its time
 function FM.SellSentTick()
     FM.SellAskTouched()
     if not T.sent[1] then return end
@@ -266,6 +285,7 @@ function FM.SellSentTick()
     for _, p in ipairs({ unpack(T.sent) }) do
         if not p.still and now - p.at >= STILL_WAIT then
             p.still = true
+            if p.kind == "i" and p.units > 1 then FM.PostingSeveralOver() end
             local n = math_min(p.left, (InBags(p.key)))
             if n < 1 then
                 Forget(p) -- (they left with another post of the item)

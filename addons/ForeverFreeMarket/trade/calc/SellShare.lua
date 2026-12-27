@@ -196,7 +196,7 @@ function FM.SellShareText(q, info)
     return string_format("%d%% of one listing (%s%s)", pct, table_concat(parts, ", "), own and "; " .. own or "")
 end
 
----------------------------------------------------------------- the Sell tab (FRV-50, ui/Sell.lua)
+---------------------------------------------------------------- the Sell tab (FRV-50, ui/sell/)
 
 -- The price to list at on the Sell tab, the table's one rule: SellPrice (1c under the cheapest auction of others,
 -- never under the floor of an item that does not stack; with none listed your own price or the last seen); over the

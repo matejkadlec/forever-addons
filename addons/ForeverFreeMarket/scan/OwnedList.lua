@@ -29,6 +29,7 @@ local _, FM = ...
 
 local Enc, Dec = FM.Enc, FM.Dec
 local math_floor = math.floor
+local math_max = math.max
 local table_concat = table.concat
 local type = type
 local pairs = pairs
@@ -359,12 +360,14 @@ end
 -- posts settle. Never while its deep scan waits for the AH to be free or for the server (the deep scan goes first,
 -- FRV-130: the automatic one is queued as the AH opens), Auctionator scans, or the AH's message throttle is
 -- busy (the sniper's searches and Auctionator's queue share it): then a few seconds later, for as long as the visit
--- lasts. Not while Blizzard's
+-- lasts. While Selling shows, only once it was left or not clicked for SELLING_QUIET seconds. Not while Blizzard's
 -- Auctions tab is shown (it asks itself), and with that tab's own sorts, so its list keeps its order.
 -- C_AuctionHouse.QueryOwnedAuctions is verified against the source only (docs/forever-api-notes.md)
 local OWNED_DELAY = 1.5   -- seconds after the AH opens
 local POSTS_SETTLE = 3    -- seconds after the last auction created
-local SELLING_SETTLE = 10 -- the same while Selling shows: the request keeps the AH busy, and Post grey, for a moment (FRV-933)
+local SELLING_QUIET = 30  -- seconds without a click on Selling, while it shows, until the list may be asked for: a request keeps the
+                          -- AH busy, and Post grey, for a moment, and nobody asked for it there (FRV-1041)
+local SELLING_LOOK = 1    -- seconds between two looks whether Selling was left
 local OWNED_RETRY, retryFor = 3 -- seconds between tries while the AH is busy (until it closes), the visit whose next try is set
 L.visit = 0
 
@@ -402,15 +405,27 @@ local function AHBusy(ah)
     return false
 end
 
+-- Whether Selling shows and was clicked a moment ago (its opening counts as a click)
+local sellingSince
+local function SellingHolds()
+    if not (FM.AHPageShown and FM.AHPageShown() == "sell") then
+        sellingSince = nil
+        return false
+    end
+    sellingSince = sellingSince or GetTime()
+    return GetTime() - math_max(sellingSince, FM.SellClickedAt and FM.SellClickedAt() or 0) < SELLING_QUIET
+end
+
 local function QueryOwned(forVisit)
     if not FM.ahOpen or forVisit ~= L.visit then return end
     local ah = C_AuctionHouse
     if not (ah and ah.QueryOwnedAuctions) then return end
     local tab = _G.AuctionHouseFrame and _G.AuctionHouseFrame.AuctionsFrame
     if tab and tab.IsShown and tab:IsShown() then return end
-    if AHBusy(ah) then
+    local selling = SellingHolds()
+    if selling or AHBusy(ah) then
         -- an Auctionator scan and the deep scan after it can keep the AH busy for minutes: ask again until it closes
-        if retryFor ~= forVisit then C_Timer.After(OWNED_RETRY, function() retryFor = nil; QueryOwned(forVisit) end); retryFor = forVisit end
+        if retryFor ~= forVisit then C_Timer.After(selling and SELLING_LOOK or OWNED_RETRY, function() retryFor = nil; QueryOwned(forVisit) end); retryFor = forVisit end
         return
     end
     local sorts = OwnedSorts()
@@ -434,7 +449,7 @@ local postsSettle = 0
 FM.On("AUCTION_HOUSE_AUCTION_CREATED", function()
     postsSettle = postsSettle + 1
     local mine, thisVisit = postsSettle, L.visit
-    C_Timer.After(FM.AHPageShown and FM.AHPageShown() == "sell" and SELLING_SETTLE or POSTS_SETTLE, function()
+    C_Timer.After(POSTS_SETTLE, function()
         -- the last of a row of posts asks once
         if mine == postsSettle then QueryOwned(thisVisit) end
     end)

@@ -1,0 +1,329 @@
+local _, FM = ...
+
+-- What a click does on Selling: a row, a line of the listings panel, Post and Confirm; the check of a row's price
+-- (what the files of ui/sell/ share: the first of these, Rows.lua)
+
+local type = type
+local ipairs = ipairs
+local pcall = pcall
+local tostring = tostring
+local math_min = math.min
+
+local SP = FM.SellParts
+local RED, ORANGE, PAGE_WAIT, Page, Shows, S, Name = SP.RED, SP.ORANGE, SP.PAGE_WAIT, SP.Page, SP.Shows, SP.S, SP.Name
+local IdOf, Held, Stack, Location, Kind, AskedSince, FreshAge = SP.IdOf, SP.Held, SP.Stack, SP.Location, SP.Kind, SP.AskedSince, SP.FreshAge
+local Hours, RowOf, Holds, MaxUnits, TakesBid, StartCheck, Note = SP.Hours, SP.RowOf, SP.Holds, SP.MaxUnits, SP.TakesBid, SP.StartCheck, SP.Note
+local ConfirmStillHolds, PostState, PriceUnder, UpdateBar = SP.ConfirmStillHolds, SP.PostState, SP.PriceUnder, SP.UpdateBar
+local BUSY, Turn = SP.BUSY, SP.Turn
+
+-- Why the click that just came did nothing: the bar says it before anything else, for a moment
+local function Word(text)
+    S.word = text and { text = text, at = GetTime() } or nil
+    if text then UpdateBar() end
+end
+
+-- Your last click on Selling (GetTime), now while you type in its bar: the tab's Post is kept free for the next one
+-- (scan/OwnedList.lua)
+local clickedAt = 0
+local function Clicked() clickedAt = GetTime() end
+function FM.SellClickedAt()
+    local bar, money = S.bar, FM.MoneyInput
+    if bar and bar:IsVisible() and (bar.units:HasFocus() or money and money.Focused(bar.price)) then Clicked() end
+    return clickedAt
+end
+
+-- Asks the AH for the listings of a row's item now (through the queue the sniper shares); anew: a new search, also when the
+-- price is fresh (Refresh)
+local function Check(id, anew)
+    local h = Held(id)
+    if not (h and FM.ahOpen and FM.SearchRequest) then return end
+    local key, loc = h.key, Location(id)
+    -- (the first batch the row is priced from stays until the new answer comes)
+    local since, part = AskedSince(key), FM.livePartial and FM.livePartial[key]
+    local keep = anew and since and part and part.t >= since and FreshAge(id, true) ~= nil
+    -- the AH's own key of the bag item, which its search asks for (FRV-744); a variant's is the only one the AH answers
+    -- (FRV-759)
+    local bonus = h.variants and h.bonus or nil
+    S.asked, S.await = { key = key, t = keep and part.t or FM.Now() }, nil
+    StartCheck(id, key, bonus)
+    local kind, told = FM.SearchKind(key, loc)
+    local ah = C_AuctionHouse
+    if loc and ah and ah.GetItemKeyFromItem and FM.LearnItemKey then
+        local ok, itemKey = pcall(ah.GetItemKeyFromItem, loc)
+        if ok then FM.LearnItemKey(itemKey, h.bonus) end
+    end
+    FM.SearchRequest(key, kind, "sell", true, told, anew and not FM.SearchRequestState(key, "sell", bonus), bonus) -- the row looked at goes first (FRV-97)
+    S.asked.t = math_min(S.asked.t, FM.SearchAskTime(key, bonus)) -- (another asker's search on its way is this one's too)
+end
+
+-- Another row is the bar's: its form, and what waited for the old one, start again
+local function Choose(id, keepNote)
+    Clicked()
+    if S.selected == id then return end
+    S.selected = id
+    local waited = S.confirm
+    S.form, S.armed, S.confirm, S.await, S.shown, S.movedAt, S.check, S.word = nil, nil, nil, nil, nil, nil, nil, nil
+    if keepNote then return end
+    Note(waited and "The post of " .. waited.name .. " waited for Confirm: it was not made." or nil, ORANGE)
+end
+
+-- A row was clicked (its id): it is the post bar's row; at the AH its price is checked (a search) unless it is fresh. With
+-- Refresh and the next row after a post the only ways a check of the tab starts (FRV-729)
+function FM.SellSelect(id)
+    Choose(id)
+    if not FreshAge(id) then Check(id) end
+    if FM.RefreshTable then FM.RefreshTable(Page()) else UpdateBar() end
+end
+
+-- Whether the list has the row of an id now
+local function Listed(id)
+    for _, row in ipairs(FM.TableRowsOf("sell", nil, Page()) or {}) do
+        if row.id == id then return true end
+    end
+    return false
+end
+
+-- An item of your bags was given to the AH's Sell page (FRV-733): its row is the bar's, as after a click on it, whether the
+-- tab shows or not; nothing opens or switches. Blizzard's page searches the item itself, so its answer prices the row; when
+-- none came in PAGE_WAIT seconds the tab checks it, as long as it shows. An item without a row in the table (it can't be
+-- sold, or is filtered out) selects nothing. back: one of our tabs showed until that click (FRV-808), so Selling comes back in
+-- place of Blizzard's page, with the item's row also when its search hid it
+function FM.SellSelectLink(link, back)
+    local key = FM.KeyFromLink(link)
+    if not key or not (FM.MarketEnabled() and FM.TableRowsOf) then return false end
+    local id = IdOf(key, link)
+    if not Listed(id) then
+        -- the search typed on Selling hides it: the item asked for wins over it
+        local page = back and Page()
+        if not (page and page.search.sell) then return false end
+        local typed = page.search.sell
+        page.search.sell = nil
+        if not Listed(id) then
+            page.search.sell = typed
+            return false
+        end
+    end
+    Choose(id)
+    if not FreshAge(id) then
+        local await = { id = id }
+        S.asked, S.await = { key = key, t = FM.Now(), page = true }, await
+        local h = Held(id)
+        StartCheck(id, key, h and h.variants and h.bonus or nil, true)
+        C_Timer.After(PAGE_WAIT, function()
+            if S.await ~= await then return end
+            S.await = nil
+            if not FreshAge(id) then
+                -- (away from the page: the check waits until it shows, FM.SellShowBar)
+                if Shows() then Check(id) elseif S.check then S.check.late = true end
+            end
+            UpdateBar()
+        end)
+    end
+    if back then FM.AHTabSelect("sell") end
+    if Shows() then
+        FM.RefreshTable(Page())
+        FM.TableShowRow(id, Page())
+    end
+    return true
+end
+
+-- A click on a line of the listings panel: the bar's price, as if typed. Not while a post waits for its Confirm: the bar says so
+function FM.SellLineClick(line)
+    Clicked()
+    local form, row = S.form, RowOf(S.selected)
+    if not (line and form and row and form.id == row.id) then return false end
+    if S.confirm then
+        Word("The price stays while the post waits for Confirm. Another row drops that post.")
+        return false
+    end
+    local price = PriceUnder(row, line)
+    if not price then return false end
+    form.price, form.priceSet, S.armed = price, true, nil
+    -- a box being typed into would keep its old number
+    for _, box in ipairs(FM.MoneyInput and S.bar and FM.MoneyInput.Boxes(S.bar.price) or {}) do box:ClearFocus() end
+    UpdateBar()
+    return true
+end
+
+-- What a click on a line of the panel does, or why it does nothing; short: without what a click does (Shift is not held)
+function FM.SellLineTip(line, short)
+    local row = RowOf(S.selected)
+    if line.ghost then return "The AH lists it but did not find it at your clicks on Buying: no price goes by it." end
+    local price = row and PriceUnder(row, line)
+    if not price then return "Other \"of the ...\" variants of this item: not what this row sells." end
+    if short then return nil end
+    if line.state == "own" then return FM.GuideHint("sell.listing", "list at your own price") end
+    return FM.GuideHint("sell.listing", price == line.unit and "list at this price" or nil)
+end
+
+function FM.SellIsSelected(row)
+    return row ~= nil and row.id ~= nil and row.id == S.selected
+end
+
+-- The row after a post's: the next one in the list as shown (its search and sort) that has units to post, else the one before
+-- it, else its own when some of it is left, else the first of the list; it is searched at once
+local function SelectNext(id)
+    local list = FM.TableRowsOf and FM.TableRowsOf("sell", nil, Page()) or {}
+    local at = 0
+    for i, row in ipairs(list) do
+        if row.id == id then at = i end
+    end
+    local nextID
+    for _, row in ipairs({ list[at + 1] or false, list[at - 1] or false, list[at] or false, unpack(list) }) do
+        if row and row.units > FM.SellOnWay(row.id) then
+            nextID = row.id
+            break
+        end
+    end
+    S.selected, S.form, S.armed, S.await, S.shown, S.movedAt, S.check = nextID, nil, nil, nil, nil, nil, nil
+    if S.selected and not FreshAge(S.selected) then Check(S.selected) end
+end
+
+-- The client did not take the call of a post (scan/AHClicks.lua): nothing was asked, its row can be posted again at once
+local function NotTaken(post)
+    FM.SellNotTaken(post)
+    S.sentAt = nil
+    if FM.RefreshTable then FM.RefreshTable() end
+    UpdateBar()
+end
+
+-- The call of a post went out: the bar goes on to the next row at once, your bags tell what becomes of it. mark: the AH's
+-- events before the call. While none of them told yet that the client took it, the row stays the bar's until the next frame:
+-- then it was not taken
+local function Sent(post, mark)
+    S.sentAt, S.confirm = GetTime(), nil
+    FM.SellSent(post)
+    if FM.AHCallTaken(mark) then
+        SelectNext(post.id)
+    else
+        C_Timer.After(0, function()
+            if not (post.gone or FM.AHCallTaken(mark)) then return NotTaken(post) end
+            if S.selected ~= post.id then return end
+            SelectNext(post.id)
+            UpdateBar()
+        end)
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(FM.SELL_SENT_WAIT, function() FM.SellUpdateBar() end) end
+    if FM.RefreshTable then FM.RefreshTable() end
+    UpdateBar()
+end
+
+-- Blizzard's popup for a post warning: its Accept would confirm only Blizzard's own pending post, so ours never shows it
+local function HideBlizzardWarning()
+    if StaticPopup_Hide then pcall(StaticPopup_Hide, "AUCTION_HOUSE_POST_WARNING") end
+    local ahFrame = _G.AuctionHouseFrame
+    if type(ahFrame) == "table" and type(ahFrame.SetDialogOverlayShown) == "function" then
+        pcall(ahFrame.SetDialogOverlayShown, ahFrame, false)
+    end
+end
+
+-- The button's click (a hardware event: PostCommodity / PostItem and their confirms are HasRestrictions)
+local function PostClicked()
+    Clicked()
+    local kind, _, why = PostState()
+    -- the button looked enabled, or it changed under the pointer: said, never nothing
+    if kind == "off" then return Word(why:find(BUSY, 1, true) and FM.AH_BUSY_CLICK or why) end
+    S.word = nil
+    local id = S.selected
+    local held = Held(id)
+    if kind == "armed" then
+        local form = S.form
+        S.armed = { id = id, price = form.price, units = form.units, duration = form.duration,
+            bid = TakesBid(Kind(form.key, Location(id))) and form.bid or nil, at = GetTime() }
+        Turn() -- (a double click does not answer it)
+        UpdateBar()
+        return
+    end
+    local ah = C_AuctionHouse
+    if kind == "confirm" then
+        -- the stack the post was made for, still in its slot with its units (the bags may have changed)
+        if not ConfirmStillHolds() then
+            UpdateBar()
+            return
+        end
+        local c = S.confirm
+        local fn = c.kind == "c" and ah.ConfirmPostCommodity or ah.ConfirmPostItem
+        local mark = FM.AHTrafficMark()
+        S.posting = true
+        local ok, err = pcall(fn, unpack(c.args, 1, c.n))
+        S.posting = nil
+        if not ok then
+            S.confirm = nil
+            Note("Failed to confirm the post: " .. tostring(err), RED)
+            UpdateBar()
+            return
+        end
+        HideBlizzardWarning()
+        Sent(c, mark)
+        return
+    end
+    local form = S.form
+    local key, loc = held.key, Location(id)
+    local name = held.name or Name(key)
+    if not loc then
+        Note("Failed to post " .. name .. ": it is no longer in your bags.", RED)
+        UpdateBar()
+        return
+    end
+    local okValid, valid = pcall(ah.IsSellItemValid, loc, false)
+    if not (okValid and valid) then
+        Note("Failed to post " .. name .. ": the AH does not take it.", RED)
+        UpdateBar()
+        return
+    end
+    -- the slot read before the bags last changed may hold another item now (review round 4)
+    local stack = Stack(held)
+    local variantLink = held.variants and form.link or nil
+    if not (stack and Holds(loc, key, nil, variantLink, stack.bag, stack.slot)) then
+        S.holdings = nil
+        Note("Your bags changed: click Post again.", ORANGE)
+        UpdateBar()
+        return
+    end
+    local itemKind = Kind(key, loc)
+    local units = math_min(form.units, MaxUnits(id, loc))
+    local bid = TakesBid(itemKind) and form.bid or nil
+    local args, n, fn
+    if itemKind == "c" then
+        args, n, fn = { loc, form.duration, units, form.price }, 4, ah.PostCommodity
+    else
+        args, n, fn = { loc, form.duration, units, bid, form.price }, 5, ah.PostItem
+    end
+    S.armed = nil
+    local mark = FM.AHTrafficMark()
+    S.posting = true -- the warning event may come during the call itself
+    local ok, needs = pcall(fn, unpack(args, 1, n))
+    S.posting = nil
+    if not ok then
+        Note("Failed to post " .. name .. ": " .. tostring(needs), RED)
+        UpdateBar()
+        return
+    end
+    local post = { id = id, key = key, bonus = held.variants and held.bonus or nil, name = name, link = variantLink,
+        bag = stack.bag, slot = stack.slot, kind = itemKind, args = args, n = n, units = units, price = form.price,
+        duration = form.duration, hours = Hours(form.duration), bid = bid }
+    if not needs then return Sent(post, mark) end
+    S.confirm = post -- the next click confirms it; Blizzard's popup for it is hidden when it comes
+    Turn() -- (a double click does not confirm it)
+    HideBlizzardWarning()
+    UpdateBar()
+end
+FM.SellPostClicked = PostClicked -- for the tests
+
+-- The Post button, nil before the page is made (the action key presses it, ui/ah/ActionKey.lua)
+function FM.SellPostButton()
+    return S.bar and S.bar.post
+end
+
+-- The game blocked the call of the post that just went: nothing of it did, and its row is the bar's again
+function FM.SellPostBlocked()
+    local p = FM.SellNotSent()
+    if not p then return end
+    S.sentAt = nil
+    Choose(p.id, true)
+    if FM.RefreshTable then FM.RefreshTable() end
+    UpdateBar()
+end
+
+-- Handed on to the files after this one
+SP.Check, SP.PostClicked, SP.HideBlizzardWarning = Check, PostClicked, HideBlizzardWarning
