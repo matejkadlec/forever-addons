@@ -4,7 +4,7 @@
 >
 > **Maintenance:** update this guide when a naming, `.toc`, chat, settings panel or slash command convention changes, the lists of current icons and slash commands when an AddOn changes them, and the shared files' sections when `JimsForeverAddOns.lua` or `JimsForeverSettings.lua` changes.
 
-The AddOn inventory is in the root guide. ForeverFreeMarket, ForeverCraftQueue, ForeverEnhancedMailbox, ForeverGamepadRebind and ForeverPvPGearing have their own guides: [`ForeverFreeMarket/AGENTS.md`](ForeverFreeMarket/AGENTS.md), [`ForeverCraftQueue/AGENTS.md`](ForeverCraftQueue/AGENTS.md), [`ForeverEnhancedMailbox/AGENTS.md`](ForeverEnhancedMailbox/AGENTS.md), [`ForeverGamepadRebind/AGENTS.md`](ForeverGamepadRebind/AGENTS.md), [`ForeverPvPGearing/AGENTS.md`](ForeverPvPGearing/AGENTS.md).
+The AddOn inventory is in the root guide, one short row per AddOn. ForeverFreeMarket, ForeverCraftQueue, ForeverEnhancedMailbox, ForeverGamepadRebind, ForeverPvPGearing, ForeverSpellTimers, ForeverCampFeatures and ForeverSpecBars have their own guides, which hold their details: [`ForeverFreeMarket/AGENTS.md`](ForeverFreeMarket/AGENTS.md), [`ForeverCraftQueue/AGENTS.md`](ForeverCraftQueue/AGENTS.md), [`ForeverEnhancedMailbox/AGENTS.md`](ForeverEnhancedMailbox/AGENTS.md), [`ForeverGamepadRebind/AGENTS.md`](ForeverGamepadRebind/AGENTS.md), [`ForeverPvPGearing/AGENTS.md`](ForeverPvPGearing/AGENTS.md), [`ForeverSpellTimers/AGENTS.md`](ForeverSpellTimers/AGENTS.md), [`ForeverCampFeatures/AGENTS.md`](ForeverCampFeatures/AGENTS.md), [`ForeverSpecBars/AGENTS.md`](ForeverSpecBars/AGENTS.md).
 
 ---
 
