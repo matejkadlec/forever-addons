@@ -1,8 +1,12 @@
 # Changelog: Forever Spec Bars
 
+## 1.0.10
+
+- Internal: only the texts that describe the AddOn changed, nothing changes in the game
+
 ## 1.0.9
 
-First release on CurseForge, as a Beta: the AddOn is new and has hardly been tried in the game yet.
+First release on CurseForge.
 
 - After you swap your talent spec, a macro whose spells only your other spec knows leaves your action bars. It comes back to its slot when you swap back
 - Never in combat, and macros with a spell you can cast now or without any spell stay where they are
