@@ -207,7 +207,7 @@ end
 -- flip rule): the units each record's buyers took (FM.BoughtUnits, core/Store.lua: soldLow, field 22, a relist burst
 -- capped; one copy for this and the merge of records, FRV-436) over the minutes of scan intervals up to 8h. records =
 -- FM.DetailRecords. Returns { perDay (nil under 2h of such intervals), intervals (scans with a buy: a merged record's
--- field 24), auctions (their auctions), oldStyle (a record without soldLow counted), last8 (the units bought in the
+-- field 24), auctions (their auctions), oldStyle (units without soldLow counted), last8 (the units bought in the
 -- scans of the last 8 hours: who buys at the price now, the guard of FM.JudgedPrice) }. key: while your scans of the item
 -- cover less than a day and prove no rate (FM.BuyersProven), the Market Data's full days tell it, as an estimate
 -- (oldStyle): intervals = its days on which some left, auctions = the units that did (FRV-817)

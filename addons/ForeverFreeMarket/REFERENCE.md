@@ -7797,11 +7797,15 @@ Picks skip).
   not finished, `old` no new full scan), `next` the next try (seconds); since 1.137.4 (FRV-484) `was` the auctions of
   the list the client held before and `gap` the seconds since its last update, `old` (a number) the updates of that
   list a waiting request passed over, and for an `old` line `of` when that list was read or first seen (seconds)
-* `posts` `t,char,key,qty,unit,duration(1=2h 2=8h 3=24h),kind[,auctionID[,paid,calc]]`: `paid` and `calc` (1.70,
+* `posts` `t,char,key,qty,unit,duration(1=2h 2=8h 3=24h),kind[,auctionID[,paid,calc[,second]]]`: `paid` and `calc` (1.70,
   FRV-226) are the post's deposit, the gold that left you after it (empty when that could not be told) and what the
   client's calculator said (a commodity at least 1c; at least 1s in lines of 1.70 to 1.75, FRV-242). A line only
   grows at its end: the auction ID a moment after
   the post, then both deposit fields together once the post is settled; without an auction ID its field is empty.
+  `second` (1.245.5, FRV-893, `scan/PostTimes.lua`) = the seconds into the stamp's minute, written at the logout behind
+  the other fields, empty ones for what the line lacks: of the posts in a plan's own minute only those made after the
+  plan count for its picks (`FM.PostedSince`), also after a `/reload`. A line without it (older, or of the session that
+  runs, which keeps its seconds itself) does not count in that minute from the log.
   Every reader takes the fields by their place from the start (`tools/fm_analyze.py` too)
 * `batches[key]` (1.124, FRV-442) `"t,n,s,q;..."`, `"t,n,s,q,h"` for a batch of 2h posts (h = 2, 1.220, FRV-829; every line
   without it is of 8h posts): your last closed batches of the item, oldest first, at most 10 per

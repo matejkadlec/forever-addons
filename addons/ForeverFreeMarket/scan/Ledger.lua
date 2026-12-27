@@ -4,12 +4,14 @@ local _, FM = ...
 -- sale invoices from the mailbox and your gold. This is the ground truth for "how fast does my
 -- stuff sell at which price".
 --
--- R.posts    "t,char,key,qty,unit,duration,kind[,auctionID[,paid,calc]]"    kind: i item, c commodity, b bid only
+-- R.posts    "t,char,key,qty,unit,duration,kind[,auctionID[,paid,calc[,second]]]"  kind: i item, c commodity, b bid only
 --            paid, calc (1.70, FRV-226) = the post's deposit: paid the gold that left you after the post (empty when
 --            that could not be told), calc what the client's calculator said at the post (a commodity at least 1c;
 --            1.70 to 1.75 raised it to the 1s the AH no longer took since 2026-11-18, FRV-242, and those lines keep
 --            it). A line only grows at its end (trade/Pool.lua's mark of the newest post relies on it): the
 --            auction ID, then both deposit fields together; without an auction ID its field is empty
+--            second (1.245.5, FRV-893) = the seconds into the stamp's minute, written at the logout behind the others,
+--            empty ones for what the line lacks (scan/PostTimes.lua); none in the lines of the session that runs
 -- R.events   "t,char,kind,..."
 --              chat:  sold | expired | removed | won | outbid  ,itemName
 --              owned: osold | ocancel | ogone ,key,qty,buyout,auctionID,prev[,s[,nth[,mail]]]  (prev = the list
@@ -71,8 +73,9 @@ local function LogEvent(r, line)
     FM.CapList(r.events, FM.LIMITS.eventsMax)
 end
 
--- What this file and scan/OwnedList.lua, loaded right after it, share: LogEvent; ParseOwned and QueryOwned of the other;
--- cancelled = the cancels its next read corrects, visit = the number of this visit to the Auction House
+-- What this file shares with the two loaded right after it: LogEvent; NotePost of scan/PostTimes.lua; ParseOwned and
+-- QueryOwned of scan/OwnedList.lua, cancelled = the cancels its next read corrects, visit = the number of this visit to
+-- the Auction House
 FM.ledger = { LogEvent = LogEvent }
 local L = FM.ledger
 
@@ -265,30 +268,6 @@ end)
 FM.On("AUCTION_HOUSE_CLOSED", function() ClosePost(true) end)
 FM.On("PLAYER_LOGOUT", function() ClosePost(true) end)
 
--- Your posts of this session with their second (the log's stamps are minutes)
-local postedNow = {}
-
--- The units of an item a character listed since `since` (time()): a Stock pick's progress (FRV-626). The log from the
--- next minute on, this session's posts for the minute of `since` itself
-function FM.PostedSince(key, since, char)
-    local from = math.floor((since - FM.EPOCH) / 60)
-    local n = 0
-    for _, p in ipairs(postedNow) do
-        if p.key == key and p.t >= since and math.floor((p.t - FM.EPOCH) / 60) == from then n = n + p.n end
-    end
-    char = char or FM.PlayerName()
-    for _, r in ipairs(FM.Ledgers(FM.R())) do -- at any Auction House (FRV-896)
-        local posts = r.posts or {}
-        for i = #posts, 1, -1 do
-            local stamp, who, k, qty = posts[i]:match("^([^,]*),([^,]*),([^,]*),([^,]*)")
-            local t = stamp and Dec(stamp)
-            if t and t <= from then break end
-            if t and k == key and who == char then n = n + (Dec(qty) or 0) end
-        end
-    end
-    return n
-end
-
 local function RecordPost(itemLocation, duration, quantity, unit, kind)
     local link = C_Item and C_Item.GetItemLink and itemLocation and C_Item.GetItemLink(itemLocation)
     local key = FM.KeyFromLink(link)
@@ -300,7 +279,7 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
     local base = table_concat({ FM.Stamp(), FM.PlayerName(), key, Enc(quantity), Enc(unit),
         tostring(duration or ""), kind }, ",")
     posts[#posts + 1] = base
-    postedNow[#postedNow + 1] = { t = FM.Now(), key = key, n = quantity }
+    L.NotePost(house, base)
     pendingPosts[#pendingPosts + 1] = { index = #posts, at = GetTime(), house = house }
     moneyLast = Money() or moneyLast
     openPost = { index = #posts, base = base, at = GetTime(), house = house, calc = CalculatedDeposit(itemLocation, key, duration, quantity, kind),

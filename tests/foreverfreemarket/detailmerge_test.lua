@@ -199,6 +199,30 @@ end)
 
 -- Rule: a merged record folds into the daily rollup as the scans it holds: its prices and units listed count as
 -- often, so the day's snapshots and averages stay what the records apart give
+-- Rule (FRV-925): the 72 hour fold makes an unchanged record full, a copy of the state before it that measured nothing
+-- itself. It names no units gone, so it is no record from before 1.4 and the item's buyers stay measured
+H.test("fold: an unchanged record made full leaves the item's buyers measured, units without soldLow are an estimate", function()
+    local FM = Load()
+    local t0 = 500000
+    local function Buyers(item, now)
+        local b = FM.Buyers(FM.DetailRecords(item), now)
+        return { b.perDay, b.oldStyle, b.intervals }
+    end
+    local function Scan(at, qty, sold, soldLow)
+        return Record(FM, t0 + at, { min = 1000, qty = qty, n = 4, gap = 60, sold = sold, soldN = sold and 1, soldLow = soldLow })
+    end
+    local later = t0 + 72 * 60 + 30 -- the first record is over 72 hours old
+    local rest = { "r" .. FM.Enc(t0 + 60) .. ",=," .. FM.Enc(60), Scan(120, 17, 3, 3), Scan(180, 15, 2, 2) }
+    local item = { d = Scan(0, 20, nil, 0) .. ";" .. table.concat(rest, ";") }
+    H.same(Buyers(item, t0 + 190), { 5 / 240 * 1440, false, 2 }, "before the fold: 5 units over 4 hours")
+    FM.PruneDetail(item, later, "2589")
+    H.eq(Field(FM, item.d:match("^[^;]*"), "min"), FM.Enc(1000), "the unchanged record was made full")
+    H.same(Buyers(item, later), { 5 / 180 * 1440, false, 2 }, "after it: 5 units over the 3 hours left, no estimate")
+
+    local old = { d = Scan(120, 17, 10) .. ";" .. Scan(180, 15, 2, 2) }
+    H.same(Buyers(old, t0 + 190), { 5 / 120 * 1440, true, 2 }, "10 units gone without soldLow: 30% of them, an estimate")
+end)
+
 H.test("detail merge: a merged record folds into the daily rollup as its scans", function()
     local FM = Load()
     local apart, joined = FM.Item("1"), FM.Item("2")
