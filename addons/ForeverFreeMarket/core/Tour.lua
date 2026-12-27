@@ -113,6 +113,10 @@ FM.TOUR_STEPS = {
     { id = "open-table", chapter = "ah", advance = "table", missing = "float",
         anchor = "ah.table", around = "ah.window", avoid = "snipe.window", sides = AH_SIDES, align = "start",
         variants = { { when = "noAh", text = "{Press:FOREVERMARKET_TABLE} to open the marketplace." },
+            { when = "noSnapshotNoButtons",
+            text = "Skipped: item tooltips show an Auction House price once a scan is saved. Now open the marketplace: {press:FOREVERMARKET_TABLE} anywhere in the game." },
+            { when = "noSnapshot",
+            text = "Skipped: item tooltips show an Auction House price once a scan is saved. Now open the marketplace: click FFM: table, or {press:FOREVERMARKET_TABLE} anywhere in the game." },
             { when = "noButtons",
             text = "Scanned: item tooltips show an Auction House price from now on. Now open the marketplace: {press:FOREVERMARKET_TABLE} anywhere in the game." } },
         title = "Open the marketplace",
@@ -233,6 +237,7 @@ FM.TOUR_WHEN = {
     noAh = function(w) return w.ah ~= true end,
     snapshot = function(w) return w.snapshot == true end,
     noSnapshot = function(w) return w.snapshot ~= true end,
+    noSnapshotNoButtons = function(w) return w.snapshot ~= true and w.ahButtons == false end, -- Skip on the first scan (FRV-908)
     table = function(w) return w.table == true end,
     snipe = function(w) return w.snipe == true end,
     noPicks = function(w) return (w.picks or 0) == 0 end,

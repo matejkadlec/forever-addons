@@ -790,7 +790,8 @@ function FM.OpenTable(tab)
     elseif list and FM.SetTableItemsList then
         FM.SetTableItemsList(list)
     end
-    view.frame:Show()
+    -- a window already open gets the tab's own pass here (FRV-908), one that opens by its OnShow
+    if view.frame:IsShown() then FM.TableEnsure() else view.frame:Show() end
     view.rowsCache = nil
     Render()
 end

@@ -586,7 +586,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   bindings, in its own chat style: "[FFM] Forever Free Market: press U to open the marketplace, Y to open the sniper
   window" (a binding without a
   key: "type /ffm ...", "/ffm snipe"; while the client has not loaded the bindings yet at the login, the same line
-  comes a moment later, still after the `[JFA]` line). "Chat line at login with the keys" off (Settings > General >
+  comes a moment later, still after the `[JFA]` line; at a new player's first login after the default keys were
+  given, FRV-908). "Chat line at login with the keys" off (Settings > General >
   Chat, `chatLogin`, 1.173, FRV-595): no such line; a key given or taken from another action still says so
 * Key bindings (`Bindings.xml`, Options → Keybindings → Jim's Forever AddOns): "Forever Free Market: toggle
   marketplace window" and "toggle sniper window", and four without a default key for the item under the mouse (1.198,
@@ -1080,7 +1081,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   loaded the item there is no line (it is asked for, the next hover shows it). At the merchant the game writes
   "Requires Friendly with this faction." without the faction: the pattern's own tooltip names it. A vendor's own
   condition is a sentence, "You must be Honored with the Magram Clan Centaur." (Gorhak's recipes for Carved Centaur
-  Totems), read from the saved lines (1.157, FRV-533; English clients); it is that vendor's alone, so another vendor of
+  Totems), read from the saved lines (1.157, FRV-533; both sentences also in German, French, Spanish, Russian and
+  Portuguese since 1.245, FRV-909); it is that vendor's alone, so another vendor of
   the same pattern stays open. Your standing comes
   from your faction list (`C_Reputation.GetNumFactions`, `GetFactionDataByIndex`; a faction seen this session whose
   header is collapsed now by `GetFactionDataByID`), read again after every `UPDATE_FACTION`, so a reputation gain
@@ -1998,7 +2000,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * The row tooltips of Items read the same chances (1.215, Items tab below), nothing else: the way itself (`route.sources`, `route.where`), Picks and its reasons, Learn's order and
       every plan are as without the counts. A change of the setting counts at once. A recipe QuestieDB knows no source of
       gets no row from the counts
-  * QuestieDB (`LibQuestieDB`, the database Questie installs, contract 3) is read once per session in slices, the
+  * QuestieDB (`GetLibQuestieDB`, in an older one `LibQuestieDB`: the database Questie installs, contract 3) is read once per session in slices, the
     first time the marketplace computes; its rows are let go after the read. Without QuestieDB only the patterns of
     vendors you opened are read. Not yet verified in game
 * **Level up** (1.153, FRV-539, `trade/Leveling.lua`, `ui/LevelUp.lua`; the rule measured in FRV-531): Learn's second
@@ -4180,7 +4182,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   8h, at least 2h covered): units that left the AH before their time ran out, bought or taken down (Forever hides
   sellers, so both look the same). One measured rate shown over both listing durations, so a row says straight away
   whether an 8h or a 24h listing sells. Grey = taken from the 3 day window.
-* **Farm** (trade/Farm.lua, trade/FarmAreas.lua, trade/FarmRoutes.lua, trade/FarmPlayers.lua, scan/FarmLog.lua,
+* **Farm** (trade/Farm.lua, trade/FarmQuestie.lua, trade/FarmAreas.lua, trade/FarmRoutes.lua, trade/FarmPlayers.lua, scan/FarmLog.lua,
   scan/GatherLog.lua, scan/RunLog.lua) = **farming areas** (since
   1.192, FRV-700, FRV-701; one row per mob until 1.191): places of a zone where many hostile mobs of the Mob level range
   stand, with the mobs worth killing there; with Elites the elites that stand nowhere in numbers (Routes, below; since
@@ -4213,7 +4215,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   no area for the level range: "No area for these levels. Widen Mob level or switch on Elites in Filters.". In the seconds
   after a login, before Questie has read its mobs and its drop table, the pass is not the last word (`state.early`): an
   empty tab says so, and the open tab computes again within 15 seconds of Questie being ready (with Auto-refresh on by the trigger
-  "Data loaded late"; unticked it waits for Refresh, FRV-950). The client, too, tells a
+  "Data loaded late"; unticked it waits for Refresh, FRV-950). A Questie that calls itself ready without its mobs, or is
+  still not ready 2 minutes after the first pass that waited, will not get there: the empty tab then says that Questie's
+  data could not be read (`FM.QuestieUnread`, FRV-908). The client, too, tells a
   vendor's price only for an item it has loaded, which after a login most of Questie's 1,200 rated items and of your farm
   log's are not (1.210.5, FRV-757): the rows do not wait for them. Once they show, the pass asks for what it counted
   without its data, and when an answer brings a vendor's price over what the item counted at (`state.late`), the open tab

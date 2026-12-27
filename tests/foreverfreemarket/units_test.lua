@@ -468,16 +468,25 @@ H.test("units: the item tooltip's cache is emptied by a sale", function()
     local Hook
     s.env.Enum = { TooltipDataType = { Item = 0 } }
     s.env.TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) Hook = fn end }
-    local lines
-    local tip = { AddLine = function(_, text) lines[#lines + 1] = text end, AddDoubleLine = function(_, text) lines[#lines + 1] = text end }
+    local lines, Cleared
+    local tip = { AddLine = function(_, text) lines[#lines + 1] = text end, AddDoubleLine = function(_, text) lines[#lines + 1] = text end,
+        HookScript = function(_, script, fn) if script == "OnTooltipCleared" then Cleared = fn end end }
     s.env.GameTooltip = tip
     s.FM.HookTooltips()
     local function Hover()
-        lines, tip.__fmDone = {}, nil
+        lines = {}
+        Cleared(tip)
         Hook(tip, { id = tonumber(KEY) })
+        local once = #lines
+        Hook(tip, { id = tonumber(KEY) })
+        H.eq(#lines, once, "a second call for the same item adds nothing")
         return table.concat(lines, "\n")
     end
     H.eq(Hover():find("You have 2 (2 on the AH)", 1, true) ~= nil, true, "before")
     s.Word(0, "nsold", "a1")
     H.eq(Hover():find("You have 1 (1 on the AH)", 1, true) ~= nil, true, "in the same second")
+    local fields = {}
+    for field in pairs(tip) do fields[#fields + 1] = field end
+    table.sort(fields)
+    H.same(fields, { "AddDoubleLine", "AddLine", "HookScript" }, "no field of ours on Blizzard's tooltip (FRV-908)")
 end)

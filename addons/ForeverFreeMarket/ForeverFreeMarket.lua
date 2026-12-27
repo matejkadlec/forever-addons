@@ -105,6 +105,11 @@ local function KeyGivenLine(d, old)
         .. after .. CHANGE_KEY
 end
 
+-- The binding set in use, as the flags of the default keys name it
+local function BindingSlot()
+    return GetCurrentBindingSet() == Enum.BindingSet.Character and FM.PlayerName() or "account"
+end
+
 -- Each default key once per binding set (account, or a character with its own bindings), also over another action.
 -- After that the player's choice stands: rebinding or clearing it in Options -> Keybindings is never undone, nor a key
 -- it already had
@@ -112,7 +117,7 @@ local function GiveDefaultKey()
     if InCombatLockdown() then return false end -- bindings cannot change in combat
     local set = GetCurrentBindingSet()
     local settings = FM.GetSettings()
-    local slot = (set == Enum.BindingSet.Character) and FM.PlayerName() or "account"
+    local slot = BindingSlot()
     local given = {} -- { d, old } of each key given now, for the chat lines after
     for _, d in ipairs(DEFAULT_KEYS) do
         if type(settings[d.flag]) ~= "table" then settings[d.flag] = {} end
@@ -133,23 +138,29 @@ local function GiveDefaultKey()
     return true
 end
 
-local keyPending = true
+local keyPending, keysDone = true, false -- a turn is still to come; the default keys had theirs in this session
+
+-- The default keys' turn, then a key line still owed (no bindings event came, or it waited for these keys)
+local function KeyTurn()
+    local ok, done = pcall(GiveDefaultKey)
+    if ok and not done then
+        keyPending = true -- in combat: next loading screen or end of combat
+    else
+        keysDone = true
+    end
+    FM.PayKeyLine()
+end
+
 FM.On("PLAYER_ENTERING_WORLD", function()
     if not keyPending then return end
     keyPending = false
-    -- a moment later, so the saved bindings are surely loaded
-    C_Timer.After(2, function()
-        local ok, done = pcall(GiveDefaultKey)
-        if ok and not done then keyPending = true end -- in combat: next loading screen or end of combat
-        FM.PayKeyLine() -- a key line still owed (no bindings event came): now, with the keys just given
-    end)
+    C_Timer.After(2, KeyTurn) -- a moment later, so the saved bindings are surely loaded
 end)
 
 FM.On("PLAYER_REGEN_ENABLED", function()
     if not keyPending then return end
     keyPending = false
-    local ok, done = pcall(GiveDefaultKey)
-    if ok and not done then keyPending = true end
+    KeyTurn()
 end)
 
 ---------------------------------------------------------------- the key line under the [JFA] line (FRV-1, FRV-176)
@@ -187,13 +198,25 @@ end
 -- Blizzard_RPE_TurnStrafe.lua); before that GetBindingKey knows no key
 local bindingsLoaded, lineOwed = false, false
 
+-- Whether this login still gives a default key (a new player's first one): the line waits for it, so it never names a
+-- slash command for a key that comes two seconds later (FRV-908)
+local function KeysToCome()
+    if keysDone then return false end
+    local settings, slot = FM.GetSettings(), BindingSlot()
+    for _, d in ipairs(DEFAULT_KEYS) do
+        local flags = settings[d.flag]
+        if not (type(flags) == "table" and flags[slot]) then return true end
+    end
+    return false
+end
+
 -- The shared file calls this at PLAYER_LOGIN right where the line belongs, under the [JFA] line: it prints the line
 -- itself in ForeverFreeMarket's own chat style ("[FFM] ", FM.Print, FRV-1) and returns nil, so the shared file adds
 -- nothing (a text it returned would get the "[JFA] " prefix). With the bindings not loaded yet (no event yet and
--- neither binding has a key) the line is owed until they load
+-- neither binding has a key) the line is owed until they load, on a first login until the default keys were given
 local function LoginLine()
     if not FM.GetSettings().chatLogin then return nil end -- "Chat line at login with the keys" off (FRV-595)
-    if bindingsLoaded or GetBindingKey("FOREVERMARKET_TABLE") or GetBindingKey("FOREVERMARKET_SNIPE") then
+    if not KeysToCome() and (bindingsLoaded or GetBindingKey("FOREVERMARKET_TABLE") or GetBindingKey("FOREVERMARKET_SNIPE")) then
         FM.Print(FM.KeyLine())
     else
         lineOwed = true
@@ -203,7 +226,7 @@ end
 
 -- An owed line, still after the [JFA] line
 function FM.PayKeyLine()
-    if not lineOwed then return end
+    if not lineOwed or KeysToCome() then return end
     lineOwed = false
     FM.Print(FM.KeyLine())
 end

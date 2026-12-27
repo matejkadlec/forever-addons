@@ -54,12 +54,12 @@ local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/sources/", "scan/FarmLog.lua",
     "scan/GatherLog.lua", "scan/RunLog.lua", "trade/MiningData.lua", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
-    "trade/FarmRoutes.lua", "trade/Farm.lua" }
+    "trade/FarmRoutes.lua", "trade/FarmQuestie.lua", "trade/Farm.lua" }
 
 -- with the seed log and the seed's worth (FRV-526, FRV-528): a herb seed at its Best
 local SEED_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/sources/", "scan/FarmLog.lua",
     "scan/GatherLog.lua", "scan/SeedLog.lua", "trade/Seeds.lua", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
-    "trade/FarmRoutes.lua", "trade/Farm.lua" }
+    "trade/FarmRoutes.lua", "trade/FarmQuestie.lua", "trade/Farm.lua" }
 
 local function Load(files)
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", files or FILES)
@@ -841,7 +841,7 @@ end)
 H.test("farm tooltip: the Luck section only with rare drops, a trend under the material that moved (FRV-693, FRV-694)", function()
     local FM = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
         "trade/Places.lua", "trade/Legacy.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
-        "trade/Farm.lua", H.MARKET_TABLE })
+        "trade/FarmQuestie.lua", "trade/Farm.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     local moved = { ["248824"] = { 21900, 36900 }, ["8170"] = { 1000, 1100 }, ["50"] = { 100, 900 } }
     FM.UsualPrice = function(key, at) return moved[key] and moved[key][at <= FM.Now() - 7 * 86400 and 1 or 2] end
@@ -1004,7 +1004,7 @@ H.test("farm pass: an area of fel beasts takes the skin of its level and names F
     -- the tooltip's note: once per leather with its mobs
     local FM = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
         "trade/Places.lua", "trade/Legacy.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
-        "trade/Farm.lua", "trade/FarmAreas.lua", H.MARKET_TABLE })
+        "trade/FarmQuestie.lua", "trade/Farm.lua", "trade/FarmAreas.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     local function Notes(r)
         local notes = {}
@@ -1210,6 +1210,26 @@ H.test("farm pass: Questie's drop table comes after its mobs: a pass between the
     H.eq(FM.farm.early, false, "ready by its own word: nothing to wait for")
 end)
 
+H.test("farm pass: a Questie whose data cannot be read is said so, at once when it calls itself ready, else after 2 minutes (FRV-908)", function()
+    local npcs, sizes = {}, { [616] = { 1234, 2000, 2000 } }
+    local _, FM = Pass(npcs, {}, { sizes = sizes })
+    local env = getfenv(FM.EnsureFarm)
+    local from = env.GetTime()
+    local now = from
+    env.GetTime = function() return now end
+    H.eq(FM.farm.early, true, "waited for")
+    now = from + 100
+    H.eq(FM.QuestieUnread(), false, "100 seconds: it may still come")
+    now = from + 121
+    H.eq(FM.QuestieUnread(), true, "2 minutes")
+    npcs[230001] = Npc("Fel Beast", nil, {})
+    H.eq(FM.QuestieUnread(), false, "it came after all")
+    _, FM = Pass({}, {}, { sizes = sizes, ready = true })
+    H.same({ FM.farm.early, FM.QuestieUnread() }, { true, true }, "ready by its own word without a mob: another shape of data")
+    _, FM = Pass({ [230001] = Npc("Fel Beast", nil, {}) }, {}, { sizes = sizes })
+    H.same({ FM.farm.early, FM.QuestieUnread() }, { false, false }, "read: nothing to say")
+end)
+
 H.test("farm table: sorted by Gold/h either way the dungeon rows stay last, the most per kill first (FRV-303)", function()
     local FM = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
         "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/FarmAreas.lua",
@@ -1336,7 +1356,8 @@ end)
 H.test("farm pass: your runs' items the client has not loaded are waited for, 8 seconds at most (FRV-704)", function()
     local function Runs(unloaded, filters)
         local list = { { t = 1000, s = 720, c = 0, d = { ["2555"] = 10, ["4306"] = 4 } }, { t = 5000, s = 720, c = 0, d = { ["2555"] = 10, ["4306"] = 4 } } }
-        local _, FM, env = Pass60({}, { [4306] = { [99] = 1 } }, { runs = { Tester = { done = { [329] = { n = "Stratholme", l = list } } } },
+        -- one mob, so Questie has read its data and the pass waits for the items alone
+        local _, FM, env = Pass60({ [1] = Npc("Guard", nil, {}) }, { [4306] = { [99] = 1 } }, { runs = { Tester = { done = { [329] = { n = "Stratholme", l = list } } } },
             vendor = { [2555] = 14, [4306] = 100 }, filters = filters or { farmDungeons = true }, sizes = {}, unloaded = unloaded })
         table.sort(env.requested)
         return FM.farm.rows[1] and FM.farm.rows[1].perKill, env.requested, env.seconds, FM.farm.busy
@@ -1367,7 +1388,7 @@ end)
 H.test("farm tooltip: a route's points, its limit and whose respawn; your runs (FRV-703, FRV-704)", function()
     local FM = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/RunLog.lua",
         "trade/Places.lua", "trade/Legacy.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
-        "trade/FarmPlayers.lua", "trade/FarmAreas.lua", "trade/FarmRoutes.lua", "trade/Farm.lua", H.MARKET_TABLE })
+        "trade/FarmPlayers.lua", "trade/FarmAreas.lua", "trade/FarmRoutes.lua", "trade/FarmQuestie.lua", "trade/Farm.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     local function Text(row)
         local out = {}
@@ -2019,7 +2040,7 @@ end)
 H.test("farm tooltip: whose pace and which skins a row counts (FRV-695, FRV-698)", function()
     local FM = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
         "trade/Places.lua", "trade/Legacy.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
-        "trade/Farm.lua", H.MARKET_TABLE })
+        "trade/FarmQuestie.lua", "trade/Farm.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     local row = { mobName = "Shardtooth Mauler", minL = 56, maxL = 57, zone = "Winterspring", conf = "estimate", dropSource = "Questie",
         kph = 55, gph = 100000, perKill = 2000, coins = 0, items = 0, loot = 0, parts = {}, skin = 2000, luck = 0, luckKill = 0,
@@ -2547,7 +2568,7 @@ end)
 H.test("farm tooltip: other players' corpses and skins with their numbers, once the credit (FRV-699)", function()
     local FM = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
         "trade/Places.lua", "trade/Legacy.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
-        "trade/FarmPlayers.lua", "trade/FarmAreas.lua", "trade/Farm.lua", H.MARKET_TABLE })
+        "trade/FarmPlayers.lua", "trade/FarmAreas.lua", "trade/FarmQuestie.lua", "trade/Farm.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     local CREDIT = "Drop chances from Forever Drop Tables, CC BY-SA 4.0"
     local function Text(r)

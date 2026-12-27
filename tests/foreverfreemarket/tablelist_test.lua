@@ -486,7 +486,12 @@ H.test("empty states: Farm without Questie names the AddOn it needs; with it, wh
     H.eq(FM.TableEmptyText("farm"), "No area for these levels. Widen Mob level or switch on Elites in Filters.", "with Questie: nothing in range")
     H.eq(Line(farm), nil, "no line above an empty list")
     FM.farm.early = true
+    local unread = false
+    FM.QuestieUnread = function() return unread end
     H.eq(FM.TableEmptyText("farm"):find("still reading its data", 1, true) ~= nil, true, "Questie not ready yet: no word of the filters")
+    unread = true
+    H.eq(FM.TableEmptyText("farm"), "Questie's data could not be read, so Farm has no areas. Update Questie and Forever Free Market.",
+        "it never gets ready (FRV-908)")
     FM.farm = { questie = true, rows = { herb }, elites = true }
     H.eq(FM.TableEmptyText("farm"), "No area for these levels. Widen Mob level in Filters.", "Elites is on already")
     FM.farm = { questie = true, rows = { area }, kphOwn = false }

@@ -1,5 +1,16 @@
 # Changelog: Forever Free Market
 
+## 1.245.20
+
+- **First login:** the chat line with the keys of the marketplace and the sniper window now comes after the two default keys were given, so it names them. Until now a new player's first line said to type `/ffm`
+- **Marketplace:** a command that opens a tab, such as `/ffm upgrades`, computes that tab at once also when the window is already open on another one
+- **Farm:** when Questie is installed but its data cannot be read, the empty tab says so. Until now it said that Questie was still reading, for as long as you waited
+- **Farm:** your skinning skill is known without ForeverArtisan's Skinning module too, from the game's own profession list
+- **Tour:** when you skip the first scan, the next step no longer says that one was made
+- **Game in other languages:** the reputation a vendor asks for is read in German, French, Spanish, Russian and Portuguese, and on a German client kills are also counted from the experience message
+- **Questie:** its database is read the way its newest version offers it. An older Questie works as before
+- Internal: item tooltips are marked without writing to the game's own tooltip, and Farm's reads of Questie are in a file of their own
+
 ## 1.245.18
 
 - **Upgrades:** in the window that buys a listing, Buy comes back by itself within a second when a purchase of another listing has ended. Until now it could stay grey without a reason. While it waits for that purchase, the window says so

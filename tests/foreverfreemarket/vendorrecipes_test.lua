@@ -612,3 +612,37 @@ H.test("window crafts: a recipe ForeverArtisan lists as not learned is learned o
     H.eq(Craft(FM2.BuildSources(), "34086").learned, true, "its own spell")
     H.eq(recipes["Winter Boots"].learned, false, "ForeverArtisan's record stays as it is")
 end)
+
+H.test("QuestieDB: GetLibQuestieDB gives the library, the global only with an older QuestieDB (FRV-906)", function()
+    local patterns = { [8385] = GLOVES_LINES }
+    -- the gloves' vendors as this QuestieDB names them, and what was asked. how: what GetLibQuestieDB does (nil: there is none)
+    local function Read(how)
+        local FM, env = Load({ qdb = true, tooltips = patterns })
+        local lib, calls, globals = env.LibQuestieDB, {}, 0
+        if how then
+            env.GetLibQuestieDB = function(contract, name)
+                calls[#calls + 1] = { contract, name }
+                return how(lib)
+            end
+            env.LibQuestieDB = nil
+            setmetatable(env, { __index = function(_, k)
+                if k == "LibQuestieDB" then globals = globals + 1 return lib end
+                return _G[k]
+            end })
+        end
+        local craft = FM.BuildSources().byKey["8187"]
+        local names = {}
+        for _, route in ipairs(craft and craft.learnAll or {}) do names[#names + 1] = route.kind .. " " .. tostring(route.name) end
+        table.sort(names)
+        return names, calls, globals
+    end
+    local older = Read(nil)
+    H.eq(#older > 0, true, "the older QuestieDB: its vendors")
+    local names, calls, globals = Read(function(lib) return lib end)
+    H.same(names, older, "the same data")
+    H.same({ calls, globals }, { { { 3, "ForeverFreeMarket" } }, 0 }, "asked once with the contract and our name, the global never read")
+    names, calls, globals = Read(function() return nil, "contract 3 is not supported" end)
+    H.same({ names, #calls, globals }, { {}, 1, 0 }, "refused: as without QuestieDB, asked once, no way around by the global")
+    names, _, globals = Read(function() error("broken") end)
+    H.same({ names, globals }, { {}, 0 }, "an error: the same")
+end)

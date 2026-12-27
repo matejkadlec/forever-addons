@@ -524,3 +524,33 @@ H.test("farm log: PARTY_KILL reaches the log (FRV-696)", function()
     env.FireEvent("PARTY_KILL", ME, CORPSE)
     H.eq(r.farm.mobs[NPC] and FM.FarmKills(r.farm.mobs[NPC]), 1, "one kill")
 end)
+
+H.test("farm log: the skinning skill from ForeverArtisan, without its Skinning module from the client's professions (FRV-908)", function()
+    local FM, env = Load()
+    H.eq(FM.SkinningSkill(), 0, "neither knows")
+    env.GetProfessions = function() return 1, 2, nil, nil, nil end
+    env.GetProfessionInfo = function(index)
+        if index == 1 then return "Skinning", 1, 215, 225, 0, 0, 393 end
+        return "Herbalism", 1, 300, 300, 0, 0, 182
+    end
+    H.eq(FM.SkinningSkill(), 215, "the client's own list")
+    env.ForeverArtisanSkinningDB = { chars = {} }
+    H.eq(FM.SkinningSkill(), 215, "the module without this character")
+    env.ForeverArtisanSkinningDB.chars["Tester-TestRealm-00CB83C3"] = { skill = 220 }
+    H.eq(FM.SkinningSkill(), 220, "ForeverArtisan's entry")
+end)
+
+H.test("farm log: the experience message in the client's language, with positions and a rested bonus (FRV-909)", function()
+    for _, case in ipairs({
+        { "%s dies, you gain %d experience.", "Timber Wolf dies, you gain 50 experience.", "Timber Wolf" },
+        { "%s dies, you gain %d experience.", "Timber Wolf dies, you gain 75 experience. (+25 exp Rested bonus)", "Timber Wolf" },
+        { "%1$s stirbt, Ihr bekommt %2$d Erfahrung.", "Waldwolf stirbt, Ihr bekommt 50 Erfahrung.", "Waldwolf" },
+        { "%s погибает, вы получаете %d |4очко:очка:очков; опыта.", "Лесной волк погибает, вы получаете 50 очков опыта.", "Лесной волк" },
+    }) do
+        local FM, env, r = Load()
+        env.COMBATLOG_XPGAIN_FIRSTPERSON = case[1]
+        env.FireEvent("CHAT_MSG_COMBAT_XP_GAIN", case[2])
+        env.FlushTimers()
+        H.same(r.farm.pending, { [case[3]] = 1 }, case[2])
+    end
+end)
