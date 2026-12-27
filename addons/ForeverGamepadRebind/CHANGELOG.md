@@ -1,5 +1,9 @@
 # Changelog: Forever Gamepad Rebind
 
+## 1.3.7
+
+- The README's steps before you uninstall the AddOn now say that on your later characters the chat may show `[Apply]` right after login: click it there too
+
 ## 1.3.6
 
 - The README's steps before you uninstall the AddOn now cover the account keybindings too: type `/fgr off` on one character that uses them, and on each one with Character Specific Keybindings
