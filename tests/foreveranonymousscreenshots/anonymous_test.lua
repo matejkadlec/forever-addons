@@ -5,7 +5,8 @@ local Stubs = require("wow_stubs")
 -- set to 0 and restored to exactly those values (after a /reload, per character for the CVars the game keeps per
 -- character, after combat), a CVar the game refuses, the saved data's cleanup, the names of unit frames and nameplates
 -- (Blizzard's and Plater's), player tooltips, the chat windows, the login line and /fas; the names a session left hidden
--- that ended without saving (FRV-1129): the copy noted at a logout, the repair at login, /fas reset. Whether the live
+-- that ended without saving (FRV-1129): the copy noted at a logout, the repair at login, /fas reset; companions, whose
+-- CVar saved data from before FRV-1189 does not know. Whether the live
 -- client draws and hides this the same way is the in-game test's job.
 
 local FOLDER = "addons/ForeverAnonymousScreenshots"
@@ -16,6 +17,8 @@ local PLAYER_GUID = "Player-6842-00CB83C3"
 local ALT_GUID = "Player-6842-00AA1111"
 local OTHER_PLAYER_GUID = "Player-6842-00BB2222"
 local NPC_GUID = "Creature-0-6842-0-1-1234-0000000001"
+local COMPANION_GUID = "Creature-0-6842-0-1-7385-0000000003"
+local COMPANIONS = "UnitNameNonCombatCreatureName"
 
 -- The client's name CVars before the mode: "My name" on (not its default), enemy player names off, an NPC CVar
 -- the mode never touches; "My surname" is missing, as while surnames are off
@@ -78,7 +81,8 @@ local function Plate(env, unit)
 end
 
 -- The AddOn's files on a faked client. options: cvars, perCharacter (CVar names the game keeps per character),
--- refused (CVar names SetCVar refuses), defaults (the game's own values, "0" for one not in it), guid (this character), db (ForeverAnonymousScreenshotsSettings from an earlier session)
+-- refused (CVar names SetCVar refuses), defaults (the game's own values, "0" for one not in it), guid (this character), secret (a value
+-- the client keeps secret), db (ForeverAnonymousScreenshotsSettings from an earlier session)
 local function Load(options)
     options = options or {}
     local env = Stubs.NewEnvironment()
@@ -108,8 +112,9 @@ local function Load(options)
         end
     }
     env.ForeverAnonymousScreenshotsSettings = options.db
+    env.issecretvalue = function(value) return options.secret ~= nil and value == options.secret end
 
-    -- units: token -> { player, pet, guid }
+    -- units: token -> { player, pet, companion, owner (GUID), guid }
     env.units = {
         player = { player = true, guid = env.guid },
         pet = { pet = true, guid = "Pet-0-6842-0-1-1-0000000002" },
@@ -123,6 +128,11 @@ local function Load(options)
         local info = env.units[unit]
         return info ~= nil and (info.player or info.pet) == true
     end
+    env.UnitIsBattlePetCompanion = function(unit) return env.units[unit] ~= nil and env.units[unit].companion == true end
+    env.UnitOwnerGUID = function(unit)
+        if env.ownerRefused then error("restricted") end
+        return env.units[unit] and env.units[unit].owner
+    end
     env.UnitTokenFromGUID = function(guid)
         for unit, info in pairs(env.units) do
             if info.guid == guid then return unit end
@@ -131,7 +141,7 @@ local function Load(options)
     end
 
     -- tooltips: the callbacks registered with TooltipDataProcessor are kept to be called by the test
-    env.Enum = { TooltipDataType = { Unit = 2, Corpse = 3, Item = 0 } }
+    env.Enum = { TooltipDataType = { Unit = 2, Corpse = 3, Item = 0 }, TooltipDataLineType = { UnitName = 2, UnitOwner = 16 } }
     env.preCalls, env.postCalls = {}, {}
     env.TooltipDataProcessor = {
         AllTypes = "ALL",
@@ -662,6 +672,146 @@ H.test("names the game refuses to show are not noted as normal, a copy of an unk
     local _, env2 = Load({ db = { anonNormal = { account = { UnitNameOwn = 1, UnitNamePlayerGuild = "1" }, chars = 5,
         checked = "x" } } })
     H.same(env2.ForeverAnonymousScreenshotsSettings.anonNormal, { account = { UnitNamePlayerGuild = "1" } }, "only name -> value stays")
+end)
+
+--------------------------------------------------------------------------------
+-- Companions (FRV-1189): their CVar joined later, saved data from before it knows nothing about it
+--------------------------------------------------------------------------------
+
+-- The CVars with companion names on, which the game has off by default
+local function WithCompanions(cvars, value)
+    cvars[COMPANIONS] = value or "1"
+    return cvars
+end
+
+H.test("companion names hide with the mode and come back exactly, on or off before it", function()
+    for _, value in ipairs({ "1", "0" }) do
+        local before = WithCompanions(ClientCVars(), value)
+        local ns, env = Load({ cvars = Copy(before), defaults = DEFAULTS })
+        ns.Apply()
+        ns.SetAnonymousMode(true)
+        H.eq(env.cvars[COMPANIONS], "0", "hidden")
+        env.FireEvent("PLAYER_LOGOUT")
+        H.same(env.cvars, before, "back while the AddOn does not run")
+        local ns2, env2 = Load({ cvars = Copy(env.cvars), db = Copy(env.ForeverAnonymousScreenshotsSettings), defaults = DEFAULTS })
+        ns2.Apply()
+        H.eq(env2.cvars[COMPANIONS], "0", "hidden again after the /reload")
+        ns2.SetAnonymousMode(false)
+        H.same(env2.cvars, before, "exactly as before")
+    end
+
+    -- a lost session: the copy knows them
+    local db = FinishedSession({ cvars = WithCompanions(ClientCVars()), defaults = DEFAULTS })
+    local ns, env = Load({ cvars = WithCompanions(HiddenCVars(), "0"), db = db, defaults = DEFAULTS })
+    ns.Apply()
+    H.same(env.cvars, WithCompanions(ClientCVars()), "repaired with the others")
+end)
+
+H.test("saved values from before companions were hidden: the mode on at the update", function()
+    -- the earlier version hid the others and left the companions shown
+    local ns, env = Load({ defaults = DEFAULTS })
+    ns.Apply()
+    ns.SetAnonymousMode(true)
+    local db = Copy(env.ForeverAnonymousScreenshotsSettings)
+    local ns2, env2 = Load({ cvars = WithCompanions(HiddenCVars()), db = Copy(db), defaults = DEFAULTS })
+    ns2.Apply()
+    H.eq(env2.cvars[COMPANIONS], "0", "hidden from now on")
+    ns2.SetAnonymousMode(false)
+    H.same(env2.cvars, WithCompanions(ClientCVars()), "all as before")
+
+    -- the same when a reset ends it, also when the game refused to hide them
+    for _, refused in ipairs({ false, true }) do
+        local ns3, env3 = Load({ cvars = WithCompanions(HiddenCVars()), db = Copy(db), defaults = DEFAULTS,
+            refused = { [COMPANIONS] = refused or nil } })
+        ns3.Apply()
+        env3.SlashCmdList.FAS("reset")
+        H.same(env3.cvars, WithCompanions(ClientCVars()), "reset, refused: " .. tostring(refused))
+    end
+end)
+
+H.test("a copy from before companions were hidden never counts them as off", function()
+    local old = FinishedSession({ defaults = DEFAULTS })
+    H.eq(old.anonNormal.account[COMPANIONS], nil, "the older copy does not know them")
+
+    -- nothing lost: a login and a reset leave them on
+    local shown = WithCompanions(ClientCVars())
+    local ns, env = Load({ cvars = Copy(shown), db = Copy(old), defaults = DEFAULTS })
+    ns.Apply()
+    env.SlashCmdList.FAS("reset")
+    H.same(env.cvars, shown, "nothing changed")
+    env.FireEvent("PLAYER_LOGOUT")
+    H.eq(env.ForeverAnonymousScreenshotsSettings.anonNormal.account[COMPANIONS], "1", "noted from now on")
+
+    -- the earlier version's session was lost: companions still shown do not stop the repair, and stay
+    for _, db in ipairs({ old, {} }) do
+        local ns2, env2 = Load({ cvars = WithCompanions(HiddenCVars()), db = Copy(db), defaults = DEFAULTS })
+        ns2.Apply()
+        H.eq(#Printed(env2, REPAIRED), 1, "repaired")
+        H.eq(env2.cvars.UnitNameFriendlyPlayerName, "1", "player names back")
+        H.eq(env2.cvars[COMPANIONS], "1", "companions left alone")
+    end
+
+    -- this version's session was lost before its first logout: the game's default for them, the only value known
+    local defaults = WithCompanions(Copy(DEFAULTS))
+    local ns3, env3 = Load({ cvars = WithCompanions(HiddenCVars(), "0"), db = Copy(old), defaults = defaults })
+    ns3.Apply()
+    H.same(env3.cvars, shown, "not left hidden")
+
+    -- companions alone at 0 are the player's own choice, also where the game has them on by default
+    local ns4, env4 = Load({ cvars = WithCompanions(ClientCVars(), "0"), db = Copy(old), defaults = defaults })
+    ns4.Apply()
+    H.same(env4.cvars, WithCompanions(ClientCVars(), "0"), "left off")
+    H.eq(#Printed(env4, REPAIRED), 0, "no chat line")
+
+    -- a copy with every other name off: a reset turns the defaults on and keeps the companions
+    for name in pairs(old.anonNormal.account) do old.anonNormal.account[name] = "0" end
+    local ns5, env5 = Load({ cvars = WithCompanions(HiddenCVars()), db = old, defaults = DEFAULTS })
+    ns5.Apply()
+    env5.SlashCmdList.FAS("reset")
+    H.same(env5.cvars, WithCompanions(DefaultCVars()), "the defaults, companions still shown")
+end)
+
+H.test("a companion's name on frames and its tooltip hide, by the game's answer, its owner or the owner's line", function()
+    local ns, env = Load()
+    ns.SetAnonymousMode(true)
+    local preUnit, tooltip = env.preCalls[2], env.GameTooltip
+    local function Target(info)
+        info.guid = COMPANION_GUID
+        env.units.target = info
+        env.UnitFrame_Update(env.TargetFrame)
+        return env.TargetFrame.name.alpha, preUnit(tooltip, { type = 2, guid = COMPANION_GUID })
+    end
+    H.same({ Target({ companion = true }) }, { 0, true }, "the game calls it a companion")
+    H.same({ Target({ owner = OTHER_PLAYER_GUID }) }, { 0, true }, "a player owns it")
+    H.same({ Target({ owner = NPC_GUID }) }, { 1 }, "an NPC owns it")
+    H.same({ Target({}) }, { 1 }, "a critter")
+    env.ownerRefused = true
+    H.same({ Target({}) }, { 1 }, "the owner cannot be asked: no error")
+
+    -- no unit token, or one that says nothing: the line with the owner's name decides
+    env.units.target = nil
+    local function Line(line)
+        return preUnit(tooltip, { type = 2, guid = COMPANION_GUID, lines = { { type = 2, leftText = "Mechanical Squirrel" }, line } })
+    end
+    H.eq(Line({ type = 16, guid = OTHER_PLAYER_GUID }), true, "companion, minion or pet of a player")
+    H.eq(Line({ type = 16 }), true, "an owner that is not told")
+    H.eq(Line({ type = 16, guid = NPC_GUID }), nil, "an NPC's minion")
+    H.eq(Line({ type = 0 }), nil, "no owner")
+
+    -- values the client keeps secret: no error, an owner that cannot be read counts as a player, the rest stays
+    local SECRET = "secret"
+    local ns2, env2 = Load({ secret = SECRET })
+    ns2.SetAnonymousMode(true)
+    env2.units.target = { guid = COMPANION_GUID, owner = SECRET }
+    env2.UnitIsBattlePetCompanion = function() return SECRET end
+    env2.UnitFrame_Update(env2.TargetFrame)
+    H.eq(env2.TargetFrame.name.alpha, 1, "secret answers about the unit")
+    local function Stopped(lines)
+        return env2.preCalls[2](env2.GameTooltip, { type = 2, guid = COMPANION_GUID, lines = lines })
+    end
+    H.eq(Stopped(SECRET), nil, "secret lines")
+    H.eq(Stopped({ SECRET, { type = SECRET } }), nil, "a secret line, a secret type")
+    H.eq(Stopped({ { type = 16, guid = SECRET } }), true, "a secret owner")
 end)
 
 --------------------------------------------------------------------------------

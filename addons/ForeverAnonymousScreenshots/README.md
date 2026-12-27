@@ -5,12 +5,13 @@ An AddOn for **WoW: Forever**. One command hides who is on your screen, so you c
 ## What it hides
 
 - The names above players and their pets, yours too, with guild names
+- The names above companions (small pets), which show their owner's name too. The game has one setting for companions and critters, so the names of critters hide with them
 - The nameplates of friendly players, and the names on the nameplates of enemy players (the game's nameplates and [Plater](https://www.curseforge.com/wow/addons/plater-nameplates)'s)
 - The names of players and pets in the player, pet, target, target of target, focus and party frames
-- The tooltips of players, their pets and their corpses
+- The tooltips of players, their pets, companions and corpses
 - The chat windows with their tabs and the line you type in. You can leave the chat on
 
-The names of NPCs stay. Everything not in this list stays too, for example a companion's name with its owner's name below it, or a name in another AddOn's window or in the guild list.
+The names of NPCs stay. Everything not in this list stays too, for example a name in another AddOn's window or in the guild list.
 
 ## How to use it
 
