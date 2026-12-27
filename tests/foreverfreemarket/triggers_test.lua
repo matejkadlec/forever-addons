@@ -185,7 +185,11 @@ H.test("triggers: the sources start a pass through FM.RequestPass alone, with a 
         end
     end
     H.eq(refresh, 1, "one place asks for Refresh: its button")
-    local calc = sources[ADDON .. "trade/calc/Triggers.lua"] .. sources[ADDON .. "trade/calc/Pass.lua"]
+    -- (every file of the engine: a call in another one of them would be a second way)
+    local calc = ""
+    for file, text in pairs(sources) do
+        if file:find(ADDON .. "trade/calc/", 1, true) then calc = calc .. text .. "\n" end
+    end
     local calls = select(2, calc:gsub("ComputeTrade%(", ""))
     H.eq(calls, 2, "the pass is called by FM.RequestPass and by the one that ran before it (RunQueued)")
     H.eq(calc:match("function FM%.RequestPass(.-)\n    end\n"):find("ComputeTrade(", 1, true) ~= nil, true, "FM.RequestPass")
