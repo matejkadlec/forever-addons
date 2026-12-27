@@ -3693,7 +3693,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     price is 95s (estimated 6h, 85% within a day; 25 of others under it) > list at 95s for 8h" (1.79, FRV-279; its
     hours by those 25 units since 1.215.3, FRV-831, below; until 1.78 "(estimated 5h, 90% within a day)") and its score
     counts 8 / (8 + 6) of its Expected, as a Stock, wait; the units it bought are a Stock, wait pick while the market is still in the dip, at
-    the rule's target, chance and hours, "A Dip (the Flip tab's rule): ..." in its tooltip (1.79, FRV-279: when the
+    the rule's target, its chance and hours by every unit of others under the target (nothing more is bought; until 1.245
+    less what the rule would buy now), "A Dip (the Flip tab's rule): ..." in its tooltip (1.79, FRV-279: when the
     market is now a Buy-out the pick's gold pays for, they go with that buy and are listed now; units you hold of a
     Buy-out the gold cannot pay for wait at the Dip's target the same way, the cell of `FLIP.WAIT` by the units of others
     under the target, none over 24 hours of buyers); once the market is out of

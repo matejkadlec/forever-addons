@@ -1,9 +1,10 @@
 # Changelog: Forever Free Market
 
-## 1.246.0
+## 1.246.1
 
 - **Dip flips:** the chances and hours of a commodity's Dip now go by how many hours of buyers are listed before yours in seven steps instead of two, and by whether its price was already sliding the day before. They were measured on 1,055 Dips. A commodity over 1g has lower chances of its own. Items stay as they were
 - **Dip flips:** a commodity's Dip now buys up to two listings' worth when its price was not sliding before and at most 8 hours of buyers are left before yours. In the measurements the second one paid too (+13%). Your gold, your limits and an amount you set still come first
+- **Picks:** units of a Dip you already hold wait by all the cheaper units listed before yours. Until now the ones a new Dip would buy were left out, so the hours could be too few and the chance too high
 - **Picks:** a Dip's tooltip says where its amount comes from: "two batches: a short wait and no slide before it", or "one batch: 6% of the buyers of 8h"
 
 ## 1.245.20

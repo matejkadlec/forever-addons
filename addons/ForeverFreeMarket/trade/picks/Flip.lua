@@ -763,9 +763,13 @@ local function EvaluateFlip(c)
             local rule = whole or row
             local w = HeldWait(under, d)
             if dip and rule.kind == "dip" then
+                -- nothing is bought: every unit of others under the target is listed before yours, also those the rule's
+                -- row would buy, so the chance and the hours are of that depth (over 24 hours of buyers too: they wait on)
+                local U = rule.U or row.usual
+                local cell, hours = FM.FlipWait(st.commodity, rule.depth + rule.units, st.buyers, rule.slid, U)
                 -- shallow: a commodity's shallow Dip counts its listing by its own pair (FRV-375)
-                w = { pays = true, dip = true, U = rule.U or row.usual, p = rule.rp or cheapest, T = rule.sell,
-                    P48 = rule.p48 or rule.chance, hours = rule.hours, freshUntil = PP.P.now + 48 * 3600, shallow = rule.shallow,
+                w = { pays = true, dip = true, U = U, p = rule.rp or cheapest, T = rule.sell,
+                    P48 = cell.p48, hours = hours, freshUntil = PP.P.now + 48 * 3600, shallow = rule.shallow,
                     batch = heldDip and whole.batch or nil, batches = batches }
             elseif rule.kind == "buyout" then
                 -- a Buy-out this pick's gold cannot pay for (FRV-279, review rounds 4 and 5 of PR 112): the market

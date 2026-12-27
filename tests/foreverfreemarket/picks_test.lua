@@ -2160,6 +2160,32 @@ H.test("wait: a commodity's clean Dip: the units you hold fill its two batches, 
         + 0.22 * (8 * (0.85 * 6650 - 665) - 56000) + 0.5), "by the chances after a slide")
 end)
 
+-- Review round 1 of FRV-852's pull request: units of a Dip you hold buy nothing, so every unit of others under the target is
+-- before them. 93 at 70s, usual 1g, 300 buyers a day, no slide: the Dip buys 12 and waits behind 81 (6.5 hours of buyers:
+-- 89%, 9 hours). Once they are bought the 81 are still there; less the 12 the rule would buy again they were 69 (5.5 hours:
+-- 97%, 6 hours)
+H.test("wait: a Dip's units you hold wait behind every unit of others under the target (FRV-852)", function()
+    local FM, env = DipSetup({ tableProfitPct = 5 })
+    FM.Deposit = function(_, n) return 665 * (n or 1) end
+    local function Row(n)
+        local ladder = { { 7000, n }, { 10000, 100 } }
+        local st = { commodity = true, u72 = 10000, buyers = 300, listed72 = 193, swing = 0.3, fresh = true, med24 = 10000, dep8 = 665 }
+        local row = FM.FlipRule(ladder, st)
+        row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "107", st, row.U, n + 100, 0, 50
+        return row, ladder
+    end
+    local bought = Row(93)
+    H.same({ bought.units, bought.depth, bought.chance, bought.hours }, { 12, 81, 0.89, 9 }, "the Dip before its buy")
+    local row, ladder = Row(81)
+    H.same({ row.units, row.depth, row.chance, row.hours }, { 12, 69, 0.97, 6 }, "the row once the 12 are bought: 12 more")
+    Hold(FM, "107", 12)
+    local out = { flips = { row } }
+    local pick = Compute(FM, env, out, View({ ["107"] = { ladder = ladder, qty = 181, own = 0 } }))["107"]
+    H.eq(pick ~= nil and FM.PickKind(pick), "swait", "Stock, wait, not " .. tostring(out.pickWhy and out.pickWhy["107"]))
+    H.same({ pick.held, pick.invest, pick.wait.P48, pick.wait.hours }, { 12, 0, 0.89, 9 }, "behind the 81: 89%, 9 hours")
+    H.eq(Raw(pick), bought.expected, "the Expected of the Dip pick that bought them")
+end)
+
 H.test("wait: an item Dip's 18 units you hold: Stock, wait with the Dip's own Expected (FRV-344)", function()
     local FM, env = Setup({ ["810"] = 27 }, nil, 1000000)
     FM.ItemStacks = function() return false end
