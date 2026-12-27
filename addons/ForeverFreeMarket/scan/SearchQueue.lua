@@ -241,10 +241,11 @@ local function MayBrowse(r)
     return (r.asked or r.askers.buy ~= nil or r.turn and ListFree()) and ah.SendBrowseQuery ~= nil and ah.GetBrowseResults ~= nil
 end
 
--- Gear whose key nothing tells yet: not shown by the AH, no item level from the client. Only the search of the bare item ID
--- would be left, and the AH answers none of those (FRV-759): a browse search shows its keys
-local function Keyless(itemID)
-    if itemKeys[itemID] or LevelKey(itemID) then return false end
+-- Gear whose key nothing tells yet: not shown by the AH, and no item level from the client or nothing listed under the key of
+-- it (r.unlisted, FRV-1200). Only the search of the bare item ID would be left, and the AH answers none of those (FRV-759): a
+-- browse search shows its keys
+local function Keyless(r, itemID)
+    if itemKeys[itemID] or LevelKey(itemID) and not r.unlisted then return false end
     local ok, itemKey = pcall(C_AuctionHouse.MakeItemKey, itemID)
     return ok and Equipment(itemID, itemKey) ~= false
 end
@@ -254,7 +255,7 @@ local function Varied(r)
     if r.call ~= "i" or r.unsure or r.plain then return false end
     local itemID = FM.ItemIDFromKey(r.key)
     return r.bonus ~= nil or FM.HasVariants ~= nil and FM.HasVariants(r.key) or FM.VariantsKnown(itemID)
-        or MayBrowse(r) and Keyless(itemID)
+        or MayBrowse(r) and Keyless(r, itemID)
 end
 
 local function Tried(r)
@@ -653,6 +654,11 @@ function FM.SearchRead(item, rows, full, stored, list, bids)
         if one.call == "i" and rows > 0 and one.form ~= "other" and not one.suffix then Q.worked = one.form end
         if rows == 0 and full and one.call == "i" then one.itemEmpty = true end
         if one.union and stored then AddPart(one, one.suffix, item, list, bids) end
+        if one.form == "level" and rows == 0 and full and not stored and not one.unlisted then
+            one.unlisted = true
+            -- (its "of the ..." variants may be listed under keys of their own)
+            if Varied(one) and NextSearch(one) == "browse" then return Continue(one) end
+        end
         SearchOver(one, not stored and "silent" or rows > 0 and "answered" or "empty")
     end)
 end
