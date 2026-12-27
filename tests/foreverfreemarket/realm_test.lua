@@ -200,6 +200,7 @@ H.test("realm: a stray bucket of the realm's own character gives its logs to the
         buys = { "1795236907,8150,102,31037,Tester" },
         crafts = { "1795236947,8172,1,1,Tester,10482,8169:1::102/8150:1:304:102" },
         gold = { "a074,Tester,1orl" },
+        eventsKept = { "a07b,Tester,mexpired,Silk Cloth (5)" },
         mailSeen = { ["Tester|seller|Tasty Lion Steak||r|8b9|r"] = "a07z", ["Tester|seller|Silk Cloth||5|2s|5"] = "a07a" },
         deposits = { ["4306"] = { t = 2 }, ["8174"] = { t = 3 } },
         -- the searches of those sessions: of an item the realm has searches of, and of one it lacks
@@ -224,6 +225,7 @@ H.test("realm: a stray bucket of the realm's own character gives its logs to the
     H.same(r.gold, { "a0,Tester,1", "a1,Tester,2", "a074,Tester,1orl" }, "its gold line")
     H.same(r.mailSeen, { ["Tester|seller|Silk Cloth||5|2s|5"] = "a05z,a07a", ["Tester|seller|Tasty Lion Steak||r|8b9|r"] = "a07z" },
         "the mails it logged stay known as logged")
+    H.same(r.eventsKept, { "a07b,Tester,mexpired,Silk Cloth (5)" }, "the expired mail its events log had dropped (FRV-926)")
     H.same(r.deposits, { ["4306"] = { t = 1 }, ["8174"] = { t = 3 } }, "a measured deposit only where the realm has none")
     H.eq(r.worth.Tester, nil, "its Profit reading is not taken")
     H.same(r.owned.Tester, { t = 1795300000, list = "new" }, "the realm's newer list of the auctions stays")

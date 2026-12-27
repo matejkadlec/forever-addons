@@ -257,7 +257,14 @@ Add("Logs in time order, no line twice", function(realm, out)
         local units = {}
         for _, p in ipairs(realm.posts) do if p.aid then units[p.aid] = p.qty end end
         local before, ends = nil, {}
-        for i, line in ipairs(List(bucket.events)) do
+        local all = {} -- the returns kept longer (R.eventsKept, FRV-926), then the log they came from
+        for _, line in ipairs(List(bucket.eventsKept)) do
+            local kind = Split(line, ",")[3] or ""
+            if kind ~= "mexpired" and kind ~= "mcancelled" and kind ~= "ocancel" then out:Bad("eventsKept holds another kind: " .. tostring(line)) end
+            all[#all + 1] = line
+        end
+        for _, line in ipairs(List(bucket.events)) do all[#all + 1] = line end
+        for i, line in ipairs(all) do
             out.n = out.n + 1
             local f = Split(line, ",")
             local t, kind = Dec(f[1]), f[3] or ""

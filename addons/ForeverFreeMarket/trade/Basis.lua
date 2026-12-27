@@ -365,7 +365,7 @@ local function Replay(r, char, intake, track, stops)
         -- units; a cancelled auction's mail is rarely logged). At a neutral Auction House (FRV-896) the cancels alone:
         -- the mails are your faction's bucket's
         for i, ledger in ipairs(FM.Ledgers(r)) do
-            for _, line in ipairs(type(ledger.events) == "table" and ledger.events or {}) do
+            for line in FM.AllEvents(ledger) do
                 local f = FM.Split(line, ",")
                 local t = f[3] and (f[3] == "ocancel" or f[3] == "mexpired" and i == 1)
                     and (char == nil and FM.LedgerHas(ledger, f[2]) or f[2] == char) and FM.Unstamp(f[1])

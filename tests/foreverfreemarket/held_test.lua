@@ -22,7 +22,8 @@
 --   * bought units the first reading of what you hold does not find are gone from the day they were bought
 --   * a reading that rises by more than the purchases since the reading before explain is left out, said once; a
 --     rise back to the level before a fall without a sale is no gain and counts: it heals the fall
---   * at logout the client's gold reads 0: the gold recorded before stays
+--   * at logout the client's gold reads 0: the last gold it told is recorded, however short ago it changed (FRV-913); an
+--     unchanged one writes nothing, and a 0 counts only once it stood for seconds
 -- A post's deposit is 10c a unit here (FM.Deposit is set by the tests).
 -- These are the rules of every purchase: "Ignore non-profit purchases" (FRV-467) is unchecked here; its rule is
 -- tests/foreverfreemarket/ownuse_test.lua.
@@ -924,6 +925,88 @@ H.test("held: at logout the client's gold reads 0 and the gold recorded before s
     H.eq(#r.gold, 1, "no gold line of 0")
     H.eq(r.goldLast.Ada.copper, 100000, "the last gold stays")
     H.eq(FM.Split(r.worth.Ada[#r.worth.Ada], ",")[2], B(100000), "the reading at logout carries it too")
+end)
+
+-- A login, then the gold changes `gap` seconds later at the mailbox, and a logout; returns the saved bucket
+local function GoldSession(gap, after)
+    local FM, env, state, r = Session(nil, DAY1 + 3600)
+    state.bags["4304"] = 1
+    env.C_Timer.NewTicker = function() end
+    env.FireEvent("PLAYER_LOGIN")
+    env.FlushTimers() -- the gold line 5 s after login: 10g
+    env.clock = DAY1 + 3600 + gap
+    env.FireEvent("MAIL_SHOW")
+    after(env, state, FM)
+    env.clock = env.clock + 60
+    state.gold = 0 -- what GetMoney() answers at logout
+    env.FireEvent("PLAYER_LOGOUT")
+    return r, FM
+end
+
+local function ReadingGold(FM, r) return FM.Split(r.worth.Ada[#r.worth.Ada], ",")[2] end
+
+H.test("held: the gold a character logs out with is recorded, however short ago it changed (FRV-913)", function()
+    for _, gap in ipairs({ 60, 300, 660 }) do
+        local r, FM = GoldSession(gap, function(env, state)
+            for _, gold in ipairs({ 300000, 600000 }) do -- two sales' gold taken
+                state.gold = gold
+                env.FireEvent("PLAYER_MONEY")
+            end
+            env.FireEvent("MAIL_CLOSED")
+            env.FlushTimers()
+        end)
+        H.eq(r.goldLast.Ada.copper, 600000, gap .. " s after login: the last gold")
+        H.eq(FM.Split(r.gold[#r.gold], ",")[3], B(600000), "the gold log's last line")
+        H.eq(#r.gold, 2, "one line for the burst")
+        H.eq(ReadingGold(FM, r), B(600000), "the reading at logout")
+    end
+end)
+
+H.test("held: a logout with an unchanged gold writes no gold line", function()
+    local r, FM = GoldSession(300, function(env)
+        env.FireEvent("PLAYER_MONEY")
+        env.FireEvent("MAIL_CLOSED")
+        env.FlushTimers()
+    end)
+    H.eq(#r.gold, 1, "the login's line alone")
+    H.eq(r.goldLast.Ada.copper, 100000, "the gold of the login")
+    H.eq(ReadingGold(FM, r), B(100000), "and of the reading")
+end)
+
+H.test("held: a gold of 0 counts once it stood, the client's 0 while logging out never", function()
+    -- all of it mailed away
+    local r = GoldSession(300, function(env, state)
+        state.gold = 0
+        env.FireEvent("PLAYER_MONEY")
+        env.FireEvent("MAIL_CLOSED")
+        env.FlushTimers()
+    end)
+    H.eq(r.goldLast.Ada.copper, 0, "yours: it is still 0 seconds later")
+    -- the client says 0 as the session ends: no timer runs any more, the mailbox closes with it
+    r = GoldSession(900, function(env, state)
+        state.gold = 600000
+        env.FireEvent("PLAYER_MONEY")
+        state.gold = 0
+        env.FireEvent("PLAYER_MONEY")
+        env.FireEvent("MAIL_CLOSED")
+    end)
+    H.eq(r.goldLast.Ada.copper, 600000, "the gold before it")
+    for _, line in ipairs(r.gold) do H.eq(line:match(",0$"), nil, "no line of 0") end
+end)
+
+H.test("held: a 0 right after login is ignored, and a logout then keeps the gold recorded before", function()
+    local FM, env, state, r = Session(nil, DAY1 + 3600)
+    env.C_Timer.NewTicker = function() end
+    r.goldLast = { Ada = { t = DAY1, copper = 70000 } }
+    state.gold = 0
+    env.FireEvent("PLAYER_LOGIN")
+    env.FireEvent("PLAYER_MONEY")
+    FM.RecordGold(true)
+    env.clock = env.clock + 10
+    env.FireEvent("PLAYER_LOGOUT")
+    H.eq(#r.gold, 0, "no line")
+    H.eq(r.goldLast.Ada.copper, 70000, "the gold recorded before")
+    H.eq(FM.GoldAtLogout(), 70000, "which a reading at logout takes")
 end)
 
 ---------------------------------------------------------------- /ffm held

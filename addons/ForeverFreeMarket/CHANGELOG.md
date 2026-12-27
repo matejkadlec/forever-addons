@@ -1,8 +1,9 @@
 # Changelog: Forever Free Market
 
-## 1.245.15
+## 1.245.16
 
-- Internal: the logs' shared code and the gold log moved into files of their own
+- **Profit:** auctions that expired unsold stay in Real losses with their lost deposit for as long as your posts are kept. Until now they disappeared from every day and week older than about 10 days. Those that are already gone cannot be brought back
+- **Gold of your other characters:** a character now shows the gold it logged out with, on Profit, in `/ffm chars` and in Picks with Gold of all characters. Until now it could be the gold it had when it logged in
 
 ## 1.245.14
 

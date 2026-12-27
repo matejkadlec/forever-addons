@@ -12,7 +12,7 @@ local _, FM = ...
 --            auction ID, then both deposit fields together; without an auction ID its field is empty
 --            second (1.245.5, FRV-893) = the seconds into the stamp's minute, written at the logout behind the others,
 --            empty ones for what the line lacks (scan/PostTimes.lua); none in the lines of the session that runs
--- R.events   "t,char,kind,..."
+-- R.events   "t,char,kind,..."  (what its limit drops of the auctions that came back goes on to R.eventsKept, core/Logs.lua)
 --              chat:  sold | expired | removed | won | outbid  ,itemName
 --              owned: osold | ocancel | ogone ,key,qty,buyout,auctionID,prev[,s[,nth[,mail]]]  (prev = the list
 --                     before, 1.15.14 on; "s" (1.38) = an osold line of a row the list showed sold, without it the
@@ -70,7 +70,7 @@ end
 
 local function LogEvent(r, line)
     r.events[#r.events + 1] = line
-    FM.CapList(r.events, FM.LIMITS.eventsMax)
+    FM.CapEvents(r)
 end
 
 -- What this file shares with the two loaded right after it: LogEvent; NotePost of scan/PostTimes.lua; ParseOwned and
