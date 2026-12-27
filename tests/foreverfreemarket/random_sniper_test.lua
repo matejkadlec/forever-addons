@@ -5,8 +5,11 @@
 -- names its seed and steps. More seeds: RANDOM_RUNS=400 RANDOM_FIRST=1 lua5.1 tests/run.lua tests/foreverfreemarket/random_sniper_test.lua
 -- The same with a price of its own for each pick (FRV-927): whatever plans, clicks, purchases and refusals come in between, no
 -- more units are bought above a pick's price than clicks asked for at higher ones
+-- The AH is the shared test AH (lib/test_ah.lua, lib/ah_sniper.lua): what the sniper buys goes through its server
 
 local H = require("harness")
+local AH = require("test_ah")
+local Sn = require("ah_sniper")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Cost.lua", "trade/Places.lua",
     "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE, "scan/SearchQueue.lua", "scan/sniper/" }
@@ -29,34 +32,21 @@ end
 -- tops = the price each pick buys the thread up to (nil: 44s for all three)
 local function World(tops)
     tops = tops or { 4400, 4400, 4400 }
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
-    FM.InitializeSavedData()
-    env.clock = 1795100000
-    env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
-    env.InCombatLockdown = function() return false end
+    local id = tonumber(THREAD)
+    local ah = Sn.World(FILES, { units = true, money = 1000000000, wholeSeconds = true, frame = 0.25,
+        items = AH.Goods({ [id] = "Rune Thread" }) })
+    local FM, env = ah.FM, ah.env
     env.IsShiftKeyDown = function() return true end
-    env.SetOverrideBindingClick, env.ClearOverrideBindings = function() end, function() end
-    env.C_Timer.NewTicker = function() return { Cancel = function() end } end
-    env.GetMoney = function() return 1000000000 end
-    env.C_Item = { GetItemMaxStackSizeByID = function() return 20 end }
     env.GameTooltip = setmetatable({}, { __index = function() return function() end end })
     FM.ShowPriceGraph, FM.TrackTarget = function() end, function() return nil end
     FM.IsFavorite, FM.IsExcluded = function() return false end, function() return false end
     FM.R().names[THREAD] = "Rune Thread"
     for i, key in ipairs(PICKS) do FM.R().names[key] = "Pick " .. i end
-    local ah = { results = {}, started = {} }
-    ah.GetNumCommoditySearchResults = function(id) return #(ah.results[id] or {}) end
-    ah.GetCommoditySearchResultInfo = function(id, i) return ah.results[id][i] end
-    ah.StartCommoditiesPurchase = function(_, qty) ah.started[#ah.started + 1] = qty end
-    ah.ConfirmCommoditiesPurchase, ah.CancelCommoditiesPurchase = function() end, function() end
-    env.C_AuctionHouse = ah
-    FM.ahOpen, FM.snipeWindowShown = true, true
-    FM.SnipeStart()
 
     local w = { clicked = {} }
     -- a new plan whose three picks buy 0 to 8 units each; a pick you acted on is accepted (FRV-626) and stays as it was
     function w.Plan()
-        env.clock = env.clock + 60
+        ah.Run(w.flight and 1 or 60) -- (one that ends while a purchase waits for its answer)
         local picks, text = {}, {}
         for i, key in ipairs(PICKS) do
             local n = Rand(9) - 1
@@ -64,15 +54,15 @@ local function World(tops)
             if w.picks and FM.FrozenPickEntry(key) then
                 picks[i] = w.picks[i]
             else
-                picks[i] = { key = key, kind = "craft", planAt = env.clock, buys = {}, purchases = {}, mainKey = n > 0 and THREAD or nil }
+                picks[i] = { key = key, kind = "craft", planAt = env.time(), buys = {}, purchases = {}, mainKey = n > 0 and THREAD or nil }
                 if n > 0 then
                     picks[i].buys[1] = { key = THREAD, ah = n, top = tops[i] }
                     picks[i].purchases[1] = { key = THREAD, ah = n, top = tops[i] }
                 end
             end
         end
-        FM.trade = { picks = picks, pickAt = env.clock }
-        FM.SnipeFollowPlan(picks, env.clock)
+        FM.trade = { picks = picks, pickAt = env.time() }
+        FM.SnipeFollowPlan(picks, env.time())
         w.picks, w.clicked = picks, {}
         return "plan " .. table.concat(text, ",")
     end
@@ -84,17 +74,13 @@ local function World(tops)
     end
     -- units offered under the limit: the sniper's purchase of them, confirmed and waiting for the server's answer
     function w.Offer(unit)
-        local qty, id, before = Rand(6), tonumber(THREAD), #ah.started
-        unit = unit or 4000
-        env.clock = env.clock + 11
-        ah.results[id] = { { unitPrice = unit, quantity = qty, numOwnerItems = 0 } }
-        env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id)
-        FM.SnipeBuyClick()
-        ah.results[id] = {}
-        env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id)
-        local asked = #ah.started > before and ah.started[#ah.started] or 0
+        local qty = Rand(6)
+        ah.Run(11)
+        ah.Offer(id, unit or 4000, qty)
+        local asked = ah.Step()
         if asked > 0 then
-            env.FireEvent("COMMODITY_PRICE_UPDATED", unit, unit * asked)
+            ah.nextLate.confirm = 8 -- until w.Answer; clicks and plans come first
+            H.eq(ah.Quoted(), true, "the quote is confirmed")
             w.flight = asked
         end
         return "offer " .. qty .. ", confirmed " .. asked
@@ -108,14 +94,14 @@ local function World(tops)
         return n
     end
     function w.Answer(ok)
-        env.FireEvent(ok and "COMMODITY_PURCHASE_SUCCEEDED" or "COMMODITY_PURCHASE_FAILED")
+        H.eq(ah.Answered(ok), true, "the server's answer")
         w.flight = nil
         return ok and "bought" or "refused"
     end
     -- bought by hand in another window: the purchase log, then the traced picks follow (trade/Cost.lua)
     function w.Hand()
         local qty = Rand(4)
-        env.clock = env.clock + 7
+        ah.Run(7)
         FM.LogPurchase(THREAD, qty, qty * 4000)
         FM.SnipeFollowShown(THREAD)
         return "by hand " .. qty

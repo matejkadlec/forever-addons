@@ -5,7 +5,8 @@
 --                                         sniper" stays on, before(w): after the saved data is there, before the sniper starts
 --   w.Offer(id, unit, qty)                others list exactly these units, somebody searches the item and the list arrives;
 --   w.Offers(id, { { unit, qty }, ... })  the same with several prices
---   w.Step(key)                           one wheel step (or the row's Buy button): the units it starts to buy, 0 for none
+--   w.Step(key)                           one wheel step (or the row's Buy button): the units it starts to buy, 0 for none;
+--                                         w.Step(key, click): the click is this function's, FM.SnipeBuyRow for example
 --   w.Quoted(total)                       ... the server's price for them arrives: total copper for all (nil: what the AH
 --                                         lists); whether the sniper confirmed it
 --   w.Answered(ok)                        ... and the end of a confirmed purchase: true they are yours, false they were gone
@@ -59,10 +60,11 @@ function Sn.World(files, options)
 
     -- The call of the click on its way: { id, qty }, nil without one
     local asked
-    function w.Step(key)
+    function w.Step(key, click)
         local before = #w.Calls("StartCommoditiesPurchase")
         w.inClick = true
-        FM.SnipeBuyClick(key)
+        local Click = click or FM.SnipeBuyClick
+        Click(key)
         w.inClick = nil
         local calls = w.Calls("StartCommoditiesPurchase")
         asked = #calls > before and { calls[#calls].args[1], calls[#calls].args[2] } or nil

@@ -13,7 +13,8 @@
 --   w.server                              the truth: auctions, bought, posted, cancelled, sales; w.server.Truth(item)
 --   w.Click(button, what)                 a click as the client delivers it: none for a hidden or disabled button
 --   faults, once: w.nextLate[kind] = seconds, w.nextLost[kind], w.nextMute[kind], w.nextRefuse[kind] = error code,
---                 w.nextDrop, w.ForeignError(code), w.postNeedsConfirm (until it is set to nil)
+--                 w.nextDrop, w.ForeignError(code), w.postNeedsConfirm (until it is set to nil),
+--                 w.nextBlocked[function name] = "BLOCKED" or "FORBIDDEN" (a commodity's two calls and PlaceBid)
 --   faults, by chance: late, lost, mute, dropChance, foreignError, ghost, lag (AH.DEFAULTS)
 --   w.trace (w.Tail(n))                   calls, answers, clicks and faults with their times
 --   w.errors, w.outside                   Lua errors; restricted calls made outside a click, which the client blocks
@@ -98,6 +99,9 @@ T.DEFAULTS = {
     items = {},                       -- more items for this world, as AH.ITEMS has them
     busy = {},                        -- [kind] = what a call of it does while the throttle is busy, in place of AH.BUSY's
     money = 50000000,                 -- 5000g
+    confirmKeepsQuote = false,        -- true: a confirm that has left is answered by the quote it left with, whatever the client starts or
+                                      -- cancels meanwhile (assumed: the server has it already)
+    wholeSeconds = false,             -- true: time() gives whole seconds, as the client's does, while GetTime() goes on in frames
 }
 
 -- What a call does that is made while the throttle is busy, per kind (FRV-1038: the first version had one rule for all):
@@ -179,6 +183,10 @@ local function World(env, options, strict)
 
     ------------------------------------------------------------ the clock: timers, tickers and frames
 
+    if o.wholeSeconds then
+        local time = env.time
+        env.time = function(t) return t and time(t) or math.floor(time()) end
+    end
     local due, seq = {}, 0
     local function At(when, fn, what)
         seq = seq + 1
@@ -477,6 +485,17 @@ local function World(env, options, strict)
     -- w.nextMute[kind] = true: the next call of that kind is taken and nothing happens; w.nextRefuse[kind] = an error's
     -- number: the server answers the next message of that kind with that error and does nothing
     w.nextLate, w.nextLost, w.nextMute, w.nextRefuse = {}, {}, {}, {}
+    -- w.nextBlocked[name] = "BLOCKED" or "FORBIDDEN": the client does not allow the next call of that function: its event
+    -- comes while the call runs, nothing is sent and w.Calls does not have it
+    w.nextBlocked = {}
+    local function Blocked(name)
+        local how = w.nextBlocked[name]
+        w.nextBlocked[name] = nil
+        if not how then return false end
+        Trace("(the client does not allow this " .. name .. ": " .. how .. ")")
+        Fire("ADDON_ACTION_" .. how, NAME, "C_AuctionHouse." .. name .. "()")
+        return true
+    end
     local function Delay(kind)
         local d = o.delay[kind] or o.delay.search
         if w.nextLate[kind] then
@@ -888,6 +907,7 @@ local function World(env, options, strict)
     ---- buying
 
     api.PlaceBid = function(id, amount)
+        if Blocked("PlaceBid") then return end
         Called("PlaceBid", id, amount)
         if w.blockBids then
             At(env.clock, function() Fire("ADDON_ACTION_BLOCKED", NAME, "C_AuctionHouse.PlaceBid()") end, "blocked")
@@ -932,6 +952,7 @@ local function World(env, options, strict)
         return left == 0 and total or nil
     end
     api.StartCommoditiesPurchase = function(id, qty)
+        if Blocked("StartCommoditiesPurchase") then return end
         Called("StartCommoditiesPurchase", id, qty)
         C.quote = nil
         Message("quote", "StartCommoditiesPurchase", function(handled)
@@ -947,9 +968,11 @@ local function World(env, options, strict)
         end)
     end
     api.ConfirmCommoditiesPurchase = function(id, qty)
+        if Blocked("ConfirmCommoditiesPurchase") then return end
         Called("ConfirmCommoditiesPurchase", id, qty)
+        local leftWith -- its quote then
         Message("confirm", "ConfirmCommoditiesPurchase", function()
-            local q = C.quote
+            local q = o.confirmKeepsQuote and leftWith or C.quote
             local total = Cost(id, qty, env.clock) -- (only what is still there when the units change hands)
             -- the server sells at the quote's total or under it, never above
             if not (q and q.id == id and q.qty == qty and total and total <= q.total and w.money >= total) then
@@ -973,7 +996,7 @@ local function World(env, options, strict)
             Fire("PLAYER_MONEY")
             Fire("COMMODITY_PURCHASE_SUCCEEDED")
             Fire("CHAT_MSG_SYSTEM", "You won an auction for " .. ITEMS[id].name)
-        end)
+        end, nil, function() leftWith = C.quote end)
     end
     api.CancelCommoditiesPurchase = function()
         Called("CancelCommoditiesPurchase")

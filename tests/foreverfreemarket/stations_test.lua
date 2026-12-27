@@ -43,6 +43,8 @@
 -- Whether ForeverArtisan names the tools and the station's tooltip reads like this in the game is the in-game test's.
 
 local H = require("harness")
+local AH = require("test_ah")
+local Sn = require("ah_sniper")
 
 local SOURCE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/sources/", "trade/RequirementData.lua" }
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/sources/",
@@ -2086,22 +2088,16 @@ H.test("station materials: Snipe materials... lists them, one line per item (FRV
     H.same({ line.need, line.missing }, { pick.buys[1].ah + 5, pick.buys[1].ah + 5 }, "the sum on it")
 end)
 
--- The real sniper with the picks 811 and 812, which craft a Sewing Machine each
+-- The real sniper at the test AH (lib/ah_sniper.lua) with the picks 811 and 812, which craft a Sewing Machine each
 local function WithSniper()
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
+    local w = Sn.World({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
         "trade/Cost.lua", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE,
-        "scan/SearchQueue.lua", "scan/sniper/", "trade/AddPick.lua" })
-    FM.InitializeSavedData()
-    env.clock = 1795100000
-    env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
-    env.InCombatLockdown = function() return false end
-    env.SetOverrideBindingClick, env.ClearOverrideBindings = function() end, function() end
-    env.C_Timer.NewTicker = function() return { Cancel = function() end } end
-    env.GetMoney = function() return 1000000000 end
+        "scan/SearchQueue.lua", "scan/sniper/", "trade/AddPick.lua" }, { units = true, start = false, money = 1000000000, frame = 0.25,
+        items = AH.Goods({ [tonumber(LEATHER)] = "Medium Leather", [tonumber(SEWING)] = "Sewing Machine" }) })
+    local FM, env = w.FM, w.env
     env.GameTooltip = setmetatable({}, { __index = function() return function() end end })
     local held = Bags(FM, (Stub(FM, env)))
     env.C_Item.GetItemMaxStackSizeByID = function() return 20 end
-    env.C_AuctionHouse = { GetNumCommoditySearchResults = function() return 0 end, CancelCommoditiesPurchase = function() end }
     FM.StockKnown = function() return true end
     FM.ShowPriceGraph, FM.IsFavorite, FM.IsExcluded, FM.TrackTarget = function() end, function() return false end,
         function() return false end, function() return nil end
@@ -2109,7 +2105,6 @@ local function WithSniper()
     for key, name in pairs({ [LEATHER] = "Medium Leather", [FINE] = "Fine Thread", [WOOD] = "Simple Wood", [SEWING] = "Sewing Machine",
         ["811"] = "Bracers", ["812"] = "Belt" }) do FM.R().names[key] = name end
     FM.StationName = function(name) return "a " .. name end
-    FM.ahOpen, FM.snipeWindowShown = true, true
     FM.SnipeStart()
     local function Pick(key, rank, how)
         return { key = key, kind = "craft", rank = rank, buys = {}, purchases = {}, planAt = env.clock, steps = { "make 4" }, reasons = {},
@@ -2129,7 +2124,7 @@ local function WithSniper()
         local s = FM.SnipeItemState(LEATHER)
         return s.left
     end
-    return FM, env, held, Pick, Click, State, a, b
+    return FM, env, held, Pick, Click, State, a, b, w
 end
 
 local function Says(line, part) H.eq(line ~= nil and line:find(part, 1, true) ~= nil, true, tostring(line)) end
@@ -2263,7 +2258,7 @@ H.test("station materials: those Snipe materials... sent leave with their pick, 
 end)
 
 H.test("station materials: those of a pick that shares a station or buys one end with it too (FRV-1064, review round 3)", function()
-    local FM, env, held, Pick, Click, State, a, b = WithSniper()
+    local FM, env, held, Pick, Click, State, a, b, w = WithSniper()
     local done = {}
     FM.PickDone = function(pick) return done[pick.key] == true end
     -- the dialog judges the item alone: one the plan's pick shares or buys is crafted there
@@ -2271,7 +2266,7 @@ H.test("station materials: those of a pick that shares a station or buys one end
         local needs = FM.SnipeNeeds(FM.AddPickLines({ pick = Pick(key, 9), row = {} }), function() return 0 end)
         if needs.buys[1] then FM.SnipeFromPlan("Belt", needs.buys, needs.buys[1].key, "add", nil) end
     end
-    local function Follow() env.clock = env.clock + 60 FM.LinksStale() FM.SnipeFollowPlan(FM.trade.picks, env.clock) end
+    local function Follow() w.Run(60) FM.LinksStale() FM.SnipeFollowPlan(FM.trade.picks, env.clock) end
     b.stations = { { key = SEWING, name = "Sewing Machine", how = "ride", from = "811" } }
     -- sent for the pick that shares: what the crafting one is missing
     Dialog("812")
@@ -2337,7 +2332,7 @@ H.test("station materials: those of a pick that shares a station or buys one end
 end)
 
 H.test("station materials: another character's leave once a finished one was bought for its pick (FRV-1064, review round 4)", function()
-    local FM, env, held, Pick, _, State, a, b = WithSniper()
+    local FM, env, held, Pick, _, State, a, b, w = WithSniper()
     a.char, b.char = "Bankalt", "Bankalt"
     FM.trade.picks = { a, b }
     local kinds = { craft = Pick("812", 2).stations, buy = Pick("812", 2, "buy").stations,
@@ -2352,7 +2347,7 @@ H.test("station materials: another character's leave once a finished one was bou
         local needs = FM.SnipeNeeds(FM.AddPickLines({ pick = preview, row = {} }), function() return 0 end)
         FM.SnipeFromPlan("Belt", needs.buys, needs.buys[1].key, "add", nil)
         H.eq(FM.SnipeTrace(LEATHER)[1].left, 5, how .. ": sent")
-        local function Follow() env.clock = env.clock + 60 FM.LinksStale() FM.SnipeFollowPlan(FM.trade.picks, env.clock) end
+        local function Follow() w.Run(60) FM.LinksStale() FM.SnipeFollowPlan(FM.trade.picks, env.clock) end
         -- one you hold for yourself is none of that character's
         held[SEWING] = 1
         Follow()

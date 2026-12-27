@@ -13,6 +13,10 @@
 --     arrived, leaves both; several single auctions leave them one by one, in both models of such a post
 --   * a PlaceBid for an auction of an item that was not searched last does nothing (FRV-1123)
 --   * lag and ghost: a search's list is behind the server
+--   * AH.With: only the files named are loaded, with the AH there; an error in one of their handlers is the test's (FRV-1043)
+--   * w.List is everything others list of an item, w.Costs exactly what the server charges, w.Search waits for the answer
+--   * w.nextBlocked: the client does not allow one call, its event comes while the call runs and nothing is sent;
+--     confirmKeepsQuote: a confirm that has left buys at its own quote, whatever is started meanwhile
 --   * w.Click gives a hidden or disabled button no OnClick; a restricted call outside a click is recorded
 
 local H = require("harness")
@@ -330,4 +334,79 @@ H.test("test AH: a hidden or disabled button gets no click, and a restricted cal
     H.same({ how, click.sent, #w.outside }, { "clicked", 1, 0 }, "clicked, calls sent, calls outside a click")
     w.api.CancelAuction(ids[2])
     H.eq(#w.outside, 1, "calls outside a click")
+end)
+
+H.test("test AH: AH.With loads only the files named, at an AH that answers", function()
+    local w = AH.With({ "core/Core.lua" }, { seed = 16, clock = 1000, items = AH.Goods({ [2319] = "Medium Leather" }) })
+    H.same({ w.env.clock, w.FM.EPOCH ~= nil, w.FM.SnipeStart }, { 1000, true }, "clock, Core there, the sniper not")
+    local key, api = w.env.C_AuctionHouse.MakeItemKey(2319), w.env.C_AuctionHouse
+    w.List(2319, { { 90, 5 }, { 100, 10 } })
+    H.same({ w.Search(2319), w.Ready(), api.GetNumCommoditySearchResults(2319) }, { true, true, 2 }, "answered, ready, rows")
+    w.nextLost.search = true
+    H.eq(w.Search(2319, 10), false, "a lost search is not answered")
+    w.List(2319, {})
+    w.Search(2319)
+    H.eq(api.GetNumCommoditySearchResults(2319), 0, "rows once nothing is listed")
+    H.eq(key.itemID, 2319, "its key")
+    H.eq(pcall(w.Search, 777), false, "an item the world does not know is an error")
+end)
+
+H.test("test AH: w.Costs is what the server charges for so many units, to the copper", function()
+    for _, total in ipairs({ 4040, 4041, 16007 }) do
+        local w = AH.With({ "core/Core.lua" }, { seed = 17, items = AH.Goods({ [2319] = "Medium Leather" }) })
+        w.OtherPosts(2319, 1, 500)
+        w.Costs(2319, 40, total)
+        local quoted
+        local frame = w.env.CreateFrame("Frame")
+        frame:RegisterEvent("COMMODITY_PRICE_UPDATED")
+        frame:SetScript("OnEvent", function(_, _, _, all) quoted = all end)
+        w.inClick = true
+        w.env.C_AuctionHouse.StartCommoditiesPurchase(2319, 40)
+        w.inClick = nil
+        w.Until(function() return quoted end, 10)
+        H.eq(quoted, total, "the quote for 40")
+    end
+end)
+
+H.test("test AH: an error in a handler of a small world is the test's, not one more line of a log", function()
+    local w = AH.With({ "core/Core.lua" }, { seed = 18 })
+    local frame = w.env.CreateFrame("Frame")
+    frame:RegisterEvent("BAG_UPDATE")
+    frame:SetScript("OnEvent", function() error("broken") end)
+    local ok, why = pcall(w.Fire, "BAG_UPDATE")
+    H.same({ ok, tostring(why):find("broken", 1, true) ~= nil }, { false, true }, "the error reaches the test")
+end)
+
+H.test("test AH: a call the client does not allow is told while it runs, once, and sends nothing", function()
+    local w = AH.With({ "core/Core.lua" }, { seed = 19, items = AH.Goods({ [2319] = "Medium Leather" }) })
+    w.List(2319, { { 100, 10 } })
+    local api, during = w.env.C_AuctionHouse, 0
+    local frame = w.env.CreateFrame("Frame")
+    frame:RegisterEvent("ADDON_ACTION_BLOCKED")
+    frame:SetScript("OnEvent", function() during = during + 1 end)
+    w.inClick = true
+    w.nextBlocked.StartCommoditiesPurchase = "BLOCKED"
+    api.StartCommoditiesPurchase(2319, 5)
+    H.same({ during, #w.Calls("StartCommoditiesPurchase"), w.Ready() }, { 1, 0, true }, "told, calls that went out, nothing on its way")
+    api.StartCommoditiesPurchase(2319, 5)
+    H.same({ during, #w.Calls("StartCommoditiesPurchase") }, { 1, 1 }, "the next one goes out")
+end)
+
+H.test("test AH: confirmKeepsQuote says whether a purchase started after a confirm takes its quote away", function()
+    for _, keeps in ipairs({ true, false }) do
+        local w = AH.With({ "core/Core.lua" }, { seed = 20, confirmKeepsQuote = keeps, items = AH.Goods({ [2319] = "Medium Leather", [2318] = "Light Leather" }) })
+        w.List(2319, { { 100, 10 } })
+        w.List(2318, { { 50, 10 } })
+        local api = w.env.C_AuctionHouse
+        w.inClick = true
+        api.StartCommoditiesPurchase(2319, 5)
+        w.Until(function() return (w.fired.COMMODITY_PRICE_UPDATED or 0) > 0 end, 10)
+        w.Settle()
+        w.nextLate.confirm = 2
+        api.ConfirmCommoditiesPurchase(2319, 5)
+        api.StartCommoditiesPurchase(2318, 5)
+        w.inClick = nil
+        w.Run(10)
+        H.eq(#w.server.bought, keeps and 1 or 0, "purchases with confirmKeepsQuote " .. tostring(keeps))
+    end
 end)

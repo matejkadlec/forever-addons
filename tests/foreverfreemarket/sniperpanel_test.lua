@@ -44,54 +44,31 @@
 
 local H = require("harness")
 local UI = require("ui_stubs")
+local AH = require("test_ah")
+local Sn = require("ah_sniper")
 
--- core/Tour.lua: the window registers the guided tour's anchors (FRV-167); core/Guide.lua comes before it, as in the .toc
--- (this file loads its list itself, so it names the files that came out of core/Core.lua, FRV-1072)
-local FILES = { "core/Core.lua", "core/Defaults.lua", "core/TabFilters.lua", "core/CharSettings.lua", "core/SavedData.lua",
-    "core/Enable.lua", "core/Realm.lua", "core/Player.lua", "core/CraftCharacter.lua", "core/Guide.lua", "core/Clicks.lua", "core/Tour.lua", "core/FitText.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchForms.lua", "scan/SearchSent.lua", "scan/SearchQueue.lua", "scan/SniperQuote.lua", "scan/sniper/", "ui/Layers.lua", "ui/settings/", "ui/Filters.lua", "ui/sniper/" }
+-- (core/Core.lua brings core/Tour.lua, where the window registers the guided tour's anchors, FRV-167, and core/Guide.lua)
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/sniper/", "ui/Layers.lua",
+    "ui/settings/", "ui/Filters.lua", "ui/sniper/" }
 local LEATHER, HIDE, SWORD = 2318, 4235, 2488 -- two commodities and an item sold per auction
 local GOLD = 1000000
+local ITEMS = AH.Goods({ [LEATHER] = "Heavy Leather", [HIDE] = "Heavy Hide" })
+ITEMS[SWORD] = { name = "Heavy Sword", stack = 1, vendor = 300, class = 2, gear = true, level = 22 }
 
 -- The richer frames and the templates the window builds on (SearchBoxTemplate, MoneyInputFrameTemplate, the ScrollBox):
 -- tests/lib/ui_stubs.lua, shared with touranchors_test.lua
 local Fire, Type = UI.Fire, UI.Type
 
+-- The window's files at an open AH, the window not shown yet
 local function Load()
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", {})
-    UI.Install(env)
-    env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
-    env.clock = 1795100000
-    env.money = GOLD
-    env.GetMoney = function() return env.money end
-    env.C_Item = {
-        GetItemMaxStackSizeByID = function(id) return id == SWORD and 1 or 20 end,
-        GetItemNameByID = function() return nil end,
-    }
-    local ah = { results = {}, started = {}, confirmed = {} }
-    ah.GetNumCommoditySearchResults = function(id) return #(ah.results[id] or {}) end
-    ah.GetCommoditySearchResultInfo = function(id, i) return ah.results[id][i] end
-    ah.StartCommoditiesPurchase = function(id, qty) ah.started[#ah.started + 1] = { id, qty } end
-    ah.ConfirmCommoditiesPurchase = function(id, qty) ah.confirmed[#ah.confirmed + 1] = { id, qty } end
-    ah.CancelCommoditiesPurchase = function() end
-    env.C_AuctionHouse = ah
+    local w = Sn.World(FILES, { ui = true, start = false, money = GOLD, items = ITEMS })
+    local FM, env = w.FM, w.env
+    FM.snipeWindowShown = nil
     env.ChatFrameUtil = { InsertLink = function() return false end }
     env.cleared = 0
     env.GetCursorInfo = function() return nil end
     env.ClearCursor = function() env.cleared = env.cleared + 1 end
     env.CursorHasItem = function() return false end
-    env.IsShiftKeyDown = function() return false end
-    for _, entry in ipairs(FILES) do
-        -- a folder: its files in the .toc's order
-        for _, file in ipairs(entry:sub(-1) == "/" and H.FolderFiles("addons/ForeverFreeMarket", entry) or { entry }) do
-            local chunk = assert(loadfile("addons/ForeverFreeMarket/" .. file))
-            setfenv(chunk, env)
-            chunk("ForeverFreeMarket", FM)
-        end
-    end
-    FM.InitializeSavedData()
-    -- the rules before FRV-506 (an item without a number buys what the budget allows) hold with Require max units in
-    -- sniper off; the requirement's own tests turn it on
-    FM.GetSettings().snipeRequireUnits = false
     FM.TextCheck = function(parent)
         local c = env.CreateFrame("CheckButton", nil, parent)
         c.label = parent:CreateFontString()
@@ -101,8 +78,7 @@ local function Load()
     names[tostring(LEATHER)] = "Heavy Leather"
     names[tostring(HIDE)] = "Heavy Hide"
     names[tostring(SWORD)] = "Heavy Sword"
-    FM.ahOpen = true
-    return FM, env, ah
+    return FM, env, w
 end
 
 local function Open(FM, env)
@@ -111,17 +87,17 @@ local function Open(FM, env)
 end
 
 H.test("sniper window: opening it refreshes the budget from your gold while the option is on", function()
-    local FM, env = Load()
+    local FM, env, w = Load()
     local f = Open(FM, env)
     H.eq(FM.SnipeIsActive(), true, "sniping at the AH")
     H.eq(FM.SnipeBudgetInfo().base, GOLD, "the budget from your gold")
     f:Hide()
-    env.money = GOLD - 200000
+    w.money = GOLD - 200000
     FM.ShowSnipe()
     H.eq(FM.SnipeBudgetInfo().base, GOLD - 200000, "reopened: your gold now")
     f:Hide()
     FM.GetSettings().snipeAutoRefresh = false
-    env.money = GOLD - 400000
+    w.money = GOLD - 400000
     FM.ShowSnipe()
     H.eq(FM.SnipeBudgetInfo().base, GOLD - 200000, "option off: the budget stays")
     H.eq(f.autoCheck:GetChecked(), false, "and its checkbox shows it")
@@ -139,7 +115,7 @@ H.test("sniper window: the empty list names the click that snipes a row, as it i
 end)
 
 H.test("sniper window: a name, Down, Enter, the price and Enter add an item, the focus is back in the item box", function()
-    local FM, env = Load()
+    local FM, env, w = Load()
     local f = Open(FM, env)
     f.search:SetFocus()
     Type(f.search, "heav")
@@ -164,7 +140,7 @@ H.test("sniper window: a name, Down, Enter, the price and Enter add an item, the
     H.eq(f.note:GetText():find("Sniping: Heavy Leather", 1, true) ~= nil, true, "the message under the row")
     H.eq(#f.scrollBox.rows, 1, "one row in the list")
     H.eq(f.scrollBox.rows[1].name:GetText():find("Heavy Leather", 1, true) ~= nil, true, "its name")
-    env.clock = env.clock + 6
+    w.Run(6)
     f.search:ClearFocus()
     Fire(f.search, "OnTextChanged", true)
     H.eq(f.note:GetText(), "", "the message is gone after 5 seconds")
@@ -205,15 +181,15 @@ H.test("sniper window: Shift+click and drag put an item into the row, also one n
 end)
 
 H.test("sniper window: it hides with the AH and comes back with it, unless closed by hand", function()
-    local FM, env = Load()
+    local FM, env, w = Load()
     local f = Open(FM, env)
     FM.ahOpen = false
     env.FireEvent("AUCTION_HOUSE_CLOSED")
-    env.FlushTimers()
+    w.Run(0.1)
     H.eq(f:IsShown(), false, "hidden with the AH")
     FM.ahOpen = true
     env.FireEvent("AUCTION_HOUSE_SHOW")
-    env.FlushTimers()
+    w.Run(0.1)
     H.eq(f:IsShown(), true, "back with the AH")
     H.eq(FM.SnipeIsActive(), true, "sniping again")
     f:Hide() -- its x, Esc or the key
@@ -221,22 +197,22 @@ H.test("sniper window: it hides with the AH and comes back with it, unless close
     env.FireEvent("AUCTION_HOUSE_CLOSED")
     FM.ahOpen = true
     env.FireEvent("AUCTION_HOUSE_SHOW")
-    env.FlushTimers()
+    w.Run(0.1)
     H.eq(f:IsShown(), false, "closed by hand, it stays closed")
 end)
 
 H.test("sniper window: with Reopen it with the Auction House off it hides with the AH and stays closed (FRV-596)", function()
-    local FM, env = Load()
+    local FM, env, w = Load()
     FM.GetSettings().snipeReopen = false
     local f = Open(FM, env)
     local function Reopen()
         FM.ahOpen = false
         env.FireEvent("AUCTION_HOUSE_CLOSED")
-        env.FlushTimers()
+        w.Run(0.1)
         H.eq(f:IsShown(), false, "hidden with the AH")
         FM.ahOpen = true
         env.FireEvent("AUCTION_HOUSE_SHOW")
-        env.FlushTimers()
+        w.Run(0.1)
     end
     Reopen()
     H.same({ f:IsShown(), FM.SnipeIsActive() }, { false, false }, "closed, nothing sniped")
@@ -250,34 +226,31 @@ end)
 -- Esc closes the AH first and the special frames after it (CloseWindows, then CloseSpecialWindows): an Esc that
 -- closes both is a close by hand, whenever AUCTION_HOUSE_CLOSED arrives
 H.test("sniper window: Esc that closes the AH and the window together leaves it closed", function()
-    local FM, env = Load()
+    local FM, env, w = Load()
     local f = Open(FM, env)
     FM.ahOpen = false
     env.FireEvent("AUCTION_HOUSE_CLOSED") -- the AH's OnHide, before the special frames
     f:Hide() -- CloseSpecialWindows in the same key press
-    env.FlushTimers()
+    w.Run(0.1)
     FM.ahOpen = true
     env.FireEvent("AUCTION_HOUSE_SHOW")
-    env.FlushTimers()
+    w.Run(0.1)
     H.eq(f:IsShown(), false, "it stays closed")
 end)
 
 -- Round 1 of the review: a stop away from the AH shows the AH line and no "Try again" that could do nothing there
 H.test("sniper window: after a stop, away from the AH the banner asks for the AH, Try again shows only at the AH", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
     FM.SnipeSet(tostring(LEATHER), 100)
     local f = Open(FM, env)
-    ah.results[LEATHER] = { { unitPrice = 90, quantity = 5, numOwnerItems = 0 } }
-    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", LEATHER)
-    ah.StartCommoditiesPurchase = function()
-        env.FireEvent("ADDON_ACTION_FORBIDDEN", "ForeverFreeMarket", "C_AuctionHouse.StartCommoditiesPurchase")
-    end
-    FM.SnipeBuyClick()
+    w.Offer(LEATHER, 90, 5)
+    w.nextBlocked.StartCommoditiesPurchase = "FORBIDDEN"
+    w.Step()
     H.eq(FM.SnipeHalted(), true, "stopped")
     H.eq(f.banner.retry.shown, true, "Try again at the AH")
     FM.ahOpen = false
     env.FireEvent("AUCTION_HOUSE_CLOSED")
-    env.FlushTimers()
+    w.Run(0.1)
     FM.ShowSnipe() -- the key, away from the AH
     local text, kind = FM.SnipeStatus()
     H.eq(text, "Open the Auction House to snipe items.", "the AH line")
@@ -330,28 +303,28 @@ H.test("sniper window: a Budget % outside 1 to 100 is clamped, shown in the box,
 end)
 
 H.test("sniper window: a row with an offer has a Buy button, which buys that row's offer", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
     FM.SnipeSet(tostring(HIDE), 500)
     FM.SnipeSet(tostring(LEATHER), 100)
     local f = Open(FM, env)
-    ah.results[HIDE] = { { unitPrice = 400, quantity = 3, numOwnerItems = 0 } }
-    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", HIDE)
+    w.Offer(HIDE, 400, 3)
     local rows = f.scrollBox.rows
     H.eq(rows[1].key, tostring(HIDE), "the first row")
     H.eq(rows[1].buy.shown, true, "Buy on the row with an offer")
     H.eq(rows[2].buy.shown, false, "none on the row without")
     H.eq(rows[1].state:GetText():find("at your price", 1, true) ~= nil, true, "its state in words")
     Fire(rows[1].buy, "OnClick")
-    H.same(ah.started, { { HIDE, 3 } }, "it buys that row's offer")
+    H.same(w.Started(), { { HIDE, 3 } }, "it buys that row's offer")
+    w.Run(3)
+    H.eq(#w.bought, 1, "and the AH sells it")
 end)
 
 -- FRV-101: the pause button left of remove, the paused row greyed with "paused", and no gap after remove
 H.test("sniper window: the pause button pauses a row's item and greys the row, a second click resumes it", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
     FM.SnipeSet(tostring(HIDE), 500)
     local f = Open(FM, env)
-    ah.results[HIDE] = { { unitPrice = 400, quantity = 3, numOwnerItems = 0 } }
-    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", HIDE)
+    w.Offer(HIDE, 400, 3)
     local row = f.scrollBox.rows[1]
     H.eq(row.buy.shown, true, "an offer: Buy")
     H.eq(row.pause.normalTexture, "Interface\\TimeManager\\PauseButton", "the pause icon while it snipes")
@@ -531,7 +504,7 @@ end)
 
 -- FRV-171: Clear (Clear all since FRV-223) on the "Automatically refresh budget" row
 H.test("sniper window: Clear is disabled with an empty list, one click and 3 seconds change nothing", function()
-    local FM, env = Load()
+    local FM, env, w = Load()
     local f = Open(FM, env)
     H.eq(f.clear:GetText(), "Clear all", "the button")
     H.eq(f.clear.enabled, false, "disabled while the list is empty")
@@ -541,8 +514,7 @@ H.test("sniper window: Clear is disabled with an empty list, one click and 3 sec
     Fire(f.clear, "OnClick")
     H.eq(f.clear:GetText(), "Confirm", "the first click asks for a second")
     H.eq(#FM.SnipeList(), 2, "nothing cleared yet")
-    env.clock = env.clock + 3.1
-    env.FlushTimers()
+    w.Run(3.1)
     H.eq(f.clear:GetText(), "Clear all", "after 3 seconds it is Clear all again")
     H.eq(#FM.SnipeList(), 2, "and nothing changed")
     Fire(f.clear, "OnClick")
@@ -551,7 +523,7 @@ H.test("sniper window: Clear is disabled with an empty list, one click and 3 sec
 end)
 
 H.test("sniper window: Clear, then Confirm within 3 seconds stops sniping every item and remembers their buyouts", function()
-    local FM, env = Load()
+    local FM, env, w = Load()
     local leather, hide = tostring(LEATHER), tostring(HIDE)
     local f = Open(FM, env)
     FM.SnipeSet(leather, 100, 20)
@@ -563,7 +535,7 @@ H.test("sniper window: Clear, then Confirm within 3 seconds stops sniping every 
     Fire(f.scrollBox.rows[1], "OnClick") -- Heavy Leather is being edited
     H.eq(f.add:GetText(), "Update", "editing a listed item")
     Fire(f.clear, "OnClick")
-    env.clock = env.clock + 2
+    w.Run(2)
     Fire(f.clear, "OnClick")
     H.eq(#FM.SnipeList(), 0, "the list is empty, the paused item too")
     H.eq(f.empty.shown, true, "No items yet")
@@ -674,7 +646,7 @@ H.test("sniper window: Clear done, Clear paused and Clear all sit right-aligned 
 end)
 
 H.test("sniper window: the wheel light is ON half a second after a wheel step that reached the sniper", function()
-    local FM, env = Load()
+    local FM, env, w = Load()
     local f = Open(FM, env)
     local light = f.banner.light
     H.eq(light.text:GetText(), "OFF", "no wheel step yet")
@@ -682,11 +654,9 @@ H.test("sniper window: the wheel light is ON half a second after a wheel step th
     Fire(env.ForeverMarketSnipeWheelCatcher, "OnMouseWheel", 1)
     H.eq(light.text:GetText(), "ON", "a step on the catcher")
     H.same(light.text.color, { 0.2, 1, 0.4 }, "in green")
-    env.clock = env.clock + 0.3
-    Fire(light, "OnUpdate", 0.3)
+    w.Run(0.3)
     H.eq(light.text:GetText(), "ON", "still on 0.3 s later")
-    env.clock = env.clock + 0.3
-    Fire(light, "OnUpdate", 0.3)
+    w.Run(0.3)
     H.eq(light.text:GetText(), "OFF", "off once half a second passed without a step")
     H.eq(light.scripts.OnUpdate, nil, "and it stops looking")
     Fire(env.ForeverMarketSnipeBuyButton, "OnClick", "LeftButton", true)
@@ -694,7 +664,7 @@ H.test("sniper window: the wheel light is ON half a second after a wheel step th
     FM.SnipeStop() -- away from the AH
     H.eq(light.text:GetText(), "OFF", "sniping off: OFF at once")
     FM.SnipeStart()
-    env.clock = env.clock + 0.1
+    w.Run(0.1)
     FM.RefreshSnipe()
     H.eq(light.text:GetText(), "OFF", "a step from before the stop does not light it again")
 end)
@@ -711,19 +681,16 @@ H.test("sniper window: 15 items all reach the list, the list takes the wheel onl
 end)
 
 H.test("sniper window: the row shows the AH's list as it is, its tooltip names no ghost listings (FRV-616)", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
     local key = tostring(HIDE)
     FM.SnipeSet(key, 500)
     local f = Open(FM, env)
-    ah.results[HIDE] = {
-        { unitPrice = 400, quantity = 3, numOwnerItems = 0 },
-        { unitPrice = 450, quantity = 2, numOwnerItems = 0 },
-        { unitPrice = 600, quantity = 50, numOwnerItems = 0 }
-    }
-    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", HIDE)
-    FM.SnipeBuyClick()
-    env.FireEvent("COMMODITY_PRICE_UPDATED", 530, 450 * 2 + 600 * 3 - 50) -- none of the 3 at 4s there, by a quote nothing explains
-    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", HIDE)
+    local rows = { { 400, 3 }, { 450, 2 }, { 600, 50 } }
+    w.Offers(HIDE, rows)
+    H.eq(w.Step(), 5, "5 asked")
+    H.eq(w.Quoted(450 * 2 + 600 * 3 - 50), false, "refused") -- none of the 3 at 4s there, by a quote nothing explains
+    w.Settle()
+    w.Offers(HIDE, rows)
     local row = f.scrollBox.rows[1]
     H.eq(row.cheap:GetText():find(FM.FormatMoney(400), 1, true), 1, "Cheapest now: as the AH shows it")
     H.eq(row.state:GetText():find("paused", 1, true), nil, "the row does not say paused")
@@ -873,13 +840,12 @@ H.test("sniper window: Update with an empty max units box adds nothing while the
 end)
 
 H.test("sniper window: an item without max units reads \"set max units\"; opened for it, the box has the focus (FRV-506)", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
     FM.SnipeSet(tostring(HIDE), 500) -- saved without a number (the requirement still off)
     Required(FM)
     FM.SnipeUnitsRuleChanged()
     local f = Open(FM, env)
-    ah.results[HIDE] = { { unitPrice = 400, quantity = 3, numOwnerItems = 0 } }
-    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", HIDE)
+    w.Offer(HIDE, 400, 3)
     local row = f.scrollBox.rows[1]
     H.eq(row.state:GetText():find("set max units", 1, true) ~= nil, true, "its state: " .. row.state:GetText())
     H.eq(row.buy.shown, false, "no Buy")

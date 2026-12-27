@@ -14,8 +14,11 @@
 --     window, or sent without units, is every unit's; the price the window shows is no new one
 --   * one pick alone, and an item sniped by hand, as before; an entry saved without a price has the item's
 --   * the chat line and the window say how many units each price is for
+-- The AH is the shared test AH (lib/test_ah.lua, lib/ah_sniper.lua).
 
 local H = require("harness")
+local AH = require("test_ah")
+local Sn = require("ah_sniper")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Cost.lua", "trade/Places.lua",
     "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE, "scan/SearchQueue.lua",
@@ -32,38 +35,23 @@ local function Craft(key, units, top, dyn)
         buys = { { key = THREAD, ah = units, top = top } }, purchases = { { key = THREAD, ah = units, top = top } } }
 end
 
+-- w.ah = the AH with the sniper (ah_sniper.lua); w.List, w.Step and w.Buy below are this file's own
 local function World()
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
-    FM.InitializeSavedData()
-    env.clock = 1795100000
-    env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
-    env.InCombatLockdown = function() return false end
-    env.SetOverrideBindingClick, env.ClearOverrideBindings = function() end, function() end
-    env.C_Timer.NewTicker = function() return { Cancel = function() end } end
-    env.GetMoney = function() return 1000000000 end
-    env.C_Item = { GetItemMaxStackSizeByID = function() return 20 end }
+    local id = tonumber(THREAD)
+    local ah = Sn.World(FILES, { units = true, money = 1000000000, wholeSeconds = true, items = AH.Goods({ [id] = "Rune Thread" }) })
+    local FM, env = ah.FM, ah.env
     env.GameTooltip = setmetatable({}, { __index = function() return function() end end })
-    env.IsShiftKeyDown = function() return false end
     FM.ShowPriceGraph, FM.IsFavorite, FM.IsExcluded, FM.TrackTarget = function() end, function() return false end,
         function() return false end, function() return nil end
     FM.R().names[THREAD], FM.R().names[CLOAK], FM.R().names[BELT] = "Rune Thread", "Cloak", "Belt"
-    local id = tonumber(THREAD)
-    local ah = { rows = {}, started = 0 }
-    ah.GetNumCommoditySearchResults = function(item) return item == id and #ah.rows or 0 end
-    ah.GetCommoditySearchResultInfo = function(_, i) return ah.rows[i] end
-    ah.StartCommoditiesPurchase = function(_, qty) ah.started, ah.qty = ah.started + 1, qty end
-    ah.ConfirmCommoditiesPurchase, ah.CancelCommoditiesPurchase = function() ah.confirmed = ah.qty end, function() end
-    env.C_AuctionHouse = ah
-    FM.ahOpen, FM.snipeWindowShown = true, true
-    FM.SnipeStart()
     local w = { FM = FM, env = env, ah = ah }
     -- a new plan of these picks (made again: planned now), which the sniper follows
     function w.Plan(...)
-        env.clock = env.clock + 60
+        ah.Run(60)
         w.picks = { ... }
-        for _, p in ipairs(w.picks) do p.planAt = env.clock end
-        FM.trade = { picks = w.picks, pickAt = env.clock, pickProfit = { pct = 10 } }
-        FM.SnipeFollowPlan(w.picks, env.clock)
+        for _, p in ipairs(w.picks) do p.planAt = env.time() end
+        FM.trade = { picks = w.picks, pickAt = env.time(), pickProfit = { pct = 10 } }
+        FM.SnipeFollowPlan(w.picks, env.time())
     end
     function w.Click(pick)
         env.IsShiftKeyDown = function() return true end
@@ -74,25 +62,24 @@ local function World()
     end
     -- the AH lists { price, units, price, units, ... }
     function w.List(...)
-        env.clock = env.clock + (w.wait or 11) -- 11 s: past the units a purchase before took (FRV-613)
-        ah.rows = {}
-        local t = { ... }
-        for i = 1, #t, 2 do ah.rows[#ah.rows + 1] = { unitPrice = t[i], quantity = t[i + 1], numOwnerItems = 0 } end
-        env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id)
+        ah.Run(w.wait or 11) -- 11 s: past the units a purchase before took (FRV-613)
+        local rows, t = {}, { ... }
+        for i = 1, #t, 2 do rows[#rows + 1] = { t[i], t[i + 1] } end
+        ah.Offers(id, rows)
     end
-    -- one wheel step: the units it starts to buy, whose quote is unit each (nil: what the hit says) and confirmed or not;
-    -- answer: true bought, false refused, nil none yet
+    -- one wheel step: the units it starts to buy, which the server has at unit each now (nil: at what it listed), confirmed
+    -- or not; answer: true bought, false refused, nil none yet (it comes 3 s later)
     function w.Step(unit, answer)
-        local hit = FM.SnipeItemState(THREAD).hit
-        local before = ah.started
-        ah.confirmed = nil
-        FM.SnipeBuyClick()
-        if ah.started == before then return 0 end
-        local total = unit and unit * ah.qty or hit.total
-        env.FireEvent("COMMODITY_PRICE_UPDATED", math.floor(total / ah.qty), total)
-        if not ah.confirmed then return "refused quote", ah.qty end
-        if answer ~= nil then env.FireEvent(answer and "COMMODITY_PURCHASE_SUCCEEDED" or "COMMODITY_PURCHASE_FAILED") end
-        return ah.qty
+        local qty = ah.Step()
+        if qty == 0 then return 0 end
+        ah.nextLate.confirm = answer == nil and 3 or nil
+        if not ah.Quoted(unit and unit * qty) then
+            ah.nextLate.confirm = nil
+            ah.Settle()
+            return "refused quote", qty
+        end
+        if answer ~= nil then ah.Answered(answer) end
+        return qty
     end
     -- the units bought of an offer, with as many wheel steps as it takes
     function w.Buy(...)
@@ -214,12 +201,12 @@ H.test("shared price: a refused purchase gives its units back at their price, al
         H.eq(w.Step(), 3, "confirmed for the belt")
         H.eq(w.Prices(), "5@4400", "counted")
         if plan then
-            w.env.clock = w.env.clock + 1
-            w.FM.trade = { picks = w.picks, pickAt = w.env.clock }
-            w.FM.SnipeFollowPlan(w.picks, w.env.clock)
+            w.ah.Run(1)
+            w.FM.trade = { picks = w.picks, pickAt = w.env.time() }
+            w.FM.SnipeFollowPlan(w.picks, w.env.time())
             H.eq(w.Prices(), "5@4400", "the plan counts them too")
         end
-        w.env.FireEvent("COMMODITY_PURCHASE_FAILED")
+        w.ah.Answered(false)
         H.eq(w.Prices(), "5@4400 3@6000", "refused: back, the belt's at 60s")
         H.same({ w.For(cloak), w.For(belt) }, { "5@4400", "3@6000" }, "each pick its own")
         H.eq(w.Buy(5900, 8), 3, "and bought again")
@@ -235,13 +222,13 @@ H.test("shared price: a refused purchase for picks of several prices goes back t
             H.eq(w.Step(), offer, "confirmed for both at 41s")
             H.eq(w.For(cloak), "0@4400", "the cloak's 5 among them")
             if plan == "plan" then
-                w.env.clock = w.env.clock + 1
-                w.FM.trade = { picks = w.picks, pickAt = w.env.clock }
-                w.FM.SnipeFollowPlan(w.picks, w.env.clock)
+                w.ah.Run(1)
+                w.FM.trade = { picks = w.picks, pickAt = w.env.time() }
+                w.FM.SnipeFollowPlan(w.picks, w.env.time())
             elseif plan == "hand" then
                 w.FM.SnipeFollowShown(THREAD) -- (as after a purchase by hand)
             end
-            w.env.FireEvent("COMMODITY_PURCHASE_FAILED")
+            w.ah.Answered(false)
             local what = offer .. " refused, " .. tostring(plan)
             H.eq(w.Prices(), "5@4400 3@6000", what)
             H.same({ w.For(cloak), w.For(belt) }, { "5@4400", "3@6000" }, what .. ": each pick its own")

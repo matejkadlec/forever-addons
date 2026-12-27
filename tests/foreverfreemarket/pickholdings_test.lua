@@ -11,7 +11,10 @@
 --   * a purchase counts once, on its way until an inbox list held its mail: also when the mailbox still shows the list of the
 --     visit before, or the mail comes later than the look
 --   * a plan whose frozen picks need more gold than you have says so, and is never called fitting
+-- The AH is the shared test AH (lib/test_ah.lua, lib/ah_sniper.lua); bags and mailbox are this file's own
 local H = require("harness")
+local AH = require("test_ah")
+local Sn = require("ah_sniper")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
@@ -65,39 +68,16 @@ end
 local function World(opt)
     local w = { bags = opt.bags or {}, inbox = {}, post = {} }
     w.bags["6948"] = 1 -- (the hearthstone: bags that are loaded)
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
-    w.FM, w.env = FM, env
-    FM.InitializeSavedData()
-    env.clock = FM.EPOCH + NOW_MINUTES * 60
-    env.GetTime = function() return env.clock end
-    env.GetMoney = function() return opt.money or 1000 * G end
-    env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
-    env.InCombatLockdown = function() return false end
-    env.SetOverrideBindingClick, env.ClearOverrideBindings = function() end, function() end
-    env.C_Timer.NewTicker = function() return { Cancel = function() end } end
-    local queue = {}
-    env.C_Timer.After = function(delay, fn) queue[#queue + 1] = { at = env.clock + (tonumber(delay) or 0), fn = fn } end
-    -- the clock goes on, and what waited for it runs in its order
-    function w.Wait(seconds)
-        local till = env.clock + (seconds or 0)
-        for _ = 1, 100000 do
-            local due
-            for i, t in ipairs(queue) do
-                if t.at <= till and (not due or t.at < queue[due].at) then due = i end
-            end
-            if not due then
-                env.clock = till
-                return
-            end
-            local t = table.remove(queue, due)
-            env.clock = math.max(env.clock, t.at)
-            t.fn()
-        end
-        error("timers without an end")
-    end
+    local goods = {}
+    for key, name in pairs(NAME) do goods[tonumber(key)] = name end
+    local ah = Sn.World(FILES, { units = true, start = false, money = opt.money or 1000 * G, wholeSeconds = true, frame = 0.25,
+        items = AH.Goods(goods), before = function(ah) ah.env.clock = ah.FM.EPOCH + NOW_MINUTES * 60 end })
+    local FM, env = ah.FM, ah.env
+    w.FM, w.env, w.Wait = FM, env, ah.Run
+    FM.ahOpen, FM.snipeWindowShown = nil, nil -- (the AH opens below, after the login)
     -- bags and mailbox as the client has them
     local slots = {}
-    env.Enum = { BagIndex = { CharacterBankTab_1 = 6 } }
+    env.Enum.BagIndex = { CharacterBankTab_1 = 6 }
     env.C_Container = {
         GetContainerNumSlots = function(bag)
             if bag ~= 0 then return 0 end
@@ -123,14 +103,6 @@ local function World(opt)
         return { outputItemID = spell, quantityMin = tostring(spell) == CURED and 2 or 1, reagentSlotSchematics = list }
     end }
     env.GameTooltip = setmetatable({}, { __index = function() return function() end end })
-    env.IsShiftKeyDown = function() return false end
-    -- the AH: one offer at a time
-    local ah = { results = {}, started = {} }
-    ah.GetNumCommoditySearchResults = function(id) return #(ah.results[id] or {}) end
-    ah.GetCommoditySearchResultInfo = function(id, i) return ah.results[id][i] end
-    ah.StartCommoditiesPurchase = function(_, qty) ah.started[#ah.started + 1] = qty end
-    ah.ConfirmCommoditiesPurchase, ah.CancelCommoditiesPurchase = function() end, function() end
-    env.C_AuctionHouse = ah
     FM.VendorUnit = function() return nil end
     FM.IsExcluded, FM.IsFavorite = function() return false end, function() return false end
     FM.ShowPriceGraph, FM.TrackTarget, FM.SuffixUnknown = function() end, function() end, function() return false end
@@ -145,9 +117,9 @@ local function World(opt)
     for _, row in ipairs(rows) do FM.sources.byKey[row.key] = row.craft end
     FM.Sources = function() return FM.sources end
     for _, b in ipairs(opt.before or {}) do FM.LogPurchase(b[1], b[2], b[2] * PRICE[b[1]]) end -- before this login
-    env.clock = env.clock + 60
+    w.Wait(60)
     env.FireEvent("PLAYER_LOGIN")
-    FM.loginAt = env.clock
+    FM.loginAt = env.time()
     w.Wait(60)
     env.FireEvent("BAG_UPDATE_DELAYED")
     w.Wait(5)
@@ -157,7 +129,7 @@ local function World(opt)
     local VIEW = { Get = function(key) return { ladder = { { PRICE[key], 100 } }, qty = 100, own = 0 } end }
     local busy, moment = FM.TradeBusy, FM.PlanMoment
     function w.Plan()
-        local out, start = { crafts = rows }, env.clock
+        local out, start = { crafts = rows }, env.time()
         FM.TradeBusy, FM.PlanMoment = function() return true end, function() return start end
         local frozen, _
         frozen, _, out.pickSpent = FM.KeptFrozenPicks()
@@ -166,9 +138,9 @@ local function World(opt)
         w.Wait(0)
         FM.TradeBusy, FM.PlanMoment = busy, moment
         H.eq(out.done, true, "the pass finished")
-        out.t, out.pickAt, out.pickT = env.clock, env.clock, env.clock
+        out.t, out.pickAt, out.pickT = env.time(), env.time(), env.time()
         FM.trade = out
-        FM.R().last = { t = env.clock, fp = {} }
+        FM.R().last = { t = env.time(), fp = {} }
         FM.SnipeFollowPlan(out.picks, out.pickAt)
         w.Wait(60)
         return out
@@ -257,18 +229,13 @@ local function World(opt)
     end
     -- the sniper meets an offer; returns the units it bought
     function w.Offer(key, n)
-        local id, before = tonumber(key), #ah.started
+        local id = tonumber(key)
         w.Wait(11)
-        ah.results[id] = { { unitPrice = PRICE[key] - 100, quantity = n, numOwnerItems = 0 } }
-        env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id)
-        FM.SnipeBuyClick()
-        ah.results[id] = {}
-        if #ah.started == before then return 0 end
-        local qty = ah.started[#ah.started]
-        env.FireEvent("COMMODITY_PRICE_UPDATED", PRICE[key] - 100, (PRICE[key] - 100) * qty)
-        env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
-        w.post[#w.post + 1] = { key, qty, sent = env.clock }
-        w.Wait(5)
+        ah.Offer(id, PRICE[key] - 100, n)
+        local qty = ah.Buy()
+        if qty > 0 then w.post[#w.post + 1] = { key, qty, sent = env.clock } end
+        ah.Offers(id, {}) -- (the rest of the offer goes)
+        if qty > 0 then w.Wait(5) end
         return qty
     end
     -- { bought, its number, left to buy } of a sniped item, nil when it is not in the list

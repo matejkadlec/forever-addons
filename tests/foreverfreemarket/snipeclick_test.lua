@@ -22,9 +22,12 @@
 --     a flip tops up like a craft and shares them the same way, a craft out of scope comes after the flip
 --   * purchases bought in full since the plan are named in the pick's chat line, as the click leaves them out
 --   * an item removed from the list gets a pick's units as a new one, not the number it had
+-- The AH is the shared test AH (lib/test_ah.lua, lib/ah_sniper.lua).
 -- The plans are made by hand here (pickamount_test.lua has the plan's own picks, snipetrace_test.lua the sniper alone).
 
 local H = require("harness")
+local AH = require("test_ah")
+local Sn = require("ah_sniper")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Cost.lua", "trade/Places.lua",
     "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE, "scan/SearchQueue.lua", "scan/sniper/" }
@@ -45,41 +48,26 @@ local function Craft(key, at, needs)
     return pick
 end
 
--- The Picks tab at the AH with the real sniper; w has what the tests do with them
+-- The Picks tab at the AH with the real sniper; w has what the tests do with them, w.ah is the AH (ah_sniper.lua)
 local function World()
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
-    FM.InitializeSavedData()
-    env.clock = 1795100000
-    env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
-    env.InCombatLockdown = function() return false end
-    env.SetOverrideBindingClick, env.ClearOverrideBindings = function() end, function() end
-    env.C_Timer.NewTicker = function() return { Cancel = function() end } end
-    env.GetMoney = function() return 1000000000 end
-    env.C_Item = { GetItemMaxStackSizeByID = function() return 20 end }
+    local ah = Sn.World(FILES, { units = true, money = 1000000000, wholeSeconds = true, frame = 0.1,
+        items = AH.Goods({ [tonumber(THREAD)] = "Rune Thread", [tonumber(HIDE)] = "Cured Rugged Hide" }) })
+    local FM, env = ah.FM, ah.env
     env.GameTooltip = setmetatable({}, { __index = function() return function() end end })
     FM.ShowPriceGraph, FM.IsFavorite, FM.IsExcluded, FM.TrackTarget = function() end, function() return false end,
         function() return false end, function() return nil end
     local names = { [THREAD] = "Rune Thread", [HIDE] = "Cured Rugged Hide", [PANTS] = "Wicked Leather Pants",
         [BREAST] = "Volcanic Breastplate", [HARNESS] = "Warbear Harness" }
     for key, name in pairs(names) do FM.R().names[key] = name end
-    local ah = { results = {}, started = {} }
-    ah.GetNumCommoditySearchResults = function(id) return #(ah.results[id] or {}) end
-    ah.GetCommoditySearchResultInfo = function(id, i) return ah.results[id][i] end
-    ah.StartCommoditiesPurchase = function(id, qty) ah.started[#ah.started + 1] = qty end
-    ah.ConfirmCommoditiesPurchase = function() end
-    ah.CancelCommoditiesPurchase = function() end
-    env.C_AuctionHouse = ah
-    FM.ahOpen, FM.snipeWindowShown = true, true
-    FM.SnipeStart()
     local w = { FM = FM, env = env, ah = ah }
-    -- A new plan: the sniper follows it, as after every plan
-    function w.Plan(picks)
-        env.clock = env.clock + 60
+    -- A new plan, `after` seconds from now (60): the sniper follows it, as after every plan
+    function w.Plan(picks, after)
+        ah.Run(after or 60)
         for _, p in ipairs(picks) do
-            if p.kind == "craft" then p.planAt = env.clock else p.buysAt = env.clock end
+            if p.kind == "craft" then p.planAt = env.time() else p.buysAt = env.time() end
         end
-        FM.trade = { picks = picks, pickAt = env.clock }
-        FM.SnipeFollowPlan(picks, env.clock)
+        FM.trade = { picks = picks, pickAt = env.time() }
+        FM.SnipeFollowPlan(picks, env.time())
         return picks
     end
     -- Shift+click on a pick; returns its chat line
@@ -91,24 +79,27 @@ local function World()
         return env.printed[1]
     end
     -- One wheel step on an offer of qty units, its purchase confirmed and not answered; returns the units, 0 for none.
-    -- keep: no search answered since, so the results the client holds still show the offer
-    function w.Confirm(key, qty, keep)
-        local id, before = tonumber(key), #ah.started
-        env.clock = env.clock + 11 -- past the units the purchase before took (FRV-613): these are newly listed
-        ah.results[id] = { { unitPrice = 4000, quantity = qty, numOwnerItems = 0 } }
-        env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id)
-        FM.SnipeBuyClick()
-        if not keep then
-            ah.results[id] = {}
-            env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id)
+    -- late: the server's answer comes this many seconds after the confirm, for a test that lets time pass before it
+    local offered
+    function w.Confirm(key, qty, late)
+        ah.Run(11) -- past the units the purchase before took (FRV-613): these are newly listed
+        offered = tonumber(key)
+        ah.Offer(offered, 4000, qty)
+        local asked = ah.Step()
+        if asked == 0 then
+            w.Gone()
+            return 0
         end
-        if #ah.started == before then return 0 end
-        local asked = ah.started[#ah.started]
-        env.FireEvent("COMMODITY_PRICE_UPDATED", 4000, 4000 * asked)
+        ah.nextLate.confirm = late
+        H.eq(ah.Quoted(), true, "the quote is confirmed")
         return asked
     end
-    function w.Answer(ok)
-        env.FireEvent(ok and "COMMODITY_PURCHASE_SUCCEEDED" or "COMMODITY_PURCHASE_FAILED")
+    -- What is left of the offer goes, and a search shows it
+    function w.Gone() ah.Offers(offered, {}) end
+    -- The server's answer; keep: no search is answered after it, so the results the client holds still show the offer
+    function w.Answer(ok, keep)
+        H.eq(ah.Answered(ok), true, "the server's answer")
+        if not keep then w.Gone() end
     end
     function w.Buy(key, qty)
         local n = w.Confirm(key, qty)
@@ -157,7 +148,9 @@ H.test("snipe click: a done row of an older plan, the evening's three picks need
     w.Click(morning[1])
     H.eq(w.Buy(THREAD, 10), 4, "the 4 bought in the morning")
     H.same(w.State(THREAD), { 4, 4, 0 }, "done")
-    w.env.clock = w.env.clock + 36000
+    w.ah.o.frame = 30 -- (ten hours in steps of half a minute)
+    w.ah.Run(36000)
+    w.ah.o.frame = 0.1
     local picks = w.Plan({ Craft(PANTS, 0, { { THREAD, 2 } }), Craft(BREAST, 0, { { THREAD, 2 } }), Craft(HARNESS, 0, { { THREAD, 5 } }) })
     H.same(w.State(THREAD), { 4, 4, 0 }, "the new plan alone buys nothing you did not click for")
     local lines = {}
@@ -338,39 +331,34 @@ H.test("snipe click: after a refused purchase its old offer is no hit until the 
         local picks = w.Plan({ Craft(PANTS, 0, { { THREAD, 6 }, { HIDE, 3 } }), Craft(BREAST, 0, { { THREAD, 5 } }) })
         w.Click(picks[1])
         -- an offer of the hide found earlier, at its price
-        w.ah.results[tonumber(HIDE)] = { { unitPrice = 3000, quantity = 3, numOwnerItems = 0 } }
-        w.env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", tonumber(HIDE))
+        w.ah.Offer(tonumber(HIDE), 3000, 3)
         local hide = w.FM.SnipeItemState(HIDE).hit
         H.eq(hide ~= nil, true, "the hide's offer")
         w.FM.SnipeSetPaused(HIDE, true)
-        H.eq(w.Confirm(THREAD, 6, true), 6, "confirmed, the client still holds the offer")
+        H.eq(w.Confirm(THREAD, 6), 6, "confirmed, the client still holds the offer")
         w.FM.SnipeSetPaused(HIDE, false)
         hide = w.FM.SnipeItemState(HIDE).hit
         if click then w.Click(picks[2]) end -- its units count the 6 as bought: the failure changes the item's number
-        w.Answer(false)
+        w.Answer(false, true)
         H.same(w.State(THREAD), click and { 0, 11, 11 } or { 0, 6, 6 }, "the units are back")
         H.eq(w.FM.SnipeItemState(THREAD).hit, nil, "no hit from the offer the server just refused")
         H.eq(w.FM.SnipeItemState(HIDE).hit, hide, "the other item's offer is the one it was")
         -- a wheel step now takes the hide, never the thread again
         w.FM.SnipeSetPaused(HIDE, true)
-        local n = #w.ah.started
-        w.FM.SnipeBuyClick()
-        H.eq(#w.ah.started, n, "nothing to buy")
+        H.eq(w.ah.Step(), 0, "nothing to buy")
         if not click then w.Click(picks[2]) end -- nor does a click make one of it
-        w.FM.SnipeBuyClick()
-        H.eq(#w.ah.started, n, "still nothing")
-        w.env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", tonumber(THREAD))
+        H.eq(w.ah.Step(), 0, "still nothing")
+        w.ah.Offer(tonumber(THREAD), 4000, 6)
         H.eq(w.FM.SnipeItemState(THREAD).hit ~= nil, true, "the next answer still lists it: a hit again")
-        w.FM.SnipeBuyClick()
-        H.eq(#w.ah.started, n + 1, "and bought with the next step")
+        H.eq(w.ah.Step(), 6, "and bought with the next step")
     end
 end)
 
 H.test("snipe click: a purchase that fails after its pick needs the item no more is not bought again", function()
     local w = World()
     w.Click(w.Plan({ Craft(PANTS, 0, { { THREAD, 6 } }) })[1])
-    H.eq(w.Confirm(THREAD, 6), 6, "confirmed")
-    w.Plan({ Craft(PANTS, 0, { { HIDE, 2 } }) }) -- a new plan without the thread while the answer is out
+    H.eq(w.Confirm(THREAD, 6, 3), 6, "confirmed")
+    w.Plan({ Craft(PANTS, 0, { { HIDE, 2 } }) }, 1) -- a new plan without the thread while the answer is out
     w.Answer(false)
     H.eq(w.State(THREAD), nil, "no pick needs it: it leaves the list, as after a plan that buys none of it")
 end)
@@ -383,11 +371,11 @@ H.test("snipe click: a purchase that fails after a new plan ended while it waite
         local picks = { pants, breast and Craft(BREAST, 0, { { THREAD, 5 } }) or nil }
         w.Plan(picks)
         for _, p in ipairs(picks) do w.Click(p) end
-        H.eq(w.Confirm(THREAD, 6), 6, "confirmed")
+        H.eq(w.Confirm(THREAD, 6, 3), 6, "confirmed")
         local at = pants.planAt
-        w.env.clock = w.env.clock + 1
-        w.FM.trade = { picks = picks, pickAt = w.env.clock }
-        w.FM.SnipeFollowPlan(picks, w.env.clock) -- the clicked picks are held: as they were planned
+        w.ah.Run(1)
+        w.FM.trade = { picks = picks, pickAt = w.env.time() }
+        w.FM.SnipeFollowPlan(picks, w.env.time()) -- the clicked picks are held: as they were planned
         H.eq(pants.planAt, at, "the pick is the one it was")
         H.same(w.State(THREAD), breast and { 6, 11, 5 } or { 6, 6, 0 }, "while it waits: the 6 count as bought")
         if answer == "late" then
@@ -416,17 +404,12 @@ end)
 H.test("snipe click: a confirm without an answer keeps its pick at 0 through a new plan (FRV-928)", function()
     local w = World()
     local pants = w.Plan({ Craft(PANTS, 0, { { THREAD, 6 } }) })[1]
-    local timers = {}
-    w.env.C_Timer.After = function(secs, fn) timers[#timers + 1] = { secs, fn } end
     w.Click(pants)
-    H.eq(w.Confirm(THREAD, 6), 6, "confirmed")
-    for _, t in ipairs(timers) do
-        w.env.clock = w.env.clock + 1
-        t[2]()
-    end
+    H.eq(w.Confirm(THREAD, 6, 20), 6, "confirmed")
+    w.ah.Run(16) -- the sniper waits 15 s for an answer
     H.eq(w.FM.SnipeInFlight(THREAD), 6, "no answer yet: its late one may still come")
-    w.FM.trade = { picks = { pants }, pickAt = w.env.clock }
-    w.FM.SnipeFollowPlan({ pants }, w.env.clock)
+    w.FM.trade = { picks = { pants }, pickAt = w.env.time() }
+    w.FM.SnipeFollowPlan({ pants }, w.env.time())
     H.same(w.State(THREAD), { 6, 6, 0 }, "counted as bought")
     H.eq(w.FM.SnipeTrace(THREAD)[1].left, 0, "the pants are still its pick")
     w.Answer(true)
@@ -437,8 +420,8 @@ H.test("snipe click: a pick the plan shown needs none for gets none back from a 
     local w = World()
     local pants = w.Plan({ Craft(PANTS, 0, { { THREAD, 6 } }) })[1]
     w.Click(pants)
-    H.eq(w.Confirm(THREAD, 6), 6, "confirmed")
-    w.Plan({ Craft(PANTS, 0, { { HIDE, 2 } }) }) -- a new plan makes them without the thread
+    H.eq(w.Confirm(THREAD, 6, 3), 6, "confirmed")
+    w.Plan({ Craft(PANTS, 0, { { HIDE, 2 } }) }, 1) -- a new plan makes them without the thread
     H.same(w.State(THREAD), { 6, 6, 0 }, "while it waits")
     w.Answer(false)
     H.eq(w.State(THREAD), nil, "refused: nobody needs it, it leaves the list")
@@ -482,10 +465,10 @@ H.test("snipe click: a flip tops up like a craft and counts what the sniper boug
     w.FM.SnipeClear()
     w.Plan({ flip2, craft })
     w.Click(craft)
-    w.env.clock = w.env.clock + 1
+    w.ah.Run(1)
     w.Click(flip2)
     H.same(w.State(HIDE), { 0, 12, 12 }, "4 and 8")
-    w.env.clock = w.env.clock + 1
+    w.ah.Run(1)
     w.Buy(HIDE, 5)
     H.same({ w.FM.PickBuysLeft(craft)[1].ah, w.FM.PickBuysLeft(flip2)[1].ah }, { 0, 7 }, "the craft's 4, then 1 of the flip's")
     for _, p in ipairs({ flip2, craft }) do w.Click(p) end
@@ -502,7 +485,7 @@ H.test("snipe click: a flip and a craft out of scope buying the same item: each 
         w.Plan({ picks.flip, picks.craft, picks.out })
         for _, name in ipairs(clicks) do
             w.Click(picks[name])
-            w.env.clock = w.env.clock + 1
+            w.ah.Run(1)
         end
         return w, picks, function()
             local left = {}
