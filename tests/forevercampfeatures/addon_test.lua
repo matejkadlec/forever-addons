@@ -1483,6 +1483,36 @@ H.test("the channel (FRV-1150): a join that shows late is found soon, not at the
     H.eq(Order(env), "3; behind your channels", "found")
 end)
 
+H.test("the channel (FRV-1155): /fcf debug says \"behind your channels\" only once a report goes out on it", function()
+    local waiting, behind = "3; waiting until your chat channels stop changing", "3; behind your channels"
+    -- a /reload with the channel still joined
+    local saved = { chars = { ["Player-6842-00CB83C3"] = { foci = {}, channelRepair = 2 } } }
+    local ns, env, seen = LoadLive({ "General", "Trade", "LocalDefense" }, { saved = saved, joinedAs = 4 })
+    env.inGuild = true
+    H.same({ env.channel, Order(env) }, { 4, waiting }, "joined, no check yet")
+    OvenInRange(env, true)
+    env.tick()
+    H.same({ #SentOn(seen, "GUILD"), #SentOn(seen, "CHANNEL") }, { 1, 0 }, "the report goes to the guild")
+    env.Advance(40)
+    H.same({ env.channel, #seen.joined, Order(env) }, { 4, 0, behind }, "after the check")
+    -- sharing switched off and on again
+    ns.SetOption("shareWith", ns.SHARE_GUILD_AND_GROUP)
+    env.Advance(20)
+    H.same({ env.channel, Order(env) }, { 0, "3; -" }, "left")
+    ns.SetOption("shareWith", "everyone")
+    for _ = 1, 60 do
+        if env.channel > 0 then break end
+        env.Advance(0.5)
+    end
+    H.same({ env.channel, Order(env) }, { 4, waiting }, "joined again, no check yet")
+    env.Advance(40)
+    H.eq(Order(env), behind, "after the check that follows the join")
+    -- switched off in a fight: still joined, but nothing goes out on it any more
+    env.InCombatLockdown = function() return true end
+    ns.SetOption("shareWith", ns.SHARE_GUILD_AND_GROUP)
+    H.same({ env.channel, Order(env) }, { 4, "3; -" }, "in the fight")
+end)
+
 H.test("the channel (FRV-1150): one that ends up in front of his channels 5 times more is given up", function()
     local _, env, seen = LoadLive({ [1] = "General" })
     -- each time it is joined, another channel appears behind it

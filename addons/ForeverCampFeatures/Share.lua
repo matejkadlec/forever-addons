@@ -820,6 +820,18 @@ local function CountsText(counts, results)
     return #parts > 0 and table_concat(parts, ", ") or "0"
 end
 
+-- What the debug lines say about the channel's place, last: the player's last channel. "Behind your channels" only when
+-- the next report would go out on it (Routes): joined, but not found there by a check yet, it still waits (FRV-1155)
+local function PlaceText(id, last)
+    if channelProblem then
+        return L[channelProblem]
+    end
+    if id == 0 or not WantsChannel() then
+        return "-"
+    end
+    return id > last and id == readyID and L.DEBUG_CHANNEL_BEHIND or L.DEBUG_CHANNEL_SETTLING
+end
+
 -- Debug lines of the sharing
 function ns.DebugShareLines()
     local lines = {}
@@ -829,8 +841,7 @@ function ns.DebugShareLines()
         stats.joinTries, blockedCall and string_format(L.DEBUG_BLOCKED, blockedCall) or joinResult or "-")
     -- where it sits among the player's channels, and why it is not joined
     local _, last = OtherChannels(id)
-    lines[#lines + 1] = string_format(L.DEBUG_CHANNEL_ORDER, last,
-        channelProblem and L[channelProblem] or (id > last and L.DEBUG_CHANNEL_BEHIND or "-"),
+    lines[#lines + 1] = string_format(L.DEBUG_CHANNEL_ORDER, last, PlaceText(id, last),
         ChannelRepaired() and L.DEBUG_CHANNEL_REPAIR_DONE or L.DEBUG_CHANNEL_REPAIR_DUE)
     local C = C_ChatInfo
     local restricted = C.AreOutgoingAddonChatMessagesRestricted and Show(C.AreOutgoingAddonChatMessagesRestricted()) or "?"

@@ -1,5 +1,9 @@
 # Changelog: Forever Camp Features
 
+## 1.9.5
+
+- `/fcf debug` says that the AddOn's channel is behind your channels only once your finds go out on it: for a few seconds after a `/reload` or after switching sharing on again it now says that it still waits
+
 ## 1.9.4
 
 - Internal: a comment in the settings code the AddOns share
