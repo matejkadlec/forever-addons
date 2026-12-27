@@ -18,7 +18,7 @@ local Check = {}
 -- the old traces in the saved data keeps its line, and the check counts under it only what is older than the fix (FRV-924)
 Check.KNOWN = {
     ["FRV-916"] = "a full post log saves every 101st post without its auction ID",
-    ["FRV-924"] = "until 1.245.7 a saved number above 2^32-1 read back as 2^32-1 in the game; days before 2026-12-27 keep it",
+    ["FRV-924"] = "before 1.245.8 a saved number above 2^32-1 read back as 2^32-1 in the game; days before 2026-12-27 keep it",
 }
 
 local EPOCH = 1767225600
