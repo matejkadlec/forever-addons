@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.245.9 (replaces 1.244.1)
+
+- **Buying and Cancelling:** Check all, Undercut scan and the price check of flips no longer stand still for up to minutes at a quiet Auction House. It happened after a background check the game did nothing with: the next one then waited as long as the Auction House had been idle before
+
 ## 1.245.8
 
 - **Prices:** very expensive items get the right average price for a day. When a day's scans of an item added up to more than 429,496g, for example 60,000g seen ten times, the day's average came out far too low, and the usual price and the price graph with it. Days already saved with a wrong average stay as they are
