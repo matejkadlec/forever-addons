@@ -384,6 +384,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
   - the reader on `fixtures/pack_cases.txt`, which the feed service's test of the pack shares: the week, the usual price's snapshots, the 8 hours, the newest prices; a pack cut at every character, of another format, source or age, or with a broken line is not read
   - which house: told by the first scan, saved, none when no house or two fit, a wrong one dropped by the next scan, a realm known before, other regions never loaded
   - what the rules get from it (the week, the flip rule's 72 hours, a material's 8 hours, buyers, the Items tab, the item history) and that your own days, hours and rates win
+  - your own auctions off the pack's prices: at the cheapest price, above it, under it, posted after it; "of the ..." gear from your own snapshot behind it, with its own age (the Upgrades tab's part in the test of that tab)
   - the stand-in for the latest snapshot in memory alone: the logout, a scan compared with your own last one, a feed import and all that is saved the same as without a pack
   - a whole pass of a character without any data: crafts with their week, picks, no flips
 - `masterchef_test.lua`

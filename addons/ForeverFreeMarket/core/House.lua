@@ -126,6 +126,11 @@ function FM.HouseListings(key, of)
     return FM.InHouse(FM.openHouse, FM.GearListings, key, of)
 end
 
+-- The snapshot those are of, for its time and source (FM.GearLast, core/Realm.lua)
+function FM.HouseGear(key)
+    return FM.InHouse(FM.openHouse, FM.GearLast, key)
+end
+
 -- The live answers of your faction's house ("live", "livePartial", "liveVariant" or "liveMin"), whatever house is open
 function FM.HomeLive(name)
     return FM.homeLive and FM.homeLive[name] or FM[name]

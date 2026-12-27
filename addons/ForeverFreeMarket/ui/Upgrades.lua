@@ -1014,7 +1014,7 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
         -- an upgrade the Upgrades tab does not list now (FRV-207): its Level or Rarities, or an ignored item
         Note(tip, "No Cost-Benefit: the Upgrades tab does not list it now (its Level, Rarities, Slots, BIS or BCS, a set bonus it breaks, or ignored).")
     end
-    local snapshot = FM.UpgradesSnapshot()
+    local snapshot = row.listT or FM.UpgradesSnapshot()
     if BAND_TEXT[row.band] and snapshot then
         Line(tip, "Time left when scanned", BAND_TEXT[row.band] .. ", " .. Age(FM.Now() - snapshot) .. " ago")
     end
@@ -1147,9 +1147,9 @@ function FM.UpgradesStaleText()
     local r = FM.R and FM.R()
     local t = FM.UpgradesSnapshot() or (r and r.last and r.last.t)
     if type(t) ~= "number" then return nil end
-    local age = FM.Now() - t
-    if age < STALE_AGE then return nil end
-    return ORANGE .. "Listings from a snapshot " .. Age(age) .. " old: some are sold by now. A deep scan at the Auction House brings fresh ones.|r"
+    local age, note = FM.Now() - t, FM.PackGearNote and FM.PackGearNote(t) or ""
+    if age < STALE_AGE and note == "" then return nil end
+    return ORANGE .. "Listings from a snapshot " .. Age(age) .. " old" .. note .. ": some are sold by now. A deep scan at the Auction House brings fresh ones.|r"
 end
 
 -- The footer's note after "1-20 of 214 upgrades": the scale (never cut short, FRV-27)
@@ -1497,7 +1497,7 @@ local function UnscoredRows(key, equipLoc)
     local level = FM.PlayerLevel and FM.PlayerLevel()
     for _, listing in ipairs(FM.GearListings and FM.GearListings(key) or {}) do
         local row = { key = key, bonus = listing.bonus, variant = listing.variant, id = tostring(key) .. ":" .. tostring(listing.bonus),
-            itemID = itemID, equipLoc = equipLoc, price = listing.buyout, n = listing.n, band = listing.band, unscored = true,
+            itemID = itemID, equipLoc = equipLoc, price = listing.buyout, n = listing.n, band = listing.band, listT = listing.t, unscored = true,
             gearView = true }
         if itemID and FM.GearLink then ReadItem(row, FM.GearLink(key, listing.variant, level)) end
         MarkTooHigh(row)

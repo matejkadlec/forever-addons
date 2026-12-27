@@ -375,6 +375,18 @@ function FM.OwnLast(r)
     return type(last) == "table" and last or nil
 end
 
+-- The snapshot an item's gear listings are read from: of, else the newest prices, but behind a stand-in your own for an item
+-- with "of the ..." variants that both list, since a pack does not say which variant a price is of. Second value then: its
+-- time, older than the newest prices'
+function FM.GearLast(key, of)
+    local last = of or FM.R().last
+    local own = not of and type(last) == "table" and last.source == "pack" and last.own
+    if own and type(own.gear) == "table" and type(own.fp) == "table" and own.fp[key] and last.fp[key] and FM.HasVariants(key) then
+        return own, own.t
+    end
+    return last
+end
+
 FM.STAND_IN_AGE = 12 * 3600 -- the Market Data's prices stand in for a snapshot this much older than they are
 
 -- A snapshot of yours that came in: the newest prices from now on, or behind a stand-in that much newer than it

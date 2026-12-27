@@ -465,7 +465,7 @@ function FM.VariantPrice(key, bonus, partSince)
     end
     -- the feed cannot tell your auctions from others' (a deep scan and a search leave yours out): its cheapest at your
     -- own price is taken for yours
-    local source = (FM.HouseR().last or {}).source -- (the Market Data's neither)
+    local source = (FM.HouseGear(key) or {}).source -- (the Market Data's neither)
     local mine = out.ownMin and not out.at and (source == "api" or source == "pack") and from.ladder[1]
         and from.ladder[1][1] == out.ownMin
     -- (nor does the way back to the last days go under yours while yours is the cheapest, as FM.SellListAt)

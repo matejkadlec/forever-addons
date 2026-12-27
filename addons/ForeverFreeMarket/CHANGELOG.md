@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.243.0
+## 1.243.1
 
 - New: Forever Free Market reads the prices of a second AddOn, **Forever Free Market [Market Data]**, when you have it. It is not out yet. It brings the last week of prices for every Auction House, from Blizzard's Battle.net API, so a new player has prices, usual prices, Craft's week and picks at his first login and flips after his first scan, without days of scans
 - Your own scans, searches and records always count first, and the prices of Market Data show their age like a scan's

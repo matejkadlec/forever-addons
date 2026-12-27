@@ -665,7 +665,7 @@ end
 
 -- How old the bar's price is, of a check or of the latest snapshot; nil without either
 local function PriceAge(form)
-    local last = FM.HouseR().last
+    local last = FM.HouseGear(form.key)
     local at = form.at or last and last.t
     if not IsNumber(at) then return nil end
     local age = math_max(0, FM.Now() - at)
@@ -867,7 +867,7 @@ local function UpdatePanel(row, form)
             .. (from.p and from.p.partial and "+" or "") .. " listed" .. (yours > 0 and (", " .. FM.FormatCount(yours) .. " yours") or "")
         empty = row.p.short and "The AH sent only the cheapest part of a long list, without this variant." or "None listed."
     else
-        local last = FM.HouseR().last
+        local last = FM.HouseGear(row.key)
         info = lines[1] and last and last.t and ("Snapshot of " .. FM.FormatAge(FM.Now() - last.t) .. " ago  ·  not checked live")
             or "Not seen on the AH yet"
         empty = "No listings seen yet."

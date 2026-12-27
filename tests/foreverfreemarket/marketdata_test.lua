@@ -5,6 +5,8 @@
 --     until then, and with a scan that fits no house, no pack is used
 --   * your own data wins: a day, a rate, a price of 8 hours or a snapshot of yours is never replaced, and nothing of a pack
 --     is saved but the name of the house
+--   * "of the ..." gear, which a pack does not tell apart, keeps the listings of your own snapshot with their own age
+--   * your own auctions come off the pack's prices only where the pack can hold them
 --   * a character without any data has rows, usual prices, the week and picks from the pack alone, and no flip
 
 local H = require("harness")
@@ -14,7 +16,7 @@ local B = F.Base36
 
 local FIXTURE = "tests/fixtures/pack_cases.txt"
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Feed.lua", "scan/PackReader.lua", "scan/MarketData.lua", "trade/sources/", "trade/Cost.lua", "trade/Week.lua", "trade/calc/" }
+    "scan/Ledger.lua", "scan/Feed.lua", "scan/PackReader.lua", "scan/MarketData.lua", "trade/sources/", "trade/Cost.lua", "trade/Week.lua", "trade/calc/" }
 local DAY, T, GENERATED = 100, 1775908800, 1775909400 -- the fixture's: day 100 since FM.EPOCH, 12:00 UTC
 
 -- The fixture's pack as one text and its `reads` lines: { { item, what, { value, ... } }, ... }
@@ -421,6 +423,77 @@ H.test("market data: it stands in for a missing or old snapshot in memory alone"
     handle:close()
     local at, limit = source:find('FM.On("PLAYER_LOGOUT", FM.PackLogout)', 1, true), source:find("FM.SavedLogout", 1, true)
     H.eq(at ~= nil and at < limit, true, "the handler and its place")
+end)
+
+-- A login with your auctions: posts = { { minutes after the pack, units, unit price }, ... }; the ladder others have of the
+-- item in the stand-in, and your units in it
+local function Priced(posts, list)
+    local packs = { ["eu-110"] = PackText({ ["2589"] = B(160) .. "," .. B(40) .. "," .. B(200) .. "|" .. B(72) .. "," .. B(100) .. "|" }) }
+    local FM, _, r = Login(packs, function(saved, FM)
+        House(saved)
+        for i, p in ipairs(posts) do
+            saved.posts[i] = table.concat({ B((T - FM.EPOCH) / 60 + p[1]), "Tester", "2589", B(p[2]), B(p[3]), "2", "c", B(70 + i) }, ",")
+        end
+        if list then saved.owned.Tester = list end
+    end)
+    local p = FM.FpView(r.last).Get("2589")
+    local own = 0
+    for units in r.last.fp["2589"]:gmatch("@:(%w+):") do own = own + FM.Dec(units) end
+    return p.ladder, own
+end
+
+H.test("market data: your own auctions come off its prices only where it can hold them", function()
+    local ladder, own = Priced({})
+    H.same(ladder[1], { 160, 20 }, "none of yours: its cheapest price")
+    ladder, own = Priced({ { -60, 40, 160 } })
+    H.eq(own, 40, "yours at the cheapest price")
+    H.eq(ladder[1][1] > 168, true, "are all the units near it: the others start above")
+    ladder, own = Priced({ { -60, 10, 160 } })
+    H.same({ ladder[1], own }, { { 160, 10 }, 10 }, "a part of them")
+    ladder, own = Priced({ { -60, 40, 165 } })
+    H.same({ ladder[1], own }, { { 160, 1 }, 39 }, "yours above it: somebody else has the cheapest unit")
+    ladder, own = Priced({ { -60, 40, 100 } })
+    H.same({ ladder[1], own }, { { 160, 20 }, 0 }, "yours under it was gone by then")
+    ladder, own = Priced({ { 5, 40, 160 } })
+    H.same({ ladder[1], own }, { { 160, 20 }, 0 }, "yours posted after it is not in it")
+    -- the list of your auctions, read after the pack: 71 stood there before it, 72 is a post of after it
+    local list = { t = T + 480, list = table.concat({ B(71), "2589", B(10), B(160), "a", B(80000) }, ":") .. ","
+        .. table.concat({ B(72), "2589", B(10), B(160), "a", B(80000) }, ":") }
+    ladder, own = Priced({ { -60, 10, 160 }, { 5, 10, 160 } }, list)
+    H.same({ ladder[1], own }, { { 160, 10 }, 10 }, "nor in a list read since")
+end)
+
+H.test("market data: \"of the ...\" gear keeps the listings of your own snapshot, with their own age", function()
+    local eagle, bear = ":1:1001", ":1:1002"
+    local own = Snapshot({ ["15638"] = 20000, ["15639"] = 30000, ["15640"] = 40000 }, T - 14 * 3600)
+    own.gear = { ["15638"] = eagle .. "=" .. B(25000) .. ":" .. B(2) .. ":3;" .. bear .. "=" .. B(20000) .. ":" .. B(1) .. ":2",
+        ["15640"] = eagle .. "=" .. B(40000) .. ":" .. B(1) .. ":3" }
+    local pack = { ["15638"] = Line(18000, 6, 1), ["15639"] = Line(29000, 4, 1), ["15641"] = Line(50000, 3, 1),
+        ["15640"] = "||" .. B(39000) .. "," .. B(39000) .. "," .. B(1) }
+    local function At(snapshot)
+        return Login({ ["eu-110"] = PackText(pack) }, function(saved, FM)
+            House(saved)
+            saved.last = snapshot
+            FM.ItemStacks = function() return false end
+            for _, key in ipairs({ "15638", "15640", "15641" }) do saved.items[key] = { v = 1 } end
+            saved.items["15639"] = { v = 0 }
+        end)
+    end
+    local FM = At(own)
+    H.eq(FM.R().last.source, "pack", "the pack stands in")
+    local of = {}
+    for _, l in ipairs(FM.GearListings("15638")) do of[l.bonus] = { l.buyout, l.n, l.t } end
+    H.same(of, { ["1001"] = { 25000, 2, own.t }, ["1002"] = { 20000, 1, own.t } }, "both variants, seen when you scanned them")
+    H.eq(FM.HouseGear("15638"), own, "and whose they are")
+    local plain = FM.GearListings("15639")[1]
+    H.same({ plain.variant, plain.buyout, plain.t }, { "", 29000 }, "gear without variants: the pack's price, of its time")
+    H.eq(FM.GearListings("15640"), nil, "one the house does not list any more")
+    H.eq(FM.GearListings("15641")[1].variant, "", "one you never saw listed: a listing whose variant is not known")
+    H.eq(FM.PackGearNote(T), ", \"of the ...\" gear from your own one " .. FM.FormatAge(GENERATED - own.t) .. " old", "the Upgrades tab's line")
+    H.eq(FM.PackGearNote(T - 1), "", "not of an older snapshot's rows")
+    FM = At(nil)
+    H.eq(FM.GearListings("15638")[1].variant, "", "without a snapshot of yours the variant is not known either")
+    H.eq(FM.PackGearNote(T), "", "and nothing is said of one")
 end)
 
 H.test("market data: a stand-in a logout left behind is no saved data", function()

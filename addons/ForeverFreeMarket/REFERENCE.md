@@ -846,11 +846,14 @@ first scan. Tests: `marketdata_test.lua`.
 * **The newest prices** stand in for a snapshot of yours that is missing or at least 12 hours older (`FM.STAND_IN_AGE`):
   `R.last` is then `{ source = "pack", t = the pack's time, own = your snapshot }`, for the session alone. The status line
   says "Market Data Xh Ym ago", and every age on the screen counts from the pack's time. An item's listings are estimated
-  from its cheapest price, the units within 5% of it, the units listed and the usual price, your own running auctions
-  taken out. Never from them: a flip (there is nothing at the price any more to count on; Flip's empty text says to open
+  from its cheapest price, the units within 5% of it, the units listed and the usual price. Your own auctions are taken
+  out as far as the pack can hold them: not one posted after the pack's time, nor one under its cheapest price (it was
+  gone by then); and with none of yours at the cheapest price, one unit there stays somebody else's. Never from them: a flip (there is nothing at the price any more to count on; Flip's empty text says to open
   the Auction House), the comparison with your next scan, a price watch, the craft history, "seen on the AH" of your own
-  auctions. Gear with "of the ..." variants has no variant prices from it (the pack does not say which variant a price
-  is of); gear not known to have variants is priced like any item
+  auctions. A pack does not say which "of the ..." variant a price is of, so such gear keeps the listings of your own
+  snapshot, with that snapshot's age (`FM.GearLast`: Upgrades, the Gear views, Selling and Buying; the line above
+  Upgrades' list names both ages), while the pack still has the item. One your snapshot does not list counts as a
+  listing whose variant is not known
 * **Saved data**: `R.packHouse` and nothing else. The logout puts your own snapshot back before the game saves
   (`FM.PackLogout`), and one ever left behind is taken out at load. Measured on the maintainer's data (8,021 items): the
   same session with and without the pack differs in that one line

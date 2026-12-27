@@ -625,10 +625,10 @@ end
 -- Your auctions that should be on the AH right now, by item: the last list of your auctions of each of
 -- your characters (still running) plus what was posted after it. Forever's full scan does not tell
 -- who sells an auction, so the deep scan recognizes yours by item, unit price and quantity.
--- Returns key -> list of { units = { unit price candidates }, left = quantity }
-function FM.BuildOwnPool()
+-- Returns key -> list of { units = { unit price candidates }, left = quantity }; at: those that were there then, not now
+function FM.BuildOwnPool(at)
     local r = FM.R()
-    local now = FM.Now()
+    local now = at or FM.Now()
     local pool = {}
     local function add(key, units, qty)
         local list = pool[key]
@@ -649,7 +649,8 @@ function FM.BuildOwnPool()
                 aids[aid] = true
                 local qty = Dec(e.qty) or 1
                 local buyout = Dec(e.buyout) or 0
-                if e.status ~= "s" and buyout > 0 and EndsAt(snap.t, e, char, lookup) > now then
+                local post = at and lookup()[char .. ":" .. aid]
+                if e.status ~= "s" and buyout > 0 and not (post and post.t > at) and EndsAt(snap.t, e, char, lookup) > now then
                     -- buyout is the unit price for commodities and the auction's total for items
                     add(e.key, { buyout, math_floor(buyout / qty + 0.5) }, qty)
                 end
@@ -664,10 +665,8 @@ function FM.BuildOwnPool()
         -- auction ID tells (as in FM.OwnListings); counted twice, its second entry would take a neighbour's auction
         local after = not since[f[2]] or t >= since[f[2]] - 60
         if after and f[8] and inList[f[2]] and inList[f[2]][f[8]] then after = false end
-        if f[3] and after then
-            local unit = Dec(f[5]) or 0
-            if unit > 0 then add(f[3], { unit }, Dec(f[4]) or 1) end
-        end
+        local unit = f[3] and after and not (at and t > at) and Dec(f[5]) or 0
+        if unit > 0 then add(f[3], { unit }, Dec(f[4]) or 1) end
     end
     return pool
 end

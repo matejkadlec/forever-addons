@@ -115,34 +115,43 @@ end
 
 ---------------------------------------------------------------- the stand-in for your snapshot
 
--- Your own running auctions of an item out of its prices: the pack cannot tell them from others'. Each comes off the
--- units near its price; returns what came off, as entries of yours ("@")
+-- Your own auctions of an item out of its prices: the pack cannot tell them from others'. Each comes off the units near its
+-- price; returns what came off, as entries of yours ("@"). One under the cheapest price is not in the pack: it was gone by
+-- then (1c is the rounding of a stack's unit price). With none of yours at the cheapest price, one unit there is another's
 local function TakeOwn(ladder, own, min)
-    local parts = {}
+    local entries, first = {}, false
     for _, e in ipairs(own) do
         -- the unit price of a list's entry stands as the auction's price or a unit's of it: the one nearer the market
         local unit
         for _, u in ipairs(e.units) do
             if u > 0 and (not unit or math_abs(u - min) < math_abs(unit - min)) then unit = u end
         end
-        local left, near = e.left, unit and unit <= min * 1.05
-        for _, level in ipairs(ladder) do
-            if unit and left > 0 and (level[1] <= min * 1.05) == near then
-                local take = math_min(left, level[2])
+        if unit and unit >= min - 1 then
+            entries[#entries + 1] = { unit = unit, left = e.left }
+            first = first or unit <= min + 1
+        end
+    end
+    local parts = {}
+    for _, e in ipairs(entries) do
+        local left, near = e.left, e.unit <= min * 1.05
+        for i, level in ipairs(ladder) do
+            if (level[1] <= min * 1.05) == near then
+                local take = math_min(left, math_max(0, level[2] - (i == 1 and not first and 1 or 0)))
                 level[2], left = level[2] - take, left - take
             end
         end
         local taken = e.left - left
-        if taken > 0 then parts[#parts + 1] = "@:" .. FM.Enc(taken) .. ":" .. FM.Enc(unit * taken) .. ":3" end
+        if taken > 0 then parts[#parts + 1] = "@:" .. FM.Enc(taken) .. ":" .. FM.Enc(e.unit * taken) .. ":3" end
     end
     return parts
 end
 
 -- The pack's newest prices as a snapshot (scan/Snapshot.lua's R.last): a ladder of each item from its cheapest price, the
 -- units within 5% of it, the units listed and the usual price, as an old record's is estimated. Its gear is worked out when
--- asked for: the cheapest of an item without a random suffix (which suffix a price is of the pack does not say)
+-- asked for: the cheapest of an item, as one whose suffix was not read (an item with "of the ..." variants is answered from
+-- your own snapshot behind it, FM.GearLast)
 local function StandIn(pack, own)
-    local ok, pool = pcall(FM.BuildOwnPool)
+    local ok, pool = pcall(FM.BuildOwnPool, pack.t)
     if not ok or type(pool) ~= "table" then pool = {} end
     local Enc, Dec, Ladder = FM.Enc, FM.Dec, FM.TradeCalc.ApproxLadder
     local fp = {}
@@ -164,7 +173,7 @@ local function StandIn(pack, own)
         end
     end
     local gear = setmetatable({}, { __index = function(_, key)
-        local info = not (FM.HasVariants and FM.HasVariants(key)) and FM.ParseFps(fp[key])
+        local info = FM.ParseFps(fp[key])
         local level = info and info.ladder[1]
         return level and "=" .. Enc(level[1]) .. ":" .. Enc(level[2]) .. ":3" or ""
     end })
@@ -177,6 +186,14 @@ local function PlaceStandIn(r, pack)
     if own and pack.t - (tonumber(own.t) or 0) < FM.STAND_IN_AGE then return false end
     r.last = StandIn(pack, own)
     return true
+end
+
+-- What the Upgrades tab's line on its snapshot of time t adds while that is a stand-in: how old its "of the ..." gear is
+function FM.PackGearNote(t)
+    local last = FM.R().last
+    local own = type(last) == "table" and last.source == "pack" and last.t == t and last.own
+    if not own or type(own.gear) ~= "table" then return "" end
+    return ", \"of the ...\" gear from your own one " .. FM.FormatAge(FM.Now() - own.t) .. " old"
 end
 
 -- Your own snapshot back in its place, before the game saves the data (ForeverFreeMarket.lua)
