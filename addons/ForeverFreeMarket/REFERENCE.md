@@ -2620,7 +2620,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     `ocancel` on and the others run on to the post's end; the post ends early only when no piece is left (1.241.4,
     FRV-1170: until 1.241.1 it ended at the last cancel, so the pieces still up counted as not sold at once, and as
     sold only by later mails or lists). A commodity post (one auction) sold n less what
-    came back: an `ocancel`, else the expiry mail of its end (its count, sent within 25 minutes of the end), else an
+    came back: an `ocancel`, else the expiry mail of its end (its count, sent within 25 minutes of the end; since
+    1.245.18, FRV-915, only a mail of the post's character whose count its own lines leave unsold, the post whose
+    `ogone` has the same count first: until then the earliest post of the item took it, also a sold out one), else an
     `ogone`; none of them and the post is over (its character's auction list was read after its end: before that it
     still counts as running): sold out; still running, the larger of what its lists saw sell (its `opart` units and,
     since 1.215.3, FRV-826, its sold rows, each once) and its purchase entries, sold out once that is all of it (a
@@ -6404,6 +6406,9 @@ auction of the row's suffix with a buyout that is not yours:
   background search goes out and the sniper rests, until 60 s after your last click there. Another item searched since: the
   listing is looked up again by itself, after the 60 s by the button, which reads "Check" then. After two clicks in a row the
   client did not take, Buy is off and "Open in the AH" lists the item on the Auction House's own Buy page
+* While a purchase of another listing is on its way, from this window or the Buying tab, Buy is off and the second line says
+  "Buy waits: another purchase waits for its answer". Within a second after that one ended Buy is on again by itself
+  (1.245.18, FRV-1045: until then it stayed grey without a reason)
 * If the game does not let the AddOn buy, Buy stays off until `/reload` and a "Show on Buying tab" button shows the item
   there, whose button opens it at the Auction House. Cancel, Esc and closing the AH close the window
 * The purchase needs no log of its own: the "Auction won" mail books it like any won auction, and equipping it marks it

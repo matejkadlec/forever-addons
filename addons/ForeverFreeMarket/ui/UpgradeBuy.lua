@@ -59,6 +59,7 @@ local STATE_TEXT = {
     blocked = RED .. "The game did not let the AddOn buy: the Buying tab opens it at the Auction House.|r",
     blockedNoBuy = RED .. "The game did not let the AddOn buy: search it and buy it in the Auction House's own window.|r",
     combat = ORANGE .. "Not in combat: buy it once the fight is over.|r",
+    other = ORANGE .. "Buy waits: another purchase waits for its answer|r", -- (the Buying tab's words)
     deaf = ORANGE .. "The Auction House did not take two clicks in a row for this item: buy it in its own window.|r",
     failed = RED .. "The Auction House could not be asked for this listing.|r",
     unknown = ORANGE .. "This listing cannot be told apart from the item's other suffixes: look for it on the Buying tab.|r",
@@ -120,6 +121,7 @@ local function FoundLines()
     if B.note then notes[1] = ORANGE .. B.note:gsub("%.$", "") .. "|r" end
     if dearer then notes[#notes + 1] = "was " .. FM.MoneyFull(row.price) .. HINT .. " when scanned" end
     if tooDear then notes[#notes + 1] = "You have " .. FM.MoneyFull(money) end
+    if FM.PurchasePending() then notes[#notes + 1] = STATE_TEXT.other end
     if InCombat() then notes[#notes + 1] = STATE_TEXT.combat end
     return "Buyout: " .. FM.MoneyFull(found.buyout, color), HINT .. table.concat(notes, HINT .. ". ") .. "|r"
 end
@@ -141,7 +143,7 @@ local function Render()
     if B.note and B.state ~= "found" and B.state ~= "bought" then line2 = ORANGE .. B.note .. "|r" end
     window.line1:SetText(line1)
     window.line2:SetText(line2)
-    B.buyEnabled = CanBuy()
+    B.buyEnabled, B.waits = CanBuy(), FM.PurchasePending() ~= nil
     local check = Lost() and FM.ListHeldBy() ~= "upgrade" and not InCombat()
     window.buy:SetText(check and "Check" or "Buy")
     window.buy:SetEnabled(B.buyEnabled or check)
@@ -183,6 +185,12 @@ local function KeepList()
         return Search(B.row, true)
     end
     Render()
+end
+
+-- A listing is shown and Buy, or why it is off, is not what the window drew: a purchase of another listing, from here or from
+-- the Buying tab, began or ended since (FRV-1045)
+local function Outdated()
+    return B.state == "found" and (CanBuy() ~= B.buyEnabled or (FM.PurchasePending() ~= nil) ~= B.waits)
 end
 
 ---------------------------------------------------------------- the window
@@ -307,6 +315,7 @@ local function Build()
         if B.state == "searching" then Render() end
         if B.state == "found" then Unsure() end
         KeepList()
+        if Outdated() then Render() end
     end)
     f:Hide()
     if FM.LayerRegister then FM.LayerRegister(f, "market", false, Place) end

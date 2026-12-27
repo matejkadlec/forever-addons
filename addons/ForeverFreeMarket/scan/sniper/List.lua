@@ -1,4 +1,4 @@
-local addonName, FM = ... -- (not "local _": AddFromTable sets the global _, as before the split, FRV-1071)
+local _, FM = ...
 
 -- What changes the sniped items: added, updated, paused and removed in the window, sent from the marketplace's table or as a
 -- pick's whole plan, and following a new plan

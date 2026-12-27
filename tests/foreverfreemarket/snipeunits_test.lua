@@ -83,6 +83,7 @@ H.test("max units: an item without a plan from the marketplace asks in the dialo
     -- an item with a number of its own is no item without a plan: a new price keeps the number
     H.eq(FM.SnipeFromTable(key, 6500, nil, "add"), true, "a new price for it")
     H.same({ FM.SnipeSaved(key).p, FM.SnipeSaved(key).n, #asked }, { 6500, 2, 1 }, "its number kept, no second dialog")
+    H.eq(rawget(env, "_"), nil, "a sniped item sent again writes no global _ (FRV-1135)")
 end)
 
 H.test("max units: \"Add it and focus max units\" adds it, opens the window focused, buys nothing until a number", function()

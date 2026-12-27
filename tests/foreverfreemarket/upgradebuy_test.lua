@@ -14,6 +14,8 @@
 --   * the client sells only from its last item search (FRV-1123): another item searched, the row is looked up again before
 --     Buy is on, by itself until a minute after the last click here, then by the button ("Check"); a click the client did not
 --     take is looked up again too, after two in a row the window opens the item in the AH's own window
+--   * while a purchase of another listing is on its way Buy is off and the window says why; it follows within a second when
+--     that one begins or ends, without a click or a new search (FRV-1045)
 --   * the game blocking PlaceBid turns Buy off for the session and offers the item on the Buy tab (FRV-503)
 --   * no answer to the search says so; the window closed, its request is dropped; closing the AH closes the window
 --   * the item's own tooltip on hover keeps Pawn's lines when the item's data arrives while it shows (FRV-961)
@@ -503,6 +505,49 @@ H.test("upgrade buy: another item searched since: looked up again before Buy is 
     H.same({ #ah.sent, #ah.Bids() }, { 3, 0 }, "the click looks it up")
     Answer(FM, env, ah)
     H.same({ window.buy:GetText(), ah.Buy(), #ah.Bids() }, { "Buy", true, 1 }, "then Buy buys")
+end)
+
+H.test("upgrade buy: another purchase on its way: Buy off and why, on again within a second after it ended (FRV-1045)", function()
+    local WAITS = "Buy waits: another purchase waits for its answer"
+    local FM, env, ah, w, sent
+    local function State()
+        local state = FM.UpgradeBuyState()
+        return { state.state, state.buy, Plain(state.line2):find(WAITS, 1, true) ~= nil }
+    end
+    for _, money in ipairs({ 5000, 40262 }) do -- (with 50s the listing is too dear: only the reason goes)
+        FM, env, ah, w = Load()
+        w.money = money
+        -- Buy on another item, whose answer never comes
+        local blade = w.OtherPosts(OTHER_ITEM, 500, 1, nil, { bid = false })
+        FM.UpgradeBuyOpen({ id = "2488:", key = "2488", itemID = OTHER_ITEM, bonus = "", name = "Gladius", quality = 1, price = 500 })
+        H.eq(w.Search(OTHER_ITEM, 10), true, "(the other item is searched)")
+        FM.live["2488"] = { t = env.clock, kind = "i", list = { { auctionID = blade.id, unit = 500, qty = 1, bonus = "" } }, bonus = { [""] = { { 500, 1 } } } }
+        ah.waits, ah.ended = nil, { how = "answered", t = env.clock }
+        FM.UpgradeCheckEnded("2488", nil)
+        w.nextLost.bid = true
+        H.same({ State(), ah.Buy() }, { { "found", true, false }, true }, "the other item is clicked")
+        -- the window on the greaves meanwhile
+        ah.List(Auction(3, "12733", 8800))
+        FM.UpgradeBuyOpen(Row(FM))
+        Answer(FM, env, ah, nil, nil, true)
+        H.same(State(), { "found", false, true }, "Buy off, the window says why")
+        sent = #ah.sent
+        H.eq(w.Until(function() return FM.PurchasePending() == nil end, 11), true, "(the other one ends without an answer)")
+        w.Run(1)
+        H.same({ State(), #ah.sent }, { { "found", money > 8800, false }, sent }, "the reason gone and Buy on, no click and no search")
+    end
+    -- the other way round: Buy is on, then a purchase of the Buying tab begins
+    ah.List(Auction(3, "12733", 8800), Auction(6, "12724", 8900))
+    local other = Row(FM)
+    other.id, other.bonus = "7542:12724", "12724"
+    FM.UpgradeBuyOpen(other)
+    Answer(FM, env, ah, nil, nil, true)
+    H.same(State(), { "found", true, false }, "Buy on")
+    w.nextLost.bid, w.inClick = true, true
+    FM.PurchaseAuction({ key = "7542", auctionID = 3, buyout = 8800, listed = 1, variant = "12733", owner = "buy", on = function() end })
+    w.inClick = nil
+    w.Run(1)
+    H.same(State(), { "found", false, true }, "Buy off while the Buying tab's purchase is on its way, and why")
 end)
 
 H.test("upgrade buy: a blocked PlaceBid turns Buy off for the session and offers the Buy tab", function()
