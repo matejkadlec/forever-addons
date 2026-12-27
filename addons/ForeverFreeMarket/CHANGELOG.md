@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.245.15
+
+- **Picks:** when you hold cheap units of an item, its pick no longer adds as many new ones as fit just because yours earn well. If one more unit earns less than the deposit of an 8 hour listing, the pick now makes or buys new ones only up to half of what it would list, and still lists all of yours. Until now the extra units lowered what the pick earned
+- Internal: the plan log no longer keeps the same plan twice after a `/reload`
+
 ## 1.245.14
 
 - **Profit:** when you cancel or buy an auction right after you posted one, before the Auction House has answered the post, the post keeps the deposit the game quoted for it. Until now that deposit was lost and had to be estimated

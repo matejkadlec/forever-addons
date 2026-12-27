@@ -2666,7 +2666,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Listing length (below) on the pick's own units, their margin (what you hold at what it cost you) and what you list
     already; never 24h, and 8h when its deposit or buyers are not known. A wait's is the one at its target. A batch that is
     whole only because it goes up for 2h keeps 2h with less gold than it asks for, unless no more than half of it is left
-    or its own units earn the 8h deposit (what you hold cost you less than one more now).
+    or its units earn the 8h deposit together (what you hold cost you less than one more now). Then it lists for 8h, and
+    since 1.245.15 (FRV-873) makes or buys new units only up to half the batch, because one more unit still earns less than
+    that deposit; everything you hold is listed all the same ("Margin 15s of a new one under the 8h deposit 20s: new ones
+    only up to half, 9"). When so few are no pick (they earn less than your Profit), the whole batch stays; an amount you set
+    is made as you set it.
     A flip (Underpriced, Buy-out, Dip, a Dip's units that wait) and the Flip tab stay at 8h. The action, the Deposit line and
     the Sells lines name it ("list 4 at 2g 10s for 2h", "about 60% in 2h", "60% in 2h, 4 of 5 of what 8h would sell: 75% of
     one listing (...)"), and a 2h pick says why: "2h: an unsold unit loses 10c in place of 40c, and 4 of 5 sales of a listing
@@ -7857,8 +7861,9 @@ Picks skip).
   order and the plan to be measured later against what sold, FRV-125), one line each: t = when it was planned, kind
   `craft` (Craft and sell) / `wait` (Craft and wait) / `stock` / `swait` (Stock, wait) / `learn` / `vendor` / `flip`,
   batch = the units of its listing, invest and expected in copper (expected at its confidence), conf in %, rank its
-  place, x = `x` for a pick of "Also good, but out of scope"; the same plan as the one logged last is logged again only
-  after an hour, lines older than 14 days go (at most 6,000). Since 1.47 (FRV-154) a pick whose amount you set in the
+  place, x = `x` for a pick of "Also good, but out of scope"; the same plan as the one the character logged last
+  is logged again only after an hour (`planLast` below; until 1.245.15 also after every `/reload`, so older lines hold
+  the same plan twice within an hour), lines older than 14 days go (at most 6,000). Since 1.47 (FRV-154) a pick whose amount you set in the
   table gets a line with x = `e` (`xe` for one out of scope): its batch, invest and expected are those of your number,
   the plan's own line stays as it was. Since 1.57 (FRV-188) the plan made again around your amounts is logged whole:
   your set picks `e` / `xe`, the picks planned around them `r` / `xr` (also in a new plan that keeps set picks in the
@@ -7868,6 +7873,9 @@ Picks skip).
   12th the plan's Picks formula (`ppg`, `optimized`, `pph`); a line without it is of a plan of Maximize PPG, and the
   same plan with another formula is another plan to log. Since 1.220 (FRV-830) a pick listed for 2h has a 13th field, `2`; a
   line without it is of an 8h listing, and the same plan with another length is another plan to log
+* `planLast` (1.245.15, FRV-891) `{ [character] = { sig, at } }`: the plan each character logged last in `plans`: at = when
+  (seconds), sig = its formula and picks as text, compared with the next plan's. An entry older than an hour goes with the
+  next plan that is logged. The line of one pick made again for an amount of yours is no plan and changes nothing here
 * `dipWaits` (1.76, FRV-248) `{ ["key@character"] = { k, c, t, z, p, h, s, b } }`: the Dip picks of your plans, one entry
   per item and character, so units bought for one wait at its target after the item leaves the Flip tab: k = the
   item's key, c = the character, t = the time of the plan (seconds; a

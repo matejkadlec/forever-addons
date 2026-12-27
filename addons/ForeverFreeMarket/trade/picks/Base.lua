@@ -13,7 +13,8 @@ local _, FM = ...
 --     deposit of the pick's length (2h or 8h, FRV-830), twice for a commodity whose margin is 4 deposits of 8h
 --     or more; at most the room on the AH and 100 units (an item) or 200 (a commodity), less what you list
 --   * its length: 2h or 8h by the length rule (FM.ListingLength, FRV-828, FRV-830; FM.PickListing), a flip's always 8h; the
---     batch stays the one of 8h, a 2h listing sells 0.8 of its share (a commodity 0.75) and loses the 2h deposit
+--     batch stays the one of 8h, a 2h listing sells 0.8 of its share (a commodity 0.75) and loses the 2h deposit; an 8h
+--     one whose new units earn less than the 8h deposit makes them only up to half the batch, whatever yours cost (FRV-873)
 --   * buyers per day come from units that left the AH while nothing cheaper stayed listed (soldLow,
 --     since 1.4; older records: early-gone units x0.3 with relist bursts capped); the first batch and the stock
 --     check use them

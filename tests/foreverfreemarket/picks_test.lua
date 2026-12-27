@@ -50,8 +50,8 @@ end
 
 -- Loads the AddOn with a market: `buyers` = units bought per 6h by item, the rows by tab; files: other files than FILES.
 -- The items sold before (H.SoldBefore: batches of half the buyers of 8h), unless unsold: then a pick is a first batch
-local function Setup(buyers, settings, gold, files, unsold)
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", files or FILES)
+local function Setup(buyers, settings, gold, files, unsold, saved)
+    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", files or FILES, saved and function(env) env.ForeverMarketDB = saved end)
     if not unsold then H.SoldBefore(FM) end
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
@@ -2334,6 +2334,92 @@ H.test("plan log: a plan's picks are logged, the same plan again after an hour, 
     Run(61)
     H.eq(#r.plans, 2, "logged again after the hour, the line of 15 days ago gone")
     H.eq(FM.Dec(FM.Split(r.plans[1], ",")[1]), NOW_MINUTES, "the oldest line left is the first plan's")
+end)
+
+-- FRV-891. Rule: the plan a character logged last counts over a /reload and a login too (it is saved with the realm's data),
+-- each character's own; a plan that changed is logged at once, the same one after an hour; the line of a pick made again
+-- alone (FM.RemakePick) does not count as the plan logged last
+local function Copied(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[k] = Copied(x) end
+    return out
+end
+
+-- A session on this saved data (nil: a new player's), as this character (nil: the test's own)
+local function LogSession(saved, name)
+    local FM, env, r = Setup({ ["100"] = 27 }, nil, nil, nil, nil, saved and Copied(saved))
+    if name then FM.PlayerName = function() return name end end
+    -- a plan so many minutes after the first one, its craft with so many circulating a day (nil: 43); the lines logged by it
+    local function Run(later, circulate)
+        local before = #(r.plans or {})
+        env.clock = FM.EPOCH + (NOW_MINUTES + later) * 60
+        local out = { crafts = { Craft("100", circulate or 43) } }
+        local done = false
+        FM.ComputePicks(out, { view = View(), sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES + later,
+            set = FM.SetPickList() }, function() done = true end)
+        env.FlushTimers()
+        H.eq(done, true, "the pass finished")
+        return #r.plans - before, out
+    end
+    return Run, env, FM, r
+end
+
+H.test("plan log: the same plan again after a /reload is logged only after an hour, another plan at once (FRV-891)", function()
+    local Run, env = LogSession()
+    H.eq(Run(0), 1, "the first session's plan")
+    for i = 1, 3 do
+        Run, env = LogSession(env.ForeverMarketDB)
+        H.eq(Run(i * 10), 0, "the same plan after /reload " .. i)
+    end
+    Run = LogSession(env.ForeverMarketDB)
+    H.eq(Run(40, 20), 1, "a different plan after a /reload: at once")
+    Run, env = LogSession(env.ForeverMarketDB)
+    H.eq(Run(61), 1, "the same plan more than an hour after its lines: logged")
+    H.eq(Run(90), 0, "and its hour starts again")
+end)
+
+H.test("plan log: each character's last plan is its own, over a change of the character too (FRV-891)", function()
+    local Run, env = LogSession(nil, "Anna")
+    H.eq(Run(0), 1, "Anna's plan")
+    local Bert, env2 = LogSession(env.ForeverMarketDB, "Bert")
+    H.eq(Bert(5), 1, "the same picks as Bert's plan")
+    local r
+    Run, env, _, r = LogSession(env2.ForeverMarketDB, "Anna")
+    H.eq(Run(10), 0, "Anna again, the same plan")
+    H.eq(Run(70, 20), 1, "a new one after the hour")
+    H.same({ r.planLast.Anna ~= nil, r.planLast.Bert }, { true, nil }, "an entry is kept for its hour")
+    -- a clock behind the entry's (another PC, a wrong clock) and broken data are no plan logged last
+    Run, env = LogSession(env.ForeverMarketDB, "Anna")
+    H.eq(Run(30, 20), 1, "an entry of the future")
+    for _, broken in ipairs({ "x", { Anna = 5 }, { Anna = { sig = 1, at = "y" } }, { [3] = {} } }) do
+        Run, env, _, r = LogSession(env.ForeverMarketDB, "Anna")
+        r.planLast = broken
+        H.eq(Run(31, 20), 1, "broken: logged")
+        H.eq(type(r.planLast.Anna.at), "number", "and mended")
+    end
+end)
+
+H.test("plan log: a pick made again for an amount of yours does not make the plan before it count as new (FRV-891)", function()
+    local Run, env, FM, r = LogSession()
+    local lines, out = Run(0)
+    H.eq(lines, 1, "the plan's pick")
+    out.t, out.pickAt, out.pickT = env.clock, env.clock, env.clock
+    r.last, FM.trade, FM.sources = { t = env.clock, fp = {} }, out, { profs = {} }
+    local replan = FM.ReplanPicks
+    FM.ReplanPicks = function(edited, shown, extra, place) return replan(edited, shown or View(), extra, place) end
+    local function Set(n)
+        local before = #r.plans
+        H.eq(FM.SetPickAmount("100", n), true, "set to " .. tostring(n))
+        env.FlushTimers()
+        return #r.plans - before
+    end
+    H.eq(Set(5), 1, "your 5: its own line")
+    H.eq(FM.Split(r.plans[#r.plans], ",")[10], "e", "marked as yours")
+    Set(nil)
+    H.eq(Run(10), 0, "your number taken away: the plan logged 10 minutes ago")
+    Run = LogSession(env.ForeverMarketDB)
+    H.eq(Run(20), 0, "after a /reload too")
 end)
 
 -- FRV-44: what Shift-click and the row menu send to the sniper. Rule: every AH purchase of the plan with its planned

@@ -300,9 +300,12 @@ FM.PickKind = PlanKind
 -- "optimized" or "pph", its 11th field then empty when the pick is no flip; a line without it is of a plan before
 -- 1.103, ordered by score per gold; FRV-830 adds ",2" to a pick listed for 2h, a line without it is of an 8h listing).
 -- A plan with the same formula, picks,
--- kinds, batches, lengths and marks as the one logged last is logged again only after an hour; lines older than 14 days go
-local lastPlan = { sig = nil, at = 0 }
-local function LogPlan(all, around)
+-- kinds, batches, lengths and marks as the one its character logged last is logged again only after an hour, also in another
+-- session (FRV-891: R.planLast = { [character] = { sig, at } }, an entry for its hour); lines older than 14 days go.
+-- one: the line of one pick made again alone (FM.RemakePick), which never counts as the plan logged last; the same line
+-- again before the next plan is not logged for an hour either (lastOne)
+local lastOne = { sig = nil, at = 0 }
+local function LogPlan(all, around, one)
     local r = FM.R()
     if type(r.plans) ~= "table" then r.plans = {} end
     local picks = {}
@@ -316,9 +319,25 @@ local function LogPlan(all, around)
     end
     local formula = PP.P.formula or "ppg"
     local sig = formula .. "|" .. table_concat(parts, ";")
-    if sig == lastPlan.sig and PP.P.now - lastPlan.at < PLAN_SAME_MINUTES * 60 then return end
-    lastPlan.sig, lastPlan.at = sig, PP.P.now
     local stamp, char = FM.Stamp(PP.P.now), FM.PlayerName()
+    local function InHour(e)
+        local age = type(e) == "table" and type(e.at) == "number" and PP.P.now - e.at
+        return age and age >= 0 and age < PLAN_SAME_MINUTES * 60
+    end
+    local last = type(r.planLast) == "table" and r.planLast or {}
+    local before = lastOne
+    if not one then before = last[char] end
+    if InHour(before) and before.sig == sig then return end
+    if one then
+        lastOne.sig, lastOne.at = sig, PP.P.now
+    else
+        lastOne.sig = nil
+        for who, e in pairs(last) do
+            if not InHour(e) then last[who] = nil end
+        end
+        last[char] = { sig = sig, at = PP.P.now }
+        r.planLast = last
+    end
     for i, p in ipairs(picks) do
         local fields = { stamp, char, p.key, PlanKind(p), tostring(math_floor(p.batch or 0)),
             tostring(math_floor((p.invest or 0) + 0.5)), tostring(math_floor((p.expected or 0) + 0.5)),

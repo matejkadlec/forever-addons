@@ -5,7 +5,8 @@
 --   * a 2h listing sells 0.8 of what an 8h one does (a commodity 0.75), the rest loses the 2h deposit; its Expected, its
 --     Deposit line and the plan's deposits count that
 --   * a margin under the 8h deposit halves the batch only when it is under the deposit of the pick's own length too; a batch
---     that is whole that way goes up for 2h, unless its own units (what you hold at what it cost you) earn the 8h deposit
+--     that is whole that way goes up for 2h, unless its own units (what you hold at what it cost you) earn the 8h deposit:
+--     then it goes up for 8h, makes or buys new units only up to half the batch, and still lists every unit you hold (FRV-873)
 --   * the action, the Sells lines and one line that says why name the length; an 8h pick's numbers and texts stay as before
 --   * a flip pick (Underpriced, Buy-out, Dip) lists for 8h, and so do a Dip's units that wait
 --   * a plan that is held and "Keep edits" keep a pick's length; a new plan chooses again
@@ -195,6 +196,76 @@ H.test("pick length: a whole batch whose own units earn more than the 8h deposit
     end
     H.same(Of(2000), { 8, 18, 18 * 2000, Listing(18, 0.75, 7500, 2000) }, "bought at 20s: all 18 for 8h")
     H.same(Of(8000), { 2, 18, 18 * 500, Listing(18, 0.6, 1500, 500) }, "bought at 80s: for 2h")
+end)
+
+-- You hold n of 301, bought at `paid` each
+local function Hold(FM, n, paid)
+    FM.Owned = function(key) if key == "301" then return n, n, n, n end return 0, 0, 0, 0 end
+    FM.PaidBasis = function(_, units) return units, units * paid end
+end
+
+-- FRV-873's example: one more costs 79s to craft (16s of margin) under the 8h deposit of 60s, over the 2h one of 15s: a
+-- batch of 18, its half 9
+H.test("pick length: cheap units you hold make no new ones pay for 8h (FRV-873)", function()
+    local FM, env = Setup({ ["301"] = 6000 })
+    Hold(FM, 12, 1000)
+    local picks, out = Plan(FM, env, { crafts = { Craft("301", 7900) } })
+    local p = picks["301"]
+    H.eq(p ~= nil, true, "a pick, not " .. Plain(out.pickWhy["301"]))
+    H.same({ p.kind, p.runs or 0, p.listHours, p.listUnits, p.deposit }, { "stock", 0, 8, 12, 12 * 6000 },
+        "the 12 you hold for 8h, none made: they are more than half of 18")
+    local q = FM.SellShare(12, 0, 108, false, 10000, 10000, "301")
+    H.eq(Raw(p), Listing(12, q, 8500, 6000), "Expected: what the 12 earn alone")
+    -- (18 of them, 6 made, brought 13.5 x (85s x 12 + 16s x 6) / 18 less 4.5 x 60s)
+    H.eq(Raw(p) > Listing(18, 0.75, (12 * 8500 + 6 * 1600) / 18, 6000), true, "more than with 6 made")
+end)
+
+H.test("pick length: with fewer cheap units than half the batch, new ones only up to the half (FRV-873)", function()
+    local FM, env = Setup({ ["301"] = 2000 })
+    Hold(FM, 5, 1000)
+    local p = Plan(FM, env, { crafts = { Craft("301", 8000) } })["301"]
+    local q = FM.SellShare(9, 0, 108, false, 10000, 10000, "301")
+    H.same({ p.kind, p.runs, p.listHours, p.listUnits, p.deposit }, { "craft", 4, 8, 9, 9 * 2000 }, "4 made and your 5, for 8h")
+    H.eq(Raw(p), Listing(9, q, (5 * 8500 + 4 * 1500) / 9, 2000), "Expected")
+    H.eq(HasNote(p, "Margin"), "Margin 15s 00c of a new one under the 8h deposit 20s 00c: new ones only up to half, 9", "why")
+end)
+
+H.test("pick length: a vendor resell buys new units only up to half the batch too (FRV-873)", function()
+    local FM, env = Setup()
+    Hold(FM, 5, 1000)
+    local function Of()
+        local vendor = { key = "301", sell = 10000, usual = 10000, vendorUnit = 8000, offer = { where = "Vendor, Zone" }, qty = 200,
+            own = 0, sold12 = 200 }
+        local picks, out = Plan(FM, env, { crafts = {}, vendor = { vendor } })
+        local p = picks["301"]
+        H.eq(p ~= nil, true, "a pick, not " .. Plain(out.pickWhy["301"]))
+        return p
+    end
+    local p = Of()
+    H.same({ p.kind, p.invest, p.listHours, p.listUnits, p.deposit }, { "vendor", 4 * 8000, 8, 9, 9 * 2000 }, "4 bought and your 5, for 8h")
+    H.eq(HasNote(p, "of a new one under the 8h deposit") ~= nil, true, "why")
+end)
+
+H.test("pick length: the whole batch stays when half of it is no pick (FRV-873)", function()
+    -- the 13 made and your 5 earn 6g 20s together, 4 and your 5 only 4g 85s
+    local function Of(amount)
+        local FM, env = Setup({ ["301"] = 2000 }, { tableProfitManual = true, tableProfitPctOn = false, tableProfitAmount = amount })
+        Hold(FM, 5, 1000)
+        local picks, out = Plan(FM, env, { crafts = { Craft("301", 8000) } })
+        local p = picks["301"]
+        H.eq(p ~= nil, true, "a pick, not " .. Plain(out.pickWhy["301"]))
+        return { p.kind, p.runs, p.listHours, p.listUnits, HasNote(p, "of a new one") ~= nil }
+    end
+    H.same(Of(48000), { "craft", 4, 8, 9, true }, "4g 80s a pick at least: up to the half")
+    H.same(Of(50000), { "craft", 13, 8, 18, false }, "5g a pick at least: all 18")
+end)
+
+H.test("pick length: a number of yours stands over the half (FRV-873)", function()
+    local FM, env = Setup({ ["301"] = 2000 })
+    Hold(FM, 5, 1000)
+    FM.SaveSetPick("301", { n = 10, from = "craft", pos = 1, since = env.clock, at = env.clock, held = 5 })
+    local p = Plan(FM, env, { crafts = { Craft("301", 8000) } })["301"]
+    H.same({ p.runs, p.amountSet, p.listHours, HasNote(p, "of a new one") }, { 10, true, 8, nil }, "your 10 are made, no word of a half")
 end)
 
 H.test("pick length: a commodity sells 3 of 4 of its 8h share in 2h", function()

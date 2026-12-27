@@ -329,7 +329,9 @@ end
 -- In a risen market (row.sellSrc "blend", FRV-784) row.sell is the price for one unit: the pick's units count at the price
 -- for as many as it lists (sell, FM.CountAt), and P.most keeps it to that many units, at least one craft's (the smaller
 -- tries of EvaluateKind; P.judged tells it the units this one was judged at)
-local function EvaluateCraft(c)
+-- half: judged again with new units only up to so many in all, every unit you hold still listed (FRV-873, FM.PickListing);
+-- when that gives no pick the whole batch stays
+local function EvaluateCraft(c, half)
     local row = c.row
     local makes = row.craft.makes or 1 -- for sure: the room and the batch must hold one craft
     -- a Legacy perk's extra results (FRV-412, Master Chef): values per unit at the average; the plan's units (the batch,
@@ -402,6 +404,7 @@ local function EvaluateCraft(c)
     -- what you hold first (a recipe to level for is information only: nothing of yours goes into it)
     local heldAll = c.kind ~= "level" and HeldOf(row.key) or 0
     local held = math_min(heldAll, batch)
+    if half then b.toHalf, batch = half, math_max(held, math_min(batch, half)) end
     -- a carried pick: the units crafted for it that you still hold go to the AH with it, and of the rest what you held
     -- when its plan was made (heldOwn)
     local crafted, craftedHeld = 0, 0
@@ -545,8 +548,12 @@ local function EvaluateCraft(c)
     local heldGain = held * (costPerItem - heldUnit)
     -- the share of its listing that sells (FRV-441): its units (your number's, FRV-188) and yours listed against its
     -- buyers, at the price they are listed at (a wait's at its target); its length by what they earn together (FRV-830)
-    local L = FM.PickListing(c, row, d, b, items, waiting and waiting.T or row.listAt or sell,
-        (waiting and waiting.T * (1 - AH_CUT) or sellNet) - costPerItem + heldGain / items)
+    local new = (waiting and waiting.T * (1 - AH_CUT) or sellNet) - costPerItem -- what a new one earns
+    local L = FM.PickListing(c, row, d, b, items, waiting and waiting.T or row.listAt or sell, new + heldGain / items, not carry and new)
+    local tried, judged = PP.P.tried, PP.P.judged
+    local fewer = L.half and PP.EvaluateCraft(c, L.half)
+    if fewer then return fewer end
+    PP.P.tried, PP.P.judged = tried, judged
     local q = L.q
     local notes = {}
     local conf = FM.PickRisenConf(row, Confidence(row, d, b, saturation, notes, plan.trial, sell) * toolConf, notes)
@@ -893,7 +900,8 @@ local function HeldWait(row, d)
     return w and w.pays and w or nil
 end
 
-local function EvaluateVendor(c)
+-- half: as EvaluateCraft's (FRV-873)
+local function EvaluateVendor(c, half)
     local row = c.row
     local d = Demand(row.key)
     -- an amount you set for this pick in the table (FRV-154, FRV-188: P.want, what it still buys of your number): it
@@ -916,6 +924,7 @@ local function EvaluateVendor(c)
     local cap = math_min(PP.P.perPick, PP.P.budgetLeft)
     local heldAll = HeldOf(row.key)
     local held = math_min(heldAll, math_max(0, units))
+    if half then b.toHalf, units = half, math_max(held, math_min(units, half)) end
     local n = math_floor(math_min(units - held, row.offer.limited or math.huge, cap / unit))
     if want then n = math_floor(math_min(want, row.offer.limited or math.huge)) end
     if n < 1 then
@@ -938,7 +947,9 @@ local function EvaluateVendor(c)
             .. FM.PickShareNote(n < math_min(units - held, row.offer.limited or math.huge))
     end
     -- the share that sells (FRV-441) and the length, by what they earn together (FRV-830)
-    local L = FM.PickListing(c, row, d, b, items, row.sell, all / items)
+    local L = FM.PickListing(c, row, d, b, items, row.sell, all / items, m)
+    local fewer = L.half and EvaluateVendor(c, L.half)
+    if fewer then return fewer end
     local q = L.q
     local expected = ListingExpected(items, m, L.dep, q)
     local heldPart = q * held * (unit - heldUnit)

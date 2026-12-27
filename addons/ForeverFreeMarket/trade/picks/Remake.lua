@@ -439,7 +439,7 @@ function FM.RemakePick(out, ctx, key, e)
             if e.grow > 0 and p.amount <= old.amount then return nil, "no more of it can be bought now" end
         elseif e then
             ShowSet(p, c)
-            local logged, err = pcall(LogPlan, { p }, true) -- one line of it: the plan's own lines stay
+            local logged, err = pcall(LogPlan, { p }, true, true) -- one line of it: the plan's own lines stay
             if not logged and geterrorhandler then geterrorhandler()(err) end
         end
         return p
