@@ -33,6 +33,7 @@ An AddOn for **WoW: Forever** with small changes to the game's own maps: the siz
 
 ## Good to know
 
+- **With Mapster or Leatrix Maps:** both have a size for the arrow on the world map too. While `Custom world map arrow size` is on, the size set here counts; switch it off and theirs is back at once
 - Values are rounded to the steps of the settings page: text sizes to whole numbers, the world map arrow to 0.05, the minimap arrow to 0.1
 - The AddOn shares a small piece of code with the other Jim's Forever AddOns: one minimap button "Jim's Forever AddOns" (an orange J; click: their overview page, right-click: a menu of their settings), one line at login, and `/jfa`, the list of them with their versions. `Show minimap button` on the overview page hides the button
 

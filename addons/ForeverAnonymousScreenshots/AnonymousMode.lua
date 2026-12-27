@@ -2,7 +2,8 @@ local addonName, FAS = ...
 
 -- Anonymous mode for screenshots (/fas, FRV-224): hides the names of players and their pets everywhere and, unless
 -- "Also hide the chat windows" is off, the chat windows. One switch for all characters (FRV-580). Turning it off puts
--- back exactly what was there before. NPC names stay, they identify no one.
+-- back exactly what was there before. NPC names stay, they identify no one. Companions (small pets) show their owner's
+-- name below their own, so they hide too, and with them the names of critters: the game has one CVar for both (FRV-1189).
 --   * Floating names and friendly player nameplates are CVars the client saves. Each one is read before it is set
 --     to 0 and its value is kept in the saved data's anonCVars (per character for the CVars the game keeps per
 --     character, else for the account), so a /reload, relog or crash with the mode on still restores the values
@@ -31,8 +32,10 @@ local issecretvalue = issecretvalue or function()
 end
 
 -- Name CVars: the Names section of Blizzard_SettingsDefinitions_Frame/Nameplates.lua ("My surname" only while
--- surnames are on), the pet, guardian, totem and guild names Blizzard_Commentator switches too, and the friendly
--- player nameplates with their minions, pets, guardians and totems (enemy nameplates stay: NPCs use them too)
+-- surnames are on; "Critters and Companions" is UnitNameNonCombatCreatureName), the pet, guardian, totem and guild names
+-- Blizzard_Commentator switches too, and the friendly player nameplates with their minions, pets, guardians and totems
+-- (enemy nameplates stay: NPCs use them too)
+local COMPANION_CVAR = "UnitNameNonCombatCreatureName"
 local NAME_CVARS = {
     "UnitNameOwn",
     "UnitSurnameOwn",
@@ -47,6 +50,7 @@ local NAME_CVARS = {
     "UnitNameEnemyGuardianName",
     "UnitNameEnemyTotemName",
     "UnitNamePlayerGuild",
+    COMPANION_CVAR,
     "nameplateShowFriendlyPlayers",
     "nameplateShowFriendlyPlayerMinions",
     "nameplateShowFriendlyPlayerPets",
@@ -266,7 +270,9 @@ FAS.NoteNormalNames = NoteNormalCVars
 
 -- How the account's or this character's CVars stand against the copy: { noted, on = how many are normally on,
 -- hidden = all of those are 0 now, values = [cvar] = normal value of those }. Without a copy the game's defaults are the
--- normal values, and hidden asks for every CVar to be 0.
+-- normal values, and hidden asks for every CVar to be 0. A name the copy does not know (it is older than the CVar's place
+-- in NAME_CVARS) says nothing about a lost session, nor do the companions without a copy (earlier versions never hid
+-- them): when the others show one, it gets the game's default if it is hidden, and stays as it is if not.
 local function CompareWithNormal(perCharacter)
     local normal = GetValues("anonNormal", perCharacter, false)
     local group = { noted = normal ~= nil, on = 0, hidden = true, values = {} }
@@ -277,16 +283,20 @@ local function CompareWithNormal(perCharacter)
     for _, name in ipairs(NAME_CVARS) do
         local value, isPerCharacter, default = GetCVarState(name)
         if value and isPerCharacter == perCharacter then
-            local wanted = default
-            if normal then
-                wanted = normal[name] or "0"
-            end
-            if wanted ~= "0" then
-                group.on = group.on + 1
-                group.values[name] = wanted
-            end
-            if value ~= "0" and (wanted ~= "0" or not normal) then
-                group.hidden = false
+            local noted = normal and normal[name]
+            local wanted = noted or default
+            if not noted and (normal or name == COMPANION_CVAR) then
+                if value == "0" and wanted ~= "0" then
+                    group.values[name] = wanted
+                end
+            else
+                if wanted ~= "0" then
+                    group.on = group.on + 1
+                    group.values[name] = wanted
+                end
+                if value ~= "0" and (wanted ~= "0" or not normal) then
+                    group.hidden = false
+                end
             end
         end
     end
@@ -347,10 +357,17 @@ local function ResetCVars()
         if value then
             local bucket = GetBucket(perCharacter, false)
             local normal = GetValues("anonNormal", perCharacter, false)
-            -- the mode saved what it hid here, so a CVar without a saved value was 0 before it
-            wanted[name] = bucket and bucket[name] or normal and normal[name] or bucket and "0" or default
-            defaults[name] = default
-            anyOn = anyOn or wanted[name] ~= "0"
+            local known = bucket and bucket[name] or normal and normal[name]
+            if not known and (bucket or normal) and value ~= "0" then
+                -- shown, and nothing saved about it (saved data from before the CVar was in NAME_CVARS): it stays, and
+                -- says nothing about the others
+                wanted[name], defaults[name] = value, value
+            else
+                -- the mode saved what it hid here, so a CVar without a saved value was 0 before it
+                wanted[name] = known or bucket and "0" or default
+                defaults[name] = default
+                anyOn = anyOn or wanted[name] ~= "0"
+            end
             isUnchanged = isUnchanged and value == wanted[name]
             if value == "0" and default ~= "0" then
                 offNames[name] = default
@@ -517,7 +534,17 @@ local function SetRegionHidden(region, hide)
     end
 end
 
--- A player or a player's pet or minion; NPC identity can be secret while restricted, those keep their names
+-- A player's companion (small pet): the game's own answer, else the owner's GUID, which is secret while restricted
+local function IsCompanion(unit)
+    local isCompanion = UnitIsBattlePetCompanion(unit)
+    if not issecretvalue(isCompanion) and isCompanion then
+        return true
+    end
+    local ok, owner = pcall(UnitOwnerGUID, unit)
+    return ok and not issecretvalue(owner) and type(owner) == "string" and string_match(owner, "^Player%-") ~= nil
+end
+
+-- A player or a player's pet, minion or companion; NPC identity can be secret while restricted, those keep their names
 local function IsPlayerOrPet(unit)
     if issecretvalue(unit) or type(unit) ~= "string" then
         return false
@@ -530,7 +557,7 @@ local function IsPlayerOrPet(unit)
     if issecretvalue(isPlayer) or issecretvalue(controlled) then
         return false
     end
-    return (isPlayer or controlled) and true or false
+    return (isPlayer or controlled or IsCompanion(unit)) and true or false
 end
 
 -- A unit frame's or compact frame's name: only read from the frame, the font string gets its alpha
@@ -663,7 +690,27 @@ end
 -- Tooltips: player and pet tooltips are stopped before Blizzard shows them
 --------------------------------------------------------------------------------
 
--- Whether tooltip data shows a player, a player's pet or a player's corpse
+-- Whether a unit's tooltip has a line that names its owner ("<name>'s Companion", Pet, Minion). An owner that is known to
+-- be no player does not count, one that cannot be read does.
+local function HasPlayerOwnerLine(data)
+    local ownerType = Enum.TooltipDataLineType and Enum.TooltipDataLineType.UnitOwner
+    local lines = data.lines
+    if not ownerType or issecretvalue(lines) or type(lines) ~= "table" then
+        return false
+    end
+    for _, line in ipairs(lines) do
+        local lineType = not issecretvalue(line) and type(line) == "table" and line.type
+        if not issecretvalue(lineType) and lineType == ownerType then
+            local owner = line.guid
+            if issecretvalue(owner) or type(owner) ~= "string" or string_match(owner, "^Player%-") then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- Whether tooltip data shows a player, a player's pet, minion or companion, or a player's corpse
 local function IsHiddenTooltipData(data)
     if not IsActive() or issecretvalue(data) or type(data) ~= "table" then
         return false
@@ -681,6 +728,9 @@ local function IsHiddenTooltipData(data)
     end
     if dataType ~= types.Unit then
         return false
+    end
+    if HasPlayerOwnerLine(data) then
+        return true
     end
     local guid = data.guid
     if issecretvalue(guid) or type(guid) ~= "string" then
