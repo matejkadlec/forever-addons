@@ -44,7 +44,9 @@ local PackFill, PackPer12h = TC.PackFill, TC.PackPer12h
 --                strategy alone, of units at most 40% of usual and 5g in all, its listing counted at 60% sold in 8h
 --   Dip          the same gates, no Buy-out: buy one batch of the cheapest units with the margin and list them once the
 --                price is back at 95% of the usual price; only behind at most 24 hours of buyers (the units of others
---                still under the target), its chances and hours from that depth (FLIP.WAIT). A dear item (usual price
+--                still under the target), its chances and hours from that depth, a commodity's also from a slide before
+--                it (FLIP.WAIT, FRV-852). A commodity's clean Dip (FRV-853: no slide before it, at most 8 hours of
+--                buyers left under the target) buys two batches. A dear item (usual price
 --                over 5g, never a commodity; FRV-310, FRV-311, measured in FRV-308: its Dips lost 35% by the strict
 --                count): only at 70% of usual or under, and not after a slide (the median robust price of the 24
 --                hours before the newest record under 95% of usual: the usual price follows a lower price days late).
@@ -92,6 +94,11 @@ local FLIP = {
     DEPOSIT_SHARE = 0.07, -- the 8h deposit where none is known: 7% of the price (the median of your sale mails)
     BUYOUT = 2,        -- a Buy-out holds at most 2 batches (two listings' worth): 1 or 2 earned the same, 3 to 6 lost
     HALF = 0.5,        -- a unit beyond one batch counts at half the list price (a buy over one batch sold 40% in 24h)
+    -- a commodity's clean Dip (FRV-853, measured in FRV-832 on 373 Dips with up to 8h of buyers and no slide before them,
+    -- by the strict count): the first batch gained 17%, the second 13%, the third 8%. Two batches in one listing earned 49g
+    -- more than one over those Dips; the second counts at 0.96 of the first's yield (1.13 / 1.17). After a slide, behind
+    -- more buyers and for an item it stays one batch
+    DIP_BATCHES = 2, SECOND = 0.96,
     -- a Dip's listing once the price is back (FRV-341): a unit brings yield x the target after the cut, less deposits
     -- x its 8h deposit. Measured in FRV-357 by the fixed count (the strict count on the hours the records cover,
     -- FRV-355) on 21.8 days, 60 full ladders: an item's Dip brought 0.96 and 0.78 (its halves 0.93 / 0.99 and 0.83 /
@@ -102,19 +109,44 @@ local FLIP = {
     -- buyer in the hours without records
     BACK = { item = { yield = 0.94, deposits = 0.9 }, commodity = { yield = 0.98, deposits = 0.4 },
         shallow = { yield = 1.00, deposits = 0.3 } }, -- a commodity's shallow Dip (FRV-319): its own pair (FRV-375)
-    DEPTH_NEAR = 8,    -- hours of buyers under a Dip's target: up to 8 the near cell of WAIT, up to 24 the far one...
+    DEPTH_NEAR = 8,    -- hours of buyers under a Dip's target: up to 8 an item's near cell of WAIT, up to 24 its far one
+                       -- (and a commodity's second batch only up to 8, FRV-853)...
     DEPTH_MAX = 24,    -- ...more: no Dip (it lost 25% by the strict count)
-    -- the chance the price is back at the target within 8h / 24h / 48h and the median hours (FRV-274, 128 dips of the
-    -- full ladders): items up to 8h of buyers 82% / 91% / 100%, 4h; items 8 to 24h 41% / 86% / 97%, 10h; commodities
-    -- 58% / 84% / 94%, 4h and 22% / 63% / 78%, 11h. perDepth (FRV-831, 477 dips on 26 full ladders of 37 days): in a
-    -- commodity's near cell the median grows with the depth, 2.4h, 4.1h, 7.9h and 12h at 0 to 2, 2 to 4, 4 to 6 and 6
-    -- to 8h of buyers: 1.5 times the depth over 4h (2.0 and 1.2 in the halves of the days). An item's does not (2 to
-    -- 4h at every depth of the cell), nor a far cell's (FM.FlipWait)
+    DEAR_COMMODITY = 10000, -- a dear commodity: its usual price over 1g; its Dip has cells of its own (WAIT.dear, FRV-852)
+    -- the chance the price is back at the target within 8h / 24h / 48h and the median hours (FM.FlipWait).
+    -- Items (FRV-274, 128 dips of the full ladders): up to 8h of buyers 82% / 91% / 100%, 4h; 8 to 24h 41% / 86% / 97%,
+    -- 10h; the median does not grow with the depth within a cell (FRV-831).
+    -- Commodities (FRV-852, measured in FRV-832: 1,055 Dips on 112 full ladders from 22 Nov to 22 Dec 2026, Kaplan-Meier,
+    -- so a Dip whose records end early counts up to there): seven cells by the hours of buyers (upTo, inclusive), without
+    -- and after a slide (FM.FlipSlid). dear: a commodity over 1g comes back later at any depth; it rests on 56 Dips
+    -- only, so it counts only where it promises less than the cell of the depth. The cells make the chances and hours
+    -- true, not the gold more: the best 5 Dips of each ladder by Score brought 225g with them against 208g with the two
+    -- cells before, the best one 90g against 144g; a handful of Dips of 40 to 140g each decide such sums
     WAIT = {
         item = { near = { p8 = 0.70, p24 = 0.85, p48 = 0.95, hours = 4 },
             far = { p8 = 0.40, p24 = 0.85, p48 = 0.95, hours = 10 } },
-        commodity = { near = { p8 = 0.60, p24 = 0.85, p48 = 0.93, hours = 4, perDepth = 1.5 },
-            far = { p8 = 0.20, p24 = 0.65, p48 = 0.78, hours = 11 } },
+        commodity = {
+            steady = {
+                { upTo = 2, p8 = 0.84, p24 = 0.94, p48 = 0.97, hours = 2 },
+                { upTo = 4, p8 = 0.72, p24 = 0.91, p48 = 0.97, hours = 4 },
+                { upTo = 6, p8 = 0.62, p24 = 0.88, p48 = 0.97, hours = 5 },
+                { upTo = 8, p8 = 0.48, p24 = 0.73, p48 = 0.89, hours = 9 },
+                { upTo = 12, p8 = 0.44, p24 = 0.70, p48 = 0.81, hours = 11 },
+                { upTo = 16, p8 = 0.26, p24 = 0.63, p48 = 0.81, hours = 13 },
+                { upTo = 24, p8 = 0.17, p24 = 0.50, p48 = 0.69, hours = 24 },
+            },
+            slid = {
+                { upTo = 2, p8 = 0.68, p24 = 0.88, p48 = 0.92, hours = 4 },
+                { upTo = 4, p8 = 0.45, p24 = 0.75, p48 = 0.91, hours = 10 },
+                { upTo = 6, p8 = 0.40, p24 = 0.75, p48 = 0.85, hours = 10 },
+                { upTo = 8, p8 = 0.31, p24 = 0.60, p48 = 0.78, hours = 15 },
+                { upTo = 12, p8 = 0.30, p24 = 0.55, p48 = 0.78, hours = 20 },
+                { upTo = 16, p8 = 0.20, p24 = 0.54, p48 = 0.72, hours = 24 },
+                { upTo = 24, p8 = 0.12, p24 = 0.45, p48 = 0.63, hours = 27 },
+            },
+            dear = { steady = { p8 = 0.48, p24 = 0.62, p48 = 0.81, hours = 11 },
+                slid = { p8 = 0.20, p24 = 0.34, p48 = 0.57, hours = 41 } },
+        },
     },
     MIN_RECORDS = 24,  -- an item needs 24 records for a usual price
     USUAL_DAYS = USUAL_DAYS, USUAL_MIN_DAYS = USUAL_MIN_DAYS, -- the 7 days' price: on 3 of the 7 days before today
@@ -456,17 +488,35 @@ local function WallAbove(ladder, k, need)
     return nil
 end
 
+-- Whether a commodity's Dip comes after a slide (FRV-852): the median robust price of the 24 hours before the newest record
+-- under 95% of the usual price U. No price of those hours known counts as after one: the lower chances
+function FM.FlipSlid(st, U)
+    return not st.med24 or st.med24 < FLIP.SLIDE * U
+end
+
 -- How long a Dip waits (FRV-831), one for the rule, for Picks' waits and for a pick an AH search counts again
--- (FM.FlipRecount): depth = the units of others under its target, buyers = those of a day. Returns the cell of FLIP.WAIT
--- (its chances), the hours shown and counted by the score, and the depth in hours of buyers. The hours are the cell's
--- median, a commodity's near one grown with the depth (perDepth, at most to the far cell's), and never under the depth
--- itself: the buyers need that long for the units listed before yours. Whole hours, rounded up
-function FM.FlipWait(commodity, depth, buyers)
+-- (FM.FlipRecount): depth = the units of others under its target, buyers = those of a day; a commodity's also by slid
+-- (FM.FlipSlid's answer; nil, a pick frozen before FRV-852: as after a slide) and by U, its usual price. Returns the cell
+-- of FLIP.WAIT (its chances), the hours shown and counted by the score, and the depth in hours of buyers. The hours are
+-- the cell's median and never under the depth itself: the buyers need that long for the units listed before yours. Whole
+-- hours, rounded up
+function FM.FlipWait(commodity, depth, buyers, slid, U)
     local cells = FLIP.WAIT[commodity and "commodity" or "item"]
     local depthHours = (buyers or 0) > 0 and depth / (buyers / 24) or 0
-    local cell = depthHours <= FLIP.DEPTH_NEAR and cells.near or cells.far
-    local hours = math_max(cell.hours, math_min(cells.far.hours, (cell.perDepth or 0) * depthHours), depthHours)
-    return cell, math.ceil(hours - 1e-9), depthHours
+    local cell
+    if commodity then
+        local row = slid == false and "steady" or "slid"
+        local bands = cells[row]
+        cell = bands[#bands] -- (over 24 hours of buyers too: a number you set)
+        for _, band in ipairs(bands) do
+            if depthHours <= band.upTo then cell = band break end
+        end
+        local dear = cells.dear[row]
+        if (U or 0) > FLIP.DEAR_COMMODITY and dear.p48 < cell.p48 then cell = dear end
+    else
+        cell = depthHours <= FLIP.DEPTH_NEAR and cells.near or cells.far
+    end
+    return cell, math.ceil(math_max(cell.hours, depthHours) - 1e-9), depthHours
 end
 
 -- What a flip earns (FRV-137, FRV-279): one batch is one listing: the share of it that sells (SELLS; an Underpriced
@@ -474,9 +524,10 @@ end
 -- unit beyond one batch at half the list price (HALF) less its deposit. A Dip with the chance P48 of its cell (r.wait)
 -- that the price is back within 2 days, else sold near the price now (85% of the robust price rp); once the price is
 -- back a unit of its one listing brings what such listings brought in the backtest (FLIP.BACK, FRV-341; a commodity's
--- shallow Dip its own pair, FRV-375), not the share SELLS. r = the rule's row (kind, sell,
--- batch: nil = all units one batch; a Dip rp, wait, hours (nil: the cell's) and shallow; thin: a thin market's Buy-out, whose listing sells
--- THIN_SELLS),
+-- shallow Dip its own pair, FRV-375), not the share SELLS; a clean Dip's second batch (r.batches 2, FRV-853) goes up in the
+-- same listing and brings SECOND of that yield. r = the rule's row (kind, sell,
+-- batch: nil = all units one batch; a Dip rp, wait (always its cell), hours (nil: the cell's), batches (nil: one) and
+-- shallow; thin: a thin market's Buy-out, whose listing sells THIN_SELLS),
 -- units and cost those of the buy (with units you hold, Picks' own), dep = the 8h deposit of one unit (nil: 7% of the
 -- list price). Returns expected, worst, the chance, the hours of the wait and the wait's cell
 function FM.FlipOutcome(r, commodity, dep, units, cost)
@@ -493,16 +544,32 @@ function FM.FlipOutcome(r, commodity, dep, units, cost)
         local one = first * (s * z * cut + (1 - s) * late) + extra * half - cost
         return one, first * late + extra * half - cost, s, 0, nil
     end
-    -- a Dip: its one listing by what such listings brought once the price was back, the rest as any flip's
+    -- a Dip: its listing by what such listings brought once the price was back, the rest as any flip's
     local b = (commodity and r.shallow and FLIP.BACK.shallow) or FLIP.BACK[kind]
-    local back = first * (b.yield * z * cut - b.deposits * dep) + extra * half - cost
-    local w = r.wait or FLIP.WAIT[kind].far
+    local second = math_min(extra, ((r.batches or 1) - 1) * (r.batch or 0))
+    local back = first * (b.yield * z * cut - b.deposits * dep)
+        + second * (FLIP.SECOND * b.yield * z * cut - b.deposits * dep) + (extra - second) * half - cost
+    local w = r.wait
     local miss = units * (FLIP.MISS * r.rp * cut - dep) - cost
     return w.p48 * back + (1 - w.p48) * miss, miss, w.p48, r.hours or w.hours, w
 end
 
 local function Round(x)
     return math_floor(x + 0.5)
+end
+
+-- The cheapest units of a ladder a Dip buys: those up to ymax (and under a vendor's price: under), the last level in part,
+-- `most` of them at most and for maxCost at most (nil: any gold). Returns the units, their cost and the dearest one's price
+local function TakeCheapest(ladder, ymax, under, most, maxCost)
+    local units, cost, top = 0, 0, nil
+    for _, l in ipairs(ladder) do
+        if l[1] > ymax or units >= most or (under and l[1] >= under) then break end
+        local take = math_min(l[2], most - units)
+        if maxCost then take = math_min(take, math_floor((maxCost - cost) / l[1])) end
+        if take < 1 then break end
+        units, cost, top = units + take, cost + take * l[1], l[1]
+    end
+    return units, cost, top
 end
 
 -- The flip rule (FRV-135, FRV-279), one for the Flip tab (FlipRow in trade/calc/Reading.lua) and for Flip picks
@@ -515,6 +582,9 @@ end
 -- at most FLIP.DIP_DEAR of usual, and st.med24 not under FLIP.SLIDE of usual; its Buy-out and Underpriced flip do not.
 -- A commodity over the dip line and at most FLIP.SHALLOW of usual is a shallow dip (FRV-319): a Dip only, units up to
 -- FLIP.SHALLOW_BUY of usual, one batch of them FLIP.SHALLOW_COST at most; a slide does not stop it (FRV-376).
+-- A commodity's Dip buys up to FLIP.DIP_BATCHES batches when it is clean (FRV-853): no slide before it (FM.FlipSlid) and at
+-- most FLIP.DEPTH_NEAR hours of buyers under the target once the market's two batches are bought; lim cuts them as one, and
+-- lim.held, the units you hold, fill them first: a Dip bought in part stays the one it was, never a third batch.
 -- An item with FLIP.THIN_BUYERS to under FLIP.MIN_BUYERS buyers a day (a thin market, FRV-336; not with lim.any) gets
 -- the Buy-out alone, of units at most FLIP.THIN_TOP of usual and FLIP.THIN_GOLD in all, its Expected by THIN_SELLS.
 -- Returns the row { kind ("under" | "buyout" | "dip"), units, cost, top (the dearest unit bought), sell (the list price
@@ -524,7 +594,8 @@ end
 -- the wall), capped (the cap, not the listing that stays, set the price); a Buy-out atTarget (the Dip's target set it),
 -- thin (true in a thin market);
 -- a Buy-out and a Dip rp (the robust price now); a Dip depth (the units of others still under its target),
--- depthHours (their hours of buyers), wait (its cell of FLIP.WAIT), shallow (true for a shallow dip) }, or nil and why.
+-- depthHours (their hours of buyers), wait (its cell of FLIP.WAIT), shallow (true for a shallow dip), batches (how many its
+-- market allows: 2 for a clean one, else 1), a commodity's slid (true after a slide) }, or nil and why.
 -- Within lim the third value is the market's Underpriced flip or Buy-out the limits left no buy of (Picks words its
 -- reason)
 function FM.FlipRule(ladder, st, lim)
@@ -674,20 +745,26 @@ function FM.FlipRule(ladder, st, lim)
         if st.med24 and st.med24 < FLIP.SLIDE * U then return nil, "under usual for a day: a slide, not a dip" end
     end
     -- Dip: one batch of the cheapest units with the margin (a shallow dip's: up to FLIP.SHALLOW_BUY of usual), listed
-    -- once the price is back
+    -- once the price is back; two in a commodity's clean Dip (FRV-853)
     local ymax = shallow and FLIP.SHALLOW_BUY * U or target * cut / (1 + FLIP.MARGIN)
-    most = batch
-    if lim.maxUnits then most = any and lim.maxUnits or math_min(batch, lim.maxUnits) end
-    units, cost = 0, 0
-    local top
+    local below = 0 -- the units of others under the target
     for _, l in ipairs(ladder) do
-        if l[1] > ymax or units >= most or (under and l[1] >= under) then break end
-        -- the last level in part: one batch at most
-        local take = math_min(l[2], most - units)
-        if lim.maxCost then take = math_min(take, math_floor((lim.maxCost - cost) / l[1])) end
-        if take < 1 then break end
-        units, cost, top = units + take, cost + take * l[1], l[1]
+        if l[1] < z then below = below + l[2] end
     end
+    local slid, batches = nil, 1
+    if kind == "commodity" then
+        slid = FM.FlipSlid(st, U)
+        -- the market's own two batches decide (what you hold of them and the rest), not the part a pick's limits leave
+        local held = lim.held or 0
+        local rest = slid and 0 or TakeCheapest(ladder, ymax, under, FLIP.DIP_BATCHES * batch - held)
+        if not slid and held + rest > batch and buyers > 0 and (below - rest) / (buyers / 24) <= FLIP.DEPTH_NEAR then
+            batches = FLIP.DIP_BATCHES
+        end
+    end
+    most = batches * batch
+    if lim.maxUnits then most = any and lim.maxUnits or math_min(most, lim.maxUnits) end
+    local top
+    units, cost, top = TakeCheapest(ladder, ymax, under, most, lim.maxCost)
     if units < 1 then
         if ladder[1][1] <= ymax and not (under and ladder[1][1] >= under) then
             return nil, "the limits leave no buy"
@@ -698,27 +775,21 @@ function FM.FlipRule(ladder, st, lim)
     local promised = units * z * cut - cost
     if promised < FLIP.MIN_PROFIT then return nil, "profit under 1s" end
     if shallow and not any then
-        -- the market's lot decides (one batch of those units), not the part of it a pick's limits leave
-        local lotUnits, lot = 0, 0
-        for _, l in ipairs(ladder) do
-            if l[1] > ymax or lotUnits >= batch or (under and l[1] >= under) then break end
-            local take = math_min(l[2], batch - lotUnits)
-            lotUnits, lot = lotUnits + take, lot + take * l[1]
-        end
+        -- the market's lot decides (one batch of those units, also where two are bought: FRV-832 measured them so), not the
+        -- part of it a pick's limits leave
+        local _, lot = TakeCheapest(ladder, ymax, under, batch)
         if lot > FLIP.SHALLOW_COST then return nil, "a shallow dip: a buy over 10g" end
     end
     -- the units of others still under the target after its buy: how many hours of buyers the Dip waits behind
-    local depth = -units
-    for _, l in ipairs(ladder) do
-        if l[1] < z then depth = depth + l[2] end
-    end
-    local wait, hours, depthHours = FM.FlipWait(st.commodity, depth, buyers)
+    local depth = below - units
+    local wait, hours, depthHours = FM.FlipWait(st.commodity, depth, buyers, slid, U)
     if depthHours > FLIP.DEPTH_MAX and not any then
         return nil, string_format("%d units of others under the target: about %dh of buyers (a Dip waits behind 24h at most)",
             depth, math_floor(depthHours))
     end
     return finish({ kind = "dip", units = units, cost = cost, top = top, sell = z, promised = promised, rp = rp,
-        depth = depth, depthHours = depthHours, wait = wait, hours = hours, shallow = shallow or nil })
+        depth = depth, depthHours = depthHours, wait = wait, hours = hours, shallow = shallow or nil, batches = batches,
+        slid = slid })
 end
 
 -- "next: 4 at 9g 29s" when the cheapest listing that stays is the wall's level, else "next: 1 at 1g 05s 09c, 2 more up

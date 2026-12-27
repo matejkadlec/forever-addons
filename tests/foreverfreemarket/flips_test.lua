@@ -5,8 +5,9 @@
 --     levels when they fit one listing's buyers, listed now just under the cheapest listing that stays, at most 110% of
 --     the usual price), Buy-out (FRV-279: the whole market at most 75% of usual, fresh, no flood, a steady price, and
 --     every unit under the list price fits two listings: all bought, listed now under what stays) and Dip (the same
---     gates, no Buy-out: one batch of the cheapest units with the margin, listed once the price is back at 95% of usual,
---     behind at most 24 hours of buyers under its target, its chances from that depth)
+--     gates, no Buy-out: one batch of the cheapest units with the margin, a commodity's clean Dip two (FRV-853), listed
+--     once the price is back at 95% of usual, behind at most 24 hours of buyers under its target, its chances from that
+--     depth, a commodity's also from a slide before it and a price over 1g (FRV-852))
 --   * what a flip earns (FM.FlipOutcome): the share of one listing that sells, the rest later at 85%; a Dip's listing
 --     once the price is back by what such listings brought in the backtest (FLIP.BACK, FRV-341; a commodity's shallow
 --     Dip by its own pair, FRV-375), else near the price now
@@ -223,10 +224,10 @@ H.test("flip rule: what a flip earns, a buy over one listing, a Dip with its cha
     H.eq(math.abs(e - (0.60 * 9999 * 0.95 + 0.40 * late + half - 4000)) < 1e-6, true, "a thin market: 60% in 8h")
     H.eq(math.abs(w - (late + half - 4000)) < 1e-6, true, "its worst as any Buy-out's")
     H.eq(chance, 0.60, "its chance")
-    -- a Dip's cell by its depth: a commodity behind 8 to 24 hours of buyers, an item behind up to 8
-    local far, near = FM.FLIP.WAIT.commodity.far, FM.FLIP.WAIT.item.near
+    -- a Dip's cell by its depth: a commodity behind 8 to 12 hours of buyers after a slide, an item behind up to 8
+    local far, near = FM.FLIP.WAIT.commodity.slid[5], FM.FLIP.WAIT.item.near
     local e2, w2, c2, h2, cell = FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, wait = far }, true, 100, 10, 50000)
-    H.same({ c2, h2, cell == far }, { 0.78, 11, true }, "the far cell")
+    H.same({ c2, h2, cell == far }, { 0.78, 20, true }, "its cell")
     local e3, w3, c3, h3 = FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, wait = near }, false, 100, 10, 50000)
     H.same({ c3, h3 }, { 0.95, 4 }, "the near cell")
     H.eq(select(4, FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, wait = near, hours = 7 }, false, 100, 10, 50000)), 7,
@@ -252,6 +253,17 @@ H.test("flip rule: what a flip earns, a buy over one listing, a Dip with its cha
     local e4 = FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, wait = near, batch = 4 }, false, 100, 10, 50000)
     back = 4 * (0.94 * 9500 * 0.95 - 0.9 * 100) + 6 * (0.5 * 9500 * 0.95 - 100) - 50000
     H.eq(math.abs(e4 - (0.95 * back + 0.05 * miss)) < 1e-6, true, "a Dip with 6 units beyond one listing")
+    -- FRV-853: the second batch of a commodity's clean Dip at 0.96 of the first's yield, the units over two at half
+    for _, case in ipairs({ { 4, 0, 0 }, { 7, 3, 0 }, { 8, 4, 0 }, { 10, 4, 2 } }) do
+        local n, second, rest = case[1], case[2], case[3]
+        local got, bad = FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, wait = far, batch = 4, batches = 2 }, true, 100, n, 5000 * n)
+        back = 4 * (0.98 * 9500 * 0.95 - 0.4 * 100) + second * (0.96 * 0.98 * 9500 * 0.95 - 0.4 * 100)
+            + rest * (0.5 * 9500 * 0.95 - 100) - 5000 * n
+        miss = n * (0.85 * 6000 * 0.95 - 100) - 5000 * n
+        H.eq(math.abs(got - (0.78 * back + 0.22 * miss)) < 1e-6, true, "a clean Dip of " .. n .. ", one batch 4")
+        H.eq(math.abs(bad - miss) < 1e-6, true, "its worst")
+    end
+    H.same({ FM.FLIP.DIP_BATCHES, FM.FLIP.SECOND }, { 2, 0.96 }, "the constants (measured in FRV-832)")
     -- the constants as measured; the Buy-out above keeps the share SELLS, Underpriced has SELLS_UNDER
     H.same({ FM.FLIP.SELLS_UNDER.item, FM.FLIP.SELLS_UNDER.commodity, FM.FLIP.SELLS.item, FM.FLIP.SELLS.commodity },
         { 0.55, 0.80, 0.75, 0.40 }, "the sell shares (FRV-356 measured in FRV-342)")
@@ -410,19 +422,20 @@ H.test("flip rule: a commodity's shallow Dip from its records, after a slide too
     H.same({ steady.commodity, steady.u72, steady.med24, steady.fresh }, { true, 10000, 10000, true },
         "the usual price 1g, the day before the newest record at it")
     local f, why = FM.FlipRule(ladder, Copy(steady))
-    H.same({ f and f.kind, f and f.units, f and f.top, f and f.sell, f and f.shallow }, { "dip", 6, 8200, 9500, true },
-        "a shallow Dip: one batch up to 82% of usual, listed at 95%; not " .. tostring(why))
+    H.same({ f and f.kind, f and f.units, f and f.batches, f and f.top, f and f.sell, f and f.shallow, f and f.expected },
+        { "dip", 10, 2, 8200, 9500, true, 5807 }, "a shallow Dip: up to two batches at 82% of usual at most, listed at 95%; not " .. tostring(why))
     -- the price watch's dip (FRV-150) keeps the dip line: 82% of usual is none for it
     local rp, notDip, now = FM.FlipDip(ladder, steady, 10000, FM.FLIP.DIP)
     H.eq(rp, nil, "the watch's dip keeps its line of 75%")
     H.eq(notDip, nil, "and gives no reason above it")
     H.eq(now, 8200, "the robust price now is its third value")
-    -- the day before at 94s (94% of usual): a slide, the same shallow Dip since 1.136 (FRV-376: until then none)
+    -- the day before at 94s (94% of usual): a slide, still a shallow Dip since 1.136 (FRV-376: until then none), of one
+    -- batch and with a slide's chances (FRV-852, FRV-853)
     local slide = Signals("721", 9400)
     H.eq(slide.med24, 9400, "the day before at 94%")
     local slid, why2 = FM.FlipRule(ladder, Copy(slide))
-    H.same({ slid and slid.kind, slid and slid.units, slid and slid.top, slid and slid.expected, slid and slid.shallow },
-        { "dip", 6, 8200, f and f.expected, true }, "a day under 95% of usual: the same shallow Dip; not " .. tostring(why2))
+    H.same({ slid and slid.kind, slid and slid.units, slid and slid.batches, slid and slid.top, slid and slid.p48, slid and slid.shallow },
+        { "dip", 6, 1, 8200, 0.91, true }, "a day under 95% of usual: one batch, 91% within 48h; not " .. tostring(why2))
     -- no record in the day before the newest one: the same row too (until 1.135 "no price of the day before")
     local blind = Signals("722", nil)
     H.eq(blind.med24, nil, "no record of the day before")
@@ -632,11 +645,12 @@ H.test("flip picks: a Dip buys its batch and waits for the price, its score coun
     local sells, size
     for _, r in ipairs(pick.reasons) do
         if r[2] == "Sells" then sells = r[3] end
-        if r[1] == "n" and r[2]:find("^The buy is one listing's worth") then size = r[2] end
+        if r[1] == "n" and r[2]:find("^The buy is ") then size = r[2] end
     end
     H.eq(sells, "back within 8h about 70%, a day 85%, 2 days 95%|cFF9D9D9D (measured on the author's realm)|r; 25 of others"
         .. " under it (about 6h of buyers)", "its Sells line, its chances marked as the author's realm's (FRV-428)")
-    H.eq(size, "The buy is one listing's worth: 18. Under your price stay 25 of others: about 6h of buyers", "its Size line")
+    H.eq(size, "The buy is 18, one batch: half of the buyers of 8h (108 a day). Under your price stay 25 of others: about 6h of buyers",
+        "its Size line, which names the rule (FRV-853)")
     -- the plan log names the strategy (FRV-139 reads it)
     local plans = PFM.R().plans or {}
     H.eq(plans[#plans] ~= nil and plans[#plans]:match(",dip,ppg$") ~= nil, true, "the plan's line ends with it and the formula: " .. tostring(plans[#plans]))

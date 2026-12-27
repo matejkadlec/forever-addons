@@ -1349,6 +1349,10 @@ FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SH
         'SELLS_UNDER': {False: 0.55, True: 0.80},   # FRV-356 (measured in FRV-342): an Underpriced flip's listing
         'MISS': 0.85, 'MIN_USUAL': 20, 'MIN_PROFIT': 100, 'DEPOSIT_SHARE': 0.07,
         'BUYOUT': 2, 'HALF': 0.5, 'DEPTH_NEAR': 8, 'DEPTH_MAX': 24,   # FRV-279: the Buy-out, the Dip's depth
+        # FRV-853 (measured in FRV-832): a commodity's clean Dip (no slide before it, at most DEPTH_NEAR hours of buyers
+        # left under the target) buys two batches, the second counted at SECOND x the first's yield
+        'DIP_BATCHES': 2, 'SECOND': 0.96,
+        'DEAR_COMMODITY': 10000,   # FRV-852: a commodity over 1g has the cells WAIT[True]['dear'] where they promise less
         # FRV-341: a Dip's listing once the price is back: a unit brings yield x the target after the cut, less deposits
         # x its 8h deposit (measured in FRV-357 by the fixed count, FRV-375: an item 0.94 and 0.9, a commodity's deep
         # Dip 0.98 and 0.4, its shallow Dip its own 1.00 and 0.3; the tables below print a strategy's Expected and its
@@ -1357,9 +1361,24 @@ FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SH
                  'shallow': {'yield': 1.00, 'deposits': 0.3}},
         'WAIT': {False: {'near': {'p8': 0.70, 'p24': 0.85, 'p48': 0.95, 'hours': 4},
                          'far': {'p8': 0.40, 'p24': 0.85, 'p48': 0.95, 'hours': 10}},
-                 # perDepth (FRV-831): a commodity's median grows with its depth in the near cell (flip_wait)
-                 True: {'near': {'p8': 0.60, 'p24': 0.85, 'p48': 0.93, 'hours': 4, 'perDepth': 1.5},
-                        'far': {'p8': 0.20, 'p24': 0.65, 'p48': 0.78, 'hours': 11}}},
+                 # FRV-852 (measured in FRV-832 on 1,055 Dips, 112 full ladders): a commodity's by the hours of buyers
+                 # under the target (upTo, inclusive), without and after a slide; dear: its usual price over 1g (56 Dips)
+                 True: {'steady': [{'upTo': 2, 'p8': 0.84, 'p24': 0.94, 'p48': 0.97, 'hours': 2},
+                                   {'upTo': 4, 'p8': 0.72, 'p24': 0.91, 'p48': 0.97, 'hours': 4},
+                                   {'upTo': 6, 'p8': 0.62, 'p24': 0.88, 'p48': 0.97, 'hours': 5},
+                                   {'upTo': 8, 'p8': 0.48, 'p24': 0.73, 'p48': 0.89, 'hours': 9},
+                                   {'upTo': 12, 'p8': 0.44, 'p24': 0.70, 'p48': 0.81, 'hours': 11},
+                                   {'upTo': 16, 'p8': 0.26, 'p24': 0.63, 'p48': 0.81, 'hours': 13},
+                                   {'upTo': 24, 'p8': 0.17, 'p24': 0.50, 'p48': 0.69, 'hours': 24}],
+                        'slid': [{'upTo': 2, 'p8': 0.68, 'p24': 0.88, 'p48': 0.92, 'hours': 4},
+                                 {'upTo': 4, 'p8': 0.45, 'p24': 0.75, 'p48': 0.91, 'hours': 10},
+                                 {'upTo': 6, 'p8': 0.40, 'p24': 0.75, 'p48': 0.85, 'hours': 10},
+                                 {'upTo': 8, 'p8': 0.31, 'p24': 0.60, 'p48': 0.78, 'hours': 15},
+                                 {'upTo': 12, 'p8': 0.30, 'p24': 0.55, 'p48': 0.78, 'hours': 20},
+                                 {'upTo': 16, 'p8': 0.20, 'p24': 0.54, 'p48': 0.72, 'hours': 24},
+                                 {'upTo': 24, 'p8': 0.12, 'p24': 0.45, 'p48': 0.63, 'hours': 27}],
+                        'dear': {'steady': {'p8': 0.48, 'p24': 0.62, 'p48': 0.81, 'hours': 11},
+                                 'slid': {'p8': 0.20, 'p24': 0.34, 'p48': 0.57, 'hours': 41}}}},
         'MIN_RECORDS': 24,
         # FRV-319: a commodity's shallow Dip: the robust price over DIP and at most SHALLOW x usual, units up to
         # SHALLOW_BUY x usual, one batch of them SHALLOW_COST at most (None in a variant: any gold; 5g until 1.135).
@@ -1386,22 +1405,35 @@ def _round(x):
     return int(math.floor(x + 0.5))
 
 
-def flip_wait(commodity, depth, buyers, c=FLIP):
-    """FM.FlipWait (FRV-831): the wait's cell by the units of others under a Dip's target, the hours (the cell's median,
-    a commodity's near one 1.5 times the depth up to the far cell's, never under the depth; whole, rounded up) and the
-    depth in hours of buyers"""
+def flip_slid(st, U, c=FLIP):
+    """FM.FlipSlid (FRV-852): whether a commodity's Dip comes after a slide: the 24h median before the newest record under
+    SLIDE x usual, or not known"""
+    return st.get('med24') is None or st['med24'] < c['SLIDE'] * U
+
+
+def flip_wait(commodity, depth, buyers, slid=None, U=0, c=FLIP):
+    """FM.FlipWait (FRV-831): the wait's cell by the units of others under a Dip's target (a commodity's also by slid,
+    flip_slid's answer, None as after a slide, and by its usual price U, FRV-852), the hours (the cell's median, never
+    under the depth; whole, rounded up) and the depth in hours of buyers"""
     cells = c['WAIT'][bool(commodity)]
     hours = depth / (buyers / 24.0) if buyers > 0 else 0
-    cell = cells['near' if hours <= c['DEPTH_NEAR'] else 'far']
-    wait = max(cell['hours'], min(cells['far']['hours'], cell.get('perDepth', 0) * hours), hours)
-    return cell, int(math.ceil(wait - 1e-9)), hours
+    if commodity:
+        row = 'steady' if slid is False else 'slid'
+        cell = next((band for band in cells[row] if hours <= band['upTo']), cells[row][-1])
+        dear = cells['dear'][row]
+        if U > c['DEAR_COMMODITY'] and dear['p48'] < cell['p48']:
+            cell = dear
+    else:
+        cell = cells['near' if hours <= c['DEPTH_NEAR'] else 'far']
+    return cell, int(math.ceil(max(cell['hours'], hours) - 1e-9)), hours
 
 
 def flip_outcome(r, commodity, dep, units, cost, c=FLIP):
     """FM.FlipOutcome: expected, worst, chance, hours, the wait's cell (None for a flip listed now). One batch (r's
     batch, None: all units) is one listing; every unit beyond it counts at HALF the list price less its deposit; a Dip
     with its cell (r['wait']) and hours (r['hours'], else the cell's), its one listing once the price is back by BACK
-    (FRV-341; a commodity's shallow Dip, r['shallow'], by its own pair, FRV-375), not by SELLS; a thin market's
+    (FRV-341; a commodity's shallow Dip, r['shallow'], by its own pair, FRV-375), not by SELLS, the second batch of a clean
+    one (r['batches'] 2, FRV-853) at SECOND of that yield; a thin market's
     Buy-out (r['thin'], FRV-336) with THIN_SELLS; an Underpriced flip with SELLS_UNDER (FRV-356)"""
     cut = 1 - AH_CUT
     if r.get('thin'):
@@ -1420,8 +1452,10 @@ def flip_outcome(r, commodity, dep, units, cost, c=FLIP):
         one = first * (s * z * cut + (1 - s) * late) + extra * half - cost
         return one, first * late + extra * half - cost, s, 0, None
     b = c['BACK']['shallow'] if commodity and r.get('shallow') else c['BACK'][bool(commodity)]
-    back = first * (b['yield'] * z * cut - b['deposits'] * dep) + extra * half - cost
-    w = r.get('wait') or c['WAIT'][bool(commodity)]['far']
+    second = min(extra, ((r.get('batches') or 1) - 1) * (r.get('batch') or 0))
+    back = (first * (b['yield'] * z * cut - b['deposits'] * dep)
+            + second * (c['SECOND'] * b['yield'] * z * cut - b['deposits'] * dep) + (extra - second) * half - cost)
+    w = r['wait']
     miss = units * (c['MISS'] * r['rp'] * cut - dep) - cost
     return w['p48'] * back + (1 - w['p48']) * miss, miss, w['p48'], r.get('hours') or w['hours'], w
 
@@ -1433,6 +1467,23 @@ def _robust_now(ladder, listed):
         if cum >= need:
             return u
     return ladder[-1][0]
+
+
+def _take_cheapest(ladder, ymax, under, most, max_cost=None):
+    """FlipRule.lua TakeCheapest: the cheapest units a Dip buys, up to ymax, `most` of them, for max_cost at most: units,
+    cost and the dearest one's price"""
+    units = cost = 0
+    top = None
+    for u, q in ladder:
+        if u > ymax or units >= most or (under and u >= under):
+            break
+        take = min(q, most - units)
+        if max_cost is not None:
+            take = min(take, int(math.floor((max_cost - cost) / u)))
+        if take < 1:
+            break
+        units, cost, top = units + take, cost + take * u, u
+    return units, cost, top
 
 
 def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip')):
@@ -1616,22 +1667,22 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
             return None, 'an item over 5g: a Dip only at 70% of the usual price or under'
         if st.get('med24') is not None and st['med24'] < c['SLIDE'] * U:
             return None, 'under usual for a day: a slide, not a dip'
-    # the Dip: one batch, behind at most DEPTH_MAX hours of buyers
+    # the Dip: one batch, a commodity's clean one two (FRV-853), behind at most DEPTH_MAX hours of buyers
     ymax = c['SHALLOW_BUY'] * U if shallow else target * cut / (1 + c['MARGIN'])
-    most = batch
+    below = sum(q for u, q in ladder if u < z)   # the units of others under the target
+    slid, batches = None, 1
+    if com:
+        slid = flip_slid(st, U, c)
+        # the market's own two batches decide (what is held of them, lim['held'], and the rest), not the part a pick's
+        # limits leave
+        held = lim.get('held') or 0
+        rest = 0 if slid else _take_cheapest(ladder, ymax, under, c['DIP_BATCHES'] * batch - held)[0]
+        if not slid and held + rest > batch and buyers > 0 and (below - rest) / (buyers / 24.0) <= c['DEPTH_NEAR']:
+            batches = c['DIP_BATCHES']
+    most = batches * batch
     if lim.get('maxUnits') is not None:
-        most = lim['maxUnits'] if anyl else min(batch, lim['maxUnits'])
-    units = cost = 0
-    top = None
-    for u, q in ladder:
-        if u > ymax or units >= most or (under and u >= under):
-            break
-        take = min(q, most - units)
-        if lim.get('maxCost') is not None:
-            take = min(take, int(math.floor((lim['maxCost'] - cost) / u)))
-        if take < 1:
-            break
-        units, cost, top = units + take, cost + take * u, u
+        most = lim['maxUnits'] if anyl else min(most, lim['maxUnits'])
+    units, cost, top = _take_cheapest(ladder, ymax, under, most, lim.get('maxCost'))
     if units < 1:
         if ladder[0][0] <= ymax and not (under and ladder[0][0] >= under):
             return None, 'the limits leave no buy'
@@ -1641,23 +1692,20 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
     if promised < c['MIN_PROFIT']:
         return None, 'profit under 1s'
     if shallow and c['SHALLOW_COST'] is not None and not anyl:
-        # the market's lot decides (one batch of those units), not the part of it a pick's limits leave
-        lot_units = lot = 0
-        for u, q in ladder:
-            if u > ymax or lot_units >= batch or (under and u >= under):
-                break
-            take = min(q, batch - lot_units)
-            lot_units, lot = lot_units + take, lot + take * u
+        # the market's lot decides (one batch of those units, also where two are bought), not the part of it a pick's
+        # limits leave
+        lot = _take_cheapest(ladder, ymax, under, batch)[1]
         if lot > c['SHALLOW_COST']:
             # FM.FlipRule's text at the rule's 10g; a variant names its own gold
             return None, 'a shallow dip: a buy over %gg' % (c['SHALLOW_COST'] / 10000.0)
-    depth = sum(q for u, q in ladder if u < z) - units
-    cell, wait, hours = flip_wait(com, depth, buyers, c)
+    depth = below - units
+    cell, wait, hours = flip_wait(com, depth, buyers, slid, U, c)
     if hours > c['DEPTH_MAX'] and not anyl:
         return None, ('%d units of others under the target: about %dh of buyers (a Dip waits behind 24h at most)'
                       % (depth, int(math.floor(hours))))
     return finish({'kind': 'dip', 'units': units, 'cost': cost, 'top': top, 'sell': z, 'promised': promised, 'rp': rp,
-                   'depth': depth, 'depthHours': hours, 'wait': cell, 'hours': wait, 'shallow': shallow or None}), None
+                   'depth': depth, 'depthHours': hours, 'wait': cell, 'hours': wait, 'shallow': shallow or None,
+                   'batches': batches, 'slid': slid}), None
 
 
 def flip_robust(rec):
@@ -2535,15 +2583,16 @@ def _flip_gold(rows, which='g_strict'):
 def _flip_depth_rows(rows, rows_off, c=FLIP):
     """the full ladders' Dips (followed) by the hours of buyers under their target: up to DEPTH_NEAR (its halves apart:
     a commodity's hours grow with the depth, FRV-831) and up to DEPTH_MAX from the rule's rows, and what DEPTH_MAX
-    refuses from a run with the gate at FLIP_DEPTH_OFF; the rule's hours are the median of its rows"""
+    refuses from a run with the gate at FLIP_DEPTH_OFF; the rule's chances are the average of its rows' cells (a commodity's
+    also go by a slide and a dear price, FRV-852), its hours their median"""
     near, most = c['DEPTH_NEAR'], c['DEPTH_MAX']
-    bins = [(None, near / 2, 'up to %dh' % (near / 2), rows, 'near'),
-            (near / 2, near, '%d to %dh' % (near / 2, near), rows, 'near'),
-            (near, most, '%d to %dh' % (near, most), rows, 'far'),
-            (most, FLIP_DEPTH_OFF, '%d to %dh (refused)' % (most, FLIP_DEPTH_OFF), rows_off, None)]
+    bins = [(None, near / 2, 'up to %dh' % (near / 2), rows, True),
+            (near / 2, near, '%d to %dh' % (near / 2, near), rows, True),
+            (near, most, '%d to %dh' % (near, most), rows, True),
+            (most, FLIP_DEPTH_OFF, '%d to %dh (refused)' % (most, FLIP_DEPTH_OFF), rows_off, False)]
     out = []
     for com in (False, True):
-        for lo, hi, label, src, cell_name in bins:
+        for lo, hi, label, src, taken in bins:
             rs = [r for r in src if r['kind'] == 'dip' and r['c'] == com and r.get('after')
                   and (lo is None or r['depthHours'] > lo) and r['depthHours'] <= hi]
             if not rs:
@@ -2552,10 +2601,10 @@ def _flip_depth_rows(rows, rows_off, c=FLIP):
             hrs = sorted(r['hours_back'] for r in rs if r['back'])
             g, cost, n = _flip_gold(rs)
             gn, cn, _ = _flip_gold(rs, 'g_new')
-            if cell_name:
-                w = c['WAIT'][com][cell_name]
-                rule = '%.0f%% %.0f%% %.0f%% %.0fh' % (100 * w['p8'], 100 * w['p24'], 100 * w['p48'],
-                                                    statistics.median(r['hours'] for r in rs))
+            if taken:
+                rule = '%.0f%% %.0f%% %.0f%% %.0fh' % (tuple(100 * statistics.mean(r['wait'][p] for r in rs)
+                                                          for p in ('p8', 'p24', 'p48'))
+                                                    + (statistics.median(r['hours'] for r in rs),))
             else:
                 rule = 'refused (DEPTH_MAX %dh)' % most
             out.append(['commodities' if com else 'items', label, len(rs), within(8), within(24), within(48),

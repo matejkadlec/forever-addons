@@ -3706,7 +3706,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     the units against what a Dip's listing brought once the price was back (`FLIP.BACK`, "A Dip's Expected" below),
     or 85% of the price now when it does not come back; its Sells line says so ("once the price is back, as a Dip's
     listing in the backtest: 98% of 95s after the cut, less 0.4 deposits per unit" for a commodity's Dip; since 1.110
-    a shallow Dip's units say 100% and 0.3, an item's 94% and 0.9, FRV-375). Until 1.96 it counted the share of
+    a shallow Dip's units say 100% and 0.3, an item's 94% and 0.9, FRV-375; since 1.246, FRV-853, a commodity's units over
+    one batch count at 96% of that: "; the units over one batch (4) at 96% of that"). Until 1.96 it counted the share of
     a listing made now (40% of a commodity's sells, 75% of an item's), so a commodity Dip's 4 units fell from 53s 09c
     as a Dip pick to 12s 66c once bought, and an item's rose; now buying them changes their Expected only by what they
     cost. Units waiting at what one more costs now, when the logs do not tell what you paid, can be no pick by that
@@ -3726,12 +3727,15 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     scans with sales of it yet" still are (its buyers are not known). Units you hold go with the buy and no longer cut
     it (Underpriced, Buy-out: whole price levels; the rule's Expected counts the units beyond one listing at half the
     list price); a Dip's one listing is filled with what you hold first, so a Dip you hold already waits as a Stock,
-    wait. The tooltip's section **Room on the AH** ("Size" until 1.150, FRV-547) has the rule's numbers only, in place of a
+    wait (a commodity's up to two batches, 1.246, FRV-853: both wait, also when a slide or more listings since would let it
+    buy only one now). The tooltip's section **Room on the AH** ("Size" until 1.150, FRV-547) has the rule's numbers only, in place of a
     craft's room lines: "One listing sells
     about 2 (half of the 5 buyers of 8h)" (a commodity "6% of"), then "The buy is every unit under your list price: 4
     (two listings' worth at most: 4). What one listing does not sell counts at half the list price" (Buy-out), "The buy
-    is every cheap unit under the listing that stays: 6" (Underpriced) or "The buy is one listing's worth: 18. Under
-    your price stay 25 of others: about 6h of buyers" (Dip), then your listings; its Market section added "Expected per
+    is every cheap unit under the listing that stays: 6" (Underpriced) or "The buy is 18, one batch: half of the buyers of 8h
+    (108 a day). Under your price stay 25 of others: about 6h of buyers" (Dip; a commodity's "one batch: 6% of the buyers of
+    8h (2,350 a day)" or "two batches: a short wait and no slide before it", "at most" before it when your gold pays for
+    fewer; 1.246, FRV-853; "The buy is one listing's worth: 18" until then), then your listings; its Market section added "Expected per
     item", what the Profit minimum is checked on, until 1.150. Since 1.151 (FRV-547) a flip pick's tooltip is One
     listing (Strategy, Buy, You hold, List at, Sells, Worst case, Profit per item), Market (Usual price, Today, Buyers),
     Room on the AH and Confidence. Until
@@ -3766,7 +3770,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     wait step, its List at and Sells lines, the hours and chances and the score follow at once; its Confidence and
     Expected fall to what the chance now leaves of the planned profit, with an orange line "The AH search at 17:26 shows
     841 of others under your price, 541 when it was planned: the price comes back later." (a smaller depth shows its
-    hours and chances, its profit only counts in the next plan). Behind more than 24 hours of buyers the rule makes no
+    hours and chances, its profit only counts in the next plan). A commodity's stay in the column they were planned in, after
+    a slide or not (`pick.dip.slid`, `.usual`; 1.246, FRV-852; a Dip frozen before it counts as after a slide), and its
+    amount stays the bought one. Behind more than 24 hours of buyers the rule makes no
     Dip: the pick stays until the next plan, its step says "no longer a Dip: 30h of buyers under it" in orange, its
     tooltip "No longer a Dip: 30h of buyers under the target (2,941 units of others, the AH search at 17:26). A Dip waits
     behind 24h at most: behind more, it lost.", its Confidence is 0%. A frozen or accepted pick keeps its buy and its
@@ -3808,7 +3814,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       of leaves the sniper (its click and its menu entry say why they add nothing), and the first search or plan that finds
       it a flip again brings the buy back
     * Units that disappear lower it again (above), and what is listed then is judged at once. Units you or the sniper buy at that moment wait for the next answer, and
-      an answer in parts counts only when it reaches the pick's list price. A Dip buys one listing's worth from the start
+      an answer in parts counts only when it reaches the pick's list price. A Dip buys its listing's worth from the start
     * Until 1.233 a search only ever lowered a flip: a plan made while one Sword of Corruption was listed said "buy 1
       (confirmed 21:44)" while three were there at the same price, two of which would have stayed under his own at 4g 40s
   * Searches that find nothing, browse searches (1.106, FRV-391): an AH search that shows an item has no listings
@@ -3996,19 +4002,38 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     2, are reached) at most 75% of usual, above that within the last day (else it is a new price, not a dip), fewer
     than 1.5 times the usual units listed (else a flood) and a price that holds (the 72h robust prices' p90 - p10 under
     60% of their median), and no Buy-out. Buy one batch of the cheapest units with the margin at the target (the last
-    level in part) and list them once the price is back at 95% of usual. Since 1.79 (FRV-279) only behind at most 24
+    level in part; a commodity's clean Dip two, below) and list them once the price is back at 95% of usual. Since 1.79 (FRV-279) only behind at most 24
     hours of buyers: the units of others still under the target after its buy (its depth) over the buyers per hour;
     more is no Dip ("376 units of others under the target: about 30h of buyers (a Dip waits behind 24h at most)", the
     maintainer's Distilled Firewater and Dark Phantom Cape; that bin lost 25%). Its chances and hours come from that
-    depth (`FLIP.WAIT`, measured on 128 dips): up to 8 hours of buyers an item 70% / 85% / 95% within 8h / a day / 2
-    days, about 4 hours, a commodity 60% / 85% / 93%, 4 hours; 8 to 24 hours an item 40% / 85% / 95%, 10 hours, a
-    commodity 20% / 65% / 78%, 11 hours (until 1.78 the same 5 hours for every Dip, 14 for a commodity with a quarter
-    of its units at the dip price). **The hours follow the depth** (1.215.3, FRV-831, `FM.FlipWait`): a price is not back
-    before the buyers took what is listed under it, so a Dip never says fewer hours than its depth is of buyers, and a
-    commodity's up to 8 hours deep says 1.5 times its depth, at most 11 (at least the 4), rounded up: 541 units of
-    others at 98 buyers an hour are 5.5 hours, "estimated 9h" and no longer 4. Measured on the full ladders of 37 days
-    (26 scans, 477 Dips): a commodity's median was 2.4, 4.1, 7.9 and 12 hours at 0 to 2, 2 to 4, 4 to 6 and 6 to 8 hours
-    of buyers; an item's stayed at 2 to 4 at every depth, so only the least counts there. The chances stay the cells'.
+    depth (`FLIP.WAIT`, `FM.FlipWait`). An item's (measured on 128 dips): up to 8 hours of buyers 70% / 85% / 95% within
+    8h / a day / 2 days, about 4 hours; 8 to 24 hours 40% / 85% / 95%, 10 hours. **A commodity's by 14 cells** (1.246,
+    FRV-852, measured in FRV-832 on 1,055 Dips of 112 full ladders): the hours of buyers and whether a slide came before the
+    Dip, that is the day before the newest record (`med24`) under 95% of usual (`FLIP.SLIDE`, `FM.FlipSlid`; a day not known
+    counts as one):
+
+    | Hours of buyers under the target | No slide: within 8h / a day / 2 days, about | After a slide |
+    | --- | --- | --- |
+    | up to 2 | 84% / 94% / 97%, 2h | 68% / 88% / 92%, 4h |
+    | over 2 to 4 | 72% / 91% / 97%, 4h | 45% / 75% / 91%, 10h |
+    | over 4 to 6 | 62% / 88% / 97%, 5h | 40% / 75% / 85%, 10h |
+    | over 6 to 8 | 48% / 73% / 89%, 9h | 31% / 60% / 78%, 15h |
+    | over 8 to 12 | 44% / 70% / 81%, 11h | 30% / 55% / 78%, 20h |
+    | over 12 to 16 | 26% / 63% / 81%, 13h | 20% / 54% / 72%, 24h |
+    | over 16 to 24 | 17% / 50% / 69%, 24h | 12% / 45% / 63%, 27h |
+
+    A commodity whose usual price is over 1g (`FLIP.DEAR_COMMODITY`) takes a cell of its own where that promises less within
+    2 days: no slide 48% / 62% / 81%, 11h; after a slide 20% / 34% / 57%, 41h (it rests on 56 Dips). A Dip never says
+    fewer hours than its depth is of buyers (1.215.3, FRV-831: a price is not back before the buyers took what is listed
+    under it), rounded up. The cells say better how long a Dip waits; that they earn more was not measured. From 1.79 to
+    1.245 a commodity had two cells, 60% / 85% / 93% up to 8 hours and 20% / 65% / 78% to 24, its hours since 1.215.3 1.5
+    times the depth up to 11.
+    **A commodity's clean Dip buys two batches** (1.246, FRV-853, measured in FRV-832): no slide before it, and at most 8
+    hours of buyers (`FLIP.DEPTH_NEAR`) left under the target after both (`FLIP.DIP_BATCHES`). There the second batch paid
+    +13% of its gold, its unit bringing 96% of the first's yield (`FLIP.SECOND`), and so it counts in Expected; both are one
+    listing. Every other Dip buys one. A pick's gold and your amount win over the second batch, and the 10g of a shallow Dip
+    are those of one batch, so two cost up to about 20g. Units you hold fill the two first, so a pick bought in part still
+    buys its rest.
     **An item over 5g** (its usual price over `FLIP.DEAR`; 1.92, FRV-310, FRV-311) is
     a Dip only with two more gates; a commodity, a cheaper item, and a dear item's Buy-out or Underpriced flip do not
     have them. Its robust price now is at most 70% of usual (`FLIP.DIP_DEAR`; else "an item over 5g: a Dip only at
@@ -4024,7 +4049,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     **A commodity in a shallow dip** (1.92, FRV-319) is a Dip too: its robust price now is over 75% of usual and at
     most 87% (`FLIP.SHALLOW`), with the same gates (no flood, a price that holds) and two of its own. The units
     bought are those up to 82% of usual (`FLIP.SHALLOW_BUY`), not only those with the margin at the target, which
-    would be 75% (none: "a shallow dip: no unit at 82% of the usual price or under"). And one listing's worth of
+    would be 75% (none: "a shallow dip: no unit at 82% of the usual price or under"). And one batch of
     them costs 10g at most (`FLIP.SHALLOW_COST`; else "a shallow dip: a buy over 10g": the market's lot counts, not
     the part a pick's gold would buy). It has no Buy-out; an item at such a price is no dip, and the price watch
     keeps its line of 75%. An amount you set in Picks passes the 10g. From 1.92 to 1.135 it also needed the day
@@ -4069,7 +4094,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     is half the buyers of 8h (a commodity 6%). Expected (`FM.FlipOutcome`): 75% of one listing's units sell (40% of a
     commodity's, 60% in a thin market's Buy-out; an Underpriced flip's 55% of an item's and 80% of a commodity's,
     below), the rest later at 85% with the 8h deposit lost; every unit beyond one listing (a Buy-out of two, units
-    you hold) counts at half the list price less its deposit (FRV-279: a buy over one batch sold 40% within 24h).
+    you hold) counts at half the list price less its deposit (FRV-279: a buy over one batch sold 40% within 24h; the
+    second batch of a commodity's clean Dip at 96% of the first's yield, above).
     **A Dip's Expected** (1.95, FRV-341; its numbers since 1.110, FRV-375, measured in FRV-357) has two cases. With
     the chance of its depth that the price is back within 2 days (`FLIP.WAIT`'s P48), a unit of its one listing
     brings `FLIP.BACK`'s yield of the target after the cut, less its deposits: an item 94% and 0.9 times its 8h
@@ -8627,7 +8653,8 @@ analysis FRV-274 measured the rule):
 - the full ladders' Dips by the hours of buyers under their target (up to 8 hours, 8 to 24, and 24 to 48, what
   `DEPTH_MAX` refuses, measured with the gate at 48): back at 95% of usual within 8h / 24h / 48h, the median hours,
   the gold and both strict counts, against the rule's wait cells `FLIP.WAIT`; since 1.215.3 (FRV-831) the first 8 hours in
-  two halves, each with the median of the hours the rule says for its Dips
+  two halves, each with the median of the hours the rule says for its Dips, since 1.246 (FRV-852) also with the average of
+  the chances it says for them (a commodity's cells go by a slide and a dear price too)
 - each constant (margin, buyers a day, days of stock, swing, cap, dip line, the Buy-out's listings `BUYOUT`, the
   Dip's depth `DEPTH_MAX`, the share of the list price beyond one listing `HALF`, and since 1.92 a dear item's three:
   from which usual price it is dear `DEAR`, its dip line `DIP_DEAR` and the slide guard `SLIDE`, and a commodity's

@@ -196,7 +196,7 @@ local function FlipTooltip(row, onList)
     end
     -- a commodity's shallow Dip (FRV-319): what makes it one
     if row.shallow then
-        Note(string_format("A shallow dip: a commodity over 75%% of its usual price. Its units up to %d%% of usual are bought, for %s at most.",
+        Note(string_format("A shallow dip: a commodity over 75%% of its usual price. Its units up to %d%% of usual are bought, one batch for %s at most.",
             pct(FM.FLIP.SHALLOW_BUY), FM.FormatMoney(FM.FLIP.SHALLOW_COST)))
     end
     -- a thin market's Buy-out (FRV-336): what makes it one
@@ -212,6 +212,8 @@ local function FlipTooltip(row, onList)
             math_floor((row.depthHours or 0) + 0.5)))
     end
     Line("Buyers", string_format("%s a day; one listing sells %s", Count(row.buyers or 0), Count(row.batch or 0)))
+    -- a commodity's clean Dip (FRV-853): why it buys more than that
+    if (row.batches or 1) > 1 then Note("Buys up to two batches of that: a short wait and no slide before it.") end
     Line("Listed", string_format("%s by others; 2 days of buyers are %s", Count(row.listed or 0), Count(2 * (row.buyers or 0))))
     local bt = FM.FLIP.BACKTEST[row.kind] and FM.FLIP.BACKTEST[row.kind][kind]
     if row.shallow then bt = FM.FLIP.BACKTEST.shallow[kind] end -- a shallow Dip's own line (FRV-319)
