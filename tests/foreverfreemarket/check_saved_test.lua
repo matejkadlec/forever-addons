@@ -168,13 +168,20 @@ end)
 
 H.test("a break with the trace of an open bug is known, the same break without it is new", function()
     local db, r = Saved()
-    -- FRV-924: a price the game cannot read
-    r.items["1001"].r = Line("D" .. B(math.floor(N / 1440) - 5), "4", "4", B(4294967295), B(4294967295), B(200), "0", "0", "0", "0")
+    -- FRV-924: a price the game could not read, on a day before its fix
+    local function Day(day) return Line("D" .. B(day), "4", "4", B(4294967295), B(4294967295), B(200), "0", "0", "0", "0") end
+    r.items["1001"].r = Day(math.floor(N / 1440) - 5)
     local found, results = Found(db)
     H.eq(Text(found), "Prices: a day's lowest price is not above its mean: FRV-924 1", "what is found")
     local _, failed = Check.Report(results, 3)
     H.eq(failed, false, "known bugs alone")
-    -- the ticket's fix takes it out of the list: the same data is a problem then
+    -- a day from the fix on (2026-12-27) has no such number: the same line is a problem there
+    r.items["1001"].r = Day(359)
+    H.eq(Text((Found(db))), "Prices: a day's lowest price is not above its mean: FRV-924 1", "the day before the fix")
+    r.items["1001"].r = Day(360)
+    H.eq(Found(db)["Prices: a day's lowest price is not above its mean"].new, 1, "the day of the fix")
+    r.items["1001"].r = Day(math.floor(N / 1440) - 5)
+    -- a bug's line taken out of the list: the same data is a problem then
     local known = Check.KNOWN["FRV-924"]
     Check.KNOWN["FRV-924"] = nil
     H.eq(Found(db)["Prices: a day's lowest price is not above its mean"].new, 1, "without its entry")

@@ -145,6 +145,14 @@ function H.LoadAddon(folder, files, before)
     return ns, env
 end
 
+-- The game's tonumber (FRV-924): another base than 10 goes through a 32-bit strtoul there, which answers 2^32-1 for every
+-- larger number; the Lua these tests run on has 64 bits. For a test's own world: before = function(env) env.tonumber = H.ClientToNumber end
+function H.ClientToNumber(s, base)
+    local n = tonumber(s, base or 10)
+    if n and (base or 10) ~= 10 then return math.min(n, 4294967295) end
+    return n
+end
+
 -- ForeverFreeMarket's marketplace window: the files of ui/table/ in the .toc's order (FRV-338; one ui/Table.lua until
 -- 1.96.3), one entry of a file list for H.LoadAddon
 H.MARKET_TABLE = H.FolderFiles("addons/ForeverFreeMarket", "ui/table/")

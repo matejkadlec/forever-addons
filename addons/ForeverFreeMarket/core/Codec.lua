@@ -41,9 +41,17 @@ end
 FM.Enc = Enc
 
 -- base36 string -> number, "" or nil -> nil
+-- In the game tonumber(s, 36) answers 2^32-1 for every number above it (docs/forever-api-notes.md, Misc; FRV-924): a longer
+-- string with that answer is read in two parts, exact up to 2^53. Every other number costs one comparison more
+local READ_MAX = 4294967295 -- 2^32-1, "1z141z3"
+local SIX_DIGITS = 2176782336 -- 36^6
 local function Dec(s)
     if s == nil or s == "" then return nil end
-    return tonumber(s, 36)
+    local n = tonumber(s, 36)
+    if n == READ_MAX and string_len(s) > 6 then
+        return tonumber(string_sub(s, 1, -7), 36) * SIX_DIGITS + tonumber(string_sub(s, -6), 36)
+    end
+    return n
 end
 FM.Dec = Dec
 

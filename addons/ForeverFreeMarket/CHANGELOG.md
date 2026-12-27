@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.245.7
+
+- **Prices:** very expensive items get the right average price for a day. When a day's scans of an item added up to more than 429,496g, for example 60,000g seen ten times, the day's average came out far too low, and the usual price and the price graph with it. Days already saved with a wrong average stay as they are
+
 ## 1.245.6
 
 - **Selling:** when another seller is at exactly the price of your own cheapest auction, List at is now that same price. Until now it went 1c lower, under your own auction, and each new post went another copper down. When somebody is really cheaper than you, List at is 1c under them as before
