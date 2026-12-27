@@ -6,8 +6,10 @@
 --   * the one-time repair (r.variantsRepair = 1) drops every v = 1 of the bucket and keeps v = 0, once; FM.R() runs it
 --   * the deep scan's link check (gear only): a suffix ID or a link name other than the replicate name marks the item,
 --     the same name gives v = 0, an empty link name decides nothing
+-- The deep scan reads the list of the test Auction House (lib/test_ah.lua).
 
 local H = require("harness")
+local AH = require("test_ah")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua" }
 
@@ -103,39 +105,17 @@ H.test("variants: FM.R() mends a saved bucket at load", function()
     H.eq(r.variantsRepair, 1, "marked")
 end)
 
--- The deep scan's link check (scan/DeepScan.lua CheckSuffix), through a whole walk of a faked list
+-- The deep scan's link check (scan/DeepScan.lua CheckSuffix), through a whole walk of the AH's list: one auction of each
+-- entry { id, name, link = what the list says of it }
 local function DeepScan(entries)
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "scan/AHTraffic.lua", "scan/DeepScan.lua" })
+    local items = {}
+    for _, e in ipairs(entries) do items[e.id] = { name = "Item " .. e.id, stack = 1, vendor = 100, class = 4 } end
+    local w = AH.With({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/AHTraffic.lua", "scan/DeepScan.lua" },
+        { replicates = true, items = items })
+    local FM = w.FM
     FM.InitializeSavedData()
     FM.dataVersion = 0 -- scan/Snapshot.lua's
-    env.clock = 1795100000
-    env.C_Timer.NewTicker = function(_, fn)
-        local t = { fn = fn }
-        function t:Cancel() self.cancelled = true end
-        env.tickers = env.tickers or {}
-        env.tickers[#env.tickers + 1] = t
-        return t
-    end
-    local ah = { n = #entries, ready = true }
-    ah.ReplicateItems = function() end
-    ah.GetNumReplicateItems = function() return ah.n end
-    ah.GetReplicateItemInfo = function(index)
-        local e = entries[index + 1]
-        if not e then return nil end
-        return e.name, nil, 1, nil, nil, nil, nil, nil, nil, 100, nil, nil, nil, nil, nil, nil, e.id
-    end
-    ah.GetReplicateItemLink = function(index)
-        local e = entries[index + 1]
-        return e and e.link
-    end
-    ah.IsThrottledMessageSystemReady = function() return ah.ready end
-    ah.SendSearchQuery = function() end
-    ah.RefreshCommoditySearchResults = function() end
-    ah.RequestOwnedAuctionBidderInfo = function() return "" end
-    ah.QueryOwnedAuctions = function() end
-    ah.PostCommodity = function() end
-    env.C_AuctionHouse = ah
+    for _, e in ipairs(entries) do w.OtherPosts(e.id, 100, 1, "Other", { listed = { name = e.name, link = e.link } }) end
     FM.UpdateAHButton = function() end
     FM.IsGear = function() return true end
     FM.NewSnapshot = function(source) return { source = source } end
@@ -144,16 +124,9 @@ local function DeepScan(entries)
     FM.FinalizeSnapshot = function(_, done) done() end
     FM.ahOpen = true
     H.eq(FM.StartDeepScan(true), true, "the scan starts")
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
-    for _ = 1, 2 do
-        env.clock = env.clock + 2
-        for _, t in ipairs(env.tickers or {}) do
-            if not t.cancelled then t.fn() end
-        end
-    end
-    env.FlushTimers()
+    w.Until(function() return FM.deep.state == "idle" end, 60)
     H.eq(FM.deep.state, "idle", "the walk finished")
+    H.same({ FM.deep.attempt.out, FM.deep.attempt.read }, { "ok", #entries }, "(every auction of the list read)")
     return FM
 end
 

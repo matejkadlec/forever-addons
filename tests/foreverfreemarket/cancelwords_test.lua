@@ -10,8 +10,12 @@
 --     mended first; the batches of your listings the logs still hold are recorded again, a batch that comes out the
 --     same keeps its counted share
 -- What each kind of line becomes, and the record read from it: tests/fixtures/listings_cases.txt (both languages)
+-- Your auctions, their sales, their ends and your cancels are those of the test Auction House (tests/lib/test_ah.lua), and so
+-- is every list read. The AH's word and the event of a sale or an expiry are fired by hand: which comes first, and which one
+-- never comes, is what the tests are about.
 
 local H = require("harness")
+local AH = require("test_ah")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "trade/Places.lua",
@@ -19,39 +23,60 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.
 local B = F.Base36
 local NOW = 400000 -- minutes since FM.EPOCH
 local SWORD, CLOTH = 2488, 4306
-local SOLD, EXPIRED = 3, 4 -- Enum.AuctionHouseNotification of the stub
+local SOLD, EXPIRED = 4, 5 -- Enum.AuctionHouseNotification
+local CANCEL = 0.2 -- seconds until a cancel is answered
 
 local function Load()
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
+    local w = AH.With(FILES, { items = AH.Goods({ [CLOTH] = "Silk Cloth" }), wholeSeconds = true, frame = 0.1,
+        delay = { cancel = { CANCEL, CANCEL, CANCEL } } })
+    local FM, env = w.FM, w.env
     FM.InitializeSavedData()
     env.clock = FM.EPOCH + NOW * 60
-    env.Enum = { AuctionHouseNotification = { AuctionSold = SOLD, AuctionExpired = EXPIRED } }
     FM.PlayerName = function() return "Tester" end
     local r = FM.R()
     env.moves = {}
     FM.DataMoved = function(why) env.moves[#env.moves + 1] = why end
-    return FM, env, r
+    return FM, env, r, w
 end
 
--- The client's list of your auctions, read: rows of { id, item, units, buyout, sold, seconds left }
-local function Read(env, rows)
-    env.C_AuctionHouse = env.C_AuctionHouse or {}
-    env.C_AuctionHouse.GetNumOwnedAuctions = function() return #rows end
-    env.C_AuctionHouse.GetOwnedAuctionInfo = function(i)
-        local row = rows[i]
-        return { auctionID = row[1], itemKey = { itemID = row[2] }, status = row[5] and 1 or 0, quantity = row[3],
-            buyoutAmount = row[5] and row[3] * row[4] or row[4], timeLeftSeconds = row[6] or 80000 }
-    end
-    env.FireEvent("OWNED_AUCTIONS_UPDATED")
-    env.FlushTimers()
+-- Auctions of yours on the server: rows of { id, item, units, unit price, seconds left }
+local function Posted(w, rows)
+    for _, row in ipairs(rows) do w.MyAuction(row[2], row[4], row[3], nil, { id = row[1], left = row[5] or 80000 }) end
 end
 
-local function OpenAH(FM, env)
+-- The client's list of your auctions is asked for and read (half a second after it came)
+local function Read(w, rows)
+    Posted(w, rows or {})
+    H.eq(w.Owned(), true, "the list came")
+    w.Run(0.6)
+end
+
+local function OpenAH(FM)
     FM.ahOpen, FM.ahOpenedAt = true, FM.Now()
 end
 
-local function Word(env, id, kind) env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", kind or SOLD, "the item", id) end
-local function Event(env, id) env.FireEvent("AUCTION_CANCELED", id) end
+-- What happens to an auction of yours on the server, without a word of it (w.open is not set): `units` of it are bought (all
+-- without them), or it runs out. mailed: the sale's mail has gone out, so no list shows its sold row
+local function Bought(w, id, units, mailed)
+    H.eq(w.OtherBuys(id, units), true, "auction " .. id .. " runs")
+    if mailed then
+        local sale = w.server.sales[#w.server.sales]
+        sale.at = sale.at - 3600
+    end
+end
+local function RunsOut(w, id) H.eq(w.MyExpires(id), true, "auction " .. id .. " runs") end
+
+local function Word(w, id, kind) w.Fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", kind or SOLD, "the item", id) end
+local function Event(w, id) w.Fire("AUCTION_CANCELED", id) end
+
+-- You cancel it, and the server's answer comes
+local function Cancel(w, id)
+    w.inClick = true
+    w.env.C_AuctionHouse.CancelAuction(id)
+    w.inClick = nil
+    w.Run(CANCEL + 0.05)
+    H.eq(w.server.cancelled[#w.server.cancelled].id, id, "cancelled")
+end
 
 -- The lines on your auctions logged: { kind, units, auction }
 local function Lines(FM, r)
@@ -74,87 +99,99 @@ local function Listed(FM, r)
 end
 
 for _, order in ipairs({ "the word first", "the event first" }) do
-    local function Both(env, id, kind)
-        if order == "the word first" then Word(env, id, kind) end
-        Event(env, id)
-        env.clock = env.clock + (order == "the word first" and 0 or 1)
-        if order ~= "the word first" then Word(env, id, kind) end
+    local function Both(w, id, kind)
+        if order == "the word first" then Word(w, id, kind) end
+        Event(w, id)
+        if order == "the word first" then return end
+        w.Run(1)
+        Word(w, id, kind)
     end
 
     H.test("a sale and an expiry while you are online are no cancel: " .. order .. " (FRV-826)", function()
-        local FM, env, r = Load()
-        OpenAH(FM, env)
-        Read(env, { { 1, SWORD, 1, 1500 }, { 2, CLOTH, 20, 90 }, { 3, CLOTH, 10, 95, false, 30 }, { 4, SWORD, 1, 1600 } })
-        env.clock = env.clock + 60
+        local FM, env, r, w = Load()
+        OpenAH(FM)
+        Read(w, { { 1, SWORD, 1, 1500 }, { 2, CLOTH, 20, 90 }, { 3, CLOTH, 10, 95, 90 }, { 4, SWORD, 1, 1600 } })
+        w.Run(60)
         env.moves = {}
-        Both(env, 1)          -- one item sold
-        Both(env, 2)          -- a part of a stack sold: the rest runs on
-        Both(env, 3, EXPIRED) -- ran out
+        Bought(w, 1) -- one item sold
+        Both(w, 1)
+        Bought(w, 2, 5) -- a part of a stack sold: the rest runs on
+        Both(w, 2)
+        RunsOut(w, 3)
+        Both(w, 3, EXPIRED)
         H.same(Lines(FM, r), {}, "no line of a cancel")
         H.eq(Listed(FM, r), "1:1a 2:20a 3:10a 4:1a", "the last list as it was: the next read judges it")
         local sale = 0
         for _, why in ipairs(env.moves) do if why == "sale" then sale = sale + 1 end end
         H.eq(sale, 3, "each is new data for the plan")
         -- the next read: the sold rows and the running rest
-        env.clock = env.clock + 60
-        Read(env, { { 1, SWORD, 1, 1500, true, 3500 }, { 2, CLOTH, 5, 90, true, 3500 }, { 2, CLOTH, 15, 90 }, { 4, SWORD, 1, 1600 } })
+        w.Run(60)
+        Read(w)
+        H.eq(Listed(FM, r), "1:1s 2:15a 2:5s 4:1a", "what the AH lists now")
         local lines = Lines(FM, r)
         table.sort(lines, function(a, b) return a[3] < b[3] end)
         H.same(lines, { { "osold", 1, 1 }, { "osold", 5, 2 }, { "ogone", 10, 3 } }, "sold, a part sold, gone")
         -- a cancel of the rest a moment after another part of it sold: one word for two events
-        Both(env, 2)
-        env.clock = env.clock + 2
-        Event(env, 2)
+        Bought(w, 2, 3)
+        Both(w, 2)
+        w.Run(1)
+        Cancel(w, 2)
         lines = Lines(FM, r)
         H.eq(#lines, 4, "one line")
         H.same(lines[4], { "ocancel", 15, 2 }, "the event no word came to is the cancel")
         H.eq(Listed(FM, r):find("2:15a", 1, true), nil, "and takes the auction off the list")
         -- the read after it takes the units sold before the cancel off its line, as before (FRV-315)
-        env.clock = env.clock + 60
-        Read(env, { { 1, SWORD, 1, 1500, true, 3400 }, { 2, CLOTH, 5, 90, true, 3400 }, { 2, CLOTH, 3, 90, true, 3500 },
-            { 4, SWORD, 1, 1600 } })
+        w.Run(60)
+        Read(w)
         H.same(Lines(FM, r)[4], { "ocancel", 12, 2 }, "12 of the 15 were cancelled")
     end)
 end
 
 H.test("a real cancel is logged at once, a word much later takes nothing back (FRV-826)", function()
-    local FM, env, r = Load()
-    OpenAH(FM, env)
-    Read(env, { { 1, SWORD, 1, 1500 }, { 2, SWORD, 1, 1600 } })
-    Event(env, 1)
+    local FM, _, r, w = Load()
+    OpenAH(FM)
+    Read(w, { { 1, SWORD, 1, 1500 }, { 2, SWORD, 1, 1600 } })
+    Cancel(w, 1)
     H.same(Lines(FM, r), { { "ocancel", 1, 1 } }, "at once")
     H.eq(Listed(FM, r), "2:1a", "off the list")
-    env.clock = env.clock + 6
-    Word(env, 1)
+    w.Run(6)
+    Word(w, 1)
     H.same(Lines(FM, r), { { "ocancel", 1, 1 } }, "a word 6 seconds later is not of that event")
     -- a word of the auction next to it: not its word
-    Word(env, 7)
-    Event(env, 2)
+    Word(w, 7)
+    Cancel(w, 2)
     H.same(Lines(FM, r), { { "ocancel", 1, 1 }, { "ocancel", 1, 2 } }, "another auction's word")
 end)
 
 H.test("the event first: the auction goes back into a list another cancel changed since, an unread post's line goes (FRV-826)", function()
-    local FM, env, r = Load()
-    OpenAH(FM, env)
-    Read(env, { { 1, CLOTH, 20, 90 }, { 2, SWORD, 1, 1600 } })
+    local FM, _, r, w = Load()
+    OpenAH(FM)
+    Read(w, { { 1, CLOTH, 20, 90 }, { 2, SWORD, 1, 1600 } })
+    Posted(w, { { 3, CLOTH, 8, 90 } })
     r.posts[#r.posts + 1] = table.concat({ B(NOW), "Tester", CLOTH, B(8), B(90), "2", "c", B(3) }, ",")
-    Event(env, 1) -- a sale
-    Event(env, 2) -- a cancel
-    Event(env, 3) -- a sale of what no read had yet
+    Bought(w, 1)
+    Event(w, 1)
+    Cancel(w, 2)
+    Bought(w, 3) -- what no read had yet
+    Event(w, 3)
     H.eq(Listed(FM, r), "", "all three off the list at first")
-    Word(env, 1)
-    Word(env, 3)
+    Word(w, 1)
+    Word(w, 3)
     H.eq(Listed(FM, r), "1:20a", "the sold one is back")
     H.same(Lines(FM, r), { { "ocancel", 1, 2 } }, "the cancel alone stays")
     -- a read between the event and its word: the line says what the word says, or goes with the read's own line
-    Read(env, { { 4, SWORD, 1, 1700 }, { 5, SWORD, 1, 1800 } })
+    Read(w, { { 4, SWORD, 1, 1700 }, { 5, SWORD, 1, 1800 } })
+    w.Run(6) -- (the reads those words and events brought are over)
     local before = #Lines(FM, r)
-    Event(env, 4)
-    Event(env, 5)
-    env.clock = env.clock + 1
-    Read(env, { { 5, SWORD, 1, 1800, true, 3500 } })
-    Word(env, 4)
-    Word(env, 5)
+    Bought(w, 4, nil, true)
+    Event(w, 4)
+    Bought(w, 5)
+    Event(w, 5)
+    Read(w)
+    H.eq(Listed(FM, r):find("4:", 1, true), nil, "the read shows nothing of the one")
+    H.eq(Listed(FM, r):find("5:1s", 1, true) ~= nil, true, "and the other one sold")
+    Word(w, 4)
+    Word(w, 5)
     local lines, after = Lines(FM, r), {}
     for i = before + 1, #lines do after[#after + 1] = lines[i] end
     table.sort(after, function(a, b) return a[3] < b[3] end)
@@ -162,27 +199,39 @@ H.test("the event first: the auction goes back into a list another cancel change
 end)
 
 H.test("the read: an auction gone from the list goes by the AH's word, else as before (FRV-826)", function()
-    local FM, env, r = Load()
-    OpenAH(FM, env)
-    Read(env, { { 1, SWORD, 1, 1500 }, { 2, CLOTH, 20, 90 }, { 3, SWORD, 1, 1600 }, { 4, SWORD, 1, 1700 } })
-    env.clock = env.clock + 60
-    Word(env, 1)
-    Word(env, 2)
-    Word(env, 3, EXPIRED)
-    env.clock = env.clock + 60
-    Read(env, { { 9, SWORD, 1, 1000 } }) -- none of the four, no sold row either
+    local FM, _, r, w = Load()
+    OpenAH(FM)
+    Read(w, { { 1, SWORD, 1, 1500 }, { 2, CLOTH, 20, 90 }, { 3, SWORD, 1, 1600 }, { 4, SWORD, 1, 1700 } })
+    w.Run(60)
+    Bought(w, 1, nil, true)
+    Word(w, 1)
+    Bought(w, 2, nil, true)
+    Word(w, 2)
+    RunsOut(w, 3)
+    Word(w, 3, EXPIRED)
+    w.server.auctions[4].died = w.env.clock -- a cancel the AddOn heard nothing of
+    w.Run(60)
+    Read(w, { { 9, SWORD, 1, 1000 } }) -- none of the four, no sold row either
+    H.eq(Listed(FM, r), "9:1a", "the list")
     local lines = Lines(FM, r)
     table.sort(lines, function(a, b) return a[3] < b[3] end)
     H.same(lines, { { "osold", 1, 1 }, { "osold", 20, 2 }, { "ogone", 1, 3 }, { "ocancel", 1, 4 } }, "while you watched")
     -- away from the AH until they were over: one unit is sold by its word; of a stack a part may have expired
-    Read(env, { { 11, SWORD, 1, 1500, false, 600 }, { 12, CLOTH, 20, 90, false, 600 }, { 13, SWORD, 1, 1600, false, 600 } })
+    Read(w, { { 11, SWORD, 1, 1500, 600 }, { 12, CLOTH, 20, 90, 600 }, { 13, SWORD, 1, 1600, 600 } })
     FM.ahOpen = false
-    env.clock = env.clock + 120
-    Word(env, 11)
-    Word(env, 12)
-    env.clock = env.clock + 7200
-    OpenAH(FM, env)
-    Read(env, { { 9, SWORD, 1, 1000 } })
+    w.Run(120)
+    Bought(w, 11)
+    Word(w, 11)
+    Bought(w, 12, 5)
+    Word(w, 12)
+    w.o.frame = 10 -- (two hours away: nothing happens in them but the end of the two)
+    w.Run(480)
+    RunsOut(w, 12)
+    RunsOut(w, 13)
+    w.Run(6720)
+    w.o.frame = 0.1
+    OpenAH(FM)
+    Read(w)
     local away = {}
     for _, line in ipairs(Lines(FM, r)) do if line[3] > 10 then away[#away + 1] = line end end
     table.sort(away, function(a, b) return a[3] < b[3] end)
@@ -190,13 +239,14 @@ H.test("the read: an auction gone from the list goes by the AH's word, else as b
 end)
 
 H.test("your listings now: an auction the AH said ran out is not listed any more (FRV-826)", function()
-    local FM, env, r = Load()
-    OpenAH(FM, env)
-    Read(env, { { 1, CLOTH, 20, 90 }, { 2, CLOTH, 10, 95 } })
+    local FM, _, _, w = Load()
+    OpenAH(FM)
+    Read(w, { { 1, CLOTH, 20, 90 }, { 2, CLOTH, 10, 95 } })
     H.eq(FM.OwnListings()[tostring(CLOTH)].n, 30, "both")
-    env.clock = env.clock + 60
-    Word(env, 1, EXPIRED)
-    Event(env, 1)
+    w.Run(60)
+    RunsOut(w, 1)
+    Word(w, 1, EXPIRED)
+    Event(w, 1)
     H.eq(FM.OwnListings()[tostring(CLOTH)].n, 10, "the other alone, before a read")
 end)
 
@@ -219,7 +269,7 @@ local function OldLog(r)
 end
 
 H.test("the repair: the batches the logs hold are recorded again, older ones and equal ones' shares stay (FRV-826)", function()
-    local FM, env, r = Load()
+    local FM, env, r, w = Load()
     H.eq(r.cancelsRepair, FM.CANCELS_REPAIR, "a new bucket is marked")
     OldLog(r)
     r.owned.Tester.t = FM.EPOCH + (NOW - 60) * 60
@@ -240,7 +290,7 @@ H.test("the repair: the batches the logs hold are recorded again, older ones and
     H.same(Batches(SWORD), { { old, 4, 1, 0.4 }, { at, 5, 2, 0.55 } }, "2 of 5 sold; the counted share stays")
     H.same(Batches(CLOTH), { { old, 9, 9, 0.7 }, { cloth, 6, 6, nil } }, "sold out; another number of units, no share")
     H.eq(r.batchesFill, FM.BATCHES_FILL, "marked")
-    env.FlushTimers()
+    w.Run(10)
     local said = env.printed[#env.printed] or ""
     H.eq(said:find("3 sales and expiries had been logged as cancels, 1 cancels stay", 1, true) ~= nil, true, "chat says so")
     -- the next login changes nothing
@@ -255,7 +305,7 @@ end)
 -- when each character last looked at its auctions (minutes ago); extra(Line): more lines of the log, which reaches back 9
 -- days. Returns a table: Login(minutes later, looked) = the batches after the next login, Pass() = after a pass of Picks
 local function Refill(posts, batches, looked, extra)
-    local FM, env, r = Load()
+    local FM, env, r, w = Load()
     local function Line(list, ...) r[list][#r[list] + 1] = table.concat({ ... }, ",") end
     Line("events", B(NOW - 9 * 1440), "Tester", "ogone", "999", B(1), B(1), "zz", B(NOW - 9 * 1440 - 10))
     if extra then extra(Line) end
@@ -279,7 +329,8 @@ local function Refill(posts, batches, looked, extra)
     end
     function run.Login(after, look)
         later = later + after
-        env.clock = FM.EPOCH + (NOW + later) * 60
+        w.o.frame = 60
+        w.Run(FM.EPOCH + (NOW + later) * 60 - env.clock)
         for name, ago in pairs(look or {}) do r.owned[name] = { t = env.clock - ago * 60, list = "", v = 2 } end
         FM.realm = nil
         r = FM.R()

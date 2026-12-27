@@ -13,8 +13,6 @@ TESTS = Path(__file__).resolve().parents[1]
 
 # Files that still wait for their move, each with the ticket that moves it. No file is ever added
 LEFT = {
-    "FRV-1197": ("ahclicks", "auctions", "auctionscancel", "cancelopen", "cancelwords", "deposits", "held", "house", "listage",
-                 "ownedquery", "postdeposit", "sell", "selllistings", "variants"),
     "FRV-1198": ("ahsearch", "ahtabs", "deepscan", "gearvariants", "itemtip", "pricegraph", "searchqueue", "triggers"),
 }
 # Pure unit tests that call no function of the AH: { "<folder>/<file>": "why it needs one of its own" }

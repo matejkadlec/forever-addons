@@ -20,8 +20,10 @@
 --   * a won auction's mail read in the same minute as a reading may have been read after it: its money explains a
 --     rise of what you hold, so the next reading is not left out
 --   * a percent that is not 0 never reads 0.0%: under 0.05% in size it is +0.1% or -0.1%; an exact 0 is 0.0%
+-- The sessions run on the clock of the test Auction House (lib/test_ah.lua), whose calculator one test asks.
 
 local H = require("harness")
+local AH = require("test_ah")
 local F = require("fixtures")
 
 local B = F.Base36
@@ -37,11 +39,11 @@ local ITEMS = { [BAG] = { 100, 1 }, [PANTS] = { 829, 1 }, [HAMMER] = { 3, 1 }, [
     [NOPRICE] = { 0, 20 } }
 
 -- A session of the character "Ada" on saved variables (nil: a new install). state.loaded[itemID] = true once the
--- client has that item's data; state.asked counts the questions about an item it has not loaded
+-- client has that item's data; state.asked counts the questions about an item it has not loaded; state.w = the test AH
 local function Session(saved, clock, loaded)
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
-    local state = { loaded = loaded or {}, asked = {}, bags = { [6948] = 1 }, gold = 50000 }
-    env.clock = clock
+    local w = AH.With(FILES, { clock = clock, frame = 0.1 })
+    local FM, env = w.FM, w.env
+    local state = { loaded = loaded or {}, asked = {}, bags = { [6948] = 1 }, gold = 50000, w = w }
     env.ForeverMarketDB = saved
     env.UnitName = function() return "Ada" end
     env.UnitNameUnmodified = function() return "Ada" end
@@ -79,10 +81,10 @@ local function AllLoaded()
 end
 
 -- The item's data arrives from the server
-local function Arrive(env, state, id)
+local function Arrive(state, id)
     state.loaded[id] = true
-    env.FireEvent("GET_ITEM_INFO_RECEIVED", id, true)
-    env.FlushTimers()
+    state.w.Fire("GET_ITEM_INFO_RECEIVED", id, true)
+    state.w.Run(5)
 end
 
 local function Post(FM, r, t, id, qty, duration, kind)
@@ -164,17 +166,17 @@ H.test("deposits: a rate measured at the AH counts for a commodity, with the 1s 
 end)
 
 H.test("deposits: at the AH the calculator is asked for all three lengths", function()
-    local FM, env, state, r = Session(nil, NOW, AllLoaded())
-    local asked = {}
-    env.C_AuctionHouse = { CalculateCommodityDeposit = function(id, duration, n)
+    local FM, _, state, r = Session(nil, NOW, AllLoaded())
+    local asked, w = {}, state.w
+    w.o.deposit = function(id, duration, n)
         asked[#asked + 1] = id .. ":" .. duration .. ":" .. n
         return math.floor(250 * ({ 5, 20, 60 })[duration] * n / 100)
-    end }
+    end
     FM.RunSliced = function(list, _, fn) for _, v in ipairs(list) do fn(v) end end
     state.bags = { [CLOTH] = 3, [BAG] = 1 }
-    env.FireEvent("AUCTION_HOUSE_SHOW")
+    w.Fire("AUCTION_HOUSE_SHOW")
     FM.ahOpen = true
-    env.FlushTimers()
+    w.Run(2)
     local e = r.deposits[tostring(CLOTH)]
     H.eq(type(e), "table", "the stackable item is measured")
     H.same({ e[1], e[2], e[3] }, { { 12.5, 12 }, { 50, 50 }, { 150, 150 } }, "2h, 8h and 24h: the rate and one unit")
@@ -195,12 +197,12 @@ H.test("deposits: an answer the client gave once stays, whatever it has loaded l
 end)
 
 H.test("deposits: an item never asked before is asked for, and its answer counts when it arrives", function()
-    local FM, env, state, r = Session(nil, NOW)
+    local FM, _, state, r = Session(nil, NOW)
     local version = FM.dataVersion or 0 -- scan/Snapshot.lua, which starts it, is not loaded here
     H.eq(FM.Deposit(tostring(GLOVES), 9, 2, "i"), nil, "not known yet")
     H.eq(state.asked[GLOVES], 1, "the client was asked")
     H.eq(FM.DepositsPending(), true, "a post's deposit waits")
-    Arrive(env, state, GLOVES)
+    Arrive(state, GLOVES)
     H.eq(r.facts[tostring(GLOVES)], "3477:1", "the answer is kept")
     H.eq(FM.DepositsPending(), false, "nothing waits any more")
     H.eq(FM.dataVersion, version + 1, "everything that used a deposit counts again, once")
@@ -208,14 +210,14 @@ H.test("deposits: an item never asked before is asked for, and its answer counts
 end)
 
 H.test("deposits: a wait without an answer ends by itself, and the table's rows never wait", function()
-    local FM, env, state = Session(nil, NOW)
+    local FM, _, state = Session(nil, NOW)
     H.eq(FM.Deposit(tostring(GLOVES), 1, 2), nil, "a row's deposit (no post kind): unknown")
     H.eq(FM.DepositsPending(), false, "rows ask for thousands of items: none of them waits")
     H.eq(FM.Deposit(tostring(GLOVES), 1, 2, "i"), nil, "a post's deposit: unknown")
     H.eq(FM.DepositsPending(), true, "it waits")
-    env.clock = NOW + 9
+    state.w.Run(9)
     H.eq(FM.DepositsPending(), true, "still within 10 seconds")
-    env.clock = NOW + 11
+    state.w.Run(2)
     H.eq(FM.DepositsPending(), false, "after 10 seconds without an answer the wait is over")
     H.eq(FM.Deposit(tostring(GLOVES), 1, 2, "i"), nil, "asking again")
     H.eq(FM.DepositsPending(), false, "does not start it again")
@@ -223,21 +225,21 @@ H.test("deposits: a wait without an answer ends by itself, and the table's rows 
 end)
 
 H.test("deposits: an item the client cannot load ends its wait for good", function()
-    local FM, env, state = Session(nil, NOW)
-    local version = FM.dataVersion or 0
+    local FM, _, state = Session(nil, NOW)
+    local version, w = FM.dataVersion or 0, state.w
     H.eq(FM.Deposit(tostring(GLOVES), 1, 2, "i"), nil, "unknown")
     H.eq(FM.DepositsPending(), true, "it waits")
     -- the client answers that it has no such item
-    env.FireEvent("GET_ITEM_INFO_RECEIVED", GLOVES, false)
-    env.FlushTimers()
+    w.Fire("GET_ITEM_INFO_RECEIVED", GLOVES, false)
+    w.Run(1)
     H.eq(FM.DepositsPending(), false, "the answer ends the wait")
     H.eq(FM.dataVersion, version + 1, "the numbers that waited count again, once")
     -- asked again (the tab draws, a reading is taken): no new wait, whatever the client answers
     for _ = 1, 3 do
         H.eq(FM.Deposit(tostring(GLOVES), 1, 2, "i"), nil, "still unknown")
         H.eq(FM.DepositsPending(), false, "no new wait")
-        env.FireEvent("GET_ITEM_INFO_RECEIVED", GLOVES, false)
-        env.FlushTimers()
+        w.Fire("GET_ITEM_INFO_RECEIVED", GLOVES, false)
+        w.Run(1)
     end
     H.eq(FM.dataVersion, version + 1, "and nothing counts again for it")
     -- loaded after all (a later patch brings it back): the deposit is there at the next call
@@ -277,7 +279,7 @@ H.test("deposits: an expired commodity post under 1s costs 1s from before 2026-1
 end)
 
 H.test("deposits: while a post's deposit is on its way the tab shows the last finished numbers", function()
-    local FM, env, state, r = Session(nil, NOW, { [GLOVES] = true })
+    local FM, _, state, r = Session(nil, NOW, { [GLOVES] = true })
     Post(FM, r, NOW - 30 * 3600, GLOVES, 9, 2, "i")
     local total = Result(FM)
     H.eq(total, -6255, "the gloves' deposit")
@@ -292,21 +294,21 @@ H.test("deposits: while a post's deposit is on its way the tab shows the last fi
         H.eq(again, -6255, "the same total at every draw")
         H.eq(todayAgain, today, "the same value of today's dot")
     end
-    Arrive(env, state, PANTS)
+    Arrive(state, PANTS)
     local after, _, final = Result(FM)
     H.eq(after, -(6255 + 6 * 165), "the answer arrived: the pants' deposit counts")
     H.eq(final.updating, nil, "final numbers again")
 end)
 
 H.test("deposits: the first look after a login shows what is known and says that it is updating", function()
-    local FM, env, state, r = Session(nil, NOW, { [GLOVES] = true })
+    local FM, _, state, r = Session(nil, NOW, { [GLOVES] = true })
     Post(FM, r, NOW - 30 * 3600, GLOVES, 9, 2, "i")
     Post(FM, r, NOW - 28 * 3600, PANTS, 6, 2, "i")
     local total, _, series = Result(FM)
     H.eq(total, -6255, "what is known so far")
     H.eq(series.updating, true, "updating")
     -- the answer never comes: after 10 seconds these numbers are the final ones
-    env.clock = NOW + 11
+    state.w.Run(11)
     local late, _, waited = Result(FM, NOW + 11)
     H.eq(late, -6255, "the same total")
     H.eq(waited.updating, nil, "no longer updating")
@@ -329,7 +331,7 @@ H.test("deposits: no reading is taken while a running auction's deposit waits fo
     FM.RecordWorth(true)
     H.eq(r.worth.Ada, nil, "no reading: the gloves' deposit is not known yet")
     -- the answer arrives; the reading asked for again in the meantime is taken
-    Arrive(env, state, GLOVES)
+    Arrive(state, GLOVES)
     H.eq(#r.worth.Ada, 1, "the reading is taken once the deposit is known")
     local f = FM.Split(r.worth.Ada[1], ",")
     H.eq(FM.Dec(f[3]), 9 * 695, "and holds the running auctions' deposit")
@@ -348,7 +350,7 @@ H.test("deposits: a won auction's mail read in the reading's own minute explains
     env.GetMoney = function() return state.gold end
     r.names[tostring(GLOVES)] = "Turtle Scale Gloves"
     FM.RecordWorth(true) -- the first reading of all, two hours ago
-    env.clock = NOW
+    state.w.Run(2 * 3600)
     FM.RecordWorth(true)
     H.eq(#r.worth.Ada, 2, "a reading: nothing held from the AH")
     -- seconds later, in the same minute, the mail of a won auction of 30g is read and its item taken
@@ -357,7 +359,7 @@ H.test("deposits: a won auction's mail read in the reading's own minute explains
         B(300000), B(300000), B(0), B(0), FM.Stamp(minute) }, ",")
     state.bags[GLOVES] = 1
     state.gold = state.gold - 300000
-    env.clock = NOW + 20 * 60
+    state.w.Run(20 * 60)
     FM.RecordWorth(true)
     local line = r.worth.Ada[#r.worth.Ada]
     local f = FM.Split(line, ",")

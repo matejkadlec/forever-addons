@@ -10,19 +10,20 @@
 --   * FM.R() is your faction's everywhere else; the live answers are the open house's, your faction's wait for it
 --   * at your faction's house everything is written as before and no neutral bucket is made
 --   * what you listed at a neutral house still counts as yours: your posts, deposits, sales and units (FM.Ledgers)
+-- The AH is the shared test AH (lib/test_ah.lua), with auctions of its own for each house (Open).
 -- What the client answers for an auctioneer is the in-game test's job.
 
 local H = require("harness")
+local AH = require("test_ah")
 local F = require("fixtures")
 
 local B = F.Base36
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Auctionator.lua",
-    "scan/Search.lua", "scan/AHTraffic.lua", "scan/Ledger.lua", "scan/Worth.lua", "scan/Characters.lua", "trade/Crafts.lua",
-    "trade/Cost.lua", "trade/Basis.lua", "trade/Performance.lua" }
+    "scan/Search.lua", "scan/AHTraffic.lua", "scan/Ledger.lua", "scan/Worth.lua", "scan/Characters.lua", "scan/SearchQueue.lua",
+    "trade/Crafts.lua", "trade/Cost.lua", "trade/Basis.lua", "trade/Performance.lua" }
 local NOW = 400000 -- minutes since FM.EPOCH
 local CLOTH, SWORD = 4306, 2488
 local BEARDO, CHILTON = 8661, 8670 -- the auctioneers of Gadgetzan and Stormwind
-local SOLD, EXPIRED = 3, 4
 local HOUSE = { "items", "last", "scans", "gearDays", "depth", "owned", "scanLog", "posts", "events", "batches" }
 
 local function Guid(npc)
@@ -38,69 +39,79 @@ end
 
 -- A character with market data of its faction, in front of no auctioneer yet
 local function Load()
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
+    local items = { [CLOTH] = { name = "Silk Cloth", stack = 20, vendor = 10, class = 7 } }
+    local w = AH.With(FILES, { items = items, wholeSeconds = true })
+    local FM, env = w.FM, w.env
     env.clock = FM.EPOCH + NOW * 60
-    env.Enum = { AuctionHouseNotification = { AuctionSold = SOLD, AuctionExpired = EXPIRED } }
-    local link = function(loc) return loc and ("|cffffffff|Hitem:" .. loc.id .. "::::::::60:::::|h[Item " .. loc.id .. "]|h|r") or nil end
-    env.C_Item = { GetItemLink = link, GetItemInfo = function() return nil end,
-        GetItemMaxStackSizeByID = function(id) return id == CLOTH and 20 or 1 end }
-    env.C_AuctionHouse = { PostCommodity = function() end, PostItem = function() end, CancelAuction = function() end }
     env.UnitGUID = function(unit)
         if unit == "npc" then return env.npc and Guid(env.npc) or nil end
         return "Player-1-00AA"
     end
     FM.InitializeSavedData()
     FM.dataVersion = 0
-    env.C_Timer.NewTicker = function() return { Cancel = function() end } end
     env.fed = {}
     env.Auctionator = { Database = { SetPrice = function(_, key) env.fed[#env.fed + 1] = key end } }
-    env.FireEvent("PLAYER_LOGIN")
-    env.FlushTimers()
-    return FM, env, FM.R()
+    w.houses = {}
+    w.open = true -- (the AH's word on your auctions comes wherever you are)
+    w.Fire("PLAYER_LOGIN")
+    w.Run(6)
+    return w, FM.R()
 end
 
-local function Open(FM, env, npc)
-    env.npc = npc
-    env.FireEvent("AUCTION_HOUSE_SHOW")
-    FM.ahOpen, FM.ahOpenedAt = true, FM.Now()
+-- What the server has from now on is the house of this auctioneer: the neutral ones share their auctions, as your faction's do
+local function At(w, npc)
+    local name = (npc == CHILTON or not npc) and "home" or "neutral"
+    w.houses[name] = w.houses[name] or { auctions = {}, ids = {}, sales = {} }
+    for k, v in pairs(w.houses[name]) do w.server[k] = v end
+end
+
+local function Open(w, npc)
+    w.env.npc = npc
+    At(w, npc)
+    w.Fire("AUCTION_HOUSE_SHOW")
+    w.FM.ahOpen, w.FM.ahOpenedAt = true, w.FM.Now()
 end
 
 -- ForeverFreeMarket.lua, the last file, leaves the house after every other handler
-local function Close(FM, env)
-    FM.ahOpen = false
-    env.FireEvent("AUCTION_HOUSE_CLOSED")
-    FM.LeaveHouse()
+local function Close(w)
+    w.FM.ahOpen = false
+    w.Fire("AUCTION_HOUSE_CLOSED")
+    w.FM.LeaveHouse()
 end
 
-local function Scan(FM, env, unit, wait)
+local function Scan(w, unit, wait)
+    local FM = w.FM
     local snap = FM.NewSnapshot("fm")
     FM.SnapshotAdd(snap, tostring(CLOTH), "Silk Cloth", 5, 5 * unit)
     if not wait then
-        FM.FeedAuctionator(snap, function() end)
+        if FM.FeedAuctionator then FM.FeedAuctionator(snap, function() end) end
         FM.FinalizeSnapshot(snap)
-        env.FlushTimers()
+        w.Run(1)
     end
     return snap
 end
 
-local function Search(env, unit, qty)
-    env.C_AuctionHouse.GetNumCommoditySearchResults = function() return 1 end
-    env.C_AuctionHouse.GetCommoditySearchResultInfo = function()
-        return { auctionID = 9, unitPrice = unit, quantity = qty, numOwnerItems = 0, owners = { "Other" }, timeLeftSeconds = 7200 }
-    end
-    env.C_AuctionHouse.HasFullCommoditySearchResults = function() return true end
-    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", CLOTH)
+-- Somebody's search of the cloth, answered: others list `qty` at `unit`. The AddOn reads the answer 0.6 s later
+local function Search(w, unit, qty)
+    w.List(CLOTH, { { unit, qty } })
+    H.eq(w.Search(CLOTH), true, "a search's answer")
 end
 
-local function Owned(env, rows)
-    env.C_AuctionHouse.GetNumOwnedAuctions = function() return #rows end
-    env.C_AuctionHouse.GetOwnedAuctionInfo = function(i)
-        local row = rows[i]
-        return { auctionID = row[1], itemKey = { itemID = row[2] }, status = 0, quantity = row[3], buyoutAmount = row[4],
-            timeLeftSeconds = 80000 }
-    end
-    env.FireEvent("OWNED_AUCTIONS_UPDATED")
-    env.FlushTimers()
+-- You post `qty` cloth; the auction's ID
+local function Post(w, qty, unit)
+    local n = #w.server.posted
+    w.Settle()
+    w.Give(CLOTH, qty)
+    w.env.C_AuctionHouse.PostCommodity(w.env.ItemLocation:CreateFromBagAndSlot(0, #w.bags), 3, qty, unit)
+    H.eq(w.Until(function() return #w.server.posted > n end, 10), true, "posted")
+    w.Settle()
+    return w.server.posted[n + 1].id
+end
+
+-- Anyone asks for the list of your auctions, and the AddOn takes it
+local function Owned(w)
+    w.Owned()
+    w.Run(1)
 end
 
 local function House(r)
@@ -110,45 +121,47 @@ local function House(r)
 end
 
 H.test("house: a neutral one by its auctioneer, else by the map; whatever is not known is your faction's", function()
-    local FM, env = Load()
+    local w = Load()
+    local FM, env = w.FM, w.env
     env.maps = { [1414] = { name = "Kalimdor", mapType = 2 }, [1446] = { name = "Tanaris", mapType = 3, parentMapID = 1414 },
         [9001] = { name = "Gadgetzan", mapType = 5, parentMapID = 1446 }, [1453] = { name = "Stormwind City", mapType = 3 } }
-    local function At(npc, map)
+    local function HouseAt(npc, map)
         env.playerMap = map
-        Open(FM, env, npc)
+        Open(w, npc)
         local house = FM.openHouse
-        Close(FM, env)
+        Close(w)
         H.eq(FM.openHouse, nil, "closed")
         return house
     end
-    for _, npc in ipairs({ 15677, 9858, 15681, BEARDO }) do H.eq(At(npc, nil), "Neutral", "auctioneer " .. npc) end
-    H.eq(At(99999, 1446), "Neutral", "an auctioneer not listed in Tanaris")
-    H.eq(At(nil, 9001), "Neutral", "no auctioneer's ID, a town's own map inside Tanaris")
-    H.eq(At(CHILTON, 1453), nil, "Stormwind")
-    H.eq(At(99999, 1453), nil, "an auctioneer not listed in Stormwind")
-    H.eq(At(nil, nil), nil, "nothing known")
+    for _, npc in ipairs({ 15677, 9858, 15681, BEARDO }) do H.eq(HouseAt(npc, nil), "Neutral", "auctioneer " .. npc) end
+    H.eq(HouseAt(99999, 1446), "Neutral", "an auctioneer not listed in Tanaris")
+    H.eq(HouseAt(nil, 9001), "Neutral", "no auctioneer's ID, a town's own map inside Tanaris")
+    H.eq(HouseAt(CHILTON, 1453), nil, "Stormwind")
+    H.eq(HouseAt(99999, 1453), nil, "an auctioneer not listed in Stormwind")
+    H.eq(HouseAt(nil, nil), nil, "nothing known")
     env.UnitFactionGroup = function(unit) return unit == "npc" and "Neutral" or "Alliance" end
-    H.eq(At(CHILTON, 1453), nil, "the faction the client gives decides nothing")
+    H.eq(HouseAt(CHILTON, 1453), nil, "the faction the client gives decides nothing")
     H.eq(FM.HouseStatus():find("faction Neutral", 1, true) ~= nil, true, "/ffm status says it: " .. FM.HouseStatus())
     -- secret values and an error
     FM.IsSecret = function(v) return v == Guid(BEARDO) or v == 1446 end
-    H.eq(At(BEARDO, 1446), nil, "both secret")
+    H.eq(HouseAt(BEARDO, 1446), nil, "both secret")
     FM.IsSecret = function() return false end
     env.C_Map.GetBestMapForUnit = function() error("no map") end
-    H.eq(At(99999, 1446), nil, "an error")
+    H.eq(HouseAt(99999, 1446), nil, "an error")
 end)
 
 H.test("house: what is read at a neutral one leaves your faction's data as it was", function()
-    local FM, env, r = Load()
+    local w, r = Load()
+    local FM, env = w.FM, w.env
     -- a day at your faction's house first
-    Open(FM, env, CHILTON)
-    Scan(FM, env, 100)
-    Search(env, 100, 7)
-    env.FlushTimers()
-    env.C_AuctionHouse.PostCommodity({ id = CLOTH }, 3, 10, 120)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 501)
-    Owned(env, { { 501, CLOTH, 10, 120 } })
-    Close(FM, env)
+    Open(w, CHILTON)
+    Scan(w, 100)
+    Search(w, 100, 7)
+    w.Run(1)
+    local home = Post(w, 10, 120)
+    Owned(w)
+    H.eq(r.owned.Tester.list:find(B(home), 1, true) ~= nil, true, "your auction there")
+    Close(w)
     H.eq(FM.NeutralBucket(), nil, "no neutral bucket from your own house")
     H.eq(#env.fed > 0, true, "Auctionator got its prices")
     H.eq(FM.live[tostring(CLOTH)].ladder[1][1], 100, "the live answer")
@@ -160,20 +173,19 @@ H.test("house: what is read at a neutral one leaves your faction's data as it wa
     FM.FlipFollowSearch = function() flips = flips + 1 end
     FM.OnDeepScanSaved = function() moved[#moved + 1] = "scan" end
 
-    env.clock = env.clock + 3600
-    Open(FM, env, BEARDO)
+    w.Run(600)
+    Open(w, BEARDO)
     H.eq(next(FM.live), nil, "no live answer of your faction's house")
     H.eq(FM.HomeLive("live")[tostring(CLOTH)].ladder[1][1], 100, "which waits")
-    Scan(FM, env, 900)
+    Scan(w, 900)
     FM.ProcessBrowseScan({ { itemKey = { itemID = SWORD, itemLevel = 0, itemSuffix = 0 }, minPrice = 77, totalQuantity = 2 } }, "aucb")
-    Search(env, 950, 3)
-    env.FlushTimers()
-    env.C_AuctionHouse.PostCommodity({ id = CLOTH }, 3, 4, 940)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 601)
-    env.C_AuctionHouse.PostCommodity({ id = CLOTH }, 3, 2, 930)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 602)
-    Owned(env, { { 601, CLOTH, 4, 940 }, { 602, CLOTH, 2, 930 } })
-    env.FireEvent("AUCTION_CANCELED", 602)
+    Search(w, 950, 3)
+    w.Run(1)
+    local kept, given = Post(w, 4, 940), Post(w, 2, 930)
+    Owned(w)
+    env.C_AuctionHouse.CancelAuction(given)
+    -- (looked at right at the event: the list read 3 s later would log the cancel as well)
+    H.eq(w.Until(function() return w.fired.AUCTION_CANCELED == 1 end, 5), true, "one cancelled")
     H.same(House(FM.R()), before, "your faction's bucket")
     H.eq(FM.R(), r, "is the bucket everywhere else")
 
@@ -184,8 +196,8 @@ H.test("house: what is read at a neutral one leaves your faction's data as it wa
     H.eq(n.last.source, "fm", "its snapshot")
     H.eq(#n.scans, 2, "its scans")
     H.eq(#n.posts, 2, "its posts")
-    H.eq(FM.Split(n.posts[1], ",")[8], B(601), "with their auction IDs")
-    H.eq(n.owned.Tester.list:find(B(601), 1, true) ~= nil, true, "its auctions")
+    H.eq(FM.Split(n.posts[1], ",")[8], B(kept), "with their auction IDs")
+    H.eq(n.owned.Tester.list:find(B(kept), 1, true) ~= nil, true, "its auctions")
     H.eq(FM.Split(n.events[1], ",")[3], "ocancel", "the cancel")
     H.eq(#n.events, 1, "alone")
     H.eq(n.names, nil, "names are your faction's bucket's")
@@ -194,53 +206,64 @@ H.test("house: what is read at a neutral one leaves your faction's data as it wa
     H.same({ #env.fed, watched, flips, #moved }, { 0, 0, 0, 0 }, "Auctionator, watches, flips and the plan")
     H.same(r.settings, settings, "settings")
 
-    Close(FM, env)
+    Close(w)
     H.eq(FM.live[tostring(CLOTH)].ladder[1][1], 100, "closed: your faction's live answer is back")
     H.eq(FM.HouseR(), r, "and its bucket")
     -- the AH's word finds the auction wherever you are
-    env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", SOLD, "Silk Cloth", 601)
+    w.OtherBuys(kept)
+    w.Run(1)
     H.eq(FM.Split(n.events[2], ",")[3], "nsold", "sold at the neutral house")
     H.same(r.events, before.events, "not at yours")
-    env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", SOLD, "Silk Cloth", 501)
+    At(w, CHILTON)
+    w.OtherBuys(home)
+    w.Run(1)
     H.eq(FM.Split(r.events[#r.events], ",")[3], "nsold", "one of yours sold at your faction's")
 end)
 
 H.test("house: a save goes to the house it was read at, also after that one closed or another opened", function()
-    local FM, env, r = Load()
-    Open(FM, env, CHILTON)
-    Scan(FM, env, 100)
-    Close(FM, env)
+    local w, r = Load()
+    local FM, env = w.FM, w.env
+    Open(w, CHILTON)
+    Scan(w, 100)
+    Close(w)
     local before = House(r)
-    Open(FM, env, BEARDO)
-    local snap = Scan(FM, env, 900, true)
+    Open(w, BEARDO)
+    local snap = Scan(w, 900, true)
     FM.feedImporting = true -- the save waits for a feed import
     FM.FinalizeSnapshot(snap)
-    Close(FM, env)
+    Close(w)
+    w.Run(5)
+    H.eq(FM.NeutralBucket().last, nil, "not yet")
     FM.feedImporting = false
-    env.FlushTimers()
+    w.Run(5)
     H.eq(FM.NeutralBucket().last.t, snap.t, "saved there")
     H.same(House(r), before, "your faction's as it was")
     -- the other way round
-    env.clock = env.clock + 3600
-    Open(FM, env, CHILTON)
-    local own = Scan(FM, env, 110, true)
-    Close(FM, env)
-    Open(FM, env, BEARDO)
+    w.Run(600)
+    Open(w, CHILTON)
+    local own = Scan(w, 110, true)
+    Close(w)
+    Open(w, BEARDO)
     FM.FinalizeSnapshot(own)
-    env.FlushTimers()
+    w.Run(1)
     H.eq(r.last.t, own.t, "your faction's own scan")
     H.eq(FM.NeutralBucket().last.t, snap.t, "not in the neutral bucket")
     -- a search's answer still on its way when the neutral house closed is no answer of your faction's
-    Search(env, 950, 3)
-    Close(FM, env)
-    env.FlushTimers()
+    w.List(CLOTH, { { 950, 3 } })
+    w.Settle()
+    env.C_AuctionHouse.SendSearchQuery(env.C_AuctionHouse.MakeItemKey(CLOTH))
+    H.eq(w.Until(function() return w.fired.COMMODITY_SEARCH_RESULTS_UPDATED == 1 end, 10), true,
+        "it came, and is read 0.6 s later")
+    Close(w)
+    w.Run(2)
     H.eq(FM.live[tostring(CLOTH)], nil, "dropped")
     H.eq(r.items[tostring(CLOTH)].a, nil, "and not saved")
 end)
 
 H.test("house: code for a house reads its bucket and gives your faction's back, also after an error", function()
-    local FM, env, r = Load()
-    Open(FM, env, BEARDO)
+    local w, r = Load()
+    local FM = w.FM
+    Open(w, BEARDO)
     H.eq(FM.InHouse("Neutral", function(a, b) return a + b end, 1, 2), 3, "arguments and results")
     local ok, err = pcall(FM.InHouse, "Neutral", function() error("broken", 0) end)
     H.same({ ok, err }, { false, "broken" }, "the error goes on")
@@ -250,7 +273,7 @@ H.test("house: code for a house reads its bucket and gives your faction's back, 
         later = FM.KeepHouse(function() return FM.R() end)
         H.eq(FM.InHouse(nil, FM.R), r, "your faction's inside")
     end)
-    Close(FM, env)
+    Close(w)
     H.eq(later() ~= r, true, "a later step stays in the neutral house")
     H.eq(later().names, r.names, "with your faction's names")
     local view = later()
@@ -259,13 +282,14 @@ H.test("house: code for a house reads its bucket and gives your faction's back, 
 end)
 
 H.test("house: a scan of a neutral one that ends after it closed is not Auctionator's, and the next login is your faction's", function()
-    local FM, env, r = Load()
-    Open(FM, env, BEARDO)
-    local snap = Scan(FM, env, 900, true)
-    Close(FM, env)
+    local w, r = Load()
+    local FM, env = w.FM, w.env
+    Open(w, BEARDO)
+    local snap = Scan(w, 900, true)
+    Close(w)
     FM.FeedAuctionator(snap, function() end)
     FM.FinalizeSnapshot(snap)
-    env.FlushTimers()
+    w.Run(1)
     H.eq(#env.fed, 0, "nothing fed")
     -- a new session on the saved data
     local FM2, env2 = H.LoadAddon("addons/ForeverFreeMarket", FILES)
@@ -280,15 +304,15 @@ H.test("house: a scan of a neutral one that ends after it closed is not Auctiona
 end)
 
 H.test("house: your auctions at a neutral house count as yours", function()
-    local FM, env, r = Load()
+    local w, r = Load()
+    local FM, env = w.FM, w.env
     FM.Deposit = function(_, n) return n * 10 end
     local since = FM.Now()
-    Open(FM, env, BEARDO)
-    env.C_AuctionHouse.PostCommodity({ id = CLOTH }, 3, 4, 940)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 601)
-    env.clock = env.clock + 120
-    Owned(env, { { 601, CLOTH, 4, 940 } })
-    Close(FM, env)
+    Open(w, BEARDO)
+    Post(w, 4, 940)
+    w.Run(120)
+    Owned(w)
+    Close(w)
     H.eq(FM.PostedSince(tostring(CLOTH), since - 120), 4, "a pick's posted units")
     H.eq(FM.PostedSince(tostring(CLOTH), since), 4, "in the minute of its plan too")
     local ledgers = FM.Ledgers(r)
@@ -313,14 +337,14 @@ H.test("house: your auctions at a neutral house count as yours", function()
 end)
 
 H.test("house: a neutral post of your other faction's character is not in this faction's Profit, purchases or activity", function()
-    local FM, env, r = Load()
+    local w, r = Load()
+    local FM = w.FM
     FM.Deposit = function(_, n) return n * 10 end
     r.charInfo = r.charInfo or {}
     r.charInfo.Alt = { seen = FM.Now() }
-    Open(FM, env, BEARDO)
-    env.C_AuctionHouse.PostCommodity({ id = CLOTH }, 3, 4, 940)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 601)
-    Close(FM, env)
+    Open(w, BEARDO)
+    Post(w, 4, 940)
+    Close(w)
     local n = FM.NeutralBucket()
     local mine = n.posts[1]
     n.posts[2] = (mine:gsub(",Tester,", ",Alt,"))    -- a character of this faction
@@ -344,7 +368,8 @@ H.test("house: a neutral post of your other faction's character is not in this f
 end)
 
 H.test("house: a cancel at a neutral one gives its units back to the purchase they came from", function()
-    local FM, env, r = Load()
+    local w, r = Load()
+    local FM, env = w.FM, w.env
     env.C_Item.GetItemInfoInstant = function(id) return id, "", "", "", 0, 0, 1 end -- a consumable
     FM.Deposit = function() return 0 end
     local key, hour, now = tostring(CLOTH), 3600, FM.Now()
@@ -362,8 +387,8 @@ H.test("house: a cancel at a neutral one gives its units back to the purchase th
 end)
 
 H.test("house: /ffm status names it, /ffm wipe confirm deletes what was read there", function()
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
-        "scan/Snapshot.lua", "core/SlashCommands.lua" })
+    local w = AH.With({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "core/SlashCommands.lua" })
+    local FM, env = w.FM, w.env
     env.clock = FM.EPOCH + NOW * 60
     env.UnitGUID = function(unit) return unit == "npc" and Guid(BEARDO) or "Player-1-00AA" end
     FM.InitializeSavedData()
@@ -379,9 +404,8 @@ H.test("house: /ffm status names it, /ffm wipe confirm deletes what was read the
     local slash = env.SlashCmdList.FOREVERFREEMARKET
     slash("status")
     H.eq(Said("Auction House:"), false, "none opened yet")
-    env.FireEvent("AUCTION_HOUSE_SHOW")
-    Scan({ NewSnapshot = FM.NewSnapshot, SnapshotAdd = FM.SnapshotAdd, FeedAuctionator = function() end,
-        FinalizeSnapshot = FM.FinalizeSnapshot }, env, 900)
+    w.Fire("AUCTION_HOUSE_SHOW")
+    Scan(w, 900)
     slash("status")
     H.eq(Said("auctioneer 8661") and Said("Neutral Auction House:"), true, "the house and the auctioneer's ID")
     H.eq(FM.NeutralBucket() ~= nil, true, "saved")

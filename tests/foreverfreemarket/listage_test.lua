@@ -75,7 +75,12 @@ for _, case in ipairs({
 end
 
 Sc.Scene("FRV-1040: a row priced from the first batch of a longer list keeps it, pale, until the search after a purchase is read", function(r)
-    local w = Cloth(r, 50, function(world) world.env.C_AuctionHouse.HasFullCommoditySearchResults = function() return false end end)
+    -- a dearer price beyond the two of the first batch
+    local w = Cloth(r, 50, function(world)
+        world.OtherPosts(CLOTH, 200, 30, "Seller3")
+        world.o.batch.commodity = 2
+    end)
+    w.o.batch.commodity = 1 -- (the answer after the purchase: the 30 at 1s 50c, and again not the whole list)
     local key = tostring(CLOTH)
     r.Rule(w.FM.livePartial[key] ~= nil and w.FM.live[key] == nil, "the answer is a first batch")
     Sc.PressBuy(w, "Buy 30")
@@ -221,12 +226,9 @@ Sc.Scene("FRV-1040: an incomplete list of your auctions books nothing and takes 
     w.Run(4)
     r.Rule(#Sc.Running(w) == 3, "your three auctions are listed", #Sc.Running(w) .. " rows")
     -- the next list comes in parts and the client goes on saying that it has not all of it
-    local api, whole = w.env.C_AuctionHouse, false
-    local count = api.GetNumOwnedAuctions
-    api.HasFullOwnedAuctionResults = function() return whole end
-    api.GetNumOwnedAuctions = function() return whole and count() or 1 end
+    w.o.ownedPart = 1
     local events = #w.FM.R().events
-    w.Fire("OWNED_AUCTIONS_UPDATED")
+    r.Rule(w.Owned(), "a newer list was asked for and came")
     w.Run(10)
     local function Booked()
         local n = 0
@@ -241,7 +243,7 @@ Sc.Scene("FRV-1040: an incomplete list of your auctions books nothing and takes 
     local footer = w.Plain(w.FM.AuctionsFooterNote and w.FM.AuctionsFooterNote() or "")
     r.Rule(footer:find("the AH has not sent all of the newer list", 1, true) ~= nil, "the footer says so", footer)
     -- the rest of it comes: it is read by itself, without an event
-    whole = true
+    w.o.ownedPart = false
     w.Run(6)
     r.Rule(w.FM.R().owned[w.FM.PlayerName()].part == nil and #Sc.Running(w) == 3 and Booked() == 0, "the whole list takes its place", Booked() .. " lines")
 end)

@@ -38,9 +38,12 @@
 --   * a line a read logged twice counts once (scan/Worth.lua's rules); Profit from what the units left your bags with
 --   * scan/Ledger.lua logs the AH's notifications (nsold / nexpired with the auction's ID), the variant of each
 --     running auction of a read (R.owned bonus) and your visits to a mailbox
+-- The tab's rules get their posts, reads, words and searches by hand, as the saved data holds them; what scan/Ledger.lua logs
+-- of the AH's own answers comes from the shared test AH (lib/test_ah.lua).
 -- Whether the tab reads well in the client is the in-game test's job.
 
 local H = require("harness")
+local AH = require("test_ah")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "trade/Pool.lua",
@@ -49,15 +52,32 @@ local B = F.Base36
 local NOW = 400000 -- minutes since FM.EPOCH
 local LEATHER, SWORD, CLOTH = "2318", "2488", "4306"
 
-local function Load()
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
+-- The variants of the sword on the test AH: [suffix] = its name and bonus key
+local OWL, BEAR = 1, 2
+local ITEMS = { [4306] = { name = "Silk Cloth", stack = 20, vendor = 10, class = 7 },
+    [2488] = { name = "Short Sword", stack = 1, vendor = 300, class = 2, gear = true, level = 22, variants = {
+        [OWL] = { name = "Short Sword of the Owl", bonus = 12726 }, [BEAR] = { name = "Short Sword of the Bear", bonus = 12751 } } },
+    [19043] = { name = "Heavy Belt", stack = 1, vendor = 300, class = 4, gear = true, level = 61 } }
+
+-- atAH: with the test AH, whose world is returned last
+local function Load(atAH)
+    local w = atAH and AH.With(FILES, { items = ITEMS, wholeSeconds = true })
+    local FM, env
+    if w then FM, env = w.FM, w.env else FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES) end
     FM.InitializeSavedData()
     env.clock = FM.EPOCH + NOW * 60
     FM.PlayerName = function() return "Tester" end
     local r = FM.R()
     r.names[LEATHER], r.names[SWORD], r.names[CLOTH] = "Light Leather", "Short Sword", "Silk Cloth"
     r.last = { t = env.clock - 600, fp = {} } -- a deep scan 10 minutes ago
-    return FM, env, r
+    return FM, env, r, w
+end
+
+-- You open the Auction House and the list of your auctions is read (1.5 s later)
+local function OpenAH(w)
+    w.open, w.FM.ahOpen = true, true -- (ForeverFreeMarket's word of it is scan/DeepScan.lua's, not loaded here)
+    w.Fire("AUCTION_HOUSE_SHOW")
+    w.Run(4)
 end
 
 -- A stamp of minutes ago
@@ -358,23 +378,29 @@ H.test("auctions: the AH's notifications turn a row Sold or Expired, by its auct
 end)
 
 H.test("auctions: a sale's notification turns no running row of a read that came after it (a part of a stack sold at the AH)", function()
-    local FM, env, r = Load()
-    env.Enum = { AuctionHouseNotification = { AuctionSold = 4, AuctionExpired = 5 } }
+    local FM, env, r, w = Load(true)
     FM.realm = FM.realm or "Realm"
-    env.clock = env.clock + 30 -- half a minute into the stamp's minute
-    -- 5 of your 20 linen sell at the AH: the AH's word, and the read of your auctions 2 seconds later
-    env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 4, "[Silk Cloth]", 21)
-    H.eq(FM.Split(r.events[#r.events], ",")[6], B(30), "logged with the seconds into its minute")
-    r.owned.Tester = { t = env.clock + 2, v = 2,
-        list = table.concat({ B(21) .. ":" .. CLOTH .. ":" .. B(15) .. ":" .. B(90) .. ":a:" .. B(80000),
-            B(21) .. ":" .. CLOTH .. ":" .. B(5) .. ":" .. B(90) .. ":s:" .. B(3600) }, ",") }
-    env.clock = env.clock + 5
+    w.MyAuction(4306, 90, 20, 24, { id = 21, left = 80000 })
+    w.Run(30) -- half a minute into the stamp's minute
+    OpenAH(w)
+    H.eq(States(FM, CLOTH).run, 20, "read as you came")
+    w.Run(FM.EPOCH + NOW * 60 + 40 - env.clock)
+    -- 5 of your 20 silk sell at the AH: the AH's word, and the read of your auctions 2 seconds later
+    w.OtherBuys(21, 5)
+    w.Run(0.2)
+    local word = FM.Split(r.events[#r.events], ",")
+    H.same({ word[1], word[3], word[5], word[6] }, { Ago(0), "nsold", B(21), B(40) }, "logged with the seconds into its minute")
+    w.Run(5)
+    H.eq(FM.Stamp(r.owned.Tester.t), word[1], "read again in the same minute")
     local states = States(FM, CLOTH)
     H.eq(states.run, 15, "the 15 left still run")
     H.eq(states.sold, 5, "the 5 sold, from the read")
     -- a sale after that read turns the running row Sold
-    env.clock = env.clock + 60
-    env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 4, "[Silk Cloth]", 21)
+    w.Run(60)
+    local read = r.owned.Tester.t
+    w.OtherBuys(21)
+    w.Run(0.2)
+    H.eq(r.owned.Tester.t, read, "no newer read yet")
     H.eq(States(FM, CLOTH).sold, 20, "after the read: the rest sold")
     -- a line of 1.88.1 (no seconds) of the read's minute counts as before the read
     local FM2, env2, r2 = Load()
@@ -385,34 +411,55 @@ H.test("auctions: a sale's notification turns no running row of a read that came
 end)
 
 H.test("ledger: the AH's notification of a sale or an expiry is logged with the auction's ID", function()
-    local FM, env, r = Load()
-    env.Enum = { AuctionHouseNotification = { BidPlaced = 0, AuctionRemoved = 1, AuctionWon = 2, AuctionOutbid = 3,
-        AuctionSold = 4, AuctionExpired = 5 } }
+    local FM, env, r, w = Load(true)
     FM.realm = FM.realm or "Realm"
+    w.MyAuction(2318, 50, 5, 24, { id = 4242 })
+    w.MyAuction(4306, 90, 2, 24, { id = 4243 })
+    -- (of one unit: a stack whose sale's event comes before the word has a read of its own, as after a cancel)
+    for id = 4244, 4245 do w.MyAuction(2318, 50, 1, 24, { id = id }) end
+    local theirs = w.OtherPosts(2488, 1500, 1, "Other", { bid = 700 })
+    OpenAH(w)
+    w.Search(2488)
+    env.C_AuctionHouse.PlaceBid(theirs.id, 700)
+    w.Run(3)
+    H.eq(#w.server.bids, 1, "your bid is the highest")
     local before = #r.events
-    env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 4,
-        "A buyer has been found for your auction of |cffffffff|Hitem:2318::::::::|h[Light Leather]|h|r.", 4242)
-    env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 5, "Your auction of Silk Cloth, has expired.", nil)
-    env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 3, "You have been outbid on Short Sword.", 7)
+    w.OtherBuys(4242)
+    w.MyExpires(4243)
+    w.OtherBids(theirs.id, 800)
+    w.Run(0.5)
+    H.eq(w.fired.AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION, 3, "the AH's words")
     H.eq(#r.events, before + 2, "a sale and an expiry, not the outbid")
-    local sold, expired = FM.Split(r.events[before + 1], ","), FM.Split(r.events[before + 2], ",")
-    H.eq(table.concat({ sold[2], sold[3], sold[4], sold[5] }, ","), "Tester,nsold,Light Leather," .. B(4242), "the sale: the link's name and the ID")
+    local byKind = {}
+    for i = before + 1, #r.events do
+        local f = FM.Split(r.events[i], ",")
+        byKind[f[3]] = f
+    end
+    local sold, expired = byKind.nsold, byKind.nexpired
+    H.eq(table.concat({ sold[2], sold[3], sold[4], sold[5] }, ","), "Tester,nsold,Light Leather," .. B(4242),
+        "the sale: the name and the ID")
     H.eq(sold[1], FM.Stamp(env.clock), "stamped now")
+    H.eq(table.concat({ expired[4], expired[5] }, ","), "Silk Cloth," .. B(4243), "the expiry")
+    -- by hand: texts the test AH does not write, a whole chat line with the item's link, one with a comma and without an ID
+    before = #r.events
+    w.Fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", env.Enum.AuctionHouseNotification.AuctionSold,
+        "A buyer has been found for your auction of |cffffffff|Hitem:2318::::::::|h[Light Leather]|h|r.", 4299)
+    w.Fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", env.Enum.AuctionHouseNotification.AuctionExpired,
+        "Your auction of Silk Cloth, has expired.", nil)
+    H.eq(#r.events, before + 2, "both logged")
+    sold, expired = FM.Split(r.events[before + 1], ","), FM.Split(r.events[before + 2], ",")
+    H.eq(table.concat({ sold[2], sold[3], sold[4], sold[5] }, ","), "Tester,nsold,Light Leather," .. B(4299),
+        "the sale: the link's name and the ID")
     H.eq(expired[3], "nexpired", "the expiry")
     H.eq(expired[5] or "", "", "without an ID")
     -- at the AH the list of your auctions is read again a moment later
-    local asked = 0
-    env.C_AuctionHouse = { QueryOwnedAuctions = function() asked = asked + 1 end, IsThrottledMessageSystemReady = function() return true end }
-    env.Enum.AuctionHouseSortOrder = { Name = 1, Price = 0 }
-    FM.deep = { state = "idle" }
-    FM.ahOpen = true
-    env.FireEvent("AUCTION_HOUSE_SHOW")
-    env.FlushTimers()
-    asked = 0
-    env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 4, "[Light Leather]", 4243)
-    env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 4, "[Light Leather]", 4244)
-    env.FlushTimers()
-    H.eq(asked, 1, "once for notifications of one moment")
+    w.Run(10)
+    local asked = #w.Calls("QueryOwnedAuctions")
+    w.OtherBuys(4244)
+    w.OtherBuys(4245)
+    w.Run(10)
+    H.eq(w.fired.AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION, 7, "two more words")
+    H.eq(#w.Calls("QueryOwnedAuctions") - asked, 1, "once for notifications of one moment")
 end)
 
 H.test("auctions: a variant's row is named with its \"of the ...\", a sold one too, also by the AH's notification (FRV-744)", function()
@@ -437,36 +484,27 @@ H.test("auctions: a variant's row is named with its \"of the ...\", a sold one t
 end)
 
 H.test("ledger: a read keeps the \"of the ...\" of each running auction whose link was loaded", function()
-    local FM, env, r = Load()
-    local infos = {
-        { auctionID = 31, itemLink = "|cff1eff00|Hitem:2488::::::::20::::1:12726:::|h[Short Sword of the Owl]|h|r", status = 0,
-            quantity = 1, buyoutAmount = 1500, timeLeftSeconds = 80000 },
-        { auctionID = 32, itemLink = "|cff1eff00|Hitem:2488::::::::20::::1:12751:::|h[]|h|r", status = 0, quantity = 1,
-            buyoutAmount = 1500, timeLeftSeconds = 80000 }, -- not loaded yet
-        { auctionID = 33, itemLink = "|cffffffff|Hitem:2318::::::::20::::::::|h[Light Leather]|h|r", status = 0, quantity = 5,
-            buyoutAmount = 50, timeLeftSeconds = 80000 },
-        { auctionID = 34, itemLink = "|cff1eff00|Hitem:2488::::::::20::::1:12726:::|h[Short Sword of the Owl]|h|r", status = 1,
-            quantity = 1, buyoutAmount = 1500, timeLeftSeconds = 3000 }, -- sold
-    }
-    env.C_AuctionHouse = { GetNumOwnedAuctions = function() return #infos end, GetOwnedAuctionInfo = function(i) return infos[i] end }
-    FM.ahOpen = true
-    env.FireEvent("OWNED_AUCTIONS_UPDATED")
-    env.FlushTimers()
+    local FM, _, r, w = Load(true)
+    w.MyAuction(2488, 1500, 1, 24, { id = 31, variant = OWL })
+    w.MyAuction(2488, 1500, 1, 24, { id = 32, variant = BEAR, link = (w.Link(2488, BEAR):gsub("%[.-%]", "[]")) }) -- not loaded yet
+    w.MyAuction(2318, 50, 5, 24, { id = 33 })
+    w.MyAuction(2488, 1500, 1, 24, { id = 34, variant = OWL, left = 3000, sold = true })
+    OpenAH(w)
     H.eq(r.owned.Tester.bonus, B(31) .. "=12726," .. B(33) .. "=," .. B(34) .. "=12726",
         "the Owls', the sold one's too (its name, FRV-744), and the leather's none; not the unloaded")
     FM.dataVersion = FM.dataVersion or 0
     FM.MarkVariants(SWORD)
     local byAid = ByAid(FM)
     H.eq(byAid[B(31)].bonus, "12726", "the row's variant")
+    H.eq(byAid[B(32)].bonus, nil, "not known")
     -- the keys the AH lists your auctions under are learned for Undercut scan's search (FRV-758)
     local learned = {}
-    FM.LearnItemKey = function(itemKey) learned[#learned + 1] = itemKey.itemID .. ":" .. itemKey.itemLevel end
-    infos = { { auctionID = 35, itemKey = { itemID = 19043, itemLevel = 61, itemSuffix = 0 }, status = 0, quantity = 1,
-        buyoutAmount = 1500, timeLeftSeconds = 80000 } }
-    env.FireEvent("OWNED_AUCTIONS_UPDATED")
-    env.FlushTimers()
-    H.eq(learned[1], "19043:61", "its own key")
-    H.eq(byAid[B(32)].bonus, nil, "not known")
+    FM.LearnItemKey = function(itemKey) learned[itemKey.itemID .. ":" .. itemKey.itemLevel] = true end
+    w.MyAuction(19043, 1500, 1, 24, { id = 35, link = "" }) -- (without a link its key alone tells the item)
+    w.Owned()
+    w.Run(1)
+    H.eq(learned["19043:61"], true, "its own key")
+    H.eq(r.owned.Tester.list:find(B(35) .. ":19043:", 1, true) ~= nil, true, "listed")
 end)
 
 H.test("auctions: an item with \"of the ...\" variants is judged on your auction's variant only", function()
