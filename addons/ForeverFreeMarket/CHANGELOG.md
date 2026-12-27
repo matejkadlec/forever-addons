@@ -1,8 +1,8 @@
 # Changelog: Forever Free Market
 
-## 1.245.12
+## 1.245.13
 
-- Internal: the code that mends the purchase log from your AH mail has a file of its own
+- **What you paid:** a stackable item bought at the Auction House counts at the gold the game really took. When somebody lists cheaper units in the moment before your purchase goes through, the game takes less than the price you confirmed, and only the mail with the items says so. Now that mail sets the purchase: your average cost, Sell at least and Bought on Profit follow it. Until now they stayed at the price you confirmed. Purchases whose mail you had already read stay as they are
 
 ## 1.245.11
 

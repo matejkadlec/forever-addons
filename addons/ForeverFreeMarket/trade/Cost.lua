@@ -7,7 +7,9 @@ local _, FM = ...
 --     and prices a confirm of that item and units only, also when it comes after the confirm (an AddOn that confirms
 --     in its own handler of the quote event); COMMODITY_PURCHASE_SUCCEEDED makes it real. Until 1.36 the confirm took
 --     the latest quote seen, and the sniper confirms inside its own handler of that event, before this file had seen
---     it: sniper purchases were logged with the quote before (or not at all), FM.RepairBuys mends the saved log
+--     it: sniper purchases were logged with the quote before (or not at all), FM.RepairBuys mends the saved log.
+--     The AH can take less than the quote: then the purchase's won mail sets its total (FM.BuysPaid, FRV-914; both in
+--     trade/PurchaseMail.lua)
 --   * the deposit of an auction, share 20% of the vendor sell price for 8h and 60% for 24h. A commodity (an item
 --     that stacks) pays max(1c, share x price x quantity) for the whole post; a post made before 2026-11-18 06:11 CET
 --     paid at least 1s (FRV-242: the AH stopped taking that floor overnight, its mails show it; Medium Leather sold to
@@ -28,8 +30,8 @@ local _, FM = ...
 --
 -- R.buys     { "t,key,qty,total,char", ... }  newest last, a year (the Profit tab holds bought items);
 --             lines before 1.15.5 have no character: each is read as its writer's (FM.BuyOwner, core/Store.lua,
---             FRV-230; for every character until 1.63); mended once from your AH mail
---             (1.36.3, FRV-102: r.buysRepair, r.buysRepaired)
+--             FRV-230; for every character until 1.63); total = the quote, or the won mail's total when that is less
+--             (FRV-914); mended once from your AH mail (1.36.3, FRV-102: r.buysRepair, r.buysRepaired)
 -- R.deposits [key] = { t = seconds, [1] = { rate, floor }, [2] = ..., [3] = ... }  (duration 1 = 2h, 2 = 8h, 3 = 24h;
 --             an entry measured before 1.216 has no [1]; rate = the calculator's answer per unit, floor = its answer
 --             for one unit: the least a post of the item pays, the share of one unit and never the AH's old 1s, which

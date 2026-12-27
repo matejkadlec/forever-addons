@@ -296,6 +296,35 @@ H.test("pool: a won auction's mail is a purchase, a commodity purchase's mail is
     H.eq(#r.pool.Ada.wait, 0, "nothing waits for Ada")
 end)
 
+-- FRV-914: the AH can take less than the quote a purchase was logged at. Its won mail says so before its units leave the
+-- mailbox, so the units still waiting cost what the mail says
+H.test("pool: units on their way cost what their mail says when the AH took less than the quote (FRV-914)", function()
+    local FM, env, state, r, Look = Started()
+    -- a mail of 20 pearls, logged as scan/Ledger.lua logs one it reads
+    local function MailRead(qty, money)
+        local record = { "Ada", "buyer", "Small Lustrous Pearl", "", FM.Enc(qty), FM.Enc(money), FM.Enc(money), FM.Enc(0), FM.Enc(0) }
+        r.invoices[#r.invoices + 1] = FM.Stamp(env.clock) .. "," .. table.concat(record, ",") .. "," .. FM.Stamp(env.clock)
+        return FM.BuysPaid({ { sent = env.clock, list = "invoices", record = record } })
+    end
+    FM.LogPurchase(BRACERS, 1, 500)
+    FM.LogPurchase(PEARL, 20, 4000)
+    H.eq(MailRead(20, 3000), 1, "one line set")
+    H.eq(r.buys[2]:match("^%d+,[^,]+,(%d+,%d+),"), "20,3000", "the purchase log")
+    H.eq(#r.pool.Ada.wait, 2, "both purchases still wait")
+    H.eq(r.pool.Ada.wait[1]:match("^%d+,[^,]+,([%d%.]+,[%d%.]+),c"), "1,500", "the other item's as it was")
+    Look()
+    state.Collect(PEARL, 20)
+    H.eq(Pool(FM, PEARL), "20 at 150", "20 at the 1s 50c the AH took, not at the 2s of the quote")
+
+    -- 8 of the next 20 already taken out: the 12 on their way cost their share of the mail's total
+    env.clock = env.clock + 86400
+    FM.LogPurchase(PEARL, 20, 4000)
+    local wait = r.pool.Ada.wait
+    wait[#wait] = wait[#wait]:gsub(",20,4000,c", ",12,2400,c")
+    H.eq(MailRead(20, 3000), 1, "its line set")
+    H.eq(wait[#wait]:match(",([%d%.]+,[%d%.]+),c"), "12,1800", "12 at 1s 50c")
+end)
+
 ---------------------------------------------------------------- arrival by the mailbox reading (FRV-397)
 
 -- The acceptance case, the maintainer's Heavy Leather of 2026-12-06 and 12-07 (FRV-392): 368 bought in three lots

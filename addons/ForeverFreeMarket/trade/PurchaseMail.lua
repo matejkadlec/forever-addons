@@ -1,7 +1,8 @@
 local _, FM = ...
 
 -- The purchase log (R.buys, trade/Cost.lua) against your AH mail: every commodity purchase sends a "buyer" mail with its units
--- and what the AH took. The log as it was until 1.36 was mended from them once per realm bucket
+-- and what the AH took. Each read of the inbox sets the lines whose mails say less than their quote (FM.BuysPaid, FRV-914);
+-- the log as it was until 1.36 was mended once per realm bucket (FM.RepairBuys)
 
 local type = type
 local pairs = pairs
@@ -342,4 +343,106 @@ function FM.RepairBuys(r)
         end)
     end
     return result
+end
+
+---------------------------------------------------------------- what the AH took (FRV-914)
+-- A purchase is logged at its quote (FM.LogPurchase), but the server fills it with the cheapest units it has when the confirm
+-- arrives: units listed cheaper in between make it take less, and only the won mail says so. Then its line gets the mail's
+-- total, and so do its units on their way into your pool (FM.PoolPaid). A line is set only where its mails are sure:
+--   1. a purchase whose mail, or mails (FM.SplitMails), add up to its own total has them, and its line stays
+--   2. of what is left, a line is set when it is the only purchase of the item near it without its mails, and the mails near
+--      it that no purchase has hold exactly its units, for less than its total
+-- Everything else stays at its quote until a later read logs another mail of the item: the rest of a purchase's mails can be
+-- behind the ones the inbox shows. A line never goes up: no mail in the maintainer's log was dearer than its quote
+local PAID_MATCH = 4 * 60 -- a purchase's mail is sent within this of its line
+local PAID_SPAN = 3600 -- the lines and mails looked at around the mails a read logged; the lines set lie within half of it
+
+-- lines = { { t, qty, total }, ... }, mails = { { sent, qty, money }, ... }: those of one item and character. Returns the
+-- lines whose mails say less, each with what they say as its `paid`
+local function PaidLess(lines, mails)
+    for _, l in ipairs(lines) do
+        local best, gap
+        for _, m in ipairs(mails) do
+            local d = math.abs(m.sent - l.t)
+            if not m.taken and m.qty == l.qty and m.money == l.total and d <= PAID_MATCH and (not gap or d < gap) then
+                best, gap = m, d
+            end
+        end
+        if best then best.taken, l.mailed = true, true end
+    end
+    for _, l in ipairs(lines) do
+        local parts = not l.mailed and FM.SplitMails(Untaken(mails), l.qty, l.t) or {}
+        local money = 0
+        for _, m in ipairs(parts) do money = money + m.money end
+        if money == l.total then
+            l.mailed = true
+            for _, m in ipairs(parts) do m.taken = true end
+        end
+    end
+    local less = {}
+    for _, l in ipairs(lines) do
+        local alone, qty, money = not l.mailed, 0, 0
+        for _, o in ipairs(lines) do
+            -- (a mail near both could be either's)
+            if o ~= l and not o.mailed and math.abs(o.t - l.t) <= 2 * PAID_MATCH then alone = false end
+        end
+        for _, m in ipairs(mails) do
+            if not m.taken and math.abs(m.sent - l.t) <= PAID_MATCH then qty, money = qty + m.qty, money + m.money end
+        end
+        if alone and qty == l.qty and money > 0 and money < l.total then
+            l.paid = money
+            less[#less + 1] = l
+        end
+    end
+    return less
+end
+
+-- After a read of the inbox: logged = the mails it logged (scan/Ledger.lua: { sent, list, record }), which are in R.invoices
+-- by now. Returns how many lines it set
+function FM.BuysPaid(logged)
+    local r, char = FM.R(), FM.PlayerName()
+    local buys = type(r.buys) == "table" and r.buys or {}
+    local first, last
+    local keyOf = {} -- the won mails' names -> their item's key
+    for _, mail in ipairs(logged) do
+        if mail.list == "invoices" and mail.record[2] == "buyer" then
+            first, last = math.min(first or mail.sent, mail.sent), math.max(last or mail.sent, mail.sent)
+            keyOf[mail.record[3]] = true
+        end
+    end
+    if not first or #buys == 0 then return 0 end
+    local nameKeys, items = FM.NameKeys(r), {}
+    for name in pairs(keyOf) do
+        local key = FM.MailKey(nameKeys, name)
+        keyOf[name] = key
+        if key then items[key] = { lines = {}, mails = {} } end
+    end
+    for i = #buys, 1, -1 do -- newest last
+        local t, key, qty, total, who = buys[i]:match("^(%d+),([^,]+),(%d+),(%d+),?([^,]*)$")
+        t = tonumber(t)
+        if t and t < first - PAID_SPAN then break end
+        local item = t and t <= last + PAID_SPAN and who == char and items[key]
+        if item then
+            table.insert(item.lines, { i = i, t = t, key = key, qty = tonumber(qty), total = tonumber(total) })
+        end
+    end
+    for _, line in ipairs(FM.ReadLog(r.invoices, math_floor((first - PAID_SPAN - FM.EPOCH) / 60))) do
+        local f = line.f
+        local item = f[3] == "buyer" and f[2] == char and items[keyOf[f[4]]]
+        local qty, money = FM.Dec(f[6]), FM.Dec(f[7])
+        if item and qty and money then
+            table.insert(item.mails, { sent = FM.EPOCH + line.t * 60, qty = qty, money = money })
+        end
+    end
+    local set = 0
+    for key, item in pairs(items) do
+        for _, l in ipairs(PaidLess(item.lines, item.mails)) do
+            if l.t >= first - PAID_SPAN / 2 and l.t <= last + PAID_SPAN / 2 then
+                buys[l.i] = string.format("%d,%s,%d,%d,%s", l.t, key, l.qty, l.paid, char)
+                if FM.PoolPaid then FM.PoolPaid(key, l.t, l.paid / l.total) end
+                set = set + 1
+            end
+        end
+    end
+    return set
 end
