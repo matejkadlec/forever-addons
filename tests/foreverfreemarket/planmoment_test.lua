@@ -15,6 +15,7 @@
 
 local H = require("harness")
 local F = require("fixtures")
+local AH = require("test_ah")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "scan/Search.lua",
     "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/Cost.lua", "trade/picks/", H.MARKET_TABLE }
@@ -39,14 +40,18 @@ local function Records()
 end
 
 -- Nothing in the bags: what you hold is what the purchase log says you bought, waiting in your mail (FM.InMail)
-local function Setup()
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
+-- w: the files run at a test Auction House (AH.With), nil: without one
+local function Setup(w)
+    local FM, env
+    if w then FM, env = w.FM, w.env else FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES) end
     H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false
     FM.GetSettings().tablePicksFormula = "ppg"
-    env.clock = FM.EPOCH + NOW_MINUTES * 60
-    env.GetMoney = function() return 1000000 end
+    if not w then
+        env.clock = FM.EPOCH + NOW_MINUTES * 60
+        env.GetMoney = function() return 1000000 end
+    end
     FM.Owned = function() return 0, 0, 0, 0 end
     FM.StockKnown = function() return false end -- this world does not put what is bought into the bags: not known what is gone (FRV-739)
     FM.InMail = function(key) local n = FM.BoughtSince(key, 0) return n, n end
@@ -73,8 +78,8 @@ local function Craft(key)
 end
 
 -- A plan of a pass that began at `at` (the clock may have gone on since), or with again = an earlier plan that plan made
--- again as of its moment, as FM.ReplanPicks does
-local function Plan(FM, env, at, rows, more, again)
+-- again as of its moment, as FM.ReplanPicks does; w: the test Auction House whose clock runs meanwhile
+local function Plan(FM, env, at, rows, more, again, w)
     local out = {}
     for k, v in pairs(rows) do out[k] = v end
     local view = { t = at - 120, source = "fm", Get = function(key)
@@ -89,7 +94,7 @@ local function Plan(FM, env, at, rows, more, again)
     for k, v in pairs(more or {}) do ctx[k] = v end
     local done = false
     FM.ComputePicks(out, ctx, function() done = true end)
-    env.FlushTimers()
+    if w then w.Until(function() return done end, 10) else env.FlushTimers() end
     H.eq(done, true, "the pass finished")
     FM.trade = out
     return out
@@ -276,23 +281,31 @@ H.test("plan's moment: a purchase while the plan is computed changes nothing bes
 end)
 
 H.test("plan's moment: a buyout of an item sold per auction is back in the listings too", function()
-    local FM, env = Setup()
+    local w = AH.With(FILES, { seed = 608, money = 1000000, clock = 1767225600 + NOW_MINUTES * 60, -- (FM.EPOCH)
+        items = { [105] = { name = "Test Relic", stack = 1, vendor = 10, class = 7 } } })
+    local FM, env = Setup(w)
+    FM.FeedAuctionatorItem = function() end -- (its file is not loaded)
+    w.Fire("AUCTION_HOUSE_SHOW")
+    w.List(105, { { 4000, 1 }, { 4000, 1 }, { 6000, 1 }, { 6000, 1 }, { 6000, 1 }, { 10000, 55 } })
+    -- a search of the item, read by scan/Search.lua
+    local function Read()
+        H.eq(w.Search(105), true, "(the search is answered)")
+        w.Run(1)
+    end
+    Read()
     local at = env.clock
-    env.C_AuctionHouse = { PlaceBid = function() end }
-    env.FireEvent("AUCTION_HOUSE_SHOW")
-    local single = { { 4000, 1 }, { 4000, 1 }, { 6000, 1 }, { 6000, 1 }, { 6000, 1 }, { 10000, 55 } }
-    Search(FM, single, "i")
-    env.clock = at + 10
-    local out = Plan(FM, env, at + 10, { flips = { Flip() } })
+    local out = Plan(FM, env, at, { flips = { Flip() } }, nil, nil, w)
     H.same(Buys(FM, PickOf(out, FLIP_KEY)), { 5, 5 }, "the plan")
-    env.clock = at + 60
-    env.C_AuctionHouse.PlaceBid(101, 4000)
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 101)
-    H.same(FM.BoughtLevels(FLIP_KEY, at + 10, at + 65), { { 4000, 1 } }, "bought at its price")
-    H.eq(FM.SpentSince(at + 10), 4000, "and paid")
-    env.clock = at + 65
-    table.remove(single, 1)
-    Search(FM, single, "i")
-    out = Plan(FM, env, at, { flips = { Flip() } }, nil, out)
+    w.Run(50)
+    local first = w.server.Truth(105)[1]
+    w.inClick = true
+    env.C_AuctionHouse.PlaceBid(first.id, 4000)
+    w.inClick = nil
+    H.eq(w.Until(function() return w.fired.AUCTION_HOUSE_PURCHASE_COMPLETED end, 3), true, "(bought)")
+    H.same(FM.BoughtLevels(FLIP_KEY, at, env.clock + 1), { { 4000, 1 } }, "bought at its price")
+    H.eq(FM.SpentSince(at), 4000, "and paid")
+    w.Run(5)
+    Read()
+    out = Plan(FM, env, at, { flips = { Flip() } }, nil, out, w)
     H.same(Buys(FM, PickOf(out, FLIP_KEY)), { 5, 4 }, "made again: the same 5, 4 left")
 end)

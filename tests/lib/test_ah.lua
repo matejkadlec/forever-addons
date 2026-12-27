@@ -14,7 +14,8 @@
 --   w.Click(button, what)                 a click as the client delivers it: none for a hidden or disabled button
 --   faults, once: w.nextLate[kind] = seconds, w.nextLost[kind], w.nextMute[kind], w.nextRefuse[kind] = error code,
 --                 w.nextDrop, w.ForeignError(code), w.postNeedsConfirm (until it is set to nil),
---                 w.nextBlocked[function name] = "BLOCKED" or "FORBIDDEN" (a commodity's two calls and PlaceBid)
+--                 w.nextBlocked[function name] = "BLOCKED" or "FORBIDDEN" (a commodity's two calls and PlaceBid),
+--                 w.raises[function name] = "once" (true: every call, until it is nil)
 --   faults, by chance: late, lost, mute, dropChance, foreignError, ghost, lag (AH.DEFAULTS)
 --   w.trace (w.Tail(n))                   calls, answers, clicks and faults with their times
 --   w.errors, w.outside                   Lua errors; restricted calls made outside a click, which the client blocks
@@ -68,7 +69,8 @@ T.DEFAULTS = {
                                       -- nothing sent (measured, FRV-1035: 61 of 513 searches, 4 of 18 buyouts)
     silentFree = 5,                   -- the throttle frees itself this long after a message nobody answered (assumed)
     bidNeedsList = true,              -- a PlaceBid for an auction of any other item than the one searched last does nothing,
-                                      -- without an event (measured, FRV-1123)
+                                      -- without an event (measured, FRV-1123); "key": also one of another key of that item, such
+                                      -- as another "of the ..." variant's (assumed)
     delay = {
         search = { 0.09, 0.15, 0.68 },   -- measured (FRV-617)
         browse = { 0.15, 0.30, 1.00 },   -- assumed
@@ -96,6 +98,11 @@ T.DEFAULTS = {
                                       -- through its queue) or "server" (one message, the server makes them one by one). Assumed,
                                       -- and so are its events: AUCTION_MULTISELL_START, then per auction AUCTION_MULTISELL_UPDATE
                                       -- and AUCTION_HOUSE_AUCTION_CREATED (Blizzard's Sell page listens to them; nobody saw them)
+    batch = {},                       -- ["item"], ["commodity"] or ["browse"] = rows an answer brings at most: the list is not whole
+                                      -- until the RequestMore... calls brought the rest (source; how many: the server's)
+    bidAnswer = "notification",       -- what tells of a bid taken: "notification", "formatted" (the AH's word with the auction),
+                                      -- "list" (BIDS_UPDATED), "completed" (as of a purchase) or "none" (all assumed)
+    bidTellsMoney = true,             -- PLAYER_MONEY fires for the gold a bid takes (assumed)
     items = {},                       -- more items for this world, as AH.ITEMS has them
     busy = {},                        -- [kind] = what a call of it does while the throttle is busy, in place of AH.BUSY's
     money = 50000000,                 -- 5000g
@@ -130,6 +137,12 @@ local function Merge(options)
     for k, v in pairs(T.DEFAULTS.delay) do delay[k] = v end
     for k, v in pairs(options and options.delay or {}) do delay[k] = v end
     o.delay = delay
+    -- (a test may change these while the world runs: each world has its own)
+    for _, name in ipairs({ "mute", "late", "lost", "batch" }) do
+        local own = {}
+        for k, v in pairs(o[name]) do own[k] = v end
+        o[name] = own
+    end
     local busy = {}
     for kind, rule in pairs(T.BUSY) do busy[kind] = { does = o.busy[kind] or rule.does, keeps = rule.keeps } end
     o.busy = busy
@@ -138,7 +151,8 @@ end
 
 ---------------------------------------------------------------- the items of the test world
 
--- stack > 1: a stackable good (a commodity); gear: its own item level is its key; vendor: what a vendor pays
+-- stack > 1: a stackable good (a commodity); gear: its own item level is its key; vendor: what a vendor pays;
+-- variants: [suffix] = { name = "Gladius of the Boar", bonus = 6661 }, the "of the ..." variants, each with a key of its own
 T.ITEMS = {
     [2589] = { name = "Linen Cloth", stack = 20, vendor = 13, class = 7 },
     [2318] = { name = "Light Leather", stack = 20, vendor = 15, class = 7 },
@@ -162,7 +176,8 @@ T.Link = LinkOf
 T.RESTRICTED = { PlaceBid = true, StartCommoditiesPurchase = true, PostItem = true, PostCommodity = true, CancelAuction = true,
     ConfirmPostItem = true, ConfirmPostCommodity = true }
 
-local ERR = { NotEnoughMoney = 0, HigherBid = 1, NotFound = 4, IsBusy = 7, Database = 10 } -- Enum.AuctionHouseError
+T.ME = "Player-1-0000000A" -- the player's GUID, as the bidder of an auction
+local ERR = { NotEnoughMoney = 0, HigherBid = 1, BidOwn = 3, NotFound = 4, IsBusy = 7, Database = 10, DoubleBid = 23 } -- Enum.AuctionHouseError
 T.ERR = ERR
 
 ---------------------------------------------------------------- the world
@@ -176,8 +191,10 @@ local function World(env, options, strict)
     local ITEMS = setmetatable({}, { __index = T.ITEMS })
     for id, item in pairs(o.items) do ITEMS[id] = item end
     w.items = ITEMS
-    local function LinkOf(id)
-        return "|cff1eff00|Hitem:" .. id .. "::::::::22::::|h[" .. ITEMS[id].name .. "]|h|r"
+    -- (variant: the suffix of an "of the ..." one)
+    local function LinkOf(id, variant)
+        local of = variant and ITEMS[id].variants[variant]
+        return "|cff1eff00|Hitem:" .. id .. "::::::::22::::" .. (of and "1:" .. of.bonus or "") .. "|h[" .. (of or ITEMS[id]).name .. "]|h|r"
     end
     w.Link = LinkOf
 
@@ -337,6 +354,7 @@ local function World(env, options, strict)
 
     w.money = o.money
     env.GetMoney = function() return w.money end
+    env.UnitGUID = env.UnitGUID or function(unit) return unit == "player" and T.ME or nil end
     env.InCombatLockdown = function() return w.combat == true end
     w.bags = {} -- slots: { id, n }
     w.mail = {} -- what the AH sent: { id, n, why }
@@ -380,6 +398,17 @@ local function World(env, options, strict)
     env.C_Item.GetItemMaxStackSizeByID = function(id) return ITEMS[id] and ITEMS[id].stack or nil end
     env.C_Item.RequestLoadItemDataByID = function() end
     env.C_Item.GetItemInfo, env.GetItemInfo = nil, function() return nil end
+    for _, item in pairs(o.items) do
+        if item.variants then -- the client names a variant by its item string
+            env.C_Item.GetItemInfo = function(string)
+                local of, bonus = tostring(string):match("item:(%d+):.*:1:(%d+)")
+                for _, variant in pairs(of and ITEMS[tonumber(of)] and ITEMS[tonumber(of)].variants or {}) do
+                    if variant.bonus == tonumber(bonus) and not w.unnamed then return variant.name end
+                end
+                return nil
+            end
+        end
+    end
     env.C_Item.GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, ITEMS[id] and ITEMS[id].class or 15 end
     env.C_Item.GetDetailedItemLevelInfo = function(id) return ITEMS[id] and ITEMS[id].level or nil end
     env.C_Item.GetItemNameByID = function(id) return ITEMS[id] and ITEMS[id].name or nil end
@@ -391,8 +420,9 @@ local function World(env, options, strict)
     ------------------------------------------------------------ the server
 
     -- auctions: [id] = { id, item, unit (the price of one unit), qty, owner ("me" or a seller's name), born, died,
-    -- ghostUntil, hours, bid (a starting bid under the buyout) }. Dead ones stay for the history of lagging lists.
-    local S = { auctions = {}, ids = {}, nextId = 5000, bought = {}, posted = {}, cancelled = {}, sales = {} }
+    -- ghostUntil, hours, bid (a starting bid under the buyout; unit is nil for an auction without a buyout), variant (its
+    -- "of the ..." suffix), bids (those made on it) }. Dead ones stay for the history of lagging lists.
+    local S = { auctions = {}, ids = {}, nextId = 5000, bought = {}, posted = {}, cancelled = {}, sales = {}, bids = {} }
     w.server = S
     local function Add(owner, item, unit, qty, hours)
         S.nextId = S.nextId + rng.int(1, 7)
@@ -417,7 +447,7 @@ local function World(env, options, strict)
             end
         end
         table.sort(list, function(x, y)
-            if x.unit ~= y.unit then return x.unit < y.unit end
+            if x.unit ~= y.unit then return (x.unit or math.huge) < (y.unit or math.huge) end
             return x.id > y.id
         end)
         return list
@@ -429,13 +459,53 @@ local function World(env, options, strict)
     function w.MyAuction(item, unit, qty, hours)
         return Add("me", item, unit, qty or 1, hours or 8)
     end
-    -- Another player posts, cancels, lists again or buys
-    function w.OtherPosts(item, unit, qty, seller)
+    -- Another player posts, cancels, lists again or buys. unit nil: an auction without a buyout. more:
+    --   variant   its suffix
+    --   bid       the starting bid; false: it takes none
+    --   together  true: units sold one by one under one auction ID, as a row of the AH's page groups them
+    --   id        the auction ID a test names, one the server never had
+    --   mine      true: some of the row's units are yours, as a search that does not ask for yours apart shows them
+    --   shows     the suffix its link tells in place of its key's
+    function w.OtherPosts(item, unit, qty, seller, more)
         local stack = ITEMS[item].stack
-        if stack > 1 then return Add(seller or "Other" .. rng.int(1, 9), item, unit, qty or 1) end
+        local function One(n)
+            local a = Add(seller or "Other" .. rng.int(1, 9), item, unit, n)
+            if more then a.variant, a.bid, a.mixed, a.shows = more.variant, more.bid, more.mine, more.shows end
+            if more and more.id then
+                if S.auctions[more.id] then error("the test AH has had an auction " .. more.id .. " already") end
+                S.auctions[a.id], S.auctions[more.id], S.ids[#S.ids], a.id = nil, a, more.id, more.id
+            end
+            if a.variant and not (ITEMS[item].variants and ITEMS[item].variants[a.variant]) then
+                error("the test AH has no variant " .. a.variant .. " of item " .. item .. ": name it in options.items")
+            end
+            return a
+        end
+        if stack > 1 or more and more.together then return One(qty or 1) end
         local last
-        for _ = 1, qty or 1 do last = Add(seller or "Other" .. rng.int(1, 9), item, unit, 1) end
+        for _ = 1, qty or 1 do last = One(1) end
         return last
+    end
+    -- The highest bid on an auction at time t: { at, amount, bidder, least = what the next one has to be }, nil without one
+    local function BidAt(a, t)
+        for i = #(a.bids or {}), 1, -1 do
+            if a.bids[i].at <= t then return a.bids[i] end
+        end
+        return nil
+    end
+    local function Bid(a, amount, bidder)
+        a.bids = a.bids or {}
+        a.bids[#a.bids + 1] = { at = env.clock, amount = amount, bidder = bidder, least = amount + math.max(1, math.floor(amount / 20)) }
+    end
+    S.BidAt = function(id) return BidAt(S.auctions[id], env.clock) end
+    -- Another player bids on an auction; yours was the highest bid: your gold comes back by mail
+    function w.OtherBids(id, amount)
+        local a = S.auctions[id]
+        local was = BidAt(a, env.clock)
+        Bid(a, amount, "Player-1-0000000B")
+        if was and was.bidder == T.ME then
+            w.mail[#w.mail + 1] = { money = was.amount, why = "outbid" }
+            if w.open then Fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", env.Enum.AuctionHouseNotification.AuctionOutbid, ITEMS[a.item].name, id) end
+        end
     end
     function w.OtherCancels(id)
         local a = S.auctions[id]
@@ -458,7 +528,7 @@ local function World(env, options, strict)
         if not Alive(a) then return false end
         qty = math.min(qty or a.qty, a.qty)
         if a.owner == "me" then
-            S.sales[#S.sales + 1] = { id = a.id, item = a.item, unit = a.unit, qty = qty, at = env.clock }
+            S.sales[#S.sales + 1] = { id = a.id, item = a.item, variant = a.variant, unit = a.unit, qty = qty, at = env.clock }
             -- the AH's word and, with it, the event of a cancel: also for a part of a stack, the event first in 90 of 832
             -- (measured, FRV-826)
             if w.open then
@@ -477,14 +547,19 @@ local function World(env, options, strict)
 
     ------------------------------------------------------------ the client: the throttled message system
 
-    local C = { ready = true, queue = {}, commodity = {}, item = {}, owned = { rows = {}, full = false }, browse = {}, quote = nil, sent = 0,
-        searched = nil } -- searched = the item of the last item search that went out
+    local C = { ready = true, queue = {}, commodity = {}, item = {}, owned = { rows = {}, full = false }, browse = { rows = {}, shown = 0 },
+        bids = {}, quote = nil, sent = 0,
+        searched = nil, searchedKey = nil } -- the item of the last search that went out and its key (nil: the Sell page's,
+                                            -- which lists every variant)
     w.client = C
     -- w.nextLate[kind] = seconds: the next answer of that kind takes this long; w.nextLost[kind] = true: it never comes;
     -- w.nextDrop = true: the next call made while the throttle is busy is dropped (one shot each, for a scripted scene)
-    -- w.nextMute[kind] = true: the next call of that kind is taken and nothing happens; w.nextRefuse[kind] = an error's
-    -- number: the server answers the next message of that kind with that error and does nothing
+    -- w.nextMute[kind] = true: the next call of that kind is taken and nothing happens (a number: it seems so, and the server
+    -- answers it all the same after that many seconds); w.nextRefuse[kind] = an error's number: the server answers the next
+    -- message of that kind with that error and does nothing
     w.nextLate, w.nextLost, w.nextMute, w.nextRefuse = {}, {}, {}, {}
+    -- w.raises[name] = "once": the client refuses the next call of that function with a Lua error; true: every one
+    w.raises = {}
     -- w.nextBlocked[name] = "BLOCKED" or "FORBIDDEN": the client does not allow the next call of that function: its event
     -- comes while the call runs, nothing is sent and w.Calls does not have it
     w.nextBlocked = {}
@@ -563,6 +638,7 @@ local function World(env, options, strict)
         w.nextMute[kind] = nil
         if mute or rng.chance(o.mute[kind] or 0) then
             Trace("  (the client takes this " .. call .. " and does nothing: no event, nothing sent)")
+            if type(mute) == "number" then At(env.clock + mute, function() answer(env.clock) end, "answer:" .. call) end
             return
         end
         if C.ready then return go() end
@@ -591,7 +667,8 @@ local function World(env, options, strict)
     env.C_AuctionHouse = api
     env.Enum = env.Enum or {}
     env.Enum.AuctionHouseSortOrder = env.Enum.AuctionHouseSortOrder or { Price = 0, Name = 1, Level = 2, Bid = 3, Buyout = 4, TimeRemaining = 5 }
-    env.Enum.AuctionHouseError = env.Enum.AuctionHouseError or { NotEnoughMoney = 0, HigherBid = 1, ItemNotFound = 4, IsBusy = 7, DatabaseError = 10 }
+    env.Enum.AuctionHouseError = env.Enum.AuctionHouseError or { NotEnoughMoney = 0, HigherBid = 1, BidOwn = 3, ItemNotFound = 4, IsBusy = 7,
+        DatabaseError = 10, DoubleBid = 23 }
     env.Enum.AuctionHouseNotification = env.Enum.AuctionHouseNotification or { BidPlaced = 0, AuctionRemoved = 1, AuctionWon = 2,
         AuctionOutbid = 3, AuctionSold = 4, AuctionExpired = 5 }
     env.Enum.AuctionStatus = env.Enum.AuctionStatus or { Active = 0, Sold = 1 }
@@ -608,6 +685,10 @@ local function World(env, options, strict)
             w.outside[#w.outside + 1] = { name = name, at = env.clock - (w.t0 or 0) }
         end
         Trace("call " .. name .. "(" .. table.concat(parts, ", ") .. ")" .. (C.ready and "" or "   [throttle busy]"))
+        if w.raises[name] then
+            if w.raises[name] == "once" then w.raises[name] = nil end
+            error("the test AH: the client refuses this " .. name)
+        end
     end
     function w.Calls(name, since)
         local out = {}
@@ -621,8 +702,9 @@ local function World(env, options, strict)
     api.MakeItemKey = function(id, level, suffix) return { itemID = id, itemLevel = level or 0, itemSuffix = suffix or 0, battlePetSpeciesID = 0 } end
     api.GetItemKeyInfo = function(itemKey)
         local item = type(itemKey) == "table" and ITEMS[itemKey.itemID]
-        if not item then return nil end
-        return { itemID = itemKey.itemID, itemName = item.name, isCommodity = item.stack > 1, isEquipment = item.gear == true, quality = 2, iconFileID = 1 }
+        if not item or w.unnamed then return nil end -- (w.unnamed: the client has not loaded the names yet)
+        local of = item.variants and item.variants[itemKey.itemSuffix]
+        return { itemID = itemKey.itemID, itemName = (of or item).name, isCommodity = item.stack > 1, isEquipment = item.gear == true, quality = 2, iconFileID = 1 }
     end
     api.GetItemKeyRequiredLevel = function() return 0 end
     api.GetItemKeyFromItem = function(loc)
@@ -644,9 +726,8 @@ local function World(env, options, strict)
     end
     api.CalculateCommodityDeposit = function(id, duration, n) return Deposit(id, duration, n or 1) end
     api.CalculateItemDeposit = function(loc, duration, n) return Slot(loc) and Deposit(Slot(loc).id, duration, n or 1) or 0 end
-    api.GetNumBids = function() return 0 end
-    api.GetBidInfo = function() return nil end
-    api.QueryBids = function() end
+    -- the key of an auction: gear has its item level in it, a variant its suffix
+    local function KeyOf(a) return api.MakeItemKey(a.item, ITEMS[a.item].gear and ITEMS[a.item].level or 0, a.variant) end
     api.ReplicateItems = function() end
     api.GetNumReplicateItems = function() return 0 end
     api.GetQuoteDurationRemaining = function() return C.quote and math.max(0, C.quote.until_ - env.clock) or 0 end
@@ -676,17 +757,35 @@ local function World(env, options, strict)
         end
         return rows
     end
-    local function ItemRows(list, itemKey)
+    local function ItemRows(list, t)
         local rows = {}
         for i, a in ipairs(list) do
-            rows[i] = { auctionID = a.id, buyoutAmount = a.unit, minBid = a.bid or a.unit, bidAmount = nil, bidder = nil, itemLink = LinkOf(a.item),
-                quantity = 1, timeLeftSeconds = Mine(a) and math.max(0, a.born + a.hours * 3600 - env.clock) or nil, timeLeft = 2,
-                containsOwnerItem = Mine(a), containsAccountItem = Mine(a), owners = { Mine(a) and "player" or a.owner },
-                totalNumberOfOwners = 1, itemKey = api.MakeItemKey(a.item, ITEMS[a.item].gear and ITEMS[a.item].level or 0) }
+            local bid = BidAt(a, t)
+            local least = bid and bid.least or a.bid ~= false and (a.bid or a.unit) or nil
+            local yours = Mine(a) or a.mixed == true
+            rows[i] = { auctionID = a.id, buyoutAmount = a.unit, minBid = least, bidAmount = bid and bid.amount, bidder = bid and bid.bidder,
+                itemLink = LinkOf(a.item, a.shows or a.variant), quantity = a.qty, timeLeft = 2,
+                timeLeftSeconds = Mine(a) and math.max(0, a.born + a.hours * 3600 - env.clock) or nil,
+                containsOwnerItem = yours, containsAccountItem = yours,
+                owners = a.mixed and { "player", a.owner } or { Mine(a) and "player" or a.owner }, totalNumberOfOwners = a.mixed and 2 or 1,
+                itemKey = KeyOf(a) }
         end
         return rows
     end
-    local function KeyName(itemKey) return itemKey.itemID .. ":" .. (itemKey.itemLevel or 0) end
+    local function KeyName(itemKey) return itemKey.itemID .. ":" .. (itemKey.itemLevel or 0) .. ":" .. (itemKey.itemSuffix or 0) end
+    -- What an answer brings: all its rows, or the first batch
+    local function Batch(kind, rows) return { rows = rows, shown = math.min(#rows, o.batch[kind] or #rows) } end
+    local function Whole(answer) return answer ~= nil and answer.shown >= #answer.rows end
+    -- The next batch of a list; `added` tells of its rows. Whether the list is whole already
+    local function More(kind, call, message, answer, added)
+        if not answer or Whole(answer) then return true end
+        Message(message, call, function()
+            local from = answer.shown
+            answer.shown = math.min(#answer.rows, from + (o.batch[kind] or #answer.rows))
+            added({ unpack(answer.rows, from + 1, answer.shown) })
+        end)
+        return false
+    end
     local function Search(call, itemKey, viaSell)
         Called(call, itemKey)
         if type(itemKey) ~= "table" or not ITEMS[itemKey.itemID] then
@@ -697,75 +796,96 @@ local function World(env, options, strict)
         Message("search", call, function(handled)
             local list = ListAt(id, handled - o.lag, true)
             if item.stack > 1 then
-                C.commodity[id] = { rows = CommodityRows(list), at = handled - o.lag }
+                C.commodity[id] = Batch("commodity", CommodityRows(list))
                 Fire("COMMODITY_SEARCH_RESULTS_UPDATED", id)
                 return
             end
-            -- an item sold per auction is found by its own key: gear by the key of its item level, anything else by the
-            -- bare one; the Sell page's search of a bare ID finds everything of it (gear: by option)
+            -- an item sold per auction is found by its own key: gear by the key of its item level, a variant by its suffix too,
+            -- anything else by the bare one; the Sell page's search of a bare ID finds everything of it (gear: by option)
             local level = itemKey.itemLevel or 0
             local found = viaSell and (not item.gear or o.sellSearchOfGear) or not viaSell and level == (item.gear and item.level or 0)
             if viaSell and item.gear and not o.sellSearchOfGear then return end -- (no answer at all)
             local own = api.MakeItemKey(id, item.gear and item.level or 0)
             local answerKey = viaSell and own or itemKey
-            C.item[KeyName(answerKey)] = { rows = found and ItemRows(list, answerKey) or {}, at = handled - o.lag }
+            local match = {}
+            for _, a in ipairs(found and list or {}) do
+                if viaSell or (a.variant or 0) == (itemKey.itemSuffix or 0) then match[#match + 1] = a end
+            end
+            C.item[KeyName(answerKey)] = Batch("item", ItemRows(match, handled - o.lag))
             Fire("ITEM_SEARCH_RESULTS_UPDATED", answerKey, nil)
-        end, nil, function() C.searched = id end)
+        end, nil, function() C.searched, C.searchedKey = id, not viaSell and KeyName(itemKey) or nil end)
     end
     api.SendSearchQuery = function(itemKey) Search("SendSearchQuery", itemKey, false) end
     api.SendSellSearchQuery = function(itemKey) Search("SendSellSearchQuery", itemKey, true) end
     api.RefreshItemSearchResults = function(itemKey) Search("RefreshItemSearchResults", itemKey, false) end
     api.RefreshCommoditySearchResults = function(id) Search("RefreshCommoditySearchResults", api.MakeItemKey(id), false) end
-    api.GetNumCommoditySearchResults = function(id) return C.commodity[id] and #C.commodity[id].rows or 0 end
-    api.GetCommoditySearchResultInfo = function(id, i) return C.commodity[id] and C.commodity[id].rows[i] or nil end
-    api.HasFullCommoditySearchResults = function(id) return C.commodity[id] ~= nil end
-    api.GetNumItemSearchResults = function(itemKey) local e = C.item[KeyName(itemKey)] return e and #e.rows or 0 end
-    api.GetItemSearchResultInfo = function(itemKey, i) local e = C.item[KeyName(itemKey)] return e and e.rows[i] or nil end
-    api.HasFullItemSearchResults = function(itemKey) return C.item[KeyName(itemKey)] ~= nil end
+    api.GetNumCommoditySearchResults = function(id) return C.commodity[id] and C.commodity[id].shown or 0 end
+    api.GetCommoditySearchResultInfo = function(id, i) return C.commodity[id] and i <= C.commodity[id].shown and C.commodity[id].rows[i] or nil end
+    api.HasFullCommoditySearchResults = function(id) return Whole(C.commodity[id]) end
+    api.RequestMoreCommoditySearchResults = function(id)
+        Called("RequestMoreCommoditySearchResults", id)
+        return More("commodity", "RequestMoreCommoditySearchResults", "search", C.commodity[id], function() Fire("COMMODITY_SEARCH_RESULTS_ADDED", id) end)
+    end
+    api.GetNumItemSearchResults = function(itemKey) local e = C.item[KeyName(itemKey)] return e and e.shown or 0 end
+    api.GetItemSearchResultInfo = function(itemKey, i) local e = C.item[KeyName(itemKey)] return e and i <= e.shown and e.rows[i] or nil end
+    api.HasFullItemSearchResults = function(itemKey) return Whole(C.item[KeyName(itemKey)]) end
+    api.RequestMoreItemSearchResults = function(itemKey)
+        Called("RequestMoreItemSearchResults", itemKey)
+        return More("item", "RequestMoreItemSearchResults", "search", C.item[KeyName(itemKey)], function() Fire("ITEM_SEARCH_RESULTS_ADDED", itemKey) end)
+    end
     api.GetAuctionInfoByID = function(id)
         local a = S.auctions[id]
-        return a and a.item == C.searched and { auctionID = id, buyoutAmount = a.unit, itemKey = api.MakeItemKey(a.item) } or nil
+        return a and a.item == C.searched and { auctionID = id, buyoutAmount = a.unit, itemKey = KeyOf(a) } or nil
     end
+    -- One row per key (a variant has its own), the cheapest first; without a buyout the bid counts as the price (assumed)
     local function BrowseRows(match)
         local rows, seen = {}, {}
         for _, id in ipairs(S.ids) do
             local a = S.auctions[id]
-            if Alive(a) and match(a.item) then
-                local row = seen[a.item]
+            local item = ITEMS[a.item]
+            if Alive(a) and match(a.item, (a.variant and item.variants[a.variant] or item).name) then
+                local itemKey, price = KeyOf(a), a.unit or a.bid
+                local row = seen[KeyName(itemKey)]
                 if not row then
-                    local item = ITEMS[a.item]
-                    row = { itemKey = api.MakeItemKey(a.item, item.gear and item.level or 0), minPrice = a.unit, totalQuantity = 0, containsOwnerItem = false }
-                    seen[a.item] = row
+                    row = { itemKey = itemKey, minPrice = price, totalQuantity = 0, containsOwnerItem = false }
+                    seen[KeyName(itemKey)] = row
                     rows[#rows + 1] = row
                 end
-                row.minPrice = math.min(row.minPrice, a.unit)
+                row.minPrice = math.min(row.minPrice, price)
                 row.totalQuantity = row.totalQuantity + a.qty
                 row.containsOwnerItem = row.containsOwnerItem or Mine(a)
             end
         end
+        table.sort(rows, function(x, y)
+            if x.minPrice ~= y.minPrice then return x.minPrice < y.minPrice end
+            return KeyName(x.itemKey) < KeyName(y.itemKey)
+        end)
         return rows
     end
     api.SendBrowseQuery = function(query)
-        Called("SendBrowseQuery", query and query.searchString)
+        Called("SendBrowseQuery", query and query.searchString, query)
         local text = type(query) == "table" and tostring(query.searchString or ""):lower() or ""
         Message("browse", "SendBrowseQuery", function()
-            C.browse = BrowseRows(function(id) return ITEMS[id].name:lower():find(text, 1, true) ~= nil end)
+            C.browse = Batch("browse", BrowseRows(function(_, name) return name:lower():find(text, 1, true) ~= nil end))
             Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
         end)
     end
-    api.SearchForItemKeys = function(keys)
-        Called("SearchForItemKeys", keys and keys[1])
+    api.SearchForItemKeys = function(keys, sorts)
+        Called("SearchForItemKeys", keys and keys[1], keys, sorts)
         local want = {}
         for _, k in ipairs(keys or {}) do want[k.itemID] = true end
         Message("browse", "SearchForItemKeys", function()
-            C.browse = BrowseRows(function(id) return want[id] == true end)
+            C.browse = Batch("browse", BrowseRows(function(id) return want[id] == true end))
             Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
         end)
     end
     api.SearchForFavorites = function() end
-    api.GetBrowseResults = function() return C.browse end
-    api.HasFullBrowseResults = function() return true end
-    api.RequestMoreBrowseResults = function() end
+    api.GetBrowseResults = function() return { unpack(C.browse.rows, 1, C.browse.shown) } end
+    api.HasFullBrowseResults = function() return Whole(C.browse) end
+    api.RequestMoreBrowseResults = function()
+        Called("RequestMoreBrowseResults")
+        More("browse", "RequestMoreBrowseResults", "browse", C.browse, function(rows) Fire("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", rows) end)
+    end
 
     ---- your auctions
 
@@ -774,17 +894,16 @@ local function World(env, options, strict)
         for _, id in ipairs(S.ids) do
             local a = S.auctions[id]
             if a.owner == "me" and Alive(a) then
-                local item = ITEMS[a.item]
-                rows[#rows + 1] = { auctionID = a.id, itemKey = api.MakeItemKey(a.item, item.gear and item.level or 0), itemLink = LinkOf(a.item),
-                    status = 0, quantity = a.qty, buyoutAmount = a.unit, bidAmount = a.bid, bidder = nil,
+                local bid = BidAt(a, env.clock)
+                rows[#rows + 1] = { auctionID = a.id, itemKey = KeyOf(a), itemLink = LinkOf(a.item, a.variant),
+                    status = 0, quantity = a.qty, buyoutAmount = a.unit, bidAmount = bid and bid.amount or a.bid, bidder = bid and bid.bidder,
                     timeLeftSeconds = math.max(0, a.born + a.hours * 3600 - env.clock), timeLeft = 2 }
             end
         end
         -- a sale stays in the list as sold until its mail goes out (an hour)
         for _, sale in ipairs(S.sales) do
             if env.clock - sale.at < 3600 then
-                local item = ITEMS[sale.item]
-                rows[#rows + 1] = { auctionID = sale.id, itemKey = api.MakeItemKey(sale.item, item.gear and item.level or 0), itemLink = LinkOf(sale.item),
+                rows[#rows + 1] = { auctionID = sale.id, itemKey = KeyOf(sale), itemLink = LinkOf(sale.item, sale.variant),
                     status = 1, quantity = sale.qty, buyoutAmount = sale.unit * sale.qty, bidAmount = nil, bidder = "Buyer",
                     timeLeftSeconds = math.max(0, sale.at + 3600 - env.clock), timeLeft = 1 }
             end
@@ -904,6 +1023,49 @@ local function World(env, options, strict)
         end)
     end
 
+    ---- your bids
+
+    -- The auctions whose highest bid is yours: the client's own list, as the server told it last
+    local function MyBids()
+        local rows = {}
+        for _, id in ipairs(S.ids) do
+            local a = S.auctions[id]
+            local bid = Alive(a) and BidAt(a, env.clock)
+            if bid and bid.bidder == T.ME then
+                rows[#rows + 1] = { auctionID = id, itemKey = KeyOf(a), itemLink = LinkOf(a.item, a.variant), timeLeft = 2, bidAmount = bid.amount,
+                    minBid = bid.least, bidder = bid.bidder, buyoutAmount = a.unit }
+            end
+        end
+        return rows
+    end
+    api.GetNumBids = function() return #C.bids end
+    api.GetBidInfo = function(i) return C.bids[i] end
+    api.QueryBids = function()
+        Called("QueryBids")
+        Message("owned", "QueryBids", function()
+            C.bids = MyBids()
+            Fire("BIDS_UPDATED")
+        end)
+    end
+    -- The server took a bid under the buyout: the gold leaves, and the client tells of it as options.bidAnswer says
+    local function BidTaken(a, amount)
+        Bid(a, amount, T.ME)
+        S.bids[#S.bids + 1] = { id = a.id, item = a.item, amount = amount, at = env.clock }
+        w.money = w.money - amount
+        C.bids = MyBids()
+        if o.bidTellsMoney then Fire("PLAYER_MONEY") end
+        local placed = env.Enum.AuctionHouseNotification.BidPlaced
+        if o.bidAnswer == "notification" then
+            Fire("AUCTION_HOUSE_SHOW_NOTIFICATION", placed)
+        elseif o.bidAnswer == "formatted" then
+            Fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", placed, ITEMS[a.item].name, a.id)
+        elseif o.bidAnswer == "list" then
+            Fire("BIDS_UPDATED")
+        elseif o.bidAnswer == "completed" then
+            Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", a.id)
+        end
+    end
+
     ---- buying
 
     api.PlaceBid = function(id, amount)
@@ -913,27 +1075,26 @@ local function World(env, options, strict)
             At(env.clock, function() Fire("ADDON_ACTION_BLOCKED", NAME, "C_AuctionHouse.PlaceBid()") end, "blocked")
             return
         end
-        if o.bidNeedsList and S.auctions[id] and S.auctions[id].item ~= C.searched then
+        local wanted = S.auctions[id]
+        local otherKey = wanted and o.bidNeedsList == "key" and C.searchedKey and KeyName(KeyOf(wanted)) ~= C.searchedKey
+        if o.bidNeedsList and wanted and (wanted.item ~= C.searched or otherKey) then
             Trace("  (the client does nothing with this PlaceBid: another item was searched last)")
             return
         end
         Message("bid", "PlaceBid", function()
             local a = S.auctions[id]
-            if not Alive(a) or a.owner == "me" then
-                Fire("AUCTION_HOUSE_SHOW_ERROR", ERR.NotFound)
-                return
+            if not Alive(a) then return Fire("AUCTION_HOUSE_SHOW_ERROR", ERR.NotFound) end
+            if a.owner == "me" then return Fire("AUCTION_HOUSE_SHOW_ERROR", ERR.BidOwn) end
+            if w.money < amount then return Fire("AUCTION_HOUSE_SHOW_ERROR", ERR.NotEnoughMoney) end
+            local bid = BidAt(a, env.clock)
+            if not (a.unit and amount >= a.unit) then
+                if bid and bid.bidder == T.ME then return Fire("AUCTION_HOUSE_SHOW_ERROR", ERR.DoubleBid) end
+                if a.bid == false or amount < (bid and bid.least or a.bid or a.unit) then return Fire("AUCTION_HOUSE_SHOW_ERROR", ERR.HigherBid) end
+                return BidTaken(a, amount)
             end
-            if w.money < amount then
-                Fire("AUCTION_HOUSE_SHOW_ERROR", ERR.NotEnoughMoney)
-                return
-            end
-            if amount < a.unit then
-                Fire("AUCTION_HOUSE_SHOW_ERROR", ERR.HigherBid)
-                return
-            end
-            Kill(a, "bought")
+            if a.qty > 1 then a.qty = a.qty - 1 else Kill(a, "bought") end
             w.money = w.money - a.unit
-            S.bought[#S.bought + 1] = { id = id, item = a.item, qty = 1, paid = a.unit, at = env.clock }
+            S.bought[#S.bought + 1] = { id = id, item = a.item, variant = a.variant, qty = 1, paid = a.unit, at = env.clock }
             w.mail[#w.mail + 1] = { id = a.item, n = 1, why = "won" }
             Fire("PLAYER_MONEY")
             Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", id)
@@ -1020,12 +1181,13 @@ local function World(env, options, strict)
 
     ------------------------------------------------------------ what a small world does with it
 
-    -- The others' auctions of an item are these and no more: { { unit, qty }, ... }, a hidden change of the server's
+    -- The others' auctions of an item are these and no more, a hidden change of the server's: { { unit, qty }, ... }, a row
+    -- also with seller and what `more` of w.OtherPosts takes
     function w.List(item, rows)
         for _, a in ipairs(ListAt(item, env.clock, false)) do
             if a.owner ~= "me" then Kill(a, "cancel") end
         end
-        for _, row in ipairs(rows or {}) do w.OtherPosts(item, row[1], row[2]) end
+        for _, row in ipairs(rows or {}) do w.OtherPosts(item, row[1], row[2], row.seller, row) end
     end
     -- What `qty` units of others cost is exactly `total` from now on (the server's price, whatever the client last saw)
     function w.Costs(item, qty, total)
@@ -1036,13 +1198,13 @@ local function World(env, options, strict)
         w.List(item, rows)
     end
     -- Anyone's search of an item (Blizzard's page, another AddOn), until its answer is there and the next message may go;
-    -- w.nextLate and the other faults count for it. Whether it was answered within `seconds` (30)
-    function w.Search(item, seconds)
+    -- w.nextLate and the other faults count for it. Whether it was answered within `seconds` (30). variant: a suffix
+    function w.Search(item, seconds, variant)
         local good = ITEMS[item]
         local event = good.stack > 1 and "COMMODITY_SEARCH_RESULTS_UPDATED" or "ITEM_SEARCH_RESULTS_UPDATED"
         w.Until(w.Ready, seconds)
         local before = w.fired[event] or 0
-        env.C_AuctionHouse.SendSearchQuery(api.MakeItemKey(item, good.gear and good.level or 0))
+        env.C_AuctionHouse.SendSearchQuery(api.MakeItemKey(item, good.gear and good.level or 0, variant))
         local came = w.Until(function() return (w.fired[event] or 0) > before end, seconds)
         w.Until(w.Ready, seconds)
         return came
@@ -1113,7 +1275,7 @@ end
 function T.New(options)
     local FM, env = H.LoadAddon(T.ADDON, {})
     UI.Install(env)
-    local w = World(env, options)
+    local w = World(env, options, options and options.strict) -- (strict: a Lua error of the AddOn ends the test, as in a small world)
     w.FM = FM
     local o, C, Fire, Safe, ITEMS = w.o, w.client, w.Fire, w.Safe, w.items
 

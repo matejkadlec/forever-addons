@@ -17,6 +17,12 @@
 --   * w.List is everything others list of an item, w.Costs exactly what the server charges, w.Search waits for the answer
 --   * w.nextBlocked: the client does not allow one call, its event comes while the call runs and nothing is sent;
 --     confirmKeepsQuote: a confirm that has left buys at its own quote, whatever is started meanwhile
+--   * a bid under the buyout: taken with its gold and told as options.bidAnswer says, refused when it is too low or your
+--     bid is the highest already; another player's higher bid ends it. An auction without a buyout takes bids only
+--   * an "of the ..." variant is found by its own key alone and has its row in a browse, its name and its link
+--   * options.batch: an answer brings so many rows, the list is not whole until the rest was asked for
+--   * w.raises: the client refuses a call with a Lua error, once or until it is nil; bidNeedsList = "key": a PlaceBid for
+--     another variant than the one searched last does nothing; w.nextMute of a number: silent, and answered all the same
 --   * w.Click gives a hidden or disabled button no OnClick; a restricted call outside a click is recorded
 
 local H = require("harness")
@@ -170,7 +176,7 @@ H.test("test AH: a sale of yours brings the AH's word with AUCTION_CANCELED, and
 end)
 
 H.test("test AH: the error codes are the client's", function()
-    H.same(AH.ERR, { NotEnoughMoney = 0, HigherBid = 1, NotFound = 4, IsBusy = 7, Database = 10 }, "Enum.AuctionHouseError")
+    H.same(AH.ERR, { NotEnoughMoney = 0, HigherBid = 1, BidOwn = 3, NotFound = 4, IsBusy = 7, Database = 10, DoubleBid = 23 }, "Enum.AuctionHouseError")
     local w = World({ seed = 15 })
     local sack, codes = w.OtherPosts(SACK, 9000, 1), {}
     w.api.SendSearchQuery(w.api.MakeItemKey(SACK))
@@ -409,4 +415,155 @@ H.test("test AH: confirmKeepsQuote says whether a purchase started after a confi
         w.Run(10)
         H.eq(#w.server.bought, keeps and 1 or 0, "purchases with confirmKeepsQuote " .. tostring(keeps))
     end
+end)
+
+-- A small world with a Gladius of two variants, and calls straight to its AH
+local BOAR, GORILLA = 61, 60
+local function Gear(options)
+    options.items = { [GLADIUS] = { name = "Gladius", stack = 1, vendor = 300, class = 2, gear = true, level = 22, variants = {
+        [GORILLA] = { name = "Gladius of the Gorilla", bonus = 6660 }, [BOAR] = { name = "Gladius of the Boar", bonus = 6661 } } } }
+    local w = AH.With({ "core/Core.lua" }, options)
+    w.api = w.env.C_AuctionHouse
+    return w
+end
+-- One bid from a click, answered; the errors the AH showed meanwhile
+local function PlaceBid(w, id, amount)
+    if not w.codes then
+        w.codes = {}
+        local frame = w.env.CreateFrame("Frame")
+        frame:RegisterEvent("AUCTION_HOUSE_SHOW_ERROR")
+        frame:SetScript("OnEvent", function(_, _, code) w.codes[#w.codes + 1] = code end)
+    end
+    local before = #w.codes
+    w.inClick = true
+    w.api.PlaceBid(id, amount)
+    w.inClick = nil
+    w.Settle()
+    return w.codes[before + 1]
+end
+
+H.test("test AH: a bid under the buyout is taken with its gold, or refused as the client's error says", function()
+    local w = Gear({ seed = 21, money = 10000 })
+    local a = w.OtherPosts(GLADIUS, 5000, 1, "Seller", { bid = 1000 })
+    w.OtherPosts(GLADIUS, nil, 1, "Seller", { bid = 700 })
+    local mine = w.MyAuction(GLADIUS, 6000)
+    local key = w.api.MakeItemKey(GLADIUS, 22)
+    local function Row(i)
+        w.Search(GLADIUS)
+        local row = w.api.GetItemSearchResultInfo(key, i)
+        return { row.minBid, row.bidAmount or 0, row.bidder or "", row.buyoutAmount or 0 }
+    end
+    H.same(Row(1), { 1000, 0, "", 5000 }, "before a bid: lowest, highest, bidder, buyout")
+    H.same(Row(3), { 700, 0, "", 0 }, "without a buyout, the last of the list")
+    H.eq(PlaceBid(w, a.id, 999), 1, "under the lowest bid")
+    H.eq(PlaceBid(w, mine.id, 6000), 3, "your own auction")
+    H.eq(PlaceBid(w, a.id, 1000), nil, "the lowest bid")
+    H.same({ w.money, #w.server.bids, #w.server.bought, w.api.GetNumBids() }, { 9000, 1, 0, 1 }, "gold, bids, bought, your bids")
+    H.same(Row(1), { 1050, 1000, AH.ME, 5000 }, "after it: 5% more is the next lowest")
+    H.eq(PlaceBid(w, a.id, 1050), 23, "your bid is the highest")
+    w.OtherBids(a.id, 1500)
+    H.eq(PlaceBid(w, a.id, 1574), 1, "under another player's higher bid and 5%")
+    H.eq(PlaceBid(w, a.id, 5000), nil, "the buyout")
+    H.same({ w.money, #w.server.bids, #w.server.bought }, { 4000, 1, 1 }, "gold, bids, bought")
+end)
+
+H.test("test AH: options.bidAnswer says which event tells of a bid taken", function()
+    local EVENTS = { notification = "AUCTION_HOUSE_SHOW_NOTIFICATION", formatted = "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION",
+        list = "BIDS_UPDATED", completed = "AUCTION_HOUSE_PURCHASE_COMPLETED", none = "" }
+    for answer in pairs(EVENTS) do
+        local w = Gear({ seed = 22, bidAnswer = answer, bidTellsMoney = answer ~= "none" })
+        local a = w.OtherPosts(GLADIUS, 5000, 1, "Seller", { bid = 1000 })
+        w.Search(GLADIUS)
+        PlaceBid(w, a.id, 1000)
+        for _, event in pairs(EVENTS) do H.eq(w.fired[event] or 0, event == EVENTS[answer] and event ~= "" and 1 or 0, answer .. ": " .. event) end
+        H.same({ #w.server.bids, w.fired.PLAYER_MONEY or 0 }, { 1, answer == "none" and 0 or 1 }, answer .. ": bids, PLAYER_MONEY")
+    end
+end)
+
+H.test("test AH: a variant is found by its own key and has its own row in a browse", function()
+    local w = Gear({ seed = 23 })
+    w.List(GLADIUS, { { 5100, 1, variant = BOAR }, { 5200, 2, variant = GORILLA }, { 4000, 1 } })
+    local function Found(variant)
+        local key, rows = w.api.MakeItemKey(GLADIUS, 22, variant), {}
+        w.Search(GLADIUS, 10, variant)
+        for i = 1, w.api.GetNumItemSearchResults(key) do rows[i] = w.api.GetItemSearchResultInfo(key, i).buyoutAmount end
+        return rows
+    end
+    H.same({ Found(), Found(BOAR), Found(GORILLA) }, { { 4000 }, { 5100 }, { 5200, 5200 } }, "bare key, Boar, Gorilla")
+    H.eq(w.api.GetItemSearchResultInfo(w.api.MakeItemKey(GLADIUS, 22, BOAR), 1).itemLink:find(":1:6661|h[Gladius of the Boar]", 1, true) ~= nil,
+        true, "the link names the variant")
+    H.eq(w.env.C_Item.GetItemInfo("item:2488::::::::22::::1:6660"), "Gladius of the Gorilla", "the client's name of an item string")
+    w.api.SendBrowseQuery({ searchString = "gladius" })
+    w.Settle()
+    local rows = {}
+    for i, row in ipairs(w.api.GetBrowseResults()) do
+        rows[i] = w.api.GetItemKeyInfo(row.itemKey).itemName .. " " .. row.minPrice .. " x" .. row.totalQuantity
+    end
+    H.same(rows, { "Gladius 4000 x1", "Gladius of the Boar 5100 x1", "Gladius of the Gorilla 5200 x2" }, "the browse's rows")
+    w.unnamed = true
+    H.eq(w.api.GetItemKeyInfo(w.api.MakeItemKey(GLADIUS, 22)), nil, "names not loaded yet")
+end)
+
+H.test("test AH: options.batch brings a list in parts, and units under one auction ID are sold one by one", function()
+    local w = Gear({ seed = 24, batch = { item = 2, browse = 1 } })
+    w.List(GLADIUS, { { 100, 3, together = true }, { 110, 2 }, { 90, 1, variant = BOAR } })
+    local key = w.api.MakeItemKey(GLADIUS, 22)
+    w.Search(GLADIUS)
+    H.same({ w.api.GetNumItemSearchResults(key), w.api.HasFullItemSearchResults(key) }, { 2, false }, "rows, whole")
+    local first = w.api.GetItemSearchResultInfo(key, 1)
+    H.same({ first.buyoutAmount, first.quantity }, { 100, 3 }, "one row of three units")
+    H.eq(w.api.RequestMoreItemSearchResults(key), false, "asked for the rest: whole already")
+    w.Settle()
+    H.same({ w.api.GetNumItemSearchResults(key), w.api.HasFullItemSearchResults(key), w.fired.ITEM_SEARCH_RESULTS_ADDED }, { 3, true, 1 },
+        "rows, whole, told")
+    PlaceBid(w, first.auctionID, 100)
+    H.same({ #w.server.bought, w.server.auctions[first.auctionID].qty }, { 1, 2 }, "bought, units left of that auction")
+    w.api.SendBrowseQuery({ searchString = "gladius" })
+    w.Settle()
+    H.same({ #w.api.GetBrowseResults(), w.api.HasFullBrowseResults() }, { 1, false }, "browse rows, whole")
+    w.api.RequestMoreBrowseResults()
+    w.Settle()
+    H.same({ #w.api.GetBrowseResults(), w.api.HasFullBrowseResults(), w.fired.AUCTION_HOUSE_BROWSE_RESULTS_ADDED }, { 2, true, 1 },
+        "browse rows, whole, told")
+end)
+
+H.test("test AH: a call refused with a Lua error, once or every time, sends nothing", function()
+    local w = Gear({ seed = 25 })
+    local key = w.api.MakeItemKey(GLADIUS, 22)
+    w.raises.SendSearchQuery = "once"
+    H.same({ (pcall(w.api.SendSearchQuery, key)), (pcall(w.api.SendSearchQuery, key)) }, { false, true }, "once")
+    w.Settle()
+    w.raises.SendSearchQuery = true
+    H.same({ (pcall(w.api.SendSearchQuery, key)), (pcall(w.api.SendSearchQuery, key)) }, { false, false }, "every time")
+    H.same({ #w.Calls("SendSearchQuery"), w.fired.AUCTION_HOUSE_THROTTLED_MESSAGE_SENT }, { 4, 1 }, "calls, sent")
+end)
+
+H.test("test AH: a bid can need the list of the auction's own key, and a silent one can be answered late", function()
+    for _, case in ipairs({ { true, 1 }, { "key", 0 } }) do
+        local w = Gear({ seed = 26, bidNeedsList = case[1] })
+        local a = w.OtherPosts(GLADIUS, 5000, 1, "Seller", { variant = BOAR })
+        w.Search(GLADIUS, 10, GORILLA)
+        PlaceBid(w, a.id, 5000)
+        H.eq(#w.server.bought, case[2], tostring(case[1]) .. ": bought with the other variant's list")
+        w.Search(GLADIUS, 10, BOAR)
+        w.nextMute.bid = 3
+        w.List(GLADIUS, { { 5000, 1, variant = BOAR, id = 77 } })
+        local sent = Count(w, "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", function() PlaceBid(w, 77, 5000) end)
+        H.same({ sent, #w.server.bought }, { 0, case[2] }, "silent")
+        w.Run(3.1)
+        H.eq(#w.server.bought, case[2] + 1, "bought all the same")
+    end
+end)
+
+H.test("test AH: what a row can say besides its price: no bids, units of yours in it, a link of another variant", function()
+    local w = Gear({ seed = 27 })
+    w.List(GLADIUS, { { 100, 1, id = 11, bid = false }, { 110, 3, id = 12, together = true, mine = true, seller = "Other" },
+        { 120, 1, id = 13, variant = BOAR, shows = GORILLA } })
+    local function Row(variant, i) return w.api.GetItemSearchResultInfo(w.api.MakeItemKey(GLADIUS, 22, variant), i) end
+    w.Search(GLADIUS)
+    H.same({ Row(0, 1).auctionID, Row(0, 1).minBid == nil, PlaceBid(w, 11, 50) }, { 11, true, 1 }, "takes no bid")
+    H.same({ Row(0, 2).containsOwnerItem, Row(0, 2).owners }, { true, { "player", "Other" } }, "yours and another's")
+    w.Search(GLADIUS, 10, BOAR)
+    H.eq(Row(BOAR, 1).itemLink:find("of the Gorilla", 1, true) ~= nil, true, "its link")
+    H.eq(pcall(w.OtherPosts, GLADIUS, 100, 1, "Other", { id = 11 }), false, "an ID the server had")
 end)

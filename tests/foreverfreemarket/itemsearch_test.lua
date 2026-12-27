@@ -8,9 +8,10 @@
 --     times its count; those of a commodity search and rows of one stay as they were
 --   * a search record of an item search from before that repair keeps its old unit: its readers (the price graph,
 --     the tooltip's outlier check) take from it only a price level of one unit, which a single auction made
--- What the AH answers is the in-game test's job.
+-- The searches are answered by the test Auction House (tests/lib/test_ah.lua). What the AH answers is the in-game test's job.
 
 local H = require("harness")
+local AH = require("test_ah")
 local F = require("fixtures")
 
 local B = F.Base36
@@ -18,43 +19,54 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.
     "trade/Performance.lua", "trade/PriceHistory.lua" }
 local QUIVER = 264043 -- Craftsman's Writ: Heavy Quiver
 local KEY = tostring(QUIVER)
-local LINK = "|cff1eff00|Hitem:264043::::::::40:::::::::|h[Craftsman's Writ: Heavy Quiver]|h|r"
+local NAME = "Craftsman's Writ: Heavy Quiver"
+-- its "of the ..." variants by suffix, for the test of them; the last one's link has no name yet
+local OWL, BEAR, UNREAD = 1, 2, 3
+local VARIANTS = { [OWL] = { name = "Heavy Quiver of the Owl", bonus = 12726 }, [BEAR] = { name = "Heavy Quiver of the Bear", bonus = 12751 },
+    [UNREAD] = { name = "", bonus = 12751 } }
 
 -- The last search of Heavy Quiver in the maintainer's saved data of 2026-11-29 (item.a): auction ID, rows' quantity,
 -- buyoutAmount; the deep scan of the same hour listed each of them as single auctions of 1 at that price
 local QUIVER_ROWS = { { 101, 5, 4399 }, { 102, 2, 4400 }, { 103, 8, 4499 }, { 104, 2, 5108 }, { 105, 4, 5200 },
     { 106, 1, 5600 }, { 107, 2, 5800 }, { 108, 1, 5898 } }
 
-local function Load()
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
+-- The files at an open AH; variants: the item's
+local function Load(variants)
+    local items = AH.Goods({ [QUIVER] = NAME }, 1)
+    items[QUIVER].variants = variants
+    local w = AH.With(FILES, { items = items })
+    local FM, env = w.FM, w.env
     env.clock = FM.EPOCH + 400000 * 60
     FM.InitializeSavedData()
     FM.dataVersion = 0 -- scan/Snapshot.lua starts it in the game
     FM.ItemStacks = function() return false end
     env.fed = {}
     FM.FeedAuctionatorItem = function(key, unit, qty) env.fed[#env.fed + 1] = { key = key, unit = unit, qty = qty } end
-    return FM, env, FM.R()
+    w.open = true
+    w.Fire("AUCTION_HOUSE_SHOW")
+    return FM, env, FM.R(), w
 end
 
--- The AH answering an item search of Heavy Quiver with these rows (others' auctions), complete
-local function Answer(FM, env, rows)
-    local results = {}
+-- Others list these rows of Heavy Quiver { auction ID, units, price of one, more = w.OtherPosts' }, an item search is
+-- answered with them, complete, and read (0.6 s after its event)
+local function Answer(w, rows)
+    local list = {}
     for i, row in ipairs(rows) do
-        results[i] = { auctionID = row[1], quantity = row[2], buyoutAmount = row[3], itemLink = LINK, owners = { "Seller" .. i },
-            timeLeftSeconds = 7200, containsOwnerItem = false }
+        local of = { row[3], row[2], id = row[1], seller = "Seller" .. i, together = true }
+        for k, v in pairs(row.more or {}) do of[k] = v end
+        list[i] = of
     end
-    env.C_AuctionHouse = {
-        GetNumItemSearchResults = function() return #results end,
-        GetItemSearchResultInfo = function(_, i) return results[i] end,
-        HasFullItemSearchResults = function() return true end,
-    }
-    env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = QUIVER, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 })
-    env.FlushTimers()
+    w.List(QUIVER, list)
+    local before = w.fired.ITEM_SEARCH_RESULTS_UPDATED or 0
+    w.env.C_AuctionHouse.SendSellSearchQuery(w.env.C_AuctionHouse.MakeItemKey(QUIVER)) -- (by the bare ID: every variant)
+    w.Settle()
+    H.eq((w.fired.ITEM_SEARCH_RESULTS_UPDATED or 0) - before, 1, "(the search is answered)")
+    w.Run(0.65)
 end
 
 H.test("item search: a row of 5 at 43s 99c is 5 units at 43s 99c each, not one at 8s 80c", function()
-    local FM, env, r = Load()
-    Answer(FM, env, QUIVER_ROWS)
+    local FM, env, r, w = Load()
+    Answer(w, QUIVER_ROWS)
     local live = FM.live[KEY]
     H.same(live.ladder[1], { 4399, 5 }, "the cheapest level of the live listings")
     H.same(live.ladder[2], { 4400, 2 }, "the next level")
@@ -70,36 +82,27 @@ H.test("item search: a row of 5 at 43s 99c is 5 units at 43s 99c each, not one a
 end)
 
 H.test("item search: a row of yours and others' at one price counts theirs, and offers no auction of it to buy (FRV-744)", function()
-    local FM, env = Load()
-    local results = {
-        { auctionID = 7, quantity = 3, buyoutAmount = 500, itemLink = LINK, owners = { "player", "Other" }, totalNumberOfOwners = 2,
-            timeLeftSeconds = 7200, containsOwnerItem = true },
-        { auctionID = 8, quantity = 2, buyoutAmount = 600, itemLink = LINK, owners = { "player" }, totalNumberOfOwners = 1,
-            timeLeftSeconds = 7200, containsOwnerItem = true },
-    }
-    env.C_AuctionHouse = { GetNumItemSearchResults = function() return #results end,
-        GetItemSearchResultInfo = function(_, i) return results[i] end, HasFullItemSearchResults = function() return true end }
-    env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = QUIVER, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 })
-    env.FlushTimers()
+    local FM, _, _, w = Load()
+    local mine = w.MyAuction(QUIVER, 600, 2).id -- (one row of two units)
+    Answer(w, { { 7, 3, 500, more = { mine = true, seller = "Other" } } })
     local live = FM.live[KEY]
     H.same({ live.ladder, live.own, live.ownMin }, { { { 500, 1 } }, 4, 500 }, "one unit of the other seller at 5s, four yours")
     for _, e in ipairs(live.list) do H.eq(e.auctionID, nil, "its auction may be yours") end
     -- a row all yours keeps its number apart: Undercut and Ahead find your auction by it (FRV-1005, FRV-1016)
     local own = {}
     for _, e in ipairs(live.list) do own[#own + 1] = e.unit .. ":" .. tostring(e.ownID) end
-    H.eq(table.concat(own, ","), "500:nil,500:nil,600:8", "the numbers of yours")
+    H.eq(table.concat(own, ","), "500:nil,500:nil,600:" .. mine, "the numbers of yours")
 end)
 
 H.test("item search: a buyout of a row that groups 5 auctions counts one unit", function()
-    local FM, env = Load()
-    local bid
-    env.hooksecurefunc = function(_, name, hook) if name == "PlaceBid" then bid = hook end end
-    Answer(FM, env, QUIVER_ROWS)
-    env.C_AuctionHouse.PlaceBid = function() end
-    env.FireEvent("AUCTION_HOUSE_SHOW")
-    H.eq(type(bid), "function", "PlaceBid is hooked")
-    bid(101, 4399)
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 101)
+    local FM, env, _, w = Load()
+    Answer(w, QUIVER_ROWS)
+    w.inClick = true
+    env.C_AuctionHouse.PlaceBid(101, 4399)
+    w.inClick = nil
+    H.eq(FM.ItemBoughtSince(KEY, 0), 0, "the AH has not answered yet")
+    w.Settle()
+    H.same({ w.fired.AUCTION_HOUSE_PURCHASE_COMPLETED, w.server.auctions[101].qty }, { 1, 4 }, "the AH sold one of the five")
     H.eq(FM.ItemBoughtSince(KEY, 0), 1, "one unit bought")
 end)
 
@@ -151,23 +154,9 @@ end)
 -- FRV-51: the Auctions tab judges an item with "of the ..." variants on your auction's variant only, so a full search
 -- keeps the listings of others per variant (their bonus IDs sorted) and those whose link had no name yet apart
 H.test("item search: the listings of others per \"of the ...\" variant, those whose link was not loaded apart", function()
-    local FM, env = Load()
-    local OWL = "|cff1eff00|Hitem:264043::::::::40::::1:12726:::|h[Heavy Quiver of the Owl]|h|r"
-    local BEAR = "|cff1eff00|Hitem:264043::::::::40::::1:12751:::|h[Heavy Quiver of the Bear]|h|r"
-    local UNREAD = "|cff1eff00|Hitem:264043::::::::40::::1:12751:::|h[]|h|r"
-    local rows = { { 201, 2, 4000, OWL }, { 202, 1, 4200, OWL }, { 203, 3, 3900, BEAR }, { 204, 1, 3800, UNREAD } }
-    local results = {}
-    for i, row in ipairs(rows) do
-        results[i] = { auctionID = row[1], quantity = row[2], buyoutAmount = row[3], itemLink = row[4], owners = { "Seller" .. i },
-            timeLeftSeconds = 7200, containsOwnerItem = false }
-    end
-    env.C_AuctionHouse = {
-        GetNumItemSearchResults = function() return #results end,
-        GetItemSearchResultInfo = function(_, i) return results[i] end,
-        HasFullItemSearchResults = function() return true end,
-    }
-    env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = QUIVER, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 })
-    env.FlushTimers()
+    local FM, _, _, w = Load(VARIANTS)
+    Answer(w, { { 201, 2, 4000, more = { variant = OWL } }, { 202, 1, 4200, more = { variant = OWL } },
+        { 203, 3, 3900, more = { variant = BEAR } }, { 204, 1, 3800, more = { variant = UNREAD } } })
     local live = FM.live[KEY]
     H.same(live.bonus["12726"], { { 4000, 2 }, { 4200, 1 } }, "the Owls")
     H.same(live.bonus["12751"], { { 3900, 3 } }, "the Bears")

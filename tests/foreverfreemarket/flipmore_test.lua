@@ -9,12 +9,14 @@
 --   * never a part under its price: with gold for one of three it is no flip, says so and buys nothing
 --   * units that disappear lower it as before; nothing jumps while the AH does not change; no search is sent for it
 --   * Underpriced and Buy-out only (a Dip buys one listing's worth already)
+-- The AH is the shared test AH (lib/test_ah.lua): each answer comes from what it lists.
 local H = require("harness")
+local AH = require("test_ah")
 local F = require("fixtures")
 
-local SNIPER = { "scan/SearchQueue.lua", "scan/sniper/" }
+local SNIPER = { "scan/sniper/" }
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua", "scan/Search.lua",
-    "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Buy.lua", H.MARKET_TABLE }
+    "scan/SearchQueue.lua", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Buy.lua", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000
 local KEY = "105"
@@ -45,13 +47,15 @@ end
 
 -- A plan of a snapshot 2 minutes old, shown at the AH: the flip of item 105 as planned (opt.planned, else one unit) and a
 -- craft (opt.alone: without it); opt: gold, settings, st (the flip's signals), saved and clock (a session before: a /reload),
--- sniper (with the sniper, which takes the item for a commodity)
+-- sniper (with the sniper, the item a commodity; it searches nothing by itself)
 local function World(opt)
     opt = opt or {}
     local files = {}
     for _, f in ipairs(FILES) do files[#files + 1] = f end
     for _, f in ipairs(opt.sniper and SNIPER or {}) do files[#files + 1] = f end
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", files)
+    local w = AH.With(files, { items = AH.Goods({ [105] = "Sword" }, opt.sniper and 20 or 1), money = opt.gold or 490000, frame = 0.1,
+        wholeSeconds = true })
+    local FM, env = w.FM, w.env
     env.ForeverMarketDB = opt.saved
     FM.InitializeSavedData()
     H.AutoRefresh(FM, true)
@@ -60,8 +64,8 @@ local function World(opt)
     s.tableInvestManual, s.tableInvestPctOn, s.tableInvestAmount, s.tableInvestPicks = true, false, 390000, 2
     for key, value in pairs(opt.settings or {}) do s[key] = value end
     env.clock = opt.clock or FM.EPOCH + NOW_MINUTES * 60
-    local w = { FM = FM, env = env, buys = opt.buys or {}, item = {}, full = true, gold = opt.gold or 490000, searches = 0 }
-    env.GetMoney = function() return w.gold end
+    w.t0 = env.clock
+    w.buys = opt.buys or {}
     FM.Owned = function() return 0, 0, 0 end
     FM.VendorUnit = function() return nil end
     FM.IsExcluded = function() return false end
@@ -81,23 +85,11 @@ local function World(opt)
     FM.KeyFromLink = function() return nil end
     FM.KeyFromItemKey = function(k) return tostring(k.itemID) end
     FM.dataVersion = 0
-    env.C_AuctionHouse = {
-        PlaceBid = function() end,
-        SendSellSearchQuery = function() w.searches = w.searches + 1 end,
-        GetNumItemSearchResults = function() return #w.item end,
-        GetItemSearchResultInfo = function(_, i)
-            local a = w.item[i]
-            return a and { auctionID = 100 + i, buyoutAmount = a, quantity = 1, owners = {}, timeLeft = 3 }
-        end,
-        HasFullItemSearchResults = function() return w.full end,
-    }
     if opt.sniper then
-        env.C_Timer.NewTicker = function() return { Cancel = function() end } end
-        env.C_Item = { GetItemMaxStackSizeByID = function() return 20 end }
+        FM.SearchAllowed = function() return false end
         env.SetOverrideBindingClick, env.ClearOverrideBindings = function() end, function() end
-        env.InCombatLockdown = function() return false end
     end
-    env.FireEvent("AUCTION_HOUSE_SHOW")
+    w.Fire("AUCTION_HOUSE_SHOW")
     FM.ahOpen = true
     w.craft = { key = "201", craft = { makes = 1, prof = "lw", recipe = "Recipe 201", profName = "Leatherworking" }, learned = true,
         sell = 10000, usual = 10000, cost = 1000, profit = 8500, qty = 50, own = 0, sold12 = 215,
@@ -114,18 +106,18 @@ local function World(opt)
     w.view = view
     -- a plan as a pass makes it, ladder: of a new snapshot; then what a pass does at its end
     function w.Plan(ladder)
-        if ladder then w.ladder, w.snapshot = ladder, env.clock end
+        if ladder then w.ladder, w.snapshot = ladder, FM.Now() end
         view.t = w.snapshot
         FM.R().last = { t = w.snapshot, fp = {} }
-        local out = { flips = { w.flip }, crafts = { not opt.alone and w.craft or nil } }
-        FM.ComputePicks(out, { view = view, sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES,
+        local out, done = { flips = { w.flip }, crafts = { not opt.alone and w.craft or nil } }, false
+        FM.ComputePicks(out, { view = view, sources = { profs = {} }, now = FM.Now(), nowMinutes = NOW_MINUTES,
             frozen = FM.KeptFrozenPicks(), set = FM.KeptSetPicks() }, function()
-            out.t, out.pickAt, out.pickT = w.snapshot, env.clock, w.snapshot
-            FM.trade = out
+            out.t, out.pickAt, out.pickT = w.snapshot, FM.Now(), w.snapshot
+            FM.trade, done = out, true
         end)
-        env.FlushTimers()
+        H.eq(w.Until(function() return done end, 30), true, "(the plan is made)")
         FM.FlipsJudged()
-        env.clock = env.clock + 5
+        w.Run(2)
         return out
     end
     local replan = FM.ReplanPicks
@@ -137,18 +129,22 @@ local function World(opt)
     local picksNow = FM.PicksNow
     FM.PicksNow = function(trade, v) return picksNow(trade, v or view) end
     FM.sources = { profs = {} }
-    -- The AH answers a search of the item with these price levels; the second the plan waits is over
+    -- The AH lists these price levels and answers a search of the item; the second the plan waits is over. partial: a first
+    -- batch of these, a dearer one follows. w.searches: how many went out after the answer
+    local function Searches() return #w.Calls("SendSearchQuery") + #w.Calls("SendSellSearchQuery") end
+    local event = opt.sniper and "COMMODITY_SEARCH_RESULTS_UPDATED" or "ITEM_SEARCH_RESULTS_UPDATED"
     function w.Search(ladder, partial)
-        env.clock = env.clock + 5
-        w.item, w.full = {}, not partial
-        for _, level in ipairs(ladder) do
-            for _ = 1, level[2] do w.item[#w.item + 1] = level[1] end
-        end
-        env.C_AuctionHouse.SendSellSearchQuery({ itemID = 105, itemLevel = 0, itemSuffix = 0 })
-        w.searches = 0
-        env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 105, itemLevel = 0, itemSuffix = 0 })
-        env.FlushTimers()
-        env.clock = env.clock + 5
+        w.Run(2)
+        local list, units = {}, 0
+        for i, level in ipairs(ladder) do list[i], units = level, units + level[2] end
+        if partial then list[#list + 1] = { 90000, 1 } end
+        w.o.batch.item = partial and units or nil
+        w.List(105, list)
+        env.C_AuctionHouse.SendSellSearchQuery(env.C_AuctionHouse.MakeItemKey(105))
+        local sent, before = Searches(), w.fired[event] or 0
+        H.eq(w.Until(function() return (w.fired[event] or 0) > before end, 10), true, "(the search is answered)")
+        w.Run(3)
+        w.searches = Searches() - sent
     end
     function w.Pick(key)
         for _, p in ipairs(FM.trade.picks) do
@@ -173,16 +169,16 @@ local function World(opt)
         return nil
     end
     function w.Buy(n)
-        env.clock = env.clock + 5
+        w.Run(2)
         local mark = FM.PickMark(KEY)
-        w.buys[#w.buys + 1] = { key = KEY, t = env.clock, n = n }
+        w.buys[#w.buys + 1] = { key = KEY, t = FM.Now(), n = n }
         FM.PickBought(KEY, mark)
-        env.clock = env.clock + 5
+        w.Run(2)
     end
     function w.Steps() return Plain(FM.PickStepsText(w.Pick())) end
     -- the session after a /reload: the saved data and nothing else
     function w.Reload(ladder)
-        return World({ saved = env.ForeverMarketDB, clock = env.clock + 60, buys = w.buys, gold = w.gold, settings = opt.settings,
+        return World({ saved = env.ForeverMarketDB, clock = FM.Now() + 60, buys = w.buys, gold = w.money, settings = opt.settings,
             planned = ladder or w.ladder, reloaded = true })
     end
     w.Plan()
@@ -381,7 +377,7 @@ H.test("flip more: with gold for one it is no flip and buys nothing; with the go
         H.same({ (w.Need()), FM.PickInvest(w.Pick()), FM.PickExpected(w.Pick()) }, { 1, D, expected }, what .. ": alone it is a flip again")
         Has(w.Steps(), "uy 1 up to 3g 26s (confirmed ", what .. ": as planned")
         -- they are back, and the gold for all is there
-        w.gold = 490000
+        w.money = 490000
         w.Search(THREE)
         H.same({ w.Amount(), (w.Need()) }, { "0/3", 3 }, what .. ": with the gold for all three")
     end
@@ -431,7 +427,7 @@ H.test("flip more: a pick cut to the units left says and does what fits those (F
     w.FM.AcceptPick(KEY)
     w.Search({ { A, 1 }, { C, 1 }, { WALL, 6 } })
     H.eq(w.Amount(), "0/2", "two")
-    w.gold = 50000
+    w.money = 50000
     w.Search(THREE)
     H.same({ w.Amount(), (w.Need()) }, { "0/2", 0 }, "gold for one of three: no flip")
     w.Search({ { A, 1 }, { WALL, 6 } })
@@ -494,17 +490,20 @@ H.test("flip more: a purchase of the answer's own second waits a second, then it
     local w = World()
     local FM, env = w.FM, w.env
     FM.AcceptPick(KEY)
-    -- the unit is bought and the answer that shows the two others comes in the same second
+    -- the unit is bought and the answer that shows the two others comes in the same second (at its start: the rows are
+    -- read 0.6 s after the answer)
     local mark = FM.PickMark(KEY)
-    w.buys[1] = { key = KEY, t = env.clock + 5, n = 1 }
-    env.clock = env.clock + 5
+    w.Run(math.floor(env.clock) + 5.01 - env.clock)
+    local second = FM.Now()
+    w.buys[1] = { key = KEY, t = second, n = 1 }
     FM.PickBought(KEY, mark)
-    w.item = { A, C, WALL, WALL, WALL, WALL, WALL, WALL }
-    env.C_AuctionHouse.SendSellSearchQuery({ itemID = 105, itemLevel = 0, itemSuffix = 0 })
-    env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 105, itemLevel = 0, itemSuffix = 0 })
+    w.List(105, { { A, 1 }, { C, 1 }, { WALL, 6 } })
+    w.nextLate.search = 0.1
+    env.C_AuctionHouse.SendSellSearchQuery(env.C_AuctionHouse.MakeItemKey(105))
+    H.eq(w.Until(function() return FM.live[KEY] ~= nil end, 5), true, "(the answer is read)")
+    H.same({ FM.Now(), FM.live[KEY].t }, { second, second }, "(in that second)")
     H.eq(w.Amount(), "1/1", "not in that second")
-    env.clock = env.clock + 1
-    env.FlushTimers()
+    w.Run(1.5)
     H.same({ w.Amount(), (w.Need()) }, { "1/3", 2 }, "a second later")
 end)
 
@@ -515,7 +514,7 @@ H.test("flip more: the sniper click says of a pick that is no flip now why it ad
     H.eq(FM.TableSnipeTargets(w.Pick())[1].units, 1, "as planned: one to snipe")
     w.Search(THREE)
     H.same({ FM.TableSnipeTargets(w.Pick()), Status() }, { nil, "noflip" }, "nothing to snipe, and why: not that it was bought")
-    w.gold = 490000
+    w.money = 490000
     w.Search(THREE)
     w.Buy(3)
     H.eq(Status(), "bought", "all bought")
@@ -564,18 +563,20 @@ H.test("flip more: an answer that comes while a plan is made is judged at its en
     FM.ComputePicks = function(out, ctx, fn)
         out.flips, out.crafts, ctx.view = { w.flip }, { w.craft }, w.view
         return compute(out, ctx, function(...)
-            if not answered then
-                answered = true
-                w.item = { A, C, D, WALL, WALL, WALL, WALL, WALL, WALL }
-                env.C_AuctionHouse.SendSellSearchQuery({ itemID = 105, itemLevel = 0, itemSuffix = 0 })
-                env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 105, itemLevel = 0, itemSuffix = 0 })
+            if answered then return fn(...) end
+            local args, n = { ... }, select("#", ...)
+            w.List(105, THREE)
+            env.C_AuctionHouse.SendSellSearchQuery(env.C_AuctionHouse.MakeItemKey(105))
+            env.C_Timer.After(2, function()
+                answered = FM.live[KEY] ~= nil
                 H.eq(FM.TradeBusy(), true, "a plan is being made")
-            end
-            fn(...)
+                fn(unpack(args, 1, n))
+            end)
         end)
     end
     FM.RequestPass("inputs")
-    env.FlushTimers()
+    H.eq(w.Until(function() return not FM.TradeBusy() end, 30), true, "(the pass ends)")
+    w.Run(2)
     H.same({ answered, FM.trade ~= shown }, { true, true }, "the answer came, the new plan is shown")
     IsThree(w, "at its end")
 end)
