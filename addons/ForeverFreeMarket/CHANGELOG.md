@@ -4,6 +4,11 @@
 
 - **Prices:** very expensive items get the right average price for a day. When a day's scans of an item added up to more than 429,496g, for example 60,000g seen ten times, the day's average came out far too low, and the usual price and the price graph with it. Days already saved with a wrong average stay as they are
 
+## 1.245.7
+
+- **Buying:** a piece of gear that is listed only as "of the ..." variants gets its price also when no scan has seen its variants yet. Until now its row said "The AH did not answer the check of this item", and Refresh did not help
+- **Buying:** a stackable item whose gold leaves only in the last 2 seconds of the 15 second wait counts as bought and is in the purchase log. Until now the bar said "No answer from the AH", and your picks and Profit did not know of the purchase
+
 ## 1.245.6
 
 - **Selling:** when another seller is at exactly the price of your own cheapest auction, List at is now that same price. Until now it went 1c lower, under your own auction, and each new post went another copper down. When somebody is really cheaper than you, List at is 1c under them as before

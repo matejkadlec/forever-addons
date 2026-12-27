@@ -5530,7 +5530,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   * **A stackable item without an answer** in 15 s: nothing is said to be bought, and no purchase starts for 30 s more (60 s until
     1.243); the line counts them down, "the answer to an earlier purchase is late, at most 24 s more". It ends sooner when the
     outcome shows (1.244, FRV-1041): the answer itself, your gold less by exactly the price (bought), or a check of the item sent
-    after the purchase with your gold still there ("No answer came, and your gold is still there: you can buy again."). One your
+    after the purchase with your gold still there ("No answer came, and your gold is still there: you can buy again."). Gold that
+    leaves in the last 2 s of the 15 counts as bought when they are over (1.245.7, FRV-1194). One your
     gold proves goes into the purchase log at once; after the others the next answer is the next purchase's. The AH's
     "bought" names no item: it counts for ours only in that time and while nobody else started a purchase since (1.240,
     FRV-1039; until then one made ten minutes later in Blizzard's window did). A call the game dropped was never asked: nothing
@@ -5602,7 +5603,9 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     3. the client's name of a key tells which variant it is. Where it does not, up to 3 of the untold keys are searched,
        the cheapest first: the links of their answers tell
     4. a browse answer read to its end without the variant: "none listed"
-  * Gear nothing tells a key of at all takes the browse search too
+  * Gear nothing tells a key of at all takes the browse search too, and so does gear whose `level` search is answered empty
+    (1.245.7, FRV-1200): its variants may be listed under keys of their own. Until then the `item` search followed, which the
+    AH hardly ever answers
   * **The item as a whole** (a row without a variant): its variants are searched by their keys, the cheapest 3, and their
     listings put together. With more variants, or one that did not answer, that is the cheapest part of a longer list: it
     is known up to the price of the cheapest variant not read, as the first part of a long answer is. No search record is
