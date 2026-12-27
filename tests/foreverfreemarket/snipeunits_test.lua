@@ -19,45 +19,25 @@
 --     choices; it never comes back with its old number and a count of 0, which bought it a second time. A pick's units
 --     are its number as before
 local H = require("harness")
+local AH = require("test_ah")
+local Sn = require("ah_sniper")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/sniper/" }
 local LEATHER, THICK, MEDIUM = 2318, 4304, 2319
 local GOLD = 1000000
 
+-- w.asked and w.shown: what the sniper asked of the dialog and of its window
 local function Load(seed)
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
-    FM.InitializeSavedData()
-    if seed then seed(FM) end
-    env.clock = 1795100000
-    env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
-    env.InCombatLockdown = function() return false end
-    env.SetOverrideBindingClick = function() end
-    env.ClearOverrideBindings = function() end
-    env.C_Timer.NewTicker = function() return { Cancel = function() end } end
-    env.GetMoney = function() return GOLD end
-    env.C_Item = { GetItemMaxStackSizeByID = function() return 20 end }
-    local ah = { results = {}, started = {}, confirmed = {} }
-    ah.GetNumCommoditySearchResults = function(id) return #(ah.results[id] or {}) end
-    ah.GetCommoditySearchResultInfo = function(id, i) return ah.results[id][i] end
-    ah.StartCommoditiesPurchase = function(id, qty) ah.started[#ah.started + 1] = { id, qty } end
-    ah.ConfirmCommoditiesPurchase = function(id, qty) ah.confirmed[#ah.confirmed + 1] = { id, qty } end
-    ah.CancelCommoditiesPurchase = function() end
-    env.C_AuctionHouse = ah
-    -- the window and the dialog: what the sniper asked of them
-    local asked, shown = {}, {}
-    FM.SnipeAskAmount = function(key, price, mode, resume)
-        asked[#asked + 1] = { key = key, price = price, mode = mode, resume = resume }
-    end
-    FM.ShowSnipe = function(key, focus) shown[#shown + 1] = { key = key, focus = focus } end
-    FM.ahOpen = true
-    FM.snipeWindowShown = true
-    FM.SnipeStart()
-    return FM, env, ah, asked, shown
-end
-
-local function Offer(env, ah, id, unit, qty)
-    ah.results[id] = { { unitPrice = unit, quantity = qty, numOwnerItems = 0 } }
-    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id)
+    local w = Sn.World(FILES, { units = true, money = GOLD, items = AH.Goods({ [THICK] = "Thick Leather", [MEDIUM] = "Medium Leather" }),
+        before = function(w)
+            if seed then seed(w.FM) end
+            w.asked, w.shown = {}, {}
+            w.FM.SnipeAskAmount = function(key, price, mode, resume)
+                w.asked[#w.asked + 1] = { key = key, price = price, mode = mode, resume = resume }
+            end
+            w.FM.ShowSnipe = function(key, focus) w.shown[#w.shown + 1] = { key = key, focus = focus } end
+        end })
+    return w.FM, w.env, w, w.asked, w.shown
 end
 
 local function Hit(FM, id)
@@ -88,7 +68,7 @@ H.test("max units: required by default, the Amount dialog the default choice, \"
 end)
 
 H.test("max units: an item without a plan from the marketplace asks in the dialog and adds nothing yet", function()
-    local FM, env, ah, asked = Load()
+    local FM, env, w, asked = Load()
     local key = tostring(LEATHER)
     local ok, why = FM.SnipeFromTable(key, 7000, nil, "add")
     H.same({ ok, why }, { false, "ask" }, "the dialog asks")
@@ -98,7 +78,7 @@ H.test("max units: an item without a plan from the marketplace asks in the dialo
     H.eq(FM.SnipeFromTable(key, 7000, 2, "add"), true, "added with 2")
     local _, state = Hit(FM, LEATHER)
     H.same({ state.n, state.got }, { 2, 0 }, "0/2")
-    Offer(env, ah, LEATHER, 7000, 10)
+    w.Offer(LEATHER, 7000, 10)
     H.eq(Hit(FM, LEATHER), 2, "the sniper stops at 2 of the 10 listed")
     -- an item with a number of its own is no item without a plan: a new price keeps the number
     H.eq(FM.SnipeFromTable(key, 6500, nil, "add"), true, "a new price for it")
@@ -106,7 +86,7 @@ H.test("max units: an item without a plan from the marketplace asks in the dialo
 end)
 
 H.test("max units: \"Add it and focus max units\" adds it, opens the window focused, buys nothing until a number", function()
-    local FM, env, ah, asked, shown = Load()
+    local FM, env, w, asked, shown = Load()
     FM.GetSettings().snipeNoPlan = "focus"
     local key = tostring(LEATHER)
     H.eq(FM.SnipeFromTable(key, 7000, nil, "add"), true, "added")
@@ -114,20 +94,19 @@ H.test("max units: \"Add it and focus max units\" adds it, opens the window focu
     H.same({ FM.IsSniped(key), FM.SnipeSaved(key).n, FM.SnipePaused(key) }, { true, nil, false }, "in the list, no number, not paused")
     H.eq(FM.SnipeItemState(key).needsUnits, true, "it waits for its number")
     H.eq(Printed(env, "no max units yet: it buys nothing until you set them in the sniper window"), 1, "the chat line says so")
-    Offer(env, ah, LEATHER, 6000, 10)
+    w.Offer(LEATHER, 6000, 10)
     H.eq(Hit(FM, LEATHER), 0, "no hit")
-    FM.SnipeBuyClick()
-    H.eq(#ah.started, 0, "the wheel buys nothing")
+    H.eq(w.Step(), 0, "the wheel buys nothing")
     H.eq((FM.SnipeStatus()):find("without max units", 1, true) ~= nil, true, "the banner says why: " .. FM.SnipeStatus())
     -- the number typed into the window (Update): it snipes
     H.eq(FM.SnipeSet(key, 7000, 3), true, "3 set")
     H.eq(FM.SnipeItemState(key).needsUnits, false, "no longer waits")
-    Offer(env, ah, LEATHER, 6000, 10)
+    w.Offer(LEATHER, 6000, 10)
     H.eq(Hit(FM, LEATHER), 3, "a hit of 3")
 end)
 
 H.test("max units: \"Add it without max units\" only with the requirement off, as before FRV-506", function()
-    local FM, env, ah, asked = Load()
+    local FM, env, w, asked = Load()
     FM.GetSettings().snipeNoPlan = "none"
     local key = tostring(LEATHER)
     H.same({ FM.SnipeFromTable(key, 7000, nil, "add") }, { false, "ask" }, "required: the dialog after all")
@@ -136,7 +115,7 @@ H.test("max units: \"Add it without max units\" only with the requirement off, a
     FM.SnipeUnitsRuleChanged()
     H.eq(FM.SnipeFromTable(key, 7000, nil, "add"), true, "the requirement off: added")
     H.same({ #asked, FM.SnipeSaved(key).n }, { 1, nil }, "no dialog, no number")
-    Offer(env, ah, LEATHER, 6000, 10)
+    w.Offer(LEATHER, 6000, 10)
     H.eq(Hit(FM, LEATHER), 10, "it takes what the budget allows")
     -- switched on again: "none" is no choice, the item waits for its number
     FM.GetSettings().snipeRequireUnits = true
@@ -183,7 +162,7 @@ H.test("max units: a pick's purchases keep their units; one without units is not
 end)
 
 H.test("max units: an item saved without a number stays, is not searched or bought, and one line names it", function()
-    local FM, env, ah = Load(function(FM)
+    local FM, env, w = Load(function(FM)
         FM.R().names[tostring(LEATHER)] = "Light Leather"
         FM.R().snipe = { list = { tostring(LEATHER), tostring(THICK) }, saved = {
             [tostring(LEATHER)] = { p = 100 }, [tostring(THICK)] = { p = 500, n = 20 } } }
@@ -194,36 +173,26 @@ H.test("max units: an item saved without a number stays, is not searched or boug
     local key = tostring(LEATHER)
     H.same({ FM.IsSniped(key), FM.SnipePaused(key), FM.SnipeSaved(key).p }, { true, false, 100 }, "kept, not paused")
     H.eq(FM.SnipeItemState(key).needsUnits, true, "its state says why")
-    Offer(env, ah, LEATHER, 90, 10)
+    w.Offer(LEATHER, 90, 10)
     H.eq(Hit(FM, LEATHER), 0, "no hit")
-    FM.SnipeBuyClick()
-    H.eq(#ah.started, 0, "nothing bought")
-    Offer(env, ah, THICK, 400, 5)
+    H.eq(w.Step(), 0, "nothing bought")
+    w.Offer(THICK, 400, 5)
     H.eq(Hit(FM, THICK), 5, "the item with a number snipes")
     -- not searched: only the item with a number goes into the round
-    local searched = {}
-    ah.MakeItemKey = function(id) return { itemID = id } end
-    ah.SendSearchQuery = function(itemKey) searched[#searched + 1] = itemKey.itemID end
-    local tick
-    env.C_Timer.NewTicker = function(_, fn)
-        tick = fn
-        return { Cancel = function() end }
-    end
     FM.SnipeStop()
+    w.Searches(true)
+    local since = env.clock
     FM.SnipeStart()
-    for _ = 1, 3 do
-        env.clock = env.clock + 1
-        tick()
-        env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", searched[#searched])
-    end
-    for _, id in ipairs(searched) do H.eq(id, THICK, "only the item with a number is searched") end
+    w.Run(5)
+    local searched = w.Calls("SendSearchQuery", since)
+    for _, call in ipairs(searched) do H.eq(call.args[1].itemID, THICK, "only the item with a number is searched") end
     H.eq(#searched > 0, true, "searched")
     H.eq(Printed(env, "without max units buys nothing"), 1, "a second start says nothing again")
     -- the requirement off: it snipes again at once
     FM.GetSettings().snipeRequireUnits = false
     FM.SnipeUnitsRuleChanged()
     H.eq(FM.SnipeItemState(key).needsUnits, false, "no longer waits")
-    Offer(env, ah, LEATHER, 90, 10)
+    w.Offer(LEATHER, 90, 10)
     H.eq(Hit(FM, LEATHER), 10, "a hit without a limit")
 end)
 
@@ -244,20 +213,18 @@ H.test("max units: on the Buy page of an item without max units the banner says 
 end)
 
 H.test("max units: an item saved without a number and a waiting purchase: switched on, the purchase stops", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
     FM.GetSettings().snipeRequireUnits = false
     FM.SnipeUnitsRuleChanged()
     FM.SnipeSet(tostring(LEATHER), 100)
-    Offer(env, ah, LEATHER, 90, 5)
-    FM.SnipeBuyClick()
-    H.eq(#ah.started, 1, "a purchase started")
-    local cancelled = 0
-    ah.CancelCommoditiesPurchase = function() cancelled = cancelled + 1 end
+    w.Offer(LEATHER, 90, 5)
+    H.eq(w.Step(), 5, "a purchase started")
     FM.GetSettings().snipeRequireUnits = true
     FM.SnipeUnitsRuleChanged()
-    H.eq(cancelled, 1, "cancelled")
-    env.FireEvent("COMMODITY_PRICE_UPDATED", 90, 450)
-    H.eq(#ah.confirmed, 0, "its quote is not confirmed")
+    H.eq(#w.Calls("CancelCommoditiesPurchase"), 1, "cancelled")
+    H.eq(w.Quoted(), false, "its quote is not confirmed")
+    w.Run(5)
+    H.eq(#w.bought, 0, "nothing bought")
 end)
 
 H.test("max units: none of these paths asks while the sniper is off", function()
@@ -298,28 +265,25 @@ end)
 
 -- FRV-608: an item bought in full, cleared from the list and sent again from a row that has no units
 local function Cleared(all)
-    local FM, env, ah, asked, shown = Load()
+    local FM, env, w, asked, shown = Load()
     local key = tostring(LEATHER)
     FM.SnipeFromTable(key, 7000, 4, "add")
-    Offer(env, ah, LEATHER, 7000, 4)
-    FM.SnipeBuyClick()
-    env.FireEvent("COMMODITY_PRICE_UPDATED", 7000, 28000)
-    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    w.Offer(LEATHER, 7000, 4)
+    H.eq(w.Buy(), 4, "bought")
     local state = FM.SnipeItemState(key)
     H.same({ state.got, state.n, state.done }, { 4, 4, true }, "4 / 4, done")
     if all then FM.SnipeRemove(key) else FM.SnipeClear("done") end
     H.eq(FM.IsSniped(key), false, "cleared")
-    return FM, env, ah, asked, shown, key
+    return FM, env, w, asked, shown, key
 end
 
 H.test("max units: an item cleared as done and sent again without units is asked for its amount, not bought again", function()
     for _, all in ipairs({ false, true }) do
-        local FM, env, ah, asked, _, key = Cleared(all)
+        local FM, env, w, asked, _, key = Cleared(all)
         H.same({ FM.SnipeFromTable(key, 7000, nil, "add") }, { false, "ask" }, "the dialog asks")
         H.same({ #asked, FM.IsSniped(key) }, { 1, false }, "nothing is added yet")
-        Offer(env, ah, LEATHER, 7000, 10)
-        FM.SnipeBuyClick()
-        H.eq(#ah.started, 1, "nothing more is bought")
+        w.Offer(LEATHER, 7000, 10)
+        H.eq(w.Step(), 0, "nothing more is bought")
         H.eq(FM.SnipeFromTable(key, 7000, 3, "add"), true, "Enter 3")
         local state = FM.SnipeItemState(key)
         H.same({ state.got, state.n }, { 0, 3 }, "0 / 3: the number you typed, not its old 4")
@@ -327,13 +291,13 @@ H.test("max units: an item cleared as done and sent again without units is asked
 end)
 
 H.test("max units: a cleared item goes by the other two choices too, without its old number", function()
-    local FM, env, ah, asked, shown, key = Cleared()
+    local FM, env, w, asked, shown, key = Cleared()
     FM.GetSettings().snipeNoPlan = "focus"
     H.eq(FM.SnipeFromTable(key, 7000, nil, "add"), true, "added, the window open on its max units")
     H.same({ #asked, shown[#shown].focus, FM.SnipeItemState(key).needsUnits }, { 0, "units", true }, "it waits for its number")
-    Offer(env, ah, LEATHER, 7000, 10)
+    w.Offer(LEATHER, 7000, 10)
     H.eq(Hit(FM, LEATHER), 0, "and buys nothing")
-    FM, env, ah, _, _, key = Cleared()
+    FM, env, w, _, _, key = Cleared()
     FM.GetSettings().snipeRequireUnits, FM.GetSettings().snipeNoPlan = false, "none"
     FM.SnipeUnitsRuleChanged()
     H.eq(FM.SnipeFromTable(key, 7000, nil, "add"), true, "the requirement off: added as it is")

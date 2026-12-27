@@ -2,11 +2,14 @@
 -- not at all, dropped or wrong, by the clock. For the tests of Buying, Selling and Cancelling, with the whole AddOn loaded.
 --
 --   local w = AH.New({ seed = 1, ... })   one world: the AddOn loaded and logged in, the AH closed; options: AH.DEFAULTS
+--   local w = AH.With(files, { ... })     a small world: these files of the AddOn alone, nothing logged in; w.FM, w.env
 --   w.Open("buy")                         the AH opens, with one of our pages in front; w.Close(), w.Page(id)
 --   w.Run(seconds), w.Until(fn, seconds)  the clock: C_Timer.After, NewTimer and NewTicker fire at their time and every
 --                                         visible frame gets its OnUpdate each frame
 --   w.Give(item, n), w.money, w.bags, w.mail, w.MyAuction(item, unit, qty, hours)      what the player has
 --   w.OtherPosts, w.OtherCancels, w.OtherRelists, w.OtherBuys                          the other players
+--   w.List(item, { { unit, qty }, ... })  ... have exactly these auctions of it; w.Costs(item, qty, total): ... whose cheapest qty
+--                                         units cost that; w.Search(item): anyone's search of it, answered
 --   w.server                              the truth: auctions, bought, posted, cancelled, sales; w.server.Truth(item)
 --   w.Click(button, what)                 a click as the client delivers it: none for a hidden or disabled button
 --   faults, once: w.nextLate[kind] = seconds, w.nextLost[kind], w.nextMute[kind], w.nextRefuse[kind] = error code,
@@ -92,6 +95,7 @@ T.DEFAULTS = {
                                       -- through its queue) or "server" (one message, the server makes them one by one). Assumed,
                                       -- and so are its events: AUCTION_MULTISELL_START, then per auction AUCTION_MULTISELL_UPDATE
                                       -- and AUCTION_HOUSE_AUCTION_CREATED (Blizzard's Sell page listens to them; nobody saw them)
+    items = {},                       -- more items for this world, as AH.ITEMS has them
     busy = {},                        -- [kind] = what a call of it does while the throttle is busy, in place of AH.BUSY's
     money = 50000000,                 -- 5000g
 }
@@ -159,13 +163,19 @@ T.ERR = ERR
 
 ---------------------------------------------------------------- the world
 
--- One world: the AddOn loaded as the client loads it and logged in, the AH still closed
-function T.New(options)
+-- The world without the AddOn: the clock, the player's hands, the server and the client's C_AuctionHouse on env.
+-- strict: a Lua error of the AddOn ends the test at once (a small world, whose tests do not read w.errors)
+local function World(env, options, strict)
     local o = Merge(options)
     local rng = T.Rng(o.seed)
-    local FM, env = H.LoadAddon(T.ADDON, {})
-    UI.Install(env)
-    local w = { FM = FM, env = env, o = o, rng = rng, errors = {}, trace = {}, calls = {}, fired = {}, clicks = {}, outside = {} }
+    local w = { env = env, o = o, rng = rng, errors = {}, trace = {}, calls = {}, fired = {}, clicks = {}, outside = {} }
+    local ITEMS = setmetatable({}, { __index = T.ITEMS })
+    for id, item in pairs(o.items) do ITEMS[id] = item end
+    w.items = ITEMS
+    local function LinkOf(id)
+        return "|cff1eff00|Hitem:" .. id .. "::::::::22::::|h[" .. ITEMS[id].name .. "]|h|r"
+    end
+    w.Link = LinkOf
 
     ------------------------------------------------------------ the clock: timers, tickers and frames
 
@@ -193,16 +203,17 @@ function T.New(options)
         if not ok then
             w.errors[#w.errors + 1] = { at = env.clock - (w.t0 or 0), what = what, err = tostring(err) }
             Trace("LUA ERROR in " .. what .. ": " .. tostring(err):match("^[^\n]*"))
+            if strict then error(what .. ": " .. tostring(err), 0) end
         end
         return ok
     end
     w.Safe = Safe
-    env.geterrorhandler = function()
+    if not strict then env.geterrorhandler = function()
         return function(err)
             w.errors[#w.errors + 1] = { at = env.clock - (w.t0 or 0), what = "error handler", err = tostring(err) }
             Trace("LUA ERROR (handler): " .. tostring(err):match("^[^\n]*"))
         end
-    end
+    end end
     env.C_Timer.After = function(delay, fn) At(env.clock + math.max(0, tonumber(delay) or 0), fn, "timer") end
     env.C_Timer.NewTimer = function(delay, fn)
         local item = At(env.clock + math.max(0, tonumber(delay) or 0), fn, "timer")
@@ -273,13 +284,19 @@ function T.New(options)
         end
         error("the test AH: timers keep queueing timers")
     end
+    -- (the base stubs' queue holds nothing here: every timer waits for its time)
+    env.FlushTimers = function() error("the test AH has a clock: w.Run(seconds) in place of env.FlushTimers()", 2) end
     local function Frame(step)
         env.clock = env.clock + step
         RunDue()
         local now = {}
         for i, entry in ipairs(updating) do now[i] = entry.frame end -- (an OnUpdate may make frames)
         for _, f in ipairs(now) do
-            if (f.scripts.OnUpdate or f.hooks.OnUpdate) and f:IsVisible() then Safe("OnUpdate", UI.Fire, f, "OnUpdate", step) end
+            if f.hooks then -- (a frame of lib/ui_stubs.lua)
+                if (f.scripts.OnUpdate or f.hooks.OnUpdate) and f:IsVisible() then Safe("OnUpdate", UI.Fire, f, "OnUpdate", step) end
+            elseif f.scripts.OnUpdate and f:IsShown() then
+                Safe("OnUpdate", f.scripts.OnUpdate, f, step)
+            end
         end
         RunDue()
         if w.EachFrame then w.EachFrame(step) end
@@ -321,7 +338,7 @@ function T.New(options)
         return n
     end
     function w.Give(id, n)
-        local stack = T.ITEMS[id].stack
+        local stack = ITEMS[id].stack
         while n > 0 do
             local take = math.min(stack, n)
             w.bags[#w.bags + 1] = { id = id, n = take }
@@ -352,12 +369,12 @@ function T.New(options)
         return { bag = bag, slot = slot, IsValid = function(loc) return Slot(loc) ~= nil end }
     end }
     env.C_Item = env.C_Item or {}
-    env.C_Item.GetItemMaxStackSizeByID = function(id) return T.ITEMS[id] and T.ITEMS[id].stack or nil end
+    env.C_Item.GetItemMaxStackSizeByID = function(id) return ITEMS[id] and ITEMS[id].stack or nil end
     env.C_Item.RequestLoadItemDataByID = function() end
     env.C_Item.GetItemInfo, env.GetItemInfo = nil, function() return nil end
-    env.C_Item.GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, T.ITEMS[id] and T.ITEMS[id].class or 15 end
-    env.C_Item.GetDetailedItemLevelInfo = function(id) return T.ITEMS[id] and T.ITEMS[id].level or nil end
-    env.C_Item.GetItemNameByID = function(id) return T.ITEMS[id] and T.ITEMS[id].name or nil end
+    env.C_Item.GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, ITEMS[id] and ITEMS[id].class or 15 end
+    env.C_Item.GetDetailedItemLevelInfo = function(id) return ITEMS[id] and ITEMS[id].level or nil end
+    env.C_Item.GetItemNameByID = function(id) return ITEMS[id] and ITEMS[id].name or nil end
     env.C_Item.DoesItemExist = function(loc) return Slot(loc) ~= nil end
     env.C_Item.GetItemID = function(loc) return Slot(loc) and Slot(loc).id end
     env.C_Item.GetItemLink = function(loc) return Slot(loc) and LinkOf(Slot(loc).id) end
@@ -406,7 +423,7 @@ function T.New(options)
     end
     -- Another player posts, cancels, lists again or buys
     function w.OtherPosts(item, unit, qty, seller)
-        local stack = T.ITEMS[item].stack
+        local stack = ITEMS[item].stack
         if stack > 1 then return Add(seller or "Other" .. rng.int(1, 9), item, unit, qty or 1) end
         local last
         for _ = 1, qty or 1 do last = Add(seller or "Other" .. rng.int(1, 9), item, unit, 1) end
@@ -441,7 +458,7 @@ function T.New(options)
                 At(env.clock + 0.05, function()
                     local function Event() if o.saleFiresCanceled then Fire("AUCTION_CANCELED", a.id) end end
                     if eventFirst then Event() end
-                    Fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", env.Enum.AuctionHouseNotification.AuctionSold, T.ITEMS[a.item].name, a.id)
+                    Fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", env.Enum.AuctionHouseNotification.AuctionSold, ITEMS[a.item].name, a.id)
                     if not eventFirst then Event() end
                 end, "sale")
             end
@@ -584,27 +601,27 @@ function T.New(options)
     api.IsThrottledMessageSystemReady = function() return C.ready end
     api.MakeItemKey = function(id, level, suffix) return { itemID = id, itemLevel = level or 0, itemSuffix = suffix or 0, battlePetSpeciesID = 0 } end
     api.GetItemKeyInfo = function(itemKey)
-        local item = type(itemKey) == "table" and T.ITEMS[itemKey.itemID]
+        local item = type(itemKey) == "table" and ITEMS[itemKey.itemID]
         if not item then return nil end
         return { itemID = itemKey.itemID, itemName = item.name, isCommodity = item.stack > 1, isEquipment = item.gear == true, quality = 2, iconFileID = 1 }
     end
     api.GetItemKeyRequiredLevel = function() return 0 end
     api.GetItemKeyFromItem = function(loc)
         local s = Slot(loc)
-        local item = s and T.ITEMS[s.id]
+        local item = s and ITEMS[s.id]
         return s and api.MakeItemKey(s.id, item.gear and item.level or 0) or nil
     end
     api.GetItemCommodityStatus = function(loc)
         local s = Slot(loc)
         if not s then return 0 end
-        return T.ITEMS[s.id].stack > 1 and 2 or 1
+        return ITEMS[s.id].stack > 1 and 2 or 1
     end
     api.GetAvailablePostCount = function(loc) return Slot(loc) and InBags(Slot(loc).id) or 0 end
     api.IsSellItemValid = function(loc) return Slot(loc) ~= nil end
     -- the deposits of docs/forever-api-notes.md in spirit: a share of the vendor price by the length
     local function Deposit(id, duration, n)
         local hours = ({ 2, 8, 24 })[duration] or 8
-        return math.max(1, math.floor((T.ITEMS[id].vendor or 0) * 0.15 * hours / 2 * n / 20))
+        return math.max(1, math.floor((ITEMS[id].vendor or 0) * 0.15 * hours / 2 * n / 20))
     end
     api.CalculateCommodityDeposit = function(id, duration, n) return Deposit(id, duration, n or 1) end
     api.CalculateItemDeposit = function(loc, duration, n) return Slot(loc) and Deposit(Slot(loc).id, duration, n or 1) or 0 end
@@ -646,15 +663,18 @@ function T.New(options)
             rows[i] = { auctionID = a.id, buyoutAmount = a.unit, minBid = a.bid or a.unit, bidAmount = nil, bidder = nil, itemLink = LinkOf(a.item),
                 quantity = 1, timeLeftSeconds = Mine(a) and math.max(0, a.born + a.hours * 3600 - env.clock) or nil, timeLeft = 2,
                 containsOwnerItem = Mine(a), containsAccountItem = Mine(a), owners = { Mine(a) and "player" or a.owner },
-                totalNumberOfOwners = 1, itemKey = api.MakeItemKey(a.item, T.ITEMS[a.item].gear and T.ITEMS[a.item].level or 0) }
+                totalNumberOfOwners = 1, itemKey = api.MakeItemKey(a.item, ITEMS[a.item].gear and ITEMS[a.item].level or 0) }
         end
         return rows
     end
     local function KeyName(itemKey) return itemKey.itemID .. ":" .. (itemKey.itemLevel or 0) end
     local function Search(call, itemKey, viaSell)
         Called(call, itemKey)
-        if type(itemKey) ~= "table" or not T.ITEMS[itemKey.itemID] then return end
-        local id, item = itemKey.itemID, T.ITEMS[itemKey.itemID]
+        if type(itemKey) ~= "table" or not ITEMS[itemKey.itemID] then
+            if strict then error("the test AH has no item " .. tostring(type(itemKey) == "table" and itemKey.itemID) .. ": name it in options.items") end
+            return
+        end
+        local id, item = itemKey.itemID, ITEMS[itemKey.itemID]
         Message("search", call, function(handled)
             local list = ListAt(id, handled - o.lag, true)
             if item.stack > 1 then
@@ -694,7 +714,7 @@ function T.New(options)
             if Alive(a) and match(a.item) then
                 local row = seen[a.item]
                 if not row then
-                    local item = T.ITEMS[a.item]
+                    local item = ITEMS[a.item]
                     row = { itemKey = api.MakeItemKey(a.item, item.gear and item.level or 0), minPrice = a.unit, totalQuantity = 0, containsOwnerItem = false }
                     seen[a.item] = row
                     rows[#rows + 1] = row
@@ -710,7 +730,7 @@ function T.New(options)
         Called("SendBrowseQuery", query and query.searchString)
         local text = type(query) == "table" and tostring(query.searchString or ""):lower() or ""
         Message("browse", "SendBrowseQuery", function()
-            C.browse = BrowseRows(function(id) return T.ITEMS[id].name:lower():find(text, 1, true) ~= nil end)
+            C.browse = BrowseRows(function(id) return ITEMS[id].name:lower():find(text, 1, true) ~= nil end)
             Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
         end)
     end
@@ -735,7 +755,7 @@ function T.New(options)
         for _, id in ipairs(S.ids) do
             local a = S.auctions[id]
             if a.owner == "me" and Alive(a) then
-                local item = T.ITEMS[a.item]
+                local item = ITEMS[a.item]
                 rows[#rows + 1] = { auctionID = a.id, itemKey = api.MakeItemKey(a.item, item.gear and item.level or 0), itemLink = LinkOf(a.item),
                     status = 0, quantity = a.qty, buyoutAmount = a.unit, bidAmount = a.bid, bidder = nil,
                     timeLeftSeconds = math.max(0, a.born + a.hours * 3600 - env.clock), timeLeft = 2 }
@@ -744,7 +764,7 @@ function T.New(options)
         -- a sale stays in the list as sold until its mail goes out (an hour)
         for _, sale in ipairs(S.sales) do
             if env.clock - sale.at < 3600 then
-                local item = T.ITEMS[sale.item]
+                local item = ITEMS[sale.item]
                 rows[#rows + 1] = { auctionID = sale.id, itemKey = api.MakeItemKey(sale.item, item.gear and item.level or 0), itemLink = LinkOf(sale.item),
                     status = 1, quantity = sale.qty, buyoutAmount = sale.unit * sale.qty, bidAmount = nil, bidder = "Buyer",
                     timeLeftSeconds = math.max(0, sale.at + 3600 - env.clock), timeLeft = 1 }
@@ -792,7 +812,7 @@ function T.New(options)
     -- The units leave the bags when the server has taken them, with their deposit; a refused post leaves both (FRV-1038: the
     -- fixes of Selling read the bags)
     function w.SendPost(call, id, hours, units, unit, bid, duration)
-        local each = T.ITEMS[id].stack == 1 and 1 or units
+        local each = ITEMS[id].stack == 1 and 1 or units
         local several = each < units
         if several then At(env.clock + 0.01, function() Fire("AUCTION_MULTISELL_START", units) end, "multisell") end
         local function Failed() if several then Fire("AUCTION_MULTISELL_FAILURE") end end
@@ -897,7 +917,7 @@ function T.New(options)
             w.mail[#w.mail + 1] = { id = a.item, n = 1, why = "won" }
             Fire("PLAYER_MONEY")
             Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", id)
-            Fire("CHAT_MSG_SYSTEM", "You won an auction for " .. T.ITEMS[a.item].name)
+            Fire("CHAT_MSG_SYSTEM", "You won an auction for " .. ITEMS[a.item].name)
         end)
     end
     -- what `qty` units cost now, the cheapest of others first; nil when fewer are listed
@@ -952,55 +972,12 @@ function T.New(options)
             w.mail[#w.mail + 1] = { id = id, n = qty, why = "won" }
             Fire("PLAYER_MONEY")
             Fire("COMMODITY_PURCHASE_SUCCEEDED")
-            Fire("CHAT_MSG_SYSTEM", "You won an auction for " .. T.ITEMS[id].name)
+            Fire("CHAT_MSG_SYSTEM", "You won an auction for " .. ITEMS[id].name)
         end)
     end
     api.CancelCommoditiesPurchase = function()
         Called("CancelCommoditiesPurchase")
         C.quote = nil
-    end
-
-    ------------------------------------------------------------ the AddOn, loaded as the client loads it
-
-    for _, file in ipairs(AHW.FILES) do
-        local chunk = assert(loadfile(T.ADDON .. "/" .. file))
-        setfenv(chunk, env)
-        chunk(NAME, FM)
-    end
-    env.clock = FM.EPOCH + (o.minutes or 400000) * 60 + (o.second or 0)
-    w.t0 = env.clock
-    Fire("ADDON_LOADED", NAME)
-    Fire("PLAYER_LOGIN")
-    w.Run(0.5)
-    local r = FM.R()
-    r.names = r.names or {}
-    for id, item in pairs(T.ITEMS) do r.names[tostring(id)] = item.name end
-    r.last = r.last or { t = env.clock - 300, fp = {}, source = "fm" }
-    if o.settings then
-        local settings = FM.GetSettings()
-        for k, v in pairs(o.settings) do settings[k] = v end
-    end
-
-    -- The AH opens (again): Blizzard's window, then the client's event
-    function w.Open(page)
-        if not env.AuctionHouseFrame then AHW.Frame(env) else env.AuctionHouseFrame:Show() end
-        w.open = true
-        C.owned = { rows = {}, full = false }
-        Fire("AUCTION_HOUSE_SHOW")
-        w.Run(0.3)
-        if page then w.Page(page) end
-    end
-    function w.Close()
-        w.open = false
-        if env.AuctionHouseFrame then env.AuctionHouseFrame:Hide() end
-        Fire("AUCTION_HOUSE_CLOSED")
-        w.Run(0.3)
-    end
-    -- One of our three pages in front: "buy", "sell", "auctions"
-    function w.Page(id)
-        Safe("AHTabSelect", FM.AHTabSelect, id)
-        w.Run(0.2)
-        return FM.AHPageShown and FM.AHPageShown()
     end
 
     -- An error that belongs to nothing the AddOn did (Blizzard's page, another AddOn, a call of minutes ago)
@@ -1017,16 +994,39 @@ function T.New(options)
         end
         for _, fn in ipairs(watchers) do fn(step) end
     end
-    -- the ban icons of the Cancelling tab's rows, as they are made
-    w.icons = {}
-    local makeIcon = FM.AuctionsCreateRowButton
-    if makeIcon then
-        FM.AuctionsCreateRowButton = function(b)
-            local icon = makeIcon(b)
-            w.icons[#w.icons + 1] = icon
-            return icon
+
+    ------------------------------------------------------------ what a small world does with it
+
+    -- The others' auctions of an item are these and no more: { { unit, qty }, ... }, a hidden change of the server's
+    function w.List(item, rows)
+        for _, a in ipairs(ListAt(item, env.clock, false)) do
+            if a.owner ~= "me" then Kill(a, "cancel") end
         end
+        for _, row in ipairs(rows or {}) do w.OtherPosts(item, row[1], row[2]) end
     end
+    -- What `qty` units of others cost is exactly `total` from now on (the server's price, whatever the client last saw)
+    function w.Costs(item, qty, total)
+        local unit = math.floor(total / qty)
+        local dearer = total - unit * qty -- units at a copper more
+        local rows = { { unit, qty - dearer } }
+        if dearer > 0 then rows[2] = { unit + 1, dearer } end
+        w.List(item, rows)
+    end
+    -- Anyone's search of an item (Blizzard's page, another AddOn), until its answer is there and the next message may go;
+    -- w.nextLate and the other faults count for it. Whether it was answered within `seconds` (30)
+    function w.Search(item, seconds)
+        local good = ITEMS[item]
+        local event = good.stack > 1 and "COMMODITY_SEARCH_RESULTS_UPDATED" or "ITEM_SEARCH_RESULTS_UPDATED"
+        w.Until(w.Ready, seconds)
+        local before = w.fired[event] or 0
+        env.C_AuctionHouse.SendSearchQuery(api.MakeItemKey(item, good.gear and good.level or 0))
+        local came = w.Until(function() return (w.fired[event] or 0) > before end, seconds)
+        w.Until(w.Ready, seconds)
+        return came
+    end
+    -- The next message may go: nothing on its way, nothing waiting
+    function w.Ready() return C.ready and #C.queue == 0 end
+    function w.Settle(seconds) return w.Until(w.Ready, seconds) end
 
     ------------------------------------------------------------ the player's hands
 
@@ -1060,6 +1060,93 @@ function T.New(options)
         Trace("CLICK " .. click.what .. ": " .. click.how .. (click.sent > 0 and (", " .. click.sent .. " call(s)") or "")
             .. (#env.printed > click.said and (", chat: " .. w.Said(click.said)) or ""))
         return click.how, click
+    end
+    return w
+end
+
+-- Items for options.items: AH.Goods({ [2319] = "Medium Leather" }) stackable ones, AH.Goods(names, 1) sold per auction
+function T.Goods(names, stack)
+    local items = {}
+    for id, name in pairs(names) do items[id] = { name = name, stack = stack or 20, vendor = 10, class = 7 } end
+    return items
+end
+
+-- A small world for a test of some files of the AddOn: they are loaded with this AH there and nothing else happened yet,
+-- so the test logs in, opens the AH (w.Fire("AUCTION_HOUSE_SHOW")) or sets what the files left out would have. The clock
+-- starts at options.clock. options.ui: the frames of lib/ui_stubs.lua in place of the base ones
+function T.With(files, options)
+    local w
+    local FM, env = H.LoadAddon(T.ADDON, files, function(env)
+        if options and options.ui then UI.Install(env) end
+        env.clock = options and options.clock or 1795100000
+        w = World(env, options, true)
+        w.t0 = env.clock
+    end)
+    w.FM = FM
+    return w
+end
+
+-- One world: the AddOn loaded as the client loads it and logged in, the AH still closed
+function T.New(options)
+    local FM, env = H.LoadAddon(T.ADDON, {})
+    UI.Install(env)
+    local w = World(env, options)
+    w.FM = FM
+    local o, C, Fire, Safe, ITEMS = w.o, w.client, w.Fire, w.Safe, w.items
+
+    ------------------------------------------------------------ the AddOn, loaded as the client loads it
+
+    for _, file in ipairs(AHW.FILES) do
+        local chunk = assert(loadfile(T.ADDON .. "/" .. file))
+        setfenv(chunk, env)
+        chunk(NAME, FM)
+    end
+    env.clock = FM.EPOCH + (o.minutes or 400000) * 60 + (o.second or 0)
+    w.t0 = env.clock
+    Fire("ADDON_LOADED", NAME)
+    Fire("PLAYER_LOGIN")
+    w.Run(0.5)
+    local r = FM.R()
+    r.names = r.names or {}
+    for id, item in pairs(T.ITEMS) do r.names[tostring(id)] = item.name end
+    for id, item in pairs(o.items) do r.names[tostring(id)] = item.name end
+    r.last = r.last or { t = env.clock - 300, fp = {}, source = "fm" }
+    if o.settings then
+        local settings = FM.GetSettings()
+        for k, v in pairs(o.settings) do settings[k] = v end
+    end
+
+    -- The AH opens (again): Blizzard's window, then the client's event
+    function w.Open(page)
+        if not env.AuctionHouseFrame then AHW.Frame(env) else env.AuctionHouseFrame:Show() end
+        w.open = true
+        C.owned = { rows = {}, full = false }
+        Fire("AUCTION_HOUSE_SHOW")
+        w.Run(0.3)
+        if page then w.Page(page) end
+    end
+    function w.Close()
+        w.open = false
+        if env.AuctionHouseFrame then env.AuctionHouseFrame:Hide() end
+        Fire("AUCTION_HOUSE_CLOSED")
+        w.Run(0.3)
+    end
+    -- One of our three pages in front: "buy", "sell", "auctions"
+    function w.Page(id)
+        Safe("AHTabSelect", FM.AHTabSelect, id)
+        w.Run(0.2)
+        return FM.AHPageShown and FM.AHPageShown()
+    end
+
+    -- the ban icons of the Cancelling tab's rows, as they are made
+    w.icons = {}
+    local makeIcon = FM.AuctionsCreateRowButton
+    if makeIcon then
+        FM.AuctionsCreateRowButton = function(b)
+            local icon = makeIcon(b)
+            w.icons[#w.icons + 1] = icon
+            return icon
+        end
     end
     return w
 end
