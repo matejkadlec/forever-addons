@@ -7802,7 +7802,7 @@ Picks skip).
   client's calculator said (a commodity at least 1c; at least 1s in lines of 1.70 to 1.75, FRV-242). A line only
   grows at its end: the auction ID a moment after
   the post, then both deposit fields together once the post is settled; without an auction ID its field is empty.
-  `second` (1.245.4, FRV-893, `scan/PostTimes.lua`) = the seconds into the stamp's minute, written at the logout behind
+  `second` (1.245.5, FRV-893, `scan/PostTimes.lua`) = the seconds into the stamp's minute, written at the logout behind
   the other fields, empty ones for what the line lacks: of the posts in a plan's own minute only those made after the
   plan count for its picks (`FM.PostedSince`), also after a `/reload`. A line without it (older, or of the session that
   runs, which keeps its seconds itself) does not count in that minute from the log.

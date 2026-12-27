@@ -513,8 +513,8 @@ local function JoinLadders(a, b)
 end
 
 -- The units buyers took in one deep record (fields; an unchanged record took none), as FM.Buyers counts them
--- (trade/calc/, FRV-103): the units gone at or under the cheapest price still listed (soldLow, field 22; a record
--- from before 1.4 has none: 30% of what went, and oldStyle true), a relist burst (over 30% of prevQty, the units listed
+-- (trade/calc/, FRV-103): the units gone at or under the cheapest price still listed (soldLow, field 22; units without it
+-- are from before 1.4: 30% of them and oldStyle true, FRV-925), a relist burst (over 30% of prevQty, the units listed
 -- at the scan before, gone while half as many came new) capped at 15% of prevQty. A merged record holds the units of
 -- its scans capped scan by scan when they were merged (FRV-436): never capped again. Returns units, oldStyle
 local OLD_RECORD_FACTOR, BURST_SHARE, BURST_KEEP = 0.3, 0.3, 0.15
@@ -522,7 +522,7 @@ function FM.BoughtUnits(f, prevQty)
     if f[2] == "=" or f.unchanged then return 0, false end
     local sold = Dec(f[10]) or 0
     local units, oldStyle = Dec(f[22]), false
-    if not units then units, oldStyle = sold * OLD_RECORD_FACTOR, true end
+    if not units then units, oldStyle = sold * OLD_RECORD_FACTOR, sold > 0 end
     if (Dec(f[23]) or 1) > 1 then return units, oldStyle end
     if prevQty and prevQty > 0 and sold > BURST_SHARE * prevQty and (Dec(f[15]) or 0) >= 0.5 * sold then
         units = math_min(units, BURST_KEEP * prevQty)

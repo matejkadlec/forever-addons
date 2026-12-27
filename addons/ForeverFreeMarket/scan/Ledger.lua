@@ -10,7 +10,7 @@ local _, FM = ...
 --            1.70 to 1.75 raised it to the 1s the AH no longer took since 2026-11-18, FRV-242, and those lines keep
 --            it). A line only grows at its end (trade/Pool.lua's mark of the newest post relies on it): the
 --            auction ID, then both deposit fields together; without an auction ID its field is empty
---            second (1.245.4, FRV-893) = the seconds into the stamp's minute, written at the logout behind the others,
+--            second (1.245.5, FRV-893) = the seconds into the stamp's minute, written at the logout behind the others,
 --            empty ones for what the line lacks (scan/PostTimes.lua); none in the lines of the session that runs
 -- R.events   "t,char,kind,..."
 --              chat:  sold | expired | removed | won | outbid  ,itemName
