@@ -187,10 +187,9 @@ function FM.BuyListingLines(p, take, bonus, live, seen)
         if line.state ~= "own" and not line.ghost then
             units = units + line.qty
             cost = cost + line.qty * line.unit
-            if not line.mark then
-                if before < takes and line.qty > 0 and line.state ~= "unsure" then line.mark = math_min(line.qty, takes - before) end
-                before = before + line.qty
-            end
+            local left = line.qty - (line.mark or 0) -- (a line can be several identical auctions)
+            if before < takes and left > 0 and line.state ~= "unsure" then line.mark = (line.mark or 0) + math_min(left, takes - before) end
+            before = before + left
         end
         line.sum, line.cost = units, cost
     end
