@@ -404,6 +404,29 @@ H.test("the listings panel: what a click on each line does, or why it does nothi
     H.eq(States(FM.BuyListingLines(nil)), "", "nothing seen")
 end)
 
+-- take.first: the auction Buy tries again before cheaper ones; a line can be several identical auctions under one ID
+H.test("the listings panel: the auction Buy tries again gets the first mark, the rest go cheapest first (FRV-1178)", function()
+    local FM = Load()
+    FM.AuctionTried = function(id) return id == 2 and "again" or nil, false end
+    local function Marks(list, units)
+        local out, sum = {}, 0
+        for i, l in ipairs(FM.BuyListingLines({ kind = "i", list = list }, { units = units, first = 2 }, nil, true)) do
+            out[i] = l.mark or 0
+            sum = sum + out[i]
+        end
+        H.eq(sum, units, "as many marked as Buy takes")
+        return table.concat(out, " ")
+    end
+    local several = { { unit = 700, qty = 3, auctionID = 2 }, { unit = 900, qty = 1, auctionID = 3 } }
+    H.eq(Marks(several, 1), "1 0", "one of three identical ones")
+    H.eq(Marks(several, 3), "3 0", "all three of them, never the dearer one")
+    H.eq(Marks(several, 4), "3 1", "then the dearer one")
+    local cheaper = { { unit = 500, qty = 1, auctionID = 1 }, { unit = 700, qty = 3, auctionID = 2 }, { unit = 900, qty = 1, auctionID = 3 } }
+    H.eq(Marks(cheaper, 1), "0 1 0", "before a cheaper one")
+    H.eq(Marks(cheaper, 2), "1 1 0", "then the cheaper one")
+    H.eq(Marks(cheaper, 4), "1 3 0", "then the rest of its line")
+end)
+
 H.test("Check all: the rows in their order, at most so many at a time, each once (FRV-729)", function()
     local FM = Load()
     local keys, shown, state = { "a", "b", "c", "d" }, { a = true, b = true, c = true, d = true }, {}

@@ -14,7 +14,8 @@
 --   silent    a click on a button that looked enabled sends its call, or the tab says why not
 --   busy      ... and the button did not go grey between the look and the click because the AH was busy, nor is that the
 --             answer to the click
---   denied    a cancel of which the chat says "It was not cancelled" does not go through
+--   verdict   what Selling, Cancelling and the ledger say of a post or a cancel is what the server did: no "Failed", no "still
+--             in your auctions" of one that is gone, no "Posted" of units it did not take, no cancel booked as a sale
 --   stuck     after 45 quiet seconds nothing waits any more
 --   works     ... and each tab does its job again: one purchase, one post, one cancel
 --   books     your auctions' rows are the server's after a fresh read, and so are the buyouts the AddOn counted
@@ -59,7 +60,7 @@ end
 -- What the rules read of the AddOn: a run without one of them would hold every rule and prove nothing
 local READ = { "AHPageShown", "AHPageView", "BuyShowSelection", "BuySelect", "BuyListingLines", "SellSelect", "SellPostButton",
     "AuctionsNextButton", "AuctionsNextUndercut", "PurchasePending", "PurchaseHeld", "AHBusyReason", "ItemBoughtSince",
-    "sellState", "searchQueue" }
+    "sellState", "sellSent", "searchQueue" }
 
 function Random.Run(profile, seed, steps)
     steps = steps or 150
@@ -264,29 +265,52 @@ function Random.Run(profile, seed, steps)
     for _, a in ipairs(ACTIONS) do total = total + a[1] end
 
     ------------------------------------------------------------ the rules checked after every step
-    -- "It was not cancelled": the auctions the line can mean (a cancel asked, not done yet, of an item it names). When all of
-    -- them go through later without another call, the line was wrong
-    local denials, chatSeen = {}, 0
-    local function CheckDenied()
+    -- What Selling and Cancelling say against what the server did (FRV-1039). A cancel or a post is never "Failed" (only a call
+    -- the game blocked is, and none is blocked here); "still in your auctions" is said of one the server has; "Posted" of units
+    -- the server took
+    local chatSeen, claimed, notes = 0, {}, {}
+    local function CheckVerdicts()
         for i = chatSeen + 1, #env.printed do
             local text = w.Plain(env.printed[i])
-            if text:find("was not cancelled", 1, true) then
-                local denial = { at = env.clock, calls = #w.calls, ids = {} }
-                for _, call in ipairs(w.Calls("CancelAuction", env.clock - 20)) do
-                    local a = S.auctions[call.args[1]]
-                    if a and a.died == nil and text:find(AH.ITEMS[a.item].name, 1, true) then denial.ids[a.id] = true end
-                end
-                if next(denial.ids) then denials[#denials + 1] = denial end
+            for _, word in ipairs({ "Failed to", "not cancelled", "click again" }) do
+                if text:find(word, 1, true) then Finding("verdict", "the chat says \"" .. word .. "\", which nobody knows") end
+            end
+            local names = text:find("still in your auctions", 1, true) and text
+            if names then
+                local there = false
+                for _, a in ipairs(OthersAuctions(true)) do there = there or names:find(AH.ITEMS[a.item].name, 1, true) ~= nil end
+                if not there then Finding("verdict", "the chat says an auction is still there, and the server has none of that item") end
             end
         end
         chatSeen = #env.printed
-        for _, denial in ipairs(denials) do
-            local all = true
-            for id in pairs(denial.ids) do all = all and S.auctions[id].why == "cancel" end
-            for i = denial.calls + 1, #w.calls do
-                if w.calls[i].name == "CancelAuction" and denial.ids[w.calls[i].args[1]] then all = false end
+    end
+    local had = {} -- the most units an auction of yours was seen with
+    -- in the frame it is said: a moment later the server may have done more
+    w.OnFrame(function()
+        CheckVerdicts()
+        for _, a in ipairs(OthersAuctions(true)) do had[a.id] = math.max(had[a.id] or 0, a.qty) end
+        local note = FM.sellState.note
+        local p = note and note.post
+        if not p or note.bad or notes[note] or not note.text:find("^Posted") then return end
+        notes[note] = true
+        claimed[p.key] = (claimed[p.key] or 0) + p.units
+        local took = 0
+        for _, post in ipairs(S.posted) do
+            if tostring(post.item or post.id) == p.key then took = took + post.qty end
+        end
+        if took < claimed[p.key] then Finding("verdict", "Selling says \"Posted\" of units the server did not take") end
+    end)
+    -- What the ledger wrote of an auction of yours that ended (a stack can sell in part before its cancel)
+    local function CheckLedger()
+        local sold = {}
+        for _, line in ipairs(FM.R().events or {}) do
+            local f = FM.Split(line, ",")
+            local a = f[7] and S.auctions[FM.Dec(f[7]) or -1]
+            if a and a.owner == "me" and f[3] == "osold" and a.why == "cancel" then
+                sold[a.id] = (sold[a.id] or 0) + (FM.Dec(f[5]) or 0)
+                if sold[a.id] > (had[a.id] or 0) - a.qty then Finding("verdict", "a cancelled auction is booked as sold") end
             end
-            if all then Finding("denied", "the chat says a cancel was not done, and then it goes through") end
+            if a and a.owner == "me" and f[3] == "ocancel" and a.why ~= "cancel" then Finding("verdict", "an auction that was not cancelled is booked as cancelled") end
         end
     end
     -- Whether a single auction of the item was bought more than 10 s after the last PlaceBid for it: the AddOn waits that long
@@ -311,7 +335,6 @@ function Random.Run(profile, seed, steps)
                 if a and a.died == nil then Finding("gone", "an auction is shown as gone while the server still has it") end
             end
         end
-        CheckDenied()
         for id, wanted in pairs(need) do
             local got = Sc.Bought(w, id)
             if got > wanted then
@@ -347,7 +370,8 @@ function Random.Run(profile, seed, steps)
     if pending then Finding("stuck", "a purchase still waits after 45 quiet seconds (stage " .. tostring(pending.stage) .. ")") end
     local held = FM.PurchaseHeld()
     if held then Finding("stuck", "purchases are held after 45 quiet seconds: " .. tostring(held):gsub("%d+", "N")) end
-    if FM.sellState.post then Finding("stuck", "a post still waits after 45 quiet seconds") end
+    if FM.SellSending() then Finding("stuck", "a post still waits after 45 quiet seconds") end
+    if next(FM.auctionsCancelState.pending) then Finding("stuck", "a cancel is still open after 45 quiet seconds") end
     if FM.searchQueue.waiting then Finding("stuck", "a search still waits for its answer after 45 quiet seconds") end
     if FM.AHBusyReason() then Finding("stuck", "the AH counts as busy after 45 quiet seconds: " .. tostring(FM.AHBusyReason())) end
 
@@ -401,6 +425,7 @@ function Random.Run(profile, seed, steps)
     for _, a in ipairs(OthersAuctions(true)) do
         if not listed[FM.Enc(a.id)] then missing = missing + 1 end
     end
+    CheckLedger()
     if extra > 0 then Finding("books", "Cancelling lists a running auction the server no longer has, after a fresh read of your auctions") end
     if missing > 0 then Finding("books", "Cancelling does not list an auction of yours the server has, after a fresh read of your auctions") end
     for _, id in ipairs(SINGLES) do
@@ -417,7 +442,7 @@ function Random.Run(profile, seed, steps)
     local alive
     for _, icon in ipairs(icons) do
         local a = S.auctions[FM.Dec(icon.row.aid) or -1]
-        if a and a.died == nil then alive = icon end
+        if a and a.died == nil and icon.state ~= "wait" then alive = icon end -- (dots: its cancel is on its way)
     end
     if alive then
         local before = #S.cancelled

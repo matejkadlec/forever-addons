@@ -13,21 +13,19 @@
 --     without an answer in 8 s, or after a failed check, Post goes on with the last price known and the bar says how old
 --   * no row is selected when the AH opens or after it closed
 --   * Post calls PostCommodity(location, duration, units, unit price) or PostItem(location, duration, units, nil,
---     buyout per item) from the button's click and nothing else; AUCTION_HOUSE_AUCTION_CREATED (several items:
---     AUCTION_MULTISELL_UPDATE until all) ends it and selects the next row
+--     buyout per item) from the button's click and nothing else; the next row is selected at once and Post takes no click
+--     for half a second (FRV-1039). What became of a post its units tell: they leave the bags (BAG_UPDATE_DELAYED), then the
+--     bar says "Posted ..."; no event of the AH and no timer does. Its other rules: sellsent_test.lua
 --   * FRV-810: with "Starting bid on the Selling tab" on, the bar's Bid is PostItem's 4th argument and the confirm's: from 1c to
 --     under the price, else Post says why; never with a commodity, off or with an empty box
 --   * needsConfirmation: the button reads "Confirm", Blizzard's warning popup is hidden, the next click confirms with
 --     the same arguments
 --   * guards: a single item under 1s, a price that nets less than a vendor pays, a price under half the cheapest
 --     listing (a second click on "Post at <price>?"), the deposit over your gold, the throttle, combat, a closed AH
---   * an error event or no answer in 15 s keeps the row selected and says why; a post of several items that makes
---     progress is not cut off (review round 1 of PR 100)
 --   * review round 1 of PR 100: while Confirm waits the bar's inputs are locked; the first batch of a longer answer
 --     to the tab's own search is a fresh price (another search's batch is not); after a post the row after it in the
---     list as it was when the post went out is selected, also when the posted item has left the bags already
---   * review round 2 of PR 100: while a post waits for Confirm the bar shows that post, also after a new price; a
---     post of several items ends at the multisell count once it came, never one auction early
+--     list is selected
+--   * review round 2 of PR 100: while a post waits for Confirm the bar shows that post, also after a new price
 --   * FRV-504, FRV-744: an item with "of the ..." variants has a row per variant held (id = key/bonus IDs), named by the
 --     bag's link and priced from that variant's listings alone (trade/Variants.lua); with none listed its usual price
 --     (r.gearDays), else an estimate from the others, orange and never under the vendor's floor: List at is never empty
@@ -43,7 +41,7 @@ local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "scan/Search.lua",
     "scan/SearchQueue.lua", "trade/sources/", "trade/Week.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/Crafts.lua", "trade/Cost.lua",
-    "trade/Variants.lua", "ui/Filters.lua", "ui/Sell.lua" }
+    "trade/Variants.lua", "ui/Filters.lua", "ui/sell/", "ui/Sell.lua" }
 local LEATHER, SWORD, HEARTH, BOP, LINEN = 2318, 2488, 6948, 9999, 2589
 local NOW_MINUTES = 400000
 -- name, stack size, vendor sell price, bind type (1 = bind on pickup)
@@ -170,6 +168,21 @@ local function Calls(env, name)
     return out
 end
 
+-- The AH took units of an item: they leave the bags, the first stacks first
+local function Took(env, id, n)
+    for i = 1, #env.bags do
+        local s = env.bags[i]
+        if s and s.id == id and n > 0 then
+            local take = math.min(s.n, n)
+            s.n, n = s.n - take, n - take
+        end
+    end
+    for i = #env.bags, 1, -1 do
+        if env.bags[i].n == 0 then table.remove(env.bags, i) end
+    end
+    env.FireEvent("BAG_UPDATE_DELAYED")
+end
+
 local BAGS = function()
     return { { id = LEATHER, n = 10 }, { id = LEATHER, n = 15 }, { id = HEARTH, n = 1, bound = true }, { id = BOP, n = 1 },
         { id = SWORD, n = 1 } }
@@ -275,11 +288,12 @@ H.test("sell tab: at the AH a row is searched, Post waits for the answer and pos
     H.eq(#post, 1, "one post")
     H.same({ post[1][2].bag, post[1][2].slot, post[1][3], post[1][4], post[1][5] }, { 0, 1, 2, 25, 204 },
         "its first stack, 8h, all 25 units, List at per unit")
-    H.same({ FM.SellPostState() }, { "off", "Posting...", "Posting Light Leather..." }, "the button waits for the answer")
-    -- the AH's answer: the next row is selected and searched (an item: SendSellSearchQuery)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 77)
+    H.same({ FM.SellPostState() }, { "off", "Post", "Sent. The next post in a moment." }, "no second click in the same moment")
+    H.eq(Plain(FM.sellState.note.text), "Sent: 25 Light Leather at 2s 4c for 8h.", "the bar says what was sent")
+    -- the next row is selected and searched at once (an item: SendSellSearchQuery)
     H.eq(FM.sellState.selected, tostring(SWORD), "the next row is selected")
-    H.eq(Plain(FM.sellState.note.text), "Posted 25 Light Leather at 2s 4c for 8h.", "the bar says what was posted")
+    Took(env, LEATHER, 25)
+    H.eq(Plain(FM.sellState.note.text), "Posted 25 Light Leather at 2s 4c for 8h.", "the units left the bags: posted")
     env.clock = env.clock + 1
     if env.tick then env.tick() end
     H.eq(#Calls(env, "SendSellSearchQuery"), 1, "the next row is searched")
@@ -320,7 +334,7 @@ H.test("sell tab: the AH opening and the time send no search, a click one, a pos
     FM.SellSelect(tostring(LEATHER))
     H.eq(Searches(), 1, "clicked again within a minute: not again")
     FM.SellPostClicked()
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 77)
+    Took(env, LEATHER, 20)
     Pass(1)
     H.eq(Searches(), 2, "posted: the next row once")
     Answer(FM, FM.sellState.selected == tostring(SWORD) and SWORD or LINEN, { { 3000, 1 } }, nil, FM.sellState.selected == tostring(SWORD) and "i" or "c")
@@ -538,7 +552,7 @@ H.test("sell tab: a post the AH wants confirmed: Confirm, Blizzard's popup hidde
     H.eq(#confirm, 1, "the next click confirms")
     H.same({ confirm[1][2], confirm[1][3], confirm[1][4], confirm[1][5] }, { post[1][2], post[1][3], post[1][4], post[1][5] },
         "with the same arguments")
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 5)
+    Took(env, LEATHER, 25)
     H.eq(FM.sellState.note.text:find("Posted 25", 1, true) ~= nil, true, "then it is posted")
 end)
 
@@ -588,40 +602,6 @@ H.test("sell tab: the guards stop the post and say why", function()
     H.eq(#Calls(env, "PostItem"), 0, "and nothing was posted")
 end)
 
-H.test("sell tab: several single items, an error and no answer keep the row and say why", function()
-    local FM, env = Load({ { id = SWORD, n = 1 }, { id = SWORD, n = 1 }, { id = SWORD, n = 1 } })
-    FM.ahOpen = true
-    FM.SellSelect(tostring(SWORD))
-    Answer(FM, SWORD, { { 5000, 1 } }, nil, "i")
-    FM.SellPostClicked()
-    H.eq(Calls(env, "PostItem")[1][4], 3, "three items in one post")
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 1)
-    H.eq(FM.sellState.post ~= nil, true, "one of three: still posting")
-    env.FireEvent("AUCTION_MULTISELL_UPDATE", 3, 3)
-    H.eq(FM.sellState.post, nil, "all three created")
-    -- an error: the row stays, the bar says why
-    FM.SellSelect(tostring(SWORD))
-    Answer(FM, SWORD, { { 5000, 1 } }, nil, "i")
-    FM.SellPostClicked()
-    env.FireEvent("AUCTION_HOUSE_POST_ERROR")
-    H.same({ FM.sellState.selected, FM.sellState.note.text }, { tostring(SWORD), "Failed to post Short Sword: the AH refused it." },
-        "an error keeps the row")
-    -- no answer in 15 seconds
-    FM.SellPostClicked()
-    env.clock = env.clock + 16
-    FM.SellTick()
-    H.eq(FM.sellState.note.text, "Failed to post Short Sword: no answer from the AH in 15 seconds.", "no answer")
-    H.eq(FM.sellState.selected, tostring(SWORD), "the row stays")
-    -- the game blocked the call (a press of the action key, FRV-505): no 15 seconds, Post works again at once
-    Answer(FM, SWORD, { { 5000, 1 } }, nil, "i")
-    FM.SellPostClicked()
-    local posts = #Calls(env, "PostItem")
-    FM.SellPostBlocked()
-    H.same({ FM.sellState.post or "none", FM.sellState.note.text }, { "none", "Failed to post Short Sword: the game blocked the call." }, "blocked")
-    FM.SellPostClicked()
-    H.eq(#Calls(env, "PostItem"), posts + 1, "the next click posts")
-end)
-
 H.test("sell tab: while Confirm waits the bar's inputs are locked (review round 1)", function()
     local FM, env = Load(BAGS())
     FM.ahOpen = true
@@ -644,9 +624,8 @@ H.test("sell tab: while Confirm waits the bar's inputs are locked (review round 
     H.same({ bar.units.enabled, bar.length.enabled, bar.priceEnabled }, { false, false, false },
         "Confirm waits: units, length and price locked, so Confirm posts what the bar shows")
     FM.SellPostClicked()
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 9)
     FM.SellUpdateBar()
-    H.eq(bar.units.enabled, true, "open again after the post")
+    H.eq(bar.units.enabled, true, "open again at the click that confirms")
 end)
 
 H.test("sell tab: the bar names its own check and what it waits for, never another's (FRV-728, FRV-933)", function()
@@ -688,25 +667,7 @@ H.test("sell tab: the first batch of a longer answer to its own search is a fres
     H.eq(FM.live[tostring(LEATHER)], nil, "the full answers of the flip check are untouched")
 end)
 
-H.test("sell tab: a post of several items that makes progress is not cut off after 15 s (review round 1)", function()
-    local FM, env = Load({ { id = SWORD, n = 1 }, { id = SWORD, n = 1 }, { id = SWORD, n = 1 } })
-    FM.ahOpen = true
-    FM.SellSelect(tostring(SWORD))
-    Answer(FM, SWORD, { { 5000, 1 } }, nil, "i")
-    FM.SellPostClicked()
-    env.clock = env.clock + 10
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 1)
-    env.clock = env.clock + 10
-    env.FireEvent("AUCTION_MULTISELL_UPDATE", 2, 3)
-    env.clock = env.clock + 10
-    FM.SellTick()
-    H.eq(FM.sellState.post ~= nil, true, "30 s in, but progress 10 s ago: still posting")
-    env.clock = env.clock + 16
-    FM.SellTick()
-    H.eq(FM.sellState.post, nil, "15 s without progress ends it")
-end)
-
-H.test("sell tab: after a post the row after it is selected, also when the item left the bags already (review round 1)", function()
+H.test("sell tab: after a post the row after it is selected (review round 1)", function()
     local FM, env = Load({ { id = SWORD, n = 1 }, { id = LEATHER, n = 20 }, { id = LINEN, n = 20 } })
     FM.ahOpen = true
     Snapshot(FM, SWORD, { { 5000, 1 } })
@@ -718,10 +679,9 @@ H.test("sell tab: after a post the row after it is selected, also when the item 
     FM.SellSelect(tostring(LEATHER)) -- the middle row: the top one was skipped on purpose
     Answer(FM, LEATHER, { { 205, 100 } })
     FM.SellPostClicked()
-    table.remove(env.bags, 2) -- all the leather leaves the bags before the AH answers
-    env.FireEvent("BAG_UPDATE_DELAYED")
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 3)
     H.eq(FM.sellState.selected, tostring(LINEN), "the row after it, not the top row")
+    Took(env, LEATHER, 20)
+    H.eq(FM.sellState.selected, tostring(LINEN), "and it stays")
 end)
 
 H.test("sell tab: while Confirm waits the bar shows that post, a new price does not move it (review round 2)", function()
@@ -747,22 +707,6 @@ H.test("sell tab: while Confirm waits the bar shows that post, a new price does 
     H.same(written, { 204 }, "the price box shows it too")
     FM.SellPostClicked()
     H.eq(Calls(env, "ConfirmPostCommodity")[1][5], 204, "and Confirm sends it")
-end)
-
-H.test("sell tab: a post of several items ends at the multisell count, never one auction early (review round 2)", function()
-    local FM, env = Load({ { id = SWORD, n = 1 }, { id = SWORD, n = 1 }, { id = SWORD, n = 1 } })
-    FM.ahOpen = true
-    FM.SellSelect(tostring(SWORD))
-    Answer(FM, SWORD, { { 5000, 1 } }, nil, "i")
-    FM.SellPostClicked()
-    -- the count before each created auction
-    env.FireEvent("AUCTION_MULTISELL_UPDATE", 1, 3)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 1)
-    env.FireEvent("AUCTION_MULTISELL_UPDATE", 2, 3)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 2)
-    H.eq(FM.sellState.post ~= nil, true, "two of three: still posting")
-    env.FireEvent("AUCTION_MULTISELL_UPDATE", 3, 3)
-    H.eq(FM.sellState.post, nil, "the third ends it")
 end)
 
 H.test("sell tab: Confirm posts only while its slot still holds that item with its units (review round 4)", function()
@@ -1139,12 +1083,11 @@ H.test("sell tab: List at knows what you just posted before any read of your auc
     FM.sellState.form.price, FM.sellState.form.priceSet, FM.sellState.form.units = 1400, true, 1
     FM.SellPostClicked()
     H.eq(Calls(env, "PostItem")[1][6], 1400, "posted at the typed price")
-    H.same(Eagle(), { 800, "history" }, "not yet created")
-    table.remove(env.bags, 1)
-    env.FireEvent("BAG_UPDATE_DELAYED")
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 1)
+    H.same(Eagle(), { 800, "history" }, "sent, still in the bags")
+    Took(env, SWORD, 1)
     H.eq(FM.sellState.selected, E_ID, "the other one is next, its price still fresh")
     H.same(Eagle(), { 1400, "own" }, "at once: never under the one just posted")
+    env.clock = env.clock + 0.5
     FM.SellPostState()
     H.eq(FM.sellState.form.price, 1400, "nor is the price the bar offers")
     -- a read asked for before the post lacks it, one asked for after it tells
@@ -1162,16 +1105,19 @@ H.test("sell tab: List at knows what you just posted before any read of your auc
     plain.SellPostState()
     plain.sellState.form.price, plain.sellState.form.priceSet, plain.sellState.form.units = 150, true, 10
     plain.SellPostClicked()
-    penv.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 2)
+    Took(penv, LEATHER, 10)
     H.same({ RowsByKey(plain)[leather].listAt, RowsByKey(plain)[leather].ownMin }, { 150, 150 }, "a plain item")
     penv.clock = penv.clock + 61
     H.eq(RowsByKey(plain)[leather].listAt, 204, "forgotten after a minute")
-    -- one the AH refused was never posted, of several items the first ones were
+    -- one whose units stay was never posted, of several items the first ones were
     local swords, senv = Load({ { id = SWORD, n = 1 }, { id = SWORD, n = 1 }, { id = SWORD, n = 1 } })
     swords.ahOpen = true
     swords.SellSelect(key)
     Answer(swords, SWORD, { { 5000, 1 } }, nil, "i")
     local function Post(price)
+        senv.clock = senv.clock + 6
+        swords.SellTick() -- (what an earlier one left in the bags can go again)
+        swords.SellSelect(key)
         swords.SellPostState()
         swords.sellState.form.price, swords.sellState.form.priceSet = price, true
         swords.SellPostClicked()
@@ -1180,21 +1126,19 @@ H.test("sell tab: List at knows what you just posted before any read of your auc
     senv.FireEvent("AUCTION_HOUSE_POST_ERROR")
     H.eq(RowsByKey(swords)[key].listAt, 4999, "refused")
     Post(4000)
-    senv.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 1)
+    Took(senv, SWORD, 1)
     senv.FireEvent("AUCTION_MULTISELL_FAILURE")
     H.eq(RowsByKey(swords)[key].listAt, 4000, "one of three made it")
 end)
 
-H.test("sell tab: a new read of your auctions draws the list again, not while a post is under way (FRV-755)", function()
+H.test("sell tab: a new read of your auctions draws the list again while Selling shows (FRV-755)", function()
     local FM = Load(BAGS())
     local drawn, shown = 0, "sell"
     FM.RefreshTable = function() drawn = drawn + 1 end
     FM.AHPageShown = function() return shown end
     FM.SellOwnedRead()
     H.eq(drawn, 1, "Selling shows")
-    FM.sellState.post = {}
-    FM.SellOwnedRead()
-    FM.sellState.post, shown = nil, "buy"
+    shown = "buy"
     FM.SellOwnedRead()
     H.eq(drawn, 1, "no other time")
 end)
@@ -1222,7 +1166,7 @@ H.test("sell tab: a variant is checked, priced and posted on its own (FRV-504)",
     H.same({ post[2].slot, post[4], post[6] }, { 2, 1, 1499 }, "the Monkey's slot")
     table.remove(env.bags, 2)
     env.FireEvent("BAG_UPDATE_DELAYED")
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 9)
+    env.clock = env.clock + 0.5
     H.eq(Plain(FM.sellState.note.text), "Posted 1 Short Sword of the Monkey at 14s 99c for 8h.", "the note names it")
     H.eq(FM.sellState.selected, E_ID, "then the Eagles")
     H.eq(FM.SellPostState(), "post", "whose price the same answer told")
@@ -1391,7 +1335,6 @@ H.test("sell tab: the starting bid goes with an item's post and its confirm, fro
             local again = Calls(env, "ConfirmPostItem")[1]
             H.same({ again[2], again[3], again[4], again[5] or false, again[6] }, { call[2], unpack(args) }, "the confirm: the same arguments")
         end
-        env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 1)
         return args, FM.sellState.note.text
     end
     H.eq(H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua" }).DEFAULTS.tableSellBid, false, "off by default")
@@ -1414,7 +1357,7 @@ H.test("sell tab: the starting bid goes with an item's post and its confirm, fro
     FM.sellState.form.bid = 100000
     FM.SellPostClicked()
     H.same({ #Calls(env, "PostCommodity"), Calls(env, "PostCommodity")[1][5] }, { 1, 204 }, "a commodity: posted, four arguments")
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 1)
+    env.clock = env.clock + 0.5
     FM.SellSelect(tostring(SWORD))
     FM.SellPostState()
     H.eq(FM.sellState.form.bid, nil, "another row: empty")

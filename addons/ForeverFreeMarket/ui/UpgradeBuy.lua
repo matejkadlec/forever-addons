@@ -315,23 +315,26 @@ end
 ---------------------------------------------------------------- the lookup
 
 -- The cheapest auction of an answer (scan/Search.lua: entry.list, cheapest first) that is the row's variant, has a buyout
--- and is not yours: { auctionID, buyout, listed }; second, whether the row's listing cannot be told: an auction whose
+-- and is not yours, before it one you clicked whose late answer can still come (FM.PurchaseAgain): { auctionID, buyout, listed }; second, whether the row's listing cannot be told: an auction whose
 -- variant is not known was left out, the answer is only the cheapest part of a longer one, or the row itself has no bonus
 -- IDs while other variants are listed (a deep scan stores "" for an auction whose link it could not read, FRV-200; review
 -- round 2)
 local function Cheapest(live, row)
     local bonus = row.bonus or ""
-    local unsure = live.partial == true
+    local unsure, first = live.partial == true, nil
     for _, e in ipairs(live.list or {}) do
         local _, ghost = FM.AuctionTried(e.auctionID)
         if not e.own and not ghost then -- (one the server does not find may stay listed)
             if e.bonus == bonus and e.auctionID then
-                return { auctionID = e.auctionID, buyout = e.unit, listed = e.qty }, false
+                local again = FM.PurchaseAgain(e.auctionID)
+                if again or not first then first = e end
+                if again then break end
             elseif e.bonus == nil or bonus == "" then
                 unsure = true -- never bought: which variant it is is not known
             end
         end
     end
+    if first then return { auctionID = first.auctionID, buyout = first.unit, listed = first.qty }, false end
     return nil, unsure
 end
 

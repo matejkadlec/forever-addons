@@ -5371,7 +5371,9 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
       answer, none whose gold is still to leave, none you asked for elsewhere since or in the 10 s before
     * an answer to a search sent after the wait ended (an error: at least 1 s after the click) that still lists it: not
       bought. Buy is on for the same auction, its line reads "failed", the bar "Not bought: no answer came. It is still
-      listed: Buy tries it again."
+      listed: Buy tries it again." For 60 s from its click **this auction goes before any other of the item**, also before a
+      cheaper one listed meanwhile (1.240, FRV-1178): its late answer can still come, and with another one bought a Need of 1
+      would get two. A click on another line, or an auction no longer listed, changes that
     * such an answer without it: "it is not listed any more, and your gold is still there", and the next one is chosen
       (while your gold cannot tell, because something else may have cost it, the bar sends you to your mail). A first
       batch that ends before its price tells nothing; when the next one does too, your gold decides
@@ -5408,6 +5410,9 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   * **One purchase at a time** for the Buy tab, the sniper and Blizzard's own buy window: while one waits for its
     answer, the Buy button says so and the sniper starts none (`FM.PurchaseHoldsSniper`, `FM.SnipeBusyReason`); neither the
     search queue nor the sniper sends a search until the Buy tab's purchase has its answer (`FM.PurchaseWaits`). A purchase another window starts lets ours go
+  * **A stackable item without an answer** in 15 s: nothing is said to be bought, and no purchase starts for 60 s more. The AH's
+    "bought" names no item: it counts for ours only in that time and while nobody else started a purchase since (1.240,
+    FRV-1039; until then one made ten minutes later in Blizzard's window did)
   * **Blocked by the game** (`ADDON_ACTION_BLOCKED`): Buy stays off until `/reload`, here and in the Upgrades buy window,
     and the button becomes "Open in the AH": one `SearchForItemKeys`, whose answer Blizzard's own Buy tab lists
   * The purchases are in the purchase log and on Profit as any other (a commodity by `trade/Cost.lua`, an auction by the
@@ -5552,7 +5557,7 @@ them).
   left; a variant's row: that variant's alone, as the Buy tab lists them. Yours read "yours", your cheapest is tinted blue
   * **A click on a line** sets the bar's price, as if typed: 1c under another's (an item sold per auction: at least 1s),
     yours at its own price, also from a snapshot's line. The post bar's guards apply to it (under half the cheapest asks
-    once more). Not while a post waits for its Confirm or its answer. A box with the cursor lets go of it
+    once more). Not while a post waits for its Confirm. A box with the cursor lets go of it
   * **Where your price stands**, under the list, with every change of the price: "34 units of others are cheaper than your
     price", "Yours would be the cheapest", "None cheaper, 4 units of others at your price", "Only your own auctions are
     cheaper". Over the last price of a long list's first part it says "At least ..."
@@ -5583,7 +5588,8 @@ them).
     ("Paused while Selling shows, so that Post stays ready. Another tab goes on.") and Undercut scan and the check of flips
     wait (`FM.SnipePageInTheWay`), the read of your own auctions after a post comes 10 s after the last one instead of 3
     (`SELLING_SETTLE`, `scan/Ledger.lua`), and what the AH said once of a bag item's kind counts for the session (a stack
-    just split or moved is "not loaded" for a moment). Still grey for a moment: while your own post is on its way
+    just split or moved is "not loaded" for a moment). Still grey: for half a second after a click that posted, since the
+    button means the next row by then
   * Not yet verified in game
 * **The calls**, from the button's `OnClick` only, never from a timer or an event and never in combat:
   `C_AuctionHouse.PostCommodity(location, duration, units, unitPrice)` for a commodity, `PostItem(location, duration,
@@ -5596,12 +5602,26 @@ them).
   the slot's item the same way; while Confirm waits the bar's inputs are locked and show that post);
   Blizzard's own `AUCTION_HOUSE_POST_WARNING` popup (its Accept confirms only Blizzard's own pending post) is hidden
   at once (`StaticPopup_Hide`, `AuctionHouseFrame:SetDialogOverlayShown(false)`, also on the next frame)
-* **Done or failed:** `AUCTION_HOUSE_AUCTION_CREATED` ends a post (several single items: until all are created, also
-  `AUCTION_MULTISELL_UPDATE(created, total)`), the bar says "Posted 25 Light Leather at 2s 04c for 24h." and the next
-  row of the list as shown is selected (and searched), so one click after another lists your bags;
-  `AUCTION_HOUSE_POST_ERROR`, `AUCTION_HOUSE_SHOW_ERROR` (its text from `AuctionHouseUtil.GetErrorText`),
-  `AUCTION_MULTISELL_FAILURE`, the AH closing or no answer in 15 s leave the row selected and say why. The post is
-  logged by `scan/Ledger.lua`'s hooks like one made in Blizzard's window
+* **After the click** (1.240, FRV-1039; `ui/sell/Sent.lua`) nothing waits for the AH's answer, as on Blizzard's page: the next
+  row of the list as shown is selected (and searched), every row, line and box can be used at once, and one click after
+  another lists your bags. Only while a post of several single auctions runs (the client makes them one by one) Post waits
+  for the last of them, as Blizzard's page does, or until 10 s passed without a step. No event of the AH names a post, so **only your bags tell what became of it**:
+
+  | What is known | The bar says |
+  | --- | --- |
+  | the call went out | "Sent: 25 Light Leather at 2s 04c for 24h." |
+  | an error of the AH came, of this post or of anything else | its words: "The AH says: ...". It decides nothing |
+  | the units left your bags, however late (the item is watched for 60 s) | "Posted 25 Light Leather at 2s 04c for 24h." in green, and List at counts the auction from then on |
+  | the units are still in your bags 5 s after the click (after the last auction that was made, for several) | "Light Leather is still in your bags: the AH did not take it.", with the AH's last error; they can be posted again |
+  | the game blocked the call | "Failed to post Light Leather: the game blocked the call.", and its row is selected again |
+
+  * Until one of these is known the units on their way are not offered a second time: Units holds what is left of the row, and
+    a row with nothing left cannot be posted
+  * Until 1.239 the tab waited up to 15 s for `AUCTION_HOUSE_AUCTION_CREATED`, took any error, any auction made meanwhile and
+    the AH's closing for its answer, and then said "Failed to post" of units that went up all the same: the next click posted
+    more of them
+  * A message stays 8 s from when the bar first shows it; what a post did while another tab showed is there when you come back
+  * The post is logged by `scan/Ledger.lua`'s hooks like one made in Blizzard's window
 * **Guards**, each disables the button and says why: a single item under 1s ("the AH drops a cheaper post"), a price
   that nets less after the 5% cut than a vendor pays ("A vendor pays more"), the deposit over your gold, the AH's
   throttle not ready (`IsThrottledMessageSystemReady`), combat, the AH closed ("Open the Auction House to post"); a
@@ -5768,8 +5788,26 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
 * A cancel does not wait for the one before it, nor for the AH's message throttle: click as many as you like, the client
   keeps their messages and sends them one after another. Cancel undercut's tooltip shows how long the last cancel took:
   its wait for the busy AH, the AH's answer and the throttle ready again
-* When the AH drops a message (it does not say which), every cancel not known to be sent can be clicked again at once; chat
-  and its icon's tooltip say so. One without an answer in 15 seconds is given up the same way
+* **While a cancel's outcome is not known** (1.240, FRV-1039; `scan/OpenCancels.lua`) its row keeps the yellow dots, and a click
+  on them sends nothing: "Already cancelling: its cancel is on its way." Only the AH's word on that auction, however late,
+  or a list of your auctions asked for after the click ends that:
+
+  | What comes | The tab and chat |
+  | --- | --- |
+  | the AH's word that this auction is cancelled | the row reads "Cancelled" and leaves the list |
+  | nothing for 15 s | "No answer yet to the cancel of Light Leather: your auctions are read again to see." |
+  | an error of the AH, which names no auction | "The AH says: ... Maybe about the cancel of Light Leather: your auctions are read again to see." |
+  | a message the AH dropped, it does not say which | "The AH dropped a message, maybe the cancel of Light Leather: ...", unless that cancel is known to have gone out |
+  | a list without the auction | it is cancelled: the row leaves |
+  | a list that still has it | "Light Leather is still in your auctions: its cancel has not gone through. You can cancel it again.", the icon is red again |
+  | the AH's window closes, `/reload`, a logout | nothing: the cancel stays open and the next visit's list tells |
+  | the game blocked the call | "Failed to cancel Light Leather: the game blocked the call.", the icon is red again |
+
+  * An auction with an open cancel that left the list is **never logged as sold** without the AH's word (until 1.239 one
+    cancelled just before the AH closed was): it is logged as cancelled, or, when it could have run out or an hour passed
+    (a sold auction is listed that long), as ended, and its mail tells
+  * Until 1.239 an error of any other request, 15 s or the closing window said "Failed to cancel", or "It was not cancelled:
+    click again", of cancels that went through
 * Your clicks come first: while a cancel is on its way, and 1.5 seconds after a click on this tab (one on a grey icon does not count), the Undercut scan, the live
   check of flips and Buying's Check all send nothing, then they go on where they were
 * After a click on a ban icon, and when a cancel is answered (also one of Cancel undercut), the rows stay where
@@ -5799,7 +5837,7 @@ One key presses the main button of the tab of ours shown in the Auction House wi
 - **The key** is the setting `ahKey` (Settings > Marketplace > Marketplace and Auction House ("Table" until 1.234.1), "Action key at the AH", for every character), a key as the bindings name it: "SPACE" by default, "NONE" without one, a broken value reads as the default. Its button takes the next key pressed with Alt, Ctrl and Shift as held; a modifier alone goes on to the game; Esc, a click elsewhere, a fight and leaving the page keep the old one; a right-click leaves none. In combat it does not listen (`SetPropagateKeyboardInput` is restricted there)
 - **When it is ours:** a priority override binding (`SetOverrideBindingClick`) on a hidden button, only while one of the three pages shows at the open AH, out of combat. Blizzard's pages, Auctionator's, a closed or hidden window and a fight clear it (`PLAYER_REGEN_DISABLED` comes just before the lockdown), so the key keeps its own action there; `PLAYER_REGEN_ENABLED` sets it again when a page still shows. A changed setting works at once
 - **A press** runs the shown button's own `OnClick`, so every check, and a second press where a click asks for one, is the click's. The press acts, not the release, and a key held down counts once (a press within 1 second of the last one without a release between them is the same press). A greyed button does nothing, nor does a press while a text box has the keyboard
-- **A blocked call:** `ADDON_ACTION_BLOCKED` / `ADDON_ACTION_FORBIDDEN` naming ForeverFreeMarket during a press, or naming one of the calls a press makes within half a second after it, switches the key off until `/reload`; the chat says so once. The buttons go on working: `trade/Purchase.lua` does not end buying for it (it does for a click's), and a post or a cancel on its way ends at once instead of waiting 15 seconds for an answer
+- **A blocked call:** `ADDON_ACTION_BLOCKED` / `ADDON_ACTION_FORBIDDEN` naming ForeverFreeMarket during a press, or naming one of the calls a press makes within half a second after it, switches the key off until `/reload`; the chat says so once. The buttons go on working: `trade/Purchase.lua` does not end buying for it (it does for a click's), and a post or a cancel whose call was blocked is said to have failed at once: that one is known
 - The tooltips of the three buttons name the key while there is one
 - Not verified in game yet: that the client takes `PostItem`, `PostCommodity`, `PlaceBid` and `CancelAuction` from such a binding (`docs/forever-api-notes.md`)
 
@@ -7760,7 +7798,7 @@ Picks skip).
   nameless one logged first, the second goes and the first gets its name; lines sent in the same minute pair first,
   then lines a minute apart; `mailSeen` is made again from the mended log. A bucket that 1.38.0 to 1.38.2 mended
   keeps its log and only gets its `mailSeen` made again
-* `owned[char]` = `{ t, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2, full, bonus, q, bids, starts }`: status `s` = sold, its
+* `owned[char]` = `{ t, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2, full, bonus, q, bids, starts, open }`: status `s` = sold, its
   mail not sent yet (a stack sold in parts: a sold row per part, all with the auction's ID, next to its running
   rest); `v = 2` (1.38): a sold row's buyout per unit, like a running row's (lists without `v` hold the sale's total
   there); `full` (1.38.5): what `C_AuctionHouse.HasFullOwnedAuctionResults()` said of the list, 1 complete, 0 taken
@@ -7769,7 +7807,9 @@ Picks skip).
   FRV-470) = when the last query of the list went out before it was read (0: none this session, missing before
   1.132); `bids` (1.210.5, FRV-755) = `aid,...`: the running auctions without a buyout, whose row holds the bid (missing
   without any); `starts` (1.219, FRV-810) = `aid=bid,...`: the starting bid of each running auction with a buyout and no
-  bidder yet (missing without any); secondsLeft 0 = the client did not tell
+  bidder yet (missing without any); `open` (1.240, FRV-1039) = `{ [auction ID] = the click's time in seconds }`, the cancels
+  whose outcome is not known yet, carried on from list to list (missing without any; older builds drop it with their next
+  list); secondsLeft 0 = the client did not tell
 * `mailTakes` (1.39.1, FRV-108) `{ since, calls, ah, logged, gone }`: what the reads at the take-out calls saw since
   the first one, for checking in game that a call still finds its mail listed: the calls with the mailbox open, those
   on an AH mail, the AH mails first logged by the read at their own call, and the calls whose mail had already left the

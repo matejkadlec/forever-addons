@@ -138,6 +138,11 @@ FM.On("AUCTION_MULTISELL_UPDATE", function(created, total)
 end)
 FM.On("AUCTION_MULTISELL_FAILURE", function() multisell = nil end)
 
+-- Whether a post of several auctions runs whose last step is at most silence seconds ago (Selling's Post waits for it)
+function FM.PostingSeveral(silence)
+    return multisell ~= nil and GetTime() - multisell.at < silence
+end
+
 for _, t in ipairs(THROTTLE_EVENTS) do
     FM.On(t.event, function()
         throttle[t.name] = (throttle[t.name] or 0) + 1

@@ -1,5 +1,13 @@
 # Changelog: Forever Free Market
 
+## 1.240.2
+
+- **Selling** no longer waits for the Auction House after a click on Post: the next row is selected at once and every row can be clicked. The bar says "Sent", and "Posted" once the units have left your bags. It no longer says "Failed to post" of units that went up all the same, which made the next click post more of them
+- **Cancelling** no longer says "Failed to cancel" of a cancel that went through. A cancel without an answer keeps its dots, your auctions are read again, and the row then shows what is true, also when you closed the Auction House right after the click
+- An auction cancelled just before you closed the Auction House no longer counts as sold in Profit
+- **Buying:** a purchase the Auction House answers very late no longer makes you buy two when you need one: Buy tries the same auction again before a cheaper one
+- **Buying:** a purchase in the game's own window no longer counts as one of Buying's that never got an answer
+
 ## 1.239.3
 
 - Your saved data stays small enough for the game to load. The game loads nothing at all of a file with too many values, which players with several big realms could reach. From 90% of that limit on the AddOn now drops the oldest market data by itself, first that of realms you are not logged in on. Your own posts, sales, purchases, Profit history, lists and settings are never dropped
