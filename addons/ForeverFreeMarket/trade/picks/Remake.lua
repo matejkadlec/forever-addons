@@ -183,6 +183,22 @@ function FM.BoughtBeforeTarget(key, picks)
     return sum
 end
 
+-- Whether the pick made again alone (p), or a pick after it for what p has, still buys an item at the AH while more of it came
+-- from a vendor than the picks (list) buy there, or the other way round (ah, vendor: FM.BoughtForNone)
+function FM.BuysElsewhere(p, key, list, ah, vendor)
+    if (ah > 0) == (vendor > 0) then return false end
+    local k = ah > 0 and FM.VendorKey(key) or key -- (where they still buy it)
+    local item, got, short, others = FM.VendorItem(k), 0, 0, 0
+    for _, q in ipairs(list) do
+        for _, e in ipairs(type(q.purchases) == "table" and not FM.PickDone(q) and q.purchases or EMPTY) do
+            local units = FM.PurchaseUnits(e, k, item)
+            local had = units > 0 and math_min(units, FM.UnitsBought(q, k, item ~= nil)) or 0
+            if q == p then got, short = got + had, short + units - had else others = others + units - had end
+        end
+    end
+    return short > 0 or got > 0 and others > 0
+end
+
 -- The pick made again alone (FM.ApplyShown) finds the units of yours the plan left for it, of which others may be gone or
 -- another pick's since. So it is made with those it was planned with, looked at beside the other picks as the table will show
 -- it, and made again with what is there for it (FRV-1033, FM.EditedAgain): this notes an item it asks for, how many the plan
@@ -213,15 +229,20 @@ end
 -- units are missing), and the spare units the others' crafts will leave (FM.SparesLeft; those that are there only after it make
 -- up for missing ones alone). Never fewer than it was planned with (one of these that is gone is bought again, FM.PickLost),
 -- never more than the plan left and what was bought for a pick before its new target (FM.BoughtBeforeTarget; what else reached
--- your bags waits for a new plan). While nobody knows what is there: those the plan left but for the units of the frozen picks
--- with a new target
+-- your bags waits for a new plan). What was bought since and no pick buys any more is none of yours: with more units of yours it
+-- buys fewer, and those bought for it would look free (FRV-1085). But bought from a vendor while it still buys at the AH, or the
+-- other way round, they would be bought again: then they count (a.mixed, FM.BuysElsewhere). While nobody knows what is there:
+-- those the plan left but for the units of the frozen picks with a new target
 function FM.EditedAgain(p, list)
     local e, again = PP.P.edited, false
     local links = FM.PickLinks(list, PP.P.noStock, PP.P.ownStock ~= true)
-    local yours, mine = FM.TookOwn(p), (p.char or PP.P.me) == PP.P.me
+    local yours, mine, buyers = FM.TookOwn(p), (p.char or PP.P.me) == PP.P.me, {}
+    for _, q in ipairs(list) do
+        if not q.extra then buyers[#buyers + 1] = q end -- (one out of scope gets what those of the plan leave)
+    end
     for sk, a in pairs(e.asked) do
         local key, n = a.key, nil
-        local has = yours[key] or 0
+        local has, ah, vendor = yours[key] or 0, 0, 0
         -- (another character's pick has no claim on what is in your bags, nor on what you bought for it)
         local free, most = not PP.P.holder and links.Free(key, mine and has or -FM.UnitsBought(p, key)) or nil, a.all
         if free then
@@ -230,6 +251,10 @@ function FM.EditedAgain(p, list)
             end
             if mine then most = most + a.bought end
             local now, late = FM.SparesLeft(e.leaves, sk, links, free >= 0)
+            if free > 0 and not a.mixed then
+                ah, vendor = FM.BoughtForNone(key, PP.P.asOf or PP.P.now, buyers)
+                free = math_max(0, free - ah - vendor)
+            end
             -- (its crafts used some it had no claim on: they were there as of the plan, and are not to buy again)
             local _, need, made, others
             if links.Uses then _, need, _, made, others = links.Uses(p, key) end
@@ -242,11 +267,14 @@ function FM.EditedAgain(p, list)
         -- (what an earlier change gave it beyond the plan, FM.BoughtBeforeTarget, was not planned)
         n = math_min(most, math_max(math_min(a.all, e.stock[sk] or 0), n))
         local left = PP.P.stockLeft[sk] or a.all
+        a.first = a.first or left
         -- (more a few times at most, fewer always: with more of them it buys or makes fewer, which can free units bought for it
         -- and change whose the units you crafted are)
         if n ~= left and (n < has or n > left and (a.more or 0) < 3) then
             if n > left then a.more = (a.more or 0) + 1 end
             PP.P.stockLeft[sk], again = n, true
+        elseif FM.BuysElsewhere(p, key, buyers, ah, vendor) then
+            PP.P.stockLeft[sk], a.mixed, a.more, again = a.first, true, nil, true -- (from the start)
         end
     end
     return again

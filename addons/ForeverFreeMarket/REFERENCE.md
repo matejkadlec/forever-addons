@@ -3098,7 +3098,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         what a craft or a frozen pick's new target used, or what you sold, it buys. What you bought for a frozen pick
         before its new target counts with them when that pick needs it no more (not with "Exclude stock for crafting" on,
         and not when the new target is no more than what is done already: that completes the pick, and what is left of its
-        units waits for the next plan).
+        units waits for the next plan). What you bought for the pick itself stays its own purchase, at its price, however
+        few it buys then (FRV-1085, until 1.245.9 some of it counted as units of yours beside a frozen pick with a new
+        target, and its Invest was too low). One exception: units bought from a vendor while the pick, or one after it,
+        still buys some at the AH, or the other way round, count as yours, or they would be bought again.
         A spare unit that a pick's own crafts leave over (a recipe that makes two) counts once: until it is crafted for the
         picks after that one, then as one of those in your bags. Until 1.226.21 a lowered amount used the units of a frozen
         pick further down the plan, and materials used since the plan could count as yours until the next one. Not yet

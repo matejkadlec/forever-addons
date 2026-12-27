@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.245.10
+
+- **Picks:** a pick whose amount you change after you bought its materials shows the right Invest beside a frozen pick you lowered or raised. Until now some of the units you had bought for the pick itself counted as units you already had, so its Invest was too low, down to 0. What is still to buy was right and stays the same
+
 ## 1.245.9 (replaces 1.244.1)
 
 - **Buying and Cancelling:** Check all, Undercut scan and the price check of flips no longer stand still for up to minutes at a quiet Auction House. It happened after a background check the game did nothing with: the next one then waited as long as the Auction House had been idle before
