@@ -2667,7 +2667,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     already; never 24h, and 8h when its deposit or buyers are not known. A wait's is the one at its target. A batch that is
     whole only because it goes up for 2h keeps 2h with less gold than it asks for, unless no more than half of it is left
     or its units earn the 8h deposit together (what you hold cost you less than one more now). Then it lists for 8h, and
-    since 1.245.16 (FRV-873) makes or buys new units only up to half the batch, because one more unit still earns less than
+    since 1.245.17 (FRV-873) makes or buys new units only up to half the batch, because one more unit still earns less than
     that deposit; everything you hold is listed all the same ("Margin 15s of a new one under the 8h deposit 20s: new ones
     only up to half, 9"). When so few are no pick (they earn less than your Profit), the whole batch stays; an amount you set
     is made as you set it.
@@ -6810,6 +6810,10 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
   `buys` 10000 lines or a year, readings 10000 per character) has dropped its oldest lines, so the graph and what
   counts as bought start at its first line (an invoice: when it was read); a dropped sale can't make its purchase
   look held again. Units bought before that and still held leave what you hold when it passes them.
+  The events log (`events`, its newest 4,000 lines, about 10 days) is no part of that span: what the tab reads of it, the
+  auctions that came back unsold, goes on to `eventsKept` when the log drops it (1.245.16, FRV-926), which ends at the
+  post log's 10000 lines. Until 1.245.14 those lines were lost, so every week older than about 10 days showed no expired
+  deposit, and which units were your own use could still change in it. What was dropped before stays unknown.
 * From the first reading at cost on, what you hold counts step by step between consecutive readings (the stored
   ones and one of right now), each step in the period of its later reading; that first reading is the baseline, and
   a step between readings that saw different things (`seen`: `h` + `b` bank + `m` mailbox + the rule the reading
@@ -6847,8 +6851,11 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
 * Readings (`R.worth`): 40 s after login, every 15 minutes (at most every 10), when the AH, mailbox, bank, a vendor
   or a trade closes and at logout; about one line per hour (the first reading that saw something new stays as its own
   line, readings of the same minute keep the order they were saved in). The last dot always uses a reading of right
-  now. At logout the client's gold reads 0: the reading and the gold log keep the gold recorded before (1.38; until
-  then every session's last gold line was 0). The periods
+  now. At logout the client's gold reads 0: the reading and the gold log take the last gold the client told
+  (`FM.GoldAtLogout`, scan/GoldLog.lua, 1.245.16, FRV-913; from 1.38 to 1.245.14 the gold recorded before, up to a
+  whole session old, and before 1.38 every session's last gold line was 0). A gold line is written 5 s after login, with
+  every snapshot, at a closed mailbox or Auction House at most every 10 minutes, and at logout when the gold changed
+  since the last one; a gold of 0 counts once it stood for 5 s. The periods
   and what happened in them are cached until a log changes; gold or bag changes redraw at most every 2 seconds.
   1.15.0-1.15.1 kept an hourly money log (`R.money`, removed at login) and readings of all items (left out).
 
@@ -7667,7 +7674,7 @@ older build repaired data a newer one had repaired (the repairs are not safe twi
 multiplied again) and wrote its lower number. A mark that is not a number counts as not done.
 
 `ForeverMarketDB.realms["<realm>-Neutral"]` (1.222, FRV-896) holds what was read at the neutral Auction Houses, made at the
-first visit of one: only `items`, `last`, `scans`, `scanLog`, `gearDays`, `depth`, `owned`, `posts`, `events` and `batches`,
+first visit of one: only `items`, `last`, `scans`, `scanLog`, `gearDays`, `depth`, `owned`, `posts`, `events`, `eventsKept` and `batches`,
 each in the format below; everything else of a visit there is in the faction's bucket. Both factions of a realm share
 it. The sweep after login keeps it by the same limits, `/ffm wipe confirm` deletes it with the faction's, an older build
 ignores it.
@@ -7862,7 +7869,7 @@ Picks skip).
   `craft` (Craft and sell) / `wait` (Craft and wait) / `stock` / `swait` (Stock, wait) / `learn` / `vendor` / `flip`,
   batch = the units of its listing, invest and expected in copper (expected at its confidence), conf in %, rank its
   place, x = `x` for a pick of "Also good, but out of scope"; the same plan as the one the character logged last
-  is logged again only after an hour (`planLast` below; until 1.245.16 also after every `/reload`, so older lines hold
+  is logged again only after an hour (`planLast` below; until 1.245.17 also after every `/reload`, so older lines hold
   the same plan twice within an hour), lines older than 14 days go (at most 6,000). Since 1.47 (FRV-154) a pick whose amount you set in the
   table gets a line with x = `e` (`xe` for one out of scope): its batch, invest and expected are those of your number,
   the plan's own line stays as it was. Since 1.57 (FRV-188) the plan made again around your amounts is logged whole:
@@ -7873,7 +7880,7 @@ Picks skip).
   12th the plan's Picks formula (`ppg`, `optimized`, `pph`); a line without it is of a plan of Maximize PPG, and the
   same plan with another formula is another plan to log. Since 1.220 (FRV-830) a pick listed for 2h has a 13th field, `2`; a
   line without it is of an 8h listing, and the same plan with another length is another plan to log
-* `planLast` (1.245.16, FRV-891) `{ [character] = { sig, at } }`: the plan each character logged last in `plans`: at = when
+* `planLast` (1.245.17, FRV-891) `{ [character] = { sig, at } }`: the plan each character logged last in `plans`: at = when
   (seconds), sig = its formula and picks as text, compared with the next plan's. An entry older than an hour goes with the
   next plan that is logged. The line of one pick made again for an amount of yours is no plan and changes nothing here
 * `dipWaits` (1.76, FRV-248) `{ ["key@character"] = { k, c, t, z, p, h, s, b } }`: the Dip picks of your plans, one entry
@@ -7937,7 +7944,11 @@ Picks skip).
   `mexpired|mcancelled,item`, `blocked,function`, the AH's word (1.88.1, FRV-51) `nsold|nexpired,item,auctionID,second`
   (`AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION`: one of your auctions sold or expired; the auction ID empty when the
   client gives none; `second`, since 1.88.2, the seconds into the stamp's minute, so the Auctions tab tells it from a
-  read of your auctions in the same minute)
+  read of your auctions in the same minute). The newest 4,000 lines (`FM.LIMITS.eventsMax`)
+* `eventsKept` (1.245.16, FRV-926, `FM.CapEvents` in core/Logs.lua; made when `events` drops its first lines) the
+  `mexpired`, `mcancelled` and `ocancel` lines `events` dropped, in their order and format, up to the post log's 10000
+  (`FM.LIMITS.postsMax`). The Profit tab and the cost of your units read both (`FM.AllEvents`); every other reader needs
+  the newest days and reads `events` alone. Older builds ignore it
 * `mailVisit` (1.88.1, FRV-51) `{ [character] = t }`: when the character last opened a mailbox; the Auctions tab lists
   sold and expired auctions whose money or items came after it
 * `ahev` (1.25 to 1.29) held the AH purchase events of the FRV-54 test (`t,char,event,arguments,ms`); the test is over,

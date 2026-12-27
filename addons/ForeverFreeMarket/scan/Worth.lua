@@ -1544,9 +1544,8 @@ function FM.RecordWorth(force, atLogout)
     if gold == 0 and FM.loginAt and now - FM.loginAt < 30 then return end
     local r = FM.R()
     local char = FM.PlayerName()
-    -- at logout GetMoney() answers 0 (seen in the maintainer's readings, FRV-106): the gold last recorded then
-    local known = type(r.goldLast) == "table" and r.goldLast[char]
-    if gold == 0 and atLogout and type(known) == "table" and type(known.copper) == "number" then gold = known.copper end
+    -- at logout GetMoney() answers 0 (seen in the maintainer's readings, FRV-106): the last gold the client told then
+    if gold == 0 and atLogout then gold = FM.GoldAtLogout() or 0 end
     lastAt = now
     if type(r.worth) ~= "table" then r.worth = {} end
     if type(r.worth[char]) ~= "table" then r.worth[char] = {} end
