@@ -475,7 +475,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
 - `planroom_test.lua`: the plan shown keeps to its budget (FRV-1146)
   - the maintainer's example (98g 41s, the helm set to 10): the plan's last own picks out of scope until the rest fits, their note, the summary, the sniper, light blue before and after freezing, back in their places once the number is lowered or reset
   - your own picks alone over the budget: red, nothing moves, light blue again without Refresh; the old mark of a saved plan says nothing
-  - a new target, a pick pulled in, added, removed or unfrozen; purchases since the plan; your number on one that made room; one you send to the sniper yourself; an AH search that lets a flip grow moves none
+  - a new target, a pick pulled in, added, removed or unfrozen; purchases since the plan; your number on one that made room; one you send to the sniper yourself or accept while a plan is made; an AH search that lets a flip grow moves none
 - `planrows_test.lua`: FRV-565: a changed Picks input making only the plan, its rows and plan those of a whole pass, each part of the rows' signature changed on its own computing everything, the step of the rows' time, Refresh, requests that wait, and the settings the steps before the plan read against the list that names them
 - `playertexts_test.lua`: FRV-427, FRV-432: no string of the AddOn holds a ticket key (a small lexer of Lua 5.1 tells strings from comments), `/ffm` answering a word it does not know with the error of the slash command rules
 - `pool_test.lua`

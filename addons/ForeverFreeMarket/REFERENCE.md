@@ -1183,7 +1183,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `FM.CampWorst`). The group takes
   its places when that rate beats the best single pick, all of them or none: in the plan only while there are
   places for all of them, and in "Also good, but out of scope" (judged on its own, as a group) only all of them, so
-  a group that does not fit the plan goes there whole; the dynamic count (FRV-268) counts its picks too. A pick of
+  a group that does not fit the plan goes there whole; the dynamic count (FRV-268) counts its picks too. An amount you
+  set can part a group until the next plan: picks make room one by one (Amount, FRV-1146), and when the one that buys
+  the station goes, those left in the plan say that none of them gets one. A pick of
   the group that would not pay for the station alone starts its steps line with "Only do with Pick #2." in orange
   ("Only do with Picks #2 and #5.", "Only do with Picks #2, #3 and #5."): the pick that pays for it alone, also one with
   only the crafts it got there (1.232, FRV-1049), else every

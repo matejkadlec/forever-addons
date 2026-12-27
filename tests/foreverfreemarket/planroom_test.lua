@@ -267,6 +267,37 @@ H.test("room: the sniper buys for one that made room only once you send it yours
     H.same({ PickOf(FM, HIDE).extra, told[HIDE] }, { true, 0 }, "in the plan and out again: nothing until you send it again")
 end)
 
+H.test("room: one that made room and that you act on while a plan is made is yours, in the plan once that is done", function()
+    local FM, env, out, told = His(95 * G)
+    -- (the pass keeps the plan shown: the first opening after a login)
+    local function While(fn)
+        local busy = FM.TradeBusy
+        FM.TradeBusy = function() return true end
+        fn()
+        FM.TradeBusy = busy
+        FM.PicksSettle(true)
+        env.FlushTimers()
+    end
+    Set(FM, env, HELM, 10)
+    While(function()
+        H.eq((FM.AcceptPick(HIDE)), true, "accepted")
+        H.same({ PickOf(FM, HIDE).frozen, PickOf(FM, HIDE).extra }, { true, true }, "it stays where it is shown until the pass is done")
+    end)
+    H.eq(Shape(FM), "f201 10, f202 10, f203 10, s204 10, 205 10, 206 10, 207 10, f209 10, x208 10", "in the plan, the last own one made room for it")
+    H.same({ PickOf(FM, HIDE).madeRoom, PickOf(FM, HIDE).outNotes }, {}, "no mark is left")
+    H.eq(tostring(PickOf(FM, HIDE).reasons[1] and PickOf(FM, HIDE).reasons[1][2]):find("Not in the plan", 1, true), nil, "nor the note")
+    H.eq(out.pickNeed, 98 * G + 41 * S - 54000, "its gold is the plan's")
+    H.same({ told[HIDE], told["208"] }, { 10, 0 }, "the sniper buys for it, not for the one that made room")
+    -- one of three that made room: the others keep their order and come back to their places
+    FM, env, out = His(95 * G)
+    Set(FM, env, HELM, 40)
+    While(function() H.eq((FM.AcceptPick("207")), true, "accepted") end)
+    H.eq(Shape(FM), "f201 10, f202 10, f203 10, s204 40, 205 10, f207 10, x206 10, x208 10, x209 10", "207 is in, 206 made room")
+    Set(FM, env, HELM, 5)
+    H.eq(Shape(FM), "f201 10, f202 10, f203 10, s204 5, 205 10, 206 10, f207 10, 208 10, 209 10", "each back in its place")
+    H.eq(out.pickNeed, 98 * G + 41 * S - 5 * 14490, "as planned")
+end)
+
 H.test("room: one you unfreeze makes room when your picks alone need more than the budget; an AH search moves none", function()
     local FM, env, out = His(95 * G)
     Set(FM, env, HELM, 60)

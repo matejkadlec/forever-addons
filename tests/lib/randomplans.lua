@@ -216,8 +216,19 @@ end
 local function Freeze(w)
     local p = AnyPick(w, function(p) return not p.frozen and not p.done end)
     if not p then return nil end
-    w.FM.FreezePick(p.key, Rand(3) == 1 or nil)
-    return "freeze " .. p.key
+    local FM, accept = w.FM, Rand(3) == 1 or nil
+    if not (accept and p.extra) then
+        FM.FreezePick(p.key, accept)
+        return "freeze " .. p.key
+    end
+    -- one out of scope that you act on while a pass keeps the plan shown: in the plan once that is done
+    local busy = FM.TradeBusy
+    FM.TradeBusy = function() return true end
+    FM.FreezePick(p.key, accept)
+    FM.TradeBusy = busy
+    FM.PicksSettle(true)
+    w.env.FlushTimers()
+    return "freeze " .. p.key .. " meanwhile"
 end
 
 local function Unfreeze(w)

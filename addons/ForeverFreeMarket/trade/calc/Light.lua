@@ -22,8 +22,8 @@ local RunDones = TC.RunDones
 local function ShownBuysLeft(trade)
     local list = {}
     for _, p in ipairs(trade.picks or {}) do
-        -- (nothing for one that made room for yours, FRV-1146, unless you sent it since or set its amount)
-        local none = p.madeRoom and not (p.madeRoom.sent or p.amountSet)
+        -- (nothing for one that made room for yours, FRV-1146, unless you sent it since, set its amount or accepted it)
+        local none = p.madeRoom and not (p.madeRoom.sent or p.amountSet or p.frozen)
         list[#list + 1] = { key = p.key, buys = not none and FM.PickBuysLeft and FM.PickBuysLeft(p) or {} }
     end
     for key in pairs(type(trade.pickRemoved) == "table" and trade.pickRemoved or {}) do
@@ -156,11 +156,12 @@ local function ToPlace(trade, p)
     table.insert(trade.picks, place, p)
 end
 
--- Those that made room, in their order; key: without this one. One whose amount you set since stays out with your number
+-- Those that made room, in their order; key: without this one. One whose amount you set since stays out with your number,
+-- and one you accepted while a pass ran is yours: SyncHeld takes it into the plan (FM.PlaceFrozen)
 local function MadeRoom(trade, key)
     local list = {}
     for _, p in ipairs(trade.picks) do
-        if p.extra and p.madeRoom and p.key ~= key and not p.amountSet then list[#list + 1] = p end
+        if p.extra and p.madeRoom and p.key ~= key and not (p.amountSet or p.frozen) then list[#list + 1] = p end
     end
     return list
 end

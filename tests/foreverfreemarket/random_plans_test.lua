@@ -192,6 +192,7 @@ local function CheckSession(w, Bad)
         end
         if not over and select(2, FM.AmountShown(p)) == "over" then Bad(p.key .. " is red for the budget, the plan fits") end
         if p.madeRoom and not p.extra then Bad(p.key .. " is in the plan and marked as one that made room") end
+        if p.frozen and p.extra then Bad(p.key .. " is frozen and out of scope") end
     end
     -- every unit you bought counts for one pick only
     for key, n in pairs(w.bought) do
@@ -221,6 +222,7 @@ H.test("random sessions: every new plan inside its budget, frozen picks as they 
                 return
             end
             Count(done, what:match("^(%a+)"))
+            if what:find("meanwhile", 1, true) then Count(done, "meanwhile") end
             if (w.out.pickPlan or 0) > 1 then Count(done, "several") end
             local out = 0
             for _, p in ipairs(w.out.picks) do out = out + (p.madeRoom and 1 or 0) end
@@ -244,5 +246,5 @@ H.test("random sessions: every new plan inside its budget, frozen picks as they 
             Bad(string.format("step %d (amount): %s  [%s]", step, text, Shape(w.out)))
         end)
     end)
-    Did(done, { "new", "auto", "several", "freeze", "unfreeze", "amount", "buy", "craft", "frozen", "hide", "show", "budget", "judged", "room", "back" })
+    Did(done, { "new", "auto", "several", "freeze", "unfreeze", "amount", "buy", "craft", "frozen", "hide", "show", "budget", "judged", "room", "back", "meanwhile" })
 end)
