@@ -4,6 +4,7 @@
 -- Scenes:
 --   * a list asked for before a purchase and read after it never brings the bought units back (another asker's search, your
 --     Refresh); after a purchase the rows are pale until the search that goes out at once is read
+--   * a row priced from the first batch of a longer list keeps it, pale, until the search after the purchase is read
 --   * "Checked N ago" counts from the search's send, not from its late answer
 --   * nothing is read from the client once the AH closed, nor stored on the next visit
 --   * a search the client dropped goes out again at once, not after the 3 s of a missing answer
@@ -24,11 +25,12 @@ local function Fixed(seconds) return { seconds, seconds, seconds } end
 
 -- 60 Linen Cloth of others, 30 at 1s and 30 at 1s 50c, the row of Need 40 at most 1s 20c selected and priced: Buy 30; a fast AH, so a purchase ends
 -- within the 0.6 s between a search's answer and its read
-local function Cloth(r, seed)
+local function Cloth(r, seed, prepare)
     local w = r.World(AH.New({ seed = seed, throttleWait = { 0.01, 0.02 },
         delay = { search = Fixed(0.1), quote = Fixed(0.1), confirm = Fixed(0.1) } }))
     w.OtherPosts(CLOTH, 100, 30, "Seller1")
     w.OtherPosts(CLOTH, 150, 30, "Seller2")
+    if prepare then prepare(w) end
     w.Open("buy")
     w.FM.BuyShowSelection("Cloth", { { key = tostring(CLOTH), need = 40, upTo = 120 } })
     r.Rule(w.Until(function() return Sc.Buy(w).enabled and Sc.Buy(w).text == "Buy 30" end, 15), "the row is priced and Buy is on",
@@ -71,6 +73,27 @@ for _, case in ipairs({
         r.Rule(freshAt and freshAt - boughtAt < 2.5, "a search asked for after it makes them fresh again", freshAt and string.format("after %.1f s", freshAt - boughtAt))
     end)
 end
+
+Sc.Scene("FRV-1040: a row priced from the first batch of a longer list keeps it, pale, until the search after a purchase is read", function(r)
+    local w = Cloth(r, 50, function(world) world.env.C_AuctionHouse.HasFullCommoditySearchResults = function() return false end end)
+    local key = tostring(CLOTH)
+    r.Rule(w.FM.livePartial[key] ~= nil and w.FM.live[key] == nil, "the answer is a first batch")
+    Sc.PressBuy(w, "Buy 30")
+    r.Rule(w.Until(function() return Sc.Bought(w, CLOTH) == 30 end, 5), "the 30 cheapest are bought", w.Said())
+    local gone, most, pale = 0, 0, 0
+    for _ = 1, 80 do
+        w.FM.RefreshTable(w.FM.AHPageView("buy"))
+        local row = Sc.Buy(w).row
+        if not (row and row.live) then gone = gone + 1 end
+        if row and row.old then pale = pale + 1 end
+        most = math.max(most, row and row.listed or 0)
+        w.Run(0.05)
+    end
+    r.Rule(gone == 0, "the row never falls back to the last scan", gone .. " draws without a live price")
+    r.Rule(most == 30 and pale > 0, "30 listed, pale at first", most .. " listed, " .. pale .. " draws pale")
+    local _, old = Listed(w)
+    r.Rule(not old, "and fresh at the end")
+end)
 
 Sc.Scene("FRV-1040: \"Checked N ago\" counts from the search, not from its late answer", function(r)
     local w = Cloth(r, 43)

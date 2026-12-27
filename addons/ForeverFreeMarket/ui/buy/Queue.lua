@@ -25,8 +25,11 @@ local function Ask(key, selected, anew, bonus)
     if not (type(key) == "string" and FM.ahOpen and FM.SearchRequest) then return false end
     if not selected and FM.SearchRequestState(key, "buy", bonus) then return false end
     local kind, told = FM.SearchKind(key, nil, bonus ~= nil)
+    -- (the first batch of a longer list the row is priced from stays until the new answer comes, as on Selling: FRV-1040)
+    local shown, at = Searched(key, bonus)
     if not FM.SearchRequest(key, kind, "buy", selected, told, anew, bonus) then return false end
-    U.askedT[AskId(key, bonus)] = FM.SearchAskTime(key, bonus)
+    local since = FM.SearchAskTime(key, bonus)
+    U.askedT[AskId(key, bonus)] = shown and shown.partial and at < since and at or since
     return true
 end
 
