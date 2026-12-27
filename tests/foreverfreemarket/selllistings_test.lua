@@ -1,7 +1,6 @@
 -- ForeverFreeMarket's Selling beside the AH's own Sell page: the listings panel (FRV-734, ui/sell/ on ui/Listings.lua) and a
--- bag item given to Blizzard's page (FRV-733). The whole AddOn loaded as the client loads it, on a clock the test steps,
--- with a stubbed AH that answers a search 0.4 s later and money boxes that tell of a change after the write, as Blizzard's
--- do (MoneyInputFrame_OnTextChanged).
+-- bag item given to Blizzard's page (FRV-733). The whole AddOn at the test Auction House (tests/lib/test_ah.lua), with money
+-- boxes that tell of a change after the write, as Blizzard's do (MoneyInputFrame_OnTextChanged).
 -- Rules:
 --   * the panel lists the selected row's listings, cheapest first, your own marked; a stackable good's levels, an item's
 --     auctions, of a variant's row that variant alone; before a check the snapshot's, dimmed
@@ -19,63 +18,35 @@
 
 local H = require("harness")
 local UI = require("ui_stubs")
-local AH = require("ah_window")
+local AHW = require("ah_window")
+local AH = require("test_ah")
 local F = require("fixtures")
 
-local ADDON = "addons/ForeverFreeMarket"
-local NOW_MINUTES = 400000
 local SWORD, CLOTH, BAG, LEATHER = 2488, 2589, 4499, 2318
-local NAMES = { ["2488"] = "Gladius", ["2589"] = "Linen Cloth", ["4499"] = "Huge Brown Sack", ["2318"] = "Light Leather" }
-
-local FILES = AH.FILES -- every file of the .toc, the tab library too
 
 local function Plain(text)
     return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
 
-local function Link(id, name, bonusID)
-    return "|cff1eff00|Hitem:" .. id .. "::::::::22::::" .. (bonusID and ("1:" .. bonusID) or "") .. "|h[" .. name .. "]|h|r"
-end
-local GORILLA, BOAR = Link(SWORD, "Gladius of the Gorilla", 6660), Link(SWORD, "Gladius of the Boar", 6661)
-local CLOTH_LINK, BAG_LINK, LEATHER_LINK = Link(CLOTH, "Linen Cloth"), Link(BAG, "Huge Brown Sack"), Link(LEATHER, "Light Leather")
+-- The sword with its two "of the ..." variants, for options.items, and the links the client gives them
+local GORILLA, BOAR = 60, 61
+local ITEMS = { [SWORD] = { name = "Gladius", stack = 1, vendor = 300, class = 2, gear = true, level = 22, variants = {
+    [GORILLA] = { name = "Gladius of the Gorilla", bonus = 6660 }, [BOAR] = { name = "Gladius of the Boar", bonus = 6661 } } } }
 
--- w.bags: { id, n, link, bound } per slot; w.units[id] = a stackable good's { unit, qty, own } rows, w.auctions[id] = an
--- item's { id, price, link, own }; w.part: answers are the first batch of a longer list; w.silent: none comes
-local function World(bags)
-    local FM, env = H.LoadAddon(ADDON, {})
-    UI.Install(env)
-    local w = { FM = FM, env = env, units = {}, auctions = {}, sent = {}, posted = {}, bags = bags or {
-        { id = CLOTH, n = 20, link = CLOTH_LINK }, { id = BAG, n = 1, link = BAG_LINK }, { id = SWORD, n = 1, link = GORILLA },
-        { id = SWORD, n = 1, link = BOAR }, { id = LEATHER, n = 5, link = LEATHER_LINK, bound = true } } }
-    local timers, tickers = {}, {}
-    env.C_Timer.After = function(delay, fn) timers[#timers + 1] = { at = env.clock + (tonumber(delay) or 0), fn = fn } end
-    env.C_Timer.NewTicker = function(every, fn)
-        local t = { every = every, fn = fn, at = env.clock + every }
-        tickers[#tickers + 1] = t
-        function t:Cancel() self.dead = true end
-        return t
-    end
-    local function Timers()
-        for _ = 1, 100000 do
-            local due
-            for i, t in ipairs(timers) do
-                if t.at <= env.clock then
-                    due = i
-                    break
-                end
-            end
-            if not due then break end
-            table.remove(timers, due).fn()
-        end
-        for _, t in ipairs(tickers) do
-            if not t.dead and t.at <= env.clock then
-                t.at = env.clock + t.every
-                t.fn()
-            end
-        end
-    end
-    env.GetMoney = function() return 10000000 end
-    env.InCombatLockdown = function() return false end
+-- The whole AddOn at the test AH, with 20 cloth, a bag, a sword of each variant and 5 soulbound leather (slots 1 to 5).
+-- w.ah = the test AH's world; w.List puts listings there; w.Mute(true): the client takes searches and sends none
+local function World(options)
+    -- (no Undercut scan of your own auctions when the AH opens: that is Cancelling's)
+    local o = { seed = 734, frame = 0.1, money = 10000000, strict = true, items = ITEMS, settings = { undercutOnOpen = false } }
+    for k, v in pairs(options or {}) do o[k] = v end
+    local ah = AH.New(o)
+    local FM, env = ah.FM, ah.env
+    local w = { FM = FM, env = env, ah = ah, pages = {} }
+    ah.Give(CLOTH, 20)
+    ah.Give(BAG, 1)
+    ah.Give(SWORD, 1, { variant = GORILLA })
+    ah.Give(SWORD, 1, { variant = BOAR })
+    ah.Give(LEATHER, 5, { bound = true })
     -- the money boxes tell of a change after the write, never during it
     local SetCopper = env.MoneyInputFrame_SetCopper
     env.MoneyInputFrame_SetOnValueChangedFunc = function(m, fn) m.changed = fn end
@@ -83,127 +54,79 @@ local function World(bags)
         SetCopper(m, copper)
         if m.changed then env.C_Timer.After(0, m.changed) end
     end
-
-    env.NUM_TOTAL_EQUIPPED_BAG_SLOTS = 0
-    env.C_Container = {
-        GetContainerNumSlots = function(bag) return bag == 0 and #w.bags or 0 end,
-        GetContainerItemInfo = function(bag, slot)
-            local s = bag == 0 and w.bags[slot]
-            return s and { itemID = s.id, stackCount = s.n, isBound = s.bound or false, hyperlink = s.link } or nil
-        end
-    }
-    local function Slot(loc) return w.bags[loc.slot] end
-    env.ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot)
-        return { bag = bag, slot = slot, IsValid = function(loc) return Slot(loc) ~= nil end }
-    end }
-    env.C_Item = env.C_Item or {}
-    local function Stacks(id) return id == CLOTH or id == LEATHER end
-    env.C_Item.GetItemMaxStackSizeByID = function(id) return Stacks(id) and 20 or 1 end
-    env.C_Item.RequestLoadItemDataByID = function() end
-    env.C_Item.GetItemInfo, env.GetItemInfo = nil, function() return nil end
-    env.C_Item.GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, id == SWORD and 2 or 1 end
-    env.C_Item.DoesItemExist = function(loc) return Slot(loc) ~= nil end
-    env.C_Item.GetItemID = function(loc) return Slot(loc) and Slot(loc).id end
-    env.C_Item.GetItemLink = function(loc) return Slot(loc) and Slot(loc).link end
-    env.C_Item.GetItemCount = function(id)
-        local n = 0
-        for _, s in ipairs(w.bags) do if s.id == id then n = n + s.n end end
-        return n
-    end
-
-    local results = {}
-    local api = env.C_AuctionHouse or {}
-    env.C_AuctionHouse = api
-    api.MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0 } end
-    api.IsThrottledMessageSystemReady = function() return true end
-    api.GetItemCommodityStatus = function(loc) return Stacks(Slot(loc).id) and 2 or 1 end
-    api.GetAvailablePostCount = function(loc)
-        local n = 0
-        for _, s in ipairs(w.bags) do if s.link == Slot(loc).link then n = n + s.n end end
-        return n
-    end
-    api.IsSellItemValid = function() return true end
-    api.CalculateCommodityDeposit = function(_, _, n) return n end
-    api.CalculateItemDeposit = function() return 60 end
-    local function Post(loc, _, units, price, buyout)
-        w.posted[#w.posted + 1] = { id = Slot(loc).id, link = Slot(loc).link, units = units, price = buyout or price, bid = buyout and price or nil }
-        return w.confirm == true
-    end
-    api.PostCommodity, api.PostItem = Post, Post
-    api.ConfirmPostCommodity, api.ConfirmPostItem = function() end, function() end
-    -- the sender of a search (who) is told by w.page: Blizzard's own page sends it
-    local function Search(itemKey)
-        local id = itemKey.itemID
-        w.sent[#w.sent + 1] = (w.page and "page " or "tab ") .. id
-        if w.silent then return end
-        env.C_Timer.After(0.4, function()
-            if Stacks(id) then
-                results[id] = {}
-                for i, l in ipairs(w.units[id] or {}) do
-                    results[id][i] = { itemID = id, unitPrice = l[1], quantity = l[2], numOwnerItems = l[3] and l[2] or 0,
-                        containsOwnerItem = l[3] or false, owners = { l[3] and "player" or "Someone" }, timeLeftSeconds = 7200 }
-                end
-                env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id)
-            else
-                results[id] = {}
-                for i, a in ipairs(w.auctions[id] or {}) do
-                    results[id][i] = { auctionID = a[1], buyoutAmount = a[2], itemLink = a[3], quantity = 1, timeLeftSeconds = 7200,
-                        containsOwnerItem = a[4] or false, owners = { a[4] and "player" or "Someone" }, itemKey = itemKey }
-                end
-                env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", itemKey)
-            end
-        end)
-    end
-    api.SendSearchQuery, api.SendSellSearchQuery = Search, Search
-    api.GetNumItemSearchResults = function(itemKey) return #(results[itemKey.itemID] or {}) end
-    api.GetItemSearchResultInfo = function(itemKey, i) return results[itemKey.itemID][i] end
-    api.HasFullItemSearchResults = function() return not w.part end
-    api.GetNumCommoditySearchResults = function(id) return #(results[id] or {}) end
-    api.GetCommoditySearchResultInfo = function(id, i) return results[id][i] end
-    api.HasFullCommoditySearchResults = function() return not w.part end
-
-    for _, file in ipairs(FILES) do
-        local chunk = assert(loadfile(ADDON .. "/" .. file))
-        setfenv(chunk, env)
-        chunk("ForeverFreeMarket", FM)
-    end
-    env.clock = FM.EPOCH + NOW_MINUTES * 60
-    env.FireEvent("ADDON_LOADED", "ForeverFreeMarket")
-    env.FireEvent("PLAYER_LOGIN")
-    Timers()
     local r = FM.R()
-    r.names = r.names or {}
-    for key, name in pairs(NAMES) do r.names[key] = name end
     r.last = { t = env.clock - 120, fp = {}, source = "fm" }
-    -- Blizzard's window: its page takes the item and searches it
+
+    -- All there is of an item: { unit, qty, own, variant = } rows
+    function w.List(id, rows)
+        for _, a in ipairs(ah.server.Truth(id)) do
+            if a.owner == "me" then ah.MyExpires(a.id) end
+        end
+        local others = {}
+        for _, l in ipairs(rows) do
+            if l[3] then
+                ah.MyAuction(id, l[1], l[2], 8, { variant = l.variant })
+            else
+                others[#others + 1] = l
+            end
+        end
+        ah.List(id, others)
+    end
+    function w.Mute(on) ah.o.mute.search = on and 1 or nil end
+    -- the searches that were asked for: "page 2589" by Blizzard's own page, "tab 2589" by the AddOn
+    function w.Sent()
+        local out = {}
+        for _, call in ipairs(ah.calls) do
+            if call.name == "SendSearchQuery" or call.name == "SendSellSearchQuery" then
+                out[#out + 1] = (w.pages[call] and "page " or "tab ") .. call.args[1].itemID
+            end
+        end
+        return out
+    end
+    -- the posts that were asked for
+    function w.Posted()
+        local out = {}
+        for _, call in ipairs(ah.calls) do
+            if call.name == "PostCommodity" or call.name == "PostItem" then
+                out[#out + 1] = { id = call.args[1], units = call.args[3], price = call.args[4], bid = call.post.bid }
+            end
+        end
+        return out
+    end
+    -- Blizzard's window: its page takes the item and searches it, a commodity by its key, anything else by the bare one
     function w.OpenAH()
-        local ah = AH.Frame(env)
+        local window = AHW.Frame(env)
         w.given = 0
-        ah.Give = function(loc)
+        window.Give = function(loc)
             w.given = w.given + 1
             if not loc:IsValid() or w.pageSleeps then return end
-            w.page = true
-            Search({ itemID = Slot(loc).id })
-            w.page = false
+            local id, api = env.C_Item.GetItemID(loc), env.C_AuctionHouse
+            local calls = #ah.calls
+            api[api.GetItemCommodityStatus(loc) == 2 and "SendSearchQuery" or "SendSellSearchQuery"](api.MakeItemKey(id))
+            w.pages[ah.calls[calls + 1]] = true
         end
-        env.FireEvent("ADDON_LOADED", "Blizzard_AuctionHouseUI")
-        env.FireEvent("AUCTION_HOUSE_SHOW")
-        Timers()
+        ah.Fire("ADDON_LOADED", "Blizzard_AuctionHouseUI")
+        ah.Open()
+        ah.Settle()
     end
     function w.Wait(seconds)
-        for i = 1, math.floor(seconds * 10 + 0.5) do
-            env.clock = env.clock + 0.1
-            Timers()
-            if i % 10 == 0 then FM.SellTick() end
-        end
+        ah.Run(seconds)
         FM.RefreshTable()
         FM.SellUpdateBar()
+        ah.Run(0)
+        if ah.outside[1] then error("a restricted call outside a click: " .. ah.outside[1].name, 0) end
     end
     -- a right-click on the bag's slot
     function w.Give(slot)
         local loc = env.ItemLocation:CreateFromBagAndSlot(0, slot)
         env.AuctionHouseFrame:SetPostItem(loc)
-        Timers()
+        ah.Run(0)
+    end
+    function w.SlotOf(id)
+        for slot, s in ipairs(ah.bags) do
+            if s.id == id then return slot end
+        end
+        return nil
     end
     function w.Panel() return FM.AHPageView("sell").frame.sellPanel end
     function w.Lines()
@@ -217,7 +140,11 @@ local function World(bags)
     function w.Click(i)
         local row = w.Panel().box.rows[i]
         UI.Fire(row, "OnClick", "LeftButton")
-        Timers()
+        ah.Run(0)
+    end
+    function w.Refresh()
+        ah.Click(w.Panel().refresh, "Refresh")
+        ah.Run(0)
     end
     function w.Foot() return Plain(w.Panel().foot:GetText()) end
     function w.Info() return Plain(w.Panel().info:GetText()) end
@@ -234,21 +161,20 @@ local function World(bags)
         box:SetFocus()
         box:SetText(tostring(n))
         UI.Fire(box, "OnTextChanged", true)
-        Timers()
+        ah.Run(0)
     end
     function w.Leave()
         env.MoneyInputFrame_ClearFocus(FM.sellState.bar.price)
         FM.SellUpdateBar()
-        Timers()
+        ah.Run(0)
     end
     function w.Button()
         local post = FM.sellState.bar.post
         return Plain(post:GetText()) .. (post.enabled and "" or " (off)")
     end
     function w.Post()
-        local post = FM.sellState.bar.post
-        if post.enabled then UI.Fire(post, "OnClick") end
-        Timers()
+        ah.Click(FM.sellState.bar.post, "Post")
+        ah.Run(0)
     end
     function w.Selected() return FM.sellState.selected end
     function w.Open()
@@ -257,13 +183,14 @@ local function World(bags)
     end
     -- a click on Blizzard's own Buy tab
     function w.LeaveOurs()
-        AH.Leave(env)
+        AHW.Leave(env)
         w.Wait(0.1)
     end
     function w.Page() return FM.AHPageShown() or env.AuctionHouseFrame.displayMode[1] end
+    -- a click on a row, until its answer is read and the next message may go
     function w.Select(id)
         FM.SellSelect(id)
-        w.Wait(1.5)
+        w.Wait(2.5)
     end
     function w.Snapshot(key, levels)
         local fps = {}
@@ -286,7 +213,7 @@ H.test("sell listings: a stackable good's levels, yours marked; a click sets 1c 
     w.OpenAH()
     w.Open()
     H.eq(Plain(w.Panel().empty:GetText()):sub(1, 12), "Select a row", "nothing selected")
-    w.units[CLOTH] = { { 100, 30 }, { 110, 4 }, { 120, 10, true }, { 150, 200 }, { 160, 5, true } }
+    w.List(CLOTH, { { 100, 30 }, { 110, 4 }, { 120, 10, true }, { 150, 200 }, { 160, 5, true } })
     w.Select(C)
     H.eq(w.Lines(), "level100x30 level110x4 own120x10* level150x200 own160x5", "cheapest first, your cheapest stands out")
     H.eq(w.Info(), "Checked 0m ago  ·  249 listed, 15 yours", "where they are from")
@@ -305,14 +232,14 @@ H.test("sell listings: a stackable good's levels, yours marked; a click sets 1c 
     w.Click(1)
     H.same({ w.FM.sellState.form.price, w.Foot() }, { 99, "Yours would be the cheapest" }, "under the cheapest")
     w.Post()
-    H.same(w.posted, { { id = CLOTH, link = CLOTH_LINK, units = 20, price = 99 } }, "posted as shown")
+    H.same(w.Posted(), { { id = CLOTH, units = 20, price = 99 } }, "posted as shown")
 end)
 
 H.test("sell listings: an item's auctions, at least 1s; the tooltips say what the click does", function()
     local w = World()
     w.OpenAH()
     w.Open()
-    w.auctions[BAG] = { { 1, 100, BAG_LINK }, { 2, 5000, BAG_LINK }, { 3, 6000, BAG_LINK, true } }
+    w.List(BAG, { { 100, 1 }, { 5000, 1 }, { 6000, 1, true } })
     w.Select(B)
     H.eq(w.Lines(), "buy100 buy5000 own6000*", "each auction")
     H.same({ w.Panel().heads[1]:GetText(), w.Panel().heads[2]:GetText(), w.Panel().heads[3]:GetText() }, { "Auction", "Buyout", "Time left" },
@@ -330,23 +257,29 @@ end)
 
 H.test("sell listings: a variant's row lists that variant, before a check its snapshot price dimmed", function()
     local w = World()
+    local gorilla, boar = w.ah.Link(SWORD, GORILLA), w.ah.Link(SWORD, BOAR)
     w.FM.R().items[tostring(SWORD)] = { v = 1 }
     w.FM.GearListings = function()
-        return { { bonus = w.FM.LinkBonus(BOAR), variant = "x", buyout = 4000, n = 2 }, { bonus = w.FM.LinkBonus(GORILLA), variant = "x", buyout = 4800, n = 3 } }
+        return { { bonus = w.FM.LinkBonus(boar), variant = "x", buyout = 4000, n = 2 },
+            { bonus = w.FM.LinkBonus(gorilla), variant = "x", buyout = 4800, n = 3 } }
     end
     w.OpenAH()
     w.Open()
-    local id
-    for _, row in ipairs(w.FM.TableRowsOf("sell", nil, w.FM.AHPageView("sell"))) do if row.link == GORILLA then id = row.id end end
-    w.silent = true
+    local id, other
+    for _, row in ipairs(w.FM.TableRowsOf("sell", nil, w.FM.AHPageView("sell"))) do
+        if row.link == gorilla then id = row.id elseif row.link == boar then other = row.id end
+    end
+    w.Mute(true)
     w.Select(id)
     H.same({ w.Lines(), w.Info() }, { "old4800x0", "Snapshot of 2m ago  ·  not checked live" }, "the snapshot's cheapest of it")
     w.Typed(4900)
     H.eq(w.Foot(), "Others list cheaper than your price", "(it has no count)")
     w.Wait(10)
-    w.silent = false
+    w.Mute(false)
     w.FM.sellState.form.priceSet = nil
-    w.auctions[SWORD] = { { 1, 5100, BOAR }, { 2, 5200, GORILLA }, { 3, 5300, GORILLA }, { 4, 5400, GORILLA, true } }
+    w.List(SWORD, { { 5100, 1, variant = BOAR }, { 5200, 1, variant = GORILLA }, { 5300, 1, variant = GORILLA },
+        { 5400, 1, true, variant = GORILLA } })
+    w.Select(other) -- (the Boar's row first: a check asks for one variant alone)
     w.Select(id)
     H.eq(w.Lines(), "buy5200 buy5300 own5400* others1", "the Boar's auction only counted")
     H.eq(w.Info():match("·  (.*)$"), "3 listed, 1 yours", "its own listings")
@@ -361,7 +294,7 @@ H.test("sell listings: until a check the snapshot's levels, dimmed; a click sets
     w.Snapshot(CLOTH, { { 100, 30 }, { 130, 10, true }, { 150, 8 } })
     w.OpenAH()
     w.Open()
-    w.silent = true
+    w.Mute(true)
     w.Select(C)
     H.same({ w.Lines(), w.Info() }, { "old100x30 own130x10* old150x8", "Snapshot of 2m ago  ·  not checked live" }, "the snapshot's")
     H.same({ w.Panel().box.rows[1].alpha, w.Panel().refresh.enabled }, { 0.5, true }, "dimmed, Refresh checks them")
@@ -376,8 +309,8 @@ H.test("sell listings: the first part of a long list never says more than it kno
     local w = World()
     w.OpenAH()
     w.Open()
-    w.part = true
-    w.units[CLOTH] = { { 100, 30 }, { 110, 4 } }
+    w.ah.o.batch.commodity = 2
+    w.List(CLOTH, { { 100, 30 }, { 110, 4 }, { 600, 50 } })
     w.Select(C)
     H.eq(w.Info():match("·  (.*)$"), "34+ listed", "more are listed")
     H.eq(w.Foot(), "Yours would be the cheapest", "that much is known")
@@ -398,9 +331,9 @@ H.test("sell listings: no click while a post waits for Confirm", function()
     local w = World()
     w.OpenAH()
     w.Open()
-    w.units[CLOTH] = { { 100, 30 }, { 150, 200 } }
+    w.List(CLOTH, { { 100, 30 }, { 150, 200 } })
     w.Select(C)
-    w.confirm = true
+    w.ah.postNeedsConfirm = true
     w.Post()
     H.eq(w.Button(), "Confirm (off)", "not for the same double click (FRV-1041)")
     w.Wait(0.6)
@@ -416,19 +349,19 @@ H.test("sell listings: Refresh checks a fresh price again, Post waits for its an
     local w = World()
     w.OpenAH()
     w.Open()
-    w.units[CLOTH] = { { 100, 30 } }
+    w.List(CLOTH, { { 100, 30 } })
     w.Select(C)
-    H.same({ #w.sent, w.Button(), w.FM.sellState.form.priceSet }, { 1, "Post", nil }, "checked; the bar's own write is no typed price")
-    w.units[CLOTH] = { { 80, 30 } }
-    UI.Fire(w.Panel().refresh, "OnClick")
+    H.same({ #w.Sent(), w.Button(), w.FM.sellState.form.priceSet }, { 1, "Post", nil }, "checked; the bar's own write is no typed price")
+    w.List(CLOTH, { { 80, 30 } })
+    w.Refresh()
     H.eq(w.Button(), "Post (off)", "asked again: Post waits")
     w.Post()
     w.Wait(1.5)
-    H.same({ #w.sent, #w.posted, w.Box(), w.Button() }, { 2, 0, 79, "Post" }, "a new search, then Post at the new price")
+    H.same({ #w.Sent(), #w.Posted(), w.Box(), w.Button() }, { 2, 0, 79, "Post" }, "a new search, then Post at the new price")
     w.Typed(90)
     w.Leave()
-    w.units[CLOTH] = { { 70, 30 } }
-    UI.Fire(w.Panel().refresh, "OnClick")
+    w.List(CLOTH, { { 70, 30 } })
+    w.Refresh()
     w.Wait(2)
     H.same({ w.FM.sellState.form.price, w.Box(), w.Button() }, { 90, 90, "Post" }, "a typed price stays")
 end)
@@ -438,19 +371,19 @@ H.test("sell listings: Refresh of a long list keeps its price until the new answ
     w.Snapshot(CLOTH, { { 300, 5 } })
     w.OpenAH()
     w.Open()
-    w.part = true
-    w.units[CLOTH] = { { 100, 30 } }
+    w.ah.o.batch.commodity = 1
+    w.List(CLOTH, { { 100, 30 }, { 200, 50 } })
     w.Select(C)
     w.Wait(10)
     H.same({ w.Button(), w.Box() }, { "Post", 99 }, "priced from its first batch")
-    w.silent = true
-    UI.Fire(w.Panel().refresh, "OnClick")
+    w.Mute(true)
+    w.Refresh()
     w.Wait(0.2)
-    H.same({ #w.sent, w.Button(), w.Box(), w.Lines() }, { 2, "Post (off)", 99, "level100x30" }, "not back to the snapshot")
+    H.same({ #w.Sent(), w.Button(), w.Box(), w.Lines() }, { 2, "Post (off)", 99, "level100x30" }, "not back to the snapshot")
     w.Wait(20)
-    w.silent = false
-    w.units[CLOTH] = { { 90, 30 } }
-    UI.Fire(w.Panel().refresh, "OnClick")
+    w.Mute(false)
+    w.List(CLOTH, { { 90, 30 }, { 200, 50 } })
+    w.Refresh()
     w.Wait(3)
     H.same({ w.Button(), w.Box() }, { "Post", 89 }, "the new first batch")
 end)
@@ -459,7 +392,8 @@ H.test("sell listings: the Units box shows what Post takes, also with the cursor
     local w = World()
     w.OpenAH()
     w.Open()
-    w.units[CLOTH], w.auctions[BAG] = { { 100, 30 } }, { { 1, 4000, BAG_LINK } }
+    w.List(CLOTH, { { 100, 30 } })
+    w.List(BAG, { { 4000, 1 } })
     w.Select(C)
     w.TypedUnits(5)
     H.same({ w.Units(), w.FM.sellState.form.units }, { 5, 5 }, "typed")
@@ -491,11 +425,16 @@ H.test("sell listings: whatever is clicked, typed and answered, a post goes out 
                 levels[i] = { unit, R(1, 50), R(5) == 1 or nil }
                 unit = unit + R(1, 40)
             end
-            w.units[CLOTH] = levels
-            w.auctions[BAG] = {}
-            for i = 1, R(0, 4) do w.auctions[BAG][i] = { R(1, 100000), 3000 + i * R(1, 900), BAG_LINK, R(5) == 1 } end
-            table.sort(w.auctions[BAG], function(a, b) return a[2] < b[2] end)
-            w.part = R(4) == 1
+            w.List(CLOTH, levels)
+            local bags = {}
+            for i = 1, R(0, 4) do bags[i] = { 3000 + i * R(1, 900), 1, R(5) == 1 } end
+            w.List(BAG, bags)
+            local part = R(4) == 1 and R(1, 3) or nil -- (the first batch of a longer list)
+            w.ah.o.batch.commodity, w.ah.o.batch.item = part, part
+            -- (what was posted is made up for)
+            if w.env.C_Item.GetItemCount(CLOTH) < 20 then w.ah.Give(CLOTH, 20) end
+            if w.env.C_Item.GetItemCount(BAG) < 1 then w.ah.Give(BAG, 1) end
+            w.ah.Fire("BAG_UPDATE_DELAYED")
         end
         Market()
         local done = {}
@@ -508,7 +447,8 @@ H.test("sell listings: whatever is clicked, typed and answered, a post goes out 
                 w.FM.SellSelect(R(2) == 1 and C or B)
                 w.Wait(0)
             elseif what == 2 then
-                w.Give(R(2))
+                local slot = w.SlotOf(R(2) == 1 and CLOTH or BAG)
+                if slot then w.Give(slot) end -- (none left: nothing to click on)
                 w.Wait(0)
             elseif what == 3 then
                 Market()
@@ -518,25 +458,30 @@ H.test("sell listings: whatever is clicked, typed and answered, a post goes out 
             elseif what == 5 and #(w.Panel().box.rows or {}) > 0 then
                 w.Click(R(#w.Panel().box.rows))
             elseif what == 6 and S.selected then
-                UI.Fire(w.Panel().refresh, "OnClick")
+                w.Refresh()
             elseif what == 7 then
                 w.Wait(R(1, 30) / 10)
-            elseif what == 8 and S.post then
-                w.env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", step)
+            elseif what == 8 then -- a fault of the AH: its next answer is late or never comes, or it refuses the next post
+                local fault = R(4)
+                if fault == 1 then w.ah.nextLate.search = R(1, 90) / 10 end
+                if fault == 2 then w.ah.nextMute.search = true end
+                if fault == 3 then w.ah.nextLost.post = true end
+                if fault == 4 then w.ah.nextRefuse.post = AH.ERR.Database end
             elseif what == 9 and S.form then
-                local shown, units, id, button, before = w.Box(), w.Units(), S.selected, w.Button(), #w.posted
+                local shown, units, id, button, before = w.Box(), w.Units(), S.selected, w.Button(), #w.Posted()
                 w.Post()
-                if #w.posted > before then
+                if #w.Posted() > before then
                     seen = seen + 1
-                    local p = w.posted[#w.posted]
+                    local p = w.Posted()[#w.Posted()]
                     H.same({ p.price, p.units, tostring(p.id) }, { shown, units, id:match("^%d+") }, "posted as shown: " .. where)
                     H.eq(button:find("^Post") ~= nil and not button:find("off"), true, "from the Post button: " .. where)
                 end
             elseif what == 10 and S.form and not S.post and not S.confirm then
                 w.TypedUnits(R(0, 30))
             end
-            -- the boxes always show the price a post would ask
-            if S.form and S.selected then
+            w.Wait(R(0, 5) / 10) -- (a player's pace)
+            -- the boxes always show the price a post would ask (a row whose units all left your bags is no row any more)
+            if S.form and S.selected and w.FM.SellHeld(S.selected) then
                 H.same({ w.Box(), w.Units() }, { S.form.price or 0, S.form.units }, "the boxes show the post: " .. where)
             end
         end
@@ -550,18 +495,18 @@ H.test("bag click: its Sell row is selected and priced from Blizzard's own searc
     local w = World()
     w.OpenAH()
     w.Open()
-    w.units[CLOTH] = { { 100, 30 }, { 150, 200 } }
+    w.List(CLOTH, { { 100, 30 }, { 150, 200 } })
     w.Give(1)
     H.same({ w.Selected(), w.Button(), Plain(w.FM.sellState.bar.line:GetText()) },
         { C, "Post (off)", "Checking the price at the AH..." }, "selected, Blizzard's search on its way")
     H.eq(w.Page(), "sell", "Selling in place of Blizzard's page (FRV-808)")
     w.Wait(5)
-    H.same({ w.sent, w.Button(), w.Box(), w.FM.sellState.form.units }, { { "page " .. CLOTH }, "Post", 99, 20 },
+    H.same({ w.Sent(), w.Button(), w.Box(), w.FM.sellState.form.units }, { { "page " .. CLOTH }, "Post", 99, 20 },
         "its answer prices the row: no second search, the form as a row click sets it")
-    w.auctions[BAG] = { { 1, 4000, BAG_LINK } }
+    w.List(BAG, { { 4000, 1 } })
     w.Give(2)
     w.Wait(5)
-    H.same({ w.Selected(), #w.sent, w.Box() }, { B, 2, 3999 }, "an item sold per auction too")
+    H.same({ w.Selected(), #w.Sent(), w.Box() }, { B, 2, 3999 }, "an item sold per auction too")
     w.Typed(5000)
     w.Leave()
     w.Give(2)
@@ -571,16 +516,19 @@ H.test("bag click: its Sell row is selected and priced from Blizzard's own searc
 end)
 
 H.test("bag click: a variant selects the variant's row", function()
-    local w = World()
-    w.FM.R().items[tostring(SWORD)] = { v = 1 }
-    w.OpenAH()
-    w.Open()
-    w.auctions[SWORD] = { { 1, 5100, GORILLA }, { 2, 5200, BOAR } }
-    w.Give(4)
-    w.Wait(2)
-    local row
-    for _, r in ipairs(w.FM.TableRowsOf("sell", nil, w.FM.AHPageView("sell"))) do if r.id == w.Selected() then row = r end end
-    H.same({ row and row.link, w.Box(), #w.sent }, { BOAR, 5199, 1 }, "the Boar at its own price")
+    -- the search of Blizzard's page for gear is hardly ever answered (measured); then the tab checks that variant itself
+    for answered, sent in pairs({ [true] = { "page " .. SWORD }, [false] = { "page " .. SWORD, "tab " .. SWORD } }) do
+        local w = World({ sellSearchOfGear = answered })
+        w.FM.R().items[tostring(SWORD)] = { v = 1 }
+        w.OpenAH()
+        w.Open()
+        w.List(SWORD, { { 5100, 1, variant = GORILLA }, { 5200, 1, variant = BOAR } })
+        w.Give(4)
+        w.Wait(answered and 2.5 or 8)
+        local row
+        for _, r in ipairs(w.FM.TableRowsOf("sell", nil, w.FM.AHPageView("sell"))) do if r.id == w.Selected() then row = r end end
+        H.same({ row and row.link, w.Box(), w.Sent(), w.Button() }, { w.ah.Link(SWORD, BOAR), 5199, sent, "Post" }, "the Boar at its own price")
+    end
 end)
 
 H.test("bag click: without an answer the tab checks the price itself, only while it shows", function()
@@ -588,29 +536,30 @@ H.test("bag click: without an answer the tab checks the price itself, only while
     w.OpenAH()
     w.Open()
     w.pageSleeps = true -- (the page has the item already: it searches nothing)
-    w.units[CLOTH] = { { 100, 30 } }
+    w.List(CLOTH, { { 100, 30 } })
     w.Give(1)
     w.Wait(2.5)
-    H.eq(#w.sent, 0, "Blizzard's page gets its time")
+    H.eq(#w.Sent(), 0, "Blizzard's page gets its time")
     w.Wait(2)
-    H.same({ w.sent, w.Button(), w.Box() }, { { "tab " .. CLOTH }, "Post", 99 }, "then the row's own check")
+    H.same({ w.Sent(), w.Button(), w.Box() }, { { "tab " .. CLOTH }, "Post", 99 }, "then the row's own check")
     w.LeaveOurs()
     w.Give(2)
     w.Wait(10)
-    H.same({ w.Selected(), #w.sent, w.Page() }, { B, 1, "ItemSellFrame" }, "from a Blizzard page: selected, nothing searched, its Sell page stays")
-    w.auctions[BAG] = { { 1, 4000, BAG_LINK } }
+    H.same({ w.Selected(), #w.Sent(), w.Page() }, { B, 1, "ItemSellFrame" },
+        "from a Blizzard page: selected, nothing searched, its Sell page stays")
+    w.List(BAG, { { 4000, 1 } })
     w.FM.OpenTable("sell")
     w.Wait(0)
     H.eq(w.Button(), "Post (off)", "Selling shown again: it checks the row now")
     w.Wait(1.5)
-    H.same({ w.sent[2], #w.sent, w.Button(), w.Box() }, { "tab " .. BAG, 2, "Post", 3999 }, "once")
+    H.same({ w.Sent()[2], #w.Sent(), w.Button(), w.Box() }, { "tab " .. BAG, 2, "Post", 3999 }, "once")
     -- another row clicked meanwhile: the wait of the old one ends
     w.Wait(60)
     w.Give(1)
     H.eq(w.Selected(), C, "an old price: it waits for Blizzard's page")
     w.FM.SellSelect(B)
     w.Wait(5)
-    H.same({ w.Selected(), w.sent[3], #w.sent }, { B, "tab " .. BAG, 3 }, "only the row clicked is checked")
+    H.same({ w.Selected(), w.Sent()[3], #w.Sent() }, { B, "tab " .. BAG, 3 }, "only the row clicked is checked")
 end)
 
 H.test("Selling shows: the sniper and the background searches rest, so that Post stays ready; another tab goes on (FRV-933)", function()
@@ -619,15 +568,16 @@ H.test("Selling shows: the sniper and the background searches rest, so that Post
     w.OpenAH()
     w.Open()
     H.eq(FM.SnipePageInTheWay(), "selling", "as while Blizzard's Sell page shows")
-    w.units[CLOTH], w.units[LEATHER] = { { 100, 30 } }, { { 50, 10 } }
+    w.List(CLOTH, { { 100, 30 } })
+    w.List(LEATHER, { { 50, 10 } })
     w.Select(C)
-    H.same({ #w.sent, w.Button() }, { 1, "Post" }, "the selected row's own check goes out")
+    H.same({ #w.Sent(), w.Button() }, { 1, "Post" }, "the selected row's own check goes out")
     FM.SearchRequest(tostring(LEATHER), "c", "undercut")
     w.Wait(5)
-    H.same({ #w.sent, w.Button() }, { 1, "Post" }, "a background search waits")
+    H.same({ #w.Sent(), w.Button() }, { 1, "Post" }, "a background search waits")
     w.LeaveOurs()
     w.Wait(3)
-    H.same({ FM.SnipePageInTheWay(), w.sent[2] }, { nil, "tab " .. LEATHER }, "Blizzard's Buy: it goes on")
+    H.same({ FM.SnipePageInTheWay(), w.Sent()[2] }, { nil, "tab " .. LEATHER }, "Blizzard's Buy: it goes on")
 end)
 
 H.test("bag click: an item without a row, filtered out, or the marketplace off selects nothing", function()
@@ -700,7 +650,8 @@ end)
 H.test("Selling: the Bid box shows for an item sold per auction once the setting is on, empty for each row, locked with the bar", function()
     local w = World()
     local FM, env = w.FM, w.env
-    w.auctions[BAG], w.units[CLOTH] = { { 1, 4000, BAG_LINK } }, { { 100, 30 } }
+    w.List(BAG, { { 4000, 1 } })
+    w.List(CLOTH, { { 100, 30 } })
     w.OpenAH()
     w.Open()
     local bar = FM.sellState.bar
@@ -729,17 +680,18 @@ H.test("Selling: the Bid box shows for an item sold per auction once the setting
     Select(B)
     H.same({ bar.bid:IsShown(), FM.MoneyInput.Empty(bar.bid) }, { true, true }, "back: empty")
     Typed(2500)
-    w.confirm = true
+    w.ah.postNeedsConfirm = true
     w.Post()
     w.Wait(0.6)
-    H.same({ w.posted[1].bid, w.posted[1].price, w.Button(), bar.bid.copper.enabled }, { 2500, 3999, "Confirm", false }, "posted with both; locked while Confirm waits")
+    H.same({ w.Posted()[1].bid, w.Posted()[1].price, w.Button(), bar.bid.copper.enabled }, { 2500, 3999, "Confirm", false },
+        "posted with both; locked while Confirm waits")
 end)
 
 H.test("Selling: Units and Price take what you type under the split window; a post locks them visibly, its own words in the line (FRV-963)", function()
     local w = World()
     w.OpenAH()
     w.Open()
-    w.units[CLOTH] = { { 100, 30 } }
+    w.List(CLOTH, { { 100, 30 } })
     w.Select(C)
     local FM, bar = w.FM, w.FM.sellState.bar
     local split = UI.StackSplit(w.env)
@@ -760,7 +712,7 @@ H.test("Selling: Units and Price take what you type under the split window; a po
     -- Confirm waits right after another message
     bar.units:SetFocus()
     FM.sellState.note = { text = "Posted 3 of it.", color = "", at = w.env.GetTime() }
-    w.confirm = true
+    w.ah.postNeedsConfirm = true
     w.Post()
     w.Wait(0.6)
     H.same({ w.Button(), bar.units.enabled, bar.units:HasFocus(), bar.units.alpha }, { "Confirm", false, false, 0.45 }, "locked")

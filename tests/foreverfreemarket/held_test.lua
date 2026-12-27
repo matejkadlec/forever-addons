@@ -26,8 +26,10 @@
 -- A post's deposit is 10c a unit here (FM.Deposit is set by the tests).
 -- These are the rules of every purchase: "Ignore non-profit purchases" (FRV-467) is unchecked here; its rule is
 -- tests/foreverfreemarket/ownuse_test.lua.
+-- The list of your auctions comes from the shared test AH (lib/test_ah.lua); what the rules make of a saved one is given by hand.
 
 local H = require("harness")
+local AH = require("test_ah")
 local F = require("fixtures")
 local C = dofile("tests/fixtures/held_cases.lua")
 
@@ -37,9 +39,12 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledge
 local DAY1 = os.time({ year = 2026, month = 11, day = 21, hour = 0 }) -- local midnight, as the Profit tab's days
 local DAY2 = os.time({ year = 2026, month = 11, day = 22, hour = 0 })
 
--- A session of the character "Ada" on saved variables (nil: a new install); state.bags is what its bags hold
-local function Session(saved, clock)
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
+-- A session of the character "Ada" on saved variables (nil: a new install); state.bags is what its bags hold. items: with
+-- the test AH, which knows these; its world is returned last
+local function Session(saved, clock, items)
+    local w = items and AH.With(FILES, { clock = clock, items = items })
+    local FM, env
+    if w then FM, env = w.FM, w.env else FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES) end
     local state = { bags = { ["6948"] = 1 }, gold = 100000 } -- a hearthstone: bags that read empty give no reading
     env.clock = clock
     env.ForeverMarketDB = saved
@@ -57,7 +62,7 @@ local function Session(saved, clock)
     end
     local r = FM.R()
     for key, name in pairs(C.names) do r.names[key] = name end
-    return FM, env, state, r
+    return FM, env, state, r, w
 end
 
 local function Round(n)
@@ -146,26 +151,32 @@ end)
 
 H.test("held: the list of your auctions stores a sold row per unit and marks itself", function()
     local now = DAY2 + 16 * 3600
-    local FM, env, _, r = Session(nil, now)
-    local infos = {
-        { auctionID = 101, itemKey = { itemID = 4338 }, status = 1, quantity = 12, buyoutAmount = 6168, timeLeftSeconds = 2871 },
-        { auctionID = 102, itemKey = { itemID = 4306 }, status = 0, quantity = 20, buyoutAmount = 198, timeLeftSeconds = 20000 },
-        { auctionID = 103, itemKey = { itemID = 8198 }, status = 1, quantity = 1, buyoutAmount = 14488, timeLeftSeconds = 3054 },
-    }
-    env.C_AuctionHouse = { GetNumOwnedAuctions = function() return #infos end, GetOwnedAuctionInfo = function(i) return infos[i] end }
+    local items = AH.Goods({ [4338] = C.names["4338"], [4306] = C.names["4306"] })
+    items[8198] = AH.Goods({ [8198] = C.names["8198"] }, 1)[8198]
+    local FM, _, _, r, w = Session(nil, now, items)
+    w.MyAuction(4306, 198, 20, 8, { id = 102, left = 20000 })
+    w.MyAuction(4338, 514, 12, 8, { id = 101, left = 2871, sold = true })
+    w.MyAuction(8198, 14488, 1, 8, { id = 103, left = 3054, sold = true })
     -- an update while the AH is closed is not a list
-    env.FireEvent("OWNED_AUCTIONS_UPDATED")
-    env.FlushTimers()
+    H.eq(w.Owned(), true, "an update came")
+    w.Run(1)
     H.eq(r.owned.Ada, nil, "nothing taken while the AH is closed")
     FM.ahOpen = true
-    env.FireEvent("OWNED_AUCTIONS_UPDATED")
-    env.FlushTimers()
+    w.Owned()
+    w.Run(1)
+    local sold = w.env.C_AuctionHouse.GetOwnedAuctionInfo(2)
+    H.same({ sold.auctionID, sold.quantity, sold.buyoutAmount }, { 101, 12, 6168 }, "the client gives a sold row the sale's total")
     H.eq(r.owned.Ada.v, 2, "the list's mark")
-    H.eq(r.owned.Ada.list, table.concat({
-        table.concat({ B(101), "4338", B(12), B(514), "s", B(2871) }, ":"),
-        table.concat({ B(102), "4306", B(20), B(198), "a", B(20000) }, ":"),
-        table.concat({ B(103), "8198", B(1), B(14488), "s", B(3054) }, ":") }, ","),
-        "the sold stack at 61s 68c / 12 a unit, a running row and a single item as the client gives them")
+    -- the seconds left are those of the moment the list came, up to a second before it was taken
+    local rows, gone = FM.Split(r.owned.Ada.list, ","), r.owned.Ada.t - now
+    for i, left in ipairs({ 20000, 2871, 3054 }) do
+        local row, told = rows[i]:match("^(.*):(%w+)$")
+        H.eq(math.abs(tonumber(told, 36) - (left - gone)) <= 1.5, true, "seconds left of row " .. i .. ": " .. tonumber(told, 36))
+        rows[i] = row
+    end
+    H.same(rows, { table.concat({ B(102), "4306", B(20), B(198), "a" }, ":"), table.concat({ B(101), "4338", B(12), B(514), "s" }, ":"),
+        table.concat({ B(103), "8198", B(1), B(14488), "s" }, ":") },
+        "a running row, the sold stack at 61s 68c / 12 a unit and a single item as the client gives them")
 end)
 
 H.test("held: an auction gone from a list holds its units until a list showed it sold; running again it was never gone", function()

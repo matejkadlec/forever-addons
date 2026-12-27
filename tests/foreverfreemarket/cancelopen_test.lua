@@ -251,33 +251,23 @@ end)
 -- Rule (FRV-1040): an incomplete list ends no cancel, also when the one before it was incomplete too
 H.test("open cancels: incomplete lists that lack its auction leave a cancel open, the complete one ends it", function()
     local w = World()
-    local api, me = w.env.C_AuctionHouse, w.FM.PlayerName()
-    local count, info = api.GetNumOwnedAuctions, api.GetOwnedAuctionInfo
+    local me = w.FM.PlayerName()
     w.FM.R().owned[me].full = 0 -- (as 1.241 stored one that never came whole)
     w.nextLost.cancel = true
-    w.Cancel(w.first)
-    local id, whole = w.first.id, false
-    api.HasFullOwnedAuctionResults = function() return whole end
-    local function Rows()
-        local rows = {}
-        for i = 1, count() do
-            local row = info(i)
-            if row.auctionID ~= id then rows[#rows + 1] = row end
-        end
-        return rows
-    end
-    api.GetNumOwnedAuctions = function() return #Rows() end
-    api.GetOwnedAuctionInfo = function(i) return Rows()[i] end
+    w.Cancel(w.second) -- (the list's last row: the one a list in part lacks)
+    w.o.ownedPart = 1
     for _ = 1, 2 do
-        w.Fire("OWNED_AUCTIONS_UPDATED")
+        w.Owned()
         w.Run(8)
     end
-    H.same({ w.Pending(w.first), w.Logged(w.first), (w.Chat("sold before")) }, { true, "", 0 }, "still open, nothing booked, no word of a sale")
-    H.eq(type(w.FM.R().owned[me].open[w.Aid(w.first)]), "number", "also in the saved list")
-    whole = true
-    w.Fire("OWNED_AUCTIONS_UPDATED")
+    H.same({ w.Pending(w.second), w.Logged(w.second), (w.Chat("sold before")) }, { true, "", 0 }, "still open, nothing booked, no word of a sale")
+    H.eq(type(w.FM.R().owned[me].open[w.Aid(w.second)]), "number", "also in the saved list")
+    -- the server did cancel it, its event never came
+    w.second.died, w.second.why = w.env.clock, "cancel"
+    w.o.ownedPart = false
+    w.Owned()
     w.Run(3)
-    H.same({ w.Pending(w.first), w.Logged(w.first) }, { false, "ocancel" }, "the complete list lacks it: cancelled")
+    H.same({ w.Pending(w.second), w.Logged(w.second) }, { false, "ocancel" }, "the complete list lacks it: cancelled")
     w.Honest()
 end)
 
@@ -287,7 +277,7 @@ for _, full in ipairs({ 1, 0 }) do
         w.FM.R().owned[w.FM.PlayerName()].full = full
         w.nextLost.cancel = true
         w.Cancel(w.first)
-        w.env.C_AuctionHouse.HasFullOwnedAuctionResults = function() return false end
+        w.o.ownedPart = 2 -- (both rows are there, and the client goes on saying that it has not all of the list)
         w.Run(35) -- (no answer after 15 s: the list is asked for again, and waited for)
         H.same({ w.Pending(w.first), w.Logged(w.first), (w.Chat("still in your auctions")) }, { false, "", 1 }, "told once")
         H.eq(w.FM.R().owned[w.FM.PlayerName()].open, nil, "no cancel is open")

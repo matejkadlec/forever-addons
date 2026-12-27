@@ -60,12 +60,11 @@ H.test("ah clicks, q2s4_lost_click: Post is grey in the frame the throttle gets 
     H.same({ Sc.Sell(w).enabled, Sc.Sell(w).note }, { false, "The AH is busy (its throttle): a moment." }, "grey at once, with its reason")
     assert(w.Until(function() return Sc.Sell(w).enabled end, 5), "on again: " .. Sc.Sell(w).note)
     -- the throttle is busy and no event said so yet: the button still looks enabled
-    local ready = w.env.C_AuctionHouse.IsThrottledMessageSystemReady
-    w.env.C_AuctionHouse.IsThrottledMessageSystemReady = function() return false end
+    w.Hold(true)
     H.eq(Sc.Sell(w).enabled, true, "it looks enabled")
     w.Post()
     H.same({ w.PostCalls(), Sc.Sell(w).note }, { 0, BUSY_WORD }, "nothing sent, and said")
-    w.env.C_AuctionHouse.IsThrottledMessageSystemReady = ready
+    w.Hold(false)
     w.Run(0.6)
     w.Post()
     H.eq(w.PostCalls(), 1, "the next click posts")

@@ -16,7 +16,10 @@
 --   * every reader of the line copes with the two fields (they come after the auction ID)
 --   * second = the seconds into the stamp's minute, written at the logout behind the other fields: a plan's picks count the
 --     posts made after it, to the second, in the session of the post and after a /reload alike (FRV-893)
+-- The posts are made at the test Auction House (lib/test_ah.lua): it takes the deposit and gives the auction ID, late or never.
+-- What the real AH takes is only seen in the game.
 local H = require("harness")
+local AH = require("test_ah")
 local F = require("fixtures")
 
 local B = F.Base36
@@ -28,53 +31,55 @@ local CUT = 1794978660 -- 2026-11-18 06:11 CET (05:11 UTC): the first post seen 
 local LAST_FLOOR = CUT - (7 * 60 + 42) * 60 -- 2026-11-17 22:29 CET: the last post seen with it
 local CLOTH, CLOTH_NAME = 4338, "Mageweave Cloth"
 local PANTS, PANTS_NAME = 7349, "Fine Leather Pants"
+local LINEN = 2589 -- (what another window buys)
+local ITEMS = { [CLOTH] = { name = CLOTH_NAME, stack = 20, vendor = 100, class = 7 },
+    [PANTS] = { name = PANTS_NAME, stack = 1, vendor = 829, class = 4 } }
+local RATE = { [CLOTH] = 20, [PANTS] = 165 } -- the calculator's answer per unit
 
--- A session of "Ada" at the AH. state.gold = her gold, state.calc = what the calculator answers per post
+-- A session of "Ada" at the AH. w.o.deposit = what the calculator answers, w.o.depositTaken = what a post really takes (the
+-- same until a test sets it)
 local function Session(saved, clock)
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
-    local state = { gold = 1000000, calc = { commodity = 400, item = 165 } }
-    env.clock = clock or NOW
+    local w = AH.With(FILES, { clock = clock or NOW, wholeSeconds = true, money = 1000000, items = ITEMS,
+        deposit = function(item, _, units) return RATE[item] * units end })
+    local FM, env = w.FM, w.env
     env.ForeverMarketDB = saved
     env.UnitName = function() return "Ada" end
     env.UnitNameUnmodified = function() return "Ada" end
     env.UnitGUID = function() return "G-A" end
-    env.GetMoney = function() return state.gold end
-    env.C_Item = {
-        GetItemLink = function(loc) return loc and ("|cffffffff|Hitem:" .. loc.id .. "::::::::60:::::|h[" .. loc.name .. "]|h|r") or nil end,
-        GetItemInfo = function() return nil end,
-        GetItemMaxStackSizeByID = function(id) return id == CLOTH and 20 or 1 end,
-    }
-    local ah = env.C_AuctionHouse or {}
-    env.C_AuctionHouse = ah
-    ah.PostCommodity = function() end
-    ah.PostItem = function() end
-    ah.ConfirmCommoditiesPurchase = function() end
-    ah.CancelAuction = function() end
-    ah.CalculateCommodityDeposit = function() return state.calc.commodity end
-    ah.CalculateItemDeposit = function() return state.calc.item end
     FM.InitializeSavedData()
-    FM.HookAHTraffic()
-    env.C_Timer.NewTicker = function() end -- the readings' ticker
-    env.FireEvent("PLAYER_LOGIN") -- hooks the posting calls
-    env.FlushTimers()
-    FM.ahOpen = true
+    w.Fire("PLAYER_LOGIN") -- hooks the posting calls
+    w.open, FM.ahOpen = true, true
     local r = FM.R()
     r.names[tostring(CLOTH)], r.names[tostring(PANTS)] = CLOTH_NAME, PANTS_NAME
-    -- gold leaves: PLAYER_MONEY follows
-    function state.Pay(copper)
-        state.gold = state.gold - copper
-        env.FireEvent("PLAYER_MONEY")
-    end
-    -- seconds pass and the timers due run
-    function state.Wait(seconds)
-        env.clock = env.clock + seconds
-        env.FlushTimers()
-    end
-    return FM, env, state, r
+    return FM, env, w, r
 end
 
-local CLOTH_LOC = { id = CLOTH, name = CLOTH_NAME }
-local PANTS_LOC = { id = PANTS, name = PANTS_NAME }
+-- The click on Post: qty units out of your bags, at 4s 50c a unit (cloth) or 5g (pants)
+local function Sell(w, item, duration, qty)
+    w.Give(item, qty)
+    local loc
+    for slot, s in ipairs(w.bags) do
+        if s.id == item then loc = w.env.ItemLocation:CreateFromBagAndSlot(0, slot) end
+    end
+    if item == CLOTH then
+        w.env.C_AuctionHouse.PostCommodity(loc, duration, qty, 450)
+    else
+        w.env.C_AuctionHouse.PostItem(loc, duration, qty, nil, 50000)
+    end
+end
+
+-- The next auction is made: its ID; nil when none is within a minute and a half
+local function Created(w)
+    local before = w.fired.AUCTION_HOUSE_AUCTION_CREATED or 0
+    local came = w.Until(function() return (w.fired.AUCTION_HOUSE_AUCTION_CREATED or 0) > before end, 90)
+    return came and w.server.posted[#w.server.posted].id or nil
+end
+
+-- Gold leaves for something else than the AH (a repair)
+local function Repair(w, copper)
+    w.money = w.money - copper
+    w.Fire("PLAYER_MONEY")
+end
 
 local function Fields(line)
     local f = {}
@@ -83,240 +88,244 @@ local function Fields(line)
 end
 
 H.test("post deposit: a commodity post keeps the gold that left and the calculator's answer after its auction ID", function()
-    local FM, env, state, r = Session(nil)
+    local FM, env, w, r = Session(nil)
     local told = {} -- a Stock pick hears of a post (FRV-626)
     FM.PickPosted = function(key) told[#told + 1] = key end
     local since = env.clock
-    env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 20, 450)
+    Sell(w, CLOTH, 2, 20)
     H.eq(#Fields(r.posts[1]), 7, "at the click: the line as before")
     H.same(told, { tostring(CLOTH) }, "told at the click")
     H.same({ FM.PostedSince(tostring(CLOTH), since), FM.PostedSince(tostring(CLOTH), since + 1), FM.PostedSince("1", since) }, { 20, 0, 0 },
         "its progress in the same minute: the units posted from that second on")
     H.same({ FM.PostedSince(tostring(CLOTH), since - 120), FM.PostedSince(tostring(CLOTH), since - 120, "Other") }, { 20, 0 },
         "and later, from the log, of this character")
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 12345)
-    state.Pay(400)
+    local id = Created(w)
     H.eq(#Fields(r.posts[1]), 8, "the auction ID is in the line, the deposit not yet")
-    state.Wait(3)
+    w.Run(3)
     local f = Fields(r.posts[1])
     H.same({ f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10] },
-        { "Ada", tostring(CLOTH), B(20), B(450), "2", "c", B(12345), B(400), B(400) }, "paid and calc at the line's end")
+        { "Ada", tostring(CLOTH), B(20), B(450), "2", "c", B(id), B(400), B(400) }, "paid and calc at the line's end")
     H.eq(FM.PostDepositKnown(r, 1), 400, "the post's deposit is what left")
     -- gold that leaves later is no longer this post's
-    state.Pay(999)
-    state.Wait(3)
+    Repair(w, 999)
+    w.Run(3)
     H.eq(Fields(r.posts[1])[9], B(400), "a later fall changes nothing")
 end)
 
 H.test("post deposit: the calculator's answer for a commodity stands under 1s too, at least 1c; paid stands when it differs", function()
-    local FM, env, state, r = Session(nil)
-    state.calc.commodity = 50
-    env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 1, 450)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 7)
-    state.Pay(50)
-    state.Wait(3)
+    local FM, _, w, r = Session(nil)
+    w.o.deposit = function() return 50 end
+    Sell(w, CLOTH, 2, 1)
+    Created(w)
+    w.Run(3)
     local f = Fields(r.posts[1])
     H.same({ f[9], f[10] }, { B(50), B(50) }, "one Mageweave Cloth: the calculator's 50c, no 1s floor (FRV-242)")
     H.eq(FM.PostDepositKnown(r, 1), 50, "and its deposit is 50c")
     -- an answer of 0 (a vendor price of 0): the 1c a post pays at least
-    state.calc.commodity = 0
-    env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 1, 450)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 8)
-    state.Pay(1)
-    state.Wait(3)
+    w.o.deposit, w.o.depositTaken = function() return 0 end, function() return 1 end
+    Sell(w, CLOTH, 2, 1)
+    Created(w)
+    w.Run(3)
     H.same({ Fields(r.posts[2])[9], Fields(r.posts[2])[10] }, { B(1), B(1) }, "0 counts as 1c")
     -- the next post: the calculator says 400, 380 leave
-    state.calc.commodity = 400
-    env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 20, 450)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 9)
-    state.Pay(380)
-    state.Wait(3)
+    w.o.deposit, w.o.depositTaken = function() return 400 end, function() return 380 end
+    Sell(w, CLOTH, 2, 20)
+    Created(w)
+    w.Run(3)
     H.same({ Fields(r.posts[3])[9], Fields(r.posts[3])[10] }, { B(380), B(400) }, "both are kept")
     H.eq(FM.PostDepositKnown(r, 3), 380, "the gold that left stands")
 end)
 
 H.test("post deposit: a post of several single auctions takes every fall, each new auction keeps it open", function()
-    local FM, env, state, r = Session(nil)
-    state.calc.item = 495
-    env.C_AuctionHouse.PostItem(PANTS_LOC, 2, 3, nil, 50000)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 101)
-    state.Pay(165)
-    state.Wait(2)
-    env.FireEvent("AUCTION_MULTISELL_UPDATE", 2, 3)
-    state.Pay(165)
-    state.Wait(2)
-    H.eq(#Fields(r.posts[1]), 8, "4 s after the post, 2 s after its last auction: still open")
-    env.FireEvent("AUCTION_MULTISELL_UPDATE", 3, 3)
-    state.Pay(165)
-    state.Wait(3)
+    local _, env, w, r = Session(nil)
+    w.o.delay.post = { 2, 2, 2 } -- each auction comes 2 s after its request
+    local posted = env.clock
+    Sell(w, PANTS, 2, 3)
+    local id = Created(w)
+    Created(w)
+    w.Run(2)
+    H.same({ #Fields(r.posts[1]), env.clock - posted > 4, #w.server.posted }, { 8, true, 2 },
+        "4 s after the post, 2 s after its last auction: still open")
+    Created(w)
+    w.Run(3)
     local f = Fields(r.posts[1])
-    H.same({ f[7], f[8], f[9], f[10] }, { "i", B(101), B(495), B(495) }, "three falls of 1s 65c: 4s 95c")
+    H.same({ f[7], f[8], f[9], f[10] }, { "i", B(id), B(495), B(495) }, "three falls of 1s 65c: 4s 95c")
 end)
 
 -- Review round 4 of PR 94: a post of several auctions that one of the time limits cut off was settled with the gold
 -- that had left so far, and that partial sum stood before the calculator's answer for the whole post
 H.test("post deposit: a post of several auctions that is not seen to make all of them keeps no partial sum", function()
     -- its steps are further apart than the quiet seconds: it stays open and takes every fall
-    local FM, env, state, r = Session(nil)
-    state.calc.item = 495
-    env.C_AuctionHouse.PostItem(PANTS_LOC, 2, 3, nil, 50000)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 101)
-    env.FireEvent("AUCTION_MULTISELL_UPDATE", 1, 3)
-    state.Pay(165)
-    state.Wait(5)
-    H.eq(#Fields(r.posts[1]), 8, "1 of 3 made, 5 quiet seconds: still open")
-    env.FireEvent("AUCTION_MULTISELL_UPDATE", 2, 3)
-    state.Pay(165)
-    state.Wait(5)
-    env.FireEvent("AUCTION_MULTISELL_UPDATE", 3, 3)
-    state.Pay(165)
-    state.Wait(3)
+    local _, _, w, r = Session(nil)
+    w.o.delay.post = { 6, 6, 6 }
+    Sell(w, PANTS, 2, 3)
+    Created(w)
+    w.Run(5)
+    H.same({ #Fields(r.posts[1]), #w.server.posted }, { 8, 1 }, "1 of 3 made, 5 quiet seconds: still open")
+    Created(w)
+    w.Run(5)
+    Created(w)
+    w.Run(3)
     H.same({ Fields(r.posts[1])[9], Fields(r.posts[1])[10] }, { B(495), B(495) }, "all three made: the whole deposit")
     -- one whose second step comes after half a minute (review round 5 of PR 94): the wait for an auction ID, which it
     -- has, settles nothing, and all three falls count
-    local FM5, env5, state5, r5 = Session(nil)
-    state5.calc.item = 495
-    env5.C_AuctionHouse.PostItem(PANTS_LOC, 2, 3, nil, 50000)
-    env5.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 501)
-    env5.FireEvent("AUCTION_MULTISELL_UPDATE", 1, 3)
-    state5.Pay(165)
-    state5.Wait(31)
-    H.eq(#Fields(r5.posts[1]), 8, "31 s into a post that still makes its auctions: open")
-    env5.FireEvent("AUCTION_MULTISELL_UPDATE", 2, 3)
-    state5.Pay(165)
-    env5.FireEvent("AUCTION_MULTISELL_UPDATE", 3, 3)
-    state5.Pay(165)
-    state5.Wait(3)
+    local _, _, w5, r5 = Session(nil)
+    Sell(w5, PANTS, 2, 3)
+    Created(w5)
+    w5.nextLate.post = 32
+    w5.Run(31)
+    H.same({ #Fields(r5.posts[1]), #w5.server.posted }, { 8, 1 }, "31 s into a post that still makes its auctions: open")
+    Created(w5)
+    Created(w5)
+    w5.Run(3)
     H.same({ Fields(r5.posts[1])[9], Fields(r5.posts[1])[10] }, { B(495), B(495) }, "seen whole within a minute: the whole deposit")
     -- one that still runs after a minute: the falls so far are a part, the calculator's answer stands alone
-    local FM2, env2, state2, r2 = Session(nil)
-    state2.calc.item = 495
-    env2.C_AuctionHouse.PostItem(PANTS_LOC, 2, 3, nil, 50000)
-    env2.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 201)
-    env2.FireEvent("AUCTION_MULTISELL_UPDATE", 1, 3)
-    state2.Pay(165)
-    state2.Wait(61)
-    state2.Pay(165)
+    local FM2, env2, w2, r2 = Session(nil)
+    local posted = env2.clock
+    Sell(w2, PANTS, 2, 3)
+    local id = Created(w2)
+    w2.nextLate.post = 61
+    Created(w2)
+    H.same({ env2.clock - posted > 60, #w2.server.posted }, { true, 2 }, "(the second one after a minute)")
     local f = Fields(r2.posts[1])
-    H.same({ f[8], f[9], f[10] }, { B(201), "", B(495) }, "a fall 61 s into the post: no paid, calc kept")
+    H.same({ f[8], f[9], f[10] }, { B(id), "", B(495) }, "a fall 61 s into the post: no paid, calc kept")
     H.eq(FM2.PostDepositKnown(r2, 1), 495, "the calculator's answer is the deposit")
     -- one the AH closes on after 1 of 3: no partial sum either
-    local FM3, env3, state3, r3 = Session(nil)
-    state3.calc.item = 495
-    env3.C_AuctionHouse.PostItem(PANTS_LOC, 2, 3, nil, 50000)
-    env3.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 301)
-    env3.FireEvent("AUCTION_MULTISELL_UPDATE", 1, 3)
-    state3.Pay(165)
-    env3.FireEvent("AUCTION_HOUSE_CLOSED")
+    local _, _, w3, r3 = Session(nil)
+    Sell(w3, PANTS, 2, 3)
+    Created(w3)
+    w3.Fire("AUCTION_HOUSE_CLOSED")
     H.same({ Fields(r3.posts[1])[9], Fields(r3.posts[1])[10] }, { "", B(495) }, "cut off by the AH closing: calc alone")
     -- one that fails after 2 of 3: no more auctions come, what left is all that left
-    local FM4, env4, state4, r4 = Session(nil)
-    state4.calc.item = 495
-    env4.C_AuctionHouse.PostItem(PANTS_LOC, 2, 3, nil, 50000)
-    env4.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 401)
-    env4.FireEvent("AUCTION_MULTISELL_UPDATE", 1, 3)
-    state4.Pay(165)
-    env4.FireEvent("AUCTION_MULTISELL_UPDATE", 2, 3)
-    state4.Pay(165)
-    env4.FireEvent("AUCTION_MULTISELL_FAILURE")
-    state4.Wait(3)
+    local _, _, w4, r4 = Session(nil)
+    Sell(w4, PANTS, 2, 3)
+    Created(w4)
+    Created(w4)
+    w4.nextRefuse.post = AH.ERR.Database
+    w4.Until(function() return w4.fired.AUCTION_MULTISELL_FAILURE ~= nil end, 10)
+    w4.Run(3)
     H.same({ Fields(r4.posts[1])[9], Fields(r4.posts[1])[10] }, { B(330), B(495) }, "failed after two: the gold of the two")
 end)
 
 H.test("post deposit: the 0 that your gold reads at a logout is no fall", function()
-    local FM, env, state, r = Session(nil)
-    env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 20, 450)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 1)
-    state.Pay(400)
+    local _, _, w, r = Session(nil)
+    Sell(w, CLOTH, 2, 20)
+    Created(w)
     -- a /reload right after the post: GetMoney answers 0 while a PLAYER_MONEY still comes
-    state.gold = 0
-    env.FireEvent("PLAYER_MONEY")
-    env.FireEvent("PLAYER_LOGOUT")
+    w.money = 0
+    w.Fire("PLAYER_MONEY")
+    w.Fire("PLAYER_LOGOUT")
     H.same({ Fields(r.posts[1])[9], Fields(r.posts[1])[10] }, { B(400), B(400) }, "the purse is not added to the deposit")
 end)
 
 H.test("post deposit: the next post settles the one before, the gold from then on is the new one's", function()
-    local FM, env, state, r = Session(nil)
-    env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 20, 450)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 1)
-    state.Pay(400)
-    state.calc.commodity = 120
-    env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 6, 450)
+    local _, _, w, r = Session(nil)
+    Sell(w, CLOTH, 2, 20)
+    Created(w)
+    w.Settle()
+    H.eq(#Fields(r.posts[1]), 8, "(the first is still open)")
+    Sell(w, CLOTH, 2, 6)
     H.same({ Fields(r.posts[1])[9], Fields(r.posts[1])[10] }, { B(400), B(400) }, "the first is settled at the second's click")
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 2)
-    state.Pay(120)
-    env.FireEvent("AUCTION_HOUSE_CLOSED")
-    H.same({ Fields(r.posts[2])[8], Fields(r.posts[2])[9] }, { B(2), B(120) }, "the second when the AH closes")
+    local id = Created(w)
+    w.Fire("AUCTION_HOUSE_CLOSED")
+    H.same({ Fields(r.posts[2])[8], Fields(r.posts[2])[9] }, { B(id), B(120) }, "the second when the AH closes")
 end)
 
 H.test("post deposit: a purchase or a cancel in between leaves no paid, the calculator's answer stays", function()
     for _, call in ipairs({ "ConfirmCommoditiesPurchase", "CancelAuction" }) do
-        local FM, env, state, r = Session(nil)
-        env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 20, 450)
-        env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 1)
-        env.C_AuctionHouse[call]()
-        state.Pay(5000) -- the purchase's gold (or the deposit's: nobody can tell)
-        state.Wait(3)
+        local FM, env, w, r = Session(nil)
+        FM.PickMark, FM.PickBought = nil, nil -- (no plan is shown, and what they need of trade/picks/ is not loaded)
+        local ah = env.C_AuctionHouse
+        local args
+        if call == "CancelAuction" then
+            args = { w.MyAuction(PANTS, 50000).id }
+            w.cancelCosts[args[1]] = 5000 -- (somebody has bid on it)
+        else -- another window's purchase, whose price came before the post
+            args = { LINEN, 50 }
+            w.List(LINEN, { { 100, 50 } })
+            ah.StartCommoditiesPurchase(LINEN, 50)
+            w.Settle()
+        end
+        Sell(w, CLOTH, 2, 20)
+        local id = Created(w)
+        local money = w.money
+        ah[call](unpack(args))
+        w.Until(function() return w.money < money end, 2.5) -- the purchase's gold (or the deposit's: nobody can tell)
+        H.eq(money - w.money, 5000, call .. ": (its gold left within the 3 s)")
+        w.Run(3)
         local f = Fields(r.posts[1])
-        H.same({ f[8], f[9], f[10] }, { B(1), "", B(400) }, call .. ": no paid, calc kept")
+        H.same({ f[8], f[9], f[10] }, { B(id), "", B(400) }, call .. ": no paid, calc kept")
         H.eq(FM.PostDepositKnown(r, 1), 400, "the calculator's answer is the deposit then")
     end
 end)
 
+-- A post whose auction the server makes without a word of it: only the gold that left shows
+local function SellUnheard(w, item, duration, qty)
+    w.nextUnheard.post = true
+    Sell(w, item, duration, qty)
+    w.Run(0.1)
+    w.Fire("PLAYER_MONEY") -- (the client tells of the gold all the same: the test AH keeps every word back)
+end
+
 H.test("post deposit: a post whose auction ID never came has an empty one before the deposit", function()
-    local FM, env, state, r = Session(nil)
-    env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 3, 20, 450)
-    state.Pay(1200)
-    state.Wait(3)
+    local _, _, w, r = Session(nil)
+    w.o.depositTaken = function() return 1200 end
+    SellUnheard(w, CLOTH, 3, 20)
+    w.Run(3)
     H.eq(#Fields(r.posts[1]), 7, "3 quiet seconds: the auction ID may still come, nothing is written")
-    state.Wait(28)
-    env.FireEvent("AUCTION_HOUSE_CLOSED")
+    w.Run(20)
+    H.eq(#Fields(r.posts[1]), 7, "nor within the 30 s")
+    w.Fire("AUCTION_HOUSE_CLOSED")
     local f = Fields(r.posts[1])
     H.same({ #f, f[8], f[9], f[10] }, { 10, "", B(1200), B(400) }, "once no ID can come the fields keep their places")
-    -- an auction ID that comes now is not put behind them
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 55)
+    -- an auction ID that comes now is not put behind them (by hand: the test AH never tells later)
+    w.Fire("AUCTION_HOUSE_AUCTION_CREATED", 55)
     H.eq(#Fields(r.posts[1]), 10, "the line is settled")
     -- the wait for the ID over (30 s) settles it too
-    local FM2, env2, state2, r2 = Session(nil)
-    env2.C_AuctionHouse.PostCommodity(CLOTH_LOC, 3, 20, 450)
-    state2.Pay(1200)
-    state2.Wait(31)
+    local _, _, w2, r2 = Session(nil)
+    w2.o.depositTaken = function() return 1200 end
+    SellUnheard(w2, CLOTH, 3, 20)
+    w2.Run(31)
     H.same({ #Fields(r2.posts[1]), Fields(r2.posts[1])[8], Fields(r2.posts[1])[9] }, { 10, "", B(1200) }, "after 30 s without an ID")
 end)
 
 -- Review round 1 of PR 94: the AH answers a post late (a slow AH, a post it asks to confirm). The auction ID and the
 -- gold come after the 3 quiet seconds: both still reach the line
 H.test("post deposit: an answer later than 3 seconds still brings the auction ID and the gold that left", function()
-    local FM, env, state, r = Session(nil)
-    env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 20, 450)
-    state.Wait(5)
+    local _, _, w, r = Session(nil)
+    w.nextLate.post = 5.5
+    Sell(w, CLOTH, 2, 20)
+    w.Run(5)
     H.eq(#Fields(r.posts[1]), 7, "5 s without an answer: the post still waits")
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 4711)
-    state.Pay(400)
-    state.Wait(3)
+    local id = Created(w)
+    w.Run(3)
     local f = Fields(r.posts[1])
-    H.same({ f[8], f[9], f[10] }, { B(4711), B(400), B(400) }, "the ID, then the gold that left and the calculator's answer")
+    H.same({ f[8], f[9], f[10] }, { B(id), B(400), B(400) }, "the ID, then the gold that left and the calculator's answer")
     -- a post the next one overtakes before its ID came keeps waiting for the ID and gets no deposit fields
-    env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 6, 450)
-    env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 7, 450)
+    Sell(w, CLOTH, 2, 6)
+    Sell(w, CLOTH, 2, 7)
     H.eq(#Fields(r.posts[2]), 7, "overtaken: nothing written yet")
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 4712)
-    H.same({ #Fields(r.posts[2]), Fields(r.posts[2])[8] }, { 8, B(4712) }, "its ID still takes its place")
+    id = Created(w)
+    H.same({ #Fields(r.posts[2]), Fields(r.posts[2])[8] }, { 8, B(id) }, "its ID still takes its place")
     -- and a post without a calculator or a fall keeps taking its ID after the quiet seconds
-    local FM3, env3, state3, r3 = Session(nil)
-    env3.C_AuctionHouse.CalculateCommodityDeposit = nil
-    env3.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 20, 450)
-    state3.Wait(5)
-    env3.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 9)
-    H.same({ #Fields(r3.posts[1]), Fields(r3.posts[1])[8] }, { 8, B(9) }, "nothing known of its deposit: the ID alone")
+    local _, _, w3, r3 = Session(nil)
+    w3.Lacks("CalculateCommodityDeposit")
+    w3.o.depositTaken = function() return 0 end
+    w3.nextLate.post = 5.5
+    Sell(w3, CLOTH, 2, 20)
+    w3.Run(5)
+    id = Created(w3)
+    w3.Run(3)
+    H.same({ #Fields(r3.posts[1]), Fields(r3.posts[1])[8] }, { 8, B(id) }, "nothing known of its deposit: the ID alone")
 end)
 
 H.test("post deposit: without a calculator and without a fall the line stays as it was", function()
-    local FM, env, state, r = Session(nil)
-    env.C_AuctionHouse.CalculateCommodityDeposit = nil
-    env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 20, 450)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 1)
-    state.Wait(3)
+    local FM, _, w, r = Session(nil)
+    w.Lacks("CalculateCommodityDeposit")
+    w.o.depositTaken = function() return 0 end
+    Sell(w, CLOTH, 2, 20)
+    Created(w)
+    w.Run(3)
     H.eq(#Fields(r.posts[1]), 8, "nothing known: nothing added")
     H.eq(FM.PostDepositKnown(r, 1), nil, "and the rule says the deposit")
 end)
@@ -326,31 +335,28 @@ end)
 local KEY = tostring(CLOTH)
 
 -- The next session on the saved data of the one before, five minutes later: a /reload
-local function Reload(env)
-    env.FireEvent("PLAYER_LOGOUT")
-    return Session(env.ForeverMarketDB, env.clock + 300)
+local function Reload(w)
+    w.Fire("PLAYER_LOGOUT")
+    return Session(w.env.ForeverMarketDB, w.env.clock + 300)
 end
 
-local function PostAt(env, second, qty)
-    env.clock = NOW + second
-    env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, qty, 450)
+local function PostAt(w, second, qty)
+    w.Run(NOW + second - w.env.clock)
+    Sell(w, CLOTH, 2, qty)
 end
 
 -- The same with the AH's answer, its deposit settled 4 seconds later
-local lastID = 50000
-local function PostSettled(env, second, qty)
-    PostAt(env, second, qty)
-    lastID = lastID + 1
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", lastID)
-    env.clock = env.clock + 4
-    env.FlushTimers()
+local function PostSettled(w, second, qty)
+    PostAt(w, second, qty)
+    Created(w)
+    w.Run(4)
 end
 
 H.test("posts since a plan: a Stock pick's units posted in the minute of its plan still count after a /reload", function()
-    local FM, env = Session(nil)
+    local FM, _, w = Session(nil)
     FM.PickPosted = function() end -- (no plan is shown: the pick below stands for the accepted one)
     local plan = NOW + 5
-    PostAt(env, 20, 20)
+    PostAt(w, 20, 20)
     local pick = { key = KEY, kind = "stock", amount = 20, listUnits = 20, planAt = plan, goalFrom = plan, frozen = true,
         frozenAt = plan + 15, accepted = plan + 15, char = "Ada" }
     for session = 1, 3 do
@@ -360,16 +366,16 @@ H.test("posts since a plan: a Stock pick's units posted in the minute of its pla
         H.eq(FM.PickDone(pick), true, what .. "completed")
         H.eq(FM.PostedSince(KEY, plan, "Bob"), 0, what .. "another character's pick has none of them")
         H.eq(FM.PostsSince(plan), 1, what .. "one post for Refresh's tooltip")
-        FM, env = Reload(env)
+        FM, _, w = Reload(w)
         FM.PickPosted = function() end
     end
 end)
 
 H.test("posts since a plan: a post before the plan in the same minute never counts, one in its second does", function()
-    local FM, env = Session(nil)
-    PostSettled(env, 5, 20)
-    PostSettled(env, 30, 7)
-    PostSettled(env, 70, 3)
+    local FM, _, w = Session(nil)
+    PostSettled(w, 5, 20)
+    PostSettled(w, 30, 7)
+    PostSettled(w, 70, 3)
     for session = 1, 2 do
         local function Since(second) return FM.PostedSince(KEY, NOW + second, "Ada") end
         local what = "session " .. session
@@ -377,52 +383,54 @@ H.test("posts since a plan: a post before the plan in the same minute never coun
         -- (what a pick's links read as posted between two plans, trade/PickLinks.lua)
         H.eq(Since(3) - Since(20), 20, what .. ": between two plans of one minute")
         H.same({ FM.PostsSince(NOW), FM.PostsSince(NOW + 6), FM.PostsSince(NOW + 71) }, { 3, 2, 0 }, what .. ": posts")
-        if session == 1 then FM, env = Reload(env) end
+        if session == 1 then FM, _, w = Reload(w) end
     end
 end)
 
 H.test("posts since a plan: a /reload within the minute, the posts of both sessions count", function()
-    local FM, env = Session(nil)
-    PostAt(env, 10, 20)
-    env.FireEvent("PLAYER_LOGOUT")
-    local FM2, env2 = Session(env.ForeverMarketDB, NOW + 30)
-    PostAt(env2, 40, 20) -- the same line but for its second
+    local _, env, w = Session(nil)
+    PostAt(w, 10, 20)
+    w.Fire("PLAYER_LOGOUT")
+    local FM2, _, w2 = Session(env.ForeverMarketDB, NOW + 30)
+    PostAt(w2, 40, 20) -- the same line but for its second
     H.eq(FM2.PostedSince(KEY, NOW + 5), 40, "both")
     H.eq(FM2.PostedSince(KEY, NOW + 20), 20, "the later one")
-    local FM3 = Reload(env2)
+    local FM3 = Reload(w2)
     H.same({ FM3.PostedSince(KEY, NOW + 5), FM3.PostedSince(KEY, NOW + 20) }, { 40, 20 }, "after the next /reload too")
 end)
 
 H.test("posts since a plan: the logout writes the second behind whatever the line has, one per post", function()
-    local FM, env, state, r = Session(nil)
-    PostAt(env, 7, 20)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 12345)
-    state.Pay(400)
-    env.C_AuctionHouse.CalculateCommodityDeposit = nil
-    PostAt(env, 12, 6) -- its auction ID never comes and nothing is known of its deposit
-    PostAt(env, 14, 6) -- the same line two seconds later
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 12346) -- (goes to the older of the two)
+    local FM, _, w, r = Session(nil)
+    PostAt(w, 7, 20)
+    Created(w)
+    w.Run(4)
+    w.Lacks("CalculateCommodityDeposit")
+    w.o.depositTaken = function() return 0 end
+    w.nextUnheard.post = true
+    PostAt(w, 12, 6) -- its auction ID never comes and nothing is known of its deposit
+    PostAt(w, 14, 6) -- the same line two seconds later
+    Created(w) -- (goes to the older of the two)
     H.same({ #Fields(r.posts[1]), #Fields(r.posts[2]), #Fields(r.posts[3]) }, { 10, 8, 7 }, "in the session: no second yet")
     local before = { r.posts[1], r.posts[2], r.posts[3] }
-    env.FireEvent("PLAYER_LOGOUT")
+    w.Fire("PLAYER_LOGOUT")
     H.eq(r.posts[1], before[1] .. "," .. B(7), "behind the auction ID and the deposit")
     H.eq(r.posts[2], before[2] .. ",,," .. B(12), "behind the auction ID: both deposit fields empty")
     H.eq(r.posts[3], before[3] .. ",,,," .. B(14), "no auction ID either")
     H.eq(FM.PostDepositKnown(r, 1), 400, "the deposit reads as before")
-    env.FireEvent("PLAYER_LOGOUT")
+    w.Fire("PLAYER_LOGOUT")
     H.eq(#Fields(r.posts[1]), 11, "written once")
 end)
 
 H.test("posts since a plan: a log capped since the post, and lines from before the second was kept", function()
-    local FM, env, _, r = Session(nil)
+    local FM, _, w, r = Session(nil)
     FM.LIMITS.postsMax = 5
     for i = 1, 104 do -- (their deposits known, FRV-226)
         r.posts[i] = table.concat({ FM.Stamp(NOW - 60), "Ada", KEY, B(1), B(450), "2", "c", "", B(400), B(400) }, ",")
     end
-    PostSettled(env, 10, 20)
-    PostSettled(env, 20, 30) -- the log drops its oldest lines
+    PostSettled(w, 10, 20)
+    PostSettled(w, 20, 30) -- the log drops its oldest lines
     H.eq(#r.posts, 5, "capped")
-    local FM2 = Reload(env)
+    local FM2 = Reload(w)
     H.eq(FM2.PostedSince(KEY, NOW + 5), 50, "both found in their new places")
     H.eq(FM2.PostedSince(KEY, NOW + 15), 30, "each with its own second")
     H.eq(FM2.PostedSince(KEY, NOW - 60), 50, "a line without its second does not count in the minute asked for")

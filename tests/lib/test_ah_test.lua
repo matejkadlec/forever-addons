@@ -599,6 +599,10 @@ H.test("test AH: your auctions: a named ID, the time left, a sold part, a varian
     H.eq(w.MyExpires(702), true, "it runs out")
     H.eq(w.Owned(10), true, "the list is asked for again")
     H.same({ #Rows(), w.mail[#w.mail].why }, { 2, "expired" }, "rows, mail")
+    w.MyAuction(GLADIUS, nil, 1, 8, { id = 703, sold = true, bid = 4200 })
+    w.Owned(10)
+    local won = w.api.GetOwnedAuctionInfo(w.api.GetNumOwnedAuctions())
+    H.same({ won.auctionID, won.status, won.buyoutAmount == nil, won.bidAmount }, { 703, 1, true, 4200 }, "one without a buyout, sold for a bid")
 end)
 
 H.test("test AH: a cancel can cost gold, be forbidden, or happen without a word; the throttle can stay busy", function()
@@ -644,6 +648,7 @@ H.test("test AH: a post takes the units of its own variant, never bound ones; th
     local money = w.money
     Post(w, "PostItem", 3, 1, 9000)
     w.Settle(10)
+    H.same(w.Calls("PostItem")[1].post, { slot = 3, variant = GORILLA }, "the slot and the variant it named")
     H.same({ money - w.money, w.server.posted[1].variant, InBags(w, GLADIUS) }, { 7, GORILLA, 3 }, "gold, posted, left")
     w.Lacks("CalculateItemDeposit")
     H.eq(w.api.CalculateItemDeposit, nil, "a client without the calculator")

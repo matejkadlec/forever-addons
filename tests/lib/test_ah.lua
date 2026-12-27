@@ -493,7 +493,7 @@ local function World(env, options, strict)
     -- more:
     --   id        the auction ID a test names
     --   variant   its "of the ..." suffix
-    --   bid       its starting bid
+    --   bid       its starting bid (of a sold one: the bid it went for; unit nil: it had no buyout)
     --   left      the seconds it has left
     --   sold      true: its sold row, until its mail goes out in `left` seconds (an hour); it can have the ID of one that
     --             still runs: a part of a stack was sold. Returns the sale
@@ -503,7 +503,7 @@ local function World(env, options, strict)
         Check(item, more.variant, not more.sold and more.id)
         if more.sold then
             local sale = { id = more.id, item = item, variant = more.variant, unit = unit, qty = qty or 1, link = more.link,
-                at = env.clock - 3600 + (more.left or 3600) }
+                bid = more.bid, at = env.clock - 3600 + (more.left or 3600) }
             if not sale.id then
                 S.nextId = S.nextId + 1
                 sale.id = S.nextId
@@ -1053,7 +1053,7 @@ local function World(env, options, strict)
         for _, sale in ipairs(S.sales) do
             if env.clock - sale.at < 3600 then
                 rows[#rows + 1] = { auctionID = sale.id, itemKey = KeyOf(sale), itemLink = sale.link or LinkOf(sale.item, sale.variant),
-                    status = 1, quantity = sale.qty, buyoutAmount = sale.unit * sale.qty, bidAmount = nil, bidder = "Buyer",
+                    status = 1, quantity = sale.qty, buyoutAmount = sale.unit and sale.unit * sale.qty, bidAmount = sale.bid, bidder = "Buyer",
                     timeLeftSeconds = math.max(0, sale.at + 3600 - env.clock), timeLeft = 1 }
             end
         end
@@ -1088,6 +1088,8 @@ local function World(env, options, strict)
     local function Post(call, loc, duration, units, unit, bid)
         local s = Slot(loc)
         Called(call, s and s.id, duration, units, unit)
+        -- what the call named besides: the bag slot, the starting bid, the variant in the slot (w.Calls(name)[n].post)
+        w.calls[#w.calls].post = { slot = loc and loc.slot, bid = bid, variant = s and s.variant }
         if not s then return false end
         local id, hours = s.id, ({ 2, 8, 24 })[duration] or 8
         if w.postNeedsConfirm then
@@ -1142,14 +1144,16 @@ local function World(env, options, strict)
     end
     api.PostCommodity = function(loc, duration, units, unit) return Post("PostCommodity", loc, duration, units, unit) end
     api.PostItem = function(loc, duration, units, bid, buyout) return Post("PostItem", loc, duration, units, buyout, bid) end
-    local function ConfirmPost(call)
-        Called(call)
+    local function ConfirmPost(call, loc, duration, units, unit, bid)
+        local s = Slot(loc)
+        Called(call, s and s.id, duration, units, unit)
+        w.calls[#w.calls].post = { slot = loc and loc.slot, bid = bid, variant = s and s.variant }
         local p = C.confirmPost
         C.confirmPost = nil
         if p then w.SendPost(p.call, p.id, p.hours, p.units, p.unit, p.bid, p.duration, p.variant) end
     end
-    api.ConfirmPostCommodity = function() ConfirmPost("ConfirmPostCommodity") end
-    api.ConfirmPostItem = function() ConfirmPost("ConfirmPostItem") end
+    api.ConfirmPostCommodity = function(loc, duration, units, unit) ConfirmPost("ConfirmPostCommodity", loc, duration, units, unit) end
+    api.ConfirmPostItem = function(loc, duration, units, bid, buyout) ConfirmPost("ConfirmPostItem", loc, duration, units, buyout, bid) end
 
     ---- cancelling
 
