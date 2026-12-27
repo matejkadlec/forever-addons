@@ -70,7 +70,7 @@ end
 
 -- The AddOn logged in at the AH with a plan of two picks that both buy Heavy Leather, the marketplace on Picks
 local function World()
-    local w = AH.New({ frame = 0.1, money = 10000000, items = ITEMS, wholeSeconds = true }) -- 1000g
+    local w = AH.New({ strict = true, frame = 0.1, money = 10000000, items = ITEMS, wholeSeconds = true }) -- 1000g
     local FM, env = w.FM, w.env
     -- what the AddOn asked of the AH: ah.started, ah.confirmed { item, units }, ah.bids { auction, amount }, ah.cancelled how often
     local asked = { started = "StartCommoditiesPurchase", confirmed = "ConfirmCommoditiesPurchase", bids = "PlaceBid" }

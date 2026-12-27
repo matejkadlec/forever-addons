@@ -1275,7 +1275,7 @@ end
 function T.New(options)
     local FM, env = H.LoadAddon(T.ADDON, {})
     UI.Install(env)
-    local w = World(env, options)
+    local w = World(env, options, options and options.strict) -- (strict: a Lua error of the AddOn ends the test, as in a small world)
     w.FM = FM
     local o, C, Fire, Safe, ITEMS = w.o, w.client, w.Fire, w.Safe, w.items
 

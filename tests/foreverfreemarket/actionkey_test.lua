@@ -20,7 +20,7 @@ local TABS = { { "buy", "ForeverMarket_Buy" }, { "sell", "ForeverMarket_Sell" },
 -- The AddOn logged in at an open Auction House. w.Key(): the key on the binding; w.Down(), w.Up(): the key pressed and
 -- released as the client does it, nothing while no binding is there; w.clicks: what ran, by page
 local function World(open)
-    local w = AH.New({ frame = 0.1, money = 1000000 })
+    local w = AH.New({ strict = true, frame = 0.1, money = 1000000 })
     local FM, env = w.FM, w.env
     w.clicks = {}
     env.GetCurrentKeyBoardFocus = function() return w.focus end

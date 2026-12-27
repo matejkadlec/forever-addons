@@ -1008,6 +1008,7 @@ The defaults (`AH.DEFAULTS`) are the measured AH on a good hour, without a fault
 | `frame` | Seconds per frame | 0.05 | assumed (20 frames a second) |
 | `money` | The player's gold in copper | 5000g | |
 | `wholeSeconds` | `time()` gives whole seconds, `GetTime()` goes on in frames | off: both read the test's clock with its fractions | the client's `time()` has whole seconds; on for a test that compares a log's second with a plan's |
+| `strict` | A Lua error of the AddOn ends the test at once, for a test that does not read `w.errors` | off for `AH.New`; `AH.With` always does | |
 | `items` | More items of the AH, `[id] = { name, stack, ... }` as in `AH.ITEMS`; `AH.Goods({ [2319] = "Medium Leather" })` makes them from names | none | |
 | `delay` | `[kind]` = shortest, median and longest seconds to an answer | `search` 0.09 / 0.15 / 0.68, `quote` 0.10 / 0.15 / 0.60, `confirm` 0.11 / 0.20 / 0.77, `bid` 0.20 / 0.46 / 1.20 | measured (FRV-617; `bid`: FRV-1035) |
 | | | `browse`, `post`, `cancel` 0.15 / 0.30 / 1.00, `owned` 0.10 / 0.25 / 0.90 | assumed |
