@@ -1027,6 +1027,10 @@ The defaults (`AH.DEFAULTS`) are the measured AH on a good hour, without a fault
 | `bidNeedsList` | A `PlaceBid` for an auction of another item than the one searched last does nothing | on | measured (FRV-1123) |
 | `quoteDearer`, `w.nextDearer` | A commodity's quote is that much dearer a unit than its list | 0 | measured: 14 of 208 quotes were dearer (FRV-1035); by how much: assumed |
 | `confirmKeepsQuote` | A confirm that has left is answered by the quote it left with, whatever the client starts or cancels meanwhile | off | assumed |
+| `bidAnswer` | The event that tells of a bid taken under the buyout: `"notification"`, `"formatted"`, `"list"` (`BIDS_UPDATED`), `"completed"` or `"none"` | `"notification"` | assumed: which one the client sends is open ([`docs/forever-api-notes.md`](../docs/forever-api-notes.md)), so a test of a bid goes through all of them |
+| `bidTellsMoney` | `PLAYER_MONEY` fires for the gold a bid takes | on | assumed |
+| `batch` | `["item"]`, `["commodity"]`, `["browse"]` = the rows an answer brings at most: `HasFull...Results` is false until the `RequestMore...` calls brought the rest | every row at once | source; how many rows: nobody knows |
+| `w.unnamed` | The client has not loaded the items' names yet (`GetItemKeyInfo` gives nil) | off | source (`Nilable`) |
 | `w.nextBlocked[function]` | The client does not allow the next start or confirm of a commodity's purchase (`"BLOCKED"`, `"FORBIDDEN"`): its event comes while the call runs, nothing is sent | never | assumed; the AddOn reads it so (`scan/sniper/Buying.lua`) |
 | `saleFiresCanceled` | `AUCTION_CANCELED` fires for a sale of yours too, also of a part of a stack, next to the AH's word on it (`AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION`, which always fires) | on | measured: 832 of 983, the word first in 742 (FRV-826) |
 | `sellSearchOfGear` | `SendSellSearchQuery` of a bare gear ID is answered | off | measured: 1 of 190 (FRV-1035) |
@@ -1052,7 +1056,7 @@ tests/ahrandom.sh all 1 40 /tmp/traces   # every profile, with a trace of each k
 A test never builds a `C_AuctionHouse` of its own, nor replaces one of its functions: a check in `run.sh` fails when one does (FRV-1043). Its list holds the files that still wait for their move, each with its ticket; no file is added to it.
 
 1. The whole AddOn: `AH.New(options)`, as above. Only some of its files: `AH.With({ "core/Core.lua", ... }, options)`, where nothing happened yet: the test logs in and opens the AH. The sniper: `Sn.World` of `lib/ah_sniper.lua`
-2. Say what is there: `w.List(item, { { unit, units }, ... })` is everything others list of it, `w.OtherPosts`, `w.OtherBuys` and `w.MyAuction` change it, `w.Costs(item, units, total)` sets what the server charges
+2. Say what is there: `w.List(item, { { unit, units }, ... })` is everything others list of it, `w.OtherPosts`, `w.OtherBuys` and `w.MyAuction` change it, `w.Costs(item, units, total)` sets what the server charges. A row can also hold `bid` (the starting bid; without a price it is an auction without a buyout), `variant` (the suffix of an "of the ..." one, named in the item's `variants`) and `together` (units under one auction ID); `w.OtherBids(id, amount)` is another player's bid
 3. Let the player act: `w.Click(button)` or the AddOn's own function, then `w.Run(seconds)`, or `w.Until(fn, seconds)` for an answer. `w.Search(item)` is anyone's search, `w.Settle()` waits until the next message may go
 4. A fault is a knob, set right before the call it is for: `w.nextLate.quote = 12`, `w.nextLost.confirm = true`. An event of the AH is never fired by hand: the server does what brings it
 5. Compare what the player sees or has with `w.server`, `w.money` and `w.Calls(name)`. A time is a range, or read when the event comes: an answer takes as long as the seed says
