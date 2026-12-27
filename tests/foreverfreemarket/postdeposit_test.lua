@@ -1,7 +1,7 @@
 -- ForeverFreeMarket: a post's deposit as it was really paid (FRV-226). scan/Ledger.lua (the post line's two deposit
 -- fields), trade/Cost.lua (FM.PostDepositKnown), scan/Worth.lua (FM.PostDeposit) and trade/Performance.lua.
 -- Rules:
---   * a post line is "t,char,key,qty,unit,duration,kind[,auctionID[,paid,calc]]": paid = the gold that left you after
+--   * a post line is "t,char,key,qty,unit,duration,kind[,auctionID[,paid,calc[,second]]]": paid = the gold that left you after
 --     the post, calc = what the client's calculator said at the post (a commodity at least 1c, also under 1s: the AH
 --     no longer takes the 1s floor since 2026-11-18, FRV-242). A line only grows at its end; a post whose auction ID
 --     never came has an empty one
@@ -14,12 +14,15 @@
 --     2026-11-18 06:11 CET and 1c since; single auctions: the deposit most mails name); else the rule (FM.Deposit) as
 --     of the post's own time
 --   * every reader of the line copes with the two fields (they come after the auction ID)
+--   * second = the seconds into the stamp's minute, written at the logout behind the other fields: a plan's picks count the
+--     posts made after it, to the second, in the session of the post and after a /reload alike (FRV-893)
 local H = require("harness")
 local F = require("fixtures")
 
 local B = F.Base36
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/AHTraffic.lua", "scan/Ledger.lua", "scan/Worth.lua",
-    "scan/Characters.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Basis.lua", "trade/Performance.lua" }
+    "scan/Characters.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Basis.lua", "trade/Performance.lua",
+    "trade/PickState.lua" }
 local NOW = 1795100040 -- epoch seconds, a whole minute
 local CUT = 1794978660 -- 2026-11-18 06:11 CET (05:11 UTC): the first post seen without the 1s floor
 local LAST_FLOOR = CUT - (7 * 60 + 42) * 60 -- 2026-11-17 22:29 CET: the last post seen with it
@@ -27,10 +30,10 @@ local CLOTH, CLOTH_NAME = 4338, "Mageweave Cloth"
 local PANTS, PANTS_NAME = 7349, "Fine Leather Pants"
 
 -- A session of "Ada" at the AH. state.gold = her gold, state.calc = what the calculator answers per post
-local function Session(saved)
+local function Session(saved, clock)
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
     local state = { gold = 1000000, calc = { commodity = 400, item = 165 } }
-    env.clock = NOW
+    env.clock = clock or NOW
     env.ForeverMarketDB = saved
     env.UnitName = function() return "Ada" end
     env.UnitNameUnmodified = function() return "Ada" end
@@ -316,6 +319,114 @@ H.test("post deposit: without a calculator and without a fall the line stays as 
     state.Wait(3)
     H.eq(#Fields(r.posts[1]), 8, "nothing known: nothing added")
     H.eq(FM.PostDepositKnown(r, 1), nil, "and the rule says the deposit")
+end)
+
+---------------------------------------------------------------- since a plan, to the second (FRV-893)
+
+local KEY = tostring(CLOTH)
+
+-- The next session on the saved data of the one before, five minutes later: a /reload
+local function Reload(env)
+    env.FireEvent("PLAYER_LOGOUT")
+    return Session(env.ForeverMarketDB, env.clock + 300)
+end
+
+local function PostAt(env, second, qty)
+    env.clock = NOW + second
+    env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, qty, 450)
+end
+
+-- The same with the AH's answer, its deposit settled 4 seconds later
+local lastID = 50000
+local function PostSettled(env, second, qty)
+    PostAt(env, second, qty)
+    lastID = lastID + 1
+    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", lastID)
+    env.clock = env.clock + 4
+    env.FlushTimers()
+end
+
+H.test("posts since a plan: a Stock pick's units posted in the minute of its plan still count after a /reload", function()
+    local FM, env = Session(nil)
+    FM.PickPosted = function() end -- (no plan is shown: the pick below stands for the accepted one)
+    local plan = NOW + 5
+    PostAt(env, 20, 20)
+    local pick = { key = KEY, kind = "stock", amount = 20, listUnits = 20, planAt = plan, goalFrom = plan, frozen = true,
+        frozenAt = plan + 15, accepted = plan + 15, char = "Ada" }
+    for session = 1, 3 do
+        local what = "session " .. session .. ": "
+        H.eq(FM.PostedSince(KEY, plan, "Ada"), 20, what .. "the units listed since the plan")
+        H.same({ FM.PickGoal(pick) }, { 20, 20 }, what .. "20 of 20")
+        H.eq(FM.PickDone(pick), true, what .. "completed")
+        H.eq(FM.PostedSince(KEY, plan, "Bob"), 0, what .. "another character's pick has none of them")
+        H.eq(FM.PostsSince(plan), 1, what .. "one post for Refresh's tooltip")
+        FM, env = Reload(env)
+        FM.PickPosted = function() end
+    end
+end)
+
+H.test("posts since a plan: a post before the plan in the same minute never counts, one in its second does", function()
+    local FM, env = Session(nil)
+    PostSettled(env, 5, 20)
+    PostSettled(env, 30, 7)
+    PostSettled(env, 70, 3)
+    for session = 1, 2 do
+        local function Since(second) return FM.PostedSince(KEY, NOW + second, "Ada") end
+        local what = "session " .. session
+        H.same({ Since(0), Since(5), Since(6), Since(30), Since(31), Since(60), Since(71) }, { 30, 30, 10, 10, 3, 3, 0 }, what .. ": units")
+        -- (what a pick's links read as posted between two plans, trade/PickLinks.lua)
+        H.eq(Since(3) - Since(20), 20, what .. ": between two plans of one minute")
+        H.same({ FM.PostsSince(NOW), FM.PostsSince(NOW + 6), FM.PostsSince(NOW + 71) }, { 3, 2, 0 }, what .. ": posts")
+        if session == 1 then FM, env = Reload(env) end
+    end
+end)
+
+H.test("posts since a plan: a /reload within the minute, the posts of both sessions count", function()
+    local FM, env = Session(nil)
+    PostAt(env, 10, 20)
+    env.FireEvent("PLAYER_LOGOUT")
+    local FM2, env2 = Session(env.ForeverMarketDB, NOW + 30)
+    PostAt(env2, 40, 20) -- the same line but for its second
+    H.eq(FM2.PostedSince(KEY, NOW + 5), 40, "both")
+    H.eq(FM2.PostedSince(KEY, NOW + 20), 20, "the later one")
+    local FM3 = Reload(env2)
+    H.same({ FM3.PostedSince(KEY, NOW + 5), FM3.PostedSince(KEY, NOW + 20) }, { 40, 20 }, "after the next /reload too")
+end)
+
+H.test("posts since a plan: the logout writes the second behind whatever the line has, one per post", function()
+    local FM, env, state, r = Session(nil)
+    PostAt(env, 7, 20)
+    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 12345)
+    state.Pay(400)
+    env.C_AuctionHouse.CalculateCommodityDeposit = nil
+    PostAt(env, 12, 6) -- its auction ID never comes and nothing is known of its deposit
+    PostAt(env, 14, 6) -- the same line two seconds later
+    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 12346) -- (goes to the older of the two)
+    H.same({ #Fields(r.posts[1]), #Fields(r.posts[2]), #Fields(r.posts[3]) }, { 10, 8, 7 }, "in the session: no second yet")
+    local before = { r.posts[1], r.posts[2], r.posts[3] }
+    env.FireEvent("PLAYER_LOGOUT")
+    H.eq(r.posts[1], before[1] .. "," .. B(7), "behind the auction ID and the deposit")
+    H.eq(r.posts[2], before[2] .. ",,," .. B(12), "behind the auction ID: both deposit fields empty")
+    H.eq(r.posts[3], before[3] .. ",,,," .. B(14), "no auction ID either")
+    H.eq(FM.PostDepositKnown(r, 1), 400, "the deposit reads as before")
+    env.FireEvent("PLAYER_LOGOUT")
+    H.eq(#Fields(r.posts[1]), 11, "written once")
+end)
+
+H.test("posts since a plan: a log capped since the post, and lines from before the second was kept", function()
+    local FM, env, _, r = Session(nil)
+    FM.LIMITS.postsMax = 5
+    for i = 1, 104 do -- (their deposits known, FRV-226)
+        r.posts[i] = table.concat({ FM.Stamp(NOW - 60), "Ada", KEY, B(1), B(450), "2", "c", "", B(400), B(400) }, ",")
+    end
+    PostSettled(env, 10, 20)
+    PostSettled(env, 20, 30) -- the log drops its oldest lines
+    H.eq(#r.posts, 5, "capped")
+    local FM2 = Reload(env)
+    H.eq(FM2.PostedSince(KEY, NOW + 5), 50, "both found in their new places")
+    H.eq(FM2.PostedSince(KEY, NOW + 15), 30, "each with its own second")
+    H.eq(FM2.PostedSince(KEY, NOW - 60), 50, "a line without its second does not count in the minute asked for")
+    H.eq(FM2.PostedSince(KEY, NOW - 61), 53, "from the minute before it does")
 end)
 
 ---------------------------------------------------------------- posts without the fields: the sale mails

@@ -4,12 +4,14 @@ local _, FM = ...
 -- sale invoices from the mailbox and your gold. This is the ground truth for "how fast does my
 -- stuff sell at which price".
 --
--- R.posts    "t,char,key,qty,unit,duration,kind[,auctionID[,paid,calc]]"    kind: i item, c commodity, b bid only
+-- R.posts    "t,char,key,qty,unit,duration,kind[,auctionID[,paid,calc[,second]]]"  kind: i item, c commodity, b bid only
 --            paid, calc (1.70, FRV-226) = the post's deposit: paid the gold that left you after the post (empty when
 --            that could not be told), calc what the client's calculator said at the post (a commodity at least 1c;
 --            1.70 to 1.75 raised it to the 1s the AH no longer took since 2026-11-18, FRV-242, and those lines keep
 --            it). A line only grows at its end (trade/Pool.lua's mark of the newest post relies on it): the
 --            auction ID, then both deposit fields together; without an auction ID its field is empty
+--            second (1.245.4, FRV-893) = the seconds into the stamp's minute, written at the logout behind the others,
+--            empty ones for what the line lacks (scan/PostTimes.lua); none in the lines of the session that runs
 -- R.events   "t,char,kind,..."
 --              chat:  sold | expired | removed | won | outbid  ,itemName
 --              owned: osold | ocancel | ogone ,key,qty,buyout,auctionID,prev[,s[,nth[,mail]]]  (prev = the list
@@ -277,7 +279,7 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
     local base = table_concat({ FM.Stamp(), FM.PlayerName(), key, Enc(quantity), Enc(unit),
         tostring(duration or ""), kind }, ",")
     posts[#posts + 1] = base
-    L.NotePost({ t = FM.Now(), key = key, n = quantity })
+    L.NotePost(house, base)
     pendingPosts[#pendingPosts + 1] = { index = #posts, at = GetTime(), house = house }
     moneyLast = Money() or moneyLast
     openPost = { index = #posts, base = base, at = GetTime(), house = house, calc = CalculatedDeposit(itemLocation, key, duration, quantity, kind),

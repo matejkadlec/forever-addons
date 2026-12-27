@@ -15,7 +15,7 @@
 # its size then as its ceiling.
 
 addons/ForeverFreeMarket/core/Store.lua lines 1503
-addons/ForeverFreeMarket/scan/Ledger.lua lines 1526
+addons/ForeverFreeMarket/scan/Ledger.lua lines 1505
 addons/ForeverFreeMarket/scan/Worth.lua lines 1865
 addons/ForeverFreeMarket/trade/calc/Pass.lua function FM.StartTrade 479
 addons/ForeverFreeMarket/trade/Farm.lua lines 1949

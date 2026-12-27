@@ -99,6 +99,17 @@ H.test("saved plan: a /reload and a restart show the plan as it was", function()
     end
 end)
 
+H.test("saved plan: the second the logout writes into a post's line is no change (FRV-893)", function()
+    local FM, env = First()
+    local r = FM.R()
+    local line = table.concat({ FM.Stamp(), FM.PlayerName(), "201", FM.Enc(1), FM.Enc(5000), "2", "i" }, ",")
+    r.posts[#r.posts + 1] = line
+    FM.ledger.NotePost(nil, line)
+    FM = Again(FM, env)
+    H.eq(#FM.Split(FM.R().posts[#FM.R().posts], ","), 11, "written")
+    Same(FM, "the next session")
+end)
+
 H.test("saved plan: a session that never opens the marketplace hands it on", function()
     local FM, env = First()
     local at, plan = FM.trade.pickAt, Plan(FM)
