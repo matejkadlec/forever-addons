@@ -5572,7 +5572,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   * **Your cancels** (1.227, FRV-1007): background work also waits while a cancel is on its way and a moment after a click on
     Cancelling, since a search keeps the AH's throttle busy for it. Asked ones and the sniper go on
   * **At least half of the time is yours** (1.244, FRV-1041): after each background search the next one waits as long as that one
-    kept the AH busy, from its send to the throttle's "ready". Asked ones do not wait for it
+    kept the AH busy, from its send to the throttle's "ready". Asked ones do not wait for it. A search the game did nothing
+    with (no answer, the throttle free) starts no rest (1.245.9, FRV-1202)
   * While the sniper snipes, the list
   goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s since it was asked and
   since the last request went out: the sniper and the list take turns (since 1.168 each request waits up to 30 s while a

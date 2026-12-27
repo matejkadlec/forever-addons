@@ -857,3 +857,48 @@ H.test("search queue: an empty answer under a guessed key is no word that nothin
     H.same(w.Keys()[4], "search 19044 60", "(by that key)")
     H.eq(FM.live["19044"] and #FM.live["19044"].ladder, 0, "none listed")
 end)
+
+---------------------------------------------------------------- FRV-1202
+
+H.test("a background search the client did nothing with does not hold the next ones back", function()
+    local w = AH.New({ strict = true, items = AH.Goods({ [1] = "Good 1", [2] = "Good 2", [3] = "Good 3" }) })
+    local FM = w.FM
+    w.Open()
+    w.Run(5)
+    w.o.mute.search = 1
+    FM.SearchRequest("1", "c", "undercut")
+    w.Run(7) -- both searches without an answer
+    w.o.mute.search = 0
+    w.Run(300)
+    FM.SearchRequest("2", "c", "sell", true) -- a row looked at: its READY starts no rest
+    w.Run(2)
+    FM.SearchRequest("3", "c", "undercut")
+    local from = w.env.clock
+    w.Until(function() return FM.SearchRequestEnded("3", "undercut") ~= nil end, 1000)
+    H.eq(w.env.clock - from < 5, true, "goes out within 5 s")
+end)
+
+H.test("search queue: nor does one whose asker left before it ended (FRV-1202)", function()
+    local FM, _, w = Load()
+    w.nextMute.search = true
+    FM.SearchRequest("1", "c", "undercut")
+    FM.SearchRequestDrop("undercut")
+    w.Run(60)
+    FM.SearchRequest("2", "c", "sell", true)
+    w.Run(2)
+    FM.SearchRequest("3", "c", "undercut")
+    H.same({ #w.Sent(), w.Sent()[3][2] }, { 3, 3 }, "at once")
+end)
+
+H.test("search queue: a slow answer, after the 3 s of its search, still gives the AH its rest (FRV-1041, FRV-1202)", function()
+    local FM, _, w = Load()
+    w.nextLate.search = 4 -- the throttle stays busy until then
+    FM.SearchRequest("1", "c", "undercut")
+    FM.SearchRequest("2", "c", "undercut")
+    w.Run(5)
+    H.same({ #w.Sent(), FM.SearchRequestEnded("1", "undercut").how, w.Ready() }, { 1, "answered", true }, "(answered after 4 s, the throttle is free)")
+    H.same({ FM.SearchRequestState("2", "undercut") }, { "queued", "rest" }, "the next one waits")
+    w.UntilSent(2, 10)
+    local at = w.SentAt()
+    H.eq(at[2] - at[1] >= 8, true, "as long as the slow one took: " .. at[2] - at[1])
+end)

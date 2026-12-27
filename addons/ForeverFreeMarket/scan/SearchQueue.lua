@@ -111,7 +111,8 @@ local WATCH_REST = 120    -- ... and this long after one that got no answer
 -- an answer came late, and its rows are not read yet (FRV-792)
 local Q = { lastSent = 0, waiting = nil, requests = {}, requestSent = 0, ticker = nil, reading = {}, ended = {}, worked = nil, over = {},
     parts = {}, lone = {}, watch = nil, listAt = nil, logged = {}, credit = BURST, creditAt = 0 } -- credit: the searches saved up at creditAt (FM.SearchAllowed);
-    -- back = when the last background search went out, until the AH is ready again; restTill = no other goes out before
+    -- back = when the last background search went out, until the AH is ready again (or the search ended with the AH free: no
+    -- "ready" of its own comes then, FRV-1202); restTill = no other goes out before
 FM.searchQueue = Q -- for the tests
 
 -- The searches saved up by now, under 0 after a row of other callers' searches
@@ -379,12 +380,21 @@ local function EndReading(sig, fn)
     for _, one in ipairs(all) do fn(one) end
 end
 
+-- The AH's throttle takes no message now
+local function ThrottleBusy()
+    local ah = C_AuctionHouse
+    return ah.IsThrottledMessageSystemReady ~= nil and not ah.IsThrottledMessageSystemReady()
+end
+
 -- What ran out of time: a search without an answer, an answer whose rows nobody read
 local function Expire()
     local now = GetTime()
     local w = Q.waiting
     if w and now - w.sent >= RESULT_TIMEOUT then
         Q.waiting = nil
+        -- (the client did nothing with it: the next "ready" is another message's, minutes later too. While the throttle is
+        -- busy the answer is only slow: its own "ready" still starts the rest)
+        if not ThrottleBusy() then Q.back = nil end
         if w.request then
             Log(w.request, "no answer")
             SearchOver(w.request, "silent")
@@ -473,7 +483,7 @@ function FM.SearchHeld(gap)
     if FM.AHSearchWaits and FM.AHSearchWaits() then return "answer" end -- a click's (ui/AHButton.lua)
     local ah = C_AuctionHouse
     if not (ah and ah.SendSearchQuery and ah.MakeItemKey) then return "none" end
-    if ah.IsThrottledMessageSystemReady and not ah.IsThrottledMessageSystemReady() then return "throttle" end
+    if ThrottleBusy() then return "throttle" end
     return nil
 end
 
@@ -916,10 +926,10 @@ local function Tick()
     end
     Expire()
     -- the next rows of a browse answer, as soon as the AH takes the request
-    local w, ah = Q.waiting, C_AuctionHouse
-    if w and w.more and not (ah.IsThrottledMessageSystemReady and not ah.IsThrottledMessageSystemReady()) then
+    local w = Q.waiting
+    if w and w.more and not ThrottleBusy() then
         w.more, w.sent = nil, GetTime()
-        pcall(ah.RequestMoreBrowseResults)
+        pcall(C_AuctionHouse.RequestMoreBrowseResults)
     end
     AnswerFromPage()
     if not Q.requests[1] or SniperHasAH() or FM.SearchHeld(nil) then return end
