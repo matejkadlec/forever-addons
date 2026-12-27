@@ -441,7 +441,7 @@ function ns.PutRecipe(info, count, beforeID)
         ns.PlaceBefore(P.queue, row.recipeID, beforeID)
     end
     P.note = nil
-    if ns.GetDB().autoOpen and ns.ShowPanel then
+    if ns.GetDB().openOnAdd and ns.ShowPanel then
         ns.ShowPanel()
     end
     ns.Refresh()
