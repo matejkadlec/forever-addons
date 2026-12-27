@@ -577,8 +577,9 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
         if not c then return nil, "the numbers now have no such pick of it" end
         local yours = n ~= nil and not own
         if n == nil then
+            -- (a Stock pick's amount is what you hold, it makes or buys none)
             local free, reason = FM.PicksAlone(c)
-            local more = free and math_floor(tonumber(free.amount) or 0) or 0
+            local more = free and free.amountEdit and math_floor(tonumber(free.amount) or 0) or 0
             if more < 1 then return nil, reason or "the plan has no number for it now" end
             n = done + more
         end
@@ -630,7 +631,7 @@ function FM.PreviewPick(out, ctx, key, from, n, prices)
         end
         local own
         local first = FM.PicksAlone(c)
-        if first and (tonumber(first.amount) or 0) >= 1 then own = math_floor(first.amount) end
+        if first and first.amountEdit and (tonumber(first.amount) or 0) >= 1 then own = math_floor(first.amount) end
         n = math_max(1, math_floor(tonumber(n) or own or 1))
         e.n, e.prices = n, type(prices) == "table" and next(prices) ~= nil and prices or nil
         c.set, c.left = e, n

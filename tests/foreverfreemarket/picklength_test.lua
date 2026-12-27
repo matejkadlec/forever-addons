@@ -246,6 +246,33 @@ H.test("pick length: a vendor resell buys new units only up to half the batch to
     H.eq(HasNote(p, "of a new one under the 8h deposit") ~= nil, true, "why")
 end)
 
+-- (review round 1 of PR 514: the 12 you hold were read as 12 to make)
+H.test("pick length: a pick that makes none because of its half gives no number to make or buy (FRV-873)", function()
+    local function Of(held, kind)
+        local FM, env = Setup({ ["301"] = 2000 })
+        Hold(FM, held, 1000)
+        local vendor = { key = "301", sell = 10000, usual = 10000, vendorUnit = 8000, offer = { where = "Vendor, Zone" }, qty = 200,
+            own = 0, sold12 = 200 }
+        local rows = kind == "vendor" and { crafts = {}, vendor = { vendor } } or { crafts = { Craft("301", 8000) } }
+        local picks, out = Plan(FM, env, rows)
+        local function Ctx() return { view = View({ ["9301"] = 8000 }), sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES } end
+        -- "Add item to Picks..." opens with the plan's own number, else with 1
+        local shown = FM.PreviewPick(out, Ctx(), "301", kind)
+        -- "Reset total amount" of an accepted pick that never had a number of the plan's
+        local old = { key = "301", from = kind, kind = kind, since = env.clock, heldOwn = held }
+        local again = FM.RemakeFrozen(out, Ctx(), old, 0, nil)
+        -- your number on the pick shown: the plan's own is kept with it
+        FM.trade = out
+        FM.ReplanPicks = function() return true end
+        H.eq(FM.AddSetPick("301", kind, 3), true, "added")
+        return { picks["301"].kind, shown.own or false, shown.n, again and again.amount or false, FM.SetPickEntry("301").planAmount or false }
+    end
+    for _, kind in ipairs({ "craft", "vendor" }) do
+        H.same(Of(12, kind), { "stock", false, 1, false, false }, kind .. ", 12 held: none")
+        H.same(Of(5, kind), { kind, 4, 4, 4, 4 }, kind .. ", 5 held: 4")
+    end
+end)
+
 H.test("pick length: the whole batch stays when half of it is no pick (FRV-873)", function()
     -- the 13 made and your 5 earn 6g 20s together, 4 and your 5 only 4g 85s
     local function Of(amount)

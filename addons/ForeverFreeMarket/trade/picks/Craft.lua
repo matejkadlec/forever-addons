@@ -550,10 +550,10 @@ local function EvaluateCraft(c, half)
     -- buyers, at the price they are listed at (a wait's at its target); its length by what they earn together (FRV-830)
     local new = (waiting and waiting.T * (1 - AH_CUT) or sellNet) - costPerItem -- what a new one earns
     local L = FM.PickListing(c, row, d, b, items, waiting and waiting.T or row.listAt or sell, new + heldGain / items, not carry and new)
-    local tried, judged = PP.P.tried, PP.P.judged
+    local tried, judged, try, past = PP.P.tried, PP.P.judged, PP.P.campTry, PP.P.pastPct
     local fewer = L.half and PP.EvaluateCraft(c, L.half)
     if fewer then return fewer end
-    PP.P.tried, PP.P.judged = tried, judged
+    PP.P.tried, PP.P.judged, PP.P.campTry, PP.P.pastPct = tried, judged, try, past
     local q = L.q
     local notes = {}
     local conf = FM.PickRisenConf(row, Confidence(row, d, b, saturation, notes, plan.trial, sell) * toolConf, notes)
