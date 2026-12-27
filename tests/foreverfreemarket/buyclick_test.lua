@@ -829,7 +829,8 @@ H.test("the Buy button: \"click again\" is for the auction you clicked, a late \
     w.LiveAuctions("2488", B)
     w.Press()
     H.eq(#ah.bids, 1, "a click meant for it buys no other")
-    w.Settle(0.6)
+    H.eq(w.Line(), "The bar just changed: look at it, then click again.", "and the bar says why")
+    w.Settle(1.1)
     w.Draw()
     H.same({ w.Line():find("Not bought: it is not listed any more.", 1, true), w.Next() }, { 1, 12 }, w.Line())
     H.same(Errors(w), {}, "no error in the chat")
@@ -857,6 +858,7 @@ H.test("a click on a line of the panel: a price level sets Units and Up to, an a
     -- not while a purchase is on its way
     w.Press()
     H.same({ FM.BuyLineClick(Lines()[3]), Form().units }, { false, 5 }, "the bar shows what was asked for")
+    H.eq(w.Line(), "A purchase is on its way: choose again when it is answered.", "and says so")
     w.Quote(500, 5)
     env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
     w.Settle(1)

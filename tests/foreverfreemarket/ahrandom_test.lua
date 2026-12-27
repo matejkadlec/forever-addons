@@ -8,47 +8,21 @@
 --   * the same profile and seed give the same trace
 
 local H = require("harness")
-local AH = require("test_ah")
-local Sc = require("ah_scene")
 local Random = require("ah_random")
 
 local STEPS = 150
-local SACK = 4499 -- Huge Brown Sack, sold one per auction
 -- The seeds of each profile; more of them by hand: tests/ahrandom.sh
 local SEEDS = {
     measured = { 2, 9, 13 }, slow = { 2, 9 }, lossy = { 1, 15 }, drops = { 1, 2, 7 },
     mute = { 4, 9, 30 }, errors = { 3, 4, 10 }, ghosts = { 1, 2 }, evening = { 2, 20, 25 },
 }
 
--- One finding is rare (1 of 320 runs), so any change could move it out of the seeds. It has a story of its own that says
--- whether it is still there
--- A post of two single auctions whose second message the server never answers: the AH counts as busy after 45 quiet seconds
-local function PostingSeveral()
-    local w = AH.New({ seed = 41, settings = { undercutOnOpen = false } })
-    w.Give(SACK, 2)
-    w.OtherPosts(SACK, 80000, 1, "Seller1")
-    w.Open("sell")
-    w.Run(4)
-    w.FM.SellSelect(tostring(SACK))
-    assert(w.Until(function() return Sc.Sell(w).enabled end, 15), "Post is on: " .. Sc.Sell(w).note)
-    w.Click(Sc.Sell(w).post, "Post")
-    assert(w.Until(function() return #w.server.posted == 1 end, 5), "the first of the two is posted")
-    w.nextLost.post = true
-    w.Run(45)
-    return #w.server.posted == 1 and w.FM.AHBusyReason() ~= nil
-end
-
--- The open findings of FRV-1035 (its result, part 4), each with the ticket that fixes it: kind and text as the run says them
+-- The open findings, each with the ticket that fixes it (those of FRV-1035 are all fixed: FRV-1041 took the last ones out). One is
+-- { kind = "busy", text = "Post: ...", ticket = "FRV-<n>", profile = "measured", seeds = { 6, 17 } }: kind and text as the run says them
 -- (a part of the text is enough), and where else it was seen (profile, seeds), tried when the seeds above do not show it: a
--- change of anything in a run moves its later steps, so a finding can wander to other seeds without being fixed. story = the
--- function above that decides for a rare one
-local KNOWN = {
-    { kind = "silent", text = "Post: the click did nothing and nothing was said", ticket = "FRV-1041", profile = "measured", seeds = { 6, 17, 18 } },
-    { kind = "busy", text = "Post: the button went grey between the look and the click", ticket = "FRV-1041", profile = "evening", seeds = { 1, 11, 14 } },
-    { kind = "busy", text = "Post: the click did nothing:  The AH is busy", ticket = "FRV-1041", profile = "errors", seeds = { 9, 16, 24 } },
-    { kind = "stuck", text = "purchases are held after 45 quiet seconds", ticket = "FRV-1041", profile = "drops", seeds = { 16, 24, 31 } },
-    { kind = "stuck", text = "the AH counts as busy after 45 quiet seconds: posting several auctions", ticket = "FRV-1041", story = PostingSeveral },
-}
+-- change of anything in a run moves its later steps, so a finding can wander to other seeds without being fixed. story = a
+-- function that decides for a rare one: true while it is still there
+local KNOWN = {}
 
 local function Known(finding)
     for _, known in ipairs(KNOWN) do

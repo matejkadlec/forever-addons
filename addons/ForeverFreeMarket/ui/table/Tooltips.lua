@@ -1193,7 +1193,7 @@ local function RowTooltipLines(tip, tab, row, view, watch, above)
         return
     end
     if tab.sell then
-        FM.SellTooltipLines(TT, row, above) -- the Sell tab's own lines (FRV-50, ui/Sell.lua)
+        FM.SellTooltipLines(TT, row, above) -- the Sell tab's own lines (FRV-50, ui/sell/Table.lua)
         TT = GameTooltip
         return
     end

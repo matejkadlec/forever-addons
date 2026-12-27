@@ -458,6 +458,11 @@ function FM.UpgradeBuyClick()
         KeepList() -- (the button read "Check", or another item was searched a moment ago)
         return false
     end
+    if FM.AHClickWaits and FM.AHClickWaits() then
+        B.note = FM.AH_LAST_CLICK
+        Render()
+        return false
+    end
     local found = B.found
     B.note = nil
     return FM.PurchaseAuction({ owner = "upgrade", on = OnPurchase, key = B.row.key, row = B.row, token = B.token, units = 1,

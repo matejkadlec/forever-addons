@@ -1,4 +1,4 @@
--- ForeverFreeMarket ui/Sell.lua with trade/calc/SellShare.lua's FM.SellListAt / FM.SellDuration: the Sell tab (FRV-50).
+-- ForeverFreeMarket ui/sell/ with trade/calc/SellShare.lua's FM.SellListAt / FM.SellDuration: the Sell tab (FRV-50).
 -- Rules:
 --   * one row per item of your bags that can go to the AH: soulbound, bind on pickup and quest items never show; the
 --     units of all its stacks summed, the bank's in the row tooltip
@@ -39,9 +39,9 @@
 local H = require("harness")
 local F = require("fixtures")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "scan/Search.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/AHTraffic.lua", "scan/AHClicks.lua", "scan/Ledger.lua", "scan/Search.lua",
     "scan/SearchQueue.lua", "trade/sources/", "trade/Week.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/Crafts.lua", "trade/Cost.lua",
-    "trade/Variants.lua", "ui/Filters.lua", "ui/sell/", "ui/Sell.lua" }
+    "trade/Variants.lua", "ui/Filters.lua", "ui/sell/" }
 local LEATHER, SWORD, HEARTH, BOP, LINEN = 2318, 2488, 6948, 9999, 2589
 local NOW_MINUTES = 400000
 -- name, stack size, vendor sell price, bind type (1 = bind on pickup)
@@ -97,6 +97,14 @@ local function Load(bags)
             return result and result(...)
         end
     end
+    -- a post the client takes says so while its call runs (env.deaf: it does not take it)
+    local function Post(name)
+        return Record(name, function()
+            local needs = env.needsConfirm == true and not name:find("^Confirm")
+            if not needs and not env.deaf then env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_SENT") end
+            return needs
+        end)
+    end
     env.C_AuctionHouse = {
         MakeItemKey = function(id) return { itemID = id } end,
         SendSearchQuery = Record("SendSearchQuery"),
@@ -107,10 +115,10 @@ local function Load(bags)
         IsSellItemValid = function() return true end,
         CalculateCommodityDeposit = function(_, duration, n) return (duration == 3 and 9 or 3) * n end,
         CalculateItemDeposit = function(_, duration, n) return (duration == 3 and 180 or 60) * n end,
-        PostCommodity = Record("PostCommodity", function() return env.needsConfirm == true end),
-        PostItem = Record("PostItem", function() return env.needsConfirm == true end),
-        ConfirmPostCommodity = Record("ConfirmPostCommodity"),
-        ConfirmPostItem = Record("ConfirmPostItem")
+        PostCommodity = Post("PostCommodity"),
+        PostItem = Post("PostItem"),
+        ConfirmPostCommodity = Post("ConfirmPostCommodity"),
+        ConfirmPostItem = Post("ConfirmPostItem")
     }
     env.ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
     env.hidden = {}
@@ -149,6 +157,11 @@ local function Answer(FM, key, levels, own, kind)
     -- the client's result event ends the queue's wait, the capture its request
     FM.SearchAnswered(key)
     FM.SearchRead(key, #rows, true, true)
+end
+
+-- A button that changed its meaning takes no click for half a second (FRV-1041): the player looks at it
+local function Look(env)
+    env.clock = env.clock + 0.5
 end
 
 -- A text without its color codes
@@ -542,7 +555,15 @@ H.test("sell tab: a post the AH wants confirmed: Confirm, Blizzard's popup hidde
     FM.SellSelect(tostring(LEATHER))
     Answer(FM, LEATHER, { { 205, 100 } })
     FM.SellPostClicked()
-    H.same({ FM.SellPostState() }, { "confirm", "Confirm", "The AH asks to confirm this post: click Confirm." }, "Confirm")
+    H.same({ FM.SellPostState() }, { "off", "Confirm", "The AH asks to confirm this post: click Confirm.", "|cFFFF9933" }, "Confirm, not for the same double click")
+    FM.SellPostClicked()
+    H.eq(#Calls(env, "ConfirmPostCommodity"), 0, "a double click does not confirm")
+    Look(env)
+    env.CONFIRM_AUCTION_POSTING_TEXT = "This is\nfar under the usual price."
+    H.same({ FM.SellPostState() }, { "confirm", "Confirm", "The AH warns: This is far under the usual price. Confirm posts it.", "|cFFFF9933" }, "the AH's own warning")
+    env.throttle = false
+    H.eq(FM.SellPostState(), "off", "never into a busy throttle")
+    env.throttle = true
     env.hidden = {}
     env.FireEvent("AUCTION_HOUSE_POST_WARNING")
     H.eq(env.hidden[1], "AUCTION_HOUSE_POST_WARNING", "Blizzard's popup is hidden, never left to the player")
@@ -576,6 +597,8 @@ H.test("sell tab: the guards stop the post and say why", function()
     H.eq(kind, "armed", "far under the market: Post asks once more")
     FM.SellPostClicked()
     local label
+    H.eq(FM.SellPostState(), "off", "not for the same double click")
+    Look(env)
     kind, label = FM.SellPostState()
     H.same({ kind, Plain(label) }, { "post", "Post at 24s 0c?" }, "the second click posts")
     H.eq(#Calls(env, "PostItem"), 0, "nothing posted by the first click")
@@ -623,6 +646,7 @@ H.test("sell tab: while Confirm waits the bar's inputs are locked (review round 
     FM.SellUpdateBar()
     H.same({ bar.units.enabled, bar.length.enabled, bar.priceEnabled }, { false, false, false },
         "Confirm waits: units, length and price locked, so Confirm posts what the bar shows")
+    Look(env)
     FM.SellPostClicked()
     FM.SellUpdateBar()
     H.eq(bar.units.enabled, true, "open again at the click that confirms")
@@ -698,6 +722,7 @@ H.test("sell tab: while Confirm waits the bar shows that post, a new price does 
     FM.SellSelect(tostring(LEATHER))
     Answer(FM, LEATHER, { { 205, 100 } })
     FM.SellPostClicked()
+    Look(env)
     H.eq(FM.SellPostState(), "confirm", "Confirm waits")
     env.clock = env.clock + 5
     Answer(FM, LEATHER, { { 199, 100 } }) -- a new answer: List at 1s 98c now
@@ -716,6 +741,7 @@ H.test("sell tab: Confirm posts only while its slot still holds that item with i
     FM.SellSelect(tostring(LEATHER))
     Answer(FM, LEATHER, { { 205, 100 } })
     FM.SellPostClicked()
+    Look(env)
     H.eq(FM.SellPostState(), "confirm", "Confirm waits for the stack of bag 0, slot 1")
     -- the bags are sorted: slot 1 holds the sword now
     env.bags[1], env.bags[5] = env.bags[5], env.bags[1]
@@ -727,6 +753,7 @@ H.test("sell tab: Confirm posts only while its slot still holds that item with i
     env.bags = BAGS()
     env.FireEvent("BAG_UPDATE_DELAYED")
     FM.SellPostClicked()
+    Look(env)
     H.eq(FM.SellPostState(), "confirm", "a new post waits for its Confirm")
     table.remove(env.bags, 1) -- 10 of the 25 units leave, no event yet
     FM.SellPostClicked()
@@ -920,6 +947,7 @@ H.test("sell tab: a short answer without a variant nobody's scan saw: no price u
     H.same({ state, why:find("Nobody", 1, true) }, { "armed", nil }, why)
     FM.SellPostClicked()
     H.eq(#Calls(env, "PostItem"), 0, "the first click only asks")
+    Look(env)
     H.eq(FM.SellPostState(), "post", "the second posts")
     FM.sellState.armed = nil
     FM.sellState.form.price, FM.sellState.form.priceSet = 4000, true
@@ -1236,6 +1264,7 @@ H.test("sell tab: another variant in the slot drops Confirm and stops Post; a ty
     FM.SellPostState()
     FM.sellState.form.price, FM.sellState.form.priceSet = 50000, true -- 5g typed for the Eagle
     FM.SellPostClicked()
+    Look(env)
     H.eq(FM.SellPostState(), "confirm", "Confirm waits for the Eagle in slot 1")
     env.bags[1], env.bags[2] = env.bags[2], env.bags[1] -- sorted: the Monkey in slot 1
     env.FireEvent("BAG_UPDATE_DELAYED")
@@ -1331,6 +1360,7 @@ H.test("sell tab: the starting bid goes with an item's post and its confirm, fro
         if not call then return select(3, FM.SellPostState()) end
         local args = { call[3], call[4], call[5] or false, call[6] }
         if confirm then
+            Look(env)
             FM.SellPostClicked()
             local again = Calls(env, "ConfirmPostItem")[1]
             H.same({ again[2], again[3], again[4], again[5] or false, again[6] }, { call[2], unpack(args) }, "the confirm: the same arguments")

@@ -291,7 +291,7 @@ function FM.AHPageShown()
 end
 
 -- The id of the page of ours that hid in this very moment, nil for none: what showed before Blizzard's own page took its place
--- (its SetPostItem, ui/Sell.lua)
+-- (its SetPostItem, ui/sell/Events.lua)
 function FM.AHPageLeft()
     return FM.ahOpen and left.id and left.at == GetTime() and FM.AHPageShown() == nil and left.id or nil
 end

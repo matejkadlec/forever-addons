@@ -29,10 +29,17 @@ local _, FM = ...
 --     blocks (ADDON_ACTION_BLOCKED) ends buying from here until /reload, or only the action key's when its press made it
 --   * The quote and the answers name no item. They are ours while no other caller starts a purchase (FM.OnAHRequest
 --     hears every start): then ours is let go without a cancel, which would end the other one. A success is our confirm's
---     while no other caller confirmed one since; after CONFIRM_WAIT seconds without an answer for LATE_HOLD more, and only
+--     while no other caller confirmed one since; after CONFIRM_WAIT seconds without an answer for LATE_ANSWER more, and only
 --     while none was even started (FRV-1039)
+--   * What an earlier commodity purchase left open holds the next one back by time, and the hold says how long (FRV-1041). It
+--     ends as soon as the outcome shows: its answer, your gold less by exactly the quote (bought), or the item's list asked for
+--     after the confirm with your gold still there (not bought). One the client dropped (AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED)
+--     was never asked: nothing waits for it
+--   * No purchase is started while the client keeps the message of your last click (FM.AHClickWaits, scan/AHClicks.lua): it
+--     keeps one, and this call would drop it
 --   * What was just bought leaves the listings shown before the next search says so (FM.PurchaseView)
---   * The purchase log needs nothing from here: trade/Cost.lua hears a commodity's confirm, scan/Search.lua a PlaceBid.
+--   * The purchase log hears a commodity's confirm and its answer by itself (trade/Cost.lua), scan/Search.lua a PlaceBid. Only
+--     a confirm that ends without its answer is told to it (ConfirmOver): the next answer is then the next purchase's
 --     R.buyLog keeps the last LOG_MAX attempts for looking into a problem (the units, the total shown, the quote, the
 --     auction IDs), not for any number
 -- A caller gives a table { key, owner, on, ... } and gets it back in on(purchase): stage = "quote", "click", "confirm" or
@@ -43,11 +50,13 @@ local ipairs = ipairs
 local pairs = pairs
 local pcall = pcall
 local tostring = tostring
+local math_ceil = math.ceil
 local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
 local next = next
 local string_find = string.find
+local string_format = string.format
 local table_concat = table.concat
 local table_remove = table.remove
 
@@ -56,8 +65,8 @@ local QUOTE_HOLD = 30    -- a purchase given up before its quote came: no new on
 local CLICK_WAIT = 10    -- how long a quote waits for the second click when the client does not tell how long it lasts
 local CLICK_GUARD = 0.5  -- a new total shows this long before a click may take it
 local CONFIRM_WAIT = 15  -- seconds for the answer to a confirm
-local LATE_HOLD = 60     -- no new purchase this long after a confirm without an answer: its late one could be taken for it; an
-                         -- auction's late answer is heard this long
+local LATE_ANSWER = 30   -- no new purchase this long after a confirm without an answer: its late one could be taken for it
+local LATE_HOLD = 60     -- an auction's late answer is heard this long
 local BID_WAIT = 10      -- seconds for the answer to a PlaceBid
 local SETTLE = 1         -- a search sent this long after a PlaceBid finds the list as it left it (measured purchases were
                          -- answered in 0.22 to 0.99 s, FRV-1035)
@@ -76,6 +85,7 @@ local BIDS_READ = 200    -- of the client's list of your bids
 --   bid: "placed"; "gone", "refused", "noanswer", ... as an auction
 --   commodity: "dearer" (above Up to), "gold", "noquote", "stray" (not this purchase's quote), "unavailable", "expired"
 --     (no second click in time), "failed" (the server refused the confirm), "other" (another purchase took its place),
+--     "dropped" (the client dropped the call: nothing was asked); after "noanswer" once it is clear "bought" or "lost" (not bought),
 --     "left" (dearer than shown, and its row is not the one you see any more)
 --   auction, bid: "dropped" (the AH dropped the request): nothing was asked;
 --     undecided: "gone" (ItemNotFound), "refused" (another error, detail = its number), "noanswer", "nottaken" (the client
@@ -85,7 +95,8 @@ local BIDS_READ = 200    -- of the client's list of your bids
 --   both: "noanswer", "combat", "closed", "stopped" (you chose something else), "blocked", "error"
 
 -- pending = the purchase on its way; calling = the call on the stack; late = a commodity whose confirm got no answer
--- ({ p, at }; read with Late), p.other: the next answer may be another caller's; bids[auctionID] = an auction's purchase that ended without its own answer; quoteHold = until when a late
+-- ({ p, at }; read with Late), p.other: the next answer may be another caller's; lost = the last one that ended "lost" ({ p, at }), until
+-- another is started; bids[auctionID] = an auction's purchase that ended without its own answer; quoteHold = until when a late
 -- quote may come; tried[auctionID] = { p, key, bonus, how, at, fails }: a PlaceBid on it that did not end with it, how
 -- "gone", "refused", "noanswer" or "nottaken" while undecided (an answer decides whose search went out at at or later,
 -- GetTime), then "again"; fails: how often the server did not find it; bought[auctionID] =
@@ -223,9 +234,28 @@ function FM.PurchaseBlocked()
     return P.blocked
 end
 
--- The commodity whose confirm got no answer, for LATE_HOLD seconds
+-- A commodity's confirm ended without its own answer: in the purchase log's queue (trade/Cost.lua) the next answer belongs to
+-- the next purchase first. bought (your gold told): logged now. asked false: the client dropped it, no answer can come
+local function ConfirmOver(p, bought, asked)
+    local sent = FM.ConfirmSent and p.confirmAt and FM.ConfirmSent(tostring(p.itemID), p.confirmAt)
+    if not sent or sent.over then return end
+    sent.over = true
+    if bought or asked == false then sent.total, sent.wait = nil, nil end -- (an answer after all logs nothing more)
+    if not bought then return end
+    FM.LogPurchase(sent.key, sent.qty, p.quote)
+    if FM.SnipeFollowShown then
+        local ok, err = pcall(FM.SnipeFollowShown, sent.key) -- (as trade/Cost.lua does after an answer)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
+end
+
+-- The commodity whose confirm got no answer, for LATE_ANSWER seconds
 local function Late()
-    if P.late and GetTime() - P.late.at > LATE_HOLD then P.late = nil end
+    local late = P.late
+    if late and GetTime() - late.at >= LATE_ANSWER then
+        P.late = nil
+        ConfirmOver(late.p)
+    end
     return P.late
 end
 
@@ -238,11 +268,15 @@ function FM.PurchaseAnswers()
     return late ~= nil and not late.p.other
 end
 
--- What is left of an earlier commodity purchase from here that keeps the next one waiting
+-- What is left of an earlier commodity purchase from here that keeps the next one waiting, and for how long at most
 local function Leftover()
-    if Late() then return "the answer to an earlier purchase is late" end
-    if GetTime() < P.quoteHold then return "the price of a cancelled purchase may still come" end
-    return nil
+    local why, left
+    if Late() then
+        why, left = "the answer to an earlier purchase is late", LATE_ANSWER - (GetTime() - P.late.at)
+    elseif GetTime() < P.quoteHold then
+        why, left = "the price of a cancelled purchase may still come", P.quoteHold - GetTime()
+    end
+    return why and string_format("%s, at most %d s more", why, math_ceil(left)) or nil
 end
 
 -- Why the sniper may start none now because of the Buy tab (nil = it may)
@@ -307,7 +341,11 @@ local function Ended(p, result, detail)
             P.bought[p.auctionID] = { n = (bought and bought.listed == listed and bought.n or 0) + 1, listed = listed }
         end
         P.version = P.version + 1
-    elseif result == "bought" and p.info then
+    end
+    if result == "bought" and p.kind == "c" and p.quote and not (p.paid or p.unclear) then
+        P.owed[#P.owed + 1] = { amount = p.quote, at = GetTime() }
+    end
+    if result == "bought" and p.kind == "c" and p.info then
         local list = P.taken[p.key] or {}
         P.taken[p.key] = list
         list[#list + 1] = { at = GetTime(), n = p.units }
@@ -320,6 +358,7 @@ end
 
 -- Ends a commodity purchase that is not confirmed: the server's quote is given back
 local function Cancel(p, result)
+    if p.stage == "confirm" then ConfirmOver(p, false, result ~= "dropped" and result ~= "error" and result ~= "blocked") end
     if not p.answered or result == "stray" then P.quoteHold = GetTime() + QUOTE_HOLD end
     local ah = C_AuctionHouse
     if ah and ah.CancelCommoditiesPurchase then pcall(ah.CancelCommoditiesPurchase) end
@@ -350,6 +389,7 @@ end
 local function Begin(p, kind, stage)
     P.id = P.id + 1
     p.id, p.kind, p.stage, p.at, p.result = P.id, kind, stage, GetTime(), nil
+    p.took, p.paid, p.unclear, p.mark = nil, nil, nil, FM.AHTrafficMark and FM.AHTrafficMark() or nil
     P.pending = p
 end
 
@@ -372,19 +412,29 @@ function FM.PurchaseUndecided(key)
     return nil
 end
 
+-- The start of a commodity's purchase the client dropped: no price comes, for the sniper neither
+local function NotStarted(p)
+    if FM.SnipeForeignOver then FM.SnipeForeignOver() end
+    Ended(p, "dropped")
+end
+
 local function MayStart(p)
     if P.pending or P.blocked or not FM.ahOpen or InCombat() then return false end
-    if FM.PurchaseUndecided(p.key) then return false end
+    if FM.PurchaseUndecided(p.key) or FM.AHClickWaits and FM.AHClickWaits() then return false end
     return p.owner ~= "buy" or FM.PurchaseHeld() == nil
 end
 
 local function Confirm(p)
-    p.stage, p.confirmAt = "confirm", GetTime()
+    p.stage, p.confirmAt, p.gold = "confirm", GetTime(), FM.PlayerGold()
+    P.gold = P.gold or p.gold
+    p.took, p.mark = nil, FM.AHTrafficMark and FM.AHTrafficMark() or nil
     local ok = Call("confirm", C_AuctionHouse.ConfirmCommoditiesPurchase, p.itemID, p.units)
     if p.result then return end -- it ended during the call
     if not ok then return Cancel(p, "error") end
+    if p.took == "dropped" then return Cancel(p, "dropped") end
     After(CONFIRM_WAIT, p, "confirm", function()
         P.late = { p = p, at = GetTime() }
+        C_Timer.After(LATE_ANSWER + 0.1, Late) -- (its time is over also when nobody looks)
         Ended(p, "noanswer")
     end)
     Tell(p)
@@ -414,6 +464,10 @@ function FM.PurchaseCommodity(p)
     if not ok then
         Ended(p, "error")
         return false
+    end
+    if p.took == "dropped" then
+        NotStarted(p)
+        return true
     end
     if p.stage == "quote" then
         After(QUOTE_WAIT, p, "quote", function() Cancel(p, "noquote") end)
@@ -503,6 +557,30 @@ local function Owed(spent)
     return false
 end
 
+-- Your gold went down while a commodity's confirm waits for its answer, or while that is late: less by exactly the quote,
+-- it was bought. Whether it was; other gold that left makes yours no witness of it any more
+local function CommodityPaid(spent)
+    local late, p = Late(), P.pending
+    if not (p and p.kind == "c" and p.stage == "confirm") then p = late and late.p or nil end
+    if not p or p.other or p.paid then return false end
+    if spent ~= p.quote then
+        p.unclear = true
+        return false
+    end
+    p.paid = true
+    if p == P.pending then
+        After(PAID_WAIT, p, "confirm", function()
+            ConfirmOver(p, true)
+            Ended(p, "bought")
+        end)
+    else
+        P.late = nil
+        ConfirmOver(p, true)
+        Ended(p, "bought")
+    end
+    return true
+end
+
 -- Your gold changed: less by exactly what one PlaceBid costs, it was taken, when nothing else can have cost that: no other
 -- one of the same price without an answer, no purchase of another caller since or just before (p.buys), and for one that
 -- ended before, at the AH and within LATE_HOLD. Else that gold tells nothing, also not that you did not buy (p.unclear)
@@ -533,6 +611,7 @@ local function GoldChanged()
             return PaidFor(p)
         end
     end
+    if not p and CommodityPaid(spent) then return end
     for _, one in ipairs(open) do one.unclear = true end
 end
 FM.On("PLAYER_MONEY", GoldChanged)
@@ -542,11 +621,10 @@ local function PlaceBid(p, amount)
     GoldChanged() -- (gold that left before the call and was not told yet)
     Begin(p, "i", "bid")
     p.list = FM.ListLog and FM.ListLog(p.key, p.auctionID) or nil
-    p.amount, p.took, p.paid, p.unclear, p.first, p.detail = amount, nil, nil, nil, nil, nil
+    p.amount, p.first, p.detail = amount, nil, nil
     -- the client tells what it does with a request while the call runs (the throttle events): one it did before tells that
     -- it does
-    local mark = FM.AHTrafficMark and FM.AHTrafficMark() or nil
-    p.mark = mark
+    local mark = p.mark
     local ok = Call("bid", C_AuctionHouse.PlaceBid, p.auctionID, amount)
     -- (nil: the gold of a purchase asked just before may leave now)
     p.buys = not (P.otherBuy and GetTime() - P.otherBuy < BID_WAIT) and BuyCalls() or nil
@@ -598,6 +676,7 @@ if FM.OnAHRequest then
     FM.OnAHRequest(function(kind, call)
         local p = P.pending
         if kind == "buy" and P.calling ~= "bid" then P.otherBuy = GetTime() end
+        if call == "StartCommoditiesPurchase" or call == "ConfirmCommoditiesPurchase" then P.lost = nil end
         if call == "StartCommoditiesPurchase" and P.calling ~= "start" and p and p.kind == "c" and p.stage ~= "confirm" then
             LetGo(p)
         elseif call == "ConfirmCommoditiesPurchase" and P.calling ~= "confirm" and p and p.kind == "c" then
@@ -653,6 +732,14 @@ FM.On("COMMODITY_PURCHASE_SUCCEEDED", function()
         P.late = nil
         Ended(late.p, "bought")
     end
+    -- its list and your gold said that it was not bought, and here is its answer after all: nobody asked for another since
+    local lost = P.lost
+    if lost and not late and GetTime() - lost.at < LATE_ANSWER then
+        P.lost = nil
+        local gold = FM.PlayerGold()
+        lost.p.paid = gold and lost.p.gold and gold < lost.p.gold or nil -- (else its gold still leaves)
+        Ended(lost.p, "bought")
+    end
 end)
 
 FM.On("COMMODITY_PURCHASE_FAILED", function()
@@ -675,23 +762,25 @@ FM.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
     Ended(p, p.bid and "placed" or "bought")
 end)
 
--- What the client did with the PlaceBid on its way (no event names a request): the last of these events while the call runs
+-- What the client did with the request on its way (no event names one): the last of these events while the call runs
 -- is its own. After it a DROPPED is, while it is not known as sent or when nothing else was asked since
 FM.On("AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", function()
     local p = P.pending
-    if p and p.kind == "i" then p.took = "sent" end
+    if p and p.stage ~= "click" then p.took = "sent" end
 end)
 FM.On("AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED", function()
     local p = P.pending
-    if p and p.kind == "i" and p.took ~= "sent" then p.took = "queued" end
+    if p and p.stage ~= "click" and p.took ~= "sent" then p.took = "queued" end
 end)
 FM.On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
     local p = P.pending
-    if not (p and p.kind == "i") or p.paid then return end
+    if not p or p.stage == "click" or p.paid then return end
     if P.calling then
         p.took = "dropped" -- (an older request may have made room for it: then QUEUED or SENT follows)
-    elseif p.took ~= "sent" or FM.AHTrafficRequests and FM.AHTrafficRequests(p.mark) == "buy:1" then
-        NotAsked(p, "dropped")
+    elseif p.took ~= "sent" or p.kind == "i" and FM.AHTrafficRequests and FM.AHTrafficRequests(p.mark) == "buy:1" then
+        if p.kind == "i" then return NotAsked(p, "dropped") end
+        if p.stage == "confirm" then return Cancel(p, "dropped") end
+        NotStarted(p)
     end
 end)
 
@@ -825,14 +914,28 @@ local function Listing(answer, auctionID, bonus)
     return nil
 end
 
+-- A commodity's confirm got no answer, and an answer to a search sent after it did: the server is past it. Your gold still
+-- there, it did not buy
+local function LateDecided(key, sent)
+    local late = Late()
+    local p = late and late.p
+    if not p or p.key ~= key or p.other or p.unclear or sent < p.confirmAt + SETTLE then return end
+    local gold = FM.PlayerGold()
+    if not (gold and p.gold and gold >= p.gold) then return end
+    P.late, P.lost = nil, { p = p, at = late.at }
+    ConfirmOver(p)
+    Ended(p, "lost")
+end
+
 -- An answer of the item came in (ui/buy/Frames.lua FM.BuySearched): bonus: of that variant only; sent: when its search went out
 -- (GetTime; nil: now). It decides the PlaceBids that ended before without telling: still listed there, the auction was not
 -- bought and can be clicked again; not listed, it is not to be had, and gold that is still there tells that you did not buy
 -- it. An answer to an older search says nothing: its list was made before the purchase. Nor does a first batch that ends
 -- before the auction's price; when the next one does too, your gold alone tells (p.unseen)
 function FM.PurchaseSearched(key, bonus, sent)
-    if next(P.tried) == nil and next(P.bidOn) == nil then return end
     sent = sent or GetTime()
+    LateDecided(key, sent)
+    if next(P.tried) == nil and next(P.bidOn) == nil then return end
     local answer = NewestAnswer(key, bonus)
     if type(answer) ~= "table" then return end
     local ended = {}

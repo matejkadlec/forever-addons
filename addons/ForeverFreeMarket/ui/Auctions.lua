@@ -6,7 +6,7 @@ local _, FM = ...
 -- Ledger.lua), your posts (R.posts), the events those reads logged (R.events osold / ogone / ocancel / opart), the AH's
 -- notifications that an auction sold or expired (R.events nsold / nexpired), your last visit to a mailbox (R.mailVisit)
 -- and the full views of the AH (the latest snapshot r.last of a deep scan or the Battle.net feed, a full search of the
--- item, FM.live). Like ui/Sell.lua its columns, rows, tooltip and texts are FM fields here (the marketplace's files in
+-- item, FM.live). Like ui/sell/Rows.lua its columns, rows, tooltip and texts are FM fields here (the marketplace's files in
 -- ui/table/ have only the branches that call them). Loaded before ui/table/.
 -- Three states, each only when it is known (the maintainer's in-game test of FRV-51, 2026-12-04: no "Sold?" or
 -- "Expired?"; Blizzard's own Auctions tab is the reference):
@@ -130,7 +130,7 @@ local function Name(key)
     return FM.GetName(key)
 end
 
--- The item's name in its quality color (as ui/Sell.lua); name: an auction's own, with its "of the ..."
+-- The item's name in its quality color (as ui/sell/Rows.lua); name: an auction's own, with its "of the ..."
 local function QualityName(key, name)
     name = name or Name(key)
     local quality = FM.ItemQuality and FM.ItemQuality(key)

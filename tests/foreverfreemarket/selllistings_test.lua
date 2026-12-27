@@ -1,4 +1,4 @@
--- ForeverFreeMarket's Selling beside the AH's own Sell page: the listings panel (FRV-734, ui/Sell.lua on ui/Listings.lua) and a
+-- ForeverFreeMarket's Selling beside the AH's own Sell page: the listings panel (FRV-734, ui/sell/ on ui/Listings.lua) and a
 -- bag item given to Blizzard's page (FRV-733). The whole AddOn loaded as the client loads it, on a clock the test steps,
 -- with a stubbed AH that answers a search 0.4 s later and money boxes that tell of a change after the write, as Blizzard's
 -- do (MoneyInputFrame_OnTextChanged).
@@ -402,8 +402,11 @@ H.test("sell listings: no click while a post waits for Confirm", function()
     w.Select(C)
     w.confirm = true
     w.Post()
+    H.eq(w.Button(), "Confirm (off)", "not for the same double click (FRV-1041)")
+    w.Wait(0.6)
     H.eq(w.Button(), "Confirm", "it waits")
     w.Click(2)
+    H.eq(Plain(w.FM.sellState.bar.line:GetText()), "The price stays while the post waits for Confirm. Another row drops that post.", "and the bar says why")
     H.eq(w.FM.sellState.form.price, 99, "the price it was posted at")
     w.Post()
     H.same({ w.Button() ~= "Confirm", w.Selected() ~= C }, { true, true }, "sent: the next row's turn")
@@ -728,6 +731,7 @@ H.test("Selling: the Bid box shows for an item sold per auction once the setting
     Typed(2500)
     w.confirm = true
     w.Post()
+    w.Wait(0.6)
     H.same({ w.posted[1].bid, w.posted[1].price, w.Button(), bar.bid.copper.enabled }, { 2500, 3999, "Confirm", false }, "posted with both; locked while Confirm waits")
 end)
 
@@ -758,6 +762,7 @@ H.test("Selling: Units and Price take what you type under the split window; a po
     FM.sellState.note = { text = "Posted 3 of it.", color = "", at = w.env.GetTime() }
     w.confirm = true
     w.Post()
+    w.Wait(0.6)
     H.same({ w.Button(), bar.units.enabled, bar.units:HasFocus(), bar.units.alpha }, { "Confirm", false, false, 0.45 }, "locked")
     H.eq(Plain(bar.line:GetText()), "The AH asks to confirm this post: click Confirm.", "the line says why")
 end)

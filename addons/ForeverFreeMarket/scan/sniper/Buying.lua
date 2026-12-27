@@ -263,6 +263,14 @@ if FM.OnAHRequest then
     end)
 end
 
+-- One start of another caller has its answer, or never went out (the client dropped the Buying tab's: trade/Purchase.lua)
+function FM.SnipeForeignOver()
+    local f = S.foreign
+    if not f then return end
+    f.n = f.n - 1
+    if f.n <= 0 then S.foreign = nil end
+end
+
 -- A quote (or "no price") came that is not the answer to the sniper's purchase: answers come in order, so it is the late
 -- one of a cancelled purchase of its own first, then another caller's
 local function StrayAnswer()
@@ -270,10 +278,7 @@ local function StrayAnswer()
         S.quoteHold = 0
         return
     end
-    local f = S.foreign
-    if not f then return end
-    f.n = f.n - 1
-    if f.n <= 0 then S.foreign = nil end
+    FM.SnipeForeignOver()
 end
 
 -- Click-confirm mode: the next wheel step confirms the quote

@@ -55,7 +55,8 @@ local SEARCH_MAX = 200 -- the most items the name search lists
 
 -- selection = { title, items, pick = { key, flip } of the pick it was sent for } sent from a row's menu; browse = the browse query sent last ({ text, narrow (it had a filter),
 -- at, t, mine, keys = { [key] = { min, qty } }, rows = { { key, bonus, itemKey, min, qty }, ... } in the AH's order, byId =
--- these by key and bonus, full (all of it came), asked (when more was asked for), answered }): mine = no other browse query came
+-- these by key and bonus, full (all of it came), asked (when more was asked for), answered, failed (no answer
+-- came: "Press Search again") }): mine = no other browse query came
 -- after it; filter: above; flips[key] = { n, live, part }: units bought since
 -- those answers, which the Flip tab's units do not know of yet
 local B = { selection = nil, browse = nil, filter = {}, flips = {} }
@@ -535,6 +536,15 @@ function FM.BuyBrowseHeld()
     return nil
 end
 
+local ANSWER_WAIT = 10 -- seconds without an answer to a browse query until the list says so
+
+-- The browse query got no answer: the list says to press Search again (one that comes later still counts)
+local function NoAnswer(browse)
+    if not browse or browse ~= B.browse or not browse.mine or browse.answered or browse.failed then return end
+    browse.failed = true
+    if FM.BuyBrowsed then FM.BuyBrowsed() end
+end
+
 -- One browse query of the AH for the text (the item names that hold it) and the filter, its answer added to the Search
 -- list; true when it went out, else false and why
 function FM.BuyBrowse(text)
@@ -553,6 +563,8 @@ function FM.BuyBrowse(text)
         B.browse = nil
         return false, "the AH refused it"
     end
+    local browse = B.browse
+    C_Timer.After(ANSWER_WAIT, function() NoAnswer(browse) end)
     return true
 end
 
@@ -596,7 +608,7 @@ function FM.BuyBrowseRows(rows, full)
             AddRow(browse, key, itemKey, min, qty)
         end
     end
-    browse.answered, browse.asked = true, nil
+    browse.answered, browse.asked, browse.failed = true, nil, nil
     local ok, all = pcall(function() return C_AuctionHouse.HasFullBrowseResults() end)
     browse.full = not ok or FM.IsSecret(all) or all ~= false -- (not told: nothing more is asked for)
     if FM.BuyBrowsed then FM.BuyBrowsed() end
@@ -611,14 +623,14 @@ function FM.BuyBrowseOf(key, bonus)
     return bonus and browse.byId[key .. "|" .. bonus] or not bonus and browse.keys[key] or nil, browse.t
 end
 
--- How the answer of the list's search stands: "asked" (on its way), "more" (longer than what came), "all"; nil without
+-- How the answer of the list's search stands: "asked" (on its way), "failed" (none came), "more" (longer than what came), "all"; nil without
 -- one for this text, or once another browse query took its place before its end
 function FM.BuyBrowseState(text)
     local browse = B.browse
     if not browse or browse.text ~= string_lower(strtrim and strtrim(text) or text) then return nil end
     if browse.full then return "all" end
     if not browse.mine then return nil end
-    return browse.answered and "more" or "asked"
+    return browse.answered and "more" or browse.failed and "failed" or "asked"
 end
 
 -- Whether the list's answer is a narrowed search's: the list is it alone
@@ -661,6 +673,9 @@ FM.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function()
     local ok, rows = pcall(ah.GetBrowseResults)
     if ok then FM.BuyBrowseRows(rows, true) end
 end)
+
+-- (it can answer another request too: the search's own answer, should it come after all, still counts)
+FM.On("AUCTION_HOUSE_BROWSE_FAILURE", function() NoAnswer(B.browse) end)
 
 FM.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function(added)
     FM.BuyBrowseRows(added, false)

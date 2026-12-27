@@ -104,7 +104,7 @@ local function ShowControls(v, tab)
         -- the filters dialog follows its button
         if FM.FiltersDialogSync then FM.FiltersDialogSync(CONTROLS.filtersButton(tab) and tab.id or nil) end
     end
-    -- Sell: the post bar under its list and the listings panel (FRV-50, FRV-734, ui/Sell.lua); Auctions: Undercut scan and
+    -- Sell: the post bar under its list and the listings panel (FRV-50, FRV-734, ui/sell/); Auctions: Undercut scan and
     -- Cancel undercut above its header (FRV-51, ui/AuctionsCancel.lua); each on its own page alone (FRV-808)
     if tab.sell and FM.SellShowBar then FM.SellShowBar() end
     if tab.auctions and FM.AuctionsShowBar then FM.AuctionsShowBar() end

@@ -26,7 +26,7 @@ local Ask, Drive, SetList, KeepWithList, CannotShow = BP.Ask, BP.Drive, BP.SetLi
 local ShowOn = BP.ShowOn
 local Picked, Chosen, FollowPicked, PickedWait = BP.Picked, BP.Chosen, BP.FollowPicked, BP.PickedWait
 local PickedTake, BarTake, Offer, BidForm, BidOffer, BID_TEXT = BP.PickedTake, BP.BarTake, BP.Offer, BP.BidForm, BP.BidOffer, BP.BID_TEXT
-local AUCTION_TEXT, Seen, StatusText, OpensAH = BP.AUCTION_TEXT, BP.Seen, BP.StatusText, BP.OpensAH
+local AUCTION_TEXT, Seen, StatusText, OpensAH, Word = BP.AUCTION_TEXT, BP.Seen, BP.StatusText, BP.OpensAH, BP.Word
 local Touch = BP.Touch
 
 ---------------------------------------------------------------- the frames
@@ -374,11 +374,20 @@ local function LeaveBoxes()
     end
 end
 
+-- A price level takes no click while a purchase is on its way: the bar says so
+local function LevelWaits()
+    local pending = FM.PurchasePending()
+    if not pending then return false end
+    Word(pending.stage == "click" and "The new price waits for Confirm. Click it, or another row to give it up."
+        or "A purchase is on its way: choose again when it is answered.")
+    return true
+end
+
 -- A price level: the bar's units are all of others down to it, at most the row's Need unless Shift is held, its max price
 -- this level's. Not while a purchase is on its way: the bar shows what that one asked for
 local function ChooseLevel(line)
     local row = SelectedRow()
-    if not row or FM.PurchasePending() then return false end
+    if not row or LevelWaits() then return false end
     local units = line.upto
     if IsNumber(row.need) and not IsShiftKeyDown() then units = math_min(units, row.need) end -- guide: buy.level
     local form = Form(row)
@@ -392,7 +401,7 @@ end
 -- it: the AH sells the cheapest units first, whatever is shown (a commodity purchase names only the item and the units)
 local function DropLevel(line)
     local row = SelectedRow()
-    if not row or FM.PurchasePending() then return false end
+    if not row or LevelWaits() then return false end
     local marked, units, upTo = false, 0, nil
     for _, l in ipairs(U.lines or {}) do
         if l.state == "level" and l.unit == line.unit and l.mark then marked = true end
@@ -461,6 +470,7 @@ end
 function FM.BuyLineClick(line, button)
     if not line then return false end
     Touch()
+    U.word = nil
     local right = button == "RightButton" -- guide: buy.unselect, buy.unselectAll
     if line.state == "level" then
         if right then return DropLevel(line) end

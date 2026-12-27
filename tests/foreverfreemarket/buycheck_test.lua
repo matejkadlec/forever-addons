@@ -1338,7 +1338,7 @@ H.test("a category searched: its variants as rows at the browse's prices, one se
     H.same({ #queries, queries[1].searchString, queries[1].minLevel, queries[1].maxLevel, queries[1].itemClassFilters },
         { 1, "", 20, 30, { HEAD } }, "one query, without a text")
     w.Wait(0)
-    H.eq(FM.BuyEmptyText(), "The Auction House is asked. Nothing comes? Press Search again.", "on its way")
+    H.eq(FM.BuyEmptyText(), "The Auction House is asked...", "on its way")
     w.Wait(0.4)
     w.Wait(0.1) -- (under half a second each: the tab's loop has not asked for more)
     H.eq(#FM.TableRowsOf("buy"), 1, "its first batch")

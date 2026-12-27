@@ -85,6 +85,8 @@ local function HoldReason()
     if S.foreign and now - S.foreign.at >= QUOTE_TIMEOUT then S.foreign = nil end
     if S.foreign then return "another window's purchase waits for its price" end
     if BlizzardBuying() then return "Blizzard's buy window is open" end
+    -- a click's call the client keeps would be dropped by another one (scan/AHClicks.lua, FRV-1041)
+    if not S.buy and FM.AHClickWaits and FM.AHClickWaits() then return "the AH is sending your last click" end
     -- one purchase at a time with the Buy tab (FRV-496, trade/Purchase.lua)
     return FM.PurchaseHoldsSniper and FM.PurchaseHoldsSniper() or nil
 end
