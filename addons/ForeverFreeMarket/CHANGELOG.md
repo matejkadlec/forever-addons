@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.245.10
+## 1.245.11
 
 - **Profit:** when you cancel or buy an auction right after you posted one, before the Auction House has answered the post, the post keeps the deposit the game quoted for it. Until now that deposit was lost and had to be estimated
 - **Your posts:** once your post log is full (10,000 posts, after months of play), every post is still matched to its auction. Without this fix, one post in about 100 would have lost its match and could have counted as sold out when it was not

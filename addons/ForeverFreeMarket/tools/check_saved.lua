@@ -17,7 +17,6 @@ local Check = {}
 -- fail the run. The fix of a bug takes its line out of here: from then on the same trace is a new problem. A fix that leaves
 -- the old traces in the saved data keeps its line, and the check counts under it only what is older than the fix (FRV-924)
 Check.KNOWN = {
-    ["FRV-916"] = "a full post log saves every 101st post without its auction ID",
     ["FRV-924"] = "before 1.245.8 a saved number above 2^32-1 read back as 2^32-1 in the game; days before 2026-12-27 keep it",
 }
 
@@ -27,6 +26,7 @@ local LIMIT32 = 4294967295 -- what the game read for every larger base36 number 
 local FIXED32 = 360 -- the day of that fix, 2026-12-27, in days since EPOCH: a later day has no such number
 local HOURS = { ["1"] = 2, ["2"] = 8, ["3"] = 24 } -- a post's duration index
 local POSTS_FULL = 10000 -- FM.LIMITS.postsMax: from here on the post log drops its oldest lines
+local TRIMMED = 3 -- so many posts without an auction ID where a full log dropped its oldest lines are no chance (FRV-916)
 local MANY = 5 -- so many posts in a row (or over 1 in 100) without an auction ID are no single ones any more
 local REALM_NEUTRAL = "Neutral" -- FM.NEUTRAL_HOUSE: the bucket of the neutral Auction House
 
@@ -377,10 +377,10 @@ Add("Auction IDs: on sold and expired notifications, on posts but for single one
             end
         end
     end
-    -- a post the AH never confirmed has none: single ones are a note, many or MANY in a row a problem. A full log that dropped its
-    -- oldest lines lost the ID of the post that made it do so (FRV-916): it is at line 10,000 and every 101st before
+    -- a post the AH never confirmed has none: single ones are a note, many or MANY in a row a problem. So are TRIMMED of them at
+    -- line 10,000 and every 101st before: the posts that made a full log drop its oldest lines lost theirs until FRV-916
     for h, bucket in ipairs(realm.houses) do
-        local full, judged, without, row, longest = #List(bucket.posts) >= POSTS_FULL, 0, {}, 0, 0
+        local full, judged, without, row, longest, trimmed = #List(bucket.posts) >= POSTS_FULL, 0, {}, 0, 0, {}
         for _, p in ipairs(realm.posts) do
             if (p.neutral and 2 or 1) == h and (p.paid or p.calc) then -- (older versions saved neither the ID nor these)
                 judged = judged + 1
@@ -388,7 +388,7 @@ Add("Auction IDs: on sold and expired notifications, on posts but for single one
                 if p.aid then
                     row = 0
                 elseif full and p.i <= POSTS_FULL and (POSTS_FULL - p.i) % 101 == 0 then
-                    out:Bad(text, "FRV-916")
+                    trimmed[#trimmed + 1] = text
                 else
                     row = row + 1
                     without[#without + 1] = text
@@ -397,6 +397,9 @@ Add("Auction IDs: on sold and expired notifications, on posts but for single one
             end
         end
         out.n = out.n + judged
+        for _, text in ipairs(trimmed) do
+            if #trimmed >= TRIMMED then out:Bad(text) else without[#without + 1] = text end
+        end
         if longest >= MANY or #without >= MANY and #without * 100 > judged then
             for _, text in ipairs(without) do out:Bad(text) end
         elseif without[1] then
