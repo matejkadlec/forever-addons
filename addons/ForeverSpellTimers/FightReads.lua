@@ -170,18 +170,6 @@ local function SetNote(row, note)
     row.pair:SetShown(note == nil)
 end
 
--- Two step curves over the share of the target's health: the alpha of "under" below the number, of "over" from it up
-local function CreateCurves(share)
-    local function Step(below, above)
-        local curve = C_CurveUtil.CreateColorCurve()
-        curve:SetType(Enum.LuaCurveType.Step)
-        curve:AddPoint(0, CreateColor(1, 1, 1, below))
-        curve:AddPoint(share, CreateColor(1, 1, 1, above))
-        return curve
-    end
-    return Step(1, 0), Step(0, 1)
-end
-
 -- By share: the client looks the target's health up in the curves and the texts take the alpha it finds, unread
 local function UpdateByShare(row)
     local state, maximum = Ask(UnitHealthMax, "target")
@@ -193,13 +181,11 @@ local function UpdateByShare(row)
         return
     end
     if test.curveMaximum ~= test.maximum then
-        test.under, test.over = CreateCurves(test.number / test.maximum)
+        test.under, test.over = ns.CreateHealthCurves(test.number / test.maximum)
         test.curveMaximum = test.maximum
     end
-    local _, _, _, underAlpha = UnitHealthPercent("target", true, test.under):GetRGBA()
-    local _, _, _, overAlpha = UnitHealthPercent("target", true, test.over):GetRGBA()
-    row.under:SetAlpha(underAlpha)
-    row.over:SetAlpha(overAlpha)
+    row.under:SetAlpha(ns.GetHealthAlpha("target", test.under))
+    row.over:SetAlpha(ns.GetHealthAlpha("target", test.over))
     SetNote(row, nil)
 end
 

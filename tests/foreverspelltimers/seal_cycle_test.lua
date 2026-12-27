@@ -555,7 +555,7 @@ local function LowMana(ns, pair, up, stacks, canCast, from)
     local cycle = Stacked(ns, pair, stacks, 14)
     local key = up == "wisdom" and "other" or up ~= "none" and up or nil
     local step = ns.NextSealStep(cycle, pair, 3, key, 100.3, nil, from)
-    ns.PreferWisdom(cycle, step, up == "wisdom", canCast, 100.3)
+    ns.PreferSeal(cycle, step, "wisdom", up == "wisdom", canCast, 100.3)
     return string.format("%s %s %d", step.action, step.seal, step.stacks), step
 end
 
@@ -609,7 +609,7 @@ H.test("low mana: with Seal of Wisdom up the stacks are released first, whatever
     -- the copy that the releasing seal's own hit left counts too, Seal of Wisdom's own copies do not
     local cycle = ns.NewSealCycle()
     local function Text(now)
-        local step = ns.PreferWisdom(cycle, ns.NextSealStep(cycle, pair, 3, "other", now), true, true, now)
+        local step = ns.PreferSeal(cycle, ns.NextSealStep(cycle, pair, 3, "other", now), "wisdom", true, true, now)
         return step.action .. " " .. step.stacks
     end
     Swing(ns, cycle, pair.release, 100, true)
@@ -669,15 +669,79 @@ end)
 H.test("Seal of Wisdom is a seal of its own for the text and another seal for the cycle (FRV-1066)", function()
     local ns = Load()
     for _, spellID in ipairs({ 20166, 20356, 20357 }) do
-        H.eq(ns.IsSealOfWisdom(spellID), true, "rank " .. spellID)
+        H.eq(ns.NeedSealKey(spellID), "wisdom", "rank " .. spellID)
         H.eq(ns.SealKey(spellID), "other", "in the cycle")
     end
-    H.eq(ns.IsSealOfWisdom(20165) or ns.IsSealOfWisdom(nil), false, "Seal of Light, no seal")
+    H.eq(ns.NeedSealKey(20375) or ns.NeedSealKey(nil), nil, "Seal of Command, no seal")
     H.eq(ns.GetStepSeal("wisdom").name .. ", " .. ns.GetStepSeal("command").name, "Seal of Wisdom, Seal of Command", "names")
     local seen = {}
     for _, spellID in ipairs(ns.MANA_PROBES) do
         H.eq(seen[spellID], nil, "listed once: " .. spellID)
-        H.eq(ns.IsSealOfWisdom(spellID), false, "not Seal of Wisdom itself")
+        H.eq(ns.NeedSealKey(spellID), nil, "not Seal of Wisdom itself")
         seen[spellID] = true
     end
+end)
+
+-- What the text would say next at low health, as "action seal stacks"; as LowMana, `up` also "light"; mana: "low" (enough
+-- for Seal of Wisdom), "none" (low, not enough for it) or nil
+local function LowHealth(ns, pair, up, stacks, canCast, from, mana)
+    local cycle = Stacked(ns, pair, stacks, 14)
+    local key = ns.NEED_SEALS[up] and "other" or up ~= "none" and up or nil
+    local step = ns.NextSealStep(cycle, pair, 3, key, 100.3, nil, from)
+    if mana then ns.PreferSeal(cycle, step, "wisdom", up == "wisdom", mana == "low", 100.3) end
+    ns.PreferSeal(cycle, step, "light", up == "light", canCast, 100.3)
+    return string.format("%s %s %d", step.action, step.seal, step.stacks), step
+end
+
+H.test("low health: Seal of Light in place of the next seal to cast, a seal that is up is finished first (FRV-1206)", function()
+    local ns = Load()
+    for _, speed in ipairs({ 3.6, 2.9, 2.0 }) do
+        local pair = ns.PickSealPair(speed)
+        for _, from in ipairs({ 1, 2, math.huge }) do
+            for _, case in ipairs({
+                -- the seal that is up, the stacks, the step
+                { "none", 0, "start light 0" }, { "none", 3, "start light 3" },
+                { pair.stack, 0, "stack " .. pair.stack .. " 0" }, { pair.stack, 2, "stack " .. pair.stack .. " 2" },
+                { pair.stack, 3, "start light 3" }, { pair.release, 3, "release " .. pair.release .. " 3" },
+                { pair.release, 0, "start light 0" }, { "other", 0, "start light 0" },
+                -- up on purpose: never back to stacking
+                { "light", 3, "release light 3" }, { "light", 1, "release light 1" }, { "light", 0, "health light 0" }
+            }) do
+                H.eq((LowHealth(ns, pair, case[1], case[2], true, from)), case[3],
+                    string.format("speed %s, %s up, %d stacks, from %s", speed, case[1], case[2], from))
+            end
+        end
+    end
+end)
+
+H.test("low health and low mana: Seal of Light while there is mana for it, else Seal of Wisdom's rule (FRV-1206)", function()
+    local ns = Load()
+    local pair = ns.PickSealPair(2.9)
+    for _, case in ipairs({
+        -- the seal that is up, the stacks, enough for Seal of Light, the step
+        { "none", 0, true, "start light 0" }, { pair.stack, 3, true, "start light 3" },
+        { "wisdom", 0, true, "start light 0" }, { "wisdom", 2, true, "release wisdom 2" },
+        { "light", 0, true, "health light 0" }, { "light", 0, false, "health light 0" }, { "light", 2, false, "release light 2" },
+        { "none", 0, false, "start wisdom 0" }, { "wisdom", 0, false, "mana wisdom 0" }, { pair.stack, 1, true, "stack " .. pair.stack .. " 1" }
+    }) do
+        H.eq((LowHealth(ns, pair, case[1], case[2], case[3], nil, "low")), case[4],
+            string.format("%s up, %d stacks, %s", case[1], case[2], tostring(case[3])))
+    end
+    -- not enough for either: as without the settings
+    for _, up in ipairs({ "none", pair.stack, pair.release, "other" }) do
+        for stacks = 0, 3 do
+            local plain = ns.NextSealStep(Stacked(ns, pair, stacks, 14), pair, 3, up ~= "none" and up or nil, 100.3)
+            local _, step = LowHealth(ns, pair, up, stacks, false, nil, "none")
+            H.same(step, plain, up .. " up, " .. stacks .. " stacks")
+        end
+    end
+end)
+
+H.test("Seal of Light is a seal of its own for the text and another seal for the cycle (FRV-1206)", function()
+    local ns = Load()
+    for _, spellID in ipairs({ 20165, 20347, 20348, 20349 }) do
+        H.eq(ns.NeedSealKey(spellID), "light", "rank " .. spellID)
+        H.eq(ns.SealKey(spellID), "other", "in the cycle")
+    end
+    H.eq(ns.GetStepSeal("light").name, "Seal of Light", "its name")
 end)

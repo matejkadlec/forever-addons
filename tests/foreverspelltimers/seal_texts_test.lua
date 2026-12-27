@@ -263,3 +263,28 @@ H.test("Prefer Seal of Wisdom when out of mana: on, 10% and 20%, also for saved 
         H.same(Three(CleanHelper(ns, case[1])), case[2], case[3])
     end
 end)
+
+H.test("Prefer Seal of Light at low health: on, 35% and 55%, also for saved settings without it, and its texts (FRV-1206)", function()
+    local ns = Load()
+    local function Three(helper) return { helper.light, helper.lightUnder, helper.lightBack, ns.HealthBack(helper) } end
+    H.same(Three(ns.DefaultSealHelper()), { true, 35, 55, 55 }, "the defaults")
+    for _, case in ipairs({
+        { { wisdomUnder = 12 }, { true, 35, 55, 55 }, "2.28's settings" },
+        { { light = false, lightUnder = 20, lightBack = 90 }, { false, 20, 90, 90 }, "chosen" },
+        { { light = 1, lightUnder = "much", lightBack = {} }, { true, 35, 55, 55 }, "broken" },
+        { { lightUnder = 2, lightBack = 400 }, { true, 10, 100, 100 }, "out of range" },
+        { { lightUnder = 95 }, { true, 80, 55, 81 }, "always above the first one, the saved number is kept" }
+    }) do
+        H.same(Three(CleanHelper(ns, case[1])), case[2], case[3])
+    end
+    for _, case in ipairs({
+        { { action = "start", stacks = 0, target = 3, swings = 1 }, "Cast Seal of Light", "cast" },
+        { { action = "release", stacks = 2, target = 3, swings = 1 }, "Hit to release 2", nil },
+        { { action = "health", stacks = 0, target = 3, swings = 1 }, "Keep hitting for health", "swing" }
+    }) do
+        local text, kind, timeLeft = ns.DescribeSealStep(case[1], "Seal of Light", true)
+        H.eq(text, case[2], case[1].action)
+        if case[3] then H.eq(kind, case[3], "its look") end
+        H.eq(timeLeft, "", "no time left")
+    end
+end)

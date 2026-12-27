@@ -432,6 +432,16 @@ local function WhyManaOff(db)
         or not db.wrathHelper.wisdom and "Needs \"Prefer Seal of Wisdom when out of mana\"." or nil
 end
 
+-- The same for "Prefer Seal of Light at low health" and its limits
+local function WhyLightOff(db)
+    return WhyHelperOff(db) or ns.settings:IsUsedShown() and ns.GetSealOfLightProblem() or nil
+end
+
+local function WhyHealthOff(db)
+    return WhyLightOff(db)
+        or not db.wrathHelper.light and "Needs \"Prefer Seal of Light at low health\"." or nil
+end
+
 -- What a limit is in the player's own mana
 local function ManaNote(isBack)
     return function()
@@ -491,6 +501,24 @@ local function BuildSealHelper(tab)
         tip = "Once your mana was low, the text names damage seals again from this part of your maximum on. It is always "
             .. "above \"Below this much mana\", so the text does not jump back and forth.",
         Get = function() return ns.ManaBack(Shown().wrathHelper) end
+    })
+    Check(card, {
+        name = "Light", path = "wrathHelper.light", why = WhyLightOff,
+        tip = "In a fight, while your health is low: where the text would name the next damage seal it says \"Cast Seal of "
+            .. "Light\", and while that is up \"Keep hitting for health\". A seal you have already cast is finished first, "
+            .. "and stacks that are left are released. With little mana too it comes before Seal of Wisdom. Without enough "
+            .. "mana for Seal of Light the text goes on as usual."
+    })
+    NumberRow(card, {
+        name = "LightUnder", path = "wrathHelper.lightUnder", why = WhyHealthOff, indent = 20,
+        tip = "Your health is low below this part of your maximum. Seal of Light heals you little by little as you hit, so "
+            .. "leave it some time to work."
+    })
+    NumberRow(card, {
+        name = "LightBack", path = "wrathHelper.lightBack", why = WhyHealthOff, indent = 20,
+        tip = "While Seal of Light is up, the text names damage seals again from this part of your maximum on. It is always "
+            .. "above \"Below this much health\", so the text does not jump back and forth.",
+        Get = function() return ns.HealthBack(Shown().wrathHelper) end
     })
     BuildConditions(card, HELPER)
     Check(card, {

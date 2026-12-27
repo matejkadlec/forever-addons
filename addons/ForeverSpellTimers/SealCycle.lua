@@ -7,7 +7,8 @@ local _, ns = ...
 -- seal active uses up all its stacks. The client hides the Echo buffs in combat, so there the stacks are counted from
 -- the player's swings and the change of the player's buffs that each landed swing brings; a buff that can be read always
 -- wins over the count.
--- At low mana Seal of Wisdom takes the place of the next seal to cast (FRV-1066); when the mana is low is decided here too.
+-- At low mana Seal of Wisdom takes the place of the next seal to cast (FRV-1066), at low health Seal of Light (FRV-1206).
+-- When the mana is low is decided here too; when the health is, only the client knows (SealHealth.lua).
 
 local ipairs = ipairs
 local math_abs = math.abs
@@ -62,8 +63,12 @@ ns.CYCLE_SEALS = {
     }
 }
 
--- The seal for low mana (FRV-1066), which is none of the cycle: a swing with it up releases the cycle's stacks
-ns.SEAL_OF_WISDOM = { name = "Seal of Wisdom", spellIDs = { 20166, 20356, 20357 } }
+-- The seals for low mana (FRV-1066) and low health (FRV-1206), which are none of the cycle: a swing with one of them up
+-- releases the cycle's stacks. action: the step while it is up and there are none
+ns.NEED_SEALS = {
+    wisdom = { name = "Seal of Wisdom", spellIDs = { 20166, 20356, 20357 }, action = "mana" },
+    light = { name = "Seal of Light", spellIDs = { 20165, 20347, 20348, 20349 }, action = "health" }
+}
 
 -- The spells whose costs tell the mana where the client hides it: "not enough mana" for one means less than its cost.
 -- Only spells that nothing but the mana should keep from being cast (no target's state, reagent, shield or fight), and
@@ -164,17 +169,19 @@ end
 
 -- The seal that a step of the cycle names (step.seal)
 function ns.GetStepSeal(key)
-    return key == "wisdom" and ns.SEAL_OF_WISDOM or ns.CYCLE_SEALS[key]
+    return ns.NEED_SEALS[key] or ns.CYCLE_SEALS[key]
 end
 
--- True for a rank of Seal of Wisdom
-function ns.IsSealOfWisdom(spellID)
-    for _, rank in ipairs(ns.SEAL_OF_WISDOM.spellIDs) do
-        if rank == spellID then
-            return true
-        end
+local needKeys = {}
+for key, seal in pairs(ns.NEED_SEALS) do
+    for _, spellID in ipairs(seal.spellIDs) do
+        needKeys[spellID] = key
     end
-    return false
+end
+
+-- The seal for low mana or low health that a spell ID belongs to: a key of NEED_SEALS, nil for any other spell
+function ns.NeedSealKey(spellID)
+    return spellID and needKeys[spellID]
 end
 
 --------------------------------------------------------------------------------
@@ -465,25 +472,28 @@ function ns.IsManaLow(wasLow, isUnderLow, isUnderHigh)
     return wasLow
 end
 
--- Change the next step (ns.NextSealStep) for low mana: Seal of Wisdom in place of the next seal to cast, and while it is
--- up the hits, first the one that releases the cycle's stacks. A seal that was paid for is finished
---   "release"  Seal of Wisdom is up and there are stacks
---   "mana"     it is up without any
--- canCast: there is enough mana for Seal of Wisdom, else the step stays as it is
-function ns.PreferWisdom(cycle, step, isWisdomUp, canCast, now)
-    if isWisdomUp then
+-- Change the next step (ns.NextSealStep) for low mana or low health: the seal for it (key: one of NEED_SEALS) in place of
+-- the next seal to cast, and while it is up the hits, first the one that releases the cycle's stacks. A seal of the
+-- cycle that was paid for is finished
+--   "release"         the seal is up and there are stacks
+--   "mana", "health"  it is up without any (its action)
+-- canCast: there is enough mana for the seal, else the step stays as it is
+-- At low mana and low health together this is asked for Seal of Wisdom first and for Seal of Light last: that one wins,
+-- also over a Seal of Wisdom that is up and has nothing to release
+function ns.PreferSeal(cycle, step, key, isUp, canCast, now)
+    if isUp then
         local stacked, stacks = nil, 0
-        for key in pairs(ns.CYCLE_SEALS) do
-            local count = ns.GetEchoStacks(cycle, key, now)
+        for cycleKey in pairs(ns.CYCLE_SEALS) do
+            local count = ns.GetEchoStacks(cycle, cycleKey, now)
             if count > stacks then
-                stacked, stacks = key, count
+                stacked, stacks = cycleKey, count
             end
         end
-        step.action, step.seal = stacked and "release" or "mana", "wisdom"
+        step.action, step.seal = stacked and "release" or ns.NEED_SEALS[key].action, key
         step.stacks, step.swings = stacks, 1
         step.secondsLeft = stacked and ns.GetEchoSecondsLeft(cycle, stacked, now) or nil
-    elseif canCast and (step.action == "start" or step.action == "switch") then
-        step.action, step.seal = "start", "wisdom"
+    elseif canCast and (step.action == "start" or step.action == "switch" or step.action == "mana") then
+        step.action, step.seal = "start", key
     end
     return step
 end
