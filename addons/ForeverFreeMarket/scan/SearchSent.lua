@@ -1,0 +1,138 @@
+local _, FM = ...
+
+-- When a search went out, for the answer it brings (FRV-1040). An answer's rows are read 0.6 s after its event, and the
+-- event comes a moment after the search: what you bought, posted or cancelled in between is not in it. So every list
+-- carries the time its search was sent, as "checked" on screen and in every "is it newer than ...":
+--   * GetTime() of the send (entry.sent, entry.bonusSent[bonus] of a variant searched alone) tells to the frame whether a
+--     list is newer than a purchase, a post or a cancel (FM.AnswerSent)
+--   * FM.Now() of the send (entry.t, entry.bonusAt[bonus]) is the age on screen and what a snapshot's time is held against
+--     (FM.SearchTime)
+-- Also which items' lists are from before something you did to them (FM.ListingsTouched, FM.ListingsOld): Buying and Selling
+-- draw such a list pale and ask for a new one.
+-- Loaded before scan/Search.lua, which hooks the searches and stores the answers.
+
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tostring = tostring
+local table_remove = table.remove
+
+local ASKED_WAIT = 10  -- a search answered within this long is that search's answer
+local ASKED_MAX = 20   -- the searches of one item kept without an answer
+local AGAIN_WAIT = 10  -- seconds between two searches of an item whose list is from before what you did to it ...
+local AGAIN_MAX = 3    -- ... and how many of them at most: then only you ask
+
+-- stamps[GetTime() of a send] = FM.Now() then, of this AH visit; asks[itemID] = the searches without an answer yet, oldest
+-- first, each { at = GetTime(), sig = its key }; newest = the last of them, { list, ask }; answerOf[KeySig] = when the search
+-- of that key's newest answer went out
+local stamps, asks, newest, answerOf = {}, {}, nil, {}
+-- touched[key] = { at = GetTime() of what you did last to the item's listings, why = "purchase", "post" or "cancel", n = the
+-- searches FM.TouchedDue let go since, askedAt = when the last one went }
+local touched = {}
+
+function FM.SearchKeySig(itemKey)
+    return tostring(itemKey.itemID) .. ":" .. tostring(itemKey.itemLevel or 0) .. ":" .. tostring(itemKey.itemSuffix or 0)
+end
+local KeySig = FM.SearchKeySig
+
+-- A search goes out now: its GetTime(), whose FM.Now() is kept
+function FM.SearchStamp()
+    local now = GetTime()
+    stamps[now] = stamps[now] or FM.Now()
+    return now
+end
+
+-- The FM.Now() of a send (GetTime); nil: not known, so now
+function FM.SearchTime(sent)
+    if type(sent) ~= "number" then return FM.Now() end
+    return stamps[sent] or FM.Now() - (GetTime() - sent)
+end
+
+-- A search of an item key (or { itemID = id }) went out
+function FM.SearchAsked(itemKey)
+    local list = asks[itemKey.itemID] or {}
+    asks[itemKey.itemID] = list
+    local ask = { at = FM.SearchStamp(), sig = KeySig(itemKey) }
+    list[#list + 1] = ask
+    newest = { list = list, ask = ask }
+    while #list > ASKED_MAX do table_remove(list, 1) end
+end
+
+-- An answer came in: the answers come in the order of their searches, and none names its own. The oldest search of its key
+-- that still waits (else of the item: the AH may name another item level) was its search. One that waits longer than
+-- ASKED_WAIT got none, unless it is the only one. An answer nobody asked for (Blizzard's list changed by itself) is as old as
+-- the one before it
+function FM.SearchAnswerCame(itemKey)
+    local list, sig = asks[itemKey.itemID] or {}, KeySig(itemKey)
+    while #list > 1 and GetTime() - list[1].at >= ASKED_WAIT do table_remove(list, 1) end
+    local at = list[1] and 1 or nil
+    for i = #list, 1, -1 do
+        if list[i].sig == sig then at = i end
+    end
+    if at then answerOf[sig] = table_remove(list, at).at end
+end
+
+-- When the search of the newest answer of an item key (or { itemID = id }) went out (GetTime), nil when nobody saw it
+function FM.SearchSentAt(itemKey)
+    return answerOf[KeySig(itemKey)]
+end
+
+-- The client dropped the last message it was given: when that was a search, no answer of it comes
+FM.On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
+    local kind = FM.AHTrafficLast and FM.AHTrafficLast()
+    if kind ~= "search" or not newest then return end
+    local list = newest.list
+    if list[#list] == newest.ask then list[#list] = nil end
+    newest = nil
+end)
+
+local function Forget() stamps, asks, newest, answerOf = {}, {}, nil, {} end
+FM.On("AUCTION_HOUSE_SHOW", Forget)
+FM.On("AUCTION_HOUSE_CLOSED", function() asks, newest, answerOf = {}, nil, {} end) -- (an answer read a moment ago is still timed)
+
+---------------------------------------------------------------- lists from before what you did
+
+-- The units of a list of purchases ({ { at = GetTime() of its end, n = units }, ... }) that a list asked for at sent does not
+-- know of (nil: not known, all of them)
+function FM.BoughtAfter(list, sent)
+    local n = 0
+    for _, b in ipairs(list or {}) do
+        if not sent or sent < b.at then n = n + b.n end
+    end
+    return n
+end
+
+-- When the search of an answer (an entry of FM.live, livePartial or liveVariant; bonus: what it tells of that variant) went
+-- out, nil when it does not say
+function FM.AnswerSent(entry, bonus)
+    if type(entry) ~= "table" then return nil end
+    local at = not entry.only and entry.sent or nil
+    local alone = bonus and type(entry.bonusSent) == "table" and entry.bonusSent[bonus]
+    if alone and (not at or alone > at) then at = alone end
+    return at
+end
+
+-- You bought, posted or cancelled units of the item: every list asked for before now is old (why: which of them)
+function FM.ListingsTouched(key, why)
+    if type(key) == "string" then touched[key] = { at = GetTime(), why = why, n = 0 } end
+end
+
+-- Whether the answer was asked for before the last thing you did to the item's listings: what that was, else nil
+function FM.ListingsOld(key, bonus, entry)
+    local by, sent = touched[key], FM.AnswerSent(entry, bonus)
+    if by and sent and sent < by.at then return by.why end
+    return nil
+end
+
+-- Whether a tab that shows such a list asks for a new one now: at once, then every AGAIN_WAIT seconds while none comes,
+-- AGAIN_MAX times. A yes counts as one of them
+function FM.TouchedDue(key, bonus, entry)
+    if not FM.ListingsOld(key, bonus, entry) then return false end
+    local by, now = touched[key], GetTime()
+    if by.n >= AGAIN_MAX or by.askedAt and now - by.askedAt < AGAIN_WAIT then return false end
+    by.n, by.askedAt = by.n + 1, now
+    return true
+end
+
+-- The words for such a list
+FM.OLD_LIST_TEXT = { purchase = "from before your purchase", post = "from before your post", cancel = "from before an auction of yours ended" }

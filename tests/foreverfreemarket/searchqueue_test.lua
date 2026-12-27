@@ -504,8 +504,10 @@ H.test("search queue: an answer that comes late is taken, before and after the r
     Tick(env, 3.1)
     H.eq(FM.SearchRequestFailed("2318", "buy"), true, "two searches without an answer")
     env.clock = env.clock + 1
-    FM.live = { ["2318"] = { t = env.clock, ladder = {} } }
-    H.eq(FM.SearchRequestFailed("2318", "buy"), false, "any answer since: not failed any more")
+    FM.live = { ["2318"] = { t = env.clock, sent = env.clock - 10, ladder = {} } }
+    H.eq(FM.SearchRequestFailed("2318", "buy"), true, "read since, but asked for before the request")
+    FM.live = { ["2318"] = { t = env.clock, sent = env.clock, ladder = {} } }
+    H.eq(FM.SearchRequestFailed("2318", "buy"), false, "any answer asked for since: not failed any more")
 end)
 
 H.test("search queue: an asker that dropped its requests gets no second search and no end", function()

@@ -83,7 +83,7 @@ local HEAD = "|cFFFFD100"
 local BUY_LIST_W = 460   -- the list's width, from the window's inset (its columns: 180 + 55 + 85 + 85 + 55)
 FM.BUY_LIST_W = BUY_LIST_W
 local QUEUE_KEEP = 2     -- Check all's requests waiting in the search queue at a time
-local BOUGHT_AGAIN = 1.5 -- seconds after a purchase before its item is checked again (a click buys the next one at once)
+local BOUGHT_AGAIN = 1.5 -- seconds after an auction bought before its item is checked again (a click buys the next one at once)
 local SAID_KEEP = 12     -- the bar's word on the last purchase stands alone this long, then why Buy is off beside it
 local RECHECK = 10       -- seconds between two checks of an item whose last purchase is undecided
 local CLICK_PAUSE = 0.5  -- after a stackable item was bought, the selection moved on by itself, Up to rose or the auction you
@@ -273,6 +273,7 @@ local function Row(group, item)
         -- the units of others: a search's qty is theirs already, the snapshot's holds yours too
         row.listed = math_max(0, (p.qty or 0) - (at and 0 or (p.own or 0)))
     end
+    row.old = at and FM.ListingsOld(key, bonus, p) or nil -- from before what you bought, posted or cancelled (FRV-1040)
     if at then row.bidOnly = #FM.PurchaseBids(p, bonus) end -- auctions without a buyout (FRV-735): in no price
     row.more = at and MoreListed(p) or nil -- Listed is only what the answer's first batch has ("60+")
     return row
@@ -316,7 +317,7 @@ end
 ---------------------------------------------------------------- every item of the snapshot (FRV-936)
 
 local ALL = { id = "search", title = "All items" }
-local ALL_NUMBERS = { "cheapest", "listed", "more", "upTo", "at", "live", "bidOnly" } -- what a redraw can change of a row
+local ALL_NUMBERS = { "cheapest", "listed", "more", "upTo", "at", "live", "bidOnly", "old" } -- what a redraw can change of a row
 
 -- An item's row of the whole list: like Row's, from trade/BuyAll.lua's two numbers while only the snapshot tells of it (its
 -- price info, p, is read when its tooltip or the panel asks)

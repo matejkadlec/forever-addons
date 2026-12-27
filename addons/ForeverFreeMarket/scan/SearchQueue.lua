@@ -76,6 +76,7 @@ local KIND_WAIT = 2       -- a request of an item whose kind is not known waits 
 local TRIES = 2           -- the searches of one request: the second one when the first brought no answer
 local READ_WAIT = 2       -- an answer whose rows could not be read in this time counts as none (scan/Search.lua reads
                           -- them 0.6 s after the event)
+local DROPS = 5           -- how often a search the client dropped goes out again before it counts as one without an answer
 local LATE_WAIT = 30      -- an answer this long after the request's end is still logged as its own
 local LOG_MAX = 100       -- R.searchLog keeps this many lines
 local PARTS = 3           -- the variants one request searches at most, the cheapest first
@@ -92,7 +93,7 @@ local WATCH_REST = 120    -- ... and this long after one that got no answer
 -- far), sent ([form] = true: the forms its searches took, ItemForms), form (the last one, "other": the answer read is that
 -- of somebody else's search), levels ([the key's item level] =
 -- the form sent with it), mark (the AH's traffic before the last send), sentAt, sentFirst (its first search), answeredAt, loadAt (when the item's data was asked for),
--- loading (gear that waits for it, NeedsLevel), itemEmpty (unsure: the item
+-- drops (how often the client dropped its search), loading (gear that waits for it, NeedsLevel), itemEmpty (unsure: the item
 -- search found nothing), bonus (one "of the ..." variant is asked for), id (key, with a bonus key|bonus), sig (what its
 -- last search asked for, Sig), suffix (that search was of this suffix's key), past ([suffix] = true: searched), browsed
 -- (when a browse search of its name was read to its end), seen (what that listed of the item), plain (no variant was among
@@ -101,7 +102,8 @@ local WATCH_REST = 120    -- ... and this long after one that got no answer
 -- search waits for a turn, more = that search asks for the next rows of its browse answer, pages = how many batches) }.
 -- watch: that check, one at a time; listAt: the last browse query of anybody but it; logged: [key] = a watched item whose
 -- check is in the log already, this AH visit. requestSent: when the last of them went
--- out; reading: [sig] = an answered request whose rows are not read yet; ended: [id] = { [who] = { how, at } } of the
+-- out; reading: [sig] = an answered request whose rows are not read yet (its older: one answered before it, whose rows were
+-- not read either, FRV-1040); ended: [id] = { [who] = { how, at, since = its first search } } of the
 -- asker's last request of the item; worked: the form of an item sold per auction that brought listings last, this session;
 -- over: [sig] = the request that ended without an answer, for one that comes later still (LATE_WAIT); parts: [sig] = the
 -- searches of one variant for a check of the whole item that brought no answer yet: { of = the check, at = when the last one
@@ -189,7 +191,7 @@ local function EndFor(r, how, askedOnly)
     local ended = Q.ended[r.id] or {}
     Q.ended[r.id] = ended
     for who, asked in pairs(r.askers) do
-        if asked or not askedOnly then ended[who] = { how = how, at = GetTime() } end
+        if asked or not askedOnly then ended[who] = { how = how, at = GetTime(), since = r.sentFirst or GetTime() } end
     end
 end
 
@@ -352,6 +354,29 @@ local function SearchOver(r, how)
     End(r, how)
 end
 
+-- The answered requests whose rows are not read yet: a slot's newest and the older ones the same rows are for
+local function Readings()
+    local out = {}
+    for _, r in pairs(Q.reading) do
+        while r do
+            out[#out + 1] = r
+            r = r.older
+        end
+    end
+    return out
+end
+
+-- Takes the requests of a slot out of it: fn(r) for each, the first answered one first
+local function EndReading(sig, fn)
+    local r, all = Q.reading[sig], {}
+    Q.reading[sig] = nil
+    while r do
+        table_insert(all, 1, r)
+        r, r.older = r.older, nil
+    end
+    for _, one in ipairs(all) do fn(one) end
+end
+
 -- What ran out of time: a search without an answer, an answer whose rows nobody read
 local function Expire()
     local now = GetTime()
@@ -365,9 +390,10 @@ local function Expire()
     end
     for sig, r in pairs(Q.reading) do
         if now - r.answeredAt >= READ_WAIT then
-            Q.reading[sig] = nil
-            Log(r, "unread")
-            SearchOver(r, "silent")
+            EndReading(sig, function(one)
+                Log(one, "unread")
+                SearchOver(one, "silent")
+            end)
         end
     end
 end
@@ -504,7 +530,7 @@ local function Goes(r)
     for _, waiting in ipairs(Q.requests) do
         if waiting == r then return true end
     end
-    for _, read in pairs(Q.reading) do
+    for _, read in ipairs(Readings()) do
         if read == r then return true end
     end
     return false
@@ -544,6 +570,8 @@ function FM.SearchAnswered(item, level)
         r.answeredAt = GetTime()
         -- (an item level no search of ours had: Blizzard's page or another AddOn asked; its listings count all the same)
         if level and r.levels then r.form = r.levels[level] or "other" end
+        -- (another check of the item is answered and not read yet: the rows read next are the newest answer's, for both)
+        r.older = Q.reading[sig]
         Q.reading[sig] = r
     elseif over and GetTime() - over.sentAt <= LATE_WAIT and not (level and over.levels and not over.levels[level]) then
         over.answeredAt = GetTime()
@@ -619,12 +647,13 @@ function FM.SearchRead(item, rows, full, stored, list, bids)
         if of and stored and not (of.past and of.past[lone.suffix] == "read") then AddPart(of, lone.suffix, item, list, bids) end
         return
     end
-    Q.reading[sig] = nil
-    Log(r, rows > 0 and "rows" or "empty", rows, full)
-    if r.call == "i" and rows > 0 and r.form ~= "other" and not r.suffix then Q.worked = r.form end
-    if rows == 0 and full and r.call == "i" then r.itemEmpty = true end
-    if r.union and stored then AddPart(r, r.suffix, item, list, bids) end
-    SearchOver(r, not stored and "silent" or rows > 0 and "answered" or "empty")
+    EndReading(sig, function(one)
+        Log(one, rows > 0 and "rows" or "empty", rows, full)
+        if one.call == "i" and rows > 0 and one.form ~= "other" and not one.suffix then Q.worked = one.form end
+        if rows == 0 and full and one.call == "i" then one.itemEmpty = true end
+        if one.union and stored then AddPart(one, one.suffix, item, list, bids) end
+        SearchOver(one, not stored and "silent" or rows > 0 and "answered" or "empty")
+    end)
 end
 
 -- A browse answer came in and its keys are learned (scan/Search.lua): is it the one a request sent, its rows tell which
@@ -893,7 +922,7 @@ end
 local function Running(id)
     local w = Q.waiting
     if w and w.request and w.request.id == id then return w.request, "sent" end
-    for _, r in pairs(Q.reading) do
+    for _, r in ipairs(Readings()) do
         if r.id == id then return r, "reading" end
     end
     return nil
@@ -957,7 +986,7 @@ function FM.SearchRequest(key, kind, who, asked, told, anew, bonus)
             end
         end
         Past(Q.waiting and Q.waiting.request)
-        for _, r in pairs(Q.reading) do Past(r) end
+        for _, r in ipairs(Readings()) do Past(r) end
         at = Find(id)
     end
     if running then
@@ -1014,7 +1043,7 @@ function FM.SearchRequestDrop(who, background)
         Settle(r)
     end
     if Q.waiting and Q.waiting.request then Forget(Q.waiting.request) end
-    for _, r in pairs(Q.reading) do Forget(r) end
+    for _, r in ipairs(Readings()) do Forget(r) end
 end
 
 -- What the list's request waits for: "combat", "scan", "purchase", "cancel" or "page" (a background one, BackgroundHeld),
@@ -1085,13 +1114,42 @@ function FM.SearchRequestEnded(key, who, bonus)
     return of and of[who]
 end
 
--- Whether that request failed (no answer, refused) and no answer of any search came since
+-- The time (FM.Now) from which an answer counts as one to the check just asked for: when its search went out, also one of
+-- another asker it joined; now while it waits for its turn
+function FM.SearchAskTime(key, bonus)
+    local id = Id(key, bonus)
+    local i = Find(id)
+    local r = i and Q.requests[i] or Running(id)
+    return r and r.sentFirst and FM.SearchTime(r.sentFirst) or FM.Now()
+end
+
+-- Whether that request failed (no answer, refused) and no answer of its search or a later one came
 function FM.SearchRequestFailed(key, who, bonus)
     local e = FM.SearchRequestEnded(key, who, bonus)
     if not (e and (e.how == "silent" or e.how == "refused")) then return false end
-    local _, t = FM.LiveAnswer(key, bonus ~= "" and bonus or nil, 0, true)
-    return not (t and FM.Now() - t < GetTime() - e.at)
+    if bonus == "" then bonus = nil end
+    local sent = FM.AnswerSent(FM.LiveAnswer(key, bonus, 0, true), bonus)
+    return not (sent and sent >= e.since)
 end
+
+-- The client dropped the queue's search: no answer comes, so it goes out again as soon as the throttle is ready, and that
+-- try does not count (FRV-1040). The event names no message: it is ours only when nobody asked for anything since
+FM.On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
+    local w = Q.waiting
+    local r = w and w.request
+    local kind, ago = nil, nil
+    if FM.AHTrafficLast then kind, ago = FM.AHTrafficLast() end
+    if not r or (kind ~= "search" and kind ~= "browse") or GetTime() - w.sent - ago > 0.01 then return end
+    Q.waiting = nil
+    Log(r, "dropped")
+    r.drops = (r.drops or 0) + 1
+    if r.drops > DROPS then return SearchOver(r, "silent") end
+    if r.union then PartOf(r.sig) end -- (the part it was to bring)
+    if r.sent then r.sent[r.form] = nil end
+    r.tries = r.tries - 1
+    if r.sentFirst == r.sentAt then r.sentFirst = nil end
+    if next(r.askers) ~= nil then Requeue(r) end
+end)
 
 FM.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
     if type(itemID) == "number" and not FM.IsSecret(itemID) then FM.SearchAnswered(itemID) end

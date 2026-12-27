@@ -253,8 +253,9 @@ end
 
 -- Rule (FRV-109): a list still loading lacks running auctions. While HasFullOwnedAuctionResults says no the list is
 -- read again a moment later, so the auctions the complete list holds are not logged as gone or sold; a client that
--- never says yes has its list taken as it is after 5 s, as before. What it said is kept with the list
-H.test("owned list: a list still loading is read again once complete, a client that never says so as before", function()
+-- never says yes books nothing (FRV-1040): the last complete list stays, marked, and only where there is none yet the
+-- incomplete one is taken as it is. What it said is kept with the list
+H.test("owned list: a list still loading is read again once complete; one that never is books nothing (FRV-1040)", function()
     local FM, env, ah = Load()
     local list = OwnedList(FM, env, ah)
     OpenAH(FM, env)
@@ -270,13 +271,21 @@ H.test("owned list: a list still loading is read again once complete, a client t
     list.Read({ { 1, 80 } })
     H.same(OwnedLines(FM), {}, "nothing logged of the auctions the complete list holds")
     H.eq(list.asks, 3, "asked until it said yes")
-    -- a client that never says yes: the list is taken as it is after 5 s of no
+    -- it never says yes: the last complete list stays
     list.onAsk, list.asks, list.full = nil, 0, false
+    local before = FM.R().owned.Tester
     list.Read({ { 1, 80 } })
-    H.eq(list.asks, 11, "asked every half second for 5 s")
-    H.same(OwnedLines(FM), { { "ocancel", 88, 2, false }, { "ocancel", 102, 3, false } },
-        "the auctions it lacks are logged as before (you were at the AH: cancelled)")
-    H.eq(FM.R().owned.Tester.full, 0, "taken without the client saying it was complete")
+    H.eq(list.asks, 23, "asked every half second for 5 s, then every 5 s for a minute")
+    H.same(OwnedLines(FM), {}, "the auctions it lacks are neither sold nor cancelled")
+    H.same({ FM.R().owned.Tester == before, before.full, before.part }, { true, 1, env.clock }, "the complete list stays, marked")
+    -- the rest comes a while later without an event: one auction is really gone, and is booked once
+    list.asks = 0
+    list.onAsk = function(n)
+        if n == 13 then list.rows, list.full = { { 1, 80 }, { 3, 102 } }, true end
+    end
+    list.Read({ { 1, 80 } })
+    H.same(OwnedLines(FM), { { "ocancel", 88, 2, false } }, "told against the last complete list")
+    H.same({ FM.R().owned.Tester.full, FM.R().owned.Tester.part }, { 1 }, "the new one is whole")
 end)
 
 -- Rule: a client that has never said yes this session and let a wait run out may not tell at all: its later lists
@@ -288,11 +297,12 @@ H.test("owned list: once a wait ran out on a client that never said yes, later l
     OpenAH(FM, env)
     env.FlushTimers()
     list.Read({ { 1, 80 }, { 2, 88 } })
-    H.eq(list.asks, 11, "the first list waited 5 s")
+    H.eq(list.asks, 23, "the first list waited 5 s, and was looked at for a minute")
+    H.eq(FM.R().owned.Tester.full, 0, "with no complete one before it, it is the list")
     list.asks = 0
     list.Read({ { 1, 80 } })
-    H.eq(list.asks, 1, "the next one is taken at once")
-    H.same(OwnedLines(FM), { { "ocancel", 88, 2, false } }, "and compared as before")
+    H.eq(list.asks, 13, "the next one is taken at once")
+    H.same({ FM.R().owned.Tester.list:find(FM.Enc(2) .. ":", 1, true) == nil, #OwnedLines(FM) }, { true, 0 }, "in place of the one before, and nothing is booked (FRV-1040)")
     -- the client says yes after all: it tells, so a list still loading is waited for again
     list.full = true
     list.Read({ { 1, 80 } })
@@ -302,7 +312,7 @@ H.test("owned list: once a wait ran out on a client that never said yes, later l
     end
     list.Read({})
     H.eq(list.asks, 2, "waited until it said yes")
-    H.same(OwnedLines(FM), { { "ocancel", 88, 2, false } }, "nothing logged of the auction the loading list lacked")
+    H.same(OwnedLines(FM), {}, "nothing logged of the auction the loading list lacked")
 end)
 
 -- Rule (FRV-109): every sold row the list before did not have is one sale, by auction, units and price: a stack sold

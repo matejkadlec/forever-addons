@@ -140,10 +140,15 @@ local function FlipGroups()
         end
     end
     for key, bought in pairs(B.flips) do
-        if bought.live ~= (FM.live and FM.live[key]) or bought.part ~= (FM.livePartial and FM.livePartial[key]) then
-            B.flips[key] = nil -- a newer answer: the flip's units are what is left now
+        -- an answer asked for after them: the flip's units are what is left now
+        local sent = FM.AnswerSent(FM.live and FM.live[key])
+        local part = FM.AnswerSent(FM.livePartial and FM.livePartial[key])
+        if part and (not sent or part > sent) then sent = part end
+        local n = FM.BoughtAfter(bought, sent)
+        if n < 1 then
+            B.flips[key] = nil
         elseif at[key] then
-            at[key].need = math_max(0, at[key].need - bought.n)
+            at[key].need = math_max(0, at[key].need - n)
         end
     end
     return items[1] and { { id = "flips", title = "Flips", items = items } } or {}
@@ -341,10 +346,8 @@ function FM.BuyBought(key, units, bonus, group)
             if item.key == key and item.bonus == bonus and item.need then item.need = math_max(0, item.need - units) end
         end
     end
-    local live, part = FM.live and FM.live[key], FM.livePartial and FM.livePartial[key]
-    local was = B.flips[key]
-    local n = was and was.live == live and was.part == part and was.n or 0
-    B.flips[key] = { n = n + units, live = live, part = part }
+    B.flips[key] = B.flips[key] or {}
+    table.insert(B.flips[key], { at = GetTime(), n = units })
 end
 
 ---------------------------------------------------------------- the search's category and filters (FRV-732)

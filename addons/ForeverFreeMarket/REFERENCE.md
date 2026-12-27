@@ -3263,10 +3263,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     until the AH closes) or Blizzard's Auctions tab is shown (it asks itself). An auction missing from the second
     list of one visit counts as cancelled only when it could not have run out between the two lists (else `ogone`,
     the mail tells). A list still loading lacks running auctions (1.38.5, FRV-109): while
-    `C_AuctionHouse.HasFullOwnedAuctionResults()` says no, it is read again every half second, after 5 s taken as
-    it is (what the client said is kept as `owned[char].full`); once such a wait ran out without the client ever
-    saying yes in the session, later lists are taken at once until it says yes (1.38.6, 1.38.7), so a short AH
-    visit still gets its list. Every sold row the list before did not have is one
+    `C_AuctionHouse.HasFullOwnedAuctionResults()` says no, it is read again every half second for 5 s, then every
+    5 s for a minute (what the client said is kept as `owned[char].full`). **An incomplete list books nothing** (1.242,
+    FRV-1040; until 1.241 it was taken as it was, and the auctions it lacked were logged as sold or gone): the last complete
+    list stays, marked (`part`), Cancelling keeps its rows and its footer says "the AH has not sent all of the newer list",
+    and the next complete one tells against it what ended. Only where there is no complete one yet the incomplete list
+    counts; when the client has never said yes at all, later lists are taken at once until it does (1.38.6, 1.38.7), so a
+    short AH visit still gets its list. Every sold row the list before did not have is one
     `osold` line, by auction, units and price (a stack sold in parts has a sold row per part next to its running
     rest; until 1.38.5 one row per auction was compared, so a part was missed or a sold-out rest logged as gone),
     and the running rest's fall beyond those rows is an `opart`. Until
@@ -5305,7 +5308,9 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     work of the search queue, two at a time (`FM.BuyCheckAllNext`). The footer counts ("12 of 40 checked live") and names
     what it waits for; the button reads "Stop", and a second click, another list, the tab hidden or the AH closed stops
     it. Favorites' "Search all at the AH" opens the tab with it started
-  * **a purchase**: the item bought once more, 1.5 s after it (one that failed: at once)
+  * **a purchase**: the item bought once more, at once (an auction: 1.5 s after it, since a click buys the next one
+    meanwhile; one that failed: at once)
+  * **anything else you did to the selected item** (1.242, FRV-1040: a purchase elsewhere, a post, a cancel): at once, and up to twice more, 10 s apart, while no answer comes
   * **Enter** or **Search**: the browse query; its rows keep that price until you select one
 
   Nothing starts by time, when the AH opens or when the tab shows again. Which search fits the item is the search
@@ -5321,11 +5326,18 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   the AH...", or what the check waits for (1.186, FRV-728: "A deep scan is reading the AH: the check follows it.", "A
   purchase is on its way: the check follows it.", "The AH is busy: a moment.", "In combat: the check waits.", "The sniper
   has the AH: the check goes out in its turn."; Check all also for a page of Blizzard's), then the row has its live price or reads "none listed". A search without an answer in 3 s, or one the
-  client refuses, goes out once more by itself; when that one fails too, the bar says "The AH did not answer the check of
+  client refuses, goes out once more by itself (one the client's throttle dropped at once, up to 5 times, 1.242, FRV-1040); when that one fails too, the bar says "The AH did not answer the check of
   this item. Refresh tries again.", the row keeps its "~" price and Refresh is on. Only an answer counts as checked
   ("12 of 15 checked live"); a failed item is tried again when you ask (1.188, FRV-729).
   Until 1.182.1 a check without an answer counted as checked, and gear whose stack size the client had not told was
   searched as a stackable good, which finds no gear: such a row never turned live
+* **How old a list is** (1.242, FRV-1040; `scan/SearchSent.lua`): "Checked N ago", on Buying, Selling and Cancelling alike,
+  counts from the moment its search was sent, not from its answer or from the read 0.6 s after that. A list asked for before
+  you bought, posted or cancelled units of the item does not know of it, however
+  late it is read: Buying's Cheapest and Listed are grey, the panel's lines pale, and the panel says "Listings from before your
+  purchase" ("from before your post", "from before an auction of yours ended") in place of "Checked", until the list asked for after it comes. The units you
+  bought are taken off every list asked for before the purchase, so they are never listed again. Nothing is read from the
+  client once the AH closed
 * **The listings panel:** the selected item's icon and name, Refresh, where its listings are from ("Checked 0m ago · 340
   listed, 20 yours" or "Snapshot of 14m ago · not checked live"), then its listings, cheapest first. A stackable item:
   Price, Units, Total units, Total gold (of others). An item sold per auction: each auction (scan/Search.lua keeps every
@@ -5756,7 +5768,7 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
     the minute after the post on (posts are stamped with their minute), a stackable good's search in that minute when it
     shows as many units of yours at the price as you have running there. And a view that knows nobody before yours is good for
     5 minutes, since others go on posting: then Undercut, Ahead, Lowest and Sells in say "?" and the tooltip what it was ("Not undercut
-    12 min ago"). A Yes, also one at the same price, stays, grey once its view is over an hour old. While an Undercut scan runs, each row turns from "?" to
+    12 min ago"). A Yes, also one at the same price, stays, grey and with its age ("Yes 12m") once its view is over 5 minutes old (1.242, FRV-1040; an hour before). While an Undercut scan runs, each row turns from "?" to
     its answer as soon as its item was searched; the tooltip says why a row says "?" and which view it has
   * An item whose "of the ..." variants share its listings (gear) is judged on the listings of your auction's own
     variant only, read from your auctions at the AH: a search tells each variant's listings, a snapshot the cheapest of
@@ -5804,11 +5816,15 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
   ended) and for an auction posted since the last read of your auctions (the AH gives it its ID in the read that follows, a
   moment later at the AH); its tooltip says why. When someone has bid on
   the auction the AH charges for the cancel: the first click names the cost in chat and the icon turns orange, a
-  second click within 10 seconds cancels. A click cancels only the auction that was under the pointer when you
+  second click within 10 seconds cancels, at that charge only: it is read again at the click, and when somebody bid once more
+  meanwhile the chat names the new charge, nothing is cancelled and the next click counts (1.242, FRV-1040). A click cancels only the auction that was under the pointer when you
   pressed the button (1.91.3): when the list draws again before you release it (a search's answer, the time left
   ticking) and puts another auction there, nothing is cancelled and chat says so; click again
 * **Cancel undercut** (above the list, right): each click cancels one auction, the first row of the list as you see it
-  (your search and sort) that is undercut by a view of the AH younger than an hour, then the next, until none is left.
+  (your search and sort) that is undercut by a view of the AH of the last 5 minutes (1.242, FRV-1040; an hour before), then the next, until none
+  is left. A row whose Yes is older it leaves alone, since the others may be gone and a cancel costs the deposit: the button
+  counts those apart, "Cancel undercut (2, 1 old)", its tooltip and the chat say "1 older than 5 minutes: scan first."
+  Undercut scan makes them count again; the row's own ban icon cancels one whatever its age.
   The button counts exactly these: rows on their way, cancelled ones and those a search in the table hides are not in the
   number (with a search on its tooltip says so), nor are those whose Undercut is "?"; with none chat says why. A bid on it asks once more, as above. Sort by the
   Cancel column to see them first
@@ -7834,7 +7850,8 @@ Picks skip).
   mail not sent yet (a stack sold in parts: a sold row per part, all with the auction's ID, next to its running
   rest); `v = 2` (1.38): a sold row's buyout per unit, like a running row's (lists without `v` hold the sale's total
   there); `full` (1.38.5): what `C_AuctionHouse.HasFullOwnedAuctionResults()` said of the list, 1 complete, 0 taken
-  as it was after 5 s of no, missing when the client cannot tell; `bonus` (1.88.1, FRV-51) = `aid=bonusKey,...`: the
+  incomplete (since 1.242 only while there was no complete one), missing when the client cannot tell; `part` (1.242,
+  FRV-1040) = when a newer list last stayed incomplete, so this one was kept, missing since a complete one; `bonus` (1.88.1, FRV-51) = `aid=bonusKey,...`: the
   "of the ..." of each running auction whose link was loaded (its sorted bonus IDs, "" for none); `q` (1.132,
   FRV-470) = when the last query of the list went out before it was read (0: none this session, missing before
   1.132); `bids` (1.210.5, FRV-755) = `aid,...`: the running auctions without a buyout, whose row holds the bid (missing

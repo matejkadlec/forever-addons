@@ -119,7 +119,7 @@ H.test("Selection: a row's shopping list, a pick's with its units; the same item
 end)
 
 H.test("Selection: units and price sent with an item, a variant a row of its own; a purchase leaves its Need (FRV-496)", function()
-    local FM = Load()
+    local FM, env = Load()
     FM.BuySetSelection("Set", { { key = "2488", bonus = "b1", name = "Gladius of Power", need = 1, price = 900 },
         { key = "2488", bonus = "b2", name = "Gladius of the Bear", need = 1 }, { key = "2488", bonus = "b1", need = 1 }, { key = "2318", need = 8, upTo = 90 } })
     local items = FM.BuyGroups("selection")[1].items
@@ -135,12 +135,15 @@ H.test("Selection: units and price sent with an item, a variant a row of its own
     H.eq(FM.BuyGroups("selection")[1].items[3].need, 0, "never under 0")
     -- a flip's units until the item's next answer, whose flip counts what is left itself
     FM.TableTabRows = function() return { { key = "2318", kind = "under", units = 20, top = 90 } } end
-    FM.live["2318"] = { t = 1 }
+    FM.live["2318"] = { t = 1, sent = env.clock }
     H.eq(Keys(FM.BuyGroups("flips")[1]), "2318=20@90", "an answer after those purchases: the flip as it is")
+    env.clock = env.clock + 1
     FM.BuyBought("2318", 5)
     FM.BuyBought("2318", 2)
     H.eq(Keys(FM.BuyGroups("flips")[1]), "2318=13@90", "7 bought")
-    FM.live["2318"] = { t = 2 }
+    FM.live["2318"] = { t = 2, sent = env.clock - 1 }
+    H.eq(Keys(FM.BuyGroups("flips")[1]), "2318=13@90", "an answer asked for before them (FRV-1040)")
+    FM.live["2318"] = { t = 2, sent = env.clock }
     H.eq(Keys(FM.BuyGroups("flips")[1]), "2318=20@90", "the next answer")
 end)
 

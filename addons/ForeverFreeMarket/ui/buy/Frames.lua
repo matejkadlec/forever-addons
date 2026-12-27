@@ -779,7 +779,7 @@ BP.DrawBar = function()
     elseif at then
         -- a variant's row: its own listings, as the row counts them (FRV-727), and yours of it
         if not bonus then yours = p.own or 0 end
-        info = "Checked " .. FM.FormatAge(FM.Now() - at) .. " ago  ·  "
+        info = FM.CheckedText(at, row.old) .. "  ·  "
             .. Count((bonus and row.listed or p.qty or 0) + yours) .. (row.more and "+" or "") .. " listed" .. (yours > 0 and (", " .. Count(yours) .. " yours") or "")
             .. (row.bidOnly and row.bidOnly > 0 and (", " .. Count(row.bidOnly) .. " without a buyout") or "")
     elseif p and p.browse then
@@ -795,7 +795,7 @@ BP.DrawBar = function()
     elseif not lines[1] then
         empty = (p and p.browse) and "Its listings show once Refresh has checked it." or (at and "None listed." or "No listings seen yet.")
     end
-    FM.ListingsShow(panel, { key = key, name = row and QualityName(key, row.name), info = info, heads = heads, item = item, lines = lines, empty = empty,
+    FM.ListingsShow(panel, { key = key, name = row and QualityName(key, row.name), info = info, heads = heads, item = item, lines = lines, empty = empty, old = row and row.old,
         sig = table.concat({ tostring(row and row.id), tostring(at), tostring(p), tostring(take and take.units), #lines, tostring(nextID),
             buys and "picked" or "", table.concat(picks, ","), tostring(upTo),
             table.concat(seen or {}, ","), table.concat(myBids, ","), tostring(FM.purchase.version) }, ":") })

@@ -43,26 +43,7 @@ local _, FM = ...
 --            on Forever "bid" is the money of the sale (total) and "buyout" holds the quantity for
 --            commodity sales, so readers should use bid as the sale total
 -- R.gold     "t,char,copper"
--- R.owned[char] = { t = seconds, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2 }
---            status "s" = sold, its mail not sent yet (secondsLeft = until it is): the client gives such a row the
---            sale's units and its total, and a stack sold in parts one row per part, all with the auction's ID (seen
---            in the maintainer's lists of 2026-11-22). v = 2 (1.38, FRV-106): a sold row's buyout is stored per
---            unit like a running one's; lists without v hold the total there. full (1.38.5, FRV-109) = what
---            C_AuctionHouse.HasFullOwnedAuctionResults said of the list: 1 complete, 0 taken as it was after 5 s of
---            no, nil the client cannot tell. Every sold row the list before did not have (by auction ID, units and
---            price; of that list only the rows whose seconds left reach past the gap between the two, FRV-118) is one
---            osold line marked "s"; the running row's fall beyond the units of those rows is an opart. bonus (1.88.1,
---            FRV-51) = "aid=bonusKey,..." the "of the ..." of each auction whose link was loaded (FM.GearBonusKey of
---            FM.GearVariant, "" for none): the Auctions tab tells a gear variant's Undercut by it. q (1.132, FRV-470)
---            = when the last request for the list went out before this read (C_AuctionHouse.QueryOwnedAuctions, by
---            ForeverFreeMarket or Blizzard's Auctions tab; seconds, 0 when none went out this session): the list holds
---            what you posted before then, so a post made later that it lacks has not ended (scan/Worth.lua). A list
---            without q (before 1.132) counts as asked for when it was read. secondsLeft 0 = the client gave none
---            (timeLeftSeconds is nilable): FM.OwnedRowEnds says how long such a row runs. bids (1.210.5, FRV-755) =
---            "aid,..." the running auctions without a buyout, whose row holds the bid: no price of yours to list at
---            (FM.OwnCheapest); missing when there are none. starts (1.219, FRV-810) = "aid=bid,..." the starting bid of
---            each running auction that has a buyout too and no bidder yet; missing when there are none. open (1.240,
---            FRV-1039) = { [aid] = seconds } your cancels without an outcome yet (scan/OpenCancels.lua); nil without any
+-- R.owned[char] your auctions of the last list of them (scan/OwnedList.lua)
 -- R.mailVisit[char] (1.88.1, FRV-51) = when the character last opened a mailbox: AH mail that came before is taken
 
 local Enc, Dec = FM.Enc, FM.Dec
@@ -341,6 +322,7 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
     -- your listings are an input of the picks: with their trigger ticked they are planned again (FRV-721), else Refresh's
     -- tooltip names your posts since the plan
     FM.listingsVersion = (FM.listingsVersion or 0) + 1
+    FM.ListingsTouched(key, "post")
     if FM.DataMoved then FM.DataMoved("post") end
     FM.CapList(posts, FM.LIMITS.postsMax)
     FM.InHouse(house, FM.KeepDepth, key, "p")
@@ -527,6 +509,7 @@ FM.On("AUCTION_CANCELED", function(auctionID)
     local text = table_concat(line, ",")
     LogEvent(r, text)
     FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- your listings changed (an input of the picks)
+    FM.ListingsTouched(line[4], "cancel")
     if FM.DataMoved then FM.DataMoved("cancel") end
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- the row leaves the Auctions tab (FRV-136)
     -- units of it may have sold since that list (FRV-315): the first read after the cancel takes them off the line;

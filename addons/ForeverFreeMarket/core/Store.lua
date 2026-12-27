@@ -1167,11 +1167,11 @@ function FM.LiveAnswer(key, bonus, partSince, listed)
     return best, bestAt
 end
 
--- The item's last full answer while it is fresh and no snapshot came after it, and its time; bonus: of that variant
+-- The item's last full answer while it is fresh (not from before what you did to it) and no snapshot came after it, and its time; bonus: of that variant
 function FM.FreshAnswer(key, bonus)
     local live, t = FM.LiveAnswer(key, bonus)
     local last = FM.HouseR().last
-    if not live or FM.Now() - t >= FM.PRICE_FRESH or (last and last.t and last.t > t) then return nil end
+    if not live or FM.Now() - t >= FM.PRICE_FRESH or FM.ListingsOld(key, bonus, live) or (last and last.t and last.t > t) then return nil end
     return live, t
 end
 

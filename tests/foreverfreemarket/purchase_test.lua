@@ -305,11 +305,12 @@ H.test("purchase: a success is the tab's only while its confirm waits and nobody
     end
 end)
 
-H.test("purchase: what was bought leaves the prices shown until a newer answer", function()
+H.test("purchase: what was bought leaves the prices shown until an answer asked for after it (FRV-1040)", function()
     local w = Load()
     local FM, env = w.FM, w.env
     local key = tostring(LEATHER)
     local info = Info({ { 100, 5 }, { 110, 10 }, { 150, 20 } })
+    info.sent = env.clock - 2
     w.info = info
     H.eq(FM.PurchaseView(key, info), info, "nothing bought: the answer itself")
     w.Commodity(8, 830, 120)
@@ -318,12 +319,22 @@ H.test("purchase: what was bought leaves the prices shown until a newer answer",
     local view = FM.PurchaseView(key, info)
     H.same({ view.ladder, view.qty }, { { { 110, 7 }, { 150, 20 } }, 27 }, "the 8 cheapest are yours now")
     H.same(info.ladder, { { 100, 5 }, { 110, 10 }, { 150, 20 } }, "the answer is left as it came")
+    env.clock = env.clock + 1
+    local between = env.clock
+    env.clock = env.clock + 1
     w.Commodity(7, 770, 120)
     w.Quote(770, 7)
     env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
     H.same(FM.PurchaseView(key, info).ladder, { { 150, 20 } }, "a second purchase on the same answer too")
+    local late = Info({ { 100, 5 }, { 110, 10 }, { 150, 20 } })
+    late.sent = info.sent + 1
+    H.same(FM.PurchaseView(key, late).ladder, { { 150, 20 } }, "read after them, asked for before: it knows of neither")
+    local one = Info({ { 110, 7 }, { 150, 20 } })
+    one.sent = between
+    H.same(FM.PurchaseView(key, one).ladder, { { 150, 20 } }, "asked for between the two: only the second one's units are taken off")
     local newer = Info({ { 110, 7 } })
-    H.eq(FM.PurchaseView(key, newer), newer, "a newer answer counts as it is")
+    newer.sent = env.clock
+    H.eq(FM.PurchaseView(key, newer), newer, "one asked for after them counts as it is")
 end)
 
 H.test("purchase: one auction per click, the cheapest under Up to first, never yours, never another variant", function()

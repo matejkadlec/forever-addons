@@ -24,7 +24,7 @@ local function CheapestText(r)
         return GREY .. ((r.live and (r.bidOnly > 0 and "only bids" or "none listed")) or "-") .. "|r"
     end
     local color
-    if IsNumber(r.upTo) then color = r.cheapest <= r.upTo and GREEN or ORANGE end
+    if r.old then color = GREY elseif IsNumber(r.upTo) then color = r.cheapest <= r.upTo and GREEN or ORANGE end
     return (r.live and "" or (GREY .. "~ |r")) .. Money(r.cheapest, color)
 end
 
@@ -38,10 +38,10 @@ FM.BUY_COLUMNS = {
         sort = function(r) return r.need end },
     { title = "Up to", tip = "Up to: the most to pay per unit. Plan: the plan's max price; Flips: the price the flip buys up to; a list of yours: the price you typed; else the \"Drops to\" price of the item's price watch.",
         width = 85, text = function(r) return Money(r.upTo) end, sort = function(r) return r.upTo end },
-    { title = "Cheapest", tip = "Cheapest: the cheapest unit of others now. Green: at or under Up to; orange: above it. \"~\": not checked live, the latest snapshot's price or the search's. Select the row, or use Check all.",
+    { title = "Cheapest", tip = "Cheapest: the cheapest unit of others now. Green: at or under Up to; orange: above it. \"~\": not checked live, the latest snapshot's price or the search's. Select the row, or use Check all. Grey: from before what you just bought, posted or cancelled of it.",
         width = 85, text = CheapestText, sort = function(r) return r.cheapest end },
     { title = "Listed", tip = "Listed: the units of others on the AH (yours are named in the row tooltip). \"60+\": the AH sent only the cheapest part of a longer list.", width = 55,
-        text = function(r) return IsNumber(r.listed) and Count(r.listed) .. (r.more and "+" or "") or (GREY .. "-|r") end,
+        text = function(r) return IsNumber(r.listed) and (r.old and GREY or "") .. Count(r.listed) .. (r.more and "+" or "") .. (r.old and "|r" or "") or (GREY .. "-|r") end,
         sort = function(r) return r.listed end },
 }
 
@@ -274,7 +274,7 @@ function FM.BuyTooltipLines(tip, row, above)
         end
         Line(tip, "At or under Up to", Count(under) .. (MoreListed(p, row.upTo) and "+" or "") .. GREY .. " units of others|r")
     end
-    tip:AddLine(GREY .. (row.at and ("Prices of a search " .. FM.FormatAge(FM.Now() - row.at) .. " ago.")
+    tip:AddLine(GREY .. (row.at and ("Prices of a search " .. FM.FormatAge(FM.Now() - row.at) .. " ago" .. (row.old and ": " .. FM.OLD_LIST_TEXT[row.old] or "") .. ".")
         or (p and p.browse and "Prices of a browse search" or "Prices of the latest snapshot")
             .. ", not checked live. Select the row, or use Check all.") .. "|r", 1, 1, 1, true)
 end

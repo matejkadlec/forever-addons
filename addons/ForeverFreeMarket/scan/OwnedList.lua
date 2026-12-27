@@ -1,8 +1,30 @@
 local _, FM = ...
 
 -- The list of your auctions: when ForeverFreeMarket asks the Auction House for it (QueryOwned), how it is taken once the
--- client has it (TakeOwned) and what a new one tells against the one before: what sold, what ended (SnapshotOwned). Its
--- saved form, R.owned, is described in scan/Ledger.lua, out of which this file came (FRV-1040); the two share FM.ledger
+-- client has it (TakeOwned) and what a new one tells against the one before: what sold, what ended (SnapshotOwned). It came
+-- out of scan/Ledger.lua (FRV-1040); the two share FM.ledger. Its saved form:
+-- R.owned[char] = { t = seconds, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2 }
+--            status "s" = sold, its mail not sent yet (secondsLeft = until it is): the client gives such a row the
+--            sale's units and its total, and a stack sold in parts one row per part, all with the auction's ID (seen
+--            in the maintainer's lists of 2026-11-22). v = 2 (1.38, FRV-106): a sold row's buyout is stored per
+--            unit like a running one's; lists without v hold the total there. full (1.38.5, FRV-109) = what
+--            C_AuctionHouse.HasFullOwnedAuctionResults said of the list: 1 complete, 0 incomplete (below),
+--            nil the client cannot tell. Every sold row the list before did not have (by auction ID, units and
+--            price; of that list only the rows whose seconds left reach past the gap between the two, FRV-118) is one
+--            osold line marked "s"; the running row's fall beyond the units of those rows is an opart. bonus (1.88.1,
+--            FRV-51) = "aid=bonusKey,..." the "of the ..." of each auction whose link was loaded (FM.GearBonusKey of
+--            FM.GearVariant, "" for none): the Auctions tab tells a gear variant's Undercut by it. q (1.132, FRV-470)
+--            = when the last request for the list went out before this read (C_AuctionHouse.QueryOwnedAuctions, by
+--            ForeverFreeMarket or Blizzard's Auctions tab; seconds, 0 when none went out this session): the list holds
+--            what you posted before then, so a post made later that it lacks has not ended (scan/Worth.lua). A list
+--            without q (before 1.132) counts as asked for when it was read. secondsLeft 0 = the client gave none
+--            (timeLeftSeconds is nilable): FM.OwnedRowEnds says how long such a row runs. bids (1.210.5, FRV-755) =
+--            "aid,..." the running auctions without a buyout, whose row holds the bid: no price of yours to list at
+--            (FM.OwnCheapest); missing when there are none. starts (1.219, FRV-810) = "aid=bid,..." the starting bid of
+--            each running auction that has a buyout too and no bidder yet; missing when there are none. open (1.240,
+--            FRV-1039) = { [aid] = seconds } your cancels without an outcome yet (scan/OpenCancels.lua); nil without any
+--            part (1.242, FRV-1040) = when the client last held a newer list that never came whole: this one, the last
+--            complete one, stays and nothing is told from that one. nil since a complete list
 
 local Enc, Dec = FM.Enc, FM.Dec
 local math_floor = math.floor
@@ -117,7 +139,9 @@ local function StartingBid(info)
     return type(bid) == "number" and type(buyout) == "number" and bid >= 1 and bid < buyout and bidder == nil
 end
 
--- full: what the client said of the list (1 complete, 0 taken after waiting for it in vain, nil it cannot tell)
+-- full: what the client said of the list (1 complete, 0 taken after waiting for it in vain, nil it cannot tell). An incomplete
+-- one removes no auction and logs nothing (FRV-1040): the last complete list stays, marked (part), until the next complete
+-- one tells what became of its auctions. Only where there is none yet, the incomplete one is the list
 local function SnapshotOwned(full)
     local ah = C_AuctionHouse
     if not (ah and ah.GetNumOwnedAuctions and ah.GetOwnedAuctionInfo) then return end
@@ -129,6 +153,12 @@ local function SnapshotOwned(full)
     local r = FM.HouseR() -- the open Auction House's list (FRV-896)
     local char = FM.PlayerName()
     local now = FM.Now()
+    local previous = r.owned[char]
+    if full == 0 and type(previous) == "table" and previous.t and previous.full ~= 0 then
+        previous.part = now
+        if FM.AuctionsChanged then FM.AuctionsChanged() end
+        return
+    end
     local stamp = FM.Stamp(now)
     local entries = {}
     local bonus = {} -- "aid=bonusKey" of each auction whose link is loaded (its "of the ...", FRV-51)
@@ -177,12 +207,11 @@ local function SnapshotOwned(full)
         end
     end
 
-    local previous = r.owned[char]
     local soldNow, kinds = {}, {} -- aid -> the units of its new sold rows; aid -> the word logged for one that left
     -- whether the read tells anything new (a sale, an end; the first one of all its auctions); a post and a cancel are
     -- told when you make them, and a read of the same auctions is no change (FRV-673)
     local moved = not (type(previous) == "table" and previous.t) and entries[1] ~= nil
-    if type(previous) == "table" and previous.t then
+    if full ~= 0 and type(previous) == "table" and previous.t then
         local beforeRun, beforeSold = ParseOwned(previous.list)
         local before = OwnedRows(beforeRun, beforeSold, previous.v ~= 2)
         local rows = OwnedRows(current, currentSold, false)
@@ -360,12 +389,14 @@ end)
 
 -- A list still loading lacks running auctions, which would then be logged as gone or sold (seen on 2026-11-20 11:16,
 -- FRV-109). C_AuctionHouse.HasFullOwnedAuctionResults tells (Blizzard's Auctions tab hands it to its list): while it
--- says no the list is read again every OWNED_FULL_STEP, after OWNED_FULL_WAIT it is taken as it is. Once a wait ran out
+-- says no the list is read again every OWNED_FULL_STEP, after OWNED_FULL_WAIT it is taken as an incomplete one (SnapshotOwned),
+-- and looked at again every OWNED_FULL_WAIT, OWNED_LOOKS times, until it is complete. Once a wait ran out
 -- without the client ever having said yes this session, later lists are taken at once until it does say yes, so a
 -- client that never says yes behaves as before 1.38.5 (a short AH visit still gets its list). Verified against the
 -- forever branch only (docs/forever-api-notes.md); what it said is kept with the list (R.owned[char].full)
 local OWNED_FULL_STEP = 0.5
 local OWNED_FULL_WAIT = 5
+local OWNED_LOOKS = 12
 local ownedSaidFull = false  -- the client said a list was complete this session: it tells, so it is waited for
 local ownedNeverFull = false -- a wait ran out and it had never said yes: it may not tell, until it says yes
 
@@ -378,20 +409,42 @@ local function OwnedListFull()
     return full
 end
 
+-- Whether the character's saved list was a complete one: the client tells
+local function HadFull()
+    local snap = FM.HouseR().owned[FM.PlayerName()]
+    return type(snap) == "table" and snap.full == 1
+end
+
 local ownedPending = false
+local Look -- below
 local function TakeOwned(waited)
     local full = OwnedListFull()
     if full == true then ownedSaidFull, ownedNeverFull = true, false end
-    if full == false and not ownedNeverFull and FM.ahOpen then
-        if waited < OWNED_FULL_WAIT then
+    if full == false and FM.ahOpen then
+        if not ownedNeverFull and waited < OWNED_FULL_WAIT then
             C_Timer.After(OWNED_FULL_STEP, function() TakeOwned(waited + OWNED_FULL_STEP) end)
             return
         end
-        if not ownedSaidFull then ownedNeverFull = true end
+        if not ownedSaidFull and not HadFull() then ownedNeverFull = true end
+        Look(L.visit, OWNED_LOOKS)
     end
     ownedPending = false
     local ok, err = pcall(SnapshotOwned, full == true and 1 or full == false and 0 or nil)
     if not ok and geterrorhandler then geterrorhandler()(err) end
+end
+
+-- After an incomplete list: the rest of it may come without an event
+local looking
+Look = function(forVisit, times)
+    if times < 1 or looking == forVisit then return end
+    looking = forVisit
+    C_Timer.After(OWNED_FULL_WAIT, function()
+        looking = nil
+        if ownedPending or not FM.ahOpen or forVisit ~= L.visit then return end
+        local snap = FM.HouseR().owned[FM.PlayerName()]
+        if type(snap) ~= "table" or not (snap.part or snap.full == 0) then return end
+        if OwnedListFull() then TakeOwned(0) else Look(forVisit, times - 1) end
+    end)
 end
 
 FM.On("OWNED_AUCTIONS_UPDATED", function()

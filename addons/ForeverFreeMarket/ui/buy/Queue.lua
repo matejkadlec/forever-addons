@@ -26,7 +26,7 @@ local function Ask(key, selected, anew, bonus)
     if not selected and FM.SearchRequestState(key, "buy", bonus) then return false end
     local kind, told = FM.SearchKind(key, nil, bonus ~= nil)
     if not FM.SearchRequest(key, kind, "buy", selected, told, anew, bonus) then return false end
-    U.askedT[AskId(key, bonus)] = FM.Now()
+    U.askedT[AskId(key, bonus)] = FM.SearchAskTime(key, bonus)
     return true
 end
 
@@ -52,9 +52,12 @@ local function CheckSelected(anew)
     U.tried, U.first = { id = row.id, of = FM.HouseR().last }, nil
     local undecided = FM.PurchaseUndecided(row.key) ~= nil
     local lost = at ~= nil and p.kind == "i" and not FM.ListShows(row.key, row.bonus) -- (the client's list is another item's)
-    if at and FM.Now() - at < FM.PRICE_FRESH and not (undecided or lost or anew) then return end
+    -- a list from before your purchase, post or cancel. An auction bought is off it by its ID: Buy does not wait for a new one
+    local old = at and FM.ListingsOld(row.key, row.bonus, p)
+    old = old ~= nil and old ~= false and not (old == "purchase" and p.kind == "i")
+    if at and FM.Now() - at < FM.PRICE_FRESH and not (undecided or lost or old or anew) then return end
     U.recheckAt = undecided and GetTime() + RECHECK or nil
-    if Ask(row.key, true, undecided or lost or anew, row.bonus) then U.first = { id = row.id, at = at, since = GetTime() } end
+    if Ask(row.key, true, undecided or lost or old or anew, row.bonus) then U.first = { id = row.id, at = at, since = GetTime() } end
 end
 
 -- Whether the selected row lost its live price since its check: a newer snapshot came (a deep scan, the feed), so it is
@@ -131,6 +134,17 @@ local function KeepList()
     end
 end
 
+-- The selected row's list is from before something you did to the item (a purchase anywhere, a post, a cancel): it is asked
+-- for again at once, and a few times more while no answer comes (FM.TouchedDue). What a purchase of the tab asks for itself
+-- (U.again) goes first
+local function AskTouched()
+    local key, bonus = U.selKey, U.selBonus
+    if not key or U.again[AskId(key, bonus)] or FM.PurchasePending() or FM.PurchaseUndecided(key)
+        or FM.SearchRequestState(key, "buy", bonus) then return end
+    local p, at = PriceOf(key, bonus)
+    if at and FM.TouchedDue(key, bonus, p) then Ask(key, true, true, bonus) end
+end
+
 -- Every half second while the tab shows at the AH: what you asked for goes into the search queue (the row another tab
 -- sent, Check all) and the item of a purchase; hidden, its requests that have not gone out leave the queue, and a price
 -- that waits for your second click is given up. Nothing starts by time (FRV-729)
@@ -160,6 +174,7 @@ local function Drive()
             Ask(again.key, again.key == U.selKey and again.bonus == U.selBonus, true, again.bonus)
         end
     end
+    AskTouched()
     Recheck()
     KeepList()
     if U.allSent then FM.BuyCheckAll() end

@@ -156,13 +156,13 @@ local function World()
             qty = qty + level[2]
             list[i] = { unit = level[1], qty = level[2] }
         end
-        FM.live[key] = { t = env.clock, kind = "c", ladder = ladder, qty = qty, own = 0, list = list }
+        FM.live[key] = { t = env.clock, sent = env.clock, kind = "c", ladder = ladder, qty = qty, own = 0, list = list }
         FM.BuySearched(key)
         w.Draw()
         w.Settle(0.6) -- (Up to rose: Buy comes on half a second later)
     end
     function w.LiveAuctions(key, ...)
-        local e = { t = env.clock, kind = "i", ladder = {}, qty = 0, own = 0, list = {}, bonus = {}, aids = {} }
+        local e = { t = env.clock, sent = env.clock, kind = "i", ladder = {}, qty = 0, own = 0, list = {}, bonus = {}, aids = {} }
         for i, a in ipairs({ ... }) do
             e.list[i] = { unit = a[2], qty = a[3], auctionID = a[1], bonus = a[4], link = "|Hitem:" .. key .. "|h[" .. NAMES[key] .. "]|h" }
             e.ladder[i] = { a[2], a[3] }
@@ -1073,7 +1073,7 @@ H.test("a row without an Up to: random steps never buy above the last purchase's
         w.Select("2488")
         local id, listed, limit, log = 100, {}, nil, {}
         local function Entry()
-            local e = { t = env.clock, kind = "i", ladder = {}, qty = 0, own = 0, list = {}, bonus = {}, aids = {} }
+            local e = { t = env.clock, sent = env.clock, kind = "i", ladder = {}, qty = 0, own = 0, list = {}, bonus = {}, aids = {} }
             for i, a in ipairs(listed) do
                 e.list[i] = { unit = a[2], qty = 1, auctionID = a[1], link = "|Hitem:2488|h[x]|h" }
                 e.ladder[i], e.qty, e.aids[a[1]] = { a[2], 1 }, i, 1
