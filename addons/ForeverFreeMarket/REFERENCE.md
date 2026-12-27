@@ -3271,8 +3271,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     FRV-1040; until 1.241 it was taken as it was, and the auctions it lacked were logged as sold or gone): the last complete
     list stays, marked (`part`), Cancelling keeps its rows and its footer says "the AH has not sent all of the newer list",
     and the next complete one tells against it what ended. Only where there is no complete one yet the incomplete list
-    counts, and the incomplete ones after it add the running auctions it lacks and take none away, for at most 2 days (until
-    a complete one comes); when the client has never said yes at all, later lists are taken at once until it does (1.38.6, 1.38.7), so a
+    counts; a later incomplete one takes its place only when it is the same list loaded further (every auction and sale of
+    the first, nothing sold, cancelled or posted in between), else the first stays until a complete one comes. A list that
+    stays still learns the "of the ..." of its auctions, and a cancel whose auction the newer list still shows is told as not
+    gone through; when the client has never said yes at all, later lists are taken at once until it does (1.38.6, 1.38.7), so a
     short AH visit still gets its list. Every sold row the list before did not have is one
     `osold` line, by auction, units and price (a stack sold in parts has a sold row per part next to its running
     rest; until 1.38.5 one row per auction was compared, so a part was missed or a sold-out rest logged as gone),
@@ -7855,7 +7857,7 @@ Picks skip).
   mail not sent yet (a stack sold in parts: a sold row per part, all with the auction's ID, next to its running
   rest); `v = 2` (1.38): a sold row's buyout per unit, like a running row's (lists without `v` hold the sale's total
   there); `full` (1.38.5): what `C_AuctionHouse.HasFullOwnedAuctionResults()` said of the list, 1 complete, 0 taken
-  incomplete (since 1.242 only while there was no complete one, with the running auctions of the incomplete ones after it added), missing when the client cannot tell; `part` (1.242,
+  incomplete (since 1.242 only while there was no complete one), missing when the client cannot tell; `part` (1.242,
   FRV-1040) = when a newer list last stayed incomplete, so this one was kept, missing since a complete one; `bonus` (1.88.1, FRV-51) = `aid=bonusKey,...`: the
   "of the ..." of each running auction whose link was loaded (its sorted bonus IDs, "" for none); `q` (1.132,
   FRV-470) = when the last query of the list went out before it was read (0: none this session, missing before

@@ -24,7 +24,7 @@ local _, FM = ...
 --            each running auction that has a buyout too and no bidder yet; missing when there are none. open (1.240,
 --            FRV-1039) = { [aid] = seconds } your cancels without an outcome yet (scan/OpenCancels.lua); nil without any
 --            part (1.242, FRV-1040) = when the client last held a newer list that never came whole: this one, the last
---            complete one (without any: the first incomplete one, which gets the running auctions it lacks), stays and
+--            complete one (without any: the first incomplete one), stays and
 --            nothing is told from that one. nil since a complete list
 
 local Enc, Dec = FM.Enc, FM.Dec
@@ -140,40 +140,59 @@ local function StartingBid(info)
     return type(bid) == "number" and type(buyout) == "number" and bid >= 1 and bid < buyout and bidder == nil
 end
 
--- An incomplete list (running = its running auctions by ID, extra = what else it says of them) after one that was incomplete
--- too: the older list stays and gets the running auctions it lacks, their seconds left counted from its own time. What sold
--- since and what is gone is left for the next complete list to tell. An auction whose cancel was heard does not come back
-local function AddRunning(list, running, extra, now)
-    local has, more = {}, {}
-    for _, entry in ipairs(FM.Split(list.list or "", ",")) do
-        local f = FM.Split(entry, ":")
-        if f[#f - 1] ~= "s" then has[f[1]] = true end
-        if f[1] ~= "" then more[#more + 1] = entry end
-    end
-    local n = #more
-    for aid, row in pairs(running) do
-        if row.status ~= "s" and not has[aid] and not L.cancelled[aid] then
-            local left = row.left
-            if type(left) ~= "number" or FM.IsSecret(left) then left = 0 end
-            if left > 0 then left = left + now - list.t end
-            more[#more + 1] = table_concat({ aid, row.key, row.qty, row.buyout, row.status, Enc(left) }, ":")
-            for field, of in pairs(extra) do
-                if of[aid] then list[field] = (list[field] and list[field] ~= "" and list[field] .. "," or "") .. of[aid] end
-            end
+-- Whether an incomplete list (running = its rows by auction, sold = its sold ones) is the incomplete list before it, only loaded
+-- further: it has every auction and every sale of that one, and nothing sold, was cancelled or was posted in between. Then it
+-- can take its place without losing anything the next complete list has to tell
+local function LoadedOn(r, char, before, running, sold, now)
+    local beforeRun, beforeSold = ParseOwned(before.list)
+    local old, new = OwnedRows(beforeRun, beforeSold, before.v ~= 2), OwnedRows(running, sold, false)
+    local gap = now - before.t
+    for aid, was in pairs(old) do
+        local is = new[aid]
+        if was.run and not (is and is.run and is.run.qty == was.run.qty) then return false end
+        for id, of in pairs(was.sold) do
+            if StillListed(of, gap) > (is and is.sold[id] and is.sold[id].n or 0) then return false end
         end
     end
-    if #more == n then return end
-    list.list = table_concat(more, ",")
-    FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- your listings changed (an input of the picks)
-    if FM.SellOwnedRead then FM.SellOwnedRead() end
+    for aid, is in pairs(new) do
+        if L.cancelled[aid] then return false end
+        for id, of in pairs(is.sold) do
+            if of.n > StillListed(old[aid] and old[aid].sold[id], gap) then return false end
+        end
+    end
+    for i = #r.posts, 1, -1 do
+        local f = FM.Split(r.posts[i], ",")
+        local t = FM.Unstamp(f[1])
+        if not t or t < before.t - 60 then break end -- (a stamp has minute precision)
+        if f[2] == char then return false end
+    end
+    return true
 end
 
-local LISTED_MAX = 2 * 86400 -- no auction runs as long: an incomplete list older than this tells of none that still runs
+-- An incomplete list came and the one before it stays, marked (part) and as old as it is. Of the new one it takes only what does
+-- not age: the "of the ..." of an auction whose link was not loaded then (names: aid -> its "aid=bonusKey"). A cancel whose
+-- auction still runs in it has not gone through
+local function KeepList(list, running, names, now)
+    list.part = now
+    local known, more = {}, {}
+    for _, e in ipairs(FM.Split(list.bonus or "", ",")) do known[e:match("^[^=]*")] = true end
+    for aid, row in pairs((ParseOwned(list.list))) do
+        if row.status ~= "s" and names[aid] and not known[aid] then more[#more + 1] = names[aid] end
+    end
+    if more[1] then
+        if list.bonus and list.bonus ~= "" then table.insert(more, 1, list.bonus) end
+        list.bonus = table_concat(more, ",")
+        FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- your listings changed (an input of the picks)
+        if FM.SellOwnedRead then FM.SellOwnedRead() end
+    end
+    FM.CancelsListed(list, running)
+    if FM.AuctionsChanged then FM.AuctionsChanged() end
+end
 
 -- full: what the client said of the list (1 complete, 0 taken after waiting for it in vain, nil it cannot tell). An incomplete
 -- one removes no auction and logs nothing (FRV-1040): the last complete list stays, marked (part), until the next complete
--- one tells what became of its auctions. Only where there is none yet, the incomplete one is the list, and the incomplete ones
--- after it add the running auctions it lacks (AddRunning)
+-- one tells what became of its auctions. Only where there is none yet, the incomplete one is the list, and stays the same way
+-- unless a later incomplete one is that list loaded further (LoadedOn)
 local function SnapshotOwned(full)
     local ah = C_AuctionHouse
     if not (ah and ah.GetNumOwnedAuctions and ah.GetOwnedAuctionInfo) then return end
@@ -186,16 +205,10 @@ local function SnapshotOwned(full)
     local char = FM.PlayerName()
     local now = FM.Now()
     local previous = r.owned[char]
-    if full == 0 and type(previous) == "table" and previous.t and previous.full ~= 0 then
-        previous.part = now
-        if FM.AuctionsChanged then FM.AuctionsChanged() end
-        return
-    end
-    local short = full == 0 and type(previous) == "table" and previous.t and now - previous.t < LISTED_MAX
-    local extra = { bonus = {}, bids = {}, starts = {} } -- the words of the next three, by auction
     local stamp = FM.Stamp(now)
     local entries = {}
     local bonus = {} -- "aid=bonusKey" of each auction whose link is loaded (its "of the ...", FRV-51)
+    local names = {} -- the same by auction
     local bids = {} -- the running auctions without a buyout: the list holds their bid as the price (FRV-755)
     local starts = {} -- "aid=bid" of the running auctions with a starting bid under their buyout (FRV-810)
     local current, currentSold = {}, {}
@@ -227,10 +240,8 @@ local function SnapshotOwned(full)
                     currentSold[#currentSold + 1] = entry
                 elseif info.buyoutAmount == nil then
                     bids[#bids + 1] = aid
-                    extra.bids[aid] = aid
                 elseif StartingBid(info) then
                     starts[#starts + 1] = aid .. "=" .. Enc(info.bidAmount)
-                    extra.starts[aid] = starts[#starts]
                 end
                 if not current[aid] or (current[aid].status == "s" and status ~= "s") then current[aid] = entry end
                 entries[#entries + 1] = table_concat({ aid, key, entry.qty, entry.buyout, status, Enc(entry.left) }, ":")
@@ -238,16 +249,14 @@ local function SnapshotOwned(full)
                 local link = info.itemLink
                 if type(link) == "string" and not FM.IsSecret(link) and not FM.LinkNameless(link) then
                     bonus[#bonus + 1] = aid .. "=" .. FM.GearBonusKey(FM.GearVariant(link))
-                    extra.bonus[aid] = bonus[#bonus]
+                    names[aid] = bonus[#bonus]
                 end
             end
         end
     end
-    if short then
-        AddRunning(previous, current, extra, now)
-        previous.part = now
-        if FM.AuctionsChanged then FM.AuctionsChanged() end
-        return
+    if full == 0 and type(previous) == "table" and previous.t
+        and (previous.full ~= 0 or not LoadedOn(r, char, previous, current, currentSold, now)) then
+        return KeepList(previous, current, names, now)
     end
 
     local soldNow, kinds = {}, {} -- aid -> the units of its new sold rows; aid -> the word logged for one that left
@@ -314,7 +323,8 @@ local function SnapshotOwned(full)
     end
     -- the first read after a cancel logged from an older list (FRV-315): the units its new sold rows hold were bought
     -- before the cancel and come off its ocancel line, rewritten in place (the newest line of that text)
-    for aid, c in pairs(L.cancelled) do
+    -- (an incomplete list tells nothing of them: they wait for the next complete one)
+    for aid, c in pairs(full ~= 0 and L.cancelled or {}) do
         local cur = current[aid]
         local sold = soldNow[aid] or 0
         if sold > 0 and not (cur and cur.status ~= "s") then
@@ -329,7 +339,7 @@ local function SnapshotOwned(full)
             end
         end
     end
-    L.cancelled = {}
+    if full ~= 0 then L.cancelled = {} end
     -- when the list was last asked for (FRV-470): a read that follows no new query (a sale's notification, a cancel)
     -- keeps the time of the query before it, so a post made since is not taken for ended
     local asked = FM.AHTrafficSentAt and FM.AHTrafficSentAt("owned") or 0

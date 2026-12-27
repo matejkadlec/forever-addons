@@ -316,32 +316,74 @@ H.test("owned list: once a wait ran out on a client that never said yes, later l
     H.eq(#OwnedLines(FM), 1, "nothing logged of the auction the loading list lacked")
 end)
 
--- Rule (FRV-1040): with no complete list yet (or one stored incomplete by 1.241), an incomplete list after the first one adds the
--- running auctions the first lacks and takes none away; what sold in between is told by the complete list, once
-H.test("owned list: incomplete lists one after the other only add, the complete one tells the sale and the end (FRV-1040)", function()
+-- Rule (FRV-1040): with no complete list yet (or one stored incomplete by 1.241), a later incomplete list takes the first one's
+-- place only when it is that list loaded further; once something is missing, sold or posted the first one stays as it is, as
+-- old as it is, and the complete list tells the sale and the end, once each
+H.test("owned list: incomplete lists one after the other lose nothing, the complete one tells the sale and the end (FRV-1040)", function()
     local FM, env, ah = Load()
     local list = OwnedList(FM, env, ah)
     list.full = false
     OpenAH(FM, env)
     env.FlushTimers()
-    list.Read({ { 1, 80 }, { 2, 88 } })
-    local first = FM.R().owned.Tester.t
-    list.Read({ { 2, 88, true, 3000 }, { 3, 102 } })
-    local snap = FM.R().owned.Tester
-    local rows = {}
-    for _, entry in ipairs(FM.Split(snap.list, ",")) do
-        local f = FM.Split(entry, ":")
-        rows[#rows + 1] = { FM.Dec(f[1]), f[#f - 1], FM.Dec(f[#f]) }
+    local function Held()
+        local snap, ids = FM.R().owned.Tester, {}
+        for _, entry in ipairs(FM.Split(snap.list, ",")) do
+            local f = FM.Split(entry, ":")
+            ids[#ids + 1] = FM.Dec(f[1]) .. f[#f - 1]
+        end
+        return { table.concat(ids, " "), snap.t, snap.part or false }
     end
-    H.same({ rows[1][1], rows[2][1], rows[2][2], #rows }, { 1, 2, "a", 3 }, "both stay as they ran")
-    H.same(rows[3], { 3, "a", 80000 + env.clock - first }, "the new one is added, its end where it is")
-    H.same({ snap.t, snap.part, #OwnedLines(FM) }, { first, env.clock, 0 }, "as old as the first list, marked, nothing booked")
+    list.Read({ { 1, 80 }, { 4, 5, true, 3000 } })
+    local t = env.clock
+    H.same(Held(), { "1a 4s", FM.R().owned.Tester.t, false }, "the first one is the list")
+    list.Read({ { 1, 80 }, { 2, 88 }, { 4, 5, true, 2700 } })
+    local first = FM.R().owned.Tester.t
+    H.same({ Held()[1], first > t }, { "1a 2a 4s", true }, "loaded further: it takes its place")
+    for step, rows in ipairs({ { { 1, 80 }, { 2, 88 } },                                -- lacks a sale: it would be told twice
+        { { 1, 80 }, { 2, 88 }, { 3, 5, true, 3000 }, { 4, 5, true, 1500 } },             -- shows a new one
+        { { 2, 88, true, 3000 }, { 3, 102 }, { 4, 5, true, 1500 } } }) do                 -- lacks one, one sold, one is new
+        list.Read(rows)
+        H.same({ Held()[1], Held()[2], Held()[3] ~= false, #OwnedLines(FM) }, { "1a 2a 4s", first, true, 0 }, "step " .. step .. ": the first one stays, nothing booked")
+    end
     list.full = true
-    list.Read({ { 2, 88, true, 2700 }, { 3, 102 } })
+    list.Read({ { 2, 88, true, 2700 }, { 3, 102 }, { 4, 5, true, 1200 } })
     H.same(OwnedLines(FM), { { "ocancel", 80, 1, false }, { "osold", 88, 2, true, 1 } }, "the sale and the end, once each")
     H.eq(FM.R().owned.Tester.part, nil, "a whole list")
-    list.Read({ { 2, 88, true, 2400 }, { 3, 102 } })
-    H.eq(#OwnedLines(FM), 2, "nothing twice")
+end)
+
+H.test("owned list: after a post an incomplete list does not take the first one's place: the post would be lost (FRV-1040)", function()
+    local FM, env, ah = Load()
+    local list = OwnedList(FM, env, ah)
+    list.full = false
+    OpenAH(FM, env)
+    env.FlushTimers()
+    list.Read({ { 1, 80 } })
+    local first = FM.R().owned.Tester.t
+    env.clock = env.clock + 600
+    local posts = FM.R().posts
+    posts[#posts + 1] = table.concat({ FM.Stamp(FM.Now()), "Tester", "4306", FM.Enc(5), FM.Enc(1000), "2", "c", FM.Enc(9) }, ",")
+    list.Read({ { 1, 80 }, { 2, 88 } })
+    H.eq(FM.R().owned.Tester.t, first, "as old as it was")
+    H.eq(FM.OwnListings()["4306"].posts, 5, "the post still counts")
+end)
+
+-- Rule (FRV-1040): what does not age is taken from an incomplete list too: the variant of an auction whose link had no name yet
+H.test("owned list: an incomplete list brings the \"of the ...\" of an auction the kept one could not name (FRV-1040)", function()
+    local FM, env, ah = Load()
+    local list = OwnedList(FM, env, ah)
+    FM.GearVariant = function(link) return link end
+    FM.GearBonusKey = function() return "77" end
+    local named = false
+    FM.LinkNameless = function() return not named end
+    OpenAH(FM, env)
+    env.FlushTimers()
+    list.Read({ { 1, 80 }, { 2, 88 } })
+    H.eq(FM.R().owned.Tester.bonus, "", "no link is loaded")
+    list.full, named = false, true
+    list.Read({ { 1, 80 }, { 3, 102 } })
+    H.eq(FM.R().owned.Tester.bonus, FM.Enc(1) .. "=77", "the auction both have")
+    list.Read({ { 1, 80 } })
+    H.eq(FM.R().owned.Tester.bonus, FM.Enc(1) .. "=77", "once")
 end)
 
 -- Rule (FRV-109): every sold row the list before did not have is one sale, by auction, units and price: a stack sold

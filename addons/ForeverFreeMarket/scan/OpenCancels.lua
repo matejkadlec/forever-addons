@@ -99,6 +99,21 @@ function FM.EndedKind(snap, aid, word, units, left, gap, watching, full)
     return left > gap + 120 and "osold" or "ogone"
 end
 
+-- An incomplete list came and the saved one (snap) stays (FRV-1040; run = the new one's auctions, by ID): a cancel whose auction
+-- still runs in it, asked for after the click, has not gone through. One it lacks stays open: the list may just not have it yet
+function FM.CancelsListed(snap, run)
+    local told
+    for aid in pairs(type(snap.open) == "table" and snap.open or {}) do
+        if run[aid] and run[aid].status ~= "s" and ListsAsked() > (asked[aid] or 0) then
+            told = told or {}
+            told[aid] = "listed"
+        end
+    end
+    if not told then return end
+    for aid in pairs(told) do Close(snap, aid) end
+    if FM.AuctionsCancelsRead then FM.AuctionsCancelsRead(told) end
+end
+
 -- A list was read: before and now = the two (R.owned[char]), run = its running auctions, by ID, kinds = what the ledger logged
 -- of those that left (ID -> "ocancel", "ogone" or "osold"). An open cancel ends when its auction is gone, or when the list was
 -- asked for after the click and still has it; else it goes on with the new list, also when that one came incomplete and lacks

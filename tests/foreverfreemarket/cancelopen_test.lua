@@ -280,3 +280,20 @@ H.test("open cancels: incomplete lists that lack its auction leave a cancel open
     H.same({ w.Pending(w.first), w.Logged(w.first) }, { false, "ocancel" }, "the complete list lacks it: cancelled")
     w.Honest()
 end)
+
+for _, full in ipairs({ 1, 0 }) do
+    H.test("open cancels: an incomplete list asked for after the click that still has the auction: it can be cancelled again (saved list " .. full .. ")", function()
+        local w = World()
+        w.FM.R().owned[w.FM.PlayerName()].full = full
+        w.nextLost.cancel = true
+        w.Cancel(w.first)
+        w.env.C_AuctionHouse.HasFullOwnedAuctionResults = function() return false end
+        w.Run(35) -- (no answer after 15 s: the list is asked for again, and waited for)
+        H.same({ w.Pending(w.first), w.Logged(w.first), (w.Chat("still in your auctions")) }, { false, "", 1 }, "told once")
+        H.eq(w.FM.R().owned[w.FM.PlayerName()].open, nil, "no cancel is open")
+        w.Cancel(w.first)
+        w.Run(3)
+        H.eq(w.Logged(w.first), "ocancel", "the second click cancels it")
+        w.Honest()
+    end)
+end
