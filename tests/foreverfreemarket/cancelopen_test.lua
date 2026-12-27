@@ -247,3 +247,36 @@ H.test("open cancels: what the ledger books for an auction that left the list", 
     H.eq(Kind({}, nil, 1, 80000, 600, true, 1), "ocancel", "watching, no cancel seen")
     H.eq(Kind({}, nil, 1, 500, 600, true, 1), "ogone", "watching, its time was over")
 end)
+
+-- Rule (FRV-1040): an incomplete list ends no cancel, also when the one before it was incomplete too
+H.test("open cancels: incomplete lists that lack its auction leave a cancel open, the complete one ends it", function()
+    local w = World()
+    local api, me = w.env.C_AuctionHouse, w.FM.PlayerName()
+    local count, info = api.GetNumOwnedAuctions, api.GetOwnedAuctionInfo
+    w.FM.R().owned[me].full = 0 -- (as 1.241 stored one that never came whole)
+    w.nextLost.cancel = true
+    w.Cancel(w.first)
+    local id, whole = w.first.id, false
+    api.HasFullOwnedAuctionResults = function() return whole end
+    local function Rows()
+        local rows = {}
+        for i = 1, count() do
+            local row = info(i)
+            if row.auctionID ~= id then rows[#rows + 1] = row end
+        end
+        return rows
+    end
+    api.GetNumOwnedAuctions = function() return #Rows() end
+    api.GetOwnedAuctionInfo = function(i) return Rows()[i] end
+    for _ = 1, 2 do
+        w.Fire("OWNED_AUCTIONS_UPDATED")
+        w.Run(8)
+    end
+    H.same({ w.Pending(w.first), w.Logged(w.first), (w.Chat("sold before")) }, { true, "", 0 }, "still open, nothing booked, no word of a sale")
+    H.eq(type(w.FM.R().owned[me].open[w.Aid(w.first)]), "number", "also in the saved list")
+    whole = true
+    w.Fire("OWNED_AUCTIONS_UPDATED")
+    w.Run(3)
+    H.same({ w.Pending(w.first), w.Logged(w.first) }, { false, "ocancel" }, "the complete list lacks it: cancelled")
+    w.Honest()
+end)

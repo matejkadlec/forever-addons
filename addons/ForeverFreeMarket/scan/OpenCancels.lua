@@ -101,14 +101,15 @@ end
 
 -- A list was read: before and now = the two (R.owned[char]), run = its running auctions, by ID, kinds = what the ledger logged
 -- of those that left (ID -> "ocancel", "ogone" or "osold"). An open cancel ends when its auction is gone, or when the list was
--- asked for after the click and still has it; else it goes on with the new list
+-- asked for after the click and still has it; else it goes on with the new list, also when that one came incomplete and lacks
+-- the auction (FRV-1040)
 function FM.CancelsRead(before, now, run, kinds)
     local open = type(before) == "table" and type(before.open) == "table" and before.open
     if not open then return end
     local told
     for aid, t in pairs(open) do
         local here = run[aid] and run[aid].status ~= "s"
-        if here and ListsAsked() <= (asked[aid] or 0) then
+        if here and ListsAsked() <= (asked[aid] or 0) or not here and now.full == 0 then
             Open(now, aid, t)
         else
             told = told or {}

@@ -302,17 +302,46 @@ H.test("owned list: once a wait ran out on a client that never said yes, later l
     list.asks = 0
     list.Read({ { 1, 80 } })
     H.eq(list.asks, 13, "the next one is taken at once")
-    H.same({ FM.R().owned.Tester.list:find(FM.Enc(2) .. ":", 1, true) == nil, #OwnedLines(FM) }, { true, 0 }, "in place of the one before, and nothing is booked (FRV-1040)")
+    H.same({ FM.R().owned.Tester.list:find(FM.Enc(2) .. ":", 1, true) ~= nil, #OwnedLines(FM) }, { true, 0 }, "the auction it lacks stays, and nothing is booked (FRV-1040)")
     -- the client says yes after all: it tells, so a list still loading is waited for again
     list.full = true
     list.Read({ { 1, 80 } })
+    H.same(OwnedLines(FM), { { "ocancel", 88, 2, false } }, "the complete list tells of it")
     list.full, list.asks = false, 0
     list.onAsk = function(n)
         if n == 2 then list.rows, list.full = { { 1, 80 } }, true end
     end
     list.Read({})
     H.eq(list.asks, 2, "waited until it said yes")
-    H.same(OwnedLines(FM), {}, "nothing logged of the auction the loading list lacked")
+    H.eq(#OwnedLines(FM), 1, "nothing logged of the auction the loading list lacked")
+end)
+
+-- Rule (FRV-1040): with no complete list yet (or one stored incomplete by 1.241), an incomplete list after the first one adds the
+-- running auctions the first lacks and takes none away; what sold in between is told by the complete list, once
+H.test("owned list: incomplete lists one after the other only add, the complete one tells the sale and the end (FRV-1040)", function()
+    local FM, env, ah = Load()
+    local list = OwnedList(FM, env, ah)
+    list.full = false
+    OpenAH(FM, env)
+    env.FlushTimers()
+    list.Read({ { 1, 80 }, { 2, 88 } })
+    local first = FM.R().owned.Tester.t
+    list.Read({ { 2, 88, true, 3000 }, { 3, 102 } })
+    local snap = FM.R().owned.Tester
+    local rows = {}
+    for _, entry in ipairs(FM.Split(snap.list, ",")) do
+        local f = FM.Split(entry, ":")
+        rows[#rows + 1] = { FM.Dec(f[1]), f[#f - 1], FM.Dec(f[#f]) }
+    end
+    H.same({ rows[1][1], rows[2][1], rows[2][2], #rows }, { 1, 2, "a", 3 }, "both stay as they ran")
+    H.same(rows[3], { 3, "a", 80000 + env.clock - first }, "the new one is added, its end where it is")
+    H.same({ snap.t, snap.part, #OwnedLines(FM) }, { first, env.clock, 0 }, "as old as the first list, marked, nothing booked")
+    list.full = true
+    list.Read({ { 2, 88, true, 2700 }, { 3, 102 } })
+    H.same(OwnedLines(FM), { { "ocancel", 80, 1, false }, { "osold", 88, 2, true, 1 } }, "the sale and the end, once each")
+    H.eq(FM.R().owned.Tester.part, nil, "a whole list")
+    list.Read({ { 2, 88, true, 2400 }, { 3, 102 } })
+    H.eq(#OwnedLines(FM), 2, "nothing twice")
 end)
 
 -- Rule (FRV-109): every sold row the list before did not have is one sale, by auction, units and price: a stack sold

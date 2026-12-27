@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.242.0
+## 1.242.1
 
 - "Checked 2m ago" now counts from the moment the Auction House was asked, not from when its answer was read. A list from before your purchase, post or cancel is drawn pale and says so, and a new one is asked for at once
 - **Buying:** the units you just bought are no longer listed again for a moment after a purchase
