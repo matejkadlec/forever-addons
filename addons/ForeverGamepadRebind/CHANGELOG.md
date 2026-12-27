@@ -1,5 +1,9 @@
 # Changelog: Forever Gamepad Rebind
 
+## 1.3.6
+
+- The README's steps before you uninstall the AddOn now cover the account keybindings too: type `/fgr off` on one character that uses them, and on each one with Character Specific Keybindings
+
 ## 1.3.5
 
 First release on CurseForge, as a Beta: it writes keybindings, and the buttons with LT or RT held have not been checked on version 1.60.2 of the game yet.

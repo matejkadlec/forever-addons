@@ -654,7 +654,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - One chat line per run that changed something: `[FSB] Took 1 macro off (Repent), put 2 back (Shock, Favor)`
 - `/fsb off` puts back every macro it holds, so your bars are as they would be without the AddOn; `/fsb undo` puts back what the last run took off
 - **One action bar manager at a time:** an AddOn that saves and restores whole bars per spec (Spec Keeper, Barkeep, Myslot) would undo these changes, and this one theirs
-- **New, and hardly tried in the game yet:** it is written against the game's interface code, and what the game itself does to the bars on a swap is still to be measured. `/fsb debug` writes down what happens around a swap; if it ever takes off a macro it should not, `/fsb undo` or `/fsb off` puts it back
+- **Your macros themselves are never changed or deleted.** If it ever takes off a macro it should not, `/fsb undo` or `/fsb off` puts it back, and `/fsb debug` writes down what happens around a swap, for a bug report
 - Slash commands:
   - `/fsb` shows help
   - `/fsb on` and `/fsb off` enable/disable the AddOn without reloading the UI (off: every macro it holds goes back)

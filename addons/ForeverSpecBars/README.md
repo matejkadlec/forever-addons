@@ -4,7 +4,7 @@ An AddOn for **WoW: Forever** that keeps your action bars clean when you swap be
 
 A macro for a spell that only your other spec knows stays on the bar after a swap, shows a question mark and does nothing. This AddOn takes it off the bar, and puts it back into its slot when you swap back.
 
-**This is a Beta.** The AddOn is new and has hardly been tried in the game yet. If it ever takes off a macro it should not, `/fsb undo` or `/fsb off` puts it back. Your macros themselves are never changed or deleted.
+Your macros themselves are never changed or deleted. If it ever takes off a macro it should not, `/fsb undo` or `/fsb off` puts it back.
 
 ## What goes, and what never goes
 
