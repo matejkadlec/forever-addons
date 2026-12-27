@@ -229,8 +229,9 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         -- price was back (FLIP.BACK: a share of the target after the cut, less some deposits), else 85% of the price now
         -- less its deposit; less what the units cost. Not the share of a listing made now (Share)
         m = w.T * (1 - AH_CUT) - paidUnit
+        -- the units over its first batch (w.batch; nil: all are one) as a clean Dip's second (FRV-853)
         expected = FM.FlipOutcome({ kind = "dip", sell = w.T, rp = w.p, wait = { p48 = w.P48, hours = w.hours },
-            shallow = w.shallow }, commodity, b.dep8, n, n * paidUnit)
+            shallow = w.shallow, batch = w.batch, batches = w.batches }, commodity, b.dep8, n, n * paidUnit)
         listAt = w.T
     elseif w then
         -- the price is back at T (P48), or it is not and the units sell at 85% of the price now (a wait alone, FRV-748:
@@ -293,7 +294,9 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         -- a commodity's shallow Dip by its own pair (FRV-375)
         local back = (commodity and w.shallow and FM.FLIP.BACK.shallow) or FM.FLIP.BACK[commodity and "commodity" or "item"]
         list[#list + 1] = { "l", "Sells", string_format("once the price is back, as a Dip's listing in the backtest: "
-            .. "%d%% of %s after the cut, less %s deposits per unit", Pct(back.yield), M(w.T), tostring(back.deposits)) }
+            .. "%d%% of %s after the cut, less %s deposits per unit%s", Pct(back.yield), M(w.T), tostring(back.deposits),
+            w.batch and n > w.batch and string_format("; the units over one batch (%s) at %d%% of that", Count(w.batch),
+                Pct(FM.FLIP.SECOND)) or "") }
     end
     pick.demand = { perDay = d.perDay, estimated = d.source == "estimated" or nil, sold72 = b.own.sold72 }
     if c.kind == "flip" then

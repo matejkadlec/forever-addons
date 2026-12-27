@@ -504,7 +504,7 @@ GUIDE.words = {
     { id = "buyout", word = "Buy-out",
         text = "the whole market is under its usual price and every unit under your list price fits two listings: buy them all, list now" },
     { id = "dip", word = "Dip",
-        text = "the whole market is under its usual price: buy one listing's worth now, list once the price is back" },
+        text = "the whole market is under its usual price: buy one listing's worth now (of a commodity up to two), list once the price is back" },
     { id = "vendorFlip", word = "Vendor flip",
         text = "an item a vendor sells, bought from the vendor and listed now (the vendor is in the row's tooltip); as many units as a Vendor pick would buy: one 8h listing of its buyers less what you list, within your share of C/24h (settings), at most 20% of the units others list, none with over 7 days of stock listed by others" },
 }

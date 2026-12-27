@@ -153,7 +153,7 @@ Three strategies, each held up by a backtest on days of saved market data:
 
 - **Underpriced:** buy the cheap listings under the price that stays, list them again now
 - **Buy-out:** the whole market fell under its usual price and its units fit two listings: buy them all, list now
-- **Dip:** the whole market fell under its usual price: buy one listing's worth now, list once the price is back (hidden by default: Flip's "Exclude dip flips")
+- **Dip:** the whole market fell under its usual price: buy one listing's worth now (of a commodity up to two, when the wait is short and its price was not sliding before), list once the price is back (hidden by default: Flip's "Exclude dip flips")
 
 Next to them, **Vendor flips**: items a vendor sells for less than the Auction House pays; the row's tooltip names the vendor and where it is.
 

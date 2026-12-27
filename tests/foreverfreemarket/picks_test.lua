@@ -697,14 +697,15 @@ H.test("flip picks: a unit you hold of a commodity with a first batch under one 
     H.eq(why:find("first batch", 1, true), nil, "no first batch in the reason: " .. why)
 end)
 
--- A commodity in a dip: 30 at 70s and 50 at 80s, usual 1g, 240 buyers a day: one listing (4) bought, 76 of others under
--- the 95s target (7.6 hours of buyers: 93% back within 2 days); no wall of the real market, so no Underpriced flip with
--- a number you set either. Its margin at the target is 29% of the 70s, its Expected 19% (FRV-341: the price back 4 x
--- (0.98 x 90s 25c - 0.4 x 6s 65c) - 2g 80s = 63s 14c, not back 4 x (0.85 x 66s 50c - 6s 65c) - 2g 80s = -80s 50c; 0.93
--- x the first + 0.07 x the second = 53s 09c, 13s 27c per item; 8.8% by 1.92's outcome)
-local function DipCommodity(FM)
+-- A commodity in a dip after a slide: 30 at 70s and 50 at 80s, usual 1g, 94s the day before, 240 buyers a day: one listing
+-- (4) bought, 76 of others under the 95s target (7.6 hours of buyers after a slide: 78% back within 2 days, FRV-852); no
+-- wall of the real market, so no Underpriced flip with a number you set either. Its margin at the target is 29% of the 70s,
+-- its Expected 11% (FRV-341: the price back 4 x (0.98 x 90s 25c - 0.4 x 6s 65c) - 2g 80s = 63s 14c, not back 4 x (0.85 x 66s
+-- 50c - 6s 65c) - 2g 80s = -80s 50c; 0.78 x the first + 0.22 x the second = 31s 54c, 7s 89c per item)
+-- day = 10000: no slide before it, a clean Dip of two batches (8), 72 left (7.2 hours: 89%, 9 hours; FRV-853)
+local function DipCommodity(FM, day)
     local ladder = { { 7000, 30 }, { 8000, 50 } }
-    local st = { commodity = true, u72 = 10000, buyers = 240, listed72 = 80, swing = 0.3, fresh = true, dep8 = 665 }
+    local st = { commodity = true, u72 = 10000, buyers = 240, listed72 = 80, swing = 0.3, fresh = true, dep8 = 665, med24 = day or 9400 }
     local row = FM.FlipRule(ladder, st)
     row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "107", st, row.U, 80, 0, 50
     return row, ladder
@@ -720,13 +721,13 @@ end
 H.test("flip picks: the Profit minimum is checked on the expected profit per item", function()
     local FM, env = DipSetup({ tableProfitPct = 25 })
     local row, ladder = DipCommodity(FM)
-    H.same({ row.kind, row.units, row.depth, row.chance }, { "dip", 4, 76, 0.93 }, "the row: a Dip of 4, 76 under its target")
-    H.eq(row.expected, 5309, "its Expected: 53s 09c")
+    H.same({ row.kind, row.units, row.depth, row.chance }, { "dip", 4, 76, 0.78 }, "the row: a Dip of 4, 76 under its target")
+    H.eq(row.expected, 3154, "its Expected: 31s 54c")
     local view = View({ ["107"] = { ladder = ladder, qty = 80, own = 0 } })
     local out = { flips = { row } }
     local picks = Compute(FM, env, out, view)
     H.eq(picks["107"], nil, "Profit 25%: no pick, although the margin at its target is 29%")
-    H.eq(Uncolored(out.pickWhy["107"]), "expected 13s 27c per item (19%) is under your minimum profit per item, 25% = 17s 50c",
+    H.eq(Uncolored(out.pickWhy["107"]), "expected 7s 88c per item (11.3%) is under your minimum profit per item, 25% = 17s 50c",
         "the reason: the expected profit per item, its percent and the minimum")
     FM, env = DipSetup({ tableProfitPct = 5 })
     row = DipCommodity(FM)
@@ -1732,14 +1733,14 @@ H.test("sell share: the share of a pick whose amount you set follows your number
     H.eq(Raw(pick), math.floor(60 * (0.5625 * 547 - 0.4375 * 205) + 0.5), "Expected before the confidence")
 end)
 
-H.test("sell share: a Buy-out's and a Dip's Expected did not change (FLIP.SELLS)", function()
+H.test("sell share: a Buy-out's and a Dip's Expected go by their own shares (FLIP.SELLS)", function()
     local FM, env = AxeSetup()
     local pick = Compute(FM, env, { flips = { AxeRow(FM) } }, AxeView())["120"]
     H.same({ pick.flipKind, pick.sellShare, Raw(pick) }, { "buyout", 0.75, 2823 }, "the Thick War Axe: 75%, 28s 23c as in 1.123")
     FM, env = DipSetup({ tableProfitPct = 5 })
     local row, ladder = DipCommodity(FM)
     pick = Compute(FM, env, { flips = { row } }, View({ ["107"] = { ladder = ladder, qty = 80, own = 0 } }))["107"]
-    H.same({ pick.flipKind, pick.sellShare, Raw(pick) }, { "dip", 0.4, 5309 }, "the commodity Dip: 40%, 53s 09c as in 1.123")
+    H.same({ pick.flipKind, pick.sellShare, Raw(pick) }, { "dip", 0.4, 3154 }, "the commodity Dip: 40%, 31s 54c")
 end)
 
 ---------------------------------------------------------------- Craft and wait (FRV-103)
@@ -2104,22 +2105,85 @@ end)
 -- price is back a unit of its listing brings FLIP.BACK's share of the target after the cut, less its deposits; else 85%
 -- of the price now less the deposit), so buying a Dip pick's units changes its Expected only by what they cost. A wait
 -- of Picks' own (a craft's price) keeps counting the share of a listing that sells
-H.test("wait: a commodity Dip's 4 units you hold: Stock, wait with the Dip pick's Expected, 53s 09c (FRV-344)", function()
+H.test("wait: a commodity Dip's 4 units you hold: Stock, wait with the Dip pick's Expected, 31s 54c (FRV-344)", function()
     local FM, env = DipSetup()
     FM.Deposit = function(_, n) return 665 * (n or 1) end -- the Dip's 8h deposit of 6s 65c a unit
     local row, ladder = DipCommodity(FM)
-    H.eq(row.expected, 5309, "the Dip pick of the 4: 53s 09c")
+    H.eq(row.expected, 3154, "the Dip pick of the 4: 31s 54c")
     Hold(FM, "107", 4)
     local out = { flips = { row } }
     local pick = Compute(FM, env, out, View({ ["107"] = { ladder = ladder, qty = 80, own = 0 } }))["107"]
     H.eq(pick ~= nil and FM.PickKind(pick), "swait", "Stock, wait, not " .. tostring(out.pickWhy and out.pickWhy["107"]))
     H.same({ pick.held, pick.listAt, pick.invest }, { 4, 9500, 0 }, "the 4 wait at 95s, nothing bought")
-    -- 4 x (0.93 x (0.98 x 95s x 0.95 - 0.4 x 6s 65c - 70s) + 0.07 x (0.85 x 70s x 0.95 - 6s 65c - 70s)) = 53s 09c (until
-    -- 1.96: 4 x (0.4 x (0.93 x 95s + 0.07 x 0.85 x 70s) x 0.95 - 0.4 x 70s - 0.6 x 6s 65c) = 12s 66c)
-    H.eq(Raw(pick), 5309, "the Dip's own Expected")
+    -- 4 x (0.78 x (0.98 x 95s x 0.95 - 0.4 x 6s 65c - 70s) + 0.22 x (0.85 x 70s x 0.95 - 6s 65c - 70s)) = 31s 54c
+    H.eq(Raw(pick), 3154, "the Dip's own Expected")
     local sells = LineOf(pick, "Sells")
     H.eq(sells, "once the price is back, as a Dip's listing in the backtest: 98% of " .. Uncolored(Mo(FM, 9500))
         .. " after the cut, less 0.4 deposits per unit", "no share sold in 8h: " .. tostring(sells))
+end)
+
+-- FRV-853: a commodity's clean Dip buys two batches. What you hold of it fills them first; bought in full both wait, also
+-- once the market allows one batch only (a slide since, more listings), and count as the Dip pick did
+H.test("wait: a commodity's clean Dip: the units you hold fill its two batches, both wait, after a slide too (FRV-853)", function()
+    local function Of(day, held)
+        local FM, env = DipSetup({ tableProfitPct = 5 })
+        FM.Deposit = function(_, n) return 665 * (n or 1) end
+        local row, ladder = DipCommodity(FM, day)
+        if held > 0 then Hold(FM, "107", held) end
+        local out = { flips = { row } }
+        local pick = Compute(FM, env, out, View({ ["107"] = { ladder = ladder, qty = 80, own = 0 } }))["107"]
+        H.eq(pick ~= nil, true, held .. " held: a pick, not " .. tostring(out.pickWhy and out.pickWhy["107"]))
+        return pick, row, FM
+    end
+    -- 4 x 85s 78.5c + 4 x (0.96 x 88s 44.5c - 2s 66c) - 5g 60s = 1g 12s 13.2c once it is back, 8 x -20s 12.5c = -1g 61s if not
+    local want = math.floor(0.89 * (4 * (0.98 * 9025 - 266) + 4 * (0.96 * 0.98 * 9025 - 266) - 56000)
+        + 0.11 * (8 * (0.85 * 6650 - 665) - 56000) + 0.5)
+    local pick, row, FM = Of(10000, 0)
+    H.same({ row.units, row.batches, row.depth, row.chance, row.hours, row.expected }, { 8, 2, 72, 0.89, 9, want }, "the row: two batches")
+    H.same({ FM.PickKind(pick), pick.amount, Raw(pick) }, { "flip", 8, want }, "the pick buys both")
+    pick = Of(10000, 5)
+    H.same({ pick.flipKind, pick.held, pick.amount, pick.listUnits }, { "dip", 5, 3, 8 }, "5 held: the 3 its two batches still have room for")
+    H.eq(NoteWith(pick, "The buy is "):find("The buy is 3, at most two batches: a short wait and no slide before it.", 1, true), 1, "its amount line")
+    pick = Of(10000, 8)
+    H.same({ FM.PickKind(pick), pick.held, pick.invest, Raw(pick) }, { "swait", 8, 0, want }, "8 held: they wait, with the pick's Expected")
+    H.eq(LineOf(pick, "Sells"), "once the price is back, as a Dip's listing in the backtest: 98% of " .. Uncolored(Mo(FM, 9500))
+        .. " after the cut, less 0.4 deposits per unit; the units over one batch (4) at 96% of that", "its Sells line")
+    -- after a slide the Dip buys one batch: 3 held leave room for one more, 4 are it, and 8 bought before wait all
+    pick = Of(9400, 3)
+    H.same({ pick.flipKind, pick.held, pick.amount }, { "dip", 3, 1 }, "3 held after a slide: one more")
+    pick = Of(9400, 4)
+    H.same({ FM.PickKind(pick), pick.held, pick.invest, Raw(pick) }, { "swait", 4, 0, 3154 }, "4 held after a slide")
+    H.eq(LineOf(pick, "Sells"):find("over one batch", 1, true), nil, "one batch: nothing counts at 96%")
+    pick = Of(9400, 8)
+    H.same({ FM.PickKind(pick), pick.held, pick.invest }, { "swait", 8, 0 }, "8 held after a slide: all of them wait")
+    H.eq(Raw(pick), math.floor(0.78 * (4 * (0.98 * 9025 - 266) + 4 * (0.96 * 0.98 * 9025 - 266) - 56000)
+        + 0.22 * (8 * (0.85 * 6650 - 665) - 56000) + 0.5), "by the chances after a slide")
+end)
+
+-- Review round 1 of FRV-852's pull request: units of a Dip you hold buy nothing, so every unit of others under the target is
+-- before them. 93 at 70s, usual 1g, 300 buyers a day, no slide: the Dip buys 12 and waits behind 81 (6.5 hours of buyers:
+-- 89%, 9 hours). Once they are bought the 81 are still there; less the 12 the rule would buy again they were 69 (5.5 hours:
+-- 97%, 6 hours)
+H.test("wait: a Dip's units you hold wait behind every unit of others under the target (FRV-852)", function()
+    local FM, env = DipSetup({ tableProfitPct = 5 })
+    FM.Deposit = function(_, n) return 665 * (n or 1) end
+    local function Row(n)
+        local ladder = { { 7000, n }, { 10000, 100 } }
+        local st = { commodity = true, u72 = 10000, buyers = 300, listed72 = 193, swing = 0.3, fresh = true, med24 = 10000, dep8 = 665 }
+        local row = FM.FlipRule(ladder, st)
+        row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "107", st, row.U, n + 100, 0, 50
+        return row, ladder
+    end
+    local bought = Row(93)
+    H.same({ bought.units, bought.depth, bought.chance, bought.hours }, { 12, 81, 0.89, 9 }, "the Dip before its buy")
+    local row, ladder = Row(81)
+    H.same({ row.units, row.depth, row.chance, row.hours }, { 12, 69, 0.97, 6 }, "the row once the 12 are bought: 12 more")
+    Hold(FM, "107", 12)
+    local out = { flips = { row } }
+    local pick = Compute(FM, env, out, View({ ["107"] = { ladder = ladder, qty = 181, own = 0 } }))["107"]
+    H.eq(pick ~= nil and FM.PickKind(pick), "swait", "Stock, wait, not " .. tostring(out.pickWhy and out.pickWhy["107"]))
+    H.same({ pick.held, pick.invest, pick.wait.P48, pick.wait.hours }, { 12, 0, 0.89, 9 }, "behind the 81: 89%, 9 hours")
+    H.eq(Raw(pick), bought.expected, "the Expected of the Dip pick that bought them")
 end)
 
 H.test("wait: an item Dip's 18 units you hold: Stock, wait with the Dip's own Expected (FRV-344)", function()
@@ -2149,24 +2213,25 @@ end)
 
 -- FRV-375: a commodity's shallow Dip has its own pair (FLIP.BACK.shallow: 100% of the target, 0.3 deposits): its units
 -- you hold count by it too. 10 at 82s, 40 at 83s and 100 at 1g, usual 1g, 300 buyers a day, the day before at 1g: a
--- shallow Dip of one listing (6) at 82s behind 44 of others (the near cell, 93%), as tests/fixtures/flip_cases.txt's
--- commodity_shallow_dip_at_82
-H.test("wait: a commodity shallow Dip's 6 units you hold: Stock, wait with the shallow Dip's own pair (FRV-375)", function()
+-- shallow Dip of the 10 at 82s, up to two listings of 6, behind 40 of others (97%, 4 hours), as tests/fixtures/
+-- flip_cases.txt's commodity_shallow_dip_at_82
+H.test("wait: a commodity shallow Dip's 12 units you hold: Stock, wait with the shallow Dip's own pair (FRV-375)", function()
     local FM, env = DipSetup()
     FM.Deposit = function(_, n) return 665 * (n or 1) end
     local ladder = { { 8200, 10 }, { 8300, 40 }, { 10000, 100 } }
     local st = { commodity = true, u72 = 10000, buyers = 300, listed72 = 150, swing = 0.3, fresh = true, med24 = 10000, dep8 = 665 }
     local row = FM.FlipRule(ladder, st)
     row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "107", st, row.U, 150, 0, 50
-    H.same({ row.kind, row.shallow, row.units, row.p48, row.expected }, { "dip", true, 6, 0.93, 2548 }, "the row: 25s 48c")
-    Hold(FM, "107", 6)
+    H.same({ row.kind, row.shallow, row.units, row.p48, row.expected }, { "dip", true, 10, 0.97, 3994 }, "the row: 39s 94c")
+    Hold(FM, "107", 12) -- (two batches: with 10 its two listings have room for 2 more)
     local out = { flips = { row } }
     local pick = Compute(FM, env, out, View({ ["107"] = { ladder = ladder, qty = 150, own = 0 } }))["107"]
     H.eq(pick ~= nil and FM.PickKind(pick), "swait", "Stock, wait, not " .. tostring(out.pickWhy and out.pickWhy["107"]))
-    -- 0.93 x (6 x (1.00 x 95s x 0.95 - 0.3 x 6s 65c) - 4g 92s) + 0.07 x (6 x (0.85 x 82s x 0.95 - 6s 65c) - 4g 92s)
-    H.eq(Raw(pick), 2548, "the shallow Dip's own Expected, as its row (11s 70c by the deep Dip's 0.98 and 0.4)")
+    -- 0.97 x (6 x (1.00 x 95s x 0.95 - 0.3 x 6s 65c) + 6 x (0.96 x 95s x 0.95 - 0.3 x 6s 65c) - 9g 84s) + 0.03 x (12 x
+    -- (0.85 x 82s x 0.95 - 6s 65c) - 9g 84s) = 43s 72c
+    H.eq(Raw(pick), 4372, "the shallow Dip's own Expected")
     H.eq(LineOf(pick, "Sells"), "once the price is back, as a Dip's listing in the backtest: 100% of " .. Uncolored(Mo(FM, 9500))
-        .. " after the cut, less 0.3 deposits per unit", "its pair")
+        .. " after the cut, less 0.3 deposits per unit; the units over one batch (6) at 96% of that", "its pair")
 end)
 
 -- Review round 1 of FRV-375's pull request: the plan's shallow Dip pick is remembered with its flag (R.dipWaits' s), so
@@ -2185,8 +2250,7 @@ H.test("wait: units bought for a commodity's shallow Dip pick keep its pair afte
         "the shallow Dip pick, not " .. tostring(out.pickWhy and out.pickWhy["107"]))
     local id = "107@" .. FM.PlayerName()
     local e = FM.R().dipWaits and FM.R().dipWaits[id]
-    H.same({ e and e.z, e and e.s, e and e.h }, { 9500, true, 6 }, "remembered with its flag and its hours (1.5 x 3.5h of buyers)")
-    e.h = 4 -- as a build before FRV-831 saved it: enough for a pick with the pair, too little without
+    H.same({ e and e.z, e and e.s, e and e.h, e and e.p }, { 9500, true, 4, 0.97 }, "remembered with its flag, its hours and its chance")
     -- its 6 bought at 82s; the next scan has the price at 90% of usual, so the item is no Flip row
     Hold(FM, "107", 6)
     local boughtAt = env.clock + 10
@@ -2198,18 +2262,16 @@ H.test("wait: units bought for a commodity's shallow Dip pick keep its pair afte
     pick = Compute(FM, env, out, after)["107"]
     H.eq(pick ~= nil and FM.PickKind(pick), "swait", "Stock, wait, not " .. tostring(out.pickWhy and out.pickWhy["107"]))
     H.eq(LineOf(pick, "Sells"), "once the price is back, as a Dip's listing in the backtest: 100% of " .. Uncolored(Mo(FM, 9500))
-        .. " after the cut, less 0.3 deposits per unit", "the shallow Dip's pair")
-    -- one listing of them (the batch of the market at 90s): 0.93 x (1.00 x 95s x 0.95 - 0.3 x 6s 65c - 82s) + 0.07 x
-    -- (0.85 x 90s x 0.95 - 6s 65c - 82s) = 4s 70c
-    H.same({ pick.held, Raw(pick) }, { 1, 470 }, "one unit's Expected, 4s 70c")
-    -- an entry saved before 1.110 has no flag: by the commodity's 0.98 and 0.4 the same unit expects 2s 40c, too little
-    -- for a pick (the gap the flag closes)
+        .. " after the cut, less 0.3 deposits per unit; the units over one batch (2) at 96% of that", "the shallow Dip's pair")
+    -- two batches of them wait (FRV-853; one by its records now, 36 buyers of 8h: 2): 0.97 x (2 x (1.00 x 95s x 0.95 - 0.3 x
+    -- 6s 65c - 82s) + 2 x (0.96 x 95s x 0.95 - 0.3 x 6s 65c - 82s)) + 0.03 x 4 x (0.85 x 90s x 0.95 - 6s 65c - 82s) = 15s 35c
+    H.same({ pick.held, Raw(pick) }, { 4, 1535 }, "4 units' Expected, 15s 35c")
+    -- an entry saved before 1.110 has no flag: by the commodity's 0.98 and 0.4 the same units expect 5s 91c (the gap the
+    -- flag closes)
     FM.R().dipWaits[id].s = nil
     out = { flips = {} }
     pick = Compute(FM, env, out, after)["107"]
-    H.eq(pick, nil, "no pick")
-    H.eq(Uncolored(tostring(out.pickWhy["107"])), "one 8h listing would bring about 2s 40c (the 1 you hold, 90% sells, 100% "
-        .. "confidence), counted as 1s 60c for the wait of about 4h, a pick needs 2s 0c", "why")
+    H.same({ pick and pick.held, pick and Raw(pick) }, { 4, 591 }, "not " .. tostring(out.pickWhy and out.pickWhy["107"]))
 end)
 
 H.test("wait: a craft's Stock, wait (no Dip) still counts the share of a listing that sells (FRV-344)", function()

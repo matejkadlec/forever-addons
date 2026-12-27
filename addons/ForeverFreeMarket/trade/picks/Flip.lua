@@ -136,10 +136,25 @@ local function LiveNote(pick, state, live, have, need)
         live = true }
 end
 
+-- Where the amount of a Dip pick comes from (FRV-853): the rule's one batch, or the two of a commodity's clean Dip. line = its
+-- size line (n = the units it buys, batch = the units of one, batches = 1 or 2; a pick frozen before FRV-853 has only n)
+local function DipSize(line, d)
+    if not line.batch then return "The buy is one listing's worth: " .. Count(line.n) end
+    local most = line.batches * line.batch
+    if line.n > most then
+        return string_format("The buy is %s, more than the rule's %s: %s", Count(line.n),
+            line.batches > 1 and "two batches" or "one batch", Count(most))
+    end
+    return string_format("The buy is %s, %s%s", Count(line.n), line.n < most and "at most " or "",
+        line.batches > 1 and "two batches: a short wait and no slide before it"
+        or string_format("one batch: %s of the buyers of 8h (%s a day)", d.commodity and "6%" or "half", Count(d.buyers)))
+end
+
 -- What a Dip pick says of its wait, by the units of others under its list price (FRV-831). pick.dip = { depth, hours =
 -- those units and their hours of buyers, buyers (a day), commodity, p8, p24 (pick.chance: within 48h), at = the time of
--- the AH search they were counted from (nil: the plan's own), plan = { depth, p, hours, conf, expected, score = as
--- planned, all, worst = its expected profit before the confidence and its worst case } }.
+-- the AH search they were counted from (nil: the plan's own), slid, usual = a commodity's slide before it (FM.FlipSlid) and
+-- its usual price, which keep a new count in the same column of cells (FRV-852), plan = { depth, p, hours, conf, expected,
+-- score = as planned, all, worst = its expected profit before the confidence and its worst case } }.
 -- Sets the count and writes everything that follows from it: the wait step, the tooltip's lines marked dip ("list",
 -- "sells", "size", "note"), the hours and chances (FM.FlipWait) and the Confidence: what the chance of the depth now
 -- leaves of the profit the plan expected, never more than planned (a smaller depth shows its hours and chances, its
@@ -149,9 +164,11 @@ end
 function FM.SetPickDepth(pick, depth, at)
     local d = pick.dip
     local plan, most = d.plan, FM.FLIP.DEPTH_MAX
-    local cell, hours, depthHours = FM.FlipWait(d.commodity, depth, d.buyers)
+    -- (a pick frozen before FRV-852 knows no usual price: its list price is 95% of it)
+    local usual = d.usual or pick.listAt / FM.FLIP.TARGET
+    local cell, hours, depthHours = FM.FlipWait(d.commodity, depth, d.buyers, d.slid, usual)
     pick.dip = { depth = depth, hours = depthHours, p8 = cell.p8, p24 = cell.p24, at = at, buyers = d.buyers,
-        commodity = d.commodity, plan = plan }
+        commodity = d.commodity, slid = d.slid, usual = usual, plan = plan }
     local over = depthHours > most
     local share = 1
     if over then
@@ -182,8 +199,8 @@ function FM.SetPickDepth(pick, depth, at)
                 Pct(cell.p8), Pct(cell.p24), Pct(cell.p48)) .. GREY .. " (measured on the author's realm)|r"
                 .. string_format("; %s of others under it (about %dh of buyers)", Count(depth), about), dip = "sells" }
         elseif line.dip == "size" then
-            line = { "n", string_format("The buy is one listing's worth: %s. Under your price stay %s of others: about %dh of buyers",
-                Count(line.n), Count(depth), about), line[3], dip = "size", n = line.n }
+            line = { "n", string_format("%s. Under your price stay %s of others: about %dh of buyers", DipSize(line, d), Count(depth),
+                about), line[3], dip = "size", n = line.n, batch = line.batch, batches = line.batches }
         end
         if line.dip ~= "note" then reasons[#reasons + 1] = line end
     end
@@ -191,7 +208,7 @@ function FM.SetPickDepth(pick, depth, at)
     if over then
         note = string_format("No longer a Dip: %dh of buyers under the target (%s units of others%s). A Dip waits behind %dh at most: behind more, it lost.",
             about, Count(depth), at and ", the AH search at " .. Clock(at) or "", most)
-    elseif share < 1 then
+    elseif share < 1 and depth > plan.depth then -- (fewer: a pick frozen before FRV-852, by the cells since)
         note = string_format("The AH search at %s shows %s of others under your price, %s when it was planned: the price comes back later.",
             Clock(at or FM.Now()), Count(depth), Count(plan.depth))
     end
@@ -285,7 +302,8 @@ end
 --     units (pick.more)
 --   * no flip any more, with your gold or for the market: the pick says so and buys nothing (pick.noFlip), never a part of
 --     them; it is a pick again once a search shows another picture
--- Only the units beyond its own start it, so nothing moves while the AH does not. A Dip buys one listing's worth already
+-- Only the units beyond its own start it, so nothing moves while the AH does not. A Dip buys its listing's worth (one batch,
+-- a commodity's clean one two, FRV-853) already
 
 -- The gold there is for a flip pick of an item
 local function GoldFor(key)
@@ -549,8 +567,9 @@ end
 -- A flip pick: the flip rule of the Flip tab (FM.FlipRule in trade/calc/FlipRule.lua, FRV-135, FRV-279) on the listings left for
 -- it, within this pick's gold (and your number). The rule sizes the buy (FRV-280): Underpriced buys whole price levels
 -- and lists now under the cheapest listing that stays (FRV-172); a Buy-out buys every unit under its list price and
--- lists now; a Dip buys one listing's worth of the cheapest units with the margin and waits for the price to come back
--- at 95% of usual, its gold tied up longer (its score counts 8 / (8 + the hours), as a Stock, wait). A pick whose gold
+-- lists now; a Dip buys one listing's worth of the cheapest units with the margin (a commodity's clean Dip two batches of
+-- them, FRV-853) and waits for the price to come back at 95% of usual, its gold tied up longer (its score counts 8 / (8 +
+-- the hours), as a Stock, wait). A pick whose gold
 -- does not pay for the rule's buy is none (the units it cannot buy would stay under its list price). Picks' batch and
 -- room no longer cut or refuse it: they give its confidence and how many of the units you hold it lists (without sales
 -- of yours the rule's one listing, not a first batch's 10: FRV-956). Expected is
@@ -573,7 +592,7 @@ local function EvaluateFlip(c)
                 .. "most: %s). What one listing does not sell counts at half the list price", Count(n),
                 Count(FM.FLIP.BUYOUT * f.batch)), WHITE }
         elseif f.kind == "dip" then
-            list[#list + 1] = { "n", "", WHITE, dip = "size", n = n } -- (FM.SetPickDepth writes it)
+            list[#list + 1] = { "n", "", WHITE, dip = "size", n = n, batch = f.batch, batches = f.batches } -- (FM.SetPickDepth writes it)
         else
             list[#list + 1] = { "n", string_format("The buy is every cheap unit under the listing that stays: %s", Count(n)), WHITE }
         end
@@ -603,7 +622,14 @@ local function EvaluateFlip(c)
         local b, noBatch = Batch(row, d, e.z * (1 - AH_CUT) - price, Deposit8(row.key, e.z), room, nil, nil, true)
         if not b then return nil, noBatch end
         local heldAll = HeldOf(row.key)
-        local held = math_min(heldAll, math_max(1, b.batch))
+        -- a commodity's Dip may have bought two batches (FRV-853): both wait, the units over the first count as the second
+        local one = math_max(1, b.batch)
+        local most = one
+        if d.commodity then
+            local batch = math_max(1, math_floor(FM.FLIP.BATCH.commodity * (b.b8 or 0)))
+            one, most = math_max(one, batch), math_max(one, FM.FLIP.DIP_BATCHES * batch)
+        end
+        local held = math_min(heldAll, most)
         local buyers = BuyersPerDay(d, b)
         local notes = {}
         local conf = TradeConfidence(d, b, buyers > 0 and (row.qty - (row.own or 0)) / buyers or 99, notes)
@@ -611,7 +637,7 @@ local function EvaluateFlip(c)
         local left = math_max(1, (untilT - PP.P.now) / 3600)
         local w = { pays = true, dip = true, U = row.usual, p = price, T = e.z, P48 = tonumber(e.p) or 0.5,
             hours = math_min(left, math_max(1, (tonumber(e.h) or left) - (PP.P.now - e.t) / 3600)), freshUntil = untilT,
-            shallow = e.s == true or nil }
+            shallow = e.s == true or nil, batch = one, batches = FM.FLIP.DIP_BATCHES }
         local pick, why = StockPick(c, row, held, heldAll, d, room, b, price, conf, notes, w)
         if pick then
             table.insert(pick.reasons, 2, { "n", string_format("Bought for a Dip pick of the plan at %s: the market is no Dip "
@@ -644,7 +670,9 @@ local function EvaluateFlip(c)
     -- price (the rule's st.under, on a copy: the row's signals are cached for the next pass); its buy step says "up to" it
     local capTop = PP.P.caps and PP.P.caps[row.key]
     if capTop and (not st.under or capTop + 1 < st.under) then st = setmetatable({ under = capTop + 1 }, { __index = st }) end
-    local anyLim = want and { any = true } or nil
+    -- (what you hold fills a commodity's two batches first, FRV-853; your number is bought whatever you hold)
+    local heldAll = HeldOf(row.key)
+    local anyLim = want and { any = true } or { held = heldAll }
     -- the Flip tab's rule on them, without this pick's gold: the flip of the item now
     local whole = FM.FlipRule(left, st, anyLim)
     local kind = whole and whole.kind or row.kind
@@ -653,7 +681,7 @@ local function EvaluateFlip(c)
     -- keeps it. A Buy-out lists now: the option does not touch it (FRV-279). Units of a Dip you hold buy nothing: they
     -- stay a Stock, wait at the Dip's target (review round 1 of PR 105)
     local dipOff = dip and PP.P.filters.noDip and not want
-    if dipOff and HeldOf(row.key) <= 0 then return nil, "dip flips are off (Exclude dip flips)" end
+    if dipOff and heldAll <= 0 then return nil, "dip flips are off (Exclude dip flips)" end
     -- an Underpriced flip needs the usual price to hold today: no falling price (judged on what stays after the flip's
     -- buy, FRV-239), no flood of new listings. A Buy-out and a Dip are the falling price: they passed the Dip's gates
     if kind == "under" and not want then
@@ -665,18 +693,21 @@ local function EvaluateFlip(c)
     local room, noRoom = Room(row, 0, want)
     if not room then return nil, noRoom end
     local cheapest = ladder[1] and ladder[1][1] or row.top
-    local heldAll = HeldOf(row.key)
     local cap = math_min(PP.P.perPick, PP.P.budgetLeft)
-    -- a Dip's one listing (the rule's batch, its last level bought in part anyway): what you hold of the item fills it
-    -- first and the Dip buys only the rest, so a Dip you hold already waits as a Stock, wait (review round 1 of PR 102).
+    -- a Dip's one listing (the rule's one or two batches, its last level bought in part anyway): what you hold of the item
+    -- fills it first and the Dip buys only the rest, so a Dip you hold already waits as a Stock, wait (review round 1 of
+    -- PR 102). A commodity's two batches wait together also where the market allows only one by now: bought while the Dip
+    -- was clean, before a slide or more listings (FRV-853)
     -- Underpriced and a Buy-out buy whole price levels: what you hold goes with them and cuts nothing (FRV-280)
-    local heldDip = dip and not want and whole and math_min(heldAll, whole.batch) or nil
+    local batches = st.commodity and FM.FLIP.DIP_BATCHES or 1
+    local heldDip = dip and not want and whole and math_min(heldAll, batches * whole.batch) or nil
+    local dipLeft = heldDip and whole.batches * whole.batch - heldDip or nil
     -- the rule within this pick's gold (or your number): its own size, whole price levels, never a buy that leaves units
     -- of others under its list price (FRV-280); the third value is the market's flip the gold did not pay for
     local f, fWhy, market
-    if not dipOff and not (heldDip and whole.batch - heldDip < 1) then
-        f, fWhy, market = FM.FlipRule(left, st, { maxUnits = want or (heldDip and whole.batch - heldDip) or nil,
-            maxCost = not want and cap or nil, any = want and true or nil })
+    if not dipOff and not (dipLeft and dipLeft < 1) then
+        f, fWhy, market = FM.FlipRule(left, st, { maxUnits = want or dipLeft,
+            maxCost = not want and cap or nil, any = want and true or nil, held = not want and heldAll or nil })
     end
     local sell = f and f.sell or (whole and whole.sell) or row.sell
     -- Picks' batch (FRV-103): not the size of a flip, but its confidence and the units of it you hold that go with the
@@ -732,9 +763,14 @@ local function EvaluateFlip(c)
             local rule = whole or row
             local w = HeldWait(under, d)
             if dip and rule.kind == "dip" then
+                -- nothing is bought: every unit of others under the target is listed before yours, also those the rule's
+                -- row would buy, so the chance and the hours are of that depth (over 24 hours of buyers too: they wait on)
+                local U = rule.U or row.usual
+                local cell, hours = FM.FlipWait(st.commodity, rule.depth + rule.units, st.buyers, rule.slid, U)
                 -- shallow: a commodity's shallow Dip counts its listing by its own pair (FRV-375)
-                w = { pays = true, dip = true, U = rule.U or row.usual, p = rule.rp or cheapest, T = rule.sell,
-                    P48 = rule.p48 or rule.chance, hours = rule.hours, freshUntil = PP.P.now + 48 * 3600, shallow = rule.shallow }
+                w = { pays = true, dip = true, U = U, p = rule.rp or cheapest, T = rule.sell,
+                    P48 = cell.p48, hours = hours, freshUntil = PP.P.now + 48 * 3600, shallow = rule.shallow,
+                    batch = heldDip and whole.batch or nil, batches = batches }
             elseif rule.kind == "buyout" then
                 -- a Buy-out this pick's gold cannot pay for (FRV-279, review rounds 4 and 5 of PR 112): the market
                 -- passed the Dip's gates, so what you hold waits at the Dip's target as a Dip would, behind every unit of
@@ -748,7 +784,7 @@ local function EvaluateFlip(c)
                     if level[1] >= T then break end
                     depth = depth + level[2]
                 end
-                local cell, hours, depthHours = FM.FlipWait(st.commodity, depth, st.buyers)
+                local cell, hours, depthHours = FM.FlipWait(st.commodity, depth, st.buyers, FM.FlipSlid(st, U), U)
                 if depthHours <= F.DEPTH_MAX then
                     w = { pays = true, dip = true, U = U, p = rule.rp or cheapest, T = T, P48 = cell.p48, hours = hours,
                         freshUntil = PP.P.now + 48 * 3600 }
@@ -831,8 +867,9 @@ local function EvaluateFlip(c)
     -- of its wait is written by FM.SetPickDepth below, again when an AH search counts its depth anew (FRV-831)
     if dip then
         pick.steps[2] = "wait"
-        pick.dip = { buyers = st.buyers or 0, commodity = st.commodity and true or nil, plan = { depth = f.depth, p = chance,
-            hours = hours, conf = conf, expected = pick.expected, score = score, all = expected, worst = worst } }
+        pick.dip = { buyers = st.buyers or 0, commodity = st.commodity and true or nil, slid = f.slid, usual = f.U,
+            plan = { depth = f.depth, p = chance, hours = hours, conf = conf, expected = pick.expected, score = score,
+                all = expected, worst = worst } }
     end
     pick.mainKey = row.key -- Shift-click and the row menu snipe its units at the plan's highest price
     pick.mainTop = trial.top[row.key]

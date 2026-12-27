@@ -108,10 +108,10 @@ class FlipRuleTest(unittest.TestCase):
         self.assertAlmostEqual(e, 2 * (0.75 * 9999 * 0.95 + 0.25 * late) + 3 * half - 20000)
         self.assertAlmostEqual(w, 2 * late + 3 * half - 20000)
         self.assertEqual((chance, hours), (0.75, 0))
-        # a Dip's cell by its depth: a commodity behind 8 to 24 hours of buyers, an item behind up to 8
-        far = fa.FLIP["WAIT"][True]["far"]
+        # a Dip's cell by its depth: a commodity behind 8 to 12 hours of buyers after a slide, an item behind up to 8
+        far = fa.FLIP["WAIT"][True]["slid"][4]
         e2, w2, c2, h2, cell = fa.flip_outcome({"kind": "dip", "sell": 9500, "rp": 6000, "wait": far}, True, 100, 10, 50000)
-        self.assertEqual((c2, h2, cell), (0.78, 11, far))
+        self.assertEqual((c2, h2, cell), (0.78, 20, far))
         near = fa.FLIP["WAIT"][False]["near"]
         e3, w3, c3, h3, _ = fa.flip_outcome({"kind": "dip", "sell": 9500, "rp": 6000, "wait": near}, False, 100, 10, 50000)
         self.assertEqual((c3, h3), (0.95, 4))
@@ -138,6 +138,16 @@ class FlipRuleTest(unittest.TestCase):
         e4 = fa.flip_outcome({"kind": "dip", "sell": 9500, "rp": 6000, "wait": near, "batch": 4}, False, 100, 10, 50000)[0]
         back = 4 * (0.94 * 9500 * 0.95 - 0.9 * 100) + 6 * (0.5 * 9500 * 0.95 - 100) - 50000
         self.assertAlmostEqual(e4, 0.95 * back + 0.05 * miss)
+        # FRV-853: the second batch of a commodity's clean Dip at 0.96 of the first's yield, the units over two at half
+        for units, second, rest in ((4, 0, 0), (7, 3, 0), (8, 4, 0), (10, 4, 2)):
+            got = fa.flip_outcome({"kind": "dip", "sell": 9500, "rp": 6000, "wait": far, "batch": 4, "batches": 2}, True, 100,
+                                  units, 5000 * units)
+            back = (4 * (0.98 * 9500 * 0.95 - 0.4 * 100) + second * (0.96 * 0.98 * 9500 * 0.95 - 0.4 * 100)
+                    + rest * (0.5 * 9500 * 0.95 - 100) - 5000 * units)
+            miss = units * (0.85 * 6000 * 0.95 - 100) - 5000 * units
+            self.assertAlmostEqual(got[0], 0.78 * back + 0.22 * miss, msg=units)
+            self.assertAlmostEqual(got[1], miss, msg=units)
+        self.assertEqual((fa.FLIP["DIP_BATCHES"], fa.FLIP["SECOND"]), (2, 0.96))
         self.assertEqual(fa.FLIP["BACK"], {False: {"yield": 0.94, "deposits": 0.9}, True: {"yield": 0.98, "deposits": 0.4},
                                            "shallow": {"yield": 1.00, "deposits": 0.3}})
         # the rule picks the cell: 8 of others under the target are 6.4h of 30 buyers a day (near), 107 of 134 buyers
@@ -147,16 +157,43 @@ class FlipRuleTest(unittest.TestCase):
         self.assertEqual((row["kind"], row["depth"], row["wait"]), ("dip", 8, near))
         self.assertAlmostEqual(row["depthHours"], 6.4)
         self.assertEqual(row["hours"], 7)   # not back before the 6.4h of buyers (FRV-831)
-        # FM.FlipWait's port: an item's hours the cell's or the depth's, a commodity's near ones 1.5 times the depth, the
-        # far cell's at most; 240 buyers a day, so 10 units are an hour (tests/foreverfreemarket/flipdepth_test.lua's cases)
-        for commodity, depth, name, hours in (
-                (False, 0, "near", 4), (False, 41, "near", 5), (False, 80, "near", 8), (False, 81, "far", 10),
-                (False, 166, "far", 17), (True, 26, "near", 4), (True, 40, "near", 6), (True, 55, "near", 9),
-                (True, 80, "near", 11), (True, 86, "far", 11), (True, 240, "far", 24)):
-            cell, wait, behind = fa.flip_wait(commodity, depth, 240)
-            self.assertEqual((cell, wait), (fa.FLIP["WAIT"][commodity][name], hours), (commodity, depth))
+        # FM.FlipWait's port, an item: the hours the cell's or the depth's; 240 buyers a day, so 10 units are an hour
+        # (tests/foreverfreemarket/flipdepth_test.lua's cases)
+        for depth, name, hours in ((0, "near", 4), (41, "near", 5), (80, "near", 8), (81, "far", 10), (166, "far", 17)):
+            cell, wait, behind = fa.flip_wait(False, depth, 240)
+            self.assertEqual((cell, wait), (fa.FLIP["WAIT"][False][name], hours), depth)
             self.assertAlmostEqual(behind, depth / 10)
         self.assertEqual(fa.flip_wait(False, 50, 0)[1:], (4, 0))
+
+    def test_commodity_wait(self):
+        # FRV-852: a commodity's cell by the hours of buyers under its target and a slide before it, the measured table;
+        # 240 buyers a day, so 10 units are an hour. Each band at its upper edge and one unit over it
+        steady = ((0.84, 0.94, 0.97, 2), (0.72, 0.91, 0.97, 4), (0.62, 0.88, 0.97, 5), (0.48, 0.73, 0.89, 9),
+                  (0.44, 0.70, 0.81, 11), (0.26, 0.63, 0.81, 13), (0.17, 0.50, 0.69, 24))
+        slid = ((0.68, 0.88, 0.92, 4), (0.45, 0.75, 0.91, 10), (0.40, 0.75, 0.85, 10), (0.31, 0.60, 0.78, 15),
+                (0.30, 0.55, 0.78, 20), (0.20, 0.54, 0.72, 24), (0.12, 0.45, 0.63, 27))
+        edges = (2, 4, 6, 8, 12, 16, 24)
+
+        def of(depth, *args):
+            cell, wait, behind = fa.flip_wait(True, depth, 240, *args)
+            self.assertAlmostEqual(behind, depth / 10)
+            return cell["p8"], cell["p24"], cell["p48"], wait
+        for rows, slide in ((steady, False), (slid, True), (slid, None)):   # (not known: as after a slide)
+            for k, (p8, p24, p48, hours) in enumerate(rows):
+                self.assertEqual(of(10 * edges[k], slide, 5000), (p8, p24, p48, max(hours, edges[k])), (slide, edges[k]))
+                p8, p24, p48, hours = rows[min(k + 1, 6)]
+                self.assertEqual(of(10 * edges[k] + 1, slide, 5000), (p8, p24, p48, max(hours, edges[k] + 1)),
+                                 (slide, edges[k], "and one unit more"))
+        # over 1g the dear cells where they promise less within 48h, else the depth's; exactly 1g is not dear
+        self.assertEqual(of(90, True, 10001), (0.20, 0.34, 0.57, 41))
+        self.assertEqual(of(240, True, 10001), (0.20, 0.34, 0.57, 41))
+        self.assertEqual(of(10, False, 10001), (0.48, 0.62, 0.81, 11))
+        self.assertEqual(of(90, False, 10001), (0.44, 0.70, 0.81, 11), "no less: the depth's")
+        self.assertEqual(of(240, False, 10001), (0.17, 0.50, 0.69, 24))
+        self.assertEqual(of(90, True, 10000), (0.30, 0.55, 0.78, 20))
+        # the signals' slide: under 95% of usual the day before, or not known
+        self.assertEqual([fa.flip_slid({"med24": m}, 10000) for m in (9499, 9500, None)], [True, False, True])
+        self.assertTrue(fa.flip_slid({}, 10000))
 
 
 def enc36(n):
@@ -397,18 +434,22 @@ class FlipGuardsTest(unittest.TestCase):
 
     def test_shallow_dip_variants(self):
         # the guards table's variants of a commodity's shallow Dip (FRV-319; the rule's cases are in the shared file):
-        # a commodity at 82% of its 2g, 300 buyers a day, one batch of 6 at 1g 64s is 9g 84s
+        # a commodity at 82% of its 2g, 300 buyers a day, one batch of 6 at 1g 64s is 9g 84s; clean, it buys all 10 of
+        # those units, up to two batches (FRV-853), the lot's gold is one batch's
         st = {"commodity": True, "u72": 20000, "buyers": 300, "listed72": 150, "swing": 0.3, "fresh": True,
               "med24": 20000}
         ladder = [(16400, 10), (16600, 40), (20000, 100)]
         # the rule takes a lot up to 10g (FRV-376); the lot up to 5g (the rule until 1.135) refuses it, naming its gold
         row = fa.flip_rule(ladder, dict(st))[0]
+        self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 10, 164000, True))
+        # one batch of every Dip (the rule until FRV-853)
+        row = fa.flip_rule(ladder, dict(st), c=dict(fa.FLIP, DIP_BATCHES=1))[0]
         self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 6, 98400, True))
         self.assertEqual(fa.flip_rule(ladder, dict(st), c=dict(fa.FLIP, SHALLOW_COST=50000))[:2],
                          (None, "a shallow dip: a buy over 5g"))
         # a lot of any gold
         row = fa.flip_rule(ladder, dict(st), c=dict(fa.FLIP, SHALLOW_COST=None))[0]
-        self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 6, 98400, True))
+        self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 10, 164000, True))
         # the slide guard the shallow Dip had until 1.135 (SHALLOW_SLIDE, the port's alone): after a day at 94% of
         # usual, and without a price of the day before, the rule's row stays, the variant refuses it
         slid = dict(st, med24=18800)
@@ -434,8 +475,8 @@ class FlipGuardsTest(unittest.TestCase):
         deep = [(14000, 60), (20000, 100)]
         plain = fa.flip_rule(deep, dict(st))[0]
         none = fa.flip_rule(deep, dict(st), c=dict(fa.FLIP, SHALLOW=fa.FLIP["DIP"]))[0]
-        self.assertEqual((plain["kind"], plain["units"], plain["cost"], plain["shallow"]), ("dip", 6, 84000, None))
-        self.assertEqual((none["units"], none["cost"], none["shallow"]), (6, 84000, None))
+        self.assertEqual((plain["kind"], plain["units"], plain["cost"], plain["shallow"]), ("dip", 12, 168000, None))
+        self.assertEqual((none["units"], none["cost"], none["shallow"]), (12, 168000, None))
         # the hourly records run the Dip alone: a shallow one too; without the Dip there is none
         st1 = dict(st, u72=10000, med24=10000)
         cheap = [(8200, 10), (8300, 40), (10000, 100)]
