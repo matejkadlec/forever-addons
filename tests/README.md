@@ -25,7 +25,8 @@ Nothing here is synced into the game: the sync script copies only the AddOn fold
 | `lib/settings_page.lua` | A small AddOn logged in with every file of its `.toc` and its page on the shared settings code (`P.Login`, FRV-579): checkboxes, radio buttons, sliders, the color picker, the tooltip (`P.Tip`), Blizzard's question (`env.Accept`) and the chat (`P.Printed`); more AddOns in the same client with `others` (FRV-1181); for ForeverAnonymousScreenshots, ForeverEnhancedChat, ForeverMapTweaks, ForeverRangeIndicator, ForeverTrackingAid, ForeverGamepadRebind and ForeverCampFeatures |
 | `lib/geometry.lua` | Real places for those frames (`UI.Install(env, { geometry = true })`, FRV-793): anchors, sizes and texts make rectangles, a font string without a width grows with its text, `IsTruncated`, `GetRegions` and `GetChildren` answer; `Geometry.Bounded(fs)` says whether a font string can grow, `fs.madeAt` which lines made it |
 | `lib/ah_window.lua` | Blizzard's Auction House window on those frames (FRV-806): its three tabs, display mode and title, for the embedded LibAHTab, which the tests load from the AddOn (`AH.FILES`: every file of ForeverFreeMarket's `.toc`); `AH.Reopen`, `AH.Leave` and `AH.Row` (the tabs that show, a gap named) |
-| `lib/test_ah.lua` | One Auction House that answers like the real one, late, never or wrong, by a clock that runs (`AH.New(options)`, FRV-1038): the whole AddOn loaded, a server with other players, the client's message throttle, faults as knobs, clicks and a trace ([The test Auction House](#the-test-auction-house)) |
+| `lib/test_ah.lua` | One Auction House that answers like the real one, late, never or wrong, by a clock that runs (FRV-1038): the whole AddOn loaded (`AH.New(options)`) or only the files a test names (`AH.With(files, options)`, FRV-1043), a server with other players, the client's message throttle, faults as knobs, clicks and a trace ([The test Auction House](#the-test-auction-house)) |
+| `lib/ah_sniper.lua` | The sniper at that Auction House, for the tests that load its files alone (`Sn.World(files, options)`, FRV-1043): what others offer, a wheel step, the server's price, the end of a purchase |
 | `lib/ah_scene.lua` | What Buying, Selling and Cancelling show on it, read as a player sees it (`Sc.Buy`, `Sc.Sell`, `Sc.Running`, `Sc.Cells`, `Sc.Icons`), and a scene's report (`Sc.Scene`) |
 | `lib/ah_random.lua` | A player who clicks through the three tabs at random on it, in eight profiles, and the rules that must always hold (`Random.Run(profile, seed, steps)`) |
 | `lib/item_tooltip.lua` | `GameTooltip` as the client fills an item's tooltip and builds it anew when the item's data arrives, with Pawn's lines by its hooks (`ItemTip.Install(env, w)`: `w.tip` what shows, `env.GameTooltip:RefreshData()` the data's arrival; FRV-961) |
@@ -956,6 +957,7 @@ The scripts of `scripts/`, the scripts in the AddOns' `tools/` folders, and the 
   - and the settings it plans with (`character_settings`, FRV-228): a character's own over the account-wide ones, the character seen last by default, by key or full name, data from before 1.68, an unknown character, the older copies of `listings` opened without one
 - `test_merged_records.py`: `tools/fm_analyze.py` and merged deep records (FRV-436): the reader taking the scans a record holds (field 23, an unchanged record's fourth field, 1 without) and those with a buy (field 24), the buyers of Picks (`picks_buyers`) and of the flip port (`FlipSeries`) never capping a merged record again, Picks' trust (`picks_buyers`, `MarketAt.demand`) counting the scans with a buy, and the flip port counting scans and weighing a merged record's prices by them (the swing of 7 records of 4 scans as of 28 apart)
 - `test_monthly_rollups.py`: `tools/fm_analyze.py`'s reader of the monthly rollups (`Market.months`, FRV-317): a month line from before 1.90 reads as before with its demand not known, one from 1.90 on adds the sold units, their value and the measured days, and one without a measured day knows no demand either (None, never 0)
+- `test_own_ah.py`: no test file outside `lib/` builds a `C_AuctionHouse` of its own or replaces one of its functions (FRV-1043), with the files that still wait for their move, each with its ticket
 - `test_plans.py`: `tools/fm_analyze.py`'s readers of the plan log (`R.plans`; `_plans`, `_plan_flips`, `plan_formula`; FRV-368): the Picks formula of a line of 1.103 (its 12th field) and `ppg` for an older line of 10 or 11 fields, the flips report's reader taking the flips of both, the plans report's summary by formula, kind and part and its last plans naming each pick's formula, the 13th field of a pick listed for 2h (`plan_hours`, FRV-830) and its sales within its own length, an empty log
 - `test_readme.py`: This file's list of the test files (FRV-1079): every test file once, under its folder, in file name order, named nowhere else
 - `test_rises.py`: `tools/fm_analyze.py rises` (FRV-785), a craft's price over its usual one: a line of the craft history, the joining of the copies (records, rollups, craft scans; `weeks` joins the same way), the usual price and the history as the AddOn reads them, a rise with its length and what followed, the list prices between the usual price and the cheapest and what units listed there brought, the guard's steps of `FM.JudgedPrice`, the picks of the cap and of the rule, the usual price against the days after
@@ -971,7 +973,7 @@ The scripts of `scripts/`, the scripts in the AddOns' `tools/` folders, and the 
 
 ## The test Auction House
 
-`lib/test_ah.lua` (FRV-1038) is an Auction House for the tests of Buying, Selling and Cancelling that behaves like the real one: the one FRV-1035 measured in the maintainer's saved data. Most other AH tests answer each call at once and right, which is why bugs of late, missing and mixed up answers passed them. One world per test:
+`lib/test_ah.lua` (FRV-1038) is an Auction House for the tests of Buying, Selling and Cancelling that behaves like the real one: the one FRV-1035 measured in the maintainer's saved data. Every test that needs an Auction House takes it from here ([Writing an Auction House test](#writing-an-auction-house-test)). One world per test:
 
 ```lua
 local AH = require("test_ah")
@@ -1004,6 +1006,8 @@ The defaults (`AH.DEFAULTS`) are the measured AH on a good hour, without a fault
 | `seed` | The random numbers of the run | 1 | |
 | `frame` | Seconds per frame | 0.05 | assumed (20 frames a second) |
 | `money` | The player's gold in copper | 5000g | |
+| `wholeSeconds` | `time()` gives whole seconds, `GetTime()` goes on in frames | off: both read the test's clock with its fractions | the client's `time()` has whole seconds; on for a test that compares a log's second with a plan's |
+| `items` | More items of the AH, `[id] = { name, stack, ... }` as in `AH.ITEMS`; `AH.Goods({ [2319] = "Medium Leather" })` makes them from names | none | |
 | `delay` | `[kind]` = shortest, median and longest seconds to an answer | `search` 0.09 / 0.15 / 0.68, `quote` 0.10 / 0.15 / 0.60, `confirm` 0.11 / 0.20 / 0.77, `bid` 0.20 / 0.46 / 1.20 | measured (FRV-617; `bid`: FRV-1035) |
 | | | `browse`, `post`, `cancel` 0.15 / 0.30 / 1.00, `owned` 0.10 / 0.25 / 0.90 | assumed |
 | `throttleWait` | Seconds from an answer until the next message may go | 0.32 to 0.52 | measured (FRV-617) |
@@ -1021,6 +1025,8 @@ The defaults (`AH.DEFAULTS`) are the measured AH on a good hour, without a fault
 | `ghostFor` | ... for how many seconds | 20 to 120 | seen for minutes (FRV-610) |
 | `bidNeedsList` | A `PlaceBid` for an auction of another item than the one searched last does nothing | on | measured (FRV-1123) |
 | `quoteDearer`, `w.nextDearer` | A commodity's quote is that much dearer a unit than its list | 0 | measured: 14 of 208 quotes were dearer (FRV-1035); by how much: assumed |
+| `confirmKeepsQuote` | A confirm that has left is answered by the quote it left with, whatever the client starts or cancels meanwhile | off | assumed |
+| `w.nextBlocked[function]` | The client does not allow the next start or confirm of a commodity's purchase (`"BLOCKED"`, `"FORBIDDEN"`): its event comes while the call runs, nothing is sent | never | assumed; the AddOn reads it so (`scan/sniper/Buying.lua`) |
 | `saleFiresCanceled` | `AUCTION_CANCELED` fires for a sale of yours too, also of a part of a stack, next to the AH's word on it (`AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION`, which always fires) | on | measured: 832 of 983, the word first in 742 (FRV-826) |
 | `sellSearchOfGear` | `SendSellSearchQuery` of a bare gear ID is answered | off | measured: 1 of 190 (FRV-1035) |
 | `multisell` | A post of several single auctions: `"messages"` (one after another through the client's queue) or `"server"` (one message) | `"messages"` | assumed, as are its events: `AUCTION_MULTISELL_*` and one `AUCTION_HOUSE_AUCTION_CREATED` per auction |
@@ -1038,6 +1044,27 @@ A post takes its units out of the bags when the server took it; a refused one, o
 ```bash
 tests/ahrandom.sh slow 1 40              # a profile, the first and the last seed: under a minute
 tests/ahrandom.sh all 1 40 /tmp/traces   # every profile, with a trace of each kind of finding in a folder
+```
+
+### Writing an Auction House test
+
+A test never builds a `C_AuctionHouse` of its own, nor replaces one of its functions: a check in `run.sh` fails when one does (FRV-1043). Its list holds the files that still wait for their move, each with its ticket; no file is added to it.
+
+1. The whole AddOn: `AH.New(options)`, as above. Only some of its files: `AH.With({ "core/Core.lua", ... }, options)`, where nothing happened yet: the test logs in and opens the AH. The sniper: `Sn.World` of `lib/ah_sniper.lua`
+2. Say what is there: `w.List(item, { { unit, units }, ... })` is everything others list of it, `w.OtherPosts`, `w.OtherBuys` and `w.MyAuction` change it, `w.Costs(item, units, total)` sets what the server charges
+3. Let the player act: `w.Click(button)` or the AddOn's own function, then `w.Run(seconds)`, or `w.Until(fn, seconds)` for an answer. `w.Search(item)` is anyone's search, `w.Settle()` waits until the next message may go
+4. A fault is a knob, set right before the call it is for: `w.nextLate.quote = 12`, `w.nextLost.confirm = true`. An event of the AH is never fired by hand: the server does what brings it
+5. Compare what the player sees or has with `w.server`, `w.money` and `w.Calls(name)`. A time is a range, or read when the event comes: an answer takes as long as the seed says
+
+```lua
+H.test("a purchase whose units are gone buys nothing", function()
+    local w = Sn.World(FILES, { items = AH.Goods({ [2319] = "Medium Leather" }), before = function(w) w.FM.SnipeSet("2319", 110) end })
+    w.Offer(2319, 101, 40)                     -- 40 units at 101 copper, and somebody's search shows them
+    H.eq(w.Step(), 40, "units asked for")      -- one wheel step
+    w.List(2319, {})                           -- another buyer is faster
+    H.eq(w.Quoted(), false, "confirmed")       -- the server has no price for them
+    H.eq(#w.bought, 0, "bought")
+end)
 ```
 
 ## Proving a refactor

@@ -9,7 +9,7 @@
 # (build_cooldowns.py), the Mining recipes generator (build_mining.py) and the PvP reward and enchant data
 # generators of ForeverPvPGearing (build_data.py, build_enchants.py), the crafting stations generator of
 # ForeverCraftQueue (build_stations.py), the tests of the comparison of a refactor's functions (scripts/same-code.py),
-# of the list of test files in tests/README.md, of the Lua files' runner (run_lua.py) and of the size rule of the AddOns' Lua files, and the tests of the issue labeler, the release script,
+# of the list of test files in tests/README.md, of the tests' one Auction House (test_own_ah.py), of the Lua files' runner (run_lua.py) and of the size rule of the AddOns' Lua files, and the tests of the issue labeler, the release script,
 # the daily releases and the release of the Market Data AddOn (python3).
 # Every part always runs;
 # the exit code is non-zero when any fails.
@@ -99,6 +99,9 @@ python3 -B tests/tools/test_same_code.py || status=1
 
 echo "== Test files listed in the README"
 python3 -B tests/tools/test_readme.py || status=1
+
+echo "== No Auction House of a test's own"
+python3 -B tests/tools/test_own_ah.py || status=1
 
 echo "== Lua test runner tests"
 python3 -B tests/tools/test_run_lua.py || status=1
