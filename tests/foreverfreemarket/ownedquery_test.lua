@@ -133,7 +133,7 @@ H.test("owned query: a row of posts asks once when it settles", function()
     H.eq(#ah.queries, 2, "the visit's query and one after the posts")
 end)
 
--- Rule (scan/Ledger.lua, SnapshotOwned): an auction missing from the second list of one AH visit was cancelled,
+-- Rule (scan/OwnedList.lua, SnapshotOwned): an auction missing from the second list of one AH visit was cancelled,
 -- unless it could have run out between the two lists (its time left then was at most the gap and 2 minutes)
 H.test("owned query: a second list in one visit logs a run-out auction as gone, the others as cancelled", function()
     local FM, env, ah = Load()
@@ -253,8 +253,9 @@ end
 
 -- Rule (FRV-109): a list still loading lacks running auctions. While HasFullOwnedAuctionResults says no the list is
 -- read again a moment later, so the auctions the complete list holds are not logged as gone or sold; a client that
--- never says yes has its list taken as it is after 5 s, as before. What it said is kept with the list
-H.test("owned list: a list still loading is read again once complete, a client that never says so as before", function()
+-- never says yes books nothing (FRV-1040): the last complete list stays, marked, and only where there is none yet the
+-- incomplete one is taken as it is. What it said is kept with the list
+H.test("owned list: a list still loading is read again once complete; one that never is books nothing (FRV-1040)", function()
     local FM, env, ah = Load()
     local list = OwnedList(FM, env, ah)
     OpenAH(FM, env)
@@ -270,13 +271,21 @@ H.test("owned list: a list still loading is read again once complete, a client t
     list.Read({ { 1, 80 } })
     H.same(OwnedLines(FM), {}, "nothing logged of the auctions the complete list holds")
     H.eq(list.asks, 3, "asked until it said yes")
-    -- a client that never says yes: the list is taken as it is after 5 s of no
+    -- it never says yes: the last complete list stays
     list.onAsk, list.asks, list.full = nil, 0, false
+    local before = FM.R().owned.Tester
     list.Read({ { 1, 80 } })
-    H.eq(list.asks, 11, "asked every half second for 5 s")
-    H.same(OwnedLines(FM), { { "ocancel", 88, 2, false }, { "ocancel", 102, 3, false } },
-        "the auctions it lacks are logged as before (you were at the AH: cancelled)")
-    H.eq(FM.R().owned.Tester.full, 0, "taken without the client saying it was complete")
+    H.eq(list.asks, 23, "asked every half second for 5 s, then every 5 s for a minute")
+    H.same(OwnedLines(FM), {}, "the auctions it lacks are neither sold nor cancelled")
+    H.same({ FM.R().owned.Tester == before, before.full, before.part }, { true, 1, env.clock }, "the complete list stays, marked")
+    -- the rest comes a while later without an event: one auction is really gone, and is booked once
+    list.asks = 0
+    list.onAsk = function(n)
+        if n == 13 then list.rows, list.full = { { 1, 80 }, { 3, 102 } }, true end
+    end
+    list.Read({ { 1, 80 } })
+    H.same(OwnedLines(FM), { { "ocancel", 88, 2, false } }, "told against the last complete list")
+    H.same({ FM.R().owned.Tester.full, FM.R().owned.Tester.part }, { 1 }, "the new one is whole")
 end)
 
 -- Rule: a client that has never said yes this session and let a wait run out may not tell at all: its later lists
@@ -288,21 +297,93 @@ H.test("owned list: once a wait ran out on a client that never said yes, later l
     OpenAH(FM, env)
     env.FlushTimers()
     list.Read({ { 1, 80 }, { 2, 88 } })
-    H.eq(list.asks, 11, "the first list waited 5 s")
+    H.eq(list.asks, 23, "the first list waited 5 s, and was looked at for a minute")
+    H.eq(FM.R().owned.Tester.full, 0, "with no complete one before it, it is the list")
     list.asks = 0
     list.Read({ { 1, 80 } })
-    H.eq(list.asks, 1, "the next one is taken at once")
-    H.same(OwnedLines(FM), { { "ocancel", 88, 2, false } }, "and compared as before")
+    H.eq(list.asks, 13, "the next one is taken at once")
+    H.same({ FM.R().owned.Tester.list:find(FM.Enc(2) .. ":", 1, true) ~= nil, #OwnedLines(FM) }, { true, 0 }, "the auction it lacks stays, and nothing is booked (FRV-1040)")
     -- the client says yes after all: it tells, so a list still loading is waited for again
     list.full = true
     list.Read({ { 1, 80 } })
+    H.same(OwnedLines(FM), { { "ocancel", 88, 2, false } }, "the complete list tells of it")
     list.full, list.asks = false, 0
     list.onAsk = function(n)
         if n == 2 then list.rows, list.full = { { 1, 80 } }, true end
     end
     list.Read({})
     H.eq(list.asks, 2, "waited until it said yes")
-    H.same(OwnedLines(FM), { { "ocancel", 88, 2, false } }, "nothing logged of the auction the loading list lacked")
+    H.eq(#OwnedLines(FM), 1, "nothing logged of the auction the loading list lacked")
+end)
+
+-- Rule (FRV-1040): with no complete list yet (or one stored incomplete by 1.241), a later incomplete list takes the first one's
+-- place only when it is that list loaded further; once something is missing, sold or posted the first one stays as it is, as
+-- old as it is, and the complete list tells the sale and the end, once each
+H.test("owned list: incomplete lists one after the other lose nothing, the complete one tells the sale and the end (FRV-1040)", function()
+    local FM, env, ah = Load()
+    local list = OwnedList(FM, env, ah)
+    list.full = false
+    OpenAH(FM, env)
+    env.FlushTimers()
+    local function Held()
+        local snap, ids = FM.R().owned.Tester, {}
+        for _, entry in ipairs(FM.Split(snap.list, ",")) do
+            local f = FM.Split(entry, ":")
+            ids[#ids + 1] = FM.Dec(f[1]) .. f[#f - 1]
+        end
+        return { table.concat(ids, " "), snap.t, snap.part or false }
+    end
+    list.Read({ { 1, 80 }, { 4, 5, true, 3000 } })
+    local t = env.clock
+    H.same(Held(), { "1a 4s", FM.R().owned.Tester.t, false }, "the first one is the list")
+    list.Read({ { 1, 80 }, { 2, 88 }, { 4, 5, true, 2700 } })
+    local first = FM.R().owned.Tester.t
+    H.same({ Held()[1], first > t }, { "1a 2a 4s", true }, "loaded further: it takes its place")
+    for step, rows in ipairs({ { { 1, 80 }, { 2, 88 } },                                -- lacks a sale: it would be told twice
+        { { 1, 80 }, { 2, 88 }, { 3, 5, true, 3000 }, { 4, 5, true, 1500 } },             -- shows a new one
+        { { 2, 88, true, 3000 }, { 3, 102 }, { 4, 5, true, 1500 } } }) do                 -- lacks one, one sold, one is new
+        list.Read(rows)
+        H.same({ Held()[1], Held()[2], Held()[3] ~= false, #OwnedLines(FM) }, { "1a 2a 4s", first, true, 0 }, "step " .. step .. ": the first one stays, nothing booked")
+    end
+    list.full = true
+    list.Read({ { 2, 88, true, 2700 }, { 3, 102 }, { 4, 5, true, 1200 } })
+    H.same(OwnedLines(FM), { { "ocancel", 80, 1, false }, { "osold", 88, 2, true, 1 } }, "the sale and the end, once each")
+    H.eq(FM.R().owned.Tester.part, nil, "a whole list")
+end)
+
+H.test("owned list: after a post an incomplete list does not take the first one's place: the post would be lost (FRV-1040)", function()
+    local FM, env, ah = Load()
+    local list = OwnedList(FM, env, ah)
+    list.full = false
+    OpenAH(FM, env)
+    env.FlushTimers()
+    list.Read({ { 1, 80 } })
+    local first = FM.R().owned.Tester.t
+    env.clock = env.clock + 600
+    local posts = FM.R().posts
+    posts[#posts + 1] = table.concat({ FM.Stamp(FM.Now()), "Tester", "4306", FM.Enc(5), FM.Enc(1000), "2", "c", FM.Enc(9) }, ",")
+    list.Read({ { 1, 80 }, { 2, 88 } })
+    H.eq(FM.R().owned.Tester.t, first, "as old as it was")
+    H.eq(FM.OwnListings()["4306"].posts, 5, "the post still counts")
+end)
+
+-- Rule (FRV-1040): what does not age is taken from an incomplete list too: the variant of an auction whose link had no name yet
+H.test("owned list: an incomplete list brings the \"of the ...\" of an auction the kept one could not name (FRV-1040)", function()
+    local FM, env, ah = Load()
+    local list = OwnedList(FM, env, ah)
+    FM.GearVariant = function(link) return link end
+    FM.GearBonusKey = function() return "77" end
+    local named = false
+    FM.LinkNameless = function() return not named end
+    OpenAH(FM, env)
+    env.FlushTimers()
+    list.Read({ { 1, 80 }, { 2, 88 } })
+    H.eq(FM.R().owned.Tester.bonus, "", "no link is loaded")
+    list.full, named = false, true
+    list.Read({ { 1, 80 }, { 3, 102 } })
+    H.eq(FM.R().owned.Tester.bonus, FM.Enc(1) .. "=77", "the auction both have")
+    list.Read({ { 1, 80 } })
+    H.eq(FM.R().owned.Tester.bonus, FM.Enc(1) .. "=77", "once")
 end)
 
 -- Rule (FRV-109): every sold row the list before did not have is one sale, by auction, units and price: a stack sold

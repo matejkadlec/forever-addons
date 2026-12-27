@@ -384,7 +384,7 @@ local function OnPurchase(p)
         if p.kind == "i" then PickedDone(p) end
         -- (not to the next row while auctions you selected wait)
         if U.selected == p.id_row and not U.picked then U.advance = { pos = p.pos, t = GetTime() } end
-        CheckAgain(p, BOUGHT_AGAIN)
+        CheckAgain(p, p.kind == "c" and 0 or BOUGHT_AGAIN)
     elseif p.result == "placed" then
         if U.bid and U.bid.id == p.auctionID then U.bid.typed = nil end
         CheckAgain(p, BOUGHT_AGAIN)
@@ -480,7 +480,9 @@ local function StatusText(offer, why, at, bidWhy, waits)
                 .. (take.poor and "" or (offer.upTo and " at or under Up to" or " listed"))
                 .. (more and " in the part the AH sent" or "") .. "|r"
         end
-        parts[#parts + 1] = GREY .. "Checked " .. FM.FormatAge(FM.Now() - at) .. " ago|r"
+        local p = BP.PriceOf(offer.key, offer.bonus)
+        local old = FM.ListingsOld(offer.key, offer.bonus, p)
+        parts[#parts + 1] = GREY .. (old and "Prices " .. FM.OLD_LIST_TEXT[old] or "Checked " .. FM.FormatAge(FM.Now() - at) .. " ago") .. "|r"
     end
     return table.concat(parts, GREY .. "  ·  |r")
 end

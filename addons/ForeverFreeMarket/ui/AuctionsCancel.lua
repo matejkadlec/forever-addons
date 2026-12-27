@@ -10,12 +10,14 @@ local _, FM = ...
 --     the mouse button went down (FRV-315: after a redraw before the release it cancels nothing and chat says so).
 --     C_AuctionHouse.CanCancelAuction must say yes. A bid on it (GetCancelCost above 0, what the AH charges for the
 --     cancel) asks once more: the icon turns orange, chat names the charge, and a second click on that auction within
---     ARM_WAIT seconds (its icon, or Cancel undercut while that auction is its next) cancels. Only an auction of the
+--     ARM_WAIT seconds (its icon, or Cancel undercut while that auction is its next) cancels, at that charge only: the charge
+--     is read again at the click, and another one asks anew. Only an auction of the
 --     last read of your auctions (its ID is the AH's; a post since the read is listed from its post until the read that
 --     follows it, a moment later at the AH)
 --   * Cancel undercut (N): one click cancels one auction, the first row of the list as shown (its search and sort) that
---     FM.AuctionsUndercut takes (running, of the read, undercut by a view younger than an hour) and has no cancel on its
---     way; each click the next one, until none is left. N counts exactly these: the shown rows it would still take
+--     FM.AuctionsUndercut takes (running, of the read, undercut by a view of the last 5 minutes) and has no cancel on its
+--     way; each click the next one, until none is left. N counts exactly these: the shown rows it would still take. How
+--     many it leaves alone because their Yes is older is on the button too ("2, 3 old"), and in its tooltip (FRV-1040)
 --   * A click always counts (FRV-1007): it calls CancelAuction at once, whether the AH's message throttle is busy or not, as
 --     Blizzard's own Cancel button does; the client keeps the message until the AH takes it (the throttle's QUEUED, then
 --     SENT). Until 1.226 the throttle greyed the icons, and with a search on its way most clicks hit a grey one. Cancels do
@@ -92,7 +94,7 @@ local DIM = 0.45
 -- (CallNow), calling = the one whose call is being made; kept = how many messages the client keeps; asked = when your auctions
 -- were asked for because of a cancel; unsure = the auctions a list still had after their cancel, until the next click on them
 -- or the next visit (aid -> what the icon's tooltip says); clicked = the last press here; armed = a cancel of an auction with a bid waiting for its second
--- click ({ aid, cost, at }); scan = the Undercut scan's run ({ keys, i }); scanned = its last result ({ at, items, undercut,
+-- click ({ aid, cost, at }); scan = the Undercut scan's run ({ keys, i, t = [id] = from when an answer of it counts }); scanned = its last result ({ at, items, undercut,
 -- stopped }); last = the last answered cancel's timing ({ answer, ready, waited = seconds it waited for the throttle });
 -- auto = when this AH visit opened, until its Undercut scan started; opening = the visit's opening is not through: when it
 -- last came further (GetTime), else nil; bar = its frames; icons = the rows' ban icons; done =
@@ -198,10 +200,11 @@ local function CancelRow(row)
         return false
     end
     local cost = FM.AuctionsCancelCost(row.aid)
-    if cost and cost > 0 and not Armed(row.aid) then
+    local told = Armed(row.aid) and S.armed.cost or nil
+    if cost and cost > 0 and told ~= cost then
         S.armed = { aid = row.aid, cost = cost, at = GetTime() }
-        FM.Print("Someone has bid on " .. (row.name or Name(row.key)) .. ": the AH charges " .. FM.FormatMoney(cost)
-            .. " to cancel it. Click again within " .. ARM_WAIT .. " seconds to cancel it.")
+        FM.Print((told and "Another bid on " or "Someone has bid on ") .. (row.name or Name(row.key)) .. ": the AH charges " .. FM.FormatMoney(cost)
+            .. (told and " now, not " .. FM.FormatMoney(told) .. "," or "") .. " to cancel it. Click again within " .. ARM_WAIT .. " seconds to cancel it.")
         return false
     end
     S.armed, S.unsure[row.aid] = nil, nil
@@ -220,6 +223,11 @@ local function CancelRow(row)
     return true
 end
 
+-- The undercut auctions Cancel undercut leaves alone
+local function OldText(n)
+    return string_format("%d older than 5 minutes: scan first.", n)
+end
+
 -- Whether a search narrows the list shown: Cancel undercut takes, and counts, only the rows it shows
 local function Searched()
     local view = FM.AHPageView and FM.AHPageView("auctions")
@@ -227,7 +235,8 @@ local function Searched()
 end
 
 -- The auction Cancel undercut takes now (the first of the list as shown that FM.AuctionsUndercut takes, has no cancel on
--- its way and the AH lets go), else nil and why there is none; third value how many of them there are
+-- its way and the AH lets go), else nil and why there is none; third value how many of them there are, fourth how many more
+-- are undercut by a view too old to act on (FRV-1040)
 local function NextUndercut()
     local list = FM.TableRowsOf and FM.TableRowsOf("auctions", nil, FM.AHPageView and FM.AHPageView("auctions")) or nil
     if not list then list = (FM.AuctionsRows()) end
@@ -253,13 +262,13 @@ local function NextUndercut()
             end
         end
     end
-    if first then return first, nil, n end
-    if pending > 0 then return nil, "Already cancelling: the cancels of your undercut auctions are on their way.", 0 end
+    if first then return first, nil, n, old end
+    if pending > 0 then return nil, "Already cancelling: the cancels of your undercut auctions are on their way.", 0, old end
     local shown = Searched() and " of the auctions shown" or " of your running auctions"
     if refused > 0 then
-        return nil, string_format("Nothing to cancel: the AH does not let you cancel the undercut ones%s now (%d).", shown, refused), 0
+        return nil, string_format("Nothing to cancel: the AH does not let you cancel the undercut ones%s now (%d).", shown, refused), 0, old
     elseif old > 0 then
-        return nil, string_format("Nothing to cancel: %d undercut by a view over an hour old (Undercut scan first).", old), 0
+        return nil, "Nothing to cancel: " .. OldText(old), 0, old
     elseif unknown > 0 then
         return nil, string_format("Nothing to cancel: none%s is known to be undercut, Undercut of %d is \"?\" (Undercut scan first).",
             shown, unknown), 0
@@ -295,7 +304,7 @@ local function ScanKeys()
     return keys
 end
 
--- Whether a search of this item, or of this variant, answered at or after t: a full answer, or the first batch of a
+-- Whether a search of this item, or of this variant, went out at or after t and was answered: a full answer, or the first batch of a
 -- longer one (FM.LiveAnswer, core/Store.lua)
 local function AnsweredSince(key, bonus, t)
     local _, at = FM.LiveAnswer(key, bonus, 0)
@@ -318,7 +327,7 @@ local function ScanEnded(stopped)
             if row.undercut then undercut = undercut + 1 end
             local id = RowId(row)
             if asked[id] and not named[id] then
-                local into = not AnsweredSince(row.key, RowBonus(row), c.at) and missed or row.firstBatch and short
+                local into = not AnsweredSince(row.key, RowBonus(row), c.t[id]) and missed or row.firstBatch and short
                 if into then
                     named[id] = true
                     into[#into + 1] = RowBonus(row) and row.name or Name(row.key)
@@ -350,7 +359,7 @@ local function Step()
         c.doneAt = c.doneAt or GetTime()
         if GetTime() - c.doneAt < ANSWER_WAIT then
             for i = 1, c.i do
-                if not AnsweredSince(c.keys[i].key, c.keys[i].bonus, c.at) then return false end
+                if not AnsweredSince(c.keys[i].key, c.keys[i].bonus, c.t[c.keys[i].id]) then return false end
             end
         end
         ScanEnded(nil)
@@ -360,8 +369,12 @@ local function Step()
     c.i = c.i + 1
     local key, bonus = c.keys[c.i].key, c.keys[c.i].bonus
     local kind, told = FM.SearchKind(key, nil, bonus ~= nil)
+    local id = c.keys[c.i].id
+    c.t[id] = FM.Now()
     if not (FM.SearchRequest and FM.SearchRequest(key, kind, "undercut", nil, told, nil, bonus)) then
         ScanEnded("the search queue did not take " .. Name(key))
+    else
+        c.t[id] = math_min(c.t[id], FM.SearchAskTime(key, bonus)) -- (another asker's search on its way is this one's too)
     end
     return true
 end
@@ -372,7 +385,7 @@ local function StartScan()
     if not FM.ahOpen then return false end
     local keys = ScanKeys()
     if #keys == 0 then return false end
-    S.scan = { keys = keys, i = 0, at = FM.Now() }
+    S.scan = { keys = keys, i = 0, t = {} }
     if S.opening then S.opening = GetTime() end
     Step()
     return true
@@ -415,7 +428,7 @@ end
 -- This AH visit's first read of your auctions is in (scan/Ledger.lua writes R.owned at OWNED_AUCTIONS_UPDATED)
 local function VisitRead()
     local snap = FM.HouseR().owned[FM.PlayerName()]
-    return type(snap) == "table" and IsNumber(snap.t) and S.auto ~= nil and snap.t >= S.auto
+    return type(snap) == "table" and IsNumber(snap.t) and S.auto ~= nil and math_max(snap.t, snap.part or 0) >= S.auto
 end
 
 ---------------------------------------------------------------- the icons and buttons
@@ -451,11 +464,13 @@ local function Update()
         bar.scan:SetText("Undercut scan")
     end
     bar.scan:SetEnabled(c ~= nil or FM.ahOpen == true)
-    local row, _, n = NextUndercut()
+    local row, _, n, old = NextUndercut()
     if row and Armed(row.aid) then
         bar.next:SetText("Cancel for " .. FM.FormatMoney(S.armed.cost) .. "?")
     else
-        bar.next:SetText(n > 0 and string_format("Cancel undercut (%d)", n) or "Cancel undercut")
+        local parts = { n > 0 and tostring(n) or nil }
+        if (old or 0) > 0 then parts[#parts + 1] = old .. " old" end
+        bar.next:SetText("Cancel undercut" .. (parts[1] and " (" .. table.concat(parts, ", ") .. ")" or ""))
     end
     bar.next:SetEnabled(why == nil and row ~= nil)
     for _, icon in ipairs(S.icons) do
@@ -657,16 +672,17 @@ function FM.AuctionsCreateBar(f, geo)
         return lines
     end)
     Tip(nextButton, "Cancel undercut", function()
-        local lines = { "Cancels your undercut auctions one per click: the first row of the list as shown that is undercut (by a view younger than an hour), then the next, until none is left. The number counts them. A bid on one asks once more. The deposit is not returned." }
+        local lines = { "Cancels your undercut auctions one per click: the first row of the list as shown that is undercut (by a view of the last 5 minutes), then the next, until none is left. The number counts them. A bid on one asks once more. The deposit is not returned." }
         if Searched() then lines[#lines + 1] = ORANGE .. "A search is on: only the rows it shows are counted and cancelled.|r" end
         local why = Blocked()
         if why then
             lines[#lines + 1] = RED .. why .. "|r"
         else
-            local row, none = NextUndercut()
+            local row, none, _, old = NextUndercut()
             if row then
                 lines[#lines + 1] = WHITE .. "Next: " .. (row.name or Name(row.key)) .. " x" .. FM.FormatCount(row.units) .. " at "
                     .. FM.FormatMoney(row.unit) .. "|r"
+                if old > 0 then lines[#lines + 1] = ORANGE .. OldText(old) .. "|r" end
             else
                 lines[#lines + 1] = ORANGE .. none .. "|r"
             end

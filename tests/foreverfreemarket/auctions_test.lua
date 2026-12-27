@@ -25,8 +25,8 @@
 --     when none does; "?" beside a known Ahead while others at your price, or behind a first batch, may sell first
 --   * a view speaks of an auction only when it is known to hold it (FRV-1016): an item search that lists it by its ID, a
 --     view without IDs from the minute after the post on, a stackable good's answer with all of your units at the price;
---     else "?". "Nobody before yours" is good for 5 minutes, then "?" with what it was in the tooltip; a Yes over an hour old is
---     drawn grey
+--     else "?". "Nobody before yours" is good for 5 minutes, then "?" with what it was in the tooltip; a Yes over 5 minutes old is
+--     drawn grey with its age, and Cancel undercut leaves it alone (FRV-1040)
 --   * an item with "of the ..." variants is judged on the listings of your auction's variant only (its bonus key
 --     from the read): per variant from a search, the cheapest of each variant with its count from the snapshot ("+");
 --     not judged without the variant, nor while listings of an unknown variant lie under your price and none of yours
@@ -242,8 +242,8 @@ H.test("auctions: Undercut and Ahead from the snapshot, your own never ahead, a 
     for _, row in ipairs(RowsOf(FM, CLOTH)) do
         if row.aid == B(4) then old = row end
     end
-    H.eq(old.old, true, "two hours old")
-    H.eq(Col(FM, "Undercut").text(old):find("|cFF9D9D9D", 1, true) == 1, true, "drawn grey")
+    H.eq(old.old, 7200, "two hours old")
+    H.eq(Col(FM, "Undercut").text(old), "|cFF9D9D9DYes 2h|r", "drawn grey, with its age")
 end)
 
 H.test("auctions: Sold while its money is on its way and until you open your mailbox; gone and cancelled ones not listed", function()
@@ -736,12 +736,12 @@ H.test("auctions: somebody at exactly your price who listed after you is an unde
     local sort = Col(FM, "Undercut").sort
     H.same({ sort(ByAid(FM)[B(206)]), sort(ByAid(FM)[B(208)]) }, { 2, 0 }, "sorted as a Yes and a No")
     H.eq(Has(TipOf(FM, 204), "At your price:  2 were listed after yours and sell first, 1 sells after yours"), true, "the tooltip says which kind it is")
-    -- the Yes is kept as every other one: past 5 minutes, grey after an hour; the No is not
+    -- the Yes is kept as every other one: past 5 minutes grey with its age; the No is not
     Search(FM, env, SWORD, "i", 301, list)
-    H.eq(Shown(FM, 208, 206), "? ?, Yes 1 (1)", "past 5 minutes")
+    H.eq(Shown(FM, 208, 206), "? ?, Yes 5m 1 (1)", "past 5 minutes")
     Search(FM, env, SWORD, "i", 61 * 60, list)
-    H.eq(Shown(FM, 206), "Yes 1 (1)", "past an hour")
-    H.same({ ByAid(FM)[B(206)].old, FM.AuctionsUndercut(ByAid(FM)[B(206)]) }, { true, false }, "grey, and left alone")
+    H.eq(Shown(FM, 206), "Yes 1h 1 (1)", "past an hour")
+    H.same({ ByAid(FM)[B(206)].old ~= nil, FM.AuctionsUndercut(ByAid(FM)[B(206)]) }, { true, false }, "grey, and left alone")
     -- a first batch that ends at the price before the auction, with none of others at it: they may follow
     Search(FM, env, SWORD, "i", 60, { { P, 208, true }, { P, 206, true } }, P)
     H.eq(Shown(FM, 208, 204), "No 0, ? 0+", "the one it lists, the one it does not reach")
@@ -915,10 +915,11 @@ H.test("auctions: nobody before yours is good for 5 minutes, then ? and what it 
     H.eq(Has(TipOf(FM, 201), "Not undercut 12 min ago (your search of the item at the AH): others may have posted since."), true, "the tooltip says what it was")
     local cheaper = { { 1400, 90 }, { 1500, 201, true } }
     Search(FM, env, SWORD, "i", 12 * 60, cheaper)
-    H.eq(Shown(FM, 201), "Yes 1 (1)", "a Yes stays")
-    H.eq(FM.AuctionsUndercut(ByAid(FM)[B(201)]), true, "and Cancel undercut takes it for an hour")
-    Search(FM, env, SWORD, "i", 61 * 60, cheaper)
-    H.eq(FM.AuctionsUndercut(ByAid(FM)[B(201)]), false, "not longer")
+    H.eq(Shown(FM, 201), "Yes 12m 1 (1)", "a Yes stays, with its age")
+    H.eq(FM.AuctionsUndercut(ByAid(FM)[B(201)]), false, "but Cancel undercut leaves it alone (FRV-1040)")
+    Search(FM, env, SWORD, "i", 300, cheaper)
+    H.eq(Shown(FM, 201), "Yes 1 (1)", "5 minutes old: a Yes like any other")
+    H.eq(FM.AuctionsUndercut(ByAid(FM)[B(201)]), true, "which Cancel undercut takes")
 end)
 
 H.test("auctions: the tooltip of a running auction without any full view of the AH says so", function()

@@ -201,9 +201,8 @@ local function Holdings()
 end
 
 -- What you hold of a row's id, nil when it left your bags
-local function Held(id)
-    return id and Holdings()[id] or nil
-end
+local function Held(id) return id and Holdings()[id] or nil end
+FM.SellHeld = Held
 
 -- The first stack of a row a post can take: those before it are on their way (ui/sell/Sent.lua)
 local function Stack(h)
@@ -224,7 +223,7 @@ local function Location(id)
     return ok and loc or nil
 end
 
--- The kind a post goes out as, by the one rule of every asker (FM.SearchKind, scan/SearchQueue.lua): "c" a commodity, "i"
+-- The kind a post goes out as, by the one rule of every asker (FM.SearchKind, scan/SearchForms.lua): "c" a commodity, "i"
 -- sold per auction. At the AH its own word for the bag item decides alone: nil while it has not told (its data is not
 -- loaded yet)
 local function Kind(key, loc)
@@ -259,12 +258,12 @@ local function PriceOf(key)
 end
 
 -- A search that tells the row's listings (a variant's: of the item or of that variant alone) younger than FM.PRICE_FRESH
--- seconds: its age, else nil
-local function FreshAge(id)
+-- seconds and not from before what you did to the item (old: also one from before it): its age, else nil
+local function FreshAge(id, old)
     local h = Held(id)
     if not h then return nil end
     local live, at = FM.LiveAnswer(h.key, h.variants and h.bonus or nil, AskedSince(h.key))
-    if not live then return nil end
+    if not live or not old and FM.ListingsOld(h.key, h.variants and h.bonus or nil, live) then return nil end
     local age = FM.Now() - at
     return age < FM.PRICE_FRESH and age or nil
 end
@@ -805,7 +804,7 @@ function FM.SellListings(row)
             end
         end
     end
-    if row.at then from.p = FM.PurchaseView(row.key, from.p) end
+    if row.at then from.p, from.old = FM.PurchaseView(row.key, from.p), FM.ListingsOld(row.key, row.bonus, from.p) end
     local lines = FM.BuyListingLines(from.p, nil, bonus, row.at ~= nil, from.seen)
     for _, line in ipairs(lines) do
         if line.state == "own" then
@@ -864,7 +863,7 @@ local function UpdatePanel(row, form)
     end
     local info, empty
     if from.at then
-        info = "Checked " .. FM.FormatAge(FM.Now() - from.at) .. " ago  ·  " .. FM.FormatCount(listed)
+        info = FM.CheckedText(from.at, from.old) .. "  ·  " .. FM.FormatCount(listed)
             .. (from.p and from.p.partial and "+" or "") .. " listed" .. (yours > 0 and (", " .. FM.FormatCount(yours) .. " yours") or "")
         empty = row.p.short and "The AH sent only the cheapest part of a long list, without this variant." or "None listed."
     else
@@ -874,7 +873,7 @@ local function UpdatePanel(row, form)
         empty = "No listings seen yet."
     end
     if lines[1] then empty = nil end
-    FM.ListingsShow(panel, { key = row.key, name = QualityName(row.key, row.name), info = info, lines = lines, empty = empty,
+    FM.ListingsShow(panel, { key = row.key, name = QualityName(row.key, row.name), info = info, lines = lines, empty = empty, old = from.old,
         heads = item and { "Auction", "Buyout", "Time left" } or { "Price", "Units", "Total units" },
         sig = table.concat({ row.id, tostring(from.at), tostring(from.p), #lines, table.concat(from.seen or {}, ",") }, ":") })
     local standing = FM.SellStanding(row, lines, from, form.price)
@@ -958,7 +957,7 @@ local function Check(id, anew)
     local key, loc = h.key, Location(id)
     -- (the first batch the row is priced from stays until the new answer comes)
     local since, part = AskedSince(key), FM.livePartial and FM.livePartial[key]
-    local keep = anew and since and part and part.t >= since and FreshAge(id) ~= nil
+    local keep = anew and since and part and part.t >= since and FreshAge(id, true) ~= nil
     -- the AH's own key of the bag item, which its search asks for (FRV-744); a variant's is the only one the AH answers
     -- (FRV-759)
     local bonus = h.variants and h.bonus or nil
@@ -971,6 +970,7 @@ local function Check(id, anew)
         if ok then FM.LearnItemKey(itemKey, h.bonus) end
     end
     FM.SearchRequest(key, kind, "sell", true, told, anew and not FM.SearchRequestState(key, "sell", bonus), bonus) -- the row looked at goes first (FRV-97)
+    S.asked.t = math_min(S.asked.t, FM.SearchAskTime(key, bonus)) -- (another asker's search on its way is this one's too)
 end
 
 -- Another row is the bar's: its form, and what waited for the old one, start again

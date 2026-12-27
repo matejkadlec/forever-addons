@@ -158,6 +158,7 @@ end
 local function Took(p, n)
     -- List at never goes under what was just posted, also before the AH tells of it (FRV-755)
     if p.left == p.units then FM.OwnPosted(p.key, p.bonus, p.price) end
+    if p.kind == "i" and p.units > 1 then FM.ListingsTouched(p.key, "post") end -- (made one by one: a list asked for meanwhile lacks some)
     p.left = p.left - n
     p.at = GetTime() -- (several auctions are made one after another)
     if p.left > 0 then return end
@@ -242,8 +243,23 @@ function FM.SellPostPause(sentAt)
     return nil
 end
 
+-- The selected row's list is from before a post, a cancel or a purchase of the item (FRV-1040): a new one is asked for, a few
+-- times while no answer comes. The bar keeps its price and Post does not wait for it: that is a check's (FRV-933)
+function FM.SellAskTouched()
+    local S = FM.sellState
+    local h = FM.ahOpen and S.bar and S.bar:IsVisible() and FM.SellHeld(S.selected)
+    if not h or S.check or S.confirm or FM.SellSending() then return end
+    local bonus = h.variants and h.bonus or nil
+    if FM.SearchRequestState(h.key, "sell", bonus) then return end
+    local live = FM.LiveAnswer(h.key, bonus, S.asked and S.asked.key == h.key and S.asked.t or nil)
+    if not FM.TouchedDue(h.key, bonus, live) then return end
+    local kind, told = FM.SearchKind(h.key, nil, bonus ~= nil)
+    FM.SearchRequest(h.key, kind, "sell", true, told, true, bonus)
+end
+
 -- Once a second (ui/Sell.lua): a post whose units are still in the bags after its time
 function FM.SellSentTick()
+    FM.SellAskTouched()
     if not T.sent[1] then return end
     FM.SellBagsChanged()
     local now = GetTime()

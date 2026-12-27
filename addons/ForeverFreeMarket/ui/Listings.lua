@@ -98,7 +98,7 @@ local function FillLine(frame, line, spec)
         frame.tint:SetColorTexture(0.2, 0.9, 0.4, line.next and 0.32 or 0.14)
     end
     frame.hover:SetShown(spec.takes[state] == true)
-    frame:SetAlpha((state == "unsure" or state == "old") and 0.5 or 1)
+    frame:SetAlpha((line.pale or state == "unsure" or state == "old") and 0.5 or 1)
     cells[1]:SetWidth(state == "others" and spec.othersW or cols[2] - cols[1] - 6)
     local before = state == "own" and (BLUE .. "yours|r ") or line.myBid and (BLUE .. "your bid|r ") or TRIED[line.tried] or ""
     local texts = {}
@@ -208,9 +208,15 @@ function FM.ListingsPanel(f, geo, spec)
     return panel
 end
 
+-- When a list was asked for, on the line under the item's name; old: what you did to the item since (FM.ListingsOld)
+function FM.CheckedText(at, old)
+    if old then return "Listings " .. FM.OLD_LIST_TEXT[old] end
+    return "Checked " .. FM.FormatAge(FM.Now() - at) .. " ago"
+end
+
 -- What the panel shows. d: key and name (colored) of the row, nil without one; info = the line under the name; heads = the
 -- headings, item = they are an auction's; lines; sig = what the lines were made of (the list is filled again when it changes,
--- at the place it was scrolled to); empty = the text in place of the lines
+-- at the place it was scrolled to); old = the lines are from before what you did to the item, all drawn pale; empty = the text in place of the lines
 function FM.ListingsShow(panel, d)
     panel.icon:SetShown(d.key ~= nil)
     if d.key then
@@ -224,8 +230,10 @@ function FM.ListingsShow(panel, d)
         FM.FitText(fs, d.heads[i] or "", (cols[i + 1] or panel.spec.lineW + 12) - cols[i] - 4)
     end
     panel.info:SetText(GREY .. tostring(d.info or "") .. "|r")
-    if panel.sig ~= d.sig then
-        panel.sig = d.sig
+    local sig = d.old and tostring(d.sig) .. ":" .. d.old or d.sig
+    if panel.sig ~= sig then
+        panel.sig = sig
+        for _, line in ipairs(d.lines) do line.pale = d.old ~= nil or nil end
         if CreateDataProvider then
             panel.box:SetDataProvider(CreateDataProvider(d.lines), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition)
         end

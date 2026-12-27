@@ -64,6 +64,7 @@ local SETTLE = 1         -- a search sent this long after a PlaceBid finds the l
 local PAID_WAIT = 2      -- your gold is less by the price: this long for the purchase's own answer, then that counts
 local DEAF = 2           -- so many clicks in a row the client did not take: no more of the item until you ask for it again
 local GHOST_FAILS = 2    -- "Item not found" this often for an auction the list goes on showing: Buy goes on to the next one
+local TAKEN_KEPT = 20    -- the last purchases of an item kept for the lists asked for before them
 local LOG_MAX = 100      -- R.buyLog keeps this many lines
 local LOG_ROWS = 12      -- the auctions of an answer a log line keeps
 local NOT_FOUND, DATABASE_ERROR = 4, 10 -- Enum.AuctionHouseError.ItemNotFound, DatabaseError
@@ -307,8 +308,10 @@ local function Ended(p, result, detail)
         end
         P.version = P.version + 1
     elseif result == "bought" and p.info then
-        local was = P.taken[p.key]
-        P.taken[p.key] = { info = p.info, n = (was and was.info == p.info and was.n or 0) + p.units }
+        local list = P.taken[p.key] or {}
+        P.taken[p.key] = list
+        list[#list + 1] = { at = GetTime(), n = p.units }
+        if #list > TAKEN_KEPT then table.remove(list, 1) end
         P.version = P.version + 1
     end
     LogEnd(p)
@@ -971,13 +974,13 @@ local views = setmetatable({}, { __mode = "k" }) -- [price info] = { version, vi
 -- (FM.AuctionTried) in its list only (ghost = true), not in its prices; the same table when nothing changed
 function FM.PurchaseView(key, p)
     if type(p) ~= "table" then return p end
-    local taken = P.taken[key]
-    if taken and taken.info ~= p then taken = nil end -- a newer answer knows of it
-    if not taken and not (p.kind == "i" and type(p.list) == "table") then return p end
+    -- (a list asked for after the purchase knows of it, however late one from before it is read, FRV-1040)
+    local taken = P.taken[key] and p.kind ~= "i" and FM.BoughtAfter(P.taken[key], FM.AnswerSent(p)) or 0
+    if taken < 1 and not (p.kind == "i" and type(p.list) == "table") then return p end
     local cached = views[p]
     if cached and cached.version == P.version then return cached.view end
     local view
-    if p.kind == "i" then view = AuctionView(p) else view = CommodityView(p, taken.n) end
+    if p.kind == "i" then view = AuctionView(p) else view = CommodityView(p, taken) end
     views[p] = { version = P.version, view = view }
     return view
 end

@@ -51,14 +51,14 @@ local _, FM = ...
 --     view without IDs (and a first batch that ends before the auction's place) only from the minute after the post on, for
 --     posts are stamped with their minute; a stackable good's answer of the post's own minute when it holds as many units of
 --     yours at the price as you have running there. Else "?". A view that knows nobody before yours is good for FRESH_NO, then
---     Undercut, Ahead, Lowest and Sells in say "?" and the tooltip what it was; a Yes keeps its hour (OLD_VIEW)
+--     Undercut, Ahead, Lowest and Sells in say "?" and the tooltip what it was; a Yes stays, pale with its age (OLD_VIEW)
 --   * An item whose "of the ..." variants share its listings (FM.HasVariants, or gear
 --     not checked for them) is judged on the listings of your auction's variant only (its bonus key from the read's
 --     link): a search keeps each variant's listings (scan/Search.lua), the snapshot the cheapest of each variant with
 --     its count (r.last.gear: more of it may lie above, "1+"); the Battle.net feed's holds yours too, which are taken
 --     out (FRV-911, WithoutOwn): under your price only your own cheaper one is told, others of the variant may lie
 --     behind it ("?"); listings whose variant the link did not tell under your
---     price leave Undercut unknown ("?"). A Yes of a view older than an hour is drawn grey; the tooltip names its source
+--     price leave Undercut unknown ("?"). A Yes of a view older than 5 minutes is drawn grey with its age; the tooltip names its source
 --     and age
 --   * Total = your running units of the item; Profit = what the auction brings after the AH's 5% cut less what its
 --     units cost you: what they left your bags with when you posted them (trade/Pool.lua's out book, FM.PoolPosted),
@@ -105,7 +105,7 @@ local SAME_MINUTE = 60        -- post, read and event stamps have minute precisi
 local EXPIRY_SLACK = 25 * 60  -- an expiry comes this close to the auction's end (trade/Listings.lua)
 local MAIL_DELAY = 3600       -- a sale's mail goes out at most an hour after the sale (docs/forever-api-notes.md)
 local SAME_MAIL = 2 * 60      -- two sold lines whose mail times are this close are one row logged twice (scan/Worth.lua)
-local OLD_VIEW = 3600         -- an Undercut of a view older than this is drawn grey, and Cancel undercut leaves it alone
+local OLD_VIEW = 300          -- an Undercut of a view older than this is drawn grey, and Cancel undercut leaves it alone (FRV-1040)
 local FRESH_NO = 300          -- a view that knows nobody before yours tells so for this long: others go on posting (FRV-1016)
 local TICK = 30               -- seconds between redraws of Time left while the tab shows
 
@@ -408,7 +408,7 @@ local function Market(row, view, now, running)
     row.aheadAuctions = auctions and auctions + before -- (an item sold per auction: a unit is an auction)
     if first > 0 or not plus then row.undercut = first > 0 else row.untold = not ScanTells(row) end
     row.lowest = lowest
-    row.old = age > OLD_VIEW
+    row.old = age > OLD_VIEW and age or nil
 end
 
 -- Sells in (FRV-51): the seconds Ahead plus the auction's units take at the units the item sold per 12h lately (the
@@ -436,7 +436,7 @@ local function SellsIn(row, now, rates)
 end
 
 -- What Cancel undercut takes (FRV-51, ui/AuctionsCancel.lua): a running auction of the last read (its ID is the AH's),
--- undercut by a view younger than an hour
+-- undercut by a view of the last 5 minutes
 function FM.AuctionsUndercut(row)
     return row.state == "run" and row.read == true and row.aid ~= nil and row.undercut == true and not row.old
 end
@@ -504,7 +504,7 @@ function FM.AuctionsRows(now)
             local f = FM.Split(entry, ":")
             local n = #f
             if n >= 6 and f[1] ~= "" then
-                -- aid:key:qty:buyout:status:left, read from the end (scan/Ledger.lua ParseOwned)
+                -- aid:key:qty:buyout:status:left, read from the end (scan/OwnedList.lua ParseOwned)
                 local aid, key = f[1], table_concat(f, ":", 2, n - 4)
                 local qty, buyout, left = Dec(f[n - 3]) or 1, Dec(f[n - 2]) or 0, Dec(f[n]) or 0
                 inRead[aid] = true
@@ -771,7 +771,7 @@ function FM.AuctionsRows(now)
     -- Total: your running units of each item; the summary
     local total = {}
     local info = { running = 0, units = 0, value = 0, sold = 0, soldMoney = 0, expired = 0, undercut = 0,
-        readT = readT, viewT = type(r.last) == "table" and IsNumber(r.last.t) and r.last.t or nil,
+        readT = readT, part = readT and snap.part, viewT = type(r.last) == "table" and IsNumber(r.last.t) and r.last.t or nil,
         viewSource = type(r.last) == "table" and r.last.source or nil }
     for _, row in ipairs(out) do
         if row.state == "run" then
@@ -893,9 +893,9 @@ FM.AUCTIONS_COLUMNS = {
         sort = function(r) return r.unit end },
     { title = "Units", tip = "Units: of this auction (a running one: what is left of it). All your running units of the item are in the row tooltip.", width = 45,
         text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
-    { title = "Undercut", tip = FM.GuideWordTip("undercut", FM.IfFeed("An item with \"of the ...\" variants is judged on your auction's variant only; \"?\" also while the only ones that may sell before yours are listings under your price whose variant is not known, or the Battle.net feed names only your own cheaper auction (or one at the price of yours that ended since) and others may be behind it.", "An item with \"of the ...\" variants is judged on your auction's variant only; \"?\" also while the only ones that may sell before yours are listings under your price whose variant is not known.") .. " A grey Yes: the view is over an hour old (the row's tooltip says how old)."), -- Undercut and Ahead start with their words of the help page (core/Guide.lua, FRV-449)
+    { title = "Undercut", tip = FM.GuideWordTip("undercut", FM.IfFeed("An item with \"of the ...\" variants is judged on your auction's variant only; \"?\" also while the only ones that may sell before yours are listings under your price whose variant is not known, or the Battle.net feed names only your own cheaper auction (or one at the price of yours that ended since) and others may be behind it.", "An item with \"of the ...\" variants is judged on your auction's variant only; \"?\" also while the only ones that may sell before yours are listings under your price whose variant is not known.") .. " A grey Yes with an age: the view is over 5 minutes old, and Cancel undercut leaves that auction alone until an Undercut scan."), -- Undercut and Ahead start with their words of the help page (core/Guide.lua, FRV-449)
         width = 65, text = function(r)
-            return MarketText(r, r.undercut, r.undercut and (RED .. "Yes|r") or (GREEN .. "No|r"))
+            return MarketText(r, r.undercut, r.undercut and (RED .. "Yes|r" .. (r.old and " " .. FM.FormatAge(r.old) or "")) or (GREEN .. "No|r"))
         end, sort = function(r)
             if r.state ~= "run" then return nil end
             if r.undercut == nil then return 1 end
@@ -1168,7 +1168,7 @@ function FM.AuctionsFooterNote()
         parts[#parts + 1] = info.sold .. " sold" .. (" (" .. FM.FormatMoney(info.soldMoney) .. ")")
     end
     if info.expired > 0 then parts[#parts + 1] = info.expired .. " expired" end
-    if info.readT then parts[#parts + 1] = "read " .. FM.FormatAge(now - info.readT) .. " ago" end
+    if info.readT then parts[#parts + 1] = "read " .. FM.FormatAge(now - info.readT) .. " ago" .. (info.part and " (the AH has not sent all of the newer list)" or "") end
     if info.viewT then parts[#parts + 1] = (VIEW_NAME[info.viewSource == "api" and "feed" or
         (info.viewSource == "rep" and "other" or "scan")] or "scan") .. " " .. FM.FormatAge(now - info.viewT) .. " ago" end
     return "  ·  " .. table_concat(parts, ", ")

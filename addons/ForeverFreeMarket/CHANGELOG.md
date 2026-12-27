@@ -1,5 +1,14 @@
 # Changelog: Forever Free Market
 
+## 1.242.3
+
+- "Checked 2m ago" now counts from the moment the Auction House was asked, not from when its answer was read. A list from before your purchase, post or cancel is drawn pale and says so, and a new one is asked for at once
+- **Buying:** the units you just bought are no longer listed again for a moment after a purchase
+- **Cancelling:** Cancel undercut acts only on what the Auction House said in the last 5 minutes (an hour until now). An older "Yes" is grey with its age, the button counts it apart, "Cancel undercut (2, 1 old)", and an Undercut scan makes it count again. The row's own icon still cancels it
+- **Cancelling:** when somebody bids again between your two clicks on an auction with a bid, the second click tells you the new charge and cancels nothing. Click once more to accept it
+- **Cancelling:** when the Auction House does not send all of your auctions, the running ones it left out no longer disappear and no longer count as sold in Profit
+- A price check the game dropped goes out again at once, no longer after 3 seconds, and two checks of one item at the same time no longer lose one of them
+
 ## 1.241.4
 
 - When you cancel only some of the pieces you posted together, the ones still up no longer count as not sold at once. Picks learns from such a listing only when all of it is over, so it no longer takes an item for a slow seller because you took a few pieces down
