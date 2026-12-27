@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.245.2
+## 1.245.3
 
 - **Picks:** a pick to list items you hold keeps its count after a `/reload` or a new login. When you had posted its units within the same minute the plan was made, "20/20" fell back to "0/20", and the pick stayed in every new plan
 - **Picks:** an item's buyers are called "estimated from older records" only when they are. Until now an item nobody had touched for a while could be called that for a few hours, which lowered the confidence of its first batch

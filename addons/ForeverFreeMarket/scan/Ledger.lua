@@ -71,8 +71,9 @@ local function LogEvent(r, line)
     FM.CapList(r.events, FM.LIMITS.eventsMax)
 end
 
--- What this file and scan/OwnedList.lua, loaded right after it, share: LogEvent; ParseOwned and QueryOwned of the other;
--- cancelled = the cancels its next read corrects, visit = the number of this visit to the Auction House
+-- What this file shares with the two loaded right after it: LogEvent; NotePost of scan/PostTimes.lua; ParseOwned and
+-- QueryOwned of scan/OwnedList.lua, cancelled = the cancels its next read corrects, visit = the number of this visit to
+-- the Auction House
 FM.ledger = { LogEvent = LogEvent }
 local L = FM.ledger
 
@@ -276,7 +277,7 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
     local base = table_concat({ FM.Stamp(), FM.PlayerName(), key, Enc(quantity), Enc(unit),
         tostring(duration or ""), kind }, ",")
     posts[#posts + 1] = base
-    postedNow[#postedNow + 1] = { t = FM.Now(), key = key, n = quantity }
+    L.NotePost({ t = FM.Now(), key = key, n = quantity })
     pendingPosts[#pendingPosts + 1] = { index = #posts, at = GetTime(), house = house }
     moneyLast = Money() or moneyLast
     openPost = { index = #posts, base = base, at = GetTime(), house = house, calc = CalculatedDeposit(itemLocation, key, duration, quantity, kind),

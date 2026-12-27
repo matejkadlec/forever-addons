@@ -1,5 +1,19 @@
+local _, FM = ...
+
+-- When you posted, to the second: how much of an item a character listed since a plan (FM.PostedSince). It came out of
+-- scan/Ledger.lua (FRV-893), whose post log it reads and whose RecordPost tells it of each post (FM.ledger.NotePost)
+
+local Dec = FM.Dec
+local ipairs = ipairs
+
+local L = FM.ledger -- (scan/Ledger.lua)
+
 -- Your posts of this session with their second (the log's stamps are minutes)
 local postedNow = {}
+
+function L.NotePost(post)
+    postedNow[#postedNow + 1] = post
+end
 
 -- The units of an item a character listed since `since` (time()): a Stock pick's progress (FRV-626). The log from the
 -- next minute on, this session's posts for the minute of `since` itself
