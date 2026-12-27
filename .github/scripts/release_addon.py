@@ -47,6 +47,8 @@ import zipfile
 ROOT = os.path.abspath(os.environ.get("RELEASE_ROOT")
                        or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 DIST = "dist"
+# Runs the Lua test files beside each other. The one next to this script: the released commit can be older than it
+LUA_RUNNER = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "run_lua.py"))
 
 CF_API = "https://wow.curseforge.com/api"
 # A project's approved files, newest first (20 a page). Not documented: only read, and nothing fails when it is gone
@@ -337,9 +339,9 @@ def check(root, info, run=subprocess.run):
     if not tests:
         print("No Lua tests in %s/" % tests_dir)
         return failures
-    print("Lua tests: lua5.1 tests/run.lua %s" % " ".join(tests))
+    print("Lua tests: tests/run_lua.py %s" % " ".join(tests))
     sys.stdout.flush()
-    if run(["lua5.1", "tests/run.lua"] + tests, cwd=root).returncode != 0:
+    if run([sys.executable, "-B", LUA_RUNNER] + tests, cwd=root).returncode != 0:
         failures += 1
         annotate("error", "the Lua tests of %s failed" % addon)
     return failures

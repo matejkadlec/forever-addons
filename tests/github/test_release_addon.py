@@ -86,7 +86,7 @@ def addon_repo(toc=TOC, addon="TestCamp", license_text="All Rights Reserved own\
         repo.write("addons/%s/LICENSE" % addon, license_text)
     repo.write("addons/OtherAddOn/OtherAddOn.toc", "## Interface: 16001\n## Version: 9.9.9\n")
     repo.write("tests/testcamp/core_test.lua", "-- test\n")
-    repo.write("tests/run.lua", "os.exit(0)\n")
+    repo.write("tests/run.lua", "print(\"1 tests, 0 failed\")\n")
     repo.write("docs/README.md", "docs\n")
     repo.commit()
     return repo
@@ -602,7 +602,7 @@ class CheckTests(unittest.TestCase):
     def fake_run(self, failing=()):
         def run(args, input=None, cwd=None, **kwargs):
             self.calls.append((args, input, cwd))
-            failed = (input is not None and input in failing) or (args[0] == "lua5.1" and "lua5.1" in failing)
+            failed = (input is not None and input in failing) or (ra.LUA_RUNNER in args and "tests" in failing)
             return subprocess.CompletedProcess(args, 1 if failed else 0, stdout=b"stdin:1: error" if failed else b"")
         return run
 
@@ -612,12 +612,13 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(failures, 0)
         luac = [call for call in self.calls if call[0][0] == "luac5.1"]
         self.assertEqual(sorted(call[1] for call in luac), [b"local b = 1\n", b"local x = 1\n", b"local y = 2\n"])
-        self.assertEqual(self.calls[-1][0], ["lua5.1", "tests/run.lua", os.path.join("tests", "testcamp", "core_test.lua")])
+        self.assertTrue(os.path.isfile(ra.LUA_RUNNER))
+        self.assertEqual(self.calls[-1][0], [sys.executable, "-B", ra.LUA_RUNNER, os.path.join("tests", "testcamp", "core_test.lua")])
         self.assertEqual(self.calls[-1][2], self.repo.root)
 
     def test_failures_are_counted(self):
         info = ra.prepare(self.repo.root, "TestCamp-v1.2.3")
-        failures, printed = quiet(ra.check, self.repo.root, info, run=self.fake_run(failing=(b"local x = 1\n", "lua5.1")))
+        failures, printed = quiet(ra.check, self.repo.root, info, run=self.fake_run(failing=(b"local x = 1\n", "tests")))
         self.assertEqual(failures, 2)
         self.assertIn("::error file=addons/TestCamp/Core.lua::luac5.1 -p: stdin:1: error", printed)
 
