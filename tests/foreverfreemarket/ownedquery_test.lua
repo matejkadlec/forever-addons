@@ -133,7 +133,7 @@ H.test("owned query: a row of posts asks once when it settles", function()
     H.eq(#ah.queries, 2, "the visit's query and one after the posts")
 end)
 
--- Rule (scan/Ledger.lua, SnapshotOwned): an auction missing from the second list of one AH visit was cancelled,
+-- Rule (scan/OwnedList.lua, SnapshotOwned): an auction missing from the second list of one AH visit was cancelled,
 -- unless it could have run out between the two lists (its time left then was at most the gap and 2 minutes)
 H.test("owned query: a second list in one visit logs a run-out auction as gone, the others as cancelled", function()
     local FM, env, ah = Load()

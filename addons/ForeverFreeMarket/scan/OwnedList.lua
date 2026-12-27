@@ -1,3 +1,19 @@
+local _, FM = ...
+
+-- The list of your auctions: when ForeverFreeMarket asks the Auction House for it (QueryOwned), how it is taken once the
+-- client has it (TakeOwned) and what a new one tells against the one before: what sold, what ended (SnapshotOwned). Its
+-- saved form, R.owned, is described in scan/Ledger.lua, out of which this file came (FRV-1040); the two share FM.ledger
+
+local Enc, Dec = FM.Enc, FM.Dec
+local math_floor = math.floor
+local table_concat = table.concat
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+
+local L = FM.ledger -- (scan/Ledger.lua)
+local LogEvent = L.LogEvent
+
 ---------------------------------------------------------------- your auctions
 
 local OWNED_SOLD = (Enum and Enum.AuctionStatus and Enum.AuctionStatus.Sold) or 1
@@ -74,7 +90,7 @@ end
 -- The cancels logged at once from an older list this session (FRV-315): aid -> { line = its fields, text = the line
 -- as logged }. Units of a commodity auction bought between that list and the cancel were not cancelled: the first read
 -- after it shows them as new sold rows and takes them off the line
-local cancelled = {}
+L.cancelled = {}
 
 -- The AH's words about a character's auctions since the time t (R.events nsold / nexpired): aid -> { nsold = true, ... }
 local function WordsSince(events, char, t)
@@ -226,7 +242,7 @@ local function SnapshotOwned(full)
     end
     -- the first read after a cancel logged from an older list (FRV-315): the units its new sold rows hold were bought
     -- before the cancel and come off its ocancel line, rewritten in place (the newest line of that text)
-    for aid, c in pairs(cancelled) do
+    for aid, c in pairs(L.cancelled) do
         local cur = current[aid]
         local sold = soldNow[aid] or 0
         if sold > 0 and not (cur and cur.status ~= "s") then
@@ -241,7 +257,7 @@ local function SnapshotOwned(full)
             end
         end
     end
-    cancelled = {}
+    L.cancelled = {}
     -- when the list was last asked for (FRV-470): a read that follows no new query (a sale's notification, a cancel)
     -- keeps the time of the query before it, so a post made since is not taken for ended
     local asked = FM.AHTrafficSentAt and FM.AHTrafficSentAt("owned") or 0
@@ -268,7 +284,7 @@ local OWNED_DELAY = 1.5   -- seconds after the AH opens
 local POSTS_SETTLE = 3    -- seconds after the last auction created
 local SELLING_SETTLE = 10 -- the same while Selling shows: the request keeps the AH busy, and Post grey, for a moment (FRV-933)
 local OWNED_RETRY, retryFor = 3 -- seconds between tries while the AH is busy (until it closes), the visit whose next try is set
-local visit = 0
+L.visit = 0
 
 -- The sorts of Blizzard's Auctions tab (its saved g_auctionHouseSortsBySearchContext), copied; name and price
 -- like Blizzard's default without them
@@ -305,7 +321,7 @@ local function AHBusy(ah)
 end
 
 local function QueryOwned(forVisit)
-    if not FM.ahOpen or forVisit ~= visit then return end
+    if not FM.ahOpen or forVisit ~= L.visit then return end
     local ah = C_AuctionHouse
     if not (ah and ah.QueryOwnedAuctions) then return end
     local tab = _G.AuctionHouseFrame and _G.AuctionHouseFrame.AuctionsFrame
@@ -323,19 +339,19 @@ local function QueryOwned(forVisit)
 end
 
 -- Your auctions are read again: a cancel got no answer (ui/AuctionsCancel.lua, FRV-1039)
-function FM.AskOwned() QueryOwned(visit) end
+function FM.AskOwned() QueryOwned(L.visit) end
 
 FM.On("AUCTION_HOUSE_SHOW", function()
     FM.ahOpenedAt = FM.Now()
-    visit = visit + 1
-    local thisVisit = visit
+    L.visit = L.visit + 1
+    local thisVisit = L.visit
     C_Timer.After(OWNED_DELAY, function() QueryOwned(thisVisit) end)
 end)
 
 local postsSettle = 0
 FM.On("AUCTION_HOUSE_AUCTION_CREATED", function()
     postsSettle = postsSettle + 1
-    local mine, thisVisit = postsSettle, visit
+    local mine, thisVisit = postsSettle, L.visit
     C_Timer.After(FM.AHPageShown and FM.AHPageShown() == "sell" and SELLING_SETTLE or POSTS_SETTLE, function()
         -- the last of a row of posts asks once
         if mine == postsSettle then QueryOwned(thisVisit) end
@@ -390,3 +406,5 @@ function FM.OwnedListLoading()
     return ownedPending
 end
 
+-- Handed on to scan/Ledger.lua, whose functions read them when they run
+L.ParseOwned, L.QueryOwned = ParseOwned, QueryOwned

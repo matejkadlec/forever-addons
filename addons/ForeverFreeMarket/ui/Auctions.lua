@@ -504,7 +504,7 @@ function FM.AuctionsRows(now)
             local f = FM.Split(entry, ":")
             local n = #f
             if n >= 6 and f[1] ~= "" then
-                -- aid:key:qty:buyout:status:left, read from the end (scan/Ledger.lua ParseOwned)
+                -- aid:key:qty:buyout:status:left, read from the end (scan/OwnedList.lua ParseOwned)
                 local aid, key = f[1], table_concat(f, ":", 2, n - 4)
                 local qty, buyout, left = Dec(f[n - 3]) or 1, Dec(f[n - 2]) or 0, Dec(f[n]) or 0
                 inRead[aid] = true

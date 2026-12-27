@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.241.2
+## 1.241.3
 
 - Internal: two long files are split, nothing changes in the game
 

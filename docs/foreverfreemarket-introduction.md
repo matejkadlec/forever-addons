@@ -141,10 +141,10 @@ What each window has to be opened for, once (no chat line announces any of it; o
 
 | Open once | So that | Read at |
 | --------- | ------- | ------- |
-| The Auction House | Prices (the deep scan), your own auctions (1.5 s after it opens) | `scan/DeepScan.lua:825-829`, `scan/Ledger.lua:524-594` |
+| The Auction House | Prices (the deep scan), your own auctions (1.5 s after it opens) | `scan/DeepScan.lua:825-829`, `scan/OwnedList.lua`, `scan/OpenCancels.lua` |
 | Each profession window, per character | Craft, Learn and crafting picks have recipes (ForeverArtisan reads the window) | `trade/Sources.lua:1617-1630` |
 | The vendors of your materials | Vendor prices and Vendor flips | `trade/Sources.lua:929` |
-| The mailbox, after sales and purchases | Sold, won, expired and cancelled auctions reach Profit and the Auctions tab | `scan/Ledger.lua:1455-1479` |
+| The mailbox, after sales and purchases | Sold, won, expired and cancelled auctions reach Profit and the Auctions tab | `scan/Ledger.lua:1464-1489` |
 | The bank, per character | Its contents count as yours | `scan/Characters.lua:231-243` |
 | Each other character, logged in once | Its gold, bags and recipes count ("Count my other characters") | `scan/Characters.lua` |
 

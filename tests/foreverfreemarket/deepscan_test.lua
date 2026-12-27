@@ -202,7 +202,7 @@ H.test("deep scan: the owned-auctions query, a post and a post of several auctio
     H.eq(ah.asked, 0, "not while the owned-auctions query waits")
     env.FireEvent("OWNED_AUCTIONS_UPDATED")
     local loading = true
-    FM.OwnedListLoading = function() return loading end -- scan/Ledger.lua reads the list until it is complete
+    FM.OwnedListLoading = function() return loading end -- scan/OwnedList.lua reads the list until it is complete
     env.clock = env.clock + 2
     env.Tick()
     H.eq(ah.asked, 0, "not while the list still loads")

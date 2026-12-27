@@ -224,7 +224,7 @@ local function Location(id)
     return ok and loc or nil
 end
 
--- The kind a post goes out as, by the one rule of every asker (FM.SearchKind, scan/SearchQueue.lua): "c" a commodity, "i"
+-- The kind a post goes out as, by the one rule of every asker (FM.SearchKind, scan/SearchForms.lua): "c" a commodity, "i"
 -- sold per auction. At the AH its own word for the bag item decides alone: nil while it has not told (its data is not
 -- loaded yet)
 local function Kind(key, loc)

@@ -2,7 +2,7 @@ local _, FM = ...
 
 -- One search queue for the sniper, the Sell tab and the Buy tab (FRV-50, FRV-97; until 1.71 the sniper's own pacing in
 -- scan/sniper/). Every search of any of them goes out through FM.SearchSend: C_AuctionHouse.SendSearchQuery of one
--- item (no HasRestrictions; an item sold per auction is searched as Blizzard's own pages search one, ItemForms below,
+-- item (no HasRestrictions; an item sold per auction is searched as Blizzard's own pages search one, scan/SearchForms.lua,
 -- FRV-744, FRV-758), one at a time (the next waits for the answer, at most RESULT_TIMEOUT), at least GAP seconds apart (the
 -- sniper's own follow each other at the pace of the AH's throttle, FRV-715), only while the AH's throttle is ready, never
 -- in combat, never while a deep scan wants the AH or reads it (FRV-130), and never while a purchase is on its way: the
@@ -61,6 +61,9 @@ local math_min = math.min
 local table_concat = table.concat
 local table_insert = table.insert
 local table_remove = table.remove
+
+local SF = FM.searchForms -- (scan/SearchForms.lua)
+local Sorts, Equipment, itemKeys, LevelKey, ItemForms, NeedsLevel = SF.Sorts, SF.Equipment, SF.itemKeys, SF.LevelKey, SF.ItemForms, SF.NeedsLevel
 
 local GAP = 0.65          -- at least this long between two searches (the sniper's own: its SEARCH_GAP and FM.SearchAllowed)
 local STEADY = 0.63       -- the sniper may search once more after this long ...

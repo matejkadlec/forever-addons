@@ -90,6 +90,11 @@ local function LogEvent(r, line)
     FM.CapList(r.events, FM.LIMITS.eventsMax)
 end
 
+-- What this file and scan/OwnedList.lua, loaded right after it, share: LogEvent; ParseOwned and QueryOwned of the other;
+-- cancelled = the cancels its next read corrects, visit = the number of this visit to the Auction House
+FM.ledger = { LogEvent = LogEvent }
+local L = FM.ledger
+
 local pendingPosts = {} -- indexes into R.posts waiting for their auction ID: { index, at, house }
 
 -- What a post's deposit really was (FRV-226). Until 1.69 every deposit was worked out by a rule (FM.Deposit: a share
@@ -466,7 +471,7 @@ local function UndoCancel(r, char, c, kind)
             break
         end
     end
-    if cancelled[c.aid] and cancelled[c.aid].line == c.line then cancelled[c.aid] = nil end
+    if L.cancelled[c.aid] and L.cancelled[c.aid].line == c.line then L.cancelled[c.aid] = nil end
     FM.listingsVersion = (FM.listingsVersion or 0) + 1
 end
 
@@ -526,12 +531,12 @@ FM.On("AUCTION_CANCELED", function(auctionID)
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- the row leaves the Auctions tab (FRV-136)
     -- units of it may have sold since that list (FRV-315): the first read after the cancel takes them off the line;
     -- for an auction of several units a read a few seconds after the last cancel of a row of them, so it comes this visit
-    cancelled[aid] = { line = line, text = text }
+    L.cancelled[aid] = { line = line, text = text }
     if (Dec(line[5]) or 1) > 1 then
         cancelSettle = cancelSettle + 1
-        local mine, thisVisit = cancelSettle, visit
+        local mine, thisVisit = cancelSettle, L.visit
         C_Timer.After(CANCELS_SETTLE, function()
-            if mine == cancelSettle then QueryOwned(thisVisit) end
+            if mine == cancelSettle then L.QueryOwned(thisVisit) end
         end)
     end
     CancelAnswer(r, aid, true)
@@ -578,10 +583,10 @@ FM.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function(notification, text, 
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- the row turns Sold or Expired (FRV-51)
     if FM.ahOpen and not noteRead then
         noteRead = true
-        local thisVisit = visit
+        local thisVisit = L.visit
         C_Timer.After(NOTE_READ_DELAY, function()
             noteRead = false
-            QueryOwned(thisVisit)
+            L.QueryOwned(thisVisit)
         end)
     end
     if event then CancelAnswer(event.r, aid, false) end
@@ -657,7 +662,7 @@ function FM.BuildOwnPool()
             since[char] = snap.t
             local aids = {}
             inList[char] = aids
-            for aid, e in pairs(ParseOwned(snap.list)) do
+            for aid, e in pairs(L.ParseOwned(snap.list)) do
                 aids[aid] = true
                 local qty = Dec(e.qty) or 1
                 local buyout = Dec(e.buyout) or 0
@@ -751,7 +756,7 @@ function FM.OwnListings(cutT)
             if not info.newest or snap.t > info.newest then info.newest = snap.t end
             local aids = {}
             inList[char] = aids
-            for aid, e in pairs(FM.KeptOf("owned", char, snap.list or "", ParseOwned)) do
+            for aid, e in pairs(FM.KeptOf("owned", char, snap.list or "", L.ParseOwned)) do
                 aids[aid] = true
                 local qty = Dec(e.qty) or 1
                 -- (a notice's stamp has minute precision: one of the list's own minute counts too)

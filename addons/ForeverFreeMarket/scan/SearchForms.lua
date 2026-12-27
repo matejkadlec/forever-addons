@@ -1,3 +1,14 @@
+local _, FM = ...
+
+-- Which search of the Auction House fits an item: whether it stacks or is sold per auction (FM.SearchKind), the item keys
+-- the AH showed, the sorts and the browse queries, and the forms a search of an item sold per auction can take
+-- (ItemForms). Out of scan/SearchQueue.lua (FRV-1040), which sends the searches and takes from FM.searchForms what is a
+-- local here; loaded right after scan/VariantKeys.lua
+
+local type = type
+local ipairs = ipairs
+local pcall = pcall
+
 ---------------------------------------------------------------- which search fits an item (FRV-726)
 
 -- The kind of an item's newest saved search record ("s<time>,<kind>,..."), nil without one
@@ -178,7 +189,7 @@ local function ItemForms(itemID, itemKey, key, plain)
     else
         forms = { LevelKey(itemID) and "level" or "item", "item" }
     end
-    if #forms > 1 and forms[2] == Q.worked then forms[1], forms[2] = forms[2], forms[1] end
+    if #forms > 1 and forms[2] == FM.searchQueue.worked then forms[1], forms[2] = forms[2], forms[1] end
     return forms
 end
 
@@ -194,3 +205,6 @@ local function NeedsLevel(key)
     return ok and Equipment(itemID, itemKey) ~= false
 end
 
+-- Handed on to scan/SearchQueue.lua
+FM.searchForms = { Sorts = Sorts, Equipment = Equipment, itemKeys = itemKeys, LevelKey = LevelKey, ItemForms = ItemForms,
+    NeedsLevel = NeedsLevel }
