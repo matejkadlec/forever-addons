@@ -107,6 +107,7 @@ All of these hold: the review has passed and the head is its last reviewed head 
    2. Worktree: `git worktree remove <path>` when it holds no uncommitted changes (never `--force`); with changes you did not make, leave it and tell the maintainer
    3. Local branch: `git fetch origin`; when `git merge-base --is-ancestor <branch> origin/master` confirms the merge, or (a squash or rebase merge by someone else) `gh pr view <n> --json state,headRefOid` reads `MERGED` with `headRefOid` equal to the local tip, `git branch -D <branch>` (`-d` can refuse because the main checkout's `master` lags behind)
    4. `git worktree prune` and `git fetch --prune`; report what was removed in Verification
+5. **Clean `untracked/`:** a local run deletes the finished tickets' folders and the old saved data copies in the main checkout's `untracked/`, by the checks of `AGENTS.md`, The untracked Folder, and by no others; a cloud run skips this step
 
 ## Stops
 

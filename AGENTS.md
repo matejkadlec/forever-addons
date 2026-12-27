@@ -185,7 +185,7 @@ These apply to all Lua in `addons/` and `backports/`.
   - Why: the synced build runs on his live data at his next `/reload`, before he reads any step of What to test, and WoW's own `<AddOn>.lua.bak` keeps the state before it only until the next save
   - The files: `<AddOn>.lua` and `<AddOn>.lua.bak` in each `WTF/Account/<account>/SavedVariables/` folder that has them, and for an AddOn whose `.toc` has `## SavedVariablesPerCharacter` (ForeverCraftQueue, ForeverSpecBars, ForeverSpellTimers and Skada among them; read the `.toc`) also in each `WTF/Account/<account>/<realm>/<character>/SavedVariables/`
   - The `WTF` folder sits next to `Interface` in the `_forever_` folder: `$SYNC_ADDONS_DEST_DIR/../../WTF`, with `SYNC_ADDONS_DEST_DIR` read the way `scripts/sync-addons.sh` reads it (source the main checkout's `.env.sync-addons`, which holds only the game path and no secret, and strip a trailing `\r`)
-  - Where: the main checkout's git-ignored `untracked/backups/<branch>/<YYYY-MM-DD-HHMM>/`, each file under its path below `WTF/Account/` (`<account>/SavedVariables/...`), a new dated folder for each copy; never overwrite or delete an earlier copy, the batch's first one holds the data before any build of the batch ran
+  - Where: the main checkout's git-ignored `untracked/backups/<branch>/<YYYY-MM-DD-HHMM>/`, each file under its path below `WTF/Account/` (`<account>/SavedVariables/...`), a new dated folder for each copy; never overwrite an earlier copy, the batch's first one holds the data before any build of the batch ran, and delete one only as [The untracked Folder](#the-untracked-folder) says
   - When: before the batch's first sync of such a build, and again before each later sync that changes that code (a review fix, a `qa2` revision)
   - Check the copy: `cmp` against the original reports no difference. No file of the AddOn under an existing `WTF/Account/<account>/` means nothing is saved yet: say so. A missing `WTF/Account` folder (a wrong path), a copy that fails or one that differs stops the sync: report it as a sync that did not complete
   - The copy holds the data of the game's last save (a `/reload` or logout writes the file), not what a running game gathered since
@@ -341,6 +341,22 @@ Players report bugs and ideas as GitHub issues through the two issue forms (`.gi
     - "A branch with an open pull request" counts both ends: its head and its base. Deleting a branch by hand that an open pull request targets (a stacked pull request) closes that pull request; FRV-210's sweep closed #70 that way. Check `gh pr list --state open --base <branch>` before every deletion, and retarget such a pull request to `master` first when its base merged (`gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -f base=master`, its owner's step) or keep the branch
   - `git branch --merged` is not proof alone: a fresh branch whose tip still equals `master` is listed too, and a squash or rebase merge is not. Check the pull request (`gh pr list --state all --head <branch>`) as well
   - Apart from Reconcile's stopped batches, a sweep of branches that other sessions left behind runs only when the maintainer asks for it (FRV-210 is the pattern): an inventory first (last commit, merged by git and by pull request, open pull requests with the branch as head or as base, ticket status, uncommitted changes in a worktree), every branch to delete with its tip SHA and reason recorded on the ticket and in the pull request, then the deletion
+
+### The untracked Folder
+
+`untracked/` in the main checkout is ignored by Git: work space that all runs share, where a deletion is final. It cleans itself (FRV-1186): the runs that fill it also empty it, without asking the maintainer.
+
+- **What belongs in it:** a ticket's scripts, data and results in `untracked/frv-<n>/`, saved data copies in `untracked/backups/<branch>/` ([Sync](#sync), Saved data backup) and the clone `untracked/wow-ui-source`. Before a run ends, it deletes from its own ticket's folder what can be made again: exports of the repository, clones, caches
+- **When:** the last step of every local run that merged a pull request ([`finalize-pr`](.claude/skills/finalize-pr/SKILL.md), After the merge, step 5) or moved an analysis to Done. It goes through the whole folder, not only its own part: what an open ticket needed yesterday is free once that ticket is Done. A cloud run cannot reach the folder and leaves it to the next local run
+- **A ticket's folder** (`frv-<n>`, also with more numbers or a word behind it) is deleted when all of this holds:
+  - Every ticket in its name is Done
+  - No ticket that is not Done names it, in the description or in a comment: `project = FRV AND statusCategory != Done AND text ~ "untracked"`, every page, with the fields `description` and `comment`
+  - No file of the repository names it: `git grep -n "untracked/" origin/master` after a fetch
+  - No script (`.py`, `.sh`, `.lua`) in a ticket's folder that stays names it. A folder that stays for this reason can need another one, so repeat the check until it adds none
+  - Nothing in it changed in the last 24 hours, the run's own folder aside: another session may still work in it
+- **Saved data copies:** `untracked/backups/<branch>/` is deleted as a whole when the branch's pull request is merged, none of that branch is open, and its newest copy is older than 14 days. The copies of a branch in flight, withdrawn or not provably merged stay, and so do those whose folder a ticket that is not Done names
+- **Everything else stays:** a folder or file that is neither of the two is the maintainer's
+- **How:** write the list of the folders first and delete exactly those names, never a pattern. A folder in doubt stays. Verification says what was deleted, how much space it freed and what stayed in doubt
 
 ---
 
