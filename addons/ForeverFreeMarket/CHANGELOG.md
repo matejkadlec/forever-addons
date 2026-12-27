@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.245.16
+
+- **Profit:** auctions that expired unsold stay in Real losses with their lost deposit for as long as your posts are kept. Until now they disappeared from every day and week older than about 10 days. Those that are already gone cannot be brought back
+- **Gold of your other characters:** a character now shows the gold it logged out with, on Profit, in `/ffm chars` and in Picks with Gold of all characters. Until now it could be the gold it had when it logged in
+
 ## 1.245.14
 
 - **Profit:** when you cancel or buy an auction right after you posted one, before the Auction House has answered the post, the post keeps the deposit the game quoted for it. Until now that deposit was lost and had to be estimated

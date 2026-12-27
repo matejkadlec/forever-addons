@@ -12,7 +12,7 @@ local _, FM = ...
 --            auction ID, then both deposit fields together; without an auction ID its field is empty
 --            second (1.245.5, FRV-893) = the seconds into the stamp's minute, written at the logout behind the others,
 --            empty ones for what the line lacks (scan/PostTimes.lua); none in the lines of the session that runs
--- R.events   "t,char,kind,..."
+-- R.events   "t,char,kind,..."  (what its limit drops of the auctions that came back goes on to R.eventsKept, core/Logs.lua)
 --              chat:  sold | expired | removed | won | outbid  ,itemName
 --              owned: osold | ocancel | ogone ,key,qty,buyout,auctionID,prev[,s[,nth[,mail]]]  (prev = the list
 --                     before, 1.15.14 on; "s" (1.38) = an osold line of a row the list showed sold, without it the
@@ -70,7 +70,7 @@ end
 
 local function LogEvent(r, line)
     r.events[#r.events + 1] = line
-    FM.CapList(r.events, FM.LIMITS.eventsMax)
+    FM.CapEvents(r)
 end
 
 -- What this file shares with the two loaded right after it: LogEvent; NotePost of scan/PostTimes.lua; ParseOwned and
@@ -1465,31 +1465,6 @@ FM.On("MAIL_INBOX_UPDATE", function()
         if not ok and geterrorhandler then geterrorhandler()(err) end
     end)
 end)
-
----------------------------------------------------------------- gold
-
--- force: record even when unchanged (scan moments); otherwise only changes, at most every 10 minutes; atLogout =
--- the record at logout
-function FM.RecordGold(force, atLogout)
-    if not GetMoney then return end
-    local money = GetMoney()
-    if type(money) ~= "number" or FM.IsSecret(money) then return end
-    -- right after login GetMoney() can still answer 0, and at logout it does (the maintainer's gold log ended every
-    -- session with a 0, FRV-106): the gold recorded before stays
-    if money == 0 and (atLogout or (FM.loginAt and FM.Now() - FM.loginAt < 30)) then return end
-    local r = FM.R()
-    r.goldLast = type(r.goldLast) == "table" and r.goldLast or {}
-    local char = FM.PlayerName()
-    local last = r.goldLast[char]
-    local now = FM.Now()
-    if not force and last and (last.copper == money or now - last.t < 600) then return end
-    r.goldLast[char] = { t = now, copper = money }
-    FM.Log("gold", table_concat({ FM.Stamp(now), char, Enc(money) }, ","), FM.LIMITS.goldMax)
-end
-
-FM.On("MAIL_CLOSED", function() FM.RecordGold(false) end)
-FM.On("AUCTION_HOUSE_CLOSED", function() FM.RecordGold(false) end)
-FM.On("PLAYER_LOGOUT", function() FM.RecordGold(false, true) end)
 
 FM.On("PLAYER_LOGIN", function()
     local r = FM.R()

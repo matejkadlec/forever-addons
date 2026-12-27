@@ -497,9 +497,8 @@ function FM.FinalizeSnapshot(snap, onDone)
         if FM.SavedDataGrew and not leaving then FM.SavedDataGrew() end -- the game's limit (FRV-1174)
         local ms = debugprofilestop and (debugprofilestop() - started) or 0
         local gold = GetMoney and GetMoney() or 0
-        -- at logout GetMoney() answers 0 (FRV-106): the gold last recorded then
-        local known = leaving and gold == 0 and type(r.goldLast) == "table" and r.goldLast[FM.PlayerName()]
-        if type(known) == "table" then gold = tonumber(known.copper) or 0 end
+        -- at logout GetMoney() answers 0 (FRV-106): the last gold the client told then
+        if leaving and gold == 0 then gold = FM.InHouse(nil, FM.GoldAtLogout) or 0 end
         FM.Log("scans", table_concat({ stamp, snap.source or "?", Enc(snap.nAuctions), Enc(#snap.order),
             Enc(ms), Enc(totals.own), Enc(gold), FM.PlayerName(),
             Enc(totals.sold), gapMinutes and Enc(gapMinutes) or "" }, ","), FM.LIMITS.scansMax)

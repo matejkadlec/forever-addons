@@ -961,7 +961,7 @@ local function Build(r, char, mode, now, own)
         end
     end
     -- auctions that expired unsold: the mail's units, their share of the post's deposit is lost
-    for _, line in ipairs(type(r.events) == "table" and r.events or {}) do
+    for line in FM.AllEvents(r) do
         local f = FM.Split(line, ",")
         if f[2] and (all or f[2] == char) and f[3] == "mexpired" and f[4] then
             local t = FM.Unstamp(f[1])

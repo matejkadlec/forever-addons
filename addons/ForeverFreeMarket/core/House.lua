@@ -34,7 +34,7 @@ local NEUTRAL_MAPS = { [1434] = "Booty Bay", [1446] = "Gadgetzan", [1452] = "Eve
 
 -- What is one house's own; tables but for the last two (trade/Listings.lua: the marks of R.batches)
 local HOUSE_TABLES = { items = true, last = true, scans = true, gearDays = true, depth = true, owned = true, scanLog = true,
-    posts = true, events = true, batches = true, batchesFill = true, batchesFrom = true }
+    posts = true, events = true, eventsKept = true, batches = true, batchesFill = true, batchesFrom = true }
 local ALWAYS = { "items", "scans", "depth", "owned", "posts", "events", "batches" } -- as FM.R makes a bucket's tables
 
 local LIVE = { "live", "livePartial", "liveVariant", "liveMin" }
@@ -170,6 +170,7 @@ function FM.Ledgers(r)
     if not (ledger and ledger.r == r and ledger.bucket == bucket) then
         ledger = { r = r, bucket = bucket }
         ledger.view = setmetatable({}, { __index = function(view, name)
+            if name == "eventsKept" then return bucket.eventsKept end -- (its cancels; the mails are read with r)
             if name ~= "events" then return r[name] end
             local events = {} -- (built only for a reader that asks: most need the posts alone)
             for _, line in ipairs(type(r.events) == "table" and r.events or {}) do

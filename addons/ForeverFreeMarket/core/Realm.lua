@@ -105,7 +105,7 @@ local REALM_TABLES = { "scans", "items", "names", "quality", "depth", "posts", "
     "seeds" }
 
 -- What a stray bucket must not hold to be dropped: market data and logs that nothing else can bring back
-local STRAY_MARKET = { "items", "scans", "posts", "events", "invoices", "owned", "sent", "mailed", "crafts", "buys",
+local STRAY_MARKET = { "items", "scans", "posts", "events", "eventsKept", "invoices", "owned", "sent", "mailed", "crafts", "buys",
     "deposits", "track", "depth", "mailSeen", "watchlist", "vendor", "gather", "seeds", "runs" }
 
 local function HoldsMarketData(stray)
@@ -143,6 +143,7 @@ local STRAY_LOGS = {
     end,
     posts = function(line) return FM.Unstamp(line:match("^(%w+),")) end,
     events = function(line) return FM.Unstamp(line:match("^(%w+),")) end,
+    eventsKept = function(line) return FM.Unstamp(line:match("^(%w+),")) end, -- FRV-926 (core/Logs.lua)
     gold = function(line) return FM.Unstamp(line:match("^(%w+),")) end,
     buys = function(line) return tonumber(line:match("^(%d+),")) end,
     crafts = function(line) return tonumber(line:match("^(%d+),")) end,
