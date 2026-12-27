@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.246.2
+
+- **Picks:** the red note on an accepted or frozen pick ("only 28 of 40 listed at its price") counts what the pick still has to buy now, the same number Buying shows. It goes at once when all is bought, takes your purchases off the listings too, and follows a newer search of the item. Until now it kept the numbers of the last plan, so it could say that too few are listed of a material you had already bought
+- **Picks:** when several picks need the same material from a vendor, each says how many to buy for all of them: "buy 9 Salt (18 with pick #3)". When what you bought went to another pick first, both picks say so in their tooltips, and the step reads "buy 9 more Salt (9 went to pick #3)"
+- **Picks:** units of a vendor's material in your bags that no pick has are used before a pick asks you to buy more
+- **What you paid:** two purchases of the same item within a few minutes that both cost less than their quotes now each get the price from their own mail
+
 ## 1.246.1
 
 - **Dip flips:** the chances and hours of a commodity's Dip now go by how many hours of buyers are listed before yours in seven steps instead of two, and by whether its price was already sliding the day before. They were measured on 1,055 Dips. A commodity over 1g has lower chances of its own. Items stay as they were

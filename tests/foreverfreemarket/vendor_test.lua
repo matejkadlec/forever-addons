@@ -256,6 +256,33 @@ H.test("vendor: quick purchases of one item, some delivered before the next is a
 end)
 
 -- FRV-508: on 2026-12-10 the reads around a window's close counted the same 12 sales again at the next visit
+-- FRV-1212: nine units of Salt bought for a pick, in every way the merchant's window sells them, are nine in the log
+H.test("vendor: nine single clicks, a stack, a split stack and Buy multiple each count in full, also when the window closes at once (FRV-1212)", function()
+    local WAYS = {
+        ["nine clicks"] = function(env) for _ = 1, 9 do env.BuyMerchantItem(1) end end,
+        ["nine clicks, each delivered before the next"] = function(env, m) for _ = 1, 9 do env.BuyMerchantItem(1) m.Deliver() env.FireEvent("BAG_UPDATE_DELAYED") end end,
+        ["a split stack"] = function(env) env.BuyMerchantItem(1, 9) end,
+        ["Buy multiple, in parts"] = function(env) env.BuyMerchantItem(1, 5) env.BuyMerchantItem(1, 4) end,
+        ["a stack of nine"] = function(env, m) m.offers[1] = { key = SALT, price = 405, stack = 9 } env.BuyMerchantItem(1) end,
+    }
+    for what, Buy in pairs(WAYS) do
+        for _, close in ipairs({ "open", "closed after the bags", "closed before the bags" }) do
+            local FM, env, m, r = Merchant()
+            m.offers = { { key = SALT, price = 45 } }
+            env.FireEvent("MERCHANT_SHOW")
+            Buy(env, m)
+            if close == "closed before the bags" then env.FireEvent("MERCHANT_CLOSED") end
+            m.Deliver()
+            env.FireEvent("BAG_UPDATE_DELAYED")
+            if close == "closed after the bags" then env.FireEvent("MERCHANT_CLOSED") end
+            env.FlushTimers()
+            local units, copper = 0, 0
+            for _, line in ipairs(Lines(FM, r)) do units, copper = units + line[3], copper + line[4] end
+            H.same({ units, copper, FM.VendorBoughtSince(SALT, NOW - 60) }, { 9, 405, 9 }, what .. ", window " .. close)
+        end
+    end
+end)
+
 H.test("vendor: a list read short, not loaded yet or after the window closed counts no sale twice (FRV-508)", function()
     local FM, env, m, r = Merchant()
     env.FireEvent("MERCHANT_SHOW")

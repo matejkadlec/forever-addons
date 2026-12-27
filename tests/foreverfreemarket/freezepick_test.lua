@@ -14,6 +14,8 @@
 --   * Edit pick... and Remove from Picks wait until you unfreeze it; its Amount is its target (pickaccept_test.lua)
 --   * a frozen plan the AH can no longer serve (fewer units listed at its "up to" price than it still buys) stays frozen
 --     with a red note, as an edited pick the market cannot give its number keeps a red note; Unfreeze plans it anew
+--   * the note is as of now (FRV-1210): what the pick still buys against what is listed at its price, the units you bought since
+--     the snapshot or the newest search off both; nothing left to buy: no note, in the row and the tooltip, without a new plan
 --   * your units it uses or lists are its own also when it was frozen or accepted out of scope, where the plan had given the
 --     same ones to its picks (FRV-888)
 --   * the purchases since its plan count for it first (its plan is older), the new plan's picks get the rest
@@ -326,6 +328,109 @@ H.test("freeze: one the AH can no longer serve keeps its plan, with a red note i
     local steps = FM.PickStepsText(y)
     H.eq(Has(steps, "|cFFFF5555 (only 1 of 2 listed at its price)|r"), true, "the red note behind its buy step: " .. steps)
     H.eq(Has(FM.FrozenShortText(y, true)[1], "The AH lists only 1 of the 2"), true, FM.FrozenShortText(y, true)[1])
+end)
+
+-- A plan of two crafts of 40 units of the material each at 25s (201 and 202 buy 80 each), at a snapshot with so many listed.
+-- w.Buy(n, search): a purchase, w.Search(ladder, part): an AH search of the item now
+local function Short(units, frozen)
+    local FM, env = Setup()
+    local w = { bought = {} }
+    local function View80(n)
+        return { t = env.clock - 60, Get = function(key)
+            if key == "900" then return { ladder = { { 2500, n }, { 9000, 500 } }, qty = n + 500, own = 0 } end
+            return { ladder = { { 16 * G, 50 } }, qty = 50, own = 0 }
+        end }
+    end
+    local function Rows80()
+        local rows = Rows()
+        for _, row in ipairs(rows.crafts) do row.parts = { { key = "900", n = 40, unit = 2500, src = "ah" } } end
+        return rows
+    end
+    FM.BoughtSince = function(key, since)
+        local n = 0
+        for _, b in ipairs(key == "900" and w.bought or {}) do if b.t >= since then n = n + b.n end end
+        return n
+    end
+    FM.ItemBoughtSince = function() return 0 end
+    FM.SnipeInFlight = function() return w.flight or 0 end
+    FM.ListingsOld = function() return w.old end
+    FM.live, FM.livePartial, FM.liveMin = {}, {}, {}
+    NewPlan(FM, env, Rows80(), View80(100000))
+    for _, key in ipairs(frozen) do
+        env.clock = env.clock + 1
+        H.eq(FM.FreezePick(key), true, "frozen")
+    end
+    env.clock = env.clock + 600
+    NewPlan(FM, env, Rows80(), View80(units))
+    env.clock = env.clock + 60
+    function w.Buy(n) w.bought[#w.bought + 1] = { t = env.clock, n = n } end
+    function w.Search(ladder, upTo)
+        FM[upTo and "livePartial" or "live"]["900"] = { t = env.clock, sent = 1, kind = "c", ladder = ladder, upTo = upTo }
+    end
+    -- the note as "listed of left", in the row and in the tooltip; nil: none
+    function w.Note(key)
+        local p = PickOf(FM.trade, key)
+        local row = Plain(FM.PickStepsText(p)):match("%(only (%d+ of %d+) listed at its price%)")
+        local tip = FM.FrozenShortText(p, true)
+        tip = tip and tip[1]:match("^The AH lists only (%d+ of) the ") .. " " .. tip[1]:match(" of the (%d+) ")
+        H.eq(tip, row, "the row and the tooltip say the same")
+        H.eq(row and tonumber(row:match("%d+$")), row and FM.PickBuysOf(p, "900"), "what is left is Buying's number")
+        return row
+    end
+    return w, FM, env
+end
+
+H.test("freeze: the red note counts what is left to buy now, your purchases off the listings too (FRV-1210)", function()
+    local w, FM, env = Short(68, { "202" })
+    H.eq(w.Note("202"), "68 of 80", "as of the plan")
+    w.Buy(40)
+    H.eq(w.Note("202"), "28 of 40", "40 bought: 40 left, 28 of the 68 listed, 12 missing")
+    -- the plan as a /reload takes it over
+    for i, p in ipairs(FM.trade.picks) do FM.trade.picks[i] = FM.FrozenCopy(p) end
+    H.eq(w.Note("202"), "28 of 40", "after a /reload")
+    -- a purchase the sniper confirmed and the server has not answered yet
+    w.flight = 8
+    H.eq(w.Note("202"), "20 of 32", "8 more on their way")
+    w.flight = nil
+    env.clock = env.clock + 60
+    w.Buy(40)
+    H.eq(w.Note("202"), nil, "all bought: no note, without a new plan")
+    H.eq(Has(Plain(FM.PickStepsText(PickOf(FM.trade, "202"))), "bought the materials"), true, "its step says so")
+end)
+
+H.test("freeze: a newer AH search tells the red note what is listed now (FRV-1210)", function()
+    local w, _, env = Short(68, { "202" })
+    w.Buy(10)
+    env.clock = env.clock + 60
+    w.Search({ { 2500, 30 }, { 9000, 500 } })
+    H.eq(w.Note("202"), "30 of 70", "the search knows the purchase before it")
+    w.Buy(5) -- in the same second, after the search went out
+    w.old = "purchase"
+    H.eq(w.Note("202"), "25 of 65", "one after it is off its listings")
+    w.Search({ { 2500, 25 } }) -- the list asked for right after the purchase, in that second too
+    w.old = nil
+    H.eq(w.Note("202"), "25 of 65", "and counts once")
+    env.clock = env.clock + 60
+    w.Search({ { 2400, 20 }, { 2500, 45 } })
+    H.eq(w.Note("202"), nil, "enough listed again")
+    env.clock = env.clock + 60
+    w.Search({})
+    H.eq(w.Note("202"), "0 of 65", "none at all")
+    -- the first part of a longer answer: all under its dearest price, at least so many above
+    env.clock = env.clock + 60
+    w.Search({ { 2000, 7 }, { 2500, 3 } }, 2500)
+    H.eq(w.Note("202"), "10 of 65", "at least 10")
+    w.Search({ { 2000, 7 }, { 2600, 3 } }, 2600)
+    H.eq(w.Note("202"), "7 of 65", "all at its price are known")
+end)
+
+H.test("freeze: of two frozen picks short of one material the first has the listings first, also as they are bought (FRV-1210)", function()
+    local w = Short(100, { "201", "202" })
+    H.same({ w.Note("201"), w.Note("202") }, { nil, "20 of 80" }, "80 are the first one's")
+    w.Buy(50) -- the first one's
+    H.same({ w.Note("201"), w.Note("202") }, { nil, "20 of 80" }, "its purchase changes nothing for the second")
+    w.Buy(40)
+    H.same({ w.Note("201"), w.Note("202") }, { nil, "10 of 70" }, "30 for the first, 10 for the second")
 end)
 
 H.test("freeze: Remove from Picks and Edit pick... wait until you unfreeze it, Ignore ends it", function()
