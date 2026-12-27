@@ -7,8 +7,8 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua" }
 
 local NOW = 900 * 1440 + 17 * 60 -- minutes since FM.EPOCH (mid 2028: a year of months before it)
 
-local function Load()
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
+local function Load(before)
+    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES, before)
     FM.InitializeSavedData()
     env.clock = FM.EPOCH + NOW * 60
     return FM, env
@@ -26,6 +26,9 @@ local function Deep(FM, t)
     return table.concat({ "r" .. FM.Enc(t), "2s", "14", "5", "", "", "", "", "1o", "1", "1", "2s", "", "", "", "", "",
         "", "", "", "", "1" }, ",")
 end
+
+-- The game's tonumber, which reads no base36 number above 2^32-1 (FRV-924)
+local function ClientNumbers(env) env.tonumber = H.ClientToNumber end
 
 -- The sweep to its end: what it returned (the keys it changed, nil when it did not run)
 local function Sweep(FM, env)
@@ -56,6 +59,42 @@ H.test("sweep: an item that left the AH is folded as its next scan would, a fres
     H.eq(FM.dataVersion, version + 1, "the readers read the data again")
     H.eq(Sweep(FM, env), 0, "a second sweep changes nothing")
     H.eq(FM.dataVersion, version + 1, "and asks for no new read")
+end)
+
+-- Rule (FRV-924): a sum of prices above 2^32-1 copper (429,496g) is read back right, so the average price stays that of the
+-- scans: a day of 10 scans at 60,000g, folded record by record, and a month of 10 such days, folded day by day
+H.test("sweep: a day's and a month's average price stay right above 429,496g", function()
+    local FM, env = Load(ClientNumbers)
+    local price = 60000 * 10000
+    local day = math.floor(NOW / 1440) - 5
+    local records = {}
+    for i = 0, 9 do
+        records[#records + 1] = table.concat({ "r" .. FM.Enc(day * 1440 + i * 60), FM.Enc(price), "1", "1", "", "", "", "", "1o",
+            "1", "1", FM.Enc(price), "", "", "", "", "", "", "", "", "", "1" }, ",")
+    end
+    local item = FM.Item("19019")
+    item.d = table.concat(records, ";")
+    Sweep(FM, env)
+    H.eq(item.d, nil, "every record folded")
+    local f = FM.Split(item.r, ",")
+    H.eq(f[1], "D" .. FM.Enc(day), "one day")
+    H.eq(FM.Dec(f[3]), 10, "10 scans with a price")
+    H.eq(FM.Dec(f[4]), price, "the lowest price")
+    H.eq(FM.Dec(f[5]) / 10, price, "the average price")
+    H.eq(FM.Dec(f[8]) / FM.Dec(f[7]), price, "the average price of the units sold")
+    -- the first 10 days of March 2028, all older than FM.LIMITS.rollupDays
+    local days = {}
+    for d = 790, 799 do
+        days[#days + 1] = table.concat({ "D" .. FM.Enc(d), "1", "1", FM.Enc(price), FM.Enc(price), "1", "1", FM.Enc(price), "0", "1o" }, ",")
+    end
+    item.r = table.concat(days, ";")
+    Sweep(FM, env)
+    H.eq(item.r, nil, "every day folded")
+    local m = FM.Split(item.m, ",")
+    H.eq(m[1], "M" .. FM.Enc(FM.MonthOfDay(790)), "one month")
+    H.eq(FM.Dec(m[2]), 10, "10 days with a price")
+    H.eq(FM.Dec(m[3]) / 10, price, "the average of the days' prices")
+    H.eq(FM.Dec(m[9]) / FM.Dec(m[8]), price, "the average price of the units sold in the month")
 end)
 
 -- Rule: daily rollups older than LIMITS.rollupDays go into the monthly ones and monthly ones past LIMITS.monthlyDays

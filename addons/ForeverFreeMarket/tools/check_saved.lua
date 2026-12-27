@@ -14,15 +14,17 @@ package.path = "tests/lib/?.lua;" .. package.path
 local Check = {}
 
 -- Open bugs whose traces the saved data may hold. A problem that has the trace of one is counted under it and does not
--- fail the run. The fix of a bug takes its line out of here: from then on the same trace is a new problem
+-- fail the run. The fix of a bug takes its line out of here: from then on the same trace is a new problem. A fix that leaves
+-- the old traces in the saved data keeps its line, and the check counts under it only what is older than the fix (FRV-924)
 Check.KNOWN = {
     ["FRV-916"] = "a full post log saves every 101st post without its auction ID",
-    ["FRV-924"] = "a saved number above 2^32-1 reads back as 2^32-1 in the game",
+    ["FRV-924"] = "before 1.245.8 a saved number above 2^32-1 read back as 2^32-1 in the game; days before 2026-12-27 keep it",
 }
 
 local EPOCH = 1767225600
 local DAY = 86400
-local LIMIT32 = 4294967295 -- what the game reads for every larger base36 number (FRV-924)
+local LIMIT32 = 4294967295 -- what the game read for every larger base36 number (FRV-924)
+local FIXED32 = 360 -- the day of that fix, 2026-12-27, in days since EPOCH: a later day has no such number
 local HOURS = { ["1"] = 2, ["2"] = 8, ["3"] = 24 } -- a post's duration index
 local POSTS_FULL = 10000 -- FM.LIMITS.postsMax: from here on the post log drops its oldest lines
 local MANY = 5 -- so many posts in a row (or over 1 in 100) without an auction ID are no single ones any more
@@ -782,8 +784,9 @@ Add("Prices: a day's lowest price is not above its mean", function(realm, out)
                 for _, at in ipairs({ 3, 11 }) do
                     local n, low, sum = Dec(f[at]) or 0, Dec(f[at + 1]), Dec(f[at + 2]) or 0
                     if n > 0 and low and low * n > sum + n then
-                        out:Bad(string.format("%s (%s), day %s: %s", realm.Name(key), key, os.date("!%m-%d", EPOCH + (Dec(string.sub(f[1], 2)) or 0) * DAY), roll),
-                            (low >= LIMIT32 or sum >= LIMIT32) and "FRV-924" or nil)
+                        local day = Dec(string.sub(f[1], 2)) or 0
+                        out:Bad(string.format("%s (%s), day %s: %s", realm.Name(key), key, os.date("!%m-%d", EPOCH + day * DAY), roll),
+                            day < FIXED32 and (low >= LIMIT32 or sum >= LIMIT32) and "FRV-924" or nil)
                     end
                 end
             end

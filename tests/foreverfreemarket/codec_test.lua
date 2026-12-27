@@ -19,6 +19,27 @@ H.test("codec: numbers are stored base36, rounded, nil as empty", function()
     H.eq(FM.Dec(""), nil, "empty decodes to nil")
 end)
 
+-- FRV-924: the game's tonumber answers 2^32-1 for every larger number of another base than 10
+H.test("codec: a number above 2^32-1 reads back as it was written with the game's tonumber", function()
+    local calls = 0
+    local FM = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua" }, function(env)
+        env.tonumber = function(...)
+            calls = calls + 1
+            return H.ClientToNumber(...)
+        end
+    end)
+    H.eq(H.ClientToNumber("1z141z4", 36), 4294967295, "2^32 as the game reads it")
+    H.eq(H.ClientToNumber("99999999999"), 99999999999, "base 10 has no such limit")
+    for _, n in ipairs({ 2176782335, 2176782336, 4294967294, 4294967295, 4294967296, 8589934590, 99999999999, 2 ^ 53 }) do
+        H.eq(FM.Dec(FM.Enc(n)), n, string.format("Dec(Enc(%.0f))", n))
+    end
+    H.eq(FM.Dec("zz.zzzzzzz"), nil, "no number")
+    -- the scan reads its numbers one by one: those of up to 6 digits take one call, as ever
+    calls = 0
+    H.eq(FM.Dec("zzzzzz"), 2176782335, "the largest number of 6 digits")
+    H.eq(calls, 1, "one call")
+end)
+
 H.test("codec: timestamps are minutes since 2026-01-01 UTC", function()
     local FM = Load()
     H.eq(FM.EPOCH, 1767225600, "epoch")

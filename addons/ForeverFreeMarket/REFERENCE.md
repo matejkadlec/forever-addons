@@ -8658,7 +8658,8 @@ It prints one line per invariant with how much it checked and how many problems 
 
 - `ok`: no problem
 - `KNOWN`: only problems with the trace of an open bug, named with its ticket (`Check.KNOWN` in the script; the bug's fix
-  takes it out of there)
+  takes it out of there), or with the trace that a fixed bug left in the data from before its fix (FRV-924: the average
+  prices of days before 2026-12-27)
 - `PROBLEM`: at least one that is not known
 - Any other line below an invariant is a note: what the saved data cannot tell and is therefore not judged, for
   example the cut and the deposits of a neutral Auction House (not verified in game yet), a plan with a pick unfrozen
