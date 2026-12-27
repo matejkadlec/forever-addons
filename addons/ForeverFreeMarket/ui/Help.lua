@@ -76,8 +76,8 @@ function MARKS.recipes()
     return FM.RecipesMissing ~= nil and FM.RecipesMissing() == nil
 end
 function MARKS.snapshot()
-    local r = FM.R and FM.R()
-    return type(r) == "table" and type(r.last) == "table" and type(r.last.t) == "number"
+    local last = FM.R and FM.OwnLast(FM.R())
+    return last ~= nil and type(last.t) == "number"
 end
 function MARKS.plan()
     -- the plan shown now (FM.trade, trade/picks/), else the plan log of the last 14 days (R.plans: one line per

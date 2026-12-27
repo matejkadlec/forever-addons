@@ -409,6 +409,23 @@ H.test("upgrades: candidates, wearable rows and the time a listing can still run
     H.eq(FM.UpgradeCandidates(), nil, "a snapshot without gear data")
 end)
 
+-- FRV-817: the Market Data's prices do not tell the "of the ..." variants apart, so theirs stay your own snapshot's
+H.test("upgrades: behind the Market Data's prices a variant counts by the age of your own snapshot", function()
+    local FM, env = Load(nil)
+    local E, item = FM.Enc, "?:1:"
+    local own = { t = env.clock - 14 * 3600, source = "fm", fp = { ["7542"] = item .. FM.Enc(9000) .. ":3" },
+        gear = { ["7542"] = ":1:12733=" .. E(9000) .. ":2:2;:1:12728=" .. E(9500) .. ":1:3" } }
+    FM.R().items["7542"] = { v = 1 }
+    FM.R().last = { t = env.clock - 3600, source = "pack", own = own, fp = { ["7542"] = "p:3:" .. E(24000) .. ":3", ["11118"] = "p:1:" .. E(700) .. ":3" },
+        gear = { ["7542"] = "=" .. E(8000) .. ":3:3", ["11118"] = "=" .. E(700) .. ":1:3" } }
+    local candidates = FM.UpgradeCandidates()
+    H.eq(Ids(candidates), "11118: 7542:12728", "the variant with up to 12 hours left has run out in the 14 since your scan")
+    local row = Find(candidates, "7542:12728")
+    H.same({ row.price, row.listT }, { 9500, own.t }, "your scan's price, seen then")
+    row = Find(candidates, "11118:")
+    H.same({ row.price, row.listT }, { 700 }, "gear without variants: the pack's, of the rows' snapshot")
+end)
+
 H.test("upgrades: only the rows inside the filter are scored, the others are loaded", function()
     local pawn = { scales = Scales({ [MM] = true }), data = {} }
     local FM, env = Load(pawn)

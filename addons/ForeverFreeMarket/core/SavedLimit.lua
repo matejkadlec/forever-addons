@@ -188,6 +188,7 @@ function FM.CountSaved(onDone)
             local market, own = Part(bucket.key, false), Part(bucket.key, true)
             for name, value in pairs(bucket.r) do
                 AddValue(tally, name, account)
+                if name == "last" then value = FM.OwnLast(bucket.r) end -- (the Market Data's stand-in is never saved, FRV-817)
                 Add(value, MARKET[name] and market or own)
             end
         end

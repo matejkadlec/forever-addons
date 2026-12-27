@@ -449,13 +449,13 @@ local function EquipLoc(itemID)
     return equipLoc
 end
 
--- The listings of a bonus key that can still run in a snapshot this old: the cheapest of them on the row (a row of
--- the gear you own is always there)
+-- The listings of a bonus key that can still run (offer.t: when they were seen, else age): the cheapest of them on the row
+-- (a row of the gear you own is always there)
 local function Current(row, age)
     if row.owned then return true end
     local best, n = nil, 0
     for _, offer in ipairs(row.offers) do
-        if age <= (BAND_MAX_AGE[offer.band] or BAND_MAX_AGE[0]) then
+        if (offer.t and FM.Now() - offer.t or age) <= (BAND_MAX_AGE[offer.band] or BAND_MAX_AGE[0]) then
             n = n + (offer.n or 0)
             if not best or offer.buyout < best.buyout or (offer.buyout == best.buyout and offer.band > best.band) then
                 best = offer
@@ -463,7 +463,7 @@ local function Current(row, age)
         end
     end
     if not best then return false end
-    row.variant, row.price, row.band, row.n = best.variant, best.buyout, best.band, n
+    row.variant, row.price, row.band, row.n, row.listT = best.variant, best.buyout, best.band, n, best.t
     return true
 end
 

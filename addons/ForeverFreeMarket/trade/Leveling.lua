@@ -125,7 +125,7 @@ FM.LevelLearnWay = LearnWay -- for the tests
 local function BuyersDay(key, nowMinutes)
     local r = FM.R and FM.R()
     if not (r and r.items and FM.DetailRecords and FM.Buyers) then return nil end
-    local ok, b = pcall(FM.Buyers, FM.DetailRecords(r.items[key]), nowMinutes)
+    local ok, b = pcall(FM.Buyers, FM.DetailRecords(r.items[key]), nowMinutes, key)
     return ok and type(b) == "table" and b.perDay or nil
 end
 

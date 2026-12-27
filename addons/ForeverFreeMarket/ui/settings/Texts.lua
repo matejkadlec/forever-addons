@@ -18,7 +18,8 @@ local _, FM = ...
 -- place in the game's options, the gear). A file takes from FM.SettingsParts what it needs at its top and hands on what
 -- the files after it use at its end. What a function sets and another file reads is a field, never a local:
 --   * SP.page: the canvas Settings shows (the header, the tab row and a scroll frame per tab), nil until it is registered
---   * SP.infoText: the About card's lines; SP.sizeText: those of the Saved data card below it (FRV-1174)
+--   * SP.infoText: the About card's lines; SP.packText and SP.sizeText: those of the Market Data card (FRV-817) and of the
+--     Saved data card (FRV-1174) below it
 --   * SP.tourButton: "Start the tour" / "Stop the tour" (FRV-161), its label follows the tour's state
 --   * SP.listening: the binding button that listens for its new click (a row of bindRows below)
 
@@ -33,6 +34,7 @@ FM.SettingsParts = {} -- the files of ui/settings/ share their top-level locals 
 local SP = FM.SettingsParts
 
 local REPORT_URL = "https://github.com/matejkadlec/forever-addons/issues"
+SP.PACK_SOURCE = "Prices and days of the Market Data AddOn come from Blizzard's Battle.net API." -- (FRV-817)
 local AUTHOR_LINE = "Author: Matej Kadlec (Jim Morioriarty)" -- the About card's first line (FRV-331)
 
 -- The page's geometry: the canvas is about 665 x 600 px (Blizzard_SettingsPanel.xml); the tabs' content starts under

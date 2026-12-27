@@ -49,12 +49,26 @@ local function Median(list)
     return list[math_floor(#list / 2) + 1]
 end
 
+-- fn(day, average) for each day the usual price reads that you have no price of ({ [day] = true } of those you have), as
+-- far as the Market Data has one (FRV-817, scan/MarketData.lua): a day without a scan of yours, all of a new player's
+local function PackFill(key, today, have, fn)
+    if not FM.PackDays then return end
+    local all = true
+    for day = today - USUAL_DAYS, today - 1 do all = all and have[day] ~= nil end
+    if all then return end
+    FM.PackDays(key, function(utcDay, average)
+        local day = RollupDay(utcDay)
+        if day >= today - USUAL_DAYS and day < today and have[day] == nil then fn(day, average) end
+    end)
+end
+
 -- What an item's records and rollups say of its cheapest price by local day: { today, ours = { [day] = our scans'
 -- minimums, of the days whose scans are all in the records }, folded = { [day] = true: one with scans in its rollup or
 -- that the fold reaches today }, todays = today's scans' minimums, sums, counts = { [day] = the sum of all its scans'
 -- minimums and their number, of the rollup and the records alike } }, the days before today as far as the usual price
 -- reads. The day the 72 hours of the records end in has both: folding takes a record out of them (FM.PruneDetail), so no
--- scan counts twice (FRV-786). records: FM.DetailRecords(item) when the caller has it already
+-- scan counts twice (FRV-786). A day without a price of yours has the Market Data's average, as a folded day (PackFill).
+-- records: FM.DetailRecords(item) when the caller has it already
 local function DayLows(key, now, records)
     local today, foldDay = DayOf(now), FoldDay()
     local ours, folded = {}, {}
@@ -96,6 +110,10 @@ local function DayLows(key, now, records)
             end
         end
     end
+    PackFill(key, today, counts, function(day, average)
+        Add(day, average, 1)
+        folded[day] = true
+    end)
     return { today = today, ours = ours, folded = folded, todays = todays, sums = sums, counts = counts }
 end
 
@@ -161,7 +179,8 @@ local function HistoryOf(averages, usual, today)
 end
 
 -- On how many of the USUAL_DAYS days before today a deep scan or a feed import was saved (FRV-419: the Flip tab's
--- empty text; a usual price needs USUAL_MIN_DAYS of them). The answer is kept while the scan log and the day stay
+-- empty text; a usual price needs USUAL_MIN_DAYS of them) or the Market Data has prices (FRV-817). The answer is kept
+-- while the scan log, the pack and the day stay
 local scanDaysMemo = {}
 function FM.ScanDays(now)
     local today = DayOf(now or FM.Now())
@@ -169,7 +188,9 @@ function FM.ScanDays(now)
     local count = type(scans) == "table" and #scans or 0
     local last = type(scans) == "table" and scans[count] or nil
     local memo = scanDaysMemo
-    if memo.scans == scans and memo.count == count and memo.last == last and memo.today == today then return memo.days end
+    if memo.scans == scans and memo.count == count and memo.last == last and memo.today == today and memo.pack == FM.pack then
+        return memo.days
+    end
     local seen, days = {}, 0
     for _, scan in ipairs(type(scans) == "table" and scans or {}) do
         local stamp = type(scan) == "string" and string_byte(scan, 1) == 114 and scan:match("^r([^,]+)") -- "r": a deep scan
@@ -180,11 +201,15 @@ function FM.ScanDays(now)
             days = days + 1
         end
     end
-    scanDaysMemo = { scans = scans, count = count, last = last, today = today, days = days }
+    for ago in pairs(FM.pack and FM.pack.covered or {}) do
+        local day = RollupDay(FM.pack.day - ago)
+        if day >= today - USUAL_DAYS and day < today and not seen[day] then days = days + 1 end
+    end
+    scanDaysMemo = { scans = scans, count = count, last = last, today = today, days = days, pack = FM.pack }
     return days
 end
 
 -- Handed on to the files after this one
 TC.USUAL_DAYS, TC.USUAL_MIN_DAYS, TC.DayOf, TC.RollupDay = USUAL_DAYS, USUAL_MIN_DAYS, DayOf, RollupDay
 TC.FoldDay, TC.ScanDay, TC.DayLows, TC.DayAverages, TC.UsualOf = FoldDay, ScanDay, DayLows, DayAverages, UsualOf
-TC.UsualPrice, TC.HistoryOf = UsualPrice, HistoryOf
+TC.UsualPrice, TC.HistoryOf, TC.PackFill = UsualPrice, HistoryOf, PackFill

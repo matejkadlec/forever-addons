@@ -284,7 +284,7 @@ Every click, modified click and mouse gesture the AddOn reads, with the hint the
 | `/ffm tooltip`, `/ffm autoscan`, `/ffm rescan`, `/ffm auctionator` `<on\|off>` | Four settings of the General tab | Later (the settings page does the same) |
 | `/ffm status`, `/ffm scanlog [n]`, `/ffm held` | What is stored; the last scan attempts; what "Held from the AH" is made of | Diagnosis |
 | `/ffm perf [on\|off]` | How long the last computing took, step by step, and the last ones by kind and by what started them | Diagnosis |
-| `/ffm debug layout` | Every text that reaches past the edge of an open window | Diagnosis |
+| `/ffm debug layout`, `/ffm debug market` | Every text that reaches past the edge of an open window; whether the Market Data AddOn's prices are used, or why not | Diagnosis |
 | `/ffm share`, `/ffm share probe` | Shared market data: whether sharing is on, the channel's state, what was sent and received; a test of how many messages the game lets through | Diagnosis |
 | `/ffm wipe confirm` | Deletes all market data of this realm and faction | Dangerous; its help line is one of FRV-427's texts |
 

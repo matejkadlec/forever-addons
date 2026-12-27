@@ -156,7 +156,7 @@ end
 
 -- How old the bar's price is, of a check or of the latest snapshot; nil without either
 local function PriceAge(form)
-    local last = FM.HouseR().last
+    local last = FM.HouseGear(form.key)
     local at = form.at or last and last.t
     if not IsNumber(at) then return nil end
     local age = math_max(0, FM.Now() - at)

@@ -733,25 +733,25 @@ end
 
 -- Gear variants of the latest snapshot (FRV-200): the time of r.last when it holds them, else nil (a snapshot saved
 -- before 1.53, a scan that read no gear, or a Battle.net feed import without them: an older feed or server, FRV-201)
-function FM.GearSnapshot()
-    local last = FM.R().last
+function FM.GearSnapshot(of)
+    local last = of or FM.R().last
     if type(last) == "table" and type(last.gear) == "table" and type(last.fp) == "table" then return last.t end
     return nil
 end
 
--- One gear item's listings of others in the latest snapshot: { { variant, bonus, buyout, n, band }, ... } (buyout =
--- the cheapest of that variant, n = its auctions, band = the time left of the cheapest). A key without an entry in
--- r.last.gear has one variant "" with the cheapest of its fingerprints not marked "@". nil without gear data or when
--- the snapshot has no auction of others of it
-function FM.GearListings(key)
-    if not FM.GearSnapshot() then return nil end
-    local last = FM.R().last
+-- One gear item's listings of others in the latest snapshot: { { variant, bonus, buyout, n, band, t }, ... } (buyout =
+-- the cheapest of that variant, n = its auctions, band = the time left of the cheapest, t = FM.GearLast's). A key without
+-- an entry in r.last.gear has one variant "" with the cheapest of its fingerprints not marked "@". nil without gear data
+-- or when the snapshot has no auction of others of it. of: another snapshot than the latest (FM.OwnLast's)
+function FM.GearListings(key, of)
+    if not FM.GearSnapshot(of) then return nil end
+    local last, t = FM.GearLast(key, of)
     local list = {}
     local entry = last.gear[key]
     if type(entry) == "string" then
         for variant, min, n, band in string.gmatch(entry, "([%d:]*)=(%w+):(%w+):(%d)") do
             list[#list + 1] = { variant = variant, bonus = FM.GearBonusKey(variant), buyout = Dec(min), n = Dec(n),
-                band = tonumber(band) }
+                band = tonumber(band), t = t }
         end
         return #list > 0 and list or nil
     end
@@ -763,7 +763,7 @@ function FM.GearListings(key)
         if tag ~= "@" and buyout and buyout > 0 then
             n = (n or 0) + 1
             if not best or buyout < best.buyout or (buyout == best.buyout and band > best.band) then
-                best = { variant = "", bonus = "", buyout = buyout, band = band }
+                best = { variant = "", bonus = "", buyout = buyout, band = band, t = t }
             end
         end
     end

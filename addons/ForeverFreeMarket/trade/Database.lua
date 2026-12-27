@@ -130,9 +130,17 @@ end
 
 ---------------------------------------------------------------- one item's numbers
 
+-- best (when you saw the item listed last, nil never), or when the Market Data did if that is later (FRV-817)
+local function PackSeen(key, best)
+    local _, seen
+    if FM.PackLast then _, _, seen = FM.PackLast(key) end
+    return seen and (not best or seen > best) and seen or best
+end
+
 -- The newest time the item was seen listed by others or anyone: its newest record with a price (detail records, AH
--- searches), else the newest daily rollup with one (noon of that day); nil when nothing in 60 days had a price
-local function LastSeen(item, records)
+-- searches), else the newest daily rollup with one (noon of that day), or the Market Data's later one; nil when nothing in
+-- 60 days had a price
+local function LastSeen(item, records, key)
     local best
     for i = #records, 1, -1 do
         local f = records[i]
@@ -147,7 +155,7 @@ local function LastSeen(item, records)
         local t = stamp and ladder and ladder ~= "" and FM.Unstamp(stamp)
         if t and (not best or t > best) then best = t end
     end
-    if best then return best end
+    if best then return PackSeen(key, best) end
     for roll in string_gmatch(type(item.r) == "string" and item.r or "", "[^;]+") do
         local day, nMin = roll:match("^D([^,]*),[^,]*,([^,]*)")
         local d, n = FM.Dec(day), FM.Dec(nMin)
@@ -156,7 +164,7 @@ local function LastSeen(item, records)
             if not best or t > best then best = t end
         end
     end
-    return best
+    return PackSeen(key, best)
 end
 
 -- The numbers of one item as of now: { price, usual, usualDays, usualThen, trend, qty, own, sold12, soldWide, seen }. One parse
@@ -166,7 +174,10 @@ function FM.DatabaseNumbers(key, now, view)
     now = now or Now()
     local item = FM.R().items[key]
     local out = {}
-    if type(item) ~= "table" then return out end
+    if type(item) ~= "table" then
+        if not (FM.PackItem and FM.PackItem(key)) then return out end
+        item = {} -- of the Market Data alone (FRV-817)
+    end
     local records = FM.DetailRecords(item)
     out.price = FM.FreshUnitPrice and FM.FreshUnitPrice(key, records) or nil
     if FM.UsualPrice then
@@ -180,7 +191,7 @@ function FM.DatabaseNumbers(key, now, view)
     -- On AH: the latest snapshot's units, yours among them
     local p = view and view.Get(key)
     if p then out.qty, out.own = p.qty, p.own else out.qty, out.own = 0, 0 end
-    -- C/8h and C/24h: the rate of the last 12 hours, or of the last 3 days (grey) without enough of them
+    -- C/8h and C/24h: the rate of the last 12 hours, or without enough of them of the last 3 days or the Market Data's (grey)
     if FM.SoldPer12h then
         local nowMinutes = math_floor((now - (FM.EPOCH or 0)) / 60)
         local rate = FM.SoldPer12h(key, nowMinutes, WINDOW_12H, records)
@@ -188,10 +199,12 @@ function FM.DatabaseNumbers(key, now, view)
             out.sold12, out.soldWide = rate, false
         else
             rate = FM.SoldPer12h(key, nowMinutes, WINDOW_3D, records)
+            local left = not rate and FM.PackPerDay and FM.PackPerDay(key) -- (the Market Data's days, FRV-817)
+            if left then rate = left / 2 end
             out.sold12, out.soldWide = rate, rate ~= nil
         end
     end
-    out.seen = LastSeen(item, records)
+    out.seen = LastSeen(item, records, key)
     return out
 end
 
@@ -215,8 +228,16 @@ end
 
 ---------------------------------------------------------------- the rows
 
--- The rows match R.items: new items get a row, gone ones lose theirs, every name is read again (an item's name can
--- arrive later). Cheap; runs when the data changed
+-- Reads a row's name again; whether it changed
+local function ReadName(row)
+    local name = FM.GetName(row.key)
+    if name == row.name then return false end
+    row.name, row.lname = name, string_lower(name)
+    return true
+end
+
+-- The rows match R.items and the items of the Market Data (FRV-817): new items get a row, gone ones lose theirs, every name
+-- is read again (an item's name can arrive later). Cheap; runs when the data changed
 local syncedVersion, syncedR
 local function Sync()
     local r = FM.R()
@@ -228,8 +249,9 @@ local function Sync()
     end
     syncedR, syncedVersion = r, version
     local items = type(r.items) == "table" and r.items or {}
+    local more = FM.pack and FM.pack.lines or {}
     local changed = false
-    for key in pairs(items) do
+    local function Item(key)
         local row = D.byKey[key]
         if not row then
             local id = ItemID(key)
@@ -239,16 +261,16 @@ local function Sync()
             D.rows[#D.rows + 1] = row
             changed = true
         end
-        local name = FM.GetName(key)
-        if name ~= row.name then
-            row.name, row.lname = name, string_lower(name)
-            changed = true
-        end
+        if ReadName(row) then changed = true end
+    end
+    for key in pairs(items) do Item(key) end
+    for key in pairs(more) do
+        if not items[key] then Item(key) end
     end
     -- items gone from the data (a forgotten realm bucket, a pruned item): their rows go too
     local kept = {}
     for _, row in ipairs(D.rows) do
-        if items[row.key] then kept[#kept + 1] = row else D.byKey[row.key], changed = nil, true end
+        if items[row.key] or more[row.key] then kept[#kept + 1] = row else D.byKey[row.key], changed = nil, true end
     end
     D.rows = kept
     if changed then
@@ -430,12 +452,13 @@ function FM.DatabaseRow(key)
     return D.byKey[key]
 end
 
--- The client got an item's data: its row's level and vendor price, the table drawn again at most once a second
+-- The client got an item's data: its row's level, vendor price and name, the table drawn again at most once a second
 local pendingRedraw = false
 local function Arrived(itemID, success)
     if FM.IsSecret(itemID) or success == false then return end
     local row = D.byKey[tostring(itemID)]
     if not (row and not row.info and ReadInfo(row)) then return end
+    if ReadName(row) then D.nameVersion = D.nameVersion + 1 end -- (one of the Market Data alone has no saved name)
     Bump()
     if pendingRedraw or not (C_Timer and C_Timer.After) then return end
     pendingRedraw = true

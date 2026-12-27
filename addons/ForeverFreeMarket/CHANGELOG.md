@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.245.1
+
+- New: Forever Free Market reads the prices of a second AddOn, **Forever Free Market [Market Data]**, when you have it. It is not out yet. It brings the last week of prices for every Auction House, from Blizzard's Battle.net API, so a new player has prices, usual prices, Craft's week and picks at his first login and flips after his first scan, without days of scans
+- Your own scans, searches and records always count first, and the prices of Market Data show their age like a scan's
+- Your first scan tells which Auction House is yours. Nothing is guessed: until then Market Data is not used
+- `/ffm debug market` and Settings > About say whether Market Data is used, and if not, why
+
 ## 1.244.1
 
 - **Buying, Selling and Cancelling:** a click on a button that looks enabled now always does something: it goes to the Auction House, or the tab tells you why not. Until now some clicks were lost without a word

@@ -242,7 +242,7 @@ local function Demand(key)
     PP.P.demand[key] = d
     if b.perDay then
         d.perDay = b.perDay
-        d.trusted = d.intervals >= 3 and d.auctions >= 5
+        d.trusted = FM.BuyersProven(b)
         d.source = b.oldStyle and "estimated" or "bought"
     end
     d.avgQty = seen.qty

@@ -6,7 +6,8 @@ name: Market Data
 # zip as the run's artifact, nothing uploaded. Any step that fails ends the run before the upload, so the last good file
 # stays on CurseForge. Agents only ever start the dry run.
 #
-# No schedule yet: the marketplace does not read the data before FRV-817, and switching it on is the maintainer's step.
+# No schedule yet: the marketplace reads the data since the version of FRV-817 (named in its CHANGELOG.md), and switching
+# it on is the maintainer's step.
 
 on:
   workflow_dispatch:

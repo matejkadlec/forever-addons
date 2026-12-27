@@ -379,12 +379,20 @@ function FM.ScanCover(nowMinutes)
     return n, cover, MIN_COVER
 end
 
--- Sold ~12h for the latest numbers: the last 12h, or the last 3 days when 12h has too little coverage
+-- The same rate by the Market Data (FRV-817): what left the house on its average full day; nil without it
+local function PackPer12h(key)
+    local left = FM.PackPerDay and FM.PackPerDay(key)
+    return left and left / 2 or nil
+end
+
+-- Sold ~12h for the latest numbers: the last 12h, or the last 3 days when 12h has too little coverage, or the Market
+-- Data's days when your scans of 3 days have too little
 local function SoldLatest(key, nowMinutes, records)
     records = records or FM.DetailRecords(FM.R().items[key])
     local rate, cover = SoldPer12h(key, nowMinutes, WINDOW_12H, records)
     if rate then return rate, false, cover end
     rate, cover = SoldPer12h(key, nowMinutes, HISTORY_MIN, records)
+    rate = rate or PackPer12h(key)
     return rate, rate ~= nil, cover
 end
 
@@ -392,4 +400,4 @@ end
 TC.CraftRow, TC.AddLostDeposit, TC.Track, TC.EntryMinutes = CraftRow, AddLostDeposit, Track, EntryMinutes
 TC.RefitRows = RefitRows
 TC.PruneHistory, TC.AddHistory, TC.Averages, TC.SoldPer12h = PruneHistory, AddHistory, Averages, SoldPer12h
-TC.SoldLatest = SoldLatest
+TC.SoldLatest, TC.PackPer12h = SoldLatest, PackPer12h

@@ -122,8 +122,13 @@ function FM.HouseR()
 end
 
 -- The latest snapshot's gear listings of an item at the open house (FM.GearListings, core/Store.lua)
-function FM.HouseListings(key)
-    return FM.InHouse(FM.openHouse, FM.GearListings, key)
+function FM.HouseListings(key, of)
+    return FM.InHouse(FM.openHouse, FM.GearListings, key, of)
+end
+
+-- The snapshot those are of, for its time and source (FM.GearLast, core/Realm.lua)
+function FM.HouseGear(key)
+    return FM.InHouse(FM.openHouse, FM.GearLast, key)
 end
 
 -- The live answers of your faction's house ("live", "livePartial", "liveVariant" or "liveMin"), whatever house is open

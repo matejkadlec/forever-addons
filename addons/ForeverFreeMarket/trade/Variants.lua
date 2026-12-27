@@ -305,7 +305,7 @@ end
 local inFeed = { n = {} } -- of = the snapshot, n = { ["key/bonus"] = { ["char:price"] = { price, auctions } } }
 function FM.OwnInFeed(key, bonus)
     local r = FM.HouseR()
-    local last = r.last
+    local last = FM.OwnLast(r) -- (the Market Data's prices may stand before it, FRV-817)
     if inFeed.of ~= last then inFeed = { of = last, n = {} } end
     local later = {} -- what was posted of the item after the snapshot
     for i = #(r.posts or {}), 1, -1 do
@@ -465,7 +465,8 @@ function FM.VariantPrice(key, bonus, partSince)
     end
     -- the feed cannot tell your auctions from others' (a deep scan and a search leave yours out): its cheapest at your
     -- own price is taken for yours
-    local mine = out.ownMin and not out.at and (FM.HouseR().last or {}).source == "api" and from.ladder[1]
+    local source = (FM.HouseGear(key) or {}).source -- (the Market Data's neither)
+    local mine = out.ownMin and not out.at and (source == "api" or source == "pack") and from.ladder[1]
         and from.ladder[1][1] == out.ownMin
     -- (nor does the way back to the last days go under yours while yours is the cheapest, as FM.SellListAt)
     local cheapest = out.ownMin and src == "blend" and out.ownMin <= under

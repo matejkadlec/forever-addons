@@ -376,7 +376,8 @@ function FM.StartTrade(planOnly)
             TC.judgeNow = now
             if FM.ResetWeeks then FM.ResetWeeks(now) end
             Sliced(out.crafts, 30, Safe(function(row) JudgeSell(row) end), function()
-                AddHistory(latestMinutes, "", LadderRows(out.crafts, view))
+                -- a scan's numbers are kept for "Past 3 days"; the Market Data's prices are no scan (FRV-817)
+                if not view.pack then AddHistory(latestMinutes, "", LadderRows(out.crafts, view)) end
                 done()
             end)
         end,

@@ -34,6 +34,10 @@ pawn` names it as an Optional Dependency on CurseForge; without it ForeverFreeMa
 CurseForge has none, ForeverFreeMarket imports nothing then, and its texts name only deep scans and searches
 (`FM.FeedInstalled`, `FM.IfFeed`).
 
+**Forever Free Market [Market Data] is optional** (1.245, FRV-817): the load-on-demand AddOn `ForeverFreeMarket_MarketData`
+with a week of prices of every auction house (Market Data, below); without it ForeverFreeMarket works as before. It is no
+required project of the `.toc` before it has an approved file of the type Release (FRV-1172).
+
 **[Auctionator](https://www.curseforge.com/wow/addons/auctionator) is optional** too: with it, Forever Free Market
 writes its prices into Auctionator's price database after every deep scan, feed import and item search (below, In
 game). That is on by default (the maintainer's decision on FRV-434): untick "Feed Auctionator from Forever
@@ -570,7 +574,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   written into the AddOn's `data/` folder, the reload offer after the AH closed, `/ffm save`, the bag counts of the
   items with full depth `inv`) and the chat alerts for undercuts and buy prices (`/ffm popup`, `/ffm alerts`); their saved keys go at
   load
-* `/ffm` or the key `U` opens the marketplace (`/ffm help` for commands and the help page, below; `/ffm held` prints what the Profit tab's "Held from the AH" is made of; `/ffm scanlog [n]` the last deep scan attempts, below; `/ffm perf` how long computing took, "What a pass computes" below; `/ffm debug layout` the texts outside a window), settings under Options → AddOns → Jim's Forever AddOns → Free Market
+* `/ffm` or the key `U` opens the marketplace (`/ffm help` for commands and the help page, below; `/ffm held` prints what the Profit tab's "Held from the AH" is made of; `/ffm scanlog [n]` the last deep scan attempts, below; `/ffm perf` how long computing took, "What a pass computes" below; `/ffm debug layout` the texts outside a window; `/ffm debug market` whether the Market Data is used, below), settings under Options → AddOns → Jim's Forever AddOns → Free Market
 * No loading line of its own since 1.50 (FRV-176): the shared `[JFA] Jim's Forever AddOns: ...` line of all of Jim's
   Forever AddOns names it, and right under it, at every login and `/reload`, its key line from your current key
   bindings, in its own chat style: "[FFM] Forever Free Market: press U to open the marketplace, Y to open the sniper
@@ -805,6 +809,60 @@ never lists a tab, click or command the AddOn does not have:
     the four Flip strategies), each with the sentence of the tooltip that defines it; those tooltips read the same
     sentence from the help source
   * **Shared data** (1.235, FRV-819): what is sent to the AddOn's other players, what never and what cannot be hidden
+
+## Market Data (1.245, FRV-817: scan/PackReader.lua, scan/MarketData.lua)
+
+A second, optional AddOn, "Forever Free Market [Market Data]", holds a *pack* per auction house: one text with, for each
+item, its newest price, the numbers of the last 72 hours and seven days of averages, lows and units gone. The feed server
+builds it from Blizzard's Battle.net API (format and budget:
+[`services/forever-market-feed/README.md`](../../services/forever-market-feed/README.md#the-market-data-pack); release:
+[`docs/releasing.md`](../../docs/releasing.md#market-data)). It gives a new player prices and a week of history before his
+first scan. Tests: `marketdata_test.lua`.
+
+* **Reading** (`FM.ReadPack`): at login the index loads, then the folder of your region (`GetCurrentRegionName()`) alone. A
+  pack is checked whole before anything of it is used: the format's version, the source, a head that fits together, not
+  from the future, at most 30 days old (Blizzard's terms), every line whole and as many as the head names. One that fails
+  is ignored with its reason (`/ffm debug market`, `/ffm status`, Settings > About). An item's line is turned into numbers
+  when a rule asks for the item; the packs of the other houses leave the memory at once
+* **Which house is yours**: nothing in the client names it (`GetRealmName()` is empty on Forever), which leaves up to four
+  per region and faction. It is told by the prices of your first own scan, as `feed.py`'s `discover_house` does it: of the
+  prices of 10 silver or more that do not end in 0, 50 or 99 copper, how many stand in a pack to the copper. Measured on
+  the maintainer's scans against all 36 packs of 26 December 2026: his house 28% one hour after the scan, 10% after 13
+  hours, 5.8% after 28, 2.0% after 59; every other house at most 1.05%. The house is taken with at least 2%, at least 20
+  such prices and twice the share of the next house, else none is: it is never guessed. It is saved as `R.packHouse`
+  ("eu-110"). A realm found this way can be named in `KNOWN` (scan/MarketData.lua: the server's number in a character's
+  GUID and the faction), so its players need no scan. Your first scan of a session, within a day of the pack, checks the
+  house again: under 2% of at least 500 prices drops it, and the next login looks for it anew
+* **What it fills**, your own data always first (a scan, a search or the Data Feed of the same item and time):
+  * A day without a price of yours takes the pack's average (the usual price, Craft's week, the flip rule's 7 days, the
+    vendor flips' 3 days, the item history). The pack's own day counts from its sixth hour on
+  * The flip rule's 72 hours (usual price, units listed, swing) while your records hold fewer than 24 scans of the item,
+    from a pack of at least 24 snapshots of it, at most 48 hours old
+  * A material's average of 8 hours (FRV-196) while you have fewer than 3 prices in 24 hours
+  * Buyers a day (Picks, Flip, Farm, Level up, Expected result) while your scans of the item cover less than 24 hours and
+    show no 3 scans with buys: 30% of what left the house on its full days, an estimate (a feed cannot tell a purchase
+    from a cancelled auction). Picks trusts it when units left on 3 days at least. Sold ~12h: half a day's units that left
+  * The last price of an item, when its day is later than your last one
+* **The newest prices** stand in for a snapshot of yours that is missing or at least 12 hours older (`FM.STAND_IN_AGE`):
+  `R.last` is then `{ source = "pack", t = the pack's time, own = your snapshot }`, for the session alone. The status line
+  says "Market Data Xh Ym ago", and every age on the screen counts from the pack's time. An item's listings are estimated
+  from its cheapest price, the units within 5% of it, the units listed and the usual price. Your own auctions are taken
+  out only where the pack can hold them (`OwnAt`, `TakeOwn`): the running rows of your last lists and the posts no list
+  tells of, without one that had run out, sold, expired or was cancelled by the pack's time, a stack of which a part had
+  sold since the list, one posted later (all units of its post), one without a buyout, and one under the pack's cheapest
+  price (it was gone by then). With none of yours at the cheapest price, one unit there stays somebody else's. What sold
+  while you were offline no log tells. Never from them: a flip (there is nothing at the price any more to count on;
+  Flip's empty text says to open the Auction House), the comparison with your next scan, a price watch, the craft
+  history, "seen on the AH" of your own auctions. A pack does not say which "of the ..." variant a price is of, so gear your own snapshot tells variants of
+  (also gear not checked for them yet, as after a new player's first scan) keeps that snapshot's listings with its age
+  (`FM.GearLast`: Upgrades, the Gear views, Selling and a variant's row on Buying; the line above Upgrades' list names
+  both ages), while the pack still has the item. Any other counts as a listing whose variant is not known
+* **Saved data**: `R.packHouse` and nothing else. The logout puts your own snapshot back before the game saves
+  (`FM.PackLogout`), and one ever left behind is taken out at load. Measured on the maintainer's data (8,021 items): the
+  same session with and without the pack differs in that one line
+* **What it costs** (lua5.1, the maintainer's data and house of 7,913 items, 0.9 MB of text): 0.04 to 0.06 s to load the
+  region's folder and 0.1 s to read the pack at login, 0.17 s more when its prices stand in; 1 to 2 MB of memory. Not yet
+  verified in game: that `GetCurrentRegionName()` answers "EU" there, and the login's time
 
 ## Shared channel (1.235, FRV-819: share/)
 
@@ -2260,7 +2318,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * Every checkbox of the table and its dialogs has its text first, the box after it ("Keep edits [x]"),
     like the number boxes ("Picks [3]"); a click on the text toggles it too (`FM.TextCheck`). The budget row's two
     checkboxes sit after their boxes ("Invest [90] % [x]", "| [g] [s] [c] [ ]", 1.35).
-* Title bar, right: "Latest snapshot Xh Ym ago" (deep scan or Battle.net snapshot, whichever is newer; 1.98, FRV-27:
+* Title bar, right: "Latest snapshot Xh Ym ago" (deep scan or Battle.net snapshot, whichever is newer; "Market Data Xh Ym
+  ago" while the Market Data's prices stand in for them, 1.245, FRV-817; 1.98, FRV-27:
   the age white, yellow from 2 hours, red from 8, `FM.SNAPSHOT_OLD` / `FM.SNAPSHOT_STALE` in ui/table/Layout.lua, and
   a tooltip on hover over the line that says what that age means for the prices; on the Watchlist its own status
   line), right next to the first control there: Auto-refresh, or the `?` on a tab without it (1.209.4, FRV-794; until
@@ -5924,7 +5983,8 @@ One key presses the main button of the tab of ours shown in the Auction House wi
 
 ## Items tab (1.84, FRV-77: trade/Database.lua, ui/Database.lua; "Database" until 1.88)
 
-Every item ForeverFreeMarket has prices for (deep scans, the Battle.net feed, your AH searches: `R.items`), whatever its
+Every item ForeverFreeMarket has prices for (deep scans, the Battle.net feed, your AH searches: `R.items`; and the Market
+Data's items, 1.245, FRV-817, whose names come from the client and are not saved), whatever its
 profit, to look any item up by name. Ignored items are listed too, marked "(ignored)". The tab is the last of the
 Overview group; its tooltip says what it holds.
 

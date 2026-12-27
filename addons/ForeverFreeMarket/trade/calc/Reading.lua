@@ -24,9 +24,9 @@ TC.reader = nil
 -- change or an AH search, and an item's records change only with a scan or a feed import. So its signals are kept while
 -- the snapshot and its record and rollup strings are the same, and they are those of the snapshot's moment (as
 -- FRV-137's backtest read them), not of the pass's
-local flipSignals = { t = nil, items = {} }
+local flipSignals = { t = nil, pack = nil, items = {} } -- (pack: the Market Data in use, FRV-817)
 local function FlipSignalsOf(key, t, p, records)
-    if flipSignals.t ~= t then flipSignals.t, flipSignals.items = t, {} end
+    if flipSignals.t ~= t or flipSignals.pack ~= FM.pack then flipSignals.t, flipSignals.pack, flipSignals.items = t, FM.pack, {} end
     local item = FM.R().items[key]
     local d, rolls = item and item.d, item and item.r
     local e = flipSignals.items[key]
@@ -74,7 +74,7 @@ local function Reading(key, endT, hours)
     e.days = DayAverages(lows)
     e.history = HistoryOf(e.days, usual, lows.today)
     e.sold12, e.soldWide = SoldLatest(key, pr.nowMinutes, records)
-    e.demand = DemandOf(records, pr.nowMinutes)
+    e.demand = DemandOf(records, pr.nowMinutes, key)
     local p = pr.view.Get(key)
     if FlipItem(key, p) then FlipSignalsOf(key, pr.view.t, p, records) end
     pr.items[key] = e
@@ -85,7 +85,7 @@ end
 -- now (Picks' Demand, Learn's days to pay back)
 function FM.ItemDemand(key, nowMinutes)
     local e = TC.reader and TC.reader.nowMinutes == nowMinutes and Reading(key)
-    return e and e.demand or DemandOf(FM.DetailRecords(FM.R().items[key]), nowMinutes)
+    return e and e.demand or DemandOf(FM.DetailRecords(FM.R().items[key]), nowMinutes, key)
 end
 
 -- The usual price of an item at now and the days it comes from (UsualPrice's first and 4th value): the pass's when that

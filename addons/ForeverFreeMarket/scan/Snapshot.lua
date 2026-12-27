@@ -404,7 +404,7 @@ function FM.FinalizeSnapshot(snap, onDone)
     local r = FM.R()
     local now = snap.t
     local nowMinutes = MinutesOf(now)
-    local prev = r.last
+    local prev = FM.OwnLast(r)
     local gap = prev and prev.t and (now - prev.t) or nil
     local useDiff = gap and gap > 0 and gap <= FM.LIMITS.diffMaxGapHours * 3600 and type(prev.fp) == "table"
     local gapMinutes = useDiff and math_floor(gap / 60 + 0.5) or nil
@@ -520,6 +520,11 @@ function FM.FinalizeSnapshot(snap, onDone)
                 .. (snap.firstAuto and FirstAutoText() or ""), snap.firstAuto and (FM.SLASH_COMMAND .. " options") or nil)
         end
         FM.TimingDone(timing)
+        -- which house the Market Data's prices are to be of, told by this scan (scan/MarketData.lua, FRV-817)
+        if FM.PackScanned and not snap.house and not leaving then
+            local ok, err = pcall(FM.PackScanned, r)
+            if not ok and geterrorhandler then geterrorhandler()(err) end
+        end
         if snap.house then
             -- the plan, the rows and the price watches are your faction's: nothing of theirs moved. The pages in the
             -- Auction House window show it

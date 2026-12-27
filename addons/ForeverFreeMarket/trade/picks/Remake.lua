@@ -765,7 +765,7 @@ end
 function FM.VendorFlipSizer(ctx)
     local s = FM.GetSettings()
     local lag = ctx.view.source == "api" and FEED_LAG or SNAPSHOT_LAG
-    local listings, listInfo = FM.OwnListings(ctx.view.t and ctx.view.t - lag or nil)
+    local listings, listInfo = FM.OwnListings(ctx.view.t and not ctx.view.pack and ctx.view.t - lag or nil)
     local circPct, firstPct = tonumber(s.tableCircPct), tonumber(s.tableFirstPct)
     local state = { view = ctx.view, now = ctx.now, nowMinutes = ctx.nowMinutes, today = DayOf(ctx.now), demand = {},
         listings = listings, listInfo = listInfo, yours = {}, book = FM.ListingsRecord(ctx.nowMinutes),

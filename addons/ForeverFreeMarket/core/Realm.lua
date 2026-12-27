@@ -363,3 +363,48 @@ function FM.R()
     if FM.houseScope and r then return FM.HouseView(r) end
     return r
 end
+
+---------------------------------------------------------------- your own newest snapshot
+
+-- R.last is the newest prices: your scan's or the Data Feed's, or for the session a stand-in made of the Market Data's
+-- (source "pack", scan/MarketData.lua, FRV-817), which keeps yours in its field own. What must be yours asks here: the scan
+-- the next one is compared with, the listings your auctions stand among, what the price watches check. nil without one
+function FM.OwnLast(r)
+    local last = type(r) == "table" and r.last
+    if type(last) == "table" and last.source == "pack" then last = last.own end
+    return type(last) == "table" and last or nil
+end
+
+-- Whether an entry of a snapshot's gear tells "of the ..." variants of an item: bonus IDs, of gear that was not checked and
+-- found without variants (as FM.IsVariant, trade/Variants.lua)
+local function TellsVariants(key, entry)
+    if type(entry) ~= "string" or not (FM.HasVariants(key) or FM.SuffixUnknown and FM.SuffixUnknown(key)) then return false end
+    for variant in entry:gmatch("([%d:]*)=") do
+        if FM.GearBonusKey(variant) ~= "" then return true end
+    end
+    return false
+end
+
+-- The snapshot an item's gear listings are read from: of, else the newest prices, but behind a stand-in your own for an item
+-- that both list and yours tells "of the ..." variants of, since a pack does not say which variant a price is of. Second
+-- value then: its time, older than the newest prices'
+function FM.GearLast(key, of)
+    local last = of or FM.R().last
+    local own = not of and type(last) == "table" and last.source == "pack" and last.own
+    if own and type(own.gear) == "table" and type(own.fp) == "table" and own.fp[key] and last.fp[key] and TellsVariants(key, own.gear[key]) then
+        return own, own.t
+    end
+    return last
+end
+
+FM.STAND_IN_AGE = 12 * 3600 -- the Market Data's prices stand in for a snapshot this much older than they are
+
+-- A snapshot of yours that came in: the newest prices from now on, or behind a stand-in that much newer than it
+function FM.KeepLast(r, last)
+    local now = r.last
+    if type(now) == "table" and now.source == "pack" and now.t - last.t >= FM.STAND_IN_AGE then
+        now.own = last
+    else
+        r.last = last
+    end
+end

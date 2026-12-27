@@ -89,7 +89,9 @@ local function Status()
     FM.Print("Items tracked:", FM.FormatCount(items) .. " (" .. FM.FormatCount(deep) .. " with full depth)")
     -- Auctionator's scans only where there are any (FRV-427: a player may not have Auctionator)
     FM.Print("Scans in the last 24h:", deep24 .. " deep" .. (browse24 > 0 and (", " .. browse24 .. " Auctionator") or ""))
-    FM.Print("Last deep scan:", r.last and r.last.t and (FM.FormatAge(now - r.last.t) .. " ago") or "never")
+    local own = FM.OwnLast(r)
+    FM.Print("Last deep scan:", own and own.t and (FM.FormatAge(now - own.t) .. " ago") or "never")
+    if FM.PackStatus then FM.Print("Market Data:", FM.PackStatus()) end -- (FRV-817, scan/MarketData.lua)
     -- the gear variants of the latest snapshot (FRV-200): its listings of others and the gear items they belong to
     local gearText = "none yet"
     if FM.GearSnapshot() then
@@ -249,14 +251,19 @@ local function Perf(arg)
     for _, line in ipairs(FM.TimingLines()) do print("  " .. ORANGE .. line .. "|r") end
 end
 
--- /ffm debug layout: texts that reach past their window's edge (FRV-793, core/FitText.lua)
+-- /ffm debug layout: texts that reach past their window's edge (FRV-793, core/FitText.lua); /ffm debug market: whether the
+-- Market Data is used, or why not (FRV-817, scan/MarketData.lua)
 local function Debug(arg)
     if (arg or "") == "" then
-        FM.PrintError("Failed to execute command. Wrong number of arguments for 'debug' (expected 1: layout)")
+        FM.PrintError("Failed to execute command. Wrong number of arguments for 'debug' (expected 1: layout or market)")
+        return
+    end
+    if arg == "market" then
+        FM.Print("Market Data:", FM.PackStatus())
         return
     end
     if arg ~= "layout" then
-        FM.PrintError("Failed to execute command. Invalid argument '" .. arg .. "' for 'debug' (expected layout)")
+        FM.PrintError("Failed to execute command. Invalid argument '" .. arg .. "' for 'debug' (expected layout or market)")
         return
     end
     FM.PrintLayout()

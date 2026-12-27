@@ -109,7 +109,7 @@ local function UpdatePanel(row, form)
             .. (from.p and from.p.partial and "+" or "") .. " listed" .. (yours > 0 and (", " .. FM.FormatCount(yours) .. " yours") or "")
         empty = row.p.short and "The AH sent only the cheapest part of a long list, without this variant." or "None listed."
     else
-        local last = FM.HouseR().last
+        local last = FM.HouseGear(row.key)
         info = lines[1] and last and last.t and ("Snapshot of " .. FM.FormatAge(FM.Now() - last.t) .. " ago  ·  not checked live")
             or "Not seen on the AH yet"
         empty = "No listings seen yet."
