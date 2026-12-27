@@ -23,6 +23,10 @@
 --   * options.batch: an answer brings so many rows, the list is not whole until the rest was asked for
 --   * w.raises: the client refuses a call with a Lua error, once or until it is nil; bidNeedsList = "key": a PlaceBid for
 --     another variant than the one searched last does nothing; w.nextMute of a number: silent, and answered all the same
+--   * your auctions as a test names them (ID, time left, sold, variant), one that runs out, a list that is not whole yet, what a
+--     cancel costs; w.nextUnheard: done and never told; w.Hold: a throttle that stays busy
+--   * bags with variants and bound units: a post takes its own variant; deposits of the test's own
+--   * options.replicates: the full scan's list, at most every 15 minutes
 --   * w.Click gives a hidden or disabled button no OnClick; a restricted call outside a click is recorded
 
 local H = require("harness")
@@ -566,4 +570,103 @@ H.test("test AH: what a row can say besides its price: no bids, units of yours i
     w.Search(GLADIUS, 10, BOAR)
     H.eq(Row(BOAR, 1).itemLink:find("of the Gorilla", 1, true) ~= nil, true, "its link")
     H.eq(pcall(w.OtherPosts, GLADIUS, 100, 1, "Other", { id = 11 }), false, "an ID the server had")
+end)
+
+H.test("test AH: your auctions: a named ID, the time left, a sold part, a variant, one that runs out, a list not whole yet", function()
+    local w = Gear({ seed = 28 })
+    w.MyAuction(HERB, 90, 15, 8, { id = 701, left = 80000 })
+    w.MyAuction(HERB, 90, 5, 8, { id = 701, left = 1800, sold = true })
+    w.MyAuction(GLADIUS, 5000, 1, 8, { id = 702, variant = BOAR })
+    H.eq(pcall(w.MyAuction, HERB, 90, 1, 8, { id = 701 }), false, "an ID the server had")
+    w.api.QueryOwnedAuctions({ { sortOrder = 1, reverseSort = false } })
+    H.same(w.Calls("QueryOwnedAuctions")[#w.Calls("QueryOwnedAuctions")].args[1], { { sortOrder = 1, reverseSort = false } }, "the sorts asked with")
+    w.Settle()
+    local function Rows()
+        local rows = {}
+        for i = 1, w.api.GetNumOwnedAuctions() do
+            local row = w.api.GetOwnedAuctionInfo(i)
+            rows[i] = row.auctionID .. ":" .. row.quantity .. ":" .. row.status .. ":" .. row.buyoutAmount
+        end
+        return rows
+    end
+    H.same(Rows(), { "701:15:0:90", "702:1:0:5000", "701:5:1:450" }, "running, running, sold")
+    H.eq(math.abs(w.api.GetOwnedAuctionInfo(1).timeLeftSeconds - 80000) < 2, true, "time left")
+    H.eq(w.api.GetOwnedAuctionInfo(2).itemLink, w.Link(GLADIUS, BOAR), "the variant's link")
+    w.o.ownedPart = 1
+    H.same({ #Rows(), w.api.GetOwnedAuctionInfo(2) == nil, w.api.HasFullOwnedAuctionResults() }, { 1, true, false }, "not whole yet")
+    w.o.ownedPart = false
+    H.same({ #Rows(), w.api.HasFullOwnedAuctionResults() }, { 3, true }, "whole")
+    H.eq(w.MyExpires(702), true, "it runs out")
+    H.eq(w.Owned(10), true, "the list is asked for again")
+    H.same({ #Rows(), w.mail[#w.mail].why }, { 2, "expired" }, "rows, mail")
+end)
+
+H.test("test AH: a cancel can cost gold, be forbidden, or happen without a word; the throttle can stay busy", function()
+    local w = World({ seed = 29 })
+    local a, b, c = w.MyAuction(HERB, 90, 5), w.MyAuction(HERB, 91, 5), w.MyAuction(HERB, 92, 5)
+    w.Owned(10)
+    w.cancelCosts[a.id], w.cannotCancel[c.id] = 250, true
+    H.same({ w.api.GetCancelCost(a.id), w.api.GetCancelCost(b.id) }, { 250, 0 }, "what it costs")
+    H.same({ w.api.CanCancelAuction(a.id), w.api.CanCancelAuction(c.id) }, { true, false }, "whether it can")
+    local money = w.money
+    w.api.CancelAuction(a.id)
+    w.Settle(10)
+    H.same({ money - w.money, #w.server.cancelled }, { 250, 1 }, "gold, cancelled")
+    w.nextUnheard.cancel = true
+    H.eq(Count(w, "AUCTION_CANCELED", function() w.api.CancelAuction(b.id) w.Run(1) end), 0, "no word")
+    H.same({ #w.server.cancelled, w.api.CanCancelAuction(b.id) }, { 2, true }, "cancelled, and the client still lists it")
+    w.Settle(10)
+    w.Hold(true)
+    H.eq(w.api.IsThrottledMessageSystemReady(), false, "busy")
+    w.api.CancelAuction(c.id)
+    w.Run(20)
+    H.eq(#w.server.cancelled, 2, "it waits")
+    w.Hold(false)
+    w.Settle(10)
+    H.eq(#w.server.cancelled, 3, "and goes out")
+    w.Hold(true)
+    w.Hold(false)
+    H.eq(w.api.IsThrottledMessageSystemReady(), true, "free again")
+end)
+
+H.test("test AH: a post takes the units of its own variant, never bound ones; the deposit can be the test's own", function()
+    local w = Gear({ seed = 30, deposit = function(_, duration, n) return 100 * duration * n end, depositTaken = function() return 7 end })
+    w.Give(GLADIUS, 2, { variant = BOAR })
+    w.Give(GLADIUS, 1, { variant = GORILLA })
+    w.Give(GLADIUS, 1, { variant = BOAR, bound = true })
+    local function Loc(slot) return w.env.ItemLocation:CreateFromBagAndSlot(0, slot) end
+    H.same({ w.api.GetAvailablePostCount(Loc(1)), w.api.GetAvailablePostCount(Loc(3)) }, { 2, 1 }, "units of the slot's variant")
+    H.same({ w.api.IsSellItemValid(Loc(1)), w.api.IsSellItemValid(Loc(4)), w.api.GetItemKeyFromItem(Loc(3)).itemSuffix }, { true, false, GORILLA }, "slots")
+    w.notLoaded[GLADIUS] = true
+    H.eq(w.api.GetItemCommodityStatus(Loc(1)), 0, "unknown")
+    w.notLoaded[GLADIUS] = nil
+    H.same({ w.api.GetItemCommodityStatus(Loc(1)), w.api.CalculateItemDeposit(Loc(1), 3, 2) }, { 1, 600 }, "an item, and its deposit")
+    local money = w.money
+    Post(w, "PostItem", 3, 1, 9000)
+    w.Settle(10)
+    H.same({ money - w.money, w.server.posted[1].variant, InBags(w, GLADIUS) }, { 7, GORILLA, 3 }, "gold, posted, left")
+    w.Lacks("CalculateItemDeposit")
+    H.eq(w.api.CalculateItemDeposit, nil, "a client without the calculator")
+end)
+
+H.test("test AH: the full scan's list, once in 15 minutes", function()
+    local w = Gear({ seed = 31, replicates = true })
+    w.OtherPosts(HERB, 90, 20)
+    w.OtherPosts(GLADIUS, 5000, 2, "Other", { together = true, variant = BOAR })
+    w.OtherPosts(SACK, 700, 1, "Other", { listed = { name = "" } })
+    w.MyAuction(SACK, 600, 1)
+    w.api.ReplicateItems()
+    w.api.ReplicateItems()
+    w.Run(15)
+    H.eq(w.fired.REPLICATE_ITEM_LIST_UPDATE, 1, "answers to two requests")
+    local rows, you = {}, w.env.UnitName("player")
+    for i = 0, w.api.GetNumReplicateItems() - 1 do
+        local name, _, count, _, _, _, _, _, _, buyout, _, _, _, owner, _, _, id = w.api.GetReplicateItemInfo(i)
+        rows[#rows + 1] = table.concat({ name, count, buyout, owner == you and "you" or tostring(owner), id }, "|")
+    end
+    H.same(rows, { "Test Herb 1|20|1800|nil|9001", "Gladius of the Boar|1|5000|nil|2488", "Gladius of the Boar|1|5000|nil|2488", "|1|700|nil|4499",
+        "Huge Brown Sack|1|600|you|4499" }, "its rows")
+    H.same({ w.api.GetReplicateItemLink(1), w.api.GetReplicateItemTimeLeft(1), w.api.GetReplicateItemInfo(9) }, { w.Link(GLADIUS, BOAR), 2 }, "link, time")
+    w.unnamed = true
+    H.same({ (w.api.GetReplicateItemInfo(0)), w.api.GetReplicateItemLink(0):match("%[.-%]") }, { "", "[]" }, "not loaded yet")
 end)

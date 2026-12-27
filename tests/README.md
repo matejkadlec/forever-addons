@@ -1011,13 +1011,15 @@ The defaults (`AH.DEFAULTS`) are the measured AH on a good hour, without a fault
 | `strict` | A Lua error of the AddOn ends the test at once, for a test that does not read `w.errors` | off for `AH.New`; `AH.With` always does | |
 | `items` | More items of the AH, `[id] = { name, stack, ... }` as in `AH.ITEMS`; `AH.Goods({ [2319] = "Medium Leather" })` makes them from names | none | |
 | `delay` | `[kind]` = shortest, median and longest seconds to an answer | `search` 0.09 / 0.15 / 0.68, `quote` 0.10 / 0.15 / 0.60, `confirm` 0.11 / 0.20 / 0.77, `bid` 0.20 / 0.46 / 1.20 | measured (FRV-617; `bid`: FRV-1035) |
-| | | `browse`, `post`, `cancel` 0.15 / 0.30 / 1.00, `owned` 0.10 / 0.25 / 0.90 | assumed |
+| | | `browse`, `post`, `cancel` 0.15 / 0.30 / 1.00, `owned` 0.10 / 0.25 / 0.90, `replicate` 1 / 3 / 10 | assumed |
 | `throttleWait` | Seconds from an answer until the next message may go | 0.32 to 0.52 | measured (FRV-617) |
 | `silentFree` | Seconds until the throttle frees itself after a message nobody answered | 5 | assumed |
 | `busy` | `[kind]` = what a call on a busy throttle does: `"waits"`, `"dropped"` (with its event) or `"lost"` (no event) | `"waits"`, one message at most: a newer call drops the one that waits (`AH.BUSY`) | that it waits: measured for `quote`, `confirm`, `bid` and `cancel` (FRV-617, FRV-1035). That only one does: measured for `cancel` alone (five in a second, four dropped, 2026-12-20). `search`, `browse`, `owned`, `post`: assumed; Blizzard's page and Auctionator never send a post then |
 | `dropChance`, `w.nextDrop` | A call on a busy throttle is dropped | 0 | measured: never in 595 events of purchases (FRV-617); seen for cancels |
 | `mute`, `w.nextMute[kind]` | The client takes a call and does nothing: no event, nothing sent (`w.nextMute[kind] = seconds`: it only seems so, the server answers after that time: assumed) | 0 | measured: 61 of 513 searches, 4 of 18 buyouts (FRV-1035). Other kinds: assumed |
 | `lost`, `w.nextLost[kind]` | A message that went out is never answered, and nothing happens | 0 | measured: 12 of 513 searches (FRV-1035). Other kinds: assumed |
+| `w.nextUnheard[kind]` | The server does it and no word of it ever comes (a post, a cancel, a bid, a confirm) | never | assumed |
+| `w.Hold(true)` | Someone else's message is on its way: the throttle stays busy until `w.Hold(false)` | | source (`IsThrottledMessageSystemReady`) |
 | `late`, `w.nextLate[kind]` | The server handles the message only after that many seconds | 0 | assumed: no answer later than 1.2 s was seen |
 | `lateFor` | From how many to how many seconds, for `late` | 4 to 40 | assumed |
 | `w.nextRefuse[kind]` | The server answers with that error and does nothing | | source (`AUCTION_HOUSE_SHOW_ERROR` names no request) |
@@ -1028,9 +1030,17 @@ The defaults (`AH.DEFAULTS`) are the measured AH on a good hour, without a fault
 | `bidNeedsList` | A `PlaceBid` for an auction of another item than the one searched last does nothing; `"key"`: also one of another key of that item, such as another variant's | on | measured (FRV-1123); `"key"`: assumed |
 | `quoteDearer`, `w.nextDearer` | A commodity's quote is that much dearer a unit than its list | 0 | measured: 14 of 208 quotes were dearer (FRV-1035); by how much: assumed |
 | `confirmKeepsQuote` | A confirm that has left is answered by the quote it left with, whatever the client starts or cancels meanwhile | off | assumed |
+| the next bid | It has to be 5% over the highest one, at least 1 copper; raising your own highest bid is refused with `DoubleBid` | always | assumed (only the error's number is from Blizzard's source) |
 | `bidAnswer` | The event that tells of a bid taken under the buyout: `"notification"`, `"formatted"`, `"list"` (`BIDS_UPDATED`), `"completed"` or `"none"` | `"notification"` | assumed: which one the client sends is open ([`docs/forever-api-notes.md`](../docs/forever-api-notes.md)), so a test of a bid goes through all of them |
 | `bidTellsMoney` | `PLAYER_MONEY` fires for the gold a bid takes | on | assumed |
 | `batch` | `["item"]`, `["commodity"]`, `["browse"]` = the rows an answer brings at most: `HasFull...Results` is false until the `RequestMore...` calls brought the rest | every row at once | source; how many rows: nobody knows |
+| `ownedPart` | The client has only that many rows of the list of your auctions and `HasFullOwnedAuctionResults` is false, until `w.o.ownedPart` is `false` again | off | seen: lists that lacked auctions (FRV-1040); how the rest comes: assumed |
+| `replicates` | `ReplicateItems` is answered with every auction there is, at most every 15 minutes; a row's `listed = { name, link }` is what the list says of it | off: the client lacks `GetReplicateItemInfo`, so no deep scan starts by itself | the 15 minutes and that only your own auctions have a seller: measured ([`docs/forever-api-notes.md`](../docs/forever-api-notes.md)) |
+| `deposit` | `function(item, length, units)`: what the calculator says of a post | a share of the vendor's price | assumed |
+| `depositTaken` | The same for the gold a post really takes | what the calculator says | assumed |
+| `w.cancelCosts[id]`, `w.cannotCancel[id]` | What a cancel costs, and that the client does not allow it | 0, allowed | source (`GetCancelCost`, `CanCancelAuction`) |
+| `w.notLoaded[item]` | The client has not loaded the item: `GetItemCommodityStatus` is `Unknown` | loaded | source |
+| `w.Lacks(function)` | The client does not have that function | | |
 | `w.unnamed` | The client has not loaded the items' names yet (`GetItemKeyInfo` gives nil) | off | source (`Nilable`) |
 | `w.nextBlocked[function]` | The client does not allow the next start or confirm of a commodity's purchase, or the next `PlaceBid` (`"BLOCKED"`, `"FORBIDDEN"`): its event comes while the call runs, nothing is sent | never | assumed; the AddOn reads it so (`scan/sniper/Buying.lua`) |
 | `w.raises[function]` | The client refuses a call with a Lua error: `"once"` the next one, `true` every one until it is `nil` | never | assumed; the AddOn guards its calls with `pcall` |
