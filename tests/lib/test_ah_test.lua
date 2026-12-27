@@ -21,6 +21,8 @@
 --     bid is the highest already; another player's higher bid ends it. An auction without a buyout takes bids only
 --   * an "of the ..." variant is found by its own key alone and has its row in a browse, its name and its link
 --   * options.batch: an answer brings so many rows, the list is not whole until the rest was asked for
+--   * w.raises: the client refuses a call with a Lua error, once or until it is nil; bidNeedsList = "key": a PlaceBid for
+--     another variant than the one searched last does nothing; w.nextMute of a number: silent, and answered all the same
 --   * w.Click gives a hidden or disabled button no OnClick; a restricted call outside a click is recorded
 
 local H = require("harness")
@@ -523,4 +525,45 @@ H.test("test AH: options.batch brings a list in parts, and units under one aucti
     w.Settle()
     H.same({ #w.api.GetBrowseResults(), w.api.HasFullBrowseResults(), w.fired.AUCTION_HOUSE_BROWSE_RESULTS_ADDED }, { 2, true, 1 },
         "browse rows, whole, told")
+end)
+
+H.test("test AH: a call refused with a Lua error, once or every time, sends nothing", function()
+    local w = Gear({ seed = 25 })
+    local key = w.api.MakeItemKey(GLADIUS, 22)
+    w.raises.SendSearchQuery = "once"
+    H.same({ (pcall(w.api.SendSearchQuery, key)), (pcall(w.api.SendSearchQuery, key)) }, { false, true }, "once")
+    w.Settle()
+    w.raises.SendSearchQuery = true
+    H.same({ (pcall(w.api.SendSearchQuery, key)), (pcall(w.api.SendSearchQuery, key)) }, { false, false }, "every time")
+    H.same({ #w.Calls("SendSearchQuery"), w.fired.AUCTION_HOUSE_THROTTLED_MESSAGE_SENT }, { 4, 1 }, "calls, sent")
+end)
+
+H.test("test AH: a bid can need the list of the auction's own key, and a silent one can be answered late", function()
+    for _, case in ipairs({ { true, 1 }, { "key", 0 } }) do
+        local w = Gear({ seed = 26, bidNeedsList = case[1] })
+        local a = w.OtherPosts(GLADIUS, 5000, 1, "Seller", { variant = BOAR })
+        w.Search(GLADIUS, 10, GORILLA)
+        PlaceBid(w, a.id, 5000)
+        H.eq(#w.server.bought, case[2], tostring(case[1]) .. ": bought with the other variant's list")
+        w.Search(GLADIUS, 10, BOAR)
+        w.nextMute.bid = 3
+        w.List(GLADIUS, { { 5000, 1, variant = BOAR, id = 77 } })
+        local sent = Count(w, "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", function() PlaceBid(w, 77, 5000) end)
+        H.same({ sent, #w.server.bought }, { 0, case[2] }, "silent")
+        w.Run(3.1)
+        H.eq(#w.server.bought, case[2] + 1, "bought all the same")
+    end
+end)
+
+H.test("test AH: what a row can say besides its price: no bids, units of yours in it, a link of another variant", function()
+    local w = Gear({ seed = 27 })
+    w.List(GLADIUS, { { 100, 1, id = 11, bid = false }, { 110, 3, id = 12, together = true, mine = true, seller = "Other" },
+        { 120, 1, id = 13, variant = BOAR, shows = GORILLA } })
+    local function Row(variant, i) return w.api.GetItemSearchResultInfo(w.api.MakeItemKey(GLADIUS, 22, variant), i) end
+    w.Search(GLADIUS)
+    H.same({ Row(0, 1).auctionID, Row(0, 1).minBid == nil, PlaceBid(w, 11, 50) }, { 11, true, 1 }, "takes no bid")
+    H.same({ Row(0, 2).containsOwnerItem, Row(0, 2).owners }, { true, { "player", "Other" } }, "yours and another's")
+    w.Search(GLADIUS, 10, BOAR)
+    H.eq(Row(BOAR, 1).itemLink:find("of the Gorilla", 1, true) ~= nil, true, "its link")
+    H.eq(pcall(w.OtherPosts, GLADIUS, 100, 1, "Other", { id = 11 }), false, "an ID the server had")
 end)

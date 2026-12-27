@@ -1,6 +1,6 @@
 -- ForeverFreeMarket scan/ItemList.lua with the Buying tab, the search queue and the flip check, end to end (FRV-1123): the
--- client sells an auction only from its last item search. The whole AddOn on a clock the test steps, with a stubbed AH that
--- takes a PlaceBid only for an auction of the item searched last, else does nothing at all, as the live client did.
+-- client sells an auction only from its last item search. The whole AddOn at the test Auction House (tests/lib/test_ah.lua),
+-- which takes a PlaceBid only for an auction of the item searched last, else does nothing at all, as the live client did.
 -- Rules:
 --   * while an item sold per auction is selected no flip check, Undercut scan or Check all goes out and the sniper rests,
 --     until 60 s after the last click on the tab, the tab hidden or a stackable item selected; your own click on Check all goes
@@ -11,168 +11,73 @@
 --   * Need 1 never buys two, also when the answer to such a click comes late after all
 --   * several auctions in a row: one click each, none waits for a search
 --   * R.buyLog has what the client's list was at the click
--- Whether the live client works like this stub is the in-game test's job.
+-- Whether the live client works like the test AH is the in-game test's job.
 
 local H = require("harness")
 local UI = require("ui_stubs")
-local AH = require("ah_window")
+local AH = require("test_ah")
+local Window = require("ah_window")
 
-local ADDON = "addons/ForeverFreeMarket"
 local SWORD, BELT, CLOTH, FLIP = 2488, 4500, 2589, 4499
-local NAMES = { ["2488"] = "Gladius", ["4500"] = "Traveler's Belt", ["2589"] = "Linen Cloth", ["4499"] = "Huge Brown Sack" }
 
 local function Plain(text)
     return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
 
--- w.auctions[item] = its auctions { id, buyout, quantity (nil: 1), minBid }; w.sent = the searched items; w.bids = each
--- PlaceBid { id, taken }; w.bought = the auctions sold. ah.ignore = so many calls the client does nothing with;
--- ah.late = seconds after which an ignored call is answered all the same; ah.answer = seconds to a taken call's answer
-local function World()
-    local FM, env = H.LoadAddon(ADDON, {})
-    UI.Install(env)
-    local w = { FM = FM, env = env, sent = {}, bids = {}, bought = {}, lines = {}, auctions = {}, answer = 0.3, ignore = 0 }
-    local timers, tickers = {}, {}
-    env.C_Timer.After = function(delay, fn) timers[#timers + 1] = { at = env.clock + (tonumber(delay) or 0), fn = fn } end
-    env.C_Timer.NewTicker = function(every, fn)
-        local t = { every = every, fn = fn, at = env.clock + every }
-        tickers[#tickers + 1] = t
-        function t:Cancel() self.dead = true end
-        return t
-    end
-    local function Timers()
-        for _ = 1, 100000 do
-            local due
-            for i, t in ipairs(timers) do
-                if t.at <= env.clock then
-                    due = i
-                    break
-                end
-            end
-            if not due then break end
-            table.remove(timers, due).fn()
-        end
-        for _, t in ipairs(tickers) do
-            if not t.dead and t.at <= env.clock then
-                t.at = env.clock + t.every
-                t.fn()
-            end
-        end
-    end
-    w.gold = 10000000
-    env.GetMoney = function() return w.gold end
-    env.InCombatLockdown, env.IsShiftKeyDown = function() return false end, function() return false end
-    env.C_Item = env.C_Item or {}
-    env.C_Item.GetItemMaxStackSizeByID = function(id) return id == CLOTH and 20 or 1 end
-    env.C_Item.RequestLoadItemDataByID = function() end
-    env.C_Item.GetItemInfo, env.GetItemInfo = nil, function() return nil end
-    env.C_Item.GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, id == CLOTH and 7 or 2 end
-
-    local api = env.C_AuctionHouse or {}
-    env.C_AuctionHouse = api
-    local current -- the item searched last
-    local function Throttle(what) env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_" .. what) end
-    local function Search(itemKey)
-        local id = itemKey.itemID
-        w.sent[#w.sent + 1] = id
-        current = id
-        Throttle("SENT")
-        env.C_Timer.After(0.4, function()
-            env.FireEvent(id == CLOTH and "COMMODITY_SEARCH_RESULTS_UPDATED" or "ITEM_SEARCH_RESULTS_UPDATED", id == CLOTH and id or itemKey)
-        end)
-    end
-    local function Rows(itemKey)
+-- The AH open, with four swords, two belts, a sack and cloth; w.ah = the test AH's world
+local function World(options)
+    local o = { seed = 1123, frame = 0.1, items = AH.Goods({ [BELT] = "Traveler's Belt" }, 1) }
+    for k, v in pairs(options or {}) do o[k] = v end
+    local ah = AH.New(o)
+    local FM, env, api = ah.FM, ah.env, ah.env.C_AuctionHouse
+    local w = { FM = FM, env = env, ah = ah, lines = {} }
+    env.IsShiftKeyDown = function() return false end
+    -- others have exactly these auctions of the item: { id, buyout, units (nil: 1), the lowest bid (nil: it takes none) }
+    function w.List(item, auctions)
         local rows = {}
-        for _, a in ipairs(w.auctions[itemKey.itemID] or {}) do
-            rows[#rows + 1] = { auctionID = a[1], buyoutAmount = a[2], quantity = a[3] or 1, minBid = a[4], timeLeftSeconds = 7200,
-                itemLink = "|Hitem:" .. itemKey.itemID .. "|h[" .. NAMES[tostring(itemKey.itemID)] .. "]|h", owners = { "Someone" },
-                containsOwnerItem = false, itemKey = itemKey }
-        end
-        return rows
+        for i, a in ipairs(auctions) do rows[i] = { a[2], a[3] or 1, id = a[1], bid = a[4] or false, together = true } end
+        ah.List(item, rows)
     end
-    api.MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0 } end
-    api.IsThrottledMessageSystemReady = function() return true end
-    api.SendSearchQuery, api.SendSellSearchQuery = Search, Search
-    api.GetNumItemSearchResults = function(itemKey) return #Rows(itemKey) end
-    api.GetItemSearchResultInfo = function(itemKey, i) return Rows(itemKey)[i] end
-    api.HasFullItemSearchResults, api.HasFullCommoditySearchResults = function() return true end, function() return true end
-    api.GetNumCommoditySearchResults = function() return 1 end
-    api.GetCommoditySearchResultInfo = function() return { auctionID = 1, unitPrice = 90, quantity = 40, numOwnerItems = 0, owners = { "Someone" } } end
-    api.SearchForItemKeys = function(keys) w.opened = keys[1].itemID end
-    api.GetAuctionInfoByID = function(id)
-        for _, a in ipairs(w.auctions[current] or {}) do
-            if a[1] == id then return { auctionID = id } end
-        end
+    w.List(SWORD, options and options.swords or { { 11, 500 }, { 12, 520 }, { 13, 540 }, { 14, 560 } })
+    w.List(BELT, { { 21, 300 }, { 22, 320 } })
+    w.List(FLIP, { { 31, 700 } })
+    ah.List(CLOTH, { { 90, 40 } })
+    ah.Open("buy")
+    -- the auctions of the PlaceBids that went out, and those the server sold
+    function w.Bids()
+        local ids = {}
+        for i, call in ipairs(ah.Calls("PlaceBid")) do ids[i] = call.args[1] end
+        return ids
     end
-    local function Sell(id, item, amount)
-        for i, a in ipairs(w.auctions[item]) do
-            if a[1] == id then
-                if amount < (a[2] or math.huge) then
-                    env.FireEvent("AUCTION_HOUSE_SHOW_NOTIFICATION", 0, nil, id)
-                    return
-                end
-                a[3] = (a[3] or 1) - 1
-                if a[3] < 1 then table.remove(w.auctions[item], i) end
-                w.bought[#w.bought + 1], w.gold = id, w.gold - amount
-                env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", id)
-                env.FireEvent("PLAYER_MONEY")
-                return
-            end
-        end
-        env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
+    function w.Bought()
+        local ids = {}
+        for i, b in ipairs(ah.server.bought) do ids[i] = b.id end
+        return ids
     end
-    api.PlaceBid = function(id, amount)
-        local item
-        for of, list in pairs(w.auctions) do
-            for _, a in ipairs(list) do
-                if a[1] == id then item = of end
-            end
-        end
-        local taken = item ~= nil and item == current and w.ignore < 1
-        if w.ignore > 0 then w.ignore = w.ignore - 1 end
-        w.bids[#w.bids + 1] = { id, taken }
-        if taken then Throttle("SENT") end
-        local after = taken and w.answer or w.late
-        if after then env.C_Timer.After(after, function() Sell(id, item, amount) end) end
+    -- the purchase on its way is answered
+    function w.Answered()
+        H.eq(ah.Until(function() return FM.PurchasePending() == nil end, 2), true, "(answered)")
+        w.Wait(0)
     end
-    api.StartCommoditiesPurchase, api.ConfirmCommoditiesPurchase = function() end, function() end
-    api.CancelCommoditiesPurchase = function() end
+    -- the items searched, in order
+    function w.Sent()
+        local ids = {}
+        for _, call in ipairs(ah.calls) do
+            if call.name == "SendSearchQuery" or call.name == "SendSellSearchQuery" then ids[#ids + 1] = call.args[1].itemID end
+        end
+        return ids
+    end
 
-    for _, file in ipairs(AH.FILES) do
-        local chunk = assert(loadfile(ADDON .. "/" .. file))
-        setfenv(chunk, env)
-        chunk("ForeverFreeMarket", FM)
-    end
-    env.clock = FM.EPOCH + 400000 * 60
-    env.FireEvent("ADDON_LOADED", "ForeverFreeMarket")
-    env.FireEvent("PLAYER_LOGIN")
-    Timers()
-    local r = FM.R()
-    r.names = r.names or {}
-    for key, name in pairs(NAMES) do r.names[key] = name end
-    r.last = { t = env.clock - 120, fp = {}, source = "fm" }
-    FM.OnDeepScanSaved()
-    Timers()
-    AH.Frame(env)
-    env.FireEvent("AUCTION_HOUSE_SHOW")
-    Timers()
-    w.auctions[SWORD] = { { 11, 500 }, { 12, 520 }, { 13, 540 }, { 14, 560 } }
-    w.auctions[BELT] = { { 21, 300 }, { 22, 320 } }
-    w.auctions[FLIP] = { { 31, 700 } }
-
-    -- Time passes: the timers every 0.1 s, the tab's loop every 0.5 s; w.lines = every text the bar's line had
-    local steps = 0
+    -- w.lines = every text the bar's line had
+    ah.OnFrame(function()
+        local line = w.Line()
+        if w.lines[#w.lines] ~= line then w.lines[#w.lines + 1] = line end
+    end)
     function w.Wait(seconds)
-        for _ = 1, math.floor(seconds * 10 + 0.5) do
-            env.clock, steps = env.clock + 0.1, steps + 1
-            Timers()
-            if steps % 5 == 0 then FM.BuyDrive() end
-            FM.BuyUpdateBar()
-            local line = w.Line()
-            if w.lines[#w.lines] ~= line then w.lines[#w.lines + 1] = line end
-        end
+        ah.Run(seconds)
         FM.RefreshTable()
         FM.BuyUpdateBar()
+        if ah.errors[1] then error(ah.errors[1].what .. ": " .. ah.errors[1].err, 0) end
     end
     function w.Show(...)
         H.eq(FM.BuyShowSelection("List", { ... }), true, "the tab shows")
@@ -182,9 +87,7 @@ local function World()
     function w.Line() return Plain(w.Bar().line:GetText()) end
     function w.Button() return Plain(w.Bar().buy:GetText()) .. (w.Bar().buy.enabled == true and "" or " (off)") end
     -- a click counts only on a button that is on
-    function w.Press()
-        if w.Bar().buy.enabled == true then UI.Fire(w.Bar().buy, "OnClick") end
-    end
+    function w.Press() ah.Click(w.Bar().buy, "Buy") end
     function w.Row(key)
         for _, row in ipairs(FM.TableRowsOf("buy")) do
             if row.key == key then return row end
@@ -199,7 +102,7 @@ local function World()
     end
     function w.Count(item)
         local n = 0
-        for _, id in ipairs(w.sent) do
+        for _, id in ipairs(w.Sent()) do
             if id == item then n = n + 1 end
         end
         return n
@@ -226,8 +129,8 @@ H.test("buying an auction with flip checks on: the first click buys, no other it
     w.Wait(10)
     H.same({ w.Button(), w.Count(FLIP), w.FM.ListHeldBy() }, { "Buy 1", 0, "buy" }, "the list is kept")
     w.Press()
-    w.Wait(1)
-    H.same({ w.bids, w.bought }, { { { 11, true } }, { 11 } }, "one click, bought")
+    w.Answered()
+    H.same({ w.Bids(), w.Bought() }, { { 11 }, { 11 } }, "one click, bought")
 end)
 
 H.test("the hold: over a minute after the last click, with the tab hidden or a stackable item selected; then \"Check\"", function()
@@ -243,12 +146,12 @@ H.test("the hold: over a minute after the last click, with the tab hidden or a s
     w.Wait(20)
     H.eq(w.Count(SWORD), searched, "the row is not searched by itself any more")
     w.Press()
-    H.same({ #w.bids, FM.ListHeldBy() }, { 0, "buy" }, "the click only checks")
+    H.same({ #w.Bids(), FM.ListHeldBy() }, { 0, "buy" }, "the click only checks")
     w.Wait(1.5)
     H.eq(w.Button(), "Buy 1", "checked")
     w.Press()
-    w.Wait(1)
-    H.same(w.bought, { 11 }, "bought")
+    w.Answered()
+    H.same(w.Bought(), { 11 }, "bought")
     -- a stackable item
     w = World()
     w.Show(Sword(), { key = tostring(CLOTH), need = 5, upTo = 100 })
@@ -261,7 +164,7 @@ H.test("the hold: over a minute after the last click, with the tab hidden or a s
     w.FM.BuySelect(w.Row(tostring(SWORD)))
     w.Wait(2)
     H.same({ w.FM.ListHeldBy(), w.Button() }, { "buy", "Buy 1" }, "the item sold per auction again, searched anew")
-    AH.Leave(w.env)
+    Window.Leave(w.env)
     H.eq(w.FM.ListHeldBy(), nil, "the tab hidden")
 end)
 
@@ -275,17 +178,16 @@ H.test("Check all is your own click: it goes out, a click on a row stops the res
     w.Wait(0.2)
     w.FM.BuySelect(w.Row(tostring(SWORD)))
     w.Wait(2)
-    local n = #w.sent
+    local n = #w.Sent()
     w.Wait(20)
-    H.same({ #w.sent - n, w.Button() }, { 0, "Buy 1" }, "the row clicked has the list")
+    H.same({ #w.Sent() - n, w.Button() }, { 0, "Buy 1" }, "the row clicked has the list")
     H.eq(w.FM.BuyFooterNote():find("you buy an auction: the check waits", 1, true) ~= nil, true, w.FM.BuyFooterNote())
     w.Wait(45)
-    H.eq(#w.sent > n, true, "a minute later the rest follows")
+    H.eq(#w.Sent() > n, true, "a minute later the rest follows")
 end)
 
 H.test("another item searched by anyone: Buy and Bid go off, the row is searched again without a click, the next click counts", function()
-    local w = World()
-    w.auctions[SWORD][1][4] = 400 -- takes bids
+    local w = World({ swords = { { 11, 500, 1, 400 }, { 12, 520 } } }) -- the first one takes bids
     w.Show(Sword())
     H.eq(w.Button(), "Buy 1", "(on)")
     local n = w.Count(SWORD)
@@ -293,7 +195,7 @@ H.test("another item searched by anyone: Buy and Bid go off, the row is searched
     w.Wait(0.1)
     H.eq(w.Button(), "Buy (off)", "off at once")
     UI.Fire(w.Bar().buy, "OnClick")
-    H.eq(#w.bids, 0, "not even a click that was on its way")
+    H.eq(#w.Bids(), 0, "not even a click that was on its way")
     w.Wait(2)
     H.same({ w.Count(SWORD) - n, w.Button() }, { 1, "Buy 1" }, "searched once, by itself")
     -- Bid
@@ -305,20 +207,20 @@ H.test("another item searched by anyone: Buy and Bid go off, the row is searched
     H.eq(w.Bar().bid.enabled, false, "off")
     w.Wait(2)
     H.eq(w.Bar().bid.enabled, true, "on again")
-    UI.Fire(w.Bar().bid, "OnClick")
-    w.Wait(1)
-    H.same({ w.bids, w.bought }, { { { 11, true } }, {} }, "the bid is taken")
+    w.ah.Click(w.Bar().bid, "Bid")
+    w.Answered()
+    H.same({ w.Bids(), w.Bought() }, { { 11 }, {} }, "the bid is taken")
     w.Other(BELT)
-    w.Wait(2.5)
+    w.Wait(4)
     w.Press()
-    w.Wait(1)
-    H.same(w.bought, { 11 }, "and Buy buys")
+    w.Answered()
+    H.same(w.Bought(), { 11 }, "and Buy buys")
 end)
 
 H.test("a click the client did not take: the item is searched again without a click, the second one buys", function()
     local w = World()
     w.Show(Sword())
-    w.ignore = 1
+    w.ah.nextMute.bid = true
     local n = w.Count(SWORD)
     w.Press()
     w.Wait(0.2)
@@ -326,15 +228,15 @@ H.test("a click the client did not take: the item is searched again without a cl
     w.Wait(2)
     H.same({ w.Line():find("Checked again: click Buy.", 1, true), w.Button() }, { 1, "Buy 1" }, w.Line())
     w.Press()
-    w.Wait(1)
-    H.same({ w.bids, w.bought }, { { { 11, false }, { 11, true } }, { 11 } }, "the second click")
+    w.Answered()
+    H.same({ w.Bids(), w.Bought() }, { { 11, 11 }, { 11 } }, "the second click")
     H.eq(w.Said("click again"), 0, "it never asks for the same click")
 end)
 
 H.test("a client that takes no click: after two the button opens the item in the AH; Refresh or another item brings Buy back", function()
     local w = World()
     w.Show(Sword(), { key = tostring(BELT), need = 1, upTo = 600 })
-    w.ignore = 100
+    w.ah.o.mute.bid = 1
     for _ = 1, 2 do
         H.eq(w.Button(), "Buy 1", "a click can try it")
         w.Press()
@@ -344,7 +246,8 @@ H.test("a client that takes no click: after two the button opens the item in the
     H.same({ w.Said("Checked again: click Buy."), w.Said("click again") }, { 1, 0 }, "asked for once")
     H.eq(w.FM.ListHeldBy(), nil, "the other searches go on")
     w.Press()
-    H.same({ w.opened, #w.bids }, { SWORD, 2 }, "the AH's own window")
+    local opened = w.ah.Calls("SearchForItemKeys")
+    H.same({ #opened, opened[1].args[1].itemID, #w.Bids() }, { 1, SWORD, 2 }, "the AH's own window")
     UI.Fire(w.FM.AHPageView("buy").frame.buyPanel.refresh, "OnClick")
     w.Wait(2)
     H.eq(w.Button(), "Buy 1", "Refresh: Buy again")
@@ -366,21 +269,20 @@ H.test("a client that takes no click: after two the button opens the item in the
     -- one that was taken in between: the count starts anew
     w = World()
     w.Show(Sword(3))
-    for _, ignored in ipairs({ 1, 0, 1 }) do
-        w.ignore = ignored
+    for _, ignored in ipairs({ true, false, true }) do
+        w.ah.nextMute.bid = ignored
         w.Press()
         w.Wait(3)
     end
-    H.same({ w.Button(), w.bought }, { "Buy 1", { 11 } }, "never two in a row")
+    H.same({ w.Button(), w.Bought() }, { "Buy 1", { 11 } }, "never two in a row")
 end)
 
 H.test("Need 1 buys one, also when a click the client seemed not to take is answered late", function()
     for _, late in ipairs({ 0.2, 0.5, 0.9, 1.5, 3 }) do
         for _, auctions in ipairs({ { { 11, 500 }, { 12, 520 } }, { { 11, 500, 2 }, { 12, 520 } } }) do
-            local w = World()
-            w.auctions[SWORD] = auctions
+            local w = World({ swords = auctions })
             w.Show(Sword())
-            w.ignore, w.late = 1, late
+            w.ah.nextMute.bid = late
             w.Press()
             -- a click every 0.1 s, as soon as the button takes one. (A row of two auctions of one price bought from after
             -- the second it takes to answer, a click later than that could take its other one: nothing tells the two apart)
@@ -388,7 +290,7 @@ H.test("Need 1 buys one, also when a click the client seemed not to take is answ
                 w.Wait(0.1)
                 if late < 1 or not auctions[1][3] then w.Press() end
             end
-            H.eq(#w.bought, 1, "late " .. late .. ", " .. (auctions[1][3] and "a row of two" or "single auctions"))
+            H.eq(#w.Bought(), 1, "late " .. late .. ", " .. (auctions[1][3] and "a row of two" or "single auctions"))
         end
     end
 end)
@@ -397,13 +299,15 @@ H.test("several auctions in a row: one click each, no wait for a search", functi
     local w = World()
     w.Flips()
     w.Show(Sword(4))
+    local searched = #w.Sent()
     for i = 1, 4 do
         H.eq(w.Button(), "Buy 1", "click " .. i)
         w.Press()
-        w.Wait(0.4) -- (the answer after 0.3 s)
+        w.Answered()
     end
+    H.eq(#w.Sent(), searched, "a click right after each answer, no search between them")
     w.Wait(2)
-    H.same(w.bought, { 11, 12, 13, 14 }, "4 clicks in 1.6 s")
+    H.same(w.Bought(), { 11, 12, 13, 14 }, "4 clicks")
 end)
 
 H.test("the log: what the client's list was at the click", function()
@@ -412,7 +316,7 @@ H.test("the log: what the client's list was at the click", function()
     w.FM.deep.listAt = w.env.clock - 90
     w.Wait(3)
     w.Press()
-    w.Wait(1)
+    w.Answered()
     local line = w.FM.R().buyLog[1]
     local f = w.FM.Split(line, ",")
     H.same({ f[2], f[4], f[7], f[11], f[12], f[13] }, { "i", "11", "bought", tostring(SWORD), "93.0", "1" }, line)
@@ -420,34 +324,36 @@ H.test("the log: what the client's list was at the click", function()
 end)
 
 H.test("the list by variant: another \"of the ...\" of the item is another list, so is the item without a suffix", function()
-    local w = World()
+    local variants = { [60] = { name = "Gladius of the Gorilla", bonus = 6660 }, [61] = { name = "Gladius of the Boar", bonus = 6661 } }
+    local w = World({ sellSearchOfGear = true, items = { [BELT] = { name = "Traveler's Belt", stack = 1, vendor = 10, class = 4 },
+        [SWORD] = { name = "Gladius", stack = 1, vendor = 300, class = 2, gear = true, level = 22, variants = variants } } })
     local FM, api = w.FM, w.env.C_AuctionHouse
-    local function Key(suffix) return { itemID = SWORD, itemLevel = 24, itemSuffix = suffix } end
+    local function Key(suffix) return api.MakeItemKey(SWORD, 22, suffix) end
     FM.LearnVariantKey(Key(60), "6660")
     FM.LearnVariantKey(Key(61), "6661")
     H.eq(FM.ListShows(tostring(SWORD), "6660"), true, "no search seen yet: nothing against it")
     api.SendSearchQuery(Key(60))
     H.eq(FM.ListShows(tostring(SWORD), "6660"), false, "not answered yet")
-    w.Wait(0.5)
+    w.ah.Settle()
     H.same({ FM.ListShows(tostring(SWORD), "6660"), FM.ListShows(tostring(SWORD), "6661"), FM.ListShows(tostring(SWORD), nil), FM.ListShows(tostring(BELT)) },
         { true, false, true, false }, "its own variant's")
     api.SendSearchQuery(Key(61))
     H.same({ FM.ListShows(tostring(SWORD), "6660"), FM.ListShows(tostring(SWORD), "6661") }, { false, false }, "the other one's before its answer: neither")
     api.SendSearchQuery(Key(60))
-    w.Wait(0.5)
+    w.ah.Settle()
     H.eq(FM.ListShows(tostring(SWORD), "6660"), true, "(answered)")
     api.SendSellSearchQuery(Key(0))
-    w.Wait(0.5)
+    w.ah.Settle()
     H.same({ FM.ListShows(tostring(SWORD), "6660"), FM.ListShows(tostring(SWORD), "6661"), FM.ListShows(tostring(SWORD), "") }, { true, true, true },
         "the Sell page's search of the bare item ID, answered: every one's")
     api.SendSearchQuery(Key(0))
     H.eq(FM.ListShows(tostring(SWORD), "6660"), false, "the key without a suffix")
-    w.Wait(0.5)
+    w.ah.Settle()
     H.same({ FM.ListShows(tostring(SWORD), "6660"), FM.ListShows(tostring(SWORD), ""), FM.ListShows(tostring(SWORD), "6699") }, { false, true, true },
         "its own auctions, and those nobody told a key of")
     H.same({ FM.ListBonus(tostring(SWORD), ""), FM.ListBonus(tostring(SWORD), "6660") }, { nil, "6660" }, "no key of it shown: the item as a whole")
     FM.VariantSeen(Key(0), 500, 1)
     api.SendSearchQuery(Key(61))
-    w.Wait(0.5)
+    w.ah.Settle()
     H.same({ FM.ListShows(tostring(SWORD), ""), FM.ListBonus(tostring(SWORD), "") }, { false, "s0" }, "shown: a request of it alone")
 end)

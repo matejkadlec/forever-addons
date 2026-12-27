@@ -14,7 +14,8 @@
 --   w.Click(button, what)                 a click as the client delivers it: none for a hidden or disabled button
 --   faults, once: w.nextLate[kind] = seconds, w.nextLost[kind], w.nextMute[kind], w.nextRefuse[kind] = error code,
 --                 w.nextDrop, w.ForeignError(code), w.postNeedsConfirm (until it is set to nil),
---                 w.nextBlocked[function name] = "BLOCKED" or "FORBIDDEN" (a commodity's two calls and PlaceBid)
+--                 w.nextBlocked[function name] = "BLOCKED" or "FORBIDDEN" (a commodity's two calls and PlaceBid),
+--                 w.raises[function name] = "once" (true: every call, until it is nil)
 --   faults, by chance: late, lost, mute, dropChance, foreignError, ghost, lag (AH.DEFAULTS)
 --   w.trace (w.Tail(n))                   calls, answers, clicks and faults with their times
 --   w.errors, w.outside                   Lua errors; restricted calls made outside a click, which the client blocks
@@ -68,7 +69,8 @@ T.DEFAULTS = {
                                       -- nothing sent (measured, FRV-1035: 61 of 513 searches, 4 of 18 buyouts)
     silentFree = 5,                   -- the throttle frees itself this long after a message nobody answered (assumed)
     bidNeedsList = true,              -- a PlaceBid for an auction of any other item than the one searched last does nothing,
-                                      -- without an event (measured, FRV-1123)
+                                      -- without an event (measured, FRV-1123); "key": also one of another key of that item, such
+                                      -- as another "of the ..." variant's (assumed)
     delay = {
         search = { 0.09, 0.15, 0.68 },   -- measured (FRV-617)
         browse = { 0.15, 0.30, 1.00 },   -- assumed
@@ -457,13 +459,22 @@ local function World(env, options, strict)
     function w.MyAuction(item, unit, qty, hours)
         return Add("me", item, unit, qty or 1, hours or 8)
     end
-    -- Another player posts, cancels, lists again or buys. more: { variant = its suffix, bid = the starting bid, together =
-    -- true: units sold one by one under one auction ID, as a row of the AH's page groups them }; unit nil: a bid only
+    -- Another player posts, cancels, lists again or buys. unit nil: an auction without a buyout. more:
+    --   variant   its suffix
+    --   bid       the starting bid; false: it takes none
+    --   together  true: units sold one by one under one auction ID, as a row of the AH's page groups them
+    --   id        the auction ID a test names, one the server never had
+    --   mine      true: some of the row's units are yours, as a search that does not ask for yours apart shows them
+    --   shows     the suffix its link tells in place of its key's
     function w.OtherPosts(item, unit, qty, seller, more)
         local stack = ITEMS[item].stack
         local function One(n)
             local a = Add(seller or "Other" .. rng.int(1, 9), item, unit, n)
-            if more then a.variant, a.bid = more.variant, more.bid end
+            if more then a.variant, a.bid, a.mixed, a.shows = more.variant, more.bid, more.mine, more.shows end
+            if more and more.id then
+                if S.auctions[more.id] then error("the test AH has had an auction " .. more.id .. " already") end
+                S.auctions[a.id], S.auctions[more.id], S.ids[#S.ids], a.id = nil, a, more.id, more.id
+            end
             if a.variant and not (ITEMS[item].variants and ITEMS[item].variants[a.variant]) then
                 error("the test AH has no variant " .. a.variant .. " of item " .. item .. ": name it in options.items")
             end
@@ -538,13 +549,17 @@ local function World(env, options, strict)
 
     local C = { ready = true, queue = {}, commodity = {}, item = {}, owned = { rows = {}, full = false }, browse = { rows = {}, shown = 0 },
         bids = {}, quote = nil, sent = 0,
-        searched = nil } -- searched = the item of the last item search that went out
+        searched = nil, searchedKey = nil } -- the item of the last search that went out and its key (nil: the Sell page's,
+                                            -- which lists every variant)
     w.client = C
     -- w.nextLate[kind] = seconds: the next answer of that kind takes this long; w.nextLost[kind] = true: it never comes;
     -- w.nextDrop = true: the next call made while the throttle is busy is dropped (one shot each, for a scripted scene)
-    -- w.nextMute[kind] = true: the next call of that kind is taken and nothing happens; w.nextRefuse[kind] = an error's
-    -- number: the server answers the next message of that kind with that error and does nothing
+    -- w.nextMute[kind] = true: the next call of that kind is taken and nothing happens (a number: it seems so, and the server
+    -- answers it all the same after that many seconds); w.nextRefuse[kind] = an error's number: the server answers the next
+    -- message of that kind with that error and does nothing
     w.nextLate, w.nextLost, w.nextMute, w.nextRefuse = {}, {}, {}, {}
+    -- w.raises[name] = "once": the client refuses the next call of that function with a Lua error; true: every one
+    w.raises = {}
     -- w.nextBlocked[name] = "BLOCKED" or "FORBIDDEN": the client does not allow the next call of that function: its event
     -- comes while the call runs, nothing is sent and w.Calls does not have it
     w.nextBlocked = {}
@@ -623,6 +638,7 @@ local function World(env, options, strict)
         w.nextMute[kind] = nil
         if mute or rng.chance(o.mute[kind] or 0) then
             Trace("  (the client takes this " .. call .. " and does nothing: no event, nothing sent)")
+            if type(mute) == "number" then At(env.clock + mute, function() answer(env.clock) end, "answer:" .. call) end
             return
         end
         if C.ready then return go() end
@@ -669,6 +685,10 @@ local function World(env, options, strict)
             w.outside[#w.outside + 1] = { name = name, at = env.clock - (w.t0 or 0) }
         end
         Trace("call " .. name .. "(" .. table.concat(parts, ", ") .. ")" .. (C.ready and "" or "   [throttle busy]"))
+        if w.raises[name] then
+            if w.raises[name] == "once" then w.raises[name] = nil end
+            error("the test AH: the client refuses this " .. name)
+        end
     end
     function w.Calls(name, since)
         local out = {}
@@ -741,10 +761,14 @@ local function World(env, options, strict)
         local rows = {}
         for i, a in ipairs(list) do
             local bid = BidAt(a, t)
-            rows[i] = { auctionID = a.id, buyoutAmount = a.unit, minBid = bid and bid.least or a.bid or a.unit, bidAmount = bid and bid.amount,
-                bidder = bid and bid.bidder, itemLink = LinkOf(a.item, a.variant), quantity = a.qty, timeLeftSeconds = Mine(a) and math.max(0, a.born + a.hours * 3600 - env.clock) or nil, timeLeft = 2,
-                containsOwnerItem = Mine(a), containsAccountItem = Mine(a), owners = { Mine(a) and "player" or a.owner },
-                totalNumberOfOwners = 1, itemKey = KeyOf(a) }
+            local least = bid and bid.least or a.bid ~= false and (a.bid or a.unit) or nil
+            local yours = Mine(a) or a.mixed == true
+            rows[i] = { auctionID = a.id, buyoutAmount = a.unit, minBid = least, bidAmount = bid and bid.amount, bidder = bid and bid.bidder,
+                itemLink = LinkOf(a.item, a.shows or a.variant), quantity = a.qty, timeLeft = 2,
+                timeLeftSeconds = Mine(a) and math.max(0, a.born + a.hours * 3600 - env.clock) or nil,
+                containsOwnerItem = yours, containsAccountItem = yours,
+                owners = a.mixed and { "player", a.owner } or { Mine(a) and "player" or a.owner }, totalNumberOfOwners = a.mixed and 2 or 1,
+                itemKey = KeyOf(a) }
         end
         return rows
     end
@@ -789,7 +813,7 @@ local function World(env, options, strict)
             end
             C.item[KeyName(answerKey)] = Batch("item", ItemRows(match, handled - o.lag))
             Fire("ITEM_SEARCH_RESULTS_UPDATED", answerKey, nil)
-        end, nil, function() C.searched = id end)
+        end, nil, function() C.searched, C.searchedKey = id, not viaSell and KeyName(itemKey) or nil end)
     end
     api.SendSearchQuery = function(itemKey) Search("SendSearchQuery", itemKey, false) end
     api.SendSellSearchQuery = function(itemKey) Search("SendSellSearchQuery", itemKey, true) end
@@ -839,15 +863,15 @@ local function World(env, options, strict)
         return rows
     end
     api.SendBrowseQuery = function(query)
-        Called("SendBrowseQuery", query and query.searchString)
+        Called("SendBrowseQuery", query and query.searchString, query)
         local text = type(query) == "table" and tostring(query.searchString or ""):lower() or ""
         Message("browse", "SendBrowseQuery", function()
             C.browse = Batch("browse", BrowseRows(function(_, name) return name:lower():find(text, 1, true) ~= nil end))
             Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
         end)
     end
-    api.SearchForItemKeys = function(keys)
-        Called("SearchForItemKeys", keys and keys[1])
+    api.SearchForItemKeys = function(keys, sorts)
+        Called("SearchForItemKeys", keys and keys[1], keys, sorts)
         local want = {}
         for _, k in ipairs(keys or {}) do want[k.itemID] = true end
         Message("browse", "SearchForItemKeys", function()
@@ -1051,7 +1075,9 @@ local function World(env, options, strict)
             At(env.clock, function() Fire("ADDON_ACTION_BLOCKED", NAME, "C_AuctionHouse.PlaceBid()") end, "blocked")
             return
         end
-        if o.bidNeedsList and S.auctions[id] and S.auctions[id].item ~= C.searched then
+        local wanted = S.auctions[id]
+        local otherKey = wanted and o.bidNeedsList == "key" and C.searchedKey and KeyName(KeyOf(wanted)) ~= C.searchedKey
+        if o.bidNeedsList and wanted and (wanted.item ~= C.searched or otherKey) then
             Trace("  (the client does nothing with this PlaceBid: another item was searched last)")
             return
         end
@@ -1063,7 +1089,7 @@ local function World(env, options, strict)
             local bid = BidAt(a, env.clock)
             if not (a.unit and amount >= a.unit) then
                 if bid and bid.bidder == T.ME then return Fire("AUCTION_HOUSE_SHOW_ERROR", ERR.DoubleBid) end
-                if amount < (bid and bid.least or a.bid or a.unit) then return Fire("AUCTION_HOUSE_SHOW_ERROR", ERR.HigherBid) end
+                if a.bid == false or amount < (bid and bid.least or a.bid or a.unit) then return Fire("AUCTION_HOUSE_SHOW_ERROR", ERR.HigherBid) end
                 return BidTaken(a, amount)
             end
             if a.qty > 1 then a.qty = a.qty - 1 else Kill(a, "bought") end
@@ -1156,7 +1182,7 @@ local function World(env, options, strict)
     ------------------------------------------------------------ what a small world does with it
 
     -- The others' auctions of an item are these and no more, a hidden change of the server's: { { unit, qty }, ... }, a row
-    -- also with seller, variant, bid or together (w.OtherPosts)
+    -- also with seller and what `more` of w.OtherPosts takes
     function w.List(item, rows)
         for _, a in ipairs(ListAt(item, env.clock, false)) do
             if a.owner ~= "me" then Kill(a, "cancel") end

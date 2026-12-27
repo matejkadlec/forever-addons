@@ -1,6 +1,6 @@
 -- ForeverFreeMarket ui/table/Actions.lua and ui/buy/: a click on a row at the AH opens the Buy tab (FRV-503), and the
--- tab's Buy button buys (FRV-496): the whole AddOn loaded as the client loads it on the richer frames of
--- tests/lib/ui_stubs.lua, with a stubbed C_AuctionHouse.
+-- tab's Buy button buys (FRV-496): the whole AddOn loaded as the client loads it on the shared
+-- test Auction House (tests/lib/test_ah.lua): prices come from its search answers, quotes and purchases from its server.
 -- Rules:
 --   * a pick opens the Plan list on its group, its first row with something to buy selected, and is accepted; a craft, a
 --     flip, an item, an Upgrades row, a set bundle the Selection list with what they buy (a flip's units and price, one
@@ -26,7 +26,8 @@
 
 local H = require("harness")
 local UI = require("ui_stubs")
-local AH = require("ah_window")
+local AH = require("test_ah")
+local Window = require("ah_window")
 local F = require("fixtures")
 
 local ADDON = "addons/ForeverFreeMarket"
@@ -34,8 +35,16 @@ local NOW_MINUTES = 400000
 local NAMES = { ["801"] = "Hillman's Cloak", ["802"] = "Hillman's Belt", ["900"] = "Heavy Leather", ["901"] = "Silk Cloth",
     ["2488"] = "Gladius", ["7542"] = "Champion's Greaves" }
 local LEATHER, SWORD = 900, 2488
+local NOT_FOUND, OTHER_ERROR = AH.ERR.NotFound, AH.ERR.HigherBid
+-- the bonus IDs of two "of the ..." variants of the greaves, as a link tells them; the AH's items beside its own
+local POWER, EAGLE = "6661", "6662"
+local ITEMS = AH.Goods({ [900] = NAMES["900"], [901] = NAMES["901"] })
+ITEMS[801], ITEMS[802] = { name = NAMES["801"], stack = 1, vendor = 100, class = 4 }, { name = NAMES["802"], stack = 1, vendor = 100, class = 4 }
+local VARIANTS = { [POWER] = 61, [EAGLE] = 62 }
+ITEMS[7542] = { name = NAMES["7542"], stack = 1, vendor = 100, class = 4, gear = true, level = 40, variants = {
+    [61] = { name = "Champion's Greaves of Power", bonus = 6661 }, [62] = { name = "Champion's Greaves of the Eagle", bonus = 6662 } } }
 
-local FILES = AH.FILES -- every file of the .toc, the tab library too
+local FILES = Window.FILES -- every file of the .toc, the tab library too
 
 local function Records()
     local list = {}
@@ -61,70 +70,29 @@ end
 
 -- The AddOn logged in at the AH with a plan of two picks that both buy Heavy Leather, the marketplace on Picks
 local function World()
-    local FM, env = H.LoadAddon(ADDON, {})
-    UI.Install(env)
-    local w = { FM = FM, env = env }
-    local queue = {}
-    env.C_Timer.After = function(delay, fn) queue[#queue + 1] = { at = env.clock + (tonumber(delay) or 0), fn = fn } end
-    function w.Settle(seconds)
-        env.clock = env.clock + (seconds or 0)
-        for _ = 1, 100000 do
-            local due
-            for i, timer in ipairs(queue) do
-                if timer.at <= env.clock then
-                    due = i
-                    break
-                end
-            end
-            if not due then return end
-            table.remove(queue, due).fn()
-        end
-        error("timers keep queueing new timers")
-    end
-    w.money = 10000000 -- 1000g
-    env.GetMoney = function() return w.money end
-    env.InCombatLockdown = function() return w.combat == true end
-    local ah = { started = {}, confirmed = {}, bids = {}, browsed = {}, cancelled = 0 }
-    w.ah = ah
-    local api = env.C_AuctionHouse or {}
-    env.C_AuctionHouse = api
-    api.StartCommoditiesPurchase = function(id, qty) ah.started[#ah.started + 1] = { id, qty } end
-    api.ConfirmCommoditiesPurchase = function(id, qty) ah.confirmed[#ah.confirmed + 1] = { id, qty } end
-    api.CancelCommoditiesPurchase = function() ah.cancelled = ah.cancelled + 1 end
-    api.GetQuoteDurationRemaining = function() return 60 end
-    api.PlaceBid = function(id, amount)
-        ah.bids[#ah.bids + 1] = { id, amount }
-        if ah.block then env.FireEvent("ADDON_ACTION_BLOCKED", "ForeverFreeMarket", "C_AuctionHouse.PlaceBid()") end
-    end
-    api.MakeItemKey = function(id) return { itemID = id } end
-    api.SearchForItemKeys = function(keys) ah.browsed[#ah.browsed + 1] = keys[1].itemID end
+    local w = AH.New({ frame = 0.1, money = 10000000, items = ITEMS, wholeSeconds = true }) -- 1000g
+    local FM, env = w.FM, w.env
+    -- what the AddOn asked of the AH: ah.started, ah.confirmed { item, units }, ah.bids { auction, amount }, ah.cancelled how often
+    local asked = { started = "StartCommoditiesPurchase", confirmed = "ConfirmCommoditiesPurchase", bids = "PlaceBid" }
+    w.ah = setmetatable({}, { __index = function(_, what)
+        if what == "cancelled" then return #w.Calls("CancelCommoditiesPurchase") end
+        local out = {}
+        for i, call in ipairs(w.Calls(asked[what])) do out[i] = call.args end
+        return out
+    end })
     -- Up to's value callback: the client calls it after the write, not inside it (Blizzard's MoneyInputFrame.lua)
     env.MoneyInputFrame_SetOnValueChangedFunc = function(frame, fn)
         if frame == env.ForeverMarketBuyUpTo or frame.name == "ForeverMarketBuyUpTo" then w.UpToChanged = fn end
     end
-    for _, file in ipairs(FILES) do
-        local chunk = assert(loadfile(ADDON .. "/" .. file))
-        setfenv(chunk, env)
-        chunk("ForeverFreeMarket", FM)
-    end
-    env.clock = FM.EPOCH + NOW_MINUTES * 60
-    env.FireEvent("ADDON_LOADED", "ForeverFreeMarket")
-    env.FireEvent("PLAYER_LOGIN")
-    w.Settle()
     local r = FM.R()
-    r.names = r.names or {}
-    for key, name in pairs(NAMES) do r.names[key] = name end
     r.items["801"], r.items["802"] = { d = Records() }, { d = Records() }
-    r.last = { t = env.clock - 300, fp = {}, source = "fm" }
     FM.OnDeepScanSaved()
-    w.Settle()
-    AH.Frame(env)
-    env.FireEvent("AUCTION_HOUSE_SHOW")
-    w.Settle()
+    w.Run()
+    w.Open()
     FM.OpenTable("picks")
-    w.Settle()
+    w.Run()
     FM.EnsureTrade()
-    w.Settle()
+    w.Run()
     local out = FM.trade
     out.crafts = { Craft("801"), Craft("802") }
     local view = { Get = function(key)
@@ -132,8 +100,8 @@ local function World()
         return { ladder = { { 10000, 50 } }, qty = 50, own = 0 }
     end }
     FM.ComputePicks(out, { view = view, sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES }, function() end)
-    w.Settle()
-    out.pickAt, out.pickT = env.clock, out.t
+    w.Run()
+    out.pickAt, out.pickT = FM.Now(), out.t
     H.eq(#out.picks, 2, "(the plan has two picks)")
     FM.RefreshTable()
     w.page = FM.AHPageView("buy") -- Buying, in the Auction House window
@@ -144,43 +112,66 @@ local function World()
     function w.Click(row)
         local from = #env.printed
         FM.TableRowClick({ row = row }, "LeftButton")
-        w.Settle()
+        w.Run()
         local lines = {}
         for i = from + 1, #env.printed do lines[#lines + 1] = (env.printed[i]:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
         return table.concat(lines, "\n")
     end
-    -- what the AH lists of an item now, as a search answer: a commodity's levels, an item's auctions { id, unit, qty, bonus }
-    function w.Live(key, ladder)
-        local qty, list = 0, {}
-        for i, level in ipairs(ladder) do
-            qty = qty + level[2]
-            list[i] = { unit = level[1], qty = level[2] }
-        end
-        FM.live[key] = { t = env.clock, sent = env.clock, kind = "c", ladder = ladder, qty = qty, own = 0, list = list }
-        FM.BuySearched(key)
-        w.Draw()
-        w.Settle(0.6) -- (Up to rose: Buy comes on half a second later)
-    end
-    function w.LiveAuctions(key, ...)
-        local e = { t = env.clock, sent = env.clock, kind = "i", ladder = {}, qty = 0, own = 0, list = {}, bonus = {}, aids = {} }
-        for i, a in ipairs({ ... }) do
-            e.list[i] = { unit = a[2], qty = a[3], auctionID = a[1], bonus = a[4], link = "|Hitem:" .. key .. "|h[" .. NAMES[key] .. "]|h" }
-            e.ladder[i] = { a[2], a[3] }
-            e.qty, e.aids[a[1]] = e.qty + a[3], a[3]
-            if a[4] then
-                e.bonus[a[4]] = e.bonus[a[4]] or {}
-                table.insert(e.bonus[a[4]], { a[2], a[3] })
+    -- Others' auctions of an item are these from now on: { auction ID, unit, qty, bonus } each; one that is there already stays
+    function w.Auctions(key, ...)
+        local id, wanted = tonumber(key), {}
+        for _, a in ipairs({ ... }) do wanted[a[1]] = a end
+        for _, a in ipairs(w.server.Truth(id)) do
+            local want = wanted[a.id]
+            if want then
+                a.qty, want.there = want[3], true
+            else
+                w.OtherCancels(a.id)
             end
         end
-        FM.live[key] = e
-        FM.BuySearched(key)
+        for _, a in ipairs({ ... }) do
+            if not a.there then
+                w.OtherPosts(id, a[2], a[3], nil, { id = a[1], together = true, bid = false, variant = VARIANTS[a[4]] })
+            end
+            a.there = nil
+        end
+    end
+    -- The AddOn reads an answer about the item asked for from now on: the tab's own check when one is on its way (a row of one
+    -- variant: always that), else somebody's search (Blizzard's page, another AddOn). Ends as its rows are read, before the
+    -- list is drawn with them
+    function w.Answer(key)
+        local at, bonus = env.clock, FM.buyState.selKey == key and FM.buyState.selBonus or nil
+        local function Read()
+            for _, answers in ipairs({ FM.live, FM.livePartial, FM.liveVariant }) do
+                if (FM.AnswerSent(answers[key], bonus) or 0) >= at then return true end
+            end
+            return false
+        end
+        w.Until(function() return Read() or not (bonus or FM.SearchRequestState(key, "buy")) end, 10)
+        for _ = 1, 3 do -- (an answer after a lost search counts as that one's: old)
+            if not Read() then w.Search(tonumber(key)) end
+            w.Until(Read, 2)
+        end
+        H.eq(Read(), true, "(the answer about " .. key .. " is read)")
+    end
+    -- what the AH lists of an item now, and a search's answer that tells it: a commodity's levels, an item's auctions
+    -- { id, unit, qty, bonus }
+    function w.Live(key, ladder)
+        w.List(tonumber(key), ladder)
+        w.Answer(key)
         w.Draw()
-        if not w.hasty then w.Settle(0.6) end
+        w.Run(0.6) -- (Up to rose: Buy comes on half a second later)
+    end
+    function w.LiveAuctions(key, ...)
+        w.Auctions(key, ...)
+        w.Answer(key)
+        w.Draw()
+        if not w.hasty then w.Run(0.6) end
     end
     function w.Draw()
-        w.Settle()
+        w.Run()
         FM.RefreshTable()
-        w.Settle()
+        w.Run()
     end
     -- the Buy tab's rows and the selected one: "key:need:up to"
     function w.Rows()
@@ -202,9 +193,46 @@ local function World()
         return text, w.bar.buy.enabled == true
     end
     function w.Line() return (w.bar.line:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
-    function w.Press() UI.Fire(w.bar.buy, "OnClick") end
+    -- the button's click, also while it is off (the AddOn has to refuse it itself)
+    local fired = {}
+    function w.Press()
+        for event, n in pairs(w.fired) do fired[event] = n end
+        w.inClick = true
+        UI.Fire(w.bar.buy, "OnClick")
+        w.inClick = nil
+    end
+    -- ... whose bid the server answers with that error, though the auction is there (it lists some it does not find, FRV-1034)
+    function w.PressRefused(code)
+        w.nextRefuse.bid = code
+        w.Press()
+        w.Till("AUCTION_HOUSE_SHOW_ERROR")
+    end
+    -- ... that the client drops, its throttle busy with somebody's search of the item
+    function w.PressDropped()
+        w.Settle()
+        env.C_AuctionHouse.SendSearchQuery(env.C_AuctionHouse.MakeItemKey(SWORD, w.items[SWORD].level))
+        w.nextDrop = true
+        w.Press()
+        w.Till("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+    end
+    -- until the client tells this event of the last press
+    function w.Till(event)
+        H.eq(w.Until(function() return (w.fired[event] or 0) > (fired[event] or 0) end, 20), true, "(" .. event .. " came)")
+    end
+    -- the units cost this much at the server by now (other than the list says: somebody bought the cheap ones), and its quote comes
     function w.Quote(total, units)
-        env.FireEvent("COMMODITY_PRICE_UPDATED", math.floor(total / units), total)
+        local item = w.ah.started[#w.ah.started][1]
+        local left, cost, rest = units, 0, {}
+        for _, a in ipairs(w.server.Truth(item)) do
+            local take = math.min(left, a.qty)
+            left, cost = left - take, cost + take * a.unit
+            if a.unit * units >= total then rest[#rest + 1] = { a.unit, a.qty } end
+        end
+        if left > 0 or cost ~= total then
+            w.Costs(item, units, total)
+            for _, row in ipairs(rest) do w.OtherPosts(item, row[1], row[2]) end
+        end
+        w.Till("COMMODITY_PRICE_UPDATED")
     end
     function w.Select(key)
         for _, row in ipairs(FM.AHPageView("buy").rowsCache) do
@@ -214,9 +242,9 @@ local function World()
     end
     -- another tab's click: the tab's own row shape, the marketplace on that tab
     function w.ClickOn(tab, row)
-        if FM.AHPageShown() then AH.Leave(env) end
+        if FM.AHPageShown() then Window.Leave(env) end
         FM.OpenTable(tab)
-        w.Settle()
+        w.Run()
         local said = w.Click(row)
         H.eq(FM.TableUI.view.tab, FM.TableTabOf(tab), "the marketplace stays on its tab")
         return said
@@ -224,8 +252,10 @@ local function World()
     return w
 end
 
+-- The AddOn's red lines in the chat and its Lua errors
 local function Errors(w)
     local out = {}
+    for _, e in ipairs(w.errors) do out[#out + 1] = e.what .. ": " .. e.err end
     for _, line in ipairs(w.env.printed) do
         if line:find("|cFFFF0000", 1, true) then out[#out + 1] = line end
     end
@@ -258,14 +288,14 @@ H.test("Shift+click at the AH: the sniper opens with what the row buys, the AH w
                 if sniper ~= "never opened" then FM.ShowSnipe() end
                 if sniper == "closed by hand" then FM.HideSnipe() end
                 if page ~= "blizzard" then FM.AHTabSelect(page) end
-                w.Settle()
+                w.Run()
                 H.same({ FM.SnipeShown(), FM.AHPageShown() }, { sniper == "open", page ~= "blizzard" and page or nil }, "(" .. what .. ")")
                 local list = FM.GetSettings().buyList
                 env.IsShiftKeyDown = function() return true end
                 env.IsModifiedClick = function(name) return name == "CHATLINK" and button == "LeftButton" end
                 local function Snipes(tab, row, key)
                     FM.OpenTable(tab)
-                    w.Settle()
+                    w.Run()
                     FM.TableRowClick({ row = row }, button)
                     if tab == "latest" then
                         -- a craft sends no number: the Amount dialog asks for it (FRV-506), Enter sends it
@@ -274,7 +304,7 @@ H.test("Shift+click at the AH: the sniper opens with what the row buys, the AH w
                         dialog.box:SetText("5")
                         UI.Fire(dialog.box, "OnEnterPressed")
                     end
-                    w.Settle()
+                    w.Run()
                     H.same({ FM.SnipeShown(), FM.IsSniped(key) }, { true, true }, what .. ", " .. tab .. ": sniped, the window shows")
                     H.same({ FM.AHPageShown(), FM.GetSettings().buyList }, { page ~= "blizzard" and page or nil, list }, what .. ", " .. tab .. ": the page stays")
                     FM.SnipeRemove(key)
@@ -296,7 +326,7 @@ H.test("a row's frame at the AH: Shift let go before the mouse button still snip
         local shift = false
         env.IsShiftKeyDown = function() return shift end
         FM.OpenTable("picks")
-        w.Settle()
+        w.Run()
         local frame
         for _, b in ipairs(FM.TableUI.view.list.box.rows) do
             if b.row == FM.trade.picks[1] then frame = b end
@@ -307,12 +337,12 @@ H.test("a row's frame at the AH: Shift let go before the mouse button still snip
         UI.Fire(target, "OnMouseDown", "LeftButton")
         shift = false
         UI.Fire(target, release, "LeftButton")
-        w.Settle()
+        w.Run()
         H.same({ FM.SnipeShown(), FM.IsSniped("900"), FM.AHPageShown() }, { true, true, nil }, part .. ": the sniper, not the Buy tab")
         FM.HideSnipe()
         UI.Fire(target, "OnMouseDown", "LeftButton")
         UI.Fire(target, release, "LeftButton")
-        w.Settle()
+        w.Run()
         H.same({ FM.SnipeShown(), FM.AHPageShown() }, { false, part ~= "amountHit" and "buy" or nil }, part .. ": a plain click as before")
         H.same(Errors(w), {}, part .. ": no error in the chat")
     end
@@ -331,16 +361,22 @@ H.test("a click on any other row at the AH: the Buy tab's Selection with what th
     w.ClickOn("database", { key = "2488" })
     H.eq((w.Rows()), "2488:nil:nil", "an Items row: the item")
     -- Upgrades: one piece of the row's variant at its price; a set bundle its pieces, one bought before left out
-    local power = { id = "7542:b1", key = "7542", bonus = "b1", name = "Champion's Greaves of Power", price = 9000 }
+    local power = { id = "7542:" .. POWER, key = "7542", bonus = POWER, name = "Champion's Greaves of Power", price = 9000 }
     w.ClickOn("upgrades", power)
     local _, row = w.Rows()
-    H.same({ row.key, row.bonus, row.name, row.need, row.cheapest }, { "7542", "b1", "Champion's Greaves of Power", 1, 9000 }, "an Upgrades row")
+    H.same({ row.key, row.bonus, row.name, row.need, row.cheapest }, { "7542", POWER, "Champion's Greaves of Power", 1, 9000 }, "an Upgrades row")
     local sword = { id = "2488:", key = "2488", bonus = "", name = "Gladius", price = 500 }
     w.ClickOn("upgrades", { bundle = true, name = "Set", pieces = { power, { key = "901", owned = true }, sword } })
     H.eq((w.Rows()), "7542:1:nil 2488:1:nil", "a set bundle: the pieces it buys")
     -- a variant's row reads only its own listings
+    FM.R().items["7542"] = { d = "", v = 1 } -- (a deep scan saw its variants)
+    w.ClickOn("database", { key = "7542" })
+    w.LiveAuctions("7542", { 1, 4000, 1, EAGLE }, { 2, 9500, 1, POWER }, { 3, 9900, 2, POWER })
+    H.eq(#FM.live["7542"].list, 3, "(the item's own row: the answer tells every variant)")
     w.ClickOn("upgrades", power)
-    w.LiveAuctions("7542", { 1, 4000, 1, "b2" }, { 2, 9500, 1, "b1" }, { 3, 9900, 2, "b1" })
+    w.Answer("7542")
+    w.Draw()
+    w.Run(0.6)
     _, row = w.Rows()
     H.same({ row.cheapest, row.listed, (w.Button()) }, { 9500, 3, "Buy 1" }, "of Power: not the cheaper other suffix")
     w.Press()
@@ -354,22 +390,20 @@ end)
 H.test("Favorites' Search all at the AH: the Buy tab's Favorites; away from the AH and with the tab hidden the chat says why", function()
     local w = World()
     local FM, env = w.FM, w.env
-    AH.Leave(env)
+    Window.Leave(env)
     FM.OpenTable("favs")
-    w.Settle()
+    w.Run()
     local search = FM.TableUI.SearchFavorites
     search()
     H.eq(env.printed[#env.printed]:find("No favorites yet", 1, true) ~= nil, true, "none yet")
     FM.GetSettings().favorites = { ["900"] = true, ["901"] = true }
     search()
-    w.Settle()
+    w.Run()
     H.same({ w.Tab(), FM.GetSettings().buyList, (w.Rows()) }, { "buy", "favs", "900:nil:nil 901:nil:nil" }, "every favorite")
     -- away from the AH
-    env.AuctionHouseFrame:Hide()
-    env.FireEvent("AUCTION_HOUSE_CLOSED")
-    w.Settle()
+    w.Close()
     FM.OpenTable("latest")
-    w.Settle()
+    w.Run()
     H.eq(w.Click({ key = "901", kind = "under", units = 2, top = 80 }):find("Open the Auction House", 1, true) ~= nil, true, "the AH closed")
     H.eq(w.Tab(), "latest", "the tab stays")
     search()
@@ -380,51 +414,67 @@ H.test("the Buy tab hidden: a click searches what the row buys in Blizzard's own
     local w = World()
     local FM, env = w.FM, w.env
     local frame, box, modes = env.AuctionHouseFrame, nil, 0
-    AH.Leave(env)
+    Window.Leave(env)
     env.AuctionHouseFrameDisplayMode = { Buy = { "BrowseResultsFrame" }, ItemSell = { "ItemSellFrame" } }
     frame.displayMode = env.AuctionHouseFrameDisplayMode.ItemSell
     frame.GetDisplayMode = function(self) return self.displayMode end
     frame.SetDisplayMode = function(self, mode) self.displayMode, modes = mode, modes + 1 end
     frame.SetSearchText = function(_, text) box = text end
-    local names = {}
-    env.C_AuctionHouse.SendBrowseQuery = function(query) names[#names + 1] = query.searchString end
+    -- what was searched since the last call: the names of the browse searches; the items of the last search by item ID
+    local from = #w.calls
+    local function Names()
+        local names, ids = {}, nil
+        for i = from + 1, #w.calls do
+            local call = w.calls[i]
+            if call.name == "SendBrowseQuery" then names[#names + 1] = call.args[1] end
+            if call.name == "SearchForItemKeys" then
+                ids = {}
+                for _, k in ipairs(call.args[2]) do -- (gear has several keys, one after another)
+                    if ids[#ids] ~= k.itemID then ids[#ids + 1] = k.itemID end
+                end
+            end
+        end
+        from = #w.calls
+        return names, ids
+    end
+    -- (listed: a search that finds nothing goes out a second time, FRV-762)
+    for _, id in ipairs({ LEATHER, 901, SWORD }) do w.List(id, { { 500, 1 } }) end
+    w.List(7542, { { 9000, 1, variant = VARIANTS[POWER] } })
     FM.SetTableTabChecked("buy", false)
-    w.Settle()
+    w.Run()
     H.eq(FM.TableTabChecked("buy"), false, "(hidden)")
     -- every tab whose click led to the Buy tab: one item by its name, the Buy list shown once, the marketplace's tab stays
     local pick = FM.trade.picks[2]
-    local power = { id = "7542:b1", key = "7542", bonus = "b1", name = "Champion's Greaves of Power", price = 9000 }
+    local power = { id = "7542:" .. POWER, key = "7542", bonus = POWER, name = "Champion's Greaves of Power", price = 9000 }
     for _, case in ipairs({ { "picks", pick, NAMES["900"] }, { "latest", FM.trade.crafts[1], NAMES["900"] },
         { "flips", { key = "901", kind = "under", units = 12, top = 80 }, NAMES["901"] }, { "database", { key = "2488" }, NAMES["2488"] },
         { "upgrades", power, "Champion's Greaves of Power" } }) do
-        names, box = {}, nil
+        box = nil
+        w.Settle()
         H.eq(w.ClickOn(case[1], case[2]), "", case[1] .. ": no chat line")
-        H.same({ names, box, w.Tab() }, { { case[3] }, case[3], case[1] }, case[1] .. ": searched by name")
+        H.same({ (Names()), box, w.Tab() }, { { case[3] }, case[3], case[1] }, case[1] .. ": searched by name")
     end
     H.eq(modes, 1, "Blizzard's Buy list shown once")
     H.eq(pick.accepted ~= nil or FM.trade.picks[2].accepted ~= nil, true, "the pick is accepted, as on the Buy tab")
     -- several items: one search by item ID
-    local ids
-    env.C_AuctionHouse.SearchForItemKeys = function(keys)
-        ids = {}
-        for i, k in ipairs(keys) do ids[i] = k.itemID end
-    end
-    names = {}
+    w.Settle()
     w.ClickOn("upgrades", { bundle = true, name = "Set", pieces = { power, { key = "2488", name = "Gladius", bonus = "", price = 500 } } })
+    local names, ids = Names()
     H.same({ names, ids, box }, { {}, { 7542, 2488 }, "" }, "a set bundle: its pieces, the box empty")
     FM.GetSettings().favorites = { ["901"] = true, ["900"] = true }
+    w.Settle()
     FM.TableUI.SearchFavorites()
+    names, ids = Names()
     H.same({ ids, w.Tab() }, { { 900, 901 }, "upgrades" }, "Favorites' Search all at the AH")
     -- the row's hint says so
     H.same({ FM.GuideHint("row.search"), FM.GuideHint("row.snipe", "snipe") }, { "LMB: search it on the AH", "Shift+LMB: snipe" }, "the hints")
     -- nothing to buy, and away from the AH: the chat says so, never that Buy is hidden
     H.eq(w.ClickOn("latest", { key = "801", craft = { makes = 1, prof = "lw", reagents = {} }, parts = { { key = "900", src = "vendor" } } })
         :find("Nothing to buy on the AH for Hillman's Cloak", 1, true) ~= nil, true, "vendor materials only")
-    frame:Hide()
-    env.FireEvent("AUCTION_HOUSE_CLOSED")
-    w.Settle()
-    ids = nil
+    w.Close()
+    Names()
     H.eq(w.ClickOn("latest", FM.trade.crafts[1]):find("Open the Auction House to search it.", 1, true) ~= nil, true, "the AH closed")
+    names, ids = Names()
     H.same({ names, ids }, { {}, nil }, "nothing searched")
     H.same(Errors(w), {}, "no error")
     -- shown again: the Buy tab's hint is back
@@ -435,7 +485,7 @@ end)
 H.test("the Buy button: a commodity at one click, a second one when dearer; then the next pick's row", function()
     local w = World()
     local FM, env, ah = w.FM, w.env, w.ah
-    w.Settle(1) -- (a purchase in the login's own second is none since it)
+    w.Run(1) -- (a purchase in the login's own second is none since it)
     w.Click(FM.trade.picks[1])
     local _, row = w.Rows()
     local need, top = row.need, row.upTo
@@ -449,8 +499,8 @@ H.test("the Buy button: a commodity at one click, a second one when dearer; then
     H.same(ah.started, { { LEATHER, need } }, "one call, also for a double click")
     H.same({ w.Button() }, { "Buying...", false }, "waiting")
     w.Quote(total, need)
-    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
-    w.Settle()
+    w.Till("COMMODITY_PURCHASE_SUCCEEDED")
+    w.Run(0.3) -- (the list is drawn again)
     H.same(ah.confirmed, { { LEATHER, need } }, "bought at the total shown")
     H.eq(w.Line():find("Bought " .. need .. " Heavy Leather for", 1, true) ~= nil, true, "the bar says so: " .. w.Line())
     -- its Need is 0: the second pick's leather is next, on the same button, at the prices that are left
@@ -459,11 +509,11 @@ H.test("the Buy button: a commodity at one click, a second one when dearer; then
     H.same({ w.Tab(), row and row.group }, { "buy", "pick:" .. FM.trade.picks[2].key }, "the next pick's row, the list stays: " .. rows)
     H.same({ row.cheapest, row.listed }, { 1000, 100005 - need }, "Cheapest and Listed less what you bought")
     local next = row.need
-    H.same({ w.Button() }, { "Buy " .. next, false }, "its button, off for a moment")
+    H.same({ w.Button() }, { "Buy", false }, "its button, off while the list from before the purchase is checked again")
     w.Press()
     H.eq(#ah.started, 1, "a double click does not buy the next item")
-    w.Settle(0.6)
-    H.same({ w.Button() }, { "Buy " .. next, true }, "then it can be bought without a new search")
+    H.eq(w.Until(function() return (select(2, w.Button())) end, 3), true, "the tab checks it by itself")
+    H.same({ w.Button() }, { "Buy " .. next, true }, "then it can be bought without a search of yours")
     -- dearer than shown, within Up to
     w.Live("900", { { 990, 20 }, { 1000, 100000 } })
     w.Press()
@@ -474,19 +524,21 @@ H.test("the Buy button: a commodity at one click, a second one when dearer; then
     w.Press()
     H.eq(#ah.confirmed, 1, "a double click does not take it")
     H.eq(w.bar.units.enabled, false, "Units are locked: Confirm buys what was asked for")
-    w.Settle(0.6)
+    w.Run(0.6)
     H.eq(select(2, w.Button()), true, "half a second later the button is on")
+    w.List(LEATHER, {}) -- (by now they all went to others)
     w.Press()
     H.eq(#ah.confirmed, 2, "the second click confirms")
-    env.FireEvent("COMMODITY_PURCHASE_FAILED")
-    w.Settle()
+    w.Till("COMMODITY_PURCHASE_FAILED")
+    w.Run()
     H.eq(w.Line():find("Nothing bought", 1, true) ~= nil, true, "refused: " .. w.Line())
     _, row = w.Rows()
     H.eq(row.need, next, "its Need stays")
     -- above Up to: nothing is bought
+    w.Live("900", { { 1000, 100000 } })
     w.Press()
     w.Quote(next * 90000, next)
-    w.Settle()
+    w.Run()
     H.same({ #ah.confirmed, w.Line():find("above your Up to", 1, true) ~= nil }, { 2, true }, "above Up to: " .. w.Line())
     H.same(Errors(w), {}, "no error in the chat")
 end)
@@ -495,7 +547,7 @@ H.test("a dearer total that comes after another row was chosen or the tab was hi
     local w = World()
     local FM, env, ah = w.FM, w.env, w.ah
     FM.BuyShowSelection("Two", { { key = "900", need = 10, upTo = 200 }, { key = "901", need = 4, upTo = 300 } })
-    w.Settle()
+    w.Run()
     w.Live("900", { { 100, 50 } })
     w.Live("901", { { 250, 50 } })
     H.eq(w.Selected(), "selection|900", "(leather)")
@@ -503,7 +555,7 @@ H.test("a dearer total that comes after another row was chosen or the tab was hi
     w.Press()
     w.Select("901")
     w.Quote(1500, 10)
-    w.Settle(0.6)
+    w.Run(0.6)
     H.eq(FM.PurchasePending(), nil, "leather's dearer price is given up")
     H.same({ (w.Button()) }, { "Buy 4" }, "the button is the new row's")
     H.eq(w.Line():find("10 Heavy Leather: Nothing bought: the AH asked", 1, true) ~= nil, true, "and the bar names what was not bought: " .. w.Line())
@@ -515,15 +567,16 @@ H.test("a dearer total that comes after another row was chosen or the tab was hi
     w.Select("901")
     w.Quote(1000, 10)
     H.same(ah.confirmed, { { LEATHER, 10 } }, "bought at the total shown")
-    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
-    w.Settle()
+    w.Till("COMMODITY_PURCHASE_SUCCEEDED")
+    w.Run()
     H.eq(w.Selected(), "selection|901", "the row you chose stays")
     -- a search typed: the row leaves the list, before the price came and while it waits for the click
     for _, waits in ipairs({ false, true }) do
         local what = waits and "Confirm waits: " or "before the price: "
         FM.BuyShowSelection("Two", { { key = "900", need = 10, upTo = 200 }, { key = "901", need = 4, upTo = 300 } })
-        w.Settle(0.6)
+        w.Run(0.6)
         w.Live("900", { { 100, 50 } })
+        if not waits then w.nextLate.quote = 3 end
         w.Press()
         if waits then
             -- a new plan changes the row meanwhile: the bar keeps what the purchase was asked for
@@ -532,18 +585,18 @@ H.test("a dearer total that comes after another row was chosen or the tab was hi
             w.FM.BuyShow(FM.AHPageView("buy").frame, true)
             H.same({ w.bar.units:GetText(), FM.BuyForm(row).upTo }, { "10", 200 }, what .. "Units and Up to of the purchase")
             w.Quote(1500, 10)
-            w.Settle(0.6)
+            w.Run(0.6)
             H.eq(select(2, w.Button()), true, what .. "(the button is on)")
         end
         local search = FM.AHPageView("buy").frame.search
         search:SetFocus()
         UI.Type(search, "silk")
-        w.Settle(0.6)
+        w.Run(0.6)
         H.eq((w.Rows()):find("900", 1, true), nil, what .. "(leather is off the list)")
         if not waits then
             H.eq(w.Line():find("Buying 10 Heavy Leather", 1, true) ~= nil, true, what .. "still on its way: " .. w.Line())
             w.Quote(1500, 10)
-            w.Settle(0.6)
+            w.Run(0.6)
             H.eq(w.Line():find("10 Heavy Leather: Nothing bought", 1, true) ~= nil, true, what .. "the bar names it: " .. w.Line())
         end
         H.same({ FM.PurchasePending(), w.Button() }, { nil, "Buy", false }, what .. "given up, no Confirm")
@@ -553,13 +606,13 @@ H.test("a dearer total that comes after another row was chosen or the tab was hi
     end
     -- the tab hidden before the price came
     FM.BuyShowSelection("One", { { key = "901", need = 4, upTo = 300 } })
-    w.Settle()
+    w.Run()
     w.Live("901", { { 250, 50 } })
     w.Press()
-    AH.Leave(env)
-    w.Settle()
+    Window.Leave(env)
+    w.Run()
     w.Quote(1100, 4)
-    w.Settle()
+    w.Run()
     H.same({ FM.PurchasePending(), FM.PurchaseHoldsSniper() }, { nil, nil }, "given up, the sniper is free")
     H.eq(#ah.confirmed, 1, "nothing bought")
     H.same(Errors(w), {}, "no error in the chat")
@@ -570,16 +623,16 @@ H.test("the first batch of a longer answer: \"60+\" listed, no word of \"Only\" 
     local FM, env = w.FM, w.env
     local listed
     for _, col in ipairs(FM.BUY_COLUMNS) do if col.title == "Listed" then listed = col.text end end
-    -- 10 at 10s, 20 at 11s, 30 at 12s, of an answer that is all there is (full) or its first batch; what the tab says
+    -- 10 at 10s, 20 at 11s, 30 at 12s and more dearer ones, of an answer that is all there is (full) or its first batch; what
+    -- the tab says
+    w.List(LEATHER, { { 1000, 10 }, { 1100, 20 }, { 1200, 30 }, { 9000, 40 } })
     local function Says(upTo, full)
+        w.o.batch.commodity = not full and 3 or nil
+        if full then w.List(LEATHER, { { 1000, 10 }, { 1100, 20 }, { 1200, 30 } }) end
         FM.BuyShowSelection("Leather", { { key = "900", need = 500, upTo = upTo } })
-        w.Settle()
-        FM.live["900"], FM.livePartial["900"] = nil, nil
-        FM.buyState.askedT["900"] = env.clock
-        FM.SearchLive("900", { { aid = 1, qty = 10, buyout = 10 * 1000, left = 3600, owner = "a" },
-            { aid = 2, qty = 20, buyout = 20 * 1100, left = 3600, owner = "b" },
-            { aid = 3, qty = 30, buyout = 30 * 1200, left = 3600, owner = "c" } }, full, "c")
-        w.Settle(0.6)
+        w.Run()
+        w.Answer("900")
+        w.Run(0.6)
         local _, row = w.Rows()
         local info = w.page.frame.buyPanel.info:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
         return { listed(row), info:match("(%S+ listed)"), (w.Button()), w.Line():match("^(.-)%s+·") }
@@ -597,7 +650,7 @@ H.test("the Buy button is off with a reason: old prices, combat, nothing at or u
     local FM, env = w.FM, w.env
     FM.GetSettings().favorites = { ["900"] = true }
     FM.BuyShowList("favs")
-    w.Settle()
+    w.Run()
     H.same({ w.Button(), w.Line() }, { "Buy", w.Line() }, "nothing selected")
     H.eq(w.Line():find("Select a row", 1, true) ~= nil, true, "says to select one")
     w.Select("900")
@@ -637,7 +690,7 @@ H.test("the Buy button is off with a reason: old prices, combat, nothing at or u
     FM.SnipeBusyReason = busy
     w.Draw()
     -- ten minutes later: still on (FRV-934). Typed units go down with a purchase
-    env.clock = env.clock + 600
+    w.Run(600)
     w.bar.units:ClearFocus()
     w.Draw()
     H.same({ w.Button() }, { "Buy 15", true }, "old prices can be bought at")
@@ -645,12 +698,12 @@ H.test("the Buy button is off with a reason: old prices, combat, nothing at or u
     w.Press()
     H.same(w.ah.started, { { LEATHER, 30 } }, "30 typed")
     w.Quote(3000, 30)
-    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
-    w.Settle()
+    w.Till("COMMODITY_PURCHASE_SUCCEEDED")
+    w.Run()
     H.same({ FM.BuyForm(select(2, w.Rows())).units, w.Button() }, { 1, "Buy 1", false }, "bought: back to the row's own")
     w.Press()
     H.eq(#w.ah.started, 1, "a double click buys once, also on a row without a Need")
-    w.Settle(0.6)
+    w.Run(0.6)
     w.Press()
     H.eq(#w.ah.started, 2, "a later click buys again")
 end)
@@ -659,18 +712,18 @@ H.test("the Buy button: an item sold per auction, one per click; the one clicked
     local w = World()
     local FM, env, ah = w.FM, w.env, w.ah
     FM.BuyShowSelection("Flips", { { key = "2488", need = 3, upTo = 600 }, { key = "900", need = 5, upTo = 1000 } })
-    w.Settle()
+    w.Run()
     H.eq(w.Selected(), "selection|2488", "the first row")
     w.LiveAuctions("2488", { 11, 500, 2 }, { 12, 520, 1 }, { 13, 540, 1 }, { 14, 900, 1 })
     H.same({ w.Button() }, { "Buy 1", true }, "one auction")
     H.eq(w.Line():find("one per click, 3 to go", 1, true) ~= nil, true, w.Line())
     w.Press()
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
-    w.Settle()
+    w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    w.Run()
+    w.OtherBuys(11) -- the rest of the row went to somebody else
     w.Press()
     H.same(ah.bids, { { 11, 500 }, { 11, 500 } }, "clicks on one spot: the second of its row")
-    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4) -- the rest of the row has another ID, or was bought
-    w.Settle()
+    w.Till("AUCTION_HOUSE_SHOW_ERROR")
     local _, row = w.Rows()
     H.eq(row.need, 2, "one bought")
     H.eq(w.Line(), "The AH did not find that auction. The list is checked before anything else is bought.", "what happened")
@@ -680,9 +733,9 @@ H.test("the Buy button: an item sold per auction, one per click; the one clicked
     H.eq(FM.BuyLineClick(lines[1]), false, "it cannot be chosen")
     w.Press()
     H.eq(#ah.bids, 2, "and nothing else is bought meanwhile")
-    w.Settle(1)
+    w.Run(1)
     w.LiveAuctions("2488", { 12, 520, 1 }, { 13, 540, 1 }, { 14, 900, 1 })
-    w.Settle(0.6)
+    w.Run(0.6)
     w.Draw()
     H.same({ w.Button() }, { "Buy 1", true }, "the list without it: the next one")
     H.eq(w.Line():find("Not bought: it is not listed any more, and your gold is still there.", 1, true), 1, w.Line())
@@ -692,15 +745,15 @@ H.test("the Buy button: an item sold per auction, one per click; the one clicked
     H.eq(FM.BuyLineClick(lines[2]), true, "13 chosen")
     w.Press()
     H.same(ah.bids[3], { 13, 540 }, "the one clicked")
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 13)
-    w.Settle()
+    w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    w.Run()
     w.Press()
     H.eq(#ah.bids, 3, "the selection is bought: no click meant for it buys the cheapest")
-    w.Settle(0.6)
+    w.Run(0.6)
     w.Press()
     H.same(ah.bids[4], { 12, 520 }, "half a second later the cheapest again")
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 12)
-    w.Settle()
+    w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    w.Run()
     H.same({ w.Selected(), FM.ItemBoughtSince("2488", 0) }, { "selection|900", 3 }, "3 bought: the next row")
     H.same(Errors(w), {}, "no error in the chat")
 end)
@@ -709,55 +762,55 @@ H.test("the Buy button: no answer, dropped, not found: the bar says so until the
     local w = World()
     local FM, env, ah = w.FM, w.env, w.ah
     FM.BuyShowSelection("Sword", { { key = "2488", need = 1, upTo = 600 } })
-    w.Settle()
+    w.Run()
     local function List()
         w.LiveAuctions("2488", { 11, 500, 1 }, { 12, 520, 1 })
-        w.Settle(0.6)
+        w.Run(0.6)
         w.Draw()
     end
     local function State(i) return FM.buyState.lines[i].state end
     List()
+    w.nextLost.bid, w.o.lost.search = true, 1 -- no search is answered either
     w.Press()
-    w.Settle(10.1)
+    w.Run(10.1)
     w.Draw()
     H.same({ State(1), w.Line(), w.Button() }, { "unsure",
         "No answer from the AH yet. The list is checked before anything else is bought.", "Buy", false }, "no answer")
-    w.Settle(15)
+    w.Run(15)
     w.Draw()
     H.eq(w.Line():find("No answer from the AH yet.", 1, true), 1, "it stays: " .. w.Line())
     w.Press()
     H.eq(#ah.bids, 1, "Need 1: no other auction meanwhile")
+    w.o.lost.search = 0
     List()
     H.same({ State(1), w.Button() }, { "buy", "Buy 1", true }, "still listed: Buy is on for it")
     H.eq(w.Line():find("Not bought: no answer came. It is still listed: Buy tries it again.", 1, true), 1, "the bar: " .. w.Line())
     H.eq(FM.BuyLineTip(FM.buyState.lines[1]):find("Your last click did not buy it, and the AH still lists it.", 1, true) ~= nil, true, "its line's tooltip")
-    w.Settle(20)
+    w.Run(20)
     List()
     H.eq(w.Line():find("Not bought: no answer came. It is still listed: Buy tries it again.  ·  Next: ", 1, true), 1, "until the next click: " .. w.Line())
-    w.Press()
-    H.same(ah.bids[2], { 11, 500 }, "the same auction")
     -- the client drops it: free at once
-    env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
-    w.Settle(0.6)
+    w.PressDropped()
+    H.same(ah.bids[2], { 11, 500 }, "the same auction")
+    w.Run(0.6)
     w.Draw()
     H.same({ State(1), (w.Line():match("^[^·]+again%.")), w.Button() }, { "buy", "The AH dropped it, click again.", "Buy 1", true }, "dropped")
     -- not found, twice: the next one is offered, the first only by hand
     for try = 1, 2 do
-        w.Press()
+        w.PressRefused(NOT_FOUND)
         H.eq(ah.bids[2 + try][1], 11, "try " .. try)
-        env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
-        w.Settle(1.1)
+        w.Run(1.1)
         List()
     end
     H.eq(w.Line():find("Not bought: the AH lists it but does not find it. Buy leaves it out until you click it on the right.", 1, true), 1, w.Line())
     H.eq(FM.buyState.offer.auction.auctionID, 12, "the next one")
     H.eq(FM.BuyLineClick(FM.buyState.lines[1]), true, "clicked by hand")
-    w.Settle(0.6)
+    w.Run(0.6)
     w.Draw()
     H.eq(FM.buyState.offer.auction.auctionID, 11, "it is tried again")
     w.Press()
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
-    w.Settle()
+    w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    w.Run()
     H.same({ #ah.bids, FM.ItemBoughtSince("2488", 0) }, { 5, 1 }, "one bought for Need 1")
     H.same(Errors(w), {}, "no error in the chat")
 end)
@@ -766,10 +819,10 @@ H.test("the Buy button: \"click again\" is for the auction you clicked, a late \
     local function Start()
         local w = World()
         w.FM.BuyShowSelection("Sword", { { key = "2488", need = 1, upTo = 600 } })
-        w.Settle()
-        function w.List(...)
+        w.Run()
+        function w.Lists(...)
             w.LiveAuctions("2488", ...)
-            w.Settle(0.6)
+            w.Run(0.6)
             w.Draw()
         end
         function w.Next() return w.FM.buyState.offer and w.FM.buyState.offer.auction.auctionID end
@@ -779,58 +832,56 @@ H.test("the Buy button: \"click again\" is for the auction you clicked, a late \
     -- one the server did not find twice, chosen by hand, and the client drops the click
     local w = Start()
     local FM, env, ah = w.FM, w.env, w.ah
-    w.List(A, B)
+    w.Lists(A, B)
     for _ = 1, 2 do
-        w.Press()
-        env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
-        w.Settle(1.1)
-        w.List(A, B)
+        w.PressRefused(NOT_FOUND)
+        w.Run(1.1)
+        w.Lists(A, B)
     end
     H.eq(w.Next(), 12, "(left out)")
     FM.BuyLineClick(FM.buyState.lines[1])
-    w.Settle(0.6)
+    w.Run(0.6)
     w.Draw()
-    w.Press()
-    env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
-    w.Settle(0.6)
+    w.PressDropped()
+    w.Run(0.6)
     w.Draw()
     H.same({ w.Line():match("^[^·]+again%."), w.Next() }, { "The AH dropped it, click again.", 11 }, "the same one, not the dearer next")
     -- not found once more: left out again
-    w.Press()
-    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
-    w.Settle(1.1)
-    w.List(A, B)
+    w.PressRefused(NOT_FOUND)
+    w.Run(1.1)
+    w.Lists(A, B)
     H.same({ ah.bids[#ah.bids][1], w.Next() }, { 11, 12 }, "tried, and left out again")
     -- the first try is bought late while the second one is not decided: Need 1 is met
     w = Start()
     FM, env, ah = w.FM, w.env, w.ah
-    w.List(A, B)
+    w.Lists(A, B)
+    w.nextLost.bid = true
     w.Press()
-    w.Settle(10.1)
-    w.List(B)
-    w.Press()
-    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 1)
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    w.Run(10.1)
+    w.Lists(B)
+    w.PressRefused(OTHER_ERROR)
+    w.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 11) -- (by hand: at the test AH an auction bought late is listed until then)
     local _, row = w.Rows()
     H.eq(row == nil or row.need == 0, true, "it is taken off Need at once")
-    w.Settle(1.1)
-    w.List(B, C)
+    w.Run(1.1)
+    w.Lists(B, C)
     w.Press()
     H.same({ #ah.bids, FM.ItemBoughtSince("2488", 0) }, { 2, 1 }, "no second one is bought")
     -- still listed, then not any more: the bar does not go on saying that Buy tries it again
     w = Start()
     FM, env, ah = w.FM, w.env, w.ah
-    w.List(A, B)
+    w.Lists(A, B)
+    w.nextLost.bid = true
     w.Press()
-    w.Settle(10.1)
-    w.List(A, B)
+    w.Run(10.1)
+    w.Lists(A, B)
     H.eq(w.Line():find("It is still listed: Buy tries it again.", 1, true) ~= nil, true, w.Line())
     w.hasty = true -- a click right after the answer
     w.LiveAuctions("2488", B)
     w.Press()
     H.eq(#ah.bids, 1, "a click meant for it buys no other")
     H.eq(w.Line(), "The bar just changed: look at it, then click again.", "and the bar says why")
-    w.Settle(1.1)
+    w.Run(1.1)
     w.Draw()
     H.same({ w.Line():find("Not bought: it is not listed any more.", 1, true), w.Next() }, { 1, 12 }, w.Line())
     H.same(Errors(w), {}, "no error in the chat")
@@ -840,7 +891,7 @@ H.test("a click on a line of the panel: a price level sets Units and Up to, an a
     local w = World()
     local FM, env, ah = w.FM, w.env, w.ah
     FM.BuyShowSelection("Two", { { key = "900", need = 12, upTo = 100 }, { key = "2488", need = 3, upTo = 500 } })
-    w.Settle()
+    w.Run()
     w.Select("900")
     w.Live("900", { { 100, 5 }, { 110, 10 }, { 150, 20 } })
     local function Lines() return FM.BuyListingLines((FM.BuyPriceOf(FM.buyState.selKey)), nil, nil, true) end
@@ -860,19 +911,19 @@ H.test("a click on a line of the panel: a price level sets Units and Up to, an a
     H.same({ FM.BuyLineClick(Lines()[3]), Form().units }, { false, 5 }, "the bar shows what was asked for")
     H.eq(w.Line(), "A purchase is on its way: choose again when it is answered.", "and says so")
     w.Quote(500, 5)
-    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
-    w.Settle(1)
+    w.Till("COMMODITY_PURCHASE_SUCCEEDED")
+    w.Run(1)
     -- a favorite has no Need: the whole level
     FM.GetSettings().favorites = { ["900"] = true }
     FM.BuyShowList("favs")
-    w.Settle()
+    w.Run()
     w.Select("900")
     w.Live("900", { { 100, 5 }, { 110, 10 }, { 150, 20 } })
     FM.BuyLineClick(Lines()[3])
     H.same({ Form().units, Form().upTo }, { 35, 150 }, "no Need: every unit down to it")
     -- an item sold per auction
     FM.BuyShowSelection("Gladius", { { key = "2488", need = 3, upTo = 500 } })
-    w.Settle()
+    w.Run()
     w.LiveAuctions("2488", { 11, 500, 1 }, { 12, 520, 1 }, { 13, 700, 1 })
     FM.BuyLineClick(Lines()[3])
     H.eq(w.Line():find("Next: ", 1, true) ~= nil and FM.buyState.offer.auction.auctionID, 13, "the one clicked, above Up to")
@@ -886,8 +937,8 @@ H.test("a click on a line of the panel: a price level sets Units and Up to, an a
     FM.BuyLineClick(Lines()[3])
     w.UpToChanged()
     w.Press()
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 13)
-    w.Settle()
+    w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    w.Run()
     w.UpToChanged()
     H.same({ ah.bids, FM.buyState.offer.auction.auctionID, FM.MoneyInput.Read(w.bar.upTo) }, { { { 13, 700 } }, 11, 500 }, "bought, then the cheapest again")
     -- the one clicked is missing from the next answer: none above the row's Up to in its place, and no click at once
@@ -902,18 +953,18 @@ H.test("a click on a line of the panel: a price level sets Units and Up to, an a
     w.Press()
     H.same({ #ah.bids - bids, w.Button() }, { 0, "Buy", false }, "14 is gone: 12 is not bought for it")
     H.same({ FM.buyState.picked, FM.MoneyInput.Read(w.bar.upTo) }, { nil, 500 }, "the row's Up to is back")
-    w.LiveAuctions("2488", { 11, 500, 1 }, { 14, 700, 1 })
-    w.Settle(0.6)
+    w.LiveAuctions("2488", { 15, 500, 1 }, { 16, 700, 1 })
+    w.Run(0.6)
     w.Draw()
     FM.BuyLineClick(Lines()[2])
-    w.LiveAuctions("2488", { 11, 500, 1 })
+    w.LiveAuctions("2488", { 15, 500, 1 })
     w.Press()
     H.eq(#ah.bids, bids, "nor the cheapest by a click meant for it")
-    w.Settle(0.6)
+    w.Run(0.6)
     w.Press()
-    H.same(ah.bids[#ah.bids], { 11, 500 }, "half a second later")
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
-    w.Settle()
+    H.same(ah.bids[#ah.bids], { 15, 500 }, "half a second later")
+    w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    w.Run()
     -- a typed price counts
     FM.MoneyInput.Write(w.bar.upTo, 650)
     w.UpToChanged()
@@ -932,14 +983,14 @@ H.test("a row without an Up to: the next click never buys a dearer listing by it
     local FM, env, ah = w.FM, w.env, w.ah
     FM.GetSettings().favorites = { ["2488"] = true, ["900"] = true }
     FM.BuyShowList("favs")
-    w.Settle()
+    w.Run()
     w.Select("2488")
     w.LiveAuctions("2488", { 11, 500, 1 }, { 12, 5000, 1 })
     w.UpToChanged()
     H.same({ w.Button(), FM.MoneyInput.Read(w.bar.upTo) }, { "Buy 1", 500 }, "(the cheapest)")
     w.Press()
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
-    w.Settle()
+    w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    w.Run()
     w.UpToChanged()
     w.Press()
     H.same({ #ah.bids, w.Button() }, { 1, "Buy", false }, "bought: the one at 50s is not next")
@@ -961,13 +1012,12 @@ H.test("a row without an Up to: the next click never buys a dearer listing by it
     w.Live("900", { { 900, 5 } })
     w.Press()
     H.same({ #ah.started, w.Button() }, { 0, "Buy", false }, "dearer units")
-    env.clock = env.clock + 60
+    w.Run(60)
     w.Draw()
     H.same({ w.Button() }, { "Buy", false }, "a minute later too")
     w.Live("900", { { 900, 5 } })
     H.same({ w.Button() }, { "Buy", false }, "another search's answer raises nothing")
-    FM.SearchRequestDrop("buy") -- (the selection's check, which no search answers here)
-    env.clock = env.clock + 60
+    w.Run(60)
     w.Select("900")
     w.Live("900", { { 900, 5 } })
     H.same({ w.Button(), FM.MoneyInput.Read(w.bar.upTo) }, { "Buy 1", 900 }, "checked again: the cheapest then")
@@ -978,50 +1028,48 @@ H.test("a row without an Up to: a purchase as its price turns a minute old, and 
     local FM, env, ah = w.FM, w.env, w.ah
     FM.GetSettings().favorites = { ["2488"] = true, ["900"] = true }
     FM.BuyShowList("favs")
-    w.Settle()
+    w.Run()
     w.hasty = true
     w.Select("2488")
     w.LiveAuctions("2488", { 11, 500, 1 }, { 12, 5000, 1 })
-    w.Settle(0.6)
-    env.clock = env.clock + 58
+    w.Run(0.6)
+    w.Run(58)
     w.Draw()
     w.Press()
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
-    env.clock = env.clock + 3
-    w.Settle(2)
-    FM.BuyDrive()
+    w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    w.Run(3)
+    w.Run(2)
     w.Draw()
     w.LiveAuctions("2488", { 12, 5000, 1 })
-    w.Settle(0.6)
+    w.Run(0.6)
     w.Draw()
     w.Press()
     H.same({ #ah.bids, w.Button() }, { 1, "Buy", false }, "the check after the purchase raises nothing")
     -- Refresh does, off for a moment
-    env.clock = env.clock + 2
+    w.Run(2)
     w.Draw()
     UI.Fire(FM.AHPageView("buy").frame.buyPanel.refresh, "OnClick")
     w.LiveAuctions("2488", { 12, 5000, 1 })
     H.same({ w.Button() }, { "Buy 1", false }, "Refresh: at the price now, a moment later")
     w.Press()
     H.eq(#ah.bids, 1, "no click meant for the last price")
-    w.Settle(0.6)
+    w.Run(0.6)
     w.Draw()
     H.same({ w.Button() }, { "Buy 1", true }, "then on")
     -- the row clicked again: the bar is drawn with the answer before the list is
     w.Select("900")
     w.Live("900", { { 100, 5 } })
-    FM.SearchRequestDrop("buy") -- (the selection's check, which no search answers here)
-    env.clock = env.clock + 61
+    w.Run(61)
     w.Draw()
     w.Select("900")
     H.same({ w.Button() }, { "Buy", false }, "(old, checked again)")
-    FM.live["900"] = { t = env.clock, kind = "c", ladder = { { 900, 5 } }, qty = 5, own = 0, list = { { unit = 900, qty = 5, own = 0 } } }
+    w.List(LEATHER, { { 900, 5 } })
+    w.Answer("900")
     FM.BuyUpdateBar()
-    FM.BuySearched("900")
     w.Draw()
     w.Press()
     H.eq(#ah.started, 0, "dearer than what the bar showed: no click for a moment")
-    w.Settle(0.6)
+    w.Run(0.6)
     w.Press()
     H.eq(#ah.started, 1, "the next one does")
 end)
@@ -1031,22 +1079,17 @@ H.test("a row without an Up to: Buy clicked on an answer the list does not show 
     local FM, env, ah = w.FM, w.env, w.ah
     FM.GetSettings().favorites = { ["2488"] = true }
     FM.BuyShowList("favs")
-    w.Settle()
+    w.Run()
     w.hasty = true
-    local function Answer(...)
-        local redraw = FM.BuySearched
-        FM.BuySearched = function() end
-        w.LiveAuctions("2488", ...)
-        FM.BuySearched = redraw
-    end
     w.Select("2488")
     local rows = FM.AHPageView("buy").rowsCache
     local refresh = FM.RefreshTable
     FM.RefreshTable = function() end -- (the list comes later)
-    Answer({ 11, 500, 1 }, { 12, 5000, 1 })
+    w.Auctions("2488", { 11, 500, 1 }, { 12, 5000, 1 })
+    w.Answer("2488")
     FM.BuyUpdateBar()
     H.eq(FM.AHPageView("buy").rowsCache, rows, "(the old rows)")
-    w.Settle(0.6)
+    w.Run(0.6)
     w.Press()
     H.same(ah.bids[1], { 11, 500 }, "the cheapest")
     FM.RefreshTable = refresh
@@ -1054,8 +1097,8 @@ H.test("a row without an Up to: Buy clicked on an answer the list does not show 
     w.Select("2488")
     w.Draw()
     H.eq(FM.MoneyInput.Read(w.bar.upTo), 500, "clicked during the purchase: Up to stays")
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
-    w.Settle(0.6)
+    w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    w.Run(0.6)
     w.Draw()
     w.Press()
     H.same({ #ah.bids, w.Button() }, { 1, "Buy", false }, "the one at 50s is not next")
@@ -1071,42 +1114,30 @@ H.test("a row without an Up to: random steps never buy above the last purchase's
         local FM, env, ah = w.FM, w.env, w.ah
         FM.GetSettings().favorites = { ["2488"] = true }
         FM.BuyShowList("favs")
-        w.Settle()
+        w.Run()
         w.Select("2488")
-        local id, listed, limit, log = 100, {}, nil, {}
-        local function Entry()
-            local e = { t = env.clock, sent = env.clock, kind = "i", ladder = {}, qty = 0, own = 0, list = {}, bonus = {}, aids = {} }
-            for i, a in ipairs(listed) do
-                e.list[i] = { unit = a[2], qty = 1, auctionID = a[1], link = "|Hitem:2488|h[x]|h" }
-                e.ladder[i], e.qty, e.aids[a[1]] = { a[2], 1 }, i, 1
-            end
-            return e
-        end
+        local id, limit, log = 100, nil, {}
         local kinds = {
-            answer = function() -- the AH changed: some gone, some new
-                for i = #listed, 1, -1 do if math.random(3) == 1 then table.remove(listed, i) end end
+            answer = function() -- the AH changed: some gone, some new; the AddOn does not always see it at once
+                for _, a in ipairs(w.server.Truth(SWORD)) do if math.random(3) == 1 then w.OtherCancels(a.id) end end
                 for _ = 1, math.random(0, 3) do
                     id = id + 1
-                    listed[#listed + 1] = { id, math.random(3, 90) * 100 }
+                    w.OtherPosts(SWORD, math.random(3, 90) * 100, 1, nil, { id = id, bid = false })
                 end
-                table.sort(listed, function(a, b) return a[2] < b[2] end)
-                FM.live["2488"] = Entry()
-                FM.SearchRequestDrop("buy")
+                if math.random(4) > 1 and w.server.Truth(SWORD)[1] then w.Answer("2488") end
                 if math.random(2) == 1 then FM.BuyUpdateBar() end
-                FM.BuySearched("2488")
             end,
             bar = function() FM.BuyUpdateBar() end,
             late = function() if w.UpToChanged then w.UpToChanged() end end,
             drive = function() FM.BuyDrive() end,
-            wait = function() w.Settle(math.random(1, 9) / 10) end,
-            long = function() w.Settle(math.random(20, 70)) end,
-            draw = function() w.Draw() end,
-            done = function()
-                local p = FM.PurchasePending()
-                if not p then return end
-                for i = #listed, 1, -1 do if listed[i][1] == p.auctionID then table.remove(listed, i) end end
-                env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", p.auctionID)
+            wait = function() w.Run(math.random(1, 9) / 10) end,
+            long = function()
+                w.o.frame = 0.5
+                w.Run(math.random(20, 70))
+                w.o.frame = 0.1
             end,
+            draw = function() w.Draw() end,
+            done = function() w.Until(function() return not FM.PurchasePending() end, 12) end,
             refresh = function()
                 UI.Fire(FM.AHPageView("buy").frame.buyPanel.refresh, "OnClick")
                 limit = nil
@@ -1141,15 +1172,19 @@ H.test("the Buy button: a blocked call turns buying off, the button opens the it
     local w = World()
     local FM, ah = w.FM, w.ah
     FM.BuyShowSelection("Gladius", { { key = "2488", need = 3, upTo = 600 } })
-    w.Settle()
+    w.Run()
     w.LiveAuctions("2488", { 11, 500, 1 }, { 12, 520, 1 })
-    ah.block = true
+    w.nextBlocked.PlaceBid = "BLOCKED"
     w.Press()
-    w.Settle()
+    w.Run()
+    H.same({ w.fired.ADDON_ACTION_BLOCKED, #ah.bids }, { 1, 0 }, "(the client blocked the call)")
     H.same({ w.Button() }, { "Open in the AH", true }, "the button changes")
     H.eq(w.Line():find("Buy works again after /reload", 1, true) ~= nil, true, w.Line())
+    w.Settle()
     w.Press()
-    H.same({ #ah.bids, ah.browsed }, { 1, { SWORD } }, "a search of the item, no more purchases")
+    local searches = w.Calls("SearchForItemKeys")
+    H.same({ w.fired.ADDON_ACTION_BLOCKED, #ah.bids, #searches, searches[1] and searches[1].args[1].itemID }, { 1, 0, 1, SWORD },
+        "a search of the item, no more purchases")
 end)
 
 -- (scan/Auctionator.lua only hooks the three searches of Auctionator's API, FRV-812)
@@ -1196,7 +1231,7 @@ H.test("select: a click one auction, Shift+click down to it, right-click one off
     local w = World()
     local FM = w.FM
     FM.BuyShowSelection("Gladius", { { key = "2488", need = 2, upTo = 600 } })
-    w.Settle()
+    w.Run()
     w.LiveAuctions("2488", { 11, 500, 1 }, { 12, 520, 1 }, { 13, 540, 1 }, { 14, 900, 1 }, { 15, 950, 1 })
     H.same({ Green(w), w.bar.units:GetText() }, { "11x1 12x1", "2" }, "nothing clicked: what Need and Up to take")
     ClickLine(w, 14)
@@ -1227,10 +1262,10 @@ H.test("select: a click one auction, Shift+click down to it, right-click one off
     H.same({ Green(w), w.Button() }, { "", "Buy", false }, "also after a new answer")
     -- green without a click of yours
     FM.BuyShowSelection("Again", { { key = "901", need = 1, upTo = 600 }, { key = "2488", need = 2, upTo = 600 } })
-    w.Settle()
+    w.Run()
     w.Select("901")
     w.Select("2488")
-    w.Draw()
+    w.Run(2.5) -- (its list is the client's again)
     H.eq(Green(w), "11x1 12x1", "another row and back: what Need takes")
     ClickLine(w, 11, RIGHT)
     H.same({ Green(w), w.Button() }, { "12x1", "Buy 1", true }, "the cheapest off: the other one stays")
@@ -1241,7 +1276,7 @@ H.test("select: Buy takes the selected auctions one per click, cheapest first, a
     local w = World()
     local FM, env, ah = w.FM, w.env, w.ah
     FM.BuyShowSelection("Two", { { key = "2488", need = 1, upTo = 600 }, { key = "900", need = 5, upTo = 1000 } })
-    w.Settle()
+    w.Run()
     w.LiveAuctions("2488", { 11, 500, 1 }, { 12, 520, 1 }, { 13, 540, 1 }, { 14, 900, 1 })
     ClickLine(w, 14, false, SHIFT)
     ClickLine(w, 12, RIGHT)
@@ -1251,8 +1286,8 @@ H.test("select: Buy takes the selected auctions one per click, cheapest first, a
     for i, id in ipairs({ 11, 13, 14 }) do
         w.Press()
         H.eq(ah.bids[i] and ah.bids[i][1], id, "click " .. i)
-        env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", id)
-        w.Settle()
+        w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+        w.Run()
         w.UpToChanged()
         if i < 3 then H.eq(w.Selected(), "selection|2488", "its row stays, Need 0 after the first") end
     end
@@ -1266,7 +1301,7 @@ H.test("select: a line of several units counts what the row needs; units typed a
     local w = World()
     local FM, env, ah = w.FM, w.env, w.ah
     FM.BuyShowSelection("Bags", { { key = "2488", need = 3, upTo = 600 } })
-    w.Settle()
+    w.Run()
     w.LiveAuctions("2488", { 11, 500, 62 }, { 12, 520, 1 }, { 13, 540, 5 })
     local function Type(n)
         w.bar.units:SetText(tostring(n))
@@ -1286,8 +1321,8 @@ H.test("select: a line of several units counts what the row needs; units typed a
     H.eq(Green(w), "11x2 12x1 13x1", "4 typed: the same three lines")
     w.bar.units:ClearFocus()
     w.Press()
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
-    w.Settle()
+    w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    w.Run()
     H.eq(Green(w), "11x1 12x1 13x1", "one bought of the first line")
     FM.MoneyInput.Write(w.bar.upTo, 530)
     w.UpToChanged()
@@ -1322,8 +1357,8 @@ H.test("select: a line of several units counts what the row needs; units typed a
     w.bar.units:ClearFocus()
     H.eq(Green(w), "12x1", "units typed go to the ones under it")
     w.Press()
-    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 12)
-    w.Settle()
+    w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    w.Run()
     H.eq(FM.buyState.picked, nil, "bought: the one above the price does not hold the selection")
 end)
 
@@ -1331,7 +1366,7 @@ H.test("select: auctions that change or vanish with a new answer (FRV-756)", fun
     local w = World()
     local FM, ah = w.FM, w.ah
     FM.BuyShowSelection("Gladius", { { key = "2488", need = 3, upTo = 600 } })
-    w.Settle()
+    w.Run()
     w.LiveAuctions("2488", { 11, 500, 1 }, { 12, 520, 5 }, { 13, 540, 1 })
     ClickLine(w, 12)
     H.eq(Green(w), "12x3", "(three of its five)")
@@ -1344,11 +1379,11 @@ H.test("select: auctions that change or vanish with a new answer (FRV-756)", fun
     H.same({ Green(w), select(2, w.Button()) }, { "12x1 13x1", false }, "11 is gone: no click for a moment")
     w.Press()
     H.eq(#ah.bids, 0, "that click was meant for 11")
-    w.Settle(0.6)
+    w.Run(0.6)
     w.Press()
     H.same(ah.bids, { { 12, 520 } }, "half a second later the next selected one")
-    w.env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 12)
-    w.Settle(0.6)
+    w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    w.Run(0.6)
     -- a deep scan finished meanwhile: its snapshot lists no auctions and takes none away
     w.hasty = false
     w.LiveAuctions("2488", { 12, 520, 1 }, { 13, 540, 1 }, { 14, 700, 1 }, { 15, 800, 1 })
@@ -1356,35 +1391,29 @@ H.test("select: auctions that change or vanish with a new answer (FRV-756)", fun
     ClickLine(w, 12, RIGHT)
     ClickLine(w, 13, RIGHT)
     H.eq(Green(w), "14x1 15x1", "(two, not the cheapest)")
-    w.Settle(5)
-    FM.R().last = { t = w.env.clock, fp = {}, source = "fm" }
+    w.Run(5)
+    FM.R().last = { t = w.FM.Now(), fp = {}, source = "fm" }
     w.Draw()
     H.same({ w.Button() }, { "Buy", false }, "the snapshot is newer than the check")
     H.eq(w.bar.units:GetText(), "2", "they wait")
     w.bar.units:SetText("")
     UI.Fire(w.bar.units, "OnTextChanged", true)
     H.same({ w.bar.units:GetText(), w.bar.units.enabled }, { "2", false }, "no units typed over a selection that waits")
-    w.Settle(1)
+    w.Run(1)
     w.LiveAuctions("2488", { 12, 520, 1 }, { 13, 540, 1 }, { 14, 700, 1 }, { 15, 800, 1 })
     H.same({ Green(w), w.Button() }, { "14x1 15x1", "Buy 1", true }, "the new answer lists both: still selected")
     -- the first part of a long list tells only of those under the price it reached
-    local full = FM.live["2488"]
-    FM.live["2488"] = nil
-    FM.livePartial["2488"] = { t = full.t, kind = "i", ladder = { { 520, 1 }, { 710, 1 } }, qty = 2, own = 0, bonus = {}, aids = {}, partial = true,
-        list = { full.list[1], { unit = 710, qty = 1, auctionID = 16, link = full.list[1].link } } }
-    FM.buyState.askedT["2488"], FM.buyState.said = full.t, nil
-    w.Draw()
+    w.o.batch.item, FM.buyState.said = 1, nil
+    w.LiveAuctions("2488", { 12, 520, 1 }, { 16, 710, 1 }, { 15, 800, 1 })
     local picked = FM.buyState.picked
-    H.same({ picked[14] ~= nil, picked[15] ~= nil, Green(w) }, { true, true, "" }, "a part not sorted by price takes none away")
-    FM.livePartial["2488"].upTo = 710
-    FM.BuySearched("2488")
-    FM.PurchaseView("2488", FM.livePartial["2488"]).upTo = 710
-    w.Draw()
+    H.same({ picked[14] ~= nil, picked[15] ~= nil, Green(w) }, { true, true, "" }, "a part of one price does not tell how far it reached: none is taken away")
+    w.o.batch.item = 2
+    w.LiveAuctions("2488", { 12, 520, 1 }, { 16, 710, 1 }, { 15, 800, 1 })
     picked = FM.buyState.picked
     H.same({ picked[14], picked[15] ~= nil, Green(w) }, { nil, true, "" }, "14 is gone, 15 is dearer than the part tells")
     H.eq(w.Line(), "The auctions you selected are not in the listings shown yet.", "nothing else is bought for it")
-    FM.live["2488"], FM.livePartial["2488"] = full, nil
-    w.Draw()
+    w.o.batch.item = nil
+    w.LiveAuctions("2488", { 12, 520, 1 }, { 16, 710, 1 }, { 15, 800, 1 })
     H.eq(Green(w), "15x1", "the rest came in")
 end)
 
@@ -1392,7 +1421,7 @@ H.test("select: a stackable item's prices: down to the one clicked, a right-clic
     local w = World()
     local FM, env, ah = w.FM, w.env, w.ah
     FM.BuyShowSelection("Leather", { { key = "900", need = 60, upTo = 200 } })
-    w.Settle()
+    w.Run()
     w.Live("900", { { 100, 5 }, { 110, 10 }, { 120, 20 }, { 150, 40 } })
     H.eq(Green(w), "100x5 110x10 120x20 150x25", "(what Need takes)")
     ClickLine(w, 150, RIGHT)
@@ -1431,9 +1460,9 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
             FM.BuyShowSelection("S", { { key = "2488", need = math.random(4), upTo = math.random(4) > 1 and 400 + math.random(200) or nil },
                 { key = "900", need = 5, upTo = 1000 } })
         end
-        w.Settle()
+        w.Run()
         w.Select("2488")
-        local nextId, listed = 10, {}
+        local nextId = 10
         local model -- the auctions selected by hand, kept by the rules alone: { [auction ID] = its price }, nil: none yet
         local waiting = false -- a snapshot newer than the answer, or the first part of one
         -- fn brings an answer; an auction it shows a second time without the server finding it leaves the selection (FRV-1034)
@@ -1448,16 +1477,13 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
                 end
             end
         end
-        local function Part()
-            local full, list = FM.live["2488"], {}
-            if not full then return end
-            for i = 1, math.max(1, math.floor(#full.list / 2)) do list[i] = full.list[i] end
-            local part = { t = w.env.clock, kind = "i", ladder = {}, qty = 0, own = 0, bonus = {}, aids = {}, partial = true, list = list }
-            if math.random(2) == 1 then part.upTo = list[#list].unit end
-            for i, e in ipairs(list) do part.ladder[i], part.qty = { e.unit, e.qty }, part.qty + e.qty end
-            FM.live["2488"], FM.livePartial["2488"] = nil, part
-            FM.buyState.askedT["2488"] = part.t
-            Ghosts(function() FM.BuySearched("2488") end)
+        local function Part() -- the first half of a longer answer
+            local n = #w.server.Truth(SWORD)
+            if n < 2 then return end
+            w.Run(1)
+            w.o.batch.item = math.max(1, math.floor(n / 2))
+            Ghosts(function() w.Answer("2488") end)
+            w.o.batch.item = nil
             w.Draw()
             waiting = true
         end
@@ -1474,15 +1500,13 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
         end
         local function Answer()
             local out = {}
-            for _, a in ipairs(listed) do if math.random(5) > 1 then out[#out + 1] = a end end
+            for _, a in ipairs(w.server.Truth(SWORD)) do if math.random(5) > 1 then out[#out + 1] = { a.id, a.unit, a.qty } end end
             while #out < 3 or #out < 8 and math.random(3) > 1 do
                 nextId = nextId + 1
                 out[#out + 1] = { nextId, 300 + 10 * math.random(40), math.random(4) == 1 and math.random(5) or 1 }
             end
             table.sort(out, function(a, b) if a[2] ~= b[2] then return a[2] < b[2] end return a[1] < b[1] end)
-            listed = out
             w.hasty = math.random(2) == 1
-            FM.livePartial["2488"] = nil
             Ghosts(function() w.LiveAuctions("2488", unpack(out)) end)
             waiting = false
             local there = {}
@@ -1495,7 +1519,7 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
             if w.Selected() == nil or not w.Selected():find("2488", 1, true) then
                 if not pcall(w.Select, "2488") then break end -- bought out and gone from the list
                 model = nil
-                w.Settle(0.6)
+                w.Run(0.6)
                 w.Draw()
             end
             local rows = FM.AHPageView("buy").frame.buyPanel.box.rows
@@ -1546,15 +1570,14 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
                     H.eq(l.mark ~= nil and l.unit ~= nil and l.unit > FM.MoneyInput.Read(w.bar.upTo), false, at .. " step " .. step .. ": green above the price typed")
                 end
             elseif what == 12 and not waiting then
-                w.Settle(1)
-                FM.R().last = { t = w.env.clock, fp = {}, source = "fm" }
+                Ghosts(function() w.Run(1) end)
+                FM.R().last = { t = w.FM.Now(), fp = {}, source = "fm" }
                 w.Draw()
                 waiting = true
             elseif what == 13 and not waiting then
-                w.Settle(1)
                 Part()
             elseif what == 8 then
-                w.Settle(math.random(3) == 1 and 61 or 0.6)
+                Ghosts(function() w.Run(math.random(3) == 1 and 61 or 0.6) end)
                 w.Draw()
             else
                 local green, price, n = {}, {}, #ah.bids
@@ -1563,20 +1586,16 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
                 end
                 local cheapest
                 for id, unit in pairs(price) do if not cheapest or unit < cheapest then cheapest = unit end end
+                local refused = math.random(4) == 1
+                w.nextRefuse.bid = refused and NOT_FOUND or nil
                 w.Press()
                 H.eq(#ah.bids - n <= 1, true, at .. " step " .. step .. ": at most one call a click")
                 local bid = ah.bids[n + 1]
                 if bid then
                     H.eq(green[bid[1]] ~= nil and price[bid[1]] == bid[2] and bid[2] == cheapest, true,
                         at .. " step " .. step .. ": bought " .. bid[1] .. " at " .. bid[2] .. ", green and the cheapest of the green")
-                    if math.random(4) == 1 then
-                        env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
-                    else
-                        env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", bid[1])
-                        for _, a in ipairs(listed) do if a[1] == bid[1] then a[3] = a[3] - 1 end end
-                        for i = #listed, 1, -1 do if listed[i][3] < 1 then table.remove(listed, i) end end
-                    end
-                    w.Settle()
+                    Ghosts(function() w.Till(refused and "AUCTION_HOUSE_SHOW_ERROR" or "AUCTION_HOUSE_PURCHASE_COMPLETED") end)
+                    w.Run()
                     w.UpToChanged()
                     H.eq(not model or model[bid[1]] ~= nil, true, at .. " step " .. step .. ": one you selected")
                     if FM.PurchaseUndecided("2488") then
@@ -1637,7 +1656,7 @@ local function Lists()
     local FM, env = w.FM, w.env
     function w.RowMenu(tab, row)
         FM.OpenTable(tab)
-        w.Settle()
+        w.Run()
         local root = MenuRoot()
         env.MenuUtil = { CreateContextMenu = function(owner, generate) generate(owner, root) end }
         FM.TableRowClick({ row = row, tableView = tab == "buy" and w.page or nil }, "RightButton")
@@ -1658,11 +1677,11 @@ local function Lists()
     function w.Type(box, text)
         box:SetText(text)
         UI.Fire(box, "OnTextChanged", true)
-        w.Settle()
+        w.Run()
     end
     function w.Ok()
         UI.Fire(env.ForeverMarketBuyList.ok, "OnClick")
-        w.Settle()
+        w.Run()
     end
     function w.Note() return (env.ForeverMarketBuyList.note:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
     w.Said()
@@ -1675,7 +1694,7 @@ H.test("named lists: New list from a row's menu, filled from two tabs, shown on 
     local menu = w.RowMenu("latest", Craft("801"))
     H.eq(menu:Find("Add to list"):Labels(), "New list...", "no list yet")
     menu:Find("Add to list", "New list...").fn()
-    w.Settle()
+    w.Run()
     local dialog = env.ForeverMarketBuyList
     H.eq(dialog:IsShown(), true, "its name is asked for")
     w.Ok()
@@ -1690,7 +1709,7 @@ H.test("named lists: New list from a row's menu, filled from two tabs, shown on 
     H.eq(w.RowMenu("latest", Craft("801")):Find("Add to list"):Labels(), "Raid (off)|New list...", "there already: greyed")
     -- on the Buy tab
     FM.OpenTable("buy")
-    w.Settle()
+    w.Run()
     H.eq(w.ListMenu():Labels(), "Raid (2)|New list...|Import list...", "under the tab's own lists")
     w.ListMenu():Find("Raid (2)").fn()
     w.Draw()
@@ -1711,7 +1730,7 @@ H.test("named lists: the number and price typed on the bar are kept, what you bu
     local id, other = FM.BuyListCreate("Raid"), FM.BuyListCreate("Alts")
     for _, list in ipairs({ id, other }) do FM.BuyListAdd(list, "900") FM.BuyListAdd(list, "901") end
     FM.BuyShowList(id)
-    w.Settle()
+    w.Run()
     w.Live("900", { { 80, 500 } })
     w.Live("901", { { 40, 500 } })
     w.Select("900")
@@ -1719,12 +1738,12 @@ H.test("named lists: the number and price typed on the bar are kept, what you bu
     w.Type(w.bar.units, "20")
     FM.MoneyInput.Write(w.bar.upTo, 95)
     w.UpToChanged()
-    w.Settle(0.6)
+    w.Run(0.6)
     H.eq((w.Rows()), "900:20:95 901:nil:nil", "kept with the row at once")
     H.eq(w.Button(), "Buy 20", "and what the bar buys")
     w.Press()
     w.Quote(1600, 20)
-    w.env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    w.Till("COMMODITY_PURCHASE_SUCCEEDED")
     w.Draw()
     H.eq((FM.BuyGroups(id)[1].items[1].need), 0, "bought: nothing left for now")
     H.eq(FM.GetSettings().buyLists[1].items[1].need, 20, "the list still says 20")
@@ -1748,7 +1767,7 @@ H.test("named lists: Import from Auctionator only with it, a list of yours asked
     local FM, env = w.FM, w.env
     FM.R().names["900"], FM.R().names["901"] = "Heavy Leather", "Thick Leather"
     FM.OpenTable("buy")
-    w.Settle()
+    w.Run()
     H.eq(w.ListMenu():Labels():find("Auctionator", 1, true), nil, "not without Auctionator")
     local lists = { ["My very long raid shopping list"] = { "Heavy Leather", "x" }, Raid = { "Heavy Leather", "Thick Leather" }, Odd = { "x", "y" },
         Plan = { "Heavy Leather" } }
@@ -1761,7 +1780,7 @@ H.test("named lists: Import from Auctionator only with it, a list of yours asked
     local function Import(name)
         if not (dialog and dialog:IsShown()) then
             w.ListMenu():Find("Import from Auctionator...").fn()
-            w.Settle()
+            w.Run()
             dialog = env.ForeverMarketBuyList
         end
         w.Said()
@@ -1797,9 +1816,9 @@ H.test("named lists: rename, export, import and delete from the List menu; delet
     FM.BuyListAdd(id, "900")
     FM.BuyListSet(FM.BuyGroups(id)[1].items[1].saved, "need", 20)
     FM.BuyShowList(id)
-    w.Settle()
+    w.Run()
     w.ListMenu():Find("Rename list...").fn()
-    w.Settle()
+    w.Run()
     local dialog = env.ForeverMarketBuyList
     H.eq(dialog.nameBox:GetText(), "Raid", "its name to change")
     dialog.nameBox:SetText("Plan")
@@ -1809,12 +1828,12 @@ H.test("named lists: rename, export, import and delete from the List menu; delet
     w.Ok()
     H.eq(FM.BuyListName(id), "Tuesday", "renamed")
     w.ListMenu():Find("Export list...").fn()
-    w.Settle()
+    w.Run()
     local text = dialog.text.EditBox:GetText()
     H.eq(text, "900, 20, , Heavy Leather", "its text")
     w.Ok()
     w.ListMenu():Find("Import list...").fn()
-    w.Settle()
+    w.Run()
     H.same({ dialog.text.EditBox:GetText(), dialog.nameBox:GetText() }, { "", "" }, "empty boxes")
     w.Ok()
     H.eq(w.Note(), "Paste a list first.", "nothing pasted")
@@ -1840,7 +1859,7 @@ end)
 
 local function Press(w, ...)
     for _, key in ipairs({ ... }) do UI.Key(w.env, key) end
-    w.Settle()
+    w.Run()
 end
 
 -- A stackable item selected on Favorites, its first price level (343 units) clicked
@@ -1849,11 +1868,11 @@ local function LevelClicked()
     local FM = w.FM
     FM.GetSettings().favorites = { ["900"] = true }
     FM.BuyShowList("favs")
-    w.Settle()
+    w.Run()
     w.Select("900")
     w.Live("900", { { 818, 343 }, { 900, 400 } })
     FM.BuyLineClick(FM.buyState.lines[1])
-    w.Settle(0.6)
+    w.Run(0.6)
     H.same({ w.bar.units:GetText(), w.bar.units:HasFocus(), w.Button() }, { "343", false, "Buy 343", true }, "all units down to the level")
     return w
 end
@@ -1930,8 +1949,10 @@ H.test("locked boxes look locked: no cursor while a purchase or a selection wait
     H.eq(w.Line():find("Buying", 1, true) ~= nil, true, "the line says so: " .. w.Line())
     bar.units:SetFocus() -- a click on it
     H.eq(bar.units:HasFocus(), false, "a locked box takes no cursor")
-    w.env.FireEvent("COMMODITY_PURCHASE_FAILED")
-    w.Settle(1)
+    w.Till("COMMODITY_PRICE_UPDATED")
+    w.List(LEATHER, {}) -- all of it went to others just before
+    w.Till("COMMODITY_PURCHASE_FAILED")
+    w.Run(1)
     H.same({ bar.units.enabled, bar.units.alpha }, { true, 1 }, "open again")
     w = LevelClicked()
     bar = w.bar
@@ -1942,16 +1963,16 @@ H.test("locked boxes look locked: no cursor while a purchase or a selection wait
     w = World()
     w.FM.GetSettings().favorites = { ["2488"] = true }
     w.FM.BuyShowList("favs")
-    w.Settle()
+    w.Run()
     w.Select("2488")
     w.LiveAuctions("2488", { 11, 500, 1 }, { 12, 520, 1 })
     w.FM.BuyLineClick(w.FM.buyState.lines[2])
-    w.Settle(5)
+    w.Run(5)
     w.bar.units:SetFocus()
-    w.FM.R().last = { t = w.env.clock, fp = {}, source = "fm" }
+    w.FM.R().last = { t = w.FM.Now(), fp = {}, source = "fm" }
     w.FM.buyState.said = { t = w.env.GetTime(), text = "Bought it." }
     w.Draw()
     H.same({ w.bar.units.enabled, w.bar.units:HasFocus() }, { false, false }, "the selection waits")
-    H.same({ w.Line():find("Bought it.", 1, true) ~= nil, w.Line():find("Loading the item's data", 1, true) ~= nil }, { true, true },
+    H.same({ w.Line():find("Bought it.", 1, true) ~= nil, w.Line():find("Not checked live yet", 1, true) ~= nil }, { true, true },
         "the message and why: " .. w.Line())
 end)

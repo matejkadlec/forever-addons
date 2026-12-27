@@ -22,28 +22,43 @@
 --   * "Only what is left to buy" hides the rows whose Need is 0; a group keeps its rows together under its heading
 --   * the row tooltip holds what no column shows (FRV-551): the listings of others, yours, the units at or under Up to,
 --     where the prices are from; no Need, Up to or Listed line
--- Whether the client takes the browse query and the searches is the in-game test's job.
+-- The AH is the shared test AH (lib/test_ah.lua). Whether the client takes the browse query and the searches is the in-game
+-- test's job.
 
 local H = require("harness")
+local AH = require("test_ah")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/ItemList.lua", "scan/Search.lua",
-    "scan/SearchQueue.lua", "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua",
-    "trade/picks/", "trade/Watch.lua", "trade/Buy.lua", "trade/BuyAll.lua", "trade/BuyLists.lua", "trade/Purchase.lua",
-    "ui/Filters.lua", "ui/buy/" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/ItemList.lua", "scan/Diff.lua",
+    "scan/Auctionator.lua", "scan/Search.lua", "scan/SearchQueue.lua", "trade/sources/", "trade/Places.lua", "trade/calc/",
+    "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Watch.lua", "trade/Buy.lua", "trade/BuyAll.lua",
+    "trade/BuyLists.lua", "trade/Purchase.lua", "ui/Filters.lua", "ui/buy/" }
 
 local NAMES = { ["2318"] = "Light Leather", ["2319"] = "Medium Leather", ["4234"] = "Heavy Leather",
     ["2589"] = "Linen Cloth", ["2592"] = "Wool Cloth", ["818"] = "Tigerseye", ["5500"] = "Iridescent Pearl",
     ["2488"] = "Gladius" }
 
+-- what the test AH sells besides its own goods
+local ITEMS = AH.Goods({ [2319] = "Medium Leather", [4234] = "Heavy Leather", [4304] = "Thick Leather", [2592] = "Wool Cloth" })
+
 local function Load()
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
+    local w = AH.With(FILES, { items = ITEMS, frame = 0.1 })
+    local FM, env = w.FM, w.env
     FM.InitializeSavedData()
     env.clock = FM.EPOCH + 400000 * 60
+    w.t0 = env.clock
     local r = FM.R()
     r.names = r.names or {}
     for key, name in pairs(NAMES) do r.names[key] = name end
     FM.GetName = function(key) return NAMES[key] or key end
-    return FM, env
+    return FM, env, w
+end
+
+-- The next browse answer is there and the next message may go
+local function BrowseAnswer(w, event)
+    event = event or "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED"
+    local before = w.fired[event] or 0
+    H.eq(w.Until(function() return (w.fired[event] or 0) > before end, 10), true, "(" .. event .. " comes)")
+    w.Settle()
 end
 
 local function Keys(group)
@@ -119,7 +134,7 @@ H.test("Selection: a row's shopping list, a pick's with its units; the same item
 end)
 
 H.test("Selection: units and price sent with an item, a variant a row of its own; a purchase leaves its Need (FRV-496)", function()
-    local FM, env = Load()
+    local FM, env, w = Load()
     FM.BuySetSelection("Set", { { key = "2488", bonus = "b1", name = "Gladius of Power", need = 1, price = 900 },
         { key = "2488", bonus = "b2", name = "Gladius of the Bear", need = 1 }, { key = "2488", bonus = "b1", need = 1 }, { key = "2318", need = 8, upTo = 90 } })
     local items = FM.BuyGroups("selection")[1].items
@@ -137,7 +152,7 @@ H.test("Selection: units and price sent with an item, a variant a row of its own
     FM.TableTabRows = function() return { { key = "2318", kind = "under", units = 20, top = 90 } } end
     FM.live["2318"] = { t = 1, sent = env.clock }
     H.eq(Keys(FM.BuyGroups("flips")[1]), "2318=20@90", "an answer after those purchases: the flip as it is")
-    env.clock = env.clock + 1
+    w.Run(1)
     FM.BuyBought("2318", 5)
     FM.BuyBought("2318", 2)
     H.eq(Keys(FM.BuyGroups("flips")[1]), "2318=13@90", "7 bought")
@@ -190,33 +205,36 @@ H.test("Selection of a pick: what the pick still buys, whoever bought the rest; 
 end)
 
 H.test("after a blocked purchase: one search of the item ID for Blizzard's own Buy page (FRV-496)", function()
-    local FM, env = Load()
-    local sent = {}
-    env.Enum = env.Enum or {}
-    env.Enum.AuctionHouseSortOrder = { Price = 0, Name = 1 }
-    env.C_AuctionHouse = { MakeItemKey = function(id) return { itemID = id } end,
-        SearchForItemKeys = function(keys, sorts) sent[#sent + 1] = { keys[1].itemID, #keys, sorts[1].sortOrder } end }
+    local FM, _, w = Load()
+    local function Sent()
+        local sent = {}
+        for i, call in ipairs(w.Calls("SearchForItemKeys")) do sent[i] = { call.args[2][1].itemID, #call.args[2], call.args[3][1].sortOrder } end
+        return sent
+    end
     H.eq(FM.BuyOpenInAH("2318"), false, "not away from the AH")
     FM.ahOpen = true
-    H.same({ FM.BuyOpenInAH("2318"), sent }, { true, { { 2318, 1, 0 } } }, "by price")
+    H.same({ FM.BuyOpenInAH("2318"), Sent() }, { true, { { 2318, 1, 0 } } }, "by price")
 end)
 
 H.test("Search: names that hold the text in any case, by name; the browse query's finds after them", function()
-    local FM, env = Load()
+    local FM, env, w = Load()
     H.same(FM.BuyNameSearch("  "), {}, "an empty text finds nothing")
     H.eq(table.concat(FM.BuyNameSearch("LEATHER"), " "), "4234 2318 2319", "Heavy, Light, Medium")
     H.eq(table.concat(FM.BuyNameSearch("cloth"), " "), "2589 2592", "Linen, Wool")
     -- the browse query at the AH
     FM.ahOpen = true
-    local sent = {}
-    env.Enum = env.Enum or {}
-    env.Enum.AuctionHouseSortOrder = { Price = 0, Name = 1 }
-    env.C_AuctionHouse = { SendBrowseQuery = function(q) sent[#sent + 1] = q end, GetBrowseResults = function() return {} end }
+    w.List(4304, { { 900, 40 } })
+    w.List(2318, { { 50, 300 } })
+    w.List(2592, { { 10, 5 } })
     H.same({ FM.BuyBrowse(" Leather ") }, { true }, "it goes out")
-    H.same({ sent[1].searchString, sent[1].sorts[1].sortOrder, sent[1].sorts[2].sortOrder }, { "Leather", 0, 1 },
+    local sent = w.Calls("SendBrowseQuery")[1].args[2]
+    H.same({ sent.searchString, sent.sorts[1].sortOrder, sent.sorts[2].sortOrder }, { "Leather", 0, 1 },
         "the text, by price then name")
-    H.same({ sent[1].minLevel, sent[1].maxLevel, sent[1].filters }, { 0, 0, { 6, 7, 8, 9, 10, 11, 12 } },
+    H.same({ sent.minLevel, sent.maxLevel, sent.filters }, { 0, 0, { 6, 7, 8, 9, 10, 11, 12 } },
         "no level range, every quality, as Blizzard's search box sends it (FRV-762)")
+    BrowseAnswer(w)
+    H.same({ (FM.BuyBrowseOf("4304")), (FM.BuyBrowseOf("2318")) }, { { qty = 40, min = 900 }, { qty = 300, min = 50 } }, "its rows are read")
+    -- one item at two item levels (rows by hand: the test AH has one level per item)
     local added = FM.BuyBrowseRows({ { itemKey = { itemID = 4304 }, minPrice = 900, totalQuantity = 40 },
         { itemKey = { itemID = 4304, itemSuffix = 0 }, minPrice = 800, totalQuantity = 2 },
         { itemKey = { itemID = 2318 }, minPrice = 50, totalQuantity = 300 } }, true)
@@ -227,9 +245,11 @@ H.test("Search: names that hold the text in any case, by name; the browse query'
     H.eq(Keys(g), "4234=nil@nil 2318=nil@nil 2319=nil@nil 4304=nil@nil", "the known names first, then the AH's find")
     H.same(FM.BuyGroups("search", "cloth")[1].items[3], nil, "another text: not this answer's")
     -- someone else's browse query (Blizzard's search bar): its answer is not ours
-    env.FireEvent("AUCTION_HOUSE_SHOW")
+    w.Fire("AUCTION_HOUSE_SHOW")
     env.C_AuctionHouse.SendBrowseQuery({ searchString = "Wool" })
-    H.eq(FM.BuyBrowseRows({ { itemKey = { itemID = 2592 }, minPrice = 10, totalQuantity = 5 } }, true), 0, "ignored")
+    BrowseAnswer(w)
+    local rows = env.C_AuctionHouse.GetBrowseResults()
+    H.same({ #rows, rows[1].itemKey.itemID, FM.BuyBrowseOf("2592"), FM.BuyBrowseRows(rows, true) }, { 1, 2592, nil, 0 }, "ignored")
     FM.ahOpen = false
     H.same({ FM.BuyBrowse("Leather") }, { false, "the AH is closed" }, "not while the AH is closed")
     NAMES["4304"] = nil
@@ -258,18 +278,6 @@ local function Categories()
             { name = "Old", filters = { { classID = 4, subClassID = 9 } }, implicitFilter = 4 } } },
         { name = "WoW Token", flags = { WOW_TOKEN_FLAG = true } },
     }
-end
-
--- The AH for browse searches: sent = its queries, more = how often more was asked for, full = whether all of it came
-local function Browser(FM, env)
-    local ah = { sent = {}, more = 0, full = true, rows = {} }
-    env.Enum = env.Enum or {}
-    env.Enum.AuctionHouseSortOrder = { Price = 0, Name = 1 }
-    env.C_AuctionHouse = { SendBrowseQuery = function(q) ah.sent[#ah.sent + 1] = q end, GetBrowseResults = function() return ah.rows end,
-        HasFullBrowseResults = function() return ah.full end, RequestMoreBrowseResults = function() ah.more = ah.more + 1 end }
-    FM.ahOpen = true
-    env.FireEvent("AUCTION_HOUSE_SHOW")
-    return ah
 end
 
 H.test("Search: the query of a category, levels and filters, as Blizzard's browse query (FRV-732)", function()
@@ -302,32 +310,37 @@ H.test("Search: the query of a category, levels and filters, as Blizzard's brows
 end)
 
 H.test("Search: a narrowed one lists the AH's answer alone, more of it as it is asked for (FRV-732)", function()
-    local FM, env = Load()
+    local FM, env, w = Load()
     env.AuctionCategories = Categories()
-    local ah = Browser(FM, env)
+    w.o.batch.browse = 2 -- (an answer comes in parts of two rows, the cheapest item first)
+    w.List(4234, { { 40, 1 } })
+    w.List(2318, { { 50, 2 } })
+    w.List(2589, { { 60, 5 } })
+    FM.ahOpen = true
+    w.Fire("AUCTION_HOUSE_SHOW")
+    local function Asked() return #w.Calls("RequestMoreBrowseResults") end
     FM.BuySetFilter({ path = { "Armor", "Plate" } })
     H.same(FM.BuyGroups("search", "leather"), {}, "the names known tell no category: nothing before the answer")
     H.eq(FM.BuyBrowseState(""), nil, "nothing asked")
     H.same({ FM.BuyBrowse("") }, { true }, "asked without a text")
-    H.same({ FM.BuyBrowseState(""), FM.BuyBrowseMore(), ah.more }, { "asked", false, 0 }, "no more before its first rows")
-    ah.full = false
-    ah.rows = { { itemKey = { itemID = 4234 }, minPrice = 900, totalQuantity = 1 }, { itemKey = { itemID = 2318 }, minPrice = 50, totalQuantity = 2 } }
-    env.FireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    H.same({ FM.BuyBrowseState(""), FM.BuyBrowseMore(), Asked() }, { "asked", false, 0 }, "no more before its first rows")
+    BrowseAnswer(w)
     H.eq(Keys(FM.BuyGroups("search", "")[1]), "4234=nil@nil 2318=nil@nil", "the AH's, in its order")
     H.same(FM.BuyGroups("search", "x"), {}, "another text is another search")
-    H.same({ FM.BuyBrowseState(""), FM.BuyBrowseMore(), FM.BuyBrowseMore(), ah.more }, { "more", true, false, 1 }, "one batch at a time")
-    env.clock = env.clock + 6
-    H.same({ FM.BuyBrowseMore(), ah.more }, { true, 2 }, "one that never came is asked for again")
-    ah.full = true
-    env.FireEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", { { itemKey = { itemID = 2589 }, minPrice = 10, totalQuantity = 5 } })
+    w.nextLost.browse = true
+    H.same({ FM.BuyBrowseState(""), FM.BuyBrowseMore(), FM.BuyBrowseMore(), Asked() }, { "more", true, false, 1 }, "one batch at a time")
+    w.Run(6)
+    H.same({ FM.BuyBrowseMore(), Asked() }, { true, 2 }, "one that never came is asked for again")
+    BrowseAnswer(w, "AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
     H.eq(Keys(FM.BuyGroups("search", "")[1]), "4234=nil@nil 2318=nil@nil 2589=nil@nil", "added to the rows")
-    H.same({ FM.BuyBrowseState(""), FM.BuyBrowseMore(), ah.more }, { "all", false, 2 }, "all of it came: no more")
+    H.same({ FM.BuyBrowseState(""), FM.BuyBrowseMore(), Asked() }, { "all", false, 2 }, "all of it came: no more")
     -- another browse query took its place: no more rows of ours can come
-    ah.full = false
     FM.BuyBrowse("")
-    env.FireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    BrowseAnswer(w)
+    H.eq(FM.BuyBrowseState(""), "more", "(it is longer than what came)")
     env.C_AuctionHouse.SendBrowseQuery({ searchString = "Wool" })
-    H.same({ FM.BuyBrowseState(""), FM.BuyBrowseMore(), ah.more }, { nil, false, 2 }, "its rest is gone")
+    BrowseAnswer(w)
+    H.same({ FM.BuyBrowseState(""), FM.BuyBrowseMore(), Asked() }, { nil, false, 2 }, "its rest is gone")
     H.eq(#FM.BuyGroups("search", "")[1].items, 2, "its rows stay")
 end)
 
@@ -482,15 +495,22 @@ H.test("the tab's rows: groups under headings, Need 0 hidden by Only what is lef
 end)
 
 H.test("the tab's rows: a search answer prices the row, only a row you select is asked, the tab's requests leave with it", function()
-    local FM, env = Load()
+    local FM, _, w = Load()
     FM.ahOpen = true
+    FM.SearchHook() -- (the AddOn sees every search that goes out)
     local s = FM.GetSettings()
     s.buyList = "favs"
     s.favorites = { ["2318"] = true, ["2589"] = true, ["2592"] = true }
     local rows = FM.BuyTabRows({ { col = 1 } }, FM.BUY_COLUMNS)
     H.eq(#rows, 3, "three favorites")
     -- a live answer newer than any snapshot: Cheapest and Listed from others
-    FM.live["2318"] = { t = env.clock, ladder = { { 90, 4 } }, qty = 4, own = 2 }
+    w.MyAuction(2318, 200, 2)
+    local function Answer(unit)
+        w.List(2318, { { unit, 4 } })
+        H.eq(w.Search(2318), true, "(the search is answered)")
+        w.Run(0.7) -- (its rows are read)
+    end
+    Answer(90)
     rows = FM.BuyTabRows({ { col = 1 } }, FM.BUY_COLUMNS)
     local light
     for _, row in ipairs(rows) do if row.key == "2318" then light = row end end
@@ -498,12 +518,11 @@ H.test("the tab's rows: a search answer prices the row, only a row you select is
     -- the bar: a favorite has no Need and no Up to: 1 unit, up to the cheapest price now
     local form = FM.BuyForm(light)
     H.same({ form.units, form.upTo }, { 1, 90 }, "1 unit up to the cheapest")
-    local function Answer(unit) FM.live["2318"] = { t = env.clock, ladder = { { unit, 4 } }, qty = 4, own = 2 } end
     Answer(85)
     H.eq(FM.BuyForm(light).upTo, 85, "a cheaper one: it follows")
     Answer(95)
     H.eq(FM.BuyForm(light).upTo, 85, "a dearer listing next: it stays")
-    FM.live["2318"].t = env.clock - 60
+    w.Run(60)
     H.eq(FM.BuyForm(light).upTo, 85, "nor does its age raise it")
     form.upTo, form.upToSet = 120, true
     Answer(80)
@@ -526,7 +545,7 @@ H.test("the tab's rows: a search answer prices the row, only a row you select is
     FM.BuySelect(rows[1])
     H.eq(FM.BuyIsSelected(rows[1]), true, "selected")
     H.eq(#asked, 0, "Light was checked live just now: not again")
-    env.clock = env.clock + 61
+    w.Run(61)
     FM.BuySelect(rows[1])
     H.eq(asked[1], "2318:buy:lead", "a minute later: first in the queue")
     -- the tab hidden: its requests leave the queue
@@ -540,7 +559,7 @@ H.test("the tab's rows: a search answer prices the row, only a row you select is
     visible = true
     FM.BuyDrive()
     H.same(asked, { "2318:buy:lead" }, "its check had no answer yet")
-    env.clock = env.clock + 300
+    w.Run(300)
     FM.BuyDrive()
     H.eq(#asked, 1, "and nothing minutes later")
 end)
