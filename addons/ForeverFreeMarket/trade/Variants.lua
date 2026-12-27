@@ -443,10 +443,10 @@ function FM.VariantPrice(key, bonus, partSince)
     end
     local usual, days, byDay = FM.VariantUsual(key, bonus)
     out.usual, out.days, out.floor = usual, days, SINGLE_FLOOR
-    local sell, src, under
-    if from.ladder[1] then
-        sell, src = math_max(SINGLE_FLOOR, from.ladder[1][1] - 1), "ah"
-        under = sell
+    local sell, src
+    local others = from.ladder[1] and from.ladder[1][1] -- nil: nobody else lists it
+    if others then
+        sell, src = math_max(SINGLE_FLOOR, others - 1), "ah"
         -- over the variant's own last days it lists as an item does (FM.RisenListPrice, FRV-783); why names the buyers of
         -- the item: its records do not tell which variant was bought
         local past = byDay and FM.WeighDays(byDay, usual, FM.UsualDay(FM.Now()))
@@ -463,14 +463,9 @@ function FM.VariantPrice(key, bonus, partSince)
             sell, src = Estimate(key, bonus, out.sisters, upTo), "est"
         end
     end
-    -- the feed cannot tell your auctions from others' (a deep scan and a search leave yours out): its cheapest at your
-    -- own price is taken for yours
-    local source = (FM.HouseGear(key) or {}).source -- (the Market Data's neither)
-    local mine = out.ownMin and not out.at and (source == "api" or source == "pack") and from.ladder[1]
-        and from.ladder[1][1] == out.ownMin
-    -- (nor does the way back to the last days go under yours while yours is the cheapest, as FM.SellListAt)
-    local cheapest = out.ownMin and src == "blend" and out.ownMin <= under
-    if out.ownMin and (not sell or mine or cheapest or out.ownMin < sell) then sell, src, out.why = out.ownMin, "own", nil end
+    -- while no other is cheaper yours is the price, as in FM.SellListAt: also with another seller at exactly your price
+    -- (FRV-912; in the feed's and the Market Data's lists that one may be your own auction, which they cannot tell)
+    if out.ownMin and (not others or out.ownMin <= others or out.ownMin < sell) then sell, src, out.why = out.ownMin, "own", nil end
     out.listAt, out.src = sell, src
     return out
 end

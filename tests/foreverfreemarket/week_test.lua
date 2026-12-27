@@ -413,6 +413,12 @@ H.test("judged price: the Gloves of the Greatfather count at 5g 22s 52c, the Sel
         "(cheapest now 7g 29s 82c, its week 5g 22s 52c from 5 days, 0 buyers in 8 hours)", "and why")
     sell, src, _, _, _, why = FM.SellListAt("17721", { ladder = { { 72983, 1 } }, qty = 2, own = 1, ownMin = 40000 })
     H.same({ sell, src, why }, { 40000, "own", nil }, "your own cheaper auction is not undercut")
+    -- another seller at exactly your price is not cheaper (FRV-912), one copper under it is
+    sell, src, _, _, _, why = FM.SellListAt("17721", { ladder = { { 72983, 1 } }, qty = 2, own = 1, ownMin = 72983 })
+    H.same({ sell, src, why }, { 72983, "own", nil }, "nor one at the others' price, though over its last days")
+    H.eq((FM.SellListAt("17721", { ladder = { { 72983, 1 } }, qty = 1 }, 72983)), 72983, "the same from a newer read of your auctions")
+    sell, src = FM.SellListAt("17721", { ladder = { { 72983, 1 } }, qty = 2, own = 1, ownMin = 72984 })
+    H.same({ sell, src }, { 62617, "blend" }, "another seller 1c cheaper: List at as without yours")
     sell, src, _, _, _, why = FM.SellListAt("17721", { ladder = {}, qty = 1, own = 1, ownMin = 72983 })
     H.same({ sell, src, why }, { 72983, "own", nil }, "only yours are listed: at your price")
     sell, src = FM.SellListAt("17721", { ladder = { { 45000, 1 } }, qty = 1 })

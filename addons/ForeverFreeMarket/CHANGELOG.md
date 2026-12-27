@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.245.6
+
+- **Selling:** when another seller is at exactly the price of your own cheapest auction, List at is now that same price. Until now it went 1c lower, under your own auction, and each new post went another copper down. When somebody is really cheaper than you, List at is 1c under them as before
+
 ## 1.245.5
 
 - **Picks:** a pick to list items you hold keeps its count after a `/reload` or a new login. When you had posted its units within the same minute the plan was made, "20/20" fell back to "0/20", and the pick stayed in every new plan

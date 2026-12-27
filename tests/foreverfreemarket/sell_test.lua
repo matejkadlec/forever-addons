@@ -4,7 +4,8 @@
 --     units of all its stacks summed, the bank's in the row tooltip
 --   * List at is the table's rule: 1c under the cheapest auction of others (the latest snapshot, or a search newer than
 --     it), at least 1s for an item that does not stack, over its last days half way back (FM.RisenListPrice, FRV-783;
---     week_test.lua), never under your own cheapest auction; You get = all units after 5%
+--     week_test.lua), never under your own cheapest auction, also with another seller at exactly your price (FRV-912);
+--     You get = all units after 5%
 --   * Length is 2h or 8h by the rule for the row's units, List at, cost and buyers (FRV-828, listinglength_test.lua), 8h
 --     while nothing is measured, or the setting's; the row tooltip and the bar's Length say why. The bar's follows the
 --     row's until you choose one; an answer that moves it stops Post for half a second, as one that moves the price
@@ -260,6 +261,34 @@ H.test("sell tab: never under your own cheapest auction, at least 1s for an item
     Searched(w, LEATHER)
     H.same({ RowsByKey(FM)[tostring(LEATHER)].listAt, RowsByKey(FM)[tostring(LEATHER)].src }, { 189, "ah" },
         "the newer search's cheapest of others, none of yours in it")
+end)
+
+H.test("sell tab: another seller at exactly your price is not cheaper: List at is that price, not 1c under yours (FRV-912)", function()
+    local FM, w = Load(BAGS())
+    local function At(id)
+        local row = RowsByKey(FM)[tostring(id)]
+        return { row.listAt, row.src }
+    end
+    -- the latest snapshot: a commodity and an item sold per auction
+    Snapshot(FM, LEATHER, { { 150, 100 }, { 205, 10 } }, { { 150, 20 } })
+    Snapshot(FM, SWORD, { { 5000, 1 } }, { { 5000, 1 } })
+    H.same(At(LEATHER), { 150, "own" }, "a commodity: not 1s 49c")
+    H.same(At(SWORD), { 5000, "own" }, "an item sold per auction: not 49s 99c")
+    -- one copper cheaper than you is cheaper
+    local function Other(id, unit, own)
+        FM.R().last = { t = FM.R().last.t, fp = {} } -- a new snapshot
+        Snapshot(FM, id, { { unit, 1 } }, { { own, 1 } })
+        return At(id)
+    end
+    H.same(Other(LEATHER, 149, 150), { 148, "ah" }, "a commodity: 1c under the one who is cheaper")
+    H.same(Other(SWORD, 4999, 5000), { 4998, "ah" }, "an item sold per auction: the same")
+    -- at the 1s floor List at cannot go under the other seller, whose price is still the cheaper one
+    H.same(Other(SWORD, 100, 101), { 100, "ah" }, "1s against your 1s 1c")
+    H.same(Other(SWORD, 100, 100), { 100, "own" }, "both at 1s")
+    -- a search newer than the snapshot
+    Lists(w, LEATHER, { { 190, 50 } }, { { 190, 20 } })
+    Searched(w, LEATHER)
+    H.same(At(LEATHER), { 190, "own" }, "from a search")
 end)
 
 H.test("sell tab: at the AH a row is searched, Post waits for the answer and posts what the bar shows", function()
@@ -839,6 +868,11 @@ H.test("sell tab: a variant follows its own listings, not a cheaper other one's;
     H.same({ rows[M_ID].listAt, rows[M_ID].src }, { 1300, "own" }, "your own Monkey is cheaper")
     H.eq(Tip(FM, rows[E_ID]):find("1 listing left out", 1, true) ~= nil, true, "one listing not told")
     H.eq(rows[E_ID].youGet, math.floor(5999 * 2 * 0.95), "You get")
+    -- another seller at exactly your price is not cheaper (FRV-912), at the 1s floor 1s is cheaper than 1s 1c
+    Listed(FM, { { MONKEY, 1300, true }, { MONKEY, 1300 }, { EAGLE, 100 }, { EAGLE, 101, true } })
+    rows = RowsById(FM)
+    H.same({ rows[M_ID].listAt, rows[M_ID].src }, { 1300, "own" }, "a Monkey at your price")
+    H.same({ rows[E_ID].listAt, rows[E_ID].src }, { 100, "ah" }, "an Eagle at 1s against your 1s 1c")
 end)
 
 H.test("sell tab: a variant nobody lists: its usual price, else an estimate from the others, never under the vendor (FRV-744)", function()
@@ -891,9 +925,11 @@ H.test("sell tab: a variant nobody lists: its usual price, else an estimate from
     H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 250, "own" }, "your Eagle's price, not the Monkey's")
     -- the feed's snapshot lists your own auctions among the others'
     Gear(FM, { { 1001, 250 } })
-    H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 249, "ah" }, "a deep scan's 2s 50c is another seller's")
+    H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 250, "own" }, "a deep scan's 2s 50c is another seller's: not cheaper than yours (FRV-912)")
     FM.R().last.source = "api"
     H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 250, "own" }, "the feed's is your own: not undercut")
+    Gear(FM, { { 1001, 249 } })
+    H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 248, "ah" }, "1c cheaper than yours: another seller's")
 end)
 
 H.test("sell tab: the first part of a long answer without the variant leaves the snapshot's price; a full one ends it (FRV-744)", function()
@@ -1050,6 +1086,9 @@ H.test("sell tab: List at knows your auctions read after the answer, one rule fo
     Owned(FM, 5, { { key, 1400, 1001 } })
     H.same(Eagle(), { 1400, "own" }, "never under yours while yours is the cheapest")
     H.eq(Tip(FM, RowsById(FM)[E_ID]):find("Your cheapest:  14s 0c", 1, true) ~= nil, true, "the tooltip names it")
+    Listed(FM, { { WHALE, 700 }, { EAGLE, 1400 } })
+    Owned(FM, 5, { { key, 1400, 1001 } })
+    H.same(Eagle(), { 1400, "own" }, "nor with another seller at exactly your price (FRV-912)")
     Listed(FM, { { WHALE, 700 }, { EAGLE, 701 } })
     H.same(Eagle(), { 700, "ah" }, "another seller is cheaper: 1c under that one")
     -- an item without variants

@@ -210,7 +210,7 @@ function FM.SellListAt(key, p, own)
     local sell, src = SellPrice(key, { Get = function() return p end })
     local usual, days, history, bought = JudgedBy(key, FM.Now())
     local floor = FM.MinListPrice(key, p)
-    local under, why = sell, nil
+    local why
     if sell and src ~= "own" then
         local list = FM.RisenListPrice(sell, history, floor)
         if list < sell then
@@ -221,8 +221,10 @@ function FM.SellListAt(key, p, own)
     local mine = p and type(p.ownMin) == "number" and p.ownMin or nil
     if own and (not mine or own < mine) then mine = own end
     if mine then
-        local alone = not (p and p.ladder and p.ladder[1]) -- nobody else lists it
-        if not sell or alone or mine < sell or (src == "blend" and mine <= under) then sell, src, why = mine, "own", nil end
+        local others = p and p.ladder[1] and p.ladder[1][1] -- nil: nobody else lists it
+        -- another seller at exactly your price is not cheaper (FRV-912). Their price is compared, not List at, which at the
+        -- 1s floor is not under it
+        if not others or mine <= others or mine < sell then sell, src, why = mine, "own", nil end
     end
     return sell, src, usual, floor, days, why
 end
