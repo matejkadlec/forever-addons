@@ -91,7 +91,9 @@ H.test("saved plan: a /reload and a restart show the plan as it was", function()
         FM, env = Again(FM, env, Later)
         Same(FM, "session " .. i)
         for _, p in ipairs(FM.trade.picks) do
-            H.eq(type(p.row) == "table" and p.row.key, p.key, p.kind .. ": the row its tooltip reads is this pass's")
+            -- (the flip, out of scope: its prices are too old for a Flip row an hour later)
+            local want = p.kind ~= "flip" and p.key or false
+            H.eq(type(p.row) == "table" and p.row.key, want, p.kind .. ": the row its tooltip reads is this pass's")
         end
         H.eq(FM.R().savedPlans, nil, "shown: the saved copy is over")
     end

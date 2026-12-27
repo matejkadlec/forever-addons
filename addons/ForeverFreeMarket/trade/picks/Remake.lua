@@ -27,7 +27,7 @@ local StartPass = PP.StartPass
 -- What the other picks of the plan shown take of the pass that makes one pick again alone (FM.RemakePick): they stay as
 -- they are, so their gold, materials, stations and recipe cooldowns are theirs. A frozen one takes what it still needs
 -- (FM.FrozenNeeds), any other what it took when it was planned (pick.took). key: the pick made again; last: only the
--- picks up to this number take it (nil: all). Returns the gold those after it need.
+-- picks up to this number take it (nil: all).
 -- The units of yours and the listings are as of the plan's moment, whatever you bought, crafted or sold since (FRV-1033):
 --   * their units, wherever they stand (FRV-1028; but after an added pick, ctx.place, which is priced as the plan's first)
 --     and also once they are completed or unfrozen: of one that was frozen in the plan those it took there (P.planTook),
@@ -48,7 +48,7 @@ function FM.ApplyShown(out, ctx, key, last)
         end
     end
     FM.FrozenNeeds(frozen)
-    local after, there, late, moved, edited = 0, {}, {}, {}, nil
+    local there, moved, edited = {}, {}, nil
     -- planned: the units of yours the pick made again was planned with; rest: the plan's own picks after it
     -- leaves: the spare units the other picks' crafts leave over ({ p, key, sk = FM.PicksStockKey, n, cap = no more of them than
     -- its units of yours, late = they are there only after the one made again }; FM.SparesLeft)
@@ -97,10 +97,8 @@ function FM.ApplyShown(out, ctx, key, last)
                 stock, held, spare = {}, 0, EMPTY -- (what its crafts will leave over is there after this one's)
             end
             local behind = last and i > last and (ctx.place or not was.used)
-            local list = behind and late or there
-            list[#list + 1] = f or p
+            if not behind then there[#there + 1] = f or p end
             if behind and not p.done then
-                after = after + (f and f.frozenNeed or p.invest or 0)
                 if f then FM.CampAdd(f.campSecs) else FM.CampAdd(FM.CampShown(p)) end -- its time at the station too (FRV-1004)
             end
             if behind or p.done then
@@ -134,14 +132,9 @@ function FM.ApplyShown(out, ctx, key, last)
         table_sort(list, function(x, y) return x.rank < y.rank end)
     end
     FM.SettleLinks(there) -- what their links save (FRV-722)
-    if late[1] then -- with what links save those after it and what they buy again (FRV-958)
-        for _, p in ipairs(late) do there[#there + 1] = p end
-        after = after + PP.P.linkSaved[1] - FM.LinkSaved(FM.PickLinks(there, PP.P.noStock, PP.P.ownStock ~= true), there)
-    end
     if not ctx.place then
         PP.P.edited = { stock = planned, leaves = leaves, moved = moved, asked = {}, picks = out.picks }
     end
-    return after
 end
 
 -- The spare units of an item that the crafts the other picks still make will leave (those crafted already are in your bags):
@@ -302,13 +295,12 @@ function FM.RemakePick(out, ctx, key, e)
         -- on its own: one pick's share of the plan's gold, the one its plan judged its picks out of scope with (FRV-240:
         -- larger when the plan was planned again with the places it filled)
         PP.P.perPick = tonumber(out.pickShare) or PP.P.budget / math_max(1, PP.P.slots)
-        local after = 0
         -- the gold the plan gave it, before your number
         local own = not extra and old and not old.extra and (old.planInvest or not old.amountSet and old.invest) or nil
         if own then PP.P.perPick = math_max(PP.P.perPick, own + 0.5) end
         if not extra then
             local more = not ctx.place and (not e or old ~= nil and (tonumber(e.n) or 0) > (tonumber(old.amount) or 0))
-            after = FM.ApplyShown(out, ctx, key, not more and at - 1 or nil)
+            FM.ApplyShown(out, ctx, key, not more and at - 1 or nil)
             PP.P.camp.at = FM.CampTaken(out.picks, key) -- (FRV-952; with your number a material it crafts keeps to it, FRV-1003)
         end
         local c
@@ -341,7 +333,7 @@ function FM.RemakePick(out, ctx, key, e)
         local share = PP.P.perPick
         local function Judge()
             PP.P.perPick = share
-            local p, why = Evaluate(c)
+            local p, why = (extra and FM.PicksAlone or Evaluate)(c) -- (FRV-1141)
             if not p and not (e or extra or own) and ShareRefused(why) then
                 PP.P.perPick = math_max(PP.P.perPick, PP.P.budgetLeft)
                 p, why = Evaluate(c)
@@ -382,7 +374,6 @@ function FM.RemakePick(out, ctx, key, e)
             FM.PickRemark(p)
             p.extra = true
         else
-            if e and (p.invest or 0) > PP.P.budgetLeft - after + 0.5 then p.overBudget = true end
             Commit(p, at)
         end
         if e and e.pin then
@@ -411,6 +402,7 @@ function FM.RemakePick(out, ctx, key, e)
             for i = 1, old.outNotes do own[i] = old.reasons[i] end
         end
         pick.reasons = pick.reasons or {}
+        pick.madeRoom = old and old.madeRoom -- (FRV-1146: one that made room for yours comes back once it has no number of yours)
         if e and not e.pin then
             table.insert(pick.reasons, 1, { "n", FM.PICK_AMOUNT_OUT, GREY })
             pick.outNotes, pick.ownNotes = 1, own
@@ -510,7 +502,8 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
         end
         -- the plan's other picks stay as they are (FRV-646): they keep what they were planned with
         for i, p in ipairs(out.picks or EMPTY) do
-            if not p.extra and not p.frozen and not p.hiddenNow and p.key ~= old.key and type(p.took) == "table" then
+            -- (also one that made room for yours, FRV-1146: it can come back as it is)
+            if not (p.extra and not p.madeRoom) and not p.frozen and not p.hiddenNow and p.key ~= old.key and type(p.took) == "table" then
                 FM.KeepTaken(p, i)
             end
         end
@@ -528,7 +521,7 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
         if not c then return nil, "the numbers now have no such pick of it" end
         local yours = n ~= nil and not own
         if n == nil then
-            local free, reason = Evaluate(c)
+            local free, reason = FM.PicksAlone(c)
             local more = free and math_floor(tonumber(free.amount) or 0) or 0
             if more < 1 then return nil, reason or "the plan has no number for it now" end
             n = done + more
@@ -580,7 +573,7 @@ function FM.PreviewPick(out, ctx, key, from, n, prices)
                 or "the numbers now have no such pick of it"
         end
         local own
-        local first = Evaluate(c)
+        local first = FM.PicksAlone(c)
         if first and (tonumber(first.amount) or 0) >= 1 then own = math_floor(first.amount) end
         n = math_max(1, math_floor(tonumber(n) or own or 1))
         e.n, e.prices = n, type(prices) == "table" and next(prices) ~= nil and prices or nil

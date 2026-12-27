@@ -5,10 +5,9 @@
 --   * his example: budget 70g, Picks 3, the plan X, Y, Z; X set from 2 to 5: X 5, Y 1, Z 1 within the 70g, X first. A
 --     set pick keeps its place, the other picks are planned for what is left of the budget with the same "Picks N" (the
 --     set picks count in it): raising a number takes budget from them, lowering it gives it back. Since FRV-673 that
---     comes with the next plan, with Auto-refresh on too: until then the others stay as they are, and while the picks
---     need more than the budget Refresh glows
---   * picks that no longer fit go out of scope then; set picks together over the budget are allowed: the summary says
---     "over budget" in orange
+--     comes with the next plan, with Auto-refresh on too: until then the others keep their numbers
+--   * while the picks need more than the budget, the plan's last ones make room at once and go out of scope (FRV-1146,
+--     planroom_test.lua); set picks together over the budget are allowed: the summary says "over budget" in orange
 --   * a number set on a pick out of scope keeps it there: it takes nothing and does not change the plan
 --   * "Lock manual plan changes" (default on): a new plan keeps every set pick with its number and in its place, even
 --     when the scan says it is no longer pick #1 and when the tab's filters would drop it; off, a new plan starts from
@@ -152,8 +151,8 @@ H.test("set picks: his example, 70g and Picks 3, X set from 2 to 5 gives X 5, Y 
     H.eq(Shape(out), "201 2, 202 2, 203 3", "the plan: X 2 (20g), Y 2 (20g), Z 3 (30g)")
     H.eq(out.pickNeed, 70 * G, "within the 70g")
     H.same({ Set(FM, env, "201", 5) }, { true }, "X set to 5")
-    H.eq(Shape(out), "201 5, 202 2, 203 3", "X 5 at once, the others as they were")
-    H.same({ out.pickNeed, FM.PlanWaits() }, { 100 * G, "the picks need more than the budget" }, "100g of 70g: Refresh glows")
+    H.eq(Shape(out), "201 5, 202 2, x203 3", "X 5 at once, Z makes room for it (FRV-1146), Y as it was")
+    H.same({ out.pickNeed, FM.PlanWaits() }, { 70 * G, "the gold of a pick that made room is free" }, "70g of 70g: Refresh glows")
     out = NewPlan(FM, env, Rows())
     H.eq(Shape(out), "201 5, 202 1, 203 1", "the next plan: the rest for the 20g left")
     H.same({ out.pickNeed, out.picks[1].key, out.picks[1].amountSet }, { 70 * G, "201", true }, "70g, X first and yours")
@@ -187,8 +186,8 @@ H.test("set picks: a number that takes the whole budget sends the others out of 
     local FM, env = Setup()
     local out = NewPlan(FM, env, Rows())
     Set(FM, env, "201", 7)
-    H.eq(Plain(FM.TablePickSummary()):find("over budget", 1, true) ~= nil, true, "over it until the next plan: "
-        .. Plain(FM.TablePickSummary()))
+    H.eq(Shape(out), "201 7, x202 2, x203 3", "Y and Z make room at once (FRV-1146)")
+    H.eq(Plain(FM.TablePickSummary()):find("over budget", 1, true), nil, "not over it: " .. Plain(FM.TablePickSummary()))
     out = NewPlan(FM, env, Rows())
     H.eq(Shape(out), "201 7, x202 2, x203 2", "X takes the 70g: Y and Z under Also good, but out of scope")
     H.eq(Plain(FM.TablePickSummary()):find("over budget", 1, true), nil, "70g of 70g: not over")
@@ -603,7 +602,7 @@ H.test("set picks, dynamic count: an edit keeps the plan's count, also a second 
     local out = NewPlan(FM, env, Rows())
     H.eq(out.pickSlots, 3, "the count chosen: 3")
     Set(FM, env, "201", 6)
-    H.same({ Shape(out), out.pickSlots, out.pickDynamic }, { "201 6, 202 2, 203 3", 3, true }, "X 6: the count stays 3")
+    H.same({ Shape(out), out.pickSlots, out.pickDynamic }, { "201 6, x202 2, x203 3", 3, true }, "X 6: the count stays 3")
     Set(FM, env, "201", 1)
     H.same({ Shape(out), out.pickSlots, out.pickNeed }, { "201 1, 202 2, 203 3", 3, 60 * G }, "X 1: still 3")
 end)

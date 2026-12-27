@@ -310,7 +310,8 @@ H.test("triggers: the saved plan shows with the window, before the other tabs ha
     H.same({ ok, why }, { false, "the prices of this session are still being read, try again in a few seconds" }, "an edit in those seconds says why not")
     M.Settle(FM, env)
     H.same({ w.plans, #FM.trade.crafts > 0, FM.trade.pickAt }, { 0, true, first.trade.pickAt }, "then the rows, the same plan")
-    for _, p in ipairs(FM.trade.picks) do H.eq(p.row ~= nil, true, p.key .. ": its tooltip has its row") end
+    -- (a flip has none once its prices are too old for the Flip tab)
+    for _, p in ipairs(FM.trade.picks) do H.eq(p.row ~= nil or p.kind == "flip", true, p.key .. ": its tooltip has its row") end
 end)
 
 ---------------------------------------------------------------- on

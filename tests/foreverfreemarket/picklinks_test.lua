@@ -868,12 +868,14 @@ end)
 H.test("links: an added pick over the gold that the frozen picks after it leave shows it (FRV-958)", function()
     for _, maker in ipairs({ HIDE, SALT }) do
         local w = UsedUp(maker, 60000)
-        -- (as the plan's first pick it takes the 5 units you hold: 9 crafts buy 40 for the 4g left)
-        for _, a in ipairs({ { 9, "set" }, { 10, "over" } }) do
+        -- (the 5 units you hold are a frozen pick's: 8 crafts buy 40 for the 4g left, 9 have an Invest of 4g 50s. Until
+        -- FRV-1146 9 were light blue, while the summary said over budget)
+        for _, a in ipairs({ { 8, "set" }, { 9, "over" }, { 10, "over" } }) do
             H.eq((w.FM.AddSetPick(LEGS, "craft", a[1], nil, 0)), true, "added first")
             w.env.FlushTimers()
             H.eq(w.Pick(LEGS).rank, 1, "before the frozen ones")
             H.same({ w.FM.AmountShown(w.Pick(LEGS)) }, a, a[1] .. " crafts with 4g left")
+            H.eq(w.FM.PlanOverBudget(w.FM.trade), a[2] == "over", a[1] .. ": as the summary says")
         end
     end
 end)

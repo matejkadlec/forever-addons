@@ -1112,28 +1112,35 @@ H.test("picks: a pick must earn 1% of its share, not of the whole plan", functio
     -- 100g, 90% across 10: one share is 9g, so a pick needs 9s expected. A craft that sells at 12s with a 10s
     -- material earns 1s 40c each (12s less the 5% cut, less 10s); 80 circulate a day: cap 20, 20 x 1s 40c = 28s,
     -- at 63% confidence (buyers seen, little price history) about 17s: a pick. Across 1 the share is 90g and it
-    -- must earn 90s: no pick
-    local function Run(slots)
-        local FM, env = Setup({ ["401"] = 600 }, { tableInvestPicks = slots })
+    -- must earn 90s: no pick of the plan, but out of scope, where 1% of a twelfth of the 90g is enough (FRV-1141). 900g:
+    -- that is 75s, no pick there either
+    local function Run(slots, gold)
+        local FM, env = Setup({ ["401"] = 600 }, { tableInvestPicks = slots }, gold)
         local out = { crafts = { Craft("401", 80, 1, 1200) } }
         return Compute(FM, env, out), out
     end
     local picks = Run(10)
     H.eq(HasStep(picks["401"], "make 20"), true, "across 10: a pick")
-    local _, out = Run(1)
+    H.eq(picks["401"].extra, nil, "of the plan")
+    local out
+    picks, out = Run(1)
+    H.same({ out.pickPlan, picks["401"].extra, picks["401"].reasons[1][2] },
+        { 0, true, "Not in the plan: the plan earns more per time without it." }, "across 1: out of scope")
+    picks, out = Run(1, 10000000)
+    H.eq(picks["401"], nil, "900g: none")
     local why = Uncolored(out.pickWhy["401"])
-    H.eq(why:find("^one 8h listing would bring about 17s %d+c %(20 crafts, ") ~= nil and why:find(", a pick needs 90s 0c$") ~= nil, true,
+    H.eq(why:find("^one 8h listing would bring about 17s %d+c %(20 crafts, ") ~= nil and why:find(", a pick needs 75s 0c$") ~= nil, true,
         "across 1: " .. why)
 end)
 
 H.test("picks: why a craft is too small a pick is at most its Profit times the crafts (FRV-1143)", function()
     -- the row counts its material at 30s, a Profit of 5s; the plan's own ladder has it at 10s, which would earn 85s a craft
-    local FM, env = Setup({ ["402"] = 600 }, { tableInvestPicks = 1 })
+    local FM, env = Setup({ ["402"] = 600 }, { tableInvestPicks = 1 }, 10000000) -- (900g: out of scope a pick needs 75s)
     local row = Craft("402", 4)
     row.cost, row.profit, row.parts[1].unit = 3000, 500, 3000
     local out = { crafts = { row } }
     H.eq(Compute(FM, env, out)["402"], nil, "no pick")
-    H.eq(Uncolored(out.pickWhy["402"]), "one 8h listing would bring about 3s 15c (1 craft, 90% sells, 70% confidence), a pick needs 90s 0c",
+    H.eq(Uncolored(out.pickWhy["402"]), "one 8h listing would bring about 3s 15c (1 craft, 90% sells, 70% confidence), a pick needs 75s 0c",
         "of its 5s, not of 85s")
 end)
 
@@ -2202,7 +2209,7 @@ H.test("wait: units bought for a commodity's shallow Dip pick keep its pair afte
     pick = Compute(FM, env, out, after)["107"]
     H.eq(pick, nil, "no pick")
     H.eq(Uncolored(tostring(out.pickWhy["107"])), "one 8h listing would bring about 2s 40c (the 1 you hold, 90% sells, 100% "
-        .. "confidence), counted as 1s 60c for the wait of about 4h, a pick needs 3s 0c", "why")
+        .. "confidence), counted as 1s 60c for the wait of about 4h, a pick needs 2s 0c", "why")
 end)
 
 H.test("wait: a craft's Stock, wait (no Dip) still counts the share of a listing that sells (FRV-344)", function()

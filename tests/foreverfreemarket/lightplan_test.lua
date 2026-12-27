@@ -165,7 +165,7 @@ H.test("light pass: no pick shows as edited, no new plan is logged, /ffm perf na
         judged[#judged + 1] = key or (FM.TradeBusy() and "too early" or "all")
         return Judge(key)
     end
-    W.Loot(w, M.CURED, 1)
+    W.Loot(w, M.LEATHER, 1)
     H.eq(Flag(w, "l"), true, "(a light pass)")
     H.same(judged, { "all" }, "its flips are judged upwards once it is done (FRV-1124)")
     for _, p in ipairs(FM.trade.picks) do
@@ -188,7 +188,7 @@ end)
 -- What only tells a number you set, or belongs to the plan the pick is of
 local OWN = {}
 for field in ("amountSet amountWant amountNote amountWhy amountEdit amountStep planAmount planInvest pinN ownPrices rate listPos stationWith "
-    .. "onlyWith row goalStart overBudget wideShare moreGold rank"):gmatch("%S+") do
+    .. "onlyWith row goalStart wideShare moreGold rank"):gmatch("%S+") do
     OWN[field] = true
 end
 

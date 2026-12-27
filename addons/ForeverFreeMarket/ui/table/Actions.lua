@@ -326,7 +326,7 @@ local function ShowPickMenu(button, row, tab)
                 "Unfreeze this plan", "The pick updates again from the next plan on (" .. FM.NextPlanText() .. "); what is done already counts on.")
         else
             Tip(Add("Freeze this plan", function() Failed("freeze the plan of", pick, FM.FreezePick(key)) end), "Freeze this plan",
-                pick.extra and "Takes this pick into the plan and keeps it as shown. The other picks stay until the next plan."
+                pick.extra and "Takes this pick into the plan and keeps it as shown. The plan's last picks make room for it if your budget needs it."
                 or ("Keeps this pick exactly as shown: its amount, Invest, Expected and steps. The other picks keep updating; "
                     .. "it still counts in the budget."))
         end
@@ -384,7 +384,7 @@ local function ShowPickMenu(button, row, tab)
             Disable(reset, "Its amount cannot be set", why)
         else
             Tip(change, "Change " .. total, pick.frozen and "Your own target for it; what is done already counts on."
-                or "Your own amount for it: " .. FM.PickEditText() .. ".")
+                or "Your own amount for it: " .. (pick.extra and "the plan stays as it is" or FM.PickEditText()) .. ".")
             if not pick.amountSet then
                 Disable(reset, "It has the plan's number already")
             elseif pick.frozen then
