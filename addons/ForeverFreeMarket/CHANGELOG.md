@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.245.15
+
+- Internal: the logs' shared code and the gold log moved into files of their own
+
 ## 1.245.14
 
 - **Profit:** when you cancel or buy an auction right after you posted one, before the Auction House has answered the post, the post keeps the deposit the game quoted for it. Until now that deposit was lost and had to be estimated
