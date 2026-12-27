@@ -1940,6 +1940,52 @@ H.test("links: a raised amount buys nothing again that you bought from a vendor 
     H.same({ w.Left(LEGS, MAT), w.Left(SALT, MAT) }, { 0, 0 }, "nothing left to buy then either")
 end)
 
+H.test("links: a raised amount makes as many and crafts nothing when its material is not to buy any more or cheaper to craft by now (FRV-1085, review round 1 of PR 506)", function()
+    -- as above, 30 bought and 10 of them free; the newest scan lists none of the material, then 3: with 10 of yours and 5 to
+    -- buy only 2 leggings could be made
+    for _, left in ipairs({ 0, 3 }) do
+        local w = FiveEach(0, { { HIDE, 4 }, { LEGS, 2 } }, { HIDE, LEGS })
+        local FM, env, Get = w.FM, w.env, w.view.Get
+        local function Tick() env.FlushTimers() env.clock = env.clock + 60 end
+        FM.FreezePick(HIDE)
+        Tick()
+        w.Buy(MAT, 30)
+        Tick()
+        H.eq((FM.SetFrozenAmount(HIDE, 2)), true, "2 hides")
+        Tick()
+        w.view.Get = function(key)
+            local v = Get(key)
+            if key == MAT then v.ladder = left > 0 and { { PRICE[MAT], left } } or {} end
+            return v
+        end
+        H.same(SetTo(w, LEGS, 3, MAT), { 15, 0, 0 }, left .. " listed: all units of yours")
+        H.same({ w.Pick(LEGS).made, w.Left(LEGS, MAT) or 0 }, { 3, 0 }, left .. " listed: 3 leggings, nothing to buy")
+    end
+    -- 12 cured ones bought at 10s for 8 hides and 2 leggings; the hides then are 4, and a cured one costs 2g: the leggings'
+    -- own 4 are not cured again, also with the salt for it in the bags
+    local w = Cured(0, { { HIDE, 8 }, { LEGS, 2 } }, { { HIDE, 1 }, { LEGS, 2 } })
+    local FM, env, Get, price = w.FM, w.env, w.view.Get, 1000
+    local function Tick() env.FlushTimers() env.clock = env.clock + 60 end
+    w.view.Get = function(key)
+        local v = Get(key)
+        if key == CURED then v.ladder = { { price, 1000 } } end
+        return v
+    end
+    w.bags[SALT] = 20
+    w.Plan()
+    Tick()
+    H.same({ w.Left(HIDE, CURED), w.Left(LEGS, CURED) }, { 8, 4 }, "bought, not cured")
+    FM.FreezePick(HIDE)
+    Tick()
+    w.Buy(CURED, 12)
+    Tick()
+    H.eq((FM.SetFrozenAmount(HIDE, 4)), true, "4 hides")
+    Tick()
+    price = 20000
+    H.same(SetTo(w, LEGS, 4, CURED), { 8, 0, 0 }, "4 leggings: all units of yours")
+    H.same({ w.Pick(LEGS).made, w.Pick(LEGS).mats[CURED].craft or 0, w.Left(LEGS, CURED) or 0 }, { 4, 0, 0 }, "4 leggings, nothing to cure")
+end)
+
 H.test("links: a raised amount uses what a frozen pick that needs fewer since leaves, beside one whose new target took units you gathered (FRV-1033, review round 7 of PR 401)", function()
     -- 20 bought for 4 frozen hides, 15 more gathered, which 3 frozen salts take. The hides then are 2, so 10 are free: 3
     -- leggings use these and buy 5

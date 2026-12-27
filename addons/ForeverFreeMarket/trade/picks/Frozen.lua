@@ -544,14 +544,17 @@ function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo, flight)
     return total
 end
 
--- What was bought of an item since a time that none of these picks has a share in, more than they buy: at the AH, from a
--- vendor (FRV-1085)
+-- What was bought of an item since a time, at the AH or from a vendor, that none of these picks has a share in: more than they
+-- buy (FRV-1085)
 function FM.BoughtForNone(key, since, picks)
-    local function None(k, flight)
-        if not FM.BoughtSince or flight + (FM.BoughtSince(k, since) or 0) <= 0 then return 0 end
-        return FM.FrozenBoughtFor({ none = true }, k, since, 0, picks, nil, flight)
+    local n = 0
+    for _, k in ipairs(FM.BoughtSince and { key, FM.VendorKey(key) } or EMPTY) do
+        local flight = k == key and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
+        if flight + (FM.BoughtSince(k, since) or 0) > 0 then
+            n = n + FM.FrozenBoughtFor({ none = true }, k, since, 0, picks, nil, flight)
+        end
     end
-    return None(key, FM.SnipeInFlight and FM.SnipeInFlight(key) or 0), None(FM.VendorKey(key), 0)
+    return n
 end
 
 -- What a pick takes from its plan (pick.took). One judged out of scope took nothing from it, so it has none: then what it
