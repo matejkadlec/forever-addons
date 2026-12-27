@@ -704,12 +704,14 @@ end
 
 -- The plan's own total of an item for a number you set (FRV-652): the one kept with your number before (old, the set
 -- pick's entry), else the one its pick shown keeps (your number without an entry: Keep edits off, then unfrozen) or
--- has; nil for one the plan never had a number for, and never another kind's (a craft's 15 is not its flip's)
+-- has; nil for one the plan never had a number for (a Stock pick's amount is what you hold), and never another kind's (a
+-- craft's 15 is not its flip's)
 local function PlanAmount(old, pick, from)
     local function Same(e) return e and (e.from == "learn" and "craft" or e.from) == (from == "learn" and "craft" or from) end
     if Same(old) then return tonumber(old.planAmount) end
     if not Same(pick) then return nil end
     if pick.amountSet then return tonumber(pick.planAmount) end
+    if pick.kind == "stock" then return nil end
     return tonumber(pick.target) or tonumber(pick.amount)
 end
 

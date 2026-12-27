@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.245.17
+
+- **Picks:** when you hold cheap units of an item, its pick no longer adds as many new ones as fit just because yours earn well. If one more unit earns less than the deposit of an 8 hour listing, the pick now makes or buys new ones only up to half of what it would list, and still lists all of yours. Until now the extra units lowered what the pick earned
+- Internal: the plan log no longer keeps the same plan twice after a `/reload`
+
 ## 1.245.16
 
 - **Profit:** auctions that expired unsold stay in Real losses with their lost deposit for as long as your posts are kept. Until now they disappeared from every day and week older than about 10 days. Those that are already gone cannot be brought back
