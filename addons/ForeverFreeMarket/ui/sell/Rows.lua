@@ -36,6 +36,11 @@ local _, FM = ...
 --     ConfirmPostCommodity / ConfirmPostItem with the same arguments; Blizzard's own AUCTION_HOUSE_POST_WARNING popup
 --     (its Accept confirms only Blizzard's own pending post) is hidden at once. Once the call went out nothing waits for
 --     its answer (FRV-1039): the next row is the bar's at once, and your bags tell what became of it (ui/sell/Sent.lua)
+--   * A click on Post posts or the bar says why, in the same frame (FRV-1041). Post is the one button that follows the AH's
+--     throttle, as Blizzard's own does: a post is never sent into a busy one, whose client keeps one message only. The bar is
+--     drawn again on each of the throttle's events, so Post is grey while it is busy and red the moment it is free. A button
+--     that changed its meaning (Post -> "Post at X?" or Confirm, the next row's Post) or its price takes no click for
+--     MOVED_WAIT seconds: a double click never answers what the first one asked
 --   * Guards, each stops the post and says why: a single item under 1s, a price that nets less than a vendor pays, a
 --     price under half the fresh cheapest listing (a second click on "Post at <price>?"), not enough gold for the
 --     deposit, the AH's throttle not ready. The post is logged by scan/Ledger.lua's hooks like one of Blizzard's window
@@ -68,7 +73,7 @@ local SINGLE_FLOOR = 100  -- 1s: the least an auction of an item that does not s
 local HOURS = { [1] = 2, [2] = 8, [3] = 24 } -- Blizzard's duration index on Forever (docs/forever-api-notes.md)
 local LENGTHS = { 2, 3, 1 } -- the length menu: 8h, 24h, 2h
 local PAGE_WAIT = 3       -- seconds Blizzard's Sell page has for its answer before the tab checks the price itself (FRV-733)
-local MOVED_WAIT = 0.5    -- seconds Post takes no click after a late answer changed its price
+local MOVED_WAIT = FM.SELL_SENT_WAIT -- seconds the button takes no click after it changed its meaning or its price: the one rule
 local PRICE_NAME = "ForeverMarketSellPrice" -- MoneyInputFrameTemplate names its boxes after its frame
 local BID_NAME = "ForeverMarketSellBid"
 local BID_LINE_X = 226 -- the message's left edge right of the Bid box (label, 10 px and the boxes, 186 px)
@@ -89,7 +94,8 @@ end
 -- a "Post at <price>?" waiting for its second click; note = the bar's message (FM.SellNote); bar = its frames;
 -- asked = this tab's last search ({ key, t, page = it is Blizzard's Sell page's }); await = a bag item selected, whose price
 -- that page is asking for ({ id }); shown = what the bar last offered to post ({ id, price, duration }); movedAt = an
--- answer changed that price or that length (moved: which); panel = the listings panel
+-- answer changed that price or that length (moved: which), or your click made the button ask something else (moved nil); word =
+-- what the last click on a control that took none was told ({ text, at }); panel = the listings panel
 local S = { selected = nil, form = nil, sentAt = nil, confirm = nil, armed = nil, note = nil, bar = nil, holdings = nil }
 FM.sellState = S -- for the tests
 

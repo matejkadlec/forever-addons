@@ -14,6 +14,23 @@ local RED, ORANGE, PAGE_WAIT, Page, Shows, S, Name = SP.RED, SP.ORANGE, SP.PAGE_
 local IdOf, Held, Stack, Location, Kind, AskedSince, FreshAge = SP.IdOf, SP.Held, SP.Stack, SP.Location, SP.Kind, SP.AskedSince, SP.FreshAge
 local Hours, RowOf, Holds, MaxUnits, TakesBid, StartCheck, Note = SP.Hours, SP.RowOf, SP.Holds, SP.MaxUnits, SP.TakesBid, SP.StartCheck, SP.Note
 local ConfirmStillHolds, PostState, PriceUnder, UpdateBar = SP.ConfirmStillHolds, SP.PostState, SP.PriceUnder, SP.UpdateBar
+local BUSY, Turn = SP.BUSY, SP.Turn
+
+-- Why the click that just came did nothing: the bar says it before anything else, for a moment
+local function Word(text)
+    S.word = text and { text = text, at = GetTime() } or nil
+    if text then UpdateBar() end
+end
+
+-- Your last click on Selling (GetTime), now while you type in its bar: the tab's Post is kept free for the next one
+-- (scan/OwnedList.lua)
+local clickedAt = 0
+local function Clicked() clickedAt = GetTime() end
+function FM.SellClickedAt()
+    local bar, money = S.bar, FM.MoneyInput
+    if bar and bar:IsVisible() and (bar.units:HasFocus() or money and money.Focused(bar.price)) then Clicked() end
+    return clickedAt
+end
 
 -- Asks the AH for the listings of a row's item now (through the queue the sniper shares); anew: a new search, also when the
 -- price is fresh (Refresh)
@@ -41,10 +58,13 @@ end
 
 -- Another row is the bar's: its form, and what waited for the old one, start again
 local function Choose(id, keepNote)
+    Clicked()
     if S.selected == id then return end
     S.selected = id
-    S.form, S.armed, S.confirm, S.await, S.shown, S.movedAt, S.check = nil, nil, nil, nil, nil, nil, nil
-    if not keepNote then Note(nil) end
+    local waited = S.confirm
+    S.form, S.armed, S.confirm, S.await, S.shown, S.movedAt, S.check, S.word = nil, nil, nil, nil, nil, nil, nil, nil
+    if keepNote then return end
+    Note(waited and "The post of " .. waited.name .. " waited for Confirm: it was not made." or nil, ORANGE)
 end
 
 -- A row was clicked (its id): it is the post bar's row; at the AH its price is checked (a search) unless it is fresh. With
@@ -107,10 +127,15 @@ function FM.SellSelectLink(link, back)
     return true
 end
 
--- A click on a line of the listings panel: the bar's price, as if typed. Not while a post waits for its Confirm
+-- A click on a line of the listings panel: the bar's price, as if typed. Not while a post waits for its Confirm: the bar says so
 function FM.SellLineClick(line)
+    Clicked()
     local form, row = S.form, RowOf(S.selected)
-    if not (line and form and row and form.id == row.id) or S.confirm then return false end
+    if not (line and form and row and form.id == row.id) then return false end
+    if S.confirm then
+        Word("The price stays while the post waits for Confirm. Another row drops that post.")
+        return false
+    end
     local price = PriceUnder(row, line)
     if not price then return false end
     form.price, form.priceSet, S.armed = price, true, nil
@@ -154,11 +179,30 @@ local function SelectNext(id)
     if S.selected and not FreshAge(S.selected) then Check(S.selected) end
 end
 
--- The call of a post went out: the bar goes on to the next row at once, your bags tell what becomes of it
-local function Sent(post)
+-- The client did not take the call of a post (scan/AHClicks.lua): nothing was asked, its row can be posted again at once
+local function NotTaken(post)
+    FM.SellNotTaken(post)
+    S.sentAt = nil
+    if FM.RefreshTable then FM.RefreshTable() end
+    UpdateBar()
+end
+
+-- The call of a post went out: the bar goes on to the next row at once, your bags tell what becomes of it. mark: the AH's
+-- events before the call. While none of them told yet that the client took it, the row stays the bar's until the next frame:
+-- then it was not taken
+local function Sent(post, mark)
     S.sentAt, S.confirm = GetTime(), nil
     FM.SellSent(post)
-    SelectNext(post.id)
+    if FM.AHCallTaken(mark) then
+        SelectNext(post.id)
+    else
+        C_Timer.After(0, function()
+            if not (post.gone or FM.AHCallTaken(mark)) then return NotTaken(post) end
+            if S.selected ~= post.id then return end
+            SelectNext(post.id)
+            UpdateBar()
+        end)
+    end
     if C_Timer and C_Timer.After then C_Timer.After(FM.SELL_SENT_WAIT, function() FM.SellUpdateBar() end) end
     if FM.RefreshTable then FM.RefreshTable() end
     UpdateBar()
@@ -175,13 +219,18 @@ end
 
 -- The button's click (a hardware event: PostCommodity / PostItem and their confirms are HasRestrictions)
 local function PostClicked()
-    local kind = PostState()
+    Clicked()
+    local kind, _, why = PostState()
+    -- the button looked enabled, or it changed under the pointer: said, never nothing
+    if kind == "off" then return Word(why:find(BUSY, 1, true) and FM.AH_BUSY_CLICK or why) end
+    S.word = nil
     local id = S.selected
     local held = Held(id)
     if kind == "armed" then
         local form = S.form
         S.armed = { id = id, price = form.price, units = form.units, duration = form.duration,
             bid = TakesBid(Kind(form.key, Location(id))) and form.bid or nil, at = GetTime() }
+        Turn() -- (a double click does not answer it)
         UpdateBar()
         return
     end
@@ -194,6 +243,7 @@ local function PostClicked()
         end
         local c = S.confirm
         local fn = c.kind == "c" and ah.ConfirmPostCommodity or ah.ConfirmPostItem
+        local mark = FM.AHTrafficMark()
         S.posting = true
         local ok, err = pcall(fn, unpack(c.args, 1, c.n))
         S.posting = nil
@@ -204,10 +254,9 @@ local function PostClicked()
             return
         end
         HideBlizzardWarning()
-        Sent(c)
+        Sent(c, mark)
         return
     end
-    if kind ~= "post" then return end
     local form = S.form
     local key, loc = held.key, Location(id)
     local name = held.name or Name(key)
@@ -241,6 +290,7 @@ local function PostClicked()
         args, n, fn = { loc, form.duration, units, bid, form.price }, 5, ah.PostItem
     end
     S.armed = nil
+    local mark = FM.AHTrafficMark()
     S.posting = true -- the warning event may come during the call itself
     local ok, needs = pcall(fn, unpack(args, 1, n))
     S.posting = nil
@@ -252,8 +302,9 @@ local function PostClicked()
     local post = { id = id, key = key, bonus = held.variants and held.bonus or nil, name = name, link = variantLink,
         bag = stack.bag, slot = stack.slot, kind = itemKind, args = args, n = n, units = units, price = form.price,
         duration = form.duration, hours = Hours(form.duration), bid = bid }
-    if not needs then return Sent(post) end
+    if not needs then return Sent(post, mark) end
     S.confirm = post -- the next click confirms it; Blizzard's popup for it is hidden when it comes
+    Turn() -- (a double click does not confirm it)
     HideBlizzardWarning()
     UpdateBar()
 end

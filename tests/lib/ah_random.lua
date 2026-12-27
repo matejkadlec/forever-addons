@@ -13,7 +13,8 @@
 --   overbuy   never more units bought than the row's Need
 --   silent    a click on a button that looked enabled sends its call, or the tab says why not
 --   busy      ... and the button did not go grey between the look and the click because the AH was busy, nor is that the
---             answer to the click
+--             answer to the click. Post is the one exception (FRV-1041): the client sends no post on a busy throttle, so Post
+--             follows it, with that reason in the bar, and a click that still lands on it is told "click again"
 --   verdict   what Selling, Cancelling and the ledger say of a post or a cancel is what the server did: no "Failed", no "still
 --             in your auctions" of one that is gone, no "Posted" of units it did not take, no cancel booked as a sale
 --   stuck     after 45 quiet seconds nothing waits any more
@@ -144,16 +145,17 @@ function Random.Run(profile, seed, steps)
             if n == 1 and click.sent == 0 then
                 local after = why and how == "disabled" and why() or Line()
                 local words = w.Said(said) .. " " .. (after ~= before and after or "")
+                local post = Sc.Sell(w).post == button -- (it may say that the AH is busy, never nothing)
                 if how == "disabled" then
                     -- grey because the AH is busy (or without a word) is a finding; grey because the action just ended is not
-                    if after == "" or after:lower():find("busy", 1, true) or after:lower():find("throttle", 1, true) then
+                    if after == "" or not post and (after:lower():find("busy", 1, true) or after:lower():find("throttle", 1, true)) then
                         Finding("busy", what .. ": the button went grey between the look and the click, 0.15 to 0.35 s (" .. (after ~= "" and after or "no reason shown") .. ")")
                     else
                         w.refused = w.refused or {}
                         local text = what .. " (grey at the click): " .. after:gsub("%d+", "N")
                         w.refused[text] = (w.refused[text] or 0) + 1
                     end
-                elseif words:find("busy", 1, true) or words:find("throttle", 1, true) then
+                elseif (words:find("busy", 1, true) or words:find("throttle", 1, true)) and not (post and after == FM.AH_BUSY_CLICK) then
                     Finding("busy", what .. ": the click did nothing: " .. words:gsub("%d+", "N"))
                 elseif words:gsub("%s", "") == "" then
                     Finding("silent", what .. ": the click did nothing and nothing was said (the line stays \"" .. before:gsub("%d+", "N") .. "\")")
@@ -271,14 +273,19 @@ function Random.Run(profile, seed, steps)
     local chatSeen, claimed, notes = 0, {}, {}
     local function CheckVerdicts()
         for i = chatSeen + 1, #env.printed do
-            local text = w.Plain(env.printed[i])
+            local text = w.Plain(env.printed[i]):gsub(FM.AH_NOT_TAKEN, "") -- (known: the client told nothing of the call)
             for _, word in ipairs({ "Failed to", "not cancelled", "click again" }) do
                 if text:find(word, 1, true) then Finding("verdict", "the chat says \"" .. word .. "\", which nobody knows") end
             end
             local names = text:find("still in your auctions", 1, true) and text
             if names then
                 local there = false
-                for _, a in ipairs(OthersAuctions(true)) do there = there or names:find(AH.ITEMS[a.item].name, 1, true) ~= nil end
+                for _, id in ipairs(S.ids) do -- (one that ended in this very frame was there when the chat said it)
+                    local a = S.auctions[id]
+                    if a.owner == "me" and (a.died == nil or a.died == env.clock) then
+                        there = there or names:find(AH.ITEMS[a.item].name, 1, true) ~= nil
+                    end
+                end
                 if not there then Finding("verdict", "the chat says an auction is still there, and the server has none of that item") end
             end
         end

@@ -174,6 +174,30 @@ local function ConfirmStillHolds()
     return false
 end
 
+-- The AH's throttle is not free: a post would be kept by the client, or lost
+local function Busy()
+    local ah = C_AuctionHouse
+    return ah ~= nil and ah.IsThrottledMessageSystemReady ~= nil and not ah.IsThrottledMessageSystemReady()
+end
+
+-- The button asks something else from now on (what: its price or length moved): it takes no click for a moment
+local function Turn(what)
+    S.movedAt, S.moved = GetTime(), what
+    if C_Timer and C_Timer.After then C_Timer.After(MOVED_WAIT, function() FM.SellUpdateBar() end) end
+end
+local function Turned()
+    return S.movedAt ~= nil and GetTime() - S.movedAt < MOVED_WAIT
+end
+
+-- What the AH asks to confirm: the text of Blizzard's own popup, which ours takes the place of
+local function ConfirmText()
+    local text = _G.CONFIRM_AUCTION_POSTING_TEXT
+    if type(text) ~= "string" or FM.IsSecret(text) or text == "" then return "The AH asks to confirm this post: click Confirm." end
+    return "The AH warns: " .. text:gsub("%s+", " ") .. " Confirm posts it."
+end
+
+local BUSY = "The AH is busy (its throttle): a moment."
+
 -- What the button does now and why: kind = "post", "confirm", "armed" (the second click of a low price), "off"; text = its
 -- label; why = the line under it, nil: how old the price is; color = that line's, grey without one
 local function PostState()
@@ -184,7 +208,10 @@ local function PostState()
     local key = row.key
     if not FM.ahOpen then return "off", "Post", "Open the Auction House to post." end
     local fighting = InCombatLockdown and InCombatLockdown()
-    if not fighting and S.confirm and S.confirm.id == id then return "confirm", "Confirm", "The AH asks to confirm this post: click Confirm." end
+    if not fighting and S.confirm and S.confirm.id == id then
+        if Busy() then return "off", "Confirm", BUSY .. " " .. ConfirmText(), ORANGE end
+        return Turned() and "off" or "confirm", "Confirm", ConfirmText(), ORANGE
+    end
     local pause = FM.SellPostPause(S.sentAt)
     if pause then return "off", "Post", pause end
     local form = FillForm(row)
@@ -194,8 +221,8 @@ local function PostState()
     local moved = shown and shown.id == id and (shown.price ~= form.price and not form.priceSet and "price"
         or shown.duration ~= form.duration and not form.lengthSet and "length")
     if moved then
-        S.shown, S.movedAt, S.moved = nil, GetTime(), moved
-        if C_Timer and C_Timer.After then C_Timer.After(MOVED_WAIT, function() FM.SellUpdateBar() end) end
+        S.shown = nil
+        Turn(moved)
     end
     -- the one check of this row's price
     if check and not check.over then
@@ -203,11 +230,8 @@ local function PostState()
             or "Checking the price at the AH..."
     end
     if fighting then return "off", "Post", "Not in combat: posting waits for its end." end
-    local ah = C_AuctionHouse
-    if ah and ah.IsThrottledMessageSystemReady and not ah.IsThrottledMessageSystemReady() then
-        return "off", "Post", "The AH is busy (its throttle): a moment."
-    end
-    if S.movedAt and GetTime() - S.movedAt < MOVED_WAIT then return "off", "Post", "The " .. S.moved .. " just changed: look at it." end
+    if Busy() then return "off", "Post", BUSY end
+    if S.moved and Turned() then return "off", "Post", "The " .. S.moved .. " just changed: look at it." end
     local units, price, duration = form.units or 0, form.price or 0, form.duration
     local loc = Location(id)
     local kind = Kind(key, loc)
@@ -237,13 +261,15 @@ local function PostState()
         and GetTime() - armed.at < ARM_WAIT
     if IsNumber(cheapest) and price < LOW_SHARE * cheapest then
         if armed then
-            return "post", "Post at " .. FM.FormatMoney(price) .. "?", "Under half the cheapest listing (" .. FM.FormatMoney(cheapest) .. "): click again to post."
+            return Turned() and "off" or "post", "Post at " .. FM.FormatMoney(price) .. "?", "Under half the cheapest listing (" .. FM.FormatMoney(cheapest) .. "): click again to post."
         end
         return "armed", "Post", "Under half the cheapest listing (" .. FM.FormatMoney(cheapest) .. "): Post asks once more."
     end
     if form.estimate and not form.priceSet then
         -- a guess is not posted by one click (review round 1 of PR 279); a price you typed is yours
-        if armed then return "post", "Post at " .. FM.FormatMoney(price) .. "?", "An estimate from the other variants: click again to post." end
+        if armed then
+            return Turned() and "off" or "post", "Post at " .. FM.FormatMoney(price) .. "?", "An estimate from the other variants: click again to post."
+        end
         return "armed", "Post", form.estimate .. ": an estimate, Post asks once more."
     end
     if check then
@@ -267,4 +293,4 @@ FM.SellBarNumbers = BarNumbers -- for the tests
 
 -- Handed on to the files after this one
 SP.RowOf, SP.TakesBid, SP.FillForm, SP.PriceAge, SP.PostState, SP.BarNumbers, SP.Holds = RowOf, TakesBid, FillForm, PriceAge, PostState, BarNumbers, Holds
-SP.MaxUnits, SP.StartCheck, SP.Note, SP.ConfirmStillHolds = MaxUnits, StartCheck, Note, ConfirmStillHolds
+SP.MaxUnits, SP.StartCheck, SP.Note, SP.ConfirmStillHolds, SP.BUSY, SP.Turn = MaxUnits, StartCheck, Note, ConfirmStillHolds, BUSY, Turn

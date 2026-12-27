@@ -110,7 +110,8 @@ local WATCH_REST = 120    -- ... and this long after one that got no answer
 -- went out, n = how many, suffix, level (of its key) }; lone: [sig] = { of = the check while it runs, else nil, suffix }: such
 -- an answer came late, and its rows are not read yet (FRV-792)
 local Q = { lastSent = 0, waiting = nil, requests = {}, requestSent = 0, ticker = nil, reading = {}, ended = {}, worked = nil, over = {},
-    parts = {}, lone = {}, watch = nil, listAt = nil, logged = {}, credit = BURST, creditAt = 0 } -- credit: the searches saved up at creditAt (FM.SearchAllowed)
+    parts = {}, lone = {}, watch = nil, listAt = nil, logged = {}, credit = BURST, creditAt = 0 } -- credit: the searches saved up at creditAt (FM.SearchAllowed);
+    -- back = when the last background search went out, until the AH is ready again; restTill = no other goes out before
 FM.searchQueue = Q -- for the tests
 
 -- The searches saved up by now, under 0 after a row of other callers' searches
@@ -728,11 +729,17 @@ local function CallKnown(r)
     return r.call ~= nil and not r.loading
 end
 
--- What keeps a background request of this kind waiting: "cancel" (one is on its way, or a click on Cancelling was a moment
+-- A background search keeps the AH busy for the clicks on Buying and Cancelling: after each the AH stays free as long as
+-- it took, from its send to "ready" (FRV-1041), so at least half of the time
+FM.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function()
+    if Q.back then Q.restTill, Q.back = 2 * GetTime() - Q.back, nil end
+end)
+
+-- What keeps a background request of this kind waiting: "rest" (the AH's free time after the one before), "cancel" (one is on its way, or a click on Cancelling was a moment
 -- ago and the next may follow: a search would keep the AH's throttle busy for it, FRV-1007) or "page" (one of Blizzard's)
 local function BackgroundHeld(kind)
     if FM.AuctionsCancelling and FM.AuctionsCancelling() then return "cancel" end
-    return PageHolds(kind) and "page" or nil
+    return PageHolds(kind) and "page" or (Q.restTill or 0) > GetTime() and "rest" or nil
 end
 
 -- The first request that can go: its call is known, and for a background one no asked one waits and nothing holds it back;
@@ -810,6 +817,7 @@ local function Send(r)
     end
     if sent then
         Q.waiting.request = r
+        if not (r.asked or r.turn) then Q.back, Q.restTill = now, nil end
     else
         Log(r, "refused")
         SearchOver(r, "refused")
@@ -1046,7 +1054,7 @@ function FM.SearchRequestDrop(who, background)
     for _, r in ipairs(Readings()) do Forget(r) end
 end
 
--- What the list's request waits for: "combat", "scan", "purchase", "cancel" or "page" (a background one, BackgroundHeld),
+-- What the list's request waits for: "combat", "scan", "purchase", "cancel", "page" or "rest" (a background one, BackgroundHeld),
 -- "sniper" (its turn while sniping), "throttle", or "answer" (the searches before it)
 local function Reason(r)
     local held = FM.SearchHeld(nil)
@@ -1090,6 +1098,7 @@ local REASON_TEXT = {
     combat = "In combat: the check waits.",
     cancel = "A cancel is on its way: the check follows it.", -- (background work only)
     page = "The Auction House shows an item's own page or Selling, or you buy an auction: the check waits until you leave it.", -- (background work only)
+    rest = "The AH stays free for your clicks a moment, then the next check goes out.", -- (background work only)
     sniper = "The sniper has the AH: the check goes out in its turn.",
 }
 
@@ -1165,7 +1174,7 @@ end)
 
 FM.On("AUCTION_HOUSE_CLOSED", function()
     Q.requests, Q.waiting, Q.reading, Q.ended, Q.over = {}, nil, {}, {}, {}
-    Q.watch, Q.listAt, Q.logged, Q.parts, Q.lone = nil, nil, {}, {}, {}
+    Q.watch, Q.listAt, Q.logged, Q.parts, Q.lone, Q.back, Q.restTill = nil, nil, {}, {}, {}, nil, nil
     if Q.ticker then
         Q.ticker:Cancel()
         Q.ticker = nil

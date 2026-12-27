@@ -13,7 +13,8 @@ local _, FM = ...
 -- The sniper reads more of them (FRV-611, its timing log): the throttle events and the requests between two marks
 -- (FM.AHTrafficMark, FM.AHTrafficEvents, FM.AHTrafficRequests), the last request (FM.AHTrafficLast); and it hears of
 -- every request as it goes out (FM.OnAHRequest), to know another caller's purchase from its own (FRV-612). A click on Buy
--- reads from them whether the client took its call at all (trade/Purchase.lua, FRV-1034).
+-- reads from them whether the client took its call at all (trade/Purchase.lua, FRV-1034), as one on Post or on a cancel icon
+-- does (scan/AHClicks.lua, FRV-1041).
 -- Every function and event here is documented on the forever branch (AuctionHouseDocumentation.lua). Seen in game
 -- (docs/forever-api-notes.md): the hooks on PostItem / PostCommodity and on StartCommoditiesPurchase /
 -- ConfirmCommoditiesPurchase; those on the other request functions are not yet verified in game.
@@ -26,7 +27,7 @@ local table_concat = table.concat
 
 local QUIET = 1           -- seconds after the last request before the AH counts as free
 local RECENT = 10         -- the attempt log names the requests of this many seconds before a deep scan's request
-local MULTISELL_WAIT = 60 -- a post of several auctions without a step for this long counts as over
+local MULTISELL_WAIT = 10 -- a post of several auctions without a step for this long counts as over
 local EVENTS_KEPT = 200   -- the throttle events kept with their time (a purchase of the sniper spans a few of them)
 
 -- Each kind of request: the functions that send it, the events that answer it, how long it may wait for them
@@ -132,15 +133,23 @@ FM.On("AUCTION_MULTISELL_UPDATE", function(created, total)
     if type(created) == "number" and type(total) == "number" and not FM.IsSecret(created) and not FM.IsSecret(total)
         and created >= total then
         multisell = nil
-    elseif multisell then
-        multisell.at = GetTime()
+    else
+        multisell = { at = GetTime() }
     end
 end)
 FM.On("AUCTION_MULTISELL_FAILURE", function() multisell = nil end)
 
--- Whether a post of several auctions runs whose last step is at most silence seconds ago (Selling's Post waits for it)
-function FM.PostingSeveral(silence)
-    return multisell ~= nil and GetTime() - multisell.at < silence
+-- While a post of several auctions runs: the seconds until it counts as over without another step (Selling's Post waits for
+-- it); nil without one
+function FM.PostingSeveral()
+    local left = multisell and MULTISELL_WAIT - (GetTime() - multisell.at) or 0
+    if left <= 0 then multisell = nil end
+    return left > 0 and left or nil
+end
+
+-- Your bags told that it is over (ui/sell/Sent.lua): all its units left them, or no more of them do
+function FM.PostingSeveralOver()
+    multisell = nil
 end
 
 for _, t in ipairs(THROTTLE_EVENTS) do
@@ -204,10 +213,7 @@ function FM.AHBusyReason()
     for _, kind in ipairs(KINDS) do
         if Pending(kind, now) then return "waiting for the answer to " .. kind.label end
     end
-    if multisell then
-        if now - multisell.at < MULTISELL_WAIT then return "posting several auctions" end
-        multisell = nil
-    end
+    if FM.PostingSeveral() then return "posting several auctions" end
     if FM.OwnedListLoading and FM.OwnedListLoading() then return "the list of your auctions is still loading" end
     if lastAsked and now - lastAsked < QUIET then return "a request went out a moment ago" end
     return nil
@@ -233,6 +239,20 @@ function FM.AHTrafficMark()
     for id, s in pairs(state) do counts[id] = s.n end
     for name, n in pairs(throttle) do seen[name] = n end
     return { counts = counts, throttle = seen, errors = #errors, at = GetTime(), events = eventCount }
+end
+
+-- The letter of the newest throttle event (THROTTLE_EVENTS), nil before the first
+function FM.AHLastEvent()
+    local e = events[#events]
+    return e and e.code or nil
+end
+
+-- Whether a throttle event of this letter came since a mark
+function FM.AHEventSince(mark, code)
+    for _, e in ipairs(events) do
+        if e.n > mark.events and e.code == code then return true end
+    end
+    return false
 end
 
 -- The throttle events between two marks (to nil = until now) for the sniper's timing log (FRV-611): "q0/s310/r880",

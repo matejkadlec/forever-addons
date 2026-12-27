@@ -170,7 +170,7 @@ Sc.Scene("FRV-1016: no Undercut \"No\" from a list read before the auction was p
     w.Open("sell")
     w.FM.SellSelect(tostring(SACK))
     r.Rule(w.Until(function() return Sc.Sell(w).enabled end, 12), "the row is priced and Post is on", Sc.Sell(w).text)
-    -- (a click on Post can be lost until FRV-1041: this scene is not about that)
+    -- (a click while the AH is busy sends nothing: this scene is not about that)
     for _ = 1, 6 do
         if #w.Calls("PostItem") > 0 then break end
         w.Click(Sc.Sell(w).post, "Post (1 Huge Brown Sack)")
@@ -180,7 +180,7 @@ Sc.Scene("FRV-1016: no Undercut \"No\" from a list read before the auction was p
     -- somebody undercuts right after: the AddOn cannot know before it searches again
     w.OtherPosts(SACK, 79000, 1, "Seller3")
     w.Page("auctions")
-    w.Run(13) -- (the read of your auctions comes 10 s after a post made on Selling)
+    w.Run(13) -- (the read of your auctions waits while Selling is used)
     local rows = Sc.Running(w)
     r.Rule(#rows == 1, "your new auction is listed", #rows .. " rows")
     local cells = rows[1] and Sc.Cells(w, rows[1]) or {}

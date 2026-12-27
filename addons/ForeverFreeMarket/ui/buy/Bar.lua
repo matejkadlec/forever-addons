@@ -309,7 +309,8 @@ function FM.BuyEmptyText()
             or "No scan of the Auction House yet. Type an item's name in the search box or choose a category: Search or Enter asks the Auction House."
     end
     local state = FM.BuyBrowseState(text)
-    if state == "asked" then return "The Auction House is asked. Nothing comes? Press Search again." end
+    if state == "asked" then return "The Auction House is asked..." end
+    if state == "failed" then return "The AH did not answer: press Search again." end
     if state then return "Nothing on the Auction House matches this search." end
     local filter = FM.BuyFilter()
     if text == "" and not filter.path then
@@ -326,6 +327,7 @@ function FM.BuyFooterCount(count)
     local state = FM.BuyBrowseState(SearchText())
     local items = Count(count) .. (count == 1 and " item" or " items")
     if state == "more" then return items .. ", more on scrolling" end
+    if state == "failed" then return items .. ". The AH did not answer: press Search again." end
     if state == "all" and count > 1 and FM.BuyBrowseNarrow() then return "All " .. items end
     return nil
 end

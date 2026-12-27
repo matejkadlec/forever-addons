@@ -105,7 +105,7 @@ local BID_NAME = "ForeverMarketBuyBid"
 -- row; pausedAt = since when Buy takes no click (CLICK_PAUSE); want = the group whose first row a click on another tab
 -- asked for; sent = the selected row is to be checked (Drive); all = Check all on its way ({ keys, at, t, list, waits }),
 -- allSent = another tab's button asked for it; lost = { key, bonus } of the auction Buy or Bid is for while the client's list
--- is another item's, listAt = when the tab searched for that reason last
+-- is another item's, listAt = when the tab searched for that reason last; word = { text, till }: why your last click did nothing
 local U = { selected = nil, selKey = nil, form = nil, askedT = {}, rows = {}, keys = {}, asks = {}, shown = false,
     again = {} }
 FM.buyState = U -- for the tests

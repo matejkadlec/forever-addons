@@ -214,7 +214,7 @@ H.test("purchase: no quote, none available, a quote that runs out, a fight, anot
     w.Commodity(8, 830, 120)
     env.Wait(5)
     H.same({ w.ended[2], ah.cancelled }, { "noquote", 2 }, "no price within 5 s")
-    H.eq(FM.PurchaseHeld(), "the price of a cancelled purchase may still come", "its late quote would be taken for the next one's")
+    H.eq(FM.PurchaseHeld(), "the price of a cancelled purchase may still come, at most 30 s more", "its late quote would be taken for the next one's")
     H.eq(w.Commodity(8, 830, 120), false, "so none starts")
     w.Quote(830, 8)
     H.same({ FM.PurchaseHeld(), #ah.confirmed }, { nil, 0 }, "it came and bought nothing")
@@ -255,10 +255,78 @@ H.test("purchase: a confirm without an answer keeps the next one waiting; its la
     w.Quote(800, 8)
     env.Wait(15)
     H.eq(w.ended[1], "noanswer", "15 s without an answer")
-    H.same({ FM.PurchaseHeld(), FM.PurchaseAnswers() }, { "the answer to an earlier purchase is late", true }, "the next one waits")
+    H.same({ FM.PurchaseHeld(), FM.PurchaseAnswers() }, { "the answer to an earlier purchase is late, at most 30 s more", true }, "the next one waits")
+    env.Wait(10)
+    H.eq(FM.PurchaseHeld(), "the answer to an earlier purchase is late, at most 20 s more", "the line counts down")
     env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
     H.same({ w.ended[2], FM.PurchaseHeld() }, { "bought", nil }, "it came: bought after all")
     H.eq(#FM.R().buys, 1, "logged once")
+end)
+
+-- FRV-1041: a hold ends when the outcome shows
+H.test("purchase: a confirm without an answer holds the next one until your gold or a newer list tells what it did", function()
+    local function Late()
+        local w = Load()
+        w.info = Info({ { 100, 50 } })
+        w.Commodity(8, 800, 120)
+        w.Quote(800, 8)
+        w.env.Wait(15)
+        H.same({ w.ended, w.FM.PurchaseHeld() ~= nil }, { { "noanswer" }, true }, "no answer: the next one waits")
+        return w, w.FM, w.env
+    end
+    -- the item's list, asked for after the confirm, and your gold is all there
+    local w, FM, env = Late()
+    FM.PurchaseSearched("2318", nil, env.GetTime() - 15)
+    H.eq(FM.PurchaseHeld() ~= nil, true, "a list asked for with the confirm tells nothing")
+    FM.PurchaseSearched("1", nil)
+    H.eq(FM.PurchaseHeld() ~= nil, true, "nor does another item's")
+    FM.PurchaseSearched("2318", nil)
+    H.same({ w.ended, FM.PurchaseHeld() }, { { "noanswer", "lost" }, nil }, "not bought: Buy is free")
+    -- gold less by exactly the quote
+    w, FM, env = Late()
+    env.money = env.GetMoney() - 800
+    env.FireEvent("PLAYER_MONEY")
+    H.same({ w.ended, FM.PurchaseHeld() }, { { "noanswer", "bought" }, nil }, "bought")
+    -- other gold that left: nobody can tell any more
+    w, FM, env = Late()
+    env.money = env.GetMoney() - 5
+    env.FireEvent("PLAYER_MONEY")
+    FM.PurchaseSearched("2318", nil)
+    H.same({ w.ended, FM.PurchaseHeld() ~= nil }, { { "noanswer" }, true }, "it waits its time")
+    env.Wait(30)
+    H.eq(FM.PurchaseHeld(), nil, "no longer than the line said")
+    -- the gold leaves while the confirm still waits: its own answer has 2 s more
+    w = Load()
+    FM, env = w.FM, w.env
+    w.info = Info({ { 100, 50 } })
+    w.Commodity(8, 800, 120)
+    w.Quote(800, 8)
+    env.money = env.GetMoney() - 800
+    env.FireEvent("PLAYER_MONEY")
+    env.Wait(1.9)
+    H.same(w.ended, {}, "its answer may come")
+    env.Wait(0.2)
+    H.same({ w.ended, FM.PurchaseHeld() }, { { "bought" }, nil }, "paid for")
+end)
+
+H.test("purchase: a commodity's call the client drops was never asked, nothing waits for it", function()
+    local w = Load()
+    local FM, env, ah = w.FM, w.env, w.ah
+    w.info = Info({ { 100, 50 } })
+    w.Commodity(8, 800, 120)
+    env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED")
+    env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+    H.same({ w.ended, FM.PurchaseHeld() }, { { "dropped" }, nil }, "the start: no price can come")
+    w.Commodity(8, 800, 120)
+    w.Quote(800, 8)
+    env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED")
+    env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+    H.same({ w.ended, FM.PurchaseHeld(), ah.cancelled }, { { "dropped", "dropped" }, nil, 1 }, "the confirm: its price is given back")
+    -- one that was sent has its answer coming: that event is another request's
+    w.Commodity(8, 800, 120)
+    env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_SENT")
+    env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+    H.eq(FM.PurchasePending() ~= nil, true, "it goes on")
 end)
 
 H.test("purchase: a success is the tab's only while its confirm waits and nobody else's purchase came since (FRV-1039)", function()
@@ -287,7 +355,7 @@ H.test("purchase: a success is the tab's only while its confirm waits and nobody
     -- another caller's meanwhile
     w, FM, env = Late()
     w.ah.StartCommoditiesPurchase(4306, 5)
-    H.same({ FM.PurchaseAnswers(), FM.PurchaseHeld() }, { false, "the answer to an earlier purchase is late" }, "the next answer may be that one's")
+    H.same({ FM.PurchaseAnswers(), FM.PurchaseHeld() }, { false, "the answer to an earlier purchase is late, at most 30 s more" }, "the next answer may be that one's")
     env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
     H.same(w.ended, { "noanswer" }, "nobody knows whose it is")
     env.Wait(61)

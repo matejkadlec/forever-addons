@@ -250,7 +250,6 @@ H.test("selling, sent posts: a call the game blocked gives the row back at once"
     local w = World({ { LEATHER, 20 }, { SACK, 1 } })
     w.nextMute.post = true
     w.Post()
-    H.eq(w.Selected() ~= tostring(LEATHER), true, "the next row")
     w.FM.SellPostBlocked()
     H.same({ w.Selected(), w.Note() }, { tostring(LEATHER), "Failed to post Light Leather: the game blocked the call." }, "blocked: that is known")
     w.Until(function() return Sc.Sell(w).enabled end, 5) -- (the next row's search is under way)

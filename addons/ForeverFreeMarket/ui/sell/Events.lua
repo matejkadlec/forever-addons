@@ -53,7 +53,7 @@ end)
 -- Each visit starts without a selected row, as Blizzard's Sell page starts empty: its price would be the last visit's, and
 -- nothing is searched by itself when the AH opens (FRV-729)
 local function Unselect()
-    S.selected, S.form, S.confirm, S.armed, S.await, S.shown, S.movedAt, S.check = nil, nil, nil, nil, nil, nil, nil, nil
+    S.selected, S.form, S.confirm, S.armed, S.await, S.shown, S.movedAt, S.check, S.word = nil, nil, nil, nil, nil, nil, nil, nil, nil
     UpdateBar()
 end
 
@@ -64,8 +64,17 @@ FM.On("AUCTION_HOUSE_SHOW", function()
     Unselect()
 end)
 
-for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", "PLAYER_MONEY" }) do
+for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_MONEY" }) do
     FM.On(event, UpdateBar)
+end
+
+-- Post follows the AH's throttle: each of its events may have made it busy or free (FRV-1041). Not in the middle of a post's
+-- own call, whose click draws the bar
+for _, event in ipairs({ "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED", "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED",
+    "AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" }) do
+    FM.On(event, function()
+        if not S.posting then UpdateBar() end
+    end)
 end
 
 -- A post whose units stay in the bags is said once; the bar follows a check without an answer and the age of its price (once

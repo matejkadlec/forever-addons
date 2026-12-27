@@ -20,6 +20,8 @@ local Ladder, MoreListed, PauseClicks, ClicksPaused = BP.Ladder, BP.MoreListed, 
 local InCombat, FirstCheck, UpTo, SelectedRow = BP.InCombat, BP.FirstCheck, BP.UpTo, BP.SelectedRow
 local Touch, Recheck, KeepList = BP.Touch, BP.Recheck, BP.KeepList
 
+local WORD_SHOWN = 3 -- seconds the bar tells why a click did nothing
+
 ---------------------------------------------------------------- buying (FRV-496, trade/Purchase.lua)
 
 -- Why nothing can be bought or bid on now with prices of time at (nil: no live ones), nil when it can
@@ -318,6 +320,8 @@ local RESULT_TEXT = {
     expired = function(p) return "Nothing bought: the price of " .. Money(p.quote) .. " ran out before the second click." end,
     failed = function() return "Nothing bought: the AH refused it." end,
     other = function() return "Nothing bought: another window started a purchase." end,
+    lost = function() return "Nothing bought: no answer came, and your gold is still there." end,
+    dropped = function() return "The AH dropped it, click again." end,
     left = function(p) return "Nothing bought: the AH asked " .. Each(p.quote, p.units) .. ", more than the total shown." end,
     -- (a commodity's confirm: an auction's own texts below)
     noanswer = function() return "No answer from the AH: check your mail before you buy it again." end,
@@ -358,6 +362,7 @@ end
 
 -- A purchase of the tab moved on (p.result nil: its stage) or ended
 local function OnPurchase(p)
+    U.word = nil -- (what the purchase does says more)
     if not p.result then
         -- a dearer total asks for a click on the row you see: another one chosen, the row gone from the list (a search typed)
         -- or the tab hidden meanwhile, it is given up
@@ -396,14 +401,34 @@ local function OnPurchase(p)
     UpdateBar()
 end
 
+-- Why a click just did nothing: the bar says it before anything else for a moment (FRV-1041). Always false, the click's result
+local function Word(text, seconds)
+    U.word = { text = text, till = GetTime() + (seconds or WORD_SHOWN) }
+    UpdateBar()
+    return false
+end
+
+-- The bar offers something else than when the click was aimed: PauseClicks, or a row or an amount that moved since the last draw
+local CHANGED, CHANGED_SHOWN = "The bar just changed: look at it, then click again.", 1 -- (what the last purchase did comes back soon)
+
+-- A purchase of the tab went out, or the bar says why not (what changed since it was drawn)
+local function Went(ok, p)
+    if not ok and not p.result then UpdateBar() end
+    return ok
+end
+
 -- A click on Buy: the second click of a price that waits for it, else what the bar offers, exactly as it was drawn (what
 -- the server asks is checked against it). true when a purchase call went out
 function FM.BuyClick()
     local pending = FM.PurchasePending()
     Touch()
+    U.word = nil
     if pending then
-        if pending.owner ~= "buy" or not Seen(pending) then return false end
-        return FM.PurchaseConfirm() -- only at stage "click", once the new total could be read
+        if pending.owner ~= "buy" or not Seen(pending) then return Word("Buy waits: another purchase waits for its answer.") end
+        if pending.stage ~= "click" then return Word("Buy waits: this purchase is on its way.") end
+        if not FM.PurchaseReady() then return Word("The AH's price just changed: read it, then click Confirm.") end
+        if FM.AHClickWaits() then return Word(FM.AH_LAST_CLICK) end
+        return FM.PurchaseConfirm()
     end
     local offer = U.offer
     if U.lost or offer and offer.kind == "i" and not FM.ListShows(offer.key, offer.auction.bonus) then
@@ -412,7 +437,9 @@ function FM.BuyClick()
         UpdateBar()
         return false
     end
-    if ClicksPaused() or not (offer and offer.id == U.selected) then return false end
+    if ClicksPaused() then return Word(CHANGED, CHANGED_SHOWN) end
+    if not (offer and offer.id == U.selected) then return Went(false, {}) end -- (the button was off: the line says why)
+    if FM.AHClickWaits() then return Word(FM.AH_LAST_CLICK) end
     U.said, U.first = nil, nil
     if U.form then U.form.follow = nil end -- an answer after this purchase is no reason to pay more
     local p = { owner = "buy", on = OnPurchase, key = offer.key, bonus = offer.bonus, id_row = offer.id, pos = 1 }
@@ -422,35 +449,40 @@ function FM.BuyClick()
     if offer.kind == "i" then
         local a = offer.auction
         p.units, p.auctionID, p.buyout, p.listed, p.link, p.variant = 1, a.auctionID, a.unit, a.listed or a.qty, a.link, a.bonus
-        return FM.PurchaseAuction(p)
+        return Went(FM.PurchaseAuction(p), p)
     end
     p.itemID = FM.ItemIDFromKey(offer.key)
     p.units, p.shown, p.cap, p.upTo, p.info = offer.units, offer.shown, offer.cap, offer.upTo, offer.info
-    return FM.PurchaseCommodity(p)
+    return Went(FM.PurchaseCommodity(p), p)
 end
 
 -- A click on Bid: one bid on the auction you clicked, exactly as it was drawn. true when the call went out
 function FM.BuyBidClick()
     local offer, form = U.bidOffer, U.bid
     Touch()
-    if not (offer and form) or FM.PurchasePending() or ClicksPaused() then return false end
+    U.word = nil
+    if FM.PurchasePending() then return Word("Bid waits: another purchase waits for its answer.") end
+    if ClicksPaused() then return Word(CHANGED, CHANGED_SHOWN) end
+    if not (offer and form) then return Went(false, {}) end
+    if FM.AHClickWaits() then return Word(FM.AH_LAST_CLICK) end
     local money, bar = FM.MoneyInput, U.frame.buyBar
     -- another row or auction meanwhile, or an amount typed that the bar does not know yet
     if offer.id ~= U.selected or not (U.picked and U.picked[offer.auction.auctionID])
         or form.copper ~= offer.bid or money.Read(bar.bidBox) ~= offer.bid or not FM.ListShows(offer.key, offer.auction.bonus) then
-        UpdateBar()
-        return false
+        return Word(CHANGED, CHANGED_SHOWN)
     end
     U.said = nil
     local a = offer.auction
-    return FM.PurchaseBid({ owner = "buy", on = OnPurchase, key = offer.key, id_row = offer.id, bonus = offer.bonus, units = 1, auctionID = a.auctionID,
-        bid = offer.bid, minBid = a.minBid, buyout = a.unit, link = a.link, variant = a.bonus })
+    local p = { owner = "buy", on = OnPurchase, key = offer.key, id_row = offer.id, bonus = offer.bonus, units = 1, auctionID = a.auctionID,
+        bid = offer.bid, minBid = a.minBid, buyout = a.unit, link = a.link, variant = a.bonus }
+    return Went(FM.PurchaseBid(p), p)
 end
 
 -- The bar's second line: the purchase on its way, what the last one did (until your next click), what the next click buys or
 -- why there is none
 -- waits: Units is locked for the auctions you selected (PickedWait)
 local function StatusText(offer, why, at, bidWhy, waits)
+    if U.word and GetTime() < U.word.till then return ORANGE .. U.word.text .. "|r" end
     local pending = FM.PurchasePending()
     if pending and pending.owner == "buy" then
         if pending.stage == "click" then
@@ -495,4 +527,4 @@ end
 -- Handed on to the files after this one
 BP.Picked, BP.Chosen, BP.FollowPicked, BP.PickedWait = Picked, Chosen, FollowPicked, PickedWait
 BP.PickedTake, BP.BarTake, BP.Offer, BP.BidForm, BP.BidOffer, BP.BID_TEXT = PickedTake, BarTake, Offer, BidForm, BidOffer, BID_TEXT
-BP.AUCTION_TEXT, BP.Seen, BP.StatusText, BP.OpensAH = AUCTION_TEXT, Seen, StatusText, OpensAH
+BP.AUCTION_TEXT, BP.Seen, BP.StatusText, BP.OpensAH, BP.Word = AUCTION_TEXT, Seen, StatusText, OpensAH, Word

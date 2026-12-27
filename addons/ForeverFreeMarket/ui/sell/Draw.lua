@@ -10,9 +10,11 @@ local tonumber = tonumber
 local math_max = math.max
 
 local SP = FM.SellParts
-local GREY, RED, GREEN, SINGLE_FLOOR, BID_LINE_X, S, IsNumber = SP.GREY, SP.RED, SP.GREEN, SP.SINGLE_FLOOR, SP.BID_LINE_X, SP.S, SP.IsNumber
+local GREY, RED, GREEN, ORANGE, SINGLE_FLOOR, BID_LINE_X, S, IsNumber = SP.GREY, SP.RED, SP.GREEN, SP.ORANGE, SP.SINGLE_FLOOR, SP.BID_LINE_X, SP.S, SP.IsNumber
 local Money, QualityName, Holdings, Location, Kind, AskedSince, RowOf = SP.Money, SP.QualityName, SP.Holdings, SP.Location, SP.Kind, SP.AskedSince, SP.RowOf
 local TakesBid, FillForm, PriceAge, PostState, BarNumbers = SP.TakesBid, SP.FillForm, SP.PriceAge, SP.PostState, SP.BarNumbers
+
+local WORD_SHOWN = 3 -- seconds the bar tells why a click did nothing
 
 ---------------------------------------------------------------- the listings panel (FRV-734)
 
@@ -178,8 +180,14 @@ local function UpdateBar()
     bar.post:SetText(label)
     bar.post:SetEnabled(kind ~= "off")
     -- what a post did, else why the button is as it is; with the boxes locked by a Confirm that one
-    local note = FM.SellNoteShown(S.confirm ~= nil)
-    if note then
+    if S.word and GetTime() - S.word.at >= WORD_SHOWN then S.word = nil end
+    local several = not S.confirm and FM.PostingSeveral() and FM.SellPostPause() -- (Post waits for it: why and how long)
+    local note = not (S.word or several) and FM.SellNoteShown(S.confirm ~= nil)
+    if S.word then
+        bar.line:SetText(ORANGE .. S.word.text .. "|r") -- (your click just now: before what an earlier one did)
+    elseif several then
+        bar.line:SetText(ORANGE .. several .. "|r")
+    elseif note then
         bar.line:SetText(note.color .. note.text .. "|r")
     else
         local old = form and not why and PriceAge(form)
