@@ -196,6 +196,16 @@ What ForeverSpellTimers' "Prefer Seal of Wisdom when out of mana" (`SealHelper.l
 - `UNIT_POWER_UPDATE` and `UNIT_MAXPOWER` (`unitTarget, powerType`, no secret flag) and `SPELL_UPDATE_USABLE` tell when to look again
 - Seal of Wisdom's ranks 20166, 20356 and 20357 cost 135, 170 and 200 mana before talents, the other seals' ranks 20 to 210, Holy Light 35 to 660, Consecration 135 to 565 (`SpellPower`, client tables of 1.60.1.71619). The maintainer's rank 1 costs 122 with a talent; that `GetSpellPowerCost` gives the lower cost is not verified
 
+### The player's health (FRV-1206)
+
+What ForeverSpellTimers' "Prefer Seal of Light at low health" (`SealHealth.lua`, 2.29.0) relies on. Checked against the source of 1.60.1.71619 (2b3f093); **not yet verified in game** that the client switches the texts: a Paladin's `/fst debug` prints whether the call answers, and a fight under 35% health shows the switch, so replace the mark with what it showed.
+
+- `UnitHealth`, `UnitHealthPercent` and `UnitHealthMissing` are `SecretReturns` without a condition (`UnitDocumentation.lua`), so the player's own health is secret too, in and out of a fight. The AddOn never knows whether it is low
+- It draws both texts at one place, each in a frame of its own, and gives `SetAlpha` of the two frames the alpha of a step color curve from `UnitHealthPercent("player", true, curve)`, the way by share of health described below. Frames take a secret alpha from AddOn code as regions do (`SecretArguments = "AllowedWhenTainted"`, `SimpleFrameAPIDocumentation.lua`), and an effect on the text inside keeps its own alpha
+- `UNIT_HEALTH` and `UNIT_MAXHEALTH` (`unitTarget` only) tell when to ask again
+- Since nobody may remember "was low", two limits need something that is known to choose between them: here whether Seal of Light is up
+- Seal of Light's ranks 20165, 20347, 20348 and 20349 are learned at level 30, 40, 50 and 60 (`SpellLevels`, client tables of 1.60.1.71619)
+
 ### The target's health, your stats and cooldowns in a fight (FRV-840)
 
 From the API documentation of the `forever` branch (1.60.1, commit `d3c9f5a`; files in `Blizzard_APIDocumentationGenerated/`); **not verified in game**. ForeverSpellTimers' `/fst debug`, typed by a Paladin in a fight with a mob targeted, prints `plain` or `secret` for each value, and `/fst debug health <number>` shows whether the client switches a text at that health: replace the mark with what it showed.

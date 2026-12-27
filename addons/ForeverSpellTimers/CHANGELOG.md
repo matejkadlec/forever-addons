@@ -1,5 +1,10 @@
 # Changelog: Forever Spell Timers
 
+## 2.29.0
+
+- Paladins with Unsealed Wrath: in a fight with less than 35% health the text tells you to "Cast Seal of Light" in place of the next damage seal, then to "Keep hitting for health" until you are back at 55%. A seal you have already cast is finished first, and stacks you have left are released
+- The settings are on the Paladin tab: `Prefer Seal of Light at low health` switches it off, and you can change both numbers. You need to have learned Seal of Light (level 30)
+
 ## 2.28.9
 
 - Internal: a comment in the settings code the AddOns share
