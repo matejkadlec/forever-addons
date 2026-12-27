@@ -903,11 +903,11 @@ end)
 H.test("Check price: while the AH is busy Confirm is grey and the window stays (FRV-1232)", function()
     local w, FM = Loss()
     w.Right()
-    local ready = w.env.C_AuctionHouse.IsThrottledMessageSystemReady
-    w.env.C_AuctionHouse.IsThrottledMessageSystemReady = function() return false end
+    w.ah.Hold(true)
     FM.SellUpdateBar()
     H.same({ w.Asks(), w.Confirm(), #w.Posted() }, { true, "disabled", 0 }, "busy")
-    w.env.C_AuctionHouse.IsThrottledMessageSystemReady = ready
+    w.ah.Hold(false)
+    w.ah.Settle()
     FM.SellUpdateBar()
     H.same({ w.Confirm(), #w.Posted() }, { "clicked", 1 }, "free again")
 end)

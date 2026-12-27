@@ -422,7 +422,8 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186 and FRV-
         "buy/Frames.lua category \"shift\"",
         "buy/Frames.lua bid \"shift\"",
         "buy/Frames.lua buy \"shift\"",
-        "sell/Frames.lua widget kind",                 -- the post bar (Tip): all "shift", Max and Post too
+        "sell/Frames.lua widget kind",                 -- the post bar (Tip): all "shift", Max too
+        "sell/Frames.lua post function() return S.doubt and \"hover\" or \"shift\" end", -- Post: Check price says why on hover (FRV-1232)
         "AuctionsCancel.lua widget \"shift\"",         -- the ban icon, Undercut scan, Cancel undercut
         "AddPick.lua frame kind or \"shift\"",
         "ah/Host.lua page.button \"shift\"",           -- the tabs in the Auction House window
@@ -431,7 +432,9 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186 and FRV-
     for _, file in ipairs({ "buy/Rows.lua", "buy/Bar.lua", "buy/Queue.lua", "buy/Buying.lua", "buy/Frames.lua", "sell/Frames.lua",
         "AuctionsCancel.lua", "AddPick.lua", "Watch.lua", "Listings.lua", "ah/Host.lua" }) do
         local text = assert(io.open(base .. file, "r")):read("*a")
-        H.eq(text:find('"hover"', 1, true), nil, file .. ": nothing on plain hover")
+        -- but one: "Check price" says without Shift why it does not post (FRV-1232)
+        local _, hovers = text:gsub('"hover"', "")
+        H.eq(hovers, file == "sell/Frames.lua" and 1 or 0, file .. ": nothing on plain hover")
     end
     local src = assert(io.open(base .. "table/Frame.lua", "r")):read("*a")
     for _, case in ipairs({ { "f.filtersButton", "shift" } }) do
