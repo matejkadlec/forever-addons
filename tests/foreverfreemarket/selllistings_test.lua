@@ -12,8 +12,13 @@
 --   * Refresh checks it again, also a fresh one: Post is off until the answer
 --   * SetPostItem selects the item's row, without a search of its own while Blizzard's page is answered; without an answer
 --     in 3 s the tab checks it, only while it shows; an item without a row, the marketplace off: nothing
---   * with one of our tabs in front until that click Selling comes back in place of Blizzard's page (FRV-808), also when its
---     search hid the item; from a Blizzard page nothing changes for the player
+--   * Selling comes to the front in place of Blizzard's page, whatever page showed until that click (FRV-808, FRV-1231), also
+--     when its search hid the item. Blizzard's page stays for an item without a row, with Selling off, and for an item
+--     dropped on its slot, told by the mouse button, else by the item on the cursor
+--   * FRV-1232: a price the AddOn filled in, or a click on a listing set, that is under what the units cost you is not posted
+--     by a click or the action key: the button reads "Check price". A typed price brings Post back. A right-click asks in a
+--     window of its own; its Confirm posts exactly what it shows, and it closes, nothing posted, when any of that changes.
+--     Without a known cost: a price under half of the usual one. The setting off: as before
 -- How it looks and whether the client's hook taints nothing is the in-game test's job.
 
 local H = require("harness")
@@ -117,10 +122,22 @@ local function World(options)
         if ah.outside[1] then error("a restricted call outside a click: " .. ah.outside[1].name, 0) end
     end
     -- a right-click on the bag's slot
-    function w.Give(slot)
+    env.GetMouseButtonClicked = function() return w.mouse end
+    env.C_Cursor = env.C_Cursor or {}
+    env.C_Cursor.GetCursorItem = function() return w.cursor end
+    function w.Give(slot, mouse)
         local loc = env.ItemLocation:CreateFromBagAndSlot(0, slot)
+        w.mouse = mouse or "RightButton"
         env.AuctionHouseFrame:SetPostItem(loc)
+        w.mouse = ""
         ah.Run(0)
+    end
+    -- the item dragged onto the slot of Blizzard's Sell page: the cursor holds it until the page has taken it. told: the
+    -- client names the mouse button
+    function w.Drop(slot, told)
+        w.cursor = env.ItemLocation:CreateFromBagAndSlot(0, slot)
+        w.Give(slot, told and "LeftButton" or "")
+        w.cursor = nil
     end
     function w.SlotOf(id)
         for slot, s in ipairs(ah.bags) do
@@ -543,10 +560,10 @@ H.test("bag click: without an answer the tab checks the price itself, only while
     w.Wait(2)
     H.same({ w.Sent(), w.Button(), w.Box() }, { { "tab " .. CLOTH }, "Post", 99 }, "then the row's own check")
     w.LeaveOurs()
-    w.Give(2)
+    w.Drop(2, true)
     w.Wait(10)
     H.same({ w.Selected(), #w.Sent(), w.Page() }, { B, 1, "ItemSellFrame" },
-        "from a Blizzard page: selected, nothing searched, its Sell page stays")
+        "dropped on Blizzard's Sell page: selected, nothing searched, that page stays")
     w.List(BAG, { { 4000, 1 } })
     w.FM.OpenTable("sell")
     w.Wait(0)
@@ -590,16 +607,16 @@ H.test("bag click: an item without a row, filtered out, or the marketplace off s
     H.eq(w.Selected(), nil, "no item")
     local page = w.FM.AHPageView("sell")
     w.FM.TableRowsOf("sell", "leather", page)
-    w.Give(1)
-    H.eq(w.Selected(), nil, "filtered out by the tab's search")
+    w.Drop(1, true)
+    H.eq(w.Selected(), nil, "dropped on Blizzard's page, filtered out by the tab's search")
     w.FM.TableRowsOf("sell", "", page)
     local on = w.FM.MarketEnabled
     w.FM.MarketEnabled = function() return false end
     w.Give(1)
     H.eq(w.Selected(), nil, "the marketplace off")
     w.FM.MarketEnabled = on
-    w.Give(1)
-    H.same({ w.Selected(), w.Page(), w.FM.TableTabShown() }, { C, "ItemSellFrame", nil }, "a Blizzard page in front: selected, nothing opens")
+    w.Drop(1, true)
+    H.same({ w.Selected(), w.Page(), w.FM.TableTabShown() }, { C, "ItemSellFrame", nil }, "dropped there: selected, nothing opens")
     -- a second visit loads nothing again, the hook runs once
     w.env.FireEvent("ADDON_LOADED", "Blizzard_AuctionHouseUI")
     local calls, select = 0, w.FM.SellSelectLink
@@ -639,10 +656,308 @@ H.test("bag click: from any of our tabs Selling comes back with the item's row, 
     w.Wait(0.1)
     w.Give(1)
     H.eq(w.Page(), "ItemSellFrame", "Selling off: Blizzard's page stays")
-    -- a Blizzard page left long ago, the AH closed and opened: never taken for ours
     w.Wait(1)
     w.Give(2)
-    H.eq(w.Page(), "ItemSellFrame", "from Blizzard's own page")
+    H.eq(w.Page(), "ItemSellFrame", "from Blizzard's own page too")
+end)
+
+H.test("bag click: from every page of Blizzard's the right-click opens Selling, searched once (FRV-1231)", function()
+    for _, from in ipairs({ "Buy", "ItemSell", "Auctions" }) do
+        for slot, id in pairs({ [1] = C, [2] = B }) do
+            local w = World()
+            w.List(CLOTH, { { 100, 30 } })
+            w.List(BAG, { { 4000, 1 } })
+            w.OpenAH() -- (Selling was never shown in this visit)
+            local modes = w.env.AuctionHouseFrameDisplayMode
+            w.env.AuctionHouseFrame:SetDisplayMode(modes[from] or modes.Buy)
+            w.Wait(1)
+            w.Give(slot)
+            H.same({ w.Page(), w.Selected(), w.Button() }, { "sell", id, "Post (off)" }, from .. ": Selling with its row, the price checked")
+            w.Wait(6)
+            H.same({ w.Page(), #w.Sent(), w.Button(), w.Box() }, { "sell", 1, "Post", id == C and 99 or 3999 }, from .. ": one search prices it")
+        end
+    end
+end)
+
+H.test("bag click: another item right-clicked while the first is checked: its row, its price (FRV-1231)", function()
+    local w = World()
+    w.List(CLOTH, { { 100, 30 } })
+    w.List(BAG, { { 4000, 1 } })
+    w.OpenAH()
+    w.Give(1)
+    w.Give(2)
+    H.same({ w.Page(), w.Selected(), w.Button() }, { "sell", B, "Post (off)" }, "the second one")
+    w.Wait(8)
+    H.same({ w.Selected(), w.Button(), w.Box() }, { B, "Post", 3999 }, "priced as itself")
+end)
+
+H.test("bag click: an item dropped on Blizzard's Sell page stays there, told by the button or the cursor (FRV-1231)", function()
+    local w = World()
+    w.OpenAH()
+    w.Drop(1, true)
+    H.same({ w.Page(), w.Selected() }, { "ItemSellFrame", C }, "the left button")
+    w.Drop(2, false)
+    H.same({ w.Page(), w.Selected() }, { "ItemSellFrame", B }, "no button named, the item on the cursor")
+    w.Give(1, "")
+    H.same({ w.Page(), w.Selected() }, { "sell", C }, "neither told: Selling")
+    w.LeaveOurs()
+    w.env.GetMouseButtonClicked, w.env.C_Cursor = nil, nil
+    w.Give(2)
+    H.same({ w.Page(), w.Selected() }, { "sell", B }, "a client without both calls: Selling")
+end)
+
+H.test("bag click: from Blizzard's page an item Selling can't list leaves that page and your search as they are (FRV-1231)", function()
+    local w = World()
+    w.OpenAH()
+    local page = w.FM.AHPageView("sell")
+    w.FM.TableRowsOf("sell", "leather", page)
+    w.Give(5)
+    H.same({ w.Page(), w.Selected(), page.search.sell }, { "ItemSellFrame", nil, "leather" }, "a soulbound item")
+    w.Give(1)
+    H.same({ w.Page(), w.Selected(), page.search.sell }, { "sell", C, nil }, "one it hid: found")
+    w.LeaveOurs()
+    w.FM.TableRowsOf("sell", "leather", page)
+    local on = w.FM.MarketEnabled
+    w.FM.MarketEnabled = function() return false end
+    w.Give(2)
+    H.same({ w.Page(), page.search.sell }, { "ItemSellFrame", "leather" }, "the marketplace off")
+    w.FM.MarketEnabled = on
+    w.FM.UseAuctionatorTabs = function() return true end
+    w.Give(2)
+    H.same({ w.Page(), page.search.sell }, { "ItemSellFrame", "leather" }, "Auctionator's tabs in place of ours")
+end)
+
+---------------------------------------------------------------- Check price (FRV-1232)
+
+-- Selling at the AH with the bag (1 of it, 10g 20s, its usual price 11g 94s) listed by somebody else at 3g 34s 1c, selected
+-- and priced. cost: per unit, false = not known; usual: false = none
+local WOOLIES = 33401
+local function Loss(o)
+    o = o or {}
+    local w = World(o.world)
+    local FM, basis, row = w.FM, w.FM.PaidBasis, nil
+    w.cost = o.cost == nil and 102000 or o.cost
+    FM.PaidBasis = function(key, units)
+        if key ~= tostring(BAG) or w.free then return basis(key, units) end
+        if not w.cost then return 0, 0, 0 end
+        local known = math.min(units, w.known or units)
+        return known, known * w.cost, 0
+    end
+    if o.usual ~= false then
+        local listAt = FM.SellListAt
+        FM.SellListAt = function(key, ...)
+            local r = { listAt(key, ...) }
+            if key == tostring(BAG) then r[3] = o.usual or 119400 end
+            return unpack(r, 1, 7)
+        end
+    end
+    w.List(BAG, { { o.at or WOOLIES, 1 } })
+    w.List(CLOTH, { { 100, 30 } })
+    w.OpenAH()
+    w.Open()
+    w.Select(B)
+    function w.Line() return Plain(FM.sellState.bar.line:GetText()) end
+    function w.Right()
+        UI.Fire(FM.sellState.bar.post, "OnClick", "RightButton")
+        w.ah.Run(0)
+    end
+    function w.Asks() local f = FM.SellAskFrame() return f ~= nil and f:IsShown() end
+    function w.Text() return Plain(FM.SellAskFrame().text:GetText()) end
+    function w.Confirm()
+        local how = w.ah.Click(FM.SellAskFrame().confirm, "Confirm")
+        w.ah.Run(0)
+        return how
+    end
+    function w.Tip(shift)
+        local tip, lines = w.env.GameTooltip, {}
+        local add, set = tip.AddLine, tip.SetOwner
+        tip.SetOwner = function(self, ...) lines = {} return set(self, ...) end
+        tip.AddLine = function(self, text, ...) lines[#lines + 1] = Plain(text) return add(self, text, ...) end
+        w.env.IsShiftKeyDown = function() return shift end
+        UI.Fire(FM.sellState.bar.post, "OnEnter")
+        UI.Fire(FM.sellState.bar.post, "OnLeave")
+        tip.SetOwner, tip.AddLine = set, add
+        return lines
+    end
+    return w, FM, row
+end
+
+H.test("Check price: a filled-in price under what the item cost is not posted by a click or the action key (FRV-1232)", function()
+    local w, FM = Loss()
+    H.same({ w.Box(), w.Button(), w.Line() }, { WOOLIES - 1, "Check price", "Under what it cost you (10g 20s 0c each)." }, "the button and the line say it")
+    w.Post()
+    w.Post()
+    H.eq(w.Line(), "Not posted: change the price, or right-click Check price.", "the click is answered")
+    FM.sellState.bar.post.scripts.OnClick(FM.sellState.bar.post, "LeftButton") -- (as the action key presses it)
+    w.Wait(1)
+    H.same({ #w.Posted(), w.Asks() }, { 0, false }, "nothing posted, nothing opened")
+    local tip = w.Tip(false)
+    H.same({ tip[1], tip[2], tip[3] }, { "Check price",
+        "This price is less than the item cost you: at " .. Plain(FM.FormatMoney(WOOLIES - 1)) .. " you lose " .. Plain(FM.FormatMoney(102000 - math.floor((WOOLIES - 1) * 0.95))) .. ".",
+        "Change the price, or right-click to sell at this price anyway." }, "its tooltip, without Shift")
+    w.Typed(119400)
+    w.ah.Run(0)
+    H.eq(w.Button(), "Post", "a price typed: Post at once")
+    H.eq(#w.Tip(false), 0, "whose tooltip needs Shift again")
+    H.eq(w.Tip(true)[1], "Post", "(with Shift)")
+    w.Typed(60000)
+    w.ah.Run(0)
+    H.eq(w.Button(), "Post", "also one under the cost: it is yours")
+    w.Leave()
+    w.Post()
+    H.same(w.Posted(), { { id = BAG, units = 1, price = 60000 } }, "posted at it")
+end)
+
+H.test("Check price: another row and back starts over; a click on a listing is no price of yours (FRV-1232)", function()
+    local w = Loss()
+    w.Typed(60000)
+    w.Leave()
+    H.eq(w.Button(), "Post", "(typed)")
+    w.Select(C)
+    H.eq(w.Button(), "Post", "a row at no loss")
+    w.Select(B)
+    H.eq(w.Button(), "Check price", "back: the filled-in price again")
+    w.Typed(119400)
+    w.Leave()
+    w.Click(1)
+    H.same({ w.Box(), w.Button() }, { WOOLIES - 1, "Check price" }, "1c under a listing: checked")
+end)
+
+H.test("Check price: the right-click asks, its Confirm posts once what it shows (FRV-1232)", function()
+    local w, FM = Loss()
+    local lose = Plain(FM.FormatMoney(102000 - math.floor((WOOLIES - 1) * 0.95)))
+    w.Right()
+    H.eq(w.Asks(), true, "it opens")
+    H.eq(w.Text():find("at " .. Plain(FM.FormatMoney(WOOLIES - 1)) .. " each", 1, true) ~= nil, true, "the price: " .. w.Text())
+    H.eq(w.Text():find("1 x ", 1, true), 1, "the units")
+    H.eq(w.Text():find("It cost you 10g 20s 0c each, you lose " .. lose .. ".", 1, true) ~= nil, true, "the loss: " .. w.Text())
+    H.eq(w.Text():find(" for " .. (FM.sellState.form.duration == 1 and "2h" or "8h") .. ".", 1, true) ~= nil, true, "the length: " .. w.Text())
+    w.Right() -- a double click of the right button
+    UI.Fire(FM.sellState.bar.post, "OnClick", "LeftButton")
+    H.same({ #w.Posted(), w.Asks() }, { 0, true }, "neither it nor a click on the bar confirms")
+    H.eq(w.Confirm(), "clicked")
+    H.same({ w.Posted(), w.Asks() }, { { { id = BAG, units = 1, price = WOOLIES - 1 } }, false }, "one post, the window closed")
+    H.eq(w.ah.outside[1], nil, "from the click itself")
+    -- the next row is selected as after any post, and takes no click for a moment
+    H.same({ w.Selected() ~= B, #w.Posted() }, { true, 1 }, "the next row")
+end)
+
+H.test("Check price: a starting bid is shown and posted while the bar has its box, dropped with the setting (FRV-1232)", function()
+    local w, FM = Loss({ world = { settings = { undercutOnOpen = false, tableSellBid = true } } })
+    FM.sellState.form.bid = 20000
+    FM.SellUpdateBar()
+    w.Right()
+    H.eq(w.Text():find(", bids from 2g 0s 0c for ", 1, true) ~= nil, true, w.Text())
+    FM.GetSettings().tableSellBid = false
+    FM.SellUpdateBar()
+    H.eq(w.Asks(), false, "the setting off: the window closes")
+    w.Right()
+    H.eq(w.Text():find("bids", 1, true), nil, w.Text())
+    FM.GetSettings().tableSellBid = true
+    FM.SellUpdateBar()
+    w.Right()
+    w.Confirm()
+    H.same(w.Posted(), { { id = BAG, units = 1, price = WOOLIES - 1, bid = 20000 } }, "posted with it")
+end)
+
+H.test("Check price: Back and Esc post nothing; no other key reaches the window (FRV-1232)", function()
+    local w, FM = Loss()
+    w.Right()
+    local f = FM.SellAskFrame()
+    w.ah.Click(f.back, "Back")
+    H.same({ w.Asks(), #w.Posted() }, { false, 0 }, "Back")
+    w.Right()
+    local passed
+    f.SetPropagateKeyboardInput = function(_, on) passed = on end
+    for _, key in ipairs({ "ENTER", "SPACE" }) do
+        UI.Fire(f, "OnKeyDown", key)
+        H.same({ w.Asks(), passed, #w.Posted() }, { true, true, 0 }, key .. " goes on to the game")
+    end
+    UI.Fire(f, "OnKeyDown", "ESCAPE")
+    H.same({ w.Asks(), passed, #w.Posted() }, { false, false, 0 }, "Esc closes it alone")
+    H.eq(w.Button(), "Check price", "and the bar is as it was")
+end)
+
+H.test("Check price: the window closes and posts nothing as soon as what it shows changes (FRV-1232)", function()
+    local changes = {
+        { "Refresh", function(w) w.Refresh() end },
+        { "a price typed", function(w) w.Typed(50000) w.ah.Run(0) end },
+        { "another row", function(w) w.FM.SellSelect(C) w.ah.Run(0) end },
+        { "another length", function(w) w.FM.sellState.form.duration, w.FM.sellState.form.lengthSet = 3, true w.FM.SellUpdateBar() end },
+        { "the cost", function(w) w.cost = 90000 w.FM.SellUpdateBar() end },
+        { "no loss any more", function(w) w.cost = 100 w.FM.SellUpdateBar() end },
+        { "a fight", function(w) w.ah.Fire("PLAYER_REGEN_DISABLED") end },
+        { "another page", function(w) w.LeaveOurs() end },
+        { "the AH closed", function(w) w.ah.Close() w.ah.Run(0) end },
+        { "the item gone", function(w) w.ah.bags[2].id = nil w.ah.bags[2] = false w.ah.Fire("BAG_UPDATE_DELAYED") w.ah.Run(0) end },
+    }
+    for _, change in ipairs(changes) do
+        local w = Loss()
+        w.Right()
+        H.eq(w.Asks(), true, "(" .. change[1] .. ")")
+        change[2](w)
+        H.same({ w.Asks(), w.Confirm(), #w.Posted() }, { false, "hidden", 0 }, change[1])
+    end
+end)
+
+H.test("Check price: while the AH is busy Confirm is grey and the window stays (FRV-1232)", function()
+    local w, FM = Loss()
+    w.Right()
+    local ready = w.env.C_AuctionHouse.IsThrottledMessageSystemReady
+    w.env.C_AuctionHouse.IsThrottledMessageSystemReady = function() return false end
+    FM.SellUpdateBar()
+    H.same({ w.Asks(), w.Confirm(), #w.Posted() }, { true, "disabled", 0 }, "busy")
+    w.env.C_AuctionHouse.IsThrottledMessageSystemReady = ready
+    FM.SellUpdateBar()
+    H.same({ w.Confirm(), #w.Posted() }, { "clicked", 1 }, "free again")
+end)
+
+H.test("Check price: a right-click on Post does nothing; profit, a usual price near and none at all stay Post (FRV-1232)", function()
+    local w = Loss({ cost = 1000 })
+    H.eq(w.Button(), "Post", "a row at profit")
+    w.Right()
+    w.Wait(1)
+    H.same({ #w.Posted(), w.Asks() }, { 0, false }, "right-click on Post")
+    H.eq(Loss({ cost = false, usual = 40000 }).Button(), "Post", "no cost, near its usual price")
+    H.eq(Loss({ cost = false, usual = false }).Button(), "Post", "no cost and no usual price")
+    local off = Loss({ world = { settings = { undercutOnOpen = false, tableSellCheck = false } } })
+    H.eq(off.Button(), "Post", "the setting off")
+    off.Post()
+    H.eq(#off.Posted(), 1, "posts as before")
+end)
+
+H.test("Check price: without a known cost a price under half of the usual one is checked (FRV-1232)", function()
+    local w = Loss({ cost = false })
+    H.same({ w.Button(), w.Line() }, { "Check price", "This is under half of its usual price (11g 94s 0c)." }, "the button and the line")
+    w.Post()
+    H.eq(#w.Posted(), 0, "no post")
+    w.Right()
+    H.eq(w.Text():find("This is under half of its usual price (11g 94s 0c).", 1, true) ~= nil, true, w.Text())
+    w.Confirm()
+    H.eq(#w.Posted(), 1, "confirmed")
+end)
+
+H.test("Check price: only some units' cost known: judged and told by those, as Profit (FRV-1232)", function()
+    local w, FM = Loss()
+    w.ah.Give(BAG, 1)
+    w.ah.Give(BAG, 1)
+    w.ah.Give(BAG, 1)
+    w.known = 2
+    w.ah.Fire("BAG_UPDATE_DELAYED")
+    w.Wait(1)
+    FM.SellSelect(C)
+    w.Wait(2.5)
+    w.Select(B)
+    H.eq(FM.sellState.form.units, 4, "(four bags)")
+    H.eq(w.Button(), "Check price")
+    w.Right()
+    local lose = Plain(FM.FormatMoney(2 * 102000 - math.floor((WOOLIES - 1) * 4 * 0.95) / 2))
+    H.eq(w.Text():find("For the 2 of 4 units whose cost is known you paid 10g 20s 0c each, you lose " .. lose .. " on them.", 1, true) ~= nil, true, w.Text())
+end)
+
+H.test("Check price: the 5% cut alone makes the loss: told as that (FRV-1232)", function()
+    local w = Loss({ cost = 33000 })
+    H.same({ w.Button(), w.Line() }, { "Check price", "After the 5% cut under what it cost you (3g 30s 0c each)." })
 end)
 
 ---------------------------------------------------------------- the starting bid (FRV-810)

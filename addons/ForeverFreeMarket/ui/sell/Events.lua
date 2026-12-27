@@ -97,10 +97,25 @@ end)
 ---------------------------------------------------------------- the AH's Sell page
 
 -- A bag item right-clicked at the AH (or dropped on its Sell page) goes to AuctionHouseFrame:SetPostItem: its row is
--- selected here too (FRV-733). Blizzard's page came to the front with it; when one of our tabs showed until then, Selling comes
--- back in its place (FRV-808). Blizzard's Sell page keeps the item in its slot (and locked in your bags) until another one is
--- right-clicked or the AH closes: it can be posted from here all the same. Hooked once, after Blizzard's own code; nothing of
--- its frames is changed
+-- selected here too (FRV-733). Blizzard's page came to the front with it, and Selling takes its place, whatever page showed
+-- before (FRV-808, FRV-1231: Blizzard's fills in 1.5 times the vendor price until its search is answered). It stays when
+-- Selling is off or has no row for the item, and for an item dropped on its slot: that page was opened on purpose.
+-- Blizzard's Sell page keeps the item in its slot (and locked in your bags) until another one is right-clicked or the AH
+-- closes: it can be posted from here all the same. Hooked once, after Blizzard's own code; nothing of its frames is changed
+
+-- Whether the item being given was dropped on the slot: the left button, or, when the client names none, an item on the
+-- cursor (Blizzard's page lets go of it only after the call). Neither can be told: no drop
+local function Dropped()
+    local ok, button = pcall(GetMouseButtonClicked)
+    if ok and not FM.IsSecret(button) then
+        if button == "LeftButton" then return true end -- guide: sell.bag
+        if button == "RightButton" then return false end -- guide: sell.bag
+    end
+    if not (C_Cursor and C_Cursor.GetCursorItem) then return false end
+    local okItem, item = pcall(C_Cursor.GetCursorItem)
+    return okItem and item ~= nil
+end
+
 local pageHooked = false
 local function HookSellPage()
     local ah = _G.AuctionHouseFrame
@@ -112,7 +127,8 @@ local function HookSellPage()
         if not (okValid and valid == true) then return end
         local ok, link = pcall(C_Item.GetItemLink, loc)
         if ok and type(link) == "string" and not FM.IsSecret(link) then
-            FM.SellSelectLink(link, FM.AHPageLeft ~= nil and FM.AHPageLeft() ~= nil)
+            -- (a tab of ours in front until this click: there was no slot to drop on)
+            FM.SellSelectLink(link, FM.AHTabOn("sell") and (FM.AHPageLeft() ~= nil or not Dropped()))
         end
     end)
 end

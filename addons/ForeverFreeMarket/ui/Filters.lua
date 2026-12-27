@@ -256,6 +256,7 @@ end
 -- hover. Not under the rule: the Profit graph's readout (the graph itself), a sticky tooltip (it stays until closed), the item tooltips
 -- elsewhere, the sniper window and the settings panel.
 local tipOwner, tipShow, tipKind -- the element under the mouse that has a tooltip, what shows it, and its kind
+local tipChoice -- the kind it was given: a function chooses again (FM.TableTipAgain)
 local TIP_KINDS = { hover = true, shift = true, both = true }
 
 -- Tooltips on plain hover: the setting is off
@@ -300,6 +301,7 @@ end
 FM.TableTipWanted = TipWanted -- a row's Shift redraw asks it too (ui/table/Tooltips.lua, FRV-553)
 
 local function TipEnter(self, show, kind)
+    tipChoice = kind
     -- a kind chosen when the mouse enters (FRV-268: the Picks input is "hover" while the count is dynamic)
     if type(kind) == "function" then kind = kind(self) == "hover" and "hover" or "shift" end
     tipOwner, tipShow, tipKind = self, show, kind
@@ -332,6 +334,13 @@ function FM.TableTipHook(frame, show, kind)
     CheckKind(kind)
     frame:HookScript("OnEnter", function(self) TipEnter(self, show, kind) end)
     frame:HookScript("OnLeave", TipLeave)
+end
+
+-- The element means something else now: the tooltip under a resting mouse is made again, or goes (FRV-1232)
+function FM.TableTipAgain(frame)
+    if tipOwner ~= frame then return end
+    TipEnter(frame, tipShow, tipChoice)
+    if not TipWanted(tipKind) and GameTooltip:IsOwned(frame) then GameTooltip:Hide() end
 end
 
 -- Shift pressed or released while the mouse rests on an element of the "shift" kind: its tooltip shows or hides at

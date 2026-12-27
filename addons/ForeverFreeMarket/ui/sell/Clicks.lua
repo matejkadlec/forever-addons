@@ -84,10 +84,10 @@ local function Listed(id)
 end
 
 -- An item of your bags was given to the AH's Sell page (FRV-733): its row is the bar's, as after a click on it, whether the
--- tab shows or not; nothing opens or switches. Blizzard's page searches the item itself, so its answer prices the row; when
--- none came in PAGE_WAIT seconds the tab checks it, as long as it shows. An item without a row in the table (it can't be
--- sold, or is filtered out) selects nothing. back: one of our tabs showed until that click (FRV-808), so Selling comes back in
--- place of Blizzard's page, with the item's row also when its search hid it
+-- tab shows or not. Blizzard's page searches the item itself, so its answer prices the row; when none came in PAGE_WAIT
+-- seconds the tab checks it, as long as it shows. An item without a row in the table (it can't be sold, or is filtered out)
+-- selects nothing. back: Selling comes to the front in place of Blizzard's page (FRV-808, FRV-1231), with the item's row also
+-- when its search hid it; without it nothing opens or switches
 function FM.SellSelectLink(link, back)
     local key = FM.KeyFromLink(link)
     if not key or not (FM.MarketEnabled() and FM.TableRowsOf) then return false end
@@ -138,7 +138,8 @@ function FM.SellLineClick(line)
     end
     local price = PriceUnder(row, line)
     if not price then return false end
-    form.price, form.priceSet, S.armed = price, true, nil
+    -- (somebody else's price, not one you typed: under what the units cost you it is asked about, FRV-1232)
+    form.price, form.priceSet, form.typed, S.armed = price, true, nil, nil
     -- a box being typed into would keep its old number
     for _, box in ipairs(FM.MoneyInput and S.bar and FM.MoneyInput.Boxes(S.bar.price) or {}) do box:ClearFocus() end
     UpdateBar()
@@ -217,15 +218,18 @@ local function HideBlizzardWarning()
     end
 end
 
+-- Posts what the bar holds: from the click on Post, or on Confirm of the window that asks about its price (ui/sell/Ask.lua)
+local SendPost
+
 -- The button's click (a hardware event: PostCommodity / PostItem and their confirms are HasRestrictions)
 local function PostClicked()
     Clicked()
     local kind, _, why = PostState()
     -- the button looked enabled, or it changed under the pointer: said, never nothing
     if kind == "off" then return Word(why:find(BUSY, 1, true) and FM.AH_BUSY_CLICK or why) end
+    if kind == "check" then return Word("Not posted: change the price, or right-click Check price.") end
     S.word = nil
     local id = S.selected
-    local held = Held(id)
     if kind == "armed" then
         local form = S.form
         S.armed = { id = id, price = form.price, units = form.units, duration = form.duration,
@@ -257,7 +261,13 @@ local function PostClicked()
         Sent(c, mark)
         return
     end
-    local form = S.form
+    SendPost()
+end
+FM.SellPostClicked = PostClicked -- for the tests
+
+function SendPost()
+    local id, ah = S.selected, C_AuctionHouse
+    local held, form = Held(id), S.form
     local key, loc = held.key, Location(id)
     local name = held.name or Name(key)
     if not loc then
@@ -308,7 +318,6 @@ local function PostClicked()
     HideBlizzardWarning()
     UpdateBar()
 end
-FM.SellPostClicked = PostClicked -- for the tests
 
 -- The Post button, nil before the page is made (the action key presses it, ui/ah/ActionKey.lua)
 function FM.SellPostButton()
@@ -326,4 +335,4 @@ function FM.SellPostBlocked()
 end
 
 -- Handed on to the files after this one
-SP.Check, SP.PostClicked, SP.HideBlizzardWarning = Check, PostClicked, HideBlizzardWarning
+SP.Check, SP.PostClicked, SP.HideBlizzardWarning, SP.SendPost, SP.Clicked, SP.Word = Check, PostClicked, HideBlizzardWarning, SendPost, Clicked, Word

@@ -46,7 +46,9 @@ local _, FM = ...
 --     deposit, the AH's throttle not ready. The post is logged by scan/Ledger.lua's hooks like one of Blizzard's window
 --   * The listings panel right of the table (FRV-734, ui/Listings.lua, as the Buy tab's): the selected row's listings, a
 --     click on one setting the bar's price, and under them where the bar's price stands among them
---   * A bag item given to the AH's Sell page (a right-click on it) selects its row here (FRV-733)
+--   * A bag item right-clicked at the AH opens this page with its row selected, whatever page showed (FRV-733, FRV-1231)
+--   * Check price (FRV-1232): a price nobody typed that is under what the units cost you, or, without a known cost, under
+--     half of the item's usual price, is posted only after a right-click and a window's Confirm (ui/sell/Ask.lua)
 
 local type = type
 local ipairs = ipairs
@@ -87,14 +89,15 @@ local function Shows()
 end
 
 -- selected = the id of the selected row; form = the post bar's values for it ({ id, key, units, price, duration,
--- priceSet = the price was typed, estimate = why the price is an estimate, fixed = price and length no longer follow the row, at = the check they come from }); check =
+-- priceSet = the price was typed (typed too) or is a clicked listing's, estimate = why the price is an estimate, fixed = price and length no longer follow the row, at = the check they come from }); check =
 -- the price check of the selected row that has no answer yet ({ id, key, bonus, at = GetTime(), t = FM.Now() of its start, old,
 -- oldAt = the answer before it, page = Blizzard's Sell page asks, late = that gave no answer while another page showed, over
 -- = Post waits no longer }); sentAt = the last post's click; confirm = a post the server wants confirmed; armed =
 -- a "Post at <price>?" waiting for its second click; note = the bar's message (FM.SellNote); bar = its frames;
 -- asked = this tab's last search ({ key, t, page = it is Blizzard's Sell page's }); await = a bag item selected, whose price
 -- that page is asking for ({ id }); shown = what the bar last offered to post ({ id, price, duration }); movedAt = an
--- answer changed that price or that length (moved: which), or your click made the button ask something else (moved nil); word =
+-- answer changed that price or that length (moved: which), or your click made the button ask something else (moved nil); doubt = the texts of Check price while
+-- the button reads it (Post.lua, Doubt); word =
 -- what the last click on a control that took none was told ({ text, at }); panel = the listings panel
 local S = { selected = nil, form = nil, sentAt = nil, confirm = nil, armed = nil, note = nil, bar = nil, holdings = nil }
 FM.sellState = S -- for the tests

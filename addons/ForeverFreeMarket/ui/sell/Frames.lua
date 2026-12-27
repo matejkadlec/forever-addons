@@ -11,7 +11,9 @@ local string_format = string.format
 local SP = FM.SellParts
 local HOURS, LENGTHS, PRICE_NAME, BID_NAME, Shows, S, Held = SP.HOURS, SP.LENGTHS, SP.PRICE_NAME, SP.BID_NAME, SP.Shows, SP.S, SP.Held
 local Location, Hours, LengthWhy, RowOf, MaxUnits, SETS_PRICE, UpdateBar = SP.Location, SP.Hours, SP.LengthWhy, SP.RowOf, SP.MaxUnits, SP.SETS_PRICE, SP.UpdateBar
-local Check, PostClicked = SP.Check, SP.PostClicked
+local Check, PostClicked, AskOpen = SP.Check, SP.PostClicked, SP.AskOpen
+
+local POST_TIP = "Posts the selected row at the AH with these units, price and length. Its price is checked once when you select it, the line under the bar says how long ago; Refresh over the listings checks it again. Never in combat. A price that was filled in for you and is under what the units cost you is never posted by one click: the button then reads Check price. A price under half the cheapest listing, or an estimate you did not change, asks once more; a single item under 1s and a price under what a vendor pays are refused."
 
 ---------------------------------------------------------------- the bar's frames
 
@@ -86,6 +88,8 @@ function FM.SellCreateBar(f, geo)
             if value == (S.form.price or 0) then return end
             S.form.price = value
             S.form.priceSet = true
+            -- typed by you, with the cursor in a box: a price of your own is not asked about (FRV-1232)
+            S.form.typed = S.form.typed or FM.MoneyInput.Focused(price)
             S.armed = nil
             UpdateBar()
         end)
@@ -153,7 +157,11 @@ function FM.SellCreateBar(f, geo)
     local post = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
     post:SetSize(108, 22)
     post:SetPoint("RIGHT", bar, "TOPRIGHT", -2, -12)
-    post:SetScript("OnClick", PostClicked) -- guide: sell.post
+    post:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    post:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then return AskOpen() end -- guide: sell.check
+        PostClicked() -- guide: sell.post
+    end)
     post:SetMotionScriptsWhileDisabled(true)
     bar.post = post
 
@@ -198,8 +206,21 @@ function FM.SellCreateBar(f, geo)
         return "How long the auction runs: the row's Length until you choose one here. A longer one costs a higher deposit."
             .. (row and ("\n" .. Hours(row.duration) .. ": " .. LengthWhy(row)) or "")
     end, "shift")
-    Tip(post, "Post", "Posts the selected row at the AH with these units, price and length. Its price is checked once when you select it, the line under the bar says how long ago; Refresh over the listings checks it again. Never in combat. A price under half the cheapest listing, or an estimate you did not change, asks once more; a single item under 1s and a price under what a vendor pays are refused.", "shift",
-        function() return FM.AHKeyHint and FM.AHKeyHint() end)
+    FM.TableTipHook(post, function(self)
+        local doubt = S.doubt
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        if doubt then
+            GameTooltip:AddLine("Check price")
+            GameTooltip:AddLine(doubt.tip, 1, 1, 1, true)
+            GameTooltip:AddLine("Change the price, or right-click to sell at this price anyway.", 1, 1, 1, true)
+        else
+            GameTooltip:AddLine("Post")
+            GameTooltip:AddLine(POST_TIP, 1, 1, 1, true)
+            if FM.AHKeyHint then FM.HintLine(GameTooltip, FM.AHKeyHint(), 0.6, 0.6, 0.6) end
+        end
+        GameTooltip:Show()
+    end, function() return S.doubt and "hover" or "shift" end) -- (why it does not post shows without Shift)
+    bar:HookScript("OnHide", FM.SellAskClose)
     bar:Hide()
     S.bar = bar
     return bar
