@@ -2,7 +2,8 @@ local _, ns = ...
 
 -- The Unsealed Wrath helper: what to do next in the seal cycle, as one text with the seal's icon above the seal bar.
 -- This file holds its frame and its game calls (talent, weapon, swings, Echo buffs); what the next step is gets
--- decided in SealCycle.lua, its text and settings are in SealTexts.lua, the icon, fonts and effects in TextEffects.lua
+-- decided in SealCycle.lua, its text and settings are in SealTexts.lua, the icon, fonts and effects in TextEffects.lua,
+-- which of its two texts shows at low health in SealHealth.lua
 
 -- Cache frequently used functions
 local print = print
@@ -42,10 +43,19 @@ local helper = CreateFrame("Frame", "ForeverSpellTimersSealHelper", UIParent)
 helper:SetFrameStrata("MEDIUM")
 helper:Hide()
 
-local styledText = ns.CreateStyledText(helper)
-helper.line, helper.icon = styledText.line, styledText.icon
--- What stands there now: the text (false when it has to be set again), its time left and the seal of the icon
-local shownLine, shownTimeLeft, shownSeal = nil, nil, nil
+-- A text of the helper in a frame of its own, whose alpha is the client's to set (SealHealth.lua), so the text's effect
+-- can play on: holder, styled, height. What stands there now: line (false when it has to be set again), timeLeft, seal (of
+-- the icon). worded: the last step that was put into words, with the seal's name and the fight it was for, and the words
+local function CreateText(logName)
+    local holder = CreateFrame("Frame", nil, helper)
+    return { holder = holder, styled = ns.CreateStyledText(holder), height = 0, worded = {}, logName = logName }
+end
+-- The next step, and the one at low health while that is another one (FRV-1206)
+local normalText, lowText = CreateText("TEXT"), CreateText("TEXT_LOW_HEALTH")
+lowText.holder:Hide()
+helper.line, helper.icon = normalText.styled.line, normalText.styled.icon
+helper.lowHealth = { holder = lowText.holder, line = lowText.styled.line, icon = lowText.styled.icon }
+helper.holder = normalText.holder
 local helperHeight = 0
 
 local cycle = ns.NewSealCycle()
@@ -56,7 +66,7 @@ local weaponUnread = false -- a weapon is there but its speed could not be read 
 local weaponCheck = 0 -- number of the newest check, older retries stop
 local knownSeals = {} -- [seal key] = true for the seals of the cycle that the character knows (FRV-940)
 local pair = nil
-local wisdomID = nil -- the highest rank of Seal of Wisdom that the character knows
+local needSeals = {} -- [key of ns.NEED_SEALS] = the highest rank that the character knows
 -- The mana for "Prefer Seal of Wisdom when out of mana" (FRV-1066): maximum (the last one that was plain), low and high
 -- (the two limits in mana), costs (of the learned spells of ns.MANA_PROBES), wisdomCost, lowProbe and highProbe (the
 -- spells whose costs stand for the limits while the mana is hidden), way ("read", "costs", nil when nothing tells),
@@ -70,10 +80,9 @@ local cast = {}
 -- Asked every frame: these tables are filled again, never made anew (FRV-945)
 local conditionState = {}
 local nextStep = {}
+local lowStep = {} -- the next step at low health
 local sampleStep = { action = "start" } -- the sample in Edit Mode
--- The last step that was put into words, with the seal's name and the fight it was for, and the words
-local worded = {}
-local WORDED_FIELDS = { "action", "seal", "stacks", "target", "swings", "secondsLeft" }
+local STEP_FIELDS = { "action", "seal", "stacks", "target", "swings", "secondsLeft" }
 
 --------------------------------------------------------------------------------
 -- What the client tells
@@ -136,12 +145,15 @@ local function ReadSpells()
             isLess = isLess or not seals[key]
         end
     end
-    local wisdom = HighestKnown(ns.SEAL_OF_WISDOM.spellIDs)
-    if wisdom ~= wisdomID then
-        isNew = true
-        isLess = isLess or wisdomID ~= nil and (wisdom or 0) < wisdomID
+    for key, seal in pairs(ns.NEED_SEALS) do
+        local spellID, before = HighestKnown(seal.spellIDs), needSeals[key]
+        if spellID ~= before then
+            isNew = true
+            isLess = isLess or before ~= nil and (spellID or 0) < before
+        end
+        needSeals[key] = spellID
     end
-    hasTalent, knownSeals, wisdomID = talent, seals, wisdom
+    hasTalent, knownSeals = talent, seals
     pair = PickPair()
     return isNew, isLess
 end
@@ -386,13 +398,18 @@ local function IsAvailable()
 end
 ns.IsSealHelperAvailable = IsAvailable
 
+-- The highest rank of a seal for low mana or low health that the character knows, nil without one
+function ns.GetNeedSealID(key)
+    return needSeals[key]
+end
+
 --------------------------------------------------------------------------------
 -- The mana (FRV-1066)
 --------------------------------------------------------------------------------
 
 -- True while the text goes by the mana
 local function IsManaUsed()
-    return IsAvailable() and ns.GetDB().wrathHelper.wisdom and wisdomID ~= nil
+    return IsAvailable() and ns.GetDB().wrathHelper.wisdom and needSeals.wisdom ~= nil
 end
 
 -- What a call about the player's mana gives, nil while the client hides or refuses it
@@ -428,6 +445,7 @@ local function IsTooDear(spellID)
     end
     return nil
 end
+ns.IsTooDear = IsTooDear
 
 -- What the dearer one of the pair's seals costs
 local function ReadSealCost()
@@ -466,7 +484,7 @@ local function CheckMana()
     elseif mana.lowProbe then
         mana.way = "costs"
         isUnderLow, isUnderHigh = IsTooDear(mana.lowProbe.spellID), IsTooDear(mana.highProbe.spellID)
-        mana.canCast = IsTooDear(wisdomID) ~= true
+        mana.canCast = IsTooDear(needSeals.wisdom) ~= true
     else
         mana.isLow, mana.way = false, nil
         return
@@ -489,7 +507,7 @@ local function RefreshMana()
         end
     end
     local isLess = #costs < #mana.costs
-    mana.costs, mana.wisdomCost = costs, ReadCost(wisdomID)
+    mana.costs, mana.wisdomCost = costs, ReadCost(needSeals.wisdom)
     SetManaLimits()
     CheckMana()
     return isLess
@@ -539,89 +557,132 @@ local function GetState(now)
     return state
 end
 
--- The next step of the cycle, in a fight and out of it
-local function GetStep(settings, now)
+-- The next step of the cycle, in a fight and out of it. In a fight that looks after the health also the one at low health,
+-- and whether Seal of Light is up
+local function GetSteps(settings, now)
     local seal, spellID = GetActiveSeal(now)
     local step = ns.NextSealStep(cycle, pair, ns.SwitchAt(settings), seal, now, weaponSpeed, ns.ReleaseFrom(settings),
         nextStep)
-    if mana.isLow and ns.IsInCombat() then
-        -- out of a fight the player drinks
-        ns.PreferWisdom(cycle, step, ns.IsSealOfWisdom(spellID), mana.canCast, now)
+    if not ns.IsInCombat() then
+        -- out of a fight the player drinks and eats
+        return step
     end
-    return step
+    local needSeal = ns.NeedSealKey(spellID)
+    if mana.isLow then
+        ns.PreferSeal(cycle, step, "wisdom", needSeal == "wisdom", mana.canCast, now)
+    end
+    if not ns.IsSealHealthUsed() then
+        return step
+    end
+    local isLightUp = needSeal == "light"
+    for _, field in ipairs(STEP_FIELDS) do
+        lowStep[field] = step[field]
+    end
+    return step, ns.PreferSeal(cycle, lowStep, "light", isLightUp, ns.CanCastSealOfLight(), now), isLightUp
 end
 
--- The words of a step as ns.DescribeSealStep gives them, made again only when one of the things they tell changed
-local function GetWords(step, sealName)
-    local inFight = ns.IsInCombat()
+-- The words of a step as ns.DescribeSealStep gives them, made again only when one of the things they tell changed: the
+-- text, its kind, its end with the time left ("" without one) and its seal; nil without a step
+local function GetWords(text, step)
+    if not step then
+        return nil
+    end
+    local worded, inFight = text.worded, ns.IsInCombat()
+    local seal = ns.GetStepSeal(step.seal)
+    local sealName = ns.GetSpellName(seal.spellIDs[1]) or seal.name
     local isSame = worded.sealName == sealName and worded.inFight == inFight
-    for _, field in ipairs(WORDED_FIELDS) do
+    for _, field in ipairs(STEP_FIELDS) do
         isSame = isSame and worded[field] == step[field]
     end
     if not isSame then
         worded.sealName, worded.inFight = sealName, inFight
-        for _, field in ipairs(WORDED_FIELDS) do
+        for _, field in ipairs(STEP_FIELDS) do
             worded[field] = step[field]
         end
         worded.line, worded.kind, worded.timeLeft = ns.DescribeSealStep(step, sealName, inFight)
     end
-    return worded.line, worded.kind, worded.timeLeft
+    return worded.line, worded.kind, worded.timeLeft, seal
 end
 
--- The text to show, its kind, its seal and its end with the time left ("" without one), nil for nothing
-local function GetText()
+-- What to show: the results of GetSteps, nil for nothing
+local function GetShownSteps()
     if not IsAvailable() then
         return nil
     end
     local now = GetTime()
     local settings = ns.GetDB().wrathHelper
-    local step
     if ns.FindCondition(settings.conditions, GetState(now)) then
-        step = GetStep(settings, now)
+        return GetSteps(settings, now)
     elseif ns.IsEditModeShown() then
         -- in Edit Mode as a sample to see and to drag
-        step = sampleStep
-        step.seal = pair.stack
-    else
-        return nil
+        sampleStep.seal = pair.stack
+        return sampleStep
     end
-    local seal = ns.GetStepSeal(step.seal)
-    local line, kind, timeLeft = GetWords(step, ns.GetSpellName(seal.spellIDs[1]) or seal.name)
-    return line, kind, seal, timeLeft
+    return nil
 end
 
--- Show the next step or hide the helper
-function ns.UpdateSealHelper()
-    local line, kind, seal, timeLeft = GetText()
-    if line == shownLine and seal == shownSeal then
-        if timeLeft ~= shownTimeLeft then
+-- Bring one of the two texts in step with its words, nil for none
+local function ShowText(text, line, kind, timeLeft, seal)
+    if line == text.line and seal == text.seal then
+        if timeLeft ~= text.timeLeft then
             -- another second: the text's effect must not start again
-            shownTimeLeft = timeLeft
-            styledText:SetText(line .. timeLeft)
-            LogTiming("TIME", line .. timeLeft)
+            text.timeLeft = timeLeft
+            text.styled:SetText(line .. timeLeft)
+            LogTiming(text.logName == "TEXT" and "TIME" or text.logName, line .. timeLeft)
         end
         return
     end
-    shownLine, shownSeal, shownTimeLeft = line, seal, timeLeft
-    LogTiming("TEXT", line and string_format("%s%s; stacks %s", line, timeLeft, echoSource) or "hidden")
+    text.line, text.seal, text.timeLeft = line, seal, timeLeft
+    LogTiming(text.logName, line and string_format("%s%s; stacks %s", line, timeLeft, echoSource) or "hidden")
     if not line then
-        styledText:Stop()
-        helper:Hide()
+        text.styled:Stop()
+        text.holder:Hide()
+        text.height = 0
         return
     end
     local db = ns.GetDB()
     local style = db.wrathHelper[kind]
     local size = ns.SealIconSize(db.height, style.size)
-    helperHeight = size + 4
-    helper:SetHeight(helperHeight)
-    helper:Show()
-    styledText:Show(line .. timeLeft, style, db.wrathHelper.showIcon
+    text.height = size + 4
+    text.holder:SetHeight(text.height)
+    text.holder:Show()
+    text.styled:Show(line .. timeLeft, style, db.wrathHelper.showIcon
         and { texture = ns.GetSpellIcon(seal.spellIDs[1], seal), size = size, isCast = kind == "cast" } or nil)
 end
 
--- Set the text again after its look changed
+-- Show the next step or hide the helper. While the step at low health is another one both texts are drawn, and the client
+-- shows one of them (SealHealth.lua)
+function ns.UpdateSealHelper()
+    local step, stepAtLowHealth, isLightUp = GetShownSteps()
+    local line, kind, timeLeft, seal = GetWords(normalText, step)
+    local lowLine, lowKind, lowTimeLeft, lowSeal = GetWords(lowText, stepAtLowHealth)
+    if line and lowLine == line and lowKind == kind then
+        -- the health changes nothing: one text, with the icon of the seal that is up
+        lowLine, lowTimeLeft, seal, lowSeal = nil, nil, lowSeal, nil
+    end
+    if line and not helper:IsShown() then
+        -- first, an effect does not start on a hidden text
+        helper:Show()
+    end
+    ShowText(normalText, line, kind, timeLeft, seal)
+    ShowText(lowText, lowLine, lowKind, lowTimeLeft, lowSeal)
+    ns.SplitByHealth(normalText.holder, lowLine and lowText.holder, isLightUp)
+    if not line then
+        if helper:IsShown() then
+            helper:Hide()
+        end
+        return
+    end
+    local height = math_max(normalText.height, lowText.height)
+    if height ~= helperHeight then
+        helperHeight = height
+        helper:SetHeight(height)
+    end
+end
+
+-- Set the texts again after their look changed
 local function Restyle()
-    shownLine = false
+    normalText.line, lowText.line = false, false
     ns.UpdateSealHelper()
 end
 ns.RestyleSealHelper = Restyle
@@ -638,6 +699,13 @@ end
 function ns.LayoutSealHelper()
     local db = ns.GetDB()
     helper:SetWidth(db.width)
+    for _, text in ipairs({ normalText, lowText }) do
+        -- a smaller text stands where it would stand alone
+        local point = db.wrathHelper.withBar and "BOTTOM" or "CENTER"
+        text.holder:SetWidth(db.width)
+        text.holder:ClearAllPoints()
+        text.holder:SetPoint(point, helper, point, 0, 0)
+    end
     helper:ClearAllPoints()
     if db.wrathHelper.withBar then
         helper:SetPoint("BOTTOM", ns.container, "TOP", 0, GAP)
@@ -773,6 +841,7 @@ local conditionConsumer = {
 local function Apply()
     RefreshEvents()
     local isLess = RefreshMana()
+    ns.RefreshSealHealth()
     -- also without a weapon: it can be read or put on later in the same fight
     ns.WatchConditions(conditionConsumer, IsWanted() and hasTalent)
     ns.RefreshSealMeter()
@@ -866,6 +935,7 @@ local function CheckSpells(isWorldEntered)
     else
         -- another rank of any spell can tell the mana better, and a talent changes what the seals cost
         hasFewer = RefreshMana()
+        ns.RefreshSealHealth()
         ns.UpdateSealHelper()
     end
     if isNew then
@@ -957,7 +1027,7 @@ end
 
 -- Why "Prefer Seal of Wisdom when out of mana" does nothing on this character, nil when it does
 function ns.GetSealOfWisdomProblem()
-    return not wisdomID and "Your character has not learned Seal of Wisdom yet. A Paladin can from level 38 on." or nil
+    return not needSeals.wisdom and "Your character has not learned Seal of Wisdom yet. A Paladin can from level 38 on." or nil
 end
 
 -- The seals of the cycle that the character knows, for /fst debug
@@ -1085,20 +1155,25 @@ function ns.PrintSealHelperDebug()
         IsWanted() and "on" or "off", hasTalent and "known" or "not known", tostring(weaponSpeed or "unknown")))
     Print("Seals of the cycle you know:", DescribeKnownSeals())
     PrintManaDebug(Print)
+    local now = GetTime()
+    ns.PrintHealthDebug(Print, ns.NeedSealKey((select(2, GetActiveSeal(now)))) == "light")
     if hasTalent and ns.GetSealHelperProblem() then
         Print("Unsealed Wrath text:", "hidden. " .. ns.GetSealHelperProblem())
     end
     if not IsAvailable() then
         return
     end
-    local now = GetTime()
     TakeEchoes(now)
     local settings = ns.GetDB().wrathHelper
-    local step = GetStep(settings, now)
+    local step, stepAtLowHealth = GetSteps(settings, now)
+    local function NameStep(nextOne)
+        return (ns.DescribeSealStep(nextOne, ns.GetStepSeal(nextOne.seal).name, true))
+    end
     Print("Unsealed Wrath text:", ns.DescribeCondition(settings.conditions, GetState(now)))
     Print("Seal switching:", DescribeChoice(settings))
-    Print("Seal cycle:", string_format("%dx %s, then %s; next: %s", step.target, ns.CYCLE_SEALS[pair.stack].name,
-        ns.CYCLE_SEALS[pair.release].name, (ns.DescribeSealStep(step, ns.GetStepSeal(step.seal).name, true))))
+    Print("Seal cycle:", string_format("%dx %s, then %s; next: %s%s", step.target, ns.CYCLE_SEALS[pair.stack].name,
+        ns.CYCLE_SEALS[pair.release].name, NameStep(step),
+        stepAtLowHealth and "; at low health: " .. NameStep(stepAtLowHealth) or ""))
     Print("Echo stacks:", string_format("%d, %s", step.stacks, echoSource))
     Print("Last swings:", ns.DescribeSwings(cycle))
 end

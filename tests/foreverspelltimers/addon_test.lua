@@ -12,11 +12,11 @@ local H = require("harness")
 local FILES = { "JimsForeverSettings.lua", "Spells.lua", "reminders/", "Core.lua", "Totems.lua", "SealCycle.lua", "SealLog.lua",
     "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "ReminderChecks.lua", "TextEffects.lua", "SettingsList.lua",
     "EditMode.lua", "ForeverSpellTimers.lua", "ConditionState.lua", "Spec.lua", "ComboPoints.lua",
-    "TotemReads.lua", "SealHelper.lua", "ReminderReads.lua",
+    "TotemReads.lua", "SealHelper.lua", "SealHealth.lua", "ReminderReads.lua",
     "ReminderBlock.lua", "SealMeter.lua", "FightReads.lua", "SettingsCards.lua", "SettingsPanel.lua" }
 local HAWK, COMMAND, MIGHT, WISDOM = 1293241, 20375, 19740, 20166
 local NAMES = { [HAWK] = "Summon Hawk", [COMMAND] = "Seal of Command", [MIGHT] = "Blessing of Might",
-    [WISDOM] = "Seal of Wisdom",
+    [WISDOM] = "Seal of Wisdom", [20165] = "Seal of Light",
     [21084] = "Seal of Righteousness", [1311649] = "Seal of Fury" }
 local SECRET = { "secret" }
 local RIGHTEOUSNESS, FURY, TALENT, ECHO = 21084, 1311649, 1310735, 1311704
@@ -1486,7 +1486,7 @@ H.test("Reset to default asks first and resets only the Unsealed Wrath card; Def
     Change()
     Control(env, "ResetUnsealedWrath").scripts.OnClick()
     H.eq(ns.GetDB().wrathHelper.conditions.always, true, "nothing happens before the answer")
-    H.eq(env.popup.text, "Reset the Unsealed Wrath settings of All characters?\n\n4 of 43 differ from the defaults.",
+    H.eq(env.popup.text, "Reset the Unsealed Wrath settings of All characters?\n\n4 of 46 differ from the defaults.",
         "the question")
     env.popup.callback()
     local db = ns.GetDB()
@@ -5508,6 +5508,331 @@ H.test("low mana in /fst debug: the way, both limits with their spells and what 
     _, env = LoadLowMana(function(other) other.known[WISDOM] = nil end)
     H.eq(DebugText(env):find("not used. Your character has not learned Seal of Wisdom", 1, true) ~= nil, true, "not learned")
 end)
+
+--------------------------------------------------------------------------------
+-- Seal of Light at low health (FRV-1206)
+--------------------------------------------------------------------------------
+
+-- In a function of their own, as the next ones
+local function TestLowHealth()
+
+local LIGHT = 20165
+local R, L = "Cast Seal of Righteousness", "Cast Seal of Light"
+
+-- A color of the client's; a curve's alpha is hidden: a table, so any math or order with it is an error here as there
+local function Color(r, g, b, a)
+    return { GetRGBA = function() return r, g, b, a end }
+end
+
+-- The Paladin of the low mana tests with Seal of Light and his health in percent, which only a curve tells
+-- env.curves: how many were made; env.asked: how often the health was looked up; env.health "refused": the call fails
+local function LoadLight(prepare)
+    local ns, env, Mana = LoadLowMana(function(env)
+        env.known[LIGHT], env.costs = true, setmetatable({ [LIGHT] = 110 }, { __index = WISDOM_COSTS })
+        env.health, env.curves, env.asked = 100, 0, 0
+        env.CreateColor = Color
+        env.Enum = setmetatable({ LuaCurveType = { Step = 1 } }, { __index = env.Enum })
+        env.C_CurveUtil = { CreateColorCurve = function()
+            env.curves = env.curves + 1
+            local curve = { points = {} }
+            function curve:SetType(kind) self.kind = kind end
+            function curve:AddPoint(x, color) self.points[#self.points + 1] = { x, color } end
+            return curve
+        end }
+        env.UnitHealth = function() error("nobody asks for the health itself") end
+        env.UnitHealthPercent = function(unit, isPredicted, curve)
+            env.asked = env.asked + 1
+            if env.health == "refused" then error("no access") end
+            H.same({ unit, isPredicted, curve.kind }, { "player", true, 1 }, "a step curve over the player's health")
+            local alpha = nil
+            for _, point in ipairs(curve.points) do
+                if env.health / 100 >= point[1] then alpha = select(4, point[2].GetRGBA()) end
+            end
+            return Color(1, 1, 1, { hiddenAlpha = alpha })
+        end
+        if prepare then prepare(env) end
+    end)
+    local helper = env.ForeverSpellTimersSealHelper
+    for _, holder in ipairs({ helper.holder, helper.lowHealth.holder }) do
+        local alpha = holder.alpha
+        function holder:SetAlpha(value) alpha = value end
+        function holder:ReadAlpha()
+            if type(alpha) == "table" then return alpha.hiddenAlpha end
+            return alpha or 1
+        end
+    end
+    local function Health(percent)
+        env.health = percent
+        env.FireEvent("UNIT_HEALTH", "player")
+    end
+    return ns, env, Health, Mana
+end
+
+-- The one text the player sees; two at once, or none while the helper shows, fail the test
+local function Seen(env)
+    local helper = env.ForeverSpellTimersSealHelper
+    if not helper:IsShown() then return nil end
+    local seen = {}
+    for _, text in ipairs({ { helper.holder, helper.line, helper.icon },
+        { helper.lowHealth.holder, helper.lowHealth.line, helper.lowHealth.icon } }) do
+        if text[1]:IsShown() and text[1]:ReadAlpha() ~= 0 then seen[#seen + 1] = text end
+    end
+    H.eq(#seen, 1, "exactly one text is seen")
+    return WithoutTime(seen[1][2].shownText), seen[1][3].texture, seen[1][2]
+end
+
+H.test("low health: Seal of Light under 35%, once it is up until 55%, without a flicker in between (FRV-1206)", function()
+    local _, env, Health = LoadLight()
+    Fight(env, true)
+    H.eq(Seen(env), R, "full health")
+    Health(35)
+    H.eq(Seen(env), R, "35% is not under it")
+    Health(34)
+    local text, icon = Seen(env)
+    H.eq(text, L, "under 35%")
+    H.eq(icon, "icon" .. LIGHT, "its icon")
+    Health(40)
+    H.eq(Seen(env), R, "over the first limit, and not up")
+    Health(30)
+    CastSeal(env, LIGHT)
+    for _, percent in ipairs({ 30, 34, 36, 35, 40, 54, 34, 54 }) do
+        Health(percent)
+        text, icon = Seen(env)
+        H.eq(text, "Keep hitting for health", percent .. "% with it up")
+        H.eq(icon, "icon" .. LIGHT, "its icon")
+    end
+    Health(55)
+    H.eq(Seen(env), R, "from 55% on")
+    Health(54)
+    H.eq(Seen(env), "Keep hitting for health", "still up")
+    Health(60)
+    CastSeal(env, RIGHTEOUSNESS)
+    H.eq(Seen(env), "Keep hitting 0/3", "the damage seal is up")
+    Health(20)
+    H.eq(Seen(env), "Keep hitting 0/3", "and is finished first")
+    Fight(env, false)
+    H.eq(Seen(env), nil, "out of the fight")
+end)
+
+H.test("low health: the stacks are finished and released with Seal of Light, dynamic or not, whatever the wrong seal's setting (FRV-1206)", function()
+    for _, isDynamic in ipairs({ true, false }) do
+        for _, wrongSeal in ipairs({ 1, 3 }) do
+            local ns, env, Health = LoadLight()
+            ns.SetOption("wrathHelper.dynamic", isDynamic)
+            ns.SetOption("wrathHelper.wrongSeal", wrongSeal)
+            Fight(env, true)
+            CastSeal(env, RIGHTEOUSNESS)
+            Swing(env, "WOUND")
+            Swing(env, "WOUND")
+            Health(20)
+            H.eq(Seen(env), "Keep hitting 2/3", "paid for")
+            Swing(env, "WOUND")
+            H.eq(Seen(env), L, "in place of Seal of Command")
+            Health(80)
+            H.eq(Seen(env), "Cast Seal of Command", "healed meanwhile")
+            Health(20)
+            CastSeal(env, LIGHT)
+            H.eq(Seen(env), "Hit to release 3", "the stacks are not lost")
+            Swing(env, "WOUND")
+            H.eq(Seen(env), "Keep hitting for health", "released")
+        end
+    end
+end)
+
+H.test("low health: the mana for Seal of Light decides, also against Seal of Wisdom (FRV-1206)", function()
+    local _, env, Health, Mana = LoadLight()
+    Fight(env, true)
+    Health(20)
+    Mana(109)
+    H.eq(Seen(env), R, "not enough for either")
+    Mana(110)
+    H.eq(Seen(env), L, "just enough")
+    Mana(200)
+    H.eq(Seen(env), L, "low mana too: Seal of Light first")
+    Health(90)
+    H.eq(Seen(env), "Cast Seal of Wisdom", "only the mana is low")
+    CastSeal(env, WISDOM)
+    H.eq(Seen(env), "Keep hitting for mana", "it is up")
+    Health(20)
+    H.eq(Seen(env), L, "low health while it is up")
+    Mana(100)
+    H.eq(Seen(env), "Keep hitting for mana", "no mana for Seal of Light: the rule of Seal of Wisdom")
+end)
+
+H.test("low health: off, not learned or out of a fight the texts are as before, and nobody asks for the health (FRV-1206)", function()
+    local function Texts(isOn, prepare)
+        local ns, env, Health = LoadLight(prepare)
+        ns.SetOption("wrathHelper.light", isOn)
+        local list = {}
+        local function Add() list[#list + 1] = tostring(Seen(env)) end
+        Fight(env, true)
+        Health(10)
+        Add()
+        CastSeal(env, RIGHTEOUSNESS)
+        for _ = 1, 3 do Swing(env, "WOUND") Add() end
+        CastSeal(env, LIGHT)
+        Add()
+        Swing(env, "WOUND")
+        Add()
+        return list, env.asked
+    end
+    local before = { R, "Keep hitting 1/3", "Keep hitting 2/3", "Cast Seal of Command", "Hit to release 3", R }
+    H.same({ Texts(false) }, { before, 0 }, "off")
+    H.same({ Texts(true, function(env) env.known[LIGHT] = nil end) }, { before, 0 }, "not learned")
+    H.same((Texts(true)), { L, "Keep hitting 1/3", "Keep hitting 2/3", L, "Hit to release 3", "Keep hitting for health" }, "on")
+
+    local ns, env, Health = LoadLight()
+    ns.SetOption("wrathHelper.conditions.always", true)
+    Health(10)
+    H.eq(Seen(env), "Pre-cast Seal of Righteousness", "out of a fight")
+    H.eq(env.asked, 0, "nobody asked")
+    Fight(env, true)
+    H.eq(Seen(env), L, "a fight begins")
+    ns.SetOption("wrathHelper.light", false)
+    H.eq(Seen(env), R, "switched off in it")
+    ns.SetOption("wrathHelper.light", true)
+    H.eq(Seen(env), L, "and on")
+    Fight(env, false)
+    H.eq(Seen(env), "Pre-cast Seal of Righteousness", "it ends")
+end)
+
+H.test("low health: a pulse goes on, no new curves by the health, new ones only for another limit (FRV-1206)", function()
+    local ns, env, Health = LoadLight()
+    ns.SetOption("wrathHelper.cast.effect", "pulse")
+    Fight(env, true)
+    Health(20)
+    local text, _, line = Seen(env)
+    H.eq(text, L, "low")
+    local lowGroup, normalGroup = line.group, env.ForeverSpellTimersSealHelper.line.group
+    local plays, normalPlays, curves = lowGroup.count, normalGroup.count, env.curves
+    H.eq(plays > 0 and lowGroup.isPlaying, true, "it pulses")
+    for percent = 90, 10, -5 do
+        Health(percent)
+        env.clock = env.clock + 0.1
+        env.ForeverSpellTimersSealHelper.scripts.OnUpdate()
+        H.eq(Seen(env), percent < 35 and L or R, percent .. "%")
+    end
+    H.eq(lowGroup.count, plays, "it did not start again")
+    H.eq(normalGroup.count, normalPlays, "nor did the other one")
+    H.eq(env.curves, curves, "no new curves")
+    env.health = 45
+    ns.SetOption("wrathHelper.lightUnder", 50)
+    H.eq(Seen(env), L, "under 50% at once")
+    H.eq(env.curves, curves + 2, "one pair for the new limit")
+    CastSeal(env, LIGHT)
+    ns.SetOption("wrathHelper.lightBack", 40)
+    Health(50)
+    H.eq(Seen(env), "Keep hitting for health", "back from 51%, always above the first one")
+    Health(51)
+    H.eq(Seen(env), R, "from there on")
+    env.health = 20
+    env.FireEvent("UNIT_MAXHEALTH", "player")
+    H.eq(Seen(env), "Keep hitting for health", "another maximum")
+end)
+
+H.test("low health: a client that refuses shows the normal text and no Lua error, and the client's word counts again (FRV-1206)", function()
+    local _, env, Health = LoadLight()
+    Fight(env, true)
+    Health("refused")
+    H.eq(Seen(env), R, "refused")
+    H.eq(DebugText(env):find("refused, the normal text shows: ", 1, true) ~= nil, true, "/fst debug")
+    Health(20)
+    H.eq(Seen(env), L, "it answers again")
+    local helper = env.ForeverSpellTimersSealHelper
+    local set, isRefused = helper.lowHealth.holder.SetAlpha, true
+    helper.lowHealth.holder.SetAlpha = function(self, value)
+        if isRefused and type(value) == "table" then error("no hidden values") end
+        set(self, value)
+    end
+    Health(20)
+    H.eq(Seen(env), R, "an alpha that is refused leaves one text too")
+    for _, name in ipairs({ "UnitHealthPercent", "C_CurveUtil", "CreateColor" }) do
+        _, env, Health = LoadLight(function(env) env[name] = nil end)
+        Fight(env, true)
+        Health(20)
+        H.eq(Seen(env), R, "a client without " .. name)
+    end
+end)
+
+H.test("low health in Edit Mode: one sample out of a fight, the text of the fight in one (FRV-1206)", function()
+    local _, env, Health = LoadLight(function(env)
+        env.editMode = {}
+        env.EventRegistry = { RegisterCallback = function(_, name, callback) env.editMode[name] = callback end }
+    end)
+    EditMode(env, true)
+    Health(20)
+    H.eq(Seen(env), "Pre-cast Seal of Righteousness", "the sample")
+    H.eq(env.asked, 0, "nobody asks for the health")
+    Fight(env, true)
+    H.eq(Seen(env), L, "a fight begins")
+    Fight(env, false)
+    H.eq(Seen(env), "Pre-cast Seal of Righteousness", "the sample again")
+    EditMode(env, false)
+    H.eq(Seen(env), nil, "closed")
+end)
+
+H.test("low health on the settings page: greyed with the reason, the second limit above the first (FRV-1206)", function()
+    local function Reason(env, name)
+        local last = nil
+        env.GameTooltip = { SetOwner = function() end, Show = function() end, Hide = function() end,
+            SetText = function() end, AddLine = function(_, text) last = text end }
+        Control(env, name).scripts.OnEnter(Control(env, name))
+        return last
+    end
+    local NAMES_ON_PAGE = { "Light", "LightUnderInput", "LightBackInput" }
+    local function On(env)
+        local on = {}
+        for i, name in ipairs(NAMES_ON_PAGE) do on[i] = Control(env, name).isOn end
+        return on
+    end
+    local ns, env = LoadLight()
+    H.same(On(env), { true, true, true }, "learned")
+    H.eq(Control(env, "Light").checked, true, "on by default")
+    H.same({ Control(env, "LightUnderInput").shownText, Control(env, "LightBackInput").shownText }, { "35", "55" }, "the limits")
+    ns.SetOption("wrathHelper.lightUnder", 70)
+    H.eq(Control(env, "LightBackInput").shownText, "71", "always above the first one")
+    H.eq(ns.GetDB().wrathHelper.lightBack, 55, "the saved number is kept")
+    ns.SetOption("wrathHelper.light", false)
+    H.same(On(env), { true, false, false }, "switched off")
+    H.eq(Reason(env, "LightBackInput"), "Needs \"Prefer Seal of Light at low health\".", "why")
+    ResetCard(env)
+    H.same({ ns.GetDB().wrathHelper.light, ns.GetDB().wrathHelper.lightUnder }, { true, 35 }, "Reset to default")
+
+    ns, env = LoadLight(function(other) other.known[LIGHT] = nil end)
+    H.same(On(env), { false, false, false }, "not learned")
+    for _, name in ipairs(NAMES_ON_PAGE) do
+        H.eq(Reason(env, name), "Your character has not learned Seal of Light yet. A Paladin can from level 30 on.", name)
+    end
+    env.known[LIGHT] = true
+    env.FireEvent("SPELLS_CHANGED")
+    H.same(On(env), { true, true, true }, "learned, without a /reload")
+end)
+
+H.test("low health in /fst debug: in use or why not, the limit that counts now, whether the client answers (FRV-1206)", function()
+    local function Has(env, parts, what)
+        local text = DebugText(env)
+        H.eq(text:find("hiddenAlpha", 1, true) or text:find("table:", 1, true), nil, what .. ": nothing hidden is printed")
+        for _, part in ipairs(parts) do
+            H.eq(text:find(part, 1, true) ~= nil, true, what .. ": " .. part .. " in " .. text)
+        end
+    end
+    local ns, env, Health, Mana = LoadLight()
+    Fight(env, true)
+    Has(env, { "in use, now under 35% of your health (Seal of Light is not up), enough mana for it",
+        "the client answers", "next: Cast Seal of Righteousness; at low health: Cast Seal of Light" }, "not up")
+    Health(20)
+    CastSeal(env, LIGHT)
+    Mana(50)
+    Has(env, { "in use, now until 55% of your health (Seal of Light is up), not enough mana for it",
+        "at low health: Keep hitting for health" }, "up")
+    ns.SetOption("wrathHelper.light", false)
+    Has(env, { "not used. The Unsealed Wrath text or" }, "off")
+    _, env = LoadLight(function(other) other.known[LIGHT] = nil end)
+    Has(env, { "not used. Your character has not learned Seal of Light" }, "not learned")
+end)
+
+end
+TestLowHealth()
 
 --------------------------------------------------------------------------------
 -- The Warrior's (FRV-987) and the Druid's reminders (FRV-990)

@@ -1221,8 +1221,7 @@ local function ScanInbox()
         end
     end
 
-    -- forget mail that cannot exist anymore
-    local oldest = nowMinutes - (MAIL_DAYS + 2) * 1440
+    local oldest = nowMinutes - (MAIL_DAYS + 2) * 1440 -- forget mail that cannot exist anymore
     for base, list in pairs(r.mailSeen) do
         local keep = {}
         for _, s in ipairs(FM.Split(list, ",")) do
@@ -1230,6 +1229,7 @@ local function ScanInbox()
         end
         r.mailSeen[base] = #keep > 0 and table_concat(keep, ",") or nil
     end
+    if logged[1] and FM.BuysPaid then FM.BuysPaid(logged) end -- a purchase the AH took less for than its quote (FRV-914)
     if logged[1] and FM.DataMoved then FM.DataMoved("mail") end -- sales, purchases and returns told by new mails (FRV-673)
     return logged
 end

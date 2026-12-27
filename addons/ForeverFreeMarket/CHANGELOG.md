@@ -1,9 +1,13 @@
 # Changelog: Forever Free Market
 
-## 1.245.12
+## 1.245.14
 
 - **Profit:** when you cancel or buy an auction right after you posted one, before the Auction House has answered the post, the post keeps the deposit the game quoted for it. Until now that deposit was lost and had to be estimated
 - **Your posts:** once your post log is full (10,000 posts, after months of play), every post is still matched to its auction. Without this fix, one post in about 100 would have lost its match and could have counted as sold out when it was not
+
+## 1.245.13
+
+- **What you paid:** a stackable item bought at the Auction House counts at the gold the game really took. When somebody lists cheaper units in the moment before your purchase goes through, the game takes less than the price you confirmed, and only the mail with the items says so. Now that mail sets the purchase: your average cost, Sell at least and Bought on Profit follow it. Until now they stayed at the price you confirmed. Purchases whose mail you had already read stay as they are
 
 ## 1.245.11
 

@@ -13,11 +13,11 @@ local _, FM = ...
 -- The pool of an item (per character, like the purchases): the units you hold in your bags and bank, what they cost
 -- together, and where they came from. No stack is followed, so splitting and merging stacks changes nothing.
 --   * Units come in: new average = (held x old average + new units x their cost) / all units
---       - an AH purchase at its price. The price is recorded at the purchase (FM.LogPurchase; a won auction's when
---         its mail is read), the units enter when they reach your bags: until then they wait (book.wait), because
---         units you use or sell meanwhile are not the bought ones. They come out of the mailbox, and the mailbox
---         reading tells how many can have (FRV-397, below; without a complete reading only a rise seen while the
---         mailbox was open takes them). Units looted while a purchase waits are looted units
+--       - an AH purchase at its price, recorded at the purchase (FM.LogPurchase; a lower one when its mail says so,
+--         FM.PoolPaid; a won auction's from its mail). Its units enter when they reach your bags: until then they
+--         wait (book.wait), because units you use or sell meanwhile are not the bought ones. They come out of the
+--         mailbox, and the mailbox reading tells how many can have (FRV-397, below; without a complete reading only a
+--         rise seen while the mailbox was open takes them). Units looted while a purchase waits are looted units
 --       - crafted units at their materials' cost from the craft log (trade/Crafts.lua)
 --       - units back from an auction that did not sell with what they left with, their origins included (book.out),
 --         out of the mailbox too. Units count as posted when they leave within a minute of the look that found their
@@ -554,6 +554,20 @@ function FM.PoolBought(key, qty, total, kind)
     if not (book and book.t) then return end -- not started yet: the start takes the purchases still in the mail
     book.wait[#book.wait + 1] = WriteWait({ t = FM.Now(), key = key, n = qty, copper = total, kind = kind == "w" and "w" or "c" })
     while #book.wait > WAIT_MAX do table_remove(book.wait, 1) end
+end
+
+-- The AH took only `share` of the quote of a commodity purchase logged at t (FM.BuysPaid, trade/PurchaseMail.lua, FRV-914):
+-- its units still on their way cost that much of it
+function FM.PoolPaid(key, t, share)
+    local book = Book(FM.R(), FM.PlayerName(), false)
+    for i, line in ipairs(book and book.wait or {}) do
+        local w = ReadWait(line)
+        if w and w.kind == "c" and w.key == key and (w.t == t or w.t == t + 1) then -- (its second is read after the line's)
+            w.copper = w.copper * share
+            book.wait[i] = WriteWait(w)
+            return
+        end
+    end
 end
 
 -- Units mailed to another character of yours (FRV-398): a line in that character's wait with the parts they left

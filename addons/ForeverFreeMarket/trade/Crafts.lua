@@ -518,7 +518,7 @@ local function ReplayCrafts(r, oldBuys)
     return changed, mats
 end
 
--- After FM.RepairBuys (trade/Cost.lua) mended the purchase log, the craft lines' material basis, which was worked out
+-- After FM.RepairBuys (trade/PurchaseMail.lua) mended the purchase log, the craft lines' material basis, which was worked out
 -- from the log as it was: replayed twice, with the old log and the mended one. A material's copper becomes the mended
 -- replay's lots part plus its unrecorded units at the price the line recorded for them (what is left of the recorded
 -- copper after the old replay's lots part). A material the old replay does not reproduce (a negative price for its
