@@ -358,6 +358,10 @@ class BetaTests(Case):
             ([], "has not run"), ([run(event="pull_request", branch="frv-1")], "has not run"),
             ([run(status="in_progress", conclusion=None)], "still running"), ([run("failure")], "not green"),
             ([run("success", at="2027-01-19T10:00:00Z"), run("failure", at="2027-01-19T11:00:00Z")], "not green"),
+            # a run that was stopped says what to do, and nothing goes out either (FRV-1184)
+            ([run("cancelled")], "Tests was cancelled on its commit: run it again"),
+            ([run("timed_out")], "Tests ran out of time on its commit: run it again"),
+            ([run("success", at="2027-01-19T10:00:00Z"), run("cancelled", at="2027-01-19T11:00:00Z")], "run it again"),
         )
         for runs, why in cases:
             self.world.runs[HEAD] = runs
