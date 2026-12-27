@@ -45,7 +45,7 @@ The Gamepad UI (`Options -> Gameplay -> Gamepad`) normally keeps the pad's butto
 
 ## Good to know
 
-- **Before you uninstall it,** type `/fgr off`, or the keybindings it wrote stay in your options. When the chat then shows `[Apply]`, click it: they go only with that click. A character with Character Specific Keybindings has a set of its own, so log in with each of them once, type `/fgr off` there too and click `[Apply]` when the chat shows it
+- **Before you uninstall it,** type `/fgr off`, or the keybindings it wrote stay in your options. When the chat then shows `[Apply]`, click it: they go only with that click. Your characters share the account keybindings, and a character with Character Specific Keybindings has a set of its own. So do this on one character that uses the account keybindings, and on each one with Character Specific Keybindings
 - The row of the right mouse button (LT + X) talks to, loots or attacks what is under your cursor in the world. It cannot right-click an item in your bags
 - Version 1.60.2 of the game changes how its Gamepad UI uses LT and RT. The buttons with LT or RT held have not been checked there yet. If they do nothing for you, please send a report
 - The AddOn shares a small piece of code with the other Jim's Forever AddOns: one minimap button "Jim's Forever AddOns" (an orange J; click: their overview page, right-click: a menu of their settings), one line at login, and `/jfa`, the list of them with their versions. `Show minimap button` on the overview page hides the button
