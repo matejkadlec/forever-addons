@@ -201,9 +201,9 @@ local function StartPass(ctx)
     PP.nameToKey = nil
     FM.SyncPauses() -- a frozen pick another character hid or showed again (FRV-627)
     local s = FM.GetSettings()
-    -- your auctions seen before the latest snapshot are checked against it (Yours)
+    -- your auctions seen before the latest snapshot are checked against it (Yours); the Market Data's knows none as yours
     local lag = ctx.view.source == "api" and FEED_LAG or SNAPSHOT_LAG
-    local listings, listInfo = FM.OwnListings(ctx.view.t and ctx.view.t - lag or nil)
+    local listings, listInfo = FM.OwnListings(ctx.view.t and not ctx.view.pack and ctx.view.t - lag or nil)
     -- a plan made again after an edit (FRV-188, review round 1 of PR 90): your listings as the plan read them (a pick
     -- whose crafts you posted since must not lose its batch to its own listing)
     local listed = type(ctx.listed) == "table" and type(ctx.listed.listings) == "table" and ctx.listed or nil

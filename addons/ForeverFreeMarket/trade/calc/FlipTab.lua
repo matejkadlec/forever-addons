@@ -87,7 +87,7 @@ local function FollowRows(trade, keys)
         local old = index[key]
         -- an item without a row gets one only from a full search (a browse search never makes a flip)
         local p = (old or FM.FlipLive(key, t) or FM.FlipPartial(key, t)) and not (FM.HasVariants(key) or FM.SuffixUnknown(key))
-            and view.Get(key) or nil
+            and not view.pack and view.Get(key) or nil -- (the Market Data's prices are none to flip on, FRV-817)
         if not (p and p.ladder[1]) and old and t ~= trade.t and new[key] == nil then
             -- the newer snapshot lists none of it at all: gone once the search shows none at its price either
             local _, live = FM.FlipLadder(key, t, {})

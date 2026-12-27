@@ -177,7 +177,7 @@ function FM.PICKS_COUNT_UI.Empty(trade)
     end
     local n, cover, need
     if FM.ScanCover then n, cover, need = FM.ScanCover() end
-    if n and cover < need then
+    if n and cover < need and not FM.pack then -- (the Market Data has the sales of its days, FRV-817)
         local scans = ScansText(n, cover)
         return { code = "scans", short = "too few scans yet",
             text = string_format("Too few scans yet: %s; sales rates need scans over about %s, each at most 8 hours after the one before. Picks fill in as more scans come in.",

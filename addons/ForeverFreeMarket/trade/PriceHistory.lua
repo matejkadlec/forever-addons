@@ -20,6 +20,9 @@ local _, FM = ...
 -- your posts running then, it cannot tell either (FM.OthersMin). The daily rollups know only the scans that had
 -- the item, so before the per-scan records a day without the item is carried as a whole, and before 60 days a
 -- month is the average of the days that had it.
+--
+-- A day without a price of yours takes the Market Data's (FRV-817, scan/MarketData.lua): its average, its lowest and the units
+-- that left the AH; it counts like one scan at the day's noon.
 
 local Dec = FM.Dec
 local type = type
@@ -220,6 +223,17 @@ local function Collect(r, item, key)
         Observe(d, o.t, o.p)
         if o.search then d.searches = d.searches + 1 end
     end
+    if FM.PackDays then
+        FM.PackDays(key, function(day, average, lowest, left)
+            local noon = FM.EPOCH + day * 86400 + 43200
+            local d = DayOf(days, noon)
+            if d.n > 0 then return end
+            Observe(d, noon, average)
+            d.low = lowest
+            if not d.goneKnown and day < FM.pack.day then d.gone, d.goneVal, d.goneKnown = left, left * average, true end
+            c.first, c.last = math_min(c.first or noon, noon), math_max(c.last or noon, noon)
+        end)
+    end
     if obs[1] then
         c.first = math_min(c.first or obs[1].t, obs[1].t)
         c.last = math_max(c.last or obs[#obs].t, obs[#obs].t)
@@ -298,6 +312,7 @@ function FM.PriceSeries(key, modeId)
     local series = { mode = mode, periods = {} }
     local r = FM.R()
     local item = r and r.items and r.items[key]
+    if not item and FM.PackItem and FM.PackItem(key) then item = {} end
     if not item then return series end
     local c = Collect(r, item, key)
     series.first, series.last, series.lastPrecision, series.notListed = c.first, c.last, c.lastPrecision, c.notListed

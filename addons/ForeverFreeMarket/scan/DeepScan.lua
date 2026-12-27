@@ -94,9 +94,9 @@ function FM.DeepScanNextIn()
     return left > 0 and MinSec(left) or nil
 end
 
--- Whether a snapshot is saved for this realm and faction (r.last, what the marketplace computes from)
+-- Whether a snapshot is saved for this realm and faction (yours: the Market Data's prices are no scan)
 local function HasSnapshot()
-    local last = FM.HouseR().last -- the open Auction House's (FRV-896)
+    local last = FM.OwnLast(FM.HouseR()) -- the open Auction House's (FRV-896)
     return type(last) == "table" and last.t ~= nil and type(last.fp) == "table"
 end
 

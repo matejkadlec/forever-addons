@@ -380,6 +380,12 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
 - `listinglength_test.lua`: how long a listing runs, 2h or 8h, and Min. price's deposit of that length (FRV-828)
 - `listings_test.lua`: your listings on all characters (`FM.OwnListings`; FRV-109: the running rest of an auction sold in parts, whichever of its rows comes first, also in `FM.BuildOwnPool`)
 - `mailheld_test.lua`: what waits in your mail is yours to a Picks plan (FRV-309): the mailbox as last seen, AH purchases after the look, a mail taken out, each unit once
+- `marketdata_test.lua`: the Market Data packs (FRV-817, `scan/PackReader.lua`, `scan/MarketData.lua`)
+  - the reader on `fixtures/pack_cases.txt`, which the feed service's test of the pack shares: the week, the usual price's snapshots, the 8 hours, the newest prices; a pack cut at every character, of another format, source or age, or with a broken line is not read
+  - which house: told by the first scan, saved, none when no house or two fit, a wrong one dropped by the next scan, a realm known before, other regions never loaded
+  - what the rules get from it (the week, the flip rule's 72 hours, a material's 8 hours, buyers, the Items tab, the item history) and that your own days, hours and rates win
+  - the stand-in for the latest snapshot in memory alone: the logout, a scan compared with your own last one, a feed import and all that is saved the same as without a pack
+  - a whole pass of a character without any data: crafts with their week, picks, no flips
 - `masterchef_test.lua`
   - FRV-412: Master Chef's average per Cooking craft of the recipe's own character, values per unit at it, a material's crafts ceil(units / average), the grey line only with the perk
   - FRV-477: a plan's units at the sure yield at ranks 0, 3 and 5 (an automatic batch, an intermediate crafted on the way, your amount of 200 at 2 meat a craft: 200 crafts, 400 meat, what the sniper and the two dialogs buy), the extra units on top (listed, in Expected and the cost per item), "make 200 (+20%)", "(15 crafts, +10%)" for a recipe that makes 2, progress and a carried plan counting crafts at the sure yield, your number's progress (`FM.SetPickLeft`), and Bartering's "-10%" in a craft's buy step, its material line, a vendor resell's and a vendor pattern's learn step, none at rank 0

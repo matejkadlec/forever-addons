@@ -115,7 +115,7 @@ local function Market(r, now)
         if not m then
             local item = type(r.items) == "table" and r.items[key]
             local records = item and FM.DetailRecords and FM.DetailRecords(item) or {}
-            local buyers = FM.Buyers and FM.Buyers(records, math_floor((now - FM.EPOCH) / 60))
+            local buyers = FM.Buyers and FM.Buyers(records, math_floor((now - FM.EPOCH) / 60), key)
             m = { perDay = buyers and buyers.perDay, usual = FM.UsualPrice and FM.UsualPrice(key, now, records) }
             known[key] = m
         end

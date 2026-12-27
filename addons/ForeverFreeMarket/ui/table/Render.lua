@@ -185,7 +185,13 @@ end
 local function FlipEmptyText()
     local F = FM.FLIP
     if not (F and FM.ScanCover and FM.ScanDays and MinutesText) then return nil end
+    local last = FM.R().last
+    if type(last) == "table" and last.source == "pack" then
+        return string_format("No flip on prices %s old: an AH flip needs the auctions of now. Open an Auction House, its deep scan finds them.",
+            FM.FormatAge(FM.Now() - last.t))
+    end
     local n, cover, need = FM.ScanCover()
+    if FM.pack then n, cover = F.MIN_RECORDS, need end -- (the Market Data has the scans you do not have yet, FRV-817)
     local days = FM.ScanDays()
     local visits = FM.VisitsKnown and FM.VisitsKnown()
     local noVendor = visits ~= nil and not visits.vendors

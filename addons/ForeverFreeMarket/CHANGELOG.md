@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.243.0
+
+- New: Forever Free Market reads the prices of a second AddOn, **Forever Free Market [Market Data]**, when you have it. It is not out yet. It brings the last week of prices for every Auction House, from Blizzard's Battle.net API, so a new player has prices, usual prices, Craft's week and picks at his first login and flips after his first scan, without days of scans
+- Your own scans, searches and records always count first, and the prices of Market Data show their age like a scan's
+- Your first scan tells which Auction House is yours. Nothing is guessed: until then Market Data is not used
+- `/ffm debug market` and Settings > About say whether Market Data is used, and if not, why
+
 ## 1.242.3
 
 - "Checked 2m ago" now counts from the moment the Auction House was asked, not from when its answer was read. A list from before your purchase, post or cancel is drawn pale and says so, and a new one is asked for at once

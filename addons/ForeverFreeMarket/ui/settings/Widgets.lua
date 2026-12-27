@@ -171,11 +171,13 @@ local function Refresh()
         end
         SP.sizeText:SetText(table.concat(lines, "\n"))
     end
+    if SP.packText and FM.PackStatus then SP.packText:SetText(SP.PACK_SOURCE .. "\n" .. FM.PackStatus():gsub("^%l", string.upper) .. ".") end
     if SP.infoText and FM.realm then
         local r = FM.realm
         local items = 0
         for _ in pairs(r.items) do items = items + 1 end
-        local last = r.last and r.last.t and (FM.FormatAge(FM.Now() - r.last.t) .. " ago") or "never"
+        local own = FM.OwnLast(r)
+        local last = own and own.t and (FM.FormatAge(FM.Now() - own.t) .. " ago") or "never"
         SP.infoText:SetText(string_format("%s\nVersion %s\nRealm: %s\nItems tracked: %s  ·  Last deep scan: %s", AUTHOR_LINE,
             FM.GetVersion and FM.GetVersion() or "?", FM.RealmLabel(), FM.FormatCount(items), last))
     end

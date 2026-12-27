@@ -16,6 +16,7 @@ The AddOn's folder is `ForeverFreeMarket` and its command is `/ffm` (also `/fore
 | [Questie](https://www.curseforge.com/wow/addons/questie) | The Farm tab (places to farm, from Questie's map of where mobs stand and its drop data) and, on Learn, the recipes sold by vendors you have not visited yet and where the patterns nobody sells drop |
 | [Forever Drop Tables](https://github.com/valcheffnet/DropTables) (its part "Forever Drop Tables Data") | The Farm tab: what mobs you have not killed often give, measured by other players, in place of an estimate. Learn: how likely a pattern that only drops is on which mob, and about how long one takes. Items: which mobs drop an item and how often (Settings > Marketplace > Farm switches all of it off) |
 | [TomTom](https://www.curseforge.com/wow/addons/tomtom) | Arrows to farm spots, dungeon entrances and vendors or trainers ("Track" in a row's menu) |
+| Forever Free Market [Market Data] (from the same author, not out yet) | The last week of prices for your Auction House, so you do not start with nothing ([Market Data](#market-data)) |
 | [Forever Craft Queue](https://www.curseforge.com/wow/addons/forever-craft-queue) | Ctrl+click a craft pick on Picks (or "Add plan to queue" in its menu) and its crafts go into the crafting queue, the materials its steps craft first |
 
 ## Shared market data
@@ -60,14 +61,14 @@ The CurseForge app installs and updates it for you. From a zip: copy the `Foreve
 
 ## First steps
 
-The AddOn knows nothing about your realm until it has scanned the Auction House. The help page (below) shows these steps with the ones you have done ticked:
+The AddOn knows nothing about your realm until it has scanned the Auction House, unless you have [Market Data](#market-data). The help page (below) shows these steps with the ones you have done ticked:
 
 1. Open each of your profession windows once: their recipes are read then
 2. Go to an Auction House and keep it open for a few seconds: the first scan runs by itself
 3. Press `U`: the marketplace. Items works at once
 4. Visit your trainers and recipe vendors, open your mailbox and your bank once and log in your other characters: Learn, the vendor flips and what you hold come from them
 5. Come back after about two hours of scans (one per 15 minutes while the Auction House is open): the sales columns and the first plan need them. Picks makes its plan after a scan by itself (with "Auto-refresh" unchecked: press Refresh). A scan counts only when it comes at most 8 hours after the one before
-6. Flip fills once an item has 24 scans within 72 hours (6 hours at the Auction House), its vendor flips once there are prices on 3 of the 7 days before today
+6. Flip fills once an item has 24 scans within 72 hours (6 hours at the Auction House), its vendor flips once there are prices on 3 of the 7 days before today; with [Market Data](#market-data) both after your first scan
 7. Before you use the sniper, read its section below: **the mouse wheel buys**
 8. `/ffm tour` shows you around: a short guided tour, also offered once when you first log in with the AddOn
 
@@ -78,7 +79,20 @@ The AddOn knows nothing about your realm until it has scanned the Auction House.
 - **Your own trade:** your posts, auctions, sales, purchases and mail from the Auction House, and every craft with what its materials cost you
 - **Your characters:** gold, bags, bank and mailbox of each character of the realm and faction, as last seen on it, and the prices of the vendors you open
 
-Only prices of your own realm and faction are used, and only what the AddOn saw itself. The neutral Auction Houses (Booty Bay, Gadgetzan, Everlook) are a market of their own: what you scan, search and post there is kept apart and never changes your faction's prices.
+Only prices of your own realm and faction are used: what the AddOn saw itself and, where it saw nothing yet, [Market Data](#market-data). The neutral Auction Houses (Booty Bay, Gadgetzan, Everlook) are a market of their own: what you scan, search and post there is kept apart and never changes your faction's prices.
+
+## Market Data
+
+**Forever Free Market [Market Data]** is a second AddOn, an optional one, with the prices of the last week for every Auction House of Forever. It is not out yet; this version reads it as soon as you have it.
+
+- **What you get:** on a new character every tab has prices at the first login: what items cost, their usual price, how much of them sells, Craft's week and the first picks. Flip fills after your first scan, no longer after 6 hours of scans and 3 days
+- **Where the data comes from:** Blizzard. The prices are what Blizzard publishes in its Battle.net API, collected by the author's server. Nothing of any player is in it, and it sends nothing anywhere
+- **Your own data comes first:** a day, an hour or an item you have scanned or searched yourself is never replaced. Market Data fills only the days without a scan of yours, and its newest prices show only while your last scan is missing or at least 12 hours older than they are. The line at the top right of the marketplace then says "Market Data 14h ago"
+- **Your Auction House** is found by your first scan: its prices are those of one house in the data. Until then Market Data is not used, except where the house of your realm is known already
+- **How old it is:** as old as the AddOn's last update, and never used past 30 days. At the Auction House the live prices are read as always, and nothing is bought on Market Data's prices alone
+- `/ffm debug market` or Settings > About says whether it is used, for which house, and if not, why
+
+It adds nothing to your saved data but the name of your Auction House.
 
 ## The marketplace
 
@@ -221,6 +235,7 @@ Right-click a row > Watch item price..., or `/ffm watch <item>`: get told when a
 | `/ffm share`, `/ffm share probe` | Shared market data: whether sharing is on and the channel joined, what was sent and received, how many players were heard (no names); `probe` tests how many messages the game lets through (about 40 seconds) |
 | `/ffm perf`, `/ffm perf <on\|off>` | How long the marketplace's last computing and the last gear scoring took, step by step, and what the last ones took by kind and by what started them (for reports of a slow window); `on`: a chat line after each one (also Settings > General > Chat > "Chat line after each computing") |
 | `/ffm debug layout` | Lists every text that reaches past the edge of a window you have open (for a report of a text outside its window) |
+| `/ffm debug market` | Whether [Market Data](#market-data) is used, for which Auction House, and if not, why |
 
 **The help page** (the `?` in the marketplace's title bar, or `/ffm help`) lists the first steps, every tab with what it needs, every click and key, the sniper's rules, every command, the words the AddOn uses and what is shared with other players.
 

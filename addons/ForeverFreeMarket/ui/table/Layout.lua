@@ -204,7 +204,8 @@ local function SnapshotColor(age)
 end
 FM.TableSnapshotColor = SnapshotColor -- for the tests
 
--- Title bar, right: how old the market data is (a deep scan or a Battle.net snapshot, whichever is newer)
+-- Title bar, right: how old the market data is (a deep scan or a Battle.net snapshot, whichever is newer; the Market
+-- Data's prices where neither is recent, FRV-817)
 local function StatusText()
     -- the Watchlist: when its prices were checked and from where (FRV-146, ui/Watch.lua)
     if CurrentTab().watch and FM.WatchStatusText then return FM.WatchStatusText() end
@@ -214,7 +215,7 @@ local function StatusText()
     local parts = {}
     if last then
         local age = FM.Now() - last
-        parts[#parts + 1] = GREY .. "Latest snapshot |r" .. SnapshotColor(age) .. Age(age) .. "|r" .. GREY .. " ago|r"
+        parts[#parts + 1] = GREY .. (r.last.source == "pack" and "Market Data |r" or "Latest snapshot |r") .. SnapshotColor(age) .. Age(age) .. "|r" .. GREY .. " ago|r"
     else
         parts[#parts + 1] = GREY .. "No snapshot yet|r"
     end

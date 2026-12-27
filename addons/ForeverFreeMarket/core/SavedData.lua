@@ -52,6 +52,10 @@ function FM.InitializeSavedData()
             FM.PrintError(NEWER_DATA)
         end
     end
+    -- the Market Data's stand-in is no saved data (FRV-817): should a logout ever have left one, your snapshot takes its place
+    for _, r in pairs(type(db.realms) == "table" and db.realms or {}) do
+        if type(r) == "table" and type(r.last) == "table" and r.last.source == "pack" then r.last = r.last.own end
+    end
     local convert = not FM.dataNewer -- the one-time conversions of old data below run only on data of this build or older
     if type(db.settings) ~= "table" then db.settings = {} end
     -- the Invest pair became two checkboxes (FRV-126): a choice saved before stays, the % or the amount alone

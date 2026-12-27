@@ -20,6 +20,7 @@ local Minutes = TC.Minutes
 local SoldPer12h = TC.SoldPer12h
 local USUAL_DAYS, USUAL_MIN_DAYS, DayOf, RollupDay = TC.USUAL_DAYS, TC.USUAL_MIN_DAYS, TC.DayOf, TC.RollupDay
 local FoldDay, ScanDay = TC.FoldDay, TC.ScanDay
+local PackFill, PackPer12h = TC.PackFill, TC.PackPer12h
 
 ---------------------------------------------------------------- the flip rule (FRV-135)
 -- Three strategies, measured on the saved data and backtested in FRV-137 and FRV-274: the page "ForeverFreeMarket Flip: the
@@ -197,15 +198,23 @@ function FM.FlipDip(ladder, st, U, depth, any)
     return rp, nil, rp
 end
 
+-- Whether a rate of FM.Buyers (b, below) comes from enough sales for Picks to plan with
+function FM.BuyersProven(b)
+    return b.intervals >= 3 and b.auctions >= 5
+end
+
 -- Buyers of an item from its deep records of the last 72 hours (Picks' Demand, FRV-103; one copy for Picks and the
 -- flip rule): the units each record's buyers took (FM.BoughtUnits, core/Store.lua: soldLow, field 22, a relist burst
 -- capped; one copy for this and the merge of records, FRV-436) over the minutes of scan intervals up to 8h. records =
 -- FM.DetailRecords. Returns { perDay (nil under 2h of such intervals), intervals (scans with a buy: a merged record's
 -- field 24), auctions (their auctions), oldStyle (a record without soldLow counted), last8 (the units bought in the
--- scans of the last 8 hours: who buys at the price now, the guard of FM.JudgedPrice) }
+-- scans of the last 8 hours: who buys at the price now, the guard of FM.JudgedPrice) }. key: while your scans of the item
+-- cover less than a day and prove no rate (FM.BuyersProven), the Market Data's full days tell it, as an estimate
+-- (oldStyle): intervals = its days on which some left, auctions = the units that did (FRV-817)
 local BUYERS_WINDOW = 72 * 60
+local OWN_COVER = 24 * 60
 local BUYERS_NOW = 8 * 60
-function FM.Buyers(records, nowMinutes)
+function FM.Buyers(records, nowMinutes, key)
     local since = nowMinutes - BUYERS_WINDOW
     local bought, cover, prevQty, oldStyle = 0, 0, nil, false
     local out = { intervals = 0, auctions = 0, last8 = 0 }
@@ -235,6 +244,12 @@ function FM.Buyers(records, nowMinutes)
         out.perDay = bought / cover * 1440
         out.oldStyle = oldStyle
     end
+    if key and FM.PackPerDay and cover < OWN_COVER and not (out.perDay and FM.BuyersProven(out)) then
+        local _, perDay, days, left = FM.PackPerDay(key)
+        if perDay and (days > 0 or not out.perDay) then
+            out.perDay, out.oldStyle, out.intervals, out.auctions = perDay, true, days, left
+        end
+    end
     return out
 end
 
@@ -242,11 +257,11 @@ end
 -- FM.Buyers, sold = the units sold per 12h over the last 3 days (SoldPer12h), qty = the units listed on average over
 -- their scans, mins = today's scans' minimums, day = the prices of the last 24 hours that no later one reached, newest
 -- first: { minutes, price, minutes, price, ... }, so the newest record at a price or more is the first there
--- (FM.SeenAt) }
+-- (FM.SeenAt) }. key: the item's, for what the Market Data tells where these records say nothing (FRV-817)
 local FRESH_MINUTES = 24 * 60 -- as trade/picks/Base.lua's
-local function DemandOf(records, nowMinutes)
-    local out = { buyers = FM.Buyers(records, nowMinutes), mins = {}, day = {} }
-    out.sold = SoldPer12h(nil, nowMinutes, HISTORY_MIN, records)
+local function DemandOf(records, nowMinutes, key)
+    local out = { buyers = FM.Buyers(records, nowMinutes, key), mins = {}, day = {} }
+    out.sold = SoldPer12h(nil, nowMinutes, HISTORY_MIN, records) or key and PackPer12h(key) or nil
     local today = DayOf(FM.EPOCH + nowMinutes * 60)
     local sum, n, seen = 0, 0, {}
     for _, f in ipairs(records) do
@@ -260,6 +275,15 @@ local function DemandOf(records, nowMinutes)
         end
     end
     out.qty = n > 0 and sum / n or nil
+    local item, pack = nil, nil
+    if key and FM.PackItem and not (out.qty and seen[1]) then item, pack = FM.PackItem(key) end
+    if item then
+        out.qty = out.qty or item.listed
+        local minutes = Minutes(pack.t)
+        if item.min and not seen[1] and minutes <= nowMinutes and minutes > nowMinutes - FRESH_MINUTES then
+            seen[1] = { minutes, item.min }
+        end
+    end
     table_sort(seen, function(a, b) return a[1] > b[1] or (a[1] == b[1] and a[2] > b[2]) end)
     local top = -math.huge
     for _, e in ipairs(seen) do
@@ -286,6 +310,19 @@ function FM.FlipUsual(st)
     return st.u7d and math_min(st.u72, st.u7d) or st.u72
 end
 
+-- The flip rule's 72 hours from the Market Data for an item of which your records hold under FLIP.MIN_RECORDS scans (FRV-817):
+-- its usual price, units listed and swing, from as many snapshots at least and not older than PACK_AGE. Returns its numbers
+-- when its last 8 hours lie within the last 24, for what the rule asks of those; nil without
+local PACK_AGE, PACK_DAY = 48, 16
+local function PackSignals(st, key, now)
+    if st.u72 or not FM.PackRecent then return nil end
+    local item = FM.PackRecent(key, now, PACK_AGE)
+    if not (item and item.usual and item.scans >= FLIP.MIN_RECORDS) then return nil end
+    st.u72, st.listed72 = item.usual, item.listed or st.listed72
+    st.swing = item.p10 and item.p90 and (item.p90 - item.p10) / item.usual or nil
+    return FM.PackRecent(key, now, PACK_DAY)
+end
+
 -- The signals of the flip rule for one item (FRV-135, as FRV-137 measured them), all from what the AddOn stores: its
 -- per-scan records (72h) and daily rollups. now = the moment (the pass's time), p = the latest scan's listings of it
 -- (FpView: whether it stacks while its item info loads). Returns st = { commodity, u72 (median robust price of the
@@ -296,7 +333,8 @@ end
 -- records), swing ((p90 - p10) / median of the 72h robust prices, nil under 8), fresh (a record of the last 24h above
 -- 75% of the usual price), med24 (the median robust price of the records of the last 24h before the newest one, which
 -- is the dip itself; nil without one: the slide guard of a dear item's Dip, FRV-310), today (today's median robust
--- price, the row tooltip's Today), records (the scans its records hold), deposit (per unit of an 8h listing) }
+-- price, the row tooltip's Today), records (the scans its records hold), deposit (per unit of an 8h listing) }. Where your
+-- records are too few, the Market Data's numbers of its 72 hours and its days, worked out by the same rule (FRV-817)
 function FM.FlipSignals(key, now, p, records)
     local nowMinutes = Minutes(now)
     local today = DayOf(now)
@@ -365,6 +403,7 @@ function FM.FlipSignals(key, now, p, records)
     st.swing = swing
     if n >= FLIP.MIN_RECORDS and #rp72 >= 4 then st.u72 = FlipMedian(rp72) end
     st.listed72 = FlipMedian(qty72)
+    local pack = PackSignals(st, key, now)
     -- the days before today: one whose scans are all in the records by their robust prices, an older one at its average
     local values = {}
     for roll in string_gmatch(item and item.r or "", "[^;]+") do
@@ -373,6 +412,10 @@ function FM.FlipSignals(key, now, p, records)
         local count, _, sum = FM.RollupOthers(f)
         if utcDay and sum then Add(RollupDay(utcDay), sum, count, true) end
     end
+    local have = {}
+    for day in pairs(sums) do have[day] = true end
+    for day in pairs(days) do have[day] = true end
+    PackFill(key, today, have, function(day, average) Add(day, average, 1, true) end)
     for day = today - USUAL_DAYS, today - 1 do
         local v
         if folded[day] then v = sums[day][1] / sums[day][2] elseif days[day] then v = FlipMedian(days[day]) end
@@ -385,11 +428,12 @@ function FM.FlipSignals(key, now, p, records)
         for _, rp in ipairs(rp24) do
             if rp > FLIP.DIP * U then st.fresh = true break end
         end
+        if pack and pack.ref and pack.ref > FLIP.DIP * U then st.fresh = true end
     end
     -- the day before the newest scan: that one is the dip itself, not its own slide (as FRV-308 measured the guard)
     if newest then table.remove(rp24, newest) end
-    st.med24 = FlipMedian(rp24)
-    local b = FM.Buyers(records, nowMinutes)
+    st.med24 = FlipMedian(rp24) or pack and pack.ref or nil
+    local b = FM.Buyers(records, nowMinutes, key)
     st.buyers = b.perDay
     st.buyersEstimated = b.oldStyle or nil
     -- the 8h deposit of one unit of a listing of `units` (FM.Deposit: what you paid, else the vendor price); nil unknown
@@ -733,9 +777,10 @@ function FM.FlipOf(key, ladder, st, lim)
 end
 
 -- Whether an item can be a flip: listed by others, and no gear whose random suffixes mix variants of different value
--- (gear never checked counts as such); p = FpView's
+-- (gear never checked counts as such); p = FpView's. An estimate of the listings (the Market Data's, hours old, FRV-817) is
+-- none to buy from
 local function FlipItem(key, p)
-    return p and p.ladder[1] and not FM.HasVariants(key) and not FM.SuffixUnknown(key) and true or false
+    return p and p.ladder[1] and not p.approx and not FM.HasVariants(key) and not FM.SuffixUnknown(key) and true or false
 end
 
 -- Handed on to the files after this one

@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.242.3
+## Version: 1.243.0
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Project-ID: 1903561
@@ -59,6 +59,8 @@ scan\GatherLog.lua
 scan\SeedLog.lua
 scan\RunLog.lua
 scan\Feed.lua
+scan\PackReader.lua
+scan\MarketData.lua
 scan\SearchQueue.lua
 scan\SniperQuote.lua
 scan\sniper\Base.lua

@@ -102,10 +102,13 @@ local function FpView(last)
     local fp = type(last) == "table" and type(last.fp) == "table" and last.fp or {}
     local cache = {}
     local view = { t = last and last.t, source = type(last) == "table" and last.source or nil }
+    -- the Market Data's prices (scan/MarketData.lua, FRV-817): each ladder is an estimate, whose units say nothing of stacks
+    view.pack = view.source == "pack" or nil
     function view.Get(key)
         local c = cache[key]
         if c == nil then
             c = ParseFps(fp[key]) or false
+            if c and view.pack then c.approx, c.stacked = true, nil end
             cache[key] = c
         end
         return c or nil
@@ -289,9 +292,18 @@ local function OthersSteps(key, endT, records)
     return steps
 end
 
+-- A reference price where your records are too few for one: the Market Data's average of its last 8 hours, as RefOf's pair
+-- (FRV-817), held to the usual price like it; nil when it is over REF_MAX_HOURS from endT
+local PACK_REF_HOURS = 8
+local function PackRef(key, endT, usual)
+    local item = FM.PackRecent and FM.PackRecent(key, endT, REF_MAX_HOURS)
+    if not (item and item.ref) then return nil end
+    return { usual and math_min(item.ref, REF_DEAR_USUAL * usual) or item.ref, PACK_REF_HOURS }
+end
+
 -- The average of the steps' prices from the window's start to endT, each weighted by the time until the next record
 -- (an hour of 15-minute scans weighs as much as one hourly feed snapshot) and held under REF_DEAR: { average, the
--- window's hours }, or nil with fewer than 3 prices in 24 hours. A window of `hours` holding fewer than 3 reaches back to
+-- window's hours }, or PackRef's with fewer than 3 prices in 24 hours. A window of `hours` holding fewer than 3 reaches back to
 -- the third newest. usual: the item's usual price at endT, nil when none is known
 local function RefOf(key, endT, hours, records, usual)
     local steps = OthersSteps(key, endT, records)
@@ -306,7 +318,7 @@ local function RefOf(key, endT, hours, records, usual)
             end
         end
     end
-    if not third or third < endT - REF_MAX_HOURS * 3600 then return nil end
+    if not third or third < endT - REF_MAX_HOURS * 3600 then return PackRef(key, endT, usual) end
     local since = math_min(endT - hours * 3600, third)
     local prices, weight = {}, 0 -- { price, the seconds it stood }
     for i, step in ipairs(steps) do
@@ -398,8 +410,8 @@ local function RollupPrice(f)
 end
 
 -- The last price ForeverFreeMarket saw of an item (FRV-48, Auctionator's last price before): the cheapest price of its
--- newest record that has one, the per-scan records of 72 hours first, then the daily rollups of 60 days; nil when
--- nothing in 60 days had a price. Cached until the data changes (FM.RowsVersion)
+-- newest record that has one, the per-scan records of 72 hours first, then the daily rollups of 60 days or a later day of
+-- the Market Data (FRV-817); nil when nothing in 60 days had a price. Cached until the data changes (FM.RowsVersion)
 local LAST_DAYS = FM.LIMITS.rollupDays
 local lastCache, lastVersion = {}, nil
 -- The newest price of the records (FM.DetailRecords), nil when none has one
@@ -427,14 +439,18 @@ function FM.LastPrice(key)
             price = NewestPrice(FM.DetailRecords(item), key)
         end
     end
-    if not price and item and item.r then
+    if not price then
         local today = math_floor((FM.Now() - FM.EPOCH) / 86400)
         local newest
-        for roll in string_gmatch(item.r, "[^;]+") do
+        for roll in string_gmatch(item and item.r or "", "[^;]+") do
             local f = FM.Split(roll, ",")
             local day = Dec(string_sub(f[1], 2))
             local p = day and day >= today - LAST_DAYS and RollupPrice(f)
             if p and (not newest or day > newest) then newest, price = day, p end
+        end
+        if FM.PackLast then
+            local p, day = FM.PackLast(key)
+            if p and (not newest or day > newest) then price = p end
         end
     end
     lastCache[key] = price or false
@@ -635,4 +651,4 @@ TC.AH_CUT, TC.MARGIN, TC.BATCH, TC.HISTORY_MIN, TC.WINDOW_12H = AH_CUT, MARGIN, 
 TC.CLEAN_GAP, TC.MIN_COVER, TC.VENDOR_MIN_PROFIT, TC.FLIP_SLICE = CLEAN_GAP, MIN_COVER, VENDOR_MIN_PROFIT, FLIP_SLICE
 TC.DecS, TC.Minutes, TC.FpView, TC.PlanView, TC.RecordView = DecS, Minutes, FpView, PlanView, RecordView
 TC.RecordIndex, TC.RefOf, TC.NewestPrice, TC.SellPrice = RecordIndex, RefOf, NewestPrice, SellPrice
-TC.MAX_DEPTH, TC.MaterialUnit = MAX_DEPTH, MaterialUnit
+TC.MAX_DEPTH, TC.MaterialUnit, TC.ApproxLadder = MAX_DEPTH, MaterialUnit, ApproxLadder

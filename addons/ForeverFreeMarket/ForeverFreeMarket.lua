@@ -18,6 +18,8 @@ end)
 
 -- The last of the AddOn's handlers of it: the others end the visit's work in the bucket of the open house (core/House.lua)
 FM.On("AUCTION_HOUSE_CLOSED", FM.LeaveHouse)
+-- Your own snapshot back in place of the Market Data's (scan/MarketData.lua, FRV-817), once the others are done with it
+FM.On("PLAYER_LOGOUT", FM.PackLogout)
 -- And of the logout: the others write into the saved data, which must stay within what the game can load
 -- (core/SavedLimit.lua, FRV-1174)
 FM.On("PLAYER_LOGOUT", FM.SavedLogout)

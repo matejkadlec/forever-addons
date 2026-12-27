@@ -467,18 +467,18 @@ end
 function FM.WatchCheckSnapshot(now)
     if FM.MarketEnabled and not FM.MarketEnabled() then return nil end
     local r = FM.R and FM.R()
-    local list = r and r.watchlist
-    if not (r and type(r.last) == "table" and r.last.t and type(list) == "table" and next(list)) then return nil end
+    local list, last = r and r.watchlist, FM.OwnLast(r) -- (never the Market Data's: hours old, no news for a watch)
+    if not (last and last.t and type(list) == "table" and next(list)) then return nil end
     now = now or FM.Now()
-    local view = FM.FpView(r.last)
-    local source = r.last.source == "api" and "feed" or "scan"
+    local view = FM.FpView(last)
+    local source = last.source == "api" and "feed" or "scan"
     local hits, quiet = {}, Quiet()
     for key, w in pairs(list) do
         local info = view.Get(key)
-        local hit = FM.WatchCheck(key, w, info and info.ladder or nil, r.last.t, source, now, quiet)
+        local hit = FM.WatchCheck(key, w, info and info.ladder or nil, last.t, source, now, quiet)
         if hit then hits[#hits + 1] = hit end
     end
-    FM.WatchNotify(hits, source, r.last.t, now)
+    FM.WatchNotify(hits, source, last.t, now)
     if FM.WatchChanged then FM.WatchChanged() end
     return hits
 end
@@ -508,14 +508,15 @@ function FM.WatchCheckNow(key, now)
     if not (w and r) then return nil end
     now = now or FM.Now()
     local live = (FM.HomeLive("live") or {})[key]
-    local snapT = type(r.last) == "table" and tonumber(r.last.t) or nil
+    local last = FM.OwnLast(r)
+    local snapT = last and tonumber(last.t) or nil
     local hit, source, dataT
     if type(live) == "table" and tonumber(live.t) and (not snapT or live.t >= snapT) then
         source, dataT = "search", live.t
         hit = FM.WatchCheck(key, w, live.ladder, dataT, source, now, Quiet())
     elseif snapT then
-        local info = FM.FpView(r.last).Get(key)
-        source, dataT = r.last.source == "api" and "feed" or "scan", snapT
+        local info = FM.FpView(last).Get(key)
+        source, dataT = last.source == "api" and "feed" or "scan", snapT
         hit = FM.WatchCheck(key, w, info and info.ladder or nil, dataT, source, now, Quiet())
     end
     FM.WatchNotify(hit and { hit } or {}, source, dataT, now)

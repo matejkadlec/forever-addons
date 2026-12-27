@@ -351,7 +351,7 @@ GUIDE.commands = {
     { word = "scan", text = "Deep scan now (AH open, once per 15 min)", level = "first" },
     { word = "scanlog", args = "[n]", text = "The last deep scan attempts (10 without n): what the AH was busy with and what came back", level = "debug" },
     { word = "perf", args = "[on|off]", text = "What started the last computings of the marketplace, with Auto-refresh on or off and whether each made a new Picks plan; how long the last one and the last gear scoring took, step by step, and the last ones by kind and by what started them; on: a chat line after each one", level = "debug" },
-    { word = "debug", args = "layout", text = "Lists every text that reaches past the edge of a window you have open", level = "debug" },
+    { word = "debug", args = "layout|market", text = "layout: lists every text that reaches past the edge of a window you have open; market: whether the Market Data AddOn's prices are used, of which Auction House, or why not", level = "debug" },
     { word = "share", args = "[probe]", text = "Shared market data: whether sharing is on and the channel joined, what was sent and received and how many players were heard; probe tests how many messages the game lets through", level = "debug" },
     { word = "exclude", usage = "exclude / include", args = "<item links or IDs>",
         text = "Ignore items in the marketplace and its picks (or right-click a row > Ignore this item)", level = "more" },
@@ -467,8 +467,8 @@ GUIDE.steps = {
 -- CurseForge has no feed); FM.GuideWordText picks one
 GUIDE.words = {
     { id = "snapshot", word = "Latest snapshot",
-        text = "How old the newest market data is: the latest deep scan at the Auction House.",
-        feed = "How old the newest market data is: a deep scan at the Auction House or a Battle.net snapshot from the feed, whichever is newer." },
+        text = "How old the newest market data is: the latest deep scan at the Auction House, or the Market Data AddOn's prices (from Blizzard's Battle.net API) when they are 12 hours newer.",
+        feed = "How old the newest market data is: a deep scan at the Auction House or a Battle.net snapshot from the feed, whichever is newer, or the Market Data AddOn's prices (from Blizzard's Battle.net API) when they are 12 hours newer." },
     { id = "deepScan", word = "Deep scan",
         text = "Reads every auction of the AH at once and saves it for the marketplace, the picks and the item tooltips (and Auctionator's prices when that option is on). The server allows one every 15 minutes. Also /ffm scan." },
     { id = "c8", word = "C/8h",

@@ -439,6 +439,12 @@ function BUILD.About(tab)
     SP.infoText = Text(g, AUTHOR_LINE .. "\nVersion ?\nRealm: ?\nItems tracked: ?", "GameFontHighlight")
     EndGroup(g)
 
+    -- the Market Data AddOn (FRV-817, scan/MarketData.lua): where its prices come from and whether they are used; Refresh
+    -- fills it, two lines of room for why not
+    g = Group(tab, "Market Data")
+    SP.packText = Text(g, SP.PACK_SOURCE .. "\n?\n?")
+    EndGroup(g)
+
     -- how near the saved file is to what the game can load (FRV-1174, core/SavedLimit.lua); Refresh fills it, eight lines
     -- of room for the warning's with two realms named by their characters
     g = Group(tab, "Saved data")

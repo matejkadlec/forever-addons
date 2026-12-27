@@ -222,7 +222,8 @@ local function Footer(mode, breakEven, usual, watched)
     return HINT .. table.concat(parts, "  ·  ") .. "|r", HINT .. table.concat(legend, "  ·  ") .. "|r"
 end
 
--- C/8h and C/24h of the item: its row in the market table's pass (the measured rate), else its own records
+-- C/8h and C/24h of the item: its row in the market table's pass (the measured rate), else its own records, else the
+-- Market Data's days (FRV-817)
 local function Circulation(key)
     local trade = FM.trade
     for _, list in ipairs({ trade and trade.crafts, trade and trade.learn, trade and trade.vendor, trade and trade.flips }) do
@@ -230,19 +231,24 @@ local function Circulation(key)
             if row.key == key and type(row.sold12) == "number" then return row.sold12 * 8 / 12, row.sold12 * 2 end
         end
     end
-    local perDay = FM.SoldPerDay and FM.SoldPerDay(key)
+    local perDay = FM.SoldPerDay and FM.SoldPerDay(key) or FM.PackPerDay and FM.PackPerDay(key)
     if type(perDay) == "number" then return perDay / 3, perDay end
     return nil
 end
 
--- Under the chart: the item now (others' cheapest and the units listed in the latest record), the usual price, the
+-- Under the chart: the item now (others' cheapest and the units listed in the latest record, or in the Market Data with its
+-- age for an item without one), the usual price, the
 -- 3 day range, C/8h and C/24h
 local function InfoText(key, usual, usualDays)
     local parts = {}
     local f = FM.LatestRecord(key)
     local now = f and FM.OthersMin(f, key)
     local listed = f and FM.Dec(f[3])
+    local item, pack = nil, nil
+    if not f and FM.PackItem then item, pack = FM.PackItem(key) end
+    if item then now, listed = item.min, item.qty or 0 end
     parts[#parts + 1] = "Now " .. (now and Coins(now) or "-") .. (listed and (GREY .. ", " .. Count(listed) .. " listed|r") or "")
+        .. (item and (GREY .. " (" .. FM.FormatAge(FM.Now() - pack.t) .. " ago)|r") or "")
     parts[#parts + 1] = "Usual " .. (usual and (Coins(usual) .. GREY .. FM.UsualDaysText(usualDays) .. "|r") or (GREY .. "-|r"))
     local lo, hi, n = FM.PriceRange3d(key)
     parts[#parts + 1] = "3 days " .. (lo and (Coins(lo) .. " - " .. Coins(hi) .. GREY .. string_format(" (%d scan%s)", n, n == 1 and "" or "s") .. "|r") or (GREY .. "-|r"))

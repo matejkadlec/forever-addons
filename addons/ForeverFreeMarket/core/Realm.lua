@@ -363,3 +363,26 @@ function FM.R()
     if FM.houseScope and r then return FM.HouseView(r) end
     return r
 end
+
+---------------------------------------------------------------- your own newest snapshot
+
+-- R.last is the newest prices: your scan's or the Data Feed's, or for the session a stand-in made of the Market Data's
+-- (source "pack", scan/MarketData.lua, FRV-817), which keeps yours in its field own. What must be yours asks here: the scan
+-- the next one is compared with, the listings your auctions stand among, what the price watches check. nil without one
+function FM.OwnLast(r)
+    local last = type(r) == "table" and r.last
+    if type(last) == "table" and last.source == "pack" then last = last.own end
+    return type(last) == "table" and last or nil
+end
+
+FM.STAND_IN_AGE = 12 * 3600 -- the Market Data's prices stand in for a snapshot this much older than they are
+
+-- A snapshot of yours that came in: the newest prices from now on, or behind a stand-in that much newer than it
+function FM.KeepLast(r, last)
+    local now = r.last
+    if type(now) == "table" and now.source == "pack" and now.t - last.t >= FM.STAND_IN_AGE then
+        now.own = last
+    else
+        r.last = last
+    end
+end

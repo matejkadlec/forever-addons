@@ -871,10 +871,10 @@ function FM.ComputeFarm(onDone, why)
     local usuals, buyers = {}, {}
     local function ReadMarket(key)
         local item = type(r.items) == "table" and r.items[key]
-        local records = item and FM.DetailRecords and FM.DetailRecords(item) or nil
+        local records = FM.DetailRecords and FM.DetailRecords(item) or nil
         usuals[key] = FM.UsualPrice and FM.UsualPrice(key, now, records) or false
         local ok, out
-        if records and FM.Buyers then ok, out = pcall(FM.Buyers, records, nowMinutes) end
+        if records and FM.Buyers then ok, out = pcall(FM.Buyers, records, nowMinutes, key) end
         buyers[key] = ok and type(out) == "table" and type(out.perDay) == "number" and out.perDay or false
     end
     local function Usual(key)

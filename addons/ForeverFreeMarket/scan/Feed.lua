@@ -124,7 +124,12 @@ local function Import(data)
     end
     table_sort(snapshots, function(a, b) return a.t < b.t end)
     local last = type(data.last) == "table" and type(data.last.t) == "number" and type(data.last.fp) == "table" and data.last or nil
-    if #snapshots == 0 and not (last and last.t > ((r.last and r.last.t) or 0)) then return end
+    -- newer than your own snapshot (behind the Market Data's stand-in, FM.OwnLast)
+    local function Newer()
+        local own = FM.OwnLast(r)
+        return last ~= nil and last.t > (own and own.t or 0)
+    end
+    if #snapshots == 0 and not Newer() then return end
 
     local game = LatestGameScan(r)
     local nowMinutes = MinutesOf(FM.Now())
@@ -135,9 +140,10 @@ local function Import(data)
 
     local function Finish()
         -- checked again: a deep scan may have finished in the meantime
-        if last and last.t > ((r.last and r.last.t) or 0) then
-            r.last = { t = last.t, fp = TagOwn(last.fp), source = "api", gear = GearOf(last) }
-            if FM.RecordVariantDay then FM.RecordVariantDay(r.last) end -- each variant's price of the day (FRV-744)
+        if Newer() then
+            local new = { t = last.t, fp = TagOwn(last.fp), source = "api", gear = GearOf(last) }
+            FM.KeepLast(r, new)
+            if FM.RecordVariantDay then FM.RecordVariantDay(new) end -- each variant's price of the day (FRV-744)
         end
         local newest = imported
         for _, s in ipairs(snapshots) do

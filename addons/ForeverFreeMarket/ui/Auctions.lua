@@ -207,15 +207,15 @@ end
 -- is not known, { unit, units } each, cheapest first), variant (judged on the row's variant only), answer (a search's: the
 -- live entry, its kind and its listings one by one) }, nil with none. cache keeps the snapshot's parsed fingerprints per key
 local function ViewOf(row, r, cache)
-    local key = row.key
-    local snapT = type(r.last) == "table" and IsNumber(r.last.t) and r.last.t or nil
+    local key, last = row.key, FM.OwnLast(r) -- (the Market Data's prices cannot tell yours from others', FRV-817)
+    local snapT = last and IsNumber(last.t) and last.t or nil
     -- the newer of the last full search answer and the first batch of a longer one; of a row's variant also one of it alone
     -- (a first batch not sorted by price is no view: the last full answer, else the snapshot)
     local bonus = row.variants and row.bonus or nil
     local search, searchT = FM.LiveAnswer(key, bonus, 0)
     if search and Unsorted(search) then search, searchT = FM.LiveAnswer(key, bonus) end
     if search and snapT and searchT < snapT then search = nil end
-    local source = r.last and (r.last.source == "api" and "feed" or (r.last.source == "rep" and "other" or "scan")) or "scan"
+    local source = last and (last.source == "api" and "feed" or (last.source == "rep" and "other" or "scan")) or "scan"
     if row.variants then
         -- an item whose "of the ..." variants share its listings: the listings of the row's variant only
         if row.bonus == nil then return nil end
@@ -226,9 +226,9 @@ local function ViewOf(row, r, cache)
                 unread = search.unread or {}, variant = true, answer = search }
         end
         if not (snapT and FM.GearListings) then return nil end
-        local hasGear = type(r.last.gear) == "table" and type(r.last.gear[key]) == "string"
+        local hasGear = type(last.gear) == "table" and type(last.gear[key]) == "string"
         local levels, unread = {}, {}
-        for _, g in ipairs(FM.HouseListings(key) or {}) do
+        for _, g in ipairs(FM.HouseListings(key, last) or {}) do
             if IsNumber(g.buyout) then
                 -- no variant read for it (or the snapshot read none of the item): not known whose variant it is
                 if not hasGear or g.variant == "" then
@@ -255,7 +255,7 @@ local function ViewOf(row, r, cache)
     local cached = cache[key]
     if cached ~= nil then return cached or nil end
     local byUnit, order = {}, {}
-    local fps = type(r.last.fp) == "table" and r.last.fp[key]
+    local fps = type(last.fp) == "table" and last.fp[key]
     for tag, c, b in string_gmatch(type(fps) == "string" and fps or "", "([^:,]*):([^:,]*):([^:,]*):%d*") do
         local count, buyout = FM.Dec(c) or 1, FM.Dec(b) or 0
         if tag ~= "@" and count > 0 then
@@ -770,9 +770,9 @@ function FM.AuctionsRows(now)
 
     -- Total: your running units of each item; the summary
     local total = {}
+    local last = FM.OwnLast(r)
     local info = { running = 0, units = 0, value = 0, sold = 0, soldMoney = 0, expired = 0, undercut = 0,
-        readT = readT, part = readT and snap.part, viewT = type(r.last) == "table" and IsNumber(r.last.t) and r.last.t or nil,
-        viewSource = type(r.last) == "table" and r.last.source or nil }
+        readT = readT, part = readT and snap.part, viewT = last and IsNumber(last.t) and last.t or nil, viewSource = last and last.source or nil }
     for _, row in ipairs(out) do
         if row.state == "run" then
             total[row.key] = (total[row.key] or 0) + row.units

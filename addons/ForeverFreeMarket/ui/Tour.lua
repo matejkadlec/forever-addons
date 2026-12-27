@@ -482,7 +482,8 @@ function FM.TourWorld()
     local w = { anchors = {}, keys = {} }
     w.ah = FM.ahOpen == true
     local r = FM.realm
-    w.snapshot = type(r) == "table" and type(r.last) == "table" and type(r.last.t) == "number" or false
+    local last = FM.OwnLast(r)
+    w.snapshot = last ~= nil and type(last.t) == "number"
     w.scans = type(r) == "table" and type(r.scans) == "table" and #r.scans or 0 -- the scan log's lines
     w.scanText = w.ah and ScanText() or nil
     local s = FM.GetSettings and FM.GetSettings() or {}

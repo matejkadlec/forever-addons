@@ -1182,7 +1182,7 @@ function FM.TipDemand(key)
     local now = trade and trade.nowMinutes or math_floor(((FM.Now and FM.Now() or 0) - (FM.EPOCH or 0)) / 60)
     local r = FM.R and FM.R()
     if r and FM.Buyers and FM.DetailRecords then
-        local ok, b = pcall(FM.Buyers, FM.DetailRecords(r.items and r.items[key]), now)
+        local ok, b = pcall(FM.Buyers, FM.DetailRecords(r.items and r.items[key]), now, key)
         if ok and type(b) == "table" and b.perDay then d.perDay, d.estimated = b.perDay, b.oldStyle and true or nil end
     end
     if demand.book == nil and FM.ListingsRecord then
