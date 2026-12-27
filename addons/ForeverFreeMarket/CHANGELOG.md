@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.243.0
+## 1.243.1
 
 - Internal: the code of Selling in smaller files
 

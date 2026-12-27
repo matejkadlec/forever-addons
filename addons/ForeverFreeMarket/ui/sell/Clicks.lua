@@ -1,3 +1,20 @@
+local _, FM = ...
+
+-- What a click does on Selling: a row, a line of the listings panel, Post and Confirm; the check of a row's price
+-- (what the files of ui/sell/ share: the first of these, Rows.lua)
+
+local type = type
+local ipairs = ipairs
+local pcall = pcall
+local tostring = tostring
+local math_min = math.min
+
+local SP = FM.SellParts
+local RED, ORANGE, PAGE_WAIT, Page, Shows, S, Name = SP.RED, SP.ORANGE, SP.PAGE_WAIT, SP.Page, SP.Shows, SP.S, SP.Name
+local IdOf, Held, Stack, Location, Kind, AskedSince, FreshAge = SP.IdOf, SP.Held, SP.Stack, SP.Location, SP.Kind, SP.AskedSince, SP.FreshAge
+local Hours, RowOf, Holds, MaxUnits, TakesBid, StartCheck, Note = SP.Hours, SP.RowOf, SP.Holds, SP.MaxUnits, SP.TakesBid, SP.StartCheck, SP.Note
+local ConfirmStillHolds, PostState, PriceUnder, UpdateBar = SP.ConfirmStillHolds, SP.PostState, SP.PriceUnder, SP.UpdateBar
+
 -- Asks the AH for the listings of a row's item now (through the queue the sniper shares); anew: a new search, also when the
 -- price is fresh (Refresh)
 local function Check(id, anew)
@@ -257,3 +274,5 @@ function FM.SellPostBlocked()
     UpdateBar()
 end
 
+-- Handed on to the files after this one
+SP.Check, SP.PostClicked, SP.HideBlizzardWarning = Check, PostClicked, HideBlizzardWarning

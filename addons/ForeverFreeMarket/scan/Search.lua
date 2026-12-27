@@ -356,7 +356,7 @@ local function Live(key, rows, full, kind, bids, upTo, sent)
     Watched(key, entry.ladder)
     -- the Flip tab's row of the item is judged on it at once, as Picks judges it (FRV-390, trade/calc/)
     FlipsFollow(key)
-    if FM.SellSearched then FM.SellSearched(key) end -- the Sell tab prices the item from it (FRV-50, ui/Sell.lua)
+    if FM.SellSearched then FM.SellSearched(key) end -- the Sell tab prices the item from it (FRV-50, ui/sell/Events.lua)
     if FM.BuySearched then FM.BuySearched(key, nil, sent) end -- the Buy tab's row and listings (FRV-97, ui/buy/Frames.lua)
     if FM.AuctionsChanged then FM.AuctionsChanged(key) end -- Undercut and Ahead of your auctions of it (FRV-136)
 end

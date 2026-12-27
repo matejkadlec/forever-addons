@@ -1,3 +1,18 @@
+local _, FM = ...
+
+-- The frames of Selling's bar with their tooltips, Refresh and the listings panel
+-- (what the files of ui/sell/ share: the first of these, Rows.lua)
+
+local type = type
+local ipairs = ipairs
+local tonumber = tonumber
+local string_format = string.format
+
+local SP = FM.SellParts
+local HOURS, LENGTHS, PRICE_NAME, BID_NAME, Shows, S, Held = SP.HOURS, SP.LENGTHS, SP.PRICE_NAME, SP.BID_NAME, SP.Shows, SP.S, SP.Held
+local Location, Hours, LengthWhy, RowOf, MaxUnits, SETS_PRICE, UpdateBar = SP.Location, SP.Hours, SP.LengthWhy, SP.RowOf, SP.MaxUnits, SP.SETS_PRICE, SP.UpdateBar
+local Check, PostClicked = SP.Check, SP.PostClicked
+
 ---------------------------------------------------------------- the bar's frames
 
 local function Text(parent, font)
@@ -214,4 +229,3 @@ function FM.SellShowBar()
     if S.check and S.check.late and S.check.id == S.selected and Shows() then Check(S.selected) end
     UpdateBar()
 end
-

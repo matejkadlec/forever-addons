@@ -1,4 +1,4 @@
--- ForeverFreeMarket ui/Sell.lua with trade/calc/SellShare.lua's FM.SellListAt / FM.SellDuration: the Sell tab (FRV-50).
+-- ForeverFreeMarket ui/sell/ with trade/calc/SellShare.lua's FM.SellListAt / FM.SellDuration: the Sell tab (FRV-50).
 -- Rules:
 --   * one row per item of your bags that can go to the AH: soulbound, bind on pickup and quest items never show; the
 --     units of all its stacks summed, the bank's in the row tooltip
@@ -41,7 +41,7 @@ local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "scan/Search.lua",
     "scan/SearchQueue.lua", "trade/sources/", "trade/Week.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/Crafts.lua", "trade/Cost.lua",
-    "trade/Variants.lua", "ui/Filters.lua", "ui/sell/", "ui/Sell.lua" }
+    "trade/Variants.lua", "ui/Filters.lua", "ui/sell/" }
 local LEATHER, SWORD, HEARTH, BOP, LINEN = 2318, 2488, 6948, 9999, 2589
 local NOW_MINUTES = 400000
 -- name, stack size, vendor sell price, bind type (1 = bind on pickup)

@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- The posts Selling (ui/Sell.lua) has sent to the AH, and the bar's message (FRV-1039). A post is sent and nothing waits for
+-- The posts Selling (ui/sell/) has sent to the AH, and the bar's message (FRV-1039). A post is sent and nothing waits for
 -- its answer: the row moves on and the next post can go. What became of it is told by your bags alone, for no event of the AH
 -- names a post: its units leave them, then it is posted.
 --   * FM.SellSent(post) once the call went out: the bar says "Sent: 20 Light Leather at 2s 4c for 8h."
@@ -257,7 +257,7 @@ function FM.SellAskTouched()
     FM.SearchRequest(h.key, kind, "sell", true, told, true, bonus)
 end
 
--- Once a second (ui/Sell.lua): a post whose units are still in the bags after its time
+-- Once a second (Events.lua): a post whose units are still in the bags after its time
 function FM.SellSentTick()
     FM.SellAskTouched()
     if not T.sent[1] then return end

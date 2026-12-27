@@ -1,3 +1,20 @@
+local _, FM = ...
+
+-- What Selling's Post does now and why (PostState): the bar's form of the selected row, the check of its price, the guards
+-- (what the files of ui/sell/ share: the first of these, Rows.lua)
+
+local type = type
+local pcall = pcall
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local string_format = string.format
+
+local SP = FM.SellParts
+local ORANGE, CUT, ARM_WAIT, LOW_SHARE, SINGLE_FLOOR, MOVED_WAIT, S = SP.ORANGE, SP.CUT, SP.ARM_WAIT, SP.LOW_SHARE, SP.SINGLE_FLOOR, SP.MOVED_WAIT, SP.S
+local IsNumber, VendorPays, Gold, Holdings, Held, Stack, Location = SP.IsNumber, SP.VendorPays, SP.Gold, SP.Holdings, SP.Held, SP.Stack, SP.Location
+local Kind, AskedSince, Deposit, ProfitOf, Row, HouseOwn, EstimateWhy = SP.Kind, SP.AskedSince, SP.Deposit, SP.ProfitOf, SP.Row, SP.HouseOwn, SP.EstimateWhy
+
 ---------------------------------------------------------------- the post bar
 
 local function RowOf(id)
@@ -248,3 +265,6 @@ local function BarNumbers(form, kind, loc)
 end
 FM.SellBarNumbers = BarNumbers -- for the tests
 
+-- Handed on to the files after this one
+SP.RowOf, SP.TakesBid, SP.FillForm, SP.PriceAge, SP.PostState, SP.BarNumbers, SP.Holds = RowOf, TakesBid, FillForm, PriceAge, PostState, BarNumbers, Holds
+SP.MaxUnits, SP.StartCheck, SP.Note, SP.ConfirmStillHolds = MaxUnits, StartCheck, Note, ConfirmStillHolds

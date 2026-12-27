@@ -1,3 +1,17 @@
+local _, FM = ...
+
+-- Selling's columns, its row tooltip with the hints under it, and the text of an empty list
+-- (what the files of ui/sell/ share: the first of these, Rows.lua)
+
+local ipairs = ipairs
+local math_floor = math.floor
+local math_min = math.min
+local string_format = string.format
+
+local SP = FM.SellParts
+local GREY, RED, ORANGE, GREEN, LABEL, HEAD, HOURS = SP.GREY, SP.RED, SP.ORANGE, SP.GREEN, SP.LABEL, SP.HEAD, SP.HOURS
+local IsNumber, Money, Name, QualityName, Deposit = SP.IsNumber, SP.Money, SP.Name, SP.QualityName, SP.Deposit
+
 ---------------------------------------------------------------- columns
 
 local function Hours(duration)
@@ -159,3 +173,5 @@ function FM.SellEmptyText()
     return "Nothing in your bags can go to the AH (soulbound, quest and bind on pickup items never can)."
 end
 
+-- Handed on to the files after this one
+SP.EstimateWhy, SP.Hours, SP.LengthWhy = EstimateWhy, Hours, LengthWhy

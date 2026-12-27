@@ -1,3 +1,19 @@
+local _, FM = ...
+
+-- How Selling's listings panel and its bar are drawn from the selected row (UpdatePanel, UpdateBar)
+-- (what the files of ui/sell/ share: the first of these, Rows.lua)
+
+local type = type
+local ipairs = ipairs
+local tostring = tostring
+local tonumber = tonumber
+local math_max = math.max
+
+local SP = FM.SellParts
+local GREY, RED, GREEN, SINGLE_FLOOR, BID_LINE_X, S, IsNumber = SP.GREY, SP.RED, SP.GREEN, SP.SINGLE_FLOOR, SP.BID_LINE_X, SP.S, SP.IsNumber
+local Money, QualityName, Holdings, Location, Kind, AskedSince, RowOf = SP.Money, SP.QualityName, SP.Holdings, SP.Location, SP.Kind, SP.AskedSince, SP.RowOf
+local TakesBid, FillForm, PriceAge, PostState, BarNumbers = SP.TakesBid, SP.FillForm, SP.PriceAge, SP.PostState, SP.BarNumbers
+
 ---------------------------------------------------------------- the listings panel (FRV-734)
 
 -- The lines a click sets the bar's price from: 1c under another's, yours at its own price (line.state, FM.BuyListingLines)
@@ -173,3 +189,5 @@ local function UpdateBar()
 end
 FM.SellUpdateBar = UpdateBar
 
+-- Handed on to the files after this one
+SP.PriceUnder, SP.UpdateBar, SP.SETS_PRICE = PriceUnder, UpdateBar, SETS_PRICE

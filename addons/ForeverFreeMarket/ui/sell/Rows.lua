@@ -48,11 +48,9 @@ local ipairs = ipairs
 local pairs = pairs
 local pcall = pcall
 local tostring = tostring
-local tonumber = tonumber
 local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
-local string_format = string.format
 
 local GREY = "|cFF9D9D9D"
 local RED = "|cFFFF5555"
@@ -94,6 +92,10 @@ end
 -- answer changed that price or that length (moved: which); panel = the listings panel
 local S = { selected = nil, form = nil, sentAt = nil, confirm = nil, armed = nil, note = nil, bar = nil, holdings = nil }
 FM.sellState = S -- for the tests
+
+-- What the files of ui/sell/ hand on to the ones after them: this is the first (Sent.lua alone stands before it)
+local SP = {}
+FM.SellParts = SP
 
 local function IsNumber(v)
     return type(v) == "number" and not FM.IsSecret(v) and v == v
@@ -363,3 +365,10 @@ function FM.SellTabRows()
     return rows
 end
 
+-- Handed on to the files after this one
+SP.GREY, SP.RED, SP.ORANGE, SP.GREEN, SP.LABEL, SP.HEAD, SP.HOURS = GREY, RED, ORANGE, GREEN, LABEL, HEAD, HOURS
+SP.IsNumber, SP.Money, SP.Name, SP.QualityName, SP.Deposit, SP.CUT, SP.ARM_WAIT = IsNumber, Money, Name, QualityName, Deposit, CUT, ARM_WAIT
+SP.LOW_SHARE, SP.SINGLE_FLOOR, SP.MOVED_WAIT, SP.S, SP.VendorPays, SP.Gold, SP.Holdings = LOW_SHARE, SINGLE_FLOOR, MOVED_WAIT, S, VendorPays, Gold, Holdings
+SP.Held, SP.Stack, SP.Location, SP.Kind, SP.AskedSince, SP.ProfitOf, SP.Row = Held, Stack, Location, Kind, AskedSince, ProfitOf, Row
+SP.HouseOwn, SP.BID_LINE_X, SP.PAGE_WAIT, SP.Page, SP.Shows, SP.IdOf, SP.FreshAge = HouseOwn, BID_LINE_X, PAGE_WAIT, Page, Shows, IdOf, FreshAge
+SP.LENGTHS, SP.PRICE_NAME, SP.BID_NAME = LENGTHS, PRICE_NAME, BID_NAME

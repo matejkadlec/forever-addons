@@ -1,4 +1,4 @@
--- ForeverFreeMarket's Selling beside the AH's own Sell page: the listings panel (FRV-734, ui/Sell.lua on ui/Listings.lua) and a
+-- ForeverFreeMarket's Selling beside the AH's own Sell page: the listings panel (FRV-734, ui/sell/ on ui/Listings.lua) and a
 -- bag item given to Blizzard's page (FRV-733). The whole AddOn loaded as the client loads it, on a clock the test steps,
 -- with a stubbed AH that answers a search 0.4 s later and money boxes that tell of a change after the write, as Blizzard's
 -- do (MoneyInputFrame_OnTextChanged).

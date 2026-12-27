@@ -1,3 +1,16 @@
+local _, FM = ...
+
+-- What Selling follows: the answers of searches, the bags, the AH's events, the bar's clock, and a bag item given to the AH's Sell page
+-- (what the files of ui/sell/ share: the first of these, Rows.lua)
+
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local pcall = pcall
+
+local SP = FM.SellParts
+local Page, Shows, S, Holdings, ConfirmStillHolds, UpdateBar, HideBlizzardWarning = SP.Page, SP.Shows, SP.S, SP.Holdings, SP.ConfirmStillHolds, SP.UpdateBar, SP.HideBlizzardWarning
+
 ---------------------------------------------------------------- events
 
 -- The answer of a search of an item you hold (scan/Search.lua): its row is priced from it

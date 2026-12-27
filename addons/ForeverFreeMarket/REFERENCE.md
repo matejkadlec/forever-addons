@@ -5550,10 +5550,10 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   on a dearer price and no refused auction. Not yet verified in game: `SendBrowseQuery` from AddOn code and the browse
   events (`docs/forever-api-notes.md`)
 
-## Sell tab (1.72, FRV-50: ui/Sell.lua, ui/Listings.lua, scan/SearchQueue.lua, trade/Variants.lua)
+## Sell tab (1.72, FRV-50: ui/sell/, ui/Listings.lua, scan/SearchQueue.lua, trade/Variants.lua)
 
 What you hold in your bags with a price to list at, and the button that posts it: since 1.218 (FRV-808) the tab "Selling" of
-the Auction House window (`ui/ah/SellPage.lua`), until 1.217 a tab of the marketplace; below still "the Sell tab". `ui/Sell.lua` holds the tab's columns, rows, row tooltip, texts and the
+the Auction House window (`ui/ah/SellPage.lua`), until 1.217 a tab of the marketplace; below still "the Sell tab". `ui/sell/` holds the tab's columns, rows, row tooltip, texts and the
 post bar as `FM` fields (loaded before the marketplace's files in `ui/table/`, which have only the branches that call
 them).
 
