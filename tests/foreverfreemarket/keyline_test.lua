@@ -6,6 +6,8 @@
 --     FM.Print): the shared file calls the registered function at that place, which prints it and returns nil
 --   * the bindings not loaded yet at the login (no BINDINGS_LOADED / UPDATE_BINDINGS before it and neither binding has
 --     a key): the line is owed and printed once when they load
+--   * a login that still gives a default key (a new player's first one, FRV-908): the line is owed until the keys were
+--     given, so it names them; in combat, where none can be given, until the fight is over
 --   * "Chat line at login with the keys" off (FRV-595): no key line, also no owed one; what a key was taken from, and the
 --     other lines of a problem, always print
 --   * the default keys, once per binding set: U for the marketplace, Y for the sniper window (Z until 1.49), both also
@@ -20,8 +22,12 @@ local ORANGE, YELLOW = "|cFFFF8000", "|cFFFFFF00"
 -- the names Options -> Keybindings shows (GetBindingName); any other action is named by itself
 local NAMES = { TOGGLEACHIEVEMENT = "Achievements", TOGGLECHARACTER2 = "Reputation", MOVEFORWARD = "Move Forward" }
 
--- ForeverFreeMarket alone loaded, with these key bindings ({ action = key }) and actions on keys ({ key = action })
-local function Client(keys, actions)
+-- The flags of a binding set whose default keys were given in an earlier session
+local function Given() return { keyGiven = { account = true }, snipeKeyGiven = { account = true } } end
+
+-- ForeverFreeMarket alone loaded, with these key bindings ({ action = key }) and actions on keys ({ key = action }); flags:
+-- settings of an earlier session
+local function Client(keys, actions, flags)
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "JimsForeverAddOns.lua", "core/Core.lua", "ForeverFreeMarket.lua" })
     env.C_AddOns = {
         GetNumAddOns = function() return 1 end,
@@ -64,6 +70,7 @@ local function Client(keys, actions)
     FM.RegisterSettingsPanel = function() end
     FM.R = function() return {} end
     env.FireEvent("ADDON_LOADED", "ForeverFreeMarket")
+    for flag, value in pairs(flags or {}) do FM.GetSettings()[flag] = value end
     return FM, env
 end
 
@@ -77,22 +84,22 @@ end
 local function Key(k) return ORANGE .. k .. YELLOW end
 
 H.test("key line: one [JFA] line, then the marketplace's current keys in an [FFM] line right under it, no loaded line", function()
-    local _, env = Client({ FOREVERMARKET_TABLE = "U", FOREVERMARKET_SNIPE = "Y" }, {})
+    local _, env = Client({ FOREVERMARKET_TABLE = "U", FOREVERMARKET_SNIPE = "Y" }, {}, Given())
     env.FireEvent("PLAYER_LOGIN")
     H.same(env.printed, { LOADED, Line("press " .. Key("U") .. " to open the marketplace, " .. Key("Y")
         .. " to open the sniper window") }, "printed")
 end)
 
 H.test("key line: keys rebound to N and M read N and M, a binding without a key names its slash command", function()
-    local _, env = Client({ FOREVERMARKET_TABLE = "N", FOREVERMARKET_SNIPE = "M" }, {})
+    local _, env = Client({ FOREVERMARKET_TABLE = "N", FOREVERMARKET_SNIPE = "M" }, {}, Given())
     env.FireEvent("PLAYER_LOGIN")
     H.eq(env.printed[2], Line("press " .. Key("N") .. " to open the marketplace, " .. Key("M") .. " to open the sniper window"),
         "rebound")
-    _, env = Client({ FOREVERMARKET_SNIPE = "Y" }, {})
+    _, env = Client({ FOREVERMARKET_SNIPE = "Y" }, {}, Given())
     env.FireEvent("PLAYER_LOGIN")
     H.eq(env.printed[2], Line("type " .. Key("/ffm") .. " to open the marketplace, press " .. Key("Y")
         .. " to open the sniper window"), "the marketplace without a key")
-    _, env = Client({}, {})
+    _, env = Client({}, {}, Given())
     env.FireEvent("BINDINGS_LOADED") -- loaded before the login: no key is no key
     env.FireEvent("PLAYER_LOGIN")
     H.eq(env.printed[2], Line("type " .. Key("/ffm") .. " to open the marketplace, " .. Key("/ffm snipe")
@@ -101,7 +108,7 @@ end)
 
 H.test("key line: bindings not loaded at the login, the line comes once when they load", function()
     local keys = {}
-    local _, env = Client(keys, {})
+    local _, env = Client(keys, {}, Given())
     env.FireEvent("PLAYER_LOGIN")
     H.same(env.printed, { LOADED }, "nothing known at the login")
     keys.FOREVERMARKET_TABLE, keys.FOREVERMARKET_SNIPE = "U", "Y"
@@ -134,8 +141,7 @@ local CHANGE = " Change it in Options -> Keybindings -> Jim's Forever AddOns."
 
 -- The login of a client with these bindings: the default keys 2 s after the loading screen
 local function Enter(keys, actions, flags)
-    local FM, env = Client(keys, actions)
-    for flag, value in pairs(flags or {}) do FM.GetSettings()[flag] = value end
+    local FM, env = Client(keys, actions, flags)
     env.FireEvent("PLAYER_ENTERING_WORLD")
     env.FlushTimers()
     return FM, env
@@ -204,4 +210,38 @@ H.test("default keys: a binding set with its flags keeps its keys and hears noth
     H.same(env.set, {}, "keys of their own: nothing bound")
     H.same(env.printed, {}, "keys of their own: nothing said")
     H.eq(FM.GetSettings().snipeKeyGiven.account, true, "decided once")
+end)
+
+H.test("key line: a new player's first login names the default keys, after they were given (FRV-908)", function()
+    local PRESS = Line("press " .. Key("U") .. " to open the marketplace, " .. Key("Y") .. " to open the sniper window")
+    local U = Said("The marketplace opens with the key " .. Key("U") .. " now." .. CHANGE)
+    local Y = Said("The sniper window opens and closes with the key " .. Key("Y") .. " now." .. CHANGE)
+    local _, env = Client({}, {})
+    env.FireEvent("BINDINGS_LOADED")
+    env.FireEvent("PLAYER_LOGIN")
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    H.same(env.printed, { LOADED }, "no line yet: it would say to type /ffm")
+    env.FlushTimers()
+    env.FireEvent("UPDATE_BINDINGS")
+    H.same(env.printed, { LOADED, U, Y, PRESS }, "the keys given, then the line with them, once")
+    -- a login in a fight: the keys, and the line, come when it is over
+    _, env = Client({}, {})
+    env.InCombatLockdown = function() return true end
+    env.FireEvent("BINDINGS_LOADED")
+    env.FireEvent("PLAYER_LOGIN")
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.FlushTimers()
+    H.same(env.printed, { LOADED }, "in the fight")
+    env.InCombatLockdown = function() return false end
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    H.same(env.printed, { LOADED, U, Y, PRESS }, "after it")
+    -- a client that takes no binding: the line all the same, with what to type
+    _, env = Client({}, {})
+    env.SetBinding = function() return false end
+    env.FireEvent("BINDINGS_LOADED")
+    env.FireEvent("PLAYER_LOGIN")
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.FlushTimers()
+    H.same(env.printed, { LOADED, Line("type " .. Key("/ffm") .. " to open the marketplace, " .. Key("/ffm snipe")
+        .. " to open the sniper window") }, "no key could be given")
 end)

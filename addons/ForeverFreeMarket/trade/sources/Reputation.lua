@@ -44,32 +44,53 @@ local function StandingOf(text)
     return nil
 end
 
--- ITEM_REQ_REPUTATION as a Lua pattern with the faction and the standing as captures; the English "Requires %s - %s"
--- when the client's has no two plain %s (a format with positions)
-local repPattern
-local function RepPattern()
-    if repPattern then return repPattern end
-    local fmt = ITEM_REQ_REPUTATION
-    if type(fmt) ~= "string" or FM.IsSecret(fmt) or select(2, fmt:gsub("%%s", "")) ~= 2 or fmt:find("%%%d") then
-        fmt = "Requires %s - %s"
+-- The faction's name and the standing's a line gives by ITEM_REQ_REPUTATION; by the English "Requires %s - %s" when the
+-- client's has no two values. The Russian one names the standing first, by positions (FRV-909)
+local repPattern, standingFirst
+local function RepOfFormat(text)
+    if not repPattern then
+        local pattern, order = FM.FormatPattern(ITEM_REQ_REPUTATION)
+        if not pattern or #order ~= 2 then pattern, order = FM.FormatPattern("Requires %s - %s") end
+        repPattern, standingFirst = pattern, order[1] == 2
     end
-    local parts = {}
-    for piece in (fmt .. "%s"):gmatch("(.-)%%s") do
-        parts[#parts + 1] = (piece:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
+    local first, second = string_match(text, repPattern)
+    if standingFirst then return second, first end
+    return first, second
+end
+
+-- A faction's name in the client's language (C_Reputation.GetFactionDataByID, as your standings are named); nil while the
+-- client does not tell it
+local function FactionName(factionID)
+    local name = patternCache.factions[factionID]
+    local api = C_Reputation and C_Reputation.GetFactionDataByID
+    if not name and api then
+        local ok, d = pcall(api, factionID)
+        local read = ok and type(d) == "table" and d.name
+        if type(read) == "string" and read ~= "" and not FM.IsSecret(read) then
+            name = read
+            patternCache.factions[factionID] = read
+        end
     end
-    repPattern = "^" .. table.concat(parts, "(.+)") .. "$"
-    return repPattern
+    return name
 end
 
 -- The reputation one line asks for: the faction's name and the standing (1 to 8); false and the standing for the
 -- merchant's "Requires Friendly with this faction."; nil for another line. A vendor's own condition names the faction in
 -- a sentence, "You must be Honored with the Magram Clan Centaur." (Gorhak's recipes for Carved Centaur Totems, FRV-533):
--- true as the third value, another vendor of the same pattern may not ask for it
+-- true as the third value, another vendor of the same pattern may not ask for it. Both sentences come from a table of the
+-- client's that no global string holds, so in another language they are known by their whole text
+-- (trade/sources/RepSentences.lua, FRV-909); one whose faction the client does not name yet is a line without a faction
 local function RepOfLine(text)
     if type(text) ~= "string" or FM.IsSecret(text) then return nil end
-    local faction, standingText = string_match(text, RepPattern())
+    local faction, standingText = RepOfFormat(text)
     local standing = standingText and StandingOf(standingText)
     if standing then return faction, standing end
+    local sentence = TS.REP_SENTENCES[text]
+    if type(sentence) == "number" then return false, sentence end
+    if sentence then
+        local name = FactionName(sentence[2])
+        return name or false, sentence[1], name ~= nil or nil
+    end
     standingText = string_match(text, "^Requires (.+) with this faction%.?$")
     standing = standingText and StandingOf(standingText)
     if standing then return false, standing end
@@ -101,23 +122,14 @@ end
 FM.RepOfLines = RepOfLines -- for the tests
 
 -- The reputation a pattern item asks for by the client's data (FM.PATTERN_REP, FRV-458): { faction, standing } with the
--- faction's name in the client's language (C_Reputation.GetFactionDataByID, as your standings are named), and true when
+-- faction's name in the client's language (FactionName), and true when
 -- the data has one; nil and true while the client does not name its faction; nil and false for none or an item the
 -- data does not have
 local function DataRep(id)
     local packed = FM.PATTERN_REP and FM.PATTERN_REP[tonumber(id) or -1]
     if type(packed) ~= "number" then return nil, false end
     local factionID, standing = math.floor(packed / 10), packed % 10
-    local name = patternCache.factions[factionID]
-    local api = C_Reputation and C_Reputation.GetFactionDataByID
-    if not name and api then
-        local ok, d = pcall(api, factionID)
-        local read = ok and type(d) == "table" and d.name
-        if type(read) == "string" and read ~= "" and not FM.IsSecret(read) then
-            name = read
-            patternCache.factions[factionID] = read
-        end
-    end
+    local name = FactionName(factionID)
     if not name then return nil, true end
     return { faction = name, standing = standing }, true
 end

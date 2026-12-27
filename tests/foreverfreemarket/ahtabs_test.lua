@@ -597,3 +597,19 @@ H.test("AH title: Blizzard's place on its own tabs and Auctionator's, ours again
     H.same({ w.Page(), (TitlePlace(env)) }, { "Shopping", BLIZZARD_MIDDLE }, "Auctionator's page")
     H.eq(#w.Errors(), 0, "no error")
 end)
+
+H.test("the marketplace already open: a tab opened by its command gets its own pass (FRV-908)", function()
+    local w = World()
+    local FM = w.FM
+    FM.OpenTable("picks")
+    w.Run(0.1)
+    local asked = {}
+    local ensure = FM.TableEnsure
+    FM.TableEnsure = function(...)
+        asked[#asked + 1] = FM.TableTabShown()
+        return ensure(...)
+    end
+    FM.OpenTable("upgrades")
+    H.same(asked, { "upgrades" }, "asked for once, for the tab shown now")
+    FM.TableEnsure = ensure
+end)

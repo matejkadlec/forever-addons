@@ -128,6 +128,29 @@ function FM.IsSecret(value)
     return issecretvalue ~= nil and issecretvalue(value) and true or false
 end
 
+-- One of the client's format strings as a Lua pattern, and which argument each capture is: "Requires %s - %s" gives
+-- "^Requires (.+) %- (.+)$", { 1, 2 }; a language can name the positions, "%2$s ... %1$s" gives { 2, 1 } (FRV-909: the German
+-- client's line of a sold auction does). nil for no text and for one without a place for a value
+function FM.FormatPattern(format)
+    if type(format) ~= "string" or FM.IsSecret(format) then return nil end
+    local function Plain(s) return (s:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")) end
+    local parts, order, at = {}, {}, 1
+    while true do
+        local from, to, position, kind = format:find("%%(%d*%$?)([sd%%])", at)
+        if not from then break end
+        parts[#parts + 1] = Plain(format:sub(at, from - 1))
+        if kind == "%" then
+            parts[#parts + 1] = "%%"
+        else
+            parts[#parts + 1] = kind == "d" and "(%d+)" or "(.+)"
+            order[#order + 1] = tonumber(position:match("^(%d+)%$$")) or #order + 1
+        end
+        at = to + 1
+    end
+    if #order == 0 then return nil end
+    return "^" .. table.concat(parts) .. Plain(format:sub(at)) .. "$", order
+end
+
 -- 12345 copper -> "1g 23s 45c" with coin colored letters
 function FM.FormatMoney(copper)
     if type(copper) ~= "number" then return "?" end

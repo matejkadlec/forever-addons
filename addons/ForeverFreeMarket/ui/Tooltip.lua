@@ -210,13 +210,17 @@ local function KeyOfTooltip(tooltip, data)
     return nil
 end
 
+-- The tooltips that have our lines for the item they show. In a table of our own, never as a field of the tooltip: GameTooltip
+-- handles secret data (docs/forever-api-notes.md, Taint; FRV-908)
+local done = setmetatable({}, { __mode = "k" })
+
 local function OnItemTooltip(tooltip, data)
-    if tooltip.__fmDone or not FM.realm then return end
+    if done[tooltip] or not FM.realm then return end
     local settings = FM.GetSettings()
     if not settings.tooltip then return end
     local key, link = KeyOfTooltip(tooltip, data)
     if not key then return end
-    tooltip.__fmDone = true
+    done[tooltip] = true
     local label, money = AuctionLine(tooltip, key, link)
     if label then
         tooltip:AddDoubleLine(label, WHITE_FONT_COLOR and WHITE_FONT_COLOR:WrapTextInColorCode(money)
@@ -262,7 +266,7 @@ local function OnItemTooltip(tooltip, data)
 end
 
 local function Clear(tooltip)
-    tooltip.__fmDone = nil
+    done[tooltip] = nil
 end
 
 function FM.HookTooltips()

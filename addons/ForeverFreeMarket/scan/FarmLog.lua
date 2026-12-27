@@ -142,14 +142,18 @@ local function Remember(list, guid)
     return false
 end
 
+local SKINNING_LINE = 393 -- Skinning's skill line
+
 -- The skinning skill from ForeverArtisan: the highest of the character's entries (FM.ArtisanEntries in
--- core/Player.lua; since FRV-92 it can have two), the skill only grows
+-- core/Player.lua; since FRV-92 it can have two), the skill only grows. Without its Skinning module, or before it saved the
+-- character, the client's own profession list (FM.GatherSkill, FRV-908)
 local function SkinningSkill()
     local skill = 0
     for _, data in ipairs(FM.ArtisanEntries and FM.ArtisanEntries(_G.ForeverArtisanSkinningDB) or {}) do
         local value = tonumber(data.skill) or 0
         if value > skill then skill = value end
     end
+    if skill == 0 and FM.GatherSkill then return FM.GatherSkill(SKINNING_LINE) end
     return skill
 end
 FM.SkinningSkill = SkinningSkill
@@ -275,17 +279,14 @@ local function OnLootReady()
     end
 end
 
--- "%s dies, you gain %d experience." -> a pattern for the mob name
+-- "%s dies, you gain %d experience." -> a pattern for the mob name, up to the number: what follows it can be longer (a rested
+-- bonus) or bend with it (Russian). The German client's text has positions (FRV-909)
 local xpPattern
 local function XPPattern()
     if xpPattern ~= nil then return xpPattern end
     local format = _G.COMBATLOG_XPGAIN_FIRSTPERSON
-    if type(format) ~= "string" then
-        xpPattern = false
-        return false
-    end
-    local escaped = format:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
-    xpPattern = "^" .. escaped:gsub("%%%%s", "(.+)"):gsub("%%%%d", "%%d+")
+    local pattern = type(format) == "string" and FM.FormatPattern(format:match("^.-%%%d*%$?d") or format)
+    xpPattern = pattern and pattern:sub(1, -2) or false -- without its "$"
     return xpPattern
 end
 

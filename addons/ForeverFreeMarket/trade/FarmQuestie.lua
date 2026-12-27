@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- Farm's reads of the Questie AddOn (out of trade/Farm.lua, which takes them from FM.FarmQuestie): its modules, the NPCs it
--- knows and one field of them, what drops an item, and whether it has read its data yet
+-- knows and one field of them, what drops an item, whether it has read its data yet and whether it ever will
 
 local type = type
 local pairs = pairs
@@ -33,15 +33,41 @@ local function NpcIds()
     return ids, #ids > 0
 end
 
+-- Whether Questie calls itself ready (Questie.API.isReady)
+local function SaysReady()
+    local questie = _G.Questie
+    local api = type(questie) == "table" and questie.API
+    return type(api) == "table" and api.isReady == true
+end
+
 -- Whether Questie has read what the pass needs: in the seconds after a login it reads its NPCs first and the drop table
 -- some steps later. Once it calls itself ready (Questie.API.isReady) a table still missing stays missing
 local function QuestieReady()
     local db, drops = Questie("QuestieDB"), Questie("DropDB")
     if not (db and type(db.NPCPointers) == "table" and next(db.NPCPointers) ~= nil) then return false end
     if drops and type(drops.tableWowhead) == "table" then return true end
-    local questie = _G.Questie
-    local api = type(questie) == "table" and questie.API
-    return type(api) == "table" and api.isReady == true
+    return SaysReady()
+end
+
+-- Whether the pass has to wait for Questie. One that is still not ready UNREAD_AFTER seconds after the first pass that waited, or
+-- that calls itself ready without its NPCs, will not get there: its data has changed its shape (FM.QuestieUnread, FRV-908)
+local UNREAD_AFTER = 120
+local waitsSince
+local function QuestieWaits()
+    if QuestieReady() then return false end
+    if not waitsSince then
+        waitsSince = GetTime()
+        -- the empty list's text then says so
+        C_Timer.After(UNREAD_AFTER, function()
+            if FM.TableTabShown and FM.TableTabShown() == "farm" and FM.QuestieUnread() then FM.RefreshTable() end
+        end)
+    end
+    return true
+end
+
+function FM.QuestieUnread()
+    if not waitsSince or QuestieReady() then return false end
+    return SaysReady() or GetTime() - waitsSince >= UNREAD_AFTER
 end
 
 -- One field of an NPC, without Questie making a whole object of it: thousands are asked for their level alone
@@ -64,4 +90,5 @@ local function ItemDropNPCs(itemId)
     return ok and type(list) == "table" and list or {}
 end
 
-Q.Questie, Q.NpcIds, Q.QuestieReady, Q.NpcField, Q.ItemDropNPCs = Questie, NpcIds, QuestieReady, NpcField, ItemDropNPCs
+Q.Questie, Q.NpcIds, Q.QuestieReady, Q.QuestieWaits = Questie, NpcIds, QuestieReady, QuestieWaits
+Q.NpcField, Q.ItemDropNPCs = NpcField, ItemDropNPCs

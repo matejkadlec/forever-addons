@@ -83,7 +83,7 @@ function FM.RepLine(craft)
     -- another character's recipe (FRV-12): its standing is not known
     if FM.RepFor then rep = FM.RepFor(craft, rep) end
     local fmt = ITEM_REQ_REPUTATION
-    if type(fmt) ~= "string" or FM.IsSecret(fmt) or select(2, fmt:gsub("%%s", "")) ~= 2 or fmt:find("%%%d") then
+    if #(select(2, FM.FormatPattern(fmt)) or {}) ~= 2 then -- (positions are the client's format's own, FRV-909)
         fmt = "Requires %s - %s"
     end
     -- met: one rule with "Over reputation level" (FM.RepMet, FRV-325)

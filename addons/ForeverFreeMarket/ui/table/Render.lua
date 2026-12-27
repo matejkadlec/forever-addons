@@ -159,6 +159,9 @@ local function NoAreasText()
     for _, row in ipairs(f.rows) do
         if row.area then return nil end
     end
+    if f.early and FM.QuestieUnread() then
+        return "Questie's data could not be read, so Farm has no areas. Update Questie and Forever Free Market."
+    end
     if f.early and not FM.LateDataOn() then -- its trigger is not ticked (FM.EnsureFarm)
         return "Questie was still reading its data when this list was made. Refresh shows the areas."
     end

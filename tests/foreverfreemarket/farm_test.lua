@@ -1210,6 +1210,26 @@ H.test("farm pass: Questie's drop table comes after its mobs: a pass between the
     H.eq(FM.farm.early, false, "ready by its own word: nothing to wait for")
 end)
 
+H.test("farm pass: a Questie whose data cannot be read is said so, at once when it calls itself ready, else after 2 minutes (FRV-908)", function()
+    local npcs, sizes = {}, { [616] = { 1234, 2000, 2000 } }
+    local _, FM = Pass(npcs, {}, { sizes = sizes })
+    local env = getfenv(FM.EnsureFarm)
+    local from = env.GetTime()
+    local now = from
+    env.GetTime = function() return now end
+    H.eq(FM.farm.early, true, "waited for")
+    now = from + 100
+    H.eq(FM.QuestieUnread(), false, "100 seconds: it may still come")
+    now = from + 121
+    H.eq(FM.QuestieUnread(), true, "2 minutes")
+    npcs[230001] = Npc("Fel Beast", nil, {})
+    H.eq(FM.QuestieUnread(), false, "it came after all")
+    _, FM = Pass({}, {}, { sizes = sizes, ready = true })
+    H.same({ FM.farm.early, FM.QuestieUnread() }, { true, true }, "ready by its own word without a mob: another shape of data")
+    _, FM = Pass({ [230001] = Npc("Fel Beast", nil, {}) }, {}, { sizes = sizes })
+    H.same({ FM.farm.early, FM.QuestieUnread() }, { false, false }, "read: nothing to say")
+end)
+
 H.test("farm table: sorted by Gold/h either way the dungeon rows stay last, the most per kill first (FRV-303)", function()
     local FM = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
         "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/FarmAreas.lua",
@@ -1336,7 +1356,8 @@ end)
 H.test("farm pass: your runs' items the client has not loaded are waited for, 8 seconds at most (FRV-704)", function()
     local function Runs(unloaded, filters)
         local list = { { t = 1000, s = 720, c = 0, d = { ["2555"] = 10, ["4306"] = 4 } }, { t = 5000, s = 720, c = 0, d = { ["2555"] = 10, ["4306"] = 4 } } }
-        local _, FM, env = Pass60({}, { [4306] = { [99] = 1 } }, { runs = { Tester = { done = { [329] = { n = "Stratholme", l = list } } } },
+        -- one mob, so Questie has read its data and the pass waits for the items alone
+        local _, FM, env = Pass60({ [1] = Npc("Guard", nil, {}) }, { [4306] = { [99] = 1 } }, { runs = { Tester = { done = { [329] = { n = "Stratholme", l = list } } } },
             vendor = { [2555] = 14, [4306] = 100 }, filters = filters or { farmDungeons = true }, sizes = {}, unloaded = unloaded })
         table.sort(env.requested)
         return FM.farm.rows[1] and FM.farm.rows[1].perKill, env.requested, env.seconds, FM.farm.busy

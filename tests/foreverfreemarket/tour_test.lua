@@ -425,6 +425,13 @@ H.test("tour: the Auction House chapter: nothing saved sends you there, its butt
     view = FM.TourView(tour, { snapshot = true, anchors = {} })
     H.same({ view.anchor, view.around, view.avoid, view.text }, { nil, nil, nil, "Type /ffm to open the marketplace." },
         "away from the AH: it floats and says what to type without a key")
+    -- Skip on the first scan (FRV-908): nothing was scanned
+    view = FM.TourView(tour, On({ ah = true, keys = keys }, "ah.table", "ah.window"))
+    H.same({ view.step, view.text }, { "open-table", "Skipped: item tooltips show an Auction House price once a scan is saved. "
+        .. "Now open the marketplace: click FFM: table, or press U anywhere in the game." }, "no scan saved")
+    view = FM.TourView(tour, { ah = true, ahButtons = false, keys = keys, anchors = {} })
+    H.eq(view.text, "Skipped: item tooltips show an Auction House price once a scan is saved. "
+        .. "Now open the marketplace: press U anywhere in the game.", "without the AH buttons")
     view = FM.TourView(tour, On({ snapshot = true, table = true }, "table.status"))
     H.same({ tour.seen["open-table"], view.step, view.chapter }, { true, "table-intro", "table" }, "opened: on")
 end)

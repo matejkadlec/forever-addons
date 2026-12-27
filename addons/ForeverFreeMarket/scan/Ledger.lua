@@ -764,17 +764,8 @@ end
 
 local chatPatterns
 
--- "A buyer has been found for your auction of %s." -> "^A buyer has been found for your auction of (.+)%.$"
-local function PatternFromFormat(format)
-    if type(format) ~= "string" then return nil end
-    local before, after = format:match("^(.-)%%s(.*)$")
-    if not before then return nil end
-    local function escape(s) return (s:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")) end
-    return "^" .. escape(before) .. "(.+)" .. escape(after) .. "$"
-end
-
 local function BuildChatPatterns()
-    chatPatterns = {}
+    chatPatterns = {} -- "A buyer has been found for your auction of %s." -> "^A buyer has been found for your auction of (.+)%.$"
     local formats = {
         sold = ERR_AUCTION_SOLD_S,
         expired = ERR_AUCTION_EXPIRED_S,
@@ -783,7 +774,7 @@ local function BuildChatPatterns()
         outbid = ERR_AUCTION_OUTBID_S
     }
     for kind, format in pairs(formats) do
-        local pattern = PatternFromFormat(format)
+        local pattern = FM.FormatPattern(format)
         if pattern then chatPatterns[#chatPatterns + 1] = { kind = kind, pattern = pattern } end
     end
 end
@@ -1100,8 +1091,8 @@ local function ReadMail(i, char, clock)
         return { base = MailBase(fields[1], fields[2], fields[3], fields[5], fields[6], fields[7]), sent = sent,
             minutes = minutes, list = "invoices", record = fields }
     elseif type(subject) == "string" and not FM.IsSecret(subject) then
-        local expiredPattern = PatternFromFormat(AUCTION_EXPIRED_MAIL_SUBJECT)
-        local cancelledPattern = PatternFromFormat(AUCTION_REMOVED_MAIL_SUBJECT)
+        local expiredPattern = FM.FormatPattern(AUCTION_EXPIRED_MAIL_SUBJECT)
+        local cancelledPattern = FM.FormatPattern(AUCTION_REMOVED_MAIL_SUBJECT)
         local kind, name
         if expiredPattern then name = subject:match(expiredPattern) kind = "mexpired" end
         if not name and cancelledPattern then name = subject:match(cancelledPattern) kind = "mcancelled" end

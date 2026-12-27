@@ -1,10 +1,10 @@
-local _, FM = ...
+local addonName, FM = ...
 
 -- Recipe patterns that vendors sell, from QuestieDB (FRV-199): the Learn tab knows a vendor's patterns only once the
 -- character opened that vendor (ForeverArtisan_Contacts), so a recipe sold only by vendors not visited yet had no way
 -- to learn it; and where the other patterns come from (FRV-535): a mob or a chest drops them, a quest rewards them.
 -- QuestieDB, the database Questie installs (Questie supports Forever officially), publishes a read API for other
--- AddOns, LibQuestieDB, with a version contract: Item.class / subClass / name / vendors / npcDrops / objectDrops /
+-- AddOns, GetLibQuestieDB (FRV-906), with a version contract: Item.class / subClass / name / vendors / npcDrops / objectDrops /
 -- questRewards, Npc.name / friendlyToFaction / spawns / zoneID, Object.name / spawns / zoneID and Quest.name /
 -- zoneOrSort / requiredRaces, one getter per field. Nothing of it is copied into this AddOn; without QuestieDB (or with
 -- a contract this code does not know) everything here returns nothing and the Learn tab stays as before.
@@ -37,7 +37,7 @@ local ipairs = ipairs
 local pcall = pcall
 local string_format = string.format
 
-local CONTRACT = 3     -- the LibQuestieDB contract this reader was written against (ForeverArtisan reads the same one)
+local CONTRACT = 3     -- the QuestieDB contract this reader was written against (ForeverArtisan reads the same one)
 local SLICE = 800      -- items read per frame without the client's clock (else what a frame has time for, FM.RunSliced)
 local RECIPE_CLASS = 9 -- the item class of recipes; its subclass is the profession
 -- Where a pattern comes from (FRV-535): the sources kept by name per recipe, how many of its source IDs are read for
@@ -52,13 +52,26 @@ local LEFTOVER_SPELL_BELOW = 1200000
 local PROFESSION_OF = { [1] = "Leatherworking", [2] = "Tailoring", [3] = "Engineering", [4] = "Blacksmithing",
     [5] = "Cooking", [6] = "Alchemy", [7] = "First Aid" }
 
--- The library, or nil: missing, or a contract outside its supported range
+-- The library, or nil: missing, or a contract outside its supported range. GetLibQuestieDB(contract, our name) gives it
+-- (QuestieDB from 1.1.16 on), asked once a session: QuestieDB itself tells the player about a contract it refuses. The
+-- global LibQuestieDB is going away and is read only with an older QuestieDB, which has nothing else (FRV-906)
+local askedOf, given -- the GetLibQuestieDB that was asked, and what it gave
 local function Lib()
-    local lib = _G.LibQuestieDB
-    if type(lib) ~= "table" or type(lib.RequireContract) ~= "function" then return nil end
-    local ok, good = pcall(lib.RequireContract, CONTRACT)
-    if not (ok and good) then return nil end
-    if type(lib.Item) ~= "table" or type(lib.Npc) ~= "table" then return nil end
+    local lib
+    local get = _G.GetLibQuestieDB
+    if type(get) == "function" then
+        if askedOf ~= get then
+            local ok, answer = pcall(get, CONTRACT, addonName)
+            askedOf, given = get, ok and answer or nil
+        end
+        lib = given
+    else
+        lib = _G.LibQuestieDB
+        if type(lib) ~= "table" or type(lib.RequireContract) ~= "function" then return nil end
+        local ok, good = pcall(lib.RequireContract, CONTRACT)
+        if not (ok and good) then return nil end
+    end
+    if type(lib) ~= "table" or type(lib.Item) ~= "table" or type(lib.Npc) ~= "table" then return nil end
     return lib
 end
 

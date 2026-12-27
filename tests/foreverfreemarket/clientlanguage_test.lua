@@ -269,3 +269,47 @@ H.test("client language: a pattern the data does not have is still found by its 
     SPELLS[439118] = nil
     H.eq(route, nil, "spell 439118 is not ForeverArtisan's 9195")
 end)
+
+---------------------------------------------------------------- formats with positions and vendors' sentences (FRV-909)
+
+H.test("client language: a format string as a pattern, its values by their positions (FRV-909)", function()
+    local FM = Load()
+    H.same({ FM.FormatPattern("Requires %s - %s") }, { "^Requires (.+) %- (.+)$", { 1, 2 } }, "in order")
+    H.same({ FM.FormatPattern("%2$s (von %1$s) 100%%.") }, { "^(.+) %(von (.+)%) 100%%%.$", { 2, 1 } }, "positions, a percent sign")
+    H.same({ FM.FormatPattern("%d x %s") }, { "^(%d+) x (.+)$", { 1, 2 } }, "a number")
+    H.eq(FM.FormatPattern("No value"), nil, "no value in it")
+    H.eq(FM.FormatPattern(nil), nil, "no text")
+    -- the German client's line of a sold auction
+    local pattern = FM.FormatPattern("Es wurde ein Käufer für Eure Auktion gefunden: %1$s")
+    H.eq(("Es wurde ein Käufer für Eure Auktion gefunden: Kupferbarren"):match(pattern), "Kupferbarren", "the item sold")
+end)
+
+H.test("client language: the reputation a pattern asks for, by the client's own format (FRV-909)", function()
+    local FM, env = Load()
+    env.ITEM_REQ_REPUTATION = "Требуется: %2$s со стороны %1$s"
+    env.FACTION_STANDING_LABEL5, env.FACTION_STANDING_LABEL6 = "Дружелюбие", "Уважение"
+    H.same({ FM.RepOfLines({ "Требуется: Уважение со стороны Кирин-Тор" }) }, { { faction = "Кирин-Тор", standing = 6 } },
+        "the Russian format names the standing first")
+    FM, env = Load()
+    env.ITEM_REQ_REPUTATION = "Requiere %s: %s"
+    env.FACTION_STANDING_LABEL5 = "Amistoso"
+    H.same({ FM.RepOfLines({ "Requiere Kirin Tor: Amistoso" }) }, { { faction = "Kirin Tor", standing = 5 } }, "Spanish")
+    FM = Load() -- no format told: the English one
+    H.same({ FM.RepOfLines({ "Requires Kirin Tor - Friendly" }) }, { { faction = "Kirin Tor", standing = 5 } }, "English")
+end)
+
+H.test("client language: a vendor's own reputation line in the realms' languages (FRV-909)", function()
+    local FM, env = Load()
+    H.same({ FM.RepOfLines({ "Erfordert einen freundlichen Ruf bei dieser Fraktion." }) }, { [2] = 5 }, "the vendor's faction, not named: Friendly")
+    H.same({ FM.RepOfLines({ "Requires Honored with this faction." }) }, { [2] = 6 }, "English by its pattern, as before")
+    -- a sentence that names its faction: by the client's name of it
+    local magram
+    for sentence, what in pairs(FM.TradeSources.REP_SENTENCES) do
+        H.eq(type(what) == "number" and what >= 5 and what <= 8 or type(what) == "table" and what[1] >= 5 and what[1] <= 8
+            and (what[2] == 92 or what[2] == 93), true, sentence .. ": a standing, and a faction it names")
+        if type(what) == "table" and what[1] == 6 and what[2] == 93 then magram = magram or sentence end
+    end
+    H.same({ FM.RepOfLines({ magram }) }, { [2] = 6 }, "the client does not name the faction: one without a name")
+    env.C_Reputation = { GetFactionDataByID = function(id) return id == 93 and { name = "Magramklan" } or nil end }
+    H.same({ FM.RepOfLines({ magram }) }, { { faction = "Magramklan", standing = 6, vendor = true } }, "Honored with it, this vendor's condition")
+end)

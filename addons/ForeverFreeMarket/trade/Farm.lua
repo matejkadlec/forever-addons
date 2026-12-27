@@ -555,7 +555,8 @@ end
 ---------------------------------------------------------------- other AddOns
 
 local Q = FM.FarmQuestie
-local Questie, NpcIds, QuestieReady, NpcField, ItemDropNPCs = Q.Questie, Q.NpcIds, Q.QuestieReady, Q.NpcField, Q.ItemDropNPCs
+local Questie, NpcIds, QuestieReady, QuestieWaits = Q.Questie, Q.NpcIds, Q.QuestieReady, Q.QuestieWaits
+local NpcField, ItemDropNPCs = Q.NpcField, Q.ItemDropNPCs
 
 local function AreaName(id)
     if C_Map and C_Map.GetAreaInfo then
@@ -934,7 +935,7 @@ function FM.ComputeFarm(onDone, why)
     if dropDB then wowhead = dropDB.tableWowhead end
     local mapped = Questie("QuestieDB") ~= nil -- its map of where mobs stand: areas, else the mobs of your log (FRV-700)
     state.questie = mapped
-    state.early = mapped and not QuestieReady() -- FM.EnsureFarm runs the pass again once it is
+    state.early = mapped and QuestieWaits() -- FM.EnsureFarm runs the pass again once it is
 
     -- fn(entry) over a list in slices of what a frame has time for, an error in one entry kept to it; the loader goes
     -- from one share to the other meanwhile
