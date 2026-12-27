@@ -2,8 +2,8 @@
 """No test file builds an Auction House of its own (FRV-1043).
 
 Every test that needs C_AuctionHouse takes it from tests/lib/test_ah.lua, which answers late, never or wrong like the real
-one. A test file outside tests/lib/ that assigns C_AuctionHouse or one of its functions fails here, unless LEFT or
-EXCEPTIONS names it, and so does a line there that is no longer needed. Standard library; run from anywhere (tests/run.sh).
+one. A test file outside tests/lib/ that assigns C_AuctionHouse or one of its functions fails here, unless EXCEPTIONS names
+it, and so does a line there that is no longer needed. Standard library; run from anywhere (tests/run.sh).
 """
 import re
 import unittest
@@ -11,10 +11,6 @@ from pathlib import Path
 
 TESTS = Path(__file__).resolve().parents[1]
 
-# Files that still wait for their move, each with the ticket that moves it. No file is ever added
-LEFT = {
-    "FRV-1198": ("ahsearch", "ahtabs", "deepscan", "gearvariants", "itemtip", "pricegraph", "searchqueue", "triggers"),
-}
 # Pure unit tests that call no function of the AH: { "<folder>/<file>": "why it needs one of its own" }
 EXCEPTIONS = {}
 
@@ -47,7 +43,7 @@ class OwnAuctionHouseTest(unittest.TestCase):
     maxDiff = None
 
     def test_no_test_file_builds_an_auction_house_of_its_own(self):
-        listed = {"foreverfreemarket/%s_test.lua" % name for names in LEFT.values() for name in names} | set(EXCEPTIONS)
+        listed = set(EXCEPTIONS)
         found = {}
         for path in sorted(TESTS.glob("**/*.lua")):
             name = path.relative_to(TESTS).as_posix()

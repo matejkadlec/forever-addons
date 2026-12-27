@@ -3,11 +3,13 @@
 --
 --   local w = AH.New({ seed = 1, ... })   one world: the AddOn loaded and logged in, the AH closed; options: AH.DEFAULTS
 --   local w = AH.With(files, { ... })     a small world: these files of the AddOn alone, nothing logged in; w.FM, w.env
+--   local w = AH.Into(env, { ... })       the same in an environment another loader makes (passmarket.lua's), before the files load
 --   w.Open("buy")                         the AH opens, with one of our pages in front; w.Close(), w.Page(id)
 --   w.Run(seconds), w.Until(fn, seconds)  the clock: C_Timer.After, NewTimer and NewTicker fire at their time and every
 --                                         visible frame gets its OnUpdate each frame
 --   w.Give(item, n, more), w.money, w.bags, w.mail, w.MyAuction(item, unit, qty, hours, more)      what the player has
 --   w.MyExpires(id), w.Owned()            an auction of yours runs out; anyone asks for the list of your auctions
+--   w.FullComes(), w.FullAgain(n)         a full scan's list nobody here asked for; updates of the list the client holds
 --   w.OtherPosts, w.OtherCancels, w.OtherRelists, w.OtherBuys                          the other players
 --   w.List(item, { { unit, qty }, ... })  ... have exactly these auctions of it; w.Costs(item, qty, total): ... whose cheapest qty
 --                                         units cost that; w.Search(item): anyone's search of it, answered
@@ -97,7 +99,7 @@ T.DEFAULTS = {
                                       -- FRV-1035: 119 in 13 days)
     quoteDearer = 0,                  -- a commodity's quote is this much dearer per unit than its list (measured, FRV-1035: 14
                                       -- of 208 quotes were dearer); one time: w.nextDearer
-    saleFiresCanceled = true,         -- AUCTION_CANCELED fires for a sale of yours too (measured, FRV-826)
+    saleFiresCanceled = true,         -- AUCTION_CANCELED fires for a sale and an expiry of yours too (measured, FRV-826)
     sellSearchOfGear = false,         -- SendSellSearchQuery of a bare gear ID is answered (measured: 1 of 190 since mid-December)
     multisell = "messages",           -- a post of several single auctions: "messages" (the client sends one after another, each
                                       -- through its queue) or "server" (one message, the server makes them one by one). Assumed,
@@ -115,6 +117,11 @@ T.DEFAULTS = {
     depositTaken = false,             -- the same for what a post really takes; false: what the calculator says
     replicates = false,               -- ReplicateItems is answered with every auction there is, at most every 15 minutes (measured,
                                       -- docs/forever-api-notes.md); false: the client lacks GetReplicateItemInfo, so no deep scan starts by itself
+    fullSteps = 3,                    -- the full scan's list comes in this many parts, 0.3 s apart, each with its REPLICATE_ITEM_LIST_UPDATE
+                                      -- (that it grows: seen in game; how many parts: assumed)
+    itemData = false,                 -- a number: the data of an item of w.notLoaded comes this many seconds after it was asked for, with
+                                      -- ITEM_DATA_LOAD_RESULT (how long: assumed), and until then the full scan's list has no name of it;
+                                      -- false: the client lacks C_Item.IsItemDataCachedByID and no answer ever comes
     items = {},                       -- more items for this world, as AH.ITEMS has them
     busy = {},                        -- [kind] = what a call of it does while the throttle is busy, in place of AH.BUSY's
     money = 50000000,                 -- 5000g
@@ -517,17 +524,25 @@ local function World(env, options, strict)
         if more.id then Named(a, more.id) end
         return a
     end
+    -- The AH's word on an auction of yours that sold or ran out and, with it, the event of a cancel: also for a part of a stack,
+    -- the event first in 90 of 832 (measured, FRV-826)
+    local function TellEnded(a, notification, what)
+        if not w.open then return end
+        local eventFirst = rng.chance(90 / 832)
+        At(env.clock + 0.05, function()
+            local function Event() if o.saleFiresCanceled then Fire("AUCTION_CANCELED", a.id) end end
+            if eventFirst then Event() end
+            Fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", notification, NameOf(a), a.id)
+            if not eventFirst then Event() end
+        end, what)
+    end
     -- An auction of yours runs out: its units come back by mail, and at the AH its word on it comes. (The clock alone ends none)
     function w.MyExpires(id)
         local a = S.auctions[id]
         if not (Alive(a) and a.owner == "me") then return false end
         Kill(a, "expired")
         w.mail[#w.mail + 1] = { id = a.item, n = a.qty, why = "expired" }
-        if w.open then
-            At(env.clock + 0.05, function()
-                Fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", env.Enum.AuctionHouseNotification.AuctionExpired, NameOf(a), id)
-            end, "expired")
-        end
+        TellEnded(a, env.Enum.AuctionHouseNotification.AuctionExpired, "expired")
         return true
     end
     -- Another player posts, cancels, lists again or buys. unit nil: an auction without a buyout. more:
@@ -537,7 +552,8 @@ local function World(env, options, strict)
     --   id        the auction ID a test names, one the server never had
     --   mine      true: some of the row's units are yours, as a search that does not ask for yours apart shows them
     --   shows     the suffix its link tells in place of its key's
-    --   listed    { name =, link = }: what the full scan's list says of it (options.replicates), such as "" for not loaded yet
+    --   listed    { name =, link = }: what the full scan's list says of it (options.replicates), such as "" for not loaded yet;
+    --             { noItem = true }: not even its item ID; { noLink = true }: no link while the item is in w.notLoaded
     function w.OtherPosts(item, unit, qty, seller, more)
         local stack = ITEMS[item].stack
         local function One(n)
@@ -596,17 +612,7 @@ local function World(env, options, strict)
         qty = math.min(qty or a.qty, a.qty)
         if a.owner == "me" then
             S.sales[#S.sales + 1] = { id = a.id, item = a.item, variant = a.variant, unit = a.unit, qty = qty, at = env.clock }
-            -- the AH's word and, with it, the event of a cancel: also for a part of a stack, the event first in 90 of 832
-            -- (measured, FRV-826)
-            if w.open then
-                local eventFirst = rng.chance(90 / 832)
-                At(env.clock + 0.05, function()
-                    local function Event() if o.saleFiresCanceled then Fire("AUCTION_CANCELED", a.id) end end
-                    if eventFirst then Event() end
-                    Fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", env.Enum.AuctionHouseNotification.AuctionSold, NameOf(a), a.id)
-                    if not eventFirst then Event() end
-                end, "sale")
-            end
+            TellEnded(a, env.Enum.AuctionHouseNotification.AuctionSold, "sale")
         end
         if qty == a.qty then Kill(a, "sold") else a.qty = a.qty - qty end
         return true
@@ -802,7 +808,18 @@ local function World(env, options, strict)
         local item = s and ITEMS[s.id]
         return s and api.MakeItemKey(s.id, item.gear and item.level or 0, s.variant) or nil
     end
-    w.notLoaded = {} -- [item] = true: the client has not loaded its data yet
+    w.notLoaded = {} -- [item] = true: the client has not loaded its data yet; "never": it does not come either (options.itemData)
+    if o.itemData then
+        env.C_Item.IsItemDataCachedByID = function(id) return not w.notLoaded[id] end
+        env.C_Item.RequestLoadItemDataByID = function(id)
+            w.calls[#w.calls + 1] = { name = "RequestLoadItemDataByID", at = env.clock, args = { id } }
+            if w.notLoaded[id] == "never" then return end
+            At(env.clock + o.itemData, function()
+                w.notLoaded[id] = nil
+                Fire("ITEM_DATA_LOAD_RESULT", id, true)
+            end, "item data")
+        end
+    end
     api.GetItemCommodityStatus = function(loc)
         local s = Slot(loc)
         if not s or w.notLoaded[s.id] then return 0 end
@@ -839,39 +856,69 @@ local function World(env, options, strict)
         return rows
     end
     C.full = {}
+    C.fullShown = 0 -- how many of its rows the client has so far
+    -- The list comes, in parts
+    local function BringFull(at, rows)
+        local steps = math.max(1, o.fullSteps)
+        for step = 1, steps do
+            At(at + (step - 1) * 0.3, function()
+                C.full, C.fullShown = rows, math.ceil(#rows * step / steps)
+                Fire("REPLICATE_ITEM_LIST_UPDATE")
+            end, "answer:ReplicateItems")
+        end
+    end
+    -- The client tells of the list it holds once more, n times, `every` seconds apart (0.3), as it does for minutes (seen, FRV-484)
+    function w.FullAgain(n, every)
+        for i = 1, n or 1 do
+            At(env.clock + i * (every or 0.3), function() Fire("REPLICATE_ITEM_LIST_UPDATE") end, "full again")
+        end
+    end
+    -- A list that nobody here asked for: a program whose request no AddOn saw. The server's 15 minutes count from now
+    function w.FullComes()
+        C.fullAsked = env.clock
+        BringFull(env.clock + 0.05, FullList())
+    end
     api.ReplicateItems = function()
         Called("ReplicateItems")
         if C.fullAsked and env.clock - C.fullAsked < 900 then return end
-        C.fullAsked = env.clock
         local lost = w.nextLost.replicate
         w.nextLost.replicate = nil
-        if lost then return end
+        if lost then return end -- (it never reached the server, whose 15 minutes do not start: assumed, as the AddOn does, FRV-130)
+        C.fullAsked = env.clock
         local rows = FullList()
-        At(env.clock + (Delay("replicate")), function()
-            C.full = rows
-            Fire("REPLICATE_ITEM_LIST_UPDATE")
-        end, "answer:ReplicateItems")
+        BringFull(env.clock + Delay("replicate"), rows)
     end
-    api.GetNumReplicateItems = function() return #C.full end
+    api.GetNumReplicateItems = function() return C.fullShown end
+    local function Row(index) return index < C.fullShown and C.full[index + 1] or nil end
+    -- the client has no name of it yet: it has none at all (w.unnamed), or not this item's data (options.itemData)
+    local function Unnamed(a) return w.unnamed or o.itemData and w.notLoaded[a.item] end
+    -- your first name and, where the client tells it, your surname (measured, FRV-56)
+    local function YourName()
+        local first, surname = (env.UnitNameUnmodified or env.UnitName)("player")
+        return surname and surname ~= "" and first .. " " .. surname or first
+    end
     api.GetReplicateItemInfo = function(index)
-        local row = C.full[index + 1]
+        local row = Row(index)
         if not row then return nil end
         local a, item = row.a, ITEMS[row.a.item]
-        local name = a.listed and a.listed.name or w.unnamed and "" or NameOf(a)
-        local you = a.owner == "me" and env.UnitName and env.UnitName("player") or nil -- (only yours are named: measured)
+        local name = a.listed and a.listed.name or Unnamed(a) and "" or NameOf(a)
+        local you = a.owner == "me" and YourName() or nil -- (only yours are named: measured)
         return name, 1, row.count, 1, true, item.level or 1, nil, a.bid or 0, 0, (a.unit or 0) * row.count, 0, nil, nil, you, you, 0,
-            a.item, name ~= ""
+            not (a.listed and a.listed.noItem) and a.item or nil, name ~= ""
     end
     api.GetReplicateItemLink = function(index)
-        local row = C.full[index + 1]
+        w.calls[#w.calls + 1] = { name = "GetReplicateItemLink", at = env.clock, args = { index } } -- (not in the trace: one per auction)
+        local row = Row(index)
         if not row then return nil end
-        if row.a.listed and row.a.listed.link then return row.a.listed.link end
-        local link = LinkOf(row.a.item, row.a.variant)
-        return w.unnamed and link:gsub("%[.-%]", "[]") or link
+        local listed, noData = row.a.listed or {}, o.itemData and w.notLoaded[row.a.item]
+        if listed.noLink and noData then return nil end
+        if listed.link and not noData then return listed.link end
+        local link = listed.link or LinkOf(row.a.item, row.a.variant)
+        return Unnamed(row.a) and link:gsub("%[.-%]", "[]") or link
     end
     -- under half an hour, two hours, twelve hours, more (Enum.AuctionHouseTimeLeftBand)
     api.GetReplicateItemTimeLeft = function(index)
-        local row = C.full[index + 1]
+        local row = Row(index)
         return row and (row.left < 1800 and 0 or row.left < 7200 and 1 or row.left < 43200 and 2 or 3) or nil
     end
     -- without options.replicates the client cannot tell what a list holds, so the AddOn starts no scan
@@ -935,8 +982,10 @@ local function World(env, options, strict)
         end)
         return false
     end
-    local function Search(call, itemKey, viaSell)
+    local function Search(call, itemKey, viaSell, sorts, separate)
         Called(call, itemKey)
+        -- what the call named besides: the sorts, and whether yours come apart (w.Calls(name)[n].search)
+        w.calls[#w.calls].search = { sorts = sorts, separate = separate }
         if type(itemKey) ~= "table" or not ITEMS[itemKey.itemID] then
             if strict then error("the test AH has no item " .. tostring(type(itemKey) == "table" and itemKey.itemID) .. ": name it in options.items") end
             return
@@ -964,8 +1013,8 @@ local function World(env, options, strict)
             Fire("ITEM_SEARCH_RESULTS_UPDATED", answerKey, nil)
         end, nil, function() C.searched, C.searchedKey = id, not viaSell and KeyName(itemKey) or nil end)
     end
-    api.SendSearchQuery = function(itemKey) Search("SendSearchQuery", itemKey, false) end
-    api.SendSellSearchQuery = function(itemKey) Search("SendSellSearchQuery", itemKey, true) end
+    api.SendSearchQuery = function(itemKey, sorts, separate) Search("SendSearchQuery", itemKey, false, sorts, separate) end
+    api.SendSellSearchQuery = function(itemKey, sorts, separate) Search("SendSellSearchQuery", itemKey, true, sorts, separate) end
     api.RefreshItemSearchResults = function(itemKey) Search("RefreshItemSearchResults", itemKey, false) end
     api.RefreshCommoditySearchResults = function(id) Search("RefreshCommoditySearchResults", api.MakeItemKey(id), false) end
     api.GetNumCommoditySearchResults = function(id) return C.commodity[id] and C.commodity[id].shown or 0 end
@@ -1185,6 +1234,14 @@ local function World(env, options, strict)
 
     ---- your bids
 
+    -- Who bids on an auction of yours: Blizzard's Auctions tab asks for a name it does not know yet (source; its answer: assumed)
+    api.RequestOwnedAuctionBidderInfo = function(id)
+        Called("RequestOwnedAuctionBidderInfo", id)
+        Message("owned", "RequestOwnedAuctionBidderInfo", function()
+            Fire("OWNED_AUCTION_BIDDER_INFO_RECEIVED", id, S.auctions[id] and BidAt(S.auctions[id], env.clock) and "Bidder" or nil)
+        end)
+        return ""
+    end
     -- The auctions whose highest bid is yours: the client's own list, as the server told it last
     local function MyBids()
         local rows = {}
@@ -1428,22 +1485,27 @@ end
 -- A small world for a test of some files of the AddOn: they are loaded with this AH there and nothing else happened yet,
 -- so the test logs in, opens the AH (w.Fire("AUCTION_HOUSE_SHOW")) or sets what the files left out would have. The clock
 -- starts at options.clock. options.ui: the frames of lib/ui_stubs.lua in place of the base ones
+-- T.Into: the same in an environment whose files another loader loads after it
+function T.Into(env, options)
+    if options and options.ui then UI.Install(env) end
+    env.clock = options and options.clock or 1795100000
+    local w = World(env, options, true)
+    w.t0 = env.clock
+    return w
+end
+
 function T.With(files, options)
     local w
-    local FM, env = H.LoadAddon(T.ADDON, files, function(env)
-        if options and options.ui then UI.Install(env) end
-        env.clock = options and options.clock or 1795100000
-        w = World(env, options, true)
-        w.t0 = env.clock
-    end)
+    local FM, env = H.LoadAddon(T.ADDON, files, function(env) w = T.Into(env, options) end)
     w.FM = FM
     return w
 end
 
--- One world: the AddOn loaded as the client loads it and logged in, the AH still closed
+-- One world: the AddOn loaded as the client loads it and logged in, the AH still closed. options.geometry: its frames have
+-- real places (lib/geometry.lua)
 function T.New(options)
     local FM, env = H.LoadAddon(T.ADDON, {})
-    UI.Install(env)
+    UI.Install(env, { geometry = options and options.geometry })
     local w = World(env, options, options and options.strict) -- (strict: a Lua error of the AddOn ends the test, as in a small world)
     w.FM = FM
     local o, C, Fire, Safe, ITEMS = w.o, w.client, w.Fire, w.Safe, w.items

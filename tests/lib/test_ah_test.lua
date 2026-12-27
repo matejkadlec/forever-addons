@@ -26,7 +26,7 @@
 --   * your auctions as a test names them (ID, time left, sold, variant), one that runs out, a list that is not whole yet, what a
 --     cancel costs; w.nextUnheard: done and never told; w.Hold: a throttle that stays busy
 --   * bags with variants and bound units: a post takes its own variant; deposits of the test's own
---   * options.replicates: the full scan's list, at most every 15 minutes
+--   * options.replicates: the full scan's list, at most every 15 minutes, in parts; one nobody asked for, updates of an old one
 --   * w.Click gives a hidden or disabled button no OnClick; a restricted call outside a click is recorded
 
 local H = require("harness")
@@ -596,7 +596,10 @@ H.test("test AH: your auctions: a named ID, the time left, a sold part, a varian
     H.same({ #Rows(), w.api.GetOwnedAuctionInfo(2) == nil, w.api.HasFullOwnedAuctionResults() }, { 1, true, false }, "not whole yet")
     w.o.ownedPart = false
     H.same({ #Rows(), w.api.HasFullOwnedAuctionResults() }, { 3, true }, "whole")
+    w.open, w.fired.AUCTION_CANCELED = true, nil
     H.eq(w.MyExpires(702), true, "it runs out")
+    w.Run(0.2)
+    H.same({ w.fired.AUCTION_CANCELED, w.fired.AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION }, { 1, 1 }, "the AH's word and the event of a cancel")
     H.eq(w.Owned(10), true, "the list is asked for again")
     H.same({ #Rows(), w.mail[#w.mail].why }, { 2, "expired" }, "rows, mail")
     w.MyAuction(GLADIUS, nil, 1, 8, { id = 703, sold = true, bid = 4200 })
@@ -663,7 +666,7 @@ H.test("test AH: the full scan's list, once in 15 minutes", function()
     w.api.ReplicateItems()
     w.api.ReplicateItems()
     w.Run(15)
-    H.eq(w.fired.REPLICATE_ITEM_LIST_UPDATE, 1, "answers to two requests")
+    H.eq(w.fired.REPLICATE_ITEM_LIST_UPDATE, 3, "two requests, one answer in three parts")
     local rows, you = {}, w.env.UnitName("player")
     for i = 0, w.api.GetNumReplicateItems() - 1 do
         local name, _, count, _, _, _, _, _, _, buyout, _, _, _, owner, _, _, id = w.api.GetReplicateItemInfo(i)
@@ -674,4 +677,54 @@ H.test("test AH: the full scan's list, once in 15 minutes", function()
     H.same({ w.api.GetReplicateItemLink(1), w.api.GetReplicateItemTimeLeft(1), w.api.GetReplicateItemInfo(9) }, { w.Link(GLADIUS, BOAR), 2 }, "link, time")
     w.unnamed = true
     H.same({ (w.api.GetReplicateItemInfo(0)), w.api.GetReplicateItemLink(0):match("%[.-%]") }, { "", "[]" }, "not loaded yet")
+end)
+
+H.test("test AH: the full scan's list grows, is told of again, and can come unasked", function()
+    local w = Gear({ seed = 32, replicates = true })
+    w.OtherPosts(HERB, 90, 20)
+    for i = 1, 6 do w.OtherPosts(HERB, 100 + i, 1, "Other", i == 6 and { listed = { noItem = true } } or nil) end
+    local seen, update = {}, w.env.CreateFrame("Frame")
+    update:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
+    update:SetScript("OnEvent", function() seen[#seen + 1] = w.api.GetNumReplicateItems() end)
+    w.api.ReplicateItems()
+    w.Run(15)
+    H.same(seen, { 3, 5, 7 }, "three parts of seven")
+    H.same({ (select(17, w.api.GetReplicateItemInfo(5))), (select(17, w.api.GetReplicateItemInfo(6))) == nil }, { HERB, true }, "a row without its item")
+    w.FullAgain(2)
+    w.Run(2)
+    H.same(seen, { 3, 5, 7, 7, 7 }, "the list the client holds, told of twice more")
+    w.OtherPosts(HERB, 200, 1)
+    w.o.fullSteps = 1
+    w.FullComes()
+    w.Run(2)
+    H.same(seen, { 3, 5, 7, 7, 7, 8 }, "another program's list, in one part")
+    w.api.ReplicateItems()
+    w.Run(15)
+    H.eq(#seen, 6, "the 15 minutes count from it")
+end)
+
+H.test("test AH: a lost request for the full scan starts no 15 minutes; an item's data comes after it was asked for", function()
+    local w = Gear({ seed = 33, replicates = true, itemData = 3 })
+    w.OtherPosts(GLADIUS, 5000, 1, "Other", { variant = BOAR })
+    w.OtherPosts(SACK, 700, 1, "Other", { listed = { noLink = true } })
+    w.notLoaded[GLADIUS], w.notLoaded[SACK] = true, "never"
+    w.nextLost.replicate = true
+    w.api.ReplicateItems()
+    w.Run(20)
+    H.eq(w.fired.REPLICATE_ITEM_LIST_UPDATE, nil, "lost")
+    w.api.ReplicateItems()
+    w.Run(20)
+    H.eq(w.api.GetNumReplicateItems(), 2, "the next one is answered")
+    local item = w.env.C_Item
+    H.same({ (w.api.GetReplicateItemInfo(0)), w.api.GetReplicateItemLink(0):match("%[.-%]"), item.IsItemDataCachedByID(GLADIUS) }, { "", "[]", false },
+        "no name yet, nor in its link")
+    H.eq(w.api.GetReplicateItemLink(1), nil, "no link at all")
+    item.RequestLoadItemDataByID(GLADIUS)
+    item.RequestLoadItemDataByID(SACK)
+    w.Run(2)
+    H.eq(w.fired.ITEM_DATA_LOAD_RESULT, nil, "not yet")
+    w.Run(2)
+    H.eq(w.fired.ITEM_DATA_LOAD_RESULT, 1, "one answer, the other item's never comes")
+    H.same({ (w.api.GetReplicateItemInfo(0)), w.api.GetReplicateItemLink(0), item.IsItemDataCachedByID(SACK) },
+        { "Gladius of the Boar", w.Link(GLADIUS, BOAR), false }, "its name and link")
 end)

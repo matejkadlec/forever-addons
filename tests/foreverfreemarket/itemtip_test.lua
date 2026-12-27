@@ -16,6 +16,7 @@
 local H = require("harness")
 local UI = require("ui_stubs")
 local AH = require("ah_window")
+local TestAH = require("test_ah")
 local ItemTip = require("item_tooltip")
 
 local ADDON = "addons/ForeverFreeMarket"
@@ -26,16 +27,13 @@ end
 
 -- The AddOn at the open Auction House; w.tip: what GameTooltip shows (owner, anchor, item, lines, shown)
 local function World(pawn)
-    local FM, env = H.LoadAddon(ADDON, {})
-    UI.Install(env)
+    local ah = TestAH.With({}, { ui = true })
+    local FM, env = ah.FM, ah.env
     local w = { FM = FM, env = env, shift = false, pawn = pawn }
-    env.C_Timer.After = function() end
     env.GetMoney = function() return 1000000 end
     env.InCombatLockdown = function() return false end
     env.IsControlKeyDown, env.IsAltKeyDown = function() return false end, function() return false end
     env.IsShiftKeyDown = function() return w.shift end
-    env.C_AuctionHouse = env.C_AuctionHouse or {}
-    env.C_AuctionHouse.GetItemKeyRequiredLevel = function() return 0 end
     ItemTip.Install(env, w)
     for _, file in ipairs(AH.FILES) do
         local chunk = assert(loadfile(ADDON .. "/" .. file))

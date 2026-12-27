@@ -16,55 +16,29 @@
 --   * what another AddOn sends to Auctionator's search shows on Buying while Auctionator's tabs are hidden (FRV-812)
 --   * the window's title on our pages is centered between the portrait and the leftmost "FFM:" button that shows, on every
 --     other page where Blizzard has it (FRV-1145)
+-- The searches go to the test Auction House (tests/lib/test_ah.lua).
 -- Whether the client selects a hidden button's page without a flash and stays free of taint is in-game QA.
 
 local H = require("harness")
 local UI = require("ui_stubs")
 local AH = require("ah_window")
+local TestAH = require("test_ah")
 
-local ADDON = "addons/ForeverFreeMarket"
 local THEIRS = { "Shopping", "Selling", "Cancelling", "Auctionator" }
 
--- The AddOn logged in with a scan saved, away from the Auction House. w.Auctionator(): Auctionator's four tabs, as it makes them
--- at its Auction House (with the shared library). options: UI.Install's
+-- The AddOn logged in with a scan saved, away from the test Auction House (tests/lib/test_ah.lua), where others list Silk
+-- Cloth. w.Auctionator(): Auctionator's four tabs, as it makes them at its Auction House (with the shared library). options:
+-- TestAH.New's
 local function World(options)
-    local FM, env = H.LoadAddon(ADDON, {})
-    UI.Install(env, options)
-    local w, queue = { FM = FM, env = env, theirs = {} }, {}
-    env.C_Timer.After = function(delay, fn) queue[#queue + 1] = { at = env.clock + (tonumber(delay) or 0), fn = fn } end
-    function w.Settle()
-        for _ = 1, 100000 do
-            local due
-            for i, timer in ipairs(queue) do
-                if timer.at <= env.clock then
-                    due = i
-                    break
-                end
-            end
-            if not due then return end
-            table.remove(queue, due).fn()
-        end
-        error("timers keep queueing new timers")
-    end
-    env.GetMoney = function() return 1000000 end
-    env.InCombatLockdown = function() return false end
+    local o = { strict = true, frame = 0.1, money = 1000000, items = TestAH.Goods({ [901] = "Silk Cloth" }) }
+    for key, value in pairs(options or {}) do o[key] = value end
+    local w = TestAH.New(o)
+    local FM, env = w.FM, w.env
+    w.theirs = {}
     for _, name in ipairs({ "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown" }) do env[name] = function() return false end end
-    env.C_AuctionHouse = env.C_AuctionHouse or {}
-    w.browsed = {}
-    env.C_AuctionHouse.SendBrowseQuery = function(query) w.browsed[#w.browsed + 1] = query.searchString end
-    for _, file in ipairs(AH.FILES) do
-        local chunk = assert(loadfile(ADDON .. "/" .. file))
-        setfenv(chunk, env)
-        chunk("ForeverFreeMarket", FM)
-    end
-    env.clock = FM.EPOCH + 400000 * 60
-    env.FireEvent("ADDON_LOADED", "ForeverFreeMarket")
-    env.FireEvent("PLAYER_LOGIN")
-    w.Settle()
-    FM.R().names = { ["901"] = "Silk Cloth" }
-    FM.R().last = { t = env.clock, fp = {}, source = "fm" }
+    w.List(901, { { 70, 20 } })
     FM.OnDeepScanSaved()
-    w.Settle()
+    w.Run(0.1)
     w.lib = env.LibStub("LibAHTab-1-0")
     function w.Auctionator()
         FM.AuctionatorInstalled = function() return true end
@@ -75,23 +49,34 @@ local function World(options)
         end
     end
     -- the Auction House opens; first: Auctionator makes its tabs before us (its own handler ran first)
+    local open = w.Open
     function w.Open(first)
-        AH.Frame(env)
+        if not env.AuctionHouseFrame then AH.Frame(env) end
         if first then w.Auctionator() end
-        env.FireEvent("AUCTION_HOUSE_SHOW")
-        w.Settle()
+        open()
     end
-    function w.Click(tabId) UI.Fire(w.lib:GetButton(tabId), "OnClick") w.Settle() end
+    -- a click on a tab of the row; w.Select: Auctionator selects a tab of its own, which may be hidden (button:Click())
+    function w.Tab(tabId)
+        H.eq(w.Click(w.lib:GetButton(tabId), tabId), "clicked", "the click on " .. tabId)
+        w.Run(0.1)
+    end
+    function w.Select(tabId) UI.Fire(w.lib:GetButton(tabId), "OnClick") w.Run(0.1) end
+    -- the texts of the browse searches since call n
+    function w.Browsed(n)
+        local texts = {}
+        for i, call in ipairs(w.Calls("SendBrowseQuery")) do if i > (n or 0) then texts[#texts + 1] = call.args[1] end end
+        return texts
+    end
     function w.Set(key, value)
         FM.GetSettings()[key] = value
         FM.RefreshTable() -- (what every setting's checkbox does)
-        w.Settle()
+        w.Run(0.1)
     end
     -- a tab's checkbox in Settings > Tabs: saved, then the redraw its click makes (settingspanel_test.lua)
     function w.Check(id, on)
         FM.SetTableTabChecked(id, on)
         FM.RefreshTable()
-        w.Settle()
+        w.Run(0.1)
     end
     -- the page shown: "buy", a tab of Auctionator's, or "blizzard"
     function w.Page()
@@ -119,11 +104,10 @@ H.test("AH tabs: Buying comes at the first Auction House; the window's own field
         tabs[i] = {}
         for key, value in pairs(tab) do tabs[i][key] = value end
     end
-    env.FireEvent("AUCTION_HOUSE_SHOW")
-    w.Settle()
+    w.Open()
     H.eq(AH.Row(env), "Buying,Selling,Cancelling", "right of Blizzard's three")
     H.eq(w.Page(), "blizzard", "Blizzard's page stays the one shown")
-    w.Click("ForeverMarket_Buy")
+    w.Tab("ForeverMarket_Buy")
     H.same({ w.Page(), ah.title, w.lib:GetButton("ForeverMarket_Buy").lit }, { "buy", "Forever Free Market - Buying", true }, "a click shows it")
     for key, value in pairs(ah) do
         -- displayMode and title: SetSelected's (the library's); parts: the stub's own list of children, if it keeps one
@@ -139,7 +123,7 @@ H.test("AH tabs: Buying comes at the first Auction House; the window's own field
     end
     -- closed and opened again: one tab, Blizzard's page
     AH.Reopen(env)
-    w.Settle()
+    w.Run(0.1)
     H.same({ AH.Row(env), w.Page(), #w.Errors() }, { "Buying,Selling,Cancelling", "blizzard", 0 }, "the next visit")
 end)
 
@@ -147,7 +131,7 @@ H.test("AH tabs: off in Settings > Tabs, and with the marketplace off: hidden at
     local w = World()
     local FM, env = w.FM, w.env
     w.Open()
-    w.Click("ForeverMarket_Buy")
+    w.Tab("ForeverMarket_Buy")
     w.Check("buy", false)
     H.same({ AH.Row(env), w.Page(), FM.BuyTabOn() }, { "Selling,Cancelling", "buy", false }, "unchecked: the tab goes, the page stays")
     AH.Leave(env)
@@ -166,10 +150,10 @@ H.test("AH tabs: off in Settings > Tabs, and with the marketplace off: hidden at
     FM.SetTableGroupChecked("ah", true)
     FM.RefreshTable()
     FM.SetPartEnabled("market", false)
-    w.Settle()
+    w.Run(0.1)
     H.eq(AH.Row(env), "", "the marketplace off")
     FM.SetPartEnabled("market", true)
-    w.Settle()
+    w.Run(0.1)
     H.eq(AH.Row(env), "Buying,Selling,Cancelling", "and on")
     -- off before the first visit: never made
     local other = World()
@@ -201,7 +185,7 @@ H.test("AH tabs: one set shows, no gap, whichever AddOn made its tabs first (FRV
         FM.SetTableGroupChecked("ah", true)
         FM.RefreshTable()
         AH.Reopen(env)
-        w.Settle()
+        w.Run(0.1)
         H.same({ AH.Row(env), #w.Errors() }, { "Buying,Selling,Cancelling", 0 }, what .. "the next visit")
         -- a tab of a third AddOn stays
         w.lib:CreateTab("Other_Tab", env.CreateFrame("Frame", nil, env.AuctionHouseFrame), "Other")
@@ -215,19 +199,19 @@ H.test("AH tabs: a hidden tab that gets selected hands over to the one shown for
         w.Open(first)
         if not first then w.Auctionator() end
         -- Auctionator's default tab, its Alt+click on a bag item: it selects its own hidden tab
-        w.Click("AuctionatorTabs_Shopping")
+        w.Select("AuctionatorTabs_Shopping")
         H.eq(w.Page(), "buy", "Shopping: Buying")
         AH.Leave(w.env)
-        w.Click("AuctionatorTabs_Selling")
+        w.Select("AuctionatorTabs_Selling")
         H.eq(w.Page(), "sell", "Selling: Selling")
-        w.Click("AuctionatorTabs_Cancelling")
+        w.Select("AuctionatorTabs_Cancelling")
         H.eq(w.Page(), "auctions", "Cancelling: Cancelling")
-        w.Click("AuctionatorTabs_Auctionator")
+        w.Select("AuctionatorTabs_Auctionator")
         H.eq(w.Page(), "buy", "Auctionator's own tab: the first of ours")
         -- checked with our page shown: Auctionator's for its job; one of Auctionator's stays as it is
         w.Set("useAuctionatorTabs", true)
         H.eq(w.Page(), "Shopping", "checked: Shopping in Buying's place")
-        w.Click("AuctionatorTabs_Cancelling")
+        w.Tab("AuctionatorTabs_Cancelling")
         H.eq(w.Page(), "Cancelling", "its own tabs work as before")
         w.Set("useAuctionatorTabs", false)
         H.eq(w.Page(), "auctions", "unchecked while Cancelling shows: Cancelling")
@@ -241,8 +225,7 @@ H.test("AH tabs: a row laid out in another way than the library's version 5 is l
     w.Auctionator()
     local moved = w.lib:GetButton("AuctionatorTabs_Selling")
     moved:SetPoint("LEFT", w.lib:GetButton("AuctionatorTabs_Shopping"), "RIGHT", 9, 0)
-    w.env.FireEvent("AUCTION_HOUSE_SHOW")
-    w.Settle()
+    w.Open()
     local shown = {}
     for _, tab in ipairs(w.lib.internalState.Tabs) do if tab:IsShown() then shown[#shown + 1] = tab:GetText() end end
     H.eq(table.concat(shown, ","), "Shopping,Selling,Cancelling,Auctionator,Buying,Selling,Cancelling", "nothing hidden, ours after them")
@@ -256,7 +239,7 @@ H.test("AH tabs: a page that cannot be made says so once, a click then searches 
     FM.TableUI.CreateView = function() error("no view") end
     w.Open()
     AH.Reopen(w.env)
-    w.Settle()
+    w.Run(0.1)
     FM.RefreshTable()
     H.eq(#w.Errors(), 3, "one line per page: " .. tostring(w.Errors()[1]))
     H.eq(FM.AHTabSelect("buy"), false, "it cannot be selected")
@@ -274,13 +257,15 @@ H.test("a click on a row with Auctionator's tabs used: its Shopping tab, Blizzar
     end } } }
     env.AuctionHouseFrame.SetSearchText = function() end
     FM.OpenTable("flips")
-    w.Settle()
+    w.Run(0.1)
     local row = { key = "901", kind = "under", units = 12, top = 80 }
     local function Click()
-        searched, w.browsed = {}, {}
+        w.Settle() -- (the AH is free: what is sent goes out at the click)
+        searched = {}
+        local before = #w.Browsed()
         FM.TableRowClick({ row = row }, "LeftButton")
-        w.Settle()
-        return searched[1], w.browsed[1]
+        w.Run(0.1)
+        return searched[1], w.Browsed(before)[1]
     end
     H.same({ Click() }, { nil, nil }, "off: neither")
     H.eq(w.Page(), "buy", "Buying")
@@ -303,7 +288,7 @@ H.test("the marketplace opened on a saved or named Buy tab: the first tab, Buyin
     local FM, env = w.FM, w.env
     FM.GetSettings().tableTab = "buy"
     FM.OpenTable()
-    w.Settle()
+    w.Run(0.1)
     H.eq(FM.TableTabShown(), "picks", "saved by an earlier version: the first tab")
     FM.TableUI.view.frame:Hide()
     local from = #env.printed
@@ -312,7 +297,7 @@ H.test("the marketplace opened on a saved or named Buy tab: the first tab, Buyin
         { false, true }, "away from the AH: the chat says to open it")
     w.Open()
     FM.OpenTable("buy")
-    w.Settle()
+    w.Run(0.1)
     H.same({ w.Page(), FM.TableUI.view.frame:IsShown() }, { "buy", false }, "at the AH: its tab, the marketplace stays closed")
 end)
 
@@ -320,7 +305,7 @@ H.test("AH tabs: while you type in a box of Buying no tooltip shows, as in the m
     local w = World()
     local FM, env = w.FM, w.env
     w.Open()
-    w.Click("ForeverMarket_Buy")
+    w.Tab("ForeverMarket_Buy")
     FM.GetSettings().tableShiftTips = true
     local focus
     env.GetCurrentKeyBoardFocus = function() return focus end
@@ -343,7 +328,7 @@ H.test("AH tabs: Selling with its panel and bar, Cancelling with its bar, nothin
     local bars = { sell = FM.sellState.bar, auctions = FM.auctionsCancelState.bar }
     for _, id in ipairs({ "sell", "auctions", "buy" }) do
         H.eq(FM.AHTabSelect(id), true, "(" .. id .. ")")
-        w.Settle()
+        w.Run(0.1)
         local f = FM.AHPageView(id).frame
         H.same({ f:IsVisible(), f.search:IsVisible(), f.footer:IsVisible() }, { true, true, true }, id .. ": its list's controls")
         for name, bar in pairs(bars) do H.eq(bar:IsVisible(), name == id, id .. ": the bar of " .. name) end
@@ -368,7 +353,7 @@ H.test("AH tabs: after a ban icon's click only Cancelling waits for the pointer,
     local FM = w.FM
     FM.OpenTable("picks")
     w.Open()
-    w.Click("ForeverMarket_Auctions")
+    w.Tab("ForeverMarket_Auctions")
     local page, market = FM.AHPageView("auctions"), FM.TableUI.view
     FM.AuctionsHold = function() return true end
     page.rowsCache, market.rowsCache = page.rowsCache or {}, "old"
@@ -393,29 +378,29 @@ H.test("AH tabs: the window opens on the tab you chose, each time; Blizzard's Bu
         AH.Frame(w.env)
         w.env.FireEvent("AUCTION_HOUSE_SHOW")
         H.eq(w.Page(), "blizzard", id .. ": not before Blizzard's own page is set")
-        w.Settle()
+        w.Run(0.1)
         H.same({ w.Page(), Blizzard() }, { id, false }, id .. ": the first visit, Blizzard's page gone")
         AH.Reopen(w.env)
-        w.Settle()
+        w.Run(0.1)
         H.same({ w.Page(), Blizzard() }, { id, false }, id .. ": the second")
         AH.Leave(w.env)
-        w.Settle()
+        w.Run(0.1)
         H.eq(w.Page(), "blizzard", id .. ": another tab is a click away")
         w.Check(id, false)
         AH.Reopen(w.env)
-        w.Settle()
+        w.Run(0.1)
         H.eq(w.Page(), "blizzard", id .. " off in Settings > Tabs")
         w.Check(id, true)
         w.Auctionator()
         w.Set("useAuctionatorTabs", true)
         AH.Reopen(w.env)
-        w.Settle()
+        w.Run(0.1)
         H.eq(w.Page(), "blizzard", id .. ": Auctionator's tabs used")
         w.Set("useAuctionatorTabs", false)
         AH.Reopen(w.env)
         w.env.AuctionHouseFrame:Hide()
         w.env.FireEvent("AUCTION_HOUSE_CLOSED")
-        w.Settle()
+        w.Run(0.1)
         H.same({ w.Page(), #w.Errors() }, { "blizzard", 0 }, id .. ": closed again in the same moment, nothing selected")
     end
 end)
@@ -443,38 +428,36 @@ local function BuyList(FM)
 end
 
 H.test("AH tabs: a search sent to Auctionator shows on Buying while Auctionator's tabs are hidden (FRV-812)", function()
-    local w = World()
-    local FM, env = w.FM, w.env
-    for key, name in pairs({ ["2770"] = "Copper Ore", ["2771"] = "Tin Ore", ["11"] = "Twin Ring", ["12"] = "Twin Ring" }) do
-        FM.R().names[key] = name
-    end
+    local w = World({ items = TestAH.Goods({ [901] = "Silk Cloth", [2770] = "Copper Ore", [2771] = "Tin Ore",
+        [11] = "Twin Ring", [12] = "Twin Ring" }) })
+    local FM = w.FM
     local v1 = Searches(w)
     w.Open(true)
     local function Said() return (tostring(FM.buyState.said and FM.buyState.said.text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
     v1.MultiSearchExact("Test", { "Copper Ore", "Tin Ore" })
-    w.Settle()
+    w.Run(0.1)
     H.same({ w.Page(), BuyList(FM), Said() }, { "buy", "selection Test: 2770 2771", "nil" }, "two exact names")
     v1.MultiSearchAdvanced("Crafter", { { searchString = "tin ore", quantity = 12, isExact = true }, { searchString = "Silk Cloth", quantity = 0 },
         { searchString = "Ore", minLevel = 5 }, { searchString = "Twin Ring" } })
-    w.Settle()
+    w.Run(0.1)
     H.same({ BuyList(FM), Said() }, { "selection Crafter: 2771x12 901", "2 of 4 searches left out: they name no single item" },
         "the units; a part of a name and a name of two items are counted")
     v1.MultiSearch("Test", { "Copper Ore", "Nothing Known" })
-    w.Settle()
+    w.Run(0.1)
     H.eq(Said(), "1 of 2 searches left out: it names no single item", "one of them")
     -- one term that is no item: searched by its text
-    w.browsed = {}
-    env.C_AuctionHouse.GetBrowseResults = function() return {} end
+    w.Settle() -- (while a live check keeps the AH busy the chat says that it was not asked)
+    local before = #w.Browsed()
     v1.MultiSearch("Test", { "Ore" })
-    w.Settle()
-    H.same({ BuyList(FM), w.browsed[1] }, { "search All items: 2770 2771", "Ore" }, "the names with it, and the AH asked")
+    w.Run(0.1)
+    H.same({ BuyList(FM), w.Browsed(before)[1] }, { "search All items: 2770 2771", "Ore" }, "the names with it, and the AH asked")
     -- a filter string and terms that are nothing
     v1.MultiSearch("Test", { "Copper Ore;;1;5" })
-    w.Settle()
+    w.Run(0.1)
     H.eq(BuyList(FM), "selection Test: 2770", "its name before the filters")
     for _, terms in ipairs({ {}, { "" }, { {} }, { 5 } }) do v1.MultiSearch("Test", terms) end
     v1.MultiSearch("Test")
-    w.Settle()
+    w.Run(0.1)
     H.same({ BuyList(FM), #w.Errors() }, { "selection Test: 2770", 0 }, "nothing to show: nothing changes")
 end)
 
@@ -487,12 +470,12 @@ H.test("AH tabs: a search sent to Auctionator is its own with its tabs in use, B
     H.eq(BuyList(FM), "plan nil: ", "Buying's own list")
     w.Set("useAuctionatorTabs", true)
     v1.MultiSearchExact("Test", { "Silk Cloth" })
-    w.Settle()
+    w.Run(0.1)
     H.same({ w.Page(), BuyList(FM) }, { "Shopping", "plan nil: " }, "Auctionator's tabs in use: its Shopping tab")
     w.Set("useAuctionatorTabs", false)
     w.Check("buy", false)
     v1.MultiSearchExact("Test", { "Silk Cloth" })
-    w.Settle()
+    w.Run(0.1)
     H.eq(BuyList(FM), "plan nil: ", "Buying hidden")
     local printed = #env.printed
     H.eq(env.printed[printed]:find("Buying is hidden: Settings > Tabs", 1, true) ~= nil, true, "the chat says so")
@@ -500,11 +483,11 @@ H.test("AH tabs: a search sent to Auctionator is its own with its tabs in use, B
     H.eq(#env.printed, printed, "nothing sent: no line")
     w.Check("buy", true)
     AH.Reopen(env)
-    w.Settle()
+    w.Run(0.1)
     local show, shows = FM.BuyShowSent, 0
     FM.BuyShowSent = function(...) shows = shows + 1 return show(...) end
     v1.MultiSearchExact("Test", { "Silk Cloth" })
-    w.Settle()
+    w.Run(0.1)
     H.eq(shows, 1, "hooked once, whatever the visits")
     H.same({ BuyList(FM), #calls, #w.Errors() }, { "selection Test: 901", 4, 0 }, "and again with it")
     env.AuctionHouseFrame:Hide()
@@ -517,10 +500,9 @@ H.test("AH tabs: a search sent to Auctionator is its own with its tabs in use, B
     AH.Frame(both.env)
     both.Auctionator()
     both.lib:GetButton("AuctionatorTabs_Selling"):SetPoint("LEFT", both.lib:GetButton("AuctionatorTabs_Shopping"), "RIGHT", 9, 0)
-    both.env.FireEvent("AUCTION_HOUSE_SHOW")
-    both.Settle()
+    both.Open()
     own.MultiSearchExact("Test", { "Silk Cloth" })
-    both.Settle()
+    both.Run(0.1)
     H.same({ both.Page(), BuyList(both.FM) }, { "Shopping", "plan nil: " }, "Auctionator's tabs not hidden")
     -- without the API, or without Auctionator
     for _, auctionator in ipairs({ { API = {} }, {}, false }) do
@@ -553,7 +535,7 @@ H.test("AH title: on our pages centered between the portrait and the leftmost bu
     local middle, _, edge = TitlePlace(env)
     H.same({ middle, env.AuctionHouseFrame.TitleContainer.moves }, { BLIZZARD_MIDDLE, 1 }, "Blizzard's Buy page: never touched")
     for _, page in ipairs({ "Buy", "Sell", "Auctions" }) do
-        w.Click("ForeverMarket_" .. page)
+        w.Tab("ForeverMarket_" .. page)
         local all = {}
         -- the sniper's button goes with the sniper, the table's with the marketplace (whose pages stay until another tab is
         -- clicked), all three with "Show the FFM: buttons on the Auction House window"
@@ -590,7 +572,7 @@ H.test("AH title: Blizzard's place on its own tabs and Auctionator's, ours again
     local w = World({ geometry = true })
     local FM, env = w.FM, w.env
     w.Open(true)
-    w.Click("ForeverMarket_Buy")
+    w.Tab("ForeverMarket_Buy")
     local ours = TitlePlace(env)
     H.eq(ours < BLIZZARD_MIDDLE, true, "our page: left of the buttons")
     local moves = env.AuctionHouseFrame.TitleContainer.moves
@@ -599,16 +581,16 @@ H.test("AH title: Blizzard's place on its own tabs and Auctionator's, ours again
     for _, mode in ipairs({ "Buy", "ItemSell", "Auctions" }) do
         env.AuctionHouseFrame:SetDisplayMode(env.AuctionHouseFrameDisplayMode[mode])
         H.same({ (TitlePlace(env)), env.AuctionHouseFrame.title }, { BLIZZARD_MIDDLE, "Auction House" }, "Blizzard's " .. mode)
-        w.Click("ForeverMarket_Auctions")
+        w.Tab("ForeverMarket_Auctions")
         H.eq((TitlePlace(env)), ours, "back on ours")
-        w.Click("ForeverMarket_Sell")
+        w.Tab("ForeverMarket_Sell")
         H.eq((TitlePlace(env)), ours, "from one of ours to another")
     end
     -- the window closed on our page and opened again on Blizzard's, then ours
     AH.Reopen(env)
-    w.Settle()
+    w.Run(0.1)
     H.eq((TitlePlace(env)), BLIZZARD_MIDDLE, "the next visit: Blizzard's page")
-    w.Click("ForeverMarket_Buy")
+    w.Tab("ForeverMarket_Buy")
     H.eq((TitlePlace(env)), ours, "and ours")
     -- Auctionator's pages have Blizzard's place too
     w.Set("useAuctionatorTabs", true)

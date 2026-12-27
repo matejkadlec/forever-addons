@@ -22,6 +22,7 @@
 
 local H = require("harness")
 local M = require("passmarket")
+local AH = require("test_ah")
 
 local ADDON = "addons/ForeverFreeMarket/"
 
@@ -628,35 +629,81 @@ end)
 
 ---------------------------------------------------------------- a visit to the Auction House (FRV-950)
 
--- The marketplace open, logged in at the AH's door with the files that follow its window; ids: the triggers ticked (Tick)
+local LEATHER, VEST = tonumber(M.LEATHER), tonumber(M.VEST)
+local HERB, SACK = 9001, 4499 -- (AH.ITEMS: goods of yours that are in no row of the plan)
+
+-- The marketplace open, logged in at the door of the test AH with the files that follow its window; ids: the triggers ticked (Tick)
 local function Visit(ids)
     local files = Files()
     table.insert(files, #files, "scan/AHTraffic.lua")
     table.insert(files, #files, "scan/DeepScan.lua")
-    local gold = 5000000
+    table.insert(files, #files, "scan/SearchQueue.lua")
+    local world, items
     local FM, env, w = Load(ids, files, function(env)
-        local ah = {}
-        for _, name in ipairs({ "PostItem", "PostCommodity", "ConfirmPostItem", "ConfirmPostCommodity", "ConfirmCommoditiesPurchase",
-            "PlaceBid", "CancelAuction" }) do
-            ah[name] = function() end
-        end
-        ah.GetCancelCost = function(id) return id == 7 and 0 or 50 end
-        env.C_AuctionHouse = ah
-        env.C_Timer.NewTicker = function() return { Cancel = function() end } end
+        world = AH.Into(env, { money = 5000000, frame = 0.1, clock = 1767225600 + 399999 * 60, items = {
+            [LEATHER] = { name = "Item 7392", stack = 20, vendor = 100 }, [VEST] = { name = "Item 2002", stack = 1, vendor = 1000 } } })
+        items = env.C_Item
+        -- (what M.Settle and the plan's own wait for: here the time runs)
+        env.FlushTimers = function() world.Run(6) end
     end, function(FM, env)
-        env.GetMoney = function() return gold end
+        for name, fn in pairs(items) do env.C_Item[name] = env.C_Item[name] or fn end
+        env.GetMoney = function() return world.money end
+        FM.FeedAuctionatorItem = function() end -- (scan/Auctionator.lua's)
         FM.GetSettings().autoDeepScan = false
+        -- what the visits need: leather, a vest for 900 (its auction ID: 5), goods to post
+        world.List(LEATHER, { { 90, 400 } })
+        world.OtherPosts(VEST, 900, 1, nil, { id = 5 })
+        world.Give(SACK, 3)
+        world.Give(HERB, 20)
         env.FireEvent("PLAYER_LOGIN")
+        world.Run(100) -- (the first pass and the look through the old records, core/Store.lua, are over)
         M.Settle(FM, env)
     end)
-    local v = { FM = FM, env = env, w = w, ah = env.C_AuctionHouse }
+    local v = { FM = FM, env = env, w = w, world = world, ah = env.C_AuctionHouse }
+    -- gold that comes or goes elsewhere: a repair, a sale to a vendor
     function v.Gold(n)
-        gold = gold + n
+        world.money = world.money + n
         env.FireEvent("PLAYER_MONEY")
     end
-    function v.Open() env.FireEvent("AUCTION_HOUSE_SHOW") end
+    function v.Open()
+        world.open = true
+        env.FireEvent("AUCTION_HOUSE_SHOW")
+        world.Run(1)
+    end
+    -- You buy the vest out, on its list
+    function v.Bids()
+        H.eq(world.Search(VEST, 10), true, "(its list is there)")
+        v.ah.PlaceBid(5, 900)
+    end
+    -- You cancel an auction of yours, which costs so much
+    function v.Cancels(cost)
+        local id = world.MyAuction(SACK, 9000).id
+        world.cancelCosts[id] = cost
+        v.ah.CancelAuction(id)
+    end
+    -- A commodity's purchase up to the click on Buy Now
+    function v.Buys(n)
+        v.ah.StartCommoditiesPurchase(LEATHER, n)
+        H.eq(world.Until(function() return v.ah.GetQuoteDurationRemaining() > 0 end, 5), true, "(the price is there)")
+        v.ah.ConfirmCommoditiesPurchase(LEATHER, n)
+    end
+    function v.Slot(id)
+        for slot, s in ipairs(world.bags) do
+            if s.id == id then return env.ItemLocation:CreateFromBagAndSlot(0, slot) end
+        end
+    end
+    -- until so many falls of your gold came; returns whether they did
+    function v.Falls(n)
+        local before, falls = world.money, 0
+        return world.Until(function()
+            if world.money < before then falls = falls + 1 end
+            before = world.money
+            return falls >= n
+        end, 15)
+    end
     function v.Close()
         H.eq(FM.ahOpen, true, "(the AH is open)")
+        world.open = false
         env.FireEvent("AUCTION_HOUSE_CLOSED")
         H.eq(FM.ahOpen, false, "(it closed)")
     end
@@ -691,9 +738,9 @@ H.test("triggers: after a purchase the pass that comes once the Auction House is
         local v = Visit(case[1])
         local FM = v.FM
         v.Open()
-        v.ah.ConfirmCommoditiesPurchase(tonumber(M.LEATHER), 10)
-        v.Gold(-900)
-        FM.LogPurchase(M.LEATHER, 10, 900)
+        v.Buys(10)
+        H.eq(v.Falls(1), true, "(its gold left)")
+        H.eq(#v.world.server.bought, 1, "(bought)")
         v.Close() -- within the seconds the changes settle
         H.same(v.Ran(), case[2], what)
         if case[2][3] == 1 then H.eq(FM.TimingLast("pass").why, "buy", what .. ": its cause") end
@@ -702,28 +749,29 @@ end)
 
 H.test("triggers: gold a purchase, a post or a cancel takes after the window closed is no change of Bags and bank", function()
     local ASKED = {
-        { "a commodity", 1, function(ah) ah.ConfirmCommoditiesPurchase(7392, 10) end },
-        { "a bid or a buyout", 1, function(ah) ah.PlaceBid(5, 900) end },
-        { "a post", 1, function(ah) ah.PostCommodity(nil, 2, 10, 200) end },
-        { "three auctions of one post", 3, function(ah) ah.PostItem(nil, 2, 3, nil, 900) end },
-        { "a post the AH asked back about", 1, function(ah, env)
-            ah.PostItem(nil, 2, 1, nil, 900)
-            env.clock = env.clock + 25 -- (the answer takes a while)
-            ah.ConfirmPostItem(nil, 2, 1, nil, 900)
-            env.clock = env.clock + 10
+        { "a commodity", 1, function(_, v) v.Buys(10) end },
+        { "a bid or a buyout", 1, function(_, v) v.Bids() end },
+        { "a post", 1, function(ah, v) ah.PostCommodity(v.Slot(HERB), 2, 10, 200) end },
+        { "three auctions of one post", 3, function(ah, v) ah.PostItem(v.Slot(SACK), 2, 3, nil, 900) end },
+        { "a post the AH asked back about", 1, function(ah, v)
+            v.world.postNeedsConfirm = true
+            ah.PostItem(v.Slot(SACK), 2, 1, nil, 900)
+            v.world.Run(25) -- (you read the question)
+            v.world.nextLate.post = 10
+            ah.ConfirmPostItem(v.Slot(SACK), 2, 1, nil, 900)
         end },
-        { "the cancel of an auction with a bid", 1, function(ah) ah.CancelAuction(5) end },
-        { "a purchase and a cancel", 2, function(ah)
-            ah.PlaceBid(5, 900)
-            ah.CancelAuction(6)
+        { "the cancel of an auction with a bid", 1, function(_, v) v.Cancels(50) end },
+        { "a purchase and a cancel", 2, function(_, v)
+            v.Bids()
+            v.Cancels(50)
         end },
     }
     for _, case in ipairs(ASKED) do
         local v = Visit({ "stock" })
         v.Open()
-        case[3](v.ah, v.env)
+        case[3](v.ah, v)
         v.Close()
-        for _ = 1, case[2] do v.Gold(-300) end
+        H.eq(v.Falls(case[2]), true, "(" .. case[1] .. ": its gold leaves once the window is closed)")
         H.same(v.Ran(), { 0, 0, 0 }, case[1] .. ": its gold, late")
         v.Gold(-300)
         H.same(v.Ran(), { 0, 0, 1 }, case[1] .. ": one more fall is a repair")
@@ -731,10 +779,21 @@ H.test("triggers: gold a purchase, a post or a cancel takes after the window clo
     end
     -- what no request explains is yours as before
     for _, case in ipairs({
-        { "a cancel that costs nothing, a repair", function(v) v.ah.CancelAuction(7) v.Close() v.Gold(-300) end },
-        { "a purchase, then a vendor sale", function(v) v.ah.PlaceBid(5, 900) v.Close() v.Gold(300) end },
-        { "a purchase refused, a repair half a minute later", function(v) v.ah.PlaceBid(5, 900) v.Close() v.env.clock = v.env.clock + 30 v.Gold(-300) end },
-        { "a purchase whose gold left at once, then a repair", function(v) v.ah.PlaceBid(5, 900) v.Gold(-900) v.Close() v.Gold(-300) end },
+        { "a cancel that costs nothing, a repair", function(v) v.Cancels(0) v.Close() v.Gold(-300) end },
+        { "a purchase, then a vendor sale", function(v) v.Bids() v.Close() v.Gold(300) end },
+        { "a purchase refused, a repair half a minute later", function(v)
+            v.world.OtherCancels(5) -- (somebody was faster)
+            v.Bids()
+            v.Close()
+            v.world.Run(30)
+            v.Gold(-300)
+        end },
+        { "a purchase whose gold left at once, then a repair", function(v)
+            v.Bids()
+            H.eq(v.Falls(1), true, "(its gold left)")
+            v.Close()
+            v.Gold(-300)
+        end },
     }) do
         local v = Visit({ "stock" })
         v.Open()

@@ -24,6 +24,7 @@
 --   * the break-even is the market table's Min. price of a craft you know, else what you paid per unit
 
 local H = require("harness")
+local AH = require("test_ah")
 local F = require("fixtures")
 
 local B = F.Base36
@@ -338,35 +339,29 @@ H.test("price graph: a feed snapshot after the item's empty record is still with
 end)
 
 H.test("searches: others' cheapest counts others' units next to yours, and only a full result writes it", function()
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "scan/Diff.lua", "scan/Search.lua" })
-    env.clock = T(2026, 11, 20)
+    local WOOL = 2592
+    local w = AH.With({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Search.lua" },
+        { clock = T(2026, 11, 20), items = { [WOOL] = { name = "Wool Cloth", stack = 20, vendor = 33 } } })
+    local FM = w.FM
     FM.InitializeSavedData()
     FM.dataVersion = 0 -- scan/Snapshot.lua's
     FM.FeedAuctionatorItem = function() end
-    local rows, full = {}, true
-    env.C_AuctionHouse = {
-        GetNumCommoditySearchResults = function() return #rows end,
-        GetCommoditySearchResultInfo = function(_, i) return rows[i] end,
-        HasFullCommoditySearchResults = function() return full end,
-    }
-    local function Row(unit, qty, mine, id)
-        return { unitPrice = unit, quantity = qty, numOwnerItems = mine, owners = mine > 0 and { "player" } or {},
-            auctionID = id, timeLeftSeconds = 3600 }
-    end
     local function Searched()
-        env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 2592)
-        env.FlushTimers()
+        H.eq(w.Search(WOOL, 10), true, "(the search is answered)")
+        w.Run(1) -- (the answer is read a moment later)
         local list = FM.Split(FM.R().items["2592"].s, ";")
         return FM.Split(list[#list], ",")
     end
-    rows = { Row(100, 5, 3, 1), Row(110, 4, 0, 2) }
+    local yours = w.MyAuction(WOOL, 100, 3)
+    w.List(WOOL, { { 100, 2 }, { 110, 4 } })
     local f = Searched()
     H.eq(#f, 11, "eleven fields")
     H.eq(f[11], B(100), "2 of the 5 units at 100c are someone else's")
-    rows = { Row(100, 3, 3, 3), Row(110, 4, 0, 4) }
+    w.List(WOOL, { { 110, 4 } })
     H.eq(Searched()[11], B(110), "all 3 at 100c are yours: others start at 110c")
-    full, rows = false, { Row(90, 1, 0, 5) }
+    H.eq(w.MyExpires(yours.id), true, "(yours is gone)")
+    w.List(WOOL, { { 90, 1 }, { 95, 1 } })
+    w.o.batch.commodity = 1
     H.eq(Searched()[11], "", "a partial result writes none")
 end)
 
