@@ -328,6 +328,16 @@ H.test("purchase: a confirm without an answer holds the next one until your gold
     H.same(w.ended, {}, "its answer may come")
     w.Run(0.2)
     H.same({ w.ended, FM.PurchaseHeld() }, { { "bought" }, nil }, "paid for")
+    -- it leaves in the last 2 s of the wait: bought when the wait is over (FRV-1194)
+    w, FM = Lost()
+    w.Run(14)
+    w.Pay(800)
+    w.Run(0.9)
+    H.same(w.ended, {}, "its answer may still come")
+    w.Run(0.2)
+    H.same({ w.ended, FM.PurchaseHeld() }, { { "bought" }, nil }, "not \"no answer\"")
+    w.Run(5)
+    H.same(w.ended, { "bought" }, "ended once")
 end)
 
 -- FRV-1041: the next purchase can start while the log still waits for the answer of one that ended without it
@@ -375,8 +385,8 @@ H.test("purchase: after a confirm that ended without its answer the log has the 
     H.eq(w.ended[1], "dropped", "never asked")
     Cloth(w)
     H.same(Lines(FM), { OWN }, "after a dropped one")
-    -- your gold told that it was bought: late, and while it waits
-    for _, wait in ipairs({ 16, 1 }) do
+    -- your gold told that it was bought: late, while it waits, and in the last 2 s of the wait (FRV-1194)
+    for _, wait in ipairs({ 16, 1, 14 }) do
         w, FM = Leather()
         w.Run(wait)
         w.Pay(800)

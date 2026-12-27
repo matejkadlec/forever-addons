@@ -433,6 +433,10 @@ local function Confirm(p)
     if not ok then return Cancel(p, "error") end
     if p.took == "dropped" then return Cancel(p, "dropped") end
     After(CONFIRM_WAIT, p, "confirm", function()
+        if p.paid then -- (its gold left in the last PAID_WAIT seconds: bought, FRV-1194)
+            ConfirmOver(p, true)
+            return Ended(p, "bought")
+        end
         P.late = { p = p, at = GetTime() }
         C_Timer.After(LATE_ANSWER + 0.1, Late) -- (its time is over also when nobody looks)
         Ended(p, "noanswer")
