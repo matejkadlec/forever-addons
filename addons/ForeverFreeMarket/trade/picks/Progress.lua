@@ -704,7 +704,7 @@ function FM.PinShown(p, set)
     local grown = (was.grown or 0) + (set.grow or 0) - less -- (a flip's units since its plan, FRV-1124)
     p.grown = grown > 0 and grown or nil
     if not was.amount then p.amountEdit, p.amountStep = nil, nil end -- (a recipe to learn has none)
-    p.amountSet, p.amountWant, p.amountNote, p.amountWhy, p.planAmount, p.overBudget = nil, nil, nil, nil, nil, nil
+    p.amountSet, p.amountWant, p.amountNote, p.amountWhy, p.planAmount = nil, nil, nil, nil, nil
     p.target, p.targetWhole, p.crafters = was.target, was.targetWhole, was.crafters
     if p.kind == "flip" then p.goalStart = set.at end -- (its count goes on from where it began)
     for _, s in ipairs(was.stations or EMPTY) do

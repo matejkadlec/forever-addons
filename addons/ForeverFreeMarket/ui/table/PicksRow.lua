@@ -236,6 +236,7 @@ end
 -- has the window's width to itself (FRV-221); when a plan was made is in its tooltip, no longer in the line.
 -- short = for a line that is still too long: the budget as "Budget: 12g 40s (75%)"
 -- A change that waits comes first, in grey: "settings changed: Refresh to plan again" (FRV-646)
+local MadeRoom
 local function PickSummary(short)
     local trade = FM.trade
     if not (trade and trade.picks and trade.pickGold) then return "" end
@@ -245,7 +246,7 @@ local function PickSummary(short)
     local sep = GREY .. "  ·  |r"
     local funds = trade.pickFunds
     local profit = (trade.pickProfit and FM.PicksProfitText) and (sep .. "Profit: " .. FM.PicksProfitText(trade.pickProfit, nil, "pick")) or ""
-    -- your set picks together can need more than the budget (FRV-188, your choice): said in orange right after it, where
+    -- your own picks together can need more than the budget (FRV-188, your choice): said in orange right after it, where
     -- a line too long for the window does not cut it off
     local over = FM.PlanOverBudget(trade) and (ORANGE .. " over budget|r") or ""
     local budget = funds and ((short and funds.mode ~= "manual" and funds.mode ~= "both")
@@ -273,6 +274,8 @@ local function PickSummary(short)
     elseif trade.pickShort and trade.pickSlots and n < trade.pickSlots then
         count = string_format("%d of %d picks", n, trade.pickSlots) .. GREY .. " (" .. (SHORT_TEXT[trade.pickShort] or trade.pickShort) .. wide .. ")|r"
     end
+    local out = MadeRoom(trade) -- picks out of the plan since it was made say more than why it had that many (FRV-1146)
+    if out > 0 then count = string_format("%d pick%s", n, n == 1 and "" or "s") .. GREY .. string_format(" (%d made room for yours)", out) .. "|r" end
     return text .. count .. sep .. "needs " .. Money(trade.pickNeed) .. sep .. "expected " .. P1g(trade.pickExpected) .. leftText
 end
 FM.TablePickSummary = PickSummary -- for the tests
@@ -487,8 +490,8 @@ FM.PickStepsText = StepsText -- for the tests
 local SECTION_TEXT = { plan = "Plan, fitting parameters", over = "Plan, over your budget", extra = "Also good, but out of scope",
     short = "You don't have enough gold for this plan!" }
 
--- Whether the plan shown needs more gold than its budget, with the amounts you set and the picks you pulled in (FRV-188):
--- the summary's "over budget" and the heading, which then does not call it fitting (FRV-739)
+-- Whether the plan shown needs more gold than its budget: the summary's "over budget" and the heading, which then does not
+-- call it fitting (FRV-739). After an edit only when your own picks alone do: the plan's make room (FRV-1146)
 function FM.PlanOverBudget(trade)
     local need, budget = trade and trade.pickNeed, trade and trade.pickBudget
     return type(need) == "number" and type(budget) == "number" and need > budget + 0.5
@@ -498,6 +501,45 @@ end
 function FM.PlanOverGold(trade)
     local need, budget = trade and trade.pickFrozenNeed, trade and trade.pickBudget
     return type(need) == "number" and type(budget) == "number" and need > budget + 0.5
+end
+
+-- How many picks of the plan shown made room for yours (FRV-1146, trade/calc/Light.lua)
+function MadeRoom(trade)
+    local n = 0
+    for _, p in ipairs(type(trade.picks) == "table" and trade.picks or {}) do
+        if p.extra and p.madeRoom then n = n + 1 end
+    end
+    return n
+end
+
+-- The summary's tooltip on the budget (FRV-188, FRV-1146): your picks need more than it, or the plan's made room for them
+function FM.PlanBudgetTip(tt, trade)
+    if FM.PlanOverBudget(trade) then
+        tt:AddLine("Over budget: your own picks (frozen, accepted or with your amount) need more than the budget (your choice).", 1, 0.6, 0.2, true)
+    end
+    local n = MadeRoom(trade)
+    if n > 0 then
+        tt:AddLine(string_format("%d pick%s made room for yours: under \"Also good, but out of scope\" now. Those that fit come back when "
+            .. "you lower or reset your amount.", n, n == 1 and "" or "s"), 1, 1, 1, true)
+    end
+end
+
+-- Whether a pick of yours is over the budget: your own picks need more than it, counted up to this one, the frozen and
+-- accepted ones first, as a plan takes them. Worked out from the plan shown, so it goes once they fit (FRV-1146)
+local function OverBudget(pick)
+    local trade = FM.trade
+    if type(trade) ~= "table" or type(trade.picks) ~= "table" or not FM.PlanOverBudget(trade) then return false end
+    local links, sum = FM.PlanLinks(trade), 0
+    for _, frozen in ipairs({ true, false }) do
+        for _, p in ipairs(trade.picks) do
+            if not (p.extra or p.done) and (p.frozen or p.amountSet) and (p.frozen and true or false) == frozen then
+                local need = FM.LinkedTotals(p, links)
+                sum = sum + need
+                if p == pick then return need > 0 and sum > trade.pickBudget + 0.5 end
+            end
+        end
+    end
+    return false
 end
 
 ---------------------------------------------------------------- a pick's Amount (FRV-154, in place since FRV-626)
@@ -514,14 +556,14 @@ end
 -- What a pick's Amount shows (FRV-187) and how: the plan's number ("plan", white), a number you set that the
 -- pick makes or buys ("set", light blue), a number you set that the market cannot give ("unmet", red: your number,
 -- while Invest, Expected, the steps, Ctrl+click and the sniper go by what it really makes or buys, pick.amount; a set
--- pick's amount counts what it did since you set it, FRV-188), or one over what is left of the budget in its place
--- ("over", red: FRV-381)
+-- pick's amount counts what it did since you set it, FRV-188), or one your own picks have no budget for ("over", red:
+-- FRV-381, OverBudget)
 function FM.AmountShown(pick)
     if type(pick) ~= "table" or type(pick.amount) ~= "number" then return nil end
     if pick.amountSet and pick.amountNote and type(pick.amountWant) == "number" then
         return pick.amountWant, "unmet"
     end
-    if pick.amountSet and pick.overBudget then return pick.amount, "over" end
+    if pick.amountSet and OverBudget(pick) then return pick.amount, "over" end
     if pick.amountSet then return pick.amount, "set" end
     -- a pick whose progress counts on over a new plan (one you unfroze): its whole target, not what it still makes
     local done, goal = FM.AmountProgress(pick)

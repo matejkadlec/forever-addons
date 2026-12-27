@@ -353,7 +353,7 @@ end
 -- What a pick of yours does to the rest of the plan, for tooltips and chat: away ("goes"): the gold of one that leaves
 function FM.PickEditText(away)
     return away and "its gold waits for the next plan (" .. FM.NextPlanText() .. ")"
-        or "the other picks stay as planned until " .. FM.NextPlanText()
+        or "the plan's last picks make room if your budget needs it, the others stay as planned until " .. FM.NextPlanText()
 end
 
 -- An item you ignore leaves the plan shown at once, as it leaves every tab
@@ -412,7 +412,7 @@ local function FrozenOf(trade, pick, now, accept)
     -- out of scope: why it was not in the plan is over
     if pick.extra then
         for _ = 1, type(copy.reasons) == "table" and tonumber(copy.outNotes) or 0 do table_remove(copy.reasons, 1) end
-        copy.extra, copy.outNotes, copy.ownNotes = nil, nil, nil
+        copy.extra, copy.outNotes, copy.ownNotes, copy.madeRoom = nil, nil, nil, nil
     end
     -- completed by what made you accept it (its recipe learned, its last unit bought): it takes nothing from now on
     if FM.PickDone(copy) then copy.doneAt, copy.boughtIn.done = now, true end
@@ -422,7 +422,7 @@ end
 -- "Freeze this plan" (FRV-404, the Picks row menu): a pick of the plan shown stays exactly as it is shown while the
 -- other picks keep updating; saved for this character (FM.SaveFrozenPick in trade/picks/Frozen.lua: a copy of the pick and its
 -- place), so every later plan puts it back in its place and it survives /reload. One out of scope joins the plan as its
--- last pick (FRV-627), which keeps all its picks (FRV-646). accept: you acted on it (FRV-626,
+-- last pick (FRV-627), the plan's own make room for it (FRV-1146). accept: you acted on it (FRV-626,
 -- FM.AcceptPick), also while a pass runs (the plan takes it in once that is done). Returns true, or false and why
 function FM.FreezePick(key, accept)
     local busy = Busy()
@@ -484,11 +484,9 @@ function FM.UnfreezePick(key)
             if field ~= "goalStart" then pick[field] = nil end
         end
         if at then pick.frozenBought, pick.boughtAt, pick.boughtIn, pick.boughtOut = got, at, spans, out end
+        pick.needLeft = pick.frozenNeed or pick.needLeft -- (the plan's totals: what was bought for it is not to pay again)
         pick.frozenPos, pick.frozenNeed, pick.frozenSpent, pick.frozenShort, pick.done = nil, nil, nil, nil, nil
-        -- a completed one is a pick of the plan again (FRV-1018), with a place as FM.NumberPicks has it
-        local trade = FM.trade
-        FM.CountPicks(trade)
-        if type(trade.pickSlots) == "number" then trade.pickSlots = math_max(trade.pickSlots, trade.pickPlan) end
+        FM.PlanUnfrozen()
     end
     FM.Print(Name(key) .. ": plan unfrozen, it updates with the next plan.")
     Refresh()
@@ -770,7 +768,7 @@ function FM.SetFrozenAmount(key, amount, own)
         at = copy.goalStart or (set and set.at) or now, char = copy.char, held = set and set.held or pick.heldOwn or 0,
         held0 = set and set.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = done, planAmount = plan,
         added = set and set.added or nil, prices = prices and FM.FrozenCopy(prices) or nil, addedAt = set and set.addedAt or nil } or nil)
-    local ok, why = FM.ReplanPicks(key)
+    local ok, why = FM.ReplanPicks(key, nil, nil, nil, nil, own ~= nil)
     if not ok then
         FM.SaveFrozenPick(key, entry)
         FM.SaveSetPick(key, set)

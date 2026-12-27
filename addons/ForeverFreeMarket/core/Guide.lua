@@ -177,7 +177,7 @@ GUIDE.clicks = {
     { id = "hidden.show", section = "market", where = "\"N hidden\" in Picks' footer", keys = "LMB",
         hint = "show them all again", text = "Ends the time of the picks you hid: the next plan looks at them again, a frozen one or one with your own amount is back at once." },
     { id = "pick.amount", section = "market", where = "A pick's Amount on Picks", keys = "LMB, type, Enter",
-        text = "Your own amount for the pick; the other picks stay until the next plan. On an accepted pick (\"3/10\") it is the new target, the progress stays. A Cooking recipe with Master Chef: what its crafts make for sure, the extra on top. Empty and Enter: the plan's number; Esc or a click elsewhere: the old one." },
+        text = "Your own amount for the pick; the plan's last picks make room if your budget needs it, the others stay until the next plan. On an accepted pick (\"3/10\") it is the new target, the progress stays. A Cooking recipe with Master Chef: what its crafts make for sure, the extra on top. Empty and Enter: the plan's number; Esc or a click elsewhere: the old one." },
     { id = "chart.dot", section = "market", where = "Profit and the price history", keys = "Hover a dot",
         text = "Shows the period's numbers; on Profit, Shift held lists every entry." },
     { id = "buy.search", section = "market", where = "The search on Buying", keys = "Enter or Search",

@@ -22,7 +22,9 @@ local RunDones = TC.RunDones
 local function ShownBuysLeft(trade)
     local list = {}
     for _, p in ipairs(trade.picks or {}) do
-        list[#list + 1] = { key = p.key, buys = FM.PickBuysLeft and FM.PickBuysLeft(p) or {} }
+        -- (nothing for one that made room for yours, FRV-1146, unless you sent it since, set its amount or accepted it)
+        local none = p.madeRoom and not (p.madeRoom.sent or p.amountSet or p.frozen)
+        list[#list + 1] = { key = p.key, buys = not none and FM.PickBuysLeft and FM.PickBuysLeft(p) or {} }
     end
     for key in pairs(type(trade.pickRemoved) == "table" and trade.pickRemoved or {}) do
         list[#list + 1] = { key = key, buys = {} }
@@ -90,10 +92,192 @@ local function PlanLast(trade)
     return n
 end
 
+---------------------------------------------------------------- the plan keeps to its budget (FRV-1146)
+-- What you do to the plan shown (an amount, a pick added or pulled in, a new target) can take it over its budget. Then the
+-- plan's own picks make room, the last one first, until the rest fits: each goes to the head of "Also good, but out of
+-- scope" as it is, with a note that says for what. Yours stay (frozen, accepted, completed, with your number), and one that
+-- needs no gold, as it would free none. Once an edit frees gold, those that fit come back to their places, the first one
+-- first. The gold still free waits for the next plan, as when a pick leaves.
+--   * p.madeRoom = { above = the pick over it, key = yours it made room for, sent = you sent it to the sniper since }
+--   * While a pick is made again they stand in their places, so it takes nothing of what they were planned with: they come
+--     back as they were
+--   * What an AH search does to a flip (FRV-1124) is no edit of yours: it moves no pick, the next plan evens it out
+local ROOM_FREE, ROOM_OVER = "the gold of a pick that made room is free", "the picks need more than the budget"
+local FLIP_OVER = "a flip buys more units now"
+
+-- Whether the plan shown needs more gold than its budget
+local function Over(trade) return (trade.pickNeed or 0) > (tonumber(trade.pickBudget) or math.huge) + 0.5 end
+
+-- A pick of yours: it never makes room
+local function Yours(p) return (p.frozen or p.amountSet or p.done) and true or false end
+
+-- The place of the last pick of the plan's own that needs gold, nil: none
+local function LastOwn(trade)
+    local links = FM.PlanLinks(trade)
+    for i = PlanLast(trade), 1, -1 do
+        local p = trade.picks[i]
+        if not Yours(p) and FM.LinkedTotals(p, links) > 0.5 then return i end
+    end
+    return nil
+end
+
+-- The pick at a place of the plan makes room
+local function MakeRoom(trade, i)
+    local last, p = PlanLast(trade), trade.picks[i]
+    if not p.madeRoom then
+        p.reasons = type(p.reasons) == "table" and p.reasons or {}
+        table.insert(p.reasons, 1, { "n", "", FM.COLOR.GREY }) -- (its text: RoomNotes)
+        p.outNotes = 1
+    end
+    p.madeRoom = { above = i > 1 and trade.picks[i - 1].key or nil, key = p.madeRoom and p.madeRoom.key, sent = p.madeRoom and p.madeRoom.sent }
+    p.extra = true
+    table.remove(trade.picks, i)
+    table.insert(trade.picks, last, p)
+end
+
+-- One that made room stands in its place of the plan again: under the pick that was over it, or under the next one over
+-- that when it made room too
+local function ToPlace(trade, p)
+    local place, above = 1, p.madeRoom.above
+    for _ = 1, #trade.picks do
+        if not above then break end
+        local out
+        for i, q in ipairs(trade.picks) do
+            if q.key == above then
+                if q.extra then out = q.madeRoom or {} else place = i + 1 end
+            end
+        end
+        above = out and out.above
+    end
+    for i, q in ipairs(trade.picks) do
+        if q == p then table.remove(trade.picks, i) break end
+    end
+    p.extra = nil
+    table.insert(trade.picks, place, p)
+end
+
+-- Those that made room, in their order; key: without this one. One whose amount you set since stays out with your number,
+-- and one you accepted while a pass ran is yours: SyncHeld takes it into the plan (FM.PlaceFrozen)
+local function MadeRoom(trade, key)
+    local list = {}
+    for _, p in ipairs(trade.picks) do
+        if p.extra and p.madeRoom and p.key ~= key and not (p.amountSet or p.frozen) then list[#list + 1] = p end
+    end
+    return list
+end
+
+-- Why each of them is out of scope: "made room for your 10 Turtle Scale Helm", the pick of yours that was edited then,
+-- without it the last of yours that needs gold. edited: the key of the one edited now
+local function RoomNotes(trade, edited)
+    local links, yours, last = FM.PlanLinks(trade), {}, nil
+    for _, p in ipairs(trade.picks) do
+        if not p.extra and Yours(p) and not p.done then
+            yours[p.key] = p
+            if FM.LinkedTotals(p, links) > 0.5 then last = p end
+        end
+    end
+    for _, p in ipairs(MadeRoom(trade)) do
+        local q = yours[p.madeRoom.key] or yours[edited] or last
+        p.madeRoom.key = q and q.key or nil
+        local n = q and (q.amountSet and q.amountWant or q.amount)
+        p.reasons[1][2] = "Not in the plan: made room for " .. (q and "your " .. (type(n) == "number" and FM.FormatCount(n) .. " " or "")
+            .. tostring(FM.GetName(q.key) or q.key) or "the picks you chose") .. "."
+    end
+end
+
+-- What waits for the next plan because of the room, never in place of another reason: it goes once it no longer holds
+local function RoomWait(trade)
+    local why = trade.pickWait
+    if why ~= nil and why ~= ROOM_FREE and why ~= ROOM_OVER and why ~= FLIP_OVER then return end
+    local want = Over(trade) and (LastOwn(trade) and FLIP_OVER or ROOM_OVER) or MadeRoom(trade)[1] and ROOM_FREE or nil
+    if want ~= why then trade.pickWait, trade.pickWaitOf = want, nil end
+end
+
+-- Before an edit of the plan shown (key: the pick it is of): those that made room stand in their places again. Returns what
+-- RoomClose needs
+local function RoomOpen(trade, key)
+    local list = MadeRoom(trade, key)
+    local room = { slots = trade.pickSlots, key = key, list = list }
+    if list[1] then
+        FM.PlanTotals(trade) -- (only what this edit frees counts below)
+        room.need = trade.pickNeed
+        for _, p in ipairs(list) do ToPlace(trade, p) end
+        FM.NumberPicks(trade)
+    end
+    return room
+end
+
+-- After it: they are out again, then more make room or those that fit come back. key: the pick edited (nil: as RoomOpen
+-- had it); still: nothing was changed, or not by you. Returns whether another pick left the plan or came back
+local function RoomClose(trade, room, still, key)
+    local moved = false
+    if room.list[1] then
+        for i = PlanLast(trade), 1, -1 do
+            if trade.picks[i].madeRoom then MakeRoom(trade, i) end
+        end
+        trade.pickSlots = room.slots
+        FM.NumberPicks(trade)
+    end
+    if not still and Over(trade) then
+        local own = LastOwn(trade)
+        while own and Over(trade) do
+            MakeRoom(trade, own)
+            FM.NumberPicks(trade)
+            own, moved = LastOwn(trade), true
+        end
+    elseif not still and room.need and trade.pickNeed < room.need - 0.5 then
+        -- (what you bought since the plan changes nothing here: its budget and what its picks need are both as of the plan)
+        for _, p in ipairs(MadeRoom(trade)) do
+            ToPlace(trade, p)
+            FM.NumberPicks(trade)
+            if Over(trade) then
+                for i, q in ipairs(trade.picks) do
+                    if q == p then MakeRoom(trade, i) break end
+                end
+                FM.NumberPicks(trade)
+            else
+                table.remove(p.reasons, 1)
+                p.madeRoom, p.outNotes, moved = nil, nil, true
+            end
+        end
+    end
+    RoomNotes(trade, key or room.key)
+    return moved
+end
+
+-- The sniper follows picks (as FM.SnipeFollowPlan takes them)
+local function Follow(trade, picks, changed)
+    if not (trade.pickAt and FM.SnipeFollowPlan) then return end
+    local ok, e = pcall(FM.SnipeFollowPlan, picks, trade.pickAt, changed)
+    if not ok and geterrorhandler then geterrorhandler()(e) end
+end
+
+-- You sent a pick to the sniper yourself (scan/sniper/List.lua): it buys for one that made room again
+function FM.PickSniped(key)
+    for _, p in ipairs(FM.trade and FM.trade.picks or {}) do
+        if p.key == key and p.madeRoom then p.madeRoom.sent = true end
+    end
+end
+
+-- A pick you unfroze is the plan's own again: it counts in the number of picks at once (FRV-1018), and makes room when
+-- your picks alone need more than the budget
+function FM.PlanUnfrozen()
+    local trade = FM.trade
+    FM.CountPicks(trade)
+    if type(trade.pickSlots) == "number" then trade.pickSlots = math_max(trade.pickSlots, trade.pickPlan) end
+    if not Over(trade) then return end
+    local moved = RoomClose(trade, RoomOpen(trade))
+    RoomWait(trade)
+    if not moved then return end
+    trade.pickEdit = (trade.pickEdit or 0) + 1
+    Follow(trade, ShownBuysLeft(trade), true)
+end
+
 -- What came while a pass ran, put right in a plan that is held (FRV-646), no pick of it planned again: a pick you hid or
 -- ignored leaves it, one whose frozen copy ended too, and one you froze or added that it does not have takes its place
 local function SyncHeld(trade, r, view)
     local hidden = FM.HiddenPicks and FM.HiddenPicks() or {}
+    local room, placed = RoomOpen(trade), nil
     local changed, shown = false, {}
     for i = #trade.picks, 1, -1 do
         local p = trade.picks[i]
@@ -109,33 +293,33 @@ local function SyncHeld(trade, r, view)
         local p = shown[e.key]
         if Wants(e.key) and not (p and p.frozen and not p.extra) then
             changed = FM.PlaceFrozen(trade, ReplanContext(trade, r, view), e.key) ~= nil or changed
-            shown[e.key] = true
+            shown[e.key], placed = true, e.key
         end
     end
     for _, e in ipairs(FM.SetPickList and FM.SetPickList() or {}) do
         if Wants(e.key) and not shown[e.key] and not (trade.pickRemoved and trade.pickRemoved[e.key]) then
-            changed = FM.RemakePick(trade, ReplanContext(trade, r, view), e.key, e) ~= nil or changed
+            changed, placed = FM.RemakePick(trade, ReplanContext(trade, r, view), e.key, e) ~= nil or changed, e.key
         end
     end
+    RoomClose(trade, room, not changed, placed)
     if not changed then return end
+    RoomWait(trade)
     trade.pickEdit = (trade.pickEdit or 0) + 1
-    if trade.pickAt and FM.SnipeFollowPlan then
-        local ok, e = pcall(FM.SnipeFollowPlan, ShownBuysLeft(trade), trade.pickAt, true)
-        if not ok and geterrorhandler then geterrorhandler()(e) end
-    end
+    Follow(trade, ShownBuysLeft(trade), true)
     if FM.RefreshTable then FM.RefreshTable() end
 end
 
 -- A pick of the plan shown made again after what you did to it (FRV-188, FRV-646): its row alone (FM.RemakePick, with
 -- your number or, emptied, its own; a frozen one as its saved copy has it, FM.PlaceFrozen), as of the plan's own moment
--- (ReplanContext). The other picks stay as they are, with Auto-refresh on too (FRV-673: what you change starts no plan);
+-- (ReplanContext). The other picks keep their numbers, with Auto-refresh on too (FRV-673: what you change starts no plan);
 -- its time (pickAt) stays, the sniper's trace and the sticky tooltips go by it. It counts the edit (pickEdit), lets the
 -- sniper follow the picks with what each still has to buy (FM.PickBuysLeft) and draws the table. A pick that is none
 -- now by its own numbers leaves the list. edited: its key; nil: only what came while a pass ran is put right
 -- (SyncHeld). view: the scan's (the latest, as for every pass; a test gives its own). extra: the pick is out of scope
 -- (review round 1 of PR 90): the sniper follows it only. place: the number it gets ("Add item to Picks...": the first).
--- pin: one of FM.PlanPin's, a flip's new number that is not yours (FRV-1124). Returns true, or false and why
-function FM.ReplanPicks(edited, view, extra, place, pin)
+-- pin: one of FM.PlanPin's, a flip's new number that is not yours (FRV-1124); still: another change an AH search made. Then
+-- no pick makes room (RoomClose). Returns true, or false and why
+function FM.ReplanPicks(edited, view, extra, place, pin, still)
     if TC.running then return false, FM.BusyText() end
     local trade = FM.trade
     if not (trade and trade.picks and FM.ComputePicks) then return false, "there is no plan" end
@@ -146,11 +330,15 @@ function FM.ReplanPicks(edited, view, extra, place, pin)
         SyncHeld(trade, r, view)
         return true
     end
+    local room = RoomOpen(trade, edited)
     local ctx = ReplanContext(trade, r, view)
     local frozen, pick, why = FM.FrozenPickEntry and FM.FrozenPickEntry(edited), nil, nil
     if frozen then
         pick = FM.PlaceFrozen(trade, ctx, edited)
-        if not pick then return false, "an error stopped it" end
+        if not pick then
+            RoomClose(trade, room, true)
+            return false, "an error stopped it"
+        end
     else
         local entry = pin or FM.SetPickEntry(edited)
         ctx.place = place
@@ -165,7 +353,10 @@ function FM.ReplanPicks(edited, view, extra, place, pin)
             end
         end
         pick, why = FM.RemakePick(trade, ctx, edited, entry)
-        if not pick and entry then return false, why end
+        if not pick and entry then
+            RoomClose(trade, room, true)
+            return false, why
+        end
         if not pick then
             -- one of the plan never leaves silently: the summary names it and why (FRV-282)
             if not extra then
@@ -181,22 +372,17 @@ function FM.ReplanPicks(edited, view, extra, place, pin)
             if not extra and FM.PlanWait then FM.PlanWait("the gold of a pick that left is free") end
         end
     end
-    -- one that joined the plan or grew past its budget: the others give up gold with the next plan
-    if pick and not pick.extra and FM.PlanWait and (trade.pickNeed or 0) > (tonumber(trade.pickBudget) or math.huge) + 0.5 then
-        FM.PlanWait("the picks need more than the budget")
-    end
+    -- one that joined the plan or grew past its budget: the plan's own make room (FRV-1146)
+    local moved = RoomClose(trade, room, pin ~= nil or still)
+    RoomWait(trade)
     -- one of yours that needs another crafting station than the rest: the next plan goes by yours (FRV-952)
     if pick and not pick.extra and FM.PlanWait and select(2, FM.CampTaken(trade.picks)) then
         FM.PlanWait("its picks need different crafting stations")
     end
     trade.pickEdit = (trade.pickEdit or 0) + 1
-    if trade.pickAt and FM.SnipeFollowPlan then
-        -- one of the plan shares its purchases with the others: the sniper follows them all
-        local all = not extra or pick and not pick.extra
-        local ok, e = pcall(FM.SnipeFollowPlan, all and ShownBuysLeft(trade)
-            or { { key = edited, buys = pick and FM.PickBuysLeft(pick) or {} } }, trade.pickAt, all and true or edited)
-        if not ok and geterrorhandler then geterrorhandler()(e) end
-    end
+    -- one of the plan shares its purchases with the others: the sniper follows them all
+    local all = moved or not extra or pick and not pick.extra
+    Follow(trade, all and ShownBuysLeft(trade) or { { key = edited, buys = pick and FM.PickBuysLeft(pick) or {} } }, all and true or edited)
     if FM.RefreshTable then FM.RefreshTable() end
     return true
 end
@@ -604,7 +790,7 @@ end
 -- "Add item to Picks..." confirmed (FRV-381): your number of an item as a set pick (FRV-188) with your max prices
 -- (prices by material, nil: none) and added = true ("Edit pick..." on Picks). It takes the first place, also a pick
 -- the plan already shows: the dialog priced it as the plan's first pick, so it buys what the dialog showed (the
--- cheapest listings, all your units); the plan's other picks stay until the next plan (FM.ReplanPicks). held: the units
+-- cheapest listings, all your units); the plan's last picks make room for it (FM.ReplanPicks, RoomClose). held: the units
 -- of yours a craft lists with it (the dialog's). With no plan shown yet it waits for the next one, which has it (FRV-721).
 -- Returns true, or false and why
 function FM.AddSetPick(key, from, n, prices, held)
@@ -697,15 +883,18 @@ function FM.TakeOutPick(key, frees, why)
     FM.DropShownPick(key)
 end
 
--- A pick out of the list shown at once, the plan not made again: the sniper buys nothing more for it
+-- A pick out of the list shown at once, the plan not made again: the sniper buys nothing more for it. Those that made room
+-- and fit now come back (FRV-1146)
 function FM.DropShownPick(key)
     local trade = FM.trade
+    local room = RoomOpen(trade, key)
     RemoveShown(trade, key)
+    local moved = RoomClose(trade, room)
+    RoomWait(trade)
     trade.pickEdit = (trade.pickEdit or 0) + 1
-    if trade.pickAt and FM.SnipeFollowPlan then
-        local done, e = pcall(FM.SnipeFollowPlan, { { key = key, buys = {} } }, trade.pickAt, key)
-        if not done and geterrorhandler then geterrorhandler()(e) end
-    end
+    local list = moved and ShownBuysLeft(trade) or {}
+    list[#list + 1] = { key = key, buys = {} }
+    Follow(trade, list, moved or key)
     if FM.RefreshTable then FM.RefreshTable() end
 end
 

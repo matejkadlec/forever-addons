@@ -36,6 +36,7 @@ local Pct, WaitStep, WaitLater, WaitLines = PP.Pct, PP.WaitStep, PP.WaitLater, P
 -- listing earns, at the share that sells (L.q) and the confidence; of: what is listed; less: what the pick's score takes off
 -- it besides
 local function TooSmall(brings, L, conf, of, less)
+    PP.P.underMin = true -- (out of scope a pick needs less, FRV-1141: FM.PicksOutLook)
     return string_format("one %dh listing would bring %s (%s, %d%% sells, %d%% confidence)%s, a pick needs %s", L.hours,
         brings >= 1 and "about " .. M(brings) or "next to nothing", of, Pct(L.q), Pct(conf), less or "", M(PP.P.minScore))
 end
@@ -620,13 +621,13 @@ local function EvaluateCraft(c)
         return string_format("the %s: %s", bp.name, text)
     end
     if bp and not want and (m <= 0 or bp.price / m > LEARN_DAYS * (made + bonus)) then return nil, BlueprintOff() end
-    -- the crafting station it buys pays out of its profit (FRV-407): the price, or its group's share of it. Alone it
-    -- must earn your minimum after the whole price; in a group (P.stationGroup) after none of it, the group as a whole
-    -- after the price once (Groups in FM.ComputePicks)
+    -- the crafting station it buys pays out of its profit (FRV-407): the price, or its group's share of it. Alone it must earn
+    -- your minimum after the whole price, in a group (P.stationGroup) after none of it, the group once (Groups in Plan.lua)
     local stationCost = c.kind ~= "level" and st.cost or 0
     local own = score
     score = score - stationCost
     if (PP.P.stationGroup and own or score) < PP.P.minScore and not want then
+        PP.P.underMin = true
         if stationCost > 0 and own >= PP.P.minScore then
             if bp then return nil, BlueprintOff() end
             return nil, string_format("the %s (%s) does not pay off with this recipe, alone or with other picks", st.name, M(st.price))

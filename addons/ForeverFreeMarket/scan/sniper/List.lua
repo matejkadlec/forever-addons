@@ -479,6 +479,7 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
         buys = merged
         trace = { pick = trace.pick, at = trace.at, name = name, bought = trace.bought, lost = trace.lost,
             shared = trace.shared, vendor = trace.vendor }
+        if FM.PickSniped then FM.PickSniped(trace.pick) end
     end
     if type(buys) ~= "table" or #buys <= 1 then
         local b = type(buys) == "table" and buys[1]

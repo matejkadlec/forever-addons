@@ -1089,7 +1089,7 @@ end
 
 -- The gold a pick of the plan still needs, for the plan's totals: a frozen one what it still buys (FM.FrozenNeeds)
 local function Need(pick, links)
-    if not (pick.frozen and pick.frozenNeed) then return FM.PickInvest(pick, links) or 0 end
+    if not (pick.frozen and pick.frozenNeed) then return not pick.noFlip and pick.needLeft or FM.PickInvest(pick, links) or 0 end
     local need, seen = pick.noFlip and 0 or pick.frozenNeed, {} -- (a flip that is none any more buys nothing, FRV-1124)
     for _, l in ipairs((Of(pick, links))) do
         if not seen[l.key] then
@@ -1148,7 +1148,7 @@ function FM.LinkSaved(links, picks)
     local seen = {}
     local function Count(pick)
         if not seen[pick] and not FM.PickDone(pick) then
-            gold = gold + (pick.frozen and pick.frozenNeed or tonumber(pick.invest) or 0) - Need(pick, links)
+            gold = gold + (pick.frozen and pick.frozenNeed or pick.needLeft or tonumber(pick.invest) or 0) - Need(pick, links)
         end
         seen[pick] = true
     end

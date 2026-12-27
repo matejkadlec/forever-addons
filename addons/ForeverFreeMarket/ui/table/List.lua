@@ -214,9 +214,9 @@ local function BuildRow(b, v)
                 or ("Only " .. Count(pick.amount) .. " now: " .. tostring(pick.amountNote))), 1, 0.33, 0.33, true)
         end
         if how == "over" then
-            -- over the budget (FRV-381): the set picks up to it need more than the plan's budget
-            GameTooltip:AddLine("Set by you: over what is left of the plan's budget in its place (the picks you set before "
-                .. "it and this one need more than the budget).", 1, 0.33, 0.33, true)
+            -- over the budget (FRV-381, FRV-1146): your own picks up to it need more than the plan's budget
+            GameTooltip:AddLine("Set by you: over the plan's budget. Your own picks (frozen, accepted or with your amount) "
+                .. "need more than it, also without the plan's.", 1, 0.33, 0.33, true)
         end
         if pick.frozen then
             -- frozen or accepted (FRV-626): a new target, the progress stays
@@ -232,7 +232,8 @@ local function BuildRow(b, v)
                 .. (FM.PicksLockManual() and ": new plans keep it (Keep edits)." or ".")
                 .. " Right-click > " .. (done and "Reset total amount" or "Reset amount") .. " gives the plan's own number back.", 0.4, 0.75, 1, true)
         else
-            GameTooltip:AddLine("The plan's number. Click it to type yours: the pick takes it, " .. FM.PickEditText() .. ".", 1, 1, 1, true)
+            GameTooltip:AddLine("The plan's number. Click it to type yours: the pick takes it, "
+                .. (pick.extra and "the plan stays as it is" or FM.PickEditText()) .. ".", 1, 1, 1, true)
         end
         GameTooltip:AddLine("Enter sets it, Escape or a click elsewhere keeps the old number.", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()

@@ -514,7 +514,7 @@ function FM.FlipLower(pick)
         local n = pick.amount - math_max(0, (need or 0) - (have or 0))
         if n >= 1 and FM.ReplanPicks(pick.key, nil, pick.extra, nil, PinOf(pick, n)) then return true end
     end
-    return FM.ReplanPicks(pick.key, nil, pick.extra)
+    return FM.ReplanPicks(pick.key, nil, pick.extra, nil, nil, true)
 end
 
 -- Whether a flip's price falls today (FRV-239): judged on what stays after the flip's buy, never on the cheap listings
