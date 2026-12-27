@@ -3419,7 +3419,7 @@ class ListingsBook:
                 name, count = _split_count(f[3])
                 key = key_of_name(name)
                 if key:
-                    expiries.setdefault(key, []).append({'t': t, 'qty': count or 1})
+                    expiries.setdefault(key, []).append({'t': t, 'char': f[1], 'qty': count or 1})
             elif kind == 'nsold' and len(f) > 4 and f[4]:
                 notices.append({'i': i, 't': t, 'char': f[1], 'aid': f[4]})
         # an auction the AH said sold that no line of a list read tells about yet: sold at that minute (FRV-638)
@@ -3507,30 +3507,61 @@ class ListingsBook:
                 else:
                     L['expired'] = rest
 
+    @staticmethod
+    def _own_lines(L, evs):
+        """what a commodity post's own lines tell (OwnLines); parts: what the lists saw sell (opart and the sold rows,
+        each once)"""
+        own = {'parts': [], 'buys': [], 'part_sum': 0, 'buy_sum': 0, 'cancel': None, 'gone': None, 'back': None}
+        rows = {}
+        for e in evs:
+            if e.get('back'):
+                own['back'] = e
+            elif e['kind'] == 'opart' or (e['shown'] and not _row_again(rows, e)):
+                own['parts'].append(e)
+                own['part_sum'] += e['qty']
+            elif e['kind'] == 'osold' and not e['shown'] and (e['qty'] == 1 or e['buyout'] != L['unit']):
+                own['buys'].append(e)
+                own['buy_sum'] += e['qty']
+            elif e['kind'] == 'ocancel' and own['cancel'] is None:
+                own['cancel'] = e
+            if e.get('waits'):
+                L['waits'] = True
+            if e['kind'] in ('ogone', 'oexpire'):
+                own['gone'] = e
+        return own
+
+    @staticmethod
+    def _expiry_mails(posts, lines, expiries):
+        """the expiry mail of each commodity post's end, {the post's line number: mail}, each mail once: one of the post's
+        character whose count its own lines leave unsold, the posts whose gone line has that count first (ExpiryMails,
+        FRV-915)"""
+        mail_of, used = {}, set()
+        for same_count in (True, False):
+            for L in posts:
+                own = lines.get(L['i'])
+                if not own or own['cancel'] or own['back'] or L['i'] in mail_of:
+                    continue
+                best, gap = None, None
+                for mail in expiries.get(L['key'], []):
+                    if (id(mail) not in used and mail['char'] == L['char'] and mail['qty'] <= L['n'] - own['part_sum']
+                            and (not same_count or own['gone'] and own['gone']['qty'] == mail['qty'])):
+                        d = abs(mail['t'] - L['finish'])
+                        if d <= LST_EXPIRY_SLACK and (gap is None or d < gap):
+                            best, gap = mail, d
+                if best:
+                    mail_of[L['i']] = best
+                    used.add(id(best))
+        return mail_of
+
     def _commodities(self, posts, by_aid, expiries, looked):
-        used = set()
+        lines = {L['i']: self._own_lines(L, by_aid.get(L['aid'], []) if L['aid'] else [])
+                 for L in posts if L['kind'] == 'c'}
+        mail_of = self._expiry_mails(posts, lines, expiries)
         for L in posts:
             if L['kind'] != 'c':
                 continue
-            evs = by_aid.get(L['aid'], []) if L['aid'] else []
-            # parts: what the lists saw sell (opart and the sold rows, each once)
-            parts, buys, rows, part_sum, buy_sum = [], [], {}, 0, 0
-            cancel = gone = back = None
-            for e in evs:
-                if e.get('back'):
-                    back = e
-                elif e['kind'] == 'opart' or (e['shown'] and not _row_again(rows, e)):
-                    parts.append(e)
-                    part_sum += e['qty']
-                elif e['kind'] == 'osold' and not e['shown'] and (e['qty'] == 1 or e['buyout'] != L['unit']):
-                    buys.append(e)
-                    buy_sum += e['qty']
-                elif e['kind'] == 'ocancel' and cancel is None:
-                    cancel = e
-                if e.get('waits'):
-                    L['waits'] = True
-                if e['kind'] in ('ogone', 'oexpire'):
-                    gone = e
+            own = lines[L['i']]
+            cancel, back, gone, part_sum, buy_sum = (own[k] for k in ('cancel', 'back', 'gone', 'part_sum', 'buy_sum'))
             returned = None
             if cancel:
                 returned = min(L['n'], cancel['qty'])
@@ -3540,20 +3571,12 @@ class ListingsBook:
                 returned = min(L['n'], back['back'])
                 L['cancelled'] = returned
                 L['finish'] = min(L['finish'], self._mid(back))
-            else:
-                best, gap = None, None
-                for mail in expiries.get(L['key'], []):
-                    if id(mail) not in used and mail['qty'] <= L['n']:
-                        d = abs(mail['t'] - L['finish'])
-                        if d <= LST_EXPIRY_SLACK and (gap is None or d < gap):
-                            best, gap = mail, d
-                if best:
-                    used.add(id(best))
-                    returned = best['qty']
-                    L['expired'] = returned
-                elif gone:
-                    returned = min(L['n'], gone['qty'])
-                    L['expired'] = returned
+            elif L['i'] in mail_of:
+                returned = mail_of[L['i']]['qty']
+                L['expired'] = returned
+            elif gone:
+                returned = min(L['n'], gone['qty'])
+                L['expired'] = returned
             if returned is not None:
                 L['sold'] = L['n'] - returned
             elif looked.get(L['char'], -math.inf) < L['finish']:
@@ -3562,7 +3585,7 @@ class ListingsBook:
             else:
                 L['sold'] = L['n']
             left = L['sold']
-            for e in (parts if part_sum >= buy_sum else buys):
+            for e in (own['parts'] if part_sum >= buy_sum else own['buys']):
                 q = min(e['qty'], left)
                 if q > 0:
                     L['times'].append((self._mid(e), q))

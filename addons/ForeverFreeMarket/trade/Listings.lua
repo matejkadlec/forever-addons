@@ -11,8 +11,8 @@ local _, FM = ...
 --     is a sale only through its mail. An ocancel takes its piece out of it; the others run on (FRV-1170: until 1.241.1 the
 --     whole post ended at the last cancel). It ends early once no unit is left; what is left after its end expired
 --   * commodity post (its events by auction ID), in this order: an ocancel (sold = n - its units, the listing ends
---     then), an expiry mail sent within 25 minutes of its end (its count at most n, each mail once: sold = n - count),
---     an ogone (sold = n - its units); none of them and the post is over: sold out; still running: the larger of the
+--     then), an expiry mail sent within 25 minutes of its end (each mail once: sold = n - count; whose it is: ExpiryMails,
+--     FRV-915), an ogone (sold = n - its units); none of them and the post is over: sold out; still running: the larger of the
 --     sales its lists saw (its opart units and its sold rows, osold marked "s", each row once, FRV-826) and its purchase
 --     entries, and sold out once those are all its units. Over = its character's auction list was read after its end (the last look
 --     at your auctions, as the analysis counts "now" of your own data): before that read a commodity post that ended
@@ -296,30 +296,64 @@ local function ItemOutcomes(posts, sales, events, now)
     end
 end
 
+-- What a commodity post's own lines tell: parts (what the lists saw sell) and buys (purchase entries) with their units, its
+-- cancel, its gone line and the line of one that came back (GoneEarly)
+local function OwnLines(L, evs)
+    local own, rows = { parts = {}, buys = {}, partSum = 0, buySum = 0 }, {}
+    for _, e in ipairs(evs) do
+        if e.back then
+            own.back = e
+        elseif e.kind == "opart" or (e.kind == "osold" and e.shown and not RowAgain(rows, e)) then
+            table.insert(own.parts, e)
+            own.partSum = own.partSum + e.qty
+        elseif RealSale(e, L.unit) then
+            table.insert(own.buys, e)
+            own.buySum = own.buySum + e.qty
+        elseif e.kind == "ocancel" and not own.cancel then
+            own.cancel = e
+        end
+        if e.waits then L.waits = true end
+        if e.kind == "ogone" or e.kind == "oexpire" then own.gone = e end
+    end
+    return own
+end
+
+-- The expiry mail of each commodity post's end, { [post] = mail }, each mail once: it names the item and a count, never the
+-- auction, so it goes only to a post of its character whose own lines leave that many units unsold, the nearest one within
+-- EXPIRY_SLACK of the post's end. The posts whose own gone line has the same count choose first, then the others, each in
+-- time order (FRV-915: until 1.245.17 the earliest post of the item took it, also a sold out one or another character's)
+local function ExpiryMails(posts, lines, expiries)
+    local mailOf, used = {}, {}
+    for _, sameCount in ipairs({ true, false }) do
+        for _, L in ipairs(posts) do
+            local own = lines[L]
+            if own and not (own.cancel or own.back or mailOf[L]) then
+                local best, gap
+                for _, m in ipairs(expiries[L.key] or {}) do
+                    if not used[m] and m.char == L.char and m.qty <= L.n - own.partSum
+                        and (not sameCount or own.gone and own.gone.qty == m.qty) then
+                        local d = math.abs(m.t - L.finish)
+                        if d <= EXPIRY_SLACK and (not gap or d < gap) then best, gap = m, d end
+                    end
+                end
+                if best then mailOf[L], used[best] = best, true end
+            end
+        end
+    end
+    return mailOf
+end
+
 -- The commodity posts, each by its auction's events; looked[char] = the minute its auction list was last read
 local function CommodityOutcomes(posts, byAid, expiries, looked)
-    local mailUsed = {}
+    local lines = {}
     for _, L in ipairs(posts) do
-        if L.kind == "c" then
-            local evs = L.aid and byAid[L.aid] or {}
-            local parts, buys, rows = {}, {}, {} -- parts: what the lists saw sell
-            local partSum, buySum = 0, 0
-            local cancel, gone, back
-            for _, e in ipairs(evs) do
-                if e.back then
-                    back = e
-                elseif e.kind == "opart" or (e.kind == "osold" and e.shown and not RowAgain(rows, e)) then
-                    parts[#parts + 1] = e
-                    partSum = partSum + e.qty
-                elseif RealSale(e, L.unit) then
-                    buys[#buys + 1] = e
-                    buySum = buySum + e.qty
-                elseif e.kind == "ocancel" and not cancel then
-                    cancel = e
-                end
-                if e.waits then L.waits = true end
-                if e.kind == "ogone" or e.kind == "oexpire" then gone = e end
-            end
+        if L.kind == "c" then lines[L] = OwnLines(L, L.aid and byAid[L.aid] or {}) end
+    end
+    local mailOf = ExpiryMails(posts, lines, expiries)
+    for _, L in ipairs(posts) do
+        local own = lines[L]
+        if own then
+            local cancel, back, gone, partSum, buySum = own.cancel, own.back, own.gone, own.partSum, own.buySum
             local returned
             if cancel then
                 returned = math_min(L.n, cancel.qty)
@@ -330,23 +364,12 @@ local function CommodityOutcomes(posts, byAid, expiries, looked)
                 returned = math_min(L.n, back.back)
                 L.cancelled = returned
                 L.finish = math_min(L.finish, Mid(back))
-            else
-                -- the expiry mail of the post's end: its count is exact
-                local best, gap
-                for _, m in ipairs(expiries[L.key] or {}) do
-                    if not mailUsed[m] and m.qty <= L.n then
-                        local d = math.abs(m.t - L.finish)
-                        if d <= EXPIRY_SLACK and (not gap or d < gap) then best, gap = m, d end
-                    end
-                end
-                if best then
-                    mailUsed[best] = true
-                    returned = best.qty
-                    L.expired = returned
-                elseif gone then
-                    returned = math_min(L.n, gone.qty)
-                    L.expired = returned
-                end
+            elseif mailOf[L] then
+                returned = mailOf[L].qty -- the expiry mail of the post's end: its count is exact
+                L.expired = returned
+            elseif gone then
+                returned = math_min(L.n, gone.qty)
+                L.expired = returned
             end
             if returned then
                 L.sold = L.n - returned
@@ -358,7 +381,7 @@ local function CommodityOutcomes(posts, byAid, expiries, looked)
                 L.sold = L.n
             end
             local left = L.sold
-            for _, e in ipairs(partSum >= buySum and parts or buys) do
+            for _, e in ipairs(partSum >= buySum and own.parts or own.buys) do
                 local q = math_min(e.qty, left)
                 if q > 0 then
                     L.times[#L.times + 1] = { Mid(e), q }
@@ -538,7 +561,7 @@ function FM.ListingsRecord(now, fill)
                 local key = KeyOfName(name)
                 if key then
                     expiries[key] = expiries[key] or {}
-                    table.insert(expiries[key], { t = t, qty = count or 1 })
+                    table.insert(expiries[key], { t = t, char = f[2], qty = count or 1 })
                 end
             elseif kind == "nsold" and f[5] and f[5] ~= "" then
                 notices[#notices + 1] = { i = i, t = t, char = f[2], aid = f[5] }

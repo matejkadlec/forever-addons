@@ -57,33 +57,35 @@ def cases():
 
 def realm_of(case):
     r = {"posts": [], "events": [], "invoices": [], "owned": {}, "names": {}}
-    checks = []
+    checks, who = [], "Tester"
     for w in case["lines"]:
-        if w[0] == "post":
+        if w[0] == "as":
+            who = w[1]
+        elif w[0] == "post":
             r["names"][w[2]] = "item:" + w[2]
-            r["posts"].append(",".join([ago(w[1]), "Tester", w[2], base36(w[3]), base36(w[4]), DURATION[w[5]], w[6],
+            r["posts"].append(",".join([ago(w[1]), who, w[2], base36(w[3]), base36(w[4]), DURATION[w[5]], w[6],
                                         w[7] if len(w) > 7 else ""]))
         elif w[0] == "event":
-            fields = [ago(w[3]), "Tester", w[1], w[2], base36(w[4]), base36(w[5]), "" if w[6] == "-" else w[6],
+            fields = [ago(w[3]), who, w[1], w[2], base36(w[4]), base36(w[5]), "" if w[6] == "-" else w[6],
                       "" if w[7] == "-" else ago(w[7])]
             fields += w[8:9] + [base36(n) for n in w[9:10]] + [ago(n) for n in w[10:11]]
             r["events"].append(",".join(fields))
         elif w[0] == "mail":
-            r["invoices"].append(",".join([ago(w[2]), "Tester", "seller", "item:" + w[1], "", "1", base36(w[3]), "1", "0",
+            r["invoices"].append(",".join([ago(w[2]), who, "seller", "item:" + w[1], "", "1", base36(w[3]), "1", "0",
                                            "0", ago(w[2])]))
         elif w[0] == "mails":
-            r["invoices"].append(",".join([ago(w[2]), "Tester", "seller", "item:" + w[1], "", base36(w[3]), base36(w[4]),
+            r["invoices"].append(",".join([ago(w[2]), who, "seller", "item:" + w[1], "", base36(w[3]), base36(w[4]),
                                            "1", "0", "0", ago(w[2])]))
         elif w[0] == "expiry":
-            r["events"].append(",".join([ago(w[2]), "Tester", "mexpired",
+            r["events"].append(",".join([ago(w[2]), who, "mexpired",
                                          "item:" + w[1] + (" (%s)" % w[3] if len(w) > 3 else "")]))
         elif w[0] == "notice":
-            r["events"].append(",".join([ago(w[1]), "Tester", "nexpired" if w[3:] == ["expired"] else "nsold", "the item",
+            r["events"].append(",".join([ago(w[1]), who, "nexpired" if w[3:] == ["expired"] else "nsold", "the item",
                                          w[2], "0"]))
         elif w[0] == "look":
-            r["mailboxFull"] = {"Tester": fa.EPOCH + (NOW - int(w[1])) * 60}
+            r.setdefault("mailboxFull", {})[who] = fa.EPOCH + (NOW - int(w[1])) * 60
         elif w[0] == "list":
-            r["owned"]["Tester"] = {"t": fa.EPOCH + (NOW - int(w[1])) * 60, "list": ",".join(w[2:]), "v": 2}
+            r["owned"][who] = {"t": fa.EPOCH + (NOW - int(w[1])) * 60, "list": ",".join(w[2:]), "v": 2}
         else:
             checks.append(w)
     return r, checks

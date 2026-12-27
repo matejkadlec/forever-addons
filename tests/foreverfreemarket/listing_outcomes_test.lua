@@ -40,38 +40,41 @@ for _, case in ipairs(Cases()) do
         FM.InitializeSavedData()
         env.clock = FM.EPOCH + NOW * 60
         local r = FM.R()
-        local checks = {}
+        local checks, who = {}, "Tester"
         for _, w in ipairs(case.lines) do
             local kind = w[1]
-            if kind == "post" then
+            if kind == "as" then
+                who = w[2]
+            elseif kind == "post" then
                 r.names[w[3]] = "item:" .. w[3]
-                r.posts[#r.posts + 1] = table.concat({ Ago(w[2]), "Tester", w[3], B(tonumber(w[4])), B(tonumber(w[5])),
+                r.posts[#r.posts + 1] = table.concat({ Ago(w[2]), who, w[3], B(tonumber(w[4])), B(tonumber(w[5])),
                     DURATION[w[6]], w[7], w[8] or "" }, ",")
             elseif kind == "event" then
-                local fields = { Ago(w[4]), "Tester", w[2], w[3], B(tonumber(w[5])), B(tonumber(w[6])),
+                local fields = { Ago(w[4]), who, w[2], w[3], B(tonumber(w[5])), B(tonumber(w[6])),
                     w[7] ~= "-" and w[7] or "", w[8] ~= "-" and Ago(w[8]) or "" }
                 if w[9] then fields[9] = w[9] end
                 if w[10] then fields[10] = B(tonumber(w[10])) end
                 if w[11] then fields[11] = Ago(w[11]) end
                 r.events[#r.events + 1] = table.concat(fields, ",")
             elseif kind == "mail" then
-                r.invoices[#r.invoices + 1] = table.concat({ Ago(w[3]), "Tester", "seller", "item:" .. w[2], "", B(1),
+                r.invoices[#r.invoices + 1] = table.concat({ Ago(w[3]), who, "seller", "item:" .. w[2], "", B(1),
                     B(tonumber(w[4])), B(1), "0", "0", Ago(w[3]) }, ",")
             elseif kind == "mails" then
-                r.invoices[#r.invoices + 1] = table.concat({ Ago(w[3]), "Tester", "seller", "item:" .. w[2], "", B(tonumber(w[4])),
+                r.invoices[#r.invoices + 1] = table.concat({ Ago(w[3]), who, "seller", "item:" .. w[2], "", B(tonumber(w[4])),
                     B(tonumber(w[5])), B(1), "0", "0", Ago(w[3]) }, ",")
             elseif kind == "expiry" then
-                r.events[#r.events + 1] = table.concat({ Ago(w[3]), "Tester", "mexpired",
+                r.events[#r.events + 1] = table.concat({ Ago(w[3]), who, "mexpired",
                     "item:" .. w[2] .. (w[4] and (" (" .. w[4] .. ")") or "") }, ",")
             elseif kind == "notice" then
-                r.events[#r.events + 1] = table.concat({ Ago(w[2]), "Tester", w[4] == "expired" and "nexpired" or "nsold",
+                r.events[#r.events + 1] = table.concat({ Ago(w[2]), who, w[4] == "expired" and "nexpired" or "nsold",
                     "the item", w[3], B(0) }, ",")
             elseif kind == "look" then
-                r.mailboxFull = { Tester = FM.EPOCH + (NOW - tonumber(w[2])) * 60 }
+                r.mailboxFull = r.mailboxFull or {}
+                r.mailboxFull[who] = FM.EPOCH + (NOW - tonumber(w[2])) * 60
             elseif kind == "list" then
                 local rows = {}
                 for i = 3, #w do rows[#rows + 1] = w[i] end
-                r.owned.Tester = { t = FM.EPOCH + (NOW - tonumber(w[2])) * 60, list = table.concat(rows, ","), v = 2 }
+                r.owned[who] = { t = FM.EPOCH + (NOW - tonumber(w[2])) * 60, list = table.concat(rows, ","), v = 2 }
             else
                 checks[#checks + 1] = w
             end

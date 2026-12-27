@@ -1,9 +1,10 @@
 # Your own listings and what each sold: trade/Listings.lua (FM.ListingsRecord, FRV-103) and its port ListingsBook in
 # addons/ForeverFreeMarket/tools/fm_analyze.py (FRV-125) read every case and must reach the outcomes below
-# (tests/foreverfreemarket/listing_outcomes_test.lua, tests/tools/test_listings.py). One character, "Tester"; now = minute 400000
+# (tests/foreverfreemarket/listing_outcomes_test.lua, tests/tools/test_listings.py). One character, "Tester", unless a line "as" names another; now = minute 400000
 # since the stamps' epoch; ago = minutes before now; an item's name is "item:<key>".
 #
 #   case <name>
+#   as <character>                                 whose the lines below it are, up to the next "as" (FRV-915)
 #   post <ago> <key> <units> <unit price> <hours 2|8|24> <kind i|c> [auction ID]
 #   event <osold|opart|ocancel|ogone> <key> <ago> <units> <buyout> <auction ID|-> <ago of the list before|-> [s [nth [mail ago]]]
 #   mail <key> <ago> <total>                       a sale mail of one unit
@@ -141,6 +142,52 @@ expect 871 1 sold 9 expired 0 cancelled 0 open 0
 expect 872 1 sold 0 expired 0 cancelled 25 open 0
 expect 872 2 sold 0 expired 25 cancelled 0 open 0
 expect 873 1 sold 0 expired 25 cancelled 0 open 0
+
+case commodity-expiry-mail-of-another-post
+# FRV-915: two 2h posts that end 10 minutes apart. 930: the first sold out, seen as a sold row: the mail is the second's.
+# 931: the same with the second one an alt's. 932: neither has a sold line, the first one's lists tell nothing: the
+# second's own gone line has the mail's count. 933: the first sold 15 of its 20, 5 came back: a mail each, the first one's own
+# is further from its end than the other's. 934: an alt's mail near the end of a post without any line: not its own.
+# 935: one post alone with its mail
+post 300 930 20 100 2 c a1
+event osold 930 270 20 100 a1 290 s 1 210
+post 290 930 10 100 2 c a2
+expiry 930 170 10
+event ogone 930 165 10 100 a2 230
+post 300 931 20 100 2 c b1
+event osold 931 270 20 100 b1 290 s 1 210
+as Alt
+post 290 931 10 100 2 c b2
+expiry 931 170 10
+event ogone 931 165 10 100 b2 230
+as Tester
+post 300 932 20 100 2 c c1
+post 290 932 10 100 2 c c2
+expiry 932 170 10
+event ogone 932 165 10 100 c2 230
+post 300 933 20 100 2 c d1
+event opart 933 250 15 100 d1 290
+post 290 933 10 100 2 c d2
+expiry 933 190 5
+expiry 933 171 10
+post 300 934 20 100 2 c e1
+as Alt
+expiry 934 180 10
+list 10
+as Tester
+post 300 935 20 100 2 c f1
+expiry 935 178 8
+list 10
+expect 930 1 sold 20 expired 0 cancelled 0 open 0
+expect 930 2 sold 0 expired 10 cancelled 0 open 0
+expect 931 1 sold 20 expired 0 cancelled 0 open 0
+expect 931 2 sold 0 expired 10 cancelled 0 open 0
+expect 932 1 sold 20 expired 0 cancelled 0 open 0
+expect 932 2 sold 0 expired 10 cancelled 0 open 0
+expect 933 1 sold 15 expired 5 cancelled 0 open 0
+expect 933 2 sold 0 expired 10 cancelled 0 open 0
+expect 934 1 sold 20 expired 0 cancelled 0 open 0
+expect 935 1 sold 12 expired 8 cancelled 0 open 0
 
 case commodity-false-sold-lines
 # 155 at 5s: opart 1, 24 and 54, osold 130 at the unit price twice (the list's mark), the expiry mail of 23, ogone 23

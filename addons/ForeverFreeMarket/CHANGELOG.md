@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.245.18
+
+- **Upgrades:** in the window that buys a listing, Buy comes back by itself within a second when a purchase of another listing has ended. Until now it could stay grey without a reason. While it waits for that purchase, the window says so
+- **Your sales:** when you post the same stackable item twice within 25 minutes, or on two characters, and only one of the two expires, the other one keeps its sales. Until now the expired units could be taken off the post that had sold out, so Picks counted too few of your sales
+
 ## 1.245.17
 
 - **Picks:** when you hold cheap units of an item, its pick no longer adds as many new ones as fit just because yours earn well. If one more unit earns less than the deposit of an 8 hour listing, the pick now makes or buys new ones only up to half of what it would list, and still lists all of yours. Until now the extra units lowered what the pick earned
