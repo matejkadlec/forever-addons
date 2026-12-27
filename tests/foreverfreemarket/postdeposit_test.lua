@@ -7,7 +7,9 @@
 --     never came has an empty one
 --   * the gold that leaves from a post on belongs to it, until the next post, 3 quiet seconds, the AH closing or a
 --     logout; each auction made and each fall of your gold starts the 3 seconds again (a post of several auctions)
---   * a purchase or a cancel asked for in that time ends it without paid: its gold cannot be told from the deposit's
+--   * a purchase or a cancel asked for in that time ends it without paid: its gold cannot be told from the deposit's. While
+--     the auction ID is still to come the line waits for it, then the calculator's answer follows (FRV-1201)
+--   * a post that makes the full log drop its oldest lines gets its auction ID and deposit like any other (FRV-916)
 --   * a post's deposit is paid, else calc; a post without them takes it from your sale mails: its sold units at what
 --     their mails gave back, its other units at the same per unit; a post that sold nothing at the rate of the item's
 --     other posts of the same duration (a commodity: the lowest per unit, at least 1s for a post made before
@@ -287,6 +289,73 @@ H.test("post deposit: a post whose auction ID never came has an empty one before
     SellUnheard(w2, CLOTH, 3, 20)
     w2.Run(31)
     H.same({ #Fields(r2.posts[1]), Fields(r2.posts[1])[8], Fields(r2.posts[1])[9] }, { 10, "", B(1200) }, "after 30 s without an ID")
+end)
+
+-- FRV-1201: PLAYER_MONEY before AUCTION_HOUSE_AUCTION_CREATED, as the test AH tells them; the order in the game has no source
+H.test("post deposit: a cancel or a purchase asked for before the post is answered leaves it the ID and the calculator's answer", function()
+    for _, call in ipairs({ "CancelAuction", "ConfirmCommoditiesPurchase" }) do
+        for _, heard in ipairs({ true, false }) do
+            local FM, env, w, r = Session(nil)
+            FM.PickMark, FM.PickBought = nil, nil -- (as above)
+            local ah = env.C_AuctionHouse
+            local args
+            if call == "CancelAuction" then
+                args = { w.MyAuction(PANTS, 50000).id }
+                w.cancelCosts[args[1]] = 5000
+            else
+                args = { LINEN, 50 }
+                w.List(LINEN, { { 100, 50 } })
+                ah.StartCommoditiesPurchase(LINEN, 50)
+                w.Settle()
+            end
+            local what = call .. (heard and ": " or ", no word of the auction: ")
+            local money = w.money
+            w.nextUnheard.post = not heard or nil
+            Sell(w, CLOTH, 2, 20)
+            ah[call](unpack(args))
+            H.eq(#w.server.posted, 0, what .. "(asked for before the post is answered)")
+            w.Run(40)
+            H.eq(money - w.money, 5400, what .. "(the deposit and the other gold left)")
+            local f = Fields(r.posts[1])
+            H.same({ #f, f[8], f[9], f[10] }, { 10, heard and B(w.server.posted[1].id) or "", "", B(400) }, what .. "the ID, no paid, calc")
+            H.eq(FM.PostDepositKnown(r, 1), 400, what .. "the calculator's answer is the deposit")
+        end
+    end
+end)
+
+-- FRV-916: the log drops its oldest lines once it is more than 100 over its limit, and every line moves
+H.test("post deposit: the post that makes the full log drop its oldest lines gets its auction ID and its deposit", function()
+    for _, case in ipairs({ { lines = 90, kept = 91 }, { lines = 105, kept = 5 } }) do
+        local FM, _, w, r = Session(nil)
+        FM.LIMITS.postsMax = 5
+        for i = 1, case.lines do
+            r.posts[i] = table.concat({ FM.Stamp(NOW - 60), "Ada", tostring(CLOTH), B(1), B(450), "2", "c", B(i), B(20), B(20) }, ",")
+        end
+        Sell(w, CLOTH, 2, 20)
+        H.eq(#r.posts, case.kept, case.lines .. " lines: the log after the post")
+        local id = Created(w)
+        w.Run(3)
+        local f = Fields(r.posts[#r.posts])
+        H.same({ f[4], f[8], f[9], f[10] }, { B(20), B(id), B(400), B(400) }, case.lines .. " lines: the ID and the deposit")
+    end
+end)
+
+H.test("post deposit: a post still waiting for its auction ID when the next one makes the log drop lines gets its own", function()
+    local FM, _, w, r = Session(nil)
+    FM.LIMITS.postsMax = 5
+    for i = 1, 104 do
+        r.posts[i] = table.concat({ FM.Stamp(NOW - 60), "Ada", tostring(CLOTH), B(1), B(450), "2", "c", B(i), B(20), B(20) }, ",")
+    end
+    Sell(w, CLOTH, 2, 6)
+    H.eq(#r.posts, 105, "(the first fits)")
+    Sell(w, CLOTH, 2, 6) -- the same line in the same minute
+    H.eq(#r.posts, 5, "(the second makes the log drop its oldest lines)")
+    local first = Created(w)
+    H.same({ Fields(r.posts[4])[8], Fields(r.posts[5])[8] }, { B(first) }, "the first one's ID in the first one's line")
+    local second = Created(w)
+    w.Run(3)
+    H.same({ Fields(r.posts[4])[8], Fields(r.posts[5])[8], Fields(r.posts[5])[10] }, { B(first), B(second), B(120) }, "and the second's in its own")
+    H.eq(Fields(r.posts[3])[8], B(104), "the line before them is as it was")
 end)
 
 -- Review round 1 of PR 94: the AH answers a post late (a slow AH, a post it asks to confirm). The auction ID and the

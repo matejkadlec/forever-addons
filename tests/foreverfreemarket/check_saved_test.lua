@@ -284,7 +284,7 @@ H.test("the sniper's budget: a purchase the server never answered counts", funct
     H.eq(Add(200, bea), BUDGET .. ": new 2", "neither: the day and the item")
 end)
 
-H.test("posts without an auction ID: the full log's own are FRV-916, single ones a note, a row of them new", function()
+H.test("posts without an auction ID: single ones are a note, a row of them or those a full log's trim leaves new", function()
     -- the log full: 10,000 older posts before the four
     local function Log(missing, count)
         return function(r)
@@ -296,10 +296,10 @@ H.test("posts without an auction ID: the full log's own are FRV-916, single ones
             r.posts = posts
         end
     end
-    H.eq((After(Log({ [10000] = true, [9899] = true, [9798] = true }, 10000))), IDS .. ": FRV-916 3", "every 101st from the 10,000th back")
+    H.eq((After(Log({ [10000] = true, [9899] = true, [9798] = true }, 10000))), IDS .. ": new 3", "every 101st from the 10,000th back (FRV-916)")
     local text, notes = After(Log({ [9899] = true, [9000] = true }, 10000))
-    H.eq(text, IDS .. ": FRV-916 1", "one beside them")
-    H.eq(notes[IDS]:find("1 single", 1, true) ~= nil, true, "is a note")
+    H.eq(text, "", "one there and one elsewhere: chance")
+    H.eq(notes[IDS]:find("2 single", 1, true) ~= nil, true, "is a note")
     H.eq((After(Log({ [500] = true, [501] = true, [502] = true, [503] = true, [504] = true }, 10000))), IDS .. ": new 5", "five in a row")
     local many = {}
     for i = 1, 200, 20 do many[i] = true end
