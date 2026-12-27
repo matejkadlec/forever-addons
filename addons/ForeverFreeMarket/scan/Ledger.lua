@@ -79,7 +79,7 @@ end
 FM.ledger = { LogEvent = LogEvent }
 local L = FM.ledger
 
-local pendingPosts = {} -- indexes into R.posts waiting for their auction ID: { index, at, house }
+local pendingPosts = {} -- the posts waiting for their auction ID, oldest first: each the table openPost had for it
 
 -- What a post's deposit really was (FRV-226). Until 1.69 every deposit was worked out by a rule (FM.Deposit: a share
 -- of the vendor price), which the sale mails showed to be off for about one auction in nine. Two numbers are kept
@@ -93,11 +93,10 @@ local pendingPosts = {} -- indexes into R.posts waiting for their auction ID: { 
 --     that time (FM.AHTrafficCount) ends it without a number: its gold cannot be told from the deposit's
 -- Which of the two the AH really takes is only seen in the game, so both are saved and the readers take paid, then
 -- calc (FM.PostDepositKnown, trade/Cost.lua). The line's fields are appended when the post is settled.
--- The auction ID comes first (review round 1 of PR 94): the AH can answer a post late (a slow AH, a post it asks to
--- confirm), and the ID is what the auction list is matched by. While a post still waits for its ID (ID_WAIT, as
--- before 1.70) the quiet seconds settle nothing; a post that the next one overtakes before its ID came keeps
--- waiting for it and gets no deposit fields (the mails and the rule say its deposit); only the wait's end, the AH
--- closing or a logout write the fields behind an empty ID.
+-- The auction ID comes first (review round 1 of PR 94): the AH can answer a post late, and the ID is what the auction
+-- list is matched by. While a post still waits for its ID (ID_WAIT) neither the quiet seconds nor the gold of a purchase
+-- or a cancel (FRV-1201) settle it; one the next post overtakes keeps waiting and gets no deposit fields (the mails and
+-- the rule say its deposit); only the wait's end, the AH closing or a logout write the fields behind an empty ID.
 local POST_QUIET = 3   -- seconds without a new auction or a fall of your gold before a post's deposit is settled
 local POST_LONGEST = 60 -- and at most this long after the post
 local ID_WAIT = 30     -- seconds a post's auction ID is waited for (AUCTION_HOUSE_AUCTION_CREATED)
@@ -147,7 +146,7 @@ local function CalculatedDeposit(itemLocation, key, duration, quantity, kind)
     return value
 end
 
--- The open post's line in R.posts: where it was written, else (the log was capped since) the newest line that begins
+-- The open post's line in R.posts: where it was written, else (the log was merged since) the newest line that begins
 -- with its first seven fields
 local function PostLine(posts, p)
     local function Is(line)
@@ -163,7 +162,7 @@ end
 -- Where the post still waits for its auction ID in pendingPosts, nil once the ID is in its line
 local function WaitsForID(p)
     for i, e in ipairs(pendingPosts) do
-        if e.index == p.index and e.house == p.house then return i end
+        if e == p then return i end
     end
     return nil
 end
@@ -197,8 +196,7 @@ end
 FM.ClosePost = ClosePost
 
 -- Something of the open post happened (it was made, an auction of it was created, gold left): it is settled after
--- POST_QUIET seconds without another such moment, unless it still waits for its auction ID (its answer is late: the
--- ID and the gold are still to come). One timer per moment, which acts only when it is still the last
+-- POST_QUIET seconds without another such moment, unless it still waits for its auction ID. Only the last timer acts
 local function TouchPost()
     local p = openPost
     if not p then return end
@@ -215,8 +213,7 @@ end
 
 -- Whether the open post may still take a fall of your gold: not after a purchase or a cancel was asked for, and not
 -- after POST_LONGEST (a post of several auctions that still runs then: what left before is only a part). Either way
--- its number is dropped (mixed) and the line keeps the calculator's answer alone (review round 4 of PR 94: the time
--- limit used to keep the partial sum)
+-- its number is dropped (mixed) and the line keeps the calculator's answer alone
 local function PostTakes(p)
     if FM.AHTrafficCount and (FM.AHTrafficCount("buy") ~= p.buys or FM.AHTrafficCount("cancel") ~= p.cancels) then
         p.mixed = true
@@ -243,7 +240,7 @@ FM.On("PLAYER_MONEY", function()
     if fall ~= 0 and not (p or atAH or FM.ahOpen or FM.MailOpen()) and FM.GoldMoved then FM.GoldMoved() end
     if not p or fall <= 0 then return end
     if not PostTakes(p) then
-        ClosePost()
+        if not WaitsForID(p) or GetTime() - p.at >= ID_WAIT then ClosePost() end
         return
     end
     p.paid = (p.paid or 0) + fall
@@ -280,15 +277,19 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
         tostring(duration or ""), kind }, ",")
     posts[#posts + 1] = base
     L.NotePost(house, base)
-    pendingPosts[#pendingPosts + 1] = { index = #posts, at = GetTime(), house = house }
+    -- a full log drops its oldest lines: the posts that still wait for their auction ID move up with theirs (FRV-916)
+    local written = #posts
+    FM.CapList(posts, FM.LIMITS.postsMax)
+    for _, e in ipairs(pendingPosts) do
+        if BucketOf(e.house).posts == posts then e.index = e.index - (written - #posts) end
+    end
     moneyLast = Money() or moneyLast
-    openPost = { index = #posts, base = base, at = GetTime(), house = house, calc = CalculatedDeposit(itemLocation, key, duration, quantity, kind),
+    local p = { index = #posts, base = base, at = GetTime(), house = house, calc = CalculatedDeposit(itemLocation, key, duration, quantity, kind),
         buys = FM.AHTrafficCount and FM.AHTrafficCount("buy") or 0, cancels = FM.AHTrafficCount and FM.AHTrafficCount("cancel") or 0 }
+    openPost, pendingPosts[#pendingPosts + 1] = p, p
     TouchPost()
     -- a post whose auction ID never comes is settled when the wait for it is over. Only such a post: one that has
-    -- its ID is the quiet timer's, which leaves a post of several auctions open while it still makes them (review
-    -- round 5 of PR 94: this timer closed such a post at 30 s and its later falls were lost)
-    local p = openPost
+    -- its ID is the quiet timer's, which leaves a post of several auctions open while it still makes them
     if C_Timer and C_Timer.After then
         C_Timer.After(ID_WAIT, function()
             if openPost == p and WaitsForID(p) and GetTime() - p.at >= ID_WAIT - 0.05
@@ -303,7 +304,6 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
     FM.listingsVersion = (FM.listingsVersion or 0) + 1
     FM.ListingsTouched(key, "post")
     if FM.DataMoved then FM.DataMoved("post") end
-    FM.CapList(posts, FM.LIMITS.postsMax)
     FM.InHouse(house, FM.KeepDepth, key, "p")
     if FM.PickPosted then FM.PickPosted(key) end -- its Stock pick is accepted (FRV-626, trade/PickState.lua)
     FM.LearnName(key, link and link:match("%[(.-)%]"))
