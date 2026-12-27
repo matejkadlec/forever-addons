@@ -375,13 +375,23 @@ function FM.OwnLast(r)
     return type(last) == "table" and last or nil
 end
 
+-- Whether an entry of a snapshot's gear tells "of the ..." variants of an item: bonus IDs, of gear that was not checked and
+-- found without variants (as FM.IsVariant, trade/Variants.lua)
+local function TellsVariants(key, entry)
+    if type(entry) ~= "string" or not (FM.HasVariants(key) or FM.SuffixUnknown and FM.SuffixUnknown(key)) then return false end
+    for variant in entry:gmatch("([%d:]*)=") do
+        if FM.GearBonusKey(variant) ~= "" then return true end
+    end
+    return false
+end
+
 -- The snapshot an item's gear listings are read from: of, else the newest prices, but behind a stand-in your own for an item
--- with "of the ..." variants that both list, since a pack does not say which variant a price is of. Second value then: its
--- time, older than the newest prices'
+-- that both list and yours tells "of the ..." variants of, since a pack does not say which variant a price is of. Second
+-- value then: its time, older than the newest prices'
 function FM.GearLast(key, of)
     local last = of or FM.R().last
     local own = not of and type(last) == "table" and last.source == "pack" and last.own
-    if own and type(own.gear) == "table" and type(own.fp) == "table" and own.fp[key] and last.fp[key] and FM.HasVariants(key) then
+    if own and type(own.gear) == "table" and type(own.fp) == "table" and own.fp[key] and last.fp[key] and TellsVariants(key, own.gear[key]) then
         return own, own.t
     end
     return last

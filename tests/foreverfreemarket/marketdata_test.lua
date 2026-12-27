@@ -16,7 +16,7 @@ local B = F.Base36
 
 local FIXTURE = "tests/fixtures/pack_cases.txt"
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "scan/Feed.lua", "scan/PackReader.lua", "scan/MarketData.lua", "trade/sources/", "trade/Cost.lua", "trade/Week.lua", "trade/calc/" }
+    "scan/Ledger.lua", "scan/OwnedList.lua", "scan/Feed.lua", "scan/PackReader.lua", "scan/MarketData.lua", "trade/sources/", "trade/Cost.lua", "trade/Week.lua", "trade/Variants.lua", "trade/calc/" }
 local DAY, T, GENERATED = 100, 1775908800, 1775909400 -- the fixture's: day 100 since FM.EPOCH, 12:00 UTC
 
 -- The fixture's pack as one text and its `reads` lines: { { item, what, { value, ... } }, ... }
@@ -425,14 +425,21 @@ H.test("market data: it stands in for a missing or old snapshot in memory alone"
     H.eq(at ~= nil and at < limit, true, "the handler and its place")
 end)
 
--- A login with your auctions: posts = { { minutes after the pack, units, unit price }, ... }; the ladder others have of the
--- item in the stand-in, and your units in it
-local function Priced(posts, list)
+-- A login with your auctions: posts = { { minutes after the pack, units, unit price, kind ("c"), duration ("2": 8 hours) },
+-- ... }, their auction IDs from 71 on; list = your last list of auctions, events = the AH's words on them; the ladder others
+-- have of the item in the stand-in, and your units in it
+local function Priced(posts, list, events)
     local packs = { ["eu-110"] = PackText({ ["2589"] = B(160) .. "," .. B(40) .. "," .. B(200) .. "|" .. B(72) .. "," .. B(100) .. "|" }) }
     local FM, _, r = Login(packs, function(saved, FM)
         House(saved)
         for i, p in ipairs(posts) do
-            saved.posts[i] = table.concat({ B((T - FM.EPOCH) / 60 + p[1]), "Tester", "2589", B(p[2]), B(p[3]), "2", "c", B(70 + i) }, ",")
+            saved.posts[i] = table.concat({ B((T - FM.EPOCH) / 60 + p[1]), "Tester", "2589", B(p[2]), B(p[3]), p[5] or "2", p[4] or "c",
+                B(70 + i) }, ",")
+        end
+        for i, e in ipairs(events or {}) do
+            local at = B((T - FM.EPOCH) / 60 + e[1])
+            saved.events[i] = e[2] == "ocancel" and table.concat({ at, "Tester", e[2], "2589", B(1), B(160), B(e[3]), at }, ",")
+                or table.concat({ at, "Tester", e[2], "Linen Cloth", B(e[3]) }, ",")
         end
         if list then saved.owned.Tester = list end
     end)
@@ -463,6 +470,37 @@ H.test("market data: your own auctions come off its prices only where it can hol
     H.same({ ladder[1], own }, { { 160, 10 }, 10 }, "nor in a list read since")
 end)
 
+H.test("market data: of your auctions in doubt none comes off its prices", function()
+    local function Rows(t, ...)
+        local rows = {}
+        for i, r in ipairs({ ... }) do rows[i] = table.concat({ B(r[1]), "2589", B(r[2]), B(r[3]), "a", B(r[4] or 80000) }, ":") end
+        return { t = t, list = table.concat(rows, ",") }
+    end
+    local function Own(...)
+        local _, own = Priced(...)
+        return own
+    end
+    -- three units sold per auction, posted after it: the post's line knows 71 alone, the list has 71 to 73, and 60 from before
+    local three = Rows(T + 480, { 60, 1, 160 }, { 71, 1, 160 }, { 72, 1, 160 }, { 73, 1, 160 })
+    H.eq(Own({ { 5, 3, 160, "i" } }, three), 1, "several auctions of one later post: all of them are no part of it")
+    three.list = three.list:gsub("^[^,]*,", "")
+    H.eq(Own({ { 5, 3, 160, "i" } }, three), 0, "with none from before nothing is yours")
+    H.eq(Own({ { 5, 40, 160 } }, Rows(T + 480, { 60, 10, 160 }, { 71, 5, 160 })), 10, "a later stack that sold in part is its own auction only")
+    -- what was over by then
+    H.eq(Own({ { -60, 1, 160, "i" } }, nil, { { -30, "nsold", 71 } }), 0, "a post the AH said sold")
+    H.eq(Own({ { -60, 1, 160, "i" } }, nil, { { -30, "ocancel", 71 } }), 0, "one you cancelled")
+    H.eq(Own({ { -60, 1, 160, "i" } }, nil, { { 30, "nsold", 71 } }), 1, "one that sold later was there")
+    H.eq(Own({ { -180, 10, 160, "c", "1" } }), 0, "a post of 2 hours, 3 hours old")
+    H.eq(Own({ { -60, 10, 160, "b" } }), 0, "one without a buyout")
+    H.eq(Own({}, Rows(T - 7200, { 60, 1, 160 }), { { -30, "nexpired", 60 } }), 0, "a row of an older list that expired since")
+    H.eq(Own({}, Rows(T - 7200, { 60, 1, 160, 3600 })), 0, "one that ran out")
+    H.eq(Own({}, Rows(T - 7200, { 60, 10, 160 }), { { -30, "nsold", 60 }, { 30, "nsold", 60 } }), 0, "a stack sold in part since the list: how much is not told")
+    H.eq(Own({}, Rows(T - 7200, { 60, 10, 160 }), { { -150, "nsold", 60 } }), 10, "the list is newer than the word: its units")
+    local bid = Rows(T - 7200, { 60, 1, 160 })
+    bid.bids = B(60)
+    H.eq(Own({}, bid), 0, "a row whose price is a bid")
+end)
+
 H.test("market data: \"of the ...\" gear keeps the listings of your own snapshot, with their own age", function()
     local eagle, bear = ":1:1001", ":1:1002"
     local own = Snapshot({ ["15638"] = 20000, ["15639"] = 30000, ["15640"] = 40000 }, T - 14 * 3600)
@@ -491,9 +529,31 @@ H.test("market data: \"of the ...\" gear keeps the listings of your own snapshot
     H.eq(FM.GearListings("15641")[1].variant, "", "one you never saw listed: a listing whose variant is not known")
     H.eq(FM.PackGearNote(T), ", \"of the ...\" gear from your own one " .. FM.FormatAge(GENERATED - own.t) .. " old", "the Upgrades tab's line")
     H.eq(FM.PackGearNote(T - 1), "", "not of an older snapshot's rows")
+    -- gear your first scan read the variants of, but not whether it has any (its links had no name yet): as a new player has it
+    FM.R().items["15638"].v = nil
+    H.eq(FM.GearListings("15638")[1].variant, "", "no weapon or armor: no variants are looked for")
+    FM.IsGear = function() return true end
+    H.eq(#FM.GearListings("15638"), 2, "gear not checked yet: the variants your snapshot has of it")
+    H.eq(FM.IsVariant("15638"), true, "so it is priced by variant")
+    FM.R().items["15638"].v = 0
+    H.eq(FM.GearListings("15638")[1].variant, "", "gear found without variants is plain: the pack's price")
+    H.eq(FM.HouseGear("15638").source, "pack", "of its time")
     FM = At(nil)
     H.eq(FM.GearListings("15638")[1].variant, "", "without a snapshot of yours the variant is not known either")
     H.eq(FM.PackGearNote(T), "", "and nothing is said of one")
+end)
+
+H.test("market data: your auctions among your Data Feed's listings are counted at the feed's time", function()
+    local feed = Snapshot({ ["15638"] = 20000 }, T - 14 * 3600)
+    feed.source = "api"
+    local FM = Login({ ["eu-110"] = PackText({ ["15638"] = Line(18000, 6, 1) }) }, function(saved, FM)
+        House(saved)
+        saved.last = feed
+        -- your auction ran out between the feed's snapshot and the pack
+        saved.owned.Tester = { t = T - 15 * 3600, list = table.concat({ B(60), "15638", B(1), B(20000), "a", B(5 * 3600) }, ":"), bonus = B(60) .. "=1001" }
+    end)
+    H.eq(FM.R().last.source, "pack", "the pack stands in")
+    H.same((FM.OwnInFeed("15638", "1001")), { [20000] = 1 }, "it is in the feed's listings")
 end)
 
 H.test("market data: a stand-in a logout left behind is no saved data", function()

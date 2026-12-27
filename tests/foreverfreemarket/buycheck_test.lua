@@ -623,6 +623,25 @@ H.test("Favorites' \"Search all at the AH\": the Buy tab with Check all started 
     H.same({ w.Sent(), w.Note() }, { "plain 7001, plain 7002, plain 7003", "3 of 3 checked live" }, "each once")
 end)
 
+H.test("the panel's age behind the Market Data's prices: a variant's of your own snapshot, the item's of theirs (FRV-817)", function()
+    local w = World()
+    local FM = w.FM
+    local item = Gear(w, GORILLA)
+    local key, price = item.key, FM.Enc(5200)
+    local own = { t = FM.Now() - 30 * 3600, source = "fm", fp = { [key] = "?:1:" .. price .. ":3" },
+        gear = { [key] = FM.GearVariant(GORILLA) .. "=" .. price .. ":1:3" } }
+    FM.R().last = { t = FM.Now() - 3600, source = "pack", own = own, fp = { [key] = "p:1:" .. FM.Enc(4000) .. ":3" },
+        gear = { [key] = "=" .. FM.Enc(4000) .. ":1:3" } }
+    FM.R().items[key] = { v = 1 }
+    w.ah.silent = true
+    w.Send(item)
+    w.Wait(8)
+    H.eq(w.Info(), "Snapshot of " .. FM.FormatAge(30 * 3600) .. " ago  ·  not checked live", "the variant's row")
+    w.Send({ key = key, name = item.name, need = 1 })
+    w.Wait(8)
+    H.eq(w.Info(), "Snapshot of " .. FM.FormatAge(3600) .. " ago  ·  not checked live", "the item's row: its price is the pack's")
+end)
+
 H.test("a purchase: one more check of its row, and one of the row the selection moves on to (FRV-729, FRV-934)", function()
     local w = World()
     local FM, env = w.FM, w.env

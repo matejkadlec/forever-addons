@@ -847,13 +847,16 @@ first scan. Tests: `marketdata_test.lua`.
   `R.last` is then `{ source = "pack", t = the pack's time, own = your snapshot }`, for the session alone. The status line
   says "Market Data Xh Ym ago", and every age on the screen counts from the pack's time. An item's listings are estimated
   from its cheapest price, the units within 5% of it, the units listed and the usual price. Your own auctions are taken
-  out as far as the pack can hold them: not one posted after the pack's time, nor one under its cheapest price (it was
-  gone by then); and with none of yours at the cheapest price, one unit there stays somebody else's. Never from them: a flip (there is nothing at the price any more to count on; Flip's empty text says to open
-  the Auction House), the comparison with your next scan, a price watch, the craft history, "seen on the AH" of your own
-  auctions. A pack does not say which "of the ..." variant a price is of, so such gear keeps the listings of your own
-  snapshot, with that snapshot's age (`FM.GearLast`: Upgrades, the Gear views, Selling and Buying; the line above
-  Upgrades' list names both ages), while the pack still has the item. One your snapshot does not list counts as a
-  listing whose variant is not known
+  out only where the pack can hold them (`OwnAt`, `TakeOwn`): the running rows of your last lists and the posts no list
+  tells of, without one that had run out, sold, expired or was cancelled by the pack's time, a stack of which a part had
+  sold since the list, one posted later (all units of its post), one without a buyout, and one under the pack's cheapest
+  price (it was gone by then). With none of yours at the cheapest price, one unit there stays somebody else's. What sold
+  while you were offline no log tells. Never from them: a flip (there is nothing at the price any more to count on;
+  Flip's empty text says to open the Auction House), the comparison with your next scan, a price watch, the craft
+  history, "seen on the AH" of your own auctions. A pack does not say which "of the ..." variant a price is of, so gear your own snapshot tells variants of
+  (also gear not checked for them yet, as after a new player's first scan) keeps that snapshot's listings with its age
+  (`FM.GearLast`: Upgrades, the Gear views, Selling and a variant's row on Buying; the line above Upgrades' list names
+  both ages), while the pack still has the item. Any other counts as a listing whose variant is not known
 * **Saved data**: `R.packHouse` and nothing else. The logout puts your own snapshot back before the game saves
   (`FM.PackLogout`), and one ever left behind is taken out at load. Measured on the maintainer's data (8,021 items): the
   same session with and without the pack differs in that one line

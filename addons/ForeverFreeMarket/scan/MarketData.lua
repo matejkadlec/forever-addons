@@ -35,6 +35,7 @@ local string_gmatch = string.gmatch
 local string_match = string.match
 
 local INDEX_ADDON = "ForeverFreeMarket_MarketData"
+local HOURS = { ["1"] = 2, ["2"] = 8, ["3"] = 24 } -- Blizzard's duration menu on Forever (scan/Ledger.lua)
 local PART_DAY = 6 * 3600   -- the pack's own day counts as a day of the week from this much of it on
 local BOUGHT_SHARE = 0.3    -- of the units that left the house in a day, those bought (FM.BoughtUnits' share for a record
                             -- that cannot tell a purchase from a cancel)
@@ -115,6 +116,88 @@ end
 
 ---------------------------------------------------------------- the stand-in for your snapshot
 
+-- Your auctions a pack of time `at` can hold: key -> { { units = unit price candidates, left = units }, ... }. One the logs
+-- leave in doubt is not among them, so that no unit of another seller is taken for yours (what sold while you were offline no
+-- log tells). They are the running rows of the last list of each character's auctions and the posts no list tells of, without:
+--   * one without a buyout: it is in no price
+--   * one that had run out by then, or that the AH said sold or expired, or you cancelled, by then and after the list (of
+--     a stack the AH's word tells no amount: all of it is in doubt)
+--   * one posted later (a stamp is the start of its minute). A list read since has it too: a post's line holds the ID of its first
+--     auction alone, so its units go off the rows of its price, the highest IDs first
+local function OwnAt(r, at)
+    local Dec, pool = FM.Dec, {}
+    local from = math_floor((at - 86400 - FM.EPOCH) / 60) - 2 -- (no auction runs longer than a day)
+    local ended, posted, rows = {}, {}, {}
+    for _, line in ipairs(FM.LogLines(r, "events", from)) do
+        local f = line.f
+        local aid = (f[3] == "nsold" or f[3] == "nexpired") and f[5] or f[3] == "ocancel" and f[7]
+        if aid and aid ~= "" then
+            local id = f[2] .. ":" .. aid
+            ended[id] = ended[id] or {}
+            table.insert(ended[id], FM.EPOCH + line.t * 60) -- (a stack sells in parts, each with a word)
+        end
+    end
+    local function Over(id, since)
+        for _, t in ipairs(ended[id] or {}) do
+            if t >= since and t <= at then return true end
+        end
+        return false
+    end
+    local posts = FM.LogLines(r, "posts", from)
+    for _, line in ipairs(posts) do
+        local f = line.f
+        if f[2] and f[8] and f[8] ~= "" then posted[f[2] .. ":" .. f[8]] = line end
+    end
+    for char, snap in pairs(type(r.owned) == "table" and r.owned or {}) do
+        if type(snap) == "table" and type(snap.list) == "string" and type(snap.t) == "number" then
+            local bids = "," .. (type(snap.bids) == "string" and snap.bids or "") .. ","
+            local of = { t = snap.t, listed = {} }
+            rows[char] = of
+            for aid, e in pairs(FM.KeptOf("owned", char, snap.list, FM.ledger.ParseOwned)) do
+                of.listed[aid] = true
+                local id, qty, buyout = char .. ":" .. aid, Dec(e.qty) or 1, Dec(e.buyout) or 0
+                local post = posted[id]
+                local ends = FM.OwnedRowEnds(snap.t, e.left, post and FM.EPOCH + post.t * 60, post and HOURS[post.f[6]])
+                if e.status ~= "s" and buyout > 0 and not bids:find("," .. aid .. ",", 1, true) and ends > at
+                    and not Over(id, snap.t - (qty == 1 and 60 or 0)) then
+                    -- buyout is the unit price for commodities and the auction's total for items
+                    of[#of + 1] = { id = Dec(aid) or 0, aid = aid, key = e.key, left = qty,
+                        units = { buyout, math_floor(buyout / qty + 0.5) } }
+                end
+            end
+            table.sort(of, function(a, b) return a.id > b.id end)
+        end
+    end
+    local function Add(key, e)
+        pool[key] = pool[key] or {}
+        table.insert(pool[key], e)
+    end
+    for _, line in ipairs(posts) do
+        local f, t = line.f, FM.EPOCH + line.t * 60
+        local char, key, n, unit, aid = f[2], f[3], Dec(f[4]) or 1, Dec(f[5]) or 0, f[8] ~= "" and f[8] or nil
+        local of, later = rows[char], t + 60 > at
+        -- (a post of the list's own minute is told by its auction ID, as in FM.BuildOwnPool)
+        local listed = of and (t < of.t - 60 or aid and of.listed[aid])
+        if listed and later then
+            for _, e in ipairs(of) do
+                -- a commodity's post is one auction, an item's one per unit
+                local its = e.key == key and (e.units[1] == unit or e.units[2] == unit) and (f[7] ~= "c" or not aid or e.aid == aid)
+                local take = its and math_min(n, e.left) or 0
+                e.left, n = e.left - take, n - take
+            end
+        elseif not listed and not later and key and unit > 0 and f[7] ~= "b" and t + (HOURS[f[6]] or 24) * 3600 > at
+            and not (aid and Over(char .. ":" .. aid, t)) then
+            Add(key, { units = { unit }, left = n })
+        end
+    end
+    for _, of in pairs(rows) do
+        for _, e in ipairs(of) do
+            if e.left > 0 then Add(e.key, e) end
+        end
+    end
+    return pool
+end
+
 -- Your own auctions of an item out of its prices: the pack cannot tell them from others'. Each comes off the units near its
 -- price; returns what came off, as entries of yours ("@"). One under the cheapest price is not in the pack: it was gone by
 -- then (1c is the rounding of a stack's unit price). With none of yours at the cheapest price, one unit there is another's
@@ -148,10 +231,10 @@ end
 
 -- The pack's newest prices as a snapshot (scan/Snapshot.lua's R.last): a ladder of each item from its cheapest price, the
 -- units within 5% of it, the units listed and the usual price, as an old record's is estimated. Its gear is worked out when
--- asked for: the cheapest of an item, as one whose suffix was not read (an item with "of the ..." variants is answered from
--- your own snapshot behind it, FM.GearLast)
+-- asked for: the cheapest of an item, as one whose suffix was not read (an item your own snapshot behind it tells "of the ..."
+-- variants of is answered from that, FM.GearLast)
 local function StandIn(pack, own)
-    local ok, pool = pcall(FM.BuildOwnPool, pack.t)
+    local ok, pool = pcall(OwnAt, FM.R(), pack.t)
     if not ok or type(pool) ~= "table" then pool = {} end
     local Enc, Dec, Ladder = FM.Enc, FM.Dec, FM.TradeCalc.ApproxLadder
     local fp = {}

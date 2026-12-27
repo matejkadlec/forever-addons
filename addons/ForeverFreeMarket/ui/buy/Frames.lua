@@ -795,7 +795,7 @@ BP.DrawBar = function()
     elseif p and p.browse then
         info = "A browse search's cheapest price  ·  not checked live"
     else
-        local last = FM.HouseGear(key)
+        local last = bonus and FM.HouseGear(key) or FM.HouseR().last -- (one variant's prices are the gear listings')
         local t = last and last.t
         info = (bonus and seen[1] or not bonus and p) and t and ("Snapshot of " .. FM.FormatAge(FM.Now() - t) .. " ago  ·  not checked live") or "Not seen on the AH yet"
     end

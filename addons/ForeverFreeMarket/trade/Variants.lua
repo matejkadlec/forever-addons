@@ -305,7 +305,7 @@ end
 local inFeed = { n = {} } -- of = the snapshot, n = { ["key/bonus"] = { ["char:price"] = { price, auctions } } }
 function FM.OwnInFeed(key, bonus)
     local r = FM.HouseR()
-    local last = r.last
+    local last = FM.OwnLast(r) -- (the Market Data's prices may stand before it, FRV-817)
     if inFeed.of ~= last then inFeed = { of = last, n = {} } end
     local later = {} -- what was posted of the item after the snapshot
     for i = #(r.posts or {}), 1, -1 do
