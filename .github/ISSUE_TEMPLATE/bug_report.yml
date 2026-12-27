@@ -14,17 +14,19 @@ body:
       label: AddOn
       description: The AddOn the bug is in (its folder name in `Interface/AddOns`).
       options:
+        - ForeverAnonymousScreenshots
         - ForeverCampFeatures
         - ForeverCraftQueue
+        - ForeverEnhancedChat
         - ForeverEnhancedMailbox
         - ForeverFreeMarket
         - ForeverGamepadRebind
+        - ForeverMapTweaks
         - ForeverPvPGearing
         - ForeverRangeIndicator
         - ForeverSpecBars
         - ForeverSpellTimers
         - ForeverTrackingAid
-        - ForeverTweaks
         - Quartz
         - Skada
     validations:

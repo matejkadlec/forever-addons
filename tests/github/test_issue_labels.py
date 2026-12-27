@@ -100,8 +100,8 @@ class LabelChangesTest(unittest.TestCase):
                          (["forever-marketplace"], ["skada"]))
 
     def test_edit_from_a_new_addon_idea_adds_the_addon(self):
-        self.assertEqual(il.label_changes(feature("ForeverTweaks"), feature("A new AddOn idea"), ["enhancement"]),
-                         (["forever-tweaks"], []))
+        self.assertEqual(il.label_changes(feature("ForeverMapTweaks"), feature("A new AddOn idea"), ["enhancement"]),
+                         (["forever-map-tweaks"], []))
 
     def test_edit_to_a_new_addon_idea_removes_the_addon(self):
         self.assertEqual(il.label_changes(feature("A new AddOn idea"), feature("Quartz"), ["enhancement", "quartz"]),
@@ -121,15 +121,15 @@ class LabelChangesTest(unittest.TestCase):
                          ([], []))
 
     def test_addon_change_leaves_only_the_new_addon_label(self):
-        self.assertEqual(il.label_changes(bug("ForeverTweaks"), bug("Quartz"), ["bug", "skada", "quartz"]),
-                         (["forever-tweaks"], ["skada", "quartz"]))
+        self.assertEqual(il.label_changes(bug("ForeverMapTweaks"), bug("Quartz"), ["bug", "skada", "quartz"]),
+                         (["forever-map-tweaks"], ["skada", "quartz"]))
 
     def test_old_label_already_gone_is_not_removed(self):
         self.assertEqual(il.label_changes(bug("Quartz"), bug("Skada"), ["bug"]), (["quartz"], []))
 
     def test_only_the_first_addon_section_counts(self):
         steps = "1. Type this:\n\n### AddOn\n\nSkada"
-        self.assertEqual(il.label_changes(bug("ForeverTweaks", steps), None, []), (["bug", "forever-tweaks"], []))
+        self.assertEqual(il.label_changes(bug("ForeverMapTweaks", steps), None, []), (["bug", "forever-map-tweaks"], []))
 
     def test_windows_line_endings(self):
         self.assertEqual(il.label_changes(bug("ForeverSpellTimers").replace("\n", "\r\n"), None, []),

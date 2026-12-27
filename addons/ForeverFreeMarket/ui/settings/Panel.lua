@@ -39,7 +39,7 @@ local function OpenCategory(category)
     end
 end
 
--- Same shared parent page as ForeverTweaks (created by whichever Forever AddOn loads first)
+-- Same shared parent page as ForeverMapTweaks (created by whichever Forever AddOn loads first)
 local function EnsureForeverAddOnsCategory()
     local parentPanel = _G[PARENT_PANEL_NAME]
     if parentPanel and parentPanel.foreverCategory then

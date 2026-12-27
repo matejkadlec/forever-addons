@@ -1,7 +1,7 @@
 local _, ns = ...
 
--- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> Tracking Aid. Built like Forever Tweaks' page: the
--- header of the shared settings code (JimsForeverSettings.lua) and under it one scrolling column of titled cards, whose
+-- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> Tracking Aid. Built like Forever Map Tweaks' page:
+-- the header of the shared settings code (JimsForeverSettings.lua) and under it one scrolling column of titled cards, whose
 -- settings explain themselves in their tooltips. The page shows and changes the set picked in "Settings for".
 
 local CreateFrame = CreateFrame

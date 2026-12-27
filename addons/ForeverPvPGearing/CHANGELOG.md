@@ -1,5 +1,9 @@
 # Changelog: Forever PvP Gearing
 
+## 1.6.2
+
+- Internal: a note for the developers, nothing changes in the game
+
 ## 1.6.1 (replaces 1.6.0)
 
 - The Quests tab no longer leaves out "Control Four Bases" when you did "The Battle for Arathi Basin!" below level 50: it stands there with "may need the level 50 quest", since it is not known whether yours counts

@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.240.3
+
+- Internal: a note for the developers, nothing changes in the game
+
 ## 1.240.2
 
 - **Selling** no longer waits for the Auction House after a click on Post: the next row is selected at once and every row can be clicked. The bar says "Sent", and "Posted" once the units have left your bags. It no longer says "Failed to post" of units that went up all the same, which made the next click post more of them

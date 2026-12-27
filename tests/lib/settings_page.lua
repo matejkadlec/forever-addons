@@ -12,7 +12,8 @@ function P.Copy(t)
 end
 
 -- def: addon (its folder in addons/), saved (the saved table's global), db (what it holds), name ("First Surname"),
--- class (HUNTER without one), Setup(env) before the first file. Returns ns, env and Control(name): a control of the page
+-- class (HUNTER without one), Setup(env) before the first file, others (folders of AddOns the client loads after it; their
+-- namespaces are in env.others). Returns ns, env and Control(name): a control of the page
 function P.Login(def)
     local env = Stubs.NewEnvironment()
     env[def.saved] = def.db
@@ -65,16 +66,23 @@ function P.Login(def)
     end
     if def.Setup then def.Setup(env) end
 
-    local ns, folder = {}, "addons/" .. def.addon .. "/"
-    for line in io.lines(folder .. def.addon .. ".toc") do
-        local file = line:gsub("\r", ""):match("^([^#].*%.lua)$")
-        if file and not file:find("^Libs") then
-            local chunk = assert(loadfile(folder .. file:gsub("\\", "/")))
-            setfenv(chunk, env)
-            chunk(def.addon, ns)
+    -- the client runs an AddOn's files and tells it that it is loaded before it goes on to the next one
+    local function LoadAddOn(addon)
+        local ns, folder = {}, "addons/" .. addon .. "/"
+        for line in io.lines(folder .. addon .. ".toc") do
+            local file = line:gsub("\r", ""):match("^([^#].*%.lua)$")
+            if file and not file:find("^Libs") then
+                local chunk = assert(loadfile(folder .. file:gsub("\\", "/")))
+                setfenv(chunk, env)
+                chunk(addon, ns)
+            end
         end
+        env.FireEvent("ADDON_LOADED", addon)
+        return ns
     end
-    env.FireEvent("ADDON_LOADED", def.addon)
+    local ns = LoadAddOn(def.addon)
+    env.others = {}
+    for _, addon in ipairs(def.others or {}) do env.others[addon] = LoadAddOn(addon) end
     env.FireEvent("PLAYER_LOGIN")
     return ns, env, function(control)
         return assert(env[def.addon .. "Settings" .. control], "no control " .. control)

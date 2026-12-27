@@ -31,7 +31,9 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - [Get the AddOns](#-get-the-addons)
 - [Available AddOns](#-available-addons)
   - [Shared by all: minimap button and /jfa](#shared-by-all-minimap-button-and-jfa)
-  - [ForeverTweaks](#forevertweaks)
+  - [ForeverAnonymousScreenshots](#foreveranonymousscreenshots)
+  - [ForeverEnhancedChat](#foreverenhancedchat)
+  - [ForeverMapTweaks](#forevermaptweaks)
   - [ForeverTrackingAid](#forevertrackingaid)
   - [ForeverRangeIndicator](#foreverrangeindicator)
   - [ForeverSpellTimers](#foreverspelltimers)
@@ -63,8 +65,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - Drag it around the minimap's edge, its place is saved; with MinimapButtonButton installed it sits in its panel with the other buttons
   - `Show minimap button` on the overview page hides or shows it (on by default, one setting for all the AddOns)
   - Settings cannot be opened in combat: a chat message says so instead
-- **One login line** in place of a "loaded" line per AddOn: `[JFA] Jim's Forever AddOns: 5 loaded [versions]`, or with a single AddOn its name and version (`[JFA] Jim's Forever AddOns: ForeverTweaks v1.8.0 loaded`); click `[versions]` to list every AddOn with its version. ForeverFreeMarket adds one line of its own right under it: `[FFM] Forever Free Market: press U to open the marketplace, Y to open the sniper window`, with the keys you bound
-- **Settings per character**, so far in Forever Spell Timers, Forever PvP Gearing, Forever Craft Queue, Forever Tweaks, Forever Tracking Aid, Forever Range Indicator, Forever Gamepad Rebind, Forever Camp Features and Forever Enhanced Mailbox, the other AddOns follow: `Settings for` at the top of the settings page picks whose settings you see and change
+- **One login line** in place of a "loaded" line per AddOn: `[JFA] Jim's Forever AddOns: 5 loaded [versions]`, or with a single AddOn its name and version (`[JFA] Jim's Forever AddOns: ForeverMapTweaks v1.0.0 loaded`); click `[versions]` to list every AddOn with its version. ForeverFreeMarket adds one line of its own right under it: `[FFM] Forever Free Market: press U to open the marketplace, Y to open the sniper window`, with the keys you bound
+- **Settings per character**, so far in Forever Spell Timers, Forever PvP Gearing, Forever Craft Queue, Forever Enhanced Chat, Forever Map Tweaks, Forever Tracking Aid, Forever Range Indicator, Forever Gamepad Rebind, Forever Camp Features and Forever Enhanced Mailbox, the other AddOns follow: `Settings for` at the top of the settings page picks whose settings you see and change
   - At first every character uses the settings of `All characters`. Pick a character to give it its own, which start as a copy; `Remove ...'s settings` in the same list takes them away again
   - An orange line says so while you edit other settings than the ones your character uses
   - `Defaults` asks first, resets only the settings shown and never switches the AddOn on or off; `[Undo]` in the chat brings back the last reset until the next `/reload`
@@ -73,44 +75,42 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `Export all` and `Import...` on the `Jim's Forever AddOns` overview page do it for all of these AddOns at once, also for the two whose pages have no such buttons. An export holds settings only, no positions and no saved data
 - **`/jfa`** lists the loaded Jim's Forever AddOns with their versions (handy for a bug report), `/jfa help` shows the commands
 
-### ForeverTweaks
+### ForeverAnonymousScreenshots
 
-🛠️ Small quality-of-life tweaks for the default UI.
+📸 One command hides who is on your screen for a screenshot (`/fas`, or a key bound to `Toggle anonymous mode`), and the same one brings everything back. Details: [its README](addons/ForeverAnonymousScreenshots/README.md).
+
+- Hides the names above players and pets (yours too, with guild names), friendly player nameplates and the names on enemy player nameplates (Blizzard's and Plater's), the names in the unit frames, the tooltips of players, their pets and corpses, and the chat windows; NPC names stay
+- `Also hide the chat windows` (on by default): switch it off and the chat stays while the names are hidden, for playing or recording
+- One switch for all your characters; an orange line at login reminds you while it is on
+- Puts back your own name settings exactly as they were, also after a `/reload`, a relog or a crash; `/fas reset` brings back names that stayed hidden
+- In combat the name settings change only when the fight ends (the chat says so), everything else changes at once
+- Slash commands (`/fas`): the bare command switches the mode, `on`, `off`, `reset`, `options`, `debug`, `help`
+- It was a part of Forever Tweaks: if you copied that one from here, delete the `ForeverTweaks` folder from your `AddOns` folder
+
+### ForeverEnhancedChat
+
+💬 Three small improvements of the default chat. Details: [its README](addons/ForeverEnhancedChat/README.md).
+
+- Copy text from the chat: a click into the text of a line puts it as plain text into a small window, ready for `Ctrl+C`, a click on another one adds it below; `/fec copy`, or a key bound to `Copy text from the chat`, opens the window with every line the selected chat window still holds
+  - Clicks on a player's name, an item or another link work as before; only a channel's name (`[2. Trade]`) copies its line too
+  - Two switches: one for all of it, one for the click alone
+  - A line the game hides from AddOns (in some fights) stands there as `(hidden by the game)`; while ForeverAnonymousScreenshots hides the chat, nothing can be copied from it
+- Sent messages on plain `Up`/`Down` while typing, like on older clients (Blizzard only supports `Alt + Up/Down`); not in combat
+- Chat input font size: matches the chat window font size, custom size (8 - 24), or Blizzard default
+- Slash commands (`/fec`): `on`, `off`, `size <8-24|auto|default>`, `history <on|off>`, `copy [on|off]`, `options`, `debug`, `help`
+- Settings panel: `Jim's Forever AddOns -> Enhanced Chat`, for all characters or [per character](#shared-by-all-minimap-button-and-jfa), with `Defaults`, `Import` and `Export`
+- It was a part of Forever Tweaks: if you copied that one from here, delete the `ForeverTweaks` folder from your `AddOns` folder
+
+### ForeverMapTweaks
+
+🗺️ Small tweaks of the default world map and minimap. Details: [its README](addons/ForeverMapTweaks/README.md).
 
 - Minimap zone text: custom font size (8 - 24), hidden, or Blizzard default
-- Chat input font size: matches the chat window font size, custom size (8 - 24), or Blizzard default
-- Chat history on plain `Up`/`Down` while typing, like on older clients (Blizzard only supports `Alt + Up/Down`)
-  - Works through temporary key bindings while the chat input has focus; not available when chat is opened in combat
-- Copy text from the chat: a small window shows chat lines as plain text, selected and ready for `Ctrl+C`
-  - A click into the text of a line puts that line into the window, whatever printed it (chat, system messages, loot, AddOns), a click on another one adds it below; `Clear` empties the window, `Esc` closes it. A click on a player's name, an item or another link works as before, and so do right-click, `Shift`+click, any click beside the text and every click in a chat window you made uninteractable; only a channel's name (`[2. Trade]`) copies its line too and no longer opens the chat input on that channel
-  - `/ftw copy`, or a key you bind to `Copy text from the chat` in `Options -> Keybindings -> Jim's Forever AddOns`, opens the window with every line the selected chat window still holds, also system messages, loot and what AddOns printed
-  - `Copy text from the chat` in the settings (or `/ftw copy off`) turns all of it off, the click, the command and the key; `Click on a line copies it` turns off only the click
-  - A line the game hides from AddOns (in some fights) stands there as `(hidden by the game)`; while the anonymous mode hides the chat, nothing can be copied from it
 - World map player arrow scale (0.3 - 2)
-- Bigger minimap player arrow (1 - 3)
-  - Both arrows keep their size in the settings while they are switched off
-  - Forever has no API to resize the built-in arrow, so a bigger arrow is drawn on top of it; it cannot be made smaller
-- Anonymous mode for screenshots (`/ftw anon`, the `Anonymous mode (for screenshots)` checkbox, or a key you bind to `Toggle anonymous mode` in `Options -> Keybindings -> Jim's Forever AddOns`): hides the names of players and their pets everywhere and the chat windows, so nobody can be recognized on a screenshot; NPC names stay
-  - Hides the names above players and pets (yours too, with guild names), friendly player nameplates and the names on enemy player nameplates (Blizzard's and Plater's), the names in the player, pet, target, target-of-target, focus and party frames, tooltips of players, their pets and corpses, and the chat windows with their tabs and input
-  - `Also hide the chat windows` (on by default): switch it off and the chat stays while the names are hidden, for playing or recording; the names in the chat can be read then
-  - One switch for all your characters, also when they have settings of their own; `Defaults` leaves it alone
-  - Turning it off puts back your own name settings exactly as they were (for example "My name" on), also after a `/reload`, a relog or a crash with the mode on; settings that WoW keeps per character are restored for each character
-  - When the game ended without saving and left the names hidden with the mode off, they come back by themselves at the next login, and the chat says so. `/ftw anon reset` shows them in any state: it turns the mode off and puts back your own name settings, or the game's defaults when yours are not known. When it finds nothing to change but names that the game shows by default are off, the chat says how many, and `/ftw anon reset` typed again turns them on
-  - While it is on, the login line reminds you in orange; in combat the name settings change only when the fight ends (the chat says so), everything else changes at once
-- Slash commands (`/ftw`):
-  - `/ftw` shows help
-  - `/ftw on` and `/ftw off` enable/disable all tweaks without reloading the UI (`off` restores Blizzard defaults)
-  - `/ftw zone <8-24|hide|default>`
-  - `/ftw chat <8-24|auto|default>`
-  - `/ftw history <on|off>`
-  - `/ftw copy` opens the window with every line of the chat window, `/ftw copy <on|off>` turns copying from the chat on or off
-  - `/ftw arrow map <0.3-2|default>`, `/ftw arrow minimap <1-3|default>`
-  - `/ftw anon` turns the anonymous mode on or off, `/ftw anon on|off` sets it, `/ftw anon reset` turns it off and brings back names that stayed hidden
-  - `/ftw options` opens the settings
-  - `/ftw debug` prints the state of the chat history, chat copy, the player arrows and the anonymous mode
-  - `/ftw help` shows help
-  - Values are rounded to the settings panel steps (font sizes to whole numbers, map arrow to 0.05, minimap arrow to 0.1)
-- Settings panel: `Jim's Forever AddOns -> Tweaks` with every option above, a tooltip on each, for all characters or [per character](#shared-by-all-minimap-button-and-jfa), with `Defaults`, `Import` and `Export`
+- Bigger minimap player arrow (1 - 3): Forever has no API to resize the built-in arrow, so a bigger arrow is drawn on top of it; it cannot be made smaller
+- Slash commands (`/fmt`): `on`, `off`, `zone <8-24|hide|default>`, `arrow map <0.3-2|default>`, `arrow minimap <1-3|default>`, `options`, `debug`, `help`
+- Settings panel: `Jim's Forever AddOns -> Map Tweaks`, for all characters or [per character](#shared-by-all-minimap-button-and-jfa), with `Defaults`, `Import` and `Export`
+- It was a part of Forever Tweaks: if you copied that one from here, delete the `ForeverTweaks` folder from your `AddOns` folder
 
 ### ForeverTrackingAid
 

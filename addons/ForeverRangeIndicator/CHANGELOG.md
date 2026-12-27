@@ -1,5 +1,9 @@
 # Changelog: Forever Range Indicator
 
+## 1.4.4
+
+- Internal: a note for the developers, nothing changes in the game
+
 ## 1.4.3
 
 First release on CurseForge.

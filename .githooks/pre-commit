@@ -7,7 +7,7 @@ if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
     exit 0
 fi
 
-# Collect staged AddOn roots, e.g. "addons/ForeverTweaks" or "backports/Quartz"
+# Collect staged AddOn roots, e.g. "addons/ForeverMapTweaks" or "backports/Quartz"
 # (-z keeps non-ASCII paths unquoted)
 declare -A addon_roots=()
 while IFS= read -r -d '' file; do
