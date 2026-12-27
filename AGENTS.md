@@ -326,7 +326,7 @@ Players report bugs and ideas as GitHub issues through the two issue forms (`.gi
   - Existing branch: `git worktree add ../forever-addons-worktrees/<branch> <branch>`; a branch lives in only one worktree, so when `git worktree list` shows it checked out somewhere, work there (and tell the maintainer when that is the main checkout)
   - Run every command, check, sync and commit inside the worktree
 - Before creating a branch, look for existing work on the same task (`git branch -a`, `git worktree list`, open pull requests) and continue it instead of starting a parallel one. This is about one task, not one AddOn: a second piece of work on the same AddOn gets its own branch ([Pull Requests and Code Review](#pull-requests-and-code-review))
-- Never switch, reset, stash or clean a checkout that holds uncommitted changes you did not make, and never discard work you did not create
+- Never switch, reset, stash or clean a checkout that holds uncommitted changes you did not make, and never discard work you did not create (the one exception: what [The untracked Folder](#the-untracked-folder) deletes)
 - Stage explicit paths and read `git diff --staged` before each commit; never commit `.env` files (only the `.example` templates), logs or secrets; let the hooks run, never `--no-verify`
 - Push only your own branch; force-push only your own branch and only with `--force-with-lease`; never force-push `master`
 - **Clean up after yourself:** origin and the maintainer's clone keep only `master` and branches with work in flight. The cleanup is part of finishing the work, not an extra
@@ -346,15 +346,18 @@ Players report bugs and ideas as GitHub issues through the two issue forms (`.gi
 
 `untracked/` in the main checkout is ignored by Git: work space that all runs share, where a deletion is final. It cleans itself (FRV-1186): the runs that fill it also empty it, without asking the maintainer.
 
-- **What belongs in it:** a ticket's scripts, data and results in `untracked/frv-<n>/`, saved data copies in `untracked/backups/<branch>/` ([Sync](#sync), Saved data backup) and the clone `untracked/wow-ui-source`. Before a run ends, it deletes from its own ticket's folder what can be made again: exports of the repository, clones, caches
+- **What belongs in it:** a ticket's scripts, data and results in `untracked/frv-<n>/`, saved data copies in `untracked/backups/<branch>/` ([Sync](#sync), Saved data backup) and the clone `untracked/wow-ui-source`. Before a run ends, it deletes from its own ticket's folder what can be made again: exports of the repository, clones, and a cache whose source files are all still there
 - **When:** the last step of every local run that merged a pull request ([`finalize-pr`](.claude/skills/finalize-pr/SKILL.md), After the merge, step 5) or moved an analysis to Done. It goes through the whole folder, not only its own part: what an open ticket needed yesterday is free once that ticket is Done. A cloud run cannot reach the folder and leaves it to the next local run
 - **A ticket's folder** (`frv-<n>`, also with more numbers or a word behind it) is deleted when all of this holds:
   - Every ticket in its name is Done
-  - No ticket that is not Done names it, in the description or in a comment: `project = FRV AND statusCategory != Done AND text ~ "untracked"`, every page, with the fields `description` and `comment`
+  - No ticket that is not Done needs it. Search `project = FRV AND statusCategory != Done`, every page, with the fields `description`, `comment` and `issuelinks` (view `full`; a ticket whose comments come back cut is read with `listJiraIssueComments`). A folder named by its path stays; where only its ticket is named or linked, read that ticket: the folder stays when the work would use its files
   - No file of the repository names it: `git grep -n "untracked/" origin/master` after a fetch
-  - No script (`.py`, `.sh`, `.lua`) in a ticket's folder that stays names it. A folder that stays for this reason can need another one, so repeat the check until it adds none
+  - No ticket's folder that stays needs it: search all of its own text files (scripts, `README`, notes; not exports of the repository) for the name. A script that reads `untracked/` by a pattern (`**/ForeverMarket.lua*`) needs every folder with a match, apart from the saved data copies, which have their own rules below. A folder that stays for this reason can need another one, so repeat the check until it adds none
   - Nothing in it changed in the last 24 hours, the run's own folder aside: another session may still work in it
 - **Saved data copies:** `untracked/backups/<branch>/` is deleted as a whole when the branch's pull request is merged, none of that branch is open, and its newest copy is older than 14 days. The copies of a branch in flight, withdrawn or not provably merged stay, and so do those whose folder a ticket that is not Done names
+- **The market history stays** (the maintainer's decision, 2026-12-27): the game keeps ForeverFreeMarket's hourly records for 72 hours, so its older copies are the only longer record, and measurements read them (FRV-321, [`docs/invest-holds.md`](docs/invest-holds.md#measuring-again))
+  - Before a folder with a `ForeverFreeMarket.lua` goes (`ForeverMarket.lua` before FRV-645, also as `.bak`), a saved data copy's or a ticket's, look at the times the game saved the files (their modification times) among all copies that stay. A file whose loss would leave more than 2 days between two of them moves first, its time kept, to `untracked/backups/market-history/<YYYY-MM-DD-HHMM>/` (the time it was saved)
+  - `untracked/backups/market-history/` and `untracked/frv-281/cache/` are never deleted: the cache holds, parsed, the copies of 2026-11-15 to 2026-12-25 whose files are gone
 - **Everything else stays:** a folder or file that is neither of the two is the maintainer's
 - **How:** write the list of the folders first and delete exactly those names, never a pattern. A folder in doubt stays. Verification says what was deleted, how much space it freed and what stayed in doubt
 
