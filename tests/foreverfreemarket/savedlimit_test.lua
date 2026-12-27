@@ -557,17 +557,20 @@ H.test("saved limit: a logout right after a saved scan drops other realms' snaps
     FM.db.savedSize = { n = 259500, t = FM.Now() }
     FM.SavedLogout()
     H.eq(realms[OLDER].last ~= nil, true, "no scan since the count: nothing goes")
-    -- a feed import has the time of its scan, before the count
-    local imported = Copy(realms[OLDER].last)
-    realms[HERE].last.t = FM.Now() - 3600
-    FM.SavedDataGrew()
-    FM.SavedLogout()
-    H.eq(realms[OLDER].last, nil, "an import since the count counts as well")
-    realms[OLDER].last, realms[HERE].last.t = imported, FM.Now()
+    -- a scan newer than the count, known by its time alone (one the logout itself saves tells nobody that data grew)
+    local older = Copy(realms[OLDER].last)
     FM.db.savedSize = { n = 259500, t = FM.Now() - 600 }
     FM.SavedLogout()
     H.eq(realms[OLDER].last, nil, "the realm unused for the longest first")
     H.eq(realms[HERE].last ~= nil and realms[HERE].items["1"].d ~= nil, true, "the scan just saved stays")
+    -- a feed import has the time of its scan, before the count. Last here: its mark stays until the next count and
+    -- would carry the scan above past the comparison of the times
+    realms[OLDER].last, realms[HERE].last.t = older, FM.Now() - 3600
+    FM.SavedLogout()
+    H.eq(realms[OLDER].last ~= nil, true, "a scan before the count: nothing goes")
+    FM.SavedDataGrew()
+    FM.SavedLogout()
+    H.eq(realms[OLDER].last, nil, "an import since the count counts as well")
     H.same(Own(FM.db), own, "nothing of yours went")
 end)
 
