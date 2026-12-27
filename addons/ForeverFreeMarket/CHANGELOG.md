@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.245.19
+
+- Internal: Farm's reads of Questie are in a file of their own
+
 ## 1.245.18
 
 - **Upgrades:** in the window that buys a listing, Buy comes back by itself within a second when a purchase of another listing has ended. Until now it could stay grey without a reason. While it waits for that purchase, the window says so

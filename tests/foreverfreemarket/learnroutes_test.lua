@@ -28,7 +28,7 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.
     "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE }
 local FARM_FILES = {} -- with the reader of other players' counts and the Farm tab
 for i, file in ipairs(FILES) do FARM_FILES[i] = file end
-for i, file in ipairs({ "trade/FarmPlayers.lua", "trade/FarmAreas.lua", "trade/Farm.lua" }) do table.insert(FARM_FILES, #FILES - 1 + i, file) end
+for i, file in ipairs({ "trade/FarmPlayers.lua", "trade/FarmAreas.lua", "trade/FarmQuestie.lua", "trade/Farm.lua" }) do table.insert(FARM_FILES, #FILES - 1 + i, file) end
 local TOTEM = "254432"
 
 local function Plain(text) return text and (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end

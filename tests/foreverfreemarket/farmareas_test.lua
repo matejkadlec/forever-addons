@@ -23,7 +23,7 @@ local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/sources/", "scan/FarmLog.lua",
     "scan/GatherLog.lua", "trade/MiningData.lua", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
-    "trade/FarmRoutes.lua", "trade/Farm.lua" }
+    "trade/FarmRoutes.lua", "trade/FarmQuestie.lua", "trade/Farm.lua" }
 
 local function Load(files)
     return (H.LoadAddon("addons/ForeverFreeMarket", files or FILES))
@@ -615,7 +615,7 @@ end)
 H.test("farm tooltip: an area's measured and modelled pace, or what it has so far (FRV-702)", function()
     local FM = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Legacy.lua",
         "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
-        "trade/Farm.lua", H.MARKET_TABLE })
+        "trade/FarmQuestie.lua", "trade/Farm.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     local function Text(fields)
         local r = AreaRow("Mount Hyjal", 616, "centre", { 150000 }, { "Hyjal Bear" })
