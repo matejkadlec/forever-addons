@@ -1,0 +1,100 @@
+---------------------------------------------------------------- events
+
+-- The answer of a search of an item you hold (scan/Search.lua): its row is priced from it
+function FM.SellSearched(key)
+    -- (the answer may have told that the item has variants: the rows are made again)
+    S.holdings = nil
+    if not Shows() then return end
+    for _, h in pairs(Holdings()) do
+        if h.key == key then
+            if FM.RefreshTable then FM.RefreshTable(Page()) end
+            return
+        end
+    end
+end
+
+-- A read of your auctions came in (scan/Ledger.lua): List at follows it
+function FM.SellOwnedRead()
+    if Shows() and FM.RefreshTable then FM.RefreshTable(Page()) end
+end
+
+local function Refresh()
+    if Shows() and FM.RefreshTable then FM.RefreshTable(Page()) else UpdateBar() end
+end
+
+FM.On("BAG_UPDATE_DELAYED", function()
+    S.holdings = nil
+    FM.SellBagsChanged()
+    ConfirmStillHolds() -- a Confirm whose stack moved or shrank is dropped (review round 4)
+    Refresh()
+end)
+
+FM.On("AUCTION_HOUSE_POST_WARNING", function()
+    -- the warning of our own post: the button confirms it, Blizzard's popup goes (it shows after this handler: also on
+    -- the next frame)
+    if not (S.confirm or S.posting or FM.SellSending()) then return end
+    HideBlizzardWarning()
+    if C_Timer and C_Timer.After then C_Timer.After(0, HideBlizzardWarning) end
+end)
+
+-- Each visit starts without a selected row, as Blizzard's Sell page starts empty: its price would be the last visit's, and
+-- nothing is searched by itself when the AH opens (FRV-729)
+local function Unselect()
+    S.selected, S.form, S.confirm, S.armed, S.await, S.shown, S.movedAt, S.check = nil, nil, nil, nil, nil, nil, nil, nil
+    UpdateBar()
+end
+
+FM.On("AUCTION_HOUSE_CLOSED", Unselect) -- (a post on its way goes on: the bags tell)
+
+FM.On("AUCTION_HOUSE_SHOW", function()
+    FM.SellNoteVisit()
+    Unselect()
+end)
+
+for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", "PLAYER_MONEY" }) do
+    FM.On(event, UpdateBar)
+end
+
+-- A post whose units stay in the bags is said once; the bar follows a check without an answer and the age of its price (once
+-- a second while it shows)
+local function Tick()
+    FM.SellSentTick()
+    if S.bar and S.bar:IsVisible() then UpdateBar() end
+end
+FM.SellTick = Tick -- for the tests
+
+local elapsed = 0
+local clock = CreateFrame("Frame")
+clock:SetScript("OnUpdate", function(_, dt)
+    elapsed = elapsed + dt
+    if elapsed < 1 then return end
+    elapsed = 0
+    Tick()
+end)
+
+---------------------------------------------------------------- the AH's Sell page
+
+-- A bag item right-clicked at the AH (or dropped on its Sell page) goes to AuctionHouseFrame:SetPostItem: its row is
+-- selected here too (FRV-733). Blizzard's page came to the front with it; when one of our tabs showed until then, Selling comes
+-- back in its place (FRV-808). Blizzard's Sell page keeps the item in its slot (and locked in your bags) until another one is
+-- right-clicked or the AH closes: it can be posted from here all the same. Hooked once, after Blizzard's own code; nothing of
+-- its frames is changed
+local pageHooked = false
+local function HookSellPage()
+    local ah = _G.AuctionHouseFrame
+    if pageHooked or not (type(ah) == "table" and ah.SetPostItem) then return end
+    pageHooked = true
+    hooksecurefunc(ah, "SetPostItem", function(_, loc) -- guide: sell.bag
+        if type(loc) ~= "table" or not FM.MarketEnabled() then return end
+        local okValid, valid = pcall(loc.IsValid, loc)
+        if not (okValid and valid == true) then return end
+        local ok, link = pcall(C_Item.GetItemLink, loc)
+        if ok and type(link) == "string" and not FM.IsSecret(link) then
+            FM.SellSelectLink(link, FM.AHPageLeft ~= nil and FM.AHPageLeft() ~= nil)
+        end
+    end)
+end
+FM.On("PLAYER_LOGIN", HookSellPage)
+FM.On("ADDON_LOADED", function(name)
+    if name == "Blizzard_AuctionHouseUI" then HookSellPage() end
+end)

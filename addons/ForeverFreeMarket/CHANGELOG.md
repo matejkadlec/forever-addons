@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.243.0
+
+- Internal: the code of Selling in smaller files
+
 ## 1.242.3
 
 - "Checked 2m ago" now counts from the moment the Auction House was asked, not from when its answer was read. A list from before your purchase, post or cancel is drawn pale and says so, and a new one is asked for at once
