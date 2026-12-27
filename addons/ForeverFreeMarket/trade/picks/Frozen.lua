@@ -8,6 +8,7 @@ local pairs = pairs
 local ipairs = ipairs
 local tonumber = tonumber
 local math_floor = math.floor
+local math_huge = math.huge
 local math_ceil = math.ceil
 local math_max = math.max
 local math_min = math.min
@@ -539,7 +540,21 @@ function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo, flight)
         end
         if p == pick or (pick.frozen and p.frozen and p.key == pick.key and not p.spent and not pick.spent) then return got end
     end
+    if pick.none then return Take(math_huge, planAt) end -- (FM.BoughtForNone)
     return total
+end
+
+-- What was bought of an item since a time, at the AH or from a vendor, that none of these picks has a share in: more than they
+-- buy (FRV-1085)
+function FM.BoughtForNone(key, since, picks)
+    local n = 0
+    for _, k in ipairs(FM.BoughtSince and { key, FM.VendorKey(key) } or EMPTY) do
+        local flight = k == key and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
+        if flight + (FM.BoughtSince(k, since) or 0) > 0 then
+            n = n + FM.FrozenBoughtFor({ none = true }, k, since, 0, picks, nil, flight)
+        end
+    end
+    return n
 end
 
 -- What a pick takes from its plan (pick.took). One judged out of scope took nothing from it, so it has none: then what it

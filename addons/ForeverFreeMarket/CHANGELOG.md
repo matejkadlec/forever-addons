@@ -1,9 +1,13 @@
 # Changelog: Forever Free Market
 
-## 1.245.11
+## 1.245.12
 
 - **Profit:** when you cancel or buy an auction right after you posted one, before the Auction House has answered the post, the post keeps the deposit the game quoted for it. Until now that deposit was lost and had to be estimated
 - **Your posts:** once your post log is full (10,000 posts, after months of play), every post is still matched to its auction. Without this fix, one post in about 100 would have lost its match and could have counted as sold out when it was not
+
+## 1.245.11
+
+- **Picks:** a pick whose amount you change after you bought its materials shows the right Invest beside a frozen pick you lowered or raised. Until now some of the units you had bought for the pick itself counted as units you already had, so its Invest was too low, down to 0. What is still to buy was right and stays the same
 
 ## 1.245.9 (replaces 1.244.1)
 

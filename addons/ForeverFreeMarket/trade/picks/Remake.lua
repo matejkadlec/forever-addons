@@ -214,8 +214,8 @@ end
 -- up for missing ones alone). Never fewer than it was planned with (one of these that is gone is bought again, FM.PickLost),
 -- never more than the plan left and what was bought for a pick before its new target (FM.BoughtBeforeTarget; what else reached
 -- your bags waits for a new plan). While nobody knows what is there: those the plan left but for the units of the frozen picks
--- with a new target
-function FM.EditedAgain(p, list)
+-- with a new target. own (FM.OwnPurchases): less those bought since that no pick buys, only where these are fewer
+function FM.EditedAgain(p, list, own)
     local e, again = PP.P.edited, false
     local links = FM.PickLinks(list, PP.P.noStock, PP.P.ownStock ~= true)
     local yours, mine = FM.TookOwn(p), (p.char or PP.P.me) == PP.P.me
@@ -230,6 +230,7 @@ function FM.EditedAgain(p, list)
             end
             if mine then most = most + a.bought end
             local now, late = FM.SparesLeft(e.leaves, sk, links, free >= 0)
+            if own and free > 0 then free = math_max(0, free - FM.BoughtForNone(key, PP.P.asOf or PP.P.now, own)) end
             -- (its crafts used some it had no claim on: they were there as of the plan, and are not to buy again)
             local _, need, made, others
             if links.Uses then _, need, _, made, others = links.Uses(p, key) end
@@ -244,12 +245,62 @@ function FM.EditedAgain(p, list)
         local left = PP.P.stockLeft[sk] or a.all
         -- (more a few times at most, fewer always: with more of them it buys or makes fewer, which can free units bought for it
         -- and change whose the units you crafted are)
-        if n ~= left and (n < has or n > left and (a.more or 0) < 3) then
+        if own then
+            if n < left then a.left, PP.P.stockLeft[sk], again = left, n, true end
+        elseif n ~= left and (n < has or n > left and (a.more or 0) < 3) then
             if n > left then a.more = (a.more or 0) + 1 end
             PP.P.stockLeft[sk], again = n, true
         end
     end
     return again
+end
+
+-- What a pick (p, beside the plan's others: list) makes, crafts of its materials and what it and the others still buy
+local function WorkLeft(p, list)
+    local crafts, buys = {}, {}
+    for key, m in pairs(p.mats or EMPTY) do crafts[key] = m.craft end
+    for _, q in ipairs(list) do
+        for _, e in ipairs(not q.extra and FM.PickPurchases(q) or EMPTY) do buys[e.key] = (buys[e.key] or 0) + e.ah + e.vendor end
+    end
+    return { made = p.made, lists = p.listUnits, crafts = crafts, buys = buys }
+end
+
+local function NoMore(now, was)
+    for key, n in pairs(now) do
+        if n > (was[key] or 0) then return false end
+    end
+    return true
+end
+
+-- With more units of yours the edited pick buys fewer, so units bought for it look free and FM.EditedAgain gives it those too:
+-- its Invest leaves them out (FRV-1085). So it is made once more (Judge) without the units bought since the plan that no pick
+-- buys, which it then buys at their price and has. That pick counts only when it makes as many and nothing more is to buy or
+-- to craft: units nobody sells any more, that it would craft now, or that came from a vendor while it buys at the AH stay
+-- units of yours. Beside(p, f): f(p, the plan's picks with p in its place). Returns the pick, p or the new one
+function FM.OwnPurchases(p, Judge, Beside)
+    p.took = FM.TrialTook(p) -- (not noted yet after the last round)
+    local was
+    local fewer = Beside(p, function(_, list)
+        local buyers = {}
+        for _, q in ipairs(list) do
+            if not q.extra then buyers[#buyers + 1] = q end -- (one out of scope gets what those of the plan leave)
+        end
+        was = WorkLeft(p, list)
+        return FM.EditedAgain(p, list, buyers)
+    end)
+    if not fewer then return p end
+    local q = Judge()
+    if q then
+        q.took = FM.TrialTook(q)
+        local now = Beside(q, WorkLeft)
+        if now.made == was.made and now.lists == was.lists and NoMore(now.crafts, was.crafts) and NoMore(now.buys, was.buys) then return q end
+    end
+    for sk, a in pairs(PP.P.edited.asked) do
+        if a.left then PP.P.stockLeft[sk] = a.left end
+    end
+    q = Judge()
+    q.took = FM.TrialTook(q)
+    return q
 end
 
 -- The plan shown keeps what its frozen picks took (out.pickFrozenTook) for the picks edited later: a pick planned again alone
@@ -340,22 +391,26 @@ function FM.RemakePick(out, ctx, key, e)
             end
             return p, why
         end
+        -- (the plan shown has it in its place meanwhile: what was bought is shared by its picks)
+        local function Beside(p, Do)
+            local picks, list = out.picks, {}
+            for _, q in ipairs(picks) do
+                if q ~= old then list[#list + 1] = q end
+            end
+            table.insert(list, math_min(at, #list + 1), p)
+            out.picks = list
+            local looked, answer = pcall(Do, p, list)
+            out.picks = picks
+            if not looked then error(answer, 0) end
+            return answer
+        end
         local p, why = Judge()
         for _ = 1, 8 do
             if not (PP.P.edited and next(PP.P.edited.asked)) then break end
             local again
             if p then
                 p.took = FM.TrialTook(p)
-                -- (the plan shown has it in its place meanwhile: what was bought is shared by its picks)
-                local picks, list, looked = out.picks, {}, nil
-                for _, q in ipairs(picks) do
-                    if q ~= old then list[#list + 1] = q end
-                end
-                table.insert(list, math_min(at, #list + 1), p)
-                out.picks = list
-                looked, again = pcall(FM.EditedAgain, p, list)
-                out.picks = picks
-                if not looked then error(again, 0) end
+                again = Beside(p, FM.EditedAgain)
             else
                 -- (none of it with these: with what is there beside the pick as it was, else with all the plan left)
                 again = old and not old.extra and FM.EditedAgain(old, out.picks) or FM.EditedWhole()
@@ -364,6 +419,7 @@ function FM.RemakePick(out, ctx, key, e)
             p, why = Judge()
         end
         if not p then return nil, why end
+        if PP.P.edited and next(PP.P.edited.asked) and not PP.P.holder then p = FM.OwnPurchases(p, Judge, Beside) end
         if e then
             p.planInvest = own
         end
