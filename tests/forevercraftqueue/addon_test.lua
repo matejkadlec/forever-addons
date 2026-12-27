@@ -494,7 +494,7 @@ H.test("both add buttons show only while Blizzard shows Create; Open Queue stays
 end)
 
 H.test("the panel opens only when asked for: Open Queue, not Add All to Queue or the profession window", function()
-    local ns, env = Load()
+    local ns, env = Load({ settings = { autoOpen = false, openOnAdd = false } })
     LoadProfessionWindow(env)
     H.eq(env.ForeverCraftQueueOpenButton:IsShown(), true, "Open Queue shown")
     Queue(ns, env, BOOTS, 3)
@@ -512,7 +512,7 @@ H.test("the panel opens only when asked for: Open Queue, not Add All to Queue or
 end)
 
 H.test("a profession window that hides and shows again at once (a switch of professions) keeps its docked panel", function()
-    local ns, env = Load()
+    local ns, env = Load({ settings = { autoOpen = false } })
     LoadProfessionWindow(env)
     Queue(ns, env, BOOTS, 3)
     env.ProfessionsFrame:Show()
@@ -531,7 +531,7 @@ H.test("a profession window that hides and shows again at once (a switch of prof
 end)
 
 H.test("a panel that is open docks when the profession window opens", function()
-    local _, env = Load()
+    local _, env = Load({ settings = { autoOpen = false } })
     LoadProfessionWindow(env)
     env.ForeverCraftQueueOpenButton.scripts.OnClick()
     H.eq(env.ForeverCraftQueueFrame.docked, false, "free while no window is open")
@@ -541,15 +541,33 @@ H.test("a panel that is open docks when the profession window opens", function()
     H.eq(env.ForeverCraftQueueFrame.docked, true, "docked")
 end)
 
-H.test("the option autoOpen: the profession window and Add All to Queue open the panel", function()
-    local ns, env = Load({ settings = { autoOpen = true } })
+-- What opens the panel with these settings: { the profession window, Add All to Queue, another AddOn's recipe }
+local function OpenedBy(settings)
+    local ns, env = Load({ settings = settings })
     LoadProfessionWindow(env)
+    local function TakeShown()
+        local panel = env.ForeverCraftQueueFrame
+        local shown = panel ~= nil and panel:IsShown() == true
+        if panel then panel:Hide() end
+        return shown
+    end
     env.ProfessionsFrame:Show()
     env.ProfessionsFrame.hooks.OnShow()
-    H.eq(env.ForeverCraftQueueFrame:IsShown(), true, "with the window")
-    env.ForeverCraftQueueFrame:Hide()
+    local byWindow = TakeShown()
     Queue(ns, env, BOOTS, 1)
-    H.eq(env.ForeverCraftQueueFrame:IsShown(), true, "on Add All to Queue")
+    local byButton = TakeShown()
+    env.ForeverCraftQueueAPI.SetRecipe({ recipeID = MEAT, name = "Smoked Bear Meat", skillLine = COOKING,
+        profession = "Cooking", reagents = { { itemID = BEAR_FLANK, need = 1 } } }, 2)
+    H.eq(#ns.Queue(), 2, "both queued")
+    return { byWindow, byButton, TakeShown() }
+end
+
+H.test("the profession window and an added recipe open the panel each by its own option (FRV-1209)", function()
+    H.same(OpenedBy({ autoOpen = true, openOnAdd = false }), { true, false, false }, "only the window")
+    H.same(OpenedBy({ autoOpen = false, openOnAdd = true }), { false, true, true }, "only adding")
+    H.same(OpenedBy({ autoOpen = true, openOnAdd = true }), { true, true, true }, "both")
+    H.same(OpenedBy({ autoOpen = false, openOnAdd = false }), { false, false, false }, "none")
+    H.same(OpenedBy(nil), { true, false, false }, "a new install")
 end)
 
 H.test("a window that is not your own crafting (a linked list) adds nothing", function()
@@ -2118,7 +2136,8 @@ H.test("the saved queue is cleaned at load and stays the saved table", function(
     H.eq(Rows(ns), "Dusky Boots x10, Smoked Bear Meat x60", "queue")
     H.eq(env.ForeverCraftQueueDB.queue, ns.Queue(), "saved table")
     H.eq(env.ForeverCraftQueueSettings.enabled, true, "settings filled in")
-    H.eq(env.ForeverCraftQueueSettings.autoOpen, false, "the panel does not open by itself")
+    H.eq(env.ForeverCraftQueueSettings.autoOpen, true, "the panel opens with the profession window")
+    H.eq(env.ForeverCraftQueueSettings.openOnAdd, false, "not when a recipe is added")
     H.eq(env.ForeverCraftQueueSettings.wheel, true, "the mouse wheel continues a waiting queue")
     H.same(env.ForeverCraftQueueSettings.auto, { craftStrikes = 0, openStrikes = 0 }, "nothing known about the game yet")
     H.eq(env.ForeverCraftQueueDB.trace, nil, "no trace")
@@ -2248,6 +2267,46 @@ H.test("the one sound switch of 1.7.9 and older counts for both new ones, once (
     H.same(seen.sounds, { PING, PING, DONE }, "on: both on")
     seen = CraftThree({ doneSound = "broken" })
     H.same(seen.sounds, { PING, PING, DONE }, "no switch at all: the defaults")
+end)
+
+H.test("the one autoOpen of 1.9.4 and older counts for openOnAdd too, once and in every set (FRV-1209)", function()
+    local function Both(set) return { set.autoOpen, set.openOnAdd } end
+    local settings = { autoOpen = true, characters = { ["Elfiehu Ntress"] = { autoOpen = false },
+        ["Shapri Estess"] = { autoOpen = true }, ["Third One"] = { wheel = false } } }
+    local function Check(all, elfiehu, shapri, third, message)
+        Load({ settings = settings })
+        local sets = settings.characters
+        H.same({ Both(settings), Both(sets["Elfiehu Ntress"]), Both(sets["Shapri Estess"]), Both(sets["Third One"]) },
+            { all, elfiehu, shapri, third }, message)
+    end
+    local ON, OFF = { true, true }, { false, false }
+    Check(ON, OFF, ON, ON, "on: both on, off: both off, a set without it: as All characters")
+    settings.openOnAdd = false
+    settings.characters["Elfiehu Ntress"].openOnAdd = true
+    Check({ true, false }, { false, true }, ON, ON, "a later login changes nothing")
+    settings = { autoOpen = false, characters = { ["Elfiehu Ntress"] = { autoOpen = true } } }
+    Load({ settings = settings })
+    H.same({ Both(settings), Both(settings.characters["Elfiehu Ntress"]) }, { OFF, ON }, "All characters off")
+    -- nothing to carry over
+    settings = { wheel = true, characters = "broken" }
+    Load({ settings = settings })
+    H.same(Both(settings), { true, false }, "no autoOpen saved: the defaults")
+    settings = { autoOpen = "broken", characters = { "broken" } }
+    Load({ settings = settings })
+    H.same(Both(settings), { true, false }, "a broken one: the defaults")
+end)
+
+H.test("Defaults and an export from before the second option (FRV-1209)", function()
+    local ns, env = Load({ settings = { autoOpen = false, openOnAdd = true } })
+    ns.settings:OnGameDefaults()
+    H.same({ ns.GetDB().autoOpen, ns.GetDB().openOnAdd }, { true, false }, "Defaults")
+    H.eq(ns.settings:GetPart("*").settings.openOnAdd, false, "part of an export")
+    local JFA = env.JimsForeverAddOns
+    local data = JFA:ReadExport('{ "format": 1, "date": "2026-12-20", "from": "All characters", "addons": '
+        .. '{ "ForeverCraftQueue": { "version": "1.9.4", "settings": { "autoOpen": false, "wheel": false } } } }')
+    local result = ns.settings:Compare(data.addons.ForeverCraftQueue.settings, "*")
+    H.same({ #result.changes, #result.skipped }, { 2, 0 }, "both of its settings are known")
+    H.same({ result.changes[1].entry.path, result.changes[1].new }, { "autoOpen", false }, "the first")
 end)
 
 H.test("the chat lines of a run with the switch on and off (FRV-592)", function()

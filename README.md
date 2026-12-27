@@ -480,7 +480,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - **Add to Queue** (the lower row, level with the Track Recipe checkbox) queues it with the number in the box next to Create All ("< 13 >" queues 13: what Create would make)
   - Both start at Create All's left edge, one width for both; a recipe already in the queue is set to their count, not added on top. With materials for none both are off, and their tooltips say why, unless the rows in the queue make what is missing: then Add All to Queue takes the count they cover
   - **Open Queue**, at the right end of the upper row above the Track Recipe checkbox, opens the queue panel
-- **The queue panel** opens when you ask for it: Open Queue, `/fcq` or a key binding; with "Open the queue panel with the profession window and when you add a recipe" on (off by default) it also opens by itself. While the profession window is open it docks to its right (past its side tabs) and closes with it; without the window it is a free window you drag anywhere
+- **The queue panel** opens with the profession window, and whenever you ask for it: Open Queue, `/fcq` or a key binding. Two settings say when it opens by itself: "Open the queue panel with the profession window" (on by default) and "Open the queue panel when you add a recipe" (off by default). While the profession window is open it docks to its right (past its side tabs) and closes with it; without the window it is a free window you drag anywhere
   - One list across every profession (10x Dusky Boots, 10x Hillman's Cloak, 60x Smoked Bear Meat, ...): icon, name, profession, the count (type a new one and press Enter), up / down and remove
   - Each row counts the materials it will have when its turn comes: what your bags hold, without what the rows above it use, plus what they make. Its tooltip lists each material with what there is and what all of the row's crafts need, and where it comes from: "8 in your bags + 2 from Cured Thick Hide (row 1)"
     - Red: materials are missing, and the row says for how many crafts they last
@@ -519,7 +519,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     - `/fcq debug trace` saves the trace of the runs from then on, or stops it (off by default)
   - `/fcq help` shows help
 - Settings panel: `Jim's Forever AddOns -> Craft Queue`: for all characters or, with "Settings for" at the top, for one of them; every setting has a tooltip, and `Defaults` asks first
-  - Queue panel: dock it to the profession window, open it with that window and when you add a recipe (off by default), ask before Clear queue, the buttons "Open the queue panel" (above the settings window) and "Reset position"
+  - Queue panel: dock it to the profession window, open it with that window (on by default), open it when you add a recipe (off by default), ask before Clear queue, the buttons "Open the queue panel" (above the settings window) and "Reset position"
   - While the queue is crafted: the mouse wheel continues a waiting queue, a sound when the queue is done and another one when it stops or waits for you, a chat line for each step of a run (off: only that it is done, or why it stopped), and the game's taskbar icon flashing when the queue is done, stops or waits (off by default)
 - Standalone; the idea of the queue comes from the 3.3.5 AddOn Advanced Trade Skill Window, the code is written from scratch for Forever
 

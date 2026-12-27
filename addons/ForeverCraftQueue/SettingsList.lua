@@ -10,8 +10,9 @@ local L = ns.L
 local LIST = {
     { path = "enabled", default = true, label = L.SETTINGS_ENABLE, tip = L.SETTINGS_ENABLE_TIP, isSwitch = true },
     { path = "dock", default = true, label = L.SETTINGS_DOCK, tip = L.SETTINGS_DOCK_TIP },
-    -- off: the panel opens only when asked for
-    { path = "autoOpen", default = false, label = L.SETTINGS_AUTO_OPEN, tip = L.SETTINGS_AUTO_OPEN_TIP },
+    -- with both off the panel opens only when asked for
+    { path = "autoOpen", default = true, label = L.SETTINGS_AUTO_OPEN, tip = L.SETTINGS_AUTO_OPEN_TIP },
+    { path = "openOnAdd", default = false, label = L.SETTINGS_OPEN_ON_ADD, tip = L.SETTINGS_OPEN_ON_ADD_TIP },
     { path = "confirmClear", default = true, label = L.SETTINGS_CONFIRM, tip = L.SETTINGS_CONFIRM_TIP },
     -- while a run waits for a key press, a mouse wheel step anywhere is that press
     { path = "wheel", default = true, label = L.SETTINGS_WHEEL, tip = L.SETTINGS_WHEEL_TIP },
@@ -28,11 +29,25 @@ for _, entry in ipairs(LIST) do
     ns.DEFAULTS[entry.path] = entry.default
 end
 
+-- Until 1.9.4 autoOpen covered adding a recipe too: where a saved set (All characters or a character's own) says it, its
+-- value counts for both. Runs before the defaults are filled in: a new install has no value to carry over
+local function SplitAutoOpen(set)
+    if type(set) == "table" and set.openOnAdd == nil and type(set.autoOpen) == "boolean" then
+        set.openOnAdd = set.autoOpen
+    end
+end
+
 -- Take the saved table over when the AddOn loads, every declared setting checked in place
 function ns.LoadSettings(saved)
     -- until 1.7.9 one switch covered every sound: its value counts for both
     if saved.alertSound == nil then
         saved.alertSound = saved.doneSound
+    end
+    SplitAutoOpen(saved)
+    if type(saved.characters) == "table" then
+        for _, set in pairs(saved.characters) do
+            SplitAutoOpen(set)
+        end
     end
     ns.settings = ns.settings or JimsForeverAddOns:NewSettings({
         addon = "ForeverCraftQueue", name = L.SETTINGS_NAME, title = L.SETTINGS_TITLE, prefix = ns.ADDON_PREFIX,
