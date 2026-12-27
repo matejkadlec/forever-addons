@@ -3,7 +3,7 @@
 #
 # Usage:
 #   ./scripts/sync-addons.sh                 # sync every AddOn in addons/ and backports/
-#   ./scripts/sync-addons.sh ForeverTweaks   # sync only the named AddOn(s)
+#   ./scripts/sync-addons.sh ForeverMapTweaks   # sync only the named AddOn(s)
 
 set -euo pipefail
 

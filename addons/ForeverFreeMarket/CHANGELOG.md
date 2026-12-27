@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.241.1
+
+- Internal: a note for the developers, nothing changes in the game
+
 ## 1.241.0
 
 - Picks: when an amount you set takes the plan over its budget, the plan's last picks now make room for it: they go to "Also good, but out of scope" until the rest fits, with a note that says for what. Your frozen and accepted picks and those with your own amount stay. Lower or reset the amount, and the picks that fit come back. The same happens for a pick you add, freeze from out of scope or give a new target

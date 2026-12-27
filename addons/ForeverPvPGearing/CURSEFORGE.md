@@ -63,7 +63,7 @@ Bugs and ideas: https://github.com/matejkadlec/forever-addons/issues
 
 ## Screenshots worth taking
 
-Hide names first with `/ftw anon` (ForeverTweaks).
+Hide names first with `/fas` (Forever Anonymous Screenshots).
 
 1. **The window with a plan:** `/fpg`, your aim with its line, a few purchases under Next, and a reward selected so that the right side shows what it adds and its enchants. The best one for the project's first picture
 2. **The Battlegrounds tab:** after a week with a few games in each battleground, so that the table has numbers and no `?`

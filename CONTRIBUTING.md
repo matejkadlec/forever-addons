@@ -65,7 +65,7 @@ You can sync the AddOns from your clone into your WoW: Forever client with the h
 3. Decide whether `SYNC_ADDONS_AUTO_INSTALL_RSYNC` should be `true` or `false`
    - Set it to `true` if you want the script to try installing `rsync` automatically with `apt-get`
    - Set it to `false` if you prefer the script to skip installation attempts and use `cp` fallback when needed
-4. Run `./scripts/sync-addons.sh` to sync every AddOn from `addons/` and `backports/`, or `./scripts/sync-addons.sh ForeverTweaks Quartz` to sync only some of them
+4. Run `./scripts/sync-addons.sh` to sync every AddOn from `addons/` and `backports/`, or `./scripts/sync-addons.sh ForeverMapTweaks Quartz` to sync only some of them
    - The agent guide files `AGENTS.md` and `CLAUDE.md` at an AddOn's top level are not copied into the game
    - From a git worktree, point the script at your main checkout's file: `ENV_FILE=/path/to/forever-addons/.env.sync-addons ./scripts/sync-addons.sh`
 

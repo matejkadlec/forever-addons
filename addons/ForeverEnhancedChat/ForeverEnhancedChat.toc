@@ -1,0 +1,22 @@
+## Interface: 16001
+## Title: |cFFFF8000Forever|r Enhanced Chat
+## Notes: Copy text from the chat with a click, browse your sent messages with Up and Down, and set the text size of the chat input.
+## Category: Jim's Forever AddOns
+## IconTexture: Interface\Icons\Ability_Warrior_BattleShout
+## Author: Matej Kadlec (https://github.com/matejkadlec)
+## Version: 1.0.0
+## X-License: All Rights Reserved
+## X-Repository: https://github.com/matejkadlec/forever-addons
+## X-Curse-Project-ID: 1907358
+## SavedVariables: ForeverEnhancedChatSettings, JimsForeverAddOnsDB
+
+JimsForeverAddOns.lua
+JimsForeverSettings.lua
+Core.lua
+SettingsList.lua
+ChatInput.lua
+ChatHistory.lua
+ChatCopy.lua
+SettingsPanel.lua
+SlashCommands.lua
+ForeverEnhancedChat.lua

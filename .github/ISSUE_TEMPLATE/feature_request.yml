@@ -14,17 +14,19 @@ body:
       label: AddOn
       description: The AddOn your idea is for, or "A new AddOn idea".
       options:
+        - ForeverAnonymousScreenshots
         - ForeverCampFeatures
         - ForeverCraftQueue
+        - ForeverEnhancedChat
         - ForeverEnhancedMailbox
         - ForeverFreeMarket
         - ForeverGamepadRebind
+        - ForeverMapTweaks
         - ForeverPvPGearing
         - ForeverRangeIndicator
         - ForeverSpecBars
         - ForeverSpellTimers
         - ForeverTrackingAid
-        - ForeverTweaks
         - Quartz
         - Skada
         - A new AddOn idea

@@ -23,17 +23,19 @@ import urllib.request
 # AddOn folder (the dropdown's option) -> its label; a new AddOn is added here, to both forms'
 # dropdowns and as a GitHub label (AGENTS.md, Issue Tracking); tests/run.sh checks all three
 ADDON_LABELS = {
+    "ForeverAnonymousScreenshots": "forever-anonymous-screenshots",
     "ForeverCampFeatures": "forever-camp-features",
     "ForeverCraftQueue": "forever-craft-queue",
+    "ForeverEnhancedChat": "forever-enhanced-chat",
     "ForeverEnhancedMailbox": "forever-enhanced-mailbox",
     "ForeverFreeMarket": "forever-marketplace",
     "ForeverGamepadRebind": "forever-gamepad-rebind",
+    "ForeverMapTweaks": "forever-map-tweaks",
     "ForeverPvPGearing": "forever-pvp-gearing",
     "ForeverRangeIndicator": "forever-range-indicator",
     "ForeverSpecBars": "forever-spec-bars",
     "ForeverSpellTimers": "forever-spell-timers",
     "ForeverTrackingAid": "forever-tracking-aid",
-    "ForeverTweaks": "forever-tweaks",
     "Quartz": "quartz",
     "Skada": "skada",
 }

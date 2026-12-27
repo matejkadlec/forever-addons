@@ -8,7 +8,7 @@ local Stubs = require("wow_stubs")
 -- copy changed last wins), "Show minimap button", the button's clicks and the menu of settings pages. The
 -- client's answers are faked here; how the live client draws and collects the button is the in-game test's job.
 
-local SOURCE = assert(io.open("addons/ForeverTweaks/JimsForeverAddOns.lua", "rb")):read("*a")
+local SOURCE = assert(io.open("addons/ForeverMapTweaks/JimsForeverAddOns.lua", "rb")):read("*a")
 
 local ORANGE, YELLOW, RED = "|cFFFF8000", "|cFFFFFF00", "|cFFFF0000"
 local LINK = "addon:JimsForeverAddOns:versions"
@@ -147,29 +147,29 @@ end
 
 H.test("one AddOn alone: the line names it with its version", function()
     local env = NewClient({
-        { name = "ForeverTweaks", version = "1.8.0" },
+        { name = "ForeverMapTweaks", version = "1.8.0" },
         { name = "Quartz", version = "3.7.9", category = "Combat" },
         { name = "ForeverFreeMarket_DataFeed", version = "20261125", lod = true }
     })
-    LoadAll(env, { { name = "ForeverTweaks" } })
-    H.same(env.printed, { string.format("%s[JFA] %s%s: %sForeverTweaks v1.8.0 %sloaded|r", ORANGE, YELLOW, NAME, ORANGE,
+    LoadAll(env, { { name = "ForeverMapTweaks" } })
+    H.same(env.printed, { string.format("%s[JFA] %s%s: %sForeverMapTweaks v1.8.0 %sloaded|r", ORANGE, YELLOW, NAME, ORANGE,
         YELLOW) }, "printed")
 end)
 
 H.test("several AddOns: one line with the count; the link and /jfa list every loaded one with its version", function()
     local env = NewClient({
-        { name = "ForeverTweaks", version = "1.8.0" },
+        { name = "ForeverMapTweaks", version = "1.8.0" },
         { name = "ForeverSpellTimers", version = "1.3.0" },
         { name = "ForeverFreeMarket", version = "1.46.1" }, -- loaded, without the shared file yet
         { name = "ForeverCraftQueue", version = "1.1.0" },
         { name = "ForeverTrackingAid", version = "2.1.0", loaded = false }, -- disabled
         { name = "Skada", version = "2.6.2", category = "Combat" }
     })
-    LoadAll(env, { { name = "ForeverCraftQueue" }, { name = "ForeverSpellTimers" }, { name = "ForeverTweaks" } })
+    LoadAll(env, { { name = "ForeverCraftQueue" }, { name = "ForeverSpellTimers" }, { name = "ForeverMapTweaks" } })
     H.same(env.printed, { LoginLine(4) }, "login")
 
     local list = VersionList({ { "ForeverCraftQueue", "1.1.0" }, { "ForeverFreeMarket", "1.46.1" },
-        { "ForeverSpellTimers", "1.3.0" }, { "ForeverTweaks", "1.8.0" } })
+        { "ForeverMapTweaks", "1.8.0" }, { "ForeverSpellTimers", "1.3.0" } })
     env.printed = {}
     env.TriggerCallback("SetItemRef", LINK, "[versions]", "LeftButton", nil)
     H.same(env.printed, list, "after a click on the link")
@@ -187,15 +187,15 @@ H.test("the newest copy runs whichever AddOn loads first; one line and one butto
     for _, newerFirst in ipairs({ false, true }) do
         local env, seen = NewClient({
             { name = "ForeverSpellTimers", version = "1.3.0" },
-            { name = "ForeverTweaks", version = "1.8.0" }
+            { name = "ForeverMapTweaks", version = "1.8.0" }
         })
         local older = { name = "ForeverSpellTimers" }
-        local newer = { name = "ForeverTweaks", source = Newer("JF2") }
+        local newer = { name = "ForeverMapTweaks", source = Newer("JF2") }
         LoadAll(env, newerFirst and { newer, older } or { older, newer })
         H.eq(#env.printed, 1, "lines printed")
         H.eq(env.printed[1]:find("[JF2]", 1, true) ~= nil, true, "the newer copy printed it: " .. env.printed[1])
         H.eq(seen.buttons, 1, "minimap buttons")
-        H.eq(env.JimsForeverAddOns.carriers.ForeverSpellTimers ~= nil and env.JimsForeverAddOns.carriers.ForeverTweaks ~= nil,
+        H.eq(env.JimsForeverAddOns.carriers.ForeverSpellTimers ~= nil and env.JimsForeverAddOns.carriers.ForeverMapTweaks ~= nil,
             true, "both AddOns registered")
     end
 end)
@@ -209,19 +209,19 @@ end
 
 H.test("the icon comes from the folder of the AddOn whose copy runs, which ships it, also next to an outdated AddOn", function()
     local cases = {
-        { "one AddOn", { { name = "ForeverTweaks" } }, "ForeverTweaks" },
-        { "two of the same version: the first loaded runs", { { name = "ForeverSpellTimers" }, { name = "ForeverTweaks" } },
+        { "one AddOn", { { name = "ForeverMapTweaks" } }, "ForeverMapTweaks" },
+        { "two of the same version: the first loaded runs", { { name = "ForeverSpellTimers" }, { name = "ForeverMapTweaks" } },
             "ForeverSpellTimers" },
         { "an outdated AddOn without the icon loads first", { { name = "ForeverSpellTimers", source = Older() },
-            { name = "ForeverTweaks" } }, "ForeverTweaks" },
-        { "an outdated AddOn without the icon loads last", { { name = "ForeverTweaks" },
-            { name = "ForeverSpellTimers", source = Older() } }, "ForeverTweaks" }
+            { name = "ForeverMapTweaks" } }, "ForeverMapTweaks" },
+        { "an outdated AddOn without the icon loads last", { { name = "ForeverMapTweaks" },
+            { name = "ForeverSpellTimers", source = Older() } }, "ForeverMapTweaks" }
     }
     for _, case in ipairs(cases) do
         local label, order, from = case[1], case[2], case[3]
         local env, seen = NewClient({
             { name = "ForeverSpellTimers", version = "1.3.4" },
-            { name = "ForeverTweaks", version = "1.8.4" }
+            { name = "ForeverMapTweaks", version = "1.8.4" }
         })
         LoadAll(env, order)
         H.eq(seen.buttons, 1, label .. ": minimap buttons")
@@ -232,8 +232,8 @@ H.test("the icon comes from the folder of the AddOn whose copy runs, which ships
 end)
 
 H.test("the icon keeps the Blizzard icon's slot, border and background; the J lands on the ring's center", function()
-    local env, seen = NewClient({ { name = "ForeverTweaks", version = "1.8.4" } })
-    LoadAll(env, { { name = "ForeverTweaks" } })
+    local env, seen = NewClient({ { name = "ForeverMapTweaks", version = "1.8.4" } })
+    LoadAll(env, { { name = "ForeverMapTweaks" } })
     local icon, border, background = seen.textures.ARTWORK, seen.textures.OVERLAY, seen.textures.BACKGROUND
     H.same(icon.size, { 17, 17 }, "icon size")
     H.same(icon.point, { "TOPLEFT", 7, -6 }, "icon point")
@@ -252,7 +252,7 @@ end)
 
 H.test("an AddOn's registered line is printed right under the [JFA] line, at every load", function()
     local installed = {
-        { name = "ForeverTweaks", version = "1.8.0" },
+        { name = "ForeverMapTweaks", version = "1.8.0" },
         { name = "ForeverStubB", version = "0.1.0" },
         { name = "ForeverStubA", version = "0.2.0" },
         { name = "ForeverStubC", version = "0.3.0" }
@@ -272,7 +272,7 @@ H.test("an AddOn's registered line is printed right under the [JFA] line, at eve
                 e.JimsForeverAddOns:RegisterLoginLine("ForeverStubC", "Stub C: a plain line")
                 keys = "U" -- set after A registered, before the login
             end },
-            { name = "ForeverTweaks" }
+            { name = "ForeverMapTweaks" }
         })
         H.same(env.printed, {
             LoginLine(4),
@@ -287,14 +287,14 @@ H.test("settings: the copy changed last wins, Show minimap button hides and show
     local installed = {
         { name = "ForeverSpellTimers", version = "1.3.0" },
         { name = "ForeverRangeIndicator", version = "1.2.0" },
-        { name = "ForeverTweaks", version = "1.8.0" }
+        { name = "ForeverMapTweaks", version = "1.8.0" }
     }
     -- ForeverRangeIndicator was disabled for a while: its file holds older settings and it loads after the others
     local env = NewClient(installed)
     LoadAll(env, {
         { name = "ForeverSpellTimers", saved = { showButton = false, minimapPos = 45, updated = 1795300000 } },
         { name = "ForeverRangeIndicator", saved = { showButton = true, minimapPos = 90, updated = 1795000000 } },
-        { name = "ForeverTweaks" } -- a new AddOn: nothing saved yet
+        { name = "ForeverMapTweaks" } -- a new AddOn: nothing saved yet
     })
     local db = env.JimsForeverAddOnsDB
     H.eq(db.showButton, false, "showButton")
@@ -305,8 +305,8 @@ H.test("settings: the copy changed last wins, Show minimap button hides and show
     -- no AddOn created the overview page in this test, so the checkbox is not there; with the page it is
     local env2 = NewClient(installed)
     local panel = env2.CreateFrame("Frame", "JimsForeverAddOnsSettingsPanel")
-    panel.foreverEntries = { { name = "Tweaks", button = env2.CreateFrame("Button") } }
-    LoadAll(env2, { { name = "ForeverTweaks" } })
+    panel.foreverEntries = { { name = "Map Tweaks", button = env2.CreateFrame("Button") } }
+    LoadAll(env2, { { name = "ForeverMapTweaks" } })
     H.eq(env2.JimsForeverAddOnsDB.showButton, true, "on by default")
     H.eq(env2.JimsForeverAddOnsDB.minimapPos, 200, "default place")
     H.eq(env2.JimsForeverAddOnsMinimapButton:IsShown(), true, "button shown by default")
@@ -322,13 +322,13 @@ H.test("settings: the copy changed last wins, Show minimap button hides and show
     local saved = env2.JimsForeverAddOnsDB
     local env3 = NewClient(installed)
     env3.CreateFrame("Frame", "JimsForeverAddOnsSettingsPanel").foreverEntries = {}
-    LoadAll(env3, { { name = "ForeverTweaks", saved = saved } })
+    LoadAll(env3, { { name = "ForeverMapTweaks", saved = saved } })
     H.eq(env3.JimsForeverAddOnsMinimapButton:IsShown(), false, "still hidden after the reload")
     H.eq(env3.JimsForeverAddOnsShowMinimapButton:GetChecked(), false, "checkbox after the reload")
 end)
 
 H.test("click opens the overview, right-click lists the AddOns' settings by name and opens one; not in combat", function()
-    local env, seen = NewClient({ { name = "ForeverTweaks", version = "1.8.0" } })
+    local env, seen = NewClient({ { name = "ForeverMapTweaks", version = "1.8.0" } })
     local panel = env.CreateFrame("Frame", "JimsForeverAddOnsSettingsPanel")
     panel.foreverCategory = { GetID = function() return 77 end }
     local clicks = {}
@@ -337,8 +337,8 @@ H.test("click opens the overview, right-click lists the AddOns' settings by name
         function button:Click() clicks[#clicks + 1] = name end
         return { name = name, button = button }
     end
-    panel.foreverEntries = { Entry("Tweaks"), Entry("Spell Timers"), Entry("Market"), Entry("Camp Features") }
-    LoadAll(env, { { name = "ForeverTweaks" } })
+    panel.foreverEntries = { Entry("Map Tweaks"), Entry("Spell Timers"), Entry("Market"), Entry("Camp Features") }
+    LoadAll(env, { { name = "ForeverMapTweaks" } })
     local button = env.JimsForeverAddOnsMinimapButton
 
     button.scripts.OnClick(button, "LeftButton")
@@ -349,8 +349,8 @@ H.test("click opens the overview, right-click lists the AddOns' settings by name
     H.eq(menu.title, NAME, "menu title")
     local names = {}
     for i, entry in ipairs(menu.buttons) do names[i] = entry.text end
-    H.same(names, { "Camp Features", "Market", "Spell Timers", "Tweaks" }, "menu entries")
-    menu.buttons[2].pick()
+    H.same(names, { "Camp Features", "Map Tweaks", "Market", "Spell Timers" }, "menu entries")
+    menu.buttons[3].pick()
     H.same(clicks, { "Market" }, "Market's settings opened")
 
     env.combat = true
@@ -366,7 +366,7 @@ end)
 -- Where the button lands for a saved angle and a minimap shape (the stub minimap is 140 x 140: 75 from the center
 -- with the button's 5 outside the edge)
 local function ButtonAt(angle, shape)
-    local env = NewClient({ { name = "ForeverTweaks", version = "1.8.0" } })
+    local env = NewClient({ { name = "ForeverMapTweaks", version = "1.8.0" } })
     env.GetMinimapShape = shape ~= nil and function() return shape end or nil
     local CreateWithPoints = env.CreateFrame
     local placed
@@ -377,7 +377,7 @@ local function ButtonAt(angle, shape)
         end
         return frame
     end
-    LoadAll(env, { { name = "ForeverTweaks", saved = { showButton = true, minimapPos = angle, updated = 1795000000 } } })
+    LoadAll(env, { { name = "ForeverMapTweaks", saved = { showButton = true, minimapPos = angle, updated = 1795000000 } } })
     return math.floor(placed[1] * 100 + 0.5) / 100, math.floor(placed[2] * 100 + 0.5) / 100
 end
 
@@ -411,8 +411,8 @@ H.test("minimap button: on the circle where the minimap is round, on the square'
 end)
 
 H.test("/jfa help and wrong input", function()
-    local env = NewClient({ { name = "ForeverTweaks", version = "1.8.0" } })
-    LoadAll(env, { { name = "ForeverTweaks" } })
+    local env = NewClient({ { name = "ForeverMapTweaks", version = "1.8.0" } })
+    LoadAll(env, { { name = "ForeverMapTweaks" } })
     env.printed = {}
     env.SlashCmdList.JIMSFOREVERADDONS("  HELP ")
     H.same(env.printed, {
