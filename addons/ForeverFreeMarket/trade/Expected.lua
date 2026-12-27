@@ -570,6 +570,11 @@ local function ForSale(r, book, days)
     for _, L in ipairs(listings) do
         events[#events + 1] = { t = L.t, rank = 2, L = L }
         local back = (L.cancelled or 0) + (L.expired or 0)
+        -- a piece of an item post you cancelled came back then, also while the others ran on (FRV-1170)
+        for _, m in ipairs(L.cancels or {}) do
+            events[#events + 1] = { t = math_min(m, L.finish), rank = 1, L = L, back = 1 }
+            back = back - 1
+        end
         if back > 0 then events[#events + 1] = { t = L.finish, rank = 1, L = L, back = back } end
     end
     table_sort(events, function(a, b)

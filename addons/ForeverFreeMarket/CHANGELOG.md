@@ -9,6 +9,10 @@
 - **Cancelling:** when the Auction House does not send all of your auctions, the running ones it left out no longer disappear and no longer count as sold in Profit
 - A price check the game dropped goes out again at once, no longer after 3 seconds, and two checks of one item at the same time no longer lose one of them
 
+## 1.241.4
+
+- When you cancel only some of the pieces you posted together, the ones still up no longer count as not sold at once. Picks learns from such a listing only when all of it is over, so it no longer takes an item for a slow seller because you took a few pieces down
+
 ## 1.241.1
 
 - Internal: a note for the developers, nothing changes in the game

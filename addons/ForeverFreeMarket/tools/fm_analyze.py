@@ -3319,8 +3319,9 @@ def _gone_early(by_aid, sales, post_of, words, up, looked, short, named):
 class ListingsBook:
     """Your listings and what each sold, at minute `now` (minutes since EPOCH): trade/Listings.lua. `since` = the
     first minute of the posts read (None: the AddOn's 72h window and the 24h before it). Each listing: i, t, finish,
-    key, n, unit, hours, kind, aid, char, sold, times [(minute, units)], cancelled, expired, open, waits (units of it
-    count as sold only while their mail can still come). came_back: the auctions gone early that no mail tells a sale of,
+    key, n, unit, hours, kind, aid, char, sold, times [(minute, units)], cancelled, cancels (of an item post: the
+    minute of each cancelled piece), expired, open, waits (units of it count as sold only while their mail can still
+    come). came_back: the auctions gone early that no mail tells a sale of,
     {auction ID: their last line, back = the units}"""
 
     def __init__(self, r, now, since=None, name_of=None):
@@ -3337,7 +3338,7 @@ class ListingsBook:
                 hours = POST_HOURS.get(f[5] if len(f) > 5 else '', 24)
                 L = {'i': i, 't': t, 'char': f[1], 'key': f[2], 'n': b36(f[3]) or 1, 'unit': b36(f[4]) or 0,
                      'hours': hours, 'kind': kind, 'aid': f[7] if len(f) > 7 and f[7] else None, 'finish': t + hours * 60,
-                     'sold': 0, 'times': [], 'cancelled': 0, 'expired': 0, 'open': False, 'waits': False}
+                     'sold': 0, 'times': [], 'cancelled': 0, 'cancels': [], 'expired': 0, 'open': False, 'waits': False}
                 posts.append(L)
                 by_key.setdefault(L['key'], []).append(L)
                 names.setdefault(L['key'], name_of(L['key']))
@@ -3489,22 +3490,17 @@ class ListingsBook:
                 L['sold'] += extra
                 L['waits'] = any(e['aid'] in waiting for e in sold_list)
             rest = L['n'] - L['sold']
-            cancel_aids, last, came = set(), None, None
+            cancel_aids = set()
             for e in cancels:
                 if e['aid'] not in cancel_aids and rest > 0:
                     cancel_aids.add(e['aid'])
                     aid_used.add(e['aid'])
                     L['cancelled'] += 1
                     rest -= 1
-                    if e.get('back'):
-                        came = max(came or 0, self._mid(e))
-                    elif last is None or e['t'] > last:
-                        last = e['t']
-            if last is not None:
-                L['finish'] = min(L['finish'], last)
-            elif came is not None and rest <= 0:
-                # the last unit came back or was sold then; with units left the post ran on
-                L['finish'] = min(L['finish'], max([came] + [t for t, _ in L['times']]))
+                    L['cancels'].append(self._mid(e) if e.get('back') else e['t'])
+            if L['cancels'] and rest <= 0:
+                # the last unit was cancelled, came back or was sold then; with units left the post runs on (FRV-1170)
+                L['finish'] = min(L['finish'], max(L['cancels'] + [t for t, _ in L['times']]))
             if rest > 0:
                 if now < L['finish']:
                     L['open'] = True
@@ -3590,7 +3586,8 @@ class ListingsBook:
         return done
 
     def listed(self, key, t):
-        return sum(L['n'] - self.sold_before(L, t) for L in self.by_key.get(key, []) if L['t'] < t < L['finish'])
+        return sum(L['n'] - self.sold_before(L, t) - sum(m <= t for m in L['cancels'])
+                   for L in self.by_key.get(key, []) if L['t'] < t < L['finish'])
 
     def listed_minutes(self, key, a, b):
         spans = []

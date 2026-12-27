@@ -79,7 +79,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 📸 One command hides who is on your screen for a screenshot (`/fas`, or a key bound to `Toggle anonymous mode`), and the same one brings everything back. Details: [its README](addons/ForeverAnonymousScreenshots/README.md).
 
-- Hides the names above players and pets (yours too, with guild names), friendly player nameplates and the names on enemy player nameplates (Blizzard's and Plater's), the names in the unit frames, the tooltips of players, their pets and corpses, and the chat windows; NPC names stay
+- Hides the names above players, pets and companions (yours too, with guild names; critters' names go with the companions'), friendly player nameplates and the names on enemy player nameplates (Blizzard's and Plater's), the names in the unit frames, the tooltips of players, their pets, companions and corpses, and the chat windows; NPC names stay
 - `Also hide the chat windows` (on by default): switch it off and the chat stays while the names are hidden, for playing or recording
 - One switch for all your characters; an orange line at login reminds you while it is on
 - Puts back your own name settings exactly as they were, also after a `/reload`, a relog or a crash; `/fas reset` brings back names that stayed hidden
@@ -106,7 +106,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 🗺️ Small tweaks of the default world map and minimap. Details: [its README](addons/ForeverMapTweaks/README.md).
 
 - Minimap zone text: custom font size (8 - 24), hidden, or Blizzard default
-- World map player arrow scale (0.3 - 2)
+- World map player arrow scale (0.3 - 2), also beside Mapster and Leatrix Maps, which have a size of their own
 - Bigger minimap player arrow (1 - 3): Forever has no API to resize the built-in arrow, so a bigger arrow is drawn on top of it; it cannot be made smaller
 - Slash commands (`/fmt`): `on`, `off`, `zone <8-24|hide|default>`, `arrow map <0.3-2|default>`, `arrow minimap <1-3|default>`, `options`, `debug`, `help`
 - Settings panel: `Jim's Forever AddOns -> Map Tweaks`, for all characters or [per character](#shared-by-all-minimap-button-and-jfa), with `Defaults`, `Import` and `Export`

@@ -8,7 +8,8 @@ local _, FM = ...
 --   * item post: sold = the larger of its sale mails (1 unit at the post's unit price, sent within 15 minutes of
 --     its life, each mail once, posts in time order) and the distinct auctions with an osold of the item at that
 --     buyout whose (prev, t] overlaps its life. A sale's moment is its mail's, else the middle of (prev, t]. An ogone
---     is a sale only through its mail. An ocancel ends it early; what is left after its end expired
+--     is a sale only through its mail. An ocancel takes its piece out of it; the others run on (FRV-1170: until 1.241.1 the
+--     whole post ended at the last cancel). It ends early once no unit is left; what is left after its end expired
 --   * commodity post (its events by auction ID), in this order: an ocancel (sold = n - its units, the listing ends
 --     then), an expiry mail sent within 25 minutes of its end (its count at most n, each mail once: sold = n - count),
 --     an ogone (sold = n - its units); none of them and the post is over: sold out; still running: the larger of the
@@ -68,6 +69,15 @@ end
 
 local function Mid(e)
     return ((e.prev or e.t) + e.t) / 2
+end
+
+-- The pieces of an item post that were cancelled by minute t (FRV-1170)
+local function CancelledBefore(L, t)
+    local n = 0
+    for _, m in ipairs(L.cancels or {}) do
+        if m <= t then n = n + 1 end
+    end
+    return n
 end
 
 -- Units of a listing sold by minute t: the known moments, the rest spread evenly over its life
@@ -261,26 +271,23 @@ local function ItemOutcomes(posts, sales, events, now)
                 L.waits = waits or nil
             end
             local rest = L.n - L.sold
-            local cancelAids, last, came = {}, nil, nil
+            local cancelAids, last = {}, nil
             for _, e in ipairs(cancels) do
                 if not cancelAids[e.aid] and rest > 0 then
                     cancelAids[e.aid] = true
                     aidUsed[e.aid] = true
                     L.cancelled = L.cancelled + 1
                     rest = rest - 1
-                    if e.back then
-                        came = math_max(came or 0, Mid(e))
-                    elseif not last or e.t > last then
-                        last = e.t
-                    end
+                    local at = e.back and Mid(e) or e.t
+                    L.cancels = L.cancels or {}
+                    table.insert(L.cancels, at)
+                    last = math_max(last or at, at)
                 end
             end
-            if last then
+            if last and rest <= 0 then
+                -- the last unit was cancelled, came back or was sold then; with units left the post runs on (FRV-1170)
+                for _, m in ipairs(L.times) do last = math_max(last, m[1]) end
                 L.finish = math_min(L.finish, last)
-            elseif came and rest <= 0 then
-                -- the last unit came back or was sold then; with units left the post ran on
-                for _, m in ipairs(L.times) do came = math_max(came, m[1]) end
-                L.finish = math_min(L.finish, came)
             end
             if rest > 0 then
                 if now < L.finish then L.open = true else L.expired = rest end
@@ -414,8 +421,8 @@ end
 
 -- The record of your listings at minute now: { listings, byKey = { [key] = { listing, ... } } } and the questions
 -- Picks asks of it (Proven, SoldIn). Each listing: t, finish, key, n, unit, hours, kind, aid, char, sold, times
--- ({ minute, units }), cancelled, expired, open, waits (units of it count as sold only while their mail can still come,
--- FRV-1157). Building it records your closed batches per item (R.batches, FRV-442). fill (FM.FillOwnBatches, FM.FillExpected): { r = the realm bucket, from = the minute the logs are read
+-- ({ minute, units }), cancelled, cancels (of an item post: the minute of each cancelled piece, nil without one), expired,
+-- open, waits (units of it count as sold only while their mail can still come, FRV-1157). Building it records your closed batches per item (R.batches, FRV-442). fill (FM.FillOwnBatches, FM.FillExpected): { r = the realm bucket, from = the minute the logs are read
 -- from, again = the minute after which batches recorded before are read again } in place of the last 96 hours, its
 -- batches without a counted share; fill.noBatches (FRV-473) records none.
 -- The logs' lines are kept between the calls (FM.LogLines, FRV-770) and so is the record: the same one again at the same
@@ -575,7 +582,7 @@ function FM.ListingsRecord(now, fill)
     function book.Listed(key, t)
         local n = 0
         for _, L in ipairs(byKey[key] or {}) do
-            if L.t < t and t < L.finish then n = n + L.n - SoldBefore(L, t) end
+            if L.t < t and t < L.finish then n = n + L.n - SoldBefore(L, t) - CancelledBefore(L, t) end
         end
         return n
     end
@@ -604,9 +611,9 @@ function FM.ListingsRecord(now, fill)
     end
 
     -- Units of a listing still listed at minute t (FRV-473): posted before t, not over (its end, or its cancel), less
-    -- what it sold by then
+    -- what it sold and what you cancelled of it by then
     function book.LeftAt(L, t)
-        if L.t < t and t < L.finish then return math_max(0, L.n - SoldBefore(L, t)) end
+        if L.t < t and t < L.finish then return math_max(0, L.n - SoldBefore(L, t) - CancelledBefore(L, t)) end
         return 0
     end
 
@@ -666,8 +673,10 @@ end
 -- records of then may be pruned), also for a 2h batch: what counts for it is that share times the 2h factor
 -- (FM.LengthShare), so the factor can be measured again; h = 2 for a 2h batch, no such field for an 8h one (as every
 -- line before 1.220). A post cancelled within 2 hours of its post is left out with what it had sold (FRV-399:
--- such posts were listed again, mostly cheaper: no "did not sell"); one cancelled later counts with what it had sold
--- till then; a batch whose every post is left out is no batch. Closed = every post of it over (not open) and its
+-- such posts were listed again, mostly cheaper: no "did not sell"), also when only one of its pieces was and whatever the
+-- others did (FRV-1170: left out only with the others sold, or only with them unsold, it would teach the other half);
+-- one cancelled later counts with what it sold, the others' sales after the cancel too; a batch whose every post is left
+-- out is no batch. Closed = every post of it over (not open) and its
 -- character's auction list read after its end; one with units that count as sold only while their mail can still come
 -- (FRV-1157) waits for the look into the mailbox that tells, at most SHARE_AGE: then it is recorded as sold, without a
 -- counted share, and teaches Picks nothing. Written when the listings record is built (Picks' pass), each batch once:
@@ -676,7 +685,7 @@ end
 -- FRV-371, FRV-399 (what each batch of posts sold, by the hours it was listed, on the saved data)
 local BATCH_GAP = 60            -- the posts of a batch: within this many minutes of its first
 local BATCH_HOURS = { 8, 2 }    -- the lengths of a batch's posts, each on its own; a line without its length is 8h
-local EARLY_CANCEL = 120        -- a post cancelled this soon after its post is left out
+local EARLY_CANCEL = 120        -- a post cancelled this soon after its post, or one piece of it, is left out
 local BATCHES_KEEP = 10         -- batches kept per item
 local BATCHES_AGE = 60 * 1440   -- an item's record goes this long after its newest batch
 local FIRST_DAY = 24 * 60        -- a second reading leaves the log's first day alone
@@ -711,13 +720,20 @@ local function BatchLine(id, sold, share, hours)
     return id .. "," .. FM.Enc(sold) .. "," .. share .. (hours ~= 8 and "," .. FM.Enc(hours) or "")
 end
 
+-- Whether a post, or one piece of it (L.cancels), was cancelled within EARLY_CANCEL of it. No sale is asked: its mail is
+-- sent up to MAIL_LATE after it, so which came first, the sale or the cancel, is often not known
+local function CancelledEarly(L)
+    if L.cancels then return CancelledBefore(L, L.t + EARLY_CANCEL) > 0 end
+    return L.cancelled > 0 and L.finish - L.t <= EARLY_CANCEL
+end
+
 -- The batches of one item's posts of one length from its listings of the record (oldest first): { t, n, sold, value
 -- (units x price), commodity, closed }. One that waits for a mail is closed all the same SHARE_AGE before now; without now
 -- it waits on
 local function KeyBatches(list, looked, hours, now)
     local posts = {}
     for _, L in ipairs(list) do
-        if L.hours == hours and not (L.cancelled > 0 and L.finish - L.t <= EARLY_CANCEL) then posts[#posts + 1] = L end
+        if L.hours == hours and not CancelledEarly(L) then posts[#posts + 1] = L end
     end
     table_sort(posts, function(a, b)
         if a.t ~= b.t then return a.t < b.t end
