@@ -2551,7 +2551,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     outcome, by the rules of the analysis behind the formula. An item post (n single auctions at one buyout) sold
     the larger of its sale mails (one unit at its unit price, sent within 15 minutes of its life, each mail once)
     and its distinct auctions with an `osold` at that buyout; a sale's moment is its mail's, else the middle between
-    the two list reads; an `ogone` is a sale only through its mail. A commodity post (one auction) sold n less what
+    the two list reads; an `ogone` is a sale only through its mail. A piece you cancelled is off the listing from its
+    `ocancel` on and the others run on to the post's end; the post ends early only when no piece is left (1.241.2,
+    FRV-1170: until 1.241.1 it ended at the last cancel, so the pieces still up counted as not sold at once, and as
+    sold only by later mails or lists). A commodity post (one auction) sold n less what
     came back: an `ocancel`, else the expiry mail of its end (its count, sent within 25 minutes of the end), else an
     `ogone`; none of them and the post is over (its character's auction list was read after its end: before that it
     still counts as running): sold out; still running, the larger of what its lists saw sell (its `opart` units and,
@@ -7699,7 +7702,8 @@ Picks skip).
   item (FM.Enc numbers; Picks learns its share that sells from them, FRV-444; no tooltip shows them since 1.234.5). A batch is your posts of the item for one length, 8h or 2h, on all
   characters within 60 minutes of the first of them: t = the minute of its first post, n = the units listed, s = the
   units sold, q = the share of an 8h listing like it Picks counted then in percent (FRV-441, also for a 2h batch; empty for a batch of the
-  one-time fill or one recorded over a day after t). A post cancelled within 2 hours of its post is left out. A batch
+  one-time fill or one recorded over a day after t). A piece cancelled within 2 hours of its post is left out (a post with its last piece), the
+  others count (1.241.2, FRV-1170). A batch
   with an auction gone early whose sale mail can still come (1.236.3, FRV-1157) waits for the look into the mailbox that
   tells, at most a day after t. An
   item's line is dropped 60 days after its newest batch. The one-time fill from the logs marks the bucket

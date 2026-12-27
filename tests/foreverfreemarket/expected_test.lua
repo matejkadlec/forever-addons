@@ -346,6 +346,22 @@ H.test("expected: the fill estimates each day's end from your posts: running, th
     H.eq(select(2, FM.ExpectedAt(DAY1 + DAY + 23 * HOUR, "Ada")), true, "an estimated day")
 end)
 
+H.test("expected: the fill: a piece you cancelled waits from then on, the others run (FRV-1170)", function()
+    local FM, _, _, r = Session(nil, DAY1 + 2 * DAY + 12 * HOUR)
+    Buy(r, DAY1 + 8 * HOUR, GLOVES, 3, 18000)
+    -- 3 posted for 24h at 10:00 on day 1, one cancelled at 20:00; the other 2 run over midnight
+    Post(FM, r, DAY1 + 10 * HOUR, GLOVES, 3, 10000, 3)
+    r.events[#r.events + 1] = table.concat({ FM.Stamp(DAY1 + 20 * HOUR), "Ada", "ocancel", GLOVES, B(1), B(10000), "a1",
+        FM.Stamp(DAY1 + 19 * HOUR) }, ",")
+    r.owned.Ada = { t = DAY1 + 2 * DAY + 11 * HOUR, list = "", full = 1, v = 2 }
+    FM.FillExpected(r, true)
+    local list = r.expected.Ada
+    H.eq(#list, 2, "a line for each day before today")
+    H.eq(Field(FM, list[1], 2), math.floor(2 * Running(0.5, 10000, 6000, 100) + Waiting(0.5, 10000, 6000, 100) + 0.5),
+        "day 1: 2 running, 1 waiting")
+    H.eq(Field(FM, list[2], 2), math.floor(3 * Waiting(0.5, 10000, 6000, 100) + 0.5), "day 2: all 3 waiting")
+end)
+
 H.test("expected: the fill runs once and keeps the days that have a line", function()
     local FM, _, _, r = History()
     local kept = FM.Stamp(DAY1 + DAY + 20 * HOUR) .. "," .. B(777) .. "," .. B(777) .. "," .. B(777) .. "," .. B(777)

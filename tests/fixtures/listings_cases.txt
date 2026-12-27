@@ -415,3 +415,45 @@ expect 886 1 sold 10 expired 0 cancelled 0 open 0
 expect 887 1 sold 4 expired 0 cancelled 0 open 1
 proven 886 10 1 sold72 10
 proven 887 4 0 sold72 4
+
+case partial-cancel-still-running
+# FRV-1170: 5 posted, one cancelled 100 minutes later: the other 4 run on, the batch stays open, nothing ran out
+post 400 990 5 1000 8 i
+event ocancel 990 300 1 1000 a1 310
+list 0 a2:990:1:1000:0:4800 a3:990:1:1000:0:4800 a4:990:1:1000:0:4800 a5:990:1:1000:0:4800
+expect 990 1 sold 0 expired 0 cancelled 1 open 1
+batches 990
+
+case partial-cancel-and-what-the-others-did
+# FRV-1170: 991: one of 5 cancelled after 100 minutes, one sold 100 minutes after that, 3 expired: listed for all 8 hours
+# (1 sold in 480 minutes, 3 a day), units left. 992: 2 of 3 sold, the last one cancelled: the post ends there, 200 minutes
+# after its start (2 in 200 minutes: 14 a day). 993: one of 2 cancelled, then the other one sold: it ends at that sale, 240
+# minutes after its start (6 a day). 994: every piece cancelled, one after the other. 995: one came back while the AddOn
+# was off (between 590 and 500), one was cancelled, the other 2 run on
+post 600 991 5 1000 8 i b1
+event ocancel 991 500 1 1000 b1 510
+mail 991 400 1000
+post 600 992 3 1000 8 i c1
+mail 992 590 1000
+mail 992 580 1000
+event ocancel 992 400 1 1000 c3 410
+post 600 993 2 1000 8 i d1
+event ocancel 993 500 1 1000 d1 510
+mail 993 360 1000
+post 600 994 3 1000 8 i e1
+event ocancel 994 500 1 1000 e1 510
+event ocancel 994 499 1 1000 e2 500
+event ocancel 994 490 1 1000 e3 499
+post 400 995 4 1000 8 i f1
+event osold 995 300 1 1000 f1 390
+event ocancel 995 290 1 1000 f2 300
+look 5
+list 0
+expect 991 1 sold 1 expired 3 cancelled 1 open 0
+expect 992 1 sold 2 expired 0 cancelled 1 open 0
+expect 993 1 sold 1 expired 0 cancelled 1 open 0
+expect 994 1 sold 0 expired 0 cancelled 3 open 0
+expect 995 1 sold 0 expired 0 cancelled 2 open 1
+proven 991 1 0 sold72 1 pace 3
+proven 992 2 1 sold72 2 pace 14
+proven 993 1 1 sold72 1 pace 6
