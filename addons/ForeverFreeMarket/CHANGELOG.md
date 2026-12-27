@@ -1,10 +1,18 @@
 # Changelog: Forever Free Market
 
-## 1.240.1
+## 1.241.0
 
 - Picks: when an amount you set takes the plan over its budget, the plan's last picks now make room for it: they go to "Also good, but out of scope" until the rest fits, with a note that says for what. Your frozen and accepted picks and those with your own amount stay. Lower or reset the amount, and the picks that fit come back. The same happens for a pick you add, freeze from out of scope or give a new target
 - Picks: an amount is red for the budget only while your own picks alone need more than it, and light blue again as soon as they fit. Until now it could stay red although the plan fitted
 - Picks: "Also good, but out of scope" lists good picks however few picks the plan has. One big pick in the plan no longer makes most of them disappear
+
+## 1.240.2
+
+- **Selling** no longer waits for the Auction House after a click on Post: the next row is selected at once and every row can be clicked. The bar says "Sent", and "Posted" once the units have left your bags. It no longer says "Failed to post" of units that went up all the same, which made the next click post more of them
+- **Cancelling** no longer says "Failed to cancel" of a cancel that went through. A cancel without an answer keeps its dots, your auctions are read again, and the row then shows what is true, also when you closed the Auction House right after the click
+- An auction cancelled just before you closed the Auction House no longer counts as sold in Profit
+- **Buying:** a purchase the Auction House answers very late no longer makes you buy two when you need one: Buy tries the same auction again before a cheaper one
+- **Buying:** a purchase in the game's own window no longer counts as one of Buying's that never got an answer
 
 ## 1.239.3
 

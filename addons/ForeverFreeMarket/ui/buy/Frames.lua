@@ -25,7 +25,7 @@ local SelectedRow = BP.SelectedRow
 local Ask, Drive, SetList, KeepWithList, CannotShow = BP.Ask, BP.Drive, BP.SetList, BP.KeepWithList, BP.CannotShow
 local ShowOn = BP.ShowOn
 local Picked, Chosen, FollowPicked, PickedWait = BP.Picked, BP.Chosen, BP.FollowPicked, BP.PickedWait
-local PickedTake, Offer, BidForm, BidOffer, BID_TEXT = BP.PickedTake, BP.Offer, BP.BidForm, BP.BidOffer, BP.BID_TEXT
+local PickedTake, BarTake, Offer, BidForm, BidOffer, BID_TEXT = BP.PickedTake, BP.BarTake, BP.Offer, BP.BidForm, BP.BidOffer, BP.BID_TEXT
 local AUCTION_TEXT, Seen, StatusText, OpensAH = BP.AUCTION_TEXT, BP.Seen, BP.StatusText, BP.OpensAH
 local Touch = BP.Touch
 
@@ -668,7 +668,7 @@ BP.DrawBar = function()
     local chosen = Chosen(buys, bids)
     local upTo = form and UpTo(form)
     local ladder = Ladder(p, bonus)
-    local take = form and (buys and PickedTake(buys) or FM.BuyTake(ladder, form.units, upTo, FM.PlayerGold())) or nil
+    local take = form and (buys and PickedTake(buys) or BarTake(p, bonus, ladder, form.units, upTo)) or nil
     local units = form and form.units
     if buys then
         units = 0

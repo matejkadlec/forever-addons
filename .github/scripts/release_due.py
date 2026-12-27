@@ -94,6 +94,11 @@ def tests_verdict(runs):
     newest = max(runs, key=lambda run: run.get("created_at") or "")
     if newest.get("status") != "completed":
         return "Tests is still running on its commit"
+    # A run that was stopped (GitHub ends one at its time limit as cancelled) says nothing about the tests
+    if newest.get("conclusion") == "cancelled":
+        return "Tests was cancelled on its commit: run it again"
+    if newest.get("conclusion") == "timed_out":
+        return "Tests ran out of time on its commit: run it again"
     if newest.get("conclusion") != "success":
         return "Tests is not green on its commit (%s)" % newest.get("conclusion")
     return None

@@ -11,6 +11,9 @@
 --   * no answer or an error (FRV-1034): nothing else of the item is bought until its own answer, your gold or an answer to a
 --     search sent after it tells; still listed there, a click buys it again; not found twice, the others are offered first;
 --     no mark lasts; a call the client drops frees Buy at once
+--   * a commodity's success is the tab's for its confirm's 15 s and 60 s more, and not once another caller confirmed one, or
+--     started one in these 60 s (FRV-1039); an auction still listed after a purchase without a clear answer is the next one
+--     for 60 s from its click, before a cheaper one (FRV-1178)
 --   * a call the client does not take (FRV-1123) was not asked: any answer to a search sent since frees the auction when it
 --     lists it, one sent a second after the click also tells that it is gone; two in a row for an item: PurchaseDeaf, until
 --     one is taken or the item is asked for again
@@ -258,6 +261,50 @@ H.test("purchase: a confirm without an answer keeps the next one waiting; its la
     H.eq(#FM.R().buys, 1, "logged once")
 end)
 
+H.test("purchase: a success is the tab's only while its confirm waits and nobody else's purchase came since (FRV-1039)", function()
+    -- a confirm without an answer
+    local function Late()
+        local w = Load()
+        w.info = Info({ { 100, 50 } })
+        w.Commodity(10, 1000, 200)
+        w.Quote(1000, 10)
+        w.env.Wait(15)
+        H.same(w.ended, { "noanswer" }, "no answer")
+        return w, w.FM, w.env
+    end
+    -- ten minutes later, at another visit, a purchase in Blizzard's own window (q2b3 of FRV-1035)
+    local w, FM, env = Late()
+    env.FireEvent("AUCTION_HOUSE_CLOSED")
+    env.Wait(600)
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    H.same(w.ended, { "noanswer" }, "not the tab's")
+    -- a minute later at the same visit
+    w, FM, env = Late()
+    env.Wait(61)
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    H.same({ w.ended, FM.PurchaseAnswers(), FM.PurchaseHeld() }, { { "noanswer" }, false, nil }, "its time is over by itself")
+    -- another caller's meanwhile
+    w, FM, env = Late()
+    w.ah.StartCommoditiesPurchase(4306, 5)
+    H.same({ FM.PurchaseAnswers(), FM.PurchaseHeld() }, { false, "the answer to an earlier purchase is late" }, "the next answer may be that one's")
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    H.same(w.ended, { "noanswer" }, "nobody knows whose it is")
+    env.Wait(61)
+    H.eq(FM.PurchaseHeld(), nil, "and Buy is free after its time")
+    -- while the confirm waits: one only started cannot be answered as bought, a confirmed one can
+    for _, confirmed in ipairs({ false, true }) do
+        w = Load()
+        w.info = Info({ { 100, 50 } })
+        w.Commodity(10, 1000, 200)
+        w.Quote(1000, 10)
+        w.ah.StartCommoditiesPurchase(4306, 5)
+        if confirmed then w.ah.ConfirmCommoditiesPurchase(4306, 5) end
+        w.env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+        H.same(w.ended, not confirmed and { "bought" } or {}, confirmed and "another one confirmed" or "another one started")
+    end
+end)
+
 H.test("purchase: what was bought leaves the prices shown until a newer answer", function()
     local w = Load()
     local FM, env = w.FM, w.env
@@ -351,6 +398,50 @@ H.test("purchase: no answer: nothing of the item is bought until a newer search 
     H.eq(w.Auction(11, 500), true, "a click buys it, without /reload")
     env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
     H.same({ w.ended[#w.ended], (FM.AuctionTried(11)), FM.ItemBoughtSince(key, 0), NextOf(w) }, { "bought", nil, 1, 12 }, "bought once")
+end)
+
+H.test("purchase: while a late answer can still come the same auction goes before a cheaper one that came meanwhile (FRV-1178)", function()
+    local key = tostring(SWORD)
+    local NEW = { 14, 450, 1 }
+    local w = Load()
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    w.env.Wait(10.1)
+    Listed(w, 0, NEW, A, B)
+    H.same({ NextOf(w), w.FM.PurchaseAgain(11), w.FM.PurchaseAgain(14) }, { 11, true, false }, "not the cheaper one")
+    H.eq(w.Auction(11, 500), true, "tried again")
+    w.env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    H.same({ w.ended[#w.ended], w.FM.ItemBoughtSince(key, 0), NextOf(w) }, { "bought", 1, 14 }, "one bought, then the cheapest")
+    -- the AH closed and opened meanwhile
+    w = Load()
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    w.env.Wait(10.1)
+    Listed(w, 0, NEW, A, B)
+    w.env.FireEvent("AUCTION_HOUSE_CLOSED")
+    w.env.FireEvent("AUCTION_HOUSE_SHOW")
+    H.eq(NextOf(w), 11, "a new visit changes nothing")
+    -- a minute after the click no answer is heard any more
+    w.env.Wait(50)
+    H.eq(NextOf(w), 14, "the cheapest again")
+    -- above Up to, and no longer listed
+    w = Load()
+    Listed(w, 0, A, B)
+    w.Auction(11, 500)
+    w.env.Wait(10.1)
+    Listed(w, 0, NEW, A, B)
+    H.eq(w.FM.PurchaseNext(w.info, 480).auctionID, 14, "never above Up to")
+    Listed(w, 0, NEW, B)
+    H.eq(NextOf(w), 14, "sold: another one can be bought")
+    -- a click the client did not take asked for nothing
+    w = Load()
+    Listed(w, 0, A, B)
+    w.env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_SENT")
+    w.Auction(11, 500)
+    w.env.Wait(0.1)
+    H.eq(w.ended[1], "nottaken", "(not taken)")
+    Listed(w, 0, NEW, A, B)
+    H.eq(NextOf(w), 14, "nothing can come of it")
 end)
 
 H.test("purchase: no answer, then bought late: by its own answer, by your gold, or gone from the list", function()

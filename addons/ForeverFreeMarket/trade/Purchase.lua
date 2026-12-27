@@ -13,7 +13,9 @@ local _, FM = ...
 --     BID_WAIT seconds says nothing at all: both leave the auction undecided (P.tried, FRV-1034), and no other auction of
 --     the item is bought until it is clear: its own answer, your gold less by its price, or an answer of the AH's list
 --     whose search went out after it (FM.PurchaseSearched). One still listed there can be bought again; one the server
---     did not find GHOST_FAILS times while the list goes on showing it (FRV-610) is no longer the next one by itself
+--     did not find GHOST_FAILS times while the list goes on showing it (FRV-610) is no longer the next one by itself. Its late
+--     answer can still come for LATE_HOLD seconds after the click: until then Buy offers this one again before any other of the
+--     item (FM.PurchaseAgain, FRV-1178), so that answer never makes two of one
 --   * A PlaceBid the AH dropped was never asked: that ends the wait at once, and the same auction can be clicked again
 --     (FRV-1034). One the client did not take (no throttle event in the frame of the call, measured in FRV-1035) ends the
 --     wait too, but the same click again would do as little: the client takes it only for an auction of its last item search
@@ -26,7 +28,9 @@ local _, FM = ...
 --   * StartCommoditiesPurchase and PlaceBid have HasRestrictions: only from a click, never in combat. A call the game
 --     blocks (ADDON_ACTION_BLOCKED) ends buying from here until /reload, or only the action key's when its press made it
 --   * The quote and the answers name no item. They are ours while no other caller starts a purchase (FM.OnAHRequest
---     hears every start): then ours is let go without a cancel, which would end the other one
+--     hears every start): then ours is let go without a cancel, which would end the other one. A success is our confirm's
+--     while no other caller confirmed one since; after CONFIRM_WAIT seconds without an answer for LATE_HOLD more, and only
+--     while none was even started (FRV-1039)
 --   * What was just bought leaves the listings shown before the next search says so (FM.PurchaseView)
 --   * The purchase log needs nothing from here: trade/Cost.lua hears a commodity's confirm, scan/Search.lua a PlaceBid.
 --     R.buyLog keeps the last LOG_MAX attempts for looking into a problem (the units, the total shown, the quote, the
@@ -80,7 +84,7 @@ local BIDS_READ = 200    -- of the client's list of your bids
 --   both: "noanswer", "combat", "closed", "stopped" (you chose something else), "blocked", "error"
 
 -- pending = the purchase on its way; calling = the call on the stack; late = a commodity whose confirm got no answer
--- ({ p, at }); bids[auctionID] = an auction's purchase that ended without its own answer; quoteHold = until when a late
+-- ({ p, at }; read with Late), p.other: the next answer may be another caller's; bids[auctionID] = an auction's purchase that ended without its own answer; quoteHold = until when a late
 -- quote may come; tried[auctionID] = { p, key, bonus, how, at, fails }: a PlaceBid on it that did not end with it, how
 -- "gone", "refused", "noanswer" or "nottaken" while undecided (an answer decides whose search went out at at or later,
 -- GetTime), then "again"; fails: how often the server did not find it; bought[auctionID] =
@@ -218,20 +222,25 @@ function FM.PurchaseBlocked()
     return P.blocked
 end
 
+-- The commodity whose confirm got no answer, for LATE_HOLD seconds
+local function Late()
+    if P.late and GetTime() - P.late.at > LATE_HOLD then P.late = nil end
+    return P.late
+end
+
 -- A commodity purchase from here is at its confirm, or one whose answer is late: the next answer is its own (the
 -- sniper's handlers leave it)
 function FM.PurchaseAnswers()
     local p = P.pending
-    if p and p.kind == "c" then return p.stage == "confirm" end
-    return P.late ~= nil and GetTime() - P.late.at <= LATE_HOLD
+    if p and p.kind == "c" then return p.stage == "confirm" and not p.other end
+    local late = Late()
+    return late ~= nil and not late.p.other
 end
 
 -- What is left of an earlier commodity purchase from here that keeps the next one waiting
 local function Leftover()
-    local now = GetTime()
-    if P.late and now - P.late.at > LATE_HOLD then P.late = nil end
-    if P.late then return "the answer to an earlier purchase is late" end
-    if now < P.quoteHold then return "the price of a cancelled purchase may still come" end
+    if Late() then return "the answer to an earlier purchase is late" end
+    if GetTime() < P.quoteHold then return "the price of a cancelled purchase may still come" end
     return nil
 end
 
@@ -588,6 +597,10 @@ if FM.OnAHRequest then
         if kind == "buy" and P.calling ~= "bid" then P.otherBuy = GetTime() end
         if call == "StartCommoditiesPurchase" and P.calling ~= "start" and p and p.kind == "c" and p.stage ~= "confirm" then
             LetGo(p)
+        elseif call == "ConfirmCommoditiesPurchase" and P.calling ~= "confirm" and p and p.kind == "c" then
+            p.other = true -- (one only started cannot be answered as bought yet)
+        elseif P.late and (call == "StartCommoditiesPurchase" or call == "ConfirmCommoditiesPurchase") and not P.calling then
+            P.late.p.other = true
         end
     end)
 end
@@ -631,21 +644,21 @@ end)
 
 FM.On("COMMODITY_PURCHASE_SUCCEEDED", function()
     local p = P.pending
-    if p and p.kind == "c" and p.stage == "confirm" then return Ended(p, "bought") end
-    if not (p and p.kind == "c") and P.late then
-        p = P.late.p
+    if p and p.kind == "c" and p.stage == "confirm" and not p.other then return Ended(p, "bought") end
+    local late = not (p and p.kind == "c") and Late()
+    if late and not late.p.other then
         P.late = nil
-        Ended(p, "bought")
+        Ended(late.p, "bought")
     end
 end)
 
 FM.On("COMMODITY_PURCHASE_FAILED", function()
     local p = P.pending
     if p and p.kind == "c" then
-        if p.stage == "confirm" then return Ended(p, "failed") end
-        return Cancel(p, "failed")
+        if p.stage ~= "confirm" then return Cancel(p, "failed") end
+        return not p.other and Ended(p, "failed") or nil
     end
-    P.late = nil
+    if P.late and not P.late.p.other then P.late = nil end
 end)
 
 FM.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
@@ -772,9 +785,10 @@ FM.On("PLAYER_REGEN_DISABLED", function() GiveUp("combat") end)
 FM.On("AUCTION_HOUSE_CLOSED", function()
     GiveUp("closed")
     P.quoteHold = 0 -- no quote follows a closed AH
-    -- the next visit starts without the failed tries; one still undecided waits for its answer or a newer list
+    -- the next visit starts without the failed tries; one still undecided waits for its answer or a newer list, one whose
+    -- late answer can still come stays the next one
     for id, m in pairs(P.tried) do
-        if m.how == "again" then P.tried[id] = nil end
+        if m.how == "again" and not FM.PurchaseAgain(id) then P.tried[id] = nil end
     end
     P.deaf = {}
     P.version = P.version + 1
@@ -869,6 +883,15 @@ function FM.AuctionTried(auctionID)
     local m = auctionID and P.tried[auctionID]
     if not m then return nil, false end
     return m.how, m.how == "again" and m.fails >= GHOST_FAILS
+end
+
+-- Whether an auction's purchase had no clear answer and is still listed, and its late answer can come yet: it is bought again
+-- before any other of the item. Not one the client never took: nothing was asked
+function FM.PurchaseAgain(auctionID)
+    local how, ghost = FM.AuctionTried(auctionID)
+    if how ~= "again" or ghost then return false end
+    local p = P.tried[auctionID].p
+    return not p.bid and p.first ~= "nottaken" and GetTime() - p.at <= LATE_HOLD
 end
 
 -- "placed" while the listings do not show yet that you bid on the auction, else nil
@@ -972,10 +995,12 @@ function FM.PurchaseAuctions(p, bonus, upTo)
     return out
 end
 
--- The auction a click buys when you selected none: the cheapest of them, never a ghost; nil without one
+-- The auction a click buys when you selected none: one whose late answer can still come (FM.PurchaseAgain), else the cheapest
+-- of them, never a ghost; nil without one
 function FM.PurchaseNext(p, upTo, bonus)
     local first
     for _, e in ipairs(FM.PurchaseAuctions(p, bonus, upTo)) do
+        if FM.PurchaseAgain(e.auctionID) then return e end
         if not e.ghost and (not first or e.unit < first.unit) then first = e end
     end
     return first

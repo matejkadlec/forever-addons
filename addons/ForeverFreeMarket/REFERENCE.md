@@ -2446,10 +2446,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   a plan has)", or FRV-133's reasons when the plan itself found fewer than the count it chose (`pickCountWhy`); its
   tooltip says "N picks, chosen dynamically: ..." and why; hovering it shows the budget, whose gold, the minimum profit, the gold the plan needs and its Expected (the line can run past the window's width with both boxes of a pair checked) and that reason in full. The header and the list sit two rows lower on this tab (one until 1.34). Two sections (1.17, they replace the orange "beyond your gold now" and
   the footer sentence): **Plan, fitting parameters** ("Plan, over your budget" since 1.188, FRV-739, while the plan needs
-  more than its budget, as the summary's "over budget" says: since 1.240 only when your own picks alone do, FRV-1146), then **Also good, but out of scope** (1.20; "Plan: fits your gold" and
+  more than its budget, as the summary's "over budget" says: since 1.241 only when your own picks alone do, FRV-1146), then **Also good, but out of scope** (1.20; "Plan: fits your gold" and
   "Also good, beyond your gold" before, which read as if the second could not be afforded. Each of its picks is
   judged on its own with one pick's share of the plan's gold, as if the plan did not exist, and needs the least that any
-  plan asks for (1.240, FRV-1141, A pick needs at least below), so it can take the place
+  plan asks for (1.241, FRV-1141, A pick needs at least below), so it can take the place
   of a plan pick, not be added to it; up to 20 picks together; `pick.extra`; the heading's tooltip says so since 1.151,
   `FM.PICK_OUT_TIP`, FRV-547: until 1.150 each of its picks' tooltips did, "Out of scope: judged on its own ..."). The plan is greedy: each next pick is
   judged after the picks before it took their materials (your stock left, the AH units they buy) and it ends when no
@@ -2462,8 +2462,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   one that stayed a pick to the end "Not in the plan: its 5 picks earn more per gold put in." (1.103, FRV-368: in the
   words of the plan's Picks formula, "more for the gold and the time put in" with Optimized profit, "more per hour"
   with Maximize PPH; a pick that left the plan "out of scope now: other picks earn ..." the same way); one that is no pick
-  of the plan by the plan's own minimum alone "Not in the plan: the plan earns more per time without it." (1.240,
-  FRV-1141); one that made room for a pick of yours "Not in the plan: made room for your 10 Turtle Scale Helm." (1.240,
+  of the plan by the plan's own minimum alone "Not in the plan: the plan earns more per time without it." (1.241,
+  FRV-1141); one that made room for a pick of yours "Not in the plan: made room for your 10 Turtle Scale Helm." (1.241,
   FRV-1146, Amount below); its use step marks
   your units the plan's picks take ("use 72 Turtle Scale from your bags (used by pick #2)"). The maintainer's case
   (Turtle Scale Helm after Turtle Scale Bracers, 2026-11-24) was this, no bug: his plan log of that morning has the
@@ -2802,7 +2802,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     pick becomes a **set pick** (1.57, FRV-188). Its row alone is made again (`FM.SetPickAmount` and `FM.ReplanPicks` in
     `trade/calc/Light.lua`, `FM.RemakePick` in `trade/picks/Remake.lua`); the plan's other picks keep their numbers until the next plan, which is
     made around it (1.175, FRV-673; until 1.174 at once with Auto-refresh on), and the last ones make room when it needs
-    more than the budget (1.240, FRV-1146, below). The maintainer's example for that plan:
+    more than the budget (1.241, FRV-1146, below). The maintainer's example for that plan:
     budget 70g, Picks 3, the plan 2x X (20g), 2x Y (20g), 3x Z (30g); X set to 5 gives 5x X (50g), 1x Y, 1x Z, within
     the 70g, X still first.
     * The set pick takes your number by the plan's own rules (the materials up the AH ladder, buy or craft, what you
@@ -2830,7 +2830,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       already have crafted with them), your number takes what it leaves, the picks after it get the rest. Picks that no
       longer fit go to "Also good, but out of scope"; set picks together over the budget are allowed, and the summary
       line says "over budget" in orange right after the budget (and in its tooltip).
-    * **The plan shown keeps to its budget** (1.240, FRV-1146, "the plan keeps to its budget" in `trade/calc/Light.lua`; until
+    * **The plan shown keeps to its budget** (1.241, FRV-1146, "the plan keeps to its budget" in `trade/calc/Light.lua`; until
       1.239 the number got red and the whole plan was over the budget until the next one). After an amount you set, a pick
       you added or pulled in or a new target of a frozen one, the plan's last own pick that needs gold goes to the head of
       "Also good, but out of scope", then the one before it, until the rest fits. Yours stay: frozen, accepted and completed picks
@@ -2937,7 +2937,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       when nothing is left of either (1.167, FRV-625, see A search shows a flip gone; until then it stayed, with
       "Unfreeze its plan to plan without it"); a confirmation does not change its confidence or Expected.
       * **On a pick out of scope** (1.167, FRV-627; greyed out until then) it pulls the pick into the plan, as its last:
-        when the gold does not pay for all, the plan's last own picks make room for it (1.240, FRV-1146, Amount above;
+        when the gold does not pay for all, the plan's last own picks make room for it (1.241, FRV-1146, Amount above;
         until 1.239 all stayed until the next plan). Where your frozen picks
         and those with your number alone need more than the budget it joins all the same, the plan waits with "the picks
         need more than the budget", and the plan's section ends with
@@ -3169,7 +3169,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     amounts keep their numbers and places; the order keeps its floor of a quarter of one share of Picks, and a pick
     still needs 1% of one share of Picks; the summary keeps "3 of 5 picks" with the first pass's reason; the picks
     out of scope are judged with the share of the last pass (`pickShare`, also when one is made again on its own), but need
-    no more than 1% of the smallest share any plan has (1.240, FRV-1141, A pick needs at least below).
+    no more than 1% of the smallest share any plan has (1.241, FRV-1141, A pick needs at least below).
     A pass that finds no pick at all stays as it is. A candidate that wants more than one share (1.76, FRV-243): when no
     candidate is a pick with one share while places are empty and gold is left, one refused for its share (one craft
     or the whole price levels a flip must buy cost more, "one pick's share (...) does not pay for it", "N cheaper
@@ -3407,7 +3407,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       those of the plan shown (`trade.pickSettings`), so a setting put back waits for nothing. Other reasons of Picks
       (`trade.pickWait`): "an item you ignored left", "the gold of a pick that left is free", "a hidden pick is back",
       "the gold of a pick that made room is free", "the picks need more than the budget" (your own alone) and "a flip buys
-      more units now" (1.240, FRV-1146; each goes by itself once it no longer holds); of Upgrades "filters changed", "your gear changed", "your level changed",
+      more units now" (1.241, FRV-1146; each goes by itself once it no longer holds); of Upgrades "filters changed", "your gear changed", "your level changed",
       "Pawn's scales changed"; without the trigger also "newer AH data", "your recipes changed" (Picks, Craft, Learn:
       they would show nothing of a recipe you learned else), "your specialization changed", "a character is gone"; "no
       plan yet"; on Farm "settings changed" (Use Forever Drop Tables Data, 1.195), without their trigger "your level changed", "new gathers logged", "new kills logged", "item data that came late" (on Upgrades too) and
@@ -3421,7 +3421,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       materials and stations all the others leave (more than that is your choice, the status icon says so), a hidden,
       completed, removed or ignored one leaves and the rest is numbered again, a frozen one from out of scope joins at
       the plan's end, "Add item to Picks..." puts its row first; when the plan then needs more than its budget, its last own
-      picks make room (1.240, FRV-1146, Amount above). What you did while a pass ran
+      picks make room (1.241, FRV-1146, Amount above). What you did while a pass ran
       is done at its end. The pick (also an accepted one's new target and the "Add item to Picks..." dialog) is judged
       with the settings its plan was made with (`trade.pickInputs`, `FM.WithPlanInputs`), never with a change that
       waits, and "Reset amount" gives it the gold the plan gave it (`pick.planInvest`), also more than one pick's share
@@ -3566,7 +3566,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (demand evidence, 3 day swing of uncapped prices, falling price today, cornered market, days of stock
     listed, estimates) scales the score; a pick needs at least max(2s, 1% of one pick's share of the plan's gold) expected (1.20; 1% of the plan's gold before, which a
     share of a third or a tenth of it could hardly earn). A row of "Also good, but out of scope" needs max(2s, 1% of the budget / 12),
-    the least any plan asks for (12 is the most picks a plan chooses), however few picks the plan has (1.240, FRV-1141,
+    the least any plan asks for (12 is the most picks a plan chooses), however few picks the plan has (1.241, FRV-1141,
     `FM.PicksAlone` in trade/picks/Kept.lua, tests `outofscope_test.lua`): with one big pick (Might of the Timbermaw,
     +8g 93s) the plan's minimum was 1g 62s, and 14 of 17 rows were missing. The plan's own picks need what they needed.
   * Every row of Craft / Vendor / Flip says in its tooltip why it is or isn't a pick
@@ -5403,7 +5403,9 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
       answer, none whose gold is still to leave, none you asked for elsewhere since or in the 10 s before
     * an answer to a search sent after the wait ended (an error: at least 1 s after the click) that still lists it: not
       bought. Buy is on for the same auction, its line reads "failed", the bar "Not bought: no answer came. It is still
-      listed: Buy tries it again."
+      listed: Buy tries it again." For 60 s from its click **this auction goes before any other of the item**, also before a
+      cheaper one listed meanwhile (1.240, FRV-1178): its late answer can still come, and with another one bought a Need of 1
+      would get two. A click on another line, or an auction no longer listed, changes that
     * such an answer without it: "it is not listed any more, and your gold is still there", and the next one is chosen
       (while your gold cannot tell, because something else may have cost it, the bar sends you to your mail). A first
       batch that ends before its price tells nothing; when the next one does too, your gold decides
@@ -5440,6 +5442,9 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   * **One purchase at a time** for the Buy tab, the sniper and Blizzard's own buy window: while one waits for its
     answer, the Buy button says so and the sniper starts none (`FM.PurchaseHoldsSniper`, `FM.SnipeBusyReason`); neither the
     search queue nor the sniper sends a search until the Buy tab's purchase has its answer (`FM.PurchaseWaits`). A purchase another window starts lets ours go
+  * **A stackable item without an answer** in 15 s: nothing is said to be bought, and no purchase starts for 60 s more. The AH's
+    "bought" names no item: it counts for ours only in that time and while nobody else started a purchase since (1.240,
+    FRV-1039; until then one made ten minutes later in Blizzard's window did)
   * **Blocked by the game** (`ADDON_ACTION_BLOCKED`): Buy stays off until `/reload`, here and in the Upgrades buy window,
     and the button becomes "Open in the AH": one `SearchForItemKeys`, whose answer Blizzard's own Buy tab lists
   * The purchases are in the purchase log and on Profit as any other (a commodity by `trade/Cost.lua`, an auction by the
@@ -5584,7 +5589,7 @@ them).
   left; a variant's row: that variant's alone, as the Buy tab lists them. Yours read "yours", your cheapest is tinted blue
   * **A click on a line** sets the bar's price, as if typed: 1c under another's (an item sold per auction: at least 1s),
     yours at its own price, also from a snapshot's line. The post bar's guards apply to it (under half the cheapest asks
-    once more). Not while a post waits for its Confirm or its answer. A box with the cursor lets go of it
+    once more). Not while a post waits for its Confirm. A box with the cursor lets go of it
   * **Where your price stands**, under the list, with every change of the price: "34 units of others are cheaper than your
     price", "Yours would be the cheapest", "None cheaper, 4 units of others at your price", "Only your own auctions are
     cheaper". Over the last price of a long list's first part it says "At least ..."
@@ -5615,7 +5620,8 @@ them).
     ("Paused while Selling shows, so that Post stays ready. Another tab goes on.") and Undercut scan and the check of flips
     wait (`FM.SnipePageInTheWay`), the read of your own auctions after a post comes 10 s after the last one instead of 3
     (`SELLING_SETTLE`, `scan/Ledger.lua`), and what the AH said once of a bag item's kind counts for the session (a stack
-    just split or moved is "not loaded" for a moment). Still grey for a moment: while your own post is on its way
+    just split or moved is "not loaded" for a moment). Still grey: for half a second after a click that posted, since the
+    button means the next row by then
   * Not yet verified in game
 * **The calls**, from the button's `OnClick` only, never from a timer or an event and never in combat:
   `C_AuctionHouse.PostCommodity(location, duration, units, unitPrice)` for a commodity, `PostItem(location, duration,
@@ -5628,12 +5634,26 @@ them).
   the slot's item the same way; while Confirm waits the bar's inputs are locked and show that post);
   Blizzard's own `AUCTION_HOUSE_POST_WARNING` popup (its Accept confirms only Blizzard's own pending post) is hidden
   at once (`StaticPopup_Hide`, `AuctionHouseFrame:SetDialogOverlayShown(false)`, also on the next frame)
-* **Done or failed:** `AUCTION_HOUSE_AUCTION_CREATED` ends a post (several single items: until all are created, also
-  `AUCTION_MULTISELL_UPDATE(created, total)`), the bar says "Posted 25 Light Leather at 2s 04c for 24h." and the next
-  row of the list as shown is selected (and searched), so one click after another lists your bags;
-  `AUCTION_HOUSE_POST_ERROR`, `AUCTION_HOUSE_SHOW_ERROR` (its text from `AuctionHouseUtil.GetErrorText`),
-  `AUCTION_MULTISELL_FAILURE`, the AH closing or no answer in 15 s leave the row selected and say why. The post is
-  logged by `scan/Ledger.lua`'s hooks like one made in Blizzard's window
+* **After the click** (1.240, FRV-1039; `ui/sell/Sent.lua`) nothing waits for the AH's answer, as on Blizzard's page: the next
+  row of the list as shown is selected (and searched), every row, line and box can be used at once, and one click after
+  another lists your bags. Only while a post of several single auctions runs (the client makes them one by one) Post waits
+  for the last of them, as Blizzard's page does, or until 10 s passed without a step. No event of the AH names a post, so **only your bags tell what became of it**:
+
+  | What is known | The bar says |
+  | --- | --- |
+  | the call went out | "Sent: 25 Light Leather at 2s 04c for 24h." |
+  | an error of the AH came, of this post or of anything else | its words: "The AH says: ...". It decides nothing |
+  | the units left your bags, however late (the item is watched for 60 s) | "Posted 25 Light Leather at 2s 04c for 24h." in green, and List at counts the auction from then on |
+  | the units are still in your bags 5 s after the click (after the last auction that was made, for several) | "Light Leather is still in your bags: the AH did not take it.", with the AH's last error; they can be posted again |
+  | the game blocked the call | "Failed to post Light Leather: the game blocked the call.", and its row is selected again |
+
+  * Until one of these is known the units on their way are not offered a second time: Units holds what is left of the row, and
+    a row with nothing left cannot be posted
+  * Until 1.239 the tab waited up to 15 s for `AUCTION_HOUSE_AUCTION_CREATED`, took any error, any auction made meanwhile and
+    the AH's closing for its answer, and then said "Failed to post" of units that went up all the same: the next click posted
+    more of them
+  * A message stays 8 s from when the bar first shows it; what a post did while another tab showed is there when you come back
+  * The post is logged by `scan/Ledger.lua`'s hooks like one made in Blizzard's window
 * **Guards**, each disables the button and says why: a single item under 1s ("the AH drops a cheaper post"), a price
   that nets less after the 5% cut than a vendor pays ("A vendor pays more"), the deposit over your gold, the AH's
   throttle not ready (`IsThrottledMessageSystemReady`), combat, the AH closed ("Open the Auction House to post"); a
@@ -5800,8 +5820,26 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
 * A cancel does not wait for the one before it, nor for the AH's message throttle: click as many as you like, the client
   keeps their messages and sends them one after another. Cancel undercut's tooltip shows how long the last cancel took:
   its wait for the busy AH, the AH's answer and the throttle ready again
-* When the AH drops a message (it does not say which), every cancel not known to be sent can be clicked again at once; chat
-  and its icon's tooltip say so. One without an answer in 15 seconds is given up the same way
+* **While a cancel's outcome is not known** (1.240, FRV-1039; `scan/OpenCancels.lua`) its row keeps the yellow dots, and a click
+  on them sends nothing: "Already cancelling: its cancel is on its way." Only the AH's word on that auction, however late,
+  or a list of your auctions asked for after the click ends that:
+
+  | What comes | The tab and chat |
+  | --- | --- |
+  | the AH's word that this auction is cancelled | the row reads "Cancelled" and leaves the list |
+  | nothing for 15 s | "No answer yet to the cancel of Light Leather: your auctions are read again to see." |
+  | an error of the AH, which names no auction | "The AH says: ... Maybe about the cancel of Light Leather: your auctions are read again to see." |
+  | a message the AH dropped, it does not say which | "The AH dropped a message, maybe the cancel of Light Leather: ...", unless that cancel is known to have gone out |
+  | a list without the auction | it is cancelled: the row leaves |
+  | a list that still has it | "Light Leather is still in your auctions: its cancel has not gone through. You can cancel it again.", the icon is red again |
+  | the AH's window closes, `/reload`, a logout | nothing: the cancel stays open and the next visit's list tells |
+  | the game blocked the call | "Failed to cancel Light Leather: the game blocked the call.", the icon is red again |
+
+  * An auction with an open cancel that left the list is **never logged as sold** without the AH's word (until 1.239 one
+    cancelled just before the AH closed was): it is logged as cancelled, or, when it could have run out or an hour passed
+    (a sold auction is listed that long), as ended, and its mail tells
+  * Until 1.239 an error of any other request, 15 s or the closing window said "Failed to cancel", or "It was not cancelled:
+    click again", of cancels that went through
 * Your clicks come first: while a cancel is on its way, and 1.5 seconds after a click on this tab (one on a grey icon does not count), the Undercut scan, the live
   check of flips and Buying's Check all send nothing, then they go on where they were
 * After a click on a ban icon, and when a cancel is answered (also one of Cancel undercut), the rows stay where
@@ -5831,7 +5869,7 @@ One key presses the main button of the tab of ours shown in the Auction House wi
 - **The key** is the setting `ahKey` (Settings > Marketplace > Marketplace and Auction House ("Table" until 1.234.1), "Action key at the AH", for every character), a key as the bindings name it: "SPACE" by default, "NONE" without one, a broken value reads as the default. Its button takes the next key pressed with Alt, Ctrl and Shift as held; a modifier alone goes on to the game; Esc, a click elsewhere, a fight and leaving the page keep the old one; a right-click leaves none. In combat it does not listen (`SetPropagateKeyboardInput` is restricted there)
 - **When it is ours:** a priority override binding (`SetOverrideBindingClick`) on a hidden button, only while one of the three pages shows at the open AH, out of combat. Blizzard's pages, Auctionator's, a closed or hidden window and a fight clear it (`PLAYER_REGEN_DISABLED` comes just before the lockdown), so the key keeps its own action there; `PLAYER_REGEN_ENABLED` sets it again when a page still shows. A changed setting works at once
 - **A press** runs the shown button's own `OnClick`, so every check, and a second press where a click asks for one, is the click's. The press acts, not the release, and a key held down counts once (a press within 1 second of the last one without a release between them is the same press). A greyed button does nothing, nor does a press while a text box has the keyboard
-- **A blocked call:** `ADDON_ACTION_BLOCKED` / `ADDON_ACTION_FORBIDDEN` naming ForeverFreeMarket during a press, or naming one of the calls a press makes within half a second after it, switches the key off until `/reload`; the chat says so once. The buttons go on working: `trade/Purchase.lua` does not end buying for it (it does for a click's), and a post or a cancel on its way ends at once instead of waiting 15 seconds for an answer
+- **A blocked call:** `ADDON_ACTION_BLOCKED` / `ADDON_ACTION_FORBIDDEN` naming ForeverFreeMarket during a press, or naming one of the calls a press makes within half a second after it, switches the key off until `/reload`; the chat says so once. The buttons go on working: `trade/Purchase.lua` does not end buying for it (it does for a click's), and a post or a cancel whose call was blocked is said to have failed at once: that one is known
 - The tooltips of the three buttons name the key while there is one
 - Not verified in game yet: that the client takes `PostItem`, `PostCommodity`, `PlaceBid` and `CancelAuction` from such a binding (`docs/forever-api-notes.md`)
 
@@ -7792,7 +7830,7 @@ Picks skip).
   nameless one logged first, the second goes and the first gets its name; lines sent in the same minute pair first,
   then lines a minute apart; `mailSeen` is made again from the mended log. A bucket that 1.38.0 to 1.38.2 mended
   keeps its log and only gets its `mailSeen` made again
-* `owned[char]` = `{ t, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2, full, bonus, q, bids, starts }`: status `s` = sold, its
+* `owned[char]` = `{ t, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2, full, bonus, q, bids, starts, open }`: status `s` = sold, its
   mail not sent yet (a stack sold in parts: a sold row per part, all with the auction's ID, next to its running
   rest); `v = 2` (1.38): a sold row's buyout per unit, like a running row's (lists without `v` hold the sale's total
   there); `full` (1.38.5): what `C_AuctionHouse.HasFullOwnedAuctionResults()` said of the list, 1 complete, 0 taken
@@ -7801,7 +7839,9 @@ Picks skip).
   FRV-470) = when the last query of the list went out before it was read (0: none this session, missing before
   1.132); `bids` (1.210.5, FRV-755) = `aid,...`: the running auctions without a buyout, whose row holds the bid (missing
   without any); `starts` (1.219, FRV-810) = `aid=bid,...`: the starting bid of each running auction with a buyout and no
-  bidder yet (missing without any); secondsLeft 0 = the client did not tell
+  bidder yet (missing without any); `open` (1.240, FRV-1039) = `{ [auction ID] = the click's time in seconds }`, the cancels
+  whose outcome is not known yet, carried on from list to list (missing without any; older builds drop it with their next
+  list); secondsLeft 0 = the client did not tell
 * `mailTakes` (1.39.1, FRV-108) `{ since, calls, ah, logged, gone }`: what the reads at the take-out calls saw since
   the first one, for checking in game that a call still finds its mail listed: the calls with the mailbox open, those
   on an AH mail, the AH mails first logged by the read at their own call, and the calls whose mail had already left the

@@ -24,7 +24,7 @@ local BLOCK_LATE = 0.5 -- a blocked call named this long after a press is the pr
 local CALLS = { "StartCommoditiesPurchase", "PlaceBid", "PostItem", "PostCommodity", "ConfirmPostItem",
     "ConfirmPostCommodity", "CancelAuction" }
 
--- Per page: its main button, and what lets go of a post or a cancel the game blocked (it would wait 15 s for an answer)
+-- Per page: its main button, and what lets go of a post or a cancel the game blocked (nothing of it went out)
 local PAGES = {
     buy = { Button = function()
         local view = FM.AHPageView("buy")

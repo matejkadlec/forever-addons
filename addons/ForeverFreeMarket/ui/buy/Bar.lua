@@ -179,13 +179,17 @@ function FM.BuyListingLines(p, take, bonus, live, seen)
         end)
     end
     local units, cost = 0, 0
-    local takes = take and take.units or 0
+    local takes, before = take and take.units or 0, 0
+    for _, line in ipairs(lines) do -- the auction Buy tries again goes before cheaper ones
+        if take and take.first and line.auctionID == take.first then line.mark, takes = 1, takes - 1 end
+    end
     for _, line in ipairs(lines) do
         if line.state ~= "own" and not line.ghost then
-            local before = units
             units = units + line.qty
             cost = cost + line.qty * line.unit
-            if before < takes and line.qty > 0 and line.state ~= "unsure" then line.mark = math_min(line.qty, takes - before) end
+            local left = line.qty - (line.mark or 0) -- (a line can be several identical auctions)
+            if before < takes and left > 0 and line.state ~= "unsure" then line.mark = (line.mark or 0) + math_min(left, takes - before) end
+            before = before + left
         end
         line.sum, line.cost = units, cost
     end

@@ -15,7 +15,7 @@
 # its size then as its ceiling.
 
 addons/ForeverFreeMarket/core/Store.lua lines 1503
-addons/ForeverFreeMarket/scan/Ledger.lua lines 1939
+addons/ForeverFreeMarket/scan/Ledger.lua lines 1930
 addons/ForeverFreeMarket/scan/SearchQueue.lua lines 1308
 addons/ForeverFreeMarket/scan/Worth.lua lines 1865
 addons/ForeverFreeMarket/trade/calc/Pass.lua function FM.StartTrade 479
@@ -31,7 +31,7 @@ addons/ForeverFreeMarket/trade/picks/Plan.lua lines 1895
 addons/ForeverFreeMarket/trade/picks/Plan.lua upvalues Finished until FRV-1075
 addons/ForeverFreeMarket/trade/picks/Plan.lua function FM.PlanPass 1858
 addons/ForeverFreeMarket/ui/RowTips.lua lines 1311
-addons/ForeverFreeMarket/ui/Sell.lua lines 1580
+addons/ForeverFreeMarket/ui/Sell.lua lines 1527
 addons/ForeverFreeMarket/ui/Upgrades.lua lines 1641
 addons/ForeverFreeMarket/ui/table/Frame.lua function CreateTable 619
 addons/ForeverFreeMarket/ui/table/Tooltips.lua lines 1652

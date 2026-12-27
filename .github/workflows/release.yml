@@ -50,7 +50,8 @@ jobs:
   release:
     name: Release
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # The AddOn's own Lua tests run here too, and ForeverFreeMarket's are most of tests/run.sh (FRV-1184)
+    timeout-minutes: 25
     # One job per tag at a time: a second one waits, then finds the version on CurseForge and does nothing
     concurrency:
       group: release-${{ inputs.tag || github.ref_name }}${{ github.event_name != 'push' && inputs.release != true && '-dry-run' || '' }}

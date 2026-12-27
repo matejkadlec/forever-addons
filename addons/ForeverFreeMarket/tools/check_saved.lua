@@ -709,7 +709,7 @@ function Check.Plan(char, plan, out)
     local needs = tonumber(plan.pickNeed) or 0
     if budget and own > 0.5 and not again and needs > budget + 1 then
         local text = string.format("%s: the plan needs %s of a budget of %s", char, Money(needs), Money(budget))
-        -- a plan of a version before 1.240 can be over it by a pick that joined or grew since (pickEdit counts such changes;
+        -- a plan of a version before 1.241 can be over it by a pick that joined or grew since (pickEdit counts such changes;
         -- now the plan's own picks make room, FRV-1146), one of any version by a flip that an AH search let grow
         -- (FM.ReplanPicks in trade/calc/Light.lua). What waits (pickWait) alone is no reason: it can be anything
         if (tonumber(plan.pickEdit) or 0) > 0 then out:Note(text .. ": changed since it was made, not judged") else out:Bad(text) end
