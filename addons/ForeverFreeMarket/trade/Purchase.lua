@@ -38,7 +38,8 @@ local _, FM = ...
 --   * No purchase is started while the client keeps the message of your last click (FM.AHClickWaits, scan/AHClicks.lua): it
 --     keeps one, and this call would drop it
 --   * What was just bought leaves the listings shown before the next search says so (FM.PurchaseView)
---   * The purchase log needs nothing from here: trade/Cost.lua hears a commodity's confirm, scan/Search.lua a PlaceBid.
+--   * The purchase log hears a commodity's confirm and its answer by itself (trade/Cost.lua), scan/Search.lua a PlaceBid. Only
+--     a confirm that ends without its answer is told to it (ConfirmOver): the next answer is then the next purchase's
 --     R.buyLog keeps the last LOG_MAX attempts for looking into a problem (the units, the total shown, the quote, the
 --     auction IDs), not for any number
 -- A caller gives a table { key, owner, on, ... } and gets it back in on(purchase): stage = "quote", "click", "confirm" or
@@ -94,7 +95,8 @@ local BIDS_READ = 200    -- of the client's list of your bids
 --   both: "noanswer", "combat", "closed", "stopped" (you chose something else), "blocked", "error"
 
 -- pending = the purchase on its way; calling = the call on the stack; late = a commodity whose confirm got no answer
--- ({ p, at }; read with Late), p.other: the next answer may be another caller's; bids[auctionID] = an auction's purchase that ended without its own answer; quoteHold = until when a late
+-- ({ p, at }; read with Late), p.other: the next answer may be another caller's; lost = the last one that ended "lost" ({ p, at }), until
+-- another is started; bids[auctionID] = an auction's purchase that ended without its own answer; quoteHold = until when a late
 -- quote may come; tried[auctionID] = { p, key, bonus, how, at, fails }: a PlaceBid on it that did not end with it, how
 -- "gone", "refused", "noanswer" or "nottaken" while undecided (an answer decides whose search went out at at or later,
 -- GetTime), then "again"; fails: how often the server did not find it; bought[auctionID] =
@@ -232,9 +234,28 @@ function FM.PurchaseBlocked()
     return P.blocked
 end
 
+-- A commodity's confirm ended without its own answer: in the purchase log's queue (trade/Cost.lua) the next answer belongs to
+-- the next purchase first. bought (your gold told): logged now. asked false: the client dropped it, no answer can come
+local function ConfirmOver(p, bought, asked)
+    local sent = FM.ConfirmSent and p.confirmAt and FM.ConfirmSent(tostring(p.itemID), p.confirmAt)
+    if not sent or sent.over then return end
+    sent.over = true
+    if bought or asked == false then sent.total, sent.wait = nil, nil end -- (an answer after all logs nothing more)
+    if not bought then return end
+    FM.LogPurchase(sent.key, sent.qty, p.quote)
+    if FM.SnipeFollowShown then
+        local ok, err = pcall(FM.SnipeFollowShown, sent.key) -- (as trade/Cost.lua does after an answer)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
+end
+
 -- The commodity whose confirm got no answer, for LATE_ANSWER seconds
 local function Late()
-    if P.late and GetTime() - P.late.at >= LATE_ANSWER then P.late = nil end
+    local late = P.late
+    if late and GetTime() - late.at >= LATE_ANSWER then
+        P.late = nil
+        ConfirmOver(late.p)
+    end
     return P.late
 end
 
@@ -337,6 +358,7 @@ end
 
 -- Ends a commodity purchase that is not confirmed: the server's quote is given back
 local function Cancel(p, result)
+    if p.stage == "confirm" then ConfirmOver(p, false, result ~= "dropped" and result ~= "error" and result ~= "blocked") end
     if not p.answered or result == "stray" then P.quoteHold = GetTime() + QUOTE_HOLD end
     local ah = C_AuctionHouse
     if ah and ah.CancelCommoditiesPurchase then pcall(ah.CancelCommoditiesPurchase) end
@@ -412,6 +434,7 @@ local function Confirm(p)
     if p.took == "dropped" then return Cancel(p, "dropped") end
     After(CONFIRM_WAIT, p, "confirm", function()
         P.late = { p = p, at = GetTime() }
+        C_Timer.After(LATE_ANSWER + 0.1, Late) -- (its time is over also when nobody looks)
         Ended(p, "noanswer")
     end)
     Tell(p)
@@ -546,9 +569,13 @@ local function CommodityPaid(spent)
     end
     p.paid = true
     if p == P.pending then
-        After(PAID_WAIT, p, "confirm", function() Ended(p, "bought") end)
+        After(PAID_WAIT, p, "confirm", function()
+            ConfirmOver(p, true)
+            Ended(p, "bought")
+        end)
     else
         P.late = nil
+        ConfirmOver(p, true)
         Ended(p, "bought")
     end
     return true
@@ -649,6 +676,7 @@ if FM.OnAHRequest then
     FM.OnAHRequest(function(kind, call)
         local p = P.pending
         if kind == "buy" and P.calling ~= "bid" then P.otherBuy = GetTime() end
+        if call == "StartCommoditiesPurchase" or call == "ConfirmCommoditiesPurchase" then P.lost = nil end
         if call == "StartCommoditiesPurchase" and P.calling ~= "start" and p and p.kind == "c" and p.stage ~= "confirm" then
             LetGo(p)
         elseif call == "ConfirmCommoditiesPurchase" and P.calling ~= "confirm" and p and p.kind == "c" then
@@ -703,6 +731,14 @@ FM.On("COMMODITY_PURCHASE_SUCCEEDED", function()
     if late and not late.p.other then
         P.late = nil
         Ended(late.p, "bought")
+    end
+    -- its list and your gold said that it was not bought, and here is its answer after all: nobody asked for another since
+    local lost = P.lost
+    if lost and not late and GetTime() - lost.at < LATE_ANSWER then
+        P.lost = nil
+        local gold = FM.PlayerGold()
+        lost.p.paid = gold and lost.p.gold and gold < lost.p.gold or nil -- (else its gold still leaves)
+        Ended(lost.p, "bought")
     end
 end)
 
@@ -886,7 +922,8 @@ local function LateDecided(key, sent)
     if not p or p.key ~= key or p.other or p.unclear or sent < p.confirmAt + SETTLE then return end
     local gold = FM.PlayerGold()
     if not (gold and p.gold and gold >= p.gold) then return end
-    P.late = nil
+    P.late, P.lost = nil, { p = p, at = late.at }
+    ConfirmOver(p)
     Ended(p, "lost")
 end
 

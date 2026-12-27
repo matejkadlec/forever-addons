@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.244.0
+## 1.244.1
 
 - **Buying, Selling and Cancelling:** a click on a button that looks enabled now always does something: it goes to the Auction House, or the tab tells you why not. Until now some clicks were lost without a word
 - **Selling:** Post turns grey the moment the Auction House is busy, and a click that lands just then says "The AH was busy this instant: click again."

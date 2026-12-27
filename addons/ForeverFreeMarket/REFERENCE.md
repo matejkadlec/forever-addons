@@ -5471,7 +5471,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   * **A stackable item without an answer** in 15 s: nothing is said to be bought, and no purchase starts for 30 s more (60 s until
     1.243); the line counts them down, "the answer to an earlier purchase is late, at most 24 s more". It ends sooner when the
     outcome shows (1.244, FRV-1041): the answer itself, your gold less by exactly the price (bought), or a check of the item sent
-    after the purchase with your gold still there ("Nothing bought: no answer came, and your gold is still there."). The AH's
+    after the purchase with your gold still there ("No answer came, and your gold is still there: you can buy again."). One your
+    gold proves goes into the purchase log at once; after the others the next answer is the next purchase's. The AH's
     "bought" names no item: it counts for ours only in that time and while nobody else started a purchase since (1.240,
     FRV-1039; until then one made ten minutes later in Blizzard's window did). A call the game dropped was never asked: nothing
     waits for it

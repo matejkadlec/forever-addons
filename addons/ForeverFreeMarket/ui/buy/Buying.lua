@@ -320,7 +320,7 @@ local RESULT_TEXT = {
     expired = function(p) return "Nothing bought: the price of " .. Money(p.quote) .. " ran out before the second click." end,
     failed = function() return "Nothing bought: the AH refused it." end,
     other = function() return "Nothing bought: another window started a purchase." end,
-    lost = function() return "Nothing bought: no answer came, and your gold is still there." end,
+    lost = function() return "No answer came, and your gold is still there: you can buy again." end,
     dropped = function() return "The AH dropped it, click again." end,
     left = function(p) return "Nothing bought: the AH asked " .. Each(p.quote, p.units) .. ", more than the total shown." end,
     -- (a commodity's confirm: an auction's own texts below)

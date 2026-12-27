@@ -222,11 +222,18 @@ FM.On("COMMODITY_PRICE_UPDATED", function(_, totalPrice)
     end
 end)
 
--- the server's answer belongs to the oldest confirm still waiting (answers come in order)
+-- the server's answer belongs to the oldest confirm still waiting (answers come in order); over: one that ended without
+-- its answer (trade/Purchase.lua, FRV-1041) comes last
 local function NextPending()
-    local now = GetTime()
+    local now, at = GetTime(), 1
     while pending[1] and now - pending[1].at > PENDING_AGE do table_remove(pending, 1) end
-    return table_remove(pending, 1)
+    for i = #pending, 1, -1 do if not pending[i].over then at = i end end
+    return table_remove(pending, at)
+end
+
+-- The waiting confirm of an item that was called at that time (GetTime)
+function FM.ConfirmSent(key, at)
+    for _, p in ipairs(pending) do if p.key == key and p.at == at then return p end end
 end
 
 FM.On("COMMODITY_PURCHASE_SUCCEEDED", function()
