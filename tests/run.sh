@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs every test that needs no game client: the Lua tests (lua5.1), the feed service's parity
+# Runs every test that needs no game client: the Lua tests (lua5.1; the files beside each other, run_lua.py), the feed service's parity
 # test, the tests of its Market Data pack and of its several auction houses, and the parity tests of fm_analyze.py's reader of your listings, of its flip rule and of its
 # share that sells with its batches report (python3) on the shared fixtures in tests/fixtures/, the
 # tests of its reader of the monthly rollups and of merged records, of its waits report, of its holds,
@@ -9,7 +9,7 @@
 # (build_cooldowns.py), the Mining recipes generator (build_mining.py) and the PvP reward and enchant data
 # generators of ForeverPvPGearing (build_data.py, build_enchants.py), the crafting stations generator of
 # ForeverCraftQueue (build_stations.py), the tests of the comparison of a refactor's functions (scripts/same-code.py),
-# of the list of test files in tests/README.md and of the size rule of the AddOns' Lua files, and the tests of the issue labeler, the release script,
+# of the list of test files in tests/README.md, of the Lua files' runner (run_lua.py) and of the size rule of the AddOns' Lua files, and the tests of the issue labeler, the release script,
 # the daily releases and the release of the Market Data AddOn (python3).
 # Every part always runs;
 # the exit code is non-zero when any fails.
@@ -28,7 +28,7 @@ done
 status=0
 
 echo "== Lua tests"
-lua5.1 tests/run.lua tests/*/*_test.lua || status=1
+python3 -B tests/run_lua.py tests/*/*_test.lua || status=1
 
 echo "== Feed parity tests"
 python3 -B tests/feed/test_feed.py || status=1
@@ -99,6 +99,9 @@ python3 -B tests/tools/test_same_code.py || status=1
 
 echo "== Test files listed in the README"
 python3 -B tests/tools/test_readme.py || status=1
+
+echo "== Lua test runner tests"
+python3 -B tests/tools/test_run_lua.py || status=1
 
 echo "== Size limits of the AddOns' Lua files"
 python3 -B tests/tools/test_size_limits.py || status=1

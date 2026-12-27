@@ -1,4 +1,4 @@
--- Runs the Lua test files given as arguments (tests/run.sh passes every tests/*/*_test.lua).
+-- Runs the Lua test files given as arguments (tests/run_lua.py runs it once per file).
 -- Usage from the repository root: lua5.1 tests/run.lua tests/foreverfreemarket/diff_test.lua ...
 -- Exits with 1 when a test fails or no test file was given.
 

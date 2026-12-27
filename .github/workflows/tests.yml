@@ -15,8 +15,8 @@ jobs:
   tests:
     name: Tests
     runs-on: ubuntu-24.04
-    # A run took 8 to 10 minutes in December 2026. One that runs into the limit is cancelled, and the daily release
-    # sends nothing from a commit without a green run (FRV-1184)
+    # A run takes a few minutes (8 to 10 until FRV-1185) and grows with the tests. One that runs into the limit is
+    # cancelled, and the daily release sends nothing from a commit without a green run (FRV-1184)
     timeout-minutes: 25
     permissions:
       contents: read
