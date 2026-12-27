@@ -702,3 +702,29 @@ H.test("test AH: the full scan's list grows, is told of again, and can come unas
     w.Run(15)
     H.eq(#seen, 6, "the 15 minutes count from it")
 end)
+
+H.test("test AH: a lost request for the full scan starts no 15 minutes; an item's data comes after it was asked for", function()
+    local w = Gear({ seed = 33, replicates = true, itemData = 3 })
+    w.OtherPosts(GLADIUS, 5000, 1, "Other", { variant = BOAR })
+    w.OtherPosts(SACK, 700, 1, "Other", { listed = { noLink = true } })
+    w.notLoaded[GLADIUS], w.notLoaded[SACK] = true, "never"
+    w.nextLost.replicate = true
+    w.api.ReplicateItems()
+    w.Run(20)
+    H.eq(w.fired.REPLICATE_ITEM_LIST_UPDATE, nil, "lost")
+    w.api.ReplicateItems()
+    w.Run(20)
+    H.eq(w.api.GetNumReplicateItems(), 2, "the next one is answered")
+    local item = w.env.C_Item
+    H.same({ (w.api.GetReplicateItemInfo(0)), w.api.GetReplicateItemLink(0):match("%[.-%]"), item.IsItemDataCachedByID(GLADIUS) }, { "", "[]", false },
+        "no name yet, nor in its link")
+    H.eq(w.api.GetReplicateItemLink(1), nil, "no link at all")
+    item.RequestLoadItemDataByID(GLADIUS)
+    item.RequestLoadItemDataByID(SACK)
+    w.Run(2)
+    H.eq(w.fired.ITEM_DATA_LOAD_RESULT, nil, "not yet")
+    w.Run(2)
+    H.eq(w.fired.ITEM_DATA_LOAD_RESULT, 1, "one answer, the other item's never comes")
+    H.same({ (w.api.GetReplicateItemInfo(0)), w.api.GetReplicateItemLink(0), item.IsItemDataCachedByID(SACK) },
+        { "Gladius of the Boar", w.Link(GLADIUS, BOAR), false }, "its name and link")
+end)

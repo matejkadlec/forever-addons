@@ -21,51 +21,24 @@
 --   * the first automatic scan without a saved snapshot says in chat that it runs by itself, its repeat and where to
 --     change it; a scan stopped by closing the AH names the server's wait and, before the first snapshot, that nothing
 --     was saved (FRV-416)
--- The server's answers are faked here: what the live client sends is in-game QA.
+-- The Auction House is the shared test one (lib/test_ah.lua): its list comes seconds after the request and in parts, its
+-- throttle is busy while a message is on its way. What the live client sends is in-game QA.
 
 local H = require("harness")
+local AH = require("test_ah")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/AHTraffic.lua", "scan/DeepScan.lua",
     "core/SlashCommands.lua" }
+local HERB, SACK = 9001, 9101 -- a stackable good and one sold per auction
 
-local function Load()
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
+local function Load(options)
+    local o = { replicates = true, wholeSeconds = true, frame = 0.25 } -- (a quarter: the clock adds it up exactly)
+    for k, v in pairs(options or {}) do o[k] = v end
+    local w = AH.With(FILES, o)
+    local FM = w.FM
     FM.InitializeSavedData()
-    env.clock = 1795100000
-    -- tickers run when the test says so (env.Tick), each until it is cancelled
-    local tickers = {}
-    env.C_Timer.NewTicker = function(_, fn)
-        local t = { fn = fn }
-        function t:Cancel() self.cancelled = true end
-        tickers[#tickers + 1] = t
-        return t
-    end
-    function env.Tick()
-        local due = {}
-        for _, t in ipairs(tickers) do
-            if not t.cancelled then due[#due + 1] = t end
-        end
-        for _, t in ipairs(due) do
-            if not t.cancelled then t.fn() end
-        end
-    end
-    -- the AH: how often the full scan was asked for, the list it holds, the throttle
-    local ah = { asked = 0, n = 0, list = {}, ready = true }
-    ah.ReplicateItems = function() ah.asked = ah.asked + 1 end
-    ah.GetNumReplicateItems = function() return ah.n end
-    ah.GetReplicateItemInfo = function(index)
-        local e = ah.list[index + 1]
-        if not e then return nil end
-        return e.name, nil, e.count, nil, nil, nil, nil, nil, nil, e.buyout, nil, nil, nil, nil, nil, nil, e.id
-    end
-    ah.IsThrottledMessageSystemReady = function() return ah.ready end
-    ah.SendSearchQuery = function() end
-    ah.RefreshCommoditySearchResults = function() end
-    ah.RequestOwnedAuctionBidderInfo = function() return "" end
-    ah.QueryOwnedAuctions = function() end
-    ah.PostCommodity = function() end
-    env.C_AuctionHouse = ah
     FM.UpdateAHButton = function() end -- the button itself is ui/AHButton.lua
+    FM.IsGear = function() return false end -- trade/sources/ reads the client
     -- the snapshot is scan/Snapshot.lua's: here only what the deep scan hands it
     FM.saved = {}
     FM.NewSnapshot = function(source) return { source = source, n = 0 } end
@@ -75,8 +48,11 @@ local function Load()
         FM.saved[#FM.saved + 1] = snap
         done()
     end
-    return FM, env, ah
+    return FM, w.env, w
 end
+
+-- How often the full scan was asked for, by anyone
+local function Asked(w) return #w.Calls("ReplicateItems") end
 
 local function Has(text, part)
     return type(text) == "string" and text:find(part, 1, true) ~= nil
@@ -89,24 +65,29 @@ local function Printed(env, part)
     return false
 end
 
--- The server's list: n auctions (unreadable = the first ones have no item ID), in two updates
-local function Arrive(env, ah, n, unreadable)
-    ah.n = n
-    for i = 1, n do
-        ah.list[i] = { id = 1000 + i, count = 1, buyout = 100, name = "Item" }
-        if i <= (unreadable or 0) then ah.list[i].id = nil end
-    end
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+-- The Auction House has n auctions from now on (unreadable = the list has no item ID of the first ones)
+local function Auctions(w, n, unreadable)
+    local rows = {}
+    for i = 1, n do rows[i] = { 100, 1, listed = i <= (unreadable or 0) and { noItem = true } or nil } end
+    w.List(HERB, rows)
 end
 
--- The list stays quiet: the walk starts and the snapshot is saved
-local function Settle(env)
-    for _ = 1, 2 do
-        env.clock = env.clock + 2
-        env.Tick()
-    end
-    env.FlushTimers()
+-- Until the next update of the list comes, the first of a new list's
+local function Arrive(w)
+    local before = w.fired.REPLICATE_ITEM_LIST_UPDATE or 0
+    local came = w.Until(function() return (w.fired.REPLICATE_ITEM_LIST_UPDATE or 0) > before end, 90)
+    H.eq(came, true, "(an update of the list comes)")
+end
+
+-- Its other parts come, the list stays quiet: the walk starts and the snapshot is saved
+local function Settle(w)
+    w.Run(3)
+    H.eq(w.Until(function() return w.FM.deep.state == "idle" end, 30), true, "(the list is read)")
+end
+
+-- No answer comes: until the request gives up waiting
+local function GivesUp(w)
+    H.eq(w.Until(function() return w.FM.deep.state ~= "waiting" end, 70), true, "(it gives up)")
 end
 
 local function LastAttempt(FM)
@@ -120,31 +101,34 @@ local function Plain(line)
 end
 
 H.test("deep scan: it starts only with the AH open, and then once until the 15 minutes are over", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
+    Auctions(w, 3)
     FM.ahOpen = false
     H.eq(Has(FM.DeepScanRefusal(), "Open the Auction House first."), true, "closed AH")
     H.eq(FM.StartDeepScan(true), false, "nothing starts")
-    H.eq(ah.asked, 0, "nothing asked")
+    H.eq(Asked(w), 0, "nothing asked")
     H.eq(Has(env.printed[#env.printed], "Open the Auction House first."), true, "the chat says the same")
 
     FM.ahOpen = true
     H.eq(FM.DeepScanRefusal(), nil, "open AH, nothing running, never scanned: it may start")
     H.eq(FM.StartDeepScan(true), true, "a click starts it")
-    H.eq(ah.asked, 1, "the AH is free: the server is asked at once")
+    H.eq(Asked(w), 1, "the AH is free: the server is asked at once")
     H.eq(Has(FM.DeepScanRefusal(), "already running: waiting for the server's list"), true, "while it waits")
     H.eq(FM.StartDeepScan(true), false, "a second click starts nothing")
-    H.eq(ah.asked, 1, "still asked once")
+    H.eq(Asked(w), 1, "still asked once")
 
     local requested = env.clock
-    Arrive(env, ah, 3)
+    Arrive(w)
+    H.eq(env.clock > requested, true, "(the list comes later)")
     H.eq(FM.R().lastReplicateT, requested, "the answer starts the 15 minutes at the request")
-    Settle(env)
+    Settle(w)
     H.eq(#FM.saved, 1, "the list is saved")
     H.eq(FM.saved[1].source, "fm", "as a deep scan")
     H.eq(FM.saved[1].n, 3, "every auction")
     H.eq(FM.deep.state, "idle", "done")
-    H.eq(Has(FM.DeepScanRefusal(), "every 15 minutes, next one in 14:56"), true, "the server's 15 minutes: " .. tostring(FM.DeepScanRefusal()))
-    env.clock = requested + 15 * 60
+    w.Run(requested + 30 - env.clock)
+    H.eq(Has(FM.DeepScanRefusal(), "every 15 minutes, next one in 14:30"), true, "the server's 15 minutes: " .. tostring(FM.DeepScanRefusal()))
+    w.Run(requested + 15 * 60 - env.clock)
     H.eq(FM.DeepScanRefusal(), nil, "after 15 minutes it may start again")
 end)
 
@@ -163,27 +147,31 @@ H.test("deep scan: not while it reads or saves, nor while Auctionator runs its o
 end)
 
 H.test("deep scan: the request waits until the throttle is ready and a search has its answer (FRV-130)", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
     FM.ahOpen = true
-    ah.ready = false
+    w.Hold(true)
     H.eq(FM.StartDeepScan(true), true, "queued")
-    H.eq(ah.asked, 0, "not asked while the throttle is busy")
+    H.eq(Asked(w), 0, "not asked while the throttle is busy")
     H.eq(Printed(env, "Deep scan waits for the Auction House to be free:"), true, "a click says why it waits")
     H.eq(Has(FM.DeepScanRefusal(), "waits for the Auction House to be free: the AH's message throttle is busy"), true,
         "the button says why")
     H.eq(FM.DeepScanWantsAH(), true, "the sniper and the owned-auctions query hold back")
 
-    ah.ready = true
-    ah.SendSearchQuery() -- a search (Blizzard's, another AddOn's, the sniper's last one)
-    env.Tick()
-    H.eq(ah.asked, 0, "not while the search waits for its answer")
+    w.Hold(false)
+    -- a search (Blizzard's, another AddOn's, the sniper's last one) that leaves the throttle ready while it waits
+    local queued = env.clock
+    w.nextMute.search = 0.5
+    env.C_AuctionHouse.SendSearchQuery(env.C_AuctionHouse.MakeItemKey(HERB))
+    w.Run(0.25)
+    H.eq(FM.AHThrottleState(), "ready", "(the throttle is ready)")
+    H.eq(Asked(w), 0, "not while the search waits for its answer")
     H.eq(Has(FM.DeepScanRefusal(), "waiting for the answer to an item search"), true, tostring(FM.DeepScanRefusal()))
-    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
-    env.Tick()
-    H.eq(ah.asked, 0, "not in the second after a request")
-    env.clock = env.clock + 1
-    env.Tick()
-    H.eq(ah.asked, 1, "then it goes")
+    w.Run(0.5)
+    H.eq(w.fired.COMMODITY_SEARCH_RESULTS_UPDATED, 1, "(the search has its answer)")
+    H.eq(Asked(w), 0, "not in the second after a request")
+    w.Run(0.25)
+    H.eq(Asked(w), 1, "then it goes")
+    H.eq(w.Calls("ReplicateItems")[1].at, queued + 1, "a second after the search")
     local a = LastAttempt(FM)
     H.eq(a.how, "manual", "logged as the click's")
     H.eq(a.q, 1, "queued for a second")
@@ -194,127 +182,145 @@ H.test("deep scan: the request waits until the throttle is ready and a search ha
 end)
 
 H.test("deep scan: the owned-auctions query, a post and a post of several auctions hold it too; a lost answer not forever (FRV-130)", function()
-    local FM, env, ah = Load()
+    -- (every message here leaves the throttle ready while it waits, so its own rule is what holds the request)
+    local FM, env, w = Load({ multisell = "server" })
+    local ah = env.C_AuctionHouse
+    local function Slot(n) return env.ItemLocation:CreateFromBagAndSlot(0, n) end
+    w.Give(HERB, 1)
+    w.Give(SACK, 10)
     FM.ahOpen = true
     FM.HookAHTraffic()
+    w.nextMute.owned = 1.5
     ah.QueryOwnedAuctions({})
     FM.StartDeepScan(false)
-    H.eq(ah.asked, 0, "not while the owned-auctions query waits")
-    env.FireEvent("OWNED_AUCTIONS_UPDATED")
+    H.eq(Asked(w), 0, "not while the owned-auctions query waits")
     local loading = true
     FM.OwnedListLoading = function() return loading end -- scan/OwnedList.lua reads the list until it is complete
-    env.clock = env.clock + 2
-    env.Tick()
-    H.eq(ah.asked, 0, "not while the list still loads")
+    w.Run(1.25)
+    H.eq(Has(FM.DeepScanRefusal(), "waiting for the answer to the list of your auctions"), true, tostring(FM.DeepScanRefusal()))
+    w.Run(2)
+    H.eq(w.fired.OWNED_AUCTIONS_UPDATED, 1, "(the query has its answer)")
+    H.eq(Asked(w), 0, "not while the list still loads")
     H.eq(Has(FM.DeepScanRefusal(), "the list of your auctions is still loading"), true, tostring(FM.DeepScanRefusal()))
     loading = false
-    ah.PostCommodity()
-    env.clock = env.clock + 2
-    env.Tick()
-    H.eq(ah.asked, 0, "not while a post waits for its auction")
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 77)
-    env.FireEvent("AUCTION_MULTISELL_START", 3)
-    env.clock = env.clock + 2
-    env.Tick()
-    H.eq(ah.asked, 0, "not while several auctions are created")
-    env.FireEvent("AUCTION_MULTISELL_UPDATE", 3, 3)
-    ah.SendSearchQuery() -- its answer never comes
-    env.clock = env.clock + 4
-    env.Tick()
-    H.eq(ah.asked, 0, "a search without its answer holds it for a while")
-    env.clock = env.clock + 2
-    env.Tick()
-    H.eq(ah.asked, 1, "but not longer than 5 s")
+    w.nextMute.post = 4
+    ah.PostCommodity(Slot(1), 2, 1, 100)
+    w.Run(2)
+    H.eq(Asked(w), 0, "not while a post waits for its auction")
+    H.eq(Has(FM.DeepScanRefusal(), "waiting for the answer to a post"), true, tostring(FM.DeepScanRefusal()))
+    ah.PostItem(Slot(2), 2, 10, 900, 1000) -- ten auctions, created one by one
+    H.eq(w.Until(function() return #w.server.posted >= 8 end, 30), true, "(the first post and seven of the ten)")
+    H.eq(FM.AHThrottleState(), "ready", "(the throttle is ready)")
+    H.eq(Asked(w), 0, "not while several auctions are created")
+    H.eq(Has(FM.DeepScanRefusal(), "posting several auctions"), true, tostring(FM.DeepScanRefusal()))
+    w.nextMute.search = true -- its answer never comes
+    ah.SendSearchQuery(ah.MakeItemKey(HERB))
+    local searched = env.clock
+    w.Run(4)
+    H.eq(#w.server.posted, 11, "(every auction is there)")
+    H.eq(Asked(w), 0, "a search without its answer holds it for a while")
+    w.Run(2)
+    H.eq(Asked(w), 1, "but not longer than 5 s")
+    local after = w.Calls("ReplicateItems")[1].at - searched
+    H.eq(after >= 5 and after <= 5.25, true, "after 5 s, with the queue's next look: " .. after)
 end)
 
 H.test("deep scan: Blizzard's search refresh after a purchase and a bidder's name hold it too (FRV-130)", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
+    w.MyAuction(HERB, 200, 1, 8, { id = 77, bid = 100 })
+    w.OtherBids(77, 100)
     FM.ahOpen = true
     FM.HookAHTraffic()
-    ah.RefreshCommoditySearchResults(2589) -- the buy dialog closes after a purchase: Blizzard refreshes the list
+    w.nextMute.search = 3 -- (the throttle stays ready while it waits, as with the bidder's name below)
+    -- the buy dialog closes after a purchase: Blizzard refreshes the list
+    env.C_AuctionHouse.RefreshCommoditySearchResults(HERB)
     FM.StartDeepScan(false)
-    env.clock = env.clock + 2
-    env.Tick()
-    H.eq(ah.asked, 0, "not while the refresh waits for its results")
+    w.Run(2)
+    H.eq(Asked(w), 0, "not while the refresh waits for its results")
     H.eq(Has(FM.DeepScanRefusal(), "waiting for the answer to an item search"), true, tostring(FM.DeepScanRefusal()))
-    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
-    ah.RequestOwnedAuctionBidderInfo(77) -- the Auctions tab asks for a bidder's name
-    env.clock = env.clock + 2
-    env.Tick()
-    H.eq(ah.asked, 0, "not while a bidder's name is asked for")
-    env.FireEvent("OWNED_AUCTION_BIDDER_INFO_RECEIVED", 77, "Someone")
-    env.clock = env.clock + 2
-    env.Tick()
-    H.eq(ah.asked, 1, "then it goes")
+    w.nextMute.owned = 3
+    env.C_AuctionHouse.RequestOwnedAuctionBidderInfo(77) -- the Auctions tab asks for a bidder's name
+    w.Run(2)
+    H.eq(w.fired.COMMODITY_SEARCH_RESULTS_UPDATED, 1, "(the refresh has its results)")
+    H.eq(Asked(w), 0, "not while a bidder's name is asked for")
+    H.eq(Has(FM.DeepScanRefusal(), "waiting for the answer to a bidder's name"), true, tostring(FM.DeepScanRefusal()))
+    w.Run(2)
+    H.eq(w.fired.OWNED_AUCTION_BIDDER_INFO_RECEIVED, 1, "(the name is there)")
+    H.eq(Asked(w), 1, "then it goes")
 end)
 
 H.test("deep scan: no answer means again 90 s later, three times, then the 15 minutes from the last request (FRV-130)", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
     FM.ahOpen = true
+    w.nextLost.replicate = true
     H.eq(FM.StartDeepScan(false), true, "the automatic scan")
-    H.eq(ah.asked, 1, "asked")
+    H.eq(Asked(w), 1, "asked")
     H.eq(FM.R().lastReplicateT, 0, "a request alone starts no 15 minutes")
-    env.clock = env.clock + 61
-    env.Tick()
+    w.Run(60)
+    H.eq(FM.deep.state, "waiting", "60 s it waits")
+    GivesUp(w)
+    H.eq(env.clock - w.Calls("ReplicateItems")[1].at <= 61, true, "not longer")
     H.eq(FM.deep.state, "idle", "no answer in 60 s")
     H.eq(Printed(env, "no answer from the Auction House in 60 s"), true, "the chat says what happened")
     H.eq(Printed(env, "(try 2 of 4)"), true, "and which try comes")
     H.eq(Has(FM.DeepScanRefusal(), "tries again in 1:30 (try 2 of 4)"), true, tostring(FM.DeepScanRefusal()))
     H.eq(LastAttempt(FM).out, "none", "logged")
-    H.eq(LastAttempt(FM).next, env.clock + 90, "with its next try")
+    H.eq(LastAttempt(FM).next, FM.Now() + 90, "with its next try")
     FM.MaybeAutoDeepScan()
-    H.eq(ah.asked, 1, "the rescan waits for the retry")
+    H.eq(Asked(w), 1, "the rescan waits for the retry")
     for try = 2, 4 do
-        env.clock = env.clock + 90
-        env.FlushTimers()
-        H.eq(ah.asked, try, "try " .. try)
+        w.nextLost.replicate = true
+        w.Run(89)
+        H.eq(Asked(w), try - 1, "not before its 90 s")
+        w.Run(1)
+        H.eq(Asked(w), try, "try " .. try)
         H.eq(LastAttempt(FM).how, "retry", "a retry")
         H.eq(LastAttempt(FM).try, try, "its number")
-        env.clock = env.clock + 61
-        env.Tick()
+        GivesUp(w)
     end
-    local lastRequest = env.clock - 61
+    local lastRequest = math.floor(w.Calls("ReplicateItems")[4].at)
     H.eq(LastAttempt(FM).out, "gave", "the last try")
     H.eq(Printed(env, "no answer from the Auction House after 4 tries"), true, "the chat says it")
     H.eq(FM.R().lastReplicateT, lastRequest, "the 15 minutes count from the last request")
-    H.eq(Has(FM.DeepScanRefusal(), "next one in 13:59"), true, tostring(FM.DeepScanRefusal()))
-    env.FlushTimers()
-    H.eq(ah.asked, 4, "no fifth try")
+    w.Run(lastRequest + 70 - env.clock)
+    H.eq(Has(FM.DeepScanRefusal(), "next one in 13:50"), true, tostring(FM.DeepScanRefusal()))
+    w.Run(120)
+    H.eq(Asked(w), 4, "no fifth try")
 end)
 
 H.test("deep scan: a list after the request gave up waiting is its late answer: saved, no retry (FRV-130)", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
+    Auctions(w, 4)
     FM.ahOpen = true
+    w.nextLate.replicate = 80
     FM.StartDeepScan(false)
     local requested = env.clock
-    env.clock = env.clock + 61
-    env.Tick()
+    GivesUp(w)
     H.eq(LastAttempt(FM).out, "none", "no answer in time")
-    env.clock = env.clock + 20
-    Arrive(env, ah, 4)
-    Settle(env)
+    Arrive(w)
+    Settle(w)
     H.eq(#FM.saved, 1, "the late list is saved")
     H.eq(FM.saved[1].source, "fm", "as our deep scan")
     H.eq(FM.R().lastReplicateT, requested, "the 15 minutes from its request")
     H.eq(LastAttempt(FM).how, "late", "logged as a late answer")
     H.eq(LastAttempt(FM).req, requested, "to that request")
-    env.clock = env.clock + 90
-    env.FlushTimers()
-    H.eq(ah.asked, 1, "the retry is off")
+    w.Run(90) -- past the retry's time
+    H.eq(Asked(w), 1, "the retry is off")
 end)
 
 H.test("deep scan: another AddOn's full scan starts the 15 minutes and is saved; ours does not ask inside them (FRV-130)", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
+    Auctions(w, 5)
     FM.GetSettings().autoDeepScan = false
     FM.ahOpen = true
-    env.FireEvent("AUCTION_HOUSE_SHOW") -- the hooks
+    w.Fire("AUCTION_HOUSE_SHOW") -- the hooks
     local called = env.clock
-    ah.ReplicateItems() -- another AddOn
+    env.C_AuctionHouse.ReplicateItems() -- another AddOn
     H.eq(Has(FM.DeepScanRefusal(), "Another AddOn asked for the full list"), true, tostring(FM.DeepScanRefusal()))
     H.eq(FM.R().lastReplicateT, 0, "its request alone starts nothing yet")
-    Arrive(env, ah, 5)
+    Arrive(w)
     H.eq(FM.R().lastReplicateT, called, "its list starts the 15 minutes at its call")
-    Settle(env)
+    Settle(w)
     H.eq(#FM.saved, 1, "its list is saved")
     H.eq(FM.saved[1].source, "rep", "as another AddOn's full scan")
     H.eq(LastAttempt(FM).how, "addon", "logged")
@@ -322,24 +328,24 @@ H.test("deep scan: another AddOn's full scan starts the 15 minutes and is saved;
     H.eq(Has(FM.DeepScanRefusal(), "Another AddOn's full scan used the server's 15 minutes"), true, tostring(FM.DeepScanRefusal()))
     FM.GetSettings().autoDeepScan = true
     FM.MaybeAutoDeepScan()
-    H.eq(ah.asked, 1, "ours does not ask inside its 15 minutes")
+    H.eq(Asked(w), 1, "ours does not ask inside its 15 minutes")
 
-    ah.ReplicateItems() -- once more inside them
+    env.C_AuctionHouse.ReplicateItems() -- once more inside them
     H.eq(LastAttempt(FM).out, "inwin", "noted, no list expected")
     H.eq(FM.deep.state, "idle", "nothing waits for it")
 end)
 
 H.test("deep scan: another AddOn's call takes the place of our queued request; without a list nothing is held (FRV-130)", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
     FM.ahOpen = true
-    env.FireEvent("AUCTION_HOUSE_SHOW") -- the automatic scan queued, 4 s before it may go
+    w.Fire("AUCTION_HOUSE_SHOW") -- the automatic scan queued, 4 s before it may go
     H.eq(FM.deep.state, "queued", "queued as the AH opens")
     H.eq(Has(FM.DeepScanRefusal(), "the Auction House just opened"), true, tostring(FM.DeepScanRefusal()))
     H.eq(FM.DeepScanWantsAH(), false, "the first seconds belong to the others")
-    ah.ReplicateItems() -- another AddOn is quicker
+    w.nextLost.replicate = true
+    env.C_AuctionHouse.ReplicateItems() -- another AddOn is quicker
     H.eq(FM.deep.state, "waiting", "ours gives way and reads theirs")
-    env.clock = env.clock + 61
-    env.Tick()
+    GivesUp(w)
     H.eq(LastAttempt(FM).out, "nolist", "its request got no list")
     H.eq(FM.R().lastReplicateT, 0, "the 15 minutes did not start")
     H.eq(FM.DeepScanRefusal(), nil, "ours may go")
@@ -347,46 +353,50 @@ H.test("deep scan: another AddOn's call takes the place of our queued request; w
 end)
 
 H.test("deep scan: the automatic scan waits 4 s after the AH opens, then goes (FRV-130)", function()
-    local FM, env, ah = Load()
-    env.FireEvent("AUCTION_HOUSE_SHOW")
-    env.clock = env.clock + 2
-    env.Tick()
-    H.eq(ah.asked, 0, "not in the first seconds")
-    env.clock = env.clock + 2
-    env.Tick()
-    H.eq(ah.asked, 1, "then it goes")
+    local FM, _, w = Load()
+    w.Fire("AUCTION_HOUSE_SHOW")
+    w.Run(3.875)
+    H.eq(Asked(w), 0, "not in the first seconds")
+    w.Run(0.125)
+    H.eq(Asked(w), 1, "then it goes")
     H.eq(FM.DeepScanWantsAH(), true, "and holds the AH while it waits for the server")
 end)
 
 H.test("deep scan: a list nobody here asked for is saved when it arrives in steps, never inside the 15 minutes (FRV-130)", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
+    Auctions(w, 4)
     FM.ahOpen = true
-    ah.n = 4
-    for i = 1, 4 do ah.list[i] = { id = 1000 + i, count = 1, buyout = 100, name = "Item" } end
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE") -- one update only: perhaps the list read already
-    Settle(env)
+    w.o.fullSteps = 1
+    w.FullComes() -- one update only: perhaps the list read already
+    Arrive(w)
+    Settle(w)
     H.eq(#FM.saved, 0, "one update is not taken for a full scan")
     H.eq(LastAttempt(FM).out, "one", "noted")
     H.eq(FM.R().lastReplicateT, 0, "no 15 minutes from it")
 
-    local arrived = env.clock
-    Arrive(env, ah, 6)
-    Settle(env)
+    Auctions(w, 6)
+    w.o.fullSteps = 3
+    w.FullComes()
+    Arrive(w)
+    local arrived = FM.Now()
+    Settle(w)
     H.eq(#FM.saved, 1, "a list that arrives in steps is saved")
     H.eq(FM.saved[1].source, "rep", "as another AddOn's")
     H.eq(LastAttempt(FM).how, "list", "logged")
     H.eq(FM.R().lastReplicateT, arrived, "the 15 minutes from its arrival")
 
     local logged = #FM.R().scanLog
-    Arrive(env, ah, 7) -- the list read already, its count still changing (a walk cut off while it changed)
-    Settle(env)
+    Auctions(w, 7)
+    w.FullComes() -- the list read already, its count still changing (a walk cut off while it changed)
+    Arrive(w)
+    Settle(w)
     H.eq(#FM.saved, 1, "inside the 15 minutes an update belongs to the list read already")
     H.eq(#FM.R().scanLog, logged, "and makes no attempt")
     -- after them an update with the count it had last is still that list's (FRV-484)
-    env.clock = arrived + 15 * 60
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
-    Settle(env)
+    w.Run(arrived + 15 * 60 + 1 - env.clock)
+    w.FullAgain(2)
+    Arrive(w)
+    Settle(w)
     H.eq(#FM.saved, 1, "not read again")
     H.eq(LastAttempt(FM).how, "old", "logged as the list read already")
     H.eq(LastAttempt(FM).n, 7, "with the count it had last")
@@ -397,22 +407,21 @@ end)
 -- minutes (the maintainer's scan log of 2026-12-10: a "list nobody here asked for" right as they ended, with exactly
 -- the auctions of the list read 15 minutes before, blocked the next deep scan for 15 minutes and saved nothing)
 H.test("deep scan: an update of the list read already, after the 15 minutes, is no new full scan (FRV-484)", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
+    Auctions(w, 5)
     FM.GetSettings().autoDeepScan = false
     FM.ahOpen = true
     local requested = env.clock
     FM.StartDeepScan(true)
-    Arrive(env, ah, 5)
-    Settle(env)
+    Arrive(w)
+    Settle(w)
     H.eq(#FM.saved, 1, "our deep scan is saved")
+    local read = FM.Now()
     local logged = #FM.R().scanLog
     -- its updates keep coming every few seconds, up to the end of the 15 minutes and after it
-    while env.clock < requested + 15 * 60 + 30 do
-        env.clock = env.clock + 5
-        env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
-        env.Tick()
-    end
-    env.FlushTimers()
+    local left = requested + 15 * 60 + 30 - env.clock
+    w.FullAgain(math.floor(left / 5), 5)
+    w.Run(left)
     H.eq(#FM.saved, 1, "nothing read or saved again")
     H.eq(FM.deep.state, "idle", "nothing waits for a list")
     H.eq(FM.R().lastReplicateT, requested, "the 15 minutes did not start again")
@@ -424,7 +433,7 @@ H.test("deep scan: an update of the list read already, after the 15 minutes, is 
     H.eq(a.out, "old", "taken for no new full scan")
     H.eq(a.n, 5, "with its auctions")
     H.eq(a.gap, 5, "and the seconds since its previous update")
-    H.eq(a.of ~= nil and a.of <= requested + 4, true, "the list it belongs to: " .. tostring(a.of))
+    H.eq(a.of ~= nil and a.of >= requested and a.of <= read, true, "the list it belongs to: " .. tostring(a.of))
     local line = Plain(FM.DescribeScanAttempt(a))
     H.eq(Has(line, "an update of the list read already: the same 5 auctions as the list of"), true, line)
     H.eq(Has(line, "no new full scan: the 15 minutes did not start"), true, line)
@@ -432,18 +441,18 @@ H.test("deep scan: an update of the list read already, after the 15 minutes, is 
     H.eq(Has(line, "nobody here asked"), false, line)
 
     -- our next request: the old list's updates that keep coming are no answer, the new list is
-    local again = env.clock
+    Auctions(w, 7)
+    w.nextLate.replicate = 3
+    local again = FM.Now()
     FM.StartDeepScan(true)
-    H.eq(ah.asked, 2, "asked")
-    env.clock = env.clock + 1
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
-    env.Tick()
+    H.eq(Asked(w), 2, "asked")
+    w.FullAgain(2, 1)
+    w.Run(2.5)
     H.eq(FM.deep.state, "waiting", "it still waits for its list")
     H.eq(FM.R().lastReplicateT, requested, "no answer yet: the 15 minutes did not start")
-    Arrive(env, ah, 7)
+    Arrive(w)
     H.eq(FM.R().lastReplicateT, again, "the new list starts them at the request")
-    Settle(env)
+    Settle(w)
     H.eq(#FM.saved, 2, "and is saved")
     H.eq(FM.saved[2].n, 7, "with every auction of it")
     a = LastAttempt(FM)
@@ -453,18 +462,22 @@ H.test("deep scan: an update of the list read already, after the 15 minutes, is 
 end)
 
 H.test("deep scan: after a /reload the scan log names the list the client holds (FRV-484)", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
+    Auctions(w, 5)
     FM.GetSettings().autoDeepScan = false
-    FM.ahOpen = true
-    -- the session before the /reload read a list of 5 auctions; its 15 minutes ended a minute ago
-    local read = env.clock - 16 * 60
+    -- the session before the /reload read a list of 5 auctions, which the client still holds; its 15 minutes ended a minute ago
+    -- (with the AH closed this session's AddOn hears nothing of that list)
+    local read = env.clock
+    w.FullComes()
+    w.Run(16 * 60)
+    H.eq(env.C_AuctionHouse.GetNumReplicateItems(), 5, "(the client holds it)")
+    H.eq(FM.R().scanLog, nil, "(and this session saw none of it)")
     FM.R().scanLog = { { t = read, how = "manual", out = "ok", n = 5 } }
     FM.R().lastReplicateT, FM.R().lastReplicateBy = read, "fm"
-    ah.n = 5
-    for i = 1, 5 do ah.list[i] = { id = 1000 + i, count = 1, buyout = 100, name = "Item" } end
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
-    Settle(env)
+    FM.ahOpen = true
+    w.FullAgain(2)
+    Arrive(w)
+    Settle(w)
     H.eq(#FM.saved, 0, "not read as a new list")
     H.eq(FM.R().lastReplicateT, read, "no new 15 minutes")
     H.eq(LastAttempt(FM).how, "old", "logged as the list read already")
@@ -472,45 +485,53 @@ H.test("deep scan: after a /reload the scan log names the list the client holds 
     H.eq(FM.DeepScanRefusal(), nil, "a deep scan may start")
 
     -- a list with another count is still a new one
-    Arrive(env, ah, 6)
-    Settle(env)
+    Auctions(w, 6)
+    w.FullComes()
+    Arrive(w)
+    Settle(w)
     H.eq(#FM.saved, 1, "saved")
     H.eq(LastAttempt(FM).how, "list", "as a list nobody here asked for")
 end)
 
 H.test("deep scan: once the old list's updates stopped, a request's answer with its count is taken (FRV-484)", function()
-    local FM, env, ah = Load()
+    local FM, _, w = Load()
+    Auctions(w, 5)
     FM.GetSettings().autoDeepScan = false
     FM.ahOpen = true
     FM.StartDeepScan(true)
-    Arrive(env, ah, 5)
-    Settle(env)
-    -- a quiet AH: the next list has the same auctions, and the old list's updates ended long ago
-    env.clock = env.clock + 15 * 60
-    local again = env.clock
+    Arrive(w)
+    Settle(w)
+    -- a quiet AH: the next list has the same auctions, at its first update already, and the old list's updates ended long ago
+    w.Run(15 * 60)
+    w.o.fullSteps = 1
+    local again = FM.Now()
     FM.StartDeepScan(true)
-    Arrive(env, ah, 5)
+    Arrive(w)
     H.eq(FM.R().lastReplicateT, again, "taken for the answer")
-    Settle(env)
+    Settle(w)
     H.eq(#FM.saved, 2, "and saved")
 end)
 
 H.test("deep scan: after the 15 minutes another AddOn's new list or call is still read and saved (FRV-484, FRV-130)", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
+    Auctions(w, 5)
     FM.GetSettings().autoDeepScan = false
     FM.ahOpen = true
     FM.StartDeepScan(true)
-    Arrive(env, ah, 5)
-    Settle(env)
-    env.clock = env.clock + 15 * 60
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE") -- the old list's, right after the 15 minutes
+    Arrive(w)
+    Settle(w)
+    w.Run(15 * 60)
+    w.FullAgain() -- the old list's, right after the 15 minutes
+    Arrive(w)
     H.eq(LastAttempt(FM).how, "old", "taken for the list read already")
 
     -- a list with another count that nobody here asked for: a new full scan
-    env.clock = env.clock + 1
-    local arrived = env.clock
-    Arrive(env, ah, 6)
-    Settle(env)
+    Auctions(w, 6)
+    w.Run(0.875)
+    w.FullComes()
+    Arrive(w)
+    local arrived = FM.Now()
+    Settle(w)
     H.eq(#FM.saved, 2, "saved")
     H.eq(FM.saved[2].source, "rep", "as another AddOn's")
     local a = LastAttempt(FM)
@@ -523,48 +544,50 @@ H.test("deep scan: after the 15 minutes another AddOn's new list or call is stil
     H.eq(FM.R().lastReplicateBy, "rep", "another AddOn's")
 
     -- another AddOn's call after them: the old list's updates are passed over until its list comes
-    env.clock = env.clock + 15 * 60
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
-    local called = env.clock
-    ah.ReplicateItems()
+    w.Run(15 * 60)
+    w.FullAgain()
+    Arrive(w)
+    Auctions(w, 8)
+    w.nextLate.replicate = 4
+    local called = FM.Now()
+    env.C_AuctionHouse.ReplicateItems()
     H.eq(FM.deep.state, "waiting", "its list is awaited")
-    env.clock = env.clock + 2
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+    w.FullAgain(1, 2)
+    Arrive(w)
     H.eq(FM.R().lastReplicateT, arrived, "an update of the old list is not its answer")
-    Arrive(env, ah, 8)
+    Arrive(w)
     H.eq(FM.R().lastReplicateT, called, "its list starts the 15 minutes at its call")
-    Settle(env)
+    Settle(w)
     H.eq(#FM.saved, 3, "and is saved")
     H.eq(LastAttempt(FM).how, "addon", "as another AddOn's call")
     H.eq(LastAttempt(FM).old, 1, "with the update passed over")
 end)
 
 H.test("deep scan: an update of the list read already is no late answer; the late list still is (FRV-484, FRV-130)", function()
-    local FM, env, ah = Load()
+    local FM, _, w = Load()
+    Auctions(w, 5)
     FM.GetSettings().autoDeepScan = false
     FM.ahOpen = true
     FM.StartDeepScan(true)
-    Arrive(env, ah, 5)
-    Settle(env)
-    env.clock = env.clock + 15 * 60
-    local requested = env.clock
+    Arrive(w)
+    Settle(w)
+    w.Run(15 * 60)
+    Auctions(w, 6)
+    local requested = FM.Now()
+    w.nextLate.replicate = 80
     FM.StartDeepScan(true)
-    env.clock = env.clock + 61
-    env.Tick()
+    GivesUp(w)
     H.eq(LastAttempt(FM).out, "none", "no answer in time")
-    env.clock = env.clock + 10
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE") -- the old list's
-    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
-    for _ = 1, 2 do
-        env.clock = env.clock + 2
-        env.Tick()
-    end
+    w.Run(10)
+    w.FullAgain(2) -- the old list's
+    Arrive(w)
+    w.Run(4)
     H.eq(FM.deep.state, "idle", "not taken for the late answer")
     H.eq(#FM.saved, 1, "nothing saved")
     H.eq(LastAttempt(FM).how, "old", "logged as the list read already")
 
-    Arrive(env, ah, 6)
-    Settle(env)
+    Arrive(w)
+    Settle(w)
     H.eq(#FM.saved, 2, "the late list is saved")
     H.eq(FM.saved[2].source, "fm", "as our deep scan")
     H.eq(LastAttempt(FM).how, "late", "logged as the late answer")
@@ -573,54 +596,54 @@ H.test("deep scan: an update of the list read already is no late answer; the lat
 end)
 
 H.test("deep scan: another AddOn's list is saved only when it could be read completely, ours always (FRV-130)", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
+    Auctions(w, 100, 2)
     FM.GetSettings().autoDeepScan = false
     FM.ahOpen = true
-    env.FireEvent("AUCTION_HOUSE_SHOW")
-    ah.ReplicateItems()
-    Arrive(env, ah, 100, 2)
-    Settle(env)
+    w.Fire("AUCTION_HOUSE_SHOW")
+    env.C_AuctionHouse.ReplicateItems()
+    Arrive(w)
+    Settle(w)
     H.eq(#FM.saved, 0, "98 of 100 readable: not saved")
     H.eq(LastAttempt(FM).out, "part", "logged")
     H.eq(LastAttempt(FM).read, 98, "with what was read")
 
-    env.clock = env.clock + 15 * 60
+    w.Run(15 * 60)
     FM.StartDeepScan(true)
-    Arrive(env, ah, 100, 2)
-    Settle(env)
+    Arrive(w)
+    Settle(w)
     H.eq(#FM.saved, 1, "ours is saved all the same")
     H.eq(FM.saved[1].n, 98, "with the auctions it could read")
 end)
 
 H.test("deep scan: closing the AH ends a queued or waiting request and the retries (FRV-130)", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
     FM.ahOpen = true
-    ah.ready = false
+    w.Hold(true)
     FM.StartDeepScan(false)
-    env.clock = env.clock + 3
-    env.Tick()
+    w.Run(3)
     FM.ahOpen = false
-    env.FireEvent("AUCTION_HOUSE_CLOSED")
+    w.Fire("AUCTION_HOUSE_CLOSED")
     H.eq(FM.deep.state, "idle", "the queue ends")
     H.eq(LastAttempt(FM).out, "qclosed", "logged: the AH was never free")
     H.eq(Has(LastAttempt(FM).busy, "throttle is busy"), true, "with why")
 
-    ah.ready = true
+    w.Hold(false)
     FM.ahOpen = true
+    w.nextLost.replicate = true
     FM.StartDeepScan(false)
-    env.clock = env.clock + 61
-    env.Tick()
+    GivesUp(w)
     H.eq(FM.deep.retries, 1, "a retry waits")
     FM.ahOpen = false
-    env.FireEvent("AUCTION_HOUSE_CLOSED")
+    w.Fire("AUCTION_HOUSE_CLOSED")
     FM.ahOpen = true
     H.eq(FM.DeepScanRefusal(), nil, "a new visit starts afresh")
-    env.FlushTimers()
-    H.eq(ah.asked, 1, "the old retry does not fire")
+    w.Run(100)
+    H.eq(Asked(w), 1, "the old retry does not fire")
 
     FM.StartDeepScan(false)
     FM.ahOpen = false
-    env.FireEvent("AUCTION_HOUSE_CLOSED")
+    w.Fire("AUCTION_HOUSE_CLOSED")
     H.eq(LastAttempt(FM).out, "closed", "a request waiting for its list ends")
     H.eq(Printed(env, "Deep scan stopped: the Auction House was closed"), true, "the chat says it")
 end)
@@ -639,27 +662,30 @@ local function Lines(env, part)
     return list
 end
 
--- A scan started by hand or by itself, with the switch on or off; saved, or cut off by closing the AH
+-- A scan started by hand or by itself, with the switch on or off; saved, or cut off by closing the AH 20 s after its request
 local function OneScan(manual, switch, closed)
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
+    Auctions(w, 3)
     FM.GetSettings().chatSummary = switch
     if manual then
         FM.ahOpen = true
         FM.StartDeepScan(true)
     else
-        env.FireEvent("AUCTION_HOUSE_SHOW")
-        env.clock = env.clock + 4
-        env.Tick()
+        w.Fire("AUCTION_HOUSE_SHOW")
+        w.Run(4)
     end
-    H.eq(ah.asked, 1, "the scan goes")
-    Arrive(env, ah, 3)
+    H.eq(Asked(w), 1, "the scan goes")
+    local requested = env.clock
+    Arrive(w)
     if closed then
-        env.clock = env.clock + 20
-        env.FireEvent("AUCTION_HOUSE_CLOSED")
+        w.FullAgain(20, 1) -- the list never stays quiet: it is not read yet
+        w.Run(requested + 20 - env.clock)
+        H.eq(FM.deep.state, "waiting", "(not read yet)")
+        w.Fire("AUCTION_HOUSE_CLOSED")
     else
-        Settle(env)
+        Settle(w)
     end
-    return FM, env
+    return FM, env, w
 end
 
 H.test("deep scan: a scan you start says started and stopped, with the chat lines for automatic scans on or off", function()
@@ -694,72 +720,72 @@ end)
 H.test("deep scan: a retry keeps who started the scan; a real failure is red whatever the switch says", function()
     for _, manual in ipairs({ true, false }) do
         local what = manual and "yours: " or "automatic: "
-        local FM, env, ah = Load()
+        local FM, env, w = Load()
+        Auctions(w, 3)
         FM.GetSettings().chatSummary = false
+        w.nextLost.replicate = true
         if manual then
             FM.ahOpen = true
             FM.StartDeepScan(true)
         else
-            env.FireEvent("AUCTION_HOUSE_SHOW")
-            env.clock = env.clock + 4
-            env.Tick()
+            w.Fire("AUCTION_HOUSE_SHOW")
+            w.Run(4)
         end
         -- no answer: the retries, until one is answered
-        env.clock = env.clock + 61
-        env.Tick()
+        GivesUp(w)
         H.eq(#Lines(env, RED) > 0, true, what .. "no answer is an error line")
         local before = #Lines(env, "Deep scan started")
-        env.clock = env.clock + 15 * 60 + 60
-        env.FlushTimers()
-        env.Tick()
-        H.eq(ah.asked, 2, what .. "asked again")
+        w.Run(90)
+        H.eq(Asked(w), 2, what .. "asked again")
         H.eq(#Lines(env, "Deep scan started"), manual and before + 1 or 0, what .. "its started line")
-        Arrive(env, ah, 3)
-        Settle(env)
+        Arrive(w)
+        Settle(w)
         H.eq(FM.saved[1] and FM.saved[1].byPlayer, manual or nil, what .. "the snapshot's owner")
     end
 end)
 
 H.test("deep scan: a later automatic scan is no first one, its stop does not say that nothing was saved (FRV-416)", function()
-    local FM, env, ah = OneScan(true, true)
+    local FM, env, w = OneScan(true, true)
     FM.R().last = { t = FM.Now(), fp = {} } -- scan/Snapshot.lua saves it (stubbed here)
-    env.clock = env.clock + 15 * 60
+    w.Run(15 * 60)
     FM.ahOpen = true
     FM.MaybeAutoDeepScan()
-    ah = env.C_AuctionHouse
-    H.eq(ah.asked, 2, "the automatic scan")
-    Arrive(env, ah, 3)
-    Settle(env)
+    H.eq(Asked(w), 2, "the automatic scan")
+    Arrive(w)
+    Settle(w)
     H.same({ FM.saved[2].byPlayer, FM.saved[2].firstAuto }, {}, "neither yours nor the first")
-    env.clock = env.clock + 15 * 60
+    w.Run(15 * 60)
+    w.nextLate.replicate = 5
     FM.MaybeAutoDeepScan()
-    Arrive(env, ah, 3)
-    env.FireEvent("AUCTION_HOUSE_CLOSED")
+    Arrive(w)
+    w.Fire("AUCTION_HOUSE_CLOSED") -- 5 s after its request
     local line = env.printed[#env.printed]
-    H.eq(Has(line, "Deep scan stopped: the Auction House was closed. The server allows the next one in 15:00."), true, line)
+    H.eq(Has(line, "Deep scan stopped: the Auction House was closed. The server allows the next one in 14:55."), true, line)
     H.eq(Has(line, "Nothing was saved"), false, "a snapshot is saved")
-    H.eq(FM.DeepScanNextIn(), "15:00", "the time the marketplace names away from the AH")
+    H.eq(FM.DeepScanNextIn(), "14:55", "the time the marketplace names away from the AH")
     FM.ahOpen = true
-    H.same({ Has(FM.DeepScanRefusal(), "next one in 15:00"), (select(2, FM.DeepScanRefusal())) }, { true, "window" },
+    H.same({ Has(FM.DeepScanRefusal(), "next one in 14:55"), (select(2, FM.DeepScanRefusal())) }, { true, "window" },
         "the AH's button names the same")
 end)
 
 H.test("deep scan: /ffm scanlog prints the last attempts with their state and outcome; 50 are kept (FRV-130)", function()
-    local FM, env, ah = Load()
+    local FM, env, w = Load()
+    local ah = env.C_AuctionHouse
+    Auctions(w, 3)
     FM.ahOpen = true
     FM.HookAHTraffic()
-    ah.SendSearchQuery()
-    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
-    env.clock = env.clock + 1
+    w.nextLate.search = 0.25
+    ah.SendSearchQuery(ah.MakeItemKey(HERB))
+    w.Run(1)
+    w.nextLost.replicate = true
     FM.StartDeepScan(false)
-    env.FireEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_SENT")
-    ah.SendSearchQuery() -- someone searches while it waits
-    env.clock = env.clock + 61
-    env.Tick()
-    env.clock = env.clock + 90
-    env.FlushTimers()
-    Arrive(env, ah, 3)
-    Settle(env)
+    H.eq(Asked(w), 1, "(asked at once)")
+    w.Run(10)
+    ah.SendSearchQuery(ah.MakeItemKey(HERB)) -- someone searches while it waits
+    GivesUp(w)
+    w.Run(90)
+    Arrive(w)
+    Settle(w)
     env.printed = {}
     FM.PrintScanLog()
     local text = (table.concat(env.printed, "\n"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
@@ -772,12 +798,15 @@ H.test("deep scan: /ffm scanlog prints the last attempts with their state and ou
     H.eq(Has(text, "retry, try 2: saved, 3 auctions"), true, "the retry's outcome")
     H.eq(Has(text, "Now:"), true, "and what it does now")
 
+    Auctions(w, 1)
+    w.o.frame = 5 -- (15 hours: seconds do not matter here)
     for _ = 1, 60 do
-        env.clock = env.clock + 15 * 60
+        w.Run(15 * 60)
         FM.StartDeepScan(false)
-        Arrive(env, ah, 1)
-        Settle(env)
+        Arrive(w)
+        Settle(w)
     end
+    H.eq(Asked(w), 62, "(60 more scans)")
     H.eq(#FM.R().scanLog, 50, "the last 50 attempts are kept")
 end)
 
