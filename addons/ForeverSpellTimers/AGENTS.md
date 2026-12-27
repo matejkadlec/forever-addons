@@ -97,4 +97,4 @@ A line under the bars for each buff that is missing, wrong or about to run out.
 
 - `ForeverSpellTimersSettings` (account): the declared settings as All characters use them, and `characters` with the sets of characters with their own. The places of the bars, the helper's text and the reminders, and `timingLog` (`/fst debug timing`), are one for the account: they are not declared
 - `ForeverSpellTimersSealLog` (per character): the seal meter's log, at most 200 fights; its fields are described at the top of `SealLog.lua`
-- `ForeverSpellTimersCharacter` (per character): what the character remembers of its pet and its Soulstone
+- `ForeverSpellTimersCharacter` (per character): what the character remembers of its pet and its Soulstone, and `durations`, the times of spells read from the client that differ from the usual ones (`ns.LearnDuration`)

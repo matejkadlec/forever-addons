@@ -32,7 +32,8 @@ Tests in `tests/foreverspecbars/`: `core_test.lua` (the rule), `addon_test.lua` 
 
 - **Only the slots 1 to 180 are ever asked or changed** (`ns.MAX_SLOT`, `ns.ValidSlot`): `PlaceAction` on a slot that does not exist can crash the client
 - **Nothing changes in combat** (the run waits for the fight's end), while something is on the cursor, or before the spell book has spells: until then every spell would look unknown
-- What the client does not tell, or hides as a secret value, counts as not known and changes nothing
+- A slot, a macro or the cursor that the client does not tell, or hides as a secret value, changes nothing
+- **A spell is different:** one the client does not tell or hides counts as not known now, so its macro can go when another spec knows the spell. Only the check that the spell book has spells guards against that
 
 ## Settings, commands and saved data
 
