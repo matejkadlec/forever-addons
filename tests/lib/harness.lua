@@ -66,7 +66,8 @@ end
 -- list and purchase asks it; when you posted (scan/PostTimes.lua, FRV-893) follows the ledger, which tells it of each
 -- post; the list of your auctions (scan/OwnedList.lua, FRV-1040) follows that and writes the ledger's log; what became of the
 -- units you posted (trade/Units.lua, FRV-1010) follows your pools, and the item tooltip's cost section reads it; the
--- cancels without an outcome (scan/OpenCancels.lua, FRV-1039) follow that list, which reads and tells them
+-- cancels without an outcome (scan/OpenCancels.lua, FRV-1039) follow that list, which reads and tells them; the purchase log
+-- against your AH mail (trade/PurchaseMail.lua, FRV-914) follows the log, out of whose file it came
 local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Defaults.lua",
     ["core/Defaults.lua"] = "core/TabFilters.lua",
     ["core/TabFilters.lua"] = "core/CharSettings.lua",
@@ -88,6 +89,7 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Def
     ["scan/Ledger.lua"] = "scan/PostTimes.lua",
     ["scan/PostTimes.lua"] = "scan/OwnedList.lua",
     ["scan/OwnedList.lua"] = "scan/OpenCancels.lua",
+    ["trade/Cost.lua"] = "trade/PurchaseMail.lua",
     ["trade/Pool.lua"] = "trade/Units.lua",
     ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/picks/Remake.lua"] = "trade/PickLinks.lua",
     ["trade/PickLinks.lua"] = "trade/PickState.lua",
