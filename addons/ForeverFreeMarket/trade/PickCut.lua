@@ -499,7 +499,14 @@ local function JudgeAll()
     waiting = false
     local trade = FM.trade
     if not (type(trade) == "table" and type(trade.picks) == "table") or FM.TradeBusy and FM.TradeBusy() or FM.LightBusy and FM.LightBusy() then return end
-    local ctx = FM.PicksNow(trade)
+    -- after a Cancel a newer scan waits for Refresh (FRV-1208): the plan's own then, with the AH searches since; a saved plan
+    -- shown without its rows has none, so it waits with it
+    local own
+    if FM.Cancelled and FM.Cancelled() then
+        own = type(trade.rowsOf) == "table" and trade.rowsOf.last or nil
+        if not own and trade.t ~= (FM.R().last or EMPTY).t then return end
+    end
+    local ctx = FM.PicksNow(trade, own and FM.FpView(own) or nil)
     if not ctx then return end
     running = { trade = trade, view = ctx.view, keys = Keys(), at = 0, round = 1 }
     Step(running)

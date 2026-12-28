@@ -158,6 +158,36 @@ H.test("cut: an AH search lets no pick make room, also with a number you typed",
     end
 end)
 
+H.test("cut: after a Cancel a newer scan waits for Refresh, an AH search counts", function()
+    local w = Ten()
+    local FM = w.FM
+    local cancelled, scan, plan = true, {}, { t = w.view.t }
+    for key, ladder in pairs(w.shot) do scan[key] = ladder end
+    FM.trade.rowsOf = { last = plan }
+    FM.Cancelled = function() return cancelled end
+    FM.FpView = function(last)
+        H.eq(last, plan, "the plan's own snapshot")
+        return { source = "fm", t = last.t, Get = function(key) return scan[key] and { ladder = scan[key], qty = 1000, own = 0 } or nil end }
+    end
+    w.shot[HIDE] = { { 1100, 4 } } -- the newer scan has 4 hides
+    FM.CutSoon()
+    w.Wait(3)
+    H.eq(Cell(w), "0/10", "it waits")
+    FM.trade.rowsOf, FM.trade.t = nil, FM.R().last.t - 60 -- (a saved plan of an older scan, whose first computing you cancelled)
+    FM.CutSoon()
+    w.Wait(3)
+    H.eq(Cell(w), "0/10", "it waits also without the plan's rows")
+    cancelled = false
+    FM.CutSoon()
+    w.Wait(3)
+    H.eq(Cell(w), "0/7", "without the Cancel it counts")
+    w = Ten()
+    w.FM.trade.rowsOf, w.FM.Cancelled = { last = plan }, function() return true end
+    w.FM.FpView = function() return w.view end
+    w.Search(HIDE, { { 1100, 4 } })
+    H.eq(Cell(w), "0/7", "an AH search counts also after a Cancel")
+end)
+
 H.test("cut: it never falls under what is made and what can be made of what is there", function()
     -- the leather for 6 only, 4 made of it: 2 more can be made, and the AH has no leather
     local w = Ten({ bags = { [LEATHER] = 48, [CURED] = 20 } })

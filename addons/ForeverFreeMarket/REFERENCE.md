@@ -3662,7 +3662,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * The picks before it take their listings first. Nothing changes while a purchase waits for the server's answer. The sniper
       gets the units a risen amount needs; the price you sniped a material at stays yours (FRV-143): when the pick pays more by
       now, Shift+click sends it again at the new price. The number of a pick that is not frozen is the next plan's to choose; a
-      frozen or accepted one keeps it over a new plan and a `/reload` (`cut` in Data format, `frozenPicks`)
+      frozen or accepted one keeps it over a new plan and a `/reload` (`cut` in Data format, `frozenPicks`). After a Cancel
+      (Cancel on the loader) a newer scan waits for Refresh here too, an AH search counts
   * **What to do** (1.253, FRV-1213; `FM.PickSteps` in trade/PickSteps.lua): every step of a pick with its state, one list for the tooltip's
     section, right above *One listing*, and for the row. Done ones are grey with a tick, the next one is bright with an arrow, later ones are
     white; at most 8 lines, the done ones joined first ("3 steps done"). A step is done by what you did, at once and without a new plan:
