@@ -7,6 +7,10 @@
 - **Picks, Amount:** when the Auction House has a material for fewer crafts than planned, the plan first pays more for it as long as the pick still meets your Profit setting. Only then the amount falls, for example from 10 to 7, and it rises again when enough is listed. A number you typed yourself stays. The long red warning is now one short line that names the material
 - **Craft queue:** the hint on a pick names the materials the click adds too
 
+## 1.252.6
+
+- Internal: the check that no text runs past its window's edge covers the "Are you sure?" window of Selling's Check price too
+
 ## 1.252.5
 
 - **Picks:** "You don't have enough gold for this plan!" no longer shows when your gold is enough and the plan only needs more than the budget you set. An orange line says so now: "Over the budget's scope: Using 88% of your gold (80% planned)". The red line stays for a plan that needs more than all your gold
