@@ -1173,6 +1173,41 @@ H.test("one station: no plan's pick counts on what a waiting pick still makes, o
     H.same({ In(out), Waiting(out), Todo(by["812"]) }, { "813", "811 812", 4 }, "both wait for the rack: made there together")
 end)
 
+H.test("one station: while a pass runs a pick that can be back draws nothing, the pass's end looks again; without a scan it is tried once", function()
+    local FM, env = Evening()
+    for _, key in ipairs({ "811", "812", "813" }) do FM.AcceptPick(key) end
+    H.eq(Waiting(FM.trade), "813", "(the bracers wait)")
+    local draws, busy = 0, true
+    FM.TableAnyShown = function() return true end
+    FM.RefreshTable = function() draws = draws + 1 FM.CampFollow() end -- (as ui/table/Render.lua does)
+    local Replan, Busy = FM.ReplanPicks, FM.TradeBusy
+    FM.TradeBusy = function() return busy end
+    FM.ReplanPicks = function(...)
+        if busy then return false, "busy" end
+        return Replan(...)
+    end
+    local done = FM.PickDone
+    FM.PickDone = function(p) return p.key == "811" or p.key == "812" or done(p) end
+    FM.CampFollow()
+    env.FlushTimers()
+    H.same({ draws, Waiting(FM.trade) }, { 0, "813" }, "the pass runs: nothing is drawn for it")
+    busy = false
+    FM.DataAfterPass()
+    env.FlushTimers()
+    H.eq(Waiting(FM.trade), "", "its end: back in the plan")
+    -- no scan (the market data was deleted): the plan cannot be put right
+    FM.PickDone = done
+    FM.trade.picks[1].done = nil
+    local last = FM.R().last
+    FM.R().last = nil
+    draws = 0
+    FM.CampFollow()
+    env.FlushTimers()
+    H.same({ Waiting(FM.trade), draws }, { "", 1 }, "one try, one draw")
+    FM.R().last = last
+    FM.TradeBusy = Busy
+end)
+
 -- FRV-1003, FRV-1004: rows with materials crafted at a station, slow crafts, stations that stand, cooldowns and picks of yours
 H.test("material's station and time: over random rows one station of a character, within its time, each crafted material with its station", function()
     local seed = 1003

@@ -846,15 +846,17 @@ do
 
     -- The plan shown follows its stations: a pick of yours whose station can be placed now is back, one that needs another than
     -- the one you placed waits (trade/calc/Light.lua SyncHeld); else the table shows the minutes of now. One that cannot be put
-    -- right (its number gives no pick now) is tried once, the next plan has it
+    -- right (its number gives no pick now, there is no scan) is tried once, the next plan has it: else each draw would ask for
+    -- the next. While a pass runs nothing moves and nothing is drawn for it, its end looks again (FM.DataAfterPass)
     function FM.CampLook()
         local trade = FM.trade
+        if FM.TradeBusy and FM.TradeBusy() then return end
         if type(trade) ~= "table" or type(trade.picks) ~= "table" or FM.MarketEnabled and not FM.MarketEnabled() then return end
         local _, text = FM.CampMoved(trade.picks)
         if text and text ~= tried and FM.ReplanPicks and FM.ReplanPicks() then
             tried = select(2, FM.CampMoved(trade.picks))
         else
-            if not text then tried = nil end
+            tried = text
             if FM.PlanWait and select(2, FM.CampTaken(trade.picks)) then FM.PlanWait(FM.CAMP_CLASH) end
             if FM.RefreshTable and FM.TableAnyShown and FM.TableAnyShown() then FM.RefreshTable() end
         end
@@ -868,7 +870,7 @@ do
         FM.CampTimer(picks)
         local _, text = FM.CampMoved(picks)
         if not text then tried = nil end
-        if pending or not text or text == tried or not (C_Timer and C_Timer.After) then return end
+        if pending or not text or text == tried or FM.TradeBusy and FM.TradeBusy() or not (C_Timer and C_Timer.After) then return end
         pending = true
         C_Timer.After(0, function()
             pending = false
