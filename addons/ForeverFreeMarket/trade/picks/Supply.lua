@@ -286,6 +286,7 @@ local function Take(key, n, part, trial, depth)
                 value, capital = value + cost, capital + cost
             else
                 if refused and not cooldown then PP.P.campShort = { key = key, why = refused.station, full = refused.full } end
+                PP.P.shortKey = missing or key -- (what nobody sells enough of, FRV-1211)
                 return nil
             end
             n = n - units
@@ -293,7 +294,10 @@ local function Take(key, n, part, trial, depth)
         return value, capital
     end
     local cost = Buy(key, n, trial)
-    if not cost then return nil end
+    if not cost then
+        PP.P.shortKey = key
+        return nil
+    end
     return value + cost, capital + cost
 end
 
@@ -349,6 +353,7 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra, camp
         if not ok then
             local short = PP.P.campShort -- what its material's station says when nobody sells it either
             plan.stop = short and short.full and "station" or "materials"
+            plan.short = not short and PP.P.shortKey or nil
             plan.stopText = short and (short.full and string_format("%s: no more %s can be crafted there, and none is for sale",
                 short.full, Name(short.key)) or Name(short.key) .. " " .. short.why)
             break

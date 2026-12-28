@@ -101,9 +101,10 @@ end
 --   * p.madeRoom = { above = the pick over it, key = yours it made room for, sent = you sent it to the sniper since }
 --   * While a pick is made again they stand in their places, so it takes nothing of what they were planned with: they come
 --     back as they were
---   * What an AH search does to a flip (FRV-1124) is no edit of yours: it moves no pick, the next plan evens it out
+--   * What an AH search does to a flip (FRV-1124) or a craft (FRV-1211) is no edit of yours: it moves no pick, the next plan
+--     evens it out
 local ROOM_FREE, ROOM_OVER = "the gold of a pick that made room is free", "the picks need more than the budget"
-local FLIP_OVER = "a flip buys more units now"
+local FLIP_OVER = "a pick needs more gold at the AH's prices now"
 
 -- Whether the plan shown needs more gold than its budget
 local function Over(trade) return (trade.pickNeed or 0) > (tonumber(trade.pickBudget) or math.huge) + 0.5 end
@@ -726,8 +727,9 @@ end
 
 -- An amount you set in the Picks tab's Amount column (FRV-154, FRV-188): that pick becomes a set pick (your number,
 -- saved for this character, FM.SaveSetPick in trade/picks/Progress.lua) and its row is made again (FM.ReplanPicks); amount nil
--- gives the item back to the plan (its own number). Returns true, or false and why
-function FM.SetPickAmount(key, amount)
+-- gives the item back to the plan (its own number). view: the listings an AH search changed (trade/PickCut.lua): no edit of yours, so no
+-- pick makes room for it. Returns true, or false and why
+function FM.SetPickAmount(key, amount, view)
     if TC.running then return false, FM.BusyText() end
     local trade = FM.trade
     if not (trade and trade.picks and FM.SaveSetPick) then return false, "there is no plan" end
@@ -736,8 +738,9 @@ function FM.SetPickAmount(key, amount)
         if p.key == key then pick = p end
     end
     if not pick then return false, "it is not in the plan shown" end
+    if amount ~= nil and FM.CutSoon then FM.CutSoon() end -- (what the AH has too few of for it, FRV-1211)
     -- a frozen or accepted pick (FRV-626): its target, its progress kept (trade/PickState.lua)
-    if pick.frozen then return FM.SetFrozenAmount(key, amount) end
+    if pick.frozen then return FM.SetFrozenAmount(key, amount, nil, view) end
     local old = FM.SetPickEntry(key)
     if amount == nil then
         if not (old or pick.amountSet) then return false, "it has the plan's number" end
@@ -764,7 +767,7 @@ function FM.SetPickAmount(key, amount)
         -- a pick of "Add item to Picks..." keeps its max prices, its Edit pick... (review round 1 of PR 155) and when it
         -- was confirmed (FRV-386: a number typed is no Confirm)
         added = old and old.added or nil, prices = old and old.prices or nil, addedAt = old and old.addedAt or nil })
-    local ok, why = FM.ReplanPicks(key, nil, pick.extra)
+    local ok, why = FM.ReplanPicks(key, view, pick.extra, nil, nil, view ~= nil)
     if not ok then
         FM.SaveSetPick(key, old) -- nothing changed
         return false, why

@@ -127,7 +127,8 @@ end)
 
 ---------------------------------------------------------------- sessions
 
-local function CheckSession(w, Bad)
+-- follow: the amounts follow the AH; what a pick pays more then waits for the next plan, which it says
+local function CheckSession(w, Bad, follow)
     local FM, out = w.FM, w.out
     local budget, gold = out.pickBudget or 0, w.gold
     local seen, sawExtra, count = {}, false, 0
@@ -187,7 +188,7 @@ local function CheckSession(w, Bad)
     -- red for the budget while it fits (FRV-1146)
     local over, links = (out.pickNeed or 0) > budget + 1, FM.PlanLinks(out)
     for _, p in ipairs(out.picks) do
-        if over and not (p.extra or p.done or p.frozen or p.amountSet) and FM.LinkedTotals(p, links) > 1 then
+        if over and not (p.extra or p.done or p.frozen or p.amountSet) and FM.LinkedTotals(p, links) > 1 and not (follow and out.pickWait) then
             Bad(string.format("needs %.0f of a budget of %.0f with %s still in the plan", out.pickNeed, budget, p.key))
         end
         if not over and select(2, FM.AmountShown(p)) == "over" then Bad(p.key .. " is red for the budget, the plan fits") end
@@ -247,4 +248,49 @@ H.test("random sessions: every new plan inside its budget, frozen picks as they 
         end)
     end)
     Did(done, { "new", "auto", "several", "freeze", "unfreeze", "amount", "buy", "craft", "frozen", "hide", "show", "budget", "judged", "room", "back", "meanwhile" })
+end)
+
+-- With the amounts that follow what can be made (FRV-1211): listings go with every purchase, so a pick pays more or makes fewer
+H.test("random sessions, the amounts follow the AH: never over the number planned nor under what is there, the rest is listed or said", function()
+    local done = {}
+    Seeds(40, {}, function(seed, Bad)
+        Plans.Session(seed, function(w, step, what)
+            local FM = w.FM
+            local function StepBad(text) Bad(string.format("step %d (%s): %s  [%s]", step, what, text, Shape(w.out))) end
+            local left = CopyLadders(w.ladders)
+            local order = {}
+            for _, frozen in ipairs({ true, false }) do
+                for _, p in ipairs(w.out.picks) do
+                    if (p.frozen or false) == frozen and not p.extra and not p.done then order[#order + 1] = p end
+                end
+            end
+            for _, p in ipairs(order) do
+                local made, goal = FM.PickProgress(p)
+                goal = goal or p.amount
+                local whole = (made or 0) >= goal -- (all of it is made: nothing more to buy)
+                if p.amount < 1 then StepBad(string.format("%s has the amount %s", p.key, tostring(p.amount))) end
+                if p.cut and not whole then
+                    Count(done, "cut")
+                    if goal > p.cut.of then StepBad(string.format("%s makes %d, planned with %d", p.key, goal, p.cut.of)) end
+                    if not (p.limit and p.limit.key) then StepBad(p.key .. " has fewer and does not say why") end
+                end
+                if goal < math.min(p.cut and p.cut.of or goal, FM.PickSureUnits(p)) then
+                    StepBad(string.format("%s makes %d, %d are made or can be of what is there", p.key, goal, FM.PickSureUnits(p)))
+                end
+                for _, b in ipairs(whole and {} or FM.PickBuysLeft(p)) do
+                    local _, missing = Walk(left[b.key], b.ah, b.top)
+                    if missing > 0.001 and not p.limit then StepBad(string.format("%s buys %g %s more than there are, without a word", p.key, missing, b.key)) end
+                end
+                if p.limit then Count(done, "warned") end
+                if p.cut and made and made > 0 then Count(done, "begun") end
+            end
+            -- nothing changed: asked again they stay
+            local was = Shape(w.out)
+            w.Follow()
+            if Shape(w.out) ~= was then StepBad("asked again: " .. was) end
+            w.frozen, w.fresh = {}, false
+            CheckSession(w, StepBad, true)
+        end, function() end, true)
+    end)
+    Did(done, { "cut", "warned", "begun" })
 end)

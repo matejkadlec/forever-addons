@@ -99,13 +99,18 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Def
     ["scan/PostTimes.lua"] = "scan/OwnedList.lua",
     ["scan/OwnedList.lua"] = "scan/OpenCancels.lua",
     ["scan/Worth.lua"] = "scan/WorthTimes.lua",
+    ["ui/RowTips.lua"] = "ui/MaterialTips.lua",
+    ["ui/MaterialTips.lua"] = "ui/PickTips.lua",
     ["trade/Cost.lua"] = "trade/PurchaseMail.lua",
     ["trade/Performance.lua"] = "trade/Intake.lua",
     ["trade/Pool.lua"] = "trade/Units.lua",
     ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/picks/Remake.lua"] = "trade/PickLinks.lua",
     ["trade/PickLinks.lua"] = "trade/PickState.lua",
     ["trade/PickState.lua"] = "trade/SnipePrice.lua",
-    ["trade/SnipePrice.lua"] = "trade/Stations.lua" } }
+    ["trade/SnipePrice.lua"] = "trade/Stations.lua",
+    ["trade/Stations.lua"] = "trade/PickMaterials.lua",
+    ["trade/PickMaterials.lua"] = "trade/PickSteps.lua",
+    ["trade/PickSteps.lua"] = "trade/PickCut.lua" } }
 
 -- The files of one folder of an AddOn ("trade/picks/", its subfolders included) that the AddOn's .toc lists, in the
 -- .toc's order (FRV-1068). A folder it lists no file of is an error
@@ -179,6 +184,17 @@ function H.MarketTableSource()
         handle:close()
     end
     return table.concat(parts, "\n")
+end
+
+-- The steps of a pick as its row and tooltip read them (trade/PickSteps.lua), without colors: "Buy 3 Salt at a vendor  >  Craft
+-- 2 Kit", one that is done in brackets, "[Buy the materials]". id: only those of a kind ("buy", "mail", "make", ...)
+function H.Steps(FM, pick, id)
+    local list = {}
+    for _, s in ipairs(FM.PickSteps(pick)) do
+        local text = (s.text .. (s.note and " " .. s.note or "")):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        if not id or s.id == id then list[#list + 1] = s.done and "[" .. text .. "]" or text end
+    end
+    return table.concat(list, "  >  ")
 end
 
 -- Run every registered case; returns the number of failures

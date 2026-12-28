@@ -654,6 +654,7 @@ function FM.CheckStock()
         FM.stockBase = FM.stockVersion
         if FM.trade and FM.trade.pickStock == FM.stockVersion - 1 then FM.trade.pickStock = FM.stockVersion end
     end
+    if not first and FM.CutSoon then FM.CutSoon() end -- (a craft pick's amount can go by it, FRV-1211)
     if not first and FM.SnipeFollowStock then
         -- the sniper buys again what is gone of a pick's units (FRV-739, trade/calc/)
         local done, err = pcall(FM.SnipeFollowStock)

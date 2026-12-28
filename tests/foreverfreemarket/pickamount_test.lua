@@ -223,12 +223,12 @@ H.test("amount: with too few materials on the AH it makes what they allow and sa
     local _, _, pick = Set(FM, env, "100", 100)
     H.same({ pick.amount, pick.invest }, { 30, 30000 }, "30 materials listed: make 30")
     H.eq(HasStep(pick, "make 30"), true, "its steps line says make 30")
-    H.eq(pick.amountNote, "no more materials on the AH at a usable price", "and what is short, in a few words")
-    H.eq(pick.amountWhy, "Only 30 can be made now: the AH has no more materials at a usable price", "the full reason")
+    H.eq(pick.amountNote, "no more item:900 on the AH at a price that still pays", "and what is short, in a few words")
+    H.eq(pick.amountWhy, "Only 30 can be made now: the AH has no more item:900 at a price that still pays", "the full reason")
     H.eq(pick.amountStep, pick.makeStep, "the note goes behind the make step")
     H.same({ FM.AmountShown(pick) }, { 100, "unmet" }, "the input: your 100, in red")
-    H.eq(Has(FM.PickStepsText(pick), "make 30|cFFFF5555 (no more materials on the AH at a usable price)|r"), true,
-        "the steps line: the note in red behind make 30")
+    H.eq(Has(FM.PickStepsText(pick), " on the AH |cFFFF5555(item:900 for 30 only)|r"), true,
+        "the row: the note in red behind what is next: " .. FM.PickStepsText(pick))
     -- a number the plan's rules reach has no note
     local _, _, met = Set(FM, env, "100", 15)
     H.same({ met.amountNote, met.amountWhy }, { nil, nil }, "15 can all be made: no note")
@@ -350,7 +350,7 @@ H.test("amount: a flip buys whole price levels up to the number you set and list
     H.eq(pick.amountWhy, "Only 2 can be bought now: more would leave cheaper listings under the list price or earn no margin",
         "the full reason")
     H.same({ FM.AmountShown(pick), pick.invest }, { 4, 8000 }, "the input: your 4, Invest that of the 2 bought")
-    H.eq(Has(FM.PickStepsText(pick), "|cFFFF5555 (no more available for flipping)|r"), true, "in red in the steps line")
+    H.eq(Has(FM.PickStepsText(pick), " |cFFFF5555(no more available for flipping)|r"), true, "in red in the steps line")
     _, _, pick = Set(FM, env, "105", 30)
     H.eq(pick.amount, 5, "30: the flip rule allows the 5 cheap units")
     -- one level of 5: a number under it cannot list under the rest of that level
@@ -532,11 +532,8 @@ local function TwoPicks(startBags, extraFiles)
     return FM, env, out, ctx, state
 end
 
--- A pick's buy step as the table shows it now: FM.PickBuyStep's text, or the plan's own step when nothing was bought
-local function BuyStep(FM, pick)
-    local text = FM.PickBuyStep(pick)
-    return text or pick.steps[pick.buyStep]
-end
+-- A pick's buy step as the table shows it now
+local function BuyStep(FM, pick) return H.Steps(FM, pick, "buy") end
 
 H.test("amount: the plan made again keeps its time and reads your bags as the plan did", function()
     local FM, env, out, _, state = TwoPicks(0)
@@ -551,8 +548,8 @@ H.test("amount: the plan made again keeps its time and reads your bags as the pl
     H.eq(pick.useStep, nil, "it uses nothing from your bags")
     H.same({ pick.planAt, pick.since, out.picks[1].planAt }, { first.planAt, second.since, first.planAt },
         "every pick counts from the plan's time")
-    H.eq(BuyStep(FM, out.picks[1]), "bought the materials", "the first pick has its 11")
-    H.eq(BuyStep(FM, pick):find("^buy 5 ") ~= nil, true, "the second still has its 5 to buy: " .. BuyStep(FM, pick))
+    H.eq(BuyStep(FM, out.picks[1]), "[Buy the materials]", "the first pick has its 11")
+    H.eq(BuyStep(FM, pick):find("^Buy 5 ") ~= nil, true, "the second still has its 5 to buy: " .. BuyStep(FM, pick))
     -- units that reached your bags some other way since the plan are a new plan's business (Refresh), not this edit's
     state.bags = 14
     local _, _, again = Set(FM, env, second.key, 6)
@@ -566,13 +563,13 @@ H.test("amount: purchases made for a pick before the edit stay that pick's, whic
     state.bags, state.bought = 11, 11
     local _, _, first = Set(FM, env, out.picks[1].key, 15)
     H.same({ first.amount, first.purchases[1].ah }, { 15, 15 }, "15 crafts need 15 of the material")
-    H.eq(BuyStep(FM, first):find("^buy 4 more ") ~= nil, true, "11 of them are bought: 4 more, " .. BuyStep(FM, first))
-    H.eq(BuyStep(FM, PickOf(out, second.key)):find("^buy 11 ") ~= nil, true, "the second pick still buys its 11: "
+    H.eq(BuyStep(FM, first):find("^Buy 4 ") ~= nil, true, "11 of them are bought: 4 more, " .. BuyStep(FM, first))
+    H.eq(BuyStep(FM, PickOf(out, second.key)):find("^Buy 11 ") ~= nil, true, "the second pick still buys its 11: "
         .. BuyStep(FM, PickOf(out, second.key)))
     -- set to fewer: 5 of the 11 bought are its, the other 6 count for the second pick
     _, _, first = Set(FM, env, first.key, 5)
-    H.eq(BuyStep(FM, first), "bought the materials", "5 of the 11 bought cover it")
-    H.eq(BuyStep(FM, PickOf(out, second.key)):find("^buy 5 more ") ~= nil, true, "6 are left for the second pick: 5 more, "
+    H.eq(BuyStep(FM, first), "[Buy the materials]", "5 of the 11 bought cover it")
+    H.eq(BuyStep(FM, PickOf(out, second.key)):find("^Buy 5 ") ~= nil, true, "6 are left for the second pick: 5 more, "
         .. BuyStep(FM, PickOf(out, second.key)))
 end)
 
@@ -581,11 +578,11 @@ H.test("amount: after two edits the picks together ask for what is really missin
     local FM, env, out, _, state = TwoPicks(0)
     state.bags, state.bought = 22, 22
     local _, _, first = Set(FM, env, out.picks[1].key, 15)
-    H.eq(BuyStep(FM, first), "bought the materials", "the first pick, 15: the purchases cover it first")
-    H.eq(BuyStep(FM, out.picks[2]):find("^buy 4 more ") ~= nil, true, "7 are left for the second pick's 11: 4 more")
+    H.eq(BuyStep(FM, first), "[Buy the materials]", "the first pick, 15: the purchases cover it first")
+    H.eq(BuyStep(FM, out.picks[2]):find("^Buy 4 ") ~= nil, true, "7 are left for the second pick's 11: 4 more")
     local _, _, second = Set(FM, env, out.picks[2].key, 12)
-    H.eq(BuyStep(FM, out.picks[1]), "bought the materials", "the first pick is unchanged")
-    H.eq(BuyStep(FM, second):find("^buy 5 more ") ~= nil, true, "the second, 12: 7 bought, 5 more (27 needed, 22 bought)")
+    H.eq(BuyStep(FM, out.picks[1]), "[Buy the materials]", "the first pick is unchanged")
+    H.eq(BuyStep(FM, second):find("^Buy 5 ") ~= nil, true, "the second, 12: 7 bought, 5 more (27 needed, 22 bought)")
     H.eq(second.useStep, nil, "neither uses the other's units from your bags")
 end)
 
@@ -729,8 +726,8 @@ H.test("amount: a pick you started keeps its purchases when another is set, also
     local _, _, pick = Set(FM, env, second.key, 15)
     local kept = PickOf(out, first.key)
     H.same({ kept and kept.extra, kept and kept.rank }, { nil, 1 }, "the first pick stays first in the plan")
-    H.same({ kept.target, BuyStep(FM, kept) }, { 11, "bought the materials" }, "with its 11 and the 11 bought for it")
-    H.eq(BuyStep(FM, pick):find("^buy 15 ") ~= nil, true, "the second buys its own 15: " .. BuyStep(FM, pick))
+    H.same({ kept.target, BuyStep(FM, kept) }, { 11, "[Buy the materials]" }, "with its 11 and the 11 bought for it")
+    H.eq(BuyStep(FM, pick):find("^Buy 15 ") ~= nil, true, "the second buys its own 15: " .. BuyStep(FM, pick))
 end)
 
 -- Review rounds 5 and 6 of pull request 69: a flip has no progress in its steps line, so it takes no part in the
@@ -788,7 +785,7 @@ H.test("amount: a flip in the plan takes nothing from a craft's purchases of the
     FM.trade = out
     local need = craft.purchases[1].ah
     FM.BoughtSince = function(key) return key == "900" and need or 0 end -- the craft's materials are bought
-    H.same({ FM.PickBuyStep(craft) }, { "bought the materials", true }, "they count for the craft in full, whatever the flip's place")
+    H.eq(BuyStep(FM, craft), "[Buy the materials]", "they count for the craft in full, whatever the flip's place")
 end)
 
 -- FRV-185: Shift+click on a pick (and the row menu's Snipe, Shift+right-click) sends what is still to buy

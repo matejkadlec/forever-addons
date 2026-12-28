@@ -18,7 +18,6 @@ local table_concat = table.concat
 
 local AH_CUT, EMPTY, Name, Count = PP.AH_CUT, PP.EMPTY, PP.Name, PP.Count
 local HeldOf, StockWhere = PP.HeldOf, PP.StockWhere
-local BuyText = PP.BuyText
 local Learnable, TooLittle = PP.Learnable, PP.TooLittle
 
 ---------------------------------------------------------------- what you crafted of a pick (FRV-104)
@@ -362,6 +361,9 @@ local function SharedText(s)
     return bits[1] and " (" .. table_concat(bits, ", ") .. ")" or ""
 end
 
+-- The same for the buy step of FM.PickSteps (FRV-1213)
+function FM.VendorSharedText(pick, key) return SharedText(FM.VendorShared(pick, key)) end
+
 -- The same as the notes under the material in the pick's tooltip, a list of lines: "9 Salt went to pick #3 (Comfortable
 -- Leather Hat), buy 9 more", "buy 18 in all with pick #3 (...)"; on the pick that got them: "9 Salt went to this pick, buy 9 for
 -- pick #6 (Barbaric Bracers)"
@@ -432,36 +434,6 @@ function FM.PickPurchases(pick)
         end
     end
     return list, changed
-end
-
--- The buy step of a craft pick as it is now (review round 1): the plan's purchases less what was bought since
--- (FM.PickPurchases), "buy 31 more Heavy Leather up to 2s 75c", "buy 12 more Silken Thread at ..." (FRV-634); tools as
--- planned. nil for the step as planned: nothing was bought since, and its first purchase names no vendor (the one
--- nearest to you is asked each time, so a frozen pick's follows a Refresh too, FRV-650); one other picks buy there too says so,
--- "buy 9 Salt (18 with pick #3) at ..." (FRV-1212, FM.VendorShared); "bought the materials" and true
--- when nothing is left to buy at the AH or a vendor, "have the materials" when units of yours no pick has are all it needs; ""
--- when all it would buy comes from your other picks (FRV-722: its step before says so). A purchase is in your mail until you take it out: this step counts
--- it at once, and a plan made again holds it from then on (FRV-309: its take step names it, and the new plan's purchases
--- since start after it: no unit counts twice)
-function FM.PickBuyStep(pick)
-    local all, changed = FM.PickPurchases(pick)
-    local list, bought, yours = {}, false, false
-    for _, e in ipairs(all or EMPTY) do
-        bought, yours = bought or e.bought > 0, yours or (e.yours or 0) > 0
-        if e.ah + e.vendor > 0 then list[#list + 1] = e end
-    end
-    local first = list[1]
-    if not changed and not (first and first.vendor > 0) then return nil end
-    local tools = pick.buyTools or pick.toolsToBuy or EMPTY -- (its station has a step of its own, FRV-740)
-    if not first then
-        if tools[1] then return "buy " .. table_concat(tools, ", "), false end
-        return bought and "bought the materials" or yours and "have the materials" or "", true
-    end
-    local shared = first.vendor > 0 and FM.VendorShared(pick, first.key) or nil
-    local text = BuyText(first, pick.char, SharedText(shared))
-    if first.bought > 0 or (first.yours or 0) > 0 or shared and shared.went[1] then text = text:gsub("^buy (%S+)", "buy %1 more", 1) end
-    local more = #list - 1 + #tools
-    return text .. (more > 0 and string_format(" (+%d more)", more) or ""), false
 end
 
 -- The buy step of a vendor flip, "buy 20 Salt ..." without its name: "buy 20 at Tamar (Trade District, 5c each)": the
@@ -863,7 +835,7 @@ end
 -- shows no mark of an amount you set. Returns whether it has fewer units than its number
 function FM.PinShown(p, set)
     local was, short = set.was, false
-    p.wideShare, p.moreGold, p.listPos = was.wideShare, was.moreGold, was.listPos
+    p.wideShare, p.moreGold, p.listPos, p.cut = was.wideShare, was.moreGold, was.listPos, set.pin and was.cut or nil
     if not set.pin or set.mark then
         p.planInvest = was.planInvest
         return false
@@ -873,10 +845,10 @@ function FM.PinShown(p, set)
     short = less > 0
     p.pinN, p.amount = set.n, was.amount and was.amount + (set.grow or 0) - less
     local grown = (was.grown or 0) + (set.grow or 0) - less -- (a flip's units since its plan, FRV-1124)
-    p.grown = grown > 0 and grown or nil
+    p.grown = p.kind == "flip" and grown > 0 and grown or nil
     if not was.amount then p.amountEdit, p.amountStep = nil, nil end -- (a recipe to learn has none)
     p.amountSet, p.amountWant, p.amountNote, p.amountWhy, p.planAmount = nil, nil, nil, nil, nil
-    p.target, p.targetWhole, p.crafters = was.target, was.targetWhole, was.crafters
+    p.target, p.targetWhole, p.crafters = was.target and was.target + (set.grow or 0), was.targetWhole, was.crafters
     if p.kind == "flip" then p.goalStart = set.at end -- (its count goes on from where it began)
     for _, s in ipairs(was.stations or EMPTY) do
         if s.shared then p.stationWith = was.stationWith end

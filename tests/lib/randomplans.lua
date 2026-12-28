@@ -337,15 +337,24 @@ end
 local OPS = { Freeze, Freeze, Unfreeze, Amount, Amount, Buy, Buy, Budget, "auto", "new", Craft, Craft, FrozenAmount, Hide, Unhide }
 
 -- A seed's session. visit(w, step, what): after its first plan (step 0) and after every step that did something, what it
--- did as text; w.out is the plan shown, w.FM and w.env its AddOn. Bad(w, step, text): what an amount you set must not do
-function R.Session(seed, visit, Bad)
+-- did as text; w.out is the plan shown, w.FM and w.env its AddOn. Bad(w, step, text): what an amount you set must not do.
+-- follow: the amounts follow what can be made (trade/PickCut.lua, FRV-1211), judged 2 seconds after each step; else they stay
+function R.Session(seed, visit, Bad, follow)
     local w = SessionMarket(seed)
     local FM, env = Start(w)
     H.AutoRefresh(FM, true)
     local replan, picksNow = FM.ReplanPicks, FM.PicksNow
-    FM.ReplanPicks = function(edited, view, extra, place) return replan(edited, view or w.view, extra, place) end
-    FM.PicksNow = function(trade, view) return picksNow(trade, view or w.view) end
+    FM.ReplanPicks = function(edited, view, ...) return replan(edited, view or w.view, ...) end
+    FM.PicksNow = function(trade, view) return picksNow(trade, view or follow and { t = env.clock, Get = w.view.Get } or w.view) end
+    local cutSoon = FM.CutSoon
+    FM.CutSoon = function() end
+    function w.Follow()
+        env.clock = env.clock + 2
+        cutSoon()
+        env.FlushTimers()
+    end
     NewPlan(w)
+    if follow then w.Follow() end
     visit(w, 0, "first plan")
     for step = 1, STEPS do
         env.clock = env.clock + Rand(120)
@@ -358,6 +367,7 @@ function R.Session(seed, visit, Bad)
             env.FlushTimers()
             if what then w.fresh = false end
         end
+        if follow and what then w.Follow() end
         if what then visit(w, step, what) end
     end
 end

@@ -48,7 +48,7 @@ H.test("perf: a pass leaves its record: what asked for it, its steps adding up t
     local after = env.C_Timer.After
     env.C_Timer.After = function(delay, fn) -- a second of wall time per frame
         after(delay, function()
-            frames = frames + 1
+            if not FM.TimingLast("pass") then frames = frames + 1 end -- (what follows the pass has timers of its own)
             env.clock = env.clock + 1
             fn()
         end)

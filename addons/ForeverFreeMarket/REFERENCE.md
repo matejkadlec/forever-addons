@@ -728,9 +728,8 @@ The Legacy system's Professions tree has four perks that change what ForeverFree
   (2/2): 10% off vendor prices", once per tooltip; where another character's visit changed the price, a grey line
   names it too ("seen by Bankalt at Honored: 10% more for you"; on a craft's materials with the material's name
   first, once). Trainer prices and the open merchant's own prices are not converted. A Picks step that buys at a
-  vendor at a price your Bartering lowered names the discount (1.135, FRV-477): a craft's buy step "buy 20 Salt at
-  Drac Roughcut (Raven Hill, 5c each, -10%)" and its material's line in the tooltip "buy 20 at 5c (-10%)", a vendor resell's
-  step, learning a vendor's pattern "learn at ... (90s, -10%)" and a Blueprint bought at a vendor; nothing at rank 0
+  vendor at a price your Bartering lowered names the discount (1.135, FRV-477): the grey note of a craft's material in the
+  tooltip "3 per craft, vendor, -10% at the vendor" (until 1.251 the craft's buy step too), a vendor resell's step, learning a vendor's pattern "learn at ... (90s, -10%)" and a Blueprint bought at a vendor; nothing at rank 0
 * **Master Chef** (5 ranks, a 10% chance per rank of one extra result when you cook) is counted in every Cooking
   recipe (1.128, FRV-412): the recipe makes its count plus 0.1 per rank on average (`craft.yield` beside the sure
   `craft.makes`; 1.3 for one unit at 3/5, 1.5 at 5/5), and every value per unit takes that average: the cost and
@@ -741,8 +740,8 @@ The Legacy system's Professions tree has four perks that change what ForeverFree
   meat a craft: 200 crafts, 400 meat). The units the perk adds on average (whole ones: 200 crafts at 2/5 make about
   40 more) come on top: listed with the others, counted in Expected and in the cost per item, never in the
   materials; the automatic batch sizes the sure units by the room on the AH as before and the extra units go over it,
-  which the share that sells (FRV-441) counts. The make step names them in percent of the sure units, "make 200
-  (+20%)", with the crafts where a craft makes several, "make 30 (15 crafts, +10%)"; the Make line adds the units,
+  which the share that sells (FRV-441) counts. The make step names them in percent of the sure units, "Craft 200 Mystery Stew
+  (+20%)", with the crafts where a craft makes several, "Craft 30 ... (15 crafts, +10%)"; the Make line adds the units,
   "0 / 200 (+20%, about 40 more on average)". Its progress counts your crafts at the sure yield (the craft log's
   crafts, not its units), so the extra units never cut the crafts or the materials still to do, and the ones you
   hold are listed with it; its Ctrl+click count is the crafts left. A pick frozen before 1.135 keeps the old count
@@ -1162,13 +1161,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   minutes for every recipe that needs it. So a plan needs one for a pick, whatever its number of crafts, its price is
   charged once, and a learned Blueprint alone is no station for a plan (until 1.202 it was taken for a free one). For each
   station its recipe needs a pick has a step right before its make step and a "Station" line under its materials:
-  * **Yours** (bags, bank or mail, at the skill it asks for): "use your Tanning Rack"; "Station: Tanning Rack, in your
+  * **Yours** (bags, bank or mail, at the skill it asks for): "Place your Tanning Rack"; "Station: Tanning Rack, in your
     bags" ("in your bank", "in your mailbox"; for another character's pick "you hold one"). Nothing is bought. For another
     character's pick it is that character's, as last read (since 1.225.8, FRV-892; until then yours was taken for it):
     one only you hold counts for it with "Stock of all characters" checked, or once it was bought for that pick. The
     tools that are no station (a Blacksmith Hammer) follow the same rule
-  * **One you placed** (your own cast of it, `FM.CAMP_USE`; `stationPlaced` in Data format) counts for its 15 minutes: "use the
-    Tanning Rack you placed"; "placed, it stands until 14:35". Such a station gets no cooldown note (One camp feature at
+  * **One you placed** (your own cast of it, `FM.CAMP_USE`; `stationPlaced` in Data format) counts for its 15 minutes: its
+    step is ticked off; "placed, it stands until 14:35". Such a station gets no cooldown note (One camp feature at
     a time below). One that somebody else placed is not seen
   * **None of yours:** the cheaper of one on the AH, "buy a Tanning Rack up to 2g 10s 0c and use it", and, with its
     Blueprint learned, one crafted, "craft a Tanning Rack (materials 1g 20s 0c) and use it" (the line then names the AH's
@@ -1211,8 +1210,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * **Another pick's** (One station for several picks below): "use the Sewing Machine of pick #1"; "pick #1 gets one", also
     when the two picks are of different characters: once placed it stands for whoever is near. A tool that is no station
     stays in the bags of the character it was bought for, so a pick of another character buys its own (1.225.8, FRV-892)
-  * The step and the line follow what you hold, like the buy step: bought, "use your Sewing Machine"; placed, "use the
-    Sewing Machine you placed"; over, a pick that bought it buys
+  * The step and the line follow what you hold, like the buy step: bought, "Place your Sewing Machine"; placed, the
+    same step ticked off; over, a pick that bought it buys
     another, one that had its own says "used up, you have none now". One that was to use another pick's names the pick of
     the plan shown that gets one now; when none does (that pick is completed, hidden, out of scope, or only lists units
     you hold), it says "you have none now, and no pick of the plan gets one" (`Provider`). Its "Only do with Pick #1."
@@ -1398,7 +1397,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   (FRV-1215). It then gets an orange note "Camp features share a 1 hour cooldown: place a Sewing
   Machine an hour after a Tanning Rack, or use one someone placed." (after the station before it in the plan's order).
   While the cooldown runs, the first station's picks say "Your camp features are on cooldown for 37 min: use a placed
-  Tanning Rack, or wait." (the minutes as of the plan; "Bankalt's camp features ..." for another character's). A note only:
+  Tanning Rack, or wait." (the minutes as of the plan; "Bankalt's camp features ..." for another character's). Since 1.252
+  (FRV-1213) the cooldown stands in the step it stops, "Place your Tanning Rack (ready in 37 min)", and that note is left out while
+  the tooltip shows What to do with it. A note only:
   amounts, order and confidence stay, since someone else's station nearby is common. A station you
   placed that still stands needs none (1.203, FRV-740). Only the
   plan's picks that craft get it (not a Stock pick, a flip, a resell or a pick out of scope), and since 1.226.21 (FRV-1006)
@@ -1490,7 +1491,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   choice and the costs Picks plans with (each pick for all it buys of the material) follow it; the row tooltip says it under the material line: "8h average;
   now 78c", or "60 listed at or under this, so not its 8h average; now 4g 92s" (of the cheapest price; "8h average of the cheapest; now 78c" from 1.94 to 1.150, FRV-547; until 1.93 in the line: "Light Hide 1s 10c AH (8h average of the cheapest; now 78c)"). Picks counts every AH unit under the reference at the reference (at most at
   a vendor's price, and AH units under the vendor's price are still bought from the AH), while its
-  buy steps still name what the AH asks ("buy 240 Medium Leather up to 1s 25c"): cheap units still there are bought,
+  materials table still names what the AH asks ("buy 240 up to 1s 25c"; until 1.251 its buy step): cheap units still there are bought,
   the plan only does not count on them. "Craft and wait" crafts now only while its materials, at these prices, cost at
   most 15% over their usual cost (1.97, FRV-346; 10%+ under it until 1.96), so a dip of one material in one scan no
   longer makes them look cheap. "Past 3 days"
@@ -2588,8 +2589,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   with Maximize PPH; a pick that left the plan "out of scope now: other picks earn ..." the same way); one that is no pick
   of the plan by the plan's own minimum alone "Not in the plan: the plan earns more per time without it." (1.241,
   FRV-1141); one that made room for a pick of yours "Not in the plan: made room for your 10 Turtle Scale Helm." (1.241,
-  FRV-1146, Amount below); its use step marks
-  your units the plan's picks take ("use 72 Turtle Scale from your bags (used by pick #2)"). The maintainer's case
+  FRV-1146, Amount below); a step marks
+  your units the plan's picks take ("Use 72 Turtle Scale from your bags (used by pick #2)"). The maintainer's case
   (Turtle Scale Helm after Turtle Scale Bracers, 2026-11-24) was this, no bug: his plan log of that morning has the
   helm out of scope next to bracers that bought Turtle Scale on the AH and in the plan next to bracers made from his
   stock alone); sorting works inside each section, the default is the
@@ -2620,12 +2621,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     is on its way until the next look, and a mail taken out leaves the reading while its units enter your bags. Since
     1.188 (FRV-739) a purchase is on its way until a list of your mail has shown its mail, also one made before the look:
     a mailbox opened again soon still shows the list of the visit before, so a new plan bought those units again. The
-    plan uses your bags first, then the bank, then the mail; a material the plan uses only from your mail is a pickup
-    step, "take 90 Warbear Leather from the mailbox" after the use step and before the buy step, never bought again;
-    one partly in your bags reads "use 216 Rugged Leather from your bags, bank and mailbox"; a later pick's units come
+    plan uses your bags first, then the bank, then the mail; what waits in the mail is a step, "Take 90 Warbear Leather
+    from the mailbox" (What to do, below), never bought again; a later pick's units come
     after those the picks before it use (1.96, FRV-337: with 50 Heavy Leather in your bags and 90 in your mail, pick
-    #1 uses the 50 and pick #2 takes its 90 from the mailbox; until 1.95 pick #2 read "use 90 Heavy Leather from your
-    bags and mailbox", the material line and the note of a pick out of scope the same); the tooltip's material
+    #1 uses the 50 and pick #2 takes its 90 from the mailbox); the grey note of the tooltip's material
     line names the mailbox on its own ("your 126, from the mailbox 90"), and "You hold" says where the pick's
     own units are ("5 in your mailbox"). A change of your mail (a look that finds other mail, a purchase on its way) is
     a change of what you hold (`FM.stockVersion`, below), seen at the next look at your bags or mailbox; your pools
@@ -2946,8 +2945,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       stock and the flip rule still stop it: it then makes or buys what they allow (Invest, Expected, the steps,
       Ctrl+click's count and the sniper go by that), the input shows **your** number in **red** (1.48, FRV-187,
       `FM.AmountShown`) and the steps line ends the step it is about with a short red note (`pick.amountNote`): "(no
-      more available for flipping)", "(the vendor has no more)", "(no more materials on the AH at a usable price)",
-      "(one craft per cooldown)" (1.145, FRV-520: a recipe with a cooldown, above);
+      more available for flipping)", "(the vendor has no more)", "(Heavy Hide for 7 only)" and "(no Heavy
+      Hide)" (1.253, FRV-1211, the material the AH has too few of: The amount follows what can be made, below), "(one craft per cooldown)" (1.145, FRV-520: a recipe with a cooldown, above);
       the input's tooltip has the full reason (`pick.amountWhy`, "Set by you: 2. Only 1 can be bought now: ..."). When
       nothing at all can be made or bought for it, at the edit or at a later plan (its cheap listings gone, no craft of
       it in the numbers now), your number ends, the plan picks the item by its own numbers and a chat line says why
@@ -3057,8 +3056,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       picks follow each new plan (Auto-refresh, Refresh). Nothing is planned again when you freeze it. It is saved per
       character (`frozenPicks` in Data format), so it stays through every new plan and a `/reload`, with "Keep edits"
       on or off. Its steps line starts with "Frozen:" in light blue, its tooltip says under its name "Frozen 12 Dec,
-      14:05 (right-click: Unfreeze this plan)" (one line since 1.151, FRV-547) and in red what the AH can no longer give
-      it. In every new plan it keeps its place, its item is
+      14:05 (right-click: Unfreeze this plan)" (one line since 1.151, FRV-547) and what the AH can no longer give
+      it. Of a craft only the amount follows the AH then (1.253, FRV-1211, The amount follows what can be made, below). In every new plan it keeps its place, its item is
       no choice of the plan's (one pick per item), and it counts against the budget like a set pick: it takes the gold
       it still needs (its Invest less what was bought for it at its prices, its crafting station or that one's materials too, and less what the crafts you already made
       no longer need), the AH units it still buys and your units its crafts left to make use first, and the plan's
@@ -3086,16 +3085,14 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       * Its Amount can be changed and reset (1.167, FRV-626: a new target, its progress kept) and it can be hidden for a
         time; Edit pick... and Remove from Picks wait until you unfreeze it (greyed out with "Unfreeze the plan first"; a
         number you had set on it applies again after Unfreeze); Add item to Picks... of its item is greyed out too.
-      * A plan that can no longer be carried out as planned, because the AH lists fewer units at its "up to" price
-        than it still buys (its listings are gone), stays frozen, as a number you set that the market cannot give stays
-        yours: a red note behind its buy step ("only 12 of 40 listed at its price") and in its tooltip ("The AH lists
-        only 12 of the 40 Heavy Leather it still buys up to 2s 75c: it can no longer be carried out as planned."). You
-        decide: buy what is there, wait, or Unfreeze it for a plan of now. Its status icon reads a newer scan's price, as
-        a held plan's does. Since 1.247.1 (FRV-1210, `FM.FrozenShortNow`) both numbers are as of now: the units the pick
-        still buys, Buying's number, against those the newest AH search of the item since the plan lists at its price, else
-        the plan's snapshot, less what you bought since for whichever pick and what the frozen picks before it still buy (80 to buy, 68
-        listed, 40 bought since: "only 28 of 40"). Nothing left to buy, or enough listed again: no note, without a new
-        plan. Until 1.247.0 it kept the numbers of the last plan, also once all was bought.
+      * **The AH lists too few units at its "up to" price** for what it still buys (its listings are gone): a craft's price or
+        amount follows (1.253, FRV-1211, The amount follows what can be made, below). A flip and a station it buys stay as
+        planned, with a red note behind the step ("(only 12 of 40 listed at its price)") and in the tooltip ("The AH has only 12 of
+        the 40 Heavy Leather it still buys at a price that still pays."; until 1.251 crafts too). Its status icon reads a newer
+        scan's price, as a held plan's does. Since 1.247.1 (FRV-1210, `FM.FrozenShortNow`) both numbers are as of now: the units
+        the pick still buys, Buying's number, against those the newest AH search of the item since the plan lists at its price, else
+        the plan's snapshot, less what you bought since for whichever pick and what the frozen picks before it still buy (80 to buy,
+        68 listed, 40 bought since: "only 28 of 40"). Nothing left to buy, or enough listed again: no note, without a new plan.
       * **Unfreeze this plan** gives it back to the plan: it stays as shown until the next one (1.175, FRV-673; until
         1.174 Auto-refresh on made one at once), which chooses it as any other (one Auto-refresh makes keeps a craft's
         target and what you crafted of it). A completed pick you unfreeze counts among the plan's picks again at once, its
@@ -3107,10 +3104,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       but the second takes the first one's units before it buys any. Until 1.186 the salt went on the AH while the
       leggings bought the same salt there: a plan looked only at your own stock and at what an earlier pick crafted too
       many of as a material, never at what a pick makes to list.
-      * **The steps**: the pick that needs it reads "use 1 Refined Deeprock Salt you make (pick #1)" before "buy 1
-        Refined Deeprock Salt up to ..." for the rest ("you made" once it is crafted, "you have" for units a Stock pick
-        would list, ", make it first" behind a pick that stands later in the plan); the maker reads "make 3 > keep 2 for
-        pick #2 (Devilsaur Leggings) > list 1 at ...", or "list 0". Both tooltips say it too, and Amount stays as planned.
+      * **The steps**: the pick that needs it reads "Make 1 Refined Deeprock Salt with pick #1 first" until it is made, and buys
+        the rest; the maker reads "Craft 3 ... > Keep 2 for pick #2 (Devilsaur Leggings) > List 1 at ...", without a listing when it
+        keeps all. In the materials table the line says "pick #1 makes 1", its grey note "1 you make (pick #1)" ("you made" once
+        it is crafted, "you have" for units a Stock pick would list). Amount stays as planned.
       * **Who takes**: a craft pick or a recipe to learn, for what its plan buys at the AH and was not bought yet; your
         frozen and accepted picks first, then by their number. One that crafts the material itself takes none, the others
         still do.
@@ -3153,10 +3150,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       it was completed, whatever became of them: "use 2 Rugged Hide from your bags" with 1 in the bags, the sniper done
       at 1 of 1.
       * **What is there**: your bags, bank and mail, with your purchases on their way. A unit bought for a pick is "bought",
-        never also one of "your" units. The steps name what is there and where ("use 1 Rugged Hide from your bags",
-        "take 2 Rugged Hide from the mailbox"); while it is as planned they read as planned.
+        never also one of "your" units. The materials table counts what is there, the steps name what waits in the mailbox
+        ("Take 2 Rugged Hide from the mailbox").
       * **What is gone** (sold, used in a craft that was not the pick's): the pick buys it again, also in its Invest, the
-        Buy tab and the sniper ("buy 2 more Rugged Hide", the tooltip: "2 of yours are gone (used, sold or another pick has
+        Buy tab and the sniper ("Buy 2 Rugged Hide", under the material: "2 of yours are gone (used, sold or another pick has
         them): bought again"). Where several picks set aside the same item, your frozen and accepted picks keep theirs and
         the last pick misses it. Units back in your bags come off again.
       * **Nothing is bought again while something is not read**: right after a login before the bags are loaded, while the
@@ -3577,7 +3574,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       materials and stations all the others leave (more than that is your choice, the status icon says so), a hidden,
       completed, removed or ignored one leaves and the rest is numbered again, a frozen one from out of scope joins at
       the plan's end (or waits for its crafting station, FRV-1215), "Add item to Picks..." puts its row first; when the plan then needs more than its budget, its last own
-      picks make room (1.241, FRV-1146, Amount above). What you did while a pass ran
+      picks make room (1.241, FRV-1146, Amount above), never for what an AH search changed. What you did while a pass ran
       is done at its end. The pick (also an accepted one's new target and the "Add item to Picks..." dialog) is judged
       with the settings its plan was made with (`trade.pickInputs`, `FM.WithPlanInputs`), never with a change that
       waits, and "Reset amount" gives it the gold the plan gave it (`pick.planInvest`), also more than one pick's share
@@ -3618,14 +3615,14 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     each)", when several sell it and none has a known place (no Questie, none of them opened) or yours is not known; an
     item a single vendor sells keeps that vendor's name either way. A vendor resell's step goes to no vendor known to
     ask more than the plan counts, and stays at its own vendor when that one's stock is limited. The tooltip's Materials
-    lists the three nearest under what is still to buy at a vendor ("nearest vendors: ...", only the nearest with
-    Extended Materials tooltip off). A recipe's vendor (Learn, a learn step, a Blueprint) is the one of its way to learn,
-    as before
+    names the nearest behind a material that is still to buy at a vendor, and with Extended Materials tooltip on the three
+    nearest under it ("nearest vendors: ..."). A recipe's vendor (Learn, a learn step, a Blueprint) is the one of its way to
+    learn, as before
   * **Picks that share a vendor's material** (1.247.1, FRV-1212; `FM.VendorShared`, `FM.VendorSharedNotes`,
     `trade/picks/Progress.lua`): what you buy goes to the pick frozen or accepted first, then in the plan's order, so 9 Salt
     bought for pick #6 can all be pick #3's. Now the picks say it. A pick that shares the item names the total in its step,
-    "buy 9 Salt (18 with pick #3) at ...", and the pick in its tooltip, "buy 18 in all with pick #3 (Comfortable Leather
-    Hat)". Once some went to another pick: "buy 9 more Salt (9 went to pick #3) at ...", in the tooltip "9 Salt went to
+    "Buy 9 Salt (18 with pick #3) at ...", and the pick under its material, "buy 18 in all with pick #3 (Comfortable Leather
+    Hat)". Once some went to another pick: "Buy 9 Salt (9 went to pick #3) at ...", under the material "9 Salt went to
     pick #3 (Comfortable Leather Hat), buy 9 more", and on pick #3 "9 Salt went to this pick, buy 9 for pick #6 (Barbaric
     Bracers)". A pick that left the plan is named by its item. The total is of one character's picks; who got what names
     another character's too, as your purchases are shared over all. Units a pick has to buy again (One unit, one pick below)
@@ -3633,23 +3630,83 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Units there (bags, bank, mail) that no pick has a claim on are used before a pick buys at the vendor, whatever the
     vendor log says, each for one pick: "9 of yours, buy 9 more". None while your bags, bank or mail are not read, with
     "Exclude stock for crafting", or for an item a pick buys at the AH, crafts or lists too (One unit, one pick below)
+  * **Materials: what a craft pick has and needs** (1.253, FRV-1211; `FM.PickMaterials` in trade/PickMaterials.lua, drawn by
+    `FM.TipPickMaterials` in ui/PickTips.lua). The tooltip's first line is the answer: "You can make 8 of 10 now. Missing: 9 Salt (Edna
+    Mullby, Trade District)" (up to three materials, each with where it comes from), "... Still to craft: 3 Cured Heavy Hide" when only
+    crafting is left, in green "You have everything for 10." ("for the 6 left" after some crafts). Then *Materials for 10 crafts*, a line
+    per material:
+    * **have / need** for the crafts left: "17/20". Need falls with every craft; of a crafted material's own materials it is
+      what its crafts still to make take. Have is the units of this pick, bought for it or of yours its plan set aside, in your
+      bags, bank and mail: the need less what is still to buy, to craft, to come from another pick or another character, and
+      less what is gone (One unit, one pick, below). So no unit counts for two picks, and none that is sold
+    * Green: all there. Orange: something is missing, and what to do about it: "craft 3", "buy 9 at Edna Mullby", "buy 30 up to
+      3s 59c", "pick #1 makes 2", "20 on Bankalt", then "enough for 8" when what is there is for fewer crafts than the plan makes. Red:
+      the AH lists too few at a price that still pays. A half made material is not there yet: its units count once crafted
+    * The price is what a unit counts at in the plan. How many a craft takes, the source and where the units come from ("8 per
+      craft, AH; your 14 (bags and bank), bought 66") are the grey notes of "Extended Materials tooltip"
+    * *Sniped for this pick* is one line, "all bought", once that is true of every material
+    * A pick you have not started shows the same table with what you hold; one whose crafts are made has none
+  * **The amount follows what can be made** (1.253, FRV-1211; trade/PickCut.lua). The AH can list fewer units of a material than a craft
+    pick still buys at its "up to" price. Until 1.251 the pick then said that it could no longer be carried out as planned and left
+    the rest to you. Now, a second after a scan, an AH search, a purchase, a craft, a look at your mail or a new plan, the pick is planned
+    again on the listings of now by the **Profit setting of the Picks row for the pick as a whole**, not by the price of one material:
+    * **It still pays at the prices of now**: the amount stays and the "up to" price of the material rises. 3 Heavy Hide for 10s 59c
+      in place of 10s are 1s 77c of a pick that earns 6g 77s
+    * **Else the largest number that pays**: "0/10" becomes "0/7". Invest, Expected, the deposit, the steps, Need on Buying, the
+      sniper and Ctrl+click go by 7. Never under what is made plus what can be made of what the pick holds: "4/6" with 4 made
+      and materials for 2 more. It rises again, up to the number planned, when enough is listed again
+    * **None**: the amount stays with the warning. A pick that cannot make one more keeps its number so you see what it waits for
+    * **A number you typed** stays in Amount, in red, with the warning; what the pick does goes by what can be made of it, as
+      for one that was too high when you typed it. With max prices of yours (Add item to Picks...) nothing goes over them
+    * **The warning** is one line, only about the material that limits the pick: "The AH has Heavy Hide for only 7 crafts at a
+      price that still pays. Changed from 10 to 7." (orange), "The AH has no Heavy Hide at a price that still pays.", with your own
+      number "... for only 7 of your 10 crafts ..." (red). While Shift is held also what it goes by, "(needs 3 more, 0 listed up to 10s
+      00c)". The row has it behind the next step while something is still to buy: "(Heavy Hide for 7 only)", "(no Heavy Hide)"
+    * **What is too much then** (24 Heavy Leather for 3 crafts) is one grey line, "Left over: 24 Heavy Leather, free for your other
+      picks.", and the next plan's other picks can use it
+    * The picks before it take their listings first. Nothing changes while a purchase waits for the server's answer. The sniper
+      gets the units a risen amount needs; the price you sniped a material at stays yours (FRV-143): when the pick pays more by
+      now, Shift+click sends it again at the new price. The number of a pick that is not frozen is the next plan's to choose; a
+      frozen or accepted one keeps it over a new plan and a `/reload` (`cut` in Data format, `frozenPicks`). After a Cancel
+      (Cancel on the loader) a newer scan waits for Refresh here too, an AH search counts
+  * **What to do** (1.253, FRV-1213; `FM.PickSteps` in trade/PickSteps.lua): every step of a pick with its state, one list for the tooltip's
+    section, right above *One listing*, and for the row. Done ones are grey with a tick, the next one is bright with an arrow, later ones are
+    white; at most 8 lines, the done ones joined first ("3 steps done"). A step is done by what you did, at once and without a new plan:
+    bought (the purchase log), out of the mail (your bags and mailbox), crafted (the craft log), the station placed, listed (your
+    posts). A craft's steps in their order:
+    * Learn its recipe ("learn it from ...")
+    * "Buy 80 Heavy Leather and 3 more on the AH (Shift+LMB sends them to the sniper)", or "(the sniper buys them)" while it has
+      them at the price the plan pays, "(Shift+LMB sets the new price in the sniper)" once the plan pays more than that, "(paused in
+      the sniper)"; then one step per vendor, "Buy 9 Salt at Edna Mullby (Trade District)"; "Buy the materials", ticked, when nothing is left to buy
+    * A tool the plan buys, before these, ticked once you have one that will do
+    * What another pick makes for it, "Make 2 Refined Deeprock Salt with pick #1 first"; what is on another character
+    * "Take the materials from the mailbox", or "Take 80 Heavy Leather and 2 more from the mailbox" when not all of it waits there. Only
+      while materials of this pick are in the mail; while the mailbox was not opened this session it says "Look in the mailbox for ..."
+    * A step per material the plan crafts, one that another needs before it: "Craft 3 Cured Heavy Hide", "Craft 2 more Cured Heavy
+      Hide", with a station of its own "Craft 2 Cured Rugged Hide at your Tanning Rack"
+    * Its station, "Place your Tanning Rack", or what gets it one; "(ready in 37 min)" while the camp features' cooldown runs
+    * "Craft 10 Barbaric Bracers", "Craft 6 more Barbaric Bracers"; "List 10 at 1g 48s for 8h", "List 4 more at ..."
+
+    A flip has buy, take from the mailbox and list, a vendor flip buy and list, a Stock pick its listing. The **row** says what is next
+    and what follows: "Next: take the materials from the mailbox > craft 3 Cured Heavy Hide > +3 steps" ("Next on Bankalt: ..." for another
+    character's pick), with "Frozen:" or "Completed" in front. Nothing of it is saved, so a pick frozen by an earlier version has its steps too
   * What you crafted counts toward a pick (1.45, FRV-104; `FM.PickProgress`, `FM.CraftedSince` in trade/Crafts.lua):
     a craft pick's Make is its plan's target, and the units of its item its character (another one for a pick of that
     one's recipe, "On Bankalt: ...", since 1.225.8, FRV-892) crafted since the plan was
     made (the craft log, `R.crafts`: batches started since, written again on every bag update) count toward it. The
     tooltip reads "Make: 20 / 51" (crafted / target, "0 / 51" before the first craft, "(9 crafts left)" for a recipe
-    that makes several, "55 / 51, done" past it), the make step "make 31 more", and once the target is made "made 51"
-    with it and the steps before it grey: the listing is next. Ctrl+click's count box takes the crafts left. Until
+    that makes several, "55 / 51, done" past it), the make step "Craft 31 more ...", and once the target is made it
+    and the steps before it are ticked: the listing is next. Ctrl+click's count box takes the crafts left. Until
     the next plan only these lines follow your crafts (the table redraws after a change
-    of your bags), and the buy step follows your AH purchases since the plan (review round 1, `FM.PickBuyStep`,
+    of your bags), and the buy step follows your AH purchases since the plan (review round 1, `FM.PickPurchases`,
     `FM.BoughtSince` in trade/Cost.lua: the purchase log of this character; picks buying one material share those
-    purchases out in their order, pick #1 first, review round 2): "buy 31 more Heavy Leather up to 2s 75c",
-    grey "bought the materials" once nothing is left to buy; since 1.171 (FRV-634) the units a pick buys at a **vendor** follow
+    purchases out in their order, pick #1 first, review round 2): "Buy 31 Heavy Leather on the AH",
+    ticked "Buy the materials" once nothing is left to buy; since 1.171 (FRV-634) the units a pick buys at a **vendor** follow
     your vendor purchases since the plan the same way, shared among the picks by the same rule under a key of their own
     (`FM.VendorKey`), also of an accepted or frozen pick and whatever the planned price was (the plan used your stock first, so the purchases are what
-    the target needs beyond it; since 1.188 the use step names what is there now, One unit, one pick below). Any vendor's sale counts, not only the one's the step
-    names (FRV-648), and since 1.177 the tooltip's material lines follow your purchases too, at the AH and at a vendor:
-    "bought 10, buy 12 more at 90c", "bought 22" (`FM.PickPurchases`, the one count of both). A purchase waits in
+    the target needs beyond it). Any vendor's sale counts, not only the one's the step
+    names (FRV-648), and since 1.177 the tooltip's material lines follow your purchases too, at the AH and at a vendor
+    (`FM.PickPurchases`, the one count of both). A purchase waits in
     your mail until you take it out, and a plan made again counts it only then. A plan Auto-refresh makes carries each craft pick that is in it again over
     (`FM.PickCarry`: its target, the time of its plan and what you held then): it makes only the rest, its materials to
     buy follow the rest, the crafted units you still hold go to the AH with it ("list 51 at ... (20 you hold)", the
@@ -3661,7 +3718,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     makes the rest again once they are there. Until then the row kept the old number ("buy 2 ... > make 7") and so did
     the craft queue. One that can make none before its first craft is a plain Stock pick, which the next plan sizes anew.
     Once the target is made the pick lists what you hold
-    of it (a Stock pick, its make step "made 51" first); with nothing left to list it is gone ("the 51 of its plan are
+    of it (a Stock pick); with nothing left to list it is gone ("the 51 of its plan are
     made, none left in your bags, bank or mail to list"). A plan you ask for (Refresh) starts new
     targets: what you crafted is then units you hold. Not counted: crafts of
     another item, of a character the pick is not of, and of a batch started before the plan. What you craft accepts no pick
@@ -5118,10 +5175,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 * One layout for a craft's row tooltip (1.94, FRV-68, ui/RowTips.lua): a craft hovered on Craft, Learn or the Items tab's
   Watchlist, Favorites and Ignored lists (its list of every item keeps its own tooltip) and the same craft as a pick on Picks show the same sections in this order, with the same names
   and numbers: the recipe line (with the specialization, reputation and skill-up lines; since 1.151, FRV-547, only
-  when the recipe's name differs from the item's or it makes more than one, then since 1.164, FRV-622, who can craft or learn it), **Learn it** (a recipe still to learn: Craft lists every way, a pick the way its plan takes), on Picks the
-  plan (**One listing**: Make once some are crafted, You hold, Deposit "77s 49c  for 8h", Sells "about 58% in 8h" (a 2h pick's "for 2h" and "in 2h", with why under it),
+  when the recipe's name differs from the item's or it makes more than one, then since 1.164, FRV-622, who can craft or learn it), **Learn it** (a recipe still to learn: Craft lists every way, a pick the way its plan takes), on Picks
+  **What to do** (1.253, FRV-1213) and the plan (**One listing**: Make once some are crafted, You hold, Deposit "77s 49c  for 8h", Sells "about 58% in 8h" (a 2h pick's "for 2h" and "in 2h", with why under it),
   Profit per item for a wait, Worst case per item, Stops there; Gold needed and Expected profit until 1.150, FRV-547;
-  **Why wait** for a wait), **Materials per craft** (Craft: "priced for N crafts", as many as the budget pays for, at most 5, FRV-1143; Picks: for the plan's crafts),
+  **Why wait** for a wait), **Materials per craft** (Craft: "priced for N crafts", as many as the budget pays for, at most 5, FRV-1143; Picks: **Materials for N crafts**, its own table since 1.253, FRV-1211, both under Picks above),
   **Result per craft** (Cost, After the 5% AH cut, Profit, on Picks each with the plan's total, the value times its
   crafts: "Cost:  66s 15c  (4g 63s total)", 1.151, FRV-547; then PPG, PPD, Craft time (on Picks "1m 14s  (8m 35s total)"),
   Max <main material>, Min. price), **Sell** (List at and how it was worked out, a wait's target; Last 3 days,
@@ -5129,11 +5186,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Picks then "Sells: 58% of one listing (22 units for 30 buyers in 8h, listed 12% over its usual price)"); then Picks'
   Room on the AH and Confidence ("85% of the expected 69s 85c = 59s 37c", then the notes that lower it; left out at
   100% with no note, 1.151, FRV-547), Craft's picks status.
-  - Each material line has four columns, each starting at one position on every line: the item with its icon ("8x
-    Cured Thick Hide"), the price of one unit (right-aligned), where it comes from ("AH", "vendor", "last seen"; a
-    material you can craft: its AH price and "(craft price 14s 77c)", the cheaper green) and on Picks what the plan
-    does ("your 14 (bags and bank)", "from the mailbox 90", "from Bankalt 20", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28", what
-    an earlier pick takes: "your 30 (bank; of your 150, pick #1 uses 120)"). A material that is crafted lists its own
+  - Each material line has its columns, each starting at one position on every line: the item with its icon ("8x
+    Cured Thick Hide"), the price of one unit (right-aligned) and where it comes from ("AH", "vendor", "last seen"; a
+    material you can craft: its AH price and "(craft price 14s 77c)", the cheaper green). On Picks since 1.253 (ui/MaterialTips.lua
+    draws both): the item, "17/20", the price of one unit and what to do ("craft 3, enough for 8"); the source and what the plan
+    uses ("your 14 (bags and bank)", "from the mailbox 90", "from Bankalt 20", what an earlier pick takes: "your 30 (bank; of your
+    150, pick #1 uses 120)") are its grey note. A material that is crafted lists its own
     materials under it, indented and counted for all its units ("6x Salt" for 2 that need 3 each); the reasons are grey
     lines under a line. The columns are measured in the tooltip's font and padded with a transparent texture
     (`Media/Spacer.tga`)
@@ -5152,7 +5210,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (where the row has something to snipe, until 1.181 only at the AH, "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends, on a craft "snipe its materials" (1.248, FRV-1233); on a pick, since 1.167 also away from the AH and "Shift+click: hide it" on a completed one, how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
   FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`; on a craft pick, since 1.172, FRV-647, "Click: open in the
-  profession window" away from the AH and "Ctrl+click: add the plan's 7 to the craft queue", `FM.QueueHint`, only with Forever Craft Queue loaded),
+  profession window" away from the AH and "Ctrl+click: add 3 Cured Heavy Hide and 10 Barbaric Bracers to the craft queue", every craft the click adds since 1.253 (FRV-1213; "add the plan's 7 ..." until then), `FM.QueueHint`, only with Forever Craft Queue loaded),
   "Alt+Click: freeze this plan" on a pick (1.182, FRV-709), "Ctrl+Alt+Click: make this tooltip sticky"
   ("Ctrl+Alt+Shift+Click: make the full tooltip sticky" while Shift is held, 1.152,
   FRV-553, `FM.RowStickyHint` in core/Guide.lua), "Middle click: price history" (1.182), "Right-click for more options" (the first line "Click: buy it on the Buy tab" since 1.181, FRV-503; until 1.28 one line "Click: search at the AH
@@ -5195,7 +5253,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   clickable only while a switch leaves something out of some tab's tooltip (`FM.RowTipShortened()`: "Enable row
   tooltips", a section, Extended Materials, Extended Result or Click hints off). Then one group
   per group of the tab strip, in its color: per tab its name and a checkbox per section of its tooltip in the
-  tooltip's order, 40 in all, each with a tooltip of what it holds (`rowTipSections`, account-wide like the other
+  tooltip's order, 41 in all, each with a tooltip of what it holds (`rowTipSections`, account-wide like the other
   tooltip settings, saved as `[tab][section] = true/false` only where it differs from the default; Defaults clears
   it). Unticked by default: Market on Picks, Craft and Items, Room on the AH on Picks, Backtest on Flip. A section
   that is off writes no line: its heading, its lines and the blank line before it go (the builders write into
@@ -7685,7 +7743,7 @@ per purchase.
   once its window is open at the AH), to snipe what it buys at the AH at the table's prices. Picks: every AH purchase of the plan (`pick.buys`, and the crafting station it buys, 1.203, FRV-740, or the materials of the one it crafts, 1.232, FRV-1064), each at its "up to"
   price with what is still to buy of it as its number (1.48, FRV-185, `FM.PickBuysLeft`: the plan's units less what
   was bought for the pick since the plan, by hand or by the sniper, from the purchase log, shared with the other
-  picks of the plan in their order as the buy step counts it, so a pick whose steps line reads "buy 31 more Heavy
+  picks of the plan in their order as the buy step counts it, so a pick whose next step is "Buy 31 Heavy
   Leather" snipes 31; until 1.47 always the plan's whole units, so units bought by hand before the first click were
   bought again), one chat line for all of them ("Sniping 3 items for <pick>: 31 Heavy Leather up to 2s 75c, ..."),
   a purchase bought in full left out (sent without units the sniper would buy it without a limit), items sold per
@@ -8083,7 +8141,9 @@ Picks skip).
   (an added pick saved before has none: its `at` orders it). An entry goes when you empty its Amount, remove it, mark it
   as completed or ignore its item, when it is done (before the next plan), or for every entry of a character at a new plan with Keep edits
   off; the tables go once empty
-* `frozenPicks` (1.111, FRV-404) `{ [character] = { [key] = { pick, pos, at } } }`: the picks whose plan you froze, per
+* `frozenPicks` (1.111, FRV-404) `{ [character] = { [key] = { pick, pos, at } } }`; a pick whose amount fell has `pick.cut` (1.253,
+  FRV-1211): `{ of = the number it was planned with, key = the material the AH has too few of, buys = { { key, left, now, top }, ... },
+  over = { [material key] = units beyond its crafts left } }`, none for all others and those of earlier versions: the picks whose plan you froze, per
   character: `pick` a copy of the pick as it was shown (its numbers, steps, purchases and tooltip lines; plain values
   only, no row), with `frozen = true`, `frozenAt` (when), `frozenT` (the scan of its plan), since 1.167 (FRV-626) `accepted`
   (when you acted on it; nil: frozen by the menu alone), `goalStart` and `goalBase` (from when a flip's units count, and

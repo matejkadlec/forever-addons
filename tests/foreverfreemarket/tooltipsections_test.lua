@@ -128,8 +128,8 @@ H.test("tooltip sections: 40 sections in each tab's order, their defaults, a tip
         end
         ids[#ids + 1] = t.id .. ":" .. table.concat(list, ",")
     end
-    H.eq(n, 40, "40 checkboxes")
-    H.same(ids, { "picks:listing,wait,learn,materials,result,sell,market,room,conf,sniped",
+    H.eq(n, 41, "41 checkboxes")
+    H.same(ids, { "picks:steps,listing,wait,learn,materials,result,sell,market,room,conf,sniped",
         "latest:learn,materials,result,sell,market,picks", "flips:flip,sell,why,backtest,market,picks", "buy:", "sell:market,listing",
         "auctions:market,money,cancel", "learn:learn,materials,result,sell,market,week,picks", "farm:kill,hour,luck", "upgrades:",
         "database:item,market", "watch:watch" }, "the tabs in the strip's order, the sections in the tooltip's")
@@ -382,7 +382,7 @@ H.test("tooltip sections: a pick's headings carry their section, its shared sect
             { "h", "Confidence", "conf" }, { "l", "Confidence", "90%" } } }
     FM.trade = { crafts = { row }, picks = { pick } }
     local lines = FM.StickyContent("picks", "800")
-    H.same(Headers(lines), { "One listing", "Why wait", "Materials per craft (for 5 crafts)", "Result per craft", "Sell", "Confidence" },
+    H.same(Headers(lines), { "One listing", "Why wait", "Materials for 5 crafts", "Result per craft", "Sell", "Confidence" },
         "the defaults: Market (with its Sells) and Room on the AH hidden")
     H.eq(Has(lines, "Not in the plan: test"), true, "a note under the name stays")
     H.eq(Has(lines, "A first batch"), false, "Room's note goes with it")
@@ -390,7 +390,7 @@ H.test("tooltip sections: a pick's headings carry their section, its shared sect
     FM.SetRowTipSection("picks", "conf", false)
     FM.SetRowTipSection("picks", "room", true)
     lines = FM.StickyContent("picks", "800")
-    H.same(Headers(lines), { "One listing", "Materials per craft (for 5 crafts)", "Result per craft", "Sell", "Room on the AH" },
+    H.same(Headers(lines), { "One listing", "Materials for 5 crafts", "Result per craft", "Sell", "Room on the AH" },
         "Why wait and Confidence off, Room on")
     NoDoubleBlank(lines, "a pick")
     H.eq(Has(lines, "Price now"), false, "Why wait's lines go")

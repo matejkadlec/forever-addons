@@ -151,20 +151,21 @@ local function World(opt)
     function w.Pick(key)
         for _, p in ipairs(FM.trade.picks) do if p.key == key then return p end end
     end
-    function w.Steps(key) return (FM.PickStepsText(w.Pick(key)):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    function w.Steps(key) return H.Steps(FM, w.Pick(key)) end
     function w.Left(key, item)
         for _, b in ipairs(FM.PickBuysLeft(w.Pick(key))) do if b.key == item then return b.ah end end
         return 0
     end
-    -- the plan cell of a material in a pick's tooltip
+    -- a material in a pick's tooltip: what it has and needs, what is to do about it, the grey note under it
     function w.Material(key, item)
         local lines, pick = {}, w.Pick(key)
         FM.TipTextWidth = function() return 0 end
-        FM.TipMaterials({ AddLine = function(_, text) lines[#lines + 1] = text end }, pick.row, pick)
-        for _, text in ipairs(lines) do
-            if text:find(NAME[item], 1, true) then
-                return (text:gsub("|T.-|t", "\t"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")):match("([^\t]+)$")
-            end
+        FM.TipMaterials({ AddLine = function(_, text) lines[#lines + 1] = (text:gsub("|T.-|t", "\t"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end },
+            pick.row, pick)
+        for i, text in ipairs(lines) do
+            local cells = {}
+            for cell in text:gmatch("[^\t]+") do cells[#cells + 1] = cell end
+            if text:find(NAME[item], 1, true) and cells[2] then return cells[2], cells[4] or "", ((lines[i + 1] or ""):gsub("\t", "")) end
         end
     end
     -- the bags change, and the AddOn's settled look follows
@@ -254,20 +255,20 @@ H.test("holdings: the maintainer's scene: 2 hides set aside are gone, the 1 the 
     local w = World({ bags = { [RAW] = 2 }, crafts = { Cured() } })
     local FM = w.FM
     H.same({ FM.SetPickAmount(CURED, 6) }, { true }, "3 crafts")
-    H.eq(w.Steps(CURED):match("^Use[^>]*"), "Use 2 Rugged Hide from your bags  ", "2 of the 3 hides are in the bags")
+    H.eq((w.Material(CURED, RAW)), "2/3", "2 of the 3 hides are in the bags")
     w.Click(CURED) -- the pick is accepted, its 1 hide and 3 salt sniped
     H.same(w.Sniped(RAW), { 0, 1, 1 }, "the sniper buys 1")
     H.same({ w.Offer(RAW, 5), w.Offer(SALT, 5) }, { 1, 3 }, "it buys them")
     w.Collect()
     H.same({ w.bags[RAW], w.Left(CURED, RAW), w.Sniped(RAW) }, { 3, 0, { 1, 1, 0 } }, "all 3 there, done")
-    H.eq(w.Material(CURED, RAW), "your 2, bought 1", "the bought one is none of yours")
+    H.same({ w.Material(CURED, RAW) }, { "3/3", "", "1 per craft, AH; your 2, bought 1" }, "the bought one is none of yours")
     -- the two set aside go (sold, used): 1 is left, and that one was bought
     w.Bags({ [RAW] = -2 })
     H.eq(w.Left(CURED, RAW), 2, "2 more to buy")
     H.same(w.Sniped(RAW), { 1, 3, 2 }, "the sniper buys 2 more, not \"1 / 1, done\"")
-    H.eq(w.Steps(CURED), "Frozen: buy 2 more Rugged Hide up to 50s 00c  >  make 6  >  list at 2g 00s for 8h",
-        "none of yours to use: the 1 there is the one bought")
-    H.eq(w.Material(CURED, RAW), "bought 1, buy 2 more up to 50s 00c", "the tooltip's line")
+    H.eq(w.Steps(CURED), "Buy 2 Rugged Hide on the AH  >  [Take the materials from the mailbox]  >  Craft 6 Cured Rugged Hide  >  List 6 at 2g 00s for 8h",
+        "2 to buy again")
+    H.same({ w.Material(CURED, RAW) }, { "1/3", "buy 2 up to 50s 00c, enough for 1", "1 per craft, AH; bought 1" }, "the 1 there is the one bought")
     local done, target, left = FM.PickProgress(w.Pick(CURED))
     H.same({ done, target, left, FM.PickRunsLeft(w.Pick(CURED)) }, { 0, 6, 6, 3 }, "3 crafts left, none made")
     -- one craft with the hide that is there: still 2 short
@@ -395,7 +396,7 @@ H.test("holdings: an amount edit and a new plan take no unit a frozen pick set a
     H.eq(w.Left(BELT, CURED), 4, "also after an edit")
     w.Plan()
     H.eq(w.Left(BELT, CURED), 2 * w.Pick(BELT).made, "and after a new plan: " .. w.Steps(BELT))
-    H.eq(w.Steps(BELT):find("from your bags", 1, true), nil, w.Steps(BELT))
+    H.eq((w.Material(BELT, CURED)), "0/" .. 2 * w.Pick(BELT).made, "it has none of them")
     w.Make(LEGS, 1, { { CURED, 4 } })
     H.eq(FM.PickDone(w.Pick(LEGS)), true, "the leggings got them")
 end)
@@ -572,13 +573,13 @@ H.test("holdings: a material the plan took wholly from your bags is bought again
     local FM = w.FM
     FM.SetPickAmount(CURED, 6)
     FM.FreezePick(CURED)
-    H.eq(w.Material(CURED, RAW), "your 3", "none bought")
+    H.same({ w.Material(CURED, RAW) }, { "3/3", "", "1 per craft, AH; your 3" }, "none bought")
     w.Bags({ [RAW] = -3 })
-    H.eq(w.Steps(CURED):match("buy [^>]*Rugged Hide[^>]*"), "buy 3 Rugged Hide up to 1g 00s  ", "the steps: what it costs on average")
-    H.eq(w.Material(CURED, RAW), "buy 3 up to 1g 00s", "at the AH")
+    H.eq(H.Steps(FM, w.Pick(CURED), "buy"), "Buy 3 Rugged Hide on the AH", "the step")
+    H.eq((select(2, w.Material(CURED, RAW))), "buy 3 up to 1g 00s", "what it costs on average")
     FM.VendorUnit = function(key) if key == RAW then return 400 end end
     FM.LinksStale()
-    H.eq(w.Material(CURED, RAW), "buy 3 at 4s 00c", "from a vendor")
+    H.eq((select(2, w.Material(CURED, RAW))), "buy 3 at a vendor", "from a vendor")
 end)
 
 H.test("holdings: after a login with purchases nobody looked for in the mailbox nothing counts as gone", function()
@@ -605,5 +606,5 @@ H.test("holdings: buying what is gone is for the pick that misses it, and accept
     H.same({ w.Left(CURED, RAW), w.Pick(CURED).frozen or false, w.Pick(BELT).frozen or false }, { 0, true, false }, "bought for the hides' pick")
     w.Collect()
     H.eq(w.Left(CURED, RAW), 0, "and there")
-    H.eq(w.Material(CURED, RAW), "your 3", "all 3 are there, none counted twice")
+    H.same({ w.Material(CURED, RAW) }, { "3/3", "", "1 per craft, AH; your 3" }, "all 3 are there, none counted twice")
 end)

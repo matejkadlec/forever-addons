@@ -492,6 +492,7 @@ end
 -- The flip picks of the plan shown judged upwards: those of an item after its search (FM.FlipSearched), or all of them once
 -- a plan is made or read again (trade/calc/Pass.lua, Light.lua). Not while a pass runs: its end asks again
 function FM.FlipsJudged(key)
+    if FM.CutSoon then FM.CutSoon() end -- the craft picks' amounts follow too (FRV-1211, trade/PickCut.lua)
     local trade = FM.trade
     if not (type(trade) == "table" and type(trade.picks) == "table") or FM.TradeBusy and FM.TradeBusy() then return end
     local list, changed = {}, false

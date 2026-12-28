@@ -30,7 +30,7 @@ local _, FM = ...
 -- A unit counts for one pick and only while it is there (FRV-739, FRV-737):
 --   * what a pick set aside, had bought for it or crafted for itself (trade/Crafts.lua: which pick a craft was for) is its
 --     own until its crafts take it; units that are gone from your bags, bank and mail are missed by the last pick first and
---     bought again (links.missing; FM.PickLost, FM.PickBuysLeft's lost, the steps FM.PickStockSteps names yours with).
+--     bought again (links.missing; FM.PickLost, FM.PickBuysLeft's lost, its steps in trade/PickSteps.lua).
 --     Nothing is bought again while something of yours is not read (FM.StockKnown)
 --   * what was bought for a pick beyond what its crafts still need (they took a unit that was another's) is there for the
 --     next pick that buys the item (FRV-736): it buys that much less
@@ -1221,7 +1221,7 @@ end
 -- Where the units of your stock a pick's plan takes are now (FRV-739): { out = units in your bags and bank, where = "bags",
 -- "bank" or "bags and bank", mail = those in your mailbox, chars = those on your other characters }; nil when nothing
 -- tells. The picks before it take theirs first, as the plan handed them out
-local function StockNow(pick, key, links)
+function FM.PickStockNow(pick, key, links)
     local me = FM.PlayerName()
     local there = links.stock[pick] and links.stock[pick][key]
     if pick.extra then
@@ -1248,67 +1248,6 @@ local function StockNow(pick, key, links)
     local got = Take(there)
     return { out = got[1] + got[2], mail = got[3], chars = got[4],
         where = got[2] <= 0 and "bags" or got[1] <= 0 and "bank" or "bags and bank" }
-end
-
--- The steps of a pick that name your units, as those are there now (FRV-739): { use = "use 1 Rugged Hide from your bags",
--- take = "take 2 ... from the mailbox", mail = "mail 3 ... from Bankalt to Miner" }, each nil when there is none of it;
--- nil when they are where the plan had them, and once its crafts are made: the steps as planned
-function FM.PickStockSteps(pick)
-    if type(pick) ~= "table" or not TAKES[pick.kind] or type(pick.mats) ~= "table" then return nil end
-    local _, _, left = FM.PickProgress(pick)
-    if left and left <= 0 then return nil end
-    local links, moved = FM.PlanLinks(), false
-    local lists = { use = {}, take = {}, mail = {} }
-    for key, m in pairs(pick.mats) do
-        if type(m) == "table" and Needs(pick, key) > 0 then
-            local now = StockNow(pick, key, links)
-            if not now then return nil end
-            moved = moved or now.out ~= Int(m.stock) or now.mail ~= Int(m.mail) or now.chars ~= Int(m.chars)
-                or now.out > 0 and type(m.where) == "string" and m.where ~= now.where
-            local at = now.out > 0 and lists.use or lists.take
-            local n = now.out + now.mail
-            if n > 0 then
-                local where = now.out <= 0 and "the mailbox" or "your " .. (now.mail <= 0 and now.where
-                    or now.where == "bags and bank" and "bags, bank and mailbox" or now.where .. " and mailbox")
-                at[#at + 1] = { key = key, n = n, where = where }
-            end
-            if now.chars > 0 then
-                lists.mail[#lists.mail + 1] = { key = key, n = now.chars, where = (m.charNames or "your other characters") .. " to " .. tostring(FM.PlayerName()) }
-            end
-        end
-    end
-    if not moved then return nil end
-    local steps = {}
-    for mode, list in pairs(lists) do
-        table_sort(list, function(a, b)
-            if a.n ~= b.n then return a.n > b.n end
-            return a.key < b.key
-        end)
-        local first = list[1]
-        if first then
-            -- (of a pick out of scope: who uses them, as its plan said)
-            local planned = pick.extra and type(pick.steps) == "table" and pick.steps[pick[mode .. "Step"]]
-            steps[mode] = string_format("%s %s %s from %s%s%s", mode, Count(first.n), Name(first.key), first.where,
-                planned and planned:match(" %(used by [^)]*%)") or "", #list > 1 and string_format(" (+%d more)", #list - 1) or "")
-        end
-    end
-    return steps
-end
-
--- The step of a pick that takes units from your other picks, before it buys the rest: "use 1 Refined Deeprock Salt you make
--- (pick #1)", "use 1 Refined Deeprock Salt you made, 1 you make (pick #1)"; nil for none, or once its crafts are made
-function FM.PickLinkStep(pick)
-    local parts, last = {}, nil
-    local _, _, left = FM.PickProgress(pick)
-    if left and left <= 0 then return nil end
-    for _, l in ipairs((Of(pick))) do
-        local n = l.n - l.used
-        if n > 0 and not l.stock then
-            parts[#parts + 1] = string_format("%s%s %s", Count(n), l.key == last and "" or " " .. Name(l.key), FM.LinkSource(l))
-            last = l.key
-        end
-    end
-    return parts[1] and "use " .. table_concat(parts, ", ") or nil
 end
 
 -- The list step of a pick that keeps units for other picks: "keep 1 for pick #2 (Devilsaur Leggings)" and "list 0" (step: as

@@ -785,6 +785,24 @@ function FM.PickStationStep(pick, planned)
     return parts[1] and table.concat(parts, ", ") or nil
 end
 
+-- The same for the list of a pick's steps (FRV-1213, trade/PickSteps.lua), each station it still needs, or that stands, on its
+-- own: { s, name, how, text = "place your Tanning Rack", "buy a Tanning Rack up to 2g 10s 0c and place it", "use the Tanning Rack
+-- of pick #2" (nil: none to be had), stands = it is placed, own = one of its character's, places = still to place by it }
+function FM.PickStationList(pick)
+    local list = {}
+    for _, s in ipairs(type(pick) == "table" and type(pick.stations) == "table" and pick.stations or EMPTY) do
+        if Needed(pick, s) then
+            local how = Now(pick, s)
+            local text = StepOf(pick, s, how)
+            local stands = how == "placed"
+            if text then text = text:gsub("and use it$", "and place it"):gsub("^use your ", "place your ") end
+            list[#list + 1] = { s = s, name = s.name, how = how, text = text, stands = stands, own = stands or how == "held" or how == "bought",
+                places = text ~= nil and how ~= "ride" and not stands }
+        end
+    end
+    return list
+end
+
 -- The start of a pick's steps line that names the picks it needs for its station ("Only do with Pick #2.", FRV-407), now
 -- (FRV-779): as its plan has it (FM.PicksOnlyWith) while the pick it named still gets the station it is to use; the one
 -- pick that gets it now when that is another (Provider); nil when none does

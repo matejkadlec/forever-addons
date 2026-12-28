@@ -707,7 +707,7 @@ H.test("crafting stations: Only do with lists several picks, and the steps line 
     H.eq(FM.PickOnlyWithText({}), nil, "none")
     local text = FM.PickStepsText({ steps = { "buy 80 Thick Leather up to 1g", "make 2" }, onlyWith = "Only do with Pick #2." })
     H.eq(text:find("^" .. ORANGE .. "Only do with Pick #2%.|r ") ~= nil, true, "in orange first")
-    H.eq(Plain(text), "Only do with Pick #2. Buy 80 Thick Leather up to 1g  >  make 2", "then Buy ...")
+    H.eq(Plain(text), "Only do with Pick #2. Next: buy 80 Thick Leather up to 1g  >  make 2", "then what is next")
 end)
 
 ---------------------------------------------------------------- the filters dialog
@@ -1351,8 +1351,8 @@ H.test("stations in the plan: a Shift+click sends the station to the sniper with
     -- its steps line and its tooltip say the same, now
     pick.steps, pick.buyStep, pick.stationStep, pick.makeStep = { "buy 4 Hide up to 10s", "(as planned)", "make 4" }, 1, 2, 3
     pick.reasons = { { "h", "Materials", "materials" }, { "t", 1 } }
-    H.eq(Plain(FM.PickStepsText(pick)):find("  >  buy a Sewing Machine up to 4g 69s 0c and use it  >  make 4", 1, true) ~= nil, true,
-        "its step before the crafts: " .. Plain(FM.PickStepsText(pick)))
+    H.eq(H.Steps(FM, pick):match("  >  (Buy a .*)"), "Buy a Sewing Machine up to 4g 69s 0c and place it  >  Craft 4 item:811",
+        "its step before the crafts")
     local tip = { lines = {} }
     env.GameTooltip = setmetatable(tip, { __index = function(_, key)
         if key == "AddLine" then return function(self, text) self.lines[#self.lines + 1] = Plain(text) end end
@@ -1763,21 +1763,21 @@ H.test("stations in the plan: Only do with and the shared price of an accepted p
         return { Plain(FM.PickStepsText(pick)), Plain((select(3, FM.PickStationText(pick, mine)))) }
     end
     local SHARED = "pick #1 gets one (4g 69s 0c), its price shared by the 2 picks that need it"
-    H.same(Shows(other, pick), { "Frozen: " .. WITH .. "1. Make 4", SHARED }, "as planned")
+    H.same(Shows(other, pick), { "Frozen: " .. WITH .. "1. Next: make 4", SHARED }, "as planned")
     H.eq(FM.PickOnlyWith(other), WITH .. "2.", "the pick that buys it: as its plan has it")
     -- pick #1 only lists the units you hold now
     other.kind, other.stations = "stock", nil
-    H.same(Shows(other, pick), { "Frozen: make 4", "you have none now, and no pick of the plan gets one" }, "nobody gets one")
-    H.same(Shows(other, pick, third), { "Frozen: " .. WITH .. "3. Make 4", "pick #3 gets one" }, "pick #3 gets it now: that one alone")
-    H.same(Shows(third, pick), { "Frozen: " .. WITH .. "3. Make 4", "pick #3 gets one" }, "the pick it named left the plan")
+    H.same(Shows(other, pick), { "Frozen: Next: make 4", "you have none now, and no pick of the plan gets one" }, "nobody gets one")
+    H.same(Shows(other, pick, third), { "Frozen: " .. WITH .. "3. Next: make 4", "pick #3 gets one" }, "pick #3 gets it now: that one alone")
+    H.same(Shows(third, pick), { "Frozen: " .. WITH .. "3. Next: make 4", "pick #3 gets one" }, "the pick it named left the plan")
     -- a group of three: the picks its plan named while one of them still gets the station, else as above
     pick.stationWith, mine.shared = { "812", "813" }, 3
     third.stations[1].how, third.stations[1].from = "ride", "812"
-    H.eq(Shows(other, pick, third)[1], "Frozen: make 4", "three: nobody gets one")
+    H.eq(Shows(other, pick, third)[1], "Frozen: Next: make 4", "three: nobody gets one")
     third.stations[1].how, third.stations[1].from = "buy", nil
-    H.same(Shows(other, pick, third), { "Frozen: " .. WITH .. "3. Make 4", "pick #3 gets one" }, "three: pick #3 alone")
+    H.same(Shows(other, pick, third), { "Frozen: " .. WITH .. "3. Next: make 4", "pick #3 gets one" }, "three: pick #3 alone")
     other.kind, other.stations = nil, { its }
-    H.eq(Shows(other, pick, third)[1], "Frozen: Only do with Picks #1 and #3. Make 4", "three: as planned")
+    H.eq(Shows(other, pick, third)[1], "Frozen: Only do with Picks #1 and #3. Next: make 4", "three: as planned")
     -- without a plan shown nothing is known of the others
     FM.trade = nil
     H.eq(FM.PickOnlyWith(pick), "Only do with Picks #1 and #3.", "no plan shown: as it was")

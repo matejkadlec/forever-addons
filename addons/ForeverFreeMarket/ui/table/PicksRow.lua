@@ -377,31 +377,12 @@ local function SincePlan()
     return string.upper(text:sub(1, 1)) .. text:sub(2)
 end
 
--- What a frozen plan can no longer carry out (FRV-404, trade/picks/Frozen.lua FM.FrozenTake): its AH purchases with fewer
--- units listed at its "up to" price than it still buys. long: a line each for its tooltip; else the steps line's note
-function FM.FrozenShortText(p, long)
-    local short = FM.FrozenShortNow(p) -- less what your other picks make for it (FRV-722)
-    if not short then return nil end
-    if long then
-        local lines = {}
-        for i, s in ipairs(short) do
-            lines[i] = string_format("The AH lists only %s of the %s %s it still buys%s: it can no longer be carried out as planned.",
-                FM.FormatCount(s.listed or 0), FM.FormatCount(s.left or 0), Name(s.key),
-                type(s.top) == "number" and (" up to " .. FM.FormatMoney(s.top)) or "")
-        end
-        return lines
-    end
-    local s = short[1]
-    return string_format("only %s of %s listed at its price", FM.FormatCount(s.listed or 0), FM.FormatCount(s.left or 0))
-        .. (short[2] and string_format(", +%d more", #short - 1) or "")
-end
-
--- A pick's steps in one line: "Buy 144 Heavy Leather up to 2s 75c (+3 more)  >  make 12  >  list at 1g 09s for 24h";
--- the make step follows your crafts (FRV-104: "make 31 more"), and once the target is made ("made 51") it and the
--- steps before it are grey: the listing is next. A frozen plan (FRV-404) starts with "Frozen:" in light blue; a pick
--- that shares a crafting station it would not pay for alone (FRV-407) with "Only do with Pick #2." in orange; a
--- completed one (FRV-626) with "Completed" in green and the click that hides it. Linked picks (FRV-722): "use 1 Refined
--- Deeprock Salt you make (pick #1)" before the buy step, "keep 1 for pick #2 (Devilsaur Leggings)  >  list 0" at the end
+-- A pick's steps in one line (FRV-1213): what is next and what follows, "Next: take the materials from the mailbox  >  craft 3
+-- Cured Heavy Hide  >  +3 steps" (trade/PickSteps.lua, the list its tooltip shows whole). Behind the next one what cuts the pick
+-- short, "(Heavy Hide for 7 only)" (FRV-1211; while it still buys) or your number's (FRV-154, FRV-187). A frozen plan (FRV-404) starts with "Frozen:"
+-- in light blue; a pick that shares a crafting station it would not pay for alone (FRV-407) with "Only do with Pick #2." in
+-- orange; a completed one (FRV-626) with "Completed" in green and the click that hides it; another character's (FRV-12) says
+-- "Next on Bankalt:"
 local function StepsText(p)
     local completed = FM.PickDone and FM.PickDone(p)
     local hides = completed and FM.GuideKeys("pick.done") -- nil: that click is not bound (FRV-709)
@@ -420,66 +401,16 @@ local function StepsText(p)
     -- one that needs another crafting station than the plan: from when it can be made (FRV-1215)
     local later = (p.waits or p.campLater) and FM.CampLater(p)
     if later then frozen = frozen .. ORANGE .. later .. "|r " end
-    local steps = p.steps or {}
-    local parts = {}
-    local makeText, made, buyText, bought
-    if p.makeStep and FM.PickMakeStep then makeText, made = FM.PickMakeStep(p) end
-    -- the buy step follows your AH purchases since the plan (review round 1: "buy 31 more ...")
-    -- (one that buys again what is gone has a buy step its plan did not, FRV-739)
-    if FM.PickBuyStep then buyText, bought = FM.PickBuyStep(p) end
-    local function Add(step, done)
-        if #parts == 0 and not p.char and (not p.frozen or onlyWith or later) then step = string.upper(step:sub(1, 1)) .. step:sub(2) end
-        parts[#parts + 1] = done and (GREY .. step .. "|r") or step
+    local steps = FM.PickSteps(p)
+    local note, color
+    if FM.PickLimitText and (p.amountNote or FM.PickBuying(steps)) then note, color = FM.PickLimitText(p) end
+    if not note then note, color = p.amountNote, RED end
+    local text = FM.PickNextText(steps, note and " " .. color .. "(" .. note .. ")|r" or "", GREY .. "  >  |r")
+    if text == "" then return (frozen:gsub(":|r $", "|r")) end
+    if p.char then
+        text = "Next on " .. (FM.CharacterLabel and FM.CharacterLabel({ name = p.char, class = p.charClass }) or p.char) .. text:sub(5)
     end
-    local use = FM.PickLinkStep and FM.PickLinkStep(p)
-    local useAt = p.buyStep or p.stationStep or p.makeStep or 1
-    -- your units as they are there now (FRV-739): the steps that name them in place of the planned ones
-    local stock = FM.PickStockSteps and FM.PickStockSteps(p)
-    local stockAt = p.useStep or p.takeStep or p.mailStep
-    for i, step in ipairs(steps) do
-        if stock and i == stockAt then
-            for _, mode in ipairs({ "use", "take", "mail" }) do
-                if stock[mode] then Add(stock[mode]) end
-            end
-        end
-        if stock and (i == p.useStep or i == p.takeStep or i == p.mailStep) then step = "" end
-        if use and i == useAt then Add(use) end
-        if not p.buyStep and i == (p.stationStep or p.makeStep) and buyText and buyText ~= "" then Add(buyText) end
-        -- its crafting stations as they are now (FRV-740, trade/Stations.lua)
-        if i == p.stationStep and FM.PickStationStep then step = FM.PickStationStep(p) or step end
-        if i == p.makeStep and makeText then step = makeText end
-        if i == p.buyStep and buyText then step = buyText end
-        -- a vendor flip's: the nearest vendor as of the last plan pass (FRV-650)
-        if i == 1 and p.kind == "vendor" and FM.VendorFlipStep then step = FM.VendorFlipStep(p) end
-        -- fewer than the amount you set (FRV-154): what is short, in red behind the step it is about (FRV-187: the
-        -- market cannot give it; your minimum profit no longer cuts it, FRV-188: the status icon warns instead)
-        if i == p.amountStep and p.amountNote then
-            step = step .. RED .. " (" .. p.amountNote .. ")|r"
-        end
-        -- a frozen plan the AH can no longer serve (FRV-404): what is short, in red behind its buy step
-        if i == (p.buyStep or 1) and p.frozenShort then
-            local note = FM.FrozenShortText(p)
-            if note then step = step .. RED .. " (" .. note .. ")|r" end
-        end
-        -- a flip's buy: "(not confirmed yet)" until an AH search confirms it, "(confirmed 18:52)" (FRV-214)
-        if i == 1 and p.kind == "flip" and FM.FlipBuyNote then step = step .. GREY .. FM.FlipBuyNote(p) .. "|r" end
-        if i == #steps and FM.PickListStep then
-            local keep, list = FM.PickListStep(p, step)
-            if keep then
-                Add(keep)
-                step = list
-            end
-        end
-        -- (a completed flip's buy is done too; nothing to buy at all, its materials come from your other picks: no step)
-        if step ~= "" then
-            Add(step, (made and i <= p.makeStep) or (bought and i == p.buyStep)
-                or (completed and i == 1 and (p.kind == "flip" or p.kind == "vendor")))
-        end
-    end
-    -- another character's recipe (FRV-12): the steps are done on it, "On Bankalt: buy ...  >  make ...  >  list ..."
-    local on = p.char and ((p.frozen and "on " or "On ")
-        .. (FM.CharacterLabel and FM.CharacterLabel({ name = p.char, class = p.charClass }) or p.char) .. ": ") or ""
-    return frozen .. on .. table.concat(parts, GREY .. "  >  |r")
+    return frozen .. text
 end
 FM.PickStepsText = StepsText -- for the tests
 
