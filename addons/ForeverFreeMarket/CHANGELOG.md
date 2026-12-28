@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.252.6
+
+- Internal: the check that no text runs past its window's edge covers the "Are you sure?" window of Selling's Check price too
+
 ## 1.252.5
 
 - **Picks:** "You don't have enough gold for this plan!" no longer shows when your gold is enough and the plan only needs more than the budget you set. An orange line says so now: "Over the budget's scope: Using 88% of your gold (80% planned)". The red line stays for a plan that needs more than all your gold
