@@ -5204,10 +5204,19 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
     (`posts`), your sale mails (`sales`), what the rows asked of your stock with the units it was then (`held`, 1.210,
     `FM.AskHeld`: only the turn-ins of a reputation route; your other units are no part of the rows, and no row reads a
     pattern or a crafting station you carry, the plan does), known recipes (`recipes`), vendors and trainers
-    opened (`visits`), reputation (`reputation`), item data the client had not loaded when a row asked for it (`items`,
-    `FM.AwaitItem`); and the settings those steps read, by value (`FM.ROW_SETTINGS`): `stockOtherChars`,
+    opened (`visits`), reputation (`reputation`), item data the client had not loaded when a row asked for it (`items`);
+    and the settings those steps read, by value (`FM.ROW_SETTINGS`): `stockOtherChars`,
     `tableMatRefHours`, `tableTimePct`, `tableCircPct`, `tableFirstPct`. **A step before the plan that reads one more
     setting needs its name there**: a test reads what they ask for and fails while one is missing.
+  * Item data (`items`, 1.248.3, FRV-1216, core/ItemAnswers.lua): the client has forgotten an item's data seconds after it
+    told them, so an answer is read when it comes and kept, "nothing there" too, and the same question is asked once a
+    session. The counter rises only when an answer told something the rows lacked: an item really not loaded still makes
+    the next plan compute them. Until 1.248.2 a row asked again in every pass, for about 5,600 items on the maintainer's
+    data; their answers counted as news each time, and so no plan ever kept its rows in the game. The vendor price and
+    the stack size are saved (`facts`), so a later session asks for them only when the client has a new build
+  * Reputation (`reputation`, 1.248.3): it counts a changed standing and a changed value of a faction a route asked for,
+    not every `UPDATE_FACTION`, which also comes with nothing changed. The numbers are read a second after the event;
+    until then no rows stand, whatever they were made of
   * After your mail, bags, a purchase or a craft `listings`, `posts` and `sales` do not count (1.210): of your auctions the
     rows read only how fast your pieces sell (Learn) and a vendor flip's room, which no plan reads. With "Your auctions"
     ticked they do.
@@ -5313,6 +5322,18 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   * Saving a deep scan is smooth and takes longer: 7,348 items in 394 frames, 6.6 s at 60 frames a second, instead of
     30 frames of up to 0.19 s. The scan counts once it is saved, as before; a logout or `/reload` meanwhile finishes it
     at once (`PLAYER_LOGOUT`, the gold in its record the last one recorded: the client says 0 there).
+  * **Work nobody waits for** (1.248, FRV-1217; tests `worthtimes_test.lua`): `FM.InPieces(work, alive, done)` runs a long
+    function as a coroutine that stops at its `FM.PieceBreak()` once the frame's time is up, at `FM.PieceBreak(true)`
+    always; called by anybody else the same function runs through. So does the first reading of what you hold, 40 s after a
+    login (`scan/WorthTimes.lua`), which finds nothing kept: the recipes and vendors, what the posts' deposits were, whose
+    the old purchase lines are, the character's book, the book of all characters (`FM.BasisBookAhead`), what the first item
+    tooltip needs, then the reading (`FM.RecordWorth`), a look at one moment as before. A log that changes between two
+    pieces starts that book again, at most 3 times; who asks for a book meanwhile gets a whole one at once. The pieces wait
+    behind a pass, a scan, an import and a fight. Outside the game, on the maintainer's data (2026-12-28):
+    one frame of 0.44 to 0.6 s before (0.96 s in the game); now 0.06 to 0.1 s for the recipes and vendors, still one piece,
+    0.03 to 0.05 s for the reading itself, the rest at most 0.03 s. Consumables or recipes that wait for their use (`FM.OwnUse`) add their own replay to the reading.
+  * **Not in a fight** (FRV-1217): `FM.AfterFight(key, fn)` runs `fn` now, in a fight once at its end (one work a frame).
+    The readings of what you hold (`FM.ReadWorth`) and the check of your worn gear go through it; the logout's reading never waits.
   * Own budgets of their own files stay: the deep scan's walk, Level up's route, the Items tab, the clean-up of old
     records. Upgrades' scoring shares the frame's time since 1.176 (FRV-571; 6 ms of its own until then).
 * **The plan, candidate by candidate** (1.179, FRV-570, trade/picks/; tests `planframes_test.lua`): a plan judges its
@@ -6642,7 +6663,7 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
   and across a `/reload` (the maintainer's total went from +252g to +194g on 2026-11-27, with the same logs).
   Now:
   * the vendor price and the stack size are kept in the saved data once the client has told them (`R.facts[key]`,
-    `"sell:stack"`, trade/Cost.lua), and a deposit is worked out from the kept answer: the same number whatever the
+    `"sell:stack"`, core/ItemAnswers.lua), and a deposit is worked out from the kept answer: the same number whatever the
     client has loaded, also after a `/reload`
   * an item nobody asked about before is asked for. While a post's deposit waits for that answer (at most 10
     seconds, `FM.DepositsPending`) the tab shows the **last finished numbers**, the header says "updating..." and a
@@ -6956,7 +6977,7 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
     the units
   * expired deposit: the mail's share of the deposit of the post it belongs to (a post that ended by then, of at
     least the mail's units first, then the end nearest to the mail; measured or estimated)
-* Readings (`R.worth`): 40 s after login, every 15 minutes (at most every 10), when the AH, mailbox, bank, a vendor
+* Readings (`R.worth`; never in a fight, then once at its end, FRV-1217): 40 s after login, every 15 minutes (at most every 10), when the AH, mailbox, bank, a vendor
   or a trade closes and at logout; about one line per hour (the first reading that saw something new stays as its own
   line, readings of the same minute keep the order they were saved in). The last dot always uses a reading of right
   now. At logout the client's gold reads 0: the reading and the gold log take the last gold the client told
@@ -8168,7 +8189,9 @@ Picks skip).
   (`FM.DropWindowCrafts`); `/ffm forget` drops a character's
 * `facts[key]` (1.58, FRV-216) `"sell:stack"`: what a vendor pays for one unit of the item and how many of it stack,
   as the client last told (either part empty while unknown); a deposit is worked out from it, so it does not change
-  with what the client has loaded. One short text per item a deposit was ever asked for
+  with what the client has loaded. One short text per item the tabs or a deposit ever asked for. `factsBuild` (1.248.3,
+  FRV-1216): the client's build they are known from; with a new build each is asked for once more, and `factsOld[key]`
+  marks those still to ask: the saved numbers stand until the answer
 * `heldBase[char]` and `heldBase["*"]` (1.38) `t|key=units;...`: the units of the first reading at cost, of the
   character and of all of them (sold auctions' units with them), `heldRule` the rule they and `heldLog` were made by; `heldLog[char]` (1.38) the last 8 readings' parts
   for `/ffm held`: `t|mark|scope|total|deposits|sold|key:units:value:places:made;...[|list]` (places = a letter and the units

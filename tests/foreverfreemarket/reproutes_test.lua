@@ -454,6 +454,52 @@ H.test("rep routes: Picks plans a locked recipe the same with or without its Lea
     H.same(PlanOf(true), before, "the same pick, invest, Expected and lines")
 end)
 
+---------------------------------------------------------------- what counts as a change for the rows (FRV-1216)
+
+H.test("rep routes: an UPDATE_FACTION that changes nothing keeps the rows' version, a change raises it", function()
+    local FM, env = LoadSources({ [576] = 4900, [59] = -3500 })
+    H.eq(FM.FactionStanding("Timbermaw Hold"), FRIENDLY, "(read, as the rows do)")
+    H.eq(FM.RepProgress(576).value, 4900, "(and its value)")
+    local version = FM.ReputationVersion()
+    -- the event with nothing changed: in the second until its numbers are read no two versions are the same
+    env.FireEvent("UPDATE_FACTION")
+    local first, second = FM.ReputationVersion(), FM.ReputationVersion()
+    H.same({ first ~= version, second ~= version, first ~= second }, { true, true, true }, "not known yet: like no other")
+    env.clock = env.clock + 1
+    H.eq(FM.ReputationVersion(), version, "read: nothing changed, the rows stand")
+    env.FlushTimers()
+    H.eq(FM.ReputationVersion(), version, "also after the timer")
+    -- a gain inside the standing: the route's value is another
+    env.values[576] = 5100
+    env.FireEvent("UPDATE_FACTION")
+    env.clock = env.clock + 1
+    local gained = FM.ReputationVersion()
+    H.eq(gained ~= version, true, "a route faction's value")
+    H.eq(FM.ReputationVersion(), gained, "once")
+    env.clock = env.clock + 20
+    env.FlushTimers()
+    H.eq(FM.ReputationVersion(), gained, "the timer does not count it again")
+    -- a new standing
+    env.values[576] = 9000
+    env.FireEvent("UPDATE_FACTION")
+    env.clock = env.clock + 20
+    env.FlushTimers()
+    local honored = FM.ReputationVersion()
+    H.eq(honored ~= gained, true, "a new standing")
+    H.eq(FM.FactionStanding("Timbermaw Hold"), HONORED, "read")
+end)
+
+H.test("rep routes: the value a route had before the event is the one that counts, whoever reads first", function()
+    local FM, env = LoadSources({ [576] = 4900 })
+    H.eq(FM.RepProgress(576).value, 4900, "(the rows read it)")
+    local version = FM.ReputationVersion()
+    env.values[576] = 4950
+    env.FireEvent("UPDATE_FACTION")
+    H.eq(FM.RepProgress(576).value, 4950, "a tooltip reads it first")
+    env.clock = env.clock + 1
+    H.eq(FM.ReputationVersion() ~= version, true, "still a change for the rows")
+end)
+
 ---------------------------------------------------------------- saved data
 
 H.test("rep routes: /ffm wipe confirm keeps the characters' standings", function()

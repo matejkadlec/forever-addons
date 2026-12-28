@@ -87,25 +87,29 @@ local function PatternRecipe(lines, index)
     return { itemId = itemKey, learned = false, reagents = reagents, makes = 1, fromPattern = true }
 end
 
--- The client's tooltip lines of a pattern item; nil while the client has not loaded it (asked for then, the next pass
--- reads it), and nil for good after three tries (an item QuestieDB has that this game does not: another game version's)
+-- The client's tooltip lines of a pattern item; nil while the client has not loaded it (asked for then, and the answer
+-- kept: FM.AwaitAnswer), and nil for good after three tries (an item QuestieDB has that this game does not: another game
+-- version's)
 local tooltipTries, tooltipLines = {}, {}
-local function TooltipLines(id)
-    if tooltipLines[id] then return tooltipLines[id] end -- a pattern's lines do not change
-    local api = C_TooltipInfo and C_TooltipInfo.GetItemByID
-    if not api or (tooltipTries[id] or 0) >= 3 then return nil end
-    local ok, data = pcall(api, id)
+local function LinesCame(id)
+    local ok, data = pcall(C_TooltipInfo.GetItemByID, id)
     if ok and type(data) == "table" and type(data.lines) == "table" and data.lines[1] then
         local lines = {}
         for i, line in ipairs(data.lines) do lines[i] = type(line) == "table" and line.leftText or "" end
         -- a tooltip of an item still loading has no Teaches line yet: try again
         if PatternLines(lines) then
             tooltipLines[id] = lines
-            return lines
+            return true
         end
     end
+    return nil
+end
+local function TooltipLines(id)
+    if tooltipLines[id] then return tooltipLines[id] end -- a pattern's lines do not change
+    if not (C_TooltipInfo and C_TooltipInfo.GetItemByID) or (tooltipTries[id] or 0) >= 3 then return nil end
+    if LinesCame(id) then return tooltipLines[id] end
     tooltipTries[id] = (tooltipTries[id] or 0) + 1
-    FM.AwaitItem(id)
+    FM.AwaitAnswer(id, LinesCame)
     if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
     return nil
 end

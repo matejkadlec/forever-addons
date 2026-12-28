@@ -956,15 +956,19 @@ function FM.CheckGear(atLogin, bankFound)
     return added
 end
 
-local gearPending = false
+local gearPending, loginWaits = false, false -- loginWaits: the login's check is still to run
 local gearLive = false -- the login check ran: from now on an equipment change is an equipping seen as it happens
 local bankFirst = false -- the bank is open for the first time this character's bank bag slots are read
 local bankFound = false -- its bag slots were read in that first visit since the last check: their bags count as found
-local function RunCheck(atLogin)
-    local found = bankFound
-    bankFound = false
-    local ok, err = pcall(FM.CheckGear, atLogin, found)
-    if not ok and geterrorhandler then geterrorhandler()(err) end
+-- Never in a fight (FRV-1217): one check at its end then. live: the login's check, from which on changes are seen
+local function RunCheck(atLogin, live)
+    loginWaits = loginWaits or live or false
+    FM.AfterFight("gear", function()
+        local ok, err = pcall(FM.CheckGear, atLogin, bankFound)
+        bankFound = false
+        if loginWaits then gearLive, loginWaits = true, false end
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end)
 end
 local function CheckGearSoon()
     if gearPending then return end
@@ -1000,12 +1004,7 @@ end)
 FM.On("BANKFRAME_CLOSED", function()
     bankIsOpen, bankFirst = false, false
 end)
-FM.On("PLAYER_LOGIN", function()
-    C_Timer.After(5, function()
-        RunCheck(true)
-        gearLive = true
-    end)
-end)
+FM.On("PLAYER_LOGIN", function() C_Timer.After(5, function() RunCheck(true, true) end) end)
 
 -- AH purchases of a character after since (its last mailbox reading, or its login without one): still in the mail.
 -- A line without a character (before 1.15.5) is its writer's (FM.BuyOwner, FRV-230).
@@ -1536,7 +1535,7 @@ function FM.RecordWorth(force, atLogout)
     -- reading without it would hold less, and the next one would rise back by it. Once more in a few seconds; the
     -- wait ends by itself (FM.DepositsPending)
     if FM.DepositsPending and FM.DepositsPending() then
-        if not atLogout and C_Timer and C_Timer.After then C_Timer.After(3, function() FM.RecordWorth(force) end) end
+        if not atLogout and C_Timer and C_Timer.After then C_Timer.After(3, function() FM.ReadWorth(force) end) end
         return
     end
     local _
@@ -1819,46 +1818,5 @@ function FM.PrintHeld()
     end
 end
 
-local function Later(force)
-    C_Timer.After(1, function() FM.RecordWorth(force) end)
-end
-
-FM.On("BANKFRAME_CLOSED", function()
-    SaveBank()
-    Later(true)
-end)
-local mailPending = false
-local mailOpen, mailOpenSeen = false, false -- the mailbox is open; an update since the last save came while it was
-FM.On("MAIL_SHOW", function() mailOpen = true end)
-FM.On("MAIL_CLOSED", function() mailOpen = false end)
-FM.On("MAIL_INBOX_UPDATE", function()
-    mailOpenSeen = mailOpenSeen or mailOpen
-    local noted, why = pcall(NoteArrived)
-    if not noted and geterrorhandler then geterrorhandler()(why) end
-    if mailPending then return end
-    mailPending = true
-    C_Timer.After(1, function()
-        mailPending = false
-        local open = mailOpenSeen or mailOpen
-        mailOpenSeen = false
-        local ok, err = pcall(SaveMailbox, open)
-        if not ok and geterrorhandler then geterrorhandler()(err) end
-    end)
-end)
--- gold and items move together at these windows: a reading right after keeps them in step
-for _, event in ipairs({ "MAIL_CLOSED", "AUCTION_HOUSE_CLOSED", "MERCHANT_CLOSED", "TRADE_CLOSED" }) do
-    FM.On(event, function() Later(true) end)
-end
--- at logout the bags' containers may be gone already: a reading without any bag item would miss what they hold, a
--- dip until the next login (FRV-73), so it is left out
-FM.On("PLAYER_LOGOUT", function()
-    pcall(function()
-        if FM.BagIndex and next(FM.BagIndex()) == nil then return end
-        FM.RecordWorth(true, true)
-    end)
-end)
-FM.On("PLAYER_LOGIN", function()
-    FM.R().money = nil -- the hourly money log of 1.15.0-1.15.1 (the Realized result needs none)
-    C_Timer.After(40, function() FM.RecordWorth(true) end)
-    C_Timer.NewTicker(900, function() FM.RecordWorth(false) end)
-end)
+-- For scan/WorthTimes.lua, which says when
+FM.WorthParts = { SaveBank = SaveBank, SaveMailbox = SaveMailbox, NoteArrived = NoteArrived }

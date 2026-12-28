@@ -259,9 +259,10 @@ end
 -- line with fewer units than crafts is short (until 1.142 units that left the bags while the batch ran were taken off
 -- it, FRV-507: Wild Leather Shoulders of 2026-12-05, 2 units of 5 crafts, gave 2.5 times the recipe): the product's
 -- first line that is not short is its recipe, the short one only when it has no other
-local function LoggedRecipes(r, char)
+local function LoggedRecipes(r, char, pause)
     local recipes, short = {}, {}
     for _, line in ipairs(type(r.crafts) == "table" and r.crafts or {}) do
+        if pause and pause() then break end
         local c = FM.ParseCraft and FM.ParseCraft(line)
         if c and (char == nil or c.char == char) and (not recipes[c.key] or short[c.key]) and c.units > 0
             and #c.mats > 0 then
@@ -285,7 +286,9 @@ FM.LoggedRecipes = LoggedRecipes -- for the tests (tests/foreverfreemarket/craft
 -- came, to = when they were gone at the latest; exact: a known time, not an estimate); track.arrivals[key] = the times lots of the item came, oldest first
 -- stops (FM.LotsOverTime, FRV-473): { times = { t, ... } oldest first, fn(t, lots) } sees the lots as they are at each
 -- of the times (the events before it done), in their order
-local function Replay(r, char, intake, track, stops)
+-- pause (FM.BasisBookAhead, FRV-1217): called between two entries, where the work may wait for the next frame; true says
+-- that a log changed meanwhile: the replay is given up (nil)
+local function Replay(r, char, intake, track, stops, pause)
     local nameKeys = intake.nameKeys
     local lots = {}
     local costs, deposits = {}, {}
@@ -348,8 +351,9 @@ local function Replay(r, char, intake, track, stops)
         end
     end
     -- the crafts of the character (all of them together: of every character)
-    local logged = LoggedRecipes(r, char)
+    local logged = LoggedRecipes(r, char, pause)
     for _, line in ipairs(type(r.crafts) == "table" and r.crafts or {}) do
+        if pause and pause() then return nil end
         local c = FM.ParseCraft and FM.ParseCraft(line)
         if c and (char == nil or c.char == char) and c.t >= intake.cover then Push(c.t, 2, "craft", c) end
     end
@@ -430,6 +434,7 @@ local function Replay(r, char, intake, track, stops)
     local vlots = {} -- key -> the vendor purchases' lots (FRV-469), oldest first
     local vendorSold, vendorSaleCost, vendorCost = {}, {}, {}
     for _, e in ipairs(events) do
+        if pause and pause() then return nil end
         Stops(e.t)
         if baseT and e.t > baseT then Base() end
         local d = e.data
@@ -534,6 +539,7 @@ local function Replay(r, char, intake, track, stops)
         end
     end
     for _, inv in ipairs(sales) do
+        if pause and pause() then return nil end
         local key = inv.key
         local list = key and intake.posts[inv.who] and intake.posts[inv.who][key]
         local need, sent = inv.qty, inv.sent or inv.t
@@ -576,21 +582,56 @@ end
 
 local kept = {} -- "char" or "*" -> { r, sig, book }
 
-function FM.BasisBook(r, char, intake)
-    if intake then return Replay(r, char, intake) end
-    if not FM.PerfIntake then return nil end
+-- What a character's book is made of (char = nil: of all of them), in one text: another one, another book
+local function BookSig(r, char)
     local parts = { tostring(FM.dataVersion), tostring(FM.sources), tostring(type(r.heldBase) == "table" and r.heldBase[char or "*"]) }
     for _, name in ipairs({ "buys", "invoices", "crafts", "posts", "gear", "vendor" }) do parts[#parts + 1] = Tail(r[name]) end
     local neutral = FM.NeutralBucket() -- your posts at a neutral Auction House (FRV-896)
     if neutral then parts[#parts + 1] = Tail(neutral.posts) end
-    local sig = table.concat(parts, "|")
-    local id = char or "*"
-    local c = kept[id]
-    if c and c.r == r and c.sig == sig then return c.book end
+    return table.concat(parts, "|")
+end
+
+-- The book kept for them, nil when it is of an older signature
+local function KeptBook(r, char, sig)
+    local c = kept[char or "*"]
+    return c and c.r == r and c.sig == sig and c.book or nil
+end
+
+function FM.BasisBook(r, char, intake)
+    if intake then return Replay(r, char, intake) end
+    if not FM.PerfIntake then return nil end
+    local sig = BookSig(r, char)
+    local book = KeptBook(r, char, sig)
+    if book then return book end
     local cover = FM.CoveredFrom and FM.CoveredFrom(r, char) or 0
-    local book = Replay(r, char, FM.PerfIntake(r, char, cover))
-    kept[id] = { r = r, sig = sig, book = book }
+    book = Replay(r, char, FM.PerfIntake(r, char, cover))
+    kept[char or "*"] = { r = r, sig = sig, book = book }
     return book
+end
+
+-- Makes the same book over many frames, inside FM.InPieces, so that the next FM.BasisBook finds it (FRV-1217: the reading
+-- after a login, scan/WorthTimes.lua). Whoever asks meanwhile gets a book of its own at once. A log that changed between
+-- two pieces: from the start again, at most AHEAD_TRIES times (then it is left to the next one who asks), so a book is
+-- never made of two states of the logs
+local AHEAD_TRIES = 3
+function FM.BasisBookAhead(r, char)
+    if not FM.PerfIntake then return end
+    for _ = 1, AHEAD_TRIES do
+        local sig, moved = BookSig(r, char), false
+        if KeptBook(r, char, sig) then return end
+        local function Pause()
+            if not moved and FM.PieceBreak() then moved = BookSig(r, char) ~= sig end
+            return moved
+        end
+        local cover = FM.CoveredFrom and FM.CoveredFrom(r, char) or 0
+        local intake = FM.PerfIntake(r, char, cover, Pause)
+        FM.PieceBreak(true)
+        local book = intake and Replay(r, char, intake, nil, nil, Pause)
+        if book and not moved and BookSig(r, char) == sig then
+            kept[char or "*"] = { r = r, sig = sig, book = book }
+            return
+        end
+    end
 end
 
 -- The lots of a character (char = nil: all your characters together) at each of the moments times (oldest first,

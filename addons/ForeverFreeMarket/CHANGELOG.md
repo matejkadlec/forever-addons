@@ -7,6 +7,12 @@
 - **Picks:** when the hour is over and the picks of the first station are done, the pick that waited is back in the plan by itself
 - **Picks:** which station comes first: the one you placed, else the one whose accepted picks bring more together. It stays the same from plan to plan
 
+## 1.248.6
+
+- **Speed:** changing a filter, buying, reading your mail or crafting no longer makes the marketplace compute every tab again. After the first look of a session only the plan is made new, in less than half the time. Until now the AddOn asked the game for the same few thousand items each time, because the game forgets them within seconds
+- **Craft, Learn:** a deposit or a required level that was missing on some rows can now appear, because the game's answer is kept
+- **Speed:** the short freeze about 40 seconds after every login is gone: the AddOn's first look at what you hold for the Profit tab is spread over many frames. It and the check of your equipped gear never run in a fight, they wait for its end
+
 ## 1.248.2
 
 - Internal: the analysis tool outside the game measures the waits and sizes of a commodity's Dip flips again on new days
