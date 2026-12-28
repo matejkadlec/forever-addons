@@ -600,6 +600,12 @@ function FM.CampFix(frozen, set, skip, held)
     PP.P.wait = wait
 end
 
+-- Whether a pick can still make units for another one (FM.PickLinks): one that waits for its station makes them after the
+-- plan's picks are done, so only for one that waits for the same station; the others buy theirs
+function FM.CampMakes(giver, taker)
+    return not giver.waits or taker.waits ~= nil and taker.waits.need == giver.waits.need
+end
+
 -- What a pick with your number waits for, just judged: one of these, or one that crafts a material nobody sells at another
 -- station than the plan's (FM.CampMats, forced), which only that shows. nil: it takes its place in the plan
 function FM.CampJudged(c, pick)

@@ -1345,7 +1345,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       more, that of the best group that waits. When a pick of yours waits only for picks of the plan's own, Refresh says so: the
       next plan goes by yours
   * **A pick that waits** (`pick.waits`) keeps its number, its progress, its frozen plan and what was bought for it. No other
-    pick gets its units, the gold it still needs stays held back, and what you sent to the sniper for it is still bought. It
+    pick gets its units, and no pick of the plan counts on what it still makes (Linked picks). The gold it still needs stays held
+    back, and what you sent to the sniper for it is still bought. It
     takes no place of the number of picks and its Expected is not in the summary. Crafts of it at a station somebody else
     placed count as its progress. Accepted or frozen out of scope it does not join the plan, the chat says from when it does:
     "Barbaric Bracers waits for its Tanning Rack: place it at the earliest 1 hour after the Sewing Machine."
@@ -3084,7 +3085,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         there (in your bags, bank or mail), then those still to make; a recipe with a cooldown gives the one craft it can
         make, none while its cooldown runs, and the rest is bought. A completed pick's unit counts while you hold it,
         also after the pick has left the plan (not while another pick crafts the item for itself: it may be that one's);
-        posted or sold, it is bought at the AH as before. A hidden pick and one out of scope give nothing more. A pick
+        posted or sold, it is bought at the AH as before. A hidden pick and one out of scope give nothing more. One of yours
+        that waits for its crafting station (FRV-1215) gives the units it has made; those still to make only to a pick that
+        waits for the same station, any other pick buys them. A pick
         that waits for a better price (Craft and wait; Stock, wait) keeps its units when that price less the AH cut is
         more than the other pick would pay for them. With "Exclude stock for crafting" only what a pick of the plan makes
         is taken, not what you held.

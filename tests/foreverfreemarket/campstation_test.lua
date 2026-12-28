@@ -1135,6 +1135,44 @@ H.test("one station: over random plans with picks of yours no character ever has
         count.plans, count.edits, count.yours, count.waits, count.back))
 end)
 
+-- Review round 1 of PR 529
+H.test("one station: no plan's pick counts on what a waiting pick still makes, one that waits for the same station does", function()
+    -- the hide (Tanning Rack) is a material of the belt, whose station differs from case to case
+    local function Case(belt, more)
+        local FM, env, held = Setup()
+        local made = Follow(FM)
+        local rows = { Craft(FM, "811", TANNING, 6000), Craft(FM, "812", belt, 30000), more and Craft(FM, "813", SEWING, 40000) or nil }
+        rows[2].parts = { { key = "811", n = 1, unit = 6000, src = "ah" } }
+        rows[2].cost, rows[2].profit = 6000, 30000 * 0.95 - 6000
+        for _, row in ipairs(rows) do
+            FM.SaveSetPick(row.key, { n = 4, from = "craft", added = true, pos = 1, since = env.clock, at = env.clock, held = 0 })
+        end
+        local by, out = Plan(FM, env, rows)
+        local function Todo(p)
+            local n = 0
+            for _, l in ipairs(FM.PlanLinks(out).into[p] or {}) do if l.from == by["811"] then n = n + l.todo end end
+            return n
+        end
+        -- (its buy step as it is now, the plan's while nothing changed it)
+        local function Buys(p) return Plain((FM.PickBuyStep(p)) or p.steps[p.buyStep]) end
+        return FM, by, out, Todo, Buys, made, held
+    end
+    local _, by, out, Todo = Case(TANNING)
+    H.same({ In(out), Todo(by["812"]) }, { "811 812", 4 }, "(one station: the belt takes the four hides the plan makes)")
+    local FM, Buys, made, held
+    FM, by, out, Todo, Buys, made, held = Case(SEWING)
+    H.same({ In(out), Waiting(out) }, { "812", "811" }, "(two stations: the hide waits)")
+    H.eq(Todo(by["812"]), 0, "the belt does not wait for it")
+    H.eq(FM.PickInvest(by["812"]), by["812"].invest, "its gold is for all its hides")
+    H.eq(Buys(by["812"]):find("buy 4 Recipe 811", 1, true) ~= nil, true, "it buys them: " .. Buys(by["812"]))
+    -- hides that are there already are given
+    made["811"], held["811"] = 1, 1
+    out.pickEdit = (out.pickEdit or 0) + 1
+    H.same({ Todo(by["812"]), Buys(by["812"]):find("buy 3 ", 1, true) ~= nil }, { 0, true }, "one is made, three to buy: " .. Buys(by["812"]))
+    _, by, out, Todo = Case(TANNING, true)
+    H.same({ In(out), Waiting(out), Todo(by["812"]) }, { "813", "811 812", 4 }, "both wait for the rack: made there together")
+end)
+
 -- FRV-1003, FRV-1004: rows with materials crafted at a station, slow crafts, stations that stand, cooldowns and picks of yours
 H.test("material's station and time: over random rows one station of a character, within its time, each crafted material with its station", function()
     local seed = 1003
