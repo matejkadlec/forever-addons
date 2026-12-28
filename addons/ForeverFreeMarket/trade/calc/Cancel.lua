@@ -177,6 +177,7 @@ function FM.Cancelled(tab)
     if tab and (tab.upgrades or tab.gearView) then return FM.UpgradesStopped ~= nil and FM.UpgradesStopped() end
     if tab and tab.farm then return FM.farm ~= nil and not FM.farm.busy and FM.FarmStopped() end
     if tab and tab.levelUp and FM.LevelStopped and FM.LevelStopped() then return true end
+    if tab and (tab.sell or tab.buy or tab.auctions or tab.database) then return false end -- (no pass makes their lists)
     return TC.stopped == true and not TC.running
 end
 

@@ -254,6 +254,9 @@ H.test("cancel: the first pass of a session leaves one line on every tab, and no
         H.eq(FM.TableEmptyText(id, 0), "Not computed yet: click Refresh.", id .. ": the one line")
         H.eq(FM.TabWaits(TAB(w, id)) ~= nil, true, id .. ": Refresh glows")
     end
+    for _, id in ipairs({ "sell", "buy", "auctions", "database" }) do
+        H.same({ FM.NotComputedText(TAB(w, id)), FM.Cancelled(TAB(w, id)) }, { nil, false }, id .. ": no pass makes its list, its own text")
+    end
     FM.RequestPass("refresh")
     M.Settle(FM, w.env)
     H.eq(#FM.trade.crafts > 0 and FM.trade.picks ~= nil, true, "Refresh computes everything")
