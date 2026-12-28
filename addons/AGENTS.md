@@ -47,7 +47,7 @@ The AddOn inventory is in the root guide, one short row per AddOn. ForeverFreeMa
   - Nothing they can notice: one line such as `- Internal: preparation for automatic updates on CurseForge, nothing changes in the game`
   - A version with only `Internal:` lines causes no release; it goes out with the next one that brings news
   - A heading holds the version and nothing else, apart from two marks: `(replaces <version>)` on the fix of a bug that an earlier version brought which is no Release yet (the root guide's [Coding Rules](../AGENTS.md#coding-rules)), and `(released <date>)` on a version the maintainer uploaded by hand ([`docs/releasing.md`](../docs/releasing.md#the-changelog))
-- Once its CurseForge page is public, an AddOn's link goes into the root `README.md`, into Get the AddOns and near the top of its own section (FRV-670; the rule is in the root guide's [Coding Rules](../AGENTS.md#coding-rules)). The player README in an AddOn's folder is an AddOn file: a link there comes with a version bump
+- Once its CurseForge page is public, an AddOn's link goes into its section of the root `README.md` (FRV-670; the rule is in the root guide's [Coding Rules](../AGENTS.md#coding-rules)). The player README in an AddOn's folder is an AddOn file: a link there comes with a version bump
 - Update `## Interface:` when the WoW: Forever client changes its interface version
 
 ---

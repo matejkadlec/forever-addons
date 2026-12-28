@@ -2,7 +2,7 @@
 
 > **Scope:** the ForeverSpecBars AddOn. The root [`AGENTS.md`](../../AGENTS.md) and [`addons/AGENTS.md`](../AGENTS.md) apply here and are not repeated.
 >
-> **Maintenance:** update this guide when a file, the rule for taking a macro off or putting it back, a safety rule, the saved data, a slash command or the game facts it rests on change; the user-facing description lives in the root [`README.md`](../../README.md) and in this folder's [`README.md`](README.md), the player's guide. Every version has its section in [`CHANGELOG.md`](CHANGELOG.md).
+> **Maintenance:** update this guide when a file, the rule for taking a macro off or putting it back, a safety rule, the saved data, a slash command or the game facts it rests on change; the user-facing description lives in this folder's [`README.md`](README.md), the player's guide. Every version has its section in [`CHANGELOG.md`](CHANGELOG.md).
 
 Macros of the other talent spec's spells leave the action bars and come back with their spec (FRV-931; label `forever-spec-bars`, shortname FSB, `/fsb`). Standalone: it needs no other AddOn. The API facts it rests on are in [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md) (Action bars and dual spec); seen working in game by the maintainer (FRV-1187), what is still to be measured stands at the end of that section.
 

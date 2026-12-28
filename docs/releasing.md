@@ -170,7 +170,7 @@ Needed only for the first release of an AddOn, and for an Alpha (a tag ending in
 - **The zip:** download it once. It must hold one folder, `ForeverCampFeatures/`, with the `.toc`, the Lua files, `LICENSE`, `README.md` and `CHANGELOG.md`, and nothing of what its `## X-Release-Exclude:` names
 - **The project page:** the description and the license (All Rights Reserved) are right, and the source link points to this repository
 - **GitHub:** the release of the tag (this repository's Releases page) carries the same zip (for a Release that was a Beta, the same files in a zip without `-beta` in its name)
-- **The README, once the project's page is public** (FRV-670): its CurseForge link goes into the root `README.md`, into Get the AddOns and near the top of the AddOn's own section. The page is public when `https://www.curseforge.com/api/v1/mods/<project ID>/files` lists a file; with an empty `data` no file of it is approved yet, and the link waits
+- **The README, once the project's page is public** (FRV-670): its CurseForge link goes into the AddOn's section of the root `README.md`. The page is public when `https://www.curseforge.com/api/v1/mods/<project ID>/files` lists a file; with an empty `data` no file of it is approved yet, and the link waits
 
 ## Market Data
 

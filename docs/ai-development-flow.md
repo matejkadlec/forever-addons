@@ -57,7 +57,7 @@ A ticket is **in flight** while it is In Progress or In Review. It belongs to th
   - **Description:** English Markdown: a bug has `## Problem`, `## Reproduction`, `## Proposed fix`, `## Acceptance criteria`; any other ticket `## Scope` (or `## Context` and `## Task`), `## Acceptance criteria`
   - **Acceptance criteria** ask for a test, a README change, an inventory update or an entry of ForeverFreeMarket's help source only where [AGENTS.md, Tests and Documentation](../AGENTS.md#tests-and-documentation) requires one:
     - a test for logic (calculations, plans, prices, parsing, saved data and migrations, sniper and purchase decisions), never for layout, colors or text
-    - `README.md` for what the player sees and does
+    - the AddOn's own `README.md` for what the player sees and does; the root `README.md` only when its short overview becomes wrong
     - the AddOn's inventory in `AGENTS.md` only when files, modules or shared functions are added, removed or renamed
     - ForeverFreeMarket's help source (`addons/ForeverFreeMarket/core/Guide.lua`) when the ticket adds, renames or removes a tab, a list of Items, a key binding, a modified click, a mouse gesture or a slash command of ForeverFreeMarket
     - so a ticket for a change of the look asks for no test and no inventory update
