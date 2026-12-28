@@ -62,7 +62,7 @@ end
 -- The view a page starts with: tab id's list on a frame in the window ah, with its search box, its footer and the dark ground
 -- of the marketplace's window under the list and the bar. line: the list has a line above its header. Second value: where the
 -- page's own parts go (lineY = that line's center, top = the header's top, barY = the top of a bar in the last two rows, w;
--- pageW, pageH = the page's size)
+-- pageW, pageH = the page's size; searchY = the middle of the search box's row, searchEnd = the box's right end)
 function T.CreatePage(ah, id, line)
     local top, row = -83, T.ROW_H
     local geo = { lineY = -68, top = top + 24 - (line and row or 0), barY = top - (ROWS - 2) * row - 2, w = PAGE_W - 28,
@@ -78,6 +78,7 @@ function T.CreatePage(ah, id, line)
     ground:SetPoint("TOPLEFT", f, "TOPLEFT", 6, geo.top + 1)
     ground:SetPoint("BOTTOMRIGHT", f, "TOPLEFT", PAGE_W - 6, geo.barY - 46)
     FM.AHInput(T.CreateSearch(v, PORTRAIT, SEARCH_Y))
+    geo.searchY, geo.searchEnd = SEARCH_Y - 11, PORTRAIT + 140 -- (T.CreateSearch's box is 140 x 22)
     f:SetScript("OnShow", function()
         FM.EnsureTrade() -- the prices and lists of the trade pass, also when the marketplace was not opened yet
         FM.RefreshTable(v)

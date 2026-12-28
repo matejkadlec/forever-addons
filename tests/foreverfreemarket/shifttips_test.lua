@@ -425,6 +425,7 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186 and FRV-
         "sell/Frames.lua widget kind",                 -- the post bar (Tip): all "shift", Max too
         "sell/Frames.lua post function() return S.doubt and \"hover\" or \"shift\" end", -- Post: Check price says why on hover (FRV-1232)
         "AuctionsCancel.lua widget \"shift\"",         -- the ban icon, Undercut scan, Cancel undercut
+        "AuctionsCancel.lua zone \"hover\"",         -- what your auctions bring, a text (FRV-1127)
         "AddPick.lua frame kind or \"shift\"",
         "ah/Host.lua page.button \"shift\"",           -- the tabs in the Auction House window
     }, "every helper call and its kind")

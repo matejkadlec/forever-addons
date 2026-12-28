@@ -5,6 +5,7 @@
 --     the size, else the size set, else a font string's own text (its letters by its font, no word wrap: the way a
 --     FontString without a width grows)
 --   * GetRegions and GetChildren list a frame's parts as the client does; a button's label is a font string of it
+--   * GetFont tells a font's size by its name (Small 10, Large 16, else 12; a money box's numbers 14), SetFont sets another
 --   * IsTruncated: a font string on one line whose text is wider than it is
 -- The letters are a little wider than the client's, so what fits here fits there; the game's own sizes stay in-game QA.
 
@@ -12,9 +13,10 @@ local Geometry = {}
 
 local SCREEN_W, SCREEN_H = 1920, 1080
 
--- px per letter of a font by its name; an unknown one as GameFontNormal's size
-local function LetterWidth(font)
-    font = tostring(font or "")
+-- px per letter of a font string: of the size SetFont gave it, else by its font's name; an unknown one as GameFontNormal's
+local function LetterWidth(fs)
+    if fs.fontSize then return fs.fontSize * 0.56 end
+    local font = tostring(fs.font or "")
     if font:find("Large") or font:find("Huge") then return 8.5 end
     if font:find("Small") then return 5.6 end
     return 6.6
@@ -32,7 +34,7 @@ Geometry.Plain = Plain
 local function TextWidth(fs)
     local widest = 0
     for line in (Plain(fs.text):gsub("|n", "\n") .. "\n"):gmatch("(.-)\n") do widest = math.max(widest, #line) end
-    return widest * LetterWidth(fs.font)
+    return widest * LetterWidth(fs)
 end
 
 -- Where a point sits on a frame: 0, 0.5 or 1 of its width and of its height (from the bottom)
@@ -184,6 +186,15 @@ function Geometry.Install(env)
         function f:GetObjectType() return self.kind or "Frame" end
         function f:SetFontObject(font)
             self.font = font
+            Changed()
+        end
+        function f:GetFont()
+            local font = tostring(self.font or "")
+            local size = self.fontSize or (self.kind == "EditBox" and 14 or font:find("Small") and 10 or font:find("Large") and 16 or 12)
+            return self.fontFile or "Fonts\\FRIZQT__.TTF", size, self.fontFlags or ""
+        end
+        function f:SetFont(file, size, flags)
+            self.fontFile, self.fontSize, self.fontFlags = file, size, flags
             Changed()
         end
         function f:SetWordWrap(on) self.wrap = on and true or false end

@@ -511,6 +511,39 @@ local function CreatePanel(f, geo)
     return panel
 end
 
+-- Where the bar's total starts and ends (px from its left and its right end, before Buy), and its gap to the price per unit
+local TOTAL_X, TOTAL_END, EACH_GAP = 346, 180, 4
+
+-- Writes the bar's total, or why there is none, in the size of the numbers in the Up to boxes (FRV-1131); one that does not
+-- fit in it has the size of the bar's other texts. each: the price per unit, which stays small, on the same baseline;
+-- without room for both it is left out and stands in the total's tooltip (FM.FitTip)
+local function ShowTotal(bar, text, each)
+    local total, room = bar.total, bar.totalRoom
+    local file, small, flags = bar.each:GetFont()
+    local box = FM.MoneyInput and FM.MoneyInput.Boxes(bar.upTo)[1]
+    local size
+    if box then _, size = box:GetFont() end
+    size = size or small
+    if file and size then total:SetFont(file, size, flags) end
+    local wide = FM.FitText(total, text, room)
+    if file and small and size > small and (total:GetUnboundedStringWidth() or 0) > room then
+        size = small
+        total:SetFont(file, size, flags)
+        wide = FM.FitText(total, text, room)
+    end
+    local left = room - wide - EACH_GAP
+    bar.each:SetText(each or "")
+    local fits = each ~= nil and left > 0 and (bar.each:GetUnboundedStringWidth() or 0) + 2 <= left
+    bar.each:SetShown(fits)
+    if fits then
+        FM.FitText(bar.each, each, left)
+        -- (the part of a letter's height under its baseline is about a fifth)
+        bar.each:SetPoint("BOTTOMLEFT", total, "BOTTOMRIGHT", EACH_GAP, math_floor(((size or 0) - (small or 0)) / 5 + 0.5))
+    elseif each then
+        FM.FitText(total, text .. "  " .. each, room, text)
+    end
+end
+
 -- The bar under the list and the panel (geo: x, y of its top left, w)
 local function CreateBar(f, geo)
     local bar = CreateFrame("Frame", nil, f)
@@ -573,9 +606,11 @@ local function CreateBar(f, geo)
     end
     bar.upTo = upTo
 
+    -- what a click on Buy costs, as large as the numbers in the boxes, and the price per unit small behind it (ShowTotal)
     bar.total = Text(bar)
-    bar.total:SetPoint("LEFT", bar, "TOPLEFT", 346, -12)
-    bar.total:SetPoint("RIGHT", bar, "TOPRIGHT", -180, -12)
+    bar.total:SetPoint("LEFT", bar, "TOPLEFT", TOTAL_X, -12)
+    bar.each = Text(bar)
+    bar.totalRoom = geo.w - TOTAL_X - TOTAL_END
 
     -- Buy starts the purchase in its own OnClick (a click, as HasRestrictions asks)
     local buy = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
@@ -734,11 +769,11 @@ BP.DrawBar = function()
     end
     bar.bid:SetEnabled(U.bidOffer ~= nil and not ClicksPaused())
     if take and take.units > 0 then
-        bar.total:SetText(LABEL .. "Total|r  " .. Money(take.total) .. GREY .. "  (" .. FM.FormatMoney(math_floor(take.avg + 0.5)) .. " each)|r")
+        ShowTotal(bar, LABEL .. "Total|r  " .. Money(take.total), GREY .. "(" .. FM.FormatMoney(math_floor(take.avg + 0.5)) .. " each)|r")
     elseif form and not buys and (units or 0) > 0 and ladder then
-        bar.total:SetText(LABEL .. "Total|r  " .. ORANGE .. (upTo and "none at or under Up to" or "none listed") .. "|r")
+        ShowTotal(bar, LABEL .. "Total|r  " .. ORANGE .. (upTo and "none at or under Up to" or "none listed") .. "|r")
     else
-        bar.total:SetText(LABEL .. "Total|r  " .. Money(nil))
+        ShowTotal(bar, LABEL .. "Total|r  " .. Money(nil))
     end
     local confirm = pending and pending.stage == "click" and Seen(pending)
     if OpensAH(key) then
