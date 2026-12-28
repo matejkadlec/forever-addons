@@ -18,8 +18,19 @@ First-party AddOns are grouped under **Jim's Forever AddOns**: in the AddOn list
 Every AddOn is standalone, take only the ones you want; only ForeverFreeMarket needs another AddOn: [ForeverArtisan](https://www.curseforge.com/wow/addons/foreverartisan).
 
 - **CurseForge:** the CurseForge app installs these AddOns and keeps them up to date for you ([all of them on one page](https://www.curseforge.com/members/jim_morioriarty/projects)):
+  - [Forever Anonymous Screenshots](https://www.curseforge.com/wow/addons/forever-anonymous-screenshots)
   - [Forever Camp Features](https://www.curseforge.com/wow/addons/forever-camp-features)
   - [Forever Craft Queue](https://www.curseforge.com/wow/addons/forever-craft-queue)
+  - [Forever Enhanced Chat](https://www.curseforge.com/wow/addons/forever-enhanced-chat)
+  - [Forever Enhanced Mailbox](https://www.curseforge.com/wow/addons/forever-enhanced-mailbox)
+  - [Forever Free Market](https://www.curseforge.com/wow/addons/forever-free-market)
+  - [Forever Gamepad Rebind](https://www.curseforge.com/wow/addons/forever-gamepad-rebind)
+  - [Forever Map Tweaks](https://www.curseforge.com/wow/addons/forever-map-tweaks)
+  - [Forever PvP Gearing](https://www.curseforge.com/wow/addons/forever-pvp-gearing)
+  - [Forever Range Indicator](https://www.curseforge.com/wow/addons/forever-range-indicator)
+  - [Forever Spec Bars](https://www.curseforge.com/wow/addons/forever-spec-bars)
+  - [Forever Spell Timers](https://www.curseforge.com/wow/addons/forever-spell-timers)
+  - [Forever Tracking Aid](https://www.curseforge.com/wow/addons/forever-tracking-aid)
   - **Want new versions first?** Each one is out as a Beta for some days before everyone gets it. In the CurseForge app, set the AddOn's release type to Beta; on the website, the Betas are on the AddOn's Files tab
 - **GitHub Releases:** a zip of each new version of these AddOns on this repository's [Releases page](https://github.com/matejkadlec/forever-addons/releases) (Betas are marked "Pre-release")
 - **From this repository, today:** `Code` -> `Download ZIP` at the top of this page (or `git clone https://github.com/matejkadlec/forever-addons.git`), then copy the AddOn folders as [Installation](#️-installation) shows. This is the newest code of every AddOn
@@ -79,6 +90,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 📸 One command hides who is on your screen for a screenshot (`/fas`, or a key bound to `Toggle anonymous mode`), and the same one brings everything back. Details: [its README](addons/ForeverAnonymousScreenshots/README.md).
 
+> 📥 On CurseForge: [Forever Anonymous Screenshots](https://www.curseforge.com/wow/addons/forever-anonymous-screenshots)
+
 - Hides the names above players, pets and companions (yours too, with guild names; critters' names go with the companions'), friendly player nameplates and the names on enemy player nameplates (Blizzard's and Plater's), the names in the unit frames, the tooltips of players, their pets, companions and corpses, and the chat windows; NPC names stay
 - `Also hide the chat windows` (on by default): switch it off and the chat stays while the names are hidden, for playing or recording
 - One switch for all your characters; an orange line at login reminds you while it is on
@@ -90,6 +103,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 ### ForeverEnhancedChat
 
 💬 Three small improvements of the default chat. Details: [its README](addons/ForeverEnhancedChat/README.md).
+
+> 📥 On CurseForge: [Forever Enhanced Chat](https://www.curseforge.com/wow/addons/forever-enhanced-chat)
 
 - Copy text from the chat: a click into the text of a line puts it as plain text into a small window, ready for `Ctrl+C`, a click on another one adds it below; `/fec copy`, or a key bound to `Copy text from the chat`, opens the window with every line the selected chat window still holds
   - Clicks on a player's name, an item or another link work as before; only a channel's name (`[2. Trade]`) copies its line too
@@ -105,6 +120,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 🗺️ Small tweaks of the default world map and minimap. Details: [its README](addons/ForeverMapTweaks/README.md).
 
+> 📥 On CurseForge: [Forever Map Tweaks](https://www.curseforge.com/wow/addons/forever-map-tweaks)
+
 - Minimap zone text: custom font size (8 - 24), hidden, or Blizzard default
 - World map player arrow scale (0.3 - 2), also beside Mapster and Leatrix Maps, which have a size of their own
 - Bigger minimap player arrow (1 - 3): Forever has no API to resize the built-in arrow, so a bigger arrow is drawn on top of it; it cannot be made smaller
@@ -115,6 +132,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 ### ForeverTrackingAid
 
 🎯 Automatically switches Hunter tracking based on target type.
+
+> 📥 On CurseForge: [Forever Tracking Aid](https://www.curseforge.com/wow/addons/forever-tracking-aid)
 
 - Smart tracking switching for Hunters (Beasts, Demons, Dragonkin, Elementals, Giants, Humanoids, Undead)
 - Triggers only for neutral/hostile targets and only for tracking you have learned
@@ -136,6 +155,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 ### ForeverRangeIndicator
 
 🔵 Shows a small colored marker at your target's nameplate, so you always know whether you can shoot.
+
+> 📥 On CurseForge: [Forever Range Indicator](https://www.curseforge.com/wow/addons/forever-range-indicator)
 
 - The marker sits above the top left corner of the target's nameplate (opposite Plater's level text), or where `Marker position` puts it: `Top left`, `Top`, `Top right`, `Left` or `Right`. It works with Plater and the default nameplates
 - Colors (all configurable, each with its opacity in the color picker; at 0% the marker is hidden in that state, for example to see it only near the range's edges):
@@ -160,6 +181,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 ### ForeverSpellTimers
 
 ⏳ Shows countdown bars for timed spells of your class, so you see when one runs out without looking for it among your buffs. It has timers for every class, and reminders for all but the **Warrior** and the **Druid**, who have none yet. Only the spells of the class you play are tracked:
+
+> 📥 On CurseForge: [Forever Spell Timers](https://www.curseforge.com/wow/addons/forever-spell-timers)
 
 - **Paladin: seals.** One bar for your active seal with its icon, its name and the time left
   - Every seal and every rank counts; the bar leaves when the seal ends, a new seal replaces it, and casting the same seal again starts the time over
@@ -344,6 +367,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 💰 **Forever Free Market [Core]** ("Forever Marketplace" with the folder `ForeverMarket` and `/fm` until 1.228) logs the Auction House over time and turns it into its marketplace window: what to craft, buy and resell, and where to farm.
 
+> 📥 On CurseForge: [Forever Free Market](https://www.curseforge.com/wow/addons/forever-free-market)
+
 > ℹ️ Requires [ForeverArtisan: All Tradeskills](https://www.curseforge.com/wow/addons/foreverartisan) (at least its `ForeverArtisan_Core` folder; its professions and Trade Contacts fill the Craft, Learn, Vendor and crafting picks). Without it the game does not load ForeverFreeMarket at all, the sniper and the scans included: the AddOn list shows the missing dependency.
 
 - Deep scans of the whole AH (by themselves at most every 15 minutes while the AH is open, or with `FFM: scan` at the AH or `/ffm scan`; the button is greyed out while a scan runs or until the server allows the next one, and its tooltip says why); each scan is compared with the previous one to estimate what was bought, relisted or newly posted. A scan waits until the AH is free of your posts, searches and purchases (sniping pauses for it), a request the server leaves without an answer is tried again 90 s later, another AddOn's full scan is saved too, and `/ffm scanlog` lists the last attempts. A scan that starts by itself says one chat line, once it is saved ("Chat lines for automatic scans" off: none), and the first one adds that it runs by itself and where to switch it off; one you start says when it starts and when it is saved; one stopped by closing the AH says when the server allows the next one. "Show the FFM: buttons on the Auction House window" (Settings > General) hides the three buttons
@@ -527,6 +552,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 📬 More ways to collect your mail, right in the default inbox: items and gold by themselves when you open the mailbox, or from a menu only the gold, only the items while a few bag slots stay free, both in one run, only from the mail types you pick, or only the mails you tick. Mails that are about to expire stand out in color, and Send Mail gets a list of your alts and the people you mailed last.
 
+> 📥 On CurseForge: [Forever Enhanced Mailbox](https://www.curseforge.com/wow/addons/forever-enhanced-mailbox)
+
 - **Your mail comes by itself:** about a second after you open the mailbox, the AddOn collects the items and the gold of your mails without a click, once per visit
   - It is the same run as Collect gold and items below: from the mail types you switched on, down to "Keep free bag slots", with the same chat line and the same stop sign. Gold needs no bag slot, so all of it is collected also with full bags, from later inbox lists too
   - Nothing to take, no chat line; a mail whose item the game kept refusing (a unique item you already carry) does not start it again until your next login or `/reload`. It does not start while another collection or Open All runs, and not again in the same visit, also when you stopped it
@@ -589,6 +616,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 🎮 Your keyboard layout on the gamepad: every pad button or chord you set becomes the **second keybinding** of the action a keyboard key runs, so the key keeps working and the pad does the same. Made for relaxed questing with an Xbox controller and the Gamepad UI (Options > Gameplay > Gamepad).
 
+> 📥 On CurseForge: [Forever Gamepad Rebind](https://www.curseforge.com/wow/addons/forever-gamepad-rebind)
+
 - **A table** in its own window, opened with `/fgr`, from the Jim's Forever AddOns menu (minimap button, right-click) or with a key you bind (Options > Keybindings > Jim's Forever AddOns). It is a normal window, not the settings, so you keep moving and playing while it is open
   - One row per keyboard key: the key, the action it runs now (with its icon on the action bars), the gamepad button and the status
   - **Set a button:** click the gamepad cell and press it on the pad; hold LT or RT first for a chord (LT + X, RT + D-pad Up, ...). Or right-click the cell and pick it from a list (alone, with LT, with RT, with LT + RT). The X clears the row's button
@@ -616,6 +645,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 ### ForeverPvPGearing
 
 🏅 Picks the next PvP reward worth buying for your character and tells you what is missing for it: Honor, marks, rank, and about how many battlegrounds that takes.
+
+> 📥 On CurseForge: [Forever PvP Gearing](https://www.curseforge.com/wow/addons/forever-pvp-gearing)
 
 - **First steps:** type `/fpg`, open your bank once so that marks there count, and play battlegrounds to the end: from the first one on the plan learns how long things take you ([more](addons/ForeverPvPGearing/README.md#first-steps))
 - **The window** (`/fpg`, a key binding or the Jim's Forever AddOns menu) shows your Honor, rank and marks, your next PvP reward with one line that says what to do for it, the purchases after it and what you own already. Click an item for what it adds, what you have of its price and who sells it; right-click pins it as your aim or skips it, Shift+click links it, Ctrl+click opens the Dressing Room
@@ -648,6 +679,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 ### ForeverSpecBars
 
 🔀 Keeps your action bars clean across a dual spec swap. A macro that casts only your other spec's spells shows a question mark and does nothing; it leaves the bar while that spec is away and comes back to its slot when you swap back.
+
+> 📥 On CurseForge: [Forever Spec Bars](https://www.curseforge.com/wow/addons/forever-spec-bars)
 
 - **What goes:** a macro on your action bars none of whose spells your current talent spec knows, when your other spec knows one of them (it was seen known there, or it is a talent you bought there)
 - **What never goes:** spells, items and anything else that is no macro; macros without a spell (`/say`, `/script`, equipment); macros with at least one spell you can cast now (`/cast [mod] Holy Shock; Flash of Light` stays for a spec without Holy Shock); macros of spells neither spec has learned yet
