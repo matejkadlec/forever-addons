@@ -135,6 +135,24 @@ local function SnipeHint(pick, list)
     return string_format(all and "(%s sets the new price in the sniper)" or "(%s sends %s to the sniper)", keys, it)
 end
 
+-- Where a tool a pick's plan buys is by now: "here" or "mail", and its item; nil: still to buy. Any of its items will do, as for
+-- the plan (trade/sources/CraftStations.lua FM.CraftRequirements)
+local function ToolAt(pick, name)
+    if pick.char and pick.char ~= FM.PlayerName() then return nil end
+    local craft = FM.sources and FM.sources.byKey and FM.sources.byKey[pick.key]
+    local items = craft and type(craft.toolItems) == "table" and craft.toolItems[name] or EMPTY
+    local mailed
+    for _, id in ipairs(items) do
+        local key = tostring(id)
+        if FM.Owned and Int((FM.Owned(key))) > 0 then return "here", key end
+        if FM.InMail and Int((FM.InMail(key))) > 0 then mailed = mailed or key end
+    end
+    return mailed and "mail" or nil, mailed
+end
+
+-- The tools a pick's plan buys (not its stations)
+local function ToolsOf(pick) return pick.buyTools or pick.toolsToBuy or EMPTY end
+
 -- The buy steps of a craft pick: the AH's, then one per vendor, the biggest purchase named; "Buy the materials", done, once
 -- nothing is left to buy. Nothing when its plan buys nothing (all of it is yours or your other picks make it)
 local function Buys(pick, steps, made)
@@ -161,8 +179,13 @@ local function Buys(pick, steps, made)
         steps.Add("buy", pick.steps[pick.buyStep])
         return
     end
-    local tools = pick.buyTools or pick.toolsToBuy or EMPTY
-    if not made and tools[1] then steps.Add("buy", "buy " .. table.concat(tools, ", ")) end
+    local got, lacks = {}, {}
+    for _, name in ipairs(ToolsOf(pick)) do
+        local to = ToolAt(pick, name) and got or lacks
+        to[#to + 1] = name
+    end
+    if got[1] then steps.Add("buy", "buy " .. table.concat(got, ", "), true) end
+    if lacks[1] and not made then steps.Add("buy", "buy " .. table.concat(lacks, ", ")) end
     if not (ah[1] or vendors[1]) then
         if bought or made and (any.ah or any.vendor) then steps.Add("buy", "buy the materials", true) end
         return
@@ -355,6 +378,13 @@ local function MakerSteps(pick, steps)
         end
         if away[1] then steps.Add("mail", string_format("mail %s from %s to %s", Some(away), names or "your other characters", tostring(me))) end
         local mail, whole = InMail(pick, now)
+        for _, name in ipairs(made and EMPTY or ToolsOf(pick)) do
+            local at, key = ToolAt(pick, name)
+            if at == "mail" then
+                if not mail[1] then mail = {} end -- (it can be the shared empty list)
+                mail[#mail + 1], whole = { key = key, n = 1 }, false
+            end
+        end
         if mail[1] then
             steps.Add("mail", MailText(mail, whole))
         elseif CameByMail(pick) then

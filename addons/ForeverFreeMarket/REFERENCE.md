@@ -3581,9 +3581,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     each)", when several sell it and none has a known place (no Questie, none of them opened) or yours is not known; an
     item a single vendor sells keeps that vendor's name either way. A vendor resell's step goes to no vendor known to
     ask more than the plan counts, and stays at its own vendor when that one's stock is limited. The tooltip's Materials
-    lists the three nearest under a material that is still to buy at a vendor ("nearest vendors: ...", only the nearest with
-    Extended Materials tooltip off). A recipe's vendor (Learn, a learn step, a Blueprint) is the one of its way to learn,
-    as before
+    names the nearest behind a material that is still to buy at a vendor, and with Extended Materials tooltip on the three
+    nearest under it ("nearest vendors: ..."). A recipe's vendor (Learn, a learn step, a Blueprint) is the one of its way to
+    learn, as before
   * **Picks that share a vendor's material** (1.247.1, FRV-1212; `FM.VendorShared`, `FM.VendorSharedNotes`,
     `trade/picks/Progress.lua`): what you buy goes to the pick frozen or accepted first, then in the plan's order, so 9 Salt
     bought for pick #6 can all be pick #3's. Now the picks say it. A pick that shares the item names the total in its step,
@@ -3643,6 +3643,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * "Buy 80 Heavy Leather and 3 more on the AH (Shift+LMB sends them to the sniper)", or "(the sniper buys them)" while it has
       them at the price the plan pays, "(Shift+LMB sets the new price in the sniper)" once the plan pays more than that, "(paused in
       the sniper)"; then one step per vendor, "Buy 9 Salt at Edna Mullby (Trade District)"; "Buy the materials", ticked, when nothing is left to buy
+    * A tool the plan buys, before these, ticked once you have one that will do
     * What another pick makes for it, "Make 2 Refined Deeprock Salt with pick #1 first"; what is on another character
     * "Take the materials from the mailbox", or "Take 80 Heavy Leather and 2 more from the mailbox" when not all of it waits there. Only
       while materials of this pick are in the mail; while the mailbox was not opened this session it says "Look in the mailbox for ..."

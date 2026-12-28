@@ -129,6 +129,27 @@ H.test("pick steps: a station none is to be had of has no step, also with the co
     end
 end)
 
+H.test("pick steps: a tool the plan buys is ticked off once you have one, any that will do", function()
+    local HAMMER, MITHRIL = "5956", "9900"
+    local bags = W.Bags()
+    bags[SALT] = 9
+    local w = W.World({ bags = bags, amount = 10 })
+    w.FM.sources.byKey[BRACERS].toolItems = { ["Blacksmith Hammer"] = { tonumber(HAMMER), tonumber(MITHRIL) } }
+    w.FM.R().names[HAMMER] = "Blacksmith Hammer"
+    w.FM.AcceptPick(BRACERS)
+    w.Pick().toolsToBuy, w.Pick().buyTools = { "Blacksmith Hammer" }, { "Blacksmith Hammer" }
+    H.same({ Steps(w)[1], Steps(w)[2] }, { "> Buy Blacksmith Hammer", "  Craft 3 Cured Heavy Hide" }, "to buy")
+    H.eq(Row(w), "Frozen: Next: buy Blacksmith Hammer  >  craft 3 Cured Heavy Hide  >  +2 steps", "the row")
+    w.Buy(HAMMER, 1, 18)
+    H.same({ Steps(w)[1], Steps(w)[2], Steps(w)[3] }, { "v Buy Blacksmith Hammer", "> Take 1 Blacksmith Hammer from the mailbox", "  Craft 3 Cured Heavy Hide" }, "it waits in the mail")
+    w.Collect()
+    H.same({ Steps(w)[1], Steps(w)[2] }, { "v Buy Blacksmith Hammer", "> Craft 3 Cured Heavy Hide" }, "taken")
+    w.Bags({ [HAMMER] = -1 })
+    H.eq(Steps(w)[1], "> Buy Blacksmith Hammer", "sold again")
+    w.Bags({ [MITHRIL] = 1 })
+    H.eq(Steps(w)[1], "v Buy Blacksmith Hammer", "another hammer will do")
+end)
+
 H.test("pick steps: a crafted material that takes another crafted one comes after it", function()
     -- the bracers take a Hide Belt, which takes 3 Cured Heavy Hide, each of 1 Heavy Hide and 3 Salt
     local w = W.World({ bags = W.Bags(), amount = 10 })
