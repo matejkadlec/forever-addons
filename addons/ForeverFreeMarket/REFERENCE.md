@@ -3640,8 +3640,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     bought (the purchase log), out of the mail (your bags and mailbox), crafted (the craft log), the station placed, listed (your
     posts). A craft's steps in their order:
     * Learn its recipe ("learn it from ...")
-    * "Buy 80 Heavy Leather and 3 more on the AH (Shift+LMB sends them to the sniper)", or "(the sniper buys them)"; then one step per
-      vendor, "Buy 9 Salt at Edna Mullby (Trade District)"; "Buy the materials", ticked, when nothing is left to buy
+    * "Buy 80 Heavy Leather and 3 more on the AH (Shift+LMB sends them to the sniper)", or "(the sniper buys them)" while it has
+      them at the price the plan pays, "(Shift+LMB sets the new price in the sniper)" once the plan pays more than that, "(paused in
+      the sniper)"; then one step per vendor, "Buy 9 Salt at Edna Mullby (Trade District)"; "Buy the materials", ticked, when nothing is left to buy
     * What another pick makes for it, "Make 2 Refined Deeprock Salt with pick #1 first"; what is on another character
     * "Take the materials from the mailbox", or "Take 80 Heavy Leather and 2 more from the mailbox" when not all of it waits there. Only
       while materials of this pick are in the mail; while the mailbox was not opened this session it says "Look in the mailbox for ..."

@@ -107,22 +107,32 @@ end
 
 ---------------------------------------------------------------- buying
 
--- Whether the sniper buys an item for a pick already
-local function Sniped(pick, key)
+-- What the sniper does for a pick with an item it buys up to top: "buys" it, has it "paused", or has it at a lower price ("low":
+-- the plan pays more for it since, FRV-1211; a click sends top or more); nil: it does not have it for this pick
+local function Sniped(pick, key, top)
     for _, e in ipairs(FM.SnipeTrace and FM.IsSniped and FM.IsSniped(key) and FM.SnipeTrace(key) or EMPTY) do
-        if e.mine and e.pick == pick.key and Int(e.left) > 0 then return true end
+        if e.mine and e.pick == pick.key and Int(e.left) > 0 then
+            if FM.SnipePaused(key) then return "paused" end
+            return (e.price or 0) >= math_floor(tonumber(top) or 0) and "buys" or "low"
+        end
     end
-    return false
+    return nil
 end
 
--- "(Shift+LMB sends them to the sniper)", "(the sniper buys them)"; nil when that click is not bound
+-- "(Shift+LMB sends them to the sniper)", "(the sniper buys them)", "(paused in the sniper)", "(Shift+LMB sets the new price in
+-- the sniper)"; nil when that click is not bound
 local function SnipeHint(pick, list)
-    local all, n = true, 0
-    for _, e in ipairs(list) do all, n = all and Sniped(pick, e.key), n + e.n end
+    local has, n, all = {}, 0, true
+    for _, e in ipairs(list) do
+        local how = Sniped(pick, e.key, e.top)
+        if how then has[how] = true else all = false end
+        n = n + e.n
+    end
     local it = n == 1 and "it" or "them"
-    if all then return "(the sniper buys " .. it .. ")" end
+    if all and not has.low then return has.paused and "(paused in the sniper)" or "(the sniper buys " .. it .. ")" end
     local keys = FM.GuideKeys and FM.GuideKeys("pick.snipe")
-    return keys and string_format("(%s sends %s to the sniper)", keys, it) or nil
+    if not keys then return nil end
+    return string_format(all and "(%s sets the new price in the sniper)" or "(%s sends %s to the sniper)", keys, it)
 end
 
 -- The buy steps of a craft pick: the AH's, then one per vendor, the biggest purchase named; "Buy the materials", done, once
@@ -132,7 +142,7 @@ local function Buys(pick, steps, made)
     local purchases = FM.PickPurchases and FM.PickPurchases(pick)
     for _, e in ipairs(purchases or EMPTY) do
         bought = bought or Int(e.bought) > 0
-        if not made and Int(e.ah) > 0 then ah[#ah + 1] = { key = e.key, n = Int(e.ah) } end
+        if not made and Int(e.ah) > 0 then ah[#ah + 1] = { key = e.key, n = Int(e.ah), top = e.top } end
         if not made and Int(e.vendor) > 0 then
             local npc, zone = FM.PickVendorOf(pick, e.key)
             local at = npc or ""
@@ -376,7 +386,7 @@ local function FlipSteps(pick, steps)
     elseif not pick.noFlip and not pick.gone then
         local top = type(pick.buys) == "table" and pick.buys[1] and pick.buys[1].top
         steps.Add("buy", left > 0 and top and string_format("buy %s%s up to %s on the AH", Count(left), bought, (FM.MoneyShort or FM.FormatMoney)(top)) or plan[1], false,
-            SnipeHint(pick, { { key = pick.key, n = left } }), FM.FlipBuyNote and FM.FlipBuyNote(pick):gsub("^ ", ""))
+            SnipeHint(pick, { { key = pick.key, n = left, top = top } }), FM.FlipBuyNote and FM.FlipBuyNote(pick):gsub("^ ", ""))
     end
     local mail = pick.kind == "flip" and done > 0 and FM.InMail and math_min(done, Int((FM.InMail(pick.key)))) or 0
     if mail > 0 then

@@ -115,6 +115,31 @@ H.test("cut: the sniper buys the 4 it can get, and all 10 once they are listed",
     H.same({ Cell(w), Wanted() }, { "0/10", 10 }, "10 again")
 end)
 
+H.test("cut: the buy step says what the sniper does: it buys only at the price the plan pays now", function()
+    local w = Ten()
+    local FM = w.FM
+    local function Hint() return FM.PickSteps(w.Pick())[1].hint end
+    local function Click()
+        FM.TableUI.view.tab = "picks"
+        w.env.IsShiftKeyDown = function() return true end
+        FM.TableRowClick({ row = w.Pick() }, "LeftButton")
+        w.env.IsShiftKeyDown = function() return false end
+    end
+    H.eq(Hint(), "(Shift+LMB sends them to the sniper)", "not sent yet")
+    Click()
+    H.eq(Hint(), "(the sniper buys them)", "sent at 10s")
+    local price = FM.SnipeTrace(HIDE)[1].price
+    local dear = price + 60
+    w.Search(HIDE, { { dear, 50 } })
+    H.same({ Cell(w), FM.PickBuysLeft(w.Pick())[1].top, FM.SnipeTrace(HIDE)[1].price }, { "0/10", dear, price }, "the plan pays more, the sniper does not")
+    H.eq(Hint(), "(Shift+LMB sets the new price in the sniper)", "it would buy none at its price")
+    Click()
+    H.eq(FM.SnipeTrace(HIDE)[1].price >= dear, true, "the click sets it")
+    H.eq(Hint(), "(the sniper buys them)", "now it does")
+    FM.SnipeSaved(HIDE).paused = true
+    H.eq(Hint(), "(paused in the sniper)", "paused there it buys nothing")
+end)
+
 H.test("cut: it never falls under what is made and what can be made of what is there", function()
     -- the leather for 6 only, 4 made of it: 2 more can be made, and the AH has no leather
     local w = Ten({ bags = { [LEATHER] = 48, [CURED] = 20 } })
