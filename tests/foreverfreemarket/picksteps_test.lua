@@ -176,6 +176,32 @@ H.test("pick steps: nothing is ticked off or loses its station while the recipes
     -- a saved plan shown before the first pass: what a craft takes is not known yet
     w.FM.PickMaterials = function() return nil end
     H.same(Steps(w), all, "the hides are not ticked off")
+    w = W.World({ bags = { [HIDE] = 3, [CURED] = 17 }, amount = 10 })
+    w.FM.AcceptPick(BRACERS)
+    w.Buy(LEATHER, 80)
+    w.FM.PickMaterials = function() return nil end
+    for _, text in ipairs(Steps(w)) do H.eq(text:find("mailbox", 1, true), nil, "what waits in the mail is not taken: " .. text) end
+end)
+
+H.test("pick steps: an accepted recipe to learn, learned: its crafts go on and are ticked off", function()
+    local w = W.World({ bags = W.Bags(), amount = 10 })
+    local FM = w.FM
+    FM.AcceptPick(BRACERS)
+    w.Vendor(SALT, 9)
+    local p = w.Pick()
+    p.kind, p.from = "learn", "learn"
+    table.insert(p.steps, 1, "learn it from Wolfgang (1g)")
+    for _, at in ipairs({ "useStep", "buyStep", "makeStep" }) do p[at] = p[at] and p[at] + 1 end
+    FM.sources.byKey[BRACERS].learned = false
+    FM.LinksStale()
+    H.same(Steps(w), { "> Learn it from Wolfgang (1g)", "v Buy the materials", "  Craft 3 Cured Heavy Hide", "  Craft 10 Barbaric Bracers", "  List 10 at 1g 50s for 8h" }, "to learn")
+    FM.sources.byKey[BRACERS].learned = true
+    H.eq(FM.PickDone(w.Pick()), true, "learned: the pick's goal is reached")
+    H.eq(Steps(w)[3], "> Craft 3 Cured Heavy Hide", "the hides are next")
+    w.Make(CURED, 1)
+    H.eq(Steps(w)[3], "> Craft 2 more Cured Heavy Hide", "1 of 3 cured")
+    w.Make(CURED, 2)
+    H.same(Steps(w), { "v Learn it from Wolfgang (1g)", "v Buy the materials", "v Craft 3 Cured Heavy Hide", "> Craft 10 Barbaric Bracers", "  List 10 at 1g 50s for 8h" }, "all cured")
 end)
 
 H.test("pick steps: a crafted material that takes another crafted one comes after it", function()

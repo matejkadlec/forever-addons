@@ -256,7 +256,7 @@ local function StationOf(stations, key)
 end
 
 -- The crafted materials of a pick, the ones others need first: { { key, n = still to craft, planned }, ... }. now: nil also while
--- nothing tells what it takes (a saved plan before the first pass): then all of them are to craft, as planned
+-- nothing tells what it takes (a saved plan before the first pass, a recipe to learn you learned): then the craft log tells
 local function Crafted(pick, now)
     local list, seen = {}, {}
     local function Add(key, n)
@@ -274,7 +274,7 @@ local function Crafted(pick, now)
     table_sort(done)
     for i = #done, 1, -1 do
         local planned = Int(pick.mats[done[i]].craft)
-        table.insert(list, 1, { key = done[i], n = now and 0 or planned, planned = planned })
+        table.insert(list, 1, { key = done[i], n = now and 0 or FM.CraftsLeft and FM.CraftsLeft(pick, done[i]) or planned, planned = planned })
     end
     return list
 end
@@ -391,7 +391,7 @@ local function MakerSteps(pick, steps)
         end
         if mail[1] then
             steps.Add("mail", MailText(mail, whole))
-        elseif CameByMail(pick) then
+        elseif (now or made) and CameByMail(pick) then -- (without now nobody knows what still waits there)
             steps.Add("mail", "take the materials from the mailbox", true)
         end
     end
