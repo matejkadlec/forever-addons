@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.247.2
+
+- Internal: a test counts how often the AddOn works in the background, so a later version cannot get slower unnoticed
+
 ## 1.247.1
 
 - **Picks:** the red note on an accepted or frozen pick ("only 28 of 40 listed at its price") counts what the pick still has to buy now, the same number Buying shows. It goes at once when all is bought, takes your purchases off the listings too, and follows a newer search of the item. Until now it kept the numbers of the last plan, so it could say that too few are listed of a material you had already bought
