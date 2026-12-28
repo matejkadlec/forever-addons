@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.252.0
+## 1.252.1
 
 - **Picks, Materials:** a craft pick's tooltip shows what you have and what you need of each material, "80/80" or "17/20", what to do about the rest ("craft 3", "buy 9 at Edna Mullby") and how many crafts it is enough for. The first line gives the answer: "You can make 8 of 10 now. Missing: 9 Salt (Edna Mullby, Trade District)"
 - **Picks, What to do:** a new part of the tooltip lists every step, with the finished ones ticked and an arrow at the next: buy, take from the mailbox, craft the materials, place your station, craft, list. The row itself shows only the next step and what follows

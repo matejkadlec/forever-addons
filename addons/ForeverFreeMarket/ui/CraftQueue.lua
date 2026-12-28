@@ -27,6 +27,7 @@ local type = type
 
 local API_VERSION = 1 -- the least version of ForeverCraftQueueAPI this file knows
 local QUEUE_ADDON = "ForeverCraftQueue"
+local HINT_MATERIALS = 2 -- the crafted materials the tooltip's hint names
 local added = {}      -- the picks added this session: item key -> true
 
 -- Forever Craft Queue's API, nil without it
@@ -276,6 +277,13 @@ function FM.QueueHint(pick)
     if not Queue() then return nil end
     local runs, craft = FM.PickQueueable(pick)
     if not runs or runs < 1 then return nil end
-    return FM.GuideHint("pick.queue", string_format("add the plan's %s to the craft queue",
-        FM.FormatCount(UnitsLeft(pick, runs, craft))))
+    -- (its crafted materials go before it: named here, so their number is no surprise, FRV-1213)
+    local list = {}
+    for _, c in ipairs(FM.PickCraftsOpen(FM.PickMaterials(pick) or { lines = {} })) do
+        list[#list + 1] = FM.FormatCount(c.n) .. " " .. tostring(FM.GetName(c.key))
+    end
+    if #list > HINT_MATERIALS then list = { list[1], string_format("%d more materials", #list - 1) } end
+    list[#list + 1] = FM.FormatCount(UnitsLeft(pick, runs, craft)) .. " " .. tostring(FM.GetName(pick.key))
+    return FM.GuideHint("pick.queue", string_format("add %s to the craft queue", #list == 1 and list[1]
+        or table.concat(list, ", ", 1, #list - 1) .. " and " .. list[#list]))
 end

@@ -100,12 +100,13 @@ local function World()
         FM.PickVendorBought(key)
         env.FlushTimers()
     end
-    -- what a pick still buys of the thread, by its buy step ("buy N ..."; the leather is bought already)
+    -- what a pick still buys of the thread, by its buy step ("Buy N ..."; the leather is bought already), and whether it is done
     function w.Step(key)
-        local pick = w.Pick(key)
-        local text, done = FM.PickBuyStep(pick)
-        text = (text or pick.steps[pick.buyStep]):gsub(" at vendor %(.*", " at vendor")
-        return Own(text), done, text
+        local text, done
+        for _, s in ipairs(FM.PickSteps(w.Pick(key))) do
+            if s.id == "buy" and (text == nil or done) then text, done = s.text, s.done end
+        end
+        return text and Own(text), done, text
     end
     function w.Done(key)
         local text, done = w.Step(key)
@@ -113,7 +114,7 @@ local function World()
     end
     function w.Steps() return { (w.Step("202")), (w.Step("201")) } end
     -- what it says of the other picks that buy the item there (nil: nothing)
-    function w.Shared(key) return (select(3, w.Step(key)):match(" (%(%d+ .-%)) at vendor")) end
+    function w.Shared(key) return (select(3, w.Step(key)):match(" (%(%d+ .-%)) at a vendor")) end
     -- the leather of every pick, bought at the AH; this purchase accepts none of them
     function w.Leather()
         local accept = FM.PickBought
@@ -138,18 +139,18 @@ H.test("vendor steps: what a vendor sold you since its plan comes off a frozen p
     H.eq(FM.FreezePick("201"), true, "frozen")
     w.Later(60)
     w.Leather()
-    H.eq(w.Step("201"), "buy " .. n .. " item:4291 at vendor", "the leather is there, the threads are to buy")
+    H.eq(w.Step("201"), "Buy " .. n .. " item:4291 at a vendor", "the leather is there, the threads are to buy")
     -- a part of them, the rest; the price is the vendor's then (Honored: 10% less)
     w.Vendor(THREAD, n - 2, 450)
-    H.eq(w.Step("201"), "buy 2 more item:4291 at vendor", "2 left")
+    H.eq(w.Step("201"), "Buy 2 item:4291 at a vendor", "2 left")
     w.Vendor(THREAD, 2, 450)
-    H.same({ w.Done("201") }, { "bought the materials", true }, "nothing left to buy")
-    H.eq(FM.PickStepsText(w.Pick("201")):find("buy " .. n, 1, true), nil, "the steps line too")
+    H.same({ w.Done("201") }, { "Buy the materials", true }, "nothing left to buy")
+    H.eq(FM.PickStepsText(w.Pick("201")):find("buy " .. n, 1, true), nil, "the row too")
     -- it is saved: the copy a /reload puts back says the same, and so does the next plan
-    H.same({ FM.PickBuyStep(FM.FrozenPickEntry("201").pick) }, { "bought the materials", true }, "its saved copy")
+    H.eq(H.Steps(FM, FM.FrozenPickEntry("201").pick, "buy"), "[Buy the materials]", "its saved copy")
     w.Later(600)
     w.Plan()
-    H.same({ w.Done("201") }, { "bought the materials", true }, "a new plan keeps it")
+    H.same({ w.Done("201") }, { "Buy the materials", true }, "a new plan keeps it")
     H.eq(w.Pick("201").frozenNeed, 0, "it needs no more gold")
     H.eq(w.Threads(w.Pick("202")) > 0, true, "its threads are held back for it: the other pick buys its own")
 end)
@@ -165,10 +166,10 @@ H.test("vendor steps: two frozen picks share the threads, the one frozen first h
     FM.FreezePick("201")
     w.Later(60)
     w.Vendor(THREAD, b + 1)
-    H.same({ w.Done("202") }, { "bought the materials", true }, "frozen first: all of its threads")
-    H.eq(w.Step("201"), "buy " .. (a - 1) .. " more item:4291 at vendor", "the one unit left is the other's")
+    H.same({ w.Done("202") }, { "Buy the materials", true }, "frozen first: all of its threads")
+    H.eq(w.Step("201"), "Buy " .. (a - 1) .. " item:4291 at a vendor", "the one unit left is the other's")
     w.Vendor(THREAD, a - 1)
-    H.same({ w.Done("201") }, { "bought the materials", true }, "then its own")
+    H.same({ w.Done("201") }, { "Buy the materials", true }, "then its own")
 end)
 
 H.test("vendor steps: a purchase before the plan is stock, one the plan counted before the freeze stays as it was", function()
@@ -182,7 +183,7 @@ H.test("vendor steps: a purchase before the plan is stock, one the plan counted 
     w.Leather()
     w.Later(60)
     FM.FreezePick("201")
-    H.eq(w.Step("201"), "buy " .. n .. " item:4291 at vendor", "none of them counts for the step")
+    H.eq(w.Step("201"), "Buy " .. n .. " item:4291 at a vendor", "none of them counts for the step")
     -- one bought while the plan was shown: off the step before you froze it, and after
     w, FM = World()
     w.Plan()
@@ -191,7 +192,7 @@ H.test("vendor steps: a purchase before the plan is stock, one the plan counted 
     n = w.Threads(w.Pick("202"))
     w.Vendor(THREAD, w.Threads(w.Pick("201")) + 2)
     local before = w.Step("202")
-    H.eq(before, "buy " .. (n - 2) .. " more item:4291 at vendor", "a plan not frozen: in the plan's order")
+    H.eq(before, "Buy " .. (n - 2) .. " item:4291 at a vendor", "a plan not frozen: in the plan's order")
     w.Later(60)
     FM.FreezePick("202")
     H.same({ w.Done("202"), FM.FrozenPickEntry("202").pick.frozenBought[FM.VendorKey(THREAD)] }, { before, 2 }, "frozen: the same, saved")
@@ -213,7 +214,7 @@ H.test("vendor steps: a pick made again as of the plan's moment reads your bags 
     out.pickOwned[THREAD] = nil -- as if its pass had never asked about the thread
     FM.ReplanPicks("201")
     H.same({ w.Threads(w.Pick("201")), out.pickOwned[THREAD][1] }, { n, 0 }, "as of the plan: none in your bags")
-    H.eq(w.Step("201"), "buy " .. (n - 4) .. " more item:4291 at vendor", "the 4 are its progress, once")
+    H.eq(w.Step("201"), "Buy " .. (n - 4) .. " item:4291 at a vendor", "the 4 are its progress, once")
 end)
 
 H.test("vendor steps: a frozen vendor flip of the thread and a craft never count the same units", function()
@@ -234,7 +235,7 @@ H.test("vendor steps: a frozen vendor flip of the thread and a craft never count
     H.same({ FM.PickGoal(flip) }, { 0, 10 }, "the craft's, frozen first")
     w.Vendor(THREAD, 4)
     H.same({ FM.PickGoal(flip) }, { 4, 10 }, "then the flip's")
-    H.same({ w.Done("201") }, { "bought the materials", true }, "the craft has its own")
+    H.same({ w.Done("201") }, { "Buy the materials", true }, "the craft has its own")
 end)
 
 -- Two vendors of the thread: the plan counts Saenorion's price (Darnassus), Tamar stands in Stormwind
@@ -252,7 +253,7 @@ local function TwoVendors()
     return w, FM, env, saenorion
 end
 
--- The thread's plan cell and the note under it in the Materials section of a pick's tooltip (short: Extended Materials
+-- The thread's line ("17/20, buy 3 at Tamar") and the note under it in the Materials section of a pick's tooltip (short: Extended Materials
 -- tooltip off)
 local function ThreadLine(FM, pick, short)
     FM.MoneyShort = FM.FormatMoney
@@ -263,8 +264,11 @@ local function ThreadLine(FM, pick, short)
     for i, text in ipairs(lines) do
         if text:find("item:4291", 1, true) then
             local out = text:gsub("|T.-|t", "\t"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-            local note = lines[i + 1] and lines[i + 1]:gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-            return out:match("([^\t]+)$"), note
+            local k = lines[i + 1] and lines[i + 1]:find(" per craft, ", 1, true) and i + 2 or i + 1 -- (how many a craft takes, extended)
+            local note = lines[k] and lines[k]:gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            local cells = {}
+            for cell in out:gmatch("[^\t]+") do cells[#cells + 1] = cell end
+            return cells[2] .. (cells[4] and ", " .. cells[4] or ""), note -- (what it has and needs, what is to do)
         end
     end
 end
@@ -276,21 +280,21 @@ H.test("vendor steps: a purchase at another vendor than the one named counts, in
     w.Leather()
     w.Later(60)
     FM.FreezePick("201")
-    H.eq(w.Text("201"):find("buy " .. n .. " item:4291 at Tamar (Trade District, 5s 0c each)", 1, true) ~= nil, true, w.Text("201"))
-    H.same({ ThreadLine(FM, w.Pick("201")) }, { "buy " .. n .. " at 5s 0c", "nearest vendors: Tamar (Trade District), Saenorion (Darnassus)" },
+    H.eq(w.Text("201"):find("buy " .. n .. " item:4291 at Tamar (Trade District)", 1, true) ~= nil, true, w.Text("201"))
+    H.same({ ThreadLine(FM, w.Pick("201")) }, { "0/" .. n .. ", buy " .. n .. " at Tamar", "nearest vendors: Tamar (Trade District), Saenorion (Darnassus)" },
         "the tooltip")
-    H.same({ ThreadLine(FM, w.Pick("201"), true) }, { "buy " .. n .. " at 5s 0c", "vendor: Tamar (Trade District)" }, "without its extended notes")
+    H.same({ ThreadLine(FM, w.Pick("201"), true) }, { "0/" .. n .. ", buy " .. n .. " at Tamar", "buy " .. 2 * n .. " in all with pick #2 (item:202)" }, "without its extended notes")
     -- bought in Darnassus, no pass between
     env.playerMap = 1457
     FM.PlaceMoved()
     w.Later(60)
     w.Vendor(THREAD, n - 3)
-    H.eq(w.Text("201"):find("buy 3 more item:4291 at Tamar", 1, true) ~= nil, true, "3 left, the vendor of the last pass: " .. w.Text("201"))
-    H.same({ ThreadLine(FM, w.Pick("201"), true) }, { "bought " .. (n - 3) .. ", buy 3 more at 5s 0c", "vendor: Tamar (Trade District)" },
+    H.eq(w.Text("201"):find("buy 3 item:4291 at Tamar", 1, true) ~= nil, true, "3 left, the vendor of the last pass: " .. w.Text("201"))
+    H.same({ ThreadLine(FM, w.Pick("201"), true) }, { n - 3 .. "/" .. n .. ", buy 3 at Tamar, enough for " .. math.floor((n - 3) / 2), "buy " .. n + 3 .. " in all with pick #2 (item:202)" },
         "the tooltip")
     w.Vendor(THREAD, 3)
-    H.eq(w.Text("201"):find("bought the materials", 1, true) ~= nil, true, "all of them")
-    H.same({ ThreadLine(FM, w.Pick("201")) }, { "bought " .. n, n .. " item:4291 went to this pick, buy " .. n .. " for pick #2 (item:202)" },
+    H.eq(w.Text("201"):find("buy", 1, true), nil, "all of them: " .. w.Text("201"))
+    H.same({ ThreadLine(FM, w.Pick("201")) }, { n .. "/" .. n, n .. " item:4291 went to this pick, buy " .. n .. " for pick #2 (item:202)" },
         "the tooltip: no vendor to go to")
 end)
 
@@ -312,8 +316,8 @@ H.test("vendor steps: two accepted picks need the same thread: each names the to
     -- the case of the ticket: as many as one of them needs, one by one; they go to the one accepted first
     for _ = 1, b do w.Vendor(THREAD, 1) end
     local function Check(what)
-        H.same({ w.Done("202") }, { "bought the materials", true }, what .. ": the first one has its own")
-        H.same({ (w.Step("201")), w.Shared("201") }, { "buy " .. a .. " more item:4291 at vendor", "(" .. b .. " went to pick #2)" }, what .. ": the other says where they went")
+        H.same({ w.Done("202") }, { "Buy the materials", true }, what .. ": the first one has its own")
+        H.same({ (w.Step("201")), w.Shared("201") }, { "Buy " .. a .. " item:4291 at a vendor", "(" .. b .. " went to pick #2)" }, what .. ": the other says where they went")
         H.same(SharedNotes(FM, w.Pick("201")), { b .. " item:4291 went to pick #2 (item:202), buy " .. a .. " more" }, what .. ": its tooltip")
         H.same(SharedNotes(FM, w.Pick("202")), { b .. " item:4291 went to this pick, buy " .. a .. " for pick #1 (item:201)" }, what .. ": the other's tooltip")
     end
@@ -330,7 +334,7 @@ H.test("vendor steps: two accepted picks need the same thread: each names the to
     -- the rest: nothing more to say
     w.Later(60)
     w.Vendor(THREAD, a)
-    H.same({ w.Done("201") }, { "bought the materials", true }, "all bought")
+    H.same({ w.Done("201") }, { "Buy the materials", true }, "all bought")
     H.same({ SharedNotes(FM, w.Pick("201")), SharedNotes(FM, w.Pick("202")) }, { {}, {} }, "no note left")
 end)
 
@@ -352,7 +356,7 @@ H.test("vendor steps: a pick that got the units and left the plan is named by it
     FM.SaveFrozenPick("202", nil)
     for i, p in ipairs(FM.trade.picks) do if p.key == "202" then table.remove(FM.trade.picks, i) break end end
     FM.trade.pickSpent = { spent }
-    H.same({ (w.Step("201")), w.Shared("201") }, { "buy " .. a .. " more item:4291 at vendor", "(" .. b .. " went to item:202)" }, "no number any more")
+    H.same({ (w.Step("201")), w.Shared("201") }, { "Buy " .. a .. " item:4291 at a vendor", "(" .. b .. " went to item:202)" }, "no number any more")
     H.same(SharedNotes(FM, w.Pick("201")), { b .. " item:4291 went to item:202, buy " .. a .. " more" }, "the tooltip")
 end)
 
@@ -374,12 +378,12 @@ end
 H.test("vendor steps: threads one of two picks has to buy again count in the total of both (FRV-1212, FRV-739)", function()
     local w, FM, _, a, b = Known()
     w.Vendor(THREAD, b)
-    H.same({ w.Done("202") }, { "bought the materials", true }, "the first one has its own")
+    H.same({ w.Done("202") }, { "Buy the materials", true }, "the first one has its own")
     w.bags[THREAD] = 0 -- sold
     FM.LinksStale()
-    H.same({ (w.Step("202")), w.Shared("202") }, { "buy " .. b .. " more item:4291 at vendor", "(" .. a + b .. " with pick #1)" }, "again, and the other's")
+    H.same({ (w.Step("202")), w.Shared("202") }, { "Buy " .. b .. " item:4291 at a vendor", "(" .. a + b .. " with pick #1)" }, "again, and the other's")
     H.same(SharedNotes(FM, w.Pick("202")), { "buy " .. a + b .. " in all with pick #1 (item:201)" }, "its tooltip")
-    H.same({ (w.Step("201")), w.Shared("201") }, { "buy " .. a .. " more item:4291 at vendor", "(" .. b .. " went to pick #2, " .. a + b .. " with pick #2)" }, "the other")
+    H.same({ (w.Step("201")), w.Shared("201") }, { "Buy " .. a .. " item:4291 at a vendor", "(" .. b .. " went to pick #2, " .. a + b .. " with pick #2)" }, "the other")
     H.same(SharedNotes(FM, w.Pick("201")), { b .. " item:4291 went to pick #2 (item:202), buy " .. a .. " more",
         "buy " .. a + b .. " in all with pick #2 (item:202)" }, "the other's tooltip")
 end)
@@ -406,40 +410,40 @@ H.test("vendor steps: threads bought for another character's pick are not yours 
         H.same({ w.Shared("201"), w.Shared("202") }, {}, how .. ": no total over two characters")
         w.Vendor(THREAD, a)
         FM.LinksStale()
-        H.same({ w.Done("201") }, { "bought the materials", true }, how .. ": the first one has them")
-        H.same({ (w.Step("202")), w.Shared("202") }, { "buy " .. b .. " more item:4291 at vendor", "(" .. a .. " went to pick #1)" }, how .. ": not counted twice")
+        H.same({ w.Done("201") }, { "Buy the materials", true }, how .. ": the first one has them")
+        H.same({ (w.Step("202")), w.Shared("202") }, { "Buy " .. b .. " item:4291 at a vendor", "(" .. a .. " went to pick #1)" }, how .. ": not counted twice")
         H.same(SharedNotes(FM, w.Pick("202")), { a .. " item:4291 went to pick #1 (item:201), buy " .. b .. " more" }, how .. ": its tooltip")
         H.same(SharedNotes(FM, w.Pick("201")), { a .. " item:4291 went to this pick, buy " .. b .. " for pick #2 (item:202)" }, how .. ": the other's tooltip")
         -- some more there that nobody has
         w.bags[THREAD] = w.bags[THREAD] + 3
         FM.LinksStale()
-        H.eq(w.Step("202"), "buy " .. b - 3 .. " more item:4291 at vendor", how .. ": 3 are free")
+        H.eq(w.Step("202"), "Buy " .. b - 3 .. " item:4291 at a vendor", how .. ": 3 are free")
     end
 end)
 
 H.test("vendor steps: threads in your bags that no pick has count, whatever the log says, each for one pick (FRV-1212)", function()
     local w, FM, _, a, b = Known()
-    H.same(w.Steps(), { "buy " .. b .. " item:4291 at vendor", "buy " .. a .. " item:4291 at vendor" }, "none there")
+    H.same(w.Steps(), { "Buy " .. b .. " item:4291 at a vendor", "Buy " .. a .. " item:4291 at a vendor" }, "none there")
     -- nobody logged these: a mail, a trade, a purchase the log missed
     w.bags[THREAD] = b - 2
     FM.LinksStale()
-    H.same(w.Steps(), { "buy 2 more item:4291 at vendor", "buy " .. a .. " item:4291 at vendor" }, "the first served has them")
-    H.eq((ThreadLine(FM, w.Pick("202"))):match("^(.-) at"), (b - 2) .. " of yours, buy 2 more", "its tooltip")
+    H.same(w.Steps(), { "Buy 2 item:4291 at a vendor", "Buy " .. a .. " item:4291 at a vendor" }, "the first served has them")
+    H.eq((ThreadLine(FM, w.Pick("202"))):match("^(.-) at"), (b - 2) .. "/" .. b .. ", buy 2", "its tooltip")
     w.bags[THREAD] = b + 3
     FM.LinksStale()
-    H.same({ w.Done("202") }, { "bought the materials", true }, "all it needs is there, the leather bought")
+    H.same({ w.Done("202") }, { "Buy the materials", true }, "all it needs is there, the leather bought")
     local purchases = w.Pick("202").purchases
     w.Pick("202").purchases = { purchases[1].key == THREAD and purchases[1] or purchases[2] }
-    H.same({ w.Done("202") }, { "have the materials", true }, "one that buys only threads")
+    H.same({ w.Done("202") }, {}, "one that buys only threads: nothing to buy")
     w.Pick("202").purchases = purchases
-    H.eq(w.Step("201"), "buy " .. a - 3 .. " more item:4291 at vendor", "the rest is the next one's")
+    H.eq(w.Step("201"), "Buy " .. a - 3 .. " item:4291 at a vendor", "the rest is the next one's")
     H.eq(w.Shared("201"), nil, "nobody else buys any")
     -- bought ones and those are counted once each: the bags first, the log's line a moment later
     w.bags[THREAD] = b
     FM.LinksStale()
     w.Vendor(THREAD, 4)
-    H.same({ w.Done("202") }, { "bought the materials", true }, "4 bought, the others there")
-    H.eq(w.Step("201"), "buy " .. a - 4 .. " more item:4291 at vendor", b .. " and 4 are there, " .. a + b .. " needed")
+    H.same({ w.Done("202") }, { "Buy the materials", true }, "4 bought, the others there")
+    H.eq(w.Step("201"), "Buy " .. a - 4 .. " item:4291 at a vendor", b .. " and 4 are there, " .. a + b .. " needed")
 end)
 
 H.test("vendor steps: crafts that used threads no pick had leave fewer to buy, a sold thread is bought again (FRV-1212)", function()
@@ -453,13 +457,13 @@ H.test("vendor steps: crafts that used threads no pick had leave fewer to buy, a
     end
     w.bags[THREAD] = 6
     Craft("201", 3)
-    H.same(w.Steps(), { "buy " .. b .. " item:4291 at vendor", "buy " .. a - 6 .. " more item:4291 at vendor" }, "its crafts took 6 of nobody's")
+    H.same(w.Steps(), { "Buy " .. b .. " item:4291 at a vendor", "Buy " .. a - 6 .. " item:4291 at a vendor" }, "its crafts took 6 of nobody's")
     w.Vendor(THREAD, b)
     w.bags[THREAD] = w.bags[THREAD] - 5
     FM.LinksStale()
     -- 5 bought for the first are gone: the other one, whose crafts took 6 it had not, buys them back (FRV-739)
-    H.same({ w.Done("202") }, { "bought the materials", true }, "not bought twice")
-    H.eq(w.Step("201"), "buy " .. a - 6 + 5 .. " more item:4291 at vendor", "what both still need, less what is there")
+    H.same({ w.Done("202") }, { "Buy the materials", true }, "not bought twice")
+    H.eq(w.Step("201"), "Buy " .. a - 6 + 5 .. " item:4291 at a vendor", "what both still need, less what is there")
 end)
 
 H.test("vendor steps: a hidden accepted pick keeps its threads, and 'Exclude stock for crafting' leaves yours out (FRV-1212)", function()
@@ -467,12 +471,12 @@ H.test("vendor steps: a hidden accepted pick keeps its threads, and 'Exclude sto
     w.Vendor(THREAD, b)
     H.eq((FM.HidePick("202")), true, "hidden")
     w.env.FlushTimers()
-    H.eq(w.Step("201"), "buy " .. a .. " more item:4291 at vendor", "the hidden pick's threads are its own")
+    H.eq(w.Step("201"), "Buy " .. a .. " item:4291 at a vendor", "the hidden pick's threads are its own")
     w, FM, _, a = Known()
     w.bags[THREAD] = 5
     FM.TableFilters("picks").noStock = true
     FM.LinksStale()
-    H.eq(w.Step("201"), "buy " .. a .. " item:4291 at vendor", "yours are left out")
+    H.eq(w.Step("201"), "Buy " .. a .. " item:4291 at a vendor", "yours are left out")
 end)
 
 H.test("vendor steps: a frozen pick names the vendor nearest to where the last pass found you (FRV-650)", function()
@@ -497,7 +501,7 @@ H.test("vendor steps: a vendor flip's step names the nearest vendor, one frozen 
         listUnits = 12, held = 2, unitCost = 500, buys = {}, steps = { "buy 10 at Saenorion (5s 0c each)", "list at 1g for 8h" }, reasons = {},
         offer = { where = saenorion.where, npc = "Saenorion", unit = 500 } }
     FM.trade.picks[#FM.trade.picks + 1] = flip
-    H.eq(w.Text(THREAD), "Frozen: buy 10 at Tamar (Trade District, 5s 0c each)  >  list at 1g for 8h", "in Stormwind")
+    H.eq(w.Text(THREAD), "Frozen: Next: buy 10 at Tamar (Trade District, 5s 0c each)  >  list 12 at 1g for 8h", "in Stormwind")
     flip.offer.limited = 10
     H.eq(w.Text(THREAD):find("buy 10 at Saenorion (5s 0c each)", 1, true) ~= nil, true, "limited stock: its own vendor: " .. w.Text(THREAD))
 end)

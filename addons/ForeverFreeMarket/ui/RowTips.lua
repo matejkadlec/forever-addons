@@ -81,20 +81,22 @@ FM.TipHeader, FM.TipNote, FM.TipCount, FM.TipTimes = Header, Note, Count, Times
 -- A tab: id (the marketplace tab's), label, group (its group of the tab strip), sections { id, label, default, tip }; a
 -- tab without sections follows only "Enable row tooltips" (note: what Settings > Tooltips says of it). The Watchlist,
 -- Favorites and Ignored lists show a row as the tab of its best use does (ui/table/Tooltips.lua RowViews)
-local TIP_MATERIALS = "Each material per craft with its price and source, and what the plan does with it: your units, what it buys, what it crafts."
 local TIP_RESULT = "One craft's cost, what it brings after the AH's 5% cut, its profit and its PPD; Extended Result tooltip adds the rest."
 local TIP_SELL = "The price to list at, how it was worked out, and its range in the last 3 days."
 local TIP_MARKET = "What is listed (yours in it), what circulates in 8h and 24h, the buyers a day and your sales."
 local TIP_LEARN = "A recipe you have not learned: every way to learn it, the cheapest, when it pays back and, on Learn, what it adds a day."
 FM.ROW_TIP_TABS = {
     { id = "picks", label = "Picks", group = "market", sections = {
+        { id = "steps", label = "What to do", default = true,
+            tip = "The pick's steps, from buying to listing: those you did ticked off, the next one bright." },
         { id = "listing", label = "One listing", default = true,
             tip = "What the pick makes or buys and lists: the units, what you hold, how much sells, the profit and the worst case." },
         { id = "wait", label = "Why wait", default = true,
             tip = "A pick that waits for its price: the price now against the usual one, when it is back, and when the wait ends." },
         { id = "learn", label = "Learn it", default = true,
             tip = "A recipe the plan learns first: where, its price, the skill and level it needs, and when it pays back." },
-        { id = "materials", label = "Materials", default = true, tip = TIP_MATERIALS },
+        { id = "materials", label = "Materials", default = true,
+            tip = "What the pick has of each material and what its crafts need (17/20), its price, and what to do for what is missing." },
         { id = "result", label = "Result per craft", default = true, tip = TIP_RESULT },
         { id = "sell", label = "Sell", default = true, tip = TIP_SELL },
         { id = "market", label = "Market", default = false, tip = TIP_MARKET .. " Also how much of one listing sells." },

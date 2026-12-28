@@ -100,29 +100,42 @@ local function MaterialLines(tt)
     return out
 end
 
--- The plan cell of each material line of a Picks tooltip, its lines joined again: a line of one cell goes on the plan
--- of the line before. Checks that every material line has its four cells, every plan line starts at one position
--- and none is wider than FM.TIP_FIT_MAX; returns the plans, the number of lines that went on, the plan column's x and
--- the plan lines themselves
-local function Plans(FM, tt)
-    local plans, more, planAt, planLines = {}, 0, nil, {}
+-- The material lines of a Picks tooltip (FRV-1211), each { name, "17/20", price, what to do ("" for nothing) }. Checks that the
+-- columns start (the numbers: end) where the other lines' do, that a line that goes on starts at the last column and that none is
+-- wider than FM.TIP_FIT_MAX; returns them, the number of lines that went on and the texts of the last column, line by line
+local function PlanLines(FM, tt)
+    local out, more, todo, at = {}, 0, {}, {}
+    local function Column(i, x, what)
+        at[i] = at[i] or x
+        H.eq(math.abs(x - at[i]) <= 1, true, what .. string.format(" (%s, %s)", x, at[i])) -- (a pad is whole pixels)
+    end
     for i, line in ipairs(MaterialLines(tt)) do
         H.eq(line.wrap, false, "line " .. i .. " does not wrap")
         local cells = Cells(FM, line.text)
         local last = cells[#cells]
-        H.eq(last.x + last.w <= FM.TIP_FIT_MAX, true, "line " .. i .. " within FM.TIP_FIT_MAX")
-        planLines[#planLines + 1] = last.text
+        H.eq(last.x + last.w <= FM.TIP_FIT_MAX, true, "line " .. i .. " within FM.TIP_FIT_MAX: " .. last.x + last.w)
         if #cells == 1 then
             more = more + 1
-            plans[#plans] = plans[#plans] .. " " .. cells[1].text
+            out[#out][4] = out[#out][4] .. " " .. cells[1].text
+            Column(4, cells[1].x, "line " .. i .. " goes on under what to do")
         else
-            H.eq(#cells, 4, "line " .. i .. ": name, price, source, plan")
-            plans[#plans + 1] = cells[4].text
+            out[#out + 1] = { cells[1].text, cells[2].text, cells[3].text, cells[4] and cells[4].text or "" }
+            Column(2, cells[2].x + cells[2].w, "line " .. i .. ": the numbers end where the others' do")
+            Column(3, cells[3].x + cells[3].w, "line " .. i .. ": the prices too")
+            if cells[4] then Column(4, cells[4].x, "line " .. i .. ": what to do starts where the others' does") end
         end
-        planAt = planAt or last.x
-        H.eq(last.x, planAt, "line " .. i .. ": the plan starts where the others' do")
+        if cells[4] or #cells == 1 then todo[#todo + 1] = last.text end
     end
-    return plans, more, planAt, planLines
+    return out, more, todo
+end
+
+-- The grey and orange lines under the materials, as { text, ... }
+local function PlanNotes(tt)
+    local notes = {}
+    for _, line in ipairs(tt.lines) do
+        if not line.fit and line.wrap then notes[#notes + 1] = Uncolored(line.text:gsub("|T.-|t", "")) end
+    end
+    return notes
 end
 
 H.test("row tooltips: the material lines' columns start at one position on every line", function()
@@ -194,7 +207,7 @@ H.test("row tooltips: a crafted material's own materials are counted for all its
     H.eq(Cells(FM, MaterialLines(tt)[2].text)[1].text, "0.5x Medium Leather", "1 Heavy Leather of a recipe that makes 2")
 end)
 
-H.test("row tooltips: on Picks the plan column says what the plan does, the reasons under the line", function()
+H.test("row tooltips: on Picks a material's line says what the pick has and needs, its price and what to do (FRV-1211)", function()
     local FM = Load()
     local row = CraftRow()
     local pick = { key = "800", kind = "craft", row = row, matRuns = 15, mats = {
@@ -205,79 +218,74 @@ H.test("row tooltips: on Picks the plan column says what the plan does, the reas
         ["913"] = { stock = 30, where = "bank", own = 150, taken = { { rank = 1, n = 120 } }, ah = 5, top = 520,
             vendor = 2, vendorUnit = 600, buyWhy = { at = 500, vs = 520, secs = 2 } },
     } }
-    local tt = Recorder()
-    FM.TipMaterials(tt, row, pick)
-    H.eq(Uncolored(tt.lines[2].text), "Materials per craft (for 15 crafts)", "the pick's header: its crafts")
-    local plans = Plans(FM, tt)
-    local M = function(c) return Uncolored(FM.MoneyShort(c)) end
-    H.eq(plans[1], "your 14 (bags and bank), from the mailbox 6, buy 8 up to " .. M(1700) .. ", craft 2", "where yours come from, then buy and craft")
-    H.eq(plans[2], "buy 2 up to " .. M(1342), "the AH's")
-    H.eq(plans[3], "buy 6 at " .. M(45), "a vendor's")
-    H.eq(plans[4], "your 30 (bank; of your 150, pick #1 uses 120), buy 5 up to " .. M(520) .. ", buy 2 at " .. M(600)
-        .. " from a vendor", "what an earlier pick takes, AH and vendor")
-    local notes = {}
-    for _, line in ipairs(tt.lines) do
-        if not line.fit and line.wrap then notes[#notes + 1] = Uncolored(line.text:gsub("|T.-|t", "")) end
+    local M = function(copper) return Uncolored(FM.MoneyShort(copper)) end
+    local function Shown()
+        local tt = Recorder()
+        FM.TipMaterials(tt, row, pick)
+        return PlanLines(FM, tt), PlanNotes(tt), tt
     end
-    H.same(notes, { "crafted: buying 20% dearer", "bought: crafting costs " .. M(500) .. " each, buying 4% dearer, saves 2s per unit" },
-        "the reasons under their lines")
+    local lines, notes, tt = Shown()
+    H.eq(Uncolored(tt.lines[2].text), "Materials for 15 crafts", "the header: its crafts")
+    H.same(lines, {
+        { "Cured Thick Hide", "20/30", M(1477), "craft 2, buy 8 up to " .. M(1700) .. ", enough for 10" },
+        { "Thick Hide", "0/2", M(1342), "buy 2 up to " .. M(1342) },
+        { "Salt", "0/6", M(45), "buy 6 at a vendor" },
+        { "Heavy Leather", "8/15", M(500), "buy 2 at a vendor, buy 5 up to " .. M(520) .. ", enough for 8" },
+    }, "for all 15 crafts: what is there of what they need, a unit's price, what is still to do")
+    H.same(notes, {
+        "2 per craft, crafted; AH " .. M(1766) .. "; your 14 (bags and bank), from the mailbox 6", "crafted: buying 20% dearer",
+        "1 per craft, AH", "3 per craft, vendor",
+        "1 per craft, AH; craft price " .. M(700) .. "; your 30 (bank; of your 150, pick #1 uses 120)",
+        "bought: crafting costs " .. M(500) .. " each, buying 4% dearer, saves 2s per unit",
+    }, "the grey notes: how many a craft takes, the source, where yours come from, the reason")
+    H.eq(tt.lines[3].text:find("|cFFFF993320/30|r", 1, true) ~= nil, true, "orange: some are missing")
     -- nothing of it: none of yours an earlier pick took
     pick.mats["913"] = { own = 100, taken = { { rank = 1, n = 100 } }, ah = 20, top = 520 }
-    tt = Recorder()
-    FM.TipMaterials(tt, row, pick)
-    H.eq(Plans(FM, tt)[4], "none of your 100 (pick #1 uses 100), buy 20 up to " .. M(520), "where yours went")
+    lines, notes = Shown()
+    H.same(lines[4], { "Heavy Leather", "0/15", M(500), "buy 20 up to " .. M(520) }, "none there: not enough for one")
+    H.eq(notes[5], "1 per craft, AH; craft price " .. M(700) .. "; none of your 100 (pick #1 uses 100)", "where yours went")
     -- units on your other characters, by their names (FRV-11); an earlier pick's share goes with the last of yours
     pick.mats["913"] = { stock = 9, where = "bags", mail = 4, chars = 25, charNames = "Bankalt and Miner", own = 158,
         taken = { { rank = 2, n = 120 } }, ah = 3, top = 520 }
-    tt = Recorder()
-    FM.TipMaterials(tt, row, pick)
-    H.eq(Plans(FM, tt)[4], "your 9, from the mailbox 4, from Bankalt and Miner 25 (of your 158, pick #2 uses 120), buy 3 up to "
-        .. M(520), "yours, your mail, then your other characters")
+    lines, notes = Shown()
+    H.eq(lines[4][4], "25 on Bankalt and Miner, buy 3 up to " .. M(520), "what your other characters have is not there yet")
+    H.eq(notes[5], "1 per craft, AH; craft price " .. M(700)
+        .. "; your 9, from the mailbox 4, from Bankalt and Miner 25 (of your 158, pick #2 uses 120)", "yours, your mail, your other characters")
     -- a vendor's price your Legacy perk Bartering lowered names the discount (FRV-477)
     pick.mats["912"].barterPct = 10
-    pick.mats["913"] = { ah = 5, top = 520, vendor = 2, vendorUnit = 600, barterPct = 5 }
-    tt = Recorder()
-    FM.TipMaterials(tt, row, pick)
-    plans = Plans(FM, tt)
-    H.eq(plans[3], "buy 6 at " .. M(45) .. " (-10%)", "a vendor's with Bartering 2/2")
-    H.eq(plans[4], "buy 5 up to " .. M(520) .. ", buy 2 at " .. M(600) .. " from a vendor (-5%)", "and with the AH's")
+    lines, notes = Shown()
+    H.eq(notes[4], "3 per craft, vendor, -10% at the vendor", "a vendor's with Bartering 2/2")
+    -- all is there: green, nothing to do
+    pick.mats["913"] = { stock = 15 }
+    lines, notes, tt = Shown()
+    H.same(lines[4], { "Heavy Leather", "15/15", M(500), "" }, "all there")
+    H.eq(tt.lines[#tt.lines - 1].text:find("|cFF33FF6615/15|r", 1, true) ~= nil, true, "green")
 end)
 
-H.test("row tooltips: a long plan cell goes on at the plan column, every line within the limit, nothing left out", function()
-    local FM = Load()
-    local row = CraftRow()
-    local M = function(c) return Uncolored(FM.MoneyShort(c)) end
-    -- short cells: one line each
-    local pick = { key = "800", kind = "craft", row = row, matRuns = 5, mats = { ["910"] = { craft = 10 },
-        ["911"] = { ah = 10, top = 1342 }, ["912"] = { vendor = 30, vendorUnit = 45 }, ["913"] = { ah = 5, top = 500 } } }
-    local tt = Recorder()
-    FM.TipMaterials(tt, row, pick)
-    local _, more, planAt = Plans(FM, tt)
-    H.eq(more, 0, "short plans stay on their line")
-    H.eq(#MaterialLines(tt), 4, "one line per material")
-    -- an earlier pick's share, your mail, your other characters, the AH and a vendor: far past the limit
-    pick.mats["913"] = { stock = 9, where = "bags and bank", mail = 4, chars = 25, charNames = "Bankalt and Miner",
-        own = 158, taken = { { rank = 2, n = 120 } }, ah = 3, top = 520, vendor = 2, vendorUnit = 600 }
-    tt = Recorder()
-    FM.TipMaterials(tt, row, pick)
-    local full = "your 9 (bags and bank), from the mailbox 4, from Bankalt and Miner 25 (of your 158, pick #2 uses 120), buy 3 up to "
-        .. M(520) .. ", buy 2 at " .. M(600) .. " from a vendor"
-    H.eq(planAt + FM.TipTextWidth(full) > FM.TIP_FIT_MAX, true, "the cell would pass the limit on one line")
-    local long, more2, planAt2, planLines = Plans(FM, tt)
-    H.eq(more2, 3, "it goes on in lines of its own")
-    H.eq(long[4], full, "the whole cell, in order")
-    H.eq(planAt2, planAt, "the plan column stays where it was")
-    -- room for the plan: 720 - its column; as many whole parts as fit, a part too wide alone between its words, a price
-    -- never cut
-    H.same({ planLines[4], planLines[5], planLines[6], planLines[7] }, { "your 9 (bags and bank), from the mailbox 4,",
-        "from Bankalt and Miner 25 (of your 158, pick #2", "uses 120), buy 3 up to " .. M(520) .. ",",
-        "buy 2 at " .. M(600) .. " from a vendor" }, "whole parts first, a too wide one between its words")
-    H.eq(#planLines, 7, "three lines go on")
-    local lines = MaterialLines(tt)
-    local first = Cells(FM, lines[4].text)
-    -- the name, price and source columns of the other lines did not move
-    local srcAt = Cells(FM, lines[1].text)[3].x
-    H.eq(first[3].x, srcAt, "the source column at one position")
+H.test("row tooltips: a pick's materials with long names and much to do stay within the limit, nothing left out (FRV-1211)", function()
+    -- (a scale of the tooltip or the window enlarges its texts and its limit alike; a wider font only the texts)
+    for _, char in ipairs({ CHAR, 1.2 * CHAR }) do
+        local FM = Load()
+        FM.TipTextWidth = function(text) return #Uncolored(text):gsub("|T.-|t", "") * char end
+        FM.R().names["913"] = "Pattern: Gauntlets of the Undermine Sea" -- 39 characters, about the longest there are
+        local row = CraftRow()
+        local M = function(copper) return Uncolored(FM.MoneyShort(copper)) end
+        local pick = { key = "800", kind = "craft", row = row, matRuns = 5, mats = { ["910"] = { craft = 10 },
+            ["911"] = { ah = 10, top = 1342 }, ["912"] = { vendor = 30, vendorUnit = 45 }, ["913"] = { ah = 5, top = 500 } } }
+        local tt = Recorder()
+        FM.TipMaterials(tt, row, pick)
+        local lines, more = PlanLines(FM, tt)
+        H.same({ #lines, more }, { 4, 0 }, char .. ": a line per material")
+        pick.mats["913"] = { chars = 1250, charNames = "Bankalt and Miner", ah = 1003, top = 1234567, vendor = 1002, vendorUnit = 600 }
+        tt = Recorder()
+        FM.TipMaterials(tt, row, pick)
+        local long, more2, todo = PlanLines(FM, tt)
+        H.eq(more2 > 0, true, char .. ": what does not fit goes on under it")
+        H.eq(long[4][4], "1,250 on Bankalt and Miner, buy 1,002 at a vendor, buy 1,003 up to " .. M(1234567), char .. ": whole, in order")
+        for _, text in ipairs(todo) do
+            H.eq(text:find("up to$") == nil, true, char .. ": a price is not cut from its words: " .. text)
+        end
+    end
 end)
 
 H.test("row tooltips: Sell's usual price names the AH price it was capped from, or none, never \"-\"", function()
@@ -350,7 +358,7 @@ H.test("row tooltips: Craft and Picks show one craft in the same sections and or
             { "h", "Room on the AH", "room" }, { "h", "Confidence", "conf" } } }
     FM.trade = { crafts = { row }, picks = { pick } }
     local pickLines = FM.StickyContent("picks", "800")
-    H.same(Headers(pickLines), { "One listing", "Materials per craft (for 5 crafts)", "Result per craft", "Sell", "Market",
+    H.same(Headers(pickLines), { "One listing", "Materials for 5 crafts", "Result per craft", "Sell", "Market",
         "Room on the AH", "Confidence" }, "Picks: the plan, the same sections, then its own")
     -- the recipe line: none on either, the recipe is named as its item and makes one (FRV-547)
     local recipe = function(lines)

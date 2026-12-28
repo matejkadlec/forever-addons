@@ -884,7 +884,7 @@ local function Evaluate(c)
         table.insert(pick.reasons, at or (#pick.reasons + 1), { "l", "Deposit", M(dep) .. GREY .. string_format("  for %dh|r",
             pick.listHours) })
     end
-    -- what the buy step's purchases are, for FM.PickBuyStep (review round 1)
+    -- what the buy step's purchases are, for FM.PickPurchases (review round 1)
     if pick.buyStep and pick.trial then pick.purchases = Purchases(pick.trial) end
     -- the Amount column (FRV-154): what a craft makes ("make N") and what a vendor resell or a flip buys, both yours to
     -- set (amountEdit; a set pick, FRV-188, takes your number and the plan is made again around it); a Stock pick's

@@ -24,7 +24,7 @@ local M = require("passmarket")
 local W = require("holdings")
 local Frames = require("frames")
 
--- The market with its first plan and the table's files (FM.PickStepsText)
+-- The market with its first plan and the table's files (its picks' steps)
 local function Load(bags, more)
     local files = {}
     for i, file in ipairs(W.FILES) do files[i] = file end
@@ -39,9 +39,14 @@ local function PickOf(FM, key)
     end
 end
 
--- A pick's row in the table, without its colors
-local function Row(FM, key)
-    return (FM.PickStepsText(PickOf(FM, key)):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+-- A pick's steps as its row and tooltip have them, those that are done in brackets
+local function Row(FM, key) return H.Steps(FM, PickOf(FM, key)) end
+
+-- The leather a pick has
+local function Leather(FM, key)
+    for _, line in ipairs((FM.PickMaterials(PickOf(FM, key)) or { lines = {} }).lines) do
+        if line.key == M.LEATHER then return line.have end
+    end
 end
 
 -- The plan's own picks in their order with their numbers
@@ -117,14 +122,14 @@ H.test("light pass: buy X becomes use X from your bags, the picks, their order a
     local trade, plan, at, gold = FM.trade, Plan(FM), FM.trade.pickAt, FM.trade.pickGold
     local vest = PickOf(FM, M.VEST)
     local need, invest, expected, budget = trade.pickNeed, vest.invest, vest.expected, trade.pickBudget
-    H.eq(Row(FM, M.VEST), "Use 25 Item 7392 from your bags  >  buy 65 Item 7392 up to 90c (+1 more)  >  make 30  >  list at 89s 99c for 8h",
-        "the plan's own steps")
+    H.same({ Leather(FM, M.VEST), Row(FM, M.VEST) }, { 25, "Buy 65 Item 7392 on the AH  >  Buy 30 Item 2320 at Vendor Vic (Town)"
+        .. "  >  Craft 90 Item 2010  >  Craft 30 Item 2002  >  List 30 at 89s 99c for 8h" }, "25 of yours, the rest to buy")
 
     w.env.clock = w.env.clock + 60
     W.Loot(w, M.LEATHER, 40)
     Held(w, "stock", plan, at, "40 leather looted")
-    H.eq(Row(FM, M.VEST), "Use 65 Item 7392 from your bags  >  buy 30 Item 2320 at Vendor Vic (Town, 1s 0c each) (+1 more)  >  make 30"
-        .. "  >  list at 89s 99c for 8h", "40 fewer to buy: 25, its thread comes first")
+    H.same({ Leather(FM, M.VEST), Row(FM, M.VEST) }, { 65, "Buy 25 Item 7392 on the AH  >  Buy 30 Item 2320 at Vendor Vic (Town)"
+        .. "  >  Craft 90 Item 2010  >  Craft 30 Item 2002  >  List 30 at 89s 99c for 8h" }, "40 fewer to buy: 25")
     vest = PickOf(FM, M.VEST)
     H.eq(vest.invest < invest and vest.expected > expected, true, "it needs less gold and brings more")
     H.same({ trade.pickNeed, trade.pickBudget, trade.pickGold }, { need - (invest - vest.invest), budget, gold }, "the summary: as much less")
@@ -132,11 +137,11 @@ H.test("light pass: buy X becomes use X from your bags, the picks, their order a
     w.env.clock = w.env.clock + 60
     W.Mailbox(w, { id = tonumber(M.LEATHER), n = 25, sender = "Bankalt", subject = "for you" })
     Held(w, "mail", plan, at, "25 in the mailbox")
-    H.eq(Row(FM, M.VEST), "Use 90 Item 7392 from your bags and mailbox  >  buy 30 Item 2320 at Vendor Vic (Town, 1s 0c each)  >  make 30"
-        .. "  >  list at 89s 99c for 8h", "all of its leather is there")
+    H.same({ Leather(FM, M.VEST), Row(FM, M.VEST) }, { 90, "Buy 30 Item 2320 at Vendor Vic (Town)  >  Take 25 Item 7392 from the mailbox"
+        .. "  >  Craft 90 Item 2010  >  Craft 30 Item 2002  >  List 30 at 89s 99c for 8h" }, "all of its leather is there")
     W.TakeMail(w)
     Held(w, "mail", plan, at, "taken")
-    H.eq(Row(FM, M.VEST):match("^[^>]*from your bags  >"), "Use 90 Item 7392 from your bags  >", "all of it in the bags")
+    H.same({ Leather(FM, M.VEST), Row(FM, M.VEST):find("Take", 1, true) }, { 90, nil }, "all of it in the bags")
 
     -- the pick you buy for is accepted, as before: its count and its steps go on, the others are read again
     w.env.clock = w.env.clock + 60
@@ -145,13 +150,13 @@ H.test("light pass: buy X becomes use X from your bags, the picks, their order a
     Held(w, "buy", plan, at, "the leather of the boots bought")
     H.same({ PickOf(FM, M.BOOTS).frozen, trade.pickGold }, { true, gold - 60 * 85 }, "accepted, the gold of now")
     H.eq(trade.pickNeed < need, true, "the plan needs less")
-    H.eq(Row(FM, M.BOOTS):find("bought the materials", 1, true) ~= nil, true, Row(FM, M.BOOTS))
+    H.eq(Row(FM, M.BOOTS):find("[Buy the materials]", 1, true) ~= nil, true, Row(FM, M.BOOTS))
 
     w.env.clock = w.env.clock + 60
     H.eq(W.Craft(w, M.BELT, 2), 2, "(2 belts made)")
     Held(w, "craft", plan, at, "2 belts made")
-    H.eq(Row(FM, M.BELT):find("make 38 more", 1, true) ~= nil, true, Row(FM, M.BELT))
-    H.eq(Row(FM, M.VEST):match("^Use %d+"), "Use 86", "they took 4 leather of the vests'")
+    H.eq(Row(FM, M.BELT):find("Craft 38 more", 1, true) ~= nil, true, Row(FM, M.BELT))
+    H.eq(Leather(FM, M.VEST), 86, "they took 4 leather of the vests'")
 end)
 
 H.test("light pass: no pick shows as edited, no new plan is logged, /ffm perf names it", function()
@@ -423,7 +428,7 @@ H.test("light pass: no loader and nothing refused over its frames, the plan stay
         env.Frame()
     end
     H.eq(frames >= 3, true, "over frames: " .. frames)
-    H.eq(Row(FM, M.VEST):match("^Use %d+"), "Use 65", "then what is in the bags")
+    H.eq(Leather(FM, M.VEST), 65, "then what is in the bags")
     H.same({ w.starts, w.plans }, { 1, 0 }, "once")
 end)
 
@@ -439,7 +444,7 @@ H.test("light pass: another trigger, and an edit, while it runs start it again",
     H.eq(FM.LightBusy(), true, "(it runs)")
     w.End()
     H.same({ w.starts, w.plans, table.concat(done, " ") }, { 2, 0, "stock mail" }, "the second one has both")
-    H.eq(Row(FM, M.VEST):match("^Use %d+"), "Use 65", "all of the leather")
+    H.eq(Leather(FM, M.VEST), 65, "all of the leather")
 
     w.starts = 0
     w.Put(M.LEATHER, 5)
@@ -465,7 +470,7 @@ H.test("light pass: a pass that starts takes its place, its cause waits until a 
     H.eq(FM.TimingLast("pass").flags:match("lx%a?"), "lxo", "its record says that it gave way, not that it needed a new plan (FRV-772)")
     w.End()
     H.same({ w.plans, done, FM.trade.pickAt > at }, { 1, 1, true }, "Refresh: a new plan, what was to run after it ran")
-    H.eq(Row(FM, M.VEST):match("^Use %d+"), "Use 65", "with the leather")
+    H.eq(Leather(FM, M.VEST), 65, "with the leather")
     H.eq(FM.PassDue(), nil, "nothing is owed")
 
     -- a pass that makes no plan does not read them for it: its cause is owed until the changes settled after that pass
@@ -476,9 +481,9 @@ H.test("light pass: a pass that starts takes its place, its cause waits until a 
     FM.RequestPass("late")
     H.same({ FM.LightBusy(), FM.PassDue() }, { false, "stock" }, "given up for new rows, its cause is owed")
     while FM.TradeBusy() do env.Frame() end
-    H.same({ w.plans, FM.PassDue(), Row(FM, M.VEST):match("^Use %d+") }, { 0, "stock", "Use 65" }, "the new rows are there, the plan is as it was")
+    H.same({ w.plans, FM.PassDue(), Leather(FM, M.VEST) }, { 0, "stock", 65 }, "the new rows are there, the plan is as it was")
     w.End()
-    H.same({ w.plans, FM.PassDue(), Row(FM, M.VEST):match("^Use %d+") }, { 1, nil, "Use 70" }, "then a plan on them")
+    H.same({ w.plans, FM.PassDue(), Leather(FM, M.VEST) }, { 1, nil, 70 }, "then a plan on them")
 end)
 
 ---------------------------------------------------------------- what is beside it
@@ -496,7 +501,7 @@ H.test("light pass: a vendor, a trainer, reputation, turn-ins, a skill-up, late 
         H.same({ Flag(w, "l"), Flag(w, "x"), Plan(FM), FM.trade.pickAt }, { true, false, plan, at }, aside[1] .. ": the plan is held")
         H.eq(FM.sources ~= nil, true, aside[1] .. ": the recipes are there")
     end
-    H.eq(Row(FM, M.VEST):match("^Use %d+"), "Use 32", "read again each time")
+    H.eq(Leather(FM, M.VEST), 32, "read again each time")
     H.eq(FM.trade.crafts, rows, "on the rows of the plan")
     -- the plan that then is needed computes the rows anew
     w.gold = 20000
@@ -522,7 +527,7 @@ H.test("light pass: the sniper keeps what it buys again for units that are gone,
     w.env.clock = w.env.clock + 60
     W.Loot(w, M.LEATHER, -20)
     Held(w, "stock", plan, at, "20 leather gone")
-    H.eq(Row(FM, M.VEST):match("^Use %d+"), "Use 5", "the vests use the 5 left")
+    H.eq(Leather(FM, M.VEST), 5, "the vests use the 5 left")
     H.eq(Limit(), 85, "the sniper buys the 20 again")
     W.Loot(w, M.CLOTH, 1)
     H.eq(Limit(), 85, "and still after another light pass")

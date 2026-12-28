@@ -116,6 +116,8 @@ local function Plan(FM, env, rows, price, formula)
     out.t, out.pickAt, out.pickT = env.clock, env.clock, env.clock
     FM.R().last = { t = env.clock, fp = {} }
     out.view = view
+    FM.testPicksNow = FM.testPicksNow or FM.PicksNow
+    FM.PicksNow = function(trade, v) return FM.testPicksNow(trade, v or view) end -- (its listings, as the last scan has them)
     return by, out
 end
 
@@ -1153,8 +1155,7 @@ H.test("one station: no plan's pick counts on what a waiting pick still makes, o
             for _, l in ipairs(FM.PlanLinks(out).into[p] or {}) do if l.from == by["811"] then n = n + l.todo end end
             return n
         end
-        -- (its buy step as it is now, the plan's while nothing changed it)
-        local function Buys(p) return Plain((FM.PickBuyStep(p)) or p.steps[p.buyStep]) end
+        local function Buys(p) return H.Steps(FM, p, "buy") end
         return FM, by, out, Todo, Buys, made, held
     end
     local _, by, out, Todo = Case(TANNING)
@@ -1164,11 +1165,11 @@ H.test("one station: no plan's pick counts on what a waiting pick still makes, o
     H.same({ In(out), Waiting(out) }, { "812", "811" }, "(two stations: the hide waits)")
     H.eq(Todo(by["812"]), 0, "the belt does not wait for it")
     H.eq(FM.PickInvest(by["812"]), by["812"].invest, "its gold is for all its hides")
-    H.eq(Buys(by["812"]):find("buy 4 Recipe 811", 1, true) ~= nil, true, "it buys them: " .. Buys(by["812"]))
+    H.eq(Buys(by["812"]):find("Buy 4 Recipe 811", 1, true) ~= nil, true, "it buys them: " .. Buys(by["812"]))
     -- hides that are there already are given
     made["811"], held["811"] = 1, 1
     out.pickEdit = (out.pickEdit or 0) + 1
-    H.same({ Todo(by["812"]), Buys(by["812"]):find("buy 3 ", 1, true) ~= nil }, { 0, true }, "one is made, three to buy: " .. Buys(by["812"]))
+    H.same({ Todo(by["812"]), Buys(by["812"]):find("Buy 3 ", 1, true) ~= nil }, { 0, true }, "one is made, three to buy: " .. Buys(by["812"]))
     _, by, out, Todo = Case(TANNING, true)
     H.same({ In(out), Waiting(out), Todo(by["812"]) }, { "813", "811 812", 4 }, "both wait for the rack: made there together")
 end)

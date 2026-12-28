@@ -126,7 +126,7 @@ H.test("flip check: a flip from the snapshot alone is not confirmed: at most 85%
     H.eq(pick.unconfirmed, true, "not confirmed")
     H.eq(pick.conf <= 0.85, true, "at most 85%: " .. tostring(pick.conf))
     H.eq(FM.FlipBuyNote(pick), " (not confirmed yet)", "its buy step says so")
-    H.eq(Plain(FM.PickStepsText(pick)):find("Buy 5 up to 60s 00c (not confirmed yet)", 1, true) ~= nil, true,
+    H.eq(Plain(FM.PickStepsText(pick)):find("Next: buy 5 up to 60s 00c on the AH (not confirmed yet)", 1, true) ~= nil, true,
         "the steps line: " .. Plain(FM.PickStepsText(pick)))
     H.eq(Note(pick, "Seen in the deep scan of") ~= nil, true, "the tooltip names the scan")
     H.eq(Note(pick, "Cheap listings go fast: the AH search shows") , nil, "the old note is gone")

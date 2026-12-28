@@ -444,7 +444,7 @@ local function EvaluateCraft(c, half)
         pick.makesAvg = avg or nil
         pick.sure, pick.yield = avg and makes or nil, avg and yield or nil
         pick.bonus = avg and made > 0 and bonus > 0 and bonus or nil
-        pick.planAt = PP.P.asOf or PP.P.now -- its plan: its purchases are counted from here (FM.PickBuyStep)
+        pick.planAt = PP.P.asOf or PP.P.now -- its plan: its purchases are counted from here (FM.PickPurchases)
         pick.madeBy = FM.CraftOtherChar(row.craft) -- whose crafts count toward it (FM.PickMaker, FRV-892)
         return pick
     end
@@ -723,7 +723,7 @@ local function EvaluateCraft(c, half)
     end
     local beforeBuy = #steps
     steps[#steps + 1] = BuyStep(plan.trial, st.tools, pick.char)
-    -- the buy step follows your AH purchases since this plan (FRV-104, review round 1: FM.PickBuyStep; Evaluate keeps
+    -- the buy step follows your AH purchases since this plan (FRV-104, review round 1: FM.PickPurchases; Evaluate keeps
     -- the plan's purchases for it)
     if c.kind ~= "level" then
         if #steps > beforeBuy then pick.buyStep = #steps end
@@ -876,8 +876,9 @@ local function EvaluateCraft(c, half)
         pick.amountWhy = string_format("Only %s can be made now: its recipe is crafted once per cooldown (%s)", Count(made),
             (FM.CooldownLine(row.craft) or ""):lower())
     elseif want and made < want then
-        pick.amountNote = "no more materials on the AH at a usable price"
-        pick.amountWhy = string_format("Only %s can be made now: the AH has no more materials at a usable price", Count(made))
+        pick.amountShort = plan.short and { key = plan.short, units = math_ceil(made / makes), of = math_ceil(want / makes) } -- (FRV-1211)
+        pick.amountNote = string_format("no more %s on the AH at a price that still pays", plan.short and Name(plan.short) or "materials")
+        pick.amountWhy = string_format("Only %s can be made now: the AH has %s", Count(made), pick.amountNote:gsub(" on the AH", ""))
     end
     return pick
 end

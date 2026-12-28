@@ -433,7 +433,7 @@ local function Market(d8)
     end
     function w.Belt()
         for _, p in ipairs(w.FM.trade.picks) do
-            if p.key == M.BELT then return { p.listHours, p.extra or false, Plain(w.FM.PickStepsText(p)):match("for (%d+h)") } end
+            if p.key == M.BELT then return { p.listHours, p.extra or false, H.Steps(w.FM, p, "list"):match("for (%d+h)") } end
         end
     end
     w.Refresh()

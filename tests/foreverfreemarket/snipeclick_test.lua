@@ -502,7 +502,7 @@ H.test("snipe click: a flip and a craft out of scope buying the same item: each 
     H.same(Left(), { 0, 0, 4 }, "the plan's two have all")
     H.eq(Has(w.Click(picks.flip), "Nothing left to buy"), true, "no unit more")
     H.same(w.State(HIDE), { 10, 10, 0 }, "10 bought")
-    H.eq(w.FM.PickBuyStep(picks.out), nil, "the steps line of the pick out of scope has none of them")
+    H.same(w.FM.PickBuysLeft(picks.out)[1].ah, 4, "the pick out of scope has none of them")
     -- that pick clicked too: all 14 and no more
     w, picks, Left = Case({ "flip", "out", "craft" })
     H.same(w.State(HIDE), { 0, 14, 14 }, "8, 4 and 2")

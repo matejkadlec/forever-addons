@@ -223,6 +223,7 @@ local function BuildRow(b, v)
             local grows = pick.accepted and not (pick.menuFrozen or pick.amountSet) and (pick.flipKind == "under" or pick.flipKind == "buyout") -- (FRV-1124)
             GameTooltip:AddLine("Its plan is frozen: this target stays while the other picks update"
                 .. (grows and "; only an AH search that shows more units under its list price raises it" or "")
+                .. (pick.kind == "craft" and pick.mats and not pick.amountSet and "; it follows the crafts the AH has materials for, never over the number planned" or "")
                 .. ". Click the number to change it; what is done already counts on."
                 .. (pick.amountSet and " Right-click > " .. (done and "Reset total amount" or "Reset amount")
                     .. " gives the plan's own number back." or ""), 0.4, 0.75, 1, true)

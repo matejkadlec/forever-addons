@@ -663,7 +663,7 @@ end)
 FM.PicksBeforeVendor = Safe(function() FM.SyncPauses() end) -- (before the purchase goes into the log, as FM.PickMark)
 FM.PickVendorBought = Safe(function(key)
     Acted(key, VENDOR)
-    -- the steps of the picks that buy it there as a material follow (FRV-634, FM.PickBuyStep)
+    -- the steps of the picks that buy it there as a material follow (FRV-634, trade/PickSteps.lua)
     for _, p in ipairs(type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
         for _, e in ipairs(type(p.purchases) == "table" and p.purchases or EMPTY) do
             if e.key == key and (e.vendor or 0) > 0 then return Refresh() end
@@ -686,8 +686,8 @@ end)
 -- total back, the one it had before your number (pick.planAmount; a pick the plan never had a number for, one you added:
 -- the number the plan gives it now, on top of what it did). The pick is made again as of now for what is left
 -- (FM.RemakeFrozen), the other picks stay; a target it reached already just completes it. Your number is kept as the set
--- pick's too, so Unfreeze gives the pick back with it. own: a flip's new total (FRV-1124, amount nil). Returns true, or false and why
-function FM.SetFrozenAmount(key, amount, own)
+-- pick's too, so Unfreeze gives the pick back with it. own: a flip's or a craft's new total (FRV-1124, FRV-1211; amount nil), view: the listings it goes by. Returns true, or false and why
+function FM.SetFrozenAmount(key, amount, own, view)
     if Busy() then return false, FM.BusyText() end
     local trade, pick, entry = FM.trade, Shown(key), FM.FrozenPickEntry(key)
     if not (pick and entry) then return false, "it is not in the plan shown" end
@@ -700,7 +700,7 @@ function FM.SetFrozenAmount(key, amount, own)
     if pick.amountSet then
         plan = tonumber(pick.planAmount)
     elseif pick.kind ~= "learn" then
-        plan = select(2, FM.PickGoal(pick))
+        plan = pick.cut and pick.cut.of or select(2, FM.PickGoal(pick)) -- (before the AH had too little for it, FRV-1211)
     end
     -- your max prices: the number you set with them goes with a new plan (Keep edits off), the accepted pick stays
     local prices = set and set.prices or type(pick.ownPrices) == "table" and pick.ownPrices or nil
@@ -723,15 +723,15 @@ function FM.SetFrozenAmount(key, amount, own)
         copy.amount, copy.amountSet, copy.amountWant, copy.amountNote, copy.amountWhy = amount, true, amount, nil, nil
         if reset then copy.amountSet, copy.amountWant, copy.ownPrices = nil, nil, nil end
         if type(copy.target) == "number" then copy.target = amount end
-        copy.pinN = nil -- (FRV-768)
+        copy.pinN, copy.cut = nil, nil -- (FRV-768, FRV-1211)
     else
-        local ctx, why = FM.PicksNow(trade)
+        local ctx, why = FM.PicksNow(trade, view)
         if not ctx then return false, why end
         ctx.frozen = FM.FrozenPickList()
         local made, target = FM.RemakeFrozen(trade, ctx, pick, done, amount, not reset and prices or nil, reset)
-        if not made or own and (tonumber(made.amount) or 0) <= (plan or 0) then return false, target end
+        if not made or own and pick.kind == "flip" and (tonumber(made.amount) or 0) <= (plan or 0) then return false, target end
         -- fewer than the plan's total can be made or bought now: said, the pick goes by what it reaches
-        if reset and plan and (tonumber(made.amount) or plan) < plan then
+        if reset and not own and plan and (tonumber(made.amount) or plan) < plan then
             FM.Print(string_format("%s: the plan's %s cannot be reached now, its total is %s.", Name(key), FM.FormatCount(plan),
                 FM.FormatCount(made.amount)))
         end

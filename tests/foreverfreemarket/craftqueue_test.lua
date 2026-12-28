@@ -342,7 +342,7 @@ H.test("craft queue: the tooltip's hints, and with Forever Craft Queue off one l
     w.Crafted(M.BELT, 3)
     local hints = Hints(w, M.BELT)
     H.eq(hints:find("LMB: open in the profession window |", 1, true) ~= nil, true, "the AH closed: " .. hints)
-    H.eq(hints:find("Ctrl+LMB: add the plan's 37 to the craft queue", 1, true) ~= nil, true, "what it adds: " .. hints)
+    H.eq(hints:find("Ctrl+LMB: add 37 Item 2001 to the craft queue", 1, true) ~= nil, true, "what it adds: " .. hints)
     FM.ahOpen = true
     hints = Hints(w, M.BELT)
     H.eq(hints:find("LMB: buy it on the Buying tab", 1, true) ~= nil, true, "the AH open: " .. hints)

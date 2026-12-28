@@ -268,23 +268,15 @@ end
 -- and the data its plan handed over
 local function PickTooltip(pick)
     Note((KIND_LABEL[PickKind(pick)] or pick.kind) .. GREY .. string_format("  pick #%d", pick.rank or 0) .. "|r", WHITE)
-    -- a frozen plan (FRV-404): it stays as you froze it, one line (FRV-547), or as you accepted it (FRV-626); what the
-    -- AH can no longer give it in red
-    if pick.frozen and FM.PickDone and FM.PickDone(pick) then
-        local hides = FM.GuideKeys("pick.done") -- nil: that click is not bound (FRV-709)
-        Note("Completed." .. (hides and (" " .. hides .. " hides it.") or ""), GREEN)
-    elseif pick.frozen then
-        local at = type(pick.accepted) == "number" and pick.accepted or pick.frozenAt
-        Note((pick.accepted and "Accepted, plan frozen" or "Frozen") .. (type(at) == "number" and (" " .. FM.FormatDate(at, true) .. date(" %H:%M", at)) or "")
-            .. " (right-click: Unfreeze this plan)", FM.COLOR.BLUE)
-        for _, line in ipairs(FM.FrozenShortText and FM.FrozenShortText(pick, true) or {}) do Note(line, RED) end
-    end
+    FM.TipPickHead(TT, pick) -- how it stands: accepted or completed, what it can make now, what the AH cannot give (ui/PickTips.lua)
     -- the units it keeps for your other picks (FRV-722): its Expected counts them at what those save
     local keep = FM.PickKeepNote and FM.PickKeepNote(pick)
     if keep then Note(keep) end
-    local reasons = FM.CampReasons(pick) -- (those of its crafting station as of now, FRV-1215)
-    local skip = false
+    local reasons = FM.TipPickReasons(TT, pick)
+    local skip, todo = false, FM.TipPickSteps
     for i, r in ipairs(reasons) do
+        -- "What to do" (FRV-1213) comes below the first lines and above "One listing"
+        if todo and r[1] ~= "n" and not (r[1] == "s" and r[2] == "recipe") then todo = todo(TT, pick) end
         if r[1] == "h" or r[1] == "s" then skip = r[1] == "h" and r[3] == "conf" and ConfQuiet(pick, reasons, i) end
         if skip then
             -- the quiet Confidence section: nothing of it
@@ -319,6 +311,7 @@ local function PickTooltip(pick)
             Note(r[2], r[3])
         end
     end
+    if todo then todo(TT, pick) end
 end
 
 -- Under a Farm part the market's depth cut (FRV-297): what the AH buys a day and what one session brings
@@ -1078,18 +1071,20 @@ end
 local function PickSnipeLines(pick)
     if not (FM.SnipeTrace and (pick.buys or pick.stations)) then return end
     local at = FM.trade and FM.trade.pickAt
-    local lines = {}
+    local lines, open = {}, pick.noFlip
     for _, key in ipairs(FM.PickBuyKeys(pick)) do
         for _, e in ipairs(FM.IsSniped(key) and FM.SnipeTrace(key) or {}) do
             if e.pick == pick.key then
                 local short = 0
                 if e.mine and e.at == at then short = ClickUnits(pick, key, at).add end
                 lines[#lines + 1] = { key, e.left, e.mine and e.at ~= at, not e.mine and e.char or nil, short }
+                open = open or e.left > 0 or short > 0 or not e.mine or e.at ~= at
             end
         end
     end
     if not lines[1] then return end
     Sec("sniped")
+    if not open then return Line("Sniped for this pick", "all bought") end -- (one line for all of them, FRV-1211)
     Header("Sniped for this pick")
     for _, l in ipairs(lines) do
         local left = l[2] > 0 and (FM.FormatCount(l[2]) .. " still to buy") or l[5] > 0 and "" or pick.noFlip and "no flip now" or "all bought"

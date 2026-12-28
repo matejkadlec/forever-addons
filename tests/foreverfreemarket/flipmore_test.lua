@@ -232,7 +232,7 @@ H.test("flip more: an accepted pick takes them too, and keeps them after a new p
     IsThree(w, "accepted")
     H.same({ w.Amount(), w.Pick().frozen, w.Pick().accepted ~= nil }, { "0/3", true, true }, "still accepted")
     H.same({ w.Need() }, { 3, D }, "Need 3")
-    Has(w.Steps(), "Frozen: buy 3 up to 3g 26s (2 more since the plan, confirmed ", "its steps")
+    Has(w.Steps(), "Frozen: Next: buy 3 up to 3g 26s on the AH (2 more since the plan, confirmed ", "its steps")
     H.eq(FM.FrozenPickEntry(KEY).pick.amount, 3, "saved")
     w.Plan(THREE)
     IsThree(w, "in a new plan")
@@ -313,7 +313,7 @@ H.test("flip more: a number you typed and a plan frozen from the menu keep their
     H.same({ w.FM.FreezePick(KEY) }, { true }, "frozen from the menu")
     w.Search(THREE)
     H.same({ w.Amount(), (w.Need()) }, { "0/1", 1 }, "frozen: 1 stays")
-    Has(w.Steps(), "Frozen: buy 1 up to 3g 26s (2 more at this price, confirmed ", "and names the others")
+    Has(w.Steps(), "Frozen: Next: buy 1 up to 3g 26s on the AH (2 more at this price, confirmed ", "and names the others")
     w.Plan()
     Has(w.Steps(), "(2 more at this price, confirmed ", "in a new plan too")
     w.Search(PLANNED)
@@ -375,7 +375,7 @@ H.test("flip more: with gold for one it is no flip and buys nothing; with the go
         -- the two others are gone
         w.Search(PLANNED)
         H.same({ (w.Need()), FM.PickInvest(w.Pick()), FM.PickExpected(w.Pick()) }, { 1, D, expected }, what .. ": alone it is a flip again")
-        Has(w.Steps(), "uy 1 up to 3g 26s (confirmed ", what .. ": as planned")
+        Has(w.Steps(), "uy 1 up to 3g 26s on the AH (confirmed ", what .. ": as planned")
         -- they are back, and the gold for all is there
         w.money = 490000
         w.Search(THREE)
@@ -418,10 +418,10 @@ H.test("flip more: a pick cut to the units left says and does what fits those (F
     local w = World({ planned = { { D, 3 }, { WALL, 6 } } })
     w.FM.FreezePick(KEY)
     w.Search({ { D, 5 }, { WALL, 6 } })
-    Has(w.Steps(), "buy 3 up to 3g 26s (2 more at this price, confirmed ", "two more than it buys")
+    Has(w.Steps(), "buy 3 up to 3g 26s on the AH (2 more at this price, confirmed ", "two more than it buys")
     w.Search({ { D, 2 }, { WALL, 6 } })
     H.eq(w.Amount(), "0/2", "cut to two")
-    Has(w.Steps(), "buy 2 up to 3g 26s (confirmed ", "and nothing else at this price")
+    Has(w.Steps(), "buy 2 up to 3g 26s on the AH (confirmed ", "and nothing else at this price")
     -- no flip, then one alone: a flip again
     w = World({ gold = 100000, alone = true })
     w.FM.AcceptPick(KEY)

@@ -309,5 +309,5 @@ H.test("room: one you unfreeze makes room when your picks alone need more than t
     FM.SaveSetPick(HELM, { n = 10, from = "craft", pos = 4, since = env.clock, at = env.clock, held = 0, held0 = 0, got = 0 })
     H.eq((FM.ReplanPicks(HELM, nil, nil, nil, nil, true)), true, "made again")
     H.eq(PickOf(FM, HIDE).extra, nil, "no pick makes room")
-    H.eq(FM.PlanWaits(), "a flip buys more units now", "the next plan evens it out")
+    H.eq(FM.PlanWaits(), "a pick needs more gold at the AH's prices now", "the next plan evens it out")
 end)

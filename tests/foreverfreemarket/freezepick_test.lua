@@ -308,7 +308,7 @@ H.test("freeze: its gold is what it still needs, the purchases since its plan co
     out = NewPlan(FM, env, Rows())
     local y, x = PickOf(out, "202"), PickOf(out, "201")
     H.same({ y.frozenNeed, y.invest }, { 10 * G, 20 * G }, "10g still to spend of its 20g")
-    H.eq(Has(Plain(FM.PickStepsText(y)), "buy 1 more"), true, "its buy step counts the purchase: " .. Plain(FM.PickStepsText(y)))
+    H.eq(Has(Plain(FM.PickStepsText(y)), "buy 1 "), true, "its buy step counts the purchase: " .. Plain(FM.PickStepsText(y)))
     H.eq(FM.PickBuysLeft(x)[1].ah, x.buys[1].ah, "the purchase was before the new plan: none of it is X's")
     H.eq(out.pickNeed, 10 * G + x.invest + PickOf(out, "203").invest, "the plan needs what Y still needs and the others")
     -- 3 bought after the new plan: Y takes the 1 it still buys (its plan is older), X the 2 left
@@ -316,7 +316,7 @@ H.test("freeze: its gold is what it still needs, the purchases since its plan co
     H.same({ FM.PickBuysLeft(y)[1].ah, FM.PickBuysLeft(x)[1].ah }, { 0, x.buys[1].ah - 2 }, "Y bought out, X 2 more")
 end)
 
-H.test("freeze: one the AH can no longer serve keeps its plan, with a red note in its steps and tooltip", function()
+H.test("freeze: one the AH can no longer serve keeps its plan and knows what is short", function()
     local FM, env = Setup()
     local out = NewPlan(FM, env, Rows())
     FM.FreezePick("202")
@@ -325,9 +325,7 @@ H.test("freeze: one the AH can no longer serve keeps its plan, with a red note i
     local y = PickOf(out, "202")
     H.same({ y.frozen, y.amount }, { true, 2 }, "still frozen at its 2")
     H.same(y.frozenShort, { { key = "900", left = 2, listed = 1, top = 10 * G } }, "1 of the 2 listed")
-    local steps = FM.PickStepsText(y)
-    H.eq(Has(steps, "|cFFFF5555 (only 1 of 2 listed at its price)|r"), true, "the red note behind its buy step: " .. steps)
-    H.eq(Has(FM.FrozenShortText(y, true)[1], "The AH lists only 1 of the 2"), true, FM.FrozenShortText(y, true)[1])
+    H.same(FM.FrozenShortNow(y), { { key = "900", left = 2, listed = 1, top = 10 * G } }, "also as of now")
 end)
 
 -- A plan of two crafts of 40 units of the material each at 25s (201 and 202 buy 80 each), at a snapshot with so many listed.
@@ -367,15 +365,12 @@ local function Short(units, frozen)
     function w.Search(ladder, upTo)
         FM[upTo and "livePartial" or "live"]["900"] = { t = env.clock, sent = 1, kind = "c", ladder = ladder, upTo = upTo }
     end
-    -- the note as "listed of left", in the row and in the tooltip; nil: none
+    -- what is short as "listed of left"; nil: nothing
     function w.Note(key)
         local p = PickOf(FM.trade, key)
-        local row = Plain(FM.PickStepsText(p)):match("%(only (%d+ of %d+) listed at its price%)")
-        local tip = FM.FrozenShortText(p, true)
-        tip = tip and tip[1]:match("^The AH lists only (%d+ of) the ") .. " " .. tip[1]:match(" of the (%d+) ")
-        H.eq(tip, row, "the row and the tooltip say the same")
-        H.eq(row and tonumber(row:match("%d+$")), row and FM.PickBuysOf(p, "900"), "what is left is Buying's number")
-        return row
+        local s = (FM.FrozenShortNow(p) or {})[1]
+        H.eq(s and s.left, s and FM.PickBuysOf(p, "900"), "what is left is Buying's number")
+        return s and s.listed .. " of " .. s.left or nil
     end
     return w, FM, env
 end
@@ -395,7 +390,7 @@ H.test("freeze: the red note counts what is left to buy now, your purchases off 
     env.clock = env.clock + 60
     w.Buy(40)
     H.eq(w.Note("202"), nil, "all bought: no note, without a new plan")
-    H.eq(Has(Plain(FM.PickStepsText(PickOf(FM.trade, "202"))), "bought the materials"), true, "its step says so")
+    H.eq(H.Steps(FM, PickOf(FM.trade, "202")):match("^[^>]+"), "[Buy the materials]  ", "its step says so")
 end)
 
 H.test("freeze: a newer AH search tells the red note what is listed now (FRV-1210)", function()

@@ -102,12 +102,13 @@ local function World(amounts, opt)
         return out
     end
     local replan, picksNow = FM.ReplanPicks, FM.PicksNow
-    FM.ReplanPicks = function(edited, v, extra, place) return replan(edited, v or VIEW, extra, place) end
-    FM.PicksNow = function(trade, v) return picksNow(trade, v or VIEW) end
+    FM.ReplanPicks = function(edited, v, ...) return replan(edited, v or VIEW, ...) end
+    -- (the amounts that follow the AH ask without a view: the plan's own, as old as the plan)
+    FM.PicksNow = function(trade, v) return picksNow(trade, v or { t = trade.t, Get = function(key) return VIEW.Get(key) end }) end
     function w.Pick(key)
         for _, p in ipairs(FM.trade.picks) do if p.key == key then return p end end
     end
-    function w.Steps(key) return (FM.PickStepsText(w.Pick(key)):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    function w.Steps(key) return H.Steps(FM, w.Pick(key)) end
     function w.Buy(key, n) FM.LogPurchase(key, n, n * 1000) w.bags[key] = (w.bags[key] or 0) + n env.FlushTimers() end
     -- crafts of a recipe until n units are made, with the craft log's line as trade/Crafts.lua writes it (the units of each
     -- material the batch took)
@@ -186,11 +187,18 @@ local function Pick(now, key, list, buys, more)
     return p
 end
 
+-- What a pick has of a material and needs: "1/2"
+local function Have(FM, pick, key)
+    for _, line in ipairs((FM.PickMaterials(pick) or { lines = {} }).lines) do
+        if line.key == key then return line.have .. "/" .. line.need end
+    end
+end
+
 H.test("links: the pick that needs the item takes the other's units first and buys only the rest", function()
     local w = World({ { SALT, 1 }, { LEGS, 1 } }, { rows = Two })
     local FM = w.FM
-    H.eq(w.Steps(SALT), "Buy 1 Item 900 up to 10s 00c  >  make 1  >  keep 1 for pick #2 (Item 202)  >  list 0", "the maker keeps it")
-    H.eq(w.Steps(LEGS), "Use 1 Item 201 you make (pick #1)  >  buy 1 Item 201 up to 1g 00s (+1 more)  >  make 1  >  list at 6g 00s for 8h",
+    H.eq(w.Steps(SALT), "Buy 1 Item 900 on the AH  >  Craft 1 Item 201  >  Keep 1 for pick #2 (Item 202)", "the maker keeps it")
+    H.eq(w.Steps(LEGS), "Buy 1 Item 201 and 1 more on the AH  >  Make 1 Item 201 with pick #1 first  >  Craft 1 Item 202  >  List 1 at 6g 00s for 8h",
         "1 of its 2 is made, 1 bought")
     H.eq(w.Left(LEGS, SALT), 1, "what is left to buy of it")
     -- its Invest: 2 at 1g and 1 at 10s, less 1g; the maker's Expected: the 1g saved less its 10s of material, no sale
@@ -223,16 +231,16 @@ end
 H.test("links: the tooltips and the sniper's words", function()
     local w = World({ { SALT, 1 }, { LEGS, 1 } }, { rows = Two })
     local FM, env = w.FM, w.env
-    H.eq(MaterialLine(FM, w.Pick(LEGS), SALT), "1 you make (pick #1), buy 1 up to 1g 00s", "the material's line")
+    H.eq(MaterialLine(FM, w.Pick(LEGS), SALT), "pick #1 makes 1, buy 1 up to 1g 00s", "the material's line")
     w.Buy(SALT, 1)
-    H.eq(MaterialLine(FM, w.Pick(LEGS), SALT), "1 you make (pick #1), bought 1", "1 bought")
+    H.eq(MaterialLine(FM, w.Pick(LEGS), SALT), "pick #1 makes 1", "1 bought")
     H.eq((FM.PickKeepNote(w.Pick(SALT)):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")),
         "The 1 it keeps for your other picks counts at the 1g 0s 0c they would pay for it on the AH, not at a sale.", "the maker's note")
     H.eq(FM.PickKeepNote(w.Pick(LEGS)), nil, "none for the other")
     -- all of it made: nothing to snipe, and that is said as it is
     w = World({ { SALT, 5 }, { HIDE, 2 } }, { rows = function(rows) rows[2], rows[3] = rows[3], nil end })
     FM, env = w.FM, w.env
-    H.eq(w.Steps(HIDE), "Use 2 Item 201 you make (pick #1)  >  make 2  >  list at 3g 00s for 8h", "it buys nothing")
+    H.eq(w.Steps(HIDE), "Make 2 Item 201 with pick #1 first  >  Craft 2 Item 203  >  List 2 at 3g 00s for 8h", "it buys nothing")
     local targets, _, _, status = FM.TableSnipeTargets(w.Pick(HIDE))
     H.same({ targets, status }, { nil, "linked" }, "nothing to snipe")
     env.printed = {}
@@ -246,12 +254,12 @@ end)
 H.test("links: the maker after it in the plan is made first; more units than needed are listed", function()
     local w = World({ { SALT, 5 }, { LEGS, 1 } }, { rows = Two })
     local FM = w.FM
-    H.eq(w.Steps(SALT), "Buy 5 Item 900 up to 10s 00c  >  make 5  >  keep 2 for pick #2 (Item 202)  >  list 3 at 1g 00s for 8h", "lists the rest")
-    H.eq(w.Steps(LEGS), "Use 2 Item 201 you make (pick #1)  >  buy 1 Item 900 up to 10s 00c  >  make 1  >  list at 6g 00s for 8h", "buys none")
+    H.eq(w.Steps(SALT), "Buy 5 Item 900 on the AH  >  Craft 5 Item 201  >  Keep 2 for pick #2 (Item 202)  >  List 3 at 1g 00s for 8h", "lists the rest")
+    H.eq(w.Steps(LEGS), "Buy 1 Item 900 on the AH  >  Make 2 Item 201 with pick #1 first  >  Craft 1 Item 202  >  List 1 at 6g 00s for 8h", "buys none")
     local picks = FM.trade.picks
     picks[1], picks[2] = picks[2], picks[1]
     FM.NumberPicks(FM.trade)
-    H.eq(w.Steps(LEGS):match("^[^>]+"), "Use 2 Item 201 you make (pick #2, make it first)  ", "its maker has the higher number")
+    H.eq(H.Steps(FM, w.Pick(LEGS), "link"), "Make 2 Item 201 with pick #2 first", "its maker has the higher number")
     Totals(w, "turned round")
     -- the status: only what it lists moves with the price
     local salt = w.Pick(SALT)
@@ -262,7 +270,7 @@ end)
 H.test("links: two picks need it, each gets its own", function()
     local w = World({ { SALT, 3 }, { LEGS, 1 }, { HIDE, 2 } })
     local FM = w.FM
-    H.eq(w.Steps(SALT):match("keep.*"), "keep 3 for picks #2 and #3  >  list 0", "3 kept")
+    H.eq(H.Steps(FM, w.Pick(SALT), "keep"), "Keep 3 for picks #2 and #3", "3 kept")
     local taken = FM.LinkedUnits(w.Pick(LEGS), SALT) + FM.LinkedUnits(w.Pick(HIDE), SALT)
     H.eq(taken, 3, "no unit twice")
     H.eq(w.Left(LEGS, SALT) + w.Left(HIDE, SALT), 1, "1 of the 4 is bought")
@@ -342,8 +350,8 @@ H.test("links: crafted, used, posted: the units follow", function()
     w.Buy(MAT, 1)
     w.Craft(SALT, 1)
     FM.LinksFollow()
-    H.eq(w.Steps(LEGS):match("^[^>]+"), "Use 1 Item 201 you made (pick #1)  ", "made")
-    H.eq(w.Steps(SALT):match("keep.*"), "keep 1 for pick #2 (Item 202)  >  list 0", "the completed maker still says so")
+    H.same({ Have(FM, w.Pick(LEGS), SALT), H.Steps(FM, w.Pick(LEGS), "link") }, { "1/2", "" }, "made")
+    H.eq(H.Steps(FM, w.Pick(SALT), "keep"), "Keep 1 for pick #2 (Item 202)", "the completed maker still says so")
     Totals(w, "the maker completed")
     H.eq(FM.trade.pickNeed, 12000, "the gold its plan needs, until the next plan leaves the completed pick out")
     -- you list it after all: the other buys both
@@ -355,7 +363,7 @@ H.test("links: crafted, used, posted: the units follow", function()
     FM.LinksStale()
     H.eq(w.Left(LEGS, SALT), 2, "also with another in the bags")
     w.bags[SALT] = 0
-    H.eq(w.Steps(SALT):match("made 1.*"), "made 1  >  list at 1g 00s for 8h", "and the maker lists it")
+    H.eq(w.Steps(SALT):match("%[Craft 1 .*"), "[Craft 1 Item 201]  >  [List 1 at 1g 00s for 8h]", "and the maker listed it")
     -- used by the crafts of the pick that needed it
     w = World({ { SALT, 1 }, { LEGS, 1 } }, { rows = Two })
     FM, env = w.FM, w.env
@@ -365,16 +373,17 @@ H.test("links: crafted, used, posted: the units follow", function()
     w.Buy(SALT, 1)
     H.eq(w.Left(LEGS, SALT), 0, "1 bought, 1 made: nothing left to buy of it")
     w.Buy(MAT, 1)
-    H.eq(w.Steps(LEGS):match("bought the materials") ~= nil, true, w.Steps(LEGS))
+    H.eq(H.Steps(FM, w.Pick(LEGS), "buy"), "[Buy the materials]", w.Steps(LEGS))
     w.Craft(LEGS, 1)
     FM.LinksFollow()
     H.same({ w.bags[SALT], w.Left(LEGS, SALT) }, { 0, 0 }, "used")
-    H.eq(w.Steps(SALT):match("keep.*"), "keep 1 for pick #2 (Item 202)  >  list 0", "kept, not for sale")
-    H.eq(w.Steps(LEGS):match("[Uu]se "), nil, "the completed pick uses nothing any more")
+    H.eq(H.Steps(FM, w.Pick(SALT), "keep"), "Keep 1 for pick #2 (Item 202)", "kept, not for sale")
+    H.eq(H.Steps(FM, w.Pick(LEGS), "link"), "", "the completed pick needs nothing any more")
     -- gone from the bags some other way: no unit to give
     w = World({ { SALT, 1 }, { LEGS, 1 } }, { rows = Two })
     w.Craft(SALT, 1)
     w.bags[SALT] = 0
+    w.FM.LinksStale() -- (as the bags' own event does)
     H.eq(w.Left(LEGS, SALT), 2, "sent away: it buys both")
 end)
 
@@ -392,12 +401,12 @@ H.test("links: units used by the crafts stay the maker's, whatever else you hold
         w.Craft(HIDE, 1)
         FM.LinksFollow()
         H.same({ w.Left(HIDE, SALT), FM.LinkedUnits(w.Pick(HIDE), SALT), (w.Money(HIDE)) }, { 0, 2, invest }, what .. ": 1 of 2 used")
-        H.eq(w.Steps(SALT):match("keep.*"), "keep 2 for pick #2 (Item 203)  >  list 0", what .. ": kept")
+        H.eq(H.Steps(FM, w.Pick(SALT), "keep"), "Keep 2 for pick #2 (Item 203)", what .. ": kept")
         Totals(w, what)
         w.Craft(HIDE, 1)
         FM.LinksFollow()
         H.same({ w.Left(HIDE, SALT), FM.LinkedUnits(w.Pick(HIDE), SALT) }, { 0, 2 }, what .. ": both used")
-        H.eq(w.Steps(SALT):match("keep.*"), "keep 2 for pick #2 (Item 203)  >  list 0", what .. ": still kept")
+        H.eq(H.Steps(FM, w.Pick(SALT), "keep"), "Keep 2 for pick #2 (Item 203)", what .. ": still kept")
     end
 end)
 
@@ -502,7 +511,7 @@ H.test("links: what a frozen pick's crafts took before its maker was planned is 
     local function Stock(n) return Pick(now, SALT, n, {}, { kind = "stock", made = 0, held = n }) end
     local text, taker = Links(Stock(2), 2)
     H.eq(text, "201>202:201=2/0 >202:201=2/2", "the 2 it used, and the 2 that are there")
-    H.eq(FM.PickLinkStep(taker), "use 2 Item 201 you have (pick #2)", "its step")
+    H.eq(H.Steps(FM, taker, "link"), "", "nothing to make first")
     H.eq(FM.KeptUnits(FM.trade.picks[2]), 2, "kept for it")
     Links(Stock(8), 8)
     H.eq(FM.KeptUnits(FM.trade.picks[2]), 2, "8 there: only the 2 it still needs are kept")
@@ -698,16 +707,16 @@ H.test("links: a frozen pick: bags before buying, its plan unchanged, its cost n
     w.Buy(MAT, 1)
     env.clock = env.clock + 60
     w.Craft(SALT, 1)
-    local function Check(what, steps)
+    local function Check(what)
         local p = w.Pick(LEGS)
-        H.eq(w.Steps(LEGS):match("[Uu]se [^>]+"), steps, what)
+        H.same({ Have(FM, p, SALT), H.Steps(FM, p, "link") }, { "1/2", "" }, what .. ": the unit is there")
         H.same({ p.invest, p.expected, p.purchases }, { before.invest, before.expected, before.purchases }, what .. ": its own plan stays")
         H.eq(FM.PickInvest(p) <= before.invest, true, what .. ": never dearer")
         H.eq(FM.LinkedUnits(p, SALT), 1, what .. ": 1 unit")
         FM.LinksFollow()
         Totals(w, what)
     end
-    Check("its maker completed", "use 1 Item 201 you made (pick #1)  ")
+    Check("its maker completed")
     -- the completed maker leaves with the next plan, which lets no other pick have the unit
     w.rows.crafts[3] = Craft(HIDE, { { SALT, 1 } })
     w.rows.crafts[1] = Craft("204", { { MAT, 1 } })
@@ -715,7 +724,7 @@ H.test("links: a frozen pick: bags before buying, its plan unchanged, its cost n
     env.clock = env.clock + 600
     w.Plan()
     H.same({ w.Pick(SALT), w.Pick(HIDE) ~= nil }, { nil, true }, "the maker left, a new pick needs the item too")
-    Check("a new plan", "use 1 Item 201 you made  ")
+    Check("a new plan")
     H.eq((w.Pick(HIDE).mats[SALT] or {}).stock or 0, 0, "the unit is not the new pick's: " .. w.Steps(HIDE))
     H.eq(FM.LinkedUnits(w.Pick(HIDE), SALT), 0, "nor linked to it")
     H.same({ w.Left(LEGS, MAT), FM.LostUnits(w.Pick(LEGS), MAT) }, { 1, 1 }, "the material bought for it went into its maker's craft: again")
@@ -726,8 +735,8 @@ H.test("links: a frozen pick: bags before buying, its plan unchanged, its cost n
     env.clock = env.clock + 600
     w.Plan()
     local salt = w.Pick(SALT)
-    H.eq(w.Steps(LEGS):match("[Uu]se [^>]+"), "use 1 Item 201 you made, 1 you make (pick #" .. salt.rank .. ", make it first)  ", "both")
-    H.same({ salt.held or 0, w.Steps(SALT):match("keep %d+ for pick") ~= nil }, { 0, true }, "the new pick does not count the one set aside: " .. w.Steps(SALT))
+    H.same({ Have(FM, w.Pick(LEGS), SALT), H.Steps(FM, w.Pick(LEGS), "link") }, { "1/2", "Make 1 Item 201 with pick #" .. salt.rank .. " first" }, "both")
+    H.same({ salt.held or 0, w.Steps(SALT):match("Keep %d+ for pick") ~= nil }, { 0, true }, "the new pick does not count the one set aside: " .. w.Steps(SALT))
     H.eq(FM.KeptUnits(salt), 1 + FM.LinkedUnits(w.Pick(HIDE), SALT), "and keeps what both need")
     Totals(w, "made again")
     w.rows.crafts[4] = nil
@@ -750,7 +759,7 @@ H.test("links: a new plan's pick that uses a completed maker's unit as your stoc
     w.Plan()
     local legs = w.Pick(LEGS)
     H.same({ w.Pick(SALT).done, legs.mats[SALT].stock }, { true, 1 }, "the completed pick stays, its unit is the new one's")
-    H.eq(w.Steps(SALT):match("keep.*"), "keep 1 for pick #" .. legs.rank .. " (Item 202)  >  list 0", "which it says")
+    H.eq(H.Steps(FM, w.Pick(SALT), "keep"), "Keep 1 for pick #" .. legs.rank .. " (Item 202)", "which it says")
     H.eq(FM.PickInvest(legs), legs.invest, "paid nothing for it already")
     Totals(w, "as stock")
 end)
@@ -784,8 +793,8 @@ H.test("links: the maker's cooldown: one cast while it is ready, none while it r
     wait = 3600
     FM.LinksStale()
     H.eq(w.Left(LEGS, SALT), 2, "on cooldown: both are bought")
-    H.eq(w.Steps(LEGS):match("[Uu]se "), nil, "and its steps say nothing of it")
-    H.eq(w.Steps(SALT):match("keep"), nil, "nor the maker's")
+    H.eq(H.Steps(FM, w.Pick(LEGS), "link"), "", "and its steps say nothing of it")
+    H.eq(H.Steps(FM, w.Pick(SALT), "keep"), "", "nor the maker's")
 end)
 
 H.test("links: a hidden maker or one out of scope gives nothing", function()
@@ -806,7 +815,7 @@ H.test("links: a hidden maker or one out of scope gives nothing", function()
     w.FM.HidePick(LEGS)
     w.env.FlushTimers()
     w.FM.LinksFollow()
-    H.eq(w.Steps(SALT):match("make 1.*"), "make 1  >  list at 1g 00s for 8h", "nobody to keep it for")
+    H.eq(w.Steps(SALT):match("Craft 1.*"), "Craft 1 Item 201  >  List 1 at 1g 00s for 8h", "nobody to keep it for")
 end)
 
 H.test("links: the plan spends the gold they save", function()
@@ -1064,6 +1073,7 @@ H.test("links: the plan's own picks buy from the listings a frozen pick has no p
     -- two frozen picks still buy 10 units each at up to 10s, 12 are listed at that: they get 12 and leave the 10 at 15s
     local w = FiveEach(0, { { HIDE, 2 }, { SALT, 2 } }, { HIDE, SALT })
     local FM, env = w.FM, w.env
+    FM.CutSoon = function() end -- (a second later the frozen ones would take the ones at 15s themselves: pickcut_test.lua)
     H.same({ (FM.FreezePick(HIDE)), (FM.FreezePick(SALT)) }, { true, true }, "both frozen")
     w.rows.crafts[3] = Craft(LEGS, { { MAT, 5 } })
     local Get = w.view.Get
@@ -2406,7 +2416,7 @@ H.test("links: salt that goes into a hide the leggings cure themselves is used o
         FM.LinksStale()
         local link = (FM.LinksOf(w.Pick(LEGS)))[1]
         H.same({ w.Left(LEGS, SALT), link and link.n, link and link.used }, { left, n, used }, what)
-        H.eq(w.Steps(SALT):find("keep 1 for pick #1", 1, true) ~= nil, n == 1, what .. ": the maker keeps it")
+        H.eq(w.Steps(SALT):find("Keep 1 for pick #1", 1, true) ~= nil, n == 1, what .. ": the maker keeps it")
     end
     Is("planned: 2 crafts of hides take 2", 1, 1, 0)
     w.Craft(SALT, 1)

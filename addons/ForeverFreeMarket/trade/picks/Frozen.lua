@@ -586,7 +586,7 @@ function FM.FrozenPassPick(e, candidates)
     if type(p) ~= "table" or p.key ~= e.key then return nil end
     p.frozen, p.frozenPos, p.took = true, e.pos, FM.TookOf(p)
     p.rank, p.extra, p.gone, p.liveState, p.hiddenNow, p.row, p.frozenShort = nil, nil, nil, nil, nil, nil, nil
-    p.more, p.noFlip, p.waits = nil, nil, nil -- (judged again on the plan shown, FM.FlipsJudged; FM.CampFix)
+    p.more, p.noFlip, p.waits, p.limit = nil, nil, nil, nil -- (judged again on the plan shown, FM.FlipsJudged; FM.CampFix; FM.CutSoon)
     p.done = FM.PickDone(p) or nil -- completed (FRV-626): it takes nothing of the plan
     for _, c in ipairs(candidates or EMPTY) do
         if c.row and c.row.key == p.key and (not p.row or c.kind == p.from) then p.row = c.row end
@@ -809,6 +809,8 @@ local function TakenSince(key, at, search)
     return (FM.BoughtSince and FM.BoughtSince(key, at) or 0) + (FM.ItemBoughtSince and FM.ItemBoughtSince(key, at) or 0)
         + (FM.SnipeInFlight and FM.SnipeInFlight(key) or 0)
 end
+
+FM.TakenSince = TakenSince -- (for trade/PickCut.lua)
 
 -- What the AH lists now for an entry of a pick's frozenShort (FRV-1210): by the newest AH search of the item since the plan's
 -- snapshot, else by the snapshot, less what you bought since. The first part of a longer answer tells all only under its

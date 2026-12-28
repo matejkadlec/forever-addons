@@ -454,9 +454,9 @@ H.test("crafters: Picks' steps of another character's recipe start with that cha
     local FM = H.LoadAddon("addons/ForeverFreeMarket", PICK_FILES)
     FM.InitializeSavedData()
     local text = FM.PickStepsText({ steps = { "buy 3 Wool Cloth", "make 3", "list 3" }, char = "Bankalt" })
-    H.eq(text:find("On Bankalt: buy 3 Wool Cloth", 1, true), 1, "the character first, the step as it is: " .. text)
+    H.eq(text:find("Next on Bankalt: buy 3 Wool Cloth", 1, true), 1, "the character first, the step as it is: " .. text)
     text = FM.PickStepsText({ steps = { "buy 3 Wool Cloth", "make 3" } })
-    H.eq(text:find("Buy 3 Wool Cloth", 1, true), 1, "your own: the first step capitalized")
+    H.eq(text:find("Next: buy 3 Wool Cloth", 1, true), 1, "your own: " .. text)
 end)
 
 H.test("crafters: the Character column right after the name, on Picks after Type, also with one character", function()

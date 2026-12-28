@@ -2523,8 +2523,9 @@ end
 local function Coins(copper) return Uncolored(FM_Money(copper)) end
 
 -- The tooltip's material line of a key (FRV-68: the Materials section of ui/RowTips.lua, written from pick.mats):
--- what the plan does with it, then each note under it after " | "; nil when the section has no line for it. Every
--- text measures 0 here, so each pad (a texture) splits the cells: name, price, source, plan
+-- where its units come from (of the grey line under it) and what is still to do about it, then each other note after " | ";
+-- nil when the section has no line for it. Every text measures 0 here, so each pad (a texture) splits the cells: name, has
+-- and needs, price, what to do
 local function MaterialLine(FM, pick, key)
     FM.MoneyShort = FM.FormatMoney
     FM.TipTextWidth = function() return 0 end
@@ -2535,15 +2536,20 @@ local function MaterialLine(FM, pick, key)
         for cell in Uncolored(text):gsub("|T.-|t", "\t"):gmatch("[^\t]+") do cells[#cells + 1] = cell end
         return cells
     end
-    local name = " " .. FM.GetName(key)
+    local name = FM.GetName(key)
     for i, text in ipairs(lines) do
         local cells = CellsOf(text)
-        if cells[4] and cells[1]:sub(-#name) == name then
-            local out = { cells[4] }
+        if cells[3] and cells[1] == name then
+            local out = { cells[4] and cells[4]:gsub(", enough for %d+$", "") or "" }
             for k = i + 1, #lines do
                 local note = CellsOf(lines[k])
                 if #note ~= 1 then break end
-                out[#out + 1] = note[1]
+                if k == i + 1 then
+                    local from = note[1]:match("; (your .*)$") or note[1]:match("; (none of .*)$") or note[1]:match("; (from .*)$")
+                    if from then out[1] = from .. (out[1] ~= "" and ", " .. out[1] or "") end
+                else
+                    out[#out + 1] = note[1]
+                end
             end
             return table.concat(out, " | ")
         end
@@ -2568,10 +2574,10 @@ H.test("picks: a craftable material the table buys is bought while the AH is che
         "the AH buys 20 Hides and the 10 cheap Cured Hides, never the dear ones")
     -- buying the crafted ones at 17s 66c: 19.6% dearer than 14s 77c
     -- (FRV-547: no "bought: crafting costs 14s 77c each", the line's own craft price says it)
-    H.eq(MaterialLine(FM, pick, "910"), "buy 10 up to " .. Coins(1300) .. ", craft 20 | crafted: buying 20% dearer",
+    H.eq(MaterialLine(FM, pick, "910"), "craft 20, buy 10 up to " .. Coins(1300) .. " | crafted: buying 20% dearer",
         "the line: the split, why the rest is crafted")
     H.eq(MaterialLine(FM, pick, "911"), "buy 20 up to " .. Coins(1342), "the Hides under it")
-    H.eq(MaterialLine(FM, pick, "912"), "buy 60 at " .. Coins(45), "the Salt under it")
+    H.eq(MaterialLine(FM, pick, "912"), "buy 60 at a vendor", "the Salt under it")
     H.same(FM.ShoppingList("pick", pick), { "911", "910" }, "the shopping list: the plan's AH purchases, no Salt, no product")
 end)
 
@@ -2589,7 +2595,7 @@ H.test("picks: a material the table crafts is bought once crafting it gets deare
     H.same(pick.buys, { { key = "921", ah = 20, top = 1342 }, { key = "920", ah = 10, top = 1700 } },
         "20 crafted from the cheap Hides, the last 10 bought: no Hide at 25s")
     -- the crafted ones at 14s 77c against 17s: 15.1%
-    H.eq(MaterialLine(FM, pick, "920"), "buy 10 up to " .. Coins(1700) .. ", craft 20 | bought: crafting costs " .. Coins(2635)
+    H.eq(MaterialLine(FM, pick, "920"), "craft 20, buy 10 up to " .. Coins(1700) .. " | bought: crafting costs " .. Coins(2635)
         .. " each | crafted: buying 15% dearer", "the line says what crafting the bought ones would have cost")
 end)
 
@@ -2766,7 +2772,7 @@ H.test("picks: the plan buys up the AH ladder while the premium stays within the
     H.eq(HasStep(pick, "make 15"), true, "make 15: 30 Cured Hides")
     H.same(pick.buys, { { key = "970", ah = 20, top = 1600 }, { key = "971", ah = 10, top = 1342 } },
         "20 bought up to 16s, the other 10 crafted")
-    H.eq(MaterialLine(FM, pick, "970"), "buy 20 up to " .. Coins(1600) .. ", craft 10 | bought: crafting costs " .. Coins(1477)
+    H.eq(MaterialLine(FM, pick, "970"), "craft 10, buy 20 up to " .. Coins(1600) .. " | bought: crafting costs " .. Coins(1477)
         .. " each, buying 8% dearer, saves 5s per unit | crafted: buying 15% dearer", "the line: both reasons")
 end)
 
@@ -2803,7 +2809,7 @@ H.test("picks: bought, then crafted, then bought again: the line gives the reaso
     H.eq(HasStep(pick, "make 20"), true, "make 20")
     H.same(pick.buys, { { key = "960", ah = 20, top = 1700 }, { key = "961", ah = 20, top = 1342 } },
         "the 10 cheap ones and the last 10 bought, 20 crafted from the cheap Hides")
-    H.eq(MaterialLine(FM, pick, "960"), "buy 20 up to " .. Coins(1700) .. ", craft 20 | bought: crafting costs " .. Coins(2635)
+    H.eq(MaterialLine(FM, pick, "960"), "craft 20, buy 20 up to " .. Coins(1700) .. " | bought: crafting costs " .. Coins(2635)
         .. " each | crafted: buying 15% dearer", "the reason of the units at 17s: crafting them would cost 26s 35c")
 end)
 
@@ -2958,7 +2964,7 @@ H.test("picks: materials only on your other characters are taken from them, not 
     H.eq(StepStarting(pick, "use "), nil, "nothing of this character's")
     H.same(pick.buys, { { key = "990", ah = 100, top = 100 } }, "only the rest is bought")
     H.eq(pick.invest, 100 * 100, "Invest: the 100 bought")
-    H.eq(MaterialLine(FM, pick, "990"), "from Bankalt 20, buy 100 up to " .. Coins(100), "the tooltip's material line")
+    H.eq(MaterialLine(FM, pick, "990"), "from Bankalt 20, 20 on Bankalt, buy 100 up to " .. Coins(100), "the tooltip's material line")
 end)
 
 H.test("picks: your own materials first, then your mail, then your other characters, the most first (FRV-11)", function()
@@ -2971,7 +2977,7 @@ H.test("picks: your own materials first, then your mail, then your other charact
     H.eq(pick.steps[1], "use 9 Heavy Leather from your bags", "your own")
     H.eq(pick.steps[2], "mail 25 Heavy Leather from Bankalt and Miner to Tester", "one mail step for theirs")
     H.same(pick.buys, { { key = "990", ah = 86, top = 100 } }, "the rest bought")
-    H.eq(MaterialLine(FM, pick, "990"), "your 9, from Bankalt and Miner 25, buy 86 up to " .. Coins(100), "each named")
+    H.eq(MaterialLine(FM, pick, "990"), "your 9, from Bankalt and Miner 25, 25 on Bankalt and Miner, buy 86 up to " .. Coins(100), "each named")
     -- more on them than the plan needs: yours and your mail are used up first, then only the character with the most
     FM, env, r = Setup({ ["130"] = 27 })
     r.names["990"] = "Heavy Leather"
@@ -2981,7 +2987,7 @@ H.test("picks: your own materials first, then your mail, then your other charact
     H.eq(pick.steps[1], "take 90 Heavy Leather from the mailbox", "the mailbox's 90")
     H.eq(pick.steps[2], "mail 30 Heavy Leather from Bankalt to Tester", "then 30 of Bankalt's")
     H.eq(StepStarting(pick, "buy "), nil, "nothing bought")
-    H.eq(MaterialLine(FM, pick, "990"), "from the mailbox 90, from Bankalt 30", "the tooltip")
+    H.eq(MaterialLine(FM, pick, "990"), "from the mailbox 90, from Bankalt 30, 30 on Bankalt", "the tooltip")
 end)
 
 -- FRV-12: a pick of another character's recipe is done on that character (its steps "On Bankalt: ..."), so its use
@@ -3004,7 +3010,7 @@ H.test("picks: another character's recipe names its materials from that characte
     H.eq(pick.char, "Bankalt", "Bankalt's pick")
     H.eq(pick.steps[1], "use 20 Heavy Leather from your bags", "Bankalt's own are its bags")
     H.eq(pick.steps[2], "mail 14 Heavy Leather from " .. me .. " and Miner to Bankalt", "the others' are mailed to it")
-    H.eq(MaterialLine(FM, pick, "990"), "your 9, from Bankalt and Miner 25, buy 86 up to " .. Coins(100),
+    H.eq(MaterialLine(FM, pick, "990"), "your 9, from Bankalt and Miner 25, 25 on Bankalt and Miner, buy 86 up to " .. Coins(100),
         "the tooltip as before")
     pick = AltPick({ 9, 9, 9, 9 }, {})
     H.eq(pick.steps[1], "mail 9 Heavy Leather from " .. me .. " to Bankalt", "only the logged-in character's: mailed to it")
@@ -3038,7 +3044,7 @@ H.test("picks: without Stock of all characters a pick uses only the stock of the
     pick = Compute(FM, env, { crafts = { row } }, Leather())["130"]
     H.eq(pick.steps[1], "use 20 Heavy Leather from your bags", "Bankalt's")
     H.same(pick.buys, { { key = "990", ah = 100, top = 100 } }, "the rest bought, though you hold 9")
-    H.eq(MaterialLine(FM, pick, "990"), "from Bankalt 20, buy 100 up to " .. Coins(100), "the tooltip")
+    H.eq(MaterialLine(FM, pick, "990"), "from Bankalt 20, 20 on Bankalt, buy 100 up to " .. Coins(100), "the tooltip")
 end)
 
 -- FILES with what the units you hold cost (trade/Pool.lua)
@@ -4486,7 +4492,7 @@ H.test("picks: another character's pick uses its own materials first, a later pi
     H.eq(picks["133"].rank, 1, "the dearer craft is pick #1")
     H.eq(picks["133"].steps[1], "use 50 Heavy Leather from your bags", "Bankalt uses its own 50")
     H.eq(StepStarting(picks["133"], "mail "), nil, "nothing mailed by " .. me)
-    H.eq(MaterialLine(FM, picks["133"], "990"), "from Bankalt 50", "its tooltip from your side: Bankalt's units")
+    H.eq(MaterialLine(FM, picks["133"], "990"), "from Bankalt 50, 50 on Bankalt", "its tooltip from your side: Bankalt's units")
     H.eq(picks["130"].rank, 2, "pick #2 is yours")
     H.eq(picks["130"].steps[1], "use 50 Heavy Leather from your bags", "you use your own 50")
     H.eq(StepStarting(picks["130"], "mail "), nil, "nothing mailed by Bankalt")

@@ -24,6 +24,22 @@ local Rate, LogPlan, Apply, Commit, Finish = PP.Rate, PP.LogPlan, PP.Apply, PP.C
 local BoughtFor, SetCandidate, ShowSet = PP.BoughtFor, PP.SetCandidate, PP.ShowSet
 local StartPass = PP.StartPass
 
+-- The listings a pick is judged on again (view.left, trade/PickCut.lua's: by item, what the other picks leave of those there now):
+-- what these buy is off them already, the pass takes nothing more
+local function LeftOnly()
+    for key in pairs(PP.P.view.left or EMPTY) do PP.P.used[key] = nil end
+end
+
+-- What was bought and crafted for a pick of the plan's own since it was planned is yours by now, but its own, like the units it
+-- was planned with (FM.KeepTaken): a pick made again as of now takes none of it (FRV-1211)
+local function KeepBought(p)
+    FM.PicksHolder(p.char)
+    for key, n in pairs(FM.PickGotSince and FM.PickGotSince(p) or EMPTY) do
+        local sk = FM.PicksStockKey(key)
+        PP.P.stockLeft[sk] = math_max(0, (PP.P.stockLeft[sk] or StockOf(key)) - n)
+    end
+end
+
 -- What the other picks of the plan shown take of the pass that makes one pick again alone (FM.RemakePick): they stay as
 -- they are, so their gold, materials, stations and recipe cooldowns are theirs. A frozen one takes what it still needs
 -- (FM.FrozenNeeds), any other what it took when it was planned (pick.took). key: the pick made again; last: only the
@@ -353,6 +369,7 @@ function FM.RemakePick(out, ctx, key, e)
         if not extra then
             local more = not ctx.place and (not e or old ~= nil and (tonumber(e.n) or 0) > (tonumber(old.amount) or 0))
             FM.ApplyShown(out, ctx, key, not more and at - 1 or nil)
+            LeftOnly()
             PP.P.camp.at = FM.CampTaken(out.picks, key) -- (FRV-952; with your number a material it crafts keeps to it, FRV-1003)
         end
         local c
@@ -437,7 +454,7 @@ function FM.RemakePick(out, ctx, key, e)
         end
         if e and e.pin then
             ShowSet(p, c)
-            FM.PinShown(p, e)
+            if FM.PinShown(p, e) and e.whole then return nil, "fewer of it can be made of what there was at its plan" end
             p.planInvest = nil
             if e.grow > 0 and p.amount <= old.amount then return nil, "no more of it can be bought now" end
         elseif e then
@@ -510,6 +527,7 @@ function FM.PlaceFrozen(out, ctx, key)
         for _, p in ipairs(all) do
             local still = p.key == key and (FM.FrozenCopy(p.frozenKeep) or {}) or nil
             for _, b in ipairs(still and p.frozenLeft or EMPTY) do still[b.key] = (still[b.key] or 0) + (b.keep or 0) end
+            if still then LeftOnly() end
             FM.FrozenTake(p)
             -- (all it still needs of yours, also what another frozen pick has now: that one can be unfrozen)
             if still then return mine, still end
@@ -568,8 +586,10 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
             -- (also one that made room for yours, FRV-1146: it can come back as it is)
             if not (p.extra and not p.madeRoom) and not p.frozen and not p.hiddenNow and p.key ~= old.key and type(p.took) == "table" then
                 FM.KeepTaken(p, i)
+                KeepBought(p)
             end
         end
+        LeftOnly()
         PP.P.camp.at = FM.CampTaken(out.picks or EMPTY, old.key) -- the station the others need (FRV-1003)
         -- the materials it has for its crafts still to make are its own: at least those, also while a purchase is on its
         -- way and your bags and mail do not show it yet
@@ -698,7 +718,7 @@ function FM.FlipBoughtFor(pick, key, logged, upTo)
 end
 
 -- A pick's AH purchases with what is still to buy of each: its plan's units less what was bought for it since the plan
--- (BoughtFor, as FM.PickBuyStep counts it). The sniper follows the plan shown with these (FM.SnipeFollowPlan: after an
+-- (BoughtFor, as FM.PickPurchases counts it). The sniper follows the plan shown with these (FM.SnipeFollowPlan: after an
 -- edit, and after a purchase by hand of an item it buys for a pick, FRV-189), and a Shift+click tops a pick up to them
 -- (FRV-608). An AH flip has no plan time and no progress in its steps line, so its purchases are none of BoughtFor's
 -- sharing (review round 6 of PR 69: a flip took purchases from a craft buying the same item). What the plan's crafts

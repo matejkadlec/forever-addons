@@ -141,14 +141,12 @@ H.test("pick progress: make 51, craft 20: \"Make: 20 / 51\" and \"make 31 more\"
     H.eq(Steps(pick), "buy 51 item:900 up to " .. Mo(FM, 1000) .. " > make 51 > list at " .. Mo(FM, 10000) .. " for 8h",
         "the plan's steps")
     H.eq(pick.buyStep, 1, "the buy step")
-    H.eq(FM.PickBuyStep(pick), nil, "nothing bought since the plan: the step as planned")
+    H.eq(H.Steps(FM, pick, "buy"), "Buy 51 item:900 on the AH", "nothing bought since the plan")
     -- 20 bought on the AH (the purchase log) and crafted since the plan; the plan is held (no new pass)
     env.clock = env.clock + 600
     r.buys = { string.format("%d,900,5,5000,%s", pick.since - 60, FM.PlayerName()), -- bought before the plan: not counted
         string.format("%d,900,20,20000,%s", env.clock - 60, FM.PlayerName()) } -- newest last
-    local buyText, bought = FM.PickBuyStep(pick)
-    H.eq(buyText, "buy 31 more item:900 up to " .. Mo(FM, 1000), "the materials to buy follow the 31 left")
-    H.eq(bought, false, "not all bought yet")
+    H.eq(H.Steps(FM, pick, "buy"), "Buy 31 item:900 on the AH", "the materials to buy follow the 31 left")
     Crafted(FM, r, env.clock, 20)
     Hold(FM, 20)
     H.eq(FM.PickMakeText(pick), "20 / 51", "crafted / target")
@@ -158,9 +156,7 @@ H.test("pick progress: make 51, craft 20: \"Make: 20 / 51\" and \"make 31 more\"
     H.eq(FM.PickRunsLeft(pick), 31, "Ctrl+click's count box: the crafts left")
     -- 31 more bought and crafted: the target is made, the listing is next
     r.buys[#r.buys + 1] = string.format("%d,900,31,31000,%s", env.clock + 200, FM.PlayerName())
-    buyText, bought = FM.PickBuyStep(pick)
-    H.eq(buyText, "bought the materials", "nothing left to buy")
-    H.eq(bought, true, "the buy step is done")
+    H.eq(H.Steps(FM, pick, "buy"), "[Buy the materials]", "nothing left to buy: the buy step is done")
     Crafted(FM, r, env.clock + 300, 31)
     H.eq(FM.PickMakeText(pick), "51 / 51, done", "done")
     step, made = FM.PickMakeStep(pick)
@@ -187,8 +183,8 @@ H.test("pick progress: two picks buying one material count each purchase once, t
     H.eq(first.purchases[1].ah, 51, "pick #1 buys 51")
     H.eq(second.purchases[1].ah, 51, "pick #2 buys 51")
     r.buys = { string.format("%d,900,60,60000,%s", env.clock + 60, FM.PlayerName()) }
-    H.eq((FM.PickBuyStep(first)), "bought the materials", "pick #1 takes 51 of the 60")
-    H.eq((FM.PickBuyStep(second)), "buy 42 more item:900 up to " .. Mo(FM, 1000), "pick #2 the other 9")
+    H.eq(H.Steps(FM, first, "buy"), "[Buy the materials]", "pick #1 takes 51 of the 60")
+    H.eq(H.Steps(FM, second, "buy"), "Buy 42 item:900 on the AH", "pick #2 the other 9")
 end)
 
 H.test("pick progress: the lock off, an automatic plan keeps the target and makes only the rest", function()
