@@ -1,5 +1,11 @@
 # Changelog: Forever Free Market
 
+## 1.251.0
+
+- **Cancelling:** what your auctions bring stands at the top right now, above Cancel undercut: "Total on AH: 317g 5s 6c (incoming 84g 17s 5c)". Incoming is the money of your sold auctions until you open your mailbox; hover the text to see how much of it is in your mailbox already. The footer keeps the counts, without the gold
+- **Buying:** "Total" is as large as the numbers in the "Up to" boxes. The price per unit stays small behind it; when both don't fit, hover the total to see it
+- **Profession window:** the cart under the favorite star is gone. "To Craft" and "Profit" stay as they are
+
 ## 1.250.0
 
 - **Row tooltips:** the long list of blue lines about what each click does is gone from the bottom of every row's tooltip, on the marketplace's tabs and on Buying, Selling and Cancelling. One line stands there now: "Hold Shift to show details". While you hold Shift over the row, the list is back in its place, and the tooltip shows every section as before

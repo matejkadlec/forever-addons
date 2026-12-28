@@ -1502,8 +1502,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   vendor's (FRV-887; until 1.225.12 the whole batch at the few units' price, with "too few listed"): of 25 with 3 on the AH
   at 10c and a vendor at 1s a unit costs 89c. The row tooltip says "AH and vendor" and "of 25: 3 on the AH, 22 from a
   vendor at 1s"; such a material is never short. Everywhere else it counts as the vendor's: never the main material (Max
-  mat buy) nor sniped, no AH material for the cap on a craft of vendor materials alone, and "Shop materials" lists only
-  its units under the vendor's price
+  mat buy) nor sniped, and no AH material for the cap on a craft of vendor materials alone
 * Tabs at the window's bottom edge (1.72, FRV-25: Blizzard's `PanelTabButtonTemplate` with `PanelTemplates_SetNumTabs` /
   `PanelTemplates_SetTab`, as under the Auction House and the battleground scoreboard), eight tabs in three colored groups (FRV-329)
   with a wider gap between them: **Market** (gold) **Picks**,
@@ -5043,13 +5042,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     text (`Total` of `AuctionatorCraftingInfoProfessionsFrame`), so its Search button, its files and its settings stay as
     they are, and other lines its options add to that text go with it. Without Auctionator, or with its lines switched off
     there, ours stand at the same place. Until 1.233 the two AddOns showed two profits
-  * **Shop materials**, the cart under the favorite star: at the AH the Selection list of Buying with what 1 craft of the
-    recipe needs from there, less what is in your bags, bank and mail; a material the row crafts itself counts by its own
-    materials for the crafts still missing; no vendor materials (of one the AH has a few units of under the vendor's
-    price just those, FRV-887) and no crafting station. Without Buying it searches as a
-    click on a row does. Until 1.233 a button with a box for the number of crafts. No star (a recipe not learned): no cart
   * The page is only read and hooked, nothing is written onto Blizzard's frames
-  * "Show cost and profit in the profession window" (Settings > Marketplace, on) switches lines and cart off, "Enable marketplace" too: Auctionator's lines are back then
+  * "Show cost and profit in the profession window" (Settings > Marketplace, on) switches them off, "Enable marketplace" too: Auctionator's lines are back then
 * Ctrl+click on a craft row of the other tabs (1.44, FRV-132, `ui/OpenRecipe.lua`; not the Salt Shaker's, which says why), until 1.171 also on Picks: a craft pick ("Craft and sell", "Craft and wait"), a
   Craft row, a favorite or ignored item whose best use is a craft, or a Learn row of a recipe you already know opens
   that recipe's profession window (`C_TradeSkillUI.OpenTradeSkill` with the profession's base skill line, the call
@@ -5576,7 +5570,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   it rises with the answer to the row's check or Refresh, with Buy off for half a second, and when you click the row again,
   never after a purchase or with another search's answer, where a dearer listing needs one of those, a click on its line
   or a typed price; empty: any price), **Total** (what the units cost from the cheapest listings of
-  others up to Up to and your gold, with the average each, `FM.BuyTake`) and **Buy** (next point; "Open in the AH" until
+  others up to Up to and your gold, with the average each, `FM.BuyTake`; since 1.251 (FRV-1131) as large as the numbers in
+  the Up to boxes, the average small behind it, or in the total's tooltip when both do not fit) and **Buy** (next point; "Open in the AH" until
   1.180). The line under them says what the last purchase did (until the next click, since 1.226.16), what the next click buys or why Buy is off (its price is being checked, combat, another purchase on its way, nothing at or under Up to, not enough gold);
   "Only 12 at or under Up to" when the listings run out ("12 at or under Up to in the part the AH sent" while a first batch
   does not reach above Up to: more may be listed, FRV-899).
@@ -6030,8 +6025,14 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
   and its cost; for a running auction **If you cancel**: the deposit, which the AH does not return, and what the
   AH charges to cancel it when someone has bid on it; for an ended one the deposit it lost. Price, Units, Undercut,
   Ahead, Lowest and Profit are the columns' and left the tooltip in 1.152 (FRV-551)
-* **Footer:** "1-20 of 34 auctions", then how many run (their units and value), how many are undercut, sold (the
-  money on its way) and expired, when your auctions were last read and how old the latest snapshot is
+* **Footer:** "1-20 of 34 auctions", then how many run (their units), how many are undercut, sold and expired, when your
+  auctions were last read and how old the latest snapshot is. Their gold left it in 1.251 for the text over Cancel undercut
+* **Total on AH: 317g 5s 6c (incoming 84g 17s 5c)** (1.251, FRV-1127, `ui/AuctionsCancel.lua`; only the idea of Auctionator's
+  line): at the right end of the search box's row, over Cancel undercut. The total is what all your running auctions bring at
+  their price (one with a bid only at its bid), before the AH's cut; incoming the money of the sold ones until you open
+  your mailbox, after the 5% cut. Every auction counts, also one the search hides. Nothing sold: no brackets; nothing
+  running: "Total on AH: 0c (incoming ...)"; hidden until your auctions were read once. Its tooltip: how many run and sold,
+  and how much of incoming is still on its way and how much waits in the mailbox
 * Click: search the item at the AH; Shift+click: link it; Ctrl+Alt+click: a sticky tooltip; right-click: the menu (no
   Snipe: it is your own auction)
 * Only the character you play; your other characters' auctions are not listed (their reads are kept, a later change

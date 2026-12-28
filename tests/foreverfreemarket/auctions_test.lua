@@ -33,7 +33,8 @@
 --   * the Battle.net feed's snapshot counts your own auctions of a variant too (FRV-911): they are taken out, of every
 --     character, also one cancelled since; behind your own cheaper one others stay "?", never undercut. So does a
 --     cheapest at the price of yours that ended before the snapshot was imported (a /reload), whose variant no log tells
---   * Total = your running units of the item; the footer counts running, undercut, sold and expired rows
+--   * Total = your running units of the item; the footer counts running, undercut, sold and expired rows, their gold is the
+--     summary's: value, soldMoney and mailMoney, the part of it whose mail came (FRV-1127)
 --   * a row keeps its id when a post or a read comes; a full search redraws the tab only for an item you have running
 --   * a line a read logged twice counts once (scan/Worth.lua's rules); Profit from what the units left your bags with
 --   * scan/Ledger.lua logs the AH's notifications (nsold / nexpired with the auction's ID), the variant of each
@@ -982,7 +983,7 @@ H.test("auctions: the footer counts running, undercut, sold and expired", functi
     Post(r, 26 * 60, SWORD, 1, 1500, "3", "c", 6) -- ended 2 hours ago, the read 30 minutes ago no longer had it
     Note(r, "nexpired", 100, "Short Sword", 6)
     FM.AuctionsTabRows()
-    H.eq(Plain(FM.AuctionsFooterNote()), "  ·  1 running (20 units, 10s 0c), 1 undercut, 1 sold (1s 71c), 1 expired, read 30m ago, your deep scan 10m ago",
+    H.eq(Plain(FM.AuctionsFooterNote()), "  ·  1 running (20 units), 1 undercut, 1 sold, 1 expired, read 30m ago, your deep scan 10m ago",
         "the footer, never cut short (FRV-27)")
 end)
 
@@ -1051,6 +1052,8 @@ H.test("auctions: a line logged twice counts once, a gone line before a newer li
     local _, info = FM.AuctionsRows()
     H.eq(info.sold, 4, "four sold rows")
     H.eq(info.soldMoney, 2 * 190 + 171 + 1425, "their money once each")
+    -- (the leather's second sale: its money comes in 45 minutes... from its line, 15 minutes ago)
+    H.eq(info.mailMoney, 2 * 190 + 171 + 1425, "all of it in the mailbox")
 end)
 
 H.test("auctions: Profit of units all on the AH from what they left your bags with (trade/Pool.lua)", function()

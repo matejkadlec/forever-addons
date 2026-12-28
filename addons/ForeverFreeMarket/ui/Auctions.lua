@@ -444,7 +444,7 @@ end
 ---------------------------------------------------------------- the rows
 
 -- Your auctions now, the rows of the tab (unfiltered, unsorted) and a summary: { running, units, value, sold, soldMoney,
--- expired, undercut, readT = the last read of your auctions, viewT = the latest
+-- mailMoney = the part of soldMoney that waits in your mailbox already, expired, undercut, readT = the last read of your auctions, viewT = the latest
 -- snapshot's time }. now: seconds (FM.Now() by default)
 function FM.AuctionsRows(now)
     local r = FM.HouseR() -- at the open Auction House (FRV-896)
@@ -771,7 +771,7 @@ function FM.AuctionsRows(now)
     -- Total: your running units of each item; the summary
     local total = {}
     local last = FM.OwnLast(r)
-    local info = { running = 0, units = 0, value = 0, sold = 0, soldMoney = 0, expired = 0, undercut = 0,
+    local info = { running = 0, units = 0, value = 0, sold = 0, soldMoney = 0, mailMoney = 0, expired = 0, undercut = 0,
         readT = readT, part = readT and snap.part, viewT = last and IsNumber(last.t) and last.t or nil, viewSource = last and last.source or nil }
     for _, row in ipairs(out) do
         if row.state == "run" then
@@ -782,7 +782,9 @@ function FM.AuctionsRows(now)
             if row.undercut then info.undercut = info.undercut + 1 end
         elseif row.state == "sold" then
             info.sold = info.sold + 1
-            info.soldMoney = info.soldMoney + math_floor(row.units * row.unit * (1 - CUT))
+            local money = math_floor(row.units * row.unit * (1 - CUT))
+            info.soldMoney = info.soldMoney + money
+            if (row.moneyAt or now) <= now then info.mailMoney = info.mailMoney + money end
         else
             info.expired = info.expired + 1
         end
@@ -1155,18 +1157,16 @@ function FM.AuctionsHints(tip, row, tab)
     FM.HintLine(tip, FM.GuideHint("row.menu", "menu", nil, tab), r, g, b)
 end
 
--- The footer's note: what runs, what is undercut, sold and expired, and how old the data is (never cut short, FRV-27)
+-- The footer's note: what runs, what is undercut, sold and expired, and how old the data is (never cut short, FRV-27). Their
+-- gold is the text above Cancel undercut (FRV-1127, ui/AuctionsCancel.lua)
 function FM.AuctionsFooterNote()
     local info = S.info
     if not info then return "" end
     local now = FM.Now()
     local parts = {}
-    parts[#parts + 1] = string_format("%d running", info.running) ..
-        string_format(" (%s units, %s)", FM.FormatCount(info.units), FM.FormatMoney(info.value))
+    parts[#parts + 1] = string_format("%d running (%s units)", info.running, FM.FormatCount(info.units))
     if info.undercut > 0 then parts[#parts + 1] = info.undercut .. " undercut" end
-    if info.sold > 0 then
-        parts[#parts + 1] = info.sold .. " sold" .. (" (" .. FM.FormatMoney(info.soldMoney) .. ")")
-    end
+    if info.sold > 0 then parts[#parts + 1] = info.sold .. " sold" end
     if info.expired > 0 then parts[#parts + 1] = info.expired .. " expired" end
     if info.readT then parts[#parts + 1] = "read " .. FM.FormatAge(now - info.readT) .. " ago" .. (info.part and " (the AH has not sent all of the newer list)" or "") end
     if info.viewT then parts[#parts + 1] = (VIEW_NAME[info.viewSource == "api" and "feed" or

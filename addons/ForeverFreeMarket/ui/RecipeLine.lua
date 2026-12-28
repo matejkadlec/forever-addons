@@ -3,7 +3,7 @@ local _, FM = ...
 -- Cost and profit in Blizzard's profession window (FRV-499, FRV-939; the numbers: trade/RecipeLine.lua), for the recipe
 -- selected in your own window (not a linked, a guild's or an NPC's one):
 --   To Craft: 1g 12s
---   Profit: 40s                          and a cart under the favorite star: what one craft needs from the AH
+--   Profit: 40s
 -- Until 1.232 they were two lines of our own above Create All, beside Auctionator's "To Craft" and "Profit" with its own
 -- numbers. Now the two stand where Auctionator writes them, as it writes them, with the numbers of the recipe's row on the
 -- Craft tab (its tooltip on hover). Before the session's first numbers a grey line says how to get them (only the
@@ -21,19 +21,15 @@ local _, FM = ...
 local type = type
 local ipairs = ipairs
 local pcall = pcall
-local tonumber = tonumber
 local math_abs = math.abs
 local math_floor = math.floor
 local math_max = math.max
 
 local UNDER_REAGENTS = 5 -- as Auctionator's frame
 local LINE_SPACING = 1.5 -- as its Total
-local CART = 20
-local CART_ATLAS = "perks-shoppingcart" -- the Trading Post's cart
 local GREY, WHITE, RED = "|cFF9D9D9D", FM.COLOR.WHITE, "|cFFFF2020" -- (red: the client's RED_FONT_COLOR)
 
 local line           -- our two lines on the recipe's form
-local cart           -- the button under the star
 local shownRow       -- the row they show
 local shownTab       -- the tab it is on
 local hidden = false -- Auctionator's lines are hidden by us
@@ -63,57 +59,6 @@ local function Selected()
     local info = Answer(form.GetRecipeInfo, form)
     local id = type(info) == "table" and info.recipeID
     return not FM.IsSecret(id) and type(id) == "number" and id or nil
-end
-
--- The units of an item in your bags, bank and mail
-local function Held(key)
-    return (tonumber((FM.Owned(key))) or 0) + (tonumber((FM.InMail(key))) or 0)
-end
-
----------------------------------------------------------------- the cart
-
-local function Shop()
-    local row = shownRow
-    if not row then return end
-    if not FM.ahOpen then
-        FM.Print("Open the Auction House: the cart then lists what one craft of this recipe still needs.")
-        return
-    end
-    local name = FM.GetName(row.key)
-    local needs = FM.RecipeNeeds(row, 1, Held)
-    if not needs[1] then
-        FM.Print("Nothing to buy on the AH for 1 craft of " .. name .. ": you hold it, or a vendor sells it.")
-        return
-    end
-    if FM.BuyTabOn() then
-        FM.BuyShowSelection(name, needs)
-    else
-        FM.SearchAtAH(needs) -- Buying hidden or Auctionator's tabs used: as a click on a row
-    end
-end
-
-local function ShopTip(self)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText("Shop materials", 1, 1, 1)
-    GameTooltip:AddLine("Lists what 1 craft still needs from the Auction House, less what is in your bags, bank and mail.", nil, nil, nil, true)
-    if not FM.ahOpen then GameTooltip:AddLine("Open the Auction House first.", 1, 0.33, 0.33, true) end
-    GameTooltip:Show()
-end
-
--- Under the star. The star has a fixed place at the right of the name (225 px of it), but the "Requires" line under the name
--- may be 250 wide: where a text reaches into the cart's place, the cart stands past its end
-local function PlaceCart(form, star)
-    local x = 0
-    local left, bottom = Answer(star.GetLeft, star), Answer(star.GetBottom, star)
-    for _, text in ipairs({ form.OutputText, form.RequiredTools }) do
-        local from, top, low = Answer(text.GetLeft, text), Answer(text.GetTop, text), Answer(text.GetBottom, text)
-        local width = Answer(text.GetWrappedWidth, text)
-        if left and bottom and from and top and low and width and Shown(text) and top > bottom - CART and low < bottom then
-            x = math_max(x, from + width + 3 - left)
-        end
-    end
-    cart:ClearAllPoints()
-    cart:SetPoint("TOPLEFT", star, "BOTTOMLEFT", x, 0)
 end
 
 ---------------------------------------------------------------- the lines
@@ -163,7 +108,7 @@ local function Money(copper)
     return (copper < 0 and whole > 0 and RED .. "-" or WHITE) .. text .. "|r"
 end
 
--- The lines and the cart follow the recipe selected, the numbers and the setting
+-- The lines follow the recipe selected, the numbers and the setting
 function FM.RecipeLineUpdate()
     if not line then return end
     local form = Page().SchematicForm
@@ -180,9 +125,6 @@ function FM.RecipeLineUpdate()
         other.Total:SetShown(not hidden)
     end
     line:SetShown(spell ~= nil)
-    local star = form.FavoriteButton
-    cart:SetShown(shownRow ~= nil and Shown(star)) -- (no star: a recipe you have not learned)
-    if cart:IsShown() then PlaceCart(form, star) end
     if not spell then return end
     if shownRow or computed then
         -- a recipe without a row has no price of ours, and never shows Auctionator's in its place
@@ -207,24 +149,7 @@ local function Create(form)
     line.text:SetSpacing(LINE_SPACING)
     line:SetScript("OnEnter", RowTip)
     line:SetScript("OnLeave", HideTip)
-
-    cart = CreateFrame("Button", "ForeverMarketRecipeCart", form)
-    if FM.LayerGuest then
-        FM.LayerGuest(line)
-        FM.LayerGuest(cart)
-    end
-    cart:SetSize(CART, CART)
-    cart:SetFrameLevel(form:GetFrameLevel() + 3)
-    local known = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(CART_ATLAS)
-    for _, layer in ipairs({ "ARTWORK", "HIGHLIGHT" }) do
-        local icon = cart:CreateTexture(nil, layer)
-        icon:SetAllPoints()
-        if known then icon:SetAtlas(CART_ATLAS) else icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_08") end
-        if layer == "HIGHLIGHT" then icon:SetBlendMode("ADD") end
-    end
-    cart:SetScript("OnClick", Shop) -- guide: recipe.shop
-    cart:SetScript("OnEnter", ShopTip)
-    cart:SetScript("OnLeave", HideTip)
+    if FM.LayerGuest then FM.LayerGuest(line) end
 end
 
 local function Hook()
