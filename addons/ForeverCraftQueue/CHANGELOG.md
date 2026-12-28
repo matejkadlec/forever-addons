@@ -1,5 +1,9 @@
 # Changelog: Forever Craft Queue
 
+## 1.11.0
+
+- New: drag a row of the queue to another place with the left mouse button, so the last row gets to the top in one move. A line shows where it will land, and a long queue scrolls while you hold the row near its upper or lower edge. The arrows work as before
+
 ## 1.10.1
 
 - Internal: the AddOn's folder has a guide for players now (`README.md`), nothing changes in the game

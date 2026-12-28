@@ -172,6 +172,36 @@ local function Load(options)
     -- Blizzard's scroll list, enough for the panel to build
     env.CreateScrollBoxListLinearView = function() return env.CreateFrame() end
     env.ScrollUtil = { InitScrollBoxListWithScrollBar = function() end, AddManagedScrollBarVisibilityBehavior = function() end }
+    -- Blizzard's drag behavior: what the panel sets on it (drag.set.NotifyDragStart, ...); a test plays the mouse with
+    -- drag.Start, Over, Drop and Out
+    env.DragIntersectionArea = { Below = 1, Above = 2, Inside = 3 }
+    env.ScrollUtil.AddLinearDragBehavior = function(box)
+        local drag = { set = {}, candidate = {}, scrollBox = box, delegate = env.CreateFrame(), aborted = 0 }
+        env.drag = drag
+        for _, name in ipairs({ "Reorderable", "DragRelativeToCursor", "AreaIntersectMargin", "CursorFactory",
+            "NotifyDragStart", "DropEnter", "PostDrop" }) do
+            drag["Set" .. name] = function(_, value) drag.set[name] = value end
+        end
+        local source
+        function drag:GetDragging() return source ~= nil end
+        function drag:ClearCandidate() for key in pairs(self.candidate) do self.candidate[key] = nil end end
+        function drag:AbortDrag() self.aborted = self.aborted + 1 end
+        function drag.Start(rowFrame)
+            source = { elementData = rowFrame.element }
+            drag.set.NotifyDragStart(rowFrame, true)
+        end
+        function drag.Over(rowFrame, area)
+            drag.candidate.frame, drag.candidate.elementData, drag.candidate.area = rowFrame, rowFrame.element, area
+        end
+        function drag.Drop()
+            local dropped, target = source, drag.candidate.elementData
+            source = nil
+            if target then drag.set.PostDrop({ sourceData = dropped, destinationData = { elementData = target } }) end
+            drag:ClearCandidate()
+        end
+        function drag.delegate:GetScript(name) return name == "OnDragStop" and drag.Drop or nil end
+        return drag
+    end
     env.CreateAnchor = function() return {} end
     env.CreateDataProvider = function(data) return data end
     env.ScrollBoxConstants = { RetainScrollPosition = true }
@@ -1888,6 +1918,8 @@ local function ShowRows(ns, env)
         rows = {}
         for index, entry in ipairs(data) do
             rows[index] = env.CreateFrame("Button")
+            rows[index].element = entry
+            rows[index].SetAlpha = function(self, alpha) self.alpha = alpha end
             rows[index].HasFocus = function() return false end
             init(rows[index], entry)
             -- filled once more, now with its color kept
@@ -1906,12 +1938,130 @@ local function ShowRows(ns, env)
     end
     local function Click(index) rows[index].scripts.OnClick(rows[index]) end
     local function Color(index) return rows[index].sub.color end
-    return Sub, Tip, Click, Color
+    local function Frame(index) return rows[index] end
+    return Sub, Tip, Click, Color, Frame
 end
 
 local function Has(text, part, what)
     H.eq(text:find(part, 1, true) ~= nil, true, (what or part) .. " in:\n" .. text)
 end
+
+H.test("a dragged row goes from the last place to the first in one move, and Process queue names it next (FRV-1246)", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    local _, Tip, _, _, Frame = ShowRows(ns, env)
+    env.bags = { [LIGHT_LEATHER] = 500, [THREAD] = 100, [BEAR_FLANK] = 10, [CURED] = 100, [THICK_HIDE] = 10, [SALT] = 10 }
+    for _, recipeID in ipairs({ BOOTS, CLOAK, MEAT, HIDE, SHOULDERS, ARMOR, HELMET }) do Queue(ns, env, recipeID, 1) end
+    H.eq(#ns.Queue(), 7, "seven rows")
+    local drag = env.drag
+    H.eq(drag.set.Reorderable, true, "rows can be reordered")
+    -- a row is 36 high: at 18 or less its middle would swap the two rows
+    H.eq(drag.set.AreaIntersectMargin > 18, true, "never dropped onto a row")
+    Tip(7)
+    local hidden = 0
+    env.GameTooltip.Hide = function() hidden = hidden + 1 end
+    drag.Start(Frame(7))
+    H.eq(Frame(7).alpha, 0.4, "dimmed")
+    H.eq(hidden, 1, "its tooltip is gone")
+    local owned = 0
+    env.GameTooltip.SetOwner = function() owned = owned + 1 end
+    Frame(3).scripts.OnEnter(Frame(3))
+    H.eq(owned, 0, "no tooltip of the rows it passes")
+    drag.Over(Frame(1), env.DragIntersectionArea.Above)
+    drag.Drop()
+    H.eq(ns.Queue()[1].recipeID, HELMET, "first")
+    H.eq(ns.Queue()[2].recipeID, BOOTS, "the others after it, in their order")
+    H.eq(ns.Queue()[7].recipeID, ARMOR, "the last one now")
+    H.eq(Frame(1).name:GetText(), "Wild Leather Helmet", "the list shows it")
+    local _, status = ns.ProcessState()
+    H.eq(status:find("Wild Leather Helmet", 1, true) ~= nil, true, "named next: " .. status)
+    Frame(3).scripts.OnEnter(Frame(3))
+    H.eq(owned, 1, "tooltips are back")
+end)
+
+H.test("a drag is no click, dropped outside the list or with the panel closed under it nothing moves", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    local _, _, Click, _, Frame = ShowRows(ns, env)
+    env.bags = { [CURED] = 8, [THICK_HIDE] = 5, [SALT] = 5, [BEAR_FLANK] = 1 }
+    Queue(ns, env, MEAT, 1)
+    Queue(ns, env, HELMET, 10)
+    env.listed = { HIDE, HELMET }
+    env.FireEvent("TRADE_SKILL_LIST_UPDATE")
+    env.FlushTimers()
+    env.FlushTimers()
+    local before = Rows(ns)
+    local drag = env.drag
+    Frame(2).scripts.OnMouseDown(Frame(2))
+    drag.Start(Frame(2))
+    drag.Drop()
+    Click(2)
+    H.eq(Rows(ns), before, "dropped outside, no material queued")
+    drag.Start(Frame(2))
+    drag.Over(Frame(1), env.DragIntersectionArea.Above)
+    env.ForeverCraftQueueFrame.scripts.OnHide(env.ForeverCraftQueueFrame)
+    H.eq(drag:GetDragging(), false, "ended with the panel")
+    H.eq(drag.aborted, 1, "the game's drag too")
+    H.eq(Rows(ns), before, "without a drop")
+    Frame(2).scripts.OnMouseDown(Frame(2))
+    Click(2)
+    H.eq(Rows(ns), "Smoked Bear Meat x1, Cured Thick Hide x2, Wild Leather Helmet x10", "a plain click still queues it")
+end)
+
+H.test("the queue changes during a drag: the drop goes by the recipes", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    local _, _, _, _, Frame = ShowRows(ns, env)
+    local Above, Below = env.DragIntersectionArea.Above, env.DragIntersectionArea.Below
+    env.bags = { [LIGHT_LEATHER] = 500, [THREAD] = 100, [BEAR_FLANK] = 10, [CURED] = 100 }
+    for _, recipeID in ipairs({ BOOTS, CLOAK, MEAT, HELMET }) do Queue(ns, env, recipeID, 1) end
+    local drag = env.drag
+    -- the first row is crafted and leaves: the dragged row keeps its element, the place it was over is forgotten
+    local element = Frame(4).element
+    drag.Start(Frame(4))
+    drag.Over(Frame(1), Above)
+    ns.RemoveQueueRow(1)
+    H.eq(Frame(3).element, element, "still the dragged one in the new list")
+    H.eq(next(drag.candidate), nil, "no place until the next look")
+    drag.Over(Frame(1), Below)
+    drag.Drop()
+    H.eq(Rows(ns), "Hillman's Cloak x1, Wild Leather Helmet x1, Smoked Bear Meat x1", "below the cloak")
+    -- the dragged recipe leaves the queue: nothing moves, and the list is the queue's again
+    drag.Start(Frame(3))
+    ns.RemoveQueueRow(3)
+    drag.Over(Frame(1), Above)
+    local built = Frame(1)
+    drag.Drop()
+    H.eq(Rows(ns), "Hillman's Cloak x1, Wild Leather Helmet x1", "nothing moved")
+    H.eq(Frame(1) ~= built, true, "built again")
+    H.eq(Frame(3), nil, "without the row that is gone")
+end)
+
+H.test("a dragged row scrolls the list near its edges, faster further out", function()
+    local ns, env = Load()
+    ns.ShowPanel()
+    local offset
+    local box = env.drag.scrollBox
+    function box:GetTop() return 500 end
+    function box:GetBottom() return 200 end
+    function box:GetDerivedScrollRange() return 360 end
+    function box:GetDerivedScrollOffset() return offset end
+    function box:ScrollToOffset(value) offset = value end
+    -- a tenth of a second with the cursor at a height, from the middle of the list
+    local function Moved(cy, from)
+        offset = from or 180
+        env.drag:TryVerticalEdgeScroll(0.1, 0, cy)
+        return offset - (from or 180)
+    end
+    H.eq(Moved(350), 0, "the middle")
+    H.eq(Moved(479), 0, "not near enough")
+    H.eq(Moved(495) < 0, true, "up, still inside the list")
+    H.eq(Moved(205) > 0, true, "down, still inside the list")
+    H.eq(Moved(520) < Moved(495), true, "faster past the edge")
+    H.eq(Moved(900), Moved(520), "with a limit")
+    H.eq(Moved(520, 5), -5, "not past the first row")
+    H.eq(Moved(180, 358), 2, "nor past the last")
+end)
 
 H.test("the ticket's queue: the helmets count the hides the row above still makes", function()
     local ns, env = Load()

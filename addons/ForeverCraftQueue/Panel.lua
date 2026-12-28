@@ -3,11 +3,11 @@ local _, ns = ...
 local L = ns.L
 
 -- The queue panel: every queued row across your professions (icon, name, profession with what its materials allow or the
--- crafting station it needs, the count box, up / down / remove), Process queue (Stop while a run goes, Continue while
--- it waits for a key press) and Clear queue with its confirmation, the status of the run or the next step, and above it
--- a line when your bags lack room for the queue's products (ns.Space, FRV-653). Docked to the right of the profession
--- window (past its side tabs) while that option is on and the window is open, else a free window you can drag. Built on
--- first use with Blizzard's scroll list (as ForeverFreeMarket's sniper).
+-- crafting station it needs, the count box, up / down / remove; dragged to another place, FRV-1246), Process queue (Stop
+-- while a run goes, Continue while it waits for a key press) and Clear queue with its confirmation, the status of the
+-- run or the next step, and above it a line when your bags lack room for the queue's products (ns.Space, FRV-653).
+-- Docked to the right of the profession window (past its side tabs) while that option is on and the window is open, else
+-- a free window you can drag. Built on first use with Blizzard's scroll list (as ForeverFreeMarket's sniper).
 
 local ipairs = ipairs
 local type = type
@@ -16,6 +16,7 @@ local tonumber = tonumber
 local pairs = pairs
 local math_ceil = math.ceil
 local math_max = math.max
+local math_min = math.min
 local string_format = string.format
 local table_concat = table.concat
 local CreateFrame = CreateFrame
@@ -43,10 +44,20 @@ local DOCK_FALLBACK = 50
 local SWITCH_TIME = 3
 -- Seconds between two looks at the rows' stations while the panel shows
 local STATION_CHECK = 1
+-- While a row is dragged: the height of the line where it would land; how near the list's upper or lower edge the cursor
+-- scrolls the list, and how many rows a second (the slowest where that begins, the fastest twice as deep, past the edge)
+local DROP_LINE_H = 4
+local SCROLL_EDGE = 20
+local SCROLL_SLOW, SCROLL_FAST = 3, 15
 
 local frame
 -- The rows the list was built for (recipe IDs in order); the same list only refills its rows
 local listSig
+-- The list's elements by recipe ID ({ index, recipeID }). A recipe keeps its element when the list is built again, so a
+-- row that is being dragged is still the dragged one then
+local elements = {}
+-- Blizzard's drag behavior of the list
+local drag
 -- What each row has when Process queue comes to it (ns.Materials), as of the last redraw
 local materials
 -- How each row stands with its crafting station (ns.Stations), as of the last redraw
@@ -124,7 +135,8 @@ end
 -- Show a row's materials (there / needed for every craft left) in the tooltip
 local function ShowRowTooltip(rowFrame)
     local row = ns.Queue()[rowFrame.index]
-    if not row then
+    -- none while a row is dragged over the others
+    if not row or drag:GetDragging() then
         return
     end
     GameTooltip:SetOwner(rowFrame, "ANCHOR_RIGHT")
@@ -281,8 +293,14 @@ local function BuildRow(rowFrame)
     sub:SetWordWrap(false)
     rowFrame.sub = sub
 
-    -- a click queues what the row lacks and you can craft (the tooltip says what)
+    -- a click queues what the row lacks and you can craft (the tooltip says what); the release of a drag is no click
+    rowFrame:SetScript("OnMouseDown", function(self)
+        self.dragged = nil
+    end)
     rowFrame:SetScript("OnClick", function(self)
+        if self.dragged then
+            return
+        end
         local row = ns.Queue()[self.index]
         if row then
             ns.QueueOffers(row.recipeID)
@@ -337,13 +355,108 @@ local function FillRow(rowFrame)
     end
 end
 
--- The list's element initializer: data = { index }
+-- The list's element initializer: data = { index, recipeID }
 local function InitRow(rowFrame, data)
     if not rowFrame.made then
         BuildRow(rowFrame)
     end
     rowFrame.index = data and data.index
     FillRow(rowFrame)
+end
+
+--------------------------------------------------------------------------------
+-- Dragging a row (FRV-1246)
+--------------------------------------------------------------------------------
+
+-- What follows the cursor: the dragged row's icon and name (once per pooled frame of Blizzard's drag behavior)
+local function InitCursor(cursor, rowFrame)
+    if not cursor.name then
+        cursor.Texture:SetColorTexture(0.1, 0.1, 0.1, 0.9)
+        cursor.icon = cursor:CreateTexture(nil, "ARTWORK")
+        cursor.icon:SetSize(28, 28)
+        cursor.icon:SetPoint("LEFT", cursor, "LEFT", 4, 0)
+        cursor.name = cursor:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        cursor.name:SetPoint("LEFT", cursor.icon, "RIGHT", 6, 0)
+        cursor.name:SetPoint("RIGHT", cursor, "RIGHT", -6, 0)
+        cursor.name:SetJustifyH("LEFT")
+        cursor.name:SetWordWrap(false)
+    end
+    cursor:SetSize(rowFrame:GetSize())
+    -- above the panel, also when that stands above the Options window
+    cursor:SetFrameStrata("TOOLTIP")
+    cursor.icon:SetTexture(rowFrame.icon:GetTexture())
+    cursor.name:SetText(rowFrame.name:GetText())
+end
+
+-- The dragged row in the list: dimmed while it is dragged, without its tooltip
+local function MarkDragged(rowFrame, dragging)
+    rowFrame:SetAlpha(dragging and 0.4 or 1)
+    if dragging then
+        rowFrame.dragged = true
+        HideTooltip()
+    end
+end
+
+-- The line where the dragged row would land, on the edge between two rows
+local function ShowDropLine(factory, candidate)
+    local line = factory("ScrollBoxDragLineTemplate")
+    local edge = candidate.area == DragIntersectionArea.Below and "BOTTOM" or "TOP"
+    line.Texture:SetColorTexture(1, 0.82, 0, 1)
+    line:SetHeight(DROP_LINE_H)
+    line:SetPoint("LEFT", candidate.frame, edge .. "LEFT", 0, 0)
+    line:SetPoint("RIGHT", candidate.frame, edge .. "RIGHT", 0, 0)
+end
+
+-- Scroll while the cursor is near the list's upper or lower edge or past it, faster the further out it is (in place of
+-- Blizzard's, which begins past the edge)
+local function ScrollAtEdge(self, elapsed, _, cy)
+    local box = self.scrollBox
+    local up, down = cy - (box:GetTop() - SCROLL_EDGE), box:GetBottom() + SCROLL_EDGE - cy
+    local depth = math_max(up, down)
+    if depth <= 0 then
+        return
+    end
+    local speed = SCROLL_SLOW + (SCROLL_FAST - SCROLL_SLOW) * math_min(1, depth / (2 * SCROLL_EDGE))
+    local step = elapsed * speed * ROW_H * (up > down and -1 or 1)
+    box:ScrollToOffset(math_max(0, math_min(box:GetDerivedScrollRange(), box:GetDerivedScrollOffset() + step)))
+end
+
+-- The drop: Blizzard has moved the element in the list's data; the queue is what counts, so its row moves by recipe ID
+-- and the list is built from it again, also when nothing moved (the recipe left the queue during the drag)
+local function DropDragged(context)
+    listSig = nil
+    local below = drag.candidate.area == DragIntersectionArea.Below
+    if not ns.MoveQueueRecipe(context.sourceData.elementData.recipeID, context.destinationData.elementData.recipeID,
+        below) then
+        ns.UpdatePanel()
+    end
+end
+
+-- End a drag without a drop (the panel closes under it)
+local function CancelDrag()
+    if not drag:GetDragging() then
+        return
+    end
+    drag:ClearCandidate()
+    -- what follows the cursor goes by the behavior's own stop, whether or not the game calls it for an aborted drag
+    drag.delegate:GetScript("OnDragStop")(drag.delegate)
+    drag:AbortDrag()
+end
+
+-- Blizzard's drag behavior on the list's rows (their count box, arrows and X take the mouse themselves)
+local function AddDragging(box)
+    drag = ScrollUtil.AddLinearDragBehavior(box)
+    drag:SetReorderable(true)
+    drag:SetDragRelativeToCursor(true)
+    -- a row's upper half is "above it", its lower half "below it"; in between Blizzard would swap the two rows
+    drag:SetAreaIntersectMargin(ROW_H / 2 + 1)
+    drag:SetCursorFactory(function()
+        return "ScrollBoxDragBoxTemplate", InitCursor
+    end)
+    drag:SetNotifyDragStart(MarkDragged)
+    drag:SetDropEnter(ShowDropLine)
+    drag:SetPostDrop(DropDragged)
+    drag.TryVerticalEdgeScroll = ScrollAtEdge
 end
 
 --------------------------------------------------------------------------------
@@ -471,11 +584,16 @@ function ns.UpdatePanel()
     local sig = table_concat(ids, ",")
     if sig ~= listSig then
         listSig = sig
-        local data = {}
-        for index in ipairs(queue) do
-            data[index] = { index = index }
+        local data, kept = {}, {}
+        for index, row in ipairs(queue) do
+            local element = elements[row.recipeID] or { recipeID = row.recipeID }
+            element.index = index
+            data[index], kept[row.recipeID] = element, element
         end
+        elements = kept
         frame.scrollBox:SetDataProvider(CreateDataProvider(data), ScrollBoxConstants.RetainScrollPosition)
+        -- the place a drag was over was one of the old list; its next look finds the new one
+        drag:ClearCandidate()
     else
         frame.scrollBox:ForEachFrame(FillRow)
     end
@@ -619,6 +737,7 @@ local function CreatePanel()
     f:SetScript("OnUpdate", CheckStations)
     f:SetScript("OnHide", function(self)
         self.confirm:Hide()
+        CancelDrag()
         -- the settings page had it above the Options window
         self:SetFrameStrata("MEDIUM")
     end)
@@ -651,6 +770,7 @@ local function CreatePanel()
     ScrollUtil.AddManagedScrollBarVisibilityBehavior(box, bar,
         { topLeft, CreateAnchor("BOTTOMRIGHT", area, "BOTTOMRIGHT", -LIST_RIGHT_BAR, 0) },
         { topLeft, CreateAnchor("BOTTOMRIGHT", area, "BOTTOMRIGHT", -LIST_RIGHT, 0) })
+    AddDragging(box)
     f.scrollBox = box
     f.scrollBar = bar
 
