@@ -260,6 +260,8 @@ H.test("counts: rows at a pass's start, renders while it computes and in an idle
     Proved(built, "a refresh builds the rows")
     renders()
     built = 0
+    -- a slice of the pass a frame, as in the game: this world runs all that is due at once, a slice's After(0) too
+    w.env.C_Timer.After = (function(After) return function(s, fn) After(math.max(s, 0.01), fn) end end)(w.env.C_Timer.After)
     FM.RequestPass("refresh")
     H.eq(FM.TradeBusy(), true, "(the pass goes over the frames)")
     Count("startRows", built)
