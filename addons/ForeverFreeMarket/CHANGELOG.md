@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.252.0
+
+- **Picks, Materials:** a craft pick's tooltip shows what you have and what you need of each material, "80/80" or "17/20", what to do about the rest ("craft 3", "buy 9 at Edna Mullby") and how many crafts it is enough for. The first line gives the answer: "You can make 8 of 10 now. Missing: 9 Salt (Edna Mullby, Trade District)"
+- **Picks, What to do:** a new part of the tooltip lists every step, with the finished ones ticked and an arrow at the next: buy, take from the mailbox, craft the materials, place your station, craft, list. The row itself shows only the next step and what follows
+- **Picks, Amount:** when the Auction House has a material for fewer crafts than planned, the plan first pays more for it as long as the pick still meets your Profit setting. Only then the amount falls, for example from 10 to 7, and it rises again when enough is listed. A number you typed yourself stays. The long red warning is now one short line that names the material
+- **Craft queue:** the hint on a pick names the materials the click adds too
+
 ## 1.251.0
 
 - **Cancelling:** what your auctions bring stands at the top right now, above Cancel undercut: "Total on AH: 317g 5s 6c (incoming 84g 17s 5c)". Incoming is the money of your sold auctions until you open your mailbox; hover the text to see how much of it is in your mailbox already. The footer keeps the counts, without the gold
