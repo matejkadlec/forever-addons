@@ -256,12 +256,12 @@ function BUILD.Tooltips(tab)
     Check(g, { key = "rowTipResultMore", part = "market", parent = "rowTips", label = "Extended Result tooltip",
         tip = "Off (the default): Result per craft shows the cost, what it brings after the AH's 5% cut, the profit and the PPD. On: also the PPG, the craft time, the Max mat buy, the Min. price and today's break-even." }, 2)
     Check(g, { key = "rowTipHints", part = "market", parent = "rowTips", label = "Click hints",
-        tip = "On (the default): the blue lines at the bottom of a row tooltip that name what each click does. Off: none." })
+        tip = "On (the default): a row tooltip ends in the blue line \"Hold Shift to show details\"; while you hold Shift, blue lines name what each click does. Off: no such line, and Shift lists the clicks only with \"Show full tooltip while holding Shift\" on." })
     -- FRV-553: not under the master (with it off, Shift is the only way to a row tooltip); clickable only while a switch
     -- above shortens a row tooltip (FM.RowTipShortened), else greyed with its choice kept
     Check(g, { key = "rowTipShiftFull", part = "market", label = "Show full tooltip while holding Shift",
         needs = function() return FM.RowTipShortened == nil or FM.RowTipShortened() end,
-        tip = "On (the default): while you hold Shift on a row, its tooltip shows every section, both Extended parts and the click hints. Greyed while nothing here shortens a row tooltip. Make full tooltip sticky (General > Keybinds) opens it as a window either way." })
+        tip = "On (the default): while you hold Shift on a row, its tooltip shows every section, both Extended parts and what each click does. Off: Shift adds only what each click does, with Click hints on. Greyed while nothing here shortens a row tooltip. Make full tooltip sticky (General > Keybinds) opens it as a window either way." })
     local note = Text(g, "A tab with every section unticked shows no tooltip.", "GameFontHighlightSmall", TIP_NAME_X + 6)
     dependents[#dependents + 1] = { controls = {}, texts = { note }, part = "market", parent = "rowTips" }
     EndGroup(g)

@@ -183,6 +183,17 @@ end)
 
 H.test("item tooltip: the clicks of a row are listed only while Shift is held; Shift draws it again", function()
     local w = World()
+    for id, row in pairs({ buy = Leather(), sell = Leather(), auctions = { id = "a", key = "2318", state = "exp", expiredAt = w.env.clock, total = 1 } }) do
+        for _, setting in ipairs({ true, false }) do
+            w.FM.GetSettings().tableShiftTips = setting -- the buttons' tooltips on hover change nothing here (FRV-948)
+            w.Hover(id, row)
+            H.same({ w.Has("Hold Shift to show details"), w.Has("RMB") }, { true, false }, id .. ": the line about Shift alone")
+            w.Shift(true)
+            H.same({ w.Has("Hold Shift"), w.Has("RMB") }, { false, true }, id .. ": the clicks in its place")
+            w.Shift(false)
+        end
+    end
+    w.FM.GetSettings().tableShiftTips, w.compared = true, 0
     w.Hover("sell", Leather())
     H.eq(w.Has("RMB"), false, "no click hints on hover")
     H.eq(w.compared, 0, "nor the worn item")

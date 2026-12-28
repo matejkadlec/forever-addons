@@ -513,6 +513,7 @@ H.test("guide: every hint line comes from FM.GuideHint and reads as before", fun
     H.eq(FM.GuideHint("row.sticky"), "Ctrl+Alt+LMB: make this tooltip sticky", "an entry's hint")
     H.eq(FM.GuideHint("row.watch"), nil, "an action that is not bound: no hint")
     H.eq(FM.GuideHint("row.menu"), "RMB for more options", "a hint that starts with for: no colon")
+    H.eq(FM.GuideHint("row.shiftFull"), "Hold Shift to show details", "one that starts with to: none either (FRV-948)")
     H.eq(FM.GuideHint("row.menu", "menu"), "RMB: menu", "the caller's text")
     H.eq(FM.GuideHint("row.snipeRestart", "snipe with Bought now from 0"), "Shift+RMB: snipe with Bought now from 0",
         "an entry without a hint of its own")
