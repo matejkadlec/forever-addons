@@ -8,8 +8,10 @@
 --   * what is left out is listed as "Also good, but out of scope" with the reason; nothing is bought for it; units of it you
 --     hold stay a Stock pick
 --   * while the cooldown runs no pick that needs a station not placed is in the plan, the reason names the minutes
---   * a pick you accepted, froze, added or set is never left out: its station decides for the others; two of yours that need
---     different ones both stay, with the note of FRV-523
+--   * a pick you accepted, froze, added or set is never left out for the plan's own: its station decides for the others. Of
+--     yours that need different ones those of one station stay, the others wait (FRV-1215): out of scope, still yours, their
+--     number, progress, materials and gold kept, with from when each can be made; back once their station can be placed and
+--     the first one's are done. One pick that needs two stations itself stays, with the note of FRV-523
 --   * the cooldown is the client's answer for a camp feature you hold, else an hour from the last station the character placed
 --   * a material the plan crafts itself at a station counts the same (FRV-1003): the pick has that station in its steps,
 --     tooltip and costs; one that does not fit the plan's station or the cooldown, or that costs more than the crafting saves,
@@ -19,6 +21,7 @@
 -- That the cooldown is each character's own is what the saved data shows, not yet seen in game (docs/forever-api-notes.md).
 
 local H = require("harness")
+local SavedCheck = assert(loadfile("addons/ForeverFreeMarket/tools/check_saved.lua"))("module")
 local M = require("passmarket")
 local W = require("holdings")
 
@@ -28,6 +31,8 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledge
 local SEWING, TANNING, OVEN = "279945", "279941", "279982"
 local NAMES = { [SEWING] = "Sewing Machine", [TANNING] = "Tanning Rack", [OVEN] = "Iron Oven" }
 local SHARED = "needs %s, the plan uses %s (1 hour shared cooldown)"
+local FIRST = "Later: needs %s, at the earliest 1 hour after %s the %s (%s)." -- a pick that its station keeps out (FM.CampLater)
+local FROM = "Later: needs %s, from %s%s (in %d min).%s"
 local CURED = "901"
 local CAST = 13 -- the seconds of a craft whose cast time the client does not tell
 local NOW_MINUTES = 400000
@@ -143,10 +148,10 @@ local function WhyBought(pick)
 end
 local function Plain(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 
--- The plan's own picks (not those out of scope), their items in order
+-- The plan's picks (not those out of scope, nor yours that wait for their station), their items in order
 local function In(out)
     local keys = {}
-    for _, p in ipairs(out.picks) do if not p.extra then keys[#keys + 1] = p.key end end
+    for _, p in ipairs(out.picks) do if not (p.extra or p.waits) then keys[#keys + 1] = p.key end end
     table.sort(keys)
     return table.concat(keys, " ")
 end
@@ -176,6 +181,13 @@ local function Placed(FM, char, key, ago)
     r.stationPlaced[char] = { [key] = FM.Now() - ago }
 end
 
+-- The text of a pick that needs name while the cooldown runs for left more seconds since key was placed; about: it is only
+-- counted from then; who: whose (nil: yours)
+local function From(FM, env, name, left, key, placed, who)
+    return FROM:format(name, "about ", env.date("%H:%M", FM.Now() + left), math.ceil(left / 60),
+        (" %s placed the %s at %s."):format(who or "You", NAMES[key], env.date("%H:%M", FM.Now() - placed)))
+end
+
 ---------------------------------------------------------------- one station
 
 H.test("camp station: two stations: one in the plan, the other out of scope with its reason, nothing bought for it", function()
@@ -190,8 +202,10 @@ H.test("camp station: two stations: one in the plan, the other out of scope with
             H.eq(In(out), In(alone), what .. ": the better one, the rest as without the other")
             H.eq(Bought(out), "Tanning Rack", what .. ": one station bought")
             H.eq(by["812"] and by["812"].extra, true, what .. ": the other is out of scope")
-            local reason = SHARED:format("a Sewing Machine", "a Tanning Rack")
-            H.same(Lines(by["812"], "Not in the plan"), { "Not in the plan: " .. reason .. "." }, what .. ": its reason")
+            H.same(Lines(by["812"], "needs"), { FIRST:format("a Sewing Machine", "you place", "Tanning Rack", "pick #" .. by["811"].rank) },
+                what .. ": its reason")
+            H.eq(Plain(by["812"].reasons[1][2]) .. " " .. by["812"].reasons[2][2], FIRST:format("a Sewing Machine", "you place", "Tanning Rack",
+                "pick #" .. by["811"].rank) .. " Or use a Sewing Machine someone else placed.", what .. ": its first lines")
             for _, p in ipairs(out.picks) do H.same(Lines(p, "Camp features share"), {}, what .. ": no note of two stations") end
         end
     end
@@ -224,8 +238,7 @@ H.test("camp station: what a station costs counts once against its picks, one yo
     H.eq(gap > 0, true, "(it brings more)")
     by, out = Plan(FM, env, rows, { [SEWING] = 2000 + math.ceil(gap) + 500, [TANNING] = 2000 })
     H.eq(In(out), "812", "its station dearer than that: the other")
-    H.same(Lines(by["811"], "Not in the plan"), { "Not in the plan: " .. SHARED:format("a Tanning Rack", "a Sewing Machine"):gsub(
-        "a Tanning Rack(.*)a Sewing Machine", "a Sewing Machine%1a Tanning Rack") .. "." }, "the reason the other way round")
+    H.same(Lines(by["811"], "needs"), { FIRST:format("a Sewing Machine", "you place", "Tanning Rack", "pick #1") }, "the reason the other way round")
     held[SEWING] = 1
     by, out = Plan(FM, env, rows, { [SEWING] = 2000 + math.ceil(gap) + 500, [TANNING] = 2000 })
     H.eq(In(out), "811", "one in your bags: nothing to pay")
@@ -256,13 +269,12 @@ H.test("camp station: each character places its own", function()
     local rows = { Craft(FM, "811", TANNING, 16000), Craft(FM, "812", SEWING, 12000, "Bankalt"), Craft(FM, "813", OVEN, 10000, "Bankalt") }
     local by, out = Plan(FM, env, rows)
     H.eq(In(out), "811 812", "yours and Bankalt's better one")
-    H.same(Lines(by["813"], "Not in the plan"), { "Not in the plan: " .. SHARED:format("an Iron Oven", "a Sewing Machine") .. "." }, "Bankalt's other")
+    H.same(Lines(by["813"], "needs"), { FIRST:format("an Iron Oven", "Bankalt places", "Sewing Machine", "pick #" .. by["812"].rank) }, "Bankalt's other")
     -- Bankalt placed one 20 minutes ago
     Placed(FM, "Bankalt", TANNING, 20 * 60)
     by, out = Plan(FM, env, rows)
     H.eq(In(out), "811", "Bankalt's cooldown runs: yours alone")
-    H.same(Lines(by["812"], "Not in the plan"),
-        { "Not in the plan: needs a Sewing Machine: Bankalt's camp features are on cooldown for 40 min." }, "whose cooldown it is")
+    H.same(Lines(by["812"], "needs"), { From(FM, env, "a Sewing Machine", 40 * 60, TANNING, 20 * 60, "Bankalt") }, "whose cooldown it is")
 end)
 
 ---------------------------------------------------------------- the cooldown
@@ -276,14 +288,12 @@ H.test("camp station: while the cooldown runs only crafts of the station that st
         local by, out = Plan(FM, env, rows)
         H.eq(In(out), "812 813", "the Sewing Machine stands: its craft stays, the better one of the Tanning Rack does not")
         H.eq(Bought(out), "", "none to buy")
-        H.same(Lines(by["811"], "Not in the plan"),
-            { "Not in the plan: needs a Tanning Rack: your camp features are on cooldown for 55 min." }, "the minutes left")
+        H.same(Lines(by["811"], "needs"), { From(FM, env, "a Tanning Rack", 55 * 60, SEWING, 5 * 60) }, "the minutes left")
         -- its 15 minutes are over
         Placed(FM, me, SEWING, 23 * 60)
         by, out = Plan(FM, env, rows)
         H.eq(In(out), "813", "gone: neither station's")
-        H.same(Lines(by["812"], "Not in the plan"),
-            { "Not in the plan: needs a Sewing Machine: your camp features are on cooldown for 37 min." }, "also its own")
+        H.same(Lines(by["812"], "needs"), { From(FM, env, "a Sewing Machine", 37 * 60, SEWING, 23 * 60) }, "also its own")
         -- only crafts of stations: no plan, and the summary's reason
         by, out = Plan(FM, env, { rows[1], rows[2] })
         H.same({ In(out), out.pickShort }, { "", "station" }, "nothing left: the reason names the station")
@@ -332,12 +342,13 @@ H.test("camp station: an accepted pick stays and its station decides, also again
         by, out = Plan(FM, env, rows)
         H.eq(In(out), "811 814", "the accepted one and one of its station")
         H.eq(by["811"].frozen, true, "(still accepted)")
-        H.same(Lines(by["812"], "Not in the plan"), { "Not in the plan: " .. SHARED:format("a Tanning Rack", "a Sewing Machine") .. "." }, "the others")
+        H.same(Lines(by["812"], "needs"), { FIRST:format("a Tanning Rack", "you place", "Sewing Machine",
+            string.format("picks #%d and #%d", math.min(by["811"].rank, by["814"].rank), math.max(by["811"].rank, by["814"].rank))) }, "the others")
         H.same(Lines(by["811"], "amp features"), {}, "no note: one station")
     end
 end)
 
-H.test("camp station: a number of yours decides too; two of yours that need different ones both stay with the note", function()
+H.test("camp station: a number of yours decides too; of two of yours that need different ones the better one stays, the other waits", function()
     local FM, env = Setup()
     local rows = { Craft(FM, "811", SEWING, 10000), Craft(FM, "812", TANNING, 16000), Craft(FM, "813", TANNING, 16000) }
     FM.SaveSetPick("811", { n = 2, from = "craft", pos = 1, since = env.clock, at = env.clock })
@@ -345,18 +356,21 @@ H.test("camp station: a number of yours decides too; two of yours that need diff
     H.eq(In(out), "811", "your number's station, the better ones out")
     FM.SaveSetPick("812", { n = 2, from = "craft", pos = 2, since = env.clock, at = env.clock })
     by, out = Plan(FM, env, rows)
-    H.eq(In(out), "811 812", "both of yours stay")
-    H.eq(by["813"].extra, true, "the first one's station decides for the rest")
-    H.same(Lines(by["812"], "Camp features share"),
-        { "Camp features share a 1 hour cooldown: place a Tanning Rack an hour after a Sewing Machine, or use one someone placed." }, "FRV-523's note")
-    -- while the cooldown runs they stay too, with the minutes
+    H.eq(In(out), "812 813", "the better one of yours and the plan's own of its station")
+    H.same({ by["811"].extra, by["811"].amount, by["811"].waits.need, by["811"].waits.first }, { nil, 2, "Sewing Machine", "Tanning Rack" }, "the other waits, still yours")
+    H.eq(out.picks[3].key, "811", "after the plan's picks")
+    H.eq(out.pickPlan, 2, "it is none of the plan's number")
+    H.same(Lines(by["811"], "needs"), { FIRST:format("a Sewing Machine", "you place", "Tanning Rack", "picks #1 and #2") }, "its text")
+    H.same(Lines(by["811"], "amp features"), {}, "no note of FRV-523")
+    -- while the cooldown of another station runs both wait
     Placed(FM, FM.PlayerName(), OVEN, 23 * 60)
     by, out = Plan(FM, env, rows)
-    H.eq(In(out), "811 812", "yours stay on cooldown")
-    H.eq(#Lines(by["811"], "Your camp features are on cooldown for 37 min"), 1, "with the minutes left")
+    H.eq(In(out), "", "none on cooldown")
+    H.same(Lines(by["811"], "needs"), { From(FM, env, "a Sewing Machine", 37 * 60, OVEN, 23 * 60) }, "with the time")
+    H.same(Lines(by["812"], "needs"), { From(FM, env, "a Tanning Rack", 37 * 60, OVEN, 23 * 60) }, "the other's too")
 end)
 
-H.test("camp station: a number of yours on another station: the plan waits for the next one; taken back, it leaves with the reason", function()
+H.test("camp station: a number of yours on another station waits, the next plan goes by it; taken back, it leaves with the reason", function()
     local FM, env = Setup()
     local rows = { Craft(FM, "811", TANNING, 16000), Craft(FM, "812", SEWING, 10000) }
     local by, out = Plan(FM, env, rows)
@@ -365,17 +379,282 @@ H.test("camp station: a number of yours on another station: the plan waits for t
     FM.PlanWait = function(why) waits[#waits + 1] = why end
     FM.SaveSetPick("812", { n = 2, from = "craft", added = true, pos = 2, since = env.clock, at = env.clock, held = 0 })
     H.same({ FM.ReplanPicks("812", out.view) }, { true }, "added")
-    H.eq(In(out), "811 812", "in the plan shown")
+    H.same({ In(out), out.picks[2].waits ~= nil, out.picks[2].amount }, { "811", true, 2 }, "it waits in the plan shown")
     H.same(waits, { "its picks need different crafting stations" }, "Refresh waits: the next plan goes by yours")
     FM.SaveSetPick("812", nil)
     H.same({ FM.ReplanPicks("812", out.view) }, { true }, "your number taken back")
-    H.eq(In(out), "811", "it leaves")
+    H.same({ In(out), out.picks[2] }, { "811" }, "it leaves")
     H.eq(out.pickLeft[1].why, SHARED:format("a Sewing Machine", "a Tanning Rack"), "and says why")
     -- your number on the station of the plan: nothing waits for it
     waits = {}
     FM.SaveSetPick("811", { n = 2, from = "craft", pos = 1, since = env.clock, at = env.clock, held = 0 })
     FM.ReplanPicks("811", out.view)
     for _, why in ipairs(waits) do H.eq(why:find("station", 1, true), nil, why) end
+end)
+
+---------------------------------------------------------------- one station a plan, yours too: the others wait (FRV-1215)
+
+-- What was crafted of an item since the plan, and what the chat said
+local function Follow(FM)
+    local made, chat = {}, {}
+    FM.CraftedSince = function(key) return made[key] or 0 end
+    FM.Print = function(text) chat[#chat + 1] = Plain(text) end
+    -- (a pick made again reads the plan's market: these plans come from no scan)
+    local Replan = FM.ReplanPicks
+    FM.ReplanPicks = function(key, view, ...) return Replan(key, view or FM.trade.view, ...) end
+    return made, chat
+end
+local function PickOf(out, key)
+    for _, p in ipairs(out.picks) do if p.key == key then return p end end
+end
+local function Waiting(out)
+    local keys = {}
+    for _, p in ipairs(out.picks) do if p.waits then keys[#keys + 1] = p.key end end
+    table.sort(keys)
+    return table.concat(keys, " ")
+end
+-- The game's clock goes on by so many seconds, with what the AddOn set for that time
+local function Later(FM, env, secs)
+    env.clock = env.clock + secs
+    FM.CampFollow()
+    env.FlushTimers()
+end
+local SEW_SPELL = 1307391
+
+-- 27 December 2026: two picks of the Sewing Machine and one of the Tanning Rack, all accepted
+local function Evening(dynamic)
+    local FM, env, held = Setup(dynamic)
+    local made, chat = Follow(FM)
+    local rows = { Craft(FM, "811", SEWING, 16000), Craft(FM, "812", SEWING, 15000), Craft(FM, "813", TANNING, 14000), Craft(FM, "814", nil, 9000) }
+    local by, out = Plan(FM, env, rows)
+    H.same({ In(out), by["813"].extra }, { "811 812 814", true }, "(the plan, the bracers out of scope)")
+    return FM, env, rows, out, made, chat, held
+end
+
+H.test("one station: a pick accepted out of scope waits for its station, and says from when it can be made", function()
+    for _, dynamic in ipairs({ false, true }) do
+        local FM, env, rows, out, made, chat = Evening(dynamic)
+        local slots, need = out.pickPlan, out.pickNeed
+        for _, key in ipairs({ "811", "812" }) do H.eq(FM.AcceptPick(key), true, "accepted " .. key) end
+        local expected = out.pickExpected
+        H.eq(FM.AcceptPick("813"), true, "accepted out of scope")
+        H.same(chat, { "Recipe 813 waits for its Tanning Rack: place it at the earliest 1 hour after the Sewing Machine." }, "one line in the chat")
+        local p = PickOf(out, "813")
+        H.same({ In(out), p.extra, p.frozen, p.accepted ~= nil }, { "811 812 814", nil, true, true }, "not in the plan, but accepted")
+        H.same({ out.picks[4] == p, out.pickPlan, out.pickExtra["813"] }, { true, slots, true }, "after the plan's, no pick of its number")
+        H.eq(out.pickNeed, need + p.frozenNeed, "its gold is held back")
+        H.eq(out.pickExpected, expected, "it brings nothing yet")
+        local a, b = PickOf(out, "811").rank, PickOf(out, "812").rank
+        local nums = string.format("picks #%d and #%d", math.min(a, b), math.max(a, b))
+        H.eq(FM.CampLater(p), FIRST:format("a Tanning Rack", "you place", "Sewing Machine", nums), "not placed yet")
+        H.same({ Plain(p.reasons[1][2]), Plain(p.reasons[2][2]) }, { FM.CampLater(p), "Or use a Tanning Rack someone else placed." }, "the first lines of its tooltip")
+        -- the same in a new plan
+        local by
+        by, out = Plan(FM, env, rows)
+        H.same({ In(out), Waiting(out) }, { "811 812 814", "813" }, "a new plan: the same")
+        H.eq(FM.CampLater(by["813"]), FIRST:format("a Tanning Rack", "you place", "Sewing Machine", nums), "with its text")
+        -- he places the Sewing Machine: the time and the minutes, which run without a new plan
+        H.eq(FM.StationCast(SEW_SPELL), true, "(placed)")
+        H.eq(FM.CampLater(by["813"]), From(FM, env, "a Tanning Rack", 3600, SEWING, 0), "from when")
+        Later(FM, env, 180)
+        H.eq(FM.CampLater(by["813"]), From(FM, env, "a Tanning Rack", 3420, SEWING, 180), "57 minutes")
+        H.eq(FM.CampReasons(by["813"])[1][2], FM.CampLater(by["813"]), "in the tooltip too")
+        -- both completed: it waits on for the hour
+        made["811"], made["812"] = by["811"].target, by["812"].target
+        Later(FM, env, 60)
+        H.same({ Waiting(out), (FM.CampLater(by["813"])) }, { "813", From(FM, env, "a Tanning Rack", 3360, SEWING, 240) }, "the first two done: still the hour")
+        Later(FM, env, 900)
+        by, out = Plan(FM, env, rows)
+        H.same({ In(out), Waiting(out) }, { "814", "813" }, "in a new plan too")
+        -- the hour is over: back by itself, with 0 made
+        Later(FM, env, 2459)
+        H.eq(Waiting(out), "813", "(a second before it)")
+        Later(FM, env, 1)
+        p = PickOf(out, "813")
+        H.same({ In(out), Waiting(out), p.frozen, p.waits, (FM.PickProgress(p)) }, { "813 814", "", true, nil, 0 }, "back in the plan")
+        H.same(Lines(p, "Later"), {}, "without the text")
+        H.eq(out.pickExtra["813"], nil, "in the plan")
+        by, out = Plan(FM, env, rows)
+        H.same({ by["813"].extra, by["813"].waits, by["813"].frozen }, { nil, nil, true }, "a new plan has it too")
+    end
+end)
+
+H.test("one station: the hour over and picks of the first one still open: finish them first, or place the other now", function()
+    local FM, env, rows, out, made, chat = Evening()
+    for _, key in ipairs({ "811", "812", "813" }) do FM.AcceptPick(key) end
+    FM.StationCast(SEW_SPELL)
+    made["812"] = PickOf(out, "812").target
+    Later(FM, env, 3600)
+    local p = PickOf(out, "813")
+    H.same({ Waiting(out), (FM.CampLater(p)) },
+        { "813", string.format("Later: finish pick #%d first, or place the Tanning Rack now.", PickOf(out, "811").rank) }, "one is open")
+    local _, again = Plan(FM, env, rows)
+    H.eq(Waiting(again), "813", "in a new plan too")
+    -- he places the Tanning Rack now: it is back, the open one waits
+    FM.StationCast(1307395)
+    env.FlushTimers()
+    out = again
+    H.same({ PickOf(out, "813").waits, PickOf(out, "811").waits and PickOf(out, "811").waits.need }, { nil, "Sewing Machine" }, "the other way round")
+    -- the first one completed instead
+    FM, env, rows, out, made = Evening()
+    for _, key in ipairs({ "811", "812", "813" }) do FM.AcceptPick(key) end
+    made["811"], made["812"] = PickOf(out, "811").target, PickOf(out, "812").target
+    Later(FM, env, 5)
+    H.same({ In(out), Waiting(out) }, { "811 812 813 814", "" }, "done at someone else's machine: it is back at once")
+end)
+
+H.test("one station: a waiting pick keeps its own: no other pick gets its units, its gold is held back, its materials are still bought", function()
+    for _, how in ipairs({ "accepted", "number" }) do
+        local FM, env, rows, out, _, _, held = Evening()
+        held["900"] = 3
+        local by
+        by, out = Plan(FM, env, rows)
+        for _, key in ipairs({ "811", "812" }) do FM.AcceptPick(key) end
+        if how == "accepted" then
+            FM.AcceptPick("813")
+        else
+            FM.SaveSetPick("813", { n = 5, from = "craft", added = true, pos = 1, since = env.clock, at = env.clock, held = 0 })
+        end
+        by, out = Plan(FM, env, rows)
+        H.eq(Waiting(out), "813", how .. ": (it waits)")
+        local units, buys = 0, {}
+        for _, p in ipairs(out.picks) do
+            if not p.extra then units, buys[p.key] = units + p.runs, FM.PickBuysOf(p, "900") end
+        end
+        -- the 3 units you hold count once, a unit costs 1000, a station 2000
+        H.eq(math.floor(out.pickNeed + 0.5), (units - 3) * 1000 + 2 * 2000, how .. ": the gold of all, the waiting one's too")
+        H.eq(out.pickNeed <= out.pickBudget, true, how .. ": within the budget")
+        H.eq(buys["813"] > 0, true, how .. ": its materials are bought")
+        for _, p in ipairs(out.picks) do
+            for _, t in ipairs(p.mats and p.mats["900"] and p.mats["900"].taken or {}) do
+                H.eq(out.picks[t.rank] ~= nil, true, how .. ": pick #" .. t.rank .. " that uses them is one of the list")
+            end
+        end
+    end
+end)
+
+H.test("one station: two accepted groups: the better one stays, the same over ten plans, also when prices move a little", function()
+    for _, better in ipairs({ SEWING, TANNING }) do
+        local FM, env = Setup()
+        Follow(FM)
+        local other = better == SEWING and TANNING or SEWING
+        local rows = { Craft(FM, "811", other, 12000), Craft(FM, "812", better, 11000), Craft(FM, "813", better, 11000) }
+        for i, row in ipairs(rows) do
+            FM.SaveSetPick(row.key, { n = 3, from = "craft", pos = i, since = env.clock, at = env.clock })
+        end
+        local _, out = Plan(FM, env, rows)
+        H.same({ In(out), Waiting(out) }, { "812 813", "811" }, "together they bring more")
+        for i = 1, 10 do
+            env.clock = env.clock + 600
+            rows[1] = Craft(FM, "811", other, 12000 + i * 700)
+            if i == 4 then H.eq(FM.AcceptPick("812"), true, "(accepted on the way)") end
+            _, out = Plan(FM, env, rows)
+            H.same({ In(out), Waiting(out) }, { "812 813", "811" }, "plan " .. i)
+        end
+        -- crafted at its station: it stays also against a much better one
+        FM.CraftedSince = function(key) return key == "812" and 1 or 0 end
+        rows[1] = Craft(FM, "811", other, 60000)
+        _, out = Plan(FM, env, rows)
+        H.same({ In(out), Waiting(out) }, { "812 813", "811" }, "begun: it stays until it is done")
+    end
+end)
+
+H.test("one station: a pick you froze, added or set keeps to it as well; unfrozen or emptied it is one like any other", function()
+    for _, how in ipairs({ "froze", "added" }) do
+        local FM, env, rows, out, _, chat = Evening()
+        FM.AcceptPick("811")
+        if how == "froze" then
+            H.same({ FM.FreezePick("813") }, { true }, "frozen")
+            H.eq(chat[1], "Recipe 813 waits for its Tanning Rack: place it at the earliest 1 hour after the Sewing Machine.", "the chat")
+        else
+            FM.SaveSetPick("813", { n = 2, from = "craft", added = true, pos = 1, since = env.clock, at = env.clock, held = 0 })
+            H.same({ FM.ReplanPicks("813", out.view) }, { true }, how)
+        end
+        H.eq(Waiting(out), "813", how .. ": it waits")
+        local by, new = Plan(FM, env, rows)
+        H.same({ Waiting(new), (In(new):find("811", 1, true)) }, { "813", 1 }, how .. ": in a new plan too")
+        if how == "froze" then
+            H.same({ FM.UnfreezePick("813") }, { true }, "unfrozen")
+            Later(FM, env, 0)
+            local p = PickOf(new, "813")
+            H.same({ p.extra, p.waits, FM.CampLater(p) ~= nil, new.pickExtra["813"] }, { true, nil, true, true }, "out of scope, with the same words")
+            local need = 0
+            for _, q in ipairs(new.picks) do if not q.extra then need = need + (q.frozenNeed or q.invest) end end
+            H.eq(math.abs(new.pickNeed - need) < 1, true, "its gold is free")
+        else
+            FM.SaveSetPick("813", nil)
+            FM.ReplanPicks("813", new.view)
+            H.eq(PickOf(new, "813"), nil, how .. ": emptied, it leaves")
+        end
+        by = Plan(FM, env, rows)
+        H.eq(by["813"].extra, true, how .. ": the next plan has it out of scope")
+    end
+end)
+
+H.test("one station: your number on a pick out of scope leaves it there, with the same words", function()
+    local FM, env, rows, out = Evening()
+    H.same({ FM.SetPickAmount("813", 2) }, { true }, "set")
+    for _ = 1, 2 do
+        local p = PickOf(out, "813")
+        H.same({ p.extra, p.waits, p.amount, p.outNotes }, { true, nil, 2, 3 }, "out of scope, not accepted")
+        H.same({ Plain(p.reasons[1][2]), p.reasons[3][2] }, { FIRST:format("a Tanning Rack", "you place", "Sewing Machine", "picks #1 and #2"), FM.PICK_AMOUNT_OUT }, "its lines")
+        out = select(2, Plan(FM, env, rows))
+    end
+    H.same({ FM.SetPickAmount("813", nil) }, { true }, "reset")
+    H.eq(PickOf(out, "813").reasons[1][2], FIRST:format("a Tanning Rack", "you place", "Sewing Machine", "picks #1 and #2"), "the same without it")
+    H.eq(FM.AcceptPick("813"), true, "accepted")
+    H.same({ Waiting(out), #Lines(PickOf(out, "813"), "Later") }, { "813", 1 }, "now it waits, its text once")
+end)
+
+H.test("one station: accepted while the first station has only the plan's own picks: the next plan goes by yours", function()
+    local FM, env, rows, out = Evening()
+    local waits = {}
+    FM.PlanWait = function(why) waits[#waits + 1] = why end
+    FM.AcceptPick("813")
+    H.same({ Waiting(out), waits }, { "813", { FM.CAMP_CLASH } }, "it waits, and Refresh would change that")
+    out = select(2, Plan(FM, env, rows))
+    H.same({ In(out), Waiting(out), PickOf(out, "811").extra }, { "813 814", "", true }, "your pick's station decides")
+end)
+
+H.test("one station: another character's picks wait by that character's stations and cooldown", function()
+    local FM, env = Setup()
+    local _, chat = Follow(FM)
+    FM.GetSettings().tableChar = "all"
+    local rows = { Craft(FM, "811", TANNING, 16000), Craft(FM, "812", SEWING, 14000, "Bankalt"), Craft(FM, "813", OVEN, 13000, "Bankalt") }
+    local by, out = Plan(FM, env, rows)
+    H.eq(In(out), "811 812", "(yours and Bankalt's)")
+    FM.AcceptPick("812")
+    FM.AcceptPick("813")
+    H.same({ In(out), Waiting(out) }, { "811 812", "813" }, "Bankalt's second one waits")
+    H.eq(chat[1], "Recipe 813 waits for its Iron Oven: place it at the earliest 1 hour after the Sewing Machine.", "the chat")
+    by, out = Plan(FM, env, rows)
+    H.eq(FM.CampLater(by["813"]), FIRST:format("an Iron Oven", "Bankalt places", "Sewing Machine", "pick #" .. by["812"].rank), "its text")
+    FM.StationCast(1307395) -- your own Tanning Rack
+    H.eq(FM.CampLater(by["813"]), FIRST:format("an Iron Oven", "Bankalt places", "Sewing Machine", "pick #" .. by["812"].rank), "your hour is not Bankalt's")
+    FM.R().stationPlaced.Bankalt = { [SEWING] = FM.Now() - 600 }
+    H.eq(FM.CampLater(by["813"]), From(FM, env, "an Iron Oven", 3000, SEWING, 600, "Bankalt"), "Bankalt placed it")
+end)
+
+H.test("one station: a pick whose material alone needs another station waits too, one that needs two itself stays with the note", function()
+    local FM, env = Setup()
+    local rows = { Craft(FM, "811", SEWING, 16000), Cured(FM, Craft(FM, "812", nil, 15000), TANNING, 1) }
+    for i, key in ipairs({ "811", "812" }) do FM.SaveSetPick(key, { n = 2, from = "craft", pos = i, since = env.clock, at = env.clock }) end
+    local by, out = Plan(FM, env, rows)
+    H.same({ In(out), Waiting(out) }, { "811", "812" }, "nobody sells the hides: it cures them at a rack, later")
+    H.eq(FM.CampLater(by["812"]), FIRST:format("a Tanning Rack", "you place", "Sewing Machine", "pick #1"), "its text")
+    H.eq(by["812"].mats[CURED].craft, 2, "it cures them")
+    -- waiting for the rack its hides need as well: cured there, also while the cooldown runs
+    rows[2] = Cured(FM, Craft(FM, "812", TANNING, 15000), TANNING, 1, 4000)
+    for _, ago in ipairs({ false, 600 }) do
+        if ago then Placed(FM, FM.PlayerName(), SEWING, ago) end
+        by, out = Plan(FM, env, rows)
+        H.same({ Waiting(out), by["812"].mats[CURED].craft }, { "812", 2 }, "its hides at the same rack")
+    end
+    FM, env = Setup()
+    rows = { Cured(FM, Craft(FM, "811", SEWING, 16000), TANNING, 1) }
+    FM.SaveSetPick("811", { n = 2, from = "craft", pos = 1, since = env.clock, at = env.clock })
+    by, out = Plan(FM, env, rows)
+    H.same({ In(out), #Lines(by["811"], "Camp features share a 1 hour cooldown") }, { "811", 1 }, "one pick, two stations: it stays, with the note")
 end)
 
 ---------------------------------------------------------------- a material crafted at a station (FRV-1003)
@@ -737,11 +1016,11 @@ H.test("camp station: over random rows no plan's own picks need two stations of 
         end
         for _, p in ipairs(out.picks) do
             local name = p.kind == "craft" and p.row.craft.stations and p.row.craft.stations[1].name
-            local note = Lines(p, "shared cooldown")[1]
+            local note = Lines(p, "1 hour")[1]
             if p.extra and name and at[p.char or "me"] and at[p.char or "me"] ~= name then
                 left = left + 1
-                H.eq(note, "Not in the plan: " .. SHARED:format(FM.StationName(name), FM.StationName(at[p.char or "me"])) .. ".",
-                    "round " .. round .. ", " .. p.key)
+                local text = FIRST:format(FM.StationName(name), p.char and p.char .. " places" or "you place", at[p.char or "me"], "")
+                H.eq(tostring(note):sub(1, #text - 2), text:sub(1, -3), "round " .. round .. ", " .. p.key)
             elseif note then
                 error("round " .. round .. ", " .. p.key .. ": names a station the plan does not use: " .. note)
             end
@@ -751,6 +1030,111 @@ H.test("camp station: over random rows no plan's own picks need two stations of 
     H.eq(plans == 60 and two > 30 and left > 20, true, string.format("(it had cases: %d plans, %d with a station, %d left out)", plans, two, left))
 end)
 
+-- FRV-1215: the same with picks of yours: accepted, frozen, added, with your number, crafted at, a station placed or its hour over
+H.test("one station: over random plans with picks of yours no character ever has two stations, and each that waits says why", function()
+    local seed = 1215
+    local function Rnd(n)
+        seed = (seed * 16807) % 2147483647
+        return seed % n + 1
+    end
+    local SPELLS = { 1307391, 1307395 }
+    local count = { waits = 0, back = 0, plans = 0, edits = 0, yours = 0 }
+    for round = 1, 40 do
+        local FM, env, held = Setup(round % 2 == 0)
+        local made = Follow(FM)
+        local me = FM.PlayerName()
+        FM.GetSettings().tableChar = "all"
+        env.GetMoney = function() return ({ 60000, 300000, 3000000 })[round % 3 + 1] end
+        local rows, stations, out = {}, { SEWING, TANNING, OVEN }, nil
+        for i = 1, 5 + Rnd(6) do
+            rows[i] = Craft(FM, tostring(810 + i), stations[Rnd(4)], 4000 + Rnd(16000), Rnd(4) == 1 and "Bankalt" or nil)
+        end
+        if Rnd(3) == 1 then held["900"] = Rnd(20) end
+        local price = { [SEWING] = Rnd(9000), [TANNING] = Rnd(9000), [OVEN] = Rnd(9000) }
+        local function Check(what, new)
+            what = "round " .. round .. ", " .. what
+            local at, seen, before, need, expected, n = {}, {}, "plan", 0, 0, 0
+            for i, p in ipairs(out.picks) do
+                local mine = p.frozen or p.amountSet
+                H.eq(p.rank, i, what .. ": its number")
+                H.eq(seen[p.key], nil, what .. ": once in the list")
+                seen[p.key] = true
+                local group = p.extra and "extra" or p.waits and "waits" or "plan"
+                H.eq(group == "plan" and before ~= "plan" or group == "waits" and before == "extra", false, what .. ": in its section")
+                before = group
+                local who, names = FM.CampNeeds(FM.CampCraftOf(p))
+                if group == "plan" and not p.done and names[1] then
+                    H.eq(names[2], nil, what .. ": one station a pick")
+                    H.eq(at[who] == nil or at[who] == names[1], true, what .. ": " .. tostring(at[who]) .. " and " .. names[1])
+                    at[who] = names[1]
+                end
+                if group == "waits" then
+                    count.waits = count.waits + 1
+                    H.eq(mine and true or false, true, what .. ": only yours wait")
+                    H.eq(p.waits.need, names[1], what .. ": for its station")
+                    H.eq(#Lines(p, "Later: needs") + #Lines(p, "Later: finish"), 1, what .. ": it says why")
+                elseif mine then
+                    count.yours = count.yours + 1
+                    if group == "plan" then H.eq(#Lines(p, "Later"), 0, what .. ": not of one in the plan") end
+                end
+                if group ~= "extra" and not p.done then
+                    local gold, _, earns = FM.LinkedTotals(p, FM.PlanLinks(out))
+                    need, expected, n = need + gold, expected + (p.waits and 0 or earns), n + (p.waits and 0 or 1)
+                end
+                H.eq(out.pickExtra[p.key] or false, group ~= "plan", what .. ": its section on other tabs")
+            end
+            -- (what was crafted since changes them with the next plan or edit)
+            H.eq(not new or out.pickPlan == n, true, what .. ": the number of picks")
+            if new then -- (tools/check_saved.lua on the same plan)
+                SavedCheck.Plan(what, out, { Bad = function(_, text) H.eq(text, "", "the check of a saved plan") end, Note = function() end })
+            end
+            H.eq(not new or math.abs(out.pickNeed - need) < 1 and math.abs(out.pickExpected - expected) < 1, true, what .. ": the totals")
+        end
+        local function New(what)
+            local waited = out and Waiting(out) or ""
+            out = select(2, Plan(FM, env, rows, price))
+            count.plans = count.plans + 1
+            Check(what, true)
+            return waited
+        end
+        New("the first plan")
+        for step = 1, 8 do
+            local p = out.picks[Rnd(math.max(1, #out.picks))]
+            local what = Rnd(7)
+            if p and p.kind == "craft" and what <= 4 then
+                if what == 1 then
+                    FM.AcceptPick(p.key)
+                elseif what == 2 then
+                    FM.FreezePick(p.key)
+                elseif what == 3 and not p.frozen then
+                    FM.SaveSetPick(p.key, { n = Rnd(6), from = "craft", added = true, pos = 1, since = env.clock, at = env.clock, held = 0 })
+                    FM.ReplanPicks(p.key, nil, nil)
+                elseif what == 4 and not p.frozen and p.amountEdit then
+                    FM.SetPickAmount(p.key, Rnd(6))
+                end
+                count.edits = count.edits + 1
+            elseif what == 5 then
+                FM.StationCast(SPELLS[Rnd(2)])
+            elseif what == 6 and p and p.frozen and p.target then
+                made[p.key] = Rnd(2) == 1 and p.target or 1
+            end
+            local waited = Waiting(out)
+            Later(FM, env, Rnd(3) == 1 and 3600 or Rnd(20) * 60)
+            if waited ~= "" and Waiting(out) ~= waited then count.back = count.back + 1 end
+            Check("step " .. step .. " (" .. what .. ")")
+            if Rnd(2) == 1 then
+                local again = New("a new plan after step " .. step)
+                local first = In(out)
+                again = Waiting(out)
+                New("made again after step " .. step)
+                H.same({ In(out), Waiting(out) }, { first, again }, "round " .. round .. ", step " .. step .. ": the same plan again")
+            end
+        end
+    end
+    H.eq(count.waits > 100 and count.back >= 5 and count.yours > 200, true, string.format("(it had cases: %d plans, %d edits, %d of yours, %d waiting, %d times one came or went)",
+        count.plans, count.edits, count.yours, count.waits, count.back))
+end)
+
 -- FRV-1003, FRV-1004: rows with materials crafted at a station, slow crafts, stations that stand, cooldowns and picks of yours
 H.test("material's station and time: over random rows one station of a character, within its time, each crafted material with its station", function()
     local seed = 1003
@@ -758,7 +1142,7 @@ H.test("material's station and time: over random rows one station of a character
         seed = (seed * 16807) % 2147483647
         return seed % n + 1
     end
-    local mats, full, yours = 0, 0, 0
+    local mats, full, yours, late = 0, 0, 0, 0
     for round = 1, 80 do
         local FM, env, held = Setup(round % 2 == 0)
         local me = FM.PlayerName()
@@ -777,20 +1161,23 @@ H.test("material's station and time: over random rows one station of a character
         if cooldown then Placed(FM, me, stations[Rnd(3)], Rnd(50) * 60) end
         if Rnd(4) == 1 then held[stations[Rnd(3)]] = 1 end
         if Rnd(3) == 1 then
-            FM.SaveSetPick("811", { n = 1 + Rnd(12), from = "craft", pos = 1, since = env.clock, at = env.clock })
+            for i = 1, Rnd(3) do -- (several of them: other stations wait, FRV-1215)
+                FM.SaveSetPick(tostring(810 + i), { n = 1 + Rnd(12), from = "craft", pos = i, since = env.clock, at = env.clock })
+            end
             yours = yours + 1
         end
         local _, out = Plan(FM, env, rows, { [SEWING] = Rnd(30000), [TANNING] = Rnd(30000), [OVEN] = Rnd(30000) }, ({ "ppg", "optimized", "pph" })[Rnd(3)])
         local at, own, secs, got = {}, {}, {}, {}
         for _, p in ipairs(out.picks) do
             local who, what = p.char or me, "round " .. round .. ", " .. p.key
-            for _, s in ipairs(p.kind == "craft" and not p.extra and p.stations or {}) do
+            local of = p.kind == "craft" and not p.extra and p.stations or {}
+            if p.waits then late = late + 1 end
+            for i, s in ipairs(of) do
                 local stands = who == me and FM.StationPlaced(s.key)
-                if not stands then
-                    if not p.amountSet then
-                        H.eq(at[who] == nil or at[who] == s.name, true, what .. ": " .. tostring(at[who]) .. " and " .. s.name)
-                        H.eq(who == me and cooldown, false, what .. ": a station to place while the cooldown runs")
-                    end
+                if not stands and not p.waits then
+                    -- (one of yours whose recipe and material need two stations stays with both)
+                    H.eq(at[who] == nil or at[who] == s.name or p.amountSet and i > 1, true, what .. ": " .. tostring(at[who]) .. " and " .. s.name)
+                    H.eq(who == me and cooldown and not p.amountSet, false, what .. ": a station to place while the cooldown runs")
                     at[who] = at[who] or s.name
                 end
                 local id = who .. "@" .. s.name
@@ -823,7 +1210,8 @@ H.test("material's station and time: over random rows one station of a character
             H.eq(secs[id] <= room + 0.001, true, string.format("round %d, %s: %d s of %d", round, id, secs[id], room))
         end
     end
-    H.eq(mats > 20 and full > 8 and yours > 10, true, string.format("(it had cases: %d materials, %d ended by the time, %d of yours)", mats, full, yours))
+    H.eq(mats > 20 and full > 8 and yours > 10 and late > 5, true,
+        string.format("(it had cases: %d materials, %d ended by the time, %d of yours, %d waiting)", mats, full, yours, late))
 end)
 
 -- What a plan judged before is used again only while nothing it read changed (FRV-770): the stations and their time too
@@ -1016,4 +1404,126 @@ H.test("material's station, a held plan: the cooldown starts by another station:
     H.eq(FM.trade.pickAt ~= at, true, "no rack for an hour: a new plan")
     H.eq(#((Vest() or {}).stations or {}), 0, "without the rack")
     H.eq(((Vest() or { mats = {} }).mats[M.CURED] or {}).craft or 0, 0, "that cures nothing")
+end)
+
+---------------------------------------------------------------- one station a plan, in the whole AddOn (FRV-1215)
+
+-- The vest is made at a Tanning Rack, the belt at a Sewing Machine; saved: the data of the session before
+local function LoadTwo(saved, keep, clock)
+    local files = {}
+    for _, file in ipairs(W.FILES) do
+        files[#files + 1] = file
+        if file == "trade/sources/" then files[#files + 1] = "trade/RequirementData.lua" end
+    end
+    files[#files + 1] = H.MARKET_TABLE
+    local FM, env = M.Load(files, saved and function(env) env.ForeverMarketDB = saved end or nil)
+    for key, value in pairs(keep or {}) do FM.R()[key] = value end
+    env.clock = clock or env.clock
+    local recipes = env.ForeverArtisanLeatherworkingDB.chars["Tester--0000000A"].recipes
+    recipes["Vest"].tools, recipes["Belt"].tools = { { name = "Tanning Rack" } }, { { name = "Sewing Machine" } }
+    for key, name in pairs({ [TANNING] = "Tanning Rack", [SEWING] = "Sewing Machine" }) do
+        recipes[name] = { id = 1263000 + tonumber(key) % 100, itemId = tonumber(key), learned = false, group = "Camping", name = name,
+            reagents = { { id = tonumber(M.LEATHER), n = 5 } } }
+        FM.R().names[key] = name
+        FM.R().last.fp[key] = require("fixtures").Fingerprint({ owner = "x1", count = 1, buyout = 500, band = 3 })
+    end
+    FM.R().names[M.CURED] = "Cured Leather"
+    FM.TableShown = function() return true end
+    env.C_Timer.NewTicker = env.C_Timer.NewTicker or function() return { Cancel = function() end } end
+    env.FireEvent("PLAYER_LOGIN")
+    if not saved then M.Settle(FM, env) end -- (what the login does later comes before the first plan)
+    FM.RequestPass(saved and "login" or "refresh")
+    M.Settle(FM, env)
+    return FM, env
+end
+
+H.test("one station: a plan that is held and the plan after a /reload keep the pick that waits; the hour over it is back", function()
+    local FM, env = LoadTwo()
+    local me = FM.PlayerName()
+    local first, second
+    for _, p in ipairs(FM.trade.picks) do
+        if p.key == M.VEST or p.key == M.BELT then
+            if p.extra then second = second or p.key else first = first or p.key end
+        end
+    end
+    H.eq(first ~= nil and second ~= nil, true, "(one is in the plan, the other out of scope)")
+    local need = first == M.VEST and "Sewing Machine" or "Tanning Rack"
+    H.same({ FM.AcceptPick(first), FM.AcceptPick(second) }, { true, true }, "both accepted")
+    H.eq(Waiting(FM.trade), second, "the other waits")
+    local at = FM.trade.pickAt
+    local function Held(what)
+        env.clock = env.clock + 30
+        FM.RequestPass("mail")
+        M.Settle(FM, env)
+        H.eq(FM.trade.pickAt, at, what .. ": (the plan is held)")
+        H.same({ Waiting(FM.trade), PickOf(FM.trade, second).waits.need }, { second, need }, what .. ": it waits")
+        H.eq(#Lines(PickOf(FM.trade, second), "Later: needs"), 1, what .. ": with its text")
+    end
+    Held("not placed")
+    H.eq(FM.StationCast(first == M.VEST and 1307395 or SEW_SPELL), true, "(the first station placed)")
+    Held("placed")
+    -- /reload
+    env.FireEvent("PLAYER_LOGOUT")
+    local function Copy(v)
+        if type(v) ~= "table" then return v end
+        local out = {}
+        for k, x in pairs(v) do out[k] = Copy(x) end
+        return out
+    end
+    local text = FM.CampLater(PickOf(FM.trade, second))
+    H.eq(text:find("You placed the " .. (first == M.VEST and "Tanning Rack" or "Sewing Machine"), 1, true) ~= nil, true, text)
+    FM, env = LoadTwo(Copy(env.ForeverMarketDB), Copy(FM.R()), env.clock)
+    H.eq(FM.trade.pickAt, at, "(the saved plan)")
+    H.same({ Waiting(FM.trade), PickOf(FM.trade, second).frozen, FM.trade.pickExtra[second] }, { second, true, true }, "it waits after the /reload")
+    H.eq(FM.CampLater(PickOf(FM.trade, second)), text, "with the same time")
+    -- Refresh, with the hour still running
+    env.clock = env.clock + 1200
+    FM.RequestPass("refresh")
+    M.Settle(FM, env)
+    H.eq(Waiting(FM.trade), second, "a new plan too")
+    -- the hour over, the first one crafted
+    env.clock = env.clock + 2400
+    FM.R().stationPlaced[me] = { [first == M.VEST and TANNING or SEWING] = FM.Now() - 3601 }
+    local Made = FM.PickDone
+    FM.PickDone = function(p) return p.key == first or Made(p) end
+    FM.CampFollow()
+    M.Settle(FM, env)
+    H.same({ Waiting(FM.trade), PickOf(FM.trade, second).extra, PickOf(FM.trade, second).frozen }, { "", nil, true }, "back in the plan")
+end)
+
+H.test("one station: in the table the pick that waits is the first one out of scope, its row starts with when it can be made", function()
+    local FM = LoadTwo()
+    local first, second
+    for _, p in ipairs(FM.trade.picks) do
+        if p.key == M.VEST or p.key == M.BELT then
+            if p.extra then second = second or p.key else first = first or p.key end
+        end
+    end
+    local function Shown()
+        local list = {}
+        for _, row in ipairs(FM.TableUI.BuildRows(FM.TableUI.TAB_BY_ID.picks)) do
+            if row.section or not row.stepsOf then list[#list + 1] = row.section or row.key end
+        end
+        return list
+    end
+    local function Extra(list)
+        for i, what in ipairs(list) do if what == "extra" then return i end end
+    end
+    -- one of the plan's own that is out for its station: the same words in its row
+    local p = PickOf(FM.trade, second)
+    local text = FM.CampLater(p)
+    H.eq(text:find("Later: needs a", 1, true), 1, "(its text)")
+    H.eq(Plain(FM.PickStepsText(p)):find(text, 1, true), 1, "not accepted: its row")
+    FM.AcceptPick(first)
+    FM.AcceptPick(second)
+    local rows = Shown()
+    H.eq(rows[Extra(rows) + 1], second, "the first one of its section")
+    H.eq(rows[1], "plan", "(the plan's section before it)")
+    p = PickOf(FM.trade, second)
+    text = FM.CampLater(p)
+    H.eq(Plain(FM.PickStepsText(p)):find("Frozen: " .. text, 1, true), 1, "accepted: its row")
+    H.eq(Plain(FM.PickStepsText(p)):sub(#("Frozen: " .. text) + 2):find("^%u"), 1, "(its first step a sentence of its own)")
+    H.eq(Plain(FM.PickStepsText(PickOf(FM.trade, first))):find("Later", 1, true), nil, "none in the plan's row")
+    local reasons = FM.CampReasons(p)
+    H.same({ Plain(reasons[1][2]), Plain(reasons[2][2]):find("someone else placed", 1, true) ~= nil }, { text, true }, "the tooltip's first lines")
 end)

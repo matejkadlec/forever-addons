@@ -90,7 +90,7 @@ function FM.StationTimeNotes(picks)
     local all, of = {}, {}
     local function Each(fn)
         for _, p in ipairs(picks) do
-            if (p.frozen or p.amountSet) and not p.extra and not p.done and type(p.campSecs) == "table" then
+            if (p.frozen or p.amountSet) and not p.extra and not p.waits and not p.done and type(p.campSecs) == "table" then
                 local now = p.frozen and (FM.CampShown(p) or EMPTY)
                 for id, secs in pairs(p.campSecs) do
                     secs = now and math.min(secs, now[id] or 0) or secs
@@ -116,14 +116,15 @@ function FM.StationTimeNotes(picks)
     end)
 end
 
--- When a character (nil: yours) placed its last camp feature, epoch seconds; nil when none is known (FM.CampCooldownLeft)
+-- When a character (nil: yours) placed its last camp feature, epoch seconds, and its item key; nil when none is known
+-- (FM.CampCooldownLeft)
 function FM.StationLast(char)
-    local last
-    for _, at in pairs(Placed(char)) do
+    local last, item
+    for key, at in pairs(Placed(char)) do
         at = tonumber(at)
-        if at and (not last or at > last) then last = at end
+        if at and (not last or at > last) then last, item = at, tostring(key) end
     end
-    return last
+    return last, item
 end
 
 -- A cast of yours: the one that places a station (FM.CAMP_USE, trade/RequirementData.lua)? Returns whether it was
@@ -133,6 +134,7 @@ function FM.StationCast(spell)
     local mine = Placed(nil, true)
     if mine ~= EMPTY then mine[tostring(item)] = FM.Now() end
     if FM.SnipeFollowStock then FM.SnipeFollowStock() end -- (one stands: the sniper buys nothing more for it, FRV-1064)
+    if FM.CampFollow then FM.CampFollow() end -- (which of your picks wait now, FRV-1215)
     if FM.trade and FM.TableAnyShown() and FM.RefreshTable then FM.RefreshTable() end
     return true
 end

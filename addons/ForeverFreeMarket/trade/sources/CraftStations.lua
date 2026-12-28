@@ -335,7 +335,7 @@ function FM.CampCooldownLeft(char)
     local at = FM.StationLast and FM.StationLast(char)
     local since = at and FM.Now() - at
     if not since or since < 0 or since >= (none and SHORTEST or COOLDOWN) then return nil end
-    return COOLDOWN - since
+    return COOLDOWN - since, true
 end
 end
 
@@ -381,8 +381,8 @@ end
 -- plan that craft (Craft and sell, Craft and wait, a recipe to learn; not a Stock pick, a flip, a resell, a pick out of
 -- scope or a completed one, FRV-1006), and of the materials they craft (FRV-1003, FM.CampWith), in the plan's order, each
 -- character's on their own: the cooldown is the one's who places it (FRV-952). leftOf(char): the seconds its cooldown still
--- runs (FM.CampCooldownLeft; nil: not told). The lines are orange notes marked camp; a pick's earlier ones go first (a frozen pick keeps its lines, FRV-404). Since FRV-952 a plan's own picks need one station a
--- character, so two different ones are yours: picks you accepted, froze, added or set
+-- runs (FM.CampCooldownLeft; nil: not told). The lines are orange notes marked camp; a pick's earlier ones go first (a frozen pick keeps its lines, FRV-404). Since
+-- FRV-1215 the picks of a plan need one station a character, so two different ones are one pick's: its recipe's and a material's
 function FM.AddCampNotes(picks, leftOf)
     local lists, order = {}, {}
     for i, p in ipairs(picks) do
@@ -391,7 +391,7 @@ function FM.AddCampNotes(picks, leftOf)
             if type(reasons[k]) == "table" and reasons[k].camp then table.remove(reasons, k) end
         end
         local craft = type(p.row) == "table" and p.row.craft
-        if not p.extra and not p.done and (p.kind == "craft" or p.kind == "wait" or p.kind == "learn") and type(craft) == "table" then
+        if not p.extra and not p.waits and not p.done and (p.kind == "craft" or p.kind == "wait" or p.kind == "learn") and type(craft) == "table" then
             local who, names = FM.CampToPlace(FM.CampWith(craft, p))
             if names[1] then
                 if not lists[who] then

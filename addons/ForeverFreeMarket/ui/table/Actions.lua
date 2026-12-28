@@ -326,7 +326,8 @@ local function ShowPickMenu(button, row, tab)
                 "Unfreeze this plan", "The pick updates again from the next plan on (" .. FM.NextPlanText() .. "); what is done already counts on.")
         else
             Tip(Add("Freeze this plan", function() Failed("freeze the plan of", pick, FM.FreezePick(key)) end), "Freeze this plan",
-                pick.extra and "Takes this pick into the plan and keeps it as shown. The plan's last picks make room for it if your budget needs it."
+                pick.campLater and "Keeps this pick as shown. It joins the plan once its crafting station can be placed."
+                or pick.extra and "Takes this pick into the plan and keeps it as shown. The plan's last picks make room for it if your budget needs it."
                 or ("Keeps this pick exactly as shown: its amount, Invest, Expected and steps. The other picks keep updating; "
                     .. "it still counts in the budget."))
         end

@@ -528,11 +528,13 @@ local function BuildRows(tab, lookup, v)
     end)
     if tab.picks then
         -- two sections, each sorted on its own: the plan, then good picks outside it; every pick takes two
-        -- lines: its numbers, then its steps (listPos = its place in the shown list, for the footer)
-        local plan, extra = {}, {}
+        -- lines: its numbers, then its steps (listPos = its place in the shown list, for the footer). Yours that wait for
+        -- their crafting station are the first ones outside (FRV-1215)
+        local plan, extra, waiting = {}, {}, 0
         for _, pick in ipairs(out) do
-            local list = pick.extra and extra or plan
-            list[#list + 1] = pick
+            local list = (pick.extra or pick.waits) and extra or plan
+            if pick.waits and not pick.extra then waiting = waiting + 1 end
+            table.insert(list, pick.waits and not pick.extra and waiting or #list + 1, pick)
         end
         local lines, pos = {}, 0
         for _, section in ipairs({ { id = "plan", list = plan }, { id = "extra", list = extra } }) do

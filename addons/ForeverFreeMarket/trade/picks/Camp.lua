@@ -15,17 +15,20 @@ local table_sort = table.sort
 local table_concat = table.concat
 
 local COUNT, EMPTY, M, Name = PP.COUNT, PP.EMPTY, PP.M, PP.Name
+local ORANGE = PP.ORANGE
 
 ---------------------------------------------------------------- one camp station a character (FRV-952)
 -- Every camp feature shares one cooldown of an hour (FM.CampCooldownLeft) and stands 15 minutes once placed, so what one
--- character crafts in one go can need at most one crafting station it has to place. The plan's own picks keep to that:
+-- character crafts in one go can need at most one crafting station it has to place. A plan keeps to that:
 --   * each character that crafts places one station for the plan (P.camp.at): the one of your own picks there (accepted,
---     frozen, added or with your number, the first by its place), else the one whose picks together bring the most
+--     frozen, added or with your number; Decide below), else the one whose picks together bring the most
 --     (ChooseStations in FM.PlanPass), else the one the first pick that needs one brings with it
 --   * a candidate that needs another one (campOut: why, FM.CampWhy) is no pick of the plan: "Also good, but out of scope"
 --     says so, and only units of it you hold can be one, a Stock pick (FM.CampStock)
 --   * while the character's cooldown runs none that needs a station it has not placed is one
---   * your own picks are never kept out; two of them that need different stations keep FRV-523's note (FM.AddCampNotes)
+--   * your own picks that need another one wait for it (FRV-1215, pick.waits): shown out of scope, still yours, with their
+--     number, progress, materials and gold; they are back once their station can be placed and the first one's are done.
+--     One pick that needs two stations itself stays, with FRV-523's note (FM.AddCampNotes)
 -- FRV-1003: a material the plan would craft itself at a camp station counts as a pick's own recipe does (FM.CampMats): its
 -- station is the plan's one, or the material is bought. FRV-1004: what the picks craft at one station, their materials too,
 -- fits into the time it stands (FM.StationSeconds): yours first, which are never made smaller, then the plan's own.
@@ -119,7 +122,8 @@ function FM.CampMats(row, c)
             local why, other, gone
             if place[1] then
                 why, other = FM.CampWhy(made)
-                if mine and other then why, other = nil, nil end -- (your own pick: it goes to that station anyway)
+                -- (your own pick: it goes to that station anyway, one that waits for it once it is placed)
+                if mine and (other or c and c.waits) then why, other = nil, nil end
                 gone = why ~= nil or nil
                 if not why and brings and place[1] ~= brings then
                     why = string_format("needs %s, this pick uses %s (1 hour shared cooldown)", FM.StationName(s.name),
@@ -275,11 +279,16 @@ function FM.CampLeft(p, share, Left, mark)
     return next(secs) and secs or nil
 end
 
+-- The part of a pick's own crafts left to make by its progress now, and whether some are made since its plan
+local function ShareLeft(p)
+    local crafted, made = FM.PickProgress(p), tonumber(p.made) or 0
+    local since = crafted and crafted - (tonumber(p.base) or 0) or 0
+    return made > 0 and math_max(0, math_min(1, 1 - since / made)) or 1, since > 0
+end
+
 -- The same of a pick of the plan shown, by its progress now
 function FM.CampShown(p)
-    local crafted, made = FM.PickProgress(p), tonumber(p.made) or 0
-    local share = crafted and made > 0 and math_max(0, math_min(1, 1 - (crafted - (tonumber(p.base) or 0)) / made)) or 1
-    return FM.CampLeft(p, share, function(key, planned) return FM.CraftsLeft and FM.CraftsLeft(p, key) or planned end)
+    return FM.CampLeft(p, (ShareLeft(p)), function(key, planned) return FM.CraftsLeft and FM.CraftsLeft(p, key) or planned end)
 end
 
 -- What judging a craft reads of the plan's camp stations, in one text (FRV-770's kept looks)
@@ -332,22 +341,23 @@ function FM.CampCraftOf(p)
 end
 
 -- Why a craft can be no pick of the plan's own for the station its character would have to place, nil when it can. The
--- second value: whether another station of the plan is why
+-- second value: whether another station of the plan is why; the third: what it waits for (as pick.waits), for its text
+-- (FM.CampLater), nil for one that needs two
 function FM.CampWhy(craft)
     local who, names = FM.CampNeeds(craft)
     if not names[1] then return nil end
     local camp, need = PP.P.camp, FM.StationName(names[1])
-    local left = FM.CampCooldown(who)
+    local left, later = FM.CampCooldown(who), { char = who, need = names[1], first = camp.at[who] }
     if left then
         return string_format("needs %s: %s camp features are on cooldown for %d min", need, who == PP.P.me and "your" or who .. "'s",
-            math_ceil(left / 60))
+            math_ceil(left / 60)), false, later
     end
     if names[2] then
         return string_format("needs %s and %s, one character can place one an hour (shared cooldown)", need, FM.StationName(names[2]))
     end
     local at = camp.at[who]
     if not at or at == names[1] then return nil end
-    return string_format("needs %s, the plan uses %s (1 hour shared cooldown)", need, FM.StationName(at)), true
+    return string_format("needs %s, the plan uses %s (1 hour shared cooldown)", need, FM.StationName(at)), true, later
 end
 
 -- The same of a candidate: never of one that only lists units, a recipe to level for or your own pick (a plan that is held
@@ -358,7 +368,7 @@ function FM.CampOut(c)
 end
 
 function FM.CampMark(candidates)
-    for _, c in ipairs(candidates) do c.campOut, c.campOther = FM.CampOut(c) end
+    for _, c in ipairs(candidates) do c.campOut, c.campOther, c.campLater = FM.CampOut(c) end
 end
 
 -- The stations the candidates' own recipes need (none of the taken): P.camp.wanted
@@ -396,29 +406,469 @@ function FM.CampJoin(pick)
     return true
 end
 
--- The stations your own picks bring: the frozen ones and those with your number by their places (a plan that is held: then
--- its own by theirs), but those whose number ended in an earlier try (skip); then what the plan chose for the others
-function FM.CampFix(frozen, set, skip)
-    local list, camp = {}, PP.P.camp
-    for _, p in ipairs(frozen) do list[#list + 1] = { pos = p.frozenPos or 1, key = p.key, craft = FM.CampCraftOf(p) } end
-    for _, c in ipairs(set) do
-        if FM.CampCrafts(c.kind) and not (skip and skip[c.row.key]) and not (c.set.pin and FM.CampOut(c)) then
-            -- (a plan that is held: with the stations its picks craft their materials at, FRV-1003)
-            local craft = c.set.pin and FM.CampWith and FM.CampWith(c.row.craft, c.set.was) or c.row.craft
-            list[#list + 1] = { pos = c.set.pos or 1, key = c.row.key, craft = craft, pin = c.set.pin }
+---------------------------------------------------------------- your own picks: one station, the others wait (FRV-1215)
+-- Which station a character's picks go by (Decide), in this order:
+--   1. While its cooldown runs and the feature that began it is known: that one. Your picks that need another wait until it is
+--      over, also once the first one's are done
+--   2. In a new plan the one of your own picks. Do they need different ones: the one placed last for one of them, the one
+--      crafted at already, else the group whose Expected of what is left to craft, less the station's cost, is the highest.
+--      The group in the plan shown gives way only to one that brings KEEP more, so the choice does not change by the hour
+--   3. In a plan that is held (an edit, a light pass) the one its open picks need, whoever chose them; once none is open,
+--      that of the best group that waits
+-- pick.waits = { char = who places it, need = its station, first = the one the plan goes by (nil: not known) }: plain data, saved
+-- with the plan. Such a pick is one of the plan's for its materials, purchases and gold, and none for the number of picks,
+-- their Expected and their station. A pick of the plan's own that is kept out says the same (pick.campLater, as waits)
+local KEEP, HOUR = 0.1, 3600
+FM.CAMP_CLASH = "its picks need different crafting stations" -- why the next plan is another one (FM.PlanWait)
+FM.CAMP_LAST = 1000 -- the places of the picks that wait, until the plan has all of its own (FM.CampRanks)
+
+-- An entry of Decide's list joins it when its craft needs a station to place: e = { key, own, shown = in the plan shown, worth =
+-- its Expected left, started, since = when its crafts began to count (a new plan moves its planAt, not that), p or c }
+local function Enter(list, craft, e)
+    if not craft then return end
+    local who, names = FM.CampNeeds(craft)
+    if not names[1] then return end
+    e.who, e.need, e.all = who, names[1], {}
+    for _, s in ipairs(craft.stations) do -- (one that stands too)
+        if FM.IsCampStation(s) then e.all[tostring(s.key)] = s.name end
+    end
+    list[#list + 1] = e
+end
+
+-- What a pick says for Decide; was: the same one as the plan shown has it (nil: not there)
+local function Facts(p, was)
+    local share, started = ShareLeft(p)
+    return { key = p.key, own = (p.frozen or p.amountSet) and true or false, p = p, worth = (tonumber(p.expected) or 0) * share,
+        started = started, since = tonumber(p.since) or tonumber(p.planAt) or 0,
+        shown = was ~= nil and not was.extra and not was.waits }
+end
+
+-- The last camp feature a character placed, while its hour can still run: its item key and time
+local function LastPlaced(who)
+    local at, key
+    if FM.StationLast then at, key = FM.StationLast(who) end
+    if at and FM.Now() - at < HOUR then return key, at end
+    return nil
+end
+
+-- The stations of the entries, each character's by itself: { [who] = station }, { [who] = the entry that brings it }. Your
+-- own that need another one get e.waits. held: a plan that is held
+local function Decide(list, held)
+    local chars, at, by = {}, {}, {}
+    for i, e in ipairs(list) do
+        e.i, chars[e.who] = i, chars[e.who] or {}
+        table.insert(chars[e.who], e)
+    end
+    for who, all in pairs(chars) do
+        local left
+        if PP.P then left = FM.CampCooldown(who) else left = FM.CampCooldownLeft and FM.CampCooldownLeft(who) end
+        local placed = left and LastPlaced(who)
+        local Stays, first
+        if placed then
+            for _, e in ipairs(all) do first = first or e.all[placed] end
+            first = first or FM.GetName(placed)
+            Stays = function(e) return e.all[placed] ~= nil end
+        else
+            local groups, order, anyShown = {}, {}, false
+            local lastAt, lastKey
+            if FM.StationLast then lastAt, lastKey = FM.StationLast(who) end
+            for _, e in ipairs(all) do
+                local g = groups[e.need]
+                if not g then
+                    g = { name = e.need, i = e.i, worth = 0, shown = false, mine = false, placed = false, started = false }
+                    groups[e.need], order[#order + 1] = g, g
+                end
+                g.worth = g.worth + e.worth
+                g.shown, g.mine, g.started = g.shown or e.shown, g.mine or e.own, g.started or e.started
+                g.placed = g.placed or lastAt ~= nil and e.all[lastKey] == e.need and lastAt >= e.since
+                anyShown = anyShown or e.shown
+            end
+            for _, g in ipairs(order) do
+                g.kept = g.started and (g.shown or not anyShown)
+                if g.shown then g.worth = g.worth + KEEP * math.abs(g.worth) end
+            end
+            local rules = held and { "shown", "mine", "placed", "started" } or { "placed", "kept" }
+            table_sort(order, function(a, b)
+                for _, rule in ipairs(rules) do
+                    if a[rule] ~= b[rule] then return a[rule] end
+                end
+                if a.worth ~= b.worth then return a.worth > b.worth end
+                return a.i < b.i
+            end)
+            first = order[1].name
+            Stays = function(e) return e.need == first end
+        end
+        for _, e in ipairs(all) do
+            if Stays(e) then
+                if not at[who] then at[who], by[who] = e.need, e end
+            elseif e.own then
+                e.waits = { char = who, need = e.need, first = first }
+            end
         end
     end
-    for i, e in ipairs(list) do e.i = i end
-    table_sort(list, function(a, b)
-        if (a.pin or false) ~= (b.pin or false) then return not a.pin end
-        if a.pos ~= b.pos then return a.pos < b.pos end
-        return a.i < b.i
-    end)
-    for _, e in ipairs(list) do
-        local who, names = FM.CampNeeds(e.craft)
-        if names[1] and not camp.at[who] then camp.at[who], camp.by[who] = names[1], e.key end
+    return at, by
+end
+
+-- The entries of the plan shown; pick: one that is put into it now, in place of the one it has of the item
+local function ShownList(picks, pick)
+    local list, was = {}, nil
+    local function Add(p, old)
+        if not p.extra and not p.hiddenNow and not (p.done or FM.PickDone(p)) then Enter(list, FM.CampCraftOf(p), Facts(p, old)) end
     end
+    for _, p in ipairs(picks) do
+        if pick and p.key == pick.key then was = p else Add(p, p) end
+    end
+    if pick then Add(pick, was) end
+    return list
+end
+
+-- What a pick of yours that is put into the plan shown waits for (as pick.waits), nil: it is one of the plan
+function FM.CampWaiting(picks, pick)
+    local list = ShownList(picks, pick)
+    Decide(list, true)
+    for _, e in ipairs(list) do
+        if e.p == pick then return e.waits end
+    end
+    return nil
+end
+
+-- Your picks of the plan shown that wait and need not any more, or the other way round: { [item] = waits, or false }, and
+-- them in one text, nil for none
+function FM.CampMoved(picks)
+    local moved, text = {}, {}
+    local function Add(key, waits)
+        moved[key] = waits or false
+        text[#text + 1] = key .. (waits and " waits" or " back")
+    end
+    local list = ShownList(picks)
+    Decide(list, true)
+    local seen = {}
+    for _, e in ipairs(list) do
+        seen[e.key] = true
+        if e.own and (e.waits ~= nil) ~= (e.p.waits ~= nil) then Add(e.key, e.waits) end
+    end
+    -- (one that is done, or whose station stands now, needs none to place; one that is yours no more leaves, FM.CampLeave)
+    for _, p in ipairs(picks) do
+        if p.waits and not p.extra and not p.hiddenNow and not (seen[p.key] and (p.frozen or p.amountSet)) then Add(p.key) end
+    end
+    return moved, text[1] and table_concat(text, ", ") or nil
+end
+
+-- The stations of a plan being made: of your picks, the frozen ones and those with your number (set; a plan that is held:
+-- its own too) but those whose number ended in an earlier try (skip), then what the plan chose for the others. Yours that
+-- wait leave both lists. P.wait = { frozen = all your frozen picks, those in the plan first, set = the candidates that wait,
+-- picks = the picks that wait, a frozen one from the start, one with your number once it is judged }
+function FM.CampFix(frozen, set, skip, held)
+    local list, camp, shown = {}, PP.P.camp, {}
+    for _, p in ipairs(type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do shown[p.key] = p end
+    for _, p in ipairs(frozen) do Enter(list, FM.CampCraftOf(p), Facts(p, shown[p.key])) end
+    local plan = {}
+    for _, c in ipairs(set) do
+        local key, pin = c.row.key, c.set.pin
+        if FM.CampCrafts(c.kind) and not (skip and skip[key]) and not (pin and FM.CampOut(c)) then
+            local was = c.set.was or shown[key]
+            -- (one the plan shown does not have: by the profit of its row)
+            local e = was and Facts(was, was) or { worth = math_max(0, tonumber(c.row.profit) or 0) * (tonumber(c.left) or 1), since = PP.P.now }
+            e.key, e.own, e.c, e.p, e.since = key, not pin, c, nil, tonumber(c.set.since) or e.since
+            -- (a plan that is held: with the stations its picks craft their materials at, FRV-1003)
+            Enter(pin and plan or list, pin and FM.CampWith and FM.CampWith(c.row.craft, c.set.was) or c.row.craft, e)
+        end
+    end
+    for _, e in ipairs(plan) do list[#list + 1] = e end
+    local at, by = Decide(list, held)
+    for who, name in pairs(at) do camp.at[who], camp.by[who] = name, by[who].key end
     for who, name in pairs(camp.chosen) do camp.at[who] = camp.at[who] or name end
+    local wait, waits = { frozen = {}, set = {}, picks = {} }, {}
+    for _, e in ipairs(list) do waits[e.key] = e.waits end
+    for i = #frozen, 1, -1 do
+        local p = frozen[i]
+        if waits[p.key] then
+            p.waits = waits[p.key]
+            table.insert(wait.picks, 1, table.remove(frozen, i))
+        end
+    end
+    for i = #set, 1, -1 do
+        if waits[set[i].row.key] then
+            set[i].waits = waits[set[i].row.key]
+            table.insert(wait.set, 1, table.remove(set, i))
+        end
+    end
+    for _, p in ipairs(frozen) do wait.frozen[#wait.frozen + 1] = p end
+    for i, p in ipairs(wait.picks) do
+        p.frozenPos, wait.frozen[#wait.frozen + 1] = FM.CAMP_LAST + i, p
+    end
+    PP.P.wait = wait
+end
+
+-- What a pick with your number waits for, just judged: one of these, or one that crafts a material nobody sells at another
+-- station than the plan's (FM.CampMats, forced), which only that shows. nil: it takes its place in the plan
+function FM.CampJudged(c, pick)
+    if c.set.pin or c.waits then return c.waits end
+    local list = {}
+    if not select(2, FM.CampNeeds(c.row.craft or EMPTY))[1] then Enter(list, FM.CampCraftOf(pick), {}) end
+    local e = list[1]
+    if not e then return nil end
+    local first = PP.P.camp.at[e.who]
+    local placed = FM.CampCooldown(e.who) and LastPlaced(e.who)
+    if placed then
+        if e.all[placed] then return nil end
+        first = FM.GetName(placed)
+    end
+    return first and first ~= e.need and { char = e.who, need = e.need, first = first } or nil
+end
+
+-- Such a pick takes what it needs of the pass (Commit), and no place of the plan
+function FM.CampLate(pick, waits, Commit)
+    local list = PP.P.wait.picks
+    pick.waits, list[#list + 1] = waits, pick
+    Commit(pick, FM.CAMP_LAST + #list)
+end
+
+-- Your numbers that wait, before any pick of the plan's own takes gold or units (trial: only what they need, the caller
+-- undoes it). Judge and Failed: the pass's for a pick with your number. Returns their gold, and the same with the deposits
+function FM.CampLateSets(trial, Judge, Failed, Commit)
+    local P, gold, all = PP.P, 0, 0
+    local share, rateShare, ahead, tried = P.perPick, P.rateShare, P.goldAhead, P.tried
+    for _, c in ipairs(P.wait.set) do
+        local pick, reason = Judge(c)
+        if pick then
+            gold = gold + math_max(0, pick.invest or 0)
+            all = all + math_max(0, (pick.invest or 0) + (pick.deposit or 0))
+            if trial then Commit(pick, FM.CAMP_LAST) else FM.CampLate(pick, c.waits, Commit) end
+        elseif not trial then
+            Failed(c, reason)
+        end
+    end
+    P.perPick, P.rateShare, P.goldAhead, P.tried = share, rateShare, ahead, tried
+    return gold, all
+end
+
+-- The numbers of the picks that wait are known once the plan has all of its own (n): what they take of your units is named with
+-- them. picks: the plan's, whose materials say who takes how many (nil: the pass's own notes). A frozen pick's are as saved
+function FM.CampRanks(n, picks)
+    local function Set(list)
+        for _, t in ipairs(type(list) == "table" and list or EMPTY) do
+            if t.rank > FM.CAMP_LAST then t.wait = t.rank - FM.CAMP_LAST end
+            if t.wait then t.rank = n + t.wait end
+        end
+    end
+    if not picks then
+        for _, list in pairs(PP.P.taken) do Set(list) end
+        for i, p in ipairs(PP.P.wait.picks) do p.rank, p.frozenTaken = n + i, nil end
+    end
+    for _, p in ipairs(picks or EMPTY) do
+        for _, m in pairs(not p.frozen and type(p.mats) == "table" and p.mats or EMPTY) do Set(type(m) == "table" and m.taken) end
+    end
+end
+
+-- In the list of a plan those that wait come after the plan's picks, before those out of scope
+function FM.CampLast(picks)
+    local plan, wait, rest = {}, {}, {}
+    for _, p in ipairs(picks) do
+        local list = p.extra and rest or p.waits and wait or plan
+        list[#list + 1] = p
+    end
+    if not wait[1] then return end
+    local i = 0
+    for _, list in ipairs({ plan, wait, rest }) do
+        for _, p in ipairs(list) do
+            i = i + 1
+            picks[i] = p
+        end
+    end
+end
+
+-- A pick that waits and is yours no more (unfrozen): it is out of scope as any other, its gold is free
+function FM.CampLeave(trade)
+    local left = false
+    for _, p in ipairs(trade.picks) do
+        if p.waits and not (p.frozen or p.amountSet) then
+            p.extra, p.campLater, p.waits, left = true, p.waits, nil, true
+            for i = #(p.reasons or EMPTY), 1, -1 do
+                if p.reasons[i].camp then table.remove(p.reasons, i) end
+            end
+            p.outNotes = FM.CampOutNote(p)
+        end
+    end
+    if left then FM.NumberPicks(trade) end
+    return left
+end
+
+---------------------------------------------------------------- "Later: needs a Tanning Rack, from 23:31 (in 57 min)."
+
+local function Clock(t) return date("%H:%M", t) end
+
+-- The picks of a plan that still need a station of a character, by their numbers: "picks #4 and #5", nil for none, and
+-- whether it was placed since one of them was planned
+local function OpenAt(picks, who, name)
+    local nums, placed = {}, false
+    local at, key
+    if FM.StationLast then at, key = FM.StationLast(who) end
+    for _, p in ipairs(picks) do
+        if not p.extra and not p.waits and not p.hiddenNow and p.rank and not (p.done or FM.PickDone(p)) then
+            local craft = FM.CampCraftOf(p)
+            local s = craft and FM.CampNeeds(craft) == who and FM.CampStationOf(craft, name)
+            if s then
+                nums[#nums + 1] = "#" .. p.rank
+                placed = placed or at ~= nil and tostring(s.key) == key and at >= (tonumber(p.since) or tonumber(p.planAt) or math.huge)
+            end
+        end
+    end
+    if not nums[1] then return nil, placed end
+    return (nums[2] and "picks " or "pick ") .. table_concat(nums, ", ", 1, math_max(1, #nums - 1)) .. (nums[2] and " and " .. nums[#nums] or ""), placed
+end
+
+-- Why a pick is not in the plan now although it is good (waits, or a pick of the plan's own that is kept out: campLater), and
+-- from when it can be crafted, as of this moment: "Later: needs a Tanning Rack, from 23:31 (in 57 min). You placed the Sewing
+-- Machine at 22:31." Returns it, the line under it in the tooltip, and for the chat what is left to do; nil for any other pick.
+-- picks: the plan it is of (nil: the one shown). "about": the client does not tell the cooldown, it is counted from the placing
+function FM.CampLater(pick, picks)
+    local w = type(pick) == "table" and (pick.waits or pick.campLater)
+    if type(w) ~= "table" or pick.done or FM.PickDone(pick) then return nil end
+    picks = picks or type(FM.trade) == "table" and FM.trade.picks or EMPTY
+    local who, need = w.char, FM.StationName(w.need)
+    local me = who == FM.PlayerName()
+    local use = string_format("Or use %s someone else placed.", need)
+    local left, counted
+    if FM.CampCooldownLeft then left, counted = FM.CampCooldownLeft(who) end
+    if left then
+        local text = string_format("from %s%s (in %d min)", counted and "about " or "", Clock(FM.Now() + left), math_ceil(left / 60))
+        local key, at = LastPlaced(who)
+        local name = key and FM.GetName(key)
+        for _, p in ipairs(key and picks or EMPTY) do
+            for _, s in ipairs(not name and type(p.stations) == "table" and p.stations or EMPTY) do
+                if tostring(s.key) == key then name = s.name end
+            end
+        end
+        return string_format("Later: needs %s, %s.%s", need, text, name and string_format(" %s placed the %s at %s.", me and "You" or who, name, Clock(at)) or ""),
+            use, "it can be placed " .. text
+    end
+    local first = FM.CampTaken(picks)[who] or w.first
+    local open, placed
+    if first and first ~= w.need then open, placed = OpenAt(picks, who, first) end
+    if not open then
+        return string_format("Later: needs %s%s.", need, pick.waits and "" or ", the next new plan can take it"), use, "it can be placed now"
+    end
+    if placed then
+        return string_format("Later: finish %s first, or place the %s now.", open, w.need), use,
+            string_format("finish %s first, or place it now", open)
+    end
+    return string_format("Later: needs %s, at the earliest 1 hour after %s the %s (%s).", need, me and "you place" or who .. " places", first, open),
+        use, string_format("place it at the earliest 1 hour after the %s", first)
+end
+
+-- The chat line of a pick you accepted or froze out of scope that waits: "Barbaric Bracers waits for its Tanning Rack: place it at
+-- the earliest 1 hour after the Sewing Machine." nil for one that joined the plan
+function FM.CampAccepted(pick)
+    local _, _, text = FM.CampLater(pick)
+    if not text then return nil end
+    return string_format("%s waits for its %s: %s.", Name(pick.key), (pick.waits or pick.campLater).need, text)
+end
+
+-- The note of a pick out of scope (text: the plan's own), first in its reasons; one its station keeps out says from when it can
+-- be crafted instead, in two lines (FM.CampLater). Returns how many lines it has (pick.outNotes)
+function FM.CampOutNote(p, text)
+    p.reasons = type(p.reasons) == "table" and p.reasons or {}
+    if not p.campLater then
+        table.insert(p.reasons, 1, { "n", text, ORANGE })
+        return 1
+    end
+    for n = 2, 1, -1 do table.insert(p.reasons, 1, { "n", "", ORANGE, later = n }) end
+    return 2
+end
+
+-- The notes of a pick out of scope with your number: that the plan stays as it is, and before it what its station says
+function FM.PickAmountOut(p)
+    p.reasons = type(p.reasons) == "table" and p.reasons or {}
+    table.insert(p.reasons, 1, { "n", FM.PICK_AMOUNT_OUT, PP.GREY })
+    p.outNotes = 1 + (p.campLater and FM.CampOutNote(p) or 0)
+end
+
+-- The reasons of a pick with those lines as of now (the tooltip draws them, ui/table/Tooltips.lua)
+function FM.CampReasons(pick, picks)
+    local reasons = type(pick.reasons) == "table" and pick.reasons or {}
+    if pick.waits or pick.campLater then
+        local text, use = FM.CampLater(pick, picks)
+        for _, r in ipairs(reasons) do
+            if r.later and text then r[2] = r.later == 1 and text or use end
+        end
+    end
+    return reasons
+end
+
+-- The two lines on the picks of a plan that wait (marked camp: FM.AddCampNotes takes the earlier ones off first), and on those
+-- kept out the text of now (FM.CampRemark)
+function FM.CampLaterNotes(picks)
+    for _, p in ipairs(picks) do
+        if p.waits and not p.extra then
+            p.reasons = type(p.reasons) == "table" and p.reasons or {}
+            for n = 2, 1, -1 do table.insert(p.reasons, 1, { "n", "", ORANGE, camp = true, later = n }) end
+        end
+        FM.CampReasons(p, picks)
+    end
+    FM.CampTimer(picks)
+end
+
+---------------------------------------------------------------- the minutes run, and a pick that waited is back
+do
+    local nextLook, tried, pending
+
+    -- The next look at the picks that wait, where a cooldown runs: when it is over, and each full minute while a table shows
+    -- the minutes or your own cooldown is only counted (the client may tell a shorter one)
+    function FM.CampTimer(picks)
+        if not (C_Timer and C_Timer.After and FM.CampCooldownLeft) then return end
+        local open, wait = FM.TableAnyShown and FM.TableAnyShown() and true or false, nil
+        for _, p in ipairs(picks) do
+            local w = p.waits or open and p.campLater
+            if w then
+                local left, counted = FM.CampCooldownLeft(w.char)
+                if left and (open or counted and w.char == FM.PlayerName()) then left = left % 60 > 0 and left % 60 or 60 end
+                if left and (not wait or left < wait) then wait = left end
+            end
+        end
+        if not wait then return end
+        local now = FM.Now()
+        local at = now + math_ceil(wait)
+        if nextLook and nextLook > now and nextLook <= at then return end
+        nextLook = at
+        C_Timer.After(at - now + 1, function()
+            if nextLook ~= at then return end -- an earlier one came since
+            nextLook = nil
+            if FM.Now() >= at then FM.CampLook() end -- (a client's timer is never early, HideTimer's second of room)
+        end)
+    end
+
+    -- The plan shown follows its stations: a pick of yours whose station can be placed now is back, one that needs another than
+    -- the one you placed waits (trade/calc/Light.lua SyncHeld); else the table shows the minutes of now. One that cannot be put
+    -- right (its number gives no pick now) is tried once, the next plan has it
+    function FM.CampLook()
+        local trade = FM.trade
+        if type(trade) ~= "table" or type(trade.picks) ~= "table" or FM.MarketEnabled and not FM.MarketEnabled() then return end
+        local _, text = FM.CampMoved(trade.picks)
+        if text and text ~= tried and FM.ReplanPicks and FM.ReplanPicks() then
+            tried = select(2, FM.CampMoved(trade.picks))
+        else
+            if not text then tried = nil end
+            if FM.PlanWait and select(2, FM.CampTaken(trade.picks)) then FM.PlanWait(FM.CAMP_CLASH) end
+            if FM.RefreshTable and FM.TableAnyShown and FM.TableAnyShown() then FM.RefreshTable() end
+        end
+        FM.CampTimer(trade.picks)
+    end
+
+    -- Before the table draws the plan (ui/table/Render.lua): what you crafted, completed or took out since may let one in
+    function FM.CampFollow()
+        local picks = type(FM.trade) == "table" and FM.trade.picks
+        if type(picks) ~= "table" then return end
+        FM.CampTimer(picks)
+        local _, text = FM.CampMoved(picks)
+        if not text then tried = nil end
+        if pending or not text or text == tried or not (C_Timer and C_Timer.After) then return end
+        pending = true
+        C_Timer.After(0, function()
+            pending = false
+            FM.CampLook()
+        end)
+    end
 end
 
 -- The characters whose station is still open and whose candidates (none of the taken) need different ones: { { who, names =
@@ -486,21 +936,26 @@ function FM.CampStock(c)
     return s
 end
 
--- The stations of the picks of the plan shown (not key's): { [character] = the one of your own picks, else of the
--- plan's, the first by its place }, and whether a pick of the plan's own needs another one than that
+-- The stations of the picks of the plan shown (not key's; without those that wait): { [character] = the one of your own picks,
+-- else of the plan's, the first by its place }, and whether the next plan has another: a pick of the plan's own needs another one
+-- than yours, or one of yours waits only for picks of the plan's own (rule 2 of Decide)
 function FM.CampTaken(picks, key)
-    local at, clash = {}, false
+    local at, mine, clash = {}, {}, false
     for _, yours in ipairs({ true, false }) do
         for _, p in ipairs(picks) do
             local own = (p.frozen or p.amountSet) and true or false
-            if own == yours and not p.extra and not p.done and not p.hiddenNow and p.key ~= key then
+            if own == yours and not p.extra and not p.waits and not p.done and not p.hiddenNow and p.key ~= key then
                 local who, names = FM.CampNeeds(FM.CampCraftOf(p))
                 for _, name in ipairs(names) do
-                    at[who] = at[who] or name
+                    at[who], mine[who] = at[who] or name, mine[who] or yours
                     if at[who] ~= name and not yours then clash = true end
                 end
             end
         end
+    end
+    for _, p in ipairs(picks) do
+        local w = p.waits
+        if w and p.key ~= key and at[w.char] and not mine[w.char] and not FM.CampCooldownLeft(w.char) then clash = true end
     end
     return at, clash
 end

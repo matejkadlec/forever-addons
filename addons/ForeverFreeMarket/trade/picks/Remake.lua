@@ -330,7 +330,7 @@ end
 function FM.RemakePick(out, ctx, key, e)
     local index, old, inPlan = nil, nil, 0
     for i, p in ipairs(type(out) == "table" and out.picks or EMPTY) do
-        if p.key == key then index, old = i, p elseif not p.extra then inPlan = inPlan + 1 end
+        if p.key == key then index, old = i, p elseif not (p.extra or p.waits) then inPlan = inPlan + 1 end
     end
     if not (old or e) then return nil, "it is not in the plan shown" end
     local extra = old ~= nil and old.extra == true
@@ -361,6 +361,8 @@ function FM.RemakePick(out, ctx, key, e)
             if left < 1 then return nil, "it is done already" end
             if not c then return nil, "the numbers now have no such pick of it" end
             c.set, c.left = e, left
+            -- (one of yours that waits for its station crafts its materials there too, FRV-1215)
+            c.waits = not (extra or e.pin) and FM.CampWaiting(out.picks, { key = key, kind = c.kind, row = c.row, amountSet = true }) or nil
             PP.P.want[key] = left
             if e.from == "craft" or e.from == "learn" then
                 PP.P.carry = PP.P.carry or {}
@@ -439,6 +441,7 @@ function FM.RemakePick(out, ctx, key, e)
             if e.grow > 0 and p.amount <= old.amount then return nil, "no more of it can be bought now" end
         elseif e then
             ShowSet(p, c)
+            p.waits = not extra and FM.CampWaiting(out.picks, p) or nil
             local logged, err = pcall(LogPlan, { p }, true, true) -- one line of it: the plan's own lines stay
             if not logged and geterrorhandler then geterrorhandler()(err) end
         end
@@ -458,14 +461,16 @@ function FM.RemakePick(out, ctx, key, e)
             for i = 1, old.outNotes do own[i] = old.reasons[i] end
         end
         pick.reasons = pick.reasons or {}
+        pick.campLater = old and old.campLater -- (FRV-1215: its lines are among them)
         pick.madeRoom = old and old.madeRoom -- (FRV-1146: one that made room for yours comes back once it has no number of yours)
         if e and not e.pin then
-            table.insert(pick.reasons, 1, { "n", FM.PICK_AMOUNT_OUT, GREY })
-            pick.outNotes, pick.ownNotes = 1, own
+            FM.PickAmountOut(pick)
+            pick.ownNotes = own
         else
             local lines = own or EMPTY
             for i = #lines, 1, -1 do table.insert(pick.reasons, 1, lines[i]) end
             pick.outNotes = #lines
+            if not lines[1] and pick.campLater then pick.outNotes = FM.CampOutNote(pick) end
         end
     end
     Finish(pick)
@@ -478,12 +483,12 @@ function FM.RemakePick(out, ctx, key, e)
 end
 
 -- A pick you froze or accepted put into the plan shown as its saved copy has it, the others as they are (FRV-646): one
--- from out of scope as the plan's last pick, one with a new target or hidden until now in its place. Returns the pick,
--- or nil when it has no saved copy
+-- from out of scope as the plan's last pick, one with a new target or hidden until now in its place; one that needs another
+-- crafting station than the plan's waits for it (FRV-1215). Returns the pick, or nil when it has no saved copy
 function FM.PlaceFrozen(out, ctx, key)
     local index, old, inPlan = nil, nil, 0
     for i, p in ipairs(out.picks) do
-        if p.key == key then index, old = i, p elseif not p.extra then inPlan = inPlan + 1 end
+        if p.key == key then index, old = i, p elseif not (p.extra or p.waits) then inPlan = inPlan + 1 end
     end
     StartPass(ctx)
     local ok, pick, needs = pcall(function()
@@ -517,6 +522,7 @@ function FM.PlaceFrozen(out, ctx, key)
     if not pick then return nil end
     pick.row = old and old.row or FM.PickRowOf and FM.PickRowOf(out, pick) or nil
     pick.listPos = old and old.listPos
+    pick.waits = not pick.done and FM.CampWaiting(out.picks, pick) or nil
     local at = old and not old.extra and index or math_min(pick.frozenPos or 1, inPlan + 1)
     if old then table.remove(out.picks, index) end
     table.insert(out.picks, at, pick)

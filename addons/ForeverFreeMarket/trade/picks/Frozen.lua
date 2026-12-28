@@ -586,7 +586,7 @@ function FM.FrozenPassPick(e, candidates)
     if type(p) ~= "table" or p.key ~= e.key then return nil end
     p.frozen, p.frozenPos, p.took = true, e.pos, FM.TookOf(p)
     p.rank, p.extra, p.gone, p.liveState, p.hiddenNow, p.row, p.frozenShort = nil, nil, nil, nil, nil, nil, nil
-    p.more, p.noFlip = nil, nil -- (judged again on the plan shown, FM.FlipsJudged)
+    p.more, p.noFlip, p.waits = nil, nil, nil -- (judged again on the plan shown, FM.FlipsJudged; FM.CampFix)
     p.done = FM.PickDone(p) or nil -- completed (FRV-626): it takes nothing of the plan
     for _, c in ipairs(candidates or EMPTY) do
         if c.row and c.row.key == p.key and (not p.row or c.kind == p.from) then p.row = c.row end

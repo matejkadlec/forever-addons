@@ -18,7 +18,7 @@ local table_concat = table.concat
 local MIN_SCORE, MAX_PICKS, COUNT, MAX_SHOWN = PP.MIN_SCORE, PP.MAX_PICKS, PP.COUNT, PP.MAX_SHOWN
 local MAX_LEVEL, EMPTY, M, GREY, ORANGE = PP.MAX_LEVEL, PP.EMPTY, PP.M, PP.GREY, PP.ORANGE
 local DepositShares = PP.DepositShares
-local Clock, BoughtSince = PP.Clock, PP.BoughtSince
+local Clock = PP.Clock
 local Candidates, DEPOSIT_SHORT, IsGoldShort = PP.Candidates, PP.DEPOSIT_SHORT, PP.IsGoldShort
 local ShareRefused, GoldFree, Evaluate = PP.ShareRefused, PP.GoldFree, PP.Evaluate
 local Rate, LogPlan, Commit, Finish, Totals = PP.Rate, PP.LogPlan, PP.Commit, PP.Finish, PP.Totals
@@ -533,11 +533,6 @@ function FM.PlanPass(out, ctx)
         if setItem[c.row.key] or frozenItem[c.row.key] then taken[i] = true end
         if keptOf[c.row.key] ~= nil then taken[i], keptOf[c.row.key] = true, keptOf[c.row.key] or c end
     end
-    -- the station each of your picks brings its character, and what it keeps out (FRV-952)
-    FM.CampFix(frozenIn, setIn, ctx.campSkip)
-    FM.CampMark(candidates)
-    FM.CampMark(fresh)
-    FM.CampWanted(candidates, taken)
     -- recipe cooldowns (FRV-520): your set picks in the plan and your frozen picks keep the casts of theirs, no pick of
     -- the plan's own casts them (two of yours in one cooldown: the first keeps it, the other's number ends)
     for _, c in ipairs(setIn) do
@@ -551,6 +546,12 @@ function FM.PlanPass(out, ctx)
         local owner = craft and FM.CooldownOwner and FM.CooldownOwner(craft)
         if owner and not PP.P.cooldownUsed[owner] then PP.P.cooldownUsed[owner] = { key = p.key, recipe = craft.recipe, set = true } end
     end
+    -- the station of each character's picks (FRV-952): yours that need another one wait and leave these lists (FRV-1215)
+    FM.CampFix(frozenIn, setIn, ctx.campSkip, light and true)
+    local wait = PP.P.wait
+    FM.CampMark(candidates)
+    FM.CampMark(fresh)
+    FM.CampWanted(candidates, taken)
     -- Crafting diversity (FRV-364): your set picks in the plan that craft an item new keep their places first (your
     -- edit wins: they stay also beyond the limit, and then no other new craft item gets in)
     if PP.P.diversity then
@@ -886,11 +887,21 @@ function FM.PlanPass(out, ctx)
     local function Taking()
         local list = {}
         for _, p in ipairs(doneIn) do list[#list + 1] = p end
-        for _, p in ipairs(frozenIn) do list[#list + 1] = p end
-        for _, p in ipairs(chosen) do
-            if not p.frozen then list[#list + 1] = p end
+        for _, p in ipairs(wait.frozen) do list[#list + 1] = p end
+        for _, picks in ipairs({ wait.picks, chosen }) do
+            for _, p in ipairs(picks) do
+                if not p.frozen then list[#list + 1] = p end
+            end
         end
         return list
+    end
+    -- your numbers that wait for their station: judged as every set pick
+    local function LateSets(trial)
+        return FM.CampLateSets(trial, function(c)
+            Shares(0, 0)
+            PP.P.goldAhead = 0
+            return SetPick(c)
+        end, SetFailed, Commit)
     end
     -- What your set and frozen picks need of the budget, and the same with their deposits
     local function OwnGold()
@@ -900,16 +911,17 @@ function FM.PlanPass(out, ctx)
         local links = FM.PickLinks(taking, PP.P.noStock, PP.P.ownStock ~= true)
         -- the set picks as Reserve will read them (FRV-889): after your frozen picks took what they still need, with the
         -- listings they buy again and the units other picks give them (FRV-1019), as Begin takes them
-        if setIn[1] then
+        if setIn[1] or wait.set[1] then
             local snap = Snap()
-            for _, p in ipairs(frozenIn) do FM.FrozenTake(setmetatable({}, { __index = p })) end
-            FM.ReserveLinks(links, frozenIn)
+            for _, p in ipairs(wait.frozen) do FM.FrozenTake(setmetatable({}, { __index = p })) end
+            FM.ReserveLinks(links, wait.frozen)
+            kept, keptGold = LateSets(true)
             local need, needGold = SetsNeed()
             Back(snap)
             for i = 1, #setIn do kept, keptGold = kept + need[i], keptGold + needGold[i] end
         end
         -- your frozen picks (FRV-404): the gold they still need
-        for _, p in ipairs(frozenIn) do
+        for _, p in ipairs(wait.frozen) do
             kept = kept + (p.frozenNeed or 0)
             keptGold = keptGold + (p.frozenNeed or 0) + math_max(0, p.deposit or 0)
         end
@@ -1105,7 +1117,11 @@ function FM.PlanPass(out, ctx)
         local pick, reason = SetPick(c)
         local lost = pick and c.set.pin and FM.CampLost(pick, c.set.was)
         if lost then pick, reason = nil, lost end
-        if pick then
+        local waits = pick and FM.CampJudged(c, pick)
+        if waits then
+            FreeSetPlace(pick.key)
+            FM.CampLate(pick, waits, Commit)
+        elseif pick then
             Commit(pick, ShownRank(#chosen + 1))
             -- its kept place (FRV-364): taken when it crafts the item new, given back when it does not
             if NewCraft(pick) then TakePlace(pick) else FreeSetPlace(pick.key) end
@@ -1516,7 +1532,10 @@ function FM.PlanPass(out, ctx)
             end
             local refused = not used[who] and FM.CampRefused(candidates, who) -- (a material, FRV-1003)
             waits = waits or refused
-            if used[who] or not waits then
+            -- (one of yours waits for a pick whose number ended: the choice is yours' again, FRV-1215)
+            local yours = false
+            for _, p in ipairs(by and out.pickSetDropped[by] and wait.picks or EMPTY) do yours = yours or p.waits.char == who end
+            if not yours and (used[who] or not waits) then
                 -- it serves the plan, or keeps nothing out
             elseif by then
                 if out.pickSetDropped[by] then
@@ -1603,8 +1622,10 @@ function FM.PlanPass(out, ctx)
         -- recipes to level for are kept apart (out.pickLevels), they are nothing to do now
         local plan = chosen
         for i, p in ipairs(plan) do p.rank = ShownRank(i) end
+        FM.CampRanks(#plan + #doneIn)
         local shown = {}
         for _, p in ipairs(plan) do shown[p.key] = true end
+        for _, p in ipairs(wait.picks) do shown[p.key] = true end
         for _, p in ipairs(doneIn) do shown[p.key] = true end
         for _, p in ipairs(setExtra) do shown[p.key] = true end
         -- FRV-453: a craft your materials covered on its own that the plan's picks left without them is kept out by
@@ -1644,18 +1665,17 @@ function FM.PlanPass(out, ctx)
                 p.outAfter = drop and drop.after or nil -- (a light pass looks there again, FRV-768)
                 if not ok and geterrorhandler then geterrorhandler()(note) end
                 -- (what out of scope means is the tooltip of the heading row "Also good, but out of scope", FRV-547)
-                p.reasons = p.reasons or {}
-                if ok and note then table.insert(p.reasons, 1, { "n", note, ORANGE }) end
-                p.outNotes = ok and note and 1 or 0
+                -- (one its station keeps out says from when it can be crafted, FRV-1215)
+                p.campLater = drop and FM.CampCrafts(p.kind) and drop.why == p.cand.campOut and p.cand.campLater or nil
+                p.outNotes = ok and note and FM.CampOutNote(p, note) or 0
                 FM.PickRemark(p)
             end
         end
         -- your set picks out of scope keep their places there (FRV-188): they take nothing of the plan
         for _, p in ipairs(setExtra) do
             p.extra = true
-            p.reasons = p.reasons or {}
-            table.insert(p.reasons, 1, { "n", FM.PICK_AMOUNT_OUT, GREY })
-            p.outNotes = 1
+            p.campLater = FM.CampCrafts(p.kind) and select(3, FM.CampWhy(p.cand.row.craft)) or nil
+            FM.PickAmountOut(p)
             FM.PickRemark(p)
         end
         -- the completed picks (FRV-626) in their places between the plan's
@@ -1667,6 +1687,8 @@ function FM.PlanPass(out, ctx)
             end
             picks[#picks + 1] = plan[i]
         end
+        for _, p in ipairs(wait.picks) do picks[#picks + 1] = p end
+        FM.CampRanks(#plan + #doneIn, picks)
         for _, p in ipairs(Placed(outside, setExtra)) do picks[#picks + 1] = p end
         -- a set pick shows your number (FRV-188, ShowSet)
         for _, p in ipairs(picks) do
@@ -1841,48 +1863,22 @@ function FM.PlanPass(out, ctx)
         out.pickRank, out.pickExtra = {}, {}
         for _, p in ipairs(picks) do
             out.pickRank[p.key] = p.rank
-            if p.extra then out.pickExtra[p.key] = true end
+            if p.extra or p.waits then out.pickExtra[p.key] = true end
         end
-        -- FRV-248: the plan's Dip picks are remembered (R.dipWaits[key .. "@" .. character] = { k = key, c = character,
-        -- one entry per item and character (review round 2 of PR 109), t = the plan's time, z = its
-        -- target, p = the rule's chance, h = its hours, s = a commodity's shallow Dip (1.110, FRV-375: its own pair of
-        -- FLIP.BACK; an entry without it counts by the commodity's), b = bought since: set at a buyout of an item,
-        -- scan/Search.lua, whose count lasts only the session; a commodity's purchases are in R.buys }), so units bought
-        -- for one still wait at its target once the item is no Flip row. A Dip pick again keeps the entry's time while
-        -- units were bought since it; entries 48 hours old go
-        local remembered, rememberErr = light and true or pcall(function()
-            local r, me = FM.R(), FM.PlayerName()
-            local dips = type(r.dipWaits) == "table" and r.dipWaits or {}
-            FM.MendDipWaits(dips)
-            for id, e in pairs(dips) do
-                -- 48 hours old, or one that could not be mended: gone
-                if type(e) ~= "table" or type(e.t) ~= "number" or type(e.k) ~= "string" or PP.P.now - e.t >= 48 * 3600 then
-                    dips[id] = nil
-                end
-            end
-            for _, p in ipairs(plan) do
-                if p.kind == "flip" and p.flipKind == "dip" and type(p.listAt) == "number" then
-                    local id = p.key .. "@" .. me
-                    local e = dips[id]
-                    if not (e and (e.b or BoughtSince(p.key, e.t) > 0)) then e = { k = p.key, c = me, t = PP.P.now } end
-                    e.z, e.p, e.h, e.s = p.listAt, p.chance, p.waitHours, p.shallow
-                    dips[id] = e
-                end
-            end
-            r.dipWaits = next(dips) and dips or nil
-        end)
+        local remembered, rememberErr = light and true or pcall(FM.RememberDips, plan) -- (FRV-248, trade/picks/Flip.lua)
         if not remembered and geterrorhandler then geterrorhandler()(rememberErr) end
         -- the plan log marks the picks planned around your set picks, your removals or an edit (FRV-188): a plan made
         -- again after one (P.asOf) is no choice of the formula's own
         -- (a plan read again, FRV-768, is the one logged)
-        local ok, err = light and true or pcall(LogPlan, picks, PP.P.asOf ~= nil or setChosen[1] ~= nil or next(PP.P.removed) ~= nil)
+        local ok, err = light and true or pcall(LogPlan, picks, PP.P.asOf ~= nil or setChosen[1] ~= nil or wait.set[1] ~= nil or next(PP.P.removed) ~= nil)
         if not ok and geterrorhandler then geterrorhandler()(err) end
         PP.P = nil
     end
     local function Begin()
         -- your frozen picks take what they still need first (FRV-404)
-        for _, p in ipairs(frozenIn) do p.frozenTaken = FM.FrozenTake(p) end
-        FM.ReserveLinks(Settle(), frozenIn)
+        for _, p in ipairs(wait.frozen) do p.frozenTaken = FM.FrozenTake(p) end
+        FM.ReserveLinks(Settle(), wait.frozen)
+        LateSets()
         Reserve()
         if light then return LightStep() end
         Step()

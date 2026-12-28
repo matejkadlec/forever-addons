@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.249.0
+
+- **Picks:** a plan never asks one character for two different crafting stations any more, also not for picks you accepted, froze, added or set. Crafting stations share a cooldown of 1 hour, so such a pick now waits at the top of "Also good, but out of scope". It stays yours: its number, its progress, the materials you bought for it and the gold it still needs are kept, and another pick can use its place in the plan
+- **Picks:** a pick that waits says from when you can make it, in its row and its tooltip: "Later: needs a Tanning Rack, at the earliest 1 hour after you place the Sewing Machine (picks #4 and #5)", and once that one is placed "Later: needs a Tanning Rack, from 23:31 (in 57 min)". The minutes run on their own. A Tanning Rack someone else placed works at once
+- **Picks:** when the hour is over and the picks of the first station are done, the pick that waited is back in the plan by itself
+- **Picks:** which station comes first: the one you placed, else the one whose accepted picks bring more together. It stays the same from plan to plan
+
 ## 1.248.2
 
 - Internal: the analysis tool outside the game measures the waits and sizes of a commodity's Dip flips again on new days
