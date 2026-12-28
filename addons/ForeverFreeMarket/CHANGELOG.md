@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.252.5
+
+- **Picks:** "You don't have enough gold for this plan!" no longer shows when your gold is enough and the plan only needs more than the budget you set. An orange line says so now: "Over the budget's scope: Using 88% of your gold (80% planned)". The red line stays for a plan that needs more than all your gold
+- Internal: a sentence of 1.248.6 below says more exactly how much time a new plan saves
+
 ## 1.252.4
 
 - **Cancel a computing:** "Computing..." has a Cancel button under "Started by". A click stops it at once and the table is as it was before: the same rows, plan, amounts and progress. It does not start again by itself: Refresh glows and its tooltip says why, a click on it computes everything. What you buy, craft, post or take from the mail meanwhile still counts in your plan. A new deep scan, or a filter you change, computes again as usual
@@ -25,7 +30,7 @@
 
 ## 1.248.6
 
-- **Speed:** changing a filter, buying, reading your mail or crafting no longer makes the marketplace compute every tab again. After the first look of a session only the plan is made new, in less than half the time. Until now the AddOn asked the game for the same few thousand items each time, because the game forgets them within seconds
+- **Speed:** changing a filter, buying, reading your mail or crafting no longer makes the marketplace compute every tab again. After the first look of a session only the plan is made new, in about half the time. Until now the AddOn asked the game for the same few thousand items each time, because the game forgets them within seconds
 - **Craft, Learn:** a deposit or a required level that was missing on some rows can now appear, because the game's answer is kept
 - **Speed:** the short freeze about 40 seconds after every login is gone: the AddOn's first look at what you hold for the Profit tab is spread over many frames. It and the check of your equipped gear never run in a fight, they wait for its end
 

@@ -548,9 +548,10 @@ local function BuildRows(tab, lookup, v)
                     lines[#lines + 1] = { key = pick.key, stepsOf = pick }
                 end
             end
-            -- the plan's end: frozen and accepted picks that need more than the budget (FRV-627)
-            if section.id == "plan" and section.list[1] and FM.PlanOverGold and FM.PlanOverGold(trade) then
-                lines[#lines + 1] = { section = "short" }
+            -- the plan's end: it needs more than the budget, or than all your gold (FRV-627, FRV-1245)
+            if section.id == "plan" and section.list[1] and FM.PlanEndLine then
+                local id, text = FM.PlanEndLine(trade)
+                if id then lines[#lines + 1] = { section = id, sectionText = text } end
             end
         end
         return lines
