@@ -1173,6 +1173,30 @@ H.test("one station: no plan's pick counts on what a waiting pick still makes, o
     H.same({ In(out), Waiting(out), Todo(by["812"]) }, { "813", "811 812", 4 }, "both wait for the rack: made there together")
 end)
 
+-- Review round 2 of PR 529
+H.test("one station: a pick made again alone is not given the gold of units an accepted pick that waits still makes", function()
+    local FM, env = Setup()
+    Follow(FM)
+    local s = FM.GetSettings()
+    s.tableInvestManual, s.tableInvestPctOn, s.tableInvestAmount, s.tableInvestPicks = true, false, 36000, 5
+    -- the belt (Sewing Machine) buys four hides, the accepted hide waits for its Tanning Rack
+    local rows = { Craft(FM, "811", TANNING, 6000), Craft(FM, "812", SEWING, 30000), Craft(FM, "814", nil, 2000) }
+    rows[2].parts = { { key = "811", n = 1, unit = 6000, src = "ah" } }
+    rows[2].cost, rows[2].profit = 6000, 30000 * 0.95 - 6000
+    FM.SaveSetPick("812", { n = 4, from = "craft", added = true, pos = 1, since = env.clock, at = env.clock, held = 0 })
+    FM.SaveSetPick("811", { n = 4, from = "craft", added = true, pos = 2, since = env.clock, at = env.clock, held = 0 })
+    FM.SaveSetPick("814", { n = 1, from = "craft", added = true, pos = 3, since = env.clock, at = env.clock, held = 0 })
+    local by, out = Plan(FM, env, rows)
+    H.eq(FM.AcceptPick("811"), true, "(the hide is accepted)")
+    out = FM.trade
+    H.same({ In(out), Waiting(out), PickOf(out, "811").frozen }, { "812 814", "811", true }, "(it waits)")
+    H.same({ by["812"].invest, PickOf(out, "811").invest, out.pickNeed }, { 26000, 6000, 33000 }, "(4000 of the budget is left)")
+    -- the third pick without your number: as many as these pay for, not six of its share, for which the plan has no gold
+    H.eq(FM.SetPickAmount("814", nil), true, "(its number is taken back)")
+    out = FM.trade
+    H.same({ In(out), PickOf(out, "814").amount, out.pickNeed }, { "812 814", 4, 36000 }, "it takes what is left")
+end)
+
 H.test("one station: while a pass runs a pick that can be back draws nothing, the pass's end looks again; without a scan it is tried once", function()
     local FM, env = Evening()
     for _, key in ipairs({ "811", "812", "813" }) do FM.AcceptPick(key) end

@@ -66,6 +66,7 @@ function FM.ApplyShown(out, ctx, key, last)
             end
         elseif not p.extra and not p.hiddenNow then
             local f, was = own[p.key], PP.P.planTook and PP.P.planTook[p.key] or EMPTY
+            if f then f.waits = p.waits end -- (it waits for its station as shown: the links give nothing it still makes, FRV-1215)
             local took = type(p.took) == "table" and p.took or EMPTY
             -- (one planned before this plan by an earlier version, without an entry: what it still needs now)
             local yours, spare = FM.TookOwn(p)
