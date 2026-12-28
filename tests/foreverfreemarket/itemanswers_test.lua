@@ -11,6 +11,7 @@
 --   * deposits measured again at the AH are news only when they are others
 
 local H = require("harness")
+local AH = require("test_ah")
 local M = require("passmarket")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua" }
@@ -207,16 +208,19 @@ end)
 ---------------------------------------------------------------- deposits measured again
 
 H.test("item answers: deposits measured again are news only when they are others", function()
-    local FM, env = M.Load()
     local rate = 40
-    env.C_AuctionHouse = env.C_AuctionHouse or {}
-    env.C_AuctionHouse.CalculateCommodityDeposit = function(_, duration, n) return rate * duration * n end
-    env.C_AuctionHouse.GetItemCommodityStatus = function() return 2 end
+    local w = AH.With({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Cost.lua" }, { clock = 1795100000,
+        frame = 0.1, deposit = function(_, duration, n) return rate * duration * n end })
+    local FM, env = w.FM, w.env
+    env.C_Item = { GetItemInfo = function() return "Item", nil, 1, 1, 1, "", "", 20, "", 0, 100 end,
+        GetItemMaxStackSizeByID = function() return 20 end }
+    FM.InitializeSavedData()
     FM.BagIndex = function() return { [7392] = { all = 5, free = 5 } } end
+    FM.RunSliced = function(list, _, fn) for _, v in ipairs(list) do fn(v) end end
     local function Open()
+        w.Fire("AUCTION_HOUSE_SHOW")
         FM.ahOpen = true
-        env.FireEvent("AUCTION_HOUSE_SHOW")
-        for _ = 1, 5 do env.FlushTimers() end
+        w.Run(5)
         FM.ahOpen = false
         env.clock = env.clock + 8 * 86400 -- (measured once a week)
     end
