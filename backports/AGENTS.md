@@ -20,7 +20,7 @@
 - When adding or updating a backported AddOn `.toc`, keep original attribution and mark the backport:
   - `## Author: Original Author (backported by Matej Kadlec)`
   - `## X-Repository: https://github.com/matejkadlec/forever-addons`
-- Document each maintained backported AddOn in the README under `Backported AddOns`
+- Each maintained backported AddOn has one short line in the root `README.md` under `Ported AddOns` (its upstream version, what it is, its command, the original); what the port changed stands in Port Details below
 
 ---
 

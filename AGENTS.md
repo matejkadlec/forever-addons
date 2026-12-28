@@ -218,7 +218,7 @@ When implementing features:
 3. Adapt minimally
 4. Keep compatibility over elegance
 5. Bump the `.toc` version of every changed AddOn, and add its section to the `CHANGELOG.md` of an AddOn on CurseForge ([Coding Rules](#coding-rules))
-6. Update the documents the change owes in the same change ([Tests and Documentation](#tests-and-documentation)): the AddOn's own `README.md` when what the player sees or does changes (features, commands, settings), the inventory in the AddOn's own guide when files, modules or shared functions are added, removed or renamed, its row in this file when what the row holds changes, and every text the change makes wrong
+6. Update the documents the change owes in the same change ([Tests and Documentation](#tests-and-documentation)): the AddOn's own `README.md` when what the player sees or does changes (features, commands, settings), the inventory in the AddOn's own guide when files, modules or shared functions are added, removed or renamed, its row in this file when what the row holds changes, `CONTRIBUTING.md` when the development setup or the sync changes, and every text the change makes wrong
 7. Check the changed files: `luac5.1 -p <file>` for every changed Lua file (syntax in the Lua 5.1 dialect); for `services/`, the checks in its guide
    - A few third-party files start with a UTF-8 byte order mark, which WoW accepts and `luac5.1` rejects (`unexpected symbol near '\xEF'`): check those with `tail -c +4 <file> | luac5.1 -p -` and keep the mark
    - Run `tests/run.sh` (needs `lua5.1` and `python3`; the `Tests` workflow runs it on every pull request); a change of logic updates or adds tests in the same change, a change of layout, colors or text needs none ([Tests and Documentation](#tests-and-documentation), [`tests/README.md`](tests/README.md))
@@ -237,8 +237,9 @@ Tests and documents are required where they pay off, and only there. A ticket's 
   - What only the live client can show (frames, secret values, taint, combat restrictions) has no test here: that is in-game QA
 - **The AddOn's own `README.md`** (in its folder, where it has one): for what the player sees and does: a feature, a window or tab, a command, a setting; ForeverFreeMarket keeps its details in its `REFERENCE.md`, next to a short player's `README.md` ([its guide](addons/ForeverFreeMarket/AGENTS.md) says which one a change owes)
 - **The root `README.md`** is an overview, not documentation (FRV-1242): one or two sentences and at most three bullets per AddOn, its links and its command, then installation, feedback and licenses in short. It stays under 300 lines, in short lines
-  - A change owes it an edit only when the overview itself becomes wrong: an AddOn is added, renamed, ported or removed, its CurseForge page or its guide appears, what it is in one sentence changes, or a license, the installation or the feedback does
-  - Never a feature, a setting, a command beyond the main one, an edge case, a version or a ticket key: those belong in the AddOn's own `README.md` and its `CHANGELOG.md`
+  - A change owes it an edit only when the overview itself becomes wrong: an AddOn is added, renamed, ported or removed, its CurseForge page or its guide appears, what it is in one sentence changes, a port's upstream version does, or a license, the installation or the feedback does
+  - Never a feature, a setting, a command beyond the main one, an edge case, a version (a port's upstream version aside) or a ticket key: those belong in the AddOn's own `README.md` and its `CHANGELOG.md`
+- **`CONTRIBUTING.md`**: for the development setup: the sync into the game and its options, the checks, the Git hooks
 - **`CHANGELOG.md`** of an AddOn on CurseForge: with every version bump, whatever the change is ([Coding Rules](#coding-rules))
 - **The AddOn's inventory in `AGENTS.md`**: only when files, modules or shared functions are added, removed or renamed; a new, renamed or removed AddOn is such a change
   - It stands in the AddOn's own guide (its inventory and file tables)
