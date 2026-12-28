@@ -15,7 +15,7 @@ Two keys can be set under `Esc -> Options -> Keybindings -> Jim's Forever AddOns
 
 ## The queue panel
 
-Type a new count into a row and press Enter, move the row with its arrows, or remove it with the X. The color of a row's second line says what it needs, and its tooltip lists every material:
+Type a new count into a row and press Enter, or remove it with the X. To move a row, drag it to its new place with the left mouse button (a line shows where it will land; dropped outside the list it stays where it was), or use its arrows. The color of a row's second line says what it needs, and its tooltip lists every material:
 
 | Color | What it means |
 | --- | --- |

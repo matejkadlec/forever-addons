@@ -157,6 +157,62 @@ H.test("rows move up and down, not past the ends", function()
     H.eq(ns.MoveRow(queue, 3, 1), false, "last down")
 end)
 
+-- A queue of BOOTS, MEAT, CLOAK and a fourth recipe, and its order as text
+local function FourRows(ns)
+    local queue = {}
+    for _, info in ipairs({ BOOTS, MEAT, CLOAK }) do ns.QueueRecipe(queue, info, 1) end
+    ns.QueueRecipe(queue, { recipeID = 4, name = "Fourth", skillLine = 165, profession = "Leatherworking", reagents = {} }, 1)
+    local names = { [BOOTS.recipeID] = "boots", [MEAT.recipeID] = "meat", [CLOAK.recipeID] = "cloak", [4] = "fourth" }
+    return queue, function()
+        local order = {}
+        for index, row in ipairs(queue) do order[index] = names[row.recipeID] end
+        return table.concat(order, " ")
+    end
+end
+
+H.test("a row moves from its place to any other", function()
+    local ns = Load()
+    for _, case in ipairs({
+        { 4, 1, true, "fourth boots meat cloak", "last to first" },
+        { 1, 4, true, "meat cloak fourth boots", "first to last" },
+        { 2, 3, true, "boots cloak meat fourth", "down by one" },
+        { 3, 2, true, "boots cloak meat fourth", "up by one" },
+        { 2, 2, false, "boots meat cloak fourth", "onto its own place" },
+        { 2, 5, false, "boots meat cloak fourth", "past the end" },
+        { 2, 0, false, "boots meat cloak fourth", "before the first" },
+        { 5, 1, false, "boots meat cloak fourth", "a row that is not there" }
+    }) do
+        local queue, Order = FourRows(ns)
+        H.eq(ns.MoveRowTo(queue, case[1], case[2]), case[3], case[5])
+        H.eq(Order(), case[4], case[5])
+    end
+end)
+
+H.test("a dragged row lands above or below the row it is dropped at, whatever the queue is by then", function()
+    local ns = Load()
+    local boots, meat, cloak = BOOTS.recipeID, MEAT.recipeID, CLOAK.recipeID
+    for _, case in ipairs({
+        { 4, boots, false, true, "fourth boots meat cloak", "above the first" },
+        { boots, 4, true, true, "meat cloak fourth boots", "below the last" },
+        { boots, cloak, false, true, "meat boots cloak fourth", "down, above the third" },
+        { 4, meat, true, true, "boots meat fourth cloak", "up, below the second" },
+        { meat, boots, true, false, "boots meat cloak fourth", "below the row above it: its own place" },
+        { meat, cloak, false, false, "boots meat cloak fourth", "above the row below it: its own place" },
+        { meat, meat, true, false, "boots meat cloak fourth", "at itself" },
+        { 99, meat, true, false, "boots meat cloak fourth", "a recipe that left the queue" },
+        { meat, 99, true, false, "boots meat cloak fourth", "at a recipe that left the queue" }
+    }) do
+        local queue, Order = FourRows(ns)
+        H.eq(ns.DropRow(queue, case[1], case[2], case[3]), case[4], case[6])
+        H.eq(Order(), case[5], case[6])
+    end
+    -- the first row was crafted during the drag: the rows are found where they are now
+    local queue, Order = FourRows(ns)
+    ns.RemoveRow(queue, 1)
+    H.eq(ns.DropRow(queue, 4, meat, false), true, "moved")
+    H.eq(Order(), "fourth meat cloak", "above the meat, first by now")
+end)
+
 H.test("a row is removed, a count is set only to a whole number of at least 1", function()
     local ns = Load()
     local queue = {}
