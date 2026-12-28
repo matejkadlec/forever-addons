@@ -727,7 +727,7 @@ local function EvaluateCraft(c, half)
     -- the plan's purchases for it)
     if c.kind ~= "level" then
         if #steps > beforeBuy then pick.buyStep = #steps end
-        pick.toolsToBuy, pick.buyTools = toolsToBuy, st.tools -- (all of them; those of the buy step: no station)
+        pick.toolsToBuy, pick.buyTools, pick.toolItems = toolsToBuy, st.tools, st.tools[1] and row.craft.toolItems or nil -- (all; those that are no station; what will do)
     end
     -- its crafting stations (FRV-740): "use your Tanning Rack", "buy a Tanning Rack up to 2g 10s 0c and use it"; the step
     -- follows what became of them (FM.PickStationStep)

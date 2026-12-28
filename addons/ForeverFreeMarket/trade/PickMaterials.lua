@@ -41,10 +41,13 @@ local function Count(n) return FM.FormatCount(n) end
 
 ---------------------------------------------------------------- the recipes
 
-local function Known(key)
+-- The recipe of an item as last built. FM.sources goes at a skill-up, a vendor's first visit and more, and is built again by the
+-- next pass, which can be long off; what was asked of it before stays known until then
+local kept = {}
+function FM.KnownCraft(key)
     local byKey = type(FM.sources) == "table" and FM.sources.byKey
-    local craft = type(byKey) == "table" and byKey[key]
-    return type(craft) == "table" and craft or nil
+    if type(byKey) == "table" then kept[key] = byKey[key] end
+    return type(kept[key]) == "table" and kept[key] or nil
 end
 
 -- What one craft of a crafted material takes ({ { key, n }, ... }) and makes; nil when its recipe is not known. part: its line
@@ -52,7 +55,7 @@ end
 local function RecipeOf(key, part)
     local craft = part and (part.src == "craft" and part or part.craftAlt)
     if craft and type(craft.parts) == "table" then return craft.parts, math_max(1, tonumber(craft.makes) or 1) end
-    craft = Known(key)
+    craft = FM.KnownCraft(key)
     if not (craft and type(craft.reagents) == "table") then return nil, 1 end
     return craft.reagents, math_max(1, tonumber(craft.makes) or 1)
 end
@@ -61,7 +64,7 @@ end
 local function PartsOf(pick)
     local row = pick.row or (pick.cand and pick.cand.row)
     if type(row) == "table" and type(row.parts) == "table" and row.parts[1] then return row.parts end
-    local craft = Known(pick.key)
+    local craft = FM.KnownCraft(pick.key)
     return craft and type(craft.reagents) == "table" and craft.reagents or nil
 end
 

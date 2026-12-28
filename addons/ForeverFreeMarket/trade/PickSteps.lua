@@ -136,11 +136,11 @@ local function SnipeHint(pick, list)
 end
 
 -- Where a tool a pick's plan buys is by now: "here" or "mail", and its item; nil: still to buy. Any of its items will do, as for
--- the plan (trade/sources/CraftStations.lua FM.CraftRequirements)
+-- the plan (trade/sources/CraftStations.lua FM.CraftRequirements), which keeps them with the pick
 local function ToolAt(pick, name)
     if pick.char and pick.char ~= FM.PlayerName() then return nil end
-    local craft = FM.sources and FM.sources.byKey and FM.sources.byKey[pick.key]
-    local items = craft and type(craft.toolItems) == "table" and craft.toolItems[name] or EMPTY
+    local of = pick.toolItems or (FM.KnownCraft(pick.key) or EMPTY).toolItems -- (a pick frozen by an earlier version has none)
+    local items = type(of) == "table" and of[name] or EMPTY
     local mailed
     for _, id in ipairs(items) do
         local key = tostring(id)
@@ -248,14 +248,15 @@ local function StationOf(stations, key)
     for _, e in ipairs(stations) do
         if e.s.mat == key or type(e.s.crafts) == "table" and e.s.crafts[key] then return e end
     end
-    local craft = FM.sources and FM.sources.byKey and FM.sources.byKey[key]
+    local craft = FM.KnownCraft(key)
     for _, s in ipairs(craft and type(craft.stations) == "table" and craft.stations or EMPTY) do
         if stations[s.name] then return stations[s.name] end
     end
     return nil
 end
 
--- The crafted materials of a pick, the ones others need first: { { key, n = still to craft, planned }, ... }
+-- The crafted materials of a pick, the ones others need first: { { key, n = still to craft, planned }, ... }. now: nil also while
+-- nothing tells what it takes (a saved plan before the first pass): then all of them are to craft, as planned
 local function Crafted(pick, now)
     local list, seen = {}, {}
     local function Add(key, n)
@@ -271,7 +272,10 @@ local function Crafted(pick, now)
         if type(m) == "table" and Int(m.craft) > 0 and not seen[key] then done[#done + 1] = key end
     end
     table_sort(done)
-    for i = #done, 1, -1 do table.insert(list, 1, { key = done[i], n = 0, planned = Int(pick.mats[done[i]].craft) }) end
+    for i = #done, 1, -1 do
+        local planned = Int(pick.mats[done[i]].craft)
+        table.insert(list, 1, { key = done[i], n = now and 0 or planned, planned = planned })
+    end
     return list
 end
 
@@ -347,8 +351,8 @@ local function MakerSteps(pick, steps)
             done = done or (FM.PickGoal(pick)) == 1
         else
             for _, s in ipairs(type(pick.stations) == "table" and pick.stations or EMPTY) do
-                local craft = FM.sources and FM.sources.byKey and FM.sources.byKey[s.key]
-                done = done or s.how == "blueprint" and craft and craft.learned == true
+                local craft = s.how == "blueprint" and FM.KnownCraft(s.key)
+                done = done or craft and craft.learned == true
             end
         end
         steps.Add("learn", plan[i], done)

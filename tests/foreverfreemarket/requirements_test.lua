@@ -479,6 +479,7 @@ H.test("world focuses: a pick of an anvil recipe names no Anvil; any hammer held
     H.same(Lines(pick, "Hammer"), { { "Needs a Blacksmith Hammer: you have none, one is in the plan (18c at a vendor).", ORANGE } },
         "the vendor's hammer at its buy price")
     H.same(pick.toolsToBuy, { "Blacksmith Hammer" }, "the plan buys the hammer")
+    H.eq(#pick.toolItems["Blacksmith Hammer"] > 1, true, "and keeps the items that will do for it, for its step (FRV-1213)")
     H.same(Lines(pick, "Anvil"), {}, "still no Anvil line")
     H.eq(math.abs(pick.conf - with.conf) < 1e-9, true, "no confidence cut")
     -- the price ForeverArtisan's contacts saw wins over the client's

@@ -148,6 +148,34 @@ H.test("pick steps: a tool the plan buys is ticked off once you have one, any th
     H.eq(Steps(w)[1], "> Buy Blacksmith Hammer", "sold again")
     w.Bags({ [MITHRIL] = 1 })
     H.eq(Steps(w)[1], "v Buy Blacksmith Hammer", "another hammer will do")
+    -- a skill-up or a vendor drops the recipes until the next pass
+    w.FM.sources = nil
+    H.same({ Steps(w)[1], Steps(w)[2] }, { "v Buy Blacksmith Hammer", "> Craft 3 Cured Heavy Hide" }, "the recipes dropped: still there")
+    w.Pick().row = nil
+    H.same({ Steps(w)[1], Steps(w)[2] }, { "v Buy Blacksmith Hammer", "> Craft 3 Cured Heavy Hide" }, "without its row too, as after a /reload")
+    -- the plan keeps the items with the pick: no recipe was ever built this session
+    local known = w.FM.KnownCraft
+    w.FM.KnownCraft = function() return nil end
+    H.eq(Steps(w)[1], "> Buy Blacksmith Hammer", "a pick of an earlier version waits for the recipes")
+    w.Pick().toolItems = { ["Blacksmith Hammer"] = { tonumber(HAMMER), tonumber(MITHRIL) } }
+    H.eq(Steps(w)[1], "v Buy Blacksmith Hammer", "one of this version does not")
+    w.FM.KnownCraft = known
+end)
+
+H.test("pick steps: nothing is ticked off or loses its station while the recipes are not there", function()
+    local bags = W.Bags()
+    bags[SALT] = 9
+    local w = W.World({ bags = bags, amount = 10 })
+    w.FM.AcceptPick(BRACERS)
+    Rack(w)
+    w.FM.sources.byKey[CURED].stations = { { name = "Tanning Rack" } } -- (the hides need the bracers' station too)
+    local all = { "> Place your Tanning Rack", "  Craft 3 Cured Heavy Hide at your Tanning Rack", "  Craft 10 Barbaric Bracers", "  List 10 at 1g 50s for 8h" }
+    H.same(Steps(w), all, "as built")
+    w.FM.sources, w.Pick().row = nil, nil
+    H.same(Steps(w), all, "a skill-up dropped them")
+    -- a saved plan shown before the first pass: what a craft takes is not known yet
+    w.FM.PickMaterials = function() return nil end
+    H.same(Steps(w), all, "the hides are not ticked off")
 end)
 
 H.test("pick steps: a crafted material that takes another crafted one comes after it", function()
