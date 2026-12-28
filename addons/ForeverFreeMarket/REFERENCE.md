@@ -8484,6 +8484,42 @@ at the caps above stays below that (the maintainer's file of 2026-12-26: 98,503,
   Without a mark it is a first install; a character that never logged out with 1.239 or later has none and cannot tell.
   `/ffm wipe confirm` keeps `ForeverMarketDB` and so never looks like one
 
+## Performance budgets
+
+How much work the AddOn may do, by area (FRV-1228; the numbers come from FRV-1207, which measured 1.245.9 on the
+maintainer's data). "Ours" is the AddOn's own work, without what the game or another AddOn does in the same frame.
+
+**The rule:** a change that raises a count or a budget says why in its pull request. One that makes an area faster lowers
+its ceiling in the same change.
+
+Two things check them:
+
+* **Counts**, in every run of `tests/run.sh`: how often the AddOn does something in a short scene on a small market, held
+  against a ceiling each (`CEILINGS` in `tests/foreverfreemarket/counts_test.lua`, the names below). They need no clock, so
+  they are the same on every machine. How a ceiling is changed: [`tests/README.md`](../../tests/README.md#test-files)
+* **Scenes** of FRV-1207's harness for what needs a clock or a real amount of data: milliseconds, the length of a frame,
+  memory. The harness is not in the repository, since it runs on a copy of the maintainer's saved data: it is on his
+  machine, in the main checkout's `untracked/frv-1207/` (its `README.md` says how to run it; the scenes below are in its
+  `h/`). Its times are measured outside the game and hold only on a quiet machine
+
+| Area | Budget | Checked by |
+| --- | --- | --- |
+| A frame while a pass, a save or a scan works | 8 ms of ours with a loader shown, 4 ms without (FRV-567, `FM.FRAME_BUDGET`); no single frame over 50 ms | Scenes `s_pass` (`r.sh`), `pass` (`s_win_run.sh`) and `s_ah_scan` (`ah_run.sh`); counts `startRows`, `passRenders`, `parses` |
+| What starts a pass | Nothing is computed again that did not change | Scene `s_late` (`r.sh`); counts `itemRequests`, `filterPasses`, `buyPasses`, `mailPasses`, `craftPasses` |
+| A plan | Under 130 MB of garbage | Scene `s_dump` with `GC=1` (`r.sh`); count `trialTables` |
+| The marketplace's window | A draw makes and places only what changed; an idle window draws nothing | Scenes `tabs`, `actions`, `idle` and `perf` (`s_win_run.sh`); counts `openRenders`, `cellsAgain`, `menus`, `providers`, `idleRenders`, `worthReads` |
+| Away from the Auction House | No work without an event or a due timer; an event's handling under 0.1 ms; no frame of ours over 17 ms; nothing heavy during a fight | Scenes of `s_idle_run.sh`; counts `clocks`, `cooldownReads` |
+| An item tooltip | A refresh under 0.05 ms, a first hover under 0.5 ms | Scenes of `s_tip_run.sh`; count `tooltipPrices` |
+| Standing at the open Auction House | Under 1.5 ms of ours a second on any tab | Scene `s_ah_open` (`ah_run.sh`); counts `showHandlers`, `closeHandlers`, `showRequests`, `closeRequests`, `cancelRows`, `queueTicks` |
+| From an answer of the Auction House to the screen | 2 frames for a complete answer | Scenes `s_ah_flows` and `s_snipe` (`ah_run.sh`); counts `clickSearches`, `clickAgain`, `buyStarts`, `buyConfirms`, `buySearches`, `posts`, `stepStarts`, `stepConfirms` (the requests behind a click) |
+| Login | `PLAYER_LOGIN` and `ADDON_LOADED` under 60 ms of ours together; no pass at login | Scene `s_login` (`r.sh`) |
+| Logout | Under 1 ms | Scene `s_login` (`r.sh`) |
+| The shared channel | A message under 0.05 ms, never a pass or a redraw | Scene `channel` (`share_run.sh`); count `channelWork` |
+| The feed's import | One pass per import, each record appended once | Scene `feed` (`share_run.sh`); counts `importPasses`, `importAppends` |
+
+A budget is the aim, not always today's value: several are met only once the tickets of FRV-1207 are merged. For a count
+the table `CEILINGS` says so: today's value stands there with the ticket that lowers it and to what.
+
 ## Analysis outside the game
 
 `tools/fm_analyze.py` (Python 3.8+, standard library only) reads the saved variables and prints tables; it writes
