@@ -262,6 +262,27 @@ H.test("cancel: the first pass of a session leaves one line on every tab, and no
     H.eq(#FM.trade.crafts > 0 and FM.trade.picks ~= nil, true, "Refresh computes everything")
 end)
 
+H.test("cancel: without a plan from before a changed setting computes, one changed before the click waits", function()
+    local w = Load()
+    local FM, s = w.FM, w.FM.GetSettings()
+    FM.trade = nil
+    FM.EnsureTrade()
+    FM.FollowInputs()
+    w.Step()
+    s.tablePicksDynamic = not FM.PicksDynamic()
+    H.eq(Cancel(w, "latest"), true, "stopped")
+    H.eq(FM.trade, nil, "nothing from before")
+    local starts = w.starts
+    FM.FollowInputs()
+    w.env.FlushTimers()
+    H.eq(w.starts, starts, "changed before the click: it waits")
+    s.tablePicksDynamic = not FM.PicksDynamic()
+    FM.FollowInputs()
+    w.env.FlushTimers()
+    M.Settle(FM, w.env)
+    H.same({ w.starts > starts, FM.trade ~= nil and FM.trade.picks ~= nil }, { true, true }, "changed after it: rows and a plan")
+end)
+
 H.test("cancel: a completed pick the plan step let go is back, one you ignored meanwhile is not", function()
     for _, ignored in ipairs({ false, true }) do
         local w = Load()

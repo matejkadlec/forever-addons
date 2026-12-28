@@ -277,14 +277,18 @@ do
     end
 
     -- The plan's inputs (FM.PlanSettings). Read after every change of a setting (FM.RefreshTable, open or not) and at every
-    -- draw of the table. Picks without a plan (that of another version is not shown) gets its first one the same way
+    -- draw of the table. Picks without a plan (that of another version is not shown) gets its first one the same way, also
+    -- after a first computing you cancelled (FRV-1208: no trade at all)
     followed.plan = {}
     function FM.FollowInputs()
         FM.DropUnticked()
         local f, missing = followed.plan, FM.PlanMissing()
         if missing and not f.missing then f.left, f.waited = FM.PlanSettings(), nil end -- its first look without one
         f.missing = missing
-        Follow(f, FM.PlanSettings, function() return FM.PlanMissing() or FM.PlanInputsMoved() end, FM.PlanPending,
+        local function Waits()
+            return FM.PlanMissing() or FM.PlanInputsMoved() or type(FM.trade) ~= "table" and FM.Cancelled ~= nil and FM.Cancelled()
+        end
+        Follow(f, FM.PlanSettings, Waits, FM.PlanPending,
             function() FM.RequestPass("inputs") end, FM.FollowInputs)
     end
 
