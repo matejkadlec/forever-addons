@@ -240,6 +240,7 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         undercutOnOpen = "General > At the Auction House", flipCheck = "General > At the Auction House", -- FRV-729
         ahButtons = "General > At the Auction House",
         openWithAH = "General > At the Auction House", closeWithAH = "General > At the Auction House",
+        ahRightClick = "General > At the Auction House", -- FRV-1239
         ahOpensOn = "General > At the Auction House", tableSellBid = "Marketplace > Marketplace and Auction House", -- FRV-809, FRV-810
         tableSellCheck = "Marketplace > Marketplace and Auction House", -- FRV-1232
         recipeLine = "Marketplace > Marketplace and Auction House", ahKey = "Marketplace > Marketplace and Auction House", -- FRV-499, FRV-505
@@ -967,6 +968,46 @@ H.test("settings page: Open the Auction House on: its choices, a tab that is off
     Click(CheckOf(made, "useAuctionatorTabs"), false)
     Click(CheckOf(made, "market"), false)
     H.same({ dd.enabled, FM.AHOpensOn() }, { false, nil }, "the marketplace off")
+end)
+
+H.test("settings page: Right-click an item while the AH is open: Selling or Blizzard's Sell, greyed with why (FRV-1239)", function()
+    local FM, made, _, env = Load(nil, true)
+    FM.RefreshTable = function() end
+    FM.AuctionatorInstalled = function() return true end
+    local tip
+    env.GameTooltip_SetTitle = function(_, text) tip = text end
+    local dd = DropdownOf(made, "ahRightClick")
+    local function Choices()
+        local texts, why, pick = {}, nil, {}
+        dd.generator(dd, { CreateRadio = function(_, text, IsSelected, SetSelected, value)
+            local i = #texts + 1
+            texts[i] = (IsSelected(value) and "*" or "") .. text
+            pick[value] = SetSelected
+            return { SetEnabled = function(_, on) if not on then texts[i] = "(" .. texts[i] .. ")" end end,
+                SetTooltip = function(_, fn) fn({}) why = tip end }
+        end })
+        return table.concat(texts, ", "), why, pick
+    end
+    local text, why, pick = Choices()
+    H.same({ text, why, FM.AHRightClickSells() }, { "*Puts it into Selling, Puts it into Blizzard's Sell", nil, true }, "the default")
+    H.eq(TipOf(env, dd):find("1.5 times the vendor price", 1, true) ~= nil, true, "its tooltip warns of Blizzard's price")
+    pick.blizzard("blizzard")
+    H.same({ FM.GetSettings().ahRightClick, FM.AHRightClickSells(), (Choices()) },
+        { "blizzard", false, "Puts it into Selling, *Puts it into Blizzard's Sell" }, "saved")
+    pick.sell("sell")
+    Click(TabCheckOf(made, "sell"), false)
+    text, why = Choices()
+    H.same({ text, why, FM.AHRightClickSells(), FM.GetSettings().ahRightClick },
+        { "(*Puts it into Selling), Puts it into Blizzard's Sell", "Off in Settings > Tabs", false, "sell" }, "Selling off: greyed, the choice kept")
+    H.eq(TipOf(env, dd):find("Selling is off in Settings > Tabs", 1, true) ~= nil, true, "its tooltip says where the item goes")
+    Click(TabCheckOf(made, "sell"), true)
+    H.same({ FM.AHRightClickSells(), dd.enabled }, { true, true }, "on again")
+    Click(CheckOf(made, "useAuctionatorTabs"), true)
+    H.same({ dd.enabled, FM.AHRightClickSells(), FM.GetSettings().ahRightClick }, { false, false, "sell" }, "Auctionator's tabs: greyed, the choice kept")
+    H.same({ TipOf(env, dd):find("Auctionator's tabs are used", 1, true) ~= nil, dd.hoverDisabled }, { true, true }, "its tooltip says why")
+    -- a saved value that is no choice
+    FM = Load({ settings = { ahRightClick = "nonsense" } })
+    H.eq(FM.GetSettings().ahRightClick, "sell", "Selling")
 end)
 
 H.test("settings page: Starting bid on the Selling tab is off by default; a broken choice of the page the AH opens on is the default", function()

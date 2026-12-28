@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.248.0
+
+- **Craft, Learn, Level up:** Shift+LMB on a craft now asks how many **items to make** and sends all the materials you still need for them to the sniper, the same as "Snipe materials..." in the row's menu. Until now it asked for a number of units of one material. The same goes for a craft on Items, Favorites, the Watchlist and Ignored, and Shift+RMB does it with the counts from 0. When there is nothing to send, the small window stays open and says why
+- **Level up:** that window starts with the number of items the route makes there
+- **Sniper:** the small window that asks for a number has an X, and the chat line says what the materials are for: "Sniping 3 materials for 5 Warbear Harness"
+- **Settings > General > At the Auction House:** "Right-click an item while the AH is open" chooses where an item you right-click in your bags goes: into Selling, as now, or into Blizzard's own Sell page
+
 ## 1.247.2
 
 - Internal: a test counts how often the AddOn works in the background, so a later version cannot get slower unnoticed

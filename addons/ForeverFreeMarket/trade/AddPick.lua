@@ -1,14 +1,16 @@
 local _, FM = ...
 
 -- The numbers of the row menu's two dialogs (ui/AddPick.lua): "Add item to Picks..." (FRV-381, a set pick with your max
--- prices) and "Snipe materials..." / "Snipe this item..." (FRV-382, the sniper's targets for n items). No frames here:
--- the preview of the pick comes from trade/calc/Light.lua's FM.PickPreview, these functions read it
+-- prices) and "Snipe materials..." / "Snipe this item..." (FRV-382, the sniper's targets for n items), and of the click that
+-- snipes a craft's materials (FRV-1233, FM.SnipeMaterials). No frames here: the preview of the pick comes from
+-- trade/calc/Light.lua's FM.PickPreview, these functions read it
 
 local type = type
 local ipairs = ipairs
 local tonumber = tonumber
 local math_floor = math.floor
 local math_max = math.max
+local math_min = math.min
 local string_format = string.format
 
 -- What a row is added to Picks as (FRV-381): "craft" (a recipe you know), "learn" (one to learn first), "flip" (an AH
@@ -53,7 +55,8 @@ end
 -- the sniper has one to buy already, paused = true when it is paused there. Under one it crafts its materials (FRV-1064,
 -- FM.StationMats): station and mat = true, missing = the units to buy; one the item's crafts take too is no line of its own,
 -- its own line has more = the units missing for the station, moreOf = all of them it takes, moreFor = its name, camps = {
--- { camp, units, top } } per station. camp: the station for the sniper (FM.StationTrace)
+-- { camp, units, top, cap } } per station. camp: the station for the sniper (FM.StationTrace); cap: the most a price
+-- threshold may raise its top to (FM.StationMats)
 function FM.AddPickLines(preview)
     local lines = {}
     local pick = type(preview) == "table" and preview.pick
@@ -105,12 +108,12 @@ function FM.AddPickLines(preview)
             if own then
                 own.more, own.moreOf = (own.more or 0) + (sniped and 0 or left), (own.moreOf or 0) + m.need
                 own.moreFor, own.camps = s.name, own.camps or {}
-                own.camps[#own.camps + 1] = { camp = FM.StationTrace(s.key, pick), units = sniped and 0 or left, top = m.top }
+                own.camps[#own.camps + 1] = { camp = FM.StationTrace(s.key, pick), units = sniped and 0 or left, top = m.top, cap = m.cap }
             else
                 local note, tint = FM.StationMatText(m)
                 seen[m.key] = { key = m.key, depth = m.depth, need = m.need, held = m.have, ah = left, top = m.top, vendor = 0, station = true,
                     mat = true, missing = left, sniped = left > 0 and sniped or nil, paused = paused or nil, text = note, color = tint,
-                    camp = FM.StationTrace(s.key, pick) }
+                    camp = FM.StationTrace(s.key, pick), cap = m.cap }
                 lines[#lines + 1] = seen[m.key]
             end
         end
@@ -132,8 +135,8 @@ end
 -- plan buys on the AH, with the units still missing (what the plan uses less what you hold in your bags, bank and mail,
 -- heldOf(key); a flip's item: every unit it buys, what you hold goes with them) at its "up to" price. A material sold
 -- per auction (auctioned(key)) is listed but never sent. Returns { list = { { key, depth, need, have, missing, price,
--- auction } }, buys = { { key, price, units, camp } } (the sniper's, FM.SnipeFromPlan; camp: those for a crafting station, a
--- purchase of their own, FRV-1064), gold = what the missing units cost at most, auction = true when some are sold per
+-- auction } }, buys = { { key, price, units, camp, cap } } (the sniper's, FM.SnipeFromPlan; camp: those for a crafting station,
+-- a purchase of their own, FRV-1064, with their cap), gold = what the missing units cost at most, auction = true when some are sold per
 -- auction }; an entry's flip: a flip's item
 function FM.SnipeNeeds(lines, heldOf, auctioned)
     local out = { list = {}, buys = {}, gold = 0 }
@@ -155,13 +158,13 @@ function FM.SnipeNeeds(lines, heldOf, auctioned)
             if auction then
                 out.auction = true
             else
-                local function Buy(units, max, camp)
+                local function Buy(units, max, camp, cap)
                     if units < 1 then return end
-                    out.buys[#out.buys + 1] = { key = l.key, price = math_floor(max), units = units, camp = camp }
+                    out.buys[#out.buys + 1] = { key = l.key, price = math_floor(max), units = units, camp = camp, cap = cap }
                     out.gold = out.gold + units * math_floor(max)
                 end
-                Buy(own, tonumber(l.top) or top, l.camp)
-                for _, c in ipairs(more > 0 and l.camps or {}) do Buy(c.units, tonumber(c.top) or top, c.camp) end
+                Buy(own, tonumber(l.top) or top, l.camp, l.cap)
+                for _, c in ipairs(more > 0 and l.camps or {}) do Buy(c.units, tonumber(c.top) or top, c.camp, c.cap) end
             end
         end
     end
@@ -182,5 +185,71 @@ function FM.SnipeCheck(needs, left)
         return false, string_format("needs %s, over the sniper's budget left today (%s)", FM.FormatMoney(needs.gold),
             FM.FormatMoney(math_max(0, left)))
     end
+    return true
+end
+
+---------------------------------------------------------------- the materials for n items to the sniper (FRV-382, FRV-1233)
+
+-- The units of an item in your bags, bank and mail (not on your other characters: they are not here to craft with)
+local function HeldHere(key)
+    local all = FM.Owned and FM.Owned(key) or 0
+    local mail = FM.InMail and FM.InMail(key) or 0
+    return (tonumber(all) or 0) + (tonumber(mail) or 0)
+end
+
+local function Auctioned(key)
+    return FM.SnipeKind ~= nil and FM.SnipeKind(key) == "item"
+end
+
+-- What the sniper gets for a preview (FM.PickPreview) as of now, FM.SnipeNeeds' table. tabId: the tab a row was clicked on,
+-- whose price threshold comes on top (FRV-558, FM.SnipeThrTargets); nil ("Snipe materials...") sends the prices as they are
+function FM.SnipeNeedsOf(preview, tabId)
+    local needs = FM.SnipeNeeds(FM.AddPickLines(preview), HeldHere, Auctioned)
+    if tabId then
+        FM.SnipeThrTargets(needs.buys, tabId)
+        needs.gold = 0
+        for _, b in ipairs(needs.buys) do needs.gold = needs.gold + b.units * b.price end
+    end
+    return needs
+end
+
+-- FM.SnipeCheck with the sniper as it is now: off, or its budget left today (the third value, nil: not known)
+function FM.SnipeReady(needs)
+    local left = FM.SnipeBudgetLeft and FM.SnipeBudgetLeft() or nil
+    if FM.SniperEnabled and not FM.SniperEnabled() then return false, "the sniper is off (settings panel)", left end
+    local ok, why = FM.SnipeCheck(needs, left)
+    return ok, why, left
+end
+
+-- Sends them (needs = FM.SnipeNeedsOf's): one chat line, for a craft with how many items it is for, one more when it can make
+-- fewer than asked and one with what its crafting station needs from a vendor (FRV-1064); its pick of the plan, when it
+-- is one, is accepted (FRV-626). mode: FM.SnipeFromPlan's. Returns true when the sniper took them
+function FM.SnipeSend(key, preview, needs, mode)
+    local buys, pick = needs.buys, preview.pick
+    local name = FM.GetName(key) or key
+    local asked, made = tonumber(preview.n), nil
+    if asked and pick.kind ~= "flip" and pick.kind ~= "vendor" then
+        made = math_min(asked, tonumber(pick.amount) or tonumber(pick.made) or asked)
+    end
+    if not (buys[1] and FM.SnipeFromPlan(name, buys, buys[1].key, mode, nil, made)) then return false end
+    if made and made < asked and pick.amountNote then
+        FM.Print(string_format("Only %s of %s %s: %s.", FM.FormatCount(made), FM.FormatCount(asked), name, pick.amountNote))
+    end
+    local vendor = FM.StationVendorText(pick):match("vendor: (.+)$")
+    if vendor then FM.Print(name .. " also needs from a vendor: " .. vendor .. ".") end
+    if FM.AcceptPick then FM.AcceptPick(key) end
+    return true
+end
+
+-- The number typed after a Shift+click on a craft's row (FRV-1233, ui/sniper/Amount.lua): the materials for n items, what
+-- "Snipe materials..." sends for that number, at the price threshold of the tab clicked. from: FM.AddPickFrom's; mode: "add"
+-- or "restart". Returns true, or false and the line that says why nothing was sent
+function FM.SnipeMaterials(key, from, n, mode, tabId)
+    local preview, why = FM.PickPreview(key, from, n)
+    if not preview then return false, "No pick: " .. tostring(why or "it is no pick now") end
+    local needs = FM.SnipeNeedsOf(preview, tabId)
+    local ok, notWhy = FM.SnipeReady(needs)
+    if not ok then return false, "Can't snipe: " .. tostring(notWhy) end
+    if not FM.SnipeSend(key, preview, needs, mode) then return false, "Nothing was added: the chat says why" end
     return true
 end

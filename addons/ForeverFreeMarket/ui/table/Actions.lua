@@ -535,9 +535,14 @@ local function Stick(row, full, tab)
 end
 
 -- What a row buys at the AH to the sniper at the table's prices: "add" (FRV-44: on top of what each item already
--- snipes) or "restart" (the counts from 0, FRV-128)
+-- snipes) or "restart" (the counts from 0, FRV-128). A craft's row asks how many items to make and sends their materials (FRV-1233)
 local function Snipe(row, mode, tab)
-    local targets, of, trace, status = SnipeTargets(row, mode, tab)
+    local targets, of, trace, status, from = SnipeTargets(row, mode, tab)
+    if status == "craft" then
+        GameTooltip:Hide()
+        -- (a Level up stretch: its number of items, as "Add item to Picks...")
+        return FM.SnipeAskItems(of.key, from, mode, tab.id, tab.levelUp and FM.LevelUpAmount(row) or nil)
+    end
     if status == "auction" then
         -- all it buys at the AH is sold per auction (FRV-192): both clicks add nothing and say why
         FM.Print("Nothing to snipe for " .. Name(of.key) .. ": what it buys at the AH is sold per auction, only stackable"
@@ -634,7 +639,7 @@ FM.TableClickRuns = RUN -- for the tests: every action of the registry has its f
 local function CanSnipe(row, mode, tab)
     if not FM.SnipeFromTable then return false end
     local targets, _, _, status = SnipeTargets(row, mode, tab)
-    return targets ~= nil or status == "auction"
+    return targets ~= nil or status == "auction" or status == "craft"
 end
 local APPLIES = {
     ["row.snipe"] = function(row, tab) return CanSnipe(row, "add", tab) end,

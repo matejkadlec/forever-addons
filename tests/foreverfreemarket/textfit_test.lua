@@ -105,6 +105,7 @@ local function Dialogs(FM, env)
         end },
         { "sniper", function() FM.ShowSnipe(KEY) end },
         { "sniper: max units", function() FM.SnipeAskAmount(KEY, 100, "add") end },
+        { "sniper: items to make", function() FM.SnipeAskItems(KEY, "craft", "add", "latest", 12) end },
     }
 end
 
@@ -206,7 +207,8 @@ H.test("no text reaches past its window, on any tab, in any dialog and in the sn
     local FM, env = Load()
     LongData(FM, env)
     EachState(FM, env, function(where) NoneOver(FM, where) end)
-    H.eq(#FM.LayoutWindows(), 4 + #Dialogs(FM, env), "every window was made, the Auction House window's pages too")
+    -- (the sniper's two questions are one window)
+    H.eq(#FM.LayoutWindows(), 3 + #Dialogs(FM, env), "every window was made, the Auction House window's pages too")
 end)
 
 H.test("the same with every text a very long one", function()

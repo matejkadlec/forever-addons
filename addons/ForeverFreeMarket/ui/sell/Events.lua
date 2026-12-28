@@ -99,7 +99,8 @@ end)
 -- A bag item right-clicked at the AH (or dropped on its Sell page) goes to AuctionHouseFrame:SetPostItem: its row is
 -- selected here too (FRV-733). Blizzard's page came to the front with it, and Selling takes its place, whatever page showed
 -- before (FRV-808, FRV-1231: Blizzard's fills in 1.5 times the vendor price until its search is answered). It stays when
--- Selling is off or has no row for the item, and for an item dropped on its slot: that page was opened on purpose.
+-- "Right-click an item while the AH is open" says so (FRV-1239), Selling is off or has no row for the item, and
+-- for an item dropped on its slot: that page was opened on purpose.
 -- Blizzard's Sell page keeps the item in its slot (and locked in your bags) until another one is right-clicked or the AH
 -- closes: it can be posted from here all the same. Hooked once, after Blizzard's own code; nothing of its frames is changed
 
@@ -128,7 +129,7 @@ local function HookSellPage()
         local ok, link = pcall(C_Item.GetItemLink, loc)
         if ok and type(link) == "string" and not FM.IsSecret(link) then
             -- (a tab of ours in front until this click: there was no slot to drop on)
-            FM.SellSelectLink(link, FM.AHTabOn("sell") and (FM.AHPageLeft() ~= nil or not Dropped()))
+            FM.SellSelectLink(link, FM.AHRightClickSells() and (FM.AHPageLeft() ~= nil or not Dropped()))
         end
     end)
 end

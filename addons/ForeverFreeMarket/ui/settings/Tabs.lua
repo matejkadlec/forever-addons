@@ -17,6 +17,7 @@ local AutoScanTip, AutoChatTip, PRIORITY_NOTE = SP.AutoScanTip, SP.AutoChatTip, 
 local RESET_PLACES_TIP, SELL_LENGTH_CHOICES = SP.RESET_PLACES_TIP, SP.SELL_LENGTH_CHOICES
 local SELL_LENGTH_TIP, SELL_BID_TIP, SELL_CHECK_TIP, AH_OPEN_CHOICES = SP.SELL_LENGTH_TIP, SP.SELL_BID_TIP, SP.SELL_CHECK_TIP, SP.AH_OPEN_CHOICES
 local AHOpenBlocked, AHOpenTip, DATE_CHOICES, DATE_TIP = SP.AHOpenBlocked, SP.AHOpenTip, SP.DATE_CHOICES, SP.DATE_TIP
+local AH_RIGHT_CHOICES, AHRightTip = SP.AH_RIGHT_CHOICES, SP.AHRightTip
 local REQUIRE_UNITS_TIP, NO_PLAN_NOTE = SP.REQUIRE_UNITS_TIP, SP.NO_PLAN_NOTE
 local WATCH_CHANNELS_NOTE, AuctionatorTabsTip = SP.WATCH_CHANNELS_NOTE, SP.AuctionatorTabsTip
 local TAB_SIZE_TIP, TAB_FONT_TIP = SP.TAB_SIZE_TIP, SP.TAB_FONT_TIP
@@ -72,6 +73,8 @@ function BUILD.General(tab)
         tip = "On: the marketplace closes with the Auction House when it had opened by itself; one you opened stays. Off (the default): it stays open. Greyed while Open the marketplace when the AH opens is off, its own choice kept." })
     DropdownRow(g, { key = "ahOpensOn", choices = AH_OPEN_CHOICES, label = "Open the Auction House on", tip = AHOpenTip,
         part = "market", needs = function() return not FM.UseAuctionatorTabs() end, blocked = AHOpenBlocked })
+    DropdownRow(g, { key = "ahRightClick", choices = AH_RIGHT_CHOICES, width = 220, label = "Right-click an item while the AH is open",
+        tip = AHRightTip, part = "market", needs = function() return not FM.UseAuctionatorTabs() end, blocked = AHOpenBlocked })
     EndGroup(g)
 
     -- what computes by itself (FRV-721; on the Picks tab until 1.198, FRV-765): Auto-refresh, the title bar's checkbox once

@@ -588,11 +588,12 @@ end
 -- at once (FRV-219, FM.LayersApply); kind "pair": a pair's "When both are checked:" (FRV-558, FRV-559) with def.verb
 -- ("Add", "Min."); kind "channel": a sound's channel (FRV-560, FM.SOUND_CHANNELS); def.choices: its own choices
 -- (FRV-599, FRV-600). def.tip: the tooltip of all but "logic" and "priority"; def.needs: greyed while it returns false;
--- def.blocked(value): why a choice is greyed, its tooltip then, nil for one that can be picked (FRV-809)
+-- def.blocked(value): why a choice is greyed, its tooltip then, nil for one that can be picked (FRV-809);
+-- def.width: for longer choices (FRV-1239)
 local function DropdownRow(g, def)
     local label = RowLabel(g, def.label, def.indent)
     local dd = CreateFrame("DropdownButton", nil, g.box, "WowStyle1DropdownTemplate")
-    dd:SetWidth(def.kind == "priority" and 200 or 150) -- "Above the game's windows"
+    dd:SetWidth(def.width or def.kind == "priority" and 200 or 150) -- "Above the game's windows"
     AtControl(g, dd)
     if dd.SetupMenu then
         dd:SetupMenu(function(_, root)
