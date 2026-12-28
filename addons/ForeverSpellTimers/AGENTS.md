@@ -2,7 +2,7 @@
 
 > **Scope:** the ForeverSpellTimers AddOn. The root [`AGENTS.md`](../../AGENTS.md) and [`addons/AGENTS.md`](../AGENTS.md) apply here and are not repeated.
 >
-> **Maintenance:** update this guide when a file, a tracked spell or reminder, a way of tracking, the Unsealed Wrath helper, the seal meter, the moving in Edit Mode, the saved data, a slash command or the game facts it rests on change; the user-facing description lives in the root [`README.md`](../../README.md) and in this folder's [`README.md`](README.md), the player's guide. Every version has its section in [`CHANGELOG.md`](CHANGELOG.md).
+> **Maintenance:** update this guide when a file, a tracked spell or reminder, a way of tracking, the Unsealed Wrath helper, the seal meter, the moving in Edit Mode, the saved data, a slash command or the game facts it rests on change; the user-facing description lives in this folder's [`README.md`](README.md), the player's guide. Every version has its section in [`CHANGELOG.md`](CHANGELOG.md).
 
 Countdown bars for timed spells of the player's class, a line for each buff that is missing, wrong or about to run out, and a helper for the Paladin's seal cycle (label `forever-spell-timers`, shortname FST, `/fst`). The game facts it rests on, and which of them are seen in game, are in [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md).
 
