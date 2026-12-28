@@ -293,10 +293,10 @@ end
 -- held: only what no plan can be held with (FM.LightStands), so not what waits since its trigger was unticked (FRV-921)
 function FM.PlanWaits(held)
     local trade = FM.trade
-    if type(trade) ~= "table" or trade.empty or trade.err or FM.PlanPending() then return nil end
+    if type(trade) ~= "table" or trade.empty or trade.err or FM.PlanPending() then return FM.CancelWaits() end
     if not trade.picks then return FM.NO_PLAN end
     if FM.PlanInputsMoved() then return SETTINGS end
-    return trade.pickWait or NewerData(trade.pickT, trade.pickRecipes) or not held and FM.DataWaits() or nil
+    return trade.pickWait or not (held and FM.Cancelled()) and NewerData(trade.pickT, trade.pickRecipes) or not held and (FM.DataWaits() or FM.CancelWaits()) or nil
 end
 
 -- Picks without a plan (FRV-721: nothing makes one by itself): the glow's reason, then the empty list's text
@@ -324,15 +324,15 @@ end
 -- (FRV-673). A row filter, a search and a sort wait for nothing: they show and hide rows that are there
 function FM.TabWaits(tab)
     if tab.picks then return FM.PlanWaits() end
-    if tab.farm then return FM.FarmWaits and FM.FarmWaits() or nil end
+    if tab.farm then return FM.FarmWaits and FM.FarmWaits() or FM.CancelWaits(tab) end -- (a computing you cancelled, FRV-1208)
     if tab.upgrades then return FM.UpgradesWaits and FM.UpgradesWaits(tab) or nil end
     if tab.database then return FM.DatabaseWaits and FM.DatabaseWaits() or nil end
     -- Craft, Flip, Learn, Level up, and the Watchlist, Favorites and Ignored lists of Items: the pass of trade/calc/
     if not (tab.crafts or tab.learn or tab.levelUp or tab.id == "flips" or tab.watch or tab.favs) then return nil end
     local trade = FM.trade
-    if type(trade) ~= "table" or trade.empty or trade.busy then return nil end
+    if type(trade) ~= "table" or trade.empty or trade.busy then return FM.CancelWaits(tab) end
     if FM.RowSettingsChanged() or tab.levelUp and FM.LevelWaits and FM.LevelWaits() then return SETTINGS end
-    return NewerData(trade.t, (tab.crafts or tab.learn or tab.levelUp) and trade.recipesVersion or nil)
+    return NewerData(trade.t, (tab.crafts or tab.learn or tab.levelUp) and trade.recipesVersion or nil) or FM.CancelWaits(tab)
 end
 
 -- Whether what a tab shows is being computed now (Upgrades takes a changed filter into the scoring that runs)

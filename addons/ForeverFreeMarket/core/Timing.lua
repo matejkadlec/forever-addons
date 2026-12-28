@@ -295,7 +295,7 @@ end
 -- since 1.184; l = a light pass: the plan shown was only read again, x = and it ended in a new plan or gave way to a pass,
 -- both since 1.210, FRV-768; behind them c, g, r or n = the rule that asked for the new plan, FM.TIMING_BROKE, FRV-769, or
 -- since 1.213 o = it gave way to another pass, FRV-772; neither = the plan shown could not be read again, in records of
--- before 1.213 also that it gave way, of 1.210 any reason),
+-- before 1.213 also that it gave way, of 1.210 any reason; z = you cancelled it, since 1.252, FRV-1208),
 -- frames, work (ms), wall (seconds), longest (ms), count = { [name] = n },
 -- steps = { { step, frames, work, longest }, ... }, again and took = the requests that came while it ran (FM.TimingNote;
 -- words as why has them, "" for none): it started again for those of again and took those of took along (FRV-568). The
@@ -396,6 +396,9 @@ end
 -- One record in one line, the chat's after a pass or a scoring run
 function FM.TimingSummary(record)
     local c = record.count
+    if Has(record, "z") then
+        return string_format("%s cancelled: %s", record.kind == "upgrades" and "Scoring of Upgrades" or "Computing", Totals(record))
+    end
     if record.kind == "upgrades" then
         return string_format("Upgrades scored %s of %s rows: %s; Pawn %s ms, item data %s ms", Count(c.scored or 0),
             Count(c.rows or 0), Totals(record), Ms(c.pawnms or 0), Ms(c.infoms or 0))
@@ -441,7 +444,7 @@ local function PassLines(records, Add)
                 whole = whole + 1
             end
             n = n + 1
-            local said = { Has(record, "l") and LightText(record)
+            local said = { Has(record, "z") and "cancelled" or Has(record, "l") and LightText(record)
                 or (Has(record, "p") or (record.count.plans or 0) > 0) and "a new Picks plan" or "no new plan" }
             if Has(record, "a") then said[2] = "Auto-refresh on" end
             if not Has(record, "w") then said[#said + 1] = "the window was closed" end
@@ -485,7 +488,7 @@ local function CountLines(records, Add)
     local by, ended, light = {}, {}, 0
     for _, record in ipairs(records) do
         local kind = KindOf(record.kind, record.flags)
-        if record.kind == "pass" or kind == "plan" then
+        if (record.kind == "pass" or kind == "plan") and not Has(record, "z") then -- (one you cancelled tells nothing of its length)
             by[kind] = by[kind] or {}
             local trigger = TriggerText(record.why)
             local of = by[kind][trigger] or { trigger = trigger, work = {}, wall = {}, longest = 0 }
@@ -545,7 +548,9 @@ function FM.TimingLines()
     local records = FM.TimingRecords()
     PassLines(records, Add)
     for _, record in ipairs(records) do
-        if record.kind == "upgrades" then
+        if Has(record, "z") then
+            -- cancelled: the last one that was done tells more
+        elseif record.kind == "upgrades" then
             scoring = record
         elseif Has(record, "l") then
             light = record

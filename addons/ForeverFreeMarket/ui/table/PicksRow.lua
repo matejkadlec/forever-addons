@@ -241,7 +241,7 @@ local function PickSummary(short)
     local trade = FM.trade
     if not (trade and trade.picks and trade.pickGold) then return "" end
     local waits = FM.PlanWaits and FM.PlanWaits()
-    waits = waits and (GREY .. waits .. ": Refresh to plan again|r") or ""
+    waits = waits and (GREY .. (FM.CancelText(nil, waits) or waits .. ": Refresh to plan again."):gsub("%.$", "") .. "|r") or ""
     local n = trade.pickPlan or 0
     local sep = GREY .. "  ·  |r"
     local funds = trade.pickFunds

@@ -443,13 +443,16 @@ do
     -- or trainer you visited, your standing and its turn-ins (Learn's), your skill, an item's late data, your auctions (the
     -- planner reads them itself), the step of the time. It stays in the signature: the next pass that makes a plan computes the
     -- rows anew for it
+    -- After a Cancel the plan is read from the snapshot it was made with, also with a newer one there (FRV-1208): that one waits
+    -- for Refresh and none of its data (NEWER) counts
     local MARKET = { "realm", "last", "t", "char", "data" }
+    local NEWER = { last = true, t = true, data = true }
 
     local function SameMarket(trade)
         local was, is = trade.rowsOf, FM.RowsSignature()
         for _, names in ipairs({ MARKET, FM.ROW_SETTINGS }) do
             for _, name in ipairs(names) do
-                if was[name] ~= is[name] then return false end
+                if was[name] ~= is[name] and not (TC.stopped and NEWER[name]) then return false end
             end
         end
         return FM.Now() >= (trade.rowsAt or 0)
@@ -552,7 +555,7 @@ do
     -- What the planner reads the plan again from (FM.PlanPass): its count, formula and share as the plan had them, your
     -- gold, bags, listings and prices of now; units: yours now
     local function Context(trade, now, units)
-        local r, last, place = FM.R(), PlanLast(trade), {}
+        local last, place = PlanLast(trade), {}
         local set, only, stock, after, own = {}, {}, {}, {}, {}
         for i, p in ipairs(trade.picks) do place[p.key] = i end
         for _, e in ipairs(FM.SetPickList()) do
@@ -585,7 +588,7 @@ do
             if (a.extra or false) ~= (b.extra or false) then return not a.extra end
             return a.pos < b.pos
         end)
-        return { view = PlanView(r.last), sources = trade.rowsOf.sources, now = now, nowMinutes = Minutes(now), carry = trade.pickCarry,
+        return { view = PlanView(trade.rowsOf.last), sources = trade.rowsOf.sources, now = now, nowMinutes = Minutes(now), carry = trade.pickCarry,
             set = set, frozen = frozen, removed = trade.pickRemoved, beforePicks = false, soldBack = trade.pickSoldBack,
             dynamic = trade.pickDynamic == true, slots = trade.pickSlots, countWhy = trade.pickCountWhy,
             minSlots = trade.pickMinSlots, formula = trade.pickFormula,
@@ -672,6 +675,7 @@ do
                 return FM.NextFrame(function() Start(run) end, run.timing, Alive)
             end
             local why = Breaks(trade, out, ctx.light)
+            if TC.stopped and (why == "r" or why == "n") then why = nil end -- (another pick waits for Refresh, FRV-1208)
             if why then return NewPlan(run, why) end
             light = nil
             FM.TimingStep(run.timing, #FM.TIMING_STEPS)

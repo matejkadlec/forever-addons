@@ -66,10 +66,11 @@ function FM.TableComputes(tab)
     return not (tab.graph or tab.buy or tab.sell or tab.auctions)
 end
 
--- What waits for Refresh on a tab as its texts say it: "Waiting for Refresh: filters changed." (nil: nothing)
+-- What waits for Refresh on a tab as its texts say it: "Waiting for Refresh: filters changed.", or that you cancelled its
+-- computing (FRV-1208); nil: nothing
 local function WaitsText(tab)
     local waits = FM.TabWaits and FM.TabWaits(tab)
-    return waits and ("Waiting for " .. FM.NextPlanText() .. ": " .. waits .. ".") or nil
+    return waits and (FM.CancelText(tab, waits) or "Waiting for " .. FM.NextPlanText() .. ": " .. waits .. ".") or nil
 end
 T.WaitsText = WaitsText
 
@@ -246,7 +247,7 @@ end
 -- (what you hold needs no snapshot) and Items while it has prices from another source (its search, its filters).
 -- Else in this order: Picks with every kind excluded (FRV-209); Upgrades' own
 -- reason (Pawn, its scale, no gear data, its scoring); "Computing..." while a pass runs (nothing once the loader over the
--- list says it, FRV-406; on Picks only while it makes a plan); Picks without a plan (FRV-721: what makes one); the own words of a Gear view,
+-- list says it, FRV-406; on Picks only while it makes a plan); a first computing you cancelled (FRV-1208); Picks without a plan (FRV-721: what makes one); the own words of a Gear view,
 -- Sell, Auctions and Items' list of every item; an empty Watchlist, Favorites or Ignored list (how to add the first);
 -- a search that matched nothing; filters that hid every row, named (BuildRows: v.dropped); no recipe known on Craft
 -- and Learn (FM.RecipesMissing: ForeverArtisan's profession modules missing, none of the seven professions it reads, or
@@ -264,13 +265,15 @@ local function EmptyReason(v, tab, total)
         return "You've excluded all kinds of profits. Include them again in filter settings to see picks."
     end
     -- Upgrades says why its list is empty also before the first deep scan and while Pawn scores (no Pawn, no scale, ...)
-    if tab.upgrades and not tab.gearView and FM.UpgradesEmptyText then return FM.UpgradesEmptyText() end
+    local never = FM.NotComputedText and FM.NotComputedText(tab)
+    if tab.upgrades and not tab.gearView and FM.UpgradesEmptyText then return never or FM.UpgradesEmptyText() end
     local passes = (trade and trade.busy) or (FM.TradeBusy and FM.TradeBusy())
     if tab.picks then passes = FM.PlanPending ~= nil and FM.PlanPending() end -- only a new plan is Picks' own (FRV-721)
     if passes or (tab.farm and FM.FarmBusy and FM.FarmBusy()) then
         if BusyDue(tab) then return nil end
         return "Computing..."
     end
+    if never and not (tab.watch or tab.favs) then return never end
     if tab.picks and trade and not trade.picks and not trade.err and FM.NoPlanText then return FM.NoPlanText() end
     if tab.gearView and FM.GearViewEmptyText then return FM.GearViewEmptyText(tab.gearOf) end -- FRV-207
     if tab.sell and FM.SellEmptyText then return FM.SellEmptyText() end
@@ -283,6 +286,7 @@ local function EmptyReason(v, tab, total)
     if tab.watch and FM.WatchCount and FM.WatchCount() == 0 and FM.WatchEmptyText then return FM.WatchEmptyText() end
     if tab.ignored and FM.IgnoredTabCount() == 0 then return IGNORED_EMPTY end
     if tab.favs and not tab.ignored and NoFavorites() then return FAVS_EMPTY end
+    if never then return never end
     local search = v.search[tab.gearOf or tab.id]
     local dropped = v.dropped
     dropped = (type(dropped) == "table" and dropped.tab == tab.id) and dropped or nil
@@ -316,6 +320,7 @@ end
 local function EmptyText(v, tab, total)
     if total > 0 then return nil end
     local reason = EmptyReason(v, tab, total)
+    if reason and FM.NotComputedText and (reason == FM.NOT_COMPUTED or reason == FM.NotComputedText(tab)) then return reason end
     local waits = reason and reason ~= "" and not (tab.picks and FM.trade and not FM.trade.picks) and WaitsText(tab)
     return waits and (reason .. "\n\n" .. waits) or reason
 end

@@ -206,6 +206,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
 - `buylists_test.lua`: the Buying tab's named lists (FRV-500): names and IDs, an item once per variant (FRV-900), saved for the account, export and import, a list from Auctionator (FRV-811)
 - `campstation_test.lua`: a plan uses at most one crafting station its crafter has to place (FRV-952): which one, what is left out and why, the shared cooldown, your own picks that need another one wait for it, say from when and come back (FRV-1215), a material crafted at a station (FRV-1003), the station's 15 minutes (FRV-1004, FRV-1049)
 - `cancelopen_test.lua`: FRV-1039: a cancel whose answer comes late, after the AH closed or never, on the test Auction House: no verdict before the AH names the auction or a list tells, no second cancel, no sale logged for it, and what the ledger logs of an auction that left (`FM.EndedKind`)
+- `cancelpass_test.lua`: FRV-1208: Cancel on the loader at every step of a pass on the small market: the trade, plan, frozen and set picks of before, nothing that starts by itself, Refresh's reason and result, purchases by a light pass, the first pass of a session, the history's line, the timing record
 - `cancelwords_test.lua`: a sale and an expiry told from a cancel (FRV-826: the AH's word before and after the event, a part of a stack, a cancel right after one, the read after them, the one-time repair of the older lines and the batches recorded again)
 - `characters_test.lua`
   - your characters:

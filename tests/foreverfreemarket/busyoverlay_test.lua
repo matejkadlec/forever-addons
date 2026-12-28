@@ -18,6 +18,8 @@
 --     slice of it (the first 0 to 0.7, each later one half of what is left), a share of a step that falls (the places
 --     counted again, a second sliced list in one step) holds the highest it reached
 --   * the overlay takes the mouse and the wheel; the progress bar is 40% of the list wide, its middle a third down
+--   * a Cancel button (FRV-1208) under "Started by", right under the bar without that line; it goes with the overlay, stops the
+--     computing of the tab shown (trade/calc/Cancel.lua) and does nothing once that ended
 -- How it looks in the client (the dim, the bar, the rows taking no clicks) is the in-game test's.
 
 local H = require("harness")
@@ -159,6 +161,51 @@ H.test("loader: it says what started the computing, for each tab its own", funct
     H.eq(Says("upgrades"), "Started by: your gear", "Pawn's scoring")
     FM.UpgradesCause = function() return nil end
     H.eq(Says("upgrades"), "", "a cause nobody knows: no line")
+end)
+
+-- FRV-1208
+H.test("loader: its Cancel button stops what the tab shown waits for, under what started it", function()
+    local FM, env = Load()
+    local f = env.CreateFrame()
+    FM.trade = { t = env.clock, crafts = {}, flips = {}, learn = {} }
+    local before = FM.trade
+    local function Shown(id)
+        FM.TableShowBusy(f, TAB(FM, id))
+        env.clock = env.clock + 0.25
+        f.busyOverlay.driver.scripts.OnUpdate(f.busyOverlay.driver, 1)
+        return f.busyOverlay
+    end
+    FM.RequestPass("scan")
+    local o = Shown("latest")
+    H.same({ o:IsShown(), o.cancel:GetText() }, { true, "Cancel" }, "the loader and its button")
+    local under
+    function o.cancel:SetPoint(...) under = { ... } end
+    Shown("latest")
+    H.same({ under[1], under[2] == o.cause, under[3], under[5] < 0 }, { "TOP", true, "BOTTOM", true }, "under \"Started by\"")
+    o.cancel.scripts.OnClick(o.cancel)
+    H.same({ FM.TradeBusy(), o:IsShown(), FM.trade == before }, { false, false, true }, "clicked: nothing runs, no loader, the table of before")
+    -- the click comes in the frame the computing ended: nothing
+    FM.RequestPass("refresh")
+    Shown("latest")
+    env.FlushTimers()
+    local made = FM.trade
+    o.cancel.scripts.OnClick(o.cancel)
+    H.same({ o:IsShown(), FM.trade == made, FM.Cancelled() }, { false, true, false }, "ended before the click: its table stays")
+    -- each tab stops its own
+    local stopped = {}
+    FM.FarmBusy, FM.FarmProgress = function() return true end, function() return 0.4, env.clock - 1 end
+    FM.CancelFarm = function() stopped[#stopped + 1] = "farm" end
+    Shown("farm")
+    H.eq(under[2] == o.edge, true, "nothing says what started it: right under the bar")
+    o.cancel.scripts.OnClick(o.cancel)
+    FM.UpgradesBusy, FM.UpgradesBusySince = function() return true end, function() return env.clock - 1 end
+    FM.UpgradesProgress, FM.UpgradesProgressText = function() return 1, 2 end, function() return "Scoring" end
+    FM.CancelUpgrades = function() stopped[#stopped + 1] = "scoring" end
+    for _, id in ipairs({ "upgrades", "favsGear", "ignoredGear" }) do
+        Shown(id)
+        o.cancel.scripts.OnClick(o.cancel)
+    end
+    H.same(stopped, { "farm", "scoring", "scoring", "scoring" }, "Farm, Upgrades and the Gear views")
 end)
 
 H.test("loader: a pass queued behind the one before keeps its start, a later one starts anew", function()

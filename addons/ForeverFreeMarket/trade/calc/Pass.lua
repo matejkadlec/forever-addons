@@ -136,6 +136,13 @@ local function RunDones(dones)
     end
 end
 
+-- The pass that waited is dropped (FM.CancelTrade): returns what was to run after it
+function TC.DropQueued()
+    local q = queued
+    queued = nil
+    return q and q.dones or {}
+end
+
 -- The pass that waited starts
 local function RunQueued()
     local q = queued
@@ -147,7 +154,7 @@ end
 -- The pass that runs gives up its work and starts again in the next frame
 local function StartAgain()
     pass.run, pass.rowsOf, pass.due = nil, nil, false
-    pass.step, pass.part, pass.again, pass.stale = 0, 0, true, false
+    pass.step, pass.part, pass.again, pass.stale, pass.made = 0, 0, true, false, false
     if pass.planning then -- the plan it was making is asked for still
         TC.planRequested, TC.planAuto = TC.planRequested or pass.asked, TC.planAuto or pass.auto
         pass.planning = false
@@ -200,7 +207,7 @@ local function HasSnapshot()
 end
 
 local function NoNumbers()
-    TC.planRequested, TC.planAuto = false, nil -- the first scan's numbers come without a plan nobody waits for any more
+    TC.planRequested, TC.planAuto, TC.stopped = false, nil, nil -- the first scan's numbers come without a plan nobody waits for any more
     FM.trade = { empty = true }
     if FM.RefreshTable then FM.RefreshTable() end
 end
@@ -216,18 +223,21 @@ ComputeTrade = function(onDone, why, planOnly, waited)
         NoNumbers()
         return RunDones(dones)
     end
-    TC.running = true
+    TC.running, TC.stopped = true, nil -- (what you cancelled is over, FRV-1208)
     PassStart() -- the loader over the tables follows it (FRV-406)
-    pass.dones, pass.quiet, pass.cause = dones, why == "login" or why == "late", why
+    pass.dones, pass.quiet, pass.cause, pass.before = dones, why == "login" or why == "late", why, FM.trade
     local timing = FM.TimingStart("pass", why, (FM.TableShown and FM.TableShown() and "w" or "") .. (pass.again and "b" or "")
         .. (waited and "q" or "") .. (FM.AutoRefresh() and "a" or ""))
     pass.timing = timing
     FM.TimingStep(timing, #FM.TIMING_STEPS)
     FM.TimingIn(timing)
-    pass.start = function() FM.StartTrade(planOnly) end
+    local function Start() -- (a new start asked for before a Cancel comes to nothing, StartAgain)
+        if pass.start == Start then FM.StartTrade(planOnly) end
+    end
+    pass.start = Start
     -- the session's first pass waits for Questie's data, which its sources are made of (FRV-568): read while the pass ran,
     -- it made the pass start again, or until 1.169 run a second time. After login both are held like the pass's own work
-    local function Alive() return GoesOn(pass.run) end
+    local function Alive() return pass.start == Start and GoesOn(pass.run) end
     if FM.QuestieWhenRead and FM.QuestieWhenRead(FM.TimingFrame(timing, pass.start), Alive) then
         if FM.RefreshTable then FM.RefreshTable() end -- the loader
     else
@@ -652,12 +662,11 @@ function FM.StartTrade(planOnly)
             -- (the completed picks leave first, with the number you set on them, FRV-626)
             local settings = FM.PlanSettings and FM.PlanSettings() or nil -- what it is made with (FM.PlanWaits)
             local inputs = FM.PlanInputs and FM.PlanInputs() or nil
-            local frozen, completed
-            frozen, completed, out.pickSpent = FM.KeptFrozenPicks()
+            local frozen, completed, set = TC.KeptPicks(out)
             for _, key in ipairs(completed or {}) do pass.completed[#pass.completed + 1] = key end
             local units = FM.UnitsHeld and FM.UnitsHeld() or nil -- yours as it begins (a light pass: what came since)
             FM.ComputePicks(out, { view = view, sources = sources, now = now, nowMinutes = nowMinutes, carry = carry,
-                set = FM.KeptSetPicks(), frozen = frozen, soldBack = held and held.pickSoldBack, onStep = PassPart, timing = timing,
+                set = set, frozen = frozen, soldBack = held and held.pickSoldBack, onStep = PassPart, timing = timing,
                 alive = function() return GoesOn(mine) end }, function(err)
                 if err then return fail(err) end
                 -- when, and with which snapshot, listings and stock, this plan was made (the summary line, Refresh's
@@ -670,6 +679,7 @@ function FM.StartTrade(planOnly)
                 out.pickSettings, out.pickInputs, out.pickWait = settings, inputs, nil
                 FM.DropFailedSetPicks(out)
                 FM.PlanMade(out, units) -- (it is of these rows, FM.LightStands)
+                pass.made = true
                 done()
             end)
         end
@@ -757,6 +767,7 @@ FM.TradeBusy = function() return TC.running end
 -- Why an edit of the plan is refused while a pass runs
 function FM.BusyText()
     return FM.PlanPending() and "the marketplace is computing, try again in a moment"
+        or FM.Cancelled() and "you cancelled the computing, click Refresh first"
         or "the prices of this session are still being read, try again in a few seconds"
 end
 
@@ -853,4 +864,4 @@ function FM.TradeBusyDelay()
 end
 
 -- Handed on to the files after this one
-TC.StartAgain, TC.ComputeTrade, TC.RunDones = StartAgain, ComputeTrade, RunDones
+TC.StartAgain, TC.ComputeTrade, TC.RunDones, TC.HasSnapshot = StartAgain, ComputeTrade, RunDones, HasSnapshot

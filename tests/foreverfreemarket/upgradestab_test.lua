@@ -682,6 +682,118 @@ H.test("upgrades tab: a scoring that runs 0.2 s dims the list under the shared l
     H.same({ FM.UpgradesBusy(), o:IsShown() }, { false, false }, "a short scoring: nothing")
 end)
 
+-- FRV-1208
+H.test("upgrades tab: Cancel stops the scoring, the rows scored stay, Refresh scores the rest", function()
+    local FM, env = Load({ [MM] = true })
+    local tab = FM.TableUI.TAB_BY_ID.upgrades
+    H.eq(FM.CancelUpgrades(), false, "nothing to stop")
+    local FM2, env2 = Load({ [MM] = true })
+    local all = Sorted(Rows(FM2, env2))
+    FM.TableRowsOf("upgrades")
+    H.eq(FM.UpgradesBusy(), true, "scoring")
+    H.eq(FM.TableBusyOf("upgrades").Cancel(), true, "stopped")
+    local done, total = FM.UpgradesProgress()
+    H.eq(done < total, true, "in the middle: " .. done .. " of " .. total)
+    H.same({ FM.UpgradesBusy(), FM.TableBusyOf("upgrades") }, { false, nil }, "nothing runs, no loader")
+    for _ = 1, 3 do
+        FM.TableRowsOf("upgrades")
+        env.clock = env.clock + 30
+        env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 1)
+        env.Run()
+    end
+    H.eq(FM.UpgradesBusy(), false, "neither its tick nor changed gear starts it again")
+    H.eq(FM.UpgradesFooterNote():find("scoring stopped at " .. done .. " of " .. total, 1, true) ~= nil, true, "the footer: " .. FM.UpgradesFooterNote())
+    H.eq(FM.TableEmptyText("upgrades", 0), "The scoring was stopped at " .. done .. " of " .. total .. ": click Refresh.", "an empty list")
+    local waits = FM.TabWaits(tab)
+    H.eq(waits ~= nil, true, "Refresh glows")
+    H.eq(FM.CancelText(tab, waits):find("^You cancelled the scoring") ~= nil, true, "and says why: " .. FM.CancelText(tab, waits))
+    H.eq(FM.TimingLast("upgrades") == nil or FM.TimingLast("upgrades").flags:find("z", 1, true) ~= nil, true, "its record")
+    FM.TableRefresh("upgrades")
+    H.eq(Sorted(Rows(FM, env)), all, "Refresh: every row")
+    H.same({ FM.UpgradesStopped(), FM.TabWaits(tab), FM.UpgradesFooterNote():find("stopped") }, { false, nil, nil }, "nothing waits")
+end)
+
+-- FRV-1208: every draw reads what you set (FM.FollowTabInputs), with "Filters changed" ticked
+H.test("upgrades tab: after a Cancel gear, a level and a filter set before it wait, one set after it scores again", function()
+    for _, case in ipairs({ "gear", "level", "typed level", "before", "after", "typed after", "scales" }) do
+        local FM, env, pawn = Load({ [MM] = true })
+        local tab, s = FM.TableUI.TAB_BY_ID.upgrades, FM.GetSettings()
+        s.tablePicksLock, s.tableAutoInputs = false, true
+        FM.TableShown = function() return true end
+        FM.TableShows = FM.TableShown
+        env.FireEvent("ADDON_LOADED", "Pawn")
+        local function Draw()
+            FM.FollowTabInputs(tab)
+            FM.TableRowsOf("upgrades")
+        end
+        if case == "typed level" then FM.UpgradesSetLevelRange(39, 60) end
+        Draw()
+        H.eq(FM.UpgradesBusy(), true, case .. ": scoring")
+        if case == "before" then
+            FM.UpgradesSetLevelRange(39, 60)
+            Draw()
+        end
+        H.eq(FM.TableBusyOf("upgrades").Cancel(), true, case .. ": stopped")
+        local calls = pawn.calls
+        if case == "gear" then env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 1) end
+        if case == "level" or case == "typed level" then
+            env.FireEvent("PLAYER_LEVEL_UP", 45)
+            Draw()
+            env.level = 45
+        end
+        if case == "after" then s.upgradeSets = false end
+        if case == "typed after" then FM.UpgradesSetLevelRange(39, 60) end
+        if case == "scales" then env.PawnResetTooltips() end
+        for _ = 1, 5 do
+            Draw()
+            env.clock = env.clock + 5
+            env.Run()
+        end
+        local again = case == "after" or case == "typed after" or case == "scales"
+        H.same({ pawn.calls > calls, FM.UpgradesStopped() }, { again, not again }, case)
+        FM.TableRefresh("upgrades")
+        Draw()
+        env.Run()
+        Draw()
+        H.same({ FM.UpgradesStopped(), FM.TabWaits(tab) }, { false, nil }, case .. ": Refresh scores everything")
+    end
+end)
+
+-- FRV-1208: the change of a scale is not lost when a newer snapshot ends the hold before a draw saw it
+H.test("upgrades tab: after a Cancel Pawn's scales changed on another tab score every row again, also with a newer snapshot", function()
+    for _, scales in ipairs({ true, false }) do
+        local FM, env, pawn = Load({ [MM] = true })
+        local tab, s = FM.TableUI.TAB_BY_ID.upgrades, FM.GetSettings()
+        s.tablePicksLock, s.tableAutoInputs, s.tableAutoScan = false, true, true
+        FM.TableShown = function() return true end
+        FM.TableShows = FM.TableShown
+        env.FireEvent("ADDON_LOADED", "Pawn")
+        local function Draws()
+            for _ = 1, 5 do
+                FM.FollowTabInputs(tab)
+                FM.TableRowsOf("upgrades")
+                env.clock = env.clock + 5
+                env.Run()
+            end
+        end
+        Draws()
+        local all = pawn.calls
+        FM.UpgradesSetLevelRange(1, 60)
+        FM.TableRefresh("upgrades")
+        FM.FollowTabInputs(tab)
+        FM.TableRowsOf("upgrades")
+        H.eq(FM.TableBusyOf("upgrades").Cancel(), true, "stopped with rows scored before")
+        FM.FollowTabInputs(tab)
+        if scales then env.PawnResetTooltips() end
+        local last = FM.R().last
+        FM.R().last = { t = last.t + 60, fp = last.fp, source = "fm", gear = last.gear }
+        local calls = pawn.calls
+        Draws()
+        H.same({ pawn.calls - calls > all, FM.UpgradesStopped(), FM.TabWaits(tab) }, { scales, false, nil },
+            scales and "a changed scale: every row again" or "none changed: only what was not scored")
+    end
+end)
+
 H.test("upgrades tab: the row tooltip's lines and hints, the worn item with Shift", function()
     local FM, env = Load({ [MM] = true })
     local rows = Rows(FM, env)

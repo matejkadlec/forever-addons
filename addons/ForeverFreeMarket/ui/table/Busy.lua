@@ -9,8 +9,8 @@ local _, FM = ...
 -- rounded border (the tooltip's edge), its text just above it. It shows only once the computing has run BUSY_DELAY (no
 -- flicker; a plan made alone, on the rows kept, 0.5 s: FM.TradeBusyDelay, FRV-565) and goes as soon as
 -- the table is ready (the end of every computing draws the table). Under the bar it says what started the computing,
--- "Started by: a purchase" (FRV-950; the words of /ffm perf, FM.TIMING_WHY). What computes the
--- numbers of each tab (Busy):
+-- "Started by: a purchase" (FRV-950; the words of /ffm perf, FM.TIMING_WHY). Under that line a Cancel button (FRV-1208): the
+-- computing stops and the table is as it was before (trade/calc/Cancel.lua). What computes the numbers of each tab (Busy):
 --   * Picks, Craft, Flip, Learn and the Watchlist, Favorites and Ignored lists of Items: the pass of trade/calc/,
 --     "Computing... 43%": its steps and the share of the one it is in, which never goes back within one pass (FRV-479:
 --     the plan's planning passes each fill their own slice of its step); a pass that follows the one before in the same
@@ -47,6 +47,7 @@ local BUSY_TICK = 0.05     -- the overlay looks this often whether it is due, wh
 local PROGRESS_TICK = 0.25 -- its bar and text follow the progress this often (Pawn's counts every row)
 local BAR_SHARE = 0.4      -- the bar's width, of the list's
 local BAR_HEIGHT = 14      -- the fill's height; the border adds 4 px around it
+local CANCEL_W, CANCEL_H, CANCEL_GAP = 90, 22, 8 -- the Cancel button and its distance from the line above it
 local SWEEP = 0.25         -- no progress known: a block this share of the bar wide runs across it
 local SWEEP_SECONDS = 1.2  -- once in this time
 local BAR_BACKDROP = {
@@ -74,8 +75,8 @@ end
 
 -- What computes the numbers of a tab now, nil while nothing does: { since = GetTime() at its start, delay = how long it
 -- may take before the overlay shows (BUSY_DELAY without), cause = what started it (words of FM.TIMING_WHY), Progress = a
--- function giving how far it is (0 to 1, nil: it cannot tell) and the line above the bar }. Progress is read only while
--- the overlay shows (Pawn's counts every row)
+-- function giving how far it is (0 to 1, nil: it cannot tell) and the line above the bar, Cancel = a function that stops it }.
+-- Progress is read only while the overlay shows (Pawn's counts every row)
 local function Busy(tab)
     if type(tab) ~= "table" or tab.graph or tab.sell or tab.buy or tab.auctions or tab.database then return nil end
     if tab.upgrades or tab.gearView then
@@ -83,7 +84,7 @@ local function Busy(tab)
         return { since = FM.UpgradesBusySince and FM.UpgradesBusySince() or Now(), cause = FM.UpgradesCause and FM.UpgradesCause(), Progress = function()
             local done, total = FM.UpgradesProgress()
             return Share(done, total), FM.UpgradesProgressText(done, total)
-        end }
+        end, Cancel = FM.CancelUpgrades }
     end
     if tab.farm then
         if not (FM.FarmBusy and FM.FarmBusy()) then return nil end
@@ -91,7 +92,7 @@ local function Busy(tab)
         return { since = since or Now(), cause = FM.FarmCause and FM.FarmCause(), Progress = function()
             local share = FM.FarmProgress()
             return share, Percent("Computing farm spots...", share)
-        end }
+        end, Cancel = FM.CancelFarm }
     end
     -- Picks, Craft, Flip, Learn, the lists of Items with the marketplace's numbers; Level up's route after them
     if not (FM.TradeBusy and FM.TradeBusy()) then
@@ -101,7 +102,7 @@ local function Busy(tab)
         return { since = since or Now(), cause = cause, Progress = function()
             local _, _, share = FM.LevelBusy()
             return share, Percent("Working out the route...", share)
-        end }
+        end, Cancel = FM.CancelLevelRoute }
     end
     if tab.picks and FM.PlanPending and not FM.PlanPending() then return nil end
     local delay = FM.TradeBusyDelay and FM.TradeBusyDelay()
@@ -109,7 +110,7 @@ local function Busy(tab)
         local share, again
         if FM.TradeProgress then share, again = FM.TradeProgress() end
         return share, Percent(again and "Computing again..." or "Computing...", share)
-    end }
+    end, Cancel = function() return FM.CancelTrade(tab) end }
 end
 
 -- Whether the overlay is due on a tab (its id; the tab shown when nil) now: its numbers have been computed for
@@ -149,6 +150,9 @@ local function Fill(o, busy)
     FM.FitText(o.text, text or "Computing...", o.barWidth or 400)
     local cause = type(busy.cause) == "string" and busy.cause ~= "" and FM.CauseText and FM.CauseText(busy.cause)
     FM.FitText(o.cause, cause and "Started by: " .. cause or "", o.barWidth or 400)
+    -- the button under that line, right under the bar without one
+    o.cancel:ClearAllPoints()
+    o.cancel:SetPoint("TOP", cause and o.cause or o.edge, "BOTTOM", 0, -CANCEL_GAP)
     o.indeterminate = type(share) ~= "number"
     o.bar:SetShown(not o.indeterminate)
     o.sweep:SetShown(o.indeterminate)
@@ -224,7 +228,16 @@ local function Create(f)
     cause:SetPoint("TOP", edge, "BOTTOM", 0, -4)
     FM.FitText(cause, "", 1)
     FM.FitTip(cause)
-    o.edge, o.bar, o.sweep, o.text, o.cause = edge, bar, sweep, text, cause
+    -- a child of the overlay, which takes every other click
+    local cancel = CreateFrame("Button", nil, o, "UIPanelButtonTemplate")
+    cancel:SetSize(CANCEL_W, CANCEL_H)
+    cancel:SetText("Cancel")
+    cancel:SetScript("OnClick", function()
+        local busy = o.tab and Busy(o.tab) -- (nil: it ended just now)
+        if busy then busy.Cancel() end
+        Update(o, true)
+    end)
+    o.edge, o.bar, o.sweep, o.text, o.cause, o.cancel = edge, bar, sweep, text, cause, cancel
     -- the driver: shown while a table shows (the overlay itself stays hidden until it is due), it looks every BUSY_TICK;
     -- a child of the window, so it rests while the window is closed
     local driver = CreateFrame("Frame", nil, f)

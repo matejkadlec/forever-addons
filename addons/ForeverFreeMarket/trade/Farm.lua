@@ -781,7 +781,7 @@ function FM.ComputeFarm(onDone, why)
         return
     end
     state.busy, state.why = true, why
-    state.again = false
+    state.again, state.stopped = false, nil
     -- the loader's start and progress (FRV-406); a pass that follows the one before in the same frame (Refresh while it
     -- ran) keeps that one's start, so the loader stays up without a gap (review round 1)
     local now = GetTime and GetTime() or 0
@@ -944,7 +944,7 @@ function FM.ComputeFarm(onDone, why)
             state.share = from + (to - from) * i / #list
             local ok, err = pcall(fn, entry)
             if not ok and geterrorhandler then geterrorhandler()(err) end
-        end, next_)
+        end, next_, nil, function() return state.run == run end) -- (a Cancel ends it, FM.CancelFarm)
     end
 
     -- FRV-664: what kind of loot a mob has (FM.FarmLootKind), from your corpses, your skins and Questie's table
@@ -1396,7 +1396,7 @@ function FM.ComputeFarm(onDone, why)
     -- asked again, also when its data came by itself meanwhile
     local waited = {} -- asked for and waited for here: not asked for again at the end of the pass
     local function ReadPrices(items, from, to, next_)
-        FM.FarmPlayersLoad(items, function()
+        FM.FarmPlayersLoad(items, function() if state.run ~= run then return end
             for _, key in ipairs(items) do
                 waited[key] = true
                 local v = values[key]
@@ -1804,7 +1804,7 @@ end
 -- its data, the client had not loaded an item that counts: FRV-757) unless the trigger of data loaded late is not ticked
 -- (FM.LateDataOn), and when the data changed whose trigger is ticked (FRV-673, FRV-950)
 function FM.EnsureFarm()
-    if state.busy then return end
+    if state.busy or state.stopped and FM.FarmStopped() then return end
     local why = not state.rows and "tab"
         or FM.LateDataOn() and (state.late and "late" or state.early and QuestieReady() and "questie")
         or select(2, FarmDataMoved(true))
