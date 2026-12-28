@@ -1632,7 +1632,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   the Auction House."; never "click" while the automatic scan is on). Until 1.114 every list was blank then and the
   footer said "No deep scan yet: open the Auction House and click "FFM: scan"." After it, in this order: Picks with
   every kind excluded; Upgrades' own reasons (Pawn, its scale, gear data, scoring);
-  "Computing..." while a pass runs (from 0.2 s on the loader says it instead, below); the own words of a Gear view, Buy, Sell, Auctions and Items' list of every item; an empty
+  "Computing..." while a pass runs (from 0.2 s on the loader says it instead, below); "Not computed yet: click Refresh." when you
+  cancelled a first computing (1.252, FRV-1208, below); the own words of a Gear view, Buy, Sell, Auctions and Items' list of every item; an empty
   Watchlist, Favorites or Ignored list (how to add its first item); a search that matched nothing ("No match for
   "leather"."); filters that hid every row, named ("Everything here is hidden by your filters: Minimum profit, Is
   profitable.", the filters `BuildRows` saw drop a row, `view.dropped`); on Craft and Learn no recipe known
@@ -1700,6 +1701,34 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   drawn; until 1.137 the loader said "Working out prices... 2,000 / 7,674" over it). The chat's "the marketplace is computing,
   try again in a moment" stays for an edit that still gets through (an Amount typed in before the loader came up).
   Not yet verified in game
+* **Cancel on the loader** (1.252, FRV-1208, trade/calc/Cancel.lua, the button in ui/table/Busy.lua; tests `cancelpass_test.lua`,
+  `busyoverlay_test.lua`, and `farm_test.lua`, `upgradestab_test.lua`, `leveling_test.lua` for their own): a button under
+  "Started by: ..." (right under the bar without that line). A click stops what the tab shown waits for, at once:
+  * The pass (`FM.CancelTrade`: Picks, Craft, Flip, Learn, Watchlist, Favorites, Ignored): its result is dropped and
+    the table is what it was, the same rows, plan, amounts, progress, frozen and set picks (a completed pick its plan step had
+    let go is back, `TC.KeptPicks`). A pass queued behind it is dropped with it, and what waits for its end is told. In the one
+    frame between the plan being made and the table being drawn a click does nothing: that computing is done
+  * **It does not start again by itself** (`TC.stopped`, `TC.CancelGate`): not by the table's tick, the window opened or another
+    tab. What it was owed for waits for Refresh as a cause does whose trigger was unticked (`FM.DataHold`, `FM.HoldInputs`).
+    Refresh glows and its tooltip says "You cancelled the computing: newer AH data waits.", without newer data "You
+    cancelled the computing.", or with what else waits ("Waiting for Refresh: settings changed.")
+  * Refresh computes everything. A new deep scan or feed import and an input you change compute as ever while their
+    trigger is ticked
+  * **Buying goes on**: a purchase, a craft, a post, mail and your bags have the plan shown read again by a light pass, from the
+    snapshot it was made with, also with a newer one there. It never ends in a new plan then: with room for another pick or something
+    new to sell the plan stays, and where a pick can't keep its number or the gold doesn't fit, the change waits for Refresh.
+    It waits too when the plan cannot be read again at all (a changed setting waits, no plan is shown)
+  * The deep scan stays saved. Its line of the craft numbers' history is stored once: by the cancelled pass when it had come that
+    far, else by the next one
+  * The first computing of a session has nothing from before: Picks shows the plan saved at logout, else every tab says "Not
+    computed yet: click Refresh."
+  * Upgrades and the Gear views (`FM.CancelUpgrades`): the rows scored so far stay, the footer says "scoring stopped at 611 of
+    28,111", an empty list "The scoring was stopped at 611 of 28,111: click Refresh.". Changed gear and a level-up wait for Refresh
+    too; a newer snapshot or a changed filter scores again
+  * Farm (`FM.CancelFarm`) keeps its spots, Level up (`FM.CancelLevelRoute`) its route, each until Refresh, a changed choice or
+    new numbers. Each tab's computing holds for itself: a pass you cancelled does not keep Farm from its first look
+  * Its timing record has the flag `z`: `/ffm perf` lists it as cancelled and leaves it out of the counted passes
+  * Not yet verified in game
 * Tab tooltips (1.98, FRV-27, `TabTip` in ui/table/Tabs.lua, on hover): every tab button says what the tab is and how
   its numbers are worked out, the sentences the footer had until 1.97 (Picks' "# = a day's profit, Expected = one
   listing of all of it", Craft's materials and PPD, Flip's three strategies and the Vendor flips' rules, Farm's pace;
@@ -2917,7 +2946,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       Ctrl+click's count and the sniper go by that), the input shows **your** number in **red** (1.48, FRV-187,
       `FM.AmountShown`) and the steps line ends the step it is about with a short red note (`pick.amountNote`): "(no
       more available for flipping)", "(the vendor has no more)", "(Heavy Hide for 7 only)" and "(no Heavy
-      Hide)" (1.252, FRV-1211, the material the AH has too few of: The amount follows what can be made, below), "(one craft per cooldown)" (1.145, FRV-520: a recipe with a cooldown, above);
+      Hide)" (1.253, FRV-1211, the material the AH has too few of: The amount follows what can be made, below), "(one craft per cooldown)" (1.145, FRV-520: a recipe with a cooldown, above);
       the input's tooltip has the full reason (`pick.amountWhy`, "Set by you: 2. Only 1 can be bought now: ..."). When
       nothing at all can be made or bought for it, at the edit or at a later plan (its cheap listings gone, no craft of
       it in the numbers now), your number ends, the plan picks the item by its own numbers and a chat line says why
@@ -3028,7 +3057,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       character (`frozenPicks` in Data format), so it stays through every new plan and a `/reload`, with "Keep edits"
       on or off. Its steps line starts with "Frozen:" in light blue, its tooltip says under its name "Frozen 12 Dec,
       14:05 (right-click: Unfreeze this plan)" (one line since 1.151, FRV-547) and what the AH can no longer give
-      it. Of a craft only the amount follows the AH then (1.252, FRV-1211, The amount follows what can be made, below). In every new plan it keeps its place, its item is
+      it. Of a craft only the amount follows the AH then (1.253, FRV-1211, The amount follows what can be made, below). In every new plan it keeps its place, its item is
       no choice of the plan's (one pick per item), and it counts against the budget like a set pick: it takes the gold
       it still needs (its Invest less what was bought for it at its prices, its crafting station or that one's materials too, and less what the crafts you already made
       no longer need), the AH units it still buys and your units its crafts left to make use first, and the plan's
@@ -3052,7 +3081,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         time; Edit pick... and Remove from Picks wait until you unfreeze it (greyed out with "Unfreeze the plan first"; a
         number you had set on it applies again after Unfreeze); Add item to Picks... of its item is greyed out too.
       * **The AH lists too few units at its "up to" price** for what it still buys (its listings are gone): a craft's price or
-        amount follows (1.252, FRV-1211, The amount follows what can be made, below). A flip and a station it buys stay as
+        amount follows (1.253, FRV-1211, The amount follows what can be made, below). A flip and a station it buys stay as
         planned, with a red note behind the step ("(only 12 of 40 listed at its price)") and in the tooltip ("The AH has only 12 of
         the 40 Heavy Leather it still buys at a price that still pays."; until 1.251 crafts too). Its status icon reads a newer
         scan's price, as a held plan's does. Since 1.247.1 (FRV-1210, `FM.FrozenShortNow`) both numbers are as of now: the units
@@ -3596,7 +3625,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Units there (bags, bank, mail) that no pick has a claim on are used before a pick buys at the vendor, whatever the
     vendor log says, each for one pick: "9 of yours, buy 9 more". None while your bags, bank or mail are not read, with
     "Exclude stock for crafting", or for an item a pick buys at the AH, crafts or lists too (One unit, one pick below)
-  * **Materials: what a craft pick has and needs** (1.252, FRV-1211; `FM.PickMaterials` in trade/PickMaterials.lua, drawn by
+  * **Materials: what a craft pick has and needs** (1.253, FRV-1211; `FM.PickMaterials` in trade/PickMaterials.lua, drawn by
     `FM.TipPickMaterials` in ui/PickTips.lua). The tooltip's first line is the answer: "You can make 8 of 10 now. Missing: 9 Salt (Edna
     Mullby, Trade District)" (up to three materials, each with where it comes from), "... Still to craft: 3 Cured Heavy Hide" when only
     crafting is left, in green "You have everything for 10." ("for the 6 left" after some crafts). Then *Materials for 10 crafts*, a line
@@ -3612,7 +3641,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       craft, AH; your 14 (bags and bank), bought 66") are the grey notes of "Extended Materials tooltip"
     * *Sniped for this pick* is one line, "all bought", once that is true of every material
     * A pick you have not started shows the same table with what you hold; one whose crafts are made has none
-  * **The amount follows what can be made** (1.252, FRV-1211; trade/PickCut.lua). The AH can list fewer units of a material than a craft
+  * **The amount follows what can be made** (1.253, FRV-1211; trade/PickCut.lua). The AH can list fewer units of a material than a craft
     pick still buys at its "up to" price. Until 1.251 the pick then said that it could no longer be carried out as planned and left
     the rest to you. Now, a second after a scan, an AH search, a purchase, a craft, a look at your mail or a new plan, the pick is planned
     again on the listings of now by the **Profit setting of the Picks row for the pick as a whole**, not by the price of one material:
@@ -3634,7 +3663,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       gets the units a risen amount needs; the price you sniped a material at stays yours (FRV-143): when the pick pays more by
       now, Shift+click sends it again at the new price. The number of a pick that is not frozen is the next plan's to choose; a
       frozen or accepted one keeps it over a new plan and a `/reload` (`cut` in Data format, `frozenPicks`)
-  * **What to do** (1.252, FRV-1213; `FM.PickSteps` in trade/PickSteps.lua): every step of a pick with its state, one list for the tooltip's
+  * **What to do** (1.253, FRV-1213; `FM.PickSteps` in trade/PickSteps.lua): every step of a pick with its state, one list for the tooltip's
     section, right above *One listing*, and for the row. Done ones are grey with a tick, the next one is bright with an arrow, later ones are
     white; at most 8 lines, the done ones joined first ("3 steps done"). A step is done by what you did, at once and without a new plan:
     bought (the purchase log), out of the mail (your bags and mailbox), crafted (the craft log), the station placed, listed (your
@@ -5141,9 +5170,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Watchlist, Favorites and Ignored lists (its list of every item keeps its own tooltip) and the same craft as a pick on Picks show the same sections in this order, with the same names
   and numbers: the recipe line (with the specialization, reputation and skill-up lines; since 1.151, FRV-547, only
   when the recipe's name differs from the item's or it makes more than one, then since 1.164, FRV-622, who can craft or learn it), **Learn it** (a recipe still to learn: Craft lists every way, a pick the way its plan takes), on Picks
-  **What to do** (1.252, FRV-1213) and the plan (**One listing**: Make once some are crafted, You hold, Deposit "77s 49c  for 8h", Sells "about 58% in 8h" (a 2h pick's "for 2h" and "in 2h", with why under it),
+  **What to do** (1.253, FRV-1213) and the plan (**One listing**: Make once some are crafted, You hold, Deposit "77s 49c  for 8h", Sells "about 58% in 8h" (a 2h pick's "for 2h" and "in 2h", with why under it),
   Profit per item for a wait, Worst case per item, Stops there; Gold needed and Expected profit until 1.150, FRV-547;
-  **Why wait** for a wait), **Materials per craft** (Craft: "priced for N crafts", as many as the budget pays for, at most 5, FRV-1143; Picks: **Materials for N crafts**, its own table since 1.252, FRV-1211, both under Picks above),
+  **Why wait** for a wait), **Materials per craft** (Craft: "priced for N crafts", as many as the budget pays for, at most 5, FRV-1143; Picks: **Materials for N crafts**, its own table since 1.253, FRV-1211, both under Picks above),
   **Result per craft** (Cost, After the 5% AH cut, Profit, on Picks each with the plan's total, the value times its
   crafts: "Cost:  66s 15c  (4g 63s total)", 1.151, FRV-547; then PPG, PPD, Craft time (on Picks "1m 14s  (8m 35s total)"),
   Max <main material>, Min. price), **Sell** (List at and how it was worked out, a wait's target; Last 3 days,
@@ -5153,7 +5182,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   100% with no note, 1.151, FRV-547), Craft's picks status.
   - Each material line has its columns, each starting at one position on every line: the item with its icon ("8x
     Cured Thick Hide"), the price of one unit (right-aligned) and where it comes from ("AH", "vendor", "last seen"; a
-    material you can craft: its AH price and "(craft price 14s 77c)", the cheaper green). On Picks since 1.252 (ui/MaterialTips.lua
+    material you can craft: its AH price and "(craft price 14s 77c)", the cheaper green). On Picks since 1.253 (ui/MaterialTips.lua
     draws both): the item, "17/20", the price of one unit and what to do ("craft 3, enough for 8"); the source and what the plan
     uses ("your 14 (bags and bank)", "from the mailbox 90", "from Bankalt 20", what an earlier pick takes: "your 30 (bank; of your
     150, pick #1 uses 120)") are its grey note. A material that is crafted lists its own
@@ -5175,7 +5204,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (where the row has something to snipe, until 1.181 only at the AH, "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends, on a craft "snipe its materials" (1.248, FRV-1233); on a pick, since 1.167 also away from the AH and "Shift+click: hide it" on a completed one, how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
   FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`; on a craft pick, since 1.172, FRV-647, "Click: open in the
-  profession window" away from the AH and "Ctrl+click: add 3 Cured Heavy Hide and 10 Barbaric Bracers to the craft queue", every craft the click adds since 1.252 (FRV-1213; "add the plan's 7 ..." until then), `FM.QueueHint`, only with Forever Craft Queue loaded),
+  profession window" away from the AH and "Ctrl+click: add 3 Cured Heavy Hide and 10 Barbaric Bracers to the craft queue", every craft the click adds since 1.253 (FRV-1213; "add the plan's 7 ..." until then), `FM.QueueHint`, only with Forever Craft Queue loaded),
   "Alt+Click: freeze this plan" on a pick (1.182, FRV-709), "Ctrl+Alt+Click: make this tooltip sticky"
   ("Ctrl+Alt+Shift+Click: make the full tooltip sticky" while Shift is held, 1.152,
   FRV-553, `FM.RowStickyHint` in core/Guide.lua), "Middle click: price history" (1.182), "Right-click for more options" (the first line "Click: buy it on the Buy tab" since 1.181, FRV-503; until 1.28 one line "Click: search at the AH
@@ -5430,7 +5459,7 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   kind keeps its own last records (`KEEP`: 200 light passes, 50 of each other kind), so an evening of light passes pushes
   no whole one out. `lightsession_test.lua` plays such an evening with the default triggers and checks counts, never times:
   no pass computes a row, a light pass judges the picks shown and the rows whose units moved alone, at most two of its
-  17 events make a new plan. **`/ffm perf on`** / **`off`**, or "Chat line after each computing" in
+  17 events make a new plan. One you cancelled (`z`, 1.252, FRV-1208) is listed as such and not counted. **`/ffm perf on`** / **`off`**, or "Chat line after each computing" in
   Settings > General > Chat (1.205.2, FRV-637; account-wide `timingChat`, off by default), adds a chat line after each of them. Work is read with
   `debugprofilestop()`, wall time with `GetTime()`, twice per frame of work; without `debugprofilestop` nothing is timed.
   Nothing else reads the records (`timings`, below). Not yet verified in game
@@ -6319,7 +6348,7 @@ item's data, which a scan of 100,000 gear auctions cannot wait for. The results 
     verified in game
 * **Stale:** an equipment change, a level-up and Pawn's own reset (`PawnResetTooltips`, called when a scale or option
   changes) throw the results away (a second later); a new snapshot keeps the scores of the rows it still lists
-* **Cost-Benefit** (`FM.CostBenefit(rows)`): typical = the median price of the rows; gain / (price + typical), as a whole
+* **Cost-Benefit** (`FM.CostBenefit(rows)`, trade/CostBenefit.lua since 1.252): typical = the median price of the rows; gain / (price + typical), as a whole
   % of the best row (100; a row above 0 at least 1). The benefit is the value gained, not the %: 40% of a ring worth 12
   is +4.8, 30% of a chest worth 40 is +12. The typical price added keeps a 3% upgrade listed for 2s from being the best
   deal by far and pushing every other row under 15%: a row far cheaper than usual is ranked by what it gives, a row far
@@ -8106,7 +8135,7 @@ Picks skip).
   (an added pick saved before has none: its `at` orders it). An entry goes when you empty its Amount, remove it, mark it
   as completed or ignore its item, when it is done (before the next plan), or for every entry of a character at a new plan with Keep edits
   off; the tables go once empty
-* `frozenPicks` (1.111, FRV-404) `{ [character] = { [key] = { pick, pos, at } } }`; a pick whose amount fell has `pick.cut` (1.252,
+* `frozenPicks` (1.111, FRV-404) `{ [character] = { [key] = { pick, pos, at } } }`; a pick whose amount fell has `pick.cut` (1.253,
   FRV-1211): `{ of = the number it was planned with, key = the material the AH has too few of, buys = { { key, left, now, top }, ... },
   over = { [material key] = units beyond its crafts left } }`, none for all others and those of earlier versions: the picks whose plan you froze, per
   character: `pick` a copy of the pick as it was shown (its numbers, steps, purchases and tooltip lines; plain values
@@ -8367,7 +8396,7 @@ Picks skip).
   stopped by an error, since 1.184 `a` Auto-refresh was on, `p` a new Picks plan was made, since 1.210 `l` a light pass, `x`
   it ended in a new plan, right behind it the rule's letter (`c`, `g`, `r`, `n`, 1.211; none: the plan shown could not be
   read again, in records of before 1.213 also that it gave way, of 1.210 any reason; `/ffm perf` counts them all as "couldn't
-  be read again") or `o` (1.213): it gave way to another pass; `work` and `longest` (one frame) in ms, `wall` in seconds; `counts` `name=value` separated by
+  be read again") or `o` (1.213): it gave way to another pass, since 1.252 `z` you cancelled it; `work` and `longest` (one frame) in ms, `wall` in seconds; `counts` `name=value` separated by
   spaces (`plans`, `evals`; a scoring run `rows`, `inside`, `asked`, `loaded`, `varies` (1.176), `nodata`, `scored`,
   `info`, `infoms`, `pawn`, `pawnms`); `steps` `step:frames:ms:longest` separated by spaces (no `longest` when it is the step's `ms`, no
   step under 0.05 ms; 0 frames since 1.170: done in the frames of the steps around it), step 15 = the table drawn and what

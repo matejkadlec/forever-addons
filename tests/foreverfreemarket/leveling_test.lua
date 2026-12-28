@@ -765,6 +765,45 @@ H.test("level up list: the route is worked out in slices and the table drawn aga
     H.eq(#FM.TableTabRows("levelup"), 3, "the route")
 end)
 
+-- FRV-1208
+H.test("level up list: Cancel stops the route's search, the one of before stays until Refresh or another choice", function()
+    local FM, env = Table()
+    local timers = {}
+    local first = FM.TableTabRows("levelup")
+    H.eq(#first, 3, "a route")
+    H.eq(FM.CancelLevelRoute(), false, "nothing to stop")
+    FM.LEVEL_BUDGET = 10
+    FM.RefreshTable = function() end
+    env.C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+    NextPass(FM)
+    FM.TableTabRows("levelup")
+    H.eq(FM.LevelBusy() and true or false, true, "worked out again")
+    H.eq(FM.TableBusyOf("levelup").Cancel(), true, "stopped")
+    for _ = 1, 3 do
+        local rows = FM.TableTabRows("levelup")
+        H.same({ #rows, rows[1].stretch == first[1].stretch, FM.LevelBusy() and true or false }, { 3, true, false }, "the route of before")
+        while timers[1] do table.remove(timers, 1)() end
+    end
+    H.eq(FM.TabWaits(FM.TableUI.TAB_BY_ID.levelup) ~= nil, true, "Refresh glows")
+    FM.LevelRelease() -- Refresh, or another choice
+    FM.TableTabRows("levelup")
+    H.eq(FM.LevelBusy() and true or false, true, "worked out again")
+    while timers[1] do table.remove(timers, 1)() end
+    H.same({ #FM.TableTabRows("levelup"), FM.LevelStopped() }, { 3, false }, "and there")
+end)
+
+H.test("level up list: a first route's search stopped says that it is not computed yet (FRV-1208)", function()
+    local FM, env = Table()
+    env.C_Timer.After = function() end
+    FM.LEVEL_BUDGET = 10
+    FM.RefreshTable = function() end
+    FM.TableTabRows("levelup")
+    H.eq(FM.CancelLevelRoute(), true, "stopped")
+    H.eq(#FM.TableTabRows("levelup"), 0, "no route")
+    H.eq(FM.TableEmptyText("levelup", 0), "Not computed yet: click Refresh.", "the one line")
+    H.eq(Plain(FM.LevelUpSummary()):find("not computed yet", 1, true) ~= nil, true, "the summary: " .. Plain(FM.LevelUpSummary()))
+end)
+
 H.test("level up list: a row's menu adds the stretch's items to Picks, its clicks act on its recipe", function()
     local FM = Table()
     local rows = FM.TableTabRows("levelup")

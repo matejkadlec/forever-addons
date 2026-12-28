@@ -1,11 +1,16 @@
 # Changelog: Forever Free Market
 
-## 1.252.6
+## 1.253.0
 
 - **Picks, Materials:** a craft pick's tooltip shows what you have and what you need of each material, "80/80" or "17/20", what to do about the rest ("craft 3", "buy 9 at Edna Mullby") and how many crafts it is enough for. The first line gives the answer: "You can make 8 of 10 now. Missing: 9 Salt (Edna Mullby, Trade District)"
 - **Picks, What to do:** a new part of the tooltip lists every step, with the finished ones ticked and an arrow at the next: buy, take from the mailbox, craft the materials, place your station, craft, list. The row itself shows only the next step and what follows
 - **Picks, Amount:** when the Auction House has a material for fewer crafts than planned, the plan first pays more for it as long as the pick still meets your Profit setting. Only then the amount falls, for example from 10 to 7, and it rises again when enough is listed. A number you typed yourself stays. The long red warning is now one short line that names the material
 - **Craft queue:** the hint on a pick names the materials the click adds too
+
+## 1.252.4
+
+- **Cancel a computing:** "Computing..." has a Cancel button under "Started by". A click stops it at once and the table is as it was before: the same rows, plan, amounts and progress. It does not start again by itself: Refresh glows and its tooltip says why, a click on it computes everything. What you buy, craft, post or take from the mail meanwhile still counts in your plan. A new deep scan, or a filter you change, computes again as usual
+- **Upgrades, Farm and Level up** have the button too. On Upgrades the gear scored so far stays and the line at the bottom says how far it was; Farm keeps its spots and Level up its route
 
 ## 1.251.0
 

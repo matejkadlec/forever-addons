@@ -703,14 +703,15 @@ end
 -- drawn again when it is ready). Every mode's route is kept until the marketplace's pass (which reads the recipes and the
 -- skill), the profession, Target skill or Vendor only asked for change; Balanced keeps the two it starts from too. It
 -- computes whatever it is asked for: the list asks only for what Auto-refresh or Refresh let through (FRV-673,
--- ui/LevelUp.lua)
-function FM.LevelRoute(p, target, vendorOnly, mode)
+-- ui/LevelUp.lua). there: only a route that is ready, no search starts (you cancelled it, FRV-1208)
+function FM.LevelRoute(p, target, vendorOnly, mode, there)
     if type(p) ~= "table" then return nil, "none" end
     local trade = FM.trade
     if type(trade) ~= "table" or trade.empty or trade.busy then return nil, "busy" end
     mode = mode or "cheapest"
     local sig = table_concat({ tostring(p.char), tostring(p.name), tostring(p.skill), tostring(target),
         vendorOnly and "1" or "0", tostring(trade) }, "|")
+    if there then return shown.sig == sig and Kept(mode) or nil, "stopped" end
     local cause = "inputs" -- what starts its search, for the loader (FRV-950): another mode, or as follows
     if shown.sig ~= sig then
         if shown.trade ~= trade then cause = shown.trade and FM.TradeCause() or "tab" end -- new numbers, or its first look
@@ -763,6 +764,11 @@ end
 -- Whether a mode's route is there for the inputs asked for last
 function FM.LevelRouteKept(mode)
     return shown.routes[mode] ~= nil
+end
+
+-- The search that runs ends without a route (FM.CancelLevelRoute); the routes kept stay
+function FM.LevelRouteStop()
+    shown.job = nil
 end
 
 -- Whether the route asked for last is being worked out now, since when (GetTime()), how far it is, 0 to 1, and what

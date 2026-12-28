@@ -137,6 +137,8 @@ At the Auction House an item's tooltip opens at the right edge of the window, on
 
 Picks, Craft and Learn have two dropdowns left of Refresh: a profession, and the character whose recipes count. The character you play is the default; "All characters" lists what any of them can make or learn, and the Character column says who. The row's tooltip names each of them with its level, class and skill.
 
+While a tab computes, "Computing..." stands over its list with what started it and a **Cancel** button. Cancel stops it at once and the list is as it was before (on Upgrades with the gear scored so far). It does not start again by itself then: Refresh glows, and a click on it computes everything. Purchases, crafts and mail still count in your plan meanwhile; a new deep scan or a filter you change computes again as usual.
+
 Picks, Craft, Learn and Farm have a **Filters** button that opens the tab's filters; **Restore defaults** at the top of that window sets them all back to their defaults at once.
 
 ### Picks

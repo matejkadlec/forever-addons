@@ -281,6 +281,59 @@ H.test("farm pass: one more pass after a filter change keeps the loader's start,
     H.eq(starts[1], env.clock, "a pass of a later frame: its own start")
 end)
 
+-- FRV-1208 (trade/calc/Cancel.lua: loaded behind the pass's files, FM.CancelFarm is all that is read here)
+H.test("farm pass: a Cancel ends it at any slice, the spots of before stay until Refresh, a changed filter or newer data", function()
+    local world = { [139] = { { 40, 50 } } }
+    local _, FM, env = Pass({ [11] = Npc("Scarlet Medic", nil, world) }, { [18401] = { [11] = 4 } })
+    local chunk = assert(loadfile("addons/ForeverFreeMarket/trade/calc/Cancel.lua"))
+    FM.TradeCalc = FM.TradeCalc or { pass = {}, PassEnd = function() end, HOLDINGS = {} }
+    setfenv(chunk, env)
+    chunk("ForeverFreeMarket", FM)
+    FM.HoldInputs = function() end
+    FM.AutoTrigger = function() return true end
+    FM.R().last = { t = env.clock, fp = {} }
+    H.eq(FM.CancelFarm(), false, "nothing to stop")
+    -- the slices one at a time
+    local slices = {}
+    FM.RunSliced = function(list, _, fn, onDone, _, alive)
+        local function Slice(i)
+            if alive and not alive() then return end
+            if i > #list then return onDone and onDone() end
+            fn(list[i], i)
+            slices[#slices + 1] = function() Slice(i + 1) end
+        end
+        Slice(1)
+    end
+    local rows, ended = FM.farm.rows, false
+    for at = 0, 60 do
+        FM.ComputeFarm()
+        for _ = 1, at do
+            env.FlushTimers()
+            local slice = table.remove(slices, 1)
+            if slice then slice() end
+        end
+        if not FM.FarmBusy() then ended = true break end
+        H.eq(FM.CancelFarm(), true, "stopped at slice " .. at)
+        while slices[1] do
+            table.remove(slices, 1)()
+            env.FlushTimers()
+        end
+        env.FlushTimers()
+        H.same({ FM.FarmBusy(), FM.farm.rows == rows, FM.FarmStopped() }, { false, true, true }, "slice " .. at .. ": the spots of before")
+        FM.EnsureFarm()
+        H.eq(FM.FarmBusy(), false, "its tick starts nothing")
+    end
+    H.eq(ended, true, "every slice of a pass")
+    FM.ComputeFarm()
+    FM.CancelFarm()
+    FM.R().last = { t = env.clock + 60, fp = {} }
+    H.eq(FM.FarmStopped(), false, "a newer snapshot with its trigger ticked")
+    FM.AutoTrigger = function() return false end
+    H.eq(FM.FarmStopped(), true, "without it: it waits")
+    FM.ComputeFarm()
+    H.same({ FM.FarmBusy(), FM.farm.stopped }, { true }, "Refresh and a changed filter compute")
+end)
+
 H.test("farm pass: a mob with no spawn point is listed once you killed it, a dungeon mob never", function()
     local npcs = { [16] = Npc("Lone Ghost", nil, nil), [15] = Npc("Scholomance Student", nil, { [2057] = { { -1, -1 } } }) }
     local farm = { mobs = {

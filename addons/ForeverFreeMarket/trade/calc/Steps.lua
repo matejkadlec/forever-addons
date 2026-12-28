@@ -40,9 +40,12 @@ end
 -- often it started again; due = it starts again once this scan's line is stored; completed = the completed picks that
 -- left for its plan; dones = what runs after it; quiet = the session's first pass, which nobody asked for yet (FRV-569,
 -- GoesOn); cause = what started it (words of FM.TIMING_WHY joined by "+"), kept until the next one
+-- For a Cancel (trade/calc/Cancel.lua, FRV-1208): before = the trade shown before it; dropped = what its plan step took out of
+-- your saved picks; made = its plan is there and logged, only the table is left to draw
 local pass = { since = 0, step = 0, steps = 1, first = 1, part = 0, ended = nil, again = false, plan = nil, alone = false,
     timing = nil, start = nil, run = nil, rowsOf = nil, planning = false, asked = false, stale = false,
-    everything = false, restarts = 0, due = false, completed = {}, dones = {}, quiet = false }
+    everything = false, restarts = 0, due = false, completed = {}, dones = {}, quiet = false, before = nil, dropped = nil,
+    made = false }
 
 -- A pass starts. One that follows the pass before in the same frame (queued) keeps that one's start, so the loader stays
 -- up without a gap; its share starts from 0 again, and the loader says so
@@ -54,6 +57,7 @@ local function PassStart()
     pass.step, pass.steps, pass.first, pass.part, pass.ended, pass.plan, pass.alone, pass.timing = 0, 1, 1, 0, nil, nil, false, nil
     pass.start, pass.run, pass.rowsOf, pass.planning, pass.stale, pass.everything = nil, nil, nil, false, false, false
     pass.restarts, pass.due, pass.completed, pass.dones, pass.quiet = 0, false, {}, {}, false
+    pass.before, pass.dropped, pass.made = nil, nil, false
     TC.storedNow = {}
 end
 
