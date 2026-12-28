@@ -87,6 +87,29 @@ end
 local KEY = "2589"
 local LONG = ("Wide words that never end "):rep(30)
 
+-- Selling's "Are you sure?" (ui/sell/Ask.lua): a stack in the bags at a price the AddOn filled in, far under what it cost
+local function SellAsk(FM, env)
+    local units, S = 99999, FM.sellState
+    FM.BagSlots = function() return { { bag = 0, slot = 1, id = tonumber(KEY), count = units } } end
+    FM.PaidBasis = function(_, n) return n, 99999999999, 0 end
+    FM.SearchKind = function() return "c" end
+    env.ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
+    env.C_Item = { DoesItemExist = function() return true end, GetItemID = function() return tonumber(KEY) end }
+    H.eq(FM.AHTabSelect("sell"), true, "(Selling)")
+    env.Settle()
+    S.holdings, S.selected, S.check = nil, KEY, nil
+    S.form = { id = KEY, key = KEY, units = units, price = 99999, priceSet = true, fixed = true, duration = 2,
+        length = FM.GetSettings().tableSellLength }
+    FM.SellUpdateBar()
+    local kind, _, why = FM.SellPostState()
+    H.eq(kind, "check", "(Post reads Check price) " .. tostring(why))
+    UI.Fire(S.bar.post, "OnClick", "RightButton")
+    env.Settle()
+    local window = FM.SellAskFrame()
+    H.eq(window ~= nil and window:IsShown(), true, "(the window is open)")
+    H.eq(window.text:GetText():find(FM.R().names[KEY], 1, true) ~= nil, true, "(with the long name)")
+end
+
 -- The windows' states a player can open: { name, open }
 local function Dialogs(FM, env)
     return {
@@ -106,6 +129,7 @@ local function Dialogs(FM, env)
         { "sniper", function() FM.ShowSnipe(KEY) end },
         { "sniper: max units", function() FM.SnipeAskAmount(KEY, 100, "add") end },
         { "sniper: items to make", function() FM.SnipeAskItems(KEY, "craft", "add", "latest", 12) end },
+        { "selling: are you sure", function() SellAsk(FM, env) end },
     }
 end
 

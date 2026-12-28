@@ -124,6 +124,7 @@ local function Create()
         self:SetPropagateKeyboardInput(key ~= "ESCAPE")
         if key == "ESCAPE" then FM.SellAskClose() end
     end)
+    FM.LayoutWindow(w) -- its texts are looked at like the other windows' (core/FitText.lua)
     return w
 end
 
