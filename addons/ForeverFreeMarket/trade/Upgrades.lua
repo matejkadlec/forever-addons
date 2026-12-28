@@ -1077,9 +1077,10 @@ function FM.EnsureUpgrades(filter)
     if not scale then return false, why end
     if not Sync() then return false, "nosnapshot" end
     if U.halted and U.halted.t == U.t then return false end
-    if U.halted then
+    if U.halted then -- a newer snapshot ends the hold; Pawn's scales changed since the Cancel still score everything again
+        local same = U.halted.scales == (U.scalesMoved or 0)
         U.halted = nil
-        HoldGear()
+        if same then HoldGear() end
     end
     if not U.applied or U.moved then U.applied, U.moved = { filter = filter }, nil end
     filter = U.applied.filter
@@ -1130,7 +1131,7 @@ end
 function FM.CancelUpgrades()
     if not run then return false end
     FM.TimingDone(run.timing, "z")
-    run, U.halted = nil, { t = U.t }
+    run, U.halted = nil, { t = U.t, scales = U.scalesMoved or 0 }
     HoldGear()
     Bump()
     RefreshShownTable()

@@ -759,6 +759,41 @@ H.test("upgrades tab: after a Cancel gear, a level and a filter set before it wa
     end
 end)
 
+-- FRV-1208: the change of a scale is not lost when a newer snapshot ends the hold before a draw saw it
+H.test("upgrades tab: after a Cancel Pawn's scales changed on another tab score every row again, also with a newer snapshot", function()
+    for _, scales in ipairs({ true, false }) do
+        local FM, env, pawn = Load({ [MM] = true })
+        local tab, s = FM.TableUI.TAB_BY_ID.upgrades, FM.GetSettings()
+        s.tablePicksLock, s.tableAutoInputs, s.tableAutoScan = false, true, true
+        FM.TableShown = function() return true end
+        FM.TableShows = FM.TableShown
+        env.FireEvent("ADDON_LOADED", "Pawn")
+        local function Draws()
+            for _ = 1, 5 do
+                FM.FollowTabInputs(tab)
+                FM.TableRowsOf("upgrades")
+                env.clock = env.clock + 5
+                env.Run()
+            end
+        end
+        Draws()
+        local all = pawn.calls
+        FM.UpgradesSetLevelRange(1, 60)
+        FM.TableRefresh("upgrades")
+        FM.FollowTabInputs(tab)
+        FM.TableRowsOf("upgrades")
+        H.eq(FM.TableBusyOf("upgrades").Cancel(), true, "stopped with rows scored before")
+        FM.FollowTabInputs(tab)
+        if scales then env.PawnResetTooltips() end
+        local last = FM.R().last
+        FM.R().last = { t = last.t + 60, fp = last.fp, source = "fm", gear = last.gear }
+        local calls = pawn.calls
+        Draws()
+        H.same({ pawn.calls - calls > all, FM.UpgradesStopped(), FM.TabWaits(tab) }, { scales, false, nil },
+            scales and "a changed scale: every row again" or "none changed: only what was not scored")
+    end
+end)
+
 H.test("upgrades tab: the row tooltip's lines and hints, the worn item with Shift", function()
     local FM, env = Load({ [MM] = true })
     local rows = Rows(FM, env)
