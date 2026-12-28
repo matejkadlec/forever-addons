@@ -1,5 +1,9 @@
 # Changelog: Forever Enhanced Mailbox
 
+## 1.6.5
+
+- Internal: the AddOn's folder has a guide for players now (`README.md`), nothing changes in the game
+
 ## 1.6.4
 
 - Internal: a comment in the settings code the AddOns share
