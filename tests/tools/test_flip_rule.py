@@ -3,7 +3,9 @@
 tests/fixtures/flip_cases.txt, which tests/foreverfreemarket/flips_test.lua holds FM.FlipRule (trade/calc/FlipRule.lua, FRV-135) to:
 both must give the same rows and reasons. Standard library only; run from the repository root (tests/run.sh).
 """
+import contextlib
 import importlib.util
+import io
 import os
 import unittest
 
@@ -504,6 +506,116 @@ class FlipGuardsTest(unittest.TestCase):
         cells = fa._flip_guard_cells(rows, 20)
         self.assertEqual(cells[:4], [3, "3s 00c", "10c (+3%)", "+10% (2) / -10% (1)"])
         self.assertEqual(fa._flip_guard_cells(rows[3:], 20)[0], 0)
+
+
+class DipCellsTest(unittest.TestCase):
+    """FRV-855: the section "Commodity Dips by depth and slide" of `flips`"""
+
+    # a commodity at 10s with 240 buyers a day (10 units are an hour of buyers), 200 listed
+    PRICE, DOWN = 1000, 700
+
+    def recs(self, hours, dip=(), **at):
+        """hourly records from T0 on; at the hours of `dip` the price is DOWN; at: {"h100": fields} of single records"""
+        out = []
+        for h in range(hours):
+            p = self.DOWN if h in dip else self.PRICE
+            out.append(record(T0 + h * HOUR, min=p, median=p, qty=200, n=5, q5=100, q20=150, sold=10, soldLow=10))
+            out[-1].update(at.get("h%d" % h, {}))
+        return out
+
+    def commodity(self, *args, **kw):
+        return fa.FlipSeries("9", self.recs(*args, **kw), [], True, lambda units, price, t=None: 0)
+
+    def row(self, hour, **over):
+        r = {"key": "9", "t": T0 + hour * HOUR, "U": self.PRICE, "sell": 950, "kind": "dip"}
+        r.update(over)
+        return r
+
+    def test_the_wait_and_the_chances(self):
+        # back at hour 103 of a Dip found at 100; 7 units under the target listed in its second hour, 5 over it in the third
+        new = {"h102": {"new": 7, "newMin": 600, "newLadder": [(600, 7)]},
+               "h103": {"new": 5, "newMin": 990, "newLadder": [(990, 5)]}}
+        back = fa._dip_wait(self.commodity(200, range(100, 103), **new), self.row(100))
+        self.assertEqual(back, {"back": True, "hours": 3.0, "follow": 3.0, "inflow": 7})
+        # never back: followed to the 48 hours, a price that comes back in the 49th does not count
+        never = fa._dip_wait(self.commodity(200, range(100, 149)), self.row(100))
+        self.assertEqual((never["back"], never["hours"], never["follow"]), (False, None, 48))
+        self.assertTrue(fa._dip_wait(self.commodity(200, range(100, 148)), self.row(100))["back"], "in the 48th it does")
+        # the records end 10 hours on
+        ends = fa._dip_wait(self.commodity(111, range(100, 111)), self.row(100))
+        self.assertEqual((ends["back"], ends["follow"]), (False, 10.0))
+        # Kaplan-Meier: 1 of 3 back at 3h; the one whose records end counts until 10h; the one back at 20h is then 1 of 2
+        late = {"back": True, "hours": 20.0, "follow": 20.0}
+        rows = [{"waited": w} for w in (back, never, ends)]
+        self.assertEqual(fa._dip_back(rows), ["33%", "33%", "33%", "over 48h"])
+        self.assertEqual(fa._dip_back(rows + [{"waited": late}]), ["25%", "62%", "62%", "20h"])
+        self.assertEqual(fa._dip_back([]), ["-"] * 4)
+
+    def test_the_band_and_the_slide_at_the_edges(self):
+        edges = (2, 4, 6, 8, 12, 16, 24)
+        self.assertEqual([fa._dip_band(h) for h in edges], list(range(7)))
+        self.assertEqual([fa._dip_band(h + 0.01) for h in edges], [1, 2, 3, 4, 5, 6, 6])
+        self.assertEqual(fa._dip_band(0), 0)
+        # the band is the one of the rule's own cell, and a Dip stands in the line of its slide; a usual price of
+        # exactly 1g is not dear
+        rows = [{"key": "9", "band": fa._dip_band(h), "slid": slid, "U": U}
+                for h, slid, U in ((2, False, 10000), (2.01, False, 10001), (24, True, 10001))]
+        cells = {name: (rs, w) for name, rs, w in fa._dip_cells(rows)}
+        for name, want, args in (("no slide, up to 2h", rows[:1], (20, False)), ("no slide, 2 to 4h", rows[1:2], (40, False)),
+                                 ("after a slide, 16 to 24h", rows[2:], (240, True))):
+            self.assertEqual(cells[name][0], want, name)
+            self.assertIs(cells[name][1], fa.flip_wait(True, args[0], 240, args[1])[0], name)
+        self.assertEqual(cells["no slide, all"], (rows[:2], None))
+        self.assertEqual(cells["usual over 1g 00s 00c, no slide"], (rows[1:2], fa.FLIP["WAIT"][True]["dear"]["steady"]))
+        self.assertEqual(cells["usual over 1g 00s 00c, after a slide"][0], rows[2:])
+        self.assertEqual(sum(len(rs) for rs, w in cells.values()), 3 + 3 + 2, "each once in a band, once in all")
+
+    def test_the_step_of_a_second_batch(self):
+        def dip(*sizes):
+            return {"t": 1, "sizes": {k: dict(zip(("units", "cost", "g_strict", "g_new"), size))
+                                      for k, size in zip(fa.DIP_STEPS, sizes)}}
+        rows = [dip((4, 400, 40, 30), (8, 900, 100, 50), (9, 1000, 90, None), (9, 1000, 90, None)),
+                dip((4, 400, 20, 10), (8, 800, 5, 5), (8, 800, 5, 5), (8, 800, 5, 5)),    # the second loses, no third
+                dip((3, 300, 10, 10), (3, 300, 10, 10), (3, 300, 10, 10), (3, 300, 10, 10)),   # one batch is all there is
+                dip((4, 400, None, None), (8, 800, None, None), (8, 800, None, None), (8, 800, None, None)),   # not counted
+                {"t": 1, "sizes": {}}]   # not followed
+        # Dips, the step's gold in, its strict gold, with a gain, the second strict count and its gold in
+        self.assertEqual(fa._dip_step(rows, 1), (3, 1100, 70, 3, 50, 1100))
+        self.assertEqual(fa._dip_step(rows, 2), (2, 900, 45, 1, 15, 900))
+        self.assertEqual(fa._dip_step(rows, 3), (1, 100, -10, 0, 0, 0))
+        self.assertEqual(fa._dip_step(rows, 5)[0], 0, "no more units: no step")
+
+    def test_a_ladder_in_two_copies_counts_once(self):
+        recs = self.recs(170, range(100, 104))
+        fps = ",".join("1:%s:%s" % (enc36(q), enc36(q * p)) for q, p in ((3, 700), (30, 710), (20, 900), (147, 1000)))
+
+        class Copy:   # what _flip_data reads of a Market
+            def __init__(self, t):
+                self.items, self.r = {"9": {}}, {"last": {"t": t, "fp": {"9": fps}}}
+
+            def records(self, key):
+                return [dict(r, kind="r") for r in recs]
+        t = T0 + 100 * HOUR
+        for older in ([], [Copy(t)], [Copy(t), Copy(t)]):
+            series, moments = fa._flip_data(Copy(t), older)[:2]
+            self.assertEqual([mo["t"] for mo in moments], [t])
+            rows = fa._dip_rows(series, moments)
+            self.assertEqual(len(rows), 1)
+        # one batch is 4 units (6% of the buyers of 8h); 53 units under 9s 50c less those are 4.9 hours of buyers
+        r = rows[0]
+        self.assertEqual((r["units"], r["depth"], r["band"], r["slid"]), (4, 49, 2, False))
+        self.assertEqual((r["waited"]["back"], r["waited"]["hours"]), (True, 4.0))
+        # the sizes: the cheapest units up to the margin's 7s 52c
+        self.assertEqual({k: (z["units"], z["cost"]) for k, z in r["sizes"].items()},
+                         {1: (4, 2810), 2: (8, 5650), 3: (12, 8490), 5: (20, 14170)})
+        self.assertAlmostEqual(r["sizes"][1]["g_strict"], r["after"]["g_strict"])
+        # the report prints its four tables
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            fa._dip_report(rows, moments)
+            fa._dip_report([], moments)
+        for part in ("1. The cells", "2. The size", "3. The Dips of one moment", "4. The units newly listed", "No commodity Dip"):
+            self.assertEqual(out.getvalue().count(part), 1, part)
 
 
 if __name__ == "__main__":

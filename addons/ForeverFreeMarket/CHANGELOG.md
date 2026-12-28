@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.247.3
+
+- Internal: the analysis tool outside the game measures the waits and sizes of a commodity's Dip flips again on new days
+
 ## 1.247.2
 
 - Internal: a test counts how often the AddOn works in the background, so a later version cannot get slower unnoticed
