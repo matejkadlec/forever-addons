@@ -36,8 +36,7 @@ local _, FM = ...
 --             an entry measured before 1.216 has no [1]; rate = the calculator's answer per unit, floor = its answer
 --             for one unit: the least a post of the item pays, the share of one unit and never the AH's old 1s, which
 --             the calculator never added)
--- R.facts    [key] = "sell:stack"  what a vendor pays for one unit and how many stack, as the client last told
---             (either part empty while unknown; FRV-216)
+-- R.facts    what a vendor pays for one unit and how many stack (FRV-216): core/ItemAnswers.lua
 
 local type = type
 local pairs = pairs
@@ -316,6 +315,15 @@ local function Measure(id)
     return entry
 end
 
+-- Whether two measured entries give the same deposits
+local function SameRates(a, b)
+    if type(a) ~= "table" then return false end
+    for _, d in ipairs(DURATIONS) do
+        if type(a[d]) ~= "table" or a[d][1] ~= b[d][1] or a[d][2] ~= b[d][2] then return false end
+    end
+    return true
+end
+
 -- At the AH: measure the deposits of the stackable items in your bags (once a week per item); your faction's, a neutral
 -- Auction House may take others (FRV-896)
 local function MeasureBags()
@@ -335,8 +343,10 @@ local function MeasureBags()
         if not FM.ahOpen or FM.openHouse then return end
         local ok, entry = pcall(Measure, id)
         if ok and entry then
+            local old = deposits[tostring(id)]
             deposits[tostring(id)] = entry
-            FM.itemsVersion = (FM.itemsVersion or 0) + 1 -- the rows' deposits (FRV-565)
+            -- the rows' deposits (FRV-565), when they are others than before (FRV-1216)
+            if not SameRates(old, entry) then FM.itemsVersion = (FM.itemsVersion or 0) + 1 end
         end
     end)
 end
@@ -347,36 +357,6 @@ FM.On("AUCTION_HOUSE_SHOW", function()
         if not ok and geterrorhandler then geterrorhandler()(err) end
     end)
 end)
-
--- What the client says of an item, kept in the saved data once it answered (R.facts[key] = "sell:stack", FRV-216):
--- what a vendor pays for one unit (0 = nothing) and how many of it stack. The client only answers for items it has
--- loaded, and what it has loaded changes within a session and from one /reload to the next; asking also makes it
--- load the item (GET_ITEM_INFO_RECEIVED follows). Returns sell, stack: the client's answer, else the saved one,
--- else nil
-local function Facts(key, id)
-    local r = FM.R()
-    if type(r.facts) ~= "table" then r.facts = {} end
-    local saved = r.facts[key]
-    local sell, stack
-    if type(saved) == "string" then
-        local a, b = saved:match("^(%d*):(%d*)$")
-        sell, stack = tonumber(a), tonumber(b)
-    end
-    if not id then return sell, stack end
-    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-    if getInfo then
-        local ok, _, _, _, _, _, _, _, _, _, _, price = pcall(getInfo, id)
-        if ok and IsNumber(price) then sell = price end
-    end
-    local getStack = C_Item and C_Item.GetItemMaxStackSizeByID
-    if getStack then
-        local ok, n = pcall(getStack, id)
-        if ok and IsNumber(n) and n > 0 then stack = n end
-    end
-    local text = (sell and tostring(sell) or "") .. ":" .. (stack and tostring(stack) or "")
-    if text ~= ":" and text ~= saved then r.facts[key] = text end
-    return sell, stack
-end
 
 -- The items a post's deposit could not be worked out for yet (itemID -> { key, at, done }): the client was asked
 -- and has not answered. While one of them is younger than FACTS_WAIT the Profit tab's numbers are not final
@@ -398,7 +378,7 @@ local function OnFacts(itemID, success)
     local w = waiting[itemID]
     if not w or w.done then return end
     w.done, w.at = true, 0
-    if success ~= false then Facts(w.key, itemID) end
+    -- (the answer itself is kept by then: core/ItemAnswers.lua)
     -- also an item that turned out not to exist ends its wait: the numbers that waited for it are final now
     if not settling and C_Timer and C_Timer.After then
         settling = true
@@ -428,7 +408,7 @@ function FM.Deposit(key, n, duration, kind, t)
     local id = FM.ItemIDFromKey(key)
     local percent = DEPOSIT_PERCENT[duration]
     if not percent then return nil end
-    local sell, stack = Facts(key, id)
+    local sell, stack, coming = FM.ItemFacts(key, id)
     local single
     if kind == "c" then
         single = false
@@ -446,10 +426,10 @@ function FM.Deposit(key, n, duration, kind, t)
         return math_max(least, IsNumber(d[2]) and d[2] or 0, math_floor(d[1] * n + 1e-6))
     end
     if not sell then
-        -- asked just now (Facts): the answer comes with an event. Only a post's deposit waits for it (kind): the
-        -- table's rows ask for thousands of items and take what is known
-        if kind and id and not waiting[id] then waiting[id] = { key = key, at = FM.Now() } end
-        if not kind and FM.AwaitItem then FM.AwaitItem(id) end -- a row without its deposit until then (FRV-565)
+        -- asked just now (FM.ItemFacts): the answer comes with an event. Only a post's deposit waits for it (kind): the
+        -- table's rows ask for thousands of items and take what is known. An item the client has no price for (coming
+        -- false: it said so) starts no wait
+        if kind and coming and not waiting[id] then waiting[id] = { key = key, at = FM.Now() } end
         return nil
     end
     if id then waiting[id] = nil end
@@ -475,13 +455,16 @@ local POST_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
 local MAIL_LATE = 2 * 3600
 local knownDeposits = setmetatable({}, { __mode = "k" }) -- r -> { sig, list }
 
-local function BuildKnownDeposits(r)
+-- pause (FM.PostDepositKnown, FRV-1217): called between two lines; a log that changes meanwhile makes it an old state, which
+-- the next caller builds anew
+local function BuildKnownDeposits(r, pause)
     local out = {}
     local posts = type(r.posts) == "table" and r.posts or {}
     local nameKeys = FM.NameKeys(r)
     local byOwner = {} -- "char|key" -> its posts in log order
     local all = {}
     for i, line in ipairs(posts) do
+        if pause then pause() end
         local f = FM.Split(line, ",")
         local t = FM.Unstamp(f[1])
         if t and f[2] and f[3] then
@@ -499,6 +482,7 @@ local function BuildKnownDeposits(r)
     -- the sale mails, in the order they were sent
     local sales = {}
     for n, line in ipairs(type(r.invoices) == "table" and r.invoices or {}) do
+        if pause then pause() end
         if line:find(",seller,", 1, true) then
             local f = FM.Split(line, ",")
             local sent, key = FM.Unstamp(f[1]), FM.MailKey(nameKeys, f[4]) -- (a variant's mail too, FRV-929)
@@ -567,14 +551,15 @@ local function BuildKnownDeposits(r)
 end
 
 -- The deposit of the post at R.posts[index] where it is known (see above), nil where only the rule can say
-function FM.PostDepositKnown(r, index)
+-- pause: the work may wait for the next frame between two lines (FM.PieceBreak)
+function FM.PostDepositKnown(r, index, pause)
     if type(r) ~= "table" or type(r.posts) ~= "table" then return nil end
     local posts, invoices = r.posts, type(r.invoices) == "table" and r.invoices or {}
     local sig = table.concat({ tostring(posts), #posts, tostring(posts[#posts]), tostring(invoices), #invoices,
         tostring(invoices[#invoices]), tostring(FM.postsVersion) }, "\1")
     local e = knownDeposits[r]
     if not e or e.sig ~= sig then
-        e = { sig = sig, list = BuildKnownDeposits(r) }
+        e = { sig = sig, list = BuildKnownDeposits(r, pause) }
         knownDeposits[r] = e
     end
     return e.list[index]
@@ -677,16 +662,18 @@ function FM.FreshUnitPrice(key, records)
     return level and level[1] or nil
 end
 
--- What a vendor pays for one unit of the item (FRV-77, the Items tab's Vendor): the client's answer, else the one
--- kept for a deposit (R.facts); nil while neither knows it. Keeps nothing: only a deposit keeps the client's answer
+-- What a vendor pays for one unit of the item (FRV-77, the Items tab's Vendor): the saved one (R.facts), else the
+-- client's answer; nil while neither knows it. Keeps nothing (FM.ItemFacts does)
 function FM.VendorPays(key)
+    local sell, _, old = FM.SavedFacts(key)
+    if sell and not old then return sell end
     local id = FM.ItemIDFromKey(key)
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if id and getInfo then
         local ok, _, _, _, _, _, _, _, _, _, _, price = pcall(getInfo, id)
         if ok and IsNumber(price) then return price end
     end
-    return (Facts(key, nil))
+    return sell
 end
 
 -- The freshest ladders as a market view, for the market table's material pricing (FM.MaterialUnit)

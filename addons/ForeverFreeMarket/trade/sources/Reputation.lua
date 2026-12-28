@@ -139,18 +139,11 @@ end
 -- has its "Use: Teaches you how to" line, or the client holds the item's data), nil while the client has not loaded it
 -- (asked for)
 local patternReps = {}
-local function PatternRep(key)
-    local cached = patternReps[key]
-    if cached ~= nil then return cached end
-    local dataRep, hasRep = DataRep(key)
-    if dataRep or (not hasRep and PatternSpell(key)) then
-        patternReps[key] = dataRep or false
-        return patternReps[key]
-    end
-    local api = C_TooltipInfo and C_TooltipInfo.GetItemByID
-    local id = tonumber(key)
-    if not (api and id) then return nil end
-    local ok, data = pcall(api, id)
+-- Reads it from the tooltip into patternReps[key] (FM.AwaitAnswer): true when it asks for one, false for none, nil while
+-- the client has not loaded it. hasRep: the data says it asks for one it does not name, so a tooltip without it is no none
+local function RepCame(id, key)
+    local _, hasRep = DataRep(key)
+    local ok, data = pcall(C_TooltipInfo.GetItemByID, id)
     local lines, loaded = {}, false
     if ok and type(data) == "table" and type(data.lines) == "table" then
         for i, line in ipairs(data.lines) do
@@ -163,15 +156,26 @@ local function PatternRep(key)
     end
     local rep = RepOfLines(lines)
     -- a loaded tooltip without the line is none, unless the data says the pattern asks for one (not known yet then)
-    if rep or (loaded and not hasRep) then
-        patternReps[key] = rep or false
+    if rep or (loaded and not hasRep) then patternReps[key] = rep or false end
+    if rep then return true end
+    if loaded then return false end
+    return nil
+end
+local function PatternRep(key)
+    local cached = patternReps[key]
+    if cached ~= nil then return cached end
+    local dataRep, hasRep = DataRep(key)
+    if dataRep or (not hasRep and PatternSpell(key)) then
+        patternReps[key] = dataRep or false
         return patternReps[key]
     end
-    if not loaded then
-        FM.AwaitItem(id)
+    local id = tonumber(key)
+    if not (id and C_TooltipInfo and C_TooltipInfo.GetItemByID) or FM.Answered(id, RepCame, key) then return nil end
+    if RepCame(id, key) == nil then
+        FM.AwaitAnswer(id, RepCame, key)
         if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
     end
-    return nil
+    return patternReps[key]
 end
 
 -- The reputation a recipe still to learn asks for: { faction, standing } from a vendor pattern's saved lines, else from
@@ -247,6 +251,7 @@ end
 -- written when a read differs) so another character's recipe (FRV-12) counts from that character's standing as last
 -- seen; nothing saved for a character = no numbers for it. A missing table reads as empty
 local progress = {} -- [factionID] = { standing, value } of the logged-in character, false when it cannot be read
+local valueCounted = {} -- [factionID] = the value the rows of now have, false when it could not be read (FRV-1216)
 local DIPLOMAT_PCT = 2 -- the Legacy perk Diplomat: +2% reputation per rank (trade/Legacy.lua)
 
 -- A plain number from the API, nil for a secret or anything else
@@ -311,6 +316,7 @@ function FM.RepProgress(factionID, char)
             local standing, value = ReadProgress(factionID)
             cached = standing and { standing = standing, value = value } or false
             progress[factionID] = cached
+            if valueCounted[factionID] == nil then valueCounted[factionID] = cached and value or false end
             if cached then SaveStanding(factionID, value) end
         end
         return cached or nil
@@ -552,11 +558,51 @@ end
 -- of the route factions (FRV-509) are read again then too, so the saved ones follow every gain
 local REP_SETTLE, REP_GAP = 1, 10
 local repPending, repCheckedAt, repSig = false, nil, nil
-FM.reputationVersion = 0 -- every gain: how far a route's standing is (the Learn rows, FRV-565)
+local repCounted -- your standings as the rows of now have them (StandingSignature)
+-- What the rows are made of (FRV-565, FRV-1216): FM.reputationVersion rises when a standing changed, or a faction's value
+-- that was asked for (FM.RepProgress: a route's, how far it is). The event alone tells neither: it also comes with nothing
+-- changed. repMovedAt: when the last one came, nil once its numbers were read; repAsks: signatures made until then
+FM.reputationVersion = 0
+local repAsks, repMovedAt = 0, nil
+
+-- Reads your standings and values again after an event, and counts a change
+local function LookAtReputation()
+    if repMovedAt and GetTime() - repMovedAt >= REP_SETTLE then repMovedAt = nil end
+    progress = {}
+    ReadStandings()
+    local sig, moved = StandingSignature(), false
+    if repSig == nil then repSig = sig end
+    if repCounted ~= nil and repCounted ~= sig then moved = true end
+    repCounted = sig
+    for factionID in pairs(FM.REP_ROUTES or {}) do FM.RepProgress(factionID) end -- (the saved ones follow)
+    for factionID, before in pairs(valueCounted) do
+        local now = FM.RepProgress(factionID)
+        now = now and now.value or false
+        if now ~= before then
+            valueCounted[factionID] = now
+            moved = true
+        end
+    end
+    if moved then FM.reputationVersion = FM.reputationVersion + 1 end
+end
+
+-- The version for a signature of the rows. In the moment between an event and the read of what it brought it is like no
+-- other: nothing made then or before counts as unchanged
+function FM.ReputationVersion()
+    if repMovedAt then
+        if GetTime() - repMovedAt < REP_SETTLE then
+            repAsks = repAsks + 1
+            return FM.reputationVersion .. "?" .. repAsks
+        end
+        LookAtReputation()
+    end
+    return FM.reputationVersion
+end
+
 FM.On("UPDATE_FACTION", function()
     standings = nil
     progress = {}
-    FM.reputationVersion = FM.reputationVersion + 1
+    repMovedAt = GetTime()
     if repPending then return end
     repPending = true
     local wait, now = REP_SETTLE, GetTime()
@@ -564,11 +610,9 @@ FM.On("UPDATE_FACTION", function()
     C_Timer.After(wait, function()
         repPending = false
         repCheckedAt = GetTime()
-        standings = nil
-        progress = {}
-        ReadStandings()
-        for factionID in pairs(FM.REP_ROUTES or {}) do FM.RepProgress(factionID) end
-        local sig, before = StandingSignature(), repSig
+        local before = repSig
+        LookAtReputation()
+        local sig = StandingSignature()
         repSig = sig
         if before == nil or sig == before then return end
         if FM.DataMoved then FM.DataMoved("reputation") end
@@ -582,6 +626,7 @@ function FM.FactionStanding(name)
         ReadStandings()
         -- the first reading is what the passes until the next change used
         if repSig == nil then repSig = StandingSignature() end
+        if repCounted == nil then repCounted = StandingSignature() end
     end
     return standings[name], repHidden
 end

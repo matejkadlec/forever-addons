@@ -114,6 +114,64 @@ function FM.NextFrame(fn, run, alive)
     C_Timer.After(0, Go)
 end
 
+---------------------------------------------------------------- work nobody waits for (FRV-1217)
+-- FM.InPieces works through a long function over many frames: it is a coroutine that stops where it calls FM.PieceBreak
+-- and goes on there in the next frame. The same function called by anybody else, who needs its result at once, runs
+-- through: its breaks do nothing then
+
+local working -- the coroutine FM.InPieces has at work now
+
+-- Between two entries of work that may run in pieces: the rest waits for the next frame once this one's time is up; step:
+-- between two of its steps, where it always waits. Returns whether it waited: what the work has read may be others now.
+-- (Lua 5.1 cannot leave a pcall, a sort's comparison or an iterator like this)
+function FM.PieceBreak(step)
+    if not working or coroutine.running() ~= working then return false end
+    if not step and FM.FrameTimeLeft() ~= false then return false end
+    coroutine.yield()
+    return true
+end
+
+-- Runs work in pieces from the next frame on, then done(). alive as in FM.NextFrame: false drops the rest (no done()), a
+-- number holds it that many seconds. An error in the work is reported and ends it with done()
+function FM.InPieces(work, alive, done)
+    local co = coroutine.create(work)
+    local function Go()
+        local outer = working
+        working = co
+        local ok, err = coroutine.resume(co)
+        working = outer
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+        if coroutine.status(co) ~= "dead" then return FM.NextFrame(Go, nil, alive) end
+        if done then done() end
+    end
+    FM.NextFrame(Go, nil, alive)
+end
+
+local afterFight, fightOrder = {}, {} -- [key] = the work that waits for the end of the fight; the keys in their order
+
+local function InFight()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
+-- One of them a frame, the first at the fight's end
+local function RunAfterFight()
+    if InFight() then return end -- in a fight again: its end comes back here
+    local key = table.remove(fightOrder, 1)
+    if not key then return end
+    local fn = afterFight[key]
+    afterFight[key] = nil
+    if fightOrder[1] then C_Timer.After(0, RunAfterFight) end
+    fn()
+end
+
+-- fn now, or in a fight once it is over. key names the work: asked for again meanwhile it still runs once, the last fn
+function FM.AfterFight(key, fn)
+    if not InFight() then return fn() end
+    if not afterFight[key] then fightOrder[#fightOrder + 1] = key end
+    afterFight[key] = fn
+end
+FM.On("PLAYER_REGEN_ENABLED", RunAfterFight)
+
 ---------------------------------------------------------------- a run
 
 -- Starts a run: kind "pass", "plan", "save", "items" or "upgrades", why = what asked for it (a word of FM.TIMING_WHY,

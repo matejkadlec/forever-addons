@@ -8,6 +8,7 @@ local type = type
 local pairs = pairs
 local ipairs = ipairs
 local tonumber = tonumber
+local tostring = tostring
 
 local SeenOffer = TS.SeenOffer
 
@@ -213,32 +214,19 @@ end
 local MIN_ITEM_PRICE = 100
 local stackCache = {}
 
--- Whether an item stacks, i.e. trades as a commodity (true), or sells per auction (false); nil while its item info
--- is not loaded and no listing (p = parsed listings) holds more than one unit
+-- Whether an item stacks, i.e. trades as a commodity (true), or sells per auction (false); nil while neither the saved
+-- facts nor the client know it (FM.ItemFacts asks then) and no listing (p = parsed listings) holds more than one unit
 function FM.ItemStacks(key, p)
     local stack = stackCache[key]
     if stack == nil then
-        local id = tonumber(key)
-        if id and C_Item and C_Item.GetItemMaxStackSizeByID then
-            local ok, n = pcall(C_Item.GetItemMaxStackSizeByID, id)
-            if ok and type(n) == "number" and not FM.IsSecret(n) then stack = n end
-        end
-        local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-        if stack == nil and id and getInfo then
-            local ok, _, _, _, _, _, _, _, n = pcall(getInfo, id)
-            if ok and type(n) == "number" then stack = n end
-        end
-        if stack ~= nil then stackCache[key] = stack end
+        local id, _, coming = tonumber(key), nil, false
+        if id then _, stack, coming = FM.ItemFacts(tostring(id), id) end
+        if stack ~= nil and not coming then stackCache[key] = stack end
     end
     if stack == nil then return (p and p.stacked) and true or nil end
     return stack > 1
 end
 
 function FM.MinListPrice(key, p)
-    local stacks = FM.ItemStacks(key, p)
-    -- not loaded yet and no stack listed: the safe floor, which counts for an item listed about as low
-    if stacks == nil and not (p and p.ladder and p.ladder[1] and p.ladder[1][1] > 2 * MIN_ITEM_PRICE) then
-        FM.AwaitItem(FM.ItemIDFromKey and FM.ItemIDFromKey(key) or key)
-    end
-    return stacks and 1 or MIN_ITEM_PRICE
+    return FM.ItemStacks(key, p) and 1 or MIN_ITEM_PRICE -- (not known: the safe floor)
 end

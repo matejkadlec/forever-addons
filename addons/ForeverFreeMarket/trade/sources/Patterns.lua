@@ -258,23 +258,6 @@ local function UseRecipe(id, d)
         learned = true, makes = d.makes, reagents = d.reagents, tools = { { name = tool } }, useItem = id }
 end
 
--- Items whose data the rows needed and the client had not loaded (FM.AwaitItem: a recipe's level, a deposit, whether an
--- item stacks): once the data of one is there the rows are no longer what a pass makes, so a new plan computes them
--- again (FM.itemsVersion, FRV-565). An item the client does not have never counts
-local lacking = {}
-FM.itemsVersion = 0
-function FM.AwaitItem(id)
-    id = tonumber(id)
-    if id then lacking[id] = true end
-end
-local function ItemThere(itemID, success)
-    if type(itemID) ~= "number" or FM.IsSecret(itemID) or not lacking[itemID] then return end
-    lacking[itemID] = nil
-    if success ~= false then FM.itemsVersion = FM.itemsVersion + 1 end
-end
-FM.On("GET_ITEM_INFO_RECEIVED", ItemThere)
-FM.On("ITEM_DATA_LOAD_RESULT", ItemThere)
-
 -- Whether the client holds an item's data (C_Item.IsItemDataCachedByID): its tooltip is complete then, in any language
 local function ItemCached(id)
     local api = C_Item and C_Item.IsItemDataCachedByID
@@ -302,23 +285,25 @@ end
 
 -- The level needed to learn a recipe (FRV-91; the maintainer, 2026-11-20: "the level that's needed to learn the
 -- recipe") is the recipe item's own required level: GetItemInfo's itemMinLevel, 0 for none; nil while the client
--- does not have the item (it is requested then, the next pass knows it)
+-- does not have the item (it is requested then, and its answer kept for the session: FM.AwaitAnswer)
 local levelCache = {}
+local function LevelCame(id)
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local ok, name, _, _, _, minLevel = pcall(getInfo, id)
+    if not ok or not name then return nil end
+    if FM.IsSecret(minLevel) or type(minLevel) ~= "number" then return false end
+    levelCache[id] = minLevel > 1 and minLevel or 0
+    return true
+end
 local function ItemLevelReq(id)
     id = tonumber(id)
     if not id then return nil end
-    local cached = levelCache[id]
-    if cached then return cached end
-    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-    if not getInfo then return nil end
-    local ok, name, _, _, _, minLevel = pcall(getInfo, id)
-    if not ok or not name or FM.IsSecret(minLevel) or type(minLevel) ~= "number" then
-        FM.AwaitItem(id)
-        if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
-        return nil
-    end
-    levelCache[id] = minLevel > 1 and minLevel or 0
-    return levelCache[id]
+    if levelCache[id] then return levelCache[id] end
+    if not ((C_Item and C_Item.GetItemInfo) or GetItemInfo) or FM.Answered(id, LevelCame) then return nil end
+    if LevelCame(id) then return levelCache[id] end
+    FM.AwaitAnswer(id, LevelCame)
+    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    return nil
 end
 
 -- "Requires Level 45" (the client's own ITEM_MIN_LEVEL wording when it has one)

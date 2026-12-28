@@ -24,11 +24,11 @@ local F = require("fixtures")
 -- name = { what is counted, ceiling, who lowers it to what ("stays": nobody) }
 local CEILINGS = {
     -- a pass (trade/calc/Pass.lua)
-    itemRequests = { "item requests in a second pass on unchanged data", 1, "FRV-1216 to 0" },
-    filterPasses = { "whole passes after a changed filter, where the rows could stay", 1, "FRV-1216 to 0" },
-    buyPasses = { "whole passes after a purchase with nothing else new", 1, "FRV-1216 to 0" },
-    mailPasses = { "whole passes after a mail with nothing else new", 1, "FRV-1216 to 0" },
-    craftPasses = { "whole passes after a craft with nothing else new", 1, "FRV-1216 to 0" },
+    itemRequests = { "item requests in a second pass on unchanged data", 0, "stays" },
+    filterPasses = { "whole passes after a changed filter, where the rows could stay", 0, "stays" },
+    buyPasses = { "whole passes after a purchase with nothing else new", 0, "stays" },
+    mailPasses = { "whole passes after a mail with nothing else new", 0, "stays" },
+    craftPasses = { "whole passes after a craft with nothing else new", 0, "stays" },
     startRows = { "times the rows are built at a pass's start", 1, "FRV-867 to 0" },
     parses = { "times a record is parsed by the trade pass and the Items pass together", 2, "FRV-869 to 1" },
     trialTables = { "tables made per trial of a plan", 16, "FRV-1220 to 1" },
