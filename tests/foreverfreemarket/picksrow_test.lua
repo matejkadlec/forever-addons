@@ -155,6 +155,24 @@ H.test("picks: the line at the end of a plan over its budget: over the budget on
     H.same({ FM.PlanEndLine(nil) }, {}, "no plan")
 end)
 
+H.test("picks: the line at the end of a plan over its budget counts the gold of all characters while that filter is on (FRV-1245)", function()
+    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Characters.lua",
+        "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
+    FM.InitializeSavedData()
+    env.GetMoney = function() return 10000 end
+    local r = FM.R()
+    r.chars.Alt = "HUNTER"
+    r.goldLast = { Alt = { t = env.clock - 7200, copper = 90000 } }
+    FM.GetSettings().tableInvestPct = 80
+    local function Line(all)
+        FM.FilterSet("picks").allGold = all
+        local funds, gold = FM.PlanFunds(env.clock)
+        return gold, FM.PlanEndLine({ picks = {}, pickNeed = 85000, pickGold = gold, pickBudget = funds.budget, pickFunds = funds })
+    end
+    H.same({ Line(true) }, { 100000, "scope", "Over the budget's scope: Using 85% of your gold (80% planned)" }, "8g 50s of 1g + 9g")
+    H.same({ Line(false) }, { 10000, "short" }, "of this character's 1g")
+end)
+
 H.test("picks row: a dynamic count reads \"N picks (why)\" for each reason, never \"n of Y\" (FRV-268)", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
         "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
