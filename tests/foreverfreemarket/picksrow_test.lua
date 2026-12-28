@@ -102,6 +102,77 @@ H.test("picks row: the summary line names no time, and has a short budget for a 
     H.eq(#short < #line, true, "which is shorter")
 end)
 
+-- Rules (FRV-1245): a plan over its budget ends with one line. Over all the gold it counts: the red one; over the budget only:
+-- the orange one with the gold it uses, rounded up, and the budget that counts. Its gold is the summary's, never the purse
+H.test("picks: the line at the end of a plan over its budget: over the budget only, or over all the gold (FRV-1245)", function()
+    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
+        "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
+    FM.InitializeSavedData()
+    local G = 10000
+    -- need, the gold and the budget's settings as Picks has them
+    local function Line(need, gold, settings)
+        local funds = FM.PicksBudget(gold, settings)
+        FM.trade = { picks = {}, pickPlan = 2, pickNeed = need, pickGold = gold, pickBudget = funds.budget, pickFunds = funds }
+        local id, text = FM.PlanEndLine(FM.trade)
+        H.eq(id ~= nil, FM.TablePickSummary():find("over budget", 1, true) ~= nil, "a line whenever the summary says over budget")
+        return id, text
+    end
+    local function Pct(pct, over) return { tableInvestPct = pct, tablePicksOverGold = over } end
+    local function Scope(used, planned)
+        return { "scope", string.format("Over the budget's scope: Using %d%% of your gold (%s planned)", used, planned) }
+    end
+    -- the reported case: 170g 50s of 193g 95s, 80% planned; the purse holds 25g 63s after the purchases
+    env.GetMoney = function() return 256300 end
+    H.same({ Line(1705000, 1939500, Pct(80)) }, Scope(88, "80%"), "the reported case")
+    H.same({ Line(1705000, 1939500, Pct(100)) }, {}, "the whole gold planned: no line")
+    -- the edges
+    H.same({ Line(80 * G, 100 * G, Pct(80)) }, {}, "exactly the budget")
+    H.same({ Line(100 * G, 100 * G, Pct(80)) }, Scope(100, "80%"), "exactly the gold")
+    H.same({ Line(100 * G + 1, 100 * G, Pct(80)) }, { "short" }, "more than the gold: the red line alone")
+    H.same({ Line(100 * G + 1, 100 * G, Pct(100)) }, { "short" }, "also with all of it planned")
+    H.same({ Line(802000, 100 * G, Pct(80)) }, Scope(81, "80%"), "80.2% is 81%")
+    H.same({ Line(88 * G, 100 * G, Pct(80)) }, Scope(88, "80%"), "88% stays 88%")
+    H.same({ Line(16000000001, 20000000000, Pct(80)) }, Scope(81, "80%"), "1c over it is never the planned %")
+    H.same({ Line(5 * G, 0, Pct(80)) }, { "short" }, "no gold at all")
+    -- by hand, and both boxes: the one the budget comes from
+    local function Hand(amount, pct, logic)
+        return { tableInvestManual = true, tableInvestAmount = amount, tableInvestPctOn = pct ~= nil, tableInvestPct = pct, tableInvestLogic = logic }
+    end
+    H.same({ Line(150 * G, 200 * G, Hand(100 * G)) }, Scope(75, "100g"), "100g by hand")
+    H.same({ Line(150 * G, 200 * G, Hand(1005000)) }, Scope(75, "100g 50s"), "100g 50s by hand")
+    H.same({ Line(150 * G, 200 * G, Hand(100 * G, 60, "both")) }, Scope(75, "100g"), "both, the smaller: the amount")
+    H.same({ Line(150 * G, 200 * G, Hand(100 * G, 40, "both")) }, Scope(75, "40%"), "both, the smaller: the %")
+    H.same({ Line(150 * G, 200 * G, Hand(100 * G, 40, "either")) }, Scope(75, "100g"), "one of them, the larger: the amount")
+    H.same({ Line(150 * G, 200 * G, Hand(100 * G, 60, "either")) }, Scope(75, "60%"), "one of them, the larger: the %")
+    -- a budget over your gold (FRV-250)
+    H.same({ Line(140 * G, 100 * G, Pct(150, true)) }, {}, "150% planned, within it")
+    H.same({ Line(160 * G, 100 * G, Pct(150, true)) }, { "short" }, "over it")
+    -- a plan of an older version
+    H.same({ FM.PlanEndLine({ picks = {}, pickNeed = 90 * G, pickBudget = 80 * G }) }, {}, "its gold is not known: no line")
+    H.same({ FM.PlanEndLine({ picks = {}, pickNeed = 90 * G, pickBudget = 80 * G, pickGold = 100 * G }) },
+        { "scope", "Over the budget's scope: Using 90% of your gold" }, "nor how its budget was set")
+    H.same({ FM.PlanEndLine({ picks = {} }) }, {}, "neither")
+    H.same({ FM.PlanEndLine(nil) }, {}, "no plan")
+end)
+
+H.test("picks: the line at the end of a plan over its budget counts the gold of all characters while that filter is on (FRV-1245)", function()
+    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Characters.lua",
+        "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
+    FM.InitializeSavedData()
+    env.GetMoney = function() return 10000 end
+    local r = FM.R()
+    r.chars.Alt = "HUNTER"
+    r.goldLast = { Alt = { t = env.clock - 7200, copper = 90000 } }
+    FM.GetSettings().tableInvestPct = 80
+    local function Line(all)
+        FM.FilterSet("picks").allGold = all
+        local funds, gold = FM.PlanFunds(env.clock)
+        return gold, FM.PlanEndLine({ picks = {}, pickNeed = 85000, pickGold = gold, pickBudget = funds.budget, pickFunds = funds })
+    end
+    H.same({ Line(true) }, { 100000, "scope", "Over the budget's scope: Using 85% of your gold (80% planned)" }, "8g 50s of 1g + 9g")
+    H.same({ Line(false) }, { 10000, "short" }, "of this character's 1g")
+end)
+
 H.test("picks row: a dynamic count reads \"N picks (why)\" for each reason, never \"n of Y\" (FRV-268)", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
         "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })

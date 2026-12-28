@@ -165,6 +165,30 @@ function ns.MoveRow(queue, index, delta)
     return true
 end
 
+-- Move a row from its place to any other (to: the place it has afterwards); true when it moved
+function ns.MoveRowTo(queue, from, to)
+    if from == to or not (queue[from] and queue[to]) then
+        return false
+    end
+    table.insert(queue, to, table_remove(queue, from))
+    return true
+end
+
+-- Drop a recipe's row right above another recipe's, or right below it; true when it moved. Both rows are looked up now:
+-- the queue may have changed since the drag began
+function ns.DropRow(queue, recipeID, otherID, below)
+    local from, other = ns.FindRow(queue, recipeID), ns.FindRow(queue, otherID)
+    if not (from and other) or from == other then
+        return false
+    end
+    local to = below and other + 1 or other
+    -- the row leaves its own place first, so a place after it is one less
+    if from < to then
+        to = to - 1
+    end
+    return ns.MoveRowTo(queue, from, to)
+end
+
 -- Move a recipe's row right before another recipe's when it comes after it (a material crafted first); true when it moved
 function ns.PlaceBefore(queue, recipeID, otherID)
     local from, to = ns.FindRow(queue, recipeID), ns.FindRow(queue, otherID)

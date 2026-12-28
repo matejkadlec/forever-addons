@@ -9,6 +9,9 @@ local pairs = pairs
 local tostring = tostring
 local tonumber = tonumber
 local math_floor = math.floor
+local math_ceil = math.ceil
+local math_max = math.max
+local math_min = math.min
 local string_format = string.format
 
 local GREY, RED, ORANGE, Money, P1g, Name = T.GREY, T.RED, T.ORANGE, T.Money, T.P1g, T.Name
@@ -411,7 +414,8 @@ local function StepsText(p)
 end
 FM.PickStepsText = StepsText -- for the tests
 
--- short: no section, the red line at the end of the plan's (FRV-627): your frozen picks need more than the budget
+-- short: no section, the red line at the end of the plan's (FRV-627): it needs more than all the gold it counts. Over the
+-- budget alone the line is orange and has its own words (FM.PlanEndLine, FRV-1245)
 -- over: the plan's heading while it needs more than its budget (FRV-739)
 local SECTION_TEXT = { plan = "Plan, fitting parameters", over = "Plan, over your budget", extra = "Also good, but out of scope",
     short = "You don't have enough gold for this plan!" }
@@ -423,10 +427,37 @@ function FM.PlanOverBudget(trade)
     return type(need) == "number" and type(budget) == "number" and need > budget + 0.5
 end
 
--- Whether the picks you froze, accepted or pulled into the plan need more gold than its budget
+-- Whether it needs more than its budget and than all the gold it was made with: the summary's "Gold", with what was spent on
+-- it since, never the purse of now (FRV-1245). A budget over your gold (FRV-250) that it keeps to is your choice: no
 function FM.PlanOverGold(trade)
-    local need, budget = trade and trade.pickFrozenNeed, trade and trade.pickBudget
-    return type(need) == "number" and type(budget) == "number" and need > budget + 0.5
+    local gold = trade and trade.pickGold
+    return FM.PlanOverBudget(trade) and type(gold) == "number" and trade.pickNeed > gold + 0.5
+end
+
+-- The budget you planned with, short: "80%", "100g", the one of both that counts (funds.used); nil: not known
+local function PlannedText(funds)
+    if type(funds) ~= "table" then return nil end
+    if (funds.mode == "both" and funds.used or funds.mode) == "manual" then
+        -- (without the colors of its coins, which would end the line's, and without empty silver or copper)
+        return (Money(funds.budget):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub(" 00[sc]$", ""))
+    end
+    return type(funds.pct) == "number" and string_format("%d%%", funds.pct) or nil
+end
+
+-- The line at the end of a plan over its budget (FRV-627, FRV-1245): its section and its own words; nil: no line
+--   * over all the gold it counts: "short", in red
+--   * over the budget only, which is your choice: "scope", in orange, the gold it uses in % rounded up, so it is never
+--     shown as the % you planned
+--   * a plan that does not know its gold: none, neither can be told
+function FM.PlanEndLine(trade)
+    if FM.PlanOverGold(trade) then return "short" end
+    if not (FM.PlanOverBudget(trade) and type(trade.pickGold) == "number") then return nil end
+    local planned = PlannedText(trade.pickFunds)
+    local used = math_min(100, math_ceil(trade.pickNeed * 100 / trade.pickGold - 1e-9))
+    local pct = planned and tonumber(planned:match("^(%d+)%%$"))
+    if pct then used = math_max(used, pct + 1) end
+    return "scope", string_format("Over the budget's scope: Using %d%% of your gold", used)
+        .. (planned and " (" .. planned .. " planned)" or "")
 end
 
 -- How many picks of the plan shown made room for yours (FRV-1146, trade/calc/Light.lua)

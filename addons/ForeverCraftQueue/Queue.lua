@@ -487,6 +487,16 @@ function ns.MoveQueueRow(index, delta)
     end
 end
 
+-- Move a recipe's row right above another recipe's, or right below it (a dragged row's drop); true when it moved
+function ns.MoveQueueRecipe(recipeID, otherID, below)
+    if not ns.DropRow(P.queue, recipeID, otherID, below) then
+        return false
+    end
+    P.note = nil
+    ns.Refresh()
+    return true
+end
+
 -- Remove one row
 function ns.RemoveQueueRow(index)
     local row = P.queue[index]

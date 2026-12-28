@@ -23,7 +23,7 @@ local math_max = math.max
 local math_min = math.min
 
 local ROW_H, MAX_COLUMNS, ViewOf = T.ROW_H, T.MAX_COLUMNS, T.ViewOf
-local GREY, RED, Icon, Count = T.GREY, T.RED, T.Icon, T.Count
+local GREY, RED, ORANGE, Icon, Count = T.GREY, T.RED, T.ORANGE, T.Icon, T.Count
 local CurrentTab, ListShift, ColumnX, ShownCount = T.CurrentTab, T.ListShift, T.ColumnX, T.ShownCount
 local LayoutRow, FooterText, RowId, HEAD = T.LayoutRow, T.FooterText, T.RowId, T.HEAD
 local ShowRowTooltip, OnRowClick, OnRowPressed, ClickKeys = T.ShowRowTooltip, T.OnRowClick, T.OnRowPressed, T.ClickKeys
@@ -321,12 +321,13 @@ FillRow = function(button, e)
     if not row then
         button.icon:Hide()
         for _, cell in ipairs(button.cells) do cell:Hide() end
-        -- (the red line of a plan over your gold, FRV-627, starts under the picks' numbers)
-        local short = e and e.section == "short"
+        -- (the line of a plan over your gold, red, FRV-627, or over the budget only, orange, FRV-1245, starts under the
+        -- picks' numbers)
+        local color = e and (e.section == "short" and RED or e.section == "scope" and ORANGE) or nil
         button.wide:ClearAllPoints()
-        button.wide:SetPoint("LEFT", button, "TOPLEFT", short and SHORT_X or 4, -ROW_H / 2)
+        button.wide:SetPoint("LEFT", button, "TOPLEFT", color and SHORT_X or 4, -ROW_H / 2)
         button.wide:SetPoint("RIGHT", button, "TOPRIGHT", -4, -ROW_H / 2)
-        button.wide:SetText((short and RED or HEAD) .. ((e and e.text) or SECTION_TEXT[e and e.section] or "") .. "|r")
+        button.wide:SetText((color or HEAD) .. ((e and e.text) or SECTION_TEXT[e and e.section] or "") .. "|r")
         button.wide:Show()
     else
         local shown = ShownCount(tab)

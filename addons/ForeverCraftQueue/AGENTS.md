@@ -2,7 +2,7 @@
 
 > **Scope:** the ForeverCraftQueue AddOn. The root [`AGENTS.md`](../../AGENTS.md) and [`addons/AGENTS.md`](../AGENTS.md) apply here and are not repeated.
 >
-> **Maintenance:** update this guide when a file, a step of Process queue, the saved data, a slash command or the hooks into Blizzard's profession window change; it has no player's `README.md` of its own yet (FRV-1243), the root [`README.md`](../../README.md) holds only a short overview.
+> **Maintenance:** update this guide when a file, a step of Process queue, the saved data, a slash command or the hooks into Blizzard's profession window change; the user-facing description lives in this folder's [`README.md`](README.md), the player's guide that ships with the AddOn. Every version has its section in [`CHANGELOG.md`](CHANGELOG.md).
 
 A crafting queue across all professions (FRV-131, label `forever-craft-queue`, shortname FCQ, `/fcq`). The idea comes from Advanced Trade Skill Window (ATSW, 3.3.5), which has no license: **take ideas only, never its code**. Nothing of ATSW is copied, ported or translated into this folder; every line is written for Forever's API.
 
@@ -15,7 +15,7 @@ A crafting queue across all professions (FRV-131, label `forever-craft-queue`, s
 | `JimsForeverSettings.lua` | The shared settings code of every first-party AddOn: an identical copy, never edited here alone ([`addons/AGENTS.md`](../AGENTS.md#shared-settings-jimsforeversettingslua)) |
 | `Locale.lua` | Every shown text (`ns.L`) |
 | `SettingsList.lua` | The settings, declared once for the shared settings code (FRV-582): each with its default, label and tooltip; `ns.LoadSettings`, with the steps from the one sound switch of 1.7.9 to two and from the one `autoOpen` of 1.9.4 to `autoOpen` and `openOnAdd` (FRV-1209) |
-| `Core.lua` | Pure queue logic, no game calls (tested in `tests/forevercraftqueue/core_test.lua`): rows and their cleanup, adding and merging, moving, counts, what the bags allow, the queue played through (`ns.PlayQueue`) and each row's materials and offers from it (`ns.QueueMaterials`, `ns.CoveredCrafts`, `ns.OfferCount`, FRV-789), the cleanup of the known recipes and of those with a cooldown (`ns.CleanKnown`, `ns.CleanRecipeSet`), `ns.NextStep`, `ns.OnCrafted`, the summaries, the run's state machine (`ns.Runner...`, `ns.CleanAuto`) |
+| `Core.lua` | Pure queue logic, no game calls (tested in `tests/forevercraftqueue/core_test.lua`): rows and their cleanup, adding and merging, moving (by one place, to any place, a dragged row's drop: `ns.MoveRow`, `ns.MoveRowTo`, `ns.DropRow`), counts, what the bags allow, the queue played through (`ns.PlayQueue`) and each row's materials and offers from it (`ns.QueueMaterials`, `ns.CoveredCrafts`, `ns.OfferCount`, FRV-789), the cleanup of the known recipes and of those with a cooldown (`ns.CleanKnown`, `ns.CleanRecipeSet`), `ns.NextStep`, `ns.OnCrafted`, the summaries, the run's state machine (`ns.Runner...`, `ns.CleanAuto`) |
 | `ForeverCraftQueue.lua` | Messages, the saved data and the trace, and `ns.Parts`, the table this file and the next four share (below; one file until 1.9.1, FRV-1078) |
 | `Queue.lua` | What the game says of items and recipes and the profession window's state (`ns.OpenSkillLine`, `ns.IsCrafting`, `ns.CooldownOf`, `ns.Step`), the status line `ns.ProcessState`, every change of the queue (`ns.PutRecipe`, `ns.AddRecipe`, `ns.ClearQueue`, ...), counting crafts, the sounds |
 | `Process.lua` | The run: `ns.Process`, `ns.Tick`, `ns.EndRun`, the calls to the game, the mouse wheel catcher, blocked calls and `ns.ResetAuto`; it makes the AddOn's one event frame |
@@ -28,9 +28,10 @@ A crafting queue across all professions (FRV-131, label `forever-craft-queue`, s
 | `tools/build_stations.py` | Writes `StationData.lua` from the client's tables (wago.tools), reading them with ForeverFreeMarket's `tools/build_requirements.py`; not in the release zip (`## X-Release-Exclude: tools`) |
 | `Api.lua` | What other AddOns may use: the global `ForeverCraftQueueAPI` (below) |
 | `ProfessionButton.lua` | "Add All to Queue", "Open Queue" and "Add to Queue" on `ProfessionsFrame.CraftingPage`, created when `Blizzard_Professions` loads |
-| `Panel.lua` | The queue panel (scroll list, each row with its count, up / down and remove, the bag space line, Process queue / Stop / Continue, the status line, Clear queue with its in-panel confirmation), docking to the right of `ProfessionsFrame` or standing free |
+| `Panel.lua` | The queue panel (scroll list, each row with its count, up / down and remove, dragged to another place, the bag space line, Process queue / Stop / Continue, the status line, Clear queue with its in-panel confirmation), docking to the right of `ProfessionsFrame` or standing free |
 | `SettingsPanel.lua` | `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Craft Queue`: the shared header, two cards of checkboxes, "Open the queue panel" (`ns.ShowPanelAbove`: above the Options window until the panel closes) and "Reset position"; built at login |
 | `Bindings.xml` | "Forever Craft Queue: process queue" and "show or hide the queue panel" |
+| `README.md` | The player's guide, in the release zip: first steps, commands, settings, limits |
 | `CHANGELOG.md` | What changed in each version, for players: a section with every version bump ([`addons/AGENTS.md`](../AGENTS.md#naming-and-toc-rules)) |
 | `LICENSE` | A copy of the root `LICENSE`, so the notice travels with the AddOn's CurseForge download ([`addons/AGENTS.md`](../AGENTS.md#naming-and-toc-rules)) |
 
@@ -105,6 +106,17 @@ One press starts a run that crafts the queue (FRV-220, 1.3.0; before it every ro
 - Crafts leave the queue on the player's `UNIT_SPELLCAST_SUCCEEDED` whose spell ID is a queued recipe ID (secret IDs are ignored); any successful cast of a queued recipe counts, also one from Blizzard's Create
 - Material counts come from `ItemUtil.GetCraftingReagentCount(itemID, false)`, the count Blizzard's Create buttons use, else `C_Item.GetItemCount(itemID)`
 - The docked panel: Camelot's window hides when a trade skill closes (`ProfessionsMixin:OnTradeSkillClosed`), which would close the docked panel in the middle of a run that switches professions; a window that shows again within 3 s brings the panel it closed back (`SWITCH_TIME` in `Panel.lua`, as the run's `CLOSE_GRACE`)
+
+## Dragging a row (FRV-1246)
+
+The rows are dragged with Blizzard's own behavior for scroll lists (`ScrollUtil.AddLinearDragBehavior`, set up in `AddDragging` of `Panel.lua`; from the source, **not yet seen in game**, `docs/forever-api-notes.md`). It gives the drag to a frame of the list, so it goes on when the row it began on scrolls away; the panel is not moved, since the row takes the mouse.
+
+- **The queue counts, not the list's data:** Blizzard's drop moves the element in the data provider. `DropDragged` then moves the queue's row by recipe ID (`ns.MoveQueueRecipe`) and has the list built from the queue again, also when nothing moved
+- **The queue can change during a drag** (a batch finishes): a recipe keeps its list element when the list is built again (`elements`), so the dragged row stays the dragged one; the place under the cursor is cleared and found anew. A dragged recipe that left the queue, or one dropped at a recipe that did, changes nothing
+- A drop lands above or below a row, never on it: at the default margin Blizzard swaps the two rows when the cursor is over a row's middle
+- The scrolling at the list's edges is the AddOn's (`ScrollAtEdge`): Blizzard's begins only past the edge, slowly
+- A drag is no click (`rowFrame.dragged`, cleared by the next mouse button press), so it does not queue what the row lacks. A panel that closes ends its drag without a drop (`CancelDrag`)
+- While the queue runs a drag follows the arrows' rules: it changes the order only, also of the row whose batch runs
 
 ## Each row's materials (FRV-789)
 

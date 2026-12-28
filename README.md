@@ -32,7 +32,7 @@ A crafting queue across all your professions, right in the profession window.
 - Queue what you want to make, then craft it row after row, one press per row
 - Shows which materials are missing, and which of them you can craft yourself
 
-[**CurseForge**](https://www.curseforge.com/wow/addons/forever-craft-queue) · `/fcq`
+[**CurseForge**](https://www.curseforge.com/wow/addons/forever-craft-queue) · [Guide](addons/ForeverCraftQueue/README.md) · `/fcq`
 
 ### Forever Camp Features
 
@@ -51,7 +51,7 @@ Collects your mail for you, in the default inbox.
 - Colors the mails that are about to expire
 - A list of your alts and last recipients when you send mail
 
-[**CurseForge**](https://www.curseforge.com/wow/addons/forever-enhanced-mailbox) · `/fem`
+[**CurseForge**](https://www.curseforge.com/wow/addons/forever-enhanced-mailbox) · [Guide](addons/ForeverEnhancedMailbox/README.md) · `/fem`
 
 ---
 

@@ -456,7 +456,7 @@ end
 
 -- The plan's totals for the summary line: its picks, the gold they need, the deposits of their listings (FRV-250) and
 -- the sum of their Expected; a completed pick (FRV-626) is none of them. pickFrozenNeed: the part of the gold your
--- frozen and accepted picks need (over the budget: the red line under the plan, FRV-627). A unit one pick makes and
+-- frozen and accepted picks need (FRV-627; tools/check_saved.lua checks it). A unit one pick makes and
 -- another uses counts once (FRV-722, trade/PickLinks.lua); pickLinked: the links they were summed up with. One of yours that
 -- waits for its crafting station (FRV-1215) holds its gold back and brings nothing yet
 local function Totals(out)

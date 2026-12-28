@@ -191,7 +191,7 @@ H.test("room: your own picks alone over the budget are red and stay, light blue 
     H.same({ FM.AmountShown(PickOf(FM, HELM)) }, { 60, "over" }, "red")
     H.same({ Heading(FM), FM.PlanWaits() }, { "Plan, over your budget", "the picks need more than the budget" }, "and said")
     H.eq(FM.TablePickSummary():find(" over budget", 1, true) ~= nil, true, "in the summary too")
-    H.same({ FM.PlanOverGold(out) }, { false }, "the frozen ones alone fit")
+    H.same({ FM.PlanOverGold(out) }, { false }, "over the budget only, the 500g are enough (FRV-1245)")
     Set(FM, env, HELM, 50) -- 72g 45s
     H.same({ FM.AmountShown(PickOf(FM, HELM)) }, { 50, "set" }, "it fits, without Refresh")
     H.eq(Heading(FM), "Plan, fitting parameters", "the heading")

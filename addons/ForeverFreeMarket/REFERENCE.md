@@ -3073,10 +3073,15 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         station a plan above): when the gold does not pay for all, the plan's last own picks make room for it (1.241, FRV-1146, Amount above;
         until 1.239 all stayed until the next plan). Where your frozen picks
         and those with your number alone need more than the budget it joins all the same, the plan waits with "the picks
-        need more than the budget", and the plan's section ends with
-        "You don't have enough gold for this plan!" in red, above "Also good, but out of scope" (`FM.PlanOverGold`). The
-        units of yours it uses are held back from the other picks of the next plans like those of a pick of the plan
-        (1.225.8, FRV-888; also when an action accepted it there).
+        need more than the budget", and the plan's section ends with a line about it (below). The units of yours it uses
+        are held back from the other picks of the next plans like those of a pick of the plan (1.225.8, FRV-888; also when
+        an action accepted it there).
+      * **The line at the end of a plan over its budget**, above "Also good, but out of scope" (`FM.PlanEndLine`; since 1.252.5, FRV-1245, whenever the summary says "over budget", so also for picks with your number;
+        until then only for frozen and accepted ones, and always the red one):
+        * "Over the budget's scope: Using 88% of your gold (80% planned)" in orange while the gold is enough: what the plan
+          needs of the gold it was made with (the summary's "Gold", `pickNeed` / `pickGold`), rounded up, and the budget that
+          counts, a % or the amount set by hand ("(100g planned)")
+        * "You don't have enough gold for this plan!" in red when it needs more than all of that gold (`FM.PlanOverGold`)
       * Its Amount can be changed and reset (1.167, FRV-626: a new target, its progress kept) and it can be hidden for a
         time; Edit pick... and Remove from Picks wait until you unfreeze it (greyed out with "Unfreeze the plan first"; a
         number you had set on it applies again after Unfreeze); Add item to Picks... of its item is greyed out too.

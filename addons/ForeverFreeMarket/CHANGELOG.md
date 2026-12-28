@@ -1,11 +1,16 @@
 # Changelog: Forever Free Market
 
-## 1.253.2
+## 1.253.3
 
 - **Picks, Materials:** a craft pick's tooltip shows what you have and what you need of each material, "80/80" or "17/20", what to do about the rest ("craft 3", "buy 9 at Edna Mullby") and how many crafts it is enough for. The first line gives the answer: "You can make 8 of 10 now. Missing: 9 Salt (Edna Mullby, Trade District)"
 - **Picks, What to do:** a new part of the tooltip lists every step, with the finished ones ticked and an arrow at the next: buy, take from the mailbox, craft the materials, place your station, craft, list. The row itself shows only the next step and what follows
 - **Picks, Amount:** when the Auction House has a material for fewer crafts than planned, the plan first pays more for it as long as the pick still meets your Profit setting. Only then the amount falls, for example from 10 to 7, and it rises again when enough is listed. A number you typed yourself stays. The long red warning is now one short line that names the material
 - **Craft queue:** the hint on a pick names the materials the click adds too
+
+## 1.252.5
+
+- **Picks:** "You don't have enough gold for this plan!" no longer shows when your gold is enough and the plan only needs more than the budget you set. An orange line says so now: "Over the budget's scope: Using 88% of your gold (80% planned)". The red line stays for a plan that needs more than all your gold
+- Internal: a sentence of 1.248.6 below says more exactly how much time a new plan saves
 
 ## 1.252.4
 
@@ -32,7 +37,7 @@
 
 ## 1.248.6
 
-- **Speed:** changing a filter, buying, reading your mail or crafting no longer makes the marketplace compute every tab again. After the first look of a session only the plan is made new, in less than half the time. Until now the AddOn asked the game for the same few thousand items each time, because the game forgets them within seconds
+- **Speed:** changing a filter, buying, reading your mail or crafting no longer makes the marketplace compute every tab again. After the first look of a session only the plan is made new, in about half the time. Until now the AddOn asked the game for the same few thousand items each time, because the game forgets them within seconds
 - **Craft, Learn:** a deposit or a required level that was missing on some rows can now appear, because the game's answer is kept
 - **Speed:** the short freeze about 40 seconds after every login is gone: the AddOn's first look at what you hold for the Profit tab is spread over many frames. It and the check of your equipped gear never run in a fight, they wait for its end
 
