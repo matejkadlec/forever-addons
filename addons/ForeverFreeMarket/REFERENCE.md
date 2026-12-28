@@ -3540,7 +3540,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       materials and stations all the others leave (more than that is your choice, the status icon says so), a hidden,
       completed, removed or ignored one leaves and the rest is numbered again, a frozen one from out of scope joins at
       the plan's end (or waits for its crafting station, FRV-1215), "Add item to Picks..." puts its row first; when the plan then needs more than its budget, its last own
-      picks make room (1.241, FRV-1146, Amount above). What you did while a pass ran
+      picks make room (1.241, FRV-1146, Amount above), never for what an AH search changed. What you did while a pass ran
       is done at its end. The pick (also an accepted one's new target and the "Add item to Picks..." dialog) is judged
       with the settings its plan was made with (`trade.pickInputs`, `FM.WithPlanInputs`), never with a change that
       waits, and "Reset amount" gives it the gold the plan gave it (`pick.planInvest`), also more than one pick's share

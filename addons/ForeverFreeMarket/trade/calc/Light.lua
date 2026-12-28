@@ -723,7 +723,8 @@ end
 
 -- An amount you set in the Picks tab's Amount column (FRV-154, FRV-188): that pick becomes a set pick (your number,
 -- saved for this character, FM.SaveSetPick in trade/picks/Progress.lua) and its row is made again (FM.ReplanPicks); amount nil
--- gives the item back to the plan (its own number). view: the listings it goes by (trade/PickCut.lua). Returns true, or false and why
+-- gives the item back to the plan (its own number). view: the listings an AH search changed (trade/PickCut.lua): no edit of yours, so no
+-- pick makes room for it. Returns true, or false and why
 function FM.SetPickAmount(key, amount, view)
     if TC.running then return false, FM.BusyText() end
     local trade = FM.trade
@@ -762,7 +763,7 @@ function FM.SetPickAmount(key, amount, view)
         -- a pick of "Add item to Picks..." keeps its max prices, its Edit pick... (review round 1 of PR 155) and when it
         -- was confirmed (FRV-386: a number typed is no Confirm)
         added = old and old.added or nil, prices = old and old.prices or nil, addedAt = old and old.addedAt or nil })
-    local ok, why = FM.ReplanPicks(key, view, pick.extra)
+    local ok, why = FM.ReplanPicks(key, view, pick.extra, nil, nil, view ~= nil)
     if not ok then
         FM.SaveSetPick(key, old) -- nothing changed
         return false, why

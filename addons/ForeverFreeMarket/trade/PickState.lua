@@ -769,7 +769,7 @@ function FM.SetFrozenAmount(key, amount, own, view)
         at = copy.goalStart or (set and set.at) or now, char = copy.char, held = set and set.held or pick.heldOwn or 0,
         held0 = set and set.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = done, planAmount = plan,
         added = set and set.added or nil, prices = prices and FM.FrozenCopy(prices) or nil, addedAt = set and set.addedAt or nil } or nil)
-    local ok, why = FM.ReplanPicks(key, nil, nil, nil, nil, own ~= nil)
+    local ok, why = FM.ReplanPicks(key, nil, nil, nil, nil, (own or view) ~= nil)
     if not ok then
         FM.SaveFrozenPick(key, entry)
         FM.SaveSetPick(key, set)

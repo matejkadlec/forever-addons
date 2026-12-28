@@ -140,6 +140,24 @@ H.test("cut: the buy step says what the sniper does: it buys only at the price t
     H.eq(Hint(), "(paused in the sniper)", "paused there it buys nothing")
 end)
 
+H.test("cut: an AH search lets no pick make room, also with a number you typed", function()
+    for _, plan in ipairs({ true, false }) do
+        local how = plan and "not accepted: " or "accepted: "
+        local belts = W.Row(OTHER)
+        belts.sell, belts.usual, belts.profit = 3000, 3000, 3000 * 0.95 - belts.cost -- (the bracers earn more: they come first)
+        local w = Ten({ rows = { W.Row(BRACERS, true), belts }, yours = true, plan = plan })
+        local FM = w.FM
+        -- a budget the plan fits with 1s to spare: the 10 hides rise by 60c each, so it needs 6s more
+        FM.trade.pickBudget = FM.trade.pickNeed + 100
+        H.same({ w.Pick(OTHER) ~= nil and not w.Pick(OTHER).extra, FM.PlanOverBudget(FM.trade) }, { true, false }, how .. "the plan fits")
+        w.Search(HIDE, { { 1060, 50 } })
+        H.same({ FM.PickBuysLeft(w.Pick())[1].top, FM.PlanOverBudget(FM.trade) }, { 1060, true }, how .. "dearer hides: over the budget")
+        H.same({ w.Pick(OTHER).extra, w.Pick(OTHER).madeRoom }, {}, how .. "the belts stay in the plan")
+        H.eq((FM.SetPickAmount(BRACERS, 11)), true, how .. "a number typed now")
+        H.eq(w.Pick(OTHER).extra, true, how .. "is an edit of yours: the belts make room")
+    end
+end)
+
 H.test("cut: it never falls under what is made and what can be made of what is there", function()
     -- the leather for 6 only, 4 made of it: 2 more can be made, and the AH has no leather
     local w = Ten({ bags = { [LEATHER] = 48, [CURED] = 20 } })
