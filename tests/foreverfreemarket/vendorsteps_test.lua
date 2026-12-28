@@ -384,6 +384,39 @@ H.test("vendor steps: threads one of two picks has to buy again count in the tot
         "buy " .. a + b .. " in all with pick #2 (item:202)" }, "the other's tooltip")
 end)
 
+H.test("vendor steps: threads bought for another character's pick are not yours to use, and both picks say who got them (FRV-1212)", function()
+    for _, how in ipairs({ "planned", "frozen" }) do
+        local w, FM = World()
+        FM.StockKnown = function() return true end
+        w.Plan()
+        w.Leather()
+        w.bags[MAT] = 1000
+        w.Later(60)
+        w.Pick("201").char = "Bankalt"
+        if how == "frozen" then
+            FM.FreezePick("201")
+            w.Later(1)
+            FM.FreezePick("202")
+            w.Later(1)
+        else
+            FM.PickVendorBought = function() end -- the purchase accepts none
+        end
+        FM.LinksStale()
+        local a, b = w.Threads(w.Pick("201")), w.Threads(w.Pick("202"))
+        H.same({ w.Shared("201"), w.Shared("202") }, {}, how .. ": no total over two characters")
+        w.Vendor(THREAD, a)
+        FM.LinksStale()
+        H.same({ w.Done("201") }, { "bought the materials", true }, how .. ": the first one has them")
+        H.same({ (w.Step("202")), w.Shared("202") }, { "buy " .. b .. " more item:4291 at vendor", "(" .. a .. " went to pick #1)" }, how .. ": not counted twice")
+        H.same(SharedNotes(FM, w.Pick("202")), { a .. " item:4291 went to pick #1 (item:201), buy " .. b .. " more" }, how .. ": its tooltip")
+        H.same(SharedNotes(FM, w.Pick("201")), { a .. " item:4291 went to this pick, buy " .. b .. " for pick #2 (item:202)" }, how .. ": the other's tooltip")
+        -- some more there that nobody has
+        w.bags[THREAD] = w.bags[THREAD] + 3
+        FM.LinksStale()
+        H.eq(w.Step("202"), "buy " .. b - 3 .. " more item:4291 at vendor", how .. ": 3 are free")
+    end
+end)
+
 H.test("vendor steps: threads in your bags that no pick has count, whatever the log says, each for one pick (FRV-1212)", function()
     local w, FM, _, a, b = Known()
     H.same(w.Steps(), { "buy " .. b .. " item:4291 at vendor", "buy " .. a .. " item:4291 at vendor" }, "none there")

@@ -1024,11 +1024,7 @@ function FM.TipMaterials(tt, row, pick, barterShown)
     end
     local function Vendors(m, e)
         if not (plan and type(e) == "table") or not FM.VendorsText then return nil end
-        local buys, notes = (left[m.key] and left[m.key].vendor or e.vendor or 0) > 0, {}
-        local text, count = FM.VendorsText(m.key, pick.char, extended and 3 or 1)
-        if buys and text then notes[1] = { (count > 1 and "nearest vendors: " or "vendor: ") .. text } end
-        for _, note in ipairs(FM.VendorSharedNotes(pick, m.key)) do notes[#notes + 1] = { note } end
-        return notes
+        return FM.VendorNotes(pick, m.key, (left[m.key] and left[m.key].vendor or e.vendor or 0) > 0, extended and 3 or 1)
     end
     -- a line priced at a vendor, or one the plan buys at a vendor: the notes below (FRV-409: another character's visit,
     -- with the material's name; FRV-411: your Legacy perk Bartering)

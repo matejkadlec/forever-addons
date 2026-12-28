@@ -258,7 +258,7 @@ end
 -- First each pick what its own crafts do not need, then the picks in the order they take what is bought (the first accepted
 -- first, FM.FrozenBoughtFor), so no unit counts for two and none moves on when its line reaches the log. None while
 -- your bags, bank or mail are not read, with "Exclude stock for crafting", of an item a pick buys at the AH, crafts or lists
--- too, nor of units a hidden pick or a crafting station has
+-- too, nor of units a hidden pick, a crafting station or a pick of another character has (what you buy is shared over all)
 local function SpareFor(pick, key, left)
     local links = FM.PlanLinks()
     local spare = links.spare and links.spare[key]
@@ -281,8 +281,10 @@ local function SpareFor(pick, key, left)
         end
     end
     for _, p in ipairs(FM.SharingPicks(FM.trade.picks)) do
-        if p.frozen and not served[p.key] and not p.doneAt and not FM.PickDone(p) then
-            n = n - FM.PickNeeds(p, key) - select(2, AtVendor(p, key))
+        if (p.frozen or not (p.extra or p.spent)) and not served[p.key] and not p.doneAt and not FM.PickDone(p) then
+            -- (another character's own units are not among yours, unless the plan counts the stock of all)
+            local stock = (links.allStock or not p.char or p.char == FM.PlayerName()) and FM.PickNeeds(p, key) or 0
+            n = n - stock - select(2, AtVendor(p, key))
         end
     end
     local own, order = {}, {}
@@ -305,10 +307,10 @@ local function SpareFor(pick, key, left)
 end
 
 -- What a pick of the plan shown has in common with the others of an item it buys at a vendor: { left = the units it still
--- buys, with = { { p, n = units }, ... } the other picks that still buy it there, all = the units with theirs, went = what was
--- bought since its plan and went to others, while it still buys some, got = what was bought since the plan of one of those in
--- with and went to it }; nil for nothing in common. Its own character's picks alone. What a pick buys again (FRV-739) counts as
--- still to buy
+-- buys, with = { { p, n = units }, ... } the other picks of its character that still buy it there, all = the units with theirs,
+-- went = what was bought since its plan and went to others, while it still buys some, wait = the other picks that still buy it,
+-- of any character, got = what was bought since the plan of one of those and went to it }; nil for nothing in common. What a
+-- pick buys again (FRV-739) counts as still to buy
 function FM.VendorShared(pick, key)
     if type(pick) ~= "table" or type(pick.planAt) ~= "number" or pick.extra or FM.PickDone(pick) then return nil end
     local planned, bought = AtVendor(pick, key)
@@ -319,23 +321,24 @@ function FM.VendorShared(pick, key)
         inPlan[p] = not p.extra and not p.hiddenNow and not hidden[p.key]
     end
     if not inPlan[pick] then return nil end
-    local s = { with = {}, went = {}, got = 0 }
+    local s = { with = {}, went = {}, wait = {}, got = 0 }
     s.left = planned - bought - SpareFor(pick, key, planned - bought) + again
     s.all = s.left
     for _, p in ipairs(FM.SharingPicks(FM.trade.picks)) do
-        if p.key ~= pick.key and p.char == pick.char and (p.frozen or p.spent or inPlan[p]) then
+        if p.key ~= pick.key and (p.frozen or p.spent or inPlan[p]) then
             local its, has = AtVendor(p, key)
             local left = inPlan[p] and not FM.PickDone(p) and its - has or 0
             left = left - SpareFor(p, key, left) + (inPlan[p] and AgainAt(p, key) or 0)
             if left > 0 then
-                s.with[#s.with + 1], s.all = { p = p, n = left }, s.all + left
+                s.wait[#s.wait + 1] = { p = p, n = left }
+                if p.char == pick.char then s.with[#s.with + 1], s.all = s.wait[#s.wait], s.all + left end
                 if bought > 0 then s.got = math_max(s.got, bought - select(2, AtVendor(pick, key, tonumber(p.planAt) or tonumber(p.goalFrom)))) end
             end
             local n = has > 0 and s.left > 0 and has - select(2, AtVendor(p, key, pick.planAt)) or 0
             if n > 0 then s.went[#s.went + 1] = { p = p, n = n, inPlan = inPlan[p] or false } end
         end
     end
-    return (s.with[1] or s.went[1]) and s or nil
+    return (s.wait[1] or s.went[1]) and s or nil
 end
 
 -- "pick #3", "picks #3 and #5"; a pick that is not in the plan shown any more by its item
@@ -369,15 +372,25 @@ function FM.VendorSharedNotes(pick, key)
         local name = Name(e.p.key)
         return e.p.rank and e.inPlan ~= false and string_format("pick #%d (%s)", e.p.rank, name) or name
     end
-    local with, went = {}, {}
+    local with, went, wait, waits = {}, {}, {}, 0
     for i, e in ipairs(s.with) do with[i] = Who(e) end
+    for i, e in ipairs(s.wait) do wait[i], waits = Who(e), waits + e.n end
     for i, e in ipairs(s.went) do went[i] = Count(e.n) .. (i == 1 and " " .. Name(key) .. " went" or "") .. " to " .. Who(e) end
     if went[1] then notes[1] = table_concat(went, ", ") .. ", buy " .. Count(s.left) .. " more" end
     if with[1] and s.left > 0 then
         notes[#notes + 1] = string_format("buy %s in all with %s", Count(s.all), table_concat(with, " and "))
-    elseif with[1] and s.got > 0 then
-        notes[#notes + 1] = string_format("%s %s went to this pick, buy %s for %s", Count(s.got), Name(key), Count(s.all), table_concat(with, " and "))
+    elseif s.left <= 0 and wait[1] and s.got > 0 then
+        notes[#notes + 1] = string_format("%s %s went to this pick, buy %s for %s", Count(s.got), Name(key), Count(waits), table_concat(wait, " and "))
     end
+    return notes
+end
+
+-- The first notes under a material in a pick's tooltip, each { text }: while it buys some of it at a vendor (buys) the nearest
+-- vendors, at most `most` (FRV-650), then what other picks buy of it there
+function FM.VendorNotes(pick, key, buys, most)
+    local notes, text, count = {}, FM.VendorsText(key, pick.char, most)
+    if buys and text then notes[1] = { (count > 1 and "nearest vendors: " or "vendor: ") .. text } end
+    for _, note in ipairs(FM.VendorSharedNotes(pick, key)) do notes[#notes + 1] = { note } end
     return notes
 end
 
