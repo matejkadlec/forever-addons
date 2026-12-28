@@ -479,7 +479,8 @@ local function Decide(list, held)
                     groups[e.need], order[#order + 1] = g, g
                 end
                 g.worth = g.worth + e.worth
-                g.shown, g.mine, g.started = g.shown or e.shown, g.mine or e.own, g.started or e.started
+                -- (yes or no, never nil: the rules below compare them, and one the plan shown does not have tells neither)
+                g.shown, g.mine, g.started = g.shown or e.shown or false, g.mine or e.own or false, g.started or e.started or false
                 g.placed = g.placed or lastAt ~= nil and e.all[lastKey] == e.need and lastAt >= e.since
                 anyShown = anyShown or e.shown
             end

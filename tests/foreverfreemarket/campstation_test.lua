@@ -1208,6 +1208,20 @@ H.test("one station: while a pass runs a pick that can be back draws nothing, th
     FM.TradeBusy = Busy
 end)
 
+H.test("one station: no plan shown yet: of an accepted pick and one with your number the group that brings more stays", function()
+    for _, better in ipairs({ "set", "accepted" }) do
+        local FM, env = Setup()
+        Follow(FM)
+        local rows = { Craft(FM, "811", TANNING, better == "set" and 6000 or 30000), Craft(FM, "812", SEWING, better == "set" and 30000 or 6000) }
+        Plan(FM, env, { rows[1] })
+        H.eq(FM.AcceptPick("811"), true, "(accepted)")
+        FM.trade = nil
+        FM.SaveSetPick("812", { n = 3, from = "craft", added = true, pos = 1, since = env.clock, at = env.clock, held = 0 })
+        local _, out = Plan(FM, env, rows)
+        H.same({ In(out), Waiting(out) }, better == "set" and { "812", "811" } or { "811", "812" }, better .. ": the better one stays")
+    end
+end)
+
 -- FRV-1003, FRV-1004: rows with materials crafted at a station, slow crafts, stations that stand, cooldowns and picks of yours
 H.test("material's station and time: over random rows one station of a character, within its time, each crafted material with its station", function()
     local seed = 1003
