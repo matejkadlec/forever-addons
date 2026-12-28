@@ -2,7 +2,7 @@
 
 > **Scope:** the ForeverCampFeatures AddOn. The root [`AGENTS.md`](../../AGENTS.md) and [`addons/AGENTS.md`](../AGENTS.md) apply here and are not repeated.
 >
-> **Maintenance:** update this guide when a file, a way of finding objects, the channel, the order of the alerts, the waypoints and their arrow, the saved data, a slash command or the game facts it rests on change; the user-facing description lives in the root [`README.md`](../../README.md) and in this folder's [`README.md`](README.md), the player's guide that ships with the AddOn. Every version has its section in [`CHANGELOG.md`](CHANGELOG.md).
+> **Maintenance:** update this guide when a file, a way of finding objects, the channel, the order of the alerts, the waypoints and their arrow, the saved data, a slash command or the game facts it rests on change; the user-facing description lives in this folder's [`README.md`](README.md), the player's guide that ships with the AddOn. Every version has its section in [`CHANGELOG.md`](CHANGELOG.md).
 
 Alerts to camp objects nearby: campfires, the Iron Oven, the Tanning Rack and every profession's camp features (label `forever-camp-features`, shortname FCF, `/fcf`, also `/campfeatures`). Standalone, TomTom optional, All Rights Reserved, on CurseForge. The game facts it rests on are in [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md) (Camping).
 

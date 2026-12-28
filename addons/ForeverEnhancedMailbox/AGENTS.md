@@ -2,7 +2,7 @@
 
 > **Scope:** the ForeverEnhancedMailbox AddOn. The root [`AGENTS.md`](../../AGENTS.md) and [`addons/AGENTS.md`](../AGENTS.md) apply here and are not repeated.
 >
-> **Maintenance:** update this guide when a file, a step or stop of a collection, a safety rule, the saved settings, the selection, the row colors, the recipient list, the gold subject, a slash command or the hooks into Blizzard's mail frame change; the user-facing description lives in the root [`README.md`](../../README.md).
+> **Maintenance:** update this guide when a file, a step or stop of a collection, a safety rule, the saved settings, the selection, the row colors, the recipient list, the gold subject, a slash command or the hooks into Blizzard's mail frame change; it has no player's `README.md` of its own yet (FRV-1243), the root [`README.md`](../../README.md) holds only a short overview.
 
 More ways to collect mail from the default inbox (FRV-178, after the analysis FRV-166; label `forever-enhanced-mailbox`, shortname FEM, `/fem`). Mail AddOns such as Postal and Parcel gave the ideas; no code of theirs is in this folder. The API facts it rests on are in [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md#mail).
 
