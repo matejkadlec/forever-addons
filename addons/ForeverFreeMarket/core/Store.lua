@@ -1351,7 +1351,7 @@ end
 local ownerIndex = setmetatable({}, { __mode = "k" })
 local OWNER_LOGS = { "gold", "posts", "invoices", "buys", "crafts" }
 
-local function OwnerIndex(r)
+local function OwnerIndex(r, pause)
     local parts = {}
     for i, name in ipairs(OWNER_LOGS) do
         local list = r[name]
@@ -1367,6 +1367,7 @@ local function OwnerIndex(r)
     local function Each(name, fn)
         for _, line in ipairs(type(r[name]) == "table" and r[name] or {}) do
             if type(line) == "string" then fn(line) end
+            if pause then pause() end
         end
     end
     -- "stamp,char,..." (gold records, posts, AH mails by when they were sent)
@@ -1394,10 +1395,11 @@ local function OwnerIndex(r)
     return index
 end
 
--- The character a log line of time t (epoch seconds) without a character belongs to; nil while no log names one
-function FM.LineOwner(r, t)
+-- The character a log line of time t (epoch seconds) without a character belongs to; nil while no log names one.
+-- pause (FRV-1217): called between two lines of the logs when they are read for it (FM.PieceBreak)
+function FM.LineOwner(r, t, pause)
     if type(r) ~= "table" or type(t) ~= "number" then return nil end
-    local index = OwnerIndex(r)
+    local index = OwnerIndex(r, pause)
     local known = index.memo[t]
     if known ~= nil then return known or nil end
     local list = index.list

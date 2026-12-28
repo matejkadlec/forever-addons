@@ -455,13 +455,16 @@ local POST_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
 local MAIL_LATE = 2 * 3600
 local knownDeposits = setmetatable({}, { __mode = "k" }) -- r -> { sig, list }
 
-local function BuildKnownDeposits(r)
+-- pause (FM.PostDepositKnown, FRV-1217): called between two lines; a log that changes meanwhile makes it an old state, which
+-- the next caller builds anew
+local function BuildKnownDeposits(r, pause)
     local out = {}
     local posts = type(r.posts) == "table" and r.posts or {}
     local nameKeys = FM.NameKeys(r)
     local byOwner = {} -- "char|key" -> its posts in log order
     local all = {}
     for i, line in ipairs(posts) do
+        if pause then pause() end
         local f = FM.Split(line, ",")
         local t = FM.Unstamp(f[1])
         if t and f[2] and f[3] then
@@ -479,6 +482,7 @@ local function BuildKnownDeposits(r)
     -- the sale mails, in the order they were sent
     local sales = {}
     for n, line in ipairs(type(r.invoices) == "table" and r.invoices or {}) do
+        if pause then pause() end
         if line:find(",seller,", 1, true) then
             local f = FM.Split(line, ",")
             local sent, key = FM.Unstamp(f[1]), FM.MailKey(nameKeys, f[4]) -- (a variant's mail too, FRV-929)
@@ -547,14 +551,15 @@ local function BuildKnownDeposits(r)
 end
 
 -- The deposit of the post at R.posts[index] where it is known (see above), nil where only the rule can say
-function FM.PostDepositKnown(r, index)
+-- pause: the work may wait for the next frame between two lines (FM.PieceBreak)
+function FM.PostDepositKnown(r, index, pause)
     if type(r) ~= "table" or type(r.posts) ~= "table" then return nil end
     local posts, invoices = r.posts, type(r.invoices) == "table" and r.invoices or {}
     local sig = table.concat({ tostring(posts), #posts, tostring(posts[#posts]), tostring(invoices), #invoices,
         tostring(invoices[#invoices]), tostring(FM.postsVersion) }, "\1")
     local e = knownDeposits[r]
     if not e or e.sig ~= sig then
-        e = { sig = sig, list = BuildKnownDeposits(r) }
+        e = { sig = sig, list = BuildKnownDeposits(r, pause) }
         knownDeposits[r] = e
     end
     return e.list[index]

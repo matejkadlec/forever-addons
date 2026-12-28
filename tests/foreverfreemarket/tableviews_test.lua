@@ -30,6 +30,7 @@ local function Load()
     env.clock = FM.EPOCH + 400000 * 60
     env.FireEvent("ADDON_LOADED", "ForeverFreeMarket")
     env.FireEvent("PLAYER_LOGIN")
+    env.clock = env.clock + 60 -- the first seconds after the login, in which background work waits, are over
     env.FlushTimers()
     FM.OpenTable("latest")
     env.FlushTimers()

@@ -785,6 +785,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
   - the status line naming the feed only while `ForeverFreeMarket_DataFeed` is installed (FRV-432)
 - `watchsniper_test.lua`: the price watch and the sniper (FRV-149): Drops to silent while the item is sniped, done with its max units, "Snipe at <price>", "Watch price instead", the sniper's searches giving the watch its price
 - `week_test.lua`: FRV-746: the weighted week of a recipe, each day's cheapest source per material (the helm the Learn tooltip priced at 591g), odd days held near the usual price, the days that count
+- `worthtimes_test.lua`: FRV-1217: the first reading of what you hold after a login: a book cut after every entry equal to one made in one go, a log that changes between two pieces, who asks meanwhile, the same line written, its pieces behind a pass, readings and the gear check once at a fight's end, the logout's reading at once
 
 ### `foreverpvpgearing/`
 

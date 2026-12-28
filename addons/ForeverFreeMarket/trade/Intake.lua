@@ -16,14 +16,18 @@ local Dec = FM.Dec
 
 local MAIL_MATCH = 12 * 3600 -- a won auction's mail matches a logged purchase this close to it
 
+-- pause (every function below; FM.BasisBookAhead, FRV-1217): called between two entries, where the work may wait for the
+-- next frame; true says that a log changed meanwhile, and the work is given up (nil)
+
 -- Your purchases since from (R.buys "t,key,qty,total,char"), of char or without one of all your characters:
 -- key -> { { t, qty, total, who, ref }, ... } and all of them. A line without a character (before 1.15.5) is its
 -- writer's (FM.BuyOwner, core/Store.lua, FRV-230: until 1.63 it counted for every character, so a character made
 -- later showed the first one's old purchases as a loss); who = that character, ref = the character field as the line
 -- has it, which an own-gear mark of the purchase names (FM.GearRef)
-local function Purchases(r, char, from)
+local function Purchases(r, char, from, pause)
     local byKey, all = {}, {}
     for index, line in ipairs(type(r.buys) == "table" and r.buys or {}) do
+        if pause and pause() then return nil end
         local t, key, qty, total, ref = line:match("^(%d+),([^,]+),(%d+),(%d+),?([^,]*)$")
         t, qty, total = tonumber(t), tonumber(qty), tonumber(total)
         if t and t >= from and qty and qty > 0 and total then
@@ -42,8 +46,9 @@ end
 
 -- Your posts since from, of char or without one of all your characters, by character and item:
 -- who -> key -> { { t, qty, duration, kind }, ... } (an expired mail belongs to a post of its own character)
-local function PostsOf(r, char, from, byChar)
+local function PostsOf(r, char, from, byChar, pause)
     for index, line in ipairs(type(r.posts) == "table" and r.posts or {}) do
+        if pause and pause() then return end
         local f = FM.Split(line, ",")
         if f[2] and f[3] and (not char and FM.LedgerHas(r, f[2]) or f[2] == char) then
             local t = FM.Unstamp(f[1])
@@ -61,9 +66,9 @@ local function PostsOf(r, char, from, byChar)
 end
 
 -- At your faction's Auction House, then at the neutral ones (FRV-896)
-local function Posts(r, char, from)
+local function Posts(r, char, from, pause)
     local byChar = {}
-    for _, ledger in ipairs(FM.Ledgers(r)) do PostsOf(ledger, char, from, byChar) end
+    for _, ledger in ipairs(FM.Ledgers(r)) do PostsOf(ledger, char, from, byChar, pause) end
     return byChar
 end
 
@@ -72,15 +77,17 @@ end
 -- a purchase too: won), your posts with their deposits, the own-gear marks to take back in what you held (fixes), and
 -- what you sold to and bought from vendors (vendor = { sales, buys }, FRV-469: { t, key, qty, money, who, name }).
 -- trade/Basis.lua works out what your units cost from the same lists
-local function Intake(r, char, cover)
+local function Intake(r, char, cover, pause)
     local all = char == nil
     local nameKeys = FM.NameKeys(r)
-    local buysByKey, buys = Purchases(r, char, cover)
-    local posts = Posts(r, char, cover)
+    local buysByKey, buys = Purchases(r, char, cover, pause)
+    local posts = Posts(r, char, cover, pause)
+    if not buys then return nil end
     -- mail money counts when you read the mail (before 1.15.13: when it was sent): until then the readings still
     -- hold the auction or its sold money, and a won item isn't in your bags yet
     local invoices = {}
     for index, line in ipairs(type(r.invoices) == "table" and r.invoices or {}) do
+        if pause and pause() then return nil end
         local f = FM.Split(line, ",")
         local sent = FM.Unstamp(f[1])
         local t = FM.Unstamp(f[11]) or sent
@@ -109,6 +116,7 @@ local function Intake(r, char, cover)
     end
     -- won auctions from your mail; a commodity purchase is in the purchase log already (its mail is skipped)
     for _, inv in ipairs(invoices) do
+        if pause and pause() then return nil end
         if inv.kind == "buyer" then
             for _, b in ipairs(inv.key and buysByKey[inv.key] or {}) do
                 if not b.mailed and b.qty == inv.qty and (b.who == "" or b.who == inv.who)
@@ -176,6 +184,7 @@ local function Intake(r, char, cover)
     for _, byKey in pairs(posts) do
         for key, list in pairs(byKey) do
             for _, post in ipairs(list) do
+                if pause and pause() then return nil end
                 post.deposit = FM.PostDeposit and FM.PostDeposit(key, post.qty, post.duration, post.kind, post.known, post.t) or 0
             end
         end
@@ -183,6 +192,7 @@ local function Intake(r, char, cover)
     -- vendors (FRV-469, scan/Vendor.lua)
     local vendor = { sales = {}, buys = {} }
     for _, line in ipairs(type(r.vendor) == "table" and r.vendor or {}) do
+        if pause and pause() then return nil end
         local e = FM.ParseVendorLine and FM.ParseVendorLine(line)
         if e and e.qty > 0 and e.t >= cover and (all or e.who == char) then
             e.name = FM.GetName and FM.GetName(e.key) or e.key
