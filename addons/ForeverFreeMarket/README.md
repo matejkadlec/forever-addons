@@ -115,7 +115,7 @@ It adds nothing to your saved data but the name of your Auction House.
 A row is a button. Its tooltip adds what the columns do not show; at the bottom it lists what the clicks do (LMB, RMB and MMB are the left, right and middle mouse button, as everywhere in the AddOn):
 
 - **LMB** (click): search what the row buys at the Auction House
-- **Shift+LMB:** snipe what it buys, at the Auction House or not (see The sniper); a craft asks how many items to make first; a pick on Picks: its plan goes to the sniper. A row with nothing to snipe, and every row while you are typing in the chat: link the item in the chat
+- **Shift+LMB:** snipe what it buys, at the Auction House or not (see The sniper); a craft asks how many items to make first; a pick on Picks: its plan goes to the sniper. Any other row with nothing to snipe, and every row while you are typing in the chat: link the item in the chat
 - **Ctrl+LMB:** open the profession window on its recipe; a craft pick on Picks: add its crafts to Forever Craft Queue (its recipe opens with a plain click, away from the Auction House)
 - **Alt+LMB** on a pick: freeze its plan, or unfreeze it
 - **Ctrl+Alt+LMB:** keep the tooltip open as a window of its own; its **All** checkbox shows the full tooltip there, and **Ctrl+Alt+Shift+LMB** opens it full

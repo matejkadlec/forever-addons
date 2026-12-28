@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.248.0
+## 1.248.1
 
 - **Craft, Learn, Level up:** Shift+LMB on a craft now asks how many **items to make** and sends all the materials you still need for them to the sniper, the same as "Snipe materials..." in the row's menu. Until now it asked for a number of units of one material. The same goes for a craft on Items, Favorites, the Watchlist and Ignored, and Shift+RMB does it with the counts from 0. When there is nothing to send, the small window stays open and says why
 - **Level up:** that window starts with the number of items the route makes there

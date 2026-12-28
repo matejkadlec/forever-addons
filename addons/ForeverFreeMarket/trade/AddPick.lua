@@ -137,10 +137,11 @@ end
 -- per auction (auctioned(key)) is listed but never sent. Returns { list = { { key, depth, need, have, missing, price,
 -- auction } }, buys = { { key, price, units, camp, cap } } (the sniper's, FM.SnipeFromPlan; camp: those for a crafting station,
 -- a purchase of their own, FRV-1064, with their cap), gold = what the missing units cost at most, auction = true when some are sold per
--- auction }; an entry's flip: a flip's item
+-- auction, vendor = true when it still needs units from a vendor }; an entry's flip: a flip's item
 function FM.SnipeNeeds(lines, heldOf, auctioned)
     local out = { list = {}, buys = {}, gold = 0 }
     for _, l in ipairs(type(lines) == "table" and lines or {}) do
+        if (tonumber(l.vendor) or 0) > 0 then out.vendor = true end
         local more = l.more or 0 -- for the crafting station (FRV-1064)
         local top = tonumber(l.top) or 0
         for _, c in ipairs(more > 0 and l.camps or {}) do top = math_max(top, c.units > 0 and tonumber(c.top) or 0) end
@@ -172,12 +173,15 @@ function FM.SnipeNeeds(lines, heldOf, auctioned)
 end
 
 -- Whether "Snipe materials..." may send (FRV-382): true, or false and why its Confirm is greyed: nothing left to buy
--- (every unit held, or only items sold per auction), or what the missing units cost at most over the sniper's budget
+-- (every unit held, only items sold per auction, or the rest comes from a vendor), or what the missing units cost at most over the sniper's budget
 -- left today (left: FM.SnipeBudgetLeft; nil: not known, no limit checked)
 function FM.SnipeCheck(needs, left)
     if type(needs) ~= "table" or not (needs.buys and needs.buys[1]) then
         if needs and needs.auction then return false, "nothing to snipe: what is missing is sold per auction" end
         if needs and needs.sniped then return false, "nothing left to buy: " .. FM.StationSnipedText(needs.paused) end
+        if needs and needs.vendor then
+            return false, "nothing to buy at the AH: what it needs comes from a vendor or your bags"
+        end
         return false, "nothing left to buy: you hold every unit it needs"
     end
     left = tonumber(left)

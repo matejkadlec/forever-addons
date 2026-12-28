@@ -249,7 +249,7 @@ GUIDE.clicks = {
         text = "Snipes the same with Bought now from 0." },
     { id = "row.link", section = "rows", where = "A row", keys = "Shift+LMB", click = "SHIFT-BUTTON1", hint = "link to chat",
         tabs = { "latest", "flips", "buy", "sell", "auctions", "learn", "levelup", "farm", "upgrades", "database", "watch", "favs", "ignored" },
-        text = "Links the item in the chat, with the game's own click for a chat link: on every tab while you are typing in the chat, else on a row with nothing to snipe; on Buying, Selling and Cancelling always; on Farm the best drop. Also Link item to chat in the row's menu." },
+        text = "Links the item in the chat, with the game's own click for a chat link: on every tab while you are typing in the chat, else on a row with nothing to snipe (a craft's row always asks how many items to make); on Buying, Selling and Cancelling always; on Farm the best drop. Also Link item to chat in the row's menu." },
     { id = "row.recipe", section = "rows", where = "A row whose item this character can craft", action = "row.recipe",
         tabs = { "latest", "flips", "learn", "levelup", "database", "watch", "favs", "ignored" },
         text = "Opens the profession window on the recipe. On Picks a click does it, away from the Auction House." },

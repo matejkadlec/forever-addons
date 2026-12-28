@@ -209,7 +209,7 @@ H.test("craft snipe: a second click adds, Shift+right-click starts the counts ag
 end)
 
 H.test("craft snipe: nothing to send: the window stays and says why, another number takes the line away (FRV-1233)", function()
-    local w = World({ [LEATHER] = 10, [SILK] = 5 })
+    local w = World({ [LEATHER] = 10, [SILK] = 5, [THREAD] = 5 })
     Threshold(w, false)
     local d = w.Click("latest")
     local height = d.height
@@ -221,6 +221,21 @@ H.test("craft snipe: nothing to send: the window stays and says why, another num
     H.same({ d.note:GetText(), d.height }, { "", height }, "typing: the line goes")
     w.Enter()
     H.same({ d.shown, w.List() }, { false, LEATHER .. ":1000:2:0 " .. SILK .. ":500:1:0" }, "6: one more item's")
+end)
+
+H.test("craft snipe: a craft of vendor materials alone says so, not that you hold them (FRV-1233)", function()
+    local w = World()
+    local row = w.rows.latest
+    row.parts, row.mainKey, row.maxMat = { { key = THREAD, n = 3, unit = 50, src = "vendor" } }, nil, nil
+    for _, tab in ipairs({ "latest", "favs" }) do
+        w.Click(tab)
+        local d = w.Enter("2")
+        H.same({ d.shown, w.List() }, { true, "" }, tab .. ": nothing sent")
+        Has(d.note:GetText(), "Can't snipe: nothing to buy at the AH: what it needs comes from a vendor or your bags.", tab)
+    end
+    w = World({ [LEATHER] = 10, [SILK] = 5 })
+    w.Click("latest")
+    Has(w.Enter("5").note:GetText(), "what it needs comes from a vendor or your bags.", "the AH's materials held, the thread not")
 end)
 
 H.test("craft snipe: a material sold per auction is never sent, one with nothing else says so (FRV-1233)", function()
