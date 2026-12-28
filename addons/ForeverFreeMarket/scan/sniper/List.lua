@@ -455,8 +455,9 @@ end
 -- open). trace = { pick = the pick's item key, at = its plan's time, bought } (FRV-143): the picks each item is sniped
 -- for are remembered; a pick sent again adds what it is short of (AddFromTable, FRV-608), and when that is nothing for
 -- every item its chat line says so. bought: the purchases the line names as bought since the plan (BoughtText). Without a
--- trace a purchase for a crafting station (its camp, FM.StationTrace, FRV-1064) is remembered as that station's
-function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
+-- trace a purchase for a crafting station (its camp, FM.StationTrace, FRV-1064) is remembered as that station's. items: the
+-- number of items the buys are the materials for (FRV-1233, FM.SnipeSend): the chat line says so, also for one material
+function FM.SnipeFromPlan(name, buys, mainKey, mode, trace, items)
     -- the sniper off (FRV-253): a pick of several materials is refused too, nothing is added (review round 1 of PR 108)
     if FM.SniperEnabled and not FM.SniperEnabled() then
         FM.PrintPartOff("sniper")
@@ -481,7 +482,9 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
             shared = trace.shared, vendor = trace.vendor }
         if FM.PickSniped then FM.PickSniped(trace.pick) end
     end
-    if type(buys) ~= "table" or #buys <= 1 then
+    local noun = items and "material" or "item"
+    if items then name = FM.FormatCount(items) .. " " .. tostring(name) end
+    if type(buys) ~= "table" or #buys <= (items and 0 or 1) then
         local b = type(buys) == "table" and buys[1]
         return b and FM.SnipeFromTable(b.key, b.price, b.units, mode, trace or b.camp and { pick = b.camp, name = name }) or false
     end
@@ -522,10 +525,10 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
     if again then
         local list = {}
         for i, key in ipairs(order) do list[i] = Describe(key) end
-        FM.Print(string_format("Already sniping %d item%s for %s with this plan, nothing added: %s%s%s", #list, #list == 1 and "" or "s",
+        FM.Print(string_format("Already sniping %d %s%s for %s with this plan, nothing added: %s%s%s", #list, noun, #list == 1 and "" or "s",
             tostring(name), table_concat(list, ", "), RestartNote("starts the counts again"), BoughtText(trace)))
     else
-        FM.Print(string_format("Sniping %d item%s for %s: %s", #added, #added == 1 and "" or "s", tostring(name),
+        FM.Print(string_format("Sniping %d %s%s for %s: %s", #added, noun, #added == 1 and "" or "s", tostring(name),
             table_concat(added, ", ")) .. BoughtText(trace) .. (sold and ("; " .. sold) or ""))
     end
     OpenAt(FM.IsSniped(mainKey) and mainKey or first)

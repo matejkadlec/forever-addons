@@ -147,6 +147,7 @@ FM.DEFAULTS = {
     -- "Use Auctionator tabs on the auction house" (FRV-807): Auctionator's tabs in the Auction House window in place of ours
     useAuctionatorTabs = false,
     ahOpensOn = "blizzard", -- "Open the Auction House on" (FRV-809): "blizzard" (its Buy page), "buy", "sell" or "auctions"
+    ahRightClick = "sell", -- "Right-click an item while the AH is open" (FRV-1239): "sell" (into Selling) or "blizzard" (its Sell page)
     -- Settings > Tabs > Tab buttons (FRV-332): the tab buttons' size and their labels' font, "tiny", "small", "medium"
     -- (today's look), "large" or "giant" (ui/table/Tabs.lua TAB_STRIP.sizes; a font too large for its tab is never drawn)
     tableTabSize = "medium",
@@ -297,6 +298,7 @@ FM.SETTING_CHOICES = {
     tableSellLength = { auto = true, ["2"] = true, ["8"] = true, ["24"] = true },
     dateFormat = { auto = true, mdy = true, dmy = true, ymd = true },
     ahOpensOn = { blizzard = true, buy = true, sell = true, auctions = true },
+    ahRightClick = { sell = true, blizzard = true },
 }
 for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do FM.SETTING_CHOICES["snipeThr" .. section.id .. "Logic"] = FM.MIN_LOGIC end
 

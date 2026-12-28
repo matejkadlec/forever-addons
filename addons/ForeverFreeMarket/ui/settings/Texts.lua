@@ -255,6 +255,20 @@ local function AHOpenTip()
     return text
 end
 
+-- "Right-click an item while the AH is open" (FRV-1239): its choices (greyed as those above) and its tooltip
+local AH_RIGHT_CHOICES = { { value = "sell", text = "Puts it into Selling" }, { value = "blizzard", text = "Puts it into Blizzard's Sell" } }
+local function AHRightTip()
+    local text = "Where an item you right-click in your bags goes at the Auction House. Puts it into Selling (the default): Selling shows with the item selected and its price checked. Puts it into Blizzard's Sell: the game's own Sell page shows with the item in its slot, whatever page was open. An item you drag onto Blizzard's Sell page stays there with either choice."
+        .. "\n\nBlizzard's page fills in 1.5 times the vendor price until the listings have loaded, or when nobody else sells the item: check the price before you post."
+    if FM.UseAuctionatorTabs() then
+        return text .. "\n\nGreyed while Auctionator's tabs are used: there is no Selling then."
+    end
+    if FM.GetSettings().ahRightClick == "sell" and AHOpenBlocked("sell") then
+        return text .. "\n\nSelling is off in Settings > Tabs: the item goes into Blizzard's Sell until it is on again."
+    end
+    return text
+end
+
 -- The order of every date (FRV-600, FM.FormatDate)
 local DATE_CHOICES = { { value = "auto", text = "Automatic" }, { value = "mdy", text = "MM/DD/YYYY" },
     { value = "dmy", text = "DD.MM.YYYY" }, { value = "ymd", text = "YYYY-MM-DD" } }
@@ -268,7 +282,7 @@ local NO_PLAN_CHOICES = {
     { value = "focus", text = "Add it and put the cursor in its max units box" },
     { value = "none", text = "Add it without max units*" },
 }
-local NO_PLAN_TIP = "For an item sent to the sniper without a number of units: from a row of Craft, Learn or Items, or a price watch's Snipe at. Ask for its max units (default): a small window asks, Enter adds it, Esc adds nothing."
+local NO_PLAN_TIP = "For an item sent to the sniper without a number of units, such as from a price watch's Snipe at. A craft's row always asks how many items to make instead, and sends all their materials. Ask for its max units (default): a small window asks, Enter adds it, Esc adds nothing."
 local NO_PLAN_LOCKED = "Turn off \"Every sniped item needs max units\" first."
 -- a saved "Add it without max units" while the requirement is on (FRV-586): kept, not used
 local NO_PLAN_KEPT = "Your choice \"Add it without max units\" is kept, but not used while \"Every sniped item needs max units\" is on."
@@ -330,6 +344,7 @@ SP.THR_AMOUNT_TIP, SP.THR_NAMES, SP.CHANNEL_TIP, SP.LOGIC_TIPS = THR_AMOUNT_TIP,
 SP.PRIORITY_TIPS, SP.PRIORITY_CHOICES_TIP, SP.PRIORITY_NOTE = PRIORITY_TIPS, PRIORITY_CHOICES_TIP, PRIORITY_NOTE
 SP.RESET_PLACES_TIP, SP.SELL_LENGTH_CHOICES = RESET_PLACES_TIP, SELL_LENGTH_CHOICES
 SP.SELL_LENGTH_TIP, SP.SELL_BID_TIP, SP.SELL_CHECK_TIP, SP.AH_OPEN_CHOICES = SELL_LENGTH_TIP, SELL_BID_TIP, SELL_CHECK_TIP, AH_OPEN_CHOICES
+SP.AH_RIGHT_CHOICES, SP.AHRightTip = AH_RIGHT_CHOICES, AHRightTip
 SP.AHOpenBlocked, SP.AHOpenTip, SP.DATE_CHOICES, SP.DATE_TIP = AHOpenBlocked, AHOpenTip, DATE_CHOICES, DATE_TIP
 SP.REQUIRE_UNITS_TIP, SP.NO_PLAN_CHOICES, SP.NO_PLAN_TIP = REQUIRE_UNITS_TIP, NO_PLAN_CHOICES, NO_PLAN_TIP
 SP.NO_PLAN_LOCKED, SP.NO_PLAN_KEPT, SP.NoPlanKept = NO_PLAN_LOCKED, NO_PLAN_KEPT, NoPlanKept

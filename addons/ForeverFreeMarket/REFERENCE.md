@@ -1468,14 +1468,14 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   most 15% over their usual cost (1.97, FRV-346; 10%+ under it until 1.96), so a dip of one material in one scan no
   longer makes them look cheap. "Past 3 days"
   stays the average of each scan's own numbers, and the sniper keeps its prices (a craft row's Shift+click snipes its
-  main material at its max price, which that material's own reference does not move). Units a pick has to buy again
+  materials at the plan's prices, FRV-1233). Units a pick has to buy again
   (FRV-739) are bought up to the last price, at most 3 times what they count at by this rule (FRV-885), and never under it.
   **A material a vendor sells without limit** costs the vendor's price, or the AH's where that is lower. When the AH
   lists fewer units under the vendor's price than the batch needs, those count at the AH's price and the rest at the
   vendor's (FRV-887; until 1.225.12 the whole batch at the few units' price, with "too few listed"): of 25 with 3 on the AH
   at 10c and a vendor at 1s a unit costs 89c. The row tooltip says "AH and vendor" and "of 25: 3 on the AH, 22 from a
   vendor at 1s"; such a material is never short. Everywhere else it counts as the vendor's: never the main material (Max
-  mat buy, Shift+click), no AH material for the cap on a craft of vendor materials alone, and "Shop materials" lists only
+  mat buy) nor sniped, no AH material for the cap on a craft of vendor materials alone, and "Shop materials" lists only
   its units under the vendor's price
 * Tabs at the window's bottom edge (1.72, FRV-25: Blizzard's `PanelTabButtonTemplate` with `PanelTemplates_SetNumTabs` /
   `PanelTemplates_SetTab`, as under the Auction House and the battleground scoreboard), eight tabs in three colored groups (FRV-329)
@@ -2434,7 +2434,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   **Confirm** sends each material to the sniper with its price and "buy at most N units" added to what it holds of it
   (`FM.SnipeFromPlan`, mode "add"); sniping starts at once where the sniper runs, else the items wait. Confirm is
   greyed out, its tooltip saying why, when the need is over the budget left today or nothing is left to buy.
-  Shift-click a row keeps the quick snipe of the row's prices.
+  Shift+click on the row (1.248, FRV-1233) asks for the same number in the small Amount dialog and sends the same list, each
+  price raised by the price threshold of its tab. Both chat lines say what it is for: "Sniping 3 materials for 5 Warbear
+  Harness: ...".
 * **Items' lists** (1.89, FRV-328): Favorites, Watchlist and Ignored were tabs of their own until 1.88; they are
   lists of the Items tab now, chosen in the dropdown right of its search box ("All items", "Watchlist (5)" or
   "Watchlist (5, 2 met)", "Favorites (12)", "Ignored (3)"; `FM.ItemsListLabel`, `settings.tableItemsList`, account-wide
@@ -4680,7 +4682,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (`ahButtons`, on), "Open the marketplace when the AH opens" (`openWithAH`, off) and under it "Close it with the AH"
     (`closeWithAH`, off; those but the flips' 1.173, FRV-596), "Open the Auction House on" (`ahOpensOn`, 1.219, FRV-809:
     Blizzard's Buy, Buying, Selling, Cancelling; a tab off in Settings > Tabs is greyed there and the AH then opens on
-    Blizzard's Buy, all of it greyed while Auctionator's tabs are used); *Auto-refresh triggers* (on Picks until 1.198, FRV-765)
+    Blizzard's Buy, all of it greyed while Auctionator's tabs are used), "Right-click an item while the AH is open"
+    (`ahRightClick`, 1.248, FRV-1239: Puts it into Selling, the default, or Puts it into Blizzard's Sell; greyed the same
+    way, and with Selling off the item goes into Blizzard's Sell whatever is chosen); *Auto-refresh triggers* (on Picks until 1.198, FRV-765)
     "Auto-refresh", the title bar's checkbox once more, and its ten triggers (the table under Auto-refresh, Picks);
     *Keybinds* the clicks on the marketplace's rows (`clicks`,
     1.182, FRV-710, see The clicks on a row); *Windows* "Marketplace
@@ -5083,7 +5087,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 * The click hints at the bottom of a row tooltip (1.28, FRV-81; the tooltip shows on hover, only 1.47 put it behind
   Shift, FRV-155, FRV-186), one per line in light blue, the click in its short form since 1.199 (FRV-764: "LMB: search at the AH",
   "Shift+LMB: link to chat", "RMB for more options"; below as they read until 1.198): "Click: search at the
-  AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (where the row has something to snipe, until 1.181 only at the AH, "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick, since 1.167 also away from the AH and "Shift+click: hide it" on a completed one, how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
+  AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (where the row has something to snipe, until 1.181 only at the AH, "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends, on a craft "snipe its materials" (1.248, FRV-1233); on a pick, since 1.167 also away from the AH and "Shift+click: hide it" on a completed one, how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
   FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`; on a craft pick, since 1.172, FRV-647, "Click: open in the
   profession window" away from the AH and "Ctrl+click: add the plan's 7 to the craft queue", `FM.QueueHint`, only with Forever Craft Queue loaded),
@@ -5754,8 +5758,10 @@ them).
     cheaper". Over the last price of a long list's first part it says "At least ..."
 * **A bag item right-clicked at the AH** (1.193, FRV-733; from any page since 1.247, FRV-1231): Selling comes to the front with
   its row selected, the variant's own for gear, whatever page showed, Blizzard's Buy, Sell and Auctions too (until 1.246 only
-  from one of our tabs). A text in Selling's search that hides the item is cleared. Blizzard's Sell page stays when Selling
-  is off (Settings > Tabs, Auctionator's tabs in its place) or has no row for the item, and for an item dropped on its slot,
+  from one of our tabs). A text in Selling's search that hides the item is cleared. With Settings > General > "Right-click an
+  item while the AH is open" on "Puts it into Blizzard's Sell" (1.248, FRV-1239) Blizzard's Sell page shows with the item in
+  its slot instead, from every page, and Selling selects the row behind it (one its search hides stays unselected). That
+  page also stays when Selling is off (Settings > Tabs, Auctionator's tabs in its place) or has no row for the item, and for an item dropped on its slot,
   whose row is still selected behind it: the drop is told by `GetMouseButtonClicked` ("LeftButton"), or, when that names no
   button, by the item on the cursor (`C_Cursor.GetCursorItem`: Blizzard's page clears the cursor only after the call); when
   neither tells, Selling comes. `hooksecurefunc` on `AuctionHouseFrame.SetPostItem`, set once, after Blizzard's code. Blizzard's page searches
@@ -7277,8 +7283,13 @@ per purchase.
     with its old number and Bought now 0 and was bought a second time) goes by the choice: the Amount dialog (nothing added until its Enter), or added with the window opened and its max units
     box focused (`FM.ShowSnipe(key, "units")`), or, with the requirement off, added as it is
   * The Amount dialog (`ForeverMarketSnipeAmount`): the item's name as its title, "Amount" and a box of up to 5 digits
-    with the focus, no buttons; Enter adds the item with that number at the price its path gave (a new item reads
-    0/2 for 2), an empty box or 0 adds nothing and says so in the chat, Esc closes it; one at a time
+    with the focus, no buttons but the X (1.248, FRV-1233; it closes as Esc does); Enter adds the item with that number
+    at the price its path gave (a new item reads 0/2 for 2), an empty box or 0 adds nothing and says so in the chat, Esc closes it; one at a time
+  * For a craft's row (1.248, FRV-1233: Craft, Learn, Level up, an item of Items, the Watchlist, Favorites or Ignored whose best
+    use is a craft) the same window asks "Items to make", whatever `snipeNoPlan` says: empty, on Level up with the
+    stretch's number of items. Enter sends the materials for that many (`FM.SnipeMaterials`, the calculation of "Snipe
+    materials...", with the price threshold of the tab clicked; Shift+right-click from 0). When nothing can be sent the
+    window stays open and a red line under the box says why, in the words of "Snipe materials..."
   * An item without a number while required (saved before 1.141, or added with the cursor in its box): it stays in the list,
     neither paused nor removed, but is not searched, gets no hit and is never bought; its row reads "set max units"
     (orange, greyed) with a tooltip line, its Buy page's banner says so, and one chat line names such items at the
@@ -7321,7 +7332,8 @@ per purchase.
   * Applied once, in ui/table/Tooltips.lua `SnipeTargets` (`FM.SnipeThrTargets`): the click's hint
     (`SnipeLabel`), `SnipedForPlan`'s comparison with the saved price, the chat line ("Sniping ... up to 13s 83c") and
     the Amount dialog (FRV-506: it keeps the price it was handed and its Enter sends it as it is) all carry the raised
-    price; the plan's steps line keeps the plan's own price. Not raised: a price watch's Snipe at, the "Add item to
+    price; a craft's row (1.248, FRV-1233) gets it on each material when the number of items is entered
+    (`FM.SnipeNeedsOf`), before the budget is checked; the plan's steps line keeps the plan's own price. Not raised: a price watch's Snipe at, the "Add item to
     Picks..." and "Snipe materials..." dialogs (ui/AddPick.lua) and the sniper window's own form
 * Runs only while the window is open at the AH: the sniped items are searched round robin with
   `C_AuctionHouse.SendSearchQuery` through the search queue the Sell tab shares (1.72, FRV-50, `scan/SearchQueue.lua`:
@@ -7597,7 +7609,8 @@ per purchase.
   end of its chat line ("; bought since the plan: 64 Turtle Scale", 1.158, FRV-608). A flip has no progress in its
   steps line, but what was bought of it since its plan comes off too (1.158, FRV-608: `buysAt`, its pass's time or your
   edit's, `FM.FlipBoughtFor`; the plan's crafts that buy the same item are served first, crafts out of scope after it).
-  Craft and Learn: the main material at the max material price (the item keeps its number); Flip:
+  Craft, Learn and Level up: asks how many items to make and sends every material still missing for them (1.248, FRV-1233;
+  Max units and Snipe materials...; until 1.247 the units of its main material, at the max material price); Flip:
   its units at the buy up to price; Favorites: as in the tab of its best use. The row tooltip names what it snipes:
   on Picks how many AH purchases ("Shift+LMB: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)"
   once some were bought; 1.151, FRV-547: until 1.150 with every purchase's units, "..., its 3 AH purchases: 31 Heavy
@@ -8548,7 +8561,7 @@ The plan's settings (the shares of C/24h, the Profit rule) are saved per charact
 the own settings of the character named with `--char` (its key or full name), else of the character seen last, over the
 account-wide ones (`character_settings`; 1.70.1).
 
-`flips` has a section **Commodity Dips by depth and slide** (1.247.3, FRV-855) that measures FRV-832's tables, the ones
+`flips` has a section **Commodity Dips by depth and slide** (1.248.2, FRV-855) that measures FRV-832's tables, the ones
 behind a commodity Dip's wait cells and its second batch, again on the full ladders of every copy given (`--older` takes
 several paths; a ladder in several copies counts once). Each Dip is bought with one batch, as the cells were measured:
 - the cells: per band of `FLIP.WAIT`, without and after a slide, and for a usual price over 1g, the Dips, the chance to

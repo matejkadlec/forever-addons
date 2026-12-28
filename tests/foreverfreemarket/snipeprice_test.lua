@@ -113,12 +113,13 @@ end)
 H.test("snipe price: applied once on the Amount dialog's path (FRV-506)", function()
     local FM = Setup()
     local key = "2318"
-    -- a Craft row: its main material at its max buy price, no units: the Amount dialog asks
-    FM.trade = { crafts = { { key = "700", mainKey = key, maxMat = 1369, profit = 500, cost = 1000,
-        craft = { makes = 1, prof = "lw", recipe = "Recipe 700", spell = 7, learned = true }, learned = true } } }
-    FM.TableSelectTab("latest")
-    local targets = FM.TableSnipeTargets(FM.trade.crafts[1])
-    H.same({ targets[1].key, targets[1].price, targets[1].units }, { key, 1383, nil }, "Craft: the Global section's 1%")
+    -- a flip without a number of units: the Amount dialog asks (a craft's row: craftsnipe_test.lua)
+    local flip = AHFlip(key, 1369)
+    flip.units = nil
+    FM.trade = { flips = { flip }, vendor = {} }
+    FM.TableSelectTab("flips")
+    local targets = FM.TableSnipeTargets(flip)
+    H.same({ targets[1].key, targets[1].price, targets[1].units }, { key, 1383, nil }, "Flip: the Global section's 1%")
     local asked
     FM.SnipeAskAmount = function(k, price, mode) asked = { key = k, price = price, mode = mode } end
     H.same({ FM.SnipeFromTable(targets[1].key, targets[1].price, targets[1].units, "add") }, { false, "ask" }, "it asks")

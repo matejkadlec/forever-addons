@@ -32,7 +32,7 @@ FM.CLICK_ACTIONS = {
         tip = "On Picks: sends what the pick's plan still buys at the AH to the sniper. On a completed pick it hides the pick." },
     { id = "row.snipe", name = "Snipe item", group = "market", tabs = ITEM_TABS, default = "SHIFT-BUTTON1",
         guide = "row.snipe", on = "Craft, Flip, Learn and Items", does = "snipes the item",
-        tip = "On Craft, Flip, Learn (Level up too) and Items with its lists: snipes what the row buys at the AH. A row with nothing to snipe links its item to the chat with the game's own click for that." },
+        tip = "On Craft, Flip, Learn (Level up too) and Items with its lists: snipes what the row buys at the AH. A craft asks how many items to make and snipes their materials. Any other row with nothing to snipe links its item to the chat with the game's own click for that." },
     { id = "row.snipeRestart", name = "Snipe again from 0", group = "market", tabs = SNIPE_TABS, default = "SHIFT-BUTTON2",
         guide = "row.snipeRestart", on = "Picks, Craft, Flip, Learn and Items", does = "snipes again from 0",
         tip = "On the rows of the two above: snipes the same with Bought now back at 0." },

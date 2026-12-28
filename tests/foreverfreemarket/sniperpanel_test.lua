@@ -32,8 +32,8 @@
 --   * FRV-616: Cheapest now and the units at your price are the AH's list as it is, also after a refused quote; the row's
 --     tooltip names no ghost listings (FRV-482 did)
 --   * FRV-374: while sniping the list and its bar take the wheel only while Shift is held
---   * FRV-506 (Every sniped item needs max units on): the Amount dialog has the item's name as its title, a focused box, no
---     close button, Esc closes it; Enter 2 adds the item at the path's price as 0/2; Esc, an empty box or 0 add nothing
+--   * FRV-506 (Every sniped item needs max units on): the Amount dialog has the item's name as its title, a focused box, a
+--     close button (FRV-1233), Esc and it close it; Enter 2 adds the item at the path's price as 0/2; Esc, the X, an empty box or 0 add nothing
 --     (an empty box or 0 says so in the chat); a second item takes the first one's place. Update with an empty max units
 --     box adds nothing, says why and focuses the box; an item saved without a number reads "set max units" and has no
 --     Buy; FM.ShowSnipe(key, "units") loads the item with the max units box focused. The tests before FRV-506 run with
@@ -780,7 +780,8 @@ H.test("sniper window: the Amount dialog: the item's name, a focused box, Enter 
     H.eq(d.title:GetText():find("Heavy Leather", 1, true) ~= nil, true, "its title is the item's name")
     H.eq(d.box:HasFocus(), true, "the box has the focus")
     H.eq(d.box:GetText(), "", "empty")
-    H.eq(d.CloseButton.shown, false, "no close button")
+    H.eq(d.CloseButton.shown, true, "the X every window has (FRV-1233)")
+    H.eq(d.label:GetText(), "Amount", "it asks for the units of the item itself")
     local listed = false
     for _, name in ipairs(env.UISpecialFrames) do listed = listed or name == "ForeverMarketSnipeAmount" end
     H.eq(listed, true, "Esc closes it")
@@ -802,6 +803,11 @@ H.test("sniper window: the Amount dialog: Esc, an empty box or 0 add nothing; a 
     Type(d.box, "5")
     Fire(d.box, "OnEscapePressed")
     H.same({ d.shown, FM.IsSniped(tostring(LEATHER)) }, { false, false }, "Esc: closed, nothing added")
+    FM.SnipeFromTable(tostring(LEATHER), 7000, nil, "add")
+    H.eq(d.box:GetText(), "", "asked again: empty")
+    Type(d.box, "5")
+    Fire(d.CloseButton, "OnClick")
+    H.same({ d.shown, FM.IsSniped(tostring(LEATHER)), FM.SnipeAmountAsked() }, { false, false, nil }, "the X: the same")
     local printed = #env.printed
     FM.SnipeFromTable(tostring(LEATHER), 7000, nil, "add")
     Fire(d.box, "OnEnterPressed")

@@ -240,6 +240,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
 - `craftpool_test.lua`: a craft's materials at the pool's average (FRV-225: 20 at 2s on top of 20 at 4s booked at 3s, the product's cost as the sum of its materials' averages, looted materials at no cost and a vendor's material at its price (FRV-395), 6 bought at 1s and 4 looted booking 3s for 5 and the product entering at it, a pool with fewer units than the craft uses (the rest at no cost or a vendor's price), units collected a moment before, the lots while the pool has not started, the repairs leaving lines from `craftsPoolAt` on)
 - `craftqueue_test.lua`: a craft pick's recipe into ForeverCraftQueue (FRV-647, with the real queue behind its API): the crafts left, the crafted materials first, what is refused
 - `crafts_test.lua`
+- `craftsnipe_test.lua`: Shift+click on a craft's row (FRV-1233) against "Snipe materials..." with the same number, on every tab that lists crafts: the same list in the sniper but for the price thresholds; what is held, sold per auction or over the budget, the window that says why, Esc, the X and a second row
   - the craft log (`trade/Crafts.lua`):
     - a batch's line, the materials' basis, intermediates, pruning
     - FRV-107: a craft that casts 45 s logged while the cast runs, without a cast bar the wait of 30 s plus the recipe's cast time, an interrupted batch still ending

@@ -12,7 +12,8 @@ local _, FM = ...
 --     pick still earns the plan's Profit minimum with every AH unit it buys at that price (FM.PickSnipePrices), never
 --     under the plan's "up to"; a pick added with your max prices (FRV-381) keeps them, without any threshold
 --   * applied once, where ui/table/Tooltips.lua builds the table's targets (FM.SnipeThrTargets in SnipeTargets): the
---     Amount dialog (FRV-506) carries the raised price back into FM.SnipeFromTable as it is. A watch's Snipe at, the
+--     Amount dialog (FRV-506) carries the raised price back into FM.SnipeFromTable as it is; for a craft's row, whose number
+--     of items that dialog asks for, on its materials then (trade/AddPick.lua FM.SnipeNeedsOf, FRV-1233). A watch's Snipe at, the
 --     "Add item to Picks..." and "Snipe materials..." dialogs and the sniper window's own form send your prices
 -- Pure: settings and numbers in, prices out; no client call.
 
