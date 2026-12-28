@@ -182,8 +182,6 @@ GUIDE.clicks = {
         text = "Shows the period's numbers; on Profit, Shift held lists every entry." },
     { id = "buy.search", section = "market", where = "The search on Buying", keys = "Enter or Search",
         text = "Asks the Auction House for the items whose name holds the text, in the category and with the level and Filter chosen under the search box (a category alone will do), and keeps the search in Recent. Scroll to the end of a long list for more. The items Forever Free Market knows show as you type." },
-    { id = "recipe.shop", section = "market", where = "Your profession window, the cart under the favorite star", keys = "LMB", hint = "Shop materials",
-        text = "At the Auction House: lists what one craft of the selected recipe still needs from there, less what is in your bags, bank and mail, on the Buying tab (without that tab it is searched as a click on a row is). To Craft and Profit under the reagents are the recipe's numbers of the Craft tab, also in place of Auctionator's; hover them for that row's tooltip. Settings > Marketplace switches the lines and the cart off." },
     { id = "buy.refresh", section = "market", where = "The Buying tab's listings panel", keys = "Refresh",
         text = "Checks the selected item's listings at the Auction House again now." },
     { id = "buy.checkAll", section = "market", where = "The filter row on Buying", keys = "Check all",
@@ -256,9 +254,9 @@ GUIDE.clicks = {
     -- the row tooltip's sections (FRV-546)
     { id = "row.hover", section = "rows", where = "A row", keys = "Hover",
         text = "Shows its tooltip: how its numbers were worked out. Settings > Tooltips chooses what each tab's row tooltip shows." },
-    -- the full tooltip on demand (FRV-553)
-    { id = "row.shiftFull", section = "rows", where = "A row", keys = "Shift held", hint = "full tooltip",
-        text = "Shows the row's full tooltip: every section, also those unticked in Settings > Tooltips, and the click hints; with Enable row tooltips off, the only way a row shows its tooltip. Settings > Tooltips: Show full tooltip while holding Shift." },
+    -- the click hints and the full tooltip on demand (FRV-948, FRV-553); the tooltip's one line without Shift
+    { id = "row.shiftFull", section = "rows", where = "A row", keys = "Hold Shift", hint = "to show details",
+        text = "Lists what each click does at the bottom of the row's tooltip, and shows the full tooltip: every section, also those unticked in Settings > Tooltips; with Enable row tooltips off, the only way a row shows its tooltip. Settings > Tooltips: Click hints, and Show full tooltip while holding Shift (off: the clicks alone)." },
     { id = "row.cut", section = "rows", where = "A row with a text cut with ...", keys = "Shift held",
         text = "Adds the whole of each cut text to the row's tooltip." },
     { id = "row.sticky", section = "rows", where = "A row", action = "row.sticky", hint = "make this tooltip sticky",
@@ -536,7 +534,7 @@ GUIDE.settings = {
     { name = "Starting bid on the Selling tab (Settings > Marketplace)",
         text = "Off by default. On, Selling's bar has a Bid box for an item sold per auction: buyers can bid from that amount up, or buy it at your price at once. It must be under the price; empty, the auction has a buyout only. Stackable items take no bids." },
     { name = "Show full tooltip while holding Shift (Settings > Tooltips)",
-        text = "With Enable row tooltips off, a row shows its tooltip only while Shift is held." },
+        text = "With Enable row tooltips off, a row shows its tooltip only while Shift is held. Unticked, Shift lists what the clicks do and leaves the sections as they are; with Click hints off too it changes nothing." },
     { name = "Budget and Profit (the Picks row)",
         text = "The deposits of the plan's listings are paid from your gold too, so a plan of 100% never needs more than you have. With Gold of all characters (Filters) your gold is that of all your characters; it has to be mailed to this character first, and the sniper always spends this character's gold. Turning Allow a budget over your gold off brings a % over 100 back to 100." },
     { name = "Let the plan choose the number of picks (Settings > Picks)",
@@ -544,7 +542,7 @@ GUIDE.settings = {
     { name = "Lists of your own (the Buying tab's List)",
         text = "A row's menu > Add to list puts an item on one, New list... makes one; every character of the account has them. The units and the price you type below the Buying tab's list are kept with the item. What you buy from a list leaves its Need until you log out or reload, then the whole number counts again. Export list... writes one line per item: item ID, number, price, name (\"2318, 20, 1g 50s, Light Leather\"); Import list... makes a new list of such lines, number and price may be empty, and says how many lines it could not read. Import from Auctionator... (while Auctionator is loaded) asks for the name of one of its shopping lists and makes a list of the same name: a search that is an item's exact name becomes that item with its quantity, any other is skipped and counted." },
     { name = "Include not learned crafting stations (Filters)",
-        text = "You have a station when you learned its Blueprint, or when you hold one in your bags, bank or mail and your skill reaches what it needs to be placed. A station is used up when you place it and stands 15 minutes, so a pick uses one of yours, or buys one on the AH whatever the filter says (with its Blueprint learned it crafts one when that is cheaper); its steps and its tooltip's Station line say which. A plan needs at most one station that a character has to place, since they share a cooldown of 1 hour: the one whose picks bring the most together, or the one of a pick you accepted or set. Checked, it also buys and learns a Blueprint and crafts the station when none is on the AH or that costs the pick less, and the Blueprint pays back within 3 days of its sales; otherwise a recipe with no station on the AH is information only." },
+        text = "You have a station when you learned its Blueprint, or when you hold one in your bags, bank or mail and your skill reaches what it needs to be placed. A station is used up when you place it and stands 15 minutes, so a pick uses one of yours, or buys one on the AH whatever the filter says (with its Blueprint learned it crafts one when that is cheaper); its steps and its tooltip's Station line say which. A plan needs at most one station that a character has to place, since they share a cooldown of 1 hour: the one whose picks bring the most together, or the one of a pick you accepted or set. A pick you accepted that needs another one waits out of scope with all it has, and is back in the plan once its station can be placed. Checked, it also buys and learns a Blueprint and crafts the station when none is on the AH or that costs the pick less, and the Blueprint pays back within 3 days of its sales; otherwise a recipe with no station on the AH is information only." },
     { name = "Crafting diversity (Picks > Filters)",
         text = "Flips, vendor resells and items you bought or gathered do not count, nor does listing crafted units you hold (a Stock pick), nor a craft whose materials you hold (it buys nothing)." },
     { name = "Skill up (Filters)",
@@ -609,7 +607,7 @@ end
 
 -- A tooltip's click hint (FRV-450): the entry's keys and its hint, "Ctrl+Alt+LMB: make this tooltip sticky", or the
 -- caller's text where the line depends on the row ("Shift+LMB: snipe Heavy Leather x20"); a text that starts with
--- "for " follows the keys without a colon ("RMB for more options"). nil for an action that is not bound, or
+-- "for " or "to " follows the keys without a colon ("RMB for more options", "Hold Shift to show details"). nil for an action that is not bound, or
 -- whose click does something else on the tab shown, on that very row when the caller gives it (FRV-709): no line
 -- (FM.HintLine skips it). Every hint line of the
 -- AddOn is built here (tests/foreverfreemarket/guide_test.lua finds a hand-written one), and an unknown id is an error
@@ -619,7 +617,7 @@ function FM.GuideHint(id, text, row, tab)
     local keys = FM.GuideKeys(entry)
     if not keys or Overruled(entry, row, tab) then return nil end
     text = text or entry.hintNoBuy and not FM.BuyTabOn() and entry.hintNoBuy or entry.hint
-    if text:sub(1, 4) == "for " then return keys .. " " .. text end
+    if text:sub(1, 4) == "for " or text:sub(1, 3) == "to " then return keys .. " " .. text end
     return keys .. ": " .. text
 end
 

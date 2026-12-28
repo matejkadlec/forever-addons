@@ -1,5 +1,29 @@
 # Changelog: Forever Free Market
 
+## 1.251.0
+
+- **Cancelling:** what your auctions bring stands at the top right now, above Cancel undercut: "Total on AH: 317g 5s 6c (incoming 84g 17s 5c)". Incoming is the money of your sold auctions until you open your mailbox; hover the text to see how much of it is in your mailbox already. The footer keeps the counts, without the gold
+- **Buying:** "Total" is as large as the numbers in the "Up to" boxes. The price per unit stays small behind it; when both don't fit, hover the total to see it
+- **Profession window:** the cart under the favorite star is gone. "To Craft" and "Profit" stay as they are
+
+## 1.250.0
+
+- **Row tooltips:** the long list of blue lines about what each click does is gone from the bottom of every row's tooltip, on the marketplace's tabs and on Buying, Selling and Cancelling. One line stands there now: "Hold Shift to show details". While you hold Shift over the row, the list is back in its place, and the tooltip shows every section as before
+- **Settings > Tooltips:** Shift lists the clicks also with "Show full tooltip while holding Shift" off, only the unticked sections stay away then. With "Click hints" off the new line is gone too
+
+## 1.249.4
+
+- **Picks:** a plan never asks one character for two different crafting stations any more, also not for picks you accepted, froze, added or set. Crafting stations share a cooldown of 1 hour, so such a pick now waits at the top of "Also good, but out of scope". It stays yours: its number, its progress, the materials you bought for it and the gold it still needs are kept, and another pick can use its place in the plan
+- **Picks:** a pick that waits says from when you can make it, in its row and its tooltip: "Later: needs a Tanning Rack, at the earliest 1 hour after you place the Sewing Machine (picks #4 and #5)", and once that one is placed "Later: needs a Tanning Rack, from 23:31 (in 57 min)". The minutes run on their own. A Tanning Rack someone else placed works at once
+- **Picks:** when the hour is over and the picks of the first station are done, the pick that waited is back in the plan by itself
+- **Picks:** which station comes first: the one you placed, else the one whose accepted picks bring more together. It stays the same from plan to plan
+
+## 1.248.6
+
+- **Speed:** changing a filter, buying, reading your mail or crafting no longer makes the marketplace compute every tab again. After the first look of a session only the plan is made new, in less than half the time. Until now the AddOn asked the game for the same few thousand items each time, because the game forgets them within seconds
+- **Craft, Learn:** a deposit or a required level that was missing on some rows can now appear, because the game's answer is kept
+- **Speed:** the short freeze about 40 seconds after every login is gone: the AddOn's first look at what you hold for the Profit tab is spread over many frames. It and the check of your equipped gear never run in a fight, they wait for its end
+
 ## 1.248.2
 
 - Internal: the analysis tool outside the game measures the waits and sizes of a commodity's Dip flips again on new days

@@ -764,9 +764,11 @@ H.test("upgrades tab: the item's data arrives while a row's tooltip shows: the i
             H.same({ w.tip.lines[1], table.concat(w.tip.lines, "\n", 2) }, { "(the item's data)", before }, "all of it again, " .. times)
             H.eq(w.compared, compared + (shift and times or 0), "the worn item again")
         end
-        for _, text in ipairs({ "Pawn: SetHyperlink", "Upgrade:  10% over [Worn 7542]", "1.6 Pawn points", "Time left when scanned", "RMB for more options" }) do
+        for _, text in ipairs({ "Pawn: SetHyperlink", "Upgrade:  10% over [Worn 7542]", "1.6 Pawn points", "Time left when scanned",
+            shift and "RMB for more options" or "Hold Shift to show details" }) do
             H.eq(ItemTip.Count(w, text), 1, text)
         end
+        H.eq(ItemTip.Count(w, shift and "Hold Shift" or "RMB"), 0, "the line about Shift or the clicks, never both (FRV-948)")
         H.eq(w.asked, 1, "the client is not asked for the item again: nothing that could go on for ever")
         -- the pointer went on to another frame
         w.env.GameTooltip:SetOwner(w.env.CreateFrame("Button"), "ANCHOR_RIGHT")

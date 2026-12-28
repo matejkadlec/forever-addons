@@ -274,7 +274,8 @@ function FM.PlanUnfrozen()
 end
 
 -- What came while a pass ran, put right in a plan that is held (FRV-646), no pick of it planned again: a pick you hid or
--- ignored leaves it, one whose frozen copy ended too, and one you froze or added that it does not have takes its place
+-- ignored leaves it, one whose frozen copy ended too, and one you froze or added that it does not have takes its place; so
+-- does one of yours whose crafting station can be placed now, or not any more (FRV-1215, FM.CampLook)
 local function SyncHeld(trade, r, view)
     local hidden = FM.HiddenPicks and FM.HiddenPicks() or {}
     local room, placed = RoomOpen(trade), nil
@@ -288,16 +289,18 @@ local function SyncHeld(trade, r, view)
             shown[p.key] = p
         end
     end
+    changed = FM.CampLeave(trade) or changed
+    local moved = FM.CampMoved(trade.picks)
     local function Wants(key) return not hidden[key] and not FM.IsExcluded(key) end
     for _, e in ipairs(FM.FrozenPickList and FM.FrozenPickList() or {}) do
         local p = shown[e.key]
-        if Wants(e.key) and not (p and p.frozen and not p.extra) then
+        if Wants(e.key) and (moved[e.key] ~= nil or not (p and p.frozen and not p.extra)) then
             changed = FM.PlaceFrozen(trade, ReplanContext(trade, r, view), e.key) ~= nil or changed
-            shown[e.key], placed = true, e.key
+            shown[e.key], placed = {}, e.key
         end
     end
     for _, e in ipairs(FM.SetPickList and FM.SetPickList() or {}) do
-        if Wants(e.key) and not shown[e.key] and not (trade.pickRemoved and trade.pickRemoved[e.key]) then
+        if Wants(e.key) and (not shown[e.key] or moved[e.key] ~= nil and shown[e.key].amountSet) and not (trade.pickRemoved and trade.pickRemoved[e.key]) then
             changed, placed = FM.RemakePick(trade, ReplanContext(trade, r, view), e.key, e) ~= nil or changed, e.key
         end
     end
@@ -377,7 +380,7 @@ function FM.ReplanPicks(edited, view, extra, place, pin, still)
     RoomWait(trade)
     -- one of yours that needs another crafting station than the rest: the next plan goes by yours (FRV-952)
     if pick and not pick.extra and FM.PlanWait and select(2, FM.CampTaken(trade.picks)) then
-        FM.PlanWait("its picks need different crafting stations")
+        FM.PlanWait(FM.CAMP_CLASH)
     end
     trade.pickEdit = (trade.pickEdit or 0) + 1
     -- one of the plan shares its purchases with the others: the sniper follows them all
@@ -461,14 +464,16 @@ do
         end
         if not trade.pickRows or trade.pickRows ~= trade.rowsOf or PlanLast(trade) < 1 then return false end
         if FM.PlanWaits(true) or not SameMarket(trade) then return false end
-        local shown, hidden = {}, FM.HiddenPicks()
+        local shown, hidden, inPlan = {}, FM.HiddenPicks(), false
         for _, p in ipairs(trade.picks) do
+            inPlan = inPlan or not (p.extra or p.waits)
             if p.hiddenNow or hidden[p.key] or p.frozen and not FM.FrozenPickEntry(p.key)
                 or not p.frozen and p.kind ~= "stock" and not FROM[p.from] then
                 return false
             end
             shown[p.key] = p
         end
+        if not inPlan then return false end -- (all of it waits for a crafting station, FRV-1215)
         local function Out(key) return hidden[key] or FM.IsExcluded(key) or trade.pickRemoved and trade.pickRemoved[key] end
         for _, e in ipairs(FM.FrozenPickList()) do
             local p = shown[e.key]
@@ -488,7 +493,7 @@ do
         local function Add(...)
             for i = 1, select("#", ...) do list[#list + 1] = tostring((select(i, ...))) end
         end
-        for _, p in ipairs(trade.picks) do Add(p, p.frozen, p.hiddenNow, p.gone, p.amount) end
+        for _, p in ipairs(trade.picks) do Add(p, p.frozen, p.hiddenNow, p.gone, p.amount, p.waits and true) end
         for _, e in ipairs(FM.FrozenPickList()) do Add(e.key, e.pos, e.pick.amount, e.pick.boughtAt, e.pick.doneAt) end
         for _, e in ipairs(FM.SetPickList()) do Add(e.key, e.pos, e.n, e.at) end
         return table_concat(list, " ")

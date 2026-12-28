@@ -24,11 +24,11 @@ local F = require("fixtures")
 -- name = { what is counted, ceiling, who lowers it to what ("stays": nobody) }
 local CEILINGS = {
     -- a pass (trade/calc/Pass.lua)
-    itemRequests = { "item requests in a second pass on unchanged data", 1, "FRV-1216 to 0" },
-    filterPasses = { "whole passes after a changed filter, where the rows could stay", 1, "FRV-1216 to 0" },
-    buyPasses = { "whole passes after a purchase with nothing else new", 1, "FRV-1216 to 0" },
-    mailPasses = { "whole passes after a mail with nothing else new", 1, "FRV-1216 to 0" },
-    craftPasses = { "whole passes after a craft with nothing else new", 1, "FRV-1216 to 0" },
+    itemRequests = { "item requests in a second pass on unchanged data", 0, "stays" },
+    filterPasses = { "whole passes after a changed filter, where the rows could stay", 0, "stays" },
+    buyPasses = { "whole passes after a purchase with nothing else new", 0, "stays" },
+    mailPasses = { "whole passes after a mail with nothing else new", 0, "stays" },
+    craftPasses = { "whole passes after a craft with nothing else new", 0, "stays" },
     startRows = { "times the rows are built at a pass's start", 1, "FRV-867 to 0" },
     parses = { "times a record is parsed by the trade pass and the Items pass together", 2, "FRV-869 to 1" },
     trialTables = { "tables made per trial of a plan", 16, "FRV-1220 to 1" },
@@ -323,7 +323,11 @@ end)
 H.test("counts: the window's opening and a second render with nothing new", function()
     local w = Market()
     local FM = w.FM
+    w.menus()
+    w.providers()
     Open(w, "picks")
+    Proved(w.menus(), "the opening makes the dropdown menus")
+    Proved(w.providers(), "the opening gives the list its rows")
     local renders = Renders(w)
     FM.OpenTable() -- (open already)
     renders()
@@ -345,12 +349,19 @@ H.test("counts: the window's opening and a second render with nothing new", func
     end
     H.eq(#rows > 0 and #cells > #rows, true, "(there are rows with cells)")
     renders()
-    w.Fire("AUCTION_HOUSE_CLOSED") -- draws the window with the rows it has
-    H.eq(renders(), 1, "(one render)")
-    H.eq(FM.TableUI.view.list.box.rows, rows, "(the same rows)")
-    local placed = 0
-    for _, taken in ipairs(cells) do placed = placed + (taken() > 0 and 1 or 0) end
-    Count("cellsAgain", placed)
+    -- how many cells a render of the rows the window has places
+    local function Placed()
+        w.Fire("AUCTION_HOUSE_CLOSED") -- draws the window with the rows it has
+        H.eq(renders(), 1, "(one render)")
+        H.eq(FM.TableUI.view.list.box.rows, rows, "(the same rows)")
+        local placed = 0
+        for _, taken in ipairs(cells) do placed = placed + (taken() > 0 and 1 or 0) end
+        return placed
+    end
+    local first = FM.TableUI.TAB_BY_ID.picks.columns[1]
+    first.width = first.width + 10
+    Proved(Placed(), "a wider first column moves the cells")
+    Count("cellsAgain", Placed())
 end)
 
 H.test("counts: a redraw of Profit", function()
@@ -551,7 +562,16 @@ H.test("counts: messages on the shared channel", function()
     FM.db.shareAnswer = { answer = "yes", terms = FM.SHARE_TERMS }
     env.UnitGUID = function() return "Player-6842-00CB83C3" end
     env.UnitFactionGroup = function() return "Alliance" end
-    local taken = { Renders(w), Calls(FM, "RequestPass"), Calls(FM, "DataMoved") }
+    local passes, changes = Calls(FM, "RequestPass"), Calls(FM, "DataMoved")
+    FM.TableRefresh()
+    Proved(passes(), "Refresh asks for a pass")
+    FM.LogPurchase(M.HAT, 1, 100)
+    Proved(changes(), "a purchase changes the data")
+    w.Run(FM.SETTLE_SECONDS + 1) -- (the pass the purchase may ask for)
+    w.Settle()
+    passes()
+    changes()
+    local taken = { Renders(w), passes, changes }
     local version, heard = FM.dataVersion, Calls(FM.ShareProtocol, "Read")
     local P = FM.ShareProtocol
     local text = P.Write("h", P.HouseTag("Player-6842-00CB83C3", "Alliance"), P.Hello("1.235.0"))
@@ -595,8 +615,11 @@ H.test("counts: an import of the feed", function()
     local items = 0
     for _ in pairs(FM.R().items) do items = items + 1 end
     H.eq(items, RECORDS, "(imported)")
-    Count("importPasses", saved())
-    Count("importAppends", appended() / RECORDS)
+    local passes, appends = saved(), appended()
+    Proved(passes, "the import tells that its data are saved")
+    Proved(appends, "the import appends its records")
+    Count("importPasses", passes)
+    Count("importAppends", appends / RECORDS)
 end)
 
 H.test("counts: every ceiling was held against a value", function()

@@ -4,6 +4,7 @@ local _, FM = ...
 local PP = FM.PicksPlan
 
 local type = type
+local pairs = pairs
 local ipairs = ipairs
 local tonumber = tonumber
 local math_floor = math.floor
@@ -918,6 +919,35 @@ local function EvaluateFlip(c)
     for _, note in ipairs(notes) do pick.reasons[#pick.reasons + 1] = { "n", note, ORANGE } end
     if dip then FM.SetPickDepth(pick, f.depth) end
     return pick
+end
+
+-- FRV-248: the plan's Dip picks are remembered (R.dipWaits[key .. "@" .. character] = { k = key, c = character,
+-- one entry per item and character (review round 2 of PR 109), t = the plan's time, z = its
+-- target, p = the rule's chance, h = its hours, s = a commodity's shallow Dip (1.110, FRV-375: its own pair of
+-- FLIP.BACK; an entry without it counts by the commodity's), b = bought since: set at a buyout of an item,
+-- scan/Search.lua, whose count lasts only the session; a commodity's purchases are in R.buys }), so units bought
+-- for one still wait at its target once the item is no Flip row. A Dip pick again keeps the entry's time while
+-- units were bought since it; entries 48 hours old go. plan: the picks of the plan being made (FM.PlanPass)
+function FM.RememberDips(plan)
+    local r, me = FM.R(), FM.PlayerName()
+    local dips = type(r.dipWaits) == "table" and r.dipWaits or {}
+    FM.MendDipWaits(dips)
+    for id, e in pairs(dips) do
+        -- 48 hours old, or one that could not be mended: gone
+        if type(e) ~= "table" or type(e.t) ~= "number" or type(e.k) ~= "string" or PP.P.now - e.t >= 48 * 3600 then
+            dips[id] = nil
+        end
+    end
+    for _, p in ipairs(plan) do
+        if p.kind == "flip" and p.flipKind == "dip" and type(p.listAt) == "number" then
+            local id = p.key .. "@" .. me
+            local e = dips[id]
+            if not (e and (e.b or BoughtSince(p.key, e.t) > 0)) then e = { k = p.key, c = me, t = PP.P.now } end
+            e.z, e.p, e.h, e.s = p.listAt, p.chance, p.waitHours, p.shallow
+            dips[id] = e
+        end
+    end
+    r.dipWaits = next(dips) and dips or nil
 end
 
 -- Handed on to the files after this one

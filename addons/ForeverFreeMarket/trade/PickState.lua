@@ -412,7 +412,7 @@ local function FrozenOf(trade, pick, now, accept)
     -- out of scope: why it was not in the plan is over
     if pick.extra then
         for _ = 1, type(copy.reasons) == "table" and tonumber(copy.outNotes) or 0 do table_remove(copy.reasons, 1) end
-        copy.extra, copy.outNotes, copy.ownNotes, copy.madeRoom = nil, nil, nil, nil
+        copy.extra, copy.outNotes, copy.ownNotes, copy.madeRoom, copy.campLater = nil, nil, nil, nil, nil
     end
     -- completed by what made you accept it (its recipe learned, its last unit bought): it takes nothing from now on
     if FM.PickDone(copy) then copy.doneAt, copy.boughtIn.done = now, true end
@@ -451,7 +451,7 @@ function FM.FreezePick(key, accept)
             local shown = FM.FrozenCopy(copy)
             for _, field in ipairs(FROZEN_FIELDS) do pick[field] = shown[field] end
         end
-        FM.Print(Name(key) .. ": in the plan now" .. (accept and ", you acted on it." or ", its plan frozen.")
+        FM.Print(FM.CampAccepted(Shown(key)) or Name(key) .. ": in the plan now" .. (accept and ", you acted on it." or ", its plan frozen.")
             .. " Right-click it > Unfreeze this plan gives it back.")
         return true
     end
@@ -503,7 +503,8 @@ local function NoteDone(key)
     if pick and pick.frozen then pick.doneAt = entry.pick.doneAt end
 end
 
--- You acted on a pick of the plan shown (FRV-626): it is accepted, in the plan or out of scope (it joins the plan).
+-- You acted on a pick of the plan shown (FRV-626): it is accepted, in the plan or out of scope (it joins the plan, or waits
+-- for its crafting station, FRV-1215).
 -- Returns whether it is accepted now
 function FM.AcceptPick(key)
     local pick = Shown(key)

@@ -30,6 +30,7 @@ local function Load()
     env.clock = FM.EPOCH + 400000 * 60
     env.FireEvent("ADDON_LOADED", "ForeverFreeMarket")
     env.FireEvent("PLAYER_LOGIN")
+    env.clock = env.clock + 60 -- the first seconds after the login, in which background work waits, are over
     env.FlushTimers()
     FM.OpenTable("latest")
     env.FlushTimers()
@@ -183,8 +184,9 @@ H.test("table views: a row's click, menu and tooltip are those of its own list's
     FM.TableRowClick(other, "LeftButton")
     FM.TableRowClick(own, "LeftButton")
     H.eq(table.concat(asked, " "), "flips latest", "the clicks")
-    -- the tooltip: every hint asked about the row's tab
+    -- the tooltip: every hint asked about the row's tab, with Shift held (FRV-948)
     asked = {}
+    env.IsShiftKeyDown = function() return true end
     T.ShowRowTooltip(other)
     H.eq(#asked > 0, true, "the hints ask what a click does")
     for _, id in ipairs(asked) do H.eq(id, "flips", "the tooltip of the other's row") end

@@ -1322,21 +1322,48 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     hold, else the AH's lowest, its materials or its Blueprint's charge, the cheapest), decides. A station none of whose
     picks is one once the others have what they need gives way to the next best, in a plan made anew
   * **What is left out** gives its place and its gold to picks that need no station or the same one, and nothing is bought
-    for it: no station, no Blueprint, no material. It is listed under "Also good, but out of scope" with the reason: "Not
-    in the plan: needs a Sewing Machine, the plan uses a Tanning Rack (1 hour shared cooldown)." Units of it you hold can
-    still be a Stock pick. Where nothing else is left, the summary says "(the crafts left need a station you cannot place
-    now)"
-  * **While the cooldown runs** no pick that needs a station not placed yet is in the plan: "needs a Sewing Machine: your
-    camp features are on cooldown for 37 min" (another character's by its name; the minutes as of the plan). Picks for a
-    station of yours that still stands stay in. The cooldown is the client's answer for a camp feature you hold in your bags
+    for it: no station, no Blueprint, no material. It is listed under "Also good, but out of scope" with when it can be
+    made ("Later: needs a Sewing Machine, ...", What it says below). Units of it you hold can still be a Stock pick. Where
+    nothing else is left, the summary says "(the crafts left need a station you cannot place now)"
+  * **While the cooldown runs** no pick that needs a station not placed yet is in the plan (until 1.248 this held for the
+    plan's own picks alone). The tooltips of Craft and Learn say "needs a Sewing Machine: your camp features are on cooldown
+    for 37 min" (another character's by its name; the minutes as of the plan). Picks for a station of yours that still
+    stands stay in. The cooldown is the client's answer for a camp feature you hold in your bags
     or bank (`C_Container.GetItemCooldown`), else an hour from the last one that character placed with the AddOn loaded
     (`stationPlaced` in Data format; for another character that is all there is). The client says "none" also right after a
     login, so that counts only 45 minutes after the last placing, the shortest cooldown (a Camping perk takes up to a
     quarter off)
-  * **Your own picks** are never left out: one you accepted, froze, added or set a number for stays, and its station decides
-    for the rest of the plan (the first one's by its place). Two of yours that need different stations both stay, with the
-    note below. A number of yours that brings another station into the plan shown lets Refresh wait: the next plan goes by
-    it. Taken back, the pick leaves with the reason above
+  * **Your own picks** (accepted, frozen, added or with your number; 1.249, FRV-1215; until 1.248 they always stayed, so two of
+    yours could need two stations at once) decide for the rest of the plan, and also keep to one station a character: those
+    that need another one **wait**, still yours, on top of "Also good, but out of scope". Which one stays, in this order:
+    * While the character's cooldown runs and what it placed last is known: that one. Everything of yours that needs another
+      station waits until the cooldown is over, also when the picks of the placed one are all done
+    * In a new plan: the station placed for one of your picks since it was planned, else the one you crafted at already, else
+      the one whose picks of yours together bring the most (Expected of what is left to craft, less what the station costs).
+      The station of the plan shown gives way only to one that brings 10% more, so the choice does not change from plan to plan
+    * In a plan that is held (an edit, a light pass): the one its open picks need, whoever chose them; when none is open any
+      more, that of the best group that waits. When a pick of yours waits only for picks of the plan's own, Refresh says so: the
+      next plan goes by yours
+  * **A pick that waits** (`pick.waits`) keeps its number, its progress, its frozen plan and what was bought for it. No other
+    pick gets its units, and no pick of the plan counts on what it still makes (Linked picks). The gold it still needs stays held
+    back, and what you sent to the sniper for it is still bought. It
+    takes no place of the number of picks and its Expected is not in the summary. Crafts of it at a station somebody else
+    placed count as its progress. Accepted or frozen out of scope it does not join the plan, the chat says from when it does:
+    "Barbaric Bracers waits for its Tanning Rack: place it at the earliest 1 hour after the Sewing Machine."
+    * **Back in the plan** it is by itself, with everything it kept and before the plan's own new picks, once the cooldown is
+      over and no pick of the first station is open. No new plan is needed for it
+    * A number you set on a pick out of scope, not accepted, leaves it there as before (Amount below)
+  * **What it says** (`FM.CampLater`), in orange before its steps and as the first line of its tooltip, followed there by "Or use
+    a Tanning Rack someone else placed.":
+    * The first station is not placed yet: "Later: needs a Tanning Rack, at the earliest 1 hour after you place the Sewing
+      Machine (picks #4 and #5)."
+    * It is placed: "Later: needs a Tanning Rack, from 23:31 (in 57 min). You placed the Sewing Machine at 22:31." The time is
+      the client's, so a Camping perk that shortens the hour counts; "from about 23:31" when the client does not tell it and
+      it is counted from the placing. The minutes run on their own (`FM.CampTimer`)
+    * The hour is over, picks of the first one are open: "Later: finish picks #4 and #5 first, or place the Tanning Rack now."
+    * A pick of the plan's own that is out for its station says the same (`pick.campLater`), in place of "Not in the plan: needs
+      a Tanning Rack, the plan uses a Sewing Machine (1 hour shared cooldown)."
+  * One pick whose own recipe and whose material need two different stations cannot be split: yours stays, with the note below
   * A plan that is held (FRV-768) ends in a new one when a pick of its own needs a station that no longer stands while the
     cooldown runs, also for a material it still has to craft (FRV-1003)
   * **Materials crafted at a station** (1.226.21, FRV-1003; `FM.CampMats` in trade/picks/Camp.lua) count the same: a material is
@@ -1366,9 +1393,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       the Tanning Rack: the Tanning Rack stands 15 minutes. Craft the rest at another one an hour later."
   * That the cooldown is each character's own is what the saved data shows
     ([forever-api-notes](../../docs/forever-api-notes.md)). Not yet verified in game
-* **One camp feature at a time** (1.144, FRV-523; `FM.CampNotes`, `FM.AddCampNotes` in trade/sources/CraftStations.lua): since 1.226.4
-  only your own picks (accepted, frozen, added or with your number) can need different stations of one character. The
-  picks of each further, different station then get an orange note "Camp features share a 1 hour cooldown: place a Sewing
+* **One camp feature at a time** (1.144, FRV-523; `FM.CampNotes`, `FM.AddCampNotes` in trade/sources/CraftStations.lua): since 1.249
+  only one pick of yours whose recipe and whose material need two different stations can still bring both into a plan
+  (FRV-1215). It then gets an orange note "Camp features share a 1 hour cooldown: place a Sewing
   Machine an hour after a Tanning Rack, or use one someone placed." (after the station before it in the plan's order).
   While the cooldown runs, the first station's picks say "Your camp features are on cooldown for 37 min: use a placed
   Tanning Rack, or wait." (the minutes as of the plan; "Bankalt's camp features ..." for another character's). A note only:
@@ -1475,8 +1502,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   vendor's (FRV-887; until 1.225.12 the whole batch at the few units' price, with "too few listed"): of 25 with 3 on the AH
   at 10c and a vendor at 1s a unit costs 89c. The row tooltip says "AH and vendor" and "of 25: 3 on the AH, 22 from a
   vendor at 1s"; such a material is never short. Everywhere else it counts as the vendor's: never the main material (Max
-  mat buy) nor sniped, no AH material for the cap on a craft of vendor materials alone, and "Shop materials" lists only
-  its units under the vendor's price
+  mat buy) nor sniped, and no AH material for the cap on a craft of vendor materials alone
 * Tabs at the window's bottom edge (1.72, FRV-25: Blizzard's `PanelTabButtonTemplate` with `PanelTemplates_SetNumTabs` /
   `PanelTemplates_SetTab`, as under the Auction House and the battleground scoreboard), eight tabs in three colored groups (FRV-329)
   with a wider gap between them: **Market** (gold) **Picks**,
@@ -3014,8 +3040,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       it came from. A flip an AH search shows gone is cut to the units it has and those still listed for it, and ends
       when nothing is left of either (1.167, FRV-625, see A search shows a flip gone; until then it stayed, with
       "Unfreeze its plan to plan without it"); a confirmation does not change its confidence or Expected.
-      * **On a pick out of scope** (1.167, FRV-627; greyed out until then) it pulls the pick into the plan, as its last:
-        when the gold does not pay for all, the plan's last own picks make room for it (1.241, FRV-1146, Amount above;
+      * **On a pick out of scope** (1.167, FRV-627; greyed out until then) it pulls the pick into the plan, as its last
+        (since 1.249 one that needs another crafting station than the plan waits for it instead, FRV-1215, One crafting
+        station a plan above): when the gold does not pay for all, the plan's last own picks make room for it (1.241, FRV-1146, Amount above;
         until 1.239 all stayed until the next plan). Where your frozen picks
         and those with your number alone need more than the budget it joins all the same, the plan waits with "the picks
         need more than the budget", and the plan's section ends with
@@ -3057,7 +3084,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         there (in your bags, bank or mail), then those still to make; a recipe with a cooldown gives the one craft it can
         make, none while its cooldown runs, and the rest is bought. A completed pick's unit counts while you hold it,
         also after the pick has left the plan (not while another pick crafts the item for itself: it may be that one's);
-        posted or sold, it is bought at the AH as before. A hidden pick and one out of scope give nothing more. A pick
+        posted or sold, it is bought at the AH as before. A hidden pick and one out of scope give nothing more. One of yours
+        that waits for its crafting station (FRV-1215) gives the units it has made; those still to make only to a pick that
+        waits for the same station, any other pick buys them. A pick
         that waits for a better price (Craft and wait; Stock, wait) keeps its units when that price less the AH cut is
         more than the other pick would pay for them. With "Exclude stock for crafting" only what a pick of the plan makes
         is taken, not what you held.
@@ -3513,7 +3542,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       `FM.RemakePick`, `FM.PlaceFrozen`): a lower amount frees gold for nobody, a higher one is judged with the gold,
       materials and stations all the others leave (more than that is your choice, the status icon says so), a hidden,
       completed, removed or ignored one leaves and the rest is numbered again, a frozen one from out of scope joins at
-      the plan's end, "Add item to Picks..." puts its row first; when the plan then needs more than its budget, its last own
+      the plan's end (or waits for its crafting station, FRV-1215), "Add item to Picks..." puts its row first; when the plan then needs more than its budget, its last own
       picks make room (1.241, FRV-1146, Amount above). What you did while a pass ran
       is done at its end. The pick (also an accepted one's new target and the "Add item to Picks..." dialog) is judged
       with the settings its plan was made with (`trade.pickInputs`, `FM.WithPlanInputs`), never with a change that
@@ -5013,13 +5042,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     text (`Total` of `AuctionatorCraftingInfoProfessionsFrame`), so its Search button, its files and its settings stay as
     they are, and other lines its options add to that text go with it. Without Auctionator, or with its lines switched off
     there, ours stand at the same place. Until 1.233 the two AddOns showed two profits
-  * **Shop materials**, the cart under the favorite star: at the AH the Selection list of Buying with what 1 craft of the
-    recipe needs from there, less what is in your bags, bank and mail; a material the row crafts itself counts by its own
-    materials for the crafts still missing; no vendor materials (of one the AH has a few units of under the vendor's
-    price just those, FRV-887) and no crafting station. Without Buying it searches as a
-    click on a row does. Until 1.233 a button with a box for the number of crafts. No star (a recipe not learned): no cart
   * The page is only read and hooked, nothing is written onto Blizzard's frames
-  * "Show cost and profit in the profession window" (Settings > Marketplace, on) switches lines and cart off, "Enable marketplace" too: Auctionator's lines are back then
+  * "Show cost and profit in the profession window" (Settings > Marketplace, on) switches them off, "Enable marketplace" too: Auctionator's lines are back then
 * Ctrl+click on a craft row of the other tabs (1.44, FRV-132, `ui/OpenRecipe.lua`; not the Salt Shaker's, which says why), until 1.171 also on Picks: a craft pick ("Craft and sell", "Craft and wait"), a
   Craft row, a favorite or ignored item whose best use is a craft, or a Learn row of a recipe you already know opens
   that recipe's profession window (`C_TradeSkillUI.OpenTradeSkill` with the profession's base skill line, the call
@@ -5084,8 +5108,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     as on Craft). A vendor resell pick and a Stock pick share Sell and Market with the Vendor flips; Flip's rows use
     the same Sell and Market (an AH flip's Buyers stay in its Why), flip picks keep their own lines. Not yet verified
     in game
-* The click hints at the bottom of a row tooltip (1.28, FRV-81; the tooltip shows on hover, only 1.47 put it behind
-  Shift, FRV-155, FRV-186), one per line in light blue, the click in its short form since 1.199 (FRV-764: "LMB: search at the AH",
+* The bottom of a row tooltip is one line in light blue, "Hold Shift to show details" (1.250, FRV-948), on every tab, Buying,
+  Selling and Cancelling too. While Shift is held the click hints stand in its place, at once and without moving the pointer,
+  also with "Show full tooltip while holding Shift" off (Settings > Tooltips; with "Click hints" off the line is gone, and
+  Shift shows the hints only with that checkbox on). A sticky window has neither
+* The click hints of a row tooltip (1.28, FRV-81; until 1.249 shown without Shift, on Buying, Selling and Cancelling only with
+  it since 1.224, FRV-938), one per line in light blue, the click in its short form since 1.199 (FRV-764: "LMB: search at the AH",
   "Shift+LMB: link to chat", "RMB for more options"; below as they read until 1.198): "Click: search at the
   AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (where the row has something to snipe, until 1.181 only at the AH, "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends, on a craft "snipe its materials" (1.248, FRV-1233); on a pick, since 1.167 also away from the AH and "Shift+click: hide it" on a completed one, how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
@@ -5094,8 +5122,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   "Alt+Click: freeze this plan" on a pick (1.182, FRV-709), "Ctrl+Alt+Click: make this tooltip sticky"
   ("Ctrl+Alt+Shift+Click: make the full tooltip sticky" while Shift is held, 1.152,
   FRV-553, `FM.RowStickyHint` in core/Guide.lua), "Middle click: price history" (1.182), "Right-click for more options" (the first line "Click: buy it on the Buy tab" since 1.181, FRV-503; until 1.28 one line "Click: search at the AH
-  (Auctionator)   Shift-click: link" and "Right-click: " with the menu's entries), and "Shift held: full tooltip" while
-  the tooltip is shortened by a switch of Settings > Tooltips and the Shift checkbox is on (1.152, FRV-553). Farm: "Click: TomTom arrow to the
+  (Auctionator)   Shift-click: link" and "Right-click: " with the menu's entries). Farm: "Click: TomTom arrow to the
   area" (of several spots "to the nearest of its spots"), "Shift+click: link the best drop to chat", the sticky line; the column headers say "Shift+click" too. Since 1.182 each
   names the click of Settings > General > Keybinds.
 * Sticky row tooltips (1.28, FRV-80, ui/StickyTooltip.lua): Ctrl+Alt+click (Alt+click until 1.181) a row on any tab and its tooltip becomes a
@@ -5123,14 +5150,16 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   red ones and those that say why the dearer way was taken: too few listed, "crafted: too few on the AH for a batch",
   no units left to craft it, recipe not learned, a cooldown, no price), "Extended Result" (`rowTipResultMore`, off:
   Result per craft shows Cost, After the 5% AH cut, Profit and PPD (1.231, FRV-1144), with the estimates' note; on adds
-  PPG, Craft time, Max <main material>, Min. price and Break-even today), "Click hints" (`rowTipHints`, on) and, not under the
+  PPG, Craft time, Max <main material>, Min. price and Break-even today), "Click hints" (`rowTipHints`, on: the line "Hold Shift to show
+  details" and, while Shift is held, the clicks; off: neither, FRV-948) and, not under the
   master, "Show full tooltip while holding Shift" (`rowTipShiftFull`, on, account-wide; 1.152, FRV-553): while Shift is
   held over a row its tooltip is the full one (`FM.RowTipView(tab, true)`: every section, both Extended parts and the
-  hints), also with "Enable row tooltips" off or every section of the tab off; a `MODIFIER_STATE_CHANGED` handler of
+  hints, also with "Click hints" off), also with "Enable row tooltips" off or every section of the tab off; with the checkbox off
+  Shift swaps only the line for the click hints (FRV-948); a `MODIFIER_STATE_CHANGED` handler of
   ui/table/Tooltips.lua draws the hovered row's tooltip again once on a press or release of Shift (not while a box of
   the table has the keyboard, `FM.TableTipWanted`; on Upgrades always, for the worn item beside it). The checkbox is
-  clickable only while a switch leaves something out of some tab's tooltip (`FM.RowTipShortened()`: a section off, the
-  hints off, Extended Materials off on a tab with materials, Extended Result off on a tab with Result per craft). Then one group
+  clickable only while a switch leaves something out of some tab's tooltip (`FM.RowTipShortened()`: "Enable row
+  tooltips", a section, Extended Materials, Extended Result or Click hints off). Then one group
   per group of the tab strip, in its color: per tab its name and a checkbox per section of its tooltip in the
   tooltip's order, 40 in all, each with a tooltip of what it holds (`rowTipSections`, account-wide like the other
   tooltip settings, saved as `[tab][section] = true/false` only where it differs from the default; Defaults clears
@@ -5174,10 +5203,19 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
     (`posts`), your sale mails (`sales`), what the rows asked of your stock with the units it was then (`held`, 1.210,
     `FM.AskHeld`: only the turn-ins of a reputation route; your other units are no part of the rows, and no row reads a
     pattern or a crafting station you carry, the plan does), known recipes (`recipes`), vendors and trainers
-    opened (`visits`), reputation (`reputation`), item data the client had not loaded when a row asked for it (`items`,
-    `FM.AwaitItem`); and the settings those steps read, by value (`FM.ROW_SETTINGS`): `stockOtherChars`,
+    opened (`visits`), reputation (`reputation`), item data the client had not loaded when a row asked for it (`items`);
+    and the settings those steps read, by value (`FM.ROW_SETTINGS`): `stockOtherChars`,
     `tableMatRefHours`, `tableTimePct`, `tableCircPct`, `tableFirstPct`. **A step before the plan that reads one more
     setting needs its name there**: a test reads what they ask for and fails while one is missing.
+  * Item data (`items`, 1.248.3, FRV-1216, core/ItemAnswers.lua): the client has forgotten an item's data seconds after it
+    told them, so an answer is read when it comes and kept, "nothing there" too, and the same question is asked once a
+    session. The counter rises only when an answer told something the rows lacked: an item really not loaded still makes
+    the next plan compute them. Until 1.248.2 a row asked again in every pass, for about 5,600 items on the maintainer's
+    data; their answers counted as news each time, and so no plan ever kept its rows in the game. The vendor price and
+    the stack size are saved (`facts`), so a later session asks for them only when the client has a new build
+  * Reputation (`reputation`, 1.248.3): it counts a changed standing and a changed value of a faction a route asked for,
+    not every `UPDATE_FACTION`, which also comes with nothing changed. The numbers are read a second after the event;
+    until then no rows stand, whatever they were made of
   * After your mail, bags, a purchase or a craft `listings`, `posts` and `sales` do not count (1.210): of your auctions the
     rows read only how fast your pieces sell (Learn) and a vendor flip's room, which no plan reads. With "Your auctions"
     ticked they do.
@@ -5193,6 +5231,7 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   (`FM.PlanPass` with `ctx.light`), so there is no second copy of the sourcing rules: each pick of the plan is handed to it
   as a pick with a number you set would be (`FM.PlanPin`: `pick.amount` = its number, its kind, its rank), for this one
   time. `r.setPicks` and `r.frozenPicks` are not written, no plan is logged.
+  * A plan all of whose picks wait for a crafting station cannot be held (1.249, FRV-1215).
   * It runs no step of the rows and judges only the plan's picks, those out of scope and, last, the rows outside the plan
     with units that came or left (rule 4, 1.211): some 5 to 50 candidates instead of 230 to 1,200. Sliced like every work
     (`FM.FRAME_BUDGET`).
@@ -5282,6 +5321,18 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   * Saving a deep scan is smooth and takes longer: 7,348 items in 394 frames, 6.6 s at 60 frames a second, instead of
     30 frames of up to 0.19 s. The scan counts once it is saved, as before; a logout or `/reload` meanwhile finishes it
     at once (`PLAYER_LOGOUT`, the gold in its record the last one recorded: the client says 0 there).
+  * **Work nobody waits for** (1.248, FRV-1217; tests `worthtimes_test.lua`): `FM.InPieces(work, alive, done)` runs a long
+    function as a coroutine that stops at its `FM.PieceBreak()` once the frame's time is up, at `FM.PieceBreak(true)`
+    always; called by anybody else the same function runs through. So does the first reading of what you hold, 40 s after a
+    login (`scan/WorthTimes.lua`), which finds nothing kept: the recipes and vendors, what the posts' deposits were, whose
+    the old purchase lines are, the character's book, the book of all characters (`FM.BasisBookAhead`), what the first item
+    tooltip needs, then the reading (`FM.RecordWorth`), a look at one moment as before. A log that changes between two
+    pieces starts that book again, at most 3 times; who asks for a book meanwhile gets a whole one at once. The pieces wait
+    behind a pass, a scan, an import and a fight. Outside the game, on the maintainer's data (2026-12-28):
+    one frame of 0.44 to 0.6 s before (0.96 s in the game); now 0.06 to 0.1 s for the recipes and vendors, still one piece,
+    0.03 to 0.05 s for the reading itself, the rest at most 0.03 s. Consumables or recipes that wait for their use (`FM.OwnUse`) add their own replay to the reading.
+  * **Not in a fight** (FRV-1217): `FM.AfterFight(key, fn)` runs `fn` now, in a fight once at its end (one work a frame).
+    The readings of what you hold (`FM.ReadWorth`) and the check of your worn gear go through it; the logout's reading never waits.
   * Own budgets of their own files stay: the deep scan's walk, Level up's route, the Items tab, the clean-up of old
     records. Upgrades' scoring shares the frame's time since 1.176 (FRV-571; 6 ms of its own until then).
 * **The plan, candidate by candidate** (1.179, FRV-570, trade/picks/; tests `planframes_test.lua`): a plan judges its
@@ -5519,7 +5570,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   it rises with the answer to the row's check or Refresh, with Buy off for half a second, and when you click the row again,
   never after a purchase or with another search's answer, where a dearer listing needs one of those, a click on its line
   or a typed price; empty: any price), **Total** (what the units cost from the cheapest listings of
-  others up to Up to and your gold, with the average each, `FM.BuyTake`) and **Buy** (next point; "Open in the AH" until
+  others up to Up to and your gold, with the average each, `FM.BuyTake`; since 1.251 (FRV-1131) as large as the numbers in
+  the Up to boxes, the average small behind it, or in the total's tooltip when both do not fit) and **Buy** (next point; "Open in the AH" until
   1.180). The line under them says what the last purchase did (until the next click, since 1.226.16), what the next click buys or why Buy is off (its price is being checked, combat, another purchase on its way, nothing at or under Up to, not enough gold);
   "Only 12 at or under Up to" when the listings run out ("12 at or under Up to in the part the AH sent" while a first batch
   does not reach above Up to: more may be listed, FRV-899).
@@ -5973,8 +6025,14 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
   and its cost; for a running auction **If you cancel**: the deposit, which the AH does not return, and what the
   AH charges to cancel it when someone has bid on it; for an ended one the deposit it lost. Price, Units, Undercut,
   Ahead, Lowest and Profit are the columns' and left the tooltip in 1.152 (FRV-551)
-* **Footer:** "1-20 of 34 auctions", then how many run (their units and value), how many are undercut, sold (the
-  money on its way) and expired, when your auctions were last read and how old the latest snapshot is
+* **Footer:** "1-20 of 34 auctions", then how many run (their units), how many are undercut, sold and expired, when your
+  auctions were last read and how old the latest snapshot is. Their gold left it in 1.251 for the text over Cancel undercut
+* **Total on AH: 317g 5s 6c (incoming 84g 17s 5c)** (1.251, FRV-1127, `ui/AuctionsCancel.lua`; only the idea of Auctionator's
+  line): at the right end of the search box's row, over Cancel undercut. The total is what all your running auctions bring at
+  their price (one with a bid only at its bid), before the AH's cut; incoming the money of the sold ones until you open
+  your mailbox, after the 5% cut. Every auction counts, also one the search hides. Nothing sold: no brackets; nothing
+  running: "Total on AH: 0c (incoming ...)"; hidden until your auctions were read once. Its tooltip: how many run and sold,
+  and how much of incoming is still on its way and how much waits in the mailbox
 * Click: search the item at the AH; Shift+click: link it; Ctrl+Alt+click: a sticky tooltip; right-click: the menu (no
   Snipe: it is your own auction)
 * Only the character you play; your other characters' auctions are not listed (their reads are kept, a later change
@@ -6611,7 +6669,7 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
   and across a `/reload` (the maintainer's total went from +252g to +194g on 2026-11-27, with the same logs).
   Now:
   * the vendor price and the stack size are kept in the saved data once the client has told them (`R.facts[key]`,
-    `"sell:stack"`, trade/Cost.lua), and a deposit is worked out from the kept answer: the same number whatever the
+    `"sell:stack"`, core/ItemAnswers.lua), and a deposit is worked out from the kept answer: the same number whatever the
     client has loaded, also after a `/reload`
   * an item nobody asked about before is asked for. While a post's deposit waits for that answer (at most 10
     seconds, `FM.DepositsPending`) the tab shows the **last finished numbers**, the header says "updating..." and a
@@ -6925,7 +6983,7 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
     the units
   * expired deposit: the mail's share of the deposit of the post it belongs to (a post that ended by then, of at
     least the mail's units first, then the end nearest to the mail; measured or estimated)
-* Readings (`R.worth`): 40 s after login, every 15 minutes (at most every 10), when the AH, mailbox, bank, a vendor
+* Readings (`R.worth`; never in a fight, then once at its end, FRV-1217): 40 s after login, every 15 minutes (at most every 10), when the AH, mailbox, bank, a vendor
   or a trade closes and at logout; about one line per hour (the first reading that saw something new stays as its own
   line, readings of the same minute keep the order they were saved in). The last dot always uses a reading of right
   now. At logout the client's gold reads 0: the reading and the gold log take the last gold the client told
@@ -8137,7 +8195,9 @@ Picks skip).
   (`FM.DropWindowCrafts`); `/ffm forget` drops a character's
 * `facts[key]` (1.58, FRV-216) `"sell:stack"`: what a vendor pays for one unit of the item and how many of it stack,
   as the client last told (either part empty while unknown); a deposit is worked out from it, so it does not change
-  with what the client has loaded. One short text per item a deposit was ever asked for
+  with what the client has loaded. One short text per item the tabs or a deposit ever asked for. `factsBuild` (1.248.3,
+  FRV-1216): the client's build they are known from; with a new build each is asked for once more, and `factsOld[key]`
+  marks those still to ask: the saved numbers stand until the answer
 * `heldBase[char]` and `heldBase["*"]` (1.38) `t|key=units;...`: the units of the first reading at cost, of the
   character and of all of them (sold auctions' units with them), `heldRule` the rule they and `heldLog` were made by; `heldLog[char]` (1.38) the last 8 readings' parts
   for `/ffm held`: `t|mark|scope|total|deposits|sold|key:units:value:places:made;...[|list]` (places = a letter and the units

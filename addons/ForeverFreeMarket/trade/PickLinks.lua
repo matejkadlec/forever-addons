@@ -20,8 +20,8 @@ local _, FM = ...
 --     itself is made or bought again, until the taker is completed
 --   * who gives: a craft pick, a recipe to learn or a Stock pick of the item, by the same character. First the units in your
 --     bags, bank or mail (what it held when it was planned and crafted since, less what was posted), then those it still
---     makes: of a recipe with a cooldown one craft while it is ready, none while it runs. A pick that waits for a better
---     price keeps what would bring more on the AH than it saves. A hidden pick and one out of scope give nothing more
+--     makes: of a recipe with a cooldown one craft while it is ready, else none; none while it waits for its station
+--     (FM.CampMakes). One that waits for a better price keeps what brings more on the AH. Hidden or out of scope: none
 --   * before those: the units of the item you crafted since the pick that needs it was planned and no pick counts as its
 --     own (their maker is completed and left the plan); none while a pick crafts the item for itself, they may be its
 --   * never more than you hold: the units picks have set aside from your stock are theirs. "Exclude stock for crafting"
@@ -884,7 +884,7 @@ function FM.PickLinks(picks, noStock, allStock)
             link.here = math_min(want.left, pool.here)
             want.left = want.left - link.here
             link.free = math_min(link.here, pool.fresh)
-            link.todo = want.left > 0 and pool.todo > 0 and not Waits(want.giver, want.p, {}) and math_min(want.left, pool.todo) or 0
+            link.todo = want.left > 0 and pool.todo > 0 and FM.CampMakes(want.giver, want.p) and not Waits(want.giver, want.p, {}) and math_min(want.left, pool.todo) or 0
             link.n = link.used + link.here + link.todo
             pool.here, pool.todo, pool.fresh = pool.here - link.here, pool.todo - link.todo, pool.fresh - link.free
             if link.n > 0 then Add(link) end

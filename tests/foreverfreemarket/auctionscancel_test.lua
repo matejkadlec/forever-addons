@@ -32,6 +32,9 @@
 --     and scans follow (FRV-1007, the maintainer's feedback of 25 Dec 2026)
 --     Its result counts the items answered in full and names, for its tooltip, those whose answer was only a first
 --     batch with all of it under your price and those that got no answer (FRV-315)
+--   * "Total on AH: 46s 0c (incoming 1g 2s 3c)" over Cancel undercut (FRV-1127): the sums of every auction, also of rows the
+--     search hides; no brackets without a sale, hidden until your auctions were read once; its tooltip splits incoming into
+--     what is on its way and what waits in the mailbox (its size and room: ahtexts_test.lua)
 --   * Sells in = Ahead plus your units at the units sold per 12h, against the time left (not known without a rate);
 --     the tooltip says it and what a cancel costs (the deposit, the AH's charge for a bid)
 --   * AUCTION_CANCELED takes the auction off the last read and logs it as cancelled at once (from its post when the
@@ -44,7 +47,7 @@ local H = require("harness")
 local AH = require("test_ah")
 local F = require("fixtures")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/AHTraffic.lua", "scan/AHClicks.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "core/FitText.lua", "scan/Diff.lua", "scan/AHTraffic.lua", "scan/AHClicks.lua",
     "scan/Ledger.lua", "scan/SearchQueue.lua", "trade/Pool.lua",
     "trade/Variants.lua", "ui/Auctions.lua", "ui/AuctionsCancel.lua" }
 local B = F.Base36
@@ -71,6 +74,7 @@ local function Load(free, answer)
     FM.ahOpen = true
     FM.SellDuration = function(key) return 3, env.rates[key] end -- trade/calc/ is not loaded
     FM.TableTipHook = function() end -- ui/Filters.lua neither (the buttons' tooltips)
+    FM.TableTip, FM.TableTipAgain = function(frame, show) frame.tipShow = show end, function() end
     -- these two stand for clicks: what they call at the AH is called from one
     for _, name in ipairs({ "AuctionsRowClicked", "AuctionsNextClicked" }) do
         local click = FM[name]
@@ -190,7 +194,7 @@ end
 -- The bar above the list, shown, its buttons keeping whether they are enabled
 local function Bar(FM, env)
     local f = env.CreateFrame()
-    local bar = FM.AuctionsCreateBar(f, { x = 0, y = 0, w = 900 })
+    local bar = FM.AuctionsCreateBar(f, { x = 0, y = 0, w = 900, totalY = 40, totalFrom = 200 })
     for _, button in ipairs({ bar.scan, bar.next }) do button.SetEnabled = function(self, on) self.enabled = on end end
     bar.IsVisible = function() return true end
     FM.AuctionsShowBar()
@@ -1276,4 +1280,48 @@ H.test("ledger: units sold before a cancel come off its line at the first read a
     CancelElsewhere(w, 923)
     w.Run(5)
     H.eq(Queried(), 0, "no read for one unit")
+end)
+
+H.test("total: what your auctions bring stands over Cancel undercut, incoming in brackets (FRV-1127)", function()
+    local FM, env, r, w = Load()
+    local bar = Bar(FM, env)
+    local tip = Tip()
+    function tip:SetOwner() self.lines = {} end
+    function tip:NumLines() return #self.lines end
+    function tip:Show() end
+    env.GameTooltip = tip
+    local function Text()
+        FM.AuctionsTabRows()
+        FM.AuctionsShowBar()
+        return bar.total:IsShown() and Plain(bar.total.text:GetText()) or nil
+    end
+    local function Hover()
+        bar.total.tipShow(bar.total)
+        return table.concat(tip.lines, " / ")
+    end
+    H.eq(Text(), nil, "no read of your auctions yet: hidden")
+    Read(w, r, 0, { { 801, LEATHER, 20, 50, "a", 80000 }, { 802, CLOTH, 5, 90, "a", 80000 } })
+    H.eq(Text(), "Total on AH: 14s 50c", "nothing sold: no brackets")
+    H.eq(Hover():find("2 auctions running (25 units), 0 sold.", 1, true) ~= nil, true, Hover())
+    H.eq(Hover():find("On its way", 1, true) or Hover():find("In your mailbox", 1, true), nil, "nothing to split")
+    -- a search that hides every row changes nothing
+    local rowsOf = FM.TableRowsOf
+    FM.TableRowsOf = function() return {} end
+    H.eq(Text(), "Total on AH: 14s 50c", "the search hides the rows, not the sum")
+    FM.TableRowsOf = rowsOf
+    -- two sold: the money of one is still on its way (20 minutes), the other's came 10 minutes ago
+    r.mailVisit = { Tester = env.clock - 7200 }
+    Read(w, r, 30, { { 801, LEATHER, 20, 50, "a", 80000 }, { 802, CLOTH, 5, 90, "a", 80000 },
+        { 803, CLOTH, 2, 90, "s", 3000 }, { 804, CLOTH, 4, 100, "s", 1200 } })
+    H.eq(Text(), "Total on AH: 14s 50c (incoming 5s 51c)", "running before, sold after the AH's cut")
+    H.eq(Hover():find("2 auctions running (25 units), 2 sold. / Still on its way: 1s 71c / In your mailbox: 3s 80c", 1, true) ~= nil, true, Hover())
+    H.eq(Hover():find("before the AH's 5% cut", 1, true) ~= nil, true, "which of them the cut is in")
+    -- a cancel takes its auction out at once
+    CancelElsewhere(w, 801)
+    H.eq(Text(), "Total on AH: 4s 50c (incoming 5s 51c)", "one left")
+    H.eq(Hover():find("1 auction running (5 units), 2 sold.", 1, true) ~= nil, true, Hover())
+    CancelElsewhere(w, 802)
+    H.eq(Text(), "Total on AH: 0c (incoming 5s 51c)", "nothing running")
+    r.mailVisit.Tester = env.clock
+    H.eq(Text(), "Total on AH: 0c (incoming 1s 71c)", "the mailbox opened: what came is taken")
 end)

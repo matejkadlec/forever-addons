@@ -253,6 +253,18 @@ H.test("the plan: an overrun is a problem, also by what is bought again, one of 
     end)) end
     H.eq(None(4000), "", "the other pick's gold alone")
     H.eq(None(7000), PLAN .. ": new 1", "its gold still in the total")
+    -- accepted, it waits for its crafting station: its gold and deposit count, not its place nor its Expected (FRV-1215)
+    local function Waits(change) return (After(function(r)
+        local plan = r.savedPlans.Ann.plan
+        table.insert(plan.picks, 3, { key = "1003", kind = "craft", waits = { char = "Ann", need = "Tanning Rack", first = "Sewing Machine" },
+            frozen = true, invest = 1200, frozenNeed = 1200, deposit = 5, expected = 300 })
+        plan.pickNeed, plan.pickFrozenNeed, plan.pickDeposits = 8200, 1200, 65
+        change(plan)
+    end)) end
+    H.eq(Waits(function() end), "", "one that waits for its station")
+    H.eq(Waits(function(plan) plan.pickNeed = 7000 end), PLAN .. ": new 1", "its gold is not held back")
+    H.eq(Waits(function(plan) plan.pickPlan = 3 end), PLAN .. ": new 1", "it takes a place")
+    H.eq(Waits(function(plan) plan.pickExpected = 1200 end), PLAN .. ": new 1", "its Expected counts")
     -- unfrozen after some of it was bought: the totals still have what it needed then
     local text, notes = After(function(r)
         local plan = r.savedPlans.Ann.plan

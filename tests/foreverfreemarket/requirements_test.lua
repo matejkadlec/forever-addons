@@ -769,7 +769,8 @@ H.test("camp cooldown: of a Tanning Rack and a Sewing Machine recipe the plan ha
     env.C_Container = { GetItemCooldown = function() return env.clock - 23 * 60, 3600, 1 end }
     local waits = PlanRows(FM, env, rows, "lw")
     H.same({ waits["811"].extra, waits["812"].extra }, { true, true }, "on cooldown: both out of scope")
-    H.eq(#Lines(waits["811"], "needs a Tanning Rack: your camp features are on cooldown for 37 min"), 1, "the minutes left")
+    H.eq(#Lines(waits["811"], "Later: needs a Tanning Rack, from " .. env.date("%H:%M", FM.Now() + 37 * 60) .. " (in 37 min)."), 1,
+        "the time the client tells")
     for _, p in pairs({ by["811"], by["812"], waits["811"], waits["812"] }) do
         H.same(Lines(p, "Camp features share"), {}, "no note of two stations")
         H.same(Lines(p, "Your camp features"), {}, "nor of the cooldown")

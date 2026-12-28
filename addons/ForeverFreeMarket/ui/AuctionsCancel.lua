@@ -1,7 +1,8 @@
 local _, FM = ...
 
 -- Cancelling your auctions from Cancelling (FRV-51, on FRV-136's tab, ui/Auctions.lua): a ban icon in the Cancel
--- column of each running row and a bar above the list with Undercut scan and Cancel undercut. Its frames, texts and
+-- column of each running row and a bar above the list with Undercut scan and Cancel undercut, over it what all your
+-- auctions bring (FRV-1127). Its frames, texts and
 -- clicks are FM fields here (the marketplace's files in ui/table/ have only the lines that call them). Loaded after
 -- ui/Auctions.lua, before ui/table/. Only the idea of Auctionator's Cancelling tab, none of its code (All Rights
 -- Reserved).
@@ -81,6 +82,7 @@ local OPEN_WAIT = 30    -- seconds the visit's opening may come no further (a de
 local OTHER_SCAN = 180  -- seconds of a visit in which Auctionator's scan holds OPEN_WAIT back (one takes about 100)
 local ANSWER_WAIT = 1.5 -- seconds the scan's end waits for answers to be stored (scan/Search.lua keeps one 0.6 s later)
 local REDRAW = 1        -- the buttons' states while the bar shows (the count's views grow old, a bid's second click runs out)
+local TOTAL_GAP = 16    -- px between the search box and the text of what your auctions bring
 local ICON = 16         -- the ban icon's size
 local ICON_RIGHT = -27  -- its center in the Cancel column (54 wide, at the row's right end)
 local CIRCLE_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
@@ -648,8 +650,51 @@ local function Names(names)
     return text
 end
 
--- The bar above the list (geo: x, y of its middle left in the table frame, w): Undercut scan at the left, Cancel
--- undercut at the right
+-- "Total on AH: 317g 5s 6c (incoming 84g 17s 5c)" at the right end of the search box's row (geo.totalY its middle, geo.totalFrom
+-- the box's right end), over Cancel undercut: the sums of every auction, whatever the search box hides (FM.AuctionsRows)
+local function CreateTotal(bar, f, geo)
+    local zone = CreateFrame("Frame", nil, bar)
+    zone:SetPoint("RIGHT", f, "TOPLEFT", geo.x + geo.w, geo.totalY)
+    zone:SetHeight(20)
+    zone:EnableMouse(true)
+    zone:SetMouseClickEnabled(false)
+    zone.text = zone:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    zone.text:SetPoint("RIGHT", zone, "RIGHT", 0, 0)
+    zone.text:SetJustifyH("RIGHT")
+    zone.room = geo.x + geo.w - geo.totalFrom - TOTAL_GAP
+    FM.TableTip(zone, function(self)
+        local info = FM.AuctionsSummary()
+        if not info then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:AddLine("Total on AH")
+        GameTooltip:AddLine(string_format("%s auction%s running (%s unit%s), %d sold.", FM.FormatCount(info.running), info.running == 1 and "" or "s",
+            FM.FormatCount(info.units), info.units == 1 and "" or "s", info.sold), 1, 1, 1, true)
+        if info.sold > 0 then
+            GameTooltip:AddLine("Still on its way: " .. FM.FormatMoney(info.soldMoney - info.mailMoney), 1, 1, 1, true)
+            GameTooltip:AddLine("In your mailbox: " .. FM.FormatMoney(info.mailMoney), 1, 1, 1, true)
+        end
+        GameTooltip:AddLine("The total is before the AH's 5% cut. Incoming, the money of your sold auctions until you open your mailbox, is after it.",
+            0.6, 0.6, 0.6, true)
+        FM.AddCutText(GameTooltip, self.text)
+        GameTooltip:Show()
+    end, "hover")
+    return zone
+end
+
+-- Drawn with the list; hidden until your auctions were read once
+local function ShowTotal(zone)
+    local info = FM.AuctionsSummary()
+    local known = info ~= nil and info.readT ~= nil
+    zone:SetShown(known)
+    if not known then return end
+    local text = "Total on AH: " .. FM.FormatMoney(info.value)
+    if info.sold > 0 then text = text .. GREY .. " (incoming |r" .. FM.FormatMoney(info.soldMoney) .. GREY .. ")|r" end
+    zone:SetWidth(FM.FitText(zone.text, text, zone.room))
+    FM.TableTipAgain(zone)
+end
+
+-- The bar above the list (geo: x, y of its middle left in the table frame, w; CreateTotal's): Undercut scan at the left,
+-- Cancel undercut at the right
 function FM.AuctionsCreateBar(f, geo)
     local bar = CreateFrame("Frame", nil, f)
     bar:SetPoint("LEFT", f, "TOPLEFT", geo.x, geo.y)
@@ -671,6 +716,7 @@ function FM.AuctionsCreateBar(f, geo)
     nextButton:SetMotionScriptsWhileDisabled(true)
     nextButton:SetScript("OnClick", NextClicked) -- guide: auctions.cancelNext
     bar.next = nextButton
+    bar.total = CreateTotal(bar, f, geo)
 
     Tip(scan, "Undercut scan", function()
         local lines = { "Searches each item of your running auctions once at the AH, one after another through the search queue the sniper shares, so Undercut and Ahead are fresh. "
@@ -730,6 +776,7 @@ end
 function FM.AuctionsShowBar()
     if not S.bar then return end
     S.bar:Show()
+    ShowTotal(S.bar.total)
     Update()
 end
 

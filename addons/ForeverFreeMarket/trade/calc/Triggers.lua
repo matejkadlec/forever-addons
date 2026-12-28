@@ -165,9 +165,11 @@ do
         Later()
     end
 
-    -- The causes that came since a pass started: at its end they get their own
+    -- The causes that came since a pass started: at its end they get their own. The picks that wait for a crafting station
+    -- look again: its hour can have ended while the pass ran (FM.CampLook, FRV-1215)
     function FM.DataAfterPass()
         if FM.PassDue() or LateOnly() then Later() end
+        if FM.CampFollow then FM.CampFollow() end
     end
 
     -- The changes a pass that starts now reads (out.moved), and the last real one of them (out.movedReal). plan: it makes a
@@ -377,7 +379,7 @@ function FM.RowsSignature(now)
         sales = #sales .. "|" .. tostring(sales[#sales]), -- your sale mails
         recipes = FM.recipesVersion or 0,
         visits = FM.visitsVersion or 0,     -- vendors and trainers you opened (their prices, what they teach)
-        reputation = FM.reputationVersion or 0,
+        reputation = FM.ReputationVersion and FM.ReputationVersion() or 0, -- your standings and the route factions' values
         spec = FM.specVersion or 0,         -- the character's specializations (what it can learn)
         items = FM.itemsVersion or 0 }      -- what the client did not know of an item when the rows asked
     local settings = FM.GetSettings()

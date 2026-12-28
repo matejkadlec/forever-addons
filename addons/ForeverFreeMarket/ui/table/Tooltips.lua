@@ -282,7 +282,7 @@ local function PickTooltip(pick)
     -- the units it keeps for your other picks (FRV-722): its Expected counts them at what those save
     local keep = FM.PickKeepNote and FM.PickKeepNote(pick)
     if keep then Note(keep) end
-    local reasons = pick.reasons or {}
+    local reasons = FM.CampReasons(pick) -- (those of its crafting station as of now, FRV-1215)
     local skip = false
     for i, r in ipairs(reasons) do
         if r[1] == "h" or r[1] == "s" then skip = r[1] == "h" and r[3] == "conf" and ConfQuiet(pick, reasons, i) end
@@ -1155,25 +1155,22 @@ end
 -- The switches of Settings > Tooltips a row's tooltip reads (FRV-546, ui/RowTips.lua FM.RowTipView): its tab's; a row
 -- of the Watchlist, Favorites and Ignored lists its best use's tab's (an item in no tab: Items', for its Market lines)
 -- and on the Watchlist the Watchlist's own for its watch (the second value). The third: whether one of their sections
--- is on (none: no hover tooltip); the fourth: whether the switches leave something of it out (FRV-553). full: the full
--- tooltip (Shift held, a sticky window's All, row.stickyFull's click, a sticky window that would be empty)
+-- is on (none: no hover tooltip). full: the full tooltip (FRV-553: Shift held, a sticky window's All, row.stickyFull's
+-- click, a sticky window that would be empty)
 local function RowViews(tab, row, full)
     -- the Gear view of Favorites and Ignored (FRV-207) shows the Upgrades tab's tooltip: the master alone, as there
     if tab.upgrades then
         local view = FM.RowTipView("upgrades", full)
-        return view, nil, view.any, view.short
+        return view, nil, view.any
     end
     if tab.favs or tab.watch then
         local use = RowSource(row, tab)
         local view = FM.RowTipView(use and use.id or "database", full)
         local watch = tab.watch and FM.RowTipView("watch", full) or nil
-        -- an item in no tab shows only its note (FRV-551): Shift adds to it only the hints, or the note itself
-        local short = view.short
-        if not use then short = not (view.hints and view.any) end
-        return view, watch, view.any or (watch ~= nil and watch.any), short or (watch ~= nil and watch.short)
+        return view, watch, view.any or (watch ~= nil and watch.any)
     end
     local view = FM.RowTipView(tab.id, full)
-    return view, nil, view.any, view.short
+    return view, nil, view.any
 end
 
 -- A row's tooltip lines, the same for the hover tooltip and a sticky window (FRV-80): written into tip (GameTooltip
@@ -1415,15 +1412,13 @@ local function TabHints(tab, row)
     FM.HintLine(GameTooltip, FM.GuideHint("row.menu", nil, nil, tab), HINT_R, HINT_G, HINT_B)
 end
 
--- The tab's hints, and while the tooltip is shortened (short: RowViews' fourth) that Shift held shows it in full (FRV-553)
-local function RowHints(tab, row, short)
+-- One line, "Hold Shift to show details", and the tab's hints in its place while Shift is held (FRV-948)
+local function RowHints(tab, row)
     GameTooltip:AddLine(" ")
-    TabHints(tab, row)
-    if short and FM.RowTipShiftOn() and not FM.RowTipShiftHeld() then
-        FM.HintLine(GameTooltip, FM.GuideHint("row.shiftFull", nil, nil, tab), HINT_R, HINT_G, HINT_B)
-    end
+    if FM.RowTipShiftDown() then return TabHints(tab, row) end
+    FM.HintLine(GameTooltip, FM.GuideHint("row.shiftFull", nil, nil, tab), HINT_R, HINT_G, HINT_B)
 end
-FM.TableRowHints = function(row) RowHints(CurrentTab(), row) end -- for the tests (FRV-192)
+FM.TableRowHints = function(row) GameTooltip:AddLine(" ") TabHints(CurrentTab(), row) end -- the list, for the tests (FRV-192)
 
 -- The picks you hid whose time runs (FRV-193, FRV-627): { { key, e = { t, till } }, ... }, the next to come back first
 FM.TableHiddenPicks = function()
@@ -1486,13 +1481,13 @@ local function ShowRowTooltip(button)
     local tab = CurrentTab(ViewOf(button)) -- the tab of the list the row belongs to
     hover.button, hover.row, hover.upgrade = button, row, nil -- Shift pressed or released draws it again (FRV-553)
     -- Settings > Tooltips (FRV-546): no row tooltip while "Enable row tooltips" is off or every section the row would
-    -- show is off; Click hints off: no hints. Shift held with its checkbox on (FRV-553): the full tooltip, whatever
-    -- they say
+    -- show is off; Click hints off: neither the line about Shift nor the hints. Shift held with its checkbox on
+    -- (FRV-553): the full tooltip, whatever they say
     local full = FM.RowTipShiftHeld()
     if not (full or FM.RowTipsOn()) then return ShowRowCut(button, true) end
-    local view, watch, any, short = RowViews(tab, row, full)
+    local view, watch, any = RowViews(tab, row, full)
     if not any then return ShowRowCut(button, true) end
-    local hints = view.hints and function() RowHints(tab, row, short) end or nil
+    local hints = view.hints and function() RowHints(tab, row) end or nil
     if tab.upgrades then
         -- the item's own tooltip (Pawn's lines in it), the tab's lines, the hints; the worn item beside it with Shift
         FM.UpgradeRowTooltip(button, row, function()
@@ -1504,11 +1499,11 @@ local function ShowRowTooltip(button)
     end
     if tab.ahPage then
         -- a page of the Auction House window (FRV-938): the item's own tooltip at the window's right edge, the tab's lines under
-        -- it, the click hints only with Shift
+        -- it
         FM.AHItemTooltip(button, FM.AHRowItem(row), function(above)
             FM.RowTipWidth(GameTooltip)
             RowTooltipLines(GameTooltip, tab, row, view, watch, above)
-            if hints and FM.TableTipWanted("shift") then hints() end
+            if hints then hints() end
             ShowRowCut(button)
         end)
         return
@@ -1535,9 +1530,9 @@ function T.RowTipFollow()
 end
 
 -- Shift pressed or released while the pointer rests on a row (FRV-553): its tooltip drawn again, full or as the
--- switches say; with the checkbox off only on Upgrades and its Gear views and the Auction House pages, for the worn item
--- beside it and the pages' click hints (one handler for all, ui/Upgrades.lua has none), and on a row with a cut text,
--- for its whole text (FRV-793). Not while you type in the marketplace (a capital letter), as on hover
+-- switches say, its click hints or the line about Shift (FRV-948); with the checkbox and Click hints off only on Upgrades
+-- and its Gear views and the Auction House pages, for the worn item beside it (one handler for all), and on a row with a
+-- cut text, for its whole text (FRV-793). Not while you type in the marketplace (a capital letter), as on hover
 FM.On("MODIFIER_STATE_CHANGED", function(key)
     if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
     local button, row = hover.button, hover.row
@@ -1555,7 +1550,8 @@ FM.On("MODIFIER_STATE_CHANGED", function(key)
         return
     end
     local tab = CurrentTab(ViewOf(button))
-    if not (FM.RowTipShiftOn() or tab.upgrades or tab.ahPage or RowIsCut(button)) then return end
+    local hints = FM.RowTipsOn() and FM.GetSettings().rowTipHints ~= false
+    if not (hints or FM.RowTipShiftOn() or tab.upgrades or tab.ahPage or RowIsCut(button)) then return end
     if FM.TableTipWanted and not FM.TableTipWanted("hover") then return end
     GameTooltip:Hide() -- the worn item's tooltips go with it
     ShowRowTooltip(button)

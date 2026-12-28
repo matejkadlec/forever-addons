@@ -686,9 +686,10 @@ function Check.Plan(char, plan, out)
             for _, b in ipairs(p.frozen and p.frozenNeed and List(p.buys) or {}) do
                 invest = invest + (tonumber(List(p.frozenSpent)[b.key]) or 0) * (tonumber(b.top) or 0)
             end
-            count, need = count + 1, need + invest
+            -- (one that waits for its crafting station holds its gold back, it is no pick of the plan yet)
+            count, need = count + (p.waits and 0 or 1), need + invest
             deposits = deposits + (tonumber(p.deposit) or 0)
-            expected = expected + (tonumber(p.expected) or 0) * (none and tonumber(none.expected) or 1)
+            if not p.waits then expected = expected + (tonumber(p.expected) or 0) * (none and tonumber(none.expected) or 1) end
             -- the plan's own: also one frozen or accepted since the plan was made
             if not p.amountSet and not (p.frozen and p.frozenNeed) then own = own + invest end
             if p.frozen and p.frozenNeed then frozen = frozen + invest end

@@ -55,7 +55,7 @@ do
         end
         PP.P.rest = table_concat({ sources.n, tostring(PP.P.view.t), tostring(FM.RowsVersion and FM.RowsVersion()), FM.RowsStep and FM.RowsStep(PP.P.nowMinutes) or PP.P.nowMinutes, PP.P.today,
             tostring(PP.P.me), tostring(PP.P.level), tostring(PP.P.asOf), tostring(PP.P.formula), tostring(PP.P.dynamic),
-            tostring(FM.recipesVersion), tostring(FM.visitsVersion), tostring(FM.reputationVersion), tostring(FM.specVersion),
+            tostring(FM.recipesVersion), tostring(FM.visitsVersion), tostring(FM.ReputationVersion and FM.ReputationVersion()), tostring(FM.specVersion),
             tostring(FM.itemsVersion), tostring(FM.PlanSettings and FM.PlanSettings()) }, " ")
         return PP.P.rest
     end
@@ -314,7 +314,7 @@ local function LogPlan(all, around, one)
     end
     local parts, marks = {}, {}
     for i, p in ipairs(picks) do
-        marks[i] = (p.extra and "x" or "") .. ((p.amountSet or p.frozen) and "e" or (around and "r" or ""))
+        marks[i] = ((p.extra or p.waits) and "x" or "") .. ((p.amountSet or p.frozen) and "e" or (around and "r" or ""))
         parts[#parts + 1] = table_concat({ p.key, PlanKind(p), tostring(math_floor(p.batch or 0)), marks[i], p.listHours == 2 and "2" or nil }, ":")
     end
     local formula = PP.P.formula or "ppg"
@@ -443,12 +443,13 @@ local function Finish(p)
     p.trial, p.cand = nil, nil
 end
 
--- The plan's number of picks: its rows without those out of scope and the completed ones (FRV-626). Alone for a pick you
+-- The plan's number of picks: its rows without those out of scope, the completed ones (FRV-626) and yours that wait for their
+-- crafting station (FRV-1215). Alone for a pick you
 -- unfroze: its gold and Expected wait for the next plan, the number follows the rows at once (FRV-1018)
 function FM.CountPicks(out)
     local n = 0
     for _, p in ipairs(out.picks or EMPTY) do
-        if not p.extra and not p.done then n = n + 1 end
+        if not (p.extra or p.waits or p.done) then n = n + 1 end
     end
     out.pickPlan = n
 end
@@ -456,7 +457,8 @@ end
 -- The plan's totals for the summary line: its picks, the gold they need, the deposits of their listings (FRV-250) and
 -- the sum of their Expected; a completed pick (FRV-626) is none of them. pickFrozenNeed: the part of the gold your
 -- frozen and accepted picks need (over the budget: the red line under the plan, FRV-627). A unit one pick makes and
--- another uses counts once (FRV-722, trade/PickLinks.lua); pickLinked: the links they were summed up with
+-- another uses counts once (FRV-722, trade/PickLinks.lua); pickLinked: the links they were summed up with. One of yours that
+-- waits for its crafting station (FRV-1215) holds its gold back and brings nothing yet
 local function Totals(out)
     local need, frozen, deposits, expected = 0, 0, 0, 0
     FM.LinksStale()
@@ -467,7 +469,7 @@ local function Totals(out)
             need = need + own
             if p.frozen then frozen = frozen + own end
             deposits = deposits + deposit
-            expected = expected + earns
+            if not p.waits then expected = expected + earns end
         end
     end
     out.pickLinked = FM.LinksText(links)
@@ -495,6 +497,7 @@ function FM.CampRemark(picks)
     if not FM.AddCampNotes then return end
     local ok, err = pcall(FM.AddCampNotes, picks, FM.CampCooldownLeft)
     if ok and FM.StationTimeNotes then ok, err = pcall(FM.StationTimeNotes, picks) end -- your own that take longer (FRV-1004)
+    if ok then ok, err = pcall(FM.CampLaterNotes, picks) end -- those that wait for their station (FRV-1215)
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end
 
@@ -502,10 +505,11 @@ end
 -- reads their numbers and the plan's totals; a count set by hand is never less than the picks it has now
 function FM.NumberPicks(out)
     out.pickRank, out.pickExtra = {}, {}
+    FM.CampLast(out.picks)
     for i, p in ipairs(out.picks) do
         p.rank = i
         out.pickRank[p.key] = i
-        if p.extra then out.pickExtra[p.key] = true end
+        if p.extra or p.waits then out.pickExtra[p.key] = true end
     end
     FM.CampRemark(out.picks)
     FM.PicksOnlyWith(out.picks)
