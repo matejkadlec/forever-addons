@@ -23,6 +23,8 @@
 --     less than the quote, and so is Bought on the Profit tab; a line whose mails add up to it stays, a line never goes
 --     up, and one whose mails are not sure (two purchases near each other without theirs, a part of the mails read)
 --     stays at its quote
+--   * FRV-1214: two purchases of one item within minutes, both for less than their quotes: each is at the only mail near it of
+--     exactly its units, as long as no other purchase could have that mail
 -- The AH is the shared test AH (lib/test_ah.lua); the in-game test checks a real purchase.
 
 local H = require("harness")
@@ -549,6 +551,36 @@ H.test("purchases: a mail that could be either of two purchases' changes neither
     H.same(Totals(r), { 160, 150 }, "two purchases without their mail, one mail: both quotes stay")
     Read({ { "Murloc Eye", 1, 88, 30 }, { "Murloc Eye", 1, 150, 60 } })
     H.same(Totals(r), { 88, 150 }, "the second one's own mail read: the other mail is the first one's")
+end)
+
+H.test("purchases: two purchases of one item within minutes, both for less, each get their own mail's total (FRV-1214)", function()
+    local _, r, Buy, Read = Mailbox()
+    Buy(EYE, 5, 500)
+    Buy(EYE, 10, 1000, 60)
+    Read({ { "Murloc Eye", 5, 400, 0 }, { "Murloc Eye", 10, 900, 60 } })
+    H.same(Totals(r), { 400, 900 }, "told apart by their units")
+    -- the second one's mail comes with a later read
+    _, r, Buy, Read = Mailbox()
+    Buy(EYE, 5, 500)
+    Buy(EYE, 10, 1000, 60)
+    Read({ { "Murloc Eye", 5, 400, 0 } })
+    H.same(Totals(r), { 500, 1000 }, "5 of 10 units could be a part of the other one's: unsure")
+    Read({ { "Murloc Eye", 5, 400, 0 }, { "Murloc Eye", 10, 900, 60 } })
+    H.same(Totals(r), { 400, 900 }, "both read")
+end)
+
+H.test("purchases: two purchases of the same units within minutes stay at their quotes while their mails are unsure (FRV-1214)", function()
+    local _, r, Buy, Read = Mailbox()
+    Buy(EYE, 5, 500)
+    Buy(EYE, 5, 520, 60)
+    Read({ { "Murloc Eye", 5, 400, 0 } })
+    H.same(Totals(r), { 500, 520 }, "one mail, either's")
+    Read({ { "Murloc Eye", 5, 400, 0 }, { "Murloc Eye", 5, 410, 60 } })
+    H.same(Totals(r), { 500, 520 }, "two mails, each either's")
+    -- a third of other units beside them is sure of its own
+    Buy(EYE, 12, 1200, 120)
+    Read({ { "Murloc Eye", 5, 400, 0 }, { "Murloc Eye", 5, 410, 60 }, { "Murloc Eye", 12, 1100, 120 } })
+    H.same(Totals(r), { 500, 520, 1100 }, "the third one's mail is nobody else's")
 end)
 
 H.test("purchases: a mail dearer than the quote, or of other units, far off or of another item, changes no line (FRV-914)", function()

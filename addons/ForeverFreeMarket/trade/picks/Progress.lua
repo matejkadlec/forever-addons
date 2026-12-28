@@ -9,6 +9,7 @@ local ipairs = ipairs
 local tonumber = tonumber
 local math_floor = math.floor
 local math_ceil = math.ceil
+local math_huge = math.huge
 local math_max = math.max
 local math_min = math.min
 local string_format = string.format
@@ -228,13 +229,178 @@ local function BoughtFor(pick, key, planAt, logged, upTo)
     return total
 end
 
+---------------------------------------------------------------- a vendor's material several picks need (FRV-1212)
+-- The 9 Salt bought for one accepted pick went to another, accepted before it, and nothing said so: it still
+-- read "buy 9 Salt". So a pick names who else buys the item and who got what was bought, and units of the item no pick has
+-- are not bought again.
+
+-- What a pick buys of an item at a vendor and what of that was bought for it so far (upTo: before then)
+local function AtVendor(p, key, upTo)
+    local vendorKey, planned = FM.VendorKey(key), 0
+    for _, b in ipairs(FM.SharedBuys(p)) do
+        if b.key == vendorKey then planned = planned + (tonumber(b.ah) or 0) end
+    end
+    if planned <= 0 then return 0, 0 end
+    local bought = p.kind == "vendor" and FM.VendorFlipBought(p, upTo) or BoughtFor(p, vendorKey, p.planAt, true, upTo)
+    return planned, math_min(planned, bought)
+end
+
+-- The units of an item a pick buys at a vendor again, as those it had are not there any more (FRV-739, FM.PickLost)
+local function AgainAt(p, key)
+    for _, e in ipairs(FM.PickLost(p)) do
+        if e.key == key and e.vendor then return e.n end
+    end
+    return 0
+end
+
+-- Of the units a pick still buys of an item at a vendor (left), those it need not: units in your bags, bank and mail no pick
+-- has a claim on, whatever the vendor log says, and those its crafts took of such units (links.spare, trade/PickLinks.lua).
+-- First each pick what its own crafts do not need, then the picks in the order they take what is bought (the first accepted
+-- first, FM.FrozenBoughtFor), so no unit counts for two and none moves on when its line reaches the log. None while
+-- your bags, bank or mail are not read, with "Exclude stock for crafting", of an item a pick buys at the AH, crafts or lists
+-- too, nor of units a hidden pick, a crafting station or a pick of another character has (what you buy is shared over all)
+local function SpareFor(pick, key, left)
+    local links = FM.PlanLinks()
+    local spare = links.spare and links.spare[key]
+    local n = spare and spare.n or 0
+    if n <= 0 or left <= 0 then return 0 end
+    for _, p in ipairs(FM.trade.picks) do
+        if p.key == key and not p.extra then return 0 end
+    end
+    local served = {}
+    for _, p in ipairs(links.order) do
+        served[p.key] = true
+        if FM.CraftsLeft(p, key) > 0 then return 0 end
+        for _, e in ipairs(type(p.purchases) == "table" and p.purchases or EMPTY) do
+            if e.key == key and (e.ah or 0) > 0 then return 0 end
+        end
+        for _, s in ipairs(type(p.stations) == "table" and p.stations or EMPTY) do
+            for _, m in ipairs(FM.StationMats(p, s, true) or EMPTY) do
+                if m.key == key then n = n - m.have end
+            end
+        end
+    end
+    for _, p in ipairs(FM.SharingPicks(FM.trade.picks)) do
+        if (p.frozen or not (p.extra or p.spent)) and not served[p.key] and not p.doneAt and not FM.PickDone(p) then
+            -- (another character's own units are not among yours, unless the plan counts the stock of all)
+            local stock = (links.allStock or not p.char or p.char == FM.PlayerName()) and FM.PickNeeds(p, key) or 0
+            n = n - stock - select(2, AtVendor(p, key))
+        end
+    end
+    local own, order = {}, {}
+    for i, p in ipairs(links.order) do
+        own[p] = math_max(0, math_min(n, spare[p] or 0))
+        n, order[i] = n - own[p], { p = p, i = i, no = p.frozen and (tonumber(p.frozenNo) or 0) or math_huge }
+    end
+    table_sort(order, function(a, b)
+        if a.no ~= b.no then return a.no < b.no end
+        return a.i < b.i
+    end)
+    for _, o in ipairs(order) do
+        local p = o.p
+        local planned, bought = AtVendor(p, key)
+        local more = math_max(0, math_min(n, planned - bought - own[p]))
+        if p == pick then return math_min(left, own[p] + more) end
+        n = n - more
+    end
+    return 0
+end
+
+-- What a pick of the plan shown has in common with the others of an item it buys at a vendor: { left = the units it still
+-- buys, with = { { p, n = units }, ... } the other picks of its character that still buy it there, all = the units with theirs,
+-- went = what was bought since its plan and went to others, while it still buys some, wait = the other picks that still buy it,
+-- of any character, got = what was bought since the plan of one of those and went to it }; nil for nothing in common. What a
+-- pick buys again (FRV-739) counts as still to buy
+function FM.VendorShared(pick, key)
+    if type(pick) ~= "table" or type(pick.planAt) ~= "number" or pick.extra or FM.PickDone(pick) then return nil end
+    local planned, bought = AtVendor(pick, key)
+    local again = AgainAt(pick, key)
+    if planned + again <= 0 then return nil end
+    local inPlan, hidden = {}, FM.HiddenPicks and FM.HiddenPicks() or EMPTY
+    for _, p in ipairs(FM.trade and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
+        inPlan[p] = not p.extra and not p.hiddenNow and not hidden[p.key]
+    end
+    if not inPlan[pick] then return nil end
+    local s = { with = {}, went = {}, wait = {}, got = 0 }
+    s.left = planned - bought - SpareFor(pick, key, planned - bought) + again
+    s.all = s.left
+    for _, p in ipairs(FM.SharingPicks(FM.trade.picks)) do
+        if p.key ~= pick.key and (p.frozen or p.spent or inPlan[p]) then
+            local its, has = AtVendor(p, key)
+            local left = inPlan[p] and not FM.PickDone(p) and its - has or 0
+            left = left - SpareFor(p, key, left) + (inPlan[p] and AgainAt(p, key) or 0)
+            if left > 0 then
+                s.wait[#s.wait + 1] = { p = p, n = left }
+                if p.char == pick.char then s.with[#s.with + 1], s.all = s.wait[#s.wait], s.all + left end
+                if bought > 0 then s.got = math_max(s.got, bought - select(2, AtVendor(pick, key, tonumber(p.planAt) or tonumber(p.goalFrom)))) end
+            end
+            local n = has > 0 and s.left > 0 and has - select(2, AtVendor(p, key, pick.planAt)) or 0
+            if n > 0 then s.went[#s.went + 1] = { p = p, n = n, inPlan = inPlan[p] or false } end
+        end
+    end
+    return (s.wait[1] or s.went[1]) and s or nil
+end
+
+-- "pick #3", "picks #3 and #5"; a pick that is not in the plan shown any more by its item
+local function PickNumbers(list)
+    local nums, names = {}, {}
+    for _, e in ipairs(list) do
+        if e.p.rank and e.inPlan ~= false then nums[#nums + 1] = "#" .. e.p.rank else names[#names + 1] = Name(e.p.key) end
+    end
+    if nums[1] then
+        table.insert(names, 1, (nums[2] and "picks " or "pick ") .. table_concat(nums, ", ", 1, math_max(1, #nums - 1)) .. (nums[2] and " and " .. nums[#nums] or ""))
+    end
+    return table_concat(names, ", ")
+end
+
+-- The same in a buy step, behind the item's name: " (18 with pick #3)", " (9 went to pick #3)"; "" for nothing in common
+local function SharedText(s)
+    local bits, went = {}, 0
+    for _, e in ipairs(s and s.went or EMPTY) do went = went + e.n end
+    if went > 0 then bits[1] = Count(went) .. " went to " .. PickNumbers(s.went) end
+    if s and s.with[1] then bits[#bits + 1] = Count(s.all) .. " with " .. PickNumbers(s.with) end
+    return bits[1] and " (" .. table_concat(bits, ", ") .. ")" or ""
+end
+
+-- The same as the notes under the material in the pick's tooltip, a list of lines: "9 Salt went to pick #3 (Comfortable
+-- Leather Hat), buy 9 more", "buy 18 in all with pick #3 (...)"; on the pick that got them: "9 Salt went to this pick, buy 9 for
+-- pick #6 (Barbaric Bracers)"
+function FM.VendorSharedNotes(pick, key)
+    local s, notes = FM.VendorShared(pick, key), {}
+    if not s then return notes end
+    local function Who(e)
+        local name = Name(e.p.key)
+        return e.p.rank and e.inPlan ~= false and string_format("pick #%d (%s)", e.p.rank, name) or name
+    end
+    local with, went, wait, waits = {}, {}, {}, 0
+    for i, e in ipairs(s.with) do with[i] = Who(e) end
+    for i, e in ipairs(s.wait) do wait[i], waits = Who(e), waits + e.n end
+    for i, e in ipairs(s.went) do went[i] = Count(e.n) .. (i == 1 and " " .. Name(key) .. " went" or "") .. " to " .. Who(e) end
+    if went[1] then notes[1] = table_concat(went, ", ") .. ", buy " .. Count(s.left) .. " more" end
+    if with[1] and s.left > 0 then
+        notes[#notes + 1] = string_format("buy %s in all with %s", Count(s.all), table_concat(with, " and "))
+    elseif s.left <= 0 and wait[1] and s.got > 0 then
+        notes[#notes + 1] = string_format("%s %s went to this pick, buy %s for %s", Count(s.got), Name(key), Count(waits), table_concat(wait, " and "))
+    end
+    return notes
+end
+
+-- The first notes under a material in a pick's tooltip, each { text }: while it buys some of it at a vendor (buys) the nearest
+-- vendors, at most `most` (FRV-650), then what other picks buy of it there
+function FM.VendorNotes(pick, key, buys, most)
+    local notes, text, count = {}, FM.VendorsText(key, pick.char, most)
+    if buys and text then notes[1] = { (count > 1 and "nearest vendors: " or "vendor: ") .. text } end
+    for _, note in ipairs(FM.VendorSharedNotes(pick, key)) do notes[#notes + 1] = { note } end
+    return notes
+end
+
 -- What a craft pick's plan buys and what of it this character bought since the plan was made: a list of { key, ah, vendor
 -- = the units still to buy at the AH and at a vendor, top, bought = the units bought }, in the plan's order; the second
 -- result: whether anything was bought. The AH's from the purchase log (FM.BoughtSince, shared out over the plan's picks
 -- in their order: BoughtFor), a vendor's the same way, whichever vendor sold them (FRV-634, FRV-648). linked = the units
 -- it takes from your other picks, which it does not buy (FRV-722). lost = those among them it buys again, as they are not
--- in your bags, bank or mail any more (FRV-739, FM.PickLost), also of an item its plan buys none of. nil for a pick that
--- buys nothing
+-- in your bags, bank or mail any more (FRV-739, FM.PickLost), also of an item its plan buys none of. yours = units it need not
+-- buy at a vendor: some no pick has a claim on are there (FRV-1212, SpareFor). nil for a pick that buys nothing
 function FM.PickPurchases(pick)
     if type(pick) ~= "table" or type(pick.planAt) ~= "number" then return nil end
     local list, changed, lost = {}, false, {}
@@ -245,14 +411,17 @@ function FM.PickPurchases(pick)
         local ah = math_max(0, ahPlan - (ahPlan > 0 and BoughtFor(pick, e.key, pick.planAt) or 0))
         local vendor = math_max(0, vendorPlan - (vendorPlan > 0 and BoughtFor(pick, FM.VendorKey(e.key), pick.planAt, true) or 0))
         local bought = ahPlan - ah + vendorPlan - vendor
+        local yours = SpareFor(pick, e.key, vendor)
+        vendor = vendor - yours
         local again, top = lost[e.key], e.top
         if again then
             if again.vendor then vendor = vendor + again.n else ah, top = ah + again.n, again.top end
             lost[e.key] = nil
         end
         local linked = ah > 0 and math_min(ah, FM.LinkedUnits(pick, e.key)) or 0
-        changed = changed or bought > 0 or linked > 0 or again ~= nil
-        list[i] = { key = e.key, ah = ah - linked, vendor = vendor, top = top, bought = bought, linked = linked, lost = again and again.n or 0 }
+        changed = changed or bought > 0 or linked > 0 or yours > 0 or again ~= nil
+        list[i] = { key = e.key, ah = ah - linked, vendor = vendor, top = top, bought = bought, linked = linked, lost = again and again.n or 0,
+            yours = yours }
     end
     for _, e in ipairs(lost) do
         if lost[e.key] then
@@ -268,16 +437,17 @@ end
 -- The buy step of a craft pick as it is now (review round 1): the plan's purchases less what was bought since
 -- (FM.PickPurchases), "buy 31 more Heavy Leather up to 2s 75c", "buy 12 more Silken Thread at ..." (FRV-634); tools as
 -- planned. nil for the step as planned: nothing was bought since, and its first purchase names no vendor (the one
--- nearest to you is asked each time, so a frozen pick's follows a Refresh too, FRV-650); "bought the materials" and true
--- when nothing is left to buy at the AH or a vendor; "" when all it would buy comes from your other picks (FRV-722: its
--- step before says so). A purchase is in your mail until you take it out: this step counts
+-- nearest to you is asked each time, so a frozen pick's follows a Refresh too, FRV-650); one other picks buy there too says so,
+-- "buy 9 Salt (18 with pick #3) at ..." (FRV-1212, FM.VendorShared); "bought the materials" and true
+-- when nothing is left to buy at the AH or a vendor, "have the materials" when units of yours no pick has are all it needs; ""
+-- when all it would buy comes from your other picks (FRV-722: its step before says so). A purchase is in your mail until you take it out: this step counts
 -- it at once, and a plan made again holds it from then on (FRV-309: its take step names it, and the new plan's purchases
 -- since start after it: no unit counts twice)
 function FM.PickBuyStep(pick)
     local all, changed = FM.PickPurchases(pick)
-    local list, bought = {}, false
+    local list, bought, yours = {}, false, false
     for _, e in ipairs(all or EMPTY) do
-        bought = bought or e.bought > 0
+        bought, yours = bought or e.bought > 0, yours or (e.yours or 0) > 0
         if e.ah + e.vendor > 0 then list[#list + 1] = e end
     end
     local first = list[1]
@@ -285,10 +455,11 @@ function FM.PickBuyStep(pick)
     local tools = pick.buyTools or pick.toolsToBuy or EMPTY -- (its station has a step of its own, FRV-740)
     if not first then
         if tools[1] then return "buy " .. table_concat(tools, ", "), false end
-        return bought and "bought the materials" or "", true
+        return bought and "bought the materials" or yours and "have the materials" or "", true
     end
-    local text = BuyText(first, pick.char)
-    if first.bought > 0 then text = text:gsub("^buy (%S+)", "buy %1 more", 1) end
+    local shared = first.vendor > 0 and FM.VendorShared(pick, first.key) or nil
+    local text = BuyText(first, pick.char, SharedText(shared))
+    if first.bought > 0 or (first.yours or 0) > 0 or shared and shared.went[1] then text = text:gsub("^buy (%S+)", "buy %1 more", 1) end
     local more = #list - 1 + #tools
     return text .. (more > 0 and string_format(" (+%d more)", more) or ""), false
 end

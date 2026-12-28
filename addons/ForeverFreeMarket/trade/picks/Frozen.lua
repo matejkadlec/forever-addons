@@ -791,12 +791,73 @@ function FM.FrozenListed(key, top, p)
     return math_max(0, listed - (PP.P.used[key] or 0))
 end
 
+-- The units of a ladder at or under a price (nil: at any)
+local function UnitsTo(ladder, top)
+    local n = 0
+    for _, level in ipairs(type(ladder) == "table" and ladder or EMPTY) do
+        if top and level[1] > top then break end
+        n = n + level[2]
+    end
+    return n
+end
+
+-- The units you took off an item's listings since a time: your purchases, for whichever pick, one that waits for the server's
+-- answer too. search: the AH search of that time (an entry of FM.live), which knows a purchase of its own second when it went
+-- out after it
+local function TakenSince(key, at, search)
+    if search and search.sent and FM.ListingsOld and not FM.ListingsOld(key, nil, search) then at = at + 1 end
+    return (FM.BoughtSince and FM.BoughtSince(key, at) or 0) + (FM.ItemBoughtSince and FM.ItemBoughtSince(key, at) or 0)
+        + (FM.SnipeInFlight and FM.SnipeInFlight(key) or 0)
+end
+
+-- What the AH lists now for an entry of a pick's frozenShort (FRV-1210): by the newest AH search of the item since the plan's
+-- snapshot, else by the snapshot, less what you bought since. The first part of a longer answer tells all only under its
+-- dearest price; above that it lists at least so many. An entry without a time (t): its number as it is
+local function ShortListed(s)
+    local listed = tonumber(s.listed) or 0
+    if not s.t then return listed end
+    local live, part = FM.FlipLive(s.key, s.t), FM.FlipPartial(s.key, s.t)
+    if live then
+        listed = UnitsTo(live.ladder, s.top) - TakenSince(s.key, live.t, live)
+    else
+        listed = listed - TakenSince(s.key, s.t)
+    end
+    if part then
+        local n = UnitsTo(part.ladder, s.top) - TakenSince(s.key, part.t, part)
+        listed = s.top and s.top < part.upTo and n or math_max(listed, n)
+    end
+    return math_max(0, listed)
+end
+
+-- What a frozen pick can no longer buy now (FRV-1210): { { key, left = the units it still buys, the number Buying shows
+-- (FM.PickBuysOf), listed = those the AH has for it (ShortListed, less what the frozen picks before it still buy), top }, ... }
+-- of the purchases its last plan found short (pick.frozenShort); nil when the AH has the rest, or nothing is left to buy
+function FM.FrozenShortNow(pick)
+    local short = type(pick) == "table" and pick.liveState ~= "confirmed" and pick.frozenShort
+    if type(short) ~= "table" then return nil end
+    local list = {}
+    for _, s in ipairs(short) do
+        local left = FM.PickBuysOf(pick, s.key)
+        if left > 0 then
+            local others = 0
+            for _, p in ipairs((s.others or 0) > 0 and FM.trade and FM.trade.picks or EMPTY) do
+                if p.key == pick.key then break end
+                if p.frozen and not p.extra and not p.hiddenNow then others = others + FM.PickBuysOf(p, s.key) end
+            end
+            local listed = math_max(0, ShortListed(s) - math_min(others, s.others or 0))
+            if left > listed then list[#list + 1] = { key = s.key, left = left, listed = listed, top = s.top } end
+        end
+    end
+    return list[1] and list or nil
+end
+
 -- A frozen pick takes what it still needs from the pass first (FM.ComputePicks, before the plan's own picks): its gold
 -- (frozenNeed) and its listing's deposit, the AH units it still buys (the plan's other picks buy from the listings
 -- after them; none dearer than its "up to" price, which it never buys: these are the others', FRV-1030), your units its
 -- crafts left to make use and those bought for it (they wait in your bags or mail for it) as far as you hold them
 -- (FM.FrozenNeeds), the units of its item it lists and the tools it buys. frozenShort: its AH purchases with fewer units
--- listed at its "up to" price than it still buys, { key, left, listed, top }. Returns the entries of P.taken it added (their
+-- listed at its "up to" price than it still buys, { key, left, listed = the snapshot's units at that price, t = its time, others =
+-- those of them the frozen picks before it take (nil: none), top }; what is short now: FM.FrozenShortNow. Returns the entries of P.taken it added (their
 -- rank is set to its place when it takes it).
 -- P.frozenTook[its item] = { used, stock = the listings and units of yours it takes, wants = its AH purchases, { key, n, top }
 -- each }: FM.ReserveLinks puts them right with the links, and the plan keeps them for an amount edited later.
@@ -813,9 +874,11 @@ function FM.FrozenTake(p, was, stock)
         local now = math_max(0, math_floor(tonumber(b.now) or left))
         if (b.keep or 0) > 0 then apply.stock[b.key] = (apply.stock[b.key] or 0) + b.keep end
         local listed = FM.FrozenListed(b.key, b.top, p) -- after what the frozen picks before it buy
-        if listed < now then
+        local others = PP.P.used[b.key] or 0
+        local s = { key = b.key, left = now, listed = UnitsTo(Ladder(b.key), b.top), t = PP.P.view.t, others = others > 0 and others or nil, top = b.top }
+        if ShortListed(s) - others < now then
             short = short or {}
-            short[#short + 1] = { key = b.key, left = now, listed = listed, top = b.top }
+            short[#short + 1] = s
         end
         local had = apply.used[b.key] or 0
         apply.used[b.key] = had + math_min(left, math_max(0, listed - had))

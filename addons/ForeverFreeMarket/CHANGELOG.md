@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.247.1
+
+- **Picks:** the red note on an accepted or frozen pick ("only 28 of 40 listed at its price") counts what the pick still has to buy now, the same number Buying shows. It goes at once when all is bought, takes your purchases off the listings too, and follows a newer search of the item. Until now it kept the numbers of the last plan, so it could say that too few are listed of a material you had already bought
+- **Picks:** when several picks need the same material from a vendor, each says how many to buy for all of them: "buy 9 Salt (18 with pick #3)". When what you bought went to another pick first, both picks say so in their tooltips, and the step reads "buy 9 more Salt (9 went to pick #3)"
+- **Picks:** units of a vendor's material in your bags that no pick has are used before a pick asks you to buy more
+- **What you paid:** two purchases of the same item within a few minutes that both cost less than their quotes now each get the price from their own mail
+
 ## 1.247.0
 
 - **Selling:** a right-click on an item in your bags at the Auction House now always opens Selling with the item selected and its price checked, also when one of Blizzard's own pages showed. Until now Blizzard's Sell page stayed in front then, with a price made from what a vendor pays. It still opens for items Selling can't list, when Selling is switched off, and for an item you drag onto it

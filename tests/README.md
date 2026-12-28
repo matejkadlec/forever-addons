@@ -766,7 +766,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
   - FRV-638: learned recipes only the profession window lists
   - a learned recipe telling that a pick is accepted (FRV-626)
 - `vendorrep_test.lua`: FRV-409: a vendor price seen at Honored or not converted for the logged-in character's own reaction, its recording at a merchant, the five-field `vendorSeen` lines, old lines read as saved and never rewritten, `/ffm forget` dropping the new fields
-- `vendorsteps_test.lua`: FRV-634, FRV-648: vendor purchases shared among the picks, whichever vendor sold them, in the step and the tooltip
+- `vendorsteps_test.lua`: FRV-634, FRV-648: vendor purchases shared among the picks, whichever vendor sold them, in the step and the tooltip; FRV-1212: picks that share a vendor's material name the total and who got what was bought, units there no pick has are used first
 - `view_test.lua`
   - a held plan keeping its dynamic count (FRV-268)
   - the view of one item from the latest scan (`FM.ParseFps`, the source `FM.FpView` carries) and when the table plans again (`FM.EnsureTrade`, the listings version a pass stores)

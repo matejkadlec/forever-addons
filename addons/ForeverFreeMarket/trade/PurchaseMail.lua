@@ -350,8 +350,11 @@ end
 -- arrives: units listed cheaper in between make it take less, and only the won mail says so. Then its line gets the mail's
 -- total, and so do its units on their way into your pool (FM.PoolPaid). A line is set only where its mails are sure:
 --   1. a purchase whose mail, or mails (FM.SplitMails), add up to its own total has them, and its line stays
---   2. of what is left, a line is set when it is the only purchase of the item near it without its mails, and the mails near
---      it that no purchase has hold exactly its units, for less than its total
+--   2. of what is left, a line is set to a mail of exactly its units for less than its total, when that is the only such mail
+--      near it and no other purchase near that mail can have it: none of the same units, and none of more units without a mail
+--      of its own, which it could be a part of (FRV-1214: two purchases of one item within minutes, both for less)
+--   3. then a line is set when it is the only purchase of the item near it without its mails, and the mails near it that no
+--      purchase has hold exactly its units, for less than its total
 -- Everything else stays at its quote until a later read logs another mail of the item: the rest of a purchase's mails can be
 -- behind the ones the inbox shows. A line never goes up: no mail in the maintainer's log was dearer than its quote
 local PAID_MATCH = 4 * 60 -- a purchase's mail is sent within this of its line
@@ -380,6 +383,31 @@ local function PaidLess(lines, mails)
         end
     end
     local less = {}
+    -- the only mail no purchase has that holds exactly a line's units for less, near it; nil without one or with several
+    local function OwnMail(l)
+        local own
+        for _, m in ipairs(mails) do
+            if not m.taken and m.qty == l.qty and m.money > 0 and m.money < l.total and math.abs(m.sent - l.t) <= PAID_MATCH then
+                if own then return nil end
+                own = m
+            end
+        end
+        return own
+    end
+    for _, l in ipairs(lines) do
+        local m = not l.mailed and OwnMail(l) or nil
+        for _, o in ipairs(m and lines or {}) do
+            if o ~= l and not o.mailed and math.abs(o.t - m.sent) <= PAID_MATCH
+                and (o.qty == l.qty or o.qty > l.qty and not OwnMail(o)) then
+                m = nil
+                break
+            end
+        end
+        if m then
+            m.taken, l.mailed, l.paid = true, true, m.money
+            less[#less + 1] = l
+        end
+    end
     for _, l in ipairs(lines) do
         local alone, qty, money = not l.mailed, 0, 0
         for _, o in ipairs(lines) do

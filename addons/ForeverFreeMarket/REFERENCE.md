@@ -3028,7 +3028,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         yours: a red note behind its buy step ("only 12 of 40 listed at its price") and in its tooltip ("The AH lists
         only 12 of the 40 Heavy Leather it still buys up to 2s 75c: it can no longer be carried out as planned."). You
         decide: buy what is there, wait, or Unfreeze it for a plan of now. Its status icon reads a newer scan's price, as
-        a held plan's does.
+        a held plan's does. Since 1.247.1 (FRV-1210, `FM.FrozenShortNow`) both numbers are as of now: the units the pick
+        still buys, Buying's number, against those the newest AH search of the item since the plan lists at its price, else
+        the plan's snapshot, less what you bought since for whichever pick and what the frozen picks before it still buy (80 to buy, 68
+        listed, 40 bought since: "only 28 of 40"). Nothing left to buy, or enough listed again: no note, without a new
+        plan. Until 1.247.0 it kept the numbers of the last plan, also once all was bought.
       * **Unfreeze this plan** gives it back to the plan: it stays as shown until the next one (1.175, FRV-673; until
         1.174 Auto-refresh on made one at once), which chooses it as any other (one Auto-refresh makes keeps a craft's
         target and what you crafted of it). A completed pick you unfreeze counts among the plan's picks again at once, its
@@ -3552,6 +3556,18 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     lists the three nearest under what is still to buy at a vendor ("nearest vendors: ...", only the nearest with
     Extended Materials tooltip off). A recipe's vendor (Learn, a learn step, a Blueprint) is the one of its way to learn,
     as before
+  * **Picks that share a vendor's material** (1.247.1, FRV-1212; `FM.VendorShared`, `FM.VendorSharedNotes`,
+    `trade/picks/Progress.lua`): what you buy goes to the pick frozen or accepted first, then in the plan's order, so 9 Salt
+    bought for pick #6 can all be pick #3's. Now the picks say it. A pick that shares the item names the total in its step,
+    "buy 9 Salt (18 with pick #3) at ...", and the pick in its tooltip, "buy 18 in all with pick #3 (Comfortable Leather
+    Hat)". Once some went to another pick: "buy 9 more Salt (9 went to pick #3) at ...", in the tooltip "9 Salt went to
+    pick #3 (Comfortable Leather Hat), buy 9 more", and on pick #3 "9 Salt went to this pick, buy 9 for pick #6 (Barbaric
+    Bracers)". A pick that left the plan is named by its item. The total is of one character's picks; who got what names
+    another character's too, as your purchases are shared over all. Units a pick has to buy again (One unit, one pick below)
+    count in the total.
+    Units there (bags, bank, mail) that no pick has a claim on are used before a pick buys at the vendor, whatever the
+    vendor log says, each for one pick: "9 of yours, buy 9 more". None while your bags, bank or mail are not read, with
+    "Exclude stock for crafting", or for an item a pick buys at the AH, crafts or lists too (One unit, one pick below)
   * What you crafted counts toward a pick (1.45, FRV-104; `FM.PickProgress`, `FM.CraftedSince` in trade/Crafts.lua):
     a craft pick's Make is its plan's target, and the units of its item its character (another one for a pick of that
     one's recipe, "On Bankalt: ...", since 1.225.8, FRV-892) crafted since the plan was
@@ -8159,7 +8175,10 @@ Picks skip).
   quote, or what the AH took when the purchase's won mail says less (1.245.13, FRV-914, `FM.BuysPaid`). Each read of the
   inbox that logs a won mail looks at that item's purchases and mails of the character around it: a purchase with a mail
   of its own units and total sent within 4 minutes, or with several mails that add up to them, has its mail and stays; of
-  the others a line gets the sum of the mails within 4 minutes that no purchase has when they hold exactly its units for
+  the others a line gets the only mail within 4 minutes of exactly its units for less, unless another purchase near that mail
+  could have it: one of the same units, or one of more units without such a mail of its own (1.247.1, FRV-1214: two purchases
+  of one item within minutes, both for less, until then stayed at their quotes). Then a line gets the sum of the mails within
+  4 minutes that no purchase has when they hold exactly its units for
   less, and when no other purchase without its mail lies within 8 minutes. Otherwise it stays at its quote until another
   mail of the item is read, and a line never goes up. Lines whose mails were read before 1.245.13 stay as they are (on the
   maintainer's saved variables of 2026-12-22 two of 1,548 lines, 1g 57s 32c together). Mended once per

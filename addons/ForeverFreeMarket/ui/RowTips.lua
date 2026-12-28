@@ -826,8 +826,10 @@ local function PlanParts(e, left, links, key)
     if taken and not bits[1] and (e.own or 0) > 0 then bits[1] = string_format("none of your %s (%s)", Count(e.own), taken) end
     local ah, vendor, more, top, unit, pct = e.ah or 0, e.vendor or 0, "", e.top, e.vendorUnit, tonumber(e.barterPct)
     for _, l in ipairs(links or {}) do bits[#bits + 1] = Count(l.n) .. " " .. FM.LinkSource(l) end
-    if left and (left.bought > 0 or links or gone) then
+    local yours = left and left.yours or 0 -- units there no pick has, in place of buying them (FRV-1212)
+    if left and (left.bought > 0 or yours > 0 or links or gone) then
         if left.bought > 0 then bits[#bits + 1], more = "bought " .. Count(left.bought), " more" end
+        if yours > 0 then bits[#bits + 1], more = Count(yours) .. " of yours", " more" end
         ah, vendor, top = left.ah, left.vendor, left.top or top
     end
     if ah > 0 then bits[#bits + 1] = string_format("buy %s%s up to %s", Count(ah), more, Money(top)) end
@@ -892,11 +894,11 @@ local function PlanNotes(m, e, notes, extended, gone)
 end
 
 -- One material line's cells: { depth, icon, name, price, src, plan, notes }; extended: its grey notes too (FRV-546);
--- left: what of a pick's purchase is done (PlanParts; left.from: what your other picks make of it); vendors: where a
--- vendor sells it, its first note (FRV-650)
+-- left: what of a pick's purchase is done (PlanParts; left.from: what your other picks make of it); vendors: its first
+-- notes, where a vendor sells it (FRV-650) and what other picks buy of it there (FRV-1212)
 local function Cells(m, n, depth, plan, e, extended, left, vendors)
     local price, src = PriceCells(m)
-    local notes = { vendors and { vendors } or nil }
+    local notes = vendors or {}
     if plan then PlanNotes(m, e, notes, extended, left and left.gone) else TableNotes(m, notes, extended) end
     local icon = FM.TableItemIcon and FM.TableItemIcon(m.key)
     return { depth = depth, icon = icon, name = WHITE .. Times(n) .. " " .. Name(m.key) .. "|r", price = price, src = src,
@@ -1022,9 +1024,7 @@ function FM.TipMaterials(tt, row, pick, barterShown)
     end
     local function Vendors(m, e)
         if not (plan and type(e) == "table") or not FM.VendorsText then return nil end
-        if (left[m.key] and left[m.key].vendor or e.vendor or 0) <= 0 then return nil end
-        local text, count = FM.VendorsText(m.key, pick.char, extended and 3 or 1)
-        return text and ((count > 1 and "nearest vendors: " or "vendor: ") .. text) or nil
+        return FM.VendorNotes(pick, m.key, (left[m.key] and left[m.key].vendor or e.vendor or 0) > 0, extended and 3 or 1)
     end
     -- a line priced at a vendor, or one the plan buys at a vendor: the notes below (FRV-409: another character's visit,
     -- with the material's name; FRV-411: your Legacy perk Bartering)

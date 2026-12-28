@@ -209,9 +209,10 @@ end
 
 -- One purchase as a step: "buy 144 Heavy Leather up to 2s 75c", "buy 20 Salt at Tamar (Trade District, 5c each)": the
 -- vendor nearest to the character that buys (char; nil: the logged-in one), "at vendor (5c each)" when none is known
--- (FRV-649, FRV-650: FM.AtVendor, trade/Places.lua)
-local function BuyText(e, char)
-    local text = string_format("buy %s %s", Count(e.ah + e.vendor), Name(e.key))
+-- (FRV-649, FRV-650: FM.AtVendor, trade/Places.lua). shared: what it says of the other picks that buy it there, behind the
+-- item's name (FRV-1212, FM.PickBuyStep; nil: nothing)
+local function BuyText(e, char, shared)
+    local text = string_format("buy %s %s%s", Count(e.ah + e.vendor), Name(e.key), e.vendor > 0 and shared or "")
     if e.vendor <= 0 then return text .. (e.top and " up to " .. M(e.top) or "") end
     local unit, offer = FM.VendorUnit(e.key, false)
     local atVendor = FM.PicksAtVendor(e.key, unit, offer, char)

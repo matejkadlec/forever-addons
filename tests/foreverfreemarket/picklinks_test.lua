@@ -477,6 +477,11 @@ H.test("links: a frozen pick half made: the gold it needs and its red note count
     H.eq((FM.LinkedTotals(p, FM.PlanLinks())), 2 * PRICE[SALT], "their gold")
     p.frozenShort = { { key = SALT, left = 3, listed = 0, top = PRICE[SALT] } } -- (as of the plan with 1 made)
     H.eq(FM.FrozenShortNow(p)[1].left, 2, "and the red note says 2")
+    -- bought (FRV-1210): what it still buys now, no note once that is nothing
+    w.Buy(SALT, 1)
+    H.same({ w.Left(HIDE, SALT), FM.FrozenShortNow(p)[1].left }, { 1, 1 }, "one bought")
+    w.Buy(SALT, 1)
+    H.same({ w.Left(HIDE, SALT), FM.FrozenShortNow(p) }, { 0, nil }, "both: no red note")
 end)
 
 -- FRV-722's review, round 2: a frozen pick can be older than its maker, and its crafts can use units no pick made

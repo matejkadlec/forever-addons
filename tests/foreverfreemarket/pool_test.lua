@@ -323,6 +323,15 @@ H.test("pool: units on their way cost what their mail says when the AH took less
     wait[#wait] = wait[#wait]:gsub(",20,4000,c", ",12,2400,c")
     H.eq(MailRead(20, 3000), 1, "its line set")
     H.eq(wait[#wait]:match(",([%d%.]+,[%d%.]+),c"), "12,1800", "12 at 1s 50c")
+
+    -- two purchases a minute apart, both for less (FRV-1214): the units of each at its own mail's total
+    env.clock = env.clock + 86400
+    FM.LogPurchase(PEARL, 5, 500)
+    env.clock = env.clock + 60
+    FM.LogPurchase(PEARL, 10, 1000)
+    H.eq(MailRead(5, 400), 0, "5 of the 10 could be a part of the other one's")
+    H.eq(MailRead(10, 900), 2, "both lines set")
+    H.same({ wait[#wait - 1]:match(",([%d%.]+,[%d%.]+),c"), (wait[#wait]:match(",([%d%.]+,[%d%.]+),c")) }, { "5,400", "10,900" }, "both on their way")
 end)
 
 ---------------------------------------------------------------- arrival by the mailbox reading (FRV-397)
