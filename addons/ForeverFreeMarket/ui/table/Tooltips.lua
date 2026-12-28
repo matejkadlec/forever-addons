@@ -873,7 +873,7 @@ local function RowSource(row, tab)
         return nil, row
     end
     -- a Level up stretch (FRV-539): its recipe's row of Craft or Learn, so a click searches its materials, Shift+click
-    -- snipes its main material and Ctrl+click opens its recipe as there; a stretch without a recipe has none
+    -- snipes its materials and Ctrl+click opens its recipe as there; a stretch without a recipe has none
     if tab.levelUp then
         if not row.src then return nil, row end
         return TAB_BY_ID[row.src.learned == false and "learn" or "latest"], row.src
@@ -959,7 +959,7 @@ end
 -- each at its "up to" price with what the sniper shall still buy of it for the pick (ClickUnits: what is still to buy,
 -- FRV-185, FM.PickBuysLeft: its plan's units less what was bought for the pick since the plan, by hand or by the sniper,
 -- shared with the other picks in plan order as the buy step counts it; a purchase bought in full is left out; vendor
--- purchases stay out), a craft's or recipe's main material at its max buy price, a flip its units at its buy-up-to
+-- purchases stay out), a craft or recipe asks for its number first (FRV-1233), a flip its units at its buy-up-to
 -- price. Returns { { key, price, units }, ... } (the biggest spend first; a pick's also add = the units the click adds
 -- and traced, over as ClickUnits has them, FRV-608), the row it is for, for a pick its
 -- trace { pick, at, bought, lost } (FRV-143: the sniper remembers the pick and its plan; bought = { { key, units }, ... } the
@@ -975,7 +975,7 @@ end
 -- "restart" (Shift+right-click: the item's count starts again with this pick alone, so only its own units count). The prices are the ones sent: the table's with the price
 -- threshold of the tab the click came from (FRV-558, FM.SnipeThrTargets: applied here once, so the click's hint, its
 -- chat line and the Amount dialog all carry the raised price); shown: the tab the row is listed on (the
--- marketplace's when nil)
+-- marketplace's when nil). A craft (FRV-1233): nil, its row, nil, "craft" and FM.AddPickFrom's: the click asks how many
 local function SnipeTargets(row, mode, shown)
     row = row.stepsOf or row -- a pick's second line (its steps) belongs to the pick above
     local clicked = shown or CurrentTab() -- its section of the price thresholds, also where a row stands for its best use
@@ -1040,7 +1040,7 @@ local function SnipeTargets(row, mode, shown)
             add(row.mainKey, row.mainTop)
         end
     elseif tab.crafts or tab.learn then
-        add(row.mainKey, row.maxMat)
+        return nil, row, nil, "craft", FM.AddPickFrom and FM.AddPickFrom(tab, row)
     elseif tab.id == "flips" and row.kind ~= "vendor" then
         -- an AH flip; a Vendor flip (FRV-327) is bought from its vendor, never sniped on the AH
         add(row.key, row.top, row.units)
@@ -1392,10 +1392,10 @@ local function TabHints(tab, row)
         FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", string_format("%s (%d AH purchase%s%s)", verb, #targets,
             #targets == 1 and "" or "s", status == "left" and " still to buy" or "")), HINT_R, HINT_G, HINT_B)
         FM.HintLine(GameTooltip, FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0", nil, tab), HINT_R, HINT_G, HINT_B)
-    elseif targets then
-        -- the units it sends (FRV-185)
-        FM.HintLine(GameTooltip, FM.GuideHint("row.snipe", verb .. " " .. SnipeLabel(targets, true)
-            .. " (adds to what it already snipes)", nil, tab), HINT_R, HINT_G, HINT_B)
+    elseif targets or status == "craft" then
+        -- the units it sends (FRV-185); a craft's materials for the number of items the click asks for (FRV-1233)
+        FM.HintLine(GameTooltip, FM.GuideHint("row.snipe", targets and (verb .. " " .. SnipeLabel(targets, true)
+            .. " (adds to what it already snipes)") or "snipe its materials", nil, tab), HINT_R, HINT_G, HINT_B)
         FM.HintLine(GameTooltip, FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0", nil, tab), HINT_R, HINT_G, HINT_B)
     elseif tab.picks then
         FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "accept its plan (it buys nothing at the AH" .. FM.StationVendorText(row) .. ")"), HINT_R, HINT_G, HINT_B)

@@ -679,6 +679,39 @@ H.test("bag click: from every page of Blizzard's the right-click opens Selling, 
     end
 end)
 
+H.test("bag click: with Blizzard's Sell chosen its page shows with the item from every page, its row selected on Selling (FRV-1239)", function()
+    local w = World()
+    local FM = w.FM
+    w.OpenAH()
+    local modes = w.env.AuctionHouseFrameDisplayMode
+    -- a page in front: one of Blizzard's (its display mode) or of ours (its id)
+    local function Front(page)
+        if modes[page] then
+            w.LeaveOurs()
+            w.env.AuctionHouseFrame:SetDisplayMode(modes[page])
+        else
+            H.eq(FM.AHTabSelect(page), true, "(" .. page .. ")")
+        end
+        w.Wait(0.1)
+    end
+    local PAGES = { "Buy", "ItemSell", "Auctions", "buy", "sell", "auctions" }
+    for i, page in ipairs(PAGES) do
+        FM.GetSettings().ahRightClick = "blizzard" -- (counts from the next click, no reload)
+        local slot, id = i % 2 + 1, i % 2 == 0 and C or B
+        Front(page)
+        w.Give(slot)
+        w.Wait(1)
+        H.same({ w.Page(), FM.AHPageShown(), w.Selected() }, { "ItemSellFrame", nil, id }, page .. " in front: Blizzard's page, the row selected")
+        Front(page)
+        w.Drop(slot, true)
+        H.same({ w.Page(), w.Selected() }, { "ItemSellFrame", id }, page .. ": an item dragged there stays too")
+        FM.GetSettings().ahRightClick = "sell"
+        Front(page)
+        w.Give(slot)
+        H.same({ w.Page(), w.Selected() }, { "sell", id }, page .. ": Selling chosen again")
+    end
+end)
+
 H.test("bag click: another item right-clicked while the first is checked: its row, its price (FRV-1231)", function()
     local w = World()
     w.List(CLOTH, { { 100, 30 } })

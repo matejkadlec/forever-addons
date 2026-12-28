@@ -102,6 +102,8 @@ local function World()
     FM.ComputePicks(out, { view = view, sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES }, function() end)
     w.Run()
     out.pickAt, out.pickT = FM.Now(), out.t
+    local PicksNow = FM.PicksNow -- (a craft's row asks for its materials as of the same scan)
+    FM.PicksNow = function(trade, v) return PicksNow(trade, v or view) end
     H.eq(#out.picks, 2, "(the plan has two picks)")
     FM.RefreshTable()
     w.page = FM.AHPageView("buy") -- Buying, in the Auction House window
@@ -298,9 +300,9 @@ H.test("Shift+click at the AH: the sniper opens with what the row buys, the AH w
                     w.Run()
                     FM.TableRowClick({ row = row }, button)
                     if tab == "latest" then
-                        -- a craft sends no number: the Amount dialog asks for it (FRV-506), Enter sends it
+                        -- a craft asks how many items to make (FRV-1233), Enter sends their materials (craftsnipe_test.lua)
                         local dialog = env.ForeverMarketSnipeAmount
-                        H.eq(FM.SnipeAmountAsked() and FM.SnipeAmountAsked().key, key, what .. ": the number is asked for")
+                        H.eq(FM.SnipeAmountAsked() and FM.SnipeAmountAsked().key, row.key, what .. ": the number is asked for")
                         dialog.box:SetText("5")
                         UI.Fire(dialog.box, "OnEnterPressed")
                     end
@@ -311,7 +313,7 @@ H.test("Shift+click at the AH: the sniper opens with what the row buys, the AH w
                     if sniper ~= "open" then FM.HideSnipe() end
                 end
                 Snipes("picks", FM.trade.picks[1], "900")
-                Snipes("latest", { key = "801", craft = FM.trade.crafts[1].craft, mainKey = "900", maxMat = 1500 }, "900")
+                Snipes("latest", FM.trade.crafts[1], "900")
                 Snipes("flips", { key = "901", kind = "under", units = 12, top = 80 }, "901")
                 H.same(Errors(w), {}, what .. ": no error in the chat")
             end

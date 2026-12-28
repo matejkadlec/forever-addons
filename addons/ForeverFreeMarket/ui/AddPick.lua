@@ -218,17 +218,6 @@ local function SnipeLine(line, e)
     end
 end
 
--- The units of an item in your bags, bank and mail (not on your other characters: they are not here to craft with)
-local function HeldHere(key)
-    local all = FM.Owned and FM.Owned(key) or 0
-    local mail = FM.InMail and FM.InMail(key) or 0
-    return (tonumber(all) or 0) + (tonumber(mail) or 0)
-end
-
-local function Auctioned(key)
-    return FM.SnipeKind ~= nil and FM.SnipeKind(key) == "item"
-end
-
 -- Lays the dialog out for the pick judged last (w.preview): its lines, the live line, the note and Confirm
 local function Layout(w)
     for _, line in pairs(w.lines) do
@@ -253,7 +242,7 @@ local function Layout(w)
         local lines = FM.AddPickLines(preview)
         local needs
         if not pickMode then
-            needs = FM.SnipeNeeds(lines, HeldHere, Auctioned)
+            needs = FM.SnipeNeedsOf(preview)
             w.needs = needs
         end
         local list = pickMode and lines or needs.list
@@ -295,12 +284,10 @@ local function Layout(w)
                 and (ORANGE .. string_format("  ·  only %s of %s: %s", Count(sum.made), Count(preview.n), preview.pick.amountNote) .. "|r") or ""
             w.live:SetText((sum.bad and RED or WHITE) .. text .. "|r" .. short)
         else
-            local left = FM.SnipeBudgetLeft and FM.SnipeBudgetLeft() or nil
-            local ok, notWhy = FM.SnipeCheck(needs, left)
+            local ok, notWhy, left = FM.SnipeReady(needs)
             local over = left and needs.gold > left
             w.live:SetText((over and RED or WHITE) .. string_format("Needs %s  ·  sniper budget left today %s", Money(needs.gold),
                 left and Money(left) or "not known") .. "|r")
-            if FM.SniperEnabled and not FM.SniperEnabled() then ok, notWhy = false, "the sniper is off (settings panel)" end
             canConfirm, why = ok, notWhy
         end
     else
@@ -355,13 +342,7 @@ local function Confirm(w)
     local preview = w.preview
     if not preview or w.confirmWhy then return end
     if w.mode == "snipe" then
-        local buys = w.needs and w.needs.buys or {}
-        if buys[1] and FM.SnipeFromPlan(Name(w.key), buys, buys[1].key, "add", nil) then
-            w:Hide()
-            local vendor = FM.StationVendorText(preview.pick):match("vendor: (.+)$") -- (for its crafting station, FRV-1064)
-            if vendor then FM.Print(Name(w.key) .. " also needs from a vendor: " .. vendor .. ".") end
-            if FM.AcceptPick then FM.AcceptPick(w.key) end -- its pick of the plan, when it is one, is accepted (FRV-626)
-        end
+        if w.needs and FM.SnipeSend(w.key, preview, w.needs, "add") then w:Hide() end
         return
     end
     -- every AH material's max price as the boxes hold it (prefilled or yours)

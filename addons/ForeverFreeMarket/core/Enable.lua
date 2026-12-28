@@ -140,6 +140,12 @@ function FM.AHOpensOn()
     return id
 end
 
+-- Whether a bag item right-clicked at the AH goes into Selling (FRV-1239, Settings > General), else Blizzard's Sell page
+-- keeps it: the choice, or because Selling does not show now
+function FM.AHRightClickSells()
+    return FM.GetSettings().ahRightClick ~= "blizzard" and FM.AHTabOn("sell")
+end
+
 -- Whether the Buying tab is there: a click on a row opens it at the AH (ui/table/Actions.lua), without it Auctionator or
 -- Blizzard's own Auction House window searches the same (FM.SearchAtAH, ui/AHButton.lua; FRV-738, FRV-807)
 function FM.BuyTabOn()

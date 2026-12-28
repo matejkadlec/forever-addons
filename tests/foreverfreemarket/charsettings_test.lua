@@ -558,6 +558,7 @@ H.test("scope: every key of FM.DEFAULTS is the scope's, a character's filter or 
         scaleMarket = true, scaleSniper = true, tableSellLength = true, dateFormat = true,
         recipeLine = true, -- the line in the profession window (FRV-499)
         ahKey = true, -- the action key at the AH (FRV-505), like clicks
+        ahRightClick = true, -- where a bag item right-clicked at the AH goes (FRV-1239), like ahOpensOn
         ahOpensOn = true, tableSellBid = true, -- the page the AH opens on (FRV-809), the Sell tab's Bid box (FRV-810)
         tableSellCheck = true, -- Check price before selling at a loss (FRV-1232)
         farmDropTables = true } -- "Use Forever Drop Tables Data" (FRV-699): what another AddOn adds, for every character

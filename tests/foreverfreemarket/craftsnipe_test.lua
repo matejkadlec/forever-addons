@@ -1,0 +1,313 @@
+-- ForeverFreeMarket trade/AddPick.lua, ui/sniper/Amount.lua, ui/table/Actions.lua: Shift+click on a craft's row (FRV-1233),
+-- the whole AddOn loaded as the client loads it on the shared test Auction House (tests/lib/test_ah.lua).
+-- Rules:
+--   * on Craft, Learn, Level up and an item of Items, Favorites, the Watchlist and Ignored whose best use is a craft the click
+--     asks "Items to make"; Enter sends the materials for that many: the sniper's list is the one "Snipe materials..." makes
+--     with the same number, each price raised by the price threshold of the tab clicked
+--   * what you hold counts once, a vendor's material is never sent, one sold per auction neither; the units add to what the
+--     sniper has, Shift+right-click starts the counts again
+--   * the box starts empty, on Level up with the stretch's number of items
+--   * nothing to send: the window stays and says why, the next number typed takes the line away
+--   * empty, 0, Esc and the X add nothing; the number typed for one row never goes to the next one
+--   * the choice "After adding an item without a plan to the sniper" does not count; with the sniper off nothing opens
+-- What the window looks like is the in-game test's job.
+
+local H = require("harness")
+local UI = require("ui_stubs")
+local AH = require("test_ah")
+local F = require("fixtures")
+require("ah_window") -- the window's templates and AH.New's files
+
+local NOW_MINUTES = 400000
+local LEATHER, SILK, THREAD, SWORD = "900", "901", "905", "2488"
+local CLOAK, RECIPE = "801", "802" -- a craft you know, one to learn
+local ITEMS = AH.Goods({ [900] = "Heavy Leather", [901] = "Silk Cloth", [905] = "Fine Thread" })
+ITEMS[801] = { name = "Hillman's Cloak", stack = 1, vendor = 100, class = 4 }
+ITEMS[802] = { name = "Hillman's Belt", stack = 1, vendor = 100, class = 4 }
+ITEMS[2488] = { name = "Gladius", stack = 1, vendor = 300, class = 2, gear = true, level = 22 }
+
+local function Records()
+    local list = {}
+    for i = 3, 0, -1 do
+        local f = {}
+        for k = 1, 22 do f[k] = "" end
+        f[1] = "r" .. F.Base36(NOW_MINUTES - i * 360)
+        f[2], f[3] = F.Base36(10000), F.Base36(50)
+        f[9] = F.Base36(360)
+        f[10], f[11] = F.Base36(200), F.Base36(3)
+        f[22] = F.Base36(200)
+        list[#list + 1] = table.concat(f, ",")
+    end
+    return table.concat(list, ";")
+end
+
+-- Two leather at 10s, one silk at 5s and one thread from a vendor for an item that sells at 1g; more: another material
+local function Craft(key, more)
+    local parts = { { key = LEATHER, n = 2, unit = 1000, src = "ah" }, { key = SILK, n = 1, unit = 500, src = "ah" },
+        { key = THREAD, n = 1, unit = 50, src = "vendor" }, more }
+    return { key = key, craft = { makes = 1, prof = "lw", recipe = ITEMS[tonumber(key)].name, profName = "Leatherworking" },
+        learned = true, sell = 10000, usual = 10000, cost = 2550, profit = 10000 * 0.95 - 2550, qty = 50, own = 0, sold12 = 102,
+        parts = parts, mainKey = LEATHER, maxMat = 1500 }
+end
+
+-- At the AH with a plan; held: the units in your bags by item; more: a material of the cloak beside its three
+local function World(held, more)
+    local w = AH.New({ strict = true, frame = 0.1, money = 10000000, items = ITEMS, wholeSeconds = true }) -- 1000g
+    local FM, env = w.FM, w.env
+    held = held or {}
+    FM.Owned = function(key) local n = held[key] or 0 return n, n, n, n end
+    FM.VendorUnit = function(key) if key == THREAD then return 50, { where = "Drac Roughcut, Duskwood" } end return nil end
+    FM.R().items[CLOAK], FM.R().items[RECIPE] = { d = Records() }, { d = Records() }
+    FM.OnDeepScanSaved()
+    w.Run()
+    w.Open()
+    FM.OpenTable("picks")
+    w.Run()
+    FM.EnsureTrade()
+    w.Run()
+    local out = FM.trade
+    local learn = Craft(RECIPE)
+    learn.learned = false
+    learn.craft.skillNow, learn.craft.learn = 150, { { kind = "trainer", price = 50000, req = 100, where = "Trainer X, Orgrimmar" } }
+    out.crafts, out.learn = { Craft(CLOAK, more), learn }, { learn }
+    local ladders = { [LEATHER] = { { 1000, 20 }, { 1200, 100000 } }, [SILK] = { { 500, 100000 } }, [SWORD] = { { 3000, 50 } } }
+    local view = { Get = function(key)
+        if key == THREAD then return nil end
+        return { ladder = ladders[key] or { { 10000, 50 } }, qty = 100000, own = 0 }
+    end }
+    FM.ComputePicks(out, { view = view, sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES }, function() end)
+    w.Run()
+    out.pickAt, out.pickT = FM.Now(), out.t
+    local PicksNow = FM.PicksNow
+    FM.PicksNow = function(trade, v) return PicksNow(trade, v or view) end
+    env.IsShiftKeyDown, env.IsControlKeyDown, env.IsAltKeyDown = function() return true end, function() return false end, function() return false end
+    env.IsModifiedClick = function() return false end
+    FM.GetSettings().snipeManual, FM.GetSettings().snipeManualAmount = true, 10000000
+
+    w.rows = { latest = out.crafts[1], learn = learn,
+        levelup = { key = CLOAK, src = out.crafts[1], crafts = 4, makes = 1 } }
+    for _, tab in ipairs({ "favs", "watch", "ignored" }) do w.rows[tab] = { key = CLOAK, src = out.crafts[1], use = "latest" } end
+    w.rows.database = { key = CLOAK }
+
+    -- Shift+click (Shift+right-click) on a tab's row; the dialog, or nil when it did not open
+    function w.Click(tab, button, row)
+        FM.CloseTable()
+        FM.OpenTable(tab)
+        w.Run()
+        FM.TableRowClick({ row = row or w.rows[tab] }, button or "LeftButton")
+        return FM.SnipeAmountAsked() and env.ForeverMarketSnipeAmount or nil
+    end
+    function w.Enter(text)
+        local d = env.ForeverMarketSnipeAmount
+        if text then UI.Type(d.box, text) end
+        UI.Fire(d.box, "OnEnterPressed")
+        w.Run()
+        return d
+    end
+    -- "Snipe materials..." of the row menu with that number, confirmed
+    function w.Menu(key, from, n)
+        FM.AddPickOpen(key, from, "snipe")
+        w.Run()
+        local d = env.ForeverMarketAddPick
+        d.amount:SetText(tostring(n))
+        UI.Fire(d.confirm, "OnClick")
+        w.Run()
+        return d
+    end
+    -- the sniper's list: "item:price:max units:bought"
+    function w.List()
+        local list = {}
+        for _, key in ipairs({ LEATHER, SILK, THREAD, SWORD, CLOAK, RECIPE }) do
+            local s = FM.IsSniped(key) and FM.SnipeSaved(key)
+            if s then list[#list + 1] = table.concat({ key, s.p, tostring(s.n), s.got or 0 }, ":") end
+        end
+        return table.concat(list, " ")
+    end
+    function w.Said() -- the last chat line, plain
+        return ((env.printed[#env.printed] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+    end
+    return w
+end
+
+-- Every price threshold off or as installed (1%)
+local function Threshold(w, on)
+    w.FM.GetSettings().snipeThrGlobalPctOn = on
+end
+
+local function Has(text, part, what)
+    H.eq(tostring(text):find(part, 1, true) ~= nil, true, what .. ": " .. tostring(text))
+end
+
+local TABS = { "latest", "learn", "levelup", "database", "favs", "watch", "ignored" }
+
+H.test("craft snipe: Shift+click asks the items to make and sends what Snipe materials... sends, on every tab (FRV-1233)", function()
+    for _, tab in ipairs(TABS) do
+        local key, from = tab == "learn" and RECIPE or CLOAK, tab == "learn" and "learn" or "craft"
+        for _, n in ipairs({ 1, 5 }) do
+            local what = tab .. ", " .. n
+            local menu = World({ [LEATHER] = 1 })
+            menu.Menu(key, from, n)
+            local expected = menu.List()
+            H.eq(expected, LEATHER .. ":" .. 1000 .. ":" .. (2 * n - 1) .. ":0 " .. SILK .. ":500:" .. n .. ":0", what .. ": (the menu's)")
+            local w = World({ [LEATHER] = 1 })
+            Threshold(w, false)
+            local d = w.Click(tab)
+            H.same({ d ~= nil, d and d.label:GetText(), d and d.box:GetText() }, { true, "Items to make", tab == "levelup" and "4" or "" }, what .. ": it asks")
+            Has(d.title:GetText(), ITEMS[tonumber(key)].name, what .. ": the item's name")
+            H.eq(w.List(), "", what .. ": nothing sent yet")
+            w.Enter(tostring(n))
+            H.same({ d.shown, w.List() }, { false, expected }, what .. ": the menu's list")
+        end
+    end
+end)
+
+H.test("craft snipe: each price goes in with the threshold of the tab clicked, as on a flip (FRV-1233)", function()
+    local w = World()
+    w.Click("latest")
+    w.Enter("2")
+    H.eq(w.List(), LEATHER .. ":1010:4:0 " .. SILK .. ":505:2:0", "Craft: 1% more")
+    w = World()
+    local s = w.FM.GetSettings()
+    s.snipeThrItemsGlobal, s.snipeThrItemsPctOn, s.snipeThrItemsAmountOn, s.snipeThrItemsAmount = false, false, true, 30
+    w.Click("database")
+    w.Enter("2")
+    H.eq(w.List(), LEATHER .. ":1030:4:0 " .. SILK .. ":530:2:0", "Items' own: 30c more")
+end)
+
+H.test("craft snipe: the budget is judged with the prices sent (FRV-1233)", function()
+    local w = World()
+    w.FM.GetSettings().snipeManualAmount = 2 * 1000 + 500 -- one item without the threshold
+    local d = w.Click("latest")
+    w.Enter("1")
+    H.same({ d.shown, w.List() }, { true, "" }, "1% more: over it, the window stays")
+    Has(d.note:GetText(), "over the sniper's budget left today", "it says why")
+    Threshold(w, false)
+    w.Enter()
+    H.same({ d.shown, w.List() }, { false, LEATHER .. ":1000:2:0 " .. SILK .. ":500:1:0" }, "without the threshold: Enter again sends them")
+end)
+
+H.test("craft snipe: a second click adds, Shift+right-click starts the counts again; the chat names the item (FRV-1233)", function()
+    local w = World()
+    Threshold(w, false)
+    w.Click("latest")
+    w.Enter("5")
+    Has(w.Said(), "Sniping 2 materials for 5 Hillman's Cloak: ", "the chat line")
+    w.Click("latest")
+    w.Enter("2")
+    H.eq(w.List(), LEATHER .. ":1000:14:0 " .. SILK .. ":500:7:0", "2 more on top of 5")
+    w.FM.SnipeSaved(LEATHER).got = 3
+    w.Click("latest", "RightButton")
+    w.Enter("3")
+    H.eq(w.List(), LEATHER .. ":1000:6:0 " .. SILK .. ":500:3:0", "from 0 for 3")
+    -- one material left to buy: still for so many items
+    w = World({ [SILK] = 50 })
+    Threshold(w, false)
+    w.Click("latest")
+    w.Enter("1")
+    Has(w.Said(), "Sniping 1 material for 1 Hillman's Cloak: 2 Heavy Leather", "one material")
+    H.eq(w.List(), LEATHER .. ":1000:2:0", "the silk is yours")
+end)
+
+H.test("craft snipe: nothing to send: the window stays and says why, another number takes the line away (FRV-1233)", function()
+    local w = World({ [LEATHER] = 10, [SILK] = 5, [THREAD] = 5 })
+    Threshold(w, false)
+    local d = w.Click("latest")
+    local height = d.height
+    w.Enter("5")
+    H.same({ d.shown, w.List() }, { true, "" }, "every unit held: nothing sent")
+    Has(d.note:GetText(), "Can't snipe: nothing left to buy: you hold every unit it needs.", "the menu dialog's words")
+    H.eq(d.height > height, true, "room for the line")
+    UI.Type(d.box, "6")
+    H.same({ d.note:GetText(), d.height }, { "", height }, "typing: the line goes")
+    w.Enter()
+    H.same({ d.shown, w.List() }, { false, LEATHER .. ":1000:2:0 " .. SILK .. ":500:1:0" }, "6: one more item's")
+end)
+
+H.test("craft snipe: a craft of vendor materials alone says so, not that you hold them (FRV-1233)", function()
+    local w = World()
+    local row = w.rows.latest
+    row.parts, row.mainKey, row.maxMat = { { key = THREAD, n = 3, unit = 50, src = "vendor" } }, nil, nil
+    for _, tab in ipairs({ "latest", "favs" }) do
+        w.Click(tab)
+        local d = w.Enter("2")
+        H.same({ d.shown, w.List() }, { true, "" }, tab .. ": nothing sent")
+        Has(d.note:GetText(), "Can't snipe: nothing to buy at the AH: what it needs comes from a vendor or your bags.", tab)
+    end
+    w = World({ [LEATHER] = 10, [SILK] = 5 })
+    w.Click("latest")
+    Has(w.Enter("5").note:GetText(), "what it needs comes from a vendor or your bags.", "the AH's materials held, the thread not")
+end)
+
+H.test("craft snipe: a material sold per auction is never sent, one with nothing else says so (FRV-1233)", function()
+    local w = World(nil, { key = SWORD, n = 1, unit = 3000, src = "ah" })
+    Threshold(w, false)
+    w.Click("latest")
+    w.Enter("1")
+    H.eq(w.List(), LEATHER .. ":1000:2:0 " .. SILK .. ":500:1:0", "the two stackable ones")
+    w = World({ [LEATHER] = 2, [SILK] = 1 }, { key = SWORD, n = 1, unit = 3000, src = "ah" })
+    local d = w.Click("latest")
+    w.Enter("1")
+    H.same({ d.shown, w.List() }, { true, "" }, "only it is missing: nothing sent")
+    Has(d.note:GetText(), "sold per auction", "it says why")
+end)
+
+H.test("craft snipe: empty, 0, Esc and the X add nothing; a number typed never goes to the next row (FRV-1233)", function()
+    local w = World()
+    for _, how in ipairs({ "empty", "0", "Esc", "X" }) do
+        local d = w.Click("latest")
+        if how == "empty" then
+            w.Enter()
+        elseif how == "0" then
+            w.Enter("0")
+        else
+            UI.Type(d.box, "5")
+            if how == "Esc" then UI.Fire(d.box, "OnEscapePressed") else UI.Fire(d.CloseButton, "OnClick") end
+        end
+        H.same({ d.shown, w.List(), w.FM.SnipeAmountAsked() }, { false, "", nil }, how .. ": closed, nothing added")
+    end
+    -- 5 typed for the cloak, then the belt clicked
+    local d = w.Click("latest")
+    UI.Type(d.box, "5")
+    w.Click("learn")
+    H.same({ w.FM.SnipeAmountAsked().key, d.box:GetText() }, { RECIPE, "" }, "the belt's, an empty box")
+    w.Enter()
+    H.eq(w.List(), "", "Enter on it: nothing")
+    -- the same window for a flip after a craft: its units
+    w.Click("levelup")
+    w.FM.GetSettings().snipeRequireUnits = true
+    w.FM.SnipeAskAmount(SILK, 500, "add")
+    H.same({ d.label:GetText(), d.box:GetText() }, { "Amount", "" }, "an item without a plan: its max units")
+    w.Enter("7")
+    H.eq(w.List(), SILK .. ":500:7:0", "seven of it, no materials")
+end)
+
+H.test("craft snipe: it asks whatever the choice for items without a plan is; the sniper off opens nothing (FRV-1233)", function()
+    local w = World()
+    w.FM.GetSettings().snipeNoPlan = "focus"
+    H.eq(w.Click("latest") ~= nil, true, "it asks")
+    UI.Fire(w.env.ForeverMarketSnipeAmount.box, "OnEscapePressed")
+    w.FM.SetPartEnabled("sniper", false)
+    H.eq(w.Click("latest"), nil, "the sniper off: no window")
+    Has(w.Said(), "/ffm options", "the chat says where")
+end)
+
+H.test("craft snipe: a flip's click still sends its own units at once (FRV-1233)", function()
+    local w = World()
+    H.eq(w.Click("flips", nil, { key = SILK, kind = "under", units = 12, top = 500 }), nil, "no window")
+    H.eq(w.List(), SILK .. ":505:12:0", "its twelve")
+end)
+
+H.test("craft snipe: the row tooltip says what the click does, on every list", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    for tab, row in pairs(w.rows) do
+        FM.CloseTable()
+        FM.OpenTable(tab)
+        w.Run()
+        local lines = {}
+        env.GameTooltip = setmetatable({ AddLine = function(_, text) lines[#lines + 1] = tostring(text) end },
+            { __index = function() return function() end end })
+        FM.TableRowHints(row)
+        H.eq(table.concat(lines, "\n"):find("Shift+LMB: snipe its materials", 1, true) ~= nil, true, tab .. ": " .. table.concat(lines, " | "))
+    end
+end)
