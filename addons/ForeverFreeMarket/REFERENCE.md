@@ -1631,7 +1631,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   the Auction House."; never "click" while the automatic scan is on). Until 1.114 every list was blank then and the
   footer said "No deep scan yet: open the Auction House and click "FFM: scan"." After it, in this order: Picks with
   every kind excluded; Upgrades' own reasons (Pawn, its scale, gear data, scoring);
-  "Computing..." while a pass runs (from 0.2 s on the loader says it instead, below); the own words of a Gear view, Buy, Sell, Auctions and Items' list of every item; an empty
+  "Computing..." while a pass runs (from 0.2 s on the loader says it instead, below); "Not computed yet: click Refresh." when you
+  cancelled a first computing (1.252, FRV-1208, below); the own words of a Gear view, Buy, Sell, Auctions and Items' list of every item; an empty
   Watchlist, Favorites or Ignored list (how to add its first item); a search that matched nothing ("No match for
   "leather"."); filters that hid every row, named ("Everything here is hidden by your filters: Minimum profit, Is
   profitable.", the filters `BuildRows` saw drop a row, `view.dropped`); on Craft and Learn no recipe known
@@ -1699,6 +1700,34 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   drawn; until 1.137 the loader said "Working out prices... 2,000 / 7,674" over it). The chat's "the marketplace is computing,
   try again in a moment" stays for an edit that still gets through (an Amount typed in before the loader came up).
   Not yet verified in game
+* **Cancel on the loader** (1.252, FRV-1208, trade/calc/Cancel.lua, the button in ui/table/Busy.lua; tests `cancelpass_test.lua`,
+  `busyoverlay_test.lua`, and `farm_test.lua`, `upgradestab_test.lua`, `leveling_test.lua` for their own): a button under
+  "Started by: ..." (right under the bar without that line). A click stops what the tab shown waits for, at once:
+  * The pass (`FM.CancelTrade`: Picks, Craft, Flip, Learn, Watchlist, Favorites, Ignored): its result is dropped and
+    the table is what it was, the same rows, plan, amounts, progress, frozen and set picks (a completed pick its plan step had
+    let go is back, `TC.KeptPicks`). A pass queued behind it is dropped with it, and what waits for its end is told. In the one
+    frame between the plan being made and the table being drawn a click does nothing: that computing is done
+  * **It does not start again by itself** (`TC.stopped`, `TC.CancelGate`): not by the table's tick, the window opened or another
+    tab. What it was owed for waits for Refresh as a cause does whose trigger was unticked (`FM.DataHold`, `FM.HoldInputs`).
+    Refresh glows and its tooltip says "You cancelled the computing: newer AH data waits.", without newer data "You
+    cancelled the computing.", or with what else waits ("Waiting for Refresh: settings changed.")
+  * Refresh computes everything. A new deep scan or feed import and an input you change compute as ever while their
+    trigger is ticked
+  * **Buying goes on**: a purchase, a craft, a post, mail and your bags have the plan shown read again by a light pass, from the
+    snapshot it was made with, also with a newer one there. It never ends in a new plan then: with room for another pick or something
+    new to sell the plan stays, and where a pick can't keep its number or the gold doesn't fit, the change waits for Refresh.
+    It waits too when the plan cannot be read again at all (a changed setting waits, no plan is shown)
+  * The deep scan stays saved. Its line of the craft numbers' history is stored once: by the cancelled pass when it had come that
+    far, else by the next one
+  * The first computing of a session has nothing from before: Picks shows the plan saved at logout, else every tab says "Not
+    computed yet: click Refresh."
+  * Upgrades and the Gear views (`FM.CancelUpgrades`): the rows scored so far stay, the footer says "scoring stopped at 611 of
+    28,111", an empty list "The scoring was stopped at 611 of 28,111: click Refresh.". Changed gear and a level-up wait for Refresh
+    too; a newer snapshot or a changed filter scores again
+  * Farm (`FM.CancelFarm`) keeps its spots, Level up (`FM.CancelLevelRoute`) its route, each until Refresh, a changed choice or
+    new numbers. Each tab's computing holds for itself: a pass you cancelled does not keep Farm from its first look
+  * Its timing record has the flag `z`: `/ffm perf` lists it as cancelled and leaves it out of the counted passes
+  * Not yet verified in game
 * Tab tooltips (1.98, FRV-27, `TabTip` in ui/table/Tabs.lua, on hover): every tab button says what the tab is and how
   its numbers are worked out, the sentences the footer had until 1.97 (Picks' "# = a day's profit, Expected = one
   listing of all of it", Craft's materials and PPD, Flip's three strategies and the Vendor flips' rules, Farm's pace;
@@ -5373,7 +5402,7 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   kind keeps its own last records (`KEEP`: 200 light passes, 50 of each other kind), so an evening of light passes pushes
   no whole one out. `lightsession_test.lua` plays such an evening with the default triggers and checks counts, never times:
   no pass computes a row, a light pass judges the picks shown and the rows whose units moved alone, at most two of its
-  17 events make a new plan. **`/ffm perf on`** / **`off`**, or "Chat line after each computing" in
+  17 events make a new plan. One you cancelled (`z`, 1.252, FRV-1208) is listed as such and not counted. **`/ffm perf on`** / **`off`**, or "Chat line after each computing" in
   Settings > General > Chat (1.205.2, FRV-637; account-wide `timingChat`, off by default), adds a chat line after each of them. Work is read with
   `debugprofilestop()`, wall time with `GetTime()`, twice per frame of work; without `debugprofilestop` nothing is timed.
   Nothing else reads the records (`timings`, below). Not yet verified in game
@@ -6262,7 +6291,7 @@ item's data, which a scan of 100,000 gear auctions cannot wait for. The results 
     verified in game
 * **Stale:** an equipment change, a level-up and Pawn's own reset (`PawnResetTooltips`, called when a scale or option
   changes) throw the results away (a second later); a new snapshot keeps the scores of the rows it still lists
-* **Cost-Benefit** (`FM.CostBenefit(rows)`): typical = the median price of the rows; gain / (price + typical), as a whole
+* **Cost-Benefit** (`FM.CostBenefit(rows)`, trade/CostBenefit.lua since 1.252): typical = the median price of the rows; gain / (price + typical), as a whole
   % of the best row (100; a row above 0 at least 1). The benefit is the value gained, not the %: 40% of a ring worth 12
   is +4.8, 30% of a chest worth 40 is +12. The typical price added keeps a 3% upgrade listed for 2s from being the best
   deal by far and pushing every other row under 15%: a row far cheaper than usual is ranked by what it gives, a row far
@@ -8308,7 +8337,7 @@ Picks skip).
   stopped by an error, since 1.184 `a` Auto-refresh was on, `p` a new Picks plan was made, since 1.210 `l` a light pass, `x`
   it ended in a new plan, right behind it the rule's letter (`c`, `g`, `r`, `n`, 1.211; none: the plan shown could not be
   read again, in records of before 1.213 also that it gave way, of 1.210 any reason; `/ffm perf` counts them all as "couldn't
-  be read again") or `o` (1.213): it gave way to another pass; `work` and `longest` (one frame) in ms, `wall` in seconds; `counts` `name=value` separated by
+  be read again") or `o` (1.213): it gave way to another pass, since 1.252 `z` you cancelled it; `work` and `longest` (one frame) in ms, `wall` in seconds; `counts` `name=value` separated by
   spaces (`plans`, `evals`; a scoring run `rows`, `inside`, `asked`, `loaded`, `varies` (1.176), `nodata`, `scored`,
   `info`, `infoms`, `pawn`, `pawnms`); `steps` `step:frames:ms:longest` separated by spaces (no `longest` when it is the step's `ms`, no
   step under 0.05 ms; 0 frames since 1.170: done in the frames of the steps around it), step 15 = the table drawn and what

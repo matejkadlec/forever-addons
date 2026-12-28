@@ -595,7 +595,7 @@ local function CreateTable()
             GameTooltip:AddLine(not FM.AutoRefresh() and "Auto-refresh is off: nothing computes a new " .. (own and "list" or "plan") .. " until you press this."
                 or "Auto-refresh is on. What does it by itself: " .. FM.AutoTriggersText(own and true) .. " (Settings > General). Everything else waits for this button.", 1, 1, 1, true)
             local waits = FM.TabWaits(tab)
-            if waits then GameTooltip:AddLine("Waiting: " .. waits .. ".", 1, 0.82, 0, true) end
+            if waits then GameTooltip:AddLine(FM.CancelText(tab, waits) or "Waiting: " .. waits .. ".", 1, 0.82, 0, true) end
         end
         local since = tab.picks and SincePlan()
         if since then GameTooltip:AddLine(since .. " since the plan.", 1, 0.82, 0, true) end

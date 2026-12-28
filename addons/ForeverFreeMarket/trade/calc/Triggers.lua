@@ -32,6 +32,7 @@ local HOLDINGS = TC.HOLDINGS
 --     never waits for such a pass: it shows the plan saved at logout at once (FM.ShowSavedPlan), without a loader
 --   * a cause counts when its trigger is ticked as it comes and stays so until its pass: unticked meanwhile (or Auto-refresh
 --     off) it waits for Refresh, also when ticked again (FM.DropUnticked, FRV-921)
+--   * a pass you cancelled (FRV-1208, trade/calc/Cancel.lua) does not start again by itself: what it was owed for waits for Refresh
 --   * nothing asks for a pass when the Auction House or the mailbox closes: what computes just after a visit is a change
 --     made in it, SETTLE seconds after the last one of any kind (FRV-950; the loader names it, FM.TradeCause)
 do
@@ -89,6 +90,26 @@ do
             if d[3] and DROPPED[d[1]] then return DROPPED[d[1]] end
         end
         return nil
+    end
+
+    -- You cancelled the pass (trade/calc/Cancel.lua): everything it is owed for waits for Refresh, as what a trigger was
+    -- unticked for does. causes: words of FM.TIMING_WHY joined by "+" that wait with it, also when a pass has read them
+    function FM.DataHold(causes)
+        for _, d in ipairs(due) do d[3] = true end
+        first, last, lateOwed = nil, nil, false
+        for cause in string.gmatch(causes or "", "[^+]+") do
+            local there = not DROPPED[cause]
+            for _, d in ipairs(due) do there = there or d[1] == cause end
+            if not there then due[#due + 1] = { cause, n, true } end
+        end
+    end
+
+    -- Whether a pass is owed for one of these causes ({ [cause] = true })
+    function FM.DataOwed(causes)
+        for _, d in ipairs(due) do
+            if causes[d[1]] and not d[3] and FM.AutoTrigger(d[1]) then return true end
+        end
+        return false
     end
 
     -- The first cause a plan is owed to now, nil: none. settled: and the changes have settled, so it may start
@@ -205,6 +226,8 @@ do
             if not rows and cause ~= "refresh" then AddDue(cause) end
             return false
         end
+        local held, read = TC.CancelGate(cause, onDone, newPlan) -- (you cancelled the last one)
+        if held then return read end
         if HOLDINGS[cause] and not newPlan and not TC.running and OnlyHoldings() and FM.LightPass(cause, onDone) then return true end
         if cause == "refresh" or cause == "inputs" then
             TC.planRequested = true
@@ -222,6 +245,7 @@ do
     -- them, or is followed by a draw); Run: computes it; again: looks once more
     local function Follow(f, Read, Waits, Busy, Run, again)
         local now = Read()
+        f.Read = Read
         if not FM.AutoTrigger("inputs") then
             f.left, f.waited = now, nil
             return
@@ -242,6 +266,14 @@ do
             f.left = now -- taken: what it does not take waits for the next one, so nothing computes twice for one change
             Run()
         end)
+    end
+
+    -- A Cancel (trade/calc/Cancel.lua): the inputs as they are now wait for Refresh, only a change from them is followed. Which(id):
+    -- whether those of a tab, or "plan", are the cancelled computing's
+    function FM.HoldInputs(Which)
+        for id, f in pairs(followed) do
+            if f.Read and Which(id) then f.left, f.waited = f.Read(), nil end
+        end
     end
 
     -- The plan's inputs (FM.PlanSettings). Read after every change of a setting (FM.RefreshTable, open or not) and at every

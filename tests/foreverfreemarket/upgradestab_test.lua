@@ -682,6 +682,37 @@ H.test("upgrades tab: a scoring that runs 0.2 s dims the list under the shared l
     H.same({ FM.UpgradesBusy(), o:IsShown() }, { false, false }, "a short scoring: nothing")
 end)
 
+-- FRV-1208
+H.test("upgrades tab: Cancel stops the scoring, the rows scored stay, Refresh scores the rest", function()
+    local FM, env = Load({ [MM] = true })
+    local tab = FM.TableUI.TAB_BY_ID.upgrades
+    H.eq(FM.CancelUpgrades(), false, "nothing to stop")
+    local FM2, env2 = Load({ [MM] = true })
+    local all = Sorted(Rows(FM2, env2))
+    FM.TableRowsOf("upgrades")
+    H.eq(FM.UpgradesBusy(), true, "scoring")
+    H.eq(FM.TableBusyOf("upgrades").Cancel(), true, "stopped")
+    local done, total = FM.UpgradesProgress()
+    H.eq(done < total, true, "in the middle: " .. done .. " of " .. total)
+    H.same({ FM.UpgradesBusy(), FM.TableBusyOf("upgrades") }, { false, nil }, "nothing runs, no loader")
+    for _ = 1, 3 do
+        FM.TableRowsOf("upgrades")
+        env.clock = env.clock + 30
+        env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 1)
+        env.Run()
+    end
+    H.eq(FM.UpgradesBusy(), false, "neither its tick nor changed gear starts it again")
+    H.eq(FM.UpgradesFooterNote():find("scoring stopped at " .. done .. " of " .. total, 1, true) ~= nil, true, "the footer: " .. FM.UpgradesFooterNote())
+    H.eq(FM.TableEmptyText("upgrades", 0), "The scoring was stopped at " .. done .. " of " .. total .. ": click Refresh.", "an empty list")
+    local waits = FM.TabWaits(tab)
+    H.eq(waits ~= nil, true, "Refresh glows")
+    H.eq(FM.CancelText(tab, waits):find("^You cancelled the scoring") ~= nil, true, "and says why: " .. FM.CancelText(tab, waits))
+    H.eq(FM.TimingLast("upgrades") == nil or FM.TimingLast("upgrades").flags:find("z", 1, true) ~= nil, true, "its record")
+    FM.TableRefresh("upgrades")
+    H.eq(Sorted(Rows(FM, env)), all, "Refresh: every row")
+    H.same({ FM.UpgradesStopped(), FM.TabWaits(tab), FM.UpgradesFooterNote():find("stopped") }, { false, nil, nil }, "nothing waits")
+end)
+
 H.test("upgrades tab: the row tooltip's lines and hints, the worn item with Shift", function()
     local FM, env = Load({ [MM] = true })
     local rows = Rows(FM, env)

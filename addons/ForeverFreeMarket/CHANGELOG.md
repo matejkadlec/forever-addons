@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.252.0
+
+- **Cancel a computing:** "Computing..." has a Cancel button under "Started by". A click stops it at once and the table is as it was before: the same rows, plan, amounts and progress. It does not start again by itself: Refresh glows and its tooltip says why, a click on it computes everything. What you buy, craft, post or take from the mail meanwhile still counts in your plan. A new deep scan, or a filter you change, computes again as usual
+- **Upgrades, Farm and Level up** have the button too. On Upgrades the gear scored so far stays and the line at the bottom says how far it was; Farm keeps its spots and Level up its route
+
 ## 1.251.0
 
 - **Cancelling:** what your auctions bring stands at the top right now, above Cancel undercut: "Total on AH: 317g 5s 6c (incoming 84g 17s 5c)". Incoming is the money of your sold auctions until you open your mailbox; hover the text to see how much of it is in your mailbox already. The footer keeps the counts, without the gold

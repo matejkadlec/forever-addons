@@ -85,6 +85,7 @@ local U = {
     applied = nil, -- { filter = the filter the worker scores for }: the tab's at the last change of the data or Refresh
     moved = nil,  -- true: the rows changed since, the tab's filter now is applied
     stale = nil,  -- what changed and waits for Refresh: your gear or level without its trigger ticked, Pawn's scales
+    halted = nil, -- { t }: you cancelled the scoring of this snapshot's rows, which holds until Refresh or a newer one (FRV-1208)
     why = nil,    -- what the next run is started by (a word of FM.TIMING_WHY; nil: the tab opened), for the loader (FRV-950)
 }
 
@@ -1069,6 +1070,8 @@ function FM.EnsureUpgrades(filter)
     local scale, why = FM.UpgradeScale(filter and filter.scale)
     if not scale then return false, why end
     if not Sync() then return false, "nosnapshot" end
+    if U.halted and U.halted.t == U.t then return false end
+    U.halted = nil
     if not U.applied or U.moved then U.applied, U.moved = { filter = filter }, nil end
     filter = U.applied.filter
     if run then
@@ -1097,7 +1100,7 @@ function FM.UpgradeWaits(filter)
     if U.t ~= (FM.GearSnapshot and FM.GearSnapshot()) and not FM.AutoTrigger(FM.DataCause()) then return "newer AH data" end
     local applied = U.applied and U.applied.filter
     for _, row in ipairs(U.list) do
-        if not Resolved(row, filter) and not (run and not Resolved(row, applied)) then return "filters changed" end
+        if not Resolved(row, filter) and not (run and not Resolved(row, applied)) then return U.halted and FM.CancelWaits({ upgrades = true }) or "filters changed" end
     end
     for _, row in ipairs(U.list) do
         if CameLate(row, filter) then return "item data that came late" end
@@ -1112,6 +1115,19 @@ end
 
 function FM.UpgradesBusy()
     return run ~= nil
+end
+
+-- Cancel on the loader (trade/calc/Cancel.lua, FRV-1208): the run ends, what it scored stays. false: none runs
+function FM.CancelUpgrades()
+    if not run then return false end
+    FM.TimingDone(run.timing, "z")
+    run, U.halted = nil, { t = U.t }
+    Bump()
+    RefreshShownTable()
+    return true
+end
+function FM.UpgradesStopped()
+    return U.halted ~= nil and run == nil
 end
 
 -- What started the scoring that runs, or the last one (a word of FM.TIMING_WHY), for the loader (FRV-950)
@@ -1214,7 +1230,7 @@ end
 -- The session's results go: the rows are loaded and scored again when the tab asks
 local function Clear()
     U.t, U.ah, U.own, U.ownReadings, U.list, U.byId, U.worn, U.wornValue = nil, nil, nil, nil, nil, {}, nil, {}
-    U.twoHander, U.applied, U.moved, U.stale, U.staleData = nil, nil, nil, nil, nil
+    U.twoHander, U.applied, U.moved, U.stale, U.staleData, U.halted = nil, nil, nil, nil, nil, nil
     if FM.UpgradeSetsReset then FM.UpgradeSetsReset() end -- what you wear and the sets' bonuses read again (FRV-289)
     run = nil -- given up with its open waits
     progress.done, progress.total = 0, 0
@@ -1234,7 +1250,7 @@ function FM.RefreshUpgrades(why)
     if U.stale then Clear() end
     U.why = why or "refresh"
     Sync(true)
-    U.applied = nil
+    U.applied, U.halted = nil, nil
     nodata = {} -- items given up without their data are asked for again
     Bump()
 end
@@ -1246,6 +1262,7 @@ local function ResetSoon(why)
     -- one reset after a swap of several slots; the level and the gear are read again a second later
     C_Timer.After(RESET_DELAY, function()
         resetPending = false
+        if U.halted then U.stale, U.staleData = "your " .. (why or "gear") .. " changed", why return end -- (it waits, as the scoring)
         Reset(why)
     end)
 end
@@ -1254,7 +1271,7 @@ end
 -- (data: its cause, "gear" or "level"): with the trigger "Level, gear and farming" ticked they score again by themselves
 -- (FRV-950); Pawn's scales are a setting, which never does (FRV-673)
 local function Moved(why, data)
-    if not U.list or data and FM.AutoTrigger(data) then return ResetSoon(U.list and data) end
+    if not U.list or data and FM.AutoTrigger(data) and not U.halted then return ResetSoon(U.list and data) end
     U.staleData = U.staleData or data
     if U.stale == why then return end
     U.stale = why
@@ -1263,7 +1280,7 @@ end
 
 -- The tab is shown: gear or a level that changed while its trigger was not ticked, once it is (FM.TableEnsure)
 function FM.UpgradesCatchUp()
-    if U.staleData and FM.AutoTrigger(U.staleData) then ResetSoon(U.staleData) end
+    if U.staleData and FM.AutoTrigger(U.staleData) and not U.halted then ResetSoon(U.staleData) end
 end
 
 FM.On("PLAYER_EQUIPMENT_CHANGED", function() Moved("your gear changed", "gear") end)

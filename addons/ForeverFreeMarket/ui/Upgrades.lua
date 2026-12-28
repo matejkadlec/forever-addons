@@ -1156,7 +1156,7 @@ end
 function FM.UpgradesFooterNote()
     local scale = ScaleText()
     if not scale then return "" end
-    return "  ·  scored with Pawn's scale " .. scale
+    return "  ·  scored with Pawn's scale " .. scale .. (FM.ScoringStoppedNote and FM.ScoringStoppedNote() or "")
 end
 
 ---------------------------------------------------------------- the scoring's progress (FRV-293, FRV-406)

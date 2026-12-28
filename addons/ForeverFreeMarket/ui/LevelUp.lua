@@ -160,6 +160,10 @@ end
 -- Refresh) unless the trigger "Filters changed" takes it (FRV-765, FM.FollowTabInputs), only a mode whose route is there already shows at once
 local held
 
+-- The route shown last ({ route, p, mode }), and a Cancel (trade/calc/Cancel.lua, FRV-1208): stopped = { trade = the numbers it was
+-- for }. No search starts for them until Refresh or a changed choice (FM.LevelRelease); that route stays meanwhile
+local lastShown, stopped
+
 local function SameBut(a, b, mode)
     return a.p.char == b.p.char and a.p.value == b.p.value and a.target == b.target and a.vendorOnly == b.vendorOnly
         and (mode or a.mode == b.mode)
@@ -195,16 +199,42 @@ function FM.LevelInputs()
     return { FM.LevelUpTarget(), FM.LevelUpVendorOnly(), FM.LevelUpMode(), p and p.char or false, p and p.value or false }
 end
 function FM.LevelRelease()
-    held = nil
+    held, stopped = nil, nil
 end
 
--- The route shown: route, profession entry, why there is none ("prof", "char": Choices, "busy": being worked out), the
--- mode it is for
+function FM.LevelStopped()
+    return stopped ~= nil and stopped.trade == FM.trade
+end
+
+-- Cancel over the pass on this list: the route's search does not start behind it; over the search itself: it ends (false:
+-- none runs)
+function FM.HoldLevelRoute()
+    FM.LevelRouteStop()
+    stopped = { trade = FM.trade }
+end
+function FM.CancelLevelRoute()
+    if not FM.LevelBusy() then return false end
+    FM.HoldLevelRoute()
+    FM.HoldInputs(function(id) return id == "levelup" end)
+    if FM.RefreshTable then FM.RefreshTable() end
+    return true
+end
+
+-- The route shown: route, profession entry, why there is none ("prof", "char": Choices, "busy": being worked out,
+-- "stopped": you cancelled it), the mode it is for
 local function Route()
     local choices, none = Choices()
     if not choices then return nil, nil, none, FM.LevelUpMode() end
     if not FM.LevelRoute then return nil, choices.p, "busy", choices.mode end
-    local route, why = FM.LevelRoute(choices.p, choices.target, choices.vendorOnly, choices.mode)
+    local trade = FM.trade
+    local hold = FM.LevelStopped() or FM.Cancelled ~= nil and FM.Cancelled() and (type(trade) ~= "table" or trade.rowless)
+    local route, why = FM.LevelRoute(choices.p, choices.target, choices.vendorOnly, choices.mode, hold)
+    if route then
+        lastShown = { route = route, p = choices.p, mode = choices.mode }
+    elseif hold then
+        if FM.LevelStopped() and lastShown then return lastShown.route, lastShown.p, nil, lastShown.mode end
+        why = "stopped"
+    end
     return route, choices.p, why, choices.mode
 end
 
@@ -359,7 +389,7 @@ function FM.LevelUpSummary(short)
     if not p then return GREY .. (why == "char" and NO_PROF or "Level up: choose a profession in the dropdown above the list.") .. "|r" end
     local who = p.name
     if not p.current then who = who .. " of " .. FM.CharacterLabel({ name = p.char, class = p.class }) end
-    if not route then return GREY .. who .. ": working out the route...|r" end
+    if not route then return GREY .. who .. (why == "stopped" and ": the route is not computed yet|r" or ": working out the route...|r") end
     local t = route.total
     if not route.stretches[1] then
         return string_format("%s: your skill %d is at Target skill %d already.", who, p.skill or 0, route.to)
@@ -384,7 +414,7 @@ function FM.LevelUpEmptyText(search)
         if why == "char" then return NO_PROF end
         return "Choose a profession in the dropdown above the list: Level up shows which recipes take you from your skill to Target skill."
     end
-    if not route then return why == "busy" and "Working out the route..." or nil end
+    if not route then return why == "busy" and "Working out the route..." or why == "stopped" and FM.NOT_COMPUTED or nil end
     if not route.stretches[1] then
         return string_format("Your %s is %d, at Target skill %d already: raise Target skill.", p.name, p.skill or 0, route.to)
     end
