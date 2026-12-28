@@ -26,6 +26,7 @@ ns.IN_GROUP_FIRST = { min = 0, max = 60 }
 
 -- Instance types that are a battleground; every other one but "none" counts as a dungeon or raid
 local BATTLEGROUNDS = { pvp = true, arena = true }
+ns.BATTLEGROUNDS = BATTLEGROUNDS
 
 -- True for the seconds after a fight that the settings ask for
 local function IsAfterCombat(settings, state)

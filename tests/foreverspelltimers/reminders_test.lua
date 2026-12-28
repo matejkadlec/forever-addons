@@ -116,7 +116,7 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         H.eq((entry.spells or entry.needs or entry.icon) ~= nil, true, entry.key .. ": an icon")
         for _, what in ipairs(entry.reads or {}) do
             H.eq(({ signs = true, tracking = true, pet = true, ammo = true, weapon = true, items = true, soulstone = true,
-                shield = true })[what], true,
+                shield = true, group = true })[what], true,
                 entry.key .. ": a read")
         end
         if entry.charges then
@@ -164,7 +164,7 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         local needsOption, switchTo = entry.needsOption or {}, entry.switchTo or {}
         local charges, wants = entry.charges or {}, entry.weapon and entry.weapon.wants or {}
         for _, key in pairs({ a = entry.choice and entry.choice.option, b = entry.combatDelay, c = expected.option,
-            d = expected.groupOption, e = needsOption.option, f = switchTo.option, g = entry.petOption, h = entry.contentOption,
+            d = expected.offOption, e = needsOption.option, f = switchTo.option, g = entry.petOption, h = entry.contentOption,
             i = entry.limitOption, j = charges.option, k = charges.hits and charges.hits.option, l = wants.main, m = wants.off,
             n = entry.form and entry.form.delay, o = entry.low, p = entry.demonOption,
             q = entry.onlyWith and entry.onlyWith.unless }) do
@@ -383,17 +383,18 @@ H.test("Righteous Fury: each mode and spec against present, absent, about to run
         return result
     end
     local WANTED, UNWANTED, NOTHING = { "", NO_FURY, "", FURY_ENDS }, { "", "", FURY_OFF, FURY_OFF }, { "", "", "", "" }
-    local ALWAYS, NEVER = { paladinRighteousFury = "always" }, { paladinRighteousFury = "never" }
+    local ALWAYS, NEVER = { paladinRighteousFury = "always" }, { paladinRighteousFury = "never",
+        paladinRighteousFuryOffWhen = "always" }
     H.same(Cases(nil, PROTECTION), WANTED, "By talents, Protection")
-    H.same(Cases(nil, HOLY), UNWANTED, "Holy")
-    H.same(Cases(nil, RETRIBUTION_TREE), UNWANTED, "Retribution")
+    H.same(Cases({ paladinRighteousFuryOffWhen = "always" }, HOLY), UNWANTED, "Holy")
+    H.same(Cases({ paladinRighteousFuryOffWhen = "always" }, RETRIBUTION_TREE), UNWANTED, "Retribution")
     H.same(Cases(nil, nil), NOTHING, "no spec")
     for _, spec in ipairs({ PROTECTION, HOLY, false }) do
         H.same(Cases(ALWAYS, spec or nil), WANTED, "Always, whatever the talents are")
         H.same(Cases(NEVER, spec or nil), UNWANTED, "Never, too")
     end
-    local grouped = { paladinRighteousFuryInGroup = true }
-    H.same(Cases(grouped, HOLY), NOTHING, "Only in a group, alone")
+    local grouped = { paladinRighteousFuryOffWhen = "group" }
+    H.same(Cases(grouped, HOLY), NOTHING, "In any group, alone")
     H.same(Cases(grouped, HOLY, { isGrouped = true }), UNWANTED, "in a group")
     H.same(Cases(grouped, PROTECTION), WANTED, "it is only about turning it off")
 
@@ -402,12 +403,135 @@ H.test("Righteous Fury: each mode and spec against present, absent, about to run
     local texts, changesAt = Lines(ns, state, 100, { spec = PROTECTION })
     H.same(texts, {}, "cast in a fight")
     H.eq(changesAt, 100 + 1800 - 60, "it runs for half an hour")
-    texts, changesAt = Lines(ns, state, 100, { spec = HOLY })
+    local always = Options(ns, { paladinRighteousFuryOffWhen = "always" })
+    texts, changesAt = Lines(ns, state, 100, { spec = HOLY, options = always })
     H.same(texts, { FURY_OFF }, "the wrong one")
     H.eq(changesAt, 1900, "until it ends")
-    H.same(Lines(ns, state, 1900, { spec = HOLY }), {}, "by itself")
+    H.same(Lines(ns, state, 1900, { spec = HOLY, options = always }), {}, "by itself")
     state.learned = {}
     H.same(Lines(ns, state, 1901, { spec = PROTECTION }), {}, "a Paladin who has not learned it")
+end)
+
+-- A group in the form ns.HasOtherTank takes: the player's role, then { role, class, isOffline } of each other
+local function GroupOf(role, ...)
+    local group = { player = { role = role, class = "PALADIN", isOnline = true }, others = {} }
+    for index, member in ipairs({ ... }) do
+        group.others[index] = { role = member[1], class = member[2], isOnline = not member[3] }
+    end
+    return group
+end
+
+H.test("Righteous Fury: who tells to turn it off, for each choice, alone and in every kind of group (FRV-1240)", function()
+    local ns = Load()
+    local TANK, MAGE, WARRIOR = { "TANK", "WARRIOR" }, { "DAMAGER", "MAGE" }, { "NONE", "WARRIOR" }
+    -- each case: the group (nil: alone), the instance, then the line for "tank", "group" and "always"
+    local cases = {
+        { nil, "none", false, false, true, "alone" },
+        { GroupOf("NONE", MAGE), "none", false, true, true, "with a Mage" },
+        { GroupOf("NONE", { "NONE", "MAGE" }), "none", false, true, true, "with a Mage without a role" },
+        { GroupOf("DAMAGER", MAGE, TANK), "none", true, true, true, "with a tank" },
+        { GroupOf("DAMAGER", { "TANK", "MAGE" }), "none", true, true, true, "the role counts, not the class" },
+        { GroupOf("DAMAGER", { "TANK", "WARRIOR", true }), "none", false, true, true, "a tank who is offline" },
+        { GroupOf("NONE", WARRIOR), "none", false, true, true, "a Warrior without a role outside" },
+        { GroupOf("NONE", WARRIOR), "party", true, true, true, "in a dungeon" },
+        { GroupOf("NONE", WARRIOR), "raid", true, true, true, "in a raid" },
+        { GroupOf("NONE", { "NONE", "DRUID" }), "party", true, true, true, "a Druid there" },
+        { GroupOf("NONE", { "NONE", "PALADIN" }), "party", true, true, true, "a Paladin there" },
+        { GroupOf("NONE", { "NONE", "WARRIOR", true }), "party", false, true, true, "a Warrior who is offline" },
+        { GroupOf("NONE", { "NONE", "MAGE" }, { "NONE", "PRIEST" }), "party", false, true, true, "only Mages and Priests" },
+        { GroupOf("NONE", { "DAMAGER", "WARRIOR" }), "party", false, true, true, "a Warrior who deals damage" },
+        { GroupOf("NONE", { nil, "WARRIOR" }), "party", false, true, true, "a role that is not known" },
+        { GroupOf("TANK", MAGE), "party", false, false, false, "the player tanks" },
+        { GroupOf("TANK", TANK), "raid", false, false, false, "the player tanks beside another tank" },
+        { GroupOf("NONE", TANK), "pvp", false, true, true, "a battleground's team" },
+        { GroupOf("NONE", TANK), "arena", false, true, true, "another kind of battleground" }
+    }
+    for _, spec in ipairs({ HOLY, RETRIBUTION_TREE }) do
+        for _, mode in ipairs({ "talents", "never" }) do
+            for _, case in ipairs(cases) do
+                for index, when in ipairs({ "tank", "group", "always" }) do
+                    local state = NewState(ns, "paladinRighteousFury")
+                    ns.OnReminderBuffs(state, Buffs({ { FURY, 1000, true } }), 100)
+                    H.same(Lines(ns, state, 100, { spec = spec, group = case[1], isGrouped = case[1] ~= nil,
+                        instanceType = case[2], options = Options(ns, { paladinRighteousFury = mode,
+                        paladinRighteousFuryOffWhen = when }) }), case[2 + index] and { FURY_OFF } or {},
+                        spec .. ", " .. mode .. ", " .. when .. ": " .. case[6])
+                end
+            end
+        end
+    end
+    local state = NewState(ns, "paladinRighteousFury")
+    ns.OnReminderBuffs(state, Buffs({ { FURY, 1000, true } }), 100)
+    H.same(Lines(ns, state, 100, { spec = HOLY, isGrouped = true }), {}, "a group nobody has read yet")
+    ns.OnReminderBuffs(state, Buffs({}), 100)
+    H.same(Lines(ns, state, 100, { spec = PROTECTION, isGrouped = true, group = GroupOf("TANK", TANK) }), { NO_FURY },
+        "a Protection Paladin is told that it is missing, whoever tanks")
+end)
+
+H.test("a buff the player turns off: a known one is off at once, an unsure click only ends the line to turn one off (FRV-1240)",
+    function()
+        local ns = Load()
+        local always = Options(ns, { paladinRighteousFuryOffWhen = "always" })
+        local function Is(wanted) return function(spellID) return spellID == wanted end end
+        -- the lines of a Paladin with this spec whose Righteous Fury and Blessing were seen before the fight
+        local function New(spec)
+            local state = NewState(ns, "paladinRighteousFury", "paladinBlessing")
+            ns.OnReminderBuffs(state, Buffs({ { FURY, 1000, true }, { MIGHT, 2000, true } }), 100)
+            return state, function(now) return Lines(ns, state, now, { spec = spec, options = always }) end
+        end
+        local state, Now = New(HOLY)
+        H.same(Now(100), { FURY_OFF }, "it is on")
+        H.eq(ns.OnReminderCancel(state, Is(1), 101), false, "a buff nobody follows")
+        H.same(Now(101), { FURY_OFF }, "changes nothing")
+        H.eq(ns.OnReminderCancel(state, Is(FURY), 102), true, "turned off")
+        H.same(Now(102), {}, "the line goes")
+        ns.OnReminderBuffs(state, Buffs({}, true), 110)
+        H.same(Now(110), {}, "and stays away while the client hides the buffs")
+        H.eq(ns.OnReminderCancel(state, Is(FURY), 111), false, "it is off already")
+        ns.OnReminderCast(state, FURY, nil, 120)
+        H.same(Now(120), { FURY_OFF }, "cast again")
+
+        H.eq(ns.OnReminderUnsureCancel(state, { spec = HOLY, options = always }, 121), true, "some buff was right-clicked")
+        H.same(Now(121), {}, "the line goes, the Blessing is not missed")
+        H.eq(ns.OnReminderUnsureCancel(state, { spec = HOLY, options = always }, 122), false, "nothing is left to forget")
+        ns.OnReminderBuffs(state, Buffs({ { FURY, 1000, true }, { MIGHT, 2000, true } }), 130)
+        H.same(Now(130), { FURY_OFF }, "it was another buff: right again once the buffs can be read")
+
+        state, Now = New(PROTECTION)
+        H.eq(ns.OnReminderUnsureCancel(state, { spec = PROTECTION, options = always }, 101), false, "Protection wants it")
+        H.same(Now(941), { FURY_ENDS }, "so it counts as up until its end")
+        ns.OnReminderCancel(state, Is(FURY), 942)
+        H.same(Now(942), { NO_FURY }, "turned off for sure it is missing")
+        ns.OnReminderCancel(state, Is(MIGHT), 943)
+        H.eq(#Now(943), 2, "and so is a Blessing")
+
+        state = NewState(ns, "paladinBlessing")
+        ns.OnReminderBuffs(state, Buffs({ { MIGHT, 2000, false }, { WISDOM, 1500, true } }), 100)
+        ns.OnReminderCancel(state, Is(WISDOM), 101)
+        H.same(Lines(ns, state, 101), {}, "another Paladin's Blessing still stands")
+        ns.OnReminderCancel(state, Is(MIGHT), 102)
+        H.eq(#Lines(ns, state, 102), 1, "until it is turned off as well")
+    end)
+
+H.test("Only in a group of older versions becomes the choice of when to turn Righteous Fury off (FRV-1240)", function()
+    local ns = Load()
+    local function Old(value) return { reminders = { options = { paladinRighteousFuryInGroup = value } } } end
+    for _, case in ipairs({ { true, "group" }, { false, "tank" }, { nil, "tank" }, { "yes", "tank" } }) do
+        local options = ns.CleanSettings(Old(case[1])).reminders.options
+        H.eq(options.paladinRighteousFuryOffWhen, case[2], "saved as " .. tostring(case[1]))
+        H.eq(options.paladinRighteousFuryInGroup, nil, "the old one is gone")
+    end
+    local both = Old(true)
+    both.reminders.options.paladinRighteousFuryOffWhen = "always"
+    H.eq(ns.CleanSettings(both).reminders.options.paladinRighteousFuryOffWhen, "always", "one chosen since then stays")
+    local saved = Old(true)
+    saved.characters = { ["Off - Realm"] = Old(false), ["On - Realm"] = Old(true), ["Broken - Realm"] = 5 }
+    local cleaned = ns.CleanSettings(saved)
+    H.eq(cleaned.reminders.options.paladinRighteousFuryOffWhen, "group", "All characters")
+    H.eq(cleaned.characters["Off - Realm"].reminders.options.paladinRighteousFuryOffWhen, "tank",
+        "a character's own set keeps its own, not that of All characters")
+    H.eq(cleaned.characters["On - Realm"].reminders.options.paladinRighteousFuryOffWhen, "group", "another one's")
+    H.eq(cleaned.characters["Off - Realm"].reminders.options.paladinRighteousFuryInGroup, nil, "the old one is gone there")
 end)
 
 H.test("Blessing I want: only that one and its Greater form count, Any as before (FRV-862)", function()
@@ -707,13 +831,13 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
     local mine = ns.DefaultReminders()
     mine.enabled, mine.warnBefore, mine.showIcon, mine.withBars = false, 300, false, false
     mine.show.paladinAura, mine.conditions.afterCombat, mine.missing.effect, mine.wrong.size = false, true, "pulse", 30
-    mine.options.paladinBlessing, mine.options.paladinRighteousFuryInGroup, mine.options.hunterCombatDelay = "kings", true, 7
+    mine.options.paladinBlessing, mine.options.paladinRighteousFuryOffWhen, mine.options.hunterCombatDelay = "kings", "always", 7
     mine.x, mine.y = -20, 80
     local copy = ns.CleanSettings({ reminders = mine }).reminders
     H.same({ copy.enabled, copy.warnBefore, copy.showIcon, copy.withBars, copy.show.paladinAura, copy.show.paladinSeal,
         copy.conditions.afterCombat, copy.missing.effect, copy.wrong.size, copy.x, copy.y },
         { false, 300, false, false, false, true, true, "pulse", 30, -20, 80 }, "chosen ones")
-    H.same(copy.options, { paladinBlessing = "kings", paladinRighteousFury = "talents", paladinRighteousFuryInGroup = true,
+    H.same(copy.options, { paladinBlessing = "kings", paladinRighteousFury = "talents", paladinRighteousFuryOffWhen = "always",
         hunterCombatDelay = 7, hunterFightingStyle = "ranged", hunterExpectPet = "talents", hunterPetContent = false,
         hunterAmmoLimit = 200, priestInnerFireCharges = 5, priestShadowformDelay = 8, mageArmor = "any",
         warlockCombatDelay = 3, warlockDemon = "any", warlockSoulShardLimit = 3, warlockStone = "any",
@@ -723,7 +847,7 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
         druidFormDelay = 8, druidThorns = "talents", druidFeralForm = "talents" },
         "the options of single reminders")
     H.same(ns.CleanSettings({ reminders = { options = { paladinBlessing = "salvation", paladinRighteousFury = 1,
-        hunterCombatDelay = 99, hunterFightingStyle = "both", hunterExpectPet = true, hunterPetContent = "no",
+        paladinRighteousFuryOffWhen = "healer", hunterCombatDelay = 99, hunterFightingStyle = "both", hunterExpectPet = true, hunterPetContent = "no",
         hunterAmmoLimit = 5, priestInnerFireCharges = 21, priestShadowformDelay = 2, mageArmor = "frost",
         warlockCombatDelay = 0, warlockDemon = "infernal", warlockSoulShardLimit = 0, warlockStone = 1,
         roguePoisonMain = "windfuryWeapon", roguePoisonOff = 2, roguePoisonCharges = 99, shamanImbue = "deadlyPoison",
@@ -731,7 +855,7 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
         shamanTotemsDelay = 0, shamanTotemsInGroup = 0, warriorTank = true, warriorStanceDelay = 0, druidFormDelay = 31,
         druidThorns = "feral", druidFeralForm = 1 } } }).reminders.options, {
         paladinBlessing = "any", paladinRighteousFury = "talents",
-        paladinRighteousFuryInGroup = false, hunterCombatDelay = 10, hunterFightingStyle = "ranged",
+        paladinRighteousFuryOffWhen = "tank", hunterCombatDelay = 10, hunterFightingStyle = "ranged",
         hunterExpectPet = "talents", hunterPetContent = false, hunterAmmoLimit = 50,
         priestInnerFireCharges = 20, priestShadowformDelay = 3, mageArmor = "any",
         warlockCombatDelay = 1, warlockDemon = "any", warlockSoulShardLimit = 1, warlockStone = "any",

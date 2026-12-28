@@ -469,6 +469,80 @@ local function OnCast(spellID)
     end
 end
 
+--------------------------------------------------------------------------------
+-- Buffs the player turns off (FRV-1240)
+--------------------------------------------------------------------------------
+
+-- In a fight the client does not tell which buff is gone, but the player's own way to turn one off can be watched. These
+-- only look: nothing of Blizzard's is changed or called
+
+-- A buff was turned off, or may have been
+local function OnCancelled(isNews)
+    if isNews then
+        ns.UpdateReminders()
+        -- by then it must be gone, for a client that shows it; one that cannot be turned off is back
+        C_Timer.After(ns.AURA_AFTER_CAST + 0.1, Scan)
+    end
+end
+
+-- By its spell ID: /cancelaura with a number, the Gamepad UI's action bars
+local function OnCancelByID(spellID)
+    if not IsSecret(spellID) then
+        OnCancelled(ns.OnReminderCancel(state, function(id) return id == spellID end, GetTime()))
+    end
+end
+
+-- By its name in the client's language: /cancelaura, also in a macro
+local function OnCancelByName(name)
+    if IsSecret(name) or type(name) ~= "string" then
+        return
+    end
+    name = name:lower()
+    OnCancelled(ns.OnReminderCancel(state, function(id)
+        local known = ns.GetSpellName(id)
+        return known ~= nil and known:lower() == name
+    end, GetTime()))
+end
+
+-- The spell of a buff button of Blizzard's (BuffFrame.lua), nil while the client hides it
+local function ReadButtonSpell(button)
+    local info = button.buttonInfo
+    if IsSecret(info) or type(info) ~= "table" or issecrettable and issecrettable(info) then
+        return nil
+    end
+    local id = info.auraInstanceID
+    if IsSecret(id) or type(id) ~= "number" then
+        return nil
+    end
+    return (ns.ReadAura(id))
+end
+
+-- A click on a buff at the top right, right before Blizzard's own code turns it off
+local function OnBuffClick(_, button, mouseButton)
+    if not isReady or #state.entries == 0 or mouseButton ~= "RightButton" or IsSecret(button.auraType)
+        or button.auraType ~= "Buff" then
+        return
+    end
+    local spellID = ReadButtonSpell(button)
+    if spellID then
+        OnCancelByID(spellID)
+    else
+        OnCancelled(ns.OnReminderUnsureCancel(state, facts, GetTime()))
+    end
+end
+
+-- A client without one of these goes by its buff list alone
+if hooksecurefunc and CancelSpellByName then
+    hooksecurefunc("CancelSpellByName", OnCancelByName)
+end
+if hooksecurefunc and C_Spell and C_Spell.CancelSpellByID then
+    hooksecurefunc(C_Spell, "CancelSpellByID", OnCancelByID)
+end
+if EventRegistry and EventRegistry.RegisterCallback then
+    -- it runs every callback in its own secure call, so what follows in Blizzard's click stays untainted
+    EventRegistry:RegisterCallback("BuffButton.OnClick", OnBuffClick, block)
+end
+
 -- UNIT_COMBAT of the player: what hit them. Its amount can be secret and is never touched
 local function OnCombatText(event, flagText, schoolMask)
     if IsSecret(event) or IsSecret(flagText) or not ns.IsHitTaken(event, flagText) then
@@ -573,7 +647,8 @@ end
 --------------------------------------------------------------------------------
 
 local SOURCES = { read = "read from the buffs", bar = "the stance bar", cast = "remembered from a cast",
-    death = "gone with your death", pet = "gone with your pet", ["end"] = "its time ran out", hits = "used up by hits" }
+    death = "gone with your death", cancel = "turned off by you", pet = "gone with your pet",
+    ["end"] = "its time ran out", hits = "used up by hits" }
 local COUNT_SOURCES = { read = "read from the buff", cast = "a full set from your cast", hits = "counted down by hits" }
 
 local function Print(label, value)
@@ -605,18 +680,18 @@ end
 -- How a reminder's buff, or the tracking of its bar, stands and where that comes from
 local function DescribeBuff(entry, now)
     local status, ends, source, spellID
-    local count = ""
+    local count, isClicked = "", false
     if entry.tracks then
         status, ends = ns.GetStatus(ns.state, entry.tracks, now)
         source = entry.tracks == ns.SEALS_KEY and "the seal tracking" or "the tracking of its bar"
     else
         local group = ns.GetReminderBuff(state, entry, now)
         status, ends, spellID = group.status, group.expires, group.status == "present" and group.spellID
-        source = group.source and string_format("%s %.0f s ago", SOURCES[group.source], now - group.at)
-        count = DescribeCount(entry, group)
+        source = SOURCES[group.source] and string_format("%s %.0f s ago", SOURCES[group.source], now - group.at)
+        count, isClicked = DescribeCount(entry, group), group.source == "click"
     end
     if status == "unknown" then
-        return "unknown, the client has not shown it yet"
+        return isClicked and "unknown since you right-clicked a buff" or "unknown, the client has not shown it yet"
     end
     return string_format("%s%s, %s%s%s", status, spellID and string_format(" (%s %d)", ns.GetSpellName(spellID) or "?", spellID)
         or "", source, ends and string_format(", ends in %.0f s", ends - now) or "", count)

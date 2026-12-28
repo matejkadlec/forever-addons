@@ -28,9 +28,9 @@ Files marked "no game calls" are run by `tests/foreverspelltimers/` outside the 
 | `Conditions.lua`, `ConditionState.lua` | When a text shows (its "Enable conditions", their check, which one holds or hides it), no game calls; the one frame that reads what they go by for every such text (FRV-875) |
 | `TextEffects.lua` | A text with its icon, font, size, color and effect: for the helper, the reminders and the settings' samples |
 | `ReminderCore.lua` | How each buff stands, the lines and their order, the reminders' default settings, no game calls |
-| `ReminderChecks.lua` | The checks that go by no buff, no game calls: shots and signs of melee inside a window, the tracking list, the pet in time, the shield, the ammo, the bags, the weapons |
+| `ReminderChecks.lua` | The checks that go by no buff, no game calls: shots and signs of melee inside a window, the tracking list, the pet in time, the shield, the ammo, the bags, the weapons, who else tanks |
 | `ReminderReads.lua` | What the client tells for these checks, each only while a reminder that is on asks for it; what a character remembers of its pet and its Soulstone |
-| `ReminderBlock.lua` | What the client tells about buffs, casts and the stance bar, the block of lines, `/fst reminders`, `/fst debug reminders` |
+| `ReminderBlock.lua` | What the client tells about buffs, casts, the stance bar and the buffs the player turns off, the block of lines, `/fst reminders`, `/fst debug reminders` |
 | `Spec.lua` | The spec: the talent tree with the most points, chosen without game calls (FRV-862); whether the player has a talent (`ns.HasTalent`, FRV-865) and the rank in one (`ns.GetTalentRank`, FRV-989) |
 | `EditMode.lua` | Moving a frame in Edit Mode: `ns.CreateMover`, one per piece that can stand on its own |
 | `FightReads.lua` | For `/fst debug` only: what a fight lets the helper read, and the test texts of `/fst debug health <number>` that the client switches by the target's health (FRV-840) |
@@ -76,9 +76,9 @@ A line under the bars for each buff that is missing, wrong or about to run out.
 
 - **A new buff reminder is one new entry in its class's file in `reminders/`:** class, spells, own or anybody's, the check that says how it stands, texts, options of its own. The settings that several reminders of the class share stand there too. A reminder that needs another answer gets a check of its own
 - **The order:** the entries of a class's file are in the order of their lines of the same kind. `reminders/Registry.lua` comes before the class files in the `.toc`; the order of those is only the order in which the classes are listed
-- **How a buff stands** is read, or in a fight told by the player's own cast, death or the stance bar. Else it is unknown, and **unknown shows nothing**
+- **How a buff stands** is read, or in a fight told by the player's own cast, death, the stance bar or that he turned the buff off (FRV-1240: `/cancelaura` by its name or ID; a right-click whose buff the client hides makes only a buff he should not have unknown, so no line comes from a guess). Else it is unknown, and **unknown shows nothing**
 - **Reminders now:**
-  - Paladin: a Blessing (any, or the one he picks), his own Aura, a Seal, Righteous Fury by the spec (FRV-862)
+  - Paladin: a Blessing (any, or the one he picks), his own Aura, a Seal, Righteous Fury by the spec (FRV-862), the line to turn it off while somebody else tanks (FRV-1240)
   - Hunter: his own Aspect, Cheetah or Pack in a fight, Trueshot Aura (FRV-863); the Aspect that fits his shots or the melee he is stuck in, by his `Fighting style` (FRV-864); his tracking, pet and ammo (FRV-865)
   - Priest: Fortitude, Inner Fire, Divine Spirit, Shadowform and three that are off by default (FRV-977); Inner Fire and Shadowguard also by their charges (FRV-978)
   - Mage: Arcane Intellect, armor, Ice Barrier (FRV-979), the best mana gem (FRV-980)

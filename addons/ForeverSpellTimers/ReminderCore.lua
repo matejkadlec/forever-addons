@@ -115,7 +115,8 @@ end
 --   lastKnows the same, but a spell the client denies now counts as known until a second look has confirmed the loss
 --   groups    [entry] = how its buffs stand, for every entry whose buffs the engine follows itself: status ("present",
 --             "absent" or "unknown"), spellID (the last one that was up), expires (nil: never), source ("read", "bar", "cast",
---             "death", "end", "hits", "pet") and at, when that was, isOwn (the player's own, nil: not known); duration: the
+--             "death", "end", "hits", "pet", "cancel", for an unknown one "click" or nil) and at, when that was, isOwn (the
+--             player's own, nil: not known); duration: the
 --             buff's whole length, count: its charges (nil: not known) and countSource, where they are known from ("read",
 --             "cast", "hits"); spells: spell ID -> its spell of the entry, wanted: the choice that alone counts (nil: every
 --             spell), charges: the entry's, full: spell -> the charges of a fresh buff as read (SetRead), hitAt: when a hit took
@@ -386,8 +387,9 @@ function ns.OnStanceBar(state, forms, now)
     end
 end
 
--- A form that changes comes at most this many seconds after what changes it: the player's cast or death
-local EXPLAINS_FORM = { cast = 1, death = 1 }
+-- A form that changes comes at most this many seconds after what changes it: the player's cast or death, or that he
+-- turned its buff off
+local EXPLAINS_FORM = { cast = 1, death = 1, cancel = 1 }
 
 -- The client told that the player's form changed, after its buffs and the stance bar were looked at. Leaving a form is no
 -- cast: a group of the check "form" that neither of them told about at this moment, and no cast just before, is unknown now
@@ -399,14 +401,15 @@ function ns.OnFormChange(state, now)
     end
 end
 
--- The player's own buff of a group gave way to another spell of his: somebody else's that was seen beside it still stands
-local function SetReplaced(group, now)
+-- The player's own buff of a group gave way to another spell of his ("cast") or was turned off ("cancel"): somebody else's
+-- that was seen beside it still stands
+local function SetReplaced(group, source, now)
     local other = group.other
     if other and not (other.expires and other.expires <= now) then
         SetGroup(group, "present", other.spellID, other.expires, "read", now, false)
         group.duration = other.duration
     else
-        SetGroup(group, "absent", group.spellID, nil, "cast", now)
+        SetGroup(group, "absent", group.spellID, nil, source, now)
     end
 end
 
@@ -435,7 +438,7 @@ function ns.OnReminderCast(state, spellID, target, now)
             elseif group.status == "present" and group.isOwn ~= false then
                 -- one the player does not want takes the place of the own one that counts, never of somebody else's
                 if isOnPlayer and group.isOwn then
-                    SetReplaced(group, now)
+                    SetReplaced(group, "cast", now)
                 else
                     SetGroup(group, "unknown", group.spellID, nil, nil, now)
                 end
@@ -443,6 +446,36 @@ function ns.OnReminderCast(state, spellID, target, now)
         end
     end
     return true
+end
+
+-- The player turned a buff off (a right-click on it, /cancelaura); IsCancelled(spellID): whether it was this one. Returns
+-- whether one that is followed is off now
+function ns.OnReminderCancel(state, IsCancelled, now)
+    local isNews = false
+    for _, group in pairs(state.groups) do
+        if group.other and IsCancelled(group.other.spellID) then
+            group.other = nil
+        end
+        if group.status == "present" and IsCancelled(group.spellID) then
+            SetReplaced(group, "cancel", now)
+            isNews = true
+        end
+    end
+    return isNews
+end
+
+-- The player right-clicked a buff and the client hides which one: a buff he should not have, which a line may just have
+-- told him to turn off, can be it, so it is unknown now. Every other one counts as up: more likely it was not that one, and
+-- no line may come from a guess. Returns whether there is such a buff; facts: as for the checks
+function ns.OnReminderUnsureCancel(state, facts, now)
+    local isNews = false
+    for entry, group in pairs(state.groups) do
+        if entry.check == "expected" and group.status == "present" and not ns.IsExpected(entry.expected, facts) then
+            SetGroup(group, "unknown", group.spellID, nil, "click", now)
+            isNews = true
+        end
+    end
+    return isNews
 end
 
 -- The player died: every buff is gone
@@ -546,7 +579,7 @@ end
 --   GetTracked(key)   how the tracking of an entry of Spells.lua stands ("present", "absent", "unknown") and when that ends
 --   hasSealHelper  the Unsealed Wrath text looks after the seals
 --   HasTalent(spellID)   whether the player has a talent of ns.REMINDER_TALENTS, nil: not known (Spec.lua)
---   signs, tracking, pet, ammo, weapons, items, itemsAtStart, soulstone, shield   what the entries' reads name
+--   signs, tracking, pet, ammo, weapons, items, itemsAtStart, soulstone, shield, group   what the entries' reads name
 --                  (ReminderReads.lua), in the form ReminderChecks.lua takes
 --   totems         what is known of the Shaman's totems (Totems.lua), nil while nobody follows them
 ns.REMINDER_CHECKS = {}
@@ -598,6 +631,19 @@ function ns.IsExpected(expected, facts)
     return mode == "always"
 end
 
+-- Whether the player wants to be told now to turn a buff off that he should not have. In a battleground the client's roles
+-- are the team's, which does not count
+local function IsToldToTurnOff(entry, facts)
+    local when = facts.options[entry.expected.offOption]
+    local group = facts.isGrouped and not ns.BATTLEGROUNDS[facts.instanceType or "none"] and facts.group or nil
+    if group and group.player.role == "TANK" then
+        return false
+    elseif when == "tank" then
+        return group ~= nil and ns.HasOtherTank(group, facts.instanceType)
+    end
+    return when == "always" or facts.isGrouped
+end
+
 -- A buff that only some should have: for them as every buff, for the others wrong while it is up
 function ns.REMINDER_CHECKS.expected(state, entry, facts)
     local isExpected = ns.IsExpected(entry.expected, facts)
@@ -605,8 +651,7 @@ function ns.REMINDER_CHECKS.expected(state, entry, facts)
         return ns.REMINDER_CHECKS.buff(state, entry, facts)
     end
     local group = ns.GetReminderBuff(state, entry, facts.now)
-    if isExpected == false and group.status == "present"
-        and (facts.isGrouped or not facts.options[entry.expected.groupOption]) then
+    if isExpected == false and group.status == "present" and IsToldToTurnOff(entry, facts) then
         return "wrong", group.expires, group.spellID
     end
     return nil

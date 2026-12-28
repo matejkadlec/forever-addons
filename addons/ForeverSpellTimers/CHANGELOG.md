@@ -1,5 +1,11 @@
 # Changelog: Forever Spell Timers
 
+## 2.30.0
+
+- Holy and Retribution Paladins: `Turn off Righteous Fury` shows only while somebody else in your party or raid tanks: a member with the Tank role, or in a dungeon or raid a Warrior, Druid or Paladin without a role. Alone, or with a Mage, there is no line any more
+- `Only in a group` is now `Tell me to turn it off`: `When somebody else tanks` (the new default), `In any group` or `Always`. If you had `Only in a group` on, you now have `In any group`
+- The line goes as soon as you turn Righteous Fury off, also in a fight, with a right-click on the buff or with `/cancelaura`
+
 ## 2.29.0
 
 - Paladins with Unsealed Wrath: in a fight with less than 35% health the text tells you to "Cast Seal of Light" in place of the next damage seal, then to "Keep hitting for health" until you are back at 55%. A seal you have already cast is finished first, and stacks you have left are released

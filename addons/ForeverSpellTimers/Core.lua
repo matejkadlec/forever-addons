@@ -79,6 +79,21 @@ local function IsValidColor(color)
     return true
 end
 
+-- "Only in a group" of Righteous Fury, a checkbox until 2.29.0, is the choice "Tell me to turn it off" (FRV-1240): on is "In
+-- any group", off was the default and is the new one. set: All characters or a character's own
+local function MoveFuryOption(set)
+    local reminders = type(set) == "table" and set.reminders
+    local options = type(reminders) == "table" and reminders.options
+    if type(options) ~= "table" then
+        return
+    end
+    local wasInGroup = options.paladinRighteousFuryInGroup
+    if options.paladinRighteousFuryOffWhen == nil and type(wasInGroup) == "boolean" then
+        options.paladinRighteousFuryOffWhen = wasInGroup and "group" or "tank"
+    end
+    options.paladinRighteousFuryInGroup = nil
+end
+
 -- Bring a saved table up to this version before SettingsList.lua checks its settings: what older versions saved
 -- elsewhere is moved, and what is one for the account (the places, the timing log) is checked here
 function ns.MoveOldSettings(db)
@@ -91,6 +106,10 @@ function ns.MoveOldSettings(db)
         db.reminders.x, db.reminders.y = x and y and x or nil, x and y or nil
     else
         db.reminders = nil
+    end
+    MoveFuryOption(db)
+    for _, set in pairs(type(db.characters) == "table" and db.characters or {}) do
+        MoveFuryOption(set)
     end
     if type(db.timingLog) ~= "table" then
         db.timingLog = nil -- the last timing log (/fst debug timing), nil without one
