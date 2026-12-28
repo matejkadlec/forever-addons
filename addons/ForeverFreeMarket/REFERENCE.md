@@ -3028,11 +3028,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         yours: a red note behind its buy step ("only 12 of 40 listed at its price") and in its tooltip ("The AH lists
         only 12 of the 40 Heavy Leather it still buys up to 2s 75c: it can no longer be carried out as planned."). You
         decide: buy what is there, wait, or Unfreeze it for a plan of now. Its status icon reads a newer scan's price, as
-        a held plan's does. Since 1.246.2 (FRV-1210, `FM.FrozenShortNow`) both numbers are as of now: the units the pick
+        a held plan's does. Since 1.247.1 (FRV-1210, `FM.FrozenShortNow`) both numbers are as of now: the units the pick
         still buys, Buying's number, against those the newest AH search of the item since the plan lists at its price, else
         the plan's snapshot, less what you bought since for whichever pick and what the frozen picks before it still buy (80 to buy, 68
         listed, 40 bought since: "only 28 of 40"). Nothing left to buy, or enough listed again: no note, without a new
-        plan. Until 1.246.1 it kept the numbers of the last plan, also once all was bought.
+        plan. Until 1.247.0 it kept the numbers of the last plan, also once all was bought.
       * **Unfreeze this plan** gives it back to the plan: it stays as shown until the next one (1.175, FRV-673; until
         1.174 Auto-refresh on made one at once), which chooses it as any other (one Auto-refresh makes keeps a craft's
         target and what you crafted of it). A completed pick you unfreeze counts among the plan's picks again at once, its
@@ -3556,7 +3556,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     lists the three nearest under what is still to buy at a vendor ("nearest vendors: ...", only the nearest with
     Extended Materials tooltip off). A recipe's vendor (Learn, a learn step, a Blueprint) is the one of its way to learn,
     as before
-  * **Picks that share a vendor's material** (1.246.2, FRV-1212; `FM.VendorShared`, `FM.VendorSharedNotes`,
+  * **Picks that share a vendor's material** (1.247.1, FRV-1212; `FM.VendorShared`, `FM.VendorSharedNotes`,
     `trade/picks/Progress.lua`): what you buy goes to the pick frozen or accepted first, then in the plan's order, so 9 Salt
     bought for pick #6 can all be pick #3's. Now the picks say it. A pick that shares the item names the total in its step,
     "buy 9 Salt (18 with pick #3) at ...", and the pick in its tooltip, "buy 18 in all with pick #3 (Comfortable Leather
@@ -4695,7 +4695,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     item tooltips", `tooltip`, there until 1.150)
   * **Marketplace**: *Table* "Hide outlier rows (Craft, Flip)" (`tableNoOutliers`; "Tooltips only while Shift is held",
     `tableShiftTips`, here until 1.150; "Ctrl+Alt+click an item: find it in the Items tab", `databaseClick`, until 1.197: now an
-    Inventory action of General > Keybinds), ""Selling tab length" (`tableSellLength`, Automatic, 2, 8 or 24 hours, 1.180, FRV-599, see Sell tab), "Starting bid on the Selling tab" (`tableSellBid`, off, 1.219, FRV-810, see Sell tab), "Show cost and profit in the profession window" (`recipeLine`, on, 1.221, FRV-499, see The profession window's lines), "Action key at the AH" (`ahKey`, "SPACE", "NONE" = off, 1.222, FRV-505, see The action key); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
+    Inventory action of General > Keybinds), ""Selling tab length" (`tableSellLength`, Automatic, 2, 8 or 24 hours, 1.180, FRV-599, see Sell tab), "Starting bid on the Selling tab" (`tableSellBid`, off, 1.219, FRV-810, see Sell tab), "Check price before selling at a loss" (`tableSellCheck`, on, 1.247, FRV-1232, see Sell tab), "Show cost and profit in the profession window" (`recipeLine`, on, 1.221, FRV-499, see The profession window's lines), "Action key at the AH" (`ahKey`, "SPACE", "NONE" = off, 1.222, FRV-505, see The action key); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
     when "Profitable" is checked' and "Min. Flip profit", each "[x] [10] % of what one item costs"
     (`tableMinCraftPctOn`, `tableMinCraftPct` / `tableMinFlip...`, 0 to 999), "[ ] [g] [s] [c] per item"
     (`...AmountOn`, `...Amount`) and "When both are checked:" Min. higher value / Min. lower value / Min. sum of values
@@ -5748,13 +5748,17 @@ them).
   left; a variant's row: that variant's alone, as the Buy tab lists them. Yours read "yours", your cheapest is tinted blue
   * **A click on a line** sets the bar's price, as if typed: 1c under another's (an item sold per auction: at least 1s),
     yours at its own price, also from a snapshot's line. The post bar's guards apply to it (under half the cheapest asks
-    once more). Not while a post waits for its Confirm. A box with the cursor lets go of it
+    once more; under what the units cost you it is checked, 1.247: Check price, below). Not while a post waits for its Confirm. A box with the cursor lets go of it
   * **Where your price stands**, under the list, with every change of the price: "34 units of others are cheaper than your
     price", "Yours would be the cheapest", "None cheaper, 4 units of others at your price", "Only your own auctions are
     cheaper". Over the last price of a long list's first part it says "At least ..."
-* **A bag item at Blizzard's Sell page** (1.193, FRV-733): a right-click on it in your bags at the AH (or an item dropped on
-  that page) also selects its row here, the variant's own for gear, whether the tab shows or not; nothing opens or
-  switches. `hooksecurefunc` on `AuctionHouseFrame.SetPostItem`, set once, after Blizzard's code. Blizzard's page searches
+* **A bag item right-clicked at the AH** (1.193, FRV-733; from any page since 1.247, FRV-1231): Selling comes to the front with
+  its row selected, the variant's own for gear, whatever page showed, Blizzard's Buy, Sell and Auctions too (until 1.246 only
+  from one of our tabs). A text in Selling's search that hides the item is cleared. Blizzard's Sell page stays when Selling
+  is off (Settings > Tabs, Auctionator's tabs in its place) or has no row for the item, and for an item dropped on its slot,
+  whose row is still selected behind it: the drop is told by `GetMouseButtonClicked` ("LeftButton"), or, when that names no
+  button, by the item on the cursor (`C_Cursor.GetCursorItem`: Blizzard's page clears the cursor only after the call); when
+  neither tells, Selling comes. `hooksecurefunc` on `AuctionHouseFrame.SetPostItem`, set once, after Blizzard's code. Blizzard's page searches
   the item itself and its answer prices the row (its first part of a long list only when it proved to come cheapest
   first); without one in 3 s the tab checks it, only while it shows. An item without a row in the table as shown
   (soulbound, ignored, filtered out), or the marketplace off: nothing is selected, without a message
@@ -5787,7 +5791,22 @@ them).
   * **A button that changed its meaning takes no click for half a second**, so a double click never answers a question: "Post at
     X?", Confirm (the AH's own warning is shown beside it) and the next row's Post after a post
   * Not yet verified in game
-* **The calls**, from the button's `OnClick` only, never from a timer or an event and never in combat:
+* **Check price** (1.247, FRV-1232; `Doubt` in `ui/sell/Post.lua`, `ui/sell/Ask.lua`): a price nobody typed (List at, or a click on
+  a listing) that is under what the units cost you is not posted by a click or the action key. The bar's Profit is under zero
+  then (a stack with only some units' cost known by those units); units without a known cost, or that cost nothing, are checked
+  when the price is under half of the item's usual price, and without a usual price nothing changes
+  * The button reads "Check price", the line "Under what it cost you (10g 20s 0c each)." in orange, and its tooltip, which shows
+    without Shift, what you would lose. The guards above it still come first (a vendor pays more, units, gold)
+  * A price typed into the boxes brings Post back at once, also one under the cost: it is yours until another row is selected
+  * **A right-click on it** asks "Are you sure?" in a window of its own (never one of Blizzard's popups): units, item, price, bid,
+    length, cost and loss, with Back and Confirm. Confirm posts exactly that from its own click; the AH's own question, when it
+    has one, is the bar's Confirm as after Post. Back and Esc close it (it reads Esc itself, so the Auction House stays open),
+    no key confirms. It closes by itself, nothing posted, when anything it shows changes: the row, price, length, bid, units,
+    cost, your bags, a check that starts, a fight, another page, the AH closed. While the AH is busy Confirm is grey. A
+    right-click on Post does nothing
+  * "Check price before selling at a loss" (`tableSellCheck`, Settings > Marketplace, on) turns it off
+  * Not yet verified in game
+* **The calls**, from the `OnClick` of the button, or of Confirm in the window Check price opens, only, never from a timer or an event and never in combat:
   `C_AuctionHouse.PostCommodity(location, duration, units, unitPrice)` for a commodity, `PostItem(location, duration,
   units, bid, buyout per item)` for anything else (bid: nil, or with "Starting bid on the Selling tab" on what the bar's
   Bid box holds, 1.219, FRV-810: 1c to under the price, else Post says why; `GetItemCommodityStatus` of the first stack's
@@ -5865,8 +5884,8 @@ them).
   `ConfirmPostCommodity` / `ConfirmPostItem`) with Blizzard's popup hidden, the multisell events of a post of several
   single auctions, what the checks before a post returned (`IsSellItemValid`, `GetItemCommodityStatus`,
   `GetAvailablePostCount`), the item search in the forms of 1.196.5 (`searchLog` tells) and the hook on `SetPostItem`
-  (`docs/forever-api-notes.md`). Tests `sell_test.lua`, `selllistings_test.lua` (the panel and the bag click in the whole
-  AddOn)
+  (`docs/forever-api-notes.md`). Tests `sell_test.lua`, `selllistings_test.lua` (the panel, the bag click and Check price in
+  the whole AddOn)
 
 ## Auctions tab (1.86, FRV-136: ui/Auctions.lua)
 
@@ -8157,7 +8176,7 @@ Picks skip).
   inbox that logs a won mail looks at that item's purchases and mails of the character around it: a purchase with a mail
   of its own units and total sent within 4 minutes, or with several mails that add up to them, has its mail and stays; of
   the others a line gets the only mail within 4 minutes of exactly its units for less, unless another purchase near that mail
-  could have it: one of the same units, or one of more units without such a mail of its own (1.246.2, FRV-1214: two purchases
+  could have it: one of the same units, or one of more units without such a mail of its own (1.247.1, FRV-1214: two purchases
   of one item within minutes, both for less, until then stayed at their quotes). Then a line gets the sum of the mails within
   4 minutes that no purchase has when they hold exactly its units for
   less, and when no other purchase without its mail lies within 8 minutes. Otherwise it stays at its quote until another

@@ -112,8 +112,8 @@ local function FreeUnits(row, most)
     return free > 0 and free or row.units
 end
 
--- The form of the selected row: all units, List at, its length; a price typed (priceSet), a length chosen (lengthSet) and a
--- starting bid typed (bid, nil: none) keep until another row. The price and the length follow the row until its check is
+-- The form of the selected row: all units, List at, its length; a price set (priceSet: typed, which typed tells, or a click
+-- on a listing), a length chosen (lengthSet) and a starting bid typed (bid, nil: none) keep until another row. The price and the length follow the row until its check is
 -- answered, then they stay (FRV-933)
 local function FillForm(row)
     local form = S.form
@@ -140,7 +140,7 @@ local function FillForm(row)
     -- the stack posted) starts the form again (review round 6 of PR 100)
     local first = row.variants and Stack(row) or nil
     if first and not (form.link and SameVariant(first.link, form.link)) then
-        form.link, form.price, form.priceSet, form.bid, form.fixed = first.link, nil, nil, nil, nil
+        form.link, form.price, form.priceSet, form.typed, form.bid, form.fixed = first.link, nil, nil, nil, nil, nil
         form.units = FreeUnits(row)
         S.armed = nil
     end
@@ -198,8 +198,41 @@ end
 
 local BUSY = "The AH is busy (its throttle): a moment."
 
--- What the button does now and why: kind = "post", "confirm", "armed" (the second click of a low price), "off"; text = its
--- label; why = the line under it, nil: how old the price is; color = that line's, grey without one
+-- What units bring at a price after the AH's cut (You get), nil without a price
+local function TakeOf(units, price)
+    return IsNumber(price) and price > 0 and math_floor(price * units * (1 - CUT)) or nil
+end
+
+-- Why the bar's price is not posted by one click (FRV-1232), nil when it is: the AddOn filled it in, nobody typed it, and
+-- the units would bring less than they cost you (the bar's Profit is red), or, when they cost nothing or it is not known, it
+-- is under half of the item's usual price. { line = under the bar, tip = the button's tooltip, ask = the window's words }
+local function Doubt(row, form)
+    if form.typed or FM.GetSettings().tableSellCheck == false then return nil end
+    local units, price = form.units, form.price
+    local profit, known, gold = ProfitOf(form.key, units, TakeOf(units, price))
+    if profit and profit < 0 then
+        local each, lose = math_floor(gold / known + 0.5), FM.FormatMoney(-profit)
+        local cost = FM.FormatMoney(each) .. " each"
+        -- (the 5% cut alone can make the loss; and only some of the units may have a known cost)
+        local cut = price >= each and "After the 5% cut this price" or "This price"
+        local some = known < units - 0.0005
+            and string_format("the %s of %s units whose cost is known", FM.FormatCount(math_floor(known + 0.5)), FM.FormatCount(units)) or nil
+        return { line = (price >= each and "After the 5% cut under" or "Under") .. " what it cost you (" .. cost .. ").",
+            tip = string_format("%s is less than the item cost you: at %s%s you lose %s%s.", cut, FM.FormatMoney(price),
+                units > 1 and " each" or "", lose, some and (" on " .. some) or ""),
+            ask = some and string_format("For %s you paid %s, you lose %s on them.", some, cost, lose)
+                or string_format("It cost you %s, you lose %s.", cost, lose) }
+    end
+    if (gold or 0) < 0.5 and IsNumber(row.usual) and price < LOW_SHARE * row.usual then
+        local text = "This is under half of its usual price (" .. FM.FormatMoney(row.usual) .. ")."
+        return { line = text, tip = text, ask = text }
+    end
+    return nil
+end
+
+-- What the button does now and why: kind = "post", "confirm", "armed" (the second click of a low price), "check" (only a
+-- right-click asks to post at this price: Doubt), "off"; text = its label; why = the line under it, nil: how old the price is;
+-- color = that line's, grey without one; doubt = Doubt's texts for "check"
 local function PostState()
     Holdings() -- (the selected row's id follows a new reading of the bags)
     local id = S.selected
@@ -255,6 +288,8 @@ local function PostState()
     local deposit = Deposit(key, units, duration, kind, loc)
     local gold = Gold()
     if deposit and gold and deposit > gold then return "off", "Post", "Not enough gold for the deposit (" .. FM.FormatMoney(deposit) .. ")." end
+    local doubt = Doubt(row, form)
+    if doubt then return "check", "Check price", doubt.line, ORANGE, doubt end
     local cheapest = row.cheapest
     local armed = S.armed
     armed = armed and armed.id == id and armed.price == price and armed.units == units and armed.duration == duration and armed.bid == bid
@@ -285,7 +320,7 @@ FM.SellPostState = PostState -- for the tests
 local function BarNumbers(form, kind, loc)
     local units, price = form.units or 0, form.price
     if units < 1 then return nil, nil, nil end
-    local get = IsNumber(price) and price > 0 and math_floor(price * units * (1 - CUT)) or nil
+    local get = TakeOf(units, price)
     local profit = ProfitOf(form.key, units, get)
     return Deposit(form.key, units, form.duration, kind, loc), get, profit
 end

@@ -108,6 +108,8 @@ FM.DEFAULTS = {
     tableSellLength = "auto", -- "Selling tab length" (FRV-599): what the Sell tab's Length starts at, "auto" (2 or 8 hours by
                               -- the rule of FM.ListingLength; FM.SellLength), "2", "8" or "24" hours
     tableSellBid = false, -- "Starting bid on the Selling tab" (FRV-810): the post bar has a Bid box for an item sold per auction
+    tableSellCheck = true, -- "Check price before selling at a loss" (FRV-1232): the post bar's button reads "Check price" for a
+                           -- price it filled in that is under what the units cost (ui/sell/Post.lua Doubt)
     ahKey = "SPACE", -- "Action key at the AH" (FRV-505, ui/ah/ActionKey.lua): a key as the bindings name it, "NONE" = off
     recipeLine = true, -- "Show cost and profit in the profession window" (FRV-499, FRV-939, ui/RecipeLine.lua)
     -- Settings > Tooltips (FRV-546): the marketplace's row tooltips, account-wide (ui/RowTips.lua FM.RowTipView)
