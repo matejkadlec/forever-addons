@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.247.0
+
+- **Selling:** a right-click on an item in your bags at the Auction House now always opens Selling with the item selected and its price checked, also when one of Blizzard's own pages showed. Until now Blizzard's Sell page stayed in front then, with a price made from what a vendor pays. It still opens for items Selling can't list, when Selling is switched off, and for an item you drag onto it
+- **Selling:** when the price it filled in is less than the item cost you, the button now reads **Check price** and a click posts nothing; the line beside it and the button's tooltip say what it cost you and what you would lose. Change the price and Post is back, or right-click the button to sell at that price anyway: a small window asks once more. A price you type yourself is never asked about
+- **Selling:** an item whose cost is not known is checked the same way when the price is under half of its usual price
+- **Settings > Marketplace:** "Check price before selling at a loss", on by default
+
 ## 1.246.1
 
 - **Dip flips:** the chances and hours of a commodity's Dip now go by how many hours of buyers are listed before yours in seven steps instead of two, and by whether its price was already sliding the day before. They were measured on 1,055 Dips. A commodity over 1g has lower chances of its own. Items stay as they were

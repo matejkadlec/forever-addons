@@ -15,7 +15,7 @@ local keyTexts, dependents, pageKeys, sectionChecks = SP.keyTexts, SP.dependents
 local PART_TIPS, AuctionatorTip, DropTablesTip = SP.PART_TIPS, SP.AuctionatorTip, SP.DropTablesTip
 local AutoScanTip, AutoChatTip, PRIORITY_NOTE = SP.AutoScanTip, SP.AutoChatTip, SP.PRIORITY_NOTE
 local RESET_PLACES_TIP, SELL_LENGTH_CHOICES = SP.RESET_PLACES_TIP, SP.SELL_LENGTH_CHOICES
-local SELL_LENGTH_TIP, SELL_BID_TIP, AH_OPEN_CHOICES = SP.SELL_LENGTH_TIP, SP.SELL_BID_TIP, SP.AH_OPEN_CHOICES
+local SELL_LENGTH_TIP, SELL_BID_TIP, SELL_CHECK_TIP, AH_OPEN_CHOICES = SP.SELL_LENGTH_TIP, SP.SELL_BID_TIP, SP.SELL_CHECK_TIP, SP.AH_OPEN_CHOICES
 local AHOpenBlocked, AHOpenTip, DATE_CHOICES, DATE_TIP = SP.AHOpenBlocked, SP.AHOpenTip, SP.DATE_CHOICES, SP.DATE_TIP
 local REQUIRE_UNITS_TIP, NO_PLAN_NOTE = SP.REQUIRE_UNITS_TIP, SP.NO_PLAN_NOTE
 local WATCH_CHANNELS_NOTE, AuctionatorTabsTip = SP.WATCH_CHANNELS_NOTE, SP.AuctionatorTabsTip
@@ -136,6 +136,7 @@ function BUILD.Marketplace(tab)
     DropdownRow(g, { key = "tableSellLength", choices = SELL_LENGTH_CHOICES, label = "Selling tab length", tip = SELL_LENGTH_TIP,
         part = "market" })
     Check(g, { key = "tableSellBid", part = "market", label = "Starting bid on the Selling tab", tip = SELL_BID_TIP })
+    Check(g, { key = "tableSellCheck", part = "market", label = "Check price before selling at a loss", tip = SELL_CHECK_TIP })
     Check(g, { key = "recipeLine", part = "market", label = "Show cost and profit in the profession window",
         tip = "On (the default): for the recipe selected in your profession window, To Craft and Profit under its reagents, the numbers of its row on the Craft tab (hover them for its tooltip), in place of Auctionator's two lines, and a cart under the favorite star that lists at the Auction House what one craft still needs. Off: neither, and Auctionator's lines are back." })
     AHKeyRow(g)

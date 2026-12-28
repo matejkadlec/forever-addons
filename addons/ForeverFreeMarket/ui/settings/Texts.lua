@@ -232,6 +232,9 @@ local SELL_LENGTH_TIP = "The auction length Selling starts every post with; the 
 
 local SELL_BID_TIP = "On: the post bar of Selling has a Bid box for an item sold per auction (gear, recipes, anything that does not stack). The price stays its buyout, and buyers can also bid from this amount up. Empty, the auction has a buyout only. Off (the default): no box, every post has a buyout only."
 
+-- "Check price before selling at a loss" (FRV-1232)
+local SELL_CHECK_TIP = "On (the default): when the price Selling filled in is less than the item cost you, its button reads Check price and a click posts nothing; an item without a known cost is checked when the price is under half of its usual price. Change the price, or right-click the button to sell at it anyway. A price you type yourself is never asked about. Off: the button always posts."
+
 -- "Open the Auction House on" (FRV-809): its choices, why one is greyed, and what its tooltip says of the choice as it is
 local AH_OPEN_CHOICES = { { value = "blizzard", text = "Blizzard's Buy" }, { value = "buy", text = "Buying" },
     { value = "sell", text = "Selling" }, { value = "auctions", text = "Cancelling" } }
@@ -326,7 +329,7 @@ SP.THR_GLOBAL_TIP, SP.THR_DYNAMIC_TIP, SP.THR_PCT_TIP = THR_GLOBAL_TIP, THR_DYNA
 SP.THR_AMOUNT_TIP, SP.THR_NAMES, SP.CHANNEL_TIP, SP.LOGIC_TIPS = THR_AMOUNT_TIP, THR_NAMES, CHANNEL_TIP, LOGIC_TIPS
 SP.PRIORITY_TIPS, SP.PRIORITY_CHOICES_TIP, SP.PRIORITY_NOTE = PRIORITY_TIPS, PRIORITY_CHOICES_TIP, PRIORITY_NOTE
 SP.RESET_PLACES_TIP, SP.SELL_LENGTH_CHOICES = RESET_PLACES_TIP, SELL_LENGTH_CHOICES
-SP.SELL_LENGTH_TIP, SP.SELL_BID_TIP, SP.AH_OPEN_CHOICES = SELL_LENGTH_TIP, SELL_BID_TIP, AH_OPEN_CHOICES
+SP.SELL_LENGTH_TIP, SP.SELL_BID_TIP, SP.SELL_CHECK_TIP, SP.AH_OPEN_CHOICES = SELL_LENGTH_TIP, SELL_BID_TIP, SELL_CHECK_TIP, AH_OPEN_CHOICES
 SP.AHOpenBlocked, SP.AHOpenTip, SP.DATE_CHOICES, SP.DATE_TIP = AHOpenBlocked, AHOpenTip, DATE_CHOICES, DATE_TIP
 SP.REQUIRE_UNITS_TIP, SP.NO_PLAN_CHOICES, SP.NO_PLAN_TIP = REQUIRE_UNITS_TIP, NO_PLAN_CHOICES, NO_PLAN_TIP
 SP.NO_PLAN_LOCKED, SP.NO_PLAN_KEPT, SP.NoPlanKept = NO_PLAN_LOCKED, NO_PLAN_KEPT, NoPlanKept

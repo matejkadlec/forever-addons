@@ -582,7 +582,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
     - a search before Post, PostCommodity / PostItem with the bar's values only from a click, Confirm with the same arguments and Blizzard's popup hidden, the guards, the next row after a post, errors and no answer
     - FRV-504, FRV-744: a row per "of the ..." variant held, named, priced from its own listings, its usual price, or an estimate from the others, and the daily prices per variant (`trade/Variants.lua`)
     - FRV-731: the bar's Deposit, You get and Profit, Max
-- `selllistings_test.lua`: the Sell tab's listings panel and the bag item at Blizzard's Sell page in the whole AddOn, at the test Auction House, with random clicks, typed prices and late, missing and refused answers: every post goes out at the price shown
+- `selllistings_test.lua`: the Sell tab's listings panel, the bag item right-clicked at the AH and Check price with its window in the whole AddOn, at the test Auction House, with random clicks, typed prices and late, missing and refused answers: every post goes out at the price shown
 - `sellsent_test.lua`: FRV-1039: what became of a post by the bags alone, on the test Auction House: answered late, refused, with another request's error or another auction made meanwhile, the AH closed, several single auctions (no other post in the middle of them), two posts of one item, a blocked call
 - `sellshare_test.lua`
   - the share of a pick that sells (FRV-441: `FM.SellShare` and its Sells line the ticket's values for an item by its load and its price against usual, your units listed in the load, a commodity's small lot and larger one)

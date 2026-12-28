@@ -124,7 +124,7 @@ end
 
 local function UpdateBar()
     local bar = S.bar
-    if not (bar and bar:IsVisible()) then return end
+    if not (bar and bar:IsVisible()) then return FM.SellAskClose() end
     Holdings() -- (the selected row's id follows a new reading of the bags)
     local id = S.selected
     local row = RowOf(id)
@@ -174,11 +174,15 @@ local function UpdateBar()
     if takesBid then FM.MoneyInput.Enabled(bar.bid, open) end
     bar.line:SetPoint("LEFT", bar, "TOPLEFT", takesBid and BID_LINE_X or 4, -33) -- (right of the Bid box)
     if bar.length.GenerateMenu then bar.length:GenerateMenu() end
-    local kind, label, why, color = PostState()
-    S.shown = form and (kind == "post" or kind == "armed") and { id = id, price = form.price, duration = form.duration } or nil
+    local kind, label, why, color, doubt = PostState()
+    FM.SellAskFollow(kind, why, doubt)
+    S.shown = form and (kind == "post" or kind == "armed" or kind == "check") and { id = id, price = form.price, duration = form.duration } or nil
     UpdatePanel(row, form)
     bar.post:SetText(label)
     bar.post:SetEnabled(kind ~= "off")
+    local was = S.doubt
+    S.doubt = doubt
+    if (was and was.tip) ~= (doubt and doubt.tip) then FM.TableTipAgain(bar.post) end -- (the mouse may rest on it since the last post)
     -- what a post did, else why the button is as it is; with the boxes locked by a Confirm that one
     if S.word and GetTime() - S.word.at >= WORD_SHOWN then S.word = nil end
     local several = not S.confirm and FM.PostingSeveral() and FM.SellPostPause() -- (Post waits for it: why and how long)
