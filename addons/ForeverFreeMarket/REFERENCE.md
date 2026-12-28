@@ -8546,7 +8546,7 @@ python3 tools/fm_analyze.py movers
 python3 tools/fm_analyze.py sales --days 14
 python3 tools/fm_analyze.py craft --prof Leatherworking
 python3 tools/fm_analyze.py flips [--top 30] [--no-sweeps] [--feed <Feed.lua>] [--older <ForeverFreeMarket.lua copy> ...]
-                                  [--feed-dump <feed-dump.jsonl.gz>]
+                                  [--feed-dump <feed-dump.jsonl.gz>]   (its commodity Dips by depth and slide: below)
 python3 tools/fm_analyze.py room ["Barbaric Bracers" ...] [--days 7] [--share 25]
 python3 tools/fm_analyze.py listings [--rows 40] [--resamples 1000] [--plans 5] [--older <ForeverFreeMarket.lua copy> ...]
 python3 tools/fm_analyze.py waits [--resamples 300] [--older <ForeverFreeMarket.lua copy> ...]
@@ -8560,6 +8560,20 @@ python3 tools/fm_analyze.py rises [<ForeverFreeMarket.lua> [<older copy> ...]]
 The plan's settings (the shares of C/24h, the Profit rule) are saved per character since 1.68 (FRV-228): the tool reads
 the own settings of the character named with `--char` (its key or full name), else of the character seen last, over the
 account-wide ones (`character_settings`; 1.70.1).
+
+`flips` has a section **Commodity Dips by depth and slide** (1.248.2, FRV-855) that measures FRV-832's tables, the ones
+behind a commodity Dip's wait cells and its second batch, again on the full ladders of every copy given (`--older` takes
+several paths; a ladder in several copies counts once). Each Dip is bought with one batch, as the cells were measured:
+- the cells: per band of `FLIP.WAIT`, without and after a slide, and for a usual price over 1g, the Dips, the chance to
+  be back within 8h, 24h and 48h (Kaplan-Meier) and the median hours next to the cell's own numbers, so a drift shows;
+  Expected against the strict count, and the halves of the days
+- the size: what the 2nd, the 3rd and the 4th and 5th batch brought on their own gold, for the Dips that buy two batches
+  (no slide, up to 8h), the others up to 8h, and 8 to 24h
+- the Dips of one moment: how many a ladder has, and Expected against the strict count for the ladders with the most
+- the units others list under the target during the wait, over the depth
+
+On FRV-832's own ladders with the rule of its day the section finds the same 1,055 Dips; the usual price changed since
+(FRV-781, FRV-886), so a run today finds a few more on the same days.
 
 `listings` (1.40.3, FRV-125) measures the Picks formula of 1.40 (FRV-103) again on the days your saved variables
 hold, the analysis behind its constants (FRV-111, FRV-115; the Confluence page
