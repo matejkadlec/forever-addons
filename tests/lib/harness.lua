@@ -59,7 +59,8 @@ end
 -- and the plan and the picks' steps read them; what a refused quote tells the sniper (scan/SniperQuote.lua, FRV-614)
 -- follows the search queue, and the sniper reads it; what the marketplace's own work costs (core/Timing.lua, FRV-564)
 -- follows the tour, and the passes it times read it; the texts that stay in their window (core/FitText.lua, FRV-793)
--- follow it, and every window reads them; which Auction House is open (core/House.lua, FRV-896) follows those, and FM.R
+-- follow it, and every window reads them; which Auction House is open (core/House.lua, FRV-896) follows those, what the
+-- client says of an item (core/ItemAnswers.lua, FRV-1216) that, and FM.R
 -- and everything that reads or writes at the AH ask it; the keys of gear's variants (scan/VariantKeys.lua, FRV-759) follow
 -- the store, and the AH searches' files read them; which search fits an item (scan/SearchForms.lua, FRV-1040) follows those,
 -- and the search queue takes its rules from it; when a search went out (scan/SearchSent.lua, FRV-1040) follows it, and every
@@ -83,6 +84,7 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Def
     ["core/Tour.lua"] = "core/Timing.lua",
     ["core/Timing.lua"] = "core/FitText.lua",
     ["core/FitText.lua"] = "core/House.lua",
+    ["core/House.lua"] = "core/ItemAnswers.lua",
     ["core/Store.lua"] = "core/Logs.lua",
     ["core/Logs.lua"] = "scan/VariantKeys.lua",
     ["scan/VariantKeys.lua"] = "scan/SearchForms.lua",

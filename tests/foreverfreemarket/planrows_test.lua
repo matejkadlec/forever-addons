@@ -179,7 +179,15 @@ local PARTS = {
     step = function(FM) FM.R().scans = { "r" .. FM.Stamp(FM.Now() - 80 * 3600) .. ",fm" } end, -- a scan out of every window
     recipes = function(FM) FM.recipesVersion = (FM.recipesVersion or 0) + 1 end,
     visits = function(_, env) env.FireEvent("TRAINER_SHOW") end,
-    reputation = function(_, env) env.FireEvent("UPDATE_FACTION") end,
+    reputation = function(FM, env)
+        local reaction = 5
+        env.C_Reputation = { GetNumFactions = function() return 1 end,
+            GetFactionDataByIndex = function() return { name = "Timbermaw Hold", reaction = reaction, factionID = 576 } end }
+        FM.FactionStanding("Timbermaw Hold") -- (as the rows read it)
+        reaction = 6
+        env.FireEvent("UPDATE_FACTION")
+        env.clock = env.clock + 2 -- (its numbers are read then: reputation_test.lua)
+    end,
     spec = function(FM, env)
         FM.CharacterSpecs = function() return { [10660] = true }, { 10660 } end
         local request = FM.RequestPass
@@ -189,7 +197,7 @@ local PARTS = {
         FM.RequestPass = request
     end,
     items = function(FM, env)
-        FM.AwaitItem(2001)
+        FM.AwaitAnswer(2001, function() return true end)
         env.FireEvent("ITEM_DATA_LOAD_RESULT", 2001, true)
     end,
     stockOtherChars = function(FM) FM.GetSettings().stockOtherChars = false end,
@@ -331,12 +339,13 @@ end)
 
 H.test("plan on kept rows: item data the rows lacked counts once it is there", function()
     local FM, env = Load()
-    FM.AwaitItem(2001)
+    local function News() return true end
+    FM.AwaitAnswer(2001, News)
     env.FireEvent("GET_ITEM_INFO_RECEIVED", 2002, true)
     H.eq(FM.RowsStand(FM.trade, env.clock), true, "another item's")
     env.FireEvent("GET_ITEM_INFO_RECEIVED", 2001, false)
     H.eq(FM.RowsStand(FM.trade, env.clock), true, "an item the client does not have")
-    FM.AwaitItem(2001)
+    FM.AwaitAnswer(2001, News)
     env.FireEvent("GET_ITEM_INFO_RECEIVED", 2001, true)
     H.eq(FM.RowsStand(FM.trade, env.clock), false, "its data came")
     -- who asks: a row without its deposit, an item listed low that may be a single one

@@ -1439,15 +1439,9 @@ end
 -- item's "of the ..." variants differ in one of the two: each is read from its own link
 local VARIES = -1
 
-local function ClientBuild()
-    if type(GetBuildInfo) ~= "function" then return "" end
-    local version, build = GetBuildInfo()
-    return tostring(version) .. "." .. tostring(build)
-end
-
 -- At load (FM.InitializeSavedData): what another build said goes, so do the items no realm stores any more
 function FM.GearInfoInit(db)
-    local info, build = db.gearInfo, ClientBuild()
+    local info, build = db.gearInfo, FM.ClientBuild()
     if type(info) ~= "table" or type(info.items) ~= "table" or info.build ~= build then
         db.gearInfo = { build = build, items = {} }
         return

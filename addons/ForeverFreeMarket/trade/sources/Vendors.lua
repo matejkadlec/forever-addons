@@ -16,7 +16,7 @@ local ProfessionOf, SkillInText, Known, IsPattern = TS.ProfessionOf, TS.SkillInT
 local List, PatternSpell, RecipeOfPattern, SameRecipe = TS.List, TS.PatternSpell, TS.RecipeOfPattern, TS.SameRecipe
 local Joined, Place, ItemLevelReq, RecipeOwnLevel = TS.Joined, TS.Place, TS.ItemLevelReq, TS.RecipeOwnLevel
 local SpecOfLine, SpecOfLines = TS.SpecOfLine, TS.SpecOfLines
-local RepOfLines, DataRep = TS.RepOfLines, TS.DataRep
+local RepOfLines, DataRep, ItemCached = TS.RepOfLines, TS.DataRep, TS.ItemCached
 
 ---------------------------------------------------------------- vendor prices for you (FRV-409, FRV-411)
 -- A vendor price is saved as one character saw it at one visit (ForeverArtisan's Trade Contacts, R.vendorSeen). Two
@@ -362,30 +362,36 @@ end
 -- Skill a recipe item asks for: the client's own data (FM.PatternSkill, FRV-359: known for every pattern of the build
 -- the data was made from, whether the client has loaded the item or not), else read from its tooltip ("Requires
 -- Leatherworking (200)", or the profession's name in the client's language, FRV-433); nil until the client has the
--- item (it is requested then, the next pass knows it)
-local reqCache = {}
-local function PatternReq(key, profName)
-    local cached = reqCache[key]
-    if cached then return cached end
-    local known = FM.PatternSkill and FM.PatternSkill(key, profName)
-    if known then return known end
-    local api = C_TooltipInfo and C_TooltipInfo.GetItemByID
-    local id = tonumber(key)
-    if not (api and id) then return nil end
-    local ok, data = pcall(api, id)
+-- item (it is requested then, and its answer kept for the session: FM.AwaitAnswer) and for one that names no skill
+local reqCache = {} -- [itemID]
+local function SkillCame(id, profName)
+    local ok, data = pcall(C_TooltipInfo.GetItemByID, id)
+    local complete = false
     if ok and type(data) == "table" and type(data.lines) == "table" then
         for _, line in ipairs(data.lines) do
             local text = type(line) == "table" and line.leftText
             if type(text) == "string" and not FM.IsSecret(text) then
                 local req = SkillInText(text, profName)
                 if req then
-                    reqCache[key] = req
-                    return req
+                    reqCache[id] = req
+                    return true
                 end
+                if string_find(text, "^Use: Teaches") then complete = true end
             end
         end
+        if data.lines[1] and ItemCached(id) then complete = true end
     end
-    FM.AwaitItem(id)
+    if complete then return false end
+    return nil
+end
+local function PatternReq(key, profName)
+    local id = tonumber(key)
+    if id and reqCache[id] then return reqCache[id] end
+    local known = FM.PatternSkill and FM.PatternSkill(key, profName)
+    if known then return known end
+    if not (id and C_TooltipInfo and C_TooltipInfo.GetItemByID) or FM.Answered(id, SkillCame, profName) then return nil end
+    if SkillCame(id, profName) then return reqCache[id] end
+    FM.AwaitAnswer(id, SkillCame, profName)
     if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
     return nil
 end

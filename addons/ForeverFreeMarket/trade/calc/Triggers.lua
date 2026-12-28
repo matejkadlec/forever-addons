@@ -377,7 +377,7 @@ function FM.RowsSignature(now)
         sales = #sales .. "|" .. tostring(sales[#sales]), -- your sale mails
         recipes = FM.recipesVersion or 0,
         visits = FM.visitsVersion or 0,     -- vendors and trainers you opened (their prices, what they teach)
-        reputation = FM.reputationVersion or 0,
+        reputation = FM.ReputationVersion and FM.ReputationVersion() or 0, -- your standings and the route factions' values
         spec = FM.specVersion or 0,         -- the character's specializations (what it can learn)
         items = FM.itemsVersion or 0 }      -- what the client did not know of an item when the rows asked
     local settings = FM.GetSettings()

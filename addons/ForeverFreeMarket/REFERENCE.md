@@ -5174,10 +5174,19 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
     (`posts`), your sale mails (`sales`), what the rows asked of your stock with the units it was then (`held`, 1.210,
     `FM.AskHeld`: only the turn-ins of a reputation route; your other units are no part of the rows, and no row reads a
     pattern or a crafting station you carry, the plan does), known recipes (`recipes`), vendors and trainers
-    opened (`visits`), reputation (`reputation`), item data the client had not loaded when a row asked for it (`items`,
-    `FM.AwaitItem`); and the settings those steps read, by value (`FM.ROW_SETTINGS`): `stockOtherChars`,
+    opened (`visits`), reputation (`reputation`), item data the client had not loaded when a row asked for it (`items`);
+    and the settings those steps read, by value (`FM.ROW_SETTINGS`): `stockOtherChars`,
     `tableMatRefHours`, `tableTimePct`, `tableCircPct`, `tableFirstPct`. **A step before the plan that reads one more
     setting needs its name there**: a test reads what they ask for and fails while one is missing.
+  * Item data (`items`, 1.248.3, FRV-1216, core/ItemAnswers.lua): the client has forgotten an item's data seconds after it
+    told them, so an answer is read when it comes and kept, "nothing there" too, and the same question is asked once a
+    session. The counter rises only when an answer told something the rows lacked: an item really not loaded still makes
+    the next plan compute them. Until 1.248.2 a row asked again in every pass, for about 5,600 items on the maintainer's
+    data; their answers counted as news each time, and so no plan ever kept its rows in the game. The vendor price and
+    the stack size are saved (`facts`), so a later session asks for them only when the client has a new build
+  * Reputation (`reputation`, 1.248.3): it counts a changed standing and a changed value of a faction a route asked for,
+    not every `UPDATE_FACTION`, which also comes with nothing changed. The numbers are read a second after the event;
+    until then no rows stand, whatever they were made of
   * After your mail, bags, a purchase or a craft `listings`, `posts` and `sales` do not count (1.210): of your auctions the
     rows read only how fast your pieces sell (Learn) and a vendor flip's room, which no plan reads. With "Your auctions"
     ticked they do.
@@ -6611,7 +6620,7 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
   and across a `/reload` (the maintainer's total went from +252g to +194g on 2026-11-27, with the same logs).
   Now:
   * the vendor price and the stack size are kept in the saved data once the client has told them (`R.facts[key]`,
-    `"sell:stack"`, trade/Cost.lua), and a deposit is worked out from the kept answer: the same number whatever the
+    `"sell:stack"`, core/ItemAnswers.lua), and a deposit is worked out from the kept answer: the same number whatever the
     client has loaded, also after a `/reload`
   * an item nobody asked about before is asked for. While a post's deposit waits for that answer (at most 10
     seconds, `FM.DepositsPending`) the tab shows the **last finished numbers**, the header says "updating..." and a
@@ -8137,7 +8146,9 @@ Picks skip).
   (`FM.DropWindowCrafts`); `/ffm forget` drops a character's
 * `facts[key]` (1.58, FRV-216) `"sell:stack"`: what a vendor pays for one unit of the item and how many of it stack,
   as the client last told (either part empty while unknown); a deposit is worked out from it, so it does not change
-  with what the client has loaded. One short text per item a deposit was ever asked for
+  with what the client has loaded. One short text per item the tabs or a deposit ever asked for. `factsBuild` (1.248.3,
+  FRV-1216): the client's build they are known from; with a new build each is asked for once more, and `factsOld[key]`
+  marks those still to ask: the saved numbers stand until the answer
 * `heldBase[char]` and `heldBase["*"]` (1.38) `t|key=units;...`: the units of the first reading at cost, of the
   character and of all of them (sold auctions' units with them), `heldRule` the rule they and `heldLog` were made by; `heldLog[char]` (1.38) the last 8 readings' parts
   for `/ffm held`: `t|mark|scope|total|deposits|sold|key:units:value:places:made;...[|list]` (places = a letter and the units
